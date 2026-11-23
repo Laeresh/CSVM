@@ -98,6 +98,21 @@ public class SiteCatalogueTests
             census);
     }
 
+    /// <summary>Why a career strike copies its targets rather than spawning library models. Every
+    /// Hawaii model fit for one (AA guns, camp buildings, trucks) is placed world content. The one
+    /// spare fuel tank is a library root, and it has no damage definition.</summary>
+    [ExtractedDataFact]
+    public void TheHawaiiTargetModels_ArePlacedWorldContent()
+    {
+        var gamez = GameZ.Load(CSVM.Extraction.SessionPaths.ChapterGamez(TestData.ExtractedRoot!, "C3"));
+        var rx = new System.Text.RegularExpressions.Regex("^(aagun|unit|u_camp|trucker|t_truck)\\d", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var models = gamez.Nodes.Where(n => rx.IsMatch(n.Name)).ToList();
+
+        Assert.Equal(50, models.Count);
+        Assert.All(models, n => Assert.True(gamez.IsPlaced(n) && !gamez.IsLibraryRoot(n), n.Name));
+        Assert.True(gamez.IsLibraryRoot(gamez.FindByName("fueltank")!));
+    }
+
     [Fact]
     public void Harvest_OfEmptyScopesIsEmpty()
     {

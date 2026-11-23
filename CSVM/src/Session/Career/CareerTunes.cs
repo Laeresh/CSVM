@@ -160,7 +160,6 @@ public sealed class CareerTunes
     /// <summary>Each prefab's footprint radius in metres; a prefab not listed takes the default.</summary>
     public IReadOnlyDictionary<string, float> PrefabFootprints { get; init; } = new Dictionary<string, float>(StringComparer.Ordinal)
     {
-        ["fuel_depot"] = 40f,
         ["supply_dump"] = 30f,
         ["flak_battery"] = 15f,
     };

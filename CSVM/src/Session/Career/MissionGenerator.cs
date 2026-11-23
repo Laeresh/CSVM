@@ -20,8 +20,9 @@ public static class MissionGenerator
     /// <summary>The most wingman seats a sortie offers.</summary>
     public const int MaxWingmen = 3;
 
-    /// <summary>The prefab ids a strike places. The placer (B13) defines what each one is built from.</summary>
-    public static readonly string[] TargetPrefabs = { "fuel_depot", "supply_dump" };
+    /// <summary>The prefab ids a strike places. Phase 1 places supply dumps only: Hawaii ships no
+    /// destructible fuel tank, so a fuel depot waits for a chapter that does.</summary>
+    public static readonly string[] TargetPrefabs = { "supply_dump" };
 
     /// <summary>
     /// One enemy plane's value before skill: its airframe, the middle engine and the stock armour,

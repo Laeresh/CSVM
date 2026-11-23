@@ -774,8 +774,14 @@ Stands a `MissionSpec`'s ground targets on the world, targets before flak. A spo
 rise no more than the slope limit across the prefab's footprint, be clear of the original's nodes
 and of targets already placed; a failing spot is searched outward in rings up to the maximum shift,
 and a target with no spot is dropped. The height is the lowest ground sample, so no corner floats.
-The world is read through `IGroundProbe`, whose engine adapter the session supplies. Footprints and
+The world is read through `IGroundProbe`, whose engine adapter is `WorldGroundProbe`. Footprints and
 limits are in `CareerTunes`.
+
+## src/Session/Career/WorldGroundProbe.cs
+`IGroundProbe` over a built world, every answer a ray straight down through `IWorldQuery`. A hit is
+water by its collider's surface id, and ground when its mesh is in `SceneBuilder.ShadowlessMeshes`
+(water sheets and ground tiles with no building wall). Anything else a ray meets on the footprint
+is an original node, which occupies the spot. `ForScene` builds it over a session's scene.
 
 ## src/Session/Career/SortieResult.cs
 What a flown sortie hands back to the career, plain data the session fills in: whether the

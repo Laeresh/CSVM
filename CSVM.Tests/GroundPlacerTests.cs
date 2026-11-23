@@ -15,7 +15,7 @@ public class GroundPlacerTests
     [Fact]
     public void FlatLand_TakesTheTargetWhereItWasAsked()
     {
-        var result = GroundPlacer.Place(Spec(("fuel_depot", 500f, 500f)), new Ground((x, z) => 12f));
+        var result = GroundPlacer.Place(Spec(("supply_dump", 500f, 500f)), new Ground((x, z) => 12f));
 
         var placed = Assert.Single(result.Placed);
         Assert.Equal(new Vector3(500f, 12f, 500f), placed.Position);
@@ -28,7 +28,7 @@ public class GroundPlacerTests
     {
         // Sea west of x = 600; the depot asked for at x = 500 needs its 40 m footprint on land.
         var ground = new Ground((x, z) => 5f) { Water = (x, z) => x < 600f };
-        var placed = Assert.Single(GroundPlacer.Place(Spec(("fuel_depot", 500f, 0f)), ground).Placed);
+        var placed = Assert.Single(GroundPlacer.Place(Spec(("supply_dump", 500f, 0f)), ground).Placed);
 
         Assert.True(placed.Position.X - 40f >= 600f);
         Assert.True(placed.Position.X <= 500f + CareerTunes.Default.MaxPlacementShift);
@@ -38,7 +38,7 @@ public class GroundPlacerTests
     public void NothingWithinReach_DropsTheTarget()
     {
         var ground = new Ground((x, z) => 0f) { Water = (x, z) => true };
-        var result = GroundPlacer.Place(Spec(("fuel_depot", 0f, 0f), ("flak_battery", 0f, 0f)), ground);
+        var result = GroundPlacer.Place(Spec(("supply_dump", 0f, 0f), ("flak_battery", 0f, 0f)), ground);
 
         Assert.Empty(result.Placed);
         Assert.Equal(2, result.Dropped.Count);
@@ -81,19 +81,19 @@ public class GroundPlacerTests
     [Fact]
     public void TwoTargetsOnOnePoint_StandApart()
     {
-        var result = GroundPlacer.Place(Spec(("fuel_depot", 0f, 0f), ("flak_battery", 0f, 0f)), new Ground((x, z) => 0f));
+        var result = GroundPlacer.Place(Spec(("supply_dump", 0f, 0f), ("flak_battery", 0f, 0f)), new Ground((x, z) => 0f));
 
         Assert.Equal(2, result.Placed.Count);
-        Assert.True(Distance(result.Placed[1].Position, result.Placed[0].Position.X, result.Placed[0].Position.Z) >= 40f + 15f);
+        Assert.True(Distance(result.Placed[1].Position, result.Placed[0].Position.X, result.Placed[0].Position.Z) >= 30f + 15f);
     }
 
     [Fact]
     public void TargetsArePlacedBeforeFlak()
     {
-        var result = GroundPlacer.Place(Spec(("flak_battery", 0f, 0f), ("fuel_depot", 0f, 0f)), new Ground((x, z) => 0f));
+        var result = GroundPlacer.Place(Spec(("flak_battery", 0f, 0f), ("supply_dump", 0f, 0f)), new Ground((x, z) => 0f));
 
         // The depot keeps the requested point; the battery moves off it.
-        Assert.Equal("fuel_depot", result.Placed[0].Prefab);
+        Assert.Equal("supply_dump", result.Placed[0].Prefab);
         Assert.Equal(Vector3.Zero, result.Placed[0].Position);
     }
 
@@ -101,8 +101,8 @@ public class GroundPlacerTests
     public void Yaw_IsPureInTheSpecSeed()
     {
         var ground = new Ground((x, z) => 0f);
-        var a = GroundPlacer.Place(Spec(("fuel_depot", 0f, 0f)), ground).Placed[0];
-        var b = GroundPlacer.Place(Spec(("fuel_depot", 0f, 0f)), ground).Placed[0];
+        var a = GroundPlacer.Place(Spec(("supply_dump", 0f, 0f)), ground).Placed[0];
+        var b = GroundPlacer.Place(Spec(("supply_dump", 0f, 0f)), ground).Placed[0];
         Assert.Equal(a.YawDeg, b.YawDeg);
         Assert.InRange(a.YawDeg, 0f, 360f);
     }
