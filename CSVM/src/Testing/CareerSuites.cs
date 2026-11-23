@@ -11,6 +11,7 @@ using CSVM.Session.InstantAction;
 using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.Tooling;
+using CSVM.UI.Menu;
 using CSVM.Utils;
 using Godot;
 
@@ -113,19 +114,60 @@ internal static class CareerSuites
     }
 
     [Suite("career-sortie",
-        "a --career-seed= session builds the generated sortie on C3/IA1 for a strike seed (70) and a patrol seed (3): "
-        + "the captain at the spec's start and heading, every seat in its fresh gang plane with its starting wear on the armour, "
+        "a career session builds the generated sortie on C3/IA1: a strike (seed 70) launched the menu's way from a scratch career's "
+        + "flight check order, and a patrol (seed 3) from --career-seed=: "
+        + "the captain at the spec's start and heading, every seat in its gang plane with its starting wear on the armour, "
         + "every specced enemy spawned with the reserve inert until its trigger, strike targets copied into the world with their "
         + "flak adopted, awake and on the enemy team; the strike's every enemy and target downed ends it with the primary met and "
-        + "a result carrying the captain's rounds fired and kill, the patrol's captain down ends it unmet with the captain crashed, "
-        + "and a pause-menu quit ends it unmet; a carried damaged gun and engine and a mid-sortie breach leave guns that cannot fire "
+        + "a result carrying the captain's rounds fired and kill, which the career applies and saves once, "
+        + "the patrol's captain down ends it unmet with the captain crashed, and a pause-menu quit ends it unmet with no Restart "
+        + "offered; a carried damaged gun and engine and a mid-sortie breach leave guns that cannot fire "
         + "and an engine with a lower top speed, on gang planes only")]
     internal static void CareerSortie(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(CareerDirector.Chapter), $"{CareerDirector.Chapter}'s world");
-        FlySortie(ctx, StrikeSeed, Win);
+        FlyMenuStrike(ctx);
         FlySortie(ctx, PatrolSeed, CaptainDown);
         FlySortie(ctx, PatrolSeed, BreakAndQuit, CarryDamagedGunAndEngine);
+    }
+
+    // The menu's way in, as the launcher takes it. A scratch career takes the strike seed's first
+    // offer, and its flight check's order seats the gang. The won result then lands on the save once.
+    private static void FlyMenuStrike(TestContext ctx)
+    {
+        const string gang = "Suite Gang";
+        var store = new CareerStore(System.IO.Path.Combine(ctx.ScratchDir, "careers"));
+        var feature = new CareerFeature(() => store, () => StockLoadouts.Load(), () => StrikeSeed);
+        feature.Start(gang);
+        var state = feature.Current!;
+        var contract = state.Board.Offers[0];
+        feature.Accept(contract.Id);
+        var picks = state.Planes.Select((_, i) => SeatPick.Slug(i)).ToList();
+        if (SortieOrder.Create(state, picks, _ => 0, out string? refusal) is not { } order)
+        {
+            ctx.Check(false, $"the fresh gang makes a flight check order: {refusal}");
+            return;
+        }
+
+        var build = state.Planes[order.Seats[0].Plane].Build;
+        SessionSpec FromMenu(SessionSpec cli) => SessionSpec.FromCareer(cli, CareerDirector.Chapter, CareerDirector.SortieOf(order, state),
+            new[] { StockAirframes.Node(build.Airframe) }, new LoadoutChoice?[] { order.Seats[0].Fit() }, new CustomPlaneDef?[] { build });
+        FlySortie(ctx, StrikeSeed, (c, session, career, captain) =>
+        {
+            Win(c, session, career, captain);
+            if (career.Ending is not { } ending)
+            {
+                return;
+            }
+
+            var outcome = feature.CompleteSortie(contract, ending.Result);
+            var saved = store.Load(gang);
+            c.Check(outcome is { Fee: > 0 } && saved is { ActiveContract: null } && saved.Planes[0].Kills == 1
+                    && saved.Ledger.Entries.Any(e => e.Category == LedgerCategory.ContractFee && e.Cash == outcome.Paid),
+                $"the won result pays {outcome?.Paid} and lands on the save with the contract closed and the captain's kill");
+            c.Check(feature.CompleteSortie(contract, ending.Result) == null && store.Load(gang)?.Ledger.Cash == saved?.Ledger.Cash,
+                $"a second delivery of the same ending applies nothing");
+        }, FromMenu);
     }
 
     private static void FlySortie(TestContext ctx, ulong seed, Action<TestContext, GameSession, CareerDirector, FlightController> ending,
@@ -307,6 +349,8 @@ internal static class CareerSuites
         ctx.Check(career.Enemies.All(e => Mathf.IsEqualApprox(e.Aircraft.ThrustScale, 1f)),
             $"no enemy's engine loses thrust: the rule is the gang's alone");
 
+        ctx.Check(!session.RestartOffered && session.Boards?.PauseRestart == null,
+            $"the pause menu offers no Restart in a career sortie, so leaving is a quit");
         session.LeaveFlight();
         var end = career.Ending;
         var report = end?.Result.Planes.FirstOrDefault(p => p.Plane == 0);

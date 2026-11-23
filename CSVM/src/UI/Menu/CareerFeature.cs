@@ -109,6 +109,22 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Repairs plane <paramref name="index"/> fully, as <see cref="CareerState.Repair"/> rules.</summary>
     public bool Repair(int index) => Change(c => index >= 0 && index < c.Planes.Count && c.Repair(index));
 
+    /// <summary>Applies the result of the sortie flown for <paramref name="flown"/> and saves at once.
+    /// It applies only while <paramref name="flown"/> is still the active contract, which the apply
+    /// closes, so a second delivery of one ending changes nothing. Null when refused.</summary>
+    public SortieOutcome? CompleteSortie(Contract flown, SortieResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        if (Current is not { } state || flown == null || state.ActiveContract != flown)
+        {
+            return null;
+        }
+
+        var outcome = state.CompleteSortie(result);
+        Save();
+        return outcome;
+    }
+
     /// <summary>Buys <paramref name="lots"/> lots of <paramref name="line"/> into the hold.</summary>
     public bool BuyRounds(AmmoLine line, int lots) =>
         Change(c => c.Shelf.BuyRounds(line, lots, c.Day, c.Hold, c.Ledger, c.Tunes));

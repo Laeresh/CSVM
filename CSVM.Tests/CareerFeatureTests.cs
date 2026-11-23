@@ -60,6 +60,38 @@ public class CareerFeatureTests
     }
 
     [Fact]
+    public void ASortieResult_IsAppliedOnceAndSaved()
+    {
+        var (feature, store) = Feature();
+        feature.Start("Rusty Gulls");
+        var contract = feature.Current!.Board.Offers[0];
+        feature.Accept(contract.Id);
+        int day = feature.Current.Day;
+        var result = new SortieResult
+        {
+            PrimaryMet = true,
+            Planes = { new PlaneReport { Plane = 0, ZoneDamage = new[] { 3, 0, 0, 0 }, Kills = 2 } },
+        };
+
+        var outcome = feature.CompleteSortie(contract, result);
+
+        Assert.NotNull(outcome);
+        Assert.Equal(contract.Fee, outcome.Fee);
+        var saved = store.Load("Rusty Gulls")!;
+        Assert.Null(saved.ActiveContract);
+        Assert.True(saved.Day > day);
+        Assert.Equal(2, saved.Planes[0].Kills);
+        Assert.Contains(saved.Ledger.Entries, e => e.Category == LedgerCategory.ContractFee && e.Cash == contract.Fee);
+
+        // A second delivery of the same ending, or a contract the career never took, changes nothing.
+        int afterCash = feature.Current.Ledger.Cash;
+        Assert.Null(feature.CompleteSortie(contract, result));
+        Assert.Null(feature.CompleteSortie(contract with { Id = 99 }, result));
+        Assert.Equal(afterCash, store.Load("Rusty Gulls")!.Ledger.Cash);
+        Assert.Equal(2, store.Load("Rusty Gulls")!.Planes[0].Kills);
+    }
+
+    [Fact]
     public void Repair_SavesAndRefusesAPlaneNotThere()
     {
         var (feature, store) = Feature();

@@ -70,6 +70,7 @@ public sealed class CareerDirector
     private readonly List<CareerTarget> _targets = new();
     private readonly HashSet<int> _met = new();
     private List<PlayerRig> _rigs = new();
+    private ProjectilePool? _projectiles;
     private float _elapsed;
     private int _dumpsDown;
 
@@ -137,6 +138,18 @@ public sealed class CareerDirector
     /// <summary>A contract and its wingmen as the plain values a launch spec carries, with no seats.</summary>
     public static CareerSortieSpec SortieOf(Contract contract, int wingmen) =>
         new((int)contract.Job, contract.Threat, contract.Seed, wingmen);
+
+    /// <summary>A flight check's <paramref name="order"/> as the launch spec: its contract and wingmen,
+    /// and a seat per ordered plane of <paramref name="career"/> with its damage and loads.</summary>
+    public static CareerSortieSpec SortieOf(SortieOrder order, CareerState career)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        ArgumentNullException.ThrowIfNull(career);
+        return SortieOf(order.Contract, order.Wingmen) with
+        {
+            Seats = order.Seats.Select(s => SeatOf(career.Planes[s.Plane], s.Plane, s.Fit())).ToList(),
+        };
+    }
 
     /// <summary>Plane <paramref name="index"/> of a career as the seat a flight check hands the
     /// sortie: its build, zone damage and damaged parts, with <paramref name="fit"/> loaded.</summary>
@@ -327,10 +340,17 @@ public sealed class CareerDirector
     }
 
     /// <summary>Puts each gang plane's carried damage on it and counts its loaded stock. Posts every
-    /// objective on each pane's HUD and ends the sortie on the captain's loss. Called last, once the
+    /// objective on each pane's HUD and ends the sortie on the captain's loss. The captain's cannon
+    /// rounds count on <paramref name="projectiles"/> for the hit ratio. Called last, once the
     /// aircraft and the targets stand.</summary>
-    internal void Begin()
+    internal void Begin(ProjectilePool? projectiles = null)
     {
+        _projectiles = projectiles;
+        if (_rigs.Count > 0 && _rigs[0].Controller is { } shooter)
+        {
+            projectiles?.ScoredShooters.Add(shooter.PlayerIndex);
+        }
+
         foreach (var plane in _gang)
         {
             Prepare(plane);
@@ -580,6 +600,8 @@ public sealed class CareerDirector
             PrimaryMet = primary,
             SecondariesMet = quit ? 0 : met.Count(o => !o.Primary),
             Planes = _gang.Select(g => g.Report()).ToList(),
+            GunShots = _projectiles?.CannonRoundsFired ?? 0,
+            GunHits = _projectiles?.CannonHits ?? 0,
         };
         Ending = new SortieEnding(primary, met, captainDown, quit, _elapsed, result);
         Log.Info("core", $"career: sortie over after {_elapsed:0.0} s, primary {(primary ? "met" : "NOT met")}, {result.SecondariesMet} secondaries met{(captainDown ? ", the captain is down" : "")}{(quit ? ", quit through the pause menu" : "")}");

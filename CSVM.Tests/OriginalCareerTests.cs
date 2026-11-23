@@ -131,6 +131,60 @@ public class OriginalCareerTests
         Assert.Equal(new[] { 1, 0 }, exit.Order!.Seats.Select(s => s.Plane));
         Assert.All(exit.Order.Seats.SelectMany(s => s.Guns).OfType<GunLoad>(), g => Assert.Equal(AmmoKind.Slug, g.Line.Kind));
         Assert.Equal(picks.Count, exit.Order.Seats.Count);
+
+        // The launch seats the gang's own planes, damage and loads, the captain flying the order's fit.
+        var state = career.Current;
+        var seats = CareerDirector.SortieOf(exit.Order, state).Seats!;
+        Assert.Equal(exit.Order.Seats.Select(s => s.Plane), seats.Select(s => s.Plane));
+        Assert.All(seats, s => Assert.Same(state.Planes[s.Plane].Build, s.Build));
+        Assert.All(seats, s => Assert.Equal(Enum.GetValues<ArmourZone>().Select(state.Planes[s.Plane].ZoneDamage), s.ZoneDamage));
+        Assert.Equal(1, CareerDirector.SortieOf(exit.Order, state).Wingmen);
+        Assert.Same(state.Planes[1].Build, exit.Seats[0].Custom);
+        Assert.NotNull(exit.Seats[0].Fit!.GunAmmoFor(1));
+        Assert.Equal(exit.Order.Seats[0].Fit().GunAmmoFor(1), exit.Seats[0].Fit!.GunAmmoFor(1));
+    }
+
+    [Fact]
+    public void TheDebrief_ShowsTheAppliedResultAndContinuesOntoTheBridge()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        var contract = state.Board.Offers[0];
+        career.Accept(contract.Id);
+        var result = new SortieResult
+        {
+            PrimaryMet = true,
+            SecondariesMet = 1,
+            GunShots = 200,
+            GunHits = 51,
+            Planes =
+            {
+                new PlaneReport { Plane = 0, ZoneDamage = new[] { 4, 0, 0, 0 }, Kills = 2, PartsHit = PlaneParts.Gun1 },
+                new PlaneReport { Plane = 1, Kills = 1, Crashed = true },
+            },
+        };
+        var met = new[] { new MissionObjective(ObjectiveKind.DestroyWave, true), new MissionObjective(ObjectiveKind.DestroyWave, false, EnemyWave.Reserve) };
+        var outcome = career.CompleteSortie(contract, result)!;
+
+        Assert.True(shell.Career!.ShowDebrief(new CareerDebriefReturn(contract, new SortieEnding(true, met, false, false, 125.4f, result), outcome)));
+
+        Assert.Equal(OriginalScreen.CareerDebrief, shell.Screen);
+        var lines = shell.Compose().Lines.Select(l => l.Text).ToList();
+        Assert.Contains("Rusty Gulls - " + contract.Job, lines);
+        Assert.Contains("Mission Completed", lines);
+        Assert.Contains("25%", lines);
+        Assert.Contains("02:05", lines);
+        Assert.Contains("3", lines);
+        Assert.Contains(string.Format(System.Globalization.CultureInfo.InvariantCulture, "${0:N0}", outcome.Fee), lines);
+        Assert.Contains(string.Format(System.Globalization.CultureInfo.InvariantCulture, "${0:N0}", outcome.Bonus), lines);
+        Assert.Contains(lines, l => l.StartsWith(state.Planes[0].Build.Name + ": 2 kill(s), armour lost 4, gun 1 hit", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.EndsWith("came back a wreck", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.Contains("Secondary met: shoot down the reserve fighters.", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.TrimStart().StartsWith("repair $", StringComparison.Ordinal));
+
+        Press(shell, nameof(UI.Boards.BoardButton.Continue));
+
+        Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
     }
 
     [Fact]

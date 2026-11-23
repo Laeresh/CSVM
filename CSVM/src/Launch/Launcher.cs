@@ -146,6 +146,9 @@ public partial class Launcher : Node3D
     // An ended career sortie, acted on at the top of the next frame for the debrief's reason.
     private Session.Career.SortieEnding? _pendingCareerEnding;
 
+    // The contract the career sortie in flight was launched for, null once its result is applied.
+    private Session.Career.Contract? _careerFlown;
+
     // A finished lobby match's landing on Game Scores, acted on at the top of the next frame for
     // the debrief's reason.
     private bool _pendingLobbyLanding;
@@ -1070,15 +1073,15 @@ public partial class Launcher : Node3D
             ReturnToMenu(new InstantActionWrapupReturn(wrapup));
         }
 
-        // ponytail: a career sortie lands on the top level until the debrief page applies its result.
+        // The same handover for a career sortie, whose result EndCareerSortie already applied.
         if (_pendingCareerEnding is { } careerEnding)
         {
             _pendingCareerEnding = null;
             Log.Info("core", $"career: sortie {(careerEnding.PrimaryMet ? "won" : "lost")}, {careerEnding.Result.Planes.Count} plane report(s), back at the menu");
-            // A pause-menu quit has already left the session on its own way out.
+            // A pause-menu quit has already left through ExitSession onto the same landing.
             if (_session != null)
             {
-                ReturnToMenu(MenuReturnDestination.TopLevel);
+                ReturnToMenu(_exitDestination);
             }
         }
 
@@ -1572,7 +1575,7 @@ public partial class Launcher : Node3D
                 ? (profile, result) => _pendingDebrief = (profile, result)
                 : null,
             InstantActionWrapup = _menuDriven ? snapshot => _pendingWrapup = snapshot : null,
-            CareerSortieEnded = _menuDriven ? ending => _pendingCareerEnding = ending : null,
+            CareerSortieEnded = _menuDriven ? EndCareerSortie : null,
 
             Music = _audio.Music,
         }, _menuDriven ? () => _pendingLobbyLanding = true : null));
@@ -2146,16 +2149,44 @@ public partial class Launcher : Node3D
     }
 
     // A career's flight check launching its accepted contract: the campaign's derive-spec-then-build
-    // path. The session generates the sortie from the contract, so nothing here reads the career.
+    // path. The order seats the open career's planes with their damage and loads; the session
+    // generates the sortie from the contract.
     private void StartCareerFromMenu(CareerSortieExit sortie)
     {
         var (planes, pads, fits, customs) = Unpack(sortie.Seats);
         LaunchedFrom(sortie);
-        _spec = SessionSpec.FromCareer(_cli, Session.Career.CareerDirector.Chapter,
-            Session.Career.CareerDirector.SortieOf(sortie.Contract, sortie.Wingmen), planes, fits, customs);
+        _careerFlown = sortie.Contract;
+        var spec = sortie.Order is { } order && OpenCareer()?.Current is { } career
+            ? Session.Career.CareerDirector.SortieOf(order, career)
+            : Session.Career.CareerDirector.SortieOf(sortie.Contract, sortie.Wingmen);
+        _spec = SessionSpec.FromCareer(_cli, Session.Career.CareerDirector.Chapter, spec, planes, fits, customs);
         StepSortieSeed();
         BindMenuPads(pads);
         BeginLaunch();
+    }
+
+    // The menu's career feature, which keeps the open career across a flight.
+    private CareerFeature? OpenCareer() =>
+        _menu.Host is { } host && host.Features.TryGet<CareerFeature>(out var career) ? career : null;
+
+    // A career sortie's ending, raised inside the session's step or by a pause-menu quit. The result
+    // goes onto the open career and is saved at once, so a crash after this loses nothing. The
+    // flight then lands on the debrief. Clearing the contract makes a second ending apply nothing.
+    private void EndCareerSortie(Session.Career.SortieEnding ending)
+    {
+        var flown = _careerFlown;
+        _careerFlown = null;
+        if (flown != null && OpenCareer()?.CompleteSortie(flown, ending.Result) is { } outcome)
+        {
+            _exitDestination = new CareerDebriefReturn(flown, ending, outcome);
+            Log.Info("core", $"career: result applied and saved, paid {outcome.Paid}, {outcome.Wrecked.Count} wreck(s)");
+        }
+        else
+        {
+            Log.Warn("core", $"career: no open career took this sortie's contract, the result is not applied");
+        }
+
+        _pendingCareerEnding = ending;
     }
 
     // A flown campaign mission is over, won or lost. Free the world and reopen the menu on the

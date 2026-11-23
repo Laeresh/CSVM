@@ -207,6 +207,11 @@ public static class CampaignBoards
                 Ui("SB_B_ViewAllMissions.png", StripFrames), 375, 560),
             new BoardSlot(BoardButton.ReturnToCabin, 0, CampaignLayout.BookSection, "SB_B_RETURNPC",
                 ReturnToCabinArt, 593, 561),
+
+            // The career debrief's way back to the bridge: the original's CONTINUE strip at RETURN
+            // TO CABIN's place. That strip has the cabin's words baked in.
+            new BoardSlot(BoardButton.Continue, 0, CampaignLayout.BookSection, "SB_B_RETURNPC",
+                Ui("GN_B_Continue.png", StripFrames), 593, 561, PinnedArt: true),
             new BoardSlot(BoardButton.ScrapbookPrev, 0, CampaignLayout.BookSection, "SB_B_PREV",
                 Ui("SB_B_back_tab.png", StripFrames), 0, 465),
             new BoardSlot(BoardButton.ScrapbookNext, 0, CampaignLayout.BookSection, "SB_B_NEXT",

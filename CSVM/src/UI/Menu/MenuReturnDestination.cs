@@ -8,7 +8,7 @@ namespace CSVM.UI.Menu;
 /// screen. Each presentation maps a destination into its own graph on
 /// <see cref="IMenuPresentation.Activate"/>, so two presentations may land the same destination on
 /// entirely different screens. A destination a graph lacks maps to the nearest one it has.
-/// The hierarchy is closed: only these seven destinations exist.
+/// The hierarchy is closed: only these eight destinations exist.
 /// </summary>
 public abstract record MenuReturnDestination
 {
@@ -76,6 +76,13 @@ public sealed record CabinReturn(string Profile) : MenuReturnDestination;
 public sealed record DebriefReturn(
     string Profile, int MissionSeq, bool MissionWon,
     CSVM.Session.Campaign.CampaignMissionResult? SkipOffer = null) : MenuReturnDestination;
+
+/// <summary>Back to a career's debrief after a flown sortie: the contract it flew, how it ended and
+/// what the career made of the result. The result is already applied and saved when this is built;
+/// the debrief only shows it, and its continue lands on the career's bridge.</summary>
+public sealed record CareerDebriefReturn(
+    CSVM.Session.Career.Contract Contract, CSVM.Session.Career.SortieEnding Ending,
+    CSVM.Session.Career.SortieOutcome Outcome) : MenuReturnDestination;
 
 /// <summary>A co-op guest back from its host's mission, onto the host's boards again. It carries
 /// the guest's own attempt for the host's debrief, or null when it flew nothing. A guest

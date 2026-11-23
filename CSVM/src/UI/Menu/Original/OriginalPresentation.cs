@@ -577,6 +577,14 @@ public sealed class OriginalPresentation : IMenuPresentation
                 Log.Warn("ui", $"original presentation: debrief return could not seat '{debrief.Profile}'; the profile screen shows instead");
             }
         }
+        else if (destination is CareerDebriefReturn sortie)
+        {
+            // The result is already applied and saved; the page only shows it.
+            if (!(_shell.Career?.ShowDebrief(sortie) ?? false))
+            {
+                Log.Warn("ui", $"original presentation: career debrief return found no open career; the top level shows instead");
+            }
+        }
         else if (destination is CoopGuestReturn guest)
         {
             // Back onto the host's boards, or onto the games list saying why the link ended.

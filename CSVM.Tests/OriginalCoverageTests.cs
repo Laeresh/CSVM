@@ -46,6 +46,9 @@ public class OriginalCoverageTests : IDisposable
     // shell an ended run the way the presentation's return does.
     private const string WrapupStep = "*wrapup";
 
+    // The career debrief likewise: the open gang's contract flown to a bare win, no damage taken.
+    private const string DebriefStep = "*debrief";
+
     private static readonly MenuCommands Accept = new() { Accept = true };
     private static readonly MenuCommands Back = new() { Back = true };
     private static readonly MenuCommands Erase = new() { Erase = true };
@@ -132,6 +135,8 @@ public class OriginalCoverageTests : IDisposable
             Then(new[] { nameof(BoardButton.CancelLoadout), nameof(BoardButton.ReturnToBriefing), nameof(BoardButton.ReturnToCabin) }, LeaveContracts)),
         new("career-fly", null, Then(CareerSortie, nameof(BoardButton.GoToFlightCheck), nameof(BoardButton.FlyMission)),
             Array.Empty<string>(), typeof(CareerSortieExit)),
+        new("career-debrief", OriginalScreen.CareerDebrief, Then(CareerBridge, DebriefStep),
+            new[] { nameof(BoardButton.Continue), OriginalCareerScreen.BridgeBackKey }),
         // ⚠ The cursor families walk this screen as the picking seat, not as seat 0, which drives
         // nothing here; only the pointer stays seat 0's. ⚠ Leave by the seat's Back over the open
         // list, which a cursor cannot walk off: the walk's completion is the launch itself.
@@ -305,6 +310,9 @@ public class OriginalCoverageTests : IDisposable
 
     // The setup of the shell a journey is walking, for the join directive.
     private PlayerSetupFeature? _setup;
+
+    // The career of the shell a journey is walking, for the debrief directive.
+    private CareerFeature? _career;
 
     public OriginalCoverageTests(ITestOutputHelper output)
     {
@@ -585,6 +593,10 @@ public class OriginalCoverageTests : IDisposable
             {
                 shell.Wrapup.ShowWrapup(InstantActionWrapupPage.Sample(won: true));
             }
+            else if (step == DebriefStep)
+            {
+                ShowDebrief(shell);
+            }
             else
             {
                 exit = Press(shell, family, step);
@@ -592,6 +604,23 @@ public class OriginalCoverageTests : IDisposable
         }
 
         return exit;
+    }
+
+    // The open gang's contract, taken if none is, flown to a bare win and applied as the launcher
+    // does. The debrief then opens as the presentation's return opens it.
+    private void ShowDebrief(OriginalShell shell)
+    {
+        var state = _career!.Current!;
+        if (state.ActiveContract == null)
+        {
+            _career.Accept(state.Board.Offers[0].Id);
+        }
+
+        var contract = state.ActiveContract!;
+        var result = new CSVM.Session.Career.SortieResult { PrimaryMet = true };
+        var outcome = _career.CompleteSortie(contract, result)!;
+        var ending = new CSVM.Session.Career.SortieEnding(true, Array.Empty<CSVM.Session.Career.MissionObjective>(), false, false, 60f, result);
+        Assert.True(shell.Career!.ShowDebrief(new CareerDebriefReturn(contract, ending, outcome)));
     }
 
     // The first scrap on the book's spread that opens the zoom; a scrap that does not (a result
@@ -830,6 +859,7 @@ public class OriginalCoverageTests : IDisposable
         var career = new CareerFeature(() => careers, newSeed: () => 1);
         career.Start("Coverage Gang");
         career.Close();
+        _career = career;
         return new OriginalShell(layout, new FreeFlightFeature(), setup, measure,
             hangar: hangar, planes: planes, campaign: campaign, profiles: () => store, dataRoot: dataRoot,
             controls: controls, net: net, career: career);

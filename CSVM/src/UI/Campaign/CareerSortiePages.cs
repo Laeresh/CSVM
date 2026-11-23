@@ -163,14 +163,13 @@ public sealed class CareerSortieDraft
     }
 }
 
-/// <summary>What every career sortie page leaves as a plain screen does: no art, text entry,
-/// strokes, fills, notes, combos or secondary press.</summary>
-public abstract class CareerSortiePage : ICampaignPage
+/// <summary>What every career page on a campaign board leaves as a plain screen does: no art, text
+/// entry, strokes, fills, notes, combos or secondary press.</summary>
+public abstract class CareerPage : ICampaignPage
 {
-    /// <summary>Binds the page to its draft.</summary>
-    protected CareerSortiePage(CareerSortieDraft draft, CampaignLayout layout)
+    /// <summary>Binds the page to the decoded layout.</summary>
+    protected CareerPage(CampaignLayout layout)
     {
-        Draft = draft ?? throw new ArgumentNullException(nameof(draft));
         Layout = layout ?? throw new ArgumentNullException(nameof(layout));
     }
 
@@ -197,9 +196,6 @@ public abstract class CareerSortiePage : ICampaignPage
     public virtual IReadOnlyList<BoardLine> Captions => Array.Empty<BoardLine>();
 
     public virtual IReadOnlyList<BoardNote> Notes => Array.Empty<BoardNote>();
-
-    /// <summary>The sortie this page edits.</summary>
-    protected CareerSortieDraft Draft { get; }
 
     /// <summary>The decoded layout the page's widgets are read from.</summary>
     protected CampaignLayout Layout { get; }
@@ -229,6 +225,20 @@ public abstract class CareerSortiePage : ICampaignPage
     /// <summary>A gun's calibre as the port names it, <c>.50</c>.</summary>
     protected static string Calibre(int calibre) =>
         string.Create(CultureInfo.InvariantCulture, $".{(calibre + 3) * 10}");
+}
+
+/// <summary>A career page over one sortie being readied.</summary>
+public abstract class CareerSortiePage : CareerPage
+{
+    /// <summary>Binds the page to its draft.</summary>
+    protected CareerSortiePage(CareerSortieDraft draft, CampaignLayout layout)
+        : base(layout)
+    {
+        Draft = draft ?? throw new ArgumentNullException(nameof(draft));
+    }
+
+    /// <summary>The sortie this page edits.</summary>
+    protected CareerSortieDraft Draft { get; }
 }
 
 /// <summary>The career sortie's briefing: the original briefing page over the chapter's map, the

@@ -14,7 +14,8 @@ namespace CSVM.UI.Menu.Original;
 /// port's ammunition shelf and the ledger. Every screen reads and acts through
 /// <see cref="CareerFeature"/>, which saves after each change. FLY on a taken contract walks the
 /// original briefing, flight check and ammo selection boards over a <see cref="CareerSortieDraft"/>.
-/// Their last FLY MISSION leaves with the sortie's order.
+/// Their last FLY MISSION leaves with the sortie's order. A flown sortie comes back to the debrief
+/// on the original scrapbook spread, whose CONTINUE returns to the bridge.
 /// </summary>
 public sealed class OriginalCareerScreen : IOriginalScreenModule
 {
@@ -84,6 +85,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private CareerFlightCheckPage? _check;
     private CareerAmmoPage? _ammo;
 
+    // The flown sortie's debrief, null until a sortie lands on it.
+    private CareerDebriefPage? _debrief;
+
     // The new gang's name as typed so far.
     private string _draft = string.Empty;
 
@@ -127,6 +131,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         OriginalScreen.CareerBriefing => _briefing,
         OriginalScreen.CareerFlightCheck => _check,
         OriginalScreen.CareerAmmo => _ammo,
+        OriginalScreen.CareerDebrief => _debrief,
         _ => null,
     };
 
@@ -142,9 +147,25 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         _host.Open(OriginalScreen.CareerRoster);
     }
 
+    /// <summary>Opens the debrief of a flown sortie whose result the open career already holds.
+    /// False, opening nothing, when no career is open.</summary>
+    public bool ShowDebrief(CareerDebriefReturn debrief)
+    {
+        ArgumentNullException.ThrowIfNull(debrief);
+        if (_career.Current is not { } state)
+        {
+            return false;
+        }
+
+        _debrief = new CareerDebriefPage(state, debrief.Contract, debrief.Ending, debrief.Outcome, _campaignLayout);
+        _host.Open(OriginalScreen.CareerDebrief);
+        return true;
+    }
+
     /// <summary>Poses the <c>--menu=career[:page]</c> aid on the launcher's scratch store. The roster
     /// shows two gangs and a typed name. The other pages open the first gang: its bridge with a
-    /// contract taken, its hangar with a plane damaged, its ledger past payday.</summary>
+    /// contract taken, its hangar with a plane damaged, its ledger past payday. The debrief shows a
+    /// fixed strike result.</summary>
     public bool Pose(string aid)
     {
         if (!IsAid(aid))
@@ -213,6 +234,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 }
 
                 break;
+            case "debrief":
+                PoseDebrief(state);
+                break;
             default:
                 Open();
                 _draft = "New Gang";
@@ -225,7 +249,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     /// <inheritdoc/>
     public bool Owns(OriginalScreen screen) => screen is OriginalScreen.CareerRoster or OriginalScreen.CareerBridge
         or OriginalScreen.CareerContracts or OriginalScreen.CareerHangar or OriginalScreen.CareerLedger or OriginalScreen.CareerPort
-        or OriginalScreen.CareerBriefing or OriginalScreen.CareerFlightCheck or OriginalScreen.CareerAmmo;
+        or OriginalScreen.CareerBriefing or OriginalScreen.CareerFlightCheck or OriginalScreen.CareerAmmo
+        or OriginalScreen.CareerDebrief;
 
     /// <inheritdoc/>
     public void BuildRows(List<OriginalRow> rows)
@@ -775,6 +800,10 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 break;
             case BoardButton.FlyMission:
                 return Launch();
+            case BoardButton.Continue:
+                _debrief = null;
+                _host.Open(OriginalScreen.CareerBridge);
+                break;
         }
 
         return null;
@@ -789,7 +818,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         }
 
         var captain = _sortie.State.Planes[order.Seats[0].Plane].Build;
-        var seat = new MenuSeatChoice(CSVM.Flight.Hangar.StockAirframes.Node(captain.Airframe), _captainPads(), null, captain);
+        var seat = new MenuSeatChoice(CSVM.Flight.Hangar.StockAirframes.Node(captain.Airframe), _captainPads(), order.Seats[0].Fit(), captain);
         return new CareerSortieExit(order.Contract, order.Wingmen, new[] { seat }, order);
     }
 
@@ -814,6 +843,29 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         layers.Notes.AddRange(board.Notes);
         layers.Overlays.AddRange(board.Overlays);
         layers.Lines.AddRange(board.Lines);
+    }
+
+    // The debrief aid: a strike won with one secondary and both planes scuffed. It is applied to the
+    // first gang the way a flown sortie's result is.
+    private void PoseDebrief(CareerState state)
+    {
+        var contract = state.Accept((state.Board.Offers.FirstOrDefault(o => o.Job == JobType.Strike) ?? state.Board.Offers[0]).Id)!;
+        var planes = state.Planes.Select((plane, i) => new PlaneReport
+        {
+            Plane = i,
+            ZoneDamage = i == 0 ? new[] { 6, 0, 4, 2 } : new[] { 0, 3, 0, 0 },
+            PartsHit = i == 0 ? PlaneInstance.GunPart(0) : PlaneParts.None,
+            Kills = 2 - i,
+            RoundsFired = plane.Build.Guns.Select(g => g.Calibre).OfType<int>().Take(1)
+                .ToDictionary(c => new AmmoLine(c, AmmoKind.Slug), _ => 240 - (100 * i)),
+        }).ToList();
+        var result = new SortieResult { PrimaryMet = true, SecondariesMet = 1, Planes = planes, GunShots = 240, GunHits = 57 };
+        var met = new[] { new MissionObjective(ObjectiveKind.DestroyTargets, true), new MissionObjective(ObjectiveKind.DestroyWave, false) };
+        var ending = new SortieEnding(true, met, false, false, 431.5f, result);
+        if (_career.CompleteSortie(contract, result) is { } outcome)
+        {
+            ShowDebrief(new CareerDebriefReturn(contract, ending, outcome));
+        }
     }
 
     private void AskScuttle()

@@ -36,6 +36,11 @@ public sealed class SortieResult
     public int SecondariesMet { get; init; }
 
     public List<PlaneReport> Planes { get; init; } = new();
+
+    /// <summary>The captain's cannon rounds fired and the ones that hit, the debrief's Gun Hit Ratio.</summary>
+    public int GunShots { get; init; }
+
+    public int GunHits { get; init; }
 }
 
 /// <summary>What the career did with a sortie result, for the debrief to show. It holds the fee

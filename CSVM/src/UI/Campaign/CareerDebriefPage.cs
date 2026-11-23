@@ -1,0 +1,151 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using CSVM.Session.Career;
+using CSVM.UI.Boards;
+
+namespace CSVM.UI.Campaign;
+
+/// <summary>
+/// The career's debrief (decision 35), on the original scrapbook spread a mission ends on
+/// (<c>docs/org/debrief.md</c>). The left page carries the title and the objectives. The right page
+/// carries the original's results card and block. Above it stand the career's lines in the block's
+/// hand: fee, bonus, stock fired, and each plane's damage and repair quote. The result is already
+/// applied to <see cref="CareerState"/> when the page opens; CONTINUE goes back to the bridge.
+/// </summary>
+public sealed class CareerDebriefPage : CareerPage
+{
+    /// <summary>CONTINUE, the page's one row.</summary>
+    public const int ContinueRow = 0;
+
+    // The block's own two columns and face (CampaignScrapbookResults), from the top of the right
+    // page down to the card at y 283.
+    private const float TitleX = 417f;
+    private const float ValueX = 642f;
+    private const float LinesTop = 50f;
+    private const float LinePitch = 22f;
+    private const float RightWidth = 350f;
+    private const float RowFont = 14f;
+
+    // The left page under the title, as wide as the page's mementos stand.
+    private const float LeftX = 58f;
+    private const float LeftTop = 110f;
+    private const float LeftWidth = 300f;
+
+    private readonly CareerState _state;
+    private readonly Contract _contract;
+    private readonly SortieEnding _ending;
+    private readonly SortieOutcome _outcome;
+
+    /// <summary>The debrief of <paramref name="ending"/>, flown for <paramref name="contract"/> and
+    /// applied to <paramref name="state"/> as <paramref name="outcome"/>.</summary>
+    public CareerDebriefPage(CareerState state, Contract contract, SortieEnding ending, SortieOutcome outcome, CampaignLayout layout)
+        : base(layout)
+    {
+        _state = state ?? throw new ArgumentNullException(nameof(state));
+        _contract = contract ?? throw new ArgumentNullException(nameof(contract));
+        _ending = ending ?? throw new ArgumentNullException(nameof(ending));
+        _outcome = outcome ?? throw new ArgumentNullException(nameof(outcome));
+    }
+
+    public override CampaignScreen Screen => CampaignScreen.Scrapbook;
+
+    public override int RowCount => 1;
+
+    /// <summary>The results card, as the book draws it under Most Recent. A career keeps no best
+    /// run, so neither tab stands.</summary>
+    public override IReadOnlyList<BoardPicture> Pictures => new[] { CampaignScrapbookPage.CardPicture(false, Layout) };
+
+    /// <summary>The title and objectives on the left page; the career's lines and the original
+    /// block on the right.</summary>
+    public override IReadOnlyList<BoardLine> Captions
+    {
+        get
+        {
+            var result = _ending.Result;
+            var lines = new List<BoardLine>
+            {
+                CampaignScrapbookPage.TitleLine(string.Create(CultureInfo.InvariantCulture, $"{_state.Name} - {_contract.Job}"), Layout),
+                new(string.Join("\n", Objectives()), LeftX, LeftTop, LeftWidth, RowFont, BoardInk.Row, Italic: true, Leading: LinePitch),
+            };
+            var money = new (string Title, string Value)[]
+            {
+                ("Contract fee", Money(_outcome.Fee)),
+                ("Secondary bonus", Money(_outcome.Bonus)),
+                ("Rounds fired", Count(result.Planes.Sum(p => p.RoundsFired.Values.Sum()))),
+                ("Rockets fired", Count(result.Planes.Sum(p => p.RocketsFired.Values.Sum()))),
+            };
+            float y = LinesTop;
+            foreach (var (title, value) in money)
+            {
+                lines.Add(new BoardLine(title, TitleX, y, 0f, RowFont, BoardInk.Row, Italic: true));
+                lines.Add(new BoardLine(value, ValueX, y, 0f, RowFont, BoardInk.Row, Italic: true));
+                y += LinePitch;
+            }
+
+            y += LinePitch / 2f;
+            foreach (var report in result.Planes)
+            {
+                foreach (string line in PlaneLines(report))
+                {
+                    lines.Add(new BoardLine(line, TitleX, y, RightWidth, RowFont, BoardInk.Row, Italic: true));
+                    y += LinePitch;
+                }
+            }
+
+            lines.AddRange(CampaignScrapbookResults.Rows(_ending.PrimaryMet, (int)(_ending.Elapsed * 1000f), result.GunShots, result.GunHits,
+                _outcome.Paid, result.Planes.Sum(p => p.Kills), Layout));
+            return lines;
+        }
+    }
+
+    public override BoardButtonRef Button(int row) => new(BoardButton.Continue);
+
+    public override string RowText(int row) => "CONTINUE";
+
+    public override string Detail(int row) => "Back to the bridge";
+
+    private static string Money(int amount) => string.Create(CultureInfo.InvariantCulture, $"${amount:N0}");
+
+    private static string Count(int n) => n.ToString(CultureInfo.InvariantCulture);
+
+    // The contract, its primary, each secondary met and how the sortie ended. Only the met
+    // objectives ride the ending, so an unmet secondary is counted by the result alone.
+    private IEnumerable<string> Objectives()
+    {
+        yield return string.Create(CultureInfo.InvariantCulture, $"{_contract.Job} contract, threat {_contract.Threat} of 5.");
+        var primary = new MissionObjective(_contract.Job == JobType.Strike ? ObjectiveKind.DestroyTargets : ObjectiveKind.DestroyWave, true);
+        yield return (_ending.PrimaryMet ? "Primary met: " : "Primary not met: ") + CareerBriefing.Objective(primary) + ".";
+        foreach (var met in _ending.Met.Where(o => !o.Primary))
+        {
+            yield return "Secondary met: " + CareerBriefing.Objective(met) + ".";
+        }
+
+        if (_ending.CaptainDown)
+        {
+            yield return "The captain was shot down.";
+        }
+
+        if (_ending.Quit)
+        {
+            yield return "The sortie was abandoned, a failure.";
+        }
+
+        yield return string.Create(CultureInfo.InvariantCulture, $"Day {_state.Day} now.");
+    }
+
+    // A plane's sortie on one line, then its repair quote as the career now stands.
+    private IEnumerable<string> PlaneLines(PlaneReport report)
+    {
+        var plane = _state.Planes[report.Plane];
+        string parts = report.PartsHit == PlaneParts.None ? string.Empty
+            : ", " + report.PartsHit.ToString().Replace("Gun", "gun ", StringComparison.Ordinal).Replace("Engine", "engine", StringComparison.Ordinal) + " hit";
+        string fate = report.Crashed ? ", came back a wreck" : string.Empty;
+        yield return string.Create(CultureInfo.InvariantCulture,
+            $"{plane.Build.Name}: {report.Kills} kill(s), armour lost {report.ZoneDamage.Sum()}{parts}{fate}");
+        var quote = plane.QuoteRepair(_state.Tunes);
+        yield return quote.IsNothing ? "    nothing to repair"
+            : string.Create(CultureInfo.InvariantCulture, $"    repair {Money(quote.Cost)}, {quote.Days} day(s)");
+    }
+}

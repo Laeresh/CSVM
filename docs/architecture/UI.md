@@ -125,8 +125,17 @@ pages are bound to a profile). `CareerSortieDraft.Open` generates the `MissionSp
 chapter's mission readers and the land file, with no world. The briefing pins each mark through the
 pause screen's world window (`EscapeMap`) moved onto the whole sheet, the crop's corner at the origin
 (`CareerBriefingMapTests`); of the chapter's sheets it draws the one holding most marks. Ammo
-selection greys what `SortieOrder.Create` refuses. Decisions and limits:
-[../PLAN-career-loop.md](../PLAN-career-loop.md) C23.
+selection greys what `SortieOrder.Create` refuses. `CareerPage` is the plain base every career board
+page takes. Decisions and limits: [../PLAN-career-loop.md](../PLAN-career-loop.md) C23.
+
+## src/UI/Campaign/CareerDebriefPage.cs
+The career's debrief (decision 35) on the scrapbook spread a campaign mission ends on: the title and
+the objectives on the left page; on the right the results card drawn and filled as the book's
+(`CampaignScrapbookPage.CardPicture`, `CampaignScrapbookResults.Rows` over plain values), and above
+it the career's lines in the block's face (fee, bonus, rounds and rockets fired, each flown plane's
+damage and repair quote). It shows a result `CareerFeature.CompleteSortie` already applied. Its one
+row is CONTINUE, the original's strip at RETURN TO CABIN's place. No tabs and no kill stamps: a
+career keeps no best run, and a kill is counted per gang plane, not per victim airframe.
 
 ## src/UI/Campaign/CampaignCombo.cs
 A campaign screen's drop-down field (`PS_D_PILOTPLANE`, `OL_D_AMMO0`): the authored rectangle, the
@@ -1676,12 +1685,12 @@ arrives as one jump. The four device reads are injected delegates, so the seat i
 Original maps it into its authored space; a later pad seat has none.
 
 ## src/UI/Menu/MenuReturnDestination.cs
-Where the menu stands when it comes back, said semantically: `TopLevel`, `InstantAction`, `InstantActionWrapupReturn(snapshot)`, `CabinReturn(profile)`, `DebriefReturn(profile, missionSeq, won, skipOffer)` and `LobbyReturn(scores, race)`, a completed Dogfight's or an ended stunt race's landing on the lobby's Game Scores. The host names the destination and the
+Where the menu stands when it comes back, said semantically: `TopLevel`, `InstantAction`, `InstantActionWrapupReturn(snapshot)`, `CabinReturn(profile)`, `DebriefReturn(profile, missionSeq, won, skipOffer)`, `CareerDebriefReturn(contract, ending, outcome)` (a flown career sortie's result, already applied and saved) and `LobbyReturn(scores, race)`, a completed Dogfight's or an ended stunt race's landing on the lobby's Game Scores. The host names the destination and the
 active presentation maps it into its own graph at `Activate`, so no presentation-specific screen id crosses the seam. `ForLaunch(exit)` reads off a launch's own exit the screen it came from (an Instant Action def or an authored course with no wire names the Instant Action screen; a lobby's course launch does not), which is
 where a flight left early lands and where a refused course returns; the exit and not the session's spec, since a spec inherits the command line's `--campaign=` and would call a Free Flight launched afterwards a campaign mission. A
 destination names where the player stands and never a store: the two campaign returns name a profile, the store it is re-read from is the presentation's own, and an Instant Action return names
 nothing, the sortie's setup being the feature's. The one exception is the wrap-up return, which carries `IaWrapupSnapshot` (declared by the session in `Session/InstantAction/IaWrapupSnapshot.cs`, so no other presentation type crosses the seam):
-the session that counted an ended Instant Action mission's numbers is freed before any page can draw them. The `--menu=` aid is not a destination either, reaching the cold start alone, so a return is
+the session that counted an ended Instant Action mission's numbers is freed before any page can draw them. The career debrief return carries the session's `SortieEnding` and the career's `SortieOutcome` for the same reason. The `--menu=` aid is not a destination either, reaching the cold start alone, so a return is
 always one of these. The namespace seam this whole
 folder is held to, and the two scans that enforce it, are in [../menu-presentations.md](../menu-presentations.md).
 
@@ -1849,15 +1858,18 @@ next.
 The career as a shared feature, engine-free: the saved gangs (`Careers`), the one open
 (`Current`), the name rule (`NameRefusal`), `Start`, `Open`, `Delete`, and every action a career
 screen offers (wait, accept, abandon, repair, buy rounds or rockets), each saved at once through
-`Session/Career/CareerStore`. The career's own rules are `Session/Career/CareerState`'s. Starting
+`Session/Career/CareerStore`. `CompleteSortie` applies a flown sortie's result only while its contract
+is still active, which the apply closes, so a second delivery changes nothing; the feature outlives a
+flight. The career's own rules are `Session/Career/CareerState`'s. Starting
 planes (`CareerState.Starter`) take their stock guns and display name off the stock loadouts, which also name the
 ammunition and rockets the career shows (`AmmoLabel`, `RocketLabel`).
 
 ## src/UI/Menu/Original/OriginalCareerScreen.cs
 The career's screens in the Original presentation, remake-only and drawn on the scrapbook as
-`OriginalJoinBoard` is: the gang roster with the new-gang name box, the bridge (the career's hub),
-the contract board, the hangar's repairs with the hold, the port's ammunition shelf, and the ledger.
-Reached by the CAREER door under the join board's on the main menu, present only over a
-`CareerFeature`. FLY on a taken contract opens the sortie's three boards
+`OriginalJoinBoard` is: the gang roster with its name box, the bridge (the career's hub), the
+contract board, the hangar's repairs with the hold, the port's shelf and the ledger, behind the
+CAREER door under the join board's, present only over a `CareerFeature`. FLY on a taken contract opens the sortie's three boards
 (`UI/Campaign/CareerSortiePages.cs`), whose last FLY MISSION leaves with a `CareerSortieExit`
-carrying the `SortieOrder`. `Pose` stands the `--menu=career[:page]` aid over a scratch store.
+carrying the `SortieOrder`, the captain's seat flying its order's fit. A `CareerDebriefReturn` opens
+`ShowDebrief` (`UI/Campaign/CareerDebriefPage.cs`), whose CONTINUE lands on the bridge. `Pose`
+stands the `--menu=career[:page]` aid over a scratch store; `:debrief` applies a fixed strike result.

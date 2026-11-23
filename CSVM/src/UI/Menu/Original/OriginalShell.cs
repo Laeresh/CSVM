@@ -167,6 +167,9 @@ public enum OriginalScreen
 
     /// <summary>The career sortie's ammo selection, the original <c>[@OrdinanceLayout@]</c> board.</summary>
     CareerAmmo,
+
+    /// <summary>The career sortie's debrief, the original scrapbook spread a mission ends on.</summary>
+    CareerDebrief,
 }
 
 /// <summary>How a row draws and reacts.</summary>
