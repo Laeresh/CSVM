@@ -161,7 +161,9 @@ shown as a difficulty label on the choice, and not a richer start.
 
 Every pin on the map (a port, a mission, a generated world) is a latitude and longitude in data,
 not a point drawn on the SVG. The traced SVG is lined up with real coordinates once, by a few known
-points (Manhattan and Sky Haven, for example), and every pin is projected from then on.
+points (Manhattan and Sky Haven, for example), and every pin is projected from then on. The map
+and its positions arrive with the zeppelin and travel (roadmap phase 3); the Legends missions take
+their pins with Legends (phase 6).
 
 The Legends missions sit on these positions:
 
