@@ -2281,7 +2281,7 @@ internal static class CampaignSuites
             ctx.Host.AddChild(pilot);
             var camera = new Camera3D { Name = $"CutsceneSeatCamera{index}" };
             ctx.Host.AddChild(camera);
-            UI.Boards.SplitScreen.SeatAirframe(model, camera, index);
+            Display.SplitScreen.SeatAirframe(model, camera, index);
             // ⚠ After the visibility bind, and before Setup: the pass moves the interior out of the
             // plane model, which is why hiding the airframe cannot take the panel with it.
             if (builder.CockpitInterior is { } interior)

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using CSVM.Display;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Hud;
@@ -101,7 +102,7 @@ internal static class CourseHudSuites
                     && ReferenceEquals(((ShaderMaterial)c.Highlight.MaterialOverride).Shader, pooled)),
                 $"every cue draws on the gates' own pooled course shader");
             var single = solo.Cues[0];
-            ctx.Check(single.Cross.Layers == SplitScreen.EveryCameraLayer && single.Highlight.Layers == SplitScreen.EveryCameraLayer
+            ctx.Check(single.Cross.Layers == CullLayers.EveryCameraLayer && single.Highlight.Layers == CullLayers.EveryCameraLayer
                     && single.Cross.Name == "wrong_side_cross" && single.Highlight.Name == "after_highlight",
                 $"a single pane's set keeps the default layer and names: {single.Cross.Name} on {single.Cross.Layers}, {single.Highlight.Name} on {single.Highlight.Layers}");
 

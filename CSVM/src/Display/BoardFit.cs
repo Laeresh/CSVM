@@ -1,6 +1,6 @@
 using System;
 
-namespace CSVM.UI.Boards;
+namespace CSVM.Display;
 
 /// <summary>
 /// How the original's fixed 800x600 dialog space lands on an arbitrary window. A campaign board

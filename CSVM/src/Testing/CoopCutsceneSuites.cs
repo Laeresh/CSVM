@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using CSVM.Display;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Mech3;
@@ -10,13 +11,13 @@ using Godot;
 
 namespace CSVM.Testing;
 
-/// <summary>The window a cutscene plays in: an episode gives pane 1 the whole window and
-/// takes the other panes and their listeners down, and both exits hand the rig back. Driven at
-/// 2, 3 and 4 panes against the real <see cref="SplitScreen"/> and the real
+/// <summary>The window a cutscene plays in. An episode gives pane 1 the whole window and takes
+/// the other panes and their listeners down; both exits hand the rig back. Driven at 2, 3 and 4
+/// panes against the real <see cref="SplitScreen"/> and the real
 /// <see cref="CutsceneController"/>, wired through the one seam the session wires. The listener
-/// count is the check the rest of it exists for: the pinned model is one listener per pane, and a
-/// collapse that leaves none takes every 3D emitter in the world silent with it
-/// (docs/architecture.md, <c>src/UI/Boards/SplitScreen.cs</c>).</summary>
+/// count is the main check. The pinned model is one listener per pane. A collapse that leaves
+/// none silences every 3D emitter in the world (docs/architecture.md,
+/// <c>src/Display/SplitScreen.cs</c>).</summary>
 internal static class CoopCutsceneSuites
 {
     // One of CutsceneController.IntroAnims, so the host answers for it with nothing registered,

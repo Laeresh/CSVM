@@ -1404,13 +1404,13 @@ internal static class TargetingSuites
                 $"CONTROL: it is NOT the sim pose the gates read ({hud.PlanePos}), which is the tick-quantised eye the disc used to jitter from");
 
             // What the picture may draw. The own-airframe layer is the one bit the disc drops.
-            uint own = UI.Boards.SplitScreen.OwnAirframeLayer(0);
+            uint own = Display.SplitScreen.OwnAirframeLayer(0);
             ctx.Check(hud.Picture is { } masked && (masked.DiscCullMask & own) == 0
                       && (ctx.Camera.CullMask & own) != 0,
                 $"the disc's camera drops the layer this pilot's own aeroplane is drawn on (0x{hud.Picture?.DiscCullMask:X5} against the pane's 0x{ctx.Camera.CullMask:X5}), so no part of the aircraft the eye sits inside is in the picture");
             ctx.Check(hud.Picture is { } kept
-                      && (kept.DiscCullMask & UI.Boards.SplitScreen.OwnAirframeLayer(1)) != 0
-                      && kept.DiscCullMask == (ctx.Camera.CullMask & ~own & ~UI.Boards.SplitScreen.WorldFlareBand),
+                      && (kept.DiscCullMask & Display.SplitScreen.OwnAirframeLayer(1)) != 0
+                      && kept.DiscCullMask == (ctx.Camera.CullMask & ~own & ~CullLayers.WorldFlareBand),
                 $"CONTROL: it drops that ONE bit and the world flare's band and nothing else, so the world, every AI aircraft and a splitscreen neighbour's aeroplane are all still in the picture");
 
             hud.ReleaseSpyglass();
@@ -1420,7 +1420,7 @@ internal static class TargetingSuites
             // The other half of the exclusion, on a REAL built airframe standing in for the
             // pilot's own: the stamp a human rig applies moves every mesh onto that one layer, so
             // dropping the bit takes the whole aeroplane out rather than its root node alone.
-            UI.Boards.SplitScreen.SetVisualLayer(model, own);
+            Display.SplitScreen.SetVisualLayer(model, own);
             uint discMask = SpyglassView.DiscMask(ctx.Camera.CullMask, own, Utils.GraphicsMode.Enhanced);
             var (meshes, inDisc) = DrawnUnder(model, discMask);
             var (_, inPane) = DrawnUnder(model, ctx.Camera.CullMask);

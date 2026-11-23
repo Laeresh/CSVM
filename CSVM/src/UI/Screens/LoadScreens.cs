@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using CSVM.Display;
 using CSVM.Mech3;
 using CSVM.UI.Boards;
 using CSVM.UI.Menu;

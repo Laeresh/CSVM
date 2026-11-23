@@ -293,7 +293,7 @@ draws `cockpit1` and hides the `healthy` body, Nose hides the interior, the body
 `dontmove`, and every external pose renders the plane as built. `Rules` is the pure decision over
 `(PilotViewMode, firstPerson)`; `Apply` writes one frame's answer, keyed to the pose that frame took,
 so a held look-behind brings the body back. The interior takes node visibility. The airframe groups
-move from the seat's `UI.Boards.SplitScreen.OwnAirframeLayer` onto its `FirstPersonLayer`, which only
+move from the seat's `Display.SplitScreen.OwnAirframeLayer` onto its `FirstPersonLayer`, which only
 that pilot's pane and disc leave out, so other panes and the Danger Zone photograph still draw them,
 and so do `CockpitReseat.Hidden` and the parts given to `Reseat` (stores, a stereo body's twinned meshes) on the frames the interior or the transplanted panel is drawn. A model pack's body cockpit (`Mech3.RigCockpit.FromBody`, `BodyCockpit`) keeps the body in Cockpit, hides the interior, and moves every airframe node its `hide` list names, found outside `cockpit*`, off the same layer; Nose and the external poses are unchanged. Its transplanted panel (`Mech3/CockpitTransplant.cs`, `Shown.Transplant`) takes `Visible` exactly where the interior would, and on each show is stamped onto `SplitScreen.WorldFlareLayer`, the one layer only that pilot's pane camera draws, since `SeatAirframe` stamps the whole model after the bind. Decode: [../org/cameraViews.md](../org/cameraViews.md).
 
@@ -370,14 +370,14 @@ about 0.045 degrees, under one headset pixel). A marker within `XrMarkerLaw.Ring
 point (clamped to `MaxDistanceM`), facing the tracked head with the seat's up, a reference pixel spanning the flat view's angle. Past it, an
 arrow and label hang on a ring in the head's frame at `RingDistanceM`. Setting the flat controls'
 `MarksInWorld` stops their own drawing; `AnswerSpyglass` then answers `TargetHud`'s spyglass gates off the
-head's view, and the selection on the ring carries the picture (`XrSpyglassDisc.cs`). In the None HUD mode outside the cockpit (`TargetHud.Textless`, from `Utils/HudModeSetting.cs`'s `Textless`) it places no `WorldMark` card, ring arrow or picture and releases the spyglass. Cards stand on `UI.Boards.SplitScreen.HeadOverlayLayer`; priorities: `UI/Boards/HeadLockedQuads.cs`; `Launch/GameSession.cs` builds it.
+head's view, and the selection on the ring carries the picture (`XrSpyglassDisc.cs`). In the None HUD mode outside the cockpit (`TargetHud.Textless`, from `Utils/HudModeSetting.cs`'s `Textless`) it places no `WorldMark` card, ring arrow or picture and releases the spyglass. Cards stand on `CullLayers.HeadOverlayLayer`; priorities: `Display/HeadLockedQuads.cs`; `Launch/GameSession.cs` builds it.
 
 ## src/Flight/Hud/XrSpyglassDisc.cs
 The spyglass picture in a stereo session: `Camera/SpyglassView.cs`'s texture, rendered once at
 `XrMarkerLaw.SpyglassSide` texels, on one quad on the head ring one radius inside the selection's arrow,
 placed in the head's frame by its shader as the ring cards are, so both eyes see one mono picture at the
 ring's 2 m. The shader masks it to a circle and draws the flat disc's rim and drop shadow, mixed in gamma
-space as the canvas is. It stands on `UI.Boards.SplitScreen.HeadOverlayLayer`, which the picture's own
+space as the canvas is. It stands on `CullLayers.HeadOverlayLayer`, which the picture's own
 camera leaves out, at `HeadLockedQuads.SpyglassPriority`. `XrMarkers.cs` builds and places it.
 
 ## src/Flight/Hud/XrHudPanel.cs
@@ -386,7 +386,7 @@ scores, chat) is parented into its `PanelSurface` through `Camera/PlayerRig.cs`'
 and `HudMetrics.cs` takes that surface as the HUD's window, so the HUD lays out as on a 1440p
 screen. A quad in the XR origin's frame shows it, placed from `Launch/XrEyeFeed.cs` as the stereo
 cockpit is, so it rides the seat in Cockpit and Nose and the chase pose in Chase, never the head; it
-hides while no chrome layer draws. It draws at `UI/Boards/HeadLockedQuads.cs`' `HudPanelPriority`,
+hides while no chrome layer draws. It draws at `Display/HeadLockedQuads.cs`' `HudPanelPriority`,
 mixed in gamma space as a canvas layer is. `Launch/GameSession.cs` builds it; geometry is `XrHudPanelLayout.cs`.
 
 ## src/Flight/Hud/XrHudPanelLayout.cs
@@ -521,7 +521,7 @@ The Danger Zone camera's eye, one per human pilot, the `PaneRequest` `StuntCaptu
 `dist` ahead on the nose's level heading, a world-axis scatter of 0.15, 0.25 and 0.15 `dist`, and a
 roll-free look back at the aircraft. The node is a `SubViewport` on the pane's world that poses its
 camera in `_Process` after the controller's, at the external FOV with no HUD, draws a first-person
-pilot's airframe through `PhotoMask` (`UI.Boards.SplitScreen.OutsideCullMask` less the headset's layers and the world flare's band), arms the fill light (`csky_photo_eye`) on its pilot's
+pilot's airframe through `PhotoMask` (`Display.SplitScreen.OutsideCullMask` less the headset's layers and the world flare's band), arms the fill light (`csky_photo_eye`) on its pilot's
 instances, renders once, and disarms and reads back on the frame after that draw was issued. Decode:
 [../formats/campaign-screens.md](../formats/campaign-screens.md), "The danger-zone slot".
 
@@ -898,13 +898,13 @@ The spyglass picture: a square `SubViewport` rendering the SHARED world through 
 own, one per pane, hung on `TargetHud` inside that pane's viewport. `Aim` points it, sizes it to the
 disc's drawn diameter, borrows the pane camera's clip planes and cull mask and starts it rendering;
 `Idle` stops it. The inherited world keeps the target in play and the flown zone's fog. `DiscMask`
-drops the pilot's own aeroplane's layer (`UI.Boards.SplitScreen.OwnAirframeLayer`, stamped by
-`Session/HumanFlightAdapter`) and the world flare's band (`SplitScreen.WorldFlareBand`); under Enhanced it trades the sun for `SpyglassSun.cs` and adds
-`SplitScreen.FlatSeaLayer`, so the disc shows the flat sea, not the wave ocean (`SceneBuilder.FlatSeaEye`). The sun's layer carries the near vegetation models too (`Mech3.VegetationModels.Layer`), so no disc draws them, and the marker makes the cards and C3's clumps draw whole there, as with 3D Scenery `off`. Under a headset (`Headset`) it also drops the headset's two layers. `Census` is the `--perf` spyglass line, read on the render thread. `TargetHud.DrawDisc` masks it round; a headset shows it through `Hud/XrSpyglassDisc.cs`.
+drops the pilot's own aeroplane's layer (`Display.SplitScreen.OwnAirframeLayer`, stamped by
+`Session/HumanFlightAdapter`) and the world flare's band (`CullLayers.WorldFlareBand`); under Enhanced it trades the sun for `SpyglassSun.cs` and adds
+`CullLayers.FlatSeaLayer`, so the disc shows the flat sea, not the wave ocean (`SceneBuilder.FlatSeaEye`). The sun's layer carries the near vegetation models too (`Mech3.VegetationModels.Layer`), so no disc draws them, and the marker makes the cards and C3's clumps draw whole there, as with 3D Scenery `off`. Under a headset (`Headset`) it also drops the headset's two layers. `Census` is the `--perf` spyglass line, read on the render thread. `TargetHud.DrawDisc` masks it round; a headset shows it through `Hud/XrSpyglassDisc.cs`.
 
 ## src/Flight/Camera/SpyglassSun.cs
 The spyglass discs' own sun under Enhanced: a shadowless `DirectionalLight3D` on
-`UI.Boards.SplitScreen.SpyglassSunLayer`, which only the disc cameras draw, while the world sun sits on
+`CullLayers.SpyglassSunLayer`, which only the disc cameras draw, while the world sun sits on
 `SunLayer`, which they leave out (`Launch/EnhancedLook.ApplySun`). So the discs are lit as the panes
 are and render no shadow pass. One per flight session, built and freed by `GameSession` on a live
 switch; `Mirror` takes the sun's bearing, colour, energy and the rest of its light every frame, since
@@ -1109,7 +1109,7 @@ the original's auto-dock offer on the HUD layer, and the port's respawn prompt o
 the one the crash camera leaves up. `FlightHud` owns when each shows and what it reads; this owns
 only where it sits, as `LineAnchor` over a pane size, static so a suite asserts the placement with no
 `Control`. The fraction is of the pane, never of `HudMetrics`' reading box, so each splitscreen pane
-centres its own. `Prompt` is a `UI/Boards/ControlLine.cs`, not a string, so a pad seat's control draws as a
+centres its own. `Prompt` is a `Display/ControlLine.cs`, not a string, so a pad seat's control draws as a
 glyph where the words go; `Line` is still the words. Decode: [../formats/anim-definitions/cutscenes.md](../formats/anim-definitions/cutscenes.md) "The prompt's own placement".
 
 ## src/Flight/Hud/SubtitleLine.cs
@@ -1561,7 +1561,7 @@ The text block is remake-only telemetry the original has no counterpart for, bui
 carrying them; the pipper, marker, message and prompt HUDs stay, the respawn prompt on the message layer the
 crash camera leaves up. `SetSpectatorView` leaves the stunt run HUD alone up, the message stack off too, for a spectating pane. `Draw(in FlightHudState)`, the per-frame entry, takes a struct of aircraft STATE, so
 text, dials and gates compose and assert here with no `Control` (`ComputeStallWarning`, `ComputeAgl`,
-`ComposeTextLines`, and both prompt gates and composers). Both composers return a `UI/Boards/ControlLine.cs` filled through the message table's own `%1` slot, so the seat's control reaches the line as words or as a glyph without either composer knowing which.
+`ComposeTextLines`, and both prompt gates and composers). Both composers return a `Display/ControlLine.cs` filled through the message table's own `%1` slot, so the seat's control reaches the line as words or as a glyph without either composer knowing which.
 
 ## src/Flight/Airframe/FlightController.cs
 The flying-aircraft node: input through `FlightModel` to a transform (or, for an AI pilot publishing
@@ -1780,7 +1780,7 @@ and the pane bound to them (`Bind`, `Release`). `Launch/XrSession.cs` builds it 
 then the stereo interior through `IXrInterior` (`Flight/Hud/XrCockpit.cs`; this namespace names
 nothing in Flight but the airframe). While `CutscenePlays` (the launcher's composition) it is
 `Screening`: at the cutscene camera's eye on the heading held from the cut, the theater screen playing the pair.
-`Cut` fires where the view jumps, which `UI/Boards/ComfortQuads.cs` lands on black, and `Fade` (the composition's `UI/Boards/XrFade.cs`) goes to the pilot's camera on every `Place`. `Recenter` is `XRServer.CenterOnHmd` keeping the tilt, not the height. The sky follows `Head` through `PlayerRig.SkyAnchor`; `LauncherContext.Xr` hands the rig to a session.
+`Cut` fires where the view jumps, which `UI/Boards/ComfortQuads.cs` lands on black, and `Fade` (the composition's `Display/XrFade.cs`) goes to the pilot's camera on every `Place`. `Recenter` is `XRServer.CenterOnHmd` keeping the tilt, not the height. The sky follows `Head` through `PlayerRig.SkyAnchor`; `LauncherContext.Xr` hands the rig to a session.
 
 ## src/Flight/Camera/XrSimEyes.cs
 The `--xr-sim` stand-in headset's eyes, engine-free: the head pinned by a yaw, a pitch, a roll about

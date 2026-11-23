@@ -1,4 +1,5 @@
 using System.Text;
+using CSVM.Display;
 using CSVM.Flight.Modes;
 using CSVM.UI.Boards;
 using CSVM.UI.Screens;

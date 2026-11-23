@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using CSVM.Bindings;
+using CSVM.Display;
 using CSVM.Effects;
 using CSVM.Extraction;
 using CSVM.Flight.Airframe;
@@ -110,7 +111,7 @@ public partial class Launcher : Node3D
     // The headset path, null on every flat launch. Built once in _Ready, like the camera it follows.
     private XrSession? _xr;
     // The headset's theater screen, where the boards and menus draw under the stereo path.
-    private UI.Boards.TheaterScreen? _theater;
+    private Display.TheaterScreen? _theater;
     // Whether this launch asked Godot for OpenXR (--xr-mode on), which compiles the stereo shader
     // variants whether or not a runtime then starts.
     private bool _xrRequested;
@@ -783,12 +784,12 @@ public partial class Launcher : Node3D
             System.Func<bool> flightLive = () => rig.Pane != null && _session is { InSession: true, FirstFrameReady: true };
             // A presenting cutscene plays on the screen as a stereo pair, converged on its letterbox.
             rig.CutscenePlays = () => _session?.Cutscene is { Playing: true, Presenting: true };
-            _theater = UI.Boards.TheaterScreen.Build(
+            _theater = Display.TheaterScreen.Build(
                 GetViewport(), _camera, () => rig.Origin.GlobalTransform,
                 flightLive,
                 eyeFeed: true,
                 cutscene: () => rig is { Screening: true, Pane: { } pane } && _session?.Cutscene is { } film
-                    ? new UI.Boards.TheaterCutscene(pane.Camera, UI.Boards.StereoPair.ConvergenceM(Mathf.Abs(film.CardBox.GetCenter().Z)), film.FilmRowsShown)
+                    ? new Display.TheaterCutscene(pane.Camera, Display.StereoPair.ConvergenceM(Mathf.Abs(film.CardBox.GetCenter().Z)), film.FilmRowsShown)
                     : null,
                 interocular: () => XrEyeFeed.InterocularM);
             AddChild(_theater);
@@ -1410,7 +1411,7 @@ public partial class Launcher : Node3D
         // ⚠ Replace, never stack: a board left standing unreferenced holds the load gate closed for good.
         HideLoadScreen();
         var board = Boards.LoadScreen(campaign, missionType, missionSeq, _net.TeamedLobbyFlight, briefing);
-        _loadLayer = new CanvasLayer { Name = "load_board", Layer = UI.Boards.HudLayers.Board };
+        _loadLayer = new CanvasLayer { Name = "load_board", Layer = Display.HudLayers.Board };
         _loadLayer.AddChild(board);
         AddChild(_loadLayer);
         _loadBoard = board;

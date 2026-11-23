@@ -584,7 +584,7 @@ internal static class GraphicsSwitchSuites
                     }
 
                     puffer.Show(0);
-                    int wantPriority = on ? UI.Boards.HeadLockedQuads.OverSlabPriority : 0;
+                    int wantPriority = on ? Display.HeadLockedQuads.OverSlabPriority : 0;
                     ctx.Check(pufferMaterial.RenderPriority == wantPriority,
                         $"at {word} a puffer draws at priority {wantPriority}, {(on ? "after the slab and before the rain" : "among the world's transparents")} ({pufferMaterial.RenderPriority})");
                     // The screen copy predates the slab, so over it the mix background must answer the march's trace.
@@ -593,7 +593,7 @@ internal static class GraphicsSwitchSuites
                         == MultiMeshEmitterRenderer.VariantCode(true, false, enhanced: false, stereo: false);
                     ctx.Check(pufferMaterial.Shader.Code == wantMix && wantMix.Contains("dst_copy", StringComparison.Ordinal) == on && faithfulSame,
                         $"ABLE-TO-FAIL CONTROL: at {word} a puffer's mix text {(on ? "composites against the cloud rebuilt from the march's trace" : "is its text with no slab, byte for byte")}, and the faithful text is one text both ways (worn matches {pufferMaterial.Shader.Code == wantMix}, faithful same {faithfulSame})");
-                    int wantRain = on ? UI.Boards.HeadLockedQuads.RainOverSlabPriority : 0;
+                    int wantRain = on ? Display.HeadLockedQuads.RainOverSlabPriority : 0;
                     ctx.Check(Precipitation.DrawPriority == wantRain,
                         $"at {word} the rain draws at priority {wantRain}, {(on ? "after the puffers over the slab" : "among the world's transparents")} ({Precipitation.DrawPriority})");
                     ctx.Check(CloudShadow.Live is { } shadows && shadows.CloudsLayer == on && shadows.Tune == shadows.Saved,
@@ -4000,7 +4000,7 @@ internal static class GraphicsSwitchSuites
             $"{label}: one spyglass sun serves the session's {rig.Session.Rigs.Count} panes ({Count<SpyglassSun>(rig.Session)} found)");
         ctx.Check(copy != null && ReferenceEquals(copy.Source, rig.Sun) && SpyglassSun.Matches(rig.Sun, copy),
             $"{label}: it matches the sun's bearing, colour and energy with no shadow, on the disc's layer alone ({Light(rig.Sun)} against {(copy != null ? Light(copy) : "no copy")})");
-        ctx.Check(rig.Sun.Layers == UI.Boards.SplitScreen.SunLayer && rig.Sun.ShadowEnabled,
+        ctx.Check(rig.Sun.Layers == CullLayers.SunLayer && rig.Sun.ShadowEnabled,
             $"{label}: the sun casts, on its own layer (0x{rig.Sun.Layers:X5})");
     }
 
@@ -4020,9 +4020,9 @@ internal static class GraphicsSwitchSuites
         foreach (var pane in panes)
         {
             uint mask = pane.Camera.CullMask;
-            ctx.Check((mask & UI.Boards.SplitScreen.SpyglassSunLayer) == 0 && (mask & UI.Boards.SplitScreen.SunLayer) != 0,
+            ctx.Check((mask & CullLayers.SpyglassSunLayer) == 0 && (mask & CullLayers.SunLayer) != 0,
                 $"{label}: pane {pane.Index + 1} draws the sun's layer and not the copy's (0x{mask:X5})");
-            ctx.Check((mask & UI.Boards.SplitScreen.FlatSeaLayer) == 0,
+            ctx.Check((mask & CullLayers.FlatSeaLayer) == 0,
                 $"{label}: pane {pane.Index + 1} does not carry the flat-sea marker, so it draws the wave ocean (0x{mask:X5})");
             ctx.Check((mask & Mech3.VegetationModels.Layer) != 0,
                 $"{label}: pane {pane.Index + 1} draws the near vegetation models' layer (0x{mask:X5})");
@@ -4033,16 +4033,16 @@ internal static class GraphicsSwitchSuites
             uint disc = view.DiscCullMask;
             view.Idle();
             bool fromPane = panes.Any(p =>
-                disc == SpyglassView.DiscMask(p.Camera.CullMask, UI.Boards.SplitScreen.OwnAirframeLayer(p.Index), enhanced));
-            bool sun = (disc & UI.Boards.SplitScreen.SunLayer) != 0;
-            bool copy = (disc & UI.Boards.SplitScreen.SpyglassSunLayer) != 0;
-            bool flat = (disc & UI.Boards.SplitScreen.FlatSeaLayer) != 0;
+                disc == SpyglassView.DiscMask(p.Camera.CullMask, Display.SplitScreen.OwnAirframeLayer(p.Index), enhanced));
+            bool sun = (disc & CullLayers.SunLayer) != 0;
+            bool copy = (disc & CullLayers.SpyglassSunLayer) != 0;
+            bool flat = (disc & CullLayers.FlatSeaLayer) != 0;
             ctx.Check(fromPane && sun != enhanced && copy == enhanced && flat == enhanced,
                 $"{label}: a disc draws its pane's view less its own airframe, with {(enhanced ? "the copy in place of the sun and the flat-sea marker" : "the sun itself and no flat-sea marker")} (0x{disc:X5}: sun {sun}, copy {copy}, flat sea {flat})");
             ctx.Check(!enhanced || (disc & Mech3.VegetationModels.Layer) == 0,
                 $"{label}: and under Enhanced draws no near vegetation model (0x{disc:X5})");
-            ctx.Check((disc & UI.Boards.SplitScreen.WorldFlareBand) == 0
-                && panes.Any(p => (p.Camera.CullMask & UI.Boards.SplitScreen.WorldFlareLayer(p.Index)) != 0),
+            ctx.Check((disc & CullLayers.WorldFlareBand) == 0
+                && panes.Any(p => (p.Camera.CullMask & Display.SplitScreen.WorldFlareLayer(p.Index)) != 0),
                 $"{label}: and leaves out the world flare, which its pane draws (0x{disc:X6})");
         }
     }
@@ -5027,10 +5027,10 @@ internal static class GraphicsSwitchSuites
 
     // Whether a pane camera draws the instance. A wake sheet that steps aside sits on the flat-sea layer alone.
     private static bool PaneDraws(VisualInstance3D instance) =>
-        (instance.Layers & UI.Boards.SplitScreen.PaneCullMask(uint.MaxValue)) != 0;
+        (instance.Layers & Display.SplitScreen.PaneCullMask(uint.MaxValue)) != 0;
 
     private static bool SteppedAside(VisualInstance3D instance) =>
-        instance.Layers == UI.Boards.SplitScreen.FlatSeaLayer && !PaneDraws(instance);
+        instance.Layers == CullLayers.FlatSeaLayer && !PaneDraws(instance);
 
     private static string SheetLayers(IEnumerable<MeshInstance3D> sheets) =>
         string.Join(", ", sheets.Select(s => string.Create(CultureInfo.InvariantCulture, $"{s.GetParent()?.Name}=0x{s.Layers:X}")));

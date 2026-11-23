@@ -1,10 +1,11 @@
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Flight.Camera;
 
 /// <summary>The spyglass picture's own sun under Enhanced Graphics: a shadowless copy of the world
-/// sun on <see cref="UI.Boards.SplitScreen.SpyglassSunLayer"/>, which only the disc's camera draws.
-/// The world sun sits on <see cref="UI.Boards.SplitScreen.SunLayer"/>, which that camera leaves out
+/// sun on <see cref="CullLayers.SpyglassSunLayer"/>, which only the disc's camera draws.
+/// The world sun sits on <see cref="CullLayers.SunLayer"/>, which that camera leaves out
 /// (<see cref="SpyglassView.DiscMask"/>). So the disc is lit the same and renders no shadow pass of
 /// its own. One per flight session, shared by every pane's disc; Original builds none. It takes the
 /// sun again every frame (<see cref="Mirror"/>), since a zone apply, an Options apply and a live
@@ -24,7 +25,7 @@ public sealed partial class SpyglassSun : DirectionalLight3D
         {
             Name = "spyglass_sun",
             ShadowEnabled = false,
-            Layers = UI.Boards.SplitScreen.SpyglassSunLayer,
+            Layers = CullLayers.SpyglassSunLayer,
             // A pause or a switch cover holds the session; the sun can still be written under one.
             ProcessMode = ProcessModeEnum.Always,
             _sun = sun,
@@ -85,7 +86,7 @@ public sealed partial class SpyglassSun : DirectionalLight3D
         && Mathf.IsEqualApprox(copy.LightSpecular, sun.LightSpecular)
         && Mathf.IsEqualApprox(copy.LightAngularDistance, sun.LightAngularDistance)
         && !copy.ShadowEnabled
-        && copy.Layers == UI.Boards.SplitScreen.SpyglassSunLayer;
+        && copy.Layers == CullLayers.SpyglassSunLayer;
 
     /// <inheritdoc/>
     public override void _Process(double delta) => Mirror(_sun, this);

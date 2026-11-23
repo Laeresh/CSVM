@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CSVM.Display;
 using CSVM.Effects;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
@@ -224,9 +225,9 @@ internal sealed class HumanFlightAdapter
         // its first-person layer. A seat flown elsewhere has no camera here, so it names a layer
         // every camera keeps; the four-wide band then serves this machine's seats alone.
         if (ghostSelf)
-            RaceGhost.Stamp(planeModel, SplitScreen.EveryCameraLayer);
+            RaceGhost.Stamp(planeModel, CullLayers.EveryCameraLayer);
         else if (_world.Racing)
-            RaceGhost.Stamp(planeModel, paneless ? SplitScreen.EveryCameraLayer : SplitScreen.FirstPersonLayer(pi));
+            RaceGhost.Stamp(planeModel, paneless ? CullLayers.EveryCameraLayer : SplitScreen.FirstPersonLayer(pi));
         StartupProfile.Record("plane", mark);
         MeshInstances += planeBuilder.MeshInstanceCount;
         // A flat body cockpit's pass draws twins of the body. Made after the ghost stamp and before the

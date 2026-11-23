@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Display;
 using CSVM.Net;
 using CSVM.Spec;
 using CSVM.UI.Boards;

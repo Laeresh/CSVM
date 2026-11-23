@@ -112,7 +112,7 @@ The question the table above left: whether the draw growth past the pane count l
 cockpit subtree or in the rest of each pane's rig. Measured on a later build, after two changes
 that both bear on it: the root viewport no longer draws the world while the panes stand (commit
 `e16a9c11d`), and a cockpit pilot's body is hidden from that pilot's own pane alone rather than
-from every pane (`Flight.Hud.CockpitVisibility`, through `UI.Boards.SplitScreen.FirstPersonLayer`).
+from every pane (`Flight.Hud.CockpitVisibility`, through `Display.SplitScreen.FirstPersonLayer`).
 
 Method: `measure.ps1 -Players 1,2,3,4 -Launches 1`, the same mission, flags and 600 `--det`
 frames, one launch per config. Draw counts are exact and deterministic under `--det`, so one

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using CSVM.Display;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Launch;
@@ -98,7 +99,7 @@ internal static class XrComfortSuites
                 }
 
                 var material = (ShaderMaterial)comfort.FadeQuad.MaterialOverride;
-                ctx.Check(comfort.FadeQuad.Layers == SplitScreen.HeadsetLayer && material.RenderPriority == ComfortQuads.FadePriority,
+                ctx.Check(comfort.FadeQuad.Layers == CullLayers.HeadsetLayer && material.RenderPriority == ComfortQuads.FadePriority,
                     $"the fade stands on the headset layer alone, over the theater ({comfort.FadeQuad.Layers}, {material.RenderPriority})");
                 board = true;
                 Step(clock, plane, rig, comfort);

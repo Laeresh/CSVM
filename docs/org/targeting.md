@@ -1247,7 +1247,7 @@ so it adds no wash colour at all.
 
 **Remake-only rule: CSVM hides the target marker for a sonic or flash wash's whole duration, in
 both looks.** The original covers the marker by painting the wash over the finished frame. CSVM
-draws its HUD over the wash (`UI/Boards/HudLayers.cs`, `WorldOverlay` under `Hud`), so nothing
+draws its HUD over the wash (`Display/HudLayers.cs`, `WorldOverlay` under `Hud`), so nothing
 covers it, and the remake hides the marker for the wash instead. That holds in Faithful and
 Enhanced alike, since in both the HUD sits over the wash. `TargetHud.Blinded` reads the sonic
 or flash hit's own envelope (`ScreenFlash.PlayBlinding`, kept apart by `ScreenFlash.BlindingFor`)

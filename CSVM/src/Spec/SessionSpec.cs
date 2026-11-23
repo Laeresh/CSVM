@@ -2127,7 +2127,7 @@ public sealed record SessionSpec
             // slot is locked, and it needs at least one), so this falls back to the command line's
             // plane rather than to whatever the last session flew.
             PlaneName = names.Length > 0 ? names[0] : cli.PlaneName,
-            Players = Mathf.Clamp(names.Length, 1, UI.Boards.SplitScreen.MaxPlayers),
+            Players = Mathf.Clamp(names.Length, 1, Display.SplitScreen.MaxPlayers),
             Stunt = stunt,
             Versus = mode == MenuMode.Versus,
             VsKills = cli.VsKillsExplicit ? cli.VsKills : vsKills ?? cli.VsKills,
@@ -2170,7 +2170,7 @@ public sealed record SessionSpec
             MenuCustomPlanes = customs ?? Array.Empty<CustomPlaneDef?>(),
             PlaneNames = planeNodes.ToArray(),
             PlaneName = planeNodes.Count > 0 ? planeNodes[0] : cli.PlaneName,
-            Players = Mathf.Clamp(players, 1, UI.Boards.SplitScreen.MaxPlayers),
+            Players = Mathf.Clamp(players, 1, Display.SplitScreen.MaxPlayers),
             Coop = true,
             Stunt = false,
             Versus = false,
@@ -2896,7 +2896,7 @@ public sealed record SessionSpec
         {
             Players = PlaneNames.Count;
         }
-        Players = Mathf.Clamp(Players, 1, UI.Boards.SplitScreen.MaxPlayers);
+        Players = Mathf.Clamp(Players, 1, Display.SplitScreen.MaxPlayers);
         if (Players > 1 && !Fly)
         {
             Print($"--players={Players} needs flight (nothing to fly in --viewer); using 1");

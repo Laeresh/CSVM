@@ -4,7 +4,7 @@ using CSVM.Bindings;
 using CSVM.Mech3;
 using Godot;
 
-namespace CSVM.UI.Boards;
+namespace CSVM.Display;
 
 /// <summary>
 /// One line of prompt text with one control in it: the words either side of the message table's
