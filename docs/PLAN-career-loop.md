@@ -109,8 +109,10 @@ session):
 - **Out-of-mission flow:** `CampaignFlow` and its `ICampaignPage` mount point
   (`src/UI/Campaign/CampaignFlow.cs`), the flight check and ammo selection pages.
 
-<TODO: which chapter world phase 1 uses. The design doc makes Hawaii (`C3`) the easiest region;
-confirm `C3` has enough AI nets, flat ground and destructibles for patrol and strike sites.>
+**Phase 1 flies on Hawaii (`C3`)**, the design doc's easiest region. `SiteCatalogueTests` pins
+what each chapter harvests over its campaign missions. `C3` gives 16 routes, 122 ground candidates,
+5 mission starts and 6 zeppelin starts. Most of `C3` is sea, so B13's land and slope checks decide
+how many ground candidates survive.
 
 ## Ground rules
 
@@ -485,11 +487,11 @@ only, or none).>
 **⚠ Traps.** The modern presentation will be replaced; keep every career operation callable without
 a page, so the replacement draws the same state.
 
-## C22 ◐ The bridge, contract board and ledger pages
+## C22 ◐ The bridge, contract board, port and ledger pages
 
-**Landed (first pass, unverified at the controls).** The bridge (day, week, cash, debt, next payday, the contract taken, each plane ready, damaged or grounded; CONTRACTS, HANGAR, LEDGER, WAIT A DAY, SCUTTLE with a confirm, MAIN MENU), the contract board (offers as rows, a press takes one, ABANDON, FLY disabled until B14) and the ledger (the last fourteen entries and this week's in and out), all in `OriginalCareerScreen`.
+**Landed (first pass).** The bridge (day, week, cash, debt, next payday, the contract taken, each plane ready, damaged or grounded; CONTRACTS, HANGAR, PORT, LEDGER, WAIT A DAY, SCUTTLE with a confirm, MAIN MENU), the contract board (offers as rows, a press takes one, ABANDON, FLY disabled until B14), the port and the ledger (the last fourteen entries and this week's in and out), all in `OriginalCareerScreen`. The port is `PortShelf` on a page: gun rounds on the left (slug free in every calibre the gang's planes mount, then the week's specialist lots in those calibres), the week's rockets on the right, named with the Ammo Selection dropdown's words. A press buys one lot of a hundred rounds or one rocket into the hold, and a line the cash cannot cover is disabled. The shelf stocks only the rockets that dropdown offers, so never the incendiary `wep_04`. `--menu=career[:page]` shoots each page over a scratch store.
 
-**Verified.** `OriginalCareerTests`: the bridge reaching every page and back, waiting a day, taking and abandoning a contract with the offers disabled meanwhile, scuttling only after the confirm. **Owed at the controls:** the layout.
+**Verified.** `OriginalCareerTests`: the bridge reaching every page and back, waiting a day, taking and abandoning a contract with the offers disabled meanwhile, a free slug lot and a paid rocket bought at the port, scuttling only after the confirm. The pages were shot through the aid and read, and the user judged the layout good enough for phase 1.
 
 **Original approach (kept for reference).**
 

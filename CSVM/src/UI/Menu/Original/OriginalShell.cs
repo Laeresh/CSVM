@@ -155,6 +155,9 @@ public enum OriginalScreen
 
     /// <summary>The career's ledger.</summary>
     CareerLedger,
+
+    /// <summary>The career's port: the ammunition shelf and the hold.</summary>
+    CareerPort,
 }
 
 /// <summary>How a row draws and reacts.</summary>

@@ -116,6 +116,15 @@ public sealed class CareerFeature : IMenuFeature
     public bool BuyRockets(string weaponId, int count) =>
         Change(c => c.Shelf.BuyRockets(weaponId, count, c.Day, c.Hold, c.Ledger, c.Tunes));
 
+    /// <summary>The Ammo Selection dropdown's word for <paramref name="kind"/>, or the kind's name
+    /// without stock loadouts.</summary>
+    public string AmmoLabel(AmmoKind kind) => _stock()?.Options.GunAmmo.ElementAtOrDefault((int)kind).Label ?? kind.ToString();
+
+    /// <summary>The Ammo Selection dropdown's word for rocket <paramref name="weaponId"/>, or the id
+    /// where the dropdown does not offer it.</summary>
+    public string RocketLabel(string weaponId) =>
+        _stock()?.Options.PylonOrdnance.FirstOrDefault(o => o.Id == weaponId).Label ?? weaponId;
+
     /// <summary>Writes the open career to its save.</summary>
     public void Save()
     {

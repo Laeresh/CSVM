@@ -1840,11 +1840,14 @@ The career as a shared feature, engine-free: the saved gangs (`Careers`), the on
 (`Current`), the name rule (`NameRefusal`), `Start`, `Open`, `Delete`, and every action a career
 screen offers (wait, accept, abandon, repair, buy rounds or rockets), each saved at once through
 `Session/Career/CareerStore`. The career's own rules are `Session/Career/CareerState`'s. Starting
-planes take their stock guns and display name off the stock loadouts.
+planes take their stock guns and display name off the stock loadouts, which also name the
+ammunition and rockets the career shows (`AmmoLabel`, `RocketLabel`).
 
 ## src/UI/Menu/Original/OriginalCareerScreen.cs
 The career's screens in the Original presentation, remake-only and drawn on the scrapbook as
 `OriginalJoinBoard` is: the gang roster with the new-gang name box, the bridge (the career's hub),
-the contract board, the hangar's repairs with the hold, and the ledger. Reached by the CAREER door
-under the join board's on the main menu, present only over a `CareerFeature`. Every action goes
-through `CareerFeature`; FLY stands disabled until the career sortie launch exists.
+the contract board, the hangar's repairs with the hold, the port's ammunition shelf, and the ledger.
+Reached by the CAREER door under the join board's on the main menu, present only over a
+`CareerFeature`. Every action goes through `CareerFeature`; FLY stands disabled until the career
+sortie launch exists. `Pose` stands the `--menu=career[:page]` aid, over the scratch store
+`Launch/ProcessMenu` gives the feature when that aid is asked for.

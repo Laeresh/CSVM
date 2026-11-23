@@ -89,10 +89,11 @@ public sealed class CareerTunes
     /// <summary>Most rounds of one specialist kind and calibre a shelf stocks in a week.</summary>
     public int MaxSpecialistRounds { get; init; } = 600;
 
-    /// <summary>Price of one rocket by <c>wep_*</c> id; an id not listed costs <see cref="DefaultRocketPrice"/>.</summary>
+    /// <summary>Price of one rocket by <c>wep_*</c> id; an id not listed costs <see cref="DefaultRocketPrice"/>.
+    /// The keys are the ids the shelf stocks, the Ammo Selection dropdown's. No pylon takes the
+    /// incendiary <c>wep_04</c>, so it is not one.</summary>
     public IReadOnlyDictionary<string, int> RocketPrices { get; init; } = new Dictionary<string, int>(StringComparer.Ordinal)
     {
-        ["wep_04"] = 80,
         ["wep_05"] = 90,
         ["wep_06"] = 60,
         ["wep_07"] = 70,

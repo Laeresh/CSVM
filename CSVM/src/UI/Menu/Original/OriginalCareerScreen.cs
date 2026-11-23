@@ -10,8 +10,8 @@ namespace CSVM.UI.Menu.Original;
 
 /// <summary>
 /// The career's screens, remake-only and drawn on the open scrapbook as the join board is. They are
-/// the gang roster, the bridge (the career's hub), the contract board, the hangar's repairs and the
-/// ledger. Every screen reads and acts through
+/// the gang roster, the bridge (the career's hub), the contract board, the hangar's repairs, the
+/// port's ammunition shelf and the ledger. Every screen reads and acts through
 /// <see cref="CareerFeature"/>, which saves after each change. Flying a contract waits for the
 /// sortie launch, so its plaque stands disabled.
 /// </summary>
@@ -24,6 +24,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public const string ContractsKey = "CB_CONTRACTS";
     public const string HangarKey = "CB_HANGAR";
     public const string LedgerKey = "CB_LEDGER";
+    public const string PortKey = "CB_PORT";
     public const string WaitKey = "CB_WAIT";
     public const string ScuttleKey = "CB_SCUTTLE";
     public const string BridgeBackKey = "CB_BACK";
@@ -31,6 +32,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public const string FlyKey = "CC_FLY";
     public const string AbandonKey = "CC_ABANDON";
     public const string PlaneRowPrefix = "CH_PLANE_";
+    public const string ShelfRowPrefix = "CS_SHELF_";
     public const string PageBackKey = "CP_BACK";
 
     /// <summary>The scrapbook page every career screen is drawn on.</summary>
@@ -41,6 +43,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     private const int ListedGangs = 8;
     private const int ListedEntries = 14;
+    private const int ListedShelf = 16;
+    private const int ListedRockets = 9;
     private const float FallbackPlaqueWidth = 162f;
     private const float FallbackPlaqueHeight = 28f;
 
@@ -139,6 +143,15 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 state.Planes[0].DamagedParts = PlaneInstance.GunPart(0);
                 _host.Open(OriginalScreen.CareerHangar);
                 break;
+            case "port":
+                // A lot of each calibre's slug already in the hold, so both pages show stock.
+                foreach (var gun in state.Planes.SelectMany(p => p.Build.Guns).Select(g => g.Calibre).OfType<int>().Distinct())
+                {
+                    _career.BuyRounds(new AmmoLine(gun, AmmoKind.Slug), 1);
+                }
+
+                _host.Open(OriginalScreen.CareerPort);
+                break;
             case "ledger":
                 state.AdvanceDays(CareerTunes.DaysPerWeek + 1);
 
@@ -155,7 +168,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     /// <inheritdoc/>
     public bool Owns(OriginalScreen screen) => screen is OriginalScreen.CareerRoster or OriginalScreen.CareerBridge
-        or OriginalScreen.CareerContracts or OriginalScreen.CareerHangar or OriginalScreen.CareerLedger;
+        or OriginalScreen.CareerContracts or OriginalScreen.CareerHangar or OriginalScreen.CareerLedger or OriginalScreen.CareerPort;
 
     /// <inheritdoc/>
     public void BuildRows(List<OriginalRow> rows)
@@ -177,8 +190,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 rows.Add(Plaque(RosterBackKey, "BACK", 4));
                 break;
             case OriginalScreen.CareerBridge when state != null:
-                rows.Add(Plaque(ContractsKey, "CONTRACTS", 0));
-                rows.Add(Plaque(HangarKey, "HANGAR", 1));
+                rows.Add(Plaque(ContractsKey, "CONTRACTS", -1));
+                rows.Add(Plaque(HangarKey, "HANGAR", 0));
+                rows.Add(Plaque(PortKey, "PORT", 1));
                 rows.Add(Plaque(LedgerKey, "LEDGER", 2));
                 rows.Add(Plaque(WaitKey, "WAIT A DAY", 3));
                 rows.Add(Plaque(ScuttleKey, "SCUTTLE", 4));
@@ -205,6 +219,20 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 rows.Add(Plaque(PageBackKey, "BACK", 4));
                 break;
             case OriginalScreen.CareerLedger when state != null:
+                rows.Add(Plaque(PageBackKey, "BACK", 4));
+                break;
+            case OriginalScreen.CareerPort when state != null:
+                // Rounds down the left page, rockets down the right, packed at the row height so four
+                // calibres' sixteen lines fit.
+                var shelf = ShelfLines(state);
+                int rounds = shelf.Count(s => s.Rounds != null);
+                for (int i = 0; i < shelf.Count; i++)
+                {
+                    bool left = i < rounds;
+                    rows.Add(ListRow(ShelfRowPrefix, i, ShelfText(state, shelf[i]), left ? LeftX : RightX,
+                        BodyTop + LinePitch + ((left ? i : i - rounds) * RowHeight), Price(state, shelf[i]) <= state.Ledger.Cash));
+                }
+
                 rows.Add(Plaque(PageBackKey, "BACK", 4));
                 break;
         }
@@ -245,6 +273,17 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             return null;
         }
 
+        if (OriginalWidgets.Indexed(row.Key, ShelfRowPrefix) is { } item && _career.Current is { } withShelf)
+        {
+            var lines = ShelfLines(withShelf);
+            if (item < lines.Count)
+            {
+                _ = lines[item].Rounds is { } line ? _career.BuyRounds(line, 1) : _career.BuyRockets(lines[item].Rocket!, 1);
+            }
+
+            return null;
+        }
+
         if (OriginalWidgets.Indexed(row.Key, PlaneRowPrefix) is { } plane)
         {
             _career.Repair(plane);
@@ -274,6 +313,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 break;
             case LedgerKey:
                 _host.Open(OriginalScreen.CareerLedger);
+                break;
+            case PortKey:
+                _host.Open(OriginalScreen.CareerPort);
                 break;
             case WaitKey:
                 _career.Wait();
@@ -333,6 +375,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 break;
             case OriginalScreen.CareerLedger when state != null:
                 ComposeLedger(state, layers);
+                break;
+            case OriginalScreen.CareerPort when state != null:
+                ComposePort(state, layers);
                 break;
         }
 
@@ -414,6 +459,22 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private static void Line(BoardLayers layers, string text, float x, float y, float size, BoardInk ink, bool bold = false) =>
         layers.Lines.Add(new BoardLine(text, x, y, 0f, size, ink, Bold: bold));
 
+    // What the port offers this gang: slug for every calibre its planes mount, the week's
+    // specialist rounds in those calibres, then the week's rockets. Each list is capped to its page.
+    private static List<(AmmoLine? Rounds, string? Rocket)> ShelfLines(CareerState state)
+    {
+        var calibres = state.Planes.SelectMany(p => p.Build.Guns).Select(g => g.Calibre).OfType<int>().ToHashSet();
+        var rounds = calibres.Select(c => new AmmoLine(c, AmmoKind.Slug))
+            .Concat(state.Shelf.SpecialistStock.Where(p => p.Value >= PortShelf.RoundsPerLot && calibres.Contains(p.Key.Calibre)).Select(p => p.Key))
+            .OrderBy(l => l.Calibre).ThenBy(l => l.Kind)
+            .Select(l => ((AmmoLine?)l, (string?)null));
+        var rockets = state.Shelf.RocketStock.Where(p => p.Value > 0).Select(p => ((AmmoLine?)null, (string?)p.Key));
+        return rounds.Take(ListedShelf).Concat(rockets.Take(ListedRockets)).ToList();
+    }
+
+    private static int Price(CareerState state, (AmmoLine? Rounds, string? Rocket) item) =>
+        item.Rounds is { } line ? PortShelf.LotPrice(line, state.Tunes) : state.Tunes.RocketPrice(item.Rocket!);
+
     private void ComposeRoster(BoardLayers layers)
     {
         Line(layers, "THE GANGS", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
@@ -484,18 +545,48 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             Line(layers, repair, LeftX, y + (LinePitch * 0.8f), SmallFont, BoardInk.Detail);
         }
 
+        ComposeHold(state, layers, BodyTop);
+    }
+
+    private void ComposePort(CareerState state, BoardLayers layers)
+    {
+        Line(layers, "THE PORT", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
+        Line(layers, "Gun rounds, by the hundred.", LeftX, BodyTop, SmallFont, BoardInk.Detail);
+        Line(layers, "ROCKETS", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
+        string rockets = ShelfLines(state).Any(s => s.Rocket != null) ? "Cash " : "None in stock until payday. Cash ";
+        Line(layers, rockets + Money(state.Ledger.Cash), RightX, BodyTop, SmallFont, BoardInk.Detail);
+    }
+
+    // The hold's contents on the right page from y, a heading and one line a stock.
+    private void ComposeHold(CareerState state, BoardLayers layers, float y)
+    {
         Line(layers, "THE HOLD", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
         var stock = state.Hold.Rounds
-            .Select(p => string.Format(CultureInfo.InvariantCulture, "{0} rounds .{1} {2}", p.Value, (p.Key.Calibre + 3) * 10, p.Key.Kind))
-            .Concat(state.Hold.Rockets.Select(p => string.Format(CultureInfo.InvariantCulture, "{0} x {1}", p.Value, p.Key)))
+            .Select(p => string.Format(CultureInfo.InvariantCulture, "{0} x {1}", p.Value, RoundsName(p.Key)))
+            .Concat(state.Hold.Rockets.Select(p => string.Format(CultureInfo.InvariantCulture, "{0} x {1}", p.Value, _career.RocketLabel(p.Key))))
             .DefaultIfEmpty("Empty. Slug rounds are free at the port.")
-            .Take(5)
+            .Take(ListedEntries)
             .ToList();
         for (int i = 0; i < stock.Count; i++)
         {
-            Line(layers, stock[i], RightX, BodyTop + (i * LinePitch), SmallFont, BoardInk.Row);
+            Line(layers, stock[i], RightX, y + (i * LinePitch * 0.8f), SmallFont, BoardInk.Row);
         }
     }
+
+    private string ShelfText(CareerState state, (AmmoLine? Rounds, string? Rocket) item)
+    {
+        int price = Price(state, item);
+        string cost = price == 0 ? "free" : Money(price);
+        return item.Rounds is { } line
+            ? string.Format(CultureInfo.InvariantCulture, "{0}  {1}", RoundsName(line), cost)
+                + (line.Kind == AmmoKind.Slug
+                    ? string.Format(CultureInfo.InvariantCulture, ", {0} held", state.Hold.RoundsOf(line))
+                    : string.Format(CultureInfo.InvariantCulture, ", {0} left", state.Shelf.LotsOf(line)))
+            : string.Format(CultureInfo.InvariantCulture, "{0}  {1}, {2} left", _career.RocketLabel(item.Rocket!), cost, state.Shelf.RocketsOf(item.Rocket!));
+    }
+
+    private string RoundsName(AmmoLine line) =>
+        string.Format(CultureInfo.InvariantCulture, ".{0} {1}", (line.Calibre + 3) * 10, _career.AmmoLabel(line.Kind));
 
     private void ComposeLedger(CareerState state, BoardLayers layers)
     {

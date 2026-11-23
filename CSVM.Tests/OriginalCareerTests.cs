@@ -57,6 +57,7 @@ public class OriginalCareerTests
             (OriginalCareerScreen.ContractsKey, OriginalScreen.CareerContracts),
             (OriginalCareerScreen.HangarKey, OriginalScreen.CareerHangar),
             (OriginalCareerScreen.LedgerKey, OriginalScreen.CareerLedger),
+            (OriginalCareerScreen.PortKey, OriginalScreen.CareerPort),
         })
         {
             Press(shell, door);
@@ -100,6 +101,33 @@ public class OriginalCareerTests
 
         Assert.False(career.Current.Planes[0].NeedsRepair);
         Assert.False(Row(shell, OriginalCareerScreen.PlaneRowPrefix + "0").Enabled);
+    }
+
+    [Fact]
+    public void ThePort_SellsSlugFreeAndARocketForCash()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        foreach (var plane in state.Planes)
+        {
+            Array.Fill(plane.Build.Guns, default);
+        }
+
+        state.Planes[0].Build.Guns[0] = new GunChoice(1, false);
+        Press(shell, OriginalCareerScreen.PortKey);
+        var rows = shell.Rows.Where(r => r.Key.StartsWith(OriginalCareerScreen.ShelfRowPrefix, StringComparison.Ordinal)).ToList();
+        Assert.StartsWith(".40 Slug  free", rows[0].Label, StringComparison.Ordinal);
+
+        Press(shell, rows[0].Key);
+
+        Assert.Equal(PortShelf.RoundsPerLot, state.Hold.RoundsOf(new AmmoLine(1, AmmoKind.Slug)));
+        var (rocket, stock) = state.Shelf.RocketStock.First();
+        int cash = state.Ledger.Cash;
+        Press(shell, shell.Rows.Single(r => r.Label.StartsWith(rocket + "  ", StringComparison.Ordinal)).Key);
+
+        Assert.Equal(1, state.Hold.RocketsOf(rocket));
+        Assert.Equal(stock - 1, state.Shelf.RocketsOf(rocket));
+        Assert.Equal(cash - state.Tunes.RocketPrice(rocket), state.Ledger.Cash);
     }
 
     [Fact]
