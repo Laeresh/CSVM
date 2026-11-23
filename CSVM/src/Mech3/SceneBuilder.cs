@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using CSVM.Display;
 using CSVM.Extraction;
 using CSVM.Utils;
 using Godot;
@@ -297,12 +298,12 @@ public sealed class SceneBuilder
 
     /// <summary>The stencil value the stereo interior's opaque and cutout surfaces write. A
     /// full-view layer drawn over the world reads it to leave the interior clear, wherever its
-    /// depth (<c>UI/Boards/HeadLockedQuads.cs</c>). Nothing else in the game writes the stencil.</summary>
+    /// depth (<c>Display/HeadLockedQuads.cs</c>). Nothing else in the game writes the stencil.</summary>
     internal const int XrInteriorStencil = 1;
 
     /// <summary>The draw order of the stereo interior's blended surfaces, its glass and decals. They
     /// draw after the world's transparents, the flare and the whiteout, and under the flash and the
-    /// fade. That is the flat cockpit pass's order. <c>UI/Boards/HeadLockedQuads.cs</c> keeps
+    /// fade. That is the flat cockpit pass's order. <c>Display/HeadLockedQuads.cs</c> keeps
     /// its quads on either side.</summary>
     internal const int XrInteriorBlendPriority = 110;
 
@@ -813,13 +814,13 @@ void fragment() {
     public IReadOnlyList<(ShaderMaterial Material, string TextureName)> TexturedMaterials => _texturedMaterials;
 
     /// <summary>The shader condition that the drawing camera is a spyglass disc's, which shows the flat
-    /// sea: it carries <see cref="UI.Boards.SplitScreen.FlatSeaLayer"/> and not the sun's layer. Read in
+    /// sea: it carries <see cref="CullLayers.FlatSeaLayer"/> and not the sun's layer. Read in
     /// both stages: the ocean's grid collapses on it and the sheet's hide steps back. The vegetation
     /// cards and clumps keep no cell for a near model on it (<c>ClutterBuilder.ModelShare</c>). ⚠ Keep the sun's
     /// bit; a pass reporting every layer (a fresh camera, a shadow pass) would read as the disc. ⚠ Keep
     /// it a property: a field runs this type's engine statics, which the unit-test host cannot build.</summary>
     internal static string FlatSeaEye => string.Create(System.Globalization.CultureInfo.InvariantCulture,
-        $"((CAMERA_VISIBLE_LAYERS & {UI.Boards.SplitScreen.FlatSeaLayer | UI.Boards.SplitScreen.SunLayer}u) == {UI.Boards.SplitScreen.FlatSeaLayer}u)");
+        $"((CAMERA_VISIBLE_LAYERS & {CullLayers.FlatSeaLayer | CullLayers.SunLayer}u) == {CullLayers.FlatSeaLayer}u)");
 
     /// <summary>Gets or sets the render priority a blended surface otherwise at 0 draws at. It is 0, or past
     /// the volumetric slab while one draws (<c>Session.World.VolumetricClouds</c>). The slab reads opaque depth

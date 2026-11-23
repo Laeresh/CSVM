@@ -293,7 +293,7 @@ public sealed partial class CockpitOverlay : CanvasLayer
         return new CockpitOverlay(view, camera, interior, light, sun, owner, eye)
         {
             Name = "cockpit_pass",
-            Layer = UI.Boards.HudLayers.CockpitPass,
+            Layer = Display.HudLayers.CockpitPass,
         };
     }
 

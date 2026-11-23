@@ -5,7 +5,7 @@ using CSVM.Mech3;
 using CSVM.Utils;
 using Godot;
 
-namespace CSVM.UI.Boards;
+namespace CSVM.Display;
 
 /// <summary>
 /// The theater screen of a stereo session: the menus, boards, load screens and cinemas on a quad in
@@ -273,7 +273,7 @@ public sealed partial class TheaterScreen : Node3D
         CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         // ⚠ Keep it off every picture camera's layers. The cutscene pair would otherwise draw the
         // screen into its own picture, and the surround over all of it.
-        Layers = SplitScreen.HeadsetLayer,
+        Layers = CullLayers.HeadsetLayer,
         // The shaders place it from the eye, so its own bounds mean nothing. Big enough that no
         // camera anywhere culls it.
         CustomAabb = new Aabb(new Vector3(-1e7f, -1e7f, -1e7f), new Vector3(2e7f, 2e7f, 2e7f)),
@@ -429,7 +429,7 @@ public sealed partial class TheaterScreen : Node3D
             camera.Far = source.Far;
             camera.Size = StereoPair.FrustumHeightM(source.Fov, source.Near);
             camera.FrustumOffset = new Vector2(StereoPair.FrustumOffsetM(view, ipd, source.Near, shot.ConvergenceM), 0f);
-            camera.CullMask = source.CullMask & ~SplitScreen.HeadsetLayer;
+            camera.CullMask = source.CullMask & ~CullLayers.HeadsetLayer;
             camera.Environment = look;
             camera.Attributes = source.Attributes;
         }
@@ -472,7 +472,7 @@ public sealed partial class TheaterScreen : Node3D
         }
 
         _ownMask = _camera.CullMask;
-        _camera.CullMask = SplitScreen.HeadsetLayer;
+        _camera.CullMask = CullLayers.HeadsetLayer;
     }
 
     // Puts the camera's own mask back, so the zone gate and every other writer works on it.

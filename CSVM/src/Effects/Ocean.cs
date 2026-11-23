@@ -368,11 +368,11 @@ public sealed partial class Ocean : Node3D
             if (wake is not MeshInstance3D sheet || !IsInstanceValid(sheet))
                 continue;
             bool hide = ZoneHullOf(wake, _zoneHulls, held) >= 0;
-            if (hide && sheet.Layers != UI.Boards.SplitScreen.FlatSeaLayer)
+            if (hide && sheet.Layers != CullLayers.FlatSeaLayer)
             {
                 // A sheet written since it was hidden (an object's zone gate) keeps that mask for later.
                 _sheetLayers[sheet] = sheet.Layers;
-                sheet.Layers = UI.Boards.SplitScreen.FlatSeaLayer;
+                sheet.Layers = CullLayers.FlatSeaLayer;
             }
             else if (!hide && _sheetLayers.Remove(sheet, out uint own))
             {

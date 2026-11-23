@@ -1,3 +1,5 @@
+using CSVM.Display;
+
 namespace CSVM.UI.Boards;
 
 /// <summary>

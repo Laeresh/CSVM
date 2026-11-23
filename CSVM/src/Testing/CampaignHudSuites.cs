@@ -385,7 +385,7 @@ internal static class CampaignHudSuites
     private static void CheckDrawsOnlyPaused(TestContext ctx, ObjectivesHud hud, CSVM.Flight.Modes.PauseState pause)
     {
         var layer = hud.GetNodeOrNull<CanvasLayer>("objectives_hud_layer");
-        ctx.Check(layer != null && UI.Boards.TheaterLayout.Hosts(layer.Layer) && layer.Visible,
+        ctx.Check(layer != null && Display.TheaterLayout.Hosts(layer.Layer) && layer.Visible,
             $"paused, the readout shows on a layer the theater screen hosts ({layer?.Layer})");
         pause.ForceResume();
         hud._Process(0.0);

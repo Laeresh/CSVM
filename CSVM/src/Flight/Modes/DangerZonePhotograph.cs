@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CSVM.Display;
 using CSVM.Flight.Camera;
 using CSVM.Mech3;
 using CSVM.UI.Boards;
@@ -118,7 +119,7 @@ public sealed partial class DangerZonePhotograph : SubViewport
     /// photograph has no screen effects.</summary>
     public static uint PhotoMask(uint paneMask) =>
         SplitScreen.OutsideCullMask(paneMask)
-        & ~(SplitScreen.HeadsetLayer | SplitScreen.HeadOverlayLayer | SplitScreen.WorldFlareBand);
+        & ~(CullLayers.HeadsetLayer | CullLayers.HeadOverlayLayer | CullLayers.WorldFlareBand);
 
     /// <summary>The eye's turn toward <paramref name="target"/> as the original builds it: a yaw
     /// and a pitch off the two positions and a zero roll. Unlike a look-at against an up vector it

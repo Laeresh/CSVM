@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Text;
+using CSVM.Display;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
@@ -279,7 +280,7 @@ public sealed partial class TargetHud : Control
         };
         // The picture hangs on the HUD control itself, so it lives inside this pane's viewport and
         // renders this pane's world; it is idle until a target is off screen and inside the gate.
-        hud._spyglass = SpyglassView.Build(camera, UI.Boards.SplitScreen.OwnAirframeLayer(playerIndex));
+        hud._spyglass = SpyglassView.Build(camera, Display.SplitScreen.OwnAirframeLayer(playerIndex));
         hud.AddChild(hud._spyglass);
         return hud;
     }

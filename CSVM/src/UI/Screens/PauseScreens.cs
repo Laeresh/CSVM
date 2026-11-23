@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using CSVM.Display;
 using CSVM.Mech3;
 using CSVM.UI.Boards;
 using CSVM.UI.Menu;

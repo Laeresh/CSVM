@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Text;
+using CSVM.Display;
 using CSVM.Flight.Modes;
 using CSVM.Mech3;
 using CSVM.Session.Campaign;

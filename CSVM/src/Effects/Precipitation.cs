@@ -116,7 +116,7 @@ public sealed partial class Precipitation : Node3D
     private int _priority;
 
     /// <summary>Gets or sets the field's draw order: 0, depth-sorted with the world's transparents, or
-    /// <see cref="UI.Boards.HeadLockedQuads.RainOverSlabPriority"/> while the volumetric clouds stand. A field takes a change on its next frame.</summary>
+    /// <see cref="Display.HeadLockedQuads.RainOverSlabPriority"/> while the volumetric clouds stand. A field takes a change on its next frame.</summary>
     internal static int DrawPriority { get; set; }
 
     /// <summary>Builds the field for a mission's precipitation, or null if there is none.

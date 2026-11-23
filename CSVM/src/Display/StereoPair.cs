@@ -1,7 +1,7 @@
 using System;
 using Godot;
 
-namespace CSVM.UI.Boards;
+namespace CSVM.Display;
 
 /// <summary>
 /// A cutscene the theater screen plays as a stereo pair (<see cref="StereoPair"/>). It names the

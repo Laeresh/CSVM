@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using CSVM.Display;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Modes;
@@ -83,7 +84,7 @@ internal static class CourseVisualsSuites
             var left = visuals.GateNodes[0].GetNode<MeshInstance3D>("pylon_left");
             var right = visuals.GateNodes[0].GetNode<MeshInstance3D>("pylon_right");
             float Clip(MeshInstance3D pylon) => ((ShaderMaterial)pylon.MaterialOverride).GetShaderParameter("clip_hi_m").AsSingle();
-            ctx.Check(left.Layers == SplitScreen.EveryCameraLayer && right.Layers == SplitScreen.EveryCameraLayer,
+            ctx.Check(left.Layers == CullLayers.EveryCameraLayer && right.Layers == CullLayers.EveryCameraLayer,
                 $"both course pylons stand on the default layer, which every pane draws: {left.Layers}, {right.Layers}");
 
             var rest = CourseMotion.Rest(gate);

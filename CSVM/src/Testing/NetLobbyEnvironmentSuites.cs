@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Display;
 using CSVM.Extraction;
 using CSVM.Launch;
 using CSVM.Mech3;
@@ -308,7 +309,7 @@ internal static class NetLobbyEnvironmentSuites
         {
             for (int seat = 0; seat < 2; seat++)
             {
-                uint want = seat == machine ? SplitScreen.FirstPersonLayer(seat) : SplitScreen.EveryCameraLayer;
+                uint want = seat == machine ? SplitScreen.FirstPersonLayer(seat) : CullLayers.EveryCameraLayer;
                 var (right, wrong) = Stamps(peers[machine].SeatRigs[seat].Controller!.PlaneModel!, want);
                 stamped &= right > 0 && wrong == 0;
                 read.Add($"m{machine}s{seat} {right}/{wrong}");

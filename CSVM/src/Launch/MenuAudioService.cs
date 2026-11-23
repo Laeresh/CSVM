@@ -218,7 +218,7 @@ public sealed partial class MenuAudioService : Node, IMenuAudio
             return;
         }
 
-        _subtitles = Flight.Hud.SubtitleLine.OnLayer(UI.Boards.HudLayers.BriefingSubtitles, "briefing_subtitles",
+        _subtitles = Flight.Hud.SubtitleLine.OnLayer(Display.HudLayers.BriefingSubtitles, "briefing_subtitles",
             () => (_narration.Playing ? _narrationWav : null, _narration.GetPlaybackPosition(), null), table,
             BriefingCaptionArea);
         AddChild(_subtitles);
@@ -228,7 +228,7 @@ public sealed partial class MenuAudioService : Node, IMenuAudio
     // It maps onto the window as the board does (docs/formats/briefing.md "Dialog chrome").
     private Rect2 BriefingCaptionArea(Vector2 size)
     {
-        var fit = UI.Boards.BoardFit.For(size.X, size.Y);
+        var fit = Display.BoardFit.For(size.X, size.Y);
         return new Rect2(fit.X(250f), fit.Y(0f), fit.Length(540f), fit.Length(550f));
     }
 

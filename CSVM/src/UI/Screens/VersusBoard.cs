@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Linq;
+using CSVM.Display;
 using CSVM.Flight.Modes;
 using CSVM.UI.Boards;
 using CSVM.Utils;

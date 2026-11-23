@@ -1,6 +1,6 @@
 using System;
 
-namespace CSVM.UI.Boards;
+namespace CSVM.Display;
 
 /// <summary>
 /// The headset's comfort fade through black, engine-free. Every cut lands on a black frame. A cut

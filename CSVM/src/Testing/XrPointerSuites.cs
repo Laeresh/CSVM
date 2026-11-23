@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using CSVM.Bindings;
+using CSVM.Display;
 using CSVM.Flight.Modes;
 using CSVM.Launch;
 using CSVM.Spec;

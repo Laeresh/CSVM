@@ -56,7 +56,7 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
     // on that byte over the opaque background. ⚠ Do not drop it for the raw alpha: a linear-space
     // mix draws a near-black plume at about half the original's darkening. Keep it a convex mix:
     // an additive form blows a stack of light sprites out to white. See docs/org/puffer.md.
-    // Internal so the head-locked colour quads composite the same way (UI.Boards.HeadLockedQuads).
+    // Internal so the head-locked colour quads composite the same way (Display.HeadLockedQuads).
     internal const string GammaMixComposite = """
             vec3 src_g = csky_linear_to_srgb(clamp(ALBEDO, 0.0, 1.0));
             vec3 dst_l = clamp(texture(screen_texture, SCREEN_UV).rgb, 0.0, 1.0);

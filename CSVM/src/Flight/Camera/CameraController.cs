@@ -284,7 +284,7 @@ public sealed class CameraController
     /// <summary>The headset's comfort fade, which <see cref="XrRig"/> hands over each frame. Under a
     /// headset a view key waits on it, so the switch lands on a black frame. Null switches at once.
     /// </summary>
-    public UI.Boards.XrFade? Fade { get; set; }
+    public Display.XrFade? Fade { get; set; }
 
     /// <summary>How many cuts this camera has made. A cut is a view change, a respawn, a static
     /// camera's new spot or a new aircraft to watch. <see cref="XrRig"/> raises its own on a change.
@@ -1086,7 +1086,7 @@ public sealed class CameraController
 
     // Lands the asked views once the fade is black. A press that would not move the camera (the
     // view already standing, nothing in the flyby) asks for no fade at all.
-    private void LandAskedViews(UI.Boards.XrFade fade)
+    private void LandAskedViews(Display.XrFade fade)
     {
         if (_askedView == ViewMode && !FlybyActive)
         {

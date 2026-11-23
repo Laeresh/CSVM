@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using CSVM.Display;
 using CSVM.Flight.Hangar;
 using CSVM.Launch;
 using CSVM.Session.Campaign;

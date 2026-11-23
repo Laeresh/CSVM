@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using CSVM.Display;
 using CSVM.Flight;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Modes;

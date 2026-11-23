@@ -1279,14 +1279,14 @@ public partial class FlightController : Node3D
         if (IsHumanPiloted)
         {
             // Explicit rather than Godot's implicit default of 1: the sun wash draws just above this
-            // (UI.Boards.HudLayers.SunWash), so the HUD's own layer is deliberate, not incidental.
-            var canvas = new CanvasLayer { Layer = UI.Boards.HudLayers.Hud };
+            // (Display.HudLayers.SunWash), so the HUD's own layer is deliberate, not incidental.
+            var canvas = new CanvasLayer { Layer = Display.HudLayers.Hud };
             _hudCanvas = canvas;
             canvas.Name = "hud";
             // ⚠ The message stack takes a layer of its own, never the HUD's. The crash camera hides
             // the HUD outright, and the original's stack is up over that cut, showing the crash
             // notice the impact posted.
-            var messages = new CanvasLayer { Layer = UI.Boards.HudLayers.Hud, Name = "hud_messages" };
+            var messages = new CanvasLayer { Layer = Display.HudLayers.Hud, Name = "hud_messages" };
             _messageCanvas = messages;
             // The two board-adjacent readouts this node still owns take their z-order slots inside
             // the pilot HUD's own order, so they are handed to it rather than added around it.
