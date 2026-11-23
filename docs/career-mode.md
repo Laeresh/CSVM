@@ -157,6 +157,38 @@ The player **chooses the starting region** when the career begins. Each region h
 floor**, the lowest threat rating its boards offer, so a later start region is a harder career,
 shown as a difficulty label on the choice, and not a richer start.
 
+### Positions on the map
+
+Every pin on the map (a port, a mission, a generated world) is a latitude and longitude in data,
+not a point drawn on the SVG. The traced SVG is lined up with real coordinates once, by a few known
+points (Manhattan and Sky Haven, for example), and every pin is projected from then on.
+
+The Legends missions sit on these positions:
+
+| Missions | Place | Position |
+|---|---|---|
+| CM01-05 | Kapuai Islands (fictional, open ocean south-west of Hawaii) | 12.95 N, 160.43 W |
+| CM06 | Off the Pacifica coast, at sea (a placement off the Columbia mouth) | 46.2 N, 124.6 W |
+| CM07-10 | Neah Bay (one map; chosen over Boeing Field because it is on the water) | 48.37 N, 124.62 W |
+| CM11-13 | Hollywood | 34.14 N, 118.26 W |
+| CM14-15 | Mojave Desert (a point in the desert) | 35.0 N, 117.0 W |
+| CM16-19 | Sky Haven | 37.84 N, 107.91 W |
+| CM20 | Over the People's Collective, in the clouds | 41.69 N, 101.66 W |
+| CM21-24 | Manhattan | 40.77 N, 74.01 W |
+
+Kapuai, Sky Haven, Manhattan, Hollywood and the act route come from a fan timeline map (kept
+locally, never in the repo); the other positions are the user's. The Kapuai Islands are not on
+the traced nations map, so the map draws them, or their pin sits on empty water.
+
+### Nations as polygons
+
+The traced map's nation regions are polygons the career reads, not only artwork. They show the
+nations on the map, and they decide who a gang deals with: a port or a mission position resolves
+to the nation polygon it lies in, and that nation is the port's employer or the mission's
+opponent.
+
+### Travel
+
 Travel between two ports in a region costs 1 to 2 days. Travel between regions costs 3 to 6 days
 and fuel in proportion. While travelling, a road event can fire (an ambush, a storm, a distress
 call, a merchant zeppelin worth boarding).
