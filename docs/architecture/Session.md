@@ -752,8 +752,15 @@ draw in its threat's band, and its seed is what the mission generator builds the
 The places on one chapter world a generated sortie can use, harvested at runtime and never
 committed: routes from the chapter's `AiNets` (a net with a trailer is dropped, its points being
 offsets around a moving target), ground candidates under them one per 400 m cell, each mission's
-`PLAYER_INIT` start and its zeppelin starts. Terrain is not judged here: sea, land and flat ground
-are the placer's checks in the built world. Area queries measure on the ground plane.
+`PLAYER_INIT` start and its zeppelin starts. Terrain is not judged here: `CareerLandSites` drops the
+sea before generation, and flat ground is the placer's check. Area queries measure on the ground plane.
+
+## src/Session/Career/CareerLandSites.cs
+Which ground candidates stand on land, per chapter, read from the committed
+`CSVM/data/career_land_sites.json` (positions to the metre, no game data). The generator runs before
+any world exists, so this keeps a strike off the sea and the briefing true to what flies. The
+`career-land-sites` suite measures C3 with `WorldGroundProbe`, fails on drift and writes the fresh
+file to its scratch folder. A chapter the file does not list keeps every candidate.
 
 ## src/Session/Career/MissionSpec.cs
 A generated sortie as plain data, the one input the session builds a career sortie from: the

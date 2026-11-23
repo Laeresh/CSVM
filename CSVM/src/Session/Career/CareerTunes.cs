@@ -151,17 +151,19 @@ public sealed class CareerTunes
     /// <summary>The steepest ground, in degrees, a target's footprint may stand on.</summary>
     public float MaxPlacementSlopeDeg { get; init; } = 8f;
 
-    /// <summary>How far, in metres, the placer may move a target from its requested point.</summary>
-    public float MaxPlacementShift { get; init; } = 300f;
+    /// <summary>How far, in metres, the placer may move a target from its requested point. Hawaii's
+    /// land candidates sit on hillsides, and flat ground lies within this of every strike's.</summary>
+    public float MaxPlacementShift { get; init; } = 1000f;
 
     /// <summary>The spacing, in metres, of the placer's search rings.</summary>
     public float PlacementSearchStep { get; init; } = 50f;
 
-    /// <summary>Each prefab's footprint radius in metres; a prefab not listed takes the default.</summary>
+    /// <summary>Each prefab's footprint radius in metres, the half-diagonal of the model it copies
+    /// (<c>unit31</c> 23 by 30 m, <c>aagun01</c> 18 by 18 m). A prefab not listed takes the default.</summary>
     public IReadOnlyDictionary<string, float> PrefabFootprints { get; init; } = new Dictionary<string, float>(StringComparer.Ordinal)
     {
-        ["supply_dump"] = 30f,
-        ["flak_battery"] = 15f,
+        ["supply_dump"] = 19f,
+        ["flak_battery"] = 13f,
     };
 
     public float DefaultFootprint { get; init; } = 30f;

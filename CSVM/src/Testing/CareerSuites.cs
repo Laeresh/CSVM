@@ -24,6 +24,9 @@ internal static class CareerSuites
     private const ulong StrikeSeed = 70;
     private const ulong PatrolSeed = 3;
 
+    // How many strike seeds the land suite stands in the built world.
+    private const ulong StrikeSurvey = 50;
+
     // Hawaii's camp building and AA gun, both placed world content with a chapter-scope def.
     private static readonly string[] Models = { "unit31", "aagun01" };
 
@@ -57,6 +60,50 @@ internal static class CareerSuites
             {
                 emplacements?.Free();
                 live?.Free();
+            }
+        });
+    }
+
+    [Suite("career-land-sites",
+        "CSVM/data/career_land_sites.json lists exactly the C3 ground candidates the built world's ground probe finds on land, "
+        + "so a generated strike, chosen before any world is built, never aims at the sea, and 50 threat 3 strikes drawn over land "
+        + "keep every target through the placer's slope and clearance rules; on a mismatch the measured file is written to the scratch folder")]
+    internal static void CareerLandSitesMatchTheWorld(TestContext ctx)
+    {
+        string chapter = CareerDirector.Chapter;
+        ctx.RequireData(ctx.ChapterGamez(chapter), $"{chapter}'s world");
+        var catalogue = CareerDirector.HarvestSites(ctx.Zrdr, ctx.ChapterZrdr(chapter), ctx.Data.LoadMissionZrdr);
+        ctx.WithWorld(chapter, collision: true, world =>
+        {
+            var probe = WorldGroundProbe.ForScene(new GodotWorldQuery(world.Session.Root), world.Session.Builder.Scene);
+            var land = catalogue.GroundCandidates.Where(c => probe.Sample(c.X, c.Z) is { Water: false }).ToList();
+            ctx.Note($"{chapter}: {land.Count} of {catalogue.GroundCandidates.Count} ground candidates on land");
+
+            // What the list buys: strikes drawn over land only keep their targets in the built world.
+            var onLand = catalogue.WithGround(c => land.Contains(c));
+            int short_ = 0, empty = 0;
+            for (ulong seed = 1; seed <= StrikeSurvey; seed++)
+            {
+                var contract = new Contract(0, JobType.Strike, EmployerKind.Broker, 3, 0, 0, 0, seed);
+                var spec = MissionGenerator.Generate(contract, onLand, 1)!;
+                var placed = GroundPlacer.Place(spec, probe);
+                int wanted = spec.Targets.Count(t => t.Prefab != MissionGenerator.FlakPrefab);
+                int stood = placed.Placed.Count(t => t.Prefab != MissionGenerator.FlakPrefab);
+                short_ += stood < wanted ? 1 : 0;
+                empty += stood == 0 ? 1 : 0;
+            }
+
+            ctx.Note($"{StrikeSurvey} threat 3 strikes over land: {short_} lose a target to placement, {empty} lose every one");
+            ctx.Check(short_ == 0, $"no strike drawn over land loses a target to placement ({short_} of {StrikeSurvey} did, {empty} lost all)");
+            string measured = CareerLandSites.Write(new Dictionary<string, IEnumerable<GroundCandidate>> { [chapter] = land });
+            string committedPath = System.IO.Path.Combine(ctx.RepoRoot, "CSVM", "data", "career_land_sites.json");
+            string committed = System.IO.File.Exists(committedPath) ? System.IO.File.ReadAllText(committedPath).Replace("\r\n", "\n") : "";
+            if (committed != measured)
+            {
+                System.IO.Directory.CreateDirectory(ctx.ScratchDir);
+                string fresh = System.IO.Path.Combine(ctx.ScratchDir, "career_land_sites.json");
+                System.IO.File.WriteAllText(fresh, measured);
+                ctx.Check(false, $"the committed land sites differ from the world; the measured file is at {fresh}");
             }
         });
     }

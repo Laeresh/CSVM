@@ -123,5 +123,9 @@ public sealed class SiteCatalogue
     public IEnumerable<GroundCandidate> CandidatesNear(Vector3 centre, float radius) =>
         GroundCandidates.Where(c => Flat(new Vector3(c.X, 0, c.Z), centre) <= radius * radius);
 
+    /// <summary>This catalogue with only the ground candidates <paramref name="keep"/> accepts.</summary>
+    public SiteCatalogue WithGround(Func<GroundCandidate, bool> keep) =>
+        new(Routes, GroundCandidates.Where(keep).ToList(), Spawns, Zeppelins);
+
     private static float Flat(Vector3 a, Vector3 b) => ((a.X - b.X) * (a.X - b.X)) + ((a.Z - b.Z) * (a.Z - b.Z));
 }

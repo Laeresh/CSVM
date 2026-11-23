@@ -977,6 +977,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/SortieResult.cs`, what a flown sortie hands back (objectives met, per-plane damage, crashes, kills, stock fired) and the outcome the debrief shows.
 - `src/Session/Career/CareerDirector.cs`, the session's career sortie: generates the spec from the launch's contract and builds its start, wingmen, enemy waves, copied targets, objectives and ending.
 - `src/Session/Career/CareerBriefing.cs`, a campaign-style briefing written from a `MissionSpec`: job, bearing, waves, targets, objectives.
+- `src/Session/Career/CareerLandSites.cs`, the committed per-chapter list of land ground candidates that keeps a generated strike off the sea.
 
 ### `src/Bindings/`, the input binding model
 

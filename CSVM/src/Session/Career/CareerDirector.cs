@@ -115,6 +115,13 @@ public sealed class CareerDirector
     public static CareerSortieSpec SortieOf(Contract contract, int wingmen) =>
         new((int)contract.Job, contract.Threat, contract.Seed, wingmen);
 
+    /// <summary>The sites of <see cref="Chapter"/> over its campaign missions, before the land filter.</summary>
+    public static SiteCatalogue HarvestSites(ZrdrSet root, ZrdrSet chapter, Func<string, string, ZrdrSet> missionZrdr) =>
+        SiteCatalogue.Harvest(chapter, CampaignSequence.Load(root)
+            .Where(m => string.Equals(m.ChapterFolder, Chapter, StringComparison.OrdinalIgnoreCase))
+            .Select(m => missionZrdr(Chapter, m.MissionFolder.ToUpperInvariant()))
+            .ToList());
+
     /// <summary>The director for a career launch, or null outside one. A catalogue or spec that
     /// cannot be built warns and flies without a sortie, as a failed <c>--ia=</c> load does. The
     /// harvest reads each campaign mission through <paramref name="missionZrdr"/>.</summary>
@@ -130,13 +137,10 @@ public sealed class CareerDirector
         SiteCatalogue catalogue;
         try
         {
-            var missions = CampaignSequence.Load(root)
-                .Where(m => string.Equals(m.ChapterFolder, Chapter, StringComparison.OrdinalIgnoreCase))
-                .Select(m => missionZrdr(Chapter, m.MissionFolder.ToUpperInvariant()))
-                .ToList();
-            catalogue = SiteCatalogue.Harvest(chapter, missions);
+            var harvested = HarvestSites(root, chapter, missionZrdr);
+            catalogue = CareerLandSites.Load().OnLand(Chapter, harvested);
             mission = MissionGenerator.Generate(contract, catalogue, wingmen);
-            Log.Info("core", $"career: {Chapter} catalogue over {missions.Count} campaign missions, {catalogue.Routes.Count} routes, {catalogue.GroundCandidates.Count} ground candidates");
+            Log.Info("core", $"career: {Chapter} catalogue: {catalogue.Routes.Count} routes, {catalogue.GroundCandidates.Count} of {harvested.GroundCandidates.Count} ground candidates on land");
         }
         catch (Exception e)
         {
