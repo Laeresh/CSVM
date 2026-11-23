@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Session.World;
 using Godot;
 
 namespace CSVM.Testing;
@@ -18,20 +20,35 @@ internal static class CareerSuites
     [Suite("career-target-copy",
         "a strike target copied from a placed Hawaii model (camp building unit31, AA gun aagun01) gets a damage pool "
         + "of its own at the def's health, dies through its own death sequence to its destroyed pose, and leaves the "
-        + "original standing at full health")]
+        + "original standing at full health; the copied gun is adopted as an emplacement of its own, alive until the copy dies")]
     internal static void CareerTargetCopy(TestContext ctx)
     {
         // The mission-override form, which is never cached: this suite adds nodes to the world.
+        ctx.RequireZrdrEntry(ctx.Zrdr, "ai.json");
         ctx.WithWorld("C3", collision: true, "M01", world =>
         {
-            foreach (string name in Models)
+            ProjectilePool? live = null;
+            TurretEmplacementRuntime? emplacements = null;
+            try
             {
-                CopyAndKill(ctx, world, name);
+                live = new ProjectilePool(world.Textures, null, null);
+                ctx.Host.AddChild(live);
+                emplacements = new TurretEmplacementRuntime(TurretDefs.Load(ctx.Zrdr), WeaponDefs.Load(ctx.Zrdr, null),
+                    (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live, world.Runtime.WorldRoot);
+                foreach (string name in Models)
+                {
+                    CopyAndKill(ctx, world, name, emplacements);
+                }
+            }
+            finally
+            {
+                emplacements?.Free();
+                live?.Free();
             }
         });
     }
 
-    private static void CopyAndKill(TestContext ctx, TestWorld world, string name)
+    private static void CopyAndKill(TestContext ctx, TestWorld world, string name, TurretEmplacementRuntime emplacements)
     {
         var model = world.Gamez.FindByName(name);
         var original = world.Runtime.Destructibles.All.FirstOrDefault(i => AnimRuntime.NameOf(i.Anchor) == name);
@@ -55,6 +72,13 @@ internal static class CareerSuites
             return;
         }
 
+        // Only a gun has an ai.zrd site; a building adopts nothing and leaves the world's count alone.
+        int before0 = emplacements.Count;
+        var guns = emplacements.Adopt(copy);
+        bool gun = name.StartsWith("aagun", System.StringComparison.Ordinal);
+        ctx.Check(gun ? guns.Count == 1 && guns[0].Site is { } site && (site == copy || copy.IsAncestorOf(site)) && guns[0].Alive : guns.Count == 0,
+            $"{name}'s copy adopted {guns.Count} emplacement(s){(gun ? ", standing on the copy and alive" : "")} ({before0} before, {emplacements.Count} after)");
+
         int hits = 0;
         while (pool.Status != DestructibleRegistry.State.Destroyed && hits < 100)
         {
@@ -68,6 +92,7 @@ internal static class CareerSuites
         }
 
         ctx.Check(pool.Status == DestructibleRegistry.State.Destroyed, $"{name}'s copy died after {hits} hits of 5");
+        ctx.Check(guns.All(g => !g.Alive), $"{name}'s adopted emplacement died with the copy");
         ctx.Check(original.Status == DestructibleRegistry.State.Healthy && Mathf.IsEqualApprox(original.Health, original.MaxHealth),
             $"{name}'s original stands untouched ({original.Status}, {original.Health:0}/{original.MaxHealth:0} HP)");
         var (copyHealthy, copyDestroyed) = Pose(copy);

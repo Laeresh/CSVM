@@ -535,8 +535,8 @@ stepped by `SessionSimulation` after the zeppelin runtime so a slung mount reads
 pose. Built unconditionally with a chapter flight, as the original's own placement pass is.
 `SetActivatedUnder` is the Instant Action builder's subtree write, `SetTeamUnder` the same walk for
 the team a zeppelin record fans across its airship, `PreferOrdnanceUnder` the same walk for an airship's guns' round preference, `WakeAll` the `--wake-turrets` stand-in, and `SleepAll` a race session's whole-session sleep.
-Format and decode, including the wake ordering and the awake-by-data census:
-[../formats/turrets.md](../formats/turrets.md).
+`Adopt` builds and registers the guns on a subtree added later (a career strike's copied AA gun).
+Format and decode, with the wake ordering and the awake-by-data census: [../formats/turrets.md](../formats/turrets.md).
 
 ## src/Session/Roster/AiVoiceRuntime.cs
 Wires the combat-voice dispatcher into a running flight session, built with the rigs wherever the world has a `WorldSounds`
