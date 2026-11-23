@@ -1,8 +1,16 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Flight.Airframe;
 using CSVM.Flight.Weapons;
+using CSVM.Launch;
 using CSVM.Mech3;
+using CSVM.Session.Career;
+using CSVM.Session.InstantAction;
 using CSVM.Session.World;
+using CSVM.Spec;
+using CSVM.Tooling;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Testing;
@@ -11,6 +19,11 @@ namespace CSVM.Testing;
 /// world.</summary>
 internal static class CareerSuites
 {
+    // A threat 3 strike that keeps its three targets, two of four flak and one reserve on Hawaii.
+    // Most C3 strike seeds lose targets to the sea. The patrol is threat 3 with one reserve aircraft.
+    private const ulong StrikeSeed = 70;
+    private const ulong PatrolSeed = 3;
+
     // Hawaii's camp building and AA gun, both placed world content with a chapter-scope def.
     private static readonly string[] Models = { "unit31", "aagun01" };
 
@@ -46,6 +59,131 @@ internal static class CareerSuites
                 live?.Free();
             }
         });
+    }
+
+    [Suite("career-sortie",
+        "a --career-seed= session builds the generated sortie on C3/IA1 for a strike seed (70) and a patrol seed (3): "
+        + "the captain at the spec's start and heading, every specced enemy spawned with the reserve inert until its trigger, "
+        + "strike targets copied into the world with their flak adopted, awake and on the enemy team; the strike's every enemy "
+        + "and target downed ends it with the primary met, and the patrol's captain down ends it with the primary not met")]
+    internal static void CareerSortie(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(CareerDirector.Chapter), $"{CareerDirector.Chapter}'s world");
+        FlySortie(ctx, StrikeSeed, Win);
+        FlySortie(ctx, PatrolSeed, CaptainDown);
+    }
+
+    private static void FlySortie(TestContext ctx, ulong seed, Action<TestContext, GameSession, CareerDirector, FlightController> ending)
+    {
+        var savedClock = GameClock.Current;
+        var spec = SessionSpec.Parse(new[] { $"--career-seed={seed}", "--det", "--mute", "--no-pads" });
+        var pane = new SubViewport { Size = new Vector2I(320, 180), OwnWorld3D = true, World3D = new World3D(), RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled };
+        var camera = new Camera3D();
+        var sun = new DirectionalLight3D();
+        pane.AddChild(camera);
+        pane.AddChild(sun);
+        ctx.Host.AddChild(pane);
+        var paths = new BasePaths(RepoRoot: ctx.RepoRoot, DataRoot: ctx.DataRoot) { Game = ctx.Game, Data = ctx.Data };
+        var session = new GameSession(spec, new LauncherContext
+        {
+            Decode = ctx.Decode,
+            Paths = paths,
+            ProbeRunner = new ProbeRunner(paths),
+            CaptureDirector = new CaptureDirector(spec),
+            MasterSeed = 1,
+            Camera = camera,
+            Orbit = new Flight.Camera.OrbitCamera(camera),
+            Sun = sun,
+            Env = new Godot.Environment(),
+            MenuDriven = false,
+            MenuPads = null,
+            ExitSession = () => { },
+            RestartSession = () => { },
+        });
+        pane.AddChild(session);
+        try
+        {
+            bool built = session.StartSession();
+            if (!built || session.Career is not { } career || session.SeatRigs.FirstOrDefault()?.Controller is not { } captain)
+            {
+                ctx.Check(false, $"--career-seed={seed} builds a career sortie with a captain (built={built}, director={session.Career != null})");
+                return;
+            }
+
+            var mission = career.Mission;
+            ctx.Note($"--career-seed={seed}: {career.Contract.Job} threat {career.Contract.Threat}, {mission.Enemies.Count} enemies, {mission.Targets.Count} targets");
+            ctx.Check(session.Spec.Chapter == CareerDirector.Chapter && session.Spec.Mission == "IA1" && session.InstantAction == null,
+                $"the sortie flies {session.Spec.Chapter}/{session.Spec.Mission} with no Instant Action mission");
+            ctx.Check(captain.WorldPosition.DistanceTo(mission.PlayerStart) < 1f && captain.NoseDirection.Dot(career.Start.Forward) > 0.999f,
+                $"the captain starts {captain.WorldPosition.DistanceTo(mission.PlayerStart):0.00} m from the spec's start, nose on its heading");
+            ctx.Same(mission.Enemies.Count, career.Enemies.Count, $"every specced enemy spawned");
+            ctx.Check(career.Enemies.All(e => e.Flight.Wave == EnemyWave.Reserve ? e.Aircraft.Inert : e.Aircraft.InPlay),
+                $"the first wave flies and the reserve stands inert ({career.Enemies.Count(e => e.Aircraft.Inert)} inert)");
+            ending(ctx, session, career, captain);
+        }
+        finally
+        {
+            session.Free();
+            pane.Free();
+            GameClock.Current = savedClock;
+        }
+    }
+
+    // A strike: the reserve waits for the first target, then every target and enemy down wins it.
+    private static void Win(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var targets = career.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
+        var flak = career.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab).ToList();
+        ctx.Check(targets.Count > 0 && targets.All(t => t.Pool != null && t.Copy.IsInsideTree()),
+            $"{targets.Count} target copies stand in the world, each with its own damage pool");
+        ctx.Check(flak.All(f => f.Guns.Count > 0 && f.Guns.All(g => g.Activated && g.Team == InstantActionRuntime.EnemyTeam)),
+            $"{flak.Count} flak copies, every adopted gun awake and on the enemy team");
+        if (targets.Count == 0 || session.WorldRuntime is not { } world)
+        {
+            return;
+        }
+
+        bool reserve = career.Enemies.Any(e => e.Flight.Wave == EnemyWave.Reserve);
+        career.Step(1f);
+        ctx.Check(!career.ReserveReleased, $"the reserve holds before any target is destroyed");
+        Destroy(world, targets[0]);
+        career.Step(1f / 60f);
+        ctx.Check(career.ReserveReleased && career.Enemies.Where(e => e.Flight.Wave == EnemyWave.Reserve).All(e => e.Aircraft.InPlay),
+            $"the first target destroyed releases the reserve ({(reserve ? "some" : "none")} specced)");
+        foreach (var target in targets)
+        {
+            Destroy(world, target);
+        }
+
+        foreach (var (_, aircraft) in career.Enemies)
+        {
+            aircraft.DebugForceCrash();
+        }
+
+        career.Step(1f / 60f);
+        ctx.Check(career.Ending is { PrimaryMet: true, CaptainDown: false } end && end.Met.Count == career.Mission.Objectives.Count,
+            $"every target and enemy down ends the sortie won: primary {career.Ending?.PrimaryMet}, {career.Ending?.Met.Count} of {career.Mission.Objectives.Count} objectives");
+    }
+
+    // A patrol: the reserve waits for its delay, and the captain's loss ends the sortie unpaid.
+    private static void CaptainDown(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        career.Step(1f);
+        ctx.Check(!career.ReserveReleased && career.Ending == null, $"one second in, the reserve holds and the sortie flies");
+        career.Step(career.Mission.ReserveDelaySeconds);
+        ctx.Check(career.ReserveReleased && career.Enemies.Where(e => e.Flight.Wave == EnemyWave.Reserve).All(e => e.Aircraft.InPlay),
+            $"after {career.Mission.ReserveDelaySeconds} s the reserve is released");
+        captain.DebugForceCrash();
+        ctx.Check(career.Ending is { PrimaryMet: false, CaptainDown: true },
+            $"the captain down ends the sortie with the primary not met: {career.Ending}");
+    }
+
+    private static void Destroy(AnimRuntime world, CareerTarget target)
+    {
+        for (int hits = 0; !target.Destroyed && hits < 1000; hits++)
+        {
+            world.DamageAt(target.Pool!.Anchor, 5f);
+        }
     }
 
     private static void CopyAndKill(TestContext ctx, TestWorld world, string name, TurretEmplacementRuntime emplacements)

@@ -143,6 +143,9 @@ public partial class Launcher : Node3D
     // The reason is the debrief's: the ending arrives inside the session's own step.
     private IaWrapupSnapshot? _pendingWrapup;
 
+    // An ended career sortie, acted on at the top of the next frame for the debrief's reason.
+    private Session.Career.SortieEnding? _pendingCareerEnding;
+
     // A finished lobby match's landing on Game Scores, acted on at the top of the next frame for
     // the debrief's reason.
     private bool _pendingLobbyLanding;
@@ -264,6 +267,8 @@ public partial class Launcher : Node3D
         // SessionSpec. What's left here is what a pure value cannot do: process-wide side
         // effects, and the warnings below, emitted before the log so they read in launch order.
         _cli = SessionSpec.Parse(OS.GetCmdlineUserArgs());
+        // A career sortie names its chapter here, so the mip bias below is the chapter it flies.
+        _cli = Session.Career.CareerDirector.ResolveSpec(_cli);
         _spec = _cli;
         // Before anything opens a store: every one of them resolves against this folder.
         UserData.Settle(repoRoot, _exported, OS.GetCmdlineUserArgs());
@@ -1065,6 +1070,14 @@ public partial class Launcher : Node3D
             ReturnToMenu(new InstantActionWrapupReturn(wrapup));
         }
 
+        // ponytail: a career sortie lands on the top level until the debrief page exists.
+        if (_pendingCareerEnding is { } careerEnding)
+        {
+            _pendingCareerEnding = null;
+            Log.Info("core", $"career: sortie {(careerEnding.PrimaryMet ? "won" : "lost")}, back at the menu");
+            ReturnToMenu(MenuReturnDestination.TopLevel);
+        }
+
         // ⚠ Only while the session still flies: a pause-sheet exit in the same frame already left,
         // and ExitSession with no session quits the game.
         if (_pendingLobbyLanding)
@@ -1555,6 +1568,7 @@ public partial class Launcher : Node3D
                 ? (profile, result) => _pendingDebrief = (profile, result)
                 : null,
             InstantActionWrapup = _menuDriven ? snapshot => _pendingWrapup = snapshot : null,
+            CareerSortieEnded = _menuDriven ? ending => _pendingCareerEnding = ending : null,
 
             Music = _audio.Music,
         }, _menuDriven ? () => _pendingLobbyLanding = true : null));
@@ -2013,6 +2027,9 @@ public partial class Launcher : Node3D
             case CampaignMissionExit mission:
                 StartCampaignFromMenu(mission);
                 break;
+            case CareerSortieExit sortie:
+                StartCareerFromMenu(sortie);
+                break;
             case QuitExit:
                 BlankAndQuit();
                 break;
@@ -2119,6 +2136,19 @@ public partial class Launcher : Node3D
         _net.TakeCoopLaunch(mission.Net, planes, fits, customs, mission.Profile, _cli.ProfilesDir, mission.Wingman);
         _spec = SessionSpec.FromCampaign(_cli, mission.Profile, mission.MissionSeq, planes,
             pads.Count, fits, customs, mission.Wingman);
+        StepSortieSeed();
+        BindMenuPads(pads);
+        BeginLaunch();
+    }
+
+    // A career's flight check launching its accepted contract: the campaign's derive-spec-then-build
+    // path. The session generates the sortie from the contract, so nothing here reads the career.
+    private void StartCareerFromMenu(CareerSortieExit sortie)
+    {
+        var (planes, pads, fits, customs) = Unpack(sortie.Seats);
+        LaunchedFrom(sortie);
+        _spec = SessionSpec.FromCareer(_cli, Session.Career.CareerDirector.Chapter,
+            Session.Career.CareerDirector.SortieOf(sortie.Contract, sortie.Wingmen), planes, fits, customs);
         StepSortieSeed();
         BindMenuPads(pads);
         BeginLaunch();
@@ -2382,6 +2412,11 @@ public sealed record LauncherContext
     /// final numbers the ending left. Null when this process was not launched into the menu, and
     /// unused by a presentation whose own board takes the ending inside the flight.</summary>
     public System.Action<IaWrapupSnapshot>? InstantActionWrapup { get; init; }
+
+    /// <summary>A career sortie ended, its objectives met or its captain down: the Launcher frees
+    /// the session and shows the menu. Null when this process was not launched into the menu, where
+    /// the ending is logged and the flight goes on.</summary>
+    public System.Action<Session.Career.SortieEnding>? CareerSortieEnded { get; init; }
 
     /// <summary>A finished match's way to its lobby's Game Scores: the Launcher leaves the session a
     /// frame later, as <see cref="ExitSession"/> does. Null outside a lobby flight whose host lands

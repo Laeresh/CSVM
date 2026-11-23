@@ -788,3 +788,17 @@ What a flown sortie hands back to the career, plain data the session fills in: w
 primary was met, how many secondaries, and per gang plane the armour lost per zone, parts hit, a
 crash, kills, and rounds and rockets fired. `SortieOutcome` is what `CareerState.CompleteSortie`
 did with it: fee, bonus, stock drawn and planes wrecked, for the debrief.
+
+## src/Session/Career/CareerDirector.cs
+The engine side of a career sortie, `GameSession`'s nullable director beside the Instant Action one.
+It resolves the launch's contract (`--career-seed=` or the menu's `CareerSortieSpec`) onto
+`Chapter`'s `IA1`, harvests the `SiteCatalogue` over the chapter's campaign missions and runs
+`MissionGenerator`. It then builds the spec: the start as the spawn list, escorting wingmen,
+enemies through `FlightRoster.SpawnAi` with the reserve inert, and targets as world-model copies
+placed by `GroundPlacer`, their flak adopted and woken. `Step` releases the reserve and marks
+objectives; `Ended` carries a `SortieEnding` to the Launcher. `CareerBriefing` writes the briefing.
+
+## src/Session/Career/CareerBriefing.cs
+A short campaign-style briefing from a `MissionSpec`: the job and threat, the area's distance and
+compass bearing from the start, each wave's size and what releases the reserve, the targets and
+their flak, and the objectives. Engine-free; the session logs it, and the flight check will show it.

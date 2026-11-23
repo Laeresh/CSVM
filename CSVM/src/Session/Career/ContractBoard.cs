@@ -47,6 +47,15 @@ public sealed class ContractBoard
     /// <summary>The next id a new offer takes. Saved, so ids never repeat within a career.</summary>
     public int NextId { get; private set; } = 1;
 
+    /// <summary>The first offer of a fresh board seeded with <paramref name="seed"/> on day 1, the
+    /// contract <c>--career-seed=</c> flies with no career behind it.</summary>
+    public static Contract FirstOffer(ulong seed)
+    {
+        var board = new ContractBoard();
+        board.Refresh(seed, 1, CareerTunes.Default);
+        return board.Offers[0];
+    }
+
     /// <summary>Drops offers expired before <paramref name="day"/> and refills empty slots.</summary>
     public void Refresh(ulong careerSeed, int day, CareerTunes tunes)
     {

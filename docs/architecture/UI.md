@@ -1158,7 +1158,7 @@ playback, volume, the buses and the handoff into a launching session. The host i
 ## src/UI/Menu/MenuExit.cs
 The one typed way out of the menu, handed to `IMenuHost.Exit` and consumed by `Launcher`:
 `LaunchExit` (chapter, per-seat `MenuSeatChoice`, `MenuMode`, optional `InstantActionDef` with the wingmen's edited fit beside it, and for Dogfight, a lobby Stunt Race or an Instant Action course race a `VersusRules` of kill target, minutes, lives, auto-respawn and the lobby type that an explicit `--vs-kills=`/`--vs-time=`/`--vs-lives=`/`--vs-no-respawn` beats, and the join board's bot rows a local Dogfight run carries as `Bots`, as a local Stunt Flying run does only with the Race Bots toggle on, and a Stunt Flying run's authored `Course` name with no def),
-`CampaignMissionExit` (profile, `cm_sequence` position, per-seat choices), `QuitExit` and
+`CampaignMissionExit` (profile, `cm_sequence` position, per-seat choices), `CareerSortieExit` (the accepted contract, the wingmen, per-seat choices), `QuitExit` and
 `OptionsApplyExit` (the graphics-mode and difficulty words, the six display settings, the four volume levels, the gameplay switches, VR mode and the headset's render scale and vignette, null where never set).
 An applied choice rides the exit rather than being saved by the screen that took it, and a screen
 hands back the settings it does not show; none of the twenty-one is defaulted, so a page cannot hand back a null it never read, and a field no screen offers any more is dropped rather than left riding as a null the consumer would save. A custom

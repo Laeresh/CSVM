@@ -124,6 +124,12 @@ public readonly record struct VsBotEntry(string? Plane, Net.NetBotSkill Skill, i
 public readonly record struct ZepStageSpec(string Chapter, string Mission, string Record,
     int? Team = null, Vector3? Pos = null, string? Net = null);
 
+/// <summary>The career sortie a menu launch flies, as plain values: the contract's job (a
+/// <c>Session.Career.JobType</c> value), its threat and mission seed, and the wingmen flown. Plain
+/// because this family ranks below the career's types; <c>Session.Career.CareerDirector</c> turns
+/// it back into the contract.</summary>
+public readonly record struct CareerSortieSpec(int Job, int Threat, ulong Seed, int Wingmen);
+
 /// <summary>
 /// One immutable value for everything the command line settles about a session: parsed once,
 /// then resolved once, so a consumer reads an answer instead of re-deriving one.
@@ -405,6 +411,15 @@ public sealed record SessionSpec
     /// the path; loading it is the runtime's job, which keeps this
     /// type free of file I/O.</summary>
     public string? IaPath { get; private set; }
+    /// <summary><c>--career-seed=&lt;n&gt;</c>: fly a generated career sortie with no career save,
+    /// the first offer of a contract board seeded with n. Null when the flag was absent. Rolling the
+    /// board is the career director's job, the contract <see cref="IaPath"/> keeps.</summary>
+    public ulong? CareerSeed { get; private set; }
+    /// <summary>Set only by <see cref="FromCareer"/>: the sortie a career's flight check launches.
+    /// Null on every command-line launch, which names a seed instead.</summary>
+    public CareerSortieSpec? CareerSortie { get; private set; }
+    /// <summary>Whether this launch flies a career sortie, from the flag or from the menu.</summary>
+    public bool Career => CareerSeed != null || CareerSortie != null;
     /// <summary><c>--campaign=&lt;profile&gt;:&lt;seq&gt;</c>: a campaign session, a selected
     /// <see cref="Session.Campaign.CampaignProfileStore"/> profile plus a <c>cm_sequence.zrd</c> mission
     /// index, carried here as plain values. Null when the flag was absent; loading the profile and
@@ -1778,6 +1793,19 @@ public sealed record SessionSpec
             else if (arg.StartsWith("--mission=")) { s.Mission = arg["--mission=".Length..]; }
             else if (arg.StartsWith("--scenario=")) { s.Scenario = arg["--scenario=".Length..]; s.ScenarioExplicit = true; }
             else if (arg.StartsWith("--ia=")) { s.IaPath = arg["--ia=".Length..]; }
+            else if (arg.StartsWith("--career-seed="))
+            {
+                string val = arg["--career-seed=".Length..];
+                if (ulong.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong careerSeed))
+                {
+                    s.CareerSeed = careerSeed;
+                    s.HasContentArg = true;
+                }
+                else
+                {
+                    notes.Add(new Note("core", $"--career-seed={val} is not a whole number, ignoring it"));
+                }
+            }
             else if (arg.StartsWith("--campaign="))
             {
                 string val = arg["--campaign=".Length..];
@@ -2119,6 +2147,9 @@ public sealed record SessionSpec
             // A race flies the course alone: an --ia= mission on the command line would bring its
             // director, waves and objective along.
             IaPath = race ? null : cli.IaPath,
+            // A command line's --career-seed never rides a menu launch: placement stays career-only.
+            CareerSeed = null,
+            CareerSortie = null,
             MenuLoadouts = loadouts ?? Array.Empty<LoadoutChoice?>(),
             MenuCustomPlanes = customPlanes ?? Array.Empty<CustomPlaneDef?>(),
             Chapter = chapter,
@@ -2166,6 +2197,8 @@ public sealed record SessionSpec
             CampaignProfile = profile,
             CampaignMissionSeq = seq,
             CampaignWingman = wingman,
+            CareerSeed = null,
+            CareerSortie = null,
             MenuLoadouts = fits ?? Array.Empty<LoadoutChoice?>(),
             MenuCustomPlanes = customs ?? Array.Empty<CustomPlaneDef?>(),
             PlaneNames = planeNodes.ToArray(),
@@ -2180,6 +2213,35 @@ public sealed record SessionSpec
             WorldMode = true,
             ChapterGiven = true,
         };
+
+    /// <summary>A career flight check's launch of <paramref name="sortie"/> over
+    /// <paramref name="chapter"/>, <see cref="FromCampaign"/>'s counterpart: one aircraft per joined
+    /// human in <paramref name="planeNodes"/>, seat 0 the captain's. No Instant Action or campaign
+    /// mission from the command line rides along. ⚠ Derived from the pristine <paramref name="cli"/>.</summary>
+    public static SessionSpec FromCareer(SessionSpec cli, string chapter, CareerSortieSpec sortie,
+        IReadOnlyList<string> planeNodes, IReadOnlyList<LoadoutChoice?>? fits = null,
+        IReadOnlyList<CustomPlaneDef?>? customs = null) =>
+        (cli with
+        {
+            CareerSeed = null,
+            CareerSortie = sortie,
+            IaPath = null,
+            IaDef = null,
+            IaWingmanLoadout = null,
+            CampaignProfile = null,
+            CampaignMissionSeq = null,
+            CampaignWingman = null,
+            MenuLoadouts = fits ?? Array.Empty<LoadoutChoice?>(),
+            MenuCustomPlanes = customs ?? Array.Empty<CustomPlaneDef?>(),
+            PlaneNames = planeNodes.ToArray(),
+            PlaneName = planeNodes.Count > 0 ? planeNodes[0] : cli.PlaneName,
+            Players = Mathf.Clamp(planeNodes.Count, 1, UI.Boards.SplitScreen.MaxPlayers),
+            Coop = false,
+            Stunt = false,
+            Versus = false,
+            Mode = SessionMode.Fly,
+            WorldMode = true,
+        }).WithCareerChapter(chapter);
 
     /// <summary>The saved difficulty option folded in, the rule the saved graphics mode follows:
     /// the <c>--difficulty=</c> flag beats the saved word, and a <c>--det</c> run reads no saved
@@ -2536,6 +2598,12 @@ public sealed record SessionSpec
     /// this; the rest of the build then sees an ordinary chapter/mission session.</summary>
     public SessionSpec WithCampaignMission(string chapter, string mission) =>
         this with { Chapter = chapter, Mission = mission, ChapterGiven = true };
+
+    /// <summary>A copy pointed at a career sortie's chapter, flown over its Instant Action folder so
+    /// no campaign script runs. The chapter is the career's own constant, which this family cannot
+    /// name, so <c>Session.Career.CareerDirector.ResolveSpec</c> and the menu's launch pass it in.</summary>
+    public SessionSpec WithCareerChapter(string chapter) =>
+        this with { Chapter = chapter, Mission = "IA1", ChapterGiven = true };
 
     /// <summary>A copy with <see cref="Zeppelins"/>/<see cref="Generators"/> turned on for a
     /// campaign mission that ships the data; <see cref="Launch.GameSession"/> calls this once

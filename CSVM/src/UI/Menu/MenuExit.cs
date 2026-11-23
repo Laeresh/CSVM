@@ -20,9 +20,9 @@ public sealed record MenuSeatChoice(
 /// <summary>
 /// The one typed way any presentation leaves the menu, handed to <see cref="IMenuHost.Exit"/> and
 /// consumed by <c>Launcher</c>. A presentation names what it wants (<see cref="LaunchExit"/>,
-/// <see cref="CampaignMissionExit"/>, <see cref="QuitExit"/>, <see cref="OptionsApplyExit"/>)
-/// and never constructs a session, hides itself or reads the launch machinery. The hierarchy is
-/// closed: only these four exist.
+/// <see cref="CampaignMissionExit"/>, <see cref="CareerSortieExit"/>, <see cref="QuitExit"/>,
+/// <see cref="OptionsApplyExit"/>) and never constructs a session, hides itself or reads the launch
+/// machinery. The hierarchy is closed: only these five exist.
 /// </summary>
 public abstract record MenuExit
 {
@@ -120,3 +120,11 @@ public sealed record CampaignMissionExit(
     IReadOnlyList<MenuSeatChoice> Seats,
     MenuNetLaunch? Net = null,
     CSVM.Net.CoopWingmanMessage? Wingman = null) : MenuExit;
+
+/// <summary>A career sortie launch: the accepted contract, the wingmen the flight check fills, and
+/// one <see cref="MenuSeatChoice"/> per joined human in seat order, seat 0 the captain's. The
+/// session generates the sortie from the contract.</summary>
+public sealed record CareerSortieExit(
+    CSVM.Session.Career.Contract Contract,
+    int Wingmen,
+    IReadOnlyList<MenuSeatChoice> Seats) : MenuExit;

@@ -16,6 +16,7 @@ using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.Campaign;
+using CSVM.Session.Career;
 using CSVM.Session.InstantAction;
 using CSVM.Session.Objectives;
 using CSVM.Session.Roster;
@@ -135,6 +136,9 @@ public partial class GameSession : Node3D
     // Where an ended Instant Action mission's final numbers go on a presentation with a wrap-up
     // page of its own, routed by the Launcher. Null leaves the ending to the in-flight board.
     private readonly Action<IaWrapupSnapshot>? _instantActionWrapup;
+    // Where an ended career sortie goes, routed by the Launcher. Null on a command-line launch,
+    // which logs the ending and flies on.
+    private readonly Action<SortieEnding>? _careerSortieEnded;
     // A finished lobby match's landing on Game Scores, routed by the Launcher. Null leaves the
     // ending to the in-flight board.
     private readonly Action? _versusLobbyLanding;
@@ -232,6 +236,9 @@ public partial class GameSession : Node3D
     // StartSession, null outside a mission, which is what keeps every other session mode
     // (free flight, Dogfight) untouched by its existence.
     private InstantActionDirector? _iaDirector;
+    // The active career sortie's director (see CareerDirector), built beside the Instant Action one.
+    // Null outside a career launch, so no other session mode meets its placement.
+    private CareerDirector? _career;
     // The active campaign mission's director: the objectives graph, its world seam and the mission
     // end/return flow (see CampaignDirector). Built at the top of StartSession alongside the
     // Instant Action one, null outside a --campaign= launch.
@@ -349,7 +356,7 @@ public partial class GameSession : Node3D
         // ⚠ Resolved here, before any consumer reads Chapter/Mission: a --campaign= launch names a
         // story position, not a chapter, and every path below is derived from those two fields.
         _spec = CampaignDirector.ResolveSeatedPlane(
-            ResolveCampaignZeppelins(CampaignDirector.ResolveSpec(spec, ctx.Paths.Data.Zrdr), ctx.Paths.Data));
+            ResolveCampaignZeppelins(CampaignDirector.ResolveSpec(CareerDirector.ResolveSpec(spec), ctx.Paths.Data.Zrdr), ctx.Paths.Data));
         _paths = ctx.Paths;
         _courses = ctx.Courses;
         _decode = ctx.Decode;
@@ -378,6 +385,7 @@ public partial class GameSession : Node3D
         _pauseOptionsFactory = ctx.PauseOptions;
         _campaignMissionEnded = ctx.CampaignMissionEnded;
         _instantActionWrapup = ctx.InstantActionWrapup;
+        _careerSortieEnded = ctx.CareerSortieEnded;
         _versusLobbyLanding = ctx.VersusLobbyLanding;
         _music = ctx.Music;
     }
@@ -529,6 +537,9 @@ public partial class GameSession : Node3D
     /// <summary>The Instant Action mission's runtime, null outside one. A suite reads that a lobby
     /// Stunt Race flies the course with no mission behind it.</summary>
     internal InstantActionRuntime? InstantAction => _iaDirector?.Runtime;
+
+    /// <summary>The career sortie's director, null outside one. Read by the suites.</summary>
+    internal CareerDirector? Career => _career;
 
     /// <summary>How many AI aircraft the flight roster holds now.</summary>
     internal int AiAircraftCount => AiPlanes.Count;
@@ -697,6 +708,12 @@ public partial class GameSession : Node3D
         // A fresh director per build, or null: construction (and its one-InstantActionRuntime ⚠)
         // lives on InstantActionDirector.TryCreate.
         _iaDirector = InstantActionDirector.TryCreate(_spec);
+        _career = CareerDirector.TryCreate(_spec, _paths.Data.Zrdr, state.ChapterZrdr, _paths.Data.LoadMissionZrdr);
+        if (_career != null)
+        {
+            _career.Ended += _careerSortieEnded ?? (_ => Log.Info("core", $"career: no menu to return to, flying on"));
+        }
+
         if (!ResolveCourse())
         {
             return false;
@@ -2121,8 +2138,9 @@ public partial class GameSession : Node3D
         // A team Dogfight walks its teams' blocks of the whole table instead of the free-for-all's.
         _spawnPicker.SeatTeams = VersusDirector.SpawnTeams(_spec, _wire.Seats);
         // A course flies from its start point alone. The spawn, every rerun and every respawn land
-        // there through the list walk, on the Instant Action start state.
+        // there through the list walk, on the Instant Action start state. A career sortie likewise.
         var spawnList = _courseRun?.Course is { } flownCourse ? new List<SpawnPoint> { flownCourse.Start }
+            : _career is { } careerStart ? new List<SpawnPoint> { careerStart.Start }
             : _spawnPicker.LoadSpawnList(state.MissionZrdr, iaScenario);
         int spawnBase = _spawnPicker.ChooseSpawnBase(spawnList);
         _spawnPicker.PlanTeams(spawnList, spawnBase);
@@ -2562,6 +2580,19 @@ public partial class GameSession : Node3D
                 RegisterVoice = voices.RegisterAi,
             });
         }
+        // The career sortie's wingmen and enemies, at the same point: the wingmen read P1's pose.
+        if (_career is { } careerActors)
+        {
+            state.What += careerActors.BuildActors(new InstantActionDirector.ActorBuildInputs
+            {
+                Rigs = _rigs,
+                Zrdr = state.Zrdr,
+                LiveryResolver = _liveryResolver,
+                NetTrailers = netTrailers,
+                Spawn = flightRoster.SpawnAi,
+                RegisterVoice = voices.RegisterAi,
+            });
+        }
         // The campaign's roster build, at the same point and for the same reason: every block is
         // placed against the built human field, and the leader pass names the player rig.
         if (_campaign is { } campaignRoster)
@@ -2676,6 +2707,15 @@ public partial class GameSession : Node3D
         // up, which is why it sits after the emplacement block rather than with the other
         // directors. It builds no node of its own.
         _worldRuntime = state.WorldRuntime;
+        // The career sortie's targets, copied once the world's own emplacements stand so their flak
+        // is adopted beside them. Then its objectives go up and the captain's loss is wired.
+        if (_career is { } careerTargets)
+        {
+            state.What += careerTargets.PlaceTargets(state.WorldRuntime, state.WorldScene, state.Gamez,
+                _turretEmplacements, new GodotWorldQuery(_worldRoot!));
+            careerTargets.Begin();
+        }
+
         // Loaded before the graph is armed rather than with the readouts below: a SET_HELP_LABEL
         // write reaches a marker-carrying aircraft through the director, which needs the table.
         var objectiveMessages = _campaign != null ? state.Data.Messages : null;
@@ -3704,7 +3744,13 @@ public partial class GameSession : Node3D
             }
         }
 
-        public void StepInstantAction(float dt) => session._iaDirector?.Step(dt);
+        // The career sortie steps in the same mission phase as Instant Action; one runs at a time.
+        public void StepInstantAction(float dt)
+        {
+            session._iaDirector?.Step(dt);
+            session._career?.Step(dt);
+        }
+
         public void StepCampaign(float dt)
         {
             session._campaign?.Step(dt);

@@ -457,6 +457,7 @@ consumed by `Launcher.OnMenuExit`. The hierarchy is closed:
 |---|---|---|
 | `LaunchExit` | chapter, one `MenuSeatChoice` per seat, `MenuMode`, an `InstantActionDef` for Instant Action, or an authored `Course` name for a Stunt Flying course, a `VersusRules` for Dogfight, a lobby Stunt Race or an Instant Action course race, a `MenuNetLaunch` for a networked one | derive the session spec from the CLI plus the payload, bind the seats' pads, build |
 | `CampaignMissionExit` | the profile name, the `cm_sequence` position, one `MenuSeatChoice` per joined human | the same, over the campaign's story position |
+| `CareerSortieExit` | the accepted `Contract`, the wingmen flown, one `MenuSeatChoice` per joined human | the same, the session generating the sortie from the contract |
 | `QuitExit` | nothing | quit the process |
 | `OptionsApplyExit` | the graphics-mode and difficulty words, the six display settings, the four volume levels, the nearest-after-a-kill switch, the controller-rumble toggle, the opening view and the automatic head turn | save every one of them, then one frame later end the presentation and show it again at its top level |
 
