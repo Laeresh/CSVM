@@ -51,7 +51,6 @@ public sealed class CareerDirector
     public const float VegetationClearance = 5f;
 
     // The model each prefab copies; a remake-owned model set replaces this table.
-    // ponytail: unit31 stands in for a dump until the user picks one.
     private static readonly Dictionary<string, string> PrefabModels = new()
     {
         ["supply_dump"] = "unit31",
