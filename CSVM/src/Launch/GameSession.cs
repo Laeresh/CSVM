@@ -2812,6 +2812,7 @@ public partial class GameSession : Node3D
             Stunting = stuntZones != null,
             Dogfight = _dogfight,
             StageArena = _stageArena,
+            Career = _career,
         });
 
         if (_rigs.Count > 1)

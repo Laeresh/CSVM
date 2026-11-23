@@ -59,8 +59,8 @@ public static class CareerBriefing
     /// <summary>What <paramref name="objective"/> asks, in the briefing's words.</summary>
     public static string Objective(MissionObjective objective) => objective.Kind switch
     {
-        ObjectiveKind.DestroyTargets => "destroy every target",
-        _ => objective.Wave == EnemyWave.Reserve ? "destroy the reserve" : "destroy the first wave",
+        ObjectiveKind.DestroyTargets => "destroy every ground target",
+        _ => objective.Wave == EnemyWave.Reserve ? "shoot down the reserve fighters" : "shoot down the enemy fighters",
     };
 
     // Degrees clockwise from north, which is world -Z: the compass tape's convention.

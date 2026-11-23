@@ -79,8 +79,8 @@ public class CareerSortieTests
                 "2 enemy aircraft defending the targets.",
                 "A reserve of 1 aircraft comes in once the first target is destroyed.",
                 "Targets: 2 supply dumps, guarded by 1 flak battery.",
-                "Primary: destroy every target.",
-                "Secondary: destroy the first wave.",
+                "Primary: destroy every ground target.",
+                "Secondary: shoot down the enemy fighters.",
             },
             CareerBriefing.Lines(spec));
     }
@@ -99,8 +99,8 @@ public class CareerSortieTests
                 "The area lies 1.4 km southwest of your start, bearing 225.",
                 "1 enemy aircraft on the patrol route.",
                 "A reserve of 2 aircraft comes in 120 seconds after the start.",
-                "Primary: destroy the first wave.",
-                "Secondary: destroy the reserve.",
+                "Primary: shoot down the enemy fighters.",
+                "Secondary: shoot down the reserve fighters.",
             },
             CareerBriefing.Lines(spec));
     }

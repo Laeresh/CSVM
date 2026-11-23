@@ -99,9 +99,16 @@ internal static class ObjectiveReadouts
             // A team mode labels its flags and hulls by side over the table's own lines.
             var dogfight = inputs.Dogfight;
             sites.Sides = key => dogfight?.SideOf(key);
-            inputs.Roster.SetTargetObjectives(into => sites.Collect(into));
+            // A career strike's copied targets, which no table lists, ride the same cycles.
+            var career = inputs.Career?.Sites(state.Data.Messages);
+            inputs.Roster.SetTargetObjectives(into =>
+            {
+                sites.Collect(into);
+                career?.Collect(into);
+            });
             var modeSites = new List<AimCandidate>();
             sites.Collect(modeSites);
+            career?.Collect(modeSites);
             int modeFlagged = modeSites.Count(c => c.Source is ObjectiveSite { Objective: true });
             Log.Info("core", $"{spec.Chapter}/{spec.Mission}: {modeFlagged} objective site(s) and {modeSites.Count - modeFlagged} other-target site(s) from the mission's own targets.zrd");
         }
@@ -137,5 +144,7 @@ internal static class ObjectiveReadouts
         public VersusDirector? Dogfight;
         // The empty stage's match arena, null on a chapter.
         public Godot.Node3D? StageArena;
+        // A career sortie, whose strike targets join the mission table's sites.
+        public Session.Career.CareerDirector? Career;
     }
 }

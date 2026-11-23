@@ -193,7 +193,10 @@ internal static class CareerSuites
         bool reserve = career.Enemies.Any(e => e.Flight.Wave == EnemyWave.Reserve);
         career.Step(1f);
         ctx.Check(!career.ReserveReleased, $"the reserve holds before any target is destroyed");
+        int offered = OfferedTargets(captain);
+        ctx.Check(offered == targets.Count, $"the captain's target cycle offers every target as a live enemy objective ({offered} of {targets.Count})");
         Destroy(world, targets[0]);
+        ctx.Check(OfferedTargets(captain) == targets.Count - 1, $"a destroyed target leaves the cycle ({OfferedTargets(captain)} offered)");
         career.Step(1f / 60f);
         ctx.Check(career.ReserveReleased && career.Enemies.Where(e => e.Flight.Wave == EnemyWave.Reserve).All(e => e.Aircraft.InPlay),
             $"the first target destroyed releases the reserve ({(reserve ? "some" : "none")} specced)");
@@ -223,6 +226,14 @@ internal static class CareerSuites
         captain.DebugForceCrash();
         ctx.Check(career.Ending is { PrimaryMet: false, CaptainDown: true },
             $"the captain down ends the sortie with the primary not met: {career.Ending}");
+    }
+
+    // The live enemy objective sites the captain's own objective feed offers this frame.
+    private static int OfferedTargets(FlightController captain)
+    {
+        var offered = new List<AimCandidate>();
+        captain.TargetObjectives?.Invoke(offered);
+        return offered.Count(c => c.Live && c.Team == InstantActionRuntime.EnemyTeam && c.Source is ObjectiveSite { Objective: true });
     }
 
     private static void Destroy(AnimRuntime world, CareerTarget target)

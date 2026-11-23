@@ -10,6 +10,7 @@ using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.InstantAction;
+using CSVM.Session.Objectives;
 using CSVM.Session.Roster;
 using CSVM.Session.World;
 using CSVM.Spec;
@@ -62,6 +63,7 @@ public sealed class CareerDirector
     private readonly HashSet<int> _met = new();
     private List<PlayerRig> _rigs = new();
     private float _elapsed;
+    private int _dumpsDown;
 
     private CareerDirector(SessionSpec session, Contract contract, MissionSpec mission, SiteCatalogue catalogue)
     {
@@ -229,6 +231,25 @@ public sealed class CareerDirector
         return $" + {_targets.Count} career targets";
     }
 
+    /// <summary>The strike's supply dumps as objective sites on every pane's Enemy cycle, marked as
+    /// the enemy's and dropped from the cycle once destroyed. Null on a sortie with none standing.</summary>
+    internal ObjectiveSites? Sites(Messages messages)
+    {
+        var dumps = _targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab)
+            .ToDictionary(t => t.Copy.GetParent().Name.ToString(), StringComparer.OrdinalIgnoreCase);
+        if (dumps.Count == 0)
+        {
+            return null;
+        }
+
+        return new ObjectiveSites(messages, MissionTargets.Objectives(dumps.Keys), key => dumps.TryGetValue(key, out var t) ? t.Copy : null)
+        {
+            Sides = key => dumps.TryGetValue(key, out var t)
+                ? new SiteSide(InstantActionRuntime.EnemyTeam, "Supply Dump", "", "Primary Target", Shown: !t.Destroyed)
+                : null,
+        };
+    }
+
     /// <summary>Posts every objective on each pane's HUD and ends the sortie on the captain's loss.
     /// Called last, once the aircraft and the targets stand.</summary>
     internal void Begin()
@@ -254,6 +275,14 @@ public sealed class CareerDirector
         }
 
         _elapsed += dt;
+        var dumps = _targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
+        int down = dumps.Count(t => t.Destroyed);
+        if (down > _dumpsDown)
+        {
+            _dumpsDown = down;
+            Post(down < dumps.Count ? $"TARGET DESTROYED, {dumps.Count - down} OF {dumps.Count} LEFT" : "LAST TARGET DESTROYED");
+        }
+
         if (!ReserveReleased && ReserveDue())
         {
             ReleaseReserve();
@@ -441,6 +470,7 @@ public sealed class CareerDirector
         var met = _met.Order().Select(i => Mission.Objectives[i]).ToList();
         Ending = new SortieEnding(met.Any(o => o.Primary), met, captainDown, _elapsed);
         Log.Info("core", $"career: sortie over after {_elapsed:0.0} s, primary {(Ending.PrimaryMet ? "met" : "NOT met")}, {met.Count(o => !o.Primary)} secondaries met{(captainDown ? ", the captain is down" : "")}");
+        Post(Ending.PrimaryMet ? "SORTIE COMPLETE" : "SORTIE FAILED");
         Ended?.Invoke(Ending);
     }
 
