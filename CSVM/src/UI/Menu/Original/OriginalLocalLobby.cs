@@ -251,7 +251,7 @@ public sealed class OriginalLocalLobby : IOriginalScreenModule
         else if (Seat0Row() is { } plane)
         {
             // A saved build reads its own loadout over its airframe's stock, as the lobby's does.
-            var stock = _stock()?.ForModel(plane.Node);
+            var stock = _stock() is { } fits ? ModPlanes.Current.StockFitFor(fits, plane.Node) : null;
             var def = stock != null && plane.Custom is { } custom ? CustomPlaneBuild.LoadoutFor(custom, stock) : stock;
             _lobby.ComposePlane(plane.Custom?.Airframe ?? StockAirframes.IdOf(plane.Node) ?? 0, def, layers);
         }
@@ -440,13 +440,14 @@ public sealed class OriginalLocalLobby : IOriginalScreenModule
             if (slot >= seats.Count)
             {
                 var bot = bots[slot - seats.Count];
-                _lobby.ComposePlayerRow(layers, slot, bot.Callsign, PlaneText(string.Empty, bot.Airframe, true), false, 0f, true, false);
+                string mod = bot.ModAirframe is { } id ? Mech3.AirframeRegistry.Shared.Find(id)?.DisplayName ?? id : string.Empty;
+                _lobby.ComposePlayerRow(layers, slot, bot.Callsign, PlaneText(mod, bot.Airframe, true), false, 0f, true, false);
                 continue;
             }
 
             var seat = seats[slot];
             string plane = (slot == 0 || seat.Locked) && seat.Cursor < roster.Count ? roster[seat.Cursor].Name : string.Empty;
-            _lobby.ComposePlayerRow(layers, slot, $"{SplitScreen.PlayerTag(slot)}  {seat.Source.DeviceLabel}", plane, true, 0f, false,
+            _lobby.ComposePlayerRow(layers, slot, $"{NetSeats.PlayerTag(slot)}  {seat.Source.DeviceLabel}", plane, true, 0f, false,
                 seat.Confirmed);
         }
     }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using CSVM.Utils;
 using Godot;
 
@@ -30,10 +31,16 @@ public sealed class PlanePainter
     // alpha depth follows the mode (FollowAlphaDepth). Weak, so a plane freed is a painter dropped.
     private static readonly List<WeakReference<PlanePainter>> Live = new();
 
+    // The decal textures made over each archive, by texture name, shared by every painter on it: a
+    // decal is its image whatever the colours. Under an HD pack each is a decode of ~15 ms and several
+    // MB, paid per slot by every hangar rebuild and AI spawn. They go with the archive.
+    private static readonly ConditionalWeakTable<TextureArchive, Dictionary<string, ImageTexture?>> Decals = new();
+
     private readonly TextureArchive _textures;
     private readonly PatternLibrary _library;
     private readonly PaintScheme _scheme;
     private readonly string _prefix;
+    private readonly ModTint? _tint;
     // baseName -> the substitute texture (painted skin or swapped decal); null = leave as is.
     private readonly Dictionary<string, ImageTexture?> _cache = new(StringComparer.OrdinalIgnoreCase);
 
@@ -42,12 +49,14 @@ public sealed class PlanePainter
 
     /// <param name="skinPrefix">The aircraft's skin-texture prefix without the underscore
     /// ("blo", "kes", …). <see cref="PrefixFor"/> derives it from the model's own materials.</param>
-    public PlanePainter(TextureArchive textures, PatternLibrary library, PaintScheme scheme, string skinPrefix)
+    /// <param name="tint">A plane mod's tint (<see cref="ModAirframes.TintFor"/>), null for a stock airframe.</param>
+    public PlanePainter(TextureArchive textures, PatternLibrary library, PaintScheme scheme, string skinPrefix, ModTint? tint = null)
     {
         _textures = textures;
         _library = library;
         _scheme = scheme;
         _prefix = skinPrefix;
+        _tint = tint;
         lock (Live)
         {
             Live.RemoveAll(w => !w.TryGetTarget(out _));
@@ -64,8 +73,9 @@ public sealed class PlanePainter
     public int PaintedSkins { get; private set; }
 
     /// <summary>True when this scheme's pattern ships no skins for this aircraft, so only its
-    /// decals can change. The original's UI never offers such a combination.</summary>
-    public bool PatternMissesAircraft => !_library.Covers(_scheme.FolderName, _prefix);
+    /// decals can change. The original's UI never offers such a combination. A mod's tint takes any
+    /// pattern's colours, so it never misses.</summary>
+    public bool PatternMissesAircraft => _tint == null && !_library.Covers(_scheme.FolderName, _prefix);
 
     /// <summary>Paints again, in place, every live painter's skins and decals over
     /// <paramref name="textures"/> whose alpha depth follows the graphics mode. Runs after the
@@ -122,6 +132,10 @@ public sealed class PlanePainter
                 Walk(gamez.Nodes[c]);
         }
         Walk(root);
+        // A mod's own materials name no original texture. One with its own interior takes the prefix of
+        // its interior donor (docs/formats/mod-planes.md, "Paint").
+        if (found == null && ModAirframes.DonorOf(root.Name) is { } donor && gamez.FindByName(donor) is { } stock)
+            Walk(stock);
         return found;
     }
 
@@ -144,33 +158,40 @@ public sealed class PlanePainter
         // <prefix>_ and no pattern ships a .BM for it anyway.
         int decalSlot = Array.FindIndex(DecalSuffixes,
             s => baseName.EndsWith(s, StringComparison.OrdinalIgnoreCase));
-        ImageTexture? made = decalSlot >= 0 ? DecalFor(decalSlot) : PaintedSkin(baseName, original);
+        ImageTexture? made = decalSlot >= 0 ? DecalFor(decalSlot)
+            : _tint?.Covers(baseName) == true ? TintedSkin(original)
+            : PaintedSkin(baseName, original);
         _cache[baseName] = made;
         _originals[baseName] = original;
         return made ?? original;
     }
 
-    private static void CopyAlphaFrom(ImageTexture? original, byte[] data, int w, int h)
+    // The original loader's integer arithmetic, bit for bit (docs/formats/paint.md). Div255 is one
+    // off rounded division on some triple products, as in the loader.
+    internal static int Div255(int x) => (int)(((257u * (uint)x) + 32768u) >> 16);
+
+    // One mask slot: blend amount m toward the value tinted by colour c, all 0..255.
+    internal static int Tint(int v, int m, int c) => Div255(Div255(m * v * c) + ((255 - m) * v));
+
+    // The overlay's fourth byte a is its blend amount over the painted value.
+    internal static int Over(int v, int o, int a) => Div255((a * o) + ((255 - a) * v));
+
+    private static int ToByte(float c) => Mathf.Clamp((int)((c * 255f) + 0.5f), 0, 255);
+
+    private void CopyAlphaFrom(string baseName, ImageTexture? original, byte[] data, int w, int h)
     {
         if (original == null)
             return;
         // The texture's size is the original skin's, also under an HD replacement (HdArt).
         if (original.GetWidth() != w || original.GetHeight() != h)
             return;
-        var src = original.GetImage();
-        if (src == null)
+        // ⚠ The archive's own pixels, never original.GetImage(). Under an HD pack that reads the
+        // replacement back off the GPU, mipmaps and all, only to shrink it to this size.
+        using var src = _textures.FindImage(baseName, authored: true);
+        if (src == null || src.GetWidth() != w || src.GetHeight() != h)
             return;
-        bool hd = src.GetWidth() != w || src.GetHeight() != h;
-        if (src.GetFormat() != Image.Format.Rgba8 || hd)
-        {
-            src = (Image)src.Duplicate();
-            if (hd)
-            {
-                src.ClearMipmaps();
-                src.Resize(w, h, Image.Interpolation.Bilinear);
-            }
+        if (src.GetFormat() != Image.Format.Rgba8)
             src.Convert(Image.Format.Rgba8);
-        }
         var sd = src.GetData();
         int n = Math.Min(w * h, sd.Length / 4);
         for (int i = 0; i < n; i++)
@@ -182,8 +203,15 @@ public sealed class PlanePainter
     // the substitution does not disturb SceneBuilder's alpha classification.
     private ImageTexture? DecalFor(int slot)
     {
-        var texName = DecalTextureName(slot);
-        return texName != null && DecalImage(texName) is { } img ? TextureUpload.Create(img) : null;
+        if (DecalTextureName(slot) is not { } texName)
+            return null;
+        var made = Decals.GetOrCreateValue(_textures);
+        lock (made)
+        {
+            if (!made.TryGetValue(texName, out var texture))
+                made[texName] = texture = DecalImage(texName) is { } img ? TextureUpload.Create(img) : null;
+            return texture;
+        }
     }
 
     private string? DecalTextureName(int slot) => _textures.FindByDecalIndex(
@@ -212,6 +240,27 @@ public sealed class PlanePainter
         return TextureUpload.Create(img);
     }
 
+    // A mod surface's base texture tinted through its mask and detail map. Null without a base texture,
+    // since the tint shows through a texture's UVs and an untextured surface has none to read.
+    private ImageTexture? TintedSkin(ImageTexture? original)
+    {
+        if (original?.GetImage() is not { } source || source.IsEmpty())
+            return null;
+        // ⚠ A copy: headless hands back the texture's own Image, which every builder of the mod shares.
+        var img = (Image)source.Duplicate();
+        if (img.IsCompressed())
+            img.Decompress();
+        img.ClearMipmaps();
+        img.Convert(Image.Format.Rgba8);
+        int w = img.GetWidth(), h = img.GetHeight();
+        var data = img.GetData();
+        _tint!.Composite(data, w, h, _scheme.Color1, _scheme.Color2, _scheme.Color3);
+        img = Image.CreateFromData(w, h, false, Image.Format.Rgba8, data);
+        img.GenerateMipmaps();
+        PaintedSkins++;
+        return TextureUpload.Create(img);
+    }
+
     private Image? SkinImage(string baseName, ImageTexture? original)
     {
         if (!baseName.StartsWith(_prefix + "_", StringComparison.OrdinalIgnoreCase))
@@ -222,14 +271,11 @@ public sealed class PlanePainter
 
         int w = bm.Width, h = bm.Height, n = w * h;
         var data = new byte[n * 4];
-        var c1 = _scheme.Color1;
-        var c2 = _scheme.Color2;
-        var c3 = _scheme.Color3;
-        // Colours arrive as 0..1 floats; the masks and shading are 0..255, and the whole
-        // composite is done in the DX7-era sRGB space the skin shader samples in.
-        float r1 = c1.R * 255f, g1 = c1.G * 255f, b1 = c1.B * 255f;
-        float r2 = c2.R * 255f, g2 = c2.G * 255f, b2 = c2.B * 255f;
-        float r3 = c3.R * 255f, g3 = c3.G * 255f, b3 = c3.B * 255f;
+        // The original's tints are bytes; the composite runs in the DX7-era sRGB space the skin
+        // shader samples in.
+        var tints = new[] { _scheme.Color1, _scheme.Color2, _scheme.Color3 }
+            .Select(c => new[] { ToByte(c.R), ToByte(c.G), ToByte(c.B) }).ToArray();
+        var slots = new[] { bm.Slot1, bm.Slot2, bm.Slot3 };
 
         // ⚠ `.BM` rows are bottom-up, Godot's Image is top-down; read every source row from
         // h-1-y or the livery mirrors along V (docs/formats/rof.md).
@@ -238,39 +284,36 @@ public sealed class PlanePainter
             {
                 int i = y * w + x;              // destination texel (top-down)
                 int j = (h - 1 - y) * w + x;    // source texel (bottom-up)
-                float w1 = bm.Slot1[j], w2 = bm.Slot2[j], w3 = bm.Slot3[j];
-                // paint colour at this texel, 0..255 per channel
-                float pr = (w1 * r1 + w2 * r2 + w3 * r3) * (1f / 255f);
-                float pg = (w1 * g1 + w2 * g2 + w3 * g3) * (1f / 255f);
-                float pb = (w1 * b1 + w2 * b2 + w3 * b3) * (1f / 255f);
-                // modulated by the shading map (panel lines, rivets, baked shading)
                 int s = j * 3;
-                float outR = bm.Shading[s] * pr * (1f / 255f);
-                float outG = bm.Shading[s + 1] * pg * (1f / 255f);
-                float outB = bm.Shading[s + 2] * pb * (1f / 255f);
-
-                if (bm.HasOverlay)
+                int r = bm.Shading[s], g = bm.Shading[s + 1], b = bm.Shading[s + 2];
+                // ⚠ Slots apply in turn from the shading map, never as one weighted sum: an
+                // unmasked texel must keep the shading map (docs/formats/paint.md).
+                for (int k = 0; k < 3; k++)
                 {
-                    int o = j * 4;
-                    float a = bm.Overlay![o + 3] * (1f / 255f);
-                    if (a > 0f)
-                    {
-                        outR = outR * (1f - a) + bm.Overlay[o] * a;
-                        outG = outG * (1f - a) + bm.Overlay[o + 1] * a;
-                        outB = outB * (1f - a) + bm.Overlay[o + 2] * a;
-                    }
+                    int m = slots[k][j];
+                    r = Tint(r, m, tints[k][0]);
+                    g = Tint(g, m, tints[k][1]);
+                    b = Tint(b, m, tints[k][2]);
+                }
+
+                int o = j * 4;
+                if (bm.HasOverlay && bm.Overlay![o + 3] is var a and > 0)
+                {
+                    r = Over(r, bm.Overlay[o], a);
+                    g = Over(g, bm.Overlay[o + 1], a);
+                    b = Over(b, bm.Overlay[o + 2], a);
                 }
 
                 int d = i * 4;
-                data[d] = (byte)Mathf.Clamp((int)(outR + 0.5f), 0, 255);
-                data[d + 1] = (byte)Mathf.Clamp((int)(outG + 0.5f), 0, 255);
-                data[d + 2] = (byte)Mathf.Clamp((int)(outB + 0.5f), 0, 255);
+                data[d] = (byte)r;
+                data[d + 1] = (byte)g;
+                data[d + 2] = (byte)b;
                 data[d + 3] = 255;
             }
 
         // Carries the ZBD skin's alpha so SceneBuilder's blend-vs-scissor choice stays valid.
         // A size mismatch (rof.md) comes back opaque rather than mis-sampled.
-        CopyAlphaFrom(original, data, w, h);
+        CopyAlphaFrom(baseName, original, data, w, h);
 
         var img = Image.CreateFromData(w, h, false, Image.Format.Rgba8, data);
         img.GenerateMipmaps();

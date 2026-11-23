@@ -70,6 +70,20 @@ public class HangarFeatureTests : IDisposable
     }
 
     [Fact]
+    public void AFreshBuildWearsFortuneHuntersAndAPatternPickLoadsItsDecals()
+    {
+        var feature = Feature();
+        feature.Open(_store);
+
+        feature.StartNewPlane();
+        Assert.Equal(HangarFeature.StockPattern, feature.Scratch.PaintPattern);
+        Assert.Equal((40, 8, 7), (feature.Scratch.NoseDecal, feature.Scratch.TailDecal, feature.Scratch.WingDecal));
+
+        feature.SetPattern(6); // hughes
+        Assert.Equal((21, 11, 11), (feature.Scratch.NoseDecal, feature.Scratch.TailDecal, feature.Scratch.WingDecal));
+    }
+
+    [Fact]
     public void StartingFromASavedPlaneEditsACopyAndNeverTheFile()
     {
         var saved = new CustomPlaneDef { Name = "Kept", Airframe = 3, Engine = 2 };
@@ -357,7 +371,7 @@ public class HangarFeatureTests : IDisposable
 
         public bool CanAfford(int cost) => FundsValue >= cost;
 
-        public bool IsAirframeAvailable(int airframe) => airframe >= AvailableFrom;
+        public bool IsAirframeAvailable(int airframe, ModPlane? mod = null) => airframe >= AvailableFrom;
 
         public bool IsSpecial(string planeName) => Special.Contains(planeName);
 
@@ -368,7 +382,7 @@ public class HangarFeatureTests : IDisposable
 
         public IReadOnlyList<CustomPlaneDef> OwnedBuilds() => Owned.ToList();
 
-        public void Purchase(string planeName, int airframe, int cost) => Purchased = (planeName, airframe, cost);
+        public void Purchase(string planeName, int airframe, int cost, string? modAirframe = null) => Purchased = (planeName, airframe, cost);
 
         public bool Sell(string planeName)
         {

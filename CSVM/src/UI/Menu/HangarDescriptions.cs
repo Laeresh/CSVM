@@ -14,6 +14,29 @@ public sealed record HangarInfo(IReadOnlyList<string> Figures, string Heading, s
 {
     /// <summary>An empty box.</summary>
     public static readonly HangarInfo None = new(Array.Empty<string>(), string.Empty, string.Empty);
+
+    /// <summary>The box's whole text in the shipped string's own lines: the figures, a blank line
+    /// and the heading, then the prose as one paragraph. The original's box is one string, so this
+    /// is what scrolls, figures included.</summary>
+    public string Body
+    {
+        get
+        {
+            var lines = new List<string>(Figures);
+            if (Heading.Length > 0)
+            {
+                lines.Add(string.Empty);
+                lines.Add(Heading);
+            }
+
+            if (Prose.Length > 0)
+            {
+                lines.Add(Prose);
+            }
+
+            return string.Join("\n", lines);
+        }
+    }
 }
 
 /// <summary>
@@ -53,17 +76,21 @@ public static class HangarDescriptions
     private const int YesString = 1167;
 
     /// <summary>The AIRFRAME box over one airframe's stat row and the two star words it is rated
-    /// by, which the original rates from a record carrying the airframe and nothing else.</summary>
-    public static HangarInfo Airframe(UiStrings strings, int airframe, string agility, string armour)
+    /// by. The original rates them from a record carrying the airframe and nothing else. A mod
+    /// airframe passes its own <paramref name="row"/> (<see cref="HangarEconomy.StatsFor(int, ModPlane)"/>)
+    /// beside its parent's id, and its <see cref="ModPlane.Description"/> as <paramref name="prose"/>;
+    /// without one it shows the parent's prose.</summary>
+    public static HangarInfo Airframe(
+        UiStrings strings, int airframe, string agility, string armour, AirframeStats? row = null, string? prose = null)
     {
         ArgumentNullException.ThrowIfNull(strings);
-        var stats = HangarEconomy.Airframes[airframe];
+        var stats = row ?? HangarEconomy.Airframes[airframe];
         string turrets = stats.Turrets == 0
             ? strings.Text(NoneString, "None")
             : stats.Turrets.ToString(CultureInfo.InvariantCulture);
         return Split(
             strings.Format(AirframeInfoString, stats.Cost, stats.Weight, stats.Capacity, agility, armour, turrets)
-            + strings.Text(AirframeProseString + airframe),
+            + (prose ?? strings.Text(AirframeProseString + airframe)),
             new[]
             {
                 Dollars("COST", stats.Cost),

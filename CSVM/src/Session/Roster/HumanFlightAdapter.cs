@@ -379,7 +379,10 @@ internal sealed class HumanFlightAdapter
                 Log.Warn("weapons", $"weapons: loadout bind failed for '{militiaDef}': {e.Message}");
             }
         }
-        else if (_aircraft.StockLoadouts.For(loadoutDefName) is { } stockDef)
+        // A plane mod's stock fit is its parent's with "turrets": [] applied (ModPlane.StockLoadout).
+        else if ((_policy.LoadoutOverride == null && Flight.Hangar.ModPlanes.Current.Find(planeName) is { } mod
+                     ? mod.StockLoadout(_aircraft.StockLoadouts)
+                     : _aircraft.StockLoadouts.For(loadoutDefName)) is { } stockDef)
         {
             // A custom plane's guns and hardpoints replace the stock ones and the Ammo Selection
             // layer composes over THAT (the built def leaves WeaponId null so a picked ammo still
@@ -665,7 +668,7 @@ internal sealed class HumanFlightAdapter
             controller.VersusStatusLine = VersusStatusLine.Build(versus, pi);
             controller.VersusStatusLine.StatusHiddenWhile = () => controller.ScoresShown;
             var seats = _human.NetSeats;
-            controller.VersusStatusLine.BotName = s => Net.NetSeats.BotCallsign(seats, s);
+            controller.VersusStatusLine.SeatName = s => Net.NetSeats.SeatName(seats, s);
             if (verbose)
                 Log.Info("flight", $"versus HUD: match timer/K-D/leader line");
         }
@@ -682,6 +685,8 @@ internal sealed class HumanFlightAdapter
             var fogRange = _world.FogRange;
             int paneIndex = rig.Index;
             targetHud.FogRange = fogRange == null ? null : () => fogRange(paneIndex);
+            var washWeight = _world.WashWeight;
+            targetHud.WashWeight = washWeight == null ? null : () => washWeight(paneIndex);
             if (verbose)
                 Log.Info("flight", $"targeting HUD: selected-target marker (brackets + label, edge arrow off screen)");
 
@@ -767,6 +772,8 @@ internal sealed class HumanFlightAdapter
             controller.Photograph = DangerZonePhotograph.Build(rig.Camera,
                 () => controller.GlobalTransform, camParams.Dist, scatter.Randf, airframe: controller);
             controller.AddChild(controller.Photograph);
+            if (controller.StuntShots != null)
+                controller.Photograph.Warm();
         }
         // --weapon-lab: a flight session whose aircraft is pinned at the spawn pose. Set after
         // Setup, so the pin, captured at the first held sim step, takes the pose Setup just wrote.

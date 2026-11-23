@@ -161,7 +161,8 @@ public sealed class PlayerSetupFeature : IMenuFeature
 
     /// <summary>The roster rule every picker shares: the stock rows in their given order, then one
     /// row per saved custom plane in the store's order. Each custom flies its airframe's stock node
-    /// (<paramref name="nodeOfAirframe"/>, the picker roster's table). A
+    /// (<paramref name="nodeOfAirframe"/>, the picker roster's table), a build on a loaded mod
+    /// airframe its mod's id (<see cref="CustomPlaneDef.ModIn"/>). A
     /// campaign aeroplane nobody has exported yet is not offered
     /// (<see cref="CustomPlaneDef.AwaitingExport"/>).</summary>
     public static IReadOnlyList<MenuAircraft> BuildRoster(
@@ -182,7 +183,7 @@ public sealed class PlayerSetupFeature : IMenuFeature
         {
             if (!def.AwaitingExport)
             {
-                rows.Add(new MenuAircraft(def.Name, nodeOfAirframe(def.Airframe), def));
+                rows.Add(new MenuAircraft(def.Name, def.ModIn(ModPlanes.Current)?.Id ?? nodeOfAirframe(def.Airframe), def));
             }
         }
 
@@ -493,14 +494,13 @@ public sealed class PlayerSetupFeature : IMenuFeature
     }
 
     // Every player tag a local roster can give a pane (Net.NetSeats.LocalPanes), joined or not. A bot
-    // then never holds the name of a seat that signs on later. Spelled here rather than through
-    // SplitScreen.PlayerTag, since the shared menu namespace references no presentation.
+    // then never holds the name of a seat that signs on later.
     private static string[] PaneNames()
     {
         var names = new string[MaxSeats];
         for (int i = 0; i < names.Length; i++)
         {
-            names[i] = "P" + (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            names[i] = Net.NetSeats.PlayerTag(i);
         }
 
         return names;

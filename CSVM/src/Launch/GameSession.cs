@@ -1260,7 +1260,7 @@ public partial class GameSession : Node3D
 
     /// <summary>Every board's and the pause sheet's way out. A network race says so first. A guest's
     /// word marks its seats left on the host; a host leaving an ended race takes every guest to the
-    /// lobby.</summary>
+    /// lobby. A lobby host leaving any game before its end does too (<c>NetFlight.Landing</c>).</summary>
     internal void LeaveFlight()
     {
         _raceDirector?.Leave(toLobby: _menuDriven);
@@ -2043,7 +2043,7 @@ public partial class GameSession : Node3D
         {
             if (statsCache.TryGetValue(plane, out var cached))
                 return cached;
-            var loaded = PlaneStats.Load(state.Zrdr, plane);
+            var loaded = Flight.Hangar.ModPlanes.Current.Find(plane) is { } mod ? mod.Stats(state.Zrdr) : PlaneStats.Load(state.Zrdr, plane);
             statsCache[plane] = loaded;
             Log.Info("flight", $"flight stats [{loaded.DefName}]: fd_speed={loaded.FdSpeed} m/s weight={loaded.VehWeight} engine={loaded.EnginePower:0.00} torques=({loaded.PitchTorque},{loaded.RollTorque},{loaded.RudderTorque})");
             return loaded;
@@ -2058,7 +2058,8 @@ public partial class GameSession : Node3D
             string key = aiDef == null ? plane : $"{plane}/{aiDef}";
             if (aiStatsCache.TryGetValue(key, out var cached))
                 return cached;
-            var loaded = PlaneStats.LoadForAi(state.Zrdr, plane, aiDef);
+            var loaded = Flight.Hangar.ModPlanes.Current.Find(plane) is { } mod
+                ? mod.Stats(state.Zrdr, forAi: true, aiDef) : PlaneStats.LoadForAi(state.Zrdr, plane, aiDef);
             aiStatsCache[key] = loaded;
             Log.Info("flight", $"ai flight stats [{loaded.DefName} damage:{loaded.AiDefName}]: armor={loaded.VehicleArmor:0.#} health={loaded.VehicleHealth:0.#} zones={loaded.DestroyableParts.Count} injure_anims={loaded.VehicleInjureAnims.Count}");
             return loaded;
@@ -2190,6 +2191,12 @@ public partial class GameSession : Node3D
             worldEffects = _worldEffectsFactory.EnsureWorldEffects(state.Gamez, state.WorldScene,
                 state.Textures, state.CrashProgram!, state.WorldRuntime, projectiles); // the rigs' graze reaction plays through the same runtime
         }
+
+        // After EnsureWorldEffects, which tells the pool which impact names that runtime plays.
+        var modelMark = StartupProfile.Mark();
+        int warmedModels = projectiles.PrewarmModels(weaponDefs.All);
+        StartupProfile.Record("weapon_models", modelMark);
+        Log.Info("weapons", $"projectiles: pre-warmed {warmedModels} flyout/impact model(s) in {System.Diagnostics.Stopwatch.GetElapsedTime(modelMark).TotalMilliseconds:0} ms");
 
         // Stunt run: the mission's danger-zone objectives, positions resolved against this chapter
         // world's gamez. Parsed once for the session; each player then races an independent copy.
@@ -2341,6 +2348,7 @@ public partial class GameSession : Node3D
             // Read through the field rather than captured by value: the rig is built after these
             // bindings, and a zone apply rewrites the band while the mission runs.
             FogRange = rigIndex => _sky?.Weather?.FogOf(rigIndex).Range ?? Vector2.Zero,
+            WashWeight = rigIndex => _screenFlash?.BlindingFor(rigIndex)?.Weight ?? 0f,
             // The session's race flag, keyed off the race itself and not off the pane count. A
             // network race that builds a StuntRace takes the same presence rules.
             Racing = race != null,
@@ -2449,6 +2457,16 @@ public partial class GameSession : Node3D
             // The host's lobby decides the ending for every machine, so a guest follows its host's
             // word (NetFlight.LandsOnScores), which already decided whether this landing is set.
             var toScores = LandsInMenu ? _versusLobbyLanding : null;
+
+            // The match's shared board, its R the director's rematch, its winner the end line's. A
+            // guest's board says why it offers no Restart, except in Zeppelin vs Zeppelin, where each
+            // machine's own Restart takes it to the lobby. Every board waits out the end's hold.
+            var board = toScores == null
+                ? boards.BuildDogfightBoard(dogfight.Match, $"{_spec.Chapter}   ·   {PlaneRoster.Humanize(_spec.Scenario)}",
+                    dogfight.Restart,
+                    dogfight.RematchIsTheHosts && _spec.MissionType != DogfightMissionType.ZeppelinVsZeppelin ? VersusBoard.HostCallsTheRematch : null,
+                    () => dogfight.DecidedWinner)
+                : null;
             dogfight.Wire(new VersusDirector.WireInputs
             {
                 Spawns = _spawnPicker,
@@ -2458,17 +2476,8 @@ public partial class GameSession : Node3D
                 ReportDeath = _wire.ReportDeath,
                 ToLobby = _menuDriven ? _exitSession : null,
                 LandOnScores = toScores,
+                RaiseBoard = board == null ? null : board.Raise,
             });
-
-            // The match's shared board, its R the director's rematch. A guest's board says why it
-            // offers no Restart, except in Zeppelin vs Zeppelin, where each machine's own Restart
-            // takes it to the lobby.
-            if (toScores == null)
-            {
-                boards.BuildDogfightBoard(dogfight.Match, $"{_spec.Chapter}   ·   {PlaneRoster.Humanize(_spec.Scenario)}",
-                    dogfight.Restart,
-                    dogfight.RematchIsTheHosts && _spec.MissionType != DogfightMissionType.ZeppelinVsZeppelin ? VersusBoard.HostCallsTheRematch : null);
-            }
         }
 
         // Fire, hit, damage and death over the wire. It runs after the match so a death report
@@ -2707,6 +2716,10 @@ public partial class GameSession : Node3D
             BeginSpectate = BeginCampaignSpectate,
             Rng = Rng.NewSystemRandom(Rng.Ai),
         });
+        if (_campaign is { HasDangerZones: true } && _rigs.Count > 0 && _rigs[0].Controller?.Photograph is { } photo)
+        {
+            photo.Warm();
+        }
 
         // The launch hook's CALLBACK codes, taken after the generator runtime's own bind so the
         // director sits ahead of it and the rest of the chain still answers everything else.
@@ -3337,7 +3350,7 @@ public partial class GameSession : Node3D
             Race = race,
             Match = _dogfight?.Match,
             Name = seat => _wire.Seats.FirstOrDefault(s => s.SeatIndex == seat) is { Callsign.Length: > 0 } net
-                ? net.Callsign : SplitScreen.PlayerTag(seat),
+                ? net.Callsign : Net.NetSeats.PlayerTag(seat),
             Carried = seat => _dogfight?.Flags?.Flags.Carried(seat) ?? 0,
             Words = OriginalScoresWords.From(strings),
         };

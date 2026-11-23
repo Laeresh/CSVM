@@ -31,6 +31,13 @@ internal static class MenuHangarSuites
     private const float FlowedLine = 14f;
     private const float FlowedGlyph = 6f;
 
+    // The hangar-over-a-mod suite's fixture: a Brigand-based mod read from the suite's scratch directory.
+    private const string ModSuite = "menu-original-hangar-mod";
+    private const string HangarModId = "suite_hangar_mod";
+    private const string HangarModName = "Suite Hangar Mod";
+    private const int HangarModParent = 4;
+    private const int HangarModCapacity = 12500;
+
     private static readonly MenuCommands Accept = new() { Accept = true };
     private static readonly MenuCommands Back = new() { Back = true };
     private static readonly MenuCommands Down = new() { MoveY = 1 };
@@ -48,7 +55,8 @@ internal static class MenuHangarSuites
         + "through the shared feature with the running total following, READY TO PURCHASE and the commit "
         + "(reading Export on this door, centred on its paper plaque) save the scratch plane into the "
         + "suite's scratch plane store and the shared roster and return to the "
-        + "Instant Action screen with it in the Pilot Plane list, SELL PLANES opens the inventory, which "
+        + "Instant Action screen with it in the Pilot Plane list, the Import left of Build Custom Plane "
+        + "answers a press with no save folders in the messagebox and writes nothing, SELL PLANES opens the inventory, which "
         + "wallet-free builds no Export row and deletes instead of selling, standing the picked plane's "
         + "line centred in its dashed box and leaving its "
         + "Value row unwritten and asking the unpriced delete "
@@ -63,10 +71,11 @@ internal static class MenuHangarSuites
         + "an open list's focused row is what the two figures price without taking it, a previewed "
         + "airframe row instead leaving that weight line on the shipped Pending word in the page's ink "
         + "where a hardpoint row over the same capacity keeps the figure and the red, a tab page's "
-        + "description box follows the shipped figures with the heading that string ends with and the "
-        + "component's own prose flowed inside the authored box, a body longer than that box standing "
-        + "as a window the wheel takes to the stretch the unscrolled box cut and a changed body putting "
-        + "it back at its head, a decal list opens as the page's "
+        + "description box is one note of the shipped figures, the heading that string ends with and the "
+        + "component's own prose flowed inside the authored box, a body longer than that box making the "
+        + "whole box a window with its stretched thumb inside the right edge and the words wrapped short "
+        + "of it, which the wheel takes to the stretch the unscrolled box cut and a changed body puts "
+        + "back at its head, a decal list opens as the page's "
         + "five-across two-down grid of the sheet's own tiles with its scrollbar counting rows of "
         + "five, and a switch discards an open build")]
     internal static void MenuOriginalHangar(TestContext ctx)
@@ -123,6 +132,284 @@ internal static class MenuHangarSuites
             host.Deactivate();
             Godot.Input.MouseMode = Godot.Input.MouseModeEnum.Visible;
             MenuSuiteHost.DropScratchPlanes(ctx, "menu-original-hangar");
+        }
+    }
+
+    [Suite("menu-original-hangar-preview",
+        "Original's hangar hub under Enhanced draws a live 3D plane in the 2D picture's own rect, at the "
+        + "panes' corner and the blueprint's size, through the board as a Live picture the view resolves to "
+        + "the stage's texture, and draws no blueprint or icon art; the stage builds the hub's airframe, "
+        + "follows the open airframe list's focused row, hangs one HE body per opened pylon (two left and "
+        + "three right on pylons 1, 3, 2, 4 and 6), swings its camera to the wing a count moved, repaints "
+        + "in place on a decal edit without a rebuild, and is freed when the hub "
+        + "is left; under Original the same hub draws its blueprint art and builds no stage")]
+    internal static void MenuOriginalHangarPreview(TestContext ctx)
+    {
+        ctx.RequireData(ctx.Zrdr, $"zrdr archive");
+        ctx.RequireData(ctx.Data.Planes, $"planes archive");
+        MenuSuiteHost.RequireLayout(ctx);
+        var layout = OriginalAvailability.Load(ctx.DataRoot, out var why);
+        ctx.Check(layout != null, $"the install's layout passes the availability check ({why ?? "ok"})");
+        if (layout == null)
+        {
+            return;
+        }
+
+        var seat = new ScriptedSeat();
+        var registry = new PresentationRegistry();
+        var store = MenuSuiteHost.ScratchPlanes(ctx, "menu-original-hangar-preview");
+        registry.Register(PresentationId.Original, () => new OriginalPresentation(
+            ctx.Host, ctx.DataRoot, layout, string.Empty, new MenuInput { Keyboard = true }, data: ctx.Data)
+        {
+            Planes = store,
+        });
+        var host = new MenuHost(registry, new MenuSuiteHost.SilentMenuAudio(), _ => { });
+        MenuSuiteHost.AddFeatures(host, ctx.DataRoot, ctx.Data);
+        host.AddSeat(seat);
+        bool wasEnhanced = Utils.GraphicsMode.Enhanced;
+        try
+        {
+            host.Select("original");
+            host.Show(MenuReturnDestination.TopLevel);
+            var presentation = host.Active as OriginalPresentation;
+            var shell = presentation?.Shell;
+            ctx.Check(shell?.Hangar != null, $"Show activates Original with its hangar ({host.Active?.Id})");
+            if (presentation == null || shell?.Hangar == null)
+            {
+                return;
+            }
+
+            var hangar = host.Features.Get<HangarFeature>();
+            Utils.GraphicsMode.Set(false);
+            shell.OpenHangarTab(OriginalScreen.HangarPaint, ScratchName());
+            host.Tick(1f / 60f);
+            var flat = shell.Compose();
+            ctx.Check(presentation.PlanePreview == null && shell.Hangar.Preview == null
+                && flat.Pictures.Any(p => p.Art.Name.StartsWith("PX_", StringComparison.Ordinal) && (p.X, p.Y) == (16f, 44f))
+                && !flat.Pictures.Any(p => p.Art.Library == BoardArtLibrary.Live),
+                $"under Original the hub draws its PX_ picture art and builds no stage ({presentation.PlanePreview != null})");
+            Press(host, seat, Back);
+
+            Utils.GraphicsMode.Set(true);
+            // A hangar door opens on the name screen. It raises the stage, which warms the stock
+            // airframes one a step under the cover and lifts it there.
+            shell.OpenHangar();
+            host.Tick(1f / 60f);
+            var naming = presentation.PlanePreview;
+            bool nameCovered = naming != null && presentation.HangarCovered == naming.Warming;
+            for (int i = 0; naming is { Warming: true } && i < 2 * StockAirframes.Nodes.Count; i++)
+            {
+                host.Tick(1f / 60f);
+                nameCovered &= presentation.HangarCovered == naming.Warming;
+            }
+
+            ctx.Check(shell.Screen == OriginalScreen.PlaneName && naming is { Warming: false } && nameCovered
+                && !presentation.HangarCovered && HangarPreviewStage.WarmedCount == StockAirframes.Nodes.Count,
+                $"the name screen warms every stock airframe under the cover and lifts it there ({shell.Screen}, {HangarPreviewStage.WarmedCount} warmed)");
+
+            int madeAtName = Mech3.ShaderTwins.Made;
+            shell.OpenHangarTab(OriginalScreen.HangarAirframe, ScratchName());
+            // Open, then build and show.
+            host.Tick(1f / 60f);
+            host.Tick(1f / 60f);
+            var stage = presentation.PlanePreview;
+            ctx.Check(stage != null && stage == naming && stage.Model != null && Mech3.ShaderTwins.Made == madeAtName,
+                $"and the hub opens on the stage the name screen warmed, its painted, armed plane making no shader ({Mech3.ShaderTwins.Made - madeAtName} made)");
+            var board = shell.Compose();
+            var blueprint = Measure(shell, $"PX_{hangar.Scratch.Airframe}_BLUEPRINT.TGA");
+            var live = board.Pictures.FirstOrDefault(p => p.Art.Library == BoardArtLibrary.Live);
+            ctx.Check(live is { X: 16f, Y: 44f } && live.Art.Name == OriginalHangarScreen.LivePictureName
+                && (live.Width, live.Height) == blueprint && blueprint.Width > 0f,
+                $"the live picture stands in the 2D picture's rect, 16,44 at the blueprint's {blueprint} ({live?.X},{live?.Y} {live?.Width}x{live?.Height})");
+            ctx.Check(!board.Pictures.Any(p => p.Art.Name.StartsWith("PX_", StringComparison.Ordinal) && (p.X, p.Y) == (16f, 44f)),
+                $"and no blueprint or icon art is drawn under it");
+            ctx.Check(stage != null && presentation.View?.LivePictures.GetValueOrDefault(OriginalHangarScreen.LivePictureName) == stage.GetTexture(),
+                $"the view resolves the Live name to the stage's own texture");
+            if (stage == null)
+            {
+                return;
+            }
+
+            string node = StockAirframes.Node(hangar.Scratch.Airframe);
+            ctx.Check(stage.Model?.Name.ToString() == node && stage.Shown?.Airframe == hangar.Scratch.Airframe,
+                $"the stage builds the hub's airframe {node} ({stage.Model?.Name})");
+
+            // One stock airframe a step, never in the step that built the shown plane, under a cover.
+            bool covered = presentation.HangarCovered == stage.Warming;
+            int steps = 0;
+            for (; stage.Warming && steps < 2 * StockAirframes.Nodes.Count; steps++)
+            {
+                host.Tick(1f / 60f);
+                covered &= presentation.HangarCovered == stage.Warming;
+            }
+
+            ctx.Check(!stage.Warming && HangarPreviewStage.WarmedCount == StockAirframes.Nodes.Count,
+                $"the stage warms every stock airframe, one a step ({HangarPreviewStage.WarmedCount} of {StockAirframes.Nodes.Count} in {steps} step(s))");
+            ctx.Check(covered && !presentation.HangarCovered,
+                $"and the blank board covers the hub exactly while it warms ({presentation.HangarCovered})");
+
+            var built = stage.Model;
+            int made = Mech3.ShaderTwins.Made;
+            Press(host, seat, Accept);
+            Press(host, seat, Down);
+            int focused = shell.Hangar.Preview?.Airframe ?? -1;
+            ctx.Check(stage.Model == built,
+                $"a row the cursor passes over builds nothing at once ({stage.Shown?.Airframe})");
+            float rested = 0f;
+            for (; stage.Model == built && rested < 2f * HangarPreviewStage.SettleSeconds; rested += 1f / 60f)
+            {
+                host.Tick(1f / 60f);
+            }
+
+            ctx.Check(focused >= 0 && focused != hangar.Scratch.Airframe && stage.Shown?.Airframe == focused && stage.Model != built
+                && rested >= HangarPreviewStage.SettleSeconds - (1f / 60f),
+                $"the open airframe list's focused row {focused} is what the stage rebuilds once the cursor rests on it ({stage.Shown?.Airframe} after {rested:0.00} s)");
+            ctx.Check(Mech3.ShaderTwins.Made == made,
+                $"and the warmed rebuild makes no shader ({Mech3.ShaderTwins.Made - made} made)");
+            Press(host, seat, Back);
+
+            shell.OpenHangarTab(OriginalScreen.HangarHardpoints, ScratchName());
+            host.Tick(1f / 60f);
+            hangar.SetHardpoints(0, 2);
+            host.Tick(1f / 60f);
+            hangar.SetHardpoints(1, 3);
+            host.Tick(1f / 60f);
+            var pylons = stage.Rockets.Select(r => r.GetParent()?.GetMeta(Mech3.AnimRuntime.NameMeta).AsString() ?? string.Empty).ToList();
+            ctx.Check(pylons.SequenceEqual(new[] { "pylon1", "pylon3", "pylon2", "pylon4", "pylon6" }) && stage.Rockets.All(r => r.Visible),
+                $"two left and three right hang one HE body each on pylons 1, 3, 2, 4, 6 ({string.Join(",", pylons)})");
+            ctx.Check(!stage.Orbit.Turning && stage.Orbit.Pitch < HangarPreviewCamera.RestPitch,
+                $"the camera holds on the right wing from below ({stage.Orbit.Pitch:0.00})");
+
+            built = stage.Model;
+            int repaints = stage.Repaints;
+            shell.OpenHangarTab(OriginalScreen.HangarPaint, ScratchName());
+            host.Tick(1f / 60f);
+            hangar.SetDecal(0, 41);
+            host.Tick(1f / 60f);
+            ctx.Check(stage.Repaints == repaints + 1 && stage.Model == built && stage.Shown?.NoseDecal == 41,
+                $"a nose decal repaints in place without a rebuild ({stage.Repaints - repaints} repaint(s))");
+
+            Press(host, seat, Back);
+            host.Tick(1f / 60f);
+            ctx.Check(presentation.PlanePreview == null && presentation.View?.LivePictures.ContainsKey(OriginalHangarScreen.LivePictureName) == false,
+                $"leaving the hub frees the stage ({shell.Screen})");
+        }
+        finally
+        {
+            Utils.GraphicsMode.Set(wasEnhanced);
+            host.Deactivate();
+            Godot.Input.MouseMode = Godot.Input.MouseModeEnum.Visible;
+            MenuSuiteHost.DropScratchPlanes(ctx, "menu-original-hangar-preview");
+        }
+    }
+
+    [Suite(ModSuite,
+        "Original's Plane Construction hub with a Brigand-based plane mod loaded: the airframe list "
+        + "offers the mod after the eleven stock rows under its plane.json name, picking it builds on "
+        + "the Brigand's id with the mod's id beside it and loads the mod's plane.json loadout, the bill "
+        + "judges weight against the mod's hangar_capacity, the hub writes the mod's name and draws its "
+        + "plane.json portrait in the blueprint's place, the commit "
+        + "stores the mod id, and the shared picker roster flies that build as the mod's own node")]
+    internal static void MenuOriginalHangarMod(TestContext ctx)
+    {
+        ctx.RequireData(ctx.Zrdr, $"zrdr archive");
+        MenuSuiteHost.RequireLayout(ctx);
+        var layout = OriginalAvailability.Load(ctx.DataRoot, out var why);
+        ctx.Check(layout != null, $"the install's layout passes the availability check ({why ?? "ok"})");
+        if (layout == null)
+        {
+            return;
+        }
+
+        string root = Path.Combine(ctx.ScratchDir, ModSuite);
+        string folder = Path.Combine(ModPlanes.FolderIn(root), HangarModId);
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, ModPlanes.DefinitionFile), $$"""
+            { "name": "{{HangarModName}}", "kind_of": "player_brigand", "hangar_capacity": {{HangarModCapacity}},
+              "loadout": { "guns": [ { "calibre": 60 }, { "calibre": 30 }, { "calibre": 30 }, { "calibre": 30 } ] },
+              "overrides": { "turrets": [] }, "portrait": "portrait.png" }
+            """);
+        File.WriteAllText(Path.Combine(folder, ModPlanes.ModelFile), "glb");
+        var portrait = Godot.Image.CreateEmpty(4, 2, false, Godot.Image.Format.Rgba8);
+        portrait.Fill(Godot.Colors.Red);
+        portrait.SavePng(Path.Combine(folder, "portrait.png"));
+
+        var previous = ModPlanes.Current;
+        var exits = new List<MenuExit>();
+        var seat = new ScriptedSeat();
+        var registry = new PresentationRegistry();
+        var store = MenuSuiteHost.ScratchPlanes(ctx, ModSuite);
+        registry.Register(PresentationId.Original, () => new OriginalPresentation(
+            ctx.Host, ctx.DataRoot, layout, string.Empty, new MenuInput { Keyboard = true }, data: ctx.Data)
+        {
+            Planes = store,
+        });
+        var host = new MenuHost(registry, new MenuSuiteHost.SilentMenuAudio(), exits.Add);
+        MenuSuiteHost.AddFeatures(host, ctx.DataRoot, ctx.Data);
+        host.AddSeat(seat);
+        try
+        {
+            ModPlanes.Current = ModPlanes.Open(root);
+            ctx.Check(ModPlanes.Current.Find(HangarModId) != null, $"the mod {HangarModId} loads from {folder}");
+            ModPlaneArt.Bind(null, ModPlanes.Current, Path.Combine(root, "art"));
+            host.Select("original");
+            host.Show(MenuReturnDestination.TopLevel);
+            var shell = (host.Active as OriginalPresentation)?.Shell;
+            ctx.Check(shell != null, $"Show activates Original ({host.Active?.Id})");
+            if (shell == null)
+            {
+                return;
+            }
+
+            var hangar = host.Features.Get<HangarFeature>();
+            shell.OpenHangarTab(OriginalScreen.HangarAirframe, "Suite Mod Build");
+            ctx.Check(shell.Screen == OriginalScreen.HangarAirframe && hangar.IsOpen,
+                $"the hub opens on its airframe tab ({shell.Screen})");
+
+            // The list opens on the standing pick; the keyboard walks down to the last row.
+            shell.Step(new MenuCommands { Accept = true });
+            var rows = shell.Rows.Where(r => r.Kind == OriginalRowKind.ListRow).ToList();
+            int modRow = HangarEconomy.Airframes.Length;
+            ctx.Check(rows.Count == modRow + 1 && rows[^1].Label == HangarModName && rows[HangarModParent].Label == hangar.AirframeName(HangarModParent),
+                $"the airframe list offers the mod after the eleven stock rows ({rows.Count} rows, last '{rows.LastOrDefault()?.Label}')");
+            for (int i = hangar.AirframeRowOf(hangar.Scratch); i < modRow; i++)
+            {
+                shell.Step(new MenuCommands { MoveY = 1 });
+            }
+
+            shell.Step(new MenuCommands { Accept = true });
+            var scratch = hangar.Scratch;
+            ctx.Check(scratch.Airframe == HangarModParent && scratch.ModAirframe == HangarModId && hangar.AirframeRowOf(scratch) == modRow,
+                $"picking the row builds on the Brigand's id with the mod's beside it ({scratch.Airframe}, {scratch.ModAirframe})");
+            ctx.Check(scratch.Guns[0] == new GunChoice(3, true) && scratch.Guns.Skip(1).All(g => g == new GunChoice(0, true)),
+                $"and loads the plane.json loadout, a .60 pair and three .30 pairs ({string.Join(", ", scratch.Guns)})");
+            var bill = hangar.Bill;
+            var thirty = HangarEconomy.GunTable[0];
+            ctx.Check(bill.Capacity == HangarModCapacity && bill.Guns[3] == new CostWeight(thirty.WingCost * 2, thirty.WingWeight * 2),
+                $"the bill judges weight against the mod's capacity and prices W4 as a wing gun ({bill.Total.Weight} / {bill.Capacity}, W4 {bill.Guns[3]})");
+            var hub = shell.Compose();
+            ctx.Check(hub.Lines.Any(l => l.Text.Contains(HangarModName)),
+                $"the hub writes the mod's name");
+            ctx.Check(hub.Pictures.Any(p => p.Art.Name == $"{HangarModId}:{ModArtView.Portrait}")
+                && !hub.Pictures.Any(p => p.Art.Name.EndsWith("_BLUEPRINT.TGA", StringComparison.Ordinal)),
+                $"and draws the mod's portrait in the blueprint's place");
+
+            scratch.Name = "Suite Mod Build";
+            ctx.Check(hangar.Commit(), $"the build commits ({hangar.Message})");
+            var saved = store.Load("Suite Mod Build");
+            ctx.Check(saved is { Airframe: HangarModParent, ModAirframe: HangarModId },
+                $"the store holds the mod id beside the parent ({saved?.Airframe}, {saved?.ModAirframe})");
+            var roster = OriginalRosters.Roster(store.List());
+            ctx.Check(roster.Count == OriginalRosters.Airframes.Count + 1 && roster[^1].Node == HangarModId && roster[^1].Custom != null,
+                $"the picker roster flies the build as the mod's node ({roster.LastOrDefault()?.Node})");
+        }
+        finally
+        {
+            ModPlanes.Current = previous;
+            ModPlaneArt.Bind(null, previous, Path.Combine(root, "art"));
+            host.Deactivate();
+            Godot.Input.MouseMode = Godot.Input.MouseModeEnum.Visible;
+            MenuSuiteHost.DropScratchPlanes(ctx, ModSuite);
         }
     }
 
@@ -304,21 +591,20 @@ internal static class MenuHangarSuites
         var info = hangar.Strings.Text(1154).Split('\n');
         string heading = info.Length >= 2 ? info[^2] : string.Empty;
         string prose = hangar.Strings.Text(3240 + (hangar.Scratch.Airframe * 6) + engine);
-        ctx.Check(board.Lines.Any(l => l.Text == "COST: $" + line.Cost.ToString(CultureInfo.InvariantCulture))
-            && board.Lines.Any(l => l.Text.StartsWith("TOP SPEED: ", StringComparison.Ordinal))
-            && board.Lines.Any(l => l.Text.StartsWith("NITRO-BOOST: ", StringComparison.Ordinal)),
-            $"the engine box carries the shipped info string's own figure lines");
-        ctx.Check(heading.Length > 0 && board.Lines.Any(l => l.Text == heading),
-            $"with the heading that string ends with over the prose ({heading})");
         var note = board.Notes.Count == 1 ? board.Notes[0] : null;
-        ctx.Check(note != null && prose.Length > 0 && note.Entries.Count == 1 && note.Entries[0] == prose,
-            $"and the engine's own prose row flowed under it ({note?.Entries.Count}, {prose.Length} chars)");
+        string body = note != null && note.Entries.Count == 1 ? note.Entries[0] : string.Empty;
+        ctx.Check(body.StartsWith("COST: $" + line.Cost.ToString(CultureInfo.InvariantCulture) + "\n", StringComparison.Ordinal)
+            && body.Contains("\nTOP SPEED: ", StringComparison.Ordinal)
+            && body.Contains("\nNITRO-BOOST: ", StringComparison.Ordinal),
+            $"the engine box is one note opening on the shipped info string's own figure lines ({note?.Entries.Count})");
+        ctx.Check(heading.Length > 0 && prose.Length > 0 && body.EndsWith("\n\n" + heading + "\n" + prose, StringComparison.Ordinal),
+            $"with the heading that string ends with and the engine's own prose row under it ({heading}, {prose.Length} chars)");
         var enginePage = layout.Screen("Engine");
         float boxFoot = Field(enginePage, "EN_S_ENGINEDESC", "Y") + Field(enginePage, "EN_S_ENGINEDESC", "Height");
         ctx.CheckShipped(boxFoot == 334f + 165f, $"on the install the engine box ends at 334 + 165 ({boxFoot})");
         ctx.Check(note != null && note.Y + note.Height <= boxFoot && note.Cut,
             $"inside the authored box, cut where it runs out of room rather than growing it ({note?.Y}, {note?.Height})");
-        OriginalDescriptionScroll(ctx, host, seat, shell, fit);
+        OriginalDescriptionScroll(ctx, host, seat, shell, fit, layout);
 
         // The decal picker: fifty tiles as a five-across, two-down grid on the page, wider than
         // the 87-pixel box it hangs from, its arrows and thumb inside its own right edge.
@@ -370,9 +656,11 @@ internal static class MenuHangarSuites
     }
 
     // The armour tab's body runs past its box, which is what the authored S widget's slider and
-    // arrows are for: the box becomes a window the wheel moves, and the stretch the unscrolled box
-    // cut is drawn once it stands at the foot. Leaves the hub on the armour tab.
-    private static void OriginalDescriptionScroll(TestContext ctx, MenuHost host, ScriptedSeat seat, OriginalShell shell, BoardFit fit)
+    // arrows are for. The whole box becomes a window the wheel moves, figures included. Its slider
+    // stands inside the right edge beside the words, as on the original's armour still. The stretch
+    // the unscrolled box cut is drawn once it stands at the foot. Leaves the hub on the armour tab.
+    private static void OriginalDescriptionScroll(
+        TestContext ctx, MenuHost host, ScriptedSeat seat, OriginalShell shell, BoardFit fit, MenuLayout layout)
     {
         var armourTab = Row(shell, "PX_B_ARMOR")!;
         Click(host, seat, Pointer(fit, armourTab.X + 5f, armourTab.Y + 5f, pressed: true, clicked: true));
@@ -397,6 +685,19 @@ internal static class MenuHangarSuites
         var bar = GridWindow(shell, OriginalHangarScreen.DescriptionListKey);
         ctx.Check(bar.Scrolls && bar.Count == rows.Total && bar.Rows == rows.Fits,
             $"and the box stands as a window the pointer can move ({bar.Count} lines, {bar.Rows} showing)");
+        var armourPage = layout.Screen("Armor");
+        float boxX = Field(armourPage, "AR_S_ARMORDESC", "X");
+        float boxY = Field(armourPage, "AR_S_ARMORDESC", "Y");
+        float boxWidth = Field(armourPage, "AR_S_ARMORDESC", "Width");
+        float boxHeight = Field(armourPage, "AR_S_ARMORDESC", "Height");
+        ctx.Check(bar.X == boxX && bar.Y == boxY && bar.Width == boxWidth && bar.Height == boxHeight,
+            $"the window is the whole authored box ({bar.X}, {bar.Y}, {bar.Width}, {bar.Height})");
+        var narrowed = shell.Compose();
+        var words = narrowed.Notes.FirstOrDefault();
+        ctx.Check(bar.ThumbX + bar.ThumbWidth <= boxX + boxWidth && words != null && words.X + words.Width <= bar.ThumbX,
+            $"its slider inside the box's right edge, the words wrapping short of it ({bar.ThumbX}, {words?.X + words?.Width})");
+        ctx.Check(narrowed.Pictures.Any(p => p.X == bar.ThumbX && p.Y == bar.ThumbY && p.Height == bar.ThumbHeight),
+            $"its thumb stretched to the share of the body shown ({bar.ThumbHeight} of {bar.TrackHeight})");
         Press(host, seat, new MenuCommands { Pointer = new MenuPointer(fit.X(bar.X + 10f), fit.Y(bar.Y + 10f), false, false, bar.LastTop) });
         var scrolled = shell.Compose().Notes.FirstOrDefault();
         ctx.Check(scrolled?.Skip == bar.LastTop && GridWindow(shell, OriginalHangarScreen.DescriptionListKey).Top == bar.LastTop,
@@ -569,6 +870,22 @@ internal static class MenuHangarSuites
         TestContext ctx, MenuHost host, ScriptedSeat seat, OriginalShell shell, BoardFit fit, HangarFeature hangar, PlayerSetupFeature setup, CustomPlaneStore store, string scratch, MenuLayout layout)
     {
         var door = BuildDoor(host, seat, shell, fit)!;
+        int stored = store.List().Count;
+        var import = Row(shell, OriginalInstantActionScreen.ImportKey);
+        ctx.Check(import is { Enabled: true } && import.X + import.Width < door.X,
+            $"Instant Action stands a live Import left of Build Custom Plane ({import?.X}, {import?.Width} before {door.X})");
+        if (import != null)
+        {
+            // The suite's feature is handed no save folders, so the press finds none and writes nothing.
+            Click(host, seat, Pointer(fit, import.X + 5f, import.Y + 5f, pressed: true, clicked: true));
+            ctx.Check(shell.Dialog?.Message == "No saved Crimson Skies planes were found on this computer." && store.List().Count == stored,
+                $"whose press answers in the messagebox and writes nothing ({shell.Dialog?.Message}, {store.List().Count} of {stored})");
+            if (Row(shell, OriginalShell.DialogOkKey) is { } dismiss)
+            {
+                Click(host, seat, Pointer(fit, dismiss.X + 5f, dismiss.Y + 5f, pressed: true, clicked: true));
+            }
+        }
+
         Click(host, seat, Pointer(fit, door.X + 5f, door.Y + 5f, pressed: true, clicked: true));
         Press(host, seat, new MenuCommands { Typed = "Other" });
         var ok = Row(shell, OriginalHangarScreen.NameOkKey)!;

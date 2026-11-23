@@ -129,6 +129,11 @@ Guns, 3062 Outer Wing Guns, 3073 Rear Turret, …). The turret bitmask lines up 
 titles are turrets: the Hellhound/Brigand/Firebrand/Kestrel slot 3 is the Rear Turret (bit 3),
 the Balmoral's slots 2 and 3 are Nose plus Rear Turret (0x0c).
 
+A plane mod's airframe (CSVM's own, [mod-planes.md](../formats/mod-planes.md), "The hangar") is
+listed after these eleven rows and priced on its parent's row, with two changes: `hangar_capacity`
+replaces the capacity, and a mod that clears its turrets has turret mask 0, so its converted slot
+takes the wing column. Engine rows, slot titles, prose and art stay the parent's.
+
 ## There is no per-airframe slot count
 
 The premise that airframes differ in slot **counts** is disproven at three levels:
@@ -219,13 +224,17 @@ which is why hardpoints reads `HISTORY` where the other five read `DESCRIPTION`.
 The paint box takes no callback at all: `PAINT.SCRIPT` fills `pt_s_paintdesc` with
 `callback($$NB$$, 1158, PLA.BC)`, the string fetch, so the whole box is that one row.
 
-**A body longer than the box scrolls inside it.** The `S` row's fourth, fifth and sixth fields are
-its slider and its two arrows (`PH_B_ScrollBar.png`, `PH_B_ScrollUp.png`, `PH_B_ScrollDown.png`),
-and `OriginalScreenshots/CustomPlane Armor.png` draws all three in a column inside the box's right
-edge, the arrows at its top and foot and a thumb between them, over a last visible line clipped
-mid-glyph. The armour and hardpoint bodies are the two the shipped box cannot hold whole: 1155
-carries 560 characters of prose under its `DESCRIPTION` heading and 1157 about 330 under `HISTORY`,
-against room for roughly six wrapped lines under the figures.
+**A body longer than the box scrolls inside it, as one string.** The `S` row's fourth, fifth and
+sixth fields are its slider and its two arrows (`PH_B_ScrollBar.png`, `PH_B_ScrollUp.png`,
+`PH_B_ScrollDown.png`), and `OriginalScreenshots/CustomPlane Armor.png` draws all three in a
+16-pixel column inside the box's one-pixel border at its right edge. The column runs the box's
+full height: the up arrow under the top border, the down arrow over the bottom one, and the thumb
+between them stretched to about six sevenths of the track, which is the share of the whole body
+(figures, blank line, heading and prose) the box shows, not of the prose alone. The words wrap
+short of the column while it stands; on `CustomPlane Guns.png`, whose body fits and which carries
+no slider, they run to the box's edge. The last visible line is clipped mid-glyph. The armour and
+hardpoint bodies are the two the shipped box cannot hold whole: 1155 carries 560 characters of
+prose under its `DESCRIPTION` heading and 1157 about 330 under `HISTORY`.
 
 **The prose blocks and how they are indexed.** `IDS_AIRFRAMEDESCRIPTION` is 3040 to 3050, one row
 per airframe id. `IDS_ENGINEDESCRIPTION` is **3240 to 3305**, 66 rows on the same
@@ -701,7 +710,8 @@ in `CSVM/data/stock_loadouts.json`, where they agree with these rows slot for sl
 1. It reads the build record's own airframe field at `0x0064cba4` (record `+0x2c`) and copies the
    204-byte stock template at `0x00619f58 + airframe*204` over the whole record (`0x0040aaff` to
    `0x0040ab2c`), preserving the typed name across the copy through the string helper at
-   `0x00a1fc84`.
+   `0x00a1fc84`. All eleven templates carry the same paint: pattern 4 (`fortune`) with its own
+   colour and shade defaults, and decals 40/8/7 (nose, tail, wing) at `+0x5c`.
 2. The paint block (thirteen dwords from `0x0064cbb8`) is saved and put back when `0x00647b94` is
    set; otherwise the pattern's own colour and shade defaults are reloaded from `0x0061daf4` and
    `0x0061db00`.

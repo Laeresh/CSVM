@@ -180,13 +180,13 @@ internal sealed class SessionBoards
 
     /// <summary>The match's shared results board, one layer over the whole window, since the match
     /// ends for everybody at once. The withheld line is what a board shows in place of a Restart
-    /// its machine may not call, null where it may.</summary>
+    /// its machine may not call, null where it may. The board rises on
+    /// <see cref="VersusBoard.Raise"/> once the end has held. <paramref name="winner"/> is
+    /// who the end names.</summary>
     public VersusBoard BuildDogfightBoard(VersusMatch match, string context, Action restart,
-        string? restartWithheld)
+        string? restartWithheld, Func<int> winner)
     {
-        var seats = _in.NetSeats;
-        var board = VersusBoard.Build(match, context, exitsToMenu: _in.MenuDriven, _in.PauseState, InputFor,
-            seat => Net.NetSeats.BotCallsign(seats, seat));
+        var board = VersusBoard.Build(match, context, exitsToMenu: _in.MenuDriven, _in.PauseState, InputFor, _in.NetSeats, winner);
         board.Restart = restart;
         if (restartWithheld != null)
             board.RestartWithheld = restartWithheld;

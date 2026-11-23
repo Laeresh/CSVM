@@ -6,6 +6,7 @@ using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.UI.Boards;
 using CSVM.UI.Campaign;
+using CSVM.UI.Hangar;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -99,6 +100,10 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
     /// rule (<see cref="InstantActionFeature.AdmitsBot"/>) and comes back here.</summary>
     public const string JoinBoardKey = "IA_B_JOINBOARD";
 
+    /// <summary>The remake-only Import beside Build Custom Plane, which copies the original game's
+    /// saved planes into the build store (<see cref="IOriginalScreenHost.ImportOriginalPlanes"/>).</summary>
+    public const string ImportKey = "IA_B_IMPORT";
+
     /// <summary>The layout section the loadout screen is composed from.</summary>
     public const string LoadoutSection = "OrdinanceLayout";
 
@@ -180,6 +185,12 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
     private const string JoinBoardLabelText = "[join board ...]";
     private const string ContinuedKey = "IA_T_CONTINUED";
     private const float JoinBoardWidth = 82f;
+
+    // The Import plaque: the screen's own label-drawn paper strip (Weapon Loadout's), on the
+    // desk left of Build Custom Plane, where the shipped screen draws nothing. The strip is 132
+    // pixels wide, too narrow for "Import from Crimson Skies".
+    private const string ImportLabelText = "Import Planes";
+    private const float ImportGap = 12f;
 
     // A widget's size when the layout row is missing or its art cannot be measured.
     private const float FallbackItemHeight = 18f;
@@ -264,7 +275,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
             for (int i = 0; i < _iaPilotRoster.Count; i++)
             {
                 var row = _iaPilotRoster[i];
-                if (row.Node != node)
+                if (StockNodeOf(row) != node)
                 {
                     continue;
                 }
@@ -879,6 +890,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
         }
 
         AddStrip(screen, rows, ViewStoryKey, OriginalRowKind.TextButton, true, 0);
+        AddImport(screen, rows);
         AddStrip(screen, rows, BuildKey, OriginalRowKind.Button, _host.CanBuildPlane, 0);
 
         // A box a setting has nothing to say through keeps its place blank and inert rather than
@@ -1131,6 +1143,23 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
             live, column, StripArt(widget.Art, 4)));
     }
 
+    // Live where Build Custom Plane is, the store being the build door's. Vertically centred on
+    // that strip's frame.
+    private void AddImport(MenuLayoutScreen screen, List<OriginalRow> rows)
+    {
+        if (screen.Widget(BuildKey) is not { } build || screen.Widget(WeaponLoadoutKey) is not { } paper)
+        {
+            return;
+        }
+
+        var art = StripArt(paper.Art, 0, paper.Frames);
+        var size = StripSize(art, FallbackButtonWidth, FallbackButtonHeight);
+        var buildSize = StripSize(StripArt(build.Art, 0, build.Frames), FallbackButtonWidth, FallbackButtonHeight);
+        rows.Add(new OriginalRow(ImportKey, ImportLabelText, OriginalRowKind.TextButton,
+            build.Int("X") - ImportGap - size.Width, build.Int("Y") + ((buildSize.Height - size.Height) / 2f),
+            size.Width, size.Height, _host.CanBuildPlane, 0, art));
+    }
+
     private void AddStrip(MenuLayoutScreen screen, List<OriginalRow> rows, string key, OriginalRowKind kind, bool enabled, int column)
     {
         if (screen.Widget(key) is not { } widget)
@@ -1191,7 +1220,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
         string before = _instantAction.PlayerPlane.Node;
         for (int i = 0; i < airframes.Count; i++)
         {
-            if (airframes[i].Node == pick.Node)
+            if (airframes[i].Node == StockNodeOf(pick))
             {
                 _instantAction.SelectPlayerPlane(i);
                 break;
@@ -1201,6 +1230,10 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
         _iaPilotBuild = pick.IsCustom ? pick.Name : null;
         DropPilotFitIfMoved(before);
     }
+
+    // The stock airframe a row stands on in the feature: a build on a mod airframe stands on its parent.
+    private static string StockNodeOf(MenuAircraft row) =>
+        row.Custom is { } build ? StockAirframes.Node(build.Airframe) : row.Node;
 
     // A changed airframe drops the pilot's fit, the wingman rule applied to the pilot. Gun slots
     // and pylons are per airframe, so a fit for one has nowhere to live on another.
@@ -1380,6 +1413,9 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
                 return null;
             case BuildKey:
                 _host.OpenHangar(null);
+                return null;
+            case ImportKey:
+                _host.ImportOriginalPlanes();
                 return null;
             case WeaponLoadoutKey:
                 OpenLoadout();
@@ -1831,7 +1867,7 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
         _loadoutFit = fit;
         _loadoutSeat = seat;
         var stock = _stock?.Invoke();
-        var stockDef = stock?.ForModel(_loadoutNode);
+        var stockDef = stock != null ? ModPlanes.Current.StockFitFor(stock, _loadoutNode) : null;
         _loadoutDef = build != null && stockDef != null ? CustomPlaneBuild.LoadoutFor(build, stockDef) : stockDef;
         _loadoutOptions = stock?.Options ?? new LoadoutOptions();
         for (int slot = 1; slot <= LoadoutChoice.MaxGunSlot; slot++)
@@ -1987,12 +2023,22 @@ public sealed class OriginalInstantActionScreen : IOriginalScreenModule
         }
 
         AddPane(screen, layers.Backdrop, "OL_BACKGROUND");
-        int airframe = _loadoutNode != null ? StockAirframes.IdOf(_loadoutNode) ?? 0 : 0;
+        int airframe = _loadoutNode != null ? StockAirframes.IdOf(AirframeRegistry.Shared.StockNodeOf(_loadoutNode)) ?? 0 : 0;
         foreach (string key in new[] { "OL_P_PLANETOPICON", "OL_P_PLANEFRTICON" })
         {
             if (screen.Widget(key) is { Art.Count: > 0 } diagram)
             {
-                layers.Pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Ui, diagram.Art[0], Math.Max(1, diagram.Frames)),
+                // A mod's own silhouette in one diagram frame's box, else the parent's frame.
+                int frames = Math.Max(1, diagram.Frames);
+                var (width, height) = _host.Measure(diagram.Art[0]) ?? (0, 0);
+                var view = key == "OL_P_PLANETOPICON" ? ModArtView.Plan : ModArtView.HeadOn;
+                if (ModPlaneArt.Picture(_loadoutNode, view, diagram.Int("X"), diagram.Int("Y"), width, height / frames) is { } own)
+                {
+                    layers.Pictures.Add(own);
+                    continue;
+                }
+
+                layers.Pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Ui, diagram.Art[0], frames),
                     diagram.Int("X"), diagram.Int("Y"), airframe));
             }
         }

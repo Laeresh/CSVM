@@ -80,7 +80,7 @@ The player's classed candidate pool: three lists of `TargetRef` (`Enemy`, `Ally`
 `Of(TargetClass)`), rebuilt from scratch on every `Rebuild`, the original's own contract and why a spawn appears and a
 death disappears with no extra plumbing. It walks the aim assist's aeroplanes and live ordnance only; the mission's
 sites arrive through `objectives` under their record's flag, `objective` on the Enemy cycle and `other_target` on the
-Non-Aircraft, and a roster block's own flag marks its aeroplane's candidate. Sub-parts arrive through `subParts` only
+Non-Aircraft, a site marked `AlsoObjective` on both, and a roster block's own flag marks its aeroplane's candidate. Sub-parts arrive through `subParts` only
 while `selectedWeapon` carries `LOCK_ON`; a gun emplacement is on no cycle. The gamez ancestor chain `CollectOwners`
 hands the `rating_biases` match, and a pool's own anchor name `NameOf` returns, are cached per destructible instance:
 each name read allocates a finalizable `StringName`. A human aircraft carrying the race flag is on no cycle; `AircraftDisplayName` is the marker's name line. A stunt zone with no label pair, a course's sequence entry, gets a blank line 1 and its `Gate n` name. `TryTargetGeometry`, `TryRenderPosition` and `TargetLabel` read any target source's sim geometry, drawn position and log name for the AI's weapons, its acquisition and the HUD markers. Read `TargetSelection.cs`; decode: [../org/targeting.md](../org/targeting.md).
@@ -168,7 +168,7 @@ frame the control that confirmed it is still down, and one control serves both s
 until that control lets go; `Latched` names the discrete commands covered and
 `SeatControls.Command` is the one read site they share. The arm takes no button reading: a
 re-entry point can run inside an input handler whose snapshot predates the press this exists to
-swallow. Pure state, public so its own unit tests drive it. Read `FireControl.cs` next.
+swallow. The rule itself is `Bindings/HandoverLatch.cs`, which the load gate shares. Pure state, public so its own unit tests drive it. Read `FireControl.cs` next.
 
 ## src/Flight/Weapons/Ballistics.cs
 The VELOCITY/ACCELERATION/GRAVITY integration every round steps with: a static, Godot-`Node`-free
@@ -451,11 +451,11 @@ impact that follows, the struck material's `IMPACT` row for a ray hit and the `d
 self-ended round ([../org/ordnanceTypes.md](../org/ordnanceTypes.md), "Which row a burst reads").
 Visuals: tracers and tip discs, the flash triad (none from the firing pilot's Cockpit view), the
 muzzle light (via `BindPointLights`, original mode puts both branches into the `WorldLights` point term, and Enhanced
-the third-person flash into the pool's own `WorldLights.ForAircraft` set, which it commits itself), the `IMPACT` effect, sound, stand-in burst (none on an aircraft) and water splash. Damage and presentation
+the third-person flash into the pool's own `WorldLights.ForAircraft` set, which it commits itself; none under `Utils/ReduceFlashingSetting`), the `IMPACT` effect, sound, stand-in burst (none on an aircraft) and water splash. Damage and presentation
 leave through the sinks (`DamageSink` behind `WorldDamageGate`, `EffectSink`, `WashSink`, `BeeperTags`, and
 `TurretAcquiredPlayer`, the seam both turret families report an acquired player through); a burst gathers
 bodies and aircraft nearest-first, cover-tested, never the firing plane. Remake-own rules: the velocity decay
-ignores the held target (`InheritedFraction`); the tracer's pixel floor ([../org/tracers.md](../org/tracers.md)); Enhanced's astern burst ring. The sprite pools (tracers, tips, muzzle and impact flashes, gun smoke) are `StandardMaterial3D` MultiMeshes. While the volumetric slab stands, each wears a `ShaderMaterial` twin of that material at `Effects/EmitterRenderer.cs`'s `DrawPriority`, its alpha dimmed by `csky_pc_veil_at` as a puffer's is; with no slab it wears its own again.
+ignores the held target (`InheritedFraction`); the tracer's pixel floor ([../org/tracers.md](../org/tracers.md)); Enhanced's astern burst ring; Enhanced's light on each round in flight (`SubmitInFlight`), a gun round's only from `TracerGlowStart` ahead of its shooter and none under Reduce Flashing. The sprite pools (tracers, tips, muzzle and impact flashes, gun smoke) are `StandardMaterial3D` MultiMeshes. While the volumetric slab stands, each wears a `ShaderMaterial` twin of that material at `Effects/EmitterRenderer.cs`'s `DrawPriority`, its alpha dimmed by `csky_pc_veil_at` as a puffer's is; with no slab it wears its own again.
 
 ## src/Flight/Weapons/ProjectileFlyoutAnim.cs
 The `FLYOUT` `MODEL_ANIMATION` half of `ProjectilePool`, a partial-class file. Every ordnance round
@@ -749,7 +749,7 @@ the def's `turrets` block as `TurretMount`s, engines.json stock engine power, an
 globals, which are the flight constants plus the tuning the cue, aim-assist, head-look and damage
 paths read. It also carries the `crash` block's restitution ceiling, the engine sound defs and their
 curves, `destroyable_parts` as `DestroyablePart` records with the def-level injure anims, and the
-`collision` probe list, and `AiTargetBias`/`AiStructBias`, the def's two acquisition rank terms, and `AiAttackDwell`/`AiNotPursuitDwell`, the pursuit timers, and `SpinPropsAnim`/`StopPropsAnim`, the propeller pair, all read off the chain the vehicle spawns as. `Load` resolves down the player chain, `LoadForAi` takes only the damage model off the AI chain, and the `With*` family layers roster, difficulty and hangar overrides on.
+`collision` probe list, and `AiTargetBias`/`AiStructBias`, the def's two acquisition rank terms, and `AiAttackDwell`/`AiNotPursuitDwell`, the pursuit timers, and `SpinPropsAnim`/`StopPropsAnim`, the propeller pair, all read off the chain the vehicle spawns as. `Load` resolves down the player chain, `LoadForAi` takes only the damage model off the AI chain, and the `With*` family layers roster, difficulty and hangar overrides on. `OverrideDefField` sets one def field by its vehicle.json name, the hook a plane mod's literal overrides go through, and `TakeEngineSounds` takes another load's engine-slot defs, a plane mod's `sound`.
 
 ## src/Flight/Airframe/PlaneRoster.cs
 Static display-name lookups: `PlaneDisplayName(stats)` and `Humanize(s)`. A plane's display name is
@@ -788,7 +788,7 @@ by; `Node` is the last segment, what `targets.zrd` is looked up by. The script t
 ## src/Flight/Weapons/ObjectiveSite.cs
 One live objective site as the targeting path sees it: the flagged `ObjectiveTarget`, its resolved
 name, the two label lines its marker prints, its position this frame, and which of the record's two
-flags it stands on. ONE instance per site for as long as the mission flags it, because a selection
+flags it stands on, plus `AlsoObjective`, Enhanced's second cycle for a match's rearm base. ONE instance per site for as long as the mission flags it, because a selection
 is held by source identity. `TargetPool` labels it; `Session/Objectives/ObjectiveSites.cs` builds and refreshes
 the set. A team mode's `SiteSide` labels it by side instead, and `CategoryFor` answers per reading
 pane through `AimAssist.Friendly`. Decode: [../org/targeting.md](../org/targeting.md).
@@ -845,7 +845,7 @@ Instant Action wrap-up can carry it past the session. The boards draw the same t
 The one place the flight HUD decides how big it draws: `Scale(control, reference = 1440)` is
 window height over the reference, damped by `PaneFactor`, the square root of pane height over
 window height, inside a splitscreen pane. `hud.statusTextScale` and `hud.markerTextScale` multiply
-only their matching flight-HUD text within a clamp, leaving arrows and layout at the base scale; `SpyglassScale`, the player's Spyglass Size (`Utils/SpyglassScaleSetting.cs`), clamped to 1..2, multiplies the spyglass disc alone.
+only their matching flight-HUD text within a clamp, leaving arrows and layout at the base scale; `SpyglassScale`, the player's Spyglass Size (`Utils/SpyglassScaleSetting.cs`), clamped to 1..2, multiplies the spyglass disc alone, and `BracketScale`, the player's Bracket Size (`Utils/BracketScaleSetting.cs`), clamped the same, the on-screen bracket box alone.
 `ReadingBox`: a full-screen view's box is the reference 16:9 at full height, centred; a splitscreen
 pane is its own box. `ColumnOutdent` gives a narrower pane's columns all but a minimal border back.
 `WindowSize` is the window these measure against: the stereo HUD panel's surface
@@ -934,9 +934,9 @@ Capture the Flag's rules, engine-free: one flag per lobby team with its home, he
 floating. `Check` is a pilot's per-tick proximity ask with the 25 m reach and the two cooldowns,
 `Decide` the host's first-asker-wins decision, `TakeAhead` a guest's take before the answer, `Apply`
 the host's table on a guest, `Drop` a downed or ejecting carrier's flag and `Advance` its 15 s throw arc, and
-`Points` what a flag brought home scores off the match's `MatchScores`. The host's own-flag-home
-option gates a capture.
-`Session/World/FlagRuntime.cs` runs it in a match. Read `CaptureTheFlagTests.cs` and
+`Points` what a flag brought home scores off the match's `MatchScores`. `BroughtHome` excludes a
+`Scoreless` change (a rematch's reset, an overturned take ahead); the host's own-flag-home option
+gates a capture. `Session/World/FlagRuntime.cs` runs it in a match. Read `CaptureTheFlagTests.cs` and
 `docs/org/multiplayer-ctf.md`.
 
 ## src/Flight/Modes/FlagMarkers.cs
@@ -960,7 +960,7 @@ ids a hull's rounds carry. `VersusMatch.EndOnHullLoss` ends the match on the hul
 ## src/Flight/Modes/RearmBases.cs
 The multiplayer rearm's rules, engine-free: `RuleFor` serves any base in either Deathmatch and only
 the pilot's own team's in Capture the Flag and Zeppelin vs Zeppelin, `NodeName` names base `n`'s
-node, and `ReadRadiusSquared` takes `player.zrd`'s `rearm_rad` squared or the executable's 625.
+node, `IsMatchBaseNode` tells a Deathmatch or Capture the Flag base's key, and `ReadRadiusSquared` takes `player.zrd`'s `rearm_rad` squared or the executable's 625.
 `Enters` is one seat's step, true on the step it comes within the radius of a base serving it and
 latched until it is outside all of them; `NearestServing` is the base a bot's rearm run flies to. `Session/World/RearmRuntime.cs` runs it in a match and
 `FlightController.Rearm` is the restore. Read `RearmBasesTests.cs` and
@@ -1070,7 +1070,7 @@ Dogfight deathmatch bookkeeping, engine-free: every pilot carries one signed sco
 and its suicide value per death with no killer to the pilot who died (`MatchScores`, read from `player.zrd`). `RegisterKill`/`RegisterDeath`
 report those facts, `Advance(dt)` is the host-fed match clock (summed in double, so a guest reading it once a second sees whole seconds fall evenly), `MatchCompleted` fires once on a score reaching the target or
 on the time-out (leader wins, equal top scores draw), `Standings()` ranks by score with ties sharing a rank and carries kills
-and deaths for display, and `Restart()` zeroes everything and re-arms completion. `ApplyScore` writes a seat's row as the host reports it,
+and deaths for display, `Leader()` numbers the sole leader by the totals (a team, or a seat plus one, 0 on a tie), `Winner()` is the objective's winner or that leader, which the end message and the board's headline read (the status line reads `Leader()`), and `NameOf` words either number, and `Restart()` zeroes everything and re-arms completion. `ApplyScore` writes a seat's row as the host reports it,
 so a guest mirrors the host's board. `Replicate()` hands the clock, both limits and the ending to that host too: `Advance` then moves
 nothing and only `ApplyState` ends or re-arms a match. `OutOfLives` holds a spent pilot down, `Leave` marks a dropped one, fewer than two
 pilots with lives end the match as `AllAlone` (reason 4), and `NextWatched` picks the seat a spent pilot watches. `AssignTeams` makes a team match: a teammate kill scores as a suicide, the target reads a team's total (`TeamScoreOf`, `TeamStandings`) and reason 4 asks for two teams. `AddScore` takes a mode's own points, a Capture the Flag flag brought home or a gas bag. `EndOnHullLoss` is Zeppelin vs Zeppelin's end, naming the `ObjectiveWinner` and adding to every other team's term (`TeamTermOf`), which `TeamTotalOf` shows and the Score limit never reads; `RegisterZeppelinKill` sets the term of the side whose hull downed a pilot. Read `VersusMatchTests.cs`, `TeamDeathmatchTests.cs`, `VersusStatusLine`, `VersusBoard` and `docs/org/multiplayer-scoring.md`.
@@ -1086,7 +1086,7 @@ Off-engine coverage: `CSVM.Tests/VersusSpawnRotationTests.cs`; the suites are `v
 
 ## src/Flight/Modes/VersusStatusLine.cs
 The per-pane match status line of every versus mode: remaining time, this pane's kills and deaths, and the
-leader (`LeaderText`: a bot by callsign through `BotName` and a person by player tag, or in a team match this pane's team total and the leading team), in `StuntRunHud`'s run-status slot. It is the only in-flight readout of match time and score.
+leader (`LeaderText`: a seat by its callsign through `SeatName`, a person's nickname or a bot's, and a seat with none by player tag, or in a team match this pane's team total and the leading team, both through `VersusMatch.Leader` and `NameOf`), in `StuntRunHud`'s run-status slot. It is the only in-flight readout of match time and score.
 It steps aside while `StatusHiddenWhile` answers true (the seat's held scores).
 `Build` binds the match and this pane's seat; `HumanFlightAdapter` builds one per local pane, `FlightHud.Attach` adds it to the pane's HUD canvas, and nothing feeds it per frame.
 It draws no per-seat markers: players find and mark each other through `TargetHud`, as in the original. A kill has no banner of its own here: `HudMessages`
@@ -1100,7 +1100,7 @@ reading pane sees it (its own pilot by name, a wingman with no name, any other a
 title, anything else destroyed), `SideOf` picks the colour arm off the victim's team, `WordsKillLine`
 keeps a hull flown into the world off that line, `PostCrash`/`PostTimeExpired` are the two notices
 that are not a death, and `MatchKillLines` words a Dogfight death the same on every machine and
-`FlagLine` a Capture the Flag row. All static, so a suite asserts the decode with no `Control`. Decode: [../org/vehicleDamage.md](../org/vehicleDamage.md).
+`FlagLine` a Capture the Flag row and `CaptureLine` a capture's score, and `PostAllAlone`, `PostHullLost` and `PostResult` post a match's end under "Game Over:", the last with `WinnerLine` ("X Wins" or "Draw"). All static, so a suite asserts the decode with no `Control`. Decode: [../org/vehicleDamage.md](../org/vehicleDamage.md), [../org/multiplayer-scoring.md](../org/multiplayer-scoring.md).
 
 ## src/Flight/Hud/PromptLine.cs
 A control prompt's own centred line, three tenths of the way down the pane, in the landings rig's
@@ -1140,11 +1140,11 @@ pane's seat holds Display Scores (`UI/Overlays/ScoresOverlay.cs`).
 The per-pane targeting HUD, built on every human pane in every flight session: the pilot's own
 selection from `TargetSelection` (objective sites included), a nearest AI-hostile fallback where no
 selection exists (a bot tagged by its callsign, `TrackedTag`), and the F16 / `--debug-markers` overlay. Draws the original's
-bracket box and label block and owns the colour table, the label layout, the selected gun's reach
+bracket box (`BracketHalfW`/`BracketHalfH`/`BracketArm`, times `HudMetrics.BracketScale` in the flat views) and label block (`InViewLabelAnchor`) and owns the colour table, the label layout, the selected gun's reach
 gate and the debug identity string. Off screen it owns the arrow, `ArrowHead`, `ShaftTail` and
 `EdgeLabelAnchor` over `EdgeMarker`'s placement. It owns the spyglass's gates (sim pose, `PlanePos`)
 and draws the picture at `DiscRadius`/`DiscSide`, the decoded window times `HudMetrics.SpyglassScale`: the eye on the drawn `RenderPose`, the aim on the target's drawn pose,
-read after the flight rigs (`AfterFlightRigs`). `Textless`, the None HUD mode outside the cockpit, draws the selection's box and edge arrow and the lead marker, with no label or other marker, and holds no spyglass. In a race `RaceMarks` labels every other race pilot, none of them a target. `WorldMarks` lists what it draws, which `XrMarkers.cs` places in a stereo session (`MarksInWorld`), where `XrMarkers.AnswerSpyglass` answers the spyglass gates off the head. Decode: [targeting](../org/targeting.md), [spyglass](../org/spyglass.md).
+read after the flight rigs (`AfterFlightRigs`). `Textless`, the None HUD mode outside the cockpit, draws the selection's box and edge arrow and the lead marker, with no label or other marker, and holds no spyglass. `Blinded`, while the pane's sonic or flash wash shows (`WashWeight` at `BlindingFloor` or more), draws no selection marker or lead marker and holds no spyglass, the selection and the other marks kept. In a race `RaceMarks` labels every other race pilot, none of them a target. `WorldMarks` lists what it draws, which `XrMarkers.cs` places in a stereo session (`MarksInWorld`), where `XrMarkers.AnswerSpyglass` answers the spyglass gates off the head. Decode: [targeting](../org/targeting.md), [spyglass](../org/spyglass.md).
 
 ## src/Flight/Airframe/HaltReason.cs
 Why the sim clock is stopped, as a flags set: `Paused`, which a player asked for and which carries
@@ -1478,6 +1478,16 @@ boxes so a hull never moves a cut or a name. Single-sourced: the terrain sweep c
 and `AircraftBody` mounts the same `ConvexPolygonShape3D` resources as the plane's hittable body. `Layout` is the engine-free half the
 `airframe-hull-coverage` suite measures; `docs/org/weaponRay.md` holds what they present over the mesh.
 
+## src/Flight/Airframe/AutoWreck.cs
+A plane mod's wreck and fire anchors when its model ships no stock `destroyed` subtree or `pdpN`
+panels. `Cut` gives every drawn triangle under `healthy` the zone of the `PlaneCollider` hull holding
+its centroid (`PlaneDamage.MapStruckPart`), so a piece is the zone a hit is charged to. `Build`
+returns `destroyed > piece1..piece4` (nose, tail, left wing, right wing), each piece's origin on its
+zone's centre and drawing that zone's triangles with the source materials, which the stock crash and
+destroy defs fling by name. `AddAnchors` puts an empty node at a zone centre for each stock fire
+anchor the model lacks (`pdpN` from the ladders, the AI-stage names). `WorldEffectsFactory`'s wreck
+step calls both for a mod only. Format: [../formats/mod-planes.md](../formats/mod-planes.md).
+
 ## src/Flight/Airframe/ConvexHull.cs
 A convex hull over a point cloud with no engine dependency: vertices, outward faces, edges, bounds
 and volume, plus `Contains` and the point-to-surface `Distance` the fuse and blast passes ask for.
@@ -1666,21 +1676,33 @@ fields the original derives at commit, which are recomputed rather than stored. 
 screens edit it, `HangarEconomy` prices it and `CustomPlaneStore` persists it without a session.
 `Ammo` and `Ordnance` carry the campaign loadout export in `OwnedPlane`'s own encoding, written
 only by `SetLoadout` and left alone by `Clamp`; `AwaitingExport` is the export gate the plane
-pickers read. Record layout: [../formats/paint.md](../formats/paint.md).
+pickers read. `ModAirframe` is a mod build's string id beside its parent's stock id in `Airframe`; `ModIn` resolves it against a `ModPlanes` (null, with one warning per id, when the mod is not installed) and `FlownNode` is the node the build flies as. Record layout: [../formats/paint.md](../formats/paint.md).
 
 ## src/Flight/Hangar/StockAirframes.cs
-The airframe id 0-10 to `planes.zbd` node table and its inverse: `Node` clamps like the def's own
-fields, `IdOf` answers null for a node none of the eleven fly as, and `Nodes` is the list a network
-roster indexes. One table for the plane pickers, the campaign director's own and wingman planes,
-and the wire. Coverage: `CSVM.Tests/PlanePickerRosterTests.cs`.
+The airframe id 0-10 to `planes.zbd` node table and its inverse, read off `Mech3/AirframeRegistry.cs`'s
+stock rows: `Node` clamps like the def's own fields, `IdOf` answers null for a node none of the
+eleven fly as (a mod airframe included), and `Nodes` the eleven in id order, a network session's
+first eleven airframe rows. The int id for the plane pickers, the campaign director's own and wingman planes and saves.
+Coverage: `CSVM.Tests/PlanePickerRosterTests.cs`, `CSVM.Tests/AirframeRegistryTests.cs`.
+
+## src/Flight/Hangar/ModPlanes.cs
+The plane mods in `<dataRoot>/Mods/Planes`: each subfolder and top-level `.zip` is one `ModPlane`,
+its id the folder or zip name, read in name order. `Open` checks `plane.json` (a stock `kind_of`,
+literal overrides, `unlock`, stock `cockpit` and `sound`, a portrait inside the mod, a `tint` whose mask and detail PNGs are in it) and the
+`plane.glb` beside it, and hashes every file by path; `Wire` is the set a network session names. A mod that fails a
+check, or whose id is a stock node, an earlier mod's or past the roster's 31 bytes, is left out with a warning and listed in
+`Skipped`; `ModPlane.Read` reads a mod's file on demand. `Open` takes the mods folder `--mods=` names in place of `Mods`, and `Skip` leaves out a mod that loaded but failed later (its model, its registration) as a load skip does. `Launch/Launcher.cs` opens `Current` (no `--det` or `--run-tests` run reads the default folder) and grafts each mod's model (`Mech3/ModAirframes.cs`); a session takes a mod's stats from `ModPlane.Stats` and, with no `--loadout=`, its fit from `ModPlane.StockLoadout`. `ModPlane.Stats` is the parent's `PlaneStats` (a bot's on the parent's AI def) with each override set through `PlaneStats.OverrideDefField`, an unknown name warned and ignored, and the turret mounts cleared under `"turrets": []`, then a `sound` plane's engine-slot defs through `PlaneStats.TakeEngineSounds`; `ModPlane.StockLoadout` is the parent's fit with each turret slot a forward gun on its own firepoints, then `plane.json`'s `loadout` guns and pylons over it through `CustomPlaneBuild.LoadoutFor`; `ModPlanes.StockFitFor` picks that or the stock table's fit by node. `HangarCapacity` is the hangar weight capacity `HangarEconomy.StatsFor` uses. `FindOrWarn` resolves a saved record's mod id (a custom plane's, a campaign plane's), warning once per missing id. `ModPlane.BindCampaign`, run by the launcher at each data bind, checks a mission or chapter `unlock` against `cm_sequence`; `CampaignAvailability` is the result in the stat table's availability units.
+Engine-free. Format: [../formats/mod-planes.md](../formats/mod-planes.md). Coverage: `CSVM.Tests/ModPlanesTests.cs`, `CSVM.Tests/ModPlaneStatsTests.cs`, `CSVM.Tests/ModPlaneHangarTests.cs`, `CSVM.Tests/ModPlaneCampaignTests.cs`.
 
 ## src/Flight/Hangar/CustomPlaneRecord.cs
-Import-only reader for the original's 204-byte saved-plane files: one record, or a whole install's
-`Planes` directory, into `CustomPlaneDef`s. Every paint field is read as the index it is, the
-cached RGBA the engine writes alongside is left out and exposed only for a cross-check, and the
-derived fields are ignored. A file it cannot make sense of reads as null rather than throwing, so
-an import never breaks on one corrupt save. The read is one way: CSVM's own planes persist through
-`CustomPlaneStore` and never in this format. Format: [../formats/paint.md](../formats/paint.md).
+Import-only reader for the original's 204-byte saved-plane files: one record into a
+`CustomPlaneDef`, or every install's saves into a `CustomPlaneStore`. Paint fields are read as
+indices, derived fields are ignored, and an unreadable file is null rather than a throw. `SaveFolders`
+names one install's save folders (its VirtualStore copy, then `Planes`); `FindSaves` gathers them for
+the known installs, `Extraction/InstallLocator.cs`' candidates and the installer's default folder, an
+absent install's VirtualStore copy included. `ImportInto` stores each save, skipping and naming a
+failure, never overwriting a stored name (a numbered suffix inside the name cap) and counting an
+identical stored twin as already there. Format: [../formats/paint.md](../formats/paint.md). Coverage: `CSVM.Tests/CustomPlaneRecordTests.cs`.
 
 ## src/Flight/Hangar/CustomPlaneStore.cs
 JSON persistence for `CustomPlaneDef`, one file per plane under `user://Planes/`. The store works
@@ -1690,7 +1712,7 @@ original, so saving over an existing name replaces its file. A missing or malfor
 nothing rather than throwing, since a corrupt save must never break a plane picker. The current
 schema stores paint as the original's index pairs, the first schema still loads and upgrades on
 its next save, and the two optional fields (the exported loadout, the export gate) deliberately did
-not raise the version, both being absent from a file that predates them.
+not raise the version, both being absent from a file that predates them. A mod build's `modAirframe` beside `airframe` follows the same rule, so a stock build's file is unchanged.
 
 ## src/Flight/Hangar/CustomPlaneBuild.cs
 The join from a saved `CustomPlaneDef` onto the three things a spawn consumes, pure and engine-free
@@ -1708,6 +1730,8 @@ tables as data, the per-line cost and weight of everything a build carries, the 
 purchase verdict and the display-only star ratings. Pure, so a build's price resolves session-free.
 The
 verdict covers capacity and engine presence only, because pricing a build never checks funds.
+`StatsFor` is the row a mod build prices on: the parent's, with the mod's `hangar_capacity` and a
+zero turret mask for a mod that clears its turrets.
 Provenance: [../org/hangar.md](../org/hangar.md), "The economy".
 
 ## src/Flight/Hangar/HangarPaintTables.cs
@@ -1907,4 +1931,4 @@ radius the wheel and the drag work in.
 The bridge between a saved `CustomPlaneDef` and the `Net/NetPlaneMessages.cs` build the wire
 carries. `Build` copies every field that decides how the plane flies, takes hits or looks; `Def`
 reads one back held to the decoded ranges, which is what every machine, the owner's included, flies.
-The ammunition and ordnance picks stay behind, since the seat's `CoopFit` carries them.
+The ammunition and ordnance picks stay behind, since the seat's `CoopFit` carries them. A build on a plane mod names the mod's row of the session's `NetModSet` (`ModRow`), and `Def` reads it back as the id beside the parent.

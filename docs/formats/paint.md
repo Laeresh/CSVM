@@ -193,6 +193,7 @@ Little-endian 32-bit fields, offsets confirmed against the screen callbacks that
 |---|---|---|
 | 0x04 | name, NUL-padded string | the writer's `sprintf` |
 | 0x2c | airframe id | spawn descriptor slot 0 in `FUN_00417090`; first `%d` of the icon filename `PX_Icon_%d_%d_%d.tga` (`0x61f370`) |
+| 0x30 | engine pick 0-6, 6 = none | [`org/hangar.md`](../org/hangar.md), "Engine (record +0x30)" |
 | 0x34, 0x38 | left/right wing hardpoint count, 0-4 | callback 2245 handler at `0x0040ad0f`; the dropdown (callback 2244 at `0x0040b81d`) offers five rows, langui 1165/1168/1169 |
 | 0x40 | paint pattern index 0-13 (13 remaps to 11 for the icon) | handlers at `0x0040d523`/`0x0040d54d`, second `%d` of the icon filename |
 | 0x44-0x4c | per-slot colour index 0-26 into the swatch table at `0x0061dd48` (see below) | callback 2237 get/set at `0x0040d3e2` |
@@ -210,6 +211,21 @@ Little-endian 32-bit fields, offsets confirmed against the screen callbacks that
 The 204-byte format is import-only. CSVM writes its own JSON, one file per plane under
 `user://Planes/`, named by the plane's name (`CustomPlaneStore`, schema `version` 2): the chosen
 fields above and nothing the original derives at commit.
+
+Instant Action's Import, and the same button on the wallet-free hangar inventory
+(`CustomPlaneRecord.ImportInto`), read the files from an install's `Planes/`. On Windows each
+install's `%LOCALAPPDATA%\VirtualStore\<install path without its drive>\Planes` comes first: the
+game writes `Planes\%s` relative to its install, and Windows redirects that write when the install
+sits under a protected folder such as Program Files, so the copy there is the one the game reads
+back, and it outlives an uninstall. The installs searched are the one the player picked, the game
+files' folder, the one the original's setup records (`EXE Path` under
+`HKLM\SOFTWARE\WOW6432Node\Microsoft\Microsoft Games\Crimson Skies\1.0`), every install the
+locator finds, and the installer's default folder under each Program Files. Every chosen field
+above maps onto the JSON. The record holds no ammunition or rocket pick (the pylon cells at +0xa8
+are display state), so an imported plane carries no `loadout` block and flies its base fit. It
+carries no `awaitingExport` either, so every picker lists it at once. A name the store already
+holds is kept and the import is saved as `name (2)`, `name (3)` and so on, the name trimmed so the
+whole stays within 32 characters.
 
 That file carries one field the original's record has no room for, an optional `loadout` block:
 
@@ -320,13 +336,20 @@ archive, `src/Mech3/PlanePainter.cs` composites them, `src/Mech3/PaintScheme.cs`
 record, and the result reaches the renderer through a `SceneBuilder` texture-substitution hook
 that `PlaneBuilder` drives per aircraft.
 
-Per texel, exactly the formula in [rof.md](rof.md):
+Per texel and channel, the original loader's integer arithmetic (`crimson.exe` `0x00401910`,
+mask loop `0x00401B7A`–`0x00401C50`, overlay `0x00401D5F`–`0x00401DE7`), with masks, colours
+and overlay bytes all 0..255:
 
 ```
-shaded_paint = shading * (w1*colour1 + w2*colour2 + w3*colour3) / 255
+div255(x) = (257*x + 32768) >> 16
+v = shading
+for slot k in 1, 2, 3:  v = div255(div255(m_k * v * colour_k) + (255 - m_k) * v)
+v = div255(a * overlay + (255 - a) * v)      // a = the overlay's 4th byte
 ```
 
-then the pattern's overlay composited over it (4th channel as alpha). Two details
+The slots compound from the shading map rather than summing as weights, so a texel no mask
+covers keeps the shading map instead of going black, and two overlapping masks multiply their
+colours. Overlay bytes 0..2 are R, G, B. Two details
 matter: the shading map is the `.BM`'s own base plane, **not** the ZBD skin of the same
 name; and `.BM` rows are stored **bottom-up**, so each source row is read from `h-1-y` (see
 [rof.md](rof.md), without the flip every livery is mirrored along V, which is how the bug
@@ -339,7 +362,8 @@ via `TextureArchive.FindByDecalIndex`.
 
 A model pack's replacement airframe takes the same paint only where its surfaces keep the original
 skin and decal texture names and UVs laid out like the original's; any other surface keeps its own
-fixed paint ([model-packs.md](model-packs.md), Liveries).
+fixed paint ([model-packs.md](model-packs.md), Liveries). A plane mod's own surfaces take the three
+colours through a region mask the mod ships in its own UVs ([mod-planes.md](mod-planes.md), Paint).
 
 ### Which `.BM` a model texture is painted from
 
@@ -433,6 +457,10 @@ colour, and all of them are gone:
   **livery lab** keeps its RGB sliders,
   which span the same space and more. The pattern table's six per-pattern defaults and the
   50 decal names are transcribed to `CSVM/data/hangar_patterns.json` beside the swatches.
+  Each pattern there also carries a `decals` triple (nose, tail, wing), which the original's
+  table lacks: the remake loads it on a pattern pick. The values are the company's
+  `vehicle.json` scheme, `fortune`'s the stock template's 40/8/7, `itstaxi` the ITS logo and
+  `broadway` the otherwise unused `BBomber` pair.
   Two shade-level divergences between a pattern's hangar defaults and its `vehicle.json` AI
   scheme are authored, not errors: `hollywd` slot 2 defaults to (70,40,132) where the AI
   scheme carries (67,36,121), and `cccp` slot 3 to (243,194,0) against (245,211,0).
@@ -441,9 +469,6 @@ colour, and all of them are gone:
   by rendering. `CustomPlane Paint1 Bloodhawk.png` shows Colour/Shade of *red/red*,
   *white/**black***, *white/white*, resolving to **red, black, white**, exactly the triple
   that the three-way render test singled out. Two unrelated routes, same answer.
-- **Overlay channel order** is still unconfirmed (see rof.md); treating the 4th channel as
-  alpha over RGB renders correctly on the content inspected, which is greyscale and so cannot
-  distinguish RGBA from BGRA.
 - **`player_fortune`'s colours** are inferred from artwork (above), not located in a file.
 - **`BROADWAY` and `ITSTAXI`** ship masks (Peacemaker and Autogyro) but no `paint_pattern`
   names them, so they have no canonical colours; the remake offers them with whatever colours

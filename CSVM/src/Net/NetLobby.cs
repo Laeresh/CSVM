@@ -48,8 +48,15 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     private readonly List<(int Peer, LobbyChatMessage Line)> _chat = new();
     private readonly List<(int Peer, LobbyTeamActionMessage Action)> _teamActions = new();
 
+    // The guests whose loaded word reached a called-off start unmarked, dropped after the step.
+    private readonly List<int> _deafToCallOff = new();
+
     // Wide enough for the widest lobby message, a course at its limit.
-    private readonly byte[] _scratch = new byte[Math.Max(Math.Max(DogfightRosterMessage.Size, LobbyTeamsMessage.Size), LobbyCourseMessage.MaxSize)];
+    private readonly byte[] _scratch = new byte[Math.Max(Math.Max(Math.Max(DogfightRosterMessage.Size, LobbyTeamsMessage.Size), LobbyCourseMessage.MaxSize), ModSetMessage.MaxSize)];
+
+    // Whether this end was handed its own mods, a host's. It then never takes a peer's set, so no
+    // guest can push one through it.
+    private readonly bool _hosting;
     private INetTransportListener? _listener;
     private SessionAdvertMessage? _advertising;
 
@@ -59,15 +66,23 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     private CoopFlowMessage? _boundFlow;
     private bool _flightOver;
 
+    // Set by a host that called its held start off, until the next session binds. A start word
+    // arriving meanwhile is that start's, from a guest whose build has just ended.
+    private bool _startCalledOff;
+
     /// <summary>A lobby over <paramref name="inner"/>, which it binds at once. It names this build
     /// to every peer as <paramref name="version"/>. A host's <paramref name="hostPassword"/>, when
     /// not empty, is asked of every peer before it is admitted. A guest's
     /// <paramref name="joinPassword"/> answers a host whose advert asks one; null answers nothing.
+    /// A host's <paramref name="mods"/> are named to every peer on connect.
     /// </summary>
-    public NetLobby(INetTransport inner, NetBuildVersion version = default, string hostPassword = "", string? joinPassword = null)
+    public NetLobby(INetTransport inner, NetBuildVersion version = default, string hostPassword = "", string? joinPassword = null,
+        NetModSet? mods = null)
     {
         _inner = inner ?? throw new ArgumentNullException(nameof(inner));
         _version = version;
+        _hosting = mods != null;
+        Mods = mods ?? NetModSet.None;
         _hostPassword = hostPassword ?? "";
         _joinPassword = joinPassword;
         _inner.Bind(this);
@@ -75,6 +90,10 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
 
     /// <summary>The carrier under this lobby, for the link readout a real socket offers.</summary>
     public INetTransport Inner => _inner;
+
+    /// <summary>The session's plane mods: a host's own, or on a guest the set its host last named,
+    /// empty until one arrives. Every lobby airframe byte is a row of it.</summary>
+    public NetModSet Mods { get; private set; }
 
     /// <summary>The build version this end names to its peers.</summary>
     public NetBuildVersion Version => _version;
@@ -301,6 +320,7 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
         _listener = listener ?? throw new ArgumentNullException(nameof(listener));
         _boundFlow = Flow;
         _flightOver = false;
+        _startCalledOff = false;
         _bound.Clear();
         _bound.AddRange(AllPeers);
         foreach (int peer in new List<int>(_bound))
@@ -371,6 +391,11 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
         return actions;
     }
 
+    /// <summary>A host called its held start off. Until the next session binds, no start word is
+    /// held for it. An older build never hears a call-off. Its loaded word carries no cancel mark,
+    /// and drops that guest's link, which sends it down its lost-link path.</summary>
+    public void CallOffStart() => _startCalledOff = true;
+
     /// <summary>Drops every held payload. A guest does this whenever the host names a board. What
     /// trails in from a flight that ended is not the next flight's join answer.</summary>
     public void DropHeld() => _held.Clear();
@@ -400,6 +425,12 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     public void Step(double dt)
     {
         _inner.Step(dt);
+        foreach (int peer in _deafToCallOff)
+        {
+            _inner.Disconnect(peer);
+        }
+
+        _deafToCallOff.Clear();
         foreach (int peer in new List<int>(_waiting.Keys))
         {
             double waited = _waiting[peer] + dt;
@@ -462,6 +493,11 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
         // newcomer never reaches it. An unbound lobby announces every peer when a session binds.
         Tell(peer, new BuildVersionMessage(_version));
         SendAdvert(peer);
+        if (Mods.Mods.Count > 0)
+        {
+            Tell(peer, new ModSetMessage(Mods));
+        }
+
         Changes++;
 
         // A banned address is refused before its password is asked, so the right password does
@@ -557,6 +593,16 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
         if (Outside(peer))
         {
             return false;
+        }
+
+        if (ModSetMessage.TryRead(payload, out var mods))
+        {
+            if (!_hosting)
+            {
+                Mods = mods.Set;
+            }
+
+            return true;
         }
 
         if (SessionAdvertMessage.TryRead(payload, out var advert))
@@ -668,6 +714,17 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
             }
 
             return false;
+        }
+
+        // Dropped once this step is through, since a carrier delivers from inside its own step.
+        if (_startCalledOff && StartGateMessage.TryRead(payload, out var word))
+        {
+            if (word.Word == NetStartWord.Loaded && !word.AnswersCancel && !_deafToCallOff.Contains(peer))
+            {
+                _deafToCallOff.Add(peer);
+            }
+
+            return true;
         }
 
         // Past the depth the oldest goes. A lobby nobody ever binds must not grow without bound.

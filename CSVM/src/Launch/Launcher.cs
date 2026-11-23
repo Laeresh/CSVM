@@ -21,6 +21,23 @@ using Godot;
 
 namespace CSVM.Launch;
 
+/// <summary>What one frame of a load screen held for the other machines came to.</summary>
+internal enum StartHoldFrame
+{
+    /// <summary>The start was released, or was never held: the screen comes down.</summary>
+    Released,
+
+    /// <summary>Still held: the screen stays up.</summary>
+    Held,
+
+    /// <summary>A guest answered Yes to leaving: it goes to the games list alone.</summary>
+    Left,
+
+    /// <summary>The host called the start off, here or by its word: every machine goes to the lobby.
+    /// </summary>
+    Cancelled,
+}
+
 /// <summary>
 /// Main.tscn's root: the once-per-process bootstrap, and everything that persists across
 /// in-process relaunches. <c>_Ready</c> parses the command line into a <see cref="SessionSpec"/>,
@@ -135,6 +152,7 @@ public partial class Launcher : Node3D
     // the frames since the request and the build runs on the first one that proves a frame rendered.
     // ⚠ Null/-1 means no launch is owed; a CLI launch does not come through here at all.
     private CanvasLayer? _loadLayer;
+    private UI.Screens.LoadBoard? _loadBoard;
     private int _launchFramesWaited = -1;
     // This is the load screen's second half. Once the session is built, the work it ordered for the
     // load is carried out one step a frame with the screen still up. That is what makes the screen
@@ -179,6 +197,7 @@ public partial class Launcher : Node3D
     {
         _net = new NetFlight(ReturnToMenu, ExitSession);
         _audio = new LaunchAudio(this);
+        LoadGate.Changed += _audio.FollowLoadGate;
         _menu = new ProcessMenu(this, _audio, _net, () => _paths, OnMenuExit)
         {
             // Read on the menu's first show, after _Ready has booted the headset path or not.
@@ -517,6 +536,12 @@ public partial class Launcher : Node3D
         if (!_spec.NoHdModels && (_spec.HdModels ?? (_spec.Det ? null : Config.GetString("models.hd", "HDModels"))) is { } modelFolder)
         {
             HdModels.Current = HdModels.Open(dataRoot, modelFolder);
+        }
+        // Plane mods follow the packs' rule, so no suite or golden reads a user's Mods folder; --mods= survives it.
+        // BindGameData grafts each into planes.zbd.
+        if ((_spec.Mods ?? (_spec.Det || _spec.RunTests ? null : Flight.Hangar.ModPlanes.DefaultFolder)) is { Length: > 0 } modsFolder)
+        {
+            Flight.Hangar.ModPlanes.Current = Flight.Hangar.ModPlanes.Open(dataRoot, modsFolder);
         }
         // After the asset shape, which the unpacked-folder preference reads. The chapter-dependent
         // gamez/texture/mission paths resolve per session in StartSession.
@@ -1246,9 +1271,18 @@ public partial class Launcher : Node3D
 
             // A network flight waiting for its other machines keeps the screen up, since its world
             // stands still until they have all loaded.
-            if (_session is { StartHeld: true })
+            var frame = _session is { } held
+                ? HoldLoadBoard(_loadBoard, held, _paths.Data.Messages, _menuDriven)
+                : StartHoldFrame.Released;
+            if (frame == StartHoldFrame.Held)
             {
                 _startHeldFrames++;
+                return;
+            }
+
+            if (frame != StartHoldFrame.Released)
+            {
+                LeaveHeldStart(frame);
                 return;
             }
 
@@ -1373,10 +1407,13 @@ public partial class Launcher : Node3D
     // The load screen over the whole window, on the board layer; what it draws is LaunchBoards'.
     private void ShowLoadScreen(bool campaign, string? missionType, int? missionSeq = null, string? briefing = null)
     {
+        // ⚠ Replace, never stack: a board left standing unreferenced holds the load gate closed for good.
+        HideLoadScreen();
         var board = Boards.LoadScreen(campaign, missionType, missionSeq, _net.TeamedLobbyFlight, briefing);
         _loadLayer = new CanvasLayer { Name = "load_board", Layer = UI.Boards.HudLayers.Board };
         _loadLayer.AddChild(board);
         AddChild(_loadLayer);
+        _loadBoard = board;
     }
 
     private void HideLoadScreen()
@@ -1388,6 +1425,85 @@ public partial class Launcher : Node3D
         RemoveChild(_loadLayer);
         _loadLayer.QueueFree();
         _loadLayer = null;
+        _loadBoard = null;
+    }
+
+#pragma warning disable SA1202, SA1204
+    // The two load-screen calls for the suite that pins the replace rule. A --run-tests launch
+    // builds no session, so nothing else would stand a board on this node. Kept beside them.
+    internal void ShowLoadScreenForTest() => ShowLoadScreen(false, null);
+
+    internal void HideLoadScreenForTest() => HideLoadScreen();
+
+    /// <summary>One frame of the load screen held for the other machines. While another machine is
+    /// still loading, the board writes the waiting line with the count in. With
+    /// <paramref name="offerLeave"/>, Esc asks to leave, and a Yes leaves a guest's start or calls a
+    /// host's off for every machine. Internal for the suite that drives a held start.</summary>
+    internal static StartHoldFrame HoldLoadBoard(
+        UI.Screens.LoadBoard? board, GameSession session, Mech3.Messages messages, bool offerLeave = false)
+    {
+        if (session.Wire.StartCancelled)
+        {
+            return StartHoldFrame.Cancelled;
+        }
+
+        // ⚠ Read the answer before the release. A Yes the board took in the frame the start released
+        // is still the player's word, and a release read first would fly them anyway.
+        bool host = session.Wire.Link is { IsHost: true };
+        if (board is { LeaveConfirmed: true })
+        {
+            if (host)
+            {
+                session.Wire.CancelStart();
+                return StartHoldFrame.Cancelled;
+            }
+
+            return StartHoldFrame.Left;
+        }
+
+        if (!session.StartHeld)
+        {
+            return StartHoldFrame.Released;
+        }
+
+        if (session.Wire.StartWaitsOnOthers)
+        {
+            board?.Wait(UI.Screens.LoadScreens.WaitingText(messages, session.Wire.StartTally));
+        }
+
+        if (board != null)
+        {
+            board.LeaveQuestion = !offerLeave ? string.Empty
+                : host ? UI.Screens.LoadScreens.HostLeaveQuestion : UI.Screens.LoadScreens.GuestLeaveQuestion;
+        }
+
+        return StartHoldFrame.Held;
+    }
+#pragma warning restore SA1202, SA1204
+
+    // A held start left before it was released. A guest that chose to leave drops its wire and lands
+    // on the games list, the others' start going on without it. A start the host called off lands
+    // every machine on the lobby it was launched from, the wire kept for it.
+    private void LeaveHeldStart(StartHoldFrame frame)
+    {
+        Log.Info("ui", $"load screen: the held start {(frame == StartHoldFrame.Left ? "left by this guest" : "called off")} after {_startHeldFrames} held frame(s)");
+        _loadStepsRun = -1;
+        _startHeldFrames = 0;
+        HideLoadScreen();
+        if (!_menuDriven)
+        {
+            BlankAndQuit(); // a command-line guest has no lobby to land on
+            return;
+        }
+
+        if (frame == StartHoldFrame.Left)
+        {
+            _net.LeaveMatch();
+            ReturnToMenu(new LobbyReturn(System.Array.Empty<DogfightScore>()));
+            return;
+        }
+
+        ReturnToMenu(_net.CancelledLanding(_exitDestination));
     }
 
     // Instantiates this launch's session node from the current _spec and
@@ -1399,6 +1515,7 @@ public partial class Launcher : Node3D
         // Undoes the menu's black before anything reads the environment: the world's reflections
         // and the cockpit pass's copy of it both take the sky from here (Utils/WorldBackdrop.cs).
         WorldBackdrop.Sky(_env);
+        DrawMenuWorld(true);
         // The saved gameplay options, read at every launch so an Options apply reaches the next
         // flight in the same process. The flag and --det rules are the spec's own.
         var saved = OptionsStore.UserOptions().Load();
@@ -1407,7 +1524,6 @@ public partial class Launcher : Node3D
             .WithSavedLeadingAimAssist(saved.LeadingAimAssist).WithSavedLeadMarker(saved.LeadMarker)
             .WithSavedThrottlePlate(saved.ThrottlePlate)
             .WithHeadsetView(_xr != null);
-        SpyglassScaleSetting.ApplySaved(_spec.Det, saved);
         HudModeSetting.ApplySaved(_spec.Det, saved);
         HudLayoutSetting.ApplySaved(_spec.Det, saved);
         CameraZoomMemory.ApplySaved(_spec.Det, saved);
@@ -1518,6 +1634,8 @@ public partial class Launcher : Node3D
     private void EnterMenu()
     {
         _menuDriven = true;
+        // Before the boot sequence, whose frames would draw the empty world too.
+        DrawMenuWorld(false);
         // A player's flight survives a bad rig.json, flying without it; every other launch keeps the throw.
         Mech3.PlaneRigPatch.PlayerNotice = message => _menu.Host?.Features.Get<MenuNoticeFeature>().Post(message);
         if (_spec.PlaysBootSequence)
@@ -1612,6 +1730,46 @@ public partial class Launcher : Node3D
             Extraction.RofFiles.Bind(_paths.DataRoot, _paths.Data.Rof);
             _paths.Data.Planes?.ApplyShippedPolygonPatches("planes");
         }
+
+        BindModPlanes();
+    }
+
+    // Each plane mod's airframe into the game data's planes.zbd, and its id into the airframe registry
+    // once. A mod whose model or id fails here is skipped as a load skip is.
+    private void BindModPlanes()
+    {
+        if (_paths.Data.Planes is not { } planes)
+        {
+            return;
+        }
+
+        foreach (var mod in Flight.Hangar.ModPlanes.Current.Planes)
+        {
+            try
+            {
+                byte[] Bytes(string path) => mod.Read(path) ?? throw new InvalidDataException($"{path} is unreadable");
+                ModAirframes.Add(planes, mod.Id, mod.Cockpit ?? mod.KindOf, Bytes(Flight.Hangar.ModPlanes.ModelFile),
+                    mod.Tint is { } tint ? ModTint.Decode(tint.Materials, Bytes(tint.Mask), Bytes(tint.Detail)) : null);
+                if (AirframeRegistry.Shared.Find(mod.Id) == null)
+                {
+                    AirframeRegistry.Shared.Register(mod.Id, mod.Name, mod.KindOf);
+                }
+            }
+            catch (System.Exception e) when (e is InvalidDataException or System.ArgumentException)
+            {
+                Flight.Hangar.ModPlanes.Current = Flight.Hangar.ModPlanes.Current.Skip(mod, e.Message);
+            }
+        }
+
+        var missions = CampaignSequence.Load(_paths.Data.Zrdr);
+        foreach (var mod in Flight.Hangar.ModPlanes.Current.Planes)
+        {
+            mod.BindCampaign(missions);
+        }
+
+        UI.Hangar.ModPlaneArt.Bind(planes, Flight.Hangar.ModPlanes.Current, Path.Combine(OS.GetUserDataDir(), UI.Hangar.ModPlaneArt.CacheFolder));
+        // The launch's own chapter's textures, which its first session then holds already.
+        Callable.From(() => UI.Hangar.ModPlaneArt.RenderPending(this, () => _paths.Data.LoadChapter(_spec.Chapter, _spec.Mission).Textures)).CallDeferred();
     }
 
     // The screen's screenshot doors, through --menu= like the menu's own: source-picker[:<folder>]
@@ -1638,6 +1796,18 @@ public partial class Launcher : Node3D
         }
     }
 
+    // Whether the window's viewport draws the 3D world. The flat menu's world is empty under the
+    // black backdrop, yet drawing it ran TAA and the Enhanced passes each frame. Their first frame
+    // has Godot build every later shader's advanced variants at about three times the plain cost,
+    // which the hangar preview's builds paid (#407). A VR menu is a 3D theater and keeps it.
+    private void DrawMenuWorld(bool draw)
+    {
+        if (_xr == null)
+        {
+            GetViewport().Disable3D = !draw;
+        }
+    }
+
     // Shows the menu at a semantic destination, building the host on first use. Re-shown by
     // ReturnToMenu after the boards' Exit and a failed build, and by OpenDebrief after a campaign
     // mission. The --menu= aid is the cold start's alone: the presentation created inside the
@@ -1648,14 +1818,26 @@ public partial class Launcher : Node3D
         // stands over the environment in between, so the menu owns a black background from its
         // first show until a launch takes it back (Utils/WorldBackdrop.cs).
         WorldBackdrop.Black(_env);
+        DrawMenuWorld(false);
         string aid = _menu.Show(_cli, _spec, _buildStamp, destination);
         // A build tears the load screen down before anything renders, so a shot needs a door that
         // leaves it standing. The arguments: a campaign mission, an Instant Action mission type,
-        // or a Dogfight's chapter and mode letter.
+        // or a Dogfight's chapter, mode letter, a held start's count and its leave question.
         if (aid.StartsWith("loadboard-mp", System.StringComparison.Ordinal))
         {
             var (chapter, letter) = LaunchBoards.MultiplayerDoor(aid);
             ShowLoadScreen(false, null, briefing: UI.Screens.LoadScreens.MultiplayerKey(chapter, letter));
+            if (LaunchBoards.WaitingDoor(aid) is { } count && _loadBoard is { } board)
+            {
+                board.Wait(UI.Screens.LoadScreens.WaitingText(_paths.Data.Messages, count));
+                board.Chalk(double.MaxValue);
+            }
+
+            if (LaunchBoards.LeaveDoor(aid) is { } question && _loadBoard is { } asked)
+            {
+                asked.LeaveQuestion = question;
+                asked.Press(UI.Screens.LoadKey.Back);
+            }
         }
         else if (aid.StartsWith("loadboard-campaign", System.StringComparison.Ordinal))
         {
@@ -2133,10 +2315,9 @@ public sealed record LauncherContext
     /// Meaningless without a <see cref="NetTransport"/>.</summary>
     public bool NetHost { get; init; }
 
-    /// <summary>The airframe order every peer reads a roster's airframe index against, since the
-    /// roster carries an index and a seat flies a named node. Empty leaves a guest's seats without
-    /// a pick, which falls back to this machine's own launch flags.</summary>
-    public IReadOnlyList<string>? NetAirframes { get; init; }
+    /// <summary>This machine's plane mods as a session names them. A host's go to each joiner, and a
+    /// guest refuses a host whose mods it lacks. Null reads <c>ModPlanes.Current</c>.</summary>
+    public Net.NetModSet? NetMods { get; init; }
 
     /// <summary>The fit a seat flown elsewhere carries, by seat index, or null for its stock fit.
     /// Read once the field is known, which on a guest is after the host's roster arrived. A seat

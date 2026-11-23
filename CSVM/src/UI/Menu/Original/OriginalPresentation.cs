@@ -12,6 +12,7 @@ using CSVM.Session.Campaign;
 using CSVM.Session.InstantAction;
 using CSVM.UI.Boards;
 using CSVM.UI.Campaign;
+using CSVM.UI.Hangar;
 using CSVM.UI.Screens;
 using CSVM.Utils;
 using Godot;
@@ -184,6 +185,14 @@ public sealed class OriginalPresentation : IMenuPresentation
     /// is the only way the question is raised.</summary>
     public const string PlaneConstructionDefaultsAid = "defaults";
 
+    /// <summary>The Plane Construction aid's argument that opens the hardpoints tab with two rockets
+    /// on the left wing and three on the right. The live picture's stores are judged on it.</summary>
+    public const string PlaneConstructionRocketsAid = "rockets";
+
+    /// <summary>The Plane Construction aid's argument that picks the first plane mod's airframe row
+    /// (<c>--mods=</c>) and stands the airframe list open on it. Without a mod it is the plain hub.</summary>
+    public const string PlaneConstructionModAid = "mod";
+
     /// <summary>The aid value that opens the hub's paint tab on a Fury in Fortune Hunters colours.</summary>
     public const string PlanePaintAid = "plane-paint";
 
@@ -291,6 +300,10 @@ public sealed class OriginalPresentation : IMenuPresentation
     // authored waits and cue points and one large step would stand at the first of them.
     private const double AidSlice = 1.0 / 60.0;
 
+    // TUNE: the hangar cover's propeller, its top left in the 800x600 dialog space, at the lower right.
+    private const float CoverPropellerX = 744f;
+    private const float CoverPropellerY = 544f;
+
     // The campaign-hangar aid's tab argument, each the hub screen it opens on over the wallet.
     private static readonly IReadOnlyDictionary<string, OriginalScreen> CampaignHangarTabs =
         new Dictionary<string, OriginalScreen>(StringComparer.OrdinalIgnoreCase)
@@ -319,6 +332,14 @@ public sealed class OriginalPresentation : IMenuPresentation
     // closes on, the seats' commands are dropped: its own B or Y would otherwise reach the page.
     private InstallPicker? _folderPicker;
     private bool _picking;
+    // The hangar's live plane picture, built while the hub shows under Enhanced. The drag that
+    // orbits it is where the pointer stood last frame while the drag holds.
+    private HangarPreviewStage? _planePreview;
+    private (float X, float Y)? _planeDrag;
+    // A blank board with the load screen's turning propeller covers the hub while a stage warms the
+    // stock airframes not yet warmed (#407). No seat steps meanwhile.
+    private bool _hangarCover;
+    private ulong _coverStartMs;
     private OriginalShell? _shell;
     private MenuSeatDevices? _devices;
     private IMenuHost? _host;
@@ -394,6 +415,15 @@ public sealed class OriginalPresentation : IMenuPresentation
     /// <summary>The board the view last composed, for a suite telling a repaint from a quiet frame:
     /// each recompose hands the view a new one.</summary>
     internal ComposedBoard? ShownBoard => _view?.Board;
+
+    /// <summary>The hangar's live plane picture while it stands, for a suite reading it back.</summary>
+    internal HangarPreviewStage? PlanePreview => _planePreview;
+
+    /// <summary>Whether the blank board with the turning propeller covers the hub, for a suite.</summary>
+    internal bool HangarCovered => _hangarCover;
+
+    /// <summary>The view the board draws through, for a suite reading its live pictures.</summary>
+    internal ComposedBoardView? View => _view;
 
     private CustomPlaneStore PlaneStore => Planes ?? CustomPlaneStore.UserPlanes();
 
@@ -559,7 +589,7 @@ public sealed class OriginalPresentation : IMenuPresentation
         {
             // The lobby the match was launched from, on its scores, or the games list saying
             // why the link ended.
-            if (!_shell.Lobby.Land(landing.Scores, landing.Race))
+            if (!_shell.Lobby.Land(landing.Scores, landing.Race, landing.Cancelled))
             {
                 _shell.ReturnToConnection();
             }
@@ -785,6 +815,16 @@ public sealed class OriginalPresentation : IMenuPresentation
                     _shell.Step(new MenuCommands { MoveY = 1 });
                     _shell.Step(new MenuCommands { Accept = true });
                     break;
+                case PlaneConstructionAid + ":" + PlaneConstructionModAid:
+                    _shell.OpenHangarTab(OriginalScreen.HangarAirframe, AidPlaneName);
+                    if (host.Features.TryGet<HangarFeature>(out var modded) && modded.IsOpen
+                        && modded.AirframeRows > HangarEconomy.Airframes.Length)
+                    {
+                        modded.PickAirframe(HangarEconomy.Airframes.Length);
+                        _shell.Step(new MenuCommands { Accept = true });
+                    }
+
+                    break;
                 case PlaneConstructionAid + ":" + PlaneConstructionOverweightAid:
                     // A build past its airframe's capacity: the lightest airframe carrying every
                     // armour press and every hardpoint, which is the state the weight line reddens
@@ -800,6 +840,15 @@ public sealed class OriginalPresentation : IMenuPresentation
 
                         heavy.SetHardpoints(0, CustomPlaneDef.MaxHardpointsPerWing);
                         heavy.SetHardpoints(1, CustomPlaneDef.MaxHardpointsPerWing);
+                    }
+
+                    break;
+                case PlaneConstructionAid + ":" + PlaneConstructionRocketsAid:
+                    _shell.OpenHangarTab(OriginalScreen.HangarHardpoints, AidPlaneName);
+                    if (host.Features.TryGet<HangarFeature>(out var stores) && stores.IsOpen)
+                    {
+                        stores.SetHardpoints(0, 2);
+                        stores.SetHardpoints(1, 3);
                     }
 
                     break;
@@ -861,6 +910,13 @@ public sealed class OriginalPresentation : IMenuPresentation
             return;
         }
 
+        if (_hangarCover)
+        {
+            SyncPlanePreview(dt, null);
+            Redraw();
+            return;
+        }
+
         bool changed = _devices.Sync(dt);
         bool joining = _shell.JoiningOpen;
         if (joining && !_joiningOpen)
@@ -910,6 +966,7 @@ public sealed class OriginalPresentation : IMenuPresentation
         // Text capture is set before the poll: the name screen's letters must be text, not
         // cursor aliases, for the frame that reads them.
         _host.Seats[0].CapturingText = _shell.CapturingText;
+        MenuPointer? seatPointer = null;
         // The seat list is live and a Back can shorten it mid-loop, so the count is re-read.
         for (int i = 0; i < _host.Seats.Count; i++)
         {
@@ -947,6 +1004,11 @@ public sealed class OriginalPresentation : IMenuPresentation
                 bool edge = aid.Down && !_debugPointerDown;
                 _debugPointerDown = aid.Down;
                 commands = commands with { Pointer = new MenuPointer(aid.X, aid.Y, aid.Down, edge, 0, aid.Right) };
+            }
+
+            if (i == 0)
+            {
+                seatPointer = commands.Pointer;
             }
 
             var step = _shell.StepSeat(i, commands);
@@ -1001,6 +1063,8 @@ public sealed class OriginalPresentation : IMenuPresentation
             SyncControlsSeats();
         }
 
+        changed |= SyncPlanePreview(dt, seatPointer);
+
         // The board's own movies run on the step the host was given. A new picture repaints without
         // recomposing: nothing about the screen changed, only the pixels behind it.
         bool picture = _view.AdvanceMovies(dt);
@@ -1012,6 +1076,8 @@ public sealed class OriginalPresentation : IMenuPresentation
         // A photograph landing after the wrap-up page woke fills its print, which is a new picture
         // on the board rather than new pixels in one already drawn, so the page is composed again.
         changed |= _shell.Screen == OriginalScreen.InstantActionWrapup && _shell.Wrapup.TakeLanded();
+        // A plane mod's menu render landing after the screen was composed is a new picture too.
+        changed |= Hangar.ModPlaneArt.TakeLanded();
         SyncShotViewer();
         if (changed)
         {
@@ -1047,6 +1113,7 @@ public sealed class OriginalPresentation : IMenuPresentation
 
         _shotViewer?.Close();
         _folderPicker?.Hide();
+        ClosePlanePreview();
 
         // Off screen nothing types, so a seat left capturing on the name screen is released, and
         // nothing narrates: a launch from the briefing's flight check ends the voice with it.
@@ -1146,6 +1213,116 @@ public sealed class OriginalPresentation : IMenuPresentation
         }
 
         return image;
+    }
+
+    // The hangar's live plane picture follows the pose the hub composes. It is built on the first,
+    // shown each frame, and freed once the hub or Enhanced is gone. A press inside its rect with no
+    // list or dialog over it starts a drag. True when the board must recompose to draw a new stage.
+    private bool SyncPlanePreview(float dt, MenuPointer? pointer)
+    {
+        var hangar = _shell?.Hangar;
+        var pose = hangar?.Preview;
+        var area = hangar?.PreviewArea;
+        // Every hangar door opens on the name screen, which raises the stage under Enhanced too. The
+        // warm-up runs there, and the hub opens on a warm stage with its skins decoded.
+        bool naming = _shell?.Screen == OriginalScreen.PlaneName && GraphicsMode.Enhanced;
+        if ((pose == null || area == null) && !naming || _view == null || _layer == null)
+        {
+            ClosePlanePreview();
+            return false;
+        }
+
+        // The opening frame builds nothing, so the hub draws before the first build's pause.
+        bool opening = _planePreview == null;
+        if (opening)
+        {
+            if (HangarPreviewStage.Open(Data, _dataRoot) is not { } stage)
+            {
+                return false;
+            }
+
+            _planePreview = stage;
+            _layer.AddChild(stage);
+            if (naming && stage.Warming && hangar?.DoorPose is { } door)
+            {
+                stage.WarmPainted(door);
+            }
+
+            _hangarCover = stage.Warming;
+            _coverStartMs = Time.GetTicksMsec();
+            return _hangarCover;
+        }
+
+        if (pose == null || area is not { } rect)
+        {
+            _planePreview!.Step(dt, 0f, 0f);
+            return Uncover();
+        }
+
+        // Rendered at the picture's drawn size, so it stays sharp at any window size.
+        var fit = BoardFit.For(_view.GetViewportRect().Size.X, _view.GetViewportRect().Size.Y);
+        _planePreview!.Size = new Vector2I(Math.Max(1, (int)(rect.Width * fit.Scale)), Math.Max(1, (int)(rect.Height * fit.Scale)));
+        _planePreview.Show(pose, browsing: hangar!.OpenHangarDropdown == OriginalHangarScreen.AirframeDropKey);
+        float dragX = 0f, dragY = 0f;
+        if (pointer is { Pressed: true } held && _planeDrag is { } last)
+        {
+            (dragX, dragY) = (held.X - last.X, held.Y - last.Y);
+            _planeDrag = (held.X, held.Y);
+        }
+        else if (pointer is { Clicked: true } press && hangar!.OpenHangarDropdown == null && _shell!.Dialog == null
+            && press.X >= rect.X && press.X < rect.X + rect.Width && press.Y >= rect.Y && press.Y < rect.Y + rect.Height)
+        {
+            _planeDrag = (press.X, press.Y);
+        }
+        else
+        {
+            _planeDrag = null;
+        }
+
+        _planePreview.Step(dt, dragX, dragY);
+        bool uncovered = Uncover();
+        if (_view.LivePictures.ContainsKey(OriginalHangarScreen.LivePictureName))
+        {
+            return uncovered;
+        }
+
+        _view.LivePictures[OriginalHangarScreen.LivePictureName] = _planePreview.GetTexture();
+        return true;
+    }
+
+    // Lifts the cover once the stage has warmed and shows what it was raised for: the name screen,
+    // or the hub's plane. True when it lifted, so the board under it is composed again.
+    private bool Uncover()
+    {
+        if (!_hangarCover || _planePreview is not { Warming: false } stage
+            || (stage.Shown == null && _shell?.Screen != OriginalScreen.PlaneName))
+        {
+            return false;
+        }
+
+        _hangarCover = false;
+        _view?.HoldMoving(Array.Empty<BoardPicture>());
+        return true;
+    }
+
+    private void ClosePlanePreview()
+    {
+        _planeDrag = null;
+        if (_planePreview == null)
+        {
+            return;
+        }
+
+        _view?.LivePictures.Remove(OriginalHangarScreen.LivePictureName);
+        if (_hangarCover)
+        {
+            _hangarCover = false;
+            _view?.HoldMoving(Array.Empty<BoardPicture>());
+        }
+
+        _planePreview.GetParent()?.RemoveChild(_planePreview);
+        _planePreview.QueueFree();
+        _planePreview = null;
     }
 
     // The Game Options aid's posed state, the keyboard walk that reaches it rather than a state the
@@ -1593,7 +1770,18 @@ public sealed class OriginalPresentation : IMenuPresentation
 
     private void Redraw()
     {
-        if (_shell != null && _view != null)
+        if (_hangarCover && _view != null)
+        {
+            // The propeller turns at its authored rate by the wall clock, so a stalled frame moves it
+            // on by the beats that passed.
+            int frame = LoadProgress.FrameAt((Time.GetTicksMsec() - _coverStartMs) / 1000.0);
+            _view.Show(LoadScreens.Empty, _palette, string.Empty, string.Empty);
+            _view.HoldMoving(new[]
+            {
+                new BoardPicture(new BoardArt(BoardArtLibrary.Rimage, LoadScreens.Propeller[frame]), CoverPropellerX, CoverPropellerY),
+            });
+        }
+        else if (_shell != null && _view != null)
         {
             // Each family writes in its own palette. Paper pages take authored black, the loadout
             // the ammo form's and the join board the scrapbook's. The options pages take the

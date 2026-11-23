@@ -21,8 +21,10 @@ public readonly record struct DogfightScore(string Name, int Points, int Kills, 
 /// come and go. It carries a callsign, a stock airframe or
 /// <see cref="DogfightLobbySeat.RandomAirframe"/>, a skill tier and a lobby team (0 for none).
 /// <paramref name="Placed"/> marks a team the host picked. The lobby balances any other.
+/// <paramref name="ModAirframe"/> is a plane mod's id, whose parent is the airframe.
 /// </summary>
-public readonly record struct DogfightBot(int Id, string Callsign, byte Airframe, NetBotSkill Skill, byte Team, bool Placed = false)
+public readonly record struct DogfightBot(int Id, string Callsign, byte Airframe, NetBotSkill Skill, byte Team, bool Placed = false,
+    string? ModAirframe = null)
 {
     /// <summary>Whether the host resolves this bot's plane at launch.</summary>
     public bool RandomPlane => Airframe == DogfightLobbySeat.RandomAirframe;
@@ -85,6 +87,10 @@ public sealed class DogfightLobby
     /// names it.</summary>
     public const string StuntRaceName = "Stunt Race";
 
+    /// <summary>What the Ready box says while a teamless pilot may not stand Ready
+    /// (<see cref="NeedsTeam"/>), remake-only words.</summary>
+    public const string TeamFirstHint = "Pick a team first";
+
     /// <summary>The Time box's value when the Type turns to Stunt Race, the race window's default.
     /// </summary>
     public const int StuntRaceDefaultMinutes = Mech3.InstantActionDef.DefaultRaceWindowMinutes;
@@ -96,7 +102,8 @@ public sealed class DogfightLobby
     /// row.</summary>
     public const byte DefaultAirframe = CoopGuestPick.StarterAirframe;
 
-    /// <summary>How many stock airframes the Select Plane list offers.</summary>
+    /// <summary>How many stock airframes the Select Plane list offers, ahead of the session's plane
+    /// mods (<see cref="Mods"/>).</summary>
     public const int AirframeCount = 11;
 
     /// <summary>The pilot count Fill-to-N's box opens on: the eight the original's colour table and
@@ -299,8 +306,13 @@ public sealed class DogfightLobby
     /// any type but a Stunt Race. A guest takes it from its host's word, never from a choice of its own.</summary>
     public string? LaunchCourse => IsStuntRace(Options) ? LobbyCourse?.Name : null;
 
-    /// <summary>The stock airframe this pilot picked, an index into the eleven.</summary>
+    /// <summary>The airframe this pilot picked, a row of <see cref="Mods"/>: a stock id, or a plane
+    /// mod's row past the eleven.</summary>
     public byte Airframe => _picks[0].Airframe;
+
+    /// <summary>The session's plane mods, whose rows every airframe byte here names: the host's own,
+    /// or on a guest its host's. A guest's own mods the host lacks are no row of them.</summary>
+    public NetModSet Mods => _wire.Mods;
 
     /// <summary>The ammunition and ordnance this pilot picked, stock when all zero.</summary>
     public CoopFit Fit => _picks[0].Fit;
@@ -329,8 +341,14 @@ public sealed class DogfightLobby
     public PlaneRefusal Refusal => Rules.Refuses(Airframe, Build);
 
     /// <summary>Whether this machine marked itself Ready under the current round, on a plane the
-    /// rules admit, for the seats it flies now. A seat given or taken since clears the mark.</summary>
-    public bool Ready => _ready && _readyEpoch == Options.Epoch && _readySeats == SeatsFlown && Refusal == PlaneRefusal.None;
+    /// rules admit, for the seats it flies now. It needs a team where the match does. A seat given
+    /// or taken since clears the mark.</summary>
+    public bool Ready => _ready && _readyEpoch == Options.Epoch && _readySeats == SeatsFlown && Refusal == PlaneRefusal.None && !NeedsTeam;
+
+    /// <summary>Whether this pilot must join a team before it may stand Ready: the match flies teams
+    /// (<see cref="NeedsTeams"/>) and this pilot is on none. The Ready box greys under
+    /// <see cref="TeamFirstHint"/>.</summary>
+    public bool NeedsTeam => NeedsTeams(Options, Teams.Count > 0) && OwnTeam == 0;
 
     /// <summary>Why the last <see cref="SetReady"/> was refused, in the order the original lists
     /// them. Empty after a mark that took.</summary>
@@ -388,8 +406,12 @@ public sealed class DogfightLobby
         }
     }
 
-    /// <summary>The team this pilot is on, 0 for none.</summary>
-    public byte OwnTeam => You < Players.Count ? Players[You].Team : (byte)0;
+    /// <summary>The team this pilot is on, 0 for none: the host's book on the host, its own row of
+    /// the host's list on a guest. ⚠ Not off <see cref="Players"/>: the host's own row reads
+    /// <see cref="Ready"/>, which reads <see cref="NeedsTeam"/> and this, so it would recurse.</summary>
+    public byte OwnTeam =>
+        IsHost ? _teams.TeamOf(_wire.LocalPeer)
+        : _wire.DogfightRoster is { } roster && roster.You < roster.Rows.Count ? roster.Rows[roster.You].Team : (byte)0;
 
     /// <summary>Whether any pilot on the list is on a team, which flies a Deathmatch as a team
     /// one.</summary>
@@ -608,6 +630,13 @@ public sealed class DogfightLobby
     /// <summary>Whether <paramref name="options"/>' type fixes Restrict Number of Teams at two, as
     /// Capture the Flag's and Zeppelin vs Zeppelin's type changes do.</summary>
     public static bool FixesTeams(DogfightOptionsMessage options) => IsCtf(options) || IsZvz(options);
+
+    /// <summary>Whether <paramref name="options"/> fly teams, so a pilot on none may not stand Ready.
+    /// Capture the Flag and Zeppelin vs Zeppelin always do. A Deathmatch does once
+    /// <paramref name="teamsStand"/>, or while Restrict Number of Teams asks for one or more. A Stunt
+    /// Race never does.</summary>
+    public static bool NeedsTeams(DogfightOptionsMessage options, bool teamsStand) =>
+        !IsStuntRace(options) && (teamsStand || FixesTeams(options) || (options.RestrictTeams && options.MinTeams > 0));
 
     /// <summary>The match rules a launch carries: the victory condition as a kill target, a match
     /// clock or both, and the lives rule. They say too which type it flies. A limit not chosen is
@@ -844,14 +873,23 @@ public sealed class DogfightLobby
     /// Refused for a blank name and for one another row holds.</summary>
     public bool SetBotCallsign(int id, string callsign) => EditsBots && _bots.Rename(id, callsign, PeopleNames());
 
-    /// <summary>Puts bot row <paramref name="id"/> on one of the eleven stock airframes or on
-    /// <see cref="DogfightLobbySeat.RandomAirframe"/>. Refused on an airframe the plane rules refuse
-    /// a person's stock pick of.</summary>
-    public bool SetBotAirframe(int id, int airframe) => EditsBots && AdmitsBotAirframe(airframe) && _bots.SetAirframe(id, airframe);
+    /// <summary>Puts bot row <paramref name="id"/> on an airframe row of <see cref="Mods"/>, a stock
+    /// airframe or a plane mod, or on <see cref="DogfightLobbySeat.RandomAirframe"/>. Refused on an
+    /// airframe the plane rules refuse a person's stock pick of, a mod by its parent.</summary>
+    public bool SetBotAirframe(int id, int airframe) => EditsBots && AdmitsBotAirframe(airframe)
+        && (airframe == DogfightLobbySeat.RandomAirframe
+            ? _bots.SetAirframe(id, airframe)
+            : _bots.SetAirframe(id, Mods.StockOf(airframe), airframe >= AirframeCount ? Mods.NodeOf(airframe) : null));
 
     /// <summary>Whether <see cref="SetBotAirframe"/> takes <paramref name="airframe"/> under the
     /// plane rules, so the bot's plane list greys and steps over what it would refuse.</summary>
-    public bool AdmitsBotAirframe(int airframe) => airframe == DogfightLobbySeat.RandomAirframe || Rules.AdmitsStock(airframe);
+    public bool AdmitsBotAirframe(int airframe) =>
+        airframe == DogfightLobbySeat.RandomAirframe || (Mods.StockOf(airframe) is >= 0 and var stock && Rules.AdmitsStock(stock));
+
+    /// <summary>The airframe row bot <paramref name="bot"/> flies in <see cref="Mods"/>; its parent's
+    /// stock airframe for a mod the session does not hold.</summary>
+    public byte BotRow(DogfightBot bot) =>
+        bot.ModAirframe is { } mod && Mods.RowOf(mod) is >= 0 and var row ? (byte)row : bot.Airframe;
 
     /// <summary>Sets bot row <paramref name="id"/>'s skill tier.</summary>
     public bool SetBotSkill(int id, NetBotSkill skill) => EditsBots && _bots.SetSkill(id, skill);
@@ -904,11 +942,11 @@ public sealed class DogfightLobby
     public bool SetOutlawed(int flag, bool outlawed) =>
         flag is >= 0 and < NetPlaneRules.Flags && !IsStuntRace(_options) && ChangeRules(_rules.With(flag, outlawed));
 
-    /// <summary>Picks this pilot's stock airframe and fit, live whether or not it is Ready. A changed
-    /// pick clears this pilot's own Ready. Refused outside the eleven stock airframes.</summary>
+    /// <summary>Picks this pilot's airframe row and fit, live whether or not it is Ready. A changed
+    /// pick clears this pilot's own Ready. Refused outside the rows of <see cref="Mods"/>.</summary>
     public bool Pick(int airframe, CoopFit fit)
     {
-        if (airframe is < 0 or >= AirframeCount)
+        if (airframe < 0 || airframe >= Mods.Rows)
         {
             return false;
         }
@@ -928,7 +966,7 @@ public sealed class DogfightLobby
             return false;
         }
 
-        Take(local, build.Airframe, build.Copy(), fit);
+        Take(local, build.ModRow >= AirframeCount ? build.ModRow : build.Airframe, build.Copy(), fit);
         return true;
     }
 
@@ -946,10 +984,10 @@ public sealed class DogfightLobby
 
     /// <summary>Picks a further seat's stock airframe and fit, as <see cref="Pick"/> does seat 0's;
     /// <see cref="PickCustom"/> picks its custom plane. A changed pick clears this machine's Ready,
-    /// which stands for every seat. Refused for seat 0, past the fourth seat and outside the eleven.</summary>
+    /// which stands for every seat. Refused for seat 0, past the fourth seat and outside the rows.</summary>
     public bool PickSeat(int local, int airframe, CoopFit fit)
     {
-        if (local < 1 || local >= _picks.Length || airframe is < 0 or >= AirframeCount)
+        if (local < 1 || local >= _picks.Length || airframe < 0 || airframe >= Mods.Rows)
         {
             return false;
         }
@@ -961,11 +999,11 @@ public sealed class DogfightLobby
     /// <summary>Marks this pilot Ready or not under the current round. A guest's mark reaches the host
     /// on the next step. False, and no mark, when the rules refuse this pilot's plane or a picked
     /// ammunition or rocket; <see cref="ReadyRefusals"/> then names each reason. A guest that
-    /// <see cref="RefusesCourse"/> is refused too.</summary>
+    /// <see cref="RefusesCourse"/> is refused too, and so is a pilot that <see cref="NeedsTeam"/>.</summary>
     public bool SetReady(bool ready)
     {
         _refusals.Clear();
-        if (ready && ReadyCheck())
+        if (ready && (ReadyCheck() || NeedsTeam))
         {
             _ready = false;
             return false;
@@ -1077,8 +1115,9 @@ public sealed class DogfightLobby
     /// A guest takes the host's chat and sends its own pick.</summary>
     public void Step()
     {
-        // A seat given or taken since the mark clears it for good, so the seats come back unready.
-        if (_readySeats != SeatsFlown)
+        // A seat given or taken since the mark clears it for good, so the seats come back unready. So
+        // does losing the team a team match needs, or the mark would return unasked on the next join.
+        if (_readySeats != SeatsFlown || NeedsTeam)
         {
             _ready = false;
         }
@@ -1149,7 +1188,7 @@ public sealed class DogfightLobby
 
     // A seat's name in a list by seat, or its player tag past the list.
     private static string NameIn(IReadOnlyList<string> names, int seat) =>
-        seat >= 0 && seat < names.Count ? names[seat] : "P" + (seat + 1).ToString(CultureInfo.InvariantCulture);
+        seat >= 0 && seat < names.Count ? names[seat] : Net.NetSeats.PlayerTag(seat);
 
     private static List<CSVM.Flight.Modes.VersusStanding> Members(CSVM.Flight.Modes.VersusMatch match, int team)
     {
@@ -1178,9 +1217,6 @@ public sealed class DogfightLobby
         return false;
     }
 
-    // The airframe a guest seat's pick names, or the mark of a pick the host has not heard.
-    private static byte PickedAirframe(CoopPickMessage? pick) =>
-        pick is not { } heard ? DogfightLobbySeat.NoPick : heard.Airframe < AirframeCount ? heard.Airframe : DefaultAirframe;
 
     // Whether these options may fly the Danger Zones: anything but a Stunt Race, or one in a chapter
     // that ships them.
@@ -1303,11 +1339,11 @@ public sealed class DogfightLobby
 
     // A guest's seat counts as Ready only under this round and on a plane the rules admit. The
     // guest's own lobby asks the same, but the host does not take its word for it. Each seat's
-    // custom plane is the one that seat's build named.
+    // custom plane is the one that seat's build named. A teamless seat is not Ready in a team match.
     private bool Admits(int peer, CoopPickMessage pick, int local = 0) =>
         pick.Ready && pick.Epoch == _options.Epoch
-        && Rules.Refuses(pick.Airframe, _wire.BuildAt(peer, local)) == PlaneRefusal.None;
-
+        && Rules.Refuses(Mods.StockOf(pick.Airframe), _wire.BuildAt(peer, local)) == PlaneRefusal.None
+        && (_teams.TeamOf(peer) != 0 || !NeedsTeams(_options, _teams.Count > 0));
     // The original's Ready check over every seat this machine flies, true when it refuses. An
     // outlawed ammunition or rocket also resets every gun's or pylon's to none, so the next Ready
     // takes; Outlaw All resets without refusing.
@@ -1317,7 +1353,7 @@ public sealed class DogfightLobby
         for (int local = 0; local < SeatsFlown; local++)
         {
             var seat = _picks[local];
-            Refuse(rules.Refuses(seat.Airframe, seat.Build));
+            Refuse(rules.Refuses(Mods.StockOf(seat.Airframe), seat.Build));
             Refuse(rules.AmmoOutlawed(seat.Fit) && !rules.Has(NetPlaneRules.AllAmmoFlag) ? PlaneRefusal.Ammo : PlaneRefusal.None);
             Refuse(rules.RocketsOutlawed(seat.Fit) && !rules.Has(NetPlaneRules.AllRocketsFlag) ? PlaneRefusal.Rockets : PlaneRefusal.None);
             seat.Fit = rules.Enforce(seat.Fit);
@@ -1440,6 +1476,9 @@ public sealed class DogfightLobby
         _chat.Add(new DogfightChatLine(line.Name, line.Text));
     }
 
+    // The airframe row a guest seat's pick names, or the mark of a pick the host has not heard.
+    private byte PickedAirframe(CoopPickMessage? pick) =>
+        pick is not { } heard ? DogfightLobbySeat.NoPick : heard.Airframe < Mods.Rows ? heard.Airframe : DefaultAirframe;
     private List<DogfightLobbySeat> HostRows()
     {
         int self = _wire.LocalPeer;
@@ -1462,7 +1501,7 @@ public sealed class DogfightLobby
         // A bot is always Ready: it has no plane of its own to consent to.
         foreach (var bot in _bots.Rows)
         {
-            rows.Add(new DogfightLobbySeat(bot.Callsign, bot.Airframe, true, false, bot.Team, false, NetPilot.Bot, bot.Skill));
+            rows.Add(new DogfightLobbySeat(bot.Callsign, BotRow(bot), true, false, bot.Team, false, NetPilot.Bot, bot.Skill));
         }
 
         return rows;

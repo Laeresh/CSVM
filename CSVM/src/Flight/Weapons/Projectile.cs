@@ -37,6 +37,14 @@ public sealed partial class ProjectilePool : Node3D
     /// <c>DETONATION_TIME</c> ends it long before.</summary>
     public const float DefaultRange = 500f;
 
+    /// <summary>The far range of a gun round's Enhanced light in flight, m. A TUNE.</summary>
+    public const float TracerGlowFar = 14f;
+
+    /// <summary>How far, m, a gun round flies ahead of its shooter before its Enhanced light switches on.
+    /// ⚠ Keep it past <see cref="TracerGlowFar"/> times the clouds' <c>point_reach</c> (42 m). Nearer,
+    /// the round lights the cloud round the shooter, which then flickers at the gun's rate.</summary>
+    public const float TracerGlowStart = 45f;
+
     /// <summary>The impact burst's upper ring's disc normal in its own node's frame. The
     /// <c>he_ringer1</c> model's box is 8.48 m square in X and Y and 1 m deep in Z. Its disc
     /// therefore stands in the XY plane and faces along Z, where the ground ring's lies in
@@ -89,7 +97,7 @@ public sealed partial class ProjectilePool : Node3D
     /// def, so a static instance of its template must not stand in for it. Null carries nothing.</summary>
     public System.Func<string, bool>? EffectHandles;
 
-    /// <summary>The disabling wash's route to the struck human's pane, <c>ScreenFlash.PlayBlend</c>'s
+    /// <summary>The disabling wash's route to the struck human's pane, <c>ScreenFlash.PlayBlinding</c>'s
     /// shape (player index, colour, weight, duration, start delay). Assigned by the session; null (a
     /// lab, a headless view) washes nobody while the AI stun beside it still runs.</summary>
     public System.Action<int, Color, float, float, float>? WashSink;
@@ -239,7 +247,6 @@ public sealed partial class ProjectilePool : Node3D
     // Near and far ranges in metres, the scalar on the colour, and the rank in the set. Each rank
     // sits under an authored lamp's 1, so a burst of fire never takes a beacon's slot.
     private const float TracerGlowNear = 2f;
-    private const float TracerGlowFar = 14f;
     private const float TracerGlowScalar = 0.6f;
     private const float TracerGlowRank = 0.3f;
     private const float RocketGlowNear = 4f;
@@ -775,6 +782,23 @@ public sealed partial class ProjectilePool : Node3D
         return Mathf.Clamp(1f - (distance - rangeMin) / (rangeMax - rangeMin), 0f, 1f);
     }
 
+    /// <summary>The builder a pylon body draws through, the airframe's settings over a chapter's
+    /// gamez. The hangar's live plane picture hangs its rockets through it too, so a store looks
+    /// the same on the wing in the menu.</summary>
+    public static SceneBuilder PylonScene(GameZ gamez, TextureArchive textures, string? hdChapter, bool stereo = false) =>
+        new(gamez, textures, cullBackfaces: true, sunVertexLit: true)
+        {
+            ShadowLookupOffset = PlaneBuilder.AirframeShadowLookupOffset,
+            XrPreciseInterior = stereo,
+            XrUnderInterior = stereo,
+            HdChapter = hdChapter,
+        };
+
+    /// <summary>One <c>FLYOUT</c> prototype instanced through <paramref name="scene"/>, exempt from
+    /// collision: a rocket raycasts its own hits, and a mounted store must not be shootable.</summary>
+    public static Node3D? InstanceBody(SceneBuilder scene, GameZNode prototype) =>
+        scene.BuildSubtree(prototype, skip: null, collisionSkip: _ => true);
+
     /// <summary>Registers a flying aircraft's body as a strikeable target: rounds from every
     /// OTHER identity can hit it, and this plane's own rounds exclude it per shot (the body's
     /// <see cref="AircraftBody.PlayerIndex"/> is matched against each round's shooter id).</summary>
@@ -1264,6 +1288,32 @@ public sealed partial class ProjectilePool : Node3D
     public Node3D? BuildFlyoutBody(WeaponDef weapon) =>
         _flyoutScene == null ? null : BuildFlyoutBody(weapon, _flyoutScene);
 
+    /// <summary>Builds every flyout body and impact model <paramref name="weapons"/> can show once and
+    /// frees it. The first rocket or splash of a session then finds its meshes, materials and fade
+    /// copies made. Call it after <see cref="EffectHandles"/> is wired: a name that runtime plays
+    /// is its own to warm. Returns how many were built.</summary>
+    public int PrewarmModels(IEnumerable<WeaponDef> weapons)
+    {
+        if (_flyoutScene == null || _flyoutGamez == null)
+            return 0;
+        int built = 0;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var weapon in weapons)
+        {
+            if (weapon.Flyout?.Model is { } model && seen.Add(model)
+                && BuildFlyoutBody(weapon, _flyoutScene) is { } body)
+            {
+                body.Free();
+                built++;
+            }
+            foreach (var row in weapon.Impact)
+            {
+                built += PrewarmImpact(row?.Animation, seen) + PrewarmImpact(row?.SurfaceAnimation, seen);
+            }
+        }
+        return built;
+    }
+
     /// <summary>The <see cref="BuildFlyoutBody(WeaponDef)"/> body for <see cref="PylonOrdnance"/>, drawn
     /// through the airframe's builder settings so it is lit and takes shadow as the wing it hangs on.
     /// A stereo body wears the stereo interior's shader and draws under the interior
@@ -1276,13 +1326,7 @@ public sealed partial class ProjectilePool : Node3D
         // shadowless. A stereo copy never takes the flat shaders either, or the lifted interior would
         // draw it at the world origin. Neither twin has a billboard or glow arm.
         ref var scene = ref stereo ? ref _stereoPylonScene : ref _pylonScene;
-        scene ??= new SceneBuilder(_flyoutGamez, _textures, cullBackfaces: true, sunVertexLit: true)
-        {
-            ShadowLookupOffset = PlaneBuilder.AirframeShadowLookupOffset,
-            XrPreciseInterior = stereo,
-            XrUnderInterior = stereo,
-            HdChapter = _flyoutScene.HdChapter,
-        };
+        scene ??= PylonScene(_flyoutGamez, _textures, _flyoutScene.HdChapter, stereo);
         return BuildFlyoutBody(weapon, scene);
     }
 
@@ -2102,10 +2146,8 @@ public sealed partial class ProjectilePool : Node3D
         if (node == null)
             return null;
 
-        // Collision-exempt: a rocket raycasts for its own hits and must not obstruct another round or
-        // the world hit-test. Mounted ordnance must not be shootable either.
         int replacedBefore = scene.ReplacedMeshCount;
-        var inst = scene.BuildSubtree(node, skip: null, collisionSkip: _ => true);
+        var inst = InstanceBody(scene, node);
         if (inst != null)
             PoseAtResetState(inst, weapon);
         // Verification breadcrumb (once per model name): confirms the named prototype resolved and
@@ -2165,6 +2207,18 @@ public sealed partial class ProjectilePool : Node3D
             frames.Add(frame);
         }
         cycler.Add(mat, frames, SplashFlipbookFps, looping: true, "splash01");
+    }
+
+    // One impact model built through the real spawn and dropped at once, which leaves the caches warm.
+    private int PrewarmImpact(string? animName, HashSet<string> seen)
+    {
+        if (animName == null || !seen.Add(animName) || (EffectHandles?.Invoke(animName) ?? false)
+            || !SpawnImpactModel(animName, Vector3.Zero, Basis.Identity))
+            return 0;
+        var fx = _impactFx[^1];
+        _impactFx.RemoveAt(_impactFx.Count - 1);
+        fx.Model.Free();
+        return 1;
     }
 
     private bool SpawnImpactModel(string animName, Vector3 point, Basis orient)
@@ -3002,7 +3056,7 @@ public sealed partial class ProjectilePool : Node3D
     {
         // A pre-tree volley (the weapon lab engages while still building) has no world transform
         // to place a light in, skip the flash rather than set GlobalPosition out of tree.
-        if (!IsInsideTree())
+        if (!IsInsideTree() || ReduceFlashingSetting.Active)
             return;
         if (FirstPersonView?.Invoke() == true)
         {
@@ -3098,7 +3152,7 @@ public sealed partial class ProjectilePool : Node3D
     // volumetric clouds all take. The original lights no round, so the faithful path submits none.
     private void SubmitInFlight(WorldLights lights)
     {
-        if (!GraphicsMode.Enhanced)
+        if (!GraphicsMode.Enhanced || ReduceFlashingSetting.Active)
             return;
         for (int i = 0; i < _projHigh; i++)
         {
@@ -3107,7 +3161,9 @@ public sealed partial class ProjectilePool : Node3D
                 continue;
             if (p.Weapon.IsRocket)
                 lights.Add(p.Pos, RocketGlow, RocketGlowNear, RocketGlowFar, RocketGlowScalar, RocketGlowRank);
-            else
+            // Its own speed over its age is how far it is ahead of a shooter holding the launch velocity.
+            // The launcher's share rides in Inherited, and a gun round neither accelerates nor steers.
+            else if (p.Vel.Length() * p.Age >= TracerGlowStart)
                 lights.Add(p.Pos, TracerGlow[p.TracerIdx], TracerGlowNear, TracerGlowFar, TracerGlowScalar, TracerGlowRank);
         }
     }

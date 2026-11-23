@@ -1439,7 +1439,7 @@ public sealed class OriginalCampaignScreen : IOriginalScreenModule
 
         // A guest with no callsign is asked about by the player tag its chip shows.
         var guest = machines[from];
-        string name = guest.Name.Length > 0 ? guest.Name : SplitScreen.PlayerTag(guest.Slot);
+        string name = guest.Name.Length > 0 ? guest.Name : NetSeats.PlayerTag(guest.Slot);
         var boot = Yes(() => net.Boot(guest.Peer));
         if (from + 1 < machines.Count)
         {
@@ -1760,8 +1760,9 @@ public sealed class OriginalCampaignScreen : IOriginalScreenModule
                 }
 
                 // A co-op host's guests fly with it, so the door's wire leaves with the launch.
+                var net = _net() is { IsCoopHost: true } host ? host : null;
                 var exit = _campaign.BuildExit(pads);
-                if (exit != null && _net() is { IsCoopHost: true } net)
+                if (exit != null && net != null)
                 {
                     exit = exit with { Net = net.BuildLaunch() };
                 }

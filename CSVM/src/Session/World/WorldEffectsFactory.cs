@@ -70,8 +70,8 @@ public sealed class WorldEffectsFactory
 
     private AnimRuntime? _worldEffects;
 
-    // The session's heat-shimmer quads, built on the first fireball that asks for one and null
-    // otherwise, so the faithful presentation carries no pool and no node at all.
+    // The session's heat-shimmer quads. Enhanced builds them with the world effects, or at the
+    // first fireball without those. The faithful presentation leaves this null.
     private HeatShimmer? _shimmer;
 
     // The builder for the planes-gamez half of a crash rig's template stage. Kept for the session
@@ -112,8 +112,8 @@ public sealed class WorldEffectsFactory
     /// controller, so all rigs index the ONE vector rather than each building its own.</summary>
     public SurfaceDefTable? TouchdownDefs { get; private set; }
 
-    /// <summary>The session's heat-shimmer pool, null until a fireball has asked for one and on the
-    /// faithful presentation always. Observation only; the pool stays owned here.</summary>
+    /// <summary>The session's heat-shimmer pool, null on the faithful presentation always.
+    /// Observation only; the pool stays owned here.</summary>
     internal HeatShimmer? Shimmer => _shimmer;
 
     /// <summary>The effect-template ROOT names the world-effects stage builds, the set
@@ -281,6 +281,7 @@ public sealed class WorldEffectsFactory
                 _worldEffects = BuildWorldEffectsRuntime(gamez, worldScene, textures, worldProgram);
                 // Built here rather than per rig: one level, one touchdown vector (see the property).
                 TouchdownDefs = EffectCatalogue.TouchdownDefTable(worldProgram);
+                WarmShimmer();
             }
             catch (Exception e)
             {
@@ -386,7 +387,7 @@ public sealed class WorldEffectsFactory
 
     /// <summary>A live graphics-mode switch. The world-effects runtime takes the replaced-light set of
     /// the mode now standing. The faithful mode frees the heat shimmer pool, which it never builds.
-    /// Enhanced builds a fresh one at its next fireball, as a fresh session does.</summary>
+    /// Enhanced builds and warms a fresh one, as a fresh session does.</summary>
     internal void FollowGraphicsMode()
     {
         if (_worldEffects != null)
@@ -396,6 +397,10 @@ public sealed class WorldEffectsFactory
             _shimmer.GetParent()?.RemoveChild(_shimmer);
             _shimmer.QueueFree();
             _shimmer = null;
+        }
+        else if (_worldEffects != null)
+        {
+            WarmShimmer();
         }
     }
 
@@ -626,6 +631,7 @@ public sealed class WorldEffectsFactory
         StartupProfile.Record("emitters", warmMark);
         double warmMs = Stopwatch.GetElapsedTime(warmMark).TotalMilliseconds;
         Log.Info("anim", $"world effects: pre-warmed {warmed.Built} emitter(s) in {warmMs:0} ms ({warmed.SelfHosted} call-site hosted, {warmed.Unhosted} unhosted here)");
+        BakeWorldAtlases(worldProgram, textures);
         _worldRoot.AddChild(effects);
         int wanted = 0;
         foreach (var r in roots)
@@ -648,6 +654,39 @@ public sealed class WorldEffectsFactory
         foreach (var unknown in _pools.UnknownRoots(roots))
             Log.Warn("anim", $"effect pools: '{unknown}' is not an effect stage root, it sizes nothing");
         return effects;
+    }
+
+    // The ambient world runtime builds no emitter ahead. A range-started def's first puffer of a
+    // frame list would bake its atlas on that frame, about 50 ms, so the atlases are baked here.
+    private void BakeWorldAtlases(AnimProgram worldProgram, TextureArchive textures)
+    {
+        var mark = StartupProfile.Mark();
+        int baked = 0;
+        foreach (var def in worldProgram.Defs)
+        {
+            foreach (var seq in def.Sequences)
+            {
+                foreach (var ev in seq.Events)
+                {
+                    if (ev.Kind == "PufferState" && (ev.Data.Num("active_state") ?? 0f) >= 1f
+                        && ev.Data.Objects("textures").Any()
+                        && Puffer.BakeAtlasFor(PufferState.FromAnimEvent(ev.Data), textures))
+                        baked++;
+                }
+            }
+        }
+        StartupProfile.Record("emitters", mark);
+        Log.Info("anim", $"world effects: baked {baked} puffer atlas(es) ahead in {Stopwatch.GetElapsedTime(mark).TotalMilliseconds:0} ms");
+    }
+
+    // Under Enhanced the pool is built and drawn once with the session. Its first draw compiles a
+    // screen-reading shader, which on the first fireball's frame cost 50 ms or more.
+    private void WarmShimmer()
+    {
+        if (!GraphicsMode.Enhanced || _shimmer != null)
+            return;
+        _shimmer = HeatShimmer.Attach(_worldRoot);
+        _shimmer.Warm();
     }
 
     /// <summary>One per-plane crash rig, mid-build. The four steps are the build's own natural
@@ -854,6 +893,17 @@ public sealed class WorldEffectsFactory
             // ⚠ Keep the whole rig one name scope: a crash def spans this subtree and the plane model's
             // (`healthy`), and only the bind's rig-wide fallback tier resolves both off one context node.
             var destroyed = _planeBuilder.BuildDestroyed(_planeName);
+            // A plane mod without the stock wreck or panel nodes takes both from its own mesh, cut by
+            // the collider's zones. Before the bind, which indexes the rig's names once.
+            if (ModAirframes.MeshesFor(_planeName) != null && _controller.PlaneModel is { } model
+                && _controller.Collider is { } collider)
+            {
+                var cut = AutoWreck.Cut(model, collider.Parts);
+                destroyed ??= cut.Build();
+                int anchors = cut.AddAnchors(_controller.Damage?.Zones.Select(z => z.Def) ?? Enumerable.Empty<DestroyablePart>());
+                Log.Info("anim", $"crash rig '{_planeName}': zones cut from the mesh {string.Join(", ", AutoWreck.Zones.Zip(cut.TriangleCounts, (z, n) => $"{z} {n}"))} triangle(s), {anchors} effect anchor(s) added");
+            }
+
             if (destroyed != null)
             {
                 destroyed.Visible = false;
