@@ -1199,7 +1199,7 @@ operations a presentation walks, one build at a time. `Open` takes a `CustomPlan
 optional `IHangarWallet` (what `CampaignWallet` implements: funds, affordability, airframe
 availability, the owned builds, purchase and sale); the three starts pick how the scratch plane
 begins, the per-tab operations clamp and report change, and `Refusal`, `CanCommit`, `Bill` and
-`Commit` are the purchase gate and the write. `LoadStockWeapons` seeds an airframe at rest from its stock fit, whose per-wing pylon counts come off the rig through `Loadout.WingCounts`, so a stock plane's cells are the ones it hangs. It also owns every label the screens write, the wallet
+`Commit` are the purchase gate and the write. An airframe at rest is seeded from its stock fit through `Flight/Hangar/CustomPlaneBuild.LoadStockWeapons`, whose per-wing pylon counts come off the rig through `Loadout.WingCounts`, so a stock plane's cells are the ones it hangs. It also owns every label the screens write, the wallet
 line, the would-be cost behind the mark on an over-priced row, the name rules, and `Discard`, which
 drops the build and touches nothing saved. Every airframe it takes is a row of `AirframeRows`: the stock ids 0-10, then each plane mod (`Mods`, else `ModPlanes.Current`), which a pick stores as the mod's id beside its parent's id and whose defaults are `ModPlane.StockLoadout`; `Price` and `ScratchStats` price a build on its mod's row. `ImportOriginalPlanes` copies the original game's saved planes (the folders `OriginalSaves` answers at each press) into the wallet-free store it is handed through `CustomPlaneRecord.ImportInto` and answers the line to show. Economy and strings: [../org/hangar.md](../org/hangar.md).
 
@@ -1840,7 +1840,7 @@ The career as a shared feature, engine-free: the saved gangs (`Careers`), the on
 (`Current`), the name rule (`NameRefusal`), `Start`, `Open`, `Delete`, and every action a career
 screen offers (wait, accept, abandon, repair, buy rounds or rockets), each saved at once through
 `Session/Career/CareerStore`. The career's own rules are `Session/Career/CareerState`'s. Starting
-planes take their stock guns and display name off the stock loadouts, which also name the
+planes (`CareerState.Starter`) take their stock guns and display name off the stock loadouts, which also name the
 ammunition and rockets the career shows (`AmmoLabel`, `RocketLabel`).
 
 ## src/UI/Menu/Original/OriginalCareerScreen.cs

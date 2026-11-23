@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Hangar;
+using CSVM.Flight.Weapons;
 
 namespace CSVM.Session.Career;
 
@@ -77,6 +78,27 @@ public sealed class CareerState
         state.Shelf.Restock(seed, 0, tunes);
         state.Board.Refresh(seed, 0, tunes);
         return state;
+    }
+
+    /// <summary>A starting plane of <paramref name="airframe"/>, the <paramref name="index"/>-th of
+    /// the gang: the airframe's stock armour spread evenly over its zones and the middle engine. Its
+    /// guns and name come from <paramref name="fit"/>, the airframe's stock loadout, where given.</summary>
+    public static CustomPlaneDef Starter(int airframe, int index, LoadoutDef? fit)
+    {
+        int presses = HangarEconomy.StockArmourUnits[airframe] / HangarEconomy.ArmourUnitsPerStep / 4;
+        string type = fit is { Display.Length: > 0 } ? fit.Display : "Plane";
+        var def = new CustomPlaneDef
+        {
+            Name = FormattableString.Invariant($"{type} {index + 1}"),
+            Airframe = airframe,
+            Engine = 1,
+            ArmourNose = presses,
+            ArmourTail = presses,
+            ArmourLeftWing = presses,
+            ArmourRightWing = presses,
+        };
+        CustomPlaneBuild.LoadStockWeapons(def, fit);
+        return def;
     }
 
     /// <summary>Passes <paramref name="days"/> days. Each day refreshes the board; each payday

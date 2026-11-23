@@ -815,6 +815,14 @@ public partial class FlightController : Node3D
     /// <see cref="TryChokeEngine"/>).</summary>
     public float EngineDeadRemainingS => _model.EngineDeadRemainingS;
 
+    /// <summary>The share of thrust the engine delivers, the flight model's own
+    /// (<see cref="FlightModel.ThrustScale"/>); only a career sortie's damaged engine lowers it.</summary>
+    public float ThrustScale
+    {
+        get => _model.ThrustScale;
+        set => _model.ThrustScale = value;
+    }
+
     /// <summary>This aircraft's propeller slot: the spinning discs or the stopped blade, and the two
     /// definitions its airframe names for them. The engine-out edges, the death routine and every
     /// spawn write it; read <see cref="PropellerSlot.Stopped"/> for which holds it.</summary>

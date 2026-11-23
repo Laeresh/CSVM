@@ -356,7 +356,8 @@ public partial class GameSession : Node3D
         // ⚠ Resolved here, before any consumer reads Chapter/Mission: a --campaign= launch names a
         // story position, not a chapter, and every path below is derived from those two fields.
         _spec = CampaignDirector.ResolveSeatedPlane(
-            ResolveCampaignZeppelins(CampaignDirector.ResolveSpec(CareerDirector.ResolveSpec(spec), ctx.Paths.Data.Zrdr), ctx.Paths.Data));
+            ResolveCampaignZeppelins(CampaignDirector.ResolveSpec(
+                CareerDirector.SeatFreshGang(CareerDirector.ResolveSpec(spec), () => StockLoadouts.Load()), ctx.Paths.Data.Zrdr), ctx.Paths.Data));
         _paths = ctx.Paths;
         _courses = ctx.Courses;
         _decode = ctx.Decode;
@@ -1281,6 +1282,8 @@ public partial class GameSession : Node3D
     internal void LeaveFlight()
     {
         _raceDirector?.Leave(toLobby: _menuDriven);
+        // A career sortie left before its end is a quit: it reports its result as a failure.
+        _career?.Quit();
         _exitSession();
     }
 

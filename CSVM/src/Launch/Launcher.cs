@@ -1070,12 +1070,16 @@ public partial class Launcher : Node3D
             ReturnToMenu(new InstantActionWrapupReturn(wrapup));
         }
 
-        // ponytail: a career sortie lands on the top level until the debrief page exists.
+        // ponytail: a career sortie lands on the top level until the debrief page applies its result.
         if (_pendingCareerEnding is { } careerEnding)
         {
             _pendingCareerEnding = null;
-            Log.Info("core", $"career: sortie {(careerEnding.PrimaryMet ? "won" : "lost")}, back at the menu");
-            ReturnToMenu(MenuReturnDestination.TopLevel);
+            Log.Info("core", $"career: sortie {(careerEnding.PrimaryMet ? "won" : "lost")}, {careerEnding.Result.Planes.Count} plane report(s), back at the menu");
+            // A pause-menu quit has already left the session on its own way out.
+            if (_session != null)
+            {
+                ReturnToMenu(MenuReturnDestination.TopLevel);
+            }
         }
 
         // ⚠ Only while the session still flies: a pause-sheet exit in the same frame already left,
@@ -2413,9 +2417,9 @@ public sealed record LauncherContext
     /// unused by a presentation whose own board takes the ending inside the flight.</summary>
     public System.Action<IaWrapupSnapshot>? InstantActionWrapup { get; init; }
 
-    /// <summary>A career sortie ended, its objectives met or its captain down: the Launcher frees
-    /// the session and shows the menu. Null when this process was not launched into the menu, where
-    /// the ending is logged and the flight goes on.</summary>
+    /// <summary>A career sortie ended, its objectives met, its captain down or quit, carrying its
+    /// <see cref="Session.Career.SortieResult"/>: the Launcher frees the session and shows the menu.
+    /// Null when this process was not launched into the menu, where the ending is logged.</summary>
     public System.Action<Session.Career.SortieEnding>? CareerSortieEnded { get; init; }
 
     /// <summary>A finished match's way to its lobby's Game Scores: the Launcher leaves the session a

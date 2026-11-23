@@ -26,7 +26,8 @@ public sealed class PlaneReport
 /// <summary>
 /// What a sortie hands back to the career when it ends, as plain data the session fills in.
 /// <see cref="PrimaryMet"/> decides whether the contract pays. Each secondary met adds a bonus.
-/// A sortie that ends early, quit or the captain down, reports only what was met before it ended.
+/// A sortie the captain's loss ends reports only what was met before it ended. A quit meets
+/// nothing, while its damage and fired stock still count. <c>CareerDirector</c> fills it.
 /// </summary>
 public sealed class SortieResult
 {

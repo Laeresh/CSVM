@@ -240,33 +240,6 @@ public sealed class HangarFeature : IMenuFeature
     public static (int Left, int Right) StockWingCounts(HardpointSpec? stock) =>
         Loadout.WingCounts(stock);
 
-    /// <summary>Writes an airframe's stock guns and per-wing hardpoint counts onto
-    /// <paramref name="def"/>, leaving every other field alone: stock caliber 30..70 is calibre row
-    /// 0..4 and a two-marker slot is the twin mount, and the pylons are split by
-    /// <see cref="StockWingCounts"/>. The airframe-defaults arm and the campaign's EXPORT of a plane
-    /// that has no build both read an airframe at rest through this one place.</summary>
-    public static void LoadStockWeapons(CustomPlaneDef def, LoadoutDef? fit)
-    {
-        ArgumentNullException.ThrowIfNull(def);
-        for (int slot = 0; slot < CustomPlaneDef.GunSlots; slot++)
-        {
-            def.Guns[slot] = default;
-        }
-
-        if (fit != null)
-        {
-            foreach (var gun in fit.Guns)
-            {
-                if (gun.Slot is >= 1 and <= CustomPlaneDef.GunSlots)
-                {
-                    def.Guns[gun.Slot - 1] = new GunChoice((gun.Caliber - 30) / 10, gun.Markers.Count >= 2);
-                }
-            }
-        }
-
-        (def.LeftHardpoints, def.RightHardpoints) = StockWingCounts(fit?.Hardpoints);
-    }
-
     /// <summary>Where a gun pick sits in the GUNS dropdown's eleven-row cycle: singles 0-4, twins
     /// 5-9, No Gun 10.</summary>
     public static int GunCycleIndex(GunChoice gun) =>
@@ -478,7 +451,7 @@ public sealed class HangarFeature : IMenuFeature
         PutOnRow(Scratch, airframe);
         Scratch.Engine = 1;
         var mod = ModOfRow(airframe);
-        LoadStockWeapons(Scratch, mod != null
+        CustomPlaneBuild.LoadStockWeapons(Scratch, mod != null
             ? StockFits is { } fits ? mod.StockLoadout(fits) : null
             : StockFits?.ForModel(_nodeOfAirframe(airframe)));
         int[] armour = StockArmourUnits(airframe);

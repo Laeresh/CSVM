@@ -171,6 +171,14 @@ public sealed class CareerTunes
     /// <summary>The share of the fee each secondary objective met adds.</summary>
     public double SecondaryBonusShare { get; init; } = 0.25;
 
+    /// <summary>The share of its thrust a damaged engine still delivers (decision 14). Thrust is
+    /// the scalar the hangar's engine pick sets, so top speed falls by less than the share lost.</summary>
+    public float DamagedEngineThrust { get; init; } = 0.85f;
+
+    /// <summary>Metres from the centreline a gun muzzle still sits in the nose zone; one further
+    /// out sits in its wing's zone. A breach of either zone damages the gun.</summary>
+    public float FuselageHalfWidth { get; init; } = 1f;
+
     /// <summary>Days a sortie takes, travel to the area and back included.</summary>
     public int SortieDays { get; init; } = 2;
 

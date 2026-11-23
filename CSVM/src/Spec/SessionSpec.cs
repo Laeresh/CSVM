@@ -124,11 +124,23 @@ public readonly record struct VsBotEntry(string? Plane, Net.NetBotSkill Skill, i
 public readonly record struct ZepStageSpec(string Chapter, string Mission, string Record,
     int? Team = null, Vector3? Pos = null, string? Net = null);
 
-/// <summary>The career sortie a menu launch flies, as plain values: the contract's job (a
-/// <c>Session.Career.JobType</c> value), its threat and mission seed, and the wingmen flown. Plain
-/// because this family ranks below the career's types; <c>Session.Career.CareerDirector</c> turns
-/// it back into the contract.</summary>
-public readonly record struct CareerSortieSpec(int Job, int Threat, ulong Seed, int Wingmen);
+/// <summary>The career sortie a launch flies, as plain values: the contract's job (a
+/// <c>Session.Career.JobType</c> value), threat and seed, the wingmen asked for, and the seats.
+/// Plain because this family ranks below the career's types;
+/// <c>Session.Career.CareerDirector</c> turns it back into the contract. Fewer seats than the captain
+/// plus <c>Wingmen</c> fly fewer wingmen; no seats fly none.</summary>
+public readonly record struct CareerSortieSpec(int Job, int Threat, ulong Seed, int Wingmen,
+    IReadOnlyList<CareerSeatSpec>? Seats = null);
+
+/// <summary>One gang plane a career sortie seats, as the flight check hands it over. <c>Plane</c> is
+/// its index in the career's plane list, <c>Build</c> its hangar record. <c>ZoneDamage</c> holds the
+/// armour units each zone has lost, in <c>Session.Career.ArmourZone</c> order (nose, tail, left wing,
+/// right wing). <c>DamagedParts</c> holds <c>Session.Career.PlaneParts</c> bits. <c>Fit</c> is the
+/// ammunition and ordnance loaded from the hold, null for the build's own slug and stock rockets.
+/// Seat 0 is the captain's; the rest fly as AI wingmen, and <c>CareerDirector.SeatOf</c> builds
+/// one from a plane instance.</summary>
+public sealed record CareerSeatSpec(int Plane, CustomPlaneDef Build, IReadOnlyList<int> ZoneDamage,
+    int DamagedParts, LoadoutChoice? Fit);
 
 /// <summary>
 /// One immutable value for everything the command line settles about a session: parsed once,
@@ -2604,6 +2616,10 @@ public sealed record SessionSpec
     /// name, so <c>Session.Career.CareerDirector.ResolveSpec</c> and the menu's launch pass it in.</summary>
     public SessionSpec WithCareerChapter(string chapter) =>
         this with { Chapter = chapter, Mission = "IA1", ChapterGiven = true };
+
+    /// <summary>A copy flying <paramref name="sortie"/>, which <c>--career-seed=</c> fills with a
+    /// fresh gang's seats; the seed stays, so the contract is still its board's first offer.</summary>
+    public SessionSpec WithCareerSortie(CareerSortieSpec sortie) => this with { CareerSortie = sortie };
 
     /// <summary>A copy with <see cref="Zeppelins"/>/<see cref="Generators"/> turned on for a
     /// campaign mission that ships the data; <see cref="Launch.GameSession"/> calls this once

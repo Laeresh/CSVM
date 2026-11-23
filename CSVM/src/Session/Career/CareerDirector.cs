@@ -19,9 +19,10 @@ using Godot;
 
 namespace CSVM.Session.Career;
 
-/// <summary>How a career sortie ended: whether the primary was met, every objective met, whether
-/// the captain went down, and the sim seconds flown. The sortie's result is filled from it.</summary>
-public sealed record SortieEnding(bool PrimaryMet, IReadOnlyList<MissionObjective> Met, bool CaptainDown, float Elapsed);
+/// <summary>How a career sortie ended: the primary counted as met, every objective met, the captain
+/// down or the player quit, and the sim seconds flown. It carries the
+/// result the career applies. A quit is a failure: nothing counts as met for pay.</summary>
+public sealed record SortieEnding(bool PrimaryMet, IReadOnlyList<MissionObjective> Met, bool CaptainDown, bool Quit, float Elapsed, SortieResult Result);
 
 /// <summary>One placed ground target: its prefab, the copy standing in the world, the copy's own
 /// damage pool and the guns adopted on it.</summary>
@@ -33,11 +34,12 @@ public sealed record CareerTarget(string Prefab, Node3D Copy, DestructibleRegist
 /// <summary>
 /// The engine side of one career sortie: generates the <see cref="MissionSpec"/> from the launch's
 /// contract over the chapter's site catalogue, then builds it into the session. The flight starts at
-/// the spec's start and wingmen escort the captain. Enemies spawn by wave, the reserve inert until
-/// its trigger, and targets are world model copies with their flak adopted. It ends when every objective
-/// is met or the captain is down, raised as <see cref="Ended"/>. Held as <c>GameSession</c>'s
-/// nullable director beside the Instant Action one, null outside a career sortie. Not a Node: every
-/// node it builds parents under the session's world.
+/// the spec's start and wingmen escort the captain, each seat in its gang plane with its carried
+/// damage. Enemies spawn by wave, the reserve inert until its trigger, and targets are world model
+/// copies with their flak adopted. It ends when every objective is met, the captain is down or the
+/// player quits, raised as <see cref="Ended"/> with the <see cref="SortieResult"/>. Held as
+/// <c>GameSession</c>'s nullable director beside the Instant Action one, null outside a career
+/// sortie. Not a Node: every node it builds parents under the session's world.
 /// </summary>
 public sealed class CareerDirector
 {
@@ -57,8 +59,12 @@ public sealed class CareerDirector
         [MissionGenerator.FlakPrefab] = "aagun01",
     };
 
+    // The damage ledger's zone names, in ArmourZone order.
+    private static readonly string[] ZoneNames = { "nose", "tail", "leftwing", "rightwing" };
+
     private readonly SessionSpec _session;
     private readonly SiteCatalogue _catalogue;
+    private readonly List<GangPlane> _gang = new();
     private readonly List<(EnemyFlight Flight, FlightController Aircraft)> _enemies = new();
     private readonly HashSet<FlightController> _down = new();
     private readonly List<CareerTarget> _targets = new();
@@ -75,8 +81,8 @@ public sealed class CareerDirector
         _catalogue = catalogue;
     }
 
-    /// <summary>Raised once, the step every objective is met or the moment the captain is down.
-    /// Leaving through the pause menu raises nothing: the sortie was not finished.</summary>
+    /// <summary>Raised once: the step every objective is met, the moment the captain is down, or
+    /// when the player leaves through the pause menu (<see cref="Quit"/>).</summary>
     public event Action<SortieEnding>? Ended;
 
     public Contract Contract { get; }
@@ -98,26 +104,77 @@ public sealed class CareerDirector
     /// <summary>Every target standing in the world. Read by the suites.</summary>
     internal IReadOnlyList<CareerTarget> Targets => _targets;
 
+    /// <summary>Every seated gang plane with its aircraft, the captain first. Read by the suites.</summary>
+    internal IReadOnlyList<(CareerSeatSpec Seat, FlightController Aircraft)> Gang =>
+        _gang.Select(g => (g.Seat, g.Aircraft)).ToList();
+
+    private IReadOnlyList<CareerSeatSpec> Seats => _session.CareerSortie?.Seats ?? Array.Empty<CareerSeatSpec>();
+
     /// <summary>A career launch pointed at <see cref="Chapter"/>'s Instant Action folder; any other
     /// launch unchanged.</summary>
     public static SessionSpec ResolveSpec(SessionSpec spec) => spec.Career ? spec.WithCareerChapter(Chapter) : spec;
 
-    /// <summary>The contract and wingmen a launch flies: the menu's sortie, else the first offer of
-    /// the board <c>--career-seed=</c> seeds, else null.</summary>
+    /// <summary>The contract and wingmen a launch flies: the first offer of the board
+    /// <c>--career-seed=</c> seeds, else the menu's sortie, else null. The wingmen are no more than
+    /// the seats after the captain's.</summary>
     public static (Contract Contract, int Wingmen)? ContractFor(SessionSpec spec)
     {
+        int seated = Math.Max(0, (spec.CareerSortie?.Seats?.Count ?? 0) - 1);
+        if (spec.CareerSeed is { } seed)
+        {
+            return (ContractBoard.FirstOffer(seed), Math.Min(SeedWingmen, seated));
+        }
+
         if (spec.CareerSortie is { } sortie)
         {
             // ponytail: only the generator's inputs ride the spec; id, employer, fee and dates stay the career save's.
-            return (new Contract(0, (JobType)sortie.Job, EmployerKind.Broker, sortie.Threat, 0, 0, 0, sortie.Seed), sortie.Wingmen);
+            return (new Contract(0, (JobType)sortie.Job, EmployerKind.Broker, sortie.Threat, 0, 0, 0, sortie.Seed), Math.Min(sortie.Wingmen, seated));
         }
 
-        return spec.CareerSeed is { } seed ? (ContractBoard.FirstOffer(seed), SeedWingmen) : null;
+        return null;
     }
 
-    /// <summary>A contract and its wingmen as the plain values a launch spec carries.</summary>
+    /// <summary>A contract and its wingmen as the plain values a launch spec carries, with no seats.</summary>
     public static CareerSortieSpec SortieOf(Contract contract, int wingmen) =>
         new((int)contract.Job, contract.Threat, contract.Seed, wingmen);
+
+    /// <summary>Plane <paramref name="index"/> of a career as the seat a flight check hands the
+    /// sortie: its build, zone damage and damaged parts, with <paramref name="fit"/> loaded.</summary>
+    public static CareerSeatSpec SeatOf(PlaneInstance plane, int index, LoadoutChoice? fit) =>
+        new(index, plane.Build, Enum.GetValues<ArmourZone>().Select(plane.ZoneDamage).ToArray(), (int)plane.DamagedParts, fit);
+
+    /// <summary>The seats a new gang flies: each starting plane that can fly, in its starting wear.
+    /// Its guns load slug and its pylons nothing, since a new hold has no rockets (decision 36).</summary>
+    public static IReadOnlyList<CareerSeatSpec> FreshGangSeats(StockLoadouts? stock)
+    {
+        var tunes = CareerTunes.Default;
+        var gang = CareerState.New("flag", 0, tunes.StartingAirframes.Select((airframe, i) =>
+            CareerState.Starter(airframe, i, stock?.ForModel(StockAirframes.Node(airframe)))), tunes);
+        var noRockets = new LoadoutChoice();
+        for (int pylon = 1; pylon <= LoadoutChoice.MaxPylon; pylon++)
+        {
+            noRockets.SetPylon(pylon, LoadoutChoice.None);
+        }
+
+        return gang.Planes.Select((plane, i) => (plane, i)).Where(p => p.plane.CanFly)
+            .Select(p => SeatOf(p.plane, p.i, noRockets)).ToList();
+    }
+
+    /// <summary>A <c>--career-seed=</c> launch seated in <see cref="FreshGangSeats"/>, the captain in
+    /// seat 0's plane over any <c>--plane=</c>. Any other launch, or one already seated, unchanged.
+    /// <paramref name="stock"/> is read only for a seed launch.</summary>
+    public static SessionSpec SeatFreshGang(SessionSpec spec, Func<StockLoadouts?> stock)
+    {
+        if (spec.CareerSeed is not { } seed || spec.CareerSortie != null)
+        {
+            return spec;
+        }
+
+        var seats = FreshGangSeats(stock());
+        var seated = spec.WithCareerSortie(SortieOf(ContractBoard.FirstOffer(seed), SeedWingmen) with { Seats = seats });
+        return seats.Count == 0 ? seated
+            : seated.WithSeatedAircraft(StockAirframes.Node(seats[0].Build.Airframe), seats[0].Build, seats[0].Fit);
+    }
 
     /// <summary>The sites of <see cref="Chapter"/> over its campaign missions, before the land filter.</summary>
     public static SiteCatalogue HarvestSites(ZrdrSet root, ZrdrSet chapter, Func<string, string, ZrdrSet> missionZrdr) =>
@@ -158,7 +215,7 @@ public sealed class CareerDirector
             return null;
         }
 
-        string from = spec.CareerSortie != null ? "the menu" : $"--career-seed={spec.CareerSeed}";
+        string from = spec.CareerSeed is { } flag ? $"--career-seed={flag}" : "the menu";
         Log.Info("core", $"career: {contract.Job} threat {contract.Threat} seed {contract.Seed} from {from}: {mission.Enemies.Count} enemies ({mission.Enemies.Count(e => e.Wave == EnemyWave.Reserve)} in reserve), {mission.Targets.Count} targets, {mission.WingmanSeats} wingmen, start ({mission.PlayerStart.X:0},{mission.PlayerStart.Y:0},{mission.PlayerStart.Z:0}) heading {mission.PlayerHeadingDeg:0}");
         foreach (string line in CareerBriefing.Lines(mission))
         {
@@ -167,6 +224,10 @@ public sealed class CareerDirector
 
         return new CareerDirector(spec, contract, mission, catalogue);
     }
+
+    /// <summary>The player left through the pause menu: the sortie ends a failure that pays nothing,
+    /// while the damage taken and the stock fired still count. Nothing once it has ended.</summary>
+    public void Quit() => Finish(captainDown: false, quit: true);
 
     /// <summary>The sortie's aircraft: the wingmen around the captain and every enemy, the reserve
     /// built inert. Called where the Instant Action actors are built, once the human field stands.
@@ -181,6 +242,12 @@ public sealed class CareerDirector
                 // No respawn on a live aircraft: the sortie ends with the captain.
                 pilot.Rule = RespawnRule.Campaign;
             }
+        }
+
+        // ponytail: seat 0 is the first human's; a second splitscreen human flies uncounted, outside the gang.
+        if (Seats.Count > 0 && _rigs.Count > 0 && _rigs[0].Controller is { } captain)
+        {
+            _gang.Add(new GangPlane(Seats[0], captain));
         }
 
         int wingmen = BuildWingmen(inputs);
@@ -259,10 +326,16 @@ public sealed class CareerDirector
         };
     }
 
-    /// <summary>Posts every objective on each pane's HUD and ends the sortie on the captain's loss.
-    /// Called last, once the aircraft and the targets stand.</summary>
+    /// <summary>Puts each gang plane's carried damage on it and counts its loaded stock. Posts every
+    /// objective on each pane's HUD and ends the sortie on the captain's loss. Called last, once the
+    /// aircraft and the targets stand.</summary>
     internal void Begin()
     {
+        foreach (var plane in _gang)
+        {
+            Prepare(plane);
+        }
+
         foreach (var objective in Mission.Objectives)
         {
             Post($"{(objective.Primary ? "PRIMARY" : "SECONDARY")}: {CareerBriefing.Objective(objective).ToUpperInvariant()}");
@@ -270,17 +343,24 @@ public sealed class CareerDirector
 
         if (_rigs.Count > 0 && _rigs[0].Controller is { } captain)
         {
+            // Subscribed after Prepare's, so the captain's crash is on the result Finish builds.
             captain.Downed += (_, _) => Finish(captainDown: true);
         }
     }
 
-    /// <summary>One sim step: releases the reserve on its trigger, marks objectives met, and ends
-    /// the sortie once all are. SessionSimulation calls it in the mission phase.</summary>
+    /// <summary>One sim step. It damages the parts in any gang zone a hit broke through and releases
+    /// the reserve on its trigger. It marks objectives met and ends the sortie once all are.
+    /// SessionSimulation calls it in the mission phase.</summary>
     internal void Step(float dt)
     {
         if (Ending != null)
         {
             return;
+        }
+
+        foreach (var plane in _gang)
+        {
+            BreakHitParts(plane);
         }
 
         _elapsed += dt;
@@ -331,6 +411,14 @@ public sealed class CareerDirector
         _ => Difficulty.Normal,
     };
 
+    // Which zone a muzzle sits in, off its distance from the centreline; negative x is port.
+    private static string ZoneOfMuzzle(float x) =>
+        x < -CareerTunes.Default.FuselageHalfWidth ? "leftwing" : x > CareerTunes.Default.FuselageHalfWidth ? "rightwing" : "nose";
+
+    private static string Stock<T>(Dictionary<T, int> fired, Func<T, string> name)
+        where T : notnull =>
+        fired.Count == 0 ? "none" : string.Join(", ", fired.Select(p => $"{name(p.Key)} x{p.Value}"));
+
     private int BuildWingmen(InstantActionDirector.ActorBuildInputs inputs)
     {
         if (Mission.WingmanSeats == 0 || _rigs.Count == 0 || _rigs[0].Controller is not { } lead)
@@ -338,24 +426,26 @@ public sealed class CareerDirector
             return 0;
         }
 
-        // ponytail: every wingman flies the captain's plane in the default livery until the gang's planes reach the spec.
-        string plane = HumanFieldPlanes.PlaneFor(_session, 0);
-        var scheme = inputs.LiveryResolver.PaintCatalog(inputs.Zrdr)
-            .Find(s => string.Equals(s.Pattern, LiveryResolver.DefaultPattern, StringComparison.OrdinalIgnoreCase));
         var fwd = -lead.GlobalTransform.Basis.Z;
         int spawned = 0;
-        for (int i = 0; i < Mission.WingmanSeats; i++)
+        for (int i = 0; i < Mission.WingmanSeats && i + 1 < Seats.Count; i++)
         {
+            // ponytail: a mod plane's build flies its stock parent's node here.
+            var seat = Seats[i + 1];
             var slot = InstantActionRuntime.WingmanSlotFor(i);
             var pos = lead.WorldPosition + (fwd.Rotated(Vector3.Up, Mathf.DegToRad(slot.OffsetDeg)) * slot.MetresOut);
             var pilot = AiPilot.HoldingCourse(pos, pos + fwd);
+            var paint = CustomPlaneBuild.PaintFor(seat.Build, CustomPlaneBuild.PatternName(seat.Build.PaintPattern));
             // ⚠ Pass a rating: a wingman's gunner and mode machine are built only when one resolves.
-            var wingman = inputs.Spawn(new AiSpawn(plane, pos, pos + fwd, pilot, scheme, AimAssist.PlayerTeam,
-                ShippedSkins: false, AttackRating: 5, PilotName: slot.TitleKey));
+            var wingman = inputs.Spawn(new AiSpawn(StockAirframes.Node(seat.Build.Airframe), pos, pos + fwd, pilot, paint,
+                AimAssist.PlayerTeam, ShippedSkins: false, Fit: seat.Fit ?? new LoadoutChoice(), AttackRating: 5,
+                Nitro: CustomPlaneBuild.HasNitrous(seat.Build), PilotName: slot.TitleKey, Build: seat.Build));
             if (wingman == null)
             {
                 continue;
             }
+
+            _gang.Add(new GangPlane(seat, wingman));
 
             // The campaign's netless wingman: the formation escort on the captain.
             pilot.Escort = new AiEscort { Leader = lead };
@@ -399,7 +489,14 @@ public sealed class CareerDirector
 
         InstantActionRuntime.ApplyActorVolumes(pilot.Machine);
         inputs.RegisterVoice(ai, null, rating, rating);
-        ai.Downed += (_, _) => _down.Add(ai);
+        ai.Downed += (_, killer) =>
+        {
+            _down.Add(ai);
+            if (_gang.Find(g => g.Aircraft.PlayerIndex == killer) is { } scorer)
+            {
+                scorer.Kills++;
+            }
+        };
         _enemies.Add((flight, ai));
     }
 
@@ -469,7 +566,7 @@ public sealed class CareerDirector
         _ => _enemies.Where(e => e.Flight.Wave == objective.Wave).All(e => _down.Contains(e.Aircraft)),
     };
 
-    private void Finish(bool captainDown)
+    private void Finish(bool captainDown, bool quit = false)
     {
         if (Ending != null)
         {
@@ -477,10 +574,120 @@ public sealed class CareerDirector
         }
 
         var met = _met.Order().Select(i => Mission.Objectives[i]).ToList();
-        Ending = new SortieEnding(met.Any(o => o.Primary), met, captainDown, _elapsed);
-        Log.Info("core", $"career: sortie over after {_elapsed:0.0} s, primary {(Ending.PrimaryMet ? "met" : "NOT met")}, {met.Count(o => !o.Primary)} secondaries met{(captainDown ? ", the captain is down" : "")}");
-        Post(Ending.PrimaryMet ? "SORTIE COMPLETE" : "SORTIE FAILED");
+        bool primary = !quit && met.Any(o => o.Primary);
+        var result = new SortieResult
+        {
+            PrimaryMet = primary,
+            SecondariesMet = quit ? 0 : met.Count(o => !o.Primary),
+            Planes = _gang.Select(g => g.Report()).ToList(),
+        };
+        Ending = new SortieEnding(primary, met, captainDown, quit, _elapsed, result);
+        Log.Info("core", $"career: sortie over after {_elapsed:0.0} s, primary {(primary ? "met" : "NOT met")}, {result.SecondariesMet} secondaries met{(captainDown ? ", the captain is down" : "")}{(quit ? ", quit through the pause menu" : "")}");
+        foreach (var report in result.Planes)
+        {
+            Log.Info("core", $"career: result plane {report.Plane}: armour lost {string.Join("/", report.ZoneDamage)}, parts hit {report.PartsHit}, {(report.Crashed ? "crashed" : "came home")}, {report.Kills} kill(s), rounds {Stock(report.RoundsFired, l => $".{(l.Calibre + 3) * 10} {l.Kind}")}, rockets {Stock(report.RocketsFired, id => id)}");
+        }
+
+        Post(primary ? "SORTIE COMPLETE" : "SORTIE FAILED");
         Ended?.Invoke(Ending);
+    }
+
+    // Carried damage onto the aircraft, then the loads counted: a gun damaged before the sortie
+    // fires nothing and returns its whole load to the hold.
+    private void Prepare(GangPlane plane)
+    {
+        var aircraft = plane.Aircraft;
+        aircraft.Downed += (_, _) => plane.Crashed = true;
+        if (aircraft.Damage is { } damage)
+        {
+            for (int z = 0; z < ZoneNames.Length; z++)
+            {
+                int carried = z < plane.Seat.ZoneDamage.Count ? plane.Seat.ZoneDamage[z] : 0;
+                if (carried > 0)
+                {
+                    // Armour only: a spend with no health damage stops in the armour pool.
+                    damage.Apply(ZoneNames[z], 0f, carried);
+                }
+
+                if (damage.Parts.TryGetValue(ZoneNames[z], out var zone))
+                {
+                    plane.ArmourAtStart[ZoneNames[z]] = zone.Armor;
+                }
+            }
+
+            foreach (var zone in damage.Zones.Where(p => p.Def.Engine))
+            {
+                plane.Holds(zone.Def.Name, PlaneParts.Engine);
+            }
+        }
+
+        if (aircraft.Loadout is { } loadout)
+        {
+            var toPlane = aircraft.PlaneModel?.GlobalTransform.AffineInverse() ?? Transform3D.Identity;
+            foreach (var gun in loadout.Guns)
+            {
+                plane.GunsLoaded[gun] = gun.Ammo;
+                if (!gun.IsTurret && gun.Slot is >= 1 and <= CustomPlaneDef.GunSlots)
+                {
+                    foreach (var muzzle in gun.Muzzles)
+                    {
+                        plane.Holds(ZoneOfMuzzle((toPlane * muzzle.GlobalPosition).X), PlaneInstance.GunPart(gun.Slot - 1));
+                    }
+                }
+            }
+
+            foreach (var pylon in loadout.Hardpoints)
+            {
+                plane.PylonsLoaded[pylon] = pylon.Ammo;
+            }
+        }
+
+        Break(plane, plane.Carried);
+    }
+
+    // Decision 14 for a hit taken now: a zone whose structure a hit reached damages what it holds.
+    private void BreakHitParts(GangPlane plane)
+    {
+        if (plane.Crashed || plane.Aircraft.Damage is not { } damage)
+        {
+            return;
+        }
+
+        foreach (var (zone, parts) in plane.ZoneParts)
+        {
+            if (damage.Parts.TryGetValue(zone, out var state) && state.Hp < state.Def.MaxHp)
+            {
+                Break(plane, parts);
+            }
+        }
+    }
+
+    // Decision 14: a damaged gun cannot fire and a damaged engine loses thrust, in a career sortie only.
+    private void Break(GangPlane plane, PlaneParts parts)
+    {
+        var fresh = parts & ~plane.Broken;
+        if (fresh == PlaneParts.None)
+        {
+            return;
+        }
+
+        plane.Broken |= fresh;
+        foreach (var gun in plane.Aircraft.Loadout?.Guns ?? Array.Empty<GunGroup>())
+        {
+            if (!gun.IsTurret && gun.Slot is >= 1 and <= CustomPlaneDef.GunSlots && fresh.HasFlag(PlaneInstance.GunPart(gun.Slot - 1)))
+            {
+                // The rounds left stay unfired, so they return to the hold.
+                plane.GunsLoaded[gun] -= gun.Ammo;
+                gun.Ammo = 0;
+            }
+        }
+
+        if (fresh.HasFlag(PlaneParts.Engine))
+        {
+            plane.Aircraft.ThrustScale = CareerTunes.Default.DamagedEngineThrust;
+        }
+
+        Log.Info("core", $"career: plane {plane.Seat.Plane} ({plane.Aircraft.Name}) {fresh} damaged{(plane.Carried.HasFlag(fresh) ? " before the sortie" : "")}");
     }
 
     private void Post(string line)
@@ -488,6 +695,84 @@ public sealed class CareerDirector
         foreach (var rig in _rigs)
         {
             rig.Controller?.MessageStack?.Post(line, HudMessages.Side.Neutral);
+        }
+    }
+
+    // One seated gang plane in the air, and what it has taken, spent and scored since Begin.
+    private sealed class GangPlane
+    {
+        public GangPlane(CareerSeatSpec seat, FlightController aircraft)
+        {
+            Seat = seat;
+            Aircraft = aircraft;
+            Carried = (PlaneParts)seat.DamagedParts;
+        }
+
+        public CareerSeatSpec Seat { get; }
+
+        public FlightController Aircraft { get; }
+
+        // The parts damaged before the sortie, and every part damaged so far.
+        public PlaneParts Carried { get; }
+
+        public PlaneParts Broken { get; set; }
+
+        public bool Crashed { get; set; }
+
+        public int Kills { get; set; }
+
+        // Each zone's armour once the carried damage is on, and the parts each zone holds.
+        public Dictionary<string, float> ArmourAtStart { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public Dictionary<string, PlaneParts> ZoneParts { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        // Each gun's and pylon's load at the start, less what a damaged gun never fired.
+        public Dictionary<GunGroup, int> GunsLoaded { get; } = new();
+
+        public Dictionary<Hardpoint, int> PylonsLoaded { get; } = new();
+
+        public void Holds(string zone, PlaneParts part) =>
+            ZoneParts[zone] = ZoneParts.GetValueOrDefault(zone) | part;
+
+        public PlaneReport Report()
+        {
+            var zones = new int[ZoneNames.Length];
+            for (int z = 0; z < zones.Length; z++)
+            {
+                if (Aircraft.Damage?.Parts.TryGetValue(ZoneNames[z], out var zone) == true && ArmourAtStart.TryGetValue(ZoneNames[z], out float start))
+                {
+                    zones[z] = Math.Max(0, (int)MathF.Round(start - zone.Armor));
+                }
+            }
+
+            var rounds = new Dictionary<AmmoLine, int>();
+            foreach (var (gun, loaded) in GunsLoaded)
+            {
+                if (loaded - gun.Ammo > 0 && AmmoLine.OfWeapon(gun.Weapon.Id) is { } line)
+                {
+                    rounds[line] = rounds.GetValueOrDefault(line) + loaded - gun.Ammo;
+                }
+            }
+
+            var rockets = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var (pylon, loaded) in PylonsLoaded)
+            {
+                if (loaded - pylon.Ammo > 0)
+                {
+                    rockets[pylon.Weapon.Id] = rockets.GetValueOrDefault(pylon.Weapon.Id) + loaded - pylon.Ammo;
+                }
+            }
+
+            return new PlaneReport
+            {
+                Plane = Seat.Plane,
+                ZoneDamage = zones,
+                PartsHit = Broken & ~Carried,
+                Crashed = Crashed,
+                Kills = Kills,
+                RoundsFired = rounds,
+                RocketsFired = rockets,
+            };
         }
     }
 }

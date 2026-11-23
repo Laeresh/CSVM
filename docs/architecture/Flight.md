@@ -1294,7 +1294,7 @@ decoded Mach drag, thrust and gravity, the velocity direction rotating only thro
 the ground-blow steer. `FarFieldPlant` is the original's LOD branch, re-decided each step off
 `FlightInput.NearestHumanDistSqM`; `Collide` is the decoded contact response, placement and
 the normal impulse on a person's contact rule (a person or a bot seat, whose rates the impulse reads without the AI ground blow's share), lifecycle left to `AircraftContactResolver`. `FlightInput.Boost`
-replaces the thrust lever and scales drag. Decode and ledger: [../org/flightModel.md](../org/flightModel.md).
+replaces the thrust lever and scales drag. `ThrustScale` multiplies thrust, below 1 only for a career sortie's damaged engine. Decode and ledger: [../org/flightModel.md](../org/flightModel.md).
 
 ## src/Flight/Airframe/StickRamp.cs
 The original's keyboard stick as an accumulator rather than an on/off flag: a held key ramps the
@@ -1721,8 +1721,7 @@ turning a calibre row into a weapon the loadout bind resolves and a twin pick in
 marker pair, and hanging each wing's own pylons outboard-first from that wing's bought count alone,
 every one carrying high explosive for the Ammo Selection layer to overwrite. `PaintFor` resolves the
 record's three colours and decals under the pattern `PatternName` reads off the engine's table; `ArmouredParts` and `DamageFor` put
-the bought armour on the damage zones by copy, leaving structure and unnamed zones alone. The decode
-is [../org/hangar.md](../org/hangar.md), "Into the mission".
+the bought armour on the damage zones by copy, leaving structure and unnamed zones alone. `LoadStockWeapons` seeds a record with an airframe's stock guns and wing pylon counts. Decode: [../org/hangar.md](../org/hangar.md), "Into the mission".
 
 ## src/Flight/Hangar/HangarEconomy.cs
 The hangar's decoded economy over a `CustomPlaneDef`: the airframe, gun, engine and stock-armour

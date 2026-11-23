@@ -588,7 +588,7 @@ the spawn streams. Read `AiFlightAssembler.cs` for the build it calls.
 
 ## src/Session/Roster/AiFlightAssembler.cs
 `FlightRoster`'s private AI assembly path: authored or fallback pilot skills and maneuvers, then the airframe, controller, livery,
-loadout (a spawn's fit through `Loadout.BindWingman` ahead of the AI def's `weapons`) and ordnance (`HangLoadout`, which a bot's militia fit shares), damage visuals, the positional engine and weapon voices that stand in for the own-ship `FlightAudio`, the
+loadout (a spawn's fit through `Loadout.BindWingman` ahead of the AI def's `weapons`; a career wingman's `AiSpawn.Build` adds its engine power, its guns and pylons under the fit, and the person's zoned damage ledger with its bought armour) and ordnance (`HangLoadout`, which a bot's militia fit shares), damage visuals, the positional engine and weapon voices that stand in for the own-ship `FlightAudio`, the
 optional crash runtime, then the node placed. The airframe (painted model, hulls, prop, wing-light and surface animators) is CLAIMED
 from `AiAirframePool.cs` where one is ready and built in place otherwise, over one shared `PlaneCollider` per airframe and one shared
 `PlanePainter` per airframe and livery (PERF-22). That runtime is OPENED rather than built wherever the caller supplied a queue, so the
@@ -698,8 +698,8 @@ take a per-ring gain (`EnhancedGain`, measured in `docs/org/weather.md`). Each p
 
 ## src/Session/Career/CareerState.cs
 One career's whole state: name, seed, day, ledger, planes, hold, shelf, board and the active
-contract. `New` takes the starting planes' builds from the caller, who makes them from the tunes'
-starting airframes and the stock loadouts, and wears each zone by the tunes' share. Every operation
+contract. `New` takes the starting planes' builds from the caller, who makes each with `Starter`
+from the tunes' starting airframes and the stock loadouts, and wears each zone by the tunes' share. Every operation
 that passes time goes through `AdvanceDays`, which refreshes the board daily and runs the payday
 weekly. `CompleteSortie` applies a `SortieResult` and closes the contract; `Repair` lends a gang with no plane fit to fly what its cash cannot cover. Nothing in flight reads it. The design is [../career-mode.md](../career-mode.md); persisted
 by `CareerStore`.
@@ -734,8 +734,9 @@ build's presses times five units, and the two wings stay independent. `QuoteRepa
 repair from the tunes and the hangar economy's part prices.
 
 ## src/Session/Career/Hold.cs
-The zeppelin's hold: gun rounds per calibre and kind (`AmmoLine`), rockets per `wep_*` id. A
-flight check loads from it and a debrief returns what was not fired. The ammunition vocabulary is
+The zeppelin's hold: gun rounds per calibre and kind (`AmmoLine`, which `OfWeapon` reads off a gun's
+`wep_30` to `wep_73` id), rockets per `wep_*` id. A flight check loads from it and a debrief returns
+what was not fired. The ammunition vocabulary is
 [../formats/loadouts.md](../formats/loadouts.md)'s.
 
 ## src/Session/Career/PortShelf.cs
@@ -797,13 +798,14 @@ crash, kills, and rounds and rockets fired. `SortieOutcome` is what `CareerState
 did with it: fee, bonus, stock drawn and planes wrecked, for the debrief.
 
 ## src/Session/Career/CareerDirector.cs
-The engine side of a career sortie, `GameSession`'s nullable director beside the Instant Action one.
-It resolves the launch's contract (`--career-seed=` or the menu's `CareerSortieSpec`) onto
-`Chapter`'s `IA1`, harvests the `SiteCatalogue` over the chapter's campaign missions and runs
-`MissionGenerator`. It then builds the spec: the start as the spawn list, escorting wingmen,
-enemies through `FlightRoster.SpawnAi` with the reserve inert, and targets as world-model copies
-placed by `GroundPlacer`, their flak adopted and woken. `Step` releases the reserve and marks
-objectives; `Ended` carries a `SortieEnding` to the Launcher. `CareerBriefing` writes the briefing.
+The engine side of a career sortie, `GameSession`'s nullable director beside the Instant Action one. It resolves the launch's contract (`--career-seed=` or the menu's `CareerSortieSpec`) onto
+`Chapter`'s `IA1`, harvests the `SiteCatalogue` and runs `MissionGenerator`, then builds the spec: the start, enemies through
+`FlightRoster.SpawnAi` with the reserve inert, and targets as world-model copies placed by `GroundPlacer`, their flak adopted and woken.
+Each `CareerSeatSpec` flies its gang plane: seat 0 the captain, the rest wingmen through `AiSpawn.Build`; a seed launch seats a fresh
+gang (`SeatFreshGang`). `Begin` puts the carried damage on. `Step` applies decision 14 (a zone a hit breaches damages its guns, whose
+rounds go to zero, and its engine, through `FlightController.ThrustScale`), releases the reserve and marks objectives. Every ending,
+a pause-menu `Quit` included, fills a `SortieResult` from the zone pools, the loads counted at `Begin`, crashes and kills by shooter id,
+logs it and raises `Ended` with a `SortieEnding` for the Launcher. `CareerBriefing` writes the briefing.
 
 ## src/Session/Career/CareerBriefing.cs
 A short campaign-style briefing from a `MissionSpec`: the job and threat, the area's distance and

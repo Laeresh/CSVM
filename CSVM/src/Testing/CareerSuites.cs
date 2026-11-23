@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Airframe;
+using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
 using CSVM.Launch;
 using CSVM.Mech3;
@@ -26,6 +27,9 @@ internal static class CareerSuites
 
     // How many strike seeds the land suite stands in the built world.
     private const ulong StrikeSurvey = 50;
+
+    // Rounds the strike's captain draws from one gun before the sortie ends.
+    private const int FiredBurst = 25;
 
     // Hawaii's camp building and AA gun, both placed world content with a chapter-scope def.
     private static readonly string[] Models = { "unit31", "aagun01" };
@@ -110,20 +114,26 @@ internal static class CareerSuites
 
     [Suite("career-sortie",
         "a --career-seed= session builds the generated sortie on C3/IA1 for a strike seed (70) and a patrol seed (3): "
-        + "the captain at the spec's start and heading, every specced enemy spawned with the reserve inert until its trigger, "
-        + "strike targets copied into the world with their flak adopted, awake and on the enemy team; the strike's every enemy "
-        + "and target downed ends it with the primary met, and the patrol's captain down ends it with the primary not met")]
+        + "the captain at the spec's start and heading, every seat in its fresh gang plane with its starting wear on the armour, "
+        + "every specced enemy spawned with the reserve inert until its trigger, strike targets copied into the world with their "
+        + "flak adopted, awake and on the enemy team; the strike's every enemy and target downed ends it with the primary met and "
+        + "a result carrying the captain's rounds fired and kill, the patrol's captain down ends it unmet with the captain crashed, "
+        + "and a pause-menu quit ends it unmet; a carried damaged gun and engine and a mid-sortie breach leave guns that cannot fire "
+        + "and an engine with a lower top speed, on gang planes only")]
     internal static void CareerSortie(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(CareerDirector.Chapter), $"{CareerDirector.Chapter}'s world");
         FlySortie(ctx, StrikeSeed, Win);
         FlySortie(ctx, PatrolSeed, CaptainDown);
+        FlySortie(ctx, PatrolSeed, BreakAndQuit, CarryDamagedGunAndEngine);
     }
 
-    private static void FlySortie(TestContext ctx, ulong seed, Action<TestContext, GameSession, CareerDirector, FlightController> ending)
+    private static void FlySortie(TestContext ctx, ulong seed, Action<TestContext, GameSession, CareerDirector, FlightController> ending,
+        Func<SessionSpec, SessionSpec>? seat = null)
     {
         var savedClock = GameClock.Current;
         var spec = SessionSpec.Parse(new[] { $"--career-seed={seed}", "--det", "--mute", "--no-pads" });
+        spec = seat?.Invoke(spec) ?? spec;
         var pane = new SubViewport { Size = new Vector2I(320, 180), OwnWorld3D = true, World3D = new World3D(), RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled };
         var camera = new Camera3D();
         var sun = new DirectionalLight3D();
@@ -166,6 +176,7 @@ internal static class CareerSuites
             ctx.Same(mission.Enemies.Count, career.Enemies.Count, $"every specced enemy spawned");
             ctx.Check(career.Enemies.All(e => e.Flight.Wave == EnemyWave.Reserve ? e.Aircraft.Inert : e.Aircraft.InPlay),
                 $"the first wave flies and the reserve stands inert ({career.Enemies.Count(e => e.Aircraft.Inert)} inert)");
+            CheckSeats(ctx, session, career, captain);
             ending(ctx, session, career, captain);
         }
         finally
@@ -205,14 +216,31 @@ internal static class CareerSuites
             Destroy(world, target);
         }
 
+        // The trigger's draw, as FireControl makes it: a burst out of the captain's first gun.
+        var gun = captain.Loadout?.FirableGuns.FirstOrDefault(g => g.Ammo >= FiredBurst);
+        if (gun != null)
+        {
+            gun.Ammo -= FiredBurst;
+        }
+
+        bool first = true;
         foreach (var (_, aircraft) in career.Enemies)
         {
-            aircraft.DebugForceCrash();
+            // The captain's shot credits the first; every other falls to no one.
+            aircraft.DebugForceCrash(first ? captain.PlayerIndex : null);
+            first = false;
         }
 
         career.Step(1f / 60f);
-        ctx.Check(career.Ending is { PrimaryMet: true, CaptainDown: false } end && end.Met.Count == career.Mission.Objectives.Count,
+        ctx.Check(career.Ending is { PrimaryMet: true, CaptainDown: false, Quit: false } end && end.Met.Count == career.Mission.Objectives.Count,
             $"every target and enemy down ends the sortie won: primary {career.Ending?.PrimaryMet}, {career.Ending?.Met.Count} of {career.Mission.Objectives.Count} objectives");
+        var result = career.Ending?.Result;
+        var report = result?.Planes.FirstOrDefault(p => p.Plane == 0);
+        int fired = report?.RoundsFired.Values.Sum() ?? 0;
+        ctx.Check(result is { PrimaryMet: true } && report is { Crashed: false, Kills: 1 } && gun != null && fired == FiredBurst,
+            $"the result pays the primary and the captain's plane reports {fired} round(s) fired of a {FiredBurst} burst and {report?.Kills} kill(s) ({string.Join(", ", report?.RoundsFired.Select(r => $"{r.Key}={r.Value}") ?? Array.Empty<string>())})");
+        ctx.Check(result?.Planes.Count == career.Gang.Count && result.Planes.Skip(1).All(p => !p.Crashed && p.Kills == 0),
+            $"every seated gang plane reports: {result?.Planes.Count} of {career.Gang.Count}");
     }
 
     // A patrol: the reserve waits for its delay, and the captain's loss ends the sortie unpaid.
@@ -224,9 +252,94 @@ internal static class CareerSuites
         ctx.Check(career.ReserveReleased && career.Enemies.Where(e => e.Flight.Wave == EnemyWave.Reserve).All(e => e.Aircraft.InPlay),
             $"after {career.Mission.ReserveDelaySeconds} s the reserve is released");
         captain.DebugForceCrash();
-        ctx.Check(career.Ending is { PrimaryMet: false, CaptainDown: true },
+        ctx.Check(career.Ending is { PrimaryMet: false, CaptainDown: true, Result.PrimaryMet: false },
             $"the captain down ends the sortie with the primary not met: {career.Ending}");
+        ctx.Check(career.Ending?.Result.Planes.FirstOrDefault(p => p.Plane == 0) is { Crashed: true },
+            $"the result reports the captain's plane crashed, to come back a wreck");
     }
+
+    // A fresh gang whose wingman carries a damaged gun and engine from an earlier sortie.
+    private static SessionSpec CarryDamagedGunAndEngine(SessionSpec spec)
+    {
+        var seated = CareerDirector.SeatFreshGang(spec, () => StockLoadouts.Load());
+        var sortie = seated.CareerSortie!.Value;
+        var seats = sortie.Seats!.ToList();
+        int slot = Array.FindIndex(seats[1].Build.Guns, g => !g.IsEmpty);
+        seats[1] = seats[1] with { DamagedParts = (int)(PlaneInstance.GunPart(slot) | PlaneParts.Engine) };
+        return seated.WithCareerSortie(sortie with { Seats = seats });
+    }
+
+    // Decision 14: the wingman's carried parts, then every zone of the captain's breached. A
+    // pause-menu quit then fails the sortie and still reports what was damaged.
+    private static void BreakAndQuit(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        float tune = CareerTunes.Default.DamagedEngineThrust;
+        if (career.Gang.Count < 2 || captain.Damage is not { } damage || captain.Stats is not { } stats)
+        {
+            ctx.Check(false, $"a wingman and the captain's damage ledger to break ({career.Gang.Count} gang planes)");
+            return;
+        }
+
+        var (seat, wingman) = career.Gang[1];
+        int slot = System.Numerics.BitOperations.TrailingZeroCount(seat.DamagedParts & 15) + 1;
+        var guns = wingman.Loadout?.FirableGuns.ToList() ?? new();
+        ctx.Check(guns.Any(g => g.Slot == slot) && guns.All(g => g.Slot == slot ? !g.Armed(wingman.InfiniteAmmo) : g.Ammo > 0)
+                && Mathf.IsEqualApprox(wingman.ThrustScale, tune),
+            $"the wingman's carried damaged gun (slot {slot}) cannot fire, its others can, and its engine runs at {wingman.ThrustScale:0.00} thrust");
+
+        float whole = FlightModel.LevelTopSpeed(stats, aiForcePath: false);
+        ctx.Check(Mathf.IsEqualApprox(captain.ThrustScale, 1f), $"the captain's whole engine runs at full thrust");
+        foreach (var zone in damage.Zones.ToList())
+        {
+            // Strip the armour, then one point of structure: a breach that kills nothing.
+            damage.Apply(zone.Def.Name, 0f, zone.Armor);
+            damage.Apply(zone.Def.Name, 1f, 0f);
+        }
+
+        career.Step(1f / 60f);
+        var captainGuns = captain.Loadout?.FirableGuns.ToList() ?? new();
+        ctx.Check(captainGuns.Count > 0 && captainGuns.All(g => !g.Armed(captain.InfiniteAmmo)),
+            $"every breached zone's guns are damaged and none of the captain's {captainGuns.Count} guns can fire");
+        float slowed = FlightModel.LevelTopSpeed(stats, aiForcePath: false, captain.ThrustScale);
+        ctx.Check(Mathf.IsEqualApprox(captain.ThrustScale, tune) && slowed < whole,
+            $"the captain's damaged engine flies a lower top speed: {whole:0.0} to {slowed:0.0} m/s ({(1f - (slowed / whole)) * 100f:0.0} % lost) at {tune:0.00} thrust");
+        ctx.Note($"decision 14: a {(1f - tune) * 100f:0} % thrust loss costs the captain's {stats.NodeName} {(1f - (slowed / whole)) * 100f:0.0} % of its level top speed");
+        ctx.Check(career.Enemies.All(e => Mathf.IsEqualApprox(e.Aircraft.ThrustScale, 1f)),
+            $"no enemy's engine loses thrust: the rule is the gang's alone");
+
+        session.LeaveFlight();
+        var end = career.Ending;
+        var report = end?.Result.Planes.FirstOrDefault(p => p.Plane == 0);
+        var wingReport = end?.Result.Planes.FirstOrDefault(p => p.Plane == seat.Plane);
+        ctx.Check(end is { Quit: true, PrimaryMet: false, CaptainDown: false, Result: { PrimaryMet: false, SecondariesMet: 0 } },
+            $"a pause-menu quit ends the sortie a failure: {end}");
+        ctx.Check(report is { Crashed: false } && report.PartsHit.HasFlag(PlaneParts.Engine) && report.ZoneDamage.Sum() > 0,
+            $"the quit still reports the captain's damage: parts {report?.PartsHit}, armour lost {string.Join("/", report?.ZoneDamage ?? Array.Empty<int>())}");
+        ctx.Check(wingReport is { PartsHit: PlaneParts.None },
+            $"the wingman's carried parts are not reported as hit this sortie ({wingReport?.PartsHit})");
+    }
+
+    // Each seat flies its gang plane, its armour short by the seat's carried zone damage.
+    private static void CheckSeats(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var seats = session.Spec.CareerSortie?.Seats ?? Array.Empty<CareerSeatSpec>();
+        ctx.Check(seats.Count == CareerTunes.Default.StartingAirframes.Count && career.Gang.Count == 1 + career.Mission.WingmanSeats
+                && career.Gang.Count == seats.Count && career.Gang[0].Aircraft == captain,
+            $"the fresh gang's {seats.Count} planes are seated, the captain first ({career.Gang.Count} flying, {career.Mission.WingmanSeats} wingmen)");
+        foreach (var (seat, aircraft) in career.Gang)
+        {
+            string node = StockAirframes.Node(seat.Build.Airframe);
+            var zones = aircraft.Damage?.Zones.Where(z => CustomPlaneBuild.UnitsFor(seat.Build, z.Def.Name) != null).ToList() ?? new();
+            bool worn = zones.Count == 4 && zones.All(z =>
+                Mathf.IsEqualApprox(z.Def.MaxArmor, CustomPlaneBuild.UnitsFor(seat.Build, z.Def.Name)!.Value * CustomPlaneBuild.ArmourUnitScale)
+                && Mathf.IsEqualApprox(z.Armor, z.Def.MaxArmor - Carried(seat, z.Def.Name)));
+            ctx.Check(aircraft.Stats?.NodeName == node && worn && seats.Sum(s => s.ZoneDamage.Sum()) > 0,
+                $"gang plane {seat.Plane} flies {aircraft.Stats?.NodeName} ({node} wanted) with its bought armour less the carried wear: {string.Join(", ", zones.Select(z => $"{z.Def.Name} {z.Armor:0}/{z.Def.MaxArmor:0}"))}");
+        }
+    }
+
+    private static int Carried(CareerSeatSpec seat, string zone) =>
+        seat.ZoneDamage[Array.IndexOf(new[] { "nose", "tail", "leftwing", "rightwing" }, zone)];
 
     // The live enemy objective sites the captain's own objective feed offers this frame.
     private static int OfferedTargets(FlightController captain)

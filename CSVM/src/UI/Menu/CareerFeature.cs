@@ -69,7 +69,8 @@ public sealed class CareerFeature : IMenuFeature
         }
 
         var tunes = CareerTunes.Default;
-        var starters = tunes.StartingAirframes.Select((airframe, i) => Starter(airframe, i));
+        var starters = tunes.StartingAirframes.Select((airframe, i) =>
+            CareerState.Starter(airframe, i, _stock()?.ForModel(StockAirframes.Node(airframe))));
         Current = CareerState.New(name.Trim(), _newSeed(), starters, tunes);
         Save();
         return true;
@@ -157,26 +158,5 @@ public sealed class CareerFeature : IMenuFeature
             action(Current);
             Save();
         }
-    }
-
-    // A starting plane: the airframe's stock armour spread evenly over its zones and the middle
-    // engine. Its guns and name come from the stock loadouts where they answer.
-    private CustomPlaneDef Starter(int airframe, int index)
-    {
-        int presses = HangarEconomy.StockArmourUnits[airframe] / HangarEconomy.ArmourUnitsPerStep / 4;
-        var fit = _stock()?.ForModel(StockAirframes.Node(airframe));
-        string type = fit is { Display.Length: > 0 } ? fit.Display : "Plane";
-        var def = new CustomPlaneDef
-        {
-            Name = FormattableString.Invariant($"{type} {index + 1}"),
-            Airframe = airframe,
-            Engine = 1,
-            ArmourNose = presses,
-            ArmourTail = presses,
-            ArmourLeftWing = presses,
-            ArmourRightWing = presses,
-        };
-        HangarFeature.LoadStockWeapons(def, fit);
-        return def;
     }
 }

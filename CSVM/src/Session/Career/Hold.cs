@@ -14,7 +14,22 @@ public enum AmmoKind
 }
 
 /// <summary>One stock line of gun ammunition: a calibre id (0 for .30 through 4 for .70) and a kind.</summary>
-public readonly record struct AmmoLine(int Calibre, AmmoKind Kind);
+public readonly record struct AmmoLine(int Calibre, AmmoKind Kind)
+{
+    /// <summary>The line a gun weapon id fires: <c>wep_30</c> to <c>wep_73</c> hold each calibre's
+    /// four kinds as consecutive ids (<c>docs/formats/loadouts.md</c>). Null for any other id.</summary>
+    public static AmmoLine? OfWeapon(string weaponId)
+    {
+        if (!weaponId.StartsWith("wep_", StringComparison.Ordinal)
+            || !int.TryParse(weaponId.AsSpan(4), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n)
+            || n < 30 || n > 73 || n % 10 > 3)
+        {
+            return null;
+        }
+
+        return new AmmoLine((n / 10) - 3, (AmmoKind)(n % 10));
+    }
+}
 
 /// <summary>
 /// The zeppelin's hold: gun rounds counted per calibre and kind, and rockets counted per
