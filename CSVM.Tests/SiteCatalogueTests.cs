@@ -67,6 +67,37 @@ public class SiteCatalogueTests
         Assert.Equal(2, catalogue.Routes.Count);
     }
 
+    /// <summary>What each chapter yields from the install, over its campaign missions: routes,
+    /// ground candidates, mission starts and zeppelin starts. The phase 1 chapter is chosen on it.</summary>
+    [ExtractedDataFact]
+    public void Harvest_OfEachChapterOverItsCampaignMissions()
+    {
+        var missions = CampaignSequence.Load(TestZrdr.Root);
+        var census = missions
+            .GroupBy(m => m.ChapterFolder.ToUpperInvariant())
+            .OrderBy(g => g.Key, System.StringComparer.Ordinal)
+            .Select(g =>
+            {
+                var c = SiteCatalogue.Harvest(TestZrdr.Chapter(g.Key), g.Select(m => TestZrdr.Mission(g.Key, m.MissionFolder.ToUpperInvariant())));
+                return $"{g.Key}: {g.Count()} missions, {c.Routes.Count} routes, {c.GroundCandidates.Count} ground, {c.Spawns.Count} starts, {c.Zeppelins.Count} zeppelins";
+            })
+            .ToList();
+
+        Assert.Equal(
+            new[]
+            {
+                "C1: 3 missions, 24 routes, 131 ground, 3 starts, 2 zeppelins",
+                "C1B: 1 missions, 19 routes, 100 ground, 1 starts, 2 zeppelins",
+                "C1C: 1 missions, 10 routes, 102 ground, 1 starts, 3 zeppelins",
+                "C2: 4 missions, 21 routes, 107 ground, 4 starts, 3 zeppelins",
+                "C2B: 1 missions, 8 routes, 98 ground, 1 starts, 2 zeppelins",
+                "C3: 5 missions, 16 routes, 122 ground, 5 starts, 6 zeppelins",
+                "C4: 5 missions, 17 routes, 135 ground, 5 starts, 7 zeppelins",
+                "C5: 4 missions, 26 routes, 194 ground, 4 starts, 9 zeppelins",
+            },
+            census);
+    }
+
     [Fact]
     public void Harvest_OfEmptyScopesIsEmpty()
     {

@@ -36,6 +36,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     /// <summary>The scrapbook page every career screen is drawn on.</summary>
     public const string Background = "SB_BackGround.jpg";
 
+    /// <summary>The <c>--menu=</c> aid value of the career screens (<see cref="Pose"/>).</summary>
+    public const string Aid = "career";
+
     private const int ListedGangs = 8;
     private const int ListedEntries = 14;
     private const float FallbackPlaqueWidth = 162f;
@@ -60,6 +63,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private static readonly float BodyFont = ChromeType.Size(ChromeSize.Body);
     private static readonly float SmallFont = ChromeType.Size(ChromeSize.Caption);
     private static readonly BoardTint Black = new(0, 0, 0);
+
+    // The aid's gangs, the first the one its pages open.
+    private static readonly string[] AidGangs = { "Sample Gang", "Second Gang" };
 
     private readonly CareerFeature _career;
     private readonly IOriginalScreenHost _host;
@@ -88,12 +94,63 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     internal bool CapturingText =>
         _host.Screen == OriginalScreen.CareerRoster && !_host.DialogOpen && _host.FocusedKey == NameKey;
 
+    /// <summary>Whether <paramref name="aid"/> is a <c>--menu=career[:page]</c> value, whose career
+    /// store must be a scratch one.</summary>
+    public static bool IsAid(string? aid) => aid == Aid || (aid?.StartsWith(Aid + ":", StringComparison.Ordinal) ?? false);
+
     /// <summary>Opens the gang roster, the career's door from the main menu.</summary>
     public void Open()
     {
         _career.Close();
         _draft = string.Empty;
         _host.Open(OriginalScreen.CareerRoster);
+    }
+
+    /// <summary>Poses the <c>--menu=career[:page]</c> aid on the launcher's scratch store. The roster
+    /// shows two gangs and a typed name. The other pages open the first gang: its bridge with a
+    /// contract taken, its hangar with a plane damaged, its ledger past payday.</summary>
+    public bool Pose(string aid)
+    {
+        if (!IsAid(aid))
+        {
+            return false;
+        }
+
+        string page = aid.Length > Aid.Length ? aid[(Aid.Length + 1)..] : "roster";
+        if (_career.Careers.Count == 0)
+        {
+            _career.Start(AidGangs[1]);
+            _career.Start(AidGangs[0]);
+        }
+
+        _career.Open(AidGangs[0]);
+        var state = _career.Current!;
+        switch (page)
+        {
+            case "bridge":
+                state.Accept(state.Board.Offers[0].Id);
+                _host.Open(OriginalScreen.CareerBridge);
+                break;
+            case "contracts":
+                _host.Open(OriginalScreen.CareerContracts);
+                break;
+            case "hangar":
+                state.Planes[0].Damage(ArmourZone.Nose, 3);
+                state.Planes[0].DamagedParts = PlaneInstance.GunPart(0);
+                _host.Open(OriginalScreen.CareerHangar);
+                break;
+            case "ledger":
+                state.AdvanceDays(CareerTunes.DaysPerWeek + 1);
+
+                _host.Open(OriginalScreen.CareerLedger);
+                break;
+            default:
+                Open();
+                _draft = "New Gang";
+                break;
+        }
+
+        return true;
     }
 
     /// <inheritdoc/>
@@ -130,7 +187,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case OriginalScreen.CareerContracts when state != null:
                 for (int i = 0; i < state.Board.Offers.Count; i++)
                 {
-                    rows.Add(ListRow(OfferRowPrefix, i, OfferText(state.Board.Offers[i]), LeftX, BodyTop + (i * LinePitch * 2f),
+                    rows.Add(ListRow(OfferRowPrefix, i, OfferHead(state.Board.Offers[i]), LeftX, BodyTop + (i * LinePitch * 2f),
                         state.ActiveContract == null));
                 }
 
@@ -323,27 +380,35 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         return true;
     }
 
-    private static string Money(int amount) => string.Format(CultureInfo.InvariantCulture, "${0:N0}", amount);
+    private static string Money(int amount) =>
+        string.Format(CultureInfo.InvariantCulture, amount < 0 ? "-${0:N0}" : "${0:N0}", Math.Abs((long)amount));
 
-    private static string OfferText(Contract c) => string.Format(
-        CultureInfo.InvariantCulture,
-        "{0} {1}  {2}  {3}, until day {4}",
-        c.Job == JobType.Patrol ? "PATROL" : "STRIKE",
-        new string('*', c.Threat),
-        Money(c.Fee),
-        c.Employer,
-        c.ExpiresOn);
+    // A ledger category as words: DebtPayment reads "Debt payment".
+    private static string Words(LedgerCategory category) => string.Concat(category.ToString()
+        .Select((c, i) => i > 0 && char.IsUpper(c) ? " " + char.ToLowerInvariant(c) : c.ToString()));
 
-    private static string PlaneText(PlaneInstance plane, CareerTunes tunes)
+    // An offer in two lines, the job and fee then its terms, so neither crosses the book's gutter.
+    private static string OfferHead(Contract c) => string.Format(
+        CultureInfo.InvariantCulture, "{0} {1}  {2}", c.Job == JobType.Patrol ? "PATROL" : "STRIKE", new string('*', c.Threat), Money(c.Fee));
+
+    private static string OfferTerms(Contract c) =>
+        string.Format(CultureInfo.InvariantCulture, "{0}, until day {1}", c.Employer, c.ExpiresOn);
+
+    private static string OfferText(Contract c) => OfferHead(c) + "  " + OfferTerms(c);
+
+    // A plane's state in two lines, its armour and parts then the repair quote.
+    private static (string State, string Repair) PlaneText(PlaneInstance plane, CareerTunes tunes)
     {
         int armour = Enum.GetValues<ArmourZone>().Sum(plane.ZoneArmour);
         int capacity = Enum.GetValues<ArmourZone>().Sum(plane.ZoneCapacity);
         var quote = plane.QuoteRepair(tunes);
-        string parts = plane.DamagedParts == PlaneParts.None ? "guns and engine sound" : "damaged: " + plane.DamagedParts;
+        string parts = plane.DamagedParts == PlaneParts.None
+            ? "guns and engine sound"
+            : "damaged: " + plane.DamagedParts.ToString().Replace("Gun", "gun ", StringComparison.Ordinal).Replace("Engine", "engine", StringComparison.Ordinal);
         string repair = quote.IsNothing
             ? "nothing to repair"
             : string.Format(CultureInfo.InvariantCulture, "repair {0}, {1} day(s)", Money(quote.Cost), quote.Days);
-        return string.Format(CultureInfo.InvariantCulture, "armour {0}/{1}, {2}; {3}", armour, capacity, parts, repair);
+        return (string.Format(CultureInfo.InvariantCulture, "armour {0}/{1}, {2}", armour, capacity, parts), repair);
     }
 
     private static void Line(BoardLayers layers, string text, float x, float y, float size, BoardInk ink, bool bold = false) =>
@@ -374,9 +439,14 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             "Cash " + Money(state.Ledger.Cash),
             "Debt " + Money(state.Ledger.Debt),
             string.Format(CultureInfo.InvariantCulture, "Next payday: day {0}", state.NextPayday),
-            state.ActiveContract is { } active ? "Contract: " + OfferText(active) : "No contract taken",
-            string.Empty,
+            state.ActiveContract is { } active ? "Contract: " + OfferHead(active) : "No contract taken",
         };
+        if (state.ActiveContract is { } terms)
+        {
+            lines.Add(OfferTerms(terms));
+        }
+
+        lines.Add(string.Empty);
         lines.AddRange(state.Planes.Select(p => p.Build.Name + (p.CanFly ? (p.NeedsRepair ? ", damaged" : ", ready") : ", grounded")));
         for (int i = 0; i < lines.Count; i++)
         {
@@ -389,6 +459,11 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private void ComposeContracts(CareerState state, BoardLayers layers)
     {
         Line(layers, "CONTRACT BOARD", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
+        for (int i = 0; i < state.Board.Offers.Count; i++)
+        {
+            Line(layers, OfferTerms(state.Board.Offers[i]), LeftX, BodyTop + (i * LinePitch * 2f) + LinePitch, SmallFont, BoardInk.Detail);
+        }
+
         Line(layers, "THE JOB", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
         string job = state.ActiveContract is { } active ? OfferText(active) : "Take a job from the board.";
         Line(layers, job, RightX, BodyTop, SmallFont, BoardInk.Row);
@@ -403,7 +478,10 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         Line(layers, "THE HANGAR", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
         for (int i = 0; i < state.Planes.Count; i++)
         {
-            Line(layers, PlaneText(state.Planes[i], state.Tunes), LeftX, BodyTop + (i * LinePitch * 3f) + LinePitch, SmallFont, BoardInk.Detail);
+            var (planeState, repair) = PlaneText(state.Planes[i], state.Tunes);
+            float y = BodyTop + (i * LinePitch * 3f) + LinePitch;
+            Line(layers, planeState, LeftX, y, SmallFont, BoardInk.Detail);
+            Line(layers, repair, LeftX, y + (LinePitch * 0.8f), SmallFont, BoardInk.Detail);
         }
 
         Line(layers, "THE HOLD", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
@@ -427,7 +505,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         {
             var e = recent[i];
             string amount = e.Cash != 0 ? Money(e.Cash) : "debt " + Money(e.Debt);
-            Line(layers, string.Format(CultureInfo.InvariantCulture, "day {0}  {1}  {2}", e.Day, e.Category, amount),
+            Line(layers, string.Format(CultureInfo.InvariantCulture, "day {0}  {1}  {2}", e.Day, Words(e.Category), amount),
                 LeftX, BodyTop + (i * LinePitch * 0.8f), SmallFont, BoardInk.Row);
         }
 
