@@ -77,6 +77,7 @@ first bind; the design doc holds the rest.
 | 33 | The strategic map's art, phase 3 | **An SVG traced from the public-domain nations map** on Wikimedia Commons (`File:Crimson_skies_map.png`, released by its author Zaku Two), source and release recorded in the file |
 | 34 | The career briefing, phase 1 | **The original briefing page over the chapter's map art**, with the generated text and the targets marked; no reveal script, since a generated sortie has none |
 | 35 | The career debrief | **The original debrief spread** (title, objectives, kills, hit ratio) with the career's lines on the right page: fee, bonus, rounds and rockets used, damage per plane, the repair quote |
+| 36 | A hold short of a specialist round | **A full load or nothing**: a gun carries a specialist round only when the hold covers its whole load, else a full load of slug; a rocket kind only for a full rack. Never a partial or mixed load |
 
 ## ⚠ Read this before implementing anything
 
