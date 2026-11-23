@@ -388,7 +388,9 @@ specific assertions: budget spent within a margin, every required role filled, s
 
 **Decided (the prefabs).** Every Hawaii model fit for a target (the AA guns `aagun*`, the camp buildings `unit*` and `u_camp*`, the trucks) is placed world content, not a library root (`SiteCatalogueTests` pins it), so `SurfaceVehicleRuntime.Spawn`'s path refuses them. The user chose to **copy** them at the placer's spots, leaving the world as the original built it, over moving existing ones or striking only the world's own. Hawaii has no destructible fuel tank (its spare `fueltank` has no damage definition, and C1's tanks are another chapter's), so the user dropped `fuel_depot` for phase 1: strikes place supply dumps under flak. In the long run the generated worlds need a remake-owned set of placeable models that is not chapter-specific (the user's direction); the prefab ids stay the seam, so that set replaces the copies without touching the generator or the placer.
 
-**Still open.** The engine half: a copy of a placed model built with `SceneBuilder.BuildSubtree` and indexed through `AnimRuntime.IndexSpawnedCopy` must get its own damage pool and death sequence without touching the original, and a copied AA gun must become a live turret (`TurretController.BuildEmplacements` builds per site once, at session start). Which `unit*` models read as a supply dump. The tunes judged in a real world.
+**Verified (the copy).** The `career-target-copy` suite copies the camp building `unit31` and the AA gun `aagun01` with `SceneBuilder.BuildSubtree`, adds each to the world and indexes it through `AnimRuntime.IndexSpawnedCopy`, the surface-vehicle spawn's path. Each copy gets its own damage pool at its definition's health (60 and 30 HP), dies through its own death sequence to its destroyed pose, and leaves the original's pool at full health and its healthy pose untouched.
+
+**Still open.** A copied AA gun must become a live turret: `TurretController.BuildEmplacements` builds one controller per site, once, at session start. Which `unit*` models read as a supply dump. The tunes judged in a real world.
 
 **Original approach (kept for reference).**
 
