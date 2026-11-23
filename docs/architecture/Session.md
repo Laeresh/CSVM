@@ -797,6 +797,15 @@ primary was met, how many secondaries, and per gang plane the armour lost per zo
 crash, kills, and rounds and rockets fired. `SortieOutcome` is what `CareerState.CompleteSortie`
 did with it: fee, bonus, stock drawn and planes wrecked, for the debrief.
 
+## src/Session/Career/SortieOrder.cs
+What the career's flight check hands the launch, plain data: the contract and, per seat, the gang
+plane and a load per gun group and pylon. `Create` is the only way to build one and refuses a
+grounded or repeated plane, more than four seats and no contract. A specialist round or rocket
+loads only as a full load (a gun's cluster size, halved on a single mount; a pylon's rack) that the
+hold still covers after the seats before it (decision 36); slug is free (decision 28). Making an
+order draws nothing from the hold: `CompleteSortie` takes what was fired. `SeatOrder.Fit` reads a
+seat's loads as the `LoadoutChoice` a launch seat carries, an empty cell an explicit empty mount.
+
 ## src/Session/Career/CareerDirector.cs
 The engine side of a career sortie, `GameSession`'s nullable director beside the Instant Action one. It resolves the launch's contract (`--career-seed=` or the menu's `CareerSortieSpec`) onto
 `Chapter`'s `IA1`, harvests the `SiteCatalogue` and runs `MissionGenerator`, then builds the spec: the start, enemies through
@@ -810,4 +819,4 @@ logs it and raises `Ended` with a `SortieEnding` for the Launcher. `CareerBriefi
 ## src/Session/Career/CareerBriefing.cs
 A short campaign-style briefing from a `MissionSpec`: the job and threat, the area's distance and
 compass bearing from the start, each wave's size and what releases the reserve, the targets and
-their flak, and the objectives. Engine-free; the session logs it, and the flight check will show it.
+their flak, and the objectives. Engine-free; the session logs it, and the career briefing page shows it.

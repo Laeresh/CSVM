@@ -495,6 +495,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Campaign/CampaignBriefingPage.cs`, the mission briefing: the revealed map, the parchment objectives note, the narration a shell plays, and the three buttons.
 - `src/UI/Campaign/CampaignFlightCheckPage.cs`, the FLIGHT CHECK screen: each crew slot's plane, guns and rockets, the ammo and plane doors, and FLY MISSION.
 - `src/UI/Campaign/CampaignAmmoPage.cs`, the AMMO SELECTION screen: four gun-group and eight pylon drop-downs over a working copy, written only by ACCEPT LOADOUT.
+- `src/UI/Campaign/CareerSortiePages.cs`, a career contract's briefing, flight check and ammo selection on the campaign boards, over one `CareerSortieDraft`.
 - `src/UI/Campaign/CampaignPlaneSelectionPage.cs`, the PLANE SELECTION screen: a drop-down, silhouette, ratings and weapon lists per slot, EXPORT, and its refusal.
 - `src/UI/Campaign/CampaignPreviousMissionsPage.cs`, the scrapbook's contents list, the career row then one row per mission below the campaign's position, plus the results page a mission's records compute.
 - `src/UI/Campaign/CampaignScrapbookPage.cs`, the scrapbook itself: the browsed spread's scraps, the results card with its tabs and stamps, and the page arrows.
@@ -975,6 +976,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/GroundPlacer.cs`, stands a spec's ground targets on the built world through `IGroundProbe`: land, slope, clearance and spacing, searched outward or dropped.
 - `src/Session/Career/WorldGroundProbe.cs`, the placer's probe over a built world: rays down, water by surface id, ground by the build's terrain sheets, anything else occupying.
 - `src/Session/Career/SortieResult.cs`, what a flown sortie hands back (objectives met, per-plane damage, crashes, kills, stock fired) and the outcome the debrief shows.
+- `src/Session/Career/SortieOrder.cs`, what the flight check hands the launch: the contract and each seat's plane and full loads, checked against the hold.
 - `src/Session/Career/CareerDirector.cs`, the session's career sortie: generates the spec from the launch's contract and builds its start, wingmen, enemy waves, copied targets, objectives and ending.
 - `src/Session/Career/CareerBriefing.cs`, a campaign-style briefing written from a `MissionSpec`: job, bearing, waves, targets, objectives.
 - `src/Session/Career/CareerLandSites.cs`, the committed per-chapter list of land ground candidates that keeps a generated strike off the sea.

@@ -118,6 +118,16 @@ book's sepia. Each names its own `LAYOUT.CSV` script and reads geometry through 
 a page holds rows, detail text and its own refusals and nothing about pixels. The chrome:
 [../org/campaign-board.md](../org/campaign-board.md) and [../org/debrief.md](../org/debrief.md); the scripts: [../formats/campaign-screens.md](../formats/campaign-screens.md).
 
+## src/UI/Campaign/CareerSortiePages.cs
+A career contract's briefing, flight check and ammo selection: `ICampaignPage`s that
+`CampaignBoards.For` draws with the campaign chrome, over one `CareerSortieDraft` (the campaign's
+pages are bound to a profile). `CareerSortieDraft.Open` generates the `MissionSpec` from the
+chapter's mission readers and the land file, with no world. The briefing pins each mark through the
+pause screen's world window (`EscapeMap`) moved onto the whole sheet, the crop's corner at the origin
+(`CareerBriefingMapTests`); of the chapter's sheets it draws the one holding most marks. Ammo
+selection greys what `SortieOrder.Create` refuses. Decisions and limits:
+[../PLAN-career-loop.md](../PLAN-career-loop.md) C23.
+
 ## src/UI/Campaign/CampaignCombo.cs
 A campaign screen's drop-down field (`PS_D_PILOTPLANE`, `OL_D_AMMO0`): the authored rectangle, the
 row height and visible row count the list opens at, the window that scrolls when the cursor leaves
@@ -1848,6 +1858,6 @@ The career's screens in the Original presentation, remake-only and drawn on the 
 `OriginalJoinBoard` is: the gang roster with the new-gang name box, the bridge (the career's hub),
 the contract board, the hangar's repairs with the hold, the port's ammunition shelf, and the ledger.
 Reached by the CAREER door under the join board's on the main menu, present only over a
-`CareerFeature`. Every action goes through `CareerFeature`; FLY stands disabled until the career
-sortie launch exists. `Pose` stands the `--menu=career[:page]` aid, over the scratch store
-`Launch/ProcessMenu` gives the feature when that aid is asked for.
+`CareerFeature`. FLY on a taken contract opens the sortie's three boards
+(`UI/Campaign/CareerSortiePages.cs`), whose last FLY MISSION leaves with a `CareerSortieExit`
+carrying the `SortieOrder`. `Pose` stands the `--menu=career[:page]` aid over a scratch store.

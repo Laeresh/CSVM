@@ -158,6 +158,15 @@ public enum OriginalScreen
 
     /// <summary>The career's port: the ammunition shelf and the hold.</summary>
     CareerPort,
+
+    /// <summary>The career sortie's briefing, the original briefing page over the chapter's map.</summary>
+    CareerBriefing,
+
+    /// <summary>The career sortie's flight check, the original <c>[@FlightCheck@]</c> board.</summary>
+    CareerFlightCheck,
+
+    /// <summary>The career sortie's ammo selection, the original <c>[@OrdinanceLayout@]</c> board.</summary>
+    CareerAmmo,
 }
 
 /// <summary>How a row draws and reacts.</summary>
@@ -490,7 +499,9 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         Connection = new OriginalConnectionScreen(
             () => _net, this, dataRoot, Lobby.OpenHost, (hosting, then, password) => AskNetInfo(hosting, then, asksPassword: password));
         LocalLobby = new OriginalLocalLobby(this, Lobby, _setup, _free, _chapters, _flightDevices, _stock ?? (() => null), BeginLocalSeatWalk);
-        Career = career != null ? new OriginalCareerScreen(career, layout, this) : null;
+        Career = career != null
+            ? new OriginalCareerScreen(career, layout, this, () => _setup.Seats.Count > 0 ? _flightDevices(_setup.Seats[0]) : Array.Empty<int>())
+            : null;
         var modules = new List<IOriginalScreenModule> { InstantAction, Options, Campaign };
         if (Hangar != null)
         {
@@ -657,7 +668,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     /// the presentation picks the board's palette by. The campaign's own screens answer for
     /// themselves and the remake-only per-seat aircraft screen wears the plane-selection board.</summary>
     public CampaignScreen? CampaignPage =>
-        Campaign.Board ?? (_screen == OriginalScreen.SeatPlane ? CampaignScreen.PlaneSelection : null);
+        Campaign.Board ?? Career?.Board ?? (_screen == OriginalScreen.SeatPlane ? CampaignScreen.PlaneSelection : null);
 
     /// <summary>The list whose thumb the pointer is dragging, or null.</summary>
     public string? Dragging => _drag?.Key;
@@ -687,7 +698,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     private CampaignCombo? CurrentCombo =>
         _screen == OriginalScreen.SeatPlane
             ? (_seatPage?.List is { Open: true } list ? list : null)
-            : Campaign.OpenCombo;
+            : Campaign.OpenCombo ?? Career?.OpenCombo;
 
     /// <summary>Opens the hangar from the screen showing, wallet-free from Instant Action's and the
     /// games list's Build Custom Plane and over <paramref name="wallet"/> from the cabin's

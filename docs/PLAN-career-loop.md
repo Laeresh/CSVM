@@ -161,7 +161,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 21. ◐ Career start, save slots and the main menu entry
 22. ◐ The bridge, contract board and ledger pages
-23. ☐ Flight check and briefing over the career, loading from the hold
+23. ◐ Flight check and briefing over the career, loading from the hold
 24. ◐ Debrief, the bill and the hangar's repair
 25. ◐ The economy simulation and the first tune pass
 
@@ -532,7 +532,15 @@ reuses the campaign board's parchment and plaques where it fits.>
 
 **⚠ Traps.** <TODO>
 
-## C23 ☐ Flight check and briefing over the career, loading from the hold
+## C23 ◐ Flight check and briefing over the career, loading from the hold
+
+**Landed (the menu half).** FLY on the contract board is live once a contract is taken and a plane can fly. It opens three pages in `OriginalCareerScreen`, drawn by `CampaignBoards` with the original briefing, flight check and ammo selection chrome (`UI/Campaign/CareerSortiePages.cs`). The campaign's own pages are bound to a profile, so these are new `ICampaignPage`s on the same boards. The menu generates the sortie as the session does: it harvests C3's sites from the campaign missions' readers (no world), filters them through the committed land file and calls `MissionGenerator`. The briefing (decision 34) draws a C3 map sheet whole, `CareerBriefing`'s text on the parchment, a numbered pin on each strike target or each of a patrol's first wave, and the ownship icon on the start, in their final state. Pins go through the pause screen's decoded world window for that sheet (`docs/org/pause-screen.md`), moved so the crop's corner stands at the origin; every C3 dialog's pause flags land within a pixel of its briefing flags under that move. Of C3's two sheets the one showing the most marks is drawn. The flight check seats each fit plane (two crews, the page's own) and CHANGE PLANE swaps them (decision 19). Ammo selection loads from the hold: slug is always offered and free (decision 28); a specialist round or rocket is greyed unless the hold covers its full load after the seats before it (decision 36). The last FLY MISSION builds a `SortieOrder` (`Session/Career/SortieOrder.cs`: the contract, and per seat the plane index and a `GunLoad` per gun group and `RocketLoad` per pylon) and leaves with it on `CareerSortieExit.Order`. Nothing is drawn from the hold at FLY: the debrief takes what was fired (B15). `--menu=career:briefing`, `:flightcheck` and `:ammo` shoot the pages.
+
+**Verified.** `SortieOrderTests` (slug free from an empty hold, a specialist refused one round short of a full load, two seats never claiming past the hold, a rocket only as a full rack on a pylon the plane has, grounded, repeated or five seats and no contract refused, an unknown weapon never covered). `CareerBriefingMapTests` on the install (each C3 pause flag within a pixel of its briefing flag; 40 contracts' strike targets all on the chosen sheet). `OriginalCareerTests` walks a contract through all three pages onto the exit and its order, and `OriginalCoverageTests` reaches and leaves each page by pointer, keyboard and pad. The battery: <pending orchestrator run>
+
+**Still open.** The wiring that turns the order into the session's seats and loads (after B15's seat type), and the look of the three pages at the controls. A patrol's eastern route points lie past the C3 sheets' windows, so those marks draw nothing. Two targets a few hundred metres apart draw overlapping pins.
+
+**Original approach (kept for reference).**
 
 **Goal.** Accepting a contract shows the briefing (the generated map, objectives, known threats)
 and the flight check, where the player picks a plane and loads ammunition from the hold.

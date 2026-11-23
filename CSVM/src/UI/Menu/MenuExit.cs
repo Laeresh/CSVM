@@ -123,8 +123,10 @@ public sealed record CampaignMissionExit(
 
 /// <summary>A career sortie launch: the accepted contract, the wingmen the flight check fills, and
 /// one <see cref="MenuSeatChoice"/> per joined human in seat order, seat 0 the captain's. The
-/// session generates the sortie from the contract.</summary>
+/// session generates the sortie from the contract. The flight check's whole order rides
+/// <paramref name="Order"/>: per seat the gang plane and its loads, null for a launch without one.</summary>
 public sealed record CareerSortieExit(
     CSVM.Session.Career.Contract Contract,
     int Wingmen,
-    IReadOnlyList<MenuSeatChoice> Seats) : MenuExit;
+    IReadOnlyList<MenuSeatChoice> Seats,
+    CSVM.Session.Career.SortieOrder? Order = null) : MenuExit;

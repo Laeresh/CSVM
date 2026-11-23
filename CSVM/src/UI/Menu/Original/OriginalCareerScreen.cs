@@ -12,8 +12,9 @@ namespace CSVM.UI.Menu.Original;
 /// The career's screens, remake-only and drawn on the open scrapbook as the join board is. They are
 /// the gang roster, the bridge (the career's hub), the contract board, the hangar's repairs, the
 /// port's ammunition shelf and the ledger. Every screen reads and acts through
-/// <see cref="CareerFeature"/>, which saves after each change. Flying a contract waits for the
-/// sortie launch, so its plaque stands disabled.
+/// <see cref="CareerFeature"/>, which saves after each change. FLY on a taken contract walks the
+/// original briefing, flight check and ammo selection boards over a <see cref="CareerSortieDraft"/>.
+/// Their last FLY MISSION leaves with the sortie's order.
 /// </summary>
 public sealed class OriginalCareerScreen : IOriginalScreenModule
 {
@@ -74,13 +75,22 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private readonly CareerFeature _career;
     private readonly IOriginalScreenHost _host;
     private readonly BoardArt? _plaque;
+    private readonly CampaignLayout _campaignLayout;
+    private readonly Func<IReadOnlyList<int>> _captainPads;
+
+    // The sortie FLY opened and its three boards, null outside them.
+    private CareerSortieDraft? _sortie;
+    private CareerBriefingPage? _briefing;
+    private CareerFlightCheckPage? _check;
+    private CareerAmmoPage? _ammo;
 
     // The new gang's name as typed so far.
     private string _draft = string.Empty;
 
     /// <summary>The career screens over <paramref name="career"/>, drawn with
-    /// <paramref name="layout"/>'s paper plaque strip, calling back into <paramref name="host"/>.</summary>
-    public OriginalCareerScreen(CareerFeature career, MenuLayout layout, IOriginalScreenHost host)
+    /// <paramref name="layout"/>'s paper plaque strip, calling back into <paramref name="host"/>.
+    /// A sortie's captain flies on <paramref name="captainPads"/>, none by default.</summary>
+    public OriginalCareerScreen(CareerFeature career, MenuLayout layout, IOriginalScreenHost host, Func<IReadOnlyList<int>>? captainPads = null)
     {
         _career = career ?? throw new ArgumentNullException(nameof(career));
         _host = host ?? throw new ArgumentNullException(nameof(host));
@@ -89,14 +99,36 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         _plaque = plaqueRow is { Art.Count: > 0 }
             ? new BoardArt(BoardArtLibrary.Ui, plaqueRow.Art[0], plaqueRow.Frames)
             : null;
+        _campaignLayout = CampaignLayout.Over(layout);
+        _captainPads = captainPads ?? (() => Array.Empty<int>());
     }
 
     /// <summary>The new gang's name as typed so far.</summary>
     public string Draft => _draft;
 
+    /// <summary>The campaign board a sortie screen wears, which picks its palette; null elsewhere.</summary>
+    public CampaignScreen? Board => Page?.Screen;
+
+    /// <summary>The sortie being readied, null outside its three boards.</summary>
+    public CareerSortieDraft? Sortie => _sortie;
+
     /// <summary>Whether seat 0's typed characters feed the name box.</summary>
     internal bool CapturingText =>
         _host.Screen == OriginalScreen.CareerRoster && !_host.DialogOpen && _host.FocusedKey == NameKey;
+
+    /// <summary>The open drop-down on the ammo board, or null.</summary>
+    internal CampaignCombo? OpenCombo =>
+        Page is { } page && !_host.DialogOpen && _host.FocusedRow is >= 0 and var focus && focus < page.RowCount
+            && page.Combo(focus) is { Open: true } combo ? combo : null;
+
+    // The sortie board showing, or null on the scrapbook screens.
+    private ICampaignPage? Page => _host.Screen switch
+    {
+        OriginalScreen.CareerBriefing => _briefing,
+        OriginalScreen.CareerFlightCheck => _check,
+        OriginalScreen.CareerAmmo => _ammo,
+        _ => null,
+    };
 
     /// <summary>Whether <paramref name="aid"/> is a <c>--menu=career[:page]</c> value, whose career
     /// store must be a scratch one.</summary>
@@ -157,6 +189,30 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
                 _host.Open(OriginalScreen.CareerLedger);
                 break;
+            case "briefing":
+            case "flightcheck":
+            case "ammo":
+                // A strike, so the map carries pins. AP rounds and rockets in the hold, so the ammo
+                // board offers a specialist pick beside slug.
+                state.Accept((state.Board.Offers.FirstOrDefault(o => o.Job == JobType.Strike) ?? state.Board.Offers[0]).Id);
+                foreach (var gun in state.Planes.SelectMany(p => p.Build.Guns).Select(g => g.Calibre).OfType<int>().Distinct())
+                {
+                    state.Hold.AddRounds(new AmmoLine(gun, AmmoKind.ArmourPiercing), 1000);
+                }
+
+                state.Hold.AddRockets(CSVM.Flight.Weapons.Loadout.StockOrdnance, 40);
+                OpenSortie(CareerSortieDraft.Open(_career, _host.Data));
+                if (page != "briefing")
+                {
+                    _host.Open(OriginalScreen.CareerFlightCheck);
+                }
+
+                if (page == "ammo")
+                {
+                    _host.Open(OriginalScreen.CareerAmmo);
+                }
+
+                break;
             default:
                 Open();
                 _draft = "New Gang";
@@ -168,12 +224,19 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     /// <inheritdoc/>
     public bool Owns(OriginalScreen screen) => screen is OriginalScreen.CareerRoster or OriginalScreen.CareerBridge
-        or OriginalScreen.CareerContracts or OriginalScreen.CareerHangar or OriginalScreen.CareerLedger or OriginalScreen.CareerPort;
+        or OriginalScreen.CareerContracts or OriginalScreen.CareerHangar or OriginalScreen.CareerLedger or OriginalScreen.CareerPort
+        or OriginalScreen.CareerBriefing or OriginalScreen.CareerFlightCheck or OriginalScreen.CareerAmmo;
 
     /// <inheritdoc/>
     public void BuildRows(List<OriginalRow> rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
+        if (Page is { } page)
+        {
+            OriginalWidgets.PageRows(page, OpenCombo, row => page.Focusable(row) && RowLive(page, row), _campaignLayout, _host.Measure, rows);
+            return;
+        }
+
         var state = _career.Current;
         switch (_host.Screen)
         {
@@ -205,7 +268,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                         state.ActiveContract == null));
                 }
 
-                rows.Add(Plaque(FlyKey, "FLY", 2, false));
+                rows.Add(Plaque(FlyKey, "FLY", 2, state.ActiveContract != null && state.AnyPlaneCanFly));
                 rows.Add(Plaque(AbandonKey, "ABANDON", 3, state.ActiveContract != null));
                 rows.Add(Plaque(PageBackKey, "BACK", 4));
                 break;
@@ -241,18 +304,38 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     /// <inheritdoc/>
     public void Lists(List<OriginalList> lists)
     {
+        ArgumentNullException.ThrowIfNull(lists);
+        if (OpenCombo is { } combo && CampaignBoards.ComboWindow(combo) is { } open)
+        {
+            lists.Add(new OriginalList(OriginalWidgets.EntryKeyPrefix + "LIST", open, top => combo.ScrollTo(top)));
+        }
     }
 
     /// <inheritdoc/>
-    public bool StepSideways(IReadOnlyList<OriginalRow> rows, int focus, int direction) => false;
+    public bool StepSideways(IReadOnlyList<OriginalRow> rows, int focus, int direction)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        if (Page is not { } page || _host.DialogOpen || focus < 0 || focus >= rows.Count || rows[focus].Kind != OriginalRowKind.Dropdown)
+        {
+            return false;
+        }
+
+        page.Step(focus, direction);
+        return true;
+    }
 
     /// <inheritdoc/>
-    public bool CloseDropdown() => false;
+    public bool CloseDropdown() => OpenCombo is { } combo && combo.Collapse();
 
     /// <inheritdoc/>
     public MenuExit? Activate(OriginalRow row)
     {
         ArgumentNullException.ThrowIfNull(row);
+        if (Page is { } page)
+        {
+            return ActivateSortie(page, row);
+        }
+
         if (OriginalWidgets.Indexed(row.Key, GangRowPrefix) is { } gang)
         {
             if (gang < _career.Careers.Count && _career.Open(_career.Careers[gang]))
@@ -326,6 +409,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case AbandonKey:
                 _career.Abandon();
                 break;
+            case FlyKey:
+                OpenSortie(CareerSortieDraft.Open(_career, _host.Data));
+                break;
             case PageBackKey:
                 _host.Open(OriginalScreen.CareerBridge);
                 break;
@@ -344,6 +430,20 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 _career.Close();
                 _host.Open(OriginalScreen.TopLevel);
                 break;
+            case OriginalScreen.CareerBriefing:
+                _host.Open(OriginalScreen.CareerContracts);
+                break;
+            case OriginalScreen.CareerFlightCheck:
+                _host.Open(OriginalScreen.CareerBriefing);
+                break;
+            case OriginalScreen.CareerAmmo:
+                if (!_ammo!.Back())
+                {
+                    _ammo.Discard();
+                    _host.Open(OriginalScreen.CareerFlightCheck);
+                }
+
+                break;
             default:
                 _host.Open(OriginalScreen.CareerBridge);
                 break;
@@ -357,6 +457,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     {
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(layers);
+        if (Page is { } page)
+        {
+            ComposeSortie(page, rows, focus, layers);
+            return;
+        }
+
         layers.Backdrop.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Ui, Background), 0f, 0f));
         var state = _career.Current;
         switch (_host.Screen)
@@ -528,9 +634,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         Line(layers, "THE JOB", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
         string job = state.ActiveContract is { } active ? OfferText(active) : "Take a job from the board.";
         Line(layers, job, RightX, BodyTop, SmallFont, BoardInk.Row);
-        if (state.ActiveContract != null)
+        if (state.ActiveContract != null && !state.AnyPlaneCanFly)
         {
-            Line(layers, "Flying a contract comes with the sortie launch.", RightX, BodyTop + LinePitch, SmallFont, BoardInk.Detail);
+            Line(layers, "No plane is fit to fly. Repair one in the hangar.", RightX, BodyTop + LinePitch, SmallFont, BoardInk.Detail);
         }
     }
 
@@ -605,6 +711,109 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         var week = state.Ledger.Entries.Where(e => e.Day >= weekStart).ToList();
         Line(layers, "In " + Money(week.Where(e => e.Cash > 0).Sum(e => e.Cash)), RightX, BodyTop, BodyFont, BoardInk.Row);
         Line(layers, "Out " + Money(-week.Where(e => e.Cash < 0).Sum(e => e.Cash)), RightX, BodyTop + LinePitch, BodyFont, BoardInk.Row);
+    }
+
+    // A sortie board's row, live unless it is FLY MISSION and the picks make no order.
+    private bool RowLive(ICampaignPage page, int row) =>
+        page.Button(row).Button != BoardButton.FlyMission || _sortie?.Order(out _) != null;
+
+    // The three boards over a fresh draft, opening on the briefing.
+    private void OpenSortie(CareerSortieDraft draft)
+    {
+        _sortie = draft;
+        _briefing = new CareerBriefingPage(draft, _campaignLayout);
+        _check = new CareerFlightCheckPage(draft, _campaignLayout);
+        _ammo = new CareerAmmoPage(draft, _campaignLayout);
+        _host.Open(OriginalScreen.CareerBriefing);
+    }
+
+    // A press on a sortie board: a field's list or a button, by the row's key.
+    private MenuExit? ActivateSortie(ICampaignPage page, OriginalRow row)
+    {
+        int focus = _host.FocusedRow;
+        if (OriginalWidgets.Entry(row.Key) != null)
+        {
+            OriginalWidgets.Highlight(OpenCombo, row.Key);
+            page.Accept(focus);
+            return null;
+        }
+
+        var rows = new List<OriginalRow>();
+        BuildRows(rows);
+        int index = rows.FindIndex(r => r.Key == row.Key);
+        if (index < 0 || index >= page.RowCount || !RowLive(page, index))
+        {
+            return null;
+        }
+
+        var reference = page.Button(index);
+        switch (reference.Button)
+        {
+            case BoardButton.None:
+                page.Accept(index);
+                break;
+            case BoardButton.ReturnToCabin:
+            case BoardButton.ReturnToBriefing:
+                _host.Open(reference.Button == BoardButton.ReturnToCabin ? OriginalScreen.CareerContracts : OriginalScreen.CareerBriefing);
+                break;
+            case BoardButton.GoToFlightCheck:
+            case BoardButton.CancelLoadout:
+                _ammo!.Discard();
+                _host.Open(OriginalScreen.CareerFlightCheck);
+                break;
+            case BoardButton.AcceptLoadout:
+                _ammo!.Commit();
+                _host.Open(OriginalScreen.CareerFlightCheck);
+                break;
+            case BoardButton.ChangeAmmo:
+                _sortie!.AmmoSeat = reference.Slot;
+                _ammo!.Discard();
+                _host.Open(OriginalScreen.CareerAmmo);
+                break;
+            case BoardButton.ChangePlane:
+                _sortie!.ChangePlane(reference.Slot);
+                break;
+            case BoardButton.FlyMission:
+                return Launch();
+        }
+
+        return null;
+    }
+
+    // The captain's seat flies its gang plane's build; the order carries every seat's loads.
+    private CareerSortieExit? Launch()
+    {
+        if (_sortie?.Order(out _) is not { } order)
+        {
+            return null;
+        }
+
+        var captain = _sortie.State.Planes[order.Seats[0].Plane].Build;
+        var seat = new MenuSeatChoice(CSVM.Flight.Hangar.StockAirframes.Node(captain.Airframe), _captainPads(), null, captain);
+        return new CareerSortieExit(order.Contract, order.Wingmen, new[] { seat }, order);
+    }
+
+    // A sortie board as the campaign's shared board component draws it, a row the screen refuses
+    // drawn on its strip's disabled frame.
+    private void ComposeSortie(ICampaignPage page, IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
+    {
+        int pageFocus = _host.DialogOpen ? _host.FocusBeforeDialog : focus;
+        bool pressed = !_host.DialogOpen && _host.PressedRow >= 0 && _host.PressedRow == focus;
+        string detail = pageFocus >= 0 && pageFocus < page.RowCount ? page.Detail(pageFocus) : string.Empty;
+        var board = CampaignBoards.For(page, pageFocus, pressed, detail, null, _campaignLayout);
+        layers.Backdrop.AddRange(board.Backdrop);
+        layers.Fills.AddRange(board.Fills);
+        layers.Pictures.AddRange(board.Pictures);
+        layers.Strokes.AddRange(board.Strokes);
+        foreach (var plaque in board.Plaques)
+        {
+            bool live = plaque.Row < rows.Count && rows[plaque.Row].Enabled;
+            layers.Plaques.Add(live ? plaque : plaque with { Frame = 0 });
+        }
+
+        layers.Notes.AddRange(board.Notes);
+        layers.Overlays.AddRange(board.Overlays);
+        layers.Lines.AddRange(board.Lines);
     }
 
     private void AskScuttle()

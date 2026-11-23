@@ -73,7 +73,7 @@ public class OriginalCareerTests
     }
 
     [Fact]
-    public void TheBoard_TakesOneContractAndFlyWaitsForTheLaunch()
+    public void TheBoard_TakesOneContractAndFlyNeedsOne()
     {
         var shell = Bridge(out var career);
         Press(shell, OriginalCareerScreen.ContractsKey);
@@ -88,6 +88,49 @@ public class OriginalCareerTests
             r => Assert.False(r.Enabled));
         Press(shell, OriginalCareerScreen.AbandonKey);
         Assert.Null(career.Current.ActiveContract);
+    }
+
+    [Fact]
+    public void FlyingAContract_WalksTheBriefingCheckAndAmmoOntoAnOrder()
+    {
+        var shell = Bridge(out var career);
+        Press(shell, OriginalCareerScreen.ContractsKey);
+        Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
+        Assert.True(Row(shell, OriginalCareerScreen.FlyKey).Enabled);
+
+        Press(shell, OriginalCareerScreen.FlyKey);
+        Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
+        Assert.NotEmpty(shell.Compose().Notes);
+        Press(shell, nameof(UI.Boards.BoardButton.GoToFlightCheck));
+        Assert.Equal(OriginalScreen.CareerFlightCheck, shell.Screen);
+
+        // Both starting planes fly; CHANGE PLANE on the captain swaps them.
+        var picks = career.Current!.Planes.Select((p, i) => i).ToList();
+        Press(shell, nameof(UI.Boards.BoardButton.ChangePlane));
+        Assert.Equal(new[] { 1, 0 }, shell.Career!.Sortie!.Picks.Select(p => p.Plane));
+
+        // No weapon catalogue here, so no specialist round can be shown covered: slug alone is live.
+        // The test's planes carry no stock fit, so the captain gets a gun, and AP the hold holds.
+        career.Current.Planes[1].Build.Guns[0] = new GunChoice(2, false);
+        career.Current.Hold.AddRounds(new AmmoLine(2, AmmoKind.ArmourPiercing), 10_000);
+        Press(shell, nameof(UI.Boards.BoardButton.ChangeAmmo));
+        Assert.Equal(OriginalScreen.CareerAmmo, shell.Screen);
+        var field = shell.Rows.First(r => r.Kind == OriginalRowKind.Dropdown);
+        Press(shell, field.Key);
+        var entries = shell.Rows.Where(r => r.Key.StartsWith("ENTRY:", StringComparison.Ordinal)).ToList();
+        Assert.True(entries[0].Enabled);
+        Assert.All(entries.Skip(1), e => Assert.False(e.Enabled));
+        shell.Step(new MenuCommands { Back = true });
+        Press(shell, nameof(UI.Boards.BoardButton.AcceptLoadout));
+        Assert.Equal(OriginalScreen.CareerFlightCheck, shell.Screen);
+
+        var row = Row(shell, nameof(UI.Boards.BoardButton.FlyMission));
+        var exit = Assert.IsType<CareerSortieExit>(PressFor(shell, row.Key));
+        Assert.Equal(career.Current.ActiveContract, exit.Contract);
+        Assert.Equal(1, exit.Wingmen);
+        Assert.Equal(new[] { 1, 0 }, exit.Order!.Seats.Select(s => s.Plane));
+        Assert.All(exit.Order.Seats.SelectMany(s => s.Guns).OfType<GunLoad>(), g => Assert.Equal(AmmoKind.Slug, g.Line.Kind));
+        Assert.Equal(picks.Count, exit.Order.Seats.Count);
     }
 
     [Fact]
@@ -187,12 +230,15 @@ public class OriginalCareerTests
 
     private static OriginalRow Row(OriginalShell shell, string key) => shell.Rows.Single(r => r.Key == key);
 
-    private static void Press(OriginalShell shell, string key)
+    private static void Press(OriginalShell shell, string key) => PressFor(shell, key);
+
+    // A pointer press and release on the row, answering the exit either frame raised.
+    private static MenuExit? PressFor(OriginalShell shell, string key)
     {
         var row = Row(shell, key);
         float x = row.X + 2f;
         float y = row.Y + (row.Height / 2f);
-        shell.Step(new MenuCommands { Pointer = new MenuPointer(x, y, true, true) });
-        shell.Step(new MenuCommands { Pointer = new MenuPointer(x, y, false, false) });
+        var down = shell.Step(new MenuCommands { Pointer = new MenuPointer(x, y, true, true) }).Exit;
+        return shell.Step(new MenuCommands { Pointer = new MenuPointer(x, y, false, false) }).Exit ?? down;
     }
 }

@@ -84,6 +84,13 @@ public class OriginalCoverageTests : IDisposable
 
     // The career's bridge through the scratch store's one gang.
     private static readonly string[] CareerBridge = { OriginalShell.CareerKey, OriginalCareerScreen.GangRowPrefix + "0" };
+
+    // A contract taken and flown to its briefing, and the way off the board that drops it again.
+    private static readonly string[] CareerSortie = Then(CareerBridge, OriginalCareerScreen.ContractsKey,
+        OriginalCareerScreen.OfferRowPrefix + "0", OriginalCareerScreen.FlyKey);
+
+    private static readonly string[] LeaveContracts =
+        { OriginalCareerScreen.AbandonKey, OriginalCareerScreen.PageBackKey, OriginalCareerScreen.BridgeBackKey };
     private static readonly string[] Build = { "MM_B_INSTANTACTION", OriginalInstantActionScreen.BuildKey };
     private static readonly string[] Hub = { "MM_B_INSTANTACTION", OriginalInstantActionScreen.BuildKey, TypeStep + BuildName, OriginalHangarScreen.NameOkKey };
 
@@ -117,6 +124,14 @@ public class OriginalCoverageTests : IDisposable
             new[] { OriginalCareerScreen.PageBackKey, OriginalCareerScreen.BridgeBackKey }),
         new("career-port", OriginalScreen.CareerPort, Then(CareerBridge, OriginalCareerScreen.PortKey),
             new[] { OriginalCareerScreen.PageBackKey, OriginalCareerScreen.BridgeBackKey }),
+        new("career-briefing", OriginalScreen.CareerBriefing, CareerSortie,
+            Then(new[] { nameof(BoardButton.ReturnToCabin) }, LeaveContracts)),
+        new("career-flight-check", OriginalScreen.CareerFlightCheck, Then(CareerSortie, nameof(BoardButton.GoToFlightCheck)),
+            Then(new[] { nameof(BoardButton.ReturnToBriefing), nameof(BoardButton.ReturnToCabin) }, LeaveContracts)),
+        new("career-ammo", OriginalScreen.CareerAmmo, Then(CareerSortie, nameof(BoardButton.GoToFlightCheck), nameof(BoardButton.ChangeAmmo)),
+            Then(new[] { nameof(BoardButton.CancelLoadout), nameof(BoardButton.ReturnToBriefing), nameof(BoardButton.ReturnToCabin) }, LeaveContracts)),
+        new("career-fly", null, Then(CareerSortie, nameof(BoardButton.GoToFlightCheck), nameof(BoardButton.FlyMission)),
+            Array.Empty<string>(), typeof(CareerSortieExit)),
         // ⚠ The cursor families walk this screen as the picking seat, not as seat 0, which drives
         // nothing here; only the pointer stays seat 0's. ⚠ Leave by the seat's Back over the open
         // list, which a cursor cannot walk off: the walk's completion is the launch itself.

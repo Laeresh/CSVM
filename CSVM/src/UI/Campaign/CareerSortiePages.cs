@@ -1,0 +1,665 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using CSVM.Flight.Hangar;
+using CSVM.Flight.Modes;
+using CSVM.Flight.Weapons;
+using CSVM.Mech3;
+using CSVM.Session.Career;
+using CSVM.UI.Boards;
+using CSVM.UI.Hangar;
+using CSVM.UI.Menu;
+using CSVM.UI.Overlays;
+
+namespace CSVM.UI.Campaign;
+
+/// <summary>
+/// One contract's way to FLY, between the career's contract board and the launch. It holds the
+/// generated sortie and the chapter map it is drawn over. It holds each seat's plane and loads as the
+/// flight check and ammo selection edit them. Engine-free; <see cref="Open"/> reads the game data once per FLY.
+/// </summary>
+public sealed class CareerSortieDraft
+{
+    // ponytail: the flight check draws two crews, the captain and one wingman. Phase 2's market lets a gang own more planes; walk pairs then.
+    private const int PageSeats = 2;
+
+    private readonly Func<string, int> _cluster;
+
+    /// <summary>A draft over <paramref name="career"/>'s active contract. <paramref name="cluster"/>
+    /// answers a weapon id's cluster size, 0 for an unknown one.</summary>
+    public CareerSortieDraft(CareerFeature career, MissionSpec? mission, EscapeMap? map, Func<string, int> cluster)
+    {
+        Career = career ?? throw new ArgumentNullException(nameof(career));
+        Mission = mission;
+        Map = map;
+        _cluster = cluster ?? throw new ArgumentNullException(nameof(cluster));
+        Picks = State.Planes.Select((plane, index) => (plane, index)).Where(p => p.plane.CanFly)
+            .Take(PageSeats).Select(p => SeatPick.Slug(p.index)).ToList();
+    }
+
+    public CareerFeature Career { get; }
+
+    public CareerState State => Career.Current ?? throw new InvalidOperationException("no career is open");
+
+    /// <summary>The generated sortie, or null where the chapter's sites could not be read.</summary>
+    public MissionSpec? Mission { get; }
+
+    /// <summary>The chapter dialog's map window the briefing draws, or null with no data.</summary>
+    public EscapeMap? Map { get; }
+
+    /// <summary>Each seat's pick, seat 0 the captain's.</summary>
+    public List<SeatPick> Picks { get; }
+
+    /// <summary>The seat ammo selection edits.</summary>
+    public int AmmoSeat { get; set; }
+
+    /// <summary>The briefing's lines, the generated text in the campaign's manner.</summary>
+    public IReadOnlyList<string> Briefing => Mission != null
+        ? CareerBriefing.Lines(Mission)
+        : new[] { "No sortie could be generated from this chapter's data." };
+
+    /// <summary>The draft for <paramref name="career"/>'s active contract over the game data. The
+    /// chapter's sites are harvested from its missions' readers and filtered to land, as the session does.
+    /// The map is the chapter dialog whose window holds the most of the sortie's marks.</summary>
+    public static CareerSortieDraft Open(CareerFeature career, Spec.GameData data)
+    {
+        ArgumentNullException.ThrowIfNull(career);
+        ArgumentNullException.ThrowIfNull(data);
+        var contract = career.Current?.ActiveContract ?? throw new InvalidOperationException("no contract taken");
+        MissionSpec? mission = null;
+        EscapeMap? map = null;
+        Func<string, int> cluster = _ => 0;
+        try
+        {
+            var harvested = CareerDirector.HarvestSites(data.Zrdr,
+                data.LoadChapter(CareerDirector.Chapter, "M01").ChapterZrdr, data.LoadMissionZrdr);
+
+            // Only a real harvest reads the committed land file, which goes through Godot.
+            var catalogue = harvested.GroundCandidates.Count > 0
+                ? CareerLandSites.Load().OnLand(CareerDirector.Chapter, harvested)
+                : harvested;
+            mission = MissionGenerator.Generate(contract, catalogue, MissionGenerator.MaxWingmen);
+            map = mission != null ? MapFor(data.Zrdr, mission) : null;
+            var weapons = WeaponDefs.Load(data.Zrdr);
+            cluster = id => weapons.Get(id)?.ClusterSize ?? 0;
+        }
+        catch (Exception e) when (e is System.IO.IOException or System.IO.InvalidDataException
+            or InvalidOperationException or System.Text.Json.JsonException)
+        {
+            Utils.Log.Warn("ui", $"career: no briefing for {contract.Job} seed {contract.Seed} ({e.Message})");
+        }
+
+        return new CareerSortieDraft(career, mission, map, cluster);
+    }
+
+    /// <summary>Where the briefing's marks go, in world X and Z: a strike's targets, a patrol's first
+    /// wave, which is what each primary asks for.</summary>
+    public static IReadOnlyList<(float X, float Z)> Marks(MissionSpec mission)
+    {
+        ArgumentNullException.ThrowIfNull(mission);
+        return mission.Job == JobType.Strike
+            ? mission.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).Select(t => (t.X, t.Z)).ToList()
+            : mission.Enemies.Where(e => e.Wave == EnemyWave.Initial).Select(e => (e.Position.X, e.Position.Z)).ToList();
+    }
+
+    /// <summary><paramref name="map"/>'s window over its own bitmap's pixels. The briefing draws the
+    /// whole sheet at the origin where the pause screen draws its crop. So the crop's corner stands in
+    /// for the pause screen's position.</summary>
+    public static EscapeMap OnSheet(EscapeMap map)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        return map with { Position = new BriefingPoint(map.Clip.X0, map.Clip.Y0) };
+    }
+
+    /// <summary>The chapter's own pause-screen map that shows the most of the sortie's marks and its
+    /// start. The earlier mission wins a tie; null where the chapter's dialogs carry none.</summary>
+    public static EscapeMap? MapFor(ZrdrSet root, MissionSpec mission)
+    {
+        ArgumentNullException.ThrowIfNull(mission);
+        var points = Marks(mission).Append((mission.PlayerStart.X, mission.PlayerStart.Z)).ToList();
+        var escape = EscapeDialog.Load(root, EscapeDialog.CampaignFile);
+        return CampaignSequence.Load(root)
+            .Where(m => string.Equals(m.ChapterFolder, CareerDirector.Chapter, StringComparison.OrdinalIgnoreCase))
+            .Select(m => escape.Find(EscapeDialog.CampaignKey(m.Campaign, m.Mission))?.Map)
+            .OfType<EscapeMap>()
+            .OrderByDescending(map => points.Count(p => OnSheet(map).TryProject(p.X, p.Z, out _)))
+            .FirstOrDefault();
+    }
+
+    /// <summary>The order the picks make, or null with the refusal.</summary>
+    public SortieOrder? Order(out string? refusal) => SortieOrder.Create(State, Picks, _cluster, out refusal);
+
+    /// <summary>Whether seat <paramref name="seat"/> may take <paramref name="pick"/> beside the
+    /// other seats' picks, which is whether the order would still stand.</summary>
+    public bool Allows(int seat, SeatPick pick)
+    {
+        var picks = Picks.ToList();
+        picks[seat] = pick;
+        return SortieOrder.Create(State, picks, _cluster, out _) != null;
+    }
+
+    /// <summary>A gun group's full load in <paramref name="kind"/> on seat <paramref name="seat"/>'s plane.</summary>
+    public int FullLoad(int seat, int group, AmmoKind kind) =>
+        SortieOrder.FullLoad(State.Planes[Picks[seat].Plane].Build.Guns[group], kind, _cluster);
+
+    /// <summary>A rocket's full rack.</summary>
+    public int Rack(string weapon) => _cluster(weapon);
+
+    /// <summary>Seat <paramref name="seat"/> onto the next fit plane, swapping with the seat flying
+    /// it; the loads go back to slug, since a new plane mounts other guns.</summary>
+    public void ChangePlane(int seat)
+    {
+        var fit = State.Planes.Select((p, i) => (p, i)).Where(p => p.p.CanFly).Select(p => p.i).ToList();
+        int at = fit.IndexOf(Picks[seat].Plane);
+        int next = fit[(at + 1) % fit.Count];
+        int other = Picks.FindIndex(p => p.Plane == next);
+        if (other >= 0)
+        {
+            Picks[other] = SeatPick.Slug(Picks[seat].Plane);
+        }
+
+        Picks[seat] = SeatPick.Slug(next);
+    }
+}
+
+/// <summary>What every career sortie page leaves as a plain screen does: no art, text entry,
+/// strokes, fills, notes, combos or secondary press.</summary>
+public abstract class CareerSortiePage : ICampaignPage
+{
+    /// <summary>Binds the page to its draft.</summary>
+    protected CareerSortiePage(CareerSortieDraft draft, CampaignLayout layout)
+    {
+        Draft = draft ?? throw new ArgumentNullException(nameof(draft));
+        Layout = layout ?? throw new ArgumentNullException(nameof(layout));
+    }
+
+    public abstract CampaignScreen Screen { get; }
+
+    public virtual string Title => string.Empty;
+
+    public abstract int RowCount { get; }
+
+    public int OpeningRow => 0;
+
+    public string Footer => string.Empty;
+
+    public HangarArt? Art => null;
+
+    public CampaignTextEntry? TextEntry => null;
+
+    public virtual IReadOnlyList<BoardPicture> Pictures => Array.Empty<BoardPicture>();
+
+    public IReadOnlyList<BoardStroke> Strokes => Array.Empty<BoardStroke>();
+
+    public IReadOnlyList<BoardFill> Fills => Array.Empty<BoardFill>();
+
+    public virtual IReadOnlyList<BoardLine> Captions => Array.Empty<BoardLine>();
+
+    public virtual IReadOnlyList<BoardNote> Notes => Array.Empty<BoardNote>();
+
+    /// <summary>The sortie this page edits.</summary>
+    protected CareerSortieDraft Draft { get; }
+
+    /// <summary>The decoded layout the page's widgets are read from.</summary>
+    protected CampaignLayout Layout { get; }
+
+    public abstract BoardButtonRef Button(int row);
+
+    public virtual CampaignCombo? Combo(int row) => null;
+
+    public HangarArt? RowArt(int row) => null;
+
+    public virtual bool Focusable(int row) => true;
+
+    public abstract string RowText(int row);
+
+    public virtual string Detail(int row) => string.Empty;
+
+    public virtual int DetailRow(BoardDetailPane pane, int row) => pane == BoardDetailPane.Upper ? row : -1;
+
+    public virtual bool Step(int row, int dir) => false;
+
+    public virtual bool Accept(int row) => false;
+
+    public bool Secondary(int row) => false;
+
+    public virtual bool Back() => false;
+
+    /// <summary>A gun's calibre as the port names it, <c>.50</c>.</summary>
+    protected static string Calibre(int calibre) =>
+        string.Create(CultureInfo.InvariantCulture, $".{(calibre + 3) * 10}");
+}
+
+/// <summary>The career sortie's briefing: the original briefing page over the chapter's map, the
+/// sortie's marks pinned on it and the generated text on the parchment. A generated sortie has no
+/// reveal script, so the page shows the final state.</summary>
+public sealed class CareerBriefingPage : CareerSortiePage
+{
+    /// <summary>BACK TO THE BOARD, on the briefing's middle plaque.</summary>
+    public const int BoardRow = 0;
+
+    /// <summary>GO TO FLIGHT CHECK, on its right plaque.</summary>
+    public const int FlightCheckRow = 1;
+
+    // The parchment and its title widget, the dialog's own placements (CampaignBriefingPage).
+    private const int ParchmentY = 295;
+    private static readonly BoardArt Parchment = new(BoardArtLibrary.Rimage, "parchment");
+
+    public CareerBriefingPage(CareerSortieDraft draft, CampaignLayout layout)
+        : base(draft, layout)
+    {
+    }
+
+    public override CampaignScreen Screen => CampaignScreen.Briefing;
+
+    public override int RowCount => 2;
+
+    /// <summary>The chapter's map, the parchment, a numbered pin on each mark and the pause screen's
+    /// ownship icon on the start. Each goes through the map's own world window.</summary>
+    public override IReadOnlyList<BoardPicture> Pictures
+    {
+        get
+        {
+            var pictures = new List<BoardPicture>();
+            if (Draft.Map is { } map)
+            {
+                pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Rimage, map.Bitmap), 0, 0));
+            }
+
+            pictures.Add(new BoardPicture(Parchment, 0, ParchmentY));
+            if (Draft.Map is not { } chart || Draft.Mission is not { } mission)
+            {
+                return pictures;
+            }
+
+            var sheet = CareerSortieDraft.OnSheet(chart);
+            var marks = CareerSortieDraft.Marks(mission);
+            for (int i = 0; i < marks.Count; i++)
+            {
+                if (MissionMap.Icon(sheet, Pin(i), marks[i].X, marks[i].Z) is { } pin)
+                {
+                    pictures.Add(pin);
+                }
+            }
+
+            var forward = new SpawnPoint(mission.PlayerStart, mission.PlayerHeadingDeg).Forward;
+            if (MissionMap.Icon(sheet, "singledev", mission.PlayerStart.X, mission.PlayerStart.Z,
+                MissionMap.IconRevs("singledev", forward.X, forward.Z)) is { } start)
+            {
+                pictures.Add(start);
+            }
+
+            return pictures;
+        }
+    }
+
+    /// <summary>The parchment's title widget, at the dialog's authored position.</summary>
+    public override IReadOnlyList<BoardLine> Captions =>
+        new[] { new BoardLine(Draft.Mission?.Job == JobType.Patrol ? "Patrol" : "Strike", 35, 315, 185, 17, BoardInk.Heading) };
+
+    /// <summary>The generated briefing on the parchment's own list widget, shrunk to fit its paper.</summary>
+    public override IReadOnlyList<BoardNote> Notes =>
+        new[] { CampaignBoards.ObjectivesNote(Draft.Briefing) with { Shrink = true } };
+
+    public override BoardButtonRef Button(int row) => row switch
+    {
+        BoardRow => new BoardButtonRef(BoardButton.ReturnToCabin),
+        FlightCheckRow => new BoardButtonRef(BoardButton.GoToFlightCheck),
+        _ => BoardButtonRef.None,
+    };
+
+    public override string RowText(int row) => row == BoardRow ? "BACK TO THE BOARD" : "GO TO FLIGHT CHECK";
+
+    // The original's flag set: pin1 to pin8, where pin6 is the question mark and pin6_1 the six.
+    private static string Pin(int index) => index switch
+    {
+        5 => "pin6_1",
+        < 8 => string.Create(CultureInfo.InvariantCulture, $"pin{index + 1}"),
+        _ => "pin8",
+    };
+}
+
+/// <summary>The career sortie's flight check on the original board. Per seat it shows the gang
+/// plane and its loads with CHANGE AMMO and CHANGE PLANE, then RETURN TO BRIEFING and FLY MISSION.</summary>
+public sealed class CareerFlightCheckPage : CareerSortiePage
+{
+    private const string Section = CampaignLayout.FlightCheckSection;
+    private const int PlaneIconFrames = 12;
+    private static readonly string[] SeatNames = { "CAPTAIN", "WINGMAN" };
+
+    public CareerFlightCheckPage(CareerSortieDraft draft, CampaignLayout layout)
+        : base(draft, layout)
+    {
+    }
+
+    public override CampaignScreen Screen => CampaignScreen.FlightCheck;
+
+    public override int RowCount => Rows().Count;
+
+    /// <summary>Each seat's silhouette, its airframe's frame of the icon sheet.</summary>
+    public override IReadOnlyList<BoardPicture> Pictures =>
+        Draft.Picks.Select((pick, seat) =>
+        {
+            string key = seat == 0 ? "FC_P_PILOTPLANE" : "FC_P_WINGPLANE";
+            var (x, y) = Layout.At(Section, key, 144f, seat == 0 ? 190f : 408f);
+            var art = Layout.Art(Section, key, new BoardArt(BoardArtLibrary.Ui, "FC_PlaneIcons.Png", PlaneIconFrames));
+            return new BoardPicture(art, x, y, Draft.State.Planes[pick.Plane].Build.Airframe);
+        }).ToList();
+
+    /// <summary>The heading, the contract, the objectives note, and each seat's guns and rockets
+    /// under its own GUNS and ROCKETS headings, each at its <c>FC_T_*</c> row.</summary>
+    public override IReadOnlyList<BoardLine> Captions
+    {
+        get
+        {
+            var (_, titleY, titleWidth) = Layout.Box(Section, "FC_T_TITLE", 138f, 36f, 190f);
+            var (missionX, missionY, missionWidth) = Layout.Box(Section, "FC_T_MISSION", 136f, 70f, 400f);
+            var (objTitleX, objTitleY, objTitleWidth) = Layout.Box(Section, "FC_T_OBJTITLE", 558f, 80f, 130f);
+            var (objX, objY, objWidth) = Layout.Box(Section, "FC_T_OBJECTIVES", 554f, 120f, 206f);
+            var contract = Draft.State.ActiveContract;
+            string objectives = Draft.Mission is { } mission
+                ? string.Join("\n", mission.Objectives.Select(o => (o.Primary ? "Primary: " : "Secondary: ") + CareerBriefing.Objective(o) + "."))
+                : string.Empty;
+            var lines = new List<BoardLine>
+            {
+                new("FLIGHT CHECK", 138f, titleY, titleWidth, 20f, BoardInk.Heading),
+                new(contract == null ? string.Empty : string.Create(CultureInfo.InvariantCulture, $"{contract.Job} contract, threat {contract.Threat} of 5"),
+                    missionX, missionY, missionWidth, 15f, BoardInk.Detail),
+                new("Objectives", objTitleX, objTitleY, objTitleWidth, 19f, BoardInk.Detail, Italic: true),
+                new(objectives, objX, objY, objWidth, 16f, BoardInk.Detail, Italic: true),
+            };
+            for (int seat = 0; seat < Draft.Picks.Count; seat++)
+            {
+                string crew = seat == 0 ? "P" : "W";
+                float y = seat == 0 ? 167f : 382f;
+                var (gunX, gunY, gunWidth) = Layout.Box(Section, "FC_T_GUNTITLE" + crew, 240f, y, 150f);
+                var (rocketX, rocketY, rocketWidth) = Layout.Box(Section, "FC_T_ROCKETTITLE" + crew, 394f, y, 150f);
+                var (guns, rockets) = Loads(seat);
+                lines.Add(new BoardLine("GUNS", gunX, gunY, gunWidth, 12f, BoardInk.Heading));
+                lines.Add(new BoardLine("ROCKETS", rocketX, rocketY, rocketWidth, 12f, BoardInk.Heading));
+                lines.Add(new BoardLine(guns, gunX, gunY + 17f, gunWidth, 10f, BoardInk.Row));
+                lines.Add(new BoardLine(rockets, rocketX, rocketY + 17f, rocketWidth, 10f, BoardInk.Row));
+            }
+
+            return lines;
+        }
+    }
+
+    public override BoardButtonRef Button(int row) => Rows()[row].Button;
+
+    public override bool Focusable(int row) => Rows()[row].Button.Button != BoardButton.None;
+
+    public override string RowText(int row) => Rows()[row].Text;
+
+    /// <summary>FLY MISSION's refusal, where the picks make no order.</summary>
+    public override string Detail(int row) =>
+        Rows()[row].Button.Button == BoardButton.FlyMission && Draft.Order(out string? refusal) == null ? refusal ?? string.Empty : string.Empty;
+
+    // The seat headings, each seat's two buttons, then the screen's own pair. CHANGE PLANE stands
+    // only where the gang has another fit plane to change to.
+    private List<(string Text, BoardButtonRef Button)> Rows()
+    {
+        var rows = new List<(string, BoardButtonRef)>();
+        bool spare = Draft.State.Planes.Count(p => p.CanFly) > 1;
+        for (int seat = 0; seat < Draft.Picks.Count; seat++)
+        {
+            rows.Add((SeatNames[Math.Min(seat, SeatNames.Length - 1)] + "   " + Draft.State.Planes[Draft.Picks[seat].Plane].Build.Name, BoardButtonRef.None));
+            rows.Add(("CHANGE AMMO", new BoardButtonRef(BoardButton.ChangeAmmo, seat)));
+            if (spare)
+            {
+                rows.Add(("CHANGE PLANE", new BoardButtonRef(BoardButton.ChangePlane, seat)));
+            }
+        }
+
+        rows.Add(("RETURN TO BRIEFING", new BoardButtonRef(BoardButton.ReturnToBriefing)));
+        rows.Add(("FLY MISSION", new BoardButtonRef(BoardButton.FlyMission)));
+        return rows;
+    }
+
+    // One seat's gun groups and pylons as the two columns, each row its number and load.
+    private (string Guns, string Rockets) Loads(int seat)
+    {
+        var pick = Draft.Picks[seat];
+        var build = Draft.State.Planes[pick.Plane].Build;
+        var guns = Enumerable.Range(0, CustomPlaneDef.GunSlots).Select(g => build.Guns[g].Calibre is { } calibre
+            ? string.Create(CultureInfo.InvariantCulture, $"{g + 1}) {Calibre(calibre)} {Draft.Career.AmmoLabel(pick.Guns[g])}")
+            : string.Create(CultureInfo.InvariantCulture, $"{g + 1})"));
+        var rockets = Enumerable.Range(0, pick.Pylons.Count).Where(c => SortieOrder.HasPylon(build, c)).Select((c, n) =>
+            string.Create(CultureInfo.InvariantCulture, $"{n + 1}){(pick.Pylons[c] is { } id ? Draft.Career.RocketLabel(id) : "None")}"));
+        return (string.Join("\n", guns), string.Join("\n", rockets));
+    }
+}
+
+/// <summary>The career sortie's ammo selection on the original board, for the seat
+/// <see cref="CareerSortieDraft.AmmoSeat"/> names. It picks a kind per gun group and a rocket per
+/// pylon, edited as a working copy until ACCEPT. A specialist round or rocket the hold cannot cover as a
+/// full load is greyed (decision 36), and slug is always there (decision 28).</summary>
+public sealed class CareerAmmoPage : CareerSortiePage
+{
+    private const string Section = CampaignLayout.AmmoSection;
+    private const int Groups = CustomPlaneDef.GunSlots;
+    private const int Cells = CustomPlaneDef.MaxHardpointsPerWing * 2;
+    private const int AcceptRow = Groups + Cells;
+    private const int CancelRow = AcceptRow + 1;
+    private const int DiagramFrames = 11;
+
+    private readonly CampaignCombo[] _fields = new CampaignCombo[AcceptRow];
+
+    // Each pylon field's entries as rocket ids, the first null for None.
+    private readonly List<string?>[] _rockets = new List<string?>[Cells];
+    private SeatPick? _working;
+
+    public CareerAmmoPage(CareerSortieDraft draft, CampaignLayout layout)
+        : base(draft, layout)
+    {
+        // [@OrdinanceLayout@]'s own fields, the fallbacks being CampaignAmmoPage's.
+        for (int row = 0; row < AcceptRow; row++)
+        {
+            string key = row < Groups ? $"OL_D_AMMO{row}" : $"OL_D_ROCKETS{row - Groups}";
+            int cell = row - Groups;
+            float x = row < Groups || cell < 4 ? 136f : 410f;
+            float y = row < Groups ? 120f + (row * 42f) : 320f + (cell % 4 * 28f);
+            var (fx, fy, width) = layout.Box(Section, key, x, y, 148f);
+            _fields[row] = new CampaignCombo(fx, fy, width, layout.Int(Section, key, "ItemHeight", 15),
+                layout.Int(Section, key, "TotalDisplayed", row < Groups ? 5 : 12));
+        }
+    }
+
+    public override CampaignScreen Screen => CampaignScreen.Ammo;
+
+    public override int RowCount => CancelRow + 1;
+
+    /// <summary>The aircraft's two diagrams, its airframe's frame of each sheet.</summary>
+    public override IReadOnlyList<BoardPicture> Pictures
+    {
+        get
+        {
+            int frame = Build.Airframe;
+            var (topX, topY) = Layout.At(Section, "OL_P_PLANETOPICON", 305f, 96f);
+            var (frontX, frontY) = Layout.At(Section, "OL_P_PLANEFRTICON", 225f, 437f);
+            return new[]
+            {
+                new BoardPicture(Layout.Art(Section, "OL_P_PLANETOPICON", new BoardArt(BoardArtLibrary.Ui, "OL_PlaneDiagramsTop.png", DiagramFrames)), topX, topY, frame),
+                new BoardPicture(Layout.Art(Section, "OL_P_PLANEFRTICON", new BoardArt(BoardArtLibrary.Ui, "OL_PlaneDiagramsFront.png", DiagramFrames)), frontX, frontY, frame),
+            };
+        }
+    }
+
+    /// <summary>The title, the two headings, the plane's name and each group's calibre.</summary>
+    public override IReadOnlyList<BoardLine> Captions
+    {
+        get
+        {
+            var (_, titleY, titleWidth) = Layout.Box(Section, "OL_T_TITLE", 138f, 36f, 190f);
+            var (ammoX, ammoY, ammoWidth) = Layout.Box(Section, "OL_T_AMMOTITLE", 136f, 74f, 150f);
+            var (rocketX, rocketY, rocketWidth) = Layout.Box(Section, "OL_T_ROCKETTITLE", 136f, 290f, 200f);
+            var (descX, descY, descWidth) = Layout.Box(Section, "OL_T_AMMODESCTITLE", 566f, 76f, 200f);
+            var (rdescX, rdescY, rdescWidth) = Layout.Box(Section, "OL_T_ROCKETDESCTITLE", 566f, 312f, 200f);
+            var lines = new List<BoardLine>
+            {
+                new("AMMO SELECTION", 138f, titleY, titleWidth, 20f, BoardInk.Heading),
+                new("AMMUNITION", ammoX, ammoY, ammoWidth, 15f, BoardInk.Heading),
+                new("ROCKETS", rocketX, rocketY, rocketWidth, 15f, BoardInk.Heading),
+                new("FROM THE HOLD", descX, descY, descWidth, 15f, BoardInk.Heading),
+                new(Build.Name, rdescX, rdescY, rdescWidth, 15f, BoardInk.Heading),
+            };
+            for (int g = 0; g < Groups; g++)
+            {
+                var (x, y, width) = Layout.Box(Section, $"OL_T_GunName{g}", 142f, 105f + (g * 42f), 200f);
+                lines.Add(Build.Guns[g].Calibre is { } calibre
+                    ? new BoardLine(Calibre(calibre), x, y, width, 11f, BoardInk.Row)
+                    : new BoardLine("No Gun", x, y, width, 11f, BoardInk.Detail));
+            }
+
+            return lines;
+        }
+    }
+
+    // The plane the edited seat flies.
+    private CustomPlaneDef Build => Draft.State.Planes[Working.Plane].Build;
+
+    // The working copy, read from the seat's pick on first use after an open or a commit.
+    private SeatPick Working => _working ??= Load();
+
+    /// <summary>Drops the working copy, so the next open reads the seat's pick afresh.</summary>
+    public void Discard() => _working = null;
+
+    public override BoardButtonRef Button(int row) => row switch
+    {
+        AcceptRow => new BoardButtonRef(BoardButton.AcceptLoadout),
+        CancelRow => new BoardButtonRef(BoardButton.CancelLoadout),
+        _ => BoardButtonRef.None,
+    };
+
+    /// <summary>A group with a gun and a pylon the plane has own a field; the rest own none.</summary>
+    public override CampaignCombo? Combo(int row)
+    {
+        _ = Working;
+        if (row < Groups)
+        {
+            return Build.Guns[row].Calibre != null ? _fields[row] : null;
+        }
+
+        return row < AcceptRow && SortieOrder.HasPylon(Build, row - Groups) ? _fields[row] : null;
+    }
+
+    public override bool Focusable(int row) => row >= AcceptRow || Combo(row) != null;
+
+    public override string RowText(int row) => row switch
+    {
+        AcceptRow => "ACCEPT LOADOUT",
+        CancelRow => "CANCEL LOADOUT",
+        _ => Combo(row)?.Text ?? string.Empty,
+    };
+
+    /// <summary>A group's full load and what the hold has of it, or a pylon's rack and stock.</summary>
+    public override string Detail(int row)
+    {
+        if (row < Groups && Build.Guns[row].Calibre is { } calibre)
+        {
+            var kind = Working.Guns[row];
+            int full = Draft.FullLoad(Draft.AmmoSeat, row, kind);
+            return kind == AmmoKind.Slug
+                ? string.Create(CultureInfo.InvariantCulture, $"{full} rounds of slug, free.")
+                : string.Create(CultureInfo.InvariantCulture, $"{full} rounds, {Draft.State.Hold.RoundsOf(new AmmoLine(calibre, kind))} in the hold.");
+        }
+
+        if (row >= Groups && row < AcceptRow && Working.Pylons[row - Groups] is { } rocket)
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"A rack of {Draft.Rack(rocket)}, {Draft.State.Hold.RocketsOf(rocket)} in the hold.");
+        }
+
+        return string.Empty;
+    }
+
+    /// <summary>Both panes at once, as the original's: the upper the group, the lower the pylon.</summary>
+    public override int DetailRow(BoardDetailPane pane, int row) => pane == BoardDetailPane.Upper
+        ? (row < Groups ? row : FirstWith(0, Groups))
+        : (row >= Groups && row < AcceptRow ? row : FirstWith(Groups, AcceptRow));
+
+    public override bool Step(int row, int dir) => dir != 0 && Combo(row) is { } combo && Take(row, combo.Next(dir));
+
+    public override bool Accept(int row) =>
+        Combo(row) is { } combo && (combo.Confirm() is { } picked ? Take(row, picked) : combo.Expand());
+
+    /// <summary>Writes the working copy into the seat's pick.</summary>
+    public void Commit()
+    {
+        Draft.Picks[Draft.AmmoSeat] = Working;
+        Discard();
+    }
+
+    /// <summary>Closes an open list first; false when none was open.</summary>
+    public override bool Back() => _fields.Any(f => f.Collapse());
+
+    private int FirstWith(int from, int to)
+    {
+        for (int row = from; row < to; row++)
+        {
+            if (Combo(row) != null)
+            {
+                return row;
+            }
+        }
+
+        return -1;
+    }
+
+    private SeatPick Load()
+    {
+        var pick = Draft.Picks[Draft.AmmoSeat];
+        var held = Draft.State.Hold.Rockets.Select(r => r.Key).ToList();
+        for (int g = 0; g < Groups; g++)
+        {
+            int group = g;
+            _fields[g].Load(Enum.GetValues<AmmoKind>().Select(Draft.Career.AmmoLabel).ToList(), (int)pick.Guns[g]);
+            _fields[g].Allowed = entry => Draft.Allows(Draft.AmmoSeat, With(group, (AmmoKind)entry, null));
+        }
+
+        for (int c = 0; c < Cells; c++)
+        {
+            int cell = c;
+            var ids = new List<string?> { null };
+            ids.AddRange(held.Append(pick.Pylons[c]).OfType<string>().Distinct());
+            _rockets[c] = ids;
+            _fields[Groups + c].Load(ids.Select(id => id == null ? "None" : Draft.Career.RocketLabel(id)).ToList(), ids.IndexOf(pick.Pylons[c]));
+            _fields[Groups + c].Allowed = entry => Draft.Allows(Draft.AmmoSeat, With(null, null, (cell, _rockets[cell][entry])));
+        }
+
+        return pick;
+    }
+
+    // The working copy with one group's kind or one cell's rocket changed.
+    private SeatPick With(int? group, AmmoKind? kind, (int Cell, string? Rocket)? pylon)
+    {
+        var guns = Working.Guns.ToArray();
+        var pylons = Working.Pylons.ToArray();
+        if (group is { } g)
+        {
+            guns[g] = kind!.Value;
+        }
+
+        if (pylon is { } p)
+        {
+            pylons[p.Cell] = p.Rocket;
+        }
+
+        return Working with { Guns = guns, Pylons = pylons };
+    }
+
+    // A pick taken into the working copy, refused where the hold cannot cover it.
+    private bool Take(int row, int entry)
+    {
+        if (Combo(row) is not { } combo || entry == combo.Selected || !combo.IsAllowed(entry))
+        {
+            return false;
+        }
+
+        combo.Select(entry);
+        _working = row < Groups
+            ? With(row, (AmmoKind)entry, null)
+            : With(null, null, (row - Groups, _rockets[row - Groups][entry]));
+        return true;
+    }
+}
