@@ -47,6 +47,9 @@ public sealed class CareerDirector
     /// <summary>The wingmen a <c>--career-seed=</c> flight takes: a new gang's one pilot.</summary>
     public const int SeedWingmen = 1;
 
+    /// <summary>Metres past a target's footprint cleared of plants, so none grows through it.</summary>
+    public const float VegetationClearance = 5f;
+
     // The model each prefab copies; a remake-owned model set replaces this table.
     // ponytail: unit31 stands in for a dump until the user picks one.
     private static readonly Dictionary<string, string> PrefabModels = new()
@@ -195,7 +198,7 @@ public sealed class CareerDirector
     /// <summary>Stands the spec's targets in the built world as copies of world models, placed over
     /// the world's ground. The flak on them is adopted and woken. Called once the world emplacements
     /// stand. Returns the build-summary suffix.</summary>
-    internal string PlaceTargets(AnimRuntime? world, SceneBuilder? scene, GameZ gamez, TurretEmplacementRuntime? guns, IWorldQuery query)
+    internal string PlaceTargets(AnimRuntime? world, SceneBuilder? scene, GameZ gamez, TurretEmplacementRuntime? guns, IWorldQuery query, Node3D? canopy = null)
     {
         if (Mission.Targets.Count == 0)
         {
@@ -214,11 +217,18 @@ public sealed class CareerDirector
             Log.Info("core", $"career: {dropped.Prefab} at ({dropped.X:0},{dropped.Z:0}) dropped, no ground fit for it nearby");
         }
 
+        var clutter = parent.GetNodeOrNull<Node3D>("clutter");
         foreach (var placed in placement.Placed)
         {
             if (PlaceCopy(placed, world, parent, scene, gamez, guns) is { } target)
             {
                 _targets.Add(target);
+                // Plants growing through a placed building read as a mistake. The crater cull clears them.
+                // ponytail: a live vegetation rebake mid-sortie rebuilds the canopy and its crowns return.
+                float clear = GroundPlacer.Footprint(placed.Prefab, CareerTunes.Default) + VegetationClearance;
+                var circle = CraterShape.At(placed.Position, radius: clear);
+                int cleared = ClutterCull.Destroy(clutter, circle) + ClutterCull.Destroy(canopy, circle);
+                Log.Info("core", $"career: cleared {cleared} plant(s) within {clear:0} m of {placed.Prefab}");
             }
         }
 
@@ -245,7 +255,7 @@ public sealed class CareerDirector
         return new ObjectiveSites(messages, MissionTargets.Objectives(dumps.Keys), key => dumps.TryGetValue(key, out var t) ? t.Copy : null)
         {
             Sides = key => dumps.TryGetValue(key, out var t)
-                ? new SiteSide(InstantActionRuntime.EnemyTeam, "Supply Dump", "", "Primary Target", Shown: !t.Destroyed)
+                ? new SiteSide(InstantActionRuntime.EnemyTeam, "Supply Dump", "", "Destroy", Shown: !t.Destroyed)
                 : null,
         };
     }

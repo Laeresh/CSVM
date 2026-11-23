@@ -190,6 +190,11 @@ internal static class CareerSuites
             return;
         }
 
+        var clutter = world.WorldRoot?.GetNodeOrNull<Node3D>("clutter");
+        int standing = career.Targets.Sum(t => ClutterCull.Within(clutter, CraterShape.At(t.Copy.GlobalPosition,
+            radius: GroundPlacer.Footprint(t.Prefab, CareerTunes.Default) + CareerDirector.VegetationClearance)));
+        ctx.Check(standing == 0, $"no plant stands within {CareerDirector.VegetationClearance:0} m of any target's footprint ({standing} do)");
+
         bool reserve = career.Enemies.Any(e => e.Flight.Wave == EnemyWave.Reserve);
         career.Step(1f);
         ctx.Check(!career.ReserveReleased, $"the reserve holds before any target is destroyed");

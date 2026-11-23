@@ -2712,7 +2712,7 @@ public partial class GameSession : Node3D
         if (_career is { } careerTargets)
         {
             state.What += careerTargets.PlaceTargets(state.WorldRuntime, state.WorldScene, state.Gamez,
-                _turretEmplacements, new GodotWorldQuery(_worldRoot!));
+                _turretEmplacements, new GodotWorldQuery(_worldRoot!), _vegetation?.CanopyClumps);
             careerTargets.Begin();
         }
 
