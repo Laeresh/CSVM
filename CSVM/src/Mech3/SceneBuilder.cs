@@ -3150,13 +3150,19 @@ void fragment() {{");
                 ? "    FOG = vec4(csky_fog_color_at(CAMERA_POSITION_WORLD), csky_fog_on * fog_amt);"
                 : "    ALBEDO = mix(ALBEDO, csky_fog_color_at(CAMERA_POSITION_WORLD), csky_fog_on * fog_amt);");
         }
+        // SDFGI's floor, as the world arms take it. SDFGI replaces the ambient and a plane aloft reads
+        // almost none, so it draws black at night. The interior's pass keeps GI off.
+        bool planeGiFloor = shaded && !sunLit && GraphicsMode.Enhanced && !interiorFloor;
+        if (planeGiFloor)
+            sb.AppendLine("    EMISSION = ALBEDO * csky_gi_ambient_fill;");
         // Light falling on the texel, as the sun-lit arm's point term is; emission so no N.L shades it, faded with the fog.
         if (aircraftPoint)
         {
             string gain = AircraftMuzzleGain.ToString("0.0##", System.Globalization.CultureInfo.InvariantCulture);
+            string op = planeGiFloor ? "+=" : "=";
             sb.AppendLine(fogged
-                ? $"    EMISSION = csky_srgb_to_linear(v_aircraft_point) * base_col.rgb * {gain} * (1.0 - csky_fog_on * fog_amt);"
-                : $"    EMISSION = csky_srgb_to_linear(v_aircraft_point) * base_col.rgb * {gain};");
+                ? $"    EMISSION {op} csky_srgb_to_linear(v_aircraft_point) * base_col.rgb * {gain} * (1.0 - csky_fog_on * fog_amt);"
+                : $"    EMISSION {op} csky_srgb_to_linear(v_aircraft_point) * base_col.rgb * {gain};");
         }
         // The fill a dark zone lacks, on the albedo Godot's ambient multiplies. Emission, so no N.L
         // or shadow dims it, which is what an ambient term is.
