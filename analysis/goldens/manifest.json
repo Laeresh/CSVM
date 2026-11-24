@@ -156,7 +156,7 @@
     {
       "name": "c1-lake-enhanced",
       "frame": 120,
-      "hash": "ce0b94af5f464373bcd9ce7203a97610",
+      "hash": "e70b889fa902f0b209058c14375ddd66",
       "exercises": "Enhanced graphics over C1's waterfall lake: the wave ocean with surf and swash to the painted cliff foot and spray puffs there, blurred SSR, Rich swaying conifers handing over to canopy clumps past 1 km, SSAO, settled TAA; frame-sensitive 48.93 %.",
       "args": ["--freecam", "--chapter=C1", "--pos=-7620,140,-3240", "--lookat=-7868,40,-3449", "--det", "--mute", "--graphics=enhanced"]
     },
@@ -171,7 +171,7 @@
     {
       "name": "c5-city-towers-enhanced",
       "frame": 120,
-      "hash": "2be6378cfe96bb15a51c1d8b37e29fa9",
+      "hash": "84f65cdafedf2cd35708413a95c848cd",
       "exercises": "Enhanced night city from 165 m over the dense towers: script-built hulls, near variants and far boxes, facade colours, seeded windows on the shader clock, the block floors, their dressing and the street traffic, outside the whiteout.",
       "args": ["--freecam", "--chapter=C5", "--pos=-7124,165,-11732", "--lookat=-7424,5,-12032", "--det", "--mute", "--graphics=enhanced"]
     },
