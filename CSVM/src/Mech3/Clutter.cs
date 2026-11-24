@@ -828,7 +828,7 @@ public sealed class ClutterBuilder
         "    v_sun = dot(face[0].xz, normalize(csky_sun_dir.xz + vec2(1e-4, 0.0))) * clamp(csky_sun_light.y, 0.0, 1.0)"
         + (Utils.ShadowQualitySetting.TerrainShadows
             ? $" * csky_terrain_sun({at});\n"
-                + $"    v_cloud = csky_terrain_unlit({at}, csky_sun_light_at(CAMERA_POSITION_WORLD));\n"
+                + $"    v_cloud = csky_terrain_unlit({at}, csky_vegetation_sun);\n"
             : ";\n");
 
     // The basis a card's vertices are turned by, the rendering half of its decoration model's own
