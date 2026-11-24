@@ -146,7 +146,8 @@ internal static class DisplaySettingsSuites
         + "saved word while a plain one does, this deterministic run therefore renders at native, "
         + "the VIDEO page opens on the saved word and carries it on what ACCEPT CHANGES applies, and "
         + "ViewportQuality writes a bilinear 2.0 on a viewport at a saved 200 percent while native "
-        + "leaves the viewport exactly as Godot built it. The anti-aliasing setting beside it: the "
+        + "leaves its scaling as Godot built it, and every viewport takes a 32-bit positional shadow "
+        + "atlas for the headlight's 400 m map. The anti-aliasing setting beside it: the "
         + "saved word beats the graphics.antiAliasing key, the key beats the mode's default (off "
         + "under original, taa under enhanced), --det drops the saved word, fsr2 clamps a scale above "
         + "native to 100 and narrows the row to 50..100, picking fsr2 on the page moves a saved 200 "
@@ -799,6 +800,8 @@ internal static class DisplaySettingsSuites
             ViewportQuality.Apply(atNative);
             ctx.Check(atNative.Scaling3DScale == control.Scaling3DScale && atNative.Scaling3DMode == control.Scaling3DMode,
                 $"at native the viewport reads back what Godot built it with ({atNative.Scaling3DMode}, {atNative.Scaling3DScale})");
+            ctx.Check(!atNative.PositionalShadowAtlas16Bits && control.PositionalShadowAtlas16Bits,
+                $"but its positional shadow atlas is 32-bit, deep enough for the headlight's 400 m map (16-bit: {atNative.PositionalShadowAtlas16Bits}, Godot's: {control.PositionalShadowAtlas16Bits})");
             RenderScaleSetting.Resolve("200", RenderScaleSetting.Default);
             ViewportQuality.Apply(at200);
             ctx.Check(at200.Scaling3DScale == 2.0f && at200.Scaling3DMode == Viewport.Scaling3DModeEnum.Bilinear,
