@@ -13,19 +13,23 @@ global uniform vec4 csky_terrain_shadow_rect;
 global uniform vec2 csky_terrain_shadow_soft;
 // The share of the sun the bake takes under full shade, 1 by default (WeatherRig.ShadowStrength).
 global uniform float csky_terrain_shadow_strength;
-// The ground's N.L over a level texel's, 0..1, on the same rect (TerrainShadowRaster.Facing). One texel of
-// 1 with no bake live.
-global uniform sampler2D csky_terrain_facing;
+// The ground normal's X and Z over every static, non-destructible world mesh, -1..1 as 0..1, on its own
+// rect (TerrainShadowRaster.Normals). One level texel with no bake live.
+global uniform sampler2D csky_terrain_normal;
+global uniform vec4 csky_terrain_normal_rect;
 
-// The ground's facing toward the sun at a world position, the nearest texel's; 1 off the rect. The unshaded
-// vegetation takes it as the N.L the lit ground under it gets, which the bake misses on a slope it leaves lit.
-float csky_terrain_facing_at(vec3 world) {
-    vec2 uv = (world.xz - csky_terrain_shadow_rect.xy) * csky_terrain_shadow_rect.zw;
+// The ground's N.L toward `sun_dir` over a level patch's, 0..1, at the nearest texel; 1 off the rect. The
+// unshaded vegetation takes it as the N.L the lit ground under it gets, which the bake misses on a slope it
+// leaves lit and off the shadowless ground altogether.
+float csky_terrain_facing_at(vec3 world, vec3 sun_dir) {
+    vec2 uv = (world.xz - csky_terrain_normal_rect.xy) * csky_terrain_normal_rect.zw;
     if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) {
         return 1.0;
     }
-    ivec2 size = textureSize(csky_terrain_facing, 0);
-    return texelFetch(csky_terrain_facing, clamp(ivec2(uv * vec2(size)), ivec2(0), size - 1), 0).r;
+    ivec2 size = textureSize(csky_terrain_normal, 0);
+    vec2 xz = texelFetch(csky_terrain_normal, clamp(ivec2(uv * vec2(size)), ivec2(0), size - 1), 0).rg * 2.0 - 1.0;
+    vec3 n = vec3(xz.x, sqrt(max(1.0 - dot(xz, xz), 0.0)), xz.y);
+    return clamp(dot(n, sun_dir) / max(sun_dir.y, 1e-3), 0.0, 1.0);
 }
 
 // The bake's share of the sun at a world position: 1 lit, 0 in terrain shadow, a ramp over the
@@ -60,9 +64,9 @@ float csky_terrain_sun(vec3 world) {
 // The gain on an unshaded surface's colour at a world position (the vegetation): csky_cloud_unlit less
 // the bake's share of the diffuse part the clouds let through. A stamp in a cliff's shade keeps the
 // ambient share, as the ground under it does. Lit ground skips the second cloud read.
-vec3 csky_terrain_unlit(vec3 world, vec2 sun_pair) {
+vec3 csky_terrain_unlit(vec3 world, vec2 sun_pair, vec3 sun_dir) {
     vec3 gain = csky_cloud_unlit(world, sun_pair);
-    float shade = 1.0 - csky_terrain_baked_sun(world) * csky_terrain_facing_at(world);
+    float shade = 1.0 - csky_terrain_baked_sun(world) * csky_terrain_facing_at(world, sun_dir);
     if (shade <= 0.0) {
         return gain;
     }

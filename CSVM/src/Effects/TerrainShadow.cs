@@ -32,16 +32,20 @@ internal sealed partial class TerrainShadow : Node
     private static readonly StringName RectParam = "csky_terrain_shadow_rect";
     private static readonly StringName SoftParam = "csky_terrain_shadow_soft";
     private static readonly StringName StrengthParam = "csky_terrain_shadow_strength";
-    private static readonly StringName FacingParam = "csky_terrain_facing";
+    // The ground normal map the unshaded vegetation reads its ground's N.L from, and its world rect.
+    private static readonly StringName NormalParam = "csky_terrain_normal";
+    private static readonly StringName NormalRectParam = "csky_terrain_normal_rect";
 
     // What the globals hold with no bake live: one texel far below any world, so everything reads lit,
-    // and one facing the sun.
+    // and one level normal.
     private static ImageTexture? _none;
-    private static ImageTexture? _noneFacing;
+    private static ImageTexture? _noneNormal;
     private static float _strength = 1f;
 
     private readonly Dictionary<Vector3, Baked> _baked = new();
     private Vector3[] _tris = Array.Empty<Vector3>();
+    private ImageTexture? _normal;
+    private Vector4 _normalRect = new(0f, 0f, 1f, 1f);
     private Vector3 _orientation;
     private int _revision;
     // The bearing waiting for its on-demand bake, how long it has stood, and the last such bake. The
@@ -95,8 +99,9 @@ internal sealed partial class TerrainShadow : Node
         RenderingServer.GlobalShaderParameterAdd(RectParam, RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0f, 0f, 1f, 1f));
         RenderingServer.GlobalShaderParameterAdd(SoftParam, RenderingServer.GlobalShaderParameterType.Vec2, new Vector2(0f, 1f));
         RenderingServer.GlobalShaderParameterAdd(StrengthParam, RenderingServer.GlobalShaderParameterType.Float, _strength);
-        _noneFacing ??= TextureUpload.Create(1, 1, Image.Format.R8, new byte[] { 255 });
-        RenderingServer.GlobalShaderParameterAdd(FacingParam, RenderingServer.GlobalShaderParameterType.Sampler2D, _noneFacing);
+        _noneNormal ??= TextureUpload.Create(1, 1, Image.Format.Rg8, new byte[] { 128, 128 });
+        RenderingServer.GlobalShaderParameterAdd(NormalParam, RenderingServer.GlobalShaderParameterType.Sampler2D, _noneNormal);
+        RenderingServer.GlobalShaderParameterAdd(NormalRectParam, RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0f, 0f, 1f, 1f));
     }
 
     /// <summary>Puts the defaults back, so every lit fragment reads lit.</summary>
@@ -106,19 +111,23 @@ internal sealed partial class TerrainShadow : Node
         if (_none == null)
             return;
         RenderingServer.GlobalShaderParameterSet(MapParam, _none);
-        RenderingServer.GlobalShaderParameterSet(FacingParam, _noneFacing);
         RenderingServer.GlobalShaderParameterSet(RectParam, new Vector4(0f, 0f, 1f, 1f));
         RenderingServer.GlobalShaderParameterSet(SoftParam, new Vector2(0f, 1f));
+        RenderingServer.GlobalShaderParameterSet(NormalParam, _noneNormal);
+        RenderingServer.GlobalShaderParameterSet(NormalRectParam, new Vector4(0f, 0f, 1f, 1f));
     }
 
     /// <summary>Bakes the shadow of <paramref name="scene"/>'s shadowless ground meshes for every
     /// distinct orientation in <paramref name="orientations"/> (a sun's Euler rotation), or null when
     /// the world has none. A non-empty <paramref name="png"/> receives each bake as an 8-bit picture:
     /// R the ground over 2048 m, G the line, B the blocker distance.</summary>
-    public static TerrainShadow? Bake(SceneBuilder scene, IEnumerable<Vector3> orientations, string png)
+    public static TerrainShadow? Bake(SceneBuilder scene, IEnumerable<Vector3> orientations, string png, Func<Node, bool>? destructible = null)
     {
         long t0 = Stopwatch.GetTimestamp();
         var tris = Triangles(scene);
+        // The vegetation stands on the shadow-casting world too (C1B's cliffs), so its normals take every mesh
+        // but a destructible's, which can go away.
+        var all = Triangles(scene, casting: true, destructible);
         // ⚠ Do not drop this collection. Reading MeshInstance3D.Mesh mints a managed wrapper per mesh
         // (see OceanMask.Bake), and a short run that quits first aborts on Godot's exit check.
         GC.Collect();
@@ -126,6 +135,10 @@ internal sealed partial class TerrainShadow : Node
             return null;
         var result = new TerrainShadow { Name = "TerrainShadow", _tris = tris };
         var timing = new System.Text.StringBuilder(string.Create(CultureInfo.InvariantCulture, $"tris={tris.Length / 3} collect={OceanMask.Lap(ref t0):0}"));
+        var (ground, w, h, origin, _) = TerrainShadowRaster.Heights(all, OceanMaskRaster.DefaultBands);
+        result._normal = TextureUpload.Create(w, h, Image.Format.Rg8, TerrainShadowRaster.Normals(ground, w, h));
+        result._normalRect = new Vector4(origin.X, origin.Y, 1f / (w * Cell), 1f / (h * Cell));
+        timing.Append(string.Create(CultureInfo.InvariantCulture, $" normals={all.Length / 3}tris/{w}x{h}/{OceanMask.Lap(ref t0):0}"));
         // Each zone's raster on its own worker; the uploads stay on this thread, in zone order.
         var wanted = orientations.Distinct().ToArray();
         var rasters = new Rasterised[wanted.Length];
@@ -153,10 +166,12 @@ internal sealed partial class TerrainShadow : Node
         if (_none == null)
             return;
         Live = this;
+        // N.L holds without shadows, so the normals publish whatever the quality.
+        RenderingServer.GlobalShaderParameterSet(NormalParam, _normal ?? _noneNormal);
+        RenderingServer.GlobalShaderParameterSet(NormalRectParam, _normalRect);
         if (!ShadowQualitySetting.Sun.Cast || !_baked.TryGetValue(orientation, out var baked))
         {
             RenderingServer.GlobalShaderParameterSet(MapParam, _none);
-            RenderingServer.GlobalShaderParameterSet(FacingParam, _noneFacing);
             // A bearing no load baked (a lab's sun offset, a re-aimed light) bakes once it settles.
             if (ShadowQualitySetting.Sun.Cast && _tris.Length > 0)
             {
@@ -167,7 +182,6 @@ internal sealed partial class TerrainShadow : Node
         }
         _pending = null;
         RenderingServer.GlobalShaderParameterSet(MapParam, baked.Texture);
-        RenderingServer.GlobalShaderParameterSet(FacingParam, baked.Facing);
         RenderingServer.GlobalShaderParameterSet(RectParam, new Vector4(Origin.X, Origin.Y, 1f / Size.X, 1f / Size.Y));
         RenderingServer.GlobalShaderParameterSet(SoftParam, Soft(baked));
     }
@@ -216,10 +230,7 @@ internal sealed partial class TerrainShadow : Node
             return;
         long t0 = Stopwatch.GetTimestamp();
         if (_onDemand is { } previous && _baked.Remove(previous, out var dropped))
-        {
             dropped.Texture.Dispose();
-            dropped.Facing.Dispose();
-        }
         BakeOne(pending);
         _onDemand = pending;
         Log.Info("world", $"terrain shadow: baked on demand for {Mathf.RadToDeg(pending.X):0.#}/{Mathf.RadToDeg(pending.Y):0.#} in {Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0} ms");
@@ -280,7 +291,7 @@ internal sealed partial class TerrainShadow : Node
     // The world-space corners of every surface of the meshes the builder set casting no shadow, but
     // the sea's. The flat sheet cast its line one texel's drop under sea level. A wave trough below that
     // read as shaded, a dark patch on open water.
-    private static Vector3[] Triangles(SceneBuilder scene)
+    private static Vector3[] Triangles(SceneBuilder scene, bool casting = false, Func<Node, bool>? destructible = null)
     {
         var sea = new HashSet<Material>();
         foreach (var (material, texture) in scene.TexturedMaterials)
@@ -289,9 +300,11 @@ internal sealed partial class TerrainShadow : Node
                 sea.Add(material);
         }
         var tris = new List<Vector3>();
-        foreach (var mi in scene.ShadowlessMeshes)
+        foreach (var mi in casting ? scene.ShadowlessMeshes.Concat(scene.CastingMeshes) : scene.ShadowlessMeshes)
         {
             if (!GodotObject.IsInstanceValid(mi) || !mi.IsInsideTree() || !mi.IsVisibleInTree())
+                continue;
+            if (destructible?.Invoke(mi) == true)
                 continue;
             if (mi.Mesh is not ArrayMesh mesh)
                 continue;
@@ -322,8 +335,7 @@ internal sealed partial class TerrainShadow : Node
         // The light shines down its -Z, so +Z points at the sun, as WeatherRig.SunDirectionFor reads it.
         var sun = Basis.FromEuler(orientation).Z.Normalized();
         var raster = TerrainShadowRaster.Run(tris, sun, OceanMaskRaster.DefaultBands);
-        return new Rasterised(raster, Halves(raster.Line, raster.Distance),
-            TerrainShadowRaster.Facing(raster.Ground, raster.Width, raster.Height, sun), sun);
+        return new Rasterised(raster, Halves(raster.Line, raster.Distance), sun);
     }
 
     // Bakes one orientation into the cache and returns its raster.
@@ -332,10 +344,9 @@ internal sealed partial class TerrainShadow : Node
     // Uploads one rasterised orientation into the cache and returns its raster.
     private TerrainShadowRaster.Result Install(Vector3 orientation, Rasterised rasterised)
     {
-        var (raster, halves, facing, sun) = rasterised;
+        var (raster, halves, sun) = rasterised;
         var image = Image.CreateFromData(raster.Width, raster.Height, false, Image.Format.Rgh, halves);
-        _baked[orientation] = new Baked(TextureUpload.Create(image),
-            TextureUpload.Create(raster.Width, raster.Height, Image.Format.R8, facing), sun);
+        _baked[orientation] = new Baked(TextureUpload.Create(image), sun);
         Width = raster.Width;
         Height = raster.Height;
         Origin = raster.Origin;
@@ -343,8 +354,8 @@ internal sealed partial class TerrainShadow : Node
         return raster;
     }
 
-    // One orientation's texture, its ground facing and the direction toward its sun.
-    private sealed record Baked(ImageTexture Texture, ImageTexture Facing, Vector3 Sun);
+    // One orientation's texture and the direction toward its sun.
+    private sealed record Baked(ImageTexture Texture, Vector3 Sun);
 
-    private sealed record Rasterised(TerrainShadowRaster.Result Raster, byte[] Halves, byte[] Facing, Vector3 Sun);
+    private sealed record Rasterised(TerrainShadowRaster.Result Raster, byte[] Halves, Vector3 Sun);
 }

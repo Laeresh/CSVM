@@ -723,6 +723,10 @@ void fragment() {
     /// ground the baked terrain shadow casts from (<c>Effects.TerrainShadow</c>).</summary>
     public List<MeshInstance3D> ShadowlessMeshes { get; } = new();
 
+    /// <summary>The rest of the built mesh instances, which the vegetation's ground normals read with
+    /// <see cref="ShadowlessMeshes"/> (<c>Effects.TerrainShadow</c>).</summary>
+    public List<MeshInstance3D> CastingMeshes { get; } = new();
+
     /// <summary>The <c>decal</c> instances drawing <see cref="ShadowDecalTextures"/>, beside their node's
     /// <c>mesh</c>. Read by the suites.</summary>
     public IReadOnlyList<MeshInstance3D> ShadowDecals => _shadowDecals;
@@ -1615,6 +1619,10 @@ void light() {{
                 {
                     mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
                     ShadowlessMeshes.Add(mi);
+                }
+                else
+                {
+                    CastingMeshes.Add(mi);
                 }
                 // Billboard meshes were recentered on their quad center; put the instance
                 // there so the material's billboard pivots at the center, not the node origin.

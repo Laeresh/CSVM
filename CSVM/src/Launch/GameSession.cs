@@ -2869,7 +2869,18 @@ public partial class GameSession : Node3D
         if (_terrainShadow == null)
         {
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
-            _terrainShadow = Effects.TerrainShadow.Bake(_worldScene!, weather!.SunOrientations, _spec.TerrainShadowPath);
+            // A mesh under a destructible pool's anchor heads or belongs to a group that can be shot away.
+            var anchors = _worldRuntime?.Destructibles.All.Select(i => i.Anchor.GetInstanceId()).ToHashSet() ?? new HashSet<ulong>();
+            bool Destructible(Node n)
+            {
+                for (Node? p = n; p != null; p = p.GetParent())
+                {
+                    if (anchors.Contains(p.GetInstanceId()))
+                        return true;
+                }
+                return false;
+            }
+            _terrainShadow = Effects.TerrainShadow.Bake(_worldScene!, weather!.SunOrientations, _spec.TerrainShadowPath, Destructible);
             if (_terrainShadow == null)
             {
                 Log.Info("world", $"terrain shadow: no shadowless ground, not baked");
