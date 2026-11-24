@@ -1350,9 +1350,11 @@ internal static class CombatSuites
             GraphicsMode.Set(true);
             string enhancedCode = SceneBuilder.AircraftShaderCode();
             ctx.Check(enhancedCode.Contains("csky_aircraft_point_light(", System.StringComparison.Ordinal)
-                      && enhancedCode.Contains("EMISSION = csky_srgb_to_linear(v_aircraft_point)", System.StringComparison.Ordinal)
+                      && enhancedCode.Contains("EMISSION += csky_srgb_to_linear(v_aircraft_point)", System.StringComparison.Ordinal)
                       && !enhancedCode.Contains("csky_point_light(", System.StringComparison.Ordinal),
                 $"the Enhanced aircraft shader reads the aircraft set as emission and not the world set");
+            ctx.Check(enhancedCode.Contains($"EMISSION = ALBEDO * {WeatherRig.GiAmbientFillParam};", System.StringComparison.Ordinal),
+                $"the Enhanced aircraft shader takes SDFGI's ambient floor as the world does, or a plane draws black beside CM08's zeppelin under GI");
             GraphicsMode.Set(false);
             string originalCode = SceneBuilder.AircraftShaderCode();
             ctx.Check(originalCode.Contains("csky_point_light(", System.StringComparison.Ordinal)
