@@ -571,7 +571,7 @@ public sealed class CareerAmmoPage : CareerSortiePage
             var kind = Working.Guns[row];
             int full = Draft.FullLoad(Draft.AmmoSeat, row, kind);
             return kind == AmmoKind.Slug
-                ? string.Create(CultureInfo.InvariantCulture, $"{full} rounds of slug, free.")
+                ? string.Create(CultureInfo.InvariantCulture, $"{full} rounds of slug, without limit.")
                 : string.Create(CultureInfo.InvariantCulture, $"{full} rounds, {Draft.State.Hold.RoundsOf(new AmmoLine(calibre, kind))} in the hold.");
         }
 

@@ -46,7 +46,7 @@ first bind; the design doc holds the rest.
 | 2 | First playable slice | **The loop on one world**: ledger, calendar, patrol and strike, added ground targets, persistent damage, ammunition stock, one port, no crew skills |
 | 3 | Time model | **Days plus a weekly payday** |
 | 4 | Damage carried between sorties | **Armour zones and damaged parts**; no airframe wear |
-| 5 | Ammunition economy | **Stock in the hold**; slug rounds always for sale, specialist rounds and rockets limited by market stock |
+| 5 | Ammunition economy | **Stock in the hold**; slug unlimited and never bought (decision 42), specialist rounds and rockets limited by market stock |
 | 6 | Captain shot down with no relaunch | **The sortie ends**; surviving wingmen withdraw, pay only for objectives met, injury roll. In phase 1 there is never a relaunch (no zeppelin on the map) |
 | 7 | New ground targets in original worlds | **Allowed in a career sortie**, install models placed as prefabs, checked against the built world; never changes a campaign or Instant Action mission |
 | 8 | Menu presentation | Superseded by decision 30: the repo has one presentation, the Original, and no modern one |
@@ -56,7 +56,7 @@ first bind; the design doc holds the rest.
 | 12 | Where the tunes live | **One C# class**, `CareerTunes`; a JSON override can come later |
 | 13 | How repair works | **The whole plane in one action**: one quote in dollars and days |
 | 14 | A damaged part in flight | **A damaged gun cannot fire; a damaged engine loses some top speed** |
-| 15 | How gun ammunition is counted | **Rounds per calibre and kind**; slug unlimited at the port, sold per hundred |
+| 15 | How gun ammunition is counted | **Rounds per calibre and kind**; specialist rounds sold per hundred; slug is not counted (decision 42) |
 | 16 | The board's behaviour | **Five slots, daily refill**; offers last 3 to 7 days |
 | 17 | Employers in phase 1 | **Kinds only** (nation, corporation, militia, broker); named employers arrive with standing |
 | 18 | Save layout | **One file per career plus a backup**, `user://Careers/<name>.json` and `.json.bak` |
@@ -69,7 +69,7 @@ first bind; the design doc holds the rest.
 | 25 | How a contract pays | **The fee, plus 25 % of it per secondary met**; an unmet primary pays nothing |
 | 26 | The first economy tune | **Sorties take two days and fees are three quarters of the design's bands**, chosen against the simulated curve |
 | 27 | A broke gang with no plane fit to fly | **Repairs on credit**: the moneylender pays the shortfall and adds it to the debt |
-| 28 | A broke gang with no ammunition | **Slug rounds are free**; specialist rounds and rockets still cost money |
+| 28 | A broke gang with no ammunition | **Slug costs nothing**: every gun carries it without limit (decision 42); specialist rounds and rockets still cost money |
 | 29 | A missed payment, later phase | **The debt collectors attack the zeppelin**: lose and the career ends, win and their wrecks are salvage. Recorded in `career-mode.md`; not phase 1 |
 | 30 | Where the career screens draw | **In the Original presentation, as remake-only screens on the scrapbook** like the join board, behind a CAREER door under JOIN BOARD on the main menu |
 | 31 | How a gang is named | **The player types the name**, which is also the save file's name |
@@ -83,6 +83,7 @@ first bind; the design doc holds the rest.
 | 39 | The debrief's Planes Downed | **The whole gang's kills**, where the original counts the player's alone |
 | 40 | The debrief's fired stock | **One line per kind**, the rounds by calibre and kind and the rockets by type, in the port's words |
 | 41 | The starting gang's planes | **Two stock Devastators**, each with the starting wear (`CareerTunes.StartingAirframes`) |
+| 42 | Slug ammunition | **Unlimited and never bought**: every gun loads a full load of slug at the flight check; the port does not sell it and the hold does not count it |
 
 ## ⚠ Read this before implementing anything
 
@@ -274,14 +275,13 @@ must keep the wings independent.
 
 ## A4 ☑ The hold and the port's ammunition shelf
 
-**Landed.** `Hold` counts gun rounds per calibre and kind (decision 15) and rockets per `wep_*` id. `PortShelf` sells slug without limit and specialist rounds and rockets from a weekly stock rolled from the career's seed; rounds sell in lots of a hundred. Phase 1 sells ammunition only.
+**Landed.** `Hold` counts gun rounds per calibre and kind (decision 15) and rockets per `wep_*` id. `PortShelf` sells no slug (decision 42), and sells specialist rounds and rockets from a weekly stock rolled from the career's seed; rounds sell in lots of a hundred. Phase 1 sells ammunition only.
 
-**Verified.** `CareerTests`: an unlimited slug purchase charged by hand, a specialist purchase limited by stock, a purchase cash cannot cover changing nothing, the restock pure in seed and week.
+**Verified.** `CareerTests`: slug never stocked or sold, a specialist purchase limited by stock, a purchase cash cannot cover changing nothing, the restock pure in seed and week.
 
 **Original approach (kept for reference).**
 
-**Goal.** Ammunition and rockets are stock in the hold. The phase 1 port sells slug rounds without
-limit and specialist rounds and rockets from a weekly stock.
+**Goal.** Ammunition and rockets are stock in the hold. The phase 1 port sells specialist rounds and rockets from a weekly stock.
 
 **Evidence (confidence: lead-only).** Decision 5. Ammunition kinds `slug`, `dumdum`, `ap`,
 `magnesium` ([`formats/loadouts.md`](formats/loadouts.md)); rocket ids under `wep_04` to `wep_15`
@@ -517,9 +517,9 @@ a page, so the replacement draws the same state.
 
 ## C22 ◐ The bridge, contract board, port and ledger pages
 
-**Landed (first pass).** The bridge (day, week, cash, debt, next payday, the contract taken, each plane ready, damaged or grounded; CONTRACTS, HANGAR, PORT, LEDGER, WAIT A DAY, SCUTTLE with a confirm, MAIN MENU), the contract board (offers as rows, a press takes one, ABANDON, FLY disabled until B14), the port and the ledger (the last fourteen entries and this week's in and out), all in `OriginalCareerScreen`. The port is `PortShelf` on a page: gun rounds on the left (slug free in every calibre the gang's planes mount, then the week's specialist lots in those calibres), the week's rockets on the right, named with the Ammo Selection dropdown's words. A press buys one lot of a hundred rounds or one rocket into the hold, and a line the cash cannot cover is disabled. The shelf stocks only the rockets that dropdown offers, so never the incendiary `wep_04`. `--menu=career[:page]` shoots each page over a scratch store.
+**Landed (first pass).** The bridge (day, week, cash, debt, next payday, the contract taken, each plane ready, damaged or grounded; CONTRACTS, HANGAR, PORT, LEDGER, WAIT A DAY, SCUTTLE with a confirm, MAIN MENU), the contract board (offers as rows, a press takes one, ABANDON, FLY disabled until B14), the port and the ledger (the last fourteen entries and this week's in and out), all in `OriginalCareerScreen`. The port is `PortShelf` on a page: gun rounds on the left (the week's specialist lots in the calibres the gang's planes mount; slug is never sold, decision 42), the week's rockets on the right, named with the Ammo Selection dropdown's words. A press buys one lot of a hundred rounds or one rocket into the hold, and a line the cash cannot cover is disabled. The shelf stocks only the rockets that dropdown offers, so never the incendiary `wep_04`. `--menu=career[:page]` shoots each page over a scratch store.
 
-**Verified.** `OriginalCareerTests`: the bridge reaching every page and back, waiting a day, taking and abandoning a contract with the offers disabled meanwhile, a free slug lot and a paid rocket bought at the port, scuttling only after the confirm. The pages were shot through the aid and read, and the user judged the layout good enough for phase 1.
+**Verified.** `OriginalCareerTests`: the bridge reaching every page and back, waiting a day, taking and abandoning a contract with the offers disabled meanwhile, a paid specialist lot and a paid rocket bought at the port, and no slug offered, scuttling only after the confirm. The pages were shot through the aid and read, and the user judged the layout good enough for phase 1.
 
 **Original approach (kept for reference).**
 
@@ -539,9 +539,9 @@ reuses the campaign board's parchment and plaques where it fits.>
 
 ## C23 ☑ Flight check and briefing over the career, loading from the hold
 
-**Landed (the menu half).** FLY on the contract board is live once a contract is taken and a plane can fly. It opens three pages in `OriginalCareerScreen`, drawn by `CampaignBoards` with the original briefing, flight check and ammo selection chrome (`UI/Campaign/CareerSortiePages.cs`). The campaign's own pages are bound to a profile, so these are new `ICampaignPage`s on the same boards. The menu generates the sortie as the session does: it harvests C3's sites from the campaign missions' readers (no world), filters them through the committed land file and calls `MissionGenerator`. The briefing (decision 34) draws a C3 map sheet whole, `CareerBriefing`'s text on the parchment, a numbered pin on each strike target or each of a patrol's first wave, and the ownship icon on the start, in their final state. Pins go through the pause screen's decoded world window for that sheet (`docs/org/pause-screen.md`), moved so the crop's corner stands at the origin; every C3 dialog's pause flags land within a pixel of its briefing flags under that move. Of C3's two sheets the one showing the most marks is drawn. The flight check seats each fit plane (two crews, the page's own) and CHANGE PLANE swaps them (decision 19). Ammo selection loads from the hold: slug is always offered and free (decision 28); a specialist round or rocket is greyed unless the hold covers its full load after the seats before it (decision 36). The last FLY MISSION builds a `SortieOrder` (`Session/Career/SortieOrder.cs`: the contract, and per seat the plane index and a `GunLoad` per gun group and `RocketLoad` per pylon) and leaves with it on `CareerSortieExit.Order`. Nothing is drawn from the hold at FLY: the debrief takes what was fired (B15). `--menu=career:briefing`, `:flightcheck` and `:ammo` shoot the pages.
+**Landed (the menu half).** FLY on the contract board is live once a contract is taken and a plane can fly. It opens three pages in `OriginalCareerScreen`, drawn by `CampaignBoards` with the original briefing, flight check and ammo selection chrome (`UI/Campaign/CareerSortiePages.cs`). The campaign's own pages are bound to a profile, so these are new `ICampaignPage`s on the same boards. The menu generates the sortie as the session does: it harvests C3's sites from the campaign missions' readers (no world), filters them through the committed land file and calls `MissionGenerator`. The briefing (decision 34) draws a C3 map sheet whole, `CareerBriefing`'s text on the parchment, a numbered pin on each strike target or each of a patrol's first wave, and the ownship icon on the start, in their final state. Pins go through the pause screen's decoded world window for that sheet (`docs/org/pause-screen.md`), moved so the crop's corner stands at the origin; every C3 dialog's pause flags land within a pixel of its briefing flags under that move. Of C3's two sheets the one showing the most marks is drawn. The flight check seats each fit plane (two crews, the page's own) and CHANGE PLANE swaps them (decision 19). Ammo selection loads from the hold: slug is always offered without limit (decision 42); a specialist round or rocket is greyed unless the hold covers its full load after the seats before it (decision 36). The last FLY MISSION builds a `SortieOrder` (`Session/Career/SortieOrder.cs`: the contract, and per seat the plane index and a `GunLoad` per gun group and `RocketLoad` per pylon) and leaves with it on `CareerSortieExit.Order`. Nothing is drawn from the hold at FLY: the debrief takes what was fired (B15). `--menu=career:briefing`, `:flightcheck` and `:ammo` shoot the pages.
 
-**Verified.** `SortieOrderTests` (slug free from an empty hold, a specialist refused one round short of a full load, two seats never claiming past the hold, a rocket only as a full rack on a pylon the plane has, grounded, repeated or five seats and no contract refused, an unknown weapon never covered). `CareerBriefingMapTests` on the install (each C3 pause flag within a pixel of its briefing flag; 40 contracts' strike targets all on the chosen sheet). `OriginalCareerTests` walks a contract through all three pages onto the exit and its order, and `OriginalCoverageTests` reaches and leaves each page by pointer, keyboard and pad. The complete battery passes on the career branch with B15, C23 and C24 merged.
+**Verified.** `SortieOrderTests` (a full slug load from an empty hold, a specialist refused one round short of a full load, two seats never claiming past the hold, a rocket only as a full rack on a pylon the plane has, grounded, repeated or five seats and no contract refused, an unknown weapon never covered). `CareerBriefingMapTests` on the install (each C3 pause flag within a pixel of its briefing flag; 40 contracts' strike targets all on the chosen sheet). `OriginalCareerTests` walks a contract through all three pages onto the exit and its order, and `OriginalCoverageTests` reaches and leaves each page by pointer, keyboard and pad. The complete battery passes on the career branch with B15, C23 and C24 merged.
 
 **Landed (the wiring).** The `Launcher` turns the order into the session's seats: `CareerDirector.SortieOf(order, career)` gives each ordered plane its build, carried zone damage and parts, and `SeatOrder.Fit()`; the captain's launch seat flies the same fit. The career stays open on the menu's `CareerFeature` across the flight, and the launcher keeps the flown contract.
 
@@ -599,7 +599,7 @@ phase 1 is repair only, or also refits from the hold.>
 
 ## C25 ◐ The economy simulation and the first tune pass
 
-**Landed (the simulation and the first tune).** `CSVM.Tests/CareerSimulation.cs`: a scripted gang over a real `CareerState` for 100 weeks, with an outcome model in place of flying (win odds fall as threat outruns the flight; damage, part hits and crashes rise with threat; a loss doubles the crash odds). It repairs what it can, buys slug for one sortie, and takes the best-paying contract its flight can handle. The model and the policy are the test's tunes, not the game's. `CareerSimulationTests` prints the mean curve of 20 seeds and pins its shape: mean net worth below -$5,000 at week 2 and above zero at week 24.
+**Landed (the simulation and the first tune).** `CSVM.Tests/CareerSimulation.cs`: a scripted gang over a real `CareerState` for 100 weeks, with an outcome model in place of flying (win odds fall as threat outruns the flight; damage, part hits and crashes rise with threat; a loss doubles the crash odds). It repairs what it can, flies on unlimited slug, and takes the best-paying contract its flight can handle. The model and the policy are the test's tunes, not the game's. `CareerSimulationTests` prints the mean curve of 20 seeds and pins its shape: mean net worth below -$5,000 at week 2 and above zero at week 24.
 
 The design's starting tunes were far too generous (cash doubled in the first week, $490k by week 99). The chosen tune (decision 26): sorties take two days and fee bands are 75 % of the design's. Two soft-locks then showed: a gang whose planes were all wrecks with no cash to repair them, and a gang with fit planes and no cash for ammunition. Both are closed: repairs on credit for a grounded gang (decision 27, `CareerState.Repair`, `PlaneInstance.CanFly`) and free slug (decision 28). The resulting mean curve: net worth -$19,000 at the start, -$10,700 at week 2, break-even about week 7, +$42,800 at week 24, the debt cleared about week 36. All 20 seeds recover.
 

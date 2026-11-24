@@ -135,13 +135,15 @@ public class CareerTests
     }
 
     [Fact]
-    public void Shelf_SellsSlugWithoutLimitAndSpecialistsFromStock()
+    public void Shelf_SellsNoSlugAndSpecialistsFromStock()
     {
         var state = NewCareer();
         var slug = new AmmoLine(2, AmmoKind.Slug);
 
-        Assert.True(state.Shelf.BuyRounds(slug, 10, state.Day, state.Hold, state.Ledger, state.Tunes));
-        Assert.Equal(1000, state.Hold.RoundsOf(slug));
+        // Every gun carries slug without limit, so the port neither stocks nor sells it.
+        Assert.Equal(0, state.Shelf.LotsOf(slug));
+        Assert.False(state.Shelf.BuyRounds(slug, 1, state.Day, state.Hold, state.Ledger, state.Tunes));
+        Assert.Equal(0, state.Hold.RoundsOf(slug));
         Assert.Equal(6000, state.Ledger.Cash);
 
         var (line, rounds) = state.Shelf.SpecialistStock.First();
@@ -159,12 +161,6 @@ public class CareerTests
         Assert.False(state.Shelf.BuyRounds(line, 1, 0, state.Hold, state.Ledger, state.Tunes));
         Assert.Equal(10, state.Ledger.Cash);
         Assert.Equal(0, state.Hold.RoundsOf(line));
-
-        // Slug is free, so even a gang with no cash can arm its planes.
-        var slug = new AmmoLine(4, AmmoKind.Slug);
-        Assert.True(state.Shelf.BuyRounds(slug, 5, 0, state.Hold, state.Ledger, state.Tunes));
-        Assert.Equal(10, state.Ledger.Cash);
-        Assert.Equal(500, state.Hold.RoundsOf(slug));
     }
 
     [Fact]
@@ -223,7 +219,7 @@ public class CareerTests
     public void Store_RoundTripsACareerExactly()
     {
         var state = NewCareer();
-        state.Shelf.BuyRounds(new AmmoLine(1, AmmoKind.Slug), 3, state.Day, state.Hold, state.Ledger, state.Tunes);
+        state.Hold.AddRounds(new AmmoLine(1, AmmoKind.DumDum), 300);
         state.Planes[1].DamagedParts = PlaneParts.Engine;
         state.Planes[1].Kills = 2;
         state.Accept(state.Board.Offers[2].Id);

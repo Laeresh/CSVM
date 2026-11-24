@@ -76,11 +76,10 @@ public sealed class CareerTunes
     /// which each specialist kind multiplies.</summary>
     public IReadOnlyList<int> RoundPricePer100 { get; init; } = new[] { 8, 10, 12, 14, 16 };
 
-    /// <summary>Price multiplier of each ammunition kind over the base. Slug is free, so a gang
-    /// with no cash can still arm its planes.</summary>
+    /// <summary>Price multiplier of each specialist kind over the base. Slug is never sold: every
+    /// gun carries it without limit, so a gang with no cash can still arm its planes.</summary>
     public IReadOnlyDictionary<AmmoKind, int> KindPriceFactor { get; init; } = new Dictionary<AmmoKind, int>
     {
-        [AmmoKind.Slug] = 0,
         [AmmoKind.DumDum] = 2,
         [AmmoKind.ArmourPiercing] = 3,
         [AmmoKind.Magnesium] = 3,

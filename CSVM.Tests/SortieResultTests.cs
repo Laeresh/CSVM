@@ -80,7 +80,7 @@ public class SortieResultTests
     [Fact]
     public void FiredStock_LeavesTheHold()
     {
-        var state = Career(out var slug);
+        var state = Career(out var dumDum);
         state.Hold.AddRockets("wep_06", 4);
 
         var outcome = state.CompleteSortie(new SortieResult
@@ -91,14 +91,14 @@ public class SortieResultTests
                 new PlaneReport
                 {
                     Plane = 0,
-                    RoundsFired = new Dictionary<AmmoLine, int> { [slug] = 350 },
+                    RoundsFired = new Dictionary<AmmoLine, int> { [dumDum] = 350 },
                     RocketsFired = new Dictionary<string, int> { ["wep_06"] = 6 },
                 },
             },
         });
 
         // The hold held 1,000 rounds and 4 rockets; a report claiming more takes only what was there.
-        Assert.Equal(650, state.Hold.RoundsOf(slug));
+        Assert.Equal(650, state.Hold.RoundsOf(dumDum));
         Assert.Equal(0, state.Hold.RocketsOf("wep_06"));
         Assert.Equal(350, outcome.RoundsUsed);
         Assert.Equal(4, outcome.RocketsUsed);
@@ -111,11 +111,11 @@ public class SortieResultTests
         Assert.Throws<InvalidOperationException>(() => state.CompleteSortie(new SortieResult { PrimaryMet = true }));
     }
 
-    private static CareerState Career(out AmmoLine slug)
+    private static CareerState Career(out AmmoLine dumDum)
     {
         var state = CareerState.New("Gang", 5, new[] { Plane(10), Plane(4) });
-        slug = new AmmoLine(2, AmmoKind.Slug);
-        state.Hold.AddRounds(slug, 1000);
+        dumDum = new AmmoLine(2, AmmoKind.DumDum);
+        state.Hold.AddRounds(dumDum, 1000);
         state.Accept(state.Board.Offers.First().Id);
         return state;
     }

@@ -217,7 +217,7 @@ costs $2,423 and a .50 Barret wing gun $410 (see [`org/hangar.md`](org/hangar.md
 payouts are set against those prices (see [Economy tunes](#economy-tunes)).
 
 **Ammunition is stock.** Rounds and rockets are bought into the hold, the flight check loads them
-from the hold, and the debrief returns what was not fired. Slug rounds are always for sale.
+from the hold, and the debrief returns what was not fired. Slug is never bought: every gun carries it without limit.
 Specialist ammunition (armour-piercing, magnesium, dum-dum) and every rocket type are limited by
 each market's weekly stock and cost more, so a player hoarding seekers for a bounty fight is
 making a real choice, and a market can run out.
@@ -560,7 +560,7 @@ again with a gang they built.
 ## Failure and how a career ends
 
 - **Bankruptcy.** When the ledger cannot pay the weekly bill, the shortfall is added to the
-  debt. A gang with no plane fit to fly repairs on credit, and slug rounds are free, so a broke
+  debt. A gang with no plane fit to fly repairs on credit, and slug costs nothing, so a broke
   gang can always fly its way out.
 - **The debt collectors.** A missed payment sends the moneylender's collectors after the
   zeppelin: a base-defence sortie against the collectors' fighters. If the zeppelin falls, the
@@ -759,7 +759,7 @@ hundred weeks) and then at the controls.
 | Zeppelin upkeep | $500 a week, plus $150 per module level |
 | Fuel | $200 per travel day, scaled by engine level |
 | Repair | $5 per armour unit restored, half the part price for a damaged part |
-| Ammunition | slug rounds cheap and always stocked, AP and magnesium three times the price, rockets $40 to $250 each |
+| Ammunition | slug unlimited and never bought, dum-dum twice and AP and magnesium three times the base price, rockets $40 to $250 each |
 | Salvage | 40 % of the market price when sold at once, 60 % at a broker |
 
 The intended feel: the first two weeks are tight and every sortie matters, a well-run gang is

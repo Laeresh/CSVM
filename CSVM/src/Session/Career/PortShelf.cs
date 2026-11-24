@@ -5,9 +5,9 @@ using System.Linq;
 namespace CSVM.Session.Career;
 
 /// <summary>
-/// The port's ammunition shelf. Slug rounds are always for sale; specialist rounds and rockets
-/// come from a stock rolled each payday, so a market can run out. Gun rounds sell in lots of a
-/// hundred. Phase 1 sells ammunition only; planes and parts are the full market's, a later phase.
+/// The port's ammunition shelf. Slug is not sold: every gun carries it without limit (decision 42).
+/// Specialist rounds and rockets come from a stock rolled each payday, so a market can run out. Gun
+/// rounds sell in lots of a hundred. Phase 1 sells ammunition only; planes and parts come later.
 /// </summary>
 public sealed class PortShelf
 {
@@ -28,9 +28,8 @@ public sealed class PortShelf
     public static int LotPrice(AmmoLine line, CareerTunes tunes) =>
         tunes.RoundPricePer100[Math.Clamp(line.Calibre, 0, tunes.RoundPricePer100.Count - 1)] * tunes.KindPriceFactor[line.Kind];
 
-    /// <summary>Lots of <paramref name="line"/> on the shelf; slug answers <see cref="int.MaxValue"/>.</summary>
-    public int LotsOf(AmmoLine line) =>
-        line.Kind == AmmoKind.Slug ? int.MaxValue : _rounds.TryGetValue(line, out int n) ? n / RoundsPerLot : 0;
+    /// <summary>Lots of <paramref name="line"/> on the shelf; slug, never stocked, answers 0.</summary>
+    public int LotsOf(AmmoLine line) => _rounds.TryGetValue(line, out int n) ? n / RoundsPerLot : 0;
 
     public int RocketsOf(string weaponId) => _rockets.TryGetValue(weaponId, out int n) ? n : 0;
 
@@ -73,17 +72,12 @@ public sealed class PortShelf
             return false;
         }
 
-        int price = lots * LotPrice(line, tunes);
-        if (price > 0 && !ledger.TrySpend(day, LedgerCategory.Ammunition, price, Describe(line, lots)))
+        if (!ledger.TrySpend(day, LedgerCategory.Ammunition, lots * LotPrice(line, tunes), Describe(line, lots)))
         {
             return false;
         }
 
-        if (line.Kind != AmmoKind.Slug)
-        {
-            _rounds[line] -= lots * RoundsPerLot;
-        }
-
+        _rounds[line] -= lots * RoundsPerLot;
         hold.AddRounds(line, lots * RoundsPerLot);
         return true;
     }

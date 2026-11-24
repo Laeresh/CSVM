@@ -740,7 +740,7 @@ what was not fired. The ammunition vocabulary is
 [../formats/loadouts.md](../formats/loadouts.md)'s.
 
 ## src/Session/Career/PortShelf.cs
-The port's ammunition shelf. Slug rounds are unlimited and free; specialist rounds and rockets come from a
+The port's ammunition shelf. Slug is never sold, since every gun carries it without limit; specialist rounds and rockets come from a
 stock rolled each week from the career's seed. Rounds sell in lots of a hundred; a purchase the
 shelf or the cash cannot cover changes nothing.
 
@@ -803,7 +803,7 @@ What the career's flight check hands the launch, plain data: the contract and, p
 plane and a load per gun group and pylon. `Create` is the only way to build one and refuses a
 grounded or repeated plane, more than four seats and no contract. A specialist round or rocket
 loads only as a full load (a gun's cluster size, halved on a single mount; a pylon's rack) that the
-hold still covers after the seats before it (decision 36); slug is free (decision 28). Making an
+hold still covers after the seats before it (decision 36); slug is unlimited and never in the hold (decision 42). Making an
 order draws nothing from the hold: `CompleteSortie` takes what was fired. `SeatOrder.Fit` reads a
 seat's loads as the `LoadoutChoice` a launch seat carries, an empty cell an explicit empty mount.
 

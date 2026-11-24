@@ -53,7 +53,7 @@ public sealed record SeatOrder(int Plane, IReadOnlyList<GunLoad?> Guns, IReadOnl
 /// What the career's last FLY hands the launch: the contract and, per seat, the gang plane and its
 /// loads, seat 0 the captain's. It is engine-free plain data that a later step turns into the
 /// session's spec. Only <see cref="Create"/> builds one, so every order flies fit planes only
-/// (decision 19). Slug is free (decision 28). A specialist round or rocket loads only as a full
+/// (decision 19). Slug is unlimited and never in the hold (decision 42). A specialist round or rocket loads only as a full
 /// load the hold covers (decision 36). Making an order draws nothing from the hold; the debrief takes what was fired.
 /// </summary>
 public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Seats)

@@ -103,15 +103,15 @@ public class CareerFeatureTests
     }
 
     [Fact]
-    public void BuyingSlug_FillsTheHoldForFree()
+    public void BuyingRounds_FillsTheHoldAndCharges()
     {
         var (feature, _) = Feature();
         feature.Start("Rusty Gulls");
-        var slug = new AmmoLine(2, AmmoKind.Slug);
+        var line = feature.Current!.Shelf.SpecialistStock.First().Key;
 
-        Assert.True(feature.BuyRounds(slug, 3));
-        Assert.Equal(300, feature.Current!.Hold.RoundsOf(slug));
-        Assert.Equal(CareerTunes.Default.StartingCash, feature.Current.Ledger.Cash);
+        Assert.True(feature.BuyRounds(line, 1));
+        Assert.Equal(PortShelf.RoundsPerLot, feature.Current.Hold.RoundsOf(line));
+        Assert.Equal(CareerTunes.Default.StartingCash - PortShelf.LotPrice(line, CareerTunes.Default), feature.Current.Ledger.Cash);
     }
 
     [Fact]

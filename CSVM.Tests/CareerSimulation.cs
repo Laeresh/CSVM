@@ -12,8 +12,8 @@ public readonly record struct SimulatedWeek(int Week, int Cash, int Debt, int Fl
 /// <summary>
 /// A scripted gang playing a career for many weeks, with a sortie outcome model in place of
 /// flying. The economy tunes can then be judged as a curve. The model and the gang's policy are
-/// tunes of the test, not of the game. The gang repairs what it can afford, keeps slug for one
-/// sortie, and takes the best-paying contract its flight can handle.
+/// tunes of the test, not of the game. The gang repairs what it can afford, flies on unlimited
+/// slug, and takes the best-paying contract its flight can handle.
 /// </summary>
 public static class CareerSimulation
 {
@@ -52,7 +52,7 @@ public static class CareerSimulation
                 .Where(c => c.Threat <= fit.Count + 1)
                 .OrderByDescending(c => c.Fee)
                 .FirstOrDefault();
-            if (fit.Count == 0 || pick == null || !Stock(state, fit, pick.Threat))
+            if (fit.Count == 0 || pick == null)
             {
                 state.AdvanceDays(1);
                 continue;
@@ -76,22 +76,6 @@ public static class CareerSimulation
     }
 
     private static bool Fit(PlaneInstance plane) => plane.CanFly;
-
-    // Buys the slug the flight will fire; refuses the sortie when cash cannot cover it.
-    private static bool Stock(CareerState state, List<int> fit, int threat)
-    {
-        foreach (var group in fit.GroupBy(i => Slug(state.Planes[i])))
-        {
-            int need = group.Count() * Rounds(threat);
-            int lots = (need - state.Hold.RoundsOf(group.Key) + PortShelf.RoundsPerLot - 1) / PortShelf.RoundsPerLot;
-            if (lots > 0 && !state.Shelf.BuyRounds(group.Key, lots, state.Day, state.Hold, state.Ledger, state.Tunes))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
 
     // The outcome model. Odds fall as threat outruns the flight, and damage, part hits and crashes
     // rise with threat. A lost sortie doubles the crash odds.

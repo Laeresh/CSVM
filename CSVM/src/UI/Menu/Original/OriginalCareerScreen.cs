@@ -197,10 +197,10 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 _host.Open(OriginalScreen.CareerHangar);
                 break;
             case "port":
-                // A lot of each calibre's slug already in the hold, so both pages show stock.
-                foreach (var gun in state.Planes.SelectMany(p => p.Build.Guns).Select(g => g.Calibre).OfType<int>().Distinct())
+                // A lot of the first specialist round on the shelf already in the hold, so both pages show stock.
+                if (state.Shelf.SpecialistStock.FirstOrDefault() is { Value: > 0 } lot)
                 {
-                    _career.BuyRounds(new AmmoLine(gun, AmmoKind.Slug), 1);
+                    _career.BuyRounds(lot.Key, 1);
                 }
 
                 _host.Open(OriginalScreen.CareerPort);
@@ -590,13 +590,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private static void Line(BoardLayers layers, string text, float x, float y, float size, BoardInk ink, bool bold = false) =>
         layers.Lines.Add(new BoardLine(text, x, y, 0f, size, ink, Bold: bold));
 
-    // What the port offers this gang: slug for every calibre its planes mount, the week's
-    // specialist rounds in those calibres, then the week's rockets. Each list is capped to its page.
+    // What the port offers this gang: the week's specialist rounds in the calibres its planes
+    // mount, then the week's rockets. Each list is capped to its page.
     private static List<(AmmoLine? Rounds, string? Rocket)> ShelfLines(CareerState state)
     {
         var calibres = state.Planes.SelectMany(p => p.Build.Guns).Select(g => g.Calibre).OfType<int>().ToHashSet();
-        var rounds = calibres.Select(c => new AmmoLine(c, AmmoKind.Slug))
-            .Concat(state.Shelf.SpecialistStock.Where(p => p.Value >= PortShelf.RoundsPerLot && calibres.Contains(p.Key.Calibre)).Select(p => p.Key))
+        var rounds = state.Shelf.SpecialistStock.Where(p => p.Value >= PortShelf.RoundsPerLot && calibres.Contains(p.Key.Calibre)).Select(p => p.Key)
             .OrderBy(l => l.Calibre).ThenBy(l => l.Kind)
             .Select(l => ((AmmoLine?)l, (string?)null));
         var rockets = state.Shelf.RocketStock.Where(p => p.Value > 0).Select(p => ((AmmoLine?)null, (string?)p.Key));
@@ -695,7 +694,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         var stock = state.Hold.Rounds
             .Select(p => string.Format(CultureInfo.InvariantCulture, "{0} x {1}", p.Value, RoundsName(p.Key)))
             .Concat(state.Hold.Rockets.Select(p => string.Format(CultureInfo.InvariantCulture, "{0} x {1}", p.Value, _career.RocketLabel(p.Key))))
-            .DefaultIfEmpty("Empty. Slug rounds are free at the port.")
+            .DefaultIfEmpty("Empty. Every gun carries slug without limit.")
             .Take(ListedEntries)
             .ToList();
         for (int i = 0; i < stock.Count; i++)
@@ -706,13 +705,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     private string ShelfText(CareerState state, (AmmoLine? Rounds, string? Rocket) item)
     {
-        int price = Price(state, item);
-        string cost = price == 0 ? "free" : Money(price);
+        string cost = Money(Price(state, item));
         return item.Rounds is { } line
-            ? string.Format(CultureInfo.InvariantCulture, "{0}  {1}", RoundsName(line), cost)
-                + (line.Kind == AmmoKind.Slug
-                    ? string.Format(CultureInfo.InvariantCulture, ", {0} held", state.Hold.RoundsOf(line))
-                    : string.Format(CultureInfo.InvariantCulture, ", {0} left", state.Shelf.LotsOf(line)))
+            ? string.Format(CultureInfo.InvariantCulture, "{0}  {1}, {2} left", RoundsName(line), cost, state.Shelf.LotsOf(line))
             : string.Format(CultureInfo.InvariantCulture, "{0}  {1}, {2} left", _career.RocketLabel(item.Rocket!), cost, state.Shelf.RocketsOf(item.Rocket!));
     }
 
