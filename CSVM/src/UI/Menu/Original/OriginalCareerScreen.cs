@@ -840,8 +840,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         layers.Lines.AddRange(board.Lines);
     }
 
-    // The debrief aid: a strike won with one secondary and both planes scuffed. It is applied to the
-    // first gang the way a flown sortie's result is.
+    // The debrief aid: a strike won with one secondary, the first plane hit in a gun and the second
+    // a wreck, the longest plane lines. It is applied to the first gang as a flown sortie's result is.
     private void PoseDebrief(CareerState state)
     {
         var contract = state.Accept((state.Board.Offers.FirstOrDefault(o => o.Job == JobType.Strike) ?? state.Board.Offers[0]).Id)!;
@@ -849,7 +849,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         {
             Plane = i,
             ZoneDamage = i == 0 ? new[] { 6, 0, 4, 2 } : new[] { 0, 3, 0, 0 },
-            PartsHit = i == 0 ? PlaneInstance.GunPart(0) : PlaneParts.None,
+            PartsHit = i == 0 ? PlaneInstance.GunPart(0) : PlaneInstance.GunPart(0) | PlaneInstance.GunPart(1) | PlaneParts.Engine,
+            Crashed = i == 1,
             Kills = 2 - i,
             // Two kinds and a rocket on the first plane, so the debrief shows its lines per kind.
             RoundsFired = plane.Build.Guns.Select(g => g.Calibre).OfType<int>().Take(1)

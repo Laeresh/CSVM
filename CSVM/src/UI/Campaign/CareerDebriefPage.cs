@@ -147,17 +147,21 @@ public sealed class CareerDebriefPage : CareerPage
         yield return string.Create(CultureInfo.InvariantCulture, $"Day {_state.Day} now.");
     }
 
-    // A plane's sortie on one line, then its repair quote as the career now stands.
+    // A plane's kills and armour, the parts hit on a line of their own, then its repair quote. Each
+    // line stays short of the page's width: a wrapped line would draw over the next.
     private IEnumerable<string> PlaneLines(PlaneReport report)
     {
         var plane = _state.Planes[report.Plane];
-        string parts = report.PartsHit == PlaneParts.None ? string.Empty
-            : ", " + report.PartsHit.ToString().Replace("Gun", "gun ", StringComparison.Ordinal).Replace("Engine", "engine", StringComparison.Ordinal) + " hit";
-        string fate = report.Crashed ? ", came back a wreck" : string.Empty;
-        yield return string.Create(CultureInfo.InvariantCulture,
-            $"{plane.Build.Name}: {report.Kills} kill(s), armour lost {report.ZoneDamage.Sum()}{parts}{fate}");
+        yield return string.Create(CultureInfo.InvariantCulture, $"{plane.Build.Name}: {report.Kills} kill(s), armour lost {report.ZoneDamage.Sum()}");
+        if (!report.Crashed && report.PartsHit != PlaneParts.None)
+        {
+            yield return "    " + report.PartsHit.ToString().Replace("Gun", "gun ", StringComparison.Ordinal).Replace("Engine", "engine", StringComparison.Ordinal) + " hit";
+        }
+
+        // A wreck has every part damaged, so its fate stands in for the list.
+        string fate = report.Crashed ? "a wreck, " : string.Empty;
         var quote = plane.QuoteRepair(_state.Tunes);
         yield return quote.IsNothing ? "    nothing to repair"
-            : string.Create(CultureInfo.InvariantCulture, $"    repair {Money(quote.Cost)}, {quote.Days} day(s)");
+            : string.Create(CultureInfo.InvariantCulture, $"    {fate}repair {Money(quote.Cost)}, {quote.Days} day(s)");
     }
 }

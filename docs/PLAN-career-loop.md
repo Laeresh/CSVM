@@ -165,11 +165,11 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, the screens and the loop
 
-21. ◐ Career start, save slots and the main menu entry
-22. ◐ The bridge, contract board and ledger pages
-23. ☑ Flight check and briefing over the career, loading from the hold (the look owed at the controls)
-24. ◐ Debrief, the bill and the hangar's repair
-25. ◐ The economy simulation and the first tune pass
+21. ☑ Career start, save slots and the main menu entry
+22. ☑ The bridge, contract board and ledger pages
+23. ☑ Flight check and briefing over the career, loading from the hold
+24. ☑ Debrief, the bill and the hangar's repair
+25. ☑ The economy simulation and the first tune pass
 
 ## Dependency and parallelism notes
 
@@ -432,7 +432,7 @@ destructible needs its full damage and destroy choreography, not a static mesh.
 
 **Landed (land only).** 73 of Hawaii's 122 ground candidates are sea. `CareerLandSites` reads the committed `CSVM/data/career_land_sites.json` (the user's choice over generating after the world loads or snapping to the shore), and the director filters the catalogue through it before generating, so the briefing before a flight matches what flies. The `career-land-sites` suite measures the 49 land candidates with `WorldGroundProbe`, fails if the file drifts, and stands 50 strikes through the placer with none losing a target.
 
-**Still open.** Whether a target moved up to 1 km from its contract point reads right, at the controls.
+**Still open.** Restart and Quit at the controls. A target moved up to 1 km from its contract point reads right at the controls.
 
 **Decided.** A `CareerDirector` sits beside `InstantActionDirector` as one more nullable director on `GameSession`, since an `InstantActionDef` forces four waves, authored spawn points and the chapter's first net. The world is the chapter's Instant Action folder (`C3/IA1`), so no campaign script runs. The session generates the spec itself from a contract and the wingman count, harvesting the site catalogue from the chapter's campaign missions, so the menu and `--career-seed=<n>` share one path. The flag rolls the first offer of a board seeded with `n`. Enemies spawn through `FlightRoster.SpawnAi` at their spec positions; a patrol route becomes an AI net built from the route's points; the reserve is built inert and released by its trigger. Targets are copied after the emplacements, placed through `WorldGroundProbe`, and their flak guns adopted and woken. The generator also writes a briefing text from the spec, in the campaign briefing's manner (the user's suggestion). The sortie ends when every objective is resolved, the captain is down, or the player quits it through the pause menu, which is a failure (nothing paid, damage and fired stock still count). From phase 3, when the gang's zeppelin is in the sky, docking at it once the primary is met ends the sortie too.
 
@@ -465,7 +465,7 @@ giving the same spawn and targets; a `tier:ci` suite if the synthetic data tree 
 
 **Verified.** `CareerSortieTests`: a seed seats a fresh gang with the captain in its first plane, its wear, slug and no rockets; fewer seats fly fewer wingmen; a seat carries its plane's damage; gun weapon ids map to stock lines. The `career-sortie` suite on C3: every seat in its gang plane with its bought armour less the carried wear; the strike's win carries a result with the primary met, the captain's 25-round burst and one kill; the patrol's captain down reports the captain crashed and the primary unmet; a wingman's carried damaged gun cannot fire while its others can and its carried engine runs at 0.85 thrust; the captain's breached zones leave none of its guns able to fire and its top speed lower, while no enemy loses thrust; a pause-menu quit ends the sortie unmet with the captain's damage reported and the wingman's carried parts not counted as hit.
 
-**Still open.** A carried damaged engine cannot reach a sortie, since `PlaneInstance.CanFly` grounds it; only a mid-sortie engine hit flies slower. A carried turret gunner's rounds are not counted. A second splitscreen human flies outside the gang. A mod plane's build flies as a wingman on its stock parent's node. The far-field AI plant holds `fd_speed`, so a wingman beyond it ignores a damaged engine.
+**Still open.** A damaged engine's top speed at the controls: the sorties flown damaged wings, not engines. A carried damaged engine cannot reach a sortie, since `PlaneInstance.CanFly` grounds it; only a mid-sortie engine hit flies slower. A carried turret gunner's rounds are not counted. A second splitscreen human flies outside the gang. A mod plane's build flies as a wingman on its stock parent's node. The far-field AI plant holds `fd_speed`, so a wingman beyond it ignores a damaged engine.
 
 **Original approach (kept for reference).**
 
@@ -489,11 +489,11 @@ session knows a sortie has ended, for a win, a loss and a quit.>
 
 # Wave C, the screens and the loop
 
-## C21 ◐ Career start, save slots and the main menu entry
+## C21 ☑ Career start, save slots and the main menu entry
 
-**Landed (first pass, unverified at the controls).** `CareerFeature` in `CSVM.UI.Menu` (engine-free: saved gangs, the one open, the name rule, start, open, delete, every career action saved at once), wired in `ProcessMenu` over `user://Careers/` and in `MenuSuiteHost` over a temp store. `OriginalCareerScreen`, a module of the Original shell drawn on the scrapbook (decision 30), with a CAREER door under JOIN BOARD. The gang roster lists saved gangs and takes a typed name (decision 31); START is enabled only for a name `NameRefusal` accepts. `OriginalHangarScreen.Owns` was bounded to the hangar's own screens: it claimed every screen after `PlaneName`, which caught the new career screens.
+**Landed (first pass).** `CareerFeature` in `CSVM.UI.Menu` (engine-free: saved gangs, the one open, the name rule, start, open, delete, every career action saved at once), wired in `ProcessMenu` over `user://Careers/` and in `MenuSuiteHost` over a temp store. `OriginalCareerScreen`, a module of the Original shell drawn on the scrapbook (decision 30), with a CAREER door under JOIN BOARD. The gang roster lists saved gangs and takes a typed name (decision 31); START is enabled only for a name `NameRefusal` accepts. `OriginalHangarScreen.Owns` was bounded to the hangar's own screens: it claimed every screen after `PlaneName`, which caught the new career screens.
 
-**Verified.** `CareerFeatureTests`, `OriginalCareerTests` (the door, a typed name onto the bridge, a saved gang continuing) and `OriginalCoverageTests` with six career journeys, by pointer, keyboard and pad. **Owed at the controls:** layout and legibility on the scrapbook, the text box, and the palette.
+**Verified.** `CareerFeatureTests`, `OriginalCareerTests` (the door, a typed name onto the bridge, a saved gang continuing) and `OriginalCoverageTests` with six career journeys, by pointer, keyboard and pad. At the controls the roster, the text box and the palette work. The career pages are temporary until later phases bring the systems their own screens need, so their look is judged good enough for now, not final.
 
 **Original approach (kept for reference).**
 
@@ -515,7 +515,7 @@ only, or none).>
 **⚠ Traps.** The modern presentation will be replaced; keep every career operation callable without
 a page, so the replacement draws the same state.
 
-## C22 ◐ The bridge, contract board, port and ledger pages
+## C22 ☑ The bridge, contract board, port and ledger pages
 
 **Landed (first pass).** The bridge (day, week, cash, debt, next payday, the contract taken, each plane ready, damaged or grounded; CONTRACTS, HANGAR, PORT, LEDGER, WAIT A DAY, SCUTTLE with a confirm, MAIN MENU), the contract board (offers as rows, a press takes one, ABANDON, FLY disabled until B14), the port and the ledger (the last fourteen entries and this week's in and out), all in `OriginalCareerScreen`. The port is `PortShelf` on a page: gun rounds on the left (the week's specialist lots in the calibres the gang's planes mount; slug is never sold, decision 42), the week's rockets on the right, named with the Ammo Selection dropdown's words. A press buys one lot of a hundred rounds or one rocket into the hold, and a line the cash cannot cover is disabled. The shelf stocks only the rockets that dropdown offers, so never the incendiary `wep_04`. `--menu=career[:page]` shoots each page over a scratch store.
 
@@ -547,7 +547,7 @@ reuses the campaign board's parchment and plaques where it fits.>
 
 **Verified.** `OriginalCareerTests` checks that the order's seats become the spec's seats: the gang's planes, builds and damage, and the captain's fit. The `career-sortie` suite flies its strike from a scratch career's order through `SessionSpec.FromCareer`, as the launcher does. The complete battery passes on the career branch with B15, C23 and C24 merged.
 
-**Owed at the controls.** The look of the three pages. A patrol's eastern route points lie past the C3 sheets' windows, so those marks draw nothing. Two targets a few hundred metres apart draw overlapping pins.
+**At the controls.** The three pages work, overlapping pins included. The career pages are temporary until later phases bring the systems their own screens need, so their look is judged good enough for now, not final. A patrol's eastern route points lie past the C3 sheets' windows, so those marks draw nothing. Two targets a few hundred metres apart draw overlapping pins.
 
 **Original approach (kept for reference).**
 
@@ -568,17 +568,17 @@ stock.>
 
 **⚠ Traps.** <TODO>
 
-## C24 ◐ Debrief, the bill and the hangar's repair
+## C24 ☑ Debrief, the bill and the hangar's repair
 
-**Landed (the hangar half, unverified at the controls).** The career hangar page: each plane as a row with its armour, damaged parts and repair quote; a press repairs it (credit rules as `CareerState.Repair`); the hold's stock beside it.
+**Landed (the hangar half).** The career hangar page: each plane as a row with its armour, damaged parts and repair quote; a press repairs it (credit rules as `CareerState.Repair`); the hold's stock beside it.
 
 **Verified.** `OriginalCareerTests`: a worn plane repaired by a press, its row then disabled.
 
-**Landed (the debrief half, the look owed at the controls).** Applying the result: every ending, the pause-menu quit included, reaches `Launcher.EndCareerSortie` inside the session's step, which calls `CareerFeature.CompleteSortie` (pay, damage, wrecks, fired stock out of the hold, the contract closed, days passed) and saves at once. It applies only while the flown contract is still the active one, and the apply closes it, so a second delivery changes nothing; the launcher also drops the flown contract at the first ending. The debrief (decision 35) is `CareerDebriefPage` on the original scrapbook spread: the gang and job as the left page's title over the contract, the primary met or not, each secondary met and how the sortie ended; on the right the book's own results card and block (Mission Completed or Failed, Run Time, Gun Hit Ratio from the captain's cannon counters, Cash Earned, Overall Planes Downed as the gang's kills), with the career's lines above it in the block's face: fee, bonus, the rounds and rockets fired on one line per kind as the port names them (the user's choice), and each flown plane's kills, armour lost, parts hit or wreck, and its repair quote. CONTINUE, the original's strip at RETURN TO CABIN's place, returns to the bridge. `--menu=career:debrief` shoots it over a fixed strike result.
+**Landed (the debrief half).** Applying the result: every ending, the pause-menu quit included, reaches `Launcher.EndCareerSortie` inside the session's step, which calls `CareerFeature.CompleteSortie` (pay, damage, wrecks, fired stock out of the hold, the contract closed, days passed) and saves at once. It applies only while the flown contract is still the active one, and the apply closes it, so a second delivery changes nothing; the launcher also drops the flown contract at the first ending. The debrief (decision 35) is `CareerDebriefPage` on the original scrapbook spread: the gang and job as the left page's title over the contract, the primary met or not, each secondary met and how the sortie ended; on the right the book's own results card and block (Mission Completed or Failed, Run Time, Gun Hit Ratio from the captain's cannon counters, Cash Earned, Overall Planes Downed as the gang's kills), with the career's lines above it in the block's face: fee, bonus, the rounds and rockets fired on one line per kind as the port names them (the user's choice), and each flown plane's kills, armour lost, parts hit or wreck, and its repair quote. CONTINUE, the original's strip at RETURN TO CABIN's place, returns to the bridge. `--menu=career:debrief` shoots it over a fixed strike result.
 
 **Verified.** `CareerFeatureTests`: a result applied once and saved on a temp store, a second delivery and a contract never taken refused. `OriginalCareerTests`: a fixed result's debrief shows its title, outcome, hit ratio, run time, planes downed, fee, bonus, plane lines and repair quote, and CONTINUE lands on the bridge. `OriginalCoverageTests` reaches and leaves the debrief by pointer, keyboard and pad. The `career-sortie` suite applies the won strike's result through the feature and saves it once, and checks the pause menu offers Restart. The complete battery passes on the career branch with B15, C23 and C24 merged.
 
-**Still open.** The debrief's look at the controls. No kill stamps and no tabs: a kill is counted per gang plane, not per victim airframe, and a career keeps no best run. A process killed mid-flight applies nothing: the contract stays taken and that sortie's damage and fired stock are lost.
+**At the controls.** The bridge, board, port, ledger, hangar and debrief work. Each plane's parts hit stand on a line of their own and a wreck's fate beside its repair quote, so no plane line wraps into the next. The career pages are temporary until later phases bring the systems their own screens need, so their look is judged good enough for now, not final. **Still open.** No kill stamps and no tabs: a kill is counted per gang plane, not per victim airframe, and a career keeps no best run. A process killed mid-flight applies nothing: the contract stays taken and that sortie's damage and fired stock are lost.
 
 **Original approach (kept for reference).**
 
@@ -597,13 +597,13 @@ phase 1 is repair only, or also refits from the hold.>
 
 **⚠ Traps.** <TODO>
 
-## C25 ◐ The economy simulation and the first tune pass
+## C25 ☑ The economy simulation and the first tune pass
 
 **Landed (the simulation and the first tune).** `CSVM.Tests/CareerSimulation.cs`: a scripted gang over a real `CareerState` for 100 weeks, with an outcome model in place of flying (win odds fall as threat outruns the flight; damage, part hits and crashes rise with threat; a loss doubles the crash odds). It repairs what it can, flies on unlimited slug, and takes the best-paying contract its flight can handle. The model and the policy are the test's tunes, not the game's. `CareerSimulationTests` prints the mean curve of 20 seeds and pins its shape: mean net worth below -$5,000 at week 2 and above zero at week 24.
 
 The design's starting tunes were far too generous (cash doubled in the first week, $490k by week 99). The chosen tune (decision 26): sorties take two days and fee bands are 75 % of the design's. Two soft-locks then showed: a gang whose planes were all wrecks with no cash to repair them, and a gang with fit planes and no cash for ammunition. Both are closed: repairs on credit for a grounded gang (decision 27, `CareerState.Repair`, `PlaneInstance.CanFly`) and free slug (decision 28). The resulting mean curve: net worth -$19,000 at the start, -$10,700 at week 2, break-even about week 7, +$42,800 at week 24, the debt cleared about week 36. All 20 seeds recover.
 
-**Still open.** The playtest at the controls once the loop can be flown; zeppelin upgrades and the full market, the long-term money sinks, arrive in later phases, so money piles up after the first months.
+**Still open.** A few days were played at the controls. The economy is retuned once later phases add systems; zeppelin upgrades and the full market, the long-term money sinks, arrive in later phases, so money piles up after the first months.
 
 **Original approach (kept for reference).**
 

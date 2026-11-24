@@ -177,8 +177,9 @@ public class OriginalCareerTests
         Assert.Contains("3", lines);
         Assert.Contains(string.Format(System.Globalization.CultureInfo.InvariantCulture, "${0:N0}", outcome.Fee), lines);
         Assert.Contains(string.Format(System.Globalization.CultureInfo.InvariantCulture, "${0:N0}", outcome.Bonus), lines);
-        Assert.Contains(lines, l => l.StartsWith(state.Planes[0].Build.Name + ": 2 kill(s), armour lost 4, gun 1 hit", StringComparison.Ordinal));
-        Assert.Contains(lines, l => l.EndsWith("came back a wreck", StringComparison.Ordinal));
+        Assert.Contains(state.Planes[0].Build.Name + ": 2 kill(s), armour lost 4", lines);
+        Assert.Contains("    gun 1 hit", lines);
+        Assert.Contains(lines, l => l.TrimStart().StartsWith("a wreck, repair $", StringComparison.Ordinal));
         Assert.Contains(lines, l => l.Contains("Secondary met: shoot down the reserve fighters.", StringComparison.Ordinal));
         Assert.Contains(lines, l => l.TrimStart().StartsWith("repair $", StringComparison.Ordinal));
 
