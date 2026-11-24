@@ -113,7 +113,7 @@ internal sealed partial class TerrainShadow : Node
         RenderingServer.GlobalShaderParameterSet(MapParam, _none);
         RenderingServer.GlobalShaderParameterSet(RectParam, new Vector4(0f, 0f, 1f, 1f));
         RenderingServer.GlobalShaderParameterSet(SoftParam, new Vector2(0f, 1f));
-        RenderingServer.GlobalShaderParameterSet(NormalParam, _noneNormal);
+        RenderingServer.GlobalShaderParameterSet(NormalParam, _noneNormal!);
         RenderingServer.GlobalShaderParameterSet(NormalRectParam, new Vector4(0f, 0f, 1f, 1f));
     }
 
@@ -167,7 +167,7 @@ internal sealed partial class TerrainShadow : Node
             return;
         Live = this;
         // N.L holds without shadows, so the normals publish whatever the quality.
-        RenderingServer.GlobalShaderParameterSet(NormalParam, _normal ?? _noneNormal);
+        RenderingServer.GlobalShaderParameterSet(NormalParam, _normal ?? _noneNormal!);
         RenderingServer.GlobalShaderParameterSet(NormalRectParam, _normalRect);
         if (!ShadowQualitySetting.Sun.Cast || !_baked.TryGetValue(orientation, out var baked))
         {
