@@ -32,6 +32,8 @@ public static class ViewportQuality
         if (viewport.TransparentBg)
             return;
         Track(viewport);
+        // The headlight's shadow map is 400 m deep; at Godot's 16-bit depth its far reach stripes.
+        viewport.PositionalShadowAtlas16Bits = false;
         var method = AntiAliasingSetting.Method;
         float scale = RenderScaleSetting.Scale;
         switch (method)
