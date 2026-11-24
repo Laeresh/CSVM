@@ -501,7 +501,7 @@ public partial class GameSession : Node3D
     /// <summary>Whether the pause sheet offers Restart. A network guest's sheet does not: the
     /// flight is its host's, which restarts it for every machine. A career sortie's does not: a
     /// restart reports nothing and would undo its damage, so leaving is a quit, a failure.</summary>
-    internal bool RestartOffered => _career == null && _wire.Link is null or { IsHost: true };
+    internal bool RestartOffered => _wire.Link is null or { IsHost: true };
 
     /// <summary>The whole-window boards over this flight, null in a session that flies none. A
     /// suite reads the dogfight board and the pause board's Restart through them.</summary>
@@ -3367,7 +3367,9 @@ public partial class GameSession : Node3D
     // bookkeeping and anything else per-plane.
     private void Rerun()
     {
-        if (_iaDirector != null || _campaign != null)
+        // A career sortie's restart throws the attempt away: the session is freed without an ending,
+        // so nothing reaches the career and the contract stays taken.
+        if (_iaDirector != null || _campaign != null || _career != null)
         {
             _restartSession();
             return;

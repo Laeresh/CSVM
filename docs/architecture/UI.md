@@ -132,7 +132,7 @@ page takes. Decisions and limits: [../PLAN-career-loop.md](../PLAN-career-loop.m
 The career's debrief (decision 35) on the scrapbook spread a campaign mission ends on: the title and
 the objectives on the left page; on the right the results card drawn and filled as the book's
 (`CampaignScrapbookPage.CardPicture`, `CampaignScrapbookResults.Rows` over plain values), and above
-it the career's lines in the block's face (fee, bonus, rounds and rockets fired, each flown plane's
+it the career's lines in the block's face (fee, bonus, rounds and rockets fired one line per kind in the port's words, each flown plane's
 damage and repair quote). It shows a result `CareerFeature.CompleteSortie` already applied. Its one
 row is CONTINUE, the original's strip at RETURN TO CABIN's place. No tabs and no kill stamps: a
 career keeps no best run, and a kill is counted per gang plane, not per victim airframe.

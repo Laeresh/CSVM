@@ -157,7 +157,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             return false;
         }
 
-        _debrief = new CareerDebriefPage(state, debrief.Contract, debrief.Ending, debrief.Outcome, _campaignLayout);
+        _debrief = new CareerDebriefPage(state, debrief.Contract, debrief.Ending, debrief.Outcome, _campaignLayout, RoundsName, _career.RocketLabel);
         _host.Open(OriginalScreen.CareerDebrief);
         return true;
     }
@@ -856,8 +856,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             ZoneDamage = i == 0 ? new[] { 6, 0, 4, 2 } : new[] { 0, 3, 0, 0 },
             PartsHit = i == 0 ? PlaneInstance.GunPart(0) : PlaneParts.None,
             Kills = 2 - i,
+            // Two kinds and a rocket on the first plane, so the debrief shows its lines per kind.
             RoundsFired = plane.Build.Guns.Select(g => g.Calibre).OfType<int>().Take(1)
-                .ToDictionary(c => new AmmoLine(c, AmmoKind.Slug), _ => 240 - (100 * i)),
+                .SelectMany(c => i == 0 ? new[] { (new AmmoLine(c, AmmoKind.Slug), 240), (new AmmoLine(c, (AmmoKind)1), 80) }
+                    : new[] { (new AmmoLine(c, AmmoKind.Slug), 140) })
+                .ToDictionary(r => r.Item1, r => r.Item2),
+            RocketsFired = i == 0 ? new Dictionary<string, int> { ["wep_07"] = 2 } : new Dictionary<string, int>(),
         }).ToList();
         var result = new SortieResult { PrimaryMet = true, SecondariesMet = 1, Planes = planes, GunShots = 240, GunHits = 57 };
         var met = new[] { new MissionObjective(ObjectiveKind.DestroyTargets, true), new MissionObjective(ObjectiveKind.DestroyWave, false) };

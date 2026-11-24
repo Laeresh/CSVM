@@ -120,8 +120,8 @@ internal static class CareerSuites
         + "every specced enemy spawned with the reserve inert until its trigger, strike targets copied into the world with their "
         + "flak adopted, awake and on the enemy team; the strike's every enemy and target downed ends it with the primary met and "
         + "a result carrying the captain's rounds fired and kill, which the career applies and saves once, "
-        + "the patrol's captain down ends it unmet with the captain crashed, and a pause-menu quit ends it unmet with no Restart "
-        + "offered; a carried damaged gun and engine and a mid-sortie breach leave guns that cannot fire "
+        + "the patrol's captain down ends it unmet with the captain crashed, and a pause-menu quit ends it unmet while Restart "
+        + "stays offered; a carried damaged gun and engine and a mid-sortie breach leave guns that cannot fire "
         + "and an engine with a lower top speed, on gang planes only")]
     internal static void CareerSortie(TestContext ctx)
     {
@@ -349,8 +349,8 @@ internal static class CareerSuites
         ctx.Check(career.Enemies.All(e => Mathf.IsEqualApprox(e.Aircraft.ThrustScale, 1f)),
             $"no enemy's engine loses thrust: the rule is the gang's alone");
 
-        ctx.Check(!session.RestartOffered && session.Boards?.PauseRestart == null,
-            $"the pause menu offers no Restart in a career sortie, so leaving is a quit");
+        ctx.Check(session.RestartOffered && session.Boards?.PauseRestart != null,
+            $"the pause menu offers Restart in a career sortie, which discards the attempt");
         session.LeaveFlight();
         var end = career.Ending;
         var report = end?.Result.Planes.FirstOrDefault(p => p.Plane == 0);

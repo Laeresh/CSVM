@@ -37,16 +37,22 @@ public sealed class CareerDebriefPage : CareerPage
     private readonly Contract _contract;
     private readonly SortieEnding _ending;
     private readonly SortieOutcome _outcome;
+    private readonly Func<AmmoLine, string> _roundsName;
+    private readonly Func<string, string> _rocketName;
 
     /// <summary>The debrief of <paramref name="ending"/>, flown for <paramref name="contract"/> and
-    /// applied to <paramref name="state"/> as <paramref name="outcome"/>.</summary>
-    public CareerDebriefPage(CareerState state, Contract contract, SortieEnding ending, SortieOutcome outcome, CampaignLayout layout)
+    /// applied to <paramref name="state"/> as <paramref name="outcome"/>. The two namers word a
+    /// stock line as the port does.</summary>
+    public CareerDebriefPage(CareerState state, Contract contract, SortieEnding ending, SortieOutcome outcome, CampaignLayout layout,
+        Func<AmmoLine, string> roundsName, Func<string, string> rocketName)
         : base(layout)
     {
         _state = state ?? throw new ArgumentNullException(nameof(state));
         _contract = contract ?? throw new ArgumentNullException(nameof(contract));
         _ending = ending ?? throw new ArgumentNullException(nameof(ending));
         _outcome = outcome ?? throw new ArgumentNullException(nameof(outcome));
+        _roundsName = roundsName ?? throw new ArgumentNullException(nameof(roundsName));
+        _rocketName = rocketName ?? throw new ArgumentNullException(nameof(rocketName));
     }
 
     public override CampaignScreen Screen => CampaignScreen.Scrapbook;
@@ -69,13 +75,19 @@ public sealed class CareerDebriefPage : CareerPage
                 CampaignScrapbookPage.TitleLine(string.Create(CultureInfo.InvariantCulture, $"{_state.Name} - {_contract.Job}"), Layout),
                 new(string.Join("\n", Objectives()), LeftX, LeftTop, LeftWidth, RowFont, BoardInk.Row, Italic: true, Leading: LinePitch),
             };
+            // Fired stock one line per kind, the gang's planes summed, so the hold's own lines read back.
+            var rounds = result.Planes.SelectMany(p => p.RoundsFired).Where(r => r.Value > 0)
+                .GroupBy(r => r.Key).OrderBy(g => g.Key.Calibre).ThenBy(g => g.Key.Kind)
+                .Select(g => (_roundsName(g.Key) + " fired", Count(g.Sum(r => r.Value))));
+            var rockets = result.Planes.SelectMany(p => p.RocketsFired).Where(r => r.Value > 0)
+                .GroupBy(r => r.Key, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal)
+                .Select(g => (_rocketName(g.Key) + " fired", Count(g.Sum(r => r.Value))));
             var money = new (string Title, string Value)[]
             {
                 ("Contract fee", Money(_outcome.Fee)),
                 ("Secondary bonus", Money(_outcome.Bonus)),
-                ("Rounds fired", Count(result.Planes.Sum(p => p.RoundsFired.Values.Sum()))),
-                ("Rockets fired", Count(result.Planes.Sum(p => p.RocketsFired.Values.Sum()))),
-            };
+            }.Concat(rounds).Concat(rockets);
+            // ponytail: a gang of four firing many kinds runs these lines into the card at y 283; page them if it shows.
             float y = LinesTop;
             foreach (var (title, value) in money)
             {
