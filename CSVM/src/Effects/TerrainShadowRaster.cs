@@ -77,6 +77,32 @@ internal static class TerrainShadowRaster
         return 1f - (strength * Math.Clamp(((line - y) / soft) + 0.5f, 0f, 1f));
     }
 
+    /// <summary>Each texel's ground N.L toward <paramref name="sun"/> over a level texel's, clamped to 0..1 as 0..255.
+    /// The normal comes from the neighbouring heights. A texel beside empty ground reads 255.</summary>
+    public static byte[] Facing(float[] ground, int w, int h, Vector3 sun)
+    {
+        var facing = new byte[ground.Length];
+        float up = MathF.Max(sun.Y, 1e-3f);
+        Parallel.For(0, h, z =>
+        {
+            int z0 = Math.Max(z - 1, 0), z1 = Math.Min(z + 1, h - 1);
+            for (int x = 0; x < w; x++)
+            {
+                int x0 = Math.Max(x - 1, 0), x1 = Math.Min(x + 1, w - 1);
+                float l = ground[(z * w) + x0], r = ground[(z * w) + x1], b = ground[(z0 * w) + x], f = ground[(z1 * w) + x];
+                if (l <= Empty || r <= Empty || b <= Empty || f <= Empty)
+                {
+                    facing[(z * w) + x] = 255;
+                    continue;
+                }
+                float dx = x1 > x0 ? (r - l) / ((x1 - x0) * Cell) : 0f, dz = z1 > z0 ? (f - b) / ((z1 - z0) * Cell) : 0f;
+                float ndl = (sun.Y - (dx * sun.X) - (dz * sun.Z)) / MathF.Sqrt(1f + (dx * dx) + (dz * dz));
+                facing[(z * w) + x] = (byte)MathF.Round(Math.Clamp(ndl / up, 0f, 1f) * 255f);
+            }
+        });
+        return facing;
+    }
+
     // Rows r0..r1 of the ground: every triangle's plane at the texel centres inside it, the highest
     // kept. Max is order-free, so the bands' rows add up to one sequential pass.
     private static void Fill(Vector3[] tris, (int Lo, int Hi)[] spans, float[] ground, int w, float minX, float minZ, int r0, int r1)

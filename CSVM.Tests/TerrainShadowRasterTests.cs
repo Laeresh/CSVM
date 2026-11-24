@@ -43,6 +43,31 @@ public class TerrainShadowRasterTests
         Assert.Equal(0f, r.Ground[At(r, 500f, 0f)]);
     }
 
+    // A slope the bake leaves lit can still face away from the sun, as the ground's N.L sees it. Level ground and a
+    // slope toward the sun read full, one at the sun's own angle reads none, one between reads its N.L share.
+    [Fact]
+    public void FacingReadsTheGroundsNdotLOverLevel()
+    {
+        int w = 5, h = 3;
+        byte At(float rise)
+        {
+            var ground = new float[w * h];
+            for (int i = 0; i < ground.Length; i++)
+                ground[i] = rise * (i % w) * Cell;
+            return TerrainShadowRaster.Facing(ground, w, h, SunEast)[(1 * w) + 2];
+        }
+        float tan = MathF.Tan(MathF.PI / 6f);
+        Assert.Equal(255, At(0f));
+        Assert.Equal(255, At(-0.5f));
+        Assert.InRange(At(tan), 0, 1);
+        float half = MathF.Tan(MathF.PI / 12f);
+        float expected = MathF.Sin(MathF.PI / 12f) / MathF.Sin(MathF.PI / 6f) * 255f;
+        Assert.InRange(At(half), expected - 1f, expected + 1f);
+        var hole = new float[w * h];
+        hole[(1 * w) + 1] = TerrainShadowRaster.Empty;
+        Assert.Equal(255, TerrainShadowRaster.Facing(hole, w, h, SunEast)[(1 * w) + 2]);
+    }
+
     // The sweep reads the previous column between two texels. An oblique sun over a wall spanning
     // the sheet then gives the exact line at the distance travelled along the azimuth.
     [Fact]

@@ -827,7 +827,7 @@ public sealed class ClutterBuilder
     internal static string SunLineAt(string at) =>
         "    v_sun = dot(face[0].xz, normalize(csky_sun_dir.xz + vec2(1e-4, 0.0))) * clamp(csky_sun_light.y, 0.0, 1.0)"
         + (Utils.ShadowQualitySetting.TerrainShadows
-            ? $" * csky_terrain_sun({at});\n"
+            ? $" * csky_terrain_sun({at}) * csky_terrain_facing_at({at});\n"
                 + $"    v_cloud = csky_terrain_unlit({at}, csky_vegetation_sun);\n"
             : ";\n");
 
