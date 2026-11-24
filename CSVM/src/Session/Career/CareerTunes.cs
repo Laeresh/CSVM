@@ -36,8 +36,8 @@ public sealed class CareerTunes
     /// <summary>The zeppelin's weekly upkeep. Phase 1 has no modules, so this is the base alone.</summary>
     public int WeeklyUpkeep { get; init; } = 500;
 
-    /// <summary>Airframe ids of the planes a new career starts with: a Warhawk and a Brigand.</summary>
-    public IReadOnlyList<int> StartingAirframes { get; init; } = new[] { 10, 4 };
+    /// <summary>Airframe ids of the planes a new career starts with: two stock Devastators.</summary>
+    public IReadOnlyList<int> StartingAirframes { get; init; } = new[] { 5, 5 };
 
     /// <summary>The share of each armour zone a starting plane has lost, so the gang starts worn.</summary>
     public double StartingWear { get; init; } = 0.25;

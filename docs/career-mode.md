@@ -751,7 +751,7 @@ hundred weeks) and then at the controls.
 |---|---|
 | Starting cash | $6,000 |
 | Starting debt | $25,000, $1,000 a week, 2 % weekly interest on the remainder |
-| Starting force | one worn Warhawk, one worn Brigand, two pilots of skill 3 to 4, a mechanic |
+| Starting force | two worn stock Devastators, two pilots of skill 3 to 4, a mechanic |
 | Contract fee, one skull | $1,500 to $2,500 |
 | Contract fee, five skulls | $10,000 to $16,000 |
 | Pilot wage | $150 to $900 a week by skill |
