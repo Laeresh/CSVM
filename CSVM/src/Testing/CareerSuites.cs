@@ -121,8 +121,9 @@ internal static class CareerSuites
         + "flak adopted, awake and on the enemy team; the strike's every enemy and target downed ends it with the primary met and "
         + "a result carrying the captain's rounds fired and kill, which the career applies and saves once, "
         + "the patrol's captain down ends it unmet with the captain crashed, and a pause-menu quit ends it unmet while Restart "
-        + "stays offered; a carried damaged gun and engine and a mid-sortie breach leave guns that cannot fire "
-        + "and an engine with a lower top speed, on gang planes only")]
+        + "stays offered; a carried damaged gun and engine leave guns that cannot fire and an engine with a lower top speed, "
+        + "one wing breached mid-sortie silences only that wing's muzzles so a pair fires on from its other side, and every "
+        + "zone breached leaves no gun able to fire, on gang planes only")]
     internal static void CareerSortie(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(CareerDirector.Chapter), $"{CareerDirector.Chapter}'s world");
@@ -331,6 +332,20 @@ internal static class CareerSuites
 
         float whole = FlightModel.LevelTopSpeed(stats, aiForcePath: false);
         ctx.Check(Mathf.IsEqualApprox(captain.ThrustScale, 1f), $"the captain's whole engine runs at full thrust");
+
+        // Decision 43: the left wing alone breached silences only its muzzles; a pair fires on from the right.
+        var before = (captain.Loadout?.FirableGuns ?? Array.Empty<GunGroup>()).ToDictionary(g => g, g => g.MuzzleCount);
+        if (damage.Parts.TryGetValue("leftwing", out var left))
+        {
+            damage.Apply("leftwing", 0f, left.Armor);
+            damage.Apply("leftwing", 1f, 0f);
+        }
+
+        career.Step(1f / 60f);
+        var halved = before.Where(p => p.Key.MuzzleCount < p.Value).Select(p => p.Key).ToList();
+        ctx.Check(halved.Count > 0 && halved.All(g => g.Armed(captain.InfiniteAmmo)),
+            $"a left wing breach leaves each of its pairs firing from the right: {string.Join(", ", before.Select(p => $"slot {p.Key.Slot} {p.Value}->{p.Key.MuzzleCount} muzzle(s), {p.Key.Ammo} rounds"))}");
+
         foreach (var zone in damage.Zones.ToList())
         {
             // Strip the armour, then one point of structure: a breach that kills nothing.

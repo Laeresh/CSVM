@@ -435,6 +435,13 @@ public sealed class CareerDirector
     private static string ZoneOfMuzzle(float x) =>
         x < -CareerTunes.Default.FuselageHalfWidth ? "leftwing" : x > CareerTunes.Default.FuselageHalfWidth ? "rightwing" : "nose";
 
+    // The rounds left stay unfired, so they return to the hold.
+    private static void Silence(GangPlane plane, GunGroup gun)
+    {
+        plane.GunsLoaded[gun] -= gun.Ammo;
+        gun.Ammo = 0;
+    }
+
     private static string Stock<T>(Dictionary<T, int> fired, Func<T, string> name)
         where T : notnull =>
         fired.Count == 0 ? "none" : string.Join(", ", fired.Select(p => $"{name(p.Key)} x{p.Value}"));
@@ -653,7 +660,9 @@ public sealed class CareerDirector
                 {
                     foreach (var muzzle in gun.Muzzles)
                     {
-                        plane.Holds(ZoneOfMuzzle((toPlane * muzzle.GlobalPosition).X), PlaneInstance.GunPart(gun.Slot - 1));
+                        string zone = ZoneOfMuzzle((toPlane * muzzle.GlobalPosition).X);
+                        plane.Holds(zone, PlaneInstance.GunPart(gun.Slot - 1));
+                        plane.MuzzlesIn(zone).Add((gun, muzzle));
                     }
                 }
             }
@@ -677,15 +686,30 @@ public sealed class CareerDirector
 
         foreach (var (zone, parts) in plane.ZoneParts)
         {
-            if (damage.Parts.TryGetValue(zone, out var state) && state.Hp < state.Def.MaxHp)
+            if (damage.Parts.TryGetValue(zone, out var state) && state.Hp < state.Def.MaxHp && plane.Breached.Add(zone))
             {
-                Break(plane, parts);
+                // Decision 43: a breach silences only this zone's muzzles, so a pair fires on from its
+                // other side. A gun's last muzzle stays bound, since the reticle reads their midpoint.
+                foreach (var (gun, muzzle) in plane.MuzzlesIn(zone))
+                {
+                    if (gun.MuzzleCount > 1)
+                    {
+                        gun.Muzzles = gun.Muzzles.Where(m => m != muzzle).ToArray();
+                    }
+                    else
+                    {
+                        Silence(plane, gun);
+                    }
+                }
+
+                Break(plane, parts, wholeGuns: false);
             }
         }
     }
 
     // Decision 14: a damaged gun cannot fire and a damaged engine loses thrust, in a career sortie only.
-    private void Break(GangPlane plane, PlaneParts parts)
+    // A carried damaged gun is silent whole; a breach mid-sortie silences its muzzles first.
+    private void Break(GangPlane plane, PlaneParts parts, bool wholeGuns = true)
     {
         var fresh = parts & ~plane.Broken;
         if (fresh == PlaneParts.None)
@@ -696,11 +720,9 @@ public sealed class CareerDirector
         plane.Broken |= fresh;
         foreach (var gun in plane.Aircraft.Loadout?.Guns ?? Array.Empty<GunGroup>())
         {
-            if (!gun.IsTurret && gun.Slot is >= 1 and <= CustomPlaneDef.GunSlots && fresh.HasFlag(PlaneInstance.GunPart(gun.Slot - 1)))
+            if (wholeGuns && !gun.IsTurret && gun.Slot is >= 1 and <= CustomPlaneDef.GunSlots && fresh.HasFlag(PlaneInstance.GunPart(gun.Slot - 1)))
             {
-                // The rounds left stay unfired, so they return to the hold.
-                plane.GunsLoaded[gun] -= gun.Ammo;
-                gun.Ammo = 0;
+                Silence(plane, gun);
             }
         }
 
@@ -748,6 +770,11 @@ public sealed class CareerDirector
 
         public Dictionary<string, PlaneParts> ZoneParts { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+        // The zones breached so far, and the gun muzzles each zone holds.
+        public HashSet<string> Breached { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public Dictionary<string, List<(GunGroup Gun, Node3D Muzzle)>> ZoneMuzzles { get; } = new(StringComparer.OrdinalIgnoreCase);
+
         // Each gun's and pylon's load at the start, less what a damaged gun never fired.
         public Dictionary<GunGroup, int> GunsLoaded { get; } = new();
 
@@ -755,6 +782,16 @@ public sealed class CareerDirector
 
         public void Holds(string zone, PlaneParts part) =>
             ZoneParts[zone] = ZoneParts.GetValueOrDefault(zone) | part;
+
+        public List<(GunGroup Gun, Node3D Muzzle)> MuzzlesIn(string zone)
+        {
+            if (!ZoneMuzzles.TryGetValue(zone, out var list))
+            {
+                ZoneMuzzles[zone] = list = new();
+            }
+
+            return list;
+        }
 
         public PlaneReport Report()
         {

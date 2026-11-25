@@ -813,8 +813,7 @@ The engine side of a career sortie, `GameSession`'s nullable director beside the
 `FlightRoster.SpawnAi` with the reserve inert, and targets as world-model copies placed by `GroundPlacer`, their flak adopted and woken.
 Each `CareerSeatSpec` flies its gang plane: seat 0 the captain, the rest wingmen through `AiSpawn.Build`; a seed launch seats a fresh
 gang (`SeatFreshGang`), a menu launch the order's planes (`SortieOf(order, career)`). `Begin` puts the carried damage on and makes the
-captain a scored shooter for the cannon counters. `Step` applies decision 14 (a breached zone damages its guns, whose rounds go to zero,
-and its engine, through `FlightController.ThrustScale`), releases the reserve and marks objectives. Every ending, a pause-menu `Quit`
+captain a scored shooter for the cannon counters. `Step` applies decision 14 and 43 (a breached zone damages its guns and silences their muzzles in it, a gun's rounds going to zero only\nonce no muzzle fires; and its engine, through `FlightController.ThrustScale`), releases the reserve and marks objectives. Every ending, a pause-menu `Quit`
 included, fills a `SortieResult` (zone pools, loads counted at `Begin`, crashes, kills by shooter id) and raises `Ended` for the Launcher.
 
 ## src/Session/Career/CareerBriefing.cs
