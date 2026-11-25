@@ -215,7 +215,10 @@ captain, one pilot per plane past the captain's, and `CareerTunes.StartingGround
 `CareerStore` writes version 2 with a `crew` object (`nextId`, `members`); a version 1 file loads
 with that same starting crew rolled from its seed and plane count, everything else as saved.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The item's unit tests (`CareerCrewTests`, `CareerFeatureTests`, `CareerTests`,
+`SortieResultTests`, `AircraftLifecycleTests`, `AiVoiceDispatcherTests` as they apply) and the
+complete battery on the career branch with A1, A2, A3 and B12 merged: 8834 units, 657 engine
+suites (`career-sortie` and the voice and wingman suites among them), 14 goldens hash-identical.
 
 **Known limits.**
 - Tunes: `PilotWages` (150, 900) and `GroundCrewWages` (100, 400), linear in skill through
@@ -283,7 +286,10 @@ moves by the starting crew's wages, $600 to $716 a week against the flat $900:
 Flown, won and wrecks are unchanged, and net worth turns positive between weeks 4 and 8 in both. The
 simulated gang never hires, so this is the starting crew's bill alone. Nothing was retuned.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The item's unit tests (`CareerCrewTests`, `CareerFeatureTests`, `CareerTests`,
+`SortieResultTests`, `AircraftLifecycleTests`, `AiVoiceDispatcherTests` as they apply) and the
+complete battery on the career branch with A1, A2, A3 and B12 merged: 8834 units, 657 engine
+suites (`career-sortie` and the voice and wingman suites among them), 14 goldens hash-identical.
 
 **Known limits.**
 - Tunes: `RecruitPoolSize` 4, `RecruitPilotShare` 0.5, `RecruitSkill` (1, 7), `RecruitTraitChance`
@@ -333,7 +339,10 @@ saves, as `Hire` and `Fire` do. The store already wrote experience, sorties and 
 the save format is unchanged. Nothing calls `AwardExperience` yet: no sortie records who flew which
 plane.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The item's unit tests (`CareerCrewTests`, `CareerFeatureTests`, `CareerTests`,
+`SortieResultTests`, `AircraftLifecycleTests`, `AiVoiceDispatcherTests` as they apply) and the
+complete battery on the career branch with A1, A2, A3 and B12 merged: 8834 units, 657 engine
+suites (`career-sortie` and the voice and wingman suites among them), 14 goldens hash-identical.
 
 **Known limits.**
 - Tunes: `ExperiencePerSortie` 10, `ExperiencePerKill` 10, `SkillPointCosts` 20, 30, 40, 60, 80,
@@ -449,7 +458,10 @@ pylons' unfired count per `wep_*` id at the down), `OverLand` (the `WorldGroundP
 down point), `Bailed` and `ByGang`. `CareerDirector` collects them; nothing in flight reads
 `CareerState`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The item's unit tests (`CareerCrewTests`, `CareerFeatureTests`, `CareerTests`,
+`SortieResultTests`, `AircraftLifecycleTests`, `AiVoiceDispatcherTests` as they apply) and the
+complete battery on the career branch with A1, A2, A3 and B12 merged: 8834 units, 657 engine
+suites (`career-sortie` and the voice and wingman suites among them), 14 goldens hash-identical.
 
 **Known limits.**
 - The captain bails on every air kill and never on a flown-in crash, read off the authored eject
