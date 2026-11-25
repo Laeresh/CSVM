@@ -29,9 +29,22 @@ public sealed class CareerTunes
     /// <summary>Interest added to the debt each payday, in percent of what is owed.</summary>
     public double WeeklyInterestPercent { get; init; } = 2.0;
 
-    /// <summary>The weekly wage bill. Phase 1 has no crew roster, so the starting crew's wages are
-    /// one figure: two pilots and a mechanic.</summary>
+    /// <summary>The flat weekly wage bill the payday charges in place of the crew's own wages
+    /// (<see cref="CareerState.WageBill"/>): two pilots and a mechanic.</summary>
     public int WeeklyWages { get; init; } = 900;
+
+    /// <summary>A pilot's weekly wage at skill 0 and at skill 9, linear between on the mean of the
+    /// four skills.</summary>
+    public (int Min, int Max) PilotWages { get; init; } = (150, 900);
+
+    /// <summary>A ground crew member's weekly wage at skill 0 and at skill 9, the same for each role.</summary>
+    public (int Min, int Max) GroundCrewWages { get; init; } = (100, 400);
+
+    /// <summary>The skill band the starting crew rolls each skill in.</summary>
+    public (int Min, int Max) StartingSkill { get; init; } = (3, 4);
+
+    /// <summary>The ground crew a new career starts with, beside the captain and one pilot per wingman plane.</summary>
+    public IReadOnlyList<CrewRole> StartingGroundCrew { get; init; } = new[] { CrewRole.Mechanic };
 
     /// <summary>The zeppelin's weekly upkeep. Phase 1 has no modules, so this is the base alone.</summary>
     public int WeeklyUpkeep { get; init; } = 500;
@@ -183,6 +196,19 @@ public sealed class CareerTunes
 
     /// <summary>The fee band for <paramref name="threat"/>, clamped to one to five skulls.</summary>
     public (int Min, int Max) FeeBand(int threat) => FeeBands[Math.Clamp(threat, 1, FeeBands.Count) - 1];
+
+    /// <summary>The weekly wage of a <paramref name="role"/> at <paramref name="skill"/>, rounded to
+    /// the dollar. The captain draws none.</summary>
+    public int WageFor(CrewRole role, double skill)
+    {
+        if (role == CrewRole.Captain)
+        {
+            return 0;
+        }
+
+        var (min, max) = role == CrewRole.Pilot ? PilotWages : GroundCrewWages;
+        return (int)Math.Round(min + ((max - min) * Math.Clamp(skill, 0, CrewMember.MaxSkill) / CrewMember.MaxSkill), MidpointRounding.AwayFromZero);
+    }
 
     /// <summary>The price of one rocket of <paramref name="weaponId"/>.</summary>
     public int RocketPrice(string weaponId) =>

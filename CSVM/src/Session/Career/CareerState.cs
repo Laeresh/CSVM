@@ -15,6 +15,7 @@ namespace CSVM.Session.Career;
 public sealed class CareerState
 {
     private readonly List<PlaneInstance> _planes = new();
+    private readonly List<CrewMember> _crew = new();
 
     private CareerState(string name, ulong seed, Ledger ledger)
     {
@@ -38,6 +39,17 @@ public sealed class CareerState
 
     public IReadOnlyList<PlaneInstance> Planes => _planes;
 
+    /// <summary>The crew in enlistment order, the captain first.</summary>
+    public IReadOnlyList<CrewMember> Crew => _crew;
+
+    public CrewMember Captain => _crew.First(c => c.Role == CrewRole.Captain);
+
+    /// <summary>The id the next enlisted member takes; ids are never reused.</summary>
+    public int NextCrewId { get; private set; }
+
+    /// <summary>The sum of the crew's weekly wages.</summary>
+    public int WageBill => _crew.Sum(c => c.Wage);
+
     public Hold Hold { get; } = new();
 
     public PortShelf Shelf { get; } = new();
@@ -58,7 +70,8 @@ public sealed class CareerState
 
     /// <summary>A new career. <paramref name="starters"/> are the starting planes' builds, which
     /// the caller makes from <see cref="CareerTunes.StartingAirframes"/> and the stock loadouts.
-    /// Each starts with <see cref="CareerTunes.StartingWear"/> of every zone lost.</summary>
+    /// Each starts with <see cref="CareerTunes.StartingWear"/> of every zone lost. The starting crew
+    /// is rolled from the seed.</summary>
     public static CareerState New(string name, ulong seed, IEnumerable<CustomPlaneDef> starters, CareerTunes? tunes = null)
     {
         ArgumentNullException.ThrowIfNull(starters);
@@ -75,6 +88,7 @@ public sealed class CareerState
             state._planes.Add(plane);
         }
 
+        state.EnlistStartingCrew();
         state.Shelf.Restock(seed, 0, tunes);
         state.Board.Refresh(seed, 0, tunes);
         return state;
@@ -162,6 +176,23 @@ public sealed class CareerState
     /// <summary>Drops the active contract, which pays nothing.</summary>
     public void AbandonContract() => ActiveContract = null;
 
+    /// <summary>Adds <paramref name="member"/> to the crew under the next id and returns it.</summary>
+    public CrewMember Enlist(CrewMember member)
+    {
+        ArgumentNullException.ThrowIfNull(member);
+        if (member.Id >= 0 || (member.Role == CrewRole.Captain && _crew.Count > 0))
+        {
+            throw new InvalidOperationException($"{member.Name} cannot be enlisted");
+        }
+
+        member.Id = NextCrewId++;
+        _crew.Add(member);
+        return member;
+    }
+
+    /// <summary>Takes the member with <paramref name="id"/> off the crew. The captain never leaves.</summary>
+    public bool Dismiss(int id) => _crew.RemoveAll(c => c.Id == id && c.Role != CrewRole.Captain) > 0;
+
     /// <summary>
     /// Applies a flown sortie to the career and closes the active contract. A met primary pays the
     /// fee plus the tunes' bonus per secondary; an unmet one pays nothing. Each plane takes its damage
@@ -223,6 +254,31 @@ public sealed class CareerState
         var state = new CareerState(name, seed, ledger) { Day = day, ActiveContract = active };
         state._planes.AddRange(planes);
         return state;
+    }
+
+    /// <summary>Restores a saved crew exactly; the store's seam.</summary>
+    internal void RestoreCrew(IEnumerable<CrewMember> crew, int nextId)
+    {
+        _crew.AddRange(crew);
+        NextCrewId = nextId;
+    }
+
+    /// <summary>Rolls the starting crew from the seed: the captain, one pilot per plane past the
+    /// captain's, and the tunes' ground crew. A version 1 save, which had no crew, gets it on load.</summary>
+    internal void EnlistStartingCrew()
+    {
+        int n = 0;
+        CrewMember Roll(CrewRole role) => CrewMember.Roll(role, CareerDice.For(Seed, "start-crew", n++), Tunes.StartingSkill, Tunes);
+        Enlist(Roll(CrewRole.Captain));
+        for (int i = 1; i < _planes.Count; i++)
+        {
+            Enlist(Roll(CrewRole.Pilot));
+        }
+
+        foreach (var role in Tunes.StartingGroundCrew)
+        {
+            Enlist(Roll(role));
+        }
     }
 
     private void Payday()

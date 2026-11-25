@@ -267,8 +267,8 @@ rival gangs roll liveries of their own, so a third party in a sortie is told apa
 ### Pilots
 
 The captain is the player's own pilot: they gain fame but no skills, since the player's hands are
-the skill. The other pilots are wingmen in the flight roster, flown by the AI pilot. Each pilot has four skills from 1
-to 10, which map onto the AI pilot's existing parameters:
+the skill. The other pilots are wingmen in the flight roster, flown by the AI pilot. Each pilot has four skills rated 0
+to 9, which map onto the AI pilot's existing parameters:
 
 | Skill | Effect in flight |
 |---|---|
@@ -751,11 +751,11 @@ hundred weeks) and then at the controls.
 |---|---|
 | Starting cash | $6,000 |
 | Starting debt | $25,000, $1,000 a week, 2 % weekly interest on the remainder |
-| Starting force | two worn stock Devastators, two pilots of skill 3 to 4, a mechanic |
+| Starting force | two worn stock Devastators, the captain, one wingman pilot with each skill 3 to 4, a mechanic of skill 3 to 4 |
 | Contract fee, one skull | $1,500 to $2,500 |
 | Contract fee, five skulls | $10,000 to $16,000 |
 | Pilot wage | $150 to $900 a week by skill |
-| Crew wage | $100 to $400 a week by role and skill |
+| Crew wage | $100 to $400 a week by skill, the same band for each role |
 | Zeppelin upkeep | $500 a week, plus $150 per module level |
 | Fuel | $200 per travel day, scaled by engine level |
 | Repair | $5 per armour unit restored, half the part price for a damaged part |

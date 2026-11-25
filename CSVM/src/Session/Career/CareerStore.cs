@@ -18,8 +18,11 @@ namespace CSVM.Session.Career;
 /// </summary>
 public sealed class CareerStore
 {
-    /// <summary>The schema version. A file claiming another version is treated as unreadable.</summary>
-    public const int Version = 1;
+    /// <summary>The schema version written. Version 1, which had no crew, still reads and gains the
+    /// starting crew; any other version is treated as unreadable.</summary>
+    public const int Version = 2;
+
+    private const int CrewlessVersion = 1;
 
     private const string Extension = ".json";
     private const string BackupExtension = ".json.bak";
@@ -61,6 +64,7 @@ public sealed class CareerStore
             }
 
             w.WriteEndArray();
+            WriteCrew(w, state);
             w.WriteStartObject("hold");
             WriteRounds(w, state.Hold.Rounds);
             WriteRockets(w, state.Hold.Rockets);
@@ -91,7 +95,7 @@ public sealed class CareerStore
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 
-    /// <summary>The career a JSON text describes, or null when the text is not this version's
+    /// <summary>The career a JSON text describes, or null when the text is not a known version's
     /// shape. Any malformed part fails the whole career: a half-read ledger is worse than none.</summary>
     public static CareerState? Deserialize(string json)
     {
@@ -99,7 +103,8 @@ public sealed class CareerStore
         {
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object || root.GetProperty("version").GetInt32() != Version)
+            int version = root.ValueKind == JsonValueKind.Object ? root.GetProperty("version").GetInt32() : -1;
+            if (version != Version && version != CrewlessVersion)
             {
                 return null;
             }
@@ -123,6 +128,15 @@ public sealed class CareerStore
                 ledger,
                 planes!,
                 active);
+            if (version == CrewlessVersion)
+            {
+                state.EnlistStartingCrew();
+            }
+            else
+            {
+                var crew = root.GetProperty("crew");
+                state.RestoreCrew(crew.GetProperty("members").EnumerateArray().Select(ReadMember), crew.GetProperty("nextId").GetInt32());
+            }
 
             var hold = root.GetProperty("hold");
             foreach (var (line, n) in ReadRounds(hold))
@@ -264,6 +278,82 @@ public sealed class CareerStore
         }
 
         return plane;
+    }
+
+    // Each member writes only the fields its role has. Every field past id, name and role is optional
+    // on read, so a later field needs no version bump. A file without it reads the default.
+    private static void WriteCrew(Utf8JsonWriter w, CareerState state)
+    {
+        w.WriteStartObject("crew");
+        w.WriteNumber("nextId", state.NextCrewId);
+        w.WriteStartArray("members");
+        foreach (var m in state.Crew)
+        {
+            w.WriteStartObject();
+            w.WriteNumber("id", m.Id);
+            w.WriteString("name", m.Name);
+            w.WriteString("role", m.Role.ToString());
+            w.WriteNumber("wage", m.Wage);
+            if (m.IsGroundCrew)
+            {
+                w.WriteNumber("skill", m.Skill);
+            }
+            else
+            {
+                w.WriteString("injury", m.Injury.ToString());
+                w.WriteNumber("injuryDays", m.InjuryDaysLeft);
+            }
+
+            if (m.IsPilot)
+            {
+                w.WriteStartArray("skills");
+                foreach (var skill in Enum.GetValues<PilotSkill>())
+                {
+                    w.WriteNumberValue(m[skill]);
+                }
+
+                w.WriteEndArray();
+                w.WriteNumber("experience", m.Experience);
+                w.WriteString("traits", m.Traits.ToString());
+                w.WriteNumber("sorties", m.Sorties);
+                w.WriteNumber("kills", m.Kills);
+            }
+
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+        w.WriteEndObject();
+    }
+
+    private static CrewMember ReadMember(JsonElement m)
+    {
+        int Int(string key) => m.TryGetProperty(key, out var v) ? v.GetInt32() : 0;
+        T Word<T>(string key)
+            where T : struct, Enum => m.TryGetProperty(key, out var v) ? Enum.Parse<T>(v.GetString() ?? string.Empty) : default;
+
+        var member = new CrewMember(m.GetProperty("name").GetString() ?? string.Empty, Enum.Parse<CrewRole>(m.GetProperty("role").GetString() ?? string.Empty))
+        {
+            Id = m.GetProperty("id").GetInt32(),
+            Wage = Int("wage"),
+            Skill = Int("skill"),
+            Injury = Word<InjuryState>("injury"),
+            InjuryDaysLeft = Int("injuryDays"),
+            Experience = Int("experience"),
+            Traits = Word<PilotTraits>("traits"),
+            Sorties = Int("sorties"),
+            Kills = Int("kills"),
+        };
+        if (m.TryGetProperty("skills", out var skills))
+        {
+            var ratings = skills.EnumerateArray().Select(s => s.GetInt32()).ToArray();
+            foreach (var skill in Enum.GetValues<PilotSkill>())
+            {
+                member[skill] = ratings.ElementAtOrDefault((int)skill);
+            }
+        }
+
+        return member;
     }
 
     private static void WriteRounds(Utf8JsonWriter w, IEnumerable<KeyValuePair<AmmoLine, int>> rounds)

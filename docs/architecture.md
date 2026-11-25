@@ -960,11 +960,12 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Objectives/NetDirectorLink.cs`, the objectives graph over the wire: the host publishes every event its graph raises, stamped with its clock, and a guest's replicated graph replays them in order.
 - `src/Session/Objectives/NetDirectorCatchUp.cs`, a guest's catch-up on a late director event: applies it, then advances the timers, cutscenes and sounds it started by how late it arrived.
 
-**`Session.Career`**, the career mode's state, engine-free: money, time, planes, stock and contracts.
+**`Session.Career`**, the career mode's state, engine-free: money, time, planes, crew, stock and contracts.
 
-- `src/Session/Career/CareerState.cs`, one career's whole state and the operations that pass time: paydays, restocks, board refreshes, repairs, accepting a contract.
+- `src/Session/Career/CareerState.cs`, one career's whole state, the crew included, and the operations that pass time: paydays, restocks, board refreshes, repairs, accepting a contract.
 - `src/Session/Career/CareerStore.cs`, JSON persistence for careers under `user://Careers/`, one file each with the previous save kept as a backup.
 - `src/Session/Career/CareerTunes.cs`, every economy number the career uses, each a tune, in one class.
+- `src/Session/Career/CrewMember.cs`, one crew member: the captain, a pilot with four skills, experience, traits and injury, or ground crew with one skill; each with a weekly wage.
 - `src/Session/Career/CareerDice.cs`, the career's keyed randomness: a pure function of the career's seed, a stream name and integer keys.
 - `src/Session/Career/Ledger.cs`, cash, debt and every entry that moved them; a bill cash cannot cover becomes debt.
 - `src/Session/Career/PlaneInstance.cs`, one owned plane: its hangar build, the armour each zone has lost, damaged parts and the repair quote.

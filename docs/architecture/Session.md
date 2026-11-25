@@ -697,22 +697,35 @@ take a per-ring gain (`EnhancedGain`, measured in `docs/org/weather.md`). Each p
 `UI.Boards.SplitScreen.WorldFlareLayer` (`LayerOf`), which no picture camera draws.
 
 ## src/Session/Career/CareerState.cs
-One career's whole state: name, seed, day, ledger, planes, hold, shelf, board and the active
+One career's whole state: name, seed, day, ledger, planes, crew, hold, shelf, board and the active
 contract. `New` takes the starting planes' builds from the caller, who makes each with `Starter`
-from the tunes' starting airframes and the stock loadouts, and wears each zone by the tunes' share. Every operation
-that passes time goes through `AdvanceDays`, which refreshes the board daily and runs the payday
-weekly. `CompleteSortie` applies a `SortieResult` and closes the contract; `Repair` lends a gang with no plane fit to fly what its cash cannot cover. Nothing in flight reads it. The design is [../career-mode.md](../career-mode.md); persisted
+from the tunes' starting airframes and the stock loadouts, and wears each zone by the tunes' share. It rolls the starting crew from the seed (`EnlistStartingCrew`): the captain, one pilot per plane past the captain's, and the tunes' ground crew.
+`Enlist` gives a member the next id, never reused; `Dismiss` never takes the captain. `WageBill` sums the crew's wages, which the payday does not yet charge (it charges the flat `WeeklyWages`).
+Every operation that passes time goes through `AdvanceDays`, which refreshes the board daily and runs the payday weekly. `CompleteSortie` applies a `SortieResult` and closes the contract; `Repair` lends a gang with no plane fit to fly what its cash cannot cover. Nothing in flight reads it. The design is [../career-mode.md](../career-mode.md); persisted
 by `CareerStore`.
 
 ## src/Session/Career/CareerStore.cs
 JSON persistence for careers, one file each under `user://Careers/<name>.json`, after
 `CampaignProfileStore`. A save first copies the previous file to `<name>.json.bak`, and a file that
-does not read loads from the backup. Plane builds are nested in `CustomPlaneStore`'s own JSON. A
-file of another version, or with any malformed part, reads as nothing.
+does not read loads from the backup. Plane builds are nested in `CustomPlaneStore`'s own JSON. It
+writes version 2, which carries the crew (`crew.nextId`, `crew.members`); a member writes only its
+role's fields, and every field past id, name and role reads as optional, so a later field needs no
+version bump. A version 1 file, written before the crew, loads with the starting crew rolled from
+its seed and everything else as saved. A file of another version, or with any malformed part, reads
+as nothing.
+
+## src/Session/Career/CrewMember.cs
+One member of the gang's crew, by `CrewRole`: the captain (an injury state only, no skills, no
+wage), a pilot (Gunnery, Airmanship, Nerve and Teamwork rated 0 to 9 through the `PilotSkill`
+indexer, banked experience, `PilotTraits`, an `InjuryState` with its days left, kills and sorties)
+or ground crew (mechanic, quartermaster or surgeon, one skill kept for life). Each member's weekly
+wage is fixed when they join, from `CareerTunes.WageFor`. `Roll` makes an unenlisted member from a
+`CareerDice` stream and a skill band, with a name from a small fixed list and no traits.
 
 ## src/Session/Career/CareerTunes.cs
 Every economy number the career uses, each a tune for playtesting: starting money and debt, the
-weekly bill, repair rates, the board's size, threat floor and fee bands, ammunition and rocket
+weekly bill, the pilot and ground crew wage bands (`WageFor`, linear in skill), the starting crew's
+skill band and ground crew, repair rates, the board's size, threat floor and fee bands, ammunition and rocket
 prices and shelf stock. Plane, gun, engine and armour prices are not here; they are
 `Flight/Hangar/HangarEconomy`'s decode. Starting values: [../career-mode.md](../career-mode.md),
 "Economy tunes".

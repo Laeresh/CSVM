@@ -222,6 +222,12 @@ public class CareerTests
         state.Hold.AddRounds(new AmmoLine(1, AmmoKind.DumDum), 300);
         state.Planes[1].DamagedParts = PlaneParts.Engine;
         state.Planes[1].Kills = 2;
+        var pilot = state.Crew.First(c => c.IsPilot);
+        pilot.Traits = PilotTraits.Gunslinger | PilotTraits.Hothead;
+        pilot.Experience = 7;
+        pilot.Injury = InjuryState.BadlyHurt;
+        pilot.InjuryDaysLeft = 12;
+        pilot.Kills = 3;
         state.Accept(state.Board.Offers[2].Id);
         state.AdvanceDays(9);
         string text = CareerStore.Serialize(state);
@@ -232,6 +238,7 @@ public class CareerTests
 
         Assert.NotNull(loaded);
         Assert.Equal(text, CareerStore.Serialize(loaded!));
+        Assert.Equal(PilotTraits.Gunslinger | PilotTraits.Hothead, loaded!.Crew.First(c => c.IsPilot).Traits);
         Assert.Equal(new[] { "Test Gang" }, new CareerStore(dir).List());
     }
 
@@ -255,10 +262,14 @@ public class CareerTests
     [Fact]
     public void Store_RefusesAnotherVersionAndMalformedText()
     {
+        // Only the career's own version: each plane build nests a version of its own.
         string text = CareerStore.Serialize(NewCareer());
-        Assert.Null(CareerStore.Deserialize(text.Replace("\"version\": 1", "\"version\": 99")));
+        int at = text.IndexOf("\"version\": 2", System.StringComparison.Ordinal);
+        Assert.NotNull(CareerStore.Deserialize(text));
+        Assert.Null(CareerStore.Deserialize(text.Remove(at, 12).Insert(at, "\"version\": 99")));
         Assert.Null(CareerStore.Deserialize("[]"));
         Assert.Null(CareerStore.Deserialize("{\"version\": 1}"));
+        Assert.Null(CareerStore.Deserialize("{\"version\": 2}"));
     }
 
     [Fact]

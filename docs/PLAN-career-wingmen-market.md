@@ -158,7 +158,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave A, the crew (engine-free)
 
-1. ☐ `CrewMember`, the roster in `CareerState`, save version 2 and the version 1 migration
+1. ☑ `CrewMember`, the roster in `CareerState`, save version 2 and the version 1 migration
 2. ☐ The weekly recruit pool, hiring, firing and the wage bill
 3. ☐ Experience and skill spending
 4. ☐ Injury, recovery, the captain's calendar skip and the surgeon
@@ -198,7 +198,46 @@ own each, once the Approaches are written>.
 
 # Wave A, the crew
 
-## A1 ☐ `CrewMember`, the roster in `CareerState`, save version 2 and the version 1 migration
+## A1 ☑ `CrewMember`, the roster in `CareerState`, save version 2 and the version 1 migration
+
+**Landed.** `Session/Career/CrewMember.cs` holds the crew model: `CrewRole` (Captain, Pilot,
+Mechanic, Quartermaster, Surgeon), `PilotSkill` (Gunnery, Airmanship, Nerve, Teamwork, read and
+set through the member's indexer, clamped 0 to 9), `PilotTraits` flags (Gunslinger, Careful,
+Hothead) and `InjuryState` (None, Wounded, BadlyHurt, with `InjuryDaysLeft`). A member has an id
+(given by `CareerState.Enlist`, never reused), a name, a role, a weekly `Wage` fixed when they join,
+the ground crew's one `Skill`, and the pilot's `Experience`, `Traits`, `Sorties` and `Kills`.
+`CrewMember.Roll(role, dice, skillBand, tunes)` makes an unenlisted member with a name from a fixed
+list of sixteen given names and sixteen surnames, each skill the role has within the band, and the
+tunes' wage; it rolls no traits. `CareerState` holds `Crew` (captain first), `Captain`,
+`NextCrewId`, `WageBill` (the sum of wages, not yet charged), `Enlist` and `Dismiss` (refuses the
+captain). `CareerState.New` rolls the starting crew from the seed on the `start-crew` stream: the
+captain, one pilot per plane past the captain's, and `CareerTunes.StartingGroundCrew` (a mechanic).
+`CareerStore` writes version 2 with a `crew` object (`nextId`, `members`); a version 1 file loads
+with that same starting crew rolled from its seed and plane count, everything else as saved.
+
+**Verified.** <pending orchestrator run>
+
+**Known limits.**
+- Tunes: `PilotWages` (150, 900) and `GroundCrewWages` (100, 400), linear in skill through
+  `CareerTunes.WageFor`; a pilot's wage takes the mean of the four skills. `StartingSkill` (3, 4)
+  for every skill of the starting pilots and the mechanic. `StartingGroundCrew` is one mechanic.
+- The captain draws no wage. The starting crew's `WageBill` is therefore one pilot ($400 to
+  $483) plus a mechanic ($200 to $233), $600 to $716 against the flat $900 the payday still
+  charges. A2 swapping the payday line makes the first weeks cheaper unless it retunes.
+- The ground crew band is one for all three roles; decision 8 says "by skill and role", so a role
+  multiplier is a later tune if wanted.
+- A wage is fixed at joining (decision 8's "fixed asking wage"); raising a skill with experience
+  does not raise it.
+- The starting pilot rolls no traits; the trait roll is A2's, which can set `Traits` on a rolled
+  member before enlisting it.
+- A version 1 save gets one pilot per saved plane past the first, the same rule as a new career.
+  Phase 1 cannot buy planes, so that is the starting gang.
+- Names can repeat within a crew (256 combinations); nothing keys on a name.
+- No pilot is tied to a plane yet; seating is B14's.
+- Parts hold (C21) and the mechanic queue (A5) are not written; the reader tolerates any extra
+  top-level field, so each joins version 2 as an optional field that reads empty when absent.
+
+**Original approach (kept for reference).**
 
 **Goal.** A career holds a crew: the captain, wingman pilots (four skills 0 to 9, experience,
 traits, injury) and ground crew (role, skill), each with a wage. Version 2 saves round-trip it, and
