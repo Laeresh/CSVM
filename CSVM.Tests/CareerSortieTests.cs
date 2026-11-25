@@ -55,6 +55,38 @@ public class CareerSortieTests
         Assert.All(seats[1].Pilot!.Skills, s => Assert.InRange(s, CareerTunes.Default.StartingSkill.Min, CareerTunes.Default.StartingSkill.Max));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(9)]
+    public void PilotSkills_SetTheOriginalStatsByTheTable(int rating)
+    {
+        var tunes = CareerTunes.Default;
+        // Each skill at its own value, so a stat read off the wrong skill shows.
+        var skills = new[] { rating, 9 - rating, rating, 4 };
+        var v = CareerDirector.SkillsOf(new CareerPilotSpec(1, skills, (int)PilotTraits.None), tunes);
+
+        Assert.Equal(new int?[] { rating, rating }, new[] { v.DeadEye, v.QuickDraw });
+        Assert.Equal(new int?[] { 9 - rating, 9 - rating, 9 - rating }, new[] { v.NaturalTouch, v.SteadyHand, v.DareDevil });
+        Assert.Equal(new int?[] { rating, rating, rating }, new[] { v.SixthSense, v.StunRecovery, v.Constitution });
+        Assert.Equal(tunes.PilotTalker, v.Talker);
+    }
+
+    [Fact]
+    public void Gunslinger_AimsBetterAndOpensFireWider_CappedAtNine()
+    {
+        var tunes = CareerTunes.Default;
+        int[] skills = { 5, 5, 5, 5 };
+        var plain = CareerDirector.SkillsOf(new CareerPilotSpec(1, skills, (int)PilotTraits.None), tunes);
+        var gunslinger = CareerDirector.SkillsOf(new CareerPilotSpec(1, skills, (int)(PilotTraits.Gunslinger | PilotTraits.Careful)), tunes);
+
+        Assert.Equal(5 + tunes.GunslingerDeadEyeBonus, gunslinger.DeadEye);
+        Assert.Equal(5 + tunes.GunslingerQuickDrawBonus, gunslinger.QuickDraw);
+        Assert.Equal((plain.NaturalTouch, plain.SixthSense, plain.Constitution), (gunslinger.NaturalTouch, gunslinger.SixthSense, gunslinger.Constitution));
+
+        var ace = CareerDirector.SkillsOf(new CareerPilotSpec(1, new[] { 9, 5, 5, 5 }, (int)PilotTraits.Gunslinger), tunes);
+        Assert.Equal((9, 9), (ace.DeadEye!.Value, ace.QuickDraw!.Value));
+    }
+
     [Fact]
     public void FewerSeatsThanWingmen_FlyFewerWingmen()
     {

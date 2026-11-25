@@ -723,7 +723,7 @@ wage is fixed when they join, from `CareerTunes.WageFor`. `Roll` makes an unenli
 ## src/Session/Career/CareerTunes.cs
 Every economy number the career uses, each a tune for playtesting: starting money and debt, the
 weekly upkeep, the pilot and ground crew wage bands (`WageFor`, linear in skill), the starting crew's
-skill band and ground crew, the recruit pool's size, pilot share, skill band and trait odds, experience per sortie and per kill and the skill point cost curve (`SkillPointCosts`), repair rates, the board's size, threat floor and fee bands, ammunition and rocket
+skill band and ground crew, the recruit pool's size, pilot share, skill band and trait odds, experience per sortie and per kill and the skill point cost curve (`SkillPointCosts`), a wingman's Talker and the Gunslinger's aim and fire-cone bonuses, repair rates, the board's size, threat floor and fee bands, ammunition and rocket
 prices and shelf stock, the market's weekly airframes, guns and engines, and the sell rate. Plane, gun, engine and armour prices are not here; they are
 `Flight/Hangar/HangarEconomy`'s decode. Starting values: [../career-mode.md](../career-mode.md),
 "Economy tunes".
@@ -838,12 +838,11 @@ pylon's rack) the hold still covers after the seats before it (decision 36); slu
 
 ## src/Session/Career/CareerDirector.cs
 The engine side of a career sortie, `GameSession`'s nullable director beside the Instant Action one. It resolves the launch's contract (`--career-seed=` or the menu's `CareerSortieSpec`) onto
-`Chapter`'s `IA1`, harvests the `SiteCatalogue` and runs `MissionGenerator`, then builds the spec: the start, enemies through
-`FlightRoster.SpawnAi` with the reserve inert, and targets as world-model copies placed by `GroundPlacer`, their flak adopted and woken.
-Each `CareerSeatSpec` flies its gang plane: seat 0 the captain, the rest wingmen through `AiSpawn.Build`; a seed launch seats a fresh
-gang (`SeatFreshGang`, its default pilots), a menu launch the order's planes and fliers (`SortieOf(order, career)`). A seat's
-`Pilot` is all flight knows of its flier; `BuildWingmen` reads it there, and each `PlaneReport` carries its id back. `Begin` puts the carried damage on and makes the
-captain a scored shooter for the cannon counters. `Step` applies decision 14 and 43 (a breached zone damages its guns and silences their muzzles in it, a gun's rounds going to zero only\nonce no muzzle fires; and its engine, through `FlightController.ThrustScale`), releases the reserve and marks objectives. Every ending, a pause-menu `Quit`
+`Chapter`'s `IA1`, harvests the `SiteCatalogue` and runs `MissionGenerator`, then builds the spec: the start, enemies through `FlightRoster.SpawnAi` with the reserve inert, and targets as world-model copies placed by `GroundPlacer`, their flak adopted and woken.
+Each `CareerSeatSpec` flies its gang plane: seat 0 the captain, the rest wingmen through `AiSpawn.Build`; a seed launch seats a fresh gang (`SeatFreshGang`, its default pilots), a menu launch the order's planes and fliers (`SortieOf(order, career)`). A seat's
+`Pilot` is all flight knows of its flier; `BuildWingmen` reads it there, and each `PlaneReport` carries its id back. `SkillsOf` turns a pilot into the original's nine-stat `AiSkillVector` by decision 4's table (a Gunslinger's DeadEye and QuickDraw raised by its tunes), which `BuildWingmen` passes as the
+spawn's `RosterSkills` so it outranks the airframe's stats and the flat rating, and whose Constitution sets the bail chance. Teamwork feeds no stat: it stays on each `GangPlane.Seat.Pilot`. `Begin` puts the carried damage on and makes the
+captain a scored shooter for the cannon counters. `Step` applies decision 14 and 43 (a breached zone damages its guns and silences their muzzles in it, a gun's rounds going to zero only once no muzzle fires; and its engine, through `FlightController.ThrustScale`), releases the reserve and marks objectives. Every ending, a pause-menu `Quit`
 included, fills a `SortieResult` (zone pools, loads counted at `Begin`, crashes with `FlightController.BailedOut`, kills by shooter id) and raises `Ended` for the Launcher. Each enemy's `Downed` records an `EnemyDown` from the loadout it carries at that moment; an enemy spawns with no build, so its engine is the stock id 1. Land or water is the `WorldGroundProbe` that `PlaceTargets` keeps, sampled under the down point; with no built world every down reads as not over land.
 
 ## src/Session/Career/CareerBriefing.cs

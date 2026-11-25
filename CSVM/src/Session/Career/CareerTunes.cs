@@ -70,6 +70,17 @@ public sealed class CareerTunes
     /// point takes a dozen or more.</summary>
     public IReadOnlyList<int> SkillPointCosts { get; init; } = new[] { 20, 30, 40, 60, 80, 110, 150, 200, 260 };
 
+    /// <summary>The Talker rating every wingman flies with. Talker stays flavour (decision 4), and 5 is
+    /// what the original's designers left it at nearly everywhere.</summary>
+    public int PilotTalker { get; init; } = 5;
+
+    /// <summary>Rating points a Gunslinger adds to its DeadEye, the aim cone, so it hits more.</summary>
+    public int GunslingerDeadEyeBonus { get; init; } = 2;
+
+    /// <summary>Rating points a Gunslinger adds to its QuickDraw, the cone it opens fire in. It takes
+    /// more oblique shots, so it spends more rounds and rolls its rockets more often.</summary>
+    public int GunslingerQuickDrawBonus { get; init; } = 2;
+
     /// <summary>The zeppelin's weekly upkeep. Phase 1 has no modules, so this is the base alone.</summary>
     public int WeeklyUpkeep { get; init; } = 500;
 

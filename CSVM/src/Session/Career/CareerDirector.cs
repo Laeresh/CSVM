@@ -200,6 +200,28 @@ public sealed class CareerDirector
             : seated.WithSeatedAircraft(StockAirframes.Node(seats[0].Build.Airframe), seats[0].Build, seats[0].Fit);
     }
 
+    /// <summary>A wingman's nine original stats from its pilot by the decision 4 table, each at its
+    /// skill's own rating. Gunnery sets DeadEye and QuickDraw; Airmanship NaturalTouch, SteadyHand and
+    /// DareDevil; Nerve SixthSense, StunRecovery and Constitution. Talker is a tune. A
+    /// Gunslinger adds its tunes to DeadEye and QuickDraw, capped at 9. Teamwork feeds no stat.</summary>
+    public static AiSkillVector SkillsOf(CareerPilotSpec pilot, CareerTunes tunes)
+    {
+        int Skill(PilotSkill skill, int bonus = 0) => Math.Clamp(pilot.Skills[(int)skill] + bonus, 0, 9);
+        bool gunslinger = ((PilotTraits)pilot.Traits).HasFlag(PilotTraits.Gunslinger);
+        return new AiSkillVector
+        {
+            DeadEye = Skill(PilotSkill.Gunnery, gunslinger ? tunes.GunslingerDeadEyeBonus : 0),
+            QuickDraw = Skill(PilotSkill.Gunnery, gunslinger ? tunes.GunslingerQuickDrawBonus : 0),
+            NaturalTouch = Skill(PilotSkill.Airmanship),
+            SteadyHand = Skill(PilotSkill.Airmanship),
+            DareDevil = Skill(PilotSkill.Airmanship),
+            SixthSense = Skill(PilotSkill.Nerve),
+            StunRecovery = Skill(PilotSkill.Nerve),
+            Constitution = Skill(PilotSkill.Nerve),
+            Talker = tunes.PilotTalker,
+        };
+    }
+
     /// <summary>The sites of <see cref="Chapter"/> over its campaign missions, before the land filter.</summary>
     public static SiteCatalogue HarvestSites(ZrdrSet root, ZrdrSet chapter, Func<string, string, ZrdrSet> missionZrdr) =>
         SiteCatalogue.Harvest(chapter, CampaignSequence.Load(root)
@@ -475,10 +497,13 @@ public sealed class CareerDirector
             var pos = lead.WorldPosition + (fwd.Rotated(Vector3.Up, Mathf.DegToRad(slot.OffsetDeg)) * slot.MetresOut);
             var pilot = AiPilot.HoldingCourse(pos, pos + fwd);
             var paint = CustomPlaneBuild.PaintFor(seat.Build, CustomPlaneBuild.PatternName(seat.Build.PaintPattern));
-            // ⚠ Pass a rating: a wingman's gunner and mode machine are built only when one resolves.
+            // The pilot's vector outranks the airframe's stats and the flat rating, and the player's
+            // team takes no difficulty shift. ⚠ Still pass a rating: the gunner and mode machine are
+            // built only when one resolves.
+            AiSkillVector? skills = seat.Pilot is { } flier ? SkillsOf(flier, CareerTunes.Default) : null;
             var wingman = inputs.Spawn(new AiSpawn(StockAirframes.Node(seat.Build.Airframe), pos, pos + fwd, pilot, paint,
                 AimAssist.PlayerTeam, ShippedSkins: false, Fit: seat.Fit ?? new LoadoutChoice(), AttackRating: 5,
-                Nitro: CustomPlaneBuild.HasNitrous(seat.Build), PilotName: slot.TitleKey, Build: seat.Build));
+                Nitro: CustomPlaneBuild.HasNitrous(seat.Build), RosterSkills: skills, PilotName: slot.TitleKey, Build: seat.Build));
             if (wingman == null)
             {
                 continue;
@@ -493,7 +518,8 @@ public sealed class CareerDirector
                 pilot.Gunner.PrimaryTargetName = "player";
             }
 
-            inputs.RegisterVoice(wingman, slot.AccentId, null, null);
+            // Constitution is the bail roll's rating, so Nerve decides whether this pilot bails.
+            inputs.RegisterVoice(wingman, slot.AccentId, skills?.Talker, skills?.Constitution);
             spawned++;
         }
 

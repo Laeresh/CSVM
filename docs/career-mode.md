@@ -272,19 +272,22 @@ rival gangs roll liveries of their own, so a third party in a sortie is told apa
 
 The captain is the player's own pilot: they gain fame but no skills, since the player's hands are
 the skill. The other pilots are wingmen in the flight roster, flown by the AI pilot. Each pilot has four skills rated 0
-to 9, which map onto the AI pilot's existing parameters:
+to 9, each setting some of the original AI's nine 0 to 9 stats to its own rating:
 
-| Skill | Effect in flight |
-|---|---|
-| Gunnery | Aim error, lead accuracy, burst discipline (ammunition wasted) |
-| Airmanship | Manoeuvre limits, energy management, ground avoidance |
-| Nerve | When the pilot breaks off and when they run home damaged |
-| Teamwork | How well the pilot follows orders and covers the leader |
+| Skill | Original stats | Effect in flight |
+|---|---|---|
+| Gunnery | DeadEye, QuickDraw | Aim error, and how oblique a shot the pilot takes (and so how many rounds and rockets it spends) |
+| Airmanship | NaturalTouch, SteadyHand, DareDevil | Which manoeuvres the pilot can fly, how steadily, and how readily it breaks into one |
+| Nerve | SixthSense, StunRecovery, Constitution | Sensing an attacker, recovering from a hit, and the chance to bail out when downed |
+| Teamwork | none | How well the pilot follows orders and covers the leader |
+
+Talker, the original's ninth stat, only sets how often a wingman speaks, and every wingman flies it
+at 5. A wingman's stats take no difficulty shift, as the original's own side never does.
 
 Pilots gain experience per sortie and per kill, and the player spends it on the crew page one skill
 point at a time, each point dearer the higher the skill. Ground crew keep the skill they were hired
 at. Each pilot also rolls one or two
-**traits**: *Gunslinger* (better gunnery, uses more ammunition), *Careful* (repairs on their plane
+**traits**: *Gunslinger* (DeadEye and QuickDraw two points higher, up to 9: better aim, more ammunition spent), *Careful* (repairs on their plane
 cost less), *Greedy* (wants a bigger share), *Loyal* (never joins a mutiny), *Hothead* (ignores
 "Cover me"), *Ace of another gang* (comes with a rival's grudge attached).
 
@@ -772,6 +775,7 @@ hundred weeks) and then at the controls.
 | Recruit pool | four candidates a week, each a pilot at even odds or else one of the three ground roles, each skill 1 to 7, a pilot with each of Gunslinger, Careful and Hothead at 20 % (two at most); no signing fee, firing is free |
 | Experience | a pilot banks 10 per sortie flown (crashed or not) and 10 per kill; the captain and ground crew bank none |
 | Skill point | costs 20, 30, 40, 60, 80, 110, 150, 200, 260 experience to raise a skill from 0, 1, ... 8 by one, the player picking the skill; 9 is the cap |
+| Wingman stats | each original stat at its skill's rating; Talker 5; a Gunslinger's DeadEye and QuickDraw each +2, capped at 9 |
 | Zeppelin upkeep | $500 a week, plus $150 per module level |
 | Fuel | $200 per travel day, scaled by engine level |
 | Repair | $5 per armour unit restored, half the part price for a damaged part |

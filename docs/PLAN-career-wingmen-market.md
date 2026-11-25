@@ -166,7 +166,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave B, the flight
 
-11. ☐ Pilot skills into the AI, and Gunslinger
+11. ☑ Pilot skills into the AI, and Gunslinger
 12. ☑ The bail-out fact and a record per enemy down
 13. ☐ The four flight orders
 14. ☑ Seating pilots on the flight check
@@ -418,7 +418,46 @@ working while travelling is phase 3. <TODO>
 
 # Wave B, the flight
 
-## B11 ☐ Pilot skills into the AI, and Gunslinger
+## B11 ☑ Pilot skills into the AI, and Gunslinger
+
+**Landed.** `CareerDirector.SkillsOf(CareerPilotSpec, CareerTunes)` turns a seated pilot into the
+original's nine-stat `AiSkillVector`, each stat at its skill's own rating with no rescaling:
+
+| Skill | Stats |
+|---|---|
+| Gunnery | DeadEye, QuickDraw |
+| Airmanship | NaturalTouch, SteadyHand, DareDevil |
+| Nerve | SixthSense, StunRecovery, Constitution |
+| Teamwork | none |
+| (Talker) | `CareerTunes.PilotTalker`, 5 for every wingman |
+
+A Gunslinger adds `GunslingerDeadEyeBonus` (2) to DeadEye, the aim cone, and
+`GunslingerQuickDrawBonus` (2) to QuickDraw, each capped at 9. QuickDraw is the cone a gunner opens
+fire in (`AiGunner.QuickDrawAccepts`) and also sets the rocket roll (`AiRocketeer.QuickDrawChance`),
+so a wider one takes more oblique shots and spends more rounds and rockets. `BuildWingmen` passes
+the vector as the spawn's `RosterSkills`, which `AiFlightAssembler.PreparePilot` ranks above the
+airframe's `AiPilotSkills` and the flat `AttackRating: 5` (still passed, since the gunner and mode
+machine are built only when a rating resolves). Wingmen spawn on `AimAssist.PlayerTeam`, which
+`Difficulty.SkillRatingForSpawn` exempts from the difficulty shift. `RegisterVoice` now takes the
+vector's Talker and Constitution, so the B12 bail chance is `constitution_chance` at the pilot's
+Nerve. Teamwork rides no stat: it stays on the wingman's `GangPlane.Seat.Pilot` in
+`CareerDirector._gang`, beside `GangPlane.Aircraft`, read as `Skills[(int)PilotSkill.Teamwork]`.
+
+**Verified.** <pending orchestrator run>
+
+**Known limits.**
+- Tunes: `PilotTalker` 5 (the original's designers left Talker at 5 nearly everywhere),
+  `GunslingerDeadEyeBonus` 2, `GunslingerQuickDrawBonus` 2. The table is the identity on each skill's
+  rating, a judgement call; a curve would go in `SkillsOf`.
+- A Gunslinger with Gunnery 8 or 9 gains little or nothing, since the ratings cap at 9 as the
+  original's interpolation does.
+- The ammunition half rides QuickDraw, the one fire gate a rating moves. The other gates are the
+  original's fixed aim-quality literal and each gun's authored range window, which a bind
+  overwrites, so the Gunslinger has no separate burst-length knob and none was invented.
+- An Airmanship of 0 gives NaturalTouch 0, which no manoeuvre's 1 to 9 difficulty passes, so such a
+  pilot flies no evasive manoeuvre. DareDevil matters only on a jet (`AiFlightAssembler.cs:552`).
+
+**Original approach (kept for reference).**
 
 **Goal.** Each wingman flies with its pilot's skills: Gunnery, Airmanship and Nerve set the
 original stats by the decision 4 table; a Gunslinger aims better and spends more rounds.

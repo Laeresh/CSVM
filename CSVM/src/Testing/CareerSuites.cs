@@ -415,6 +415,20 @@ internal static class CareerSuites
             ctx.Check(aircraft.Stats?.NodeName == node && worn && seats.Sum(s => s.ZoneDamage.Sum()) > 0,
                 $"gang plane {seat.Plane} flies {aircraft.Stats?.NodeName} ({node} wanted) with its bought armour less the carried wear: {string.Join(", ", zones.Select(z => $"{z.Def.Name} {z.Armor:0}/{z.Def.MaxArmor:0}"))}");
         }
+
+        // B11: each wingman flies its pilot's stats, unshifted on the player's team, and bails by its Nerve.
+        var skills = AiSkills.Load(ctx.Zrdr);
+        var flat = new AiSkillVector { DareDevil = 5, NaturalTouch = 5, SixthSense = 5, DeadEye = 5, QuickDraw = 5, SteadyHand = 5, StunRecovery = 5 };
+        foreach (var (seat, aircraft) in career.Gang.Skip(1))
+        {
+            var want = CareerDirector.SkillsOf(seat.Pilot!, CareerTunes.Default);
+            float bail = skills.At("constitution_chance", want.Constitution!.Value);
+            ctx.Check(aircraft.Pilot?.Gunner != null && aircraft.Pilot.Machine != null && NetBotSkillSuites.ArmedOn(aircraft, want, skills)
+                    && aircraft.BailChance == bail,
+                $"wingman {seat.Plane} (pilot {seat.Pilot!.Id}, skills {string.Join("/", seat.Pilot.Skills)}) is armed on its pilot's stats: dead-eye {aircraft.Pilot?.Gunner?.DeadEyeAngleDeg:0.00}, natural touch {aircraft.Pilot?.Machine?.NaturalTouch}, bail {aircraft.BailChance:0.00} ({bail:0.00} wanted)");
+            ctx.Check(!NetBotSkillSuites.ArmedOn(aircraft, flat, skills),
+                $"ABLE-TO-FAIL CONTROL: wingman {seat.Plane} is not armed on the flat rating 5 it spawned with before");
+        }
     }
 
     private static int Carried(CareerSeatSpec seat, string zone) =>
