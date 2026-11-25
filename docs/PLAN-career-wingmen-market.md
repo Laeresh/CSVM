@@ -1,0 +1,484 @@
+# Career mode, phase 2: wingmen and the market
+
+**ACTIVE PLAN** (written 2026-11-25). It sits in `docs/`, which by this repo's convention makes it
+a live plan; PROJECT_CONTEXT.md's "Current status" names it. When every item lands, the closing
+commit deletes this file, records the completion in its message, and clears the "Current status"
+pointer; any live prose linking this file by path is unlinked in the same commit.
+
+This plan delivers phase 2 of the career mode designed in [`career-mode.md`](career-mode.md#roadmap),
+on top of phase 1 (`PLAN-career-loop.md`) on the career branch `ccr-8016035e-a2d0lf`. The gang gets
+a crew: wingman pilots with four skills that drive the AI, experience and three traits, and a
+mechanic, quartermaster and surgeon, all hired from a weekly pool and paid a wage each. Crashed
+pilots roll for injury. The captain gives the flight four orders. The hold gains guns, engines and
+bare airframes, bought and sold at the port and fitted in the original hangar in a career mode, with
+paint per plane. Enemies downed over land on a won sortie leave a salvage pool. The career is a
+remake-only feature: nothing in it is a decode, and every number is a tune.
+
+Out of scope, each in a later phase of the roadmap: the zeppelin, travel, the strategic map, the
+relaunch, the broker's 60 % sale and the gunner and navigator (phase 3); negotiation, capture and
+the rescue contract, prizes and cargo, the radio operator (phase 4); morale, the Articles, shares,
+the Greedy, Loyal and Ace traits (phase 5); Ironman and the pilot-death option (phase 6). This plan
+draws no `backlog` issues. Its substance is the design doc and the grilling that settled it in one
+session, plus a read-only code survey run in that session; the survey's citations were not re-read
+before writing, so confirm each against the code before building on it.
+
+## Milestone goal
+
+- The gang has a roster: pilots with Gunnery, Airmanship, Nerve and Teamwork (0 to 9), experience
+  and up to three phase 2 traits, and a mechanic, quartermaster and surgeon. Each draws a wage; the
+  flat wage tune is gone.
+- A weekly seeded recruit pool at the port; hiring and firing on a crew page, where experience is
+  spent on skills.
+- Each wingman flies with its pilot's skills, fed into the original AI stats; the captain picks
+  who flies which plane on the flight check.
+- A crashed pilot rolls unhurt, wounded, badly hurt or killed, with bailing out decided in flight.
+  The captain never dies; while hurt, the calendar skips to their recovery.
+- The captain gives Attack my target, Cover me, Engage at will and Use rockets; wingmen obey after
+  a delay set by Teamwork.
+- Guns, engines and bare airframes are stock: bought and sold at the port, fitted in the hangar's
+  career mode, salvaged from wrecks.
+- A version 1 career loads and plays on.
+
+**Phase 2 builds only on systems phase 2 has.** A trait, role or rule that needs the zeppelin,
+travel, negotiation, rivals or morale stays out, even where a stub would be easy, so each phase is
+judged at the controls on its own.
+
+## Decisions (2026-11-25)
+
+From the phase 2 grilling. The table is the authority when the prose contradicts it.
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Do the flight orders belong in phase 2 | **Yes, all four**, since Teamwork and Hothead mean nothing without them |
+| 2 | Pilot growth | **Experience, and the traits Gunslinger, Careful and Hothead**; Greedy, Loyal and Ace of another gang wait for phase 5 |
+| 3 | Ground crew roles | **Mechanic, Quartermaster, Surgeon**; gunner and navigator in phase 3, radio operator in phase 4 |
+| 4 | Pilot skills to the AI | **Four skills rated 0 to 9**, each feeding original stats by a fixed table: Gunnery to DeadEye and QuickDraw; Airmanship to NaturalTouch, SteadyHand, DareDevil; Nerve to SixthSense, StunRecovery, Constitution; Teamwork to the order following (no original stat); Talker stays flavour |
+| 5 | Nerve's "runs home damaged" | **Original stats only**; a damaged wingman fights on, withdrawal comes with the relaunch in phase 3 |
+| 6 | What decides "bailed" | **The voice dispatcher's Constitution roll** becomes the bail-out fact, carried on the down event into the result, so the cry matches the injury roll; capture waits for phase 4 |
+| 7 | The captain's injury | **Rolls, never dies**: killed becomes badly hurt; while out, the calendar skips to recovery with wages, debt payments and interest charged |
+| 8 | Hiring | **A weekly pool rolled from the seed**: pilots and the three roles, a fixed asking wage by skill and role (pilots $150 to $900, crew $100 to $400 a week), no signing fee, free firing; the wage bill is the sum of wages |
+| 9 | Who spends experience | **The player, on the crew page**, one point at a time, each point dearer the higher the skill (the curve is a tune) |
+| 10 | Ground crew growth | **None**: ground crew keep the skill they were hired at |
+| 11 | Which parts are hold stock | **Guns (by calibre, a twin counts as two) and engines**; armour presses and hardpoints are bought at the catalogue price when fitted |
+| 12 | Where fitting happens | **`OriginalHangarScreen` in a career mode**: the airframe tab locked, engine and gun choices limited to the hold, a part taken off returns to it, armour and hardpoints charge the ledger |
+| 13 | Paint | **Per plane**, with an "apply to the gang" action on the Paint tab that copies the scheme onto every gang plane |
+| 14 | A new plane's paint | **Bought planes arrive in stock paint, salvaged ones in the enemy faction's paint** |
+| 15 | What the market sells | **Bare airframes**, rolled weekly by the catalogue's availability at the catalogue airframe price, beside guns and engines |
+| 16 | Selling | **Planes, guns, engines, specialist rounds and rockets sell at 40 %** of the catalogue price, a damaged part at half that; the 60 % broker waits for phase 3 |
+| 17 | Which downs leave a wreck | **Enemies the gang downs over land, when the primary objective was met**; downs over water are lost |
+| 18 | What a wreck yields | **Its guns, engine and unfired rockets**, each with a chance to be ruined, plus a whole airframe if the enemy bailed (the decision 6 roll); no armour, no cargo |
+| 19 | How many picks | **Set by the contract's skulls** (a tune); a pick goes into the hold or sells at once at 40 %, on a salvage page after the debrief |
+| 20 | A picked airframe | **Bare, in the enemy's paint, zones whole**; its engine and guns are separate picks |
+| 21 | Order controls | **Four bindable actions**; on a pad, held Y plus a d-pad direction (Y is respawn, used only when crashed), on the keyboard four free keys; each order shows as a HUD message |
+| 22 | How Teamwork weights an order | **Always obeyed, after a delay** shrinking with Teamwork; Teamwork also sets how tight a Cover me escort holds; a Hothead ignores Cover me |
+| 23 | The frame-budget proof | **No perf item**: a headless suite flies the seeded worst case once; the user's multiplayer sessions with 15 bots and zeppelins are the budget evidence; the roadmap's frame-budget line is struck |
+| 24 | Version 1 saves | **Migrated**: the starting crew from the seed, an empty parts hold, each plane's paint kept; a unit test pins the upgrade |
+| 25 | A gang without a role | **Phase 1's tunes apply** (repair cost and days, catalogue prices, a base recovery time); a hired member improves on them by skill; the starting gang has a mechanic |
+| 26 | The mechanic's work | **An hour queue beside the yard**: each fix costs work hours, the mechanic has hours per day by skill and works the player's queue, a plane is fit once its last fix is done (several small fixes in one day), in-house repair costs less; the port yard keeps phase 1's whole-day repairs. Later the mechanic also works while travelling, away from port yards |
+| 27 | Seating on the flight check | **The captain flies seat 1; each wingman seat picks a pilot and a plane**, defaulting to the fittest pilots in the last pairing; injured pilots cannot be seated; a seat with no pilot stays empty |
+| 28 | The lasting penalty | **A chance to lose one skill point** when badly hurt; wages run while out; negative perks are a later idea |
+
+## ⚠ Read this before implementing anything
+
+Nothing has been disproven yet; the table below is the confidence roll-up only.
+
+| Confidence | Items | What that means for you |
+|---|---|---|
+| **Traced to an exact mechanism in code, with the data that proves it** | B11, B12 (the seams only) | The survey located where the skills and the bail-out roll live; confirm the trace, then build. The mapping table and every magnitude are TUNE. |
+| **Direction sound, magnitude a judgement call** | none | |
+| **Leads only, no mechanism yet** | A1 to A5, B13 to D32 | Each rests on the grilling. Read the modules named in each Approach before building; an item may end in a redesign of its seam. All economy numbers are TUNE. |
+
+**⚠ Worktree hazard.** `git stash` is repo-global and shared across worktrees, never use it in a
+worktree session here; use a local commit or a file copy.
+
+## What the data actually ships
+
+From this session's code survey (paths under `CSVM/src/`, not re-read before writing):
+
+- **The AI's skill vector.** `AiSkillVector` (`Mech3/AiSkills.cs:10-29`) holds the original roster's
+  nine 0 to 9 stats: DareDevil, NaturalTouch, SixthSense, DeadEye, QuickDraw, SteadyHand,
+  StunRecovery, Talker, Constitution. `player.json`'s `ai_skill_parameters` gives each a
+  `[value@0, value@9]` pair interpolated by `AiSkills.Load`/`At` (`AiSkills.cs:166-183, 416-422`),
+  for example dead_eye_angle 4.0° to 1.45°, quick_draw_angle 50° to 89°, quick_draw_chance 0.05 to
+  0.44; natural_touch is compared raw against a manoeuvre's 1 to 9 difficulty.
+- **Where the stats land.** `AiFlightAssembler.PreparePilot` (`Session/Roster/AiFlightAssembler.cs:480-570`):
+  `AiGunner.DeadEyeAngleDeg`/`QuickDrawAngleDeg`, `AiRocketeer.QuickDrawChance`, and on the
+  `AiModeMachine` SteadyHandExponent, SixthSenseChance/Factor, StunRecoveryIntervalS, NaturalTouch,
+  DaredevilChance (jets only, :552). Talker and Constitution feed only `AiVoiceDispatcher`
+  (`:166-167, 213, 284`); Constitution picks the "-Bail"/"-NoBail" cry. Precedence
+  (`AiFlightAssembler.cs:487-499`): the roster slot, then the airframe's `PlaneStats.AiPilotSkills`,
+  then the flat `AttackRating`. `Difficulty.SkillRatingForSpawn` (`Flight/Hangar/Difficulty.cs:54-61`)
+  exempts the player's team.
+- **Career wingmen today.** `CareerDirector.BuildWingmen` (`Session/Career/CareerDirector.cs:449-489`)
+  spawns each seat's gang plane at the Instant Action slot offsets with `AttackRating: 5` and no
+  roster vector, flying formation through `AiEscort` (`Flight/Ai/AiEscort.cs:63`, the decoded
+  `FUN_0041e760` escort law, tested in `Testing/WingmanSuites.cs:170-395`). Seats: `SortieOrder.MaxSeats`
+  (`SortieOrder.cs:62`), `MissionGenerator.MaxWingmen = 3`.
+- **Phase 1 state.** `CareerState` (`Session/Career/CareerState.cs:15-235`) has no crew type; wages
+  are the flat `CareerTunes.WeeklyWages = 900` (`CareerTunes.cs:34`). `Hold` holds rounds and rockets
+  only (`Hold.cs:39-76`); `PortShelf` sells specialist rounds and rockets (`PortShelf.cs:37-101`).
+  `CareerStore` writes version 1 (`CareerStore.cs:22`).
+- **The catalogue.** `HangarEconomy.cs`: airframes with cost and **Availability** (`:106-119`), wing
+  and turret gun prices (`:122-129`), engines (`:132-163`), hardpoint 410, armour 20 per press,
+  `Price(def)` (`:187, 293-325`). Rocket prices are career tunes, not original data
+  (`CareerTunes.cs:94-109`).
+- **The hangar.** `UI/Menu/Original/OriginalHangarScreen.cs`, tabs Airframe, Engine, Armor, Guns,
+  HardPoints, Paint (`:227-232`), pattern and decal drops (`:115-118`). `CustomPlaneDef`
+  (`Flight/Hangar/CustomPlaneDef.cs:30-283`) carries the paint pattern, colours, shades and decals.
+- **What a sortie reports.** `PlaneReport` (`SortieResult.cs:7-24`) per gang plane; enemy downs are
+  kept only as `_down` with a killer id (`CareerDirector.cs:519-526`) beside `_enemies`
+  (`EnemyFlight`, `MissionSpec.cs:45`); no position, crash kind or enemy fit.
+- **Bailing out** is visual only: the player rig's destroy def stages the chute
+  (`EffectCatalogue.cs:154-159, 272-278`), AI rigs stage none (`:498-500`), and
+  `FlightController.Downed(int, int? killer)` carries no bailed flag.
+
+## Ground rules
+
+- **Original-game data drives everything.** Read the reader/compiled JSON before writing a handler;
+  never guess a value. Inventing content is the mistake this project makes most often.
+- **Evidence is a lead to verify, not a finding to implement.** Confirm every claim against the
+  data/code before building on it; **a correct disproof that lands no code is a success here**, not a
+  failure. Mark each item's Evidence with its confidence (traced-to-code / direction-sound-magnitude-
+  TUNE / lead-only).
+- **`PROJECT_CONTEXT.md` + the module's entry in `docs/architecture/<Namespace>.md` (plus its index
+  bullet in `docs/architecture.md`) / `docs/formats/` are updated in the same turn** as each landed
+  item; a landed item gets its record in the landing commit's message and its issue is **closed**. New decodes land with their `docs/formats/` page.
+- **Read `docs/verification.md` before measuring anything**, the instruments here mislead; cite the
+  rule that bites per item.
+- **Verify against a full 8-chapter `--freecam --chapter=<X>` regression** (zero errors, same
+  mesh/node counts unless the change is meant to add coverage) plus a targeted capture at the
+  location the report came from.
+- **Read the module's entry in `docs/architecture/<Namespace>.md` (found through the index in
+  `docs/architecture.md`) before modifying it,** then the comments on the members you touch; dead
+  ends are in the landing commits (`git log --grep=<ID>`), so search those before re-chasing one.
+
+## Checklist
+
+Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Keep this in sync as items land.**
+
+### Wave A, the crew (engine-free)
+
+1. ☐ `CrewMember`, the roster in `CareerState`, save version 2 and the version 1 migration
+2. ☐ The weekly recruit pool, hiring, firing and the wage bill
+3. ☐ Experience and skill spending
+4. ☐ Injury, recovery, the captain's calendar skip and the surgeon
+5. ☐ The mechanic's hour queue, the yard, Careful and the quartermaster's prices
+
+### Wave B, the flight
+
+11. ☐ Pilot skills into the AI, and Gunslinger
+12. ☐ The bail-out fact and a record per enemy down
+13. ☐ The four flight orders
+14. ☐ Seating pilots on the flight check
+15. ☐ The worst-case smoke suite
+
+### Wave C, the market
+
+21. ☐ Guns, engines and airframes in the hold and on the shelf, and selling
+22. ☐ The hangar's career mode and the paint actions
+23. ☐ The salvage pool, the picks and the salvage page
+
+### Wave D, the crew page and the controls
+
+31. ☐ The crew page: hire, fire, spend experience
+32. ☐ The at-the-controls batch
+
+## Dependency and parallelism notes
+
+A1 blocks everything (every item reads the roster or the save). A2, A3 and A4 follow A1 and can run
+in parallel only with stated file ownership, since each adds to `CareerState` and `CareerTunes`. A5
+needs A1. B11 and B14 need A1; B12 needs nothing from wave A but A4's wingman injury reads its bail
+fact, so B12 lands before A4's flight half is wired. B13 needs B11 (Teamwork) and A1 (Hothead). B15
+needs B11, B13 and B14. C21 needs A1 (the hold's save); C22 needs C21; C23 needs B12 and C21. D31
+needs A2 and A3; D32 comes last. File contention: <TODO: name the shared files (`CareerState.cs`,
+`CareerTunes.cs`, `CareerStore.cs`, `CareerDirector.cs`, `OriginalCareerScreen.cs`) and which items
+own each, once the Approaches are written>.
+
+---
+
+# Wave A, the crew
+
+## A1 ☐ `CrewMember`, the roster in `CareerState`, save version 2 and the version 1 migration
+
+**Goal.** A career holds a crew: the captain, wingman pilots (four skills 0 to 9, experience,
+traits, injury) and ground crew (role, skill), each with a wage. Version 2 saves round-trip it, and
+a version 1 career loads with the starting crew added.
+
+**Evidence (confidence: lead-only).** Decisions 2 to 4, 10, 24, 25. `CareerState` has no crew type
+(`CareerState.cs:15-235`); `CareerStore` writes version 1 (`CareerStore.cs:22`). Starting force in
+the design's tunes: two pilots of skill 3 to 4 (the captain and one wingman) and a mechanic.
+
+**Approach.** <TODO: the type's fields and where it lives in `Session.Career`; how the starting
+crew is rolled from the seed; the migration in `CareerStore`.>
+
+**Model recommendation.** <TODO>
+
+**Verify.** A unit test loads a version 1 save and finds the starting crew, an empty parts hold and
+each plane's paint kept. <TODO: the round-trip test and the rest.>
+
+**⚠ Traps.** No suite may write `user://Careers`; stores in tests use a temp root. <TODO>
+
+## A2 ☐ The weekly recruit pool, hiring, firing and the wage bill
+
+**Goal.** Each week the port offers a few seeded candidates (pilots and the three roles) at a fixed
+wage by skill and role; hiring is instant, firing is free, and the weekly bill charges the sum of
+the crew's wages instead of the flat tune.
+
+**Evidence (confidence: lead-only).** Decision 8. The flat wage is `CareerTunes.WeeklyWages`
+(`CareerTunes.cs:34`), charged in `Payday` (`CareerState.cs:228-234`). `PortShelf` already restocks
+weekly from the seed (`PortShelf.cs:37-64`).
+
+**Approach.** <TODO: reuse the shelf's weekly seeding for the pool; the pool's size and the trait
+roll.>
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO>
+
+**⚠ Traps.** <TODO>
+
+## A3 ☐ Experience and skill spending
+
+**Goal.** Pilots bank experience per sortie and per kill; the player raises one skill by one point
+when the pilot has enough, each point dearer as the skill rises. The captain has no skills.
+
+**Evidence (confidence: lead-only).** Decisions 2 and 9. `PlaneReport.Kills` per gang plane
+(`SortieResult.cs:7-24`).
+
+**Approach.** <TODO: the award on applying a result; the cost curve as a tune.>
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO>
+
+**⚠ Traps.** Kills are counted per gang plane, so the award needs the plane's seated pilot (B14).
+<TODO>
+
+## A4 ☐ Injury, recovery, the captain's calendar skip and the surgeon
+
+**Goal.** A crashed pilot rolls unhurt, wounded, badly hurt or killed against the plane's state and
+whether they bailed; badly hurt may cost a skill point; a killed wingman leaves the roster. The
+captain never dies, and while hurt the calendar skips to recovery, charging the bills on the way.
+A surgeon shortens recovery by skill.
+
+**Evidence (confidence: lead-only).** Decisions 6, 7, 25, 28. A crash sets `Crashed = true`
+(`CareerDirector.cs:629`), then `PlaneInstance.Wreck()`; no injury mechanic exists.
+
+**Approach.** <TODO: the roll's inputs and odds (tunes); how the calendar skip reuses phase 1's day
+advance and payday.>
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO>
+
+**⚠ Traps.** Wages keep running while a pilot is out (decision 28). <TODO>
+
+## A5 ☐ The mechanic's hour queue, the yard, Careful and the quartermaster's prices
+
+**Goal.** With a mechanic, repairs cost work hours from a queue the player orders, several small
+fixes can finish in one day, and in-house repair costs less; the port yard keeps phase 1's
+whole-day repairs. A Careful pilot's plane repairs for less. A quartermaster lowers buy prices and
+raises sell prices by skill.
+
+**Evidence (confidence: lead-only).** Decisions 25 and 26. Phase 1's repair quote uses
+`HangarEconomy` part prices (`PlaneInstance.cs:98-120`).
+
+**Approach.** <TODO: hours per fix and per day (tunes); where the queue lives; how the hangar page
+shows and orders it.>
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO>
+
+**⚠ Traps.** The yard stays: a gang without a mechanic repairs exactly as in phase 1. The mechanic
+working while travelling is phase 3. <TODO>
+
+# Wave B, the flight
+
+## B11 ☐ Pilot skills into the AI, and Gunslinger
+
+**Goal.** Each wingman flies with its pilot's skills: Gunnery, Airmanship and Nerve set the
+original stats by the decision 4 table; a Gunslinger aims better and spends more rounds.
+
+**Evidence (confidence: traced, for the seam).** The roster slot's skill vector takes precedence
+over the airframe's and the flat rating (`AiFlightAssembler.cs:487-499`); career wingmen spawn with
+`AttackRating: 5` and no vector (`CareerDirector.cs:449-489`); the player's team is exempt from the
+difficulty shift (`Difficulty.cs:54-61`). The table itself and the Gunslinger effect are TUNE.
+
+**Approach.** Build an `AiSkillVector` per seated pilot in `BuildWingmen` from the four skills.
+<TODO: the exact table rows, Talker's value, Gunslinger's knobs; how the pilot reaches the
+`MissionSpec`/seat without flight reading `CareerState`.>
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO>
+
+**⚠ Traps.** Nothing in flight reads `CareerState`; the skills travel on the sortie order.
+DaredevilChance applies to jets only (`AiFlightAssembler.cs:552`). <TODO>
+
+## B12 ☐ The bail-out fact and a record per enemy down
+
+**Goal.** Every down carries whether the pilot bailed, decided by the Constitution roll the voice
+already makes; the sortie result reports it per gang plane and adds a record per enemy down
+(airframe, fit, over land or water, bailed).
+
+**Evidence (confidence: traced, for the seam).** Constitution picks the "-Bail"/"-NoBail" cry in
+`AiVoiceDispatcher` (`:166-167, 213, 284`); `FlightController.Downed(int, int? killer)` carries no
+bailed flag (`:697, 3519, 3773`); enemy downs are only `_down` with a killer id
+(`CareerDirector.cs:519-526`).
+
+**Approach.** Move the roll out of the voice path to where the down is decided, and hand both the
+cry and the result the same value. <TODO: where; the land or water test; the enemy fit source.>
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO>
+
+**⚠ Traps.** The roll must happen with the voice muted or absent; a cry and an injury that disagree
+is the failure decision 6 rules out. The player's chute effect is staged regardless of the roll.
+<TODO>
+
+## B13 ☐ The four flight orders
+
+**Goal.** The captain orders the flight to Attack my target, Cover me, Engage at will or Use
+rockets; each order shows as a HUD message; wingmen obey after a Teamwork delay, Cover me holds
+tighter with Teamwork, and a Hothead ignores Cover me.
+
+**Evidence (confidence: lead-only).** Decisions 1, 21, 22. Wingmen already escort the captain
+through `AiEscort` (`Flight/Ai/AiEscort.cs:63`).
+
+**Approach.** Four bindable actions in the action map; pad default held Y plus a d-pad direction,
+keyboard default four free keys. <TODO: the keys; each order's AI behaviour (target override,
+escort, ranking, rocket wait); the delay curve.>
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO>
+
+**⚠ Traps.** Y is respawn, used only when crashed; the order layer must not fire while crashed.
+Never drive the keyboard or mouse in a check. <TODO>
+
+## B14 ☐ Seating pilots on the flight check
+
+**Goal.** The captain flies seat 1; each wingman seat picks a pilot and a plane, defaulting to the
+fittest pilots in the last pairing; injured pilots cannot be seated and a seat with no pilot stays
+empty.
+
+**Evidence (confidence: lead-only).** Decision 27. Seats and fits are `SeatPick`/`SeatOrder.Fit()`
+(`SortieOrder.cs:19-45, 100-155`).
+
+**Approach.** <TODO: the flight check page's pilot picker; how the pilot id rides on the order.>
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO>
+
+**⚠ Traps.** <TODO>
+
+## B15 ☐ The worst-case smoke suite
+
+**Goal.** A headless suite flies a seeded sortie with three wingmen and the highest opposition the
+generator makes, proving it builds and runs.
+
+**Evidence (confidence: lead-only).** Decision 23: the user flies multiplayer with 15 bots and
+zeppelins without trouble, which is the budget evidence.
+
+**Approach.** <TODO: the seed and the suite's home (beside the `career-sortie` suite).> Strike the
+frame-budget sentence from the roadmap in `career-mode.md`.
+
+**Model recommendation.** <TODO>
+
+**Verify.** The suite passes in the complete battery. <TODO>
+
+**⚠ Traps.** The complete battery stays under 300 s; a slow suite goes to the release tier.
+
+# Wave C, the market
+
+## C21 ☐ Guns, engines and airframes in the hold and on the shelf, and selling
+
+**Goal.** The hold counts guns by calibre and engines; bare airframes join the hangar as planes.
+The weekly shelf offers airframes by availability, guns and engines at catalogue prices. Planes,
+guns, engines, specialist rounds and rockets sell at 40 %, a damaged part at half that.
+
+**Evidence (confidence: lead-only).** Decisions 11, 14 to 16. `Hold` holds rounds and rockets only
+(`Hold.cs:39-76`); catalogue prices and availability in `HangarEconomy.cs:106-163`.
+
+**Approach.** <TODO: the hold's part keys (a twin counts as two guns); the shelf's roll; the sell
+action on the port page.>
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO>
+
+**⚠ Traps.** Slug stays unlimited and never sold or bought (phase 1 decision 42). <TODO>
+
+## C22 ☐ The hangar's career mode and the paint actions
+
+**Goal.** The career opens `OriginalHangarScreen` on a gang plane: the airframe tab locked, engine
+and gun choices limited to the hold, a part taken off returns to it, armour and hardpoints charge
+the ledger. The Paint tab edits the plane's paint and offers "apply to the gang".
+
+**Evidence (confidence: lead-only).** Decisions 12 to 14. Tabs at `OriginalHangarScreen.cs:227-232`;
+`HangarEconomy.Price(def)` (`:187, 293-325`).
+
+**Approach.** <TODO: how the screen takes a stock source and a ledger in place of the catalogue
+and the profile's money.>
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO>
+
+**⚠ Traps.** The non-career hangar must behave exactly as before. <TODO>
+
+## C23 ☐ The salvage pool, the picks and the salvage page
+
+**Goal.** After a won sortie, each enemy the gang downed over land puts its guns, engine and unfired
+rockets into a pool, each possibly ruined, plus a bare airframe in its own paint if it bailed. The
+captain takes picks set by the contract's skulls on a salvage page after the debrief; each pick
+goes to the hold or sells at once at 40 %.
+
+**Evidence (confidence: lead-only).** Decisions 17 to 20. Needs B12's record per enemy down.
+
+**Approach.** <TODO: the pool's roll; picks per skull and ruin odds (tunes); the page in the
+career's flow after the debrief.>
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO>
+
+**⚠ Traps.** A salvaged airframe arrives with its zones whole; enemy zone damage is not tracked.
+<TODO>
+
+# Wave D, the crew page and the controls
+
+## D31 ☐ The crew page: hire, fire, spend experience
+
+**Goal.** A crew page lists the roster with skills, traits, wages, injury and experience, the
+week's recruit pool to hire from, firing, and spending experience on a skill.
+
+**Evidence (confidence: lead-only).** Decisions 8 and 9. The design's Screens table names a Crew
+page whose closest original is the profile roster.
+
+**Approach.** <TODO: the page among the career pages, reached from the bridge.>
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO>
+
+**⚠ Traps.** The career pages are temporary: fix breakage, don't polish their look.
+
+## D32 ☐ The at-the-controls batch
+
+**Goal.** The user flies phase 2 and judges it: skilled and unskilled wingmen, the orders, an
+injury, the market, fitting, paint and salvage.
+
+**Evidence (confidence: lead-only).** Every other item.
+
+**Approach.** Collect the owed checks into one ordered batch once every self-checkable item lands.
+<TODO: the batch's steps.>
+
+**Model recommendation.** <TODO>
+
+**Verify.** The user's verdicts, recorded per item.
+
+**⚠ Traps.** Look judgements are the user's.
