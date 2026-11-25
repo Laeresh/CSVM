@@ -16,6 +16,18 @@ public class AircraftLifecycleTests
 {
     private const string CrashPrefix = "crash_";
 
+    // ---- Bails: the bail-out fact at a down ----------------------------------------------------
+
+    [Theory]
+    [InlineData(true, true, 0.99f, 0f, true)]    // a person shot down ejects whatever the roll
+    [InlineData(true, false, 0.01f, 1f, false)]  // a person flown into the ground never does
+    [InlineData(false, true, 0.30f, 0.5f, true)] // an AI bails on a roll under its chance
+    [InlineData(false, false, 0.30f, 0.5f, true)] // on either path
+    [InlineData(false, true, 0.70f, 0.5f, false)]
+    [InlineData(false, true, 0.0f, 0f, false)]   // a zero chance never bails
+    public void BailsReadsThePersonsPathAndTheAiRoll(bool human, bool destroyed, float roll, float chance, bool bails) =>
+        Assert.Equal(bails, AircraftLifecycle.Bails(human, destroyed, roll, chance));
+
     // ---- Destroy: in play -> destroyed ---------------------------------------------------------
 
     [Fact]

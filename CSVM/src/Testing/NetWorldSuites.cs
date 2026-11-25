@@ -255,7 +255,8 @@ internal static class NetWorldSuites
     {
         var earlier = Enumerable.Range(0, mine.Admitted)
             .Select(i => hostVoice.Dispatcher.Find(mine.AiAt(i)!.PlayerIndex)?.VoId).ToList();
-        hostVoice.Dispatcher.DeathCry(mine.AiAt(0)!.PlayerIndex, onPlayersTeam: false, hostVoice.Now);
+        var moved = hostVoice.Dispatcher.DeathCry(mine.AiAt(0)!.PlayerIndex, onPlayersTeam: false, bailed: true, hostVoice.Now);
+        ctx.Check(moved.Rolled, $"the host's voice stream draws once more than the guest's ({moved.Outcome})");
         var onHost = new FlightController { PlayerIndex = LateIndex, Team = LateTeam };
         var onGuest = new FlightController { PlayerIndex = LateIndex, Team = LateTeam };
         lateAi.Add(onHost);

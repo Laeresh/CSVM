@@ -167,7 +167,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave B, the flight
 
 11. ☐ Pilot skills into the AI, and Gunslinger
-12. ☐ The bail-out fact and a record per enemy down
+12. ☑ The bail-out fact and a record per enemy down
 13. ☐ The four flight orders
 14. ☐ Seating pilots on the flight check
 15. ☐ The worst-case smoke suite
@@ -398,7 +398,43 @@ difficulty shift (`Difficulty.cs:54-61`). The table itself and the Gunslinger ef
 **⚠ Traps.** Nothing in flight reads `CareerState`; the skills travel on the sortie order.
 DaredevilChance applies to jets only (`AiFlightAssembler.cs:552`). <TODO>
 
-## B12 ☐ The bail-out fact and a record per enemy down
+## B12 ☑ The bail-out fact and a record per enemy down
+
+**Landed.** Every down carries a bail-out fact, decided once in `FlightController.ReportDown` just
+before `Downed` fires and held as `FlightController.BailedOut`. The rule is
+`AircraftLifecycle.Bails`: a person's rig bails on a destroy (the `player-player` def's `cpeject`
+arms always play there) and never on a ground impact (the `player_crash_*` defs author no eject);
+an AI pilot bails when a draw on the new `Rng.Bail` stream falls under its `BailChance`, the
+`constitution_chance` at its rating. Every down draws once, a person's too. `SessionVoices.RegisterAi`
+sets `BailChance` with or without a voice runtime, and `AiVoiceRuntime.RegisterAi`/`RegisterRemotePlayer`
+write the chance they are handed. `AiVoiceDispatcher.DeathCry` takes `bailed` and no longer rolls;
+the dispatcher's `Speaker.ConstitutionChance` is gone. `PlaneReport.Bailed` carries each gang
+plane's fact. `SortieResult.EnemyDowns` holds an `EnemyDown` per enemy down in falling order:
+`Airframe` (the stock id), `Guns` (four `GunChoice` slots from the spawned loadout, calibre by
+`EnemyDown.CalibreOf` over the base, player-matrix and AI-detuned gun ids, twin from the group's
+`Single`), `Engine` (1, the stock engine: a career enemy spawns with no build), `Rockets` (the
+pylons' unfired count per `wep_*` id at the down), `OverLand` (the `WorldGroundProbe` under the
+down point), `Bailed` and `ByGang`. `CareerDirector` collects them; nothing in flight reads
+`CareerState`.
+
+**Verified.** <pending orchestrator run>
+
+**Known limits.**
+- The captain bails on every air kill and never on a flown-in crash, read off the authored eject
+  rather than a roll; a mid-air collision takes the crash path, so no bail.
+- `OverLand` samples under the point of the kill, not where the wreck lands. A shot-down wreck
+  flies on for seconds, so a kill near a coast may read the wrong side. With no built world (or a
+  ray that misses) a down reads as not over land, which decision 17 treats as lost.
+- What moves: the voice's own `System.Random` (seeded off `Rng.Ai` at the voice build, read by
+  nothing in flight) loses the one draw each registered speaker's death cry used to take, so the
+  voice lines (and their subtitles) after a death cry can differ in a pinned run. No flight stream
+  moves, and `Rng.Bail` is a new stream, so its draws shift nothing else. It could not stay on the
+  voice stream: that stream exists only with a voice runtime, and the fact must not depend on one.
+- An AI's destroy def stages `chuteman` at 3.0 s on every air kill whatever the roll, so a NoBail
+  enemy still shows a parachute. The fact follows decision 6; the visual is unchanged.
+- Two gun groups on one slot keep the last one read (a `ponytail:` note in `DownOf`).
+
+**Original approach (kept for reference).**
 
 **Goal.** Every down carries whether the pilot bailed, decided by the Constitution roll the voice
 already makes; the sortie result reports it per gang plane and adds a record per enemy down

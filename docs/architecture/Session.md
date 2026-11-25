@@ -545,7 +545,7 @@ rig as a damage source whose rounds draw the ally distress out of a teammate the
 because the bearing call-out, the taunt, the killer's gloat and the flight's enemy-down call on a player kill are spoken by an aircraft other than the one the event reached.
 An evade episode's end speaks the successful-shake taunt, and only once the machine's own evade flag has cleared.
 `Step` raises the rest of the pursue path for every AI in play whose gunner holds a hostile human, at the slot cooldown's own interval rather than on a mode edge, so a commit inside the mute window is not lost: the taunt the pursuer's own nose against that human picks, its `WA-Attack`, and the flight's bearing call-out; it also raises the taunt of every hostile player flown elsewhere within range of a local one.
-`RegisterBot` takes a bot seat on every machine as a player flown elsewhere, its pilot dealt from its militia's accent by the same registration turn. `RegisterAi` also mirrors `InPlay` into the speaker's liveness, the only place the engine-free dispatcher and a controller meet. A replicated AI (`RemoteOwned`) raises nothing here: the raises that read the flying end's own state fire `Raised` for the network link to relay, and a guest replays them through `TakeRaise` and derives the DI tiers through `TakeHull`.
+`RegisterBot` takes a bot seat on every machine as a player flown elsewhere, its pilot dealt from its militia's accent by the same registration turn. `RegisterAi` and `RegisterRemotePlayer` write the constitution chance they are handed onto the aircraft's `BailChance`, and a death cry speaks the aircraft's `BailedOut`, so the cry and the career's result read one fact. `RegisterAi` also mirrors `InPlay` into the speaker's liveness, the only place the engine-free dispatcher and a controller meet. A replicated AI (`RemoteOwned`) raises nothing here: the raises that read the flying end's own state fire `Raised` for the network link to relay, and a guest replays them through `TakeRaise` and derives the DI tiers through `TakeHull`.
 Lines play flat through `MissionRadio.Speak` (the queue the objective callouts share) with the speaker id that answers the "already talking" hook; every roll and first "no clip" refusal prints an `ai voice:` line. `WatchTurrets` adds the one non-aircraft source, a gunner's acquisition of a human player off the shared `ProjectilePool`, broadcast on that player's team, and `DangerZoneCompleted` the other, the flight's praise for a player's run through the gates, which the campaign's own completion report raises. [../formats/combat-voice.md](../formats/combat-voice.md).
 
 ## src/Session/Roster/FlightRoster.cs
@@ -814,8 +814,11 @@ is an original node, which occupies the spot. `ForScene` builds it over a sessio
 ## src/Session/Career/SortieResult.cs
 What a flown sortie hands back to the career, plain data the session fills in: whether the
 primary was met, how many secondaries, and per gang plane the armour lost per zone, parts hit, a
-crash, kills, and rounds and rockets fired; and the captain's cannon rounds fired and hit, the
-debrief's Gun Hit Ratio. `SortieOutcome` is what `CareerState.CompleteSortie`
+crash and whether its pilot bailed, kills, and rounds and rockets fired; and the captain's cannon
+rounds fired and hit, the debrief's Gun Hit Ratio. `EnemyDowns` holds an `EnemyDown` per enemy
+down: its airframe, guns per slot as the hangar's `GunChoice` (`CalibreOf` reads the three gun
+weapon tiers), engine, unfired rockets, `OverLand`, `Bailed` and `ByGang`, what salvage reads.
+`SortieOutcome` is what `CareerState.CompleteSortie`
 did with it: fee, bonus, stock drawn and planes wrecked, for the debrief.
 
 ## src/Session/Career/SortieOrder.cs
@@ -834,7 +837,7 @@ The engine side of a career sortie, `GameSession`'s nullable director beside the
 Each `CareerSeatSpec` flies its gang plane: seat 0 the captain, the rest wingmen through `AiSpawn.Build`; a seed launch seats a fresh
 gang (`SeatFreshGang`), a menu launch the order's planes (`SortieOf(order, career)`). `Begin` puts the carried damage on and makes the
 captain a scored shooter for the cannon counters. `Step` applies decision 14 and 43 (a breached zone damages its guns and silences their muzzles in it, a gun's rounds going to zero only\nonce no muzzle fires; and its engine, through `FlightController.ThrustScale`), releases the reserve and marks objectives. Every ending, a pause-menu `Quit`
-included, fills a `SortieResult` (zone pools, loads counted at `Begin`, crashes, kills by shooter id) and raises `Ended` for the Launcher.
+included, fills a `SortieResult` (zone pools, loads counted at `Begin`, crashes with `FlightController.BailedOut`, kills by shooter id) and raises `Ended` for the Launcher. Each enemy's `Downed` records an `EnemyDown` from the loadout it carries at that moment; an enemy spawns with no build, so its engine is the stock id 1. Land or water is the `WorldGroundProbe` that `PlaceTargets` keeps, sampled under the down point; with no built world every down reads as not over land.
 
 ## src/Session/Career/CareerBriefing.cs
 A short campaign-style briefing from a `MissionSpec`: the job and threat, the area's distance and

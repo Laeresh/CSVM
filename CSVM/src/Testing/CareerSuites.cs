@@ -284,6 +284,16 @@ internal static class CareerSuites
             $"the result pays the primary and the captain's plane reports {fired} round(s) fired of a {FiredBurst} burst and {report?.Kills} kill(s) ({string.Join(", ", report?.RoundsFired.Select(r => $"{r.Key}={r.Value}") ?? Array.Empty<string>())})");
         ctx.Check(result?.Planes.Count == career.Gang.Count && result.Planes.Skip(1).All(p => !p.Crashed && p.Kills == 0),
             $"every seated gang plane reports: {result?.Planes.Count} of {career.Gang.Count}");
+
+        // B12: a record per enemy down, its fit read off the spawned plane and its bail the down's own fact.
+        var downs = result?.EnemyDowns ?? new List<EnemyDown>();
+        var enemies = career.Enemies;
+        bool matched = downs.Count == enemies.Count && downs.Zip(enemies).All(p =>
+            p.First.Airframe == p.Second.Flight.Airframe && p.First.Bailed == p.Second.Aircraft.BailedOut
+            && p.First.Guns.Count == CustomPlaneDef.GunSlots && p.First.Engine == 1);
+        string listed = string.Join("; ", downs.Select(d => FormattableString.Invariant($"airframe {d.Airframe} guns {string.Join("/", d.Guns.Select(g => g.Calibre?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-"))} rockets {d.Rockets.Values.Sum()} {(d.OverLand ? "land" : "water")} bailed={d.Bailed} gang={d.ByGang}")));
+        ctx.Check(matched && downs.Count > 0 && downs[0].ByGang && downs.Skip(1).All(d => !d.ByGang) && downs.All(d => d.Guns.Any(g => !g.IsEmpty)),
+            $"every enemy down leaves a record with its airframe, guns and the stock engine, the captain's kill alone by the gang ({downs.Count} of {enemies.Count}: {listed})");
     }
 
     // A patrol: the reserve waits for its delay, and the captain's loss ends the sortie unpaid.
@@ -297,8 +307,8 @@ internal static class CareerSuites
         captain.DebugForceCrash();
         ctx.Check(career.Ending is { PrimaryMet: false, CaptainDown: true, Result.PrimaryMet: false },
             $"the captain down ends the sortie with the primary not met: {career.Ending}");
-        ctx.Check(career.Ending?.Result.Planes.FirstOrDefault(p => p.Plane == 0) is { Crashed: true },
-            $"the result reports the captain's plane crashed, to come back a wreck");
+        ctx.Check(career.Ending?.Result.Planes.FirstOrDefault(p => p.Plane == 0) is { Crashed: true, Bailed: false },
+            $"the result reports the captain's plane crashed, to come back a wreck, and flown into the ground the captain did not bail");
     }
 
     // A fresh gang whose wingman carries a damaged gun and engine from an earlier sortie.

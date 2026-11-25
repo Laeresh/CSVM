@@ -52,6 +52,9 @@ public sealed class CareerDirector
     /// <summary>Metres past a target's footprint cleared of plants, so none grows through it.</summary>
     public const float VegetationClearance = 5f;
 
+    // The engine a spawn with no build flies, the stock id CareerState.Starter gives a new plane.
+    private const int StockEngine = 1;
+
     // The model each prefab copies; a remake-owned model set replaces this table.
     private static readonly Dictionary<string, string> PrefabModels = new()
     {
@@ -67,10 +70,13 @@ public sealed class CareerDirector
     private readonly List<GangPlane> _gang = new();
     private readonly List<(EnemyFlight Flight, FlightController Aircraft)> _enemies = new();
     private readonly HashSet<FlightController> _down = new();
+    private readonly List<EnemyDown> _enemyDowns = new();
     private readonly List<CareerTarget> _targets = new();
     private readonly HashSet<int> _met = new();
     private List<PlayerRig> _rigs = new();
     private ProjectilePool? _projectiles;
+    // The ray down a down's land-or-water answer reads; null with no built world, where every down is lost.
+    private IGroundProbe? _ground;
     private float _elapsed;
     private int _dumpsDown;
 
@@ -276,9 +282,10 @@ public sealed class CareerDirector
 
     /// <summary>Stands the spec's targets in the built world as copies of world models, placed over
     /// the world's ground. The flak on them is adopted and woken. Called once the world emplacements
-    /// stand. Returns the build-summary suffix.</summary>
+    /// stand. It also keeps the ground probe each enemy down reads. Returns the build-summary suffix.</summary>
     internal string PlaceTargets(AnimRuntime? world, SceneBuilder? scene, GameZ gamez, TurretEmplacementRuntime? guns, IWorldQuery query, Node3D? canopy = null)
     {
+        _ground = scene != null ? WorldGroundProbe.ForScene(query, scene) : null;
         if (Mission.Targets.Count == 0)
         {
             return "";
@@ -290,7 +297,7 @@ public sealed class CareerDirector
             return "";
         }
 
-        var placement = GroundPlacer.Place(Mission, WorldGroundProbe.ForScene(query, scene));
+        var placement = GroundPlacer.Place(Mission, _ground!);
         foreach (var dropped in placement.Dropped)
         {
             Log.Info("core", $"career: {dropped.Prefab} at ({dropped.X:0},{dropped.Z:0}) dropped, no ground fit for it nearby");
@@ -519,12 +526,45 @@ public sealed class CareerDirector
         ai.Downed += (_, killer) =>
         {
             _down.Add(ai);
-            if (_gang.Find(g => g.Aircraft.PlayerIndex == killer) is { } scorer)
+            var scorer = _gang.Find(g => g.Aircraft.PlayerIndex == killer);
+            if (scorer != null)
             {
                 scorer.Kills++;
             }
+
+            _enemyDowns.Add(DownOf(flight, ai, byGang: scorer != null));
         };
         _enemies.Add((flight, ai));
+    }
+
+    // What the enemy carried at its down. A career enemy spawns with no build, so it flies its
+    // airframe's stock engine. Its guns and pylons are read off the loadout it was given.
+    private EnemyDown DownOf(EnemyFlight flight, FlightController ai, bool byGang)
+    {
+        var guns = new GunChoice[CustomPlaneDef.GunSlots];
+        var rockets = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (ai.Loadout is { } loadout)
+        {
+            // ponytail: two gun groups on one slot keep the last one read; sum them if a fit binds two.
+            foreach (var gun in loadout.Guns)
+            {
+                if (gun.Slot is >= 1 and <= CustomPlaneDef.GunSlots && EnemyDown.CalibreOf(gun.Weapon.Id) is { } calibre)
+                {
+                    guns[gun.Slot - 1] = new GunChoice(calibre, Twin: !gun.Single);
+                }
+            }
+
+            foreach (var pylon in loadout.Hardpoints.Where(p => p.Ammo > 0))
+            {
+                rockets[pylon.Weapon.Id] = rockets.GetValueOrDefault(pylon.Weapon.Id) + pylon.Ammo;
+            }
+        }
+
+        var at = ai.WorldPosition;
+        bool overLand = _ground?.Sample(at.X, at.Z) is { Water: false };
+        var down = new EnemyDown(flight.Airframe, guns, StockEngine, rockets, overLand, ai.BailedOut, byGang);
+        Log.Info("core", $"career: enemy {ai.Name} down at ({at.X:0},{at.Z:0}) over {(overLand ? "land" : "water")}, {(ai.BailedOut ? "bailed" : "no chute")}, {(byGang ? "by the gang" : "by no one of the gang")}, guns {string.Join("/", guns.Select(g => g.Calibre is { } c ? $".{(c + 3) * 10}{(g.Twin ? "x2" : "")}" : "-"))}, rockets {Stock(rockets, id => id)}");
+        return down;
     }
 
     // One target as a copy of its world model, in a holder of its own. Copies keep the model's name,
@@ -607,6 +647,7 @@ public sealed class CareerDirector
             PrimaryMet = primary,
             SecondariesMet = quit ? 0 : met.Count(o => !o.Primary),
             Planes = _gang.Select(g => g.Report()).ToList(),
+            EnemyDowns = _enemyDowns.ToList(),
             GunShots = _projectiles?.CannonRoundsFired ?? 0,
             GunHits = _projectiles?.CannonHits ?? 0,
         };
@@ -614,7 +655,7 @@ public sealed class CareerDirector
         Log.Info("core", $"career: sortie over after {_elapsed:0.0} s, primary {(primary ? "met" : "NOT met")}, {result.SecondariesMet} secondaries met{(captainDown ? ", the captain is down" : "")}{(quit ? ", quit through the pause menu" : "")}");
         foreach (var report in result.Planes)
         {
-            Log.Info("core", $"career: result plane {report.Plane}: armour lost {string.Join("/", report.ZoneDamage)}, parts hit {report.PartsHit}, {(report.Crashed ? "crashed" : "came home")}, {report.Kills} kill(s), rounds {Stock(report.RoundsFired, l => $".{(l.Calibre + 3) * 10} {l.Kind}")}, rockets {Stock(report.RocketsFired, id => id)}");
+            Log.Info("core", $"career: result plane {report.Plane}: armour lost {string.Join("/", report.ZoneDamage)}, parts hit {report.PartsHit}, {(report.Crashed ? (report.Bailed ? "crashed, bailed" : "crashed") : "came home")}, {report.Kills} kill(s), rounds {Stock(report.RoundsFired, l => $".{(l.Calibre + 3) * 10} {l.Kind}")}, rockets {Stock(report.RocketsFired, id => id)}");
         }
 
         Post(primary ? "SORTIE COMPLETE" : "SORTIE FAILED");
@@ -626,7 +667,11 @@ public sealed class CareerDirector
     private void Prepare(GangPlane plane)
     {
         var aircraft = plane.Aircraft;
-        aircraft.Downed += (_, _) => plane.Crashed = true;
+        aircraft.Downed += (_, _) =>
+        {
+            plane.Crashed = true;
+            plane.Bailed = aircraft.BailedOut;
+        };
         if (aircraft.Damage is { } damage)
         {
             for (int z = 0; z < ZoneNames.Length; z++)
@@ -763,6 +808,8 @@ public sealed class CareerDirector
 
         public bool Crashed { get; set; }
 
+        public bool Bailed { get; set; }
+
         public int Kills { get; set; }
 
         // Each zone's armour once the carried damage is on, and the parts each zone holds.
@@ -828,6 +875,7 @@ public sealed class CareerDirector
                 ZoneDamage = zones,
                 PartsHit = Broken & ~Carried,
                 Crashed = Crashed,
+                Bailed = Bailed,
                 Kills = Kills,
                 RoundsFired = rounds,
                 RocketsFired = rockets,

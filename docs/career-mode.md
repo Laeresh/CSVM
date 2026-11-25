@@ -285,7 +285,9 @@ cost less), *Greedy* (wants a bigger share), *Loyal* (never joins a mutiny), *Ho
 **Injury and death.** A pilot whose plane crashes rolls against the plane's state and whether they
 bailed out. Outcomes are unhurt, wounded (out for days), badly hurt (out for weeks, possibly a
 lasting penalty) or killed. A pilot who bails over enemy territory may be captured, which creates
-a rescue contract.
+a rescue contract. Whether a pilot bailed is decided once, at the down: a wingman rolls its
+constitution chance, the same fact its death cry speaks, and the captain bails whenever shot down
+in the air and never when flown into the ground, as the player's eject is authored.
 
 ### Ground and zeppelin crew
 
@@ -462,7 +464,9 @@ offered richer and harder contracts, and can still take easy ones for little mon
 After the sortie, every enemy plane brought down over ground the gang controls at the end becomes
 a **wreck** with a salvage value. Wrecks over the sea or deep in enemy ground are lost. The
 salvage screen lists the pool: whole airframes (rare, only from planes that crash-landed or whose
-pilot bailed), guns by calibre, unfired rockets, engines, armour and cargo crates.
+pilot bailed), guns by calibre, unfired rockets, engines, armour and cargo crates. The sortie
+records each enemy down as the plane carried it: airframe, guns, engine, unfired rockets, whether
+the ground under the down point is land, whether its pilot bailed and whether the gang downed it.
 
 The captain takes as many picks as the negotiation bought, first come first served, and the
 employer takes the rest. A picked item goes into the hold, or is sold at once at a discount.

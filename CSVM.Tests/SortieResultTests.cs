@@ -13,6 +13,21 @@ namespace CSVM.Tests;
 public class SortieResultTests
 {
     [Theory]
+    [InlineData("wep_00", 0)]  // the base guns, .30 to .60
+    [InlineData("wep_03", 3)]
+    [InlineData("wep_31", 0)]  // the player matrix: .30 dumdum
+    [InlineData("wep_73", 4)]  // .70 magnesium
+    [InlineData("wep_130", 0)] // the AI's detuned slug per calibre
+    [InlineData("wep_170", 4)]
+    [InlineData("wep_06", null)] // ordnance
+    [InlineData("wep_23", null)] // a turret gun
+    [InlineData("wep_34", null)]
+    [InlineData("wep_135", null)]
+    [InlineData("gun", null)]
+    public void EnemyDownCalibre_ReadsEveryGunTier(string weaponId, int? calibre) =>
+        Assert.Equal(calibre, EnemyDown.CalibreOf(weaponId));
+
+    [Theory]
     [InlineData(true, 0, 1.0, 0.0)]
     [InlineData(true, 2, 1.0, 0.5)]
     [InlineData(false, 2, 0.0, 0.0)]

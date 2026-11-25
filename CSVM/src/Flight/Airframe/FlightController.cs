@@ -350,6 +350,10 @@ public partial class FlightController : Node3D
     /// else-branch), not "pane 1 only".</summary>
     public bool IsHumanPiloted = true;
 
+    /// <summary>This pilot's chance to bail out of a down, <c>constitution_chance</c> at its rating,
+    /// set by the session as the AI spawns. A person's rig ignores it (<see cref="BailedOut"/>).</summary>
+    public float BailChance;
+
     /// <summary>The remake-only leading aim assist: each gun round leaves along this shot's own
     /// intercept, then the shipped scatter (<see cref="AimAssist.FireDirection"/>). Off is the
     /// original's lagging slot. Read per shot, so a pause apply takes effect on the next round.</summary>
@@ -950,6 +954,11 @@ public partial class FlightController : Node3D
     /// before <see cref="Setup"/> has bound a flight model, which is a bare suite rig; a caller
     /// that wants a name falls back to the node's.</summary>
     public PlaneStats? Stats => _model?.Stats;
+
+    /// <summary>Whether the pilot got out of the last down, decided once just before
+    /// <see cref="Downed"/> fires, so the death cry and the career's result read one fact. The rule
+    /// is <see cref="AircraftLifecycle.Bails"/>, rolled on <see cref="Rng.Bail"/>.</summary>
+    public bool BailedOut { get; private set; }
 
     /// <summary>This pane's HUD message stack, where the session posts the kill line. Null until
     /// <c>_Ready</c> has built the HUD, and on every AI rig, which builds none.</summary>
@@ -3516,7 +3525,14 @@ public partial class FlightController : Node3D
         Log.Info("flight",
             $"DESTROYED by {hitName} ({part}) def={destroyDef ?? "-"} wreck={(death.WreckFalling ? "falling (flight model)" : "handed over on the kill frame")} lands={(DestroyDefFliesWreck ? "anim (bounce sequence)" : "ground-impact def")} pos=({_model.Position.X:0},{_model.Position.Y:0},{_model.Position.Z:0}) spd={_model.Speed:0} m/s");
         if (death.Downed)
-            Downed?.Invoke(PlayerIndex, death.Killer);
+            ReportDown(death.Killer, destroyed: true);
+    }
+
+    // ⚠ Roll every down, a person's too, so the stream's draw order does not hang on who flies.
+    private void ReportDown(int? killer, bool destroyed)
+    {
+        BailedOut = AircraftLifecycle.Bails(IsHumanPiloted, destroyed, Rng.Stream(Rng.Bail).Randf(), BailChance);
+        Downed?.Invoke(PlayerIndex, killer);
     }
 
     // The destroy def takes the hull over, and no frame draws it after this. The node goes back
@@ -3770,7 +3786,7 @@ public partial class FlightController : Node3D
         Log.Info("flight",
             $"CRASH into {hitName} ({part}) surface={surface} def={crashDef ?? "-"} wreck={landing.WreckLanding} impact=({impact.X:0},{impact.Y:0},{impact.Z:0}) pos=({_model.Position.X:0},{_model.Position.Y:0},{_model.Position.Z:0}) spd={_model.Speed:0} m/s, waiting for respawn");
         if (landing.Downed)
-            Downed?.Invoke(PlayerIndex, landing.Killer);
+            ReportDown(landing.Killer, destroyed: false);
         // After the death report, so the crash notice reads above the kill line that death posted.
         // That is the order the original's two routines run in.
         GroundImpact?.Invoke(this);

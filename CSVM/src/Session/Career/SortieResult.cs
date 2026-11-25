@@ -1,4 +1,7 @@
+using System;
 using System.Collections.Generic;
+using System.Globalization;
+using CSVM.Flight.Hangar;
 
 namespace CSVM.Session.Career;
 
@@ -16,11 +19,42 @@ public sealed class PlaneReport
 
     public bool Crashed { get; init; }
 
+    /// <summary>Whether the pilot bailed out of the crash: the down's own fact, the one the death
+    /// cry read. False for a plane that came home.</summary>
+    public bool Bailed { get; init; }
+
     public int Kills { get; init; }
 
     public Dictionary<AmmoLine, int> RoundsFired { get; init; } = new();
 
     public Dictionary<string, int> RocketsFired { get; init; } = new();
+}
+
+/// <summary>One enemy down in a sortie, as the spawned plane carried it at the down. Guns are per
+/// slot in the hangar's calibre row and twin bit, rockets the unfired count per <c>wep_*</c> id.
+/// The ground under the down point decides <c>OverLand</c>.</summary>
+public sealed record EnemyDown(int Airframe, IReadOnlyList<GunChoice> Guns, int Engine,
+    IReadOnlyDictionary<string, int> Rockets, bool OverLand, bool Bailed, bool ByGang)
+{
+    /// <summary>The hangar calibre row (0 for .30 through 4 for .70) a gun weapon id fires. It reads
+    /// the three gun tiers of <c>docs/formats/weapons.md</c>: base, player matrix and AI-detuned.
+    /// Null for any other id, a turret gun or ordnance.</summary>
+    public static int? CalibreOf(string weaponId)
+    {
+        if (!weaponId.StartsWith("wep_", StringComparison.Ordinal)
+            || !int.TryParse(weaponId.AsSpan(4), NumberStyles.None, CultureInfo.InvariantCulture, out int n))
+        {
+            return null;
+        }
+
+        return n switch
+        {
+            <= 3 => n,
+            >= 30 and <= 73 when n % 10 <= 3 => (n / 10) - 3,
+            >= 130 and <= 170 when n % 10 == 0 => (n / 10) - 13,
+            _ => null,
+        };
+    }
 }
 
 /// <summary>
@@ -36,6 +70,9 @@ public sealed class SortieResult
     public int SecondariesMet { get; init; }
 
     public List<PlaneReport> Planes { get; init; } = new();
+
+    /// <summary>Every enemy down before the sortie ended, in the order they fell.</summary>
+    public List<EnemyDown> EnemyDowns { get; init; } = new();
 
     /// <summary>The captain's cannon rounds fired and the ones that hit, the debrief's Gun Hit Ratio.</summary>
     public int GunShots { get; init; }

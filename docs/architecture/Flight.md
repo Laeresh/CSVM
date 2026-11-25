@@ -665,7 +665,7 @@ The combat-voice trigger dispatch, engine-free
 ([../formats/combat-voice.md](../formats/combat-voice.md)): events in, speaker, clip and outcome
 decisions out, over the talker roll, the hardcoded halving on the bearing ids, the broadcast speaker
 election where a failed roll passes to the next candidate, the damage tiers taken most-severe-first,
-the death cries with force, and the computed bearing and taunt trigger ids. Availability comes from the injected
+the death cries with force (their `Bail`/`NoBail` family is the down's own `bailed` fact, never rolled here), and the computed bearing and taunt trigger ids. Availability comes from the injected
 resolver rather than from def presence, and the "already talking" test from the `IsTalking` hook the
 session answers off the radio channel. Pinned by `AiVoiceDispatcherTests` and the `ai-voice` suite.
 
@@ -1880,7 +1880,7 @@ no node, so the whole table runs in a unit test. Every transition reports what h
 performing it, answering one outcome value carrying everything the caller owes.
 `FlightController` forwards the flags and keeps the events the session subscribes to. A crashed
 aircraft cannot crash again, the falling wreck's own landing excepted. Its `Rule` (`RespawnRule.cs`) arms
-the auto-respawn timer and, with Auto Respawn off, the wait on Fire Guns; `CrashCameraSeconds` is how long a crash holds the crash camera.
+the auto-respawn timer and, with Auto Respawn off, the wait on Fire Guns; `CrashCameraSeconds` is how long a crash holds the crash camera. `Bails` is the bail-out rule a down reads: a person's rig ejects on a destroy and never on a ground impact (the player def's `cpeject` arms), an AI pilot rolls its `constitution_chance`. `FlightController` rolls it on `Rng.Bail` at every down, just before `Downed`, into `BailedOut`.
 
 ## src/Flight/Airframe/GroundShadowLaw.cs
 The original's aircraft ground shadow as a rule, engine-free and pure: the projection direction
