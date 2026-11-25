@@ -34,8 +34,10 @@ public sealed class CareerSortieDraft
         Mission = mission;
         Map = map;
         _cluster = cluster ?? throw new ArgumentNullException(nameof(cluster));
-        Picks = State.Planes.Select((plane, index) => (plane, index)).Where(p => p.plane.CanFly)
-            .Take(PageSeats).Select(p => SeatPick.Slug(p.index)).ToList();
+        var planes = State.Planes.Select((plane, index) => (plane, index)).Where(p => SortieOrder.Offered(p.plane))
+            .Take(PageSeats).Select(p => p.index).ToList();
+        var fliers = SortieOrder.DefaultPilots(State, planes.Skip(1).ToList()).Prepend(State.Captain.Id).ToList();
+        Picks = planes.Select((plane, seat) => SeatPick.Slug(plane) with { Pilot = fliers[seat] }).ToList();
     }
 
     public CareerFeature Career { get; }
@@ -127,8 +129,9 @@ public sealed class CareerSortieDraft
             .FirstOrDefault();
     }
 
-    /// <summary>The order the picks make, or null with the refusal.</summary>
-    public SortieOrder? Order(out string? refusal) => SortieOrder.Create(State, Picks, _cluster, out refusal);
+    /// <summary>The order the picks make, or null with the refusal. A wingman seat with no pilot
+    /// stays out of it, so its plane does not fly (decision 27).</summary>
+    public SortieOrder? Order(out string? refusal) => SortieOrder.Create(State, Flying(Picks), _cluster, out refusal);
 
     /// <summary>Whether seat <paramref name="seat"/> may take <paramref name="pick"/> beside the
     /// other seats' picks, which is whether the order would still stand.</summary>
@@ -136,7 +139,26 @@ public sealed class CareerSortieDraft
     {
         var picks = Picks.ToList();
         picks[seat] = pick;
-        return SortieOrder.Create(State, picks, _cluster, out _) != null;
+        return SortieOrder.Create(State, Flying(picks), _cluster, out _) != null;
+    }
+
+    /// <summary>Whether wingman seat <paramref name="seat"/> may take crew member
+    /// <paramref name="pilot"/>: a fit pilot no other seat names, or null for none.</summary>
+    public bool CanSeat(int seat, int? pilot) => pilot == null
+        || (State.Crew.FirstOrDefault(c => c.Id == pilot) is { IsPilot: true, IsFit: true }
+            && !Picks.Where((_, s) => s != seat).Any(p => p.Pilot == pilot));
+
+    /// <summary>Seats <paramref name="pilot"/> on wingman seat <paramref name="seat"/>, or empties it
+    /// with null; refused where <see cref="CanSeat"/> refuses.</summary>
+    public bool SeatPilot(int seat, int? pilot)
+    {
+        if (seat == 0 || !CanSeat(seat, pilot))
+        {
+            return false;
+        }
+
+        Picks[seat] = Picks[seat] with { Pilot = pilot };
+        return true;
     }
 
     /// <summary>A gun group's full load in <paramref name="kind"/> on seat <paramref name="seat"/>'s plane.</summary>
@@ -147,20 +169,23 @@ public sealed class CareerSortieDraft
     public int Rack(string weapon) => _cluster(weapon);
 
     /// <summary>Seat <paramref name="seat"/> onto the next fit plane, swapping with the seat flying
-    /// it; the loads go back to slug, since a new plane mounts other guns.</summary>
+    /// it; the loads go back to slug, since a new plane mounts other guns. Each seat keeps its pilot.</summary>
     public void ChangePlane(int seat)
     {
-        var fit = State.Planes.Select((p, i) => (p, i)).Where(p => p.p.CanFly).Select(p => p.i).ToList();
+        var fit = State.Planes.Select((p, i) => (p, i)).Where(p => SortieOrder.Offered(p.p)).Select(p => p.i).ToList();
         int at = fit.IndexOf(Picks[seat].Plane);
         int next = fit[(at + 1) % fit.Count];
         int other = Picks.FindIndex(p => p.Plane == next);
         if (other >= 0)
         {
-            Picks[other] = SeatPick.Slug(Picks[seat].Plane);
+            Picks[other] = SeatPick.Slug(Picks[seat].Plane) with { Pilot = Picks[other].Pilot };
         }
 
-        Picks[seat] = SeatPick.Slug(next);
+        Picks[seat] = SeatPick.Slug(next) with { Pilot = Picks[seat].Pilot };
     }
+
+    // The seats that fly: the captain's, and each wingman seat with a pilot.
+    private static List<SeatPick> Flying(IEnumerable<SeatPick> picks) => picks.Where((p, seat) => seat == 0 || p.Pilot != null).ToList();
 }
 
 /// <summary>What every career page on a campaign board leaves as a plain screen does: no art, text
@@ -331,12 +356,21 @@ public sealed class CareerBriefingPage : CareerSortiePage
 }
 
 /// <summary>The career sortie's flight check on the original board. Per seat it shows the gang
-/// plane and its loads with CHANGE AMMO and CHANGE PLANE, then RETURN TO BRIEFING and FLY MISSION.</summary>
+/// plane and its loads with CHANGE AMMO and CHANGE PLANE, then RETURN TO BRIEFING and FLY MISSION.
+/// A wingman seat also has a pilot field, a fit pilot or none (decision 27).</summary>
 public sealed class CareerFlightCheckPage : CareerSortiePage
 {
     private const string Section = CampaignLayout.FlightCheckSection;
     private const int PlaneIconFrames = 12;
+
+    // ponytail: the pilot field has no authored widget. It stands in the objectives' column level with
+    // the wingman's CHANGE PLANE, room for the one wingman the page draws.
+    private const float PilotX = 554f;
+    private const float PilotY = 350f;
+    private const float PilotWidth = 206f;
     private static readonly string[] SeatNames = { "CAPTAIN", "WINGMAN" };
+
+    private readonly Dictionary<int, CampaignCombo> _pilotFields = new();
 
     public CareerFlightCheckPage(CareerSortieDraft draft, CampaignLayout layout)
         : base(draft, layout)
@@ -398,32 +432,102 @@ public sealed class CareerFlightCheckPage : CareerSortiePage
 
     public override BoardButtonRef Button(int row) => Rows()[row].Button;
 
-    public override bool Focusable(int row) => Rows()[row].Button.Button != BoardButton.None;
-
-    public override string RowText(int row) => Rows()[row].Text;
-
-    /// <summary>FLY MISSION's refusal, where the picks make no order.</summary>
-    public override string Detail(int row) =>
-        Rows()[row].Button.Button == BoardButton.FlyMission && Draft.Order(out string? refusal) == null ? refusal ?? string.Empty : string.Empty;
-
-    // The seat headings, each seat's two buttons, then the screen's own pair. CHANGE PLANE stands
-    // only where the gang has another fit plane to change to.
-    private List<(string Text, BoardButtonRef Button)> Rows()
+    /// <summary>A wingman seat's pilot field: none, then every pilot of the crew, the hurt and the
+    /// seated greyed. It reloads from the draft whenever it is closed.</summary>
+    public override CampaignCombo? Combo(int row)
     {
-        var rows = new List<(string, BoardButtonRef)>();
-        bool spare = Draft.State.Planes.Count(p => p.CanFly) > 1;
+        int seat = Rows()[row].PilotSeat;
+        if (seat < 0)
+        {
+            return null;
+        }
+
+        if (!_pilotFields.TryGetValue(seat, out var field))
+        {
+            field = _pilotFields[seat] = new CampaignCombo(PilotX, PilotY, PilotWidth, 15f, 5);
+            field.Allowed = entry => Draft.CanSeat(seat, Pilots()[entry]?.Id);
+        }
+
+        if (!field.Open)
+        {
+            var pilots = Pilots();
+            field.Load(pilots.Select(p => p == null ? "No pilot" : Label(p)).ToList(), Math.Max(0, pilots.FindIndex(p => p?.Id == Draft.Picks[seat].Pilot)));
+        }
+
+        return field;
+    }
+
+    public override bool Focusable(int row) => Rows()[row].Button.Button != BoardButton.None || Rows()[row].PilotSeat >= 0;
+
+    public override string RowText(int row) => Combo(row)?.Text ?? Rows()[row].Text;
+
+    /// <summary>FLY MISSION's refusal, where the picks make no order; a pilot field's seated pilot.</summary>
+    public override string Detail(int row)
+    {
+        var (_, button, seat) = Rows()[row];
+        if (seat >= 0)
+        {
+            return Draft.State.Crew.FirstOrDefault(c => c.Id == Draft.Picks[seat].Pilot) is { } pilot
+                ? string.Join(", ", Enum.GetValues<PilotSkill>().Select(s => string.Create(CultureInfo.InvariantCulture, $"{s} {pilot[s]}")))
+                    + (pilot.Traits == PilotTraits.None ? "." : ". " + pilot.Traits + ".")
+                : "No pilot: this plane stays home.";
+        }
+
+        return button.Button == BoardButton.FlyMission && Draft.Order(out string? refusal) == null ? refusal ?? string.Empty : string.Empty;
+    }
+
+    public override bool Step(int row, int dir) => dir != 0 && Combo(row) is { } combo && Take(row, combo, combo.Next(dir));
+
+    public override bool Accept(int row) =>
+        Combo(row) is { } combo && (combo.Confirm() is { } picked ? Take(row, combo, picked) : combo.Expand());
+
+    /// <summary>Closes an open pilot list first; false when none was open.</summary>
+    public override bool Back() => _pilotFields.Values.Any(f => f.Collapse());
+
+    // A pilot's entry: name, the four skills, and why they cannot fly.
+    private static string Label(CrewMember pilot) =>
+        pilot.Name + " " + string.Join("/", Enum.GetValues<PilotSkill>().Select(s => pilot[s].ToString(CultureInfo.InvariantCulture)))
+        + (pilot.IsFit ? string.Empty : " (hurt)");
+
+    // A pilot field's entries: none, then the crew's pilots in enlistment order.
+    private List<CrewMember?> Pilots() => Draft.State.Crew.Where(c => c.IsPilot).Prepend(null).ToList();
+
+    // A picked entry seated, refused where the draft refuses it.
+    private bool Take(int row, CampaignCombo combo, int entry)
+    {
+        if (entry == combo.Selected || !combo.IsAllowed(entry) || !Draft.SeatPilot(Rows()[row].PilotSeat, Pilots()[entry]?.Id))
+        {
+            return false;
+        }
+
+        combo.Select(entry);
+        return true;
+    }
+
+    // The seat headings, each wingman's pilot field, each seat's two buttons, then the screen's own
+    // pair. CHANGE PLANE stands only where the gang has another fit plane to change to.
+    private List<(string Text, BoardButtonRef Button, int PilotSeat)> Rows()
+    {
+        var rows = new List<(string, BoardButtonRef, int)>();
+        bool spare = Draft.State.Planes.Count(SortieOrder.Offered) > 1;
         for (int seat = 0; seat < Draft.Picks.Count; seat++)
         {
-            rows.Add((SeatNames[Math.Min(seat, SeatNames.Length - 1)] + "   " + Draft.State.Planes[Draft.Picks[seat].Plane].Build.Name, BoardButtonRef.None));
-            rows.Add(("CHANGE AMMO", new BoardButtonRef(BoardButton.ChangeAmmo, seat)));
+            string flier = Draft.State.Crew.FirstOrDefault(c => c.Id == Draft.Picks[seat].Pilot)?.Name ?? "no pilot";
+            rows.Add((SeatNames[Math.Min(seat, SeatNames.Length - 1)] + "   " + flier + "   " + Draft.State.Planes[Draft.Picks[seat].Plane].Build.Name, BoardButtonRef.None, -1));
+            if (seat > 0)
+            {
+                rows.Add((string.Empty, BoardButtonRef.None, seat));
+            }
+
+            rows.Add(("CHANGE AMMO", new BoardButtonRef(BoardButton.ChangeAmmo, seat), -1));
             if (spare)
             {
-                rows.Add(("CHANGE PLANE", new BoardButtonRef(BoardButton.ChangePlane, seat)));
+                rows.Add(("CHANGE PLANE", new BoardButtonRef(BoardButton.ChangePlane, seat), -1));
             }
         }
 
-        rows.Add(("RETURN TO BRIEFING", new BoardButtonRef(BoardButton.ReturnToBriefing)));
-        rows.Add(("FLY MISSION", new BoardButtonRef(BoardButton.FlyMission)));
+        rows.Add(("RETURN TO BRIEFING", new BoardButtonRef(BoardButton.ReturnToBriefing), -1));
+        rows.Add(("FLY MISSION", new BoardButtonRef(BoardButton.FlyMission), -1));
         return rows;
     }
 

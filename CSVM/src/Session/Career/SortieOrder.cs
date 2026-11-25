@@ -5,6 +5,7 @@ using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
 using CSVM.Session.Campaign;
+using CSVM.Spec;
 
 namespace CSVM.Session.Career;
 
@@ -15,8 +16,9 @@ public readonly record struct GunLoad(AmmoLine Line, int Rounds);
 public readonly record struct RocketLoad(string Weapon, int Rockets);
 
 /// <summary>One seat as the flight check picked it. It names the gang plane and an ammunition kind per gun group.
-/// It names a rocket id per pylon cell, null for none; cells 0 to 3 are the left wing.</summary>
-public sealed record SeatPick(int Plane, IReadOnlyList<AmmoKind> Guns, IReadOnlyList<string?> Pylons)
+/// It names a rocket id per pylon cell, null for none; cells 0 to 3 are the left wing. <c>Pilot</c> is
+/// the crew id flying a wingman seat; seat 0 always seats the captain and does not read it.</summary>
+public sealed record SeatPick(int Plane, IReadOnlyList<AmmoKind> Guns, IReadOnlyList<string?> Pylons, int? Pilot = null)
 {
     /// <summary>A seat on <paramref name="plane"/> with slug in every group and no rockets.</summary>
     public static SeatPick Slug(int plane) =>
@@ -24,8 +26,9 @@ public sealed record SeatPick(int Plane, IReadOnlyList<AmmoKind> Guns, IReadOnly
 }
 
 /// <summary>One seat's confirmed loads: the gang plane, a load per gun group and a rack per pylon
-/// cell. A group with no gun and a cell with no rocket hold null.</summary>
-public sealed record SeatOrder(int Plane, IReadOnlyList<GunLoad?> Guns, IReadOnlyList<RocketLoad?> Pylons)
+/// cell. A group with no gun and a cell with no rocket hold null. <c>Pilot</c> is its flier as the
+/// flight reads them, the captain on seat 0.</summary>
+public sealed record SeatOrder(int Plane, IReadOnlyList<GunLoad?> Guns, IReadOnlyList<RocketLoad?> Pylons, CareerPilotSpec Pilot)
 {
     /// <summary>The loads as the fit a launch seat carries: each gun group's ammunition word and
     /// each wing cell's rocket. A cell with no rack is an explicit empty mount, not the stock fit.</summary>
@@ -52,8 +55,8 @@ public sealed record SeatOrder(int Plane, IReadOnlyList<GunLoad?> Guns, IReadOnl
 /// <summary>
 /// What the career's last FLY hands the launch: the contract and, per seat, the gang plane and its
 /// loads, seat 0 the captain's. It is engine-free plain data that a later step turns into the
-/// session's spec. Only <see cref="Create"/> builds one, so every order flies fit planes only
-/// (decision 19). Slug is unlimited and never in the hold (decision 42). A specialist round or rocket loads only as a full
+/// session's spec. Only <see cref="Create"/> builds one, so every order flies fit planes (decision
+/// 19) and fit pilots (decision 27). Slug is unlimited and never in the hold (decision 42). A specialist round or rocket loads only as a full
 /// load the hold covers (decision 36). Making an order draws nothing from the hold; the debrief takes what was fired.
 /// </summary>
 public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Seats)
@@ -152,13 +155,60 @@ public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Sea
                 pylons[c] = new RocketLoad(weapon, rack);
             }
 
-            orders.Add(new SeatOrder(seat.Plane, guns, pylons));
+            var flier = orders.Count == 0 ? career.Captain : career.Crew.First(c => c.Id == seat.Pilot);
+            orders.Add(new SeatOrder(seat.Plane, guns, pylons, PilotOf(flier)));
         }
 
         return new SortieOrder(career.ActiveContract!, orders);
     }
 
-    // The checks that need no stock: a contract, one to four seats, each a distinct fit plane.
+    /// <summary>Whether <paramref name="plane"/> may fly a seat. The one place the flight check, its
+    /// default seats and the order decide which planes are offered.</summary>
+    public static bool Offered(PlaneInstance plane)
+    {
+        ArgumentNullException.ThrowIfNull(plane);
+        return plane.CanFly;
+    }
+
+    /// <summary><paramref name="member"/> as the plain values a seat carries into the flight.</summary>
+    public static CareerPilotSpec PilotOf(CrewMember member)
+    {
+        ArgumentNullException.ThrowIfNull(member);
+        return new CareerPilotSpec(member.Id, Enum.GetValues<PilotSkill>().Select(s => member[s]).ToArray(), (int)member.Traits);
+    }
+
+    /// <summary>The default flier of each wingman plane in <paramref name="planes"/> (decision 27).
+    /// A plane keeps the pilot who last flew it while they are fit. The rest take the remaining fit
+    /// pilots, best skill sum first; a plane left over gets null and stays home.</summary>
+    public static IReadOnlyList<int?> DefaultPilots(CareerState career, IReadOnlyList<int> planes)
+    {
+        ArgumentNullException.ThrowIfNull(career);
+        ArgumentNullException.ThrowIfNull(planes);
+        var free = career.Crew.Where(c => c.IsPilot && c.IsFit).ToList();
+        var seated = new int?[planes.Count];
+        for (int i = 0; i < planes.Count; i++)
+        {
+            if (career.LastPairing.TryGetValue(career.Planes[planes[i]].Build.Name, out int id) && free.Find(c => c.Id == id) is { } paired)
+            {
+                seated[i] = id;
+                free.Remove(paired);
+            }
+        }
+
+        using var best = free.OrderByDescending(c => Enum.GetValues<PilotSkill>().Sum(s => c[s])).GetEnumerator();
+        for (int i = 0; i < seated.Length; i++)
+        {
+            if (seated[i] == null && best.MoveNext())
+            {
+                seated[i] = best.Current.Id;
+            }
+        }
+
+        return seated;
+    }
+
+    // The checks that need no stock: a contract, one to four seats, each a distinct fit plane, and
+    // each wingman seat a distinct fit pilot.
     private static string? Refusal(CareerState career, IReadOnlyList<SeatPick> seats)
     {
         if (career.ActiveContract == null)
@@ -181,9 +231,32 @@ public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Sea
             return "Two seats name one plane";
         }
 
-        return seats.FirstOrDefault(s => !career.Planes[s.Plane].CanFly) is { } grounded
-            ? string.Create(CultureInfo.InvariantCulture, $"{career.Planes[grounded.Plane].Build.Name} is grounded")
-            : null;
+        if (seats.FirstOrDefault(s => !Offered(career.Planes[s.Plane])) is { } grounded)
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"{career.Planes[grounded.Plane].Build.Name} is grounded");
+        }
+
+        var pilots = seats.Skip(1).Select(s => s.Pilot).ToList();
+        if (pilots.Any(p => p == null))
+        {
+            return "A wingman seat has no pilot";
+        }
+
+        if (pilots.Distinct().Count() != pilots.Count)
+        {
+            return "Two seats name one pilot";
+        }
+
+        foreach (int? id in pilots)
+        {
+            var member = career.Crew.FirstOrDefault(c => c.Id == id);
+            if (member is not { IsPilot: true, IsFit: true })
+            {
+                return member == null ? "A seat names no one on the crew" : member.Name + " cannot fly";
+            }
+        }
+
+        return null;
     }
 
     // Takes a full load from what the hold has left of one line, or nothing (decision 36). A load

@@ -701,20 +701,16 @@ One career's whole state: name, seed, day, ledger, planes, crew, hold, shelf, re
 contract. `New` takes the starting planes' builds from the caller, who makes each with `Starter`
 from the tunes' starting airframes and the stock loadouts, and wears each zone by the tunes' share. It rolls the starting crew from the seed (`EnlistStartingCrew`): the captain, one pilot per plane past the captain's, and the tunes' ground crew.
 `Enlist` gives a member the next id, never reused; `Dismiss` (firing, free) never takes the captain; `Hire` enlists a candidate off `Recruits` at once and for nothing. `WageBill` sums the crew's wages, which the payday charges.
-`AwardExperience` credits a result to the members a plane-to-crew-id map names: sorties and kills for whoever flew, the tunes' experience per sortie and per kill for a pilot only, crashed or not. `RaiseSkill` spends a pilot's experience on one skill point at the tunes' cost for the current rating, up to 9. Nothing calls `AwardExperience` yet, since no sortie records which pilot flew which plane.
+`AwardExperience` credits a result to the members a plane-to-crew-id map names: sorties and kills for whoever flew, the tunes' experience per sortie and per kill for a pilot only, crashed or not. `RaiseSkill` spends a pilot's experience on one skill point at the tunes' cost for the current rating, up to 9.
 The port's trade goes through it: `BuyRounds`, `BuyRockets`, `BuyAirframe` (a `Bare` plane with no engine and no guns joins the planes), `BuyGuns` and `BuyEngine` take shelf stock into the hold or the hangar, and `SellRounds`, `SellRockets`, `SellGuns`, `SellEngine` and `SellPlane` sell out of them. Every price passes `BuyPrice` or `SellPrice` (the tunes' `SellRate`, times `DamagedSellShare` for a damaged part); slug is never sold. `SellPlane` puts the plane's engine and guns in the hold, damaged ones as damaged, sells the airframe with its hardpoints and remaining armour, and is refused when no other plane could fly (`CanSellPlane`).
-Every operation that passes time goes through `AdvanceDays`, which refreshes the board daily and runs the payday weekly, which also restocks the shelf and the recruit pool. `CompleteSortie` applies a `SortieResult` and closes the contract; `Repair` lends a gang with no plane fit to fly what its cash cannot cover. Nothing in flight reads it. The design is [../career-mode.md](../career-mode.md); persisted
+Every operation that passes time goes through `AdvanceDays`, which refreshes the board daily and runs the payday weekly, which also restocks the shelf and the recruit pool. `CompleteSortie` applies a `SortieResult` and closes the contract: after the planes' damage it calls `AwardExperience` once with each report's `Pilot`, then keeps that pairing as `LastPairing`, keyed by the plane's build name so a plane leaving the gang shifts no other plane's pairing. A roll that can take a pilot off the crew goes after the award. `Repair` lends a gang with no plane fit to fly what its cash cannot cover. Nothing in flight reads it. The design is [../career-mode.md](../career-mode.md); persisted
 by `CareerStore`.
 
 ## src/Session/Career/CareerStore.cs
-JSON persistence for careers, one file each under `user://Careers/<name>.json`, after
-`CampaignProfileStore`. A save first copies the previous file to `<name>.json.bak`, and a file that
-does not read loads from the backup. Plane builds are nested in `CustomPlaneStore`'s own JSON. It
-writes version 2, which carries the crew (`crew.nextId`, `crew.members`); a member writes only its
-role's fields, and every field past id, name and role reads as optional, so a later field needs no
-version bump. The recruit pool rerolls from the seed, so only its hired slots are written (optional
-`recruits.hired`). A version 1 file loads with the starting crew rolled from its seed and everything
-else as saved. The hold's loose guns and engines (`hold.guns`, `hold.engines`) and the market (`shelf.airframes`, `shelf.guns`, `shelf.engines`) are optional too: a file without them holds no parts and rolls the week's market from its seed. A file of another version, or with any malformed part, reads as nothing.
+JSON persistence for careers, one file each under `user://Careers/<name>.json`, after `CampaignProfileStore`. A save first copies the previous file to `<name>.json.bak`, and a file that does not read loads from the backup. Plane builds are nested in `CustomPlaneStore`'s own JSON.
+It writes version 2, which carries the crew (`crew.nextId`, `crew.members`); a member writes only its role's fields, and every field past id, name and role reads as optional, so a later field needs no version bump. The optional `crew.pairing` is the last pairing (plane build name, crew id), a plane gone from the gang dropped on write.
+The recruit pool rerolls from the seed, so only its hired slots are written (optional `recruits.hired`). The hold's loose guns and engines (`hold.guns`, `hold.engines`) and the market (`shelf.airframes`, `shelf.guns`, `shelf.engines`) are optional too: a file without them holds no parts and rolls the week's market from its seed.
+A version 1 file loads with the starting crew rolled from its seed and everything else as saved. A file of another version, or with any malformed part, reads as nothing.
 
 ## src/Session/Career/CrewMember.cs
 One member of the gang's crew, by `CrewRole`: the captain (an injury state only, no skills, no
@@ -822,8 +818,8 @@ is an original node, which occupies the spot. `ForScene` builds it over a sessio
 
 ## src/Session/Career/SortieResult.cs
 What a flown sortie hands back to the career, plain data the session fills in: whether the
-primary was met, how many secondaries, and per gang plane the armour lost per zone, parts hit, a
-crash and whether its pilot bailed, kills, and rounds and rockets fired; and the captain's cannon
+primary was met, how many secondaries, and per gang plane its flier's crew id, the armour lost per
+zone, parts hit, a crash and whether its pilot bailed, kills, and rounds and rockets fired; and the captain's cannon
 rounds fired and hit, the debrief's Gun Hit Ratio. `EnemyDowns` holds an `EnemyDown` per enemy
 down: its airframe, guns per slot as the hangar's `GunChoice` (`CalibreOf` reads the three gun
 weapon tiers), engine, unfired rockets, `OverLand`, `Bailed` and `ByGang`, what salvage reads.
@@ -831,20 +827,22 @@ weapon tiers), engine, unfired rockets, `OverLand`, `Bailed` and `ByGang`, what 
 did with it: fee, bonus, stock drawn and planes wrecked, for the debrief.
 
 ## src/Session/Career/SortieOrder.cs
-What the career's flight check hands the launch, plain data: the contract and, per seat, the gang
-plane and a load per gun group and pylon. `Create` is the only way to build one and refuses a
-grounded or repeated plane, more than four seats and no contract. A specialist round or rocket
-loads only as a full load (a gun's cluster size, halved on a single mount; a pylon's rack) that the
-hold still covers after the seats before it (decision 36); slug is unlimited and never in the hold (decision 42). Making an
-order draws nothing from the hold: `CompleteSortie` takes what was fired. `SeatOrder.Fit` reads a
-seat's loads as the `LoadoutChoice` a launch seat carries, an empty cell an explicit empty mount.
+What the career's flight check hands the launch, plain data: the contract and, per seat, the gang plane, a load per gun
+group and pylon, and the flier as a `Spec.CareerPilotSpec` (crew id, four skills, trait bits; `PilotOf`), the captain on
+seat 0. `Create` is the only way to build one and refuses a plane `Offered` refuses (the one test of which planes the
+flight check offers), a repeated plane, more than four seats, no contract, and a wingman seat without a distinct fit pilot
+(decision 27). `DefaultPilots` seats each wingman plane with its `LastPairing` pilot while fit, then the best remaining
+by skill sum. A specialist round or rocket loads only as a full load (a gun's cluster size, halved on a single mount; a
+pylon's rack) the hold still covers after the seats before it (decision 36); slug is unlimited and never in the hold
+(decision 42). The order draws nothing from the hold; `SeatOrder.Fit` reads a seat's loads as a launch seat's `LoadoutChoice`.
 
 ## src/Session/Career/CareerDirector.cs
 The engine side of a career sortie, `GameSession`'s nullable director beside the Instant Action one. It resolves the launch's contract (`--career-seed=` or the menu's `CareerSortieSpec`) onto
 `Chapter`'s `IA1`, harvests the `SiteCatalogue` and runs `MissionGenerator`, then builds the spec: the start, enemies through
 `FlightRoster.SpawnAi` with the reserve inert, and targets as world-model copies placed by `GroundPlacer`, their flak adopted and woken.
 Each `CareerSeatSpec` flies its gang plane: seat 0 the captain, the rest wingmen through `AiSpawn.Build`; a seed launch seats a fresh
-gang (`SeatFreshGang`), a menu launch the order's planes (`SortieOf(order, career)`). `Begin` puts the carried damage on and makes the
+gang (`SeatFreshGang`, its default pilots), a menu launch the order's planes and fliers (`SortieOf(order, career)`). A seat's
+`Pilot` is all flight knows of its flier; `BuildWingmen` reads it there, and each `PlaneReport` carries its id back. `Begin` puts the carried damage on and makes the
 captain a scored shooter for the cannon counters. `Step` applies decision 14 and 43 (a breached zone damages its guns and silences their muzzles in it, a gun's rounds going to zero only\nonce no muzzle fires; and its engine, through `FlightController.ThrustScale`), releases the reserve and marks objectives. Every ending, a pause-menu `Quit`
 included, fills a `SortieResult` (zone pools, loads counted at `Begin`, crashes with `FlightController.BailedOut`, kills by shooter id) and raises `Ended` for the Launcher. Each enemy's `Downed` records an `EnemyDown` from the loadout it carries at that moment; an enemy spawns with no build, so its engine is the stock id 1. Land or water is the `WorldGroundProbe` that `PlaceTargets` keeps, sampled under the down point; with no built world every down reads as not over land.
 

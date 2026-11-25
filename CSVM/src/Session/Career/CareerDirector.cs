@@ -146,14 +146,14 @@ public sealed class CareerDirector
         new((int)contract.Job, contract.Threat, contract.Seed, wingmen);
 
     /// <summary>A flight check's <paramref name="order"/> as the launch spec: its contract and wingmen,
-    /// and a seat per ordered plane of <paramref name="career"/> with its damage and loads.</summary>
+    /// and a seat per ordered plane of <paramref name="career"/> with its damage, loads and pilot.</summary>
     public static CareerSortieSpec SortieOf(SortieOrder order, CareerState career)
     {
         ArgumentNullException.ThrowIfNull(order);
         ArgumentNullException.ThrowIfNull(career);
         return SortieOf(order.Contract, order.Wingmen) with
         {
-            Seats = order.Seats.Select(s => SeatOf(career.Planes[s.Plane], s.Plane, s.Fit())).ToList(),
+            Seats = order.Seats.Select(s => SeatOf(career.Planes[s.Plane], s.Plane, s.Fit()) with { Pilot = s.Pilot }).ToList(),
         };
     }
 
@@ -162,8 +162,9 @@ public sealed class CareerDirector
     public static CareerSeatSpec SeatOf(PlaneInstance plane, int index, LoadoutChoice? fit) =>
         new(index, plane.Build, Enum.GetValues<ArmourZone>().Select(plane.ZoneDamage).ToArray(), (int)plane.DamagedParts, fit);
 
-    /// <summary>The seats a new gang flies: each starting plane that can fly, in its starting wear.
-    /// Its guns load slug and its pylons nothing, since a new hold has no rockets (decision 36).</summary>
+    /// <summary>The seats a new gang flies: each starting plane that can fly, in its starting wear,
+    /// under the captain and the default pilots. Its guns load slug and its pylons
+    /// nothing, since a new hold has no rockets (decision 36).</summary>
     public static IReadOnlyList<CareerSeatSpec> FreshGangSeats(StockLoadouts? stock)
     {
         var tunes = CareerTunes.Default;
@@ -175,8 +176,12 @@ public sealed class CareerDirector
             noRockets.SetPylon(pylon, LoadoutChoice.None);
         }
 
-        return gang.Planes.Select((plane, i) => (plane, i)).Where(p => p.plane.CanFly)
-            .Select(p => SeatOf(p.plane, p.i, noRockets)).ToList();
+        var fit = gang.Planes.Select((plane, i) => (plane, i)).Where(p => SortieOrder.Offered(p.plane)).ToList();
+        var fliers = SortieOrder.DefaultPilots(gang, fit.Skip(1).Select(p => p.i).ToList()).Prepend(gang.Captain.Id).ToList();
+        return fit.Select((p, seat) => SeatOf(p.plane, p.i, noRockets) with
+        {
+            Pilot = gang.Crew.FirstOrDefault(c => c.Id == fliers[seat]) is { } flier ? SortieOrder.PilotOf(flier) : null,
+        }).ToList();
     }
 
     /// <summary>A <c>--career-seed=</c> launch seated in <see cref="FreshGangSeats"/>, the captain in
@@ -872,6 +877,7 @@ public sealed class CareerDirector
             return new PlaneReport
             {
                 Plane = Seat.Plane,
+                Pilot = Seat.Pilot?.Id,
                 ZoneDamage = zones,
                 PartsHit = Broken & ~Carried,
                 Crashed = Crashed,

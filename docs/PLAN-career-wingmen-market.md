@@ -169,7 +169,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 11. ☐ Pilot skills into the AI, and Gunslinger
 12. ☑ The bail-out fact and a record per enemy down
 13. ☐ The four flight orders
-14. ☐ Seating pilots on the flight check
+14. ☑ Seating pilots on the flight check
 15. ☐ The worst-case smoke suite
 
 ### Wave C, the market
@@ -520,7 +520,50 @@ escort, ranking, rocket wait); the delay curve.>
 **⚠ Traps.** Y is respawn, used only when crashed; the order layer must not fire while crashed.
 Never drive the keyboard or mouse in a check. <TODO>
 
-## B14 ☐ Seating pilots on the flight check
+## B14 ☑ Seating pilots on the flight check
+
+**Landed.** `SeatPick` names a wingman seat's pilot by crew id (`Pilot`); seat 0 always seats the
+captain. `SortieOrder.Create` refuses a wingman seat with no pilot, a member who is not a fit pilot,
+an id off the crew and one pilot in two seats, and gives each `SeatOrder` its flier as a
+`Spec.CareerPilotSpec` (crew id, the four skills in `PilotSkill` order, the `PilotTraits` bits;
+`SortieOrder.PilotOf`), the captain's with skills all 0. `CareerDirector.SortieOf` copies it onto
+`CareerSeatSpec.Pilot`, which is all the flight knows of its fliers; `GangPlane.Report` writes the
+id back as `PlaneReport.Pilot`. `CareerState.CompleteSortie` calls `AwardExperience` once with every
+report's pilot after the planes' damage and wrecks, then keeps the pairing as `LastPairing`, keyed by
+the plane's build name. The save writes it as the optional `crew.pairing`, dropping a plane no
+longer in the gang. `SortieOrder.DefaultPilots` seats each wingman plane with its last pilot while
+fit, then the best remaining fit pilots by skill sum, null once none are left.
+`SortieOrder.Offered(plane)` is the one test of which planes the flight check offers (the draft,
+`ChangePlane`, the CHANGE PLANE row, `FreshGangSeats` and the order's refusal all use it).
+`CareerSortieDraft` opens with the captain and those defaults, keeps each seat's pilot through
+CHANGE PLANE, and leaves a pilotless wingman seat out of the order. The flight check has a pilot
+field per wingman seat: no pilot, then every crew pilot with the four skills, a hurt or already
+seated one greyed; its detail lists the seated pilot's skills and traits. A `--career-seed=` launch
+seats the captain and the fresh gang's default pilot too.
+
+Wiring for later items:
+- B11 reads the pilot in `CareerDirector.BuildWingmen` from `seat.Pilot` (`seat = Seats[i + 1]`, a
+  `CareerSeatSpec`): `Skills[(int)PilotSkill.Gunnery]` and the rest, `Traits` as `PilotTraits`
+  bits. It is null only for a seat built without a flier, which no current launch makes.
+- A4's injury roll goes in `CareerState.CompleteSortie` right after `AwardExperience(result,
+  pilotByPlane)` and before `LastPairing` is set and the days pass. `pilotByPlane` (plane index to
+  crew id) and each report's `Pilot`, `Crashed` and `Bailed` are what it reads.
+
+**Verified.** <pending orchestrator run>
+
+**Known limits.**
+- No new tune. The pilot field stands at a hand-placed spot (x 554, y 350, width 206) in the
+  objectives' column: the original's flight check authors no pilot widget.
+- The page still draws two seats (phase 1's `PageSeats`), so one wingman picks a pilot.
+- The default keeps the planes phase 1 picked (the first fit planes) and seats pilots on them; it
+  does not move the captain back to the plane they last flew.
+- Plane build names are unique on this branch (`Starter` numbers them); if two planes ever share a
+  name, the later report's pilot wins the pairing.
+- The store wrote a captain's sorties and kills nowhere (only a pilot's), so `AwardExperience`'s
+  captain credit was lost on load; the captain and pilots now both write them.
+- A failed wingman spawn files no report, so its pilot is neither credited nor paired.
+
+**Original approach (kept for reference).**
 
 **Goal.** The captain flies seat 1; each wingman seat picks a pilot and a plane, defaulting to the
 fittest pilots in the last pairing; injured pilots cannot be seated and a seat with no pilot stays

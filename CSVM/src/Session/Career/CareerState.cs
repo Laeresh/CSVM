@@ -62,6 +62,11 @@ public sealed class CareerState
     /// <summary>The contract accepted and not yet flown, or null.</summary>
     public Contract? ActiveContract { get; private set; }
 
+    /// <summary>Who flew which plane on the last applied sortie, the captain's included: the plane's
+    /// build name to the crew id. Keyed by name, which stays put when an earlier plane leaves the
+    /// gang; the flight check seats its default pilots from it.</summary>
+    public IReadOnlyDictionary<string, int> LastPairing { get; private set; } = new Dictionary<string, int>();
+
     /// <summary>The week number, which keys the shelf's stock.</summary>
     public int Week => Day / CareerTunes.DaysPerWeek;
 
@@ -431,12 +436,11 @@ public sealed class CareerState
         return true;
     }
 
-    /// <summary>
-    /// Applies a flown sortie to the career and closes the active contract. A met primary pays the
-    /// fee plus the tunes' bonus per secondary; an unmet one pays nothing. Each plane takes its damage
-    /// and kills, and a crashed plane comes back a wreck: every zone emptied, engine and guns damaged.
-    /// Fired stock leaves the hold, and the sortie takes the tunes' days.
-    /// </summary>
+    /// <summary>Applies a flown sortie to the career and closes the active contract. A met primary pays
+    /// the fee plus the tunes' bonus per secondary; an unmet one pays nothing. Each plane takes its
+    /// damage and kills, and a crashed plane comes back a wreck: every zone emptied, engine and guns
+    /// damaged. Each plane's flier is credited (<see cref="AwardExperience"/>) and the pairing becomes
+    /// <see cref="LastPairing"/>. Fired stock leaves the hold, and the sortie takes the tunes' days.</summary>
     public SortieOutcome CompleteSortie(SortieResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
@@ -481,6 +485,16 @@ public sealed class CareerState
             }
         }
 
+        // The award comes before anything that may take a pilot off the crew, so their last sortie counts.
+        var pilotByPlane = result.Planes.Where(r => r.Pilot != null).ToDictionary(r => r.Plane, r => r.Pilot!.Value);
+        AwardExperience(result, pilotByPlane);
+        var pairing = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (plane, pilot) in pilotByPlane)
+        {
+            pairing[_planes[plane].Build.Name] = pilot;
+        }
+
+        LastPairing = pairing;
         ActiveContract = null;
         AdvanceDays(Tunes.SortieDays);
         return new SortieOutcome(fee, bonus, rounds, rockets, wrecked);
@@ -495,11 +509,12 @@ public sealed class CareerState
         return state;
     }
 
-    /// <summary>Restores a saved crew exactly; the store's seam.</summary>
-    internal void RestoreCrew(IEnumerable<CrewMember> crew, int nextId)
+    /// <summary>Restores a saved crew and its last pairing exactly; the store's seam.</summary>
+    internal void RestoreCrew(IEnumerable<CrewMember> crew, int nextId, IReadOnlyDictionary<string, int> pairing)
     {
         _crew.AddRange(crew);
         NextCrewId = nextId;
+        LastPairing = pairing;
     }
 
     /// <summary>Rolls the starting crew from the seed: the captain, one pilot per plane past the

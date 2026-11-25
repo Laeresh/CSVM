@@ -119,14 +119,14 @@ a page holds rows, detail text and its own refusals and nothing about pixels. Th
 [../org/campaign-board.md](../org/campaign-board.md) and [../org/debrief.md](../org/debrief.md); the scripts: [../formats/campaign-screens.md](../formats/campaign-screens.md).
 
 ## src/UI/Campaign/CareerSortiePages.cs
-A career contract's briefing, flight check and ammo selection: `ICampaignPage`s that
-`CampaignBoards.For` draws with the campaign chrome, over one `CareerSortieDraft` (the campaign's
-pages are bound to a profile). `CareerSortieDraft.Open` generates the `MissionSpec` from the
-chapter's mission readers and the land file, with no world. The briefing pins each mark through the
-pause screen's world window (`EscapeMap`) moved onto the whole sheet, the crop's corner at the origin
-(`CareerBriefingMapTests`); of the chapter's sheets it draws the one holding most marks. Ammo
-selection greys what `SortieOrder.Create` refuses. `CareerPage` is the plain base every career board
-page takes. Decisions and limits: [../PLAN-career-loop.md](../PLAN-career-loop.md) C23.
+A career contract's briefing, flight check and ammo selection: `ICampaignPage`s that `CampaignBoards.For` draws with the
+campaign chrome, over one `CareerSortieDraft` (the campaign's pages are bound to a profile). `CareerSortieDraft.Open`
+generates the `MissionSpec` from the chapter's mission readers and the land file, with no world. The briefing pins each mark
+through the pause screen's world window (`EscapeMap`) moved onto the whole sheet, the crop's corner at the origin
+(`CareerBriefingMapTests`); of the chapter's sheets it draws the one holding most marks. Ammo selection greys what
+`SortieOrder.Create` refuses. The draft seats the captain and `SortieOrder.DefaultPilots`; each wingman seat's pilot field (a
+`CampaignCombo` with no authored widget) offers no pilot or a fit pilot no other seat names, and a pilotless seat stays out
+of the order. `CareerPage` is the plain base of every career board page. Decisions: [../PLAN-career-loop.md](../PLAN-career-loop.md) C23.
 
 ## src/UI/Campaign/CareerDebriefPage.cs
 The career's debrief (decision 35) on the scrapbook spread a campaign mission ends on: the title and

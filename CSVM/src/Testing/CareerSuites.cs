@@ -119,7 +119,8 @@ internal static class CareerSuites
         + "the captain at the spec's start and heading, every seat in its gang plane with its starting wear on the armour, "
         + "every specced enemy spawned with the reserve inert until its trigger, strike targets copied into the world with their "
         + "flak adopted, awake and on the enemy team; the strike's every enemy and target downed ends it with the primary met and "
-        + "a result carrying the captain's rounds fired and kill, which the career applies and saves once, "
+        + "a result carrying the captain's rounds fired and kill, which the career applies and saves once, crediting each seated "
+        + "flier the sortie and keeping who flew which plane, "
         + "the patrol's captain down ends it unmet with the captain crashed, and a pause-menu quit ends it unmet while Restart "
         + "stays offered; a carried damaged gun and engine leave guns that cannot fire and an engine with a lower top speed, "
         + "one wing breached mid-sortie silences only that wing's muzzles so a pair fires on from its other side, and every "
@@ -143,7 +144,8 @@ internal static class CareerSuites
         var state = feature.Current!;
         var contract = state.Board.Offers[0];
         feature.Accept(contract.Id);
-        var picks = state.Planes.Select((_, i) => SeatPick.Slug(i)).ToList();
+        var wingmen = SortieOrder.DefaultPilots(state, Enumerable.Range(1, state.Planes.Count - 1).ToList());
+        var picks = state.Planes.Select((_, i) => SeatPick.Slug(i) with { Pilot = i == 0 ? null : wingmen[i - 1] }).ToList();
         if (SortieOrder.Create(state, picks, _ => 0, out string? refusal) is not { } order)
         {
             ctx.Check(false, $"the fresh gang makes a flight check order: {refusal}");
@@ -166,6 +168,14 @@ internal static class CareerSuites
             c.Check(outcome is { Fee: > 0 } && saved is { ActiveContract: null } && saved.Planes[0].Kills == 1
                     && saved.Ledger.Entries.Any(e => e.Category == LedgerCategory.ContractFee && e.Cash == outcome.Paid),
                 $"the won result pays {outcome?.Paid} and lands on the save with the contract closed and the captain's kill");
+            var pairing = order.Seats.ToDictionary(s => state.Planes[s.Plane].Build.Name, s => s.Pilot.Id);
+            var flown = pairing.Values.Select(id => saved?.Crew.FirstOrDefault(m => m.Id == id)).ToList();
+            string reports = string.Join(", ", ending.Result.Planes.Select(r => $"plane {r.Plane}: crew {r.Pilot}"));
+            string credited = string.Join(", ", flown.Select(m => $"{m?.Id}: {m?.Sorties} sorties {m?.Kills} kills {m?.Experience} xp"));
+            c.Check(saved != null && pairing.Count == ending.Result.Planes.Count && saved.LastPairing.OrderBy(p => p.Key).SequenceEqual(pairing.OrderBy(p => p.Key))
+                    && flown.All(m => m is { Sorties: 1 }) && saved.Captain.Kills == 1
+                    && flown.Where(m => m is { IsPilot: true }).All(m => m!.Experience == saved.Tunes.ExperiencePerSortie + (m.Kills * saved.Tunes.ExperiencePerKill)),
+                $"every seated flier is credited the sortie through its report, the captain's kill counted, and the pairing is saved (reports {reports}; credited {credited})");
             c.Check(feature.CompleteSortie(contract, ending.Result) == null && store.Load(gang)?.Ledger.Cash == saved?.Ledger.Cash,
                 $"a second delivery of the same ending applies nothing");
         }, FromMenu);

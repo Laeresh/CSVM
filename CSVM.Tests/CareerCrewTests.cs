@@ -286,6 +286,42 @@ public class CareerCrewTests
     }
 
     [Fact]
+    public void CompleteSortie_CreditsEachReportsPilotAndKeepsThePairingThroughTheStore()
+    {
+        var state = NewCareer(3);
+        var (captain, pilot) = (state.Captain, state.Crew[1]);
+        state.Accept(state.Board.Offers[0].Id);
+        var result = new SortieResult
+        {
+            PrimaryMet = true,
+            Planes =
+            {
+                new PlaneReport { Plane = 1, Pilot = captain.Id, Kills = 1 },
+                new PlaneReport { Plane = 0, Pilot = pilot.Id, Kills = 2 },
+                new PlaneReport { Plane = 2 },
+            },
+        };
+
+        state.CompleteSortie(result);
+
+        Assert.Equal((1, 1, 0), (captain.Sorties, captain.Kills, captain.Experience));
+        Assert.Equal(state.Tunes.ExperiencePerSortie + (2 * state.Tunes.ExperiencePerKill), pilot.Experience);
+        Assert.Equal(new Dictionary<string, int> { ["Plane 1"] = captain.Id, ["Plane 0"] = pilot.Id }, state.LastPairing);
+        var loaded = CareerStore.Deserialize(CareerStore.Serialize(state))!;
+        Assert.Equal(state.LastPairing, loaded.LastPairing);
+        Assert.Equal((1, 1), (loaded.Captain.Sorties, loaded.Captain.Kills));
+
+        // A plane no longer in the gang drops its pairing from the save.
+        state.Planes[1].Build.Name = "Sold";
+        Assert.Equal(new Dictionary<string, int> { ["Plane 0"] = pilot.Id }, CareerStore.Deserialize(CareerStore.Serialize(state))!.LastPairing);
+
+        // A file written before the pairing pairs nobody.
+        var bare = System.Text.Json.Nodes.JsonNode.Parse(CareerStore.Serialize(state))!;
+        Assert.True(bare["crew"]!.AsObject().Remove("pairing"));
+        Assert.Empty(CareerStore.Deserialize(bare.ToJsonString())!.LastPairing);
+    }
+
+    [Fact]
     public void RaiseSkill_SpendsTheCurveAndRefusesTheCapAndTheShort()
     {
         var state = NewCareer(2);

@@ -158,7 +158,7 @@ public sealed class CareerStore
             else
             {
                 var crew = root.GetProperty("crew");
-                state.RestoreCrew(crew.GetProperty("members").EnumerateArray().Select(ReadMember), crew.GetProperty("nextId").GetInt32());
+                state.RestoreCrew(crew.GetProperty("members").EnumerateArray().Select(ReadMember), crew.GetProperty("nextId").GetInt32(), ReadPairing(crew));
             }
 
             var hold = root.GetProperty("hold");
@@ -355,6 +355,8 @@ public sealed class CareerStore
             {
                 w.WriteString("injury", m.Injury.ToString());
                 w.WriteNumber("injuryDays", m.InjuryDaysLeft);
+                w.WriteNumber("sorties", m.Sorties);
+                w.WriteNumber("kills", m.Kills);
             }
 
             if (m.IsPilot)
@@ -368,15 +370,39 @@ public sealed class CareerStore
                 w.WriteEndArray();
                 w.WriteNumber("experience", m.Experience);
                 w.WriteString("traits", m.Traits.ToString());
-                w.WriteNumber("sorties", m.Sorties);
-                w.WriteNumber("kills", m.Kills);
             }
 
             w.WriteEndObject();
         }
 
         w.WriteEndArray();
+        w.WriteStartArray("pairing");
+        // A pairing whose plane has left the gang is dropped.
+        foreach (var (plane, pilot) in state.LastPairing.Where(p => state.Planes.Any(q => q.Build.Name == p.Key)))
+        {
+            w.WriteStartObject();
+            w.WriteString("plane", plane);
+            w.WriteNumber("pilot", pilot);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
         w.WriteEndObject();
+    }
+
+    // The last pairing is optional: a crew written before it pairs nobody.
+    private static Dictionary<string, int> ReadPairing(JsonElement crew)
+    {
+        var pairing = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (crew.TryGetProperty("pairing", out var entries))
+        {
+            foreach (var p in entries.EnumerateArray())
+            {
+                pairing[p.GetProperty("plane").GetString() ?? string.Empty] = p.GetProperty("pilot").GetInt32();
+            }
+        }
+
+        return pairing;
     }
 
     private static CrewMember ReadMember(JsonElement m)

@@ -12,6 +12,9 @@ public sealed class PlaneReport
     /// <summary>The plane's index in <see cref="CareerState.Planes"/>.</summary>
     public required int Plane { get; init; }
 
+    /// <summary>The crew id of the plane's flier, from its seat; null where the seat named none.</summary>
+    public int? Pilot { get; init; }
+
     /// <summary>Armour units lost this sortie, per zone in <see cref="ArmourZone"/> order.</summary>
     public int[] ZoneDamage { get; init; } = new int[4];
 

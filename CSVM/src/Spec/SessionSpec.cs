@@ -133,14 +133,20 @@ public readonly record struct CareerSortieSpec(int Job, int Threat, ulong Seed, 
     IReadOnlyList<CareerSeatSpec>? Seats = null);
 
 /// <summary>One gang plane a career sortie seats, as the flight check hands it over. <c>Plane</c> is
-/// its index in the career's plane list, <c>Build</c> its hangar record. <c>ZoneDamage</c> holds the
-/// armour units each zone has lost, in <c>Session.Career.ArmourZone</c> order (nose, tail, left wing,
-/// right wing). <c>DamagedParts</c> holds <c>Session.Career.PlaneParts</c> bits. <c>Fit</c> is the
-/// ammunition and ordnance loaded from the hold, null for the build's own slug and stock rockets.
-/// Seat 0 is the captain's; the rest fly as AI wingmen, and <c>CareerDirector.SeatOf</c> builds
-/// one from a plane instance.</summary>
+/// its index in the career's plane list, <c>Build</c> its hangar record, <c>Pilot</c> its flier (null
+/// where none was named). <c>ZoneDamage</c> holds the armour units each zone has lost, in
+/// <c>Session.Career.ArmourZone</c> order (nose, tail, left wing, right wing). <c>DamagedParts</c>
+/// holds <c>Session.Career.PlaneParts</c> bits. <c>Fit</c> is the ammunition and ordnance loaded from
+/// the hold, null for the build's own slug and stock rockets. Seat 0 is the captain's; the rest fly as
+/// AI wingmen, and <c>CareerDirector.SeatOf</c> builds one from a plane instance.</summary>
 public sealed record CareerSeatSpec(int Plane, CustomPlaneDef Build, IReadOnlyList<int> ZoneDamage,
-    int DamagedParts, LoadoutChoice? Fit);
+    int DamagedParts, LoadoutChoice? Fit, CareerPilotSpec? Pilot = null);
+
+/// <summary>The crew member flying a career seat, as plain values. <c>Id</c> is their career crew id.
+/// <c>Skills</c> holds Gunnery, Airmanship, Nerve and Teamwork in <c>Session.Career.PilotSkill</c>
+/// order, each 0 to 9; the captain's are all 0. <c>Traits</c> holds <c>Session.Career.PilotTraits</c>
+/// bits.</summary>
+public sealed record CareerPilotSpec(int Id, IReadOnlyList<int> Skills, int Traits);
 
 /// <summary>
 /// One immutable value for everything the command line settles about a session: parsed once,

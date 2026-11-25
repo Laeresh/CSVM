@@ -498,7 +498,11 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 _host.Open(OriginalScreen.CareerContracts);
                 break;
             case OriginalScreen.CareerFlightCheck:
-                _host.Open(OriginalScreen.CareerBriefing);
+                if (!_check!.Back())
+                {
+                    _host.Open(OriginalScreen.CareerBriefing);
+                }
+
                 break;
             case OriginalScreen.CareerAmmo:
                 if (!_ammo!.Back())

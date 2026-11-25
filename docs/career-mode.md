@@ -62,7 +62,10 @@ wingman seat is filled either by an AI pilot from the gang's roster or by a co-o
 [Co-op](#co-op)), in any mix: solo with three AI, host plus one human and two AI, up to four
 humans. The cap holds for every job type, base defence included, and is what the opposition budget,
 the AI and the frame budget are sized against. The gang can own more pilots and planes than four;
-the flight check chooses which four go up.
+the flight check chooses which four go up. The captain always flies seat 1. Each wingman seat names
+a plane and a pilot; only a fit pilot can be seated, each in one seat, and a seat with no pilot stays
+empty, its plane at home. The check opens on the pilots who last flew each plane while they are fit,
+then the best remaining fit pilots by the sum of their skills.
 
 ### Wingman orders
 

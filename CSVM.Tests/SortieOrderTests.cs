@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Session.Career;
@@ -5,19 +6,16 @@ using Xunit;
 
 namespace CSVM.Tests;
 
-/// <summary>The career's flight check order: fit planes only and slug free. Specialist rounds and
+/// <summary>The career's flight check order: fit planes and pilots only, and slug free. Specialist rounds and
 /// rockets load only as full loads the hold covers (decisions 19, 28 and 36).</summary>
 public class SortieOrderTests
 {
-    // Every gun weapon a cluster of 200, every rocket a rack of 4: a single mount carries 100.
-    private static int Cluster(string weapon) => weapon == "wep_06" || weapon == "wep_09" ? 4 : weapon.StartsWith("wep_") ? 200 : 0;
-
     [Fact]
     public void SlugIsFreeAndLoadsFullFromAnEmptyHold()
     {
         var career = Career();
 
-        var order = SortieOrder.Create(career, new[] { SeatPick.Slug(0), SeatPick.Slug(1) }, Cluster, out string? refusal);
+        var order = SortieOrder.Create(career, Crewed(career, SeatPick.Slug(0), SeatPick.Slug(1)), Cluster, out string? refusal);
 
         Assert.Null(refusal);
         Assert.Equal(1, order!.Wingmen);
@@ -50,8 +48,8 @@ public class SortieOrderTests
         var ap = new AmmoLine(2, AmmoKind.ArmourPiercing);
         career.Hold.AddRounds(ap, 150);
 
-        Assert.Null(SortieOrder.Create(career, new[] { Pick(0, AmmoKind.ArmourPiercing), Pick(1, AmmoKind.ArmourPiercing) }, Cluster, out _));
-        var order = SortieOrder.Create(career, new[] { Pick(0, AmmoKind.ArmourPiercing), SeatPick.Slug(1) }, Cluster, out _);
+        Assert.Null(SortieOrder.Create(career, Crewed(career, Pick(0, AmmoKind.ArmourPiercing), Pick(1, AmmoKind.ArmourPiercing)), Cluster, out _));
+        var order = SortieOrder.Create(career, Crewed(career, Pick(0, AmmoKind.ArmourPiercing), SeatPick.Slug(1)), Cluster, out _);
         Assert.NotNull(order);
         int claimed = order!.Seats.SelectMany(s => s.Guns).OfType<GunLoad>().Where(g => g.Line == ap).Sum(g => g.Rounds);
         Assert.True(claimed <= career.Hold.RoundsOf(ap));
@@ -80,11 +78,11 @@ public class SortieOrderTests
         var career = Career(Warhawk("A"), Warhawk("B"), Warhawk("C"), Warhawk("D"), Warhawk("E"));
         career.Planes[1].DamagedParts = PlaneParts.Engine;
 
-        Assert.Null(SortieOrder.Create(career, new[] { SeatPick.Slug(0), SeatPick.Slug(1) }, Cluster, out string? grounded));
+        Assert.Null(SortieOrder.Create(career, Crewed(career, SeatPick.Slug(0), SeatPick.Slug(1)), Cluster, out string? grounded));
         Assert.Contains("grounded", grounded);
-        Assert.Null(SortieOrder.Create(career, new[] { SeatPick.Slug(0), SeatPick.Slug(0) }, Cluster, out _));
-        Assert.Null(SortieOrder.Create(career, Enumerable.Range(0, 5).Select(SeatPick.Slug).ToList(), Cluster, out _));
-        Assert.NotNull(SortieOrder.Create(career, new[] { 0, 2, 3, 4 }.Select(SeatPick.Slug).ToList(), Cluster, out _));
+        Assert.Null(SortieOrder.Create(career, Crewed(career, SeatPick.Slug(0), SeatPick.Slug(0)), Cluster, out _));
+        Assert.Null(SortieOrder.Create(career, Crewed(career, Enumerable.Range(0, 5).Select(SeatPick.Slug).ToArray()), Cluster, out _));
+        Assert.NotNull(SortieOrder.Create(career, Crewed(career, new[] { 0, 2, 3, 4 }.Select(SeatPick.Slug).ToArray()), Cluster, out _));
 
         career.AbandonContract();
         Assert.Null(SortieOrder.Create(career, new[] { SeatPick.Slug(0) }, Cluster, out _));
@@ -115,6 +113,69 @@ public class SortieOrderTests
 
         Assert.Null(SortieOrder.Create(career, new[] { Pick(0, AmmoKind.Magnesium) }, _ => 0, out _));
         Assert.NotNull(SortieOrder.Create(career, new[] { SeatPick.Slug(0) }, _ => 0, out _));
+    }
+
+    [Fact]
+    public void EachWingmanSeatNeedsADistinctFitPilotAndTheOrderCarriesTheirSkills()
+    {
+        var career = Career(Warhawk("A"), Warhawk("B"), Warhawk("C"));
+        var (first, second) = (career.Crew[1], career.Crew[2]);
+        first.Traits = PilotTraits.Hothead;
+        var mechanic = career.Crew.First(c => c.IsGroundCrew);
+        SeatPick Flown(int plane, int? pilot) => SeatPick.Slug(plane) with { Pilot = pilot };
+
+        Assert.Equal("A wingman seat has no pilot", Refusal(career, Flown(0, null), Flown(1, null)));
+        Assert.Equal("Two seats name one pilot", Refusal(career, Flown(0, null), Flown(1, first.Id), Flown(2, first.Id)));
+        Assert.Equal(mechanic.Name + " cannot fly", Refusal(career, Flown(0, null), Flown(1, mechanic.Id)));
+        Assert.Equal("A seat names no one on the crew", Refusal(career, Flown(0, null), Flown(1, 99)));
+        second.Injury = InjuryState.Wounded;
+        Assert.Equal(second.Name + " cannot fly", Refusal(career, Flown(0, null), Flown(1, second.Id)));
+
+        // Seat 0 is the captain's whatever it names.
+        var order = SortieOrder.Create(career, new[] { Flown(2, first.Id), Flown(0, first.Id) }, Cluster, out _)!;
+        Assert.Equal(career.Captain.Id, order.Seats[0].Pilot.Id);
+        Assert.Equal(new[] { 0, 0, 0, 0 }, order.Seats[0].Pilot.Skills);
+        Assert.Equal(first.Id, order.Seats[1].Pilot.Id);
+        Assert.Equal(Enum.GetValues<PilotSkill>().Select(s => first[s]), order.Seats[1].Pilot.Skills);
+        Assert.Equal((int)PilotTraits.Hothead, order.Seats[1].Pilot.Traits);
+        Assert.Same(order.Seats[1].Pilot, CareerDirector.SortieOf(order, career).Seats![1].Pilot);
+    }
+
+    [Fact]
+    public void DefaultPilotsKeepTheLastPairingThenTakeTheBestRemaining()
+    {
+        var career = Career(Warhawk("A"), Warhawk("B"), Warhawk("C"), Warhawk("D"));
+        var pilots = career.Crew.Where(c => c.IsPilot).ToList();
+        pilots[0][PilotSkill.Gunnery] = 9;
+        pilots[2][PilotSkill.Nerve] = 0;
+
+        // A first sortie: best skill sum first, the weakest last.
+        Assert.Equal(new int?[] { pilots[0].Id, pilots[1].Id, pilots[2].Id }, SortieOrder.DefaultPilots(career, new[] { 1, 2, 3 }));
+
+        // Plane 3 keeps its last pilot; plane 1's is hurt, so the best remaining fit pilot takes it.
+        career.CompleteSortie(new SortieResult
+        {
+            PrimaryMet = true,
+            Planes = { new PlaneReport { Plane = 1, Pilot = pilots[0].Id }, new PlaneReport { Plane = 3, Pilot = pilots[2].Id } },
+        });
+        pilots[0].Injury = InjuryState.Wounded;
+        Assert.Equal(new int?[] { pilots[1].Id, null, pilots[2].Id }, SortieOrder.DefaultPilots(career, new[] { 1, 2, 3 }));
+    }
+
+    private static string? Refusal(CareerState career, params SeatPick[] picks)
+    {
+        Assert.Null(SortieOrder.Create(career, picks, Cluster, out string? refusal));
+        return refusal;
+    }
+
+    // Every gun weapon a cluster of 200, every rocket a rack of 4: a single mount carries 100.
+    private static int Cluster(string weapon) => weapon == "wep_06" || weapon == "wep_09" ? 4 : weapon.StartsWith("wep_") ? 200 : 0;
+
+    // The picks with each wingman seat flown by the crew's pilots in turn.
+    private static SeatPick[] Crewed(CareerState career, params SeatPick[] picks)
+    {
+        var pilots = career.Crew.Where(c => c.IsPilot).Select(c => c.Id).ToList();
+        return picks.Select((p, seat) => seat == 0 ? p : p with { Pilot = pilots[seat - 1] }).ToArray();
     }
 
     private static SeatPick Pick(int plane, AmmoKind first) =>

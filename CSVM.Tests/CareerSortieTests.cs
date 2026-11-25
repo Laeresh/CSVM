@@ -48,6 +48,11 @@ public class CareerSortieTests
         // Decision 36: slug in every gun, and no rockets, since a new hold has none.
         Assert.All(seats, s => Assert.Null(s.Fit!.GunAmmoFor(1)));
         Assert.All(seats, s => Assert.Equal(LoadoutChoice.None, s.Fit!.PylonFor(1)));
+
+        // The captain flies seat 0 with no skills; the starting pilot flies the wingman's with theirs.
+        Assert.Equal(new[] { 0, 1 }, seats.Select(s => s.Pilot!.Id).ToArray());
+        Assert.All(seats[0].Pilot!.Skills, s => Assert.Equal(0, s));
+        Assert.All(seats[1].Pilot!.Skills, s => Assert.InRange(s, CareerTunes.Default.StartingSkill.Min, CareerTunes.Default.StartingSkill.Max));
     }
 
     [Fact]

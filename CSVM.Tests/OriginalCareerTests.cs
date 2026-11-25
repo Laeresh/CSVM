@@ -138,10 +138,40 @@ public class OriginalCareerTests
         Assert.Equal(exit.Order.Seats.Select(s => s.Plane), seats.Select(s => s.Plane));
         Assert.All(seats, s => Assert.Same(state.Planes[s.Plane].Build, s.Build));
         Assert.All(seats, s => Assert.Equal(Enum.GetValues<ArmourZone>().Select(state.Planes[s.Plane].ZoneDamage), s.ZoneDamage));
+        Assert.Equal(new[] { state.Captain.Id, state.Crew.Single(c => c.IsPilot).Id }, seats.Select(s => s.Pilot!.Id));
         Assert.Equal(1, CareerDirector.SortieOf(exit.Order, state).Wingmen);
         Assert.Same(state.Planes[1].Build, exit.Seats[0].Custom);
         Assert.NotNull(exit.Seats[0].Fit!.GunAmmoFor(1));
         Assert.Equal(exit.Order.Seats[0].Fit().GunAmmoFor(1), exit.Seats[0].Fit!.GunAmmoFor(1));
+    }
+
+    [Fact]
+    public void TheFlightCheck_SeatsAFitPilotPerWingmanAndAnEmptySeatStaysHome()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        var pilot = state.Crew.Single(c => c.IsPilot);
+        var hurt = state.Enlist(new CrewMember("Hurt Hank", CrewRole.Pilot) { Injury = InjuryState.Wounded, InjuryDaysLeft = 3 });
+        Press(shell, OriginalCareerScreen.ContractsKey);
+        Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
+        Press(shell, OriginalCareerScreen.FlyKey);
+        Press(shell, nameof(UI.Boards.BoardButton.GoToFlightCheck));
+
+        // The starting pilot sits the wingman seat; the hurt one is offered greyed.
+        Assert.Equal(new int?[] { state.Captain.Id, pilot.Id }, shell.Career!.Sortie!.Picks.Select(p => p.Pilot));
+        var field = shell.Rows.Single(r => r.Kind == OriginalRowKind.Dropdown);
+        Assert.StartsWith(pilot.Name, field.Label, StringComparison.Ordinal);
+        Press(shell, field.Key);
+        var entries = shell.Rows.Where(r => r.Key.StartsWith("ENTRY:", StringComparison.Ordinal)).ToList();
+        Assert.Equal(new[] { true, true, false }, entries.Select(e => e.Enabled));
+        Assert.StartsWith(hurt.Name, entries[2].Label, StringComparison.Ordinal);
+
+        // No pilot: the wingman's plane stays home and the captain flies alone.
+        Press(shell, entries[0].Key);
+        Assert.Null(shell.Career.Sortie.Picks[1].Pilot);
+        var exit = Assert.IsType<CareerSortieExit>(PressFor(shell, nameof(UI.Boards.BoardButton.FlyMission)));
+        Assert.Equal(0, exit.Wingmen);
+        Assert.Equal(state.Captain.Id, Assert.Single(exit.Order!.Seats).Pilot.Id);
     }
 
     [Fact]
