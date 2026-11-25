@@ -146,14 +146,14 @@ public class CareerTests
 
         // Every gun carries slug without limit, so the port neither stocks nor sells it.
         Assert.Equal(0, state.Shelf.LotsOf(slug));
-        Assert.False(state.Shelf.BuyRounds(slug, 1, state.Day, state.Hold, state.Ledger, state.Tunes));
+        Assert.False(state.BuyRounds(slug, 1));
         Assert.Equal(0, state.Hold.RoundsOf(slug));
         Assert.Equal(6000, state.Ledger.Cash);
 
         var (line, rounds) = state.Shelf.SpecialistStock.First();
         int lots = rounds / PortShelf.RoundsPerLot;
-        Assert.False(state.Shelf.BuyRounds(line, lots + 1, state.Day, state.Hold, state.Ledger, state.Tunes));
-        Assert.True(state.Shelf.BuyRounds(line, lots, state.Day, state.Hold, state.Ledger, state.Tunes));
+        Assert.False(state.BuyRounds(line, lots + 1));
+        Assert.True(state.BuyRounds(line, lots));
         Assert.Equal(0, state.Shelf.LotsOf(line));
     }
 
@@ -162,7 +162,7 @@ public class CareerTests
     {
         var state = CareerState.New("Poor", Seed, new[] { Warhawk() }, new CareerTunes { StartingCash = 10 });
         var line = state.Shelf.SpecialistStock.First().Key;
-        Assert.False(state.Shelf.BuyRounds(line, 1, 0, state.Hold, state.Ledger, state.Tunes));
+        Assert.False(state.BuyRounds(line, 1));
         Assert.Equal(10, state.Ledger.Cash);
         Assert.Equal(0, state.Hold.RoundsOf(line));
     }

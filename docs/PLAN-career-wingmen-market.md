@@ -174,7 +174,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, the market
 
-21. ☐ Guns, engines and airframes in the hold and on the shelf, and selling
+21. ☑ Guns, engines and airframes in the hold and on the shelf, and selling
 22. ☐ The hangar's career mode and the paint actions
 23. ☐ The salvage pool, the picks and the salvage page
 
@@ -556,7 +556,56 @@ frame-budget sentence from the roadmap in `career-mode.md`.
 
 # Wave C, the market
 
-## C21 ☐ Guns, engines and airframes in the hold and on the shelf, and selling
+## C21 ☑ Guns, engines and airframes in the hold and on the shelf, and selling
+
+**Landed.** `Hold` counts loose guns by calibre row (`GunStock(Calibre, Damaged)`, one count a
+barrel; `Hold.AddGun(GunChoice, damaged)` puts a twin mount in as two) and loose engines
+(`EngineStock(Size, Id, Damaged)`). The calibre row is `GunChoice.Calibre`'s and `EnemyDown.Guns`'.
+An engine carries a size beside its `CustomPlaneDef.Engine` id because the catalogue prices an
+engine by its airframe's engine base, which takes three values (850, 1700 and 2550): an engine of
+one size fits only airframes of that size (`EngineStock.Of(airframe, id)`, `Fits(airframe)`), and
+its `CataloguePrice` equals `HangarEconomy.EngineLine` on every airframe it fits. A damaged part
+counts apart from a whole one. The shelf (`PortShelf.RestockMarket`, called by every restock, on a
+dice stream of its own so the ammunition stock rolls as before) offers `MarketAirframes` bare
+airframes, each drawn with weight `20 - Availability` (the catalogue's value is the original's
+campaign-progress threshold, so a low one is common), up to `MaxMarketGuns` guns per calibre and
+`MarketEngines` engines of a random size and id. The shelf holds stock only. `CareerState` buys and
+sells: `BuyRounds`, `BuyRockets` (moved off the shelf), `BuyAirframe`, `BuyGuns`, `BuyEngine`,
+`SellRounds`, `SellRockets`, `SellGuns`, `SellEngine` and `SellPlane`, every price through
+`BuyPrice(catalogue)` (the catalogue price) or `SellPrice(catalogue, damaged)` (`SellRate`, times
+`DamagedSellShare` when damaged). Slug is never sold. A bought airframe joins the planes as
+`CareerState.Bare`: engine id 6 (`CustomPlaneDef.EngineNone`, the record's own no-engine value), no
+guns, armour or hardpoints, the default paint every starter wears, named for its type and the lowest
+free number. `PlaneInstance.CanFly` is false without an engine; `Wreck` marks no engine a bare plane
+lacks. `SellPlane` puts the plane's engine and guns in the hold (damaged ones as damaged), then sells
+`PlaneInstance.BareValue` (airframe, hardpoints and the armour units still held) at the sell rate; it
+is refused when no other plane can fly (`CanSellPlane`). The ledger gains `Market` and `Sale`.
+`CareerFeature` has a saving entry point for each, and `AirframeLabel`. The save writes `hold.guns`,
+`hold.engines`, `shelf.airframes`, `shelf.guns` and `shelf.engines` as optional fields: a file without
+them holds no parts and rolls the week's market from its seed. The port page has a page plaque that
+steps through the ammunition shelf, the market and the sale page; one press buys or sells one. The
+hangar page's hold lists the loose guns and engines.
+
+**Verified.** <pending orchestrator run>
+
+**Known limits.**
+- Tunes: `MarketAirframes` 3, `MaxMarketGuns` 4, `MarketEngines` 4, `SellRate` 0.4,
+  `DamagedSellShare` 0.5.
+- A gun's catalogue price is the gun table's wing column for one barrel. A turret slot's dearer
+  column also prices the mount; C22 decides whether fitting a hold gun into a turret charges the
+  difference.
+- The airframe weight inverts a progress threshold into a rarity; the original never offered planes
+  at random. A week can offer two of one airframe.
+- A plane's sale keeps no zone damage value: lost armour units sell for nothing, the airframe sells
+  whole whatever its wear.
+- Selling a plane shifts the later planes' indices down by one. Nothing holds a plane index across a
+  port visit today; B14's "last pairing" default must not keep one across a sale.
+- Nothing guards a sale while a contract is taken: FLY opens a fresh draft, so a plane sold before
+  it is simply not offered.
+- The market's lines are capped at 25 on the page (16 left, 9 right); a hold with more stock lists the
+  first 25.
+
+**Original approach (kept for reference).**
 
 **Goal.** The hold counts guns by calibre and engines; bare airframes join the hangar as planes.
 The weekly shelf offers airframes by availability, guns and engines at catalogue prices. Planes,

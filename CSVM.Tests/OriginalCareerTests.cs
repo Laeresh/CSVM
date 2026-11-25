@@ -232,6 +232,37 @@ public class OriginalCareerTests
     }
 
     [Fact]
+    public void ThePortsMarket_SellsAnAirframeAndItsSalePageSellsAPlane()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        Press(shell, OriginalCareerScreen.PortKey);
+        Assert.Equal("MARKET", Row(shell, OriginalCareerScreen.PortPageKey).Label);
+
+        Press(shell, OriginalCareerScreen.PortPageKey);
+        var trade = shell.Rows.Where(r => r.Key.StartsWith(OriginalCareerScreen.TradeRowPrefix, StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(trade);
+        Assert.Contains(shell.Compose().Lines, l => l.Text == "THE MARKET");
+        var buy = trade.First(r => r.Label.Contains(" airframe  ", StringComparison.Ordinal) && r.Enabled);
+        Press(shell, buy.Key);
+        Assert.Equal(3, state.Planes.Count);
+        Assert.False(state.Planes[2].CanFly);
+
+        // The sale page: a starter sells, the last plane that flies does not.
+        Press(shell, OriginalCareerScreen.PortPageKey);
+        Assert.Equal("AMMUNITION", Row(shell, OriginalCareerScreen.PortPageKey).Label);
+        int cash = state.Ledger.Cash;
+        int price = state.PlaneSalePrice(1);
+        Press(shell, OriginalCareerScreen.TradeRowPrefix + "1");
+        Assert.Equal(2, state.Planes.Count);
+        Assert.Equal(cash + price, state.Ledger.Cash);
+        Assert.False(Row(shell, OriginalCareerScreen.TradeRowPrefix + "0").Enabled);
+
+        Press(shell, OriginalCareerScreen.PortPageKey);
+        Assert.Contains(shell.Rows, r => r.Key.StartsWith(OriginalCareerScreen.ShelfRowPrefix, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Scuttling_AsksFirstAndDeletesTheGang()
     {
         var shell = Bridge(out var career);

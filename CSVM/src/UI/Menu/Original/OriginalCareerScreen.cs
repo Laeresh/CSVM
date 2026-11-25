@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using CSVM.Flight.Hangar;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
 using CSVM.UI.Campaign;
@@ -35,6 +36,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public const string AbandonKey = "CC_ABANDON";
     public const string PlaneRowPrefix = "CH_PLANE_";
     public const string ShelfRowPrefix = "CS_SHELF_";
+    public const string TradeRowPrefix = "CS_TRADE_";
+    public const string PortPageKey = "CS_PAGE";
     public const string PageBackKey = "CP_BACK";
 
     /// <summary>The scrapbook page every career screen is drawn on.</summary>
@@ -73,6 +76,10 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     // The aid's gangs, the first the one its pages open.
     private static readonly string[] AidGangs = { "Sample Gang", "Second Gang" };
 
+    // The port's three pages, which its page plaque steps through, and the engine sizes' words.
+    private static readonly string[] PortPages = { "AMMUNITION", "MARKET", "SELL" };
+    private static readonly string[] EngineSizes = { "light", "medium", "heavy" };
+
     private readonly CareerFeature _career;
     private readonly IOriginalScreenHost _host;
     private readonly BoardArt? _plaque;
@@ -90,6 +97,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     // The new gang's name as typed so far.
     private string _draft = string.Empty;
+
+    // The port page showing, an index into PortPages.
+    private int _portPage;
 
     /// <summary>The career screens over <paramref name="career"/>, drawn with
     /// <paramref name="layout"/>'s paper plaque strip, calling back into <paramref name="host"/>.
@@ -309,6 +319,19 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case OriginalScreen.CareerLedger when state != null:
                 rows.Add(Plaque(PageBackKey, "BACK", 4));
                 break;
+            case OriginalScreen.CareerPort when state != null && _portPage > 0:
+                // The market's or the sale's lines, down the left page and on down the right.
+                var trade = TradeLines(state);
+                for (int i = 0; i < trade.Count; i++)
+                {
+                    bool left = i < ListedShelf;
+                    rows.Add(ListRow(TradeRowPrefix, i, trade[i].Text, left ? LeftX : RightX,
+                        BodyTop + LinePitch + ((left ? i : i - ListedShelf) * RowHeight), trade[i].Live));
+                }
+
+                rows.Add(Plaque(PortPageKey, PortPages[(_portPage + 1) % PortPages.Length], 3));
+                rows.Add(Plaque(PageBackKey, "BACK", 4));
+                break;
             case OriginalScreen.CareerPort when state != null:
                 // Rounds down the left page, rockets down the right, packed at the row height so four
                 // calibres' sixteen lines fit.
@@ -321,6 +344,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                         BodyTop + LinePitch + ((left ? i : i - rounds) * RowHeight), Price(state, shelf[i]) <= state.Ledger.Cash));
                 }
 
+                rows.Add(Plaque(PortPageKey, PortPages[1], 3));
                 rows.Add(Plaque(PageBackKey, "BACK", 4));
                 break;
         }
@@ -392,6 +416,17 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             return null;
         }
 
+        if (OriginalWidgets.Indexed(row.Key, TradeRowPrefix) is { } deal && _career.Current is { } trading)
+        {
+            var lines = TradeLines(trading);
+            if (deal < lines.Count)
+            {
+                lines[deal].Act();
+            }
+
+            return null;
+        }
+
         if (OriginalWidgets.Indexed(row.Key, PlaneRowPrefix) is { } plane)
         {
             _career.Repair(plane);
@@ -423,7 +458,11 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 _host.Open(OriginalScreen.CareerLedger);
                 break;
             case PortKey:
+                _portPage = 0;
                 _host.Open(OriginalScreen.CareerPort);
+                break;
+            case PortPageKey:
+                _portPage = (_portPage + 1) % PortPages.Length;
                 break;
             case WaitKey:
                 _career.Wait();
@@ -603,7 +642,15 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     }
 
     private static int Price(CareerState state, (AmmoLine? Rounds, string? Rocket) item) =>
-        item.Rounds is { } line ? PortShelf.LotPrice(line, state.Tunes) : state.Tunes.RocketPrice(item.Rocket!);
+        state.BuyPrice(item.Rounds is { } line ? PortShelf.LotPrice(line, state.Tunes) : state.Tunes.RocketPrice(item.Rocket!));
+
+    private static string GunName(GunStock guns) =>
+        string.Format(CultureInfo.InvariantCulture, ".{0} gun{1}", HangarEconomy.Calibre(guns.Calibre), guns.Damaged ? ", damaged" : string.Empty);
+
+    // An engine by its size, its tier among the three and the nitrous the upper three ids add.
+    private static string EngineName(EngineStock engine) => string.Format(
+        CultureInfo.InvariantCulture, "{0} engine {1}{2}{3}", EngineSizes.ElementAtOrDefault(engine.Size) ?? "?", (engine.Id % 3) + 1,
+        engine.Id >= 3 ? " nitrous" : string.Empty, engine.Damaged ? ", damaged" : string.Empty);
 
     private void ComposeRoster(BoardLayers layers)
     {
@@ -680,6 +727,15 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     private void ComposePort(CareerState state, BoardLayers layers)
     {
+        if (_portPage > 0)
+        {
+            Line(layers, _portPage == 1 ? "THE MARKET" : "SELL", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
+            Line(layers, _portPage == 1 ? "Bare airframes, guns by the barrel, engines." : string.Format(CultureInfo.InvariantCulture, "The port pays {0:P0} of the price, less when damaged.", state.Tunes.SellRate),
+                LeftX, BodyTop, SmallFont, BoardInk.Detail);
+            Line(layers, "Cash " + Money(state.Ledger.Cash), RightX, BodyTop, SmallFont, BoardInk.Detail);
+            return;
+        }
+
         Line(layers, "THE PORT", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
         Line(layers, "Gun rounds, by the hundred.", LeftX, BodyTop, SmallFont, BoardInk.Detail);
         Line(layers, "ROCKETS", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
@@ -694,6 +750,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         var stock = state.Hold.Rounds
             .Select(p => string.Format(CultureInfo.InvariantCulture, "{0} x {1}", p.Value, RoundsName(p.Key)))
             .Concat(state.Hold.Rockets.Select(p => string.Format(CultureInfo.InvariantCulture, "{0} x {1}", p.Value, _career.RocketLabel(p.Key))))
+            .Concat(state.Hold.Guns.Select(p => string.Format(CultureInfo.InvariantCulture, "{0} x {1}", p.Value, GunName(p.Key))))
+            .Concat(state.Hold.Engines.Select(p => string.Format(CultureInfo.InvariantCulture, "{0} x {1}", p.Value, EngineName(p.Key))))
             .DefaultIfEmpty("Empty. Every gun carries slug without limit.")
             .Take(ListedEntries)
             .ToList();
@@ -709,6 +767,65 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         return item.Rounds is { } line
             ? string.Format(CultureInfo.InvariantCulture, "{0}  {1}, {2} left", RoundsName(line), cost, state.Shelf.LotsOf(line))
             : string.Format(CultureInfo.InvariantCulture, "{0}  {1}, {2} left", _career.RocketLabel(item.Rocket!), cost, state.Shelf.RocketsOf(item.Rocket!));
+    }
+
+    // The market page's or the sale page's lines, each with what a press does. A buy is live when
+    // cash covers it; a sale always is, but a plane only while another can fly.
+    private List<(string Text, bool Live, Func<bool> Act)> TradeLines(CareerState state)
+    {
+        var lines = new List<(string Text, bool Live, Func<bool> Act)>();
+        string Left(int price, int count, string where) => string.Format(CultureInfo.InvariantCulture, "{0}, {1} {2}", Money(price), count, where);
+        if (_portPage == 1)
+        {
+            foreach (var (airframe, n) in state.Shelf.Airframes)
+            {
+                int price = state.BuyPrice(HangarEconomy.Airframes[airframe].Cost);
+                lines.Add((_career.AirframeLabel(airframe) + " airframe  " + Left(price, n, "left"), price <= state.Ledger.Cash, () => _career.BuyAirframe(airframe)));
+            }
+
+            foreach (var (calibre, n) in state.Shelf.Guns)
+            {
+                int price = state.BuyPrice(new GunStock(calibre).CataloguePrice);
+                lines.Add((GunName(new GunStock(calibre)) + "  " + Left(price, n, "left"), price <= state.Ledger.Cash, () => _career.BuyGuns(calibre, 1)));
+            }
+
+            foreach (var (engine, n) in state.Shelf.Engines)
+            {
+                int price = state.BuyPrice(engine.CataloguePrice);
+                lines.Add((EngineName(engine) + "  " + Left(price, n, "left"), price <= state.Ledger.Cash, () => _career.BuyEngine(engine)));
+            }
+        }
+        else
+        {
+            for (int i = 0; i < state.Planes.Count; i++)
+            {
+                int index = i;
+                lines.Add((state.Planes[i].Build.Name + "  " + Money(state.PlaneSalePrice(i)), state.CanSellPlane(i), () => _career.SellPlane(index)));
+            }
+
+            foreach (var (guns, n) in state.Hold.Guns)
+            {
+                lines.Add((GunName(guns) + "  " + Left(state.SellPrice(guns.CataloguePrice, guns.Damaged), n, "held"), true, () => _career.SellGuns(guns, 1)));
+            }
+
+            foreach (var (engine, n) in state.Hold.Engines)
+            {
+                lines.Add((EngineName(engine) + "  " + Left(state.SellPrice(engine.CataloguePrice, engine.Damaged), n, "held"), true, () => _career.SellEngine(engine)));
+            }
+
+            foreach (var (line, n) in state.Hold.Rounds.Where(p => p.Key.Kind != AmmoKind.Slug && p.Value >= PortShelf.RoundsPerLot))
+            {
+                string price = Left(state.SellPrice(PortShelf.LotPrice(line, state.Tunes)), n / PortShelf.RoundsPerLot, "lots held");
+                lines.Add((RoundsName(line) + "  " + price, true, () => _career.SellRounds(line, 1)));
+            }
+
+            foreach (var (rocket, n) in state.Hold.Rockets)
+            {
+                lines.Add((_career.RocketLabel(rocket) + "  " + Left(state.SellPrice(state.Tunes.RocketPrice(rocket)), n, "held"), true, () => _career.SellRockets(rocket, 1)));
+            }
+        }
+
+        return lines.Take(ListedShelf + ListedRockets).ToList();
     }
 
     private string RoundsName(AmmoLine line) =>
@@ -813,7 +930,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         }
 
         var captain = _sortie.State.Planes[order.Seats[0].Plane].Build;
-        var seat = new MenuSeatChoice(CSVM.Flight.Hangar.StockAirframes.Node(captain.Airframe), _captainPads(), order.Seats[0].Fit(), captain);
+        var seat = new MenuSeatChoice(StockAirframes.Node(captain.Airframe), _captainPads(), order.Seats[0].Fit(), captain);
         return new CareerSortieExit(order.Contract, order.Wingmen, new[] { seat }, order);
     }
 

@@ -702,6 +702,7 @@ contract. `New` takes the starting planes' builds from the caller, who makes eac
 from the tunes' starting airframes and the stock loadouts, and wears each zone by the tunes' share. It rolls the starting crew from the seed (`EnlistStartingCrew`): the captain, one pilot per plane past the captain's, and the tunes' ground crew.
 `Enlist` gives a member the next id, never reused; `Dismiss` (firing, free) never takes the captain; `Hire` enlists a candidate off `Recruits` at once and for nothing. `WageBill` sums the crew's wages, which the payday charges.
 `AwardExperience` credits a result to the members a plane-to-crew-id map names: sorties and kills for whoever flew, the tunes' experience per sortie and per kill for a pilot only, crashed or not. `RaiseSkill` spends a pilot's experience on one skill point at the tunes' cost for the current rating, up to 9. Nothing calls `AwardExperience` yet, since no sortie records which pilot flew which plane.
+The port's trade goes through it: `BuyRounds`, `BuyRockets`, `BuyAirframe` (a `Bare` plane with no engine and no guns joins the planes), `BuyGuns` and `BuyEngine` take shelf stock into the hold or the hangar, and `SellRounds`, `SellRockets`, `SellGuns`, `SellEngine` and `SellPlane` sell out of them. Every price passes `BuyPrice` or `SellPrice` (the tunes' `SellRate`, times `DamagedSellShare` for a damaged part); slug is never sold. `SellPlane` puts the plane's engine and guns in the hold, damaged ones as damaged, sells the airframe with its hardpoints and remaining armour, and is refused when no other plane could fly (`CanSellPlane`).
 Every operation that passes time goes through `AdvanceDays`, which refreshes the board daily and runs the payday weekly, which also restocks the shelf and the recruit pool. `CompleteSortie` applies a `SortieResult` and closes the contract; `Repair` lends a gang with no plane fit to fly what its cash cannot cover. Nothing in flight reads it. The design is [../career-mode.md](../career-mode.md); persisted
 by `CareerStore`.
 
@@ -713,7 +714,7 @@ writes version 2, which carries the crew (`crew.nextId`, `crew.members`); a memb
 role's fields, and every field past id, name and role reads as optional, so a later field needs no
 version bump. The recruit pool rerolls from the seed, so only its hired slots are written (optional
 `recruits.hired`). A version 1 file loads with the starting crew rolled from its seed and everything
-else as saved. A file of another version, or with any malformed part, reads as nothing.
+else as saved. The hold's loose guns and engines (`hold.guns`, `hold.engines`) and the market (`shelf.airframes`, `shelf.guns`, `shelf.engines`) are optional too: a file without them holds no parts and rolls the week's market from its seed. A file of another version, or with any malformed part, reads as nothing.
 
 ## src/Session/Career/CrewMember.cs
 One member of the gang's crew, by `CrewRole`: the captain (an injury state only, no skills, no
@@ -727,7 +728,7 @@ wage is fixed when they join, from `CareerTunes.WageFor`. `Roll` makes an unenli
 Every economy number the career uses, each a tune for playtesting: starting money and debt, the
 weekly upkeep, the pilot and ground crew wage bands (`WageFor`, linear in skill), the starting crew's
 skill band and ground crew, the recruit pool's size, pilot share, skill band and trait odds, experience per sortie and per kill and the skill point cost curve (`SkillPointCosts`), repair rates, the board's size, threat floor and fee bands, ammunition and rocket
-prices and shelf stock. Plane, gun, engine and armour prices are not here; they are
+prices and shelf stock, the market's weekly airframes, guns and engines, and the sell rate. Plane, gun, engine and armour prices are not here; they are
 `Flight/Hangar/HangarEconomy`'s decode. Starting values: [../career-mode.md](../career-mode.md),
 "Economy tunes".
 
@@ -745,18 +746,25 @@ adds the weekly interest and pays the instalment. Cash never goes below zero.
 One owned plane: a `CustomPlaneDef` build unchanged, the armour units each zone has lost, the
 damaged parts (four gun slots, the engine), and sorties and kills as flavour. A zone holds its
 build's presses times five units, and the two wings stay independent. `QuoteRepair` prices a full
-repair from the tunes and the hangar economy's part prices.
+repair from the tunes and the hangar economy's part prices. `CanFly` needs an engine fitted and
+working and every armoured zone holding, so a bare plane cannot fly. `BareValue` is what a sale
+prices: the airframe, its hardpoints and the armour it still holds.
 
 ## src/Session/Career/Hold.cs
 The zeppelin's hold: gun rounds per calibre and kind (`AmmoLine`, which `OfWeapon` reads off a gun's
-`wep_30` to `wep_73` id), rockets per `wep_*` id. A flight check loads from it and a debrief returns
-what was not fired. The ammunition vocabulary is
+`wep_30` to `wep_73` id), rockets per `wep_*` id, loose guns by calibre row (`GunStock`, one count
+a barrel, so `AddGun` puts a twin mount in as two) and loose engines (`EngineStock`: the engine id and
+one of the three engine sizes the airframes' engine bases price, so it fits only airframes of its
+size). A damaged gun or engine counts apart from a whole one. A flight check loads ammunition from
+it and a debrief returns what was not fired. The ammunition vocabulary is
 [../formats/loadouts.md](../formats/loadouts.md)'s.
 
 ## src/Session/Career/PortShelf.cs
-The port's ammunition shelf. Slug is never sold, since every gun carries it without limit; specialist rounds and rockets come from a
-stock rolled each week from the career's seed. Rounds sell in lots of a hundred; a purchase the
-shelf or the cash cannot cover changes nothing.
+The port's shelf. Slug is never sold, since every gun carries it without limit; specialist rounds and rockets come from a
+stock rolled each week from the career's seed, rounds in lots of a hundred. The market beside it
+(`RestockMarket`, on a dice stream of its own) rolls `MarketAirframes` bare airframes weighted by the
+inverse of the catalogue's availability threshold, up to `MaxMarketGuns` guns per calibre and
+`MarketEngines` engines. The shelf holds stock only; `CareerState` prices and pays.
 
 ## src/Session/Career/RecruitPool.cs
 The port's weekly recruit pool: `CareerTunes.RecruitPoolSize` candidates rolled from the career's

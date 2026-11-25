@@ -68,10 +68,24 @@ public sealed class CareerStore
             w.WriteStartObject("hold");
             WriteRounds(w, state.Hold.Rounds);
             WriteRockets(w, state.Hold.Rockets);
+            WriteGuns(w, state.Hold.Guns);
+            WriteEngines(w, state.Hold.Engines);
             w.WriteEndObject();
             w.WriteStartObject("shelf");
             WriteRounds(w, state.Shelf.SpecialistStock);
             WriteRockets(w, state.Shelf.RocketStock);
+            w.WriteStartArray("airframes");
+            foreach (var (airframe, n) in state.Shelf.Airframes)
+            {
+                w.WriteStartObject();
+                w.WriteNumber("airframe", airframe);
+                w.WriteNumber("count", n);
+                w.WriteEndObject();
+            }
+
+            w.WriteEndArray();
+            WriteGuns(w, state.Shelf.Guns.Select(p => KeyValuePair.Create(new GunStock(p.Key), p.Value)));
+            WriteEngines(w, state.Shelf.Engines);
             w.WriteEndObject();
             w.WriteStartObject("recruits");
             w.WriteStartArray("hired");
@@ -158,8 +172,31 @@ public sealed class CareerStore
                 state.Hold.AddRockets(id, n);
             }
 
+            // Loose guns and engines, and the market below, are optional: a file without them holds none.
+            foreach (var (guns, n) in ReadGuns(hold))
+            {
+                state.Hold.AddGuns(guns, n);
+            }
+
+            foreach (var (engine, n) in ReadEngines(hold))
+            {
+                state.Hold.AddEngines(engine, n);
+            }
+
             var shelf = root.GetProperty("shelf");
             state.Shelf.Restore(ReadRounds(shelf), ReadRockets(shelf));
+            if (shelf.TryGetProperty("airframes", out var airframes))
+            {
+                state.Shelf.RestoreMarket(
+                    airframes.EnumerateArray().Select(a => KeyValuePair.Create(a.GetProperty("airframe").GetInt32(), a.GetProperty("count").GetInt32())).ToList(),
+                    ReadGuns(shelf).Select(p => KeyValuePair.Create(p.Key.Calibre, p.Value)).ToList(),
+                    ReadEngines(shelf));
+            }
+            else
+            {
+                // A save from before the market rolls this week's market as the payday did.
+                state.Shelf.RestockMarket(state.Seed, state.Week, state.Tunes);
+            }
 
             // The pool rerolls from the seed and the saved day's week; only its hired slots are saved.
             if (root.TryGetProperty("recruits", out var recruits))
@@ -412,6 +449,53 @@ public sealed class CareerStore
         owner.GetProperty("rockets").EnumerateArray()
             .Select(r => new KeyValuePair<string, int>(r.GetProperty("id").GetString() ?? string.Empty, r.GetProperty("count").GetInt32()))
             .ToList();
+
+    private static void WriteGuns(Utf8JsonWriter w, IEnumerable<KeyValuePair<GunStock, int>> guns)
+    {
+        w.WriteStartArray("guns");
+        foreach (var (g, n) in guns)
+        {
+            w.WriteStartObject();
+            w.WriteNumber("calibre", g.Calibre);
+            w.WriteBoolean("damaged", g.Damaged);
+            w.WriteNumber("count", n);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+    }
+
+    private static List<KeyValuePair<GunStock, int>> ReadGuns(JsonElement owner) =>
+        owner.TryGetProperty("guns", out var guns)
+            ? guns.EnumerateArray()
+                .Select(g => KeyValuePair.Create(new GunStock(g.GetProperty("calibre").GetInt32(), g.GetProperty("damaged").GetBoolean()), g.GetProperty("count").GetInt32()))
+                .ToList()
+            : new();
+
+    private static void WriteEngines(Utf8JsonWriter w, IEnumerable<KeyValuePair<EngineStock, int>> engines)
+    {
+        w.WriteStartArray("engines");
+        foreach (var (e, n) in engines)
+        {
+            w.WriteStartObject();
+            w.WriteNumber("size", e.Size);
+            w.WriteNumber("id", e.Id);
+            w.WriteBoolean("damaged", e.Damaged);
+            w.WriteNumber("count", n);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+    }
+
+    private static List<KeyValuePair<EngineStock, int>> ReadEngines(JsonElement owner) =>
+        owner.TryGetProperty("engines", out var engines)
+            ? engines.EnumerateArray()
+                .Select(e => KeyValuePair.Create(
+                    new EngineStock(e.GetProperty("size").GetInt32(), e.GetProperty("id").GetInt32(), e.GetProperty("damaged").GetBoolean()),
+                    e.GetProperty("count").GetInt32()))
+                .ToList()
+            : new();
 
     private static void WriteContract(Utf8JsonWriter w, Contract c)
     {

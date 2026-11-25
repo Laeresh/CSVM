@@ -1857,19 +1857,19 @@ next.
 ## src/UI/Menu/CareerFeature.cs
 The career as a shared feature, engine-free: the saved gangs (`Careers`), the one open
 (`Current`), the name rule (`NameRefusal`), `Start`, `Open`, `Delete`, and every action a career
-screen offers (wait, accept, abandon, repair, buy rounds or rockets, hire a recruit, fire a crew member), each saved at once through
+screen offers (wait, accept, abandon, repair, buy rounds, rockets, airframes, guns or engines, sell any of them or a plane, hire a recruit, fire a crew member), each saved at once through
 `Session/Career/CareerStore`. `CompleteSortie` applies a flown sortie's result only while its contract
 is still active, which the apply closes, so a second delivery changes nothing; the feature outlives a
 flight. The career's own rules are `Session/Career/CareerState`'s. Starting
 planes (`CareerState.Starter`) take their stock guns and display name off the stock loadouts, which also name the
-ammunition and rockets the career shows (`AmmoLabel`, `RocketLabel`).
+ammunition, rockets and airframes the career shows (`AmmoLabel`, `RocketLabel`, `AirframeLabel`).
 
 ## src/UI/Menu/Original/OriginalCareerScreen.cs
 The career's screens in the Original presentation, remake-only and drawn on the scrapbook as
 `OriginalJoinBoard` is: the gang roster with its name box, the bridge (the career's hub), the
-contract board, the hangar's repairs with the hold, the port's shelf and the ledger, behind the
+contract board, the hangar's repairs with the hold, the port and the ledger, behind the
 CAREER door under the join board's, present only over a `CareerFeature`. FLY on a taken contract opens the sortie's three boards
 (`UI/Campaign/CareerSortiePages.cs`), whose last FLY MISSION leaves with a `CareerSortieExit`
 carrying the `SortieOrder`, the captain's seat flying its order's fit. A `CareerDebriefReturn` opens
 `ShowDebrief` (`UI/Campaign/CareerDebriefPage.cs`), whose CONTINUE lands on the bridge. `Pose`
-stands the `--menu=career[:page]` aid over a scratch store; `:debrief` applies a fixed strike result.
+stands the `--menu=career[:page]` aid over a scratch store; `:debrief` applies a fixed strike result. The port's page plaque steps through three pages: the ammunition shelf, the market (airframes, guns, engines) and the sale page (planes, then the hold's parts, rounds and rockets), one press buying or selling one.

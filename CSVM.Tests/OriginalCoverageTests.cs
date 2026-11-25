@@ -127,6 +127,8 @@ public class OriginalCoverageTests : IDisposable
             new[] { OriginalCareerScreen.PageBackKey, OriginalCareerScreen.BridgeBackKey }),
         new("career-port", OriginalScreen.CareerPort, Then(CareerBridge, OriginalCareerScreen.PortKey),
             new[] { OriginalCareerScreen.PageBackKey, OriginalCareerScreen.BridgeBackKey }),
+        new("career-market", OriginalScreen.CareerPort, Then(CareerBridge, OriginalCareerScreen.PortKey, OriginalCareerScreen.PortPageKey),
+            new[] { OriginalCareerScreen.PageBackKey, OriginalCareerScreen.BridgeBackKey }),
         new("career-briefing", OriginalScreen.CareerBriefing, CareerSortie,
             Then(new[] { nameof(BoardButton.ReturnToCabin) }, LeaveContracts)),
         new("career-flight-check", OriginalScreen.CareerFlightCheck, Then(CareerSortie, nameof(BoardButton.GoToFlightCheck)),

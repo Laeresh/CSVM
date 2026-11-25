@@ -115,6 +115,28 @@ public class CareerFeatureTests
     }
 
     [Fact]
+    public void BuyingAndSelling_SaveTheGangAndTheHold()
+    {
+        var (feature, store) = Feature();
+        feature.Start("Rusty Gulls");
+        int airframe = feature.Current!.Shelf.Airframes.Select(p => p.Key).MinBy(a => Flight.Hangar.HangarEconomy.Airframes[a].Cost);
+
+        Assert.True(feature.BuyAirframe(airframe));
+        var saved = store.Load("Rusty Gulls")!;
+        Assert.Equal(3, saved.Planes.Count);
+        Assert.False(saved.Planes[2].CanFly);
+
+        // Selling a starter puts its engine in the hold; the bare plane cannot fly, so the last flyer stays.
+        Assert.True(feature.SellPlane(1));
+        Assert.False(feature.SellPlane(0));
+        saved = store.Load("Rusty Gulls")!;
+        Assert.Equal(2, saved.Planes.Count);
+        var engine = Assert.Single(saved.Hold.Engines).Key;
+        Assert.True(feature.SellEngine(engine));
+        Assert.Empty(store.Load("Rusty Gulls")!.Hold.Engines);
+    }
+
+    [Fact]
     public void HireAndFire_SaveTheCrew()
     {
         var (feature, store) = Feature();

@@ -126,12 +126,38 @@ public sealed class CareerFeature : IMenuFeature
     }
 
     /// <summary>Buys <paramref name="lots"/> lots of <paramref name="line"/> into the hold.</summary>
-    public bool BuyRounds(AmmoLine line, int lots) =>
-        Change(c => c.Shelf.BuyRounds(line, lots, c.Day, c.Hold, c.Ledger, c.Tunes));
+    public bool BuyRounds(AmmoLine line, int lots) => Change(c => c.BuyRounds(line, lots));
 
     /// <summary>Buys <paramref name="count"/> rockets of <paramref name="weaponId"/> into the hold.</summary>
-    public bool BuyRockets(string weaponId, int count) =>
-        Change(c => c.Shelf.BuyRockets(weaponId, count, c.Day, c.Hold, c.Ledger, c.Tunes));
+    public bool BuyRockets(string weaponId, int count) => Change(c => c.BuyRockets(weaponId, count));
+
+    /// <summary>Buys a bare <paramref name="airframe"/> off the market, named by its stock type.</summary>
+    public bool BuyAirframe(int airframe) => Change(c => c.BuyAirframe(airframe, AirframeLabel(airframe)) != null);
+
+    /// <summary>Buys <paramref name="count"/> guns of <paramref name="calibre"/> into the hold.</summary>
+    public bool BuyGuns(int calibre, int count) => Change(c => c.BuyGuns(calibre, count));
+
+    /// <summary>Buys one <paramref name="engine"/> into the hold.</summary>
+    public bool BuyEngine(EngineStock engine) => Change(c => c.BuyEngine(engine));
+
+    /// <summary>Sells <paramref name="lots"/> lots of <paramref name="line"/> out of the hold.</summary>
+    public bool SellRounds(AmmoLine line, int lots) => Change(c => c.SellRounds(line, lots));
+
+    /// <summary>Sells <paramref name="count"/> rockets of <paramref name="weaponId"/> out of the hold.</summary>
+    public bool SellRockets(string weaponId, int count) => Change(c => c.SellRockets(weaponId, count));
+
+    /// <summary>Sells <paramref name="count"/> loose guns out of the hold.</summary>
+    public bool SellGuns(GunStock guns, int count) => Change(c => c.SellGuns(guns, count));
+
+    /// <summary>Sells one loose engine out of the hold.</summary>
+    public bool SellEngine(EngineStock engine) => Change(c => c.SellEngine(engine));
+
+    /// <summary>Sells plane <paramref name="index"/>, as <see cref="CareerState.SellPlane"/> rules.</summary>
+    public bool SellPlane(int index) => Change(c => c.SellPlane(index));
+
+    /// <summary>The stock loadout's name for <paramref name="airframe"/>, or its node without stock loadouts.</summary>
+    public string AirframeLabel(int airframe) =>
+        _stock()?.ForModel(StockAirframes.Node(airframe))?.Display is { Length: > 0 } display ? display : StockAirframes.Node(airframe);
 
     /// <summary>Hires <paramref name="candidate"/> off the week's recruit pool, as <see cref="CareerState.Hire"/> rules.</summary>
     public bool Hire(CrewMember candidate) => Change(c => c.Hire(candidate) != null);

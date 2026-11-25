@@ -14,6 +14,12 @@ public enum LedgerCategory
     DebtPayment,
     Interest,
     Arrears,
+
+    /// <summary>Airframes, guns and engines bought at the port's market.</summary>
+    Market,
+
+    /// <summary>Anything the gang sold at the port.</summary>
+    Sale,
 }
 
 /// <summary>One line of the ledger: the day, its kind, and how it moved cash and debt. A

@@ -60,11 +60,19 @@ public sealed class PlaneInstance
     /// <summary>Whether any zone or part needs the machine shop.</summary>
     public bool NeedsRepair => DamagedParts != PlaneParts.None || TotalZoneDamage > 0;
 
-    /// <summary>Whether the plane can fly a sortie: its engine works and no armoured zone is
-    /// emptied. A damaged gun does not ground it.</summary>
+    /// <summary>Whether the plane can fly a sortie: it has an engine, the engine works and no
+    /// armoured zone is emptied. A damaged gun, or no gun, does not ground it.</summary>
     public bool CanFly =>
-        !DamagedParts.HasFlag(PlaneParts.Engine)
+        Build.Engine != CustomPlaneDef.EngineNone
+        && !DamagedParts.HasFlag(PlaneParts.Engine)
         && Enum.GetValues<ArmourZone>().All(z => ZoneCapacity(z) == 0 || ZoneArmour(z) > 0);
+
+    /// <summary>The catalogue value of the plane without its engine and guns: the airframe, its
+    /// hardpoints and the armour units it still holds.</summary>
+    public int BareValue =>
+        HangarEconomy.Airframes[Build.Airframe].Cost
+        + ((Build.LeftHardpoints + Build.RightHardpoints) * HangarEconomy.HardpointCost)
+        + (Enum.GetValues<ArmourZone>().Sum(ZoneArmour) * HangarEconomy.ArmourUnitCost);
 
     /// <summary>Armour units lost across all four zones.</summary>
     public int TotalZoneDamage => _zoneDamage[0] + _zoneDamage[1] + _zoneDamage[2] + _zoneDamage[3];
@@ -119,8 +127,8 @@ public sealed class PlaneInstance
         return new RepairQuote(cost, days);
     }
 
-    /// <summary>Makes this plane a wreck: every zone emptied, the engine and every mounted gun
-    /// damaged. It stays in the hangar, to be repaired at full cost.</summary>
+    /// <summary>Makes this plane a wreck: every zone emptied, the fitted engine and every mounted
+    /// gun damaged. It stays in the hangar, to be repaired at full cost.</summary>
     public void Wreck()
     {
         foreach (var zone in Enum.GetValues<ArmourZone>())
@@ -128,7 +136,11 @@ public sealed class PlaneInstance
             SetZoneDamage(zone, ZoneCapacity(zone));
         }
 
-        DamagedParts |= PlaneParts.Engine;
+        if (Build.Engine != CustomPlaneDef.EngineNone)
+        {
+            DamagedParts |= PlaneParts.Engine;
+        }
+
         for (int slot = 0; slot < CustomPlaneDef.GunSlots; slot++)
         {
             if (!Build.Guns[slot].IsEmpty)

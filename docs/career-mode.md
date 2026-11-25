@@ -205,6 +205,7 @@ week:
 | Contract payment | per sortie | the negotiated fee plus bonuses |
 | Salvage sales | per sortie | what the player chose to sell |
 | Ammunition and rockets | when bought | stock bought into the hold at market price |
+| Planes and parts | when bought or sold | bare airframes, guns and engines at the catalogue price, sold at 40 % |
 | Repairs | per day of work | per armour unit restored, per destroyed part replaced |
 | Fuel | per travel day | scales with the zeppelin's engines and hull size |
 | Wages | weekly | each crew member's wage |
@@ -342,8 +343,11 @@ armour per zone and a paint scheme, exactly the record the custom-plane hangar a
 - **History**: the pilots who flew it, its kills, the sorties it survived, kept as flavour. A plane
   with a long history earns a name the player can paint on it. There is no airframe wear.
 
-**Parts are stock.** Guns, engines, armour and rockets are bought into the hold and fitted in the
-hangar; removing a part returns it to the hold. Buying a new plane gives a bare airframe. The
+**Parts are stock.** Guns (counted by the barrel, a twin mount being two) and engines are bought
+into the hold and fitted in the hangar, rockets loaded from it; removing a part returns it to the
+hold. An engine is one of six ids in one of three sizes, the catalogue's three engine bases, and
+fits only an airframe of its size. Armour and hardpoints are bought at the catalogue price when fitted. Buying a new plane gives
+a bare airframe in stock paint, with no engine and no guns, which cannot fly until fitted. The
 hangar screen is the existing custom-plane hangar, with prices taken from the ledger and parts
 taken from the hold instead of an unlimited catalogue.
 
@@ -769,6 +773,8 @@ hundred weeks) and then at the controls.
 | Fuel | $200 per travel day, scaled by engine level |
 | Repair | $5 per armour unit restored, half the part price for a damaged part |
 | Ammunition | slug unlimited and never bought, dum-dum twice and AP and magnesium three times the base price, rockets $40 to $250 each |
+| Market | three bare airframes a week, each drawn with weight 20 minus the catalogue's availability threshold (a Devastator nineteen times a Warhawk), up to four guns of each calibre, four engines of a random size and id, all at the catalogue price |
+| Selling | planes, guns, engines, specialist rounds and rockets at 40 % of the catalogue price, a damaged gun or engine at half that, slug never; a plane's engine and guns go to the hold and the airframe sells with its hardpoints and remaining armour |
 | Salvage | 40 % of the market price when sold at once, 60 % at a broker |
 
 The intended feel: the first two weeks are tight and every sortie matters, a well-run gang is

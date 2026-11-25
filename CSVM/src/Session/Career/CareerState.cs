@@ -119,6 +119,12 @@ public sealed class CareerState
         return def;
     }
 
+    /// <summary>A bare plane of <paramref name="airframe"/> as the market sells it (decision 14): no
+    /// engine, no guns, no armour and no hardpoints, in stock paint. It cannot fly until the hangar
+    /// fits an engine.</summary>
+    public static CustomPlaneDef Bare(int airframe, string name) =>
+        new() { Name = name, Airframe = airframe, Engine = CustomPlaneDef.EngineNone };
+
     /// <summary>Passes <paramref name="days"/> days. Each day refreshes the board; each payday
     /// charges wages, upkeep and the debt, then restocks the shelf and the recruit pool.</summary>
     public void AdvanceDays(int days)
@@ -201,6 +207,180 @@ public sealed class CareerState
     /// once and for nothing; the wage runs from the next payday. Null when it is not on offer.</summary>
     public CrewMember? Hire(CrewMember candidate) =>
         candidate != null && Recruits.Take(candidate) ? Enlist(candidate) : null;
+
+    /// <summary>What the gang pays for something the catalogue prices at <paramref name="catalogue"/>.
+    /// Every price at the port's shelf and market goes through here.</summary>
+    public int BuyPrice(int catalogue) => catalogue;
+
+    /// <summary>What the port pays for something the catalogue prices at <paramref name="catalogue"/>:
+    /// the tunes' sell rate, times their damaged share for a damaged part. Every sale goes through here.</summary>
+    public int SellPrice(int catalogue, bool damaged = false) =>
+        (int)Math.Round(catalogue * Tunes.SellRate * (damaged ? Tunes.DamagedSellShare : 1.0), MidpointRounding.AwayFromZero);
+
+    /// <summary>Buys <paramref name="lots"/> lots of specialist rounds into the hold. Refused, changing
+    /// nothing, when the shelf lacks them or cash cannot cover them.</summary>
+    public bool BuyRounds(AmmoLine line, int lots)
+    {
+        if (lots <= 0 || lots > Shelf.LotsOf(line)
+            || !Pay(LedgerCategory.Ammunition, lots * BuyPrice(PortShelf.LotPrice(line, Tunes)), Describe(line, lots * PortShelf.RoundsPerLot)))
+        {
+            return false;
+        }
+
+        Shelf.TakeRounds(line, lots);
+        Hold.AddRounds(line, lots * PortShelf.RoundsPerLot);
+        return true;
+    }
+
+    /// <summary>Buys <paramref name="count"/> rockets into the hold, refused as <see cref="BuyRounds"/> is.</summary>
+    public bool BuyRockets(string weaponId, int count)
+    {
+        if (count <= 0 || count > Shelf.RocketsOf(weaponId)
+            || !Pay(LedgerCategory.Ammunition, count * BuyPrice(Tunes.RocketPrice(weaponId)), FormattableString.Invariant($"{count} x {weaponId}")))
+        {
+            return false;
+        }
+
+        Shelf.TakeRockets(weaponId, count);
+        Hold.AddRockets(weaponId, count);
+        return true;
+    }
+
+    /// <summary>Buys a bare <paramref name="airframe"/> off the market into the gang's planes, named
+    /// <paramref name="type"/> and the lowest number no plane carries. Null when refused as
+    /// <see cref="BuyRounds"/> is.</summary>
+    public PlaneInstance? BuyAirframe(int airframe, string type)
+    {
+        string name = Enumerable.Range(1, _planes.Count + 1).Select(n => FormattableString.Invariant($"{type} {n}"))
+            .First(n => _planes.All(p => p.Build.Name != n));
+        if (Shelf.AirframesOf(airframe) == 0 || !Pay(LedgerCategory.Market, BuyPrice(HangarEconomy.Airframes[airframe].Cost), name))
+        {
+            return null;
+        }
+
+        Shelf.TakeAirframe(airframe);
+        var plane = new PlaneInstance(Bare(airframe, name));
+        _planes.Add(plane);
+        return plane;
+    }
+
+    /// <summary>Buys <paramref name="count"/> guns of <paramref name="calibre"/> into the hold,
+    /// refused as <see cref="BuyRounds"/> is.</summary>
+    public bool BuyGuns(int calibre, int count)
+    {
+        var guns = new GunStock(calibre);
+        if (count <= 0 || count > Shelf.GunsOf(calibre) || !Pay(LedgerCategory.Market, count * BuyPrice(guns.CataloguePrice), Describe(guns, count)))
+        {
+            return false;
+        }
+
+        Shelf.TakeGuns(calibre, count);
+        Hold.AddGuns(guns, count);
+        return true;
+    }
+
+    /// <summary>Buys one <paramref name="engine"/> into the hold, refused as <see cref="BuyRounds"/> is.</summary>
+    public bool BuyEngine(EngineStock engine)
+    {
+        engine = engine.As(false);
+        if (Shelf.EnginesOf(engine) == 0 || !Pay(LedgerCategory.Market, BuyPrice(engine.CataloguePrice), Describe(engine, 1)))
+        {
+            return false;
+        }
+
+        Shelf.TakeEngine(engine);
+        Hold.AddEngines(engine, 1);
+        return true;
+    }
+
+    /// <summary>Sells <paramref name="lots"/> lots of specialist rounds out of the hold. Slug is
+    /// never sold (decision 42); refused, too, when the hold lacks the rounds.</summary>
+    public bool SellRounds(AmmoLine line, int lots)
+    {
+        if (line.Kind == AmmoKind.Slug || lots <= 0 || lots * PortShelf.RoundsPerLot > Hold.RoundsOf(line))
+        {
+            return false;
+        }
+
+        Hold.TakeRounds(line, lots * PortShelf.RoundsPerLot);
+        Ledger.Earn(Day, LedgerCategory.Sale, lots * SellPrice(PortShelf.LotPrice(line, Tunes)), Describe(line, lots * PortShelf.RoundsPerLot));
+        return true;
+    }
+
+    /// <summary>Sells <paramref name="count"/> rockets out of the hold; refused when it lacks them.</summary>
+    public bool SellRockets(string weaponId, int count)
+    {
+        if (count <= 0 || count > Hold.RocketsOf(weaponId))
+        {
+            return false;
+        }
+
+        Hold.TakeRockets(weaponId, count);
+        Ledger.Earn(Day, LedgerCategory.Sale, count * SellPrice(Tunes.RocketPrice(weaponId)), FormattableString.Invariant($"{count} x {weaponId}"));
+        return true;
+    }
+
+    /// <summary>Sells <paramref name="count"/> loose guns out of the hold, a damaged one at the
+    /// damaged price; refused when the hold lacks them.</summary>
+    public bool SellGuns(GunStock guns, int count)
+    {
+        if (count <= 0 || count > Hold.GunsOf(guns))
+        {
+            return false;
+        }
+
+        Hold.TakeGuns(guns, count);
+        Ledger.Earn(Day, LedgerCategory.Sale, count * SellPrice(guns.CataloguePrice, guns.Damaged), Describe(guns, count));
+        return true;
+    }
+
+    /// <summary>Sells one loose engine out of the hold, as <see cref="SellGuns"/> does.</summary>
+    public bool SellEngine(EngineStock engine)
+    {
+        if (Hold.TakeEngines(engine, 1) == 0)
+        {
+            return false;
+        }
+
+        Ledger.Earn(Day, LedgerCategory.Sale, SellPrice(engine.CataloguePrice, engine.Damaged), Describe(engine, 1));
+        return true;
+    }
+
+    /// <summary>Whether <see cref="SellPlane"/> takes plane <paramref name="index"/>: another plane can fly.</summary>
+    public bool CanSellPlane(int index) =>
+        index >= 0 && index < _planes.Count && _planes.Where((_, i) => i != index).Any(p => p.CanFly);
+
+    /// <summary>What the port pays for plane <paramref name="index"/> in <see cref="SellPlane"/>.</summary>
+    public int PlaneSalePrice(int index) => SellPrice(_planes[index].BareValue);
+
+    /// <summary>
+    /// Sells plane <paramref name="index"/>. Its engine and guns go to the hold first, damaged ones
+    /// as damaged; the airframe sells with its hardpoints and the armour it still holds. Refused when
+    /// no other plane could then fly, so a sale never grounds the gang. Later planes move down one index.
+    /// </summary>
+    public bool SellPlane(int index)
+    {
+        if (!CanSellPlane(index))
+        {
+            return false;
+        }
+
+        var plane = _planes[index];
+        int price = PlaneSalePrice(index);
+        for (int slot = 0; slot < CustomPlaneDef.GunSlots; slot++)
+        {
+            Hold.AddGun(plane.Build.Guns[slot], plane.DamagedParts.HasFlag(PlaneInstance.GunPart(slot)));
+        }
+
+        if (plane.Build.Engine != CustomPlaneDef.EngineNone)
+        {
+            Hold.AddEngines(EngineStock.Of(plane.Build.Airframe, plane.Build.Engine, plane.DamagedParts.HasFlag(PlaneParts.Engine)), 1);
+        }
+
+        _planes.RemoveAt(index);
+        Ledger.Earn(Day, LedgerCategory.Sale, price, plane.Build.Name);
+        return true;
+    }
 
     /// <summary>
     /// Credits a flown sortie to its crew. <paramref name="pilotByPlane"/> maps a plane index to the
@@ -339,6 +519,17 @@ public sealed class CareerState
             Enlist(Roll(role));
         }
     }
+
+    private static string Describe(AmmoLine line, int rounds) =>
+        FormattableString.Invariant($"{rounds} x .{(line.Calibre + 3) * 10} {line.Kind}");
+
+    private static string Describe(GunStock guns, int count) =>
+        FormattableString.Invariant($"{count} x .{HangarEconomy.Calibre(guns.Calibre)} gun{(guns.Damaged ? ", damaged" : string.Empty)}");
+
+    private static string Describe(EngineStock engine, int count) =>
+        FormattableString.Invariant($"{count} x engine {engine.Id}, size {engine.Size}{(engine.Damaged ? ", damaged" : string.Empty)}");
+
+    private bool Pay(LedgerCategory category, int amount, string note) => Ledger.TrySpend(Day, category, amount, note);
 
     private void Payday()
     {
