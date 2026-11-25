@@ -503,7 +503,9 @@ public sealed partial class OriginalShell : IOriginalScreenHost
             () => _net, this, dataRoot, Lobby.OpenHost, (hosting, then, password) => AskNetInfo(hosting, then, asksPassword: password));
         LocalLobby = new OriginalLocalLobby(this, Lobby, _setup, _free, _chapters, _flightDevices, _stock ?? (() => null), BeginLocalSeatWalk);
         Career = career != null
-            ? new OriginalCareerScreen(career, layout, this, () => _setup.Seats.Count > 0 ? _flightDevices(_setup.Seats[0]) : Array.Empty<int>())
+            ? new OriginalCareerScreen(
+                career, layout, this, () => _setup.Seats.Count > 0 ? _flightDevices(_setup.Seats[0]) : Array.Empty<int>(),
+                Hangar != null ? plane => Hangar.OpenCareer(career, plane) : null)
             : null;
         var modules = new List<IOriginalScreenModule> { InstantAction, Options, Campaign };
         if (Hangar != null)

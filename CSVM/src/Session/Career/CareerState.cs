@@ -387,6 +387,178 @@ public sealed class CareerState
         return true;
     }
 
+    /// <summary>What plane <paramref name="index"/>'s engine bay can take. Its own engine (null for
+    /// none) comes first, then none when it has one, then each hold engine that fits its airframe.</summary>
+    public IReadOnlyList<EngineStock?> EngineChoices(int index)
+    {
+        var plane = _planes[index];
+        var fitted = FittedEngine(plane);
+        var choices = new List<EngineStock?> { fitted };
+        if (fitted != null)
+        {
+            choices.Add(null);
+        }
+
+        choices.AddRange(Hold.Engines.Select(p => p.Key).Where(e => e.Fits(plane.Build.Airframe) && e != fitted).Select(e => (EngineStock?)e));
+        return choices;
+    }
+
+    /// <summary>
+    /// Fits <paramref name="engine"/> out of the hold to plane <paramref name="index"/>, or takes its
+    /// engine off when null. The engine taken off goes to the hold as it was, damaged or whole, and the
+    /// plane's engine damage becomes the fitted engine's. Refused, changing nothing, when the hold lacks
+    /// the engine, it does not fit the airframe, or the plane would end up overweight.
+    /// </summary>
+    public bool FitEngine(int index, EngineStock? engine)
+    {
+        var plane = _planes[index];
+        var fitted = FittedEngine(plane);
+        if (engine == fitted || (engine is { } wanted && (!wanted.Fits(plane.Build.Airframe) || Hold.EnginesOf(wanted) == 0))
+            || !Refit(plane, b => b.Engine = engine?.Id ?? CustomPlaneDef.EngineNone, 0))
+        {
+            return false;
+        }
+
+        if (fitted is { } old)
+        {
+            Hold.AddEngines(old, 1);
+        }
+
+        if (engine is { } fit)
+        {
+            Hold.TakeEngines(fit, 1);
+        }
+
+        plane.DamagedParts = Mark(plane.DamagedParts, PlaneParts.Engine, engine?.Damaged == true);
+        return true;
+    }
+
+    /// <summary>What gun slot <paramref name="slot"/> of plane <paramref name="index"/> can mount. Its
+    /// own gun comes first, then an empty slot when it has one. Then come each calibre's single and
+    /// twin, whole or damaged, the hold has the barrels for once the slot's own are back in it.</summary>
+    public IReadOnlyList<(GunChoice Gun, bool Damaged)> GunChoices(int index, int slot)
+    {
+        var plane = _planes[index];
+        var mounted = MountedGun(plane, slot);
+        var choices = new List<(GunChoice Gun, bool Damaged)> { mounted };
+        if (!mounted.Gun.IsEmpty)
+        {
+            choices.Add((default, false));
+        }
+
+        var stocks = Hold.Guns.Select(p => p.Key).ToHashSet();
+        if (mounted.Gun.Calibre is { } calibre)
+        {
+            stocks.Add(new GunStock(calibre, mounted.Damaged));
+        }
+
+        foreach (var stock in stocks.OrderBy(s => s.Calibre).ThenBy(s => s.Damaged))
+        {
+            foreach (bool twin in new[] { false, true })
+            {
+                var pick = (new GunChoice(stock.Calibre, twin), stock.Damaged);
+                if (pick != mounted && BarrelsFor(plane, slot, stock) >= (twin ? 2 : 1))
+                {
+                    choices.Add(pick);
+                }
+            }
+        }
+
+        return choices;
+    }
+
+    /// <summary>Mounts <paramref name="gun"/> in slot <paramref name="slot"/> of plane <paramref name="index"/>
+    /// out of the hold's <paramref name="damaged"/> or whole barrels, a twin taking two. Empty takes the
+    /// gun off, and a gun taken off goes to the hold as it was. Refused, changing nothing, when the hold lacks the
+    /// barrels or the plane would end up overweight. A turret slot charges nothing: the turret
+    /// column's extra prices the mount, which comes with the airframe.</summary>
+    public bool FitGun(int index, int slot, GunChoice gun, bool damaged)
+    {
+        if (slot < 0 || slot >= CustomPlaneDef.GunSlots)
+        {
+            return false;
+        }
+
+        var plane = _planes[index];
+        var mounted = MountedGun(plane, slot);
+        damaged &= !gun.IsEmpty;
+        var stock = new GunStock(gun.Calibre ?? 0, damaged);
+        if ((gun, damaged) == mounted || (!gun.IsEmpty && BarrelsFor(plane, slot, stock) < Barrels(gun))
+            || !Refit(plane, b => b.Guns[slot] = gun, 0))
+        {
+            return false;
+        }
+
+        Hold.AddGun(mounted.Gun, mounted.Damaged);
+        if (!gun.IsEmpty)
+        {
+            Hold.TakeGuns(stock, Barrels(gun));
+        }
+
+        plane.DamagedParts = Mark(plane.DamagedParts, PlaneInstance.GunPart(slot), damaged);
+        return true;
+    }
+
+    /// <summary>Sets plane <paramref name="index"/>'s <paramref name="zone"/> to <paramref name="presses"/>,
+    /// the two wings together as the ARMOR tab sets them. A press added is bought at the catalogue
+    /// price; one taken off refunds nothing. Refused, changing nothing, when cash cannot cover it or
+    /// the plane would end up overweight. Presses never come off below the zone's damaged units.</summary>
+    public bool FitArmour(int index, ArmourZone zone, int presses)
+    {
+        var plane = _planes[index];
+        presses = Math.Clamp(presses, 0, CustomPlaneDef.MaxArmourUnits);
+        var zones = zone is ArmourZone.LeftWing or ArmourZone.RightWing ? new[] { ArmourZone.LeftWing, ArmourZone.RightWing } : new[] { zone };
+        int added = zones.Sum(z => Math.Max(0, presses - Presses(plane, z)));
+        return zones.Any(z => Presses(plane, z) != presses)
+            && zones.All(z => presses * HangarEconomy.ArmourUnitsPerStep >= plane.ZoneDamage(z))
+            && Refit(plane, b => Array.ForEach(zones, z => SetPresses(b, z, presses)), BuyPrice(added * HangarEconomy.ArmourStepCost));
+    }
+
+    /// <summary>Sets plane <paramref name="index"/>'s hardpoints on <paramref name="wing"/> (0 left,
+    /// 1 right) to <paramref name="count"/>, bought and refused as <see cref="FitArmour"/> buys and refuses.</summary>
+    public bool FitHardpoints(int index, int wing, int count)
+    {
+        var plane = _planes[index];
+        count = Math.Clamp(count, 0, CustomPlaneDef.MaxHardpointsPerWing);
+        int had = wing == 0 ? plane.Build.LeftHardpoints : plane.Build.RightHardpoints;
+        return count != had && Refit(
+            plane,
+            b =>
+            {
+                if (wing == 0)
+                {
+                    b.LeftHardpoints = count;
+                }
+                else
+                {
+                    b.RightHardpoints = count;
+                }
+            },
+            BuyPrice(Math.Max(0, count - had) * HangarEconomy.HardpointCost));
+    }
+
+    /// <summary>Copies plane <paramref name="index"/>'s paint scheme (pattern, colours and shades) onto
+    /// every other plane of the gang (decision 13). Decals stay each plane's own; a plane whose airframe
+    /// cannot wear the pattern keeps its own and takes the colours. No gang livery is kept, so a plane
+    /// that joins later arrives in its own paint. False when the gang has no other plane.</summary>
+    public bool PaintGang(int index)
+    {
+        var from = _planes[index].Build;
+        var others = _planes.Select(p => p.Build).Where(b => !ReferenceEquals(b, from)).ToList();
+        foreach (var to in others)
+        {
+            if (HangarPaintTables.Default.Available(from.PaintPattern, to.Airframe))
+            {
+                to.PaintPattern = from.PaintPattern;
+            }
+
+            from.PaintColours.CopyTo(to.PaintColours, 0);
+            from.PaintShades.CopyTo(to.PaintShades, 0);
+        }
+
+        return others.Count > 0;
+    }
+
     /// <summary>
     /// Credits a flown sortie to its crew. <paramref name="pilotByPlane"/> maps a plane index to the
     /// id of its flier. That member adds the plane's sortie and kills. A pilot also banks the
@@ -543,6 +715,59 @@ public sealed class CareerState
 
     private static string Describe(EngineStock engine, int count) =>
         FormattableString.Invariant($"{count} x engine {engine.Id}, size {engine.Size}{(engine.Damaged ? ", damaged" : string.Empty)}");
+
+    private static EngineStock? FittedEngine(PlaneInstance plane) =>
+        plane.Build.Engine == CustomPlaneDef.EngineNone
+            ? null
+            : EngineStock.Of(plane.Build.Airframe, plane.Build.Engine, plane.DamagedParts.HasFlag(PlaneParts.Engine));
+
+    private static (GunChoice Gun, bool Damaged) MountedGun(PlaneInstance plane, int slot)
+    {
+        var gun = plane.Build.Guns[slot];
+        return (gun, !gun.IsEmpty && plane.DamagedParts.HasFlag(PlaneInstance.GunPart(slot)));
+    }
+
+    private static int Barrels(GunChoice gun) => gun.IsEmpty ? 0 : gun.Twin ? 2 : 1;
+
+    private static PlaneParts Mark(PlaneParts parts, PlaneParts part, bool damaged) => damaged ? parts | part : parts & ~part;
+
+    private static int Presses(PlaneInstance plane, ArmourZone zone) => plane.ZoneCapacity(zone) / HangarEconomy.ArmourUnitsPerStep;
+
+    private static void SetPresses(CustomPlaneDef build, ArmourZone zone, int presses)
+    {
+        switch (zone)
+        {
+            case ArmourZone.Nose: build.ArmourNose = presses; break;
+            case ArmourZone.Tail: build.ArmourTail = presses; break;
+            case ArmourZone.LeftWing: build.ArmourLeftWing = presses; break;
+            default: build.ArmourRightWing = presses; break;
+        }
+    }
+
+    // Barrels of stock slot could mount: the hold's, plus its own when it already mounts that stock.
+    private int BarrelsFor(PlaneInstance plane, int slot, GunStock stock)
+    {
+        var (gun, damaged) = MountedGun(plane, slot);
+        return Hold.GunsOf(stock) + (gun.Calibre == stock.Calibre && damaged == stock.Damaged ? Barrels(gun) : 0);
+    }
+
+    // A hangar change tried on a copy of the build first. It is refused when it would leave the plane
+    // over capacity and heavier than now (the hangar's purchase gate), or when cash cannot cover it.
+    // Otherwise it is paid and made. Career planes are stock airframes, so no mod is priced.
+    private bool Refit(PlaneInstance plane, Action<CustomPlaneDef> change, int cost)
+    {
+        var after = CustomPlaneStore.Deserialize(CustomPlaneStore.Serialize(plane.Build))!;
+        change(after);
+        var bill = HangarEconomy.Price(after, null);
+        if ((bill.Total.Weight > bill.Capacity && bill.Total.Weight > HangarEconomy.Price(plane.Build, null).Total.Weight)
+            || (cost > 0 && !Pay(LedgerCategory.Fitting, cost, plane.Build.Name)))
+        {
+            return false;
+        }
+
+        change(plane.Build);
+        return true;
+    }
 
     private bool Pay(LedgerCategory category, int amount, string note) => Ledger.TrySpend(Day, category, amount, note);
 

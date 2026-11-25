@@ -155,6 +155,22 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Sells plane <paramref name="index"/>, as <see cref="CareerState.SellPlane"/> rules.</summary>
     public bool SellPlane(int index) => Change(c => c.SellPlane(index));
 
+    /// <summary>Fits <paramref name="engine"/> from the hold to plane <paramref name="plane"/>, null
+    /// taking its engine off, as <see cref="CareerState.FitEngine"/> rules.</summary>
+    public bool FitEngine(int plane, EngineStock? engine) => Change(c => HasPlane(c, plane) && c.FitEngine(plane, engine));
+
+    /// <summary>Mounts <paramref name="gun"/> in a slot of plane <paramref name="plane"/>, as <see cref="CareerState.FitGun"/> rules.</summary>
+    public bool FitGun(int plane, int slot, GunChoice gun, bool damaged) => Change(c => HasPlane(c, plane) && c.FitGun(plane, slot, gun, damaged));
+
+    /// <summary>Sets a zone's armour presses on plane <paramref name="plane"/>, as <see cref="CareerState.FitArmour"/> rules.</summary>
+    public bool FitArmour(int plane, ArmourZone zone, int presses) => Change(c => HasPlane(c, plane) && c.FitArmour(plane, zone, presses));
+
+    /// <summary>Sets a wing's hardpoints on plane <paramref name="plane"/>, as <see cref="CareerState.FitHardpoints"/> rules.</summary>
+    public bool FitHardpoints(int plane, int wing, int count) => Change(c => HasPlane(c, plane) && c.FitHardpoints(plane, wing, count));
+
+    /// <summary>Copies plane <paramref name="plane"/>'s paint scheme onto the gang, as <see cref="CareerState.PaintGang"/> rules.</summary>
+    public bool PaintGang(int plane) => Change(c => HasPlane(c, plane) && c.PaintGang(plane));
+
     /// <summary>The stock loadout's name for <paramref name="airframe"/>, or its node without stock loadouts.</summary>
     public string AirframeLabel(int airframe) =>
         _stock()?.ForModel(StockAirframes.Node(airframe))?.Display is { Length: > 0 } display ? display : StockAirframes.Node(airframe);
@@ -191,6 +207,8 @@ public sealed class CareerFeature : IMenuFeature
     public void Discard()
     {
     }
+
+    private static bool HasPlane(CareerState state, int plane) => plane >= 0 && plane < state.Planes.Count;
 
     private bool Change(Func<CareerState, bool> action)
     {

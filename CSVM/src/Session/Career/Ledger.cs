@@ -20,6 +20,9 @@ public enum LedgerCategory
 
     /// <summary>Anything the gang sold at the port.</summary>
     Sale,
+
+    /// <summary>Armour and hardpoints bought as the hangar fits them.</summary>
+    Fitting,
 }
 
 /// <summary>One line of the ledger: the day, its kind, and how it moved cash and debt. A

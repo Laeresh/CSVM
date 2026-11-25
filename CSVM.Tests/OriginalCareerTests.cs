@@ -232,6 +232,78 @@ public class OriginalCareerTests
     }
 
     [Fact]
+    public void Refit_OpensTheOriginalHangarOnAGangPlaneAndFitsFromTheHold()
+    {
+        var shell = Bridge(out var career, hangar: true);
+        var state = career.Current!;
+        var plane = state.Planes[0];
+        var spare = EngineStock.Of(plane.Build.Airframe, 4);
+        state.Hold.AddEngines(spare, 1);
+        int engine = plane.Build.Engine;
+        Press(shell, OriginalCareerScreen.HangarKey);
+
+        Press(shell, OriginalCareerScreen.RefitRowPrefix + "0");
+
+        Assert.Equal(OriginalScreen.HangarEngine, shell.Screen);
+        Assert.True(shell.Hangar!.CareerMode);
+        Assert.DoesNotContain(shell.Rows, r => r.Key is OriginalHangarScreen.ReadyKey or OriginalHangarScreen.SellPlanesKey);
+
+        // The engine list holds the plane's own, none and the hold's spare; the spare goes in.
+        Press(shell, OriginalHangarScreen.EngineDropKey);
+        Assert.Equal(3, shell.Rows.Count(r => r.Key.StartsWith(OriginalHangarScreen.EngineDropKey + ":", StringComparison.Ordinal)));
+        Press(shell, OriginalHangarScreen.EngineDropKey + ":2");
+        Assert.Equal(4, plane.Build.Engine);
+        Assert.Equal(1, state.Hold.EnginesOf(EngineStock.Of(plane.Build.Airframe, engine)));
+
+        // CANCEL leaves for the hangar page with the fit saved; the airframe stands locked.
+        Press(shell, OriginalHangarScreen.CancelBuildKey);
+        Assert.Equal(OriginalScreen.CareerHangar, shell.Screen);
+        Assert.True(career.Open(state.Name));
+        Assert.Equal(4, career.Current!.Planes[0].Build.Engine);
+        Press(shell, OriginalCareerScreen.RefitRowPrefix + "0");
+        Press(shell, "PX_B_AIRFRAME");
+        Assert.False(Row(shell, OriginalHangarScreen.AirframeDropKey).Enabled);
+
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Equal(OriginalScreen.CareerHangar, shell.Screen);
+        Assert.False(shell.Hangar.CareerMode);
+    }
+
+    [Fact]
+    public void Refit_ChargesArmourRefusesWhatCashCannotCoverAndPaintsTheGang()
+    {
+        var shell = Bridge(out var career, hangar: true);
+        var state = career.Current!;
+        Press(shell, OriginalCareerScreen.HangarKey);
+        Press(shell, OriginalCareerScreen.RefitRowPrefix + "0");
+        Press(shell, "PX_B_ARMOR");
+        int presses = state.Planes[0].Build.ArmourTail;
+        int cash = state.Ledger.Cash;
+
+        Press(shell, "AR_D_POINT1");
+        Press(shell, "AR_D_POINT1:" + (presses + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        Assert.Equal(presses + 1, state.Planes[0].Build.ArmourTail);
+        Assert.Equal(cash - HangarEconomy.ArmourStepCost, state.Ledger.Cash);
+
+        // With the cash spent, a press on the nose is refused with a notice.
+        state.Ledger.TrySpend(state.Day, LedgerCategory.Upkeep, state.Ledger.Cash, "spent");
+        int nose = state.Planes[0].Build.ArmourNose;
+        Press(shell, "AR_D_POINT0");
+        Press(shell, "AR_D_POINT0:" + (nose + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(nose, state.Planes[0].Build.ArmourNose);
+        Press(shell, OriginalShell.DialogOkKey);
+
+        Press(shell, "PX_B_PAINT");
+        Press(shell, OriginalHangarScreen.PatternDropKey);
+        Press(shell, OriginalHangarScreen.PatternDropKey + ":1");
+        Press(shell, OriginalHangarScreen.PaintGangKey);
+        Assert.Equal(state.Planes[0].Build.PaintColours, state.Planes[1].Build.PaintColours);
+        Press(shell, OriginalShell.DialogOkKey);
+        Assert.Equal(OriginalScreen.HangarPaint, shell.Screen);
+    }
+
+    [Fact]
     public void ThePort_SellsSpecialistRoundsAndARocketForCash()
     {
         var shell = Bridge(out var career);
@@ -319,9 +391,9 @@ public class OriginalCareerTests
         Assert.Equal("Rusty Gulls", career.Current!.Name);
     }
 
-    private static OriginalShell Bridge(out CareerFeature career)
+    private static OriginalShell Bridge(out CareerFeature career, bool hangar = false)
     {
-        var shell = Shell(out career);
+        var shell = Shell(out career, hangar);
         Press(shell, OriginalShell.CareerKey);
         Press(shell, OriginalCareerScreen.NameKey);
         shell.Step(new MenuCommands { Typed = "Rusty Gulls" });
@@ -337,14 +409,15 @@ public class OriginalCareerTests
         return new OriginalShell(MenuLayoutReaderTests.OriginalLayout(), new FreeFlightFeature(), setup, _ => null);
     }
 
-    private static OriginalShell Shell(out CareerFeature career)
+    private static OriginalShell Shell(out CareerFeature career, bool hangar = false)
     {
         var store = new CareerStore(Path.Combine(TestData.TempDir(), "Careers"));
         career = new CareerFeature(() => store, newSeed: () => 7);
         var setup = new PlayerSetupFeature();
         setup.SetRoster(OriginalPresentation.Roster(Array.Empty<CustomPlaneDef>()));
         setup.Join(new ScriptedMenuSeat());
-        return new OriginalShell(MenuLayoutReaderTests.OriginalLayout(), new FreeFlightFeature(), setup, _ => null, career: career);
+        return new OriginalShell(MenuLayoutReaderTests.OriginalLayout(), new FreeFlightFeature(), setup, _ => null,
+            hangar: hangar ? new HangarFeature(CSVM.Mech3.UiStrings.Empty, StockAirframes.Node) : null, career: career);
     }
 
     private static OriginalRow Row(OriginalShell shell, string key) => shell.Rows.Single(r => r.Key == key);

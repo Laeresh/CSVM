@@ -35,6 +35,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public const string FlyKey = "CC_FLY";
     public const string AbandonKey = "CC_ABANDON";
     public const string PlaneRowPrefix = "CH_PLANE_";
+    public const string RefitRowPrefix = "CH_REFIT_";
     public const string ShelfRowPrefix = "CS_SHELF_";
     public const string TradeRowPrefix = "CS_TRADE_";
     public const string PortPageKey = "CS_PAGE";
@@ -68,6 +69,10 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private const float BoxWidth = 220f;
     private const float BoxHeight = 22f;
 
+    // The hangar page's REFIT column, right of each plane's name row on the left page.
+    private const float RefitX = 300f;
+    private const float RefitWidth = 80f;
+
     private static readonly float HeadingFont = ChromeType.Size(ChromeSize.Heading);
     private static readonly float BodyFont = ChromeType.Size(ChromeSize.Body);
     private static readonly float SmallFont = ChromeType.Size(ChromeSize.Caption);
@@ -85,6 +90,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private readonly BoardArt? _plaque;
     private readonly CampaignLayout _campaignLayout;
     private readonly Func<IReadOnlyList<int>> _captainPads;
+    private readonly Action<int>? _refit;
 
     // The sortie FLY opened and its three boards, null outside them.
     private CareerSortieDraft? _sortie;
@@ -103,9 +109,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     /// <summary>The career screens over <paramref name="career"/>, drawn with
     /// <paramref name="layout"/>'s paper plaque strip, calling back into <paramref name="host"/>.
-    /// A sortie's captain flies on <paramref name="captainPads"/>, none by default.</summary>
-    public OriginalCareerScreen(CareerFeature career, MenuLayout layout, IOriginalScreenHost host, Func<IReadOnlyList<int>>? captainPads = null)
+    /// A sortie's captain flies on <paramref name="captainPads"/>, none by default. The hangar page's
+    /// REFIT opens the plane's hangar through <paramref name="refit"/>; null builds no REFIT.</summary>
+    public OriginalCareerScreen(
+        CareerFeature career, MenuLayout layout, IOriginalScreenHost host, Func<IReadOnlyList<int>>? captainPads = null, Action<int>? refit = null)
     {
+        _refit = refit;
         _career = career ?? throw new ArgumentNullException(nameof(career));
         _host = host ?? throw new ArgumentNullException(nameof(host));
         ArgumentNullException.ThrowIfNull(layout);
@@ -174,8 +183,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     /// <summary>Poses the <c>--menu=career[:page]</c> aid on the launcher's scratch store. The roster
     /// shows two gangs and a typed name. The other pages open the first gang: its bridge with a
-    /// contract taken, its hangar with a plane damaged, its ledger past payday. The debrief shows a
-    /// fixed strike result.</summary>
+    /// contract taken, its hangar with a plane damaged, its ledger past payday. Refit opens the first
+    /// plane's engine list over hold parts, refit-paint its Paint tab. The debrief is a fixed strike.</summary>
     public bool Pose(string aid)
     {
         if (!IsAid(aid))
@@ -205,6 +214,18 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 state.Planes[0].Damage(ArmourZone.Nose, 3);
                 state.Planes[0].DamagedParts = PlaneInstance.GunPart(0);
                 _host.Open(OriginalScreen.CareerHangar);
+                break;
+            case "refit":
+            case "refit-paint":
+                // A spare engine and three .50 barrels in the hold, so the lists offer the hold's parts.
+                // Engine 3 weighs what the stock engine does, and a starter stands at its capacity.
+                var bare = state.Planes[0].Build;
+                state.Hold.AddEngines(EngineStock.Of(bare.Airframe, 3), 1);
+                state.Hold.AddGuns(new GunStock(2), 3);
+                _host.Open(OriginalScreen.CareerHangar);
+                _refit?.Invoke(0);
+                _host.FocusKey(page == "refit" ? OriginalHangarScreen.EngineDropKey : "PX_B_PAINT");
+                _host.Frame(new MenuCommands { Accept = true });
                 break;
             case "port":
                 // A lot of the first specialist round on the shelf already in the hold, so both pages show stock.
@@ -308,10 +329,18 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 rows.Add(Plaque(PageBackKey, "BACK", 4));
                 break;
             case OriginalScreen.CareerHangar when state != null:
+                // Each plane's name repairs it and its REFIT opens its hangar. Down off the last plane
+                // reaches BACK, since a press across the pair wraps between them.
                 for (int i = 0; i < state.Planes.Count; i++)
                 {
-                    rows.Add(ListRow(PlaneRowPrefix, i, state.Planes[i].Build.Name, LeftX, BodyTop + (i * LinePitch * 3f),
-                        state.Planes[i].NeedsRepair));
+                    float y = BodyTop + (i * LinePitch * 3f);
+                    string? down = i == state.Planes.Count - 1 ? PageBackKey : null;
+                    var repair = ListRow(PlaneRowPrefix, i, state.Planes[i].Build.Name, LeftX, y, state.Planes[i].NeedsRepair);
+                    rows.Add(repair with { Width = RefitX - LeftX, DownTo = down });
+                    if (_refit != null)
+                    {
+                        rows.Add(ListRow(RefitRowPrefix, i, "REFIT", RefitX, y) with { Width = RefitWidth, DownTo = down });
+                    }
                 }
 
                 rows.Add(Plaque(PageBackKey, "BACK", 4));
@@ -430,6 +459,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         if (OriginalWidgets.Indexed(row.Key, PlaneRowPrefix) is { } plane)
         {
             _career.Repair(plane);
+            return null;
+        }
+
+        if (OriginalWidgets.Indexed(row.Key, RefitRowPrefix) is { } refit)
+        {
+            _refit?.Invoke(refit);
             return null;
         }
 

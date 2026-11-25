@@ -257,14 +257,13 @@ in the air at the area's edge, with no zeppelin and so no relaunch; moving the z
 first costs travel days. Landing a damaged plane on the hook is a small skill test
 that saves the cost of a ferry flight.
 
-**The gang's livery.** When a career starts, the gang picks a name and a **livery**: a paint
-pattern, its three colours and a nose or tail decal, from the paint system the hangar already has
-([`formats/paint.md`](formats/paint.md)). Every plane the gang owns wears the livery, including a
-plane bought, captured or won from a Legends mission, so a flight reads as one gang in the air. A
-single plane may still be painted its own way in the hangar (an ace's personal scheme), and can be
-set back to the livery at any time. The livery can be changed at a port for a fee, which repaints
-every plane still wearing it. The zeppelin's hull and the gang's flag take the livery's colours, and
-rival gangs roll liveries of their own, so a third party in a sortie is told apart at a glance.
+**The gang's paint.** Paint is per plane, edited on the hangar's Paint tab with the paint system the
+hangar already has ([`formats/paint.md`](formats/paint.md)). The Paint tab's APPLY TO GANG copies the
+plane's pattern, colours and shades onto every plane the gang owns, so a flight reads as one gang in
+the air; each plane keeps its own decals, and a plane whose airframe cannot wear the pattern takes
+the colours alone. No gang livery is stored: a bought plane arrives in stock paint and a salvaged
+one in its enemy's paint, until the gang paints it. Rival gangs wear paint of their own, so a third
+party in a sortie is told apart at a glance.
 
 ## The crew
 
@@ -353,9 +352,18 @@ armour per zone and a paint scheme, exactly the record the custom-plane hangar a
 into the hold and fitted in the hangar, rockets loaded from it; removing a part returns it to the
 hold. An engine is one of six ids in one of three sizes, the catalogue's three engine bases, and
 fits only an airframe of its size. Armour and hardpoints are bought at the catalogue price when fitted. Buying a new plane gives
-a bare airframe in stock paint, with no engine and no guns, which cannot fly until fitted. The
-hangar screen is the existing custom-plane hangar, with prices taken from the ledger and parts
-taken from the hold instead of an unlimited catalogue.
+a bare airframe in stock paint, with no engine and no guns, which cannot fly until fitted.
+
+**The hangar screen is the original custom-plane hangar in a career mode**, opened by REFIT beside
+each plane on the career's hangar page and edited in place. The Airframe tab is locked. The Engine
+list holds the plane's own engine, none, and each engine in the hold that fits; the Guns list per
+slot holds its own gun, none, and each calibre single or twinned the hold has the barrels for. A
+part taken off goes back to the hold, damaged or whole as it was. A turret slot takes a hold gun at
+no charge, the mount coming with the airframe. Each armour press and hardpoint added is charged to
+the ledger at the catalogue price, and one taken off refunds nothing; armour never comes off below a
+zone's damaged units. A pick the cash cannot cover, or one that would leave the plane over its
+weight capacity, is refused and changes nothing. Every pick saves at once; CANCEL and Back return to
+the hangar page.
 
 **Markets have stock and availability.** The airframe table already carries an availability
 value per airframe, which sets how often a market offers it. A port's region and owner skew the
@@ -798,8 +806,8 @@ phase builds on it.
    targets. Ammunition is stock in the hold, zone damage and damaged parts carry between sorties,
    the debrief bills repairs. One port, no travel, no crew skills.
 2. **Wingmen and the market.** Pilots with skills mapped to the AI, hiring, wages, injury. The
-   market and the parts hold, the hangar fitting from stock. Salvage. The gang livery, picked through
-   the hangar's paint screen.
+   market and the parts hold, the hangar fitting from stock. Salvage. Paint per plane, with the
+   hangar's paint screen copying one plane's scheme onto the gang.
 3. **The zeppelin and travel.** The strategic map with all five regions, ports, travel days and
    fuel, zeppelin modules, launch and recovery, base defence.
 4. **The full board.** The remaining job types, negotiation, modifiers, bonus objectives, prizes

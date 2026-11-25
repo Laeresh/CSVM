@@ -175,7 +175,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave C, the market
 
 21. ☑ Guns, engines and airframes in the hold and on the shelf, and selling
-22. ☐ The hangar's career mode and the paint actions
+22. ☑ The hangar's career mode and the paint actions
 23. ☐ The salvage pool, the picks and the salvage page
 
 ### Wave D, the crew page and the controls
@@ -705,7 +705,49 @@ action on the port page.>
 
 **⚠ Traps.** Slug stays unlimited and never sold or bought (phase 1 decision 42). <TODO>
 
-## C22 ☐ The hangar's career mode and the paint actions
+## C22 ☑ The hangar's career mode and the paint actions
+
+**Landed.** The career's hangar page has a REFIT beside each plane's name, which opens the original
+`OriginalHangarScreen` on that plane (`OpenCareer`) through `HangarFeature.OpenInPlace`: the build is
+the plane itself, so nothing commits and every pick edits it. The tabs open on Engine. The airframe
+box stands locked. The Engine list holds the plane's own engine, none, and every hold engine that
+fits the airframe (`CareerState.EngineChoices`); each gun slot's list holds its own gun, none, and
+each calibre single or twinned that the hold has the barrels for once the slot's own are back
+(`GunChoices`). `FitEngine` and `FitGun` take the part from the hold and return the old one as it
+was, the plane's `DamagedParts` following the part. `FitArmour` (both wings together, as the ARMOR tab
+sets them) and `FitHardpoints` charge each press or hardpoint added at `BuyPrice` of the catalogue
+price under the new `LedgerCategory.Fitting`. Every fit is tried on a copy of the build and refused,
+changing nothing, when cash cannot cover it or the plane would end up over its weight capacity and
+heavier than before; the screen raises a one-line notice. The Paint tab edits the plane's paint as
+before and carries APPLY TO GANG on SELL PLANES's place, which runs `PaintGang`: every other plane
+takes the pattern (where its airframe can wear it), the colours and the shades, and keeps its decals.
+No gang livery is stored. Every pick saves through `CareerFeature`; CANCEL and Back return to the
+hangar page. SELL PLANES and READY are not built in the career mode, the cash note shows the career's
+cash, and the hub's name box takes no typing. The non-career hangar is unchanged. `--menu=career:refit`
+and `--menu=career:refit-paint` are the shot aids.
+
+**Verified.** <pending orchestrator run>
+
+**Known limits.**
+- No new tunes: every price is the catalogue's through `BuyPrice`.
+- A turret slot takes a hold gun at no charge. The turret column's extra over the wing column prices
+  the mount, and the mount comes with the airframe. Charging the difference per barrel at the fit is
+  the alternative.
+- Armour and hardpoints taken off refund nothing, so a refit cannot be used to sell armour around the
+  40 % sale rate. Armour never comes off below a zone's damaged units: removing damaged plates and
+  buying new ones would undercut the repair price and its days.
+- The weight gate is the original purchase gate's, applied per pick: a change that leaves the plane
+  over capacity is refused unless it makes the plane lighter. A starting Devastator stands at exactly
+  its capacity, so a heavier engine or gun needs armour or hardpoints off first.
+- The exit is the hub's own CANCEL strip, whose art reads CANCEL PURCHASE; every pick is already
+  made, so it leaves rather than cancels. The art is unchanged to keep the original look.
+- Career starters and bare planes carry paint pattern 0, which a Devastator cannot wear, so their
+  Paint tab opens with an empty pattern box and the hub draws the blueprint until a pattern is picked.
+  This is C21's and phase 1's stock paint, left as it is.
+- The REFIT row shares a line with the plane's repair row, so a sideways press wraps between them;
+  each of the last plane's rows names BACK as its down neighbour.
+
+**Original approach (kept for reference).**
 
 **Goal.** The career opens `OriginalHangarScreen` on a gang plane: the airframe tab locked, engine
 and gun choices limited to the hold, a part taken off returns to it, armour and hardpoints charge

@@ -158,7 +158,11 @@ public sealed class HangarFeature : IMenuFeature
 
     /// <summary>Whether a build is open: a store was handed in by <see cref="Open"/> and neither
     /// <see cref="Discard"/> nor a commit has ended it.</summary>
-    public bool IsOpen => Store != null;
+    public bool IsOpen => Store != null || InPlace;
+
+    /// <summary>Whether the open build is a plane edited in place (<see cref="OpenInPlace"/>), which
+    /// nothing commits.</summary>
+    public bool InPlace { get; private set; }
 
     /// <summary>The build store the open build reads and commits into, or null when none is open.</summary>
     public CustomPlaneStore? Store { get; private set; }
@@ -279,10 +283,25 @@ public sealed class HangarFeature : IMenuFeature
     {
         Store = store ?? throw new ArgumentNullException(nameof(store));
         Wallet = wallet;
+        InPlace = false;
         BuiltPlaneName = null;
         Message = string.Empty;
         StartNewPlane();
         ReadRoster();
+    }
+
+    /// <summary>Opens <paramref name="plane"/> itself as the build, not a copy, with no store and no
+    /// wallet: every pick edits the plane, and nothing is committed. The career's hangar opens its
+    /// planes this way, its own operations owning the priced parts.</summary>
+    public void OpenInPlace(CustomPlaneDef plane)
+    {
+        ArgumentNullException.ThrowIfNull(plane);
+        Discard();
+        InPlace = true;
+        Scratch = plane;
+        EditingName = plane.Name;
+        AirframeChosen = true;
+        RememberAsOpened();
     }
 
     /// <summary>Starts a fresh build with nothing committed. No airframe is chosen, so the airframe
@@ -1026,6 +1045,7 @@ public sealed class HangarFeature : IMenuFeature
     {
         Store = null;
         Wallet = null;
+        InPlace = false;
         Saved = Array.Empty<CustomPlaneDef>();
         _taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         BuiltPlaneName = null;
