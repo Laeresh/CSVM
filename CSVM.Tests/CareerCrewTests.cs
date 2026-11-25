@@ -255,6 +255,66 @@ public class CareerCrewTests
         Assert.Equal(state.Tunes.RecruitPoolSize, bare.Recruits.Candidates.Count);
     }
 
+    [Fact]
+    public void AwardExperience_CreditsTheSeatedPilotPerSortieAndKill()
+    {
+        var state = NewCareer(3);
+        var captain = state.Captain;
+        var (pilot, other) = (state.Crew[1], state.Crew[2]);
+        var mechanic = state.Crew[3];
+        var result = new SortieResult
+        {
+            PrimaryMet = true,
+            Planes =
+            {
+                new PlaneReport { Plane = 0, Kills = 2 },
+                new PlaneReport { Plane = 1, Kills = 3, Crashed = true },
+                new PlaneReport { Plane = 2, Kills = 1 },
+            },
+        };
+
+        // Plane 2 has no pilot named; the mechanic cannot be credited for a plane.
+        state.AwardExperience(result, new Dictionary<int, int> { [0] = captain.Id, [1] = pilot.Id, [2] = 99 });
+        state.AwardExperience(new SortieResult { PrimaryMet = false, Planes = { new PlaneReport { Plane = 2 } } }, new Dictionary<int, int> { [2] = mechanic.Id });
+
+        // A crashed pilot still banks the sortie and the kills.
+        Assert.Equal(state.Tunes.ExperiencePerSortie + (3 * state.Tunes.ExperiencePerKill), pilot.Experience);
+        Assert.Equal((1, 3), (pilot.Sorties, pilot.Kills));
+        Assert.Equal((0, 1, 2), (captain.Experience, captain.Sorties, captain.Kills));
+        Assert.Equal((0, 0, 0), (other.Experience, other.Sorties, other.Kills));
+        Assert.Equal((0, 0, 0), (mechanic.Experience, mechanic.Sorties, mechanic.Kills));
+    }
+
+    [Fact]
+    public void RaiseSkill_SpendsTheCurveAndRefusesTheCapAndTheShort()
+    {
+        var state = NewCareer(2);
+        var pilot = state.Crew[1];
+        int rating = pilot[PilotSkill.Gunnery];
+        int cost = state.Tunes.SkillPointCosts[rating];
+        pilot.Experience = cost - 1;
+
+        Assert.False(state.RaiseSkill(pilot.Id, PilotSkill.Gunnery));
+        pilot.Experience = cost + 5;
+        Assert.True(state.RaiseSkill(pilot.Id, PilotSkill.Gunnery));
+        Assert.Equal(rating + 1, pilot[PilotSkill.Gunnery]);
+        Assert.Equal(5, pilot.Experience);
+
+        // Each point dearer than the last, and none past the cap.
+        Assert.True(state.Tunes.SkillPointCosts.Zip(state.Tunes.SkillPointCosts.Skip(1)).All(p => p.Second > p.First));
+        Assert.Equal(CrewMember.MaxSkill, state.Tunes.SkillPointCosts.Count);
+        pilot[PilotSkill.Nerve] = CrewMember.MaxSkill;
+        pilot.Experience = 10_000;
+        Assert.False(state.RaiseSkill(pilot.Id, PilotSkill.Nerve));
+        Assert.Equal(10_000, pilot.Experience);
+
+        // Neither the captain nor ground crew have skills to raise.
+        state.Captain.Experience = 10_000;
+        Assert.False(state.RaiseSkill(state.Captain.Id, PilotSkill.Gunnery));
+        Assert.False(state.RaiseSkill(state.Crew[2].Id, PilotSkill.Gunnery));
+        Assert.False(state.RaiseSkill(99, PilotSkill.Gunnery));
+    }
+
     private static string[] DescribeAll(IEnumerable<CrewMember> crew) =>
         crew.Select(c => $"{c.Name} {c.Role} {c.Wage} {c.Skill} {c.Traits} {string.Join(',', Enum.GetValues<PilotSkill>().Select(s => c[s]))}").ToArray();
 

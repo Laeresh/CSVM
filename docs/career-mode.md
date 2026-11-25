@@ -277,7 +277,9 @@ to 9, which map onto the AI pilot's existing parameters:
 | Nerve | When the pilot breaks off and when they run home damaged |
 | Teamwork | How well the pilot follows orders and covers the leader |
 
-Pilots gain experience per sortie and per kill and spend it on skills. Each also rolls one or two
+Pilots gain experience per sortie and per kill, and the player spends it on the crew page one skill
+point at a time, each point dearer the higher the skill. Ground crew keep the skill they were hired
+at. Each pilot also rolls one or two
 **traits**: *Gunslinger* (better gunnery, uses more ammunition), *Careful* (repairs on their plane
 cost less), *Greedy* (wants a bigger share), *Loyal* (never joins a mutiny), *Hothead* (ignores
 "Cover me"), *Ace of another gang* (comes with a rival's grudge attached).
@@ -761,6 +763,8 @@ hundred weeks) and then at the controls.
 | Pilot wage | $150 to $900 a week by skill |
 | Crew wage | $100 to $400 a week by skill, the same band for each role |
 | Recruit pool | four candidates a week, each a pilot at even odds or else one of the three ground roles, each skill 1 to 7, a pilot with each of Gunslinger, Careful and Hothead at 20 % (two at most); no signing fee, firing is free |
+| Experience | a pilot banks 10 per sortie flown (crashed or not) and 10 per kill; the captain and ground crew bank none |
+| Skill point | costs 20, 30, 40, 60, 80, 110, 150, 200, 260 experience to raise a skill from 0, 1, ... 8 by one, the player picking the skill; 9 is the cap |
 | Zeppelin upkeep | $500 a week, plus $150 per module level |
 | Fuel | $200 per travel day, scaled by engine level |
 | Repair | $5 per armour unit restored, half the part price for a damaged part |

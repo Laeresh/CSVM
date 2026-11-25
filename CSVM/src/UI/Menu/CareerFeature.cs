@@ -139,6 +139,10 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Dismisses crew member <paramref name="id"/>; the captain is refused.</summary>
     public bool Fire(int id) => Change(c => c.Dismiss(id));
 
+    /// <summary>Spends pilot <paramref name="id"/>'s experience on one point of <paramref name="skill"/>,
+    /// as <see cref="CareerState.RaiseSkill"/> rules.</summary>
+    public bool RaiseSkill(int id, PilotSkill skill) => Change(c => c.RaiseSkill(id, skill));
+
     /// <summary>The Ammo Selection dropdown's word for <paramref name="kind"/>, or the kind's name
     /// without stock loadouts.</summary>
     public string AmmoLabel(AmmoKind kind) => _stock()?.Options.GunAmmo.ElementAtOrDefault((int)kind).Label ?? kind.ToString();

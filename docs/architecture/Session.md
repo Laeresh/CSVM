@@ -701,6 +701,7 @@ One career's whole state: name, seed, day, ledger, planes, crew, hold, shelf, re
 contract. `New` takes the starting planes' builds from the caller, who makes each with `Starter`
 from the tunes' starting airframes and the stock loadouts, and wears each zone by the tunes' share. It rolls the starting crew from the seed (`EnlistStartingCrew`): the captain, one pilot per plane past the captain's, and the tunes' ground crew.
 `Enlist` gives a member the next id, never reused; `Dismiss` (firing, free) never takes the captain; `Hire` enlists a candidate off `Recruits` at once and for nothing. `WageBill` sums the crew's wages, which the payday charges.
+`AwardExperience` credits a result to the members a plane-to-crew-id map names: sorties and kills for whoever flew, the tunes' experience per sortie and per kill for a pilot only, crashed or not. `RaiseSkill` spends a pilot's experience on one skill point at the tunes' cost for the current rating, up to 9. Nothing calls `AwardExperience` yet, since no sortie records which pilot flew which plane.
 Every operation that passes time goes through `AdvanceDays`, which refreshes the board daily and runs the payday weekly, which also restocks the shelf and the recruit pool. `CompleteSortie` applies a `SortieResult` and closes the contract; `Repair` lends a gang with no plane fit to fly what its cash cannot cover. Nothing in flight reads it. The design is [../career-mode.md](../career-mode.md); persisted
 by `CareerStore`.
 
@@ -725,7 +726,7 @@ wage is fixed when they join, from `CareerTunes.WageFor`. `Roll` makes an unenli
 ## src/Session/Career/CareerTunes.cs
 Every economy number the career uses, each a tune for playtesting: starting money and debt, the
 weekly upkeep, the pilot and ground crew wage bands (`WageFor`, linear in skill), the starting crew's
-skill band and ground crew, the recruit pool's size, pilot share, skill band and trait odds, repair rates, the board's size, threat floor and fee bands, ammunition and rocket
+skill band and ground crew, the recruit pool's size, pilot share, skill band and trait odds, experience per sortie and per kill and the skill point cost curve (`SkillPointCosts`), repair rates, the board's size, threat floor and fee bands, ammunition and rocket
 prices and shelf stock. Plane, gun, engine and armour prices are not here; they are
 `Flight/Hangar/HangarEconomy`'s decode. Starting values: [../career-mode.md](../career-mode.md),
 "Economy tunes".

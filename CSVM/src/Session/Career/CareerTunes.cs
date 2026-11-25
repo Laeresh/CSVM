@@ -58,6 +58,18 @@ public sealed class CareerTunes
     /// <summary>The most traits a recruited pilot comes with.</summary>
     public int RecruitMaxTraits { get; init; } = 2;
 
+    /// <summary>Experience a pilot banks for each sortie flown, crashed or not, so a pilot who
+    /// scores nothing still grows slowly.</summary>
+    public int ExperiencePerSortie { get; init; } = 10;
+
+    /// <summary>Experience a pilot banks for each kill, on top of the sortie's.</summary>
+    public int ExperiencePerKill { get; init; } = 10;
+
+    /// <summary>Experience one skill point costs, indexed by the skill's rating before the raise
+    /// (0 to 8). Rising steeply, so a starting pilot gains a point in a few sorties and an ace's last
+    /// point takes a dozen or more.</summary>
+    public IReadOnlyList<int> SkillPointCosts { get; init; } = new[] { 20, 30, 40, 60, 80, 110, 150, 200, 260 };
+
     /// <summary>The zeppelin's weekly upkeep. Phase 1 has no modules, so this is the base alone.</summary>
     public int WeeklyUpkeep { get; init; } = 500;
 

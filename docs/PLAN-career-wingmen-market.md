@@ -160,7 +160,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 1. ☑ `CrewMember`, the roster in `CareerState`, save version 2 and the version 1 migration
 2. ☑ The weekly recruit pool, hiring, firing and the wage bill
-3. ☐ Experience and skill spending
+3. ☑ Experience and skill spending
 4. ☐ Injury, recovery, the captain's calendar skip and the surgeon
 5. ☐ The mechanic's hour queue, the yard, Careful and the quartermaster's prices
 
@@ -319,7 +319,39 @@ roll.>
 
 **⚠ Traps.** <TODO>
 
-## A3 ☐ Experience and skill spending
+## A3 ☑ Experience and skill spending
+
+**Landed.** `CareerState.AwardExperience(result, pilotByPlane)` credits a `SortieResult` to the
+crew: `pilotByPlane` maps a plane index (`PlaneReport.Plane`) to the crew id who flew it. That
+member adds one sortie and the plane's kills to `Sorties` and `Kills`; a pilot also banks
+`ExperiencePerSortie` plus `ExperiencePerKill` per kill, whether or not the plane crashed. The
+captain's sorties and kills count, but the captain banks no experience. Ground crew, a plane with no
+entry, and an id no longer on the crew are skipped. `CareerState.RaiseSkill(id, skill)` raises a
+pilot's skill by one point and takes `SkillPointCosts[current rating]` from their experience; it
+refuses anyone but a pilot, a skill at 9, and too little experience. `CareerFeature.RaiseSkill`
+saves, as `Hire` and `Fire` do. The store already wrote experience, sorties and kills (A1), so
+the save format is unchanged. Nothing calls `AwardExperience` yet: no sortie records who flew which
+plane.
+
+**Verified.** <pending orchestrator run>
+
+**Known limits.**
+- Tunes: `ExperiencePerSortie` 10, `ExperiencePerKill` 10, `SkillPointCosts` 20, 30, 40, 60, 80,
+  110, 150, 200, 260 (indexed by the rating before the raise). A starting pilot (skills 3 to 4)
+  scoring one kill a sortie gains a point in three to four sorties; raising all four skills from 3
+  to 9 takes 3,440 experience, about 170 such sorties.
+- The wiring is B14's. Once the sortie order carries a pilot id per seat, `CareerDirector` (or
+  `CareerState.CompleteSortie`, given the map) calls `state.AwardExperience(result, pilotByPlane)`
+  once per applied result, with `pilotByPlane[seat.Plane] = seat.PilotId` for every seated plane,
+  the captain's included. Call it before A4's injury roll dismisses a killed pilot, or the killed
+  pilot's last sortie goes uncredited (harmless, since they leave the crew).
+- A crashed pilot earns the sortie and the kills, so a lost fight still teaches something.
+- Experience is a bank: nothing decays, and a pilot can save up across several points. Spending is
+  allowed while injured.
+- D31 shows a point's cost as `Tunes.SkillPointCosts[pilot[skill]]` when `pilot[skill] < 9`.
+- Raising a skill does not raise the wage (A1's fixed wage).
+
+**Original approach (kept for reference).**
 
 **Goal.** Pilots bank experience per sortie and per kill; the player raises one skill by one point
 when the pilot has enough, each point dearer as the skill rises. The captain has no skills.

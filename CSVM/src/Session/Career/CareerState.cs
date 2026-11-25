@@ -203,6 +203,55 @@ public sealed class CareerState
         candidate != null && Recruits.Take(candidate) ? Enlist(candidate) : null;
 
     /// <summary>
+    /// Credits a flown sortie to its crew. <paramref name="pilotByPlane"/> maps a plane index to the
+    /// id of its flier. That member adds the plane's sortie and kills. A pilot also banks the
+    /// tunes' experience for both, crashed or not; the captain banks none. A plane with no entry, or
+    /// an id no longer on the crew, credits nobody.
+    /// </summary>
+    public void AwardExperience(SortieResult result, IReadOnlyDictionary<int, int> pilotByPlane)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        ArgumentNullException.ThrowIfNull(pilotByPlane);
+        foreach (var report in result.Planes)
+        {
+            var member = pilotByPlane.TryGetValue(report.Plane, out int id) ? _crew.Find(c => c.Id == id) : null;
+            if (member == null || member.IsGroundCrew)
+            {
+                continue;
+            }
+
+            member.Sorties++;
+            member.Kills += report.Kills;
+            if (member.IsPilot)
+            {
+                member.Experience += Tunes.ExperiencePerSortie + (Tunes.ExperiencePerKill * report.Kills);
+            }
+        }
+    }
+
+    /// <summary>Raises pilot <paramref name="id"/>'s <paramref name="skill"/> by one point, paying
+    /// the tunes' cost for its current rating out of banked experience. Refused for anyone but a
+    /// pilot, a skill already at <see cref="CrewMember.MaxSkill"/>, or too little experience.</summary>
+    public bool RaiseSkill(int id, PilotSkill skill)
+    {
+        var pilot = _crew.Find(c => c.Id == id);
+        if (pilot is not { IsPilot: true } || pilot[skill] >= CrewMember.MaxSkill)
+        {
+            return false;
+        }
+
+        int cost = Tunes.SkillPointCosts[pilot[skill]];
+        if (pilot.Experience < cost)
+        {
+            return false;
+        }
+
+        pilot.Experience -= cost;
+        pilot[skill]++;
+        return true;
+    }
+
+    /// <summary>
     /// Applies a flown sortie to the career and closes the active contract. A met primary pays the
     /// fee plus the tunes' bonus per secondary; an unmet one pays nothing. Each plane takes its damage
     /// and kills, and a crashed plane comes back a wreck: every zone emptied, engine and guns damaged.

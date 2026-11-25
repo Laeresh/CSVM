@@ -133,6 +133,22 @@ public class CareerFeatureTests
     }
 
     [Fact]
+    public void RaiseSkill_SavesTheSpentExperience()
+    {
+        var (feature, store) = Feature();
+        feature.Start("Rusty Gulls");
+        var pilot = feature.Current!.Crew.First(c => c.IsPilot);
+        int rating = pilot[PilotSkill.Airmanship];
+        pilot.Experience = feature.Current.Tunes.SkillPointCosts[rating];
+
+        Assert.True(feature.RaiseSkill(pilot.Id, PilotSkill.Airmanship));
+        Assert.False(feature.RaiseSkill(pilot.Id, PilotSkill.Airmanship));
+        var saved = store.Load("Rusty Gulls")!.Crew.First(c => c.Id == pilot.Id);
+        Assert.Equal(rating + 1, saved[PilotSkill.Airmanship]);
+        Assert.Equal(0, saved.Experience);
+    }
+
+    [Fact]
     public void Open_AndDelete_FollowTheStore()
     {
         var (feature, _) = Feature();
