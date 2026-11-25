@@ -58,6 +58,10 @@ public sealed class WeatherRig
     /// clumps) multiplies its albedo by: <see cref="VegetationLightOf"/> of the primary view's zone.</summary>
     public const string VegetationLightParam = "csky_vegetation_light";
 
+    /// <summary>The global (ambient, diffuse) pair the unshaded vegetation splits its light by. Enhanced writes
+    /// <see cref="VegetationSunOf"/> of the primary view's zone, Original the authored pair.</summary>
+    public const string VegetationSunParam = "csky_vegetation_sun";
+
     /// <summary>TUNE, Enhanced only. How much brighter than the level ground's light the unshaded vegetation draws. It
     /// puts CM08's trees against the ground under them where C1's day trees stand against theirs, measured in a render
     /// (docs/org/weather.md). A white day light clamps to one at it.</summary>
@@ -463,6 +467,7 @@ public sealed class WeatherRig
         NightOff = false;
         RenderingServer.GlobalShaderParameterSet(SceneBuilder.InteriorLiftParam, Vector3.Zero);
         RenderingServer.GlobalShaderParameterSet(VegetationLightParam, Vector3.One);
+        RenderingServer.GlobalShaderParameterSet(VegetationSunParam, new Vector2(1f, 0f));
         Effects.TerrainShadow.Strength = 1f;
         Effects.GlobalIllumination.Reset();
     }
@@ -639,6 +644,7 @@ public sealed class WeatherRig
         RenderingServer.GlobalShaderParameterAdd(GiAmbientFillParam, RenderingServer.GlobalShaderParameterType.Vec3, Vector3.Zero);
         RenderingServer.GlobalShaderParameterAdd(GiSelfLitParam, RenderingServer.GlobalShaderParameterType.Float, 0f);
         RenderingServer.GlobalShaderParameterAdd(VegetationLightParam, RenderingServer.GlobalShaderParameterType.Vec3, Vector3.One);
+        RenderingServer.GlobalShaderParameterAdd(VegetationSunParam, RenderingServer.GlobalShaderParameterType.Vec2, new Vector2(1f, 0f));
     }
 
     /// <summary>What the unshaded Enhanced vegetation multiplies in under one zone. It is the linear light a level surface
@@ -654,6 +660,17 @@ public sealed class WeatherRig
         float level = sunEnergy * WeatherState.SunIncidence;
         float Channel(float a, float s) => Math.Clamp(VegetationLightGain * ((a * ambientEnergy) + (s * level)), 0f, 1f);
         return new Vector3(Channel(ambient.R, sun.R), Channel(ambient.G, sun.G), Channel(ambient.B, sun.B));
+    }
+
+    /// <summary>The Enhanced vegetation's (ambient, diffuse) pair: the tune's energies and tints as <see cref="ZoneLight"/>
+    /// luminances, the split the lit ground takes. The authored pair ignored the tune, so shaded trees kept their glow.
+    /// Under SDFGI the ambient is the fill (<see cref="ZoneLighting.AmbientFloor"/>). Only the ratio shows. Pure.</summary>
+    public static Vector2 VegetationSunOf(WeatherState.ZoneWeather fog, ZoneLighting tune, bool giLive)
+    {
+        (float sunEnergy, float ambientEnergy) = EnhancedEnergies(fog, tune, IsNightSky(fog));
+        float ambient = ZoneLight(fog.SunColorAmbient * new Color(tune.AmbientR, tune.AmbientG, tune.AmbientB), ambientEnergy);
+        float sun = ZoneLight(fog.SunColorDiffuse * new Color(tune.SunR, tune.SunG, tune.SunB), sunEnergy);
+        return new Vector2(ambient * (giLive ? tune.AmbientFloor : 1f), sun);
     }
 
     /// <summary>A tint as the shaders multiply it in: linear, and exactly white for an untinted
@@ -1888,6 +1905,7 @@ public sealed class WeatherRig
         RenderingServer.GlobalShaderParameterSet(SceneBuilder.InteriorLiftParam, InteriorLiftWritten);
         VegetationLight = VegetationLightOf(fog, tune);
         RenderingServer.GlobalShaderParameterSet(VegetationLightParam, VegetationLight);
+        RenderingServer.GlobalShaderParameterSet(VegetationSunParam, VegetationSunOf(fog, tune, Effects.GlobalIllumination.SkyLightLive));
         ApplyEnhancedSunAndEnv(_sun, _env, sunEnergy, sunSpecular, sunColor, ambientEnergy, ambientColor, skyColor);
         foreach (var (sun, env) in _extraLighting)
             ApplyEnhancedSunAndEnv(sun, env, sunEnergy, sunSpecular, sunColor, ambientEnergy, ambientColor, skyColor);
@@ -1951,6 +1969,7 @@ public sealed class WeatherRig
         WriteGiGlobals(ZoneLighting.Default, Colors.Black, 0f);
         VegetationLight = Vector3.One;
         RenderingServer.GlobalShaderParameterSet(VegetationLightParam, VegetationLight);
+        RenderingServer.GlobalShaderParameterSet(VegetationSunParam, new Vector2(fog.SunAmbient, fog.SunDiffuse));
         _sun.LightEnergy = sunEnergy;
         WriteColorAmbient(_env, fog.SunColorAmbient, ambientEnergy);
         foreach (var (sun, env) in _extraLighting)

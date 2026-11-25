@@ -657,6 +657,8 @@ void fragment() {
     // The first gamez material skinned with each texture, by name without extension or case. Built
     // on the first replacement surface that asks.
     private Dictionary<string, int>? _materialByTexture;
+    // Whether the subtree being built is solid by its collisionSkip, colliders or not (BuildSubtree).
+    private bool _solid = true;
 
     /// <param name="fullbright">Render unshaded, like the original's world pass: texture × baked
     /// vertex colour, ignoring scene lights.</param>
@@ -722,6 +724,10 @@ void fragment() {
     /// <summary>Mesh instances built with shadow casting off by <see cref="CastsNoShadow"/>, the
     /// ground the baked terrain shadow casts from (<c>Effects.TerrainShadow</c>).</summary>
     public List<MeshInstance3D> ShadowlessMeshes { get; } = new();
+
+    /// <summary>The rest of the built solid mesh instances (no sky, deck or billboard), which the vegetation's
+    /// ground normals read with <see cref="ShadowlessMeshes"/> (<c>Effects.TerrainShadow</c>).</summary>
+    public List<MeshInstance3D> CastingMeshes { get; } = new();
 
     /// <summary>The <c>decal</c> instances drawing <see cref="ShadowDecalTextures"/>, beside their node's
     /// <c>mesh</c>. Read by the suites.</summary>
@@ -1536,6 +1542,9 @@ void light() {{
         LoadProgress.Tick();
         var n3d = new Node3D { Name = Sanitize(node.Name) };
         NodeMade?.Invoke(n3d);
+        // Solid whether or not this build makes colliders, for CastingMeshes; inherited like collidable.
+        bool wasSolid = _solid;
+        _solid &= collisionSkip == null || !collisionSkip(node);
         try
         {
             FillSubtree(n3d, node, skip, collisionSkip, collidable, forceDoubleSided, forceLit, zoneGate, applyActive);
@@ -1546,6 +1555,10 @@ void light() {{
             // the renderer, and a release build crashes in its teardown freeing it.
             n3d.Free();
             throw;
+        }
+        finally
+        {
+            _solid = wasSolid;
         }
         return n3d;
     }
@@ -1615,6 +1628,10 @@ void light() {{
                 {
                     mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
                     ShadowlessMeshes.Add(mi);
+                }
+                else if (_solid)
+                {
+                    CastingMeshes.Add(mi);
                 }
                 // Billboard meshes were recentered on their quad center; put the instance
                 // there so the material's billboard pivots at the center, not the node origin.

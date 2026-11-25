@@ -71,8 +71,8 @@ public static class VegetationModels
     // The sun on a model: the view's vertex term on its normal over the term's value at a half-lit
     // normal. Both read the view drawing it. A model keeps its graded brightness and gains a lit and a
     // shaded side.
-    private const string SunLitLines = "    vec2 sun_pair = csky_sun_light_at(CAMERA_POSITION_WORLD);\n"
-        + "    ALBEDO *= csky_sun_vertex_light_at(v_normal, CAMERA_POSITION_WORLD) / max(sun_pair.x + 0.5 * sun_pair.y, 1e-3);\n";
+    private const string SunLitLines = "    vec2 sun_pair = csky_vegetation_sun;\n"
+        + "    ALBEDO *= csky_vegetation_vertex_light_at(v_normal, CAMERA_POSITION_WORLD) / max(sun_pair.x + 0.5 * sun_pair.y, 1e-3);\n";
 
     private static readonly Dictionary<(bool Lit, bool Fogged, bool Canopy, bool Far, bool Gain), Shader> Shaders = new();
 
