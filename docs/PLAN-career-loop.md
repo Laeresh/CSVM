@@ -162,7 +162,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 12. ☑ `MissionSpec` and the generator for patrol and strike
 13. ☑ The ground-target placer and the first prefabs
 14. ☑ The session builds a sortie from a `MissionSpec` (`--career-seed=`)
-15. ◐ `SortieResult`: what the sortie reports back
+15. ☑ `SortieResult`: what the sortie reports back
 
 ### Wave C, the screens and the loop
 
@@ -456,7 +456,7 @@ giving the same spawn and targets; a `tier:ci` suite if the synthetic data tree 
 
 **⚠ Traps.** Every scripted Godot launch goes through `RunProbe.ps1`, never the executable directly.
 
-## B15 ◐ `SortieResult`: what the sortie reports back
+## B15 ☑ `SortieResult`: what the sortie reports back
 
 **Landed (the career side).** `SortieResult` (primary met, secondaries met, a `PlaneReport` per gang plane: zone damage, parts hit, crash, kills, rounds and rockets fired), `SortieOutcome`, and `CareerState.CompleteSortie`. A met primary pays the fee plus 25 % per secondary, an unmet one nothing (decision 25). A crashed plane becomes a wreck through `PlaneInstance.Wreck` (decision 24). Fired stock leaves the hold, clamped to what it held. The contract closes and the sortie takes one day. A sortie that ends early reports only what was met before it ended.
 
@@ -466,7 +466,7 @@ giving the same spawn and targets; a `tier:ci` suite if the synthetic data tree 
 
 **Verified.** `CareerSortieTests`: a seed seats a fresh gang with the captain in its first plane, its wear, slug and no rockets; fewer seats fly fewer wingmen; a seat carries its plane's damage; gun weapon ids map to stock lines. The `career-sortie` suite on C3: every seat in its gang plane with its bought armour less the carried wear; the strike's win carries a result with the primary met, the captain's 25-round burst and one kill; the patrol's captain down reports the captain crashed and the primary unmet; a wingman's carried damaged gun cannot fire while its others can and its carried engine runs at 0.85 thrust; the captain's breached zones leave none of its guns able to fire and its top speed lower, while no enemy loses thrust; a pause-menu quit ends the sortie unmet with the captain's damage reported and the wingman's carried parts not counted as hit.
 
-**Still open.** A damaged engine at 0.85 thrust went unnoticed at the controls, so the tune may be too gentle. A carried damaged engine cannot reach a sortie, since `PlaneInstance.CanFly` grounds it; only a mid-sortie engine hit flies slower. A carried turret gunner's rounds are not counted. A second splitscreen human flies outside the gang. A mod plane's build flies as a wingman on its stock parent's node. The far-field AI plant holds `fd_speed`, so a wingman beyond it ignores a damaged engine.
+**Known limits.** A damaged engine at 0.85 thrust went unnoticed at the controls; `CareerTunes.DamagedEngineThrust` is the user's to retune. A carried damaged engine cannot reach a sortie, since `PlaneInstance.CanFly` grounds it; only a mid-sortie engine hit flies slower. A carried turret gunner's rounds are not counted. A second splitscreen human flies outside the gang. A mod plane's build flies as a wingman on its stock parent's node. The far-field AI plant holds `fd_speed`, so a wingman beyond it ignores a damaged engine.
 
 **Original approach (kept for reference).**
 
