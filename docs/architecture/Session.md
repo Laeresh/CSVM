@@ -697,11 +697,11 @@ take a per-ring gain (`EnhancedGain`, measured in `docs/org/weather.md`). Each p
 `UI.Boards.SplitScreen.WorldFlareLayer` (`LayerOf`), which no picture camera draws.
 
 ## src/Session/Career/CareerState.cs
-One career's whole state: name, seed, day, ledger, planes, crew, hold, shelf, board and the active
+One career's whole state: name, seed, day, ledger, planes, crew, hold, shelf, recruit pool, board and the active
 contract. `New` takes the starting planes' builds from the caller, who makes each with `Starter`
 from the tunes' starting airframes and the stock loadouts, and wears each zone by the tunes' share. It rolls the starting crew from the seed (`EnlistStartingCrew`): the captain, one pilot per plane past the captain's, and the tunes' ground crew.
-`Enlist` gives a member the next id, never reused; `Dismiss` never takes the captain. `WageBill` sums the crew's wages, which the payday does not yet charge (it charges the flat `WeeklyWages`).
-Every operation that passes time goes through `AdvanceDays`, which refreshes the board daily and runs the payday weekly. `CompleteSortie` applies a `SortieResult` and closes the contract; `Repair` lends a gang with no plane fit to fly what its cash cannot cover. Nothing in flight reads it. The design is [../career-mode.md](../career-mode.md); persisted
+`Enlist` gives a member the next id, never reused; `Dismiss` (firing, free) never takes the captain; `Hire` enlists a candidate off `Recruits` at once and for nothing. `WageBill` sums the crew's wages, which the payday charges.
+Every operation that passes time goes through `AdvanceDays`, which refreshes the board daily and runs the payday weekly, which also restocks the shelf and the recruit pool. `CompleteSortie` applies a `SortieResult` and closes the contract; `Repair` lends a gang with no plane fit to fly what its cash cannot cover. Nothing in flight reads it. The design is [../career-mode.md](../career-mode.md); persisted
 by `CareerStore`.
 
 ## src/Session/Career/CareerStore.cs
@@ -710,9 +710,9 @@ JSON persistence for careers, one file each under `user://Careers/<name>.json`, 
 does not read loads from the backup. Plane builds are nested in `CustomPlaneStore`'s own JSON. It
 writes version 2, which carries the crew (`crew.nextId`, `crew.members`); a member writes only its
 role's fields, and every field past id, name and role reads as optional, so a later field needs no
-version bump. A version 1 file, written before the crew, loads with the starting crew rolled from
-its seed and everything else as saved. A file of another version, or with any malformed part, reads
-as nothing.
+version bump. The recruit pool rerolls from the seed, so only its hired slots are written (optional
+`recruits.hired`). A version 1 file loads with the starting crew rolled from its seed and everything
+else as saved. A file of another version, or with any malformed part, reads as nothing.
 
 ## src/Session/Career/CrewMember.cs
 One member of the gang's crew, by `CrewRole`: the captain (an injury state only, no skills, no
@@ -724,8 +724,8 @@ wage is fixed when they join, from `CareerTunes.WageFor`. `Roll` makes an unenli
 
 ## src/Session/Career/CareerTunes.cs
 Every economy number the career uses, each a tune for playtesting: starting money and debt, the
-weekly bill, the pilot and ground crew wage bands (`WageFor`, linear in skill), the starting crew's
-skill band and ground crew, repair rates, the board's size, threat floor and fee bands, ammunition and rocket
+weekly upkeep, the pilot and ground crew wage bands (`WageFor`, linear in skill), the starting crew's
+skill band and ground crew, the recruit pool's size, pilot share, skill band and trait odds, repair rates, the board's size, threat floor and fee bands, ammunition and rocket
 prices and shelf stock. Plane, gun, engine and armour prices are not here; they are
 `Flight/Hangar/HangarEconomy`'s decode. Starting values: [../career-mode.md](../career-mode.md),
 "Economy tunes".
@@ -756,6 +756,13 @@ what was not fired. The ammunition vocabulary is
 The port's ammunition shelf. Slug is never sold, since every gun carries it without limit; specialist rounds and rockets come from a
 stock rolled each week from the career's seed. Rounds sell in lots of a hundred; a purchase the
 shelf or the cash cannot cover changes nothing.
+
+## src/Session/Career/RecruitPool.cs
+The port's weekly recruit pool: `CareerTunes.RecruitPoolSize` candidates rolled from the career's
+seed and the week, each a pilot by the tunes' share or else a mechanic, quartermaster or surgeon,
+skills in the recruit band, a pilot with up to two of Gunslinger, Careful and Hothead, and the
+`WageFor` asking wage. `Take` removes a hired candidate until the next weekly restock; only the
+hired slots are saved.
 
 ## src/Session/Career/ContractBoard.cs
 The port's contract board and the `Contract` record. Each day expired offers drop and empty slots

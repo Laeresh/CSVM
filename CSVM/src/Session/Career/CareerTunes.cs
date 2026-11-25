@@ -29,10 +29,6 @@ public sealed class CareerTunes
     /// <summary>Interest added to the debt each payday, in percent of what is owed.</summary>
     public double WeeklyInterestPercent { get; init; } = 2.0;
 
-    /// <summary>The flat weekly wage bill the payday charges in place of the crew's own wages
-    /// (<see cref="CareerState.WageBill"/>): two pilots and a mechanic.</summary>
-    public int WeeklyWages { get; init; } = 900;
-
     /// <summary>A pilot's weekly wage at skill 0 and at skill 9, linear between on the mean of the
     /// four skills.</summary>
     public (int Min, int Max) PilotWages { get; init; } = (150, 900);
@@ -45,6 +41,22 @@ public sealed class CareerTunes
 
     /// <summary>The ground crew a new career starts with, beside the captain and one pilot per wingman plane.</summary>
     public IReadOnlyList<CrewRole> StartingGroundCrew { get; init; } = new[] { CrewRole.Mechanic };
+
+    /// <summary>Candidates the port's recruit pool offers each week.</summary>
+    public int RecruitPoolSize { get; init; } = 4;
+
+    /// <summary>The chance a candidate is a pilot; the rest split evenly over the three ground roles.</summary>
+    public double RecruitPilotShare { get; init; } = 0.5;
+
+    /// <summary>The band a recruit rolls each skill in, wider than the starting crew's so better and
+    /// worse hands come along.</summary>
+    public (int Min, int Max) RecruitSkill { get; init; } = (1, 7);
+
+    /// <summary>The chance a recruited pilot has each of Gunslinger, Careful and Hothead.</summary>
+    public double RecruitTraitChance { get; init; } = 0.2;
+
+    /// <summary>The most traits a recruited pilot comes with.</summary>
+    public int RecruitMaxTraits { get; init; } = 2;
 
     /// <summary>The zeppelin's weekly upkeep. Phase 1 has no modules, so this is the base alone.</summary>
     public int WeeklyUpkeep { get; init; } = 500;

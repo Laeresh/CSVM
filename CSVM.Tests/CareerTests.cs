@@ -44,13 +44,16 @@ public class CareerTests
     [Fact]
     public void Payday_ChargesWagesUpkeepInterestAndInstalment()
     {
-        var state = NewCareer();
+        // Flat wage bands pin the crew's wages: the pilot's 500 and the mechanic's 400.
+        var tunes = new CareerTunes { PilotWages = (500, 500), GroundCrewWages = (400, 400) };
+        var state = CareerState.New("Test Gang", Seed, new[] { Warhawk(), Brigand() }, tunes);
         state.AdvanceDays(6);
         Assert.Equal(6000, state.Ledger.Cash);
 
         state.AdvanceDays(1);
 
         // 6000 - 900 wages - 500 upkeep - 1000 instalment; debt + 2 % of 25000 - 1000.
+        Assert.Equal(900, state.WageBill);
         Assert.Equal(3600, state.Ledger.Cash);
         Assert.Equal(24500, state.Ledger.Debt);
         Assert.Equal(14, state.NextPayday);
@@ -59,7 +62,8 @@ public class CareerTests
     [Fact]
     public void BrokePayday_TurnsTheShortfallIntoDebt()
     {
-        var tunes = new CareerTunes { StartingCash = 1000, StartingDebt = 0 };
+        // One plane: the captain, who draws nothing, and a mechanic pinned at 900.
+        var tunes = new CareerTunes { StartingCash = 1000, StartingDebt = 0, GroundCrewWages = (900, 900) };
         var state = CareerState.New("Broke", Seed, new[] { Warhawk() }, tunes);
 
         state.AdvanceDays(7);

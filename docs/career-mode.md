@@ -756,6 +756,7 @@ hundred weeks) and then at the controls.
 | Contract fee, five skulls | $10,000 to $16,000 |
 | Pilot wage | $150 to $900 a week by skill |
 | Crew wage | $100 to $400 a week by skill, the same band for each role |
+| Recruit pool | four candidates a week, each a pilot at even odds or else one of the three ground roles, each skill 1 to 7, a pilot with each of Gunslinger, Careful and Hothead at 20 % (two at most); no signing fee, firing is free |
 | Zeppelin upkeep | $500 a week, plus $150 per module level |
 | Fuel | $200 per travel day, scaled by engine level |
 | Repair | $5 per armour unit restored, half the part price for a damaged part |

@@ -159,7 +159,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave A, the crew (engine-free)
 
 1. ☑ `CrewMember`, the roster in `CareerState`, save version 2 and the version 1 migration
-2. ☐ The weekly recruit pool, hiring, firing and the wage bill
+2. ☑ The weekly recruit pool, hiring, firing and the wage bill
 3. ☐ Experience and skill spending
 4. ☐ Injury, recovery, the captain's calendar skip and the surgeon
 5. ☐ The mechanic's hour queue, the yard, Careful and the quartermaster's prices
@@ -257,7 +257,50 @@ each plane's paint kept. <TODO: the round-trip test and the rest.>
 
 **⚠ Traps.** No suite may write `user://Careers`; stores in tests use a temp root. <TODO>
 
-## A2 ☐ The weekly recruit pool, hiring, firing and the wage bill
+## A2 ☑ The weekly recruit pool, hiring, firing and the wage bill
+
+**Landed.** `Session/Career/RecruitPool.cs` is the port's weekly pool, `CareerState.Recruits`. Each
+payday restocks it beside the shelf, pure in the seed and the week: `RecruitPoolSize` candidates,
+each a pilot with chance `RecruitPilotShare` or else a mechanic, quartermaster or surgeon at even
+odds, rolled by `CrewMember.Roll` with every skill in `RecruitSkill`, at the `WageFor` asking wage.
+A pilot gets each of Gunslinger, Careful and Hothead with chance `RecruitTraitChance`, at most
+`RecruitMaxTraits`. `Recruits.Candidates` lists those not yet hired. `CareerState.Hire(candidate)`
+takes one out of the pool and enlists it at once, for nothing, with no cap on crew size;
+`CareerState.Dismiss(id)` fires anyone but the captain for nothing. The payday charges `WageBill`;
+`CareerTunes.WeeklyWages` is gone. The save writes `recruits.hired`, the slots hired this week, as
+an optional field: the pool rerolls from the seed and the saved day's week on load, so a hired
+candidate stays out of it, and a file without the field offers the whole pool. `CareerFeature.Hire`
+and `CareerFeature.Fire` save, as the buy actions do.
+
+The economy simulation (`CareerSimulationTests`, mean of 20 seeds, net worth = cash minus debt)
+moves by the starting crew's wages, $600 to $716 a week against the flat $900:
+
+| Week | 1 | 2 | 4 | 8 | 12 | 24 | 52 | 99 |
+|---|---|---|---|---|---|---|---|---|
+| Before (flat $900) | -14,024 | -10,536 | -6,613 | 3,639 | 15,408 | 44,487 | 118,031 | 249,729 |
+| After (`WageBill`) | -13,780 | -10,021 | -5,574 | 5,610 | 18,370 | 50,403 | 130,769 | 273,998 |
+
+Flown, won and wrecks are unchanged, and net worth turns positive between weeks 4 and 8 in both. The
+simulated gang never hires, so this is the starting crew's bill alone. Nothing was retuned.
+
+**Verified.** <pending orchestrator run>
+
+**Known limits.**
+- Tunes: `RecruitPoolSize` 4, `RecruitPilotShare` 0.5, `RecruitSkill` (1, 7), `RecruitTraitChance`
+  0.2 per trait, `RecruitMaxTraits` 2. A recruited pilot's four skills each roll in the band, so
+  the mean (and the wage) gathers near the middle; an all-7 ace is rare.
+- No crew cap and no cash check on a hire: decision 8 sets no signing fee, and the bill falls due
+  only at the payday, where an uncovered wage becomes arrears like any bill.
+- A hire pays a full week at the next payday however late in the week it joins, and a member fired
+  the day before a payday costs nothing that week. No proration.
+- Traits roll independently, so a pilot can be both Careful and Hothead. A3 to B13 may want them
+  exclusive.
+- The pool rerolls with the current tunes on load; a changed pool size or band reshuffles the
+  current week's candidates, and a hired slot past the new size is dropped.
+- The candidates rerolled after a load are new objects; a page must re-read `Recruits.Candidates`
+  after a save or load rather than keep references across one.
+
+**Original approach (kept for reference).**
 
 **Goal.** Each week the port offers a few seeded candidates (pilots and the three roles) at a fixed
 wage by skill and role; hiring is instant, firing is free, and the weekly bill charges the sum of

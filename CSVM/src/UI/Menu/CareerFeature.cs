@@ -133,6 +133,12 @@ public sealed class CareerFeature : IMenuFeature
     public bool BuyRockets(string weaponId, int count) =>
         Change(c => c.Shelf.BuyRockets(weaponId, count, c.Day, c.Hold, c.Ledger, c.Tunes));
 
+    /// <summary>Hires <paramref name="candidate"/> off the week's recruit pool, as <see cref="CareerState.Hire"/> rules.</summary>
+    public bool Hire(CrewMember candidate) => Change(c => c.Hire(candidate) != null);
+
+    /// <summary>Dismisses crew member <paramref name="id"/>; the captain is refused.</summary>
+    public bool Fire(int id) => Change(c => c.Dismiss(id));
+
     /// <summary>The Ammo Selection dropdown's word for <paramref name="kind"/>, or the kind's name
     /// without stock loadouts.</summary>
     public string AmmoLabel(AmmoKind kind) => _stock()?.Options.GunAmmo.ElementAtOrDefault((int)kind).Label ?? kind.ToString();

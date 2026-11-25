@@ -1857,7 +1857,7 @@ next.
 ## src/UI/Menu/CareerFeature.cs
 The career as a shared feature, engine-free: the saved gangs (`Careers`), the one open
 (`Current`), the name rule (`NameRefusal`), `Start`, `Open`, `Delete`, and every action a career
-screen offers (wait, accept, abandon, repair, buy rounds or rockets), each saved at once through
+screen offers (wait, accept, abandon, repair, buy rounds or rockets, hire a recruit, fire a crew member), each saved at once through
 `Session/Career/CareerStore`. `CompleteSortie` applies a flown sortie's result only while its contract
 is still active, which the apply closes, so a second delivery changes nothing; the feature outlives a
 flight. The career's own rules are `Session/Career/CareerState`'s. Starting

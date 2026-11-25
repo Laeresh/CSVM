@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Session.Career;
@@ -148,6 +149,114 @@ public class CareerCrewTests
         Assert.Equal(0, quartermaster.Skill);
         Assert.Equal(0, quartermaster.Wage);
     }
+
+    [Fact]
+    public void RecruitPool_IsPureInSeedAndWeekWithinTheTunes()
+    {
+        var tunes = CareerTunes.Default;
+        var a = new RecruitPool();
+        var b = new RecruitPool();
+        a.Restock(Seed, 3, tunes);
+        b.Restock(Seed, 3, tunes);
+        Assert.Equal(DescribeAll(a.Candidates), DescribeAll(b.Candidates));
+        b.Restock(Seed, 4, tunes);
+        Assert.NotEqual(DescribeAll(a.Candidates), DescribeAll(b.Candidates));
+
+        // Over many weeks every role turns up, each within the recruit band at its asking wage.
+        var all = Enumerable.Range(0, 50).SelectMany(week =>
+        {
+            var pool = new RecruitPool();
+            pool.Restock(Seed, week, tunes);
+            Assert.Equal(tunes.RecruitPoolSize, pool.Candidates.Count);
+            return pool.Candidates;
+        }).ToList();
+        Assert.Equal(
+            new[] { CrewRole.Pilot, CrewRole.Mechanic, CrewRole.Quartermaster, CrewRole.Surgeon },
+            all.Select(c => c.Role).Distinct().OrderBy(r => r));
+        Assert.All(all, c =>
+        {
+            Assert.Equal(-1, c.Id);
+            if (c.IsPilot)
+            {
+                Assert.All(Enum.GetValues<PilotSkill>(), s => Assert.InRange(c[s], 1, 7));
+                Assert.Equal(tunes.WageFor(c.Role, Enum.GetValues<PilotSkill>().Average(s => c[s])), c.Wage);
+                Assert.InRange(Enum.GetValues<PilotTraits>().Count(t => t != PilotTraits.None && c.Traits.HasFlag(t)), 0, 2);
+            }
+            else
+            {
+                Assert.InRange(c.Skill, 1, 7);
+                Assert.Equal(tunes.WageFor(c.Role, c.Skill), c.Wage);
+                Assert.Equal(PilotTraits.None, c.Traits);
+            }
+        });
+        Assert.Contains(all, c => c.Traits != PilotTraits.None);
+        Assert.Contains(all, c => c.IsPilot && c.Traits == PilotTraits.None);
+    }
+
+    [Fact]
+    public void Hire_EnlistsACandidateForFreeAndFireSparesTheCaptain()
+    {
+        var state = NewCareer(2);
+        int cash = state.Ledger.Cash;
+        int bill = state.WageBill;
+        var candidate = state.Recruits.Candidates[1];
+
+        var hired = state.Hire(candidate);
+
+        Assert.Same(candidate, hired);
+        Assert.Equal(3, hired!.Id);
+        Assert.DoesNotContain(candidate, state.Recruits.Candidates);
+        Assert.Equal(state.Tunes.RecruitPoolSize - 1, state.Recruits.Candidates.Count);
+        Assert.Equal(cash, state.Ledger.Cash);
+        Assert.Equal(bill + candidate.Wage, state.WageBill);
+        Assert.Null(state.Hire(candidate));
+        Assert.Null(state.Hire(new CrewMember("Walk In", CrewRole.Pilot)));
+
+        Assert.True(state.Dismiss(hired.Id));
+        Assert.False(state.Dismiss(state.Captain.Id));
+        Assert.Equal(bill, state.WageBill);
+        Assert.DoesNotContain(candidate, state.Recruits.Candidates);
+    }
+
+    [Fact]
+    public void Payday_ChargesTheWageBillAndRestocksThePool()
+    {
+        var state = NewCareer(2);
+        state.Hire(state.Recruits.Candidates[0]);
+        state.Dismiss(state.Crew.First(c => c.Role == CrewRole.Mechanic).Id);
+        int bill = state.WageBill;
+
+        state.AdvanceDays(CareerTunes.DaysPerWeek);
+
+        Assert.Contains(state.Ledger.Entries, e => e.Category == LedgerCategory.Wages && e.Cash == -bill);
+        Assert.Equal(state.Tunes.RecruitPoolSize, state.Recruits.Candidates.Count);
+        Assert.Empty(state.Recruits.HiredSlots);
+    }
+
+    [Fact]
+    public void Store_KeepsAHiredCandidateOutOfTheSameWeeksPool()
+    {
+        var state = NewCareer(2);
+        var candidate = state.Recruits.Candidates[2];
+        state.Hire(candidate);
+        state.AdvanceDays(3);
+
+        string text = CareerStore.Serialize(state);
+        var loaded = CareerStore.Deserialize(text)!;
+
+        Assert.Equal(DescribeAll(state.Recruits.Candidates), DescribeAll(loaded.Recruits.Candidates));
+        Assert.Equal(state.Tunes.RecruitPoolSize - 1, loaded.Recruits.Candidates.Count);
+        Assert.Equal(text, CareerStore.Serialize(loaded));
+
+        // A save written without the field, as a version 1 file is, offers the whole pool.
+        int at = text.IndexOf("\"recruits\"", StringComparison.Ordinal);
+        int end = text.IndexOf("\"board\"", StringComparison.Ordinal);
+        var bare = CareerStore.Deserialize(text.Remove(at, end - at))!;
+        Assert.Equal(state.Tunes.RecruitPoolSize, bare.Recruits.Candidates.Count);
+    }
+
+    private static string[] DescribeAll(IEnumerable<CrewMember> crew) =>
+        crew.Select(c => $"{c.Name} {c.Role} {c.Wage} {c.Skill} {c.Traits} {string.Join(',', Enum.GetValues<PilotSkill>().Select(s => c[s]))}").ToArray();
 
     private static CareerState NewCareer(int planes) => CareerState.New("Crew Gang", Seed, Planes(planes));
 

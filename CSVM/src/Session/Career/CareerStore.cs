@@ -73,6 +73,15 @@ public sealed class CareerStore
             WriteRounds(w, state.Shelf.SpecialistStock);
             WriteRockets(w, state.Shelf.RocketStock);
             w.WriteEndObject();
+            w.WriteStartObject("recruits");
+            w.WriteStartArray("hired");
+            foreach (int slot in state.Recruits.HiredSlots)
+            {
+                w.WriteNumberValue(slot);
+            }
+
+            w.WriteEndArray();
+            w.WriteEndObject();
             w.WriteStartObject("board");
             w.WriteNumber("nextId", state.Board.NextId);
             w.WriteStartArray("offers");
@@ -151,6 +160,13 @@ public sealed class CareerStore
 
             var shelf = root.GetProperty("shelf");
             state.Shelf.Restore(ReadRounds(shelf), ReadRockets(shelf));
+
+            // The pool rerolls from the seed and the saved day's week; only its hired slots are saved.
+            if (root.TryGetProperty("recruits", out var recruits))
+            {
+                state.Recruits.RestoreHired(recruits.GetProperty("hired").EnumerateArray().Select(s => s.GetInt32()));
+            }
+
             var board = root.GetProperty("board");
             state.Board.Restore(
                 board.GetProperty("nextId").GetInt32(),

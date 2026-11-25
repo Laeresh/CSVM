@@ -8,7 +8,7 @@ namespace CSVM.Session.Career;
 
 /// <summary>
 /// One career's whole state, engine-free: the calendar, the ledger, the gang's planes, the hold,
-/// the port's shelf and board, and the contract taken. Every operation that passes time goes
+/// the port's shelf, recruits and board, and the contract taken. Every operation that passes time goes
 /// through <see cref="AdvanceDays"/>, so paydays, restocks and board refreshes cannot be skipped.
 /// Nothing in flight reads this; a sortie gets a mission spec and hands back a result.
 /// </summary>
@@ -47,12 +47,15 @@ public sealed class CareerState
     /// <summary>The id the next enlisted member takes; ids are never reused.</summary>
     public int NextCrewId { get; private set; }
 
-    /// <summary>The sum of the crew's weekly wages.</summary>
+    /// <summary>The sum of the crew's weekly wages, which each payday charges.</summary>
     public int WageBill => _crew.Sum(c => c.Wage);
 
     public Hold Hold { get; } = new();
 
     public PortShelf Shelf { get; } = new();
+
+    /// <summary>This week's candidates for hire.</summary>
+    public RecruitPool Recruits { get; } = new();
 
     public ContractBoard Board { get; } = new();
 
@@ -90,6 +93,7 @@ public sealed class CareerState
 
         state.EnlistStartingCrew();
         state.Shelf.Restock(seed, 0, tunes);
+        state.Recruits.Restock(seed, 0, tunes);
         state.Board.Refresh(seed, 0, tunes);
         return state;
     }
@@ -116,7 +120,7 @@ public sealed class CareerState
     }
 
     /// <summary>Passes <paramref name="days"/> days. Each day refreshes the board; each payday
-    /// charges wages, upkeep and the debt, then restocks the shelf.</summary>
+    /// charges wages, upkeep and the debt, then restocks the shelf and the recruit pool.</summary>
     public void AdvanceDays(int days)
     {
         for (int i = 0; i < days; i++)
@@ -193,6 +197,11 @@ public sealed class CareerState
     /// <summary>Takes the member with <paramref name="id"/> off the crew. The captain never leaves.</summary>
     public bool Dismiss(int id) => _crew.RemoveAll(c => c.Id == id && c.Role != CrewRole.Captain) > 0;
 
+    /// <summary>Hires <paramref name="candidate"/>, one of <see cref="Recruits"/>' candidates, at
+    /// once and for nothing; the wage runs from the next payday. Null when it is not on offer.</summary>
+    public CrewMember? Hire(CrewMember candidate) =>
+        candidate != null && Recruits.Take(candidate) ? Enlist(candidate) : null;
+
     /// <summary>
     /// Applies a flown sortie to the career and closes the active contract. A met primary pays the
     /// fee plus the tunes' bonus per secondary; an unmet one pays nothing. Each plane takes its damage
@@ -253,6 +262,7 @@ public sealed class CareerState
     {
         var state = new CareerState(name, seed, ledger) { Day = day, ActiveContract = active };
         state._planes.AddRange(planes);
+        state.Recruits.Restock(seed, state.Week, state.Tunes);
         return state;
     }
 
@@ -283,9 +293,10 @@ public sealed class CareerState
 
     private void Payday()
     {
-        Ledger.Charge(Day, LedgerCategory.Wages, Tunes.WeeklyWages);
+        Ledger.Charge(Day, LedgerCategory.Wages, WageBill);
         Ledger.Charge(Day, LedgerCategory.Upkeep, Tunes.WeeklyUpkeep);
         Ledger.ServiceDebt(Day, Tunes);
         Shelf.Restock(Seed, Week, Tunes);
+        Recruits.Restock(Seed, Week, Tunes);
     }
 }

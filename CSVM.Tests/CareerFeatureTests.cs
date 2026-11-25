@@ -115,6 +115,24 @@ public class CareerFeatureTests
     }
 
     [Fact]
+    public void HireAndFire_SaveTheCrew()
+    {
+        var (feature, store) = Feature();
+        feature.Start("Rusty Gulls");
+        var candidate = feature.Current!.Recruits.Candidates[0];
+
+        Assert.True(feature.Hire(candidate));
+        Assert.False(feature.Hire(candidate));
+        var saved = store.Load("Rusty Gulls")!;
+        Assert.Contains(saved.Crew, c => c.Id == candidate.Id && c.Name == candidate.Name);
+        Assert.Equal(feature.Current.Recruits.Candidates.Count, saved.Recruits.Candidates.Count);
+
+        Assert.False(feature.Fire(feature.Current.Captain.Id));
+        Assert.True(feature.Fire(candidate.Id));
+        Assert.DoesNotContain(store.Load("Rusty Gulls")!.Crew, c => c.Id == candidate.Id);
+    }
+
+    [Fact]
     public void Open_AndDelete_FollowTheStore()
     {
         var (feature, _) = Feature();

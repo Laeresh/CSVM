@@ -1,0 +1,71 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace CSVM.Session.Career;
+
+/// <summary>
+/// The port's weekly recruit pool: a few pilots and ground crew, each at the fixed asking wage of
+/// <see cref="CareerTunes.WageFor"/>. The pool is pure in the career's seed and the week. A save
+/// keeps only which slots were hired, and a hired candidate leaves the pool until the next restock.
+/// </summary>
+public sealed class RecruitPool
+{
+    private static readonly CrewRole[] GroundRoles = { CrewRole.Mechanic, CrewRole.Quartermaster, CrewRole.Surgeon };
+    private static readonly PilotTraits[] Traits = { PilotTraits.Gunslinger, PilotTraits.Careful, PilotTraits.Hothead };
+
+    private readonly List<CrewMember> _slots = new();
+    private readonly SortedSet<int> _hired = new();
+
+    /// <summary>This week's candidates not yet hired, in slot order.</summary>
+    public IReadOnlyList<CrewMember> Candidates => _slots.Where((_, i) => !_hired.Contains(i)).ToList();
+
+    /// <summary>The slots hired this week, which the save keeps.</summary>
+    public IEnumerable<int> HiredSlots => _hired;
+
+    /// <summary>Rolls the week's pool, replacing what was left. Pure in the seed and the week.</summary>
+    public void Restock(ulong careerSeed, int week, CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(tunes);
+        _slots.Clear();
+        _hired.Clear();
+        for (int slot = 0; slot < tunes.RecruitPoolSize; slot++)
+        {
+            // Two streams, so the role and trait draws never share an index with CrewMember.Roll's.
+            var pick = CareerDice.For(careerSeed, "recruit-pick", week, slot);
+            var role = pick.Unit(0) < tunes.RecruitPilotShare ? CrewRole.Pilot : GroundRoles[pick.Range(1, 0, GroundRoles.Length - 1)];
+            var member = CrewMember.Roll(role, CareerDice.For(careerSeed, "recruits", week, slot), tunes.RecruitSkill, tunes);
+            if (member.IsPilot)
+            {
+                for (int t = 0; t < Traits.Length; t++)
+                {
+                    if (pick.Unit(2 + t) < tunes.RecruitTraitChance && TraitCount(member.Traits) < tunes.RecruitMaxTraits)
+                    {
+                        member.Traits |= Traits[t];
+                    }
+                }
+            }
+
+            _slots.Add(member);
+        }
+    }
+
+    /// <summary>Takes <paramref name="candidate"/> out of the pool; false when it is not one of
+    /// this week's candidates still on offer.</summary>
+    public bool Take(CrewMember candidate)
+    {
+        int slot = _slots.IndexOf(candidate);
+        return slot >= 0 && _hired.Add(slot);
+    }
+
+    /// <summary>Marks saved slots hired; slots outside the pool are ignored.</summary>
+    internal void RestoreHired(IEnumerable<int> slots)
+    {
+        foreach (int slot in slots.Where(s => s >= 0 && s < _slots.Count))
+        {
+            _hired.Add(slot);
+        }
+    }
+
+    private static int TraitCount(PilotTraits traits) => Traits.Count(t => traits.HasFlag(t));
+}
