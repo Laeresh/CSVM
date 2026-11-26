@@ -216,7 +216,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 11. ☑ The career on all eight worlds
 12. ☑ The gang's Pandora at the mooring, on near sorties
-13. ☐ Trapeze launch, cargo-bay wingmen, hook recovery and the ferry fee
+13. ◐ Trapeze launch, cargo-bay wingmen, hook recovery and the ferry fee (the hookup film's camera and player scripts)
 14. ☐ The relaunch with a plane pick, and the withdrawal on partial pay
 15. ☐ The base defence: the ambush sortie
 
@@ -818,7 +818,96 @@ not shot at by its own flight; a far sortie has none>.
 **⚠ Traps.** The enemy generator places no enemy zeppelin (phase 2's B15 note); the gang's own is
 the only one, so nothing in the generator's opposition budget should count it.
 
-## B13 ☐ Trapeze launch, cargo-bay wingmen, hook recovery and the ferry fee
+## B13 ◐ Trapeze launch, cargo-bay wingmen, hook recovery and the ferry fee
+
+**Landed.** On a near sortie `CareerDirector.Begin` launches from the gang's Pandora, found by name
+under the hull node. Each wingman drops out of the hull's `cargobay` the way a zeppelin generator
+launches a fighter (`FlightController.Activate` at the bay, nose along
+`EnemyGenerators.DropDirection` at the shipped `[-90, 0, 0]` attitude, the carrier drop's
+`CarrierLaunchDownwardSpeed`), before the carried damage goes on, since a launch respawns the plane.
+`HangOnTrapeze(plane)` holds a plane on `pzhookpoint` for `CareerTunes.TrapezeHangSeconds`, then
+releases it level at its spawn speed towards the flight's start; the captain takes it at `Begin`,
+and B14's relaunch calls it with the picked plane. The session builds the landing trigger for a
+near sortie (`GameSession`, beside the campaign's), and the world's animation program admits the
+shared `pzep_hookup` closure of `CareerDirector.HookupAnims` (`hooked_to_klondike`, `pzhomebase`)
+through `WorldSession.Options.AdmitAnims` and `AnimProgram.Load(admit)`, a decode-cache entry of its
+own. `HookArmed` records that the Pandora's rows bound. A win then flies home instead of out:
+MISSION COMPLETED fixes the result as before, the HUD says HOOK UP ON THE ZEPPELIN, `pzhomebase`
+opens the hull and deploys its hook, and for `HomewardSeconds` the session ticks the trigger
+(`HookOpen`); before the objectives are met it never ticks, so a pass starts nothing. The hookup's
+mission-complete code 13 (`CutsceneController.MissionComplete`) calls `HookUp`, which hands the
+result on unferried; the session holds the frame through the 0.5 s fade (`LeavingOnHook`,
+`EndingHold`), and phase 1's `Ended`, save and debrief run as for any ending. The window running
+out, a quit, a down on the way home, or any ending before the objectives hands it on with
+`SortieResult.Ferried`, and `CareerState.CompleteSortie` charges `FerryFeePerPlane` per plane flown
+on the new `LedgerCategory.Ferry` line (`SortieOutcome.Ferry`). A far sortie, and a near one whose
+world arms no row, never waits and is never ferried. The moored hull now holds at no lower than
+`MooringMinAltitude` (`Generate` raises the mooring's seat; `OppositionStage.BuildZeppelins` takes
+it), and `MooringRadius` is a `CareerTunes` value.
+
+Provisional calls, the user to confirm:
+1. The ferry fee is $250 per plane flown, captain and every wingman, crashed or not
+   (`FerryFeePerPlane`), on a new `Ferry` ledger line.
+2. A near win flies home for 120 s (`HomewardSeconds`); running it out ends the sortie with the
+   ferry fee, so the player is never trapped. A quit on the way home leaves at once, ferried.
+3. A hookup before the objectives are met passes through: the trigger is not ticked.
+4. The captain hangs 2 s (`TrapezeHangSeconds`) and drops level at the session's spawn speed
+   towards the generated start, not along the hull's heading: on C3 that heading flies into a
+   hillside.
+5. The moored Pandora holds at 400 m or its record's altitude, whichever is higher
+   (`MooringMinAltitude`): C3's record (130 m) hung the trapeze 13 m over the island.
+6. Every wingman drops from the one bay point at the same instant.
+
+What is left: the hookup film plays in zero time. `hooked_to_klondike`'s camera and player SI
+scripts (`pzhookup_cam*.zan`, `move_player`'s) live only in the docking missions' compiled
+`mis_anim`, and the admitted reader form finds none in `IA1`'s pool, so code 13 comes on the frame
+the cone is entered and the fade runs over the film's first frame. Admitting the mooring mission's
+compiled closure (C3 `M04`, C1 `M04`, every world's mooring mission carries
+`player-hooked_to_klondike`) needs that archive decoded beside `IA1`'s (`Spec/GameData.cs`), outside
+this item's files. The hook hangs where the stowed crane holds it until `pzhomebase` deploys it; the
+look of the hang (the airframe's mount offset is not applied) is D31's.
+
+**Verified.** <pending orchestrator run>
+
+**Evidence (confidence: traced to code and data, measured in C3's built world).**
+- CM19's launch hook cannot be reused for the captain. It is `CampaignDirector.LaunchHookCallback`
+  (`CampaignDirector.cs:1516-1539`), a link in the anim runtime's `CALLBACK` chain that answers
+  codes 801 to 803 by re-activating the lowest dormant roster block of a C4/M04 family where it
+  stands (`ActivateDormantRoster`, `:1587-1613`: `rig.Activate(at, at + nose)`). The definitions
+  that raise those codes (`launch_warhawk`, `launch_brigand`) exist in C4/M04 alone, and a career
+  session has no roster. What carries over is its shape, a plane held where the hook is and handed
+  back to flight, which `HangOnTrapeze` does with `Held`/`PlaceHeld`/`ReleaseHeld` (an `Activate`
+  would respawn the captain and wipe the carried damage). The original's own player launch from
+  the Pandora is `pzep_launch_player` in the shared `pzep_hookup.zrd` (the player re-parented
+  under `pzhookpoint`, hangar doors, hook deploy, camera, then 951 and 1): a film, offered to B14
+  and the user rather than built here.
+- `LandingApproachRuntime` needs nothing of `_campaign`: `GameSession` built it only for a campaign
+  session. Its rows resolve only when the mission's program carries the row's animation, and no
+  `IA1` does: `hooked_to_klondike` is the reader `zrdr/pzep_hookup.zrd` plus each docking mission's
+  compiled `player-hooked_to_klondike`, and the shared file gate (`AnimProgram.ListedSharedFiles`)
+  skips the reader file for `IA1`, which never lists it. Measured on C3: 0 rows bound before the
+  admit, 2 after; with it all eight worlds bind both rows and find the trapeze and the bay
+  (`career-worlds`' near sorties, log line "2 hookup row(s) armed"). The "C3/IA1 carries hooked_to_klondike" reading above ("What the data actually
+  ships") and in `docs/formats/anim-definitions/cutscenes.md`'s Limits is stale for the gated
+  program.
+- The approach cone is authored on every world's own Pandora: `pz_manual_land` (`angle 35`,
+  `speed 50 to 220`) and `pz_auto_land` (`auto`) hang off `piratezep`'s `tilt_zeppelin` in each
+  chapter's gamez (C3: 116.6 m aft of the hull origin, 35.3 m below), and all eight chapters'
+  `landings.zrd` author both rows. `pzhookpoint` (on `pzhookup_crane`) and a `cargobay` under the
+  hull's `hangerdoors` exist on every world's Pandora. So the cone needs no placing from hook
+  offsets and no mooring mission's `landings.zrd`; only the animation is missing from `IA1`.
+- The generator's cargo-bay launch (`AiGeneratorRuntime.Spawn`) is the origin node's live
+  position, the host's level forward pitched by the record's rotation, `hostVelocity + down ×
+  22.352 m/s` and `Activate(..., carrierDrop: true)`. The drop maths moved to
+  `EnemyGenerators.DropDirection`/`CarrierLaunchDownwardSpeed` so the career shares them; the
+  wingmen keep `BuildWingmen`'s spawn (builds, pilots, `SkillsOf`) and are only re-homed. A dropped
+  AI wingman enters "avoid crash" over the water and pulls out (`ai mode: ... avoid crash`).
+- Measured: `career-hookup` (gate, 4.2 to 5.5 s) drops the captain at 2.0 s and hooks up on C3;
+  the release on the hull's heading crashed the captain into C3's island at 5.3 s (`career-worst-case`),
+  which the start heading and the altitude floor fixed. WORLD-12 bites: every check reads the
+  runtime (hook node, bay node, aircraft poses, the trigger's own `LastStarted`).
+
+**Original approach (kept for reference).**
 
 **Goal.** On a sortie with the Pandora the captain starts hanging on the trapeze and drops, the
 wingmen launch from the cargo bay, and once the objectives are met hooking up through the approach

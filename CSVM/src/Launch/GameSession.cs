@@ -528,6 +528,10 @@ public partial class GameSession : Node3D
     /// seam the way a replayed definition's code does.</summary>
     internal CutsceneController? Cutscene => _cutscene;
 
+    /// <summary>The mid-mission cutscene trigger, null outside a story mission or a career sortie at
+    /// the gang's zeppelin. Read by the suites.</summary>
+    internal LandingApproachRuntime? Landings => _landings;
+
     /// <summary>A suite's control: an airframe swap leaves the replacement off the wire, which is
     /// how a swapped pilot's reports stop crossing.</summary>
     internal bool SkipSwapRewire { get; set; }
@@ -771,13 +775,16 @@ public partial class GameSession : Node3D
             // cannot skip its intro.
             _stickSkip = Sticks.StickSkip.Live();
             _stickSkip.Prime();
-            // The mid-mission cutscene trigger, hosted by the same controller. ⚠ Story missions
-            // only: C3/IA1 carries hooked_to_klondike with its approach armed, so an Instant
-            // Action sortie would take a docking cutscene (WorldSession.Options.LandingTriggers).
-            if (_campaign != null)
+            // The mid-mission cutscene trigger, for a story mission and a career sortie's hookup home
+            // (CareerDirector.HookOpen), never Instant Action (WorldSession.Options.LandingTriggers).
+            if (_campaign != null || _career?.GangHull != null)
             {
                 _landings = new LandingApproachRuntime();
                 AddChild(_landings);
+            }
+
+            if (_campaign != null)
+            {
                 _ladder = new LadderSwitchRuntime();
                 AddChild(_ladder);
             }
@@ -847,14 +854,17 @@ public partial class GameSession : Node3D
                     }
 
                     _cutscene.SwapAirframe = SwapPlayerAirframe;
-                    // The docking's own ending. Instant Action has no objectives graph to complete,
-                    // and its rows never raise the code, so an unbound seam is the right answer
-                    // there rather than a guarded one here.
-                    _cutscene.MissionComplete = () => _campaign?.Graph?.NotifyDockingComplete();
+                    // The docking's own ending, the career's hookup home too. Instant Action's rows
+                    // never raise the code, so an unbound seam is its answer, not a guard here.
+                    _cutscene.MissionComplete = () =>
+                    {
+                        _campaign?.Graph?.NotifyDockingComplete();
+                        _career?.HookUp();
+                    };
                     // The result is banked the frame the ending lands, which is the frame the
                     // leaving hold and its fade start on, so this reads true for every ending that
                     // landed under a film whatever raised it.
-                    _cutscene.EndingLanded = () => _campaign?.Result != null;
+                    _cutscene.EndingLanded = () => _campaign?.Result != null || _career?.LeavingOnHook == true;
                     // Read through the field rather than captured: the pool is built by the world
                     // phase, which a lab or bench session skips entirely.
                     _cutscene.ClearOrdnance = () => _projectiles?.Clear();
@@ -1818,6 +1828,7 @@ public partial class GameSession : Node3D
                 // its codes the instant startanims starts it, long before a rig exists.
                 Cutscenes = _cutscene != null ? CutsceneWorldNames : null,
                 LandingTriggers = _landings != null,
+                AdmitAnims = _career?.GangHull != null ? CareerDirector.HookupAnims : null,
                 PlanesGamez = state.Data.Planes,
                 CallbackHost = _cutscene != null ? _cutscene.Host : null,
                 // No owner named: the opening cutscene has no triggering human, so the episode is
@@ -1866,6 +1877,11 @@ public partial class GameSession : Node3D
             _cutscene.HostDefinitions(session.LandingCutsceneAnims);
             _landings.Bind(session.Runtime, session.Landings, _cutscene, () => _seatRigs);
             _ladder?.Bind(session.Runtime, _cutscene, () => _seatRigs, session.Pickups);
+            if (_career != null)
+            {
+                _career.HookArmed = _landings.Armed > 0;
+                Log.Info("core", $"career: {_landings.Armed} hookup row(s) armed on the gang's zeppelin{(_career.HookArmed ? "" : ", so no hookup ends this sortie and no ferry fee is charged")}");
+            }
         }
         // The screen wash. Set here rather than inside WorldSession for the same reason the
         // contact mask below is: the overlay is a session-owned surface and WorldSession builds
@@ -2663,7 +2679,7 @@ public partial class GameSession : Node3D
         // --zeppelins, before --generators below so a zeppelin generator's min_altitude gate reads
         // the flown host's live Y from the first step.
         bool iaZeppelinRun = iaRt?.IsZeppelinRun ?? false;
-        _zeppelins = opposition.BuildZeppelins(state, iaZeppelinRun, _projectiles, weaponDefs, _career?.GangHull);
+        _zeppelins = opposition.BuildZeppelins(state, iaZeppelinRun, _projectiles, weaponDefs, _career?.GangHull, _career?.Mission.Zeppelin?.Position);
 
         // Instant Action's own zeppelin switch (the director's phase, between the --zeppelins and
         // --generators blocks so a held hull never feeds a generator's altitude gate). The switched
@@ -2717,7 +2733,7 @@ public partial class GameSession : Node3D
         {
             state.What += careerTargets.PlaceTargets(state.WorldRuntime, state.WorldScene, state.Gamez,
                 _turretEmplacements, new GodotWorldQuery(_worldRoot!), _vegetation?.CanopyClumps);
-            careerTargets.Begin(_projectiles);
+            careerTargets.Begin(_projectiles, state.WorldRuntime);
         }
 
         // Loaded before the graph is armed rather than with the readouts below: a SET_HELP_LABEL
@@ -3682,12 +3698,13 @@ public partial class GameSession : Node3D
         private readonly List<FlightController> _eligibleAiAircraft = new();
 
         public bool SimHeld => session._clock?.SimHeld ?? false;
-        public bool EndingHold => session._campaign?.Leaving ?? false;
+        public bool EndingHold => session._campaign?.Leaving ?? session._career?.LeavingOnHook ?? false;
 
         public void StepEndingHold(float dt)
         {
             session.HoldEndingFrame();
             session._campaign?.Step(dt);
+            session._career?.Step(dt);
         }
 
         public void CaptureAiAircraft()
@@ -3733,7 +3750,13 @@ public partial class GameSession : Node3D
 
         public void StepLandingApproaches()
         {
-            session._landings?.Tick();
+            // A career sortie's hookup is live only on its way home, so an earlier pass starts nothing.
+            bool open = session._career is not { HookOpen: false };
+            if (open)
+            {
+                session._landings?.Tick();
+            }
+
             session._wire.Starts?.Step();
             if (session._landings is not { } landings)
             {
@@ -3746,7 +3769,7 @@ public partial class GameSession : Node3D
             {
                 if (rig.Controller is { } flown)
                 {
-                    flown.AutoLandOffered = landings.OffersAutoLandTo(rig.Index);
+                    flown.AutoLandOffered = open && landings.OffersAutoLandTo(rig.Index);
                 }
             }
         }

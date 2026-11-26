@@ -260,8 +260,10 @@ public sealed class WorldSession
         mark = StartupProfile.Mark();
         var chapterZrdr = o.ChapterZrdr;
         AnimProgram LoadAnim() => AnimProgram.Load(o.Zrdr, chapterZrdr, o.MissionZrdr,
-            o.ChapterAnim(), o.MissionAnim());
-        var animProgram = o.Decode == null ? LoadAnim() : o.Decode.Anim(o.Chapter, o.Mission, LoadAnim);
+            o.ChapterAnim(), o.MissionAnim(), o.AdmitAnims);
+        // An admitted closure is its own cache entry, so no plain mission's program carries it.
+        string programKey = o.AdmitAnims is { Count: > 0 } admit ? $"{o.Mission}+{string.Join("+", admit)}" : o.Mission;
+        var animProgram = o.Decode == null ? LoadAnim() : o.Decode.Anim(o.Chapter, programKey, LoadAnim);
         StartupProfile.Record("anim", mark);
         LoadProgress.Report(LoadStep.AnimProgram);
         s.Program = animProgram;
@@ -897,13 +899,17 @@ public sealed class WorldSession
         /// that is where an intro definition can play.</summary>
         public CutsceneNames? Cutscenes { get; init; }
 
-        /// <summary>Resolve the chapter's <c>landings.zrd</c> approach triggers. Set by a STORY
-        /// mission only. ⚠ Not by an Instant Action one, although the original's shared mission
-        /// load arms the table there too: C3/IA1 carries <c>hooked_to_klondike</c> and ships its
-        /// <c>pz_manual_land/land_on</c> active, so arming it would give an Instant Action sortie a
-        /// docking cutscene. Whether the original means to is undecoded
-        /// (docs/formats/anim-definitions/cutscenes.md).</summary>
+        /// <summary>Resolve the chapter's <c>landings.zrd</c> approach triggers. Set by a story
+        /// mission and by a career sortie at the gang's zeppelin, never by Instant Action. No
+        /// <c>IA1</c> lists the shared <c>pzep_hookup</c> file, so its program carries no
+        /// <c>hooked_to_klondike</c> and its Pandora rows resolve to nothing. A career admits that
+        /// closure (<see cref="AdmitAnims"/>; docs/formats/anim-definitions/cutscenes.md).</summary>
         public bool LandingTriggers { get; init; }
+
+        /// <summary>Definitions whose shared-scope call closure the animation program loads although
+        /// the mission lists none of it: a career sortie's hookup on the gang's zeppelin. Null for
+        /// every other session.</summary>
+        public IReadOnlyCollection<string>? AdmitAnims { get; init; }
 
         /// <summary>The <c>CALLBACK</c> host installed on the world runtime before the bootstrap
         /// starts anything, since an intro definition raises its codes the instant it starts. Null

@@ -1148,11 +1148,11 @@ public sealed class CareerState
     }
 
     /// <summary>Applies a flown sortie to the career and closes the active contract. A met primary pays
-    /// the fee plus the tunes' bonus per secondary; an unmet one pays nothing. Each plane takes its
-    /// damage and kills, and a crashed plane comes back a wreck: every zone emptied, engine and guns
-    /// damaged. Each plane's flier is credited (<see cref="AwardExperience"/>), each crashed one rolls
-    /// for injury and the pairing becomes <see cref="LastPairing"/>. The wrecks fill a new <see cref="Salvage"/>
-    /// pool. Fired stock leaves the hold, and the sortie takes the tunes' days and no more.</summary>
+    /// the fee plus the tunes' bonus per secondary, and a <see cref="SortieResult.Ferried"/> one is
+    /// charged the ferry fee per plane flown. Each plane takes its damage and kills, and a crashed one
+    /// comes back a wreck. Each flier is credited (<see cref="AwardExperience"/>), each crashed one
+    /// rolls for injury and the pairing becomes <see cref="LastPairing"/>. The wrecks fill
+    /// <see cref="Salvage"/>, fired stock leaves the hold, and the sortie takes the tunes' days.</summary>
     public SortieOutcome CompleteSortie(SortieResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
@@ -1165,6 +1165,10 @@ public sealed class CareerState
         {
             Ledger.Earn(Day, LedgerCategory.ContractFee, fee + bonus, FormattableString.Invariant($"contract {contract.Id}"));
         }
+
+        // A bill, after the fee: what cash cannot cover becomes debt.
+        int ferry = result.Ferried ? result.Planes.Count * Tunes.FerryFeePerPlane : 0;
+        Ledger.Charge(Day, LedgerCategory.Ferry, ferry, FormattableString.Invariant($"{result.Planes.Count} plane(s) home from contract {contract.Id}"));
 
         int rounds = 0;
         int rockets = 0;
@@ -1213,7 +1217,7 @@ public sealed class CareerState
 
         // After the damage: the days work only planes left in the shop or yard, never this sortie's fliers.
         AdvanceDays(Tunes.SortieDays);
-        return new SortieOutcome(fee, bonus, rounds, rockets, wrecked, injuries);
+        return new SortieOutcome(fee, bonus, rounds, rockets, wrecked, injuries, ferry);
     }
 
     /// <summary>Whether a broker turns up at the port of <paramref name="portSeed"/> (<see cref="PortState.Seed"/>)

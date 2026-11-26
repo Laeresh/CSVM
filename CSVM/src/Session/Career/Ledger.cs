@@ -26,6 +26,9 @@ public enum LedgerCategory
 
     /// <summary>A trip's fuel, paid at departure.</summary>
     Fuel,
+
+    /// <summary>A near sortie's planes ferried home when they did not hook up on the zeppelin.</summary>
+    Ferry,
 }
 
 /// <summary>One line of the ledger: the day, its kind, and how it moved cash and debt. A

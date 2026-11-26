@@ -52,6 +52,15 @@ internal static class CareerSuites
     // return-range revert and the approach spending the 20 s dwell made it 111 s.
     private const float StrikeSeconds = 90f;
 
+    // The Pandora's manual hookup row, its approach node in every world's landings.zrd.
+    private const string ManualApproach = "pz_manual_land";
+
+    // The row authors 50 to 220 mph (22 to 98 m/s); this flies inside it.
+    private const float ApproachSpeed = 50f;
+
+    // The budget for the hookup film to raise its mission-complete code and the fade to run out, not a measured length.
+    private const float HookupSeconds = 60f;
+
     // Rounds the strike's captain draws from one gun before the sortie ends.
     private const int FiredBurst = 25;
 
@@ -173,6 +182,18 @@ internal static class CareerSuites
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlySortie(ctx, FarSeed, (c, _, career, _) => c.Check(career.Mission.Zeppelin == null, $"seed {FarSeed} is far from the mooring"));
+    }
+
+    [Suite("career-hookup",
+        "a --career-seed= patrol on C3 near the mooring (seed 3) launches from the gang's Pandora and ends on its hook: the captain "
+        + "hangs on the trapeze and drops after its hang, the wingman drops out of the cargo bay and flies on, the hull's hookup rows "
+        + "arm, a pass through the approach cone before the objectives are met starts nothing, the objectives met show MISSION "
+        + "COMPLETED and open the hookup without handing the result on, and the same pass then plays the hookup cutscene whose "
+        + "mission-complete code ends the sortie on the hook, its result not ferried, and the career's debrief charges no ferry fee")]
+    internal static void CareerHookup(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, PatrolSeed, HookUpHome);
     }
 
     [Suite("career-worlds",
@@ -359,6 +380,20 @@ internal static class CareerSuites
         ctx.Note($"{chapter}: the gang's {mooring.Node} from {mooring.Mission} at ({at.X:0},{at.Y:0},{at.Z:0}), {pools.Count} pools, {guns.Count} guns ({guns.Count(g => g.Activated)} awake)");
     }
 
+    // A near sortie launches from the gang's zeppelin. The captain hangs held on its trapeze, and
+    // every wingman drops out of its cargo bay at the hangar launch's downward speed.
+    private static void Launched(TestContext ctx, CareerDirector career, FlightController captain)
+    {
+        var hook = career.Trapeze;
+        ctx.Check(hook != null && captain.Held && captain.WorldPosition.DistanceTo(hook.GlobalPosition) < 1f,
+            $"the captain hangs on the {SiteCatalogue.TrapezeNode} trapeze, held {captain.Held}, {(hook == null ? "no trapeze found" : $"{captain.WorldPosition.DistanceTo(hook.GlobalPosition):0.00} m off it")}");
+        var bay = career.CargoBay;
+        var wingmen = career.Gang.Skip(1).Select(g => g.Aircraft).ToList();
+        ctx.Check(bay != null && wingmen.All(w => w.InPlay && w.WorldPosition.DistanceTo(bay.GlobalPosition) < 1f
+                && w.WorldVelocity.Y < -0.9f * EnemyGenerators.CarrierLaunchDownwardSpeed),
+            $"{wingmen.Count} wingmen drop from the {SiteCatalogue.CargoBayNode} ({string.Join(", ", wingmen.Select(w => $"{(bay == null ? -1f : w.WorldPosition.DistanceTo(bay.GlobalPosition)):0.0} m off at {w.WorldVelocity.Y:0.0} m/s"))})");
+    }
+
     // A far sortie builds no zeppelin and shows no Pandora.
     private static void NoZeppelin(TestContext ctx, GameSession session, CareerDirector career)
     {
@@ -501,6 +536,99 @@ internal static class CareerSuites
         ctx.Check(own.Count > 0 && aimed == 0, $"through the chase the gunner never held a part of the gang's zeppelin ({own.Count} parts, {aimed} steps on one)");
         float drift = session.ZeppelinHulls?.HullPositionAt(0) is { } at && career.Mission.Zeppelin is { } mooring ? at.DistanceTo(mooring.Position) : float.MaxValue;
         ctx.Check(drift < 5f, $"the zeppelin holds its mooring, {drift:0.0} m off after {ChaseSeconds:0} s");
+    }
+
+    // The trapeze drop, a pass through the approach cone before and after the objectives, and the
+    // hookup's ending applied to a scratch career.
+    private static void HookUpHome(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var hook = career.Trapeze!.GlobalPosition;
+        float hang = CareerTunes.Default.TrapezeHangSeconds;
+        Fly(session, hang - 0.5f);
+        ctx.Check(captain.Held && captain.WorldPosition.DistanceTo(hook) < 1f, $"{hang - 0.5f:0.#} s in, the captain still hangs on the trapeze");
+        Fly(session, 1f);
+        var wingman = career.Gang[1].Aircraft;
+        ctx.Check(!captain.Held && captain.InPlay && captain.WorldPosition.DistanceTo(hook) > 10f && wingman.InPlay,
+            $"past its {hang:0.#} s hang the captain has dropped, {captain.WorldPosition.DistanceTo(hook):0} m off the hook at {captain.WorldVelocity.Length():0} m/s, and the wingman flies on at ({wingman.WorldPosition.X:0},{wingman.WorldPosition.Y:0},{wingman.WorldPosition.Z:0})");
+
+        var landings = session.Landings;
+        var row = landings?.Approaches.FirstOrDefault(a => a.Node == ManualApproach && !a.Auto);
+        ctx.Check(career.HookArmed && landings is { Armed: > 0 } && row != null,
+            $"the gang's zeppelin arms its hookup ({landings?.Armed ?? 0} row(s), {ManualApproach} {(row == null ? "missing" : $"starts '{row.Anim}'")})");
+        if (row == null || session.WorldRuntime?.FindNodes(row.Node).FirstOrDefault() is not { } cone || session.Cutscene is not { } cutscene)
+        {
+            return;
+        }
+
+        IntoTheCone(captain, cone, row);
+        Fly(session, 0.5f);
+        ctx.Check(!cutscene.Playing && landings!.LastStarted == null && career.Ending == null && !career.HookOpen,
+            $"a pass through the cone before the objectives are met starts nothing (playing {cutscene.Playing}, started {landings!.LastStarted ?? "nothing"})");
+
+        SortieEnding? handed = null;
+        career.Ended += e => handed = e;
+        // The first wave down releases the reserve, which then falls in its turn.
+        for (int wave = 0; wave < 2 && career.Ending == null; wave++)
+        {
+            foreach (var (_, aircraft) in career.Enemies.Where(e => e.Aircraft.InPlay))
+            {
+                aircraft.DebugForceCrash();
+            }
+
+            Fly(session, GameClock.FixedDt);
+        }
+
+        ctx.Check(career.Ending is { PrimaryMet: true } && career.HookOpen && handed == null && HudLines(captain).Contains("MISSION COMPLETED"),
+            $"the objectives met show MISSION COMPLETED and open the hookup with the result not yet handed on: {HudLines(captain)}");
+
+        // Held in the cone until the film starts: the hull's own opening arms the rows as its hook comes down.
+        float flown = 0f, started = -1f;
+        for (; flown < HookupSeconds && !career.FlownOut; flown += GameClock.FixedDt)
+        {
+            if (started < 0f && cutscene.Playing)
+            {
+                started = flown;
+            }
+
+            if (started < 0f)
+            {
+                IntoTheCone(captain, cone, row);
+            }
+
+            session._Process(GameClock.FixedDt);
+        }
+
+        ctx.Check(landings.LastStarted == row.Anim && career.LeavingOnHook && career.FlownOut && handed is { Result.Ferried: false },
+            $"the pass then plays '{landings.LastStarted}' from {started:0.0} s and its mission-complete code ends the sortie on the hook by {flown:0.0} s (on the hook {career.LeavingOnHook}, flown out {career.FlownOut}, ferried {handed?.Result.Ferried})");
+        if (handed == null)
+        {
+            return;
+        }
+
+        var starters = new[] { 0, 1 }.Select(i => new CustomPlaneDef { Name = "Hook Plane " + i, Airframe = 5, Engine = 1 });
+        var state = CareerState.New("Hook Gang", 7, starters, CareerTunes.Default);
+        state.Accept(state.Board.Offers[0].Id);
+        var outcome = state.CompleteSortie(handed.Result);
+        ctx.Check(outcome.Ferry == 0 && outcome.Fee > 0 && state.Ledger.Entries.All(e => e.Category != LedgerCategory.Ferry),
+            $"the career's debrief pays {outcome.Paid} and charges no ferry fee ({outcome.Ferry})");
+    }
+
+    // The captain flying the approach node's heading at a speed inside the manual row's band. It sits
+    // halfway down the cone's axis, a quarter radius into the half the row keeps.
+    private static void IntoTheCone(FlightController captain, Node3D cone, LandingApproach row)
+    {
+        var local = row.Apex.Lerp(row.BaseCentre, 0.5f) + (row.HalfNormal * row.Radius * 0.25f);
+        var nose = -cone.GlobalTransform.Basis.Z;
+        captain.WarpTo(cone.GlobalTransform * local, Mathf.RadToDeg(Mathf.Atan2(-nose.X, -nose.Z)), ApproachSpeed);
+    }
+
+    // The session flown for seconds of fixed steps, as --det's parent-driven clock steps it.
+    private static void Fly(GameSession session, float seconds)
+    {
+        for (float t = 0f; t < seconds; t += GameClock.FixedDt)
+        {
+            session._Process(GameClock.FixedDt);
+        }
     }
 
     // Every part of the gang's zeppelin a gunner could hold, empty without one.
@@ -646,8 +774,16 @@ internal static class CareerSuites
             ctx.Note($"--career-seed={seed}: {career.Contract.Job} threat {career.Contract.Threat}, {mission.Enemies.Count} enemies, {mission.Targets.Count} targets");
             ctx.Check(session.Spec.Chapter == chapter && session.Spec.Mission == CareerDirector.HostMission && session.InstantAction == null,
                 $"the sortie flies {session.Spec.Chapter}/{session.Spec.Mission} with no Instant Action mission");
-            ctx.Check(captain.WorldPosition.DistanceTo(mission.PlayerStart) < 1f && captain.NoseDirection.Dot(career.Start.Forward) > 0.999f,
-                $"the captain starts {captain.WorldPosition.DistanceTo(mission.PlayerStart):0.00} m from the spec's start, nose on its heading");
+            if (mission.Zeppelin != null)
+            {
+                Launched(ctx, career, captain);
+            }
+            else
+            {
+                ctx.Check(captain.WorldPosition.DistanceTo(mission.PlayerStart) < 1f && captain.NoseDirection.Dot(career.Start.Forward) > 0.999f,
+                    $"the captain starts {captain.WorldPosition.DistanceTo(mission.PlayerStart):0.00} m from the spec's start, nose on its heading");
+            }
+
             ctx.Same(mission.Enemies.Count, career.Enemies.Count, $"every specced enemy spawned");
             ctx.Check(career.Enemies.All(e => e.Flight.Wave == EnemyWave.Reserve ? e.Aircraft.Inert : e.Aircraft.InPlay),
                 $"the first wave flies and the reserve stands inert ({career.Enemies.Count(e => e.Aircraft.Inert)} inert)");
@@ -772,7 +908,11 @@ internal static class CareerSuites
         int downs = end.Result.EnemyDowns.Count;
         ctx.Check(captain.ControlHold == FlightControlHold.CommandsOnly && HudLines(captain).Contains("MISSION COMPLETED") && career.LeavingFade == 0f,
             $"a win shows MISSION COMPLETED and flies on with the stick live ({captain.ControlHold}, fade {career.LeavingFade}): {HudLines(captain)}");
+        ctx.Check(career.HookOpen == career.HookArmed,
+            $"a win {(career.HookArmed ? "near the zeppelin flies home with the hookup open" : "with no hookup armed flies out")} (open {career.HookOpen})");
         captain.DebugForceCrash();
+        ctx.Check(!career.HookOpen && end.Result.Ferried == career.HookArmed,
+            $"a crash on the way out ends it {(career.HookArmed ? "with the planes ferried" : "with nothing to ferry")} (ferried {end.Result.Ferried})");
         career.Step(CareerDirector.FlyOutSeconds - CareerDirector.FlyOutFadeSeconds - 0.1f);
         ctx.Check(ReferenceEquals(career.Ending, end) && career.Ending.Result.Planes.FirstOrDefault(p => p.Plane == 0) is { Crashed: false } report
                 && report == settled && career.Ending.Result.EnemyDowns.Count == downs && !career.FlownOut && career.LeavingFade == 0f,

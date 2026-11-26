@@ -179,11 +179,12 @@ internal sealed class OppositionStage
 
     /// <summary>The mission's zeppelin instances, placed at their authored pose and flown along
     /// their nets as kinematic world nodes. Their damage, broadside cannons and target sub-parts
-    /// are wired. A career sortie's moored gang zeppelin is built alone instead. Null when the
-    /// launch asks for none. ⚠ Build them before the generators, so a zeppelin generator's
-    /// min_altitude gate reads the flown host's live Y from the first step.</summary>
+    /// are wired. A career sortie's moored gang zeppelin is built alone instead, held at
+    /// <paramref name="mooredSeat"/> or its record's position. Null when the launch asks for none.
+    /// ⚠ Build them before the generators, so a zeppelin generator's min_altitude gate reads the
+    /// flown host's live Y from the first step.</summary>
     public ZeppelinRuntime? BuildZeppelins(BuildState state, bool iaZeppelinRun,
-        ProjectilePool? projectiles, WeaponDefs weaponDefs, ZeppelinDef? moored = null)
+        ProjectilePool? projectiles, WeaponDefs weaponDefs, ZeppelinDef? moored = null, Vector3? mooredSeat = null)
     {
         var spec = _in.Spec;
         if (!(moored != null || spec.Zeppelins || iaZeppelinRun || spec.Zep != null || spec.MissionType == DogfightMissionType.ZeppelinVsZeppelin))
@@ -208,9 +209,10 @@ internal sealed class OppositionStage
         {
             // On the player's team, holding its seat: its own net would fly it off the mooring. The one
             // node is an armed stop point (id 1), since an untagged node does not halt it.
-            zepNets = new[] { new AiNet { Id = 0, Name = moored.Net, Nodes = new[] { new AiNetNode(moored.Position, new[] { 1f, 1f }) }, Edges = System.Array.Empty<(int A, int B)>(), Volumes = AiVolumeSet.None } };
+            var seat = mooredSeat ?? moored.Position;
+            zepNets = new[] { new AiNet { Id = 0, Name = moored.Net, Nodes = new[] { new AiNetNode(seat, new[] { 1f, 1f }) }, Edges = System.Array.Empty<(int A, int B)>(), Volumes = AiVolumeSet.None } };
             zepTeamOverride = AimAssist.PlayerTeam;
-            zepSeat = moored.Position;
+            zepSeat = seat;
         }
         else if (spec.Zep is { } graft)
         {

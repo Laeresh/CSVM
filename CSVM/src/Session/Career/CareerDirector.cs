@@ -35,12 +35,12 @@ public sealed record CareerTarget(string Prefab, Node3D Copy, DestructibleRegist
 /// <summary>
 /// The engine side of one career sortie: generates the <see cref="MissionSpec"/> from the launch's
 /// contract over the chapter's site catalogue, then builds it into the session. The flight starts at
-/// the spec's start and wingmen escort the captain, each seat in its gang plane with its carried
-/// damage. Enemies spawn by wave, the reserve inert until its trigger, and targets are world model
-/// copies with their flak adopted. It ends when every objective is met, the captain is down or the
-/// player quits, raised as <see cref="Ended"/> with the <see cref="SortieResult"/>. The captain
-/// then flies out Instant Action's hold, the screen fading at its end (<see cref="FlownOut"/>). It is
-/// <c>GameSession</c>'s nullable director beside the Instant Action one, and not a Node.
+/// the spec's start or the gang zeppelin's trapeze and cargo bay, each seat in its own plane with
+/// its carried damage. Enemies spawn by wave and targets are world model copies with their
+/// flak adopted. It ends when every objective is met, the captain is down or the player quits, raised
+/// as <see cref="Ended"/> with the <see cref="SortieResult"/>. The captain then flies out, the screen
+/// fading at its end (<see cref="FlownOut"/>), a near win flying home to hook up (<see cref="HookArmed"/>).
+/// It is <c>GameSession</c>'s nullable director beside the Instant Action one, and not a Node.
 /// </summary>
 public sealed class CareerDirector
 {
@@ -61,13 +61,20 @@ public sealed class CareerDirector
     /// <summary>The fly-out's last seconds, over which the screen fades to black.</summary>
     public const float FlyOutFadeSeconds = 0.5f;
 
-    /// <summary>Metres on the ground plane within which every objective of a near sortie lies from
-    /// the mooring (decision 13). Provisional, the user to confirm.</summary>
-    // ponytail: parked here while another item owns CareerTunes; it moves there as a tune.
-    public const float MooringRadius = 6000f;
+    /// <summary>What a near sortie's animation program admits from the shared scope with its call
+    /// closure: the Pandora's hookup and its opening (<c>pzep_hookup.zrd</c>). No Instant Action
+    /// mission lists that file.</summary>
+    public static readonly IReadOnlyCollection<string> HookupAnims = new[] { "hooked_to_klondike", OpenForHookup };
+
+    // The Pandora's own definition that opens its cargo doors, deploys the hook and arms both hookup
+    // rows. A story mission's WAKE_ANIM, played here once the objectives are met.
+    private const string OpenForHookup = "pzhomebase";
 
     // The engine a spawn with no build flies, the stock id CareerState.Starter gives a new plane.
     private const int StockEngine = 1;
+
+    // The drop attitude every shipped zeppelin generator authors for its cargo bay.
+    private static readonly Vector3 CargoBayDrop = new(-90f, 0f, 0f);
 
     // Each world's model per prefab, one whose copy gets its own damage pool and death sequence; a
     // gun's copy also adopts its AA emplacement. The career-worlds suite checks each. A remake-owned
@@ -96,8 +103,12 @@ public sealed class CareerDirector
     // The AI wingmen in the order FlightOrders indexes them, and their standing orders.
     private readonly List<GangPlane> _wingmen = new();
     private readonly FlightOrders _orders = new(CareerTunes.Default);
+
+    // The planes on the trapeze, each with where it hangs, its nose, its drop speed and the hang left.
+    private readonly List<(FlightController Plane, Vector3 At, Vector3 Nose, float Speed, float Left)> _hanging = new();
     private List<PlayerRig> _rigs = new();
     private ProjectilePool? _projectiles;
+    private AnimRuntime? _world;
     // The ray down a down's land-or-water answer reads; null with no built world, where every down is lost.
     private IGroundProbe? _ground;
     private float _elapsed;
@@ -105,6 +116,10 @@ public sealed class CareerDirector
 
     // What is left of the fly-out once the sortie has ended.
     private float _flyOut;
+
+    // A near win's way home: the result is fixed but not yet handed on, until the hookup or the
+    // window's end (Hand).
+    private bool _homeward;
 
     /// <summary>A director over <paramref name="mission"/>, with no actors until the session builds them.
     /// Internal so the unit tests step one with no engine.</summary>
@@ -117,7 +132,8 @@ public sealed class CareerDirector
     }
 
     /// <summary>Raised once: the step every objective is met, the moment the captain is down, or
-    /// when the player leaves through the pause menu (<see cref="Quit"/>).</summary>
+    /// when the player leaves through the pause menu (<see cref="Quit"/>). A win that can hook up
+    /// raises it at the hookup or the end of the way home instead.</summary>
     public event Action<SortieEnding>? Ended;
 
     public Contract Contract { get; }
@@ -127,6 +143,20 @@ public sealed class CareerDirector
     /// <summary>The record a near sortie builds the gang's zeppelin from, its mooring's own
     /// (<see cref="MissionSpec.Zeppelin"/>). Null on a far sortie or an unread record.</summary>
     public ZeppelinDef? GangHull { get; private init; }
+
+    /// <summary>Whether the gang's zeppelin can take the captain back: a near sortie whose world
+    /// armed the Pandora's hookup rows. The session sets it as the approach trigger binds. Only then
+    /// does a win wait for the hookup, and a sortie ended any other way pay the ferry fee.</summary>
+    public bool HookArmed { get; internal set; }
+
+    /// <summary>Whether a hookup ends the sortie now: the objectives are met and it is on its way
+    /// home. The session ticks the approach trigger only while this holds, so an earlier pass
+    /// starts nothing.</summary>
+    public bool HookOpen => _homeward;
+
+    /// <summary>Whether the sortie ended on the hook: the session holds the film's last frame
+    /// through the fade.</summary>
+    public bool LeavingOnHook { get; private set; }
 
     /// <summary>The flight's start, the one entry of the session's spawn list.</summary>
     public SpawnPoint Start => new(Mission.PlayerStart, Mission.PlayerHeadingDeg);
@@ -144,6 +174,14 @@ public sealed class CareerDirector
     /// <summary>How black the fly-out's fade sits: 0 until its last <see cref="FlyOutFadeSeconds"/>,
     /// then a ramp to 1 the step it is flown out.</summary>
     public float LeavingFade => Ending == null ? 0f : Mathf.Clamp(1f - (_flyOut / FlyOutFadeSeconds), 0f, 1f);
+
+    /// <summary>The gang zeppelin's trapeze hook the captain launched from, null on a far sortie.
+    /// Read by the suites.</summary>
+    internal Node3D? Trapeze { get; private set; }
+
+    /// <summary>The gang zeppelin's cargo bay the wingmen launched from, null on a far sortie.
+    /// Read by the suites.</summary>
+    internal Node3D? CargoBay { get; private set; }
 
     /// <summary>Every enemy spawned, with the flight it was built from. Read by the suites.</summary>
     internal IReadOnlyList<(EnemyFlight Flight, FlightController Aircraft)> Enemies => _enemies;
@@ -194,21 +232,24 @@ public sealed class CareerDirector
 
         var tunes = ModelFor(chapter, MissionGenerator.FlakPrefab) == null ? new CareerTunes { MaxFlakBatteries = 0 } : CareerTunes.Default;
         var mission = MissionGenerator.Generate(contract, catalogue, wingmen, tunes);
-        return mission != null && catalogue.Mooring is { } mooring && NearMooring(mission, mooring.Position)
-            ? mission with { Zeppelin = mooring }
+        // Held no lower than the tunes' floor: C3's record hangs the trapeze 13 m over the ground.
+        return mission != null && catalogue.Mooring is { } mooring && NearMooring(mission, mooring.Position, tunes.MooringRadius)
+            ? mission with { Zeppelin = mooring with { Position = mooring.Position with { Y = Math.Max(mooring.Position.Y, tunes.MooringMinAltitude) } } }
             : mission;
     }
 
     /// <summary>Whether every place <paramref name="mission"/>'s objectives are fought lies within
     /// <paramref name="radius"/> metres of <paramref name="mooring"/> on the ground plane: its centre,
-    /// every target and the first wave's starts. The reserve flies in to the centre.</summary>
-    public static bool NearMooring(MissionSpec mission, Vector3 mooring, float radius = MooringRadius)
+    /// every target and the first wave's starts. The reserve flies in to the centre. The radius
+    /// defaults to <see cref="CareerTunes.MooringRadius"/>.</summary>
+    public static bool NearMooring(MissionSpec mission, Vector3 mooring, float? radius = null)
     {
         ArgumentNullException.ThrowIfNull(mission);
+        float within = radius ?? CareerTunes.Default.MooringRadius;
         return mission.Targets.Select(t => new Vector2(t.X, t.Z))
             .Concat(mission.Enemies.Where(e => e.Wave == EnemyWave.Initial).Select(e => new Vector2(e.Position.X, e.Position.Z)))
             .Append(new Vector2(mission.Centre.X, mission.Centre.Z))
-            .All(p => p.DistanceTo(new Vector2(mooring.X, mooring.Z)) <= radius);
+            .All(p => p.DistanceTo(new Vector2(mooring.X, mooring.Z)) <= within);
     }
 
     /// <summary>The contract and wingmen a launch flies: the first offer of the board
@@ -374,8 +415,18 @@ public sealed class CareerDirector
 
     /// <summary>The player left through the pause menu: the sortie ends paying for the objectives met
     /// so far. Without the primary it is a failure. The damage taken and the stock fired count.
-    /// Nothing once it has ended.</summary>
-    public void Quit() => Finish(captainDown: false, quit: true);
+    /// On the way home it leaves at once, the planes ferried. Nothing otherwise once it has ended.</summary>
+    public void Quit()
+    {
+        if (_homeward)
+        {
+            _flyOut = 0f;
+            Hand(hooked: false);
+            return;
+        }
+
+        Finish(captainDown: false, quit: true);
+    }
 
     /// <summary>Whether the reserve comes in now. A timed reserve comes at its delay or once the first
     /// wave is all down, whichever is first. The other trigger is the first target destroyed.</summary>
@@ -383,6 +434,46 @@ public sealed class CareerDirector
         mission.ReserveTrigger == ReserveTrigger.TimeElapsed
             ? elapsed >= mission.ReserveDelaySeconds || firstWaveDown
             : targetDown;
+
+    /// <summary>The hookup cutscene's mission-complete code. On the way home it ends the sortie with
+    /// no ferry fee, the fade running over the film's last frame; anything else ignores it.</summary>
+    internal void HookUp()
+    {
+        if (!_homeward)
+        {
+            return;
+        }
+
+        LeavingOnHook = true;
+        _flyOut = FlyOutFadeSeconds;
+        Log.Info("core", $"career: the captain hooked up on the zeppelin after {_elapsed:0.0} s, no ferry fee");
+        Hand(hooked: true);
+    }
+
+    /// <summary>Hangs <paramref name="plane"/> on the gang zeppelin's trapeze, held, and drops it after
+    /// <see cref="CareerTunes.TrapezeHangSeconds"/>, level at its spawn speed towards the flight's start.
+    /// The Pandora's own launch film re-places the player the same way, along the placed nose. False
+    /// with no trapeze. A plane moved off the hook meanwhile is not dropped.</summary>
+    internal bool HangOnTrapeze(FlightController plane)
+    {
+        if (Trapeze == null)
+        {
+            return false;
+        }
+
+        // ponytail: hangs at the hook point itself; the airframe's authored mount offset (cutscenes.md, under 2.2 m) is not applied.
+        var at = Trapeze.GlobalPosition;
+        // Level towards the flight's own start, the way in the generator chose; C3's hull heading
+        // points at a hillside.
+        var toStart = new Vector3(Mission.PlayerStart.X - at.X, 0f, Mission.PlayerStart.Z - at.Z);
+        var nose = toStart.LengthSquared() > 1f ? toStart.Normalized() : EnemyGenerators.DropDirection(Trapeze.GlobalTransform.Basis, null);
+        float speed = plane.WorldVelocity.Length();
+        plane.Held = true;
+        plane.PlaceHeld(at, at + nose);
+        _hanging.Add((plane, at, nose, speed, CareerTunes.Default.TrapezeHangSeconds));
+        Log.Info("core", $"career: {plane.Name} hangs on the trapeze at ({at.X:0},{at.Y:0},{at.Z:0}), dropping in {CareerTunes.Default.TrapezeHangSeconds:0.#} s");
+        return true;
+    }
 
     /// <summary>The sortie's aircraft: the wingmen around the captain and every enemy, the reserve
     /// built inert. Called where the Instant Action actors are built, once the human field stands.
@@ -485,13 +576,28 @@ public sealed class CareerDirector
     /// <summary>Puts each gang plane's carried damage on it and counts its loaded stock. Posts every
     /// objective on each pane's HUD and ends the sortie on the captain's loss. The captain's cannon
     /// rounds count on <paramref name="projectiles"/> for the hit ratio, and its orders reach the
-    /// wingmen. Called last, once the aircraft and the targets stand.</summary>
-    internal void Begin(ProjectilePool? projectiles = null)
+    /// wingmen. On a near sortie the wingmen drop from the gang zeppelin's cargo bay and the captain
+    /// hangs on its trapeze, found in <paramref name="world"/>. Called last, once the aircraft, the
+    /// hull and the targets stand.</summary>
+    internal void Begin(ProjectilePool? projectiles = null, AnimRuntime? world = null)
     {
         _projectiles = projectiles;
+        _world = world;
         if (_rigs.Count > 0 && _rigs[0].Controller is { } shooter)
         {
             projectiles?.ScoredShooters.Add(shooter.PlayerIndex);
+        }
+
+        // Before the carried damage goes on: a launch respawns the plane, as the generator's does.
+        if (GangHull != null && world?.FindNodes(GangHull.Node).FirstOrDefault() is { } hull)
+        {
+            Trapeze = world.FindNodes(SiteCatalogue.TrapezeNode, hull).FirstOrDefault();
+            CargoBay = world.FindNodes(SiteCatalogue.CargoBayNode, hull).FirstOrDefault();
+            LaunchFromCargoBay();
+            if (_rigs.Count > 0 && _rigs[0].Controller is { } hanging)
+            {
+                HangOnTrapeze(hanging);
+            }
         }
 
         foreach (var plane in _gang)
@@ -507,7 +613,7 @@ public sealed class CareerDirector
         if (_rigs.Count > 0 && _rigs[0].Controller is { } captain)
         {
             // Subscribed after Prepare's, so the captain's crash is on the result Finish builds.
-            captain.Downed += (_, _) => Finish(captainDown: true);
+            captain.Downed += (_, _) => CaptainDown();
             if (_wingmen.Count > 0)
             {
                 captain.FlightOrdered = order => Order(order, TargetOf(captain));
@@ -535,15 +641,23 @@ public sealed class CareerDirector
 
     /// <summary>One sim step. It damages the parts in any gang zone a hit broke through and releases
     /// the reserve on its trigger. It marks objectives met and ends the sortie once all are. Once
-    /// ended it only counts the fly-out down. SessionSimulation calls it in the mission phase.</summary>
+    /// ended it only counts the fly-out down, the way home handing the result on at its end.
+    /// SessionSimulation calls it in the mission phase.</summary>
     internal void Step(float dt)
     {
         if (Ending != null)
         {
             _flyOut = Math.Max(0f, _flyOut - dt);
+            if (_homeward && _flyOut <= 0f)
+            {
+                Log.Info("core", $"career: the fly-out home ran out with no hookup");
+                Hand(hooked: false);
+            }
+
             return;
         }
 
+        StepTrapeze(dt);
         foreach (var plane in _gang)
         {
             BreakHitParts(plane);
@@ -852,7 +966,9 @@ public sealed class CareerDirector
         }
 
         // Instant Action's hold: a win flies on losing only the discrete commands, a loss holds the seat whole.
-        _flyOut = quit ? 0f : FlyOutSeconds;
+        // A win that can hook up flies home instead, and the career takes the result at its end.
+        bool homeward = HookArmed && !captainDown && !quit;
+        _flyOut = quit ? 0f : homeward ? CareerTunes.Default.HomewardSeconds : FlyOutSeconds;
         foreach (var rig in _rigs)
         {
             if (!quit && rig.Controller is { } pilot)
@@ -862,7 +978,92 @@ public sealed class CareerDirector
         }
 
         Post(primary ? "MISSION COMPLETED" : "MISSION FAILED");
+        if (homeward)
+        {
+            _homeward = true;
+            Post("HOOK UP ON THE ZEPPELIN");
+            int opened = _world?.PlayMissionTrigger(OpenForHookup).Count ?? 0;
+            Log.Info("core", $"career: flying home, {_flyOut:0} s to hook up on the zeppelin before the planes are ferried; '{OpenForHookup}' opens it ({opened} definition(s))");
+            return;
+        }
+
+        Hand(hooked: false);
+    }
+
+    // The career takes the result: once, at the ending, or on the way home at the hookup or the
+    // window's end. A sortie that could hook up and did not has its planes ferried.
+    private void Hand(bool hooked)
+    {
+        _homeward = false;
+        Ending!.Result.Ferried = HookArmed && !hooked;
+        if (Ending.Result.Ferried)
+        {
+            Log.Info("core", $"career: no hookup, {Ending.Result.Planes.Count} plane(s) ferried home");
+        }
+
         Ended?.Invoke(Ending);
+    }
+
+    // The captain down ends the sortie; on the way home it is no hookup, so the planes are ferried.
+    private void CaptainDown()
+    {
+        if (!_homeward)
+        {
+            Finish(captainDown: true);
+            return;
+        }
+
+        _flyOut = Math.Min(_flyOut, FlyOutSeconds);
+        foreach (var rig in _rigs)
+        {
+            if (rig.Controller is { } pilot)
+            {
+                pilot.ControlHold = FlightControlHold.All;
+            }
+        }
+
+        Hand(hooked: false);
+    }
+
+    // The fighters' hangar launch, the generator's: each wingman drops out of the bay at the drop
+    // attitude with the launch's downward speed. The hull holds its mooring, so it adds no velocity.
+    // ponytail: every wingman drops from the one point at once. Stagger them if they fly as one.
+    private void LaunchFromCargoBay()
+    {
+        if (CargoBay == null)
+        {
+            return;
+        }
+
+        var at = CargoBay.GlobalPosition;
+        var drop = EnemyGenerators.DropDirection(CargoBay.GlobalTransform.Basis, CargoBayDrop);
+        foreach (var wingman in _wingmen)
+        {
+            wingman.Aircraft.Activate(at, at + drop, Vector3.Down * EnemyGenerators.CarrierLaunchDownwardSpeed, carrierDrop: true);
+        }
+
+        Log.Info("core", $"career: {_wingmen.Count} wingmen launched from the cargo bay at ({at.X:0},{at.Y:0},{at.Z:0})");
+    }
+
+    // Drops each plane whose hang is up, unless something else has moved it off the hook.
+    private void StepTrapeze(float dt)
+    {
+        for (int i = _hanging.Count - 1; i >= 0; i--)
+        {
+            var (plane, at, nose, speed, left) = _hanging[i];
+            if (left - dt > 0f)
+            {
+                _hanging[i] = (plane, at, nose, speed, left - dt);
+                continue;
+            }
+
+            _hanging.RemoveAt(i);
+            if (plane.Held && plane.WorldPosition.DistanceTo(at) < 1f)
+            {
+                plane.ReleaseHeld(nose * speed);
+                Log.Info("core", $"career: {plane.Name} drops from the trapeze at {_elapsed:0.0} s");
+            }
+        }
     }
 
     // Carried damage onto the aircraft, then the loads counted: a gun damaged before the sortie

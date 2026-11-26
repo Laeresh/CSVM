@@ -423,6 +423,26 @@ public sealed class CareerTunes
     /// <summary>Days a sortie takes, travel to the area and back included.</summary>
     public int SortieDays { get; init; } = 2;
 
+    /// <summary>Metres on the ground plane within which every objective of a near sortie lies from
+    /// the mooring (phase 3, decision 13). Provisional, the user to confirm.</summary>
+    public float MooringRadius { get; init; } = 6000f;
+
+    /// <summary>The lowest altitude, in metres, the gang's zeppelin holds at its mooring, so the
+    /// trapeze and the cargo bay launch clear of the ground. Provisional, the user to confirm.</summary>
+    public float MooringMinAltitude { get; init; } = 400f;
+
+    /// <summary>Seconds the captain hangs on the gang zeppelin's trapeze before the drop (phase 3,
+    /// decision 14). Provisional, the user to confirm.</summary>
+    public float TrapezeHangSeconds { get; init; } = 2f;
+
+    /// <summary>Seconds a near sortie's fly-out after MISSION COMPLETED lasts: the time to fly home
+    /// and hook up before it ends on the ferry fee. Provisional, the user to confirm.</summary>
+    public float HomewardSeconds { get; init; } = 120f;
+
+    /// <summary>The ferry fee per plane flown on a near sortie that ends other than on the hook
+    /// (phase 3, decision 14). Provisional, the user to confirm.</summary>
+    public int FerryFeePerPlane { get; init; } = 250;
+
     /// <summary>A per-level row's value at module <paramref name="level"/>, clamped to the row.</summary>
     public static T AtLevel<T>(IReadOnlyList<T> row, int level) => row[Math.Clamp(level, 1, row.Count) - 1];
 

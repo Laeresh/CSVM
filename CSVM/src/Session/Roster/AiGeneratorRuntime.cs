@@ -62,14 +62,6 @@ public sealed partial class AiGeneratorRuntime : Node
     // answers from its own link in this chain.
     private const int CreditCallbackCode = 800;
 
-    // The spawn basis needs a horizontal component (Basis.LookingAt with world up),
-    // so the authored −90° drop pitch is clamped this far shy of vertical. Invented margin;
-    // the −90° drop attitude itself is the authored `rotation`.
-    private const float MaxDropPitchDeg = 80f;
-
-    // FUN_00452450 preserves the carrier's world velocity, then adds this vertical component.
-    private const float CarrierLaunchDownwardSpeed = 22.352f;
-
     // A surface launch is placed this far above its first take-off path point, and opens the
     // throttle where a carrier drop closes it (FUN_00451bf0's multi-point branch).
     private const float SurfaceLaunchLift = 0.2f;
@@ -445,22 +437,10 @@ public sealed partial class AiGeneratorRuntime : Node
         var anchor = gen.Origin ?? gen.Host;
         var pos = anchor.GlobalPosition;
         Vector3? launchVelocity = gen.Def.IsZeppelin
-            ? gen.HostVelocity + Vector3.Down * CarrierLaunchDownwardSpeed
+            ? gen.HostVelocity + Vector3.Down * EnemyGenerators.CarrierLaunchDownwardSpeed
             : null;
-        var forward = -gen.Host.GlobalTransform.Basis.Z;
-        forward.Y = 0f;
-        forward = forward.LengthSquared() > 1e-6f ? forward.Normalized() : Vector3.Forward;
-
-        // The authored drop attitude: rotation's pitch about the host's right axis, clamped shy
-        // of vertical so Basis.LookingAt keeps a horizontal component.
-        var drop = forward;
-        if (gen.Def.RotationDeg is { } rot && Mathf.Abs(rot.X) > 0.01f)
-        {
-            float pitch = Mathf.DegToRad(Mathf.Clamp(rot.X, -MaxDropPitchDeg, MaxDropPitchDeg));
-            // Rotating about the host's RIGHT axis (forward × up) by a negative angle pitches
-            // the vector down, matching the authored sign (−90 = drop).
-            drop = forward.Rotated(forward.Cross(Vector3.Up).Normalized(), pitch).Normalized();
-        }
+        var forward = EnemyGenerators.DropDirection(gen.Host.GlobalTransform.Basis, null);
+        var drop = EnemyGenerators.DropDirection(gen.Host.GlobalTransform.Basis, gen.Def.RotationDeg);
 
         // A surface host launches off its own take-off path rather than out of the host node: on
         // the first point, nose on the second, at rest. The path's own climb supplies the pitch,

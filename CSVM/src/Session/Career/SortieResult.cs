@@ -90,13 +90,18 @@ public sealed class SortieResult
     public int GunShots { get; init; }
 
     public int GunHits { get; init; }
+
+    /// <summary>Whether every plane flown is ferried home for a fee: a near sortie that ended other
+    /// than on the zeppelin's hook. The one field set at the sortie's end rather than when the result
+    /// is fixed, since the hookup comes after MISSION COMPLETED.</summary>
+    public bool Ferried { get; set; }
 }
 
 /// <summary>What the career did with a sortie result, for the debrief to show. It holds the fee
 /// and bonus paid, the stock drawn from the hold and the wrecks. Each crashed flier's injury roll
-/// is there too.</summary>
+/// is there too, and the ferry fee charged.</summary>
 public sealed record SortieOutcome(int Fee, int Bonus, int RoundsUsed, int RocketsUsed, IReadOnlyList<int> Wrecked,
-    IReadOnlyList<CrewInjury> Injuries)
+    IReadOnlyList<CrewInjury> Injuries, int Ferry = 0)
 {
     public int Paid => Fee + Bonus;
 }

@@ -89,6 +89,78 @@ public class CareerSortieEndTests
         Assert.Equal(3f, CareerDirector.FlyOutSeconds);
     }
 
+    [Fact]
+    public void ANearWin_FliesHomeOpen_AndTheHookupEndsItWithNoFerry()
+    {
+        var director = Director(Gang().Contract, FirstWave);
+        director.HookArmed = true;
+        SortieEnding? handed = null;
+        director.Ended += e => handed = e;
+        director.HookUp();
+        Assert.Null(handed);
+
+        director.Step(1f);
+        Assert.True(director.Ending is { PrimaryMet: true } && director.HookOpen && !director.FlownOut);
+        Assert.Null(handed);
+        director.Step(CareerTunes.Default.HomewardSeconds - 1f);
+        Assert.Null(handed);
+
+        director.HookUp();
+        Assert.Same(director.Ending, handed);
+        Assert.False(handed!.Result.Ferried);
+        Assert.True(director.LeavingOnHook && !director.HookOpen);
+        director.Step(CareerDirector.FlyOutFadeSeconds);
+        Assert.True(director.FlownOut);
+    }
+
+    [Fact]
+    public void ANearSortieEndedOtherwise_IsFerried_AndAFarOneNever()
+    {
+        // The way home running out, a quit on it, and a quit before the objectives.
+        var homeward = Director(Gang().Contract, FirstWave);
+        homeward.HookArmed = true;
+        homeward.Step(1f);
+        homeward.Step(CareerTunes.Default.HomewardSeconds);
+        var quitHome = Director(Gang().Contract, FirstWave);
+        quitHome.HookArmed = true;
+        quitHome.Step(1f);
+        quitHome.Quit();
+        var quitEarly = Director(Gang().Contract, Targets(true));
+        quitEarly.HookArmed = true;
+        quitEarly.Quit();
+        var far = Director(Gang().Contract, FirstWave);
+        far.Step(1f);
+
+        Assert.True(homeward.FlownOut && homeward.Ending!.Result.Ferried);
+        Assert.True(quitHome.FlownOut && quitHome.Ending!.Result.Ferried);
+        Assert.True(quitEarly.Ending!.Result.Ferried);
+        Assert.True(far.Ending is { Result.Ferried: false } && !far.HookOpen);
+    }
+
+    [Fact]
+    public void AFerriedResult_ChargesTheFeePerPlaneFlown_AndAnUnferriedOneNothing()
+    {
+        int per = CareerTunes.Default.FerryFeePerPlane;
+        var (state, _) = Gang();
+        var outcome = state.CompleteSortie(Flown(ferried: true));
+        var (home, _) = Gang();
+        var hooked = home.CompleteSortie(Flown(ferried: false));
+
+        Assert.Equal(2 * per, outcome.Ferry);
+        Assert.Contains(state.Ledger.Entries, e => e.Category == LedgerCategory.Ferry && e.Cash == -2 * per);
+        Assert.Equal(0, hooked.Ferry);
+        Assert.DoesNotContain(home.Ledger.Entries, e => e.Category == LedgerCategory.Ferry);
+        Assert.Equal(outcome.Paid, hooked.Paid);
+    }
+
+    // A won sortie both planes flew home from, ferried or not.
+    private static SortieResult Flown(bool ferried) => new()
+    {
+        PrimaryMet = true,
+        Ferried = ferried,
+        Planes = { new PlaneReport { Plane = 0 }, new PlaneReport { Plane = 1 } },
+    };
+
     private static MissionObjective Targets(bool primary) => new(ObjectiveKind.DestroyTargets, primary);
 
     // A two-plane gang on its first offer, the contract the sortie flies.

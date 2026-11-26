@@ -40,6 +40,12 @@ public sealed class SiteCatalogue
     /// campaign records name.</summary>
     public const string PandoraNode = "piratezep";
 
+    /// <summary>The Pandora's trapeze hook, on its hookup crane: where a plane hangs, in every world.</summary>
+    public const string TrapezeNode = "pzhookpoint";
+
+    /// <summary>The node a zeppelin's hangar launches fighters from, the generators' <c>origin</c>.</summary>
+    public const string CargoBayNode = "cargobay";
+
     private SiteCatalogue(IReadOnlyList<RouteSite> routes, IReadOnlyList<GroundCandidate> candidates, IReadOnlyList<SpawnPoint> spawns, IReadOnlyList<ZeppelinSite> zeppelins)
     {
         Routes = routes;
