@@ -51,6 +51,8 @@ public static class GeneratedWorld
     private const float HueMetres = 900f;
     private const float DensityMetres = 500f;
     private const float BareBelow = 0.45f;
+    private const float SwellMetres = 2500f;
+    private const float SwellDepth = 25f;
     private const float ToneDepth = 0.22f;
     private const float HueDepth = 0.12f;
 
@@ -476,6 +478,17 @@ public static class GeneratedWorld
                     {
                         _ground[(((row * tiles.Quads) + b) * _quads) + (col * tiles.Quads) + a] = tiles.GroundOf(tile, rot, a, b);
                     }
+                }
+            }
+
+            // A slow world-scale swell over the tiles, so wide basins roll. A function of position,
+            // so every seam still meets; too gentle to change any quad's ground.
+            for (int j = 0; j < Samples; j++)
+            {
+                for (int i = 0; i < Samples; i++)
+                {
+                    float x = Centre.X - HalfExtent + (i * Spacing), z = Centre.Y - HalfExtent + (j * Spacing);
+                    _h[(j * Samples) + i] += SwellDepth * Math.Clamp((Noise(x, z, SwellMetres, 3) - 0.5f) / 0.15f, -1.5f, 1.5f);
                 }
             }
         }

@@ -1120,8 +1120,8 @@ The `--stage=generated:desert,<seed>` prototype. `Apply` rewrites a private deco
 desert tiles `TileSolver` lays take the grid. Chunks carry C2's `terpat04`, `terpat01` and
 `cliff01`, mapped top-down (sand and scrub mirrored per 256 m column and row of repeats), which
 `AddTextures` answers with the desert's own (`data/generated_ground`), edged by 4:1 overlays.
-World noise (`FoldBorder` keeps the edge repeats joined) darkens and warms the baked vertex colours
-and paints patches of `_bare` sand and scrub, the same pictures under names no clutter keys on.
+World noise (`FoldBorder` keeps the edge repeats joined) swells the ground about 25 m, darkens and
+warms the vertex colours, and paints `_bare` sand and scrub (same pictures, no clutter keys on them).
 
 ## src/Mech3/AirframeRegistry.cs
 The one list of player airframes: the eleven stock ones in airframe-id order (`Stock`, with the
