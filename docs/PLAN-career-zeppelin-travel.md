@@ -215,7 +215,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave B, the worlds and the zeppelin in flight
 
 11. ☑ The career on all eight worlds
-12. ☐ The gang's Pandora at the mooring, on near sorties
+12. ☑ The gang's Pandora at the mooring, on near sorties
 13. ☐ Trapeze launch, cargo-bay wingmen, hook recovery and the ferry fee
 14. ☐ The relaunch with a plane pick, and the withdrawal on partial pay
 15. ☐ The base defence: the ambush sortie
@@ -722,7 +722,80 @@ cost does not fit the gate) and finds every target placed; the briefing opens on
 adding the instant action missions; the generator must refuse a contract it cannot place rather
 than place one badly.
 
-## B12 ☐ The gang's Pandora at the mooring, on near sorties
+## B12 ☑ The gang's Pandora at the mooring, on near sorties
+
+**Landed.** Each world's mooring is `SiteCatalogue.Mooring`, computed at runtime from the harvest
+and committed nowhere: of the zeppelin records the world's campaign and `IA1` missions author, a
+Pandora record (`piratezep`) before a friendly one (`"ally"`) before any, the one nearest the mean of
+the mission starts, the first harvested on a tie. Every world authors the Pandora, so every mooring is
+a Pandora record and no world needs the fallback. `CareerDirector.Generate` sets
+`MissionSpec.Zeppelin` (the mooring's `ZeppelinSite`: position, yaw, net, hull node, mission folder,
+team) when `NearMooring` holds: the centre, every target and every first-wave start within
+`CareerDirector.MooringRadius` of the mooring on the ground plane; the reserve, which flies in to the
+centre, does not count. Nothing of it enters the budget or `Spent`. `TryCreate` reads the record from
+its own mission folder as `CareerDirector.GangHull`, and the session passes it to
+`OppositionStage.BuildZeppelins(..., moored)`, which builds that hull alone in place of the
+mission's: team override `AimAssist.PlayerTeam`, seated at the record's position on a one-node net
+whose node is an armed stop point (tags `{1, 1}`; an untagged node let the hull drift 38.7 m in 5 s).
+The broadside is wired and stays disengaged. A far sortie builds no zeppelin runtime, and the hull
+stays as every `IA1` builds it, switched off. The career briefing's last line reads "Near the mooring:
+the zeppelin is on the map." or "Far from the mooring: no zeppelin on the map." The board does not
+mark it: knowing it there means harvesting each offer's world, which the board does not do.
+`MissionSpec` is a record, so the director adds the zeppelin with `with`. Every career suite flight
+checks its sortie's zeppelin (near: the mooring's Pandora alone at its seat, every pool and gun on it
+on team 1; far: no runtime, no shown hull). The gate's new `career-mooring` (3.5 s) flies the far C3
+patrol; `career-wingman-runs` adds the no-targeting and hold checks to its chase; the release tier's
+`career-worlds` now flies each world's first seed near its mooring. `CareerMooringTests` covers the
+mooring rule, the near rule and each world's mooring.
+
+Provisional calls, the user to confirm:
+1. The mooring is computed at runtime by the rule above, not committed as data.
+2. Near means every objective point within 6,000 m horizontally (`CareerDirector.MooringRadius`, a
+   tune parked there while A3 owns `CareerTunes`; it moves to `CareerTunes`).
+3. The near mark is a line of text on the briefing page; the board shows nothing.
+4. The gang's zeppelin holds its position at the mooring (no route).
+
+**Verified.** <pending orchestrator run>
+
+**Evidence (confidence: traced to code and data, measured in the built worlds).** The survey's
+lines hold: `BuildZeppelins` at `OppositionStage.cs:185`, `AuthoredTeam` at `ZeppelinRuntime.cs:148-155`.
+A zeppelin is a world node a record drives, not a spawned model: `ZeppelinRuntime` resolves
+`def.Node` in the built world. So the hull a world can show is one its own gamez carries, and every
+chapter's gamez carries `piratezep` (`Z:\CSVM\extracted\C*\gamez\nodes.json`), the Pandora by the
+campaign suites' own reading (CM05 C3/M04, CM08 C1B/M03, CM13 C2/M03, C1/M04). No hull from another
+chapter's gamez is needed, so none is loaded; a session builds its one chapter's gamez. Every world's
+`IA1` builds `piratezep` switched off (logged "hull switched on, its node was built inactive" on all
+eight), so a far sortie shows no Pandora with no code of its own. The records each world authors
+(campaign missions and `IA1`; MP missions are not harvested):
+
+| World | Records (mission: node, team) | Mooring (record, position) | Near patrols of 40 |
+|---|---|---|---|
+| C1 | IA1 `multiplayer1zep`; M04, M05 `piratezep` | M04 `piratezep` (-5656, 1400, -3718) | 40 |
+| C1B | IA1 `multiplayer1zep`; M03 `vostokzep`, `piratezep` | M03 `piratezep` (-4403, 200, -4775) | 38 |
+| C1C | IA1 `multiplayer1zep`; M01 `piratezep`, `workersvoyagezep`, `blackswanzep` | M01 `piratezep` (-3679, 1460, -11985) | 30 |
+| C2 | IA1 `multiplayer1zep`; M02, M03 `piratezep`; M05 `cargozep2` enemy | M02 `piratezep` (-2473, 400, -6933) | 27 |
+| C2B | IA1 `multiplayer1zep`; M04 `piratezep`, `geminizep` | M04 `piratezep` (-5154, 1500, -9129) | 37 |
+| C3 | IA1 `multiplayer1zep`; M01 `cargozep1`, `piratezep`; M02 to M05 `piratezep` | M04 `piratezep` (-8890, 130, -4779) | 29 |
+| C4 | IA1 `multiplayer1zep`; M01 to M04 `piratezep`; M05 `cargozep2`, `cargozep3` ally, `blackhatzep` | M02 `piratezep` (-5678, 809, -6868) | 31 |
+| C5 | IA1 `multiplayer1zep`; M01, M04 `piratezep`; M02 `workersvoyagezep` ally; M03 three `cargozep` enemy, `beowulfzep`; M04 `dantezep`, `blackswanzep` ally | M04 `piratezep` (-10386, 275, -13186) | 7 |
+
+The near counts are threat 3 patrols over the unfiltered harvest (`CareerMooringTests`). On every world
+the built hull wires 6 of 6 gasbag pools on team 1, kill at fewer than 4 of 6 surviving, 0 of 12
+engine pools and no cannon pool, and the record's broadside is wired disengaged. Most Pandora records
+name `player` as the broadside's target, so a base defence (B15) that engages it needs targets of its own. On C3 the `--career-seed=` patrol 3 and
+the menu strike 70 are near, patrol 10 is far. Through `career-wingman-runs`' 30 s Engage at will
+chase the wingman's gunner never holds a hull part and the hull stays within 5 m of its seat.
+WORLD-12 bites: the checks read the runtime's product (the hull's live position, its pools' team),
+not the spec. WORLD-22 bites too: `IA1` hides the hull by design, so a far sortie's absence is read
+off the session (no `ZeppelinHulls`) as well as off the node.
+
+**Seam for B13 and B15.** `MissionSpec.Zeppelin` (the mooring), `CareerDirector.GangHull` (its
+`ZeppelinDef`), and `GameSession.ZeppelinHulls`, the `ZeppelinRuntime` holding the hull at index 0
+(`HullPositionAt(0)`, `CollectHullParts(0, ...)`, `NodeAt(0)`). The hold is stop point 1 on the
+record's net name, which `ZeppelinRuntime.SetStopPoint(net, 1, false)` releases; the hull's dock
+nodes (`pzhookpoint`, the landing cones) hang off `piratezep` as in CM13.
+
+**Original approach (kept for reference).**
 
 **Goal.** Each port has a mooring point in its world. A sortie whose objectives lie within about
 6 km of it has the gang's Pandora on the map on team 1; the board marks such contracts.

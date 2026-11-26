@@ -804,14 +804,10 @@ is drawn among those the world can fly (`CareerDirector.CanFly`), so a world wit
 offers no strike; where every job flies, the draw is unchanged. Offer ids are unique on one port's board.
 
 ## src/Session/Career/SiteCatalogue.cs
-The places on one chapter world a generated sortie can use, harvested at runtime and never
-committed: routes from the chapter's `AiNets` (a net with a trailer is dropped, its points being
-offsets around a moving target), ground candidates under them one per 400 m cell, each mission's
-`PLAYER_INIT` start and its zeppelin starts. `CareerDirector.HarvestSites` hands it the chapter's
-campaign missions and its Instant Action mission `IA1` (every chapter ships exactly one); the nets are
-chapter-wide, so the missions add starts and zeppelins, never ground. Terrain is not judged here:
-`CareerLandSites` drops the sea before generation, and flat ground is the placer's check. Area queries
-measure on the ground plane.
+The places on one chapter world a generated sortie can use, harvested at runtime and never committed: routes from the chapter's `AiNets` (a net with a trailer is dropped, its points being offsets around a moving target), ground candidates under them one per 400 m cell, each mission's `PLAYER_INIT` start and its zeppelin starts.
+`CareerDirector.HarvestSites` hands it the chapter's campaign missions and its Instant Action mission `IA1` (every chapter ships exactly one); the nets are chapter-wide, so the missions add starts and zeppelins, never ground.
+Terrain is not judged here: `CareerLandSites` drops the sea before generation, and flat ground is the placer's check. Area queries measure on the ground plane.
+Each `ZeppelinSite` names its record (hull node, mission folder, authored team), and `Mooring` is the world's mooring (decision 13): a Pandora record (`PandoraNode`, `piratezep`, authored in every world's campaign missions) before a friendly one before any, the one nearest the mean of the mission starts. It is computed at runtime from the harvest, never committed.
 
 ## src/Session/Career/CareerLandSites.cs
 Which ground candidates stand on land, per chapter, read from the committed
@@ -834,7 +830,9 @@ where two borders overlap the first nation by name wins. A missing file reads ev
 A generated sortie as plain data, the one input the session builds a career sortie from: the
 area's centre, the flight's start and heading, the wingman seats (up to three), every enemy
 aircraft with its wave and value, every ground target as a prefab id on a ground point, the
-objectives, and what releases the reserve wave. Built by `MissionGenerator`.
+objectives, and what releases the reserve wave. Built by `MissionGenerator`. `Zeppelin` is the
+gang's zeppelin at the mooring on a near sortie, set by `CareerDirector.Generate` outside the
+opposition budget; null on a far one.
 
 ## src/Session/Career/MissionGenerator.cs
 A contract and a `SiteCatalogue` into a `MissionSpec`, every draw from the contract's seed. The
@@ -881,7 +879,7 @@ pylon's rack) the hold still covers after the seats before it (decision 36). A r
 ## src/Session/Career/CareerDirector.cs
 The engine side of a career sortie, `GameSession`'s nullable director beside the Instant Action one. It resolves the launch's contract (`--career-seed=` or the menu's `CareerSortieSpec`) onto
 its world's `IA1` (`HostMission`), harvests that world's `SiteCatalogue` and runs `Generate`, then builds the spec: the start, enemies through `FlightRoster.SpawnAi` with the reserve inert, and targets as world-model copies placed by `GroundPlacer`, their flak adopted and woken.
-A sortie's world comes from one place, `ChapterOf(contract)`, the contract's `Chapter`: the menu launch passes it to `SessionSpec.FromCareer`, a seed launch's `ResolveSpec` reads it off the board's first offer, and everything after reads the spec's chapter. Each world copies its own model per prefab (`ModelFor`, a table the `career-worlds` suite checks: a damage pool and death sequence of its own, a gun's emplacement adopted). `CanFly` says which jobs a world can fly, which the port's board reads; `Generate` refuses what a world cannot place: with no target model it offers no ground site, so a strike is null (C1B, C1C, C2B), and with no gun model a strike buys no flak (C2, C5).
+A sortie's world comes from one place, `ChapterOf(contract)`, the contract's `Chapter`: the menu launch passes it to `SessionSpec.FromCareer`, a seed launch's `ResolveSpec` reads it off the board's first offer, and everything after reads the spec's chapter. Each world copies its own model per prefab (`ModelFor`, a table the `career-worlds` suite checks: a damage pool and death sequence of its own, a gun's emplacement adopted). `CanFly` says which jobs a world can fly, which the port's board reads; `Generate` refuses what a world cannot place: with no target model it offers no ground site, so a strike is null (C1B, C1C, C2B), and with no gun model a strike buys no flak (C2, C5). A sortie whose centre, targets and first-wave starts all lie within `MooringRadius` of the catalogue's `Mooring` on the ground plane (`NearMooring`) carries the mooring as `MissionSpec.Zeppelin`; `TryCreate` then reads that record from its own mission folder as `GangHull`, which the session hands `OppositionStage.BuildZeppelins`. The hull is the world's own Pandora node, which every `IA1` builds switched off, so a far sortie shows none. Its broadside stays disengaged, since nothing engages it.
 Each `CareerSeatSpec` flies its gang plane: seat 0 the captain, the rest wingmen through `AiSpawn.Build`, in the build's paint or, for a seat whose `ShippedSkins` is set, under no scheme as a career enemy flies; a seed launch seats a fresh gang (`SeatFreshGang`, its default pilots), a menu launch the order's planes and fliers (`SortieOf(order, career)`). A seat's
 `Pilot` is all flight knows of its flier; `BuildWingmen` reads it there, and each `PlaneReport` carries its id back. `SkillsOf` turns a pilot into the original's nine-stat `AiSkillVector` by decision 4's table (a Gunslinger's DeadEye and QuickDraw raised by its tunes), which `BuildWingmen` passes as the
 spawn's `RosterSkills` so it outranks the airframe's stats and the flat rating, and whose Constitution sets the bail chance. Teamwork feeds no stat: it stays on each `GangPlane.Seat.Pilot`, and `BuildWingmen` hands it and the Hothead bit to `FlightOrders`. `Begin` puts the carried damage on, makes the

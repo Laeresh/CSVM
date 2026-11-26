@@ -57,7 +57,7 @@ public class SiteCatalogueTests
 
         var catalogue = SiteCatalogue.Harvest(
             TestZrdr.Fixture("ainets"),
-            new[] { TestZrdr.Folder(mission), TestZrdr.Fixture("zeppelins") });
+            new[] { ("M01", TestZrdr.Folder(mission)), ("M02", TestZrdr.Fixture("zeppelins")) });
 
         var spawn = Assert.Single(catalogue.Spawns);
         Assert.Equal(new Vector3(1000f, 300f, -2000f), spawn.Position);
@@ -78,7 +78,7 @@ public class SiteCatalogueTests
             .OrderBy(g => g.Key, System.StringComparer.Ordinal)
             .Select(g =>
             {
-                var c = SiteCatalogue.Harvest(TestZrdr.Chapter(g.Key), g.Select(m => TestZrdr.Mission(g.Key, m.MissionFolder.ToUpperInvariant())));
+                var c = SiteCatalogue.Harvest(TestZrdr.Chapter(g.Key), g.Select(m => (m.MissionFolder, TestZrdr.Mission(g.Key, m.MissionFolder.ToUpperInvariant()))));
                 return $"{g.Key}: {g.Count()} missions, {c.Routes.Count} routes, {c.GroundCandidates.Count} ground, {c.Spawns.Count} starts, {c.Zeppelins.Count} zeppelins";
             })
             .ToList();
@@ -116,7 +116,7 @@ public class SiteCatalogueTests
     [Fact]
     public void Harvest_OfEmptyScopesIsEmpty()
     {
-        var catalogue = SiteCatalogue.Harvest(TestZrdr.Folder(TestData.TempDir()), new[] { TestZrdr.Folder(TestData.TempDir()) });
+        var catalogue = SiteCatalogue.Harvest(TestZrdr.Folder(TestData.TempDir()), new[] { ("M01", TestZrdr.Folder(TestData.TempDir())) });
 
         Assert.Empty(catalogue.Routes);
         Assert.Empty(catalogue.GroundCandidates);

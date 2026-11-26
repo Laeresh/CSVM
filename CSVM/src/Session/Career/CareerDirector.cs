@@ -61,6 +61,11 @@ public sealed class CareerDirector
     /// <summary>The fly-out's last seconds, over which the screen fades to black.</summary>
     public const float FlyOutFadeSeconds = 0.5f;
 
+    /// <summary>Metres on the ground plane within which every objective of a near sortie lies from
+    /// the mooring (decision 13). Provisional, the user to confirm.</summary>
+    // ponytail: parked here while another item owns CareerTunes; it moves there as a tune.
+    public const float MooringRadius = 6000f;
+
     // The engine a spawn with no build flies, the stock id CareerState.Starter gives a new plane.
     private const int StockEngine = 1;
 
@@ -119,6 +124,10 @@ public sealed class CareerDirector
 
     public MissionSpec Mission { get; }
 
+    /// <summary>The record a near sortie builds the gang's zeppelin from, its mooring's own
+    /// (<see cref="MissionSpec.Zeppelin"/>). Null on a far sortie or an unread record.</summary>
+    public ZeppelinDef? GangHull { get; private init; }
+
     /// <summary>The flight's start, the one entry of the session's spawn list.</summary>
     public SpawnPoint Start => new(Mission.PlayerStart, Mission.PlayerHeadingDeg);
 
@@ -174,7 +183,8 @@ public sealed class CareerDirector
 
     /// <summary>The sortie <paramref name="contract"/> makes over <paramref name="chapter"/>'s
     /// catalogue, or null where that world cannot place it. A world with no strike target model
-    /// offers no ground site, so it refuses a strike. One with no flak gun buys no flak.</summary>
+    /// offers no ground site, so it refuses a strike. One with no flak gun buys no flak. A sortie
+    /// <see cref="NearMooring"/> the world's mooring has the gang's zeppelin there, bought from no budget.</summary>
     public static MissionSpec? Generate(string chapter, Contract contract, SiteCatalogue catalogue, int wingmen)
     {
         if (!CanFly(chapter, JobType.Strike))
@@ -183,7 +193,22 @@ public sealed class CareerDirector
         }
 
         var tunes = ModelFor(chapter, MissionGenerator.FlakPrefab) == null ? new CareerTunes { MaxFlakBatteries = 0 } : CareerTunes.Default;
-        return MissionGenerator.Generate(contract, catalogue, wingmen, tunes);
+        var mission = MissionGenerator.Generate(contract, catalogue, wingmen, tunes);
+        return mission != null && catalogue.Mooring is { } mooring && NearMooring(mission, mooring.Position)
+            ? mission with { Zeppelin = mooring }
+            : mission;
+    }
+
+    /// <summary>Whether every place <paramref name="mission"/>'s objectives are fought lies within
+    /// <paramref name="radius"/> metres of <paramref name="mooring"/> on the ground plane: its centre,
+    /// every target and the first wave's starts. The reserve flies in to the centre.</summary>
+    public static bool NearMooring(MissionSpec mission, Vector3 mooring, float radius = MooringRadius)
+    {
+        ArgumentNullException.ThrowIfNull(mission);
+        return mission.Targets.Select(t => new Vector2(t.X, t.Z))
+            .Concat(mission.Enemies.Where(e => e.Wave == EnemyWave.Initial).Select(e => new Vector2(e.Position.X, e.Position.Z)))
+            .Append(new Vector2(mission.Centre.X, mission.Centre.Z))
+            .All(p => p.DistanceTo(new Vector2(mooring.X, mooring.Z)) <= radius);
     }
 
     /// <summary>The contract and wingmen a launch flies: the first offer of the board
@@ -295,7 +320,7 @@ public sealed class CareerDirector
             .Where(m => string.Equals(m.ChapterFolder, chapter, StringComparison.OrdinalIgnoreCase))
             .Select(m => m.MissionFolder.ToUpperInvariant())
             .Append(HostMission)
-            .Select(mission => missionZrdr(chapter, mission))
+            .Select(mission => (mission, missionZrdr(chapter, mission)))
             .ToList());
 
     /// <summary>The director for a career launch, or null outside one. A catalogue or spec that
@@ -312,12 +337,18 @@ public sealed class CareerDirector
         string world = spec.Chapter;
         MissionSpec? mission;
         SiteCatalogue catalogue;
+        ZeppelinDef? hull = null;
         try
         {
             var harvested = HarvestSites(world, root, chapter, missionZrdr);
             catalogue = CareerLandSites.Load().OnLand(world, harvested);
             mission = Generate(world, contract, catalogue, wingmen);
             Log.Info("core", $"career: {world} catalogue: {catalogue.Routes.Count} routes, {catalogue.GroundCandidates.Count} of {harvested.GroundCandidates.Count} ground candidates on land, {catalogue.Spawns.Count} mission starts, {catalogue.Zeppelins.Count} zeppelin starts");
+            if (mission?.Zeppelin is { } moored)
+            {
+                hull = Zeppelins.Load(missionZrdr(world, moored.Mission)).FirstOrDefault(d => d.Node.Equals(moored.Node, StringComparison.OrdinalIgnoreCase));
+                Log.Info("core", $"career: near the {world} mooring, the gang's {moored.Node} from {moored.Mission} at ({moored.Position.X:0},{moored.Position.Y:0},{moored.Position.Z:0}){(hull == null ? ", but its record cannot be read: no zeppelin" : "")}");
+            }
         }
         catch (Exception e)
         {
@@ -338,7 +369,7 @@ public sealed class CareerDirector
             Log.Info("core", $"career briefing: {line}");
         }
 
-        return new CareerDirector(spec, contract, mission, catalogue);
+        return new CareerDirector(spec, contract, mission, catalogue) { GangHull = hull };
     }
 
     /// <summary>The player left through the pause menu: the sortie ends paying for the objectives met

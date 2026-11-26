@@ -53,9 +53,12 @@ public sealed class CareerSortieDraft
     /// <summary>The seat ammo selection edits.</summary>
     public int AmmoSeat { get; set; }
 
-    /// <summary>The briefing's lines, the generated text in the campaign's manner.</summary>
+    /// <summary>The briefing's lines, the generated text in the campaign's manner. The last says
+    /// whether the gang's zeppelin is on the map, near the mooring.</summary>
     public IReadOnlyList<string> Briefing => Mission != null
-        ? CareerBriefing.Lines(Mission)
+        ? CareerBriefing.Lines(Mission).Append(Mission.Zeppelin != null
+            ? "Near the mooring: the zeppelin is on the map."
+            : "Far from the mooring: no zeppelin on the map.").ToList()
         : new[] { "No sortie could be generated from this chapter's data." };
 
     /// <summary>The draft for <paramref name="career"/>'s active contract over the game data, on

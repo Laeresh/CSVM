@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Bindings;
+using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Hud;
@@ -28,6 +29,9 @@ internal static class CareerSuites
     // Most C3 strike seeds lose targets to the sea. The patrol is threat 3 with one reserve aircraft.
     private const ulong StrikeSeed = 70;
     private const ulong PatrolSeed = 3;
+
+    // A threat 4 C3 patrol whose first wave starts beyond the mooring's radius; the patrol seed lies within it.
+    private const ulong FarSeed = 10;
 
     // How many strike seeds the land suite stands in the built world.
     private const ulong StrikeSurvey = 50;
@@ -150,7 +154,8 @@ internal static class CareerSuites
     [Suite("career-wingman-runs",
         "an ordered AI wingman flies its chase through: on a --career-seed= patrol, Engage at will chases an enemy past the "
         + "airframe's 1200 m return range from where the chase began with no revert to the formation station, since the "
-        + "escort's break-off from the captain is its leash; on the strike, every supply dump stands on the enemy team in the "
+        + "escort's break-off from the captain is its leash, its gunner never holds a part of the gang's moored zeppelin, "
+        + "and the zeppelin holds its mooring; on the strike, every supply dump stands on the enemy team in the "
         + "AI's structure list, and Attack my target on a dump 3 km off, with the captain held 600 m from it and 500 m above, "
         + "keeps the ordered dump on the gunner through the long approach and the dives under the captain, and the wingman destroys it inside 90 s")]
     internal static void CareerWingmanRuns(TestContext ctx)
@@ -160,12 +165,23 @@ internal static class CareerSuites
         FlySortie(ctx, StrikeSeed, StrikeTheOrderedDump);
     }
 
+    [Suite("career-mooring",
+        "a --career-seed= patrol on C3 far from the mooring (seed 10) builds no zeppelin and shows no Pandora hull; every other career "
+        + "flight checks its sortie's zeppelin, and a near one (seed 3, seed 70) stands the mooring's Pandora alone at its record's seat, "
+        + "every damage pool and gun on it on the player's team")]
+    internal static void CareerMooring(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, FarSeed, (c, _, career, _) => c.Check(career.Mission.Zeppelin == null, $"seed {FarSeed} is far from the mooring"));
+    }
+
     [Suite("career-worlds",
         "the career on all eight worlds, one built world and one sortie each: CSVM/data/career_land_sites.json lists exactly each "
         + "world's ground candidates on land, harvested from its campaign and Instant Action missions, and no threat 3 strike drawn "
         + "over them loses a target to placement; each world's target models copy, die through their own death sequence and leave "
         + "the original standing, a flak gun's copy adopting its emplacement; a threat 3 strike (a patrol on a world with no target "
         + "model) builds headless with every specced enemy spawned and every target placed, and no flak on a world with no gun; "
+        + "each world's sortie is the first seed near its mooring, and stands the Pandora alone at the mooring on the player's team; "
         + "a scratch career's patrol opens its briefing on every world with a generated sortie and a map; on a land mismatch the "
         + "measured file is written to the scratch folder")]
     internal static void CareerWorlds(TestContext ctx)
@@ -182,7 +198,19 @@ internal static class CareerSuites
                 CopyAndKillModels(ctx, world);
             });
             bool strikes = MissionGenerator.TargetPrefabs.All(p => CareerDirector.ModelFor(chapter, p) != null);
-            FlySortie(ctx, WorldSeed, PlacesEveryTarget, OnWorld(chapter, strikes ? JobType.Strike : JobType.Patrol), chapter);
+            var job = strikes ? JobType.Strike : JobType.Patrol;
+            var sites = CareerLandSites.Load().OnLand(chapter, catalogue);
+            ulong seed = WorldSeed;
+            while (seed < WorldSeed + StrikeSurvey && CareerDirector.Generate(chapter, Job(job, seed, chapter), sites, 1)?.Zeppelin == null)
+            {
+                seed++;
+            }
+
+            FlySortie(ctx, seed, (c, s, career, captain) =>
+            {
+                PlacesEveryTarget(c, s, career, captain);
+                c.Check(career.Mission.Zeppelin != null, $"{chapter} flies a sortie near its mooring (seed {seed}), so its zeppelin was checked");
+            }, OnWorld(chapter, job, seed), chapter);
         }
 
         OpenBriefings(ctx);
@@ -279,11 +307,14 @@ internal static class CareerSuites
         }
     }
 
-    // A fresh gang flying a threat 3 job of the world seed on chapter, the menu's way in.
-    private static Func<SessionSpec, SessionSpec> OnWorld(string chapter, JobType job) => cli =>
+    // A threat 3 job of seed on chapter, the contract career-worlds flies.
+    private static Contract Job(JobType job, ulong seed, string chapter) => new(0, job, EmployerKind.Broker, 3, 0, 0, 0, seed, chapter);
+
+    // A fresh gang flying a threat 3 job of seed on chapter, the menu's way in.
+    private static Func<SessionSpec, SessionSpec> OnWorld(string chapter, JobType job, ulong seed) => cli =>
     {
         var seats = CareerDirector.FreshGangSeats(StockLoadouts.Load());
-        var contract = new Contract(0, job, EmployerKind.Broker, 3, 0, 0, 0, WorldSeed, chapter);
+        var contract = Job(job, seed, chapter);
         var build = seats[0].Build;
         return SessionSpec.FromCareer(cli, chapter, CareerDirector.SortieOf(contract, CareerDirector.SeedWingmen) with { Seats = seats },
             new[] { StockAirframes.Node(build.Airframe) }, new LoadoutChoice?[] { seats[0].Fit }, new CustomPlaneDef?[] { build });
@@ -301,6 +332,40 @@ internal static class CareerSuites
         bool guns = CareerDirector.ModelFor(chapter, MissionGenerator.FlakPrefab) != null;
         ctx.Check(guns || career.Mission.Targets.All(t => t.Prefab != MissionGenerator.FlakPrefab),
             $"{chapter}'s strike buys no flak where the world ships no gun to copy ({career.Mission.Targets.Count(t => t.Prefab == MissionGenerator.FlakPrefab)} specced)");
+    }
+
+    // A near sortie's zeppelin: the mooring's hull alone, shown at its seat, every pool and gun on it
+    // on the player's team.
+    private static void Moored(TestContext ctx, GameSession session, CareerDirector career)
+    {
+        string chapter = session.Spec.Chapter;
+        var hulls = session.ZeppelinHulls;
+        ctx.Check(career.Mission.Zeppelin is { Node: SiteCatalogue.PandoraNode } && career.GangHull != null && hulls is { LiveCount: 1 },
+            $"{chapter}'s near {career.Contract.Job} (seed {career.Contract.Seed}) builds the mooring's Pandora alone ({career.Mission.Zeppelin?.Node} from {career.Mission.Zeppelin?.Mission}, {hulls?.LiveCount ?? 0} hull(s))");
+        if (career.Mission.Zeppelin is not { } mooring || hulls is not { LiveCount: 1 } || hulls.HullPositionAt(0) is not { } at)
+        {
+            return;
+        }
+
+        var host = session.WorldRuntime?.FindNodes(mooring.Node).FirstOrDefault();
+        ctx.Check(hulls.NodeAt(0) == mooring.Node && at.DistanceTo(mooring.Position) < 1f && host != null && host.IsVisibleInTree(),
+            $"{chapter}'s {mooring.Node} is shown {at.DistanceTo(mooring.Position):0.0} m from the mooring ({mooring.Position.X:0},{mooring.Position.Y:0},{mooring.Position.Z:0})");
+        var parts = new List<HullPart>();
+        hulls.CollectHullParts(0, parts);
+        var pools = parts.Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
+        var guns = parts.Select(p => p.Source).OfType<TurretController>().ToList();
+        ctx.Check(pools.Count > 0 && pools.All(p => p.Team == AimAssist.PlayerTeam) && guns.All(g => g.Team == AimAssist.PlayerTeam),
+            $"{chapter}'s {mooring.Node}: {pools.Count} damage pools and {guns.Count} guns, all on the player's team {AimAssist.PlayerTeam}");
+        ctx.Note($"{chapter}: the gang's {mooring.Node} from {mooring.Mission} at ({at.X:0},{at.Y:0},{at.Z:0}), {pools.Count} pools, {guns.Count} guns ({guns.Count(g => g.Activated)} awake)");
+    }
+
+    // A far sortie builds no zeppelin and shows no Pandora.
+    private static void NoZeppelin(TestContext ctx, GameSession session, CareerDirector career)
+    {
+        var hulls = session.WorldRuntime?.FindNodes(SiteCatalogue.PandoraNode) ?? Array.Empty<Node3D>();
+        ctx.Check(career.Mission.Zeppelin == null && career.GangHull == null && session.ZeppelinHulls == null,
+            $"the far {career.Contract.Job} (seed {career.Contract.Seed}) has no zeppelin (runtime {(session.ZeppelinHulls == null ? "not built" : "built")})");
+        ctx.Check(hulls.Count > 0 && hulls.All(h => !h.IsVisibleInTree()), $"its {hulls.Count} {SiteCatalogue.PandoraNode} node(s) are hidden");
     }
 
     // A scratch career's patrol, which every world hosts, opens its briefing on each world.
@@ -417,6 +482,8 @@ internal static class CareerSuites
         career.Order(FlightOrder.EngageAtWill, null);
         int ammo = wing.Loadout?.Guns.Sum(g => g.Ammo) ?? 0;
         float farthest = 0f;
+        var own = HullParts(session);
+        int aimed = 0;
         for (int i = 0; i < (int)(ChaseSeconds / GameClock.FixedDt); i++)
         {
             session._Process(GameClock.FixedDt);
@@ -424,11 +491,24 @@ internal static class CareerSuites
             {
                 farthest = Math.Max(farthest, wing.WorldPosition.DistanceTo(anchor));
             }
+
+            aimed += wing.Pilot?.Gunner?.Target is { } target && own.Contains(target) ? 1 : 0;
         }
 
         int fired = ammo - (wing.Loadout?.Guns.Sum(g => g.Ammo) ?? 0);
         ctx.Check(farthest > machine.ReturnRange && fired > 0 && !reverts.Any(r => r.Contains("return range", StringComparison.Ordinal)),
             $"Engage at will chases {farthest:0} m from where the chase began, past the {machine.ReturnRange:0} m return range, firing {fired} rounds, with no return-range revert (reverts: {string.Join("; ", reverts)})");
+        ctx.Check(own.Count > 0 && aimed == 0, $"through the chase the gunner never held a part of the gang's zeppelin ({own.Count} parts, {aimed} steps on one)");
+        float drift = session.ZeppelinHulls?.HullPositionAt(0) is { } at && career.Mission.Zeppelin is { } mooring ? at.DistanceTo(mooring.Position) : float.MaxValue;
+        ctx.Check(drift < 5f, $"the zeppelin holds its mooring, {drift:0.0} m off after {ChaseSeconds:0} s");
+    }
+
+    // Every part of the gang's zeppelin a gunner could hold, empty without one.
+    private static HashSet<object> HullParts(GameSession session)
+    {
+        var parts = new List<HullPart>();
+        session.ZeppelinHulls?.CollectHullParts(0, parts);
+        return parts.Select(p => p.Source).ToHashSet();
     }
 
     // Attack my target on a supply dump: the wingman flies the approach and its dives through to the kill.
@@ -572,6 +652,15 @@ internal static class CareerSuites
             ctx.Check(career.Enemies.All(e => e.Flight.Wave == EnemyWave.Reserve ? e.Aircraft.Inert : e.Aircraft.InPlay),
                 $"the first wave flies and the reserve stands inert ({career.Enemies.Count(e => e.Aircraft.Inert)} inert)");
             CheckSeats(ctx, session, career, captain);
+            if (career.Mission.Zeppelin != null)
+            {
+                Moored(ctx, session, career);
+            }
+            else
+            {
+                NoZeppelin(ctx, session, career);
+            }
+
             ending(ctx, session, career, captain);
         }
         finally

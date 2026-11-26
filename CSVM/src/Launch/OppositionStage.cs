@@ -179,14 +179,14 @@ internal sealed class OppositionStage
 
     /// <summary>The mission's zeppelin instances, placed at their authored pose and flown along
     /// their nets as kinematic world nodes. Their damage, broadside cannons and target sub-parts
-    /// are wired. Null when the launch asks for none. ⚠ Build them before the generators, so
-    /// a zeppelin generator's min_altitude gate reads the flown host's live Y from the first step.
-    /// </summary>
+    /// are wired. A career sortie's moored gang zeppelin is built alone instead. Null when the
+    /// launch asks for none. ⚠ Build them before the generators, so a zeppelin generator's
+    /// min_altitude gate reads the flown host's live Y from the first step.</summary>
     public ZeppelinRuntime? BuildZeppelins(BuildState state, bool iaZeppelinRun,
-        ProjectilePool? projectiles, WeaponDefs weaponDefs)
+        ProjectilePool? projectiles, WeaponDefs weaponDefs, ZeppelinDef? moored = null)
     {
         var spec = _in.Spec;
-        if (!(spec.Zeppelins || iaZeppelinRun || spec.Zep != null || spec.MissionType == DogfightMissionType.ZeppelinVsZeppelin))
+        if (!(moored != null || spec.Zeppelins || iaZeppelinRun || spec.Zep != null || spec.MissionType == DogfightMissionType.ZeppelinVsZeppelin))
         {
             return null;
         }
@@ -194,7 +194,7 @@ internal sealed class OppositionStage
         List<ZeppelinDef> zepDefs;
         try
         {
-            zepDefs = Zeppelins.Load(state.MissionZrdr);
+            zepDefs = moored != null ? new List<ZeppelinDef> { moored } : Zeppelins.Load(state.MissionZrdr);
         }
         catch (IOException e)
         {
@@ -204,7 +204,15 @@ internal sealed class OppositionStage
         IReadOnlyList<AiNet> zepNets;
         int? zepTeamOverride = null;
         Vector3? zepSeat = null;
-        if (spec.Zep is { } graft)
+        if (moored != null)
+        {
+            // On the player's team, holding its seat: its own net would fly it off the mooring. The one
+            // node is an armed stop point (id 1), since an untagged node does not halt it.
+            zepNets = new[] { new AiNet { Id = 0, Name = moored.Net, Nodes = new[] { new AiNetNode(moored.Position, new[] { 1f, 1f }) }, Edges = System.Array.Empty<(int A, int B)>(), Volumes = AiVolumeSet.None } };
+            zepTeamOverride = AimAssist.PlayerTeam;
+            zepSeat = moored.Position;
+        }
+        else if (spec.Zep is { } graft)
         {
             (zepDefs, zepNets, zepSeat) = GraftedZeppelin(zepDefs, graft);
             zepTeamOverride = graft.Team;

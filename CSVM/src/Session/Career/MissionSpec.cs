@@ -57,7 +57,7 @@ public readonly record struct MissionObjective(ObjectiveKind Kind, bool Primary,
 /// player's start, the wingman seats, every enemy aircraft, every ground target, the objectives
 /// and the reserve wave's trigger. The same contract seed always yields the same spec.
 /// </summary>
-public sealed class MissionSpec
+public sealed record MissionSpec
 {
     public required JobType Job { get; init; }
 
@@ -92,4 +92,8 @@ public sealed class MissionSpec
     public required int Budget { get; init; }
 
     public required int Spent { get; init; }
+
+    /// <summary>The gang's zeppelin at its world's mooring on a sortie near it, null on a far one
+    /// (decision 13). It flies on the player's team and costs the opposition budget nothing.</summary>
+    public ZeppelinSite? Zeppelin { get; init; }
 }

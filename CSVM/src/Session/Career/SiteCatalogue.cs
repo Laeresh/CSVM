@@ -13,8 +13,9 @@ namespace CSVM.Session.Career;
 /// ground height and refuses water, slopes and clutter in the built world.</summary>
 public readonly record struct GroundCandidate(float X, float Z, float Altitude, string Net);
 
-/// <summary>Where a zeppelin starts in some mission of the chapter, and the net it flies.</summary>
-public readonly record struct ZeppelinSite(Vector3 Position, float YawDeg, string Net);
+/// <summary>Where a zeppelin starts in some mission of the chapter, and the net it flies. Its hull
+/// node, the mission folder whose record it is and the record's authored team name name the record.</summary>
+public readonly record struct ZeppelinSite(Vector3 Position, float YawDeg, string Net, string Node = "", string Mission = "", string? Team = null);
 
 /// <summary>One patrol route the generator can fly a patrol along: a fixed net, its points and
 /// its edges, and its total edge length in metres.</summary>
@@ -35,12 +36,17 @@ public sealed class SiteCatalogue
     /// <summary>Ground candidates closer than this, in metres, collapse into one.</summary>
     public const float CandidateSpacing = 400f;
 
+    /// <summary>The Fortune Hunters' Pandora: its hull node in every world's gamez, and the node its
+    /// campaign records name.</summary>
+    public const string PandoraNode = "piratezep";
+
     private SiteCatalogue(IReadOnlyList<RouteSite> routes, IReadOnlyList<GroundCandidate> candidates, IReadOnlyList<SpawnPoint> spawns, IReadOnlyList<ZeppelinSite> zeppelins)
     {
         Routes = routes;
         GroundCandidates = candidates;
         Spawns = spawns;
         Zeppelins = zeppelins;
+        Mooring = MooringOf(zeppelins, spawns);
     }
 
     public IReadOnlyList<RouteSite> Routes { get; }
@@ -50,6 +56,11 @@ public sealed class SiteCatalogue
     public IReadOnlyList<SpawnPoint> Spawns { get; }
 
     public IReadOnlyList<ZeppelinSite> Zeppelins { get; }
+
+    /// <summary>Where the gang's zeppelin moors on this world (decision 13), one of its zeppelin
+    /// records: a Pandora record first, then a friendly one, then any. Of those, the one nearest the
+    /// mean of the mission starts, the first harvested on a tie. Null on a world with no record.</summary>
+    public ZeppelinSite? Mooring { get; }
 
     /// <summary>
     /// The catalogue of already-read data. A net with a trailer is dropped: its points are offsets
@@ -86,14 +97,14 @@ public sealed class SiteCatalogue
         return new SiteCatalogue(routes, candidates, spawns.ToList(), zeppelins.ToList());
     }
 
-    /// <summary>Harvests a chapter: its nets from <paramref name="chapter"/>, and from each
+    /// <summary>Harvests a chapter: its nets from <paramref name="chapter"/>, and from each named
     /// mission scope its player start and its zeppelins. A mission scope missing a file adds
     /// nothing rather than failing the catalogue.</summary>
-    public static SiteCatalogue Harvest(ZrdrSet chapter, IEnumerable<ZrdrSet> missions)
+    public static SiteCatalogue Harvest(ZrdrSet chapter, IEnumerable<(string Name, ZrdrSet Zrdr)> missions)
     {
         var spawns = new List<SpawnPoint>();
         var zeppelins = new List<ZeppelinSite>();
-        foreach (var mission in missions)
+        foreach (var (name, mission) in missions)
         {
             if (SpawnPoints.LoadPlayerInit(mission) is { } start)
             {
@@ -102,7 +113,7 @@ public sealed class SiteCatalogue
 
             try
             {
-                zeppelins.AddRange(Mech3.Zeppelins.Load(mission).Select(z => new ZeppelinSite(z.Position, z.YawDeg, z.Net)));
+                zeppelins.AddRange(Mech3.Zeppelins.Load(mission).Select(z => new ZeppelinSite(z.Position, z.YawDeg, z.Net, z.Node, name, z.Team)));
             }
             catch (IOException)
             {
@@ -126,6 +137,20 @@ public sealed class SiteCatalogue
     /// <summary>This catalogue with only the ground candidates <paramref name="keep"/> accepts.</summary>
     public SiteCatalogue WithGround(Func<GroundCandidate, bool> keep) =>
         new(Routes, GroundCandidates.Where(keep).ToList(), Spawns, Zeppelins);
+
+    private static ZeppelinSite? MooringOf(IReadOnlyList<ZeppelinSite> zeppelins, IReadOnlyList<SpawnPoint> spawns)
+    {
+        if (zeppelins.Count == 0)
+        {
+            return null;
+        }
+
+        var home = spawns.Count == 0 ? Vector3.Zero : spawns.Aggregate(Vector3.Zero, (sum, s) => sum + s.Position) / spawns.Count;
+        return zeppelins
+            .OrderBy(z => z.Node.Equals(PandoraNode, StringComparison.OrdinalIgnoreCase) ? 0 : string.Equals(z.Team, "ally", StringComparison.OrdinalIgnoreCase) ? 1 : 2)
+            .ThenBy(z => Flat(z.Position, home))
+            .First();
+    }
 
     private static float Flat(Vector3 a, Vector3 b) => ((a.X - b.X) * (a.X - b.X)) + ((a.Z - b.Z) * (a.Z - b.Z));
 }
