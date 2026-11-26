@@ -248,17 +248,14 @@ public static class GeneratedWorld
                     VertexColors = new List<Color>(4),
                     NormalIndices = new List<int>(corners),
                 };
-                // Rock is mapped along the face's own level line, so the strata stand rather than smear.
-                var faceN = mesh.Normals[corners[0]] + mesh.Normals[corners[1]] + mesh.Normals[corners[2]] + mesh.Normals[corners[3]];
-                var along = new Vector2(-faceN.Z, faceN.X);
-                along = along.LengthSquared() > 1e-6f ? along.Normalized() : Vector2.Right;
+                // Rock is mapped top-down like the ground, never per face: a per-quad axis breaks the
+                // texture at every edge and the face reads as shards. Steep faces stretch instead.
+                float repeat = rock ? CliffMetresPerRepeat : MetresPerRepeat;
                 foreach (int c in corners)
                 {
                     var v = mesh.Vertices[c];
                     poly.VertexIndices.Add(c);
-                    poly.UvCoords.Add(rock
-                        ? new Vector2(((v.X * along.X) + (v.Z * along.Y)) / MetresPerRepeat, v.Y / CliffMetresPerRepeat)
-                        : new Vector2((v.X / MetresPerRepeat) + UvOffset.X, (v.Z / MetresPerRepeat) + UvOffset.Y));
+                    poly.UvCoords.Add(new Vector2((v.X / repeat) + UvOffset.X, (v.Z / repeat) + UvOffset.Y));
                     float shade = Math.Clamp(mesh.Normals[c].Dot(SunDir) / SunDir.Y, 0f, 1f);
                     float g = ShadeFloor + ((1f - ShadeFloor) * shade);
                     poly.VertexColors.Add(new Color(g, g, g));
