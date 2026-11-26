@@ -104,7 +104,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 7. ☐ Normal maps for the desert's textures
 8. ☐ Stones and denser clutter under the density noise
 9. ☐ Tile map images and the briefing map
-10. ☐ A stylised offline map (exploration)
+10. ◐ A stylised offline map (exploration)
 
 ### Wave D, career
 
@@ -319,7 +319,33 @@ draws its map>
 **⚠ Traps.** A shipped image of a tile with chapter buildings or textures in it would carry the game's
 pixels into the repo; render on the player's machine only.
 
-## C10 ☐ A stylised offline map (exploration)
+## C10 ◐ A stylised offline map (exploration)
+
+**Landed.** `CSVM/data/generated_tiles/desert_map.py` (`python desert_map.py [seed] [out_dir]`)
+draws `desert.json`'s tiles as a paper map from our own data only: the tile heights and ground
+grids, and the ground palettes in `desert_ground.py`. It writes a contact sheet of the 25 tiles,
+unturned and named with their seams, and a 16 x 16 map (16 km at 1024 px, +x right, -z up) in two
+styles. The map's grid is filled by the script itself, not by the game: basin or mesa corners from
+a smooth random field, arroyo flags on a third of the basin edges, and per cell a tile and quarter
+turn whose seams read those corners, turned the way `SeamTiles` reads a tile. It is not the game's
+seed-N world. Style a, survey: pale flat tints per ground type (scrub from its two darkest shades,
+since its mean is close to sand's), light hill shading, 20 m contours with a heavier line every
+100 m, hachured cliffs, washes as a blue channel line over a stippled tint. Style b, briefing:
+khaki paper, strong hill shading, 50 m contours, cliffs as a dark rim with ticks down the face,
+washes as a dotted blue line, a lettered 1 km grid. Contour levels sit off 120 m and 270 m, the
+heights of the flat seam profiles, where a level would trace the tile grid. Arroyo channels are
+read off the heights as a narrow trough, because a 64 m ground quad passes its wash threshold
+mostly where a seam pins the arroyo; a dune field's troughs show as wash too. Buildings wait for B5.
+What the maps show of the tiles: the one all-mesa tile's raised tier is a rounded square that
+repeats as a grid across a mesa plateau, the basin's relief fades to a square frame about 300 m
+in from each edge, and arroyos running from edge midpoints form rectangular networks.
+
+**Verified.** The script writes `contact_a.png`, `contact_b.png`, `map_a.png` and `map_b.png` for
+seed 1 in about 20 s. `assemble` asserts that every seam two cells share agrees in height and
+names each other's reverse; fills for seeds 0 to 49 pass, and turning every cell one more quarter
+turn fails at the second cell, so the check bites. The look is the user's call against C9's render.
+
+**Original approach (kept for reference).**
 
 **Goal.** Try a paper-map look drawn by the offline tool (ground colours from our textures, buildings
 as outlines), for the user to compare with C9's render.
