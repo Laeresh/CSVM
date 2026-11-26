@@ -45,7 +45,7 @@ public sealed class CareerTunes
     /// <summary>Candidates the port's recruit pool offers each week.</summary>
     public int RecruitPoolSize { get; init; } = 4;
 
-    /// <summary>The chance a candidate is a pilot; the rest split evenly over the three ground roles.</summary>
+    /// <summary>The chance a candidate is a pilot; the rest split evenly over the five ground roles.</summary>
     public double RecruitPilotShare { get; init; } = 0.5;
 
     /// <summary>The band a recruit rolls each skill in, wider than the starting crew's so better and
@@ -227,6 +227,14 @@ public sealed class CareerTunes
     /// <summary>The share the best fit quartermaster adds to every sell price per skill point. At
     /// skill 9 the port's 40 % becomes 49 %, still well under any buy.</summary>
     public double QuartermasterSellRisePerSkill { get; init; } = 0.025;
+
+    /// <summary>The share of a trip's days the best fit navigator cuts per skill point (decision 20).
+    /// At skill 9 a trip takes 55 % of its days; travel rounds and keeps at least one.</summary>
+    public double NavigatorDaysCutPerSkill { get; init; } = 0.05;
+
+    /// <summary>The ambush chance the best fit navigator takes off per skill point, as a probability:
+    /// one percentage point (decision 20).</summary>
+    public double NavigatorAmbushCutPerSkill { get; init; } = 0.01;
 
     /// <summary>Contracts the port's board holds at most.</summary>
     public int BoardSize { get; init; } = 5;

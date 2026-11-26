@@ -209,7 +209,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 2. ☑ The nation polygons from the KMZ, and a port's nation
 3. ☐ Travel: days, fuel, the moored rule, the ambush roll, the mechanic on the way
 4. ☑ The zeppelin's six modules, shipyard upgrades, upkeep, the caps and the gas cells
-5. ☐ Gunner and navigator
+5. ☑ Gunner and navigator
 6. ☐ The broker and the salvage mark
 
 ### Wave B, the worlds and the zeppelin in flight
@@ -483,7 +483,36 @@ speed. <TODO: the rest>.
 **⚠ Traps.** A salvage airframe on a full deck can still be sold at once (decision 12), so the
 salvage page must offer SELL where it refuses the hold.
 
-## A5 ☐ Gunner and navigator
+## A5 ☑ Gunner and navigator
+
+**Landed.** `CrewRole` gains `Gunner` and `Navigator`, appended after `Surgeon`; `IsGroundCrew` is
+every role but the captain and a pilot. `CareerStore` already writes a member's role by name
+(`"role": "Surgeon"`) and parses it back by name, so the new values shift no saved role and the
+store needed no change; a version 2 and a version 3 crew from before A5 load and write back
+unchanged. `RecruitPool`'s ground-crew draw covers the five ground roles at even odds, each port
+rolling them from its own seed; the pool's size stays `RecruitPoolSize` 4 and its pilot share 0.5.
+Both roles are paid from `GroundCrewWages` through `WageFor`, and both count toward the crew
+quarters' cap like every member. `CareerState.GunnerSkill` and `NavigatorSkill` are the best fit
+one's skill, 0 with none aboard, by the quartermaster's rule: the highest skill among the role's fit
+members (`BestFitSkill`, which `QuartermasterSkill` now calls). A3 reads `NavigatorDaysFactor`
+(1 - `NavigatorDaysCutPerSkill` 0.05 per point, so 0.75 at skill 5 and 0.55 at 9; A3 rounds and
+keeps at least one day) and `NavigatorAmbushCut` (`NavigatorAmbushCutPerSkill` 0.01 per point, a
+probability A3 subtracts from the ambush chance). B15 reads `GunnerSkill` for the gun deck's aim.
+The crew page's ground line prints the role's name, so it needed no change.
+
+Calls made while the user was away, **provisional, user to confirm**:
+1. The recruit pool's ground-crew draw covers the five ground roles (mechanic, quartermaster,
+   surgeon, gunner, navigator) at even odds, and the pool keeps its size of four. With half the
+   candidates pilots, a given week offers a gunner or a navigator in about a third of pools each.
+2. A hurt gunner or navigator does not count, as with the quartermaster; ground crew are not hurt
+   by any roll today, so this only matters once something hurts them.
+
+A save's pool rerolls from its seed on load, so a save from before A5 offers different candidates
+this week than it did; its hired slots stay hired and nobody aboard changes.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Gunner and navigator are ground-crew roles with one skill 0 to 9, rolled into the weekly
 recruit pool and paid from the ground-crew wage band; the best fit one of each counts.

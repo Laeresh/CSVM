@@ -11,7 +11,8 @@ namespace CSVM.Session.Career;
 /// </summary>
 public sealed class RecruitPool
 {
-    private static readonly CrewRole[] GroundRoles = { CrewRole.Mechanic, CrewRole.Quartermaster, CrewRole.Surgeon };
+    private static readonly CrewRole[] GroundRoles =
+        { CrewRole.Mechanic, CrewRole.Quartermaster, CrewRole.Surgeon, CrewRole.Gunner, CrewRole.Navigator };
     private static readonly PilotTraits[] Traits = { PilotTraits.Gunslinger, PilotTraits.Careful, PilotTraits.Hothead };
 
     private readonly List<CrewMember> _slots = new();

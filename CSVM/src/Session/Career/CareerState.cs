@@ -169,6 +169,19 @@ public sealed class CareerState
     /// <summary>The gas cells' factor on the hull; the base defence decides what it multiplies.</summary>
     public double GasCellsHullFactor => ModuleValue(Tunes.GasCellsHullFactors, ZeppelinModule.GasCells);
 
+    /// <summary>The best fit gunner's skill, 0 without one; the base defence's gun deck aims by it.</summary>
+    public int GunnerSkill => BestFitSkill(CrewRole.Gunner);
+
+    /// <summary>The best fit navigator's skill, 0 without one.</summary>
+    public int NavigatorSkill => BestFitSkill(CrewRole.Navigator);
+
+    /// <summary>The navigator's factor on a trip's days, 1 without one; travel rounds the days and
+    /// keeps at least one.</summary>
+    public double NavigatorDaysFactor => 1 - (Tunes.NavigatorDaysCutPerSkill * NavigatorSkill);
+
+    /// <summary>What the navigator takes off a trip's ambush chance, as a probability; 0 without one.</summary>
+    public double NavigatorAmbushCut => Tunes.NavigatorAmbushCutPerSkill * NavigatorSkill;
+
     /// <summary>A new career. <paramref name="starters"/> are the starting planes' builds, which
     /// the caller makes from <see cref="CareerTunes.StartingAirframes"/> and the stock loadouts.
     /// Each starts with <see cref="CareerTunes.StartingWear"/> of every zone lost. The starting crew
@@ -1471,8 +1484,11 @@ public sealed class CareerState
     }
 
     // The best fit quartermaster's skill, 0 without one, when the catalogue prices stand (decision 25).
-    private int QuartermasterSkill() =>
-        _crew.Where(c => c.Role == CrewRole.Quartermaster && c.IsFit).Select(c => c.Skill).DefaultIfEmpty(0).Max();
+    private int QuartermasterSkill() => BestFitSkill(CrewRole.Quartermaster);
+
+    // The highest skill among the fit members of a ground role, 0 when none is aboard and fit.
+    private int BestFitSkill(CrewRole role) =>
+        _crew.Where(c => c.Role == role && c.IsFit).Select(c => c.Skill).DefaultIfEmpty(0).Max();
 
     // A repair the yard prices at yardCost, in-house at the tunes' share. A plane whose last pilot is
     // still aboard and Careful pays less again.

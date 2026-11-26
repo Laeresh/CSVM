@@ -4,7 +4,7 @@ using System.Linq;
 namespace CSVM.Session.Career;
 
 /// <summary>What a crew member does. The captain is the player's own pilot; a pilot flies a
-/// wingman seat; the other three are ground crew.</summary>
+/// wingman seat; the other five are ground crew. The save writes a role by name.</summary>
 public enum CrewRole
 {
     Captain,
@@ -12,6 +12,8 @@ public enum CrewRole
     Mechanic,
     Quartermaster,
     Surgeon,
+    Gunner,
+    Navigator,
 }
 
 /// <summary>A wingman pilot's four skills, the order <see cref="CrewMember"/> indexes them in.</summary>
@@ -92,7 +94,7 @@ public sealed class CrewMember
 
     public bool IsPilot => Role == CrewRole.Pilot;
 
-    public bool IsGroundCrew => Role is CrewRole.Mechanic or CrewRole.Quartermaster or CrewRole.Surgeon;
+    public bool IsGroundCrew => Role is not (CrewRole.Captain or CrewRole.Pilot);
 
     /// <summary>The ground crew's one skill, 0 to <see cref="MaxSkill"/>.</summary>
     public int Skill { get; init; }
