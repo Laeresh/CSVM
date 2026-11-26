@@ -56,6 +56,7 @@ public class OriginalCareerTests
         {
             (OriginalCareerScreen.ContractsKey, OriginalScreen.CareerContracts),
             (OriginalCareerScreen.HangarKey, OriginalScreen.CareerHangar),
+            (OriginalCareerScreen.CrewKey, OriginalScreen.CareerCrew),
             (OriginalCareerScreen.LedgerKey, OriginalScreen.CareerLedger),
             (OriginalCareerScreen.PortKey, OriginalScreen.CareerPort),
         })
@@ -616,6 +617,118 @@ public class OriginalCareerTests
     }
 
     [Fact]
+    public void TheCrewPage_RaisesASkillWhenTheExperienceCoversIt_AndGreysTheRest()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        var pilot = state.Crew.Single(c => c.IsPilot);
+        int index = state.Crew.ToList().IndexOf(pilot);
+        pilot[PilotSkill.Airmanship] = CrewMember.MaxSkill;
+        int rating = pilot[PilotSkill.Gunnery];
+        pilot.Experience = state.Tunes.SkillPointCosts[rating];
+        Press(shell, OriginalCareerScreen.CrewKey);
+        Assert.Equal(OriginalScreen.CareerCrew, shell.Screen);
+
+        // No FIRE for the captain, no raise rows for the mechanic; a skill at 9 is greyed and costs "-".
+        Assert.DoesNotContain(shell.Rows, r => r.Key == OriginalCareerScreen.FireRowPrefix + "0");
+        var mechanic = state.Crew.ToList().IndexOf(state.Crew.Single(c => c.Role == CrewRole.Mechanic));
+        Assert.DoesNotContain(shell.Rows, r => r.Key == Raise(mechanic, PilotSkill.Gunnery));
+        Assert.False(Row(shell, Raise(index, PilotSkill.Airmanship)).Enabled);
+        Assert.True(Row(shell, Raise(index, PilotSkill.Gunnery)).Enabled);
+        Assert.Contains(shell.Compose().Lines, l => l.Text.StartsWith("Exp " + pilot.Experience.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            && l.Text.Contains(", -,", StringComparison.Ordinal));
+
+        Press(shell, Raise(index, PilotSkill.Gunnery));
+
+        Assert.Equal(rating + 1, pilot[PilotSkill.Gunnery]);
+        Assert.Equal(0, pilot.Experience);
+        Assert.Equal($"Gun {rating + 1}", Row(shell, Raise(index, PilotSkill.Gunnery)).Label);
+
+        // With nothing banked every raise is greyed and a press changes nothing.
+        Assert.All(shell.Rows.Where(r => r.Key.StartsWith(OriginalCareerScreen.RaiseRowPrefix, StringComparison.Ordinal)), r => Assert.False(r.Enabled));
+        Press(shell, Raise(index, PilotSkill.Nerve));
+        Assert.Equal(0, pilot.Experience);
+        Assert.True(career.Open(state.Name));
+        Assert.Equal(rating + 1, career.Current!.Crew.Single(c => c.IsPilot)[PilotSkill.Gunnery]);
+    }
+
+    [Fact]
+    public void TheCrewPage_HiresARecruitAndFiresAMemberAfterAsking()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        Press(shell, OriginalCareerScreen.CrewKey);
+        var pool = state.Recruits.Candidates.ToList();
+        Assert.Equal(pool.Count, shell.Rows.Count(r => r.Key.StartsWith(OriginalCareerScreen.HireRowPrefix, StringComparison.Ordinal)));
+        Assert.Contains(shell.Compose().Lines, l => l.Text == pool[0].Name);
+        int bill = state.WageBill;
+
+        Press(shell, OriginalCareerScreen.HireRowPrefix + "0");
+
+        Assert.Contains(pool[0], state.Crew);
+        Assert.Equal(bill + pool[0].Wage, state.WageBill);
+        Assert.Equal(pool.Count - 1, state.Recruits.Candidates.Count);
+        Assert.Contains(shell.Compose().Lines, l => l.Text.StartsWith("Wage bill " + string.Format(System.Globalization.CultureInfo.InvariantCulture, "${0:N0}", state.WageBill), StringComparison.Ordinal));
+
+        // FIRE asks; Keep leaves the member, Fire takes them off the crew and the save.
+        int hired = state.Crew.ToList().IndexOf(pool[0]);
+        string fire = OriginalCareerScreen.FireRowPrefix + hired.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Press(shell, fire);
+        Press(shell, OriginalShell.DialogNoKey);
+        Assert.Contains(pool[0], state.Crew);
+        Press(shell, fire);
+        Press(shell, OriginalShell.DialogYesKey);
+        Assert.DoesNotContain(pool[0], state.Crew);
+        Assert.Equal(bill, state.WageBill);
+        Assert.True(career.Open(state.Name));
+        Assert.DoesNotContain(career.Current!.Crew, c => c.Id == pool[0].Id);
+
+        // The captain is never fired, whatever the page offers.
+        Assert.False(career.Fire(career.Current.Captain.Id));
+    }
+
+    [Fact]
+    public void TheCrewPage_PagesALargeCrewWithNothingOverlappingOrRunningOffThePaper()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        OriginalCareerScreen.FillSeats(state);
+        for (int n = 0; n < 4; n++)
+        {
+            var pilot = state.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "test-crew", n), (9, 9), state.Tunes));
+            (pilot.Traits, pilot.Experience, pilot.Sorties, pilot.Kills) = (PilotTraits.Gunslinger | PilotTraits.Careful | PilotTraits.Hothead, 9999, 999, 999);
+            (pilot.Injury, pilot.InjuryDaysLeft) = (InjuryState.BadlyHurt, 28);
+        }
+
+        state.Enlist(CrewMember.Roll(CrewRole.Quartermaster, CareerDice.For(state.Seed, "test-crew", 9), (9, 9), state.Tunes));
+        Press(shell, OriginalCareerScreen.CrewKey);
+
+        // On every page no row lies over another and no caption under a row. No line runs past the
+        // paper or past what 320 px holds unwrapped (42 characters at 14 pt). MORE steps on.
+        var heading = shell.Compose().Lines.Single(l => l.Text.StartsWith("THE CREW ", StringComparison.Ordinal)).Text;
+        int pages = int.Parse(heading[(heading.IndexOf('/') + 1)..], System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(pages > 1, heading);
+        var names = new System.Collections.Generic.HashSet<string>();
+        for (int page = 0; page < pages; page++)
+        {
+            var rows = shell.Rows.ToList();
+            foreach (var (a, b) in rows.SelectMany((a, i) => rows.Skip(i + 1).Select(b => (a, b))))
+            {
+                Assert.False(a.X < b.X + b.Width && b.X < a.X + a.Width && a.Y < b.Y + b.Height && b.Y < a.Y + a.Height, $"{a.Key} overlaps {b.Key}");
+            }
+
+            var lines = shell.Compose().Lines.Where(l => l.Y > 100f && l.Row < 0).ToList();
+            Assert.All(lines, l => Assert.True(l.Y + l.Size <= 533f && l.Text.Length * l.Size <= 42 * 14, l.Text));
+            Assert.All(lines.Where(l => l.Size < 17f), l => Assert.DoesNotContain(rows, r => l.Y < r.Y + r.Height && r.Y < l.Y + l.Size && l.X < r.X + r.Width && r.X < l.X + 320f));
+            names.UnionWith(lines.Where(l => l.X < 400f).Select(l => l.Text).Where(t => state.Crew.Any(c => c.Name == t)));
+            Press(shell, OriginalCareerScreen.CrewPageKey);
+        }
+
+        Assert.Equal(state.Crew.Select(c => c.Name).ToHashSet(), names);
+        Assert.Contains(shell.Compose().Lines, l => l.Text == "THE CREW 1/" + pages.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
     public void Scuttling_AsksFirstAndDeletesTheGang()
     {
         var shell = Bridge(out var career);
@@ -691,6 +804,9 @@ public class OriginalCareerTests
     }
 
     private static OriginalRow Row(OriginalShell shell, string key) => shell.Rows.Single(r => r.Key == key);
+
+    private static string Raise(int member, PilotSkill skill) =>
+        OriginalCareerScreen.RaiseRowPrefix + ((member * 4) + (int)skill).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private static void Press(OriginalShell shell, string key) => PressFor(shell, key);
 

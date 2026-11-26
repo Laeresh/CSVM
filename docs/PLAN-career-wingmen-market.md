@@ -180,7 +180,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave D, the crew page and the controls
 
-31. ☐ The crew page: hire, fire, spend experience
+31. ☑ The crew page: hire, fire, spend experience
 32. ☐ The at-the-controls batch
 
 ## Dependency and parallelism notes
@@ -1077,7 +1077,44 @@ career's flow after the debrief.>
 
 # Wave D, the crew page and the controls
 
-## D31 ☐ The crew page: hire, fire, spend experience
+## D31 ☑ The crew page: hire, fire, spend experience
+
+**Landed.** The bridge's CREW plaque (between HANGAR and PORT; CONTRACTS and HANGAR moved up one
+slot) opens `OriginalScreen.CareerCrew` on the scrapbook spread. The left page lists the crew,
+captain first, one block a member: the name with a FIRE row at its right (none for the captain),
+a pilot's four raise rows (`Gun 3`, `Air 4`, `Nerve 4`, `Team 3`), then caption lines. The captain
+shows sorties and kills; a pilot shows role, wage, sorties and kills, then `Exp 60; a point costs
+60, 80, 80, 60` ("-" at 9), then its traits or "No traits"; ground crew show role, skill and wage;
+a hurt member adds `Badly hurt, 21 day(s) left`. A raise row is live when the banked experience
+covers `SkillPointCosts[rating]` and greyed when short or at 9; a press calls
+`CareerFeature.RaiseSkill`. FIRE raises a Fire/Keep dialog, as SCUTTLE does, and Fire calls
+`CareerFeature.Fire`. A block that would pass y 520 starts a new page; MORE (plaque slot 3, only
+when the crew needs two pages) steps through them and the heading reads `THE CREW 1/2`. The right
+page heads RECRUITS, with the wage bill and cash, then the first four `Recruits.Candidates` (read
+afresh each frame and at the press, since a save or load rerolls them): a HIRE row with the name,
+then role, wage and a pilot's traits, then a pilot's four skills. "No one left to hire until
+payday." stands when the pool is empty. `--menu=career:crew` poses the first aid gang with its
+starting pilot given Gunslinger and just the experience to raise its lowest skill, a badly hurt
+pilot with Careful and Hothead, the mechanic and the week's whole pool.
+
+**Verified.** <pending orchestrator run>
+
+**Known limits.**
+- No tunes: the page adds no number to the economy.
+- The page lists four recruits, the pool's tune size; a larger `RecruitPoolSize` lists only its
+  first four, since a fifth would run under the plaques.
+- A recruit's first caption line carries its traits; a pilot with all three traits runs to 48
+  characters, past the right page's width. Recruits roll at most `RecruitMaxTraits` (2), which
+  fits.
+- FIRE asks first. Decision 8 says firing is free; it does not say whether it asks. The dialog
+  guards an irreversible press a cursor walk can land on.
+- Raise row and FIRE keys index the crew list (`CW_RAISE_` takes crew index times four plus the
+  skill), so they shift when a member above is fired; nothing keeps a key across a press.
+- The `OriginalCoverageTests` gang now banks 1000 experience per pilot, so the coverage walk
+  presses a live raise row.
+- Bridge layout: CONTRACTS moved from slot -1 to -2 (y 180) and HANGAR from 0 to -1.
+
+**Original approach (kept for reference).**
 
 **Goal.** A crew page lists the roster with skills, traits, wages, injury and experience, the
 week's recruit pool to hire from, firing, and spending experience on a skill.

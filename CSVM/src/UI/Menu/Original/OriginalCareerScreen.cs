@@ -12,7 +12,7 @@ namespace CSVM.UI.Menu.Original;
 /// <summary>
 /// The career's screens, remake-only and drawn on the open scrapbook as the join board is. They are
 /// the gang roster, the bridge (the career's hub), the contract board, the hangar's repairs, the
-/// port's ammunition shelf and the ledger. Every screen reads and acts through
+/// crew, the port and the ledger. Every screen reads and acts through
 /// <see cref="CareerFeature"/>, which saves after each change. FLY on a taken contract walks the
 /// original briefing, flight check and ammo selection boards over a <see cref="CareerSortieDraft"/>.
 /// Their last FLY MISSION leaves with the sortie's order. A flown sortie comes back to the debrief
@@ -45,6 +45,13 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public const string SalvageTakePrefix = "CV_TAKE_";
     public const string SalvageSellPrefix = "CV_SELL_";
     public const string SalvageDoneKey = "CV_DONE";
+    public const string CrewKey = "CB_CREW";
+    public const string FireRowPrefix = "CW_FIRE_";
+
+    /// <summary>A pilot's raise row, indexed by crew index times four plus the <see cref="PilotSkill"/>.</summary>
+    public const string RaiseRowPrefix = "CW_RAISE_";
+    public const string HireRowPrefix = "CW_HIRE_";
+    public const string CrewPageKey = "CW_PAGE";
 
     /// <summary>The scrapbook page every career screen is drawn on.</summary>
     public const string Background = "SB_BackGround.jpg";
@@ -90,6 +97,20 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private const float QueueWidth = 70f;
     private const float UpWidth = 50f;
 
+    // The crew page. Each member's block runs down the left page: the name with FIRE at its right,
+    // a pilot's four raise rows, then caption lines. A block that would pass the foot starts a page.
+    // The right page lists the recruits, a HIRE row and two caption lines each, clear of the plaques.
+    private const float FireX = 320f;
+    private const float FireWidth = 60f;
+    private const float RaiseWidth = 75f;
+    private const float CaptionPitch = 16f;
+    private const float BlockGap = 6f;
+    private const float CrewFoot = 520f;
+    private const float HireWidth = 60f;
+    private const float RecruitTop = BodyTop + LinePitch;
+    private const float RecruitPitch = 54f;
+    private const int ListedRecruits = 4;
+
     private static readonly float HeadingFont = ChromeType.Size(ChromeSize.Heading);
     private static readonly float BodyFont = ChromeType.Size(ChromeSize.Body);
     private static readonly float SmallFont = ChromeType.Size(ChromeSize.Caption);
@@ -101,6 +122,10 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     // The port's three pages, which its page plaque steps through, and the engine sizes' words.
     private static readonly string[] PortPages = { "AMMUNITION", "MARKET", "SELL" };
     private static readonly string[] EngineSizes = { "light", "medium", "heavy" };
+
+    // The pilot skills in raise-row order, and their words on the crew page.
+    private static readonly PilotSkill[] Skills = Enum.GetValues<PilotSkill>();
+    private static readonly string[] SkillWords = { "Gun", "Air", "Nerve", "Team" };
 
     private readonly CareerFeature _career;
     private readonly IOriginalScreenHost _host;
@@ -123,6 +148,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     // The port page showing, an index into PortPages.
     private int _portPage;
+
+    // The crew page showing, when the crew runs past one.
+    private int _crewPage;
 
     /// <summary>The career screens over <paramref name="career"/>, drawn with
     /// <paramref name="layout"/>'s paper plaque strip, calling back into <paramref name="host"/>.
@@ -202,7 +230,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     /// shows two gangs and a typed name. The other pages open the first gang: its bridge with a
     /// contract taken, its hangar with a plane damaged, its ledger past payday. The hangar's last plane
     /// stands in the mechanic's queue. Refit opens the first plane's engine list over hold parts,
-    /// refit-paint its Paint tab. The debrief is a fixed strike.</summary>
+    /// refit-paint its Paint tab. The debrief is a fixed strike, the crew page a hurt pilot more.</summary>
     public bool Pose(string aid)
     {
         if (!IsAid(aid))
@@ -296,6 +324,17 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 PoseDebrief(state);
                 LeaveDebrief();
                 break;
+            case "crew":
+                // Every kind of line. The starting pilot has a trait and just the experience to raise
+                // its lowest skill. A badly hurt pilot has two traits. The week's pool is whole.
+                var pilot = state.Crew.First(c => c.IsPilot);
+                int lowest = Skills.Min(s => pilot[s]);
+                (pilot.Experience, pilot.Sorties, pilot.Kills, pilot.Traits) = (state.Tunes.SkillPointCosts[lowest], 6, 4, PilotTraits.Gunslinger);
+                var hurt = state.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", 0), state.Tunes.StartingSkill, state.Tunes));
+                (hurt.Experience, hurt.Sorties, hurt.Kills, hurt.Traits) = (15, 3, 1, PilotTraits.Careful | PilotTraits.Hothead);
+                (hurt.Injury, hurt.InjuryDaysLeft) = (InjuryState.BadlyHurt, 21);
+                OpenCrew();
+                break;
             default:
                 Open();
                 _draft = "New Gang";
@@ -309,7 +348,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public bool Owns(OriginalScreen screen) => screen is OriginalScreen.CareerRoster or OriginalScreen.CareerBridge
         or OriginalScreen.CareerContracts or OriginalScreen.CareerHangar or OriginalScreen.CareerLedger or OriginalScreen.CareerPort
         or OriginalScreen.CareerBriefing or OriginalScreen.CareerFlightCheck or OriginalScreen.CareerAmmo
-        or OriginalScreen.CareerDebrief or OriginalScreen.CareerSalvage;
+        or OriginalScreen.CareerDebrief or OriginalScreen.CareerSalvage or OriginalScreen.CareerCrew;
 
     /// <inheritdoc/>
     public void BuildRows(List<OriginalRow> rows)
@@ -337,8 +376,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 rows.Add(Plaque(RosterBackKey, "BACK", 4));
                 break;
             case OriginalScreen.CareerBridge when state != null:
-                rows.Add(Plaque(ContractsKey, "CONTRACTS", -1));
-                rows.Add(Plaque(HangarKey, "HANGAR", 0));
+                rows.Add(Plaque(ContractsKey, "CONTRACTS", -2));
+                rows.Add(Plaque(HangarKey, "HANGAR", -1));
+                rows.Add(Plaque(CrewKey, "CREW", 0));
                 rows.Add(Plaque(PortKey, "PORT", 1));
                 rows.Add(Plaque(LedgerKey, "LEDGER", 2));
                 rows.Add(Plaque(WaitKey, "WAIT A DAY", 3));
@@ -425,6 +465,39 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
                 rows.Add(Plaque(SalvageDoneKey, "DONE", 4));
                 break;
+            case OriginalScreen.CareerCrew when state != null:
+                // FIRE right of each name but the captain's, a pilot's raise rows under it, live when
+                // the banked experience covers the point. The recruits' HIRE rows on the right page.
+                var crew = CrewPage(state, out int crewPages);
+                foreach (var (i, y) in crew)
+                {
+                    var member = state.Crew[i];
+                    if (member.Role != CrewRole.Captain)
+                    {
+                        rows.Add(ListRow(FireRowPrefix, i, "FIRE", FireX, y) with { Width = FireWidth });
+                    }
+
+                    for (int s = 0; member.IsPilot && s < Skills.Length; s++)
+                    {
+                        string label = string.Format(CultureInfo.InvariantCulture, "{0} {1}", SkillWords[s], member[Skills[s]]);
+                        rows.Add(ListRow(RaiseRowPrefix, (i * Skills.Length) + s, label, LeftX + (s * RaiseWidth), y + RowHeight,
+                            RaiseCost(state, member, Skills[s]) is { } cost && cost <= member.Experience) with
+                        { Width = RaiseWidth });
+                    }
+                }
+
+                for (int i = 0; i < Math.Min(state.Recruits.Candidates.Count, ListedRecruits); i++)
+                {
+                    rows.Add(ListRow(HireRowPrefix, i, "HIRE", RightX, RecruitTop + (i * RecruitPitch)) with { Width = HireWidth });
+                }
+
+                if (crewPages > 1)
+                {
+                    rows.Add(Plaque(CrewPageKey, "MORE", 3));
+                }
+
+                rows.Add(Plaque(PageBackKey, "BACK", 4));
+                break;
         }
     }
 
@@ -483,6 +556,30 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         if (OriginalWidgets.Indexed(row.Key, SalvageSellPrefix) is { } sale)
         {
             PickSalvage(sale, sell: true);
+            return null;
+        }
+
+        if (OriginalWidgets.Indexed(row.Key, FireRowPrefix) is { } fire)
+        {
+            AskFire(fire);
+            return null;
+        }
+
+        if (OriginalWidgets.Indexed(row.Key, RaiseRowPrefix) is { } raise && _career.Current is { } training
+            && raise / Skills.Length < training.Crew.Count)
+        {
+            _career.RaiseSkill(training.Crew[raise / Skills.Length].Id, Skills[raise % Skills.Length]);
+            return null;
+        }
+
+        if (OriginalWidgets.Indexed(row.Key, HireRowPrefix) is { } hire && _career.Current is { } hiring)
+        {
+            // Read afresh: a save or load rerolls the pool's candidates as new objects.
+            if (hiring.Recruits.Candidates.ElementAtOrDefault(hire) is { } candidate)
+            {
+                _career.Hire(candidate);
+            }
+
             return null;
         }
 
@@ -562,6 +659,13 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 break;
             case HangarKey:
                 _host.Open(OriginalScreen.CareerHangar);
+                break;
+            case CrewKey:
+                OpenCrew();
+                break;
+            case CrewPageKey when _career.Current is { } paged:
+                CrewPage(paged, out int pages);
+                _crewPage = (Math.Min(_crewPage, pages - 1) + 1) % pages;
                 break;
             case LedgerKey:
                 _host.Open(OriginalScreen.CareerLedger);
@@ -673,6 +777,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 break;
             case OriginalScreen.CareerSalvage when state != null:
                 ComposeSalvage(state, layers);
+                break;
+            case OriginalScreen.CareerCrew when state != null:
+                ComposeCrew(state, layers);
                 break;
         }
 
@@ -822,6 +929,85 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         CultureInfo.InvariantCulture, "{0} engine {1}{2}{3}", EngineSizes.ElementAtOrDefault(engine.Size) ?? "?", (engine.Id % 3) + 1,
         engine.Id >= 3 ? " nitrous" : string.Empty, engine.Damaged ? ", damaged" : string.Empty);
 
+    // What a point of skill costs a pilot, null at the top rating.
+    private static int? RaiseCost(CareerState state, CrewMember pilot, PilotSkill skill) =>
+        pilot[skill] < CrewMember.MaxSkill ? state.Tunes.SkillPointCosts[pilot[skill]] : null;
+
+    private static string Record(CrewMember member) =>
+        string.Format(CultureInfo.InvariantCulture, "sorties {0}, kills {1}", member.Sorties, member.Kills);
+
+    private static string GroundLine(CrewMember member) =>
+        string.Format(CultureInfo.InvariantCulture, "{0}, skill {1}, {2} a week", member.Role, member.Skill, Money(member.Wage));
+
+    // A crew member's caption lines under the name, a pilot's under its raise rows. Each stays within
+    // 42 characters, which the left page's 320 px holds at the caption size.
+    private static List<string> CrewLines(CareerState state, CrewMember member)
+    {
+        var lines = new List<string>();
+        switch (member.Role)
+        {
+            case CrewRole.Captain:
+                lines.Add("Captain; " + Record(member));
+                break;
+            case CrewRole.Pilot:
+                lines.Add(string.Format(CultureInfo.InvariantCulture, "Pilot, {0} a week; {1}", Money(member.Wage), Record(member)));
+                var costs = Skills.Select(s => RaiseCost(state, member, s)?.ToString(CultureInfo.InvariantCulture) ?? "-");
+                lines.Add(string.Format(CultureInfo.InvariantCulture, "Exp {0}; a point costs {1}", member.Experience, string.Join(", ", costs)));
+                lines.Add(member.Traits == PilotTraits.None ? "No traits" : member.Traits.ToString());
+                break;
+            default:
+                lines.Add(GroundLine(member));
+                break;
+        }
+
+        if (!member.IsFit)
+        {
+            lines.Add(string.Format(CultureInfo.InvariantCulture, "{0}, {1} day(s) left",
+                member.Injury == InjuryState.Wounded ? "Wounded" : "Badly hurt", member.InjuryDaysLeft));
+        }
+
+        return lines;
+    }
+
+    // A recruit's two caption lines under the name: role, wage and a pilot's traits, then the skills.
+    private static List<string> RecruitLines(CrewMember recruit)
+    {
+        if (!recruit.IsPilot)
+        {
+            return new List<string> { GroundLine(recruit) };
+        }
+
+        string traits = recruit.Traits == PilotTraits.None ? string.Empty : ", " + recruit.Traits;
+        return new List<string>
+        {
+            string.Format(CultureInfo.InvariantCulture, "Pilot, {0} a week{1}", Money(recruit.Wage), traits),
+            string.Join(", ", Skills.Select((s, i) => string.Format(CultureInfo.InvariantCulture, "{0} {1}", SkillWords[i], recruit[s]))),
+        };
+    }
+
+    // The crew in pages: each member's block and its top, a page ending where the next block would
+    // pass the foot.
+    private static List<List<(int Member, float Y)>> CrewPages(CareerState state)
+    {
+        var pages = new List<List<(int Member, float Y)>> { new() };
+        float y = BodyTop;
+        for (int i = 0; i < state.Crew.Count; i++)
+        {
+            var member = state.Crew[i];
+            float height = (member.IsPilot ? 2 * RowHeight : RowHeight) + (CrewLines(state, member).Count * CaptionPitch) + BlockGap;
+            if (y + height > CrewFoot && pages[^1].Count > 0)
+            {
+                pages.Add(new());
+                y = BodyTop;
+            }
+
+            pages[^1].Add((i, y));
+            y += height;
+        }
+
+        return pages;
+    }
+
     private void ComposeRoster(BoardLayers layers)
     {
         Line(layers, "THE GANGS", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
@@ -926,6 +1112,75 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             LeftX, BodyTop, SmallFont, BoardInk.Detail);
         Line(layers, "SELL AT ONCE", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
         Line(layers, "The employer takes the rest. Cash " + Money(state.Ledger.Cash), RightX, BodyTop, SmallFont, BoardInk.Detail);
+    }
+
+    private void ComposeCrew(CareerState state, BoardLayers layers)
+    {
+        var crew = CrewPage(state, out int pages);
+        string heading = pages > 1
+            ? string.Format(CultureInfo.InvariantCulture, "THE CREW {0}/{1}", Math.Min(_crewPage, pages - 1) + 1, pages)
+            : "THE CREW";
+        Line(layers, heading, LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
+        foreach (var (i, y) in crew)
+        {
+            var member = state.Crew[i];
+            Line(layers, member.Name, LeftX + 2f, y + 2f, BodyFont, BoardInk.Row);
+            var lines = CrewLines(state, member);
+            float top = y + (member.IsPilot ? 2 * RowHeight : RowHeight) + 2f;
+            for (int k = 0; k < lines.Count; k++)
+            {
+                Line(layers, lines[k], LeftX + 2f, top + (k * CaptionPitch), SmallFont, BoardInk.Detail);
+            }
+        }
+
+        Line(layers, "RECRUITS", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
+        Line(layers, string.Format(CultureInfo.InvariantCulture, "Wage bill {0} a week. Cash {1}", Money(state.WageBill), Money(state.Ledger.Cash)),
+            RightX, BodyTop, SmallFont, BoardInk.Detail);
+        var recruits = state.Recruits.Candidates.Take(ListedRecruits).ToList();
+        if (recruits.Count == 0)
+        {
+            Line(layers, "No one left to hire until payday.", RightX, RecruitTop, SmallFont, BoardInk.Detail);
+        }
+
+        for (int i = 0; i < recruits.Count; i++)
+        {
+            float y = RecruitTop + (i * RecruitPitch);
+            Line(layers, recruits[i].Name, RightX + HireWidth + 4f, y + 2f, BodyFont, BoardInk.Row);
+            var lines = RecruitLines(recruits[i]);
+            for (int k = 0; k < lines.Count; k++)
+            {
+                Line(layers, lines[k], RightX + 2f, y + RowHeight + (k * CaptionPitch), SmallFont, BoardInk.Detail);
+            }
+        }
+    }
+
+    // The crew page showing, the last when firing has shortened the crew.
+    private List<(int Member, float Y)> CrewPage(CareerState state, out int pages)
+    {
+        var all = CrewPages(state);
+        pages = all.Count;
+        return all[Math.Min(_crewPage, pages - 1)];
+    }
+
+    private void OpenCrew()
+    {
+        _crewPage = 0;
+        _host.Open(OriginalScreen.CareerCrew);
+    }
+
+    // FIRE asks first, as SCUTTLE does: a fired member is gone for good.
+    private void AskFire(int index)
+    {
+        if (_career.Current?.Crew.ElementAtOrDefault(index) is not { } member)
+        {
+            return;
+        }
+
+        _host.RaiseDialog(
+            "Fire " + member.Name + "? They leave the gang for good.",
+            DialogIcon.Query,
+            new OriginalDialogAnswer(OriginalShell.DialogYesKey, CampaignBoards.DialogLeftKey, "Fire", () => _career.Fire(member.Id)),
+            new OriginalDialogAnswer(OriginalShell.DialogNoKey, CampaignBoards.DialogRightKey, "Keep", null));
     }
 
     // A salvage item in the port's words for its part.

@@ -135,6 +135,11 @@ public class OriginalCoverageTests : IDisposable
             Then(CareerBridge, OriginalCareerScreen.HangarKey, OriginalCareerScreen.RefitRowPrefix + "0", "PX_B_PAINT", OriginalHangarScreen.PaintGangKey),
             new[] { OriginalShell.DialogOkKey, OriginalHangarScreen.CancelBuildKey, OriginalCareerScreen.PageBackKey, OriginalCareerScreen.BridgeBackKey },
             Expect: new[] { OriginalShell.DialogOkKey }),
+        new("career-crew", OriginalScreen.CareerCrew, Then(CareerBridge, OriginalCareerScreen.CrewKey, OriginalCareerScreen.HireRowPrefix + "0", OriginalCareerScreen.RaiseRowPrefix + "4"),
+            new[] { OriginalCareerScreen.PageBackKey, OriginalCareerScreen.BridgeBackKey }),
+        new("career-crew-fire", OriginalScreen.CareerCrew, Then(CareerBridge, OriginalCareerScreen.CrewKey, OriginalCareerScreen.FireRowPrefix + "1"),
+            new[] { OriginalShell.DialogNoKey, OriginalCareerScreen.PageBackKey, OriginalCareerScreen.BridgeBackKey },
+            Expect: new[] { OriginalShell.DialogYesKey, OriginalShell.DialogNoKey }),
         new("career-ledger", OriginalScreen.CareerLedger, Then(CareerBridge, OriginalCareerScreen.LedgerKey),
             new[] { OriginalCareerScreen.PageBackKey, OriginalCareerScreen.BridgeBackKey }),
         new("career-port", OriginalScreen.CareerPort, Then(CareerBridge, OriginalCareerScreen.PortKey),
@@ -878,11 +883,18 @@ public class OriginalCoverageTests : IDisposable
             (_, _) => throw new InvalidOperationException("the walk joins nothing"),
             lan: lan.Bind);
         // A scratch career store holding one gang, so the roster's first row reaches the bridge. It
-        // owns a plane and a pilot for every seat, so the flight check's walk reaches all four.
+        // owns a plane and a pilot for every seat, so the flight check's walk reaches all four. Its
+        // pilots have experience banked, so the crew page's raise rows are live to walk.
         var careers = new CSVM.Session.Career.CareerStore(Path.Combine(TestData.TempDir(), "Careers"));
         var career = new CareerFeature(() => careers, newSeed: () => 1);
-        careers.Save(CSVM.Session.Career.CareerState.New("Coverage Gang", 1,
-            Enumerable.Range(0, CSVM.Session.Career.SortieOrder.MaxSeats).Select(i => CSVM.Session.Career.CareerState.Starter(5, i, null))));
+        var gang = CSVM.Session.Career.CareerState.New("Coverage Gang", 1,
+            Enumerable.Range(0, CSVM.Session.Career.SortieOrder.MaxSeats).Select(i => CSVM.Session.Career.CareerState.Starter(5, i, null)));
+        foreach (var flier in gang.Crew.Where(c => c.IsPilot))
+        {
+            flier.Experience = 1000;
+        }
+
+        careers.Save(gang);
         _career = career;
         return new OriginalShell(layout, new FreeFlightFeature(), setup, measure,
             hangar: hangar, planes: planes, campaign: campaign, profiles: () => store, dataRoot: dataRoot,

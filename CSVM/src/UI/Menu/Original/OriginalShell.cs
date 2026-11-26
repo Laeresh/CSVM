@@ -173,6 +173,9 @@ public enum OriginalScreen
 
     /// <summary>The career's salvage page after a won sortie's debrief: the wreck pool and its picks.</summary>
     CareerSalvage,
+
+    /// <summary>The career's crew page: the crew with firing and skill raises, and the week's recruits to hire.</summary>
+    CareerCrew,
 }
 
 /// <summary>How a row draws and reacts.</summary>
