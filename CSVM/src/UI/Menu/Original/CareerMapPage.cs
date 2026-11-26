@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
 
@@ -52,19 +53,30 @@ internal readonly record struct MapWindow(double West, double East, double South
 }
 
 /// <summary>
-/// The career's strategic map on the open scrapbook. The nations lie semi-transparent and outlined
-/// over the Natural Earth ground, Hawaii in a corner inset, with a pin per port. Each window
-/// is a plain latitude/longitude rectangle (no projection), the same windows
-/// <c>scripts/CropCareerMapGround.ps1</c> cropped the ground to. The menu has no polygon fill, so a
+/// The career's strategic map, two paper sheets lying on the table. The mainland sheet fills the
+/// screen; Hawaii is a small sheet over its open Pacific. The nations lie semi-transparent and
+/// outlined over each sheet's Natural Earth ground, with a pin per port. Each window is a plain
+/// latitude/longitude rectangle mapped linearly (no projection), the same windows
+/// <c>scripts/CropCareerMapGround.ps1</c> cut the sheets to. The menu has no polygon fill, so a
 /// nation is filled with one-pixel rows.
 /// </summary>
 internal static class CareerMapPage
 {
-    /// <summary>The mainland's ground, committed under a name the editor does not import.</summary>
+    /// <summary>The mainland's sheet, committed under a name the editor does not import. Its deckled
+    /// shape is the sibling <c>.mask.png.bin</c>.</summary>
     public const string MainlandArt = "res://data/career_map_mainland.jpg.bin";
 
-    /// <summary>The Hawaii inset's ground.</summary>
+    /// <summary>The Hawaii inset's sheet.</summary>
     public const string HawaiiArt = "res://data/career_map_hawaii.jpg.bin";
+
+    /// <summary>The mainland sheet's paper round its map, in authored pixels.</summary>
+    public const float MainlandMargin = 10f;
+
+    /// <summary>The Hawaii sheet's paper round its map.</summary>
+    public const float HawaiiMargin = 6f;
+
+    // A port's hit box round its pin, split at the middle where two pins stand closer.
+    private const float PinReach = 7f;
 
     private const float FillOpacity = 0.35f;
     private const float PinSize = 6f;
@@ -81,13 +93,14 @@ internal static class CareerMapPage
     // The rows and outlines of the last nations drawn, which do not change while the game runs.
     private static (CareerNations Nations, List<BoardFill> Fills, List<BoardStroke> Strokes)? _drawn;
 
-    /// <summary>The mainland window, across the spread above the port rows. The windows match
-    /// <c>CSVM/data/career_map_ground.json</c>.</summary>
-    public static MapWindow Mainland { get; } = new(-135, -60, 22, 55, 80f, 56f, 640f, 640f * 33f / 75f);
+    /// <summary>The mainland's map inside its sheet, which fills the screen below the status tag and
+    /// covers the scrapbook under it. A degree of longitude is drawn three quarters as long as one
+    /// of latitude, true near 41 N. The windows match <c>CSVM/data/career_map_ground.json</c>.</summary>
+    public static MapWindow Mainland { get; } = new(-135, -55, 15, 58, 16f, 34f, 768f, 550f);
 
-    /// <summary>The Hawaii inset in the mainland's lower left corner, which is open Pacific there, so
-    /// no mainland nation needs cutting out of it.</summary>
-    public static MapWindow Hawaii { get; } = new(-179, -151, 11, 32, 80f, 56f + (640f * 33f / 75f) - 96f, 128f, 96f);
+    /// <summary>The Hawaii inset over the mainland's lower left corner, which is open Pacific there,
+    /// so no mainland nation needs cutting out under it.</summary>
+    public static MapWindow Hawaii { get; } = new(-179, -151, 11, 32, 28f, 446f, 144f, 116f);
 
     /// <summary>The window a port's pin stands in.</summary>
     public static MapWindow WindowOf(Port port)
@@ -96,30 +109,59 @@ internal static class CareerMapPage
         return Mainland.Holds(port.Lat, port.Lon) ? Mainland : Hawaii;
     }
 
-    /// <summary>The ground, the nations and the pins, <paramref name="moored"/> marked and
-    /// <paramref name="picked"/> ringed and named.</summary>
-    public static void Compose(BoardLayers layers, CareerNations nations, Port moored, Port? picked, float captionSize)
+    /// <summary>Where a port's pin stands, in authored pixels.</summary>
+    public static (float X, float Y) PinAt(Port port)
+    {
+        var window = WindowOf(port);
+        return (window.ToX(port.Lon), window.ToY(port.Lat));
+    }
+
+    /// <summary>A port's hit box: a square round its pin, cut at the midpoint toward any pin inside
+    /// it. Neah Bay and La Push each keep a half.</summary>
+    public static (float X, float Y, float Width, float Height) PinBox(Port port)
+    {
+        var (x, y) = PinAt(port);
+        float left = x - PinReach, right = x + PinReach, top = y - PinReach, bottom = y + PinReach;
+        foreach (var other in CareerPorts.All.Where(o => o != port))
+        {
+            var (ox, oy) = PinAt(other);
+            if (Math.Abs(ox - x) >= 2f * PinReach || Math.Abs(oy - y) >= 2f * PinReach)
+            {
+                continue;
+            }
+
+            // Split along the axis the two pins lie further apart on.
+            if (Math.Abs(oy - y) >= Math.Abs(ox - x))
+            {
+                (top, bottom) = oy < y ? (Math.Max(top, (y + oy) / 2f), bottom) : (top, Math.Min(bottom, (y + oy) / 2f));
+            }
+            else
+            {
+                (left, right) = ox < x ? (Math.Max(left, (x + ox) / 2f), right) : (left, Math.Min(right, (x + ox) / 2f));
+            }
+        }
+
+        return (left, top, right - left, bottom - top);
+    }
+
+    /// <summary>The two sheets, the nations and the pins, <paramref name="moored"/> marked and
+    /// <paramref name="picked"/> ringed.</summary>
+    public static void Compose(BoardLayers layers, CareerNations nations, Port moored, Port? picked)
     {
         ArgumentNullException.ThrowIfNull(layers);
         ArgumentNullException.ThrowIfNull(nations);
         var (fills, strokes) = Nations(nations);
-        foreach (var (window, art) in new[] { (Mainland, MainlandArt), (Hawaii, HawaiiArt) })
+        foreach (var (window, art, margin) in new[] { (Mainland, MainlandArt, MainlandMargin), (Hawaii, HawaiiArt, HawaiiMargin) })
         {
-            layers.Backdrop.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Loose, art), window.X, window.Y,
-                Width: window.Width, Height: window.Height));
+            layers.Backdrop.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Loose, art), window.X - margin, window.Y - margin,
+                Width: window.Width + (2f * margin), Height: window.Height + (2f * margin)));
         }
 
         layers.Fills.AddRange(fills);
         layers.Strokes.AddRange(strokes);
-        foreach (var window in new[] { Mainland, Hawaii })
-        {
-            layers.Fills.Add(new BoardFill(window.X, window.Y, window.Width, window.Height, 40, 30, 20, Border: true));
-        }
-
         foreach (var port in CareerPorts.All)
         {
-            var window = WindowOf(port);
-            float x = window.ToX(port.Lon), y = window.ToY(port.Lat);
+            var (x, y) = PinAt(port);
             bool here = port == moored;
             float size = here ? MooredPinSize : PinSize;
             layers.Fills.Add(here
@@ -128,9 +170,15 @@ internal static class CareerMapPage
             if (port == picked)
             {
                 layers.Fills.Add(new BoardFill(x - (PickRing / 2f), y - (PickRing / 2f), PickRing, PickRing, 0, 0, 0, Border: true));
-                layers.Lines.Add(new BoardLine(port.Name, x + PickRing, y - captionSize, 0f, captionSize, BoardInk.Heading, Bold: true));
             }
         }
+    }
+
+    /// <summary>A tag tied to <paramref name="port"/>'s pin, kept on the mainland sheet.</summary>
+    public static void Tooltip(BoardLayers layers, Port port, IReadOnlyList<string> lines, float size)
+    {
+        var (x, y) = PinAt(port);
+        OriginalTooltip.Compose(layers, x, y, lines, size, (Mainland.X, Mainland.Y, Mainland.Width, Mainland.Height));
     }
 
     // The nations' fill rows and outlines in both windows, built once per polygon set.

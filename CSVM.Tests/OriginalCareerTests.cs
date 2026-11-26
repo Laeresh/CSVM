@@ -1034,11 +1034,26 @@ public class OriginalCareerTests
         var shell = Bridge(out var career);
         Press(shell, OriginalCareerScreen.MapKey);
         Assert.Equal(OriginalScreen.CareerMap, shell.Screen);
+        // Each pin is its port's row, standing on the pin; no two hit boxes overlap.
         var ports = shell.Rows.Where(r => r.Key.StartsWith(OriginalCareerScreen.PortRowPrefix, StringComparison.Ordinal)).ToList();
-        Assert.Equal(CareerPorts.All.Select(p => p.Name), ports.Select(r => r.Label.Replace(", moored here", string.Empty, StringComparison.Ordinal)));
-        Assert.Equal("Kapuai Islands, moored here", ports[0].Label);
+        Assert.Equal(CareerPorts.All.Select(p => p.Name), ports.Select(r => r.Label));
+        foreach (var (row, port) in ports.Zip(CareerPorts.All))
+        {
+            var (x, y) = CareerMapPage.PinAt(port);
+            Assert.True(row.Contains(x, y), port.Name);
+            Assert.DoesNotContain(ports, o => o != row && row.X < o.X + o.Width && o.X < row.X + row.Width && row.Y < o.Y + o.Height && o.Y < row.Y + row.Height);
+        }
+
         Assert.False(Row(shell, OriginalCareerScreen.TravelKey).Enabled);
         Assert.Contains(MapLines(shell), l => l == "Pick a port to see the trip");
+
+        // TRAVEL and BACK stand in the Atlantic, east of 75 W and south of 37 N.
+        foreach (var key in new[] { OriginalCareerScreen.TravelKey, OriginalCareerScreen.PageBackKey })
+        {
+            var plaque = Row(shell, key);
+            Assert.True(plaque.X > CareerMapPage.Mainland.ToX(-75) && plaque.Y > CareerMapPage.Mainland.ToY(37), key);
+            Assert.True(plaque.X + plaque.Width <= CareerMapPage.Mainland.X + CareerMapPage.Mainland.Width, key);
+        }
 
         Press(shell, OriginalCareerScreen.PortRowPrefix + "0");
         Assert.False(Row(shell, OriginalCareerScreen.TravelKey).Enabled);
@@ -1057,10 +1072,10 @@ public class OriginalCareerTests
         Assert.Equal(OriginalScreen.CareerMap, shell.Screen);
         Assert.Equal("hollywood", career.Current.Moored.Id);
         Assert.Equal(6, career.Current.Day);
-        Assert.Contains(MapLines(shell), l => l == "6 day(s) passed on the way, fuel $1,200");
+        Assert.Contains(MapLines(shell), l => l == "6 day(s) passed on the way");
+        Assert.Contains(MapLines(shell), l => l == "Fuel paid $1,200");
         Assert.Contains(MapLines(shell), l => l == "Moored at Hollywood");
         Assert.Equal(career.Current.PendingDefence != null, MapLines(shell).Contains("Raiders are closing in!"));
-        Assert.Equal("Hollywood, moored here", Row(shell, hollywood).Label);
 
         // Saved: the store's copy has arrived too.
         bool raided = career.Current.PendingDefence != null;
@@ -1096,8 +1111,10 @@ public class OriginalCareerTests
         Press(shell, OriginalCareerScreen.PortRowPrefix + PortIndex("manhattan"));
         var board = shell.Compose();
 
-        Assert.Contains(board.Backdrop, p => p.Art.Name == CareerMapPage.MainlandArt && p.Width == CareerMapPage.Mainland.Width);
-        Assert.Contains(board.Backdrop, p => p.Art.Name == CareerMapPage.HawaiiArt && p.Height == CareerMapPage.Hawaii.Height);
+        // Each sheet is its map and the paper round it; the mainland's covers the scrapbook's book.
+        Assert.Contains(board.Backdrop, p => p.Art.Name == CareerMapPage.MainlandArt
+            && p.Width == CareerMapPage.Mainland.Width + (2f * CareerMapPage.MainlandMargin) && p.X < 18f && p.Y < 31f && p.X + p.Width > 783f && p.Y + p.Height > 557f);
+        Assert.Contains(board.Backdrop, p => p.Art.Name == CareerMapPage.HawaiiArt && p.Height == CareerMapPage.Hawaii.Height + (2f * CareerMapPage.HawaiiMargin));
         var rows = board.Fills.Where(f => f.Height == 1f && !f.Border).ToList();
         Assert.True(rows.Count > 1000, $"{rows.Count} nation rows");
         Assert.NotEmpty(board.Strokes);
@@ -1115,7 +1132,41 @@ public class OriginalCareerTests
             Assert.Contains(board.Fills, f => !f.Border && f.Height >= 6f && f.X <= x && x <= f.X + f.Width && f.Y <= y && y <= f.Y + f.Height);
         }
 
-        Assert.Contains(board.Lines, l => l.Text == "Manhattan" && l.Bold);
+        // The focused pin's tag heads with its name, tied to the pin by a string, on the sheet.
+        var tag = board.Overlays.SelectMany(o => o.Lines).Single(l => l.Text == "Manhattan");
+        Assert.True(tag.Bold);
+        Assert.InRange(tag.X, CareerMapPage.Mainland.X, CareerMapPage.Mainland.X + CareerMapPage.Mainland.Width);
+        var (px, py) = CareerMapPage.PinAt(CareerPorts.All.Single(p => p.Id == "manhattan"));
+        Assert.Contains(board.Strokes, s => s.X1 == px && s.Y1 == py);
+    }
+
+    [Fact]
+    public void EveryCareerPage_ShowsCashAndDayOnOneTagAtTheTop()
+    {
+        var shell = Bridge(out var career);
+        Press(shell, OriginalCareerScreen.WaitKey);
+        string status = "Day 1, week 1    Cash " + string.Format(System.Globalization.CultureInfo.InvariantCulture, "${0:N0}", career.Current!.Ledger.Cash);
+        foreach (var door in new[]
+        {
+            null, OriginalCareerScreen.ContractsKey, OriginalCareerScreen.HangarKey, OriginalCareerScreen.CrewKey,
+            OriginalCareerScreen.LedgerKey, OriginalCareerScreen.PortKey, OriginalCareerScreen.MapKey,
+        })
+        {
+            if (door != null)
+            {
+                Press(shell, door);
+            }
+
+            var board = shell.Compose();
+            var tag = board.Overlays.SelectMany(o => o.Lines).Single(l => l.Text.Contains("Cash", StringComparison.Ordinal));
+            Assert.Equal((status, 280f), (tag.Text, tag.X));
+            Assert.True(tag.Y < 20f, door);
+            Assert.DoesNotContain(board.Lines, l => l.Text.Contains("Cash", StringComparison.Ordinal) || l.Text.StartsWith("Day ", StringComparison.Ordinal));
+            if (door != null)
+            {
+                Press(shell, OriginalCareerScreen.PageBackKey);
+            }
+        }
     }
 
     [Fact]
@@ -1128,8 +1179,14 @@ public class OriginalCareerTests
             Assert.Equal(
                 (image.GetProperty("west").GetDouble(), image.GetProperty("east").GetDouble(), image.GetProperty("south").GetDouble(), image.GetProperty("north").GetDouble()),
                 (window.West, window.East, window.South, window.North));
-            Assert.Equal(image.GetProperty("width").GetDouble() / image.GetProperty("height").GetDouble(), window.Width / window.Height, 2);
+
+            // The sheet is the map inset by its margin, at one scale to the page's authored pixels.
+            double margin = image.GetProperty("margin").GetDouble();
+            double scale = (image.GetProperty("width").GetDouble() - (2 * margin)) / window.Width;
+            Assert.Equal(image.GetProperty("height").GetDouble() - (2 * margin), window.Height * scale, 1);
+            Assert.Equal(name == "mainland" ? CareerMapPage.MainlandMargin : CareerMapPage.HawaiiMargin, margin / scale, 2);
             Assert.True(File.Exists(Path.Combine(TestData.RepoRoot, "CSVM", "data", image.GetProperty("file").GetString()!)));
+            Assert.True(File.Exists(Path.Combine(TestData.RepoRoot, "CSVM", "data", image.GetProperty("mask").GetString()!)));
         }
 
         // An edge crossing the mainland's west edge is cut at it; one wholly outside draws nothing.
@@ -1220,7 +1277,12 @@ public class OriginalCareerTests
     private static string PortIndex(string id) =>
         CareerPorts.All.ToList().FindIndex(p => p.Id == id).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    private static System.Collections.Generic.List<string> MapLines(OriginalShell shell) => shell.Compose().Lines.Select(l => l.Text).ToList();
+    // The page's lines and the tags over it.
+    private static System.Collections.Generic.List<string> MapLines(OriginalShell shell)
+    {
+        var board = shell.Compose();
+        return board.Lines.Concat(board.Overlays.SelectMany(o => o.Lines)).Select(l => l.Text).ToList();
+    }
 
     private static System.Collections.Generic.List<string> Lines(OriginalShell shell) => MapLines(shell);
 

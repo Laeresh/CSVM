@@ -1,7 +1,7 @@
 {
-  "_about": "The career map page's ground: crops of Natural Earth's Cross Blended Hypso with Shaded Relief raster, 1:10m (HYP_LR_SR.tif, naturalearthdata.com), cut by scripts/CropCareerMapGround.ps1 as plain latitude/longitude windows with no reprojection, JPEG at quality 85. Natural Earth is public domain: no permission is needed to use, modify or distribute it. Each window is in degrees, west longitudes negative. Read by src/UI/Menu/Original/CareerMapPage.cs.",
+  "_about": "The career map page's two paper sheets: crops of Natural Earth's Cross Blended Hypso with Shaded Relief and Water raster, 1:10m (HYP_LR_SR_W.tif, naturalearthdata.com), cut by scripts/CropCareerMapGround.ps1 as plain latitude/longitude windows with no reprojection, toned toward paper, JPEG at quality 85, each with a mask PNG giving its deckled shape. Natural Earth is public domain: no permission is needed to use, modify or distribute it. Each window is in degrees, west longitudes negative; width and height are the whole sheet in pixels, the map inset by the margin on every side. Read by src/UI/Menu/Original/CareerMapPage.cs.",
   "images": {
-    "mainland": { "file": "career_map_mainland.jpg.bin", "width": 2048, "height": 901, "west": -135, "east": -60, "south": 22, "north": 55 },
-    "hawaii": { "file": "career_map_hawaii.jpg.bin", "width": 512, "height": 384, "west": -179, "east": -151, "south": 11, "north": 32 }
+    "mainland": { "file": "career_map_mainland.jpg.bin", "mask": "career_map_mainland.mask.png.bin", "width": 1576, "height": 1140, "margin": 20, "west": -135, "east": -55, "south": 15, "north": 58 },
+    "hawaii": { "file": "career_map_hawaii.jpg.bin", "mask": "career_map_hawaii.mask.png.bin", "width": 312, "height": 256, "margin": 12, "west": -179, "east": -151, "south": 11, "north": 32 }
   }
 }

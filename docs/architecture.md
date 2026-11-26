@@ -660,7 +660,8 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/OriginalCredits.cs`, the shell's credits screen (a `partial`): the painted background pane, ABOUT drawn disabled, the DONE plaque.
 - `src/UI/Menu/Original/OriginalJoinBoard.cs`, the join board as one standalone module: the crew manifest, the articles of the crew, the one place a pad signs onto a seat, and a Dogfight's bot rows.
 - `src/UI/Menu/Original/OriginalCareerScreen.cs`, the career's screens on the scrapbook: gang roster, bridge, contract board, hangar repairs, port with the zeppelin's modules, ledger, strategic map, the flight check's plane picker and the sortie's debrief.
-- `src/UI/Menu/Original/CareerMapPage.cs`, the career's strategic map: the Natural Earth ground, the nations over it, Hawaii in an inset and a pin per port.
+- `src/UI/Menu/Original/CareerMapPage.cs`, the career's strategic map lying on the table: the Natural Earth ground on deckled paper sheets, the nations over it, Hawaii on its own sheet and a pin per port.
+- `src/UI/Menu/Original/OriginalTooltip.cs`, a luggage tag on scrapbook paper tied to a point, for any Original page.
 - `src/UI/Menu/Original/OriginalBotPanel.cs`, the join board's bot rows: the Bots block with Add Bot and Fill to, and the Edit Bot panel in the lobby's bot faces.
 - `src/UI/Menu/Original/OriginalSeats.cs`, the seat rules every Original screen shares (a `partial`): joining, a later seat's frame, the campaign strip.
 - `src/UI/Menu/Original/OriginalLocalLobby.cs`, the local Free Flight and Dogfight screens on the Multiplayer Lobby's layout as one standalone module: the map, the rules, seat 0's aircraft, FLY.

@@ -57,7 +57,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public const string PickBackKey = "CF_BACK";
     public const string MapKey = "CB_MAP";
 
-    /// <summary>A port's row on the map page, indexed in <see cref="CareerPorts.All"/>'s order.</summary>
+    /// <summary>A port's pin on the map page, indexed in <see cref="CareerPorts.All"/>'s order.</summary>
     public const string PortRowPrefix = "CM_PORT_";
     public const string TravelKey = "CM_TRAVEL";
 
@@ -139,10 +139,17 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private const float RecruitPitch = 54f;
     private const int ListedRecruits = 4;
 
-    // The map page's port rows down the left page under the map, and its lines on the right page
-    // above TRAVEL and BACK.
-    private const float MapRowsTop = 346f;
-    private const int TravelSlot = 5;
+    // The map page's TRAVEL and BACK, right-aligned in the Atlantic, and its status lines above them.
+    private const float AtlanticRight = 776f;
+    private const float TravelY = 432f;
+    private const float AtlanticWidth = 216f;
+    private const float PinFocus = 9f;
+
+    // The cash and day tag over the top edge, above the scrapbook's cover and the map's sheet.
+    private const float StatusX = 280f;
+    private const float StatusY = 2f;
+    private const float StatusWidth = 240f;
+    private const float StatusHeight = 20f;
 
     // The port's zeppelin page, an index into PortPages, and the port's lines under its BACK plaque.
     private const int ZeppelinPage = 3;
@@ -381,9 +388,10 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
                 break;
             case "map":
-                // Hollywood picked, so the page shows a trip's days, fuel and threat floor.
+                // Hollywood picked and focused, so its tag shows a trip's days, fuel and threat floor.
                 OpenMap();
                 _mapPick = CareerPorts.All.ToList().FindIndex(p => p.Id == "hollywood");
+                _host.FocusKey(PortRowPrefix + _mapPick.Value.ToString(CultureInfo.InvariantCulture));
                 break;
             case "zeppelin":
                 // Every kind of row: $10,000 at a shipyard, the hangar deck at its top and the gun
@@ -470,15 +478,18 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 rows.Add(Plaque(BridgeBackKey, "MAIN MENU", 6));
                 break;
             case OriginalScreen.CareerMap when state != null:
-                // The ports as rows under the map, the pins standing for them; a row picks its port.
+                // Each port's pin is its row, so the pointer hits it and keys walk the pins by place.
                 for (int i = 0; i < CareerPorts.All.Count; i++)
                 {
-                    var port = CareerPorts.All[i];
-                    rows.Add(ListRow(PortRowPrefix, i, port == state.Moored ? port.Name + ", moored here" : port.Name, LeftX, MapRowsTop + (i * RowHeight)));
+                    var (x, y, width, height) = CareerMapPage.PinBox(CareerPorts.All[i]);
+                    rows.Add(new OriginalRow(PortRowPrefix + i.ToString(CultureInfo.InvariantCulture), CareerPorts.All[i].Name,
+                        OriginalRowKind.ListRow, x, y, width, height, true, 0, null));
                 }
 
-                rows.Add(Plaque(TravelKey, "TRAVEL", TravelSlot, _mapPick is { } pick && state.TripQuote(CareerPorts.All[pick].Id).Refusal == null));
-                rows.Add(Plaque(PageBackKey, "BACK", TravelSlot + 1));
+                var travel = Plaque(TravelKey, "TRAVEL", 0, _mapPick is { } pick && state.TripQuote(CareerPorts.All[pick].Id).Refusal == null);
+                rows.Add(travel with { X = AtlanticRight - travel.Width, Y = TravelY });
+                var back = Plaque(PageBackKey, "BACK", 0);
+                rows.Add(back with { X = AtlanticRight - back.Width, Y = TravelY + PlaquePitch });
                 break;
             case OriginalScreen.CareerContracts when state != null:
                 for (int i = 0; i < state.Board.Offers.Count; i++)
@@ -916,6 +927,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     {
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(layers);
+        var state = _career.Current;
+        if (state != null)
+        {
+            ComposeStatus(state, layers);
+        }
+
         if (Page is { } page)
         {
             ComposeSortie(page, rows, focus, layers);
@@ -923,7 +940,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         }
 
         layers.Backdrop.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Ui, Background), 0f, 0f));
-        var state = _career.Current;
         switch (_host.Screen)
         {
             case OriginalScreen.CareerRoster:
@@ -951,7 +967,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 ComposeCrew(state, layers);
                 break;
             case OriginalScreen.CareerMap when state != null:
-                ComposeMap(state, layers);
+                ComposeMap(state, rows, focus, layers);
                 break;
             case OriginalScreen.CareerPlanePick:
                 Line(layers, _pickSeat == 0 ? "CAPTAIN'S PLANE" : string.Format(CultureInfo.InvariantCulture, "WINGMAN {0}'S PLANE", _pickSeat),
@@ -975,6 +991,15 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             {
                 case OriginalRowKind.TextField:
                     ComposeBox(row, on, layers);
+                    break;
+                case OriginalRowKind.ListRow when OriginalWidgets.Indexed(row.Key, PortRowPrefix) is { } port:
+                    // The map draws the pin; the focus rings it rather than marking the hit box.
+                    if (on)
+                    {
+                        var (x, y) = CareerMapPage.PinAt(CareerPorts.All[port]);
+                        layers.Fills.Add(_host.FocusMark(row) with { X = x - PinFocus, Y = y - PinFocus, Width = 2f * PinFocus, Height = 2f * PinFocus });
+                    }
+
                     break;
                 case OriginalRowKind.ListRow:
                     ComposeListRow(row, on, layers);
@@ -1248,6 +1273,45 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         return pages;
     }
 
+    // A port's tag lines. The trip's refusal is left out while the raiders' line stands for it.
+    private static List<string> PortTag(CareerState state, Port port)
+    {
+        var quote = state.TripQuote(port.Id);
+        var lines = new List<string> { port.Name, "Region: " + Words(port.Region) };
+        if (quote.Days > 0)
+        {
+            lines.Add(string.Format(CultureInfo.InvariantCulture, "{0} day(s), fuel {1}", quote.Days, Money(quote.Fuel)));
+        }
+
+        lines.Add(string.Format(CultureInfo.InvariantCulture, "Threat floor {0}, shipyard {1}",
+            state.Tunes.ThreatFloorOf(port.Region), port.Shipyard ? "yes" : "no"));
+        if (quote.Refusal != null && state.PendingDefence == null)
+        {
+            lines.Add(quote.Refusal);
+        }
+
+        return lines;
+    }
+
+    // The cash and the day on one paper tag over the top edge, alike on every career screen.
+    private static void ComposeStatus(CareerState state, BoardLayers layers)
+    {
+        string text = string.Format(CultureInfo.InvariantCulture, "Day {0}, week {1}    Cash {2}", state.Day, state.Week + 1, Money(state.Ledger.Cash));
+        layers.Overlays.Add(new BoardPanel(
+            new[]
+            {
+                new BoardFill(StatusX + 2f, StatusY + 2f, StatusWidth, StatusHeight, 0, 0, 0, 0.35f),
+                new BoardFill(StatusX, StatusY, StatusWidth, StatusHeight, 236, 224, 192),
+                new BoardFill(StatusX, StatusY, StatusWidth, StatusHeight, 84, 58, 38, Border: true),
+            },
+            Array.Empty<BoardPicture>(),
+            new[]
+            {
+                new BoardLine(text, StatusX, BoardLine.InkCentredTop(StatusY, StatusHeight, SmallFont), StatusWidth, SmallFont, BoardInk.Row,
+                    Justify: BoardJustify.Center, Bold: true, Colour: new BoardTint(40, 28, 20)),
+            }));
+    }
+
     private void ComposeRoster(BoardLayers layers)
     {
         Line(layers, "THE GANGS", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
@@ -1269,8 +1333,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         Line(layers, state.Name.ToUpperInvariant(), LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
         var lines = new List<string>
         {
-            string.Format(CultureInfo.InvariantCulture, "Day {0}, week {1}", state.Day, state.Week + 1),
-            "Cash " + Money(state.Ledger.Cash),
             "Debt " + Money(state.Ledger.Debt),
             string.Format(CultureInfo.InvariantCulture, "Next payday: day {0}", state.NextPayday),
             state.ActiveContract is { } active ? "Contract: " + OfferHead(active) : "No contract taken",
@@ -1362,15 +1424,16 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 + (state.BrokerInPort ? string.Format(CultureInfo.InvariantCulture, " Broker in port: {0:P0} for salvaged parts.", state.Tunes.BrokerSellRate) : string.Empty);
             Line(layers, _portPage == 1 ? "Bare airframes, guns by the barrel, engines." : pays,
                 LeftX, BodyTop, SmallFont, BoardInk.Detail);
-            Line(layers, "Cash " + Money(state.Ledger.Cash), RightX, BodyTop, SmallFont, BoardInk.Detail);
             return;
         }
 
         Line(layers, "THE PORT", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
         Line(layers, "Gun rounds, by the hundred.", LeftX, BodyTop, SmallFont, BoardInk.Detail);
         Line(layers, "ROCKETS", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
-        string rockets = ShelfLines(state).Any(s => s.Rocket != null) ? "Cash " : "None in stock until payday. Cash ";
-        Line(layers, rockets + Money(state.Ledger.Cash), RightX, BodyTop, SmallFont, BoardInk.Detail);
+        if (!ShelfLines(state).Any(s => s.Rocket != null))
+        {
+            Line(layers, "None in stock until payday.", RightX, BodyTop, SmallFont, BoardInk.Detail);
+        }
     }
 
     // The zeppelin page's heading and its lines under the rows: the cells, the yard's work, the caps
@@ -1380,7 +1443,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         var zeppelin = state.Zeppelin;
         Line(layers, "THE ZEPPELIN", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
         Line(layers, "Level, module, the shipyard's days and price.", LeftX, BodyTop, SmallFont, BoardInk.Detail);
-        Line(layers, "Cash " + Money(state.Ledger.Cash), RightX, BodyTop, SmallFont, BoardInk.Detail);
         var lines = new List<string> { zeppelin.GasCellsWrecked ? "Gas cells wrecked, travel at half speed" : "Gas cells sound" };
         if (zeppelin.Work is { } work)
         {
@@ -1445,7 +1507,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         Line(layers, string.Format(CultureInfo.InvariantCulture, "Take into the hold: {0} pick(s) left.", state.SalvagePicks),
             LeftX, BodyTop, SmallFont, BoardInk.Detail);
         Line(layers, "SELL AT ONCE", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
-        Line(layers, "The employer takes the rest. Cash " + Money(state.Ledger.Cash), RightX, BodyTop, SmallFont, BoardInk.Detail);
+        Line(layers, "The employer takes the rest.", RightX, BodyTop, SmallFont, BoardInk.Detail);
     }
 
     private void ComposeCrew(CareerState state, BoardLayers layers)
@@ -1468,7 +1530,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         }
 
         Line(layers, "RECRUITS", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
-        Line(layers, string.Format(CultureInfo.InvariantCulture, "Wage bill {0} a week. Cash {1}", Money(state.WageBill), Money(state.Ledger.Cash)),
+        Line(layers, string.Format(CultureInfo.InvariantCulture, "Wage bill {0} a week.", Money(state.WageBill)),
             RightX, BodyTop, SmallFont, BoardInk.Detail);
         var recruits = state.Recruits.Candidates.Take(ListedRecruits).ToList();
         if (recruits.Count == 0)
@@ -1707,38 +1769,25 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         _host.Open(OriginalScreen.CareerMap);
     }
 
-    // The map, then the right page's lines. They name the mooring and the picked port's trip, or the
-    // last trip's days and fuel. The raiders' line stands for their refusal.
-    private void ComposeMap(CareerState state, BoardLayers layers)
+    // The map's sheets and pins, and the tag on the focused pin, else the picked one. The status
+    // lines stand in the Atlantic above TRAVEL. The raiders' line stands for their refusal.
+    private void ComposeMap(CareerState state, IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
     {
         var picked = _mapPick is { } pick ? CareerPorts.All[pick] : null;
-        CareerMapPage.Compose(layers, _career.Nations, state.Moored, picked, SmallFont);
-        var lines = new List<string>
+        CareerMapPage.Compose(layers, _career.Nations, state.Moored, picked);
+        int? focused = focus >= 0 && focus < rows.Count && !_host.DialogOpen ? OriginalWidgets.Indexed(rows[focus].Key, PortRowPrefix) : null;
+        if ((focused is { } at ? CareerPorts.All[at] : picked) is { } port)
         {
-            "Moored at " + state.Moored.Name,
-            string.Format(CultureInfo.InvariantCulture, "Day {0}, cash {1}", state.Day, Money(state.Ledger.Cash)),
-        };
-        if (picked != null)
-        {
-            var quote = state.TripQuote(picked.Id);
-            lines.Add(picked.Name.ToUpperInvariant());
-            if (quote.Days > 0)
-            {
-                lines.Add(string.Format(CultureInfo.InvariantCulture, "{0} day(s), fuel {1}", quote.Days, Money(quote.Fuel)));
-            }
+            CareerMapPage.Tooltip(layers, port, PortTag(state, port), SmallFont);
+        }
 
-            lines.Add(string.Format(CultureInfo.InvariantCulture, "Threat floor {0}, shipyard {1}",
-                state.Tunes.ThreatFloorOf(picked.Region), picked.Shipyard ? "yes" : "no"));
-            if (quote.Refusal != null && state.PendingDefence == null)
-            {
-                lines.Add(quote.Refusal);
-            }
-        }
-        else if (_trip is { } trip)
+        var lines = new List<string> { "Moored at " + state.Moored.Name };
+        if (_trip is { } trip)
         {
-            lines.Add(string.Format(CultureInfo.InvariantCulture, "{0} day(s) passed on the way, fuel {1}", trip.Days, Money(trip.Fuel)));
+            lines.Add(string.Format(CultureInfo.InvariantCulture, "{0} day(s) passed on the way", trip.Days));
+            lines.Add("Fuel paid " + Money(trip.Fuel));
         }
-        else
+        else if (picked == null)
         {
             lines.Add("Pick a port to see the trip");
         }
@@ -1748,9 +1797,11 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             lines.Add("Raiders are closing in!");
         }
 
+        float top = TravelY - 8f - (lines.Count * CaptionPitch);
         for (int i = 0; i < lines.Count; i++)
         {
-            Line(layers, lines[i], RightX, MapRowsTop + (i * CaptionPitch), SmallFont, i == 2 && picked != null ? BoardInk.Heading : BoardInk.Row, bold: i == 2 && picked != null);
+            layers.Lines.Add(new BoardLine(lines[i], AtlanticRight - AtlanticWidth, top + (i * CaptionPitch), AtlanticWidth, SmallFont,
+                BoardInk.Row, Justify: BoardJustify.Right, Bold: i == 0));
         }
     }
 

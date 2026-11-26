@@ -16,8 +16,9 @@ public enum BoardArtLibrary
 
     /// <summary>A file outside the extraction, <see cref="BoardArt.Name"/> being its whole path. A
     /// scrapbook capture lives in the profile's own directory, which no asset library holds. A
-    /// <c>res://</c> name is committed data, the career map's ground, read through Godot; a trailing
-    /// <c>.bin</c> is dropped before decoding.</summary>
+    /// <c>res://</c> name is committed data, the career map's sheets, read through Godot; a trailing
+    /// <c>.bin</c> is dropped before decoding. A <c>.jpg.bin</c> takes its alpha from a sibling
+    /// <c>.mask.png.bin</c> where one is committed.</summary>
     Loose,
 
     /// <summary>A movie, the install's <c>ASSETS/GRAPHICS/MPG/&lt;name&gt;</c>, named with its

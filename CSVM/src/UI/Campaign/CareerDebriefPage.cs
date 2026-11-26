@@ -183,8 +183,6 @@ public sealed class CareerDebriefPage : CareerPage
         {
             yield return "The captain is laid up; no contract until fit.";
         }
-
-        yield return string.Create(CultureInfo.InvariantCulture, $"Day {_state.Day} now.");
     }
 
     // A plane's kills and armour, the parts hit on a line of their own, then its repair quote. Each

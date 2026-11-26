@@ -899,47 +899,65 @@ hull, so the raiders' loadouts decide whether the hull is ever in danger.
 **Landed.** MAP, now the bridge's first plaque (the other plaques move down a slot, MAIN MENU to
 slot 6, still on the paper), opens `OriginalScreen.CareerMap`, appended last (only the career
 module's `Owns` lists it; the campaign's and the hangar's ranges end before the career values).
-`CareerMapPage` (`UI/Menu/Original`) draws the ground on the backdrop, A2's nations over it at 35 %
-in seven cycled tints with dark outlines, Hawaii in an inset in the mainland's lower left corner, and
-a pin per port: a red square, the moored port's larger and blue, the picked one ringed and named. The
-menu has no polygon fill, so a nation fills as one-pixel `BoardFill` rows and its edges are
-`BoardStroke`s clipped to the window, both built once per polygon set. The eight ports are rows down
-the left page under the map (the moored one reads "..., moored here"), reached by pointer, keys and
-pad like any list row; a row picks its port. The right page names the mooring, day and cash, then the
-pick's days and fuel (`CareerState.TripQuote`), "Threat floor N" (`CareerTunes.ThreatFloorOf`),
-"shipyard yes/no" and the quote's refusal. TRAVEL is live only while the quote has no refusal and
-calls the new `CareerFeature.Travel`, which saves when the zeppelin leaves. After a trip the lines say
-"N day(s) passed on the way, fuel $X" and the moored line names the arrival; while a base defence
-is pending, "Raiders are closing in!" stands in place of that refusal (B15 flies the fight; until
-then the career waits with it pending).
 
-The ground: `scripts/CropCareerMapGround.ps1 -Raster <HYP_LR_SR.tif>` reads Natural Earth's Cross
-Blended Hypso with Shaded Relief raster at 1:10m (the medium 16200 x 8100 variant, `HYP_LR_SR`, with
-its `.tfw`), crops the two windows without reprojecting, scales them with GDI+'s bicubic filter and
-writes JPEG at quality 85: `CSVM/data/career_map_mainland.jpg.bin` (2048 x 901, 265,395 bytes) and
-`career_map_hawaii.jpg.bin` (512 x 384, 6,915 bytes), with `career_map_ground.json` naming the
-source, its public-domain terms and each window. The `.bin` suffix follows `promptfont.ttf.bin`: the
-editor imports no `.jpg` there, and the export's `data/*.bin` filter packs them. The renderer reads a
-`res://` `Loose` picture through Godot and drops the `.bin` before decoding. The raster stays in
-`Z:\CSVM\tmp\naturalearth\` (git-ignored). Reruns write identical bytes, under PowerShell 7 and 5.1.
-The nations come through `CareerFeature`'s new `nations` loader (`CareerNations.Load` in the game,
-none by default), so the engine-free tests never reach Godot. `--menu=career:map` poses the page
-with Hollywood picked.
+The map page reworked at the user's request: "Can we extend and shape the map that only the table is
+visible? with a fringe outline? Buttons could be placed in the atlantic. Citys get selected by
+location instead of a list and a tooltip shows the stats for the selected city. Our cash and time is
+moving on every screen. Can we set them at the upper screen as overlay?" Later: "The agents should
+make the tooltip class generic so we can reuse it on other pages. If he finds a diegetic way to
+include it the better." and "use the tinted water version of the map." Read together with the
+earlier idea (a map on a table, under "Later" below) as follows; **the user to correct the reading**:
+1. The map lies on the table. `CareerMapPage` draws the mainland as a paper sheet that covers the
+   scrapbook's open book (the book still draws under it, so the wood round the sheet is the
+   scrapbook background's own); no book shows. The window widens to 135 W to 55 W, 15 N to 58 N,
+   its map drawn 768 x 550 at (16, 34) inside a 10 px paper margin, so a degree of longitude is three
+   quarters as long as a degree of latitude, true near 41 N. 55 W rather than 60 W leaves open
+   Atlantic wide enough for the plaques. Hawaii (179 W to 151 W, 11 N to 32 N) is a small sheet of
+   its own, 144 x 116 inside a 6 px margin, over the mainland's open Pacific in the lower left.
+2. The fringe is baked: `scripts/CropCareerMapGround.ps1 -Raster <HYP_LR_SR_W.tif>` crops Natural
+   Earth's Cross Blended Hypso with Shaded Relief and Water raster at 1:10m (the medium 16200 x 8100
+   variant, `HYP_LR_SR_W`, with its `.tfw`), scales each window to twice its authored size with GDI+'s
+   bicubic filter, tones it slightly toward aged paper (the water stays blue), lays it on a paper
+   sheet with a neatline round the map, and outlines a ragged deckle edge walked in 4-pixel steps
+   whose bite wanders by a seeded generator. Each sheet is a JPEG at quality 85 plus a mask PNG, white
+   where the paper is: `career_map_mainland.jpg.bin` (1576 x 1140, 278,608 bytes) with
+   `career_map_mainland.mask.png.bin` (19,451 bytes), and `career_map_hawaii.jpg.bin` (312 x 256,
+   9,165 bytes) with `career_map_hawaii.mask.png.bin` (2,792 bytes), 310,016 bytes in all;
+   `career_map_ground.json` names the source, its public-domain terms, each window and margin. A PNG
+   with alpha came to 2.6 MB for the mainland alone, so `ComposedBoardView` takes a committed
+   `.jpg.bin`'s alpha from its sibling `.mask.png.bin` instead. Reruns write identical bytes under
+   PowerShell 7 and 5.1. The raster stays in `Z:\CSVM\tmp\naturalearth\` (git-ignored).
+3. TRAVEL and BACK stand in the Atlantic, right-aligned at 56 W between about 27 N and 22 N, with
+   status lines above them: "Moored at ...", after a trip "N day(s) passed on the way" and "Fuel paid
+   $X", "Pick a port to see the trip" before a pick, and "Raiders are closing in!" while a base
+   defence is pending (B15 flies the fight; until then the career waits with it pending).
+4. No port list. Each pin is its port's row, its hit box a 14 px square cut at the midpoint toward
+   a closer pin (`CareerMapPage.PinBox`; Neah Bay and La Push stand 6 px apart). The pointer hovers
+   (which focuses) and clicks a pin; keys and pad walk the pins through the shell's spatial focus,
+   nearest pin in the pressed direction, and confirm picks. The focused pin wears a focus ring, the
+   picked one a black ring, the moored one is larger and blue. The tag shows on the focused pin, else
+   the picked one: the name in bold, "Region: ...", "N day(s), fuel $X" (`CareerState.TripQuote`;
+   none for the moored port), "Threat floor N, shipyard yes/no" (`CareerTunes.ThreatFloorOf`) and the
+   quote's refusal, which the raiders' line replaces while a defence is pending. TRAVEL is live only
+   while the pick's quote has no refusal and calls `CareerFeature.Travel`, which saves.
+5. The tooltip is `OriginalTooltip`, a generic piece any Original page can tie to a point: a luggage
+   tag on the scrapbook's own paper (a crop of `SB_BackGround.jpg`), with a shadow, an outline, an
+   eyelet on the end facing the point and a string from the eyelet to the point. A tag tied to a city
+   pin reads as a label on the map lying on the table, rather than a floating box.
+6. Cash and day: every career screen (roster aside, which has no gang open; bridge, contracts, hangar,
+   crew, port pages, ledger, salvage, map, plane picker and the sortie's briefing, flight check, ammo
+   and debrief boards) carries one paper tag centred over the top edge reading "Day N, week W    Cash
+   $X", an overlay drawn at the same place everywhere. The per-page copies are gone: the bridge's
+   "Day N, week W" and "Cash" lines, the map's "Day N, cash", the ammunition, market, sale and
+   zeppelin pages' "Cash", the salvage page's and the crew page's cash. The original hangar's own
+   authored cash note on the refit screens stays, and the debrief's "Day N now." line stays (that
+   page's composer, `CareerDebriefPage.cs`, was outside this rework's files).
 
-Calls made while the user was away, **provisional, user to confirm**:
-1. The projection is a plain latitude/longitude window (equirectangular): the script crops without
-   reprojecting, and the polygons and pins map linearly into the same windows. The mainland reads
-   wide (a degree of longitude is drawn as long as a degree of latitude).
-2. The windows: the mainland is 135 W to 60 W, 22 N to 55 N (five degrees further west than
-   proposed, so the Hawaii inset has open Pacific to sit on), drawn 640 x 282 across the spread from
-   y 56; the inset is 179 W to 151 W, 11 N to 32 N (all of the Kingdom of Hawaii polygon and Kapuai),
-   drawn 128 x 96 in the mainland's lower left corner.
-3. The plaque: MAP heads the bridge's plaque column, at slot -2, and the rest move down one slot.
-4. A pin's lines give days, fuel, threat floor and shipyard yes or no; the moored port's pin is
-   larger and blue, and its row says "moored here".
-5. The ground is the raster as shipped, whose oceans and lakes are white (the `HYP_LR_SR` file has
-   no water tint); the `_W` variant with tinted water is the alternative if the white reads wrong.
-
+The nations come through `CareerFeature`'s `nations` loader (`CareerNations.Load` in the game, none
+by default), so the engine-free tests never reach Godot; A2's nations draw over the sheets at 35 % in
+seven cycled tints with dark outlines, as one-pixel `BoardFill` rows and clipped `BoardStroke`s built
+once per polygon set. `--menu=career:map` poses the page with Hollywood picked and focused, its tag
+showing.
 **Verified.** <pending orchestrator run>
 
 **Original approach (kept for reference).**
