@@ -790,6 +790,13 @@ any world exists, so this keeps a strike off the sea and the briefing true to wh
 `career-land-sites` suite measures C3 with `WorldGroundProbe`, fails on drift and writes the fresh
 file to its scratch folder. A chapter the file does not list keeps every candidate.
 
+## src/Session/Career/CareerNations.cs
+The nations of the strategic map as lat/long rings, read from the committed
+`CSVM/data/career_nations.json`, and `NationAt`, which answers the nation a position lies in by
+point in polygon, or none at sea. `scripts/ConvertCareerNations.ps1` writes the file from the fan
+atlas's KMZ, which stays local. A nation is a list of rings and a point in any of them is inside;
+where two borders overlap the first nation by name wins. A missing file reads everywhere as sea.
+
 ## src/Session/Career/MissionSpec.cs
 A generated sortie as plain data, the one input the session builds a career sortie from: the
 area's centre, the flight's start and heading, the wingman seats (up to three), every enemy

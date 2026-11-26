@@ -74,7 +74,7 @@ first bind; the design doc holds the rest.
 | 30 | Where the career screens draw | **In the Original presentation, as remake-only screens on the scrapbook** like the join board, behind a CAREER door under JOIN BOARD on the main menu |
 | 31 | How a gang is named | **The player types the name**, which is also the save file's name |
 | 32 | The gang livery | **Phase 2**, picked through the hangar's paint screen; recorded in `career-mode.md` |
-| 33 | The strategic map's art, phase 3 | **An SVG traced from the public-domain nations map** on Wikimedia Commons (`File:Crimson_skies_map.png`, released by its author Zaku Two), source and release recorded in the file |
+| 33 | The strategic map's art, phase 3 | Superseded by `PLAN-career-zeppelin-travel.md`'s decision 3: the nation polygons are converted from the fan atlas's KMZ and committed in `CSVM/data/career_nations.json` |
 | 34 | The career briefing, phase 1 | **The original briefing page over the chapter's map art**, with the generated text and the targets marked; no reveal script, since a generated sortie has none |
 | 35 | The career debrief | **The original debrief spread** (title, objectives, kills, hit ratio) with the career's lines on the right page: fee, bonus, rounds and rockets used, damage per plane, the repair quote |
 | 36 | A hold short of a specialist round | **A full load or nothing**: a gun carries a specialist round only when the hold covers its whole load, else a full load of slug; a rocket kind only for a full rack. Never a partial or mixed load |

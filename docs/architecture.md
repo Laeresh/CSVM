@@ -984,6 +984,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/FlightOrders.cs`, the captain's orders to a sortie's AI wingmen: each wingman's standing order, the Teamwork delay before it obeys, the Hothead's refusal of Cover me.
 - `src/Session/Career/CareerBriefing.cs`, a campaign-style briefing written from a `MissionSpec`: job, bearing, waves, targets, objectives.
 - `src/Session/Career/CareerLandSites.cs`, the committed per-chapter list of land ground candidates that keeps a generated strike off the sea.
+- `src/Session/Career/CareerNations.cs`, the committed North American nation polygons in lat/long and which nation a position lies in, or none at sea.
 
 ### `src/Bindings/`, the input binding model
 

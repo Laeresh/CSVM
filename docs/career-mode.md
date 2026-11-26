@@ -142,12 +142,12 @@ names the event and the days, for example "SKIP TO PAYDAY (3 DAYS)".
 
 The map is a new illustrated map of the broken-up continent, drawn by the remake (not the
 original's briefing art), with ports as pins and the rivals' last known positions marked. It is
-an SVG traced from the nations map at
-<https://commons.wikimedia.org/wiki/File:Crimson_skies_map.png>, whose author (Zaku Two, English
-Wikipedia) released it into the public domain, with a grant to use it for any purpose where that
-release is not legally possible. Each nation is one SVG region with its own id, so the career can
-colour, outline and label it at runtime (standing, heat, a rival's territory). The traced file
-records that source and release in its own header. Its playable regions are the five the
+drawn from the nation polygons committed in `CSVM/data/career_nations.json`, which
+`scripts/ConvertCareerNations.ps1` converts from the "Borders & Affiliations" folder of the fan
+atlas "An Atlas of Shattered States" (`Crimson Skies Timeline.kmz`, a local file that stays out of
+the repo); the file's header names the atlas. Each nation is a named list of lat/long rings, so the
+career can colour, outline and label it at runtime (standing, heat, a rival's territory). Its
+playable regions are the five the
 original's worlds cover, each a cluster of **ports**, listed from easiest to hardest:
 
 | Region | Worlds it draws on | Character |
@@ -175,8 +175,8 @@ shown as a difficulty label on the choice, and not a richer start.
 ### Positions on the map
 
 Every pin on the map (a port, a mission, a generated world) is a latitude and longitude in data,
-not a point drawn on the SVG. The traced SVG is lined up with real coordinates once, by a few known
-points (Manhattan and Sky Haven, for example), and every pin is projected from then on. The map
+not a point drawn on the map. The nation polygons are lat/long too, so pins and borders go through
+the same projection. The map
 and its positions arrive with the zeppelin and travel (roadmap phase 3); the Legends missions take
 their pins with Legends (phase 6).
 
@@ -193,16 +193,18 @@ The Legends missions sit on these positions:
 | CM20 | Over the People's Collective, in the clouds | 41.69 N, 101.66 W |
 | CM21-24 | Manhattan | 40.77 N, 74.01 W |
 
-Kapuai, Sky Haven, Manhattan, Hollywood and the act route come from a fan timeline map (kept
-locally, never in the repo); the other positions are the user's. The Kapuai Islands are not on
-the traced nations map, so the map draws them, or their pin sits on empty water.
+Kapuai, Sky Haven, Manhattan, Hollywood and the act route come from the fan atlas's story
+placemarks, which are not committed; the other positions are the user's. The atlas puts the Kapuai
+Islands at sea, about 0.1 degree south of the Kingdom of Hawaii's polygon, so the map draws them or
+their pin sits on empty water, and a port there names its nation explicitly.
 
 ### Nations as polygons
 
-The traced map's nation regions are polygons the career reads, not only artwork. They show the
-nations on the map, and they decide who a gang deals with: a port or a mission position resolves
-to the nation polygon it lies in, and that nation is the port's employer or the mission's
-opponent.
+The nation polygons are data the career reads, not only artwork. They show the nations on the map,
+and they decide who a gang deals with: a port or a mission position resolves to the nation polygon
+it lies in (`CareerNations.NationAt`), and that nation is the port's employer or the mission's
+opponent. The file keeps the atlas's North American, Central American and Caribbean nations and the
+Kingdom of Hawaii, under the atlas's own names, each ring simplified to about 5 km.
 
 ### Travel
 
@@ -678,7 +680,7 @@ works without it.
 
 Each biome is a recipe: a terrain shape, a ground palette, vegetation sets, settlement style,
 water, weather odds and the job types and powers it favours. The list is by geography; each
-region on the strategic map is a nation of the traced map, and the biome is the one its ground
+region on the strategic map is a nation of the atlas, and the biome is the one its ground
 suggests: desert mesas for Arixo and the Navajo Territory, the Great Plains for the People's
 Collective, Lakota Territory and the Republic of Texas, river delta and bayou for French Louisiana,
 Great Lakes industry for the Industrial States of America, Appalachian ridges for the Appalachian

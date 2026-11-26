@@ -206,7 +206,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave A, the map and the zeppelin (engine-free)
 
 1. ☐ Ports and regions: eight ports, each with its own board, shelf and recruits; save version 3
-2. ☐ The nation polygons from the KMZ, and a port's nation
+2. ☑ The nation polygons from the KMZ, and a port's nation
 3. ☐ Travel: days, fuel, the moored rule, the ambush roll, the mechanic on the way
 4. ☐ The zeppelin's six modules, shipyard upgrades, upkeep, the caps and the gas cells
 5. ☐ Gunner and navigator
@@ -277,7 +277,26 @@ until its restock while the gang is elsewhere. <TODO: the rest>.
 **⚠ Traps.** No suite may write `user://Careers`. The port table's C1B, C1C and C2B rows are
 unreviewed. Kapuai's position is open ocean, off every polygon, so its nation is explicit.
 
-## A2 ☐ The nation polygons from the KMZ, and a port's nation
+## A2 ☑ The nation polygons from the KMZ, and a port's nation
+
+**Landed.** `scripts/ConvertCareerNations.ps1` (PowerShell, beside `MakeVegetationModel.ps1`, since
+`tools/` is git-ignored) reads `-Kmz <path>` and writes `CSVM/data/career_nations.json`: 38 nations
+under the KMZ's own trimmed names, listed explicitly in the script, which fails when one is missing
+or a placemark has a hole. Point-only placemarks (capitals, the Bahamas) are skipped. A nation is a
+list of rings; "Nation of Hollywood - Pacifica Warzone" stays its own nation; Kingdom of Hawaii is
+one polygon. Douglas-Peucker at 0.05 degrees gives 1,323 points in 24,766 bytes, coordinates
+written through integer milli-degrees so PowerShell 5.1 and 7 write the same bytes.
+`CareerNations` (`Session.Career`) loads it like `CareerLandSites` and answers `NationAt(lat, lon)`,
+the first nation by name where borders overlap, null at sea; `Nations` holds the rings for C21.
+Phase 1's decision 33 reads as superseded.
+
+**Verified.** 158 Career units green on the item branch, 10 of them new: Neah Bay in Pacifica,
+Hollywood and Mojave in the Nation of Hollywood, Sky Haven in the Colorado Free State, Manhattan in
+the Empire State, Honolulu in the Kingdom of Hawaii, the open Pacific and Atlantic in none, and
+Kapuai in none (its atlas position lies about 0.1 degree south of Hawaii's border, so A1 names its
+nation explicitly). Three reruns of the script hash the same.
+
+**Original approach (kept for reference).**
 
 **Goal.** A committed data file holds the North American nations as simplified lat/long polygons,
 converted from the local KMZ by a tool script, and the career resolves a position to the nation it
