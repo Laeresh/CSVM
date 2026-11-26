@@ -146,6 +146,11 @@ public class OriginalCoverageTests : IDisposable
             new[] { OriginalCareerScreen.PageBackKey, OriginalCareerScreen.BridgeBackKey }),
         new("career-market", OriginalScreen.CareerPort, Then(CareerBridge, OriginalCareerScreen.PortKey, OriginalCareerScreen.PortPageKey),
             new[] { OriginalCareerScreen.PageBackKey, OriginalCareerScreen.BridgeBackKey }),
+
+        // The map picks Hollywood and travels there.
+        new("career-map", OriginalScreen.CareerMap,
+            Then(CareerBridge, OriginalCareerScreen.MapKey, OriginalCareerScreen.PortRowPrefix + "4", OriginalCareerScreen.TravelKey),
+            new[] { OriginalCareerScreen.PageBackKey, OriginalCareerScreen.BridgeBackKey }),
         new("career-briefing", OriginalScreen.CareerBriefing, CareerSortie,
             Then(new[] { nameof(BoardButton.ReturnToCabin) }, LeaveContracts)),
         new("career-flight-check", OriginalScreen.CareerFlightCheck, Then(CareerSortie, nameof(BoardButton.GoToFlightCheck)),

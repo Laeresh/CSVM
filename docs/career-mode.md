@@ -172,7 +172,10 @@ drawn from the nation polygons committed in `CSVM/data/career_nations.json`, whi
 `scripts/ConvertCareerNations.ps1` converts from the "Borders & Affiliations" folder of the fan
 atlas "An Atlas of Shattered States" (`Crimson Skies Timeline.kmz`, a local file that stays out of
 the repo); the file's header names the atlas. Each nation is a named list of lat/long rings, so the
-career can colour, outline and label it at runtime (standing, heat, a rival's territory). Its
+career can colour, outline and label it at runtime (standing, heat, a rival's territory). The
+nations lie semi-transparent over a ground cut from Natural Earth's public-domain hypsometric
+raster by `scripts/CropCareerMapGround.ps1`, in plain latitude/longitude windows, with Hawaii in
+an inset. Its
 playable regions are the five the
 original's worlds cover, each a cluster of **ports**, listed from easiest to hardest:
 

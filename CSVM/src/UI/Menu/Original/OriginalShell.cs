@@ -179,6 +179,9 @@ public enum OriginalScreen
 
     /// <summary>The career flight check's plane picker: the gang's planes for one seat, fit ones pickable.</summary>
     CareerPlanePick,
+
+    /// <summary>The career's strategic map: the nations over the ground, the eight ports and TRAVEL.</summary>
+    CareerMap,
 }
 
 /// <summary>How a row draws and reacts.</summary>

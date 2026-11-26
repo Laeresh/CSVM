@@ -170,8 +170,8 @@ internal sealed class ProcessMenu(Node parent, LaunchAudio audio, NetFlight net,
         { Data = at.Data });
         // A career aid poses over a fresh scratch store with a fixed seed; no aid touches user://Careers.
         host.Features.Add(UI.Menu.Original.OriginalCareerScreen.IsAid(cli.MenuStartScreen)
-            ? new CareerFeature(ScratchCareers(), () => StockLoadouts.Load(), () => 1)
-            : new CareerFeature(CareerStore.UserCareers, () => StockLoadouts.Load()));
+            ? new CareerFeature(ScratchCareers(), () => StockLoadouts.Load(), () => 1, () => CareerNations.Load())
+            : new CareerFeature(CareerStore.UserCareers, () => StockLoadouts.Load(), nations: () => CareerNations.Load()));
         // The keymap editor writes through the per-player binding store, with player 1's stick rows split
         // off to the profile files. A reset takes them from the stick defaults. Injected so the
         // feature stays engine-free for a suite.

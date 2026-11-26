@@ -22,19 +22,25 @@ public sealed class CareerFeature : IMenuFeature
     private readonly Func<CareerStore> _store;
     private readonly Func<StockLoadouts?> _stock;
     private readonly Func<ulong> _newSeed;
+    private readonly Lazy<CareerNations> _nations;
 
     /// <summary>A feature over the career store <paramref name="store"/>. Starting planes take their
     /// stock guns off <paramref name="stock"/> when it answers; <paramref name="newSeed"/> draws a new
-    /// career's seed, the clock's by default.</summary>
-    public CareerFeature(Func<CareerStore> store, Func<StockLoadouts?>? stock = null, Func<ulong>? newSeed = null)
+    /// career's seed, the clock's by default. The map's nation polygons come from
+    /// <paramref name="nations"/> once the map asks, none by default.</summary>
+    public CareerFeature(Func<CareerStore> store, Func<StockLoadouts?>? stock = null, Func<ulong>? newSeed = null, Func<CareerNations>? nations = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _stock = stock ?? (() => null);
         _newSeed = newSeed ?? (() => (ulong)DateTime.UtcNow.Ticks);
+        _nations = new Lazy<CareerNations>(nations ?? (() => CareerNations.None));
     }
 
     /// <summary>The career open, or null.</summary>
     public CareerState? Current { get; private set; }
+
+    /// <summary>The strategic map's nation polygons.</summary>
+    public CareerNations Nations => _nations.Value;
 
     /// <summary>The saved careers' names, sorted.</summary>
     public IReadOnlyList<string> Careers => _store().List();
@@ -109,6 +115,24 @@ public sealed class CareerFeature : IMenuFeature
         c.AdvanceDays(1);
         return true;
     });
+
+    /// <summary>Travels to port <paramref name="portId"/>, as <see cref="CareerState.Travel"/> rules, and
+    /// saves when the zeppelin leaves. The trip, or null with no career open.</summary>
+    public Trip? Travel(string portId)
+    {
+        if (Current is not { } state)
+        {
+            return null;
+        }
+
+        var trip = state.Travel(portId);
+        if (trip.Refusal == null)
+        {
+            Save();
+        }
+
+        return trip;
+    }
 
     /// <summary>Passes the days to the next event, as <see cref="CareerState.SkipToNextEvent"/> rules.</summary>
     public void SkipToNextEvent() => Change(c => c.SkipToNextEvent());

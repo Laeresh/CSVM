@@ -55,6 +55,11 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public const string CrewPageKey = "CW_PAGE";
     public const string PickRowPrefix = "CF_PLANE_";
     public const string PickBackKey = "CF_BACK";
+    public const string MapKey = "CB_MAP";
+
+    /// <summary>A port's row on the map page, indexed in <see cref="CareerPorts.All"/>'s order.</summary>
+    public const string PortRowPrefix = "CM_PORT_";
+    public const string TravelKey = "CM_TRAVEL";
 
     /// <summary>The scrolled table's list key: the market's or the sale's, or the plane picker's.</summary>
     public const string ListKey = "CR_LIST";
@@ -129,6 +134,11 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private const float RecruitPitch = 54f;
     private const int ListedRecruits = 4;
 
+    // The map page's port rows down the left page under the map, and its lines on the right page
+    // above TRAVEL and BACK.
+    private const float MapRowsTop = 346f;
+    private const int TravelSlot = 5;
+
     private static readonly float HeadingFont = ChromeType.Size(ChromeSize.Heading);
     private static readonly float BodyFont = ChromeType.Size(ChromeSize.Body);
     private static readonly float SmallFont = ChromeType.Size(ChromeSize.Caption);
@@ -175,6 +185,10 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     // The flight check seat the plane picker seats a plane on.
     private int _pickSeat;
+
+    // The map page's picked port, an index into CareerPorts.All, and the trip TRAVEL last made.
+    private int? _mapPick;
+    private Trip? _trip;
 
     /// <summary>The career screens over <paramref name="career"/>, drawn with
     /// <paramref name="layout"/>'s paper plaque strip, calling back into <paramref name="host"/>.
@@ -254,7 +268,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     /// shows two gangs and a typed name. The other pages open the first gang: its bridge with a
     /// contract taken, its ledger past payday, its hangar a plane damaged, the last queued. Refit opens the first plane's engine list over hold parts,
     /// refit-paint its Paint tab. The debrief is a fixed strike, the crew page a hurt pilot more.
-    /// Market opens the port's market page, planepick the captain's plane picker over a full gang.</summary>
+    /// Market opens the port's market page, planepick the captain's plane picker over a full gang, map
+    /// the strategic map with Hollywood picked.</summary>
     public bool Pose(string aid)
     {
         if (!IsAid(aid))
@@ -355,6 +370,11 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 }
 
                 break;
+            case "map":
+                // Hollywood picked, so the page shows a trip's days, fuel and threat floor.
+                OpenMap();
+                _mapPick = CareerPorts.All.ToList().FindIndex(p => p.Id == "hollywood");
+                break;
             case "debrief":
                 PoseDebrief(state);
                 break;
@@ -386,7 +406,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public bool Owns(OriginalScreen screen) => screen is OriginalScreen.CareerRoster or OriginalScreen.CareerBridge
         or OriginalScreen.CareerContracts or OriginalScreen.CareerHangar or OriginalScreen.CareerLedger or OriginalScreen.CareerPort
         or OriginalScreen.CareerBriefing or OriginalScreen.CareerFlightCheck or OriginalScreen.CareerAmmo
-        or OriginalScreen.CareerDebrief or OriginalScreen.CareerSalvage or OriginalScreen.CareerCrew or OriginalScreen.CareerPlanePick;
+        or OriginalScreen.CareerDebrief or OriginalScreen.CareerSalvage or OriginalScreen.CareerCrew or OriginalScreen.CareerPlanePick
+        or OriginalScreen.CareerMap;
 
     /// <inheritdoc/>
     public void BuildRows(List<OriginalRow> rows)
@@ -417,14 +438,26 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 // The skip to the next event heads the right page, above the plaques and WAIT A DAY.
                 rows.Add(new OriginalRow(SkipKey, SkipLabel(state.NextEvent()), OriginalRowKind.ListRow, RightX, BodyTop,
                     RowWidth, RowHeight, true, 0, null));
-                rows.Add(Plaque(ContractsKey, "CONTRACTS", -2));
-                rows.Add(Plaque(HangarKey, "HANGAR", -1));
-                rows.Add(Plaque(CrewKey, "CREW", 0));
-                rows.Add(Plaque(PortKey, "PORT", 1));
-                rows.Add(Plaque(LedgerKey, "LEDGER", 2));
-                rows.Add(Plaque(WaitKey, "WAIT A DAY", 3, state.PendingDefence == null));
-                rows.Add(Plaque(ScuttleKey, "SCUTTLE", 4));
-                rows.Add(Plaque(BridgeBackKey, "MAIN MENU", 5));
+                rows.Add(Plaque(MapKey, "MAP", -2));
+                rows.Add(Plaque(ContractsKey, "CONTRACTS", -1));
+                rows.Add(Plaque(HangarKey, "HANGAR", 0));
+                rows.Add(Plaque(CrewKey, "CREW", 1));
+                rows.Add(Plaque(PortKey, "PORT", 2));
+                rows.Add(Plaque(LedgerKey, "LEDGER", 3));
+                rows.Add(Plaque(WaitKey, "WAIT A DAY", 4, state.PendingDefence == null));
+                rows.Add(Plaque(ScuttleKey, "SCUTTLE", 5));
+                rows.Add(Plaque(BridgeBackKey, "MAIN MENU", 6));
+                break;
+            case OriginalScreen.CareerMap when state != null:
+                // The ports as rows under the map, the pins standing for them; a row picks its port.
+                for (int i = 0; i < CareerPorts.All.Count; i++)
+                {
+                    var port = CareerPorts.All[i];
+                    rows.Add(ListRow(PortRowPrefix, i, port == state.Moored ? port.Name + ", moored here" : port.Name, LeftX, MapRowsTop + (i * RowHeight)));
+                }
+
+                rows.Add(Plaque(TravelKey, "TRAVEL", TravelSlot, _mapPick is { } pick && state.TripQuote(CareerPorts.All[pick].Id).Refusal == null));
+                rows.Add(Plaque(PageBackKey, "BACK", TravelSlot + 1));
                 break;
             case OriginalScreen.CareerContracts when state != null:
                 for (int i = 0; i < state.Board.Offers.Count; i++)
@@ -709,6 +742,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             return null;
         }
 
+        if (OriginalWidgets.Indexed(row.Key, PortRowPrefix) is { } port && port < CareerPorts.All.Count)
+        {
+            (_mapPick, _trip) = (port, null);
+            return null;
+        }
+
         switch (row.Key)
         {
             case StartKey:
@@ -739,6 +778,18 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 break;
             case LedgerKey:
                 _host.Open(OriginalScreen.CareerLedger);
+                break;
+            case MapKey:
+                OpenMap();
+                break;
+            case TravelKey when _mapPick is { } destination:
+                // A trip made drops the pick, so the lines show the trip in its place. A refusal
+                // changes nothing, and the pick's lines already name it.
+                if (_career.Travel(CareerPorts.All[destination].Id) is { Refusal: null } trip)
+                {
+                    (_trip, _mapPick) = (trip, null);
+                }
+
                 break;
             case PortKey:
                 (_portPage, _listTop) = (0, 0);
@@ -859,6 +910,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 break;
             case OriginalScreen.CareerCrew when state != null:
                 ComposeCrew(state, layers);
+                break;
+            case OriginalScreen.CareerMap when state != null:
+                ComposeMap(state, layers);
                 break;
             case OriginalScreen.CareerPlanePick:
                 Line(layers, _pickSeat == 0 ? "CAPTAIN'S PLANE" : string.Format(CultureInfo.InvariantCulture, "WINGMAN {0}'S PLANE", _pickSeat),
@@ -1523,6 +1577,60 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         var week = state.Ledger.Entries.Where(e => e.Day >= weekStart).ToList();
         Line(layers, "In " + Money(week.Where(e => e.Cash > 0).Sum(e => e.Cash)), RightX, BodyTop, BodyFont, BoardInk.Row);
         Line(layers, "Out " + Money(-week.Where(e => e.Cash < 0).Sum(e => e.Cash)), RightX, BodyTop + LinePitch, BodyFont, BoardInk.Row);
+    }
+
+    // The map page with no port picked and no trip to tell of.
+    private void OpenMap()
+    {
+        (_mapPick, _trip) = (null, null);
+        _host.Open(OriginalScreen.CareerMap);
+    }
+
+    // The map, then the right page's lines. They name the mooring and the picked port's trip, or the
+    // last trip's days and fuel. The raiders' line stands for their refusal.
+    private void ComposeMap(CareerState state, BoardLayers layers)
+    {
+        var picked = _mapPick is { } pick ? CareerPorts.All[pick] : null;
+        CareerMapPage.Compose(layers, _career.Nations, state.Moored, picked, SmallFont);
+        var lines = new List<string>
+        {
+            "Moored at " + state.Moored.Name,
+            string.Format(CultureInfo.InvariantCulture, "Day {0}, cash {1}", state.Day, Money(state.Ledger.Cash)),
+        };
+        if (picked != null)
+        {
+            var quote = state.TripQuote(picked.Id);
+            lines.Add(picked.Name.ToUpperInvariant());
+            if (quote.Days > 0)
+            {
+                lines.Add(string.Format(CultureInfo.InvariantCulture, "{0} day(s), fuel {1}", quote.Days, Money(quote.Fuel)));
+            }
+
+            lines.Add(string.Format(CultureInfo.InvariantCulture, "Threat floor {0}, shipyard {1}",
+                state.Tunes.ThreatFloorOf(picked.Region), picked.Shipyard ? "yes" : "no"));
+            if (quote.Refusal != null && state.PendingDefence == null)
+            {
+                lines.Add(quote.Refusal);
+            }
+        }
+        else if (_trip is { } trip)
+        {
+            lines.Add(string.Format(CultureInfo.InvariantCulture, "{0} day(s) passed on the way, fuel {1}", trip.Days, Money(trip.Fuel)));
+        }
+        else
+        {
+            lines.Add("Pick a port to see the trip");
+        }
+
+        if (state.PendingDefence != null)
+        {
+            lines.Add("Raiders are closing in!");
+        }
+
+        for (int i = 0; i < lines.Count; i++)
+        {
+            Line(layers, lines[i], RightX, MapRowsTop + (i * CaptionPitch), SmallFont, i == 2 && picked != null ? BoardInk.Heading : BoardInk.Row, bold: i == 2 && picked != null);
+        }
     }
 
     // A sortie board's row, live unless it is FLY MISSION and the picks make no order.

@@ -59,6 +59,7 @@ public class OriginalCareerTests
             (OriginalCareerScreen.CrewKey, OriginalScreen.CareerCrew),
             (OriginalCareerScreen.LedgerKey, OriginalScreen.CareerLedger),
             (OriginalCareerScreen.PortKey, OriginalScreen.CareerPort),
+            (OriginalCareerScreen.MapKey, OriginalScreen.CareerMap),
         })
         {
             Press(shell, door);
@@ -926,6 +927,117 @@ public class OriginalCareerTests
     }
 
     [Fact]
+    public void TheMap_PicksAPortToQuoteItsTrip_AndTravelSavesTheArrival()
+    {
+        var shell = Bridge(out var career);
+        Press(shell, OriginalCareerScreen.MapKey);
+        Assert.Equal(OriginalScreen.CareerMap, shell.Screen);
+        var ports = shell.Rows.Where(r => r.Key.StartsWith(OriginalCareerScreen.PortRowPrefix, StringComparison.Ordinal)).ToList();
+        Assert.Equal(CareerPorts.All.Select(p => p.Name), ports.Select(r => r.Label.Replace(", moored here", string.Empty, StringComparison.Ordinal)));
+        Assert.Equal("Kapuai Islands, moored here", ports[0].Label);
+        Assert.False(Row(shell, OriginalCareerScreen.TravelKey).Enabled);
+        Assert.Contains(MapLines(shell), l => l == "Pick a port to see the trip");
+
+        Press(shell, OriginalCareerScreen.PortRowPrefix + "0");
+        Assert.False(Row(shell, OriginalCareerScreen.TravelKey).Enabled);
+        Assert.Contains(MapLines(shell), l => l == "Already moored here");
+
+        string hollywood = OriginalCareerScreen.PortRowPrefix + PortIndex("hollywood");
+        Press(shell, hollywood);
+        var quote = career.Current!.TripQuote("hollywood");
+        Assert.Equal((6, 1200), (quote.Days, quote.Fuel));
+        Assert.True(Row(shell, OriginalCareerScreen.TravelKey).Enabled);
+        Assert.Contains(MapLines(shell), l => l == "6 day(s), fuel $1,200");
+        Assert.Contains(MapLines(shell), l => l == "Threat floor 2, shipyard yes");
+
+        Press(shell, OriginalCareerScreen.TravelKey);
+
+        Assert.Equal(OriginalScreen.CareerMap, shell.Screen);
+        Assert.Equal("hollywood", career.Current.Moored.Id);
+        Assert.Equal(6, career.Current.Day);
+        Assert.Contains(MapLines(shell), l => l == "6 day(s) passed on the way, fuel $1,200");
+        Assert.Contains(MapLines(shell), l => l == "Moored at Hollywood");
+        Assert.Equal(career.Current.PendingDefence != null, MapLines(shell).Contains("Raiders are closing in!"));
+        Assert.Equal("Hollywood, moored here", Row(shell, hollywood).Label);
+
+        // Saved: the store's copy has arrived too.
+        bool raided = career.Current.PendingDefence != null;
+        Assert.True(career.Open(career.Current.Name));
+        Assert.Equal(("hollywood", 6, raided), (career.Current!.Moored.Id, career.Current.Day, career.Current.PendingDefence != null));
+    }
+
+    [Fact]
+    public void TheMap_GreysTravelUnderAContractOrRaiders_AndNamesWhy()
+    {
+        var shell = Bridge(out var career);
+        career.Accept(career.Current!.Board.Offers[0].Id);
+        Press(shell, OriginalCareerScreen.MapKey);
+        Press(shell, OriginalCareerScreen.PortRowPrefix + PortIndex("sky-haven"));
+
+        Assert.False(Row(shell, OriginalCareerScreen.TravelKey).Enabled);
+        Assert.Contains(MapLines(shell), l => l == "Fly the contract or abandon it first");
+        Assert.Equal("Fly the contract or abandon it first", career.Travel("sky-haven")!.Value.Refusal);
+        Assert.Equal(("kapuai", 0), (career.Current.Moored.Id, career.Current.Day));
+
+        career.Abandon();
+        career.Current.PendingDefence = career.Current.Moored;
+        Assert.False(Row(shell, OriginalCareerScreen.TravelKey).Enabled);
+        Assert.Contains(MapLines(shell), l => l == "Raiders are closing in!");
+        Assert.DoesNotContain(MapLines(shell), l => l == "Fly the contract or abandon it first");
+    }
+
+    [Fact]
+    public void TheMap_DrawsTheGroundTheNationsInsideTheirWindowsAndAPinPerPort()
+    {
+        var shell = Bridge(out _, nations: true);
+        Press(shell, OriginalCareerScreen.MapKey);
+        Press(shell, OriginalCareerScreen.PortRowPrefix + PortIndex("manhattan"));
+        var board = shell.Compose();
+
+        Assert.Contains(board.Backdrop, p => p.Art.Name == CareerMapPage.MainlandArt && p.Width == CareerMapPage.Mainland.Width);
+        Assert.Contains(board.Backdrop, p => p.Art.Name == CareerMapPage.HawaiiArt && p.Height == CareerMapPage.Hawaii.Height);
+        var rows = board.Fills.Where(f => f.Height == 1f && !f.Border).ToList();
+        Assert.True(rows.Count > 1000, $"{rows.Count} nation rows");
+        Assert.NotEmpty(board.Strokes);
+        Assert.All(rows, f => Assert.True(Inside(CareerMapPage.Mainland, f.X, f.Y) || Inside(CareerMapPage.Hawaii, f.X, f.Y)));
+        Assert.All(board.Strokes, s => Assert.True(
+            (Inside(CareerMapPage.Mainland, s.X1, s.Y1) && Inside(CareerMapPage.Mainland, s.X2, s.Y2))
+            || (Inside(CareerMapPage.Hawaii, s.X1, s.Y1) && Inside(CareerMapPage.Hawaii, s.X2, s.Y2))));
+
+        // Each port's pin stands in its own window; Kapuai's is the only one in the inset.
+        foreach (var port in CareerPorts.All)
+        {
+            var window = CareerMapPage.WindowOf(port);
+            Assert.Equal(port.Id == "kapuai", window == CareerMapPage.Hawaii);
+            float x = window.ToX(port.Lon), y = window.ToY(port.Lat);
+            Assert.Contains(board.Fills, f => !f.Border && f.Height >= 6f && f.X <= x && x <= f.X + f.Width && f.Y <= y && y <= f.Y + f.Height);
+        }
+
+        Assert.Contains(board.Lines, l => l.Text == "Manhattan" && l.Bold);
+    }
+
+    [Fact]
+    public void TheMapWindows_MatchTheCommittedGroundsHeader()
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_map_ground.json")));
+        foreach (var (name, window) in new[] { ("mainland", CareerMapPage.Mainland), ("hawaii", CareerMapPage.Hawaii) })
+        {
+            var image = doc.RootElement.GetProperty("images").GetProperty(name);
+            Assert.Equal(
+                (image.GetProperty("west").GetDouble(), image.GetProperty("east").GetDouble(), image.GetProperty("south").GetDouble(), image.GetProperty("north").GetDouble()),
+                (window.West, window.East, window.South, window.North));
+            Assert.Equal(image.GetProperty("width").GetDouble() / image.GetProperty("height").GetDouble(), window.Width / window.Height, 2);
+            Assert.True(File.Exists(Path.Combine(TestData.RepoRoot, "CSVM", "data", image.GetProperty("file").GetString()!)));
+        }
+
+        // An edge crossing the mainland's west edge is cut at it; one wholly outside draws nothing.
+        var cut = CareerMapPage.Mainland.Clip(-140, 40, -130, 40)!.Value;
+        Assert.Equal(CareerMapPage.Mainland.X, cut.X1, 3);
+        Assert.Equal(CareerMapPage.Mainland.ToX(-130), cut.X2, 3);
+        Assert.Null(CareerMapPage.Mainland.Clip(-150, 40, -140, 40));
+    }
+
+    [Fact]
     public void Scuttling_AsksFirstAndDeletesTheGang()
     {
         var shell = Bridge(out var career);
@@ -953,9 +1065,9 @@ public class OriginalCareerTests
     }
 
     private static OriginalShell Bridge(
-        out CareerFeature career, bool hangar = false, Func<string, (int Width, int Height)?>? measure = null)
+        out CareerFeature career, bool hangar = false, Func<string, (int Width, int Height)?>? measure = null, bool nations = false)
     {
-        var shell = Shell(out career, hangar, measure);
+        var shell = Shell(out career, hangar, measure, nations);
         Press(shell, OriginalShell.CareerKey);
         Press(shell, OriginalCareerScreen.NameKey);
         shell.Step(new MenuCommands { Typed = "Rusty Gulls" });
@@ -989,10 +1101,11 @@ public class OriginalCareerTests
     }
 
     private static OriginalShell Shell(
-        out CareerFeature career, bool hangar = false, Func<string, (int Width, int Height)?>? measure = null)
+        out CareerFeature career, bool hangar = false, Func<string, (int Width, int Height)?>? measure = null, bool nations = false)
     {
         var store = new CareerStore(Path.Combine(TestData.TempDir(), "Careers"));
-        career = new CareerFeature(() => store, newSeed: () => 7);
+        career = new CareerFeature(() => store, newSeed: () => 7,
+            nations: nations ? () => CareerNations.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_nations.json")) : null);
         var setup = new PlayerSetupFeature();
         setup.SetRoster(OriginalPresentation.Roster(Array.Empty<CustomPlaneDef>()));
         setup.Join(new ScriptedMenuSeat());
@@ -1001,6 +1114,14 @@ public class OriginalCareerTests
     }
 
     private static OriginalRow Row(OriginalShell shell, string key) => shell.Rows.Single(r => r.Key == key);
+
+    private static string PortIndex(string id) =>
+        CareerPorts.All.ToList().FindIndex(p => p.Id == id).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private static System.Collections.Generic.List<string> MapLines(OriginalShell shell) => shell.Compose().Lines.Select(l => l.Text).ToList();
+
+    private static bool Inside(MapWindow w, float x, float y) =>
+        x >= w.X - 0.01f && x <= w.X + w.Width + 0.01f && y >= w.Y - 0.01f && y <= w.Y + w.Height + 0.01f;
 
     private static System.Collections.Generic.List<OriginalRow> TradeRows(OriginalShell shell) =>
         shell.Rows.Where(r => r.Key.StartsWith(OriginalCareerScreen.TradeRowPrefix, StringComparison.Ordinal)).ToList();

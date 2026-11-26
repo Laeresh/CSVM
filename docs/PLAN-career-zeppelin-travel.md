@@ -222,7 +222,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, the pages
 
-21. ☐ The strategic map page and TRAVEL
+21. ☑ The strategic map page and TRAVEL
 22. ☐ The zeppelin page, and the port page's broker and shipyard
 
 ### Wave D, the controls
@@ -894,7 +894,55 @@ hull, so the raiders' loadouts decide whether the hull is ever in danger.
 
 # Wave C, the pages
 
-## C21 ☐ The strategic map page and TRAVEL
+## C21 ☑ The strategic map page and TRAVEL
+
+**Landed.** MAP, now the bridge's first plaque (the other plaques move down a slot, MAIN MENU to
+slot 6, still on the paper), opens `OriginalScreen.CareerMap`, appended last (only the career
+module's `Owns` lists it; the campaign's and the hangar's ranges end before the career values).
+`CareerMapPage` (`UI/Menu/Original`) draws the ground on the backdrop, A2's nations over it at 35 %
+in seven cycled tints with dark outlines, Hawaii in an inset in the mainland's lower left corner, and
+a pin per port: a red square, the moored port's larger and blue, the picked one ringed and named. The
+menu has no polygon fill, so a nation fills as one-pixel `BoardFill` rows and its edges are
+`BoardStroke`s clipped to the window, both built once per polygon set. The eight ports are rows down
+the left page under the map (the moored one reads "..., moored here"), reached by pointer, keys and
+pad like any list row; a row picks its port. The right page names the mooring, day and cash, then the
+pick's days and fuel (`CareerState.TripQuote`), "Threat floor N" (`CareerTunes.ThreatFloorOf`),
+"shipyard yes/no" and the quote's refusal. TRAVEL is live only while the quote has no refusal and
+calls the new `CareerFeature.Travel`, which saves when the zeppelin leaves. After a trip the lines say
+"N day(s) passed on the way, fuel $X" and the moored line names the arrival; while a base defence
+is pending, "Raiders are closing in!" stands in place of that refusal (B15 flies the fight; until
+then the career waits with it pending).
+
+The ground: `scripts/CropCareerMapGround.ps1 -Raster <HYP_LR_SR.tif>` reads Natural Earth's Cross
+Blended Hypso with Shaded Relief raster at 1:10m (the medium 16200 x 8100 variant, `HYP_LR_SR`, with
+its `.tfw`), crops the two windows without reprojecting, scales them with GDI+'s bicubic filter and
+writes JPEG at quality 85: `CSVM/data/career_map_mainland.jpg.bin` (2048 x 901, 265,395 bytes) and
+`career_map_hawaii.jpg.bin` (512 x 384, 6,915 bytes), with `career_map_ground.json` naming the
+source, its public-domain terms and each window. The `.bin` suffix follows `promptfont.ttf.bin`: the
+editor imports no `.jpg` there, and the export's `data/*.bin` filter packs them. The renderer reads a
+`res://` `Loose` picture through Godot and drops the `.bin` before decoding. The raster stays in
+`Z:\CSVM\tmp\naturalearth\` (git-ignored). Reruns write identical bytes, under PowerShell 7 and 5.1.
+The nations come through `CareerFeature`'s new `nations` loader (`CareerNations.Load` in the game,
+none by default), so the engine-free tests never reach Godot. `--menu=career:map` poses the page
+with Hollywood picked.
+
+Calls made while the user was away, **provisional, user to confirm**:
+1. The projection is a plain latitude/longitude window (equirectangular): the script crops without
+   reprojecting, and the polygons and pins map linearly into the same windows. The mainland reads
+   wide (a degree of longitude is drawn as long as a degree of latitude).
+2. The windows: the mainland is 135 W to 60 W, 22 N to 55 N (five degrees further west than
+   proposed, so the Hawaii inset has open Pacific to sit on), drawn 640 x 282 across the spread from
+   y 56; the inset is 179 W to 151 W, 11 N to 32 N (all of the Kingdom of Hawaii polygon and Kapuai),
+   drawn 128 x 96 in the mainland's lower left corner.
+3. The plaque: MAP heads the bridge's plaque column, at slot -2, and the rest move down one slot.
+4. A pin's lines give days, fuel, threat floor and shipyard yes or no; the moored port's pin is
+   larger and blue, and its row says "moored here".
+5. The ground is the raster as shipped, whose oceans and lakes are white (the `HYP_LR_SR` file has
+   no water tint); the `_W` variant with tinted water is the alternative if the white reads wrong.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A MAP plaque on the bridge opens a page that draws the mainland's nations from the
 polygons, filled and outlined, with Hawaii in a corner inset, and the eight ports as pins. A pin

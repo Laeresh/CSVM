@@ -1,0 +1,7 @@
+{
+  "_about": "The career map page's ground: crops of Natural Earth's Cross Blended Hypso with Shaded Relief raster, 1:10m (HYP_LR_SR.tif, naturalearthdata.com), cut by scripts/CropCareerMapGround.ps1 as plain latitude/longitude windows with no reprojection, JPEG at quality 85. Natural Earth is public domain: no permission is needed to use, modify or distribute it. Each window is in degrees, west longitudes negative. Read by src/UI/Menu/Original/CareerMapPage.cs.",
+  "images": {
+    "mainland": { "file": "career_map_mainland.jpg.bin", "width": 2048, "height": 901, "west": -135, "east": -60, "south": 22, "north": 55 },
+    "hawaii": { "file": "career_map_hawaii.jpg.bin", "width": 512, "height": 384, "west": -179, "east": -151, "south": 11, "north": 32 }
+  }
+}
