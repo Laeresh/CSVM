@@ -124,8 +124,48 @@ public sealed class CareerTunes
     /// between salvos falls to 5 s.</summary>
     public float RocketOrderRefireShare { get; init; } = 0.25f;
 
-    /// <summary>The zeppelin's weekly upkeep. Phase 1 has no modules, so this is the base alone.</summary>
+    /// <summary>The zeppelin's weekly upkeep with every module at level 1.</summary>
     public int WeeklyUpkeep { get; init; } = 500;
+
+    /// <summary>The upkeep each module level above 1 adds a week (decision 11).</summary>
+    public int UpkeepPerModuleLevel { get; init; } = 150;
+
+    /// <summary>A shipyard upgrade's price and days, index 0 for raising a module to level 2 and 1 for level 3.</summary>
+    public IReadOnlyList<int> UpgradeCosts { get; init; } = new[] { 8000, 20000 };
+
+    public IReadOnlyList<int> UpgradeDays { get; init; } = new[] { 5, 10 };
+
+    /// <summary>The most planes the gang keeps per hangar deck level, and the most crew aboard per
+    /// crew quarters level. Index 0 is level 1 (decision 12).</summary>
+    public IReadOnlyList<int> HangarDeckCaps { get; init; } = new[] { 3, 5, 8 };
+
+    public IReadOnlyList<int> CrewQuartersCaps { get; init; } = new[] { 6, 10, 16 };
+
+    /// <summary>The machine shop's multiplier on the mechanics' daily hours per level; the yard is unaffected.</summary>
+    public IReadOnlyList<double> MachineShopFactors { get; init; } = new[] { 1.0, 1.25, 1.5 };
+
+    /// <summary>The gun deck's factor on the broadside per level, which the base defence applies.</summary>
+    public IReadOnlyList<double> GunDeckFactors { get; init; } = new[] { 1.0, 1.35, 1.7 };
+
+    /// <summary>The gas cells' factor on the hull per level, which the base defence applies.</summary>
+    public IReadOnlyList<double> GasCellsHullFactors { get; init; } = new[] { 1.0, 1.25, 1.5 };
+
+    /// <summary>The engines' factor on a trip's days, and on its fuel per day, per level.</summary>
+    public IReadOnlyList<double> EngineDaysFactors { get; init; } = new[] { 1.0, 0.85, 0.7 };
+
+    public IReadOnlyList<double> EngineFuelFactors { get; init; } = new[] { 1.0, 1.15, 1.3 };
+
+    /// <summary>The factor on a trip's days while the gas cells are wrecked: half speed (decision 17).</summary>
+    public double WreckedCellsDaysFactor { get; init; } = 2.0;
+
+    /// <summary>The shipyard's price and days to mend wrecked gas cells. The mechanic charges the
+    /// in-house share of the price when done.</summary>
+    public int GasCellsRepairCost { get; init; } = 3000;
+
+    public int GasCellsRepairDays { get; init; } = 3;
+
+    /// <summary>Work hours mending wrecked gas cells takes the mechanic, a job in the queue.</summary>
+    public int GasCellsShopHours { get; init; } = 24;
 
     /// <summary>Airframe ids of the planes a new career starts with: two stock Devastators.</summary>
     public IReadOnlyList<int> StartingAirframes { get; init; } = new[] { 5, 5 };
@@ -350,6 +390,9 @@ public sealed class CareerTunes
 
     /// <summary>Days a sortie takes, travel to the area and back included.</summary>
     public int SortieDays { get; init; } = 2;
+
+    /// <summary>A per-level row's value at module <paramref name="level"/>, clamped to the row.</summary>
+    public static T AtLevel<T>(IReadOnlyList<T> row, int level) => row[Math.Clamp(level, 1, row.Count) - 1];
 
     /// <summary>The fee band for <paramref name="threat"/>, clamped to one to five skulls.</summary>
     public (int Min, int Max) FeeBand(int threat) => FeeBands[Math.Clamp(threat, 1, FeeBands.Count) - 1];

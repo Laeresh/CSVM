@@ -95,6 +95,7 @@ public sealed class CareerStore
             WriteGuns(w, state.Hold.Guns);
             WriteEngines(w, state.Hold.Engines);
             w.WriteEndObject();
+            WriteZeppelin(w, state.Zeppelin);
             w.WriteString("port", state.Moored.Id);
             w.WriteStartObject("ports");
             foreach (var port in state.Ports)
@@ -163,6 +164,12 @@ public sealed class CareerStore
             {
                 var crew = root.GetProperty("crew");
                 state.RestoreCrew(crew.GetProperty("members").EnumerateArray().Select(ReadMember), crew.GetProperty("nextId").GetInt32(), ReadPairing(crew));
+            }
+
+            // The zeppelin is optional, read before the queue its gas cells' job joins: a file without it is all level 1.
+            if (root.TryGetProperty("zeppelin", out var zeppelin))
+            {
+                ReadZeppelin(zeppelin, state.Zeppelin);
             }
 
             // The mechanic's queue is optional: a file without it has none.
@@ -610,6 +617,60 @@ public sealed class CareerStore
             s.GetProperty("engine").GetInt32(),
             s.GetProperty("rocket").GetString() ?? string.Empty,
             s.GetProperty("rockets").GetInt32());
+    }
+
+    // Each module's level by name, then the shipyard's work and the wrecked cells, each written only when set.
+    private static void WriteZeppelin(Utf8JsonWriter w, Zeppelin zeppelin)
+    {
+        w.WriteStartObject("zeppelin");
+        w.WriteStartObject("levels");
+        foreach (var module in Enum.GetValues<ZeppelinModule>())
+        {
+            w.WriteNumber(module.ToString(), zeppelin.Level(module));
+        }
+
+        w.WriteEndObject();
+        if (zeppelin.Work is { } work)
+        {
+            w.WriteStartObject("work");
+            w.WriteString("module", work.Module.ToString());
+            w.WriteNumber("days", work.DaysLeft);
+            if (work.Repair)
+            {
+                w.WriteBoolean("repair", true);
+            }
+
+            w.WriteEndObject();
+        }
+
+        if (zeppelin.GasCellsWrecked)
+        {
+            w.WriteBoolean("cellsWrecked", true);
+        }
+
+        w.WriteEndObject();
+    }
+
+    // A module the levels omit stays at level 1.
+    private static void ReadZeppelin(JsonElement z, Zeppelin zeppelin)
+    {
+        if (z.TryGetProperty("levels", out var levels))
+        {
+            foreach (var level in levels.EnumerateObject())
+            {
+                zeppelin.SetLevel(Enum.Parse<ZeppelinModule>(level.Name), level.Value.GetInt32());
+            }
+        }
+
+        if (z.TryGetProperty("work", out var work))
+        {
+            zeppelin.Work = new YardWork(
+                Enum.Parse<ZeppelinModule>(work.GetProperty("module").GetString() ?? string.Empty),
+                Math.Max(1, work.GetProperty("days").GetInt32()),
+                work.TryGetProperty("repair", out var repair) && repair.GetBoolean());
+        }
+
+        zeppelin.GasCellsWrecked = z.TryGetProperty("cellsWrecked", out var wrecked) && wrecked.GetBoolean();
     }
 
     // One port's shelf, hired recruit slots and board, the shape a version 2 file kept at its root.

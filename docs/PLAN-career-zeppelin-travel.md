@@ -208,7 +208,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 1. ☑ Ports and regions: eight ports, each with its own board, shelf and recruits; save version 3
 2. ☑ The nation polygons from the KMZ, and a port's nation
 3. ☐ Travel: days, fuel, the moored rule, the ambush roll, the mechanic on the way
-4. ☐ The zeppelin's six modules, shipyard upgrades, upkeep, the caps and the gas cells
+4. ☑ The zeppelin's six modules, shipyard upgrades, upkeep, the caps and the gas cells
 5. ☐ Gunner and navigator
 6. ☐ The broker and the salvage mark
 
@@ -409,7 +409,53 @@ queued fix during a trip, the ambush odds over many seeds. <TODO: the rest>.
 **⚠ Traps.** The captain's injury calendar skip and a trip both advance days; one must not double
 the other. A pending ambush must survive a quit.
 
-## A4 ☐ The zeppelin's six modules, shipyard upgrades, upkeep, the caps and the gas cells
+## A4 ☑ The zeppelin's six modules, shipyard upgrades, upkeep, the caps and the gas cells
+
+**Landed.** `Zeppelin.cs` (`Session.Career`) holds the `ZeppelinModule` enum (Hangar deck, Machine
+shop, Crew quarters, Gun deck, Gas cells, Engines), each module's level 1 to 3, the shipyard's
+`YardWork` in progress (`InYard`) and `GasCellsWrecked`. `CareerState.Zeppelin` keeps it.
+`Upgrade(module)` at a shipyard port pays `UpgradeQuote` ($8,000 and 5 days to level 2, $20,000 and
+10 days to level 3) under `LedgerCategory.Fitting`, and `AdvanceDays` raises the level when the days
+pass; `UpgradeRefusal` names why not (no shipyard, the shipyard already at work, no cash, the top
+level). While `Zeppelin.InYard`, A3 refuses TRAVEL; contracts still fly. `WeeklyUpkeep` is 500 + 150
+per level above 1. `HangarDeckCap` 3 / 5 / 8 and `CrewQuartersCap` 6 / 10 / 16 (the captain counted)
+refuse `BuyAirframe`, an airframe kept from salvage and `Hire` once `HangarFull` or `QuartersFull`; a
+salvage sale, a plane sale and a save over a cap keep working. A3 reads `TravelDaysFactor` (the
+engines' factor, doubled while the cells are wrecked) and `FuelPerDayFactor`; B15 reads
+`GunDeckFactor` and `GasCellsHullFactor` and wrecks the cells through the internal `WreckGasCells`.
+`RepairGasCells` mends them at a shipyard, holding it as an upgrade does; `QueueGasCells` puts them
+in the mechanic's queue as a `ShopJob` named `CareerState.GasCellsJob`. `NextEvent` gains
+`UpgradeDone`, last on a tie. `CareerStore` writes an optional `zeppelin` field in version 3
+(`levels` by module name, optional `work` and `cellsWrecked`), so no version bump: a version 3 file
+without it, and a version 2 or 1 file, load at level 1 everywhere. Every number is a `CareerTunes`
+value. The pages change only where a cap would break them: the market's airframe rows, the salvage
+page's take row for an airframe and the crew page's HIRE rows grey out when full (SELL stays live),
+the bridge's skip names SHIPYARD DONE, and the flight check aid raises the hangar deck to seat four.
+
+Calls made while the user was away, **provisional, user to confirm**:
+1. Machine shop: multiplies the mechanics' daily hours by 1.0 / 1.25 / 1.5 (`MachineShopFactors`),
+   rounded; the yard, with no mechanic, is unaffected.
+2. Gun deck: a factor B15 applies to the broadside, 1.0 / 1.35 / 1.7 (`GunDeckFactors`); B15 decides
+   whether it multiplies the fire rate or the gun count.
+3. Gas cells: a hull factor B15 applies, 1.0 / 1.25 / 1.5 (`GasCellsHullFactors`). Wrecked cells
+   repair at a shipyard for $3,000 over 3 days (`GasCellsRepairCost`, `GasCellsRepairDays`), holding
+   the shipyard slot, or by the mechanic as a 24-hour queue job (`GasCellsShopHours`) billed at the
+   in-house share of the shipyard's price ($2,250) when done. While wrecked, a trip's days double
+   (`WreckedCellsDaysFactor` 2.0). A shipyard repair takes the cells out of the mechanic's queue.
+4. Engines: a days factor 1.0 / 0.85 / 0.7 (`EngineDaysFactors`) and a fuel-per-day factor
+   1.0 / 1.15 / 1.3 (`EngineFuelFactors`); A3 computes the trip.
+5. `NextEvent` and `SkipToNextEvent` gain `UpgradeDone` for the shipyard's work (an upgrade or the
+   cells' repair), ordered after the existing kinds on a tie.
+6. Refusals: an upgrade or a cell repair names its reason (`UpgradeRefusal`, `GasCellsRepairRefusal`)
+   for C22's page; a cap refusal shows the way the pages show others, a greyed row. The upkeep,
+   caps and costs are the tunes' `UpkeepPerModuleLevel`, `HangarDeckCaps`, `CrewQuartersCaps`,
+   `UpgradeCosts` and `UpgradeDays`. An upgrade is booked as `Fitting` and a cell repair as `Repair`,
+   since `Ledger.cs` gained no category.
+7. The crew quarters' cap counts the captain; a new career's three hands leave room for three.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The zeppelin has Hangar deck, Machine shop, Crew quarters, Gun deck, Gas cells and Engines,
 each at level 1 to 3. A shipyard port upgrades one at a time for money and days; upkeep counts the

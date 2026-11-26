@@ -973,6 +973,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/PlaneInstance.cs`, one owned plane: its hangar build, the armour each zone has lost, damaged parts, its kept rockets and the repair quote.
 - `src/Session/Career/Hold.cs`, the zeppelin's hold: gun rounds per calibre and kind, rockets per weapon id.
 - `src/Session/Career/CareerPorts.cs`, the eight ports, one per world, with their regions and positions, and `PortState`, what a career keeps of each: shelf, recruits and board.
+- `src/Session/Career/Zeppelin.cs`, the gang's zeppelin: six modules at levels 1 to 3, the shipyard's work in progress and the wrecked gas cells.
 - `src/Session/Career/PortShelf.cs`, one port's ammunition shelf: weekly-rolled specialist rounds and rockets.
 - `src/Session/Career/RecruitPool.cs`, one port's weekly recruit pool: seeded pilots and ground crew at their asking wage, hired for nothing.
 - `src/Session/Career/ContractBoard.cs`, one port's contract board: daily refill of seeded patrol and strike offers on the port's world within its region's threat floor.

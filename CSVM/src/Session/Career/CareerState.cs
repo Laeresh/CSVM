@@ -20,6 +20,9 @@ public enum CareerEventKind
 
     /// <summary>Wages, upkeep and the debt fall due, and the port restocks.</summary>
     Payday,
+
+    /// <summary>The shipyard finishes a module's upgrade or the gas cells' repair.</summary>
+    UpgradeDone,
 }
 
 /// <summary>The next event as days pass: its kind, the days to it and the plane it concerns, if any.</summary>
@@ -27,12 +30,15 @@ public readonly record struct CareerEvent(CareerEventKind Kind, int Days, string
 
 /// <summary>
 /// One career's whole state, engine-free: the calendar, the ledger, the gang's planes, the hold,
-/// the ports and the contract taken. Each port keeps its shelf, recruits and board. Every operation that passes time goes
+/// the zeppelin, the ports and the contract taken. Each port keeps its shelf, recruits and board. Every operation that passes time goes
 /// through <see cref="AdvanceDays"/>, so paydays, restocks and board refreshes cannot be skipped.
 /// Nothing in flight reads this; a sortie gets a mission spec and hands back a result.
 /// </summary>
 public sealed class CareerState
 {
+    /// <summary>The name the gas cells' repair job takes in <see cref="Shop"/>, where a plane's build name stands.</summary>
+    public const string GasCellsJob = "Gas cells";
+
     private readonly List<PlaneInstance> _planes = new();
     private readonly List<CrewMember> _crew = new();
     private readonly List<ShopJob> _shop = new();
@@ -126,9 +132,42 @@ public sealed class CareerState
     /// <summary>The mechanic's repair queue in working order (decision 26).</summary>
     public IReadOnlyList<ShopJob> Shop => _shop;
 
-    /// <summary>The work hours the fit mechanics aboard put in a day between them; 0 without one,
-    /// when only the port yard repairs (decision 25).</summary>
-    public int ShopHoursPerDay => _crew.Where(c => c.Role == CrewRole.Mechanic && c.IsFit).Sum(c => Tunes.MechanicHoursFor(c.Skill));
+    /// <summary>The fit mechanics' daily work hours summed, times the machine shop's factor. It is 0
+    /// without a mechanic, when only the port yard repairs (decision 25).</summary>
+    public int ShopHoursPerDay => (int)Math.Round(
+        _crew.Where(c => c.Role == CrewRole.Mechanic && c.IsFit).Sum(c => Tunes.MechanicHoursFor(c.Skill)) * ModuleValue(Tunes.MachineShopFactors, ZeppelinModule.MachineShop),
+        MidpointRounding.AwayFromZero);
+
+    /// <summary>The gang's zeppelin: its module levels, the shipyard's work and the gas cells' state.</summary>
+    public Zeppelin Zeppelin { get; } = new();
+
+    /// <summary>The most planes the hangar deck keeps; buying or picking an airframe past it is refused.</summary>
+    public int HangarDeckCap => ModuleValue(Tunes.HangarDeckCaps, ZeppelinModule.HangarDeck);
+
+    /// <summary>The most crew the quarters hold, the captain counted; hiring past it is refused.</summary>
+    public int CrewQuartersCap => ModuleValue(Tunes.CrewQuartersCaps, ZeppelinModule.CrewQuarters);
+
+    /// <summary>Whether the hangar deck is full. A save over the cap keeps every plane, and a sale still works.</summary>
+    public bool HangarFull => _planes.Count >= HangarDeckCap;
+
+    /// <summary>Whether the crew quarters are full. A save over the cap keeps every member.</summary>
+    public bool QuartersFull => _crew.Count >= CrewQuartersCap;
+
+    /// <summary>The weekly upkeep: the tunes' base and their share per module level above 1.</summary>
+    public int WeeklyUpkeep => Tunes.WeeklyUpkeep + (Tunes.UpkeepPerModuleLevel * Zeppelin.LevelsAboveFirst);
+
+    /// <summary>The factor on a trip's days: the engines' level, times the wrecked cells' slowdown.</summary>
+    public double TravelDaysFactor =>
+        ModuleValue(Tunes.EngineDaysFactors, ZeppelinModule.Engines) * (Zeppelin.GasCellsWrecked ? Tunes.WreckedCellsDaysFactor : 1.0);
+
+    /// <summary>The engines' factor on a trip's fuel per day.</summary>
+    public double FuelPerDayFactor => ModuleValue(Tunes.EngineFuelFactors, ZeppelinModule.Engines);
+
+    /// <summary>The gun deck's factor on the broadside; the base defence decides what it multiplies.</summary>
+    public double GunDeckFactor => ModuleValue(Tunes.GunDeckFactors, ZeppelinModule.GunDeck);
+
+    /// <summary>The gas cells' factor on the hull; the base defence decides what it multiplies.</summary>
+    public double GasCellsHullFactor => ModuleValue(Tunes.GasCellsHullFactors, ZeppelinModule.GasCells);
 
     /// <summary>A new career. <paramref name="starters"/> are the starting planes' builds, which
     /// the caller makes from <see cref="CareerTunes.StartingAirframes"/> and the stock loadouts.
@@ -194,9 +233,10 @@ public sealed class CareerState
         return def;
     }
 
-    /// <summary>Passes <paramref name="days"/> days. Each day refreshes every port's board, brings each
-    /// hurt member and each plane in the yard a day nearer done, and works the mechanic's queue. Each
-    /// payday charges wages, upkeep and the debt, then restocks every port's shelf and recruit pool.</summary>
+    /// <summary>Passes <paramref name="days"/> days. Each day refreshes every port's board and works the
+    /// mechanic's queue. It brings each hurt member, each plane in the yard and the shipyard's work a
+    /// day nearer done. Each payday charges wages, upkeep and the debt, then restocks every port's
+    /// shelf and recruit pool.</summary>
     public void AdvanceDays(int days)
     {
         for (int i = 0; i < days; i++)
@@ -220,6 +260,7 @@ public sealed class CareerState
                 plane.YardDays--;
             }
 
+            WorkShipyard();
             WorkShop();
             if (Day % CareerTunes.DaysPerWeek == 0)
             {
@@ -423,15 +464,17 @@ public sealed class CareerState
         return Unqueue(plane);
     }
 
-    /// <summary>The first thing that happens as days pass: a plane leaving the shop or the yard, the
-    /// captain fit again, or payday. Payday also restocks the port. A tie goes in that order.</summary>
+    /// <summary>The first thing that happens as days pass, a tie going in <see cref="CareerEventKind"/>'s
+    /// order. A plane or the gas cells leave the shop, or a plane the yard. The captain is fit again.
+    /// Payday also restocks the port. The shipyard's work is done.</summary>
     public CareerEvent NextEvent()
     {
         var events = new List<CareerEvent>();
-        if (_shop.Count > 0 && ShopHoursPerDay > 0 && _planes.Find(p => p.Build.Name == _shop[0].Plane) is { } front)
+        if (_shop.Count > 0 && ShopHoursPerDay > 0)
         {
-            int left = JobHours(_shop[0], front) - _shop[0].Worked;
-            events.Add(new CareerEvent(CareerEventKind.ShopDone, Math.Max(1, (left + ShopHoursPerDay - 1) / ShopHoursPerDay), front.Build.Name));
+            var front = _shop[0];
+            int left = JobHours(front, _planes.Find(p => p.Build.Name == front.Plane)) - front.Worked;
+            events.Add(new CareerEvent(CareerEventKind.ShopDone, Math.Max(1, (left + ShopHoursPerDay - 1) / ShopHoursPerDay), front.Plane));
         }
 
         events.AddRange(_planes.Where(p => p.YardDays > 0).Select(p => new CareerEvent(CareerEventKind.YardDone, p.YardDays, p.Build.Name)));
@@ -441,6 +484,11 @@ public sealed class CareerState
         }
 
         events.Add(new CareerEvent(CareerEventKind.Payday, NextPayday - Day));
+        if (Zeppelin.Work is { } work)
+        {
+            events.Add(new CareerEvent(CareerEventKind.UpgradeDone, Math.Max(1, work.DaysLeft)));
+        }
+
         return events.MinBy(e => e.Days);
     }
 
@@ -454,6 +502,67 @@ public sealed class CareerState
 
     /// <summary>The remembered state of the port with <paramref name="portId"/>, or null.</summary>
     public PortState? PortAt(string portId) => _ports.Find(p => p.Port.Id == portId);
+
+    /// <summary>The shipyard's price and days to raise <paramref name="module"/> one level (decision 11).</summary>
+    public (int Cost, int Days) UpgradeQuote(ZeppelinModule module)
+    {
+        int step = Math.Clamp(Zeppelin.Level(module), 1, Zeppelin.MaxLevel - 1) - 1;
+        return (Tunes.UpgradeCosts[step], Tunes.UpgradeDays[step]);
+    }
+
+    /// <summary>Why <see cref="Upgrade"/> refuses <paramref name="module"/>, or null when it takes it.</summary>
+    public string? UpgradeRefusal(ZeppelinModule module) =>
+        Zeppelin.Level(module) >= Zeppelin.MaxLevel ? "At its top level" : YardRefusal(UpgradeQuote(module).Cost);
+
+    /// <summary>Pays <see cref="UpgradeQuote"/> and sets the moored shipyard raising <paramref name="module"/>
+    /// a level, which applies when its days pass. The zeppelin cannot travel meanwhile; contracts still
+    /// fly. Refused, changing nothing, for any <see cref="UpgradeRefusal"/>.</summary>
+    public bool Upgrade(ZeppelinModule module)
+    {
+        if (UpgradeRefusal(module) != null)
+        {
+            return false;
+        }
+
+        var (cost, days) = UpgradeQuote(module);
+        Pay(LedgerCategory.Fitting, cost, FormattableString.Invariant($"{module} to level {Zeppelin.Level(module) + 1}"));
+        Zeppelin.Work = new YardWork(module, days);
+        return true;
+    }
+
+    /// <summary>Why <see cref="RepairGasCells"/> refuses, or null when it takes the job.</summary>
+    public string? GasCellsRepairRefusal() =>
+        !Zeppelin.GasCellsWrecked ? "The gas cells are sound" : YardRefusal(Tunes.GasCellsRepairCost);
+
+    /// <summary>Pays the shipyard to mend the wrecked gas cells over the tunes' days, taking them out of
+    /// the mechanic's queue. It holds the shipyard as an upgrade does. Refused for any <see cref="GasCellsRepairRefusal"/>.</summary>
+    public bool RepairGasCells()
+    {
+        if (GasCellsRepairRefusal() != null)
+        {
+            return false;
+        }
+
+        Pay(LedgerCategory.Repair, Tunes.GasCellsRepairCost, GasCellsJob);
+        _shop.RemoveAll(j => j.Plane == GasCellsJob);
+        Zeppelin.Work = new YardWork(ZeppelinModule.GasCells, Tunes.GasCellsRepairDays, Repair: true);
+        return true;
+    }
+
+    /// <summary>Puts the wrecked gas cells at the end of the mechanic's queue as a <see cref="GasCellsJob"/>
+    /// of the tunes' hours, billed at the in-house share when done. Refused with the cells sound, no
+    /// fit mechanic, the job already queued, or the shipyard mending them.</summary>
+    public bool QueueGasCells()
+    {
+        if (!Zeppelin.GasCellsWrecked || ShopHoursPerDay == 0 || _shop.Any(j => j.Plane == GasCellsJob) || Zeppelin.Work is { Repair: true })
+        {
+            return false;
+        }
+
+        // ponytail: a plane renamed to exactly GasCellsJob would share the job's key; give ShopJob a kind if that matters.
+        _shop.Add(new ShopJob(GasCellsJob, 0, Tunes.GasCellsShopHours, Repair: false));
+        return true;
+    }
 
     /// <summary>Takes offer <paramref name="id"/> off the moored board as the active contract. Refused
     /// while another contract is active.</summary>
@@ -486,7 +595,8 @@ public sealed class CareerState
     }
 
     /// <summary>Takes the member with <paramref name="id"/> off the crew. The captain never leaves. The
-    /// last mechanic's leaving empties the repair queue: its planes leave the shop with the fixes done.</summary>
+    /// last mechanic's leaving empties the repair queue: its planes leave the shop with the fixes done,
+    /// and the gas cells' job is dropped.</summary>
     public bool Dismiss(int id)
     {
         if (_crew.RemoveAll(c => c.Id == id && c.Role != CrewRole.Captain) == 0)
@@ -500,15 +610,18 @@ public sealed class CareerState
             {
                 Unqueue(plane);
             }
+
+            _shop.Clear();
         }
 
         return true;
     }
 
     /// <summary>Hires <paramref name="candidate"/>, one of <see cref="Recruits"/>' candidates, at
-    /// once and for nothing; the wage runs from the next payday. Null when it is not on offer.</summary>
+    /// once and for nothing; the wage runs from the next payday. Null when it is not on offer or the
+    /// quarters are full.</summary>
     public CrewMember? Hire(CrewMember candidate) =>
-        candidate != null && Recruits.Take(candidate) ? Enlist(candidate) : null;
+        candidate != null && !QuartersFull && Recruits.Take(candidate) ? Enlist(candidate) : null;
 
     /// <summary>What the gang pays for something the catalogue prices at <paramref name="catalogue"/>,
     /// less the best fit quartermaster's cut by skill. Every price at the port's shelf and market goes
@@ -554,11 +667,11 @@ public sealed class CareerState
 
     /// <summary>Buys a bare <paramref name="airframe"/> off the market into the gang's planes, named
     /// <paramref name="type"/> and the lowest number no plane carries. Null when refused as
-    /// <see cref="BuyRounds"/> is.</summary>
+    /// <see cref="BuyRounds"/> is, or with the hangar deck full.</summary>
     public PlaneInstance? BuyAirframe(int airframe, string type)
     {
         string name = FreeName(type);
-        if (Shelf.AirframesOf(airframe) == 0 || !Pay(LedgerCategory.Market, BuyPrice(HangarEconomy.Airframes[airframe].Cost), name))
+        if (HangarFull || Shelf.AirframesOf(airframe) == 0 || !Pay(LedgerCategory.Market, BuyPrice(HangarEconomy.Airframes[airframe].Cost), name))
         {
             return null;
         }
@@ -874,7 +987,7 @@ public sealed class CareerState
     /// sold at once when <paramref name="sell"/>. A picked airframe joins bare, named <paramref name="type"/>
     /// and the lowest free number, in the enemy's shipped skins (<see cref="PlaneInstance.ShippedSkins"/>).
     /// The last pick, or the pool's last item, ends the salvage and the employer takes what is left.
-    /// Refused with no pick left or no such item.</summary>
+    /// Refused with no pick left or no such item, and an airframe kept with the hangar deck full.</summary>
     public bool PickSalvage(int index, bool sell, string type = "Plane")
     {
         if (SalvagePicks <= 0 || index < 0 || index >= _salvage.Count)
@@ -883,6 +996,11 @@ public sealed class CareerState
         }
 
         var item = _salvage[index];
+        if (!sell && item.Kind == SalvageKind.Airframe && HangarFull)
+        {
+            return false;
+        }
+
         if (sell)
         {
             Ledger.Earn(Day, LedgerCategory.Sale, SalvageSalePrice(item), FormattableString.Invariant($"salvage: {item.Count} x {item.Kind}"));
@@ -1083,8 +1201,15 @@ public sealed class CareerState
                 _shop.Add(job);
                 plane.InShop = true;
             }
+            else if (job.Plane == GasCellsJob && Zeppelin.GasCellsWrecked && !_shop.Contains(job))
+            {
+                _shop.Add(job);
+            }
         }
     }
+
+    /// <summary>Wrecks the gas cells, which slows travel until repaired; the base defence's seam.</summary>
+    internal void WreckGasCells() => Zeppelin.GasCellsWrecked = true;
 
     /// <summary>Restores a saved salvage pool and its picks exactly; the store's seam.</summary>
     internal void RestoreSalvage(IEnumerable<SalvageItem> pool, int picks)
@@ -1300,10 +1425,43 @@ public sealed class CareerState
     private string FreeName(string type) => Enumerable.Range(1, _planes.Count + 1)
         .Select(n => FormattableString.Invariant($"{type} {n}")).First(n => _planes.All(p => p.Build.Name != n));
 
+    private T ModuleValue<T>(IReadOnlyList<T> row, ZeppelinModule module) => CareerTunes.AtLevel(row, Zeppelin.Level(module));
+
+    // The shipyard takes one job at a time, only at a shipyard port, and only one cash covers.
+    private string? YardRefusal(int cost) =>
+        !Moored.Shipyard ? "No shipyard at this port"
+        : Zeppelin.InYard ? "The shipyard is already at work"
+        : !Ledger.CanAfford(cost) ? "Not enough cash"
+        : null;
+
+    // One day of the shipyard's work; on its last the level rises or the cells are mended.
+    private void WorkShipyard()
+    {
+        if (Zeppelin.Work is not { } work)
+        {
+            return;
+        }
+
+        Zeppelin.Work = work.DaysLeft > 1 ? work with { DaysLeft = work.DaysLeft - 1 } : null;
+        if (Zeppelin.Work != null)
+        {
+            return;
+        }
+
+        if (work.Repair)
+        {
+            Zeppelin.GasCellsWrecked = false;
+        }
+        else
+        {
+            Zeppelin.SetLevel(work.Module, Zeppelin.Level(work.Module) + 1);
+        }
+    }
+
     private void Payday()
     {
         Ledger.Charge(Day, LedgerCategory.Wages, WageBill);
-        Ledger.Charge(Day, LedgerCategory.Upkeep, Tunes.WeeklyUpkeep);
+        Ledger.Charge(Day, LedgerCategory.Upkeep, WeeklyUpkeep);
         Ledger.ServiceDebt(Day, Tunes);
         foreach (var port in _ports)
         {
@@ -1363,12 +1521,17 @@ public sealed class CareerState
             var job = _shop[0];
             var plane = _planes.Find(p => p.Build.Name == job.Plane);
             var fixes = JobFixes(job, plane);
-            if (fixes.Count == 0 && (job.Refit == 0 || plane == null))
+            if (fixes.Count == 0 && (job.Refit == 0 || (plane == null && job.Plane != GasCellsJob)))
             {
                 _shop.RemoveAt(0);
                 if (plane != null)
                 {
                     plane.InShop = false;
+                }
+                else if (job.Plane == GasCellsJob && job.Refit == 0)
+                {
+                    Zeppelin.GasCellsWrecked = false;
+                    Ledger.Charge(Day, LedgerCategory.Repair, (int)Math.Round(Tunes.GasCellsRepairCost * Tunes.InHouseRepairShare, MidpointRounding.AwayFromZero), GasCellsJob);
                 }
 
                 continue;

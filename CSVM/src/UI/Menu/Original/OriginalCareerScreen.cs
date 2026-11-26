@@ -510,7 +510,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 for (int i = 0; i < Math.Min(state.Salvage.Count, ListedSalvage); i++)
                 {
                     float y = BodyTop + LinePitch + (i * RowHeight);
-                    rows.Add(ListRow(SalvageTakePrefix, i, SalvageName(state.Salvage[i]), LeftX, y));
+                    rows.Add(ListRow(SalvageTakePrefix, i, SalvageName(state.Salvage[i]), LeftX, y,
+                        state.Salvage[i].Kind != SalvageKind.Airframe || !state.HangarFull));
                     rows.Add(ListRow(SalvageSellPrefix, i, Money(state.SalvageSalePrice(state.Salvage[i])), RightX, y));
                 }
 
@@ -539,7 +540,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
                 for (int i = 0; i < Math.Min(state.Recruits.Candidates.Count, ListedRecruits); i++)
                 {
-                    rows.Add(ListRow(HireRowPrefix, i, "HIRE", RightX, RecruitTop + (i * RecruitPitch)) with { Width = HireWidth });
+                    rows.Add(ListRow(HireRowPrefix, i, "HIRE", RightX, RecruitTop + (i * RecruitPitch), !state.QuartersFull) with { Width = HireWidth });
                 }
 
                 if (crewPages > 1)
@@ -893,10 +894,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     }
 
     /// <summary>The flight check aid's gang grown to every seat. Shelf airframes are bought on the
-    /// aid's own credit and fitted with a hold engine. Each plane past the captain's gets a rolled pilot.</summary>
+    /// aid's own credit and fitted with a hold engine, on a hangar deck raised to fit them. Each plane
+    /// past the captain's gets a rolled pilot.</summary>
     internal static void FillSeats(CareerState state)
     {
         ArgumentNullException.ThrowIfNull(state);
+        state.Zeppelin.SetLevel(ZeppelinModule.HangarDeck, Zeppelin.MaxLevel);
         while (state.Planes.Count < SortieOrder.MaxSeats && state.Shelf.Airframes.FirstOrDefault() is { Value: > 0 } offer)
         {
             state.Ledger.Earn(state.Day, LedgerCategory.Sale, HangarEconomy.Airframes[offer.Key].Cost, "aid");
@@ -992,6 +995,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             CareerEventKind.ShopDone => next.Plane.ToUpperInvariant() + " OUT OF SHOP",
             CareerEventKind.YardDone => next.Plane.ToUpperInvariant() + " OUT OF YARD",
             CareerEventKind.CaptainFit => "CAPTAIN FIT",
+            CareerEventKind.UpgradeDone => "SHIPYARD DONE",
             _ => "PAYDAY",
         };
         return string.Format(CultureInfo.InvariantCulture, "SKIP TO {0} ({1} DAY{2})", what, next.Days, next.Days == 1 ? string.Empty : "S");
@@ -1400,7 +1404,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             foreach (var (airframe, n) in state.Shelf.Airframes)
             {
                 int price = state.BuyPrice(HangarEconomy.Airframes[airframe].Cost);
-                lines.Add((Cells(n, _career.AirframeLabel(airframe) + " airframe", price), price <= state.Ledger.Cash, () => _career.BuyAirframe(airframe)));
+                lines.Add((Cells(n, _career.AirframeLabel(airframe) + " airframe", price), price <= state.Ledger.Cash && !state.HangarFull, () => _career.BuyAirframe(airframe)));
             }
 
             foreach (var (calibre, n) in state.Shelf.Guns)
