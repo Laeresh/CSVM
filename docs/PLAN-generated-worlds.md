@@ -1,0 +1,360 @@
+# Generated worlds, seam tiles to career missions
+
+**ACTIVE PLAN** (written 2026-11-27). It sits in `docs/` on the `genworld` branch, which by this
+repo's convention makes it a live plan there; when the plan moves onto the career branch, that
+branch's PROJECT_CONTEXT.md "Current status" names it. When every item lands, the closing commit
+deletes this file, records the completion in its message, and clears the "Current status" pointer;
+any live prose linking this file by path is unlinked in the same commit.
+
+This plan takes the generated desert from a CLI prototype to a world the career's generated missions
+fly in. The prototype is built and judged: `--stage=generated:desert,<seed>` swaps C2's ground for
+pre-built 1 km seam tiles (`desert_tiles.py`, `SeamTiles`, `TileSolver`, `GeneratedWorld`), with
+world-scale tone, bare patches and a swell over them. The user's verdicts: "could work for various
+mission types", "flat areas for bases", and after the tile rework "overall it looks good". The plan
+runs on `genworld`, takes the career branch's patrol and strike in by a merge, and moves onto the
+career branch when it is done.
+
+Out of scope: a second biome (the user left it out), multiplayer for generated worlds (the direction
+is recorded in Decisions, the build waits for the career's own multiplayer), and endless streaming
+past 32 x 32 cells. No `backlog` issues are drawn.
+
+## Milestone goal
+
+- A patrol or a strike from the career's generator flies over a generated desert, reached by
+  `--career-seed=` with `--stage=generated:desert`, and later from the port's board.
+- The solver places tiles of any cell shape and tiles a mission pins first, such as a flat base.
+- Coasts step down to C2's sea at y = 0 or end in cliffs, and the sea repeats past the map edge.
+- Tiles carry objects (chapter nodes by name or our own models) and AI path pieces that join across
+  seams into patrol routes and roads.
+- Each tile has a top-down image, rendered by the game and cached, and the briefing map is built
+  from them.
+- The ground gains normal maps, stones and denser clutter under the density noise.
+- A mission saves its solved grid by tile name and rotation.
+
+**The desert is the only biome.** A second tile set waits until this one carries missions; the tool
+and solver are kept biome-neutral, but no second set is built to prove it.
+
+## Decisions (2026-11-26 and 2026-11-27)
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Cell size | **1 km cells**, the partition cell and chunk; a tile spans one or more |
+| 2 | World size and when it is solved | **Fixed per mission, solved at mission generation and saved with it**, up to 32 x 32 cells, all built at flight start |
+| 3 | Where tiles come from | **Our generator, offline**, writing data files the game reads |
+| 4 | What a seam is | **A fixed, directed edge profile**: height and ground along the edge plus any crossing feature; the same name meets exactly |
+| 5 | Rotation | **90 degree steps**; seams read in the edge's walk, so a neighbour reads the reverse |
+| 6 | Multi-cell tile shapes | **Any cell shape**, so a river can be one shaped tile |
+| 7 | The world's edge | **The outer 2 cells repeat**: a strip's outer seam matches its inner one (`[A-B][B-A]`, water `A-A`), and `MapEdgeExtender` repeats the block as it does C2's |
+| 8 | How a mission gets its ground | **Pinned tiles first, the solver fills around**; a failed pin layout moves the pins |
+| 9 | Guaranteed solve | **Every corner-consistent set of four seams has a tile**, replacing the base-seam rule: transition tiles alone cannot fill a cell with mixed neighbours. The restart stays for multi-cell sets |
+| 10 | Biomes per world | **One biome per world, a shared sea** |
+| 11 | Loading | **Build every cell at flight start**, capped at 32 x 32 until a mission needs more |
+| 12 | Objects | **Both**: chapter nodes by reference first, our own models replace or add to them |
+| 13 | Tile data | **Height and ground grids** for basic tiles; **finished meshes** for modelled tiles |
+| 14 | Map images | **The game renders each tile top-down and caches it** in user data; a stylised offline map is explored too |
+| 15 | AI paths | **Tiles carry path pieces** ending at fixed seam points |
+| 16 | Look of the relief | **Mixed**: seams may carry mesas but never straight cliffs; basin tiles carry features inside |
+| 17 | Ground variety, first step | **Large-scale tone and density variation**, then normal maps and stones (both in this plan) |
+| 18 | Where the work lands | **On `genworld` until the plan is done, then onto the career branch**; the career branch is merged in now for patrol and strike |
+| 19 | Order | **Missions on the desert first**, then the world pieces |
+| 20 | Coasts | **A coastal plain stepping down to the sea, and cliff coasts too**, as C2 has |
+| 21 | Saves against tile changes | **The save names tiles and rotations**; a reshaped tile shows its new form, a missing one is solved again from the seed |
+| 22 | Multiplayer | **The host will send the grid and a tile-set hash**, a mismatch refused at join; **not built in this plan** |
+| 23 | Extra scope | **Normal maps, stones and denser clutter, the stylised offline map**; no second biome |
+| 24 | How the first missions are reached | **CLI first** (`--career-seed=` with `--stage=generated:desert`), the board last |
+
+## Ground rules
+
+- **Original-game data drives everything.** Read the reader/compiled JSON before writing a handler;
+  never guess a value. Inventing content is the mistake this project makes most often.
+- **Evidence is a lead to verify, not a finding to implement.** Confirm every claim against the
+  data/code before building on it; **a correct disproof that lands no code is a success here**, not a
+  failure. Mark each item's Evidence with its confidence (traced-to-code / direction-sound-magnitude-
+  TUNE / lead-only).
+- **`PROJECT_CONTEXT.md` + the module's entry in `docs/architecture/<Namespace>.md` (plus its index
+  bullet in `docs/architecture.md`) / `docs/formats/` are updated in the same turn** as each landed
+  item; a landed item gets its record in the landing commit's message and its issue is **closed**. New decodes land with their `docs/formats/` page.
+- **Read `docs/verification.md` before measuring anything**, the instruments here mislead; cite the
+  rule that bites per item.
+- **Verify against a full 8-chapter `--freecam --chapter=<X>` regression** (zero errors, same
+  mesh/node counts unless the change is meant to add coverage) plus a targeted capture at the
+  location the report came from.
+- **Read the module's entry in `docs/architecture/<Namespace>.md` (found through the index in
+  `docs/architecture.md`) before modifying it,** then the comments on the members you touch; dead
+  ends are in the landing commits (`git log --grep=<ID>`), so search those before re-chasing one.
+
+## Checklist
+
+Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Keep this in sync as items land.**
+
+### Wave A, missions on the desert
+
+1. ☐ Merge the career branch into `genworld`
+2. ☐ Patrol and strike fly over the generated desert (`--career-seed=` with `--stage=generated:desert`)
+
+### Wave B, world pieces
+
+3. ☐ Multi-cell tiles of any shape, and pinned tiles
+4. ☐ Coasts and the shared sea
+5. ☐ Objects in tiles
+6. ☐ AI path pieces joined across seams
+
+### Wave C, look
+
+7. ☐ Normal maps for the desert's textures
+8. ☐ Stones and denser clutter under the density noise
+9. ☐ Tile map images and the briefing map
+10. ☐ A stylised offline map (exploration)
+
+### Wave D, career
+
+11. ☐ A mission saves its solved grid
+12. ☐ The board offers desert contracts, and the work moves onto the career branch
+
+## Dependency and parallelism notes
+
+A1 blocks A2 and every career-facing item (A2, B5's prefabs, B6, C9, D11, D12). A2 comes before B3,
+whose pinned base tile is what a strike asks for. B3 before B4 (a coast may span cells) and before B6
+(a river is a multi-cell tile carrying a path piece). B6 replaces A2's simple patrol lanes. C7, C8
+and C10 depend on nothing in Waves A and B and can run beside them; C9 needs B5, so its images show
+the objects. D11 needs B3 (pins are part of what is saved); D12 is last. File contention:
+`GeneratedWorld.cs` is touched by A2, B3, B4, B5, C7 and C8, and `desert_tiles.py` and `desert.json`
+by B3, B4, B5 and B6, so none of those run in parallel worktrees. One test battery at a time across
+the machine; the career session runs batteries too.
+
+---
+
+# Wave A, missions on the desert
+
+## A1 ☐ Merge the career branch into `genworld`
+
+**Goal.** `genworld` carries the career branch's work, so the career's `MissionSpec`,
+`MissionGenerator`, `GroundPlacer`, `WorldGroundProbe` and `--career-seed=` are available.
+
+**Evidence (confidence: lead-only).** The user's instruction: "You can merge career in to get the two
+procedural generated mission types". At writing, the career branch (`ccr-8016035e-a2d0lf`) was 81
+commits ahead of `genworld`'s base and `genworld` 45 ahead of it.
+
+**Approach.** `git merge ccr-8016035e-a2d0lf` in the `genworld` worktree. Resolve conflicts in
+`GameSession.cs`, `SessionSpec.cs` and the architecture docs, which both branches edit. Never touch the
+career worktrees or commit onto the career branch.
+
+**Model recommendation.** <TODO: tier>
+
+**Verify.** The generated world's tests and the career's tests pass after the merge:
+`dotnet test --filter "FullyQualifiedName~TileSolverTests|FullyQualifiedName~GeneratedWorldTests|FullyQualifiedName~MissionGeneratorTests"`.
+<TODO: the full battery, run only when no other battery is active>
+
+**⚠ Traps.** The career session keeps committing; merge from its branch, never from its worktree.
+
+## A2 ☐ Patrol and strike fly over the generated desert
+
+**Goal.** `--career-seed=<n>` together with `--stage=generated:desert,<seed>` builds and flies a
+patrol or a strike over the generated desert, the way the career's B14 does on C3.
+
+**Evidence (confidence: lead-only).** From the career plan's prose (`docs/PLAN-career-loop.md` on the
+career branch, items B12 to B14): the generator draws from a site catalogue, AI net routes for a
+patrol and ground candidates for a strike. `GroundPlacer` puts targets on land under an 8 degree slope,
+searching outward in 50 m rings, through `IGroundProbe`. The prefabs are copies of C3 models
+(`unit*`, `aagun*`), and strikes place supply dumps. None of this has been read in code this session.
+
+**Approach.** Build the site catalogue from the solved world: strike candidates from flat basin
+quads (the tiles' ground and heights), patrol routes as simple flight lanes over the grid until B6
+brings path pieces. Point `WorldGroundProbe` at the generated ground. <TODO: how the catalogue is
+built per chapter on the career branch, and where a generated one plugs in> <TODO: which prefabs a
+strike copies when the world borrows C2, not C3>
+
+**Model recommendation.** <TODO: tier>
+
+**Verify.** Probe captures of a strike's targets and flak standing on generated ground, and of a
+patrol's first wave on its lane; then the user flies one of each at the controls.
+<TODO: the engine suite that pins it, after CareerSuites>
+
+**⚠ Traps.** The generated stage keeps C2's mesh-less markers (spawns, AI paths, danger zones) at
+C2's positions, and IA1's AI still flies C2's paths over the new ground; decide what a career
+mission keeps of them. <TODO: settle against the code>
+
+# Wave B, world pieces
+
+## B3 ☐ Multi-cell tiles of any shape, and pinned tiles
+
+**Goal.** The tile set holds tiles whose footprint is any shape of cells, and a mission can pin tiles
+(a flat base, later a city) before the solver fills the rest.
+
+**Evidence (confidence: lead-only).** Decisions 6, 8 and 9. `TileSolver` today places 1 x 1 tiles
+only, with a restart on a dead end (`CSVM/src/Mech3/TileSolver.cs`).
+
+**Approach.** A footprint is a set of cells with a seam per outer unit edge; a placement covers all
+its cells at once and constrains every outer edge. Pins are placed before the first collapse. When
+a pin layout does not solve, move the pins and try again. The offline tool writes a flat base tile
+first, the one A2's strike pins. <TODO: the footprint format in the tile file and the tool>
+
+**Model recommendation.** <TODO: tier>
+
+**Verify.** Unit tests: a pinned tile stays where pinned, multi-cell footprints meet their neighbours
+on every outer edge, and an unsolvable pin layout moves its pins. A probe render of a pinned base.
+
+**⚠ Traps.** The corner rule (decision 9) guarantees a solve only for 1 x 1 tiles; multi-cell tiles
+can dead-end, so the restart is needed here.
+
+## B4 ☐ Coasts and the shared sea
+
+**Goal.** Land meets C2's sea at y = 0 through coast tiles: a coastal plain stepping down from the
+basin, or a cliff where a mesa meets the sea. An open-sea tile fills the water, and the edge
+continuation repeats it.
+
+**Evidence (confidence: lead-only).** Decisions 7, 10 and 20. The basin sits at about 120 m
+(`desert_tiles.py`, `BASIN`). Probe logs of the generated stage report "ocean: no sea-level base
+sheet, not built".
+
+**Approach.** Add a sea corner class (`S`) to the seams and a complete set of coast tiles over the
+corners, so the corner rule still holds; a mesa corner beside a sea corner gives a cliff coast. Build
+the sea sheet the ocean expects in a generated world. <TODO: what the ocean needs to build its sheet>
+
+**Model recommendation.** <TODO: tier>
+
+**Verify.** `EveryCornerPatternHasATile` extended to the sea class; a probe render of both coast kinds;
+the user's judgement at the controls.
+
+**⚠ Traps.** A coast that spans a cell may belong to B3's multi-cell tiles; keep the first coasts 1 x 1.
+
+## B5 ☐ Objects in tiles
+
+**Goal.** Tiles place buildings and other objects: chapter nodes copied by name from the player's
+data, or our own models.
+
+**Evidence (confidence: lead-only).** Decision 12. The career plan's B13 records the user's long-run
+direction of a remake-owned set of placeable models that is not chapter-specific, with prefab ids as
+the seam.
+
+**Approach.** A tile lists placements (node or model id, position, heading); the loader copies chapter
+nodes from the decode, the way strikes copy prefabs. <TODO: how a missing chapter node is reported
+without reading game data in tests>
+
+**Model recommendation.** <TODO: tier>
+
+**Verify.** <TODO>
+
+**⚠ Traps.** Nothing from the game's files goes into the repo: a tile stores names, never geometry
+taken from the game.
+
+## B6 ☐ AI path pieces joined across seams
+
+**Goal.** Tiles carry AI path pieces (flight lanes, roads, river courses) ending at fixed points on
+their seams, and the solved grid joins them into a network that patrols and ground vehicles use.
+
+**Evidence (confidence: lead-only).** Decision 15.
+
+**Approach.** Each seam name fixes where a path crosses it, so pieces meet across seams. The joined
+network replaces A2's simple lanes as the patrol catalogue. <TODO: the AI net format the generator
+and AI read>
+
+**Model recommendation.** <TODO: tier>
+
+**Verify.** <TODO>
+
+**⚠ Traps.** <TODO>
+
+# Wave C, look
+
+## C7 ☐ Normal maps for the desert's textures
+
+**Goal.** The desert's sand, scrub and rock show relief close up.
+
+**Evidence (confidence: lead-only).** No `.gdshader` or source file under `CSVM/` mentions a normal map,
+so the world's ground shader takes none today (a grep in this session).
+
+**Approach.** Generate a normal map beside each texture from the same noise in
+`desert_ground.py`, and add a ground-shader path for the generated materials. <TODO: where world
+materials are built, and how one material gains a normal map>
+
+**Model recommendation.** <TODO: tier>
+
+**Verify.** Low-level probe renders with and without; the user's judgement at the controls.
+
+**⚠ Traps.** Expect little effect from a few hundred metres up; it is a low-flight improvement.
+
+## C8 ☐ Stones and denser clutter under the density noise
+
+**Goal.** Busy and bare areas show near the ground: our own rock models and denser scrub, scattered
+where the density noise is high.
+
+**Evidence (confidence: lead-only).** The `_bare` patches strip clutter and Rich plants, but C2's
+scrub clutter is sparse, so the contrast barely shows in a low render (this session).
+
+**Approach.** <TODO: our rock models (the vegetation_models pipeline is the precedent) and how they
+are scattered>
+
+**Model recommendation.** <TODO: tier>
+
+**Verify.** <TODO>
+
+**⚠ Traps.** <TODO>
+
+## C9 ☐ Tile map images and the briefing map
+
+**Goal.** Each tile has a top-down image, rendered by the game with the player's data on first use
+and cached in user data, and the mission's briefing map is assembled from them, turned per placement.
+
+**Evidence (confidence: lead-only).** Decision 14.
+
+**Approach.** <TODO: the render path, the cache key (tile, HD state), and where the career briefing
+draws its map>
+
+**Model recommendation.** <TODO: tier>
+
+**Verify.** <TODO>
+
+**⚠ Traps.** A shipped image of a tile with chapter buildings or textures in it would carry the game's
+pixels into the repo; render on the player's machine only.
+
+## C10 ☐ A stylised offline map (exploration)
+
+**Goal.** Try a paper-map look drawn by the offline tool (ground colours from our textures, buildings
+as outlines), for the user to compare with C9's render.
+
+**Evidence (confidence: lead-only).** Decision 14.
+
+**Approach.** <TODO>
+
+**Model recommendation.** <TODO: tier>
+
+**Verify.** The user's choice between the two looks.
+
+**⚠ Traps.** <TODO>
+
+# Wave D, career
+
+## D11 ☐ A mission saves its solved grid
+
+**Goal.** A generated mission stores its grid (tile name and rotation per cell, and its pins), and
+loading it rebuilds the same world.
+
+**Evidence (confidence: lead-only).** Decisions 2 and 21.
+
+**Approach.** The grid goes into the mission's saved data; a reshaped tile shows its new form, and a
+cell naming a tile that no longer exists is solved again from the mission's seed. <TODO: where
+`CareerStore` keeps a contract's mission>
+
+**Model recommendation.** <TODO: tier>
+
+**Verify.** Unit tests: a save round-trips the grid, and a missing tile is solved again to a matching
+fill.
+
+**⚠ Traps.** <TODO>
+
+## D12 ☐ The board offers desert contracts, and the work moves onto the career branch
+
+**Goal.** The career's board offers contracts flown in the generated desert, and `genworld` moves
+onto the career branch.
+
+**Evidence (confidence: lead-only).** Decisions 18 and 24.
+
+**Approach.** <TODO: where ports and worlds sit in the career, a career-structure decision>
+
+**Model recommendation.** <TODO: tier>
+
+**Verify.** <TODO>
+
+**⚠ Traps.** Moving onto the career branch is the user's call at the time; until then nothing from
+`genworld` is committed there.
