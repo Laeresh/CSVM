@@ -34,7 +34,7 @@ public sealed class CareerSortieDraft
         var planes = State.Planes.Select((plane, index) => (plane, index)).Where(p => SortieOrder.Offered(p.plane))
             .Take(SortieOrder.MaxSeats).Select(p => p.index).ToList();
         var fliers = SortieOrder.DefaultPilots(State, planes.Skip(1).ToList()).Prepend(State.Captain.Id).ToList();
-        Picks = planes.Select((plane, seat) => SeatPick.Slug(plane) with { Pilot = fliers[seat] }).ToList();
+        Picks = planes.Select((plane, seat) => Kept(plane) with { Pilot = fliers[seat] }).ToList();
     }
 
     public CareerFeature Career { get; }
@@ -131,12 +131,62 @@ public sealed class CareerSortieDraft
     public SortieOrder? Order(out string? refusal) => SortieOrder.Create(State, Flying(Picks), _cluster, out refusal);
 
     /// <summary>Whether seat <paramref name="seat"/> may take <paramref name="pick"/> beside the
-    /// other seats' picks, which is whether the order would still stand.</summary>
-    public bool Allows(int seat, SeatPick pick)
+    /// other seats' picks: the order would still stand and, for pylon <paramref name="cell"/>, load
+    /// the rocket the pick names there. Other pylons are not judged, so a kept rack that flies empty
+    /// does not grey the seat's other fields.</summary>
+    public bool Allows(int seat, SeatPick pick, int? cell = null)
     {
         var picks = Picks.ToList();
         picks[seat] = pick;
-        return SortieOrder.Create(State, Flying(picks), _cluster, out _) != null;
+        var order = SortieOrder.Create(State, Flying(picks), _cluster, out _);
+        return order != null && (cell is not { } c || pick.Pylons[c] == null || Loads(order, pick, c));
+    }
+
+    /// <summary>Whether the sortie as picked loads seat <paramref name="seat"/>'s rocket on pylon
+    /// <paramref name="cell"/>; false for an empty pylon.</summary>
+    public bool Loaded(int seat, int cell) => Loads(Order(out _), Picks[seat], cell);
+
+    /// <summary>Whether gang plane <paramref name="plane"/> may take a seat: it is fit to fly.</summary>
+    public bool CanSeatPlane(int plane) => plane >= 0 && plane < State.Planes.Count && SortieOrder.Offered(State.Planes[plane]);
+
+    /// <summary>Seats plane <paramref name="plane"/> on seat <paramref name="seat"/>, swapping with the
+    /// seat flying it. Each seat keeps its pilot and takes its plane's kept rockets; guns go back to
+    /// slug, since a new plane mounts other guns. Refused for a plane that cannot fly.</summary>
+    public bool SeatPlane(int seat, int plane)
+    {
+        if (!CanSeatPlane(plane))
+        {
+            return false;
+        }
+
+        if (Picks[seat].Plane == plane)
+        {
+            return true;
+        }
+
+        int other = Picks.FindIndex(p => p.Plane == plane);
+        if (other >= 0)
+        {
+            Picks[other] = Kept(Picks[seat].Plane) with { Pilot = Picks[other].Pilot };
+        }
+
+        Picks[seat] = Kept(plane) with { Pilot = Picks[seat].Pilot };
+        return true;
+    }
+
+    /// <summary>Writes seat <paramref name="seat"/>'s pick and keeps its rockets on its plane, saved,
+    /// so they stay through seat changes and later sorties.</summary>
+    public void Commit(int seat, SeatPick pick)
+    {
+        ArgumentNullException.ThrowIfNull(pick);
+        Picks[seat] = pick;
+        var kept = State.Planes[pick.Plane].Rockets;
+        for (int c = 0; c < kept.Length; c++)
+        {
+            kept[c] = c < pick.Pylons.Count ? pick.Pylons[c] : null;
+        }
+
+        Career.Save();
     }
 
     /// <summary>Whether wingman seat <paramref name="seat"/> may take crew member
@@ -165,24 +215,29 @@ public sealed class CareerSortieDraft
     /// <summary>A rocket's full rack.</summary>
     public int Rack(string weapon) => _cluster(weapon);
 
-    /// <summary>Seat <paramref name="seat"/> onto the next fit plane, swapping with the seat flying
-    /// it; the loads go back to slug, since a new plane mounts other guns. Each seat keeps its pilot.</summary>
-    public void ChangePlane(int seat)
-    {
-        var fit = State.Planes.Select((p, i) => (p, i)).Where(p => SortieOrder.Offered(p.p)).Select(p => p.i).ToList();
-        int at = fit.IndexOf(Picks[seat].Plane);
-        int next = fit[(at + 1) % fit.Count];
-        int other = Picks.FindIndex(p => p.Plane == next);
-        if (other >= 0)
-        {
-            Picks[other] = SeatPick.Slug(Picks[seat].Plane) with { Pilot = Picks[other].Pilot };
-        }
-
-        Picks[seat] = SeatPick.Slug(next) with { Pilot = Picks[seat].Pilot };
-    }
-
     // The seats that fly: the captain's, and each wingman seat with a pilot.
     private static List<SeatPick> Flying(IEnumerable<SeatPick> picks) => picks.Where((p, seat) => seat == 0 || p.Pilot != null).ToList();
+
+    // A seat on the plane in slug with the rockets the plane keeps.
+    private SeatPick Kept(int plane) => SeatPick.Slug(plane) with { Pylons = State.Planes[plane].Rockets.ToArray() };
+
+    // Whether the pick's rocket on the cell loads. A seat that flies reads the order; one that stays
+    // home asks whether the hold alone covers a rack.
+    private bool Loads(SortieOrder? order, SeatPick pick, int cell)
+    {
+        if (pick.Pylons[cell] is not { } id)
+        {
+            return false;
+        }
+
+        if (order?.Seats.FirstOrDefault(s => s.Plane == pick.Plane) is { } flown)
+        {
+            return flown.Pylons[cell]?.Weapon == id;
+        }
+
+        int rack = _cluster(id);
+        return rack > 0 && State.Hold.RocketsOf(id) >= rack && SortieOrder.HasPylon(State.Planes[pick.Plane].Build, cell);
+    }
 }
 
 /// <summary>What every career page on a campaign board leaves as a plain screen does: no art, text
@@ -370,6 +425,9 @@ public sealed class CareerFlightCheckPage : CareerSortiePage
     // A compact wingman's loads line, under its 28-pixel plaque strip and clear of the next heading.
     private const float CompactLoadsDrop = 57f;
     private const float CompactLoadsFont = 10f;
+
+    // The pitch of a seat's guns and rockets rows, one rocket line a pylon so each greys on its own.
+    private const float LoadPitch = 12f;
     private static readonly string[] SeatNames = { "CAPTAIN", "WINGMAN" };
 
     private readonly Dictionary<int, CampaignCombo> _pilotFields = new();
@@ -429,11 +487,15 @@ public sealed class CareerFlightCheckPage : CareerSortiePage
                 float y = seat == 0 ? 167f : 382f;
                 var (gunX, gunY, gunWidth) = Layout.Box(Section, "FC_T_GUNTITLE" + crew, 240f, y, 150f);
                 var (rocketX, rocketY, rocketWidth) = Layout.Box(Section, "FC_T_ROCKETTITLE" + crew, 394f, y, 150f);
-                var (guns, rockets) = Loads(seat);
                 lines.Add(new BoardLine("GUNS", gunX, gunY, gunWidth, 12f, BoardInk.Heading));
                 lines.Add(new BoardLine("ROCKETS", rocketX, rocketY, rocketWidth, 12f, BoardInk.Heading));
-                lines.Add(new BoardLine(guns, gunX, gunY + 17f, gunWidth, 10f, BoardInk.Row));
-                lines.Add(new BoardLine(rockets, rocketX, rocketY + 17f, rocketWidth, 10f, BoardInk.Row));
+                lines.Add(new BoardLine(Guns(seat), gunX, gunY + 17f, gunWidth, 10f, BoardInk.Row, Leading: LoadPitch));
+                var rockets = Rockets(seat);
+                for (int n = 0; n < rockets.Count; n++)
+                {
+                    lines.Add(new BoardLine(rockets[n].Text, rocketX, rocketY + 17f + (n * LoadPitch), rocketWidth, 10f,
+                        rockets[n].Loaded ? BoardInk.Row : BoardInk.Detail));
+                }
             }
 
             return lines;
@@ -545,17 +607,25 @@ public sealed class CareerFlightCheckPage : CareerSortiePage
         return rows;
     }
 
-    // One seat's gun groups and pylons as the two columns, each row its number and load.
-    private (string Guns, string Rockets) Loads(int seat)
+    // One seat's gun groups as the guns column, each row its number and load.
+    private string Guns(int seat)
     {
         var pick = Draft.Picks[seat];
         var build = Draft.State.Planes[pick.Plane].Build;
-        var guns = Enumerable.Range(0, CustomPlaneDef.GunSlots).Select(g => build.Guns[g].Calibre is { } calibre
+        return string.Join("\n", Enumerable.Range(0, CustomPlaneDef.GunSlots).Select(g => build.Guns[g].Calibre is { } calibre
             ? string.Create(CultureInfo.InvariantCulture, $"{g + 1}) {Calibre(calibre)} {Draft.Career.AmmoLabel(pick.Guns[g])}")
-            : string.Create(CultureInfo.InvariantCulture, $"{g + 1})"));
-        var rockets = Enumerable.Range(0, pick.Pylons.Count).Where(c => SortieOrder.HasPylon(build, c)).Select((c, n) =>
-            string.Create(CultureInfo.InvariantCulture, $"{n + 1}){(pick.Pylons[c] is { } id ? Draft.Career.RocketLabel(id) : "None")}"));
-        return (string.Join("\n", guns), string.Join("\n", rockets));
+            : string.Create(CultureInfo.InvariantCulture, $"{g + 1})")));
+    }
+
+    // One seat's pylons as the rockets column, each its number, the kept rocket and whether the hold
+    // fills its rack. A kept rocket the hold cannot fill stays named, drawn greyed.
+    private List<(string Text, bool Loaded)> Rockets(int seat)
+    {
+        var pick = Draft.Picks[seat];
+        var build = Draft.State.Planes[pick.Plane].Build;
+        return Enumerable.Range(0, pick.Pylons.Count).Where(c => SortieOrder.HasPylon(build, c)).Select((c, n) =>
+            (string.Create(CultureInfo.InvariantCulture, $"{n + 1}){(pick.Pylons[c] is { } id ? Draft.Career.RocketLabel(id) : "None")}"),
+                pick.Pylons[c] == null || Draft.Loaded(seat, c))).ToList();
     }
 
     // A compact wingman's loads on one line: its guns grouped by kind, then the pylons loaded of those it
@@ -569,7 +639,7 @@ public sealed class CareerFlightCheckPage : CareerSortiePage
             .DefaultIfEmpty("none");
         var pylons = Enumerable.Range(0, pick.Pylons.Count).Where(c => SortieOrder.HasPylon(build, c)).ToList();
         return string.Create(CultureInfo.InvariantCulture,
-            $"Guns {string.Join(", ", guns)}. Rockets {pylons.Count(c => pick.Pylons[c] != null)} of {pylons.Count}.");
+            $"Guns {string.Join(", ", guns)}. Rockets {pylons.Count(c => Draft.Loaded(seat, c))} of {pylons.Count}.");
     }
 }
 
@@ -585,6 +655,7 @@ public sealed class CareerAmmoPage : CareerSortiePage
     private const int AcceptRow = Groups + Cells;
     private const int CancelRow = AcceptRow + 1;
     private const int DiagramFrames = 11;
+    private const string EmptyRack = " (empty)";
 
     private readonly CampaignCombo[] _fields = new CampaignCombo[AcceptRow];
 
@@ -709,7 +780,9 @@ public sealed class CareerAmmoPage : CareerSortiePage
 
         if (row >= Groups && row < AcceptRow && Working.Pylons[row - Groups] is { } rocket)
         {
-            return string.Create(CultureInfo.InvariantCulture, $"A rack of {Draft.Rack(rocket)}, {Draft.State.Hold.RocketsOf(rocket)} in the hold.");
+            bool loads = Draft.Allows(Draft.AmmoSeat, Working, row - Groups);
+            return string.Create(CultureInfo.InvariantCulture,
+                $"A rack of {Draft.Rack(rocket)}, {Draft.State.Hold.RocketsOf(rocket)} in the hold.{(loads ? string.Empty : " Not enough: the pylon flies empty.")}");
         }
 
         return string.Empty;
@@ -728,7 +801,7 @@ public sealed class CareerAmmoPage : CareerSortiePage
     /// <summary>Writes the working copy into the seat's pick.</summary>
     public void Commit()
     {
-        Draft.Picks[Draft.AmmoSeat] = Working;
+        Draft.Commit(Draft.AmmoSeat, Working);
         Discard();
     }
 
@@ -765,8 +838,12 @@ public sealed class CareerAmmoPage : CareerSortiePage
             var ids = new List<string?> { null };
             ids.AddRange(held.Append(pick.Pylons[c]).OfType<string>().Distinct());
             _rockets[c] = ids;
-            _fields[Groups + c].Load(ids.Select(id => id == null ? "None" : Draft.Career.RocketLabel(id)).ToList(), ids.IndexOf(pick.Pylons[c]));
-            _fields[Groups + c].Allowed = entry => Draft.Allows(Draft.AmmoSeat, With(null, null, (cell, _rockets[cell][entry])));
+
+            // The kept rocket the hold cannot fill stays picked, worded as flying empty, never set to None.
+            bool empty = pick.Pylons[c] != null && !Draft.Loaded(Draft.AmmoSeat, c);
+            _fields[Groups + c].Load(ids.Select(id => id == null ? "None"
+                : Draft.Career.RocketLabel(id) + (empty && id == pick.Pylons[c] ? EmptyRack : string.Empty)).ToList(), ids.IndexOf(pick.Pylons[c]));
+            _fields[Groups + c].Allowed = entry => Draft.Allows(Draft.AmmoSeat, With(null, null, (cell, _rockets[cell][entry])), cell);
         }
 
         return pick;

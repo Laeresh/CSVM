@@ -57,7 +57,7 @@ public sealed record SeatOrder(int Plane, IReadOnlyList<GunLoad?> Guns, IReadOnl
 /// loads, seat 0 the captain's. It is engine-free plain data that a later step turns into the
 /// session's spec. Only <see cref="Create"/> builds one, so every order flies fit planes (decision
 /// 19) and fit pilots (decision 27). Slug is unlimited and never in the hold (decision 42). A specialist round or rocket loads only as a full
-/// load the hold covers (decision 36). Making an order draws nothing from the hold; the debrief takes what was fired.
+/// load the hold covers (decision 36), an uncovered rocket leaving its pylon empty. Making an order draws nothing from the hold; the debrief takes what was fired.
 /// </summary>
 public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Seats)
 {
@@ -145,14 +145,12 @@ public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Sea
                     continue;
                 }
 
+                // A rack the hold cannot fill flies empty, the plane keeping its choice for the next sortie.
                 int rack = cluster(weapon);
-                if (!HasPylon(build, c) || !Claim(rockets, weapon, rack, career.Hold.RocketsOf(weapon)))
+                if (HasPylon(build, c) && Claim(rockets, weapon, rack, career.Hold.RocketsOf(weapon)))
                 {
-                    refusal = string.Create(CultureInfo.InvariantCulture, $"Plane {seat.Plane} pylon {c + 1} cannot carry a full rack of {weapon}");
-                    return null;
+                    pylons[c] = new RocketLoad(weapon, rack);
                 }
-
-                pylons[c] = new RocketLoad(weapon, rack);
             }
 
             var flier = orders.Count == 0 ? career.Captain : career.Crew.First(c => c.Id == seat.Pilot);

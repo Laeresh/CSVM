@@ -707,7 +707,7 @@ Every operation that passes time goes through `AdvanceDays`, which refreshes the
 by `CareerStore`.
 
 ## src/Session/Career/CareerStore.cs
-JSON persistence for careers, one file each under `user://Careers/<name>.json`, after `CampaignProfileStore`. A save first copies the previous file to `<name>.json.bak`, and a file that does not read loads from the backup. Plane builds are nested in `CustomPlaneStore`'s own JSON. A plane saved on pattern 0 that its airframe cannot wear, which an older save's new planes carry, loads in stock paint. A plane's optional `shippedSkins`, written only when set, is its `PlaneInstance.ShippedSkins`.
+JSON persistence for careers, one file each under `user://Careers/<name>.json`, after `CampaignProfileStore`. A save first copies the previous file to `<name>.json.bak`, and a file that does not read loads from the backup. Plane builds are nested in `CustomPlaneStore`'s own JSON. A plane saved on pattern 0 that its airframe cannot wear, which an older save's new planes carry, loads in stock paint. A plane's optional `shippedSkins`, written only when set, is its `PlaneInstance.ShippedSkins`; its optional `rockets` (eight cells, a rocket id or null), written only when a cell is set, is `PlaneInstance.Rockets`.
 It writes version 2, which carries the crew (`crew.nextId`, `crew.members`); a member writes only its role's fields, and every field past id, name and role reads as optional, so a later field needs no version bump. The optional `crew.pairing` is the last pairing (plane build name, crew id), a plane gone from the gang dropped on write.
 The recruit pool rerolls from the seed, so only its hired slots are written (optional `recruits.hired`). The hold's loose guns and engines (`hold.guns`, `hold.engines`) and the market (`shelf.airframes`, `shelf.guns`, `shelf.engines`) are optional too: a file without them holds no parts and rolls the week's market from its seed. An unpicked salvage pool is written as the optional `salvage` (`picks`, `items`), only while one waits, so a quit on the salvage page keeps it. The optional `shop` array is the mechanic's queue (plane build name, hours worked, and the optional `refit` hours and `repair` false of a refit job), read empty when absent; a job whose plane is gone is dropped. A plane's optional `yardDays` is written only while the yard holds it.
 A version 1 file loads with the starting crew rolled from its seed and everything else as saved. A file of another version, or with any malformed part, reads as nothing.
@@ -746,7 +746,8 @@ build's presses times five units, and the two wings stay independent. `Fixes` sp
 into `RepairFix`es in the mechanic's order (the engine, each damaged zone, each damaged gun), each with its yard price (the tunes and the hangar economy's part prices) and its work hours;
 `QuoteRepair` sums them into the yard's price and days, and `Mend` makes one fix good. `CanFly` needs the plane out of the mechanic's queue (`InShop`) and the yard (`YardDays` 0), an engine fitted and working and every
 armoured zone holding, so a bare plane cannot fly. `BareValue` is what a sale prices: the airframe, its hardpoints and the armour it still holds.
-`ShippedSkins` marks a plane that flies its airframe's shipped skins under no scheme (a salvaged one until it is painted), its build keeping stock paint underneath for the Paint tab. A wingman seat carries the mark into `AiSpawn.ShippedSkins`; the captain's seat launches `FlownBuild()`, a copy in the first pattern the airframe cannot wear with its decals kept, which the player's painter leaves unpainted.
+`ShippedSkins` marks a plane that flies its airframe's shipped skins under no scheme (a salvaged one until it is painted), its build keeping stock paint underneath for the Paint tab. A wingman seat carries the mark into `AiSpawn.ShippedSkins`; the captain's seat launches `FlownBuild()`, a copy in the first pattern the airframe cannot wear with its decals kept, which the player's painter leaves unpainted. The hangar's live picture shows the shipped skins too.
+`Rockets` is the player's rocket choice per pylon cell, kept on the plane through seat changes and sorties; each sortie's flight check starts from it, and an uncovered rack flies empty without clearing it.
 
 ## src/Session/Career/Hold.cs
 The zeppelin's hold: gun rounds per calibre and kind (`AmmoLine`, which `OfWeapon` reads off a gun's
@@ -842,7 +843,7 @@ seat 0. `Create` is the only way to build one and refuses a plane `Offered` refu
 flight check offers), a repeated plane, more than four seats, no contract, a hurt captain, and a wingman seat without a distinct fit pilot
 (decision 27). `DefaultPilots` seats each wingman plane with its `LastPairing` pilot while fit, then the best remaining
 by skill sum. A specialist round or rocket loads only as a full load (a gun's cluster size, halved on a single mount; a
-pylon's rack) the hold still covers after the seats before it (decision 36); slug is unlimited and never in the hold
+pylon's rack) the hold still covers after the seats before it (decision 36). A rocket it cannot cover, or one on a pylon the plane lacks, leaves that pylon empty and refuses nothing, so a plane's kept choice flies empty until the hold refills it; slug is unlimited and never in the hold
 (decision 42). The order draws nothing from the hold; `SeatOrder.Fit` reads a seat's loads as a launch seat's `LoadoutChoice`.
 
 ## src/Session/Career/CareerDirector.cs

@@ -56,20 +56,20 @@ public class SortieOrderTests
     }
 
     [Fact]
-    public void ARocketLoadsOnlyAsAFullRackOnAPylonThePlaneHas()
+    public void ARocketLoadsOnlyAsAFullRackOnAPylonThePlaneHas_ElseThePylonFliesEmpty()
     {
         var career = Career();
         career.Hold.AddRockets("wep_06", 3);
         var rocket = SeatPick.Slug(0) with { Pylons = new string?[] { "wep_06", null, null, null, null, null, null, null } };
 
-        Assert.Null(SortieOrder.Create(career, new[] { rocket }, Cluster, out _));
+        Assert.Null(SortieOrder.Create(career, new[] { rocket }, Cluster, out _)!.Seats[0].Pylons[0]);
         career.Hold.AddRockets("wep_06", 1);
         Assert.Equal(new RocketLoad("wep_06", 4), SortieOrder.Create(career, new[] { rocket }, Cluster, out _)!.Seats[0].Pylons[0]);
 
         // The Warhawk carries two pylons a wing, so cell 2 is not there.
         career.Hold.AddRockets("wep_06", 4);
         var missing = SeatPick.Slug(0) with { Pylons = new string?[] { null, null, "wep_06", null, null, null, null, null } };
-        Assert.Null(SortieOrder.Create(career, new[] { missing }, Cluster, out _));
+        Assert.All(SortieOrder.Create(career, new[] { missing }, Cluster, out _)!.Seats[0].Pylons, p => Assert.Null(p));
     }
 
     [Fact]

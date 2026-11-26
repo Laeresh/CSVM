@@ -176,6 +176,9 @@ public enum OriginalScreen
 
     /// <summary>The career's crew page: the crew with firing and skill raises, and the week's recruits to hire.</summary>
     CareerCrew,
+
+    /// <summary>The career flight check's plane picker: the gang's planes for one seat, fit ones pickable.</summary>
+    CareerPlanePick,
 }
 
 /// <summary>How a row draws and reacts.</summary>

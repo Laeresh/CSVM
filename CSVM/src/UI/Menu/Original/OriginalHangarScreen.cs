@@ -324,11 +324,19 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     public bool IsHub => IsHangarTab || _host.Screen == OriginalScreen.HangarPurchase;
 
     /// <summary>The plane the hub's live picture shows under Enhanced: the airframe the 2D picture
-    /// would show and the build's stores and paint. Null where the 2D picture or none is drawn.</summary>
+    /// would show and the build's stores and paint. A career plane in shipped skins shows them until
+    /// it is painted. Null where the 2D picture or none is drawn.</summary>
     public HangarPreviewPose? Preview =>
         PreviewRect() != null
             ? HangarPreviewPose.Of(_hangar!.Scratch, _hangar.StockIdOfRow(FocusedAirframe()), _hangar.ModOfRow(FocusedAirframe())?.Id)
+                with
+            { Shipped = CareerShipped }
             : null;
+
+    /// <summary>Whether the career plane the tabs stand on still wears its shipped skins, which the
+    /// live picture then draws in place of the build's paint.</summary>
+    public bool CareerShipped => _career?.Current is { } state && _careerPlane >= 0 && _careerPlane < state.Planes.Count
+        && state.Planes[_careerPlane].ShippedSkins;
 
     /// <summary>The door's own airframe in a new build's paint, which the hub's first picture wears.
     /// The stage warms it on the name screen. Null without a feature.</summary>

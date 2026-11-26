@@ -53,6 +53,11 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public const string RaiseRowPrefix = "CW_RAISE_";
     public const string HireRowPrefix = "CW_HIRE_";
     public const string CrewPageKey = "CW_PAGE";
+    public const string PickRowPrefix = "CF_PLANE_";
+    public const string PickBackKey = "CF_BACK";
+
+    /// <summary>The scrolled table's list key: the market's or the sale's, or the plane picker's.</summary>
+    public const string ListKey = "CR_LIST";
 
     /// <summary>The scrapbook page every career screen is drawn on.</summary>
     public const string Background = "SB_BackGround.jpg";
@@ -64,6 +69,17 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private const int ListedEntries = 14;
     private const int ListedShelf = 16;
     private const int ListedRockets = 9;
+
+    // The plane picker's window, its rows spanning the spread and ending above the BACK plaque.
+    private const int ListedPicks = 12;
+    private const float PickWidth = 660f;
+
+    // A table row's leading count column and its right-aligned last column, the market's price.
+    // The picker's rows lead with the plane's name and end on its state, so both run wider.
+    private const float CountColumn = 34f;
+    private const float PriceColumn = 84f;
+    private const float PickNameColumn = 200f;
+    private const float PickStateColumn = 260f;
 
     // Salvage lines a page lists, which stay clear of the DONE plaque; the pool is dearest first.
     private const int ListedSalvage = 10;
@@ -77,6 +93,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private const float HeadingY = 82f;
     private const float BodyTop = 130f;
     private const float LinePitch = 24f;
+    private const float ListTop = BodyTop + LinePitch;
     private const float RowWidth = 300f;
     private const float RowHeight = 22f;
     private const float PlaqueX = 520f;
@@ -152,6 +169,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     // The crew page showing, when the crew runs past one.
     private int _crewPage;
+
+    // The first row a scrolled list shows: the market's or the sale's, or the plane picker's.
+    private int _listTop;
+
+    // The flight check seat the plane picker seats a plane on.
+    private int _pickSeat;
 
     /// <summary>The career screens over <paramref name="career"/>, drawn with
     /// <paramref name="layout"/>'s paper plaque strip, calling back into <paramref name="host"/>.
@@ -229,9 +252,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     /// <summary>Poses the <c>--menu=career[:page]</c> aid on the launcher's scratch store. The roster
     /// shows two gangs and a typed name. The other pages open the first gang: its bridge with a
-    /// contract taken, its hangar with a plane damaged, its ledger past payday. The hangar's last plane
-    /// stands in the mechanic's queue. Refit opens the first plane's engine list over hold parts,
-    /// refit-paint its Paint tab. The debrief is a fixed strike, the crew page a hurt pilot more.</summary>
+    /// contract taken, its ledger past payday, its hangar a plane damaged, the last queued. Refit opens the first plane's engine list over hold parts,
+    /// refit-paint its Paint tab. The debrief is a fixed strike, the crew page a hurt pilot more.
+    /// Market opens the port's market page, planepick the captain's plane picker over a full gang.</summary>
     public bool Pose(string aid)
     {
         if (!IsAid(aid))
@@ -276,6 +299,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 _host.Frame(new MenuCommands { Accept = true });
                 break;
             case "port":
+            case "market":
                 // A lot of the first specialist round on the shelf already in the hold, so both pages show stock.
                 if (state.Shelf.SpecialistStock.FirstOrDefault() is { Value: > 0 } lot)
                 {
@@ -283,6 +307,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 }
 
                 _host.Open(OriginalScreen.CareerPort);
+                (_portPage, _listTop) = (page == "market" ? 1 : 0, 0);
                 break;
             case "ledger":
                 state.AdvanceDays(CareerTunes.DaysPerWeek + 1);
@@ -291,9 +316,11 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 break;
             case "briefing":
             case "flightcheck":
+            case "planepick":
             case "ammo":
                 // A strike, so the map carries pins. AP rounds and rockets in the hold, so the ammo
-                // board offers a specialist pick beside slug.
+                // board offers a specialist pick beside slug. The picker's gang has every seat and a
+                // grounded plane.
                 state.Accept((state.Board.Offers.FirstOrDefault(o => o.Job == JobType.Strike) ?? state.Board.Offers[0]).Id);
                 foreach (var gun in state.Planes.SelectMany(p => p.Build.Guns).Select(g => g.Calibre).OfType<int>().Distinct())
                 {
@@ -301,9 +328,14 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 }
 
                 state.Hold.AddRockets(CSVM.Flight.Weapons.Loadout.StockOrdnance, 40);
-                if (page == "flightcheck")
+                if (page is "flightcheck" or "planepick")
                 {
                     FillSeats(state);
+                }
+
+                if (page == "planepick")
+                {
+                    state.Planes[^1].DamagedParts = PlaneParts.Engine;
                 }
 
                 OpenSortie(CareerSortieDraft.Open(_career, _host.Data));
@@ -315,6 +347,11 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 if (page == "ammo")
                 {
                     _host.Open(OriginalScreen.CareerAmmo);
+                }
+
+                if (page == "planepick")
+                {
+                    OpenPicker(0);
                 }
 
                 break;
@@ -349,7 +386,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public bool Owns(OriginalScreen screen) => screen is OriginalScreen.CareerRoster or OriginalScreen.CareerBridge
         or OriginalScreen.CareerContracts or OriginalScreen.CareerHangar or OriginalScreen.CareerLedger or OriginalScreen.CareerPort
         or OriginalScreen.CareerBriefing or OriginalScreen.CareerFlightCheck or OriginalScreen.CareerAmmo
-        or OriginalScreen.CareerDebrief or OriginalScreen.CareerSalvage or OriginalScreen.CareerCrew;
+        or OriginalScreen.CareerDebrief or OriginalScreen.CareerSalvage or OriginalScreen.CareerCrew or OriginalScreen.CareerPlanePick;
 
     /// <inheritdoc/>
     public void BuildRows(List<OriginalRow> rows)
@@ -432,17 +469,26 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 rows.Add(Plaque(PageBackKey, "BACK", 4));
                 break;
             case OriginalScreen.CareerPort when state != null && _portPage > 0:
-                // The market's or the sale's lines, down the left page and on down the right.
+                // The market's or the sale's table down the left page, the window of it that shows.
                 var trade = TradeLines(state);
-                for (int i = 0; i < trade.Count; i++)
+                foreach (int i in Shown(trade.Count, ListedShelf))
                 {
-                    bool left = i < ListedShelf;
-                    rows.Add(ListRow(TradeRowPrefix, i, trade[i].Text, left ? LeftX : RightX,
-                        BodyTop + LinePitch + ((left ? i : i - ListedShelf) * RowHeight), trade[i].Live));
+                    rows.Add(ListRow(TradeRowPrefix, i, trade[i].Text, LeftX, ListTop + ((i - _listTop) * RowHeight), trade[i].Live));
                 }
 
                 rows.Add(Plaque(PortPageKey, PortPages[(_portPage + 1) % PortPages.Length], 3));
                 rows.Add(Plaque(PageBackKey, "BACK", 4));
+                break;
+            case OriginalScreen.CareerPlanePick when state != null && _sortie != null:
+                // Every gang plane across the spread, a fit one pickable; BACK keeps the seat's plane.
+                foreach (int i in Shown(state.Planes.Count, ListedPicks))
+                {
+                    rows.Add(ListRow(PickRowPrefix, i, PickText(state, i), LeftX, ListTop + ((i - _listTop) * RowHeight),
+                        _sortie.CanSeatPlane(i)) with
+                    { Width = PickWidth });
+                }
+
+                rows.Add(Plaque(PickBackKey, "BACK", 4));
                 break;
             case OriginalScreen.CareerPort when state != null:
                 // Rounds down the left page, rockets down the right, packed at the row height so four
@@ -453,7 +499,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 {
                     bool left = i < rounds;
                     rows.Add(ListRow(ShelfRowPrefix, i, ShelfText(state, shelf[i]), left ? LeftX : RightX,
-                        BodyTop + LinePitch + ((left ? i : i - rounds) * RowHeight), Price(state, shelf[i]) <= state.Ledger.Cash));
+                        ListTop + ((left ? i : i - rounds) * RowHeight), Price(state, shelf[i]) <= state.Ledger.Cash));
                 }
 
                 rows.Add(Plaque(PortPageKey, PortPages[1], 3));
@@ -513,6 +559,14 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         if (OpenCombo is { } combo && CampaignBoards.ComboWindow(combo) is { } open)
         {
             lists.Add(new OriginalList(OriginalWidgets.EntryKeyPrefix + "LIST", open, top => combo.ScrollTo(top)));
+        }
+        else if (Page == null && Scrolled() is (int count, int shown, float width))
+        {
+            // No bar: the wheel and a walk off the window's end scroll it.
+            float height = shown * RowHeight;
+            var window = new ListWindow(LeftX, ListTop, width, height, LeftX + width, ListTop, 0f, 0f, ListTop, height,
+                count, shown, Math.Clamp(_listTop, 0, Math.Max(0, count - shown)));
+            lists.Add(new OriginalList(ListKey, window, top => _listTop = top));
         }
     }
 
@@ -626,6 +680,16 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             return null;
         }
 
+        if (OriginalWidgets.Indexed(row.Key, PickRowPrefix) is { } pick)
+        {
+            if (_sortie?.SeatPlane(_pickSeat, pick) == true)
+            {
+                _host.Open(OriginalScreen.CareerFlightCheck);
+            }
+
+            return null;
+        }
+
         if (OriginalWidgets.Indexed(row.Key, RefitRowPrefix) is { } refit)
         {
             _refit?.Invoke(refit);
@@ -676,11 +740,14 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 _host.Open(OriginalScreen.CareerLedger);
                 break;
             case PortKey:
-                _portPage = 0;
+                (_portPage, _listTop) = (0, 0);
                 _host.Open(OriginalScreen.CareerPort);
                 break;
             case PortPageKey:
-                _portPage = (_portPage + 1) % PortPages.Length;
+                (_portPage, _listTop) = ((_portPage + 1) % PortPages.Length, 0);
+                break;
+            case PickBackKey:
+                _host.Open(OriginalScreen.CareerFlightCheck);
                 break;
             case WaitKey:
                 _career.Wait();
@@ -742,6 +809,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case OriginalScreen.CareerSalvage:
                 EndSalvage();
                 break;
+            case OriginalScreen.CareerPlanePick:
+                _host.Open(OriginalScreen.CareerFlightCheck);
+                break;
             default:
                 _host.Open(OriginalScreen.CareerBridge);
                 break;
@@ -789,6 +859,18 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case OriginalScreen.CareerCrew when state != null:
                 ComposeCrew(state, layers);
                 break;
+            case OriginalScreen.CareerPlanePick:
+                Line(layers, _pickSeat == 0 ? "CAPTAIN'S PLANE" : string.Format(CultureInfo.InvariantCulture, "WINGMAN {0}'S PLANE", _pickSeat),
+                    LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
+                TableRow(layers, "Plane\tAirframe\tState", PickRowPrefix, LeftX + 2f, BodyTop, PickWidth - 4f, BoardInk.Detail);
+                break;
+        }
+
+        if (Page == null && Scrolled() is (int count, int shown, _) && count > shown)
+        {
+            int top = Math.Clamp(_listTop, 0, count - shown);
+            Line(layers, string.Format(CultureInfo.InvariantCulture, "{0} to {1} of {2}; scroll for more.", top + 1, top + shown, count),
+                LeftX, ListTop + (shown * RowHeight) + 4f, SmallFont, BoardInk.Detail);
         }
 
         for (int i = 0; i < rows.Count; i++)
@@ -938,6 +1020,33 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     private static void Line(BoardLayers layers, string text, float x, float y, float size, BoardInk ink, bool bold = false) =>
         layers.Lines.Add(new BoardLine(text, x, y, 0f, size, ink, Bold: bold));
+
+    // A table row from its three tab-separated cells, each kept on one line in its column. The
+    // market leads with a narrow count and ends on the price; the picker leads with the plane's
+    // name and ends on its state. The last cell stands against the row's right edge.
+    private static void TableRow(BoardLayers layers, string label, string key, float x, float y, float width, BoardInk ink)
+    {
+        var cells = label.Split('\t');
+        bool pick = key.StartsWith(PickRowPrefix, StringComparison.Ordinal);
+        float lead = pick ? PickNameColumn : CountColumn;
+        float last = pick ? PickStateColumn : PriceColumn;
+        layers.Lines.Add(new BoardLine(cells[0], x, y, lead - 6f, BodyFont, ink, Justify: pick ? BoardJustify.Left : BoardJustify.Right) { Marquee = true });
+        layers.Lines.Add(new BoardLine(cells[1], x + lead, y, width - lead - last - 6f, BodyFont, ink) { Marquee = true });
+        layers.Lines.Add(new BoardLine(cells[2], x + width - last, y, last, BodyFont, ink, Justify: BoardJustify.Right) { Marquee = true });
+    }
+
+    // A market or sale row's cells: the count (none for a plane), the name and the price.
+    private static string Cells(int? count, string name, int price) =>
+        string.Join('\t', count?.ToString(CultureInfo.InvariantCulture) ?? string.Empty, name, Money(price));
+
+    // Why a plane cannot fly, in the order its grounding is undone: the yard, the shop, the engine,
+    // then an armoured zone shot through.
+    private static string GroundedWhy(PlaneInstance p) =>
+        p.YardDays > 0 ? string.Format(CultureInfo.InvariantCulture, "in the yard {0} day(s)", p.YardDays)
+        : p.InShop ? "in the shop"
+        : p.Build.Engine == CustomPlaneDef.EngineNone ? "no engine"
+        : p.DamagedParts.HasFlag(PlaneParts.Engine) ? "engine damaged"
+        : "armour shot through";
 
     // What the port offers this gang: the week's specialist rounds in the calibres its planes
     // mount, then the week's rockets. Each list is capped to its page.
@@ -1267,7 +1376,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             .Concat(state.Hold.Rockets.Select(p => string.Format(CultureInfo.InvariantCulture, "{0} x {1}", p.Value, _career.RocketLabel(p.Key))))
             .Concat(state.Hold.Guns.Select(p => string.Format(CultureInfo.InvariantCulture, "{0} x {1}", p.Value, GunName(p.Key))))
             .Concat(state.Hold.Engines.Select(p => string.Format(CultureInfo.InvariantCulture, "{0} x {1}", p.Value, EngineName(p.Key))))
-            .DefaultIfEmpty("Empty. Every gun carries slug without limit.")
+            .DefaultIfEmpty("Empty")
             .Take(ListedEntries - 1)
             .ToList();
         for (int i = 0; i < stock.Count; i++)
@@ -1276,38 +1385,34 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         }
     }
 
-    private string ShelfText(CareerState state, (AmmoLine? Rounds, string? Rocket) item)
-    {
-        string cost = Money(Price(state, item));
-        return item.Rounds is { } line
-            ? string.Format(CultureInfo.InvariantCulture, "{0}  {1}, {2} left", RoundsName(line), cost, state.Shelf.LotsOf(line))
-            : string.Format(CultureInfo.InvariantCulture, "{0}  {1}, {2} left", _career.RocketLabel(item.Rocket!), cost, state.Shelf.RocketsOf(item.Rocket!));
-    }
+    private string ShelfText(CareerState state, (AmmoLine? Rounds, string? Rocket) item) => item.Rounds is { } line
+        ? Cells(state.Shelf.LotsOf(line), RoundsName(line), Price(state, item))
+        : Cells(state.Shelf.RocketsOf(item.Rocket!), _career.RocketLabel(item.Rocket!), Price(state, item));
 
-    // The market page's or the sale page's lines, each with what a press does. A buy is live when
-    // cash covers it; a sale always is, but a plane only while another can fly.
+    // The market page's or the sale page's table rows, each with what a press does. A buy is live when
+    // cash covers it; a sale always is, but a plane only while another can fly. A row leads with what
+    // is left or held (a sold round in lots), a plane with nothing.
     private List<(string Text, bool Live, Func<bool> Act)> TradeLines(CareerState state)
     {
         var lines = new List<(string Text, bool Live, Func<bool> Act)>();
-        string Left(int price, int count, string where) => string.Format(CultureInfo.InvariantCulture, "{0}, {1} {2}", Money(price), count, where);
         if (_portPage == 1)
         {
             foreach (var (airframe, n) in state.Shelf.Airframes)
             {
                 int price = state.BuyPrice(HangarEconomy.Airframes[airframe].Cost);
-                lines.Add((_career.AirframeLabel(airframe) + " airframe  " + Left(price, n, "left"), price <= state.Ledger.Cash, () => _career.BuyAirframe(airframe)));
+                lines.Add((Cells(n, _career.AirframeLabel(airframe) + " airframe", price), price <= state.Ledger.Cash, () => _career.BuyAirframe(airframe)));
             }
 
             foreach (var (calibre, n) in state.Shelf.Guns)
             {
                 int price = state.BuyPrice(new GunStock(calibre).CataloguePrice);
-                lines.Add((GunName(new GunStock(calibre)) + "  " + Left(price, n, "left"), price <= state.Ledger.Cash, () => _career.BuyGuns(calibre, 1)));
+                lines.Add((Cells(n, GunName(new GunStock(calibre)), price), price <= state.Ledger.Cash, () => _career.BuyGuns(calibre, 1)));
             }
 
             foreach (var (engine, n) in state.Shelf.Engines)
             {
                 int price = state.BuyPrice(engine.CataloguePrice);
-                lines.Add((EngineName(engine) + "  " + Left(price, n, "left"), price <= state.Ledger.Cash, () => _career.BuyEngine(engine)));
+                lines.Add((Cells(n, EngineName(engine), price), price <= state.Ledger.Cash, () => _career.BuyEngine(engine)));
             }
         }
         else
@@ -1315,32 +1420,64 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             for (int i = 0; i < state.Planes.Count; i++)
             {
                 int index = i;
-                lines.Add((state.Planes[i].Build.Name + "  " + Money(state.PlaneSalePrice(i)), state.CanSellPlane(i), () => _career.SellPlane(index)));
+                lines.Add((Cells(null, state.Planes[i].Build.Name, state.PlaneSalePrice(i)), state.CanSellPlane(i), () => _career.SellPlane(index)));
             }
 
             foreach (var (guns, n) in state.Hold.Guns)
             {
-                lines.Add((GunName(guns) + "  " + Left(state.SellPrice(guns.CataloguePrice, guns.Damaged), n, "held"), true, () => _career.SellGuns(guns, 1)));
+                lines.Add((Cells(n, GunName(guns), state.SellPrice(guns.CataloguePrice, guns.Damaged)), true, () => _career.SellGuns(guns, 1)));
             }
 
             foreach (var (engine, n) in state.Hold.Engines)
             {
-                lines.Add((EngineName(engine) + "  " + Left(state.SellPrice(engine.CataloguePrice, engine.Damaged), n, "held"), true, () => _career.SellEngine(engine)));
+                lines.Add((Cells(n, EngineName(engine), state.SellPrice(engine.CataloguePrice, engine.Damaged)), true, () => _career.SellEngine(engine)));
             }
 
             foreach (var (line, n) in state.Hold.Rounds.Where(p => p.Key.Kind != AmmoKind.Slug && p.Value >= PortShelf.RoundsPerLot))
             {
-                string price = Left(state.SellPrice(PortShelf.LotPrice(line, state.Tunes)), n / PortShelf.RoundsPerLot, "lots held");
-                lines.Add((RoundsName(line) + "  " + price, true, () => _career.SellRounds(line, 1)));
+                lines.Add((Cells(n / PortShelf.RoundsPerLot, RoundsName(line) + " lot", state.SellPrice(PortShelf.LotPrice(line, state.Tunes))), true, () => _career.SellRounds(line, 1)));
             }
 
             foreach (var (rocket, n) in state.Hold.Rockets)
             {
-                lines.Add((_career.RocketLabel(rocket) + "  " + Left(state.SellPrice(state.Tunes.RocketPrice(rocket)), n, "held"), true, () => _career.SellRockets(rocket, 1)));
+                lines.Add((Cells(n, _career.RocketLabel(rocket), state.SellPrice(state.Tunes.RocketPrice(rocket))), true, () => _career.SellRockets(rocket, 1)));
             }
         }
 
-        return lines.Take(ListedShelf + ListedRockets).ToList();
+        return lines;
+    }
+
+    // A picker row: the plane's name, its airframe, and whether it can take the seat.
+    private string PickText(CareerState state, int plane)
+    {
+        var p = state.Planes[plane];
+        int seated = _sortie!.Picks.FindIndex(s => s.Plane == plane);
+        string where = seated == _pickSeat ? "fit, this seat"
+            : seated == 0 ? "fit, the captain's"
+            : seated > 0 ? string.Format(CultureInfo.InvariantCulture, "fit, wingman {0}'s", seated)
+            : "fit";
+        return string.Join('\t', p.Build.Name, _career.AirframeLabel(p.Build.Airframe), p.CanFly ? where : "grounded: " + GroundedWhy(p));
+    }
+
+    // The window of a scrolled table, its first row clamped to the list: the row indices it shows.
+    private IEnumerable<int> Shown(int count, int window)
+    {
+        _listTop = Math.Clamp(_listTop, 0, Math.Max(0, count - window));
+        return Enumerable.Range(_listTop, Math.Min(window, count - _listTop));
+    }
+
+    // The scrolled table showing (its rows, the window's rows and its width), null elsewhere.
+    private (int Count, int Shown, float Width)? Scrolled() => _career.Current is not { } state ? null : _host.Screen switch
+    {
+        OriginalScreen.CareerPort when _portPage > 0 => (TradeLines(state).Count, ListedShelf, RowWidth),
+        OriginalScreen.CareerPlanePick => (state.Planes.Count, ListedPicks, PickWidth),
+        _ => null,
+    };
+
+    private void OpenPicker(int seat)
+    {
+        (_pickSeat, _listTop) = (seat, 0);
+        _host.Open(OriginalScreen.CareerPlanePick);
     }
 
     private string RoundsName(AmmoLine line) =>
@@ -1423,7 +1560,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 _host.Open(OriginalScreen.CareerAmmo);
                 break;
             case BoardButton.ChangePlane:
-                _sortie!.ChangePlane(reference.Slot);
+                OpenPicker(reference.Slot);
                 break;
             case BoardButton.FlyMission:
                 return Launch();
@@ -1541,8 +1678,14 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             layers.Fills.Add(_host.FocusMark(row));
         }
 
-        layers.Lines.Add(new BoardLine(row.Label, row.X + 2f, row.Y + 2f, row.Width - 4f, BodyFont,
-            row.Enabled ? BoardInk.Row : BoardInk.Detail));
+        var ink = row.Enabled ? BoardInk.Row : BoardInk.Detail;
+        if (row.Label.Contains('\t', StringComparison.Ordinal))
+        {
+            TableRow(layers, row.Label, row.Key, row.X + 2f, row.Y + 2f, row.Width - 4f, ink);
+            return;
+        }
+
+        layers.Lines.Add(new BoardLine(row.Label, row.X + 2f, row.Y + 2f, row.Width - 4f, BodyFont, ink));
     }
 
     private void ComposeBox(OriginalRow row, bool focused, BoardLayers layers)

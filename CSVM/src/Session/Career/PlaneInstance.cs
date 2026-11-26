@@ -72,6 +72,11 @@ public sealed class PlaneInstance
     /// for the Paint tab; a paint pick or the gang paint clears this.</summary>
     public bool ShippedSkins { get; set; }
 
+    /// <summary>The rocket id the player chose per pylon cell (0 to 3 the left wing), null for none. It
+    /// stays on the plane across sorties and seat changes. A sortie loads it only as a full rack the
+    /// hold covers; an uncovered pylon flies empty and keeps the choice.</summary>
+    public string?[] Rockets { get; } = new string?[CustomPlaneDef.MaxHardpointsPerWing * 2];
+
     /// <summary>Whether any zone or part needs the machine shop.</summary>
     public bool NeedsRepair => DamagedParts != PlaneParts.None || TotalZoneDamage > 0;
 

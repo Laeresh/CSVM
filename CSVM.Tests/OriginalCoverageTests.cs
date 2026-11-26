@@ -152,6 +152,11 @@ public class OriginalCoverageTests : IDisposable
             Then(new[] { nameof(BoardButton.ReturnToBriefing), nameof(BoardButton.ReturnToCabin) }, LeaveContracts),
             Expect: Enumerable.Range(1, CSVM.Session.Career.SortieOrder.MaxSeats - 1)
                 .SelectMany(seat => new[] { $"{nameof(BoardButton.ChangePlane)}:{seat}", $"{nameof(BoardButton.ChangeAmmo)}:{seat}" }).ToArray()),
+        new("career-plane-pick", OriginalScreen.CareerPlanePick, Then(CareerSortie, nameof(BoardButton.GoToFlightCheck), nameof(BoardButton.ChangePlane)),
+            Then(new[] { OriginalCareerScreen.PickBackKey, nameof(BoardButton.ReturnToBriefing), nameof(BoardButton.ReturnToCabin) }, LeaveContracts)),
+        new("career-plane-pick-seat", OriginalScreen.CareerFlightCheck,
+            Then(CareerSortie, nameof(BoardButton.GoToFlightCheck), nameof(BoardButton.ChangePlane), OriginalCareerScreen.PickRowPrefix + "1"),
+            Then(new[] { nameof(BoardButton.ReturnToBriefing), nameof(BoardButton.ReturnToCabin) }, LeaveContracts)),
         new("career-ammo", OriginalScreen.CareerAmmo, Then(CareerSortie, nameof(BoardButton.GoToFlightCheck), nameof(BoardButton.ChangeAmmo)),
             Then(new[] { nameof(BoardButton.CancelLoadout), nameof(BoardButton.ReturnToBriefing), nameof(BoardButton.ReturnToCabin) }, LeaveContracts)),
         new("career-fly", null, Then(CareerSortie, nameof(BoardButton.GoToFlightCheck), nameof(BoardButton.FlyMission)),

@@ -1,0 +1,111 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using CSVM.Session.Career;
+using CSVM.UI.Campaign;
+using CSVM.UI.Menu;
+using Xunit;
+
+namespace CSVM.Tests;
+
+/// <summary>A plane keeps its rocket choice per pylon: through seat changes on the flight check,
+/// across a sortie and a save. The next sortie refills a rack the hold covers in full. Otherwise
+/// the pylon keeps its choice and flies empty, never set to None.</summary>
+public class CareerKeptRocketsTests
+{
+    private const string Rocket = "wep_06";
+
+    [Fact]
+    public void ARocketChoiceStaysOnThePlaneAcrossASwitchASortieAndASave()
+    {
+        var career = Career();
+        var state = career.Current!;
+        state.Hold.AddRockets(Rocket, 4);
+        var draft = Draft(career);
+
+        draft.Commit(0, draft.Picks[0] with { Pylons = Cells(Rocket) });
+        Assert.Equal(Rocket, state.Planes[0].Rockets[0]);
+        Assert.True(draft.Loaded(0, 0));
+
+        // A swap carries each plane's rockets to the seat flying it, and back.
+        Assert.True(draft.SeatPlane(0, 1));
+        Assert.Null(draft.Picks[0].Pylons[0]);
+        Assert.Equal(Rocket, draft.Picks[1].Pylons[0]);
+        Assert.True(draft.SeatPlane(0, 0));
+        Assert.Equal(Rocket, draft.Picks[0].Pylons[0]);
+
+        // The sortie fires the rack; the choice is saved with the plane.
+        var order = draft.Order(out _)!;
+        Assert.Equal(new RocketLoad(Rocket, 4), order.Seats[0].Pylons[0]);
+        var report = new PlaneReport { Plane = 0, RocketsFired = new Dictionary<string, int> { [Rocket] = 4 } };
+        career.CompleteSortie(order.Contract, new SortieResult { PrimaryMet = true, Planes = { report } });
+        Assert.Equal(0, state.Hold.RocketsOf(Rocket));
+        Assert.True(career.Open(state.Name));
+        Assert.Equal(Rocket, career.Current!.Planes[0].Rockets[0]);
+    }
+
+    [Fact]
+    public void TheNextSortieRefillsAFullRack_ElseThePylonKeepsItsChoiceAndFliesEmpty()
+    {
+        var career = Career();
+        var state = career.Current!;
+        state.Planes[0].Rockets[0] = Rocket;
+        state.Hold.AddRockets(Rocket, 3);
+        var draft = Draft(career);
+
+        // Short of a rack: still the kept rocket, never None, and the order flies it empty.
+        Assert.Equal(Rocket, draft.Picks[0].Pylons[0]);
+        Assert.False(draft.Loaded(0, 0));
+        Assert.Null(draft.Order(out _)!.Seats[0].Pylons[0]);
+        Assert.False(draft.Allows(0, draft.Picks[0], 0));
+        Assert.True(draft.Allows(0, draft.Picks[0] with { Pylons = Cells((string?)null) }, 0));
+
+        // A full rack in the hold refills it.
+        state.Hold.AddRockets(Rocket, 1);
+        Assert.True(draft.Loaded(0, 0));
+        Assert.Equal(new RocketLoad(Rocket, 4), draft.Order(out _)!.Seats[0].Pylons[0]);
+    }
+
+    [Fact]
+    public void APlaneSavedWithoutRocketsLoadsWithNone_AndOneWithThemRoundTrips()
+    {
+        var state = Career().Current!;
+        // A plane with no choice writes no rockets field, as an older save's planes.
+        string bare = CareerStore.Serialize(state);
+        using (var json = System.Text.Json.JsonDocument.Parse(bare))
+        {
+            Assert.All(json.RootElement.GetProperty("planes").EnumerateArray(), p => Assert.False(p.TryGetProperty("rockets", out _)));
+        }
+
+        Assert.All(CareerStore.Deserialize(bare)!.Planes, p => Assert.All(p.Rockets, r => Assert.Null(r)));
+
+        state.Planes[1].Rockets[4] = Rocket;
+        var loaded = CareerStore.Deserialize(CareerStore.Serialize(state))!;
+        Assert.Equal(Cells(null, null, null, null, Rocket), loaded.Planes[1].Rockets);
+        Assert.All(loaded.Planes[0].Rockets, r => Assert.Null(r));
+    }
+
+    // Eight pylon cells, the first ones as given.
+    private static string?[] Cells(params string?[] first) =>
+        first.Concat(Enumerable.Repeat<string?>(null, 8 - first.Length)).ToArray();
+
+    // A saved gang on a scratch store with a contract taken and a pylon a wing on every plane.
+    private static CareerFeature Career()
+    {
+        var store = new CareerStore(Path.Combine(TestData.TempDir(), "Careers"));
+        var career = new CareerFeature(() => store, newSeed: () => 7);
+        Assert.True(career.Start("Kept Gang"));
+        var state = career.Current!;
+        foreach (var plane in state.Planes)
+        {
+            (plane.Build.LeftHardpoints, plane.Build.RightHardpoints) = (1, 1);
+        }
+
+        career.Accept(state.Board.Offers[0].Id);
+        return career;
+    }
+
+    // Every rocket a rack of 4, every gun 200.
+    private static CareerSortieDraft Draft(CareerFeature career) =>
+        new(career, null, null, id => id == Rocket ? 4 : 200);
+}

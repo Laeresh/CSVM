@@ -258,6 +258,11 @@ Specialist ammunition (armour-piercing, magnesium, dum-dum) and every rocket typ
 each market's weekly stock and cost more, so a player hoarding seekers for a bounty fight is
 making a real choice, and a market can run out.
 
+**A plane keeps its rockets.** The rocket picked for each pylon stays on the plane through seat
+changes on the flight check and from one sortie to the next. Each sortie loads it again from the
+hold as a full rack. When the hold cannot fill the rack, the pylon keeps its rocket, shown greyed,
+and flies empty; it is never reset to none, and the player can still pick none or another rocket.
+
 ## The zeppelin
 
 The zeppelin is the gang's base, its hangar and its last line of defence. It is built from

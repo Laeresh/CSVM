@@ -364,6 +364,17 @@ public sealed class CareerStore
             w.WriteNumber("yardDays", plane.YardDays);
         }
 
+        if (plane.Rockets.Any(r => r != null))
+        {
+            w.WriteStartArray("rockets");
+            foreach (string? rocket in plane.Rockets)
+            {
+                w.WriteStringValue(rocket);
+            }
+
+            w.WriteEndArray();
+        }
+
         w.WriteEndObject();
     }
 
@@ -392,6 +403,12 @@ public sealed class CareerStore
         foreach (var zone in Enum.GetValues<ArmourZone>())
         {
             plane.SetZoneDamage(zone, damage[(int)zone]);
+        }
+
+        if (p.TryGetProperty("rockets", out var rockets))
+        {
+            var cells = rockets.EnumerateArray().Select(r => r.GetString()).Take(plane.Rockets.Length).ToArray();
+            cells.CopyTo(plane.Rockets, 0);
         }
 
         return plane;
