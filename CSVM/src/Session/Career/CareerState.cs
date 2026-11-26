@@ -47,6 +47,7 @@ public sealed class CareerState
     private readonly List<ShopJob> _shop = new();
     private readonly List<SalvageItem> _salvage = new();
     private readonly List<PortState> _ports;
+    private readonly HashSet<string> _brokers = new(StringComparer.Ordinal);
     private PortState _moored;
 
     private CareerState(string name, ulong seed, Ledger ledger)
@@ -100,6 +101,10 @@ public sealed class CareerState
 
     /// <summary>The moored port's board.</summary>
     public ContractBoard Board => _moored.Board;
+
+    /// <summary>Whether a broker is at the moored port this week, paying <see cref="CareerTunes.BrokerSellRate"/>
+    /// for salvage-marked hold parts.</summary>
+    public bool BrokerInPort => BrokerAt(Moored);
 
     /// <summary>The contract accepted and not yet flown, or null.</summary>
     public Contract? ActiveContract { get; private set; }
@@ -218,6 +223,7 @@ public sealed class CareerState
             port.Board.Refresh(port.Seed, 0, tunes);
         }
 
+        state.RollBrokers();
         return state;
     }
 
@@ -667,6 +673,9 @@ public sealed class CareerState
     public CrewMember? Hire(CrewMember candidate) =>
         candidate != null && !QuartersFull && Recruits.Take(candidate) ? Enlist(candidate) : null;
 
+    /// <summary>Whether a broker is at <paramref name="port"/> this week; C22's port page reads it.</summary>
+    public bool BrokerAt(Port port) => _brokers.Contains((port ?? throw new ArgumentNullException(nameof(port))).Id);
+
     /// <summary>What the gang pays for something the catalogue prices at <paramref name="catalogue"/>,
     /// less the best fit quartermaster's cut by skill. Every price at the port's shelf and market goes
     /// through here.</summary>
@@ -675,9 +684,11 @@ public sealed class CareerState
 
     /// <summary>What the port pays for something the catalogue prices at <paramref name="catalogue"/>:
     /// the tunes' sell rate, times their damaged share for a damaged part. The best fit quartermaster
-    /// raises it by skill. Every sale goes through here.</summary>
-    public int SellPrice(int catalogue, bool damaged = false) => (int)Math.Round(
-        catalogue * Tunes.SellRate * (damaged ? Tunes.DamagedSellShare : 1.0) * (1 + (Tunes.QuartermasterSellRisePerSkill * QuartermasterSkill())),
+    /// raises it by skill. A <paramref name="salvaged"/> part fetches the broker's rate while one is in
+    /// port. Every sale goes through here.</summary>
+    public int SellPrice(int catalogue, bool damaged = false, bool salvaged = false) => (int)Math.Round(
+        catalogue * (salvaged && BrokerInPort ? Tunes.BrokerSellRate : Tunes.SellRate) * (damaged ? Tunes.DamagedSellShare : 1.0)
+        * (1 + (Tunes.QuartermasterSellRisePerSkill * QuartermasterSkill())),
         MidpointRounding.AwayFromZero);
 
     /// <summary>Buys <paramref name="lots"/> lots of specialist rounds into the hold. Refused, changing
@@ -769,7 +780,8 @@ public sealed class CareerState
         return true;
     }
 
-    /// <summary>Sells <paramref name="count"/> rockets out of the hold; refused when it lacks them.</summary>
+    /// <summary>Sells <paramref name="count"/> rockets out of the hold as <see cref="SellGuns"/> does;
+    /// refused when it lacks them.</summary>
     public bool SellRockets(string weaponId, int count)
     {
         if (count <= 0 || count > Hold.RocketsOf(weaponId))
@@ -777,13 +789,15 @@ public sealed class CareerState
             return false;
         }
 
-        Hold.TakeRockets(weaponId, count);
-        Ledger.Earn(Day, LedgerCategory.Sale, count * SellPrice(Tunes.RocketPrice(weaponId)), FormattableString.Invariant($"{count} x {weaponId}"));
+        int marked = Hold.SalvagedRocketsOf(weaponId);
+        Hold.TakeRockets(weaponId, count, BrokerInPort);
+        Ledger.Earn(Day, LedgerCategory.Sale, SalePrice(Tunes.RocketPrice(weaponId), false, count, marked - Hold.SalvagedRocketsOf(weaponId)), FormattableString.Invariant($"{count} x {weaponId}"));
         return true;
     }
 
     /// <summary>Sells <paramref name="count"/> loose guns out of the hold, a damaged one at the
-    /// damaged price; refused when the hold lacks them.</summary>
+    /// damaged price; refused when the hold lacks them. With a broker in port the salvage-marked go
+    /// first, at the broker's rate; otherwise the unmarked go first, so the mark waits for a broker.</summary>
     public bool SellGuns(GunStock guns, int count)
     {
         if (count <= 0 || count > Hold.GunsOf(guns))
@@ -791,20 +805,22 @@ public sealed class CareerState
             return false;
         }
 
-        Hold.TakeGuns(guns, count);
-        Ledger.Earn(Day, LedgerCategory.Sale, count * SellPrice(guns.CataloguePrice, guns.Damaged), Describe(guns, count));
+        int marked = Hold.SalvagedGunsOf(guns);
+        Hold.TakeGuns(guns, count, BrokerInPort);
+        Ledger.Earn(Day, LedgerCategory.Sale, SalePrice(guns.CataloguePrice, guns.Damaged, count, marked - Hold.SalvagedGunsOf(guns)), Describe(guns, count));
         return true;
     }
 
     /// <summary>Sells one loose engine out of the hold, as <see cref="SellGuns"/> does.</summary>
     public bool SellEngine(EngineStock engine)
     {
-        if (Hold.TakeEngines(engine, 1) == 0)
+        int marked = Hold.SalvagedEnginesOf(engine);
+        if (Hold.TakeEngines(engine, 1, BrokerInPort) == 0)
         {
             return false;
         }
 
-        Ledger.Earn(Day, LedgerCategory.Sale, SellPrice(engine.CataloguePrice, engine.Damaged), Describe(engine, 1));
+        Ledger.Earn(Day, LedgerCategory.Sale, SalePrice(engine.CataloguePrice, engine.Damaged, 1, marked - Hold.SalvagedEnginesOf(engine)), Describe(engine, 1));
         return true;
     }
 
@@ -1027,8 +1043,8 @@ public sealed class CareerState
     /// <summary>What the port pays at once for salvage <paramref name="item"/>: the sell rate on each of its count.</summary>
     public int SalvageSalePrice(SalvageItem item) => item.Count * SellPrice(item.UnitPrice(Tunes));
 
-    /// <summary>Spends one pick on salvage item <paramref name="index"/> (decision 19): into the hold, or
-    /// sold at once when <paramref name="sell"/>. A picked airframe joins bare, named <paramref name="type"/>
+    /// <summary>Spends one pick on salvage item <paramref name="index"/> (decision 19): into the hold with
+    /// the salvage mark, or sold at once at the port's rate when <paramref name="sell"/>. A picked airframe joins bare, named <paramref name="type"/>
     /// and the lowest free number, in the enemy's shipped skins (<see cref="PlaneInstance.ShippedSkins"/>).
     /// The last pick, or the pool's last item, ends the salvage and the employer takes what is left.
     /// Refused with no pick left or no such item, and an airframe kept with the hangar deck full.</summary>
@@ -1051,15 +1067,15 @@ public sealed class CareerState
         }
         else if (item.Kind == SalvageKind.Gun)
         {
-            Hold.AddGun(item.Gun, false);
+            Hold.AddGun(item.Gun, false, salvaged: true);
         }
         else if (item.Kind == SalvageKind.Engine)
         {
-            Hold.AddEngines(EngineStock.Of(item.Airframe, item.Engine), 1);
+            Hold.AddEngines(EngineStock.Of(item.Airframe, item.Engine), 1, salvaged: true);
         }
         else if (item.Kind == SalvageKind.Rockets)
         {
-            Hold.AddRockets(item.Rocket, item.Rockets);
+            Hold.AddRockets(item.Rocket, item.Rockets, salvaged: true);
         }
         else
         {
@@ -1200,6 +1216,11 @@ public sealed class CareerState
         return new SortieOutcome(fee, bonus, rounds, rockets, wrecked, injuries);
     }
 
+    /// <summary>Whether a broker turns up at the port of <paramref name="portSeed"/> (<see cref="PortState.Seed"/>)
+    /// for <paramref name="week"/>, at <see cref="CareerTunes.BrokerChance"/>. Pure in the seed and the week.</summary>
+    internal static bool RollsBroker(ulong portSeed, int week, CareerTunes tunes) =>
+        CareerDice.For(portSeed, "broker", week).Unit(0) < tunes.BrokerChance;
+
     /// <summary>Restores a saved career exactly; the store's seam.</summary>
     internal static CareerState Restore(string name, ulong seed, int day, Ledger ledger, IEnumerable<PlaneInstance> planes, Contract? active)
     {
@@ -1251,6 +1272,9 @@ public sealed class CareerState
             }
         }
     }
+
+    /// <summary>Puts a broker at <paramref name="port"/> for this week; the store's seam.</summary>
+    internal void RestoreBroker(Port port) => _brokers.Add(port.Id);
 
     /// <summary>Wrecks the gas cells, which slows travel until repaired; the base defence's seam.</summary>
     internal void WreckGasCells() => Zeppelin.GasCellsWrecked = true;
@@ -1549,7 +1573,20 @@ public sealed class CareerState
             port.Shelf.Restock(port.Seed, Week, Tunes);
             port.Recruits.Restock(port.Seed, Week, Tunes);
         }
+
+        RollBrokers();
     }
+
+    // Each port's restock rolls whether a broker is there this week.
+    private void RollBrokers()
+    {
+        _brokers.Clear();
+        _brokers.UnionWith(_ports.Where(p => RollsBroker(p.Seed, Week, Tunes)).Select(p => p.Port.Id));
+    }
+
+    // A hold sale of count parts, marked of them salvage-marked.
+    private int SalePrice(int catalogue, bool damaged, int count, int marked) =>
+        (marked * SellPrice(catalogue, damaged, salvaged: true)) + ((count - marked) * SellPrice(catalogue, damaged));
 
     // The best fit quartermaster's skill, 0 without one, when the catalogue prices stand (decision 25).
     private int QuartermasterSkill() => BestFitSkill(CrewRole.Quartermaster);

@@ -1249,7 +1249,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         if (_portPage > 0)
         {
             Line(layers, _portPage == 1 ? "THE MARKET" : "SELL", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
-            Line(layers, _portPage == 1 ? "Bare airframes, guns by the barrel, engines." : string.Format(CultureInfo.InvariantCulture, "The port pays {0:P0} of the price, less when damaged.", state.Tunes.SellRate),
+            string pays = string.Format(CultureInfo.InvariantCulture, "The port pays {0:P0} of the price, less when damaged.", state.Tunes.SellRate)
+                + (state.BrokerInPort ? string.Format(CultureInfo.InvariantCulture, " Broker in port: {0:P0} for salvaged parts.", state.Tunes.BrokerSellRate) : string.Empty);
+            Line(layers, _portPage == 1 ? "Bare airframes, guns by the barrel, engines." : pays,
                 LeftX, BodyTop, SmallFont, BoardInk.Detail);
             Line(layers, "Cash " + Money(state.Ledger.Cash), RightX, BodyTop, SmallFont, BoardInk.Detail);
             return;
@@ -1395,7 +1397,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         : Cells(state.Shelf.RocketsOf(item.Rocket!), _career.RocketLabel(item.Rocket!), Price(state, item));
 
     // The market page's or the sale page's table rows, each with what a press does. A buy is live when
-    // cash covers it; a sale always is, but a plane only while another can fly. A row leads with what
+    // cash covers it; a sale is, but a plane only while another can fly. A row leads with what
     // is left or held (a sold round in lots), a plane with nothing.
     private List<(string Text, bool Live, Func<bool> Act)> TradeLines(CareerState state)
     {
@@ -1430,12 +1432,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
             foreach (var (guns, n) in state.Hold.Guns)
             {
-                lines.Add((Cells(n, GunName(guns), state.SellPrice(guns.CataloguePrice, guns.Damaged)), true, () => _career.SellGuns(guns, 1)));
+                Sale(n, state.Hold.SalvagedGunsOf(guns), GunName(guns), guns.CataloguePrice, guns.Damaged, () => _career.SellGuns(guns, 1));
             }
 
             foreach (var (engine, n) in state.Hold.Engines)
             {
-                lines.Add((Cells(n, EngineName(engine), state.SellPrice(engine.CataloguePrice, engine.Damaged)), true, () => _career.SellEngine(engine)));
+                Sale(n, state.Hold.SalvagedEnginesOf(engine), EngineName(engine), engine.CataloguePrice, engine.Damaged, () => _career.SellEngine(engine));
             }
 
             foreach (var (line, n) in state.Hold.Rounds.Where(p => p.Key.Kind != AmmoKind.Slug && p.Value >= PortShelf.RoundsPerLot))
@@ -1445,11 +1447,27 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
             foreach (var (rocket, n) in state.Hold.Rockets)
             {
-                lines.Add((Cells(n, _career.RocketLabel(rocket), state.SellPrice(state.Tunes.RocketPrice(rocket))), true, () => _career.SellRockets(rocket, 1)));
+                Sale(n, state.Hold.SalvagedRocketsOf(rocket), _career.RocketLabel(rocket), state.Tunes.RocketPrice(rocket), false, () => _career.SellRockets(rocket, 1));
             }
         }
 
         return lines;
+
+        // A hold stock as a bought line and a salvaged line. A sale takes the salvaged first with a
+        // broker in port and the bought first otherwise, so only the line it takes from is live.
+        void Sale(int held, int marked, string name, int catalogue, bool damaged, Func<bool> act)
+        {
+            bool broker = state.BrokerInPort;
+            if (held > marked)
+            {
+                lines.Add((Cells(held - marked, name, state.SellPrice(catalogue, damaged)), !broker || marked == 0, act));
+            }
+
+            if (marked > 0)
+            {
+                lines.Add((Cells(marked, name + " salvaged", state.SellPrice(catalogue, damaged, salvaged: true)), broker || held == marked, act));
+            }
+        }
     }
 
     // A picker row: the plane's name, its airframe, and whether it can take the seat.

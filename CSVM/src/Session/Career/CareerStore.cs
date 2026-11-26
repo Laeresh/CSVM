@@ -94,6 +94,17 @@ public sealed class CareerStore
             WriteRockets(w, state.Hold.Rockets);
             WriteGuns(w, state.Hold.Guns);
             WriteEngines(w, state.Hold.Engines);
+
+            // Optional, written only when any part carries it: the salvage-marked share of the counts above.
+            if (state.Hold.SalvagedRockets.Any() || state.Hold.SalvagedGuns.Any() || state.Hold.SalvagedEngines.Any())
+            {
+                w.WriteStartObject("salvaged");
+                WriteRockets(w, state.Hold.SalvagedRockets);
+                WriteGuns(w, state.Hold.SalvagedGuns);
+                WriteEngines(w, state.Hold.SalvagedEngines);
+                w.WriteEndObject();
+            }
+
             w.WriteEndObject();
             WriteZeppelin(w, state.Zeppelin);
             w.WriteString("port", state.Moored.Id);
@@ -107,6 +118,13 @@ public sealed class CareerStore
             {
                 w.WriteStartObject(port.Port.Id);
                 WritePort(w, port);
+
+                // Optional, written only when one is there this week.
+                if (state.BrokerAt(port.Port))
+                {
+                    w.WriteBoolean("broker", true);
+                }
+
                 w.WriteEndObject();
             }
 
@@ -209,6 +227,12 @@ public sealed class CareerStore
                 state.Hold.AddEngines(engine, n);
             }
 
+            // The salvage marks are optional: a file without them holds nothing marked.
+            if (hold.TryGetProperty("salvaged", out var salvaged))
+            {
+                state.Hold.RestoreSalvaged(ReadRockets(salvaged), ReadGuns(salvaged), ReadEngines(salvaged));
+            }
+
             // A version 2 file holds one port's stock at its root, which becomes the start port's
             // (decision 8). A port the file lacks rolls this week's stock and today's board.
             var ports = version == Version ? root.GetProperty("ports") : default;
@@ -219,6 +243,12 @@ public sealed class CareerStore
                 if (Saved(port.Port) is { } saved)
                 {
                     ReadPort(saved, state, port);
+
+                    // The broker is optional: a port without one, or a version 2 file, has none this week.
+                    if (version == Version && saved.TryGetProperty("broker", out var broker) && broker.GetBoolean())
+                    {
+                        state.RestoreBroker(port.Port);
+                    }
                 }
                 else
                 {

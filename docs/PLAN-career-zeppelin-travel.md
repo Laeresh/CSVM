@@ -210,7 +210,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 3. ☑ Travel: days, fuel, the moored rule, the ambush roll, the mechanic on the way
 4. ☑ The zeppelin's six modules, shipyard upgrades, upkeep, the caps and the gas cells
 5. ☑ Gunner and navigator
-6. ☐ The broker and the salvage mark
+6. ☑ The broker and the salvage mark
 
 ### Wave B, the worlds and the zeppelin in flight
 
@@ -583,7 +583,43 @@ unchanged by the new roles. <TODO>.
 **⚠ Traps.** Appending enum values must not shift the saved roles; check how `CareerStore` writes
 `CrewRole` (by name or by number).
 
-## A6 ☐ The broker and the salvage mark
+## A6 ☑ The broker and the salvage mark
+
+**Landed.** `Hold` keeps, beside each rocket, gun and engine count, the salvage-marked share of it
+(`SalvagedRocketsOf`, `SalvagedGunsOf`, `SalvagedEnginesOf` and the `Salvaged*` lists); `AddRockets`,
+`AddGuns`, `AddEngines` and `AddGun` take an optional `salvaged`, and every take spends the unmarked
+first unless asked `salvagedFirst`, capping the mark at what is left. `PickSalvage` puts a kept gun,
+engine or rocket stack in with the mark; nothing else adds one. `CareerState` rolls each port's
+broker at its restock (`New` and every payday) at `CareerTunes.BrokerChance` 0.3, on the `broker`
+stream keyed by the port's seed and the week (`RollsBroker`), and keeps the week's set. C22 reads
+`BrokerAt(port)` and `BrokerInPort`, and the hold's marked counts above. `SellPrice` takes an
+optional `salvaged`, which pays `CareerTunes.BrokerSellRate` 0.6 in place of `SellRate` 0.4 while a
+broker is in port; the quartermaster's rise and the damaged share apply on top. The sale page lists
+a marked stock as a second row named "salvaged" and adds "Broker in port: 60 % for salvaged parts."
+to its note while one is there. `CareerStore` writes the hold's optional `salvaged` (`rockets`,
+`guns`, `engines`, the hold's own shapes, the marked share of the counts) only while a part carries
+the mark, and a port's optional `broker: true` only while one is there; the version stays 3.
+
+Calls made while the user was away, **provisional, user to confirm**:
+1. The marked parts are a share of the hold's counts, not separate keys, so every existing reader
+   of a count (the flight check, the refit pickers, the debrief) is unchanged. A sale takes the
+   marked first with a broker in port and the unmarked first without, so the mark is not wasted.
+   The sale page shows both rows, and only the row the next sale takes from is live: with a broker
+   the bought row waits until the salvaged are sold, without one the salvaged row waits until the
+   bought are.
+2. The laundering rule: a part fitted onto a plane loses its mark, and taking it off returns it to
+   the hold unmarked. Fitting takes the unmarked first, so a marked part is fitted only when no
+   unmarked one is left. Rockets a sortie fires come out unmarked first by the same rule.
+3. Airframes and whole planes carry no mark: a plane picked from salvage sells at `SellRate`, and a
+   salvage item sold at once on the salvage page pays `SellRate` too, since it never reaches the hold.
+4. `BrokerChance` 0.3 per port per week, `BrokerSellRate` 0.6, both **TUNE**.
+5. The market page change is the sale page's rows and its note; the port page's broker is C22's.
+6. The save: a version 3 file without `salvaged` or `broker` loads with nothing marked and no
+   broker until the next payday rolls one.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** At each port's weekly restock a broker turns up by chance; while one is there the port
 buys salvage-marked hold parts at 60 % instead of 40 %. A part picked from salvage into the hold

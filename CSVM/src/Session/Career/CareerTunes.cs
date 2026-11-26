@@ -327,9 +327,17 @@ public sealed class CareerTunes
     /// <summary>Engines the market rolls each week, each of a random size and id.</summary>
     public int MarketEngines { get; init; } = 4;
 
-    /// <summary>The share of the catalogue price the port pays for anything the gang sells
-    /// (decision 16); the broker's better rate waits for phase 3.</summary>
+    /// <summary>The share of the catalogue price the port pays for anything the gang sells (decision
+    /// 16). A broker pays more for a salvage-marked part.</summary>
     public double SellRate { get; init; } = 0.4;
+
+    /// <summary>The share of the catalogue price a broker pays for a salvage-marked hold part, in
+    /// place of <see cref="SellRate"/> (phase 3, decision 19).</summary>
+    public double BrokerSellRate { get; init; } = 0.6;
+
+    /// <summary>The chance a broker is at a port for the week, rolled at each port's restock (phase 3,
+    /// decision 19).</summary>
+    public double BrokerChance { get; init; } = 0.3;
 
     /// <summary>The share of <see cref="SellRate"/> a damaged gun or engine fetches (decision 16).</summary>
     public double DamagedSellShare { get; init; } = 0.5;
