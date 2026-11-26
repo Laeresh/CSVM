@@ -207,7 +207,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 1. ☑ Ports and regions: eight ports, each with its own board, shelf and recruits; save version 3
 2. ☑ The nation polygons from the KMZ, and a port's nation
-3. ☐ Travel: days, fuel, the moored rule, the ambush roll, the mechanic on the way
+3. ☑ Travel: days, fuel, the moored rule, the ambush roll, the mechanic on the way
 4. ☑ The zeppelin's six modules, shipyard upgrades, upkeep, the caps and the gas cells
 5. ☑ Gunner and navigator
 6. ☐ The broker and the salvage mark
@@ -381,7 +381,58 @@ across pieces (an archipelago is several placemarks), so a nation is a list of r
 Pieces with trailing spaces or newlines in their names ("Nation of Hollywood - Pacifica Warzone\n")
 need trimming.
 
-## A3 ☐ Travel: days, fuel, the moored rule, the ambush roll, the mechanic on the way
+## A3 ☑ Travel: days, fuel, the moored rule, the ambush roll, the mechanic on the way
+
+**Landed.** `CareerTravel.cs` (`Session.Career`) holds the arithmetic: `Km` (great circle),
+`BaseDays` (km / `KmPerTravelDay` 800, rounded up, clamped to `TravelDays` 1 to 6), `AmbushChance`
+and `Ambushed`, and the `Trip` record (days, fuel, refusal or null, ambush). `CareerState.TripQuote(portId)`
+prices a trip for C21's map: the base days times `TravelDaysFactor` (engines, doubled by wrecked
+cells) and `NavigatorDaysFactor`, rounded half away from zero, at least 1; fuel is `FuelPerDay` $200
+a day times `FuelPerDayFactor`, rounded. Its refusal, in order: "Unknown port", "Already moored
+here", "Raiders are closing in" (a pending base defence), "Fly the contract or abandon it first"
+(decision 6), "The shipyard is at work" (`Zeppelin.InYard`), "Not enough cash for fuel".
+`CareerState.Travel(portId)` returns the same `Trip`, refused changing nothing, or else rolls the
+ambush at departure, pays the fuel once under the new `LedgerCategory.Fuel` (note "to <port>"), passes the
+days through the one day loop with the port yard and the shipyard paused, and moors at the
+destination. Paydays, every board's refresh, the injury countdown and the mechanic's queue run on the
+way exactly as in port; the trip passes its days once and nothing else adds any. An ambush sets
+`CareerState.PendingDefence`, the destination `Port`; while set, `Accept` returns null, `Travel` is
+refused and `NextEvent` answers the new `CareerEventKind.BaseDefence` in 0 days, so
+`SkipToNextEvent` passes none (the fight comes first). B15 clears it through the internal setter
+(`PendingDefence = null`), which is also the store's seam. `CareerStore` writes an optional `defence`
+(the port id) in version 3, only while one waits, so no version bump; an unknown id fails the load.
+The ledger page names categories generically, so it needed no change.
+
+| From | To | km | Days (level 1) | Fuel (level 1) | Days (engines 3, navigator 5) | Fuel (engines 3, navigator 5) |
+|---|---|---|---|---|---|---|
+| Hollywood | Catalina | 89 | 1 | $200 | 1 | $260 |
+| Hollywood | Sky Haven | 1,017 | 2 | $400 | 1 | $260 |
+| Hollywood | Neah Bay | 1,668 | 3 | $600 | 2 | $520 |
+| Hollywood | Manhattan | 3,932 | 5 | $1,000 | 3 | $780 |
+| Kapuai | Hollywood | 4,853 | 6 (7 clamped) | $1,200 | 3 | $780 |
+| Kapuai | Manhattan | 8,774 | 6 (11 clamped) | $1,200 | 3 | $780 |
+
+Calls made while the user was away, **provisional, user to confirm**:
+1. The ambush chance is `AmbushChance` 0.15 plus `AmbushChancePerThreatFloor` 0.05 per point of
+   the destination region's threat floor above 1 (`ThreatFloorOf`), less `NavigatorAmbushCut`, never
+   below 0: Hawaii and the Northwest 15 %, Hollywood and Colorado 20 %, Manhattan 25 %. It rolls once
+   per trip at departure on the destination's `ambush-<id>` stream keyed by the departure day (a trip
+   takes at least a day, so no two leave on one day).
+2. Fuel is charged once at departure and the trip is refused when cash cannot cover it; fuel never
+   runs into debt.
+3. On the way the mechanic works and the yards do not: a plane's `YardDays` and the shipyard's work
+   hold (the shipyard cannot be working, since that refuses travel). The switch is a private
+   `AdvanceDays(days, inPort)`; the public `AdvanceDays` is the in-port one.
+4. The distance is the haversine great circle on a 6371 km sphere (`CareerTravel.EarthRadiusKm`, a
+   constant rather than a tune).
+5. A pending base defence blocks the skip: `NextEvent` answers `BaseDefence` in 0 days. A plain wait
+   (`AdvanceDays(1)`) is not blocked; C21 or B15 decides whether the page offers it. The bridge's
+   skip label still reads "SKIP TO PAYDAY (0 DAYS)" for the new kind, a one-line `SkipLabel` case
+   for C21 or B15.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The gang can travel to another port: the trip's days come from the distance, fuel is
 charged per day, the mechanic's queue works through the days, and the trip may end in an ambush.

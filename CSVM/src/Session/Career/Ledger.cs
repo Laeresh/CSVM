@@ -23,6 +23,9 @@ public enum LedgerCategory
 
     /// <summary>Armour and hardpoints bought as the hangar fits them.</summary>
     Fitting,
+
+    /// <summary>A trip's fuel, paid at departure.</summary>
+    Fuel,
 }
 
 /// <summary>One line of the ledger: the day, its kind, and how it moved cash and debt. A

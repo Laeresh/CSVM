@@ -236,6 +236,22 @@ public sealed class CareerTunes
     /// one percentage point (decision 20).</summary>
     public double NavigatorAmbushCutPerSkill { get; init; } = 0.01;
 
+    /// <summary>Great-circle km the zeppelin covers in a trip's day, before the engines' and navigator's
+    /// factors (decision 7).</summary>
+    public int KmPerTravelDay { get; init; } = 800;
+
+    /// <summary>The fewest and most days a trip takes before those factors, so the long Hawaii leg stays a week's journey.</summary>
+    public (int Min, int Max) TravelDays { get; init; } = (1, 6);
+
+    /// <summary>Fuel a trip's day costs at engines level 1, charged once at departure.</summary>
+    public int FuelPerDay { get; init; } = 200;
+
+    /// <summary>A trip's ambush chance to a threat floor 1 region (decision 16).</summary>
+    public double AmbushChance { get; init; } = 0.15;
+
+    /// <summary>The ambush chance each threat floor point above 1 adds, so a trip to Manhattan's floor 3 runs 25 %.</summary>
+    public double AmbushChancePerThreatFloor { get; init; } = 0.05;
+
     /// <summary>Contracts the port's board holds at most.</summary>
     public int BoardSize { get; init; } = 5;
 

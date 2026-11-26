@@ -996,6 +996,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             CareerEventKind.YardDone => next.Plane.ToUpperInvariant() + " OUT OF YARD",
             CareerEventKind.CaptainFit => "CAPTAIN FIT",
             CareerEventKind.UpgradeDone => "SHIPYARD DONE",
+            CareerEventKind.BaseDefence => "RAIDERS",
             _ => "PAYDAY",
         };
         return string.Format(CultureInfo.InvariantCulture, "SKIP TO {0} ({1} DAY{2})", what, next.Days, next.Days == 1 ? string.Empty : "S");

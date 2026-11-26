@@ -23,6 +23,9 @@ public enum CareerEventKind
 
     /// <summary>The shipyard finishes a module's upgrade or the gas cells' repair.</summary>
     UpgradeDone,
+
+    /// <summary>Raiders who ambushed the trip attack now: the base defence comes before any day passes.</summary>
+    BaseDefence,
 }
 
 /// <summary>The next event as days pass: its kind, the days to it and the plane it concerns, if any.</summary>
@@ -100,6 +103,11 @@ public sealed class CareerState
 
     /// <summary>The contract accepted and not yet flown, or null.</summary>
     public Contract? ActiveContract { get; private set; }
+
+    /// <summary>The port where raiders ambushed the last trip, its base defence not yet flown; null when
+    /// none. While set, no contract is accepted, travel is refused and the skip stops at it. The setter
+    /// is the store's and the base defence's seam.</summary>
+    public Port? PendingDefence { get; internal set; }
 
     /// <summary>Who flew which plane on the last applied sortie, the captain's included: the plane's
     /// build name to the crew id. Keyed by name, which stays put when an earlier plane leaves the
@@ -250,36 +258,53 @@ public sealed class CareerState
     /// mechanic's queue. It brings each hurt member, each plane in the yard and the shipyard's work a
     /// day nearer done. Each payday charges wages, upkeep and the debt, then restocks every port's
     /// shelf and recruit pool.</summary>
-    public void AdvanceDays(int days)
+    public void AdvanceDays(int days) => AdvanceDays(days, inPort: true);
+
+    /// <summary>The trip's days and fuel to <paramref name="portId"/>, and why <see cref="Travel"/> refuses
+    /// it, or null. Days are <see cref="CareerTravel.BaseDays"/> times the zeppelin's and navigator's
+    /// factors, rounded, at least one. Fuel is the tunes' per day times the engines' factor.</summary>
+    public Trip TripQuote(string portId)
     {
-        for (int i = 0; i < days; i++)
+        var to = CareerPorts.Of(portId);
+        if (to == null || to == Moored)
         {
-            Day++;
-            foreach (var port in _ports)
-            {
-                port.Board.Refresh(port.Seed, Day, Tunes);
-            }
-
-            foreach (var member in _crew.Where(c => c.InjuryDaysLeft > 0))
-            {
-                if (--member.InjuryDaysLeft == 0)
-                {
-                    member.Injury = InjuryState.None;
-                }
-            }
-
-            foreach (var plane in _planes.Where(p => p.YardDays > 0))
-            {
-                plane.YardDays--;
-            }
-
-            WorkShipyard();
-            WorkShop();
-            if (Day % CareerTunes.DaysPerWeek == 0)
-            {
-                Payday();
-            }
+            return new Trip(0, 0, to == null ? "Unknown port" : "Already moored here");
         }
+
+        double days = CareerTravel.BaseDays(CareerTravel.Km(Moored, to), Tunes) * TravelDaysFactor * NavigatorDaysFactor;
+        var trip = new Trip(Math.Max(1, (int)Math.Round(days, MidpointRounding.AwayFromZero)), 0, null);
+        trip = trip with { Fuel = (int)Math.Round(trip.Days * Tunes.FuelPerDay * FuelPerDayFactor, MidpointRounding.AwayFromZero) };
+        return trip with
+        {
+            Refusal = PendingDefence != null ? "Raiders are closing in"
+                : ActiveContract != null ? "Fly the contract or abandon it first"
+                : Zeppelin.InYard ? "The shipyard is at work"
+                : !Ledger.CanAfford(trip.Fuel) ? "Not enough cash for fuel"
+                : null,
+        };
+    }
+
+    /// <summary>
+    /// Travels to <paramref name="portId"/>: pays <see cref="TripQuote"/>'s fuel under <see cref="LedgerCategory.Fuel"/>,
+    /// passes its days through <see cref="AdvanceDays"/> with the port yard paused, and moors there. The
+    /// trip rolls an ambush at departure, which sets <see cref="PendingDefence"/>. Refused, changing
+    /// nothing, for any refusal, which the returned trip names.
+    /// </summary>
+    public Trip Travel(string portId)
+    {
+        var trip = TripQuote(portId);
+        if (trip.Refusal != null)
+        {
+            return trip;
+        }
+
+        var to = CareerPorts.Of(portId)!;
+        bool ambush = CareerTravel.Ambushed(Seed, Day, to, CareerTravel.AmbushChance(Tunes.ThreatFloorOf(to.Region), NavigatorAmbushCut, Tunes));
+        Pay(LedgerCategory.Fuel, trip.Fuel, "to " + to.Name);
+        AdvanceDays(trip.Days, inPort: false);
+        MoorAt(to.Id);
+        PendingDefence = ambush ? to : null;
+        return trip with { Ambush = ambush };
     }
 
     /// <summary>Repairs plane <paramref name="index"/> fully at the port yard: pays <see cref="YardQuote"/>
@@ -479,9 +504,15 @@ public sealed class CareerState
 
     /// <summary>The first thing that happens as days pass, a tie going in <see cref="CareerEventKind"/>'s
     /// order. A plane or the gas cells leave the shop, or a plane the yard. The captain is fit again.
-    /// Payday also restocks the port. The shipyard's work is done.</summary>
+    /// Payday also restocks the port. The shipyard's work is done. A pending base defence comes first,
+    /// in no days, so the skip passes none.</summary>
     public CareerEvent NextEvent()
     {
+        if (PendingDefence != null)
+        {
+            return new CareerEvent(CareerEventKind.BaseDefence, 0);
+        }
+
         var events = new List<CareerEvent>();
         if (_shop.Count > 0 && ShopHoursPerDay > 0)
         {
@@ -578,10 +609,10 @@ public sealed class CareerState
     }
 
     /// <summary>Takes offer <paramref name="id"/> off the moored board as the active contract. Refused
-    /// while another contract is active.</summary>
+    /// while another contract is active or a base defence is pending.</summary>
     public Contract? Accept(int id)
     {
-        if (ActiveContract != null)
+        if (ActiveContract != null || PendingDefence != null)
         {
             return null;
         }
@@ -1446,6 +1477,43 @@ public sealed class CareerState
         : Zeppelin.InYard ? "The shipyard is already at work"
         : !Ledger.CanAfford(cost) ? "Not enough cash"
         : null;
+
+    // Away from port the yards hold their work where it is; the mechanic aboard keeps working.
+    private void AdvanceDays(int days, bool inPort)
+    {
+        for (int i = 0; i < days; i++)
+        {
+            Day++;
+            foreach (var port in _ports)
+            {
+                port.Board.Refresh(port.Seed, Day, Tunes);
+            }
+
+            foreach (var member in _crew.Where(c => c.InjuryDaysLeft > 0))
+            {
+                if (--member.InjuryDaysLeft == 0)
+                {
+                    member.Injury = InjuryState.None;
+                }
+            }
+
+            if (inPort)
+            {
+                foreach (var plane in _planes.Where(p => p.YardDays > 0))
+                {
+                    plane.YardDays--;
+                }
+
+                WorkShipyard();
+            }
+
+            WorkShop();
+            if (Day % CareerTunes.DaysPerWeek == 0)
+            {
+                Payday();
+            }
+        }
+    }
 
     // One day of the shipyard's work; on its last the level rises or the cells are mended.
     private void WorkShipyard()

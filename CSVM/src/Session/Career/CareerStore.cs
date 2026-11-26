@@ -97,6 +97,11 @@ public sealed class CareerStore
             w.WriteEndObject();
             WriteZeppelin(w, state.Zeppelin);
             w.WriteString("port", state.Moored.Id);
+            if (state.PendingDefence is { } defence)
+            {
+                w.WriteString("defence", defence.Id);
+            }
+
             w.WriteStartObject("ports");
             foreach (var port in state.Ports)
             {
@@ -225,6 +230,12 @@ public sealed class CareerStore
             if (version == Version && !state.MoorAt(root.GetProperty("port").GetString() ?? string.Empty))
             {
                 return null;
+            }
+
+            // A pending base defence is optional: a file without one has none, and an unknown port reads as nothing.
+            if (root.TryGetProperty("defence", out var defence))
+            {
+                state.PendingDefence = CareerPorts.Of(defence.GetString() ?? string.Empty) ?? throw new FormatException("unknown defence port");
             }
 
             // An unpicked salvage pool is optional: a file without one has none.
