@@ -267,6 +267,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     // The career and its plane the hangar edits in place, null and -1 on every other door.
     private CareerFeature? _career;
     private int _careerPlane = -1;
+    private string? _careerEntry;
 
     /// <summary>A hangar module over <paramref name="hangar"/> and the store it builds into, reading
     /// <paramref name="layout"/> and calling back into <paramref name="host"/> for the state and the
@@ -395,6 +396,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         _hangar.Open(wallet != null ? _host.CampaignPlanes ?? _planes : _planes, wallet);
         _career = null;
         _careerPlane = -1;
+        _careerEntry = null;
         _hangarDefaultAirframe = doorAirframe;
         _hangarReturn = Owns(_host.Screen) ? OriginalScreen.TopLevel : _host.Screen;
         _hangarName = string.Empty;
@@ -405,9 +407,10 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     }
 
     /// <summary>Opens the tabs in place on gang plane <paramref name="plane"/> of <paramref name="career"/>'s
-    /// open career, from the screen showing, which CANCEL and Back return to. The airframe is locked.
-    /// Engines and guns come from the hold, armour and hardpoints are bought, paint is free. Every
-    /// pick goes through the career at once and saves. Without an open career or that plane, nothing.</summary>
+    /// open career, from the screen showing, which READY, CANCEL and Back return to. The airframe is
+    /// locked. Engines and guns come from the hold, armour and hardpoints are bought, paint is free.
+    /// Every pick goes through the career at once and saves; READY keeps them, CANCEL and Back put the
+    /// career back as it stood on entry. Without an open career or that plane, nothing.</summary>
     public void OpenCareer(CareerFeature career, int plane)
     {
         ArgumentNullException.ThrowIfNull(career);
@@ -419,6 +422,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         _hangar.OpenInPlace(state.Planes[plane].Build);
         _career = career;
         _careerPlane = plane;
+        _careerEntry = career.Snapshot();
         _hangarReturn = _host.Screen;
         _hangarOpen = null;
         ShowHangarScreen(OriginalScreen.HangarEngine);
@@ -967,15 +971,27 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         _host.FocusKey(AirframeDropKey);
     }
 
-    // Leaves the hangar without saving: the scratch plane is dropped and the screen the door was
-    // pressed on comes back.
+    // Leaves the hangar without saving: the scratch plane is dropped (a career's visit undone) and
+    // the screen the door was pressed on comes back.
     private void CancelHangar()
+    {
+        if (_careerEntry != null)
+        {
+            _career?.Restore(_careerEntry);
+        }
+
+        LeaveHangar();
+    }
+
+    // Leaves the hangar keeping what is saved.
+    private void LeaveHangar()
     {
         _hangar?.Discard();
         _hangarOpen = null;
         _career?.Save();
         _career = null;
         _careerPlane = -1;
+        _careerEntry = null;
         ReturnFromHangar();
     }
 
@@ -1225,17 +1241,18 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
             AddStrip(hub, rows, tab.Key, OriginalRowKind.TextButton, true, 0);
         }
 
-        // The career's picks are made as they are pressed, so it has nothing to purchase or sell here
-        // and CANCEL is the way out. Its Paint tab carries the gang's paint button on SELL's place.
+        // The career has nothing to sell here: READY keeps its picks, CANCEL undoes them. Its Paint
+        // tab carries the gang's paint button on SELL's place.
         if (_career == null)
         {
             AddStrip(hub, rows, SellPlanesKey, OriginalRowKind.Button, true, 0);
-            AddStrip(hub, rows, ReadyKey, OriginalRowKind.Button, _host.Screen != OriginalScreen.HangarPurchase, 0);
         }
         else if (_host.Screen == OriginalScreen.HangarPaint && hub.Widget(SellPlanesKey) is { } sell)
         {
             rows.Add(_host.PlaqueRow(PaintGangKey, PaintGangLabel, 0, true, 0) with { X = sell.Int("X"), Y = sell.Int("Y") });
         }
+
+        AddStrip(hub, rows, ReadyKey, OriginalRowKind.Button, _host.Screen != OriginalScreen.HangarPurchase, 0);
 
         AddStrip(hub, rows, CancelBuildKey, OriginalRowKind.Button, true, 0);
         // The name box comes last so the page still opens on its own first control. It sits at the
@@ -1744,6 +1761,9 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
             case SellPlanesKey:
                 _hangarOpen = null;
                 _host.Open(OriginalScreen.HangarInventory);
+                return null;
+            case ReadyKey when _career != null:
+                LeaveHangar();
                 return null;
             case ReadyKey:
                 ShowHangarScreen(OriginalScreen.HangarPurchase);

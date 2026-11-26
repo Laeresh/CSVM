@@ -220,6 +220,16 @@ public sealed class CareerFeature : IMenuFeature
         }
     }
 
+    /// <summary>The open career as save text, for <see cref="Restore"/>; null with none open.</summary>
+    public string? Snapshot() => Current == null ? null : CareerStore.Serialize(Current);
+
+    /// <summary>Puts the open career back as <paramref name="snapshot"/> held it, and saves it.</summary>
+    public void Restore(string snapshot)
+    {
+        Current = CareerStore.Deserialize(snapshot) ?? Current;
+        Save();
+    }
+
     /// <inheritdoc/>
     public void Discard()
     {

@@ -968,8 +968,9 @@ changing nothing, when cash cannot cover it or the plane would end up over its w
 heavier than before; the screen raises a one-line notice. The Paint tab edits the plane's paint as
 before and carries APPLY TO GANG on SELL PLANES's place, which runs `PaintGang`: every other plane
 takes the pattern (where its airframe can wear it), the colours and the shades, and keeps its decals.
-No gang livery is stored. Every pick saves through `CareerFeature`; CANCEL and Back return to the
-hangar page. SELL PLANES and READY are not built in the career mode, the cash note shows the career's
+No gang livery is stored. Every pick saves through `CareerFeature`. READY returns to the hangar page
+keeping the visit; CANCEL and Back return to it restoring the career's snapshot taken on entry. SELL
+PLANES is not built in the career mode, the cash note shows the career's
 cash, and the hub's name box takes no typing. The non-career hangar is unchanged. `--menu=career:refit`
 and `--menu=career:refit-paint` are the shot aids.
 
@@ -988,8 +989,9 @@ battery on the career branch with every phase 2 item but D32 merged: 8908 units,
 - The weight gate is the original purchase gate's, applied per pick: a change that leaves the plane
   over capacity is refused unless it makes the plane lighter. A starting Devastator stands at exactly
   its capacity, so a heavier engine or gun needs armour or hardpoints off first.
-- The exit is the hub's own CANCEL strip, whose art reads CANCEL PURCHASE; every pick is already
-  made, so it leaves rather than cancels. The art is unchanged to keep the original look.
+- The hub's own strips are the exits, as in the original: READY TO PURCHASE keeps the visit, CANCEL
+  PURCHASE undoes it by restoring the career serialized on entry. A quit inside the hangar keeps the
+  picks, since each one saves.
 - Stock paint (fix F1): `CareerState.Starter` and `Bare` load `CustomPlaneDef.StockPattern`'s
   defaults (Fortune Hunters, pattern 4, which every airframe may wear, with its colours, shades and
   decals 40/8/7), the paint a fresh non-career hangar build wears. The stock loadouts carry no paint.
@@ -1160,11 +1162,12 @@ judges.
    and see the wage bill change. Does the page read right, and is anything cramped?
 2. **Market and hangar** (C21, C22, A5, F1). At the port, buy a bare airframe and an engine and a
    gun or two; sell something. In the hangar, REFIT the new plane: fit the engine and guns from the
-   hold, add armour, paint it, then APPLY TO GANG. Leave through CANCEL PURCHASE (owed: is that
-   label acceptable?). Queue a worn plane for the mechanic and watch the days work it off.
+   hold, add armour, paint it, then APPLY TO GANG. Leave through READY TO PURCHASE; refit again and
+   leave through CANCEL PURCHASE to see the visit undone. Queue a worn plane for the mechanic and
+   watch the days work it off.
 3. **Flight check** (B14, F2). Take a contract. Seat the captain and three wingmen, each with a
-   pilot; leave a seat empty once to see that plane stay home. Does the pilot list's place in the
-   objectives column work?
+   pilot; leave a seat empty once to see that plane stay home. The pilot list in the objectives
+   column stands until the career gets its own UI.
 4. **Flight** (B11, B13, B12). Fly it. Give each order: pad hold Y plus d-pad up (attack my
    target), down (cover me), right (engage at will), left (use rockets); keyboard U, I, O, P. Do
    the HUD lines show, do the wingmen follow after a short delay, does the d-pad keep its own job

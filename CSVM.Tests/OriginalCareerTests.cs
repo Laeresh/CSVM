@@ -478,7 +478,7 @@ public class OriginalCareerTests
 
         Assert.Equal(OriginalScreen.HangarEngine, shell.Screen);
         Assert.True(shell.Hangar!.CareerMode);
-        Assert.DoesNotContain(shell.Rows, r => r.Key is OriginalHangarScreen.ReadyKey or OriginalHangarScreen.SellPlanesKey);
+        Assert.DoesNotContain(shell.Rows, r => r.Key == OriginalHangarScreen.SellPlanesKey);
 
         // The engine list holds the plane's own, none and the hold's spare; the spare goes in.
         Press(shell, OriginalHangarScreen.EngineDropKey);
@@ -487,8 +487,19 @@ public class OriginalCareerTests
         Assert.Equal(4, plane.Build.Engine);
         Assert.Equal(1, state.Hold.EnginesOf(EngineStock.Of(plane.Build.Airframe, engine)));
 
-        // CANCEL leaves for the hangar page with the fit saved; the airframe stands locked.
+        // CANCEL leaves for the hangar page with the visit undone, saved too.
         Press(shell, OriginalHangarScreen.CancelBuildKey);
+        Assert.Equal(OriginalScreen.CareerHangar, shell.Screen);
+        Assert.Equal(engine, career.Current!.Planes[0].Build.Engine);
+        Assert.Equal(1, career.Current.Hold.EnginesOf(spare));
+        Assert.True(career.Open(state.Name));
+        Assert.Equal(engine, career.Current!.Planes[0].Build.Engine);
+
+        // READY leaves with the fit kept and saved; the airframe stands locked.
+        Press(shell, OriginalCareerScreen.RefitRowPrefix + "0");
+        Press(shell, OriginalHangarScreen.EngineDropKey);
+        Press(shell, OriginalHangarScreen.EngineDropKey + ":2");
+        Press(shell, OriginalHangarScreen.ReadyKey);
         Assert.Equal(OriginalScreen.CareerHangar, shell.Screen);
         Assert.True(career.Open(state.Name));
         Assert.Equal(4, career.Current!.Planes[0].Build.Engine);

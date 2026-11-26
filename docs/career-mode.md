@@ -372,8 +372,9 @@ part taken off goes back to the hold, damaged or whole as it was. A turret slot 
 no charge, the mount coming with the airframe. Each armour press and hardpoint added is charged to
 the ledger at the catalogue price, and one taken off refunds nothing; armour never comes off below a
 zone's damaged units. A pick the cash cannot cover, or one that would leave the plane over its
-weight capacity, is refused and changes nothing. Every pick saves at once; CANCEL and Back return to
-the hangar page.
+weight capacity, is refused and changes nothing. Every pick saves at once. READY TO PURCHASE returns
+to the hangar page keeping the visit's picks; CANCEL PURCHASE and Back return to it with the career
+put back as it stood when the refit opened, cash, hold and every plane's paint included.
 
 **Repairs go to the port yard or to the mechanic.** The yard repairs a whole plane at the quoted
 price and passes its days at once, with or without a mechanic aboard. A fit mechanic also works a
