@@ -92,6 +92,14 @@ several seconds at 0 to a fraction of one at 9. Teamwork also sets how far a Cov
 strays from the captain to fight. A Hothead ignores Cover me and stays on its current order. A
 wingman starts a sortie on Cover me, the formation escort; a Hothead starts on Engage at will.
 
+A freed wingman's only leash is its distance from the captain: the AI's own return range from
+where a chase began does not apply to it, so a far target is chased through rather than broken off
+halfway. Against a ground target the distance is measured over the ground, so a wingman may dive on
+a target under a captain flying high. The 20 s chase on a ground target starts counting only once
+the wingman is inside its 900 m gun range, so the approach does not use it up. Supply dumps stand on
+the enemy team like a mission's own structures, so an Engage at will wingman picks them as well as
+the flak.
+
 ### Shot down: the relaunch
 
 Every **human** in the flight (the captain and each co-op guest) has **one relaunch per sortie**.

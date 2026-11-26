@@ -37,6 +37,13 @@ internal static class CareerSuites
     // The worst-case flight's length in fixed steps: a smoke check, not a frame-budget measurement (decision 23).
     private const int SmokeSteps = 600;
 
+    // Long enough for a chase begun 2.6 km off to pass the 1200 m return range and close to guns.
+    private const float ChaseSeconds = 30f;
+
+    // The wingman's budget to destroy an ordered dump 3 km off, about two passes. Measured 77 s; the
+    // return-range revert and the approach spending the 20 s dwell made it 111 s.
+    private const float StrikeSeconds = 90f;
+
     // Rounds the strike's captain draws from one gun before the sortie ends.
     private const int FiredBurst = 25;
 
@@ -172,6 +179,93 @@ internal static class CareerSuites
     {
         ctx.RequireData(ctx.ChapterGamez(CareerDirector.Chapter), $"{CareerDirector.Chapter}'s world");
         FlySortie(ctx, StrikeSeed, FlyWorstCase, SeatWorstCase);
+    }
+
+    [Suite("career-wingman-runs",
+        "an ordered AI wingman flies its chase through: on a --career-seed= patrol, Engage at will chases an enemy past the "
+        + "airframe's 1200 m return range from where the chase began with no revert to the formation station, since the "
+        + "escort's break-off from the captain is its leash; on the strike, every supply dump stands on the enemy team in the "
+        + "AI's structure list, and Attack my target on a dump 3 km off, with the captain held 600 m from it and 500 m above, "
+        + "keeps the ordered dump on the gunner through the long approach and the dives under the captain, and the wingman destroys it inside 90 s")]
+    internal static void CareerWingmanRuns(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(CareerDirector.Chapter), $"{CareerDirector.Chapter}'s world");
+        FlySortie(ctx, PatrolSeed, ChaseThroughTheReturnRange);
+        FlySortie(ctx, StrikeSeed, StrikeTheOrderedDump);
+    }
+
+    // Engage at will on the patrol's far enemies: the chase outruns the return cylinder and stays on.
+    private static void ChaseThroughTheReturnRange(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var wing = career.Gang[1].Aircraft;
+        var machine = wing.Pilot!.Machine!;
+        var reverts = new List<string>();
+        machine.ModeChanged += (from, to, why) =>
+        {
+            if (to == Flight.Ai.AiMode.Patrol)
+            {
+                reverts.Add(why);
+            }
+        };
+        career.Order(FlightOrder.EngageAtWill, null);
+        int ammo = wing.Loadout?.Guns.Sum(g => g.Ammo) ?? 0;
+        float farthest = 0f;
+        for (int i = 0; i < (int)(ChaseSeconds / GameClock.FixedDt); i++)
+        {
+            session._Process(GameClock.FixedDt);
+            if (machine.Mode == Flight.Ai.AiMode.Pursue && machine.PursuitAnchor is { } anchor)
+            {
+                farthest = Math.Max(farthest, wing.WorldPosition.DistanceTo(anchor));
+            }
+        }
+
+        int fired = ammo - (wing.Loadout?.Guns.Sum(g => g.Ammo) ?? 0);
+        ctx.Check(farthest > machine.ReturnRange && fired > 0 && !reverts.Any(r => r.Contains("return range", StringComparison.Ordinal)),
+            $"Engage at will chases {farthest:0} m from where the chase began, past the {machine.ReturnRange:0} m return range, firing {fired} rounds, with no return-range revert (reverts: {string.Join("; ", reverts)})");
+    }
+
+    // Attack my target on a supply dump: the wingman flies the approach and its dives through to the kill.
+    private static void StrikeTheOrderedDump(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var dumps = career.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
+        var listed = new AimCandidateSet();
+        listed.AddMissionStructures(session.WorldRuntime!.Destructibles);
+        ctx.Check(dumps.Count > 0 && dumps.All(t => t.Pool is { Team: InstantActionRuntime.EnemyTeam } pool && listed.Structures.Any(s => s.Source == pool)),
+            $"every supply dump stands on the enemy team in the AI's structure list ({dumps.Count(t => t.Pool?.Team == InstantActionRuntime.EnemyTeam)} of {dumps.Count})");
+        foreach (var (_, aircraft) in career.Enemies)
+        {
+            aircraft.DebugForceCrash();
+        }
+
+        var wing = career.Gang[1].Aircraft;
+        var gunner = wing.Pilot!.Gunner!;
+        var dump = dumps[0].Pool!;
+        captain.Held = true;
+        captain.PlaceHeld(dump.Centre + new Vector3(600f, 500f, 0f), dump.Centre);
+        float start = wing.WorldPosition.DistanceTo(dump.Centre);
+        float obeyed = CareerTunes.Default.OrderDelay(career.Gang[1].Seat.Pilot!.Skills[(int)PilotSkill.Teamwork]) + 0.1f;
+        // The gunner ranked this dump itself before the order, as Engage at will can leave it.
+        gunner.TakeTarget(dump, default, GameClock.Current?.Time ?? 0.0);
+        career.Order(FlightOrder.AttackMyTarget, dump);
+        float flown = 0f;
+        string? dropped = null;
+        bool ranked = false;
+        for (; flown < StrikeSeconds && dump.Status != DestructibleRegistry.State.Destroyed; flown += GameClock.FixedDt)
+        {
+            session._Process(GameClock.FixedDt);
+            ranked |= ReferenceEquals(gunner.Target, dump) && gunner.TargetRankFor != null;
+            // The step that kills the dump also lets the gunner rank the next one.
+            if (dropped == null && flown >= obeyed && !ReferenceEquals(gunner.Target, dump) && dump.Status != DestructibleRegistry.State.Destroyed)
+            {
+                dropped = FormattableString.Invariant($"{TargetPool.TargetLabel(gunner.Target)} at {flown:0.0} s");
+            }
+        }
+
+        ctx.Check(dropped == null && !ranked,
+            $"the ordered dump stays on the gunner, ordered rather than ranked ({ranked}), from {start:0} m out until it falls (dropped for {dropped ?? "nothing"})");
+        ctx.Note($"ordered dump down after {flown:0.0} s, {dump.Health:0}/{dump.MaxHealth:0} HP left");
+        ctx.Check(dump.Status == DestructibleRegistry.State.Destroyed && dump.LastShooter == wing.PlayerIndex,
+            $"the wingman destroys the ordered dump in {flown:0.0} s of {StrikeSeconds:0} ({dump.Status}, {dump.Health:0}/{dump.MaxHealth:0} HP, last hit by {dump.LastShooter})");
     }
 
     // The menu's way in, as the launcher takes it. A scratch career takes the strike seed's first

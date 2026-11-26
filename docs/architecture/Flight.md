@@ -599,13 +599,13 @@ point and that point's velocity out, over the engine's own five-state machine: c
 hold the body-frame station, fly a station on the target, and two re-join states nothing enters.
 Every constant is decoded, and the separation push makes the hold a weave rather than a tight join.
 The career's flight orders add two remake-only knobs: `FreeToEngage` (`Releases` hands a chase back
-to `AiPilot`'s mode machine inside the break-off distance) and `LeashM`, that distance's override.
-Engine-free; the driver is `AiPilot.Escort`. Decode: [../org/aiPilot.md](../org/aiPilot.md) "The escort law".
+to `AiPilot`'s mode machine inside the break-off distance, horizontal only for a ground quarry) and
+`LeashM`, that distance's override. Engine-free; the driver is `AiPilot.Escort`. Decode: [../org/aiPilot.md](../org/aiPilot.md) "The escort law".
 
 ## src/Flight/Ai/AiModeMachine.cs
 The nine-mode AI state machine, owned by `AiPilot.Machine` and stepped from its `Next`: the mode list and
 vocabulary are the engine's own debug-readout dispatch. It carries the three decoded cylinders as mutable fields: `AttackRange` is the decoded admission volume a picker is handed, `ReturnRange` is the chase leash, tested as a cylinder about `PursuitAnchor` (the pursuer's own pose where the promotion began) and the only geometry that ends a pursuit, and `ActivationRange` is the engine's simulation gate, which nothing in the machine reads.
-Decoded and wired are the promotion into pursue on whatever quarry the selection hands over, paced by one dwell stamp (`AttackDwellS`/`NotPursuitDwellS`, 20/15 s for a non-vehicle quarry) that refuses a promotion while it stands, ends a chase when it passes and is lifted for the assigned target (a remake-only `IsBotSeat`, set each step by `FlightController`, holds the non-vehicle dwell while the quarry lies beyond `Loadout.WingmanMaxRangeM`), the steady-hand roll a hit provokes as a power law over the bite it takes of
+Decoded and wired are the promotion into pursue on whatever quarry the selection hands over, paced by one dwell stamp (`AttackDwellS`/`NotPursuitDwellS`, 20/15 s for a non-vehicle quarry) that refuses a promotion while it stands, ends a chase when it passes and is lifted for the assigned target (a remake-only `IsBotSeat`, set each step by `FlightController`, holds the non-vehicle dwell while the quarry lies beyond `Loadout.WingmanMaxRangeM`; a remake-only `LeashedToLeader`, set by `AiPilot` while a freed escort leashes the pilot to its leader, does the same and skips the `ReturnRange` cylinder), the steady-hand roll a hit provokes as a power law over the bite it takes of
 the pre-hit pools, looping on the leftover (`RollLogged` reports every hit reaching the pilot, rolls taken
 and skipped alike, so its line count is the hit count), the `Evading` flag a failed test sets and the
 weighted library draw it enters under the natural-touch, injector and predicted-end altitude culls (that last one vetoing a program whose predicted end falls under the floor and sweeping the predicted path below the ceiling, from the position and attitude `Update` was last handed), chaining a fresh maneuver until

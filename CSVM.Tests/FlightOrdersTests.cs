@@ -151,6 +151,13 @@ public class FlightOrdersTests
         escort.LeashM = Tunes.CoverLeash(9);
         Assert.True(escort.Releases(near.Normalized() * (Tunes.CoverLeash(9) - 1f), leader));
         Assert.False(escort.Releases(far, leader));
+
+        // A dive 600 m under the leader strays on the weighted altitude, unless the quarry is on the ground.
+        escort.LeashM = null;
+        var underneath = new Vector3(300f, -600f, 0f);
+        Assert.False(escort.Releases(underneath, leader));
+        Assert.True(escort.Releases(underneath, leader, aircraftQuarry: false));
+        Assert.False(escort.Releases(new Vector3(AiEscort.BreakOffPlayerM + 1f, -600f, 0f), leader, aircraftQuarry: false));
     }
 
     private sealed class FakeDevices : IDeviceState

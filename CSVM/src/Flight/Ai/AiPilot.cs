@@ -412,6 +412,7 @@ public sealed class AiPilot
         // without one the bare priority stands (gunner target, then patrol, then orders).
         if (Machine is { } machine)
         {
+            machine.LeashedToLeader = Escort is { Leader.InPlay: true, FreeToEngage: true };
             var mode = machine.Update(model.Position, model.VelocityDir * model.Speed,
                 quarry?.Position, quarry?.Mode, dt,
                 quarry?.Velocity, quarry?.IsHumanPiloted ?? false,
@@ -427,7 +428,7 @@ public sealed class AiPilot
                 return FlyClimbOut(model, dt, machine);
             // A career order may release the escort to fly a chase the machine has entered.
             if (Escort is { Leader.InPlay: true } escorting
-                && (!escorting.FreeToEngage || mode == AiMode.Patrol || quarry == null || !escorting.Releases(model.Position, EscortLeader.Of(escorting.Leader!))))
+                && (!escorting.FreeToEngage || mode == AiMode.Patrol || quarry is not { } freed || !escorting.Releases(model.Position, EscortLeader.Of(escorting.Leader!), freed.IsAircraft)))
                 return FlyEscort(model, dt, escorting, quarry);
             if (objective != null && mode != AiMode.EvasiveManeuver)
                 return FlyRearm(model, dt, objective);
@@ -485,7 +486,7 @@ public sealed class AiPilot
         }
 
         if (Escort is { Leader.InPlay: true } escort
-            && (!escort.FreeToEngage || quarry == null || !escort.Releases(model.Position, EscortLeader.Of(escort.Leader!))))
+            && (!escort.FreeToEngage || quarry is not { } chased || !escort.Releases(model.Position, EscortLeader.Of(escort.Leader!), chased.IsAircraft)))
             return FlyEscort(model, dt, escort, quarry);
 
         if ((objective ?? rearm) is { } ordered)

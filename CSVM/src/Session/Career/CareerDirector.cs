@@ -702,6 +702,13 @@ public sealed class CareerDirector
         holder.AddChild(copy);
         parent.AddChild(holder);
         var pool = world.IndexSpawnedCopy(copy).FirstOrDefault(p => p.Anchor == copy || copy.IsAncestorOf(p.Anchor));
+        if (pool != null && placed.Prefab != MissionGenerator.FlakPrefab)
+        {
+            // A team puts the dump on the AI's structure list, as a mission structure's node team does.
+            // The flak's adopted gun is already a turret candidate, so its pool stays unowned.
+            pool.Team = InstantActionRuntime.EnemyTeam;
+        }
+
         IReadOnlyList<TurretController> adopted = guns?.Adopt(copy) ?? Array.Empty<TurretController>();
         string armed = "";
         if (adopted.Count > 0)
@@ -938,7 +945,8 @@ public sealed class CareerDirector
         if (obeyed.Order == FlightOrder.AttackMyTarget && plane.Aircraft.Pilot?.Gunner is { } gunner
             && TargetPool.TryTargetGeometry(obeyed.Target, out _, out _, out _, out bool live) && live)
         {
-            gunner.Target = obeyed.Target;
+            // Ordered, not ranked: a stale rank snapshot of the same object would let the hold re-rank it away.
+            gunner.OrderTarget(obeyed.Target!);
         }
 
         Log.Info("core", $"career: wingman {plane.Aircraft.Name} obeys {obeyed.Order} at {_elapsed:0.0} s");

@@ -213,14 +213,15 @@ public sealed class AiEscort
 
     /// <summary>Whether a pilot holding a quarry flies its own fight this step rather than the station:
     /// <see cref="FreeToEngage"/>, and not past the break-off distance of <paramref name="leader"/>.
+    /// A ground quarry is measured horizontally only, so a dive on it under a high leader is no stray.
     /// </summary>
-    public bool Releases(Vector3 ownPos, in EscortLeader leader) =>
-        FreeToEngage && !StrayedFromLeader(ownPos, leader);
+    public bool Releases(Vector3 ownPos, in EscortLeader leader, bool aircraftQuarry = true) =>
+        FreeToEngage && !StrayedFromLeader(ownPos, leader, aircraftQuarry ? AltitudeErrorWeight : 0f);
 
     // The break-off test: the altitude difference counts triple and the range is horizontal only.
-    private bool StrayedFromLeader(Vector3 ownPos, in EscortLeader leader)
+    private bool StrayedFromLeader(Vector3 ownPos, in EscortLeader leader, float altitudeWeight = AltitudeErrorWeight)
     {
-        float alt = (ownPos.Y - leader.Position.Y) * AltitudeErrorWeight;
+        float alt = (ownPos.Y - leader.Position.Y) * altitudeWeight;
         float horizontal = new Vector2(ownPos.X - leader.Position.X, ownPos.Z - leader.Position.Z)
             .LengthSquared();
         float limit = leader.IsPlayer ? LeashM ?? BreakOffPlayerM : BreakOffAiM;
