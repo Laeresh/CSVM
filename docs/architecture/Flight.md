@@ -1105,14 +1105,16 @@ that are not a death, and `MatchKillLines` words a Dogfight death the same on ev
 ## src/Flight/Hud/OrderPad.cs
 What the career captain's order d-pad shows, engine-free: whether it is up (the order layer held,
 `KeyShowSeconds` after a keyboard order, or `Pinned` by `--debug-order-pad`), which label glows (the
-standing targeting order, Cover me from the start, and Use rockets once given) and which flashes
-after it is given. `FlightController.GiveFlightOrder` and its order poll feed it;
+standing targeting order, Cover me from the start, and Use rockets once given), which flashes
+after it is given, and which direction is `Pressed` with the layer (from the pad half's held
+actions `Advance` takes). `FlightController.GiveFlightOrder` and its order poll feed it;
 `OrderPadHud.cs` beside it draws it.
 
 ## src/Flight/Hud/OrderPadHud.cs
 The order d-pad's look: a cross right of the left dial column, low in the pane, with ATTACK, COVER,
 ROCKETS and ENGAGE at the arms the pad binds them to, in the message stack's font and size. A lit arm
-and a blue glow mark a standing order, the prompt yellow a flashing one. `FlightHud.AttachOrderPad`
+and a blue glow mark a standing order, the prompt yellow a flashing one, and a pale bright arm the
+direction held. `FlightHud.AttachOrderPad`
 builds it on the HUD layer the first time a seat that gives orders asks; the state is `OrderPad.cs`.
 
 ## src/Flight/Hud/PromptLine.cs

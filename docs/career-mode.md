@@ -77,7 +77,8 @@ While Y is held, the captain's HUD shows a d-pad glyph in the lower left, right 
 column: ATTACK up, COVER down, ROCKETS left, ENGAGE right, as the pad binds them. An order's label
 flashes for a second when given, then glows while it stands. Attack my target, Cover me and Engage
 at will replace one another, and COVER glows from the start; ROCKETS glows beside them for the rest
-of the sortie once given. A keyboard order shows the glyph for two seconds. Holding Y shows which
+of the sortie once given. While a direction is held with Y, its arm lights brighter than the
+standing order's glow. A keyboard order shows the glyph for two seconds. Holding Y shows which
 order stands. The orders post no HUD message.
 
 | Order | AI wingmen |
@@ -160,8 +161,7 @@ day's wait, a skip to the next event, a sortie or travel. Repairs, refits and re
 those days, so a grounded plane is mended while the others fly.
 
 **Skip to the next event.** The bridge's skip row passes the days, one at a time through the
-normal day, to the first of: a plane leaving the mechanic's queue, the yard handing a plane back,
-the hurt captain fit again, or payday (which also restocks every port's shelf, market and recruits). Its label
+normal day, to the first of: a plane leaving the work queue, the hurt captain fit again, or payday (which also restocks every port's shelf, market and recruits). Its label
 names the event and the days, for example "SKIP TO PAYDAY (3 DAYS)".
 
 ## The strategic map
@@ -423,21 +423,20 @@ put back as it stood when the refit opened, cash, hold and every plane's paint i
 **A refit takes time.** READY TO PURCHASE keeps the visit's parts fitted and its money spent, and
 the work to fit them grounds the plane until done. Each change has fixed work hours ("Economy
 tunes", Refit): a swap takes one and a half times a fit into an empty slot, a part taken off half,
-and paint nothing. With a fit mechanic aboard the hours join the plane's place in the mechanic's
-queue, after any repair queued there; without one the yard keeps the plane for whole days at its
-own pace. CANCEL PURCHASE and Back undo the hours with the rest of the visit.
+and paint nothing. The hours join the plane's place in the work queue, after any repair queued
+there. CANCEL PURCHASE and Back undo the hours with the rest of the visit.
 
-**Repairs go to the port yard or to the mechanic.** The yard repairs a whole plane at the quoted
-price, with or without a mechanic aboard; the calendar does not move, and the yard keeps the plane
-grounded for the quoted days. A fit mechanic also works a
-queue the player orders on the hangar page (queue, move up, drop). A repair splits into fixes (the
-engine, each damaged armour zone, each damaged gun), each costing work hours; the mechanics' hours
-each day go down the queue in order, so several small fixes finish in one day, and each fix is
-charged when done at less than the yard's price. A queued plane cannot fly until its last fix is
-done or it leaves the queue. A plane queued for a refit alone keeps its damage until a repair is
-queued too; dropping the repair keeps the refit queued. The yard and a sale take a plane out of the
-queue, and the last mechanic's leaving empties it, the fixes done staying done and a refit's hours
-going to the yard. A plane whose last pilot is Careful repairs for less either way.
+**Repairs and refits share one work queue.** Every repair and refit is a work order in the queue
+the player orders on the hangar page (queue, move up, drop), worked in that order. A repair splits
+into fixes (the engine, each damaged armour zone, each damaged gun), each costing work hours. Each
+day's hours go down the queue, so several small fixes finish in one day. With a fit mechanic aboard
+the hours are the mechanics', faster in port for its better facilities (one and a half times, twice
+at a shipyard port) and at their own pace on a trip; each fix is charged when done at less than the
+yard's price. Without one the port's crew works the queue at a fixed pace while moored, each fix
+charged when done at the yard's price, and nothing is done on a trip. A queued plane cannot fly
+until its last fix is done or it leaves the queue. A plane queued for a refit alone keeps its
+damage until a repair is queued too; dropping the repair keeps the refit queued. A sale takes a
+plane out of the queue. A plane whose last pilot is Careful repairs for less either way.
 
 **Markets have stock and availability.** The airframe table already carries an availability
 value per airframe, which sets how often a market offers it. A port's region and owner skew the
@@ -868,9 +867,10 @@ hundred weeks) and then at the controls.
 | Injury | wounded, badly hurt, killed: 20, 5, 1 % after bailing out, 35, 20, 10 % riding the plane down; a plane that lost half its armour or more 30, 10, 2 % and 30, 30, 25 %; out 3 to 7 days wounded, 14 to 28 badly hurt; a badly hurt pilot loses a skill point at 30 %; a surgeon cuts 5 % of the days per skill point |
 | Zeppelin upkeep | $500 a week, plus $150 per module level |
 | Fuel | $200 per travel day, scaled by engine level |
-| Repair | at the yard $5 per armour unit restored, half the part price for a damaged part, 40 units a day and a day per part; a Careful last pilot pays 80 % |
-| Mechanic | 6 work hours a day at skill 0 to 15 at skill 9, the fit mechanics' hours summed; three armour units an hour, three hours a gun, eight an engine; in-house fixes at 75 % of the yard's price |
-| Refit | an engine or gun into an empty slot takes its repair hours (8, 3), one replacing another 1.5 times that rounded up (12, 5), one taken off half rounded up (4, 2); armour on at three units an hour, off at half that; 2 hours a hardpoint added or taken off; paint none. Without a mechanic the yard works 12 hours a day, in whole days |
+| Repair | at the yard's price $5 per armour unit restored, half the part price for a damaged part; three armour units a work hour, three hours a gun, eight an engine; a Careful last pilot pays 80 % |
+| Work queue | with a fit mechanic, 6 work hours a day at skill 0 to 15 at skill 9, the fit mechanics' hours summed, times the machine shop's factor, times 1.5 moored in port and 2 at a shipyard port; in-house fixes at 75 % of the yard's price. Without one the port's crew works 12 hours a day moored, at the yard's price, and none on a trip |
+| Refit | an engine or gun into an empty slot takes its repair hours (8, 3), one replacing another 1.5 times that rounded up (12, 5), one taken off half rounded up (4, 2); armour on at three units an hour, off at half that; 2 hours a hardpoint added or taken off; paint none |
+| Ferry fee | $50 a plane flown per skull of the contract's threat, on a near sortie that ends other than on the hook |
 | Quartermaster | the best fit one takes 2 % off every buy and adds 2.5 % to every sale per skill point |
 | Navigator | the best fit one cuts 5 % of a trip's days per skill point (rounded, at least one day) and 1 point off the ambush chance per skill point |
 | Gunner | the best fit one's skill aims the gun deck in a base defence; with none aboard it fires at skill 0 |

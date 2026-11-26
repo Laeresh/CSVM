@@ -205,6 +205,14 @@ public sealed class CareerStore
                     !j.TryGetProperty("repair", out var repair) || repair.GetBoolean())).ToList());
             }
 
+            // A plane's yard days, which a save from before the one queue may hold, join it as refit hours.
+            var yardDays = root.GetProperty("planes").EnumerateArray()
+                .Select(p => p.TryGetProperty("yardDays", out var yard) ? Math.Max(0, yard.GetInt32()) : 0).ToList();
+            for (int i = 0; i < yardDays.Count; i++)
+            {
+                state.RestoreYardDays(i, yardDays[i]);
+            }
+
             var hold = root.GetProperty("hold");
             foreach (var (line, n) in ReadRounds(hold))
             {
@@ -375,15 +383,10 @@ public sealed class CareerStore
         w.WriteNumber("sorties", plane.Sorties);
         w.WriteNumber("kills", plane.Kills);
 
-        // Optional, written only when set: a plane without them wears its build's paint and is out of the yard.
+        // Optional, written only when set: a plane without them wears its build's paint.
         if (plane.ShippedSkins)
         {
             w.WriteBoolean("shippedSkins", true);
-        }
-
-        if (plane.YardDays > 0)
-        {
-            w.WriteNumber("yardDays", plane.YardDays);
         }
 
         if (plane.Rockets.Any(r => r != null))
@@ -419,7 +422,6 @@ public sealed class CareerStore
             Sorties = p.GetProperty("sorties").GetInt32(),
             Kills = p.GetProperty("kills").GetInt32(),
             ShippedSkins = p.TryGetProperty("shippedSkins", out var skins) && skins.GetBoolean(),
-            YardDays = p.TryGetProperty("yardDays", out var yard) ? Math.Max(0, yard.GetInt32()) : 0,
         };
         var damage = p.GetProperty("zoneDamage").EnumerateArray().Select(d => d.GetInt32()).ToArray();
         foreach (var zone in Enum.GetValues<ArmourZone>())

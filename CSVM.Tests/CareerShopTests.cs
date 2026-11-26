@@ -7,11 +7,12 @@ using Xunit;
 
 namespace CSVM.Tests;
 
-/// <summary>The mechanic's hour queue, the yard, Careful and the quartermaster (A5). A repair splits
-/// into fixes priced as the yard prices them. A fit mechanic works the queue in order, several small
-/// fixes in a day, cheaper than the yard; a queued plane cannot fly. Without a mechanic the yard
-/// repairs as in phase 1. A Careful last pilot cuts any repair; a fit quartermaster moves every price.
-/// The queue survives the save, and every figure is worked by hand from the default tunes.</summary>
+/// <summary>The one work queue, Careful and the quartermaster (A5, decision 27). A repair splits into
+/// fixes priced as the yard prices them. A fit mechanic works the queue in order, several small fixes
+/// in a day, cheaper than the yard; a queued plane cannot fly. Without a mechanic the port's crew works
+/// it at the yard's price. A Careful last pilot cuts any repair; a fit quartermaster moves every price.
+/// Every figure is worked by hand from the default tunes with the port's work factor at 1, which
+/// CareerTimeTests covers.</summary>
 public class CareerShopTests
 {
     private const ulong Seed = 0xA5;
@@ -28,7 +29,7 @@ public class CareerShopTests
     }
 
     [Fact]
-    public void Fixes_ComeEngineZonesGunsAndSumToTheYardsQuote()
+    public void Fixes_ComeEngineZonesGunsAndCarryTheYardsPrice()
     {
         var plane = Gang().Planes[0];
         plane.Repair();
@@ -49,7 +50,6 @@ public class CareerShopTests
                 new RepairFix(PlaneParts.Gun1, default, 205, 3),
             },
             fixes);
-        Assert.Equal(new RepairQuote(engine + 250, 3), plane.QuoteRepair(CareerTunes.Default));
         plane.Mend(fixes[1]);
         Assert.Equal(0, plane.ZoneDamage(ArmourZone.Nose));
         plane.Mend(fixes[0]);
@@ -66,8 +66,7 @@ public class CareerShopTests
         plane.Damage(ArmourZone.Nose, 3);
         plane.DamagedParts = PlaneParts.Gun1;
 
-        // The yard: $15 and $205 over two days. The shop: three quarters of each, in four hours.
-        Assert.Equal(new RepairQuote(220, 2), state.YardQuote(0));
+        // The yard prices $15 and $205; the mechanic three quarters of each, in four hours.
         Assert.Equal((11 + 154, 4), state.ShopQuote(0));
         Assert.True(state.QueueRepair(0));
         Assert.False(state.QueueRepair(0));
@@ -121,31 +120,30 @@ public class CareerShopTests
     }
 
     [Fact]
-    public void WithoutAMechanic_TheYardRepairsAsInPhaseOne()
+    public void WithoutAMechanic_ThePortsCrewWorksTheQueueAtTheYardsPrice()
     {
         var state = Gang();
         Assert.True(state.QueueRepair(0));
         var mechanic = state.Crew.First(c => c.Role == CrewRole.Mechanic);
 
-        // The last mechanic's leaving empties the queue.
+        // The last mechanic's leaving keeps the queue; the port's crew works it 12 h a day.
         Assert.True(state.Dismiss(mechanic.Id));
-        Assert.Empty(state.Shop);
-        Assert.False(state.Planes[0].InShop);
-        Assert.Equal(0, state.ShopHoursPerDay);
-        Assert.False(state.CanQueueRepair(1));
-        Assert.False(state.QueueRepair(1));
+        Assert.Equal(new[] { new ShopJob("Rusty", 0) }, state.Shop);
+        Assert.False(state.MechanicAboard);
+        Assert.Equal(12, state.ShopHoursPerDay);
+        Assert.True(state.CanQueueRepair(1));
 
-        var quote = state.Planes[0].QuoteRepair(state.Tunes);
-        Assert.Equal(quote, state.YardQuote(0));
+        // Rusty's starting wear (5, 4, 5 and 5 units) is 8 hours, billed at the yard's $5 a unit.
+        Assert.Equal((95, 8), state.ShopQuote(0));
         int cash = state.Ledger.Cash;
-        Assert.True(state.Repair(0));
-        Assert.Equal(cash - quote.Cost, state.Ledger.Cash);
-        Assert.Equal(0, state.Day);
-        Assert.Equal(quote.Days, state.Planes[0].YardDays);
+        state.AdvanceDays(1);
+        Assert.False(state.Planes[0].NeedsRepair);
+        Assert.True(state.Planes[0].CanFly);
+        Assert.Equal(cash - 95, state.Ledger.Cash);
     }
 
     [Fact]
-    public void AHurtMechanic_LeavesTheQueueWaiting()
+    public void AHurtMechanic_LeavesTheQueueToThePortsCrew()
     {
         var state = Gang();
         Assert.True(state.QueueRepair(0));
@@ -154,24 +152,23 @@ public class CareerShopTests
 
         state.AdvanceDays(1);
 
-        Assert.True(state.Planes[0].NeedsRepair);
-        Assert.Equal(new[] { new ShopJob("Rusty", 0) }, state.Shop);
+        Assert.False(state.Planes[0].NeedsRepair);
+        Assert.Empty(state.Shop);
     }
 
     [Fact]
-    public void TheYardAndASale_TakeAPlaneOutOfTheQueue()
+    public void TheNameRowQueuesAsQueueDoes_AndASaleTakesAPlaneOut()
     {
         var state = Gang();
         Assert.True(state.QueueRepair(1));
         Assert.True(state.SellPlane(1));
         Assert.Empty(state.Shop);
 
-        Assert.True(state.QueueRepair(0));
-        Assert.False(state.AnyPlaneCanFly);
         Assert.True(state.Repair(0));
-        Assert.Empty(state.Shop);
-        Assert.False(state.Planes[0].InShop);
-        state.AdvanceDays(state.Planes[0].YardDays);
+        Assert.True(state.QueuedForRepair(0));
+        Assert.False(state.Repair(0));
+        Assert.False(state.AnyPlaneCanFly);
+        state.AdvanceDays(1);
         Assert.True(state.AnyPlaneCanFly);
     }
 
@@ -199,22 +196,23 @@ public class CareerShopTests
         var plane = state.Planes[0];
         plane.Repair();
         plane.DamagedParts = PlaneParts.Gun1;
-        Assert.Equal(205, state.YardQuote(0).Cost);
+        Assert.Equal((154, 3), state.ShopQuote(0));
 
         pilot.Traits = PilotTraits.Careful;
 
-        // $205 at 0.8 is 164; in-house 205 x 0.75 x 0.8 is 123.
-        Assert.Equal(164, state.YardQuote(0).Cost);
+        // In-house 205 x 0.75 x 0.8 is 123.
         Assert.Equal((123, 3), state.ShopQuote(0));
         Assert.True(state.QueueRepair(0));
         int cash = state.Ledger.Cash;
         state.AdvanceDays(1);
         Assert.Equal(cash - 123, state.Ledger.Cash);
 
-        // Gone from the crew, the pilot cuts nothing.
+        // Without a mechanic the yard's $205 at 0.8 is 164; gone from the crew, the pilot cuts nothing.
         plane.DamagedParts = PlaneParts.Gun1;
+        Assert.True(state.Dismiss(state.Crew.First(c => c.Role == CrewRole.Mechanic).Id));
+        Assert.Equal(164, state.ShopQuote(0).Cost);
         Assert.True(state.Dismiss(pilot.Id));
-        Assert.Equal(205, state.YardQuote(0).Cost);
+        Assert.Equal(205, state.ShopQuote(0).Cost);
     }
 
     [Fact]
@@ -265,9 +263,9 @@ public class CareerShopTests
         Assert.Equal(new[] { new ShopJob("Rusty", 2) }, CareerStore.Deserialize(json.ToJsonString())!.Shop);
     }
 
-    // Two planes, the default tunes, every rolled skill 4: a ten-hour mechanic.
+    // Two planes, the default tunes, every rolled skill 4: a ten-hour mechanic, no faster in port.
     private static CareerState Gang() =>
-        CareerState.New("Test Gang", Seed, new[] { Warhawk(), Brigand() }, new CareerTunes { StartingSkill = (4, 4) });
+        CareerState.New("Test Gang", Seed, new[] { Warhawk(), Brigand() }, new CareerTunes { StartingSkill = (4, 4), PortWorkFactor = 1.0 });
 
     private static CustomPlaneDef Warhawk()
     {

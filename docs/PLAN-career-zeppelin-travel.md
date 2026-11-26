@@ -401,9 +401,11 @@ here", "Raiders are closing in" (a pending base defence), "Fly the contract or a
 (decision 6), "The shipyard is at work" (`Zeppelin.InYard`), "Not enough cash for fuel".
 `CareerState.Travel(portId)` returns the same `Trip`, refused changing nothing, or else rolls the
 ambush at departure, pays the fuel once under the new `LedgerCategory.Fuel` (note "to <port>"), passes the
-days through the one day loop with the port yard and the shipyard paused, and moors at the
-destination. Paydays, every board's refresh, the injury countdown and the mechanic's queue run on the
-way exactly as in port; the trip passes its days once and nothing else adds any. An ambush sets
+days through the one day loop with the shipyard paused and the work queue at the trip's rate, and
+moors at the destination. Paydays, every board's refresh and the injury countdown run on the way
+exactly as in port; the trip passes its days once and nothing else adds any. The one work queue
+(decision 27) runs at `CareerState.WorkHoursPerDay(inPort: false)`: the mechanics' own hours times
+the machine shop's factor, with no port factor, and nothing without a fit mechanic. An ambush sets
 `CareerState.PendingDefence`, the destination `Port`; while set, `Accept` returns null, `Travel` is
 refused and `NextEvent` answers the new `CareerEventKind.BaseDefence` in 0 days, so
 `SkipToNextEvent` passes none (the fight comes first). B15 clears it through the internal setter
@@ -428,9 +430,10 @@ Calls made while the user was away, **provisional, user to confirm**:
    takes at least a day, so no two leave on one day).
 2. Fuel is charged once at departure and the trip is refused when cash cannot cover it; fuel never
    runs into debt.
-3. On the way the mechanic works and the yards do not: a plane's `YardDays` and the shipyard's work
-   hold (the shipyard cannot be working, since that refuses travel). The switch is a private
-   `AdvanceDays(days, inPort)`; the public `AdvanceDays` is the in-port one.
+3. On the way the mechanic works the queue and nobody else does; the shipyard's work holds (the
+   shipyard cannot be working, since that refuses travel). The switch is a private
+   `AdvanceDays(days, inPort)`; the public `AdvanceDays` is the in-port one. Decision 27 settled the
+   rest: the port yard's own countdown is gone and its work is the queue's.
 4. The distance is the haversine great circle on a 6371 km sphere (`CareerTravel.EarthRadiusKm`, a
    constant rather than a tune).
 5. A pending base defence blocks the skip: `NextEvent` answers `BaseDefence` in 0 days, which the
@@ -493,7 +496,9 @@ the bridge's skip names SHIPYARD DONE, and the flight check aid raises the hanga
 
 Calls made while the user was away, **provisional, user to confirm**:
 1. Machine shop: multiplies the mechanics' daily hours by 1.0 / 1.25 / 1.5 (`MachineShopFactors`),
-   rounded; the yard, with no mechanic, is unaffected.
+   rounded once with the port's factor (decision 27: `PortWorkFactor` 1.5 moored, `ShipyardWorkFactor`
+   2.0 at a shipyard port, 1 on a trip); the port's crew, working the queue with no mechanic at
+   `YardHoursPerDay` 12, is unaffected.
 2. Gun deck: a factor B15 applies to the broadside, 1.0 / 1.35 / 1.7 (`GunDeckFactors`); B15 decides
    whether it multiplies the fire rate or the gun count.
 3. Gas cells: a hull factor B15 applies, 1.0 / 1.25 / 1.5 (`GasCellsHullFactors`). Wrecked cells
@@ -847,15 +852,16 @@ mission-complete code 13 (`CutsceneController.MissionComplete`) calls `HookUp`, 
 result on unferried; the session holds the frame through the 0.5 s fade (`LeavingOnHook`,
 `EndingHold`), and phase 1's `Ended`, save and debrief run as for any ending. The window running
 out, a quit, a down on the way home, or any ending before the objectives hands it on with
-`SortieResult.Ferried`, and `CareerState.CompleteSortie` charges `FerryFeePerPlane` per plane flown
-on the new `LedgerCategory.Ferry` line (`SortieOutcome.Ferry`). A far sortie, and a near one whose
+`SortieResult.Ferried`, and `CareerState.CompleteSortie` charges `FerryFeePerThreat` ($50) times the
+contract's threat per plane flown on the new `LedgerCategory.Ferry` line (`SortieOutcome.Ferry`). A far sortie, and a near one whose
 world arms no row, never waits and is never ferried. The moored hull now holds at no lower than
 `MooringMinAltitude` (`Generate` raises the mooring's seat; `OppositionStage.BuildZeppelins` takes
 it), and `MooringRadius` is a `CareerTunes` value.
 
 Provisional calls, the user to confirm:
-1. The ferry fee is $250 per plane flown, captain and every wingman, crashed or not
-   (`FerryFeePerPlane`), on a new `Ferry` ledger line.
+1. The ferry fee is per plane flown, captain and every wingman, crashed or not, on a new `Ferry`
+   ledger line. Decision 30 set it at $50 per skull of the contract's threat (`FerryFeePerThreat`):
+   $50 a plane at threat 1, $250 at threat 5.
 2. A near win flies home for 120 s (`HomewardSeconds`); running it out ends the sortie with the
    ferry fee, so the player is never trapped. A quit on the way home leaves at once, ferried.
 3. A hookup before the objectives are met passes through: the trigger is not ticked.

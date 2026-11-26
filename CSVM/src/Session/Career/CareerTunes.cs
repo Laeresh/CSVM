@@ -141,7 +141,7 @@ public sealed class CareerTunes
 
     public IReadOnlyList<int> CrewQuartersCaps { get; init; } = new[] { 6, 10, 16 };
 
-    /// <summary>The machine shop's multiplier on the mechanics' daily hours per level; the yard is unaffected.</summary>
+    /// <summary>The machine shop's multiplier on the mechanics' daily hours per level; the port's crew is unaffected.</summary>
     public IReadOnlyList<double> MachineShopFactors { get; init; } = new[] { 1.0, 1.25, 1.5 };
 
     /// <summary>The gun deck's factor on the broadside per level, which the base defence applies.</summary>
@@ -176,21 +176,14 @@ public sealed class CareerTunes
     /// <summary>Dollars per armour unit restored. The hangar sells new armour at four dollars a unit.</summary>
     public int RepairCostPerUnit { get; init; } = 5;
 
-    /// <summary>Armour units the machine shop restores in one day.</summary>
-    public int RepairUnitsPerDay { get; init; } = 40;
-
     /// <summary>A damaged part's repair as a share of its hangar price.</summary>
     public double PartRepairShare { get; init; } = 0.5;
-
-    /// <summary>Days one damaged part takes to repair.</summary>
-    public int PartRepairDays { get; init; } = 1;
 
     /// <summary>Work hours a mechanic puts in a day at skill 0 and at skill 9, linear between
     /// (decision 26). A starting mechanic (3 to 4) mends a starter's starting wear in one day.</summary>
     public (int AtZero, int AtNine) MechanicHours { get; init; } = (6, 15);
 
-    /// <summary>Armour units a mechanic restores in an hour, a zone's fix rounded up to whole hours.
-    /// Slower than the yard on armour, so the yard stays the quicker shop for a wreck.</summary>
+    /// <summary>Armour units restored in a work hour, a zone's fix rounded up to whole hours.</summary>
     public int ArmourUnitsPerHour { get; init; } = 3;
 
     /// <summary>Work hours a damaged gun takes the mechanic.</summary>
@@ -210,9 +203,16 @@ public sealed class CareerTunes
     /// <summary>Work hours each hardpoint added or taken off in a refit takes.</summary>
     public int HardpointHours { get; init; } = 2;
 
-    /// <summary>Work hours a day the port yard puts into a refit when no mechanic is aboard. A refit
-    /// takes the yard whole days: its hours over this, rounded up.</summary>
+    /// <summary>Work hours a day the port's crew puts into the queue while moored with no fit mechanic
+    /// aboard (decision 27). On a trip nobody works it.</summary>
     public int YardHoursPerDay { get; init; } = 12;
+
+    /// <summary>The factor on the mechanics' daily hours while moored at a port without a shipyard,
+    /// for its better facilities (decision 27). On a trip it is 1.</summary>
+    public double PortWorkFactor { get; init; } = 1.5;
+
+    /// <summary>The factor on the mechanics' daily hours while moored at a shipyard port.</summary>
+    public double ShipyardWorkFactor { get; init; } = 2.0;
 
     /// <summary>The share of the yard's price an in-house fix costs: the gang pays its own hands.</summary>
     public double InHouseRepairShare { get; init; } = 0.75;
@@ -439,9 +439,9 @@ public sealed class CareerTunes
     /// and hook up before it ends on the ferry fee. Provisional, the user to confirm.</summary>
     public float HomewardSeconds { get; init; } = 120f;
 
-    /// <summary>The ferry fee per plane flown on a near sortie that ends other than on the hook
-    /// (phase 3, decision 14). Provisional, the user to confirm.</summary>
-    public int FerryFeePerPlane { get; init; } = 250;
+    /// <summary>The ferry fee per plane flown and per skull of threat (decision 30), on a near sortie
+    /// that ends other than on the hook. Threat 1 pays $50 a plane, threat 5 $250.</summary>
+    public int FerryFeePerThreat { get; init; } = 50;
 
     /// <summary>A per-level row's value at module <paramref name="level"/>, clamped to the row.</summary>
     public static T AtLevel<T>(IReadOnlyList<T> row, int level) => row[Math.Clamp(level, 1, row.Count) - 1];

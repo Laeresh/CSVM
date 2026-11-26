@@ -75,31 +75,26 @@ public class CareerTests
     }
 
     [Fact]
-    public void Repair_PaysTheQuoteAndClearsTheDamageWithTheYardKeepingThePlaneItsDays()
+    public void Repair_QueuesThePlaneAndBillsEachFixWhenDone()
     {
         var state = NewCareer();
         var plane = state.Planes[0];
         plane.DamagedParts = PlaneInstance.GunPart(0);
-        var quote = plane.QuoteRepair(state.Tunes);
 
-        // $5 per unit lost plus half of a .50 wing gun's $410; one day of armour, one of the gun.
-        Assert.Equal((plane.TotalZoneDamage * 5) + 205, quote.Cost);
-        Assert.Equal(2, quote.Days);
+        // The yard prices $5 per unit lost plus half of a .50 wing gun's $410.
+        Assert.Equal((plane.TotalZoneDamage * 5) + 205, plane.Fixes(state.Tunes).Sum(f => f.Cost));
+        int cost = state.ShopQuote(0).Cost;
 
         Assert.True(state.Repair(0));
-
-        Assert.False(plane.NeedsRepair);
-        Assert.Equal(6000 - quote.Cost, state.Ledger.Cash);
         Assert.False(state.Repair(0));
 
-        // The calendar stays put; the plane is grounded in the yard until the quote's days pass.
-        Assert.Equal(0, state.Day);
-        Assert.Equal(2, plane.YardDays);
+        // Nothing is paid up front; the plane is grounded in the queue until its last fix is done.
+        Assert.Equal(6000, state.Ledger.Cash);
         Assert.False(plane.CanFly);
-        state.AdvanceDays(1);
-        Assert.False(plane.CanFly);
-        state.AdvanceDays(1);
+        Assert.Equal(CareerEventKind.ShopDone, state.SkipToNextEvent().Kind);
+        Assert.False(plane.NeedsRepair);
         Assert.True(plane.CanFly);
+        Assert.Equal(6000 - cost, state.Ledger.Cash);
     }
 
     [Fact]
@@ -108,9 +103,13 @@ public class CareerTests
         var state = CareerState.New("Grounded", Seed, new[] { Warhawk() }, new CareerTunes { StartingCash = 100, StartingDebt = 0 });
         state.Planes[0].Wreck();
         Assert.False(state.AnyPlaneCanFly);
-        int cost = state.Planes[0].QuoteRepair(state.Tunes).Cost;
+        int cost = state.ShopQuote(0).Cost;
 
         Assert.True(state.Repair(0));
+        while (state.Planes[0].InShop)
+        {
+            state.AdvanceDays(1);
+        }
 
         Assert.False(state.Planes[0].NeedsRepair);
         Assert.Equal(0, state.Ledger.Cash);

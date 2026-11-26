@@ -75,4 +75,22 @@ public class OrderPadTests
         Assert.False(pad.Visible);
         Assert.True(pad.Glows(FlightOrder.UseRockets));
     }
+
+    [Fact]
+    public void AHeldDirection_IsPressedOnlyWithTheLayer_TheFirstOfTwoWinning()
+    {
+        var pad = new OrderPad();
+
+        pad.Advance(0.1f, held: true, a => a == InputAction.OrderEngageAtWill);
+        Assert.Equal(FlightOrder.EngageAtWill, pad.Pressed);
+        Assert.True(pad.Glows(FlightOrder.CoverMe));
+
+        pad.Advance(0.1f, held: true, a => a is InputAction.OrderUseRockets or InputAction.OrderCoverMe);
+        Assert.Equal(FlightOrder.CoverMe, pad.Pressed);
+
+        pad.Advance(0.1f, held: false, a => a == InputAction.OrderEngageAtWill);
+        Assert.Null(pad.Pressed);
+        pad.Advance(0.1f, held: true);
+        Assert.Null(pad.Pressed);
+    }
 }

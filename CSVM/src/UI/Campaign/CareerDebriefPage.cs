@@ -198,9 +198,9 @@ public sealed class CareerDebriefPage : CareerPage
 
         // A wreck has every part damaged, so its fate stands in for the list.
         string fate = report.Crashed ? "a wreck, " : string.Empty;
-        var quote = plane.QuoteRepair(_state.Tunes);
-        yield return quote.IsNothing ? "    nothing to repair"
-            : string.Create(CultureInfo.InvariantCulture, $"    {fate}repair {Money(quote.Cost)}, {quote.Days} day(s)");
+        var (cost, hours) = _state.ShopQuote(report.Plane);
+        yield return !plane.NeedsRepair ? "    nothing to repair"
+            : string.Create(CultureInfo.InvariantCulture, $"    {fate}repair {Money(cost)}, {hours} h");
         foreach (var injury in _outcome.Injuries.Where(i => i.Member.Id == report.Pilot))
         {
             yield return "    " + InjuryLine(injury);

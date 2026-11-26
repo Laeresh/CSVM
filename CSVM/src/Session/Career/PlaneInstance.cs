@@ -26,18 +26,12 @@ public enum ArmourZone
     RightWing,
 }
 
-/// <summary>What a repair costs: dollars and machine-shop days.</summary>
-public readonly record struct RepairQuote(int Cost, int Days)
-{
-    public bool IsNothing => Cost == 0 && Days == 0;
-}
-
-/// <summary>One job of a repair, with the yard's price and the mechanic's work hours. It is a damaged
+/// <summary>One job of a repair, with the yard's price and its work hours. It is a damaged
 /// gun or engine (<see cref="Part"/>), or with Part None the lost armour of <see cref="Zone"/>.</summary>
 public readonly record struct RepairFix(PlaneParts Part, ArmourZone Zone, int Cost, int Hours);
 
-/// <summary>A plane in the mechanic's queue, by build name, and the hours already put into its
-/// current fix. Its <see cref="Refit"/> hours are a refit's, done after the repair's fixes. Without
+/// <summary>A work order in the gang's one queue (decision 27), by build name, and the hours already
+/// put into its current fix. Its <see cref="Refit"/> hours are a refit's, done after the repair's fixes. Without
 /// <see cref="Repair"/> the plane is queued for that refit alone and its damage waits.</summary>
 public readonly record struct ShopJob(string Plane, int Worked, int Refit = 0, bool Repair = true);
 
@@ -80,19 +74,14 @@ public sealed class PlaneInstance
     /// <summary>Whether any zone or part needs the machine shop.</summary>
     public bool NeedsRepair => DamagedParts != PlaneParts.None || TotalZoneDamage > 0;
 
-    /// <summary>Whether the plane stands in the mechanic's queue (<see cref="CareerState.Shop"/>). It
+    /// <summary>Whether the plane stands in the work queue (<see cref="CareerState.Shop"/>). It
     /// cannot fly until its last fix is done or it leaves the queue.</summary>
     public bool InShop { get; internal set; }
 
-    /// <summary>Days the port yard still holds the plane for a repair or refit; it cannot fly until
-    /// they have passed.</summary>
-    public int YardDays { get; internal set; }
-
-    /// <summary>Whether the plane can fly a sortie: out of the shop and the yard, an engine that works
-    /// and no armoured zone emptied. A damaged gun, or no gun, does not ground it.</summary>
+    /// <summary>Whether the plane can fly a sortie: out of the queue, an engine that works and no
+    /// armoured zone emptied. A damaged gun, or no gun, does not ground it.</summary>
     public bool CanFly =>
         !InShop
-        && YardDays == 0
         && Build.Engine != CustomPlaneDef.EngineNone
         && !DamagedParts.HasFlag(PlaneParts.Engine)
         && Enum.GetValues<ArmourZone>().All(z => ZoneCapacity(z) == 0 || ZoneArmour(z) > 0);
@@ -149,17 +138,7 @@ public sealed class PlaneInstance
     /// <summary>Adds to the units a zone has lost, as a sortie's result does.</summary>
     public void Damage(ArmourZone zone, int units) => SetZoneDamage(zone, ZoneDamage(zone) + Math.Max(0, units));
 
-    /// <summary>The yard's price and days of a full repair: every zone restored and every part mended.</summary>
-    public RepairQuote QuoteRepair(CareerTunes tunes)
-    {
-        var fixes = Fixes(tunes);
-        int units = TotalZoneDamage;
-        int days = units == 0 ? 0 : (units + tunes.RepairUnitsPerDay - 1) / tunes.RepairUnitsPerDay;
-        days += fixes.Count(f => f.Part != PlaneParts.None) * tunes.PartRepairDays;
-        return new RepairQuote(fixes.Sum(f => f.Cost), days);
-    }
-
-    /// <summary>Every fix a full repair takes, in the mechanic's working order: the engine, each
+    /// <summary>Every fix a full repair takes, in the queue's working order: the engine, each
     /// damaged zone, then each damaged gun.</summary>
     public IReadOnlyList<RepairFix> Fixes(CareerTunes tunes)
     {

@@ -32,6 +32,10 @@ public sealed class OrderPad
     /// <summary>Whether the order layer was held on the last <see cref="Advance"/>.</summary>
     public bool Held { get; private set; }
 
+    /// <summary>The order whose pad direction was held with the layer on the last <see cref="Advance"/>,
+    /// or null. Its arm lights brighter than the standing glow ("Light the press").</summary>
+    public FlightOrder? Pressed { get; private set; }
+
     /// <summary>Whether a <c>--debug-order-pad</c> launch keeps the pad up for a screenshot.</summary>
     public bool Pinned { get; set; }
 
@@ -58,10 +62,20 @@ public sealed class OrderPad
         }
     }
 
-    /// <summary>One frame of <paramref name="dt"/> seconds, with whether the order layer is held.</summary>
-    public void Advance(float dt, bool held)
+    /// <summary>One frame of <paramref name="dt"/> seconds, with whether the order layer is held and
+    /// <paramref name="padHeld"/>, the pad half's held actions. Two directions at once press the first order.</summary>
+    public void Advance(float dt, bool held, Func<InputAction, bool>? padHeld = null)
     {
         Held = held;
+        Pressed = null;
+        foreach (var order in Enum.GetValues<FlightOrder>())
+        {
+            if (held && padHeld != null && Pressed == null && padHeld(InputAction.OrderAttackMyTarget + (int)order))
+            {
+                Pressed = order;
+            }
+        }
+
         _shown = Math.Max(0f, _shown - dt);
         for (int i = 0; i < _flash.Length; i++)
         {

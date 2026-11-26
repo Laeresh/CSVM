@@ -503,8 +503,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 rows.Add(Plaque(PageBackKey, "BACK", 4));
                 break;
             case OriginalScreen.CareerHangar when state != null:
-                // Each plane's name sends it to the yard and its REFIT opens its hangar. Below, QUEUE
-                // puts it in the mechanic's queue (DROP takes it out) and UP moves it up. Down off the
+                // Each plane's name queues its repair and its REFIT opens its hangar. Below, QUEUE
+                // does the same (DROP takes it out) and UP moves it up the queue. Down off the
                 // last plane's lowest live row reaches BACK, since a press across a pair wraps.
                 for (int i = 0; i < state.Planes.Count; i++)
                 {
@@ -514,7 +514,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                     bool queued = state.QueuedForRepair(i);
                     bool queueLive = queued || state.CanQueueRepair(i);
                     string? down = last && !queueLive ? PageBackKey : null;
-                    var repair = ListRow(PlaneRowPrefix, i, plane.Build.Name, LeftX, y, plane.NeedsRepair);
+                    var repair = ListRow(PlaneRowPrefix, i, plane.Build.Name, LeftX, y, state.CanQueueRepair(i));
                     rows.Add(repair with { Width = RefitX - LeftX, DownTo = down });
                     if (_refit != null)
                     {
@@ -1078,30 +1078,24 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     private static string OfferText(Contract c) => OfferHead(c) + "  " + OfferTerms(c);
 
-    // Plane index's state in two lines, its armour and parts then the yard's quote. Beside its queue
-    // row stands its place in the queue, or the mechanic's quote while a mechanic can take it.
+    // Plane index's state in two lines, its armour and parts then the queue's quote. Beside its queue
+    // row stands its place in the queue.
     private static (string State, string Repair, string Shop) PlaneText(CareerState state, int index)
     {
         var plane = state.Planes[index];
         int armour = Enum.GetValues<ArmourZone>().Sum(plane.ZoneArmour);
         int capacity = Enum.GetValues<ArmourZone>().Sum(plane.ZoneCapacity);
-        var quote = state.YardQuote(index);
+        var (cost, hours) = state.ShopQuote(index);
         string parts = plane.DamagedParts == PlaneParts.None
             ? "guns and engine sound"
             : "damaged: " + plane.DamagedParts.ToString().Replace("Gun", "gun ", StringComparison.Ordinal).Replace("Engine", "engine", StringComparison.Ordinal);
-        string repair = quote.IsNothing
-            ? "nothing to repair"
-            : string.Format(CultureInfo.InvariantCulture, "yard {0}, {1} day(s)", Money(quote.Cost), quote.Days);
-        if (plane.YardDays > 0)
-        {
-            repair = string.Format(CultureInfo.InvariantCulture, "in the yard {0} day(s); {1}", plane.YardDays, repair);
-        }
-
-        var (cost, hours) = state.ShopQuote(index);
+        string repair = plane.NeedsRepair
+            ? string.Format(CultureInfo.InvariantCulture, "repair {0}, {1} h", Money(cost), hours)
+            : "nothing to repair";
         int place = state.Shop.Select(j => j.Plane).ToList().IndexOf(plane.Build.Name);
         string shop = place >= 0
             ? string.Format(CultureInfo.InvariantCulture, "no. {0}, {1} h, {2}", place + 1, state.ShopHoursLeft(index), state.Shop[place].Repair ? Money(cost) : "refit")
-            : plane.NeedsRepair && state.ShopHoursPerDay > 0 ? string.Format(CultureInfo.InvariantCulture, "shop {0}, {1} h", Money(cost), hours) : string.Empty;
+            : string.Empty;
         return (string.Format(CultureInfo.InvariantCulture, "armour {0}/{1}, {2}", armour, capacity, parts), repair, shop);
     }
 
@@ -1111,7 +1105,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         string what = next.Kind switch
         {
             CareerEventKind.ShopDone => next.Plane.ToUpperInvariant() + " OUT OF SHOP",
-            CareerEventKind.YardDone => next.Plane.ToUpperInvariant() + " OUT OF YARD",
             CareerEventKind.CaptainFit => "CAPTAIN FIT",
             CareerEventKind.UpgradeDone => "SHIPYARD DONE",
             CareerEventKind.BaseDefence => "RAIDERS",
@@ -1123,7 +1116,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     // A plane's bridge line: ready or damaged when it can fly, else why it cannot.
     private static string PlaneStatus(PlaneInstance p) => p.Build.Name + (
         p.CanFly ? (p.NeedsRepair ? ", damaged" : ", ready")
-        : p.YardDays > 0 ? string.Format(CultureInfo.InvariantCulture, ", in the yard {0} day(s)", p.YardDays)
         : p.InShop ? ", in the shop"
         : ", grounded");
 
@@ -1162,11 +1154,10 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private static string Cells(int? count, string name, int price) =>
         string.Join('\t', count?.ToString(CultureInfo.InvariantCulture) ?? string.Empty, name, Money(price));
 
-    // Why a plane cannot fly, in the order its grounding is undone: the yard, the shop, the engine,
-    // then an armoured zone shot through.
+    // Why a plane cannot fly, in the order its grounding is undone: the shop, the engine, then an
+    // armoured zone shot through.
     private static string GroundedWhy(PlaneInstance p) =>
-        p.YardDays > 0 ? string.Format(CultureInfo.InvariantCulture, "in the yard {0} day(s)", p.YardDays)
-        : p.InShop ? "in the shop"
+        p.InShop ? "in the shop"
         : p.Build.Engine == CustomPlaneDef.EngineNone ? "no engine"
         : p.DamagedParts.HasFlag(PlaneParts.Engine) ? "engine damaged"
         : "armour shot through";
@@ -1391,10 +1382,10 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             Line(layers, shop, LeftX + QueueWidth + UpWidth + 4f, y + QueueRowDrop + 2f, SmallFont, BoardInk.Detail);
         }
 
-        int hours = state.ShopHoursPerDay;
-        string mechanic = hours > 0
-            ? string.Format(CultureInfo.InvariantCulture, "The mechanics work {0} h a day.", hours)
-            : "No mechanic: the port yard repairs.";
+        string mechanic = string.Format(
+            CultureInfo.InvariantCulture,
+            state.MechanicAboard ? "The mechanics work {0} h a day here." : "No mechanic: the yard works {0} h a day.",
+            state.ShopHoursPerDay);
         Line(layers, mechanic, RightX, BodyTop, SmallFont, BoardInk.Detail);
         ComposeHold(state, layers, BodyTop + LinePitch);
     }
@@ -1492,7 +1483,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         // QueueGasCells names no refusal, so the row reads its three here.
         string? queue = state.Shop.Any(j => j.Plane == CareerState.GasCellsJob) ? "In the mechanic's queue"
             : state.Zeppelin.Work is { Repair: true } ? "The shipyard is mending them"
-            : state.ShopHoursPerDay == 0 ? "No mechanic aboard"
+            : !state.MechanicAboard ? "No mechanic aboard"
             : null;
         int shopCost = (int)Math.Round(tunes.GasCellsRepairCost * tunes.InHouseRepairShare, MidpointRounding.AwayFromZero);
         rows.Add((CellsQueueKey, string.Join('\t', string.Empty,

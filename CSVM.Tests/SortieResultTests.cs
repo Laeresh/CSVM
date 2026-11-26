@@ -89,7 +89,7 @@ public class SortieResultTests
         // The Brigand mounts one gun, in its second slot, so only that gun and the engine are damaged.
         Assert.Equal(PlaneParts.Gun2 | PlaneParts.Engine, wreck.DamagedParts);
         Assert.Equal(2, state.Planes.Count);
-        Assert.True(wreck.QuoteRepair(state.Tunes).Cost > 0);
+        Assert.True(state.ShopQuote(1).Cost > 0);
     }
 
     [Fact]

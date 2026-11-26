@@ -137,13 +137,15 @@ public class CareerSortieEndTests
         Assert.True(far.Ending is { Result.Ferried: false } && !far.HookOpen);
     }
 
-    [Fact]
-    public void AFerriedResult_ChargesTheFeePerPlaneFlown_AndAnUnferriedOneNothing()
+    // Decision 30: $50 a plane per skull. An unferried result, a hookup's or a far sortie's, pays none.
+    [Theory]
+    [InlineData(1, 50)]
+    [InlineData(5, 250)]
+    public void AFerriedResult_ChargesFiftyAPlanePerSkull_AndAnUnferriedOneNothing(int threat, int per)
     {
-        int per = CareerTunes.Default.FerryFeePerPlane;
-        var (state, _) = Gang();
+        var state = AtThreat(threat);
         var outcome = state.CompleteSortie(Flown(ferried: true));
-        var (home, _) = Gang();
+        var home = AtThreat(threat);
         var hooked = home.CompleteSortie(Flown(ferried: false));
 
         Assert.Equal(2 * per, outcome.Ferry);
@@ -162,6 +164,14 @@ public class CareerSortieEndTests
     };
 
     private static MissionObjective Targets(bool primary) => new(ObjectiveKind.DestroyTargets, primary);
+
+    // Gang's career with its accepted contract's threat set, through the save.
+    private static CareerState AtThreat(int threat)
+    {
+        var json = System.Text.Json.Nodes.JsonNode.Parse(CareerStore.Serialize(Gang().State))!;
+        json["activeContract"]!["threat"] = threat;
+        return CareerStore.Deserialize(json.ToJsonString())!;
+    }
 
     // A two-plane gang on its first offer, the contract the sortie flies.
     private static (CareerState State, Contract Contract) Gang()

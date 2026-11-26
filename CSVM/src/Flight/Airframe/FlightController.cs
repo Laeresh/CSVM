@@ -3824,7 +3824,7 @@ public partial class FlightController : Node3D
         if (FlightOrdered == null)
             return;
         bool live = !Crashed && InPlay && !halted && !Pause.SheetOverFlight && !Pause.Silenced && !CommandsHeld;
-        _pilotHud.AttachOrderPad()?.Pad.Advance(dt, live && _controls.OrderLayer && _controls.PadHalf.Held(InputAction.Respawn));
+        _pilotHud.AttachOrderPad()?.Pad.Advance(dt, live && _controls.OrderLayer && _controls.PadHalf.Held(InputAction.Respawn), _controls.PadHalf.Held);
         if (_controls.OrderPressed(live) is { } order)
             GiveFlightOrder(order);
     }

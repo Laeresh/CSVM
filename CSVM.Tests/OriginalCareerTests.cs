@@ -80,21 +80,22 @@ public class OriginalCareerTests
         var shell = Bridge(out var career);
         Assert.Equal("SKIP TO PAYDAY (7 DAYS)", Row(shell, OriginalCareerScreen.SkipKey).Label);
 
-        // A yard repair moves no day; the skip row then names the plane the yard hands back.
+        // A repair queued from the plane's name moves no day; the skip row then names the plane the queue hands back.
         Press(shell, OriginalCareerScreen.HangarKey);
         Press(shell, OriginalCareerScreen.PlaneRowPrefix + "0");
         Press(shell, OriginalCareerScreen.PageBackKey);
         var plane = career.Current!.Planes[0];
         Assert.Equal(0, career.Current.Day);
-        Assert.Contains(shell.Compose().Lines, l => l.Text.StartsWith(plane.Build.Name + ", in the yard ", StringComparison.Ordinal));
-        string days = plane.YardDays == 1 ? "1 DAY" : plane.YardDays + " DAYS";
-        Assert.Equal($"SKIP TO {plane.Build.Name.ToUpperInvariant()} OUT OF YARD ({days})", Row(shell, OriginalCareerScreen.SkipKey).Label);
+        Assert.Contains(shell.Compose().Lines, l => l.Text == plane.Build.Name + ", in the shop");
+        var next = career.Current.NextEvent();
+        Assert.Equal(CareerEventKind.ShopDone, next.Kind);
+        string days = next.Days == 1 ? "1 DAY" : next.Days + " DAYS";
+        Assert.Equal($"SKIP TO {plane.Build.Name.ToUpperInvariant()} OUT OF SHOP ({days})", Row(shell, OriginalCareerScreen.SkipKey).Label);
 
-        int yard = plane.YardDays;
         Press(shell, OriginalCareerScreen.SkipKey);
-        Assert.True(plane.CanFly);
+        Assert.True(career.Current.Planes[0].CanFly);
         Assert.True(career.Open(career.Current.Name));
-        Assert.Equal(yard, career.Current!.Day);
+        Assert.Equal(next.Days, career.Current!.Day);
         Assert.True(career.Current.Planes[0].CanFly);
     }
 
@@ -469,7 +470,7 @@ public class OriginalCareerTests
     }
 
     [Fact]
-    public void TheHangar_RepairsAWornPlane()
+    public void TheHangar_QueuesAWornPlanesRepairFromItsName()
     {
         var shell = Bridge(out var career);
         Press(shell, OriginalCareerScreen.HangarKey);
@@ -477,8 +478,9 @@ public class OriginalCareerTests
 
         Press(shell, OriginalCareerScreen.PlaneRowPrefix + "0");
 
-        Assert.False(career.Current.Planes[0].NeedsRepair);
+        Assert.True(career.Current.QueuedForRepair(0));
         Assert.False(Row(shell, OriginalCareerScreen.PlaneRowPrefix + "0").Enabled);
+        Assert.Equal("DROP", Row(shell, OriginalCareerScreen.QueueRowPrefix + "0").Label);
     }
 
     [Fact]

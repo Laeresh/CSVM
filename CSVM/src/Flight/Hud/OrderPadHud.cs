@@ -25,6 +25,7 @@ public sealed partial class OrderPadHud : Control
     private static readonly Color StandingLabel = new(1f, 1f, 1f);
     private static readonly Color StandingGlow = new(MarkerDraw.HudBlue, 0.4f);
     private static readonly Color ArmLit = new(MarkerDraw.HudBlue, 0.55f);
+    private static readonly Color ArmPressed = new(MarkerDraw.HudBlue.Lightened(0.5f), 0.9f);
 
     // The auto-dock prompt's pale yellow, the HUD's colour for a line that wants the eye now.
     private static readonly Color FlashLabel = new(1f, 1f, 64f / 255f);
@@ -89,12 +90,12 @@ public sealed partial class OrderPadHud : Control
         int fontSize = Mathf.Max(1, Mathf.RoundToInt(RefFontSize * s * HudMetrics.StatusTextScale));
         foreach (var (order, label, dir) in Arms)
         {
-            // The arm past the centre square, lit while its order stands.
+            // The arm past the centre square, lit while its order stands and brighter while pressed.
             var tip = c + (dir * arm);
             var extent = (dir.Abs() * (arm - half)) + (new Vector2(dir.Y, dir.X).Abs() * 2f * half);
-            if (Pad.Glows(order) || Pad.FlashLit(order))
+            if (Pad.Pressed == order || Pad.Glows(order) || Pad.FlashLit(order))
             {
-                DrawRect(new Rect2(c + (dir * (arm + half) / 2f) - (extent / 2f), extent), ArmLit);
+                DrawRect(new Rect2(c + (dir * (arm + half) / 2f) - (extent / 2f), extent), Pad.Pressed == order ? ArmPressed : ArmLit);
             }
 
             DrawLabel(font, fontSize, s, label, LabelAt(font, fontSize, label, tip + (dir * RefLabelGap * s), dir), order);
