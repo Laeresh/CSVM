@@ -6,7 +6,9 @@ the tile walks its edges (+x, +z, -x, -z, counter-clockwise seen from +y) plus "
 so "LH" climbs onto a mesa and its neighbour reads the same edge as "HL". Every seam name fixes
 the height along the edge (seam_profile), and each tile's heights are pinned to those profiles
 near its edges, so two tiles with the same seam meet exactly. One tile is made for every corner
-and arroyo pattern up to rotation, which means any grid of corners has a tile for each cell.
+and arroyo pattern up to rotation, which means any grid of corners has a tile for each cell. Basin
+tiles also carry features inside (INTERIOR: mesas, buttes, ridges, dunes placed off-centre), and
+the mesas that cross seams wander well off their corner line, so the relief never traces the grid.
 
 Heights are sampled every 32 m (33 x 33 per tile, row-major from -z, then -x), and the ground of
 each 64 m quad (0 sand, 1 scrub, 2 rock) is read off them by the rules the prototype used.
@@ -51,9 +53,16 @@ EROSION_RATE = 0.25
 # Each edge walks from one corner to the next; corners as (u, v) in tile units.
 CORNERS = [(1, 0), (1, 1), (0, 1), (0, 0)]
 
-# Weight per mesa corner count, so most of the desert is basin.
-WEIGHT_BY_MESA = {0: 5.0, 1: 1.0, 2: 1.0, 3: 1.0, 4: 1.5}
+# Weight per mesa corner count. Mesas crossing seams mix with the features inside basin tiles
+# (INTERIOR); their cliffs wander off the corner line, so neither reads as the grid.
+WEIGHT_BY_MESA = {0: 2.0, 1: 0.8, 2: 0.8, 3: 0.8, 4: 1.0}
 WASH_WEIGHT = 0.5
+
+# Basin tiles with a feature inside, kept off the edges: (kind, variants, weight per variant).
+INTERIOR = [("mesa", 2, 1.0), ("butte", 2, 1.0), ("twin", 2, 0.8), ("ridge", 2, 0.8), ("dunes", 2, 0.8)]
+
+# How far a feature may reach from the tile's middle, metres: into the seam blend's outer half.
+REACH = 420.0
 
 
 def smoothstep(lo, hi, x):
@@ -157,7 +166,65 @@ def erode(h):
     return h
 
 
-def build(corners, washes, seed):
+def outline(rng, theta, radius, rough=0.25):
+    """A ragged closed outline: the radius at each angle, from a few random harmonics."""
+    r = np.ones_like(theta)
+    for k in (2, 3, 5, 8, 13):
+        r = r + rough / k ** 0.7 * (rng.random() * 2 - 1) * np.cos(k * theta + rng.random() * 2 * np.pi)
+    return radius * r
+
+
+def mesa_at(rng, x, z, cx, cz, radius, rise, tier):
+    """A flat-topped rock with a cliff about 40 m wide and a talus apron at its foot. With `tier`
+    a smaller cap stands on top of it."""
+    d = np.hypot(x - cx, z - cz)
+    theta = np.arctan2(z - cz, x - cx)
+    r = outline(rng, theta, radius)
+    top = smoothstep(r + 40, r - 5, d)
+    apron = smoothstep(r + 150, r + 25, d)
+    h = rise * (0.8 * top + 0.2 * apron)
+    if tier:
+        cap = outline(rng, theta, radius * 0.55, 0.3)
+        h = h + rise * 0.35 * smoothstep(cap + 30, cap - 5, d)
+    return h
+
+
+def interior(rng, x, z, kind):
+    """The feature a basin tile carries inside, as height above the basin floor."""
+    off = lambda reach: (CELL / 2 + (rng.random() * 2 - 1) * max(0.0, REACH - reach),
+                         CELL / 2 + (rng.random() * 2 - 1) * max(0.0, REACH - reach))
+    if kind == "mesa":
+        radius = 190 + 40 * rng.random()
+        cx, cz = off(radius * 1.3 + 150)
+        return mesa_at(rng, x, z, cx, cz, radius, 110 + 60 * rng.random(), True)
+    if kind == "butte":
+        radius = 90 + 60 * rng.random()
+        cx, cz = off(radius * 1.3 + 150)
+        return mesa_at(rng, x, z, cx, cz, radius, 70 + 80 * rng.random(), False)
+    if kind == "twin":
+        a = rng.random() * np.pi
+        h = np.zeros_like(x)
+        for sign in (-1, 1):
+            radius = 70 + 50 * rng.random()
+            cx, cz = CELL / 2 + sign * 150 * np.cos(a), CELL / 2 + sign * 150 * np.sin(a)
+            h = np.maximum(h, mesa_at(rng, x, z, cx, cz, radius, 60 + 70 * rng.random(), False))
+        return h
+    if kind == "ridge":
+        a = rng.random() * np.pi
+        half = 230
+        cx, cz = off(half + 160)
+        d, _ = segment_distance(x, z, cx - half * np.cos(a), cz - half * np.sin(a), cx + half * np.cos(a), cz + half * np.sin(a))
+        d = d + 60 * (fbm(rng, x, z, 200, 2) - 0.5)
+        return (40 + 30 * rng.random()) * smoothstep(160, 0, d) ** 1.5
+    if kind == "dunes":
+        a = rng.random() * np.pi
+        along = x * np.cos(a) + z * np.sin(a) + 120 * fbm(rng, x, z, 350, 2)
+        crest = (0.5 + 0.5 * np.sin(along / 110 * 2 * np.pi)) ** 2
+        return 14 * crest * smoothstep(0.35, 0.6, fbm(rng, x, z, 300, 2)) * 2
+    return np.zeros_like(x)
+
+
+def build(corners, washes, seed, kind=None):
     rng = np.random.default_rng(seed)
     idx = np.arange(N + 1) * SPACING
     x, z = np.meshgrid(idx, idx)
@@ -166,13 +233,19 @@ def build(corners, washes, seed):
     inner = smoothstep(BAND_IN, 300, np.minimum.reduce([u, 1 - u, v, 1 - v]) * CELL)
 
     hc = {c: 1.0 if corners[k] == "H" else 0.0 for k, c in enumerate(CORNERS)}
-    mask = (hc[(0, 0)] * (1 - u) * (1 - v) + hc[(1, 0)] * u * (1 - v)
-            + hc[(1, 1)] * u * v + hc[(0, 1)] * (1 - u) * v)
-    mask = mask + 0.7 * (fbm(rng, x, z, 500, 3) - 0.5) * inner
+    # The corner mask is read at warped positions, so the cliff wanders up to about 250 m off the
+    # straight line the corners alone draw, without raising islands in an all-basin tile.
+    wu = np.clip(u + 1.2 * (fbm(rng, x, z, 450, 3) - 0.5) * inner, 0, 1)
+    wv = np.clip(v + 1.2 * (fbm(rng, x, z, 450, 3) - 0.5) * inner, 0, 1)
+    mask = (hc[(0, 0)] * (1 - wu) * (1 - wv) + hc[(1, 0)] * wu * (1 - wv)
+            + hc[(1, 1)] * wu * wv + hc[(0, 1)] * (1 - wu) * wv)
+    mask = mask + 0.3 * (fbm(rng, x, z, 200, 2) - 0.5) * inner * 4 * mask * (1 - mask)
     mesa = smoothstep(MESA_LOW, MESA_HIGH, mask)
     tier = smoothstep(0.85, 0.9, mask) * inner
     basin = BASIN_RELIEF * 2 * (fbm(rng, x, z, 400, 3) - 0.5) * inner
     h = BASIN + basin + mesa * MESA_RISE * (1 + 0.2 * (fbm(rng, x, z, 700, 2) - 0.5) * inner) + tier * 40
+    if kind:
+        h = h + interior(rng, x, z, kind)
 
     # Arroyos run from each crossed edge's midpoint toward a wandering middle; a lone one dies out.
     mids = [(1, 0.5), (0.5, 1), (0, 0.5), (0.5, 0)]
@@ -228,12 +301,18 @@ def canonical_patterns():
 
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
-    tiles = []
-    for seed, (corners, washes) in enumerate(canonical_patterns()):
-        edges, h, wash = build(corners, washes, 100 + seed)
+    jobs = []
+    for corners, washes in canonical_patterns():
         weight = WEIGHT_BY_MESA[corners.count("H")] * (WASH_WEIGHT if any(washes) else 1.0)
+        jobs.append((corners, washes, None, weight))
+        if "H" not in corners and not any(washes):
+            for kind, variants, each in INTERIOR:
+                jobs += [(corners, washes, f"{kind}{v + 1}", each) for v in range(variants)]
+    tiles = []
+    for seed, (corners, washes, kind, weight) in enumerate(jobs):
+        edges, h, wash = build(corners, washes, 100 + seed, kind and kind.rstrip("0123456789"))
         tiles.append({
-            "name": "".join(corners) + "-" + "".join("w" if w else "." for w in washes),
+            "name": "".join(corners) + "-" + "".join("w" if w else "." for w in washes) + (f"-{kind}" if kind else ""),
             "edges": edges,
             "weight": weight,
             "heights": [round(float(y), 1) for y in h.ravel()],
