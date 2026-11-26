@@ -134,6 +134,15 @@ public sealed class CareerFeature : IMenuFeature
         return trip;
     }
 
+    /// <summary>Sets the moored shipyard raising <paramref name="module"/> a level, as <see cref="CareerState.Upgrade"/> rules.</summary>
+    public bool Upgrade(ZeppelinModule module) => Change(c => c.Upgrade(module));
+
+    /// <summary>Pays the moored shipyard to mend the wrecked gas cells, as <see cref="CareerState.RepairGasCells"/> rules.</summary>
+    public bool RepairGasCells() => Change(c => c.RepairGasCells());
+
+    /// <summary>Puts the wrecked gas cells in the mechanic's queue, as <see cref="CareerState.QueueGasCells"/> rules.</summary>
+    public bool QueueGasCells() => Change(c => c.QueueGasCells());
+
     /// <summary>Passes the days to the next event, as <see cref="CareerState.SkipToNextEvent"/> rules.</summary>
     public void SkipToNextEvent() => Change(c => c.SkipToNextEvent());
 

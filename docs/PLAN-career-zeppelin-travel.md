@@ -223,7 +223,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave C, the pages
 
 21. ☑ The strategic map page and TRAVEL
-22. ☐ The zeppelin page, and the port page's broker and shipyard
+22. ☑ The zeppelin page, and the port page's broker and shipyard
 
 ### Wave D, the controls
 
@@ -973,7 +973,36 @@ like the scrapbook's background, and a small zeppelin figurine on a base moves o
 
 **⚠ Traps.** Appending `OriginalScreen` values: check every module's `Owns` range.
 
-## C22 ☐ The zeppelin page, and the port page's broker and shipyard
+## C22 ☑ The zeppelin page, and the port page's broker and shipyard
+
+**Landed.** The zeppelin's page is the port's fourth page: the port's page plaque steps AMMUNITION,
+MARKET, SELL, ZEPPELIN and back, so no `OriginalScreen` value was added. Its rows span the spread as
+tables, one per module (the level, the next level's days and UPGRADE or `CareerState.UpgradeRefusal`,
+the price from `UpgradeQuote`), and with the gas cells wrecked REPAIR AT YARD (`GasCellsRepairRefusal`,
+$3,000, 3 days) and QUEUE FOR MECHANIC (24 h, $2,250, refused while queued, while the yard mends the
+cells or with no mechanic aboard). Lines under the rows give the cells' state, the yard's work with its
+days left, "Planes x of N on the hangar deck", "Crew x of N in the quarters" and the weekly upkeep.
+`CareerFeature` gains `Upgrade`, `RepairGasCells` and `QueueGasCells`, each saving as the other
+actions do. Every port page names the moored port, its region and "a shipyard" or "no shipyard" under
+BACK, and "Broker in port: 60 % for salvaged parts." while `BrokerInPort`. The caps still grey the
+market's airframe rows and the crew page's HIRE rows (a UI test pins both). `--menu=career:zeppelin`
+poses the page at Hollywood with $10,000, the hangar deck at level 3, the gun deck at 2 and the cells
+wrecked, so a live row, a top level, a short purse and both cell rows show; the coverage journey
+`career-zeppelin` moors the gang at Hollywood with cash (the internal `MoorAt`) and starts the hangar
+deck's upgrade by pointer, keys and pad.
+
+Calls made while the user was away, **provisional, user to confirm**:
+1. ZEPPELIN is not on the bridge. The bridge already holds nine plaques (MAP at slot -2 to MAIN MENU
+   at slot 6, y 180 to 528) under the skip row; a tenth at slot 7 would stand at y 540, past the
+   paper's foot at 533, and slot -3 overlaps the skip row. The zeppelin's content is the port page's
+   fourth page instead. A bridge-only plaque pitch of 38 from y 156 would fit ten plaques if the user
+   wants ZEPPELIN on the bridge.
+2. The port page keeps its pages and gains the port's two foot lines; no page of its own for the
+   broker.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A ZEPPELIN plaque opens a page listing the six modules with their levels, the upgrade
 price and days at a shipyard, the working upgrade, and the gas cells with their repair. The port

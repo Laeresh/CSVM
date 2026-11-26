@@ -52,6 +52,9 @@ public class OriginalCoverageTests : IDisposable
     // The same debrief with a bailed enemy downed over land, so a salvage pool waits behind it.
     private const string SalvageStep = "*salvage";
 
+    // The open gang moored at Hollywood's shipyard with the cash for an upgrade.
+    private const string ShipyardStep = "*shipyard";
+
     private static readonly MenuCommands Accept = new() { Accept = true };
     private static readonly MenuCommands Back = new() { Back = true };
     private static readonly MenuCommands Erase = new() { Erase = true };
@@ -150,6 +153,12 @@ public class OriginalCoverageTests : IDisposable
         // The map picks Hollywood and travels there.
         new("career-map", OriginalScreen.CareerMap,
             Then(CareerBridge, OriginalCareerScreen.MapKey, OriginalCareerScreen.PortRowPrefix + "4", OriginalCareerScreen.TravelKey),
+            new[] { OriginalCareerScreen.PageBackKey, OriginalCareerScreen.BridgeBackKey }),
+
+        // The port's zeppelin page at a shipyard starts the hangar deck's upgrade.
+        new("career-zeppelin", OriginalScreen.CareerPort,
+            Then(CareerBridge, ShipyardStep, OriginalCareerScreen.PortKey, OriginalCareerScreen.PortPageKey, OriginalCareerScreen.PortPageKey,
+                OriginalCareerScreen.PortPageKey, OriginalCareerScreen.ModuleRowPrefix + "0"),
             new[] { OriginalCareerScreen.PageBackKey, OriginalCareerScreen.BridgeBackKey }),
         new("career-briefing", OriginalScreen.CareerBriefing, CareerSortie,
             Then(new[] { nameof(BoardButton.ReturnToCabin) }, LeaveContracts)),
@@ -629,6 +638,12 @@ public class OriginalCoverageTests : IDisposable
             else if (step is DebriefStep or SalvageStep)
             {
                 ShowDebrief(shell, step == SalvageStep);
+            }
+            else if (step == ShipyardStep)
+            {
+                var state = _career!.Current!;
+                Assert.True(state.MoorAt("hollywood"));
+                state.Ledger.Earn(state.Day, CSVM.Session.Career.LedgerCategory.Sale, 10_000);
             }
             else
             {

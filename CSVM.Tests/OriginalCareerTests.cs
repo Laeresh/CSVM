@@ -670,7 +670,7 @@ public class OriginalCareerTests
 
         // The sale page: a starter sells, the last plane that flies does not.
         Press(shell, OriginalCareerScreen.PortPageKey);
-        Assert.Equal("AMMUNITION", Row(shell, OriginalCareerScreen.PortPageKey).Label);
+        Assert.Equal("ZEPPELIN", Row(shell, OriginalCareerScreen.PortPageKey).Label);
         int cash = state.Ledger.Cash;
         int price = state.PlaneSalePrice(1);
         Press(shell, OriginalCareerScreen.TradeRowPrefix + "1");
@@ -679,7 +679,109 @@ public class OriginalCareerTests
         Assert.False(Row(shell, OriginalCareerScreen.TradeRowPrefix + "0").Enabled);
 
         Press(shell, OriginalCareerScreen.PortPageKey);
+        Assert.Equal("AMMUNITION", Row(shell, OriginalCareerScreen.PortPageKey).Label);
+        Press(shell, OriginalCareerScreen.PortPageKey);
         Assert.Contains(shell.Rows, r => r.Key.StartsWith(OriginalCareerScreen.ShelfRowPrefix, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheZeppelinPage_UpgradesAtAShipyardAndNamesEachRefusal()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        Zeppelin(shell);
+        Assert.Contains(Lines(shell), l => l == "THE ZEPPELIN");
+        Assert.Contains(Lines(shell), l => l == "Kapuai Islands, Hawaii: no shipyard");
+        var modules = ModuleRows(shell);
+        Assert.Equal(6, modules.Count);
+        Assert.All(modules, r => Assert.False(r.Enabled));
+        Assert.Equal("1\tHangar deck, 5 days: No shipyard at this port\t$8,000", modules[0].Label);
+        Assert.DoesNotContain(shell.Rows, r => r.Key == OriginalCareerScreen.CellsYardKey);
+
+        // At Hollywood's shipyard the cash refuses until there is enough.
+        state.MoorAt("hollywood");
+        Assert.Contains(Lines(shell), l => l == "Hollywood, Hollywood: a shipyard");
+        Assert.EndsWith("Not enough cash\t$8,000", ModuleRows(shell)[0].Label, StringComparison.Ordinal);
+        state.Ledger.Earn(state.Day, LedgerCategory.Sale, 10_000);
+        Assert.All(ModuleRows(shell), r => Assert.True(r.Enabled));
+        Assert.Equal("1\tEngines, 5 days: UPGRADE\t$8,000", ModuleRows(shell)[5].Label);
+
+        int cash = state.Ledger.Cash;
+        Press(shell, OriginalCareerScreen.ModuleRowPrefix + ((int)ZeppelinModule.Engines).ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        Assert.Equal(new YardWork(ZeppelinModule.Engines, 5), state.Zeppelin.Work);
+        Assert.Equal(cash - 8000, state.Ledger.Cash);
+        Assert.All(ModuleRows(shell), r => Assert.EndsWith("The shipyard is already at work\t$8,000", r.Label, StringComparison.Ordinal));
+        Assert.Contains(Lines(shell), l => l == "Yard: Engines to level 2 in 5 day(s)");
+        Assert.True(career.Open(state.Name));
+        Assert.Equal(new YardWork(ZeppelinModule.Engines, 5), career.Current!.Zeppelin.Work);
+
+        // A module at its top level says so; the caps and the upkeep read under the rows.
+        career.Current.Zeppelin.SetLevel(ZeppelinModule.HangarDeck, CSVM.Session.Career.Zeppelin.MaxLevel);
+        Assert.Equal("3\tHangar deck: At its top level\t", ModuleRows(shell)[0].Label);
+        Assert.Contains(Lines(shell), l => l == "Planes 2 of 8 on the hangar deck");
+        Assert.Contains(Lines(shell), l => l == "Crew " + career.Current.Crew.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) + " of 6 in the quarters");
+        Assert.Contains(Lines(shell), l => l == "Weekly upkeep $800");
+    }
+
+    [Fact]
+    public void TheZeppelinPage_RepairsWreckedCellsAtTheYardOrQueuesThemForTheMechanic()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        state.WreckGasCells();
+        Zeppelin(shell);
+        Assert.Contains(Lines(shell), l => l == "Gas cells wrecked, travel at half speed");
+        Assert.Equal("\tREPAIR AT YARD, 3 days: No shipyard at this port\t$3,000", Row(shell, OriginalCareerScreen.CellsYardKey).Label);
+        Assert.False(Row(shell, OriginalCareerScreen.CellsYardKey).Enabled);
+        Assert.Equal("\tQUEUE FOR MECHANIC, 24 h\t$2,250", Row(shell, OriginalCareerScreen.CellsQueueKey).Label);
+
+        Press(shell, OriginalCareerScreen.CellsQueueKey);
+        Assert.Contains(state.Shop, j => j.Plane == CareerState.GasCellsJob);
+        Assert.EndsWith("In the mechanic's queue\t$2,250", Row(shell, OriginalCareerScreen.CellsQueueKey).Label, StringComparison.Ordinal);
+        Assert.False(Row(shell, OriginalCareerScreen.CellsQueueKey).Enabled);
+
+        // The shipyard takes the cells out of the mechanic's queue, and saves.
+        state.MoorAt("hollywood");
+        int cash = state.Ledger.Cash;
+        Press(shell, OriginalCareerScreen.CellsYardKey);
+        Assert.Equal(new YardWork(ZeppelinModule.GasCells, 3, Repair: true), state.Zeppelin.Work);
+        Assert.Equal(cash - 3000, state.Ledger.Cash);
+        Assert.DoesNotContain(state.Shop, j => j.Plane == CareerState.GasCellsJob);
+        Assert.EndsWith("The shipyard is mending them\t$2,250", Row(shell, OriginalCareerScreen.CellsQueueKey).Label, StringComparison.Ordinal);
+        Assert.Contains(Lines(shell), l => l == "Yard: gas cells mended in 3 day(s)");
+        Assert.True(career.Open(state.Name));
+        Assert.True(career.Current!.Zeppelin.Work is { Repair: true });
+    }
+
+    [Fact]
+    public void ThePort_NamesABrokerOnEveryPage_AndTheCapsGreyTheMarketsAirframesAndTheCrewsHire()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        state.RestoreBroker(state.Moored);
+        Press(shell, OriginalCareerScreen.PortKey);
+        for (int page = 0; page < 4; page++)
+        {
+            Assert.Contains(Lines(shell), l => l == "Broker in port: 60 % for salvaged parts.");
+            Assert.Contains(Lines(shell), l => l == "Kapuai Islands, Hawaii: no shipyard");
+            Press(shell, OriginalCareerScreen.PortPageKey);
+        }
+
+        // A full hangar deck greys the market's airframes, full quarters the crew page's HIRE.
+        Press(shell, OriginalCareerScreen.PortPageKey);
+        state.Ledger.Earn(state.Day, LedgerCategory.Sale, 100_000);
+        Assert.NotNull(state.BuyAirframe(state.Shelf.Airframes.First().Key, "Spare"));
+        Assert.True(state.HangarFull);
+        Assert.All(TradeRows(shell).Where(r => r.Label.Contains(" airframe\t", StringComparison.Ordinal)), r => Assert.False(r.Enabled));
+        Press(shell, OriginalCareerScreen.PageBackKey);
+        while (!state.QuartersFull)
+        {
+            state.Enlist(CrewMember.Roll(CrewRole.Mechanic, CareerDice.For(state.Seed, "test-caps", state.Crew.Count), (5, 5), state.Tunes));
+        }
+
+        Press(shell, OriginalCareerScreen.CrewKey);
+        Assert.All(shell.Rows.Where(r => r.Key.StartsWith(OriginalCareerScreen.HireRowPrefix, StringComparison.Ordinal)), r => Assert.False(r.Enabled));
     }
 
     [Fact]
@@ -1119,6 +1221,23 @@ public class OriginalCareerTests
         CareerPorts.All.ToList().FindIndex(p => p.Id == id).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private static System.Collections.Generic.List<string> MapLines(OriginalShell shell) => shell.Compose().Lines.Select(l => l.Text).ToList();
+
+    private static System.Collections.Generic.List<string> Lines(OriginalShell shell) => MapLines(shell);
+
+    // The bridge's PORT, then its page plaque on to the zeppelin page, the port's last.
+    private static void Zeppelin(OriginalShell shell)
+    {
+        Press(shell, OriginalCareerScreen.PortKey);
+        for (int i = 0; i < 3; i++)
+        {
+            Press(shell, OriginalCareerScreen.PortPageKey);
+        }
+
+        Assert.Equal("AMMUNITION", Row(shell, OriginalCareerScreen.PortPageKey).Label);
+    }
+
+    private static System.Collections.Generic.List<OriginalRow> ModuleRows(OriginalShell shell) =>
+        shell.Rows.Where(r => r.Key.StartsWith(OriginalCareerScreen.ModuleRowPrefix, StringComparison.Ordinal)).ToList();
 
     private static bool Inside(MapWindow w, float x, float y) =>
         x >= w.X - 0.01f && x <= w.X + w.Width + 0.01f && y >= w.Y - 0.01f && y <= w.Y + w.Height + 0.01f;

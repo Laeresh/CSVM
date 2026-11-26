@@ -61,6 +61,11 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public const string PortRowPrefix = "CM_PORT_";
     public const string TravelKey = "CM_TRAVEL";
 
+    /// <summary>A module's upgrade row on the port's zeppelin page, indexed by <see cref="ZeppelinModule"/>.</summary>
+    public const string ModuleRowPrefix = "CZ_MODULE_";
+    public const string CellsYardKey = "CZ_CELLS_YARD";
+    public const string CellsQueueKey = "CZ_CELLS_QUEUE";
+
     /// <summary>The scrolled table's list key: the market's or the sale's, or the plane picker's.</summary>
     public const string ListKey = "CR_LIST";
 
@@ -139,6 +144,10 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private const float MapRowsTop = 346f;
     private const int TravelSlot = 5;
 
+    // The port's zeppelin page, an index into PortPages, and the port's lines under its BACK plaque.
+    private const int ZeppelinPage = 3;
+    private const float PortFootTop = 466f;
+
     private static readonly float HeadingFont = ChromeType.Size(ChromeSize.Heading);
     private static readonly float BodyFont = ChromeType.Size(ChromeSize.Body);
     private static readonly float SmallFont = ChromeType.Size(ChromeSize.Caption);
@@ -147,8 +156,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     // The aid's gangs, the first the one its pages open.
     private static readonly string[] AidGangs = { "Sample Gang", "Second Gang" };
 
-    // The port's three pages, which its page plaque steps through, and the engine sizes' words.
-    private static readonly string[] PortPages = { "AMMUNITION", "MARKET", "SELL" };
+    // The port's four pages, which its page plaque steps through, and the engine sizes' words. The
+    // zeppelin's page is the port's last: the bridge's plaque column has no slot left on the paper.
+    private static readonly string[] PortPages = { "AMMUNITION", "MARKET", "SELL", "ZEPPELIN" };
     private static readonly string[] EngineSizes = { "light", "medium", "heavy" };
 
     // The pilot skills in raise-row order, and their words on the crew page.
@@ -264,12 +274,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         return true;
     }
 
-    /// <summary>Poses the <c>--menu=career[:page]</c> aid on the launcher's scratch store. The roster
-    /// shows two gangs and a typed name. The other pages open the first gang: its bridge with a
-    /// contract taken, its ledger past payday, its hangar a plane damaged, the last queued. Refit opens the first plane's engine list over hold parts,
-    /// refit-paint its Paint tab. The debrief is a fixed strike, the crew page a hurt pilot more.
-    /// Market opens the port's market page, planepick the captain's plane picker over a full gang, map
-    /// the strategic map with Hollywood picked.</summary>
+    /// <summary>Poses the <c>--menu=career[:page]</c> aid on the launcher's scratch store. The roster shows two gangs and a
+    /// typed name; the other pages open the first gang. Its bridge has a contract taken, its ledger is past payday, its
+    /// hangar has a plane damaged and the last queued. Refit opens the first plane's engine list over hold parts,
+    /// refit-paint its Paint tab, the debrief a fixed strike. The crew page has a hurt pilot more; market and zeppelin
+    /// open those port pages, the zeppelin at Hollywood's shipyard. Planepick is the captain's picker over a full gang,
+    /// map the strategic map with Hollywood picked.</summary>
     public bool Pose(string aid)
     {
         if (!IsAid(aid))
@@ -374,6 +384,17 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 // Hollywood picked, so the page shows a trip's days, fuel and threat floor.
                 OpenMap();
                 _mapPick = CareerPorts.All.ToList().FindIndex(p => p.Id == "hollywood");
+                break;
+            case "zeppelin":
+                // Every kind of row: $10,000 at a shipyard, the hangar deck at its top and the gun
+                // deck's next level dearer than the cash. The gas cells are wrecked.
+                state.MoorAt("hollywood");
+                state.Ledger.Earn(state.Day, LedgerCategory.Sale, 10_000 - state.Ledger.Cash, "aid");
+                state.Zeppelin.SetLevel(ZeppelinModule.HangarDeck, Zeppelin.MaxLevel);
+                state.Zeppelin.SetLevel(ZeppelinModule.GunDeck, 2);
+                state.WreckGasCells();
+                _host.Open(OriginalScreen.CareerPort);
+                (_portPage, _listTop) = (ZeppelinPage, 0);
                 break;
             case "debrief":
                 PoseDebrief(state);
@@ -499,6 +520,18 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 rows.Add(Plaque(PageBackKey, "BACK", 4));
                 break;
             case OriginalScreen.CareerLedger when state != null:
+                rows.Add(Plaque(PageBackKey, "BACK", 4));
+                break;
+            case OriginalScreen.CareerPort when state != null && _portPage == ZeppelinPage:
+                // The modules' upgrades and the wrecked cells' repairs, each a table row across the spread.
+                var yard = ZeppelinRows(state);
+                for (int i = 0; i < yard.Count; i++)
+                {
+                    rows.Add(new OriginalRow(yard[i].Key, yard[i].Text, OriginalRowKind.ListRow, LeftX, ListTop + (i * RowHeight),
+                        PickWidth, RowHeight, yard[i].Live, 0, null));
+                }
+
+                rows.Add(Plaque(PortPageKey, PortPages[0], 3));
                 rows.Add(Plaque(PageBackKey, "BACK", 4));
                 break;
             case OriginalScreen.CareerPort when state != null && _portPage > 0:
@@ -745,6 +778,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         if (OriginalWidgets.Indexed(row.Key, PortRowPrefix) is { } port && port < CareerPorts.All.Count)
         {
             (_mapPick, _trip) = (port, null);
+            return null;
+        }
+
+        if (row.Key.StartsWith("CZ_", StringComparison.Ordinal) && _career.Current is { } moored)
+        {
+            ZeppelinRows(moored).Find(z => z.Key == row.Key).Act?.Invoke();
             return null;
         }
 
@@ -1001,8 +1040,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private static string Money(int amount) =>
         string.Format(CultureInfo.InvariantCulture, amount < 0 ? "-${0:N0}" : "${0:N0}", Math.Abs((long)amount));
 
-    // A ledger category as words: DebtPayment reads "Debt payment".
-    private static string Words(LedgerCategory category) => string.Concat(category.ToString()
+    // An enum value as words: DebtPayment reads "Debt payment".
+    private static string Words(Enum category) => string.Concat(category.ToString()
         .Select((c, i) => i > 0 && char.IsUpper(c) ? " " + char.ToLowerInvariant(c) : c.ToString()));
 
     // An offer in two lines, the job and fee then its terms, so neither crosses the book's gutter.
@@ -1300,6 +1339,22 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     private void ComposePort(CareerState state, BoardLayers layers)
     {
+        // Every page names the port under its BACK plaque, and the broker while one is there.
+        var moored = state.Moored;
+        Line(layers, string.Format(CultureInfo.InvariantCulture, "{0}, {1}: {2}", moored.Name, Words(moored.Region), moored.Shipyard ? "a shipyard" : "no shipyard"),
+            RightX, PortFootTop, SmallFont, BoardInk.Detail);
+        if (state.BrokerInPort)
+        {
+            Line(layers, string.Format(CultureInfo.InvariantCulture, "Broker in port: {0:P0} for salvaged parts.", state.Tunes.BrokerSellRate),
+                RightX, PortFootTop + LinePitch, SmallFont, BoardInk.Detail);
+        }
+
+        if (_portPage == ZeppelinPage)
+        {
+            ComposeZeppelin(state, layers);
+            return;
+        }
+
         if (_portPage > 0)
         {
             Line(layers, _portPage == 1 ? "THE MARKET" : "SELL", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
@@ -1316,6 +1371,72 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         Line(layers, "ROCKETS", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
         string rockets = ShelfLines(state).Any(s => s.Rocket != null) ? "Cash " : "None in stock until payday. Cash ";
         Line(layers, rockets + Money(state.Ledger.Cash), RightX, BodyTop, SmallFont, BoardInk.Detail);
+    }
+
+    // The zeppelin page's heading and its lines under the rows: the cells, the yard's work, the caps
+    // and the upkeep.
+    private void ComposeZeppelin(CareerState state, BoardLayers layers)
+    {
+        var zeppelin = state.Zeppelin;
+        Line(layers, "THE ZEPPELIN", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
+        Line(layers, "Level, module, the shipyard's days and price.", LeftX, BodyTop, SmallFont, BoardInk.Detail);
+        Line(layers, "Cash " + Money(state.Ledger.Cash), RightX, BodyTop, SmallFont, BoardInk.Detail);
+        var lines = new List<string> { zeppelin.GasCellsWrecked ? "Gas cells wrecked, travel at half speed" : "Gas cells sound" };
+        if (zeppelin.Work is { } work)
+        {
+            lines.Add(work.Repair
+                ? string.Format(CultureInfo.InvariantCulture, "Yard: gas cells mended in {0} day(s)", work.DaysLeft)
+                : string.Format(CultureInfo.InvariantCulture, "Yard: {0} to level {1} in {2} day(s)", Words(work.Module), zeppelin.Level(work.Module) + 1, work.DaysLeft));
+        }
+
+        lines.Add(string.Format(CultureInfo.InvariantCulture, "Planes {0} of {1} on the hangar deck", state.Planes.Count, state.HangarDeckCap));
+        lines.Add(string.Format(CultureInfo.InvariantCulture, "Crew {0} of {1} in the quarters", state.Crew.Count, state.CrewQuartersCap));
+        lines.Add("Weekly upkeep " + Money(state.WeeklyUpkeep));
+        float top = ListTop + (ZeppelinRows(state).Count * RowHeight) + 12f;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            Line(layers, lines[i], LeftX, top + (i * LinePitch), SmallFont, BoardInk.Row);
+        }
+    }
+
+    // The zeppelin page's rows, each with what a press does. A module's upgrade reads its level, its
+    // days and the action or its refusal, then the price. Wrecked cells add their two repairs.
+    private List<(string Key, string Text, bool Live, Func<bool> Act)> ZeppelinRows(CareerState state)
+    {
+        var rows = new List<(string Key, string Text, bool Live, Func<bool> Act)>();
+        foreach (var module in Enum.GetValues<ZeppelinModule>())
+        {
+            int level = state.Zeppelin.Level(module);
+            var (cost, days) = state.UpgradeQuote(module);
+            string? refusal = state.UpgradeRefusal(module);
+            string text = level >= Zeppelin.MaxLevel
+                ? string.Join('\t', level.ToString(CultureInfo.InvariantCulture), Words(module) + ": " + refusal, string.Empty)
+                : string.Join('\t', level.ToString(CultureInfo.InvariantCulture),
+                    string.Format(CultureInfo.InvariantCulture, "{0}, {1} days: {2}", Words(module), days, refusal ?? "UPGRADE"), Money(cost));
+            rows.Add((ModuleRowPrefix + ((int)module).ToString(CultureInfo.InvariantCulture), text, refusal == null, () => _career.Upgrade(module)));
+        }
+
+        if (!state.Zeppelin.GasCellsWrecked)
+        {
+            return rows;
+        }
+
+        var tunes = state.Tunes;
+        string? yard = state.GasCellsRepairRefusal();
+        rows.Add((CellsYardKey, string.Join('\t', string.Empty,
+            string.Format(CultureInfo.InvariantCulture, "REPAIR AT YARD, {0} days{1}", tunes.GasCellsRepairDays, yard == null ? string.Empty : ": " + yard),
+            Money(tunes.GasCellsRepairCost)), yard == null, _career.RepairGasCells));
+
+        // QueueGasCells names no refusal, so the row reads its three here.
+        string? queue = state.Shop.Any(j => j.Plane == CareerState.GasCellsJob) ? "In the mechanic's queue"
+            : state.Zeppelin.Work is { Repair: true } ? "The shipyard is mending them"
+            : state.ShopHoursPerDay == 0 ? "No mechanic aboard"
+            : null;
+        int shopCost = (int)Math.Round(tunes.GasCellsRepairCost * tunes.InHouseRepairShare, MidpointRounding.AwayFromZero);
+        rows.Add((CellsQueueKey, string.Join('\t', string.Empty,
+            string.Format(CultureInfo.InvariantCulture, "QUEUE FOR MECHANIC, {0} h{1}", tunes.GasCellsShopHours, queue == null ? string.Empty : ": " + queue),
+            Money(shopCost)), queue == null, _career.QueueGasCells));
+        return rows;
     }
 
     private void ComposeSalvage(CareerState state, BoardLayers layers)
@@ -1546,7 +1667,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     // The scrolled table showing (its rows, the window's rows and its width), null elsewhere.
     private (int Count, int Shown, float Width)? Scrolled() => _career.Current is not { } state ? null : _host.Screen switch
     {
-        OriginalScreen.CareerPort when _portPage > 0 => (TradeLines(state).Count, ListedShelf, RowWidth),
+        OriginalScreen.CareerPort when _portPage is > 0 and < ZeppelinPage => (TradeLines(state).Count, ListedShelf, RowWidth),
         OriginalScreen.CareerPlanePick => (state.Planes.Count, ListedPicks, PickWidth),
         _ => null,
     };
