@@ -214,10 +214,11 @@ The Legends missions sit on these positions:
 | Missions | Place | Position |
 |---|---|---|
 | CM01-05 | Kapuai Islands (fictional, open ocean south-west of Hawaii) | 12.95 N, 160.43 W |
-| CM06 | Off the Pacifica coast, at sea (a placement off the Columbia mouth) | 46.2 N, 124.6 W |
+| CM06 | Astoria, above the clouds at the Columbia mouth (C1C's port) | 46.19 N, 123.83 W |
 | CM07-10 | Neah Bay (one map; chosen over Boeing Field because it is on the water) | 48.37 N, 124.62 W |
 | CM11-13 | Hollywood | 34.14 N, 118.26 W |
-| CM14-15 | Mojave Desert (a point in the desert) | 35.0 N, 117.0 W |
+| CM14 | Off Catalina, the open water of the Gemini fight (C2B's port) | 33.34 N, 118.33 W |
+| CM15 | Mojave Desert (a point in the desert) | 35.0 N, 117.0 W |
 | CM16-19 | Sky Haven | 37.84 N, 107.91 W |
 | CM20 | Over the People's Collective, in the clouds | 41.69 N, 101.66 W |
 | CM21-24 | Manhattan | 40.77 N, 74.01 W |

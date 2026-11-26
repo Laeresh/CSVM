@@ -75,6 +75,14 @@ From the phase 3 grilling. The table is the authority when the prose contradicts
 | 21 | Wingmen when the captain is out | **The sortie ends at once, on partial pay**: the surviving wingmen count as withdrawn (no more damage, no injury roll), and the debrief pays the objectives met so far |
 | 22 | The ambush fight | **Raider waves, won when all are down**: fighters drawn like a contract's opposition at the destination's threat floor, in two waves, the second arriving when the first is half gone; gas cells lost stay lost even in a win, and slow travel until repaired |
 | 23 | The map's ground | **Natural Earth under the nations**: the public-domain Natural Earth raster (Cross-blended Hypsometric Tints with Shaded Relief, 1:10m) cropped to the mainland and a Hawaii box, scaled to about 2048 px wide and committed; the nations are drawn semi-transparent over it. The projection is open (see C21) |
+| 24 | The thin worlds' ports | **A1's research stands**: C1B La Push, C1C Astoria, C2B Catalina; the design's Legends table follows (CM06 at Astoria, CM14 off Catalina, CM15 in the Mojave) |
+| 25 | The zeppelin page | **The port's fourth page** (AMMUNITION, MARKET, SELL, ZEPPELIN), as C22 built it |
+| 26 | Friendly fire on the Pandora | **Blocked**: the captain's and the wingmen's rounds do not hurt the gang's hull; raiders do |
+| 27 | Repairs on a trip | The user: "So work orders are the same, but when im at port it repairs faster, because of better facilities." **One work queue**: the mechanic works it everywhere, his hours times 1.5 in port and 2 at a shipyard port; without a mechanic the port's crew works it at the fixed yard rate in port and nothing is done on a trip. The separate yard countdown goes |
+| 28 | Crew odds and the quarters | **As A5 and A4 built them**: even odds over the five ground roles; the captain counts toward the quarters cap |
+| 29 | The salvage mark | **As A6 built it**, the one-live-row sale page included |
+| 30 | The ferry fee | The user: "$250 dollar is too steep ... Scale with threat but make that starting fee cheaper 50$ on level 1 and increase by 50$ per level": **$50 times the contract's threat, per plane flown**; the 120 s window home and the 400 m floor stand |
+| 31 | The phase 3 tunes | **Start with the values as built** (travel, fuel, ambush, module factors, cell repair, broker, the 6 km near radius); retune after the at-the-controls batch |
 
 Two settlements were not asked, since earlier answers fix them:
 - **The mechanic while travelling** is phase 2's decision 26 ("later the mechanic could work while
