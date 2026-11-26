@@ -97,8 +97,18 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Closes the open career, which is already saved.</summary>
     public void Close() => Current = null;
 
-    /// <summary>Lets one day pass, for a gang with nothing better to do.</summary>
-    public void Wait() => Change(c => c.AdvanceDays(1));
+    /// <summary>Lets one day pass, for a gang with nothing better to do. Refused while raiders close
+    /// in: the base defence is flown before any day passes.</summary>
+    public bool Wait() => Change(c =>
+    {
+        if (c.PendingDefence != null)
+        {
+            return false;
+        }
+
+        c.AdvanceDays(1);
+        return true;
+    });
 
     /// <summary>Passes the days to the next event, as <see cref="CareerState.SkipToNextEvent"/> rules.</summary>
     public void SkipToNextEvent() => Change(c => c.SkipToNextEvent());

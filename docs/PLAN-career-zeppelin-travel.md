@@ -425,10 +425,10 @@ Calls made while the user was away, **provisional, user to confirm**:
    `AdvanceDays(days, inPort)`; the public `AdvanceDays` is the in-port one.
 4. The distance is the haversine great circle on a 6371 km sphere (`CareerTravel.EarthRadiusKm`, a
    constant rather than a tune).
-5. A pending base defence blocks the skip: `NextEvent` answers `BaseDefence` in 0 days. A plain wait
-   (`AdvanceDays(1)`) is not blocked; C21 or B15 decides whether the page offers it. The bridge's
-   skip label still reads "SKIP TO PAYDAY (0 DAYS)" for the new kind, a one-line `SkipLabel` case
-   for C21 or B15.
+5. A pending base defence blocks the skip: `NextEvent` answers `BaseDefence` in 0 days, which the
+   bridge labels "SKIP TO RAIDERS". The user's ruling: "Disable wait a day on an ambush. this is a
+   fight that needs to be won now": `CareerFeature.Wait` refuses and the WAIT A DAY plaque greys
+   while a defence is pending.
 
 **Verified.** <pending orchestrator run>
 

@@ -422,7 +422,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 rows.Add(Plaque(CrewKey, "CREW", 0));
                 rows.Add(Plaque(PortKey, "PORT", 1));
                 rows.Add(Plaque(LedgerKey, "LEDGER", 2));
-                rows.Add(Plaque(WaitKey, "WAIT A DAY", 3));
+                rows.Add(Plaque(WaitKey, "WAIT A DAY", 3, state.PendingDefence == null));
                 rows.Add(Plaque(ScuttleKey, "SCUTTLE", 4));
                 rows.Add(Plaque(BridgeBackKey, "MAIN MENU", 5));
                 break;

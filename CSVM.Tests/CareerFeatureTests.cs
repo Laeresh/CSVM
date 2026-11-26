@@ -60,6 +60,21 @@ public class CareerFeatureTests
     }
 
     [Fact]
+    public void Wait_IsRefusedWhileRaidersCloseIn()
+    {
+        var (feature, _) = Feature();
+        feature.Start("Rusty Gulls");
+        feature.Current!.PendingDefence = feature.Current.Moored;
+
+        Assert.False(feature.Wait());
+        Assert.Equal(0, feature.Current.Day);
+
+        feature.Current.PendingDefence = null;
+        Assert.True(feature.Wait());
+        Assert.Equal(1, feature.Current.Day);
+    }
+
+    [Fact]
     public void ASortieResult_IsAppliedOnceAndSaved()
     {
         var (feature, store) = Feature();
