@@ -457,6 +457,10 @@ public sealed record SessionSpec
     /// <summary>The <c>--stage=</c> value as given, unvalidated, only "empty" names a stage.
     /// Whether it survived is <see cref="EmptyStage"/>.</summary>
     public string? Stage { get; private set; }
+
+    /// <summary>Resolved. <c>--stage=generated:desert,&lt;seed&gt;</c> survived: C2's world with its
+    /// ground generated from this seed (<see cref="Mech3.GeneratedWorld"/>). Null otherwise.</summary>
+    public int? GeneratedSeed { get; private set; }
     public string? NodeName { get; private set; }
     public string SkyZone { get; private set; } = "zone2";
     public bool SkyZoneExplicit { get; private set; }
@@ -2857,9 +2861,23 @@ public sealed record SessionSpec
         // is no gamez to inspect, which is what the static viewer and the anim lab exist for.
         if (Stage != null)
         {
-            if (!string.Equals(Stage, "empty", StringComparison.OrdinalIgnoreCase))
+            const string generated = "generated:";
+            if (Stage.StartsWith(generated, StringComparison.OrdinalIgnoreCase))
             {
-                Print($"--stage='{Stage}' is not a known stage (only 'empty'); ignoring");
+                GeneratedSeed = Mech3.GeneratedWorld.ParseSeed(Stage[generated.Length..]);
+                if (GeneratedSeed == null)
+                {
+                    Print($"--stage='{Stage}' is not generated:desert[,<seed>]; ignoring");
+                }
+                else
+                {
+                    Chapter = Mech3.GeneratedWorld.Chapter;
+                    ChapterGiven = true;
+                }
+            }
+            else if (!string.Equals(Stage, "empty", StringComparison.OrdinalIgnoreCase))
+            {
+                Print($"--stage='{Stage}' is not a known stage (only 'empty' or 'generated:desert,<seed>'); ignoring");
             }
             else if (Mode == SessionMode.Viewer || Mode == SessionMode.AnimLab || NodeName != null)
             {
@@ -3092,6 +3110,19 @@ public sealed record SessionSpec
             else
             {
                 CamPos ??= Mech3.EmptyStage.CameraPos;
+            }
+        }
+        // The mission's spawns stand on C2's old ground, which the desert may bury.
+        if (GeneratedSeed != null)
+        {
+            var over = new Vector3(Mech3.GeneratedWorld.Centre.X, Mech3.GeneratedWorld.SpawnAltitude, Mech3.GeneratedWorld.Centre.Y);
+            if (Fly)
+            {
+                SpawnAt ??= over;
+            }
+            else
+            {
+                CamPos ??= over;
             }
         }
     }

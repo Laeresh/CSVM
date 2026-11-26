@@ -1498,7 +1498,9 @@ public partial class GameSession : Node3D
         // --zep= grafts one chapter node onto the empty stage, so it needs that chapter's gamez.
         // The bare stage needs only planes.zbd. Chapter is already the flag's own by here.
         var chapter = state.Chapter;
+        // A generated world rewrites its gamez, so it takes a decode of its own, never the cache's.
         Func<GameZ?> gamez = !_spec.WorldMode && _spec.Zep == null ? () => state.Data.Planes
+            : _spec.GeneratedSeed is { } seed ? () => GeneratedWorld.Apply(chapter.FreshGamez?.Invoke(), seed)
             : _decode != null ? () => _decode.Gamez(chapter.Chapter, () => chapter.Gamez)
             : () => chapter.Gamez;
 

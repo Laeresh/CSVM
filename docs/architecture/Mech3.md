@@ -1106,6 +1106,16 @@ band, two-tier mesas with steep sides and arroyos on the basin floor, then a few
 passes. Hash noise and integer mixing only, so a seed rebuilds the same ground on any machine and
 nothing is saved. `HeightAt` samples it bilinearly and `SlopeAt` gives rise over run per sample.
 
+## src/Mech3/GeneratedWorld.cs
+The `--stage=generated:desert,<seed>` prototype. `Apply` rewrites a private decode of C2's gamez
+(`ChapterData.FreshGamez`) before `WorldSession.Build`: partition entries with geometry leave
+`world1`'s grid, mesh-less markers stay, and 16 x 16 chunks of 1024 m meshed at 64 m from a
+`DesertTerrain` take the grid over a 16 km area. Chunks carry C2's own `terpat04` (basin),
+`terpat01` (mesa tops, washes) and `cliff01` (slope over 0.7) materials, UVs offset off the vertex
+grid so clutter's integer stamps land inside triangles, normals and a corner shade baked from a
+fixed sun. Sky, colliders, clutter, Rich vegetation and the map edge read them as chapter ground.
+`GeneratedWorldTests` pins the swap on a hand-built world.
+
 ## src/Mech3/AirframeRegistry.cs
 The one list of player airframes: the eleven stock ones in airframe-id order (`Stock`, with the
 display names that key `camparam.json`), then the mod airframes registered at run time (`All`),

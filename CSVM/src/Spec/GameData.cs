@@ -146,6 +146,7 @@ public sealed class GameData
                     Mission = mission,
                     TexturesSource = heldTextures,
                     GamezSource = heldGamez,
+                    FreshGamez = () => Read(game, mods, $"ZBD/{chapter}/gamez.zbd", () => GameZZbd.Load(game, $"ZBD/{chapter}/gamez.zbd"), GameZ.Load, null),
                     ChapterAnimSource = heldChapterAnim,
                     MissionAnimSource = heldMissionAnim,
                     ChapterZrdrSource = heldChapterZrdr,
@@ -241,6 +242,10 @@ public sealed class ChapterData
 
     /// <summary>The decode behind <see cref="Gamez"/>, one per chapter a loader holds; null for no world.</summary>
     public Lazy<GameZ?>? GamezSource { get; init; }
+
+    /// <summary>A new decode of the chapter's world on every call, the caller's to change. Null for
+    /// no world.</summary>
+    public Func<GameZ?>? FreshGamez { get; init; }
 
     /// <summary>The chapter's compiled anims, <c>cam_anim.zbd</c>, decoded on first read; null
     /// without one. Shared like <see cref="Gamez"/>, so read-only.</summary>
