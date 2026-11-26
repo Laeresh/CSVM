@@ -30,8 +30,10 @@ QUADS = 16
 BASIN = 120.0
 MESA_RISE = 150.0
 BASIN_RELIEF = 12.0
-ARROYO_DEPTH = 25.0
-ARROYO_HALF_WIDTH = 60.0
+ARROYO_DEPTH = 10.0
+ARROYO_HALF_WIDTH = 45.0
+# How far an arroyo meanders off its straight line inside a tile, metres, about.
+ARROYO_MEANDER = 150.0
 
 # Within BAND_IN of an edge the height is the seam profile, by BAND_OUT the tile's own. The
 # profiles are flat for the first BAND_OUT at either end, so two edges agree near their corner.
@@ -113,7 +115,9 @@ def seam_profile(label, s):
         rng = np.random.default_rng(11 if a == "L" else 12)
         g = value_noise(rng, (1 - s) * CELL, CELL / 4)
         ends = smoothstep(0.16, 0.35, s) * smoothstep(0.16, 0.35, 1 - s)
-        h = h + BASIN_RELIEF * (f + g - 1) * ends
+        # A quarter of the basin relief: a tile's own relief fades out toward its edges, so a full
+        # swell here stood up as a berm along every seam.
+        h = h + 0.25 * BASIN_RELIEF * (f + g - 1) * ends
     wash = np.zeros_like(s)
     if arroyo:
         wash = 1 - smoothstep(0, ARROYO_HALF_WIDTH / CELL, np.abs(s - 0.5))
@@ -217,10 +221,14 @@ def interior(rng, x, z, kind):
         d = d + 60 * (fbm(rng, x, z, 200, 2) - 0.5)
         return (40 + 30 * rng.random()) * smoothstep(160, 0, d) ** 1.5
     if kind == "dunes":
+        # A field with a ragged edge of its own, so it never ends on the seam band's straight line.
         a = rng.random() * np.pi
         along = x * np.cos(a) + z * np.sin(a) + 120 * fbm(rng, x, z, 350, 2)
-        crest = (0.5 + 0.5 * np.sin(along / 110 * 2 * np.pi)) ** 2
-        return 14 * crest * smoothstep(0.35, 0.6, fbm(rng, x, z, 300, 2)) * 2
+        crest = (0.5 + 0.5 * np.sin(along / 180 * 2 * np.pi)) ** 2
+        cx, cz = off(330)
+        d = np.hypot(x - cx, z - cz)
+        r = outline(rng, np.arctan2(z - cz, x - cx), 230, 0.35)
+        return 10 * crest * smoothstep(r + 80, r - 80, d)
     return np.zeros_like(x)
 
 
@@ -247,12 +255,14 @@ def build(corners, washes, seed, kind=None):
     if kind:
         h = h + interior(rng, x, z, kind)
 
-    # Arroyos run from each crossed edge's midpoint toward a wandering middle; a lone one dies out.
+    # Arroyos run from each crossed edge's midpoint to a meeting point well off the middle, through
+    # warped positions so they meander; a lone one dies out. Straight, they chained into ditches.
     mids = [(1, 0.5), (0.5, 1), (0, 0.5), (0.5, 0)]
-    cx = 0.5 + 0.1 * (rng.random() - 0.5)
-    cz = 0.5 + 0.1 * (rng.random() - 0.5)
-    wx = x + 80 * (fbm(rng, x, z, 300, 2) - 0.5) * inner
-    wz = z + 80 * (fbm(rng, x, z, 300, 2) - 0.5) * inner
+    cx = 0.5 + 0.35 * (rng.random() - 0.5)
+    cz = 0.5 + 0.35 * (rng.random() - 0.5)
+    meander = ARROYO_MEANDER / 0.15
+    wx = x + meander * (fbm(rng, x, z, 250, 2) - 0.5) * inner
+    wz = z + meander * (fbm(rng, x, z, 250, 2) - 0.5) * inner
     crossed = [k for k in range(4) if washes[k]]
     channel = np.zeros_like(h)
     for k in crossed:

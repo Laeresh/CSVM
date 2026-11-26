@@ -50,7 +50,21 @@ public class GeneratedWorldTests
                 Assert.True((b.Z * c.X) - (b.X * c.Z) > 0f, "a chunk polygon faces down");
             }
         }
-        Assert.Equal(new HashSet<int> { 1, 2, 3 }, used);
+        // Sand, scrub and rock, and the bare sand and scrub the density noise paints (6, 7).
+        Assert.Subset(new HashSet<int> { 1, 2, 3, 6, 7 }, used);
+        Assert.Subset(used, new HashSet<int> { 1, 2, 3, 6 });
+    }
+
+    /// <summary>World-scale noise reads the border block's two sides alike, so where the
+    /// continuation repeats the block its copies meet; inside, positions pass unchanged.</summary>
+    [Fact]
+    public void TheBorderFoldReadsTheBlocksSidesAlike()
+    {
+        const float half = 8192f, block = 2048f;
+        Assert.Equal(GeneratedWorld.FoldBorder(-half, half, block), GeneratedWorld.FoldBorder(-half + block, half, block));
+        Assert.Equal(GeneratedWorld.FoldBorder(half, half, block), GeneratedWorld.FoldBorder(half - block, half, block));
+        Assert.Equal(1234f, GeneratedWorld.FoldBorder(1234f, half, block));
+        Assert.Equal(-half + block - 300f, GeneratedWorld.FoldBorder(-half + 300f, half, block));
     }
 
     /// <summary>Some 256 m columns and rows of ground draw mirrored. Still every corner where ground
@@ -68,7 +82,7 @@ public class GeneratedWorldTests
         foreach (var idx in world.PartitionNodes!.Where(i => i != marker))
         {
             var mesh = gz.Meshes[gz.Nodes[idx].MeshIndex];
-            foreach (var p in mesh.Polygons.Where(p => p.MaterialIndex is 1 or 2))
+            foreach (var p in mesh.Polygons.Where(p => p.MaterialIndex != 3))
             {
                 var a = mesh.Vertices[p.VertexIndices[0]];
                 var d = mesh.Vertices[p.VertexIndices[3]];

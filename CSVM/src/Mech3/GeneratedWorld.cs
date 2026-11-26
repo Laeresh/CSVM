@@ -41,7 +41,18 @@ public static class GeneratedWorld
     private const float ShadeFloor = 0.25f;
     private const string ScrubEdgeTexture = "desert_scrub_edge";
     private const string RockEdgeTexture = "desert_rock_edge";
+    private const string SandBareTexture = "desert_sand_bare";
+    private const string ScrubBareTexture = "desert_scrub_bare";
     private const string TextureFolder = "res://data/generated_ground";
+
+    // World-scale variation, metres per noise cell: brightness, warm-cool hue, and the patches where
+    // ground goes bare. Below BareBelow the density noise strips a quad of clutter and plants.
+    private const float ToneMetres = 1400f;
+    private const float HueMetres = 900f;
+    private const float DensityMetres = 500f;
+    private const float BareBelow = 0.45f;
+    private const float ToneDepth = 0.22f;
+    private const float HueDepth = 0.12f;
 
     // Clutter stamps at integer UV points under a strict edge test. Offset from the vertex grid,
     // or every stamp would fall on an edge.
@@ -53,11 +64,13 @@ public static class GeneratedWorld
     private static readonly (int Dx, int Dz)[] Sides = { (1, 0), (-1, 0), (0, 1), (0, -1) };
 
     // C2's ground textures, each answered by the desert's own (data/generated_ground), then the
-    // desert's edge overlays, which C2 has no texture for.
+    // desert's edge overlays, which C2 has no texture for. The bare grounds show the same pictures
+    // under names no clutter template or Rich pick keys on, so nothing grows there.
     private static readonly (string Name, string Generated)[] GroundTextures =
     {
         ("terpat04", "desert_sand"), ("terpat01", "desert_scrub"), ("cliff01", "desert_rock"),
         (ScrubEdgeTexture, ScrubEdgeTexture), (RockEdgeTexture, RockEdgeTexture),
+        (SandBareTexture, "desert_sand"), (ScrubBareTexture, "desert_scrub"),
     };
 
     // The tile file's ground codes.
@@ -132,7 +145,8 @@ public static class GeneratedWorld
             Log.Error("world", $"generated world: {Chapter} lacks a ground material (terpat04={sand} terpat01={scrub} cliff01={rock}), building it unchanged");
             return gamez;
         }
-        var palette = new Palette(sand, scrub, rock, AddMaterial(gamez, ScrubEdgeTexture, scrub), AddMaterial(gamez, RockEdgeTexture, rock));
+        var palette = new Palette(sand, scrub, rock, AddMaterial(gamez, ScrubEdgeTexture, scrub), AddMaterial(gamez, RockEdgeTexture, rock),
+            AddMaterial(gamez, SandBareTexture, sand), AddMaterial(gamez, ScrubBareTexture, scrub));
 
         float half = ChunksPerSide * ChunkMetres * 0.5f;
         int repeat = MapEdgeExtender.DefaultBlockCells(Chapter);
@@ -215,6 +229,16 @@ public static class GeneratedWorld
         return gamez;
     }
 
+    /// <summary>An offset from the grid's middle along one axis, folded for world-scale noise. In the
+    /// outer <paramref name="block"/> metres it mirrors about the block's middle, so both sides of the
+    /// block read alike and the continuation's repeats of it meet.</summary>
+    internal static float FoldBorder(float offset, float half, float block)
+    {
+        float middle = half - (block * 0.5f);
+        float a = MathF.Abs(offset);
+        return a <= half - block ? offset : MathF.CopySign(middle - MathF.Abs(a - middle), offset);
+    }
+
     private static GameZMesh BuildChunk(Grid t, int col, int row, Palette palette)
     {
         int quads = (int)(ChunkMetres / MeshMetres);
@@ -247,7 +271,14 @@ public static class GeneratedWorld
                 int[] corners = { (b * side) + a, ((b + 1) * side) + a, ((b + 1) * side) + a + 1, (b * side) + a + 1 };
                 int qx = (i0 / stride) + a, qz = (j0 / stride) + b;
                 var ground = t.GroundAt(qx, qz);
-                int material = ground switch { Ground.Rock => palette.Rock, Ground.Scrub => palette.Scrub, _ => palette.Sand };
+                var middle = (mesh.Vertices[corners[0]] + mesh.Vertices[corners[2]]) * 0.5f;
+                bool bare = t.Noise(middle.X, middle.Z, DensityMetres, 2) < BareBelow;
+                int material = ground switch
+                {
+                    Ground.Rock => palette.Rock,
+                    Ground.Scrub => bare ? palette.ScrubBare : palette.Scrub,
+                    _ => bare ? palette.SandBare : palette.Sand,
+                };
                 bool rock = ground == Ground.Rock;
                 var poly = new GameZPolygon
                 {
@@ -273,7 +304,11 @@ public static class GeneratedWorld
                     poly.UvCoords.Add(new Vector2(flipU ? (2f * edgeU) - su : su, flipV ? (2f * edgeV) - sv : sv));
                     float shade = Math.Clamp(mesh.Normals[c].Dot(SunDir) / SunDir.Y, 0f, 1f);
                     float g = ShadeFloor + ((1f - ShadeFloor) * shade);
-                    poly.VertexColors.Add(new Color(g, g, g));
+                    // Vertex colours top out at 1, so the tone only darkens. The hue only warms, since
+                    // a cooler shift reads as a blue cast.
+                    g *= 1f - (ToneDepth * Math.Clamp((0.62f - t.Noise(v.X, v.Z, ToneMetres, 0)) / 0.24f, 0f, 1f));
+                    float hue = HueDepth * Math.Clamp((t.Noise(v.X, v.Z, HueMetres, 1) - 0.45f) / 0.15f, 0f, 1f);
+                    poly.VertexColors.Add(new Color(g, g * (1f - (0.4f * hue)), g * (1f - hue)));
                 }
                 AddEdges(poly, mesh, corners, t, qx, qz, ground, palette);
                 mesh.Polygons.Add(poly);
@@ -402,7 +437,7 @@ public static class GeneratedWorld
 
     // The materials the desert paints with: C2's three ground materials, whose textures
     // AddTextures replaces, and the desert's own two edge overlays.
-    private readonly record struct Palette(int Sand, int Scrub, int Rock, int ScrubEdge, int RockEdge);
+    private readonly record struct Palette(int Sand, int Scrub, int Rock, int ScrubEdge, int RockEdge, int SandBare, int ScrubBare);
 
     // The solved tiles laid into one world grid of heights and quad grounds, index 0 at the low x,
     // low z corner. Neighbouring tiles write the same heights along a shared edge.
@@ -463,5 +498,49 @@ public static class GeneratedWorld
         }
 
         public Ground GroundAt(int qx, int qz) => (Ground)_ground[(Math.Clamp(qz, 0, _quads - 1) * _quads) + Math.Clamp(qx, 0, _quads - 1)];
+
+        /// <summary>Smooth world-scale noise, about 0.5 give or take 0.15, one lattice point per
+        /// <paramref name="metres"/>. Inside the border block the position mirrors about the
+        /// block's middle, so the block's two sides read alike and its repeats meet.</summary>
+        public float Noise(float x, float z, float metres, int channel)
+        {
+            x = FoldBorder(x - Centre.X, HalfExtent, _fold * Spacing);
+            z = FoldBorder(z - Centre.Y, HalfExtent, _fold * Spacing);
+            float sum = 0f, weight = 0.5f, total = 0f;
+            for (int o = 0; o < 3; o++)
+            {
+                sum += ValueNoise(x / metres, z / metres, (channel * 8) + o) * weight;
+                total += weight;
+                metres *= 0.5f;
+                weight *= 0.5f;
+            }
+            return sum / total;
+        }
+
+        private static float Smooth(float t) => t * t * (3f - (2f * t));
+
+        private float ValueNoise(float x, float z, int layer)
+        {
+            int xi = (int)MathF.Floor(x), zi = (int)MathF.Floor(z);
+            float u = Smooth(x - xi), v = Smooth(z - zi);
+            float a = Hash(xi, zi, layer) + ((Hash(xi + 1, zi, layer) - Hash(xi, zi, layer)) * u);
+            float b = Hash(xi, zi + 1, layer) + ((Hash(xi + 1, zi + 1, layer) - Hash(xi, zi + 1, layer)) * u);
+            return a + ((b - a) * v);
+        }
+
+        // 0..1 from a lattice point, the seed and the layer: integer mixing, the same on every machine.
+        private float Hash(int x, int z, int layer)
+        {
+            unchecked
+            {
+                uint h = ((uint)Seed * 0x9E3779B1u) ^ ((uint)x * 0x85EBCA6Bu);
+                h = ((h << 13) | (h >> 19)) ^ ((uint)z * 0xC2B2AE35u);
+                h = ((h << 17) | (h >> 15)) ^ ((uint)layer * 0x27D4EB2Fu);
+                h ^= h >> 15;
+                h *= 0x2C1B3C6Du;
+                h ^= h >> 12;
+                return (h & 0xFFFFFF) / (float)0xFFFFFF;
+            }
+        }
     }
 }
