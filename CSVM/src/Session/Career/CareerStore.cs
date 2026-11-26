@@ -318,6 +318,12 @@ public sealed class CareerStore
             return null;
         }
 
+        // A plane saved before new planes took stock paint holds pattern 0, which most airframes cannot wear.
+        if (build.PaintPattern == 0 && !HangarPaintTables.Default.Available(0, build.Airframe))
+        {
+            build.LoadPatternDefaults(CustomPlaneDef.StockPattern);
+        }
+
         var plane = new PlaneInstance(build)
         {
             DamagedParts = (PlaneParts)p.GetProperty("damagedParts").GetInt32(),

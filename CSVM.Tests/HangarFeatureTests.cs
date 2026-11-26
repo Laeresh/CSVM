@@ -76,7 +76,7 @@ public class HangarFeatureTests : IDisposable
         feature.Open(_store);
 
         feature.StartNewPlane();
-        Assert.Equal(HangarFeature.StockPattern, feature.Scratch.PaintPattern);
+        Assert.Equal(CustomPlaneDef.StockPattern, feature.Scratch.PaintPattern);
         Assert.Equal((40, 8, 7), (feature.Scratch.NoseDecal, feature.Scratch.TailDecal, feature.Scratch.WingDecal));
 
         feature.SetPattern(6); // hughes

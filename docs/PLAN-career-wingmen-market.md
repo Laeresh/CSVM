@@ -708,8 +708,13 @@ Wiring for later items:
 
 **Known limits.**
 - No new tune. The pilot field stands at a hand-placed spot (x 554, y 350, width 206) in the
-  objectives' column: the original's flight check authors no pilot widget.
-- The page still draws two seats (phase 1's `PageSeats`), so one wingman picks a pilot.
+  objectives' column, a seat pitch lower for each further wingman: the original's flight check
+  authors no pilot widget.
+- Four seats (fix F2): the draft seats up to `SortieOrder.MaxSeats` fit planes. With one wingman the
+  page is the original's two blocks. With more it goes compact: the captain keeps the top block, and
+  each wingman is a heading, a CHANGE PLANE / CHANGE AMMO pair and one loads line ("Guns .50 .40 Slug.
+  Rockets 2 of 4."), the next one `CampaignBoards.FlightCheckSeatPitch` (70) lower, with no
+  silhouette. The third and fourth crews' plaques are `BoardSlot`s 2 and 3 on the wingman's art.
 - The default keeps the planes phase 1 picked (the first fit planes) and seats pilots on them; it
   does not move the captain back to the plane they last flew.
 - Plane build names are unique on this branch (`Starter` numbers them); if two planes ever share a
@@ -857,9 +862,13 @@ and `--menu=career:refit-paint` are the shot aids.
   its capacity, so a heavier engine or gun needs armour or hardpoints off first.
 - The exit is the hub's own CANCEL strip, whose art reads CANCEL PURCHASE; every pick is already
   made, so it leaves rather than cancels. The art is unchanged to keep the original look.
-- Career starters and bare planes carry paint pattern 0, which a Devastator cannot wear, so their
-  Paint tab opens with an empty pattern box and the hub draws the blueprint until a pattern is picked.
-  This is C21's and phase 1's stock paint, left as it is.
+- Stock paint (fix F1): `CareerState.Starter` and `Bare` load `CustomPlaneDef.StockPattern`'s
+  defaults (Fortune Hunters, pattern 4, which every airframe may wear, with its colours, shades and
+  decals 40/8/7), the paint a fresh non-career hangar build wears. The stock loadouts carry no paint.
+  A save's plane still on pattern 0 that its airframe cannot wear loads as stock paint
+  (`CareerStore`); a pattern 0 the airframe can wear (Fury, Brigand, Warhawk) is kept, since it may be
+  a pick. In flight a career plane wears its build's paint, so it now flies in Fortune Hunters, where
+  its build used to ask for pattern 0 (blackhat) in swatch 0's colours.
 - The REFIT row shares a line with the plane's repair row, so a sideways press wraps between them;
   each of the last plane's rows names BACK as its down neighbour.
 

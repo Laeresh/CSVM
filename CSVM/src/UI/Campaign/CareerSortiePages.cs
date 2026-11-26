@@ -21,9 +21,6 @@ namespace CSVM.UI.Campaign;
 /// </summary>
 public sealed class CareerSortieDraft
 {
-    // ponytail: the flight check draws two crews, the captain and one wingman. Phase 2's market lets a gang own more planes; walk pairs then.
-    private const int PageSeats = 2;
-
     private readonly Func<string, int> _cluster;
 
     /// <summary>A draft over <paramref name="career"/>'s active contract. <paramref name="cluster"/>
@@ -35,7 +32,7 @@ public sealed class CareerSortieDraft
         Map = map;
         _cluster = cluster ?? throw new ArgumentNullException(nameof(cluster));
         var planes = State.Planes.Select((plane, index) => (plane, index)).Where(p => SortieOrder.Offered(p.plane))
-            .Take(PageSeats).Select(p => p.index).ToList();
+            .Take(SortieOrder.MaxSeats).Select(p => p.index).ToList();
         var fliers = SortieOrder.DefaultPilots(State, planes.Skip(1).ToList()).Prepend(State.Captain.Id).ToList();
         Picks = planes.Select((plane, seat) => SeatPick.Slug(plane) with { Pilot = fliers[seat] }).ToList();
     }
@@ -357,17 +354,22 @@ public sealed class CareerBriefingPage : CareerSortiePage
 
 /// <summary>The career sortie's flight check on the original board. Per seat it shows the gang
 /// plane and its loads with CHANGE AMMO and CHANGE PLANE, then RETURN TO BRIEFING and FLY MISSION.
-/// A wingman seat also has a pilot field, a fit pilot or none (decision 27).</summary>
+/// A wingman seat also has a pilot field, a fit pilot or none (decision 27). With more than one
+/// wingman the page goes compact: each wingman is a heading, its plaques and one line of loads.</summary>
 public sealed class CareerFlightCheckPage : CareerSortiePage
 {
     private const string Section = CampaignLayout.FlightCheckSection;
     private const int PlaneIconFrames = 12;
 
     // ponytail: the pilot field has no authored widget. It stands in the objectives' column level with
-    // the wingman's CHANGE PLANE, room for the one wingman the page draws.
+    // each wingman's CHANGE PLANE.
     private const float PilotX = 554f;
     private const float PilotY = 350f;
     private const float PilotWidth = 206f;
+
+    // A compact wingman's loads line, under its 28-pixel plaque strip and clear of the next heading.
+    private const float CompactLoadsDrop = 57f;
+    private const float CompactLoadsFont = 10f;
     private static readonly string[] SeatNames = { "CAPTAIN", "WINGMAN" };
 
     private readonly Dictionary<int, CampaignCombo> _pilotFields = new();
@@ -381,9 +383,10 @@ public sealed class CareerFlightCheckPage : CareerSortiePage
 
     public override int RowCount => Rows().Count;
 
-    /// <summary>Each seat's silhouette, its airframe's frame of the icon sheet.</summary>
+    /// <summary>Each seat's silhouette, its airframe's frame of the icon sheet; a compact page's
+    /// wingmen have none.</summary>
     public override IReadOnlyList<BoardPicture> Pictures =>
-        Draft.Picks.Select((pick, seat) =>
+        Draft.Picks.Take(Compact ? 1 : Draft.Picks.Count).Select((pick, seat) =>
         {
             string key = seat == 0 ? "FC_P_PILOTPLANE" : "FC_P_WINGPLANE";
             var (x, y) = Layout.At(Section, key, 144f, seat == 0 ? 190f : 408f);
@@ -415,6 +418,13 @@ public sealed class CareerFlightCheckPage : CareerSortiePage
             };
             for (int seat = 0; seat < Draft.Picks.Count; seat++)
             {
+                if (seat > 0 && Compact)
+                {
+                    var (headX, headY, headWidth) = CampaignBoards.TextSlot(Screen, seat, Layout);
+                    lines.Add(new BoardLine(LoadLine(seat), headX, headY + CompactLoadsDrop, headWidth, CompactLoadsFont, BoardInk.Row));
+                    continue;
+                }
+
                 string crew = seat == 0 ? "P" : "W";
                 float y = seat == 0 ? 167f : 382f;
                 var (gunX, gunY, gunWidth) = Layout.Box(Section, "FC_T_GUNTITLE" + crew, 240f, y, 150f);
@@ -430,6 +440,9 @@ public sealed class CareerFlightCheckPage : CareerSortiePage
         }
     }
 
+    // More than one wingman: the authored WINGMAN block cannot hold them, so each takes a seat pitch.
+    private bool Compact => Draft.Picks.Count > 2;
+
     public override BoardButtonRef Button(int row) => Rows()[row].Button;
 
     /// <summary>A wingman seat's pilot field: none, then every pilot of the crew, the hurt and the
@@ -444,7 +457,8 @@ public sealed class CareerFlightCheckPage : CareerSortiePage
 
         if (!_pilotFields.TryGetValue(seat, out var field))
         {
-            field = _pilotFields[seat] = new CampaignCombo(PilotX, PilotY, PilotWidth, 15f, 5);
+            float y = PilotY + ((seat - 1) * CampaignBoards.FlightCheckSeatPitch);
+            field = _pilotFields[seat] = new CampaignCombo(PilotX, y, PilotWidth, 15f, 5);
             field.Allowed = entry => Draft.CanSeat(seat, Pilots()[entry]?.Id);
         }
 
@@ -542,6 +556,20 @@ public sealed class CareerFlightCheckPage : CareerSortiePage
         var rockets = Enumerable.Range(0, pick.Pylons.Count).Where(c => SortieOrder.HasPylon(build, c)).Select((c, n) =>
             string.Create(CultureInfo.InvariantCulture, $"{n + 1}){(pick.Pylons[c] is { } id ? Draft.Career.RocketLabel(id) : "None")}"));
         return (string.Join("\n", guns), string.Join("\n", rockets));
+    }
+
+    // A compact wingman's loads on one line: its guns grouped by kind, then the pylons loaded of those it
+    // has. Grouping keeps four guns of four kinds inside the line's width.
+    private string LoadLine(int seat)
+    {
+        var pick = Draft.Picks[seat];
+        var build = Draft.State.Planes[pick.Plane].Build;
+        var guns = Enumerable.Range(0, CustomPlaneDef.GunSlots).Where(g => build.Guns[g].Calibre != null).GroupBy(g => pick.Guns[g])
+            .Select(kind => string.Join(" ", kind.Select(g => Calibre(build.Guns[g].Calibre!.Value))) + " " + Draft.Career.AmmoLabel(kind.Key))
+            .DefaultIfEmpty("none");
+        var pylons = Enumerable.Range(0, pick.Pylons.Count).Where(c => SortieOrder.HasPylon(build, c)).ToList();
+        return string.Create(CultureInfo.InvariantCulture,
+            $"Guns {string.Join(", ", guns)}. Rockets {pylons.Count(c => pick.Pylons[c] != null)} of {pylons.Count}.");
     }
 }
 

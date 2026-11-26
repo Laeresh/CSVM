@@ -121,6 +121,9 @@ public class CareerCrewTests
         Assert.Equal(7, painted.Build.PaintPattern);
         Assert.Equal(new[] { 3, 9, 12 }, painted.Build.PaintColours.Take(3));
         Assert.Equal(new[] { 4, 5, 6 }, new[] { painted.Build.NoseDecal, painted.Build.TailDecal, painted.Build.WingDecal });
+
+        // The unpainted plane's pattern 0, which a Devastator cannot wear, reads as stock paint.
+        Assert.Equal(CustomPlaneDef.StockPattern, loaded.Planes[1].Build.PaintPattern);
         Assert.Equal(8, painted.ZoneDamage(ArmourZone.RightWing));
         Assert.Equal(PlaneParts.Engine, painted.DamagedParts);
         Assert.Equal(2, painted.Kills);
@@ -357,7 +360,7 @@ public class CareerCrewTests
     private static CareerState NewCareer(int planes) => CareerState.New("Crew Gang", Seed, Planes(planes));
 
     private static CustomPlaneDef[] Planes(int n) =>
-        Enumerable.Range(0, n).Select(i => new CustomPlaneDef { Name = $"Plane {i}", Airframe = 5, Engine = 1 }).ToArray();
+        Enumerable.Range(0, n).Select(i => new CustomPlaneDef { Name = $"Plane {i}", Airframe = 5, Engine = 1, PaintPattern = CustomPlaneDef.StockPattern }).ToArray();
 
     private static string[] Describe(CareerState state) => state.Crew
         .Select(c => $"{c.Id} {c.Name} {c.Role} {c.Wage} {c.Skill} {string.Join(',', Enum.GetValues<PilotSkill>().Select(s => c[s]))}")

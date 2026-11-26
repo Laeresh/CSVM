@@ -65,10 +65,6 @@ public sealed class HangarFeature : IMenuFeature
     /// which is the plane the original's construction screens open over.</summary>
     public const int DefaultAirframe = 5;
 
-    /// <summary>The pattern a fresh build wears, Fortune Hunters: every airframe's stock template
-    /// at <c>0x00619f58</c> carries pattern 4 with decals 40/8/7 (docs/org/hangar.md).</summary>
-    public const int StockPattern = 4;
-
     /// <summary>The longest name a plane may carry, the model's own cap.</summary>
     public const int MaxNameLength = CustomPlaneDef.MaxNameLength;
 
@@ -310,7 +306,7 @@ public sealed class HangarFeature : IMenuFeature
     public void StartNewPlane()
     {
         Scratch = new CustomPlaneDef();
-        Scratch.LoadPatternDefaults(StockPattern);
+        Scratch.LoadPatternDefaults(CustomPlaneDef.StockPattern);
         EditingName = null;
         AirframeChosen = false;
         DefaultsWanted = false;

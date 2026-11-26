@@ -138,7 +138,9 @@ public class OriginalCoverageTests : IDisposable
         new("career-briefing", OriginalScreen.CareerBriefing, CareerSortie,
             Then(new[] { nameof(BoardButton.ReturnToCabin) }, LeaveContracts)),
         new("career-flight-check", OriginalScreen.CareerFlightCheck, Then(CareerSortie, nameof(BoardButton.GoToFlightCheck)),
-            Then(new[] { nameof(BoardButton.ReturnToBriefing), nameof(BoardButton.ReturnToCabin) }, LeaveContracts)),
+            Then(new[] { nameof(BoardButton.ReturnToBriefing), nameof(BoardButton.ReturnToCabin) }, LeaveContracts),
+            Expect: Enumerable.Range(1, CSVM.Session.Career.SortieOrder.MaxSeats - 1)
+                .SelectMany(seat => new[] { $"{nameof(BoardButton.ChangePlane)}:{seat}", $"{nameof(BoardButton.ChangeAmmo)}:{seat}" }).ToArray()),
         new("career-ammo", OriginalScreen.CareerAmmo, Then(CareerSortie, nameof(BoardButton.GoToFlightCheck), nameof(BoardButton.ChangeAmmo)),
             Then(new[] { nameof(BoardButton.CancelLoadout), nameof(BoardButton.ReturnToBriefing), nameof(BoardButton.ReturnToCabin) }, LeaveContracts)),
         new("career-fly", null, Then(CareerSortie, nameof(BoardButton.GoToFlightCheck), nameof(BoardButton.FlyMission)),
@@ -862,11 +864,12 @@ public class OriginalCoverageTests : IDisposable
             (_, _, _) => CSVM.Net.LoopbackTransport.Mesh(1, CSVM.Net.LoopbackConditions.Perfect, new Random(1))[0],
             (_, _) => throw new InvalidOperationException("the walk joins nothing"),
             lan: lan.Bind);
-        // A scratch career store holding one gang, so the roster's first row reaches the bridge.
+        // A scratch career store holding one gang, so the roster's first row reaches the bridge. It
+        // owns a plane and a pilot for every seat, so the flight check's walk reaches all four.
         var careers = new CSVM.Session.Career.CareerStore(Path.Combine(TestData.TempDir(), "Careers"));
         var career = new CareerFeature(() => careers, newSeed: () => 1);
-        career.Start("Coverage Gang");
-        career.Close();
+        careers.Save(CSVM.Session.Career.CareerState.New("Coverage Gang", 1,
+            Enumerable.Range(0, CSVM.Session.Career.SortieOrder.MaxSeats).Select(i => CSVM.Session.Career.CareerState.Starter(5, i, null))));
         _career = career;
         return new OriginalShell(layout, new FreeFlightFeature(), setup, measure,
             hangar: hangar, planes: planes, campaign: campaign, profiles: () => store, dataRoot: dataRoot,

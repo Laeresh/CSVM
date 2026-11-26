@@ -54,8 +54,17 @@ public class CareerMarketTests
         Assert.NotNull(plane);
         Assert.Equal(cash - HangarEconomy.Airframes[airframe].Cost, state.Ledger.Cash);
         Assert.Same(plane, state.Planes[^1]);
-        Assert.Equal("Plane 1", plane!.Build.Name);        Assert.Equal(CustomPlaneDef.EngineNone, plane.Build.Engine);
+        Assert.Equal("Plane 1", plane!.Build.Name);
+        Assert.Equal(CustomPlaneDef.EngineNone, plane.Build.Engine);
         Assert.All(plane.Build.Guns, g => Assert.True(g.IsEmpty));
+
+        // Stock paint, the hangar's fresh build's, which every airframe may wear.
+        Assert.Equal(CustomPlaneDef.StockPattern, plane.Build.PaintPattern);
+        Assert.True(HangarPaintTables.Default.Available(plane.Build.PaintPattern, airframe));
+        Assert.Equal(HangarPaintTables.Default.PatternEntry(CustomPlaneDef.StockPattern)!.Colours, plane.Build.PaintColours);
+        var starter = CareerState.Starter(5, 0, null);
+        Assert.Equal(CustomPlaneDef.StockPattern, starter.PaintPattern);
+        Assert.Equal(plane.Build.PaintColours, starter.PaintColours);
         Assert.False(plane.CanFly);
         Assert.False(plane.NeedsRepair);
 

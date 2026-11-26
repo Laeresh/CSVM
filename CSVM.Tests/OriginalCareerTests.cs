@@ -175,6 +175,60 @@ public class OriginalCareerTests
     }
 
     [Fact]
+    public void TheFlightCheck_OffersEverySeatItsPlaneAndPilotWithNothingOverlapping()
+    {
+        // The install's own paper plaque, 117 wide and four 28-pixel frames; the fixture names its own strip.
+        var shell = Bridge(out var career, measure: art => art.Contains("Paper", StringComparison.OrdinalIgnoreCase) ? (117, 112) : null);
+        var state = career.Current!;
+        OriginalCareerScreen.FillSeats(state);
+        Press(shell, OriginalCareerScreen.ContractsKey);
+        Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
+        Press(shell, OriginalCareerScreen.FlyKey);
+        Press(shell, nameof(UI.Boards.BoardButton.GoToFlightCheck));
+
+        // Four seats, a different flier on each, and every wingman its own pilot field and plaques.
+        var picks = shell.Career!.Sortie!.Picks;
+        Assert.Equal(SortieOrder.MaxSeats, picks.Count);
+        Assert.Equal(picks.Count, picks.Select(p => p.Pilot).OfType<int>().Distinct().Count());
+        var fields = shell.Rows.Where(r => r.Kind == OriginalRowKind.Dropdown).ToList();
+        Assert.Equal(SortieOrder.MaxSeats - 1, fields.Count);
+        for (int seat = 0; seat < SortieOrder.MaxSeats; seat++)
+        {
+            string suffix = seat == 0 ? string.Empty : ":" + seat.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Assert.True(Row(shell, nameof(UI.Boards.BoardButton.ChangePlane) + suffix).Enabled);
+            Assert.True(Row(shell, nameof(UI.Boards.BoardButton.ChangeAmmo) + suffix).Enabled);
+        }
+
+        var drawn = shell.Rows.Where(r => r.Width > 0 && r.Height > 0).ToList();
+        foreach (var (a, b) in drawn.SelectMany((a, i) => drawn.Skip(i + 1).Select(b => (a, b))))
+        {
+            Assert.False(a.X < b.X + b.Width && b.X < a.X + a.Width && a.Y < b.Y + b.Height && b.Y < a.Y + a.Height, $"{a.Key} overlaps {b.Key}");
+        }
+
+        // Each compact wingman's loads line sits under its plaques and over the next seat's heading.
+        var lines = shell.Compose().Lines;
+        var loads = lines.Where(l => l.Text.StartsWith("Guns ", StringComparison.Ordinal)).OrderBy(l => l.Y).ToList();
+        var headings = lines.Where(l => l.Text.StartsWith("WINGMAN", StringComparison.Ordinal)).OrderBy(l => l.Y).ToList();
+        Assert.Equal(SortieOrder.MaxSeats - 1, loads.Count);
+        for (int i = 0; i < loads.Count; i++)
+        {
+            var plaque = Row(shell, nameof(UI.Boards.BoardButton.ChangeAmmo) + ":" + (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            Assert.True(loads[i].Y >= plaque.Y + plaque.Height, loads[i].Text);
+            Assert.True(i + 1 >= headings.Count || loads[i].Y + loads[i].Size <= headings[i + 1].Y, loads[i].Text);
+        }
+
+        // The last seat's CHANGE AMMO edits its own plane; with its pilot taken out it stays home.
+        Press(shell, nameof(UI.Boards.BoardButton.ChangeAmmo) + ":3");
+        Assert.Equal(3, shell.Career.Sortie.AmmoSeat);
+        Press(shell, nameof(UI.Boards.BoardButton.CancelLoadout));
+        Press(shell, fields[^1].Key);
+        Press(shell, "ENTRY:0");
+        Assert.Null(shell.Career.Sortie.Picks[3].Pilot);
+        var exit = Assert.IsType<CareerSortieExit>(PressFor(shell, nameof(UI.Boards.BoardButton.FlyMission)));
+        Assert.Equal(2, exit.Wingmen);
+    }
+
+    [Fact]
     public void TheDebrief_ShowsTheAppliedResultAndContinuesOntoTheBridge()
     {
         var shell = Bridge(out var career);
@@ -438,9 +492,10 @@ public class OriginalCareerTests
         Assert.Equal("Rusty Gulls", career.Current!.Name);
     }
 
-    private static OriginalShell Bridge(out CareerFeature career, bool hangar = false)
+    private static OriginalShell Bridge(
+        out CareerFeature career, bool hangar = false, Func<string, (int Width, int Height)?>? measure = null)
     {
-        var shell = Shell(out career, hangar);
+        var shell = Shell(out career, hangar, measure);
         Press(shell, OriginalShell.CareerKey);
         Press(shell, OriginalCareerScreen.NameKey);
         shell.Step(new MenuCommands { Typed = "Rusty Gulls" });
@@ -456,14 +511,15 @@ public class OriginalCareerTests
         return new OriginalShell(MenuLayoutReaderTests.OriginalLayout(), new FreeFlightFeature(), setup, _ => null);
     }
 
-    private static OriginalShell Shell(out CareerFeature career, bool hangar = false)
+    private static OriginalShell Shell(
+        out CareerFeature career, bool hangar = false, Func<string, (int Width, int Height)?>? measure = null)
     {
         var store = new CareerStore(Path.Combine(TestData.TempDir(), "Careers"));
         career = new CareerFeature(() => store, newSeed: () => 7);
         var setup = new PlayerSetupFeature();
         setup.SetRoster(OriginalPresentation.Roster(Array.Empty<CustomPlaneDef>()));
         setup.Join(new ScriptedMenuSeat());
-        return new OriginalShell(MenuLayoutReaderTests.OriginalLayout(), new FreeFlightFeature(), setup, _ => null,
+        return new OriginalShell(MenuLayoutReaderTests.OriginalLayout(), new FreeFlightFeature(), setup, measure ?? (_ => null),
             hangar: hangar ? new HangarFeature(CSVM.Mech3.UiStrings.Empty, StockAirframes.Node) : null, career: career);
     }
 

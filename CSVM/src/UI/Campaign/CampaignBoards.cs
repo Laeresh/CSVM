@@ -44,6 +44,10 @@ public static class CampaignBoards
     /// pointer-driven presentation.</summary>
     public const float ComboFieldHeight = 16f;
 
+    /// <summary>The career flight check's pitch from one wingman seat to the next: a heading, its
+    /// plaque pair and one line of loads. Three wingmen fit above the paper's foot at it.</summary>
+    public const float FlightCheckSeatPitch = 70f;
+
     /// <summary>The messagebox's left button row, the two-button box's first answer.</summary>
     public const string DialogLeftKey = "MB_B_LEFT";
 
@@ -248,6 +252,16 @@ public static class CampaignBoards
                 FlightPaperButton, 128, 349, true, PinnedY: true),
             new BoardSlot(BoardButton.ChangeAmmo, 1, CampaignLayout.FlightCheckSection, "FC_B_CHANGEAMMOW",
                 FlightPaperButton, 274, 349, true, PinnedY: true),
+
+            // The career's third and fourth crews have no authored rows: the wingman's pair, a seat pitch lower each.
+            new BoardSlot(BoardButton.ChangePlane, 2, CampaignLayout.FlightCheckSection, "FC_B_CHANGEPLANEW",
+                FlightPaperButton, 128, 349 + FlightCheckSeatPitch, true, PinnedY: true),
+            new BoardSlot(BoardButton.ChangeAmmo, 2, CampaignLayout.FlightCheckSection, "FC_B_CHANGEAMMOW",
+                FlightPaperButton, 274, 349 + FlightCheckSeatPitch, true, PinnedY: true),
+            new BoardSlot(BoardButton.ChangePlane, 3, CampaignLayout.FlightCheckSection, "FC_B_CHANGEPLANEW",
+                FlightPaperButton, 128, 349 + (2 * FlightCheckSeatPitch), true, PinnedY: true),
+            new BoardSlot(BoardButton.ChangeAmmo, 3, CampaignLayout.FlightCheckSection, "FC_B_CHANGEAMMOW",
+                FlightPaperButton, 274, 349 + (2 * FlightCheckSeatPitch), true, PinnedY: true),
             new BoardSlot(BoardButton.ReturnToBriefing, 0, CampaignLayout.FlightCheckSection, "FC_B_RETURNBRIEF",
                 Ui("FC_B_ReturnToBriefing.png", StripFrames), 341, 553),
             new BoardSlot(BoardButton.FlyMission, 0, CampaignLayout.FlightCheckSection, "FC_B_FLYMISSION",
@@ -595,7 +609,9 @@ public static class CampaignBoards
                     var (x, y) = layout.At(
                         CampaignLayout.FlightCheckSection, index == 0 ? "FC_T_PILOT" : "FC_T_WINGMAN",
                         138f, index == 0 ? 102f : 320f);
-                    return (x, y, 400f);
+
+                    // The career's further wingmen step down from WINGMAN's at the seat pitch.
+                    return (x, y + (Math.Max(0, index - 1) * FlightCheckSeatPitch), 400f);
                 }
 
             // ⚠ The ammo screen has no entry here, and must not regain one: its picks are drop-down

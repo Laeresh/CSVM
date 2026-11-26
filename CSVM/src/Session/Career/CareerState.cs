@@ -104,8 +104,9 @@ public sealed class CareerState
     }
 
     /// <summary>A starting plane of <paramref name="airframe"/>, the <paramref name="index"/>-th of
-    /// the gang: the airframe's stock armour spread evenly over its zones and the middle engine. Its
-    /// guns and name come from <paramref name="fit"/>, the airframe's stock loadout, where given.</summary>
+    /// the gang: the airframe's stock armour spread evenly over its zones and the middle engine. It
+    /// wears stock paint. Its guns and name come from <paramref name="fit"/>, the airframe's stock
+    /// loadout, where given.</summary>
     public static CustomPlaneDef Starter(int airframe, int index, LoadoutDef? fit)
     {
         int presses = HangarEconomy.StockArmourUnits[airframe] / HangarEconomy.ArmourUnitsPerStep / 4;
@@ -120,15 +121,20 @@ public sealed class CareerState
             ArmourLeftWing = presses,
             ArmourRightWing = presses,
         };
+        def.LoadPatternDefaults(CustomPlaneDef.StockPattern);
         CustomPlaneBuild.LoadStockWeapons(def, fit);
         return def;
     }
 
     /// <summary>A bare plane of <paramref name="airframe"/> as the market sells it (decision 14): no
-    /// engine, no guns, no armour and no hardpoints, in stock paint. It cannot fly until the hangar
-    /// fits an engine.</summary>
-    public static CustomPlaneDef Bare(int airframe, string name) =>
-        new() { Name = name, Airframe = airframe, Engine = CustomPlaneDef.EngineNone };
+    /// engine, no guns, no armour and no hardpoints. It wears stock paint, as a fresh hangar build
+    /// does, and cannot fly until the hangar fits an engine.</summary>
+    public static CustomPlaneDef Bare(int airframe, string name)
+    {
+        var def = new CustomPlaneDef { Name = name, Airframe = airframe, Engine = CustomPlaneDef.EngineNone };
+        def.LoadPatternDefaults(CustomPlaneDef.StockPattern);
+        return def;
+    }
 
     /// <summary>Passes <paramref name="days"/> days. Each day refreshes the board and brings each hurt
     /// member a day nearer fit. Each payday charges wages, upkeep and the debt, then restocks the shelf

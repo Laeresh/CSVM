@@ -253,6 +253,11 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 }
 
                 state.Hold.AddRockets(CSVM.Flight.Weapons.Loadout.StockOrdnance, 40);
+                if (page == "flightcheck")
+                {
+                    FillSeats(state);
+                }
+
                 OpenSortie(CareerSortieDraft.Open(_career, _host.Data));
                 if (page != "briefing")
                 {
@@ -606,6 +611,30 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                     _host.ComposeGenericRow(row, on, i == _host.PressedRow, i, layers);
                     break;
             }
+        }
+    }
+
+    /// <summary>The flight check aid's gang grown to every seat. Shelf airframes are bought on the
+    /// aid's own credit and fitted with a hold engine. Each plane past the captain's gets a rolled pilot.</summary>
+    internal static void FillSeats(CareerState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        while (state.Planes.Count < SortieOrder.MaxSeats && state.Shelf.Airframes.FirstOrDefault() is { Value: > 0 } offer)
+        {
+            state.Ledger.Earn(state.Day, LedgerCategory.Sale, HangarEconomy.Airframes[offer.Key].Cost, "aid");
+            var engine = EngineStock.Of(offer.Key, 1);
+            state.Hold.AddEngines(engine, 1);
+            if (state.BuyAirframe(offer.Key, "Spare") == null)
+            {
+                break;
+            }
+
+            state.FitEngine(state.Planes.Count - 1, engine);
+        }
+
+        for (int n = 0; state.Crew.Count(c => c.IsPilot) < state.Planes.Count - 1; n++)
+        {
+            state.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.StartingSkill, state.Tunes));
         }
     }
 
@@ -997,13 +1026,17 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     }
 
     // The debrief aid: a strike won with one secondary, the first plane hit in a gun and the second
-    // a wreck, the longest plane lines. It is applied to the first gang as a flown sortie's result is.
+    // a wreck, the longest plane lines. Each plane is flown by the crew in seating order. It is applied to the first gang as a flown sortie's result is.
     private void PoseDebrief(CareerState state)
     {
         var contract = state.Accept((state.Board.Offers.FirstOrDefault(o => o.Job == JobType.Strike) ?? state.Board.Offers[0]).Id)!;
+        var fliers = state.Crew.Where(c => c.IsPilot).Select(c => (int?)c.Id).Prepend(state.Captain.Id).ToList();
         var planes = state.Planes.Select((plane, i) => new PlaneReport
         {
             Plane = i,
+
+            // Seated, so the wreck's flier rolls and the debrief shows the injury lines.
+            Pilot = fliers.ElementAtOrDefault(i),
             ZoneDamage = i == 0 ? new[] { 6, 0, 4, 2 } : new[] { 0, 3, 0, 0 },
             PartsHit = i == 0 ? PlaneInstance.GunPart(0) : PlaneInstance.GunPart(0) | PlaneInstance.GunPart(1) | PlaneParts.Engine,
             Crashed = i == 1,
