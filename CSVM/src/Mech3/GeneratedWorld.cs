@@ -7,7 +7,8 @@ namespace CSVM.Mech3;
 
 /// <summary>
 /// The <c>--stage=generated:desert,&lt;seed&gt;</c> prototype: C2's decoded world with its ground
-/// swapped for a <see cref="DesertTerrain"/> before anything is built. The chunks are ordinary
+/// swapped, before anything is built, for pre-built desert tiles the <see cref="TileSolver"/> fits
+/// together from the seed. The chunks are ordinary
 /// gamez meshes in <c>world1</c>'s partition grid, painted with C2's own terrain materials. The
 /// sky, weather, colliders, clutter stamps and Rich vegetation build over them unchanged.
 /// </summary>
@@ -35,12 +36,8 @@ public static class GeneratedWorld
     /// <summary>C2's <c>world1</c> area is -12288..0 on both axes; the desert is centred on it.</summary>
     public static readonly Vector2 Centre = new(-6144f, -6144f);
 
-    private const float HeightSpacing = 32f;
     private const float MetresPerRepeat = 256f;
     private const float CliffMetresPerRepeat = 190f;
-    private const float CliffSlope = 0.7f;
-    private const float MesaTopRise = 60f;
-    private const float WashScrub = 0.4f;
     private const float ShadeFloor = 0.25f;
     private const string ScrubEdgeTexture = "desert_scrub_edge";
     private const string RockEdgeTexture = "desert_rock_edge";
@@ -63,6 +60,7 @@ public static class GeneratedWorld
         (ScrubEdgeTexture, ScrubEdgeTexture), (RockEdgeTexture, RockEdgeTexture),
     };
 
+    // The tile file's ground codes.
     internal enum Ground
     {
         Sand,
@@ -110,14 +108,20 @@ public static class GeneratedWorld
         return added;
     }
 
-    /// <summary>Swaps <paramref name="gamez"/>'s ground for the desert of <paramref name="seed"/>,
-    /// in place. ⚠ Only on a private decode: the chapter's shared one is read-only.</summary>
-    public static GameZ? Apply(GameZ? gamez, int seed)
+    /// <summary>Swaps <paramref name="gamez"/>'s ground for the desert <paramref name="tiles"/>
+    /// solve into for <paramref name="seed"/>, in place. ⚠ Only on a private decode: the chapter's
+    /// shared one is read-only.</summary>
+    public static GameZ? Apply(GameZ? gamez, int seed, SeamTiles? tiles)
     {
         if (gamez?.FindByName("world1") is not { Kind: "World", HasArea: true } world
             || world.PartitionCellNodes is not { } oldCells)
         {
             Log.Error("world", $"generated world: {Chapter} has no world1 partition grid to replace, building it unchanged");
+            return gamez;
+        }
+        if (tiles == null || tiles.CellMetres != ChunkMetres || tiles.Quads * MeshMetres != ChunkMetres || (tiles.Samples - 1) % tiles.Quads != 0)
+        {
+            Log.Error("world", $"generated world: no tile set of {ChunkMetres:0} m cells in {MeshMetres:0} m quads, building {Chapter} unchanged");
             return gamez;
         }
 
@@ -131,7 +135,8 @@ public static class GeneratedWorld
         var palette = new Palette(sand, scrub, rock, AddMaterial(gamez, ScrubEdgeTexture, scrub), AddMaterial(gamez, RockEdgeTexture, rock));
 
         float half = ChunksPerSide * ChunkMetres * 0.5f;
-        var terrain = DesertTerrain.Generate(seed, half, HeightSpacing);
+        int repeat = MapEdgeExtender.DefaultBlockCells(Chapter);
+        var terrain = new Grid(tiles, TileSolver.Solve(tiles, ChunksPerSide, seed, repeat), seed, repeat);
         long generated = System.Diagnostics.Stopwatch.GetTimestamp();
 
         float left = Centre.X - half;
@@ -206,34 +211,14 @@ public static class GeneratedWorld
         var end = System.Diagnostics.Stopwatch.GetTimestamp();
         double heightsMs = System.Diagnostics.Stopwatch.GetElapsedTime(start, generated).TotalMilliseconds;
         double meshesMs = System.Diagnostics.Stopwatch.GetElapsedTime(generated, end).TotalMilliseconds;
-        Log.Info("world", $"generated world: {Biome} seed={seed} over {Chapter}, {ChunksPerSide}x{ChunksPerSide} chunks of {ChunkMetres:0} m at {MeshMetres:0} m, markers kept={kept} partition entries dropped={dropped}, heights ms={heightsMs:0} meshes ms={meshesMs:0}");
+        Log.Info("world", $"generated world: {Biome} seed={seed} over {Chapter}, {ChunksPerSide}x{ChunksPerSide} tiles of {ChunkMetres:0} m at {MeshMetres:0} m from {tiles.Tiles.Count} kinds, edge repeat {repeat}, markers kept={kept} partition entries dropped={dropped}, solve ms={heightsMs:0} meshes ms={meshesMs:0}");
         return gamez;
     }
 
-    /// <summary>The ground a quad is painted with. Rock where it is steep, scrub on the mesa tops
-    /// and in the washes, sand on the basin floor.</summary>
-    internal static Ground PickGround(float slope, float height, float wash) =>
-        slope > CliffSlope ? Ground.Rock
-        : height > DesertTerrain.BasinHeight + MesaTopRise || wash > WashScrub ? Ground.Scrub
-        : Ground.Sand;
-
-    // The ground of mesh quad (qx, qz), counted from the grid's low x, low z corner. Read off the
-    // heightfield, so a quad in the next chunk answers the same.
-    private static Ground GroundOf(DesertTerrain t, int qx, int qz)
-    {
-        int stride = (int)(MeshMetres / HeightSpacing);
-        int i = qx * stride, j = qz * stride;
-        float a = t.At(i, j), b = t.At(i + stride, j), c = t.At(i, j + stride), d = t.At(i + stride, j + stride);
-        float lo = MathF.Min(MathF.Min(a, b), MathF.Min(c, d));
-        float hi = MathF.Max(MathF.Max(a, b), MathF.Max(c, d));
-        float wash = (t.WashAt(i, j) + t.WashAt(i + stride, j) + t.WashAt(i, j + stride) + t.WashAt(i + stride, j + stride)) / 4f;
-        return PickGround((hi - lo) / MeshMetres, (a + b + c + d) / 4f, wash);
-    }
-
-    private static GameZMesh BuildChunk(DesertTerrain t, int col, int row, Palette palette)
+    private static GameZMesh BuildChunk(Grid t, int col, int row, Palette palette)
     {
         int quads = (int)(ChunkMetres / MeshMetres);
-        int stride = (int)(MeshMetres / HeightSpacing);
+        int stride = (int)(MeshMetres / t.Spacing);
         int side = quads + 1;
         // Grid index of the chunk's low-x, low-z corner. Row 0 is the high z edge.
         int i0 = col * quads * stride;
@@ -261,7 +246,7 @@ public static class GeneratedWorld
                 // Corners (x0,z0), (x0,z1), (x1,z1), (x1,z0): the winding C2's own ground faces up by.
                 int[] corners = { (b * side) + a, ((b + 1) * side) + a, ((b + 1) * side) + a + 1, (b * side) + a + 1 };
                 int qx = (i0 / stride) + a, qz = (j0 / stride) + b;
-                var ground = GroundOf(t, qx, qz);
+                var ground = t.GroundAt(qx, qz);
                 int material = ground switch { Ground.Rock => palette.Rock, Ground.Scrub => palette.Scrub, _ => palette.Sand };
                 bool rock = ground == Ground.Rock;
                 var poly = new GameZPolygon
@@ -300,7 +285,7 @@ public static class GeneratedWorld
 
     // One overlay pass per side whose neighbour's ground edges into this quad: scrub over sand,
     // rock over either. Both edge textures are opaque at v = 1, the shared side.
-    private static void AddEdges(GameZPolygon poly, GameZMesh mesh, int[] corners, DesertTerrain t,
+    private static void AddEdges(GameZPolygon poly, GameZMesh mesh, int[] corners, Grid t,
         int qx, int qz, Ground ground, Palette palette)
     {
         int last = (ChunksPerSide * (int)(ChunkMetres / MeshMetres)) - 1;
@@ -312,7 +297,7 @@ public static class GeneratedWorld
             {
                 continue;
             }
-            var next = GroundOf(t, nx, nz);
+            var next = t.GroundAt(nx, nz);
             int edge = next == Ground.Rock && ground != Ground.Rock ? palette.RockEdge
                 : next == Ground.Scrub && ground == Ground.Sand ? palette.ScrubEdge
                 : -1;
@@ -418,4 +403,65 @@ public static class GeneratedWorld
     // The materials the desert paints with: C2's three ground materials, whose textures
     // AddTextures replaces, and the desert's own two edge overlays.
     private readonly record struct Palette(int Sand, int Scrub, int Rock, int ScrubEdge, int RockEdge);
+
+    // The solved tiles laid into one world grid of heights and quad grounds, index 0 at the low x,
+    // low z corner. Neighbouring tiles write the same heights along a shared edge.
+    private sealed class Grid
+    {
+        private readonly float[] _h;
+        private readonly byte[] _ground;
+        private readonly int _quads;
+        private readonly int _fold;
+
+        public Grid(SeamTiles tiles, TileSolver.Placement[] placed, int seed, int repeat)
+        {
+            int per = tiles.Samples - 1;
+            Seed = seed;
+            Spacing = tiles.CellMetres / per;
+            Samples = (ChunksPerSide * per) + 1;
+            HalfExtent = ChunksPerSide * tiles.CellMetres * 0.5f;
+            _quads = ChunksPerSide * tiles.Quads;
+            _fold = repeat * per;
+            _h = new float[Samples * Samples];
+            _ground = new byte[_quads * _quads];
+            for (int cell = 0; cell < placed.Length; cell++)
+            {
+                var (tile, rot) = (placed[cell].Tile, placed[cell].Rotation);
+                int col = cell % ChunksPerSide, row = cell / ChunksPerSide;
+                for (int j = 0; j <= per; j++)
+                {
+                    for (int i = 0; i <= per; i++)
+                    {
+                        _h[(((row * per) + j) * Samples) + (col * per) + i] = tiles.HeightOf(tile, rot, i, j);
+                    }
+                }
+                for (int b = 0; b < tiles.Quads; b++)
+                {
+                    for (int a = 0; a < tiles.Quads; a++)
+                    {
+                        _ground[(((row * tiles.Quads) + b) * _quads) + (col * tiles.Quads) + a] = tiles.GroundOf(tile, rot, a, b);
+                    }
+                }
+            }
+        }
+
+        public int Seed { get; }
+
+        public float Spacing { get; }
+
+        public int Samples { get; }
+
+        public float HalfExtent { get; }
+
+        // Past the grid's edge stand the continuation's copies of the border tiles. A normal on the
+        // edge reads its neighbour there, and further out the grid clamps.
+        public float At(int i, int j)
+        {
+            i = Math.Clamp(i < 0 ? i + _fold : i >= Samples ? i - _fold : i, 0, Samples - 1);
+            j = Math.Clamp(j < 0 ? j + _fold : j >= Samples ? j - _fold : j, 0, Samples - 1);
+            return _h[(j * Samples) + i];
+        }
+
+        public Ground GroundAt(int qx, int qz) => (Ground)_ground[(Math.Clamp(qz, 0, _quads - 1) * _quads) + Math.Clamp(qx, 0, _quads - 1)];
+    }
 }

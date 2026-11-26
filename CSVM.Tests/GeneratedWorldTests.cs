@@ -28,7 +28,7 @@ public class GeneratedWorldTests
     public void TheGroundIsReplacedAndTheMarkersKept()
     {
         var gz = HandBuiltWorld(out var world, out int tile, out int marker);
-        GeneratedWorld.Apply(gz, 3);
+        GeneratedWorld.Apply(gz, 3, TileSolverTests.Desert);
 
         int cells = GeneratedWorld.ChunksPerSide * GeneratedWorld.ChunksPerSide;
         Assert.Equal(cells, world.PartitionCellNodes!.Count);
@@ -54,13 +54,15 @@ public class GeneratedWorldTests
     }
 
     /// <summary>Some 256 m columns and rows of ground draw mirrored. Still every corner where ground
-    /// quads meet takes one texture position from all of them, so no seam opens.</summary>
+    /// quads meet takes one texture position and one height from all of them, tile edges included,
+    /// so no seam opens.</summary>
     [Fact]
     public void MirroredRepeatsMeetWithoutSeams()
     {
         var gz = HandBuiltWorld(out var world, out _, out int marker);
-        GeneratedWorld.Apply(gz, 5);
+        GeneratedWorld.Apply(gz, 5, TileSolverTests.Desert);
 
+        var heights = new Dictionary<(int, int), float>();
         var at = new Dictionary<(int, int), Vector2>();
         bool forward = false, mirrored = false;
         foreach (var idx in world.PartitionNodes!.Where(i => i != marker))
@@ -77,6 +79,7 @@ public class GeneratedWorldTests
                 {
                     var v = mesh.Vertices[p.VertexIndices[k]];
                     var key = ((int)MathF.Round(v.X), (int)MathF.Round(v.Z));
+                    Assert.Equal(heights.TryAdd(key, v.Y) ? v.Y : heights[key], v.Y);
                     var frac = new Vector2(Wrap(p.UvCoords[k].X), Wrap(p.UvCoords[k].Y));
                     if (at.TryGetValue(key, out var seen))
                     {

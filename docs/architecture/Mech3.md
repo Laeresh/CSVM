@@ -1099,19 +1099,25 @@ team match `SpawnTable`, that ring plus four team blocks at the teams' bases. `B
 stands `ArenaNodes`, two bases' `ctf_n`, `cs_flag_n`, `cs_flg_lightn` and `rearm_node_n`, which
 `ArenaNode` finds by name; `ArenaTargets` lists the flag markers. All of it is built in code.
 
-## src/Mech3/DesertTerrain.cs
-The generated desert-mesa heightfield, a prototype of the career's generated worlds: a square grid
-of heights (16 km at 25 m by default) from a seed, with basins near the original worlds' terrain
-band, two-tier mesas with steep sides and arroyos on the basin floor, then a few thermal erosion
-passes. Hash noise and integer mixing only, so a seed rebuilds the same ground on any machine and
-nothing is saved. `HeightAt` samples it bilinearly, `SlopeAt` gives rise over run per sample and
-`WashAt` how far a sample lies into an arroyo (0 off it, 1 on its bed).
+## src/Mech3/SeamTiles.cs
+A biome's pre-built 1 km tiles as the offline tool writes them (`data/generated_tiles/desert_tiles.py`
+into `desert.json`): per tile a 33 x 33 height grid, a ground code per 64 m quad and a seam name per
+edge, walked +x, +z, -x, -z. A seam names its two corners, basin `L` or mesa `H`, plus `w` for an
+arroyo, and the tool pins every name to one height profile; `Reverse` is the name the neighbour
+reads. `EdgeOf`, `HeightOf` and `GroundOf` answer for a tile turned in quarter turns.
+`TileSolverTests` pins that matching seams share their heights and that every corner pattern has a tile.
+
+## src/Mech3/TileSolver.cs
+Lays an n x n grid of turned `SeamTiles` so every meeting edge matches: the cell with the fewest
+options takes a weighted pick from a seeded `Random`, and propagation strips its neighbours' misfits.
+`Links` also ties each border cell to the copy `MapEdgeExtender` repeats beside it (a 2-cell block
+repeats as `[A-B][B-A]`), so the continuation joins too. A dead end starts again with the next seed.
 
 ## src/Mech3/GeneratedWorld.cs
 The `--stage=generated:desert,<seed>` prototype. `Apply` rewrites a private decode of C2's gamez
 (`ChapterData.FreshGamez`) before `WorldSession.Build`: partition entries with geometry leave
-`world1`'s grid, mesh-less markers stay, and 16 x 16 chunks of 1024 m meshed at 64 m from a
-`DesertTerrain` take the grid over a 16 km area. Chunks carry C2's own `terpat04` (basin),
+`world1`'s grid, mesh-less markers stay, and 16 x 16 chunks of 1024 m meshed at 64 m from the
+desert tiles `TileSolver` lays take the grid. Chunks carry C2's own `terpat04` (basin),
 `terpat01` (mesa tops, washes) and `cliff01` (slope over 0.7), mapped top-down off the vertex grid
 (sand and scrub mirrored per 256 m column and row of repeats by the seed, which stays seamless),
 and `AddTextures` answers those names with the desert's own (`data/generated_ground`, 1024 px under
