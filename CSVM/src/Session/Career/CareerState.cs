@@ -130,14 +130,23 @@ public sealed class CareerState
     public static CustomPlaneDef Bare(int airframe, string name) =>
         new() { Name = name, Airframe = airframe, Engine = CustomPlaneDef.EngineNone };
 
-    /// <summary>Passes <paramref name="days"/> days. Each day refreshes the board; each payday
-    /// charges wages, upkeep and the debt, then restocks the shelf and the recruit pool.</summary>
+    /// <summary>Passes <paramref name="days"/> days. Each day refreshes the board and brings each hurt
+    /// member a day nearer fit. Each payday charges wages, upkeep and the debt, then restocks the shelf
+    /// and the recruit pool.</summary>
     public void AdvanceDays(int days)
     {
         for (int i = 0; i < days; i++)
         {
             Day++;
             Board.Refresh(Seed, Day, Tunes);
+            foreach (var member in _crew.Where(c => c.InjuryDaysLeft > 0))
+            {
+                if (--member.InjuryDaysLeft == 0)
+                {
+                    member.Injury = InjuryState.None;
+                }
+            }
+
             if (Day % CareerTunes.DaysPerWeek == 0)
             {
                 Payday();
@@ -611,8 +620,9 @@ public sealed class CareerState
     /// <summary>Applies a flown sortie to the career and closes the active contract. A met primary pays
     /// the fee plus the tunes' bonus per secondary; an unmet one pays nothing. Each plane takes its
     /// damage and kills, and a crashed plane comes back a wreck: every zone emptied, engine and guns
-    /// damaged. Each plane's flier is credited (<see cref="AwardExperience"/>) and the pairing becomes
-    /// <see cref="LastPairing"/>. Fired stock leaves the hold, and the sortie takes the tunes' days.</summary>
+    /// damaged. Each plane's flier is credited (<see cref="AwardExperience"/>), each crashed one rolls
+    /// for injury and the pairing becomes <see cref="LastPairing"/>. Fired stock leaves the hold, and
+    /// the sortie takes the tunes' days, then a hurt captain's days out.</summary>
     public SortieOutcome CompleteSortie(SortieResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
@@ -660,6 +670,7 @@ public sealed class CareerState
         // The award comes before anything that may take a pilot off the crew, so their last sortie counts.
         var pilotByPlane = result.Planes.Where(r => r.Pilot != null).ToDictionary(r => r.Plane, r => r.Pilot!.Value);
         AwardExperience(result, pilotByPlane);
+        var injuries = result.Planes.Where(r => r.Crashed).Select(RollInjury).OfType<CrewInjury>().ToList();
         var pairing = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var (plane, pilot) in pilotByPlane)
         {
@@ -669,7 +680,10 @@ public sealed class CareerState
         LastPairing = pairing;
         ActiveContract = null;
         AdvanceDays(Tunes.SortieDays);
-        return new SortieOutcome(fee, bonus, rounds, rockets, wrecked);
+
+        // A hurt captain cannot lead, so the calendar runs to their recovery, paydays and all (decision 7).
+        AdvanceDays(Captain.InjuryDaysLeft);
+        return new SortieOutcome(fee, bonus, rounds, rockets, wrecked, injuries);
     }
 
     /// <summary>Restores a saved career exactly; the store's seam.</summary>
@@ -705,6 +719,68 @@ public sealed class CareerState
         {
             Enlist(Roll(role));
         }
+    }
+
+    /// <summary>
+    /// Rolls the injury of crashed <paramref name="report"/>'s flier on the career's <c>injury</c>
+    /// stream, keyed by the day and the plane. The odds row is picked by the bail-out and whether the
+    /// plane lost <see cref="CareerTunes.HeavyDamageShare"/> of its armour. A killed pilot leaves the
+    /// crew, and a killed captain is badly hurt instead. Null when no captain or pilot flew the plane.
+    /// </summary>
+    internal CrewInjury? RollInjury(PlaneReport report)
+    {
+        var member = report.Pilot is { } id ? _crew.Find(c => c.Id == id) : null;
+        if (member == null || member.IsGroundCrew)
+        {
+            return null;
+        }
+
+        var plane = _planes[report.Plane];
+        int lost = report.ZoneDamage.Sum();
+        bool heavy = lost > 0 && lost >= Tunes.HeavyDamageShare * Enum.GetValues<ArmourZone>().Sum(plane.ZoneCapacity);
+        var odds = (report.Bailed, heavy) switch
+        {
+            (true, false) => Tunes.BailedInjuryOdds,
+            (true, true) => Tunes.BailedHeavyInjuryOdds,
+            (false, false) => Tunes.RodeDownInjuryOdds,
+            _ => Tunes.RodeDownHeavyInjuryOdds,
+        };
+        var dice = CareerDice.For(Seed, "injury", Day, report.Plane);
+        double roll = dice.Unit(0);
+        var outcome = roll < odds.Killed ? InjuryOutcome.Killed
+            : roll < odds.Killed + odds.BadlyHurt ? InjuryOutcome.BadlyHurt
+            : roll < odds.Killed + odds.BadlyHurt + odds.Wounded ? InjuryOutcome.Wounded
+            : InjuryOutcome.Unhurt;
+        if (outcome == InjuryOutcome.Killed && member.Role == CrewRole.Captain)
+        {
+            outcome = InjuryOutcome.BadlyHurt;
+        }
+
+        if (outcome == InjuryOutcome.Killed)
+        {
+            Dismiss(member.Id);
+        }
+
+        if (outcome is InjuryOutcome.Killed or InjuryOutcome.Unhurt)
+        {
+            return new CrewInjury(member, outcome, 0, null);
+        }
+
+        // The surgeon shortens the roll itself, so the debrief's days are the days out.
+        var (min, max) = outcome == InjuryOutcome.Wounded ? Tunes.WoundedDays : Tunes.BadlyHurtDays;
+        int surgeon = _crew.Where(c => c.Role == CrewRole.Surgeon).Select(c => c.Skill).DefaultIfEmpty(0).Max();
+        int days = Math.Max(1, (int)Math.Round(dice.Range(1, min, max) * (1 - (Tunes.SurgeonCutPerSkill * surgeon)), MidpointRounding.AwayFromZero));
+        member.Injury = outcome == InjuryOutcome.Wounded ? InjuryState.Wounded : InjuryState.BadlyHurt;
+        member.InjuryDaysLeft = days;
+        var rated = Enum.GetValues<PilotSkill>().Where(s => member.IsPilot && member[s] > 0).ToArray();
+        if (outcome != InjuryOutcome.BadlyHurt || rated.Length == 0 || dice.Unit(2) >= Tunes.BadlyHurtSkillLossChance)
+        {
+            return new CrewInjury(member, outcome, days, null);
+        }
+
+        var skill = rated[dice.Range(3, 0, rated.Length - 1)];
+        member[skill]--;
+        return new CrewInjury(member, outcome, days, skill);
     }
 
     private static string Describe(AmmoLine line, int rounds) =>

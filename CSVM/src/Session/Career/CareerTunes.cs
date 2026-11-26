@@ -81,6 +81,37 @@ public sealed class CareerTunes
     /// more oblique shots, so it spends more rounds and rolls its rockets more often.</summary>
     public int GunslingerQuickDrawBonus { get; init; } = 2;
 
+    /// <summary>A crashed pilot's odds of each hurt outcome after bailing out of a plane that lost
+    /// less than <see cref="HeavyDamageShare"/> of its armour; the rest is unhurt. The chute makes it
+    /// mostly a matter of the landing.</summary>
+    public (double Wounded, double BadlyHurt, double Killed) BailedInjuryOdds { get; init; } = (0.20, 0.05, 0.01);
+
+    /// <summary>The odds after bailing out of a plane shot to pieces: hit before the jump.</summary>
+    public (double Wounded, double BadlyHurt, double Killed) BailedHeavyInjuryOdds { get; init; } = (0.30, 0.10, 0.02);
+
+    /// <summary>The odds of riding a lightly damaged plane down, flown into the ground or a collision.</summary>
+    public (double Wounded, double BadlyHurt, double Killed) RodeDownInjuryOdds { get; init; } = (0.35, 0.20, 0.10);
+
+    /// <summary>The odds of riding a plane shot to pieces down, the worst way to fall.</summary>
+    public (double Wounded, double BadlyHurt, double Killed) RodeDownHeavyInjuryOdds { get; init; } = (0.30, 0.30, 0.25);
+
+    /// <summary>The share of its armour a plane lost in the sortie from which a crash counts as shot to
+    /// pieces. The report's zone damage is the one measure of the plane's state at the crash.</summary>
+    public double HeavyDamageShare { get; init; } = 0.5;
+
+    /// <summary>Days a wounded member is out, before a surgeon.</summary>
+    public (int Min, int Max) WoundedDays { get; init; } = (3, 7);
+
+    /// <summary>Days a badly hurt member is out, before a surgeon: two to four weeks.</summary>
+    public (int Min, int Max) BadlyHurtDays { get; init; } = (14, 28);
+
+    /// <summary>The chance a badly hurt pilot loses one point of a random skill (decision 28).</summary>
+    public double BadlyHurtSkillLossChance { get; init; } = 0.3;
+
+    /// <summary>The share of a recovery the best surgeon aboard cuts per skill point, so a skill 9
+    /// surgeon nearly halves it. With no surgeon the base days apply (decision 25).</summary>
+    public double SurgeonCutPerSkill { get; init; } = 0.05;
+
     /// <summary>The zeppelin's weekly upkeep. Phase 1 has no modules, so this is the base alone.</summary>
     public int WeeklyUpkeep { get; init; } = 500;
 

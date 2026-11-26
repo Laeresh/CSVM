@@ -13,12 +13,16 @@ public readonly record struct SimulatedWeek(int Week, int Cash, int Debt, int Fl
 /// A scripted gang playing a career for many weeks, with a sortie outcome model in place of
 /// flying. The economy tunes can then be judged as a curve. The model and the gang's policy are
 /// tunes of the test, not of the game. The gang repairs what it can afford, flies on unlimited
-/// slug, and takes the best-paying contract its flight can handle.
+/// slug, and takes the best-paying contract its flight can handle. It never hires, so a killed
+/// wingman's plane stays home.
 /// </summary>
 public static class CareerSimulation
 {
     /// <summary>Rounds one plane fires in a sortie, before the threat's share.</summary>
     private const int BaseRounds = 300;
+
+    /// <summary>The share of crashes that bail out: shot down in the air rather than flown in.</summary>
+    private const double BailShare = 0.7;
 
     public static List<SimulatedWeek> Run(ulong seed, int weeks, CareerTunes? tunes = null)
     {
@@ -47,7 +51,9 @@ public static class CareerSimulation
                 }
             }
 
-            var fit = Enumerable.Range(0, state.Planes.Count).Where(i => Fit(state.Planes[i])).ToList();
+            // The captain takes the first fit plane, fit pilots the rest in crew order; a plane left over stays home.
+            var fliers = state.Crew.Where(c => c.Role == CrewRole.Captain || (c.IsPilot && c.IsFit)).Select(c => c.Id).ToList();
+            var fit = Enumerable.Range(0, state.Planes.Count).Where(i => Fit(state.Planes[i])).Take(fliers.Count).ToList();
             var pick = state.Board.Offers
                 .Where(c => c.Threat <= fit.Count + 1)
                 .OrderByDescending(c => c.Fee)
@@ -59,7 +65,7 @@ public static class CareerSimulation
             }
 
             state.Accept(pick.Id);
-            var result = Fly(state, fit, pick, CareerDice.For(seed, "sim", sortie++));
+            var result = Fly(state, fit, fliers, pick, CareerDice.For(seed, "sim", sortie++));
             state.CompleteSortie(result);
             flown++;
             won += result.PrimaryMet ? 1 : 0;
@@ -78,15 +84,16 @@ public static class CareerSimulation
     private static bool Fit(PlaneInstance plane) => plane.CanFly;
 
     // The outcome model. Odds fall as threat outruns the flight, and damage, part hits and crashes
-    // rise with threat. A lost sortie doubles the crash odds.
-    private static SortieResult Fly(CareerState state, List<int> fit, Contract contract, CareerDice dice)
+    // rise with threat. A lost sortie doubles the crash odds. A crash bails out by BailShare, drawn
+    // past the other draws so adding it moved none of them.
+    private static SortieResult Fly(CareerState state, List<int> fit, List<int> fliers, Contract contract, CareerDice dice)
     {
         int draw = 0;
         double win = Math.Clamp(0.9 - (0.15 * (contract.Threat - fit.Count)), 0.2, 0.95);
         bool primary = dice.Unit(draw++) < win;
         int secondaries = Enumerable.Range(0, 2).Count(_ => dice.Unit(draw++) < win * 0.5);
         var reports = new List<PlaneReport>();
-        foreach (int i in fit)
+        foreach (var (i, seat) in fit.Select((plane, seat) => (plane, seat)))
         {
             var damage = new int[4];
             for (int z = 0; z < 4; z++)
@@ -99,9 +106,11 @@ public static class CareerSimulation
             reports.Add(new PlaneReport
             {
                 Plane = i,
+                Pilot = fliers[seat],
                 ZoneDamage = damage,
                 PartsHit = parts,
                 Crashed = crashed,
+                Bailed = crashed && dice.Unit(1000 + seat) < BailShare,
                 Kills = primary ? 1 : 0,
                 RoundsFired = new Dictionary<AmmoLine, int> { [Slug(state.Planes[i])] = Rounds(contract.Threat) },
             });

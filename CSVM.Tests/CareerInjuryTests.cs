@@ -1,0 +1,187 @@
+using System;
+using System.Linq;
+using CSVM.Flight.Hangar;
+using CSVM.Session.Career;
+using Xunit;
+
+namespace CSVM.Tests;
+
+/// <summary>A crashed flier's injury roll, recovery over the days, the surgeon and the captain's
+/// calendar skip. Most tests make one odds row certain, so each outcome is pinned without a seed
+/// that happens to roll it.</summary>
+public class CareerInjuryTests
+{
+    private const ulong Seed = 7711;
+
+    // Armour 4 presses a zone, 80 units in all, so 40 lost is shot to pieces.
+    private static readonly int[] Heavy = { 40, 0, 0, 0 };
+
+    private static readonly (double, double, double) Wounds = (1, 0, 0);
+    private static readonly (double, double, double) Maims = (0, 1, 0);
+    private static readonly (double, double, double) Kills = (0, 0, 1);
+    private static readonly (double, double, double) Spares = (0, 0, 0);
+
+    [Theory]
+    [InlineData(true, false, InjuryOutcome.Wounded)]
+    [InlineData(true, true, InjuryOutcome.BadlyHurt)]
+    [InlineData(false, false, InjuryOutcome.Unhurt)]
+    [InlineData(false, true, InjuryOutcome.Killed)]
+    public void TheOddsRow_FollowsTheBailAndTheDamage(bool bailed, bool heavy, InjuryOutcome expected)
+    {
+        var tunes = new CareerTunes
+        {
+            BailedInjuryOdds = Wounds,
+            BailedHeavyInjuryOdds = Maims,
+            RodeDownInjuryOdds = Spares,
+            RodeDownHeavyInjuryOdds = Kills,
+            BadlyHurtSkillLossChance = 0,
+        };
+        var state = Career(tunes);
+        var pilot = state.Crew[1];
+
+        var outcome = Fly(state, new PlaneReport { Plane = 1, Pilot = pilot.Id, Crashed = true, Bailed = bailed, ZoneDamage = heavy ? Heavy : new int[4] });
+
+        var injury = Assert.Single(outcome.Injuries);
+        Assert.Same(pilot, injury.Member);
+        Assert.Equal(expected, injury.Outcome);
+    }
+
+    [Fact]
+    public void BailingOut_HurtsFarLessOftenThanRidingItDown()
+    {
+        var state = Career(CareerTunes.Default);
+        var captain = state.Captain;
+        int Hurt(bool bailed)
+        {
+            int hurt = 0;
+            for (int i = 0; i < 400; i++)
+            {
+                state.AdvanceDays(1);
+                hurt += state.RollInjury(new PlaneReport { Plane = 0, Pilot = captain.Id, Crashed = true, Bailed = bailed })!.Outcome == InjuryOutcome.Unhurt ? 0 : 1;
+            }
+
+            return hurt;
+        }
+
+        // The defaults hurt 26 % of light bail-outs and 65 % of light ride-downs.
+        Assert.InRange(Hurt(true), 70, 140);
+        Assert.InRange(Hurt(false), 220, 300);
+    }
+
+    [Fact]
+    public void TheCaptain_IsNeverKilledAndTheCalendarSkipsToTheirRecoveryThroughAPayday()
+    {
+        var state = Career(new CareerTunes { RodeDownInjuryOdds = Kills, BadlyHurtDays = (14, 14) });
+        var captain = state.Captain;
+        int bill = state.WageBill;
+
+        var outcome = Fly(state, new PlaneReport { Plane = 0, Pilot = captain.Id, Crashed = true });
+
+        var injury = Assert.Single(outcome.Injuries);
+        Assert.Equal((InjuryOutcome.BadlyHurt, 14, (PilotSkill?)null), (injury.Outcome, injury.Days, injury.SkillLost));
+        Assert.Same(captain, state.Captain);
+
+        // The sortie's two days and the twelve left pass, so two paydays charge wages, upkeep and the debt.
+        Assert.Equal(14, state.Day);
+        Assert.True(captain.IsFit);
+        Assert.Equal(0, captain.InjuryDaysLeft);
+        Assert.Equal(new[] { (7, -bill), (14, -bill) }, state.Ledger.Entries.Where(e => e.Category == LedgerCategory.Wages).Select(e => (e.Day, e.Cash)));
+        Assert.Equal(2, state.Ledger.Entries.Count(e => e.Category == LedgerCategory.Interest));
+    }
+
+    [Fact]
+    public void AKilledWingman_LeavesTheCrewAndTheWageBill()
+    {
+        var state = Career(new CareerTunes { RodeDownInjuryOdds = Kills });
+        var pilot = state.Crew[1];
+        int bill = state.WageBill;
+
+        var outcome = Fly(state, new PlaneReport { Plane = 1, Pilot = pilot.Id, Crashed = true, Kills = 1 });
+
+        Assert.Equal(InjuryOutcome.Killed, Assert.Single(outcome.Injuries).Outcome);
+        Assert.DoesNotContain(pilot, state.Crew);
+        Assert.Equal(bill - pilot.Wage, state.WageBill);
+
+        // The last sortie was credited before the pilot left.
+        Assert.Equal(1, pilot.Kills);
+    }
+
+    [Theory]
+    [InlineData(1.0, 1)]
+    [InlineData(0.0, 0)]
+    public void BadlyHurt_MayCostOneSkillPoint(double chance, int lost)
+    {
+        var state = Career(new CareerTunes { RodeDownInjuryOdds = Maims, BadlyHurtSkillLossChance = chance });
+        var pilot = state.Crew[1];
+        var before = Enum.GetValues<PilotSkill>().Select(s => pilot[s]).ToArray();
+
+        var injury = Assert.Single(Fly(state, new PlaneReport { Plane = 1, Pilot = pilot.Id, Crashed = true }).Injuries);
+
+        Assert.Equal(InjuryState.BadlyHurt, pilot.Injury);
+        Assert.Equal(before.Sum() - lost, Enum.GetValues<PilotSkill>().Sum(s => pilot[s]));
+        Assert.Equal(lost == 1, injury.SkillLost is { } skill && pilot[skill] == before[(int)skill] - 1);
+    }
+
+    [Fact]
+    public void TheBestSurgeon_ShortensTheRecoveryBySkill()
+    {
+        var tunes = new CareerTunes { RodeDownInjuryOdds = Wounds, WoundedDays = (10, 10) };
+        int DaysOut(params int[] surgeons)
+        {
+            var state = Career(tunes);
+            foreach (int skill in surgeons)
+            {
+                state.Enlist(new CrewMember("Doc", CrewRole.Surgeon) { Skill = skill });
+            }
+
+            return Assert.Single(Fly(state, new PlaneReport { Plane = 1, Pilot = state.Crew[1].Id, Crashed = true }).Injuries).Days;
+        }
+
+        Assert.Equal(10, DaysOut());
+        Assert.Equal(6, DaysOut(2, 8)); // 10 x (1 - 8 x 0.05)
+    }
+
+    [Fact]
+    public void Recovery_CountsDownADayAtATime()
+    {
+        var state = Career(CareerTunes.Default);
+        var pilot = state.Crew[1];
+        pilot.Injury = InjuryState.Wounded;
+        pilot.InjuryDaysLeft = 3;
+
+        state.AdvanceDays(2);
+        Assert.Equal((InjuryState.Wounded, 1), (pilot.Injury, pilot.InjuryDaysLeft));
+        state.AdvanceDays(1);
+        Assert.Equal((InjuryState.None, 0), (pilot.Injury, pilot.InjuryDaysLeft));
+        Assert.True(pilot.IsFit);
+    }
+
+    [Fact]
+    public void APlaneThatCameHome_RollsNothing()
+    {
+        var state = Career(new CareerTunes { RodeDownInjuryOdds = Kills });
+        var outcome = Fly(state, new PlaneReport { Plane = 1, Pilot = state.Crew[1].Id, ZoneDamage = Heavy }, new PlaneReport { Plane = 0, Crashed = true });
+
+        Assert.Empty(outcome.Injuries);
+        Assert.Equal(3, state.Crew.Count);
+    }
+
+    private static SortieOutcome Fly(CareerState state, params PlaneReport[] reports)
+    {
+        state.Accept(state.Board.Offers[0].Id);
+        var result = new SortieResult { PrimaryMet = true };
+        result.Planes.AddRange(reports);
+        return state.CompleteSortie(result);
+    }
+
+    private static CareerState Career(CareerTunes tunes) => CareerState.New("Hurt Gang", Seed, Enumerable.Range(0, 2).Select(i => new CustomPlaneDef
+    {
+        Name = $"Plane {i}",
+        Airframe = 5,
+        Engine = 1,
+        ArmourNose = 4,
+        ArmourTail = 4,
+        ArmourLeftWing = 4,
+        ArmourRightWing = 4,
+    }), tunes);
+}

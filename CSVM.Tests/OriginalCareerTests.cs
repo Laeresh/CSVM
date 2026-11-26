@@ -219,6 +219,53 @@ public class OriginalCareerTests
     }
 
     [Fact]
+    public void TheDebrief_ShowsEachCrashInjuryOnALineThatDoesNotWrap()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        var (captain, pilot) = (state.Captain, state.Crew.Single(c => c.IsPilot));
+        var contract = state.Board.Offers[0];
+        career.Accept(contract.Id);
+        var result = new SortieResult
+        {
+            PrimaryMet = false,
+            Planes =
+            {
+                new PlaneReport { Plane = 0, Pilot = captain.Id, Crashed = true, Bailed = true },
+                new PlaneReport { Plane = 1, Pilot = pilot.Id, Crashed = true },
+            },
+        };
+        var outcome = career.CompleteSortie(contract, result)!;
+        var injuries = outcome.Injuries.ToDictionary(i => i.Member.Id);
+
+        // Whatever the seed rolled, the page words it; a laid-up captain has already skipped the calendar.
+        Assert.True(shell.Career!.ShowDebrief(new CareerDebriefReturn(contract, new SortieEnding(false, Array.Empty<MissionObjective>(), true, false, 60f, result), outcome)));
+        var lines = shell.Compose().Lines.Select(l => l.Text).ToList();
+        Assert.Contains(lines, l => l.StartsWith("    Captain: ", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.StartsWith("    " + pilot.Name + ": ", StringComparison.Ordinal));
+        Assert.Equal(injuries[captain.Id].Days > 0, lines.Any(l => l.Contains("the gang waits", StringComparison.Ordinal)));
+        Assert.True(captain.IsFit);
+
+        // Each outcome's wording. The longest name and outcome stay within 40 characters, which the
+        // right page's 350 px at 14 pt holds on one line.
+        foreach (var (injury, text) in new[]
+        {
+            (new CrewInjury(captain, InjuryOutcome.Unhurt, 0, null), "    Captain: unhurt"),
+            (new CrewInjury(captain, InjuryOutcome.Wounded, 4, null), "    Captain: wounded, 4 day(s)"),
+            (new CrewInjury(captain, InjuryOutcome.BadlyHurt, 21, null), "    Captain: badly hurt, 21 days"),
+            (new CrewInjury(pilot, InjuryOutcome.Killed, 0, null), "    " + pilot.Name + ": killed"),
+            (new CrewInjury(pilot, InjuryOutcome.BadlyHurt, 28, PilotSkill.Airmanship), "    Airmanship down a point"),
+        })
+        {
+            var shown = outcome with { Injuries = new[] { injury } };
+            Assert.True(shell.Career.ShowDebrief(new CareerDebriefReturn(contract, new SortieEnding(false, Array.Empty<MissionObjective>(), true, false, 60f, result), shown)));
+            lines = shell.Compose().Lines.Select(l => l.Text).ToList();
+            Assert.Contains(text, lines);
+            Assert.All(lines.Where(l => l.StartsWith("    ", StringComparison.Ordinal)), l => Assert.True(l.Length <= 40, l));
+        }
+    }
+
+    [Fact]
     public void TheHangar_RepairsAWornPlane()
     {
         var shell = Bridge(out var career);

@@ -41,6 +41,16 @@ public enum InjuryState
     BadlyHurt,
 }
 
+/// <summary>What a crashed flier's injury roll came to. Killed takes a pilot off the crew; the
+/// captain is never killed, badly hurt instead.</summary>
+public enum InjuryOutcome
+{
+    Unhurt,
+    Wounded,
+    BadlyHurt,
+    Killed,
+}
+
 /// <summary>
 /// One member of the gang's crew. The captain has no skills, only an injury state, and never dies.
 /// A pilot has four skills rated 0 to 9, banked experience, traits, an injury and its days left, and

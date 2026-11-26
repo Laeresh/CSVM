@@ -161,7 +161,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 1. ☑ `CrewMember`, the roster in `CareerState`, save version 2 and the version 1 migration
 2. ☑ The weekly recruit pool, hiring, firing and the wage bill
 3. ☑ Experience and skill spending
-4. ☐ Injury, recovery, the captain's calendar skip and the surgeon
+4. ☑ Injury, recovery, the captain's calendar skip and the surgeon
 5. ☐ The mechanic's hour queue, the yard, Careful and the quartermaster's prices
 
 ### Wave B, the flight
@@ -377,7 +377,70 @@ when the pilot has enough, each point dearer as the skill rises. The captain has
 **⚠ Traps.** Kills are counted per gang plane, so the award needs the plane's seated pilot (B14).
 <TODO>
 
-## A4 ☐ Injury, recovery, the captain's calendar skip and the surgeon
+## A4 ☑ Injury, recovery, the captain's calendar skip and the surgeon
+
+**Landed.** `CareerState.CompleteSortie` rolls an injury for every crashed plane whose report
+names a captain or pilot (`RollInjury`), after `AwardExperience` and before `LastPairing` and the
+days. The roll draws on the `injury` dice stream keyed by the day and the plane. One of four odds
+rows applies, by the report's `Bailed` and whether the plane lost at least `HeavyDamageShare` of
+its armour capacity in the sortie (the sum of `ZoneDamage` over the build's four zone capacities;
+an unarmoured plane that lost nothing reads as light). The outcome is `InjuryOutcome` Unhurt,
+Wounded, BadlyHurt or Killed. A killed pilot is `Dismiss`ed, off the crew and the wage bill; a
+killed captain is badly hurt instead. Wounded and badly hurt set `Injury` and `InjuryDaysLeft`,
+rolled in the tunes' band and cut by the best surgeon aboard at the roll:
+`days x (1 - SurgeonCutPerSkill x skill)`, rounded, at least 1. A badly hurt pilot loses one point
+of a random skill rated above 0 with chance `BadlyHurtSkillLossChance`. `AdvanceDays` counts each
+hurt member down one day a day and makes them fit at 0, so the sortie's own two days count toward
+the recovery. After those days a hurt captain's remaining days pass through `AdvanceDays`, so the
+board, the paydays (wages, upkeep, debt and interest), the shelf and the recruit pool run as
+usual. `SortieOutcome.Injuries` holds a `CrewInjury` per roll (member, outcome, days, skill lost).
+
+The player sees the debrief first: under each crashed plane's lines comes
+`    Name: wounded, 4 day(s)`, `    Name: badly hurt, 21 days`, `    Name: killed` or
+`    Name: unhurt` ("Captain" for the captain), and `    Nerve down a point` when a point was lost.
+A laid-up captain adds "The captain is laid up; the gang waits." to the left page, above the
+"Day N now." line, which already reads the date after the skip. CONTINUE lands on the bridge at that
+date, the captain fit, the bills on the ledger.
+
+The economy simulation now seats the captain on the first fit plane and the fit pilots on the rest
+(a plane with no flier stays home), and a crash bails out at 70 %. It never hires, so a killed
+wingman leaves the captain flying alone. Mean of 20 seeds, net worth:
+
+| Week | 1 | 2 | 4 | 8 | 12 | 24 | 52 | 99 |
+|---|---|---|---|---|---|---|---|---|
+| Before (no flier on a report) | -13,780 | -10,021 | -5,574 | 5,610 | 18,370 | 50,403 | 130,769 | 273,998 |
+| After (injuries rolled) | -14,481 | -10,946 | -7,257 | 2,566 | 14,763 | 48,081 | 125,016 | 269,978 |
+
+Net worth still turns positive between weeks 4 and 8; the test's bounds hold. Later on the gang
+flies more sorties (134 against 124 by week 99) with fewer wrecks (21 against 25): a gang that lost
+its wingman flies alone, at a lower threat. Nothing was retuned.
+
+**Verified.** <pending orchestrator run>
+
+**Known limits.**
+- Tunes: wounded, badly hurt, killed odds `BailedInjuryOdds` (0.20, 0.05, 0.01),
+  `BailedHeavyInjuryOdds` (0.30, 0.10, 0.02), `RodeDownInjuryOdds` (0.35, 0.20, 0.10),
+  `RodeDownHeavyInjuryOdds` (0.30, 0.30, 0.25), the rest unhurt; `HeavyDamageShare` 0.5;
+  `WoundedDays` (3, 7); `BadlyHurtDays` (14, 28); `BadlyHurtSkillLossChance` 0.3;
+  `SurgeonCutPerSkill` 0.05 (a skill 9 surgeon cuts 45 %).
+- The plane's state is the armour lost this sortie, not the armour left: a plane that took off
+  worn and lost a little more reads as light. The report carries nothing better (no fire, no
+  pilot hit).
+- The captain bails on every air kill and never on a flown-in crash (B12), so a shot-down captain
+  always rolls a bailed row.
+- The surgeon scales the days at the roll, so the debrief's days are the days out. A surgeon hired
+  after the crash does not shorten it, and firing the surgeon does not lengthen it. Several surgeons
+  do not stack; the best one counts. A skill 0 surgeon cuts nothing.
+- A skill point lost at 0 is impossible (only a skill above 0 is drawn); a pilot at all zeros loses
+  nothing.
+- Experience is credited before the roll, so a killed pilot's last sortie and kills count (A3).
+  `LastPairing` keeps a killed pilot's id; `SortieOrder.DefaultPilots` skips an id off the crew.
+- Every crash rolls, a failed or quit sortie too. A crashed plane with no flier (`Pilot` null) rolls
+  nothing; neither does a plane that came home, however damaged.
+- The captain's skip is only taken in `CompleteSortie`; a save made between cannot hold a hurt
+  captain, since the apply and the save are one step.
+
+**Original approach (kept for reference).**
 
 **Goal.** A crashed pilot rolls unhurt, wounded, badly hurt or killed against the plane's state and
 whether they bailed; badly hurt may cost a skill point; a killed wingman leaves the roster. The

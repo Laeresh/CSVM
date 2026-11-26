@@ -11,7 +11,7 @@ namespace CSVM.UI.Campaign;
 /// The career's debrief (decision 35), on the original scrapbook spread a mission ends on
 /// (<c>docs/org/debrief.md</c>). The left page carries the title and the objectives. The right page
 /// carries the original's results card and block. Above it stand the career's lines in the block's
-/// hand: fee, bonus, stock fired, and each plane's damage and repair quote. The result is already
+/// hand: fee, bonus, stock fired, and each plane's damage, repair quote and crash injury. The result is already
 /// applied to <see cref="CareerState"/> when the page opens; CONTINUE goes back to the bridge.
 /// </summary>
 public sealed class CareerDebriefPage : CareerPage
@@ -122,6 +122,19 @@ public sealed class CareerDebriefPage : CareerPage
 
     private static string Count(int n) => n.ToString(CultureInfo.InvariantCulture);
 
+    // The flier and what the crash did to them; the captain's skip is told on the left page.
+    private static string InjuryLine(CrewInjury injury)
+    {
+        string who = injury.Member.Role == CrewRole.Captain ? "Captain" : injury.Member.Name;
+        return injury.Outcome switch
+        {
+            InjuryOutcome.Unhurt => who + ": unhurt",
+            InjuryOutcome.Killed => who + ": killed",
+            InjuryOutcome.Wounded => string.Create(CultureInfo.InvariantCulture, $"{who}: wounded, {injury.Days} day(s)"),
+            _ => string.Create(CultureInfo.InvariantCulture, $"{who}: badly hurt, {injury.Days} days"),
+        };
+    }
+
     // The contract, its primary, each secondary met and how the sortie ended. Only the met
     // objectives ride the ending, so an unmet secondary is counted by the result alone.
     private IEnumerable<string> Objectives()
@@ -144,6 +157,11 @@ public sealed class CareerDebriefPage : CareerPage
             yield return "The sortie was abandoned, a failure.";
         }
 
+        if (_outcome.Injuries.Any(i => i.Member.Role == CrewRole.Captain && i.Days > 0))
+        {
+            yield return "The captain is laid up; the gang waits.";
+        }
+
         yield return string.Create(CultureInfo.InvariantCulture, $"Day {_state.Day} now.");
     }
 
@@ -163,5 +181,13 @@ public sealed class CareerDebriefPage : CareerPage
         var quote = plane.QuoteRepair(_state.Tunes);
         yield return quote.IsNothing ? "    nothing to repair"
             : string.Create(CultureInfo.InvariantCulture, $"    {fate}repair {Money(quote.Cost)}, {quote.Days} day(s)");
+        foreach (var injury in _outcome.Injuries.Where(i => i.Member.Id == report.Pilot))
+        {
+            yield return "    " + InjuryLine(injury);
+            if (injury.SkillLost is { } skill)
+            {
+                yield return string.Create(CultureInfo.InvariantCulture, $"    {skill} down a point");
+            }
+        }
     }
 }

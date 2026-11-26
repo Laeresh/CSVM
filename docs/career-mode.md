@@ -295,7 +295,12 @@ bailed out. Outcomes are unhurt, wounded (out for days), badly hurt (out for wee
 lasting penalty) or killed. A pilot who bails over enemy territory may be captured, which creates
 a rescue contract. Whether a pilot bailed is decided once, at the down: a wingman rolls its
 constitution chance, the same fact its death cry speaks, and the captain bails whenever shot down
-in the air and never when flown into the ground, as the player's eject is authored.
+in the air and never when flown into the ground, as the player's eject is authored. The plane's
+state is the share of its armour lost in the sortie: half or more counts as shot to pieces, which
+worsens the odds. The captain never dies: a killed roll is badly hurt instead, and while the
+captain is out the calendar skips to their recovery, with wages, debt payments and interest
+charged on the paydays on the way. A badly hurt pilot may lose a point of one skill. Wages run
+while anyone is out. A surgeon shortens each recovery by skill when the injury is rolled.
 
 ### Ground and zeppelin crew
 
@@ -784,6 +789,7 @@ hundred weeks) and then at the controls.
 | Experience | a pilot banks 10 per sortie flown (crashed or not) and 10 per kill; the captain and ground crew bank none |
 | Skill point | costs 20, 30, 40, 60, 80, 110, 150, 200, 260 experience to raise a skill from 0, 1, ... 8 by one, the player picking the skill; 9 is the cap |
 | Wingman stats | each original stat at its skill's rating; Talker 5; a Gunslinger's DeadEye and QuickDraw each +2, capped at 9 |
+| Injury | wounded, badly hurt, killed: 20, 5, 1 % after bailing out, 35, 20, 10 % riding the plane down; a plane that lost half its armour or more 30, 10, 2 % and 30, 30, 25 %; out 3 to 7 days wounded, 14 to 28 badly hurt; a badly hurt pilot loses a skill point at 30 %; a surgeon cuts 5 % of the days per skill point |
 | Zeppelin upkeep | $500 a week, plus $150 per module level |
 | Fuel | $200 per travel day, scaled by engine level |
 | Repair | $5 per armour unit restored, half the part price for a damaged part |

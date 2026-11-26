@@ -84,8 +84,14 @@ public sealed class SortieResult
 }
 
 /// <summary>What the career did with a sortie result, for the debrief to show. It holds the fee
-/// and bonus paid, the stock drawn from the hold, and the planes that came back as wrecks.</summary>
-public sealed record SortieOutcome(int Fee, int Bonus, int RoundsUsed, int RocketsUsed, IReadOnlyList<int> Wrecked)
+/// and bonus paid, the stock drawn from the hold and the wrecks. Each crashed flier's injury roll
+/// is there too.</summary>
+public sealed record SortieOutcome(int Fee, int Bonus, int RoundsUsed, int RocketsUsed, IReadOnlyList<int> Wrecked,
+    IReadOnlyList<CrewInjury> Injuries)
 {
     public int Paid => Fee + Bonus;
 }
+
+/// <summary>One crashed flier's injury roll: the member, the outcome, the days out from the crash
+/// and the skill point lost, if any. A killed pilot's member stays readable after leaving the crew.</summary>
+public sealed record CrewInjury(CrewMember Member, InjuryOutcome Outcome, int Days, PilotSkill? SkillLost);
