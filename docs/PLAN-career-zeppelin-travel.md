@@ -74,6 +74,7 @@ From the phase 3 grilling. The table is the authority when the prose contradicts
 | 20 | Gunner and navigator | **The best fit one counts**, as with the quartermaster: the gunner's skill sets the gun deck's aim (with none aboard the deck fires at skill 0); the navigator cuts trip days by 5 % per skill point (rounded, never below 1) and the ambush chance by 1 point per skill point; both join the recruit pool on the ground-crew wage band |
 | 21 | Wingmen when the captain is out | **The sortie ends at once, on partial pay**: the surviving wingmen count as withdrawn (no more damage, no injury roll), and the debrief pays the objectives met so far |
 | 22 | The ambush fight | **Raider waves, won when all are down**: fighters drawn like a contract's opposition at the destination's threat floor, in two waves, the second arriving when the first is half gone; gas cells lost stay lost even in a win, and slow travel until repaired |
+| 23 | The map's ground | **Natural Earth under the nations**: the public-domain Natural Earth raster (Cross-blended Hypsometric Tints with Shaded Relief, 1:10m) cropped to the mainland and a Hawaii box, scaled to about 2048 px wide and committed; the nations are drawn semi-transparent over it. The projection is open (see C21) |
 
 Two settlements were not asked, since earlier answers fix them:
 - **The mechanic while travelling** is phase 2's decision 26 ("later the mechanic could work while
@@ -536,12 +537,22 @@ polygons, filled and outlined, with Hawaii in a corner inset, and the eight port
 shows the trip's days, fuel and the port's threat floor, and TRAVEL goes there, refused with its
 reason under a contract or an upgrade. An ambush on arrival opens the base defence's flight check.
 
-**Evidence (confidence: lead-only).** Decision 9. The bridge's plaques and how a page plugs in
-(`OriginalCareerScreen.cs:379-386, 642-779`, `OriginalShell.cs:144-175`).
+**Evidence (confidence: lead-only).** Decisions 9 and 23. The bridge's plaques and how a page plugs
+in (`OriginalCareerScreen.cs:379-386, 642-779`, `OriginalShell.cs:144-175`).
 
-**Approach.** <TODO: the projection (a fixed equirectangular or Albers window over the mainland, a
-second window for the inset); the polygons drawn through the menu's own primitives; pins as rows the
-pointer, keys and pad reach>. Career pages are temporary: fix breakage, don't polish.
+**Approach.** The ground is the Natural Earth raster (decision 23): a tool script crops the mainland
+window and the Hawaii box out of the downloaded raster (given by path, never committed whole),
+scales them and writes the two images under `CSVM/data/`, with a header file naming the source and
+its public-domain terms. The nations from A2 are drawn semi-transparent over it in the same
+projection. <TODO: the projection; a plain latitude/longitude window lets the script crop the
+raster without reprojecting (recommended for the first cut), an Albers window looks more like an
+atlas but needs the script to reproject the raster as well as the polygons>. <TODO: the polygons
+drawn through the menu's own primitives; pins as rows the pointer, keys and pad reach>. Career
+pages are temporary: fix breakage, don't polish.
+
+**Later (polish, not this item).** The user's idea for the career's own UI: the map lies on a table,
+like the scrapbook's background, and a small zeppelin figurine on a base moves over it on travel
+(the gang's own model, or a scaled-down Pandora).
 
 **Model recommendation.** <TODO>
 
