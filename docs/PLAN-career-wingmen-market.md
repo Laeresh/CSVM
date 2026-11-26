@@ -181,7 +181,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave D, the crew page and the controls
 
 31. ☑ The crew page: hire, fire, spend experience
-32. ☐ The at-the-controls batch
+32. ◐ The at-the-controls batch
 
 ## Dependency and parallelism notes
 
@@ -415,7 +415,9 @@ Net worth still turns positive between weeks 4 and 8; the test's bounds hold. La
 flies more sorties (134 against 124 by week 99) with fewer wrecks (21 against 25): a gang that lost
 its wingman flies alone, at a lower threat. Nothing was retuned.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The item's own unit tests and suites (named in its landing commit) and the complete
+battery on the career branch with every phase 2 item but D32 merged: 8908 units, 659 engine suites
+(`career-sortie`, `career-orders` and `career-worst-case` among them), 14 goldens hash-identical.
 
 **Known limits.**
 - Tunes: wounded, badly hurt, killed odds `BailedInjuryOdds` (0.20, 0.05, 0.01),
@@ -503,7 +505,9 @@ page as before. `--menu=career:hangar` queues the last plane.
 The economy simulation does not move: it repairs at the yard only, its gang never hires a
 quartermaster or a Careful pilot, and the yard's quote is unchanged.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The item's own unit tests and suites (named in its landing commit) and the complete
+battery on the career branch with every phase 2 item but D32 merged: 8908 units, 659 engine suites
+(`career-sortie`, `career-orders` and `career-worst-case` among them), 14 goldens hash-identical.
 
 **Known limits.**
 - Tunes: `MechanicHours` (6, 15) a day, linear in skill, so a starting mechanic works 9 or 10;
@@ -584,7 +588,9 @@ vector's Talker and Constitution, so the B12 bail chance is `constitution_chance
 Nerve. Teamwork rides no stat: it stays on the wingman's `GangPlane.Seat.Pilot` in
 `CareerDirector._gang`, beside `GangPlane.Aircraft`, read as `Skills[(int)PilotSkill.Teamwork]`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The item's own unit tests and suites (named in its landing commit) and the complete
+battery on the career branch with every phase 2 item but D32 merged: 8908 units, 659 engine suites
+(`career-sortie`, `career-orders` and `career-worst-case` among them), 14 goldens hash-identical.
 
 **Known limits.**
 - Tunes: `PilotTalker` 5 (the original's designers left Talker at 5 nearly everywhere),
@@ -714,7 +720,9 @@ flies the station. That station, held all sortie with fire only at what crosses 
 decoded wingman's behaviour and Cover me's with no attacker, so Cover me is the starting order. A
 Hothead starts on Engage at will.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The item's own unit tests and suites (named in its landing commit) and the complete
+battery on the career branch with every phase 2 item but D32 merged: 8908 units, 659 engine suites
+(`career-sortie`, `career-orders` and `career-worst-case` among them), 14 goldens hash-identical.
 
 **Known limits.**
 - Tunes: `OrderDelaySeconds` (4 s at Teamwork 0, 0.25 s at 9, linear), `CoverLeashMetres` (1200 m,
@@ -782,7 +790,9 @@ Wiring for later items:
   pilotByPlane)` and before `LastPairing` is set and the days pass. `pilotByPlane` (plane index to
   crew id) and each report's `Pilot`, `Crashed` and `Bailed` are what it reads.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The item's own unit tests and suites (named in its landing commit) and the complete
+battery on the career branch with every phase 2 item but D32 merged: 8908 units, 659 engine suites
+(`career-sortie`, `career-orders` and `career-worst-case` among them), 14 goldens hash-identical.
 
 **Known limits.**
 - No new tune. The pilot field stands at a hand-placed spot (x 554, y 350, width 206) in the
@@ -836,7 +846,9 @@ but nothing in `MissionGenerator` reads it), so the suite flies none. In `docs/c
 roadmap's frame-budget sentence is replaced: no career sortie is measured against the frame budget,
 and the user's multiplayer sessions with 15 bots and zeppelins are that evidence (decision 23).
 
-**Verified.** <pending orchestrator run>
+**Verified.** The item's own unit tests and suites (named in its landing commit) and the complete
+battery on the career branch with every phase 2 item but D32 merged: 8908 units, 659 engine suites
+(`career-sortie`, `career-orders` and `career-worst-case` among them), 14 goldens hash-identical.
 
 **Known limits.**
 - Runtime: 4.6 s alone (build included); the 600 frames took about 0.4 s of wall time headless,
@@ -901,7 +913,9 @@ them holds no parts and rolls the week's market from its seed. The port page has
 steps through the ammunition shelf, the market and the sale page; one press buys or sells one. The
 hangar page's hold lists the loose guns and engines.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The item's own unit tests and suites (named in its landing commit) and the complete
+battery on the career branch with every phase 2 item but D32 merged: 8908 units, 659 engine suites
+(`career-sortie`, `career-orders` and `career-worst-case` among them), 14 goldens hash-identical.
 
 **Known limits.**
 - Tunes: `MarketAirframes` 3, `MaxMarketGuns` 4, `MarketEngines` 4, `SellRate` 0.4,
@@ -959,7 +973,9 @@ hangar page. SELL PLANES and READY are not built in the career mode, the cash no
 cash, and the hub's name box takes no typing. The non-career hangar is unchanged. `--menu=career:refit`
 and `--menu=career:refit-paint` are the shot aids.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The item's own unit tests and suites (named in its landing commit) and the complete
+battery on the career branch with every phase 2 item but D32 merged: 8908 units, 659 engine suites
+(`career-sortie`, `career-orders` and `career-worst-case` among them), 14 goldens hash-identical.
 
 **Known limits.**
 - No new tunes: every price is the catalogue's through `BuyPrice`.
@@ -1024,7 +1040,9 @@ and a sell row with the sale price level with it on the right, the picks left an
 DONE. `--menu=career:salvage` poses it after the debrief aid's strike, whose result now carries
 three enemy downs.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The item's own unit tests and suites (named in its landing commit) and the complete
+battery on the career branch with every phase 2 item but D32 merged: 8908 units, 659 engine suites
+(`career-sortie`, `career-orders` and `career-worst-case` among them), 14 goldens hash-identical.
 
 **Known limits.**
 - Tunes: `SalvageRuinChance` 0.3, `SalvageBasePicks` 1, `SkullsPerSalvagePick` 2 (one, two, two,
@@ -1097,7 +1115,9 @@ payday." stands when the pool is empty. `--menu=career:crew` poses the first aid
 starting pilot given Gunslinger and just the experience to raise its lowest skill, a badly hurt
 pilot with Careful and Hothead, the mechanic and the week's whole pool.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The item's own unit tests and suites (named in its landing commit) and the complete
+battery on the career branch with every phase 2 item but D32 merged: 8908 units, 659 engine suites
+(`career-sortie`, `career-orders` and `career-worst-case` among them), 14 goldens hash-identical.
 
 **Known limits.**
 - No tunes: the page adds no number to the economy.
@@ -1130,7 +1150,31 @@ page whose closest original is the profile roster.
 
 **⚠ Traps.** The career pages are temporary: fix breakage, don't polish their look.
 
-## D32 ☐ The at-the-controls batch
+## D32 ◐ The at-the-controls batch
+
+**The batch.** One career, started fresh, flown in this order; each step names the items it
+judges.
+
+1. **Bridge and crew** (A1, A2, A3, D31). Start a new career. Open CREW: the captain, one pilot and
+   a mechanic, the week's four recruits. Hire a pilot, fire someone through the Fire/Keep dialog,
+   and see the wage bill change. Does the page read right, and is anything cramped?
+2. **Market and hangar** (C21, C22, A5, F1). At the port, buy a bare airframe and an engine and a
+   gun or two; sell something. In the hangar, REFIT the new plane: fit the engine and guns from the
+   hold, add armour, paint it, then APPLY TO GANG. Leave through CANCEL PURCHASE (owed: is that
+   label acceptable?). Queue a worn plane for the mechanic and watch the days work it off.
+3. **Flight check** (B14, F2). Take a contract. Seat the captain and three wingmen, each with a
+   pilot; leave a seat empty once to see that plane stay home. Does the pilot list's place in the
+   objectives column work?
+4. **Flight** (B11, B13, B12). Fly it. Give each order: pad hold Y plus d-pad up (attack my
+   target), down (cover me), right (engage at will), left (use rockets); keyboard U, I, O, P. Do
+   the HUD lines show, do the wingmen follow after a short delay, does the d-pad keep its own job
+   when Y is not held? Do skilled wingmen fly visibly better than poor ones? Do the planes wear
+   Fortune Hunters paint in flight (F1)?
+5. **Debrief and salvage** (A4, C23, F3). Win, with kills over land. Read the debrief's left page
+   (each plane, any injury); take and sell salvage picks. If a wingman crashed, see the injury and,
+   for the captain, the calendar skip on the bridge.
+6. **Salvaged plane** (F4). Pick an airframe if one is offered, fit it, fly it: does it wear the
+   enemy's skins, and does painting it end them?
 
 **Goal.** The user flies phase 2 and judges it: skilled and unskilled wingmen, the orders, an
 injury, the market, fitting, paint and salvage.
