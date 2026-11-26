@@ -170,7 +170,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 12. ☑ The bail-out fact and a record per enemy down
 13. ☑ The four flight orders
 14. ☑ Seating pilots on the flight check
-15. ☐ The worst-case smoke suite
+15. ☑ The worst-case smoke suite
 
 ### Wave C, the market
 
@@ -818,7 +818,41 @@ empty.
 
 **⚠ Traps.** <TODO>
 
-## B15 ☐ The worst-case smoke suite
+## B15 ☑ The worst-case smoke suite
+
+**Landed.** The `career-worst-case` engine suite in `Testing/CareerSuites.cs` flies the heaviest
+career sortie the generator makes: four starter planes, the captain first and three AI wingmen, each
+wingman seated with a pilot of distinct skills (one a Gunslinger), on a strike at threat 5 with seed
+70. Threat 5 is the top of `ContractBoard`'s roll; at it `MissionGenerator` buys only Veteran and Ace
+planes on a 50 000 budget, and a strike's 30 % flak share buys the four-battery cap. Seed 70 stands
+three supply dumps, four flak batteries, an Ace and a Veteran in the first wave and an Ace in reserve
+(35 419 of the budget spent). The suite reuses `FlySortie` and its seat checks, so every enemy spawns
+and every wingman is checked armed on its pilot's own stats. It then destroys the first target to
+release the reserve, runs 600 frames of the `--det` fixed-step clock through `GameSession._Process`
+(10 s of sim time), checks every gang plane moved, no new engine error line was logged, and a
+pause-menu quit ends the sortie with a report per gang plane. `CheckSeats` now admits more seats than
+the fresh gang's two. The generator places no enemy zeppelin (`SiteCatalogue.Zeppelins` is harvested
+but nothing in `MissionGenerator` reads it), so the suite flies none. In `docs/career-mode.md` the
+roadmap's frame-budget sentence is replaced: no career sortie is measured against the frame budget,
+and the user's multiplayer sessions with 15 bots and zeppelins are that evidence (decision 23).
+
+**Verified.** <pending orchestrator run>
+
+**Known limits.**
+- Runtime: 4.6 s alone (build included); the 600 frames took about 0.4 s of wall time headless,
+  which is not a frame-budget figure. `analysis/engine-suite-weights.json` carries it at 4.61 s. It
+  stays in the gate.
+- Judgement: a strike, not a patrol, is the worst case. Both jobs spend the same threat 5 budget; a
+  patrol puts all of it into aircraft, a strike puts 6 000 into four flak batteries and adds
+  targets, so it builds every kind of opposition the generator makes. Seed 70 was kept because its
+  three targets stand on Hawaii's land; it buys three aircraft, and a patrol at threat 5 may buy one
+  or two more.
+- The wingman pilots are hand-written `CareerPilotSpec`s (crew ids 901 to 903) rather than a rolled
+  crew; the flight reads nothing else of a pilot.
+- The engine-error check brackets the flight with `TestHarness.EngineErrorsSoFar`, which reads the
+  log file; a line still buffered when the flight ends is caught by the shard's own screen instead.
+
+**Original approach (kept for reference).**
 
 **Goal.** A headless suite flies a seeded sortie with three wingmen and the highest opposition the
 generator makes, proving it builds and runs.

@@ -30,6 +30,12 @@ internal static class CareerSuites
     // How many strike seeds the land suite stands in the built world.
     private const ulong StrikeSurvey = 50;
 
+    // The top of ContractBoard's threat roll; MissionGenerator then buys only Veteran and Ace planes.
+    private const int MaxThreat = 5;
+
+    // The worst-case flight's length in fixed steps: a smoke check, not a frame-budget measurement (decision 23).
+    private const int SmokeSteps = 600;
+
     // Rounds the strike's captain draws from one gun before the sortie ends.
     private const int FiredBurst = 25;
 
@@ -38,6 +44,14 @@ internal static class CareerSuites
 
     // Far from either original, on open ground or sea, which this suite does not care about.
     private static readonly Vector3 CopyAt = new(6000f, 200f, 6000f);
+
+    // Three wingman pilots, none on the flat rating 5 and one a Gunslinger, so each spawn's stats are its own.
+    private static readonly CareerPilotSpec[] WorstCasePilots =
+    {
+        new(901, new[] { 9, 9, 9, 9 }, 0),
+        new(902, new[] { 7, 3, 8, 2 }, (int)PilotTraits.Gunslinger),
+        new(903, new[] { 2, 8, 4, 6 }, 0),
+    };
 
     [Suite("career-target-copy",
         "a strike target copied from a placed Hawaii model (camp building unit31, AA gun aagun01) gets a damage pool "
@@ -145,6 +159,17 @@ internal static class CareerSuites
         ctx.RequireData(ctx.ChapterGamez(CareerDirector.Chapter), $"{CareerDirector.Chapter}'s world");
         FlySortie(ctx, PatrolSeed, ObeyOrders);
         FlySortie(ctx, PatrolSeed, HotheadIgnoresCoverMe, SeatHothead);
+    }
+
+    [Suite("career-worst-case",
+        "a smoke check of the heaviest career sortie the generator makes: the captain and three AI wingmen, each with a seated "
+        + "pilot of its own skills, on a threat 5 strike (seed 70: Veteran and Ace planes, four flak batteries, a reserve released "
+        + "by the first target down) build and spawn every enemy and every wingman on its pilot's stats, fly 10 s of fixed steps "
+        + "with no new engine error, and end cleanly with a result for every gang plane; the generator places no enemy zeppelin")]
+    internal static void CareerWorstCase(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(CareerDirector.Chapter), $"{CareerDirector.Chapter}'s world");
+        FlySortie(ctx, StrikeSeed, FlyWorstCase, SeatWorstCase);
     }
 
     // The menu's way in, as the launcher takes it. A scratch career takes the strike seed's first
@@ -499,6 +524,63 @@ internal static class CareerSuites
             $"the Hothead obeys Attack my target ({orders.Order(0)}, gunner on {TargetPool.TargetLabel(pilot.Gunner!.Target)})");
     }
 
+    // Four starter planes on a threat 5 strike: the captain first, then a wingman seat per pilot.
+    private static SessionSpec SeatWorstCase(SessionSpec cli)
+    {
+        var tunes = CareerTunes.Default;
+        int airframe = tunes.StartingAirframes[0];
+        string node = StockAirframes.Node(airframe);
+        var fit = StockLoadouts.Load()?.ForModel(node);
+        var gang = CareerState.New("flag", 0, Enumerable.Range(0, 1 + MissionGenerator.MaxWingmen).Select(i => CareerState.Starter(airframe, i, fit)), tunes);
+        var seats = gang.Planes.Select((plane, i) => CareerDirector.SeatOf(plane, i, null) with
+        {
+            Pilot = i == 0 ? SortieOrder.PilotOf(gang.Captain) : WorstCasePilots[i - 1],
+        }).ToList();
+        var sortie = new CareerSortieSpec((int)JobType.Strike, MaxThreat, StrikeSeed, MissionGenerator.MaxWingmen, seats);
+        return SessionSpec.FromCareer(cli, CareerDirector.Chapter, sortie, new[] { node }, new LoadoutChoice?[] { null }, new CustomPlaneDef?[] { seats[0].Build });
+    }
+
+    // Decision 23's smoke check: the reserve released, the whole field flown a bounded time, then a quit.
+    private static void FlyWorstCase(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var flak = career.Targets.Count(t => t.Prefab == MissionGenerator.FlakPrefab);
+        string field = string.Join(", ", career.Enemies.GroupBy(e => (e.Flight.Wave, e.Flight.Skill)).Select(g => $"{g.Count()} {g.Key.Skill} {g.Key.Wave}"));
+        ctx.Note($"worst case: {career.Gang.Count} gang planes against {field}, {flak} flak, {career.Mission.Spent} of a {career.Mission.Budget} budget");
+        ctx.Check(career.Mission.Threat == MaxThreat && career.Gang.Count == 1 + MissionGenerator.MaxWingmen && career.Enemies.Count > 0
+                && career.Enemies.All(e => e.Flight.Skill >= SkillTier.Veteran) && flak > 0,
+            $"the sortie is threat {career.Mission.Threat} with {career.Gang.Count} gang planes, {career.Enemies.Count} Veteran or Ace enemies and {flak} flak");
+
+        var targets = career.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
+        if (targets.Count > 0 && session.WorldRuntime is { } world)
+        {
+            Destroy(world, targets[0]);
+        }
+
+        var from = career.Gang.Select(g => g.Aircraft.WorldPosition).ToList();
+        int? errorsBefore = TestHarness.EngineErrorsSoFar();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        int steps = 0;
+        for (; steps < SmokeSteps && career.Ending == null; steps++)
+        {
+            // --det's fixed-step clock is parent-driven: the frame, not the physics tick, steps the simulation.
+            session._Process(GameClock.FixedDt);
+        }
+
+        watch.Stop();
+        int? errorsAfter = TestHarness.EngineErrorsSoFar();
+        ctx.Note($"flew {steps} steps in {watch.ElapsedMilliseconds} ms wall ({(double)watch.ElapsedMilliseconds / Math.Max(1, steps):0.00} ms a step, headless, not a frame-budget figure)");
+        ctx.Check(steps == SmokeSteps && career.ReserveReleased,
+            $"the field flies all {SmokeSteps} steps with the reserve released ({steps} flown, ending {career.Ending})");
+        var moved = career.Gang.Zip(from, (g, p) => g.Aircraft.WorldPosition.DistanceTo(p)).ToList();
+        ctx.Check(moved.All(m => m > 100f), $"every gang plane flew: {string.Join(", ", moved.Select(m => $"{m:0} m"))}");
+        ctx.Check((errorsAfter ?? 0) == (errorsBefore ?? 0),
+            $"with no engine error ({(errorsAfter ?? 0) - (errorsBefore ?? 0)} new line(s), log {(errorsBefore != null ? "read" : "missing")})");
+
+        session.LeaveFlight();
+        ctx.Check(career.Ending is { Quit: true } end && end.Result.Planes.Count == career.Gang.Count,
+            $"a quit ends it cleanly with a report per gang plane ({career.Ending?.Result.Planes.Count} of {career.Gang.Count})");
+    }
+
     // The patrol's one AI wingman, its orders, and the Teamwork delay and leash its pilot flies by.
     private static (FlightOrders Orders, Flight.Ai.AiPilot Pilot, float Delay, float Leash)? OrderedWingman(TestContext ctx, CareerDirector career, FlightController captain)
     {
@@ -521,7 +603,7 @@ internal static class CareerSuites
     private static void CheckSeats(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
         var seats = session.Spec.CareerSortie?.Seats ?? Array.Empty<CareerSeatSpec>();
-        ctx.Check(seats.Count == CareerTunes.Default.StartingAirframes.Count && career.Gang.Count == 1 + career.Mission.WingmanSeats
+        ctx.Check(seats.Count >= CareerTunes.Default.StartingAirframes.Count && career.Gang.Count == 1 + career.Mission.WingmanSeats
                 && career.Gang.Count == seats.Count && career.Gang[0].Aircraft == captain,
             $"the fresh gang's {seats.Count} planes are seated, the captain first ({career.Gang.Count} flying, {career.Mission.WingmanSeats} wingmen)");
         foreach (var (seat, aircraft) in career.Gang)

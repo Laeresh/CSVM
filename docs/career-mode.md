@@ -850,8 +850,11 @@ phase builds on it.
    flight data and site catalogue, then new regions on the strategic map, one biome at a time.
 
 The ground-target placer and the prefabs arrive in phase 1, since a strike contract needs them.
-The four flight orders and the relaunch arrive with the wingmen and the zeppelin. Three AI wingmen in formation are proven in phase 2 against the frame budget, with the worst case
-(four planes, a zeppelin and a full opposition budget) as the perf scenario.
+The four flight orders and the relaunch arrive with the wingmen and the zeppelin. No career sortie
+is measured against the frame budget: the `career-worst-case` suite flies the heaviest sortie the
+generator makes (the captain, three AI wingmen and a threat 5 strike) for ten seconds as a smoke
+check, and multiplayer sessions with 15 bots and zeppelins are the budget evidence. The generator
+places no enemy zeppelin.
 
 ## Open questions
 
