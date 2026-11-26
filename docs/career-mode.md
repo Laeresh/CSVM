@@ -161,7 +161,7 @@ those days, so a grounded plane is mended while the others fly.
 
 **Skip to the next event.** The bridge's skip row passes the days, one at a time through the
 normal day, to the first of: a plane leaving the mechanic's queue, the yard handing a plane back,
-the hurt captain fit again, or payday (which also restocks the port and the market). Its label
+the hurt captain fit again, or payday (which also restocks every port's shelf, market and recruits). Its label
 names the event and the days, for example "SKIP TO PAYDAY (3 DAYS)".
 
 ## The strategic map

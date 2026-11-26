@@ -191,8 +191,16 @@ public sealed class CareerTunes
     /// <summary>Contracts the port's board holds at most.</summary>
     public int BoardSize { get; init; } = 5;
 
-    /// <summary>The lowest threat rating the phase 1 region offers.</summary>
-    public int ThreatFloor { get; init; } = 1;
+    /// <summary>The lowest threat rating each region's boards offer, rising toward Manhattan (decision
+    /// 8); every board offers up to 5.</summary>
+    public IReadOnlyDictionary<CareerRegion, int> ThreatFloors { get; init; } = new Dictionary<CareerRegion, int>
+    {
+        [CareerRegion.Hawaii] = 1,
+        [CareerRegion.Northwest] = 1,
+        [CareerRegion.Hollywood] = 2,
+        [CareerRegion.Colorado] = 2,
+        [CareerRegion.Manhattan] = 3,
+    };
 
     /// <summary>Shortest and longest offer, in days, before a contract expires.</summary>
     public int MinExpiryDays { get; init; } = 3;
@@ -345,6 +353,9 @@ public sealed class CareerTunes
 
     /// <summary>The fee band for <paramref name="threat"/>, clamped to one to five skulls.</summary>
     public (int Min, int Max) FeeBand(int threat) => FeeBands[Math.Clamp(threat, 1, FeeBands.Count) - 1];
+
+    /// <summary><paramref name="region"/>'s threat floor, one to five skulls; 1 for a region the tunes omit.</summary>
+    public int ThreatFloorOf(CareerRegion region) => Math.Clamp(ThreatFloors.TryGetValue(region, out int floor) ? floor : 1, 1, 5);
 
     /// <summary>The weekly wage of a <paramref name="role"/> at <paramref name="skill"/>, rounded to
     /// the dollar. The captain draws none.</summary>

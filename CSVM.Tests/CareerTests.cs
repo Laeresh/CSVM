@@ -199,7 +199,7 @@ public class CareerTests
         {
             var (min, max) = CareerTunes.Default.FeeBand(c.Threat);
             Assert.InRange(c.Fee, min, max);
-            Assert.InRange(c.Threat, CareerTunes.Default.ThreatFloor, 5);
+            Assert.InRange(c.Threat, CareerTunes.Default.ThreatFloorOf(CareerRegion.Hawaii), 5);
             Assert.True(c.ExpiresOn >= a.Day);
         });
     }
@@ -207,7 +207,8 @@ public class CareerTests
     [Fact]
     public void Board_ThreatFloorHolds()
     {
-        var state = CareerState.New("Hard", Seed, new[] { Warhawk() }, new CareerTunes { ThreatFloor = 4 });
+        var floors = new System.Collections.Generic.Dictionary<CareerRegion, int> { [CareerRegion.Hawaii] = 4 };
+        var state = CareerState.New("Hard", Seed, new[] { Warhawk() }, new CareerTunes { ThreatFloors = floors });
         state.AdvanceDays(30);
         Assert.All(state.Board.Offers, c => Assert.InRange(c.Threat, 4, 5));
     }
@@ -276,12 +277,13 @@ public class CareerTests
     {
         // Only the career's own version: each plane build nests a version of its own.
         string text = CareerStore.Serialize(NewCareer());
-        int at = text.IndexOf("\"version\": 2", System.StringComparison.Ordinal);
+        int at = text.IndexOf("\"version\": 3", System.StringComparison.Ordinal);
         Assert.NotNull(CareerStore.Deserialize(text));
         Assert.Null(CareerStore.Deserialize(text.Remove(at, 12).Insert(at, "\"version\": 99")));
         Assert.Null(CareerStore.Deserialize("[]"));
         Assert.Null(CareerStore.Deserialize("{\"version\": 1}"));
         Assert.Null(CareerStore.Deserialize("{\"version\": 2}"));
+        Assert.Null(CareerStore.Deserialize("{\"version\": 3}"));
     }
 
     [Fact]

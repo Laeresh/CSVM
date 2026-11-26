@@ -198,9 +198,9 @@ public class CareerMarketTests
 
         // A save written before the market: no loose parts, and the week's market rolled from the seed.
         var old = System.Text.Json.Nodes.JsonNode.Parse(CareerStore.Serialize(Market(out _)))!.AsObject();
-        foreach (string owner in new[] { "hold", "shelf" })
+        foreach (var owner in new[] { old["hold"]!, old["ports"]![CareerPorts.Start.Id]!["shelf"]! })
         {
-            var o = old[owner]!.AsObject();
+            var o = owner.AsObject();
             o.Remove("guns");
             o.Remove("engines");
             o.Remove("airframes");

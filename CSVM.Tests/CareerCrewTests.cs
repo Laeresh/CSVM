@@ -131,10 +131,11 @@ public class CareerCrewTests
         Assert.Equal(4, loaded.Shelf.RocketsOf("wep_05"));
         Assert.Equal(6, loaded.Board.NextId);
 
-        // Saving writes version 2, which reads back to the same crew.
-        string v2 = CareerStore.Serialize(loaded);
-        Assert.StartsWith("{\n  \"version\": 2,", v2.Replace("\r\n", "\n", StringComparison.Ordinal), StringComparison.Ordinal);
-        Assert.Equal(v2, CareerStore.Serialize(CareerStore.Deserialize(v2)!));
+        // Saving writes version 3, which reads back to the same crew, moored at the start port.
+        string v3 = CareerStore.Serialize(loaded);
+        Assert.StartsWith("{\n  \"version\": 3,", v3.Replace("\r\n", "\n", StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.Equal(v3, CareerStore.Serialize(CareerStore.Deserialize(v3)!));
+        Assert.Equal(CareerPorts.Start, loaded.Moored);
     }
 
     [Fact]

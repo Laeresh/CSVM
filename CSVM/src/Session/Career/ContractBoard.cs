@@ -21,8 +21,8 @@ public enum EmployerKind
 }
 
 /// <summary>One offer on the board. The mission generator builds the sortie from
-/// <see cref="Seed"/>, so a contract always flies the same mission. <see cref="ExpiresOn"/> is
-/// the last day it can still be accepted.</summary>
+/// <see cref="Seed"/>, so a contract always flies the same mission. The last day it can still be
+/// accepted is <see cref="ExpiresOn"/>. It flies its port's world, <see cref="Chapter"/>.</summary>
 public sealed record Contract(
     int Id,
     JobType Job,
@@ -31,20 +31,28 @@ public sealed record Contract(
     int Fee,
     int OfferedOn,
     int ExpiresOn,
-    ulong Seed);
+    ulong Seed,
+    string Chapter = CareerPorts.StartWorld);
 
 /// <summary>
-/// The port's contract board. Each day expired offers drop and empty slots refill, up to the
-/// board size, with offers rolled from the career's seed and the day. The threat floor is the
-/// lowest rating the region offers, and lower ratings are offered more often than high ones.
+/// One port's contract board. Each day expired offers drop and empty slots refill to the board
+/// size, rolled from the port's seed and the day. Every offer flies the port's world. The region's
+/// threat floor is the lowest rating offered, and lower ratings come more often than high ones.
 /// </summary>
 public sealed class ContractBoard
 {
     private readonly List<Contract> _offers = new();
+    private readonly Port _port;
+
+    /// <summary>The board of <paramref name="port"/>, the start port's when null.</summary>
+    public ContractBoard(Port? port = null)
+    {
+        _port = port ?? CareerPorts.Start;
+    }
 
     public IReadOnlyList<Contract> Offers => _offers;
 
-    /// <summary>The next id a new offer takes. Saved, so ids never repeat within a career.</summary>
+    /// <summary>The next id a new offer takes. Saved, so ids never repeat on one port's board.</summary>
     public int NextId { get; private set; } = 1;
 
     /// <summary>The first offer of a fresh board seeded with <paramref name="seed"/> on day 1, the
@@ -93,13 +101,13 @@ public sealed class ContractBoard
     private Contract Roll(ulong careerSeed, int day, CareerTunes tunes)
     {
         var dice = CareerDice.For(careerSeed, "board", NextId);
-        int floor = Math.Clamp(tunes.ThreatFloor, 1, 5);
+        int floor = tunes.ThreatFloorOf(_port.Region);
         int threat = Math.Min(dice.Range(0, floor, 5), dice.Range(1, floor, 5));
         var (min, max) = tunes.FeeBand(threat);
         int fee = dice.Range(2, min / 100, max / 100) * 100;
         var job = (JobType)dice.Range(3, 0, Enum.GetValues<JobType>().Length - 1);
         var employer = (EmployerKind)dice.Range(4, 0, Enum.GetValues<EmployerKind>().Length - 1);
         int expires = day + dice.Range(5, tunes.MinExpiryDays, tunes.MaxExpiryDays);
-        return new Contract(NextId++, job, employer, threat, fee, day, expires, dice.Next(6));
+        return new Contract(NextId++, job, employer, threat, fee, day, expires, dice.Next(6), _port.World);
     }
 }

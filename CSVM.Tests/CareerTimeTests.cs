@@ -249,9 +249,9 @@ public class CareerTimeTests
         Assert.Equal(state.Shop, loaded.Shop);
         Assert.Equal(state.Planes[1].YardDays, loaded.Planes[1].YardDays);
 
-        // A version 2 save from before the work fields: the job is a repair with no refit, no yard days.
+        // A save from before the work fields: the job is a repair with no refit, no yard days.
         var json = JsonNode.Parse(text)!.AsObject();
-        Assert.Equal(2, (int)json["version"]!);
+        Assert.Equal(CareerStore.Version, (int)json["version"]!);
         json["shop"] = JsonNode.Parse("[{\"plane\": \"Rusty\", \"worked\": 2}]");
         json["planes"]![1]!.AsObject().Remove("yardDays");
         var old = CareerStore.Deserialize(json.ToJsonString())!;

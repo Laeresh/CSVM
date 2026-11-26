@@ -1,0 +1,188 @@
+using System.IO;
+using System.Linq;
+using System.Text.Json.Nodes;
+using CSVM.Flight.Hangar;
+using CSVM.Session.Career;
+using Xunit;
+
+namespace CSVM.Tests;
+
+/// <summary>The eight ports, one per world. Each remembers its own board, shelf and recruits while the
+/// gang is elsewhere, and its board flies its world above its region's floor. Version 3 saves every
+/// port; a version 2 save moors at Hawaii with its one port's stock.</summary>
+public class CareerPortsTests
+{
+    private const ulong Seed = 0xC5_2026;
+
+    private static CareerNations Shipped => CareerNations.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_nations.json"));
+
+    [Fact]
+    public void TheTable_HasOnePortPerWorld_AndShipyardsAtHollywoodSkyHavenAndManhattan()
+    {
+        Assert.Equal(new[] { "C3", "C1", "C1B", "C1C", "C2", "C2B", "C4", "C5" }, CareerPorts.All.Select(p => p.World));
+        Assert.Equal(CareerPorts.All.Count, CareerPorts.All.Select(p => p.Id).Distinct().Count());
+        Assert.Equal(new[] { "C2", "C4", "C5" }, CareerPorts.All.Where(p => p.Shipyard).Select(p => p.World));
+        Assert.Equal(CareerPorts.StartWorld, CareerPorts.Start.World);
+    }
+
+    [Theory]
+    [InlineData("kapuai", "Kingdom of Hawaii")] // at sea, named explicitly
+    [InlineData("neah-bay", "Pacifica")]
+    [InlineData("la-push", "Pacifica")] // just off the simplified coast, named explicitly
+    [InlineData("astoria", "Pacifica")]
+    [InlineData("hollywood", "Nation of Hollywood")]
+    [InlineData("catalina", "Nation of Hollywood")] // an island off the polygon, named explicitly
+    [InlineData("sky-haven", "Colorado Free State")]
+    [InlineData("manhattan", "Empire State")]
+    public void EachPort_LiesInItsNation(string id, string nation)
+    {
+        Assert.Equal(nation, CareerPorts.Of(id)!.NationIn(Shipped));
+    }
+
+    [Fact]
+    public void ANewCareer_StartsInHawaii_ItsStockRolledOnTheCareersOwnSeed()
+    {
+        var state = Gang();
+        Assert.Equal(CareerPorts.Start, state.Moored);
+
+        var shelf = new PortShelf();
+        shelf.Restock(Seed, 0, state.Tunes);
+        var board = new ContractBoard();
+        board.Refresh(Seed, 0, state.Tunes);
+        Assert.Equal(shelf.SpecialistStock, state.Shelf.SpecialistStock);
+        Assert.Equal(shelf.Airframes, state.Shelf.Airframes);
+        Assert.Equal(board.Offers, state.Board.Offers);
+
+        // Every other port rolls on a seed of its own.
+        Assert.Equal(CareerPorts.All.Count, state.Ports.Select(p => p.Board.Offers[0].Seed).Distinct().Count());
+    }
+
+    [Fact]
+    public void EveryBoard_OffersItsOwnWorld_FromItsRegionsFloor()
+    {
+        var state = Gang();
+        state.AdvanceDays(40);
+
+        Assert.Equal(new[] { 1, 1, 1, 1, 2, 2, 2, 3 }, state.Ports.Select(p => state.Tunes.ThreatFloorOf(p.Port.Region)));
+        foreach (var port in state.Ports)
+        {
+            int floor = state.Tunes.ThreatFloorOf(port.Port.Region);
+            Assert.Equal(state.Tunes.BoardSize, port.Board.Offers.Count);
+            Assert.All(port.Board.Offers, c =>
+            {
+                Assert.Equal(port.Port.World, c.Chapter);
+                Assert.InRange(c.Threat, floor, 5);
+            });
+        }
+
+        Assert.True(state.MoorAt("manhattan"));
+        Assert.Equal("C5", state.Accept(state.Board.Offers[0].Id)!.Chapter);
+        Assert.False(state.MoorAt("atlantis"));
+        Assert.Equal("manhattan", state.Moored.Id);
+    }
+
+    [Fact]
+    public void APortsBoughtOutStock_StaysBoughtUntilItsRestock_WhileTheGangIsElsewhere()
+    {
+        var state = Gang(cash: 1_000_000);
+        var hawaii = state.Shelf.Airframes.ToList();
+        Assert.True(state.MoorAt("hollywood"));
+        var (airframe, count) = state.Shelf.Airframes.First();
+        for (int i = 0; i < count; i++)
+        {
+            Assert.NotNull(state.BuyAirframe(airframe, "Bought"));
+        }
+
+        Assert.NotNull(state.Hire(state.Recruits.Candidates[0]));
+        int candidates = state.Recruits.Candidates.Count;
+        Assert.Equal(hawaii, state.PortAt(CareerPorts.Start.Id)!.Shelf.Airframes);
+
+        // A day short of payday, moored in Hawaii, through a save: Hollywood is still bought out.
+        Assert.True(state.MoorAt(CareerPorts.Start.Id));
+        state.AdvanceDays(CareerTunes.DaysPerWeek - 1);
+        state = CareerStore.Deserialize(CareerStore.Serialize(state))!;
+        var hollywood = state.PortAt("hollywood")!;
+        Assert.Equal(0, hollywood.Shelf.AirframesOf(airframe));
+        Assert.Equal(candidates, hollywood.Recruits.Candidates.Count);
+
+        state.AdvanceDays(1);
+
+        var restocked = new PortShelf();
+        restocked.Restock(hollywood.Seed, state.Week, state.Tunes);
+        Assert.Equal(restocked.Airframes, hollywood.Shelf.Airframes);
+        Assert.Equal(state.Tunes.RecruitPoolSize, hollywood.Recruits.Candidates.Count);
+    }
+
+    [Fact]
+    public void AVersionThreeSave_RoundTripsEveryPortAndTheMooring()
+    {
+        var state = Gang(cash: 1_000_000);
+        Assert.True(state.MoorAt("sky-haven"));
+        Assert.True(state.BuyRounds(state.Shelf.SpecialistStock.First().Key, 1));
+        Assert.NotNull(state.Hire(state.Recruits.Candidates[0]));
+        state.Accept(state.Board.Offers[1].Id);
+        state.AdvanceDays(9);
+        string text = CareerStore.Serialize(state);
+
+        var loaded = CareerStore.Deserialize(text)!;
+
+        Assert.Equal(text, CareerStore.Serialize(loaded));
+        Assert.Equal("sky-haven", loaded.Moored.Id);
+        Assert.Equal("C4", loaded.ActiveContract!.Chapter);
+        Assert.Equal(3, (int)JsonNode.Parse(text)!["version"]!);
+        Assert.Null(CareerStore.Deserialize(text.Replace("\"port\": \"sky-haven\"", "\"port\": \"atlantis\"", System.StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void AVersionTwoSave_MoorsAtHawaii_WithItsBoardShelfAndPool()
+    {
+        var state = Gang(cash: 1_000_000);
+        state.AdvanceDays(3);
+        Assert.True(state.BuyRounds(state.Shelf.SpecialistStock.First().Key, 1));
+        Assert.NotNull(state.Hire(state.Recruits.Candidates[1]));
+        state.Accept(state.Board.Offers[0].Id);
+
+        // The version 2 shape: one port's shelf, recruits and board at the root, contracts without a world.
+        var json = JsonNode.Parse(CareerStore.Serialize(state))!.AsObject();
+        var start = json["ports"]![CareerPorts.Start.Id]!.AsObject();
+        foreach (string key in new[] { "shelf", "recruits", "board" })
+        {
+            json[key] = start[key]!.DeepClone();
+        }
+
+        json.Remove("ports");
+        json.Remove("port");
+        json["version"] = 2;
+        foreach (var offer in json["board"]!["offers"]!.AsArray())
+        {
+            offer!.AsObject().Remove("chapter");
+        }
+
+        json["activeContract"]!.AsObject().Remove("chapter");
+
+        var loaded = CareerStore.Deserialize(json.ToJsonString())!;
+
+        Assert.Equal(CareerPorts.Start, loaded.Moored);
+        Assert.Equal(state.Board.Offers, loaded.Board.Offers);
+        Assert.Equal(state.Board.NextId, loaded.Board.NextId);
+        Assert.Equal(state.Shelf.SpecialistStock, loaded.Shelf.SpecialistStock);
+        Assert.Equal(state.Shelf.Airframes, loaded.Shelf.Airframes);
+        Assert.Equal(state.Recruits.HiredSlots, loaded.Recruits.HiredSlots);
+        Assert.Equal(state.ActiveContract, loaded.ActiveContract);
+        Assert.All(loaded.Board.Offers, c => Assert.Equal(CareerPorts.StartWorld, c.Chapter));
+
+        // The other ports roll this week's stock and a full board on their own worlds.
+        Assert.Equal(state.PortAt("manhattan")!.Shelf.Airframes, loaded.PortAt("manhattan")!.Shelf.Airframes);
+        Assert.All(loaded.Ports.Skip(1), p => Assert.Equal(loaded.Tunes.BoardSize, p.Board.Offers.Count));
+        Assert.All(loaded.Ports.Skip(1), p => Assert.All(p.Board.Offers, c => Assert.Equal(p.Port.World, c.Chapter)));
+    }
+
+    private static CareerState Gang(int cash = 6000)
+    {
+        var warhawk = new CustomPlaneDef { Name = "Rusty", Airframe = 10, Engine = 1, ArmourNose = 4, ArmourTail = 3, ArmourLeftWing = 4, ArmourRightWing = 4 };
+        warhawk.Guns[0] = new GunChoice(2, false);
+        var brigand = new CustomPlaneDef { Name = "Old Faithful", Airframe = 4, Engine = 0, ArmourNose = 2, ArmourTail = 2 };
+        brigand.Guns[0] = new GunChoice(3, false);
+        return CareerState.New("Port Gang", Seed, new[] { warhawk, brigand }, new CareerTunes { StartingCash = cash });
+    }
+}

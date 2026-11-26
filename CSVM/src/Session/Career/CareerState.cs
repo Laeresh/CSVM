@@ -27,7 +27,7 @@ public readonly record struct CareerEvent(CareerEventKind Kind, int Days, string
 
 /// <summary>
 /// One career's whole state, engine-free: the calendar, the ledger, the gang's planes, the hold,
-/// the port's shelf, recruits and board, and the contract taken. Every operation that passes time goes
+/// the ports and the contract taken. Each port keeps its shelf, recruits and board. Every operation that passes time goes
 /// through <see cref="AdvanceDays"/>, so paydays, restocks and board refreshes cannot be skipped.
 /// Nothing in flight reads this; a sortie gets a mission spec and hands back a result.
 /// </summary>
@@ -37,12 +37,16 @@ public sealed class CareerState
     private readonly List<CrewMember> _crew = new();
     private readonly List<ShopJob> _shop = new();
     private readonly List<SalvageItem> _salvage = new();
+    private readonly List<PortState> _ports;
+    private PortState _moored;
 
     private CareerState(string name, ulong seed, Ledger ledger)
     {
         Name = name;
         Seed = seed;
         Ledger = ledger;
+        _ports = CareerPorts.All.Select(p => new PortState(p, seed)).ToList();
+        _moored = _ports[0];
     }
 
     public string Name { get; }
@@ -73,12 +77,20 @@ public sealed class CareerState
 
     public Hold Hold { get; } = new();
 
-    public PortShelf Shelf { get; } = new();
+    /// <summary>The port the zeppelin is moored at; a new career starts at <see cref="CareerPorts.Start"/>.</summary>
+    public Port Moored => _moored.Port;
 
-    /// <summary>This week's candidates for hire.</summary>
-    public RecruitPool Recruits { get; } = new();
+    /// <summary>Every port's remembered shelf, pool and board, in <see cref="CareerPorts.All"/>'s order.</summary>
+    public IReadOnlyList<PortState> Ports => _ports;
 
-    public ContractBoard Board { get; } = new();
+    /// <summary>The moored port's shelf.</summary>
+    public PortShelf Shelf => _moored.Shelf;
+
+    /// <summary>This week's candidates for hire at the moored port.</summary>
+    public RecruitPool Recruits => _moored.Recruits;
+
+    /// <summary>The moored port's board.</summary>
+    public ContractBoard Board => _moored.Board;
 
     /// <summary>The contract accepted and not yet flown, or null.</summary>
     public Contract? ActiveContract { get; private set; }
@@ -139,9 +151,13 @@ public sealed class CareerState
         }
 
         state.EnlistStartingCrew();
-        state.Shelf.Restock(seed, 0, tunes);
-        state.Recruits.Restock(seed, 0, tunes);
-        state.Board.Refresh(seed, 0, tunes);
+        foreach (var port in state._ports)
+        {
+            port.Shelf.Restock(port.Seed, 0, tunes);
+            port.Recruits.Restock(port.Seed, 0, tunes);
+            port.Board.Refresh(port.Seed, 0, tunes);
+        }
+
         return state;
     }
 
@@ -178,15 +194,19 @@ public sealed class CareerState
         return def;
     }
 
-    /// <summary>Passes <paramref name="days"/> days. Each day refreshes the board, brings each hurt
-    /// member and each plane in the yard a day nearer done, and works the mechanic's queue. Each payday
-    /// charges wages, upkeep and the debt, then restocks the shelf and the recruit pool.</summary>
+    /// <summary>Passes <paramref name="days"/> days. Each day refreshes every port's board, brings each
+    /// hurt member and each plane in the yard a day nearer done, and works the mechanic's queue. Each
+    /// payday charges wages, upkeep and the debt, then restocks every port's shelf and recruit pool.</summary>
     public void AdvanceDays(int days)
     {
         for (int i = 0; i < days; i++)
         {
             Day++;
-            Board.Refresh(Seed, Day, Tunes);
+            foreach (var port in _ports)
+            {
+                port.Board.Refresh(port.Seed, Day, Tunes);
+            }
+
             foreach (var member in _crew.Where(c => c.InjuryDaysLeft > 0))
             {
                 if (--member.InjuryDaysLeft == 0)
@@ -432,7 +452,10 @@ public sealed class CareerState
         return next;
     }
 
-    /// <summary>Takes offer <paramref name="id"/> off the board as the active contract. Refused
+    /// <summary>The remembered state of the port with <paramref name="portId"/>, or null.</summary>
+    public PortState? PortAt(string portId) => _ports.Find(p => p.Port.Id == portId);
+
+    /// <summary>Takes offer <paramref name="id"/> off the moored board as the active contract. Refused
     /// while another contract is active.</summary>
     public Contract? Accept(int id)
     {
@@ -1020,8 +1043,25 @@ public sealed class CareerState
     {
         var state = new CareerState(name, seed, ledger) { Day = day, ActiveContract = active };
         state._planes.AddRange(planes);
-        state.Recruits.Restock(seed, state.Week, state.Tunes);
+        foreach (var port in state._ports)
+        {
+            port.Recruits.Restock(port.Seed, state.Week, state.Tunes);
+        }
+
         return state;
+    }
+
+    /// <summary>Moors the zeppelin at <paramref name="portId"/> at once, the calendar unmoved: the
+    /// store's and travel's seam. False for an unknown port.</summary>
+    internal bool MoorAt(string portId)
+    {
+        if (PortAt(portId) is not { } port)
+        {
+            return false;
+        }
+
+        _moored = port;
+        return true;
     }
 
     /// <summary>Restores a saved crew and its last pairing exactly; the store's seam.</summary>
@@ -1265,8 +1305,11 @@ public sealed class CareerState
         Ledger.Charge(Day, LedgerCategory.Wages, WageBill);
         Ledger.Charge(Day, LedgerCategory.Upkeep, Tunes.WeeklyUpkeep);
         Ledger.ServiceDebt(Day, Tunes);
-        Shelf.Restock(Seed, Week, Tunes);
-        Recruits.Restock(Seed, Week, Tunes);
+        foreach (var port in _ports)
+        {
+            port.Shelf.Restock(port.Seed, Week, Tunes);
+            port.Recruits.Restock(port.Seed, Week, Tunes);
+        }
     }
 
     // The best fit quartermaster's skill, 0 without one, when the catalogue prices stand (decision 25).

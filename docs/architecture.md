@@ -964,7 +964,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 
 **`Session.Career`**, the career mode's state, engine-free: money, time, planes, crew, stock and contracts.
 
-- `src/Session/Career/CareerState.cs`, one career's whole state, the crew included, and its operations: paydays, restocks, board refreshes, repairs, accepting a contract, hiring and firing.
+- `src/Session/Career/CareerState.cs`, one career's whole state, the crew and every port included, and its operations: paydays, restocks, board refreshes, repairs, accepting a contract, hiring and firing.
 - `src/Session/Career/CareerStore.cs`, JSON persistence for careers under `user://Careers/`, one file each with the previous save kept as a backup.
 - `src/Session/Career/CareerTunes.cs`, every economy number the career uses, each a tune, in one class.
 - `src/Session/Career/CrewMember.cs`, one crew member: the captain, a pilot with four skills, experience, traits and injury, or ground crew with one skill; each with a weekly wage.
@@ -972,9 +972,10 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/Ledger.cs`, cash, debt and every entry that moved them; a bill cash cannot cover becomes debt.
 - `src/Session/Career/PlaneInstance.cs`, one owned plane: its hangar build, the armour each zone has lost, damaged parts, its kept rockets and the repair quote.
 - `src/Session/Career/Hold.cs`, the zeppelin's hold: gun rounds per calibre and kind, rockets per weapon id.
-- `src/Session/Career/PortShelf.cs`, the port's ammunition shelf: weekly-rolled specialist rounds and rockets.
-- `src/Session/Career/RecruitPool.cs`, the port's weekly recruit pool: seeded pilots and ground crew at their asking wage, hired for nothing.
-- `src/Session/Career/ContractBoard.cs`, the port's contract board: daily refill of seeded patrol and strike offers within the threat floor.
+- `src/Session/Career/CareerPorts.cs`, the eight ports, one per world, with their regions and positions, and `PortState`, what a career keeps of each: shelf, recruits and board.
+- `src/Session/Career/PortShelf.cs`, one port's ammunition shelf: weekly-rolled specialist rounds and rockets.
+- `src/Session/Career/RecruitPool.cs`, one port's weekly recruit pool: seeded pilots and ground crew at their asking wage, hired for nothing.
+- `src/Session/Career/ContractBoard.cs`, one port's contract board: daily refill of seeded patrol and strike offers on the port's world within its region's threat floor.
 - `src/Session/Career/SiteCatalogue.cs`, the places on one chapter a generated sortie can use: fixed patrol nets, ground candidates, mission starts, zeppelin starts.
 - `src/Session/Career/MissionSpec.cs`, a generated sortie as plain data: the flight's start, wingman seats, enemies by wave, ground targets, objectives, the reserve trigger.
 - `src/Session/Career/MissionGenerator.cs`, a contract and a site catalogue into a `MissionSpec`: patrol and strike templates, enemies bought against a threat budget.

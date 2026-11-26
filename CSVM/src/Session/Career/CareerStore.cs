@@ -18,9 +18,11 @@ namespace CSVM.Session.Career;
 /// </summary>
 public sealed class CareerStore
 {
-    /// <summary>The schema version written. Version 1, which had no crew, still reads and gains the
-    /// starting crew; any other version is treated as unreadable.</summary>
-    public const int Version = 2;
+    /// <summary>The schema version written, which keeps every port. Version 2 had one port and reads
+    /// moored at the start port. Version 1, crewless, also gains the starting crew. Any other is unreadable.</summary>
+    public const int Version = 3;
+
+    private const int OnePortVersion = 2;
 
     private const int CrewlessVersion = 1;
 
@@ -93,40 +95,15 @@ public sealed class CareerStore
             WriteGuns(w, state.Hold.Guns);
             WriteEngines(w, state.Hold.Engines);
             w.WriteEndObject();
-            w.WriteStartObject("shelf");
-            WriteRounds(w, state.Shelf.SpecialistStock);
-            WriteRockets(w, state.Shelf.RocketStock);
-            w.WriteStartArray("airframes");
-            foreach (var (airframe, n) in state.Shelf.Airframes)
+            w.WriteString("port", state.Moored.Id);
+            w.WriteStartObject("ports");
+            foreach (var port in state.Ports)
             {
-                w.WriteStartObject();
-                w.WriteNumber("airframe", airframe);
-                w.WriteNumber("count", n);
+                w.WriteStartObject(port.Port.Id);
+                WritePort(w, port);
                 w.WriteEndObject();
             }
 
-            w.WriteEndArray();
-            WriteGuns(w, state.Shelf.Guns.Select(p => KeyValuePair.Create(new GunStock(p.Key), p.Value)));
-            WriteEngines(w, state.Shelf.Engines);
-            w.WriteEndObject();
-            w.WriteStartObject("recruits");
-            w.WriteStartArray("hired");
-            foreach (int slot in state.Recruits.HiredSlots)
-            {
-                w.WriteNumberValue(slot);
-            }
-
-            w.WriteEndArray();
-            w.WriteEndObject();
-            w.WriteStartObject("board");
-            w.WriteNumber("nextId", state.Board.NextId);
-            w.WriteStartArray("offers");
-            foreach (var offer in state.Board.Offers)
-            {
-                WriteContract(w, offer);
-            }
-
-            w.WriteEndArray();
             w.WriteEndObject();
             if (state.ActiveContract is { } active)
             {
@@ -154,7 +131,7 @@ public sealed class CareerStore
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
             int version = root.ValueKind == JsonValueKind.Object ? root.GetProperty("version").GetInt32() : -1;
-            if (version != Version && version != CrewlessVersion)
+            if (version != Version && version != OnePortVersion && version != CrewlessVersion)
             {
                 return null;
             }
@@ -220,31 +197,28 @@ public sealed class CareerStore
                 state.Hold.AddEngines(engine, n);
             }
 
-            var shelf = root.GetProperty("shelf");
-            state.Shelf.Restore(ReadRounds(shelf), ReadRockets(shelf));
-            if (shelf.TryGetProperty("airframes", out var airframes))
+            // A version 2 file holds one port's stock at its root, which becomes the start port's
+            // (decision 8). A port the file lacks rolls this week's stock and today's board.
+            var ports = version == Version ? root.GetProperty("ports") : default;
+            JsonElement? Saved(Port p) =>
+                version != Version ? (p == CareerPorts.Start ? root : null) : ports.TryGetProperty(p.Id, out var e) ? e : null;
+            foreach (var port in state.Ports)
             {
-                state.Shelf.RestoreMarket(
-                    airframes.EnumerateArray().Select(a => KeyValuePair.Create(a.GetProperty("airframe").GetInt32(), a.GetProperty("count").GetInt32())).ToList(),
-                    ReadGuns(shelf).Select(p => KeyValuePair.Create(p.Key.Calibre, p.Value)).ToList(),
-                    ReadEngines(shelf));
-            }
-            else
-            {
-                // A save from before the market rolls this week's market as the payday did.
-                state.Shelf.RestockMarket(state.Seed, state.Week, state.Tunes);
-            }
-
-            // The pool rerolls from the seed and the saved day's week; only its hired slots are saved.
-            if (root.TryGetProperty("recruits", out var recruits))
-            {
-                state.Recruits.RestoreHired(recruits.GetProperty("hired").EnumerateArray().Select(s => s.GetInt32()));
+                if (Saved(port.Port) is { } saved)
+                {
+                    ReadPort(saved, state, port);
+                }
+                else
+                {
+                    port.Shelf.Restock(port.Seed, state.Week, state.Tunes);
+                    port.Board.Refresh(port.Seed, state.Day, state.Tunes);
+                }
             }
 
-            var board = root.GetProperty("board");
-            state.Board.Restore(
-                board.GetProperty("nextId").GetInt32(),
-                board.GetProperty("offers").EnumerateArray().Select(ReadContract).ToList());
+            if (version == Version && !state.MoorAt(root.GetProperty("port").GetString() ?? string.Empty))
+            {
+                return null;
+            }
 
             // An unpicked salvage pool is optional: a file without one has none.
             if (root.TryGetProperty("salvage", out var salvage))
@@ -638,6 +612,75 @@ public sealed class CareerStore
             s.GetProperty("rockets").GetInt32());
     }
 
+    // One port's shelf, hired recruit slots and board, the shape a version 2 file kept at its root.
+    private static void WritePort(Utf8JsonWriter w, PortState port)
+    {
+        w.WriteStartObject("shelf");
+        WriteRounds(w, port.Shelf.SpecialistStock);
+        WriteRockets(w, port.Shelf.RocketStock);
+        w.WriteStartArray("airframes");
+        foreach (var (airframe, n) in port.Shelf.Airframes)
+        {
+            w.WriteStartObject();
+            w.WriteNumber("airframe", airframe);
+            w.WriteNumber("count", n);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+        WriteGuns(w, port.Shelf.Guns.Select(p => KeyValuePair.Create(new GunStock(p.Key), p.Value)));
+        WriteEngines(w, port.Shelf.Engines);
+        w.WriteEndObject();
+        w.WriteStartObject("recruits");
+        w.WriteStartArray("hired");
+        foreach (int slot in port.Recruits.HiredSlots)
+        {
+            w.WriteNumberValue(slot);
+        }
+
+        w.WriteEndArray();
+        w.WriteEndObject();
+        w.WriteStartObject("board");
+        w.WriteNumber("nextId", port.Board.NextId);
+        w.WriteStartArray("offers");
+        foreach (var offer in port.Board.Offers)
+        {
+            WriteContract(w, offer);
+        }
+
+        w.WriteEndArray();
+        w.WriteEndObject();
+    }
+
+    private static void ReadPort(JsonElement owner, CareerState state, PortState port)
+    {
+        var shelf = owner.GetProperty("shelf");
+        port.Shelf.Restore(ReadRounds(shelf), ReadRockets(shelf));
+        if (shelf.TryGetProperty("airframes", out var airframes))
+        {
+            port.Shelf.RestoreMarket(
+                airframes.EnumerateArray().Select(a => KeyValuePair.Create(a.GetProperty("airframe").GetInt32(), a.GetProperty("count").GetInt32())).ToList(),
+                ReadGuns(shelf).Select(p => KeyValuePair.Create(p.Key.Calibre, p.Value)).ToList(),
+                ReadEngines(shelf));
+        }
+        else
+        {
+            // A save from before the market rolls this week's market as the payday did.
+            port.Shelf.RestockMarket(port.Seed, state.Week, state.Tunes);
+        }
+
+        // The pool rerolls from the seed and the saved day's week; only its hired slots are saved.
+        if (owner.TryGetProperty("recruits", out var recruits))
+        {
+            port.Recruits.RestoreHired(recruits.GetProperty("hired").EnumerateArray().Select(s => s.GetInt32()));
+        }
+
+        var board = owner.GetProperty("board");
+        port.Board.Restore(
+            board.GetProperty("nextId").GetInt32(),
+            board.GetProperty("offers").EnumerateArray().Select(ReadContract).ToList());
+    }
+
     private static void WriteContract(Utf8JsonWriter w, Contract c)
     {
         w.WriteStartObject();
@@ -649,9 +692,11 @@ public sealed class CareerStore
         w.WriteNumber("offeredOn", c.OfferedOn);
         w.WriteNumber("expiresOn", c.ExpiresOn);
         w.WriteNumber("seed", c.Seed);
+        w.WriteString("chapter", c.Chapter);
         w.WriteEndObject();
     }
 
+    // The chapter is optional: a version 2 contract flies Hawaii's world, the only one it had.
     private static Contract ReadContract(JsonElement c) => new(
         c.GetProperty("id").GetInt32(),
         Enum.Parse<JobType>(c.GetProperty("job").GetString() ?? string.Empty),
@@ -660,5 +705,6 @@ public sealed class CareerStore
         c.GetProperty("fee").GetInt32(),
         c.GetProperty("offeredOn").GetInt32(),
         c.GetProperty("expiresOn").GetInt32(),
-        c.GetProperty("seed").GetUInt64());
+        c.GetProperty("seed").GetUInt64(),
+        c.TryGetProperty("chapter", out var chapter) ? chapter.GetString() ?? CareerPorts.StartWorld : CareerPorts.StartWorld);
 }

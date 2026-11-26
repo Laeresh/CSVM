@@ -172,10 +172,10 @@ From this session's code survey (paths under `CSVM/src/`, not re-read before wri
   |---|---|---|---|---|
   | C3 | Hawaii | Kapuai Islands | 12.95 N, 160.43 W | no |
   | C1 | Northwest | Neah Bay | 48.37 N, 124.62 W | no |
-  | C1B | Northwest | <TODO: the place C1B's world shows, and its position> | | no |
-  | C1C | Northwest | <TODO: as C1B> | | no |
+  | C1B | Northwest | La Push (TUNE, see A1) | 47.91 N, 124.64 W | no |
+  | C1C | Northwest | Astoria (TUNE, see A1) | 46.19 N, 123.83 W | no |
   | C2 | Hollywood | Hollywood | 34.14 N, 118.26 W | yes |
-  | C2B | Hollywood | <TODO: Mojave Desert (35.0 N, 117.0 W) if C2B is CM14-15's world> | | no |
+  | C2B | Hollywood | Catalina (TUNE, see A1) | 33.34 N, 118.33 W | no |
   | C4 | Colorado | Sky Haven | 37.84 N, 107.91 W | yes |
   | C5 | Manhattan | Manhattan | 40.77 N, 74.01 W | yes |
 
@@ -205,7 +205,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave A, the map and the zeppelin (engine-free)
 
-1. ☐ Ports and regions: eight ports, each with its own board, shelf and recruits; save version 3
+1. ☑ Ports and regions: eight ports, each with its own board, shelf and recruits; save version 3
 2. ☑ The nation polygons from the KMZ, and a port's nation
 3. ☐ Travel: days, fuel, the moored rule, the ambush roll, the mechanic on the way
 4. ☐ The zeppelin's six modules, shipyard upgrades, upkeep, the caps and the gas cells
@@ -248,7 +248,63 @@ refusal text, C21 and C22. <TODO: the per-item file ownership once the Approache
 
 # Wave A, the map and the zeppelin
 
-## A1 ☐ Ports and regions: eight ports, each with its own board, shelf and recruits; save version 3
+## A1 ☑ Ports and regions: eight ports, each with its own board, shelf and recruits; save version 3
+
+**Landed.** `CareerPorts.cs` (`Session.Career`) holds the `CareerRegion` enum, the `Port` record
+(id, name, world, region, lat/long, shipyard, an optional explicit nation; `NationIn` reads the
+explicit one or `CareerNations.NationAt`) and the eight-port table, Kapuai first, with shipyards at
+Hollywood, Sky Haven and Manhattan. `PortState` is what a career keeps of one port: its
+`PortShelf`, `RecruitPool` and `ContractBoard`, all drawn on the port's own seed. `CareerState`
+holds one `PortState` per port and the moored one; `Shelf`, `Recruits` and `Board` answer the
+moored port's, so the pages and every other caller are unchanged, and `Ports`, `PortAt(id)` and
+`Moored` sit beside them. The internal `MoorAt(id)` is the seam A3's travel uses. `AdvanceDays`
+refreshes every board daily and each payday restocks every shelf and pool. `CareerTunes.ThreatFloor`
+is replaced by `ThreatFloors` per region (Hawaii 1, Northwest 1, Hollywood 2, Colorado 2,
+Manhattan 3) and `ThreatFloorOf(region)`. `Contract` gains a last positional member,
+`string Chapter = CareerPorts.StartWorld` ("C3"), which a port's board stamps with its world;
+`CareerStore` writes it as `chapter` and reads a contract without one as `C3`. `CareerStore` writes
+version 3: `port` (the moored id) and `ports`, keyed by id, each with the version 2 shape's
+`shelf`, `recruits` and `board`. A version 2 (or 1) file's root `shelf`, `recruits` and `board`
+become Kapuai's and it moors there; every port a file lacks rolls the week's shelf and the day's
+board. An unknown moored id reads as nothing. Board offer ids are unique per port, not per career.
+
+Calls made while the user was away, **provisional, user to confirm**:
+1. The port table is a static C# table in `CareerPorts.cs`, not a JSON data file.
+2. Every port's board refreshes daily in `AdvanceDays` with the code it always had, each on its
+   own seed stream; there is no roll on arrival.
+3. Hawaii's seed stream is the career's seed unchanged, so a migrated version 2 career and the
+   phase 1 and 2 tests keep their rolls; every other port's seed is
+   `CareerDice.For(seed, "port-" + id).Next(0)`.
+4. `CareerState`'s `Board`, `Shelf` and `Recruits` answer the moored port's; per-port access sits
+   beside them.
+5. The C1B, C1C and C2B ports, each **TUNE**:
+   - **C1B, La Push (47.91 N, 124.64 W).** `docs/formats/spawns.md` names C1B "a coast of natural
+     arches and sea caves" (Rock Archway, Mermaid's, Bootlegger's, Pirate's and Hobo's Tunnel); the
+     course editor calls it "NW Lighthouse"; Instant Action's row is "the ocean"; its golden is
+     `c1b-night-sea`. Its one campaign mission, CM08 (`C1B/M03`, The Petrol Plot), raids the Soviet
+     tanker *Oktober* carrying fuel to Pacifica, guarded by the *Vostok* (langui newspapers 40156
+     and 40132, by their story; C1B/M03's nets are `Vostok1` and `Klondike1`). The design's Legends table puts CM07 to CM10 at Neah Bay, which is C1's port. Nothing
+     names a town, so the port is La Push, the arch-and-sea-stack coast about 50 km south of Neah
+     Bay. The simplified Pacifica polygon leaves it at sea, so it names Pacifica explicitly.
+   - **C1C, Astoria (46.19 N, 123.83 W).** C1C is "Above the Clouds" in the menus, rain, a cloud
+     deck and heavy fog (golden `c1c-rain`), and Instant Action does not offer it. Its one mission,
+     CM06 (`C1C/M01`, The Red Menace), sits in the design's Legends table "off the Pacifica coast, at
+     sea (a placement off the Columbia mouth)", 46.2 N, 124.6 W, the user's position. Astoria is the
+     port town at that river mouth, inside Pacifica's polygon. A langui newspaper (40033), by its
+     story CM06's, instead puts the *Worker's Voyage* raid over Puget Sound near Boeing Field, so
+     Seattle is the alternative.
+   - **C2B, Catalina (33.34 N, 118.33 W).** The plan's proposed Mojave does not fit: C2B is "The
+     Clouds" in the menus, its perf scenario `c2b-water` is "open water plus rain", and its one
+     mission, CM14 (`C2B/M04`, Clash of Dreadnaughts), is the *Gemini* fight "high over the Pacific"
+     (langui newspaper 40066). The design's Legends table puts CM14 to CM15 in the Mojave Desert,
+     the user's position, which CM15 (`C2/M05`) may still suit. Catalina is the island port off
+     Hollywood's coast; it lies off the polygon, so it names the Nation of Hollywood explicitly.
+6. `Contract.Chapter` defaults to "C3", so version 2 contracts and every `new Contract(...)` call
+   site without a world fly Hawaii's.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A career is moored at one of eight ports. Each port keeps its own contract board, market
 shelf and recruit pool in the save, restocking weekly whether or not the gang is there; its boards
