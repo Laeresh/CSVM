@@ -36,7 +36,8 @@ public sealed record Contract(
 
 /// <summary>
 /// One port's contract board. Each day expired offers drop and empty slots refill to the board
-/// size, rolled from the port's seed and the day. Every offer flies the port's world. The region's
+/// size, rolled from the port's seed and the day. Every offer flies the port's world, a job that
+/// world can fly (<see cref="CareerDirector.CanFly"/>). The region's
 /// threat floor is the lowest rating offered, and lower ratings come more often than high ones.
 /// </summary>
 public sealed class ContractBoard
@@ -105,7 +106,9 @@ public sealed class ContractBoard
         int threat = Math.Min(dice.Range(0, floor, 5), dice.Range(1, floor, 5));
         var (min, max) = tunes.FeeBand(threat);
         int fee = dice.Range(2, min / 100, max / 100) * 100;
-        var job = (JobType)dice.Range(3, 0, Enum.GetValues<JobType>().Length - 1);
+        // Only the jobs the port's world can fly; where all can, the draw is the one it always was.
+        var jobs = Enum.GetValues<JobType>().Where(j => CareerDirector.CanFly(_port.World, j)).ToArray();
+        var job = jobs[dice.Range(3, 0, jobs.Length - 1)];
         var employer = (EmployerKind)dice.Range(4, 0, Enum.GetValues<EmployerKind>().Length - 1);
         int expires = day + dice.Range(5, tunes.MinExpiryDays, tunes.MaxExpiryDays);
         return new Contract(NextId++, job, employer, threat, fee, day, expires, dice.Next(6), _port.World);

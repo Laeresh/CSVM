@@ -984,7 +984,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/WorldGroundProbe.cs`, the placer's probe over a built world: rays down, water by surface id, ground by the build's terrain sheets, anything else occupying.
 - `src/Session/Career/SortieResult.cs`, what a flown sortie hands back (objectives met, per-plane damage, crashes and bail-outs, kills, stock fired, a record per enemy down) and the outcome the debrief shows.
 - `src/Session/Career/SortieOrder.cs`, what the flight check hands the launch: the contract and each seat's plane and full loads, checked against the hold.
-- `src/Session/Career/CareerDirector.cs`, the session's career sortie: generates the spec from the launch's contract and builds its start, wingmen, enemy waves, copied targets, objectives and ending.
+- `src/Session/Career/CareerDirector.cs`, the session's career sortie on its contract's world: generates the spec, refusing what that world cannot place, and builds its start, wingmen, enemy waves, copied targets, objectives and ending.
 - `src/Session/Career/FlightOrders.cs`, the captain's orders to a sortie's AI wingmen: each wingman's standing order, the Teamwork delay before it obeys, the Hothead's refusal of Cover me.
 - `src/Session/Career/CareerBriefing.cs`, a campaign-style briefing written from a `MissionSpec`: job, bearing, waves, targets, objectives.
 - `src/Session/Career/CareerLandSites.cs`, the committed per-chapter list of land ground candidates that keeps a generated strike off the sea.

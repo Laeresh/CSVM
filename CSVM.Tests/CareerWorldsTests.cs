@@ -1,0 +1,66 @@
+using System.IO;
+using System.Linq;
+using CSVM.Mech3;
+using CSVM.Session.Career;
+using Xunit;
+
+namespace CSVM.Tests;
+
+/// <summary>The career on every world, engine-free. A world's sites come from its campaign and
+/// Instant Action missions. Every world hosts a patrol. A world without a target model refuses a
+/// strike rather than placing it badly.</summary>
+public class CareerWorldsTests
+{
+    [Fact]
+    public void APortsBoard_OffersOnlyJobsItsWorldCanFly()
+    {
+        foreach (var port in CareerPorts.All)
+        {
+            var board = new ContractBoard(port);
+            var jobs = new System.Collections.Generic.HashSet<JobType>();
+            for (int day = 1; day <= 200; day++)
+            {
+                board.Refresh(11, day, CareerTunes.Default);
+                jobs.UnionWith(board.Offers.Select(o => o.Job));
+                Assert.All(board.Offers, o => Assert.Equal(port.World, o.Chapter));
+            }
+
+            bool thin = port.World is "C1B" or "C1C" or "C2B";
+            // Thin worlds ship no target model; the others still roll both jobs.
+            Assert.Equal(thin ? new[] { JobType.Patrol } : new[] { JobType.Patrol, JobType.Strike }, jobs.Order().ToArray());
+        }
+    }
+
+    [ExtractedDataTheory]
+    [InlineData("C1")]
+    [InlineData("C1B")]
+    [InlineData("C1C")]
+    [InlineData("C2")]
+    [InlineData("C2B")]
+    [InlineData("C3")]
+    [InlineData("C4")]
+    [InlineData("C5")]
+    public void EachWorld_HostsWhatItsModelsCanPlace(string chapter)
+    {
+        var harvested = CareerDirector.HarvestSites(chapter, TestZrdr.Root, TestZrdr.Chapter(chapter), TestZrdr.Mission);
+        var campaign = CampaignSequence.Load(TestZrdr.Root).Count(m => string.Equals(m.ChapterFolder, chapter, System.StringComparison.OrdinalIgnoreCase));
+        // The Instant Action mission's start joins the campaign's.
+        Assert.Equal(campaign + 1, harvested.Spawns.Count);
+
+        var catalogue = CareerLandSites.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_land_sites.json")).OnLand(chapter, harvested);
+        bool strikes = CareerDirector.ModelFor(chapter, "supply_dump") != null;
+        bool flak = CareerDirector.ModelFor(chapter, MissionGenerator.FlakPrefab) != null;
+        for (ulong seed = 1; seed <= 20; seed++)
+        {
+            var patrol = new Contract(0, JobType.Patrol, EmployerKind.Broker, 3, 0, 0, 0, seed, chapter);
+            Assert.NotNull(CareerDirector.Generate(chapter, patrol, catalogue, 1));
+
+            var strike = CareerDirector.Generate(chapter, patrol with { Job = JobType.Strike, Threat = 5 }, catalogue, 1);
+            Assert.Equal(strikes, strike != null);
+            if (strike != null)
+            {
+                Assert.Equal(flak, strike.Targets.Any(t => t.Prefab == MissionGenerator.FlakPrefab));
+            }
+        }
+    }
+}

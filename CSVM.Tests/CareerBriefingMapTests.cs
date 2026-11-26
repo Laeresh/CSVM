@@ -45,13 +45,13 @@ public class CareerBriefingMapTests
     [ExtractedDataFact]
     public void TheChosenSheetShowsEveryTargetAndPartOfEachPatrol()
     {
-        var harvested = CareerDirector.HarvestSites(TestZrdr.Root, TestZrdr.Chapter("C3"), TestZrdr.Mission);
+        var harvested = CareerDirector.HarvestSites("C3", TestZrdr.Root, TestZrdr.Chapter("C3"), TestZrdr.Mission);
         var catalogue = CareerLandSites.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_land_sites.json")).OnLand("C3", harvested);
         for (ulong seed = 1; seed <= 40; seed++)
         {
             var contract = new Contract(0, seed % 2 == 0 ? JobType.Strike : JobType.Patrol, EmployerKind.Broker, 3, 0, 0, 0, seed);
             var mission = MissionGenerator.Generate(contract, catalogue, 1)!;
-            var sheet = CareerSortieDraft.OnSheet(CareerSortieDraft.MapFor(TestZrdr.Root, mission)!);
+            var sheet = CareerSortieDraft.OnSheet(CareerSortieDraft.MapFor(TestZrdr.Root, "C3", mission)!);
 
             var marks = CareerSortieDraft.Marks(mission);
             int shown = marks.Count(m => sheet.TryProject(m.X, m.Z, out _));

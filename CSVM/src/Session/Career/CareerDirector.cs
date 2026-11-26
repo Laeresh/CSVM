@@ -44,8 +44,9 @@ public sealed record CareerTarget(string Prefab, Node3D Copy, DestructibleRegist
 /// </summary>
 public sealed class CareerDirector
 {
-    /// <summary>The chapter phase 1 flies, Hawaii. Its Instant Action folder hosts the sortie.</summary>
-    public const string Chapter = "C3";
+    /// <summary>The mission folder every chapter ships that hosts a sortie: its Instant Action one, so
+    /// no campaign script runs.</summary>
+    public const string HostMission = "IA1";
 
     /// <summary>The wingmen a <c>--career-seed=</c> flight takes: a new gang's one pilot.</summary>
     public const int SeedWingmen = 1;
@@ -63,11 +64,16 @@ public sealed class CareerDirector
     // The engine a spawn with no build flies, the stock id CareerState.Starter gives a new plane.
     private const int StockEngine = 1;
 
-    // The model each prefab copies; a remake-owned model set replaces this table.
-    private static readonly Dictionary<string, string> PrefabModels = new()
+    // Each world's model per prefab, one whose copy gets its own damage pool and death sequence; a
+    // gun's copy also adopts its AA emplacement. The career-worlds suite checks each. A remake-owned
+    // model set replaces this table. C1B, C1C and C2B ship no such model, C2 and C5 no such gun.
+    private static readonly Dictionary<string, Dictionary<string, string>> PrefabModels = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["supply_dump"] = "unit31",
-        [MissionGenerator.FlakPrefab] = "aagun01",
+        ["C1"] = new() { ["supply_dump"] = "m_build01", [MissionGenerator.FlakPrefab] = "aagun32" },
+        ["C2"] = new() { ["supply_dump"] = "grasshut" },
+        ["C3"] = new() { ["supply_dump"] = "unit31", [MissionGenerator.FlakPrefab] = "aagun01" },
+        ["C4"] = new() { ["supply_dump"] = "switchhouse", [MissionGenerator.FlakPrefab] = "aagun95" },
+        ["C5"] = new() { ["supply_dump"] = "man_gens" },
     };
 
     // The damage ledger's zone names, in ArmourZone order.
@@ -146,9 +152,39 @@ public sealed class CareerDirector
 
     private IReadOnlyList<CareerSeatSpec> Seats => _session.CareerSortie?.Seats ?? Array.Empty<CareerSeatSpec>();
 
-    /// <summary>A career launch pointed at <see cref="Chapter"/>'s Instant Action folder; any other
-    /// launch unchanged.</summary>
-    public static SessionSpec ResolveSpec(SessionSpec spec) => spec.Career ? spec.WithCareerChapter(Chapter) : spec;
+    /// <summary>The world <paramref name="contract"/> flies, its port's: the one source of a
+    /// sortie's chapter.</summary>
+    public static string ChapterOf(Contract contract) => contract.Chapter;
+
+    /// <summary>A <c>--career-seed=</c> launch pointed at its contract's world, over its Instant
+    /// Action folder. A menu sortie keeps the world <c>SessionSpec.FromCareer</c> gave it; any other
+    /// launch is unchanged.</summary>
+    public static SessionSpec ResolveSpec(SessionSpec spec) =>
+        spec.CareerSeed is { } seed ? spec.WithCareerChapter(ChapterOf(ContractBoard.FirstOffer(seed))) : spec;
+
+    /// <summary>The world model <paramref name="chapter"/> copies for <paramref name="prefab"/>, or
+    /// null where that world ships none.</summary>
+    public static string? ModelFor(string chapter, string prefab) =>
+        PrefabModels.TryGetValue(chapter, out var models) && models.TryGetValue(prefab, out string? model) ? model : null;
+
+    /// <summary>Whether <paramref name="chapter"/> can fly <paramref name="job"/>: a strike needs a
+    /// model for every target prefab. Engine-free, so a port's board offers only these.</summary>
+    public static bool CanFly(string chapter, JobType job) =>
+        job != JobType.Strike || MissionGenerator.TargetPrefabs.All(p => ModelFor(chapter, p) != null);
+
+    /// <summary>The sortie <paramref name="contract"/> makes over <paramref name="chapter"/>'s
+    /// catalogue, or null where that world cannot place it. A world with no strike target model
+    /// offers no ground site, so it refuses a strike. One with no flak gun buys no flak.</summary>
+    public static MissionSpec? Generate(string chapter, Contract contract, SiteCatalogue catalogue, int wingmen)
+    {
+        if (!CanFly(chapter, JobType.Strike))
+        {
+            catalogue = catalogue.WithGround(_ => false);
+        }
+
+        var tunes = ModelFor(chapter, MissionGenerator.FlakPrefab) == null ? new CareerTunes { MaxFlakBatteries = 0 } : CareerTunes.Default;
+        return MissionGenerator.Generate(contract, catalogue, wingmen, tunes);
+    }
 
     /// <summary>The contract and wingmen a launch flies: the first offer of the board
     /// <c>--career-seed=</c> seeds, else the menu's sortie, else null. The wingmen are no more than
@@ -163,8 +199,8 @@ public sealed class CareerDirector
 
         if (spec.CareerSortie is { } sortie)
         {
-            // ponytail: only the generator's inputs ride the spec; id, employer, fee and dates stay the career save's.
-            return (new Contract(0, (JobType)sortie.Job, EmployerKind.Broker, sortie.Threat, 0, 0, 0, sortie.Seed), Math.Min(sortie.Wingmen, seated));
+            // ponytail: only the generator's inputs and the world ride the spec; id, employer, fee and dates stay the career save's.
+            return (new Contract(0, (JobType)sortie.Job, EmployerKind.Broker, sortie.Threat, 0, 0, 0, sortie.Seed, spec.Chapter), Math.Min(sortie.Wingmen, seated));
         }
 
         return null;
@@ -252,11 +288,14 @@ public sealed class CareerDirector
         };
     }
 
-    /// <summary>The sites of <see cref="Chapter"/> over its campaign missions, before the land filter.</summary>
-    public static SiteCatalogue HarvestSites(ZrdrSet root, ZrdrSet chapter, Func<string, string, ZrdrSet> missionZrdr) =>
-        SiteCatalogue.Harvest(chapter, CampaignSequence.Load(root)
-            .Where(m => string.Equals(m.ChapterFolder, Chapter, StringComparison.OrdinalIgnoreCase))
-            .Select(m => missionZrdr(Chapter, m.MissionFolder.ToUpperInvariant()))
+    /// <summary>The sites of <paramref name="chapter"/> over its campaign missions and its Instant
+    /// Action mission, before the land filter. <paramref name="chapterZrdr"/> is its reader scope.</summary>
+    public static SiteCatalogue HarvestSites(string chapter, ZrdrSet root, ZrdrSet chapterZrdr, Func<string, string, ZrdrSet> missionZrdr) =>
+        SiteCatalogue.Harvest(chapterZrdr, CampaignSequence.Load(root)
+            .Where(m => string.Equals(m.ChapterFolder, chapter, StringComparison.OrdinalIgnoreCase))
+            .Select(m => m.MissionFolder.ToUpperInvariant())
+            .Append(HostMission)
+            .Select(mission => missionZrdr(chapter, mission))
             .ToList());
 
     /// <summary>The director for a career launch, or null outside one. A catalogue or spec that
@@ -270,24 +309,25 @@ public sealed class CareerDirector
         }
 
         var (contract, wingmen) = launch;
+        string world = spec.Chapter;
         MissionSpec? mission;
         SiteCatalogue catalogue;
         try
         {
-            var harvested = HarvestSites(root, chapter, missionZrdr);
-            catalogue = CareerLandSites.Load().OnLand(Chapter, harvested);
-            mission = MissionGenerator.Generate(contract, catalogue, wingmen);
-            Log.Info("core", $"career: {Chapter} catalogue: {catalogue.Routes.Count} routes, {catalogue.GroundCandidates.Count} of {harvested.GroundCandidates.Count} ground candidates on land");
+            var harvested = HarvestSites(world, root, chapter, missionZrdr);
+            catalogue = CareerLandSites.Load().OnLand(world, harvested);
+            mission = Generate(world, contract, catalogue, wingmen);
+            Log.Info("core", $"career: {world} catalogue: {catalogue.Routes.Count} routes, {catalogue.GroundCandidates.Count} of {harvested.GroundCandidates.Count} ground candidates on land, {catalogue.Spawns.Count} mission starts, {catalogue.Zeppelins.Count} zeppelin starts");
         }
         catch (Exception e)
         {
-            Log.Warn("core", $"career: cannot harvest {Chapter}'s sites ({e.Message}), flying without a sortie");
+            Log.Warn("core", $"career: cannot harvest {world}'s sites ({e.Message}), flying without a sortie");
             return null;
         }
 
         if (mission == null)
         {
-            Log.Warn("core", $"career: {Chapter}'s catalogue cannot host a {contract.Job}, flying without a sortie");
+            Log.Warn("core", $"career: {world} cannot host a {contract.Job}, flying without a sortie");
             return null;
         }
 
@@ -683,11 +723,11 @@ public sealed class CareerDirector
     // which the animation index reads, and never clash as siblings.
     private CareerTarget? PlaceCopy(PlacedTarget placed, AnimRuntime world, Node3D parent, SceneBuilder scene, GameZ gamez, TurretEmplacementRuntime? guns)
     {
-        if (!PrefabModels.TryGetValue(placed.Prefab, out string? modelName)
+        if (ModelFor(_session.Chapter, placed.Prefab) is not { } modelName
             || gamez.FindByName(modelName) is not { } model
             || scene.BuildSubtree(model) is not { } copy)
         {
-            Log.Warn("core", $"career: no world model for prefab '{placed.Prefab}', not placed");
+            Log.Warn("core", $"career: no {_session.Chapter} world model for prefab '{placed.Prefab}', not placed");
             return null;
         }
 

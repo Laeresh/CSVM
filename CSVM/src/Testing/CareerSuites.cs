@@ -13,6 +13,7 @@ using CSVM.Session.InstantAction;
 using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.Tooling;
+using CSVM.UI.Campaign;
 using CSVM.UI.Menu;
 using CSVM.Utils;
 using Godot;
@@ -31,6 +32,9 @@ internal static class CareerSuites
     // How many strike seeds the land suite stands in the built world.
     private const ulong StrikeSurvey = 50;
 
+    // The contract seed each world's sortie in career-worlds flies.
+    private const ulong WorldSeed = 1;
+
     // The top of ContractBoard's threat roll; MissionGenerator then buys only Veteran and Ace planes.
     private const int MaxThreat = 5;
 
@@ -47,8 +51,11 @@ internal static class CareerSuites
     // Rounds the strike's captain draws from one gun before the sortie ends.
     private const int FiredBurst = 25;
 
-    // Hawaii's camp building and AA gun, both placed world content with a chapter-scope def.
-    private static readonly string[] Models = { "unit31", "aagun01" };
+    // The world these suites' seeds were chosen on, where a --career-seed= sortie flies.
+    private const string Hawaii = "C3";
+
+    // Every world a port flies, in the install's order.
+    private static readonly string[] Worlds = { "C1", "C1B", "C1C", "C2", "C2B", "C3", "C4", "C5" };
 
     // Far from either original, on open ground or sea, which this suite does not care about.
     private static readonly Vector3 CopyAt = new(6000f, 200f, 6000f);
@@ -69,69 +76,28 @@ internal static class CareerSuites
     {
         // The mission-override form, which is never cached: this suite adds nodes to the world.
         ctx.RequireZrdrEntry(ctx.Zrdr, "ai.json");
-        ctx.WithWorld("C3", collision: true, "M01", world =>
-        {
-            ProjectilePool? live = null;
-            TurretEmplacementRuntime? emplacements = null;
-            try
-            {
-                live = new ProjectilePool(world.Textures, null, null);
-                ctx.Host.AddChild(live);
-                emplacements = new TurretEmplacementRuntime(TurretDefs.Load(ctx.Zrdr), WeaponDefs.Load(ctx.Zrdr, null),
-                    (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live, world.Runtime.WorldRoot);
-                foreach (string name in Models)
-                {
-                    CopyAndKill(ctx, world, name, emplacements);
-                }
-            }
-            finally
-            {
-                emplacements?.Free();
-                live?.Free();
-            }
-        });
+        ctx.WithWorld(Hawaii, collision: true, "M01", world => CopyAndKillModels(ctx, world));
     }
 
     [Suite("career-land-sites",
         "CSVM/data/career_land_sites.json lists exactly the C3 ground candidates the built world's ground probe finds on land, "
         + "so a generated strike, chosen before any world is built, never aims at the sea, and 50 threat 3 strikes drawn over land "
-        + "keep every target through the placer's slope and clearance rules; on a mismatch the measured file is written to the scratch folder")]
+        + "keep every target through the placer's slope and clearance rules; on a mismatch C3's measured list is written to the scratch folder "
+        + "(the release tier's career-worlds measures every world)")]
     internal static void CareerLandSitesMatchTheWorld(TestContext ctx)
     {
-        string chapter = CareerDirector.Chapter;
-        ctx.RequireData(ctx.ChapterGamez(chapter), $"{chapter}'s world");
-        var catalogue = CareerDirector.HarvestSites(ctx.Zrdr, ctx.ChapterZrdr(chapter), ctx.Data.LoadMissionZrdr);
-        ctx.WithWorld(chapter, collision: true, world =>
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        var catalogue = CareerDirector.HarvestSites(Hawaii, ctx.Zrdr, ctx.ChapterZrdr(Hawaii), ctx.Data.LoadMissionZrdr);
+        ctx.WithWorld(Hawaii, collision: true, world =>
         {
-            var probe = WorldGroundProbe.ForScene(new GodotWorldQuery(world.Session.Root), world.Session.Builder.Scene);
-            var land = catalogue.GroundCandidates.Where(c => probe.Sample(c.X, c.Z) is { Water: false }).ToList();
-            ctx.Note($"{chapter}: {land.Count} of {catalogue.GroundCandidates.Count} ground candidates on land");
-
-            // What the list buys: strikes drawn over land only keep their targets in the built world.
-            var onLand = catalogue.WithGround(c => land.Contains(c));
-            int short_ = 0, empty = 0;
-            for (ulong seed = 1; seed <= StrikeSurvey; seed++)
-            {
-                var contract = new Contract(0, JobType.Strike, EmployerKind.Broker, 3, 0, 0, 0, seed);
-                var spec = MissionGenerator.Generate(contract, onLand, 1)!;
-                var placed = GroundPlacer.Place(spec, probe);
-                int wanted = spec.Targets.Count(t => t.Prefab != MissionGenerator.FlakPrefab);
-                int stood = placed.Placed.Count(t => t.Prefab != MissionGenerator.FlakPrefab);
-                short_ += stood < wanted ? 1 : 0;
-                empty += stood == 0 ? 1 : 0;
-            }
-
-            ctx.Note($"{StrikeSurvey} threat 3 strikes over land: {short_} lose a target to placement, {empty} lose every one");
-            ctx.Check(short_ == 0, $"no strike drawn over land loses a target to placement ({short_} of {StrikeSurvey} did, {empty} lost all)");
-            string measured = CareerLandSites.Write(new Dictionary<string, IEnumerable<GroundCandidate>> { [chapter] = land });
-            string committedPath = System.IO.Path.Combine(ctx.RepoRoot, "CSVM", "data", "career_land_sites.json");
-            string committed = System.IO.File.Exists(committedPath) ? System.IO.File.ReadAllText(committedPath).Replace("\r\n", "\n") : "";
-            if (committed != measured)
+            var land = MeasureLand(ctx, world, catalogue);
+            var committed = CareerLandSites.Load(System.IO.Path.Combine(ctx.RepoRoot, "CSVM", "data", "career_land_sites.json"));
+            if (!committed.Knows(Hawaii) || !committed.OnLand(Hawaii, catalogue).GroundCandidates.SequenceEqual(land))
             {
                 System.IO.Directory.CreateDirectory(ctx.ScratchDir);
                 string fresh = System.IO.Path.Combine(ctx.ScratchDir, "career_land_sites.json");
-                System.IO.File.WriteAllText(fresh, measured);
-                ctx.Check(false, $"the committed land sites differ from the world; the measured file is at {fresh}");
+                System.IO.File.WriteAllText(fresh, CareerLandSites.Write(new Dictionary<string, IEnumerable<GroundCandidate>> { [Hawaii] = land }));
+                ctx.Check(false, $"the committed {Hawaii} land sites differ from the world; its measured list is at {fresh}");
             }
         });
     }
@@ -151,7 +117,7 @@ internal static class CareerSuites
         + "zone breached leaves no gun able to fire, on gang planes only")]
     internal static void CareerSortie(TestContext ctx)
     {
-        ctx.RequireData(ctx.ChapterGamez(CareerDirector.Chapter), $"{CareerDirector.Chapter}'s world");
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlyMenuStrike(ctx);
         FlySortie(ctx, PatrolSeed, CaptainDown);
         FlySortie(ctx, PatrolSeed, BreakAndQuit, CarryDamagedGunAndEngine);
@@ -165,7 +131,7 @@ internal static class CareerSuites
         + "ignores Cover me and obeys Attack my target")]
     internal static void CareerOrders(TestContext ctx)
     {
-        ctx.RequireData(ctx.ChapterGamez(CareerDirector.Chapter), $"{CareerDirector.Chapter}'s world");
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlySortie(ctx, PatrolSeed, ObeyOrders);
         FlySortie(ctx, PatrolSeed, HotheadIgnoresCoverMe, SeatHothead);
     }
@@ -177,7 +143,7 @@ internal static class CareerSuites
         + "with no new engine error, and end cleanly with a result for every gang plane; the generator places no enemy zeppelin")]
     internal static void CareerWorstCase(TestContext ctx)
     {
-        ctx.RequireData(ctx.ChapterGamez(CareerDirector.Chapter), $"{CareerDirector.Chapter}'s world");
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlySortie(ctx, StrikeSeed, FlyWorstCase, SeatWorstCase);
     }
 
@@ -189,9 +155,250 @@ internal static class CareerSuites
         + "keeps the ordered dump on the gunner through the long approach and the dives under the captain, and the wingman destroys it inside 90 s")]
     internal static void CareerWingmanRuns(TestContext ctx)
     {
-        ctx.RequireData(ctx.ChapterGamez(CareerDirector.Chapter), $"{CareerDirector.Chapter}'s world");
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlySortie(ctx, PatrolSeed, ChaseThroughTheReturnRange);
         FlySortie(ctx, StrikeSeed, StrikeTheOrderedDump);
+    }
+
+    [Suite("career-worlds",
+        "the career on all eight worlds, one built world and one sortie each: CSVM/data/career_land_sites.json lists exactly each "
+        + "world's ground candidates on land, harvested from its campaign and Instant Action missions, and no threat 3 strike drawn "
+        + "over them loses a target to placement; each world's target models copy, die through their own death sequence and leave "
+        + "the original standing, a flak gun's copy adopting its emplacement; a threat 3 strike (a patrol on a world with no target "
+        + "model) builds headless with every specced enemy spawned and every target placed, and no flak on a world with no gun; "
+        + "a scratch career's patrol opens its briefing on every world with a generated sortie and a map; on a land mismatch the "
+        + "measured file is written to the scratch folder")]
+    internal static void CareerWorlds(TestContext ctx)
+    {
+        ctx.RequireZrdrEntry(ctx.Zrdr, "ai.json");
+        var measured = new Dictionary<string, IEnumerable<GroundCandidate>>();
+        foreach (string chapter in Worlds)
+        {
+            ctx.RequireData(ctx.ChapterGamez(chapter), $"{chapter}'s world");
+            var catalogue = CareerDirector.HarvestSites(chapter, ctx.Zrdr, ctx.ChapterZrdr(chapter), ctx.Data.LoadMissionZrdr);
+            ctx.WithPrivateWorld(chapter, collision: true, world =>
+            {
+                measured[chapter] = MeasureLand(ctx, world, catalogue);
+                CopyAndKillModels(ctx, world);
+            });
+            bool strikes = MissionGenerator.TargetPrefabs.All(p => CareerDirector.ModelFor(chapter, p) != null);
+            FlySortie(ctx, WorldSeed, PlacesEveryTarget, OnWorld(chapter, strikes ? JobType.Strike : JobType.Patrol), chapter);
+        }
+
+        OpenBriefings(ctx);
+        string fresh = CareerLandSites.Write(measured);
+        string path = System.IO.Path.Combine(ctx.RepoRoot, "CSVM", "data", "career_land_sites.json");
+        if (!System.IO.File.Exists(path) || System.IO.File.ReadAllText(path).Replace("\r\n", "\n") != fresh)
+        {
+            ctx.WriteArtifact("career_land_sites.json", fresh);
+            ctx.Check(false, $"the committed land sites differ from the worlds; the measured file is in {ctx.ScratchDir}");
+        }
+    }
+
+    // The catalogue's ground candidates world's ground probe finds on land. A strike drawn over them,
+    // where the world can place one, must keep its every target through the placer's rules.
+    private static List<GroundCandidate> MeasureLand(TestContext ctx, TestWorld world, SiteCatalogue catalogue)
+    {
+        var probe = WorldGroundProbe.ForScene(new GodotWorldQuery(world.Session.Root), world.Session.Builder.Scene);
+        var land = catalogue.GroundCandidates.Where(c => probe.Sample(c.X, c.Z) is { Water: false } && Stands(c, probe)).ToList();
+        ctx.Note($"{world.Chapter}: {land.Count} of {catalogue.GroundCandidates.Count} ground candidates on land, {catalogue.Routes.Count} routes, {catalogue.Spawns.Count} mission starts, {catalogue.Zeppelins.Count} zeppelin starts");
+
+        // What the list buys: strikes drawn over land only keep their targets in the built world.
+        var onLand = catalogue.WithGround(c => land.Contains(c));
+        int short_ = 0, empty = 0;
+        ulong refused = 0;
+        for (ulong seed = 1; seed <= StrikeSurvey; seed++)
+        {
+            var contract = new Contract(0, JobType.Strike, EmployerKind.Broker, 3, 0, 0, 0, seed, world.Chapter);
+            if (CareerDirector.Generate(world.Chapter, contract, onLand, 1) is not { } spec)
+            {
+                refused++;
+                continue;
+            }
+
+            var placed = GroundPlacer.Place(spec, probe);
+            int wanted = spec.Targets.Count(t => t.Prefab != MissionGenerator.FlakPrefab);
+            int stood = placed.Placed.Count(t => t.Prefab != MissionGenerator.FlakPrefab);
+            short_ += stood < wanted ? 1 : 0;
+            empty += stood == 0 ? 1 : 0;
+            if (stood < wanted)
+            {
+                ctx.Note($"{world.Chapter} strike seed {seed} drops {string.Join(", ", placed.Dropped.Select(d => $"{d.Prefab} at ({d.X:0},{d.Z:0})"))}");
+            }
+        }
+
+        ctx.Note($"{world.Chapter}: {StrikeSurvey} threat 3 strikes over land: {refused} refused, {short_} lose a target to placement, {empty} lose every one");
+        ctx.Check(short_ == 0, $"no {world.Chapter} strike drawn over land loses a target to placement ({short_} of {StrikeSurvey - refused} did, {empty} lost all)");
+        return land;
+    }
+
+    // Whether a lone supply dump finds a spot near c by the placer's own ring search. A candidate on
+    // land where nothing can stand is no strike site either.
+    private static bool Stands(GroundCandidate c, IGroundProbe probe)
+    {
+        var tunes = CareerTunes.Default;
+        float radius = GroundPlacer.Footprint(MissionGenerator.TargetPrefabs[0], tunes);
+        for (float shift = 0f; shift <= tunes.MaxPlacementShift; shift += tunes.PlacementSearchStep)
+        {
+            for (int i = 0; i < (shift == 0f ? 1 : GroundPlacer.RingPoints); i++)
+            {
+                double a = Math.Tau * i / GroundPlacer.RingPoints;
+                if (GroundPlacer.Fits(c.X + (shift * (float)Math.Sin(a)), c.Z + (shift * (float)Math.Cos(a)), radius, probe, tunes) != null)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    // Each of the world's target models through CopyAndKill, with the world's emplacements to adopt its gun.
+    private static void CopyAndKillModels(TestContext ctx, TestWorld world)
+    {
+        ProjectilePool? live = null;
+        TurretEmplacementRuntime? emplacements = null;
+        try
+        {
+            live = new ProjectilePool(world.Textures, null, null);
+            ctx.Host.AddChild(live);
+            emplacements = new TurretEmplacementRuntime(TurretDefs.Load(ctx.Zrdr), WeaponDefs.Load(ctx.Zrdr, null),
+                (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live, world.Runtime.WorldRoot);
+            foreach (string prefab in MissionGenerator.TargetPrefabs.Append(MissionGenerator.FlakPrefab))
+            {
+                if (CareerDirector.ModelFor(world.Chapter, prefab) is { } name)
+                {
+                    CopyAndKill(ctx, world, name, emplacements, gun: prefab == MissionGenerator.FlakPrefab);
+                }
+            }
+        }
+        finally
+        {
+            emplacements?.Free();
+            live?.Free();
+        }
+    }
+
+    // A fresh gang flying a threat 3 job of the world seed on chapter, the menu's way in.
+    private static Func<SessionSpec, SessionSpec> OnWorld(string chapter, JobType job) => cli =>
+    {
+        var seats = CareerDirector.FreshGangSeats(StockLoadouts.Load());
+        var contract = new Contract(0, job, EmployerKind.Broker, 3, 0, 0, 0, WorldSeed, chapter);
+        var build = seats[0].Build;
+        return SessionSpec.FromCareer(cli, chapter, CareerDirector.SortieOf(contract, CareerDirector.SeedWingmen) with { Seats = seats },
+            new[] { StockAirframes.Node(build.Airframe) }, new LoadoutChoice?[] { seats[0].Fit }, new CustomPlaneDef?[] { build });
+    };
+
+    // Every specced target stands with its own pool, each flak copy's guns awake on the enemy team.
+    private static void PlacesEveryTarget(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        string chapter = session.Spec.Chapter;
+        var flak = career.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab).ToList();
+        int specced = career.Mission.Targets.Count;
+        ctx.Check(career.Targets.Count == specced && career.Targets.All(t => t.Pool != null && t.Copy.IsInsideTree())
+                && flak.All(f => f.Guns.Count > 0 && f.Guns.All(g => g.Activated && g.Team == InstantActionRuntime.EnemyTeam)),
+            $"{chapter}'s {career.Contract.Job}: {career.Targets.Count} of {specced} specced targets stand with their own pools, {flak.Count} flak copies armed ({string.Join(", ", career.Targets.Select(t => t.Copy.Name))})");
+        bool guns = CareerDirector.ModelFor(chapter, MissionGenerator.FlakPrefab) != null;
+        ctx.Check(guns || career.Mission.Targets.All(t => t.Prefab != MissionGenerator.FlakPrefab),
+            $"{chapter}'s strike buys no flak where the world ships no gun to copy ({career.Mission.Targets.Count(t => t.Prefab == MissionGenerator.FlakPrefab)} specced)");
+    }
+
+    // A scratch career's patrol, which every world hosts, opens its briefing on each world.
+    private static void OpenBriefings(TestContext ctx)
+    {
+        var store = new CareerStore(System.IO.Path.Combine(ctx.ScratchDir, "careers"));
+        for (ulong seed = 1; seed <= 20; seed++)
+        {
+            ulong flag = seed;
+            var feature = new CareerFeature(() => store, () => StockLoadouts.Load(), () => flag);
+            feature.Start($"Worlds Gang {seed}");
+            if (feature.Current!.Board.Offers.FirstOrDefault(o => o.Job == JobType.Patrol) is not { } patrol)
+            {
+                continue;
+            }
+
+            feature.Accept(patrol.Id);
+            foreach (string chapter in Worlds)
+            {
+                var draft = CareerSortieDraft.Open(feature, ctx.Data, chapter);
+                ctx.Check(draft.Mission is { Job: JobType.Patrol } && draft.Map != null && draft.Briefing.Count > 1,
+                    $"{chapter}'s briefing opens on a generated patrol over the map {draft.Map?.Bitmap}: {string.Join(" / ", draft.Briefing)}");
+            }
+
+            return;
+        }
+
+        ctx.Check(false, $"a scratch career within 20 seeds offers a patrol");
+    }
+
+    // A copy of world model name dies through its own death sequence, leaving the original
+    // standing. A gun's copy adopts its emplacement, which dies with it.
+    private static void CopyAndKill(TestContext ctx, TestWorld world, string name, TurretEmplacementRuntime emplacements, bool gun)
+    {
+        var model = world.Gamez.FindByName(name);
+        var original = world.Runtime.Destructibles.All.FirstOrDefault(i => AnimRuntime.NameOf(i.Anchor) == name);
+        ctx.Check(model != null && world.Gamez.IsPlaced(model) && original != null,
+            $"{world.Chapter}'s {name} is placed world content with a damage pool of its own");
+        if (model == null || original == null || world.Session.Builder.Scene.BuildSubtree(model) is not { } copy)
+        {
+            return;
+        }
+
+        // The original's pose before, which a mission may already hide; the copy must not move it.
+        var before = Pose(original.Anchor);
+        copy.Name = name;
+        copy.Position = CopyAt;
+        world.Session.Root.AddChild(copy);
+        var pool = world.Runtime.IndexSpawnedCopy(copy).FirstOrDefault(p => p.Anchor == copy || copy.IsAncestorOf(p.Anchor));
+        ctx.Check(pool != null && pool != original && Mathf.IsEqualApprox(pool.MaxHealth, original.MaxHealth),
+            $"{name}'s copy registered its own pool at {pool?.MaxHealth ?? 0f:0} HP (the original's is {original.MaxHealth:0})");
+        if (pool == null)
+        {
+            return;
+        }
+
+        // Only a gun has an ai.zrd site; a building adopts nothing and leaves the world's count alone.
+        int before0 = emplacements.Count;
+        var guns = emplacements.Adopt(copy);
+        ctx.Check(gun ? guns.Count == 1 && guns[0].Site is { } site && (site == copy || copy.IsAncestorOf(site)) && guns[0].Alive : guns.Count == 0,
+            $"{name}'s copy adopted {guns.Count} emplacement(s){(gun ? ", standing on the copy and alive" : "")} ({before0} before, {emplacements.Count} after)");
+
+        var alive = Pose(copy);
+        int hits = 0;
+        while (pool.Status != DestructibleRegistry.State.Destroyed && hits < 100)
+        {
+            hits++;
+            world.Runtime.DamageAt(pool.Anchor, 5f);
+        }
+
+        for (int i = 0; i < 60; i++)
+        {
+            world.Runtime.Advance(1f / 60f);
+        }
+
+        ctx.Check(pool.Status == DestructibleRegistry.State.Destroyed, $"{name}'s copy died after {hits} hits of 5");
+        ctx.Check(guns.All(g => !g.Alive), $"{name}'s adopted emplacement died with the copy");
+        ctx.Check(original.Status == DestructibleRegistry.State.Healthy && Mathf.IsEqualApprox(original.Health, original.MaxHealth),
+            $"{name}'s original stands untouched ({original.Status}, {original.Health:0}/{original.MaxHealth:0} HP)");
+        var dead = Pose(copy);
+        var after = Pose(original.Anchor);
+        bool strict = NamesPose(copy);
+        if (strict)
+        {
+            // A model with healthy and destroyed parts must swap them outright, as Hawaii's do.
+            ctx.Check(Shown(dead, "healthy") == 0 && Shown(dead, "destroyed") > 0,
+                $"{name}'s copy took its destroyed pose ({Shown(dead, "healthy")} healthy, {Shown(dead, "destroyed")} destroyed nodes shown)");
+            ctx.Check(after.SetEquals(before) && Shown(before, "healthy") > 0 && Shown(before, "destroyed") == 0,
+                $"{name}'s original keeps its pose ({Shown(after, "healthy")} healthy, {Shown(after, "destroyed")} destroyed nodes shown, {Shown(before, "healthy")} and {Shown(before, "destroyed")} before)");
+        }
+        else
+        {
+            ctx.Check(!dead.SetEquals(alive),
+                $"{name}'s copy took its destroyed pose ({alive.Count} nodes shown alive, {dead.Count} dead, {dead.Except(alive).Count()} newly shown)");
+            ctx.Check(after.SetEquals(before) && before.Count > 0,
+                $"{name}'s original keeps its pose ({after.Count} nodes shown, {before.Count} before)");
+        }
+        ctx.Note($"{name}: copy at {CopyAt} died in {hits} hits of 5 HP ({(strict ? "healthy swapped for destroyed" : "no destroyed part, its shown parts changed")}); the original kept its pose");
     }
 
     // Engage at will on the patrol's far enemies: the chase outruns the return cylinder and stays on.
@@ -288,7 +495,7 @@ internal static class CareerSuites
         }
 
         var build = state.Planes[order.Seats[0].Plane].Build;
-        SessionSpec FromMenu(SessionSpec cli) => SessionSpec.FromCareer(cli, CareerDirector.Chapter, CareerDirector.SortieOf(order, state),
+        SessionSpec FromMenu(SessionSpec cli) => SessionSpec.FromCareer(cli, Hawaii, CareerDirector.SortieOf(order, state),
             new[] { StockAirframes.Node(build.Airframe) }, new LoadoutChoice?[] { order.Seats[0].Fit() }, new CustomPlaneDef?[] { build });
         FlySortie(ctx, StrikeSeed, (c, session, career, captain) =>
         {
@@ -317,7 +524,7 @@ internal static class CareerSuites
     }
 
     private static void FlySortie(TestContext ctx, ulong seed, Action<TestContext, GameSession, CareerDirector, FlightController> ending,
-        Func<SessionSpec, SessionSpec>? seat = null)
+        Func<SessionSpec, SessionSpec>? seat = null, string chapter = Hawaii)
     {
         var savedClock = GameClock.Current;
         var spec = SessionSpec.Parse(new[] { $"--career-seed={seed}", "--det", "--mute", "--no-pads" });
@@ -357,7 +564,7 @@ internal static class CareerSuites
 
             var mission = career.Mission;
             ctx.Note($"--career-seed={seed}: {career.Contract.Job} threat {career.Contract.Threat}, {mission.Enemies.Count} enemies, {mission.Targets.Count} targets");
-            ctx.Check(session.Spec.Chapter == CareerDirector.Chapter && session.Spec.Mission == "IA1" && session.InstantAction == null,
+            ctx.Check(session.Spec.Chapter == chapter && session.Spec.Mission == CareerDirector.HostMission && session.InstantAction == null,
                 $"the sortie flies {session.Spec.Chapter}/{session.Spec.Mission} with no Instant Action mission");
             ctx.Check(captain.WorldPosition.DistanceTo(mission.PlayerStart) < 1f && captain.NoseDirection.Dot(career.Start.Forward) > 0.999f,
                 $"the captain starts {captain.WorldPosition.DistanceTo(mission.PlayerStart):0.00} m from the spec's start, nose on its heading");
@@ -673,7 +880,7 @@ internal static class CareerSuites
             Pilot = i == 0 ? SortieOrder.PilotOf(gang.Captain) : WorstCasePilots[i - 1],
         }).ToList();
         var sortie = new CareerSortieSpec((int)JobType.Strike, MaxThreat, StrikeSeed, MissionGenerator.MaxWingmen, seats);
-        return SessionSpec.FromCareer(cli, CareerDirector.Chapter, sortie, new[] { node }, new LoadoutChoice?[] { null }, new CustomPlaneDef?[] { seats[0].Build });
+        return SessionSpec.FromCareer(cli, Hawaii, sortie, new[] { node }, new LoadoutChoice?[] { null }, new CustomPlaneDef?[] { seats[0].Build });
     }
 
     // Decision 23's smoke check: the reserve released, the whole field flown a bounded time, then a quit.
@@ -787,67 +994,11 @@ internal static class CareerSuites
         }
     }
 
-    private static void CopyAndKill(TestContext ctx, TestWorld world, string name, TurretEmplacementRuntime emplacements)
+    // The nodes under root with their own visible flag set. A death sequence flips those flags, so
+    // the set holds even under an ancestor a mission hides; models name their parts differently.
+    private static HashSet<Node3D> Pose(Node3D root)
     {
-        var model = world.Gamez.FindByName(name);
-        var original = world.Runtime.Destructibles.All.FirstOrDefault(i => AnimRuntime.NameOf(i.Anchor) == name);
-        ctx.Check(model != null && world.Gamez.IsPlaced(model) && original != null,
-            $"{name} is placed Hawaii content with a damage pool of its own");
-        if (model == null || original == null || world.Session.Builder.Scene.BuildSubtree(model) is not { } copy)
-        {
-            return;
-        }
-
-        // The original's pose before, which a mission may already hide; the copy must not move it.
-        var before = Pose(original.Anchor);
-        copy.Name = name;
-        copy.Position = CopyAt;
-        world.Session.Root.AddChild(copy);
-        var pool = world.Runtime.IndexSpawnedCopy(copy).FirstOrDefault(p => p.Anchor == copy || copy.IsAncestorOf(p.Anchor));
-        ctx.Check(pool != null && pool != original && Mathf.IsEqualApprox(pool.MaxHealth, original.MaxHealth),
-            $"{name}'s copy registered its own pool at {pool?.MaxHealth ?? 0f:0} HP (the original's is {original.MaxHealth:0})");
-        if (pool == null)
-        {
-            return;
-        }
-
-        // Only a gun has an ai.zrd site; a building adopts nothing and leaves the world's count alone.
-        int before0 = emplacements.Count;
-        var guns = emplacements.Adopt(copy);
-        bool gun = name.StartsWith("aagun", System.StringComparison.Ordinal);
-        ctx.Check(gun ? guns.Count == 1 && guns[0].Site is { } site && (site == copy || copy.IsAncestorOf(site)) && guns[0].Alive : guns.Count == 0,
-            $"{name}'s copy adopted {guns.Count} emplacement(s){(gun ? ", standing on the copy and alive" : "")} ({before0} before, {emplacements.Count} after)");
-
-        int hits = 0;
-        while (pool.Status != DestructibleRegistry.State.Destroyed && hits < 100)
-        {
-            hits++;
-            world.Runtime.DamageAt(pool.Anchor, 5f);
-        }
-
-        for (int i = 0; i < 60; i++)
-        {
-            world.Runtime.Advance(1f / 60f);
-        }
-
-        ctx.Check(pool.Status == DestructibleRegistry.State.Destroyed, $"{name}'s copy died after {hits} hits of 5");
-        ctx.Check(guns.All(g => !g.Alive), $"{name}'s adopted emplacement died with the copy");
-        ctx.Check(original.Status == DestructibleRegistry.State.Healthy && Mathf.IsEqualApprox(original.Health, original.MaxHealth),
-            $"{name}'s original stands untouched ({original.Status}, {original.Health:0}/{original.MaxHealth:0} HP)");
-        var (copyHealthy, copyDestroyed) = Pose(copy);
-        var after = Pose(original.Anchor);
-        ctx.Check(copyHealthy == 0 && copyDestroyed > 0,
-            $"{name}'s copy took its destroyed pose ({copyHealthy} healthy, {copyDestroyed} destroyed nodes shown)");
-        ctx.Check(after == before && before.Healthy > 0 && before.Destroyed == 0,
-            $"{name}'s original keeps its pose ({after.Healthy} healthy, {after.Destroyed} destroyed nodes shown, {before.Healthy} and {before.Destroyed} before)");
-        ctx.Note($"{name}: copy at {CopyAt} died in {hits} hits of 5 HP; the original kept its pose");
-    }
-
-    // How many nodes named healthy and destroyed under root have their own visible flag set. The
-    // death sequence flips those flags, so the count holds even under an ancestor a mission hides.
-    private static (int Healthy, int Destroyed) Pose(Node3D root)
-    {
-        int healthy = 0, destroyed = 0;
+        var shown = new HashSet<Node3D>();
         var stack = new Stack<Node>();
         stack.Push(root);
         while (stack.Count > 0)
@@ -855,9 +1006,7 @@ internal static class CareerSuites
             var n = stack.Pop();
             if (n is Node3D { Visible: true } n3)
             {
-                string named = AnimRuntime.NameOf(n3);
-                healthy += named == "healthy" ? 1 : 0;
-                destroyed += named == "destroyed" ? 1 : 0;
+                shown.Add(n3);
             }
 
             foreach (var child in n.GetChildren())
@@ -866,6 +1015,13 @@ internal static class CareerSuites
             }
         }
 
-        return (healthy, destroyed);
+        return shown;
     }
+
+    // How many of the shown nodes carry the gamez name part.
+    private static int Shown(HashSet<Node3D> shown, string part) => shown.Count(n => AnimRuntime.NameOf(n) == part);
+
+    // Whether root has a destroyed part at all, shown or not: the models that swap healthy for it.
+    private static bool NamesPose(Node3D root) =>
+        root.FindChildren("*", owned: false).Prepend(root).OfType<Node3D>().Any(n => AnimRuntime.NameOf(n) == "destroyed");
 }

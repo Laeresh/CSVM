@@ -58,28 +58,30 @@ public sealed class CareerSortieDraft
         ? CareerBriefing.Lines(Mission)
         : new[] { "No sortie could be generated from this chapter's data." };
 
-    /// <summary>The draft for <paramref name="career"/>'s active contract over the game data. The
-    /// chapter's sites are harvested from its missions' readers and filtered to land, as the session does.
-    /// The map is the chapter dialog whose window holds the most of the sortie's marks.</summary>
-    public static CareerSortieDraft Open(CareerFeature career, Spec.GameData data)
+    /// <summary>The draft for <paramref name="career"/>'s active contract over the game data, on
+    /// <paramref name="chapter"/> or else the contract's world. The chapter's sites are harvested from
+    /// its missions' readers and filtered to land, as the session does. The map is the chapter dialog
+    /// whose window holds the most of the sortie's marks.</summary>
+    public static CareerSortieDraft Open(CareerFeature career, Spec.GameData data, string? chapter = null)
     {
         ArgumentNullException.ThrowIfNull(career);
         ArgumentNullException.ThrowIfNull(data);
         var contract = career.Current?.ActiveContract ?? throw new InvalidOperationException("no contract taken");
+        string world = chapter ?? CareerDirector.ChapterOf(contract);
         MissionSpec? mission = null;
         EscapeMap? map = null;
         Func<string, int> cluster = _ => 0;
         try
         {
-            var harvested = CareerDirector.HarvestSites(data.Zrdr,
-                data.LoadChapter(CareerDirector.Chapter, "M01").ChapterZrdr, data.LoadMissionZrdr);
+            var harvested = CareerDirector.HarvestSites(world, data.Zrdr,
+                data.LoadChapter(world, CareerDirector.HostMission).ChapterZrdr, data.LoadMissionZrdr);
 
             // Only a real harvest reads the committed land file, which goes through Godot.
             var catalogue = harvested.GroundCandidates.Count > 0
-                ? CareerLandSites.Load().OnLand(CareerDirector.Chapter, harvested)
+                ? CareerLandSites.Load().OnLand(world, harvested)
                 : harvested;
-            mission = MissionGenerator.Generate(contract, catalogue, MissionGenerator.MaxWingmen);
-            map = mission != null ? MapFor(data.Zrdr, mission) : null;
+            mission = CareerDirector.Generate(world, contract, catalogue, MissionGenerator.MaxWingmen);
+            map = mission != null ? MapFor(data.Zrdr, world, mission) : null;
             var weapons = WeaponDefs.Load(data.Zrdr);
             cluster = id => weapons.Get(id)?.ClusterSize ?? 0;
         }
@@ -111,15 +113,15 @@ public sealed class CareerSortieDraft
         return map with { Position = new BriefingPoint(map.Clip.X0, map.Clip.Y0) };
     }
 
-    /// <summary>The chapter's own pause-screen map that shows the most of the sortie's marks and its
-    /// start. The earlier mission wins a tie; null where the chapter's dialogs carry none.</summary>
-    public static EscapeMap? MapFor(ZrdrSet root, MissionSpec mission)
+    /// <summary><paramref name="chapter"/>'s own pause-screen map that shows the most of the sortie's
+    /// marks and its start. The earlier mission wins a tie; null where the chapter's dialogs carry none.</summary>
+    public static EscapeMap? MapFor(ZrdrSet root, string chapter, MissionSpec mission)
     {
         ArgumentNullException.ThrowIfNull(mission);
         var points = Marks(mission).Append((mission.PlayerStart.X, mission.PlayerStart.Z)).ToList();
         var escape = EscapeDialog.Load(root, EscapeDialog.CampaignFile);
         return CampaignSequence.Load(root)
-            .Where(m => string.Equals(m.ChapterFolder, CareerDirector.Chapter, StringComparison.OrdinalIgnoreCase))
+            .Where(m => string.Equals(m.ChapterFolder, chapter, StringComparison.OrdinalIgnoreCase))
             .Select(m => escape.Find(EscapeDialog.CampaignKey(m.Campaign, m.Mission))?.Map)
             .OfType<EscapeMap>()
             .OrderByDescending(map => points.Count(p => OnSheet(map).TryProject(p.X, p.Z, out _)))

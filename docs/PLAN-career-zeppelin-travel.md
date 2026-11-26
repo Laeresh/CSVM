@@ -214,7 +214,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave B, the worlds and the zeppelin in flight
 
-11. ☐ The career on all eight worlds
+11. ☑ The career on all eight worlds
 12. ☐ The gang's Pandora at the mooring, on near sorties
 13. ☐ Trapeze launch, cargo-bay wingmen, hook recovery and the ferry fee
 14. ☐ The relaunch with a plane pick, and the withdrawal on partial pay
@@ -557,7 +557,61 @@ by one stated rule (<TODO: which>), or a refit launders bought parts into salvag
 
 # Wave B, the worlds and the zeppelin in flight
 
-## B11 ☐ The career on all eight worlds
+## B11 ☑ The career on all eight worlds
+
+**Landed.** A contract flies its port's world: `CareerDirector.ChapterOf(contract)` returns
+`contract.Chapter` (A1's), and a menu sortie's rebuilt contract carries the spec's chapter. A port's
+board rolls only the jobs its world can fly (`CareerDirector.CanFly`, an engine-free read of the
+model table), so C1B, C1C and C2B offer patrols only; on every other world, C3 among them, the job
+draw is the one it was. `CareerDirector.Chapter` is gone. A sortie's world comes from `ChapterOf` alone: the flight check's
+launch passes it to `SessionSpec.FromCareer`, a `--career-seed=` launch's `ResolveSpec` reads it off
+the board's first offer (a menu sortie keeps the world `FromCareer` gave it), and `TryCreate`, the
+target copies and the briefing read the spec's or the named chapter. `HarvestSites(chapter, ...)`
+reads the chapter's campaign missions and its `IA1`; the briefing loads the chapter through `IA1`
+(`HostMission`), not `M01`. `PrefabModels` is a table per world behind `ModelFor(chapter, prefab)`,
+and `CareerDirector.Generate(chapter, ...)` is the one generation seam (session and briefing): a
+world with no target model offers no ground site, so its strike is refused; a world with no gun
+model buys no flak. `career_land_sites.json` lists all eight worlds, measured by the new release-tier
+suite `career-worlds`, and a listed candidate now also needs a spot where a lone supply dump fits
+(the placer's own ring search), which left C3's 49 points unchanged. A copied target that has a
+`destroyed` part must show it and no `healthy` part once dead (`unit31`, `aagun01`, `aagun32`,
+`aagun95`); one without (`m_build01`, `grasshut`, `switchhouse`, `man_gens`) must change its shown
+parts.
+
+**Verified.** <pending orchestrator run>
+
+**Evidence (confidence: traced to code and data, measured in the built worlds).** Every chapter
+ships exactly one Instant Action folder, `IA1` (`Z:\CSVM\extracted\C*`); no other IA mission
+exists. The nets are chapter-wide (`AiNets.Load(chapterZrdr)`), so adding `IA1` adds one start and
+its zeppelins to the harvest, never ground. `unit31` and `aagun01` exist only in C3's gamez. A
+stand-in must copy into its own damage pool by name (`AnimRuntime.IndexSpawnedCopy`; `rocket`,
+`ramses`, `kkgate`, `bhf_heliumtank1`, `mineshack`, `pwr_station` and `agyrobus` register none),
+change its own visible nodes when it dies (`gate1`, `gate2` and `sghangar` do not, their death acts
+on the original), and for flak adopt an `ai.zrd` emplacement (`aagun**` is a root def; C5's
+`maagun01` has an emplacement but no damage pool, so it could not be shot down). Per world, from
+`career-worlds` (routes, ground candidates, land-filtered, mission starts with `IA1`, zeppelin
+starts, target models, jobs):
+
+| World | Routes | Candidates | On land | Starts | Zeppelins | Supply dump | Flak | Refused |
+|---|---|---|---|---|---|---|---|---|
+| C1 | 24 | 131 | 52 | 4 | 3 | `m_build01` | `aagun32` | none |
+| C1B | 19 | 100 | 0 (5 on land, none placeable) | 2 | 3 | none | none | strike |
+| C1C | 10 | 102 | 0 (1 on land, not placeable) | 2 | 4 | none | none | strike |
+| C2 | 21 | 107 | 44 | 5 | 4 | `grasshut` | none | flak |
+| C2B | 8 | 98 | 0 | 2 | 3 | none | none | strike |
+| C3 | 16 | 122 | 49 | 6 | 7 | `unit31` | `aagun01` | none |
+| C4 | 17 | 135 | 95 (96 on land) | 6 | 8 | `switchhouse` | `aagun95` | none |
+| C5 | 26 | 194 | 99 | 5 | 10 | `man_gens` | none | flak |
+
+C1B, C1C and C2B ship no ground destructible at all (only zeppelins), so they fly patrols only.
+C3's list was measured by `career-land-sites` (the ground probe under each candidate, 50 threat 3
+strikes over the list losing no target); `career-worlds` runs the same method on every world, and
+C4's one land candidate no target could stand near (at -3113, -7095) is what the placeable test
+removed. The stand-ins' look is the user's to judge at the controls (D31): C2's dump is a grass hut
+(15 HP), C4's a rail switch house (20 HP), C5's the construction site's generators (30 HP), C1's a
+military building (60 HP, as `unit31`).
+
+**Original approach (kept for reference).**
 
 **Goal.** A contract at any port flies on that port's world, with sites from the world's campaign
 and instant action missions, targets placed from models that world has, and a briefing that loads.

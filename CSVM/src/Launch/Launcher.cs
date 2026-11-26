@@ -270,7 +270,7 @@ public partial class Launcher : Node3D
         // SessionSpec. What's left here is what a pure value cannot do: process-wide side
         // effects, and the warnings below, emitted before the log so they read in launch order.
         _cli = SessionSpec.Parse(OS.GetCmdlineUserArgs());
-        // A career sortie names its chapter here, so the mip bias below is the chapter it flies.
+        // A --career-seed= sortie names its chapter here, so the mip bias below is the chapter it flies.
         _cli = Session.Career.CareerDirector.ResolveSpec(_cli);
         _spec = _cli;
         // Before anything opens a store: every one of them resolves against this folder.
@@ -2160,7 +2160,7 @@ public partial class Launcher : Node3D
         var spec = sortie.Order is { } order && OpenCareer()?.Current is { } career
             ? Session.Career.CareerDirector.SortieOf(order, career)
             : Session.Career.CareerDirector.SortieOf(sortie.Contract, sortie.Wingmen);
-        _spec = SessionSpec.FromCareer(_cli, Session.Career.CareerDirector.Chapter, spec, planes, fits, customs);
+        _spec = SessionSpec.FromCareer(_cli, Session.Career.CareerDirector.ChapterOf(sortie.Contract), spec, planes, fits, customs);
         StepSortieSeed();
         BindMenuPads(pads);
         BeginLaunch();

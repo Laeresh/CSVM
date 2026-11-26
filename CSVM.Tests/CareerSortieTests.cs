@@ -24,7 +24,7 @@ public class CareerSortieTests
         Assert.Equal(SessionMode.Fly, spec.Mode);
 
         var resolved = CareerDirector.SeatFreshGang(CareerDirector.ResolveSpec(spec), () => null);
-        Assert.Equal((CareerDirector.Chapter, "IA1"), (resolved.Chapter, resolved.Mission));
+        Assert.Equal((CareerDirector.ChapterOf(ContractBoard.FirstOffer(7)), CareerDirector.HostMission), (resolved.Chapter, resolved.Mission));
         var (contract, wingmen) = CareerDirector.ContractFor(resolved)!.Value;
         Assert.Equal(ContractBoard.FirstOffer(7), contract);
         Assert.Equal(CareerDirector.SeedWingmen, wingmen);
@@ -93,7 +93,7 @@ public class CareerSortieTests
         var contract = new Contract(4, JobType.Strike, EmployerKind.Militia, 3, 5000, 2, 6, 99);
         var seat = CareerDirector.SeatOf(new PlaneInstance(new CustomPlaneDef { Airframe = 10 }), 0, null);
         SessionSpec Flying(params CareerSeatSpec[] seats) => SessionSpec.FromCareer(SessionSpec.Parse(Array.Empty<string>()),
-            CareerDirector.Chapter, CareerDirector.SortieOf(contract, 3) with { Seats = seats }, new[] { "player_bhawk" });
+            "C3", CareerDirector.SortieOf(contract, 3) with { Seats = seats }, new[] { "player_bhawk" });
 
         Assert.Equal(0, CareerDirector.ContractFor(Flying())!.Value.Wingmen);
         Assert.Equal(1, CareerDirector.ContractFor(Flying(seat, seat))!.Value.Wingmen);
@@ -151,14 +151,16 @@ public class CareerSortieTests
     [Fact]
     public void AMenuSortie_CarriesItsContractsGeneratorInputs()
     {
-        var contract = new Contract(4, JobType.Strike, EmployerKind.Militia, 3, 5000, 2, 6, 99);
+        var contract = new Contract(4, JobType.Strike, EmployerKind.Militia, 3, 5000, 2, 6, 99, "C1");
         var seat = CareerDirector.SeatOf(new PlaneInstance(new CustomPlaneDef { Airframe = 10 }), 0, null);
-        var spec = SessionSpec.FromCareer(SessionSpec.Parse(new[] { "--ia=x.json" }), CareerDirector.Chapter,
+        var spec = SessionSpec.FromCareer(SessionSpec.Parse(new[] { "--ia=x.json" }), CareerDirector.ChapterOf(contract),
             CareerDirector.SortieOf(contract, 2) with { Seats = new[] { seat, seat, seat } }, new[] { "player_bhawk" });
 
         var (back, wingmen) = CareerDirector.ContractFor(spec)!.Value;
-        Assert.Equal((contract.Job, contract.Threat, contract.Seed, 2), (back.Job, back.Threat, back.Seed, wingmen));
-        Assert.Equal((CareerDirector.Chapter, "IA1", SessionMode.Fly), (spec.Chapter, spec.Mission, spec.Mode));
+        Assert.Equal((contract.Job, contract.Threat, contract.Seed, 2, "C1"), (back.Job, back.Threat, back.Seed, wingmen, back.Chapter));
+        Assert.Equal(("C1", "IA1", SessionMode.Fly), (spec.Chapter, spec.Mission, spec.Mode));
+        // The session's resolve keeps the world the launch named.
+        Assert.Equal(spec, CareerDirector.ResolveSpec(spec));
         Assert.Null(spec.IaPath);
     }
 

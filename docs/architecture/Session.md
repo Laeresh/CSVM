@@ -793,22 +793,29 @@ hired slots are saved.
 One port's contract board and the `Contract` record. Each day expired offers drop and empty slots
 refill to the board size. An offer's threat is the lower of two draws above the port's region's
 floor, its fee a draw in its threat's band, and its seed is what the mission generator builds the
-sortie from. Its `Chapter` is the port's world, `C3` for a contract made without a port.
-Offer ids are unique on one port's board.
+sortie from. Its `Chapter` is the port's world, `C3` for a contract made without a port. Its job
+is drawn among those the world can fly (`CareerDirector.CanFly`), so a world with no target model
+offers no strike; where every job flies, the draw is unchanged. Offer ids are unique on one port's board.
 
 ## src/Session/Career/SiteCatalogue.cs
 The places on one chapter world a generated sortie can use, harvested at runtime and never
 committed: routes from the chapter's `AiNets` (a net with a trailer is dropped, its points being
 offsets around a moving target), ground candidates under them one per 400 m cell, each mission's
-`PLAYER_INIT` start and its zeppelin starts. Terrain is not judged here: `CareerLandSites` drops the
-sea before generation, and flat ground is the placer's check. Area queries measure on the ground plane.
+`PLAYER_INIT` start and its zeppelin starts. `CareerDirector.HarvestSites` hands it the chapter's
+campaign missions and its Instant Action mission `IA1` (every chapter ships exactly one); the nets are
+chapter-wide, so the missions add starts and zeppelins, never ground. Terrain is not judged here:
+`CareerLandSites` drops the sea before generation, and flat ground is the placer's check. Area queries
+measure on the ground plane.
 
 ## src/Session/Career/CareerLandSites.cs
 Which ground candidates stand on land, per chapter, read from the committed
 `CSVM/data/career_land_sites.json` (positions to the metre, no game data). The generator runs before
-any world exists, so this keeps a strike off the sea and the briefing true to what flies. The
-`career-land-sites` suite measures C3 with `WorldGroundProbe`, fails on drift and writes the fresh
-file to its scratch folder. A chapter the file does not list keeps every candidate.
+any world exists, so this keeps a strike off the sea and the briefing true to what flies. A
+candidate is listed when `WorldGroundProbe` finds land under it and a lone supply dump finds a spot
+near it by the placer's own ring search. The release tier's `career-worlds` suite measures all eight
+worlds, fails on drift and writes the fresh file to its scratch folder; the gate's `career-land-sites`
+measures C3 alone. The thin worlds list none (C1B, C1C and C2B), which no strike reads, since
+those worlds ship no target model. A chapter the file does not list keeps every candidate.
 
 ## src/Session/Career/CareerNations.cs
 The nations of the strategic map as lat/long rings, read from the committed
@@ -867,7 +874,8 @@ pylon's rack) the hold still covers after the seats before it (decision 36). A r
 
 ## src/Session/Career/CareerDirector.cs
 The engine side of a career sortie, `GameSession`'s nullable director beside the Instant Action one. It resolves the launch's contract (`--career-seed=` or the menu's `CareerSortieSpec`) onto
-`Chapter`'s `IA1`, harvests the `SiteCatalogue` and runs `MissionGenerator`, then builds the spec: the start, enemies through `FlightRoster.SpawnAi` with the reserve inert, and targets as world-model copies placed by `GroundPlacer`, their flak adopted and woken.
+its world's `IA1` (`HostMission`), harvests that world's `SiteCatalogue` and runs `Generate`, then builds the spec: the start, enemies through `FlightRoster.SpawnAi` with the reserve inert, and targets as world-model copies placed by `GroundPlacer`, their flak adopted and woken.
+A sortie's world comes from one place, `ChapterOf(contract)`, the contract's `Chapter`: the menu launch passes it to `SessionSpec.FromCareer`, a seed launch's `ResolveSpec` reads it off the board's first offer, and everything after reads the spec's chapter. Each world copies its own model per prefab (`ModelFor`, a table the `career-worlds` suite checks: a damage pool and death sequence of its own, a gun's emplacement adopted). `CanFly` says which jobs a world can fly, which the port's board reads; `Generate` refuses what a world cannot place: with no target model it offers no ground site, so a strike is null (C1B, C1C, C2B), and with no gun model a strike buys no flak (C2, C5).
 Each `CareerSeatSpec` flies its gang plane: seat 0 the captain, the rest wingmen through `AiSpawn.Build`, in the build's paint or, for a seat whose `ShippedSkins` is set, under no scheme as a career enemy flies; a seed launch seats a fresh gang (`SeatFreshGang`, its default pilots), a menu launch the order's planes and fliers (`SortieOf(order, career)`). A seat's
 `Pilot` is all flight knows of its flier; `BuildWingmen` reads it there, and each `PlaneReport` carries its id back. `SkillsOf` turns a pilot into the original's nine-stat `AiSkillVector` by decision 4's table (a Gunslinger's DeadEye and QuickDraw raised by its tunes), which `BuildWingmen` passes as the
 spawn's `RosterSkills` so it outranks the airframe's stats and the flat rating, and whose Constitution sets the bail chance. Teamwork feeds no stat: it stays on each `GangPlane.Seat.Pilot`, and `BuildWingmen` hands it and the Hothead bit to `FlightOrders`. `Begin` puts the carried damage on, makes the
