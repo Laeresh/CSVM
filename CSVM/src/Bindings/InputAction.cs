@@ -186,4 +186,12 @@ public enum InputAction
     // Switching the Enhanced-only headlight, H by default, the pad's held d-pad down beside the view
     // cycle's tap. A remake-only flight action. Appended because the enum is positional.
     Headlight,
+
+    // The captain's four flight orders to the AI wingmen, a career sortie's own actions
+    // (FlightOrderKeys). ⚠ Keep the four contiguous and in FlightOrder's order; the reader indexes
+    // off the first. Appended because the enum is positional.
+    OrderAttackMyTarget,
+    OrderCoverMe,
+    OrderEngageAtWill,
+    OrderUseRockets,
 }

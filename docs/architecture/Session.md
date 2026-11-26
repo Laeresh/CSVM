@@ -724,7 +724,7 @@ wage is fixed when they join, from `CareerTunes.WageFor`. `Roll` makes an unenli
 ## src/Session/Career/CareerTunes.cs
 Every economy number the career uses, each a tune for playtesting: starting money and debt, the
 weekly upkeep, the pilot and ground crew wage bands (`WageFor`, linear in skill), the starting crew's
-skill band and ground crew, the recruit pool's size, pilot share, skill band and trait odds, experience per sortie and per kill and the skill point cost curve (`SkillPointCosts`), the injury odds by bail-out and damage, the days out, the skill loss chance and the surgeon's cut, a wingman's Talker and the Gunslinger's aim and fire-cone bonuses, repair rates, the board's size, threat floor and fee bands, ammunition and rocket
+skill band and ground crew, the recruit pool's size, pilot share, skill band and trait odds, experience per sortie and per kill and the skill point cost curve (`SkillPointCosts`), the injury odds by bail-out and damage, the days out, the skill loss chance and the surgeon's cut, a wingman's Talker and the Gunslinger's aim and fire-cone bonuses, the flight orders' Teamwork delay and Cover me leash (`OrderDelay`, `CoverLeash`, linear in Teamwork) and the Use rockets wait share, repair rates, the board's size, threat floor and fee bands, ammunition and rocket
 prices and shelf stock, the market's weekly airframes, guns and engines, and the sell rate. Plane, gun, engine and armour prices are not here; they are
 `Flight/Hangar/HangarEconomy`'s decode. Starting values: [../career-mode.md](../career-mode.md),
 "Economy tunes".
@@ -842,9 +842,17 @@ The engine side of a career sortie, `GameSession`'s nullable director beside the
 `Chapter`'s `IA1`, harvests the `SiteCatalogue` and runs `MissionGenerator`, then builds the spec: the start, enemies through `FlightRoster.SpawnAi` with the reserve inert, and targets as world-model copies placed by `GroundPlacer`, their flak adopted and woken.
 Each `CareerSeatSpec` flies its gang plane: seat 0 the captain, the rest wingmen through `AiSpawn.Build`; a seed launch seats a fresh gang (`SeatFreshGang`, its default pilots), a menu launch the order's planes and fliers (`SortieOf(order, career)`). A seat's
 `Pilot` is all flight knows of its flier; `BuildWingmen` reads it there, and each `PlaneReport` carries its id back. `SkillsOf` turns a pilot into the original's nine-stat `AiSkillVector` by decision 4's table (a Gunslinger's DeadEye and QuickDraw raised by its tunes), which `BuildWingmen` passes as the
-spawn's `RosterSkills` so it outranks the airframe's stats and the flat rating, and whose Constitution sets the bail chance. Teamwork feeds no stat: it stays on each `GangPlane.Seat.Pilot`. `Begin` puts the carried damage on and makes the
-captain a scored shooter for the cannon counters. `Step` applies decision 14 and 43 (a breached zone damages its guns and silences their muzzles in it, a gun's rounds going to zero only once no muzzle fires; and its engine, through `FlightController.ThrustScale`), releases the reserve and marks objectives. Every ending, a pause-menu `Quit`
+spawn's `RosterSkills` so it outranks the airframe's stats and the flat rating, and whose Constitution sets the bail chance. Teamwork feeds no stat: it stays on each `GangPlane.Seat.Pilot`, and `BuildWingmen` hands it and the Hothead bit to `FlightOrders`. `Begin` puts the carried damage on, makes the
+captain a scored shooter for the cannon counters, and hooks `FlightController.FlightOrdered` on the captain when a wingman flies: `Order` posts the order as a HUD line and queues it. `Step` applies each order come due (`Obey`: Attack my target writes the captain's target, a supply dump's site read as its damage pool, onto the gunner) and every wingman's standing order (`Stand`: `AiEscort.FreeToEngage` and `LeashM`, Cover me's nearest attacker of the captain on the gunner, `AiRocketeer.RefireScale`). `Step` applies decision 14 and 43 (a breached zone damages its guns and silences their muzzles in it, a gun's rounds going to zero only once no muzzle fires; and its engine, through `FlightController.ThrustScale`), releases the reserve and marks objectives. Every ending, a pause-menu `Quit`
 included, fills a `SortieResult` (zone pools, loads counted at `Begin`, crashes with `FlightController.BailedOut`, kills by shooter id) and raises `Ended` for the Launcher. Each enemy's `Downed` records an `EnemyDown` from the loadout it carries at that moment; an enemy spawns with no build, so its engine is the stock id 1. Land or water is the `WorldGroundProbe` that `PlaceTargets` keeps, sampled under the down point; with no built world every down reads as not over land.
+
+## src/Session/Career/FlightOrders.cs
+The captain's orders to a sortie's AI wingmen, engine-free. Each wingman holds a standing targeting
+order (Attack my target, Cover me or Engage at will) and a Use rockets flag beside it. `Give` queues
+an order on every wingman for its Teamwork delay (`CareerTunes.OrderDelay`), a Hothead dropping
+Cover me; `Due` hands back what came due, in the order given, already on the standing order. A
+wingman starts on Cover me, the decoded wingman's formation escort, and a Hothead on Engage at will.
+`CareerDirector` applies the result to the aircraft.
 
 ## src/Session/Career/CareerBriefing.cs
 A short campaign-style briefing from a `MissionSpec`: the job and threat, the area's distance and

@@ -101,6 +101,10 @@ public sealed class AiRocketeer
     /// (docs/org/aiPilot/aiWeapons.md, "The fire routine").</summary>
     public float RefireSeconds = 30f;
 
+    /// <summary>The share of each launch's lockout actually stamped, 1 for the decoded wait. A career
+    /// Use rockets order lowers it, remake-only, so the pilot spends ordnance faster.</summary>
+    public float RefireScale = 1f;
+
     /// <summary>A failed roll launches anyway: the original's <c>Network</c> override, read only
     /// on a failed roll at <c>0x004b6b84</c>. The dice are still drawn, so the stream advances
     /// as before. Off for every single-player AI, where the roll is the gate.</summary>
@@ -348,7 +352,7 @@ public sealed class AiRocketeer
             }
             SelectedPylon = p.Index;
             LaunchDirWorld = (basis * clamped).Normalized();
-            float refire = !WingmanRule && p.RefireSeconds > 0f ? p.RefireSeconds : RefireSeconds;
+            float refire = (!WingmanRule && p.RefireSeconds > 0f ? p.RefireSeconds : RefireSeconds) * RefireScale;
             _lockout = refire;
             _slotLockouts[p.Index] = refire;
             // The dice, last and only here. Inclusive, as the original's compare is.

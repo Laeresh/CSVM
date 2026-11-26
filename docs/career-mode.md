@@ -69,17 +69,22 @@ then the best remaining fit pilots by the sum of their skills.
 
 ### Wingman orders
 
-The captain gives orders to the whole flight, not to single wingmen. AI wingmen obey them,
-weighted by their Teamwork skill; a co-op human in a seat sees each order as a HUD message.
-The controls are chosen when the orders are implemented: either an extra layer on the d-pad, or
-context buttons that reuse a control idle at that moment, as the respawn control is.
+The captain gives orders to the whole flight, not to single wingmen. Each order shows as a HUD
+message on every pane, so a co-op human in a seat sees it too. The controls are four bindable
+flight actions: on the keyboard `U`, `I`, `O` and `P`, on a pad the held respawn button (Y, which
+only a crashed pilot uses) plus a d-pad direction ([controls.md](controls.md)).
 
 | Order | AI wingmen |
 |---|---|
-| Attack my target | Switch to the captain's current target |
-| Cover me | Fly escort on the captain and engage whatever attacks them |
-| Engage at will | Pick targets by the normal target ranking |
-| Use rockets | Shorten their wait between rocket salvos, spending ordnance faster |
+| Attack my target | Switch to the captain's current target, held while it lives; then the normal ranking |
+| Cover me | Fly escort on the captain and engage whatever attacks them, straying no further than their Teamwork allows |
+| Engage at will | Pick targets by the normal target ranking and leave the formation to chase them |
+| Use rockets | Shorten their wait between rocket salvos, spending ordnance faster; the targeting order stands |
+
+Every AI wingman obeys every order after a reaction delay that shrinks with Teamwork, from
+several seconds at 0 to a fraction of one at 9. Teamwork also sets how far a Cover me wingman
+strays from the captain to fight. A Hothead ignores Cover me and stays on its current order. A
+wingman starts a sortie on Cover me, the formation escort; a Hothead starts on Engage at will.
 
 ### Shot down: the relaunch
 
@@ -832,5 +837,4 @@ The four flight orders and the relaunch arrive with the wingmen and the zeppelin
 
 ## Open questions
 
-None at present. The controls for the flight orders are decided when the orders are implemented
-(see [Wingman orders](#wingman-orders)).
+None at present.

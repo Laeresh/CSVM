@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Bindings;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
@@ -73,6 +74,10 @@ public sealed class CareerDirector
     private readonly List<EnemyDown> _enemyDowns = new();
     private readonly List<CareerTarget> _targets = new();
     private readonly HashSet<int> _met = new();
+
+    // The AI wingmen in the order FlightOrders indexes them, and their standing orders.
+    private readonly List<GangPlane> _wingmen = new();
+    private readonly FlightOrders _orders = new(CareerTunes.Default);
     private List<PlayerRig> _rigs = new();
     private ProjectilePool? _projectiles;
     // The ray down a down's land-or-water answer reads; null with no built world, where every down is lost.
@@ -114,6 +119,10 @@ public sealed class CareerDirector
     /// <summary>Every seated gang plane with its aircraft, the captain first. Read by the suites.</summary>
     internal IReadOnlyList<(CareerSeatSpec Seat, FlightController Aircraft)> Gang =>
         _gang.Select(g => (g.Seat, g.Aircraft)).ToList();
+
+    /// <summary>The AI wingmen's standing orders, indexed in <see cref="Gang"/>'s order after the
+    /// captain. Read by the suites.</summary>
+    internal FlightOrders Orders => _orders;
 
     private IReadOnlyList<CareerSeatSpec> Seats => _session.CareerSortie?.Seats ?? Array.Empty<CareerSeatSpec>();
 
@@ -399,7 +408,26 @@ public sealed class CareerDirector
         {
             // Subscribed after Prepare's, so the captain's crash is on the result Finish builds.
             captain.Downed += (_, _) => Finish(captainDown: true);
+            if (_wingmen.Count > 0)
+            {
+                captain.FlightOrdered = order => Order(order, TargetOf(captain));
+            }
         }
+    }
+
+    /// <summary>The captain orders the flight: a HUD message on every pane, and each AI wingman obeys
+    /// after its Teamwork delay. Attack my target names <paramref name="target"/>. Nothing happens
+    /// once the sortie has ended.</summary>
+    internal void Order(FlightOrder order, object? target)
+    {
+        if (Ending != null)
+        {
+            return;
+        }
+
+        int obeying = _orders.Give(order, _elapsed, target);
+        Post($"WINGMEN: {OrderCaption(order)}", HudMessages.Side.Friendly);
+        Log.Info("core", $"career: the captain orders {order} at {_elapsed:0.0} s{(order == FlightOrder.AttackMyTarget ? $" on {TargetPool.TargetLabel(target)}" : "")}, {obeying} of {_orders.Count} wingmen to obey");
     }
 
     /// <summary>One sim step. It damages the parts in any gang zone a hit broke through and releases
@@ -418,6 +446,16 @@ public sealed class CareerDirector
         }
 
         _elapsed += dt;
+        foreach (var obeyed in _orders.Due(_elapsed))
+        {
+            Obey(obeyed);
+        }
+
+        for (int i = 0; i < _wingmen.Count; i++)
+        {
+            Stand(i);
+        }
+
         var dumps = _targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
         int down = dumps.Count(t => t.Destroyed);
         if (down > _dumpsDown)
@@ -480,6 +518,14 @@ public sealed class CareerDirector
         where T : notnull =>
         fired.Count == 0 ? "none" : string.Join(", ", fired.Select(p => $"{name(p.Key)} x{p.Value}"));
 
+    private static string OrderCaption(FlightOrder order) => order switch
+    {
+        FlightOrder.AttackMyTarget => "ATTACK MY TARGET",
+        FlightOrder.CoverMe => "COVER ME",
+        FlightOrder.EngageAtWill => "ENGAGE AT WILL",
+        _ => "USE ROCKETS",
+    };
+
     private int BuildWingmen(InstantActionDirector.ActorBuildInputs inputs)
     {
         if (Mission.WingmanSeats == 0 || _rigs.Count == 0 || _rigs[0].Controller is not { } lead)
@@ -509,9 +555,13 @@ public sealed class CareerDirector
                 continue;
             }
 
-            _gang.Add(new GangPlane(seat, wingman));
+            var plane = new GangPlane(seat, wingman);
+            _gang.Add(plane);
+            _wingmen.Add(plane);
+            _orders.Add(seat.Pilot?.Skills[(int)PilotSkill.Teamwork] ?? 0, ((PilotTraits)(seat.Pilot?.Traits ?? 0)).HasFlag(PilotTraits.Hothead));
 
-            // The campaign's netless wingman: the formation escort on the captain.
+            // The campaign's netless wingman: the formation escort on the captain, which the
+            // standing order (Stand) frees to fight.
             pilot.Escort = new AiEscort { Leader = lead };
             if (pilot.Gunner != null)
             {
@@ -810,13 +860,79 @@ public sealed class CareerDirector
         Log.Info("core", $"career: plane {plane.Seat.Plane} ({plane.Aircraft.Name}) {fresh} damaged{(plane.Carried.HasFlag(fresh) ? " before the sortie" : "")}");
     }
 
-    private void Post(string line)
+    private void Post(string line, HudMessages.Side side = HudMessages.Side.Neutral)
     {
         foreach (var rig in _rigs)
         {
-            rig.Controller?.MessageStack?.Post(line, HudMessages.Side.Neutral);
+            rig.Controller?.MessageStack?.Post(line, side);
         }
     }
+
+    // The captain's enemy selection as a gunner can hold it: a supply dump's site is its damage pool.
+    private object? TargetOf(FlightController captain)
+    {
+        if (captain.Targeting?.Current is not { Class: TargetClass.Enemy } current)
+        {
+            return null;
+        }
+
+        return current.Source is ObjectiveSite site
+            ? _targets.FirstOrDefault(t => string.Equals(t.Copy.GetParent()?.Name.ToString(), site.Node, StringComparison.OrdinalIgnoreCase))?.Pool
+            : current.Source;
+    }
+
+    // Attack my target writes the captain's target straight onto the gunner, which holds it while it
+    // lives (GunnerAcquisition). The other orders take effect in Stand.
+    private void Obey(ObeyedOrder obeyed)
+    {
+        var plane = _wingmen[obeyed.Wingman];
+        if (obeyed.Order == FlightOrder.AttackMyTarget && plane.Aircraft.Pilot?.Gunner is { } gunner
+            && TargetPool.TryTargetGeometry(obeyed.Target, out _, out _, out _, out bool live) && live)
+        {
+            gunner.Target = obeyed.Target;
+        }
+
+        Log.Info("core", $"career: wingman {plane.Aircraft.Name} obeys {obeyed.Order} at {_elapsed:0.0} s");
+    }
+
+    // One wingman's standing order on its aircraft, every step. Engage at will and Attack my target
+    // free the escort to chase. Cover me hands the gunner the nearest attacker of the captain and frees
+    // the escort only onto one, inside the Teamwork leash. Use rockets shortens the rocket wait.
+    private void Stand(int wingman)
+    {
+        var plane = _wingmen[wingman];
+        if (plane.Crashed || plane.Aircraft.Pilot is not { } pilot)
+        {
+            return;
+        }
+
+        var tunes = CareerTunes.Default;
+        bool cover = _orders.Order(wingman) == FlightOrder.CoverMe;
+        if (cover && pilot.Gunner is { } gunner && !AttacksCaptain(gunner.Target) && NearestAttacker(plane.Aircraft.WorldPosition) is { } attacker)
+        {
+            gunner.Target = attacker;
+        }
+
+        if (pilot.Escort is { } escort)
+        {
+            escort.FreeToEngage = !cover || AttacksCaptain(pilot.Gunner?.Target);
+            escort.LeashM = cover ? tunes.CoverLeash(_orders.Teamwork(wingman)) : null;
+        }
+
+        if (pilot.Rocketeer is { } rockets)
+        {
+            rockets.RefireScale = _orders.Rockets(wingman) ? tunes.RocketOrderRefireShare : 1f;
+        }
+    }
+
+    // ponytail: an attacker is an enemy aircraft whose gunner holds the captain; flak aiming at the captain is not one.
+    private bool AttacksCaptain(object? target) =>
+        target is FlightController { InPlay: true } enemy && _rigs.Count > 0
+        && ReferenceEquals(enemy.Pilot?.Gunner?.Target, _rigs[0].Controller);
+
+    private FlightController? NearestAttacker(Vector3 from) =>
+        _enemies.Select(e => e.Aircraft).Where(AttacksCaptain)
+            .OrderBy(a => a.WorldPosition.DistanceSquaredTo(from)).FirstOrDefault();
 
     // One seated gang plane in the air, and what it has taken, spent and scored since Begin.
     private sealed class GangPlane

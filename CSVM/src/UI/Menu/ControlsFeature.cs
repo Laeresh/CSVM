@@ -381,7 +381,7 @@ public sealed class ControlsFeature : IMenuFeature
         var losers = new List<InputAction>();
         foreach (var owner in Map.OwnersOf(binding))
         {
-            if (owner != Focused && owner != partner && !ActionMap.Shares(Focused, owner))
+            if (owner != Focused && owner != partner && !ActionMap.Shares(Focused, owner, binding))
                 losers.Add(owner);
         }
 

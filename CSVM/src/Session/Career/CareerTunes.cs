@@ -112,6 +112,18 @@ public sealed class CareerTunes
     /// surgeon nearly halves it. With no surgeon the base days apply (decision 25).</summary>
     public double SurgeonCutPerSkill { get; init; } = 0.05;
 
+    /// <summary>Seconds a wingman takes to obey a flight order at Teamwork 0 and at 9, linear between
+    /// (decision 22). A loner takes seconds, a team player all but none.</summary>
+    public (float AtZero, float AtNine) OrderDelaySeconds { get; init; } = (4f, 0.25f);
+
+    /// <summary>Metres a Cover me wingman strays from the captain to fight an attacker, at Teamwork 0
+    /// and at 9, linear between. The first is the decoded escort's own break-off.</summary>
+    public (float AtZero, float AtNine) CoverLeashMetres { get; init; } = (1200f, 400f);
+
+    /// <summary>The share of its rocket wait a Use rockets wingman keeps: the wingman slot's 20 s
+    /// between salvos falls to 5 s.</summary>
+    public float RocketOrderRefireShare { get; init; } = 0.25f;
+
     /// <summary>The zeppelin's weekly upkeep. Phase 1 has no modules, so this is the base alone.</summary>
     public int WeeklyUpkeep { get; init; } = 500;
 
@@ -293,7 +305,16 @@ public sealed class CareerTunes
         return (int)Math.Round(min + ((max - min) * Math.Clamp(skill, 0, CrewMember.MaxSkill) / CrewMember.MaxSkill), MidpointRounding.AwayFromZero);
     }
 
+    /// <summary>The seconds a wingman of <paramref name="teamwork"/> (clamped to 0 to 9) takes to obey.</summary>
+    public float OrderDelay(int teamwork) => ByTeamwork(OrderDelaySeconds, teamwork);
+
+    /// <summary>The Cover me break-off distance of a wingman of <paramref name="teamwork"/>.</summary>
+    public float CoverLeash(int teamwork) => ByTeamwork(CoverLeashMetres, teamwork);
+
     /// <summary>The price of one rocket of <paramref name="weaponId"/>.</summary>
     public int RocketPrice(string weaponId) =>
         RocketPrices.TryGetValue(weaponId, out int price) ? price : DefaultRocketPrice;
+
+    private static float ByTeamwork((float AtZero, float AtNine) ends, int teamwork) =>
+        ends.AtZero + ((ends.AtNine - ends.AtZero) * Math.Clamp(teamwork, 0, CrewMember.MaxSkill) / CrewMember.MaxSkill);
 }

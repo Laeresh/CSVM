@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Bindings;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
@@ -131,6 +132,19 @@ internal static class CareerSuites
         FlyMenuStrike(ctx);
         FlySortie(ctx, PatrolSeed, CaptainDown);
         FlySortie(ctx, PatrolSeed, BreakAndQuit, CarryDamagedGunAndEngine);
+    }
+
+    [Suite("career-orders",
+        "the captain's four flight orders on a --career-seed= patrol's AI wingman, issued programmatically: the wingman starts "
+        + "on Cover me, each order posts a HUD line and takes hold only after the pilot's Teamwork delay; Engage at will frees "
+        + "the escort to chase, Use rockets shortens the rocket wait, Attack my target puts the captain's target on the gunner, "
+        + "Cover me holds the Teamwork leash and turns on an enemy attacking the captain; a Hothead starts on Engage at will, "
+        + "ignores Cover me and obeys Attack my target")]
+    internal static void CareerOrders(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(CareerDirector.Chapter), $"{CareerDirector.Chapter}'s world");
+        FlySortie(ctx, PatrolSeed, ObeyOrders);
+        FlySortie(ctx, PatrolSeed, HotheadIgnoresCoverMe, SeatHothead);
     }
 
     // The menu's way in, as the launcher takes it. A scratch career takes the strike seed's first
@@ -397,6 +411,111 @@ internal static class CareerSuites
         ctx.Check(wingReport is { PartsHit: PlaneParts.None },
             $"the wingman's carried parts are not reported as hit this sortie ({wingReport?.PartsHit})");
     }
+
+    // A fresh gang whose wingman is a Hothead.
+    private static SessionSpec SeatHothead(SessionSpec spec)
+    {
+        var seated = CareerDirector.SeatFreshGang(spec, () => StockLoadouts.Load());
+        var sortie = seated.CareerSortie!.Value;
+        var seats = sortie.Seats!.ToList();
+        seats[1] = seats[1] with { Pilot = seats[1].Pilot! with { Traits = seats[1].Pilot!.Traits | (int)PilotTraits.Hothead } };
+        return seated.WithCareerSortie(sortie with { Seats = seats });
+    }
+
+    // Decisions 21 and 22 on the one wingman, each order given the way the captain's input gives it.
+    private static void ObeyOrders(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        if (OrderedWingman(ctx, career, captain) is not (var orders, var pilot, var delay, var leash))
+        {
+            return;
+        }
+
+        var tunes = CareerTunes.Default;
+        var escort = pilot.Escort!;
+        var gunner = pilot.Gunner!;
+        career.Step(1f / 60f);
+        ctx.Check(orders.Order(0) == FlightOrder.CoverMe && !escort.FreeToEngage && escort.LeashM == leash && pilot.Rocketeer?.RefireScale == 1f,
+            $"the wingman starts on Cover me: held on station ({escort.FreeToEngage}), leash {escort.LeashM:0} m ({leash:0} wanted), rocket wait x{pilot.Rocketeer?.RefireScale}");
+
+        captain.FlightOrdered!(FlightOrder.EngageAtWill);
+        ctx.Check(HudLines(captain).Contains("WINGMEN: ENGAGE AT WILL"), $"the order posts a HUD line to the captain: {HudLines(captain)}");
+        career.Step(delay - 0.1f);
+        ctx.Check(!escort.FreeToEngage, $"ABLE-TO-FAIL CONTROL: {delay - 0.1f:0.00} s in, inside the {delay:0.00} s Teamwork delay, the wingman still covers");
+        career.Step(0.2f);
+        ctx.Check(orders.Order(0) == FlightOrder.EngageAtWill && escort.FreeToEngage && escort.LeashM == null,
+            $"after the delay Engage at will frees the escort to chase its ranked target (free {escort.FreeToEngage}, leash {escort.LeashM})");
+
+        career.Order(FlightOrder.UseRockets, null);
+        career.Step(delay + 0.1f);
+        ctx.Check(pilot.Rocketeer?.RefireScale == tunes.RocketOrderRefireShare && orders.Order(0) == FlightOrder.EngageAtWill,
+            $"Use rockets shortens the rocket wait to x{pilot.Rocketeer?.RefireScale} and keeps the targeting order {orders.Order(0)}");
+
+        var enemies = career.Enemies.Select(e => e.Aircraft).Where(a => a.InPlay).ToList();
+        if (enemies.Count < 2)
+        {
+            ctx.Check(false, $"two flying enemies to order against ({enemies.Count})");
+            return;
+        }
+
+        var mark = enemies.First(e => !ReferenceEquals(e, gunner.Target));
+        career.Order(FlightOrder.AttackMyTarget, mark);
+        career.Step(delay - 0.1f);
+        ctx.Check(!ReferenceEquals(gunner.Target, mark), $"ABLE-TO-FAIL CONTROL: inside the delay the gunner is not yet on {mark.Name}");
+        career.Step(0.2f);
+        ctx.Check(ReferenceEquals(gunner.Target, mark) && orders.Order(0) == FlightOrder.AttackMyTarget,
+            $"Attack my target puts the captain's target {mark.Name} on the wingman's gunner ({TargetPool.TargetLabel(gunner.Target)})");
+
+        career.Order(FlightOrder.CoverMe, null);
+        career.Step(delay + 0.1f);
+        ctx.Check(orders.Order(0) == FlightOrder.CoverMe && escort.LeashM == leash && !escort.FreeToEngage,
+            $"Cover me holds the {leash:0} m Teamwork leash and keeps station while nothing attacks the captain (free {escort.FreeToEngage})");
+        var attacker = enemies.First(e => !ReferenceEquals(e, mark));
+        attacker.Pilot!.Gunner!.Target = captain;
+        career.Step(1f / 60f);
+        ctx.Check(ReferenceEquals(gunner.Target, attacker) && escort.FreeToEngage,
+            $"Cover me turns on {attacker.Name}, the enemy attacking the captain (gunner on {TargetPool.TargetLabel(gunner.Target)}, free {escort.FreeToEngage})");
+    }
+
+    // Decision 22's Hothead: no Cover me, from the start or when ordered; every other order stands.
+    private static void HotheadIgnoresCoverMe(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        if (OrderedWingman(ctx, career, captain) is not (var orders, var pilot, var delay, _))
+        {
+            return;
+        }
+
+        var escort = pilot.Escort!;
+        career.Step(1f / 60f);
+        ctx.Check(orders.Order(0) == FlightOrder.EngageAtWill && escort.FreeToEngage, $"the Hothead starts on Engage at will ({orders.Order(0)})");
+        career.Order(FlightOrder.CoverMe, null);
+        career.Step(CareerTunes.Default.OrderDelay(0) + 0.1f);
+        ctx.Check(orders.Order(0) == FlightOrder.EngageAtWill && escort.FreeToEngage && escort.LeashM == null,
+            $"the Hothead ignores Cover me past every delay ({orders.Order(0)}, leash {escort.LeashM})");
+
+        var mark = career.Enemies.Select(e => e.Aircraft).FirstOrDefault(a => a.InPlay && !ReferenceEquals(a, pilot.Gunner!.Target));
+        career.Order(FlightOrder.AttackMyTarget, mark);
+        career.Step(delay + 0.1f);
+        ctx.Check(mark != null && orders.Order(0) == FlightOrder.AttackMyTarget && ReferenceEquals(pilot.Gunner!.Target, mark),
+            $"the Hothead obeys Attack my target ({orders.Order(0)}, gunner on {TargetPool.TargetLabel(pilot.Gunner!.Target)})");
+    }
+
+    // The patrol's one AI wingman, its orders, and the Teamwork delay and leash its pilot flies by.
+    private static (FlightOrders Orders, Flight.Ai.AiPilot Pilot, float Delay, float Leash)? OrderedWingman(TestContext ctx, CareerDirector career, FlightController captain)
+    {
+        if (career.Gang.Count < 2 || career.Orders.Count != career.Gang.Count - 1 || captain.FlightOrdered == null
+            || career.Gang[1].Aircraft.Pilot is not { Escort: not null, Gunner: not null } pilot)
+        {
+            ctx.Check(false, $"an AI wingman with an escort and a gunner takes the captain's orders ({career.Gang.Count} gang planes, {career.Orders.Count} ordered)");
+            return null;
+        }
+
+        int teamwork = career.Gang[1].Seat.Pilot!.Skills[(int)PilotSkill.Teamwork];
+        ctx.Note($"wingman pilot teamwork {teamwork}, traits {(PilotTraits)career.Gang[1].Seat.Pilot!.Traits}");
+        return (career.Orders, pilot, CareerTunes.Default.OrderDelay(teamwork), CareerTunes.Default.CoverLeash(teamwork));
+    }
+
+    private static string HudLines(FlightController captain) =>
+        string.Join(" / ", Enumerable.Range(0, Flight.Hud.HudMessages.Slots).Select(s => captain.MessageStack?.LineAt(s)));
 
     // Each seat flies its gang plane, its armour short by the seat's carried zone damage.
     private static void CheckSeats(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)

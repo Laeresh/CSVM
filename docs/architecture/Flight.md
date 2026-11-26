@@ -594,13 +594,13 @@ distance-gated open-loop branch is not ported. The aim-altitude band is clamped 
 
 ## src/Flight/Ai/AiEscort.cs
 The formation-escort law a netless `mode wingman` aircraft flies, which in the shipped data is the
-campaign's `wingman_N` and `bswingman_N` roster blocks and nothing else. A leader snapshot (position,
-attitude basis, velocity, whether it is the player) and an optional target snapshot in, one station
+campaign's `wingman_N` and `bswingman_N` roster blocks and nothing else. A leader snapshot and an optional target snapshot in, one station
 point and that point's velocity out, over the engine's own five-state machine: close on the leader,
-hold the body-frame station, fly a station on the target, and the two re-join states nothing in the
-law enters. Every constant is decoded, the two stations included, and the separation push is what
-makes the hold a weave rather than a tight join. Engine-free and deterministic; the driver is
-`AiPilot.Escort`. Decode: [../org/aiPilot.md](../org/aiPilot.md) "The escort law".
+hold the body-frame station, fly a station on the target, and two re-join states nothing enters.
+Every constant is decoded, and the separation push makes the hold a weave rather than a tight join.
+The career's flight orders add two remake-only knobs: `FreeToEngage` (`Releases` hands a chase back
+to `AiPilot`'s mode machine inside the break-off distance) and `LeashM`, that distance's override.
+Engine-free; the driver is `AiPilot.Escort`. Decode: [../org/aiPilot.md](../org/aiPilot.md) "The escort law".
 
 ## src/Flight/Ai/AiModeMachine.cs
 The nine-mode AI state machine, owned by `AiPilot.Machine` and stepped from its `Next`: the mode list and
@@ -650,7 +650,7 @@ raw lead. Gates in the engine's order: the quick-draw cone aborting the whole pa
 the armed check, the two-way `DAMAGES_ZEPPELIN` match, the squared engagement band and the traverse
 clamp's residual against an aim-quality cosine tighter than the gun's. The lead is solved per pylon
 in the frame that round flies in, and each unlocked pass leaves a verdict behind, keyed without its
-numbers so a host logs a gate change. `Reset` clears both lockouts for a respawned pilot's fresh airframe. A bot seat's launcher takes `UseWingmanRule` (1 to 900 m and 20 s over every pylon's own numbers) and `FiresOnFailedRoll` (the original's `Network` override), and its `IsBotSeat`, set each step by `FlightController`, holds a `DAMAGES_ZEPPELIN` launch until the predicted intercept path lies within `ReachFraction` of the round's `RANGE` (`RocketPylonView.RoundRangeM`, a remake-only rule); every other AI keeps the roll and the decoded gates. Engine-free. Decode: [aiWeapons.md](../org/aiPilot/aiWeapons.md).
+numbers so a host logs a gate change. `Reset` clears both lockouts for a respawned pilot's fresh airframe. A bot seat's launcher takes `UseWingmanRule` (1 to 900 m and 20 s over every pylon's own numbers) and `FiresOnFailedRoll` (the original's `Network` override), and its `IsBotSeat`, set each step by `FlightController`, holds a `DAMAGES_ZEPPELIN` launch until the predicted intercept path lies within `ReachFraction` of the round's `RANGE` (`RocketPylonView.RoundRangeM`, a remake-only rule); every other AI keeps the roll and the decoded gates. `RefireScale` shortens every lockout it stamps, the career's Use rockets order. Engine-free. Decode: [aiWeapons.md](../org/aiPilot/aiWeapons.md).
 
 ## src/Flight/Ai/AiWeaponsDrive.cs
 One AI aircraft's weapons tick, run on the sim step before the fire step reads the triggers. The
@@ -1549,9 +1549,10 @@ One seat's controls: its keymap (`Profile`), the readers that resolve it over th
 pads and flight sticks (`Seat`, `KeyHalf`, `PadHalf`), and what flight reads off them. `Poll` resolves
 at most once per rendered frame; `Command` reads a discrete command through `FlightReentryLatch`;
 `Selectors` gives the weapon selectors; `ReadStick` writes the commanded lever (rate, schedule, digits,
-takeover) and sums the attitude axes; `Orbit` is the weapon lab's swing. It holds no aircraft state:
-the live lever, the respawn and the director's hold stay with `FlightController`, which passes what
-it decides per call. `KeyboardInputSource` reads through it. Read `AnalogAxes.cs` next.
+takeover) and sums the attitude axes; `Orbit` is the weapon lab's swing. `OrderLayer` runs
+`Bindings/FlightOrderKeys.cs`'s held-Y mask in `Poll`, and `OrderPressed` reads the flight orders.
+It holds no aircraft state: the live lever, the respawn and the director's hold stay with
+`FlightController`, which passes what it decides per call. `KeyboardInputSource` reads through it. Read `AnalogAxes.cs` next.
 
 ## src/Flight/Hud/FlightHud.cs
 Everything one pane draws for its pilot, none of it written from outside: the heading tape, the cockpit

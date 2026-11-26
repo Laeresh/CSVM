@@ -47,12 +47,11 @@ public sealed class AiPilot
     /// hands it the gunner's. Steering never reads it.</summary>
     public AiRocketeer? Rocketeer;
 
-    /// <summary>The formation escort (<see cref="AiEscort"/>), or null for a pilot that flies no
-    /// station. When it has a live leader it is the WHOLE dispatch, exactly as the original's
-    /// <c>mode wingman</c> fork is: only the two AI states its own law short-circuits on, stunned
-    /// and avoid crash, run instead of it. ⚠ Invented: the original dereferences its leader with no
-    /// null check at all (docs/org/aiPilot.md, "The escort law"), so a leader out of play is CSVM's
-    /// own case, and the host seats the pilot on that leader's net instead of leaving it here.</summary>
+    /// <summary>The formation escort (<see cref="AiEscort"/>), or null. With a live leader it is the
+    /// WHOLE dispatch, as the original's <c>mode wingman</c> fork is; only stunned and avoid crash run
+    /// first. A career order's <see cref="AiEscort.FreeToEngage"/> hands a chase back to the machine.
+    /// ⚠ A leader out of play is CSVM's own case (docs/org/aiPilot.md, "The escort law"): the host
+    /// seats the pilot on that leader's net instead.</summary>
     public AiEscort? Escort;
 
     /// <summary>The nine-mode state machine, or null for the bare-orders pilot above.
@@ -426,7 +425,9 @@ public sealed class AiPilot
                 return StunnedInput();
             if (mode == AiMode.AvoidCrash)
                 return FlyClimbOut(model, dt, machine);
-            if (Escort is { Leader.InPlay: true } escorting)
+            // A career order may release the escort to fly a chase the machine has entered.
+            if (Escort is { Leader.InPlay: true } escorting
+                && (!escorting.FreeToEngage || mode == AiMode.Patrol || quarry == null || !escorting.Releases(model.Position, EscortLeader.Of(escorting.Leader!))))
                 return FlyEscort(model, dt, escorting, quarry);
             if (objective != null && mode != AiMode.EvasiveManeuver)
                 return FlyRearm(model, dt, objective);
@@ -483,7 +484,8 @@ public sealed class AiPilot
             return StunnedInput();
         }
 
-        if (Escort is { Leader.InPlay: true } escort)
+        if (Escort is { Leader.InPlay: true } escort
+            && (!escort.FreeToEngage || quarry == null || !escort.Releases(model.Position, EscortLeader.Of(escort.Leader!))))
             return FlyEscort(model, dt, escort, quarry);
 
         if ((objective ?? rearm) is { } ordered)
@@ -586,17 +588,10 @@ public sealed class AiPilot
     private FlightInput FlyEscort(FlightModel model, float dt, AiEscort escort,
         PursuitQuarry? quarry)
     {
-        var leader = escort.Leader!;
         var station = escort.Next(
             model.Position,
             model.Speed,
-            new EscortLeader
-            {
-                Position = leader.WorldPosition,
-                Attitude = leader.GlobalTransform.Basis,
-                Velocity = leader.WorldVelocity,
-                IsPlayer = leader.IsHumanPiloted,
-            },
+            EscortLeader.Of(escort.Leader!),
             quarry is not { } prey
                 ? null
                 : new EscortQuarry

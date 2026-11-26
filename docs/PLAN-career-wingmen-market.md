@@ -168,7 +168,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 11. ☑ Pilot skills into the AI, and Gunslinger
 12. ☑ The bail-out fact and a record per enemy down
-13. ☐ The four flight orders
+13. ☑ The four flight orders
 14. ☑ Seating pilots on the flight check
 15. ☐ The worst-case smoke suite
 
@@ -602,7 +602,60 @@ cry and the result the same value. <TODO: where; the land or water test; the ene
 is the failure decision 6 rules out. The player's chute effect is staged regardless of the roll.
 <TODO>
 
-## B13 ☐ The four flight orders
+## B13 ☑ The four flight orders
+
+**Landed.** Four flight actions, `OrderAttackMyTarget`, `OrderCoverMe`, `OrderEngageAtWill` and
+`OrderUseRockets`, appended to `InputAction` and listed last on the Original controls page's Other
+tab. The keyboard defaults are `U`, `I`, `O` and `P`, which no flight action holds. The pad defaults
+are d-pad up, down, right and left, read only while the pad half holds `Respawn` (Y):
+`Bindings/FlightOrderKeys.cs` reads them, and while the layer is up its `Mask` stores the d-pad's
+own flight actions (target cycle, gun and rocket selectors, view cycle and headlight) as released
+until each direction is let go. `ActionMap.Shares(left, right, binding)` lets an order share a pad
+control with any non-order action, so neither a rebind nor a saved keymap naming only the d-pad's
+flight actions strips the d-pad from either side; a key, or two orders on one pad control, still steal.
+
+The layer is live only on a seat with `FlightController.FlightOrdered` set, which
+`CareerDirector.Begin` sets on the captain when a wingman flies. `PollInput` turns the mask off
+while crashed, and `PollFlightOrders` reads no order while crashed, halted or under a sheet, so Y
+stays the respawn there. `CareerDirector.Order` posts `WINGMEN: <ORDER>` on every pane and queues
+the order in `FlightOrders` (engine-free), which each wingman obeys after
+`CareerTunes.OrderDelay(teamwork)`; a Hothead drops Cover me. `Step` applies what came due and every
+wingman's standing order:
+
+| Order | What changes on the wingman |
+|---|---|
+| Attack my target | The captain's enemy selection (a supply dump's site read as its damage pool) is written onto `AiGunner.Target`, which the acquisition's hold keeps while it lives; `AiEscort.FreeToEngage` on |
+| Cover me | `FreeToEngage` only while the gunner holds an enemy aircraft whose gunner holds the captain; the nearest such attacker is put on the gunner; `AiEscort.LeashM` is `CareerTunes.CoverLeash(teamwork)` |
+| Engage at will | `FreeToEngage` on, the normal ranking picks, the decoded 1200 m break-off |
+| Use rockets | `AiRocketeer.RefireScale` at `RocketOrderRefireShare`; the targeting order stands |
+
+`FreeToEngage` is a remake-only escort knob: `AiPilot.Next` hands the step to the mode machine's
+own dispatch (pursue, evade, manoeuvre) when the pilot holds a quarry, the machine has left patrol
+and `AiEscort.Releases` finds it inside the break-off distance. Otherwise the decoded escort law
+flies the station. That station, held all sortie with fire only at what crosses the guns, is the
+decoded wingman's behaviour and Cover me's with no attacker, so Cover me is the starting order. A
+Hothead starts on Engage at will.
+
+**Verified.** <pending orchestrator run>
+
+**Known limits.**
+- Tunes: `OrderDelaySeconds` (4 s at Teamwork 0, 0.25 s at 9, linear), `CoverLeashMetres` (1200 m,
+  the decoded break-off, at 0; 400 m at 9, linear), `RocketOrderRefireShare` 0.25 (the wingman slot's
+  20 s wait falls to 5 s).
+- Judgement: "how tight Cover me holds" is read as the leash, how far the wingman strays to fight,
+  not the formation station itself, whose decoded offset and separation push stay as they are.
+- Judgement: Use rockets stands beside the targeting order for the rest of the sortie; nothing turns
+  it off. It shortens the next wait stamped, not one already running.
+- Attack my target with no enemy selected changes nothing but the order; once the target dies the
+  wingman ranks normally, as Engage at will. A flak battery the captain selects is a structure the
+  gunner may not reach; the order still writes it.
+- Cover me counts only enemy aircraft whose gunner holds the captain as attackers, not flak (a
+  `ponytail:` note in `AttacksCaptain`).
+- Pad edges: a d-pad direction pressed before Y and held into the layer reads released at once,
+  which a tap/hold splitter reads as a tap. Y held through a crash respawns at once, which is the crashed branch's own read and untouched here.
+- `analysis/engine-suite-weights.json` carries `career-orders` at its first measured 6.9 s.
+
+**Original approach (kept for reference).**
 
 **Goal.** The captain orders the flight to Attack my target, Cover me, Engage at will or Use
 rockets; each order shows as a HUD message; wingmen obey after a Teamwork delay, Cover me holds

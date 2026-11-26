@@ -303,6 +303,10 @@ public partial class FlightController : Node3D
     /// leaves the action inert.</summary>
     public Action? RecenterHeadset;
 
+    /// <summary>Where this seat's four flight orders go, set by a career sortie on its captain. Null
+    /// elsewhere, where the order actions read nothing and held Y takes no d-pad direction.</summary>
+    public Action<FlightOrder>? FlightOrdered;
+
     /// <summary>The dogfight this plane is one seat of, or null outside <c>--vs</c>. Set, once
     /// <see cref="VersusMatch.Completed"/> any player's R goes to <see cref="RestartMatch"/>
     /// instead of "respawn me", checked before the crash branch. That is the R-ownership rule
@@ -2554,6 +2558,7 @@ public partial class FlightController : Node3D
         // Ahead of the inert return too: a downed pilot watching the field still talks to it.
         if (!halted && !Pause.SheetOverFlight)
             PollChatKeys();
+        PollFlightOrders(halted);
         // Nothing left to draw, animate, interpolate or point a camera at while inert.
         if (Inert)
         {
@@ -3794,7 +3799,21 @@ public partial class FlightController : Node3D
 
     // Resolves this seat's named actions, at most once per rendered frame (SeatControls.Poll).
     // Whichever read asks first pays for it, which is why there is no fixed call site.
-    private void PollInput() => _controls.Poll(IsHumanPiloted, KeyboardFlies);
+    // ⚠ The order layer is off while crashed, where held Y is the respawn and nothing else.
+    private void PollInput()
+    {
+        _controls.OrderLayer = FlightOrdered != null && !Crashed;
+        _controls.Poll(IsHumanPiloted, KeyboardFlies);
+    }
+
+    // The four flight orders' edges, beside the chat keys. Read only on a seat a career sortie takes
+    // orders from, never crashed or over a halt; the edges still track there.
+    private void PollFlightOrders(bool halted)
+    {
+        if (FlightOrdered is { } ordered
+            && _controls.OrderPressed(!Crashed && InPlay && !halted && !Pause.SheetOverFlight && !Pause.Silenced) is { } order)
+            ordered(order);
+    }
 
     // Every control prompt this pane draws, over the bindings of the side the seat is reading. Run
     // at construction and again on each handover, rather than per frame: the wording is a string
