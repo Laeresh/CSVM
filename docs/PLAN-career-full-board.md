@@ -22,11 +22,13 @@ dont know if i want that instead of flying myself"), kept for a later phase; sta
 the "No questions" negotiation term, persistent rival aces, a third party and the employer's
 double-cross, and recruiting or releasing captives (phase 5); keeping a captured zeppelin as a
 second hull (later). This plan draws no `backlog` issues. Its substance is the design doc and the
-grilling that settled it in one session; no code survey was run for it, so every Approach names
-the modules to read first and each item may end in a redesign of its seam.
+grilling that settled it in one session, and a read-only code survey (below, "What the data
+actually ships") that confirmed or corrected each lead before wave B.
 
 This plan starts when phase 3 (`PLAN-career-zeppelin-travel.md`) has landed its B13 to B15, since
-B16 here reuses phase 3's base defence.
+B16 here reuses phase 3's base defence. At the survey's fork (d60747ad6) phase 3's B13 is partial,
+and B14 and B15 are open: no base defence sortie exists in code (only `CareerState.PendingDefence`,
+`Session/Career/CareerState.cs:115`).
 
 ## Milestone goal
 
@@ -62,13 +64,25 @@ From the phase 4 grilling. The table is the authority when the prose contradicts
 
 ## ⚠ Read this before implementing anything
 
-Nothing has been disproven yet; the table below is the confidence roll-up only.
+The code survey traced most seams to code. Four of the plan's assumptions are wrong or narrower
+than the grilling took them to be; each is in the table below and in its item. The Decisions table
+is unchanged: where a decision rests on a wrong reading, the item says what the code supports and
+the user settles the gap at that item.
 
 | Confidence | Items | What that means for you |
 |---|---|---|
-| **Traced to an exact mechanism in code, with the data that proves it** | none | |
-| **Direction sound, magnitude a judgement call** | none | |
-| **Leads only, no mechanism yet** | every item | Each rests on the grilling and the design doc. Read the modules named in each Approach before building; an item may end in a redesign of its seam. Every economy number is TUNE. |
+| **Traced to an exact mechanism in code, with the data that proves it** | A1, A2, A3 (seams), A6, B12, B13 (the ladder rule), B15, B17, B18 | The seam and the data are cited with paths and lines. Economy numbers stay TUNE. |
+| **Direction sound, magnitude a judgement call** | A4, A5, B11, B14, C21, C22 | The seams are cited; the content (goods, prices, which transport a world offers, page layout) is a provisional call. |
+| **Blocked** | B16 | Phase 3's B15 base defence is not in code; B16 cannot start before it lands. |
+
+### ⚠ Wrong or narrowed claims
+
+| Claim in the plan or design | What the code and data show | Where it bites |
+|---|---|---|
+| "Board it by ladder", built on "the ladder switch" (`career-mode.md`, job table) | The original's ladder switch is the **player's own aircraft lowering a rope ladder over a pickup sensor to lift a person aboard**: the train caboose copilot in C1/M02, and the sensors `marypickford` (C2/M02), `sparks_ready` (C4/M01) and `pickup_cpilot` (C5/M02), each 100 m. Nothing in it boards or captures a transport or a zeppelin. The switch is built only for a campaign session (`Launch/GameSession.cs:785-789`), and its `drop_ladder`/`retract_ladder` definitions are mission files (`ladder.zrd` in those four missions only). | B13: the boarding is an invention on the ladder's engine-free rule, not a reuse of a capture mechanic. |
+| "Weather and time of day through the existing weather system" (decision 5) | The weather system has **no time-of-day lever**. Weather is the flown mission folder's own `weather.zrd` (`Effects/Weather.cs:108-121`), and a career sortie flies `IA1`'s. Night is a world property: C1B and C5 are night worlds and the other six are day (`docs/org/weather.md:329-352`, fog luminance). `lighting.json`'s per-mission `night` flag lights Enhanced only and no mission sets it. | A3, B17: a contract can roll among the weather files its world's missions ship; it cannot make C3 night from shipped data. |
+| "Pickups for the crates" (`career-mode.md`, cargo raid) | `pickups.zrd` is the ladder switch's sensor table and nothing else reads it (`docs/org/ladderSwitch.md`, "Where the list comes from"; `Mech3/Pickups.cs:7-9`). The original has no crate pickup. | B11: crates are remake objects; no shipped pickup system collects them. |
+| "Transports" as cargo planes, trains and boats on every world | No AI transport aircraft exists among the eleven stock airframes the career spawns (`MissionGenerator.WeightedAirframe`, `:177-191`). What a world ships as a transport is a world node: cargo zeppelins on C2 to C5, a train on C1 and C4, boats on several. Every world's gamez carries `multiplayer1zep`, `IA1`'s zeppelin. | B11, B13, B14: the transport per world is mostly a zeppelin; see the table under "What the data actually ships". |
 
 **⚠ Worktree hazard.** `git stash` is repo-global and shared across worktrees, never use it in a
 worktree session here; use a local commit or a file copy.
@@ -80,27 +94,196 @@ milestone ends, never by raising it.
 
 ## What the data actually ships
 
-<TODO: a read-only code survey before wave B, confirming each lead below against the code with
-paths and lines.>
+From the read-only survey of the career branch at d60747ad6. Paths are under `CSVM/src/` unless
+they start with `docs/` or `Z:\CSVM\extracted`.
 
-Leads from phases 1 to 3 (named in their plans and commits, not re-read for this plan):
-- The generator: `CareerDirector.Generate(chapter, contract, catalogue, wingmen)`, `CanFly`,
-  `ModelFor` and `PrefabModels` (`Session/Career/CareerDirector.cs`), `SiteCatalogue` (harvested
-  nets, starts, zeppelin records, `Mooring`), `MissionSpec` (now a record with `Zeppelin`),
-  `MissionGenerator.cs`; the land filter `CSVM/data/career_land_sites.json`. Phase 1 states "the
-  generator places no enemy zeppelin"; zeppelin assault and prize capture change that.
-- Zeppelins in flight: `ZeppelinDamage`, `ZeppelinBroadside`, `ZeppelinRuntime`, `OppositionStage.BuildZeppelins`;
-  phase 3's B12 and B13 hold the gang's hull on a halting net and block friendly fire on it.
-- AI fighters from a carrier: `EnemyGenerators` cargo bay launch (`DropDirection`).
-- Salvage and the hold: `CareerState.PickSalvage`, `Hold` (with A6's salvage mark), `SortieResult`.
-- The zeppelin's modules: `Session/Career/Zeppelin.cs` (A4), caps and refusals in `CareerState`.
-- Crew roles: `CrewMember.cs` (`CrewRole` saved by name), `RecruitPool.cs`, best-fit skills.
-- <TODO: the original's ladder switch (the design names it for prize capture): where it is decoded
-  and how a boarding is triggered.>
-- <TODO: the Dogfight rules and a single bot for the duel; the escort formation law for escort; the
-  convoy routes (AI net legs, rail lines) and pickups for the cargo raid's crates.>
-- <TODO: the weather system and time of day a mission spec can set (`Weather.cs`,
-  `ZoneLighting.cs`, `WeatherRig.cs`).>
+**The generator and its seam.**
+- `CareerDirector.Generate(chapter, contract, catalogue, wingmen)` (`Session/Career/CareerDirector.cs:226-239`)
+  is the one generation seam, called by the session (`TryCreate`, `:370-414`) and the briefing page.
+  It strips ground candidates where `CanFly(chapter, Strike)` fails (`:219-220`, true for every job
+  but a strike), zeroes flak where `ModelFor` finds no gun (`:233`), calls
+  `MissionGenerator.Generate` and adds the gang's zeppelin with `with` when `NearMooring` holds
+  (`:236-238`, `:245-253`).
+- `MissionGenerator.Generate` (`Session/Career/MissionGenerator.cs:43-52`) switches on the job:
+  `Patrol` (`:54-89`) and `_ => Strike` (`:50`, `:91-145`). ⚠ Every job value without its own arm
+  falls into `Strike`. Each template draws from `CareerDice.For(contract.Seed, "mission")` in order
+  (`Draws`, `:243-256`), picks a site (a route for a patrol, a ground anchor plus a cluster for a
+  strike), calls `Approach` for the start (`:194-200`), buys enemies with `BuyAir` (`:149-174`) and
+  returns `Spec` (`:211-240`). A new job template is a new arm here plus whatever `MissionSpec`
+  fields it needs; the director builds what the spec names.
+- **The opposition budget**: `contract.Threat * BudgetPerSkull` (10,000 per skull,
+  `Session/Career/CareerTunes.cs:357`). An enemy costs `PlaneValue` (its airframe, the middle engine
+  and the stock armour at hangar prices, `MissionGenerator.cs:32-35`) times `SkillFactors`
+  0.8 / 1.0 / 1.3 / 1.8 by tier (`CareerTunes.cs:363`); the skill tier is drawn around
+  `(threat - 1) * 3 / 4` (`MissionGenerator.cs:162`). `ReserveShare` 0.33 of the air budget goes to
+  the one reserve wave (`CareerTunes.cs:360`). A strike spends `FlakShare` 0.3 on flak at 1,500 a
+  battery, at most 4 (`:366-370`). No zeppelin, transport or ace value exists yet; the gang's own
+  zeppelin costs nothing (`MissionSpec.cs:96-98`).
+- `MissionSpec` (`Session/Career/MissionSpec.cs:60-99`) is a record: job, threat, seed, centre,
+  start, wingman seats (clamped 0 to 3), route, `Enemies` (`EnemyFlight`, `:45`: stock airframe id,
+  skill tier, position, heading, route, wave, value), `Targets` (`TargetPlacement`, `:49`),
+  `Objectives` (`MissionObjective(Kind, Primary, Wave)`, `:53`), the reserve trigger and delay, the
+  budget and spend, and `Zeppelin`. The enums `EnemyWave` {Initial, Reserve} (`:7-11`),
+  `ReserveTrigger` {TimeElapsed, FirstTargetDestroyed} (`:14-21`) and `ObjectiveKind`
+  {DestroyWave, DestroyTargets} (`:24-31`) are everything a sortie can ask today.
+- **The job enum and the board.** `JobType` {Patrol, Strike} (`Session/Career/ContractBoard.cs:8-12`).
+  The board draws a job uniformly over the values its world `CanFly` (`:110-111`). `Contract` is a
+  positional record (`:26-35`). The store writes the job and employer by name
+  (`Session/Career/CareerStore.cs:786-811`), the accepted contract through the same writer
+  (`:132-135`, read at `:174`), so appended job values never shift saved ones.
+- **The site catalogue** (`Session/Career/SiteCatalogue.cs`). `Harvest` (`:109-131`) reads the
+  chapter's AI nets (`AiNets.Load(chapter)`, `:130`, chapter-wide only) and, from each campaign
+  mission plus `IA1` (`CareerDirector.HarvestSites`, `:359-365`), the player start and the zeppelin
+  records. `Build` (`:76-104`) **drops every net with a trailer** (`:83`): the escort patterns the
+  original carries around a moving host are not in `Routes`. `Routes` are fixed nets
+  (`RouteSite`, `:22`); `GroundCandidates` one per 400 m cell under them (`:14`, `:37`); `Zeppelins`
+  is every record as a `ZeppelinSite` (position, yaw, net, hull node, mission folder, authored team,
+  `:18`); `Mooring` picks a Pandora record (`:147-159`). The land filter
+  `CSVM/data/career_land_sites.json` lists all eight worlds (phase 3 B11).
+
+**Zeppelins in flight.**
+- A zeppelin is a world node its record drives (`ZeppelinRuntime` resolves `def.Node` in the built
+  world, phase 3 B12's evidence). `OppositionStage.BuildZeppelins` (`Launch/OppositionStage.cs:186-258`)
+  builds nothing unless the spec asks (`:190`); given a `moored` def it builds **that one hull
+  alone** (`:198`), on a one-node held net with the player team (`:208-216`); otherwise the mission's
+  records on the chapter nets (`:224`). It then wires damage (`:239`), the broadside (`:250`) and the
+  target sub-parts (`:254`). The session calls it with the career's gang hull
+  (`Launch/GameSession.cs:2682`).
+- `ZeppelinRuntime`'s constructor takes **one** `teamOverride` and **one** `seatOverride` for every
+  def it builds (`Session/World/ZeppelinRuntime.cs:61-64`, `:103-107`). An unauthored team falls to
+  neutral (`AuthoredTeam`, `:142-155`). Its events: `ZeppelinKilled` (`:123`),
+  `ZeppelinEnginesDisabled` when the last engine dies (`:125-130`, raised at `:990-995`) and
+  `PartDestroyed` per gasbag or cannon with the shooter (`:132-136`).
+- The broadside fires only once engaged (`SetCannonsEngaged`, `Session/World/ZeppelinRuntime.Cannons.cs:51-64`)
+  and only at the record's authored `targets`, first live one wins (`:307-351`).
+- Only a `DAMAGES_ZEPPELIN` weapon damages a gasbag (`Flight/Airframe/ZeppelinDamage.cs:39-43`): the
+  torpedo `wep_14` and the broadside's `wep_28` (`docs/formats/weapons.md:147`). Engines, turrets and
+  cannons take any weapon. The career's market prices `wep_14` (`CareerTunes.cs`, `RocketPrices`).
+- **Enemy zeppelins per world.** Every world's `IA1` authors one record, `multiplayer1zep` on net
+  `IAZep`, five gasbags (three required), 14 engines, three cannons a side, **no `team` key and
+  `targets` null** (`Z:\CSVM\extracted\C*\IA1\zrdr\zeppelins.zrd.json`), with one `egen` hangar
+  generator on its `cargobay` (`C3\IA1\zrdr\egen.zrd.json`). Every chapter's gamez carries the
+  `multiplayer1zep` node. Instant Action's `zeppelin_run` already flies it as the objective
+  (`Session/InstantAction/InstantActionRuntime.cs:158-206`, `InstantActionDirector.cs:431-494`),
+  won on the engines or the hull (`InstantActionRuntime.cs:31-35`, `:165-180`). The campaign records
+  `SiteCatalogue.Zeppelins` also holds (phase 3 B12's table): C1B `vostokzep`, C1C
+  `workersvoyagezep` and `blackswanzep`, C2 `cargozep2` (enemy, M05), C2B `geminizep`, C3
+  `cargozep1` (M01, and `IA1`'s `zepstate` animates it at startup), C4 `cargozep2`, `cargozep3`
+  (ally) and `blackhatzep` (M05), C5 three `cargozep` (enemy, M03), `beowulfzep`, `dantezep`,
+  `blackswanzep` and `workersvoyagezep`. A campaign record is read from its own mission folder, as
+  `TryCreate` reads the gang hull (`CareerDirector.cs:388-392`).
+
+**AI fighters and waves.**
+- The career's enemies are `MissionSpec.Enemies`, spawned by `SpawnEnemy`
+  (`CareerDirector.cs:789-835`): `AiPilot.HoldingCourse` at the centre, an `AiNetFollower` when the
+  flight names a catalogue route (`:794-797`), `AiSpawn` with no paint and the shipped skins, an
+  attack rating and difficulty from the tier (`:799-803`). The reserve is built inert and activated
+  in place by `ReleaseReserve` (`:919-934`) when `ReserveDue` fires (`:433-436`, `:910-915`). This,
+  not the mission's `egen` generators, is the career's wave machine.
+- `AiSpawn` (`Session/Roster/FlightRoster.cs:31-46`) already carries what a rolled ace needs:
+  `Scheme` (paint), `RosterSkills` (the nine stats), `PilotName`, `Ace` (exempt from the difficulty
+  offset) and `ObjectiveMarker`. ⚠ `Fit` is documented as a wingman-only field because it outranks
+  the AI def's own weapons block (`:33-34`).
+- The `egen` generators (`Mech3/EnemyGenerators.cs`, built by `OppositionStage.BuildGenerators`,
+  `Launch/OppositionStage.cs:264-384`) run only when the spec asks (`:268`); the career builds none.
+  The hangar launch maths are shared (`EnemyGenerators.DropDirection`, `:26-39`,
+  `CarrierLaunchDownwardSpeed`, `:17`), and the career uses them for its own cargo-bay launch
+  (`CareerDirector.cs:1031-1046`).
+- **The duel's precedent** is Instant Action's `dogfight_ace`, "a solo duel, in the data as well as
+  in the UI" (`docs/formats/instant-action.md:428-430`): one ace spawned on team 2 with its authored
+  livery, rating and name (`Session/InstantAction/InstantActionDirector.cs:224-258`). The career
+  needs no multiplayer `Dogfight` rule set: its one-enemy spec through `SpawnEnemy` is the single bot.
+- **The escort formation law** is `AiEscort` (`Flight/Ai/AiEscort.cs:65-73`), decoded constants, a
+  `FlightController` leader (`:119`) at `PlayerLeaderStation` or `AiLeaderStation` (`:110-114`). The
+  career already flies its wingmen on it with the captain as leader (`CareerDirector.cs:773-779`).
+  A leader must be an aircraft; a zeppelin or train cannot lead it. The original escorts a moving
+  non-aircraft host with an anchored trailer net that rides it (`docs/formats/ai-nets.md:38-46`:
+  hosts include `cargozep1`, `cargozep2`, `cargozep3`, `train01`, `passenger_trengine`, `tanker`,
+  `britbalmoral_2`, `barracuda`), resolved in session by `NetTrailerTargets.For`
+  (`Session/Objectives/NetTrailerTargets.cs:41`), which the catalogue drops.
+
+**Transports per world.** A substring census of each chapter's `gamez\nodes.json`
+(`Z:\CSVM\extracted\<Cx>\gamez\nodes.json`; a hit names a node or part, not a flown record):
+
+| World | Zeppelins in gamez | Other transport nodes |
+|---|---|---|
+| C1 | `multiplayer1zep`, `workersvoyagezep` | `trengine` (the train), `patrolboat`, `tanker` |
+| C1B | `multiplayer1zep`, `vostokzep` | `patrolboat`, `tanker` |
+| C1C | `multiplayer1zep`, `blackswanzep`, `workersvoyagezep` | none |
+| C2 | `multiplayer1zep`, `cargozep2` | `sprucegoose`, `tugandbarge`, `patrolboat` |
+| C2B | `multiplayer1zep`, `geminizep` | none |
+| C3 | `multiplayer1zep`, `cargozep1` | `balmoral` (the bomber), `patrolboat`, `t_truck`, `tanker`, `barracuda` |
+| C4 | `multiplayer1zep`, `cargozep1` to `3`, `blackhatzep` | `train01`, `t_truck` |
+| C5 | `multiplayer1zep`, `cargozep1` to `3`, and four named hulls | `sprucegoose`, `patrolboat`, `t_truck` |
+
+A boat or truck flies only as a campaign roster block (`mode ship`, `SurfaceVehicleRuntime`,
+`docs/formats/ai-rosters.md:123-127`); a train runs on its chapter's authored track animation
+(`docs/formats/anim-definitions.md:32`; C1's `train`). None of these is spawnable by the career
+today. The one transport every world can fly is a zeppelin, `multiplayer1zep`.
+
+**The ladder switch** (`Session/Campaign/LadderSwitch.cs`, `LadderSwitchRuntime.cs`; decode
+`docs/org/ladderSwitch.md`). The rule, engine-free: the aircraft's up axis within 45 degrees of
+world up (`IsLevel`, `LadderSwitch.cs:25-40`) and inside an active `pickups.zrd` sphere
+(`WithinSensor`, `:44-45`), one human holder at a time (`Holder`, `:53-72`), the drop and retract
+started one transition at a time (`Step`, `:77-105`), settled by `CALLBACK` 123 (`:110-127`). A
+mission without the definitions flips the state silently (`:85-88`). The runtime tests sensors by
+world node (`LadderSwitchRuntime.cs:126-143`) and starts the definitions as mission triggers
+(`:146`). Four missions author a sensor table, all 100 m: C1/M02 `ladder_pickup_sensor`, C2/M02
+`marypickford`, C4/M01 `sparks_ready`, C5/M02 `pickup_cpilot`
+(`Z:\CSVM\extracted\<Cx>\<M>\zrdr\pickups.zrd.json`); the same four ship `ladder.zrd`. Every one is
+a passenger lifted to the player's plane; the climb is an authored cutscene
+(`docs/org/ladderSwitch.md`, "The ladder through the pickup"). `GameSession` builds the runtime only
+for a campaign session (`Launch/GameSession.cs:785-789`), so a career sortie never has one, and
+`IA1` ships neither table nor definitions. The rope ladder model is an aircraft-archive figure node
+(`docs/formats/anim-definitions/cutscenes.md:235-238`).
+
+**Weather and time of day.**
+- `WeatherState.Load(missionZrdr)` reads the flown mission's `weather.json` (`Effects/Weather.cs:108-121`):
+  fog per zone, the cloud band, wind and precipitation (`Precip`, `:98-99`). `WeatherRig.LoadWeather`
+  (`Session/World/WeatherRig.cs:1574-1624`) applies it; `SkyStage` passes `state.MissionZrdr`
+  (`Launch/SkyStage.cs:244`), which on a career sortie is `IA1`'s. The only CLI lever is
+  `--sky-zone=` (`Spec/SessionSpec.cs:497-498`, `:1853`), an inspection override that disarms the
+  zone machine (`WeatherRig.cs:1602`, `:1725`).
+- `Moonlit` comes from `lighting.json`'s per-mission `night` flag keyed on `_spec.Mission`
+  (`WeatherRig.cs:1579`, `Session/World/LightingTable.cs:215-216`); no entry sets it. Night as the
+  data has it is a world property (`docs/org/weather.md:329-352`): C1B and C5 zones are night by fog
+  luminance, every other world is day.
+- Weather variants a world's missions ship (distinct `weather.zrd` hashes over its missions):
+  C1 four (`IA1`, M02, M04, M05), C1B two, C1C two, C2 four (`IA1`, M01, M02, M03 shared with
+  M05), C2B two, C3 one, C4 three (`IA1`, M01 to M04 shared, M05), C5 one; C1, C1C, C2 and C4 add
+  one more in their MP folders. Precipitation: snow in C4 `IA1` and M01 to M04, rain in C4/M05, C1C `IA1`,
+  M01, MP1, and C2B `IA1`, M04; none elsewhere. C3 and C5 cannot vary their weather from shipped data.
+- Instant Action picks an environment, which is a chapter (`docs/formats/instant-action.md:176-185`),
+  and flies its `IA1` weather; it has no weather or time-of-day choice.
+
+**Objectives and HUD.** The career posts each objective as a HUD message line, "PRIMARY: ..." or
+"SECONDARY: ...", at `Begin` (`CareerDirector.cs:608-611`) and again on completion (`:690-699`)
+through `Post` to every rig's `MessageStack` (`:1191-1197`). ⚠ The sortie ends when **every**
+objective is met (`:701-704`); `primary` is "any met objective is primary" (`:951`) and
+`SecondariesMet` counts the rest (`:952-960`), each paying `SecondaryBonusShare` 0.25 of the fee
+(`CareerState.cs:1160-1163`, `CareerTunes.cs:413`). `ObjectivesHud` is the campaign's pause-screen
+list over `CampaignDirector`'s graph (`UI/Overlays/ObjectivesHud.cs:24-36`) and has no career feed.
+The supply dumps are `ObjectiveSites` on the Enemy cycle (`CareerDirector.cs:559-574`).
+
+**Salvage, the hold and the result.** `SortieResult` (`Session/Career/SortieResult.cs:78-98`): primary,
+secondaries met, plane reports, `EnemyDowns`, gun shots and hits, `Ferried`. `CompleteSortie`
+(`CareerState.cs:1156-1221`) pays the fee and bonus, the ferry fee, damage, stock, experience,
+injuries, then `RollSalvage(result, contract.Threat)` (`:1215`, `:1299-1350`), whose picks are
+`SalvagePicks(threat)` = 1 + threat / 2 (`CareerTunes.cs:349-354`, `:474`). `PickSalvage`
+(`CareerState.cs:1051-1092`) refuses an airframe kept with the hangar deck full (`:1059-1062`),
+the precedent for the Cargo hold's refusal. `Hold` holds rounds, rockets, guns and engines with a
+salvage mark (`Session/Career/Hold.cs`; written at `CareerStore.cs:93-104`).
+
+**Modules and crew.** `ZeppelinModule` has six values, saved by name (`Session/Career/Zeppelin.cs:6-26`,
+`CareerStore.cs:664-715`); levels are an array sized by the enum (`Zeppelin.cs:41`) and a module the
+save omits reads level 1 (`CareerStore.cs:695-704`). A module's effect is a per-level row in
+`CareerTunes` read through `ModuleValue` (`CareerState.cs:1500`; caps at `:158-167`). Upkeep charges
+every level above 1 (`:170`, `Zeppelin.cs:53`). The zeppelin page enumerates the enum
+(`UI/Menu/Original/OriginalCareerScreen.cs:1466-1479`). `CrewRole` is saved by name
+(`Session/Career/CrewMember.cs:8-17`, `CareerStore.cs:517`); a ground role has one skill
+(`CrewMember.cs:141-145`); `BestFitSkill` reads the best fit member of a role
+(`CareerState.cs:1599-1600`), as `GunnerSkill` and `NavigatorSkill` do (`:186-196`). The recruit
+pool draws ground roles from a fixed array (`Session/Career/RecruitPool.cs:14-15`, `:37`).
 
 ## Ground rules
 
@@ -164,10 +347,43 @@ split each into an engine-free template half (off the lane) and a wiring half. B
 B15 needs A6; B16 needs phase 3's base defence. B17 needs A3; B18 needs A3 and the job items whose
 bonuses it tracks. C21 needs A2 and A3; C22 needs A4 and A5. D31 comes last.
 
+⚠ **The first item that appends a `JobType` owns every Patrol-or-Strike branch.** The board draws a
+job uniformly over the world's flyable values (`ContractBoard.cs:110-111`), so any appended value
+re-rolls the job of every existing seed: the suites' pinned `--career-seed=` sorties (patrol 3, 10,
+strike 70; `Testing/CareerSuites.cs:118-199`) and `MissionGeneratorTests` change job. Binary
+"patrol else strike" reads sit at `MissionGenerator.cs:50`, `CareerBriefing.cs:30-35`,
+`CareerDirector.cs:219-220`, `UI/Campaign/CareerSortiePages.cs:105, 391`,
+`UI/Campaign/CareerDebriefPage.cs:165` and `UI/Menu/Original/OriginalCareerScreen.cs:1074`. Land the
+enum, a `CanFly` that refuses each new job until its template lands, and the board's draw kept
+stable for the two old jobs (for example draw the old way and re-draw only into a job a world can
+fly) in one first commit, before any template.
+
 File contention: `CareerState.cs`, `CareerTunes.cs` and `CareerStore.cs` are touched by every A
 item (run them one at a time, A1 first); `CareerDirector.cs` and `CareerSuites.cs` by every B item;
 `OriginalCareerScreen.cs` by C21 and C22. A wave A item and a wave B item can run in parallel with
-stated file ownership. <TODO: the per-item file ownership once the Approaches are confirmed.>
+stated file ownership.
+
+**Per-item file ownership** (paths under `CSVM/src/Session/Career/` unless named; "new" is a new file
+the item owns alone):
+
+| Item | Writes | Shares with |
+|---|---|---|
+| A1 | `Zeppelin.cs` (enum), `CrewMember.cs` (`CrewRole`), `RecruitPool.cs` (ground roles), `CareerState.cs` (caps, operator skill, `RevealCap`), `CareerTunes.cs` (rows), `CSVM.Tests/CareerZeppelinTests.cs`, `CareerCrewTests.cs` | every A item on `CareerState`/`CareerTunes` |
+| A2 | new `Negotiation.cs`; `ContractBoard.cs` (`Contract` gains the terms, optional), `CareerState.cs` (`Accept`, `CompleteSortie`, `RollSalvage`'s picks), `CareerStore.cs` (`WriteContract`/`ReadContract`), `CareerTunes.cs` | A3 on `Contract` |
+| A3 | new `ContractModifiers.cs` (pure in the seed, so nothing saved); `CareerTunes.cs`; `ContractBoard.cs` only if the fee shift is applied at the roll | A2 on `ContractBoard.cs` |
+| A4 | new `Cargo.cs` (goods, the hold's crates, port prices); `CareerState.cs`, `CareerStore.cs`, `CareerTunes.cs`, `SortieResult.cs` (capture fields) | B13 on `SortieResult.cs` |
+| A5 | new `Brig.cs`; `CareerState.cs`, `CareerStore.cs`, `CareerTunes.cs` | |
+| A6 | new `RolledAce.cs` (name, airframe, paint, skills; pure in the seed); `CareerTunes.cs` (name list, airframes) | none in flight code |
+| B11 | `MissionGenerator.cs` (cargo arm), `MissionSpec.cs`, `SiteCatalogue.cs` (zeppelin and trailer nets), `CareerDirector.cs`, `CareerBriefing.cs`, `Testing/CareerSuites.cs`, `CSVM.Tests/MissionGeneratorTests.cs`; plus the first-`JobType` commit above | every B item |
+| B12 | `MissionGenerator.cs`, `MissionSpec.cs`, `CareerDirector.cs` (`TryCreate` reads the enemy record), `Launch/OppositionStage.cs` (`BuildZeppelins` takes a list), `Session/World/ZeppelinRuntime.cs` (team and seat per def), `Launch/GameSession.cs:2682` | B13, B14, B16 on the hull build |
+| B13 | `Session/Campaign/LadderSwitch.cs` read-only reuse; new `Session/Career/Boarding.cs` (engine-free surrender and boarding rule); `CareerDirector.cs`, `SortieResult.cs` | A4 on `SortieResult.cs` |
+| B14 | `MissionGenerator.cs`, `MissionSpec.cs`, `SiteCatalogue.cs`, `CareerDirector.cs` | B11 on `SiteCatalogue.cs` |
+| B15 | `MissionGenerator.cs`, `MissionSpec.cs` (`EnemyFlight` gains an ace), `CareerDirector.cs` (`SpawnEnemy`), `Session/Career/SortieOrder.cs` or the flight check (guns only) | A6 (reads) |
+| B16 | blocked on phase 3 B15's files | |
+| B17 | `MissionSpec.cs` (weather mission), `MissionGenerator.cs` (ambush wave), `CareerDirector.cs` (ambush release), `Launch/SkyStage.cs:244` (weather source), `Session/World/WeatherRig.cs` (only if night is built) | A3 (reads) |
+| B18 | `MissionSpec.cs` (`ObjectiveKind` values, a bonus flag), `CareerDirector.cs` (`IsMet`, `Finish`), `SortieResult.cs`, `CareerState.cs` (`CompleteSortie` pay) | A2 and A4 on `CareerState.cs` |
+| C21 | `UI/Menu/Original/OriginalCareerScreen.cs`, `UI/Menu/CareerFeature.cs` | C22 |
+| C22 | `UI/Menu/Original/OriginalCareerScreen.cs`, `UI/Campaign/CareerDebriefPage.cs`, `UI/Menu/CareerFeature.cs` | C21 |
 
 ---
 
@@ -179,23 +395,37 @@ stated file ownership. <TODO: the per-item file ownership once the Approaches ar
 level 1 to 3, upgraded at shipyards like the others. The radio operator is a ground role whose best
 fit one counts.
 
-**Evidence (confidence: lead-only).** Decisions 2, 4, 7, 8. Phase 3's A4 built the module system
-(`Zeppelin.cs`, `UpgradeQuote`, upkeep per level above 1) and A5 the gunner and navigator (roles
-saved by name, even odds over the ground roles).
+**Evidence (confidence: traced).** Decisions 2, 4, 7, 8. `ZeppelinModule` (`Zeppelin.cs:6-26`) says
+"a save keys each by name, so a later module appends": the store writes and reads levels by name
+(`CareerStore.cs:664-704`) and a module the save omits reads level 1 (`:695`), so an old save loads
+the three new modules at level 1 with no version bump. The level array is sized by the enum
+(`Zeppelin.cs:41`), upkeep counts every level above 1 (`:53`, `CareerState.cs:170`), and the
+upgrade quote, refusal and shipyard work are generic over the enum (`CareerState.cs:557-577`). A cap
+is a `CareerTunes` row read through `ModuleValue` (`CareerState.cs:158-167`, `:1500`). `CrewRole` is
+saved by name (`CrewMember.cs:8-17`, `CareerStore.cs:517`); `BestFitSkill(role)`
+(`CareerState.cs:1599-1600`) is how `GunnerSkill` and `NavigatorSkill` read a role (`:186-196`).
 
-**Approach.** Append the three modules to A4's module list and the radio operator to `CrewRole`
-and the recruit pool's ground roles. The Cargo hold's caps are 4 / 8 / 14 crates; the Brig's
-<TODO: captives held per level>. Expose the best fit operator's skill and a `RevealCap` (the Radio
-room's level, reached only with an operator of skill 5 or better; <TODO: what a lower-skill operator
-reveals>). The zeppelin page (phase 3's C22) lists the new modules.
+**Approach.** Append `RadioRoom`, `CargoHold`, `Brig` to `ZeppelinModule` and `RadioOperator` to
+`CrewRole` (after `Navigator`). Add rows to `CareerTunes`: `CargoHoldCaps` 4 / 8 / 14 (decision 8),
+`BrigCaps` <TODO: captives held per level>. Add `CargoHoldCap`, `BrigCap`, `RadioOperatorSkill =>
+BestFitSkill(CrewRole.RadioOperator)` and `RevealCap` to `CareerState`: the Radio room's reveal limit
+(0 / 1 / all, decision 6) when the operator's skill is 5 or better, 0 with no fit operator
+(decision 7), and <TODO: what an operator below skill 5 reveals>. Append the operator to
+`RecruitPool.GroundRoles` (`RecruitPool.cs:14-15`). The zeppelin page needs no code to list the
+modules (`OriginalCareerScreen.cs:1469` enumerates the enum).
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Sonnet: an append-only change over traced seams with unit tests.
 
-**Verify.** Unit tests: the new modules upgrade and count in upkeep; old saves load at level 1;
-the operator rolls into the pool; the reveal cap with and without an operator. <TODO: the rest>.
+**Verify.** Unit tests: the new modules upgrade and count in upkeep; a save written before them
+loads at level 1 (a hand-written JSON without the three keys); the operator rolls into the pool;
+the reveal cap per Radio room level with no operator, an operator below 5 and one at 5 or more.
 
-**⚠ Traps.** Appending enum values must not shift saved ones; check how `Zeppelin` saves module
-levels (A4 writes them by name). The quarters cap counts the operator.
+**⚠ Traps.** The quarters cap counts the operator (`CareerState.cs:161-167`). Appending to
+`RecruitPool.GroundRoles` changes `pick.Range(1, 0, GroundRoles.Length - 1)` (`RecruitPool.cs:37`),
+so every week's pool re-rolls: a save loaded mid-week keeps its hired slot numbers
+(`CareerStore.cs:774-778`) against different candidates. Harmless for play, but a test pinning a
+recruit by seed will move. The zeppelin page gains three rows plus the two cell rows; check it still
+fits its board (C22 of phase 3 laid it out for six).
 
 ## A2 ☐ Negotiation: points, Fee, Salvage picks, Expenses
 
@@ -204,21 +434,35 @@ money), Salvage picks (more picks from the wreck pool) and Expenses (the employe
 ammunition and repair bill). The terms are fixed with the accepted contract and applied at the
 debrief.
 
-**Evidence (confidence: lead-only).** Decision 2. Phase 2's salvage picks are set by the
-contract's skulls (`career-mode.md`, "Until negotiation, the contract's skulls set the picks").
+**Evidence (confidence: traced).** Decision 2. Accepting is `CareerState.Accept(id)`
+(`CareerState.cs:619-628`), reached from `CareerFeature.Accept` (`UI/Menu/CareerFeature.cs:155`). The
+accepted contract is saved through `WriteContract` (`CareerStore.cs:132-135`, `:786-799`) and read
+with optional fields defaulted (`:802-811`, the chapter's precedent). The fee and the secondary
+bonus are paid in `CompleteSortie` (`CareerState.cs:1160-1166`); the picks are
+`Tunes.SalvagePicks(contract.Threat)` inside `RollSalvage` (`:1215`, `:1349`;
+`CareerTunes.cs:349-354`, `:474`). Ammunition is drawn from the hold, not paid
+(`CareerState.cs:1193-1201`); repairs are paid later at the yard or shop, so "Expenses" has no bill
+at the debrief to share today.
 
-**Approach.** Points = 2 + (Radio room level - 1). A `Negotiation` record on the accepted contract,
-saved. <TODO: what one point buys on each term (a fee percentage, picks per point, the expenses
-share per point) and the caps>. `CompleteSortie` applies the fee and expenses; the salvage page
-reads the picks.
+**Approach.** Points = 2 + (Radio room level - 1). A `Negotiation(Fee, Salvage, Expenses)` record
+on `Contract` (an optional positional parameter defaulting to none, as `Chapter` is), set by an
+`Accept(id, terms)` overload that refuses spending more than the points, saved in `WriteContract`
+as an optional object. `CompleteSortie` applies the fee share; `RollSalvage` adds the bought picks
+to the skulls' picks. Expenses: <TODO: what bill it shares; the survey finds the only money spent on
+a sortie at the debrief is the ferry fee and rounds drawn from stock, so either a credit for the
+stock fired at its catalogue price or a share of the damage's yard quote>. <TODO: what one point buys
+on each term and the caps>.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Sonnet.
 
 **Verify.** Unit tests per term, the points from the room, a round trip through the store, an old
-save's accepted contract with no negotiation. <TODO>.
+save's accepted contract with no negotiation.
 
 **⚠ Traps.** The salvage picks today come from the skulls; decide whether negotiation adds to them
-or replaces them (<TODO>).
+or replaces them (<TODO>; adding keeps phase 2's balance for an unspent contract). A menu sortie
+rebuilds its contract from the launch spec with fee 0 and employer Broker
+(`CareerDirector.cs:268-269`): the terms must be read from the career's `ActiveContract` at the
+debrief, never from the flight's `Contract`.
 
 ## A3 ☐ Modifiers and bonus objectives on the contract, and what the radio reveals
 
@@ -227,20 +471,35 @@ threat), may carry a hidden ambush wave, and may carry one or two hidden bonus o
 board shows hidden items up to the reveal cap: none at Radio room level 1, one at level 2, all at
 level 3, and only with a radio operator aboard.
 
-**Evidence (confidence: lead-only).** Decisions 5, 6, 7.
+**Evidence (confidence: traced for the seams; decision 5 narrowed).** Decisions 5, 6, 7. Every
+contract draw is `CareerDice.For(seed, stream, ...)` (`ContractBoard.cs:104`,
+`MissionGenerator.cs:46`), so a roll on its own stream from `contract.Seed` is pure and needs no
+save field. ⚠ The weather a world can fly is the set of `weather.zrd` files its missions ship
+("What the data actually ships", "Weather and time of day"): C3 and C5 have one, so they roll no
+weather; night is a world property (C1B and C5), so no world can roll a time of day from shipped
+data.
 
-**Approach.** Extend `Contract` (or a record beside it) with the rolled weather, time of day,
-ambush flag and bonuses, all pure in the contract's seed so a contract always flies the same.
-Bonus kinds: no transport lost, finish under a time, capture instead of destroy, a specific weapon
-kill; each names its pay. <TODO: the fee and threat shift per modifier; the odds of each; which
-bonuses suit which job>.
+**Approach.** A `ContractModifiers` value computed from `(contract.Seed, contract.Chapter)` on its
+own dice stream: the weather source (a mission folder of the contract's world whose `weather.zrd`
+differs from `IA1`'s, or none), the ambush flag, and zero to two bonuses (no transport lost,
+finish under a time, capture instead of destroy, a specific weapon kill), each with its pay.
+Because it is pure, the board, the briefing, the session and the debrief compute the same value and
+nothing is saved. The reveal is a view over it with `RevealCap`. The weather list per world is data
+the session reads (the harvest already opens each mission folder, `CareerDirector.HarvestSites`,
+`:359-365`); the board cannot open mission folders, so <TODO: commit a small per-world weather table
+in `CSVM/data/` measured by a release-tier suite, or show weather only on the briefing>. <TODO: the
+fee and threat shift per modifier; the odds of each; which bonuses suit which job; and the user's
+call on time of day: day/night per world as the data has it, or a remake night lever (B17)>.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Sonnet.
 
 **Verify.** Unit tests: rolls pure in the seed; the reveal cap at each level with and without an
-operator; old saves' contracts read with no modifiers. <TODO>.
+operator; old saves' contracts read with no modifiers; a world with one weather file never rolls a
+weather.
 
-**⚠ Traps.** Revealing must not change what is rolled, only what the board shows.
+**⚠ Traps.** Revealing must not change what is rolled, only what the board shows. Rolling the
+modifiers on the `"mission"` stream would shift every generator draw after it; use a stream of its
+own.
 
 ## A4 ☐ Cargo, prizes and the fitted-plane find
 
@@ -249,51 +508,77 @@ more for some goods. A captured transport yields its cargo, and with a 5 % chanc
 it joins the hangar, or, with the hangar deck full, the player chooses to sell it or to sell one of
 the gang's planes to make room. A captured zeppelin is sold or ransomed at the debrief.
 
-**Evidence (confidence: lead-only).** Decisions 3, 8; the hangar deck's cap is phase 3's A4.
+**Evidence (confidence: direction sound, magnitudes TUNE).** Decisions 3, 8. The refusal precedent
+is `PickSalvage`'s airframe with the hangar deck full (`CareerState.cs:1059-1062`); a sale at once
+goes through `SellPrice` and the ledger's `Sale` line (`:689-692`, `:1066`); `SellPlane(index)`
+exists (`:839`). A picked plane joins bare (`Bare`, `:1082`); a fitted plane needs a build with its
+guns and pylons, which `PlaneInstance`/`CustomPlaneDef` carry. The hold writes its own sections
+(`CareerStore.cs:93-104`), so crates are a new optional section.
 
-**Approach.** <TODO: the goods (kinds and base prices), the per-port price table, the zeppelin's
-sale and ransom prices, the discount for selling at once when the hold is full>. The capture result
-arrives in `SortieResult` from B13.
+**Approach.** A `Cargo` model: goods kinds with base prices, the hold's crates up to `CargoHoldCap`,
+a per-port price factor table. The capture result (B13) arrives as new `SortieResult` fields: crates
+taken, a captured zeppelin's node, captive pilots. The fitted-plane find is a 5 % roll per captured
+transport on its own stream; with the deck full the debrief offers "sell it" or "sell one of
+yours" and never drops it. <TODO: the goods and base prices, the per-port table, the zeppelin's
+sale and ransom prices, the discount for selling at once when the hold is full, the fitted plane's
+airframe and fit>.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Sonnet.
 
 **Verify.** Unit tests: the hold's cap and the sale at once; prices per port; the 5 % find over many
-seeds; the full-deck choice both ways; old saves load with an empty cargo hold. <TODO>.
+seeds; the full-deck choice both ways; old saves load with an empty cargo hold.
 
-**⚠ Traps.** A full hangar deck must never lose a plane silently: the choice is the player's.
+**⚠ Traps.** A full hangar deck must never lose a plane silently: the choice is the player's. The
+debrief must hold the pending choice through a quit and a reload, as the salvage pool waits
+(`career-mode.md`, "a pool left unpicked at a quit waits there"), so the pending plane is saved.
 
 ## A5 ☐ The Brig and ransom
 
 **Goal.** A captured prize's pilot goes to the Brig up to its capacity and is ransomed for money at
 a port.
 
-**Evidence (confidence: lead-only).** Decision 4.
+**Evidence (confidence: direction sound, magnitudes TUNE).** Decision 4. The seams are A1's
+`BrigCap`, a new list on `CareerState` written by `CareerStore` as an optional section, and the
+ledger (`Ledger.cs`, `LedgerCategory`). A captive's skill can reuse `CrewMember.Roll`'s ratings
+(`CrewMember.cs:131-160`) without enlisting.
 
 **Approach.** <TODO: the ransom price (by the captive's skill or the prize's value), whether every
-port pays or only some, what happens to a captive past the Brig's capacity (released)>.
+port pays or only some, what happens to a captive past the Brig's capacity (released)>. A ransom
+earns on a new ledger line or the existing `Sale` one (<TODO>).
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Sonnet.
 
-**Verify.** Unit tests: capacity, ransom, a round trip, old saves with an empty brig. <TODO>.
+**Verify.** Unit tests: capacity, ransom, a round trip, old saves with an empty brig.
 
-**⚠ Traps.** Recruit and release are phase 5; do not stub them.
+**⚠ Traps.** Recruit and release are phase 5; do not stub them. Appending a `LedgerCategory` is
+safe: entries are read by name (`CareerStore.cs:357`).
 
 ## A6 ☐ Rolled aces
 
 **Goal.** A bounty or duel contract rolls its ace: a name, an airframe and paint, skills 7 to 9,
 kept with the contract only.
 
-**Evidence (confidence: lead-only).** Decision 9. Phase 2 maps pilot skills to the original's nine
-AI stats (`CareerDirector.SkillsOf`).
+**Evidence (confidence: traced).** Decision 9. `SkillsOf(CareerPilotSpec, tunes)`
+(`CareerDirector.cs:335-355`) maps a pilot's four skills onto the nine `AiSkillVector` stats; an
+`AiSpawn` takes them as `RosterSkills`, a `PilotName`, a `Scheme` and `Ace` (exempt from the
+difficulty offset) (`Session/Roster/FlightRoster.cs:31-46`). The career's own name lists are remake
+data (`CrewMember.cs:67-77`). Paint: `CustomPlaneBuild.PaintFor` (`Flight/Hangar/CustomPlaneBuild.cs:111-119`)
+paints a build, and `Mech3/MilitiaPaint.cs` holds the militias' schemes. Instant Action's ace is the
+shipped precedent (`InstantActionDirector.cs:224-258`: airframe node, livery, rating, name).
 
-**Approach.** <TODO: the name list's source (remake data, never the original's files), the
-airframes and paint an ace can fly, how the ace's skills map onto the AI (reuse `SkillsOf`)>.
+**Approach.** A `RolledAce` value pure in `(contract.Seed, "ace")`: a name from remake lists
+(`CrewMember`'s, or a list of its own in `CareerTunes`), a stock airframe id, a paint scheme, four
+skills each 7 to 9 run through `SkillsOf`. Nothing is saved; the board, briefing, session and
+debrief recompute it. <TODO: the airframes an ace may fly (all eleven, or weighted by availability
+as `WeightedAirframe`), and whether paint is a militia's scheme or a random build pattern>.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Sonnet.
 
-**Verify.** Unit tests: the ace is pure in the contract's seed; skills in 7 to 9. <TODO>.
+**Verify.** Unit tests: the ace is pure in the contract's seed; skills in 7 to 9; the nine stats
+through `SkillsOf`.
 
-**⚠ Traps.** Persistent aces are phase 5; the ace must not be stored past its contract.
+**⚠ Traps.** Persistent aces are phase 5; the ace must not be stored past its contract. Use no
+original-game pilot name list (the IA ace names are original data).
 
 # Wave B, the jobs in flight
 
@@ -302,94 +587,188 @@ airframes and paint an ace can fly, how the ace's skills map onto the AI (reuse 
 **Goal.** Intercept a convoy of transports and escorts on a route; force the transports down or
 destroy them, and collect the dropped crates.
 
-**Evidence (confidence: lead-only).** Decision 1; the design's job table ("AI nets for the convoy
-route, pickups for the crates").
+**Evidence (confidence: direction sound; the transport per world is a provisional call).**
+Decision 1; the design's job table. ⚠ Two of the design's foundations are absent: the career spawns
+only the eleven stock airframes (`MissionGenerator.cs:177-191`, `StockAirframes.Node` in
+`SpawnEnemy`, `CareerDirector.cs:800`), none a transport; and `pickups.zrd` is the ladder's sensor
+table, not a crate pickup (`Mech3/Pickups.cs:7-9`). The transports a world ships are world nodes
+(the census table above): a cargo zeppelin on C2 to C5, `multiplayer1zep` on every world, a train
+on C1 and C4, boats and trucks as campaign roster blocks the career does not build. A zeppelin
+route is its record's net, a fixed chapter net already in `SiteCatalogue.Routes` (only trailer nets
+are dropped, `SiteCatalogue.cs:83`). The escorts the original flies around a moving host are
+trailer nets on it (`docs/formats/ai-nets.md:38-46`).
 
-**Approach.** <TODO: the convoy route from the site catalogue (an AI net leg or a rail line), the
-transports' models per world, the crate pickups, the objectives>.
+**Approach.** The convoy is one or more zeppelins flown on their records' nets, built through B12's
+hull list on the enemy team; the escort group are `EnemyFlight`s on a trailer net riding the hull
+(the catalogue keeps trailer nets in a list of their own, `NetTrailerTargets.For` resolves them in
+flight) or on `AiEscort` with an AI leader. "Force down" for a zeppelin is its
+`ZeppelinEnginesDisabled` (`ZeppelinRuntime.cs:125-130`). Crates are remake pickups: a crate drops
+where a transport is forced down and is collected by flying through it (<TODO: a placed copy of a
+world model, or a marker only; the collection radius>). <TODO: whether a world with no cargo hull
+(C1, C1B, C1C, C2B) flies `multiplayer1zep` as its transport, or offers no cargo raid
+(`CanFly`)>; <TODO: the objectives (primary: every transport down or forced down; the crates as
+the result)>; the opposition budget's value for a transport hull (<TODO>).
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Opus: it spans the generator, the hull build and a new pickup.
 
-**Verify.** <TODO: a suite on one world builds the raid headless and finds the convoy on its route
-and crates dropped; a release-tier check per world>.
+**Verify.** A suite on one world builds the raid headless and finds the convoy on its route, its
+escort on the hull, and a crate dropped where a forced-down hull is; a release-tier check per world.
 
-**⚠ Traps.** <TODO>
+**⚠ Traps.** `IA1`'s `zepstate` animates `cargozep1` at startup on C3
+(`C3\IA1\zrdr\zepstate.zrd.json`); a cargo hull a script owns from its first frame is not seated by
+the record (`OppositionStage.cs:230-233`). A zeppelin's gasbags take only torpedoes
+(`ZeppelinDamage.cs:39-43`), so "destroy the transports" needs `wep_14` aboard or the engines.
 
 ## B12 ☐ Zeppelin assault
 
 **Goal.** Bring down an armed enemy zeppelin: cannons first, then the gas cells.
 
-**Evidence (confidence: lead-only).** Decision 1. Phase 1's rule that the generator places no enemy
-zeppelin ends here.
+**Evidence (confidence: traced).** Decision 1. Every world can fly it: `multiplayer1zep` is in every
+chapter's gamez and every `IA1` authors its record (net `IAZep`, five gasbags with three required,
+14 engines, three cannons a side, a cargo-bay `egen` generator), and Instant Action's `zeppelin_run`
+flies it as an objective today (`InstantActionDirector.cs:431-494`, won on the engines or the hull,
+`InstantActionRuntime.cs:31-35`, `:165-180`). The cannons and gasbags report their deaths through
+`PartDestroyed` (`ZeppelinRuntime.cs:132-136`) and the hull through `ZeppelinKilled` (`:123`).
+`SiteCatalogue.Zeppelins` holds the campaign's hulls per world as well (the table above).
 
-**Approach.** <TODO: which hull per world (B11 of phase 3 found zeppelin records on every world),
-its route and broadside targets, the opposition budget's value for a zeppelin>.
+**Approach.** The generator picks the hull (`multiplayer1zep` on every world, or a world's enemy
+campaign record) and puts it on `MissionSpec` beside the gang's (a list or an `EnemyZeppelin`
+field); `TryCreate` reads its record as it reads the gang hull (`CareerDirector.cs:388-392`), with
+`with { Targets = ["player"] }` since `IA1`'s record authors `targets` null and would never fire.
+`BuildZeppelins` takes the list (`OppositionStage.cs:198` builds one moored hull today) and the
+runtime takes a team and a seat per def (`ZeppelinRuntime.cs:61-64`, `:103-107` apply one to all).
+The director engages the broadside (`SetCannonsEngaged`) once the flight is in range, and objectives
+are "destroy every cannon" (secondary) and "bring the hull down" (primary). The hull's net is a
+chapter route, so it flies its record's course. <TODO: the opposition budget's value for a hull;
+whether its `egen` launches fighters (the career builds no generators today, `OppositionStage.cs:268`)
+or the reserve stands in for them>.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Opus: the hull build is shared engine code across two runtimes.
 
-**Verify.** <TODO>
+**Verify.** A suite on C3 builds an assault headless and finds `multiplayer1zep` placed on team 2,
+its broadside engaged with `player` as its target, its pools live, and on a near sortie the gang's
+Pandora on team 1 beside it; a release-tier check per world that the hull builds; unit tests for
+the template.
 
 **⚠ Traps.** The gang's own Pandora (phase 3's B12) may share the map; the friendly-fire block must
-cover only the gang's hull.
+cover only the gang's hull, and the single `teamOverride` today would paint both hulls one team.
+`multiplayer1zep` authors no team, so without an override its pools fall to neutral
+(`ZeppelinRuntime.cs:142-155`). The gasbags take only torpedoes (`wep_14`), so the flight's fit
+decides whether the hull can fall at all; engines and cannons take guns. Instant Action hides the
+non-objective hulls (`SwitchZeppelins`); a career sortie runs no IA director (`GameSession.cs:716`
+builds one only for an IA launch), so check that `multiplayer1zep` is visible and collidable when
+the career builds it, and hidden on every other career sortie (phase 3 found `IA1` builds
+`piratezep` switched off; `multiplayer1zep` is unchecked).
 
 ## B13 ☐ Prize capture and ladder boarding
 
 **Goal.** A transport or zeppelin whose crew surrenders (engines dead or escort destroyed) can be
 boarded by ladder; the capture lands in the sortie's result for A4 and A5.
 
-**Evidence (confidence: lead-only).** Decisions 3, 4; the design names "the ladder switch".
+**Evidence (confidence: traced for the ladder rule; ⚠ the boarding itself has no source).**
+Decisions 3, 4. ⚠ **The original's ladder switch boards nothing**: it lowers the player's own rope
+ladder over a pickup sensor so a passenger can climb aboard, in four campaign missions (C1/M02,
+C2/M02, C4/M01, C5/M02; "What the data actually ships"). What carries over is its engine-free rule:
+level within 45 degrees (`LadderSwitch.IsLevel`, `LadderSwitch.cs:40`), inside a sphere
+(`WithinSensor`, `:44-45`), one holder (`Holder`, `:53-72`), one transition at a time (`Step`,
+`:77-105`). The runtime binds only to a campaign session (`GameSession.cs:785-789`) and tests world
+sensor nodes (`LadderSwitchRuntime.cs:131-143`). `IA1` ships no ladder definitions, so a career
+ladder would flip its state silently with no ladder shown (`LadderSwitch.cs:85-88`); showing one
+needs a mission's `ladder.zrd` closure admitted beside `IA1`'s, the same blocker phase 3's B13 hit
+for the hookup film. The surrender signal for a zeppelin is `ZeppelinEnginesDisabled`
+(`ZeppelinRuntime.cs:125-130`); for an aircraft, its engine zones (`CareerDirector.cs:1101-1104`
+reads them).
 
-**Approach.** <TODO: the original's ladder switch and how a boarding is triggered; the surrender
-rule; what the result records>.
+**Approach.** An engine-free `Boarding` rule beside the ladder's: a prize surrenders when its
+engines are dead or its escort wave is all down (`IsMet`'s wave test, `CareerDirector.cs:936-941`);
+a surrendered prize carries a sphere at its hull (a remake radius, <TODO>), and the captain holding
+`LadderSwitch.IsLevel` inside it for <TODO: seconds> boards it. The director records the capture
+(the hull or transport, its cargo roll, its pilot) on new `SortieResult` fields for A4 and A5, and
+holds the prize (`ZeppelinRuntime.Hold`, `:211`) so it stops on its route. Whether a rope ladder is
+drawn is <TODO: the user's call; drawing it needs the `ladder.zrd` closure admitted>.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Opus: a new mechanic with a design call on its look.
 
-**Verify.** <TODO>
+**Verify.** Unit tests for the surrender and boarding rule (level, inside, the hold time, a bank
+over 45 degrees refusing); a suite on C3 forces an assault hull's engines dead and boards it,
+finding the capture on the result.
 
-**⚠ Traps.** <TODO>
+**⚠ Traps.** Do not reuse `LadderSwitchRuntime` as is: it chains the anim runtime's `CALLBACK` host
+(`LadderSwitchRuntime.cs:84-88`) and its settle code 123 means nothing outside the ladder
+definitions. A boarded zeppelin's gasbag kill must not still fire after the capture (a dying hull
+cannot be sold).
 
 ## B14 ☐ Escort
 
 **Goal.** Keep a transport, a train or a friendly zeppelin alive along its route.
 
-**Evidence (confidence: lead-only).** Decision 1; the design's "the escort formation law, AI nets".
+**Evidence (confidence: direction sound).** Decision 1. The escort law needs an aircraft leader
+(`AiEscort.Leader`, `Flight/Ai/AiEscort.cs:119`); the player is the escort here, so the law is not
+what the job needs; the attackers fly at the escorted unit. A zeppelin escorted along its record's
+net is the one unit every world has (`multiplayer1zep`, or the world's ally records: C4
+`cargozep3`, C5 `workersvoyagezep` and `blackswanzep`). Zeppelin vs Zeppelin's Defend is the shipped
+precedent for "keep a hull alive" (`Flight/Modes/ZeppelinVersus.cs:144-149`, phase 3's citation).
+A train runs on C1's and C4's authored track animation, not a net (`docs/formats/anim-definitions.md:32`).
 
-**Approach.** <TODO: the escorted unit per world, its route, the attackers' waves, the failure rule>.
+**Approach.** The escorted hull on the player's team through B12's hull list, flying its net; the
+attackers are the generator's waves with the hull as their gunners' primary target (<TODO: how an
+enemy `AiGunner` is pointed at a hull part; the career's enemies hold `"player"` today,
+`CareerDirector.cs:810-813`). Failure is the hull's `ZeppelinKilled`; the primary is the hull
+reaching its route's end or surviving <TODO: seconds>. <TODO: whether C1 and C4 escort their train>.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Opus.
 
-**Verify.** <TODO>
+**Verify.** A suite on C3 builds an escort, finds the hull on team 1 on its route and the attackers
+targeting it; unit tests for the template.
 
-**⚠ Traps.** <TODO>
+**⚠ Traps.** The gang's friendly-fire block on its own hull (phase 3 B12) must extend to the
+escorted hull, or the wingmen's gunners rank it.
 
 ## B15 ☐ Bounty and duel
 
 **Goal.** A bounty finds and kills A6's ace flying with an escort; a duel is one plane each, no
 wingmen, guns only, against the ace.
 
-**Evidence (confidence: lead-only).** Decisions 1, 9; the design's "the Dogfight rules, a single
-bot" for the duel. The user: "should be easy implementing fighting an ace".
+**Evidence (confidence: traced).** Decisions 1, 9. The duel needs no multiplayer `Dogfight` rule:
+Instant Action's `dogfight_ace` is the original's solo duel (`docs/formats/instant-action.md:428-430`,
+`InstantActionDirector.cs:224-258`). The career's spawn path is one `SpawnEnemy` per `EnemyFlight`
+(`CareerDirector.cs:789-835`), and `AiSpawn` takes the ace's paint, skills, name and the `Ace`
+flag (`FlightRoster.cs:31-46`). A sortie with `WingmanSeats` 0 seats no wingmen
+(`MissionGenerator.cs:231`, `CareerDirector.cs:741`).
 
-**Approach.** <TODO: the duel's rules in a career sortie (wingmen stay aboard, rockets unfitted or
-locked), what losing costs, the ace's paint and plane>.
+**Approach.** `EnemyFlight` gains an optional ace (A6's `RolledAce`); `SpawnEnemy` passes its
+`Scheme`, `RosterSkills = SkillsOf(...)`, `PilotName`, `Ace: true` and an objective marker. A
+bounty is a patrol-shaped template with the ace in the first wave and its escort bought from the
+budget; the primary is the ace down (a new `ObjectiveKind`). A duel is a template with one flight,
+`WingmanSeats` 0, and a guns-only rule: the captain's fit with every pylon empty (the shape
+`FreshGangSeats` builds, `CareerDirector.cs:305-310`), and the ace's with none (<TODO: an enemy `Fit`
+with empty pylons, against `AiSpawn.Fit`'s wingman-only note, or a stripped AI def>). <TODO: what
+losing a duel costs; whether the duel's captain flies from the trapeze or the generated start>.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Sonnet for the template; the guns-only enemy fit needs a reviewer.
 
-**Verify.** <TODO>
+**Verify.** A suite on C3 builds a duel headless and finds one enemy with the ace's name, skills and
+paint, no wingmen and no rockets on either plane; a bounty's ace among its escort; unit tests.
 
-**⚠ Traps.** <TODO>
+**⚠ Traps.** `Fit` outranks the AI def's weapons block (`FlightRoster.cs:33-34`); on an enemy it
+also drops the def's guns unless the fit names them. The flight check seats wingmen from the order
+(`SortieOrder`); a duel must offer no wingman seat there too, not only in the session.
 
 ## B16 ☐ Base defence for a client
 
 **Goal.** Defend a client's airfield or zeppelin against waves, as phase 3's ambush defends the
 gang's own.
 
-**Evidence (confidence: lead-only).** Decision 1; phase 3's B15.
+**Evidence (confidence: blocked).** Decision 1; phase 3's B15. ⚠ Phase 3's base defence is not in
+code at the survey's fork: `PLAN-career-zeppelin-travel.md` B15 is open and the only trace is
+`CareerState.PendingDefence` (`CareerState.cs:115`, set by travel at `:312`). Nothing builds a
+defence sortie, waves at the hull or a plunder.
 
-**Approach.** <TODO: reuse phase 3's base defence with a client's site or hull instead of the
-Pandora; the failure rule; the pay>.
+**Approach.** <TODO: once phase 3's B15 lands, reuse it with a client's hull (an ally record:
+C4 `cargozep3`, C5 `workersvoyagezep`, `blackswanzep`, or `multiplayer1zep` on team 1) or an
+airfield site instead of the Pandora; the failure rule; the pay>.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** <TODO, after phase 3 B15>.
 
 **Verify.** <TODO>
 
@@ -400,32 +779,63 @@ Pandora; the failure rule; the pay>.
 **Goal.** A contract's weather and time of day are flown as rolled; a hidden ambush wave arrives
 as rolled.
 
-**Evidence (confidence: lead-only).** Decision 5.
+**Evidence (confidence: traced; time of day narrowed).** Decision 5. The weather comes from the
+mission folder handed to `WeatherRig.Build` (`Session/World/WeatherRig.cs:873-876`), which `SkyStage`
+passes as `state.MissionZrdr` (`Launch/SkyStage.cs:244`); the session can open another mission's
+folder (`_paths.Data.LoadMissionZrdr`, used by the harvest, `GameSession.cs:717`). The director
+exists before the sky is built (`GameSession.cs:717`). `Moonlit` is keyed on `_spec.Mission`
+(`WeatherRig.cs:1579`). The ambush has the reserve's machinery: an inert wave released by a trigger
+(`CareerDirector.cs:919-934`, `ReserveDue`, `:433-436`).
 
-**Approach.** <TODO: how a mission spec sets the weather and time of day through the existing
-weather system; the ambush wave through the enemy generators>.
+**Approach.** Weather: `MissionSpec` gains the weather source mission (A3's roll); `SkyStage` loads
+that folder's `weather.json` in place of `IA1`'s on a career sortie. Time of day: <TODO: the user's
+call. As shipped, a world is day or night (C1B and C5 night), so the board shows it and nothing
+rolls. A remake night lever on a day world would set the rig's moonlit path for the sortie
+(Enhanced only; Faithful's fog colour and sky stay day), which is new code in `WeatherRig`>.
+Ambush: append `EnemyWave.Ambush` and a `ReserveTrigger`-like trigger for it (a time, or the first
+wave half down); the generator buys it from a share of the budget when A3 rolled one; the director
+builds it inert and releases it as `ReleaseReserve` does, posting its own HUD line.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Sonnet for the ambush; Opus if the night lever is chosen.
 
-**Verify.** <TODO>
+**Verify.** A suite flies a C4 sortie whose roll names M01 and finds the snow field and M01's fog
+range in the log (`weather: ... FOG_STATE`); a sortie with an ambush finds the wave inert, then
+released at its trigger; unit tests for the rolls.
 
-**⚠ Traps.** <TODO>
+**⚠ Traps.** The Enhanced lighting tune and the volumetric clouds key on `(chapter, mission)`
+(`lighting.json`'s `_about`; `LightingTable.Night`, `LightingTable.cs:215-216`), so a weather file
+from M01 flown under the spec's `IA1` takes `IA1`'s tune: decide which key the tune reads. The
+reserve's `IsMet` and the ending's "every objective met" (`CareerDirector.cs:701-704`) must not wait
+on an ambush wave that never comes.
 
 ## B18 ☐ Bonus objectives in flight
 
 **Goal.** A contract's bonus objectives are tracked in flight (shown when revealed) and paid at the
 debrief, the hidden ones named there.
 
-**Evidence (confidence: lead-only).** Decision 6.
+**Evidence (confidence: traced).** Decision 6. A secondary objective is a `MissionObjective` with
+`Primary` false (`MissionSpec.cs:53`), posted as a HUD message line at `Begin` and on completion
+(`CareerDirector.cs:608-611`, `:690-699`), counted into `SortieResult.SecondariesMet` (`:952-960`)
+and paid 0.25 of the fee each (`CareerState.cs:1160-1163`). ⚠ The sortie ends only when **every**
+objective is met (`CareerDirector.cs:701-704`), and a bonus such as "no transport lost" or "under a
+time" is never "met" as an event. The career has no objectives list in flight; `ObjectivesHud` is
+the campaign's (`UI/Overlays/ObjectivesHud.cs:24-36`).
 
-**Approach.** <TODO: the objective system's secondary entries for revealed bonuses; tracking for
-each bonus kind>.
+**Approach.** Bonuses are a separate list on `MissionSpec` (not in `Objectives`), each a kind with
+its pay and a `Revealed` flag from A3; the director tracks each (a timer, a transport loss from
+B11/B14, a capture from B13, the killing weapon from the down's shooter and weapon), posts a
+revealed one at `Begin` as "BONUS: ...", and reports the met ones on the result. `CompleteSortie`
+pays them; the debrief names the hidden ones. <TODO: how the killing weapon reaches `Downed` (the
+`killer` argument is a shooter id, `CareerDirector.cs:817`)>.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Sonnet.
 
-**Verify.** <TODO>
+**Verify.** Unit tests per bonus kind over a stepped director (`CareerSortieEndTests` shape); a
+hidden bonus paid and named at the debrief.
 
-**⚠ Traps.** <TODO>
+**⚠ Traps.** Keep bonuses out of `Mission.Objectives`, or the ending waits for them. "Capture
+instead of destroy" contradicts a primary that asks for the kill; the template must word the
+primary so a capture meets it.
 
 # Wave C, the pages
 
@@ -434,16 +844,21 @@ each bonus kind>.
 **Goal.** The contract page spends negotiation points before ACCEPT; each offer shows its weather,
 time of day and the revealed hidden items.
 
-**Evidence (confidence: lead-only).** Decisions 2, 5, 6, 7.
+**Evidence (confidence: direction sound).** Decisions 2, 5, 6, 7. The board row is one formatted
+line per offer (`OriginalCareerScreen.cs:1074`, with the binary PATROL/STRIKE label); ACCEPT goes
+through `CareerFeature.Accept` (`UI/Menu/CareerFeature.cs:155`). A2's terms need an `Accept(id,
+terms)` path through the feature.
 
-**Approach.** <TODO>. Career pages are temporary: fix breakage, no polish; reuse phase 3's
-`OriginalTooltip` where a page shows details.
+**Approach.** <TODO: the negotiation rows (three terms with plus and minus, the points left), the
+modifiers and revealed bonuses on the offer's detail>. Career pages are temporary: fix breakage, no
+polish; reuse phase 3's `OriginalTooltip` where a page shows details.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Sonnet.
 
-**Verify.** <TODO: coverage journeys and a shot aid>.
+**Verify.** Coverage journeys and a shot aid.
 
-**⚠ Traps.** <TODO>
+**⚠ Traps.** The job label at `OriginalCareerScreen.cs:1074` is binary; the first `JobType`
+commit fixes it (see the dependency notes).
 
 ## C22 ☐ The debrief's prizes, cargo and captives; the port's cargo sale and ransom
 
@@ -451,15 +866,17 @@ time of day and the revealed hidden items.
 zeppelin to sell or ransom, captives); the port pages sell cargo at their prices and ransom
 captives.
 
-**Evidence (confidence: lead-only).** Decisions 3, 4, 8.
+**Evidence (confidence: direction sound).** Decisions 3, 4, 8. The debrief is
+`UI/Campaign/CareerDebriefPage.cs` (its primary line assumes patrol or strike at `:165`); the salvage
+page's pick-or-sell flow is the model (`CareerFeature.PickSalvage`, `:236-237`).
 
 **Approach.** <TODO>. Career pages are temporary.
 
-**Model recommendation.** <TODO>
+**Model recommendation.** Sonnet.
 
-**Verify.** <TODO: coverage journeys and a shot aid>.
+**Verify.** Coverage journeys and a shot aid.
 
-**⚠ Traps.** <TODO>
+**⚠ Traps.** The full-deck choice must survive a quit on the page (A4's trap).
 
 # Wave D, the controls
 
