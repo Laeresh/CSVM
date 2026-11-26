@@ -42,6 +42,9 @@ public static class GeneratedWorld
     private const float MesaTopRise = 60f;
     private const float WashScrub = 0.4f;
     private const float ShadeFloor = 0.25f;
+    private const string ScrubEdgeTexture = "desert_scrub_edge";
+    private const string RockEdgeTexture = "desert_rock_edge";
+    private const string TextureFolder = "res://data/generated_ground";
 
     // Clutter stamps at integer UV points under a strict edge test. Offset from the vertex grid,
     // or every stamp would fall on an edge.
@@ -49,6 +52,16 @@ public static class GeneratedWorld
 
     // A fixed afternoon sun for the baked corner shade, which the original bakes per tile.
     private static readonly Vector3 SunDir = new Vector3(-0.5f, 0.75f, 0.45f).Normalized();
+
+    private static readonly (int Dx, int Dz)[] Sides = { (1, 0), (-1, 0), (0, 1), (0, -1) };
+
+    // C2's ground textures, each answered by the desert's own (data/generated_ground), then the
+    // desert's edge overlays, which C2 has no texture for.
+    private static readonly (string Name, string Generated)[] GroundTextures =
+    {
+        ("terpat04", "desert_sand"), ("terpat01", "desert_scrub"), ("cliff01", "desert_rock"),
+        (ScrubEdgeTexture, ScrubEdgeTexture), (RockEdgeTexture, RockEdgeTexture),
+    };
 
     internal enum Ground
     {
@@ -74,6 +87,29 @@ public static class GeneratedWorld
             System.Globalization.CultureInfo.InvariantCulture, out int seed) ? seed : null;
     }
 
+    /// <summary>Puts the desert's own ground textures into <paramref name="archive"/>. The 1024 px
+    /// set goes in while an HD pack is loaded, else the original-resolution one. Returns how many
+    /// loaded; a missing file leaves C2's texture.</summary>
+    public static int AddTextures(TextureArchive archive)
+    {
+        bool hd = Extraction.HdTextures.Current.Count > 0;
+        int added = 0;
+        foreach (var (name, generated) in GroundTextures)
+        {
+            string path = $"{TextureFolder}/{(hd ? "hd/" : "")}{generated}.png.bin";
+            var image = new Image();
+            if (!FileAccess.FileExists(path) || image.LoadPngFromBuffer(FileAccess.GetFileAsBytes(path)) != Error.Ok)
+            {
+                Log.Warn("world", $"generated world: no readable {path}, {name} keeps the chapter's texture");
+                continue;
+            }
+            archive.AddGenerated(name, generated, image);
+            added++;
+        }
+        Log.Info("world", $"generated world: {added} of {GroundTextures.Length} ground textures from {TextureFolder} ({(hd ? "1024 px, an HD pack is loaded" : "original resolution")})");
+        return added;
+    }
+
     /// <summary>Swaps <paramref name="gamez"/>'s ground for the desert of <paramref name="seed"/>,
     /// in place. ⚠ Only on a private decode: the chapter's shared one is read-only.</summary>
     public static GameZ? Apply(GameZ? gamez, int seed)
@@ -86,15 +122,13 @@ public static class GeneratedWorld
         }
 
         long start = System.Diagnostics.Stopwatch.GetTimestamp();
-        var palette = new Palette(
-            MostUsedMaterial(gamez, "terpat04"),
-            MostUsedMaterial(gamez, "terpat01"),
-            MostUsedMaterial(gamez, "cliff01"));
-        if (palette.Sand < 0 || palette.Scrub < 0 || palette.Rock < 0)
+        int sand = MostUsedMaterial(gamez, "terpat04"), scrub = MostUsedMaterial(gamez, "terpat01"), rock = MostUsedMaterial(gamez, "cliff01");
+        if (sand < 0 || scrub < 0 || rock < 0)
         {
-            Log.Error("world", $"generated world: {Chapter} lacks a ground material ({palette}), building it unchanged");
+            Log.Error("world", $"generated world: {Chapter} lacks a ground material (terpat04={sand} terpat01={scrub} cliff01={rock}), building it unchanged");
             return gamez;
         }
+        var palette = new Palette(sand, scrub, rock, AddMaterial(gamez, ScrubEdgeTexture, scrub), AddMaterial(gamez, RockEdgeTexture, rock));
 
         float half = ChunksPerSide * ChunkMetres * 0.5f;
         var terrain = DesertTerrain.Generate(seed, half, HeightSpacing);
@@ -249,11 +283,46 @@ public static class GeneratedWorld
                     float g = ShadeFloor + ((1f - ShadeFloor) * shade);
                     poly.VertexColors.Add(new Color(g, g, g));
                 }
+                AddEdges(poly, mesh, corners, t, qx, qz, ground, palette);
                 mesh.Polygons.Add(poly);
             }
         }
 
         return mesh;
+    }
+
+    // One overlay pass per side whose neighbour's ground edges into this quad: scrub over sand,
+    // rock over either. Both edge textures are opaque at v = 1, the shared side.
+    private static void AddEdges(GameZPolygon poly, GameZMesh mesh, int[] corners, DesertTerrain t,
+        int qx, int qz, Ground ground, Palette palette)
+    {
+        int last = (ChunksPerSide * (int)(ChunkMetres / MeshMetres)) - 1;
+        var origin = mesh.Vertices[corners[0]];
+        foreach (var (dx, dz) in Sides)
+        {
+            int nx = qx + dx, nz = qz + dz;
+            if (nx < 0 || nz < 0 || nx > last || nz > last)
+            {
+                continue;
+            }
+            var next = GroundOf(t, nx, nz);
+            int edge = next == Ground.Rock && ground != Ground.Rock ? palette.RockEdge
+                : next == Ground.Scrub && ground == Ground.Sand ? palette.ScrubEdge
+                : -1;
+            if (edge < 0)
+            {
+                continue;
+            }
+            var uv = new List<Vector2>(4);
+            foreach (int c in corners)
+            {
+                var v = mesh.Vertices[c];
+                float fx = (v.X - origin.X) / MeshMetres, fz = (v.Z - origin.Z) / MeshMetres;
+                float toward = dx > 0 ? fx : dx < 0 ? 1f - fx : dz > 0 ? fz : 1f - fz;
+                uv.Add(new Vector2((dx != 0 ? v.Z : v.X) / MetresPerRepeat, toward));
+            }
+            (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = edge, UvCoords = uv });
+        }
     }
 
     private static bool HasGeometry(GameZ gamez, int idx)
@@ -316,7 +385,14 @@ public static class GeneratedWorld
         return best;
     }
 
-    // C2's materials the desert paints with. No fringes: C2's trans textures are side views of
-    // grass and rock edges for banks, and laid flat they read as straw and shards.
-    private readonly record struct Palette(int Sand, int Scrub, int Rock);
+    // A material for one of the desert's own edge textures, on the surface type of `like`.
+    private static int AddMaterial(GameZ gamez, string texture, int like)
+    {
+        gamez.Materials.Add(new GameZMaterial { TextureName = texture + ".tif", SoilId = gamez.Materials[like].SoilId });
+        return gamez.Materials.Count - 1;
+    }
+
+    // The materials the desert paints with: C2's three ground materials, whose textures
+    // AddTextures replaces, and the desert's own two edge overlays.
+    private readonly record struct Palette(int Sand, int Scrub, int Rock, int ScrubEdge, int RockEdge);
 }

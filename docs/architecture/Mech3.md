@@ -1112,9 +1112,9 @@ The `--stage=generated:desert,<seed>` prototype. `Apply` rewrites a private deco
 (`ChapterData.FreshGamez`) before `WorldSession.Build`: partition entries with geometry leave
 `world1`'s grid, mesh-less markers stay, and 16 x 16 chunks of 1024 m meshed at 64 m from a
 `DesertTerrain` take the grid over a 16 km area. Chunks carry C2's own `terpat04` (basin),
-`terpat01` (mesa tops, washes) and `cliff01` (slope over 0.7), all mapped top-down and offset off
-the vertex grid so clutter stamps land inside triangles, with a corner shade from a fixed sun. No
-fringes: C2's `_trans` textures are side views for its banks and laid flat read as straw.
+`terpat01` (mesa tops, washes) and `cliff01` (slope over 0.7), mapped top-down off the vertex grid,
+and `AddTextures` answers those names with the desert's own (`data/generated_ground`, 1024 px under
+an HD pack), each quad edged by its neighbour's own 4:1 edge overlay. Clutter keeps C2's names.
 `GeneratedWorldTests` pins the swap on a hand-built world.
 
 ## src/Mech3/AirframeRegistry.cs

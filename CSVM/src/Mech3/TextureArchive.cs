@@ -1197,6 +1197,18 @@ public sealed class TextureArchive : IDisposable
     public TextureImage? Lookup(string materialTextureName) =>
         Read(Path.GetFileNameWithoutExtension(materialTextureName));
 
+    /// <summary>Answers <paramref name="name"/> with <paramref name="image"/> from now on, in place of
+    /// any texture the game ships by that name; the generated world's ground. The record's key is
+    /// <paramref name="key"/>, the name an HD pack is asked for, so no pack paints over it.</summary>
+    public void AddGenerated(string name, string key, Image image)
+    {
+        bool alpha = image.DetectAlpha() != Image.AlphaMode.None;
+        image.Convert(alpha ? Image.Format.Rgba8 : Image.Format.Rgb8);
+        _byBaseName[name] = new TextureImage(name, key, image.GetWidth(), image.GetHeight(),
+            alpha ? AlphaClass.Full : AlphaClass.None, 0, alpha, image.GetData());
+        _cache.Remove(name);
+    }
+
     /// <summary>The coast profile of a <see cref="PaintedCoasts"/> texture, read off its authored
     /// pixels against the mean colour of the base sheet <paramref name="baseTexture"/>, and cached.
     /// Null for any other texture, one this archive lacks, or pixels with no crossing. An HD

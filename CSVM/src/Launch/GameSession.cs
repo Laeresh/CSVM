@@ -1511,6 +1511,10 @@ public partial class GameSession : Node3D
             gamez, state.Chapter.Textures, state.Data.Sounds, state.Zrdr, state.Mute);
         state.Gamez = archives.Gamez;
         state.Textures = archives.Textures;
+        if (_spec.GeneratedSeed != null)
+        {
+            GeneratedWorld.AddTextures(state.Textures);
+        }
         state.Sounds = archives.Sounds;
         state.SoundDefs = archives.SoundDefs;
         state.SoundGroups = archives.SoundGroups;
