@@ -274,11 +274,18 @@ public static class GeneratedWorld
                 // Rock is mapped top-down like the ground, never per face: a per-quad axis breaks the
                 // texture at every edge and the face reads as shards. Steep faces stretch instead.
                 float repeat = rock ? CliffMetresPerRepeat : MetresPerRepeat;
+                // Ground mirrors per column and row of repeats (MirrorsRepeat), about the repeat's low edge.
+                int cellQuads = (int)(MetresPerRepeat / MeshMetres);
+                int cellX = qx / cellQuads, cellZ = qz / cellQuads;
+                bool flipU = !rock && MirrorsRepeat(t.Seed, cellX, 0), flipV = !rock && MirrorsRepeat(t.Seed, cellZ, 1);
+                float edgeU = ((Centre.X - half + (cellX * MetresPerRepeat)) / MetresPerRepeat) + UvOffset.X;
+                float edgeV = ((Centre.Y - half + (cellZ * MetresPerRepeat)) / MetresPerRepeat) + UvOffset.Y;
                 foreach (int c in corners)
                 {
                     var v = mesh.Vertices[c];
                     poly.VertexIndices.Add(c);
-                    poly.UvCoords.Add(new Vector2((v.X / repeat) + UvOffset.X, (v.Z / repeat) + UvOffset.Y));
+                    float su = (v.X / repeat) + UvOffset.X, sv = (v.Z / repeat) + UvOffset.Y;
+                    poly.UvCoords.Add(new Vector2(flipU ? (2f * edgeU) - su : su, flipV ? (2f * edgeV) - sv : sv));
                     float shade = Math.Clamp(mesh.Normals[c].Dot(SunDir) / SunDir.Y, 0f, 1f);
                     float g = ShadeFloor + ((1f - ShadeFloor) * shade);
                     poly.VertexColors.Add(new Color(g, g, g));
@@ -322,6 +329,22 @@ public static class GeneratedWorld
                 uv.Add(new Vector2((dx != 0 ? v.Z : v.X) / MetresPerRepeat, toward));
             }
             (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = edge, UvCoords = uv });
+        }
+    }
+
+    /// <summary>Whether column (axis 0) or row (axis 1) <paramref name="index"/> of the 256 m ground
+    /// repeats is mirrored, to break up the grid seen from height. A tile mirrored about its edge
+    /// meets its neighbours seamlessly only while its whole column or row flips with it. So the
+    /// flip is never per cell, and a rotated tile would not meet at all.</summary>
+    private static bool MirrorsRepeat(int seed, int index, int axis)
+    {
+        unchecked
+        {
+            uint h = ((uint)seed * 0x9E3779B1u) ^ ((uint)index * 0x85EBCA6Bu) ^ ((uint)axis * 0xC2B2AE35u);
+            h ^= h >> 15;
+            h *= 0x2C1B3C6Du;
+            h ^= h >> 12;
+            return (h & 1u) != 0;
         }
     }
 

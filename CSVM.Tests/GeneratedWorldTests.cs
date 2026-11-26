@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Mech3;
@@ -51,6 +52,50 @@ public class GeneratedWorldTests
         }
         Assert.Equal(new HashSet<int> { 1, 2, 3 }, used);
     }
+
+    /// <summary>Some 256 m columns and rows of ground draw mirrored. Still every corner where ground
+    /// quads meet takes one texture position from all of them, so no seam opens.</summary>
+    [Fact]
+    public void MirroredRepeatsMeetWithoutSeams()
+    {
+        var gz = HandBuiltWorld(out var world, out _, out int marker);
+        GeneratedWorld.Apply(gz, 5);
+
+        var at = new Dictionary<(int, int), Vector2>();
+        bool forward = false, mirrored = false;
+        foreach (var idx in world.PartitionNodes!.Where(i => i != marker))
+        {
+            var mesh = gz.Meshes[gz.Nodes[idx].MeshIndex];
+            foreach (var p in mesh.Polygons.Where(p => p.MaterialIndex is 1 or 2))
+            {
+                var a = mesh.Vertices[p.VertexIndices[0]];
+                var d = mesh.Vertices[p.VertexIndices[3]];
+                float dudx = (p.UvCoords![3].X - p.UvCoords[0].X) / (d.X - a.X);
+                forward |= dudx > 0f;
+                mirrored |= dudx < 0f;
+                for (int k = 0; k < 4; k++)
+                {
+                    var v = mesh.Vertices[p.VertexIndices[k]];
+                    var key = ((int)MathF.Round(v.X), (int)MathF.Round(v.Z));
+                    var frac = new Vector2(Wrap(p.UvCoords[k].X), Wrap(p.UvCoords[k].Y));
+                    if (at.TryGetValue(key, out var seen))
+                    {
+                        Assert.True(Near(seen.X, frac.X) && Near(seen.Y, frac.Y), $"seam at {key}: {seen} vs {frac}");
+                    }
+                    else
+                    {
+                        at[key] = frac;
+                    }
+                }
+            }
+        }
+        Assert.True(forward && mirrored, $"forward={forward} mirrored={mirrored}");
+    }
+
+    private static float Wrap(float u) => u - MathF.Floor(u);
+
+    // Equal on the unit circle, so 0.9999 and 0.0001 count as the same texel.
+    private static bool Near(float a, float b) => MathF.Min(MathF.Abs(a - b), 1f - MathF.Abs(a - b)) < 1e-3f;
 
     // Materials 1-3 are the desert's (sand, scrub, rock), 0 a building's. One partition cell holds
     // a ground tile and a marker; the world's area is C2's.

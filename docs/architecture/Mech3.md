@@ -1112,10 +1112,10 @@ The `--stage=generated:desert,<seed>` prototype. `Apply` rewrites a private deco
 (`ChapterData.FreshGamez`) before `WorldSession.Build`: partition entries with geometry leave
 `world1`'s grid, mesh-less markers stay, and 16 x 16 chunks of 1024 m meshed at 64 m from a
 `DesertTerrain` take the grid over a 16 km area. Chunks carry C2's own `terpat04` (basin),
-`terpat01` (mesa tops, washes) and `cliff01` (slope over 0.7), mapped top-down off the vertex grid,
+`terpat01` (mesa tops, washes) and `cliff01` (slope over 0.7), mapped top-down off the vertex grid
+(sand and scrub mirrored per 256 m column and row of repeats by the seed, which stays seamless),
 and `AddTextures` answers those names with the desert's own (`data/generated_ground`, 1024 px under
-an HD pack), each quad edged by its neighbour's own 4:1 edge overlay. Clutter keeps C2's names.
-`GeneratedWorldTests` pins the swap on a hand-built world.
+an HD pack), each quad edged by its neighbour's own 4:1 edge overlay. `GeneratedWorldTests` pins it.
 
 ## src/Mech3/AirframeRegistry.cs
 The one list of player airframes: the eleven stock ones in airframe-id order (`Stock`, with the
