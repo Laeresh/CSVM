@@ -50,8 +50,6 @@ public static class GeneratedWorld
     // A fixed afternoon sun for the baked corner shade, which the original bakes per tile.
     private static readonly Vector3 SunDir = new Vector3(-0.5f, 0.75f, 0.45f).Normalized();
 
-    private static readonly (int Dx, int Dz)[] Sides = { (1, 0), (-1, 0), (0, 1), (0, -1) };
-
     internal enum Ground
     {
         Sand,
@@ -91,9 +89,7 @@ public static class GeneratedWorld
         var palette = new Palette(
             MostUsedMaterial(gamez, "terpat04"),
             MostUsedMaterial(gamez, "terpat01"),
-            MostUsedMaterial(gamez, "cliff01"),
-            MostUsedMaterial(gamez, "terpat01_trans2"),
-            MostUsedMaterial(gamez, "cliff01_trans1"));
+            MostUsedMaterial(gamez, "cliff01"));
         if (palette.Sand < 0 || palette.Scrub < 0 || palette.Rock < 0)
         {
             Log.Error("world", $"generated world: {Chapter} lacks a ground material ({palette}), building it unchanged");
@@ -200,13 +196,6 @@ public static class GeneratedWorld
         return PickGround((hi - lo) / MeshMetres, (a + b + c + d) / 4f, wash);
     }
 
-    // The overlay a quad of `ground` takes toward a `next` neighbour, as C2 draws its edges. Scrub
-    // fringes sand, rock fringes either; -1 for none.
-    private static int EdgeMaterial(Ground ground, Ground next, Palette p) =>
-        next == Ground.Rock && ground != Ground.Rock ? p.RockEdge
-        : next == Ground.Scrub && ground == Ground.Sand ? p.ScrubEdge
-        : -1;
-
     private static GameZMesh BuildChunk(DesertTerrain t, int col, int row, Palette palette)
     {
         int quads = (int)(ChunkMetres / MeshMetres);
@@ -260,46 +249,11 @@ public static class GeneratedWorld
                     float g = ShadeFloor + ((1f - ShadeFloor) * shade);
                     poly.VertexColors.Add(new Color(g, g, g));
                 }
-                AddEdges(poly, mesh, corners, t, qx, qz, ground, palette);
                 mesh.Polygons.Add(poly);
             }
         }
 
         return mesh;
-    }
-
-    // One overlay pass per side whose neighbour fringes into this quad. `toward` runs 0..1 across
-    // the quad to that side; the fringe fades along it.
-    private static void AddEdges(GameZPolygon poly, GameZMesh mesh, int[] corners, DesertTerrain t,
-        int qx, int qz, Ground ground, Palette palette)
-    {
-        int last = (ChunksPerSide * (int)(ChunkMetres / MeshMetres)) - 1;
-        var x0z0 = mesh.Vertices[corners[0]];
-        foreach (var (dx, dz) in Sides)
-        {
-            int nx = qx + dx, nz = qz + dz;
-            if (nx < 0 || nz < 0 || nx > last || nz > last)
-            {
-                continue;
-            }
-            var next = GroundOf(t, nx, nz);
-            int edge = EdgeMaterial(ground, next, palette);
-            if (edge < 0)
-            {
-                continue;
-            }
-            var uv = new List<Vector2>(4);
-            foreach (int c in corners)
-            {
-                var v = mesh.Vertices[c];
-                float fx = (v.X - x0z0.X) / MeshMetres, fz = (v.Z - x0z0.Z) / MeshMetres;
-                float toward = dx > 0 ? fx : dx < 0 ? 1f - fx : dz > 0 ? fz : 1f - fz;
-                float run = (dx != 0 ? v.Z : v.X) / MetresPerRepeat;
-                // The scrub fringe is opaque along its bottom row (v = 1), the rock's along its left (u = 0).
-                uv.Add(next == Ground.Rock ? new Vector2(1f - toward, run) : new Vector2(run, toward));
-            }
-            (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = edge, UvCoords = uv });
-        }
     }
 
     private static bool HasGeometry(GameZ gamez, int idx)
@@ -362,6 +316,7 @@ public static class GeneratedWorld
         return best;
     }
 
-    // C2's materials the desert paints with; an edge of -1 is a fringe the chapter lacks, left out.
-    private readonly record struct Palette(int Sand, int Scrub, int Rock, int ScrubEdge, int RockEdge);
+    // C2's materials the desert paints with. No fringes: C2's trans textures are side views of
+    // grass and rock edges for banks, and laid flat they read as straw and shards.
+    private readonly record struct Palette(int Sand, int Scrub, int Rock);
 }
