@@ -253,4 +253,4 @@ Full validated format documentation lives in **`docs/formats/`**, one page per f
 Use the targeted/quick development loop above, then verify landed code with the complete
 **`.\scripts\RunTests.ps1`**;
 
-Active plan: [`docs/PLAN-career-wingmen-market.md`](docs/PLAN-career-wingmen-market.md), career mode phase 2; next items A1 and B12. Phase 1, [`docs/PLAN-career-loop.md`](docs/PLAN-career-loop.md), has every item done and stays live for its career-wide decisions.
+Active plan: [`docs/PLAN-career-wingmen-market.md`](docs/PLAN-career-wingmen-market.md), career mode phase 2; every item is landed but D32, the at-the-controls batch the user flies. Phase 1, [`docs/PLAN-career-loop.md`](docs/PLAN-career-loop.md), has every item done and stays live for its career-wide decisions.
