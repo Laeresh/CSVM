@@ -176,7 +176,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 21. ☑ Guns, engines and airframes in the hold and on the shelf, and selling
 22. ☑ The hangar's career mode and the paint actions
-23. ☐ The salvage pool, the picks and the salvage page
+23. ☑ The salvage pool, the picks and the salvage page
 
 ### Wave D, the crew page and the controls
 
@@ -890,7 +890,49 @@ and the profile's money.>
 
 **⚠ Traps.** The non-career hangar must behave exactly as before. <TODO>
 
-## C23 ☐ The salvage pool, the picks and the salvage page
+## C23 ☑ The salvage pool, the picks and the salvage page
+
+**Landed.** `CareerState.CompleteSortie` replaces the salvage pool (`RollSalvage`). Only a met
+primary leaves one. Each `EnemyDown` that is `ByGang` and `OverLand` yields a `SalvageItem` per
+gun mount (a twin is one item of two barrels), one for its engine and one per rocket id's unfired
+stack, each kept only when its draw on the `salvage` dice stream (keyed by the sortie's day and the
+down's index, one fixed draw index per part) clears `SalvageRuinChance`. A `Bailed` down adds its
+whole airframe. The pool is ordered dearest first, and `CareerTunes.SalvagePicks(threat)` sets
+`SalvagePicks`. `PickSalvage(index, sell, type)` spends one pick: into the hold (`Hold.AddGun`,
+`Hold.AddEngines(EngineStock.Of(airframe, id))`, `Hold.AddRockets`), or a plane joining as
+`CareerState.Salvaged`, or sold at once for `SalvageSalePrice` (`Count` times `SellPrice` of the
+unit's catalogue price) under `LedgerCategory.Sale`. The last pick or the pool's last item ends the
+salvage; `EndSalvage` (DONE, Back) hands the rest to the employer. `Salvaged` is `Bare` with the
+first pattern the airframe cannot wear: a career enemy spawns with no scheme in its airframe's
+shipped skins, and a pattern the airframe ships no skins for paints nothing over them, decals kept,
+so the salvaged plane looks as the enemy did. The pool survives a save and quit as the optional
+`salvage` field (`picks`, `items`), written only while a pool waits. The salvage page
+(`OriginalScreen.CareerSalvage`) follows the debrief's CONTINUE (and its Back) while a pool waits,
+and a gang reopened with one opens on it. It lists the first ten items, a take row on the left page
+and a sell row with the sale price level with it on the right, the picks left and the cash, and
+DONE. `--menu=career:salvage` poses it after the debrief aid's strike, whose result now carries
+three enemy downs.
+
+**Verified.** <pending orchestrator run>
+
+**Known limits.**
+- Tunes: `SalvageRuinChance` 0.3, `SalvageBasePicks` 1, `SkullsPerSalvagePick` 2 (one, two, two,
+  three, three picks for one to five skulls).
+- The enemy's paint is its airframe's shipped skins because career enemies have no faction yet:
+  `CareerDirector.SpawnEnemy` passes no scheme with `ShippedSkins`. When enemies fly a militia's
+  def (`MilitiaPaint`, phase 5), `Salvaged` should take that militia's pattern and colours where the
+  airframe can wear them. The Paint tab of a salvaged plane opens with an empty pattern box, as a
+  Devastator starter's does.
+- A salvaged part is whole: a part is either ruined (left out) or sound. Damaged salvage, sold at
+  the damaged share, is the alternative.
+- A rocket stack is one part with one ruin roll and one pick, however many rockets it holds.
+- The page lists ten items; the pool is dearest first, so what a pick is worth stays listed. A
+  bigger pool's cheapest items cannot be picked.
+- A new sortie's result replaces any pool still waiting, and a lost sortie clears it.
+- The economy simulation (`CareerSimulationTests`) flies results with no enemy downs, so it does
+  not move; salvage income is not in its curve.
+
+**Original approach (kept for reference).**
 
 **Goal.** After a won sortie, each enemy the gang downed over land puts its guns, engine and unfired
 rockets into a pool, each possibly ruined, plus a bare airframe in its own paint if it bailed. The

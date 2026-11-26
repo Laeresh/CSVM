@@ -49,6 +49,9 @@ public class OriginalCoverageTests : IDisposable
     // The career debrief likewise: the open gang's contract flown to a bare win, no damage taken.
     private const string DebriefStep = "*debrief";
 
+    // The same debrief with a bailed enemy downed over land, so a salvage pool waits behind it.
+    private const string SalvageStep = "*salvage";
+
     private static readonly MenuCommands Accept = new() { Accept = true };
     private static readonly MenuCommands Back = new() { Back = true };
     private static readonly MenuCommands Erase = new() { Erase = true };
@@ -147,6 +150,8 @@ public class OriginalCoverageTests : IDisposable
             Array.Empty<string>(), typeof(CareerSortieExit)),
         new("career-debrief", OriginalScreen.CareerDebrief, Then(CareerBridge, DebriefStep),
             new[] { nameof(BoardButton.Continue), OriginalCareerScreen.BridgeBackKey }),
+        new("career-salvage", OriginalScreen.CareerSalvage, Then(CareerBridge, SalvageStep, nameof(BoardButton.Continue)),
+            new[] { OriginalCareerScreen.SalvageDoneKey, OriginalCareerScreen.BridgeBackKey }),
         // ⚠ The cursor families walk this screen as the picking seat, not as seat 0, which drives
         // nothing here; only the pointer stays seat 0's. ⚠ Leave by the seat's Back over the open
         // list, which a cursor cannot walk off: the walk's completion is the launch itself.
@@ -603,9 +608,9 @@ public class OriginalCoverageTests : IDisposable
             {
                 shell.Wrapup.ShowWrapup(InstantActionWrapupPage.Sample(won: true));
             }
-            else if (step == DebriefStep)
+            else if (step is DebriefStep or SalvageStep)
             {
-                ShowDebrief(shell);
+                ShowDebrief(shell, step == SalvageStep);
             }
             else
             {
@@ -618,7 +623,7 @@ public class OriginalCoverageTests : IDisposable
 
     // The open gang's contract, taken if none is, flown to a bare win and applied as the launcher
     // does. The debrief then opens as the presentation's return opens it.
-    private void ShowDebrief(OriginalShell shell)
+    private void ShowDebrief(OriginalShell shell, bool salvage)
     {
         var state = _career!.Current!;
         if (state.ActiveContract == null)
@@ -628,6 +633,11 @@ public class OriginalCoverageTests : IDisposable
 
         var contract = state.ActiveContract!;
         var result = new CSVM.Session.Career.SortieResult { PrimaryMet = true };
+        if (salvage)
+        {
+            result.EnemyDowns.Add(new CSVM.Session.Career.EnemyDown(5, new GunChoice[4], 1, new Dictionary<string, int>(), true, true, true));
+        }
+
         var outcome = _career.CompleteSortie(contract, result)!;
         var ending = new CSVM.Session.Career.SortieEnding(true, Array.Empty<CSVM.Session.Career.MissionObjective>(), false, false, 60f, result);
         Assert.True(shell.Career!.ShowDebrief(new CareerDebriefReturn(contract, ending, outcome)));

@@ -501,6 +501,12 @@ the ground under the down point is land, whether its pilot bailed and whether th
 The captain takes as many picks as the negotiation bought, first come first served, and the
 employer takes the rest. A picked item goes into the hold, or is sold at once at a discount.
 
+Phase 2 builds the pool from the kills alone: a won sortie's enemies the gang downed over land each
+yield their guns, engine and unfired rockets, each part possibly ruined, and a bare airframe in the
+enemy's paint if the pilot bailed; no armour and no cargo. Until negotiation, the contract's skulls
+set the picks. The salvage page follows the debrief, and a pool left unpicked at a quit waits there
+when the gang is opened again.
+
 **Prizes** are the pirate's real fortune. A transport or a zeppelin whose crew surrenders (its
 engines dead or its escort destroyed) can be boarded by ladder. A captured transport carries
 cargo to sell. A captured zeppelin can be sold for a fortune, ransomed back to its owner, or, late
@@ -801,7 +807,7 @@ hundred weeks) and then at the controls.
 | Ammunition | slug unlimited and never bought, dum-dum twice and AP and magnesium three times the base price, rockets $40 to $250 each |
 | Market | three bare airframes a week, each drawn with weight 20 minus the catalogue's availability threshold (a Devastator nineteen times a Warhawk), up to four guns of each calibre, four engines of a random size and id, all at the catalogue price |
 | Selling | planes, guns, engines, specialist rounds and rockets at 40 % of the catalogue price, a damaged gun or engine at half that, slug never; a plane's engine and guns go to the hold and the airframe sells with its hardpoints and remaining armour |
-| Salvage | 40 % of the market price when sold at once, 60 % at a broker |
+| Salvage | each wreck part ruined at 30 %; one pick plus one per two skulls; 40 % of the market price when sold at once, 60 % at a broker |
 
 The intended feel: the first two weeks are tight and every sortie matters, a well-run gang is
 comfortable by the end of the first region, and the zeppelin upgrades are the long-term money

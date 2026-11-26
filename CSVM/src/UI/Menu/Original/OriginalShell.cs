@@ -170,6 +170,9 @@ public enum OriginalScreen
 
     /// <summary>The career sortie's debrief, the original scrapbook spread a mission ends on.</summary>
     CareerDebrief,
+
+    /// <summary>The career's salvage page after a won sortie's debrief: the wreck pool and its picks.</summary>
+    CareerSalvage,
 }
 
 /// <summary>How a row draws and reacts.</summary>

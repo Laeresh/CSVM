@@ -12,7 +12,8 @@ namespace CSVM.UI.Campaign;
 /// (<c>docs/org/debrief.md</c>). The left page carries the title and the objectives. The right page
 /// carries the original's results card and block. Above it stand the career's lines in the block's
 /// hand: fee, bonus, stock fired, and each plane's damage, repair quote and crash injury. The result is already
-/// applied to <see cref="CareerState"/> when the page opens; CONTINUE goes back to the bridge.
+/// applied to <see cref="CareerState"/> when the page opens. CONTINUE goes on to the salvage page
+/// while a pool waits, else back to the bridge.
 /// </summary>
 public sealed class CareerDebriefPage : CareerPage
 {
@@ -116,7 +117,7 @@ public sealed class CareerDebriefPage : CareerPage
 
     public override string RowText(int row) => "CONTINUE";
 
-    public override string Detail(int row) => "Back to the bridge";
+    public override string Detail(int row) => _state.Salvage.Count > 0 ? "On to the salvage" : "Back to the bridge";
 
     private static string Money(int amount) => string.Create(CultureInfo.InvariantCulture, $"${amount:N0}");
 

@@ -112,6 +112,11 @@ public sealed class CareerStore
                 WriteContract(w, active);
             }
 
+            if (state.Salvage.Count > 0)
+            {
+                WriteSalvage(w, state);
+            }
+
             w.WriteEndObject();
         }
 
@@ -208,6 +213,13 @@ public sealed class CareerStore
             state.Board.Restore(
                 board.GetProperty("nextId").GetInt32(),
                 board.GetProperty("offers").EnumerateArray().Select(ReadContract).ToList());
+
+            // An unpicked salvage pool is optional: a file without one has none.
+            if (root.TryGetProperty("salvage", out var salvage))
+            {
+                state.RestoreSalvage(salvage.GetProperty("items").EnumerateArray().Select(ReadSalvageItem).ToList(), salvage.GetProperty("picks").GetInt32());
+            }
+
             return state;
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or ArgumentException)
@@ -528,6 +540,40 @@ public sealed class CareerStore
                     e.GetProperty("count").GetInt32()))
                 .ToList()
             : new();
+
+    private static void WriteSalvage(Utf8JsonWriter w, CareerState state)
+    {
+        w.WriteStartObject("salvage");
+        w.WriteNumber("picks", state.SalvagePicks);
+        w.WriteStartArray("items");
+        foreach (var item in state.Salvage)
+        {
+            w.WriteStartObject();
+            w.WriteString("kind", item.Kind.ToString());
+            w.WriteNumber("airframe", item.Airframe);
+            w.WriteNumber("calibre", item.Gun.Calibre ?? -1);
+            w.WriteBoolean("twin", item.Gun.Twin);
+            w.WriteNumber("engine", item.Engine);
+            w.WriteString("rocket", item.Rocket);
+            w.WriteNumber("rockets", item.Rockets);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+        w.WriteEndObject();
+    }
+
+    private static SalvageItem ReadSalvageItem(JsonElement s)
+    {
+        int calibre = s.GetProperty("calibre").GetInt32();
+        return new SalvageItem(
+            Enum.Parse<SalvageKind>(s.GetProperty("kind").GetString() ?? string.Empty),
+            s.GetProperty("airframe").GetInt32(),
+            calibre < 0 ? default : new GunChoice(calibre, s.GetProperty("twin").GetBoolean()),
+            s.GetProperty("engine").GetInt32(),
+            s.GetProperty("rocket").GetString() ?? string.Empty,
+            s.GetProperty("rockets").GetInt32());
+    }
 
     private static void WriteContract(Utf8JsonWriter w, Contract c)
     {

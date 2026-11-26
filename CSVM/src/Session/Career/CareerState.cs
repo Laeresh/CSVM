@@ -16,6 +16,7 @@ public sealed class CareerState
 {
     private readonly List<PlaneInstance> _planes = new();
     private readonly List<CrewMember> _crew = new();
+    private readonly List<SalvageItem> _salvage = new();
 
     private CareerState(string name, ulong seed, Ledger ledger)
     {
@@ -66,6 +67,13 @@ public sealed class CareerState
     /// build name to the crew id. Keyed by name, which stays put when an earlier plane leaves the
     /// gang; the flight check seats its default pilots from it.</summary>
     public IReadOnlyDictionary<string, int> LastPairing { get; private set; } = new Dictionary<string, int>();
+
+    /// <summary>The last won sortie's salvage pool, dearest first, until its picks are spent or the
+    /// captain is done; empty otherwise.</summary>
+    public IReadOnlyList<SalvageItem> Salvage => _salvage;
+
+    /// <summary>The picks left on <see cref="Salvage"/>; zero once the pool is gone.</summary>
+    public int SalvagePicks { get; private set; }
 
     /// <summary>The week number, which keys the shelf's stock.</summary>
     public int Week => Day / CareerTunes.DaysPerWeek;
@@ -133,6 +141,18 @@ public sealed class CareerState
     {
         var def = new CustomPlaneDef { Name = name, Airframe = airframe, Engine = CustomPlaneDef.EngineNone };
         def.LoadPatternDefaults(CustomPlaneDef.StockPattern);
+        return def;
+    }
+
+    /// <summary>A salvaged plane of <paramref name="airframe"/>: bare as <see cref="Bare"/> makes it, in
+    /// the enemy's paint (decision 20). A career enemy flies its airframe's shipped skins under no
+    /// scheme. A pattern the airframe cannot wear ships no skins for it and paints nothing. The first
+    /// such pattern, decals kept, is that look in hangar paint.</summary>
+    public static CustomPlaneDef Salvaged(int airframe, string name)
+    {
+        var def = Bare(airframe, name);
+        def.PaintPattern = Enumerable.Range(0, CustomPlaneDef.MaxPaintPattern + 1)
+            .FirstOrDefault(p => !HangarPaintTables.Default.Available(p, airframe));
         return def;
     }
 
@@ -271,8 +291,7 @@ public sealed class CareerState
     /// <see cref="BuyRounds"/> is.</summary>
     public PlaneInstance? BuyAirframe(int airframe, string type)
     {
-        string name = Enumerable.Range(1, _planes.Count + 1).Select(n => FormattableString.Invariant($"{type} {n}"))
-            .First(n => _planes.All(p => p.Build.Name != n));
+        string name = FreeName(type);
         if (Shelf.AirframesOf(airframe) == 0 || !Pay(LedgerCategory.Market, BuyPrice(HangarEconomy.Airframes[airframe].Cost), name))
         {
             return null;
@@ -574,6 +593,60 @@ public sealed class CareerState
         return others.Count > 0;
     }
 
+    /// <summary>What the port pays at once for salvage <paramref name="item"/>: the sell rate on each of its count.</summary>
+    public int SalvageSalePrice(SalvageItem item) => item.Count * SellPrice(item.UnitPrice(Tunes));
+
+    /// <summary>
+    /// Spends one pick on salvage item <paramref name="index"/> (decision 19): into the hold, or sold at
+    /// once when <paramref name="sell"/>. A picked airframe joins the planes as <see cref="Salvaged"/>,
+    /// named <paramref name="type"/> and the lowest free number. The last pick, or the pool's last item,
+    /// ends the salvage and the employer takes what is left. Refused with no pick left or no such item.
+    /// </summary>
+    public bool PickSalvage(int index, bool sell, string type = "Plane")
+    {
+        if (SalvagePicks <= 0 || index < 0 || index >= _salvage.Count)
+        {
+            return false;
+        }
+
+        var item = _salvage[index];
+        if (sell)
+        {
+            Ledger.Earn(Day, LedgerCategory.Sale, SalvageSalePrice(item), FormattableString.Invariant($"salvage: {item.Count} x {item.Kind}"));
+        }
+        else if (item.Kind == SalvageKind.Gun)
+        {
+            Hold.AddGun(item.Gun, false);
+        }
+        else if (item.Kind == SalvageKind.Engine)
+        {
+            Hold.AddEngines(EngineStock.Of(item.Airframe, item.Engine), 1);
+        }
+        else if (item.Kind == SalvageKind.Rockets)
+        {
+            Hold.AddRockets(item.Rocket, item.Rockets);
+        }
+        else
+        {
+            _planes.Add(new PlaneInstance(Salvaged(item.Airframe, FreeName(type))));
+        }
+
+        _salvage.RemoveAt(index);
+        if (--SalvagePicks == 0 || _salvage.Count == 0)
+        {
+            EndSalvage();
+        }
+
+        return true;
+    }
+
+    /// <summary>Ends the salvage: the picks left and the pool go to the employer.</summary>
+    public void EndSalvage()
+    {
+        _salvage.Clear();
+        SalvagePicks = 0;
+    }
+
     /// <summary>
     /// Credits a flown sortie to its crew. <paramref name="pilotByPlane"/> maps a plane index to the
     /// id of its flier. That member adds the plane's sortie and kills. A pilot also banks the
@@ -627,8 +700,8 @@ public sealed class CareerState
     /// the fee plus the tunes' bonus per secondary; an unmet one pays nothing. Each plane takes its
     /// damage and kills, and a crashed plane comes back a wreck: every zone emptied, engine and guns
     /// damaged. Each plane's flier is credited (<see cref="AwardExperience"/>), each crashed one rolls
-    /// for injury and the pairing becomes <see cref="LastPairing"/>. Fired stock leaves the hold, and
-    /// the sortie takes the tunes' days, then a hurt captain's days out.</summary>
+    /// for injury and the pairing becomes <see cref="LastPairing"/>. The wrecks fill a new <see cref="Salvage"/>
+    /// pool. Fired stock leaves the hold, and the sortie takes the tunes' days, then a hurt captain's.</summary>
     public SortieOutcome CompleteSortie(SortieResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
@@ -684,6 +757,7 @@ public sealed class CareerState
         }
 
         LastPairing = pairing;
+        RollSalvage(result, contract.Threat);
         ActiveContract = null;
         AdvanceDays(Tunes.SortieDays);
 
@@ -707,6 +781,71 @@ public sealed class CareerState
         _crew.AddRange(crew);
         NextCrewId = nextId;
         LastPairing = pairing;
+    }
+
+    /// <summary>Restores a saved salvage pool and its picks exactly; the store's seam.</summary>
+    internal void RestoreSalvage(IEnumerable<SalvageItem> pool, int picks)
+    {
+        _salvage.AddRange(pool);
+        SalvagePicks = _salvage.Count > 0 ? picks : 0;
+    }
+
+    /// <summary>
+    /// Replaces the salvage pool with <paramref name="result"/>'s wrecks (decisions 17 and 18). Only a
+    /// met primary leaves any. Each enemy the gang downed over land yields its guns, engine and unfired
+    /// rockets. Each part is ruined at the tunes' chance (<c>salvage</c> stream, by day and down).
+    /// A bailed one adds its airframe. <paramref name="threat"/> skulls set the picks.
+    /// </summary>
+    internal void RollSalvage(SortieResult result, int threat)
+    {
+        EndSalvage();
+        if (!result.PrimaryMet)
+        {
+            return;
+        }
+
+        var pool = new List<SalvageItem>();
+        for (int i = 0; i < result.EnemyDowns.Count; i++)
+        {
+            var down = result.EnemyDowns[i];
+            if (!down.ByGang || !down.OverLand)
+            {
+                continue;
+            }
+
+            // One draw per part at a fixed index, so one part's roll never moves another's.
+            var dice = CareerDice.For(Seed, "salvage", Day, i);
+            bool Whole(int draw) => dice.Unit(draw) >= Tunes.SalvageRuinChance;
+            for (int slot = 0; slot < down.Guns.Count; slot++)
+            {
+                if (!down.Guns[slot].IsEmpty && Whole(slot))
+                {
+                    pool.Add(new SalvageItem(SalvageKind.Gun, down.Airframe, Gun: down.Guns[slot]));
+                }
+            }
+
+            if (down.Engine != CustomPlaneDef.EngineNone && Whole(CustomPlaneDef.GunSlots))
+            {
+                pool.Add(new SalvageItem(SalvageKind.Engine, down.Airframe, Engine: down.Engine));
+            }
+
+            int draw = CustomPlaneDef.GunSlots + 1;
+            foreach (var (id, n) in down.Rockets.Where(r => r.Value > 0).OrderBy(r => r.Key, StringComparer.Ordinal))
+            {
+                if (Whole(draw++))
+                {
+                    pool.Add(new SalvageItem(SalvageKind.Rockets, down.Airframe, Rocket: id, Rockets: n));
+                }
+            }
+
+            if (down.Bailed)
+            {
+                pool.Add(new SalvageItem(SalvageKind.Airframe, down.Airframe));
+            }
+        }
+
+        // Dearest first, so the page's capped list shows what is worth a pick.
+        RestoreSalvage(pool.OrderByDescending(SalvageSalePrice), Tunes.SalvagePicks(threat));
     }
 
     /// <summary>Rolls the starting crew from the seed: the captain, one pilot per plane past the
@@ -852,6 +991,10 @@ public sealed class CareerState
     }
 
     private bool Pay(LedgerCategory category, int amount, string note) => Ledger.TrySpend(Day, category, amount, note);
+
+    // A new plane's name: its type and the lowest number no plane of the gang carries.
+    private string FreeName(string type) => Enumerable.Range(1, _planes.Count + 1)
+        .Select(n => FormattableString.Invariant($"{type} {n}")).First(n => _planes.All(p => p.Build.Name != n));
 
     private void Payday()
     {

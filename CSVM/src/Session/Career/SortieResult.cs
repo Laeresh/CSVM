@@ -5,6 +5,15 @@ using CSVM.Flight.Hangar;
 
 namespace CSVM.Session.Career;
 
+/// <summary>What one salvage pick is.</summary>
+public enum SalvageKind
+{
+    Gun,
+    Engine,
+    Rockets,
+    Airframe,
+}
+
 /// <summary>What one gang plane went through in a sortie. It carries the armour lost per zone,
 /// the parts hit, a crash, its kills, and the rounds and rockets fired.</summary>
 public sealed class PlaneReport
@@ -95,3 +104,27 @@ public sealed record SortieOutcome(int Fee, int Bonus, int RoundsUsed, int Rocke
 /// <summary>One crashed flier's injury roll: the member, the outcome, the days out from the crash
 /// and the skill point lost, if any. A killed pilot's member stays readable after leaving the crew.</summary>
 public sealed record CrewInjury(CrewMember Member, InjuryOutcome Outcome, int Days, PilotSkill? SkillLost);
+
+/// <summary>One item of the salvage pool (decision 18): a wreck's gun mount, its engine, its unfired
+/// rockets of one id, or its whole airframe. <c>Airframe</c> is the wreck's, which sizes an engine.
+/// A salvaged part is whole: a ruined one never joins the pool.</summary>
+public sealed record SalvageItem(SalvageKind Kind, int Airframe, GunChoice Gun = default, int Engine = 0, string Rocket = "", int Rockets = 0)
+{
+    /// <summary>How many the item holds: a gun's barrels (a twin is two), a stack's rockets, else one.</summary>
+    public int Count => Kind switch
+    {
+        SalvageKind.Gun => Gun.Twin ? 2 : 1,
+        SalvageKind.Rockets => Rockets,
+        _ => 1,
+    };
+
+    /// <summary>The catalogue price of one of <see cref="Count"/>: a barrel, an engine, a rocket or the
+    /// bare airframe, the prices the port's market and sale use.</summary>
+    public int UnitPrice(CareerTunes tunes) => Kind switch
+    {
+        SalvageKind.Gun => new GunStock(Gun.Calibre ?? 0).CataloguePrice,
+        SalvageKind.Engine => EngineStock.Of(Airframe, Engine).CataloguePrice,
+        SalvageKind.Rockets => tunes.RocketPrice(Rocket),
+        _ => HangarEconomy.Airframes[Airframe].Cost,
+    };
+}

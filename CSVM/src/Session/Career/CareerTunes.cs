@@ -219,6 +219,17 @@ public sealed class CareerTunes
     /// <summary>The share of <see cref="SellRate"/> a damaged gun or engine fetches (decision 16).</summary>
     public double DamagedSellShare { get; init; } = 0.5;
 
+    /// <summary>The chance each part of a wreck is ruined and left out of the salvage pool (decision
+    /// 18). The wreck fell out of the sky, so some of what it carried is scrap.</summary>
+    public double SalvageRuinChance { get; init; } = 0.3;
+
+    /// <summary>Salvage picks every won contract gives before its skulls (decision 19).</summary>
+    public int SalvageBasePicks { get; init; } = 1;
+
+    /// <summary>Skulls of threat per extra salvage pick, so a five-skull job gives three picks: a
+    /// harder job pays its risk in salvage too.</summary>
+    public int SkullsPerSalvagePick { get; init; } = 2;
+
     /// <summary>Opposition budget per skull of threat, in the same dollars as the hangar's prices.</summary>
     public int BudgetPerSkull { get; init; } = 10000;
 
@@ -304,6 +315,9 @@ public sealed class CareerTunes
         var (min, max) = role == CrewRole.Pilot ? PilotWages : GroundCrewWages;
         return (int)Math.Round(min + ((max - min) * Math.Clamp(skill, 0, CrewMember.MaxSkill) / CrewMember.MaxSkill), MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>The salvage picks a contract of <paramref name="threat"/> skulls gives.</summary>
+    public int SalvagePicks(int threat) => SalvageBasePicks + (Math.Max(0, threat) / Math.Max(1, SkullsPerSalvagePick));
 
     /// <summary>The seconds a wingman of <paramref name="teamwork"/> (clamped to 0 to 9) takes to obey.</summary>
     public float OrderDelay(int teamwork) => ByTeamwork(OrderDelaySeconds, teamwork);

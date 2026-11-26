@@ -320,6 +320,68 @@ public class OriginalCareerTests
     }
 
     [Fact]
+    public void AWonDebrief_ContinuesOntoTheSalvagePage_WhosePicksSellTakeAndEndOnTheBridge()
+    {
+        var shell = Bridge(out var career);
+        var (contract, ending, outcome) = Salvaged(career);
+        var state = career.Current!;
+        var pool = state.Salvage.ToList();
+        state.EndSalvage();
+        state.RestoreSalvage(pool, 2);
+        Assert.True(shell.Career!.ShowDebrief(new CareerDebriefReturn(contract, ending, outcome)));
+
+        Press(shell, nameof(UI.Boards.BoardButton.Continue));
+
+        Assert.Equal(OriginalScreen.CareerSalvage, shell.Screen);
+        Assert.Contains(shell.Compose().Lines, l => l.Text == "SALVAGE");
+        Assert.Contains(shell.Compose().Lines, l => l.Text == "Take into the hold: 2 pick(s) left.");
+        var rows = shell.Rows.ToList();
+        Assert.Equal((pool.Count * 2) + 1, rows.Count);
+        Assert.Contains(rows, r => r.Label.EndsWith(" airframe", StringComparison.Ordinal));
+        for (int i = 0; i < rows.Count; i++)
+        {
+            for (int j = i + 1; j < rows.Count; j++)
+            {
+                var (a, b) = (rows[i], rows[j]);
+                Assert.False(a.X < b.X + b.Width && b.X < a.X + a.Width && a.Y < b.Y + b.Height && b.Y < a.Y + a.Height, $"{a.Key} overlaps {b.Key}");
+            }
+        }
+
+        // A sale pays the sell rate and spends a pick; the page stays while a pick is left.
+        int cash = state.Ledger.Cash;
+        int price = state.SalvageSalePrice(pool[0]);
+        Press(shell, OriginalCareerScreen.SalvageSellPrefix + "0");
+        Assert.Equal(cash + price, state.Ledger.Cash);
+        Assert.Equal(OriginalScreen.CareerSalvage, shell.Screen);
+
+        // The last pick takes an airframe into the gang and lands on the bridge, the rest lost.
+        int planes = state.Planes.Count;
+        int airframe = state.Salvage.ToList().FindIndex(s => s.Kind == SalvageKind.Airframe);
+        Press(shell, OriginalCareerScreen.SalvageTakePrefix + airframe.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
+        Assert.Equal(planes + 1, state.Planes.Count);
+        Assert.True(career.Open(state.Name));
+        Assert.Empty(career.Current!.Salvage);
+    }
+
+    [Fact]
+    public void AnUnpickedPool_WaitsOnTheSalvagePageWhenTheGangReopens_AndDoneHandsItOver()
+    {
+        var shell = Bridge(out var career);
+        Salvaged(career);
+        Press(shell, OriginalCareerScreen.BridgeBackKey);
+        Press(shell, OriginalShell.CareerKey);
+
+        Press(shell, OriginalCareerScreen.GangRowPrefix + "0");
+
+        Assert.Equal(OriginalScreen.CareerSalvage, shell.Screen);
+        Assert.NotEmpty(career.Current!.Salvage);
+        Press(shell, OriginalCareerScreen.SalvageDoneKey);
+        Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
+        Assert.Empty(career.Current.Salvage);
+    }
+
+    [Fact]
     public void TheHangar_RepairsAWornPlane()
     {
         var shell = Bridge(out var career);
@@ -501,6 +563,23 @@ public class OriginalCareerTests
         shell.Step(new MenuCommands { Typed = "Rusty Gulls" });
         Press(shell, OriginalCareerScreen.StartKey);
         return shell;
+    }
+
+    // The first offer won with two bailed enemies the gang downed over land, applied and saved. Each
+    // leaves its airframe in the pool, and the pool fits one page.
+    private static (Contract Contract, SortieEnding Ending, SortieOutcome Outcome) Salvaged(CareerFeature career)
+    {
+        var contract = career.Current!.Board.Offers[0];
+        career.Accept(contract.Id);
+        var guns = new[] { new GunChoice(2, true), new GunChoice(1, false), default, default };
+        var result = new SortieResult { PrimaryMet = true };
+        for (int i = 0; i < 2; i++)
+        {
+            result.EnemyDowns.Add(new EnemyDown(5, guns, 1, new System.Collections.Generic.Dictionary<string, int> { ["wep_07"] = 2 }, true, true, true));
+        }
+
+        var outcome = career.CompleteSortie(contract, result)!;
+        return (contract, new SortieEnding(true, Array.Empty<MissionObjective>(), false, false, 60f, result), outcome);
     }
 
     private static OriginalShell Plain()

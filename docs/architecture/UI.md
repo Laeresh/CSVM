@@ -130,7 +130,7 @@ the objectives on the left page; on the right the results card drawn and filled 
 (`CampaignScrapbookPage.CardPicture`, `CampaignScrapbookResults.Rows` over plain values), and above
 it the career's lines in the block's face (fee, bonus, rounds and rockets fired one line per kind in the port's words, each flown plane's
 damage and repair quote, then a crashed flier's injury line, "Captain" for the captain, and a lost skill point on a line of its own; each line stays short of the page's width, since a wrapped line draws over the next). A laid-up captain adds "the gang waits" to the left page, whose day line then reads the date after the skip. It shows a result `CareerFeature.CompleteSortie` already applied. Its one
-row is CONTINUE, the original's strip at RETURN TO CABIN's place. No tabs and no kill stamps: a
+row is CONTINUE, the original's strip at RETURN TO CABIN's place, whose note names the salvage page while a pool waits. No tabs and no kill stamps: a
 career keeps no best run, and a kill is counted per gang plane, not per victim airframe.
 
 ## src/UI/Campaign/CampaignCombo.cs
@@ -1853,7 +1853,7 @@ next.
 ## src/UI/Menu/CareerFeature.cs
 The career as a shared feature, engine-free: the saved gangs (`Careers`), the one open
 (`Current`), the name rule (`NameRefusal`), `Start`, `Open`, `Delete`, and every action a career
-screen offers (wait, accept, abandon, repair, buy rounds, rockets, airframes, guns or engines, sell any of them or a plane, hire a recruit, fire a crew member, the hangar's `FitEngine`, `FitGun`, `FitArmour`, `FitHardpoints` and `PaintGang`), each saved at once through
+screen offers (wait, accept, abandon, repair, buy rounds, rockets, airframes, guns or engines, sell any of them or a plane, hire a recruit, fire a crew member, the hangar's `FitEngine`, `FitGun`, `FitArmour`, `FitHardpoints` and `PaintGang`, the salvage page's `PickSalvage` and `EndSalvage`), each saved at once through
 `Session/Career/CareerStore`. `CompleteSortie` applies a flown sortie's result only while its contract
 is still active, which the apply closes, so a second delivery changes nothing; the feature outlives a
 flight. The career's own rules are `Session/Career/CareerState`'s. Starting
@@ -1867,5 +1867,5 @@ contract board, the hangar's repairs with the hold, the port and the ledger, beh
 CAREER door under the join board's, present only over a `CareerFeature`. FLY on a taken contract opens the sortie's three boards
 (`UI/Campaign/CareerSortiePages.cs`), whose last FLY MISSION leaves with a `CareerSortieExit`
 carrying the `SortieOrder`, the captain's seat flying its order's fit. A `CareerDebriefReturn` opens
-`ShowDebrief` (`UI/Campaign/CareerDebriefPage.cs`), whose CONTINUE lands on the bridge. `Pose`
-stands the `--menu=career[:page]` aid over a scratch store; `:debrief` applies a fixed strike result with each plane flown by the crew in seating order, `:flightcheck` first grows the gang to four planes and pilots, `:refit` opens the first plane's Engine list over hold parts and `:refit-paint` its Paint tab. Each plane on the hangar page has a REFIT beside its name, which opens `OriginalHangarScreen.OpenCareer` through the callback the shell hands in (none without a hangar feature); down off the last plane reaches BACK. The port's page plaque steps through three pages: the ammunition shelf, the market (airframes, guns, engines) and the sale page (planes, then the hold's parts, rounds and rockets), one press buying or selling one.
+`ShowDebrief` (`UI/Campaign/CareerDebriefPage.cs`), whose CONTINUE (or Back) lands on the salvage page while `CareerState.Salvage` holds a pool, else on the bridge. The salvage page lists the pool's first ten items, each a take row on the left page and a sell row with its sale price level with it on the right, and DONE; a pick that ends the salvage, DONE and Back land on the bridge. A gang reopened with a pool waiting opens on the salvage page. `Pose`
+stands the `--menu=career[:page]` aid over a scratch store; `:debrief` applies a fixed strike result with three enemy downs and each plane flown by the crew in seating order, `:salvage` continues it onto the salvage page, `:flightcheck` first grows the gang to four planes and pilots, `:refit` opens the first plane's Engine list over hold parts and `:refit-paint` its Paint tab. Each plane on the hangar page has a REFIT beside its name, which opens `OriginalHangarScreen.OpenCareer` through the callback the shell hands in (none without a hangar feature); down off the last plane reaches BACK. The port's page plaque steps through three pages: the ammunition shelf, the market (airframes, guns, engines) and the sale page (planes, then the hold's parts, rounds and rockets), one press buying or selling one.

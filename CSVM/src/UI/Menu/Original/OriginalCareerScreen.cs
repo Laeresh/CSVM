@@ -40,6 +40,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public const string TradeRowPrefix = "CS_TRADE_";
     public const string PortPageKey = "CS_PAGE";
     public const string PageBackKey = "CP_BACK";
+    public const string SalvageTakePrefix = "CV_TAKE_";
+    public const string SalvageSellPrefix = "CV_SELL_";
+    public const string SalvageDoneKey = "CV_DONE";
 
     /// <summary>The scrapbook page every career screen is drawn on.</summary>
     public const string Background = "SB_BackGround.jpg";
@@ -51,6 +54,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private const int ListedEntries = 14;
     private const int ListedShelf = 16;
     private const int ListedRockets = 9;
+
+    // Salvage lines a page lists, which stay clear of the DONE plaque; the pool is dearest first.
+    private const int ListedSalvage = 10;
     private const float FallbackPlaqueWidth = 162f;
     private const float FallbackPlaqueHeight = 28f;
 
@@ -273,6 +279,10 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case "debrief":
                 PoseDebrief(state);
                 break;
+            case "salvage":
+                PoseDebrief(state);
+                LeaveDebrief();
+                break;
             default:
                 Open();
                 _draft = "New Gang";
@@ -286,7 +296,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public bool Owns(OriginalScreen screen) => screen is OriginalScreen.CareerRoster or OriginalScreen.CareerBridge
         or OriginalScreen.CareerContracts or OriginalScreen.CareerHangar or OriginalScreen.CareerLedger or OriginalScreen.CareerPort
         or OriginalScreen.CareerBriefing or OriginalScreen.CareerFlightCheck or OriginalScreen.CareerAmmo
-        or OriginalScreen.CareerDebrief;
+        or OriginalScreen.CareerDebrief or OriginalScreen.CareerSalvage;
 
     /// <inheritdoc/>
     public void BuildRows(List<OriginalRow> rows)
@@ -381,6 +391,17 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 rows.Add(Plaque(PortPageKey, PortPages[1], 3));
                 rows.Add(Plaque(PageBackKey, "BACK", 4));
                 break;
+            case OriginalScreen.CareerSalvage when state != null:
+                // Each item's take row on the left page, its sell row level with it on the right.
+                for (int i = 0; i < Math.Min(state.Salvage.Count, ListedSalvage); i++)
+                {
+                    float y = BodyTop + LinePitch + (i * RowHeight);
+                    rows.Add(ListRow(SalvageTakePrefix, i, SalvageName(state.Salvage[i]), LeftX, y));
+                    rows.Add(ListRow(SalvageSellPrefix, i, Money(state.SalvageSalePrice(state.Salvage[i])), RightX, y));
+                }
+
+                rows.Add(Plaque(SalvageDoneKey, "DONE", 4));
+                break;
         }
     }
 
@@ -423,9 +444,22 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         {
             if (gang < _career.Careers.Count && _career.Open(_career.Careers[gang]))
             {
-                _host.Open(OriginalScreen.CareerBridge);
+                // A pool left unpicked at a quit waits for its picks.
+                _host.Open(_career.Current!.Salvage.Count > 0 ? OriginalScreen.CareerSalvage : OriginalScreen.CareerBridge);
             }
 
+            return null;
+        }
+
+        if (OriginalWidgets.Indexed(row.Key, SalvageTakePrefix) is { } take)
+        {
+            PickSalvage(take, sell: false);
+            return null;
+        }
+
+        if (OriginalWidgets.Indexed(row.Key, SalvageSellPrefix) is { } sale)
+        {
+            PickSalvage(sale, sell: true);
             return null;
         }
 
@@ -519,6 +553,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case PageBackKey:
                 _host.Open(OriginalScreen.CareerBridge);
                 break;
+            case SalvageDoneKey:
+                EndSalvage();
+                break;
         }
 
         return null;
@@ -551,6 +588,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                     _host.Open(OriginalScreen.CareerFlightCheck);
                 }
 
+                break;
+            case OriginalScreen.CareerDebrief:
+                LeaveDebrief();
+                break;
+            case OriginalScreen.CareerSalvage:
+                EndSalvage();
                 break;
             default:
                 _host.Open(OriginalScreen.CareerBridge);
@@ -592,6 +635,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 break;
             case OriginalScreen.CareerPort when state != null:
                 ComposePort(state, layers);
+                break;
+            case OriginalScreen.CareerSalvage when state != null:
+                ComposeSalvage(state, layers);
                 break;
         }
 
@@ -692,6 +738,20 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             ? "nothing to repair"
             : string.Format(CultureInfo.InvariantCulture, "repair {0}, {1} day(s)", Money(quote.Cost), quote.Days);
         return (string.Format(CultureInfo.InvariantCulture, "armour {0}/{1}, {2}", armour, capacity, parts), repair);
+    }
+
+    // The debrief aid's wrecks, which fill the salvage aid's pool: two bailed gang kills over land
+    // and one lost at sea.
+    private static List<EnemyDown> PoseDowns()
+    {
+        var guns = new[] { new GunChoice(2, true), new GunChoice(1, false), new GunChoice(3, false), default };
+        var rockets = new Dictionary<string, int> { ["wep_07"] = 4 };
+        return new List<EnemyDown>
+        {
+            new(5, guns, 1, rockets, OverLand: true, Bailed: true, ByGang: true),
+            new(0, guns, 1, new Dictionary<string, int>(), OverLand: true, Bailed: true, ByGang: true),
+            new(10, guns, 1, rockets, OverLand: false, Bailed: true, ByGang: true),
+        };
     }
 
     private static void Line(BoardLayers layers, string text, float x, float y, float size, BoardInk ink, bool bold = false) =>
@@ -809,6 +869,47 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         Line(layers, "ROCKETS", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
         string rockets = ShelfLines(state).Any(s => s.Rocket != null) ? "Cash " : "None in stock until payday. Cash ";
         Line(layers, rockets + Money(state.Ledger.Cash), RightX, BodyTop, SmallFont, BoardInk.Detail);
+    }
+
+    private void ComposeSalvage(CareerState state, BoardLayers layers)
+    {
+        Line(layers, "SALVAGE", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
+        Line(layers, string.Format(CultureInfo.InvariantCulture, "Take into the hold: {0} pick(s) left.", state.SalvagePicks),
+            LeftX, BodyTop, SmallFont, BoardInk.Detail);
+        Line(layers, "SELL AT ONCE", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
+        Line(layers, "The employer takes the rest. Cash " + Money(state.Ledger.Cash), RightX, BodyTop, SmallFont, BoardInk.Detail);
+    }
+
+    // A salvage item in the port's words for its part.
+    private string SalvageName(SalvageItem item) => item.Kind switch
+    {
+        SalvageKind.Gun => GunName(new GunStock(item.Gun.Calibre ?? 0)) + (item.Gun.Twin ? ", twin" : string.Empty),
+        SalvageKind.Engine => EngineName(EngineStock.Of(item.Airframe, item.Engine)),
+        SalvageKind.Rockets => string.Format(CultureInfo.InvariantCulture, "{0} x {1}", item.Rockets, _career.RocketLabel(item.Rocket)),
+        _ => _career.AirframeLabel(item.Airframe) + " airframe",
+    };
+
+    // The debrief's way on: the salvage page while a pool waits, else the bridge.
+    private void LeaveDebrief()
+    {
+        _debrief = null;
+        _host.Open(_career.Current is { Salvage.Count: > 0 } ? OriginalScreen.CareerSalvage : OriginalScreen.CareerBridge);
+    }
+
+    // A pick; the bridge once it ends the salvage.
+    private void PickSalvage(int index, bool sell)
+    {
+        _career.PickSalvage(index, sell);
+        if (_career.Current is not { Salvage.Count: > 0 })
+        {
+            _host.Open(OriginalScreen.CareerBridge);
+        }
+    }
+
+    private void EndSalvage()
+    {
+        _career.EndSalvage();
+        _host.Open(OriginalScreen.CareerBridge);
     }
 
     // The hold's contents on the right page from y, a heading and one line a stock.
@@ -981,8 +1082,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case BoardButton.FlyMission:
                 return Launch();
             case BoardButton.Continue:
-                _debrief = null;
-                _host.Open(OriginalScreen.CareerBridge);
+                LeaveDebrief();
                 break;
         }
 
@@ -1048,7 +1148,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 .ToDictionary(r => r.Item1, r => r.Item2),
             RocketsFired = i == 0 ? new Dictionary<string, int> { ["wep_07"] = 2 } : new Dictionary<string, int>(),
         }).ToList();
-        var result = new SortieResult { PrimaryMet = true, SecondariesMet = 1, Planes = planes, GunShots = 240, GunHits = 57 };
+        var result = new SortieResult { PrimaryMet = true, SecondariesMet = 1, Planes = planes, GunShots = 240, GunHits = 57, EnemyDowns = PoseDowns() };
         var met = new[] { new MissionObjective(ObjectiveKind.DestroyTargets, true), new MissionObjective(ObjectiveKind.DestroyWave, false) };
         var ending = new SortieEnding(true, met, false, false, 431.5f, result);
         if (_career.CompleteSortie(contract, result) is { } outcome)

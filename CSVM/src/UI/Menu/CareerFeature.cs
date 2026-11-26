@@ -171,6 +171,14 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Copies plane <paramref name="plane"/>'s paint scheme onto the gang, as <see cref="CareerState.PaintGang"/> rules.</summary>
     public bool PaintGang(int plane) => Change(c => HasPlane(c, plane) && c.PaintGang(plane));
 
+    /// <summary>Spends a pick on salvage item <paramref name="index"/>, sold at once when <paramref name="sell"/>,
+    /// as <see cref="CareerState.PickSalvage"/> rules; a picked airframe is named by its stock type.</summary>
+    public bool PickSalvage(int index, bool sell) =>
+        Change(c => index >= 0 && index < c.Salvage.Count && c.PickSalvage(index, sell, AirframeLabel(c.Salvage[index].Airframe)));
+
+    /// <summary>Ends the salvage, the employer taking what is left.</summary>
+    public void EndSalvage() => Change(c => c.EndSalvage());
+
     /// <summary>The stock loadout's name for <paramref name="airframe"/>, or its node without stock loadouts.</summary>
     public string AirframeLabel(int airframe) =>
         _stock()?.ForModel(StockAirframes.Node(airframe))?.Display is { Length: > 0 } display ? display : StockAirframes.Node(airframe);
