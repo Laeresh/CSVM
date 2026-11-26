@@ -134,7 +134,7 @@ public static class GeneratedWorld
             Log.Error("world", $"generated world: {Chapter} has no world1 partition grid to replace, building it unchanged");
             return gamez;
         }
-        if (tiles == null || tiles.CellMetres != ChunkMetres || tiles.Quads * MeshMetres != ChunkMetres || (tiles.Samples - 1) % tiles.Quads != 0)
+        if (!Fits(tiles))
         {
             Log.Error("world", $"generated world: no tile set of {ChunkMetres:0} m cells in {MeshMetres:0} m quads, building {Chapter} unchanged");
             return gamez;
@@ -152,7 +152,7 @@ public static class GeneratedWorld
 
         float half = ChunksPerSide * ChunkMetres * 0.5f;
         int repeat = MapEdgeExtender.DefaultBlockCells(Chapter);
-        var terrain = new Grid(tiles, TileSolver.Solve(tiles, ChunksPerSide, seed, repeat), seed, repeat);
+        var terrain = Solve(tiles, seed)!;
         long generated = System.Diagnostics.Stopwatch.GetTimestamp();
 
         float left = Centre.X - half;
@@ -231,6 +231,20 @@ public static class GeneratedWorld
         return gamez;
     }
 
+    /// <summary>The ground <see cref="Apply"/> lays for <paramref name="seed"/>, as heights and
+    /// grounds with no mesh, so a career sortie can pick its sites before the world is built. The
+    /// solve is deterministic, so both reads see one world. Null when <paramref name="tiles"/> does
+    /// not fit the grid.</summary>
+    public static Grid? Solve(SeamTiles? tiles, int seed)
+    {
+        if (!Fits(tiles))
+        {
+            return null;
+        }
+        int repeat = MapEdgeExtender.DefaultBlockCells(Chapter);
+        return new Grid(tiles, TileSolver.Solve(tiles, ChunksPerSide, seed, repeat), seed, repeat);
+    }
+
     /// <summary>An offset from the grid's middle along one axis, folded for world-scale noise. In the
     /// outer <paramref name="block"/> metres it mirrors about the block's middle, so both sides of the
     /// block read alike and the continuation's repeats of it meet.</summary>
@@ -240,6 +254,9 @@ public static class GeneratedWorld
         float a = MathF.Abs(offset);
         return a <= half - block ? offset : MathF.CopySign(middle - MathF.Abs(a - middle), offset);
     }
+
+    private static bool Fits([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] SeamTiles? tiles) =>
+        tiles != null && tiles.CellMetres == ChunkMetres && tiles.Quads * MeshMetres == ChunkMetres && (tiles.Samples - 1) % tiles.Quads == 0;
 
     private static GameZMesh BuildChunk(Grid t, int col, int row, Palette palette)
     {
@@ -441,16 +458,16 @@ public static class GeneratedWorld
     // AddTextures replaces, and the desert's own two edge overlays.
     private readonly record struct Palette(int Sand, int Scrub, int Rock, int ScrubEdge, int RockEdge, int SandBare, int ScrubBare);
 
-    // The solved tiles laid into one world grid of heights and quad grounds, index 0 at the low x,
-    // low z corner. Neighbouring tiles write the same heights along a shared edge.
-    private sealed class Grid
+    /// <summary>The solved tiles laid into one world grid of heights and quad grounds, index 0 at
+    /// the low x, low z corner. Neighbouring tiles write the same heights along a shared edge.</summary>
+    public sealed class Grid
     {
         private readonly float[] _h;
         private readonly byte[] _ground;
         private readonly int _quads;
         private readonly int _fold;
 
-        public Grid(SeamTiles tiles, TileSolver.Placement[] placed, int seed, int repeat)
+        internal Grid(SeamTiles tiles, TileSolver.Placement[] placed, int seed, int repeat)
         {
             int per = tiles.Samples - 1;
             Seed = seed;
@@ -489,6 +506,7 @@ public static class GeneratedWorld
                 {
                     float x = Centre.X - HalfExtent + (i * Spacing), z = Centre.Y - HalfExtent + (j * Spacing);
                     _h[(j * Samples) + i] += SwellDepth * Math.Clamp((Noise(x, z, SwellMetres, 3) - 0.5f) / 0.15f, -1.5f, 1.5f);
+                    Highest = Math.Max(Highest, _h[(j * Samples) + i]);
                 }
             }
         }
@@ -501,21 +519,44 @@ public static class GeneratedWorld
 
         public float HalfExtent { get; }
 
+        /// <summary>The highest ground anywhere on the grid, metres.</summary>
+        public float Highest { get; } = float.MinValue;
+
+        /// <summary>The width of the outer strip the map edge repeats, metres.</summary>
+        public float BorderMetres => _fold * Spacing;
+
+        /// <summary>The ground height under a world point, read off the chunk mesh's vertices
+        /// (every <see cref="MeshMetres"/>), not the finer samples the mesh skips.</summary>
+        public float HeightAt(float x, float z)
+        {
+            int stride = (int)(MeshMetres / Spacing);
+            float u = (x - Centre.X + HalfExtent) / MeshMetres, v = (z - Centre.Y + HalfExtent) / MeshMetres;
+            int a = (int)MathF.Floor(u), b = (int)MathF.Floor(v);
+            float fu = u - a, fv = v - b;
+            float low = Mathf.Lerp(At(a * stride, b * stride), At((a + 1) * stride, b * stride), fu);
+            float high = Mathf.Lerp(At(a * stride, (b + 1) * stride), At((a + 1) * stride, (b + 1) * stride), fu);
+            return Mathf.Lerp(low, high, fv);
+        }
+
+        /// <summary>Whether the mesh quad under a world point is rock ground.</summary>
+        public bool RockAt(float x, float z) =>
+            GroundAt((int)MathF.Floor((x - Centre.X + HalfExtent) / MeshMetres), (int)MathF.Floor((z - Centre.Y + HalfExtent) / MeshMetres)) == Ground.Rock;
+
         // Past the grid's edge stand the continuation's copies of the border tiles. A normal on the
         // edge reads its neighbour there, and further out the grid clamps.
-        public float At(int i, int j)
+        internal float At(int i, int j)
         {
             i = Math.Clamp(i < 0 ? i + _fold : i >= Samples ? i - _fold : i, 0, Samples - 1);
             j = Math.Clamp(j < 0 ? j + _fold : j >= Samples ? j - _fold : j, 0, Samples - 1);
             return _h[(j * Samples) + i];
         }
 
-        public Ground GroundAt(int qx, int qz) => (Ground)_ground[(Math.Clamp(qz, 0, _quads - 1) * _quads) + Math.Clamp(qx, 0, _quads - 1)];
+        internal Ground GroundAt(int qx, int qz) => (Ground)_ground[(Math.Clamp(qz, 0, _quads - 1) * _quads) + Math.Clamp(qx, 0, _quads - 1)];
 
         /// <summary>Smooth world-scale noise, about 0.5 give or take 0.15, one lattice point per
         /// <paramref name="metres"/>. Inside the border block the position mirrors about the
         /// block's middle, so the block's two sides read alike and its repeats meet.</summary>
-        public float Noise(float x, float z, float metres, int channel)
+        internal float Noise(float x, float z, float metres, int channel)
         {
             x = FoldBorder(x - Centre.X, HalfExtent, _fold * Spacing);
             z = FoldBorder(z - Centre.Y, HalfExtent, _fold * Spacing);

@@ -3206,17 +3206,18 @@ public sealed record SessionSpec
                 CamPos ??= Mech3.EmptyStage.CameraPos;
             }
         }
-        // The mission's spawns stand on C2's old ground, which the desert may bury.
+        // The mission's spawns stand on C2's old ground, which the desert may bury. A career sortie
+        // flies from its own start over the new ground, which an override would beat.
         if (GeneratedSeed != null)
         {
             var over = new Vector3(Mech3.GeneratedWorld.Centre.X, Mech3.GeneratedWorld.SpawnAltitude, Mech3.GeneratedWorld.Centre.Y);
-            if (Fly)
-            {
-                SpawnAt ??= over;
-            }
-            else
+            if (!Fly)
             {
                 CamPos ??= over;
+            }
+            else if (!Career)
+            {
+                SpawnAt ??= over;
             }
         }
     }

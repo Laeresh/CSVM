@@ -90,7 +90,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave A, missions on the desert
 
 1. ☑ Merge the career branch into `genworld`
-2. ☐ Patrol and strike fly over the generated desert (`--career-seed=` with `--stage=generated:desert`)
+2. ☑ Patrol and strike fly over the generated desert (`--career-seed=` with `--stage=generated:desert`)
 
 ### Wave B, world pieces
 
@@ -158,7 +158,62 @@ career worktrees or commit onto the career branch.
 
 **⚠ Traps.** The career session keeps committing; merge from its branch, never from its worktree.
 
-## A2 ☐ Patrol and strike fly over the generated desert
+## A2 ☑ Patrol and strike fly over the generated desert
+
+**Landed.** `--career-seed=<n>` with `--stage=generated:desert,<seed>` generates and flies a patrol
+or a strike over the desert. `Session/Career/GeneratedSites.cs` fills a `SiteCatalogue` from the
+solved ground through `SiteCatalogue.Build` and `WithGround`, so the catalogue, `MissionSpec` and
+`CareerDirector.Generate` keep their shapes. Its routes are flight lanes until B6: a ring of 8
+points of 800 m radius over each 2 km block of the solved middle (36 lanes inside the 2-cell border
+the map edge repeats), every lane 150 m over the world's highest ground (500 m on seed 1). Its
+ground candidates are the lane points on ground that is not rock and that `GroundPlacer.Fits` passes
+for a supply dump, read off the grid (255 on seed 1). `GeneratedWorld.Solve` lays the same seed's
+grid with no mesh (the world build solves it again; the solve is about 100 ms), and its `Grid` now
+answers `HeightAt` (the chunk mesh's 64 m vertices) and `RockAt`. The targets are still stood by
+`WorldGroundProbe` on the built chunks, which are ordinary terrain sheets, so the probe needed no
+change. `SessionSpec` gives a career sortie on the stage no 600 m spawn override, which would beat its start.
+
+The TODOs, settled against the code:
+
+- **Where the catalogue plugs in.** Per chapter, `CareerDirector.TryCreate` runs `HarvestSites`
+  (the chapter's `AiNets`, then each campaign mission's and `IA1`'s player start and zeppelins) and
+  filters it with `CareerLandSites.OnLand`. On a generated stage `TryCreate` takes
+  `GeneratedSites.Desert(seed)` instead and skips the land filter, whose C2 list names C2's old
+  positions. `ResolveSpec` keeps the borrowed chapter (`GeneratedWorld.Chapter`, C2) rather than the
+  contract's, so the world build still swaps C2's ground.
+- **Which prefabs a strike copies.** C2's `PrefabModels` row: `supply_dump` is `grasshut`, and C2
+  ships no gun model, so `CanFly(C2, Strike)` holds and `Generate` buys no flak. The table is
+  unchanged. The hut survives the swap because `GameZ.FindByName` searches every node and only the
+  partition entries are dropped. Flak over the desert waits for a gun model (B5's objects, or the
+  remake-owned model set the table's comment names).
+- **What a career mission keeps of C2's markers.** Nothing it reads. The generated catalogue holds
+  no C2 net, start or zeppelin, so there is no mooring and every desert sortie is far. The spawn
+  list is the sortie's start, and no Instant Action director runs (that needs `--ia=`), so no IA1
+  AI flies C2's paths: the only aircraft are the gang and the sortie's enemies. C2's 52 world
+  emplacements are placed by data and none is alive, their geometry having left the partition. The
+  markers stay in the gamez, unread.
+
+**Verified.** Unit tests (`GeneratedSitesTests`, 4): on a hand-made ground (flat west of x = 0, a
+30 degree ramp east, rock in the north) every candidate stands on flat non-rock ground inside the
+area and every lane is a closed 8-point ring at the lanes' height; patrol and strike both generate
+over it for five seeds, the strike's targets on candidates and with no flak; on the shipped desert
+(seed 1) 36 lanes, more than 36 candidates, all inside the solved middle and off rock, and
+`Grid.HeightAt` equal to a built chunk's vertex heights; a seed launch on the stage keeps C2, its
+generated seed and no spawn override. With the existing tests: `dotnet test --filter`
+`GeneratedSites|GeneratedWorld|TileSolver|Career|MissionGenerator|GroundPlacer|WorldGroundProbe|SiteCatalogue|SessionSpec`,
+615 passed. Probes through `RunProbe.ps1` at 1600x900, `--graphics=enhanced`, `--stage=generated:desert,1`:
+`--career-seed=7` is a threat 5 strike, three `grasshut` dumps placed at heights 89 to 95 m around
+(-8000, -11400), no flak, three defenders and one reserve; `--career-seed=3` is a threat 3 patrol on
+`gen_lane_4_2`, its three first-wave fighters spawned on the lane's points at 500 m. The captures
+(`.scratch/orch-genworld/a2/`): the strike's start in chase view over flat sand with a wingman
+alongside; a nose view from 100 m above a dump showing a small thatched hut standing on the sand
+under its Supply Dump marker; a nose view over the patrol's lane showing mesas and a basin, with one
+first-wave fighter head-on about 200 m ahead under its marker. No `ERROR` in any probe's
+`.out` or `.godot.log`; each `.err` ends with the render thread's `finalize` error at exit, which the
+same probe without `--career-seed=` prints too. Not run: the engine battery, and no engine suite
+pins the generated sortie yet.
+
+**Original approach (kept for reference).**
 
 **Goal.** `--career-seed=<n>` together with `--stage=generated:desert,<seed>` builds and flies a
 patrol or a strike over the generated desert, the way the career's B14 does on C3.

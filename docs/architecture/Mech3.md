@@ -1115,14 +1115,14 @@ options takes a weighted pick from a seeded `Random`, and propagation strips its
 repeats as `[A-B][B-A]`), so the continuation joins too. A dead end starts again with the next seed.
 
 ## src/Mech3/GeneratedWorld.cs
-The `--stage=generated:desert,<seed>` prototype. `Apply` rewrites a private decode of C2's gamez
-(`ChapterData.FreshGamez`) before `WorldSession.Build`: partition entries with geometry leave
-`world1`'s grid, mesh-less markers stay, and 16 x 16 chunks of 1024 m meshed at 64 m from the
-desert tiles `TileSolver` lays take the grid. Chunks carry C2's `terpat04`, `terpat01` and
-`cliff01`, mapped top-down (sand and scrub mirrored per 256 m column and row of repeats), which
-`AddTextures` answers with the desert's own (`data/generated_ground`), edged by 4:1 overlays.
-World noise (`FoldBorder` keeps the edge repeats joined) swells the ground about 25 m, darkens and
-warms the vertex colours, and paints `_bare` sand and scrub (same pictures, no clutter keys on them).
+The `--stage=generated:desert,<seed>` prototype. `Apply` rewrites a private decode of C2's gamez (`ChapterData.FreshGamez`)
+before `WorldSession.Build`: partition entries with geometry leave `world1`'s grid, mesh-less markers stay, and 16 x 16
+chunks of 1024 m meshed at 64 m from the desert tiles `TileSolver` lays take the grid. Chunks carry C2's `terpat04`,
+`terpat01` and `cliff01`, mapped top-down (sand and scrub mirrored per 256 m column and row of repeats), which
+`AddTextures` answers with the desert's own (`data/generated_ground`), edged by 4:1 overlays. World noise (`FoldBorder`
+keeps the edge repeats joined) swells the ground about 25 m, darkens and warms the vertex colours, and paints `_bare`
+sand and scrub (same pictures, no clutter keys on them). `Solve` lays the same seed's `Grid` with no mesh, whose
+`HeightAt` and `RockAt` the career's `GeneratedSites` reads.
 
 ## src/Mech3/AirframeRegistry.cs
 The one list of player airframes: the eleven stock ones in airframe-id order (`Stock`, with the

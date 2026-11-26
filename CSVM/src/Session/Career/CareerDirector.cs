@@ -204,10 +204,13 @@ public sealed class CareerDirector
     public static string ChapterOf(Contract contract) => contract.Chapter;
 
     /// <summary>A <c>--career-seed=</c> launch pointed at its contract's world, over its Instant
-    /// Action folder. A menu sortie keeps the world <c>SessionSpec.FromCareer</c> gave it; any other
+    /// Action folder. A generated stage keeps the chapter it borrows, since its ground replaces that
+    /// world's. A menu sortie keeps the world <c>SessionSpec.FromCareer</c> gave it; any other
     /// launch is unchanged.</summary>
     public static SessionSpec ResolveSpec(SessionSpec spec) =>
-        spec.CareerSeed is { } seed ? spec.WithCareerChapter(ChapterOf(ContractBoard.FirstOffer(seed))) : spec;
+        spec.CareerSeed is { } seed
+            ? spec.WithCareerChapter(spec.GeneratedSeed != null ? GeneratedWorld.Chapter : ChapterOf(ContractBoard.FirstOffer(seed)))
+            : spec;
 
     /// <summary>The world model <paramref name="chapter"/> copies for <paramref name="prefab"/>, or
     /// null where that world ships none.</summary>
@@ -381,10 +384,12 @@ public sealed class CareerDirector
         ZeppelinDef? hull = null;
         try
         {
-            var harvested = HarvestSites(world, root, chapter, missionZrdr);
-            catalogue = CareerLandSites.Load().OnLand(world, harvested);
+            // A generated world's sites come from its own ground: the borrowed chapter's nets, starts
+            // and zeppelins stand over ground it no longer has.
+            var harvested = spec.GeneratedSeed is { } desert ? GeneratedSites.Desert(desert) : HarvestSites(world, root, chapter, missionZrdr);
+            catalogue = spec.GeneratedSeed != null ? harvested : CareerLandSites.Load().OnLand(world, harvested);
             mission = Generate(world, contract, catalogue, wingmen);
-            Log.Info("core", $"career: {world} catalogue: {catalogue.Routes.Count} routes, {catalogue.GroundCandidates.Count} of {harvested.GroundCandidates.Count} ground candidates on land, {catalogue.Spawns.Count} mission starts, {catalogue.Zeppelins.Count} zeppelin starts");
+            Log.Info("core", $"career: {(spec.GeneratedSeed is { } over ? $"generated {GeneratedWorld.Biome} {over} over {world}" : world)} catalogue: {catalogue.Routes.Count} routes, {catalogue.GroundCandidates.Count} of {harvested.GroundCandidates.Count} ground candidates on land, {catalogue.Spawns.Count} mission starts, {catalogue.Zeppelins.Count} zeppelin starts");
             if (mission?.Zeppelin is { } moored)
             {
                 hull = Zeppelins.Load(missionZrdr(world, moored.Mission)).FirstOrDefault(d => d.Node.Equals(moored.Node, StringComparison.OrdinalIgnoreCase));
