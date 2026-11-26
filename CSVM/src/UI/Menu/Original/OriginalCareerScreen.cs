@@ -29,6 +29,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public const string LedgerKey = "CB_LEDGER";
     public const string PortKey = "CB_PORT";
     public const string WaitKey = "CB_WAIT";
+    public const string SkipKey = "CB_SKIP";
     public const string ScuttleKey = "CB_SCUTTLE";
     public const string BridgeBackKey = "CB_BACK";
     public const string OfferRowPrefix = "CC_OFFER_";
@@ -376,6 +377,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 rows.Add(Plaque(RosterBackKey, "BACK", 4));
                 break;
             case OriginalScreen.CareerBridge when state != null:
+                // The skip to the next event heads the right page, above the plaques and WAIT A DAY.
+                rows.Add(new OriginalRow(SkipKey, SkipLabel(state.NextEvent()), OriginalRowKind.ListRow, RightX, BodyTop,
+                    RowWidth, RowHeight, true, 0, null));
                 rows.Add(Plaque(ContractsKey, "CONTRACTS", -2));
                 rows.Add(Plaque(HangarKey, "HANGAR", -1));
                 rows.Add(Plaque(CrewKey, "CREW", 0));
@@ -392,7 +396,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                         state.ActiveContract == null));
                 }
 
-                rows.Add(Plaque(FlyKey, "FLY", 2, state.ActiveContract != null && state.AnyPlaneCanFly));
+                rows.Add(Plaque(FlyKey, "FLY", 2, state.CanFlyContract));
                 rows.Add(Plaque(AbandonKey, "ABANDON", 3, state.ActiveContract != null));
                 rows.Add(Plaque(PageBackKey, "BACK", 4));
                 break;
@@ -405,7 +409,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                     var plane = state.Planes[i];
                     float y = BodyTop + (i * PlanePitch);
                     bool last = i == state.Planes.Count - 1;
-                    bool queueLive = plane.InShop || state.CanQueueRepair(i);
+                    bool queued = state.QueuedForRepair(i);
+                    bool queueLive = queued || state.CanQueueRepair(i);
                     string? down = last && !queueLive ? PageBackKey : null;
                     var repair = ListRow(PlaneRowPrefix, i, plane.Build.Name, LeftX, y, plane.NeedsRepair);
                     rows.Add(repair with { Width = RefitX - LeftX, DownTo = down });
@@ -415,7 +420,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                     }
 
                     string? queueDown = last ? PageBackKey : null;
-                    var queue = ListRow(QueueRowPrefix, i, plane.InShop ? "DROP" : "QUEUE", LeftX, y + QueueRowDrop, queueLive);
+                    var queue = ListRow(QueueRowPrefix, i, queued ? "DROP" : "QUEUE", LeftX, y + QueueRowDrop, queueLive);
                     rows.Add(queue with { Width = QueueWidth, DownTo = queueDown });
                     bool up = state.Shop.Count > 0 && plane.InShop && state.Shop[0].Plane != plane.Build.Name;
                     rows.Add(ListRow(UpRowPrefix, i, "UP", LeftX + QueueWidth, y + QueueRowDrop, up) with { Width = UpWidth, DownTo = queueDown });
@@ -629,7 +634,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
         if (OriginalWidgets.Indexed(row.Key, QueueRowPrefix) is { } queued && _career.Current is { } shop && queued < shop.Planes.Count)
         {
-            _ = shop.Planes[queued].InShop ? _career.UnqueueRepair(queued) : _career.QueueRepair(queued);
+            _ = shop.QueuedForRepair(queued) ? _career.UnqueueRepair(queued) : _career.QueueRepair(queued);
             return null;
         }
 
@@ -679,6 +684,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 break;
             case WaitKey:
                 _career.Wait();
+                break;
+            case SkipKey:
+                _career.SkipToNextEvent();
                 break;
             case ScuttleKey:
                 AskScuttle();
@@ -881,13 +889,38 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         string repair = quote.IsNothing
             ? "nothing to repair"
             : string.Format(CultureInfo.InvariantCulture, "yard {0}, {1} day(s)", Money(quote.Cost), quote.Days);
+        if (plane.YardDays > 0)
+        {
+            repair = string.Format(CultureInfo.InvariantCulture, "in the yard {0} day(s); {1}", plane.YardDays, repair);
+        }
+
         var (cost, hours) = state.ShopQuote(index);
         int place = state.Shop.Select(j => j.Plane).ToList().IndexOf(plane.Build.Name);
         string shop = place >= 0
-            ? string.Format(CultureInfo.InvariantCulture, "no. {0}, {1} h, {2}", place + 1, hours - state.Shop[place].Worked, Money(cost))
+            ? string.Format(CultureInfo.InvariantCulture, "no. {0}, {1} h, {2}", place + 1, state.ShopHoursLeft(index), state.Shop[place].Repair ? Money(cost) : "refit")
             : plane.NeedsRepair && state.ShopHoursPerDay > 0 ? string.Format(CultureInfo.InvariantCulture, "shop {0}, {1} h", Money(cost), hours) : string.Empty;
         return (string.Format(CultureInfo.InvariantCulture, "armour {0}/{1}, {2}", armour, capacity, parts), repair, shop);
     }
+
+    // The bridge's skip row, naming the event it skips to and the days: "SKIP TO PAYDAY (3 DAYS)".
+    private static string SkipLabel(CareerEvent next)
+    {
+        string what = next.Kind switch
+        {
+            CareerEventKind.ShopDone => next.Plane.ToUpperInvariant() + " OUT OF SHOP",
+            CareerEventKind.YardDone => next.Plane.ToUpperInvariant() + " OUT OF YARD",
+            CareerEventKind.CaptainFit => "CAPTAIN FIT",
+            _ => "PAYDAY",
+        };
+        return string.Format(CultureInfo.InvariantCulture, "SKIP TO {0} ({1} DAY{2})", what, next.Days, next.Days == 1 ? string.Empty : "S");
+    }
+
+    // A plane's bridge line: ready or damaged when it can fly, else why it cannot.
+    private static string PlaneStatus(PlaneInstance p) => p.Build.Name + (
+        p.CanFly ? (p.NeedsRepair ? ", damaged" : ", ready")
+        : p.YardDays > 0 ? string.Format(CultureInfo.InvariantCulture, ", in the yard {0} day(s)", p.YardDays)
+        : p.InShop ? ", in the shop"
+        : ", grounded");
 
     // The debrief aid's wrecks, which fill the salvage aid's pool: two bailed gang kills over land
     // and one lost at sea.
@@ -1040,8 +1073,13 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             lines.Add(OfferTerms(terms));
         }
 
+        if (state.CaptainDaysToFit > 0)
+        {
+            lines.Add(string.Format(CultureInfo.InvariantCulture, "Captain hurt: fit to fly in {0} day(s)", state.CaptainDaysToFit));
+        }
+
         lines.Add(string.Empty);
-        lines.AddRange(state.Planes.Select(p => p.Build.Name + (p.CanFly ? (p.NeedsRepair ? ", damaged" : ", ready") : ", grounded")));
+        lines.AddRange(state.Planes.Select(PlaneStatus));
         for (int i = 0; i < lines.Count; i++)
         {
             Line(layers, lines[i], LeftX, BodyTop + (i * LinePitch), BodyFont, BoardInk.Row);
@@ -1064,6 +1102,11 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         if (state.ActiveContract != null && !state.AnyPlaneCanFly)
         {
             Line(layers, "No plane is fit to fly. Repair one in the hangar.", RightX, BodyTop + LinePitch, SmallFont, BoardInk.Detail);
+        }
+        else if (state.ActiveContract != null && state.CaptainDaysToFit > 0)
+        {
+            Line(layers, string.Format(CultureInfo.InvariantCulture, "The captain is hurt, fit in {0} day(s).", state.CaptainDaysToFit),
+                RightX, BodyTop + LinePitch, SmallFont, BoardInk.Detail);
         }
     }
 

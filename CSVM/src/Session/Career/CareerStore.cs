@@ -71,6 +71,18 @@ public sealed class CareerStore
                 w.WriteStartObject();
                 w.WriteString("plane", job.Plane);
                 w.WriteNumber("worked", job.Worked);
+
+                // Optional, written only when set: a job without them is a repair with no refit.
+                if (job.Refit > 0)
+                {
+                    w.WriteNumber("refit", job.Refit);
+                }
+
+                if (!job.Repair)
+                {
+                    w.WriteBoolean("repair", false);
+                }
+
                 w.WriteEndObject();
             }
 
@@ -179,7 +191,11 @@ public sealed class CareerStore
             // The mechanic's queue is optional: a file without it has none.
             if (root.TryGetProperty("shop", out var shop))
             {
-                state.RestoreShop(shop.EnumerateArray().Select(j => new ShopJob(j.GetProperty("plane").GetString() ?? string.Empty, j.GetProperty("worked").GetInt32())).ToList());
+                state.RestoreShop(shop.EnumerateArray().Select(j => new ShopJob(
+                    j.GetProperty("plane").GetString() ?? string.Empty,
+                    j.GetProperty("worked").GetInt32(),
+                    j.TryGetProperty("refit", out var refit) ? refit.GetInt32() : 0,
+                    !j.TryGetProperty("repair", out var repair) || repair.GetBoolean())).ToList());
             }
 
             var hold = root.GetProperty("hold");
@@ -337,10 +353,15 @@ public sealed class CareerStore
         w.WriteNumber("sorties", plane.Sorties);
         w.WriteNumber("kills", plane.Kills);
 
-        // Optional, written only when set: a plane without it wears its build's paint.
+        // Optional, written only when set: a plane without them wears its build's paint and is out of the yard.
         if (plane.ShippedSkins)
         {
             w.WriteBoolean("shippedSkins", true);
+        }
+
+        if (plane.YardDays > 0)
+        {
+            w.WriteNumber("yardDays", plane.YardDays);
         }
 
         w.WriteEndObject();
@@ -365,6 +386,7 @@ public sealed class CareerStore
             Sorties = p.GetProperty("sorties").GetInt32(),
             Kills = p.GetProperty("kills").GetInt32(),
             ShippedSkins = p.TryGetProperty("shippedSkins", out var skins) && skins.GetBoolean(),
+            YardDays = p.TryGetProperty("yardDays", out var yard) ? Math.Max(0, yard.GetInt32()) : 0,
         };
         var damage = p.GetProperty("zoneDamage").EnumerateArray().Select(d => d.GetInt32()).ToArray();
         foreach (var zone in Enum.GetValues<ArmourZone>())

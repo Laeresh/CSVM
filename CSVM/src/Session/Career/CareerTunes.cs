@@ -159,6 +159,21 @@ public sealed class CareerTunes
     /// <summary>Work hours a damaged engine takes the mechanic.</summary>
     public int EngineFixHours { get; init; } = 8;
 
+    /// <summary>A refit's hours for an engine or gun that replaces another, as a multiple of fitting
+    /// it into an empty slot, rounded up. The old part comes out first.</summary>
+    public double RefitSwapFactor { get; init; } = 1.5;
+
+    /// <summary>A refit's hours for taking a part or armour off without fitting another, as a share
+    /// of fitting it, rounded up.</summary>
+    public double RefitRemoveShare { get; init; } = 0.5;
+
+    /// <summary>Work hours each hardpoint added or taken off in a refit takes.</summary>
+    public int HardpointHours { get; init; } = 2;
+
+    /// <summary>Work hours a day the port yard puts into a refit when no mechanic is aboard. A refit
+    /// takes the yard whole days: its hours over this, rounded up.</summary>
+    public int YardHoursPerDay { get; init; } = 12;
+
     /// <summary>The share of the yard's price an in-house fix costs: the gang pays its own hands.</summary>
     public double InHouseRepairShare { get; init; } = 0.75;
 

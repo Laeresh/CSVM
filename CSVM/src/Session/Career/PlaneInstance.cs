@@ -37,8 +37,9 @@ public readonly record struct RepairQuote(int Cost, int Days)
 public readonly record struct RepairFix(PlaneParts Part, ArmourZone Zone, int Cost, int Hours);
 
 /// <summary>A plane in the mechanic's queue, by build name, and the hours already put into its
-/// current fix.</summary>
-public readonly record struct ShopJob(string Plane, int Worked);
+/// current fix. Its <see cref="Refit"/> hours are a refit's, done after the repair's fixes. Without
+/// <see cref="Repair"/> the plane is queued for that refit alone and its damage waits.</summary>
+public readonly record struct ShopJob(string Plane, int Worked, int Refit = 0, bool Repair = true);
 
 /// <summary>
 /// One plane the gang owns: its hangar build, the armour each zone has lost and the parts marked
@@ -78,10 +79,15 @@ public sealed class PlaneInstance
     /// cannot fly until its last fix is done or it leaves the queue.</summary>
     public bool InShop { get; internal set; }
 
-    /// <summary>Whether the plane can fly a sortie: out of the shop, an engine that works and no
-    /// armoured zone emptied. A damaged gun, or no gun, does not ground it.</summary>
+    /// <summary>Days the port yard still holds the plane for a repair or refit; it cannot fly until
+    /// they have passed.</summary>
+    public int YardDays { get; internal set; }
+
+    /// <summary>Whether the plane can fly a sortie: out of the shop and the yard, an engine that works
+    /// and no armoured zone emptied. A damaged gun, or no gun, does not ground it.</summary>
     public bool CanFly =>
         !InShop
+        && YardDays == 0
         && Build.Engine != CustomPlaneDef.EngineNone
         && !DamagedParts.HasFlag(PlaneParts.Engine)
         && Enum.GetValues<ArmourZone>().All(z => ZoneCapacity(z) == 0 || ZoneArmour(z) > 0);

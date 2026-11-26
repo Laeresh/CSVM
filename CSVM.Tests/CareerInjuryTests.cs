@@ -6,8 +6,8 @@ using Xunit;
 
 namespace CSVM.Tests;
 
-/// <summary>A crashed flier's injury roll, recovery over the days, the surgeon and the captain's
-/// calendar skip. Most tests make one odds row certain, so each outcome is pinned without a seed
+/// <summary>A crashed flier's injury roll, recovery over the days, the surgeon and the hurt captain's
+/// grounding. Most tests make one odds row certain, so each outcome is pinned without a seed
 /// that happens to roll it.</summary>
 public class CareerInjuryTests
 {
@@ -69,11 +69,10 @@ public class CareerInjuryTests
     }
 
     [Fact]
-    public void TheCaptain_IsNeverKilledAndTheCalendarSkipsToTheirRecoveryThroughAPayday()
+    public void TheCaptain_IsNeverKilledAndAHurtOneGroundsTheGangWithoutMovingTheCalendar()
     {
         var state = Career(new CareerTunes { RodeDownInjuryOdds = Kills, BadlyHurtDays = (14, 14) });
         var captain = state.Captain;
-        int bill = state.WageBill;
 
         var outcome = Fly(state, new PlaneReport { Plane = 0, Pilot = captain.Id, Crashed = true });
 
@@ -81,12 +80,22 @@ public class CareerInjuryTests
         Assert.Equal((InjuryOutcome.BadlyHurt, 14, (PilotSkill?)null), (injury.Outcome, injury.Days, injury.SkillLost));
         Assert.Same(captain, state.Captain);
 
-        // The sortie's two days and the twelve left pass, so two paydays charge wages, upkeep and the debt.
-        Assert.Equal(14, state.Day);
+        // Only the sortie's two days pass; twelve remain, and no payday came.
+        Assert.Equal(2, state.Day);
+        Assert.Equal(12, state.CaptainDaysToFit);
+        Assert.DoesNotContain(state.Ledger.Entries, e => e.Category == LedgerCategory.Wages);
+
+        // A contract can be taken but not flown while the captain is hurt.
+        Assert.NotNull(state.Accept(state.Board.Offers[0].Id));
+        Assert.True(state.AnyPlaneCanFly);
+        Assert.False(state.CanFlyContract);
+        Assert.Null(SortieOrder.Create(state, new[] { SeatPick.Slug(1) }, _ => 1, out string? refusal));
+        Assert.Equal("The captain is hurt, fit in 12 day(s)", refusal);
+        Assert.Equal(2, state.Day);
+
+        state.AdvanceDays(12);
         Assert.True(captain.IsFit);
-        Assert.Equal(0, captain.InjuryDaysLeft);
-        Assert.Equal(new[] { (7, -bill), (14, -bill) }, state.Ledger.Entries.Where(e => e.Category == LedgerCategory.Wages).Select(e => (e.Day, e.Cash)));
-        Assert.Equal(2, state.Ledger.Entries.Count(e => e.Category == LedgerCategory.Interest));
+        Assert.True(state.CanFlyContract);
     }
 
     [Fact]

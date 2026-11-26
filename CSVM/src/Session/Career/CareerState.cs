@@ -6,6 +6,25 @@ using CSVM.Flight.Weapons;
 
 namespace CSVM.Session.Career;
 
+/// <summary>What <see cref="CareerState.NextEvent"/> found next.</summary>
+public enum CareerEventKind
+{
+    /// <summary>A plane leaves the mechanic's queue, its repair and refit done.</summary>
+    ShopDone,
+
+    /// <summary>The port yard hands a plane back.</summary>
+    YardDone,
+
+    /// <summary>The hurt captain is fit again.</summary>
+    CaptainFit,
+
+    /// <summary>Wages, upkeep and the debt fall due, and the port restocks.</summary>
+    Payday,
+}
+
+/// <summary>The next event as days pass: its kind, the days to it and the plane it concerns, if any.</summary>
+public readonly record struct CareerEvent(CareerEventKind Kind, int Days, string Plane = "");
+
 /// <summary>
 /// One career's whole state, engine-free: the calendar, the ledger, the gang's planes, the hold,
 /// the port's shelf, recruits and board, and the contract taken. Every operation that passes time goes
@@ -85,6 +104,13 @@ public sealed class CareerState
     /// <summary>Whether any plane of the gang can fly a sortie.</summary>
     public bool AnyPlaneCanFly => _planes.Any(p => p.CanFly);
 
+    /// <summary>Days until the hurt captain is fit to lead a sortie, 0 when fit (decision 7). No
+    /// contract is flown before.</summary>
+    public int CaptainDaysToFit => Captain.IsFit ? 0 : Math.Max(1, Captain.InjuryDaysLeft);
+
+    /// <summary>Whether the active contract can be flown now: a plane can fly and the captain is fit.</summary>
+    public bool CanFlyContract => ActiveContract != null && AnyPlaneCanFly && Captain.IsFit;
+
     /// <summary>The mechanic's repair queue in working order (decision 26).</summary>
     public IReadOnlyList<ShopJob> Shop => _shop;
 
@@ -153,8 +179,8 @@ public sealed class CareerState
     }
 
     /// <summary>Passes <paramref name="days"/> days. Each day refreshes the board, brings each hurt
-    /// member a day nearer fit and works the mechanic's queue. Each payday charges wages, upkeep and
-    /// the debt, then restocks the shelf and the recruit pool.</summary>
+    /// member and each plane in the yard a day nearer done, and works the mechanic's queue. Each payday
+    /// charges wages, upkeep and the debt, then restocks the shelf and the recruit pool.</summary>
     public void AdvanceDays(int days)
     {
         for (int i = 0; i < days; i++)
@@ -169,6 +195,11 @@ public sealed class CareerState
                 }
             }
 
+            foreach (var plane in _planes.Where(p => p.YardDays > 0))
+            {
+                plane.YardDays--;
+            }
+
             WorkShop();
             if (Day % CareerTunes.DaysPerWeek == 0)
             {
@@ -177,10 +208,11 @@ public sealed class CareerState
         }
     }
 
-    /// <summary>Repairs plane <paramref name="index"/> fully at the port yard: pays <see cref="YardQuote"/>,
-    /// takes the plane out of the mechanic's queue and passes the days. Refused when there is nothing
-    /// to repair, or cash cannot cover it while another plane flies. A grounded gang repairs on
-    /// credit: the moneylender pays the shortfall and adds it to the debt.</summary>
+    /// <summary>Repairs plane <paramref name="index"/> fully at the port yard: pays <see cref="YardQuote"/>
+    /// and takes the plane out of the mechanic's queue. The yard keeps it for the quote's days; the
+    /// calendar does not move. Refused when there is nothing to repair, or cash cannot cover it while
+    /// another plane flies. A grounded gang repairs on credit: the moneylender pays the shortfall and
+    /// adds it to the debt.</summary>
     public bool Repair(int index)
     {
         var plane = _planes[index];
@@ -205,7 +237,7 @@ public sealed class CareerState
 
         Unqueue(plane);
         plane.Repair();
-        AdvanceDays(quote.Days);
+        plane.YardDays += quote.Days;
         return true;
     }
 
@@ -227,19 +259,32 @@ public sealed class CareerState
         return (fixes.Sum(f => RepairPrice(plane, f.Cost, inHouse: true)), fixes.Sum(f => f.Hours));
     }
 
+    /// <summary>The work hours left on plane <paramref name="index"/>'s job in the mechanic's queue,
+    /// its refit's included; 0 when it is not queued.</summary>
+    public int ShopHoursLeft(int index)
+    {
+        int at = ShopIndex(_planes[index]);
+        return at < 0 ? 0 : JobHours(_shop[at], _planes[index]) - _shop[at].Worked;
+    }
+
+    /// <summary>Whether plane <paramref name="index"/> stands in the mechanic's queue for a repair, not
+    /// a refit alone.</summary>
+    public bool QueuedForRepair(int index) => ShopIndex(_planes[index]) is var at and >= 0 && _shop[at].Repair;
+
     /// <summary>Whether <see cref="QueueRepair"/> takes plane <paramref name="index"/>: a fit mechanic
-    /// is aboard and the plane needs repair and is not queued. Cash must cover the shop's quote while a
-    /// plane can fly.</summary>
+    /// is aboard and the plane needs repair and is not queued for one. Cash must cover the shop's quote
+    /// while a plane can fly.</summary>
     public bool CanQueueRepair(int index)
     {
         var plane = _planes[index];
-        return ShopHoursPerDay > 0 && !plane.InShop && plane.NeedsRepair && (Ledger.CanAfford(ShopQuote(index).Cost) || !AnyPlaneCanFly);
+        return ShopHoursPerDay > 0 && !QueuedForRepair(index) && plane.NeedsRepair && (Ledger.CanAfford(ShopQuote(index).Cost) || !AnyPlaneCanFly);
     }
 
     /// <summary>
-    /// Puts plane <paramref name="index"/> at the end of the mechanic's queue, where it cannot fly. Each
-    /// day the mechanics' hours go down the queue in order, fix by fix (<see cref="PlaneInstance.Fixes"/>).
-    /// A fix is charged as a bill when done. The plane leaves the shop with its last fix.
+    /// Puts plane <paramref name="index"/> at the end of the mechanic's queue, where it cannot fly, or
+    /// adds the repair to its queued refit. Each day the mechanics' hours go down the queue in order,
+    /// fix by fix (<see cref="PlaneInstance.Fixes"/>). A fix is charged as a bill when done. The plane
+    /// leaves the shop with its last fix.
     /// </summary>
     public bool QueueRepair(int index)
     {
@@ -248,9 +293,80 @@ public sealed class CareerState
             return false;
         }
 
-        _shop.Add(new ShopJob(_planes[index].Build.Name, 0));
-        _planes[index].InShop = true;
+        var plane = _planes[index];
+        int at = ShopIndex(plane);
+        if (at >= 0)
+        {
+            _shop[at] = _shop[at] with { Repair = true, Worked = 0 };
+            return true;
+        }
+
+        _shop.Add(new ShopJob(plane.Build.Name, 0));
+        plane.InShop = true;
         return true;
+    }
+
+    /// <summary>The work hours a refit turning <paramref name="before"/> into <paramref name="after"/>
+    /// takes. An engine or gun into an empty slot takes its fix's hours, one replacing another takes
+    /// <see cref="CareerTunes.RefitSwapFactor"/> of them, and one taken off <see cref="CareerTunes.RefitRemoveShare"/>.
+    /// Armour goes on at the mechanic's rate and comes off at the remove share. Each hardpoint added or
+    /// taken off takes <see cref="CareerTunes.HardpointHours"/>. Paint takes none.</summary>
+    public int RefitHours(PlaneInstance before, PlaneInstance after)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(after);
+        int Part(bool had, bool has, bool same, int fit) => (had, has) switch
+        {
+            (false, true) => fit,
+            (true, false) => (int)Math.Ceiling(fit * Tunes.RefitRemoveShare),
+            (true, true) when !same => (int)Math.Ceiling(fit * Tunes.RefitSwapFactor),
+            _ => 0,
+        };
+
+        var (from, to) = (FittedEngine(before), FittedEngine(after));
+        int hours = Part(from != null, to != null, from == to, Tunes.EngineFixHours);
+        for (int slot = 0; slot < CustomPlaneDef.GunSlots; slot++)
+        {
+            var (was, now) = (MountedGun(before, slot), MountedGun(after, slot));
+            hours += Part(!was.Gun.IsEmpty, !now.Gun.IsEmpty, was == now, Tunes.GunFixHours);
+        }
+
+        var change = Enum.GetValues<ArmourZone>().Select(z => after.ZoneCapacity(z) - before.ZoneCapacity(z)).ToList();
+        hours += (int)Math.Ceiling(change.Where(d => d > 0).Sum() / (double)Tunes.ArmourUnitsPerHour);
+        hours += (int)Math.Ceiling(-change.Where(d => d < 0).Sum() * Tunes.RefitRemoveShare / Tunes.ArmourUnitsPerHour);
+        int hardpoints = Math.Abs(after.Build.LeftHardpoints - before.Build.LeftHardpoints) + Math.Abs(after.Build.RightHardpoints - before.Build.RightHardpoints);
+        return hours + (hardpoints * Tunes.HardpointHours);
+    }
+
+    /// <summary>Sets the work a refit of plane <paramref name="index"/> from <paramref name="before"/>, the
+    /// plane as the refit found it, takes, and returns its <see cref="RefitHours"/>. With a fit mechanic
+    /// aboard they join the plane's job in the queue; without one the yard keeps the plane for them at
+    /// <see cref="CareerTunes.YardHoursPerDay"/>. Either way the plane is grounded until they are done.</summary>
+    public int QueueRefit(int index, PlaneInstance before)
+    {
+        var plane = _planes[index];
+        int hours = RefitHours(before, plane);
+        if (hours == 0)
+        {
+            return 0;
+        }
+
+        int at = ShopIndex(plane);
+        if (ShopHoursPerDay == 0)
+        {
+            ToYard(plane, hours);
+        }
+        else if (at >= 0)
+        {
+            _shop[at] = _shop[at] with { Refit = _shop[at].Refit + hours };
+        }
+        else
+        {
+            _shop.Add(new ShopJob(plane.Build.Name, 0, hours, Repair: false));
+            plane.InShop = true;
+        }
+
+        return hours;
     }
 
     /// <summary>Moves plane <paramref name="index"/> one place up the queue; false when it is first or not queued.</summary>
@@ -266,9 +382,55 @@ public sealed class CareerState
         return true;
     }
 
-    /// <summary>Takes plane <paramref name="index"/> out of the queue with the fixes done so far; the
-    /// hours put into its current fix are lost. False when it was not queued.</summary>
-    public bool UnqueueRepair(int index) => Unqueue(_planes[index]);
+    /// <summary>Takes plane <paramref name="index"/>'s repair out of the queue with the fixes done so far;
+    /// the hours put into its current fix are lost. A queued refit stays in the queue. False when it
+    /// was not queued for a repair.</summary>
+    public bool UnqueueRepair(int index)
+    {
+        var plane = _planes[index];
+        int at = ShopIndex(plane);
+        if (at < 0 || !_shop[at].Repair)
+        {
+            return false;
+        }
+
+        if (_shop[at].Refit > 0)
+        {
+            _shop[at] = _shop[at] with { Repair = false, Worked = 0 };
+            return true;
+        }
+
+        return Unqueue(plane);
+    }
+
+    /// <summary>The first thing that happens as days pass: a plane leaving the shop or the yard, the
+    /// captain fit again, or payday. Payday also restocks the port. A tie goes in that order.</summary>
+    public CareerEvent NextEvent()
+    {
+        var events = new List<CareerEvent>();
+        if (_shop.Count > 0 && ShopHoursPerDay > 0 && _planes.Find(p => p.Build.Name == _shop[0].Plane) is { } front)
+        {
+            int left = JobHours(_shop[0], front) - _shop[0].Worked;
+            events.Add(new CareerEvent(CareerEventKind.ShopDone, Math.Max(1, (left + ShopHoursPerDay - 1) / ShopHoursPerDay), front.Build.Name));
+        }
+
+        events.AddRange(_planes.Where(p => p.YardDays > 0).Select(p => new CareerEvent(CareerEventKind.YardDone, p.YardDays, p.Build.Name)));
+        if (!Captain.IsFit)
+        {
+            events.Add(new CareerEvent(CareerEventKind.CaptainFit, Math.Max(1, Captain.InjuryDaysLeft)));
+        }
+
+        events.Add(new CareerEvent(CareerEventKind.Payday, NextPayday - Day));
+        return events.MinBy(e => e.Days);
+    }
+
+    /// <summary>Passes the days to <see cref="NextEvent"/> through <see cref="AdvanceDays"/> and returns it.</summary>
+    public CareerEvent SkipToNextEvent()
+    {
+        var next = NextEvent();
+        AdvanceDays(next.Days);
+        return next;
+    }
 
     /// <summary>Takes offer <paramref name="id"/> off the board as the active contract. Refused
     /// while another contract is active.</summary>
@@ -789,7 +951,7 @@ public sealed class CareerState
     /// damage and kills, and a crashed plane comes back a wreck: every zone emptied, engine and guns
     /// damaged. Each plane's flier is credited (<see cref="AwardExperience"/>), each crashed one rolls
     /// for injury and the pairing becomes <see cref="LastPairing"/>. The wrecks fill a new <see cref="Salvage"/>
-    /// pool. Fired stock leaves the hold, and the sortie takes the tunes' days, then a hurt captain's.</summary>
+    /// pool. Fired stock leaves the hold, and the sortie takes the tunes' days and no more.</summary>
     public SortieOutcome CompleteSortie(SortieResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
@@ -847,10 +1009,9 @@ public sealed class CareerState
         LastPairing = pairing;
         RollSalvage(result, contract.Threat);
         ActiveContract = null;
-        AdvanceDays(Tunes.SortieDays);
 
-        // A hurt captain cannot lead, so the calendar runs to their recovery, paydays and all (decision 7).
-        AdvanceDays(Captain.InjuryDaysLeft);
+        // After the damage: the days work only planes left in the shop or yard, never this sortie's fliers.
+        AdvanceDays(Tunes.SortieDays);
         return new SortieOutcome(fee, bonus, rounds, rockets, wrecked, injuries);
     }
 
@@ -1121,14 +1282,35 @@ public sealed class CareerState
         return (int)Math.Round(yardCost * share, MidpointRounding.AwayFromZero);
     }
 
+    // Takes the plane's job out of the queue. A refit's hours cannot be dropped, so they go to the yard.
     private bool Unqueue(PlaneInstance plane)
     {
         plane.InShop = false;
-        return _shop.RemoveAll(j => j.Plane == plane.Build.Name) > 0;
+        int at = ShopIndex(plane);
+        if (at < 0)
+        {
+            return false;
+        }
+
+        ToYard(plane, _shop[at].Refit);
+        _shop.RemoveAt(at);
+        return true;
     }
 
+    private void ToYard(PlaneInstance plane, int hours) =>
+        plane.YardDays += (hours + Tunes.YardHoursPerDay - 1) / Tunes.YardHoursPerDay;
+
+    private int ShopIndex(PlaneInstance plane) => _shop.FindIndex(j => j.Plane == plane.Build.Name);
+
+    // The fixes a job works: the plane's repair when it was queued for one, else none.
+    private IReadOnlyList<RepairFix> JobFixes(ShopJob job, PlaneInstance? plane) =>
+        job.Repair && plane != null ? plane.Fixes(Tunes) : Array.Empty<RepairFix>();
+
+    private int JobHours(ShopJob job, PlaneInstance? plane) => JobFixes(job, plane).Sum(f => f.Hours) + job.Refit;
+
     // One day of the mechanics' hours down the queue. The front plane's fixes are done in order, each
-    // charged as a bill; an unfinished one keeps its hours. A plane with nothing left leaves the shop.
+    // charged as a bill, then its refit; an unfinished one keeps its hours. A plane with nothing left
+    // leaves the shop.
     private void WorkShop()
     {
         int hours = ShopHoursPerDay;
@@ -1136,8 +1318,8 @@ public sealed class CareerState
         {
             var job = _shop[0];
             var plane = _planes.Find(p => p.Build.Name == job.Plane);
-            var fixes = plane?.Fixes(Tunes) ?? Array.Empty<RepairFix>();
-            if (fixes.Count == 0)
+            var fixes = JobFixes(job, plane);
+            if (fixes.Count == 0 && (job.Refit == 0 || plane == null))
             {
                 _shop.RemoveAt(0);
                 if (plane != null)
@@ -1148,8 +1330,7 @@ public sealed class CareerState
                 continue;
             }
 
-            var fix = fixes[0];
-            int need = fix.Hours - job.Worked;
+            int need = (fixes.Count > 0 ? fixes[0].Hours : job.Refit) - job.Worked;
             if (hours < need)
             {
                 _shop[0] = job with { Worked = job.Worked + hours };
@@ -1157,6 +1338,13 @@ public sealed class CareerState
             }
 
             hours -= need;
+            if (fixes.Count == 0)
+            {
+                _shop[0] = job with { Worked = 0, Refit = 0 };
+                continue;
+            }
+
+            var fix = fixes[0];
             _shop[0] = job with { Worked = 0 };
             plane!.Mend(fix);
             Ledger.Charge(Day, LedgerCategory.Repair, RepairPrice(plane, fix.Cost, inHouse: true), plane.Build.Name);

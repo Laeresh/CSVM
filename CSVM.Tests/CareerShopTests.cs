@@ -140,7 +140,8 @@ public class CareerShopTests
         int cash = state.Ledger.Cash;
         Assert.True(state.Repair(0));
         Assert.Equal(cash - quote.Cost, state.Ledger.Cash);
-        Assert.Equal(quote.Days, state.Day);
+        Assert.Equal(0, state.Day);
+        Assert.Equal(quote.Days, state.Planes[0].YardDays);
     }
 
     [Fact]
@@ -170,6 +171,7 @@ public class CareerShopTests
         Assert.True(state.Repair(0));
         Assert.Empty(state.Shop);
         Assert.False(state.Planes[0].InShop);
+        state.AdvanceDays(state.Planes[0].YardDays);
         Assert.True(state.AnyPlaneCanFly);
     }
 

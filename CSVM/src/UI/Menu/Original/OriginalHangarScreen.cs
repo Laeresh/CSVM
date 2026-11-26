@@ -409,8 +409,9 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     /// <summary>Opens the tabs in place on gang plane <paramref name="plane"/> of <paramref name="career"/>'s
     /// open career, from the screen showing, which READY, CANCEL and Back return to. The airframe is
     /// locked. Engines and guns come from the hold, armour and hardpoints are bought, paint is free.
-    /// Every pick goes through the career at once and saves; READY keeps them, CANCEL and Back put the
-    /// career back as it stood on entry. Without an open career or that plane, nothing.</summary>
+    /// Every pick goes through the career at once and saves. READY keeps them and queues their work
+    /// (<see cref="CareerFeature.CommitRefit"/>); CANCEL and Back put the career back as it stood on entry.
+    /// Without an open career or that plane, nothing.</summary>
     public void OpenCareer(CareerFeature career, int plane)
     {
         ArgumentNullException.ThrowIfNull(career);
@@ -1763,6 +1764,12 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
                 _host.Open(OriginalScreen.HangarInventory);
                 return null;
             case ReadyKey when _career != null:
+                // The visit's parts stay fitted; the work to fit them grounds the plane until done.
+                if (_careerEntry != null)
+                {
+                    _career.CommitRefit(_careerPlane, _careerEntry);
+                }
+
                 LeaveHangar();
                 return null;
             case ReadyKey:

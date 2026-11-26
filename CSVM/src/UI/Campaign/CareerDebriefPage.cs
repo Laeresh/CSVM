@@ -179,9 +179,9 @@ public sealed class CareerDebriefPage : CareerPage
             yield return "The sortie was abandoned, a failure.";
         }
 
-        if (_outcome.Injuries.Any(i => i.Member.Role == CrewRole.Captain && i.Days > 0))
+        if (_state.CaptainDaysToFit > 0)
         {
-            yield return "The captain is laid up; the gang waits.";
+            yield return "The captain is laid up; no contract until fit.";
         }
 
         yield return string.Create(CultureInfo.InvariantCulture, $"Day {_state.Day} now.");

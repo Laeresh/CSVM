@@ -207,13 +207,18 @@ public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Sea
         return seated;
     }
 
-    // The checks that need no stock: a contract, one to four seats, each a distinct fit plane, and
-    // each wingman seat a distinct fit pilot.
+    // The checks that need no stock: a contract and a fit captain, one to four seats of distinct fit
+    // planes, and distinct fit wingman pilots.
     private static string? Refusal(CareerState career, IReadOnlyList<SeatPick> seats)
     {
         if (career.ActiveContract == null)
         {
             return "No contract taken";
+        }
+
+        if (career.CaptainDaysToFit > 0)
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"The captain is hurt, fit in {career.CaptainDaysToFit} day(s)");
         }
 
         if (seats.Count is 0 or > MaxSeats)

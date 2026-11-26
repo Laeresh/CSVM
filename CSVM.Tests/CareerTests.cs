@@ -75,7 +75,7 @@ public class CareerTests
     }
 
     [Fact]
-    public void Repair_PaysTheQuotePassesItsDaysAndClearsTheDamage()
+    public void Repair_PaysTheQuoteAndClearsTheDamageWithTheYardKeepingThePlaneItsDays()
     {
         var state = NewCareer();
         var plane = state.Planes[0];
@@ -90,8 +90,16 @@ public class CareerTests
 
         Assert.False(plane.NeedsRepair);
         Assert.Equal(6000 - quote.Cost, state.Ledger.Cash);
-        Assert.Equal(2, state.Day);
         Assert.False(state.Repair(0));
+
+        // The calendar stays put; the plane is grounded in the yard until the quote's days pass.
+        Assert.Equal(0, state.Day);
+        Assert.Equal(2, plane.YardDays);
+        Assert.False(plane.CanFly);
+        state.AdvanceDays(1);
+        Assert.False(plane.CanFly);
+        state.AdvanceDays(1);
+        Assert.True(plane.CanFly);
     }
 
     [Fact]
@@ -104,7 +112,7 @@ public class CareerTests
 
         Assert.True(state.Repair(0));
 
-        Assert.True(state.Planes[0].CanFly);
+        Assert.False(state.Planes[0].NeedsRepair);
         Assert.Equal(0, state.Ledger.Cash);
         Assert.True(state.Ledger.Debt >= cost - 100);
     }

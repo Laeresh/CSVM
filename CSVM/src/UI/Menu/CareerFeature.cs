@@ -100,6 +100,14 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Lets one day pass, for a gang with nothing better to do.</summary>
     public void Wait() => Change(c => c.AdvanceDays(1));
 
+    /// <summary>Passes the days to the next event, as <see cref="CareerState.SkipToNextEvent"/> rules.</summary>
+    public void SkipToNextEvent() => Change(c => c.SkipToNextEvent());
+
+    /// <summary>Sets the work of a refit visit to plane <paramref name="plane"/>, which found the career as
+    /// <paramref name="entry"/> (a <see cref="Snapshot"/>), as <see cref="CareerState.QueueRefit"/> rules.</summary>
+    public bool CommitRefit(int plane, string entry) => Change(c =>
+        HasPlane(c, plane) && CareerStore.Deserialize(entry) is { } before && HasPlane(before, plane) && c.QueueRefit(plane, before.Planes[plane]) > 0);
+
     /// <summary>Takes offer <paramref name="id"/> as the active contract.</summary>
     public bool Accept(int id) => Change(c => c.Accept(id) != null);
 

@@ -36,7 +36,7 @@ public static class CareerSimulation
         int lastWeek = -1;
         while (state.Week < weeks)
         {
-            // A repair can pass more than a week; each week it skipped reads the state after it.
+            // A sortie can pass a week's end; each week it skipped reads the state after it.
             while (lastWeek < state.Week)
             {
                 lastWeek++;
@@ -58,7 +58,8 @@ public static class CareerSimulation
                 .Where(c => c.Threat <= fit.Count + 1)
                 .OrderByDescending(c => c.Fee)
                 .FirstOrDefault();
-            if (fit.Count == 0 || pick == null)
+            // A hurt captain grounds the gang; the days pass one at a time, the yard working.
+            if (fit.Count == 0 || pick == null || !state.Captain.IsFit)
             {
                 state.AdvanceDays(1);
                 continue;

@@ -129,7 +129,14 @@ Working title: **Free Skies**.
 ```
 
 A day is the unit of time. Travel, repair, recovery and refits each cost days, and every week the
-ledger pays wages, upkeep and the debt.
+ledger pays wages, upkeep and the debt. The calendar moves only when the player asks for days: a
+day's wait, a skip to the next event, a sortie or travel. Repairs, refits and recoveries run over
+those days, so a grounded plane is mended while the others fly.
+
+**Skip to the next event.** The bridge's skip row passes the days, one at a time through the
+normal day, to the first of: a plane leaving the mechanic's queue, the yard handing a plane back,
+the hurt captain fit again, or payday (which also restocks the port and the market). Its label
+names the event and the days, for example "SKIP TO PAYDAY (3 DAYS)".
 
 ## The strategic map
 
@@ -302,9 +309,9 @@ a rescue contract. Whether a pilot bailed is decided once, at the down: a wingma
 constitution chance, the same fact its death cry speaks, and the captain bails whenever shot down
 in the air and never when flown into the ground, as the player's eject is authored. The plane's
 state is the share of its armour lost in the sortie: half or more counts as shot to pieces, which
-worsens the odds. The captain never dies: a killed roll is badly hurt instead, and while the
-captain is out the calendar skips to their recovery, with wages, debt payments and interest
-charged on the paydays on the way. A badly hurt pilot may lose a point of one skill. Wages run
+worsens the odds. The captain never dies: a killed roll is badly hurt instead. While the captain
+is out no contract can be flown (one can still be taken), and the bridge counts the days to fit;
+the calendar does not skip ahead. A badly hurt pilot may lose a point of one skill. Wages run
 while anyone is out. A surgeon shortens each recovery by skill when the injury is rolled.
 
 ### Ground and zeppelin crew
@@ -376,15 +383,24 @@ weight capacity, is refused and changes nothing. Every pick saves at once. READY
 to the hangar page keeping the visit's picks; CANCEL PURCHASE and Back return to it with the career
 put back as it stood when the refit opened, cash, hold and every plane's paint included.
 
+**A refit takes time.** READY TO PURCHASE keeps the visit's parts fitted and its money spent, and
+the work to fit them grounds the plane until done. Each change has fixed work hours ("Economy
+tunes", Refit): a swap takes one and a half times a fit into an empty slot, a part taken off half,
+and paint nothing. With a fit mechanic aboard the hours join the plane's place in the mechanic's
+queue, after any repair queued there; without one the yard keeps the plane for whole days at its
+own pace. CANCEL PURCHASE and Back undo the hours with the rest of the visit.
+
 **Repairs go to the port yard or to the mechanic.** The yard repairs a whole plane at the quoted
-price and passes its days at once, with or without a mechanic aboard. A fit mechanic also works a
+price, with or without a mechanic aboard; the calendar does not move, and the yard keeps the plane
+grounded for the quoted days. A fit mechanic also works a
 queue the player orders on the hangar page (queue, move up, drop). A repair splits into fixes (the
 engine, each damaged armour zone, each damaged gun), each costing work hours; the mechanics' hours
 each day go down the queue in order, so several small fixes finish in one day, and each fix is
 charged when done at less than the yard's price. A queued plane cannot fly until its last fix is
-done or it leaves the queue. The yard and a sale take a plane out of the queue, and the last
-mechanic's leaving empties it, the fixes done staying done. A plane whose last pilot is Careful
-repairs for less either way.
+done or it leaves the queue. A plane queued for a refit alone keeps its damage until a repair is
+queued too; dropping the repair keeps the refit queued. The yard and a sale take a plane out of the
+queue, and the last mechanic's leaving empties it, the fixes done staying done and a refit's hours
+going to the yard. A plane whose last pilot is Careful repairs for less either way.
 
 **Markets have stock and availability.** The airframe table already carries an availability
 value per airframe, which sets how often a market offers it. A port's region and owner skew the
@@ -816,6 +832,7 @@ hundred weeks) and then at the controls.
 | Fuel | $200 per travel day, scaled by engine level |
 | Repair | at the yard $5 per armour unit restored, half the part price for a damaged part, 40 units a day and a day per part; a Careful last pilot pays 80 % |
 | Mechanic | 6 work hours a day at skill 0 to 15 at skill 9, the fit mechanics' hours summed; three armour units an hour, three hours a gun, eight an engine; in-house fixes at 75 % of the yard's price |
+| Refit | an engine or gun into an empty slot takes its repair hours (8, 3), one replacing another 1.5 times that rounded up (12, 5), one taken off half rounded up (4, 2); armour on at three units an hour, off at half that; 2 hours a hardpoint added or taken off; paint none. Without a mechanic the yard works 12 hours a day, in whole days |
 | Quartermaster | the best fit one takes 2 % off every buy and adds 2.5 % to every sale per skill point |
 | Ammunition | slug unlimited and never bought, dum-dum twice and AP and magnesium three times the base price, rockets $40 to $250 each |
 | Market | three bare airframes a week, each drawn with weight 20 minus the catalogue's availability threshold (a Devastator nineteen times a Warhawk), up to four guns of each calibre, four engines of a random size and id, all at the catalogue price |

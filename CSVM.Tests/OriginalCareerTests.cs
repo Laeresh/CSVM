@@ -74,6 +74,51 @@ public class OriginalCareerTests
     }
 
     [Fact]
+    public void TheBridge_SkipsToTheNextEventNamedOnItsRow()
+    {
+        var shell = Bridge(out var career);
+        Assert.Equal("SKIP TO PAYDAY (7 DAYS)", Row(shell, OriginalCareerScreen.SkipKey).Label);
+
+        // A yard repair moves no day; the skip row then names the plane the yard hands back.
+        Press(shell, OriginalCareerScreen.HangarKey);
+        Press(shell, OriginalCareerScreen.PlaneRowPrefix + "0");
+        Press(shell, OriginalCareerScreen.PageBackKey);
+        var plane = career.Current!.Planes[0];
+        Assert.Equal(0, career.Current.Day);
+        Assert.Contains(shell.Compose().Lines, l => l.Text.StartsWith(plane.Build.Name + ", in the yard ", StringComparison.Ordinal));
+        string days = plane.YardDays == 1 ? "1 DAY" : plane.YardDays + " DAYS";
+        Assert.Equal($"SKIP TO {plane.Build.Name.ToUpperInvariant()} OUT OF YARD ({days})", Row(shell, OriginalCareerScreen.SkipKey).Label);
+
+        int yard = plane.YardDays;
+        Press(shell, OriginalCareerScreen.SkipKey);
+        Assert.True(plane.CanFly);
+        Assert.True(career.Open(career.Current.Name));
+        Assert.Equal(yard, career.Current!.Day);
+        Assert.True(career.Current.Planes[0].CanFly);
+    }
+
+    [Fact]
+    public void AHurtCaptain_GreysFlyAndTheBridgeCountsTheDays()
+    {
+        var shell = Bridge(out var career);
+        var captain = career.Current!.Captain;
+        (captain.Injury, captain.InjuryDaysLeft) = (InjuryState.Wounded, 3);
+        Press(shell, OriginalCareerScreen.ContractsKey);
+        Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
+
+        Assert.False(Row(shell, OriginalCareerScreen.FlyKey).Enabled);
+        Assert.Contains(shell.Compose().Lines, l => l.Text == "The captain is hurt, fit in 3 day(s).");
+        Press(shell, OriginalCareerScreen.PageBackKey);
+        Assert.Contains(shell.Compose().Lines, l => l.Text == "Captain hurt: fit to fly in 3 day(s)");
+        Assert.Equal("SKIP TO CAPTAIN FIT (3 DAYS)", Row(shell, OriginalCareerScreen.SkipKey).Label);
+
+        Press(shell, OriginalCareerScreen.SkipKey);
+        Assert.Equal(3, career.Current.Day);
+        Press(shell, OriginalCareerScreen.ContractsKey);
+        Assert.True(Row(shell, OriginalCareerScreen.FlyKey).Enabled);
+    }
+
+    [Fact]
     public void TheBoard_TakesOneContractAndFlyNeedsOne()
     {
         var shell = Bridge(out var career);
@@ -293,13 +338,15 @@ public class OriginalCareerTests
         var outcome = career.CompleteSortie(contract, result)!;
         var injuries = outcome.Injuries.ToDictionary(i => i.Member.Id);
 
-        // Whatever the seed rolled, the page words it; a laid-up captain has already skipped the calendar.
+        // Whatever the seed rolled, the page words it. The calendar moved the sortie's days and no
+        // more, and a captain still hurt after them is laid up.
         Assert.True(shell.Career!.ShowDebrief(new CareerDebriefReturn(contract, new SortieEnding(false, Array.Empty<MissionObjective>(), true, false, 60f, result), outcome)));
         var lines = shell.Compose().Lines.Select(l => l.Text).ToList();
         Assert.Contains(lines, l => l.StartsWith("    Captain: ", StringComparison.Ordinal));
         Assert.Contains(lines, l => l.StartsWith("    " + pilot.Name + ": ", StringComparison.Ordinal));
-        Assert.Equal(injuries[captain.Id].Days > 0, lines.Any(l => l.Contains("the gang waits", StringComparison.Ordinal)));
-        Assert.True(captain.IsFit);
+        Assert.Equal(state.Tunes.SortieDays, state.Day);
+        Assert.Equal(Math.Max(0, injuries[captain.Id].Days - state.Tunes.SortieDays), captain.InjuryDaysLeft);
+        Assert.Equal(state.CaptainDaysToFit > 0, lines.Any(l => l.Contains("no contract until fit", StringComparison.Ordinal)));
 
         // Each outcome's wording. The longest name and outcome stay within 40 characters, which the
         // left page's 320 px at 14 pt holds on one line.
@@ -487,15 +534,17 @@ public class OriginalCareerTests
         Assert.Equal(4, plane.Build.Engine);
         Assert.Equal(1, state.Hold.EnginesOf(EngineStock.Of(plane.Build.Airframe, engine)));
 
-        // CANCEL leaves for the hangar page with the visit undone, saved too.
+        // CANCEL leaves for the hangar page with the visit undone, saved too, and no work queued.
         Press(shell, OriginalHangarScreen.CancelBuildKey);
         Assert.Equal(OriginalScreen.CareerHangar, shell.Screen);
         Assert.Equal(engine, career.Current!.Planes[0].Build.Engine);
         Assert.Equal(1, career.Current.Hold.EnginesOf(spare));
+        Assert.Empty(career.Current.Shop);
         Assert.True(career.Open(state.Name));
         Assert.Equal(engine, career.Current!.Planes[0].Build.Engine);
 
-        // READY leaves with the fit kept and saved; the airframe stands locked.
+        // READY leaves with the fit kept and saved, and the engine swap's twelve hours in the
+        // mechanic's queue ground the plane. The airframe stands locked.
         Press(shell, OriginalCareerScreen.RefitRowPrefix + "0");
         Press(shell, OriginalHangarScreen.EngineDropKey);
         Press(shell, OriginalHangarScreen.EngineDropKey + ":2");
@@ -503,6 +552,8 @@ public class OriginalCareerTests
         Assert.Equal(OriginalScreen.CareerHangar, shell.Screen);
         Assert.True(career.Open(state.Name));
         Assert.Equal(4, career.Current!.Planes[0].Build.Engine);
+        Assert.Equal(new[] { new ShopJob(state.Planes[0].Build.Name, 0, 12, Repair: false) }, career.Current.Shop);
+        Assert.False(career.Current.Planes[0].CanFly);
         Press(shell, OriginalCareerScreen.RefitRowPrefix + "0");
         Press(shell, "PX_B_AIRFRAME");
         Assert.False(Row(shell, OriginalHangarScreen.AirframeDropKey).Enabled);
