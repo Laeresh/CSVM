@@ -145,6 +145,34 @@ public sealed class CareerTunes
     /// <summary>Days one damaged part takes to repair.</summary>
     public int PartRepairDays { get; init; } = 1;
 
+    /// <summary>Work hours a mechanic puts in a day at skill 0 and at skill 9, linear between
+    /// (decision 26). A starting mechanic (3 to 4) mends a starter's starting wear in one day.</summary>
+    public (int AtZero, int AtNine) MechanicHours { get; init; } = (6, 15);
+
+    /// <summary>Armour units a mechanic restores in an hour, a zone's fix rounded up to whole hours.
+    /// Slower than the yard on armour, so the yard stays the quicker shop for a wreck.</summary>
+    public int ArmourUnitsPerHour { get; init; } = 3;
+
+    /// <summary>Work hours a damaged gun takes the mechanic.</summary>
+    public int GunFixHours { get; init; } = 3;
+
+    /// <summary>Work hours a damaged engine takes the mechanic.</summary>
+    public int EngineFixHours { get; init; } = 8;
+
+    /// <summary>The share of the yard's price an in-house fix costs: the gang pays its own hands.</summary>
+    public double InHouseRepairShare { get; init; } = 0.75;
+
+    /// <summary>The share of any repair price a plane pays whose last pilot is Careful (decision 2).</summary>
+    public double CarefulRepairShare { get; init; } = 0.8;
+
+    /// <summary>The share of every buy price the best fit quartermaster takes off per skill point.
+    /// At skill 9 the gang buys at 82 % of the catalogue.</summary>
+    public double QuartermasterBuyCutPerSkill { get; init; } = 0.02;
+
+    /// <summary>The share the best fit quartermaster adds to every sell price per skill point. At
+    /// skill 9 the port's 40 % becomes 49 %, still well under any buy.</summary>
+    public double QuartermasterSellRisePerSkill { get; init; } = 0.025;
+
     /// <summary>Contracts the port's board holds at most.</summary>
     public int BoardSize { get; init; } = 5;
 
@@ -315,6 +343,11 @@ public sealed class CareerTunes
         var (min, max) = role == CrewRole.Pilot ? PilotWages : GroundCrewWages;
         return (int)Math.Round(min + ((max - min) * Math.Clamp(skill, 0, CrewMember.MaxSkill) / CrewMember.MaxSkill), MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>The work hours a day of a mechanic of <paramref name="skill"/>, rounded to the hour.</summary>
+    public int MechanicHoursFor(int skill) => (int)Math.Round(
+        MechanicHours.AtZero + ((MechanicHours.AtNine - MechanicHours.AtZero) * Math.Clamp(skill, 0, CrewMember.MaxSkill) / (double)CrewMember.MaxSkill),
+        MidpointRounding.AwayFromZero);
 
     /// <summary>The salvage picks a contract of <paramref name="threat"/> skulls gives.</summary>
     public int SalvagePicks(int threat) => SalvageBasePicks + (Math.Max(0, threat) / Math.Max(1, SkullsPerSalvagePick));

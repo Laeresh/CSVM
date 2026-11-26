@@ -162,7 +162,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 2. ☑ The weekly recruit pool, hiring, firing and the wage bill
 3. ☑ Experience and skill spending
 4. ☑ Injury, recovery, the captain's calendar skip and the surgeon
-5. ☐ The mechanic's hour queue, the yard, Careful and the quartermaster's prices
+5. ☑ The mechanic's hour queue, the yard, Careful and the quartermaster's prices
 
 ### Wave B, the flight
 
@@ -459,7 +459,76 @@ advance and payday.>
 
 **⚠ Traps.** Wages keep running while a pilot is out (decision 28). <TODO>
 
-## A5 ☐ The mechanic's hour queue, the yard, Careful and the quartermaster's prices
+## A5 ☑ The mechanic's hour queue, the yard, Careful and the quartermaster's prices
+
+**Landed.** `PlaneInstance.Fixes(tunes)` splits a full repair into `RepairFix`es in working order:
+the damaged engine, each damaged armour zone, each damaged gun. Each carries the yard's price for it
+(phase 1's: `RepairCostPerUnit` per unit, `PartRepairShare` of a part's price) and its work hours
+(a zone's units over `ArmourUnitsPerHour` rounded up, `GunFixHours`, `EngineFixHours`).
+`QuoteRepair` sums them and keeps phase 1's days, so the yard's quote is unchanged, and `Mend` makes
+one fix good. `CareerState.Repair` is still the port yard: it pays `YardQuote` and passes the days at
+once, mechanic or not, and takes the plane out of the queue. `CareerState.Shop` is the mechanic's
+queue, a list of `ShopJob` (plane build name, hours put into its current fix) in working order.
+`QueueRepair` adds a plane at the end (refused without a fit mechanic, for a plane that needs
+nothing or is already queued, and when cash cannot cover `ShopQuote` while a plane can fly),
+`MoveRepairUp` swaps it with the one before, `UnqueueRepair` takes it out. A queued plane is
+`InShop`, and `CanFly` is false while it is. Each day `AdvanceDays` spends `ShopHoursPerDay` (every
+fit mechanic's `MechanicHoursFor(skill)`, summed) down the queue: the front plane's fixes are done in
+order, each `Mend`ed and charged as a `Repair` bill (`Ledger.Charge`) at `InHouseRepairShare` of the
+yard's price, and a plane leaves the shop when it has no fix left. Hours short of the current fix
+stay on its job for the next day, so several small fixes finish in a day and a big one spans days.
+A plane whose `LastPairing` pilot is still on the crew and Careful pays `CarefulRepairShare` of any
+repair, yard or shop. `BuyPrice` takes `QuartermasterBuyCutPerSkill` times the best fit
+quartermaster's skill off the catalogue price, and `SellPrice` adds `QuartermasterSellRisePerSkill`
+times it; with none both stand as before. The save writes the queue as the optional top-level `shop`
+array (`plane`, `worked`); a file without it has no queue, and a job naming a plane no longer in
+the gang is dropped. `CareerFeature` saves after `QueueRepair`, `MoveRepairUp` and `UnqueueRepair`.
+
+The hangar page gives each plane a block of the name row (the yard) and REFIT as before, the state
+line, the yard line ("yard $545, 2 day(s)") and a row of QUEUE (DROP while queued) and UP, with the
+plane's place, hours left and price ("no. 1, 8 h, $92") or the mechanic's quote ("shop $411, 12 h")
+beside them. The right page names the mechanics' hours a day ("The mechanics work 10 h a day.", or
+"No mechanic: the port yard repairs.") above the hold. The block is 80 px, so five planes fit the
+page as before. `--menu=career:hangar` queues the last plane.
+
+The economy simulation does not move: it repairs at the yard only, its gang never hires a
+quartermaster or a Careful pilot, and the yard's quote is unchanged.
+
+**Verified.** <pending orchestrator run>
+
+**Known limits.**
+- Tunes: `MechanicHours` (6, 15) a day, linear in skill, so a starting mechanic works 9 or 10;
+  `ArmourUnitsPerHour` 3; `GunFixHours` 3; `EngineFixHours` 8; `InHouseRepairShare` 0.75;
+  `CarefulRepairShare` 0.8; `QuartermasterBuyCutPerSkill` 0.02 (82 % at skill 9);
+  `QuartermasterSellRisePerSkill` 0.025 (the 40 % sale becomes 49 % at skill 9). A starter's
+  starting wear is one shop day; a wrecked Warhawk (75 armour units, an engine and two guns) is
+  40 hours, four days, against the yard's five. A plane with more armour finishes sooner at the
+  yard, so the yard stays the choice for a big job when time matters.
+- Several mechanics' hours add up; the surgeon (A4) counts only the best. Several quartermasters
+  do not stack: the best fit one counts.
+- A fix is charged when it is done, as a bill: a payday between the queueing and the work can leave
+  it unpaid, and the shortfall becomes debt as arrears. Nothing is paid up front, so dropping a plane
+  or selling it refunds nothing and owes nothing for fixes not done; the hours put into its current
+  fix are lost.
+- A sold plane leaves the queue. The yard repairing a queued plane takes it out. The last mechanic
+  fired empties the queue, its planes leaving the shop with the fixes done so far. A hurt mechanic
+  works no hours and the queue waits, its planes still grounded until dropped or sent to the yard;
+  in phase 2 a mechanic is never hurt, since only fliers roll injuries.
+- A queued plane cannot fly even when its only fix left is a gun; drop it to fly it.
+- Hours put into a fix stay with the job: a refit that changes the plane's fixes (an engine swapped
+  from the hold) carries them to the next fix.
+- The queue's quote counts the shop's hours left from the plane's fixes, not the hours already
+  worked on the current one; the page's "no." line subtracts them.
+- Careful is read at the price: from the pilot in `LastPairing`, the last applied sortie's flier,
+  while still on the crew. The debrief's repair line (`CareerDebriefPage`) still shows the plain
+  yard quote without the Careful cut.
+- The quartermaster's cut applies to every `BuyPrice`, armour and hardpoints fitted in the hangar
+  included.
+- The hold list on the hangar page shows 13 stocks, one less than before, to make room for the
+  mechanic line.
+- The mechanic working while travelling is phase 3's.
+
+**Original approach (kept for reference).**
 
 **Goal.** With a mechanic, repairs cost work hours from a queue the player orders, several small
 fixes can finish in one day, and in-house repair costs less; the port yard keeps phase 1's

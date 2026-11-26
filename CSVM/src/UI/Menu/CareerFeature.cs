@@ -107,7 +107,16 @@ public sealed class CareerFeature : IMenuFeature
     public void Abandon() => Change(c => c.AbandonContract());
 
     /// <summary>Repairs plane <paramref name="index"/> fully, as <see cref="CareerState.Repair"/> rules.</summary>
-    public bool Repair(int index) => Change(c => index >= 0 && index < c.Planes.Count && c.Repair(index));
+    public bool Repair(int index) => Change(c => HasPlane(c, index) && c.Repair(index));
+
+    /// <summary>Puts plane <paramref name="index"/> in the mechanic's queue, as <see cref="CareerState.QueueRepair"/> rules.</summary>
+    public bool QueueRepair(int index) => Change(c => HasPlane(c, index) && c.QueueRepair(index));
+
+    /// <summary>Moves plane <paramref name="index"/> one place up the mechanic's queue.</summary>
+    public bool MoveRepairUp(int index) => Change(c => HasPlane(c, index) && c.MoveRepairUp(index));
+
+    /// <summary>Takes plane <paramref name="index"/> out of the mechanic's queue.</summary>
+    public bool UnqueueRepair(int index) => Change(c => HasPlane(c, index) && c.UnqueueRepair(index));
 
     /// <summary>Applies the result of the sortie flown for <paramref name="flown"/> and saves at once.
     /// It applies only while <paramref name="flown"/> is still the active contract, which the apply

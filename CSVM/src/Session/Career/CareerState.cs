@@ -16,6 +16,7 @@ public sealed class CareerState
 {
     private readonly List<PlaneInstance> _planes = new();
     private readonly List<CrewMember> _crew = new();
+    private readonly List<ShopJob> _shop = new();
     private readonly List<SalvageItem> _salvage = new();
 
     private CareerState(string name, ulong seed, Ledger ledger)
@@ -83,6 +84,13 @@ public sealed class CareerState
 
     /// <summary>Whether any plane of the gang can fly a sortie.</summary>
     public bool AnyPlaneCanFly => _planes.Any(p => p.CanFly);
+
+    /// <summary>The mechanic's repair queue in working order (decision 26).</summary>
+    public IReadOnlyList<ShopJob> Shop => _shop;
+
+    /// <summary>The work hours the fit mechanics aboard put in a day between them; 0 without one,
+    /// when only the port yard repairs (decision 25).</summary>
+    public int ShopHoursPerDay => _crew.Where(c => c.Role == CrewRole.Mechanic && c.IsFit).Sum(c => Tunes.MechanicHoursFor(c.Skill));
 
     /// <summary>A new career. <paramref name="starters"/> are the starting planes' builds, which
     /// the caller makes from <see cref="CareerTunes.StartingAirframes"/> and the stock loadouts.
@@ -156,9 +164,9 @@ public sealed class CareerState
         return def;
     }
 
-    /// <summary>Passes <paramref name="days"/> days. Each day refreshes the board and brings each hurt
-    /// member a day nearer fit. Each payday charges wages, upkeep and the debt, then restocks the shelf
-    /// and the recruit pool.</summary>
+    /// <summary>Passes <paramref name="days"/> days. Each day refreshes the board, brings each hurt
+    /// member a day nearer fit and works the mechanic's queue. Each payday charges wages, upkeep and
+    /// the debt, then restocks the shelf and the recruit pool.</summary>
     public void AdvanceDays(int days)
     {
         for (int i = 0; i < days; i++)
@@ -173,6 +181,7 @@ public sealed class CareerState
                 }
             }
 
+            WorkShop();
             if (Day % CareerTunes.DaysPerWeek == 0)
             {
                 Payday();
@@ -180,13 +189,14 @@ public sealed class CareerState
         }
     }
 
-    /// <summary>Repairs plane <paramref name="index"/> fully: pays the quote and passes its days.
-    /// Refused when there is nothing to repair, or cash cannot cover it while another plane flies.
-    /// A grounded gang repairs on credit: the moneylender pays the shortfall and adds it to the debt.</summary>
+    /// <summary>Repairs plane <paramref name="index"/> fully at the port yard: pays <see cref="YardQuote"/>,
+    /// takes the plane out of the mechanic's queue and passes the days. Refused when there is nothing
+    /// to repair, or cash cannot cover it while another plane flies. A grounded gang repairs on
+    /// credit: the moneylender pays the shortfall and adds it to the debt.</summary>
     public bool Repair(int index)
     {
         var plane = _planes[index];
-        var quote = plane.QuoteRepair(Tunes);
+        var quote = YardQuote(index);
         if (quote.IsNothing)
         {
             return false;
@@ -205,10 +215,72 @@ public sealed class CareerState
             return false;
         }
 
+        Unqueue(plane);
         plane.Repair();
         AdvanceDays(quote.Days);
         return true;
     }
+
+    /// <summary>The port yard's price and days for plane <paramref name="index"/>'s full repair:
+    /// phase 1's quote, less when its last pilot is Careful.</summary>
+    public RepairQuote YardQuote(int index)
+    {
+        var plane = _planes[index];
+        var quote = plane.QuoteRepair(Tunes);
+        return quote with { Cost = RepairPrice(plane, quote.Cost, inHouse: false) };
+    }
+
+    /// <summary>What the mechanic charges for plane <paramref name="index"/>'s outstanding fixes, and
+    /// the work hours they take. Hours already put into the current fix are not counted off.</summary>
+    public (int Cost, int Hours) ShopQuote(int index)
+    {
+        var plane = _planes[index];
+        var fixes = plane.Fixes(Tunes);
+        return (fixes.Sum(f => RepairPrice(plane, f.Cost, inHouse: true)), fixes.Sum(f => f.Hours));
+    }
+
+    /// <summary>Whether <see cref="QueueRepair"/> takes plane <paramref name="index"/>: a fit mechanic
+    /// is aboard and the plane needs repair and is not queued. Cash must cover the shop's quote while a
+    /// plane can fly.</summary>
+    public bool CanQueueRepair(int index)
+    {
+        var plane = _planes[index];
+        return ShopHoursPerDay > 0 && !plane.InShop && plane.NeedsRepair && (Ledger.CanAfford(ShopQuote(index).Cost) || !AnyPlaneCanFly);
+    }
+
+    /// <summary>
+    /// Puts plane <paramref name="index"/> at the end of the mechanic's queue, where it cannot fly. Each
+    /// day the mechanics' hours go down the queue in order, fix by fix (<see cref="PlaneInstance.Fixes"/>).
+    /// A fix is charged as a bill when done. The plane leaves the shop with its last fix.
+    /// </summary>
+    public bool QueueRepair(int index)
+    {
+        if (!CanQueueRepair(index))
+        {
+            return false;
+        }
+
+        _shop.Add(new ShopJob(_planes[index].Build.Name, 0));
+        _planes[index].InShop = true;
+        return true;
+    }
+
+    /// <summary>Moves plane <paramref name="index"/> one place up the queue; false when it is first or not queued.</summary>
+    public bool MoveRepairUp(int index)
+    {
+        int at = _shop.FindIndex(j => j.Plane == _planes[index].Build.Name);
+        if (at <= 0)
+        {
+            return false;
+        }
+
+        (_shop[at - 1], _shop[at]) = (_shop[at], _shop[at - 1]);
+        return true;
+    }
+
+    /// <summary>Takes plane <paramref name="index"/> out of the queue with the fixes done so far; the
+    /// hours put into its current fix are lost. False when it was not queued.</summary>
+    public bool UnqueueRepair(int index) => Unqueue(_planes[index]);
 
     /// <summary>Takes offer <paramref name="id"/> off the board as the active contract. Refused
     /// while another contract is active.</summary>
@@ -240,22 +312,43 @@ public sealed class CareerState
         return member;
     }
 
-    /// <summary>Takes the member with <paramref name="id"/> off the crew. The captain never leaves.</summary>
-    public bool Dismiss(int id) => _crew.RemoveAll(c => c.Id == id && c.Role != CrewRole.Captain) > 0;
+    /// <summary>Takes the member with <paramref name="id"/> off the crew. The captain never leaves. The
+    /// last mechanic's leaving empties the repair queue: its planes leave the shop with the fixes done.</summary>
+    public bool Dismiss(int id)
+    {
+        if (_crew.RemoveAll(c => c.Id == id && c.Role != CrewRole.Captain) == 0)
+        {
+            return false;
+        }
+
+        if (!_crew.Any(c => c.Role == CrewRole.Mechanic))
+        {
+            foreach (var plane in _planes)
+            {
+                Unqueue(plane);
+            }
+        }
+
+        return true;
+    }
 
     /// <summary>Hires <paramref name="candidate"/>, one of <see cref="Recruits"/>' candidates, at
     /// once and for nothing; the wage runs from the next payday. Null when it is not on offer.</summary>
     public CrewMember? Hire(CrewMember candidate) =>
         candidate != null && Recruits.Take(candidate) ? Enlist(candidate) : null;
 
-    /// <summary>What the gang pays for something the catalogue prices at <paramref name="catalogue"/>.
-    /// Every price at the port's shelf and market goes through here.</summary>
-    public int BuyPrice(int catalogue) => catalogue;
+    /// <summary>What the gang pays for something the catalogue prices at <paramref name="catalogue"/>,
+    /// less the best fit quartermaster's cut by skill. Every price at the port's shelf and market goes
+    /// through here.</summary>
+    public int BuyPrice(int catalogue) =>
+        (int)Math.Round(catalogue * (1 - (Tunes.QuartermasterBuyCutPerSkill * QuartermasterSkill())), MidpointRounding.AwayFromZero);
 
     /// <summary>What the port pays for something the catalogue prices at <paramref name="catalogue"/>:
-    /// the tunes' sell rate, times their damaged share for a damaged part. Every sale goes through here.</summary>
-    public int SellPrice(int catalogue, bool damaged = false) =>
-        (int)Math.Round(catalogue * Tunes.SellRate * (damaged ? Tunes.DamagedSellShare : 1.0), MidpointRounding.AwayFromZero);
+    /// the tunes' sell rate, times their damaged share for a damaged part. The best fit quartermaster
+    /// raises it by skill. Every sale goes through here.</summary>
+    public int SellPrice(int catalogue, bool damaged = false) => (int)Math.Round(
+        catalogue * Tunes.SellRate * (damaged ? Tunes.DamagedSellShare : 1.0) * (1 + (Tunes.QuartermasterSellRisePerSkill * QuartermasterSkill())),
+        MidpointRounding.AwayFromZero);
 
     /// <summary>Buys <paramref name="lots"/> lots of specialist rounds into the hold. Refused, changing
     /// nothing, when the shelf lacks them or cash cannot cover them.</summary>
@@ -416,6 +509,7 @@ public sealed class CareerState
             Hold.AddEngines(EngineStock.Of(plane.Build.Airframe, plane.Build.Engine, plane.DamagedParts.HasFlag(PlaneParts.Engine)), 1);
         }
 
+        Unqueue(plane);
         _planes.RemoveAt(index);
         Ledger.Earn(Day, LedgerCategory.Sale, price, plane.Build.Name);
         return true;
@@ -783,6 +877,20 @@ public sealed class CareerState
         LastPairing = pairing;
     }
 
+    /// <summary>Restores a saved repair queue; the store's seam. A job whose plane has left the gang
+    /// is dropped.</summary>
+    internal void RestoreShop(IEnumerable<ShopJob> jobs)
+    {
+        foreach (var job in jobs)
+        {
+            if (_planes.Find(p => p.Build.Name == job.Plane) is { InShop: false } plane)
+            {
+                _shop.Add(job);
+                plane.InShop = true;
+            }
+        }
+    }
+
     /// <summary>Restores a saved salvage pool and its picks exactly; the store's seam.</summary>
     internal void RestoreSalvage(IEnumerable<SalvageItem> pool, int picks)
     {
@@ -1003,5 +1111,61 @@ public sealed class CareerState
         Ledger.ServiceDebt(Day, Tunes);
         Shelf.Restock(Seed, Week, Tunes);
         Recruits.Restock(Seed, Week, Tunes);
+    }
+
+    // The best fit quartermaster's skill, 0 without one, when the catalogue prices stand (decision 25).
+    private int QuartermasterSkill() =>
+        _crew.Where(c => c.Role == CrewRole.Quartermaster && c.IsFit).Select(c => c.Skill).DefaultIfEmpty(0).Max();
+
+    // A repair the yard prices at yardCost, in-house at the tunes' share. A plane whose last pilot is
+    // still aboard and Careful pays less again.
+    private int RepairPrice(PlaneInstance plane, int yardCost, bool inHouse)
+    {
+        bool careful = LastPairing.TryGetValue(plane.Build.Name, out int id) && _crew.Find(c => c.Id == id) is { } pilot
+            && pilot.Traits.HasFlag(PilotTraits.Careful);
+        double share = (inHouse ? Tunes.InHouseRepairShare : 1.0) * (careful ? Tunes.CarefulRepairShare : 1.0);
+        return (int)Math.Round(yardCost * share, MidpointRounding.AwayFromZero);
+    }
+
+    private bool Unqueue(PlaneInstance plane)
+    {
+        plane.InShop = false;
+        return _shop.RemoveAll(j => j.Plane == plane.Build.Name) > 0;
+    }
+
+    // One day of the mechanics' hours down the queue. The front plane's fixes are done in order, each
+    // charged as a bill; an unfinished one keeps its hours. A plane with nothing left leaves the shop.
+    private void WorkShop()
+    {
+        int hours = ShopHoursPerDay;
+        while (_shop.Count > 0)
+        {
+            var job = _shop[0];
+            var plane = _planes.Find(p => p.Build.Name == job.Plane);
+            var fixes = plane?.Fixes(Tunes) ?? Array.Empty<RepairFix>();
+            if (fixes.Count == 0)
+            {
+                _shop.RemoveAt(0);
+                if (plane != null)
+                {
+                    plane.InShop = false;
+                }
+
+                continue;
+            }
+
+            var fix = fixes[0];
+            int need = fix.Hours - job.Worked;
+            if (hours < need)
+            {
+                _shop[0] = job with { Worked = job.Worked + hours };
+                return;
+            }
+
+            hours -= need;
+            _shop[0] = job with { Worked = 0 };
+            plane!.Mend(fix);
+            Ledger.Charge(Day, LedgerCategory.Repair, RepairPrice(plane, fix.Cost, inHouse: true), plane.Build.Name);
+        }
     }
 }

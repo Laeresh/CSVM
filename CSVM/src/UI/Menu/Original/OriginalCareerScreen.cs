@@ -36,6 +36,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public const string AbandonKey = "CC_ABANDON";
     public const string PlaneRowPrefix = "CH_PLANE_";
     public const string RefitRowPrefix = "CH_REFIT_";
+    public const string QueueRowPrefix = "CH_QUEUE_";
+    public const string UpRowPrefix = "CH_UP_";
     public const string ShelfRowPrefix = "CS_SHELF_";
     public const string TradeRowPrefix = "CS_TRADE_";
     public const string PortPageKey = "CS_PAGE";
@@ -78,6 +80,15 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     // The hangar page's REFIT column, right of each plane's name row on the left page.
     private const float RefitX = 300f;
     private const float RefitWidth = 80f;
+
+    // Each hangar plane's block: the name row, two lines, then the queue row, UP and the queue's word.
+    // Packed so five planes fit the page, as many as before the queue rows.
+    private const float PlanePitch = 80f;
+    private const float StateLineDrop = 22f;
+    private const float YardLineDrop = 39f;
+    private const float QueueRowDrop = 57f;
+    private const float QueueWidth = 70f;
+    private const float UpWidth = 50f;
 
     private static readonly float HeadingFont = ChromeType.Size(ChromeSize.Heading);
     private static readonly float BodyFont = ChromeType.Size(ChromeSize.Body);
@@ -189,8 +200,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     /// <summary>Poses the <c>--menu=career[:page]</c> aid on the launcher's scratch store. The roster
     /// shows two gangs and a typed name. The other pages open the first gang: its bridge with a
-    /// contract taken, its hangar with a plane damaged, its ledger past payday. Refit opens the first
-    /// plane's engine list over hold parts, refit-paint its Paint tab. The debrief is a fixed strike.</summary>
+    /// contract taken, its hangar with a plane damaged, its ledger past payday. The hangar's last plane
+    /// stands in the mechanic's queue. Refit opens the first plane's engine list over hold parts,
+    /// refit-paint its Paint tab. The debrief is a fixed strike.</summary>
     public bool Pose(string aid)
     {
         if (!IsAid(aid))
@@ -219,6 +231,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case "hangar":
                 state.Planes[0].Damage(ArmourZone.Nose, 3);
                 state.Planes[0].DamagedParts = PlaneInstance.GunPart(0);
+                state.QueueRepair(state.Planes.Count - 1);
                 _host.Open(OriginalScreen.CareerHangar);
                 break;
             case "refit":
@@ -344,18 +357,28 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 rows.Add(Plaque(PageBackKey, "BACK", 4));
                 break;
             case OriginalScreen.CareerHangar when state != null:
-                // Each plane's name repairs it and its REFIT opens its hangar. Down off the last plane
-                // reaches BACK, since a press across the pair wraps between them.
+                // Each plane's name sends it to the yard and its REFIT opens its hangar. Below, QUEUE
+                // puts it in the mechanic's queue (DROP takes it out) and UP moves it up. Down off the
+                // last plane's lowest live row reaches BACK, since a press across a pair wraps.
                 for (int i = 0; i < state.Planes.Count; i++)
                 {
-                    float y = BodyTop + (i * LinePitch * 3f);
-                    string? down = i == state.Planes.Count - 1 ? PageBackKey : null;
-                    var repair = ListRow(PlaneRowPrefix, i, state.Planes[i].Build.Name, LeftX, y, state.Planes[i].NeedsRepair);
+                    var plane = state.Planes[i];
+                    float y = BodyTop + (i * PlanePitch);
+                    bool last = i == state.Planes.Count - 1;
+                    bool queueLive = plane.InShop || state.CanQueueRepair(i);
+                    string? down = last && !queueLive ? PageBackKey : null;
+                    var repair = ListRow(PlaneRowPrefix, i, plane.Build.Name, LeftX, y, plane.NeedsRepair);
                     rows.Add(repair with { Width = RefitX - LeftX, DownTo = down });
                     if (_refit != null)
                     {
                         rows.Add(ListRow(RefitRowPrefix, i, "REFIT", RefitX, y) with { Width = RefitWidth, DownTo = down });
                     }
+
+                    string? queueDown = last ? PageBackKey : null;
+                    var queue = ListRow(QueueRowPrefix, i, plane.InShop ? "DROP" : "QUEUE", LeftX, y + QueueRowDrop, queueLive);
+                    rows.Add(queue with { Width = QueueWidth, DownTo = queueDown });
+                    bool up = state.Shop.Count > 0 && plane.InShop && state.Shop[0].Plane != plane.Build.Name;
+                    rows.Add(ListRow(UpRowPrefix, i, "UP", LeftX + QueueWidth, y + QueueRowDrop, up) with { Width = UpWidth, DownTo = queueDown });
                 }
 
                 rows.Add(Plaque(PageBackKey, "BACK", 4));
@@ -504,6 +527,18 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         if (OriginalWidgets.Indexed(row.Key, RefitRowPrefix) is { } refit)
         {
             _refit?.Invoke(refit);
+            return null;
+        }
+
+        if (OriginalWidgets.Indexed(row.Key, QueueRowPrefix) is { } queued && _career.Current is { } shop && queued < shop.Planes.Count)
+        {
+            _ = shop.Planes[queued].InShop ? _career.UnqueueRepair(queued) : _career.QueueRepair(queued);
+            return null;
+        }
+
+        if (OriginalWidgets.Indexed(row.Key, UpRowPrefix) is { } up)
+        {
+            _career.MoveRepairUp(up);
             return null;
         }
 
@@ -725,19 +760,26 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     private static string OfferText(Contract c) => OfferHead(c) + "  " + OfferTerms(c);
 
-    // A plane's state in two lines, its armour and parts then the repair quote.
-    private static (string State, string Repair) PlaneText(PlaneInstance plane, CareerTunes tunes)
+    // Plane index's state in two lines, its armour and parts then the yard's quote. Beside its queue
+    // row stands its place in the queue, or the mechanic's quote while a mechanic can take it.
+    private static (string State, string Repair, string Shop) PlaneText(CareerState state, int index)
     {
+        var plane = state.Planes[index];
         int armour = Enum.GetValues<ArmourZone>().Sum(plane.ZoneArmour);
         int capacity = Enum.GetValues<ArmourZone>().Sum(plane.ZoneCapacity);
-        var quote = plane.QuoteRepair(tunes);
+        var quote = state.YardQuote(index);
         string parts = plane.DamagedParts == PlaneParts.None
             ? "guns and engine sound"
             : "damaged: " + plane.DamagedParts.ToString().Replace("Gun", "gun ", StringComparison.Ordinal).Replace("Engine", "engine", StringComparison.Ordinal);
         string repair = quote.IsNothing
             ? "nothing to repair"
-            : string.Format(CultureInfo.InvariantCulture, "repair {0}, {1} day(s)", Money(quote.Cost), quote.Days);
-        return (string.Format(CultureInfo.InvariantCulture, "armour {0}/{1}, {2}", armour, capacity, parts), repair);
+            : string.Format(CultureInfo.InvariantCulture, "yard {0}, {1} day(s)", Money(quote.Cost), quote.Days);
+        var (cost, hours) = state.ShopQuote(index);
+        int place = state.Shop.Select(j => j.Plane).ToList().IndexOf(plane.Build.Name);
+        string shop = place >= 0
+            ? string.Format(CultureInfo.InvariantCulture, "no. {0}, {1} h, {2}", place + 1, hours - state.Shop[place].Worked, Money(cost))
+            : plane.NeedsRepair && state.ShopHoursPerDay > 0 ? string.Format(CultureInfo.InvariantCulture, "shop {0}, {1} h", Money(cost), hours) : string.Empty;
+        return (string.Format(CultureInfo.InvariantCulture, "armour {0}/{1}, {2}", armour, capacity, parts), repair, shop);
     }
 
     // The debrief aid's wrecks, which fill the salvage aid's pool: two bailed gang kills over land
@@ -844,13 +886,19 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         Line(layers, "THE HANGAR", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
         for (int i = 0; i < state.Planes.Count; i++)
         {
-            var (planeState, repair) = PlaneText(state.Planes[i], state.Tunes);
-            float y = BodyTop + (i * LinePitch * 3f) + LinePitch;
-            Line(layers, planeState, LeftX, y, SmallFont, BoardInk.Detail);
-            Line(layers, repair, LeftX, y + (LinePitch * 0.8f), SmallFont, BoardInk.Detail);
+            var (planeState, repair, shop) = PlaneText(state, i);
+            float y = BodyTop + (i * PlanePitch);
+            Line(layers, planeState, LeftX, y + StateLineDrop, SmallFont, BoardInk.Detail);
+            Line(layers, repair, LeftX, y + YardLineDrop, SmallFont, BoardInk.Detail);
+            Line(layers, shop, LeftX + QueueWidth + UpWidth + 4f, y + QueueRowDrop + 2f, SmallFont, BoardInk.Detail);
         }
 
-        ComposeHold(state, layers, BodyTop);
+        int hours = state.ShopHoursPerDay;
+        string mechanic = hours > 0
+            ? string.Format(CultureInfo.InvariantCulture, "The mechanics work {0} h a day.", hours)
+            : "No mechanic: the port yard repairs.";
+        Line(layers, mechanic, RightX, BodyTop, SmallFont, BoardInk.Detail);
+        ComposeHold(state, layers, BodyTop + LinePitch);
     }
 
     private void ComposePort(CareerState state, BoardLayers layers)
@@ -922,7 +970,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             .Concat(state.Hold.Guns.Select(p => string.Format(CultureInfo.InvariantCulture, "{0} x {1}", p.Value, GunName(p.Key))))
             .Concat(state.Hold.Engines.Select(p => string.Format(CultureInfo.InvariantCulture, "{0} x {1}", p.Value, EngineName(p.Key))))
             .DefaultIfEmpty("Empty. Every gun carries slug without limit.")
-            .Take(ListedEntries)
+            .Take(ListedEntries - 1)
             .ToList();
         for (int i = 0; i < stock.Count; i++)
         {

@@ -65,6 +65,16 @@ public sealed class CareerStore
 
             w.WriteEndArray();
             WriteCrew(w, state);
+            w.WriteStartArray("shop");
+            foreach (var job in state.Shop)
+            {
+                w.WriteStartObject();
+                w.WriteString("plane", job.Plane);
+                w.WriteNumber("worked", job.Worked);
+                w.WriteEndObject();
+            }
+
+            w.WriteEndArray();
             w.WriteStartObject("hold");
             WriteRounds(w, state.Hold.Rounds);
             WriteRockets(w, state.Hold.Rockets);
@@ -164,6 +174,12 @@ public sealed class CareerStore
             {
                 var crew = root.GetProperty("crew");
                 state.RestoreCrew(crew.GetProperty("members").EnumerateArray().Select(ReadMember), crew.GetProperty("nextId").GetInt32(), ReadPairing(crew));
+            }
+
+            // The mechanic's queue is optional: a file without it has none.
+            if (root.TryGetProperty("shop", out var shop))
+            {
+                state.RestoreShop(shop.EnumerateArray().Select(j => new ShopJob(j.GetProperty("plane").GetString() ?? string.Empty, j.GetProperty("worked").GetInt32())).ToList());
             }
 
             var hold = root.GetProperty("hold");

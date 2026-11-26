@@ -395,6 +395,39 @@ public class OriginalCareerTests
     }
 
     [Fact]
+    public void TheHangar_QueuesPlanesForTheMechanicMovesThemUpAndDropsThem()
+    {
+        var shell = Bridge(out var career, hangar: true);
+        var state = career.Current!;
+        Press(shell, OriginalCareerScreen.HangarKey);
+        Assert.False(Row(shell, OriginalCareerScreen.UpRowPrefix + "0").Enabled);
+
+        Press(shell, OriginalCareerScreen.QueueRowPrefix + "0");
+        Press(shell, OriginalCareerScreen.QueueRowPrefix + "1");
+
+        Assert.Equal(state.Planes.Select(p => p.Build.Name), state.Shop.Select(j => j.Plane));
+        Assert.Equal("DROP", Row(shell, OriginalCareerScreen.QueueRowPrefix + "0").Label);
+        Assert.False(Row(shell, OriginalCareerScreen.UpRowPrefix + "0").Enabled);
+        Press(shell, OriginalCareerScreen.UpRowPrefix + "1");
+        Assert.Equal(state.Planes[1].Build.Name, state.Shop[0].Plane);
+        Assert.Contains(shell.Compose().Lines, l => l.Text.StartsWith("no. 1, ", StringComparison.Ordinal));
+
+        // DROP takes a plane out, and the queue is saved.
+        Press(shell, OriginalCareerScreen.QueueRowPrefix + "0");
+        Assert.False(state.Planes[0].InShop);
+        Assert.True(career.Open(state.Name));
+        Assert.Equal(new[] { state.Planes[1].Build.Name }, career.Current!.Shop.Select(j => j.Plane));
+
+        // The page's rows stand clear of each other, REFIT's column included.
+        var rows = shell.Rows.Where(r => r.Visible).ToList();
+        foreach (var a in rows)
+        {
+            Assert.DoesNotContain(rows, b => !ReferenceEquals(a, b)
+                && a.X < b.X + b.Width && b.X < a.X + a.Width && a.Y < b.Y + b.Height && b.Y < a.Y + a.Height);
+        }
+    }
+
+    [Fact]
     public void Refit_OpensTheOriginalHangarOnAGangPlaneAndFitsFromTheHold()
     {
         var shell = Bridge(out var career, hangar: true);

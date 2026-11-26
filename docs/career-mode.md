@@ -375,6 +375,16 @@ zone's damaged units. A pick the cash cannot cover, or one that would leave the 
 weight capacity, is refused and changes nothing. Every pick saves at once; CANCEL and Back return to
 the hangar page.
 
+**Repairs go to the port yard or to the mechanic.** The yard repairs a whole plane at the quoted
+price and passes its days at once, with or without a mechanic aboard. A fit mechanic also works a
+queue the player orders on the hangar page (queue, move up, drop). A repair splits into fixes (the
+engine, each damaged armour zone, each damaged gun), each costing work hours; the mechanics' hours
+each day go down the queue in order, so several small fixes finish in one day, and each fix is
+charged when done at less than the yard's price. A queued plane cannot fly until its last fix is
+done or it leaves the queue. The yard and a sale take a plane out of the queue, and the last
+mechanic's leaving empties it, the fixes done staying done. A plane whose last pilot is Careful
+repairs for less either way.
+
 **Markets have stock and availability.** The airframe table already carries an availability
 value per airframe, which sets how often a market offers it. A port's region and owner skew the
 stock (Hollywood has the fast fighters, Colorado has heavy turret planes and black-market
@@ -803,7 +813,9 @@ hundred weeks) and then at the controls.
 | Injury | wounded, badly hurt, killed: 20, 5, 1 % after bailing out, 35, 20, 10 % riding the plane down; a plane that lost half its armour or more 30, 10, 2 % and 30, 30, 25 %; out 3 to 7 days wounded, 14 to 28 badly hurt; a badly hurt pilot loses a skill point at 30 %; a surgeon cuts 5 % of the days per skill point |
 | Zeppelin upkeep | $500 a week, plus $150 per module level |
 | Fuel | $200 per travel day, scaled by engine level |
-| Repair | $5 per armour unit restored, half the part price for a damaged part |
+| Repair | at the yard $5 per armour unit restored, half the part price for a damaged part, 40 units a day and a day per part; a Careful last pilot pays 80 % |
+| Mechanic | 6 work hours a day at skill 0 to 15 at skill 9, the fit mechanics' hours summed; three armour units an hour, three hours a gun, eight an engine; in-house fixes at 75 % of the yard's price |
+| Quartermaster | the best fit one takes 2 % off every buy and adds 2.5 % to every sale per skill point |
 | Ammunition | slug unlimited and never bought, dum-dum twice and AP and magnesium three times the base price, rockets $40 to $250 each |
 | Market | three bare airframes a week, each drawn with weight 20 minus the catalogue's availability threshold (a Devastator nineteen times a Warhawk), up to four guns of each calibre, four engines of a random size and id, all at the catalogue price |
 | Selling | planes, guns, engines, specialist rounds and rockets at 40 % of the catalogue price, a damaged gun or engine at half that, slug never; a plane's engine and guns go to the hold and the airframe sells with its hardpoints and remaining armour |
