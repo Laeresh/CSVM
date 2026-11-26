@@ -176,7 +176,7 @@ public sealed class CareerDebriefPage : CareerPage
 
         if (_ending.Quit)
         {
-            yield return "The sortie was abandoned, a failure.";
+            yield return _ending.PrimaryMet ? "The sortie was cut short; what was met is paid." : "The sortie was abandoned, a failure.";
         }
 
         if (_state.CaptainDaysToFit > 0)

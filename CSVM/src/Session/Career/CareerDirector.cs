@@ -21,8 +21,8 @@ using Godot;
 namespace CSVM.Session.Career;
 
 /// <summary>How a career sortie ended: the primary counted as met, every objective met, the captain
-/// down or the player quit, and the sim seconds flown. It carries the
-/// result the career applies. A quit is a failure: nothing counts as met for pay.</summary>
+/// down or the player quit, and the sim seconds flown. It carries the result the career applies.
+/// A quit pays for what was met before it, so a quit before the primary is a failure.</summary>
 public sealed record SortieEnding(bool PrimaryMet, IReadOnlyList<MissionObjective> Met, bool CaptainDown, bool Quit, float Elapsed, SortieResult Result);
 
 /// <summary>One placed ground target: its prefab, the copy standing in the world, the copy's own
@@ -38,9 +38,9 @@ public sealed record CareerTarget(string Prefab, Node3D Copy, DestructibleRegist
 /// the spec's start and wingmen escort the captain, each seat in its gang plane with its carried
 /// damage. Enemies spawn by wave, the reserve inert until its trigger, and targets are world model
 /// copies with their flak adopted. It ends when every objective is met, the captain is down or the
-/// player quits, raised as <see cref="Ended"/> with the <see cref="SortieResult"/>. Held as
-/// <c>GameSession</c>'s nullable director beside the Instant Action one, null outside a career
-/// sortie. Not a Node: every node it builds parents under the session's world.
+/// player quits, raised as <see cref="Ended"/> with the <see cref="SortieResult"/>. The captain
+/// then flies out Instant Action's hold, the screen fading at its end (<see cref="FlownOut"/>). It is
+/// <c>GameSession</c>'s nullable director beside the Instant Action one, and not a Node.
 /// </summary>
 public sealed class CareerDirector
 {
@@ -52,6 +52,13 @@ public sealed class CareerDirector
 
     /// <summary>Metres past a target's footprint cleared of plants, so none grows through it.</summary>
     public const float VegetationClearance = 5f;
+
+    /// <summary>Seconds the captain flies on after the ending, Instant Action's own hold. Nothing
+    /// flown in them reaches the result.</summary>
+    public const float FlyOutSeconds = InstantActionRuntime.WrapupHoldS;
+
+    /// <summary>The fly-out's last seconds, over which the screen fades to black.</summary>
+    public const float FlyOutFadeSeconds = 0.5f;
 
     // The engine a spawn with no build flies, the stock id CareerState.Starter gives a new plane.
     private const int StockEngine = 1;
@@ -85,7 +92,12 @@ public sealed class CareerDirector
     private float _elapsed;
     private int _dumpsDown;
 
-    private CareerDirector(SessionSpec session, Contract contract, MissionSpec mission, SiteCatalogue catalogue)
+    // What is left of the fly-out once the sortie has ended.
+    private float _flyOut;
+
+    /// <summary>A director over <paramref name="mission"/>, with no actors until the session builds them.
+    /// Internal so the unit tests step one with no engine.</summary>
+    internal CareerDirector(SessionSpec session, Contract contract, MissionSpec mission, SiteCatalogue catalogue)
     {
         _session = session;
         Contract = contract;
@@ -109,6 +121,14 @@ public sealed class CareerDirector
 
     /// <summary>Whether the reserve wave has been released.</summary>
     public bool ReserveReleased { get; private set; }
+
+    /// <summary>Whether the fly-out after the ending has run: the cue to leave for the menu. A quit
+    /// leaves at once.</summary>
+    public bool FlownOut => Ending != null && _flyOut <= 0f;
+
+    /// <summary>How black the fly-out's fade sits: 0 until its last <see cref="FlyOutFadeSeconds"/>,
+    /// then a ramp to 1 the step it is flown out.</summary>
+    public float LeavingFade => Ending == null ? 0f : Mathf.Clamp(1f - (_flyOut / FlyOutFadeSeconds), 0f, 1f);
 
     /// <summary>Every enemy spawned, with the flight it was built from. Read by the suites.</summary>
     internal IReadOnlyList<(EnemyFlight Flight, FlightController Aircraft)> Enemies => _enemies;
@@ -281,9 +301,17 @@ public sealed class CareerDirector
         return new CareerDirector(spec, contract, mission, catalogue);
     }
 
-    /// <summary>The player left through the pause menu: the sortie ends a failure that pays nothing,
-    /// while the damage taken and the stock fired still count. Nothing once it has ended.</summary>
+    /// <summary>The player left through the pause menu: the sortie ends paying for the objectives met
+    /// so far. Without the primary it is a failure. The damage taken and the stock fired count.
+    /// Nothing once it has ended.</summary>
     public void Quit() => Finish(captainDown: false, quit: true);
+
+    /// <summary>Whether the reserve comes in now. A timed reserve comes at its delay or once the first
+    /// wave is all down, whichever is first. The other trigger is the first target destroyed.</summary>
+    internal static bool ReserveDue(MissionSpec mission, float elapsed, bool firstWaveDown, bool targetDown) =>
+        mission.ReserveTrigger == ReserveTrigger.TimeElapsed
+            ? elapsed >= mission.ReserveDelaySeconds || firstWaveDown
+            : targetDown;
 
     /// <summary>The sortie's aircraft: the wingmen around the captain and every enemy, the reserve
     /// built inert. Called where the Instant Action actors are built, once the human field stands.
@@ -385,8 +413,8 @@ public sealed class CareerDirector
 
     /// <summary>Puts each gang plane's carried damage on it and counts its loaded stock. Posts every
     /// objective on each pane's HUD and ends the sortie on the captain's loss. The captain's cannon
-    /// rounds count on <paramref name="projectiles"/> for the hit ratio. Called last, once the
-    /// aircraft and the targets stand.</summary>
+    /// rounds count on <paramref name="projectiles"/> for the hit ratio, and its orders reach the
+    /// wingmen. Called last, once the aircraft and the targets stand.</summary>
     internal void Begin(ProjectilePool? projectiles = null)
     {
         _projectiles = projectiles;
@@ -412,13 +440,17 @@ public sealed class CareerDirector
             if (_wingmen.Count > 0)
             {
                 captain.FlightOrdered = order => Order(order, TargetOf(captain));
+                if (_session.DebugOrderPad && captain.PilotHud.AttachOrderPad() is { } pad)
+                {
+                    pad.Pad.Pinned = true;
+                }
             }
         }
     }
 
-    /// <summary>The captain orders the flight: a HUD message on every pane, and each AI wingman obeys
-    /// after its Teamwork delay. Attack my target names <paramref name="target"/>. Nothing happens
-    /// once the sortie has ended.</summary>
+    /// <summary>The captain orders the flight: each AI wingman obeys after its Teamwork delay. Attack
+    /// my target names <paramref name="target"/>. The captain's HUD shows the order on its d-pad
+    /// (<see cref="OrderPad"/>). Nothing happens once the sortie has ended.</summary>
     internal void Order(FlightOrder order, object? target)
     {
         if (Ending != null)
@@ -427,17 +459,17 @@ public sealed class CareerDirector
         }
 
         int obeying = _orders.Give(order, _elapsed, target);
-        Post($"WINGMEN: {OrderCaption(order)}", HudMessages.Side.Friendly);
         Log.Info("core", $"career: the captain orders {order} at {_elapsed:0.0} s{(order == FlightOrder.AttackMyTarget ? $" on {TargetPool.TargetLabel(target)}" : "")}, {obeying} of {_orders.Count} wingmen to obey");
     }
 
     /// <summary>One sim step. It damages the parts in any gang zone a hit broke through and releases
-    /// the reserve on its trigger. It marks objectives met and ends the sortie once all are.
-    /// SessionSimulation calls it in the mission phase.</summary>
+    /// the reserve on its trigger. It marks objectives met and ends the sortie once all are. Once
+    /// ended it only counts the fly-out down. SessionSimulation calls it in the mission phase.</summary>
     internal void Step(float dt)
     {
         if (Ending != null)
         {
+            _flyOut = Math.Max(0f, _flyOut - dt);
             return;
         }
 
@@ -519,14 +551,6 @@ public sealed class CareerDirector
         where T : notnull =>
         fired.Count == 0 ? "none" : string.Join(", ", fired.Select(p => $"{name(p.Key)} x{p.Value}"));
 
-    private static string OrderCaption(FlightOrder order) => order switch
-    {
-        FlightOrder.AttackMyTarget => "ATTACK MY TARGET",
-        FlightOrder.CoverMe => "COVER ME",
-        FlightOrder.EngageAtWill => "ENGAGE AT WILL",
-        _ => "USE ROCKETS",
-    };
-
     private int BuildWingmen(InstantActionDirector.ActorBuildInputs inputs)
     {
         if (Mission.WingmanSeats == 0 || _rigs.Count == 0 || _rigs[0].Controller is not { } lead)
@@ -607,6 +631,12 @@ public sealed class CareerDirector
         inputs.RegisterVoice(ai, null, rating, rating);
         ai.Downed += (_, killer) =>
         {
+            // The result is settled at the ending, so a down in the fly-out scores nothing.
+            if (Ending != null)
+            {
+                return;
+            }
+
             _down.Add(ai);
             var scorer = _gang.Find(g => g.Aircraft.PlayerIndex == killer);
             if (scorer != null)
@@ -685,9 +715,12 @@ public sealed class CareerDirector
         return new CareerTarget(placed.Prefab, copy, pool, adopted);
     }
 
-    private bool ReserveDue() => Mission.ReserveTrigger == ReserveTrigger.TimeElapsed
-        ? _elapsed >= Mission.ReserveDelaySeconds
-        : _targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab && t.Destroyed);
+    private bool ReserveDue()
+    {
+        var first = _enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).ToList();
+        return ReserveDue(Mission, _elapsed, first.Count > 0 && first.All(e => _down.Contains(e.Aircraft)),
+            _targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab && t.Destroyed));
+    }
 
     // The reserve was built inert at its spec position; activation brings it in from there, the
     // way Instant Action brings in a parked wave.
@@ -723,11 +756,11 @@ public sealed class CareerDirector
         }
 
         var met = _met.Order().Select(i => Mission.Objectives[i]).ToList();
-        bool primary = !quit && met.Any(o => o.Primary);
+        bool primary = met.Any(o => o.Primary);
         var result = new SortieResult
         {
             PrimaryMet = primary,
-            SecondariesMet = quit ? 0 : met.Count(o => !o.Primary),
+            SecondariesMet = met.Count(o => !o.Primary),
             Planes = _gang.Select(g => g.Report()).ToList(),
             EnemyDowns = _enemyDowns.ToList(),
             GunShots = _projectiles?.CannonRoundsFired ?? 0,
@@ -740,7 +773,17 @@ public sealed class CareerDirector
             Log.Info("core", $"career: result plane {report.Plane}: armour lost {string.Join("/", report.ZoneDamage)}, parts hit {report.PartsHit}, {(report.Crashed ? (report.Bailed ? "crashed, bailed" : "crashed") : "came home")}, {report.Kills} kill(s), rounds {Stock(report.RoundsFired, l => $".{(l.Calibre + 3) * 10} {l.Kind}")}, rockets {Stock(report.RocketsFired, id => id)}");
         }
 
-        Post(primary ? "SORTIE COMPLETE" : "SORTIE FAILED");
+        // Instant Action's hold: a win flies on losing only the discrete commands, a loss holds the seat whole.
+        _flyOut = quit ? 0f : FlyOutSeconds;
+        foreach (var rig in _rigs)
+        {
+            if (!quit && rig.Controller is { } pilot)
+            {
+                pilot.ControlHold = captainDown ? FlightControlHold.All : FlightControlHold.CommandsOnly;
+            }
+        }
+
+        Post(primary ? "MISSION COMPLETED" : "MISSION FAILED");
         Ended?.Invoke(Ending);
     }
 
@@ -751,6 +794,11 @@ public sealed class CareerDirector
         var aircraft = plane.Aircraft;
         aircraft.Downed += (_, _) =>
         {
+            if (Ending != null)
+            {
+                return;
+            }
+
             plane.Crashed = true;
             plane.Bailed = aircraft.BailedOut;
         };

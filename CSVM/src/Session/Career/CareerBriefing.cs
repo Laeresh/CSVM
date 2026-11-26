@@ -36,7 +36,7 @@ public static class CareerBriefing
         if (reserve > 0)
         {
             lines.Add(spec.ReserveTrigger == ReserveTrigger.TimeElapsed
-                ? Inv($"A reserve of {reserve} aircraft comes in {spec.ReserveDelaySeconds} seconds after the start.")
+                ? Inv($"A reserve of {reserve} aircraft comes in {spec.ReserveDelaySeconds} seconds after the start, or as soon as the first wave is down.")
                 : Inv($"A reserve of {reserve} aircraft comes in once the first target is destroyed."));
         }
 

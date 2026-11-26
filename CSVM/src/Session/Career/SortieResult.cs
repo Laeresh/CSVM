@@ -72,8 +72,8 @@ public sealed record EnemyDown(int Airframe, IReadOnlyList<GunChoice> Guns, int 
 /// <summary>
 /// What a sortie hands back to the career when it ends, as plain data the session fills in.
 /// <see cref="PrimaryMet"/> decides whether the contract pays. Each secondary met adds a bonus.
-/// A sortie the captain's loss ends reports only what was met before it ended. A quit meets
-/// nothing, while its damage and fired stock still count. <c>CareerDirector</c> fills it.
+/// A sortie the captain's loss or a quit ends reports only what was met before it ended, and its
+/// damage and fired stock. <c>CareerDirector</c> fills it.
 /// </summary>
 public sealed class SortieResult
 {

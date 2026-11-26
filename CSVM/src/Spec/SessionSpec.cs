@@ -433,6 +433,9 @@ public sealed record SessionSpec
     /// the first offer of a contract board seeded with n. Null when the flag was absent. Rolling the
     /// board is the career director's job, the contract <see cref="IaPath"/> keeps.</summary>
     public ulong? CareerSeed { get; private set; }
+    /// <summary><c>--debug-order-pad</c>: a career sortie keeps the captain's order d-pad up, so a
+    /// <c>--screenshot</c> photographs it with no button held.</summary>
+    public bool DebugOrderPad { get; private set; }
     /// <summary>Set only by <see cref="FromCareer"/>: the sortie a career's flight check launches.
     /// Null on every command-line launch, which names a seed instead.</summary>
     public CareerSortieSpec? CareerSortie { get; private set; }
@@ -1824,6 +1827,7 @@ public sealed record SessionSpec
                     notes.Add(new Note("core", $"--career-seed={val} is not a whole number, ignoring it"));
                 }
             }
+            else if (arg == "--debug-order-pad") { s.DebugOrderPad = true; }
             else if (arg.StartsWith("--campaign="))
             {
                 string val = arg["--campaign=".Length..];

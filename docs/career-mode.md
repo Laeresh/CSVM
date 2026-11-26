@@ -69,10 +69,16 @@ then the best remaining fit pilots by the sum of their skills.
 
 ### Wingman orders
 
-The captain gives orders to the whole flight, not to single wingmen. Each order shows as a HUD
-message on every pane, so a co-op human in a seat sees it too. The controls are four bindable
+The captain gives orders to the whole flight, not to single wingmen. The controls are four bindable
 flight actions: on the keyboard `U`, `I`, `O` and `P`, on a pad the held respawn button (Y, which
 only a crashed pilot uses) plus a d-pad direction ([controls.md](controls.md)).
+
+While Y is held, the captain's HUD shows a d-pad glyph in the lower left, right of the left dial
+column: ATTACK up, COVER down, ROCKETS left, ENGAGE right, as the pad binds them. An order's label
+flashes for a second when given, then glows while it stands. Attack my target, Cover me and Engage
+at will replace one another, and COVER glows from the start; ROCKETS glows beside them for the rest
+of the sortie once given. A keyboard order shows the glyph for two seconds. Holding Y shows which
+order stands. The orders post no HUD message.
 
 | Order | AI wingmen |
 |---|---|
@@ -97,6 +103,18 @@ like any other plane's. AI wingmen never relaunch.
 A captain with no relaunch left (already used, no zeppelin on the map, or no spare plane) ends the
 sortie when shot down: the surviving wingmen withdraw, the contract pays only for objectives
 already met, and the captain rolls for injury like any pilot.
+
+### The end of a sortie
+
+A sortie ends when every objective is met or the captain is down. The HUD reads MISSION COMPLETED
+when the primary was met, MISSION FAILED when it was not, and the captain flies on for Instant
+Action's three-second hold before the menu: a won sortie keeps the stick and loses only the
+discrete commands, a lost one holds the seat whole. The screen fades to black over the hold's last
+half second. The result is settled at the ending, so nothing in the hold (a collision, a crash, a
+hit, a kill) changes the pay, the plane reports or the injuries.
+
+Leaving through the pause menu ends the sortie at once and pays for every objective met so far, the
+primary and each secondary. A quit before the primary is met is a failed sortie that pays nothing.
 
 ## The fantasy
 
@@ -532,7 +550,8 @@ employer takes the rest. A picked item goes into the hold, or is sold at once at
 
 Phase 2 builds the pool from the kills alone: a won sortie's enemies the gang downed over land each
 yield their guns, engine and unfired rockets, each part possibly ruined, and a bare airframe in the
-enemy's paint if the pilot bailed; no armour and no cargo. Until negotiation, the contract's skulls
+enemy's paint if the pilot bailed; no armour and no cargo. Only rockets the market stocks are loot:
+a weapon only the AI carries, such as the incendiary `wep_04`, fits no pylon and is left in the wreck. Until negotiation, the contract's skulls
 set the picks. The salvage page follows the debrief, and a pool left unpicked at a quit waits there
 when the gang is opened again.
 

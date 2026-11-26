@@ -2558,7 +2558,7 @@ public partial class FlightController : Node3D
         // Ahead of the inert return too: a downed pilot watching the field still talks to it.
         if (!halted && !Pause.SheetOverFlight)
             PollChatKeys();
-        PollFlightOrders(halted);
+        PollFlightOrders(halted, clock?.FrameDt ?? (float)delta);
         // Nothing left to draw, animate, interpolate or point a camera at while inert.
         if (Inert)
         {
@@ -3806,13 +3806,27 @@ public partial class FlightController : Node3D
         _controls.Poll(IsHumanPiloted, KeyboardFlies);
     }
 
-    // The four flight orders' edges, beside the chat keys. Read only on a seat a career sortie takes
-    // orders from, never crashed or over a halt; the edges still track there.
-    private void PollFlightOrders(bool halted)
+#pragma warning disable SA1202 // kept beside the poll that calls it, which suites bypass to give an order
+    /// <summary>The captain gives <paramref name="order"/>: its d-pad shows it, then
+    /// <see cref="FlightOrdered"/> takes it.</summary>
+    internal void GiveFlightOrder(FlightOrder order)
     {
-        if (FlightOrdered is { } ordered
-            && _controls.OrderPressed(!Crashed && InPlay && !halted && !Pause.SheetOverFlight && !Pause.Silenced) is { } order)
-            ordered(order);
+        _pilotHud.AttachOrderPad()?.Pad.Give(order);
+        FlightOrdered?.Invoke(order);
+    }
+#pragma warning restore SA1202
+
+    // The four flight orders' edges and the d-pad held up by the order layer, beside the chat keys.
+    // Read only on a seat a career sortie takes orders from, never crashed, over a halt or in an
+    // ending's hold. The edges still track there.
+    private void PollFlightOrders(bool halted, float dt)
+    {
+        if (FlightOrdered == null)
+            return;
+        bool live = !Crashed && InPlay && !halted && !Pause.SheetOverFlight && !Pause.Silenced && !CommandsHeld;
+        _pilotHud.AttachOrderPad()?.Pad.Advance(dt, live && _controls.OrderLayer && _controls.PadHalf.Held(InputAction.Respawn));
+        if (_controls.OrderPressed(live) is { } order)
+            GiveFlightOrder(order);
     }
 
     // Every control prompt this pane draws, over the bindings of the side the seat is reading. Run

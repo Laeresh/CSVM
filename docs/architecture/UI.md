@@ -730,7 +730,7 @@ characters, and keeps the colour an open row carries. Self-mounting, and one per
 
 ## src/UI/Screens/MissionEndFade.cs
 A full-screen `ColorRect` on a `CanvasLayer` at `HudLayers.MissionEndFade`, polling
-`CampaignDirector.LeavingFade` every frame and painting that straight onto the rect's alpha. That
+`CampaignDirector.LeavingFade` (or a career sortie's `CareerDirector.LeavingFade`) every frame and painting that straight onto the rect's alpha. That
 layer sits above the flight HUD and `SunWash` but under `Debug`/`Lab`, so the fade darkens the HUD
 and the wash the way the original's copied framebuffer does, while the debug instruments stay
 readable through it. This paints live over the running world instead of freezing a copy, since the

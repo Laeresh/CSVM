@@ -204,7 +204,7 @@ public class CareerSortieTests
                 "Patrol contract, threat 3 of 5.",
                 "The area lies 1.4 km southwest of your start, bearing 225.",
                 "1 enemy aircraft on the patrol route.",
-                "A reserve of 2 aircraft comes in 120 seconds after the start.",
+                "A reserve of 2 aircraft comes in 120 seconds after the start, or as soon as the first wave is down.",
                 "Primary: shoot down the enemy fighters.",
                 "Secondary: shoot down the reserve fighters.",
             },

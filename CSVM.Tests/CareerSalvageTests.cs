@@ -50,6 +50,17 @@ public class CareerSalvageTests
     }
 
     [Fact]
+    public void ARocketTheShelfDoesNotStock_IsNoLoot()
+    {
+        var down = Down(bailed: false) with { Rockets = new Dictionary<string, int> { ["wep_04"] = 6, ["wep_07"] = 4 } };
+
+        var rockets = Flown(Tunes(0), true, down).Salvage.Where(s => s.Kind == SalvageKind.Rockets).ToList();
+
+        Assert.False(CareerTunes.Default.RocketPrices.ContainsKey("wep_04"));
+        Assert.Equal("wep_07", Assert.Single(rockets).Rocket);
+    }
+
+    [Fact]
     public void RuinOdds_AtOneLeaveOnlyABailedAirframe()
     {
         var state = Flown(Tunes(1), true, Down(bailed: true), Down(bailed: false));

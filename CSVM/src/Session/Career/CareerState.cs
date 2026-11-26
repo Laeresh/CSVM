@@ -1056,7 +1056,7 @@ public sealed class CareerState
     /// <summary>
     /// Replaces the salvage pool with <paramref name="result"/>'s wrecks (decisions 17 and 18). Only a
     /// met primary leaves any. Each enemy the gang downed over land yields its guns, engine and unfired
-    /// rockets. Each part is ruined at the tunes' chance (<c>salvage</c> stream, by day and down).
+    /// rockets of the ids the shelf stocks. Each part is ruined at the tunes' chance (<c>salvage</c> stream, by day and down).
     /// A bailed one adds its airframe. <paramref name="threat"/> skulls set the picks.
     /// </summary>
     internal void RollSalvage(SortieResult result, int threat)
@@ -1092,8 +1092,9 @@ public sealed class CareerState
                 pool.Add(new SalvageItem(SalvageKind.Engine, down.Airframe, Engine: down.Engine));
             }
 
+            // Only rockets the shelf stocks are loot: an AI-only weapon such as the incendiary wep_04 fits no pylon.
             int draw = CustomPlaneDef.GunSlots + 1;
-            foreach (var (id, n) in down.Rockets.Where(r => r.Value > 0).OrderBy(r => r.Key, StringComparer.Ordinal))
+            foreach (var (id, n) in down.Rockets.Where(r => r.Value > 0 && Tunes.RocketPrices.ContainsKey(r.Key)).OrderBy(r => r.Key, StringComparer.Ordinal))
             {
                 if (Whole(draw++))
                 {

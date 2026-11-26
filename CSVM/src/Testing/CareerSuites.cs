@@ -4,6 +4,7 @@ using System.Linq;
 using CSVM.Bindings;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Hangar;
+using CSVM.Flight.Hud;
 using CSVM.Flight.Weapons;
 using CSVM.Launch;
 using CSVM.Mech3;
@@ -135,8 +136,9 @@ internal static class CareerSuites
         + "every specced enemy spawned with the reserve inert until its trigger, strike targets copied into the world with their "
         + "flak adopted, awake and on the enemy team; the strike's every enemy and target downed ends it with the primary met and "
         + "a result carrying the captain's rounds fired and kill, which the career applies and saves once, crediting each seated "
-        + "flier the sortie and keeping who flew which plane, "
-        + "the patrol's captain down ends it unmet with the captain crashed, and a pause-menu quit ends it unmet while Restart "
+        + "flier the sortie and keeping who flew which plane; the win's 3 s fly-out keeps the stick, a crash in it changes nothing "
+        + "settled, and its last half second fades to black; the patrol's first wave down releases the reserve before its timer, "
+        + "the captain then down ends it paying that primary with the captain crashed, and a pause-menu quit ends it unmet while Restart "
         + "stays offered; a carried damaged gun and engine leave guns that cannot fire and an engine with a lower top speed, "
         + "one wing breached mid-sortie silences only that wing's muzzles so a pair fires on from its other side, and every "
         + "zone breached leaves no gun able to fire, on gang planes only")]
@@ -150,7 +152,7 @@ internal static class CareerSuites
 
     [Suite("career-orders",
         "the captain's four flight orders on a --career-seed= patrol's AI wingman, issued programmatically: the wingman starts "
-        + "on Cover me, each order posts a HUD line and takes hold only after the pilot's Teamwork delay; Engage at will frees "
+        + "on Cover me, an order shows on the captain's d-pad with no HUD line and takes hold only after the pilot's Teamwork delay; Engage at will frees "
         + "the escort to chase, Use rockets shortens the rocket wait, Attack my target puts the captain's target on the gunner, "
         + "Cover me holds the Teamwork leash and turns on an enemy attacking the captain; a Hothead starts on Engage at will, "
         + "ignores Cover me and obeys Attack my target")]
@@ -326,6 +328,7 @@ internal static class CareerSuites
         career.Step(1f / 60f);
         ctx.Check(career.Ending is { PrimaryMet: true, CaptainDown: false, Quit: false } end && end.Met.Count == career.Mission.Objectives.Count,
             $"every target and enemy down ends the sortie won: primary {career.Ending?.PrimaryMet}, {career.Ending?.Met.Count} of {career.Mission.Objectives.Count} objectives");
+        FlyOut(ctx, career, captain);
         var result = career.Ending?.Result;
         var report = result?.Planes.FirstOrDefault(p => p.Plane == 0);
         int fired = report?.RoundsFired.Values.Sum() ?? 0;
@@ -345,19 +348,50 @@ internal static class CareerSuites
             $"every enemy down leaves a record with its airframe, guns and the stock engine, the captain's kill alone by the gang ({downs.Count} of {enemies.Count}: {listed})");
     }
 
-    // A patrol: the reserve waits for its delay, and the captain's loss ends the sortie unpaid.
+    // A patrol: the reserve waits for its delay or the first wave down, and the captain's loss then ends it.
     private static void CaptainDown(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
         career.Step(1f);
         ctx.Check(!career.ReserveReleased && career.Ending == null, $"one second in, the reserve holds and the sortie flies");
-        career.Step(career.Mission.ReserveDelaySeconds);
-        ctx.Check(career.ReserveReleased && career.Enemies.Where(e => e.Flight.Wave == EnemyWave.Reserve).All(e => e.Aircraft.InPlay),
-            $"after {career.Mission.ReserveDelaySeconds} s the reserve is released");
+        foreach (var (_, aircraft) in career.Enemies.Where(e => e.Flight.Wave == EnemyWave.Initial))
+        {
+            aircraft.DebugForceCrash();
+        }
+
+        career.Step(1f / 60f);
+        ctx.Check(career.ReserveReleased && career.Ending == null && career.Enemies.Where(e => e.Flight.Wave == EnemyWave.Reserve).All(e => e.Aircraft.InPlay),
+            $"the first wave down releases the reserve {career.Mission.ReserveDelaySeconds - 1} s before its timer, and the sortie flies on for it");
         captain.DebugForceCrash();
-        ctx.Check(career.Ending is { PrimaryMet: false, CaptainDown: true, Result.PrimaryMet: false },
-            $"the captain down ends the sortie with the primary not met: {career.Ending}");
+        ctx.Check(career.Ending is { PrimaryMet: true, CaptainDown: true, Result: { PrimaryMet: true, SecondariesMet: 0 } },
+            $"the captain down ends the sortie paying the primary met before it: {career.Ending}");
         ctx.Check(career.Ending?.Result.Planes.FirstOrDefault(p => p.Plane == 0) is { Crashed: true, Bailed: false },
             $"the result reports the captain's plane crashed, to come back a wreck, and flown into the ground the captain did not bail");
+        ctx.Check(captain.ControlHold == FlightControlHold.All && !career.FlownOut,
+            $"a loss holds the captain's seat whole through the fly-out ({captain.ControlHold})");
+    }
+
+    // The fly-out after a win: the seat keeps its stick, and a crash in it changes nothing settled.
+    private static void FlyOut(TestContext ctx, CareerDirector career, FlightController captain)
+    {
+        if (career.Ending is not { } end)
+        {
+            return;
+        }
+
+        var settled = end.Result.Planes.FirstOrDefault(p => p.Plane == 0);
+        int downs = end.Result.EnemyDowns.Count;
+        ctx.Check(captain.ControlHold == FlightControlHold.CommandsOnly && HudLines(captain).Contains("MISSION COMPLETED") && career.LeavingFade == 0f,
+            $"a win shows MISSION COMPLETED and flies on with the stick live ({captain.ControlHold}, fade {career.LeavingFade}): {HudLines(captain)}");
+        captain.DebugForceCrash();
+        career.Step(CareerDirector.FlyOutSeconds - CareerDirector.FlyOutFadeSeconds - 0.1f);
+        ctx.Check(ReferenceEquals(career.Ending, end) && career.Ending.Result.Planes.FirstOrDefault(p => p.Plane == 0) is { Crashed: false } report
+                && report == settled && career.Ending.Result.EnemyDowns.Count == downs && !career.FlownOut && career.LeavingFade == 0f,
+            $"a crash in the fly-out leaves the settled ending, the captain's plane reported home, and the screen unfaded");
+        career.Step(0.35f);
+        float midFade = career.LeavingFade;
+        career.Step(0.5f);
+        ctx.Check(midFade is > 0f and < 1f && career.FlownOut && career.LeavingFade == 1f,
+            $"the last {CareerDirector.FlyOutFadeSeconds} s fade to black ({midFade:0.00} midway) and the {CareerDirector.FlyOutSeconds} s fly-out ends black");
     }
 
     // A fresh gang whose wingman carries a damaged gun and engine from an earlier sortie.
@@ -462,8 +496,16 @@ internal static class CareerSuites
         ctx.Check(orders.Order(0) == FlightOrder.CoverMe && !escort.FreeToEngage && escort.LeashM == leash && pilot.Rocketeer?.RefireScale == 1f,
             $"the wingman starts on Cover me: held on station ({escort.FreeToEngage}), leash {escort.LeashM:0} m ({leash:0} wanted), rocket wait x{pilot.Rocketeer?.RefireScale}");
 
-        captain.FlightOrdered!(FlightOrder.EngageAtWill);
-        ctx.Check(HudLines(captain).Contains("WINGMEN: ENGAGE AT WILL"), $"the order posts a HUD line to the captain: {HudLines(captain)}");
+        var pad = captain.PilotHud.AttachOrderPad()?.Pad;
+        ctx.Check(pad is { Visible: false, Standing: FlightOrder.CoverMe, Rockets: false },
+            $"the captain's order d-pad is down, COVER glowing for the wingmen's starting order ({pad?.Standing})");
+        captain.GiveFlightOrder(FlightOrder.EngageAtWill);
+        ctx.Check(pad is { Visible: true, Standing: FlightOrder.EngageAtWill } && pad.Flashing(FlightOrder.EngageAtWill) && !pad.Glows(FlightOrder.CoverMe)
+                && !HudLines(captain).Contains("WINGMEN"),
+            $"a keyboard order puts the d-pad up with ENGAGE flashing and posts no HUD line: {HudLines(captain)}");
+        pad?.Advance(OrderPad.KeyShowSeconds, held: false);
+        ctx.Check(pad is { Visible: false } && pad.Glows(FlightOrder.EngageAtWill) && !pad.Flashing(FlightOrder.EngageAtWill),
+            $"…and {OrderPad.KeyShowSeconds} s on the d-pad hides again, ENGAGE left glowing");
         career.Step(delay - 0.1f);
         ctx.Check(!escort.FreeToEngage, $"ABLE-TO-FAIL CONTROL: {delay - 0.1f:0.00} s in, inside the {delay:0.00} s Teamwork delay, the wingman still covers");
         career.Step(0.2f);
@@ -597,7 +639,7 @@ internal static class CareerSuites
     }
 
     private static string HudLines(FlightController captain) =>
-        string.Join(" / ", Enumerable.Range(0, Flight.Hud.HudMessages.Slots).Select(s => captain.MessageStack?.LineAt(s)));
+        string.Join(" / ", Enumerable.Range(0, HudMessages.Slots).Select(s => captain.MessageStack?.LineAt(s)));
 
     // Each seat flies its gang plane, its armour short by the seat's carried zone damage.
     private static void CheckSeats(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)

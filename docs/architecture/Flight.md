@@ -1102,6 +1102,19 @@ keeps a hull flown into the world off that line, `PostCrash`/`PostTimeExpired` a
 that are not a death, and `MatchKillLines` words a Dogfight death the same on every machine and
 `FlagLine` a Capture the Flag row and `CaptureLine` a capture's score, and `PostAllAlone`, `PostHullLost` and `PostResult` post a match's end under "Game Over:", the last with `WinnerLine` ("X Wins" or "Draw"). All static, so a suite asserts the decode with no `Control`. Decode: [../org/vehicleDamage.md](../org/vehicleDamage.md), [../org/multiplayer-scoring.md](../org/multiplayer-scoring.md).
 
+## src/Flight/Hud/OrderPad.cs
+What the career captain's order d-pad shows, engine-free: whether it is up (the order layer held,
+`KeyShowSeconds` after a keyboard order, or `Pinned` by `--debug-order-pad`), which label glows (the
+standing targeting order, Cover me from the start, and Use rockets once given) and which flashes
+after it is given. `FlightController.GiveFlightOrder` and its order poll feed it;
+`OrderPadHud.cs` beside it draws it.
+
+## src/Flight/Hud/OrderPadHud.cs
+The order d-pad's look: a cross right of the left dial column, low in the pane, with ATTACK, COVER,
+ROCKETS and ENGAGE at the arms the pad binds them to, in the message stack's font and size. A lit arm
+and a blue glow mark a standing order, the prompt yellow a flashing one. `FlightHud.AttachOrderPad`
+builds it on the HUD layer the first time a seat that gives orders asks; the state is `OrderPad.cs`.
+
 ## src/Flight/Hud/PromptLine.cs
 A control prompt's own centred line, three tenths of the way down the pane, in the landings rig's
 flat pale yellow and without the drop shadow the markers and the message stack carry. Two per pane:

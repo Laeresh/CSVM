@@ -99,6 +99,15 @@ internal static class ObjectiveReadouts
             // A team mode labels its flags and hulls by side over the table's own lines.
             var dogfight = inputs.Dogfight;
             sites.Sides = key => dogfight?.SideOf(key);
+            // A career sortie's fly-out fades each pane to black as the campaign's ending does.
+            if (inputs.Career is { } sortie)
+            {
+                foreach (var rig in rigs)
+                {
+                    rig.HudParent.AddChild(MissionEndFade.Build(sortie));
+                }
+            }
+
             // A career strike's copied targets, which no table lists, ride the same cycles.
             var career = inputs.Career?.Sites(state.Data.Messages);
             inputs.Roster.SetTargetObjectives(into =>

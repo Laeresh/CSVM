@@ -1073,8 +1073,9 @@ public partial class Launcher : Node3D
             ReturnToMenu(new InstantActionWrapupReturn(wrapup));
         }
 
-        // The same handover for a career sortie, whose result EndCareerSortie already applied.
-        if (_pendingCareerEnding is { } careerEnding)
+        // The same handover for a career sortie, whose result EndCareerSortie already applied, once
+        // the captain has flown out the ending's hold.
+        if (_pendingCareerEnding is { } careerEnding && _session?.Career is not { FlownOut: false })
         {
             _pendingCareerEnding = null;
             Log.Info("core", $"career: sortie {(careerEnding.PrimaryMet ? "won" : "lost")}, {careerEnding.Result.Planes.Count} plane report(s), back at the menu");
