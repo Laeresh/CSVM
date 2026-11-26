@@ -167,9 +167,10 @@ public sealed class CareerDirector
     }
 
     /// <summary>Plane <paramref name="index"/> of a career as the seat a flight check hands the
-    /// sortie: its build, zone damage and damaged parts, with <paramref name="fit"/> loaded.</summary>
+    /// sortie: its build, zone damage, damaged parts and skins, with <paramref name="fit"/> loaded.</summary>
     public static CareerSeatSpec SeatOf(PlaneInstance plane, int index, LoadoutChoice? fit) =>
-        new(index, plane.Build, Enum.GetValues<ArmourZone>().Select(plane.ZoneDamage).ToArray(), (int)plane.DamagedParts, fit);
+        new(index, plane.Build, Enum.GetValues<ArmourZone>().Select(plane.ZoneDamage).ToArray(), (int)plane.DamagedParts, fit,
+            ShippedSkins: plane.ShippedSkins);
 
     /// <summary>The seats a new gang flies: each starting plane that can fly, in its starting wear,
     /// under the captain and the default pilots. Its guns load slug and its pylons
@@ -542,13 +543,13 @@ public sealed class CareerDirector
             var slot = InstantActionRuntime.WingmanSlotFor(i);
             var pos = lead.WorldPosition + (fwd.Rotated(Vector3.Up, Mathf.DegToRad(slot.OffsetDeg)) * slot.MetresOut);
             var pilot = AiPilot.HoldingCourse(pos, pos + fwd);
-            var paint = CustomPlaneBuild.PaintFor(seat.Build, CustomPlaneBuild.PatternName(seat.Build.PaintPattern));
+            var paint = seat.ShippedSkins ? null : CustomPlaneBuild.PaintFor(seat.Build, CustomPlaneBuild.PatternName(seat.Build.PaintPattern));
             // The pilot's vector outranks the airframe's stats and the flat rating, and the player's
             // team takes no difficulty shift. ⚠ Still pass a rating: the gunner and mode machine are
             // built only when one resolves.
             AiSkillVector? skills = seat.Pilot is { } flier ? SkillsOf(flier, CareerTunes.Default) : null;
             var wingman = inputs.Spawn(new AiSpawn(StockAirframes.Node(seat.Build.Airframe), pos, pos + fwd, pilot, paint,
-                AimAssist.PlayerTeam, ShippedSkins: false, Fit: seat.Fit ?? new LoadoutChoice(), AttackRating: 5,
+                AimAssist.PlayerTeam, ShippedSkins: seat.ShippedSkins, Fit: seat.Fit ?? new LoadoutChoice(), AttackRating: 5,
                 Nitro: CustomPlaneBuild.HasNitrous(seat.Build), RosterSkills: skills, PilotName: slot.TitleKey, Build: seat.Build));
             if (wingman == null)
             {

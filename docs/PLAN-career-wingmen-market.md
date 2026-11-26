@@ -439,6 +439,15 @@ its wingman flies alone, at a lower threat. Nothing was retuned.
   nothing; neither does a plane that came home, however damaged.
 - The captain's skip is only taken in `CompleteSortie`; a save made between cannot hold a hurt
   captain, since the apply and the save are one step.
+- Debrief layout (fix F3): with injury lines the per-plane lines ran under the right page's Mission
+  Results card. They now stand on the left page under the objectives; the right page keeps fee,
+  bonus and stock fired above the card. The plane lines start under the objectives counted at 42
+  characters a row at 14 pt (the face's widest measured setting, about 7.6 px a character, over
+  the left page's 320 px), which can leave a blank row under an objective that just fits. When the
+  lines would pass y 520 (the paper ends near 533), the whole left page drops to 12 pt at a 15 px
+  pitch, so four crashed planes, each with an injury and a lost skill, fit under every objective a
+  sortie can earn. The `--menu=career:debrief` aid now grows the gang to four seats and wrecks every
+  plane past the first.
 
 **Original approach (kept for reference).**
 
@@ -968,13 +977,12 @@ stack, each kept only when its draw on the `salvage` dice stream (keyed by the s
 down's index, one fixed draw index per part) clears `SalvageRuinChance`. A `Bailed` down adds its
 whole airframe. The pool is ordered dearest first, and `CareerTunes.SalvagePicks(threat)` sets
 `SalvagePicks`. `PickSalvage(index, sell, type)` spends one pick: into the hold (`Hold.AddGun`,
-`Hold.AddEngines(EngineStock.Of(airframe, id))`, `Hold.AddRockets`), or a plane joining as
-`CareerState.Salvaged`, or sold at once for `SalvageSalePrice` (`Count` times `SellPrice` of the
-unit's catalogue price) under `LedgerCategory.Sale`. The last pick or the pool's last item ends the
-salvage; `EndSalvage` (DONE, Back) hands the rest to the employer. `Salvaged` is `Bare` with the
-first pattern the airframe cannot wear: a career enemy spawns with no scheme in its airframe's
-shipped skins, and a pattern the airframe ships no skins for paints nothing over them, decals kept,
-so the salvaged plane looks as the enemy did. The pool survives a save and quit as the optional
+`Hold.AddEngines(EngineStock.Of(airframe, id))`, `Hold.AddRockets`), or a plane joining `Bare` and
+marked `PlaneInstance.ShippedSkins` (fix F4 below), or sold at once for `SalvageSalePrice` (`Count`
+times `SellPrice` of the unit's catalogue price) under `LedgerCategory.Sale`. The last pick or the
+pool's last item ends the salvage; `EndSalvage` (DONE, Back) hands the rest to the employer. A career
+enemy spawns with no scheme in its airframe's shipped skins, and the mark flies the salvaged plane
+the same way, so it looks as the enemy did. The pool survives a save and quit as the optional
 `salvage` field (`picks`, `items`), written only while a pool waits. The salvage page
 (`OriginalScreen.CareerSalvage`) follows the debrief's CONTINUE (and its Back) while a pool waits,
 and a gang reopened with one opens on it. It lists the first ten items, a take row on the left page
@@ -989,9 +997,22 @@ three enemy downs.
   three, three picks for one to five skulls).
 - The enemy's paint is its airframe's shipped skins because career enemies have no faction yet:
   `CareerDirector.SpawnEnemy` passes no scheme with `ShippedSkins`. When enemies fly a militia's
-  def (`MilitiaPaint`, phase 5), `Salvaged` should take that militia's pattern and colours where the
-  airframe can wear them. The Paint tab of a salvaged plane opens with an empty pattern box, as a
-  Devastator starter's does.
+  def (`MilitiaPaint`, phase 5), a salvaged plane should take that militia's pattern and colours
+  where the airframe can wear them, in place of the mark.
+- Salvaged look (fix F4): the first landing gave a salvaged plane the first pattern its airframe
+  cannot wear, which C22's fix F1 then read on load as an old save's pattern 0 and turned into
+  Fortune Hunters, and which left the Paint tab's pattern box empty. Now the plane is `Bare` (stock
+  paint underneath, so the Paint tab works) with `PlaneInstance.ShippedSkins` set, saved as the
+  plane's optional `shippedSkins` (version 2, written only when set). `CareerDirector.SeatOf`
+  carries it onto `CareerSeatSpec.ShippedSkins`, and a wingman seat with it spawns under no scheme
+  with `ShippedSkins`, as an enemy does. The captain's seat has no shipped-skins route through the
+  player's seated build, so `OriginalCareerScreen.Launch` hands it `PlaneInstance.FlownBuild()`: a
+  copy in the first pattern the airframe cannot wear, decals kept, which the player's painter leaves
+  unpainted. That copy only rides the launch and is never saved. Any pick on the career hangar's
+  Paint tab clears the mark on that plane (`OriginalHangarScreen.Pick`), and `PaintGang` clears it
+  on every plane, the source too, since the whole gang then wears the shown paint. A salvaged plane
+  saved by the first landing (pattern 0) loads in stock paint; nothing tells it from an old save's
+  plane. The hangar's live plane picture shows the stock paint underneath, not the shipped skins.
 - A salvaged part is whole: a part is either ruined (left out) or sound. Damaged salvage, sold at
   the damaged share, is the alternative.
 - A rocket stack is one part with one ruin roll and one pick, however many rockets it holds.

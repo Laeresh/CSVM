@@ -9,9 +9,9 @@ namespace CSVM.UI.Campaign;
 
 /// <summary>
 /// The career's debrief (decision 35), on the original scrapbook spread a mission ends on
-/// (<c>docs/org/debrief.md</c>). The left page carries the title and the objectives. The right page
-/// carries the original's results card and block. Above it stand the career's lines in the block's
-/// hand: fee, bonus, stock fired, and each plane's damage, repair quote and crash injury. The result is already
+/// (<c>docs/org/debrief.md</c>). The left page carries the title, the objectives and under them each
+/// plane's damage, repair quote and crash injury. The right page carries the original's results card
+/// and block, with fee, bonus and stock fired above it in the block's hand. The result is already
 /// applied to <see cref="CareerState"/> when the page opens. CONTINUE goes on to the salvage page
 /// while a pool waits, else back to the bridge.
 /// </summary>
@@ -26,13 +26,20 @@ public sealed class CareerDebriefPage : CareerPage
     private const float ValueX = 642f;
     private const float LinesTop = 50f;
     private const float LinePitch = 22f;
-    private const float RightWidth = 350f;
     private const float RowFont = 14f;
 
-    // The left page under the title, as wide as the page's mementos stand.
+    // The left page under the title, short of the gutter at x 392; its paper ends near y 533.
     private const float LeftX = 58f;
     private const float LeftTop = 110f;
-    private const float LeftWidth = 300f;
+    private const float LeftWidth = 320f;
+    private const float LeftBottom = 520f;
+
+    // The face sets at most about 7.6 px a character at 14 pt, so a left row holds this many unwrapped.
+    private const int RowChars = 42;
+
+    // The left page's hand when the block's own would run the plane lines past the page's foot.
+    private const float TightPitch = 15f;
+    private const float TightFont = 12f;
 
     private readonly CareerState _state;
     private readonly Contract _contract;
@@ -64,18 +71,35 @@ public sealed class CareerDebriefPage : CareerPage
     /// run, so neither tab stands.</summary>
     public override IReadOnlyList<BoardPicture> Pictures => new[] { CampaignScrapbookPage.CardPicture(false, Layout) };
 
-    /// <summary>The title and objectives on the left page; the career's lines and the original
-    /// block on the right.</summary>
+    /// <summary>The title, objectives and plane lines on the left page; the money and stock lines and
+    /// the original block on the right.</summary>
     public override IReadOnlyList<BoardLine> Captions
     {
         get
         {
             var result = _ending.Result;
+            var objectives = Objectives().ToList();
+            var planeLines = result.Planes.SelectMany(PlaneLines).ToList();
+
+            // The left page in the block's hand, or in the tighter one when that runs the plane lines
+            // past the page's foot.
+            var (font, pitch) = (RowFont, LinePitch);
+            if (PlanesTop(objectives, font, pitch) + (planeLines.Count * pitch) > LeftBottom)
+            {
+                (font, pitch) = (TightFont, TightPitch);
+            }
+
+            float top = PlanesTop(objectives, font, pitch);
             var lines = new List<BoardLine>
             {
                 CampaignScrapbookPage.TitleLine(string.Create(CultureInfo.InvariantCulture, $"{_state.Name} - {_contract.Job}"), Layout),
-                new(string.Join("\n", Objectives()), LeftX, LeftTop, LeftWidth, RowFont, BoardInk.Row, Italic: true, Leading: LinePitch),
+                new(string.Join("\n", objectives), LeftX, LeftTop, LeftWidth, font, BoardInk.Row, Italic: true, Leading: pitch),
             };
+            for (int i = 0; i < planeLines.Count; i++)
+            {
+                lines.Add(new BoardLine(planeLines[i], LeftX, top + (i * pitch), LeftWidth, font, BoardInk.Row, Italic: true));
+            }
+
             // Fired stock one line per kind, the gang's planes summed, so the hold's own lines read back.
             var rounds = result.Planes.SelectMany(p => p.RoundsFired).Where(r => r.Value > 0)
                 .GroupBy(r => r.Key).OrderBy(g => g.Key.Calibre).ThenBy(g => g.Key.Kind)
@@ -97,16 +121,6 @@ public sealed class CareerDebriefPage : CareerPage
                 y += LinePitch;
             }
 
-            y += LinePitch / 2f;
-            foreach (var report in result.Planes)
-            {
-                foreach (string line in PlaneLines(report))
-                {
-                    lines.Add(new BoardLine(line, TitleX, y, RightWidth, RowFont, BoardInk.Row, Italic: true));
-                    y += LinePitch;
-                }
-            }
-
             lines.AddRange(CampaignScrapbookResults.Rows(_ending.PrimaryMet, (int)(_ending.Elapsed * 1000f), result.GunShots, result.GunHits,
                 _outcome.Paid, result.Planes.Sum(p => p.Kills), Layout));
             return lines;
@@ -122,6 +136,13 @@ public sealed class CareerDebriefPage : CareerPage
     private static string Money(int amount) => string.Create(CultureInfo.InvariantCulture, $"${amount:N0}");
 
     private static string Count(int n) => n.ToString(CultureInfo.InvariantCulture);
+
+    // The y under the objectives in a font and pitch, each objective counted at the rows it wraps to.
+    private static float PlanesTop(IReadOnlyList<string> objectives, float font, float pitch)
+    {
+        int chars = (int)(RowChars * RowFont / font);
+        return LeftTop + (objectives.Sum(o => (o.Length + chars - 1) / chars) * pitch) + (pitch / 2f);
+    }
 
     // The flier and what the crash did to them; the captain's skip is told on the left page.
     private static string InjuryLine(CrewInjury injury)

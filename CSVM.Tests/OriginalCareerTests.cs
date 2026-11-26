@@ -301,7 +301,7 @@ public class OriginalCareerTests
         Assert.True(captain.IsFit);
 
         // Each outcome's wording. The longest name and outcome stay within 40 characters, which the
-        // right page's 350 px at 14 pt holds on one line.
+        // left page's 320 px at 14 pt holds on one line.
         foreach (var (injury, text) in new[]
         {
             (new CrewInjury(captain, InjuryOutcome.Unhurt, 0, null), "    Captain: unhurt"),
@@ -317,6 +317,41 @@ public class OriginalCareerTests
             Assert.Contains(text, lines);
             Assert.All(lines.Where(l => l.StartsWith("    ", StringComparison.Ordinal)), l => Assert.True(l.Length <= 40, l));
         }
+    }
+
+    [Fact]
+    public void TheDebrief_SetsFourInjuredPlanesOnTheLeftPageAboveItsFoot()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        OriginalCareerScreen.FillSeats(state);
+        var fliers = state.Crew.Where(c => c.IsPilot).Prepend(state.Captain).Take(SortieOrder.MaxSeats).ToList();
+        var contract = state.Board.Offers[0];
+        career.Accept(contract.Id);
+        var result = new SortieResult { PrimaryMet = false };
+        for (int i = 0; i < SortieOrder.MaxSeats; i++)
+        {
+            result.Planes.Add(new PlaneReport { Plane = i, Pilot = fliers[i].Id, Crashed = true, Kills = 12, ZoneDamage = new[] { 40, 40, 20, 20 } });
+        }
+
+        var outcome = career.CompleteSortie(contract, result)!;
+
+        // Every flier badly hurt a skill down, with every objective line a sortie can earn: the most the page holds.
+        var worst = outcome with { Injuries = fliers.Select(f => new CrewInjury(f, InjuryOutcome.BadlyHurt, 28, PilotSkill.Airmanship)).ToList() };
+        var met = new[] { new MissionObjective(ObjectiveKind.DestroyWave, false), new MissionObjective(ObjectiveKind.DestroyWave, false, EnemyWave.Reserve) };
+        Assert.True(shell.Career!.ShowDebrief(new CareerDebriefReturn(contract, new SortieEnding(false, met, true, false, 60f, result), worst)));
+
+        // Sixteen plane lines on the left page, none past its paper or longer than a row holds unwrapped.
+        var lines = shell.Compose().Lines;
+        var names = state.Planes.Select(p => p.Build.Name + ": ").ToList();
+        var planeLines = lines.Where(l => l.Text.StartsWith("    ", StringComparison.Ordinal) || names.Any(n => l.Text.StartsWith(n, StringComparison.Ordinal))).ToList();
+        Assert.Equal(SortieOrder.MaxSeats * 4, planeLines.Count);
+        Assert.All(planeLines, l => Assert.True(l.X < 100f && l.Y + l.Size <= 533f && l.Text.Length * l.Size <= 42 * 14, l.Text));
+        var objectives = lines.Single(l => l.Text.StartsWith(contract.Job + " contract", StringComparison.Ordinal));
+        Assert.True(objectives.Y + (objectives.Text.Split('\n').Length * objectives.Leading) < planeLines.Min(l => l.Y));
+
+        // The right page keeps fee and bonus alone above the card.
+        Assert.All(lines.Where(l => l.X > 400f && l.Y < 283f), l => Assert.True(l.Text.StartsWith('$') || l.Text is "Contract fee" or "Secondary bonus", l.Text));
     }
 
     [Fact]
@@ -497,6 +532,26 @@ public class OriginalCareerTests
         Assert.Equal(state.Planes[0].Build.PaintColours, state.Planes[1].Build.PaintColours);
         Press(shell, OriginalShell.DialogOkKey);
         Assert.Equal(OriginalScreen.HangarPaint, shell.Screen);
+    }
+
+    [Fact]
+    public void Refit_APaintPickEndsThatPlanesShippedSkinsAndSaves()
+    {
+        var shell = Bridge(out var career, hangar: true);
+        var state = career.Current!;
+        state.Planes[0].ShippedSkins = true;
+        state.Planes[1].ShippedSkins = true;
+        Press(shell, OriginalCareerScreen.HangarKey);
+        Press(shell, OriginalCareerScreen.RefitRowPrefix + "0");
+
+        Press(shell, "PX_B_PAINT");
+        Press(shell, OriginalHangarScreen.PatternDropKey);
+        Press(shell, OriginalHangarScreen.PatternDropKey + ":1");
+
+        Assert.False(state.Planes[0].ShippedSkins);
+        Assert.True(state.Planes[1].ShippedSkins);
+        Assert.True(career.Open(state.Name));
+        Assert.Equal(new[] { false, true }, career.Current!.Planes.Select(p => p.ShippedSkins));
     }
 
     [Fact]

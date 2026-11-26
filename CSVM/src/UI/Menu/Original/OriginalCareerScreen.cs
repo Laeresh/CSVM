@@ -1145,7 +1145,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             return null;
         }
 
-        var captain = _sortie.State.Planes[order.Seats[0].Plane].Build;
+        var captain = _sortie.State.Planes[order.Seats[0].Plane].FlownBuild();
         var seat = new MenuSeatChoice(StockAirframes.Node(captain.Airframe), _captainPads(), order.Seats[0].Fit(), captain);
         return new CareerSortieExit(order.Contract, order.Wingmen, new[] { seat }, order);
     }
@@ -1173,10 +1173,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         layers.Lines.AddRange(board.Lines);
     }
 
-    // The debrief aid: a strike won with one secondary, the first plane hit in a gun and the second
-    // a wreck, the longest plane lines. Each plane is flown by the crew in seating order. It is applied to the first gang as a flown sortie's result is.
+    // The debrief aid: a strike won with one secondary by a gang grown to every seat. The first plane
+    // is hit in a gun and the rest are wrecks, the longest plane lines. Each plane is flown by the crew
+    // in seating order. It is applied to the gang as a flown sortie's result is.
     private void PoseDebrief(CareerState state)
     {
+        FillSeats(state);
         var contract = state.Accept((state.Board.Offers.FirstOrDefault(o => o.Job == JobType.Strike) ?? state.Board.Offers[0]).Id)!;
         var fliers = state.Crew.Where(c => c.IsPilot).Select(c => (int?)c.Id).Prepend(state.Captain.Id).ToList();
         var planes = state.Planes.Select((plane, i) => new PlaneReport
@@ -1187,8 +1189,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             Pilot = fliers.ElementAtOrDefault(i),
             ZoneDamage = i == 0 ? new[] { 6, 0, 4, 2 } : new[] { 0, 3, 0, 0 },
             PartsHit = i == 0 ? PlaneInstance.GunPart(0) : PlaneInstance.GunPart(0) | PlaneInstance.GunPart(1) | PlaneParts.Engine,
-            Crashed = i == 1,
-            Kills = 2 - i,
+            Crashed = i > 0,
+            Kills = Math.Max(0, 2 - i),
             // Two kinds and a rocket on the first plane, so the debrief shows its lines per kind.
             RoundsFired = plane.Build.Guns.Select(g => g.Calibre).OfType<int>().Take(1)
                 .SelectMany(c => i == 0 ? new[] { (new AmmoLine(c, AmmoKind.Slug), 240), (new AmmoLine(c, (AmmoKind)1), 80) }

@@ -983,6 +983,12 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     // which edits the plane in place outside the career's own operations.
     private void Pick(HangarList list, int row)
     {
+        // A paint pick ends a salvaged plane's shipped skins, so it flies the paint it was given.
+        if (_host.Screen == OriginalScreen.HangarPaint && _career?.Current is { } state)
+        {
+            state.Planes[_careerPlane].ShippedSkins = false;
+        }
+
         list.Select(row);
         _career?.Save();
     }

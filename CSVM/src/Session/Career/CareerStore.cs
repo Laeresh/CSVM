@@ -336,6 +336,13 @@ public sealed class CareerStore
         w.WriteNumber("damagedParts", (int)plane.DamagedParts);
         w.WriteNumber("sorties", plane.Sorties);
         w.WriteNumber("kills", plane.Kills);
+
+        // Optional, written only when set: a plane without it wears its build's paint.
+        if (plane.ShippedSkins)
+        {
+            w.WriteBoolean("shippedSkins", true);
+        }
+
         w.WriteEndObject();
     }
 
@@ -357,6 +364,7 @@ public sealed class CareerStore
             DamagedParts = (PlaneParts)p.GetProperty("damagedParts").GetInt32(),
             Sorties = p.GetProperty("sorties").GetInt32(),
             Kills = p.GetProperty("kills").GetInt32(),
+            ShippedSkins = p.TryGetProperty("shippedSkins", out var skins) && skins.GetBoolean(),
         };
         var damage = p.GetProperty("zoneDamage").EnumerateArray().Select(d => d.GetInt32()).ToArray();
         foreach (var zone in Enum.GetValues<ArmourZone>())

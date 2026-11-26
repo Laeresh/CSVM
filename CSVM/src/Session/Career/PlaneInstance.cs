@@ -66,6 +66,11 @@ public sealed class PlaneInstance
     /// <summary>Kills scored in this plane, kept as flavour.</summary>
     public int Kills { get; set; }
 
+    /// <summary>Whether the plane flies its airframe's shipped skins under no scheme, as a career enemy
+    /// does: a salvaged plane until it is painted (decision 20). The build keeps stock paint underneath
+    /// for the Paint tab; a paint pick or the gang paint clears this.</summary>
+    public bool ShippedSkins { get; set; }
+
     /// <summary>Whether any zone or part needs the machine shop.</summary>
     public bool NeedsRepair => DamagedParts != PlaneParts.None || TotalZoneDamage > 0;
 
@@ -93,6 +98,23 @@ public sealed class PlaneInstance
 
     /// <summary>The part flag of gun slot 0 to 3.</summary>
     public static PlaneParts GunPart(int slot) => (PlaneParts)(1 << slot);
+
+    /// <summary>The build the captain's seat launches: <see cref="Build"/> itself, or for
+    /// <see cref="ShippedSkins"/> a copy in the first pattern its airframe cannot wear, decals kept.
+    /// The player's painter paints nothing for such a pattern, which leaves the shipped skins.</summary>
+    public CustomPlaneDef FlownBuild()
+    {
+        if (!ShippedSkins)
+        {
+            return Build;
+        }
+
+        var copy = CustomPlaneStore.Deserialize(CustomPlaneStore.Serialize(Build))!;
+        copy.PaintPattern = Enumerable.Range(0, CustomPlaneDef.MaxPaintPattern + 1)
+            .FirstOrDefault(p => !HangarPaintTables.Default.Available(p, copy.Airframe));
+        copy.NoseDecal = copy.TailDecal = copy.WingDecal = CustomPlaneDef.KeepDecal;
+        return copy;
+    }
 
     /// <summary>The armour units a zone holds when whole: the build's presses times five.</summary>
     public int ZoneCapacity(ArmourZone zone) => HangarEconomy.ArmourUnitsPerStep * zone switch

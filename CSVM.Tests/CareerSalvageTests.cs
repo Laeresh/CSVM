@@ -98,26 +98,57 @@ public class CareerSalvageTests
         Assert.Equal(CustomPlaneDef.EngineNone, plane.Build.Engine);
         Assert.All(plane.Build.Guns, g => Assert.True(g.IsEmpty));
         Assert.Equal(0, plane.TotalZoneDamage);
-        Assert.Equal(CareerState.Salvaged(5, "x").PaintPattern, plane.Build.PaintPattern);
+        Assert.True(plane.ShippedSkins);
         Assert.Empty(state.Salvage);
         Assert.Equal(0, state.SalvagePicks);
         Assert.False(state.PickSalvage(0, sell: true));
     }
 
     [Fact]
-    public void ASalvagedPlane_WearsAPatternItsAirframeShipsNoSkinsFor()
+    public void ASalvagedPlane_FliesShippedSkinsOverStockPaint()
     {
-        if (HangarPaintTables.Default.Patterns.Count == 0)
-        {
-            return;
-        }
+        var state = Flown(Tunes(0), true, Down(bailed: true));
+        var plane = TakeAirframe(state);
 
-        for (int airframe = 0; airframe <= CustomPlaneDef.MaxAirframe; airframe++)
-        {
-            var def = CareerState.Salvaged(airframe, "x");
-            Assert.False(HangarPaintTables.Default.Available(def.PaintPattern, airframe));
-            Assert.Equal(CustomPlaneDef.KeepDecal, def.NoseDecal);
-        }
+        // Stock paint underneath for the Paint tab; every wingman seat flies the shipped skins.
+        Assert.Equal(CustomPlaneDef.StockPattern, plane.Build.PaintPattern);
+        Assert.True(CareerDirector.SeatOf(plane, state.Planes.Count - 1, null).ShippedSkins);
+        Assert.False(CareerDirector.SeatOf(state.Planes[0], 0, null).ShippedSkins);
+
+        // The captain's seat flies a copy in a pattern its airframe ships no skins for, decals kept.
+        var flown = plane.FlownBuild();
+        Assert.NotSame(plane.Build, flown);
+        Assert.Equal(CustomPlaneDef.StockPattern, plane.Build.PaintPattern);
+        Assert.False(HangarPaintTables.Default.Available(flown.PaintPattern, flown.Airframe));
+        Assert.Equal(CustomPlaneDef.KeepDecal, flown.NoseDecal);
+        Assert.Same(state.Planes[0].Build, state.Planes[0].FlownBuild());
+    }
+
+    [Fact]
+    public void ASalvagedPlane_ReloadsInItsShippedSkins()
+    {
+        var state = Flown(Tunes(0), true, Down(bailed: true));
+        TakeAirframe(state);
+        string text = CareerStore.Serialize(state);
+
+        var loaded = CareerStore.Deserialize(text)!;
+
+        Assert.Equal(new[] { false, false, true }, loaded.Planes.Select(p => p.ShippedSkins));
+        Assert.Equal(CustomPlaneDef.StockPattern, loaded.Planes[2].Build.PaintPattern);
+        Assert.Equal(text, CareerStore.Serialize(loaded));
+        Assert.Equal(1, text.Split("\"shippedSkins\"").Length - 1);
+    }
+
+    [Fact]
+    public void TheGangPaint_EndsEveryPlanesShippedSkins()
+    {
+        var state = Flown(Tunes(0), true, Down(bailed: true));
+        var plane = TakeAirframe(state);
+
+        Assert.True(state.PaintGang(0));
+
+        Assert.False(plane.ShippedSkins);
+        Assert.All(state.Planes, p => Assert.False(p.ShippedSkins));
     }
 
     [Fact]
@@ -143,10 +174,11 @@ public class CareerSalvageTests
     private static EnemyDown Down(bool bailed) =>
         new(5, new[] { new GunChoice(2, true), new GunChoice(1, false), default, default }, 1, FourRockets, OverLand: true, Bailed: bailed, ByGang: true);
 
-    // A two-plane gang that flew its first offer with these downs, won or not.
+    // A two-plane gang in stock paint that flew its first offer with these downs, won or not.
     private static CareerState Flown(CareerTunes tunes, bool won, params EnemyDown[] downs)
     {
-        var starters = new[] { 0, 1 }.Select(i => new CustomPlaneDef { Name = "Plane " + i, Airframe = 5, Engine = 1, ArmourNose = 2 });
+        var starters = new[] { 0, 1 }.Select(i =>
+            new CustomPlaneDef { Name = "Plane " + i, Airframe = 5, Engine = 1, ArmourNose = 2, PaintPattern = CustomPlaneDef.StockPattern });
         var state = CareerState.New("Salvage Gang", Seed, starters, tunes);
         state.Accept(state.Board.Offers[0].Id);
         state.CompleteSortie(new SortieResult { PrimaryMet = won, EnemyDowns = downs.ToList() });
@@ -162,4 +194,11 @@ public class CareerSalvageTests
     }
 
     private static int Index(CareerState state, SalvageItem item) => state.Salvage.ToList().IndexOf(item);
+
+    // Takes the pool's airframe into the gang and returns the plane it became.
+    private static PlaneInstance TakeAirframe(CareerState state)
+    {
+        Assert.True(state.PickSalvage(Index(state, state.Salvage.Single(s => s.Kind == SalvageKind.Airframe)), sell: false));
+        return state.Planes[^1];
+    }
 }

@@ -152,18 +152,6 @@ public sealed class CareerState
         return def;
     }
 
-    /// <summary>A salvaged plane of <paramref name="airframe"/>: bare as <see cref="Bare"/> makes it, in
-    /// the enemy's paint (decision 20). A career enemy flies its airframe's shipped skins under no
-    /// scheme. A pattern the airframe cannot wear ships no skins for it and paints nothing. The first
-    /// such pattern, decals kept, is that look in hangar paint.</summary>
-    public static CustomPlaneDef Salvaged(int airframe, string name)
-    {
-        var def = Bare(airframe, name);
-        def.PaintPattern = Enumerable.Range(0, CustomPlaneDef.MaxPaintPattern + 1)
-            .FirstOrDefault(p => !HangarPaintTables.Default.Available(p, airframe));
-        return def;
-    }
-
     /// <summary>Passes <paramref name="days"/> days. Each day refreshes the board, brings each hurt
     /// member a day nearer fit and works the mechanic's queue. Each payday charges wages, upkeep and
     /// the debt, then restocks the shelf and the recruit pool.</summary>
@@ -668,11 +656,18 @@ public sealed class CareerState
     /// <summary>Copies plane <paramref name="index"/>'s paint scheme (pattern, colours and shades) onto
     /// every other plane of the gang (decision 13). Decals stay each plane's own; a plane whose airframe
     /// cannot wear the pattern keeps its own and takes the colours. No gang livery is kept, so a plane
-    /// that joins later arrives in its own paint. False when the gang has no other plane.</summary>
+    /// that joins later arrives in its own paint. Every plane, the source too, leaves its shipped skins
+    /// for that paint. False when the gang has no other plane.</summary>
     public bool PaintGang(int index)
     {
         var from = _planes[index].Build;
         var others = _planes.Select(p => p.Build).Where(b => !ReferenceEquals(b, from)).ToList();
+        if (others.Count == 0)
+        {
+            return false;
+        }
+
+        _planes.ForEach(p => p.ShippedSkins = false);
         foreach (var to in others)
         {
             if (HangarPaintTables.Default.Available(from.PaintPattern, to.Airframe))
@@ -684,18 +679,17 @@ public sealed class CareerState
             from.PaintShades.CopyTo(to.PaintShades, 0);
         }
 
-        return others.Count > 0;
+        return true;
     }
 
     /// <summary>What the port pays at once for salvage <paramref name="item"/>: the sell rate on each of its count.</summary>
     public int SalvageSalePrice(SalvageItem item) => item.Count * SellPrice(item.UnitPrice(Tunes));
 
-    /// <summary>
-    /// Spends one pick on salvage item <paramref name="index"/> (decision 19): into the hold, or sold at
-    /// once when <paramref name="sell"/>. A picked airframe joins the planes as <see cref="Salvaged"/>,
-    /// named <paramref name="type"/> and the lowest free number. The last pick, or the pool's last item,
-    /// ends the salvage and the employer takes what is left. Refused with no pick left or no such item.
-    /// </summary>
+    /// <summary>Spends one pick on salvage item <paramref name="index"/> (decision 19): into the hold, or
+    /// sold at once when <paramref name="sell"/>. A picked airframe joins bare, named <paramref name="type"/>
+    /// and the lowest free number, in the enemy's shipped skins (<see cref="PlaneInstance.ShippedSkins"/>).
+    /// The last pick, or the pool's last item, ends the salvage and the employer takes what is left.
+    /// Refused with no pick left or no such item.</summary>
     public bool PickSalvage(int index, bool sell, string type = "Plane")
     {
         if (SalvagePicks <= 0 || index < 0 || index >= _salvage.Count)
@@ -722,7 +716,7 @@ public sealed class CareerState
         }
         else
         {
-            _planes.Add(new PlaneInstance(Salvaged(item.Airframe, FreeName(type))));
+            _planes.Add(new PlaneInstance(Bare(item.Airframe, FreeName(type))) { ShippedSkins = true });
         }
 
         _salvage.RemoveAt(index);

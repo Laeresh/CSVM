@@ -132,15 +132,15 @@ public readonly record struct ZepStageSpec(string Chapter, string Mission, strin
 public readonly record struct CareerSortieSpec(int Job, int Threat, ulong Seed, int Wingmen,
     IReadOnlyList<CareerSeatSpec>? Seats = null);
 
-/// <summary>One gang plane a career sortie seats, as the flight check hands it over. <c>Plane</c> is
-/// its index in the career's plane list, <c>Build</c> its hangar record, <c>Pilot</c> its flier (null
-/// where none was named). <c>ZoneDamage</c> holds the armour units each zone has lost, in
-/// <c>Session.Career.ArmourZone</c> order (nose, tail, left wing, right wing). <c>DamagedParts</c>
-/// holds <c>Session.Career.PlaneParts</c> bits. <c>Fit</c> is the ammunition and ordnance loaded from
-/// the hold, null for the build's own slug and stock rockets. Seat 0 is the captain's; the rest fly as
-/// AI wingmen, and <c>CareerDirector.SeatOf</c> builds one from a plane instance.</summary>
+/// <summary>One gang plane a career sortie seats, as <c>CareerDirector.SeatOf</c> builds it from a plane
+/// instance; seat 0 is the captain's, the rest AI wingmen. <c>Plane</c> is its index in the career's plane
+/// list, <c>Build</c> its hangar record, <c>Pilot</c> its flier (null where none was named).
+/// <c>ZoneDamage</c> holds the armour units each zone has lost, in <c>Session.Career.ArmourZone</c>
+/// order, and <c>DamagedParts</c> <c>Session.Career.PlaneParts</c> bits. <c>Fit</c> is the ammunition
+/// and ordnance loaded from the hold, null for the build's own slug and stock rockets.
+/// <c>ShippedSkins</c> flies the airframe's shipped skins in place of the build's paint.</summary>
 public sealed record CareerSeatSpec(int Plane, CustomPlaneDef Build, IReadOnlyList<int> ZoneDamage,
-    int DamagedParts, LoadoutChoice? Fit, CareerPilotSpec? Pilot = null);
+    int DamagedParts, LoadoutChoice? Fit, CareerPilotSpec? Pilot = null, bool ShippedSkins = false);
 
 /// <summary>The crew member flying a career seat, as plain values. <c>Id</c> is their career crew id.
 /// <c>Skills</c> holds Gunnery, Airmanship, Nerve and Teamwork in <c>Session.Career.PilotSkill</c>
