@@ -18,11 +18,15 @@ public sealed class DesertTerrain
     public const float MesaRise = 150f;
 
     /// <summary>How deep an arroyo cuts below the basin floor, metres.</summary>
-    public const float ArroyoDepth = 12f;
+    public const float ArroyoDepth = 25f;
+
+    /// <summary>The basin floor's relief either side of <see cref="BasinHeight"/>, metres.</summary>
+    public const float BasinRelief = 30f;
 
     private const float MesaWavelength = 2200f;
     private const float ArroyoWavelength = 1800f;
-    private const float BasinWavelength = 3000f;
+    private const float ArroyoWidth = 0.12f;
+    private const float BasinWavelength = 2500f;
 
     // The mesa mask's threshold band: below the low edge is basin, above the high edge is mesa
     // top. A narrow band is what makes the sides steep.
@@ -36,6 +40,7 @@ public sealed class DesertTerrain
     private const float ErosionRate = 0.25f;
 
     private readonly float[] _h;
+    private readonly float[] _wash;
 
     private DesertTerrain(int seed, float halfExtent, float spacing)
     {
@@ -44,6 +49,7 @@ public sealed class DesertTerrain
         Spacing = spacing;
         Samples = (int)MathF.Round(halfExtent * 2f / spacing) + 1;
         _h = new float[Samples * Samples];
+        _wash = new float[Samples * Samples];
     }
 
     public int Seed { get; }
@@ -68,7 +74,7 @@ public sealed class DesertTerrain
             {
                 float x = (i * spacing) - halfExtent;
                 float z = (j * spacing) - halfExtent;
-                t._h[(j * t.Samples) + i] = t.Shape(x, z);
+                t._h[(j * t.Samples) + i] = t.Shape(x, z, out t._wash[(j * t.Samples) + i]);
             }
         }
         t.Erode();
@@ -82,6 +88,15 @@ public sealed class DesertTerrain
         i = Math.Clamp(i, 0, Samples - 1);
         j = Math.Clamp(j, 0, Samples - 1);
         return _h[(j * Samples) + i];
+    }
+
+    /// <summary>How far into an arroyo the sample at (<paramref name="i"/>, <paramref name="j"/>)
+    /// lies: 0 off any wash, 1 on its bed. Clamped to the grid's edge.</summary>
+    public float WashAt(int i, int j)
+    {
+        i = Math.Clamp(i, 0, Samples - 1);
+        j = Math.Clamp(j, 0, Samples - 1);
+        return _wash[(j * Samples) + i];
     }
 
     /// <summary>The ground's height at world (<paramref name="x"/>, <paramref name="z"/>), bilinear
@@ -114,9 +129,10 @@ public sealed class DesertTerrain
 
     private static float SmoothStep(float lo, float hi, float x) => Fade(Math.Clamp((x - lo) / (hi - lo), 0f, 1f));
 
-    private float Shape(float x, float z)
+    private float Shape(float x, float z, out float wash)
     {
-        float basin = Fbm(x / BasinWavelength, z / BasinWavelength, 0, 3) * 18f;
+        // Fbm sits near 0.5 with a spread of about a quarter, so this spans about the relief.
+        float basin = (Fbm(x / BasinWavelength, z / BasinWavelength, 0, 5) - 0.5f) * 4f * BasinRelief;
 
         // Mesa: a smooth mask thresholded into plateaus, with a second tier on the tallest.
         float m = Fbm(x / MesaWavelength, z / MesaWavelength, 1, 4);
@@ -127,10 +143,10 @@ public sealed class DesertTerrain
 
         // Arroyos: where a ridged channel's noise crosses zero, only out on the basin floor.
         float r = MathF.Abs((Fbm(x / ArroyoWavelength, z / ArroyoWavelength, 3, 3) * 2f) - 1f);
-        float channel = 1f - SmoothStep(0f, 0.06f, r);
-        float arroyo = channel * (1f - mesa) * ArroyoDepth;
+        float channel = 1f - SmoothStep(0f, ArroyoWidth, r);
+        wash = channel * (1f - mesa);
 
-        return BasinHeight + basin + plateau - arroyo;
+        return BasinHeight + basin + plateau - (wash * ArroyoDepth);
     }
 
     private void Erode()

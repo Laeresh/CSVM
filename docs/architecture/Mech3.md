@@ -1104,16 +1104,17 @@ The generated desert-mesa heightfield, a prototype of the career's generated wor
 of heights (16 km at 25 m by default) from a seed, with basins near the original worlds' terrain
 band, two-tier mesas with steep sides and arroyos on the basin floor, then a few thermal erosion
 passes. Hash noise and integer mixing only, so a seed rebuilds the same ground on any machine and
-nothing is saved. `HeightAt` samples it bilinearly and `SlopeAt` gives rise over run per sample.
+nothing is saved. `HeightAt` samples it bilinearly, `SlopeAt` gives rise over run per sample and
+`WashAt` how far a sample lies into an arroyo (0 off it, 1 on its bed).
 
 ## src/Mech3/GeneratedWorld.cs
 The `--stage=generated:desert,<seed>` prototype. `Apply` rewrites a private decode of C2's gamez
 (`ChapterData.FreshGamez`) before `WorldSession.Build`: partition entries with geometry leave
 `world1`'s grid, mesh-less markers stay, and 16 x 16 chunks of 1024 m meshed at 64 m from a
 `DesertTerrain` take the grid over a 16 km area. Chunks carry C2's own `terpat04` (basin),
-`terpat01` (mesa tops, washes) and `cliff01` (slope over 0.7) materials, UVs offset off the vertex
-grid so clutter's integer stamps land inside triangles, normals and a corner shade baked from a
-fixed sun. Sky, colliders, clutter, Rich vegetation and the map edge read them as chapter ground.
+`terpat01` (mesa tops, washes) and `cliff01` (slope over 0.7), each quad fringed by its neighbour's
+`terpat01_trans2` or `cliff01_trans1` overlay pass as C2 fringes its own, UVs offset off the vertex
+grid so clutter stamps land inside triangles, and a corner shade baked from a fixed sun.
 `GeneratedWorldTests` pins the swap on a hand-built world.
 
 ## src/Mech3/AirframeRegistry.cs

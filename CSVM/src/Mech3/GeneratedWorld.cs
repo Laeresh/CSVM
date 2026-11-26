@@ -40,7 +40,7 @@ public static class GeneratedWorld
     private const float CliffMetresPerRepeat = 190f;
     private const float CliffSlope = 0.7f;
     private const float MesaTopRise = 60f;
-    private const float WashDepth = 4f;
+    private const float WashScrub = 0.4f;
     private const float ShadeFloor = 0.25f;
 
     // Clutter stamps at integer UV points under a strict edge test. Offset from the vertex grid,
@@ -49,6 +49,15 @@ public static class GeneratedWorld
 
     // A fixed afternoon sun for the baked corner shade, which the original bakes per tile.
     private static readonly Vector3 SunDir = new Vector3(-0.5f, 0.75f, 0.45f).Normalized();
+
+    private static readonly (int Dx, int Dz)[] Sides = { (1, 0), (-1, 0), (0, 1), (0, -1) };
+
+    internal enum Ground
+    {
+        Sand,
+        Scrub,
+        Rock,
+    }
 
     /// <summary>Reads a <c>desert,&lt;seed&gt;</c> stage spec (the part after <c>generated:</c>).
     /// Null when the biome is not the desert or the seed is not an integer.</summary>
@@ -79,12 +88,15 @@ public static class GeneratedWorld
         }
 
         long start = System.Diagnostics.Stopwatch.GetTimestamp();
-        int sand = MostUsedMaterial(gamez, "terpat04");
-        int scrub = MostUsedMaterial(gamez, "terpat01");
-        int cliff = MostUsedMaterial(gamez, "cliff01");
-        if (sand < 0 || scrub < 0 || cliff < 0)
+        var palette = new Palette(
+            MostUsedMaterial(gamez, "terpat04"),
+            MostUsedMaterial(gamez, "terpat01"),
+            MostUsedMaterial(gamez, "cliff01"),
+            MostUsedMaterial(gamez, "terpat01_trans2"),
+            MostUsedMaterial(gamez, "cliff01_trans1"));
+        if (palette.Sand < 0 || palette.Scrub < 0 || palette.Rock < 0)
         {
-            Log.Error("world", $"generated world: {Chapter} lacks a ground material (terpat04={sand} terpat01={scrub} cliff01={cliff}), building it unchanged");
+            Log.Error("world", $"generated world: {Chapter} lacks a ground material ({palette}), building it unchanged");
             return gamez;
         }
 
@@ -99,7 +111,7 @@ public static class GeneratedWorld
         {
             for (int col = 0; col < ChunksPerSide; col++)
             {
-                var mesh = BuildChunk(terrain, col, row, sand, scrub, cliff);
+                var mesh = BuildChunk(terrain, col, row, palette);
                 gamez.Meshes.Add(mesh);
                 var node = new GameZNode
                 {
@@ -168,14 +180,34 @@ public static class GeneratedWorld
         return gamez;
     }
 
-    /// <summary>The material a quad is painted with. Rock where it is steep, scrub on the mesa
-    /// tops and in the washes, sand on the basin floor.</summary>
-    internal static int PickMaterial(float slope, float height, int sand, int scrub, int cliff) =>
-        slope > CliffSlope ? cliff
-        : height > DesertTerrain.BasinHeight + MesaTopRise || height < DesertTerrain.BasinHeight - WashDepth ? scrub
-        : sand;
+    /// <summary>The ground a quad is painted with. Rock where it is steep, scrub on the mesa tops
+    /// and in the washes, sand on the basin floor.</summary>
+    internal static Ground PickGround(float slope, float height, float wash) =>
+        slope > CliffSlope ? Ground.Rock
+        : height > DesertTerrain.BasinHeight + MesaTopRise || wash > WashScrub ? Ground.Scrub
+        : Ground.Sand;
 
-    private static GameZMesh BuildChunk(DesertTerrain t, int col, int row, int sand, int scrub, int cliff)
+    // The ground of mesh quad (qx, qz), counted from the grid's low x, low z corner. Read off the
+    // heightfield, so a quad in the next chunk answers the same.
+    private static Ground GroundOf(DesertTerrain t, int qx, int qz)
+    {
+        int stride = (int)(MeshMetres / HeightSpacing);
+        int i = qx * stride, j = qz * stride;
+        float a = t.At(i, j), b = t.At(i + stride, j), c = t.At(i, j + stride), d = t.At(i + stride, j + stride);
+        float lo = MathF.Min(MathF.Min(a, b), MathF.Min(c, d));
+        float hi = MathF.Max(MathF.Max(a, b), MathF.Max(c, d));
+        float wash = (t.WashAt(i, j) + t.WashAt(i + stride, j) + t.WashAt(i, j + stride) + t.WashAt(i + stride, j + stride)) / 4f;
+        return PickGround((hi - lo) / MeshMetres, (a + b + c + d) / 4f, wash);
+    }
+
+    // The overlay a quad of `ground` takes toward a `next` neighbour, as C2 draws its edges. Scrub
+    // fringes sand, rock fringes either; -1 for none.
+    private static int EdgeMaterial(Ground ground, Ground next, Palette p) =>
+        next == Ground.Rock && ground != Ground.Rock ? p.RockEdge
+        : next == Ground.Scrub && ground == Ground.Sand ? p.ScrubEdge
+        : -1;
+
+    private static GameZMesh BuildChunk(DesertTerrain t, int col, int row, Palette palette)
     {
         int quads = (int)(ChunkMetres / MeshMetres);
         int stride = (int)(MeshMetres / HeightSpacing);
@@ -205,15 +237,10 @@ public static class GeneratedWorld
             {
                 // Corners (x0,z0), (x0,z1), (x1,z1), (x1,z0): the winding C2's own ground faces up by.
                 int[] corners = { (b * side) + a, ((b + 1) * side) + a, ((b + 1) * side) + a + 1, (b * side) + a + 1 };
-                float lo = float.MaxValue, hi = float.MinValue, sum = 0f;
-                foreach (int c in corners)
-                {
-                    float y = mesh.Vertices[c].Y;
-                    lo = MathF.Min(lo, y);
-                    hi = MathF.Max(hi, y);
-                    sum += y;
-                }
-                int material = PickMaterial((hi - lo) / MeshMetres, sum / 4f, sand, scrub, cliff);
+                int qx = (i0 / stride) + a, qz = (j0 / stride) + b;
+                var ground = GroundOf(t, qx, qz);
+                int material = ground switch { Ground.Rock => palette.Rock, Ground.Scrub => palette.Scrub, _ => palette.Sand };
+                bool rock = ground == Ground.Rock;
                 var poly = new GameZPolygon
                 {
                     MaterialIndex = material,
@@ -229,18 +256,53 @@ public static class GeneratedWorld
                 {
                     var v = mesh.Vertices[c];
                     poly.VertexIndices.Add(c);
-                    poly.UvCoords.Add(material == cliff
+                    poly.UvCoords.Add(rock
                         ? new Vector2(((v.X * along.X) + (v.Z * along.Y)) / MetresPerRepeat, v.Y / CliffMetresPerRepeat)
                         : new Vector2((v.X / MetresPerRepeat) + UvOffset.X, (v.Z / MetresPerRepeat) + UvOffset.Y));
                     float shade = Math.Clamp(mesh.Normals[c].Dot(SunDir) / SunDir.Y, 0f, 1f);
                     float g = ShadeFloor + ((1f - ShadeFloor) * shade);
                     poly.VertexColors.Add(new Color(g, g, g));
                 }
+                AddEdges(poly, mesh, corners, t, qx, qz, ground, palette);
                 mesh.Polygons.Add(poly);
             }
         }
 
         return mesh;
+    }
+
+    // One overlay pass per side whose neighbour fringes into this quad. `toward` runs 0..1 across
+    // the quad to that side; the fringe fades along it.
+    private static void AddEdges(GameZPolygon poly, GameZMesh mesh, int[] corners, DesertTerrain t,
+        int qx, int qz, Ground ground, Palette palette)
+    {
+        int last = (ChunksPerSide * (int)(ChunkMetres / MeshMetres)) - 1;
+        var x0z0 = mesh.Vertices[corners[0]];
+        foreach (var (dx, dz) in Sides)
+        {
+            int nx = qx + dx, nz = qz + dz;
+            if (nx < 0 || nz < 0 || nx > last || nz > last)
+            {
+                continue;
+            }
+            var next = GroundOf(t, nx, nz);
+            int edge = EdgeMaterial(ground, next, palette);
+            if (edge < 0)
+            {
+                continue;
+            }
+            var uv = new List<Vector2>(4);
+            foreach (int c in corners)
+            {
+                var v = mesh.Vertices[c];
+                float fx = (v.X - x0z0.X) / MeshMetres, fz = (v.Z - x0z0.Z) / MeshMetres;
+                float toward = dx > 0 ? fx : dx < 0 ? 1f - fx : dz > 0 ? fz : 1f - fz;
+                float run = (dx != 0 ? v.Z : v.X) / MetresPerRepeat;
+                // The scrub fringe is opaque along its bottom row (v = 1), the rock's along its left (u = 0).
+                uv.Add(next == Ground.Rock ? new Vector2(1f - toward, run) : new Vector2(run, toward));
+            }
+            (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = edge, UvCoords = uv });
+        }
     }
 
     private static bool HasGeometry(GameZ gamez, int idx)
@@ -275,14 +337,22 @@ public static class GeneratedWorld
         {
             foreach (var p in mesh.Polygons)
             {
-                if (p.MaterialIndex >= 0 && p.MaterialIndex < gamez.Materials.Count
-                    && gamez.Materials[p.MaterialIndex].TextureName is { } name
-                    && name.StartsWith(texture + ".", StringComparison.OrdinalIgnoreCase))
+                Count(p.MaterialIndex);
+                foreach (var pass in p.OverlayPasses ?? new List<GameZPolygonPass>())
                 {
-                    counts[p.MaterialIndex] = counts.GetValueOrDefault(p.MaterialIndex) + 1;
+                    Count(pass.MaterialIndex);
                 }
             }
         }
+        void Count(int m)
+        {
+            if (m >= 0 && m < gamez.Materials.Count && gamez.Materials[m].TextureName is { } name
+                && name.StartsWith(texture + ".", StringComparison.OrdinalIgnoreCase))
+            {
+                counts[m] = counts.GetValueOrDefault(m) + 1;
+            }
+        }
+
         int best = -1, most = 0;
         foreach (var (m, c) in counts)
         {
@@ -294,4 +364,7 @@ public static class GeneratedWorld
         }
         return best;
     }
+
+    // C2's materials the desert paints with; an edge of -1 is a fringe the chapter lacks, left out.
+    private readonly record struct Palette(int Sand, int Scrub, int Rock, int ScrubEdge, int RockEdge);
 }
