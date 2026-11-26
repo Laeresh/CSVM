@@ -1099,6 +1099,13 @@ team match `SpawnTable`, that ring plus four team blocks at the teams' bases. `B
 stands `ArenaNodes`, two bases' `ctf_n`, `cs_flag_n`, `cs_flg_lightn` and `rearm_node_n`, which
 `ArenaNode` finds by name; `ArenaTargets` lists the flag markers. All of it is built in code.
 
+## src/Mech3/DesertTerrain.cs
+The generated desert-mesa heightfield, a prototype of the career's generated worlds: a square grid
+of heights (16 km at 25 m by default) from a seed, with basins near the original worlds' terrain
+band, two-tier mesas with steep sides and arroyos on the basin floor, then a few thermal erosion
+passes. Hash noise and integer mixing only, so a seed rebuilds the same ground on any machine and
+nothing is saved. `HeightAt` samples it bilinearly and `SlopeAt` gives rise over run per sample.
+
 ## src/Mech3/AirframeRegistry.cs
 The one list of player airframes: the eleven stock ones in airframe-id order (`Stock`, with the
 display names that key `camparam.json`), then the mod airframes registered at run time (`All`),
