@@ -366,11 +366,12 @@ public sealed class TurretController
     /// <summary>Builds the chapter's world emplacements: every standalone <c>ai.zrd</c> entry's
     /// <c>NODES</c> patterns resolved against the built world (docs/formats/turrets.md "Field table";
     /// <paramref name="findNodes"/> is <c>AnimRuntime.FindNodes</c>). One entry instantiates as many
-    /// turrets as there are matching nodes. A matched node whose <c>PARTS</c> do not resolve is
-    /// skipped with a warning. <paramref name="voices"/> left null leaves every gun silent.</summary>
+    /// turrets as there are matching nodes; one whose <c>PARTS</c> do not resolve is skipped with a
+    /// warning. Null <paramref name="voices"/> leaves every gun silent. A set <paramref name="under"/>
+    /// builds only its subtree's sites, for one added after the session started.</summary>
     public static TurretController[] BuildEmplacements(TurretDefs defs, WeaponDefs weapons,
         Func<string, Node3D?, IReadOnlyList<Node3D>> findNodes, ProjectilePool pool,
-        Node3D? worldRoot = null, GunVoiceHome? voices = null)
+        Node3D? worldRoot = null, GunVoiceHome? voices = null, Node3D? under = null)
     {
         var built = new List<TurretController>();
         foreach (var def in defs.All)
@@ -404,6 +405,11 @@ public sealed class TurretController
                 }
                 foreach (var site in matches)
                 {
+                    if (under != null && site != under && !under.IsAncestorOf(site))
+                    {
+                        continue;
+                    }
+
                     var rig = CollectNamedNodes(site);
                     string label = $"{def.Title}@{site.Name}";
                     Node3D? yaw = null;

@@ -1,0 +1,1256 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using CSVM.Bindings;
+using CSVM.Flight.Ai;
+using CSVM.Flight.Airframe;
+using CSVM.Flight.Hangar;
+using CSVM.Flight.Hud;
+using CSVM.Flight.Weapons;
+using CSVM.Launch;
+using CSVM.Mech3;
+using CSVM.Session.Career;
+using CSVM.Session.InstantAction;
+using CSVM.Session.World;
+using CSVM.Spec;
+using CSVM.Tooling;
+using CSVM.UI.Campaign;
+using CSVM.UI.Menu;
+using CSVM.Utils;
+using Godot;
+
+namespace CSVM.Testing;
+
+/// <summary>Suites for the career's sortie seam: what a generated strike stands in an original
+/// world.</summary>
+internal static class CareerSuites
+{
+    // A threat 3 strike that keeps its three targets, two of four flak and one reserve on Hawaii.
+    // Most C3 strike seeds lose targets to the sea. The patrol is threat 3 with one reserve aircraft.
+    private const ulong StrikeSeed = 70;
+    private const ulong PatrolSeed = 3;
+
+    // A threat 4 C3 patrol whose first wave starts beyond the mooring's radius; the patrol seed lies within it.
+    private const ulong FarSeed = 10;
+
+    // How many strike seeds the land suite stands in the built world.
+    private const ulong StrikeSurvey = 50;
+
+    // The contract seed each world's sortie in career-worlds flies.
+    private const ulong WorldSeed = 1;
+
+    // The top of ContractBoard's threat roll; MissionGenerator then buys only Veteran and Ace planes.
+    private const int MaxThreat = 5;
+
+    // The worst-case flight's length in fixed steps: a smoke check, not a frame-budget measurement (decision 23).
+    private const int SmokeSteps = 600;
+
+    // Long enough for a chase begun 2.6 km off to pass the 1200 m return range and close to guns.
+    private const float ChaseSeconds = 30f;
+
+    // The wingman's budget to destroy an ordered dump 3 km off, about two passes. Measured 77 s; the
+    // return-range revert and the approach spending the 20 s dwell made it 111 s.
+    private const float StrikeSeconds = 90f;
+
+    // The Pandora's manual hookup row, its approach node in every world's landings.zrd.
+    private const string ManualApproach = "pz_manual_land";
+
+    // The row authors 50 to 220 mph (22 to 98 m/s); this flies inside it.
+    private const float ApproachSpeed = 50f;
+
+    // The budget for the hookup film to raise its mission-complete code and the fade to run out, not a measured length.
+    private const float HookupSeconds = 60f;
+
+    // Rounds the strike's captain draws from one gun before the sortie ends.
+    private const int FiredBurst = 25;
+
+    // The world these suites' seeds were chosen on, where a --career-seed= sortie flies.
+    private const string Hawaii = "C3";
+
+    // Every world a port flies, in the install's order.
+    private static readonly string[] Worlds = { "C1", "C1B", "C1C", "C2", "C2B", "C3", "C4", "C5" };
+
+    // Far from either original, on open ground or sea, which this suite does not care about.
+    private static readonly Vector3 CopyAt = new(6000f, 200f, 6000f);
+
+    // Three wingman pilots, none on the flat rating 5 and one a Gunslinger, so each spawn's stats are its own.
+    private static readonly CareerPilotSpec[] WorstCasePilots =
+    {
+        new(901, new[] { 9, 9, 9, 9 }, 0),
+        new(902, new[] { 7, 3, 8, 2 }, (int)PilotTraits.Gunslinger),
+        new(903, new[] { 2, 8, 4, 6 }, 0),
+    };
+
+    [Suite("career-target-copy",
+        "a strike target copied from a placed Hawaii model (camp building unit31, AA gun aagun01) gets a damage pool "
+        + "of its own at the def's health, dies through its own death sequence to its destroyed pose, and leaves the "
+        + "original standing at full health; the copied gun is adopted as an emplacement of its own, alive until the copy dies")]
+    internal static void CareerTargetCopy(TestContext ctx)
+    {
+        // The mission-override form, which is never cached: this suite adds nodes to the world.
+        ctx.RequireZrdrEntry(ctx.Zrdr, "ai.json");
+        ctx.WithWorld(Hawaii, collision: true, "M01", world => CopyAndKillModels(ctx, world));
+    }
+
+    [Suite("career-land-sites",
+        "CSVM/data/career_land_sites.json lists exactly the C3 ground candidates the built world's ground probe finds on land, "
+        + "so a generated strike, chosen before any world is built, never aims at the sea, and 50 threat 3 strikes drawn over land "
+        + "keep every target through the placer's slope and clearance rules; on a mismatch C3's measured list is written to the scratch folder "
+        + "(the release tier's career-worlds measures every world)")]
+    internal static void CareerLandSitesMatchTheWorld(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        var catalogue = CareerDirector.HarvestSites(Hawaii, ctx.Zrdr, ctx.ChapterZrdr(Hawaii), ctx.Data.LoadMissionZrdr);
+        ctx.WithWorld(Hawaii, collision: true, world =>
+        {
+            var land = MeasureLand(ctx, world, catalogue);
+            var committed = CareerLandSites.Load(System.IO.Path.Combine(ctx.RepoRoot, "CSVM", "data", "career_land_sites.json"));
+            if (!committed.Knows(Hawaii) || !committed.OnLand(Hawaii, catalogue).GroundCandidates.SequenceEqual(land))
+            {
+                System.IO.Directory.CreateDirectory(ctx.ScratchDir);
+                string fresh = System.IO.Path.Combine(ctx.ScratchDir, "career_land_sites.json");
+                System.IO.File.WriteAllText(fresh, CareerLandSites.Write(new Dictionary<string, IEnumerable<GroundCandidate>> { [Hawaii] = land }));
+                ctx.Check(false, $"the committed {Hawaii} land sites differ from the world; its measured list is at {fresh}");
+            }
+        });
+    }
+
+    [Suite("career-sortie",
+        "a career session builds the generated sortie on C3/IA1: a strike (seed 70) launched the menu's way from a scratch career's "
+        + "flight check order, and a patrol (seed 3) from --career-seed=: "
+        + "the captain at the spec's start and heading, every seat in its gang plane with its starting wear on the armour, "
+        + "every specced enemy spawned with the reserve inert until its trigger, strike targets copied into the world with their "
+        + "flak adopted, awake and on the enemy team; the strike's every enemy and target downed ends it with the primary met and "
+        + "a result carrying the captain's rounds fired and kill, which the career applies and saves once, crediting each seated "
+        + "flier the sortie and keeping who flew which plane; the win's 3 s fly-out keeps the stick, a crash in it changes nothing "
+        + "settled, and its last half second fades to black; the patrol's first wave down releases the reserve before its timer, "
+        + "the captain then down ends it paying that primary with the captain crashed, and a pause-menu quit ends it unmet while Restart "
+        + "stays offered; a carried damaged gun and engine leave guns that cannot fire and an engine with a lower top speed, "
+        + "one wing breached mid-sortie silences only that wing's muzzles so a pair fires on from its other side, and every "
+        + "zone breached leaves no gun able to fire, on gang planes only")]
+    internal static void CareerSortie(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlyMenuStrike(ctx);
+        FlySortie(ctx, PatrolSeed, CaptainDown);
+        FlySortie(ctx, PatrolSeed, BreakAndQuit, CarryDamagedGunAndEngine);
+    }
+
+    [Suite("career-orders",
+        "the captain's four flight orders on a --career-seed= patrol's AI wingman, issued programmatically: the wingman starts "
+        + "on Cover me, an order shows on the captain's d-pad with no HUD line and takes hold only after the pilot's Teamwork delay; Engage at will frees "
+        + "the escort to chase, Use rockets shortens the rocket wait, Attack my target puts the captain's target on the gunner, "
+        + "Cover me holds the Teamwork leash and turns on an enemy attacking the captain; a Hothead starts on Engage at will, "
+        + "ignores Cover me and obeys Attack my target")]
+    internal static void CareerOrders(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, PatrolSeed, ObeyOrders);
+        FlySortie(ctx, PatrolSeed, HotheadIgnoresCoverMe, SeatHothead);
+    }
+
+    [Suite("career-worst-case",
+        "a smoke check of the heaviest career sortie the generator makes: the captain and three AI wingmen, each with a seated "
+        + "pilot of its own skills, on a threat 5 strike (seed 70: Veteran and Ace planes, four flak batteries, a reserve released "
+        + "by the first target down) build and spawn every enemy and every wingman on its pilot's stats, fly 10 s of fixed steps "
+        + "with no new engine error, and end cleanly with a result for every gang plane; the generator places no enemy zeppelin")]
+    internal static void CareerWorstCase(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, StrikeSeed, FlyWorstCase, SeatWorstCase);
+    }
+
+    [Suite("career-wingman-runs",
+        "an ordered AI wingman flies its chase through: on a --career-seed= patrol, Engage at will chases an enemy past the "
+        + "airframe's 1200 m return range from where the chase began with no revert to the formation station, since the "
+        + "escort's break-off from the captain is its leash, its gunner never holds a part of the gang's moored zeppelin, "
+        + "and the zeppelin holds its mooring; on the strike, every supply dump stands on the enemy team in the "
+        + "AI's structure list, and Attack my target on a dump 3 km off, with the captain held 600 m from it and 500 m above, "
+        + "keeps the ordered dump on the gunner through the long approach and the dives under the captain, and the wingman destroys it inside 90 s")]
+    internal static void CareerWingmanRuns(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, PatrolSeed, ChaseThroughTheReturnRange);
+        FlySortie(ctx, StrikeSeed, StrikeTheOrderedDump);
+    }
+
+    [Suite("career-mooring",
+        "a --career-seed= patrol on C3 far from the mooring (seed 10) builds no zeppelin and shows no Pandora hull; every other career "
+        + "flight checks its sortie's zeppelin, and a near one (seed 3, seed 70) stands the mooring's Pandora alone at its record's seat, "
+        + "every damage pool and gun on it on the player's team")]
+    internal static void CareerMooring(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, FarSeed, (c, _, career, _) => c.Check(career.Mission.Zeppelin == null, $"seed {FarSeed} is far from the mooring"));
+    }
+
+    [Suite("career-hookup",
+        "a --career-seed= patrol on C3 near the mooring (seed 3) launches from the gang's Pandora and ends on its hook: the captain "
+        + "hangs on the trapeze and drops after its hang, the wingman drops out of the cargo bay and flies on, the hull's hookup rows "
+        + "arm, a pass through the approach cone before the objectives are met starts nothing, the objectives met show MISSION "
+        + "COMPLETED and open the hookup without handing the result on, and the same pass then plays the hookup cutscene whose "
+        + "mission-complete code ends the sortie on the hook, its result not ferried, and the career's debrief charges no ferry fee")]
+    internal static void CareerHookup(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, PatrolSeed, HookUpHome);
+    }
+
+    [Suite("career-worlds",
+        "the career on all eight worlds, one built world and one sortie each: CSVM/data/career_land_sites.json lists exactly each "
+        + "world's ground candidates on land, harvested from its campaign and Instant Action missions, and no threat 3 strike drawn "
+        + "over them loses a target to placement; each world's target models copy, die through their own death sequence and leave "
+        + "the original standing, a flak gun's copy adopting its emplacement; a threat 3 strike (a patrol on a world with no target "
+        + "model) builds headless with every specced enemy spawned and every target placed, and no flak on a world with no gun; "
+        + "each world's sortie is the first seed near its mooring, and stands the Pandora alone at the mooring on the player's team; "
+        + "a scratch career's patrol opens its briefing on every world with a generated sortie and a map; on a land mismatch the "
+        + "measured file is written to the scratch folder")]
+    internal static void CareerWorlds(TestContext ctx)
+    {
+        ctx.RequireZrdrEntry(ctx.Zrdr, "ai.json");
+        var measured = new Dictionary<string, IEnumerable<GroundCandidate>>();
+        foreach (string chapter in Worlds)
+        {
+            ctx.RequireData(ctx.ChapterGamez(chapter), $"{chapter}'s world");
+            var catalogue = CareerDirector.HarvestSites(chapter, ctx.Zrdr, ctx.ChapterZrdr(chapter), ctx.Data.LoadMissionZrdr);
+            ctx.WithPrivateWorld(chapter, collision: true, world =>
+            {
+                measured[chapter] = MeasureLand(ctx, world, catalogue);
+                CopyAndKillModels(ctx, world);
+            });
+            bool strikes = MissionGenerator.TargetPrefabs.All(p => CareerDirector.ModelFor(chapter, p) != null);
+            var job = strikes ? JobType.Strike : JobType.Patrol;
+            var sites = CareerLandSites.Load().OnLand(chapter, catalogue);
+            ulong seed = WorldSeed;
+            while (seed < WorldSeed + StrikeSurvey && CareerDirector.Generate(chapter, Job(job, seed, chapter), sites, 1)?.Zeppelin == null)
+            {
+                seed++;
+            }
+
+            FlySortie(ctx, seed, (c, s, career, captain) =>
+            {
+                PlacesEveryTarget(c, s, career, captain);
+                c.Check(career.Mission.Zeppelin != null, $"{chapter} flies a sortie near its mooring (seed {seed}), so its zeppelin was checked");
+            }, OnWorld(chapter, job, seed), chapter);
+        }
+
+        OpenBriefings(ctx);
+        string fresh = CareerLandSites.Write(measured);
+        string path = System.IO.Path.Combine(ctx.RepoRoot, "CSVM", "data", "career_land_sites.json");
+        if (!System.IO.File.Exists(path) || System.IO.File.ReadAllText(path).Replace("\r\n", "\n") != fresh)
+        {
+            ctx.WriteArtifact("career_land_sites.json", fresh);
+            ctx.Check(false, $"the committed land sites differ from the worlds; the measured file is in {ctx.ScratchDir}");
+        }
+    }
+
+    // The catalogue's ground candidates world's ground probe finds on land. A strike drawn over them,
+    // where the world can place one, must keep its every target through the placer's rules.
+    private static List<GroundCandidate> MeasureLand(TestContext ctx, TestWorld world, SiteCatalogue catalogue)
+    {
+        var probe = WorldGroundProbe.ForScene(new GodotWorldQuery(world.Session.Root), world.Session.Builder.Scene);
+        var land = catalogue.GroundCandidates.Where(c => probe.Sample(c.X, c.Z) is { Water: false } && Stands(c, probe)).ToList();
+        ctx.Note($"{world.Chapter}: {land.Count} of {catalogue.GroundCandidates.Count} ground candidates on land, {catalogue.Routes.Count} routes, {catalogue.Spawns.Count} mission starts, {catalogue.Zeppelins.Count} zeppelin starts");
+
+        // What the list buys: strikes drawn over land only keep their targets in the built world.
+        var onLand = catalogue.WithGround(c => land.Contains(c));
+        int short_ = 0, empty = 0;
+        ulong refused = 0;
+        for (ulong seed = 1; seed <= StrikeSurvey; seed++)
+        {
+            var contract = new Contract(0, JobType.Strike, EmployerKind.Broker, 3, 0, 0, 0, seed, world.Chapter);
+            if (CareerDirector.Generate(world.Chapter, contract, onLand, 1) is not { } spec)
+            {
+                refused++;
+                continue;
+            }
+
+            var placed = GroundPlacer.Place(spec, probe);
+            int wanted = spec.Targets.Count(t => t.Prefab != MissionGenerator.FlakPrefab);
+            int stood = placed.Placed.Count(t => t.Prefab != MissionGenerator.FlakPrefab);
+            short_ += stood < wanted ? 1 : 0;
+            empty += stood == 0 ? 1 : 0;
+            if (stood < wanted)
+            {
+                ctx.Note($"{world.Chapter} strike seed {seed} drops {string.Join(", ", placed.Dropped.Select(d => $"{d.Prefab} at ({d.X:0},{d.Z:0})"))}");
+            }
+        }
+
+        ctx.Note($"{world.Chapter}: {StrikeSurvey} threat 3 strikes over land: {refused} refused, {short_} lose a target to placement, {empty} lose every one");
+        ctx.Check(short_ == 0, $"no {world.Chapter} strike drawn over land loses a target to placement ({short_} of {StrikeSurvey - refused} did, {empty} lost all)");
+        return land;
+    }
+
+    // Whether a lone supply dump finds a spot near c by the placer's own ring search. A candidate on
+    // land where nothing can stand is no strike site either.
+    private static bool Stands(GroundCandidate c, IGroundProbe probe)
+    {
+        var tunes = CareerTunes.Default;
+        float radius = GroundPlacer.Footprint(MissionGenerator.TargetPrefabs[0], tunes);
+        for (float shift = 0f; shift <= tunes.MaxPlacementShift; shift += tunes.PlacementSearchStep)
+        {
+            for (int i = 0; i < (shift == 0f ? 1 : GroundPlacer.RingPoints); i++)
+            {
+                double a = Math.Tau * i / GroundPlacer.RingPoints;
+                if (GroundPlacer.Fits(c.X + (shift * (float)Math.Sin(a)), c.Z + (shift * (float)Math.Cos(a)), radius, probe, tunes) != null)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    // Each of the world's target models through CopyAndKill, with the world's emplacements to adopt its gun.
+    private static void CopyAndKillModels(TestContext ctx, TestWorld world)
+    {
+        ProjectilePool? live = null;
+        TurretEmplacementRuntime? emplacements = null;
+        try
+        {
+            live = new ProjectilePool(world.Textures, null, null);
+            ctx.Host.AddChild(live);
+            emplacements = new TurretEmplacementRuntime(TurretDefs.Load(ctx.Zrdr), WeaponDefs.Load(ctx.Zrdr, null),
+                (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live, world.Runtime.WorldRoot);
+            foreach (string prefab in MissionGenerator.TargetPrefabs.Append(MissionGenerator.FlakPrefab))
+            {
+                if (CareerDirector.ModelFor(world.Chapter, prefab) is { } name)
+                {
+                    CopyAndKill(ctx, world, name, emplacements, gun: prefab == MissionGenerator.FlakPrefab);
+                }
+            }
+        }
+        finally
+        {
+            emplacements?.Free();
+            live?.Free();
+        }
+    }
+
+    // A threat 3 job of seed on chapter, the contract career-worlds flies.
+    private static Contract Job(JobType job, ulong seed, string chapter) => new(0, job, EmployerKind.Broker, 3, 0, 0, 0, seed, chapter);
+
+    // A fresh gang flying a threat 3 job of seed on chapter, the menu's way in.
+    private static Func<SessionSpec, SessionSpec> OnWorld(string chapter, JobType job, ulong seed) => cli =>
+    {
+        var seats = CareerDirector.FreshGangSeats(StockLoadouts.Load());
+        var contract = Job(job, seed, chapter);
+        var build = seats[0].Build;
+        return SessionSpec.FromCareer(cli, chapter, CareerDirector.SortieOf(contract, CareerDirector.SeedWingmen) with { Seats = seats },
+            new[] { StockAirframes.Node(build.Airframe) }, new LoadoutChoice?[] { seats[0].Fit }, new CustomPlaneDef?[] { build });
+    };
+
+    // Every specced target stands with its own pool, each flak copy's guns awake on the enemy team.
+    private static void PlacesEveryTarget(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        string chapter = session.Spec.Chapter;
+        var flak = career.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab).ToList();
+        int specced = career.Mission.Targets.Count;
+        ctx.Check(career.Targets.Count == specced && career.Targets.All(t => t.Pool != null && t.Copy.IsInsideTree())
+                && flak.All(f => f.Guns.Count > 0 && f.Guns.All(g => g.Activated && g.Team == InstantActionRuntime.EnemyTeam)),
+            $"{chapter}'s {career.Contract.Job}: {career.Targets.Count} of {specced} specced targets stand with their own pools, {flak.Count} flak copies armed ({string.Join(", ", career.Targets.Select(t => t.Copy.Name))})");
+        bool guns = CareerDirector.ModelFor(chapter, MissionGenerator.FlakPrefab) != null;
+        ctx.Check(guns || career.Mission.Targets.All(t => t.Prefab != MissionGenerator.FlakPrefab),
+            $"{chapter}'s strike buys no flak where the world ships no gun to copy ({career.Mission.Targets.Count(t => t.Prefab == MissionGenerator.FlakPrefab)} specced)");
+    }
+
+    // A near sortie's zeppelin: the mooring's hull alone, shown at its seat, every pool and gun on it
+    // on the player's team.
+    private static void Moored(TestContext ctx, GameSession session, CareerDirector career)
+    {
+        string chapter = session.Spec.Chapter;
+        var hulls = session.ZeppelinHulls;
+        ctx.Check(career.Mission.Zeppelin is { Node: SiteCatalogue.PandoraNode } && career.GangHull != null && hulls is { LiveCount: 1 },
+            $"{chapter}'s near {career.Contract.Job} (seed {career.Contract.Seed}) builds the mooring's Pandora alone ({career.Mission.Zeppelin?.Node} from {career.Mission.Zeppelin?.Mission}, {hulls?.LiveCount ?? 0} hull(s))");
+        if (career.Mission.Zeppelin is not { } mooring || hulls is not { LiveCount: 1 } || hulls.HullPositionAt(0) is not { } at)
+        {
+            return;
+        }
+
+        var host = session.WorldRuntime?.FindNodes(mooring.Node).FirstOrDefault();
+        ctx.Check(hulls.NodeAt(0) == mooring.Node && at.DistanceTo(mooring.Position) < 1f && host != null && host.IsVisibleInTree(),
+            $"{chapter}'s {mooring.Node} is shown {at.DistanceTo(mooring.Position):0.0} m from the mooring ({mooring.Position.X:0},{mooring.Position.Y:0},{mooring.Position.Z:0})");
+        var parts = new List<HullPart>();
+        hulls.CollectHullParts(0, parts);
+        var pools = parts.Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
+        var guns = parts.Select(p => p.Source).OfType<TurretController>().ToList();
+        ctx.Check(pools.Count > 0 && pools.All(p => p.Team == AimAssist.PlayerTeam) && guns.All(g => g.Team == AimAssist.PlayerTeam),
+            $"{chapter}'s {mooring.Node}: {pools.Count} damage pools and {guns.Count} guns, all on the player's team {AimAssist.PlayerTeam}");
+        ctx.Note($"{chapter}: the gang's {mooring.Node} from {mooring.Mission} at ({at.X:0},{at.Y:0},{at.Z:0}), {pools.Count} pools, {guns.Count} guns ({guns.Count(g => g.Activated)} awake)");
+    }
+
+    // A near sortie launches from the gang's zeppelin. The captain hangs held on its trapeze, and
+    // every wingman drops out of its cargo bay at the hangar launch's downward speed.
+    private static void Launched(TestContext ctx, CareerDirector career, FlightController captain)
+    {
+        var hook = career.Trapeze;
+        ctx.Check(hook != null && captain.Held && captain.WorldPosition.DistanceTo(hook.GlobalPosition) < 1f,
+            $"the captain hangs on the {SiteCatalogue.TrapezeNode} trapeze, held {captain.Held}, {(hook == null ? "no trapeze found" : $"{captain.WorldPosition.DistanceTo(hook.GlobalPosition):0.00} m off it")}");
+        var bay = career.CargoBay;
+        var wingmen = career.Gang.Skip(1).Select(g => g.Aircraft).ToList();
+        ctx.Check(bay != null && wingmen.All(w => w.InPlay && w.WorldPosition.DistanceTo(bay.GlobalPosition) < 1f
+                && w.WorldVelocity.Y < -0.9f * EnemyGenerators.CarrierLaunchDownwardSpeed),
+            $"{wingmen.Count} wingmen drop from the {SiteCatalogue.CargoBayNode} ({string.Join(", ", wingmen.Select(w => $"{(bay == null ? -1f : w.WorldPosition.DistanceTo(bay.GlobalPosition)):0.0} m off at {w.WorldVelocity.Y:0.0} m/s"))})");
+    }
+
+    // A far sortie builds no zeppelin and shows no Pandora.
+    private static void NoZeppelin(TestContext ctx, GameSession session, CareerDirector career)
+    {
+        var hulls = session.WorldRuntime?.FindNodes(SiteCatalogue.PandoraNode) ?? Array.Empty<Node3D>();
+        ctx.Check(career.Mission.Zeppelin == null && career.GangHull == null && session.ZeppelinHulls == null,
+            $"the far {career.Contract.Job} (seed {career.Contract.Seed}) has no zeppelin (runtime {(session.ZeppelinHulls == null ? "not built" : "built")})");
+        ctx.Check(hulls.Count > 0 && hulls.All(h => !h.IsVisibleInTree()), $"its {hulls.Count} {SiteCatalogue.PandoraNode} node(s) are hidden");
+    }
+
+    // A scratch career's patrol, which every world hosts, opens its briefing on each world.
+    private static void OpenBriefings(TestContext ctx)
+    {
+        var store = new CareerStore(System.IO.Path.Combine(ctx.ScratchDir, "careers"));
+        for (ulong seed = 1; seed <= 20; seed++)
+        {
+            ulong flag = seed;
+            var feature = new CareerFeature(() => store, () => StockLoadouts.Load(), () => flag);
+            feature.Start($"Worlds Gang {seed}");
+            if (feature.Current!.Board.Offers.FirstOrDefault(o => o.Job == JobType.Patrol) is not { } patrol)
+            {
+                continue;
+            }
+
+            feature.Accept(patrol.Id);
+            foreach (string chapter in Worlds)
+            {
+                var draft = CareerSortieDraft.Open(feature, ctx.Data, chapter);
+                ctx.Check(draft.Mission is { Job: JobType.Patrol } && draft.Map != null && draft.Briefing.Count > 1,
+                    $"{chapter}'s briefing opens on a generated patrol over the map {draft.Map?.Bitmap}: {string.Join(" / ", draft.Briefing)}");
+            }
+
+            return;
+        }
+
+        ctx.Check(false, $"a scratch career within 20 seeds offers a patrol");
+    }
+
+    // A copy of world model name dies through its own death sequence, leaving the original
+    // standing. A gun's copy adopts its emplacement, which dies with it.
+    private static void CopyAndKill(TestContext ctx, TestWorld world, string name, TurretEmplacementRuntime emplacements, bool gun)
+    {
+        var model = world.Gamez.FindByName(name);
+        var original = world.Runtime.Destructibles.All.FirstOrDefault(i => AnimRuntime.NameOf(i.Anchor) == name);
+        ctx.Check(model != null && world.Gamez.IsPlaced(model) && original != null,
+            $"{world.Chapter}'s {name} is placed world content with a damage pool of its own");
+        if (model == null || original == null || world.Session.Builder.Scene.BuildSubtree(model) is not { } copy)
+        {
+            return;
+        }
+
+        // The original's pose before, which a mission may already hide; the copy must not move it.
+        var before = Pose(original.Anchor);
+        copy.Name = name;
+        copy.Position = CopyAt;
+        world.Session.Root.AddChild(copy);
+        var pool = world.Runtime.IndexSpawnedCopy(copy).FirstOrDefault(p => p.Anchor == copy || copy.IsAncestorOf(p.Anchor));
+        ctx.Check(pool != null && pool != original && Mathf.IsEqualApprox(pool.MaxHealth, original.MaxHealth),
+            $"{name}'s copy registered its own pool at {pool?.MaxHealth ?? 0f:0} HP (the original's is {original.MaxHealth:0})");
+        if (pool == null)
+        {
+            return;
+        }
+
+        // Only a gun has an ai.zrd site; a building adopts nothing and leaves the world's count alone.
+        int before0 = emplacements.Count;
+        var guns = emplacements.Adopt(copy);
+        ctx.Check(gun ? guns.Count == 1 && guns[0].Site is { } site && (site == copy || copy.IsAncestorOf(site)) && guns[0].Alive : guns.Count == 0,
+            $"{name}'s copy adopted {guns.Count} emplacement(s){(gun ? ", standing on the copy and alive" : "")} ({before0} before, {emplacements.Count} after)");
+
+        var alive = Pose(copy);
+        int hits = 0;
+        while (pool.Status != DestructibleRegistry.State.Destroyed && hits < 100)
+        {
+            hits++;
+            world.Runtime.DamageAt(pool.Anchor, 5f);
+        }
+
+        for (int i = 0; i < 60; i++)
+        {
+            world.Runtime.Advance(1f / 60f);
+        }
+
+        ctx.Check(pool.Status == DestructibleRegistry.State.Destroyed, $"{name}'s copy died after {hits} hits of 5");
+        ctx.Check(guns.All(g => !g.Alive), $"{name}'s adopted emplacement died with the copy");
+        ctx.Check(original.Status == DestructibleRegistry.State.Healthy && Mathf.IsEqualApprox(original.Health, original.MaxHealth),
+            $"{name}'s original stands untouched ({original.Status}, {original.Health:0}/{original.MaxHealth:0} HP)");
+        var dead = Pose(copy);
+        var after = Pose(original.Anchor);
+        bool strict = NamesPose(copy);
+        if (strict)
+        {
+            // A model with healthy and destroyed parts must swap them outright, as Hawaii's do.
+            ctx.Check(Shown(dead, "healthy") == 0 && Shown(dead, "destroyed") > 0,
+                $"{name}'s copy took its destroyed pose ({Shown(dead, "healthy")} healthy, {Shown(dead, "destroyed")} destroyed nodes shown)");
+            ctx.Check(after.SetEquals(before) && Shown(before, "healthy") > 0 && Shown(before, "destroyed") == 0,
+                $"{name}'s original keeps its pose ({Shown(after, "healthy")} healthy, {Shown(after, "destroyed")} destroyed nodes shown, {Shown(before, "healthy")} and {Shown(before, "destroyed")} before)");
+        }
+        else
+        {
+            ctx.Check(!dead.SetEquals(alive),
+                $"{name}'s copy took its destroyed pose ({alive.Count} nodes shown alive, {dead.Count} dead, {dead.Except(alive).Count()} newly shown)");
+            ctx.Check(after.SetEquals(before) && before.Count > 0,
+                $"{name}'s original keeps its pose ({after.Count} nodes shown, {before.Count} before)");
+        }
+        ctx.Note($"{name}: copy at {CopyAt} died in {hits} hits of 5 HP ({(strict ? "healthy swapped for destroyed" : "no destroyed part, its shown parts changed")}); the original kept its pose");
+    }
+
+    // Engage at will on the patrol's far enemies: the chase outruns the return cylinder and stays on.
+    private static void ChaseThroughTheReturnRange(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var wing = career.Gang[1].Aircraft;
+        var machine = wing.Pilot!.Machine!;
+        var reverts = new List<string>();
+        machine.ModeChanged += (from, to, why) =>
+        {
+            if (to == Flight.Ai.AiMode.Patrol)
+            {
+                reverts.Add(why);
+            }
+        };
+        career.Order(FlightOrder.EngageAtWill, null);
+        int ammo = wing.Loadout?.Guns.Sum(g => g.Ammo) ?? 0;
+        float farthest = 0f;
+        var own = HullParts(session);
+        int aimed = 0;
+        for (int i = 0; i < (int)(ChaseSeconds / GameClock.FixedDt); i++)
+        {
+            session._Process(GameClock.FixedDt);
+            if (machine.Mode == Flight.Ai.AiMode.Pursue && machine.PursuitAnchor is { } anchor)
+            {
+                farthest = Math.Max(farthest, wing.WorldPosition.DistanceTo(anchor));
+            }
+
+            aimed += wing.Pilot?.Gunner?.Target is { } target && own.Contains(target) ? 1 : 0;
+        }
+
+        int fired = ammo - (wing.Loadout?.Guns.Sum(g => g.Ammo) ?? 0);
+        ctx.Check(farthest > machine.ReturnRange && fired > 0 && !reverts.Any(r => r.Contains("return range", StringComparison.Ordinal)),
+            $"Engage at will chases {farthest:0} m from where the chase began, past the {machine.ReturnRange:0} m return range, firing {fired} rounds, with no return-range revert (reverts: {string.Join("; ", reverts)})");
+        ctx.Check(own.Count > 0 && aimed == 0, $"through the chase the gunner never held a part of the gang's zeppelin ({own.Count} parts, {aimed} steps on one)");
+        float drift = session.ZeppelinHulls?.HullPositionAt(0) is { } at && career.Mission.Zeppelin is { } mooring ? at.DistanceTo(mooring.Position) : float.MaxValue;
+        ctx.Check(drift < 5f, $"the zeppelin holds its mooring, {drift:0.0} m off after {ChaseSeconds:0} s");
+    }
+
+    // The trapeze drop, a pass through the approach cone before and after the objectives, and the
+    // hookup's ending applied to a scratch career.
+    private static void HookUpHome(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var hook = career.Trapeze!.GlobalPosition;
+        float hang = CareerTunes.Default.TrapezeHangSeconds;
+        Fly(session, hang - 0.5f);
+        ctx.Check(captain.Held && captain.WorldPosition.DistanceTo(hook) < 1f, $"{hang - 0.5f:0.#} s in, the captain still hangs on the trapeze");
+        Fly(session, 1f);
+        var wingman = career.Gang[1].Aircraft;
+        ctx.Check(!captain.Held && captain.InPlay && captain.WorldPosition.DistanceTo(hook) > 10f && wingman.InPlay,
+            $"past its {hang:0.#} s hang the captain has dropped, {captain.WorldPosition.DistanceTo(hook):0} m off the hook at {captain.WorldVelocity.Length():0} m/s, and the wingman flies on at ({wingman.WorldPosition.X:0},{wingman.WorldPosition.Y:0},{wingman.WorldPosition.Z:0})");
+
+        var landings = session.Landings;
+        var row = landings?.Approaches.FirstOrDefault(a => a.Node == ManualApproach && !a.Auto);
+        ctx.Check(career.HookArmed && landings is { Armed: > 0 } && row != null,
+            $"the gang's zeppelin arms its hookup ({landings?.Armed ?? 0} row(s), {ManualApproach} {(row == null ? "missing" : $"starts '{row.Anim}'")})");
+        if (row == null || session.WorldRuntime?.FindNodes(row.Node).FirstOrDefault() is not { } cone || session.Cutscene is not { } cutscene)
+        {
+            return;
+        }
+
+        IntoTheCone(captain, cone, row);
+        Fly(session, 0.5f);
+        ctx.Check(!cutscene.Playing && landings!.LastStarted == null && career.Ending == null && !career.HookOpen,
+            $"a pass through the cone before the objectives are met starts nothing (playing {cutscene.Playing}, started {landings!.LastStarted ?? "nothing"})");
+
+        SortieEnding? handed = null;
+        career.Ended += e => handed = e;
+        // The first wave down releases the reserve, which then falls in its turn.
+        for (int wave = 0; wave < 2 && career.Ending == null; wave++)
+        {
+            foreach (var (_, aircraft) in career.Enemies.Where(e => e.Aircraft.InPlay))
+            {
+                aircraft.DebugForceCrash();
+            }
+
+            Fly(session, GameClock.FixedDt);
+        }
+
+        ctx.Check(career.Ending is { PrimaryMet: true } && career.HookOpen && handed == null && HudLines(captain).Contains("MISSION COMPLETED"),
+            $"the objectives met show MISSION COMPLETED and open the hookup with the result not yet handed on: {HudLines(captain)}");
+
+        // Held in the cone until the film starts: the hull's own opening arms the rows as its hook comes down.
+        float flown = 0f, started = -1f;
+        for (; flown < HookupSeconds && !career.FlownOut; flown += GameClock.FixedDt)
+        {
+            if (started < 0f && cutscene.Playing)
+            {
+                started = flown;
+            }
+
+            if (started < 0f)
+            {
+                IntoTheCone(captain, cone, row);
+            }
+
+            session._Process(GameClock.FixedDt);
+        }
+
+        ctx.Check(landings.LastStarted == row.Anim && career.LeavingOnHook && career.FlownOut && handed is { Result.Ferried: false },
+            $"the pass then plays '{landings.LastStarted}' from {started:0.0} s and its mission-complete code ends the sortie on the hook by {flown:0.0} s (on the hook {career.LeavingOnHook}, flown out {career.FlownOut}, ferried {handed?.Result.Ferried})");
+        if (handed == null)
+        {
+            return;
+        }
+
+        var starters = new[] { 0, 1 }.Select(i => new CustomPlaneDef { Name = "Hook Plane " + i, Airframe = 5, Engine = 1 });
+        var state = CareerState.New("Hook Gang", 7, starters, CareerTunes.Default);
+        state.Accept(state.Board.Offers[0].Id);
+        var outcome = state.CompleteSortie(handed.Result);
+        ctx.Check(outcome.Ferry == 0 && outcome.Fee > 0 && state.Ledger.Entries.All(e => e.Category != LedgerCategory.Ferry),
+            $"the career's debrief pays {outcome.Paid} and charges no ferry fee ({outcome.Ferry})");
+    }
+
+    // The captain flying the approach node's heading at a speed inside the manual row's band. It sits
+    // halfway down the cone's axis, a quarter radius into the half the row keeps.
+    private static void IntoTheCone(FlightController captain, Node3D cone, LandingApproach row)
+    {
+        var local = row.Apex.Lerp(row.BaseCentre, 0.5f) + (row.HalfNormal * row.Radius * 0.25f);
+        var nose = -cone.GlobalTransform.Basis.Z;
+        captain.WarpTo(cone.GlobalTransform * local, Mathf.RadToDeg(Mathf.Atan2(-nose.X, -nose.Z)), ApproachSpeed);
+    }
+
+    // The session flown for seconds of fixed steps, as --det's parent-driven clock steps it.
+    private static void Fly(GameSession session, float seconds)
+    {
+        for (float t = 0f; t < seconds; t += GameClock.FixedDt)
+        {
+            session._Process(GameClock.FixedDt);
+        }
+    }
+
+    // Every part of the gang's zeppelin a gunner could hold, empty without one.
+    private static HashSet<object> HullParts(GameSession session)
+    {
+        var parts = new List<HullPart>();
+        session.ZeppelinHulls?.CollectHullParts(0, parts);
+        return parts.Select(p => p.Source).ToHashSet();
+    }
+
+    // Attack my target on a supply dump: the wingman flies the approach and its dives through to the kill.
+    private static void StrikeTheOrderedDump(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var dumps = career.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
+        var listed = new AimCandidateSet();
+        listed.AddMissionStructures(session.WorldRuntime!.Destructibles);
+        ctx.Check(dumps.Count > 0 && dumps.All(t => t.Pool is { Team: InstantActionRuntime.EnemyTeam } pool && listed.Structures.Any(s => s.Source == pool)),
+            $"every supply dump stands on the enemy team in the AI's structure list ({dumps.Count(t => t.Pool?.Team == InstantActionRuntime.EnemyTeam)} of {dumps.Count})");
+        foreach (var (_, aircraft) in career.Enemies)
+        {
+            aircraft.DebugForceCrash();
+        }
+
+        var wing = career.Gang[1].Aircraft;
+        var gunner = wing.Pilot!.Gunner!;
+        var dump = dumps[0].Pool!;
+        captain.Held = true;
+        captain.PlaceHeld(dump.Centre + new Vector3(600f, 500f, 0f), dump.Centre);
+        float start = wing.WorldPosition.DistanceTo(dump.Centre);
+        float obeyed = CareerTunes.Default.OrderDelay(career.Gang[1].Seat.Pilot!.Skills[(int)PilotSkill.Teamwork]) + 0.1f;
+        // The gunner ranked this dump itself before the order, as Engage at will can leave it.
+        gunner.TakeTarget(dump, default, GameClock.Current?.Time ?? 0.0);
+        career.Order(FlightOrder.AttackMyTarget, dump);
+        float flown = 0f;
+        string? dropped = null;
+        bool ranked = false;
+        for (; flown < StrikeSeconds && dump.Status != DestructibleRegistry.State.Destroyed; flown += GameClock.FixedDt)
+        {
+            session._Process(GameClock.FixedDt);
+            ranked |= ReferenceEquals(gunner.Target, dump) && gunner.TargetRankFor != null;
+            // The step that kills the dump also lets the gunner rank the next one.
+            if (dropped == null && flown >= obeyed && !ReferenceEquals(gunner.Target, dump) && dump.Status != DestructibleRegistry.State.Destroyed)
+            {
+                dropped = FormattableString.Invariant($"{TargetPool.TargetLabel(gunner.Target)} at {flown:0.0} s");
+            }
+        }
+
+        ctx.Check(dropped == null && !ranked,
+            $"the ordered dump stays on the gunner, ordered rather than ranked ({ranked}), from {start:0} m out until it falls (dropped for {dropped ?? "nothing"})");
+        ctx.Note($"ordered dump down after {flown:0.0} s, {dump.Health:0}/{dump.MaxHealth:0} HP left");
+        ctx.Check(dump.Status == DestructibleRegistry.State.Destroyed && dump.LastShooter == wing.PlayerIndex,
+            $"the wingman destroys the ordered dump in {flown:0.0} s of {StrikeSeconds:0} ({dump.Status}, {dump.Health:0}/{dump.MaxHealth:0} HP, last hit by {dump.LastShooter})");
+    }
+
+    // The menu's way in, as the launcher takes it. A scratch career takes the strike seed's first
+    // offer, and its flight check's order seats the gang. The won result then lands on the save once.
+    private static void FlyMenuStrike(TestContext ctx)
+    {
+        const string gang = "Suite Gang";
+        var store = new CareerStore(System.IO.Path.Combine(ctx.ScratchDir, "careers"));
+        var feature = new CareerFeature(() => store, () => StockLoadouts.Load(), () => StrikeSeed);
+        feature.Start(gang);
+        var state = feature.Current!;
+        var contract = state.Board.Offers[0];
+        feature.Accept(contract.Id);
+        var wingmen = SortieOrder.DefaultPilots(state, Enumerable.Range(1, state.Planes.Count - 1).ToList());
+        var picks = state.Planes.Select((_, i) => SeatPick.Slug(i) with { Pilot = i == 0 ? null : wingmen[i - 1] }).ToList();
+        if (SortieOrder.Create(state, picks, _ => 0, out string? refusal) is not { } order)
+        {
+            ctx.Check(false, $"the fresh gang makes a flight check order: {refusal}");
+            return;
+        }
+
+        var build = state.Planes[order.Seats[0].Plane].Build;
+        SessionSpec FromMenu(SessionSpec cli) => SessionSpec.FromCareer(cli, Hawaii, CareerDirector.SortieOf(order, state),
+            new[] { StockAirframes.Node(build.Airframe) }, new LoadoutChoice?[] { order.Seats[0].Fit() }, new CustomPlaneDef?[] { build });
+        FlySortie(ctx, StrikeSeed, (c, session, career, captain) =>
+        {
+            Win(c, session, career, captain);
+            if (career.Ending is not { } ending)
+            {
+                return;
+            }
+
+            var outcome = feature.CompleteSortie(contract, ending.Result);
+            var saved = store.Load(gang);
+            c.Check(outcome is { Fee: > 0 } && saved is { ActiveContract: null } && saved.Planes[0].Kills == 1
+                    && saved.Ledger.Entries.Any(e => e.Category == LedgerCategory.ContractFee && e.Cash == outcome.Paid),
+                $"the won result pays {outcome?.Paid} and lands on the save with the contract closed and the captain's kill");
+            var pairing = order.Seats.ToDictionary(s => state.Planes[s.Plane].Build.Name, s => s.Pilot.Id);
+            var flown = pairing.Values.Select(id => saved?.Crew.FirstOrDefault(m => m.Id == id)).ToList();
+            string reports = string.Join(", ", ending.Result.Planes.Select(r => $"plane {r.Plane}: crew {r.Pilot}"));
+            string credited = string.Join(", ", flown.Select(m => $"{m?.Id}: {m?.Sorties} sorties {m?.Kills} kills {m?.Experience} xp"));
+            c.Check(saved != null && pairing.Count == ending.Result.Planes.Count && saved.LastPairing.OrderBy(p => p.Key).SequenceEqual(pairing.OrderBy(p => p.Key))
+                    && flown.All(m => m is { Sorties: 1 }) && saved.Captain.Kills == 1
+                    && flown.Where(m => m is { IsPilot: true }).All(m => m!.Experience == saved.Tunes.ExperiencePerSortie + (m.Kills * saved.Tunes.ExperiencePerKill)),
+                $"every seated flier is credited the sortie through its report, the captain's kill counted, and the pairing is saved (reports {reports}; credited {credited})");
+            c.Check(feature.CompleteSortie(contract, ending.Result) == null && store.Load(gang)?.Ledger.Cash == saved?.Ledger.Cash,
+                $"a second delivery of the same ending applies nothing");
+        }, FromMenu);
+    }
+
+    private static void FlySortie(TestContext ctx, ulong seed, Action<TestContext, GameSession, CareerDirector, FlightController> ending,
+        Func<SessionSpec, SessionSpec>? seat = null, string chapter = Hawaii)
+    {
+        var savedClock = GameClock.Current;
+        var spec = SessionSpec.Parse(new[] { $"--career-seed={seed}", "--det", "--mute", "--no-pads" });
+        spec = seat?.Invoke(spec) ?? spec;
+        var pane = new SubViewport { Size = new Vector2I(320, 180), OwnWorld3D = true, World3D = new World3D(), RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled };
+        var camera = new Camera3D();
+        var sun = new DirectionalLight3D();
+        pane.AddChild(camera);
+        pane.AddChild(sun);
+        ctx.Host.AddChild(pane);
+        var paths = new BasePaths(RepoRoot: ctx.RepoRoot, DataRoot: ctx.DataRoot) { Game = ctx.Game, Data = ctx.Data };
+        var session = new GameSession(spec, new LauncherContext
+        {
+            Decode = ctx.Decode,
+            Paths = paths,
+            ProbeRunner = new ProbeRunner(paths),
+            CaptureDirector = new CaptureDirector(spec),
+            MasterSeed = 1,
+            Camera = camera,
+            Orbit = new Flight.Camera.OrbitCamera(camera),
+            Sun = sun,
+            Env = new Godot.Environment(),
+            MenuDriven = false,
+            MenuPads = null,
+            ExitSession = () => { },
+            RestartSession = () => { },
+        });
+        pane.AddChild(session);
+        try
+        {
+            bool built = session.StartSession();
+            if (!built || session.Career is not { } career || session.SeatRigs.FirstOrDefault()?.Controller is not { } captain)
+            {
+                ctx.Check(false, $"--career-seed={seed} builds a career sortie with a captain (built={built}, director={session.Career != null})");
+                return;
+            }
+
+            var mission = career.Mission;
+            ctx.Note($"--career-seed={seed}: {career.Contract.Job} threat {career.Contract.Threat}, {mission.Enemies.Count} enemies, {mission.Targets.Count} targets");
+            ctx.Check(session.Spec.Chapter == chapter && session.Spec.Mission == CareerDirector.HostMission && session.InstantAction == null,
+                $"the sortie flies {session.Spec.Chapter}/{session.Spec.Mission} with no Instant Action mission");
+            if (mission.Zeppelin != null)
+            {
+                Launched(ctx, career, captain);
+            }
+            else
+            {
+                ctx.Check(captain.WorldPosition.DistanceTo(mission.PlayerStart) < 1f && captain.NoseDirection.Dot(career.Start.Forward) > 0.999f,
+                    $"the captain starts {captain.WorldPosition.DistanceTo(mission.PlayerStart):0.00} m from the spec's start, nose on its heading");
+            }
+
+            ctx.Same(mission.Enemies.Count, career.Enemies.Count, $"every specced enemy spawned");
+            ctx.Check(career.Enemies.All(e => e.Flight.Wave == EnemyWave.Reserve ? e.Aircraft.Inert : e.Aircraft.InPlay),
+                $"the first wave flies and the reserve stands inert ({career.Enemies.Count(e => e.Aircraft.Inert)} inert)");
+            CheckSeats(ctx, session, career, captain);
+            if (career.Mission.Zeppelin != null)
+            {
+                Moored(ctx, session, career);
+            }
+            else
+            {
+                NoZeppelin(ctx, session, career);
+            }
+
+            ending(ctx, session, career, captain);
+        }
+        finally
+        {
+            session.Free();
+            pane.Free();
+            GameClock.Current = savedClock;
+        }
+    }
+
+    // A strike: the reserve waits for the first target, then every target and enemy down wins it.
+    private static void Win(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var targets = career.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
+        var flak = career.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab).ToList();
+        ctx.Check(targets.Count > 0 && targets.All(t => t.Pool != null && t.Copy.IsInsideTree()),
+            $"{targets.Count} target copies stand in the world, each with its own damage pool");
+        ctx.Check(flak.All(f => f.Guns.Count > 0 && f.Guns.All(g => g.Activated && g.Team == InstantActionRuntime.EnemyTeam)),
+            $"{flak.Count} flak copies, every adopted gun awake and on the enemy team");
+        if (targets.Count == 0 || session.WorldRuntime is not { } world)
+        {
+            return;
+        }
+
+        bool reserve = career.Enemies.Any(e => e.Flight.Wave == EnemyWave.Reserve);
+        career.Step(1f);
+        ctx.Check(!career.ReserveReleased, $"the reserve holds before any target is destroyed");
+        int offered = OfferedTargets(captain);
+        ctx.Check(offered == targets.Count, $"the captain's target cycle offers every target as a live enemy objective ({offered} of {targets.Count})");
+        Destroy(world, targets[0]);
+        ctx.Check(OfferedTargets(captain) == targets.Count - 1, $"a destroyed target leaves the cycle ({OfferedTargets(captain)} offered)");
+        career.Step(1f / 60f);
+        ctx.Check(career.ReserveReleased && career.Enemies.Where(e => e.Flight.Wave == EnemyWave.Reserve).All(e => e.Aircraft.InPlay),
+            $"the first target destroyed releases the reserve ({(reserve ? "some" : "none")} specced)");
+        foreach (var target in targets)
+        {
+            Destroy(world, target);
+        }
+
+        // The trigger's draw, as FireControl makes it: a burst out of the captain's first gun.
+        var gun = captain.Loadout?.FirableGuns.FirstOrDefault(g => g.Ammo >= FiredBurst);
+        if (gun != null)
+        {
+            gun.Ammo -= FiredBurst;
+        }
+
+        bool first = true;
+        foreach (var (_, aircraft) in career.Enemies)
+        {
+            // The captain's shot credits the first; every other falls to no one.
+            aircraft.DebugForceCrash(first ? captain.PlayerIndex : null);
+            first = false;
+        }
+
+        career.Step(1f / 60f);
+        ctx.Check(career.Ending is { PrimaryMet: true, CaptainDown: false, Quit: false } end && end.Met.Count == career.Mission.Objectives.Count,
+            $"every target and enemy down ends the sortie won: primary {career.Ending?.PrimaryMet}, {career.Ending?.Met.Count} of {career.Mission.Objectives.Count} objectives");
+        FlyOut(ctx, career, captain);
+        var result = career.Ending?.Result;
+        var report = result?.Planes.FirstOrDefault(p => p.Plane == 0);
+        int fired = report?.RoundsFired.Values.Sum() ?? 0;
+        ctx.Check(result is { PrimaryMet: true } && report is { Crashed: false, Kills: 1 } && gun != null && fired == FiredBurst,
+            $"the result pays the primary and the captain's plane reports {fired} round(s) fired of a {FiredBurst} burst and {report?.Kills} kill(s) ({string.Join(", ", report?.RoundsFired.Select(r => $"{r.Key}={r.Value}") ?? Array.Empty<string>())})");
+        ctx.Check(result?.Planes.Count == career.Gang.Count && result.Planes.Skip(1).All(p => !p.Crashed && p.Kills == 0),
+            $"every seated gang plane reports: {result?.Planes.Count} of {career.Gang.Count}");
+
+        // B12: a record per enemy down, its fit read off the spawned plane and its bail the down's own fact.
+        var downs = result?.EnemyDowns ?? new List<EnemyDown>();
+        var enemies = career.Enemies;
+        bool matched = downs.Count == enemies.Count && downs.Zip(enemies).All(p =>
+            p.First.Airframe == p.Second.Flight.Airframe && p.First.Bailed == p.Second.Aircraft.BailedOut
+            && p.First.Guns.Count == CustomPlaneDef.GunSlots && p.First.Engine == 1);
+        string listed = string.Join("; ", downs.Select(d => FormattableString.Invariant($"airframe {d.Airframe} guns {string.Join("/", d.Guns.Select(g => g.Calibre?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-"))} rockets {d.Rockets.Values.Sum()} {(d.OverLand ? "land" : "water")} bailed={d.Bailed} gang={d.ByGang}")));
+        ctx.Check(matched && downs.Count > 0 && downs[0].ByGang && downs.Skip(1).All(d => !d.ByGang) && downs.All(d => d.Guns.Any(g => !g.IsEmpty)),
+            $"every enemy down leaves a record with its airframe, guns and the stock engine, the captain's kill alone by the gang ({downs.Count} of {enemies.Count}: {listed})");
+    }
+
+    // A patrol: the reserve waits for its delay or the first wave down, and the captain's loss then ends it.
+    private static void CaptainDown(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        career.Step(1f);
+        ctx.Check(!career.ReserveReleased && career.Ending == null, $"one second in, the reserve holds and the sortie flies");
+        foreach (var (_, aircraft) in career.Enemies.Where(e => e.Flight.Wave == EnemyWave.Initial))
+        {
+            aircraft.DebugForceCrash();
+        }
+
+        career.Step(1f / 60f);
+        ctx.Check(career.ReserveReleased && career.Ending == null && career.Enemies.Where(e => e.Flight.Wave == EnemyWave.Reserve).All(e => e.Aircraft.InPlay),
+            $"the first wave down releases the reserve {career.Mission.ReserveDelaySeconds - 1} s before its timer, and the sortie flies on for it");
+        captain.DebugForceCrash();
+        ctx.Check(career.Ending is { PrimaryMet: true, CaptainDown: true, Result: { PrimaryMet: true, SecondariesMet: 0 } },
+            $"the captain down ends the sortie paying the primary met before it: {career.Ending}");
+        ctx.Check(career.Ending?.Result.Planes.FirstOrDefault(p => p.Plane == 0) is { Crashed: true, Bailed: false },
+            $"the result reports the captain's plane crashed, to come back a wreck, and flown into the ground the captain did not bail");
+        ctx.Check(captain.ControlHold == FlightControlHold.All && !career.FlownOut,
+            $"a loss holds the captain's seat whole through the fly-out ({captain.ControlHold})");
+    }
+
+    // The fly-out after a win: the seat keeps its stick, and a crash in it changes nothing settled.
+    private static void FlyOut(TestContext ctx, CareerDirector career, FlightController captain)
+    {
+        if (career.Ending is not { } end)
+        {
+            return;
+        }
+
+        var settled = end.Result.Planes.FirstOrDefault(p => p.Plane == 0);
+        int downs = end.Result.EnemyDowns.Count;
+        ctx.Check(captain.ControlHold == FlightControlHold.CommandsOnly && HudLines(captain).Contains("MISSION COMPLETED") && career.LeavingFade == 0f,
+            $"a win shows MISSION COMPLETED and flies on with the stick live ({captain.ControlHold}, fade {career.LeavingFade}): {HudLines(captain)}");
+        ctx.Check(career.HookOpen == career.HookArmed,
+            $"a win {(career.HookArmed ? "near the zeppelin flies home with the hookup open" : "with no hookup armed flies out")} (open {career.HookOpen})");
+        captain.DebugForceCrash();
+        ctx.Check(!career.HookOpen && end.Result.Ferried == career.HookArmed,
+            $"a crash on the way out ends it {(career.HookArmed ? "with the planes ferried" : "with nothing to ferry")} (ferried {end.Result.Ferried})");
+        career.Step(CareerDirector.FlyOutSeconds - CareerDirector.FlyOutFadeSeconds - 0.1f);
+        ctx.Check(ReferenceEquals(career.Ending, end) && career.Ending.Result.Planes.FirstOrDefault(p => p.Plane == 0) is { Crashed: false } report
+                && report == settled && career.Ending.Result.EnemyDowns.Count == downs && !career.FlownOut && career.LeavingFade == 0f,
+            $"a crash in the fly-out leaves the settled ending, the captain's plane reported home, and the screen unfaded");
+        career.Step(0.35f);
+        float midFade = career.LeavingFade;
+        career.Step(0.5f);
+        ctx.Check(midFade is > 0f and < 1f && career.FlownOut && career.LeavingFade == 1f,
+            $"the last {CareerDirector.FlyOutFadeSeconds} s fade to black ({midFade:0.00} midway) and the {CareerDirector.FlyOutSeconds} s fly-out ends black");
+    }
+
+    // A fresh gang whose wingman carries a damaged gun and engine from an earlier sortie.
+    private static SessionSpec CarryDamagedGunAndEngine(SessionSpec spec)
+    {
+        var seated = CareerDirector.SeatFreshGang(spec, () => StockLoadouts.Load());
+        var sortie = seated.CareerSortie!.Value;
+        var seats = sortie.Seats!.ToList();
+        int slot = Array.FindIndex(seats[1].Build.Guns, g => !g.IsEmpty);
+        seats[1] = seats[1] with { DamagedParts = (int)(PlaneInstance.GunPart(slot) | PlaneParts.Engine) };
+        return seated.WithCareerSortie(sortie with { Seats = seats });
+    }
+
+    // Decision 14: the wingman's carried parts, then every zone of the captain's breached. A
+    // pause-menu quit then fails the sortie and still reports what was damaged.
+    private static void BreakAndQuit(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        float tune = CareerTunes.Default.DamagedEngineThrust;
+        if (career.Gang.Count < 2 || captain.Damage is not { } damage || captain.Stats is not { } stats)
+        {
+            ctx.Check(false, $"a wingman and the captain's damage ledger to break ({career.Gang.Count} gang planes)");
+            return;
+        }
+
+        var (seat, wingman) = career.Gang[1];
+        int slot = System.Numerics.BitOperations.TrailingZeroCount(seat.DamagedParts & 15) + 1;
+        var guns = wingman.Loadout?.FirableGuns.ToList() ?? new();
+        ctx.Check(guns.Any(g => g.Slot == slot) && guns.All(g => g.Slot == slot ? !g.Armed(wingman.InfiniteAmmo) : g.Ammo > 0)
+                && Mathf.IsEqualApprox(wingman.ThrustScale, tune),
+            $"the wingman's carried damaged gun (slot {slot}) cannot fire, its others can, and its engine runs at {wingman.ThrustScale:0.00} thrust");
+
+        float whole = FlightModel.LevelTopSpeed(stats, aiForcePath: false);
+        ctx.Check(Mathf.IsEqualApprox(captain.ThrustScale, 1f), $"the captain's whole engine runs at full thrust");
+
+        // Decision 43: the left wing alone breached silences only its muzzles; a pair fires on from the right.
+        var before = (captain.Loadout?.FirableGuns ?? Array.Empty<GunGroup>()).ToDictionary(g => g, g => g.MuzzleCount);
+        if (damage.Parts.TryGetValue("leftwing", out var left))
+        {
+            damage.Apply("leftwing", 0f, left.Armor);
+            damage.Apply("leftwing", 1f, 0f);
+        }
+
+        career.Step(1f / 60f);
+        var halved = before.Where(p => p.Key.MuzzleCount < p.Value).Select(p => p.Key).ToList();
+        ctx.Check(halved.Count > 0 && halved.All(g => g.Armed(captain.InfiniteAmmo)),
+            $"a left wing breach leaves each of its pairs firing from the right: {string.Join(", ", before.Select(p => $"slot {p.Key.Slot} {p.Value}->{p.Key.MuzzleCount} muzzle(s), {p.Key.Ammo} rounds"))}");
+
+        foreach (var zone in damage.Zones.ToList())
+        {
+            // Strip the armour, then one point of structure: a breach that kills nothing.
+            damage.Apply(zone.Def.Name, 0f, zone.Armor);
+            damage.Apply(zone.Def.Name, 1f, 0f);
+        }
+
+        career.Step(1f / 60f);
+        var captainGuns = captain.Loadout?.FirableGuns.ToList() ?? new();
+        ctx.Check(captainGuns.Count > 0 && captainGuns.All(g => !g.Armed(captain.InfiniteAmmo)),
+            $"every breached zone's guns are damaged and none of the captain's {captainGuns.Count} guns can fire");
+        float slowed = FlightModel.LevelTopSpeed(stats, aiForcePath: false, captain.ThrustScale);
+        ctx.Check(Mathf.IsEqualApprox(captain.ThrustScale, tune) && slowed < whole,
+            $"the captain's damaged engine flies a lower top speed: {whole:0.0} to {slowed:0.0} m/s ({(1f - (slowed / whole)) * 100f:0.0} % lost) at {tune:0.00} thrust");
+        ctx.Note($"decision 14: a {(1f - tune) * 100f:0} % thrust loss costs the captain's {stats.NodeName} {(1f - (slowed / whole)) * 100f:0.0} % of its level top speed");
+        ctx.Check(career.Enemies.All(e => Mathf.IsEqualApprox(e.Aircraft.ThrustScale, 1f)),
+            $"no enemy's engine loses thrust: the rule is the gang's alone");
+
+        ctx.Check(session.RestartOffered && session.Boards?.PauseRestart != null,
+            $"the pause menu offers Restart in a career sortie, which discards the attempt");
+        session.LeaveFlight();
+        var end = career.Ending;
+        var report = end?.Result.Planes.FirstOrDefault(p => p.Plane == 0);
+        var wingReport = end?.Result.Planes.FirstOrDefault(p => p.Plane == seat.Plane);
+        ctx.Check(end is { Quit: true, PrimaryMet: false, CaptainDown: false, Result: { PrimaryMet: false, SecondariesMet: 0 } },
+            $"a pause-menu quit ends the sortie a failure: {end}");
+        ctx.Check(report is { Crashed: false } && report.PartsHit.HasFlag(PlaneParts.Engine) && report.ZoneDamage.Sum() > 0,
+            $"the quit still reports the captain's damage: parts {report?.PartsHit}, armour lost {string.Join("/", report?.ZoneDamage ?? Array.Empty<int>())}");
+        ctx.Check(wingReport is { PartsHit: PlaneParts.None },
+            $"the wingman's carried parts are not reported as hit this sortie ({wingReport?.PartsHit})");
+    }
+
+    // A fresh gang whose wingman is a Hothead.
+    private static SessionSpec SeatHothead(SessionSpec spec)
+    {
+        var seated = CareerDirector.SeatFreshGang(spec, () => StockLoadouts.Load());
+        var sortie = seated.CareerSortie!.Value;
+        var seats = sortie.Seats!.ToList();
+        seats[1] = seats[1] with { Pilot = seats[1].Pilot! with { Traits = seats[1].Pilot!.Traits | (int)PilotTraits.Hothead } };
+        return seated.WithCareerSortie(sortie with { Seats = seats });
+    }
+
+    // Decisions 21 and 22 on the one wingman, each order given the way the captain's input gives it.
+    private static void ObeyOrders(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        if (OrderedWingman(ctx, career, captain) is not (var orders, var pilot, var delay, var leash))
+        {
+            return;
+        }
+
+        var tunes = CareerTunes.Default;
+        var escort = pilot.Escort!;
+        var gunner = pilot.Gunner!;
+        career.Step(1f / 60f);
+        ctx.Check(orders.Order(0) == FlightOrder.CoverMe && !escort.FreeToEngage && escort.LeashM == leash && pilot.Rocketeer?.RefireScale == 1f,
+            $"the wingman starts on Cover me: held on station ({escort.FreeToEngage}), leash {escort.LeashM:0} m ({leash:0} wanted), rocket wait x{pilot.Rocketeer?.RefireScale}");
+
+        var pad = captain.PilotHud.AttachOrderPad()?.Pad;
+        ctx.Check(pad is { Visible: false, Standing: FlightOrder.CoverMe, Rockets: false },
+            $"the captain's order d-pad is down, COVER glowing for the wingmen's starting order ({pad?.Standing})");
+        captain.GiveFlightOrder(FlightOrder.EngageAtWill);
+        ctx.Check(pad is { Visible: true, Standing: FlightOrder.EngageAtWill } && pad.Flashing(FlightOrder.EngageAtWill) && !pad.Glows(FlightOrder.CoverMe)
+                && !HudLines(captain).Contains("WINGMEN"),
+            $"a keyboard order puts the d-pad up with ENGAGE flashing and posts no HUD line: {HudLines(captain)}");
+        pad?.Advance(OrderPad.KeyShowSeconds, held: false);
+        ctx.Check(pad is { Visible: false } && pad.Glows(FlightOrder.EngageAtWill) && !pad.Flashing(FlightOrder.EngageAtWill),
+            $"…and {OrderPad.KeyShowSeconds} s on the d-pad hides again, ENGAGE left glowing");
+        career.Step(delay - 0.1f);
+        ctx.Check(!escort.FreeToEngage, $"ABLE-TO-FAIL CONTROL: {delay - 0.1f:0.00} s in, inside the {delay:0.00} s Teamwork delay, the wingman still covers");
+        career.Step(0.2f);
+        ctx.Check(orders.Order(0) == FlightOrder.EngageAtWill && escort.FreeToEngage && escort.LeashM == null,
+            $"after the delay Engage at will frees the escort to chase its ranked target (free {escort.FreeToEngage}, leash {escort.LeashM})");
+
+        career.Order(FlightOrder.UseRockets, null);
+        career.Step(delay + 0.1f);
+        ctx.Check(pilot.Rocketeer?.RefireScale == tunes.RocketOrderRefireShare && orders.Order(0) == FlightOrder.EngageAtWill,
+            $"Use rockets shortens the rocket wait to x{pilot.Rocketeer?.RefireScale} and keeps the targeting order {orders.Order(0)}");
+
+        var enemies = career.Enemies.Select(e => e.Aircraft).Where(a => a.InPlay).ToList();
+        if (enemies.Count < 2)
+        {
+            ctx.Check(false, $"two flying enemies to order against ({enemies.Count})");
+            return;
+        }
+
+        var mark = enemies.First(e => !ReferenceEquals(e, gunner.Target));
+        career.Order(FlightOrder.AttackMyTarget, mark);
+        career.Step(delay - 0.1f);
+        ctx.Check(!ReferenceEquals(gunner.Target, mark), $"ABLE-TO-FAIL CONTROL: inside the delay the gunner is not yet on {mark.Name}");
+        career.Step(0.2f);
+        ctx.Check(ReferenceEquals(gunner.Target, mark) && orders.Order(0) == FlightOrder.AttackMyTarget,
+            $"Attack my target puts the captain's target {mark.Name} on the wingman's gunner ({TargetPool.TargetLabel(gunner.Target)})");
+
+        career.Order(FlightOrder.CoverMe, null);
+        career.Step(delay + 0.1f);
+        ctx.Check(orders.Order(0) == FlightOrder.CoverMe && escort.LeashM == leash && !escort.FreeToEngage,
+            $"Cover me holds the {leash:0} m Teamwork leash and keeps station while nothing attacks the captain (free {escort.FreeToEngage})");
+        var attacker = enemies.First(e => !ReferenceEquals(e, mark));
+        attacker.Pilot!.Gunner!.Target = captain;
+        career.Step(1f / 60f);
+        ctx.Check(ReferenceEquals(gunner.Target, attacker) && escort.FreeToEngage,
+            $"Cover me turns on {attacker.Name}, the enemy attacking the captain (gunner on {TargetPool.TargetLabel(gunner.Target)}, free {escort.FreeToEngage})");
+    }
+
+    // Decision 22's Hothead: no Cover me, from the start or when ordered; every other order stands.
+    private static void HotheadIgnoresCoverMe(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        if (OrderedWingman(ctx, career, captain) is not (var orders, var pilot, var delay, _))
+        {
+            return;
+        }
+
+        var escort = pilot.Escort!;
+        career.Step(1f / 60f);
+        ctx.Check(orders.Order(0) == FlightOrder.EngageAtWill && escort.FreeToEngage, $"the Hothead starts on Engage at will ({orders.Order(0)})");
+        career.Order(FlightOrder.CoverMe, null);
+        career.Step(CareerTunes.Default.OrderDelay(0) + 0.1f);
+        ctx.Check(orders.Order(0) == FlightOrder.EngageAtWill && escort.FreeToEngage && escort.LeashM == null,
+            $"the Hothead ignores Cover me past every delay ({orders.Order(0)}, leash {escort.LeashM})");
+
+        var mark = career.Enemies.Select(e => e.Aircraft).FirstOrDefault(a => a.InPlay && !ReferenceEquals(a, pilot.Gunner!.Target));
+        career.Order(FlightOrder.AttackMyTarget, mark);
+        career.Step(delay + 0.1f);
+        ctx.Check(mark != null && orders.Order(0) == FlightOrder.AttackMyTarget && ReferenceEquals(pilot.Gunner!.Target, mark),
+            $"the Hothead obeys Attack my target ({orders.Order(0)}, gunner on {TargetPool.TargetLabel(pilot.Gunner!.Target)})");
+    }
+
+    // Four starter planes on a threat 5 strike: the captain first, then a wingman seat per pilot.
+    private static SessionSpec SeatWorstCase(SessionSpec cli)
+    {
+        var tunes = CareerTunes.Default;
+        int airframe = tunes.StartingAirframes[0];
+        string node = StockAirframes.Node(airframe);
+        var fit = StockLoadouts.Load()?.ForModel(node);
+        var gang = CareerState.New("flag", 0, Enumerable.Range(0, 1 + MissionGenerator.MaxWingmen).Select(i => CareerState.Starter(airframe, i, fit)), tunes);
+        var seats = gang.Planes.Select((plane, i) => CareerDirector.SeatOf(plane, i, null) with
+        {
+            Pilot = i == 0 ? SortieOrder.PilotOf(gang.Captain) : WorstCasePilots[i - 1],
+        }).ToList();
+        var sortie = new CareerSortieSpec((int)JobType.Strike, MaxThreat, StrikeSeed, MissionGenerator.MaxWingmen, seats);
+        return SessionSpec.FromCareer(cli, Hawaii, sortie, new[] { node }, new LoadoutChoice?[] { null }, new CustomPlaneDef?[] { seats[0].Build });
+    }
+
+    // Decision 23's smoke check: the reserve released, the whole field flown a bounded time, then a quit.
+    private static void FlyWorstCase(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var flak = career.Targets.Count(t => t.Prefab == MissionGenerator.FlakPrefab);
+        string field = string.Join(", ", career.Enemies.GroupBy(e => (e.Flight.Wave, e.Flight.Skill)).Select(g => $"{g.Count()} {g.Key.Skill} {g.Key.Wave}"));
+        ctx.Note($"worst case: {career.Gang.Count} gang planes against {field}, {flak} flak, {career.Mission.Spent} of a {career.Mission.Budget} budget");
+        ctx.Check(career.Mission.Threat == MaxThreat && career.Gang.Count == 1 + MissionGenerator.MaxWingmen && career.Enemies.Count > 0
+                && career.Enemies.All(e => e.Flight.Skill >= SkillTier.Veteran) && flak > 0,
+            $"the sortie is threat {career.Mission.Threat} with {career.Gang.Count} gang planes, {career.Enemies.Count} Veteran or Ace enemies and {flak} flak");
+
+        var targets = career.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
+        if (targets.Count > 0 && session.WorldRuntime is { } world)
+        {
+            Destroy(world, targets[0]);
+        }
+
+        var from = career.Gang.Select(g => g.Aircraft.WorldPosition).ToList();
+        int? errorsBefore = TestHarness.EngineErrorsSoFar();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        int steps = 0;
+        for (; steps < SmokeSteps && career.Ending == null; steps++)
+        {
+            // --det's fixed-step clock is parent-driven: the frame, not the physics tick, steps the simulation.
+            session._Process(GameClock.FixedDt);
+        }
+
+        watch.Stop();
+        int? errorsAfter = TestHarness.EngineErrorsSoFar();
+        ctx.Note($"flew {steps} steps in {watch.ElapsedMilliseconds} ms wall ({(double)watch.ElapsedMilliseconds / Math.Max(1, steps):0.00} ms a step, headless, not a frame-budget figure)");
+        ctx.Check(steps == SmokeSteps && career.ReserveReleased,
+            $"the field flies all {SmokeSteps} steps with the reserve released ({steps} flown, ending {career.Ending})");
+        var moved = career.Gang.Zip(from, (g, p) => g.Aircraft.WorldPosition.DistanceTo(p)).ToList();
+        ctx.Check(moved.All(m => m > 100f), $"every gang plane flew: {string.Join(", ", moved.Select(m => $"{m:0} m"))}");
+        ctx.Check((errorsAfter ?? 0) == (errorsBefore ?? 0),
+            $"with no engine error ({(errorsAfter ?? 0) - (errorsBefore ?? 0)} new line(s), log {(errorsBefore != null ? "read" : "missing")})");
+
+        session.LeaveFlight();
+        ctx.Check(career.Ending is { Quit: true } end && end.Result.Planes.Count == career.Gang.Count,
+            $"a quit ends it cleanly with a report per gang plane ({career.Ending?.Result.Planes.Count} of {career.Gang.Count})");
+    }
+
+    // The patrol's one AI wingman, its orders, and the Teamwork delay and leash its pilot flies by.
+    private static (FlightOrders Orders, Flight.Ai.AiPilot Pilot, float Delay, float Leash)? OrderedWingman(TestContext ctx, CareerDirector career, FlightController captain)
+    {
+        if (career.Gang.Count < 2 || career.Orders.Count != career.Gang.Count - 1 || captain.FlightOrdered == null
+            || career.Gang[1].Aircraft.Pilot is not { Escort: not null, Gunner: not null } pilot)
+        {
+            ctx.Check(false, $"an AI wingman with an escort and a gunner takes the captain's orders ({career.Gang.Count} gang planes, {career.Orders.Count} ordered)");
+            return null;
+        }
+
+        int teamwork = career.Gang[1].Seat.Pilot!.Skills[(int)PilotSkill.Teamwork];
+        ctx.Note($"wingman pilot teamwork {teamwork}, traits {(PilotTraits)career.Gang[1].Seat.Pilot!.Traits}");
+        return (career.Orders, pilot, CareerTunes.Default.OrderDelay(teamwork), CareerTunes.Default.CoverLeash(teamwork));
+    }
+
+    private static string HudLines(FlightController captain) =>
+        string.Join(" / ", Enumerable.Range(0, HudMessages.Slots).Select(s => captain.MessageStack?.LineAt(s)));
+
+    // Each seat flies its gang plane, its armour short by the seat's carried zone damage.
+    private static void CheckSeats(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var seats = session.Spec.CareerSortie?.Seats ?? Array.Empty<CareerSeatSpec>();
+        ctx.Check(seats.Count >= CareerTunes.Default.StartingAirframes.Count && career.Gang.Count == 1 + career.Mission.WingmanSeats
+                && career.Gang.Count == seats.Count && career.Gang[0].Aircraft == captain,
+            $"the fresh gang's {seats.Count} planes are seated, the captain first ({career.Gang.Count} flying, {career.Mission.WingmanSeats} wingmen)");
+        foreach (var (seat, aircraft) in career.Gang)
+        {
+            string node = StockAirframes.Node(seat.Build.Airframe);
+            var zones = aircraft.Damage?.Zones.Where(z => CustomPlaneBuild.UnitsFor(seat.Build, z.Def.Name) != null).ToList() ?? new();
+            bool worn = zones.Count == 4 && zones.All(z =>
+                Mathf.IsEqualApprox(z.Def.MaxArmor, CustomPlaneBuild.UnitsFor(seat.Build, z.Def.Name)!.Value * CustomPlaneBuild.ArmourUnitScale)
+                && Mathf.IsEqualApprox(z.Armor, z.Def.MaxArmor - Carried(seat, z.Def.Name)));
+            ctx.Check(aircraft.Stats?.NodeName == node && worn && seats.Sum(s => s.ZoneDamage.Sum()) > 0,
+                $"gang plane {seat.Plane} flies {aircraft.Stats?.NodeName} ({node} wanted) with its bought armour less the carried wear: {string.Join(", ", zones.Select(z => $"{z.Def.Name} {z.Armor:0}/{z.Def.MaxArmor:0}"))}");
+        }
+
+        // B11: each wingman flies its pilot's stats, unshifted on the player's team, and bails by its Nerve.
+        var skills = AiSkills.Load(ctx.Zrdr);
+        var flat = new AiSkillVector { DareDevil = 5, NaturalTouch = 5, SixthSense = 5, DeadEye = 5, QuickDraw = 5, SteadyHand = 5, StunRecovery = 5 };
+        foreach (var (seat, aircraft) in career.Gang.Skip(1))
+        {
+            var want = CareerDirector.SkillsOf(seat.Pilot!, CareerTunes.Default);
+            float bail = skills.At("constitution_chance", want.Constitution!.Value);
+            ctx.Check(aircraft.Pilot?.Gunner != null && aircraft.Pilot.Machine != null && NetBotSkillSuites.ArmedOn(aircraft, want, skills)
+                    && aircraft.BailChance == bail,
+                $"wingman {seat.Plane} (pilot {seat.Pilot!.Id}, skills {string.Join("/", seat.Pilot.Skills)}) is armed on its pilot's stats: dead-eye {aircraft.Pilot?.Gunner?.DeadEyeAngleDeg:0.00}, natural touch {aircraft.Pilot?.Machine?.NaturalTouch}, bail {aircraft.BailChance:0.00} ({bail:0.00} wanted)");
+            ctx.Check(!NetBotSkillSuites.ArmedOn(aircraft, flat, skills),
+                $"ABLE-TO-FAIL CONTROL: wingman {seat.Plane} is not armed on the flat rating 5 it spawned with before");
+        }
+    }
+
+    private static int Carried(CareerSeatSpec seat, string zone) =>
+        seat.ZoneDamage[Array.IndexOf(new[] { "nose", "tail", "leftwing", "rightwing" }, zone)];
+
+    // The live enemy objective sites the captain's own objective feed offers this frame.
+    private static int OfferedTargets(FlightController captain)
+    {
+        var offered = new List<AimCandidate>();
+        captain.TargetObjectives?.Invoke(offered);
+        return offered.Count(c => c.Live && c.Team == InstantActionRuntime.EnemyTeam && c.Source is ObjectiveSite { Objective: true });
+    }
+
+    private static void Destroy(AnimRuntime world, CareerTarget target)
+    {
+        for (int hits = 0; !target.Destroyed && hits < 1000; hits++)
+        {
+            world.DamageAt(target.Pool!.Anchor, 5f);
+        }
+    }
+
+    // The nodes under root with their own visible flag set. A death sequence flips those flags, so
+    // the set holds even under an ancestor a mission hides; models name their parts differently.
+    private static HashSet<Node3D> Pose(Node3D root)
+    {
+        var shown = new HashSet<Node3D>();
+        var stack = new Stack<Node>();
+        stack.Push(root);
+        while (stack.Count > 0)
+        {
+            var n = stack.Pop();
+            if (n is Node3D { Visible: true } n3)
+            {
+                shown.Add(n3);
+            }
+
+            foreach (var child in n.GetChildren())
+            {
+                stack.Push(child);
+            }
+        }
+
+        return shown;
+    }
+
+    // How many of the shown nodes carry the gamez name part.
+    private static int Shown(HashSet<Node3D> shown, string part) => shown.Count(n => AnimRuntime.NameOf(n) == part);
+
+    // Whether root has a destroyed part at all, shown or not: the models that swap healthy for it.
+    private static bool NamesPose(Node3D root) =>
+        root.FindChildren("*", owned: false).Prepend(root).OfType<Node3D>().Any(n => AnimRuntime.NameOf(n) == "destroyed");
+}

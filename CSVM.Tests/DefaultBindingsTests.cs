@@ -18,6 +18,7 @@ public class DefaultBindingsTests
     // The controls the shipped set deliberately puts on two actions, which a binding list expresses
     // and the original's four typed slots cannot. Each numpad diagonal drives two look directions
     // (Kp7 is Look Up and Look Left). The pad's d-pad down is the view cycle's tap and the headlight's hold.
+    // Each d-pad direction is also a flight order's, read only under held Y.
     private static readonly Binding[] Shared =
     {
         new(DeviceId.Keyboard, BindingControl.Key((int)Key.Kp7)),
@@ -25,6 +26,9 @@ public class DefaultBindingsTests
         new(DeviceId.Keyboard, BindingControl.Key((int)Key.Kp1)),
         new(DeviceId.Keyboard, BindingControl.Key((int)Key.Kp3)),
         new(Pad, BindingControl.Button((int)JoyButton.DpadDown)),
+        new(Pad, BindingControl.Button((int)JoyButton.DpadUp)),
+        new(Pad, BindingControl.Button((int)JoyButton.DpadLeft)),
+        new(Pad, BindingControl.Button((int)JoyButton.DpadRight)),
     };
 
     /// <summary>The original's shipped keyboard rows, action by action, for
@@ -466,15 +470,13 @@ public class DefaultBindingsTests
         Assert.Equal(other.IndexOf(InputAction.RecenterHeadset) + 1, other.IndexOf(InputAction.CycleHudMode));
     }
 
-    /// <summary>The headlight is appended last and ships on H, which no other flight action holds. Its
-    /// pad row is the view cycle's d-pad down. That pair keeps the shared button through a rebind,
-    /// and the Other tab lists it after the HUD layout editor.</summary>
+    /// <summary>The headlight is appended after the HUD layout editor and ships on H, which no other
+    /// flight action holds. Its pad row is the view cycle's d-pad down. That pair keeps the shared
+    /// button through a rebind, and the Other tab lists it after the HUD layout editor.</summary>
     [Fact]
     public void TheHeadlight_IsAppendedAndShipsOnHAndTheViewCyclesPadButton()
     {
-        var all = Enum.GetValues<InputAction>();
         Assert.Equal(96, (int)InputAction.Headlight);
-        Assert.Equal(all.Length - 1, (int)InputAction.Headlight);
 
         var h = new Binding(DeviceId.Keyboard, BindingControl.Key((int)Key.H));
         var down = new Binding(Pad, BindingControl.Button((int)JoyButton.DpadDown));
@@ -482,7 +484,7 @@ public class DefaultBindingsTests
         Assert.Equal(InputContext.Flight, DefaultBindings.ContextOf(InputAction.Headlight));
         Assert.Equal(new[] { h, down }, map.Bindings(InputAction.Headlight));
         Assert.Equal(new[] { InputAction.Headlight }, map.OwnersOf(h));
-        Assert.Equal(new[] { InputAction.CycleCockpitViews, InputAction.Headlight }, map.OwnersOf(down));
+        Assert.Equal(new[] { InputAction.CycleCockpitViews, InputAction.Headlight, InputAction.OrderCoverMe }, map.OwnersOf(down));
         Assert.True(ActionMap.Shares(InputAction.CycleCockpitViews, InputAction.Headlight));
         Assert.Empty(map.Assign(InputAction.Headlight, down));
         Assert.Contains(down, map.Bindings(InputAction.CycleCockpitViews));
@@ -490,6 +492,41 @@ public class DefaultBindingsTests
         Assert.Equal("Headlight", BindingLabels.Name(InputAction.Headlight));
         var other = CSVM.UI.Menu.Original.OriginalKeysPage.ControlTabs[6].Rows.Select(r => r.Action).ToList();
         Assert.Equal(other.IndexOf(InputAction.EditHudLayout) + 1, other.IndexOf(InputAction.Headlight));
+    }
+
+    /// <summary>The four flight orders are appended last as flight actions. They ship on U I O P, which
+    /// no other flight action holds, and on the d-pad (up, down, right, left). Each pad row shares its button
+    /// through a rebind, while a key or a second order still steals. The Other tab lists them last.</summary>
+    [Fact]
+    public void TheFlightOrders_AreAppendedOnUIOPAndTheDpad()
+    {
+        var orders = new[] { InputAction.OrderAttackMyTarget, InputAction.OrderCoverMe, InputAction.OrderEngageAtWill, InputAction.OrderUseRockets };
+        var keys = new[] { Key.U, Key.I, Key.O, Key.P };
+        var pads = new[] { JoyButton.DpadUp, JoyButton.DpadDown, JoyButton.DpadRight, JoyButton.DpadLeft };
+        Assert.Equal(Enum.GetValues<InputAction>().Length - 4, (int)InputAction.OrderAttackMyTarget);
+        var map = DefaultBindings.MapFor(InputContext.Flight, Pad);
+        for (int i = 0; i < orders.Length; i++)
+        {
+            var key = new Binding(DeviceId.Keyboard, BindingControl.Key((int)keys[i]));
+            var pad = new Binding(Pad, BindingControl.Button((int)pads[i]));
+            Assert.Equal(InputContext.Flight, DefaultBindings.ContextOf(orders[i]));
+            Assert.Equal(new[] { key, pad }, map.Bindings(orders[i]));
+            Assert.Equal(new[] { orders[i] }, map.OwnersOf(key));
+            Assert.Equal((FlightOrder)i, (FlightOrder)(orders[i] - InputAction.OrderAttackMyTarget));
+        }
+
+        var up = new Binding(Pad, BindingControl.Button((int)JoyButton.DpadUp));
+        var e = new Binding(DeviceId.Keyboard, BindingControl.Key((int)Key.E));
+        Assert.True(ActionMap.Shares(InputAction.TargetNextEnemy, InputAction.OrderAttackMyTarget, up));
+        Assert.False(ActionMap.Shares(InputAction.TargetNextEnemy, InputAction.OrderAttackMyTarget, e));
+        Assert.False(ActionMap.Shares(InputAction.OrderCoverMe, InputAction.OrderAttackMyTarget, up));
+        Assert.Empty(map.Assign(InputAction.TargetNextEnemy, up));
+        Assert.Equal(new[] { InputAction.TargetNextEnemy }, map.Assign(InputAction.OrderAttackMyTarget, e));
+        Assert.Equal(new[] { InputAction.OrderAttackMyTarget }, map.Assign(InputAction.OrderCoverMe, up));
+
+        var other = CSVM.UI.Menu.Original.OriginalKeysPage.ControlTabs[6].Rows.Select(r => r.Action).ToList();
+        Assert.Equal(other.IndexOf(InputAction.Headlight) + 1, other.IndexOf(InputAction.OrderAttackMyTarget));
+        Assert.Equal("Order Attack My Target", BindingLabels.Name(InputAction.OrderAttackMyTarget));
     }
 
     /// <summary>The HUD layout editor ships on Shift+F2 alone, keyboard only.

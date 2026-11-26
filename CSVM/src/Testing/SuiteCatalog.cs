@@ -270,6 +270,7 @@ public static class SuiteCatalog
         "canopy-clumps",
         "canopy-mask",
         "canopy-models",
+        "career-worlds",
         "city-buildings",
         "city-dressing",
         "city-ground",

@@ -174,23 +174,31 @@ public static class CampaignScrapbookResults
     /// truncates toward zero the way the screen's own <c>ftol</c> call does, never rounding.</summary>
     public static IReadOnlyList<BoardLine> Rows(MissionResult result, bool bestToDate, CampaignLayout? layout = null)
     {
-        layout ??= CampaignLayout.Fallback;
+        ArgumentNullException.ThrowIfNull(result);
         var run = bestToDate ? result.Best : result.Latest;
-        int totalSeconds = run.TimeMs / 1000;
+        return Rows(Won(result, bestToDate), run.TimeMs, run.Shots, run.Hits, run.Money, PlanesDowned(result, bestToDate), layout);
+    }
+
+    /// <summary>The same block over plain values, for a page with no campaign record behind it.</summary>
+    public static IReadOnlyList<BoardLine> Rows(bool won, int timeMs, int shots, int hits, int money, int planesDowned,
+        CampaignLayout? layout = null)
+    {
+        layout ??= CampaignLayout.Fallback;
+        int totalSeconds = timeMs / 1000;
         int minutes = totalSeconds / 60;
         int seconds = totalSeconds % 60;
-        int hitRatio = run.Shots <= 0 ? 0 : run.Hits * 100 / run.Shots;
+        int hitRatio = shots <= 0 ? 0 : hits * 100 / shots;
 
         var lines = new List<BoardLine>
         {
-            Heading(layout, "SB_T_COMPLETETITLE", Won(result, bestToDate) ? MissionCompletedText : MissionFailedText, OutcomeY),
+            Heading(layout, "SB_T_COMPLETETITLE", won ? MissionCompletedText : MissionFailedText, OutcomeY),
             Heading(layout, "SB_T_RESULTSTITLE", ResultsHeadingText, HeadingY),
         };
         AddRow(lines, layout, "SB_T_TIMETITLE", RunTimeTitle, "SB_T_TIME", $"{minutes:00}:{seconds:00}", TimeY);
         AddRow(lines, layout, "SB_T_HITTITLE", GunHitRatioTitle, "SB_T_HIT", $"{hitRatio}%", HitsY);
-        AddRow(lines, layout, "SB_T_CASHTITLE", CashEarnedTitle, "SB_T_CASH", $"${run.Money}", CashY);
+        AddRow(lines, layout, "SB_T_CASHTITLE", CashEarnedTitle, "SB_T_CASH", $"${money}", CashY);
         AddRow(lines, layout, "SB_T_PLANESTITLE", PlanesDownedTitle, "SB_T_PLANES",
-            PlanesDowned(result, bestToDate).ToString(CultureInfo.InvariantCulture), PlanesY);
+            planesDowned.ToString(CultureInfo.InvariantCulture), PlanesY);
         return lines;
     }
 

@@ -1,0 +1,812 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using CSVM.Flight.Hangar;
+using CSVM.Utils;
+
+namespace CSVM.Session.Career;
+
+/// <summary>
+/// JSON persistence for careers, one file per career under <c>user://Careers/&lt;name&gt;.json</c>.
+/// Each save first copies the previous file to <c>&lt;name&gt;.json.bak</c>, and a career whose file
+/// is unreadable loads from that backup. Plain System.IO, like the campaign profile store, so it
+/// unit-tests without the engine. Plane builds are written in <see cref="CustomPlaneStore"/>'s own
+/// JSON, nested, so a plane reads the same here as in the hangar.
+/// </summary>
+public sealed class CareerStore
+{
+    /// <summary>The schema version written, which keeps every port. Version 2 had one port and reads
+    /// moored at the start port. Version 1, crewless, also gains the starting crew. Any other is unreadable.</summary>
+    public const int Version = 3;
+
+    private const int OnePortVersion = 2;
+
+    private const int CrewlessVersion = 1;
+
+    private const string Extension = ".json";
+    private const string BackupExtension = ".json.bak";
+
+    private static readonly JsonWriterOptions WriterOptions = new() { Indented = true };
+
+    private readonly string _dir;
+
+    /// <summary>A store over <paramref name="directory"/>, which must be absolute.</summary>
+    public CareerStore(string directory)
+    {
+        if (!Path.IsPathRooted(directory))
+        {
+            throw new ArgumentException($"career store needs an absolute directory, got '{directory}'");
+        }
+
+        _dir = directory;
+    }
+
+    /// <summary>The production store, <c>Careers/</c> in <see cref="UserData.Root"/>.</summary>
+    public static CareerStore UserCareers() => new(Path.Combine(UserData.Root, "Careers"));
+
+    /// <summary>The canonical JSON text for <paramref name="state"/>.</summary>
+    public static string Serialize(CareerState state)
+    {
+        using var stream = new MemoryStream();
+        using (var w = new Utf8JsonWriter(stream, WriterOptions))
+        {
+            w.WriteStartObject();
+            w.WriteNumber("version", Version);
+            w.WriteString("name", state.Name);
+            w.WriteNumber("seed", state.Seed);
+            w.WriteNumber("day", state.Day);
+            WriteLedger(w, state.Ledger);
+            w.WriteStartArray("planes");
+            foreach (var plane in state.Planes)
+            {
+                WritePlane(w, plane);
+            }
+
+            w.WriteEndArray();
+            WriteCrew(w, state);
+            w.WriteStartArray("shop");
+            foreach (var job in state.Shop)
+            {
+                w.WriteStartObject();
+                w.WriteString("plane", job.Plane);
+                w.WriteNumber("worked", job.Worked);
+
+                // Optional, written only when set: a job without them is a repair with no refit.
+                if (job.Refit > 0)
+                {
+                    w.WriteNumber("refit", job.Refit);
+                }
+
+                if (!job.Repair)
+                {
+                    w.WriteBoolean("repair", false);
+                }
+
+                w.WriteEndObject();
+            }
+
+            w.WriteEndArray();
+            w.WriteStartObject("hold");
+            WriteRounds(w, state.Hold.Rounds);
+            WriteRockets(w, state.Hold.Rockets);
+            WriteGuns(w, state.Hold.Guns);
+            WriteEngines(w, state.Hold.Engines);
+
+            // Optional, written only when any part carries it: the salvage-marked share of the counts above.
+            if (state.Hold.SalvagedRockets.Any() || state.Hold.SalvagedGuns.Any() || state.Hold.SalvagedEngines.Any())
+            {
+                w.WriteStartObject("salvaged");
+                WriteRockets(w, state.Hold.SalvagedRockets);
+                WriteGuns(w, state.Hold.SalvagedGuns);
+                WriteEngines(w, state.Hold.SalvagedEngines);
+                w.WriteEndObject();
+            }
+
+            w.WriteEndObject();
+            WriteZeppelin(w, state.Zeppelin);
+            w.WriteString("port", state.Moored.Id);
+            if (state.PendingDefence is { } defence)
+            {
+                w.WriteString("defence", defence.Id);
+            }
+
+            w.WriteStartObject("ports");
+            foreach (var port in state.Ports)
+            {
+                w.WriteStartObject(port.Port.Id);
+                WritePort(w, port);
+
+                // Optional, written only when one is there this week.
+                if (state.BrokerAt(port.Port))
+                {
+                    w.WriteBoolean("broker", true);
+                }
+
+                w.WriteEndObject();
+            }
+
+            w.WriteEndObject();
+            if (state.ActiveContract is { } active)
+            {
+                w.WritePropertyName("activeContract");
+                WriteContract(w, active);
+            }
+
+            if (state.Salvage.Count > 0)
+            {
+                WriteSalvage(w, state);
+            }
+
+            w.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    /// <summary>The career a JSON text describes, or null when the text is not a known version's
+    /// shape. Any malformed part fails the whole career: a half-read ledger is worse than none.</summary>
+    public static CareerState? Deserialize(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            int version = root.ValueKind == JsonValueKind.Object ? root.GetProperty("version").GetInt32() : -1;
+            if (version != Version && version != OnePortVersion && version != CrewlessVersion)
+            {
+                return null;
+            }
+
+            var ledgerJson = root.GetProperty("ledger");
+            var ledger = Ledger.Restore(
+                ledgerJson.GetProperty("cash").GetInt32(),
+                ledgerJson.GetProperty("debt").GetInt32(),
+                ledgerJson.GetProperty("entries").EnumerateArray().Select(ReadEntry).ToList());
+            var planes = root.GetProperty("planes").EnumerateArray().Select(ReadPlane).ToList();
+            if (planes.Any(p => p == null))
+            {
+                return null;
+            }
+
+            Contract? active = root.TryGetProperty("activeContract", out var a) ? ReadContract(a) : null;
+            var state = CareerState.Restore(
+                root.GetProperty("name").GetString() ?? string.Empty,
+                root.GetProperty("seed").GetUInt64(),
+                root.GetProperty("day").GetInt32(),
+                ledger,
+                planes!,
+                active);
+            if (version == CrewlessVersion)
+            {
+                state.EnlistStartingCrew();
+            }
+            else
+            {
+                var crew = root.GetProperty("crew");
+                state.RestoreCrew(crew.GetProperty("members").EnumerateArray().Select(ReadMember), crew.GetProperty("nextId").GetInt32(), ReadPairing(crew));
+            }
+
+            // The zeppelin is optional, read before the queue its gas cells' job joins: a file without it is all level 1.
+            if (root.TryGetProperty("zeppelin", out var zeppelin))
+            {
+                ReadZeppelin(zeppelin, state.Zeppelin);
+            }
+
+            // The mechanic's queue is optional: a file without it has none.
+            if (root.TryGetProperty("shop", out var shop))
+            {
+                state.RestoreShop(shop.EnumerateArray().Select(j => new ShopJob(
+                    j.GetProperty("plane").GetString() ?? string.Empty,
+                    j.GetProperty("worked").GetInt32(),
+                    j.TryGetProperty("refit", out var refit) ? refit.GetInt32() : 0,
+                    !j.TryGetProperty("repair", out var repair) || repair.GetBoolean())).ToList());
+            }
+
+            var hold = root.GetProperty("hold");
+            foreach (var (line, n) in ReadRounds(hold))
+            {
+                state.Hold.AddRounds(line, n);
+            }
+
+            foreach (var (id, n) in ReadRockets(hold))
+            {
+                state.Hold.AddRockets(id, n);
+            }
+
+            // Loose guns and engines, and the market below, are optional: a file without them holds none.
+            foreach (var (guns, n) in ReadGuns(hold))
+            {
+                state.Hold.AddGuns(guns, n);
+            }
+
+            foreach (var (engine, n) in ReadEngines(hold))
+            {
+                state.Hold.AddEngines(engine, n);
+            }
+
+            // The salvage marks are optional: a file without them holds nothing marked.
+            if (hold.TryGetProperty("salvaged", out var salvaged))
+            {
+                state.Hold.RestoreSalvaged(ReadRockets(salvaged), ReadGuns(salvaged), ReadEngines(salvaged));
+            }
+
+            // A version 2 file holds one port's stock at its root, which becomes the start port's
+            // (decision 8). A port the file lacks rolls this week's stock and today's board.
+            var ports = version == Version ? root.GetProperty("ports") : default;
+            JsonElement? Saved(Port p) =>
+                version != Version ? (p == CareerPorts.Start ? root : null) : ports.TryGetProperty(p.Id, out var e) ? e : null;
+            foreach (var port in state.Ports)
+            {
+                if (Saved(port.Port) is { } saved)
+                {
+                    ReadPort(saved, state, port);
+
+                    // The broker is optional: a port without one, or a version 2 file, has none this week.
+                    if (version == Version && saved.TryGetProperty("broker", out var broker) && broker.GetBoolean())
+                    {
+                        state.RestoreBroker(port.Port);
+                    }
+                }
+                else
+                {
+                    port.Shelf.Restock(port.Seed, state.Week, state.Tunes);
+                    port.Board.Refresh(port.Seed, state.Day, state.Tunes);
+                }
+            }
+
+            if (version == Version && !state.MoorAt(root.GetProperty("port").GetString() ?? string.Empty))
+            {
+                return null;
+            }
+
+            // A pending base defence is optional: a file without one has none, and an unknown port reads as nothing.
+            if (root.TryGetProperty("defence", out var defence))
+            {
+                state.PendingDefence = CareerPorts.Of(defence.GetString() ?? string.Empty) ?? throw new FormatException("unknown defence port");
+            }
+
+            // An unpicked salvage pool is optional: a file without one has none.
+            if (root.TryGetProperty("salvage", out var salvage))
+            {
+                state.RestoreSalvage(salvage.GetProperty("items").EnumerateArray().Select(ReadSalvageItem).ToList(), salvage.GetProperty("picks").GetInt32());
+            }
+
+            return state;
+        }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The names of every saved career, sorted.</summary>
+    public IReadOnlyList<string> List()
+    {
+        if (!Directory.Exists(_dir))
+        {
+            return Array.Empty<string>();
+        }
+
+        return Directory.GetFiles(_dir, "*" + Extension)
+            .Select(p => Load(Path.GetFileNameWithoutExtension(p))?.Name)
+            .OfType<string>()
+            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>The career saved as <paramref name="name"/>, from its backup when the file itself
+    /// does not read; null when neither does.</summary>
+    public CareerState? Load(string name)
+    {
+        string path = PathFor(name);
+        return Read(path) ?? Read(Path.ChangeExtension(path, null) + BackupExtension);
+    }
+
+    /// <summary>Writes <paramref name="state"/>, keeping the previous file as the backup.</summary>
+    public void Save(CareerState state)
+    {
+        Directory.CreateDirectory(_dir);
+        string path = PathFor(state.Name);
+        if (File.Exists(path) && Read(path) != null)
+        {
+            File.Copy(path, Path.ChangeExtension(path, null) + BackupExtension, overwrite: true);
+        }
+
+        AtomicFile.WriteAllText(path, Serialize(state));
+    }
+
+    /// <summary>Deletes the career and its backup.</summary>
+    public void Delete(string name)
+    {
+        string path = PathFor(name);
+        File.Delete(path);
+        File.Delete(Path.ChangeExtension(path, null) + BackupExtension);
+    }
+
+    /// <summary>The file a career named <paramref name="name"/> saves to.</summary>
+    public string PathFor(string name) => Path.Combine(_dir, CustomPlaneStore.FileKey(name) + Extension);
+
+    private static CareerState? Read(string path) => AtomicFile.ReadAllText(path) is { } text ? Deserialize(text) : null;
+
+    private static void WriteLedger(Utf8JsonWriter w, Ledger ledger)
+    {
+        w.WriteStartObject("ledger");
+        w.WriteNumber("cash", ledger.Cash);
+        w.WriteNumber("debt", ledger.Debt);
+        w.WriteStartArray("entries");
+        foreach (var e in ledger.Entries)
+        {
+            w.WriteStartObject();
+            w.WriteNumber("day", e.Day);
+            w.WriteString("category", e.Category.ToString());
+            w.WriteNumber("cash", e.Cash);
+            w.WriteNumber("debt", e.Debt);
+            w.WriteString("note", e.Note);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+        w.WriteEndObject();
+    }
+
+    private static LedgerEntry ReadEntry(JsonElement e) => new(
+        e.GetProperty("day").GetInt32(),
+        Enum.Parse<LedgerCategory>(e.GetProperty("category").GetString() ?? string.Empty),
+        e.GetProperty("cash").GetInt32(),
+        e.GetProperty("debt").GetInt32(),
+        e.GetProperty("note").GetString() ?? string.Empty);
+
+    private static void WritePlane(Utf8JsonWriter w, PlaneInstance plane)
+    {
+        w.WriteStartObject();
+        w.WritePropertyName("build");
+        w.WriteRawValue(CustomPlaneStore.Serialize(plane.Build));
+        w.WriteStartArray("zoneDamage");
+        foreach (var zone in Enum.GetValues<ArmourZone>())
+        {
+            w.WriteNumberValue(plane.ZoneDamage(zone));
+        }
+
+        w.WriteEndArray();
+        w.WriteNumber("damagedParts", (int)plane.DamagedParts);
+        w.WriteNumber("sorties", plane.Sorties);
+        w.WriteNumber("kills", plane.Kills);
+
+        // Optional, written only when set: a plane without them wears its build's paint and is out of the yard.
+        if (plane.ShippedSkins)
+        {
+            w.WriteBoolean("shippedSkins", true);
+        }
+
+        if (plane.YardDays > 0)
+        {
+            w.WriteNumber("yardDays", plane.YardDays);
+        }
+
+        if (plane.Rockets.Any(r => r != null))
+        {
+            w.WriteStartArray("rockets");
+            foreach (string? rocket in plane.Rockets)
+            {
+                w.WriteStringValue(rocket);
+            }
+
+            w.WriteEndArray();
+        }
+
+        w.WriteEndObject();
+    }
+
+    private static PlaneInstance? ReadPlane(JsonElement p)
+    {
+        if (CustomPlaneStore.Deserialize(p.GetProperty("build").GetRawText()) is not { } build)
+        {
+            return null;
+        }
+
+        // A plane saved before new planes took stock paint holds pattern 0, which most airframes cannot wear.
+        if (build.PaintPattern == 0 && !HangarPaintTables.Default.Available(0, build.Airframe))
+        {
+            build.LoadPatternDefaults(CustomPlaneDef.StockPattern);
+        }
+
+        var plane = new PlaneInstance(build)
+        {
+            DamagedParts = (PlaneParts)p.GetProperty("damagedParts").GetInt32(),
+            Sorties = p.GetProperty("sorties").GetInt32(),
+            Kills = p.GetProperty("kills").GetInt32(),
+            ShippedSkins = p.TryGetProperty("shippedSkins", out var skins) && skins.GetBoolean(),
+            YardDays = p.TryGetProperty("yardDays", out var yard) ? Math.Max(0, yard.GetInt32()) : 0,
+        };
+        var damage = p.GetProperty("zoneDamage").EnumerateArray().Select(d => d.GetInt32()).ToArray();
+        foreach (var zone in Enum.GetValues<ArmourZone>())
+        {
+            plane.SetZoneDamage(zone, damage[(int)zone]);
+        }
+
+        if (p.TryGetProperty("rockets", out var rockets))
+        {
+            var cells = rockets.EnumerateArray().Select(r => r.GetString()).Take(plane.Rockets.Length).ToArray();
+            cells.CopyTo(plane.Rockets, 0);
+        }
+
+        return plane;
+    }
+
+    // Each member writes only the fields its role has. Every field past id, name and role is optional
+    // on read, so a later field needs no version bump. A file without it reads the default.
+    private static void WriteCrew(Utf8JsonWriter w, CareerState state)
+    {
+        w.WriteStartObject("crew");
+        w.WriteNumber("nextId", state.NextCrewId);
+        w.WriteStartArray("members");
+        foreach (var m in state.Crew)
+        {
+            w.WriteStartObject();
+            w.WriteNumber("id", m.Id);
+            w.WriteString("name", m.Name);
+            w.WriteString("role", m.Role.ToString());
+            w.WriteNumber("wage", m.Wage);
+            if (m.IsGroundCrew)
+            {
+                w.WriteNumber("skill", m.Skill);
+            }
+            else
+            {
+                w.WriteString("injury", m.Injury.ToString());
+                w.WriteNumber("injuryDays", m.InjuryDaysLeft);
+                w.WriteNumber("sorties", m.Sorties);
+                w.WriteNumber("kills", m.Kills);
+            }
+
+            if (m.IsPilot)
+            {
+                w.WriteStartArray("skills");
+                foreach (var skill in Enum.GetValues<PilotSkill>())
+                {
+                    w.WriteNumberValue(m[skill]);
+                }
+
+                w.WriteEndArray();
+                w.WriteNumber("experience", m.Experience);
+                w.WriteString("traits", m.Traits.ToString());
+            }
+
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+        w.WriteStartArray("pairing");
+        // A pairing whose plane has left the gang is dropped.
+        foreach (var (plane, pilot) in state.LastPairing.Where(p => state.Planes.Any(q => q.Build.Name == p.Key)))
+        {
+            w.WriteStartObject();
+            w.WriteString("plane", plane);
+            w.WriteNumber("pilot", pilot);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+        w.WriteEndObject();
+    }
+
+    // The last pairing is optional: a crew written before it pairs nobody.
+    private static Dictionary<string, int> ReadPairing(JsonElement crew)
+    {
+        var pairing = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (crew.TryGetProperty("pairing", out var entries))
+        {
+            foreach (var p in entries.EnumerateArray())
+            {
+                pairing[p.GetProperty("plane").GetString() ?? string.Empty] = p.GetProperty("pilot").GetInt32();
+            }
+        }
+
+        return pairing;
+    }
+
+    private static CrewMember ReadMember(JsonElement m)
+    {
+        int Int(string key) => m.TryGetProperty(key, out var v) ? v.GetInt32() : 0;
+        T Word<T>(string key)
+            where T : struct, Enum => m.TryGetProperty(key, out var v) ? Enum.Parse<T>(v.GetString() ?? string.Empty) : default;
+
+        var member = new CrewMember(m.GetProperty("name").GetString() ?? string.Empty, Enum.Parse<CrewRole>(m.GetProperty("role").GetString() ?? string.Empty))
+        {
+            Id = m.GetProperty("id").GetInt32(),
+            Wage = Int("wage"),
+            Skill = Int("skill"),
+            Injury = Word<InjuryState>("injury"),
+            InjuryDaysLeft = Int("injuryDays"),
+            Experience = Int("experience"),
+            Traits = Word<PilotTraits>("traits"),
+            Sorties = Int("sorties"),
+            Kills = Int("kills"),
+        };
+        if (m.TryGetProperty("skills", out var skills))
+        {
+            var ratings = skills.EnumerateArray().Select(s => s.GetInt32()).ToArray();
+            foreach (var skill in Enum.GetValues<PilotSkill>())
+            {
+                member[skill] = ratings.ElementAtOrDefault((int)skill);
+            }
+        }
+
+        return member;
+    }
+
+    private static void WriteRounds(Utf8JsonWriter w, IEnumerable<KeyValuePair<AmmoLine, int>> rounds)
+    {
+        w.WriteStartArray("rounds");
+        foreach (var (line, n) in rounds)
+        {
+            w.WriteStartObject();
+            w.WriteNumber("calibre", line.Calibre);
+            w.WriteString("kind", line.Kind.ToString());
+            w.WriteNumber("count", n);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+    }
+
+    private static List<KeyValuePair<AmmoLine, int>> ReadRounds(JsonElement owner) =>
+        owner.GetProperty("rounds").EnumerateArray()
+            .Select(r => new KeyValuePair<AmmoLine, int>(
+                new AmmoLine(r.GetProperty("calibre").GetInt32(), Enum.Parse<AmmoKind>(r.GetProperty("kind").GetString() ?? string.Empty)),
+                r.GetProperty("count").GetInt32()))
+            .ToList();
+
+    private static void WriteRockets(Utf8JsonWriter w, IEnumerable<KeyValuePair<string, int>> rockets)
+    {
+        w.WriteStartArray("rockets");
+        foreach (var (id, n) in rockets)
+        {
+            w.WriteStartObject();
+            w.WriteString("id", id);
+            w.WriteNumber("count", n);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+    }
+
+    private static List<KeyValuePair<string, int>> ReadRockets(JsonElement owner) =>
+        owner.GetProperty("rockets").EnumerateArray()
+            .Select(r => new KeyValuePair<string, int>(r.GetProperty("id").GetString() ?? string.Empty, r.GetProperty("count").GetInt32()))
+            .ToList();
+
+    private static void WriteGuns(Utf8JsonWriter w, IEnumerable<KeyValuePair<GunStock, int>> guns)
+    {
+        w.WriteStartArray("guns");
+        foreach (var (g, n) in guns)
+        {
+            w.WriteStartObject();
+            w.WriteNumber("calibre", g.Calibre);
+            w.WriteBoolean("damaged", g.Damaged);
+            w.WriteNumber("count", n);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+    }
+
+    private static List<KeyValuePair<GunStock, int>> ReadGuns(JsonElement owner) =>
+        owner.TryGetProperty("guns", out var guns)
+            ? guns.EnumerateArray()
+                .Select(g => KeyValuePair.Create(new GunStock(g.GetProperty("calibre").GetInt32(), g.GetProperty("damaged").GetBoolean()), g.GetProperty("count").GetInt32()))
+                .ToList()
+            : new();
+
+    private static void WriteEngines(Utf8JsonWriter w, IEnumerable<KeyValuePair<EngineStock, int>> engines)
+    {
+        w.WriteStartArray("engines");
+        foreach (var (e, n) in engines)
+        {
+            w.WriteStartObject();
+            w.WriteNumber("size", e.Size);
+            w.WriteNumber("id", e.Id);
+            w.WriteBoolean("damaged", e.Damaged);
+            w.WriteNumber("count", n);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+    }
+
+    private static List<KeyValuePair<EngineStock, int>> ReadEngines(JsonElement owner) =>
+        owner.TryGetProperty("engines", out var engines)
+            ? engines.EnumerateArray()
+                .Select(e => KeyValuePair.Create(
+                    new EngineStock(e.GetProperty("size").GetInt32(), e.GetProperty("id").GetInt32(), e.GetProperty("damaged").GetBoolean()),
+                    e.GetProperty("count").GetInt32()))
+                .ToList()
+            : new();
+
+    private static void WriteSalvage(Utf8JsonWriter w, CareerState state)
+    {
+        w.WriteStartObject("salvage");
+        w.WriteNumber("picks", state.SalvagePicks);
+        w.WriteStartArray("items");
+        foreach (var item in state.Salvage)
+        {
+            w.WriteStartObject();
+            w.WriteString("kind", item.Kind.ToString());
+            w.WriteNumber("airframe", item.Airframe);
+            w.WriteNumber("calibre", item.Gun.Calibre ?? -1);
+            w.WriteBoolean("twin", item.Gun.Twin);
+            w.WriteNumber("engine", item.Engine);
+            w.WriteString("rocket", item.Rocket);
+            w.WriteNumber("rockets", item.Rockets);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+        w.WriteEndObject();
+    }
+
+    private static SalvageItem ReadSalvageItem(JsonElement s)
+    {
+        int calibre = s.GetProperty("calibre").GetInt32();
+        return new SalvageItem(
+            Enum.Parse<SalvageKind>(s.GetProperty("kind").GetString() ?? string.Empty),
+            s.GetProperty("airframe").GetInt32(),
+            calibre < 0 ? default : new GunChoice(calibre, s.GetProperty("twin").GetBoolean()),
+            s.GetProperty("engine").GetInt32(),
+            s.GetProperty("rocket").GetString() ?? string.Empty,
+            s.GetProperty("rockets").GetInt32());
+    }
+
+    // Each module's level by name, then the shipyard's work and the wrecked cells, each written only when set.
+    private static void WriteZeppelin(Utf8JsonWriter w, Zeppelin zeppelin)
+    {
+        w.WriteStartObject("zeppelin");
+        w.WriteStartObject("levels");
+        foreach (var module in Enum.GetValues<ZeppelinModule>())
+        {
+            w.WriteNumber(module.ToString(), zeppelin.Level(module));
+        }
+
+        w.WriteEndObject();
+        if (zeppelin.Work is { } work)
+        {
+            w.WriteStartObject("work");
+            w.WriteString("module", work.Module.ToString());
+            w.WriteNumber("days", work.DaysLeft);
+            if (work.Repair)
+            {
+                w.WriteBoolean("repair", true);
+            }
+
+            w.WriteEndObject();
+        }
+
+        if (zeppelin.GasCellsWrecked)
+        {
+            w.WriteBoolean("cellsWrecked", true);
+        }
+
+        w.WriteEndObject();
+    }
+
+    // A module the levels omit stays at level 1.
+    private static void ReadZeppelin(JsonElement z, Zeppelin zeppelin)
+    {
+        if (z.TryGetProperty("levels", out var levels))
+        {
+            foreach (var level in levels.EnumerateObject())
+            {
+                zeppelin.SetLevel(Enum.Parse<ZeppelinModule>(level.Name), level.Value.GetInt32());
+            }
+        }
+
+        if (z.TryGetProperty("work", out var work))
+        {
+            zeppelin.Work = new YardWork(
+                Enum.Parse<ZeppelinModule>(work.GetProperty("module").GetString() ?? string.Empty),
+                Math.Max(1, work.GetProperty("days").GetInt32()),
+                work.TryGetProperty("repair", out var repair) && repair.GetBoolean());
+        }
+
+        zeppelin.GasCellsWrecked = z.TryGetProperty("cellsWrecked", out var wrecked) && wrecked.GetBoolean();
+    }
+
+    // One port's shelf, hired recruit slots and board, the shape a version 2 file kept at its root.
+    private static void WritePort(Utf8JsonWriter w, PortState port)
+    {
+        w.WriteStartObject("shelf");
+        WriteRounds(w, port.Shelf.SpecialistStock);
+        WriteRockets(w, port.Shelf.RocketStock);
+        w.WriteStartArray("airframes");
+        foreach (var (airframe, n) in port.Shelf.Airframes)
+        {
+            w.WriteStartObject();
+            w.WriteNumber("airframe", airframe);
+            w.WriteNumber("count", n);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+        WriteGuns(w, port.Shelf.Guns.Select(p => KeyValuePair.Create(new GunStock(p.Key), p.Value)));
+        WriteEngines(w, port.Shelf.Engines);
+        w.WriteEndObject();
+        w.WriteStartObject("recruits");
+        w.WriteStartArray("hired");
+        foreach (int slot in port.Recruits.HiredSlots)
+        {
+            w.WriteNumberValue(slot);
+        }
+
+        w.WriteEndArray();
+        w.WriteEndObject();
+        w.WriteStartObject("board");
+        w.WriteNumber("nextId", port.Board.NextId);
+        w.WriteStartArray("offers");
+        foreach (var offer in port.Board.Offers)
+        {
+            WriteContract(w, offer);
+        }
+
+        w.WriteEndArray();
+        w.WriteEndObject();
+    }
+
+    private static void ReadPort(JsonElement owner, CareerState state, PortState port)
+    {
+        var shelf = owner.GetProperty("shelf");
+        port.Shelf.Restore(ReadRounds(shelf), ReadRockets(shelf));
+        if (shelf.TryGetProperty("airframes", out var airframes))
+        {
+            port.Shelf.RestoreMarket(
+                airframes.EnumerateArray().Select(a => KeyValuePair.Create(a.GetProperty("airframe").GetInt32(), a.GetProperty("count").GetInt32())).ToList(),
+                ReadGuns(shelf).Select(p => KeyValuePair.Create(p.Key.Calibre, p.Value)).ToList(),
+                ReadEngines(shelf));
+        }
+        else
+        {
+            // A save from before the market rolls this week's market as the payday did.
+            port.Shelf.RestockMarket(port.Seed, state.Week, state.Tunes);
+        }
+
+        // The pool rerolls from the seed and the saved day's week; only its hired slots are saved.
+        if (owner.TryGetProperty("recruits", out var recruits))
+        {
+            port.Recruits.RestoreHired(recruits.GetProperty("hired").EnumerateArray().Select(s => s.GetInt32()));
+        }
+
+        var board = owner.GetProperty("board");
+        port.Board.Restore(
+            board.GetProperty("nextId").GetInt32(),
+            board.GetProperty("offers").EnumerateArray().Select(ReadContract).ToList());
+    }
+
+    private static void WriteContract(Utf8JsonWriter w, Contract c)
+    {
+        w.WriteStartObject();
+        w.WriteNumber("id", c.Id);
+        w.WriteString("job", c.Job.ToString());
+        w.WriteString("employer", c.Employer.ToString());
+        w.WriteNumber("threat", c.Threat);
+        w.WriteNumber("fee", c.Fee);
+        w.WriteNumber("offeredOn", c.OfferedOn);
+        w.WriteNumber("expiresOn", c.ExpiresOn);
+        w.WriteNumber("seed", c.Seed);
+        w.WriteString("chapter", c.Chapter);
+        w.WriteEndObject();
+    }
+
+    // The chapter is optional: a version 2 contract flies Hawaii's world, the only one it had.
+    private static Contract ReadContract(JsonElement c) => new(
+        c.GetProperty("id").GetInt32(),
+        Enum.Parse<JobType>(c.GetProperty("job").GetString() ?? string.Empty),
+        Enum.Parse<EmployerKind>(c.GetProperty("employer").GetString() ?? string.Empty),
+        c.GetProperty("threat").GetInt32(),
+        c.GetProperty("fee").GetInt32(),
+        c.GetProperty("offeredOn").GetInt32(),
+        c.GetProperty("expiresOn").GetInt32(),
+        c.GetProperty("seed").GetUInt64(),
+        c.TryGetProperty("chapter", out var chapter) ? chapter.GetString() ?? CareerPorts.StartWorld : CareerPorts.StartWorld);
+}

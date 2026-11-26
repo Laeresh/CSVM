@@ -41,7 +41,9 @@ public readonly record struct AiSpawn(string PlaneName, Vector3 Position, Vector
     bool ObjectiveMarker = false, string? ObjectiveTypeLabel = null, string? ObjectiveCategory = null,
     // The block's own def when AiDef is null: the livery is read off it, and a def authoring no
     // paint_pattern flies the shipped skins on any team (docs/org/paint.md).
-    string? LiveryDef = null);
+    string? LiveryDef = null,
+    // A career wingman's hangar build: its engine, its armoured zones and, under Fit, its guns and pylons.
+    CustomPlaneDef? Build = null);
 
 /// <summary>The session's aircraft set: builds the human field in deterministic player order and
 /// introduces AI aircraft later for missions, waves, and generators. The roster is the assembly

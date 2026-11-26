@@ -203,6 +203,11 @@ public sealed class AiModeMachine
     /// campaign or Instant Action AI; they keep the decoded dwell (docs/org/aiPilot.md).</summary>
     public bool IsBotSeat;
 
+    /// <summary>Whether a freed escort's break-off leashes this pilot to its leader (a career order,
+    /// remake-only), set each step by <see cref="AiPilot"/>. The <see cref="ReturnRange"/> cylinder
+    /// is then not tested: its revert would hand the chase to the formation station mid-attack.</summary>
+    public bool LeashedToLeader;
+
     /// <summary>Chase leash, metres, vehicle.json's <c>return_range</c> (1200 shipped). Decoded as
     /// a CYLINDER about the pursuit anchor. The squared horizontal radius sits at <c>+0x334</c>,
     /// the vertical band <c>-r</c> to <c>+r</c> at <c>+0x338</c>/<c>+0x33c</c>. All three are
@@ -499,7 +504,7 @@ public sealed class AiModeMachine
         UpdateAvoidCrash(pos, velocity, dt);
         UpdateEvadeFlag(pos, targetPos, targetNose);
         // The deadline moves with the clock, so the dwell starts counting at the launch band's edge.
-        if (IsBotSeat && !_quarryIsVehicle && _pursuitAnchor is not null && targetPos is { } quarry
+        if ((IsBotSeat || LeashedToLeader) && !_quarryIsVehicle && _pursuitAnchor is not null && targetPos is { } quarry
             && pos.DistanceSquaredTo(quarry) > Loadout.WingmanMaxRangeM * Loadout.WingmanMaxRangeM)
             _dwellUntil += dt;
 
@@ -750,6 +755,8 @@ public sealed class AiModeMachine
     // between radius and band is inside it, and a sphere would recall a climbing pursuer early.
     private bool OutsideReturnCylinder(Vector3 pos, Vector3 anchor)
     {
+        if (LeashedToLeader)
+            return false;
         var d = pos - anchor;
         return (d.X * d.X) + (d.Z * d.Z) > ReturnRange * ReturnRange
             || d.Y < -ReturnRange || d.Y > ReturnRange;

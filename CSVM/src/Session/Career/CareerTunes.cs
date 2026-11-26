@@ -1,0 +1,488 @@
+using System;
+using System.Collections.Generic;
+
+namespace CSVM.Session.Career;
+
+/// <summary>
+/// Every economy number the career uses, in one place. The career is remake-only, so each value
+/// is a tune for playtesting, not a decode; the design's starting figures are in
+/// <c>docs/career-mode.md</c>, "Economy tunes". Prices of planes, guns, engines and armour are not
+/// here: they are the decoded hangar economy's (<see cref="Flight.Hangar.HangarEconomy"/>).
+/// </summary>
+public sealed class CareerTunes
+{
+    /// <summary>Days between paydays.</summary>
+    public const int DaysPerWeek = 7;
+
+    /// <summary>The defaults the design starts from.</summary>
+    public static CareerTunes Default { get; } = new();
+
+    /// <summary>Cash a new career starts with, in dollars.</summary>
+    public int StartingCash { get; init; } = 6000;
+
+    /// <summary>The moneylender's loan a new career starts owing.</summary>
+    public int StartingDebt { get; init; } = 25000;
+
+    /// <summary>The weekly instalment paid off the debt, capped at what is still owed.</summary>
+    public int DebtInstalment { get; init; } = 1000;
+
+    /// <summary>Interest added to the debt each payday, in percent of what is owed.</summary>
+    public double WeeklyInterestPercent { get; init; } = 2.0;
+
+    /// <summary>A pilot's weekly wage at skill 0 and at skill 9, linear between on the mean of the
+    /// four skills.</summary>
+    public (int Min, int Max) PilotWages { get; init; } = (150, 900);
+
+    /// <summary>A ground crew member's weekly wage at skill 0 and at skill 9, the same for each role.</summary>
+    public (int Min, int Max) GroundCrewWages { get; init; } = (100, 400);
+
+    /// <summary>The skill band the starting crew rolls each skill in.</summary>
+    public (int Min, int Max) StartingSkill { get; init; } = (3, 4);
+
+    /// <summary>The ground crew a new career starts with, beside the captain and one pilot per wingman plane.</summary>
+    public IReadOnlyList<CrewRole> StartingGroundCrew { get; init; } = new[] { CrewRole.Mechanic };
+
+    /// <summary>Candidates the port's recruit pool offers each week.</summary>
+    public int RecruitPoolSize { get; init; } = 4;
+
+    /// <summary>The chance a candidate is a pilot; the rest split evenly over the five ground roles.</summary>
+    public double RecruitPilotShare { get; init; } = 0.5;
+
+    /// <summary>The band a recruit rolls each skill in, wider than the starting crew's so better and
+    /// worse hands come along.</summary>
+    public (int Min, int Max) RecruitSkill { get; init; } = (1, 7);
+
+    /// <summary>The chance a recruited pilot has each of Gunslinger, Careful and Hothead.</summary>
+    public double RecruitTraitChance { get; init; } = 0.2;
+
+    /// <summary>The most traits a recruited pilot comes with.</summary>
+    public int RecruitMaxTraits { get; init; } = 2;
+
+    /// <summary>Experience a pilot banks for each sortie flown, crashed or not, so a pilot who
+    /// scores nothing still grows slowly.</summary>
+    public int ExperiencePerSortie { get; init; } = 10;
+
+    /// <summary>Experience a pilot banks for each kill, on top of the sortie's.</summary>
+    public int ExperiencePerKill { get; init; } = 10;
+
+    /// <summary>Experience one skill point costs, indexed by the skill's rating before the raise
+    /// (0 to 8). Rising steeply, so a starting pilot gains a point in a few sorties and an ace's last
+    /// point takes a dozen or more.</summary>
+    public IReadOnlyList<int> SkillPointCosts { get; init; } = new[] { 20, 30, 40, 60, 80, 110, 150, 200, 260 };
+
+    /// <summary>The Talker rating every wingman flies with. Talker stays flavour (decision 4), and 5 is
+    /// what the original's designers left it at nearly everywhere.</summary>
+    public int PilotTalker { get; init; } = 5;
+
+    /// <summary>Rating points a Gunslinger adds to its DeadEye, the aim cone, so it hits more.</summary>
+    public int GunslingerDeadEyeBonus { get; init; } = 2;
+
+    /// <summary>Rating points a Gunslinger adds to its QuickDraw, the cone it opens fire in. It takes
+    /// more oblique shots, so it spends more rounds and rolls its rockets more often.</summary>
+    public int GunslingerQuickDrawBonus { get; init; } = 2;
+
+    /// <summary>A crashed pilot's odds of each hurt outcome after bailing out of a plane that lost
+    /// less than <see cref="HeavyDamageShare"/> of its armour; the rest is unhurt. The chute makes it
+    /// mostly a matter of the landing.</summary>
+    public (double Wounded, double BadlyHurt, double Killed) BailedInjuryOdds { get; init; } = (0.20, 0.05, 0.01);
+
+    /// <summary>The odds after bailing out of a plane shot to pieces: hit before the jump.</summary>
+    public (double Wounded, double BadlyHurt, double Killed) BailedHeavyInjuryOdds { get; init; } = (0.30, 0.10, 0.02);
+
+    /// <summary>The odds of riding a lightly damaged plane down, flown into the ground or a collision.</summary>
+    public (double Wounded, double BadlyHurt, double Killed) RodeDownInjuryOdds { get; init; } = (0.35, 0.20, 0.10);
+
+    /// <summary>The odds of riding a plane shot to pieces down, the worst way to fall.</summary>
+    public (double Wounded, double BadlyHurt, double Killed) RodeDownHeavyInjuryOdds { get; init; } = (0.30, 0.30, 0.25);
+
+    /// <summary>The share of its armour a plane lost in the sortie from which a crash counts as shot to
+    /// pieces. The report's zone damage is the one measure of the plane's state at the crash.</summary>
+    public double HeavyDamageShare { get; init; } = 0.5;
+
+    /// <summary>Days a wounded member is out, before a surgeon.</summary>
+    public (int Min, int Max) WoundedDays { get; init; } = (3, 7);
+
+    /// <summary>Days a badly hurt member is out, before a surgeon: two to four weeks.</summary>
+    public (int Min, int Max) BadlyHurtDays { get; init; } = (14, 28);
+
+    /// <summary>The chance a badly hurt pilot loses one point of a random skill (decision 28).</summary>
+    public double BadlyHurtSkillLossChance { get; init; } = 0.3;
+
+    /// <summary>The share of a recovery the best surgeon aboard cuts per skill point, so a skill 9
+    /// surgeon nearly halves it. With no surgeon the base days apply (decision 25).</summary>
+    public double SurgeonCutPerSkill { get; init; } = 0.05;
+
+    /// <summary>Seconds a wingman takes to obey a flight order at Teamwork 0 and at 9, linear between
+    /// (decision 22). A loner takes seconds, a team player all but none.</summary>
+    public (float AtZero, float AtNine) OrderDelaySeconds { get; init; } = (4f, 0.25f);
+
+    /// <summary>Metres a Cover me wingman strays from the captain to fight an attacker, at Teamwork 0
+    /// and at 9, linear between. The first is the decoded escort's own break-off.</summary>
+    public (float AtZero, float AtNine) CoverLeashMetres { get; init; } = (1200f, 400f);
+
+    /// <summary>The share of its rocket wait a Use rockets wingman keeps: the wingman slot's 20 s
+    /// between salvos falls to 5 s.</summary>
+    public float RocketOrderRefireShare { get; init; } = 0.25f;
+
+    /// <summary>The zeppelin's weekly upkeep with every module at level 1.</summary>
+    public int WeeklyUpkeep { get; init; } = 500;
+
+    /// <summary>The upkeep each module level above 1 adds a week (decision 11).</summary>
+    public int UpkeepPerModuleLevel { get; init; } = 150;
+
+    /// <summary>A shipyard upgrade's price and days, index 0 for raising a module to level 2 and 1 for level 3.</summary>
+    public IReadOnlyList<int> UpgradeCosts { get; init; } = new[] { 8000, 20000 };
+
+    public IReadOnlyList<int> UpgradeDays { get; init; } = new[] { 5, 10 };
+
+    /// <summary>The most planes the gang keeps per hangar deck level, and the most crew aboard per
+    /// crew quarters level. Index 0 is level 1 (decision 12).</summary>
+    public IReadOnlyList<int> HangarDeckCaps { get; init; } = new[] { 3, 5, 8 };
+
+    public IReadOnlyList<int> CrewQuartersCaps { get; init; } = new[] { 6, 10, 16 };
+
+    /// <summary>The machine shop's multiplier on the mechanics' daily hours per level; the yard is unaffected.</summary>
+    public IReadOnlyList<double> MachineShopFactors { get; init; } = new[] { 1.0, 1.25, 1.5 };
+
+    /// <summary>The gun deck's factor on the broadside per level, which the base defence applies.</summary>
+    public IReadOnlyList<double> GunDeckFactors { get; init; } = new[] { 1.0, 1.35, 1.7 };
+
+    /// <summary>The gas cells' factor on the hull per level, which the base defence applies.</summary>
+    public IReadOnlyList<double> GasCellsHullFactors { get; init; } = new[] { 1.0, 1.25, 1.5 };
+
+    /// <summary>The engines' factor on a trip's days, and on its fuel per day, per level.</summary>
+    public IReadOnlyList<double> EngineDaysFactors { get; init; } = new[] { 1.0, 0.85, 0.7 };
+
+    public IReadOnlyList<double> EngineFuelFactors { get; init; } = new[] { 1.0, 1.15, 1.3 };
+
+    /// <summary>The factor on a trip's days while the gas cells are wrecked: half speed (decision 17).</summary>
+    public double WreckedCellsDaysFactor { get; init; } = 2.0;
+
+    /// <summary>The shipyard's price and days to mend wrecked gas cells. The mechanic charges the
+    /// in-house share of the price when done.</summary>
+    public int GasCellsRepairCost { get; init; } = 3000;
+
+    public int GasCellsRepairDays { get; init; } = 3;
+
+    /// <summary>Work hours mending wrecked gas cells takes the mechanic, a job in the queue.</summary>
+    public int GasCellsShopHours { get; init; } = 24;
+
+    /// <summary>Airframe ids of the planes a new career starts with: two stock Devastators.</summary>
+    public IReadOnlyList<int> StartingAirframes { get; init; } = new[] { 5, 5 };
+
+    /// <summary>The share of each armour zone a starting plane has lost, so the gang starts worn.</summary>
+    public double StartingWear { get; init; } = 0.25;
+
+    /// <summary>Dollars per armour unit restored. The hangar sells new armour at four dollars a unit.</summary>
+    public int RepairCostPerUnit { get; init; } = 5;
+
+    /// <summary>Armour units the machine shop restores in one day.</summary>
+    public int RepairUnitsPerDay { get; init; } = 40;
+
+    /// <summary>A damaged part's repair as a share of its hangar price.</summary>
+    public double PartRepairShare { get; init; } = 0.5;
+
+    /// <summary>Days one damaged part takes to repair.</summary>
+    public int PartRepairDays { get; init; } = 1;
+
+    /// <summary>Work hours a mechanic puts in a day at skill 0 and at skill 9, linear between
+    /// (decision 26). A starting mechanic (3 to 4) mends a starter's starting wear in one day.</summary>
+    public (int AtZero, int AtNine) MechanicHours { get; init; } = (6, 15);
+
+    /// <summary>Armour units a mechanic restores in an hour, a zone's fix rounded up to whole hours.
+    /// Slower than the yard on armour, so the yard stays the quicker shop for a wreck.</summary>
+    public int ArmourUnitsPerHour { get; init; } = 3;
+
+    /// <summary>Work hours a damaged gun takes the mechanic.</summary>
+    public int GunFixHours { get; init; } = 3;
+
+    /// <summary>Work hours a damaged engine takes the mechanic.</summary>
+    public int EngineFixHours { get; init; } = 8;
+
+    /// <summary>A refit's hours for an engine or gun that replaces another, as a multiple of fitting
+    /// it into an empty slot, rounded up. The old part comes out first.</summary>
+    public double RefitSwapFactor { get; init; } = 1.5;
+
+    /// <summary>A refit's hours for taking a part or armour off without fitting another, as a share
+    /// of fitting it, rounded up.</summary>
+    public double RefitRemoveShare { get; init; } = 0.5;
+
+    /// <summary>Work hours each hardpoint added or taken off in a refit takes.</summary>
+    public int HardpointHours { get; init; } = 2;
+
+    /// <summary>Work hours a day the port yard puts into a refit when no mechanic is aboard. A refit
+    /// takes the yard whole days: its hours over this, rounded up.</summary>
+    public int YardHoursPerDay { get; init; } = 12;
+
+    /// <summary>The share of the yard's price an in-house fix costs: the gang pays its own hands.</summary>
+    public double InHouseRepairShare { get; init; } = 0.75;
+
+    /// <summary>The share of any repair price a plane pays whose last pilot is Careful (decision 2).</summary>
+    public double CarefulRepairShare { get; init; } = 0.8;
+
+    /// <summary>The share of every buy price the best fit quartermaster takes off per skill point.
+    /// At skill 9 the gang buys at 82 % of the catalogue.</summary>
+    public double QuartermasterBuyCutPerSkill { get; init; } = 0.02;
+
+    /// <summary>The share the best fit quartermaster adds to every sell price per skill point. At
+    /// skill 9 the port's 40 % becomes 49 %, still well under any buy.</summary>
+    public double QuartermasterSellRisePerSkill { get; init; } = 0.025;
+
+    /// <summary>The share of a trip's days the best fit navigator cuts per skill point (decision 20).
+    /// At skill 9 a trip takes 55 % of its days; travel rounds and keeps at least one.</summary>
+    public double NavigatorDaysCutPerSkill { get; init; } = 0.05;
+
+    /// <summary>The ambush chance the best fit navigator takes off per skill point, as a probability:
+    /// one percentage point (decision 20).</summary>
+    public double NavigatorAmbushCutPerSkill { get; init; } = 0.01;
+
+    /// <summary>Great-circle km the zeppelin covers in a trip's day, before the engines' and navigator's
+    /// factors (decision 7).</summary>
+    public int KmPerTravelDay { get; init; } = 800;
+
+    /// <summary>The fewest and most days a trip takes before those factors, so the long Hawaii leg stays a week's journey.</summary>
+    public (int Min, int Max) TravelDays { get; init; } = (1, 6);
+
+    /// <summary>Fuel a trip's day costs at engines level 1, charged once at departure.</summary>
+    public int FuelPerDay { get; init; } = 200;
+
+    /// <summary>A trip's ambush chance to a threat floor 1 region (decision 16).</summary>
+    public double AmbushChance { get; init; } = 0.15;
+
+    /// <summary>The ambush chance each threat floor point above 1 adds, so a trip to Manhattan's floor 3 runs 25 %.</summary>
+    public double AmbushChancePerThreatFloor { get; init; } = 0.05;
+
+    /// <summary>Contracts the port's board holds at most.</summary>
+    public int BoardSize { get; init; } = 5;
+
+    /// <summary>The lowest threat rating each region's boards offer, rising toward Manhattan (decision
+    /// 8); every board offers up to 5.</summary>
+    public IReadOnlyDictionary<CareerRegion, int> ThreatFloors { get; init; } = new Dictionary<CareerRegion, int>
+    {
+        [CareerRegion.Hawaii] = 1,
+        [CareerRegion.Northwest] = 1,
+        [CareerRegion.Hollywood] = 2,
+        [CareerRegion.Colorado] = 2,
+        [CareerRegion.Manhattan] = 3,
+    };
+
+    /// <summary>Shortest and longest offer, in days, before a contract expires.</summary>
+    public int MinExpiryDays { get; init; } = 3;
+
+    public int MaxExpiryDays { get; init; } = 7;
+
+    /// <summary>Fee band per threat rating, index 0 for one skull: the lowest and highest fee. Set
+    /// against the simulated economy's curve (<c>CareerSimulationTests</c>).</summary>
+    public IReadOnlyList<(int Min, int Max)> FeeBands { get; init; } = new[]
+    {
+        (1100, 1900), (2200, 3800), (3700, 6000), (5600, 9000), (7500, 12000),
+    };
+
+    /// <summary>The base price of a hundred rounds per calibre, index 0 for .30 through 4 for .70,
+    /// which each specialist kind multiplies.</summary>
+    public IReadOnlyList<int> RoundPricePer100 { get; init; } = new[] { 8, 10, 12, 14, 16 };
+
+    /// <summary>Price multiplier of each specialist kind over the base. Slug is never sold: every
+    /// gun carries it without limit, so a gang with no cash can still arm its planes.</summary>
+    public IReadOnlyDictionary<AmmoKind, int> KindPriceFactor { get; init; } = new Dictionary<AmmoKind, int>
+    {
+        [AmmoKind.DumDum] = 2,
+        [AmmoKind.ArmourPiercing] = 3,
+        [AmmoKind.Magnesium] = 3,
+    };
+
+    /// <summary>Most rounds of one specialist kind and calibre a shelf stocks in a week.</summary>
+    public int MaxSpecialistRounds { get; init; } = 600;
+
+    /// <summary>Price of one rocket by <c>wep_*</c> id; an id not listed costs <see cref="DefaultRocketPrice"/>.
+    /// The keys are the ids the shelf stocks, the Ammo Selection dropdown's. No pylon takes the
+    /// incendiary <c>wep_04</c>, so it is not one.</summary>
+    public IReadOnlyDictionary<string, int> RocketPrices { get; init; } = new Dictionary<string, int>(StringComparer.Ordinal)
+    {
+        ["wep_05"] = 90,
+        ["wep_06"] = 60,
+        ["wep_07"] = 70,
+        ["wep_08"] = 120,
+        ["wep_09"] = 100,
+        ["wep_10"] = 150,
+        ["wep_11"] = 200,
+        ["wep_12"] = 140,
+        ["wep_13"] = 40,
+        ["wep_14"] = 250,
+        ["wep_15"] = 50,
+    };
+
+    public int DefaultRocketPrice { get; init; } = 100;
+
+    /// <summary>Most rockets of one id a shelf stocks in a week.</summary>
+    public int MaxRocketsPerId { get; init; } = 8;
+
+    /// <summary>Bare airframes the market rolls each week, each drawn by the catalogue's
+    /// availability, so a week may offer two of one type.</summary>
+    public int MarketAirframes { get; init; } = 3;
+
+    /// <summary>Most guns of one calibre the market stocks in a week, counted by the barrel.</summary>
+    public int MaxMarketGuns { get; init; } = 4;
+
+    /// <summary>Engines the market rolls each week, each of a random size and id.</summary>
+    public int MarketEngines { get; init; } = 4;
+
+    /// <summary>The share of the catalogue price the port pays for anything the gang sells (decision
+    /// 16). A broker pays more for a salvage-marked part.</summary>
+    public double SellRate { get; init; } = 0.4;
+
+    /// <summary>The share of the catalogue price a broker pays for a salvage-marked hold part, in
+    /// place of <see cref="SellRate"/> (phase 3, decision 19).</summary>
+    public double BrokerSellRate { get; init; } = 0.6;
+
+    /// <summary>The chance a broker is at a port for the week, rolled at each port's restock (phase 3,
+    /// decision 19).</summary>
+    public double BrokerChance { get; init; } = 0.3;
+
+    /// <summary>The share of <see cref="SellRate"/> a damaged gun or engine fetches (decision 16).</summary>
+    public double DamagedSellShare { get; init; } = 0.5;
+
+    /// <summary>The chance each part of a wreck is ruined and left out of the salvage pool (decision
+    /// 18). The wreck fell out of the sky, so some of what it carried is scrap.</summary>
+    public double SalvageRuinChance { get; init; } = 0.3;
+
+    /// <summary>Salvage picks every won contract gives before its skulls (decision 19).</summary>
+    public int SalvageBasePicks { get; init; } = 1;
+
+    /// <summary>Skulls of threat per extra salvage pick, so a five-skull job gives three picks: a
+    /// harder job pays its risk in salvage too.</summary>
+    public int SkullsPerSalvagePick { get; init; } = 2;
+
+    /// <summary>Opposition budget per skull of threat, in the same dollars as the hangar's prices.</summary>
+    public int BudgetPerSkull { get; init; } = 10000;
+
+    /// <summary>The share of the air budget held back for the one reserve wave.</summary>
+    public double ReserveShare { get; init; } = 0.33;
+
+    /// <summary>A plane's value multiplier per pilot skill tier, rookie to ace.</summary>
+    public IReadOnlyList<double> SkillFactors { get; init; } = new[] { 0.8, 1.0, 1.3, 1.8 };
+
+    /// <summary>The share of a strike's budget spent on flak batteries, and one battery's value.</summary>
+    public double FlakShare { get; init; } = 0.3;
+
+    public int FlakBatteryValue { get; init; } = 1500;
+
+    public int MaxFlakBatteries { get; init; } = 4;
+
+    /// <summary>Fewest and most ground targets a strike places.</summary>
+    public int MinStrikeTargets { get; init; } = 2;
+
+    public int MaxStrikeTargets { get; init; } = 5;
+
+    /// <summary>How far, in metres, a strike's targets may lie from its first target.</summary>
+    public float StrikeRadius { get; init; } = 2500f;
+
+    /// <summary>How far, in metres, the flight starts from the area's centre.</summary>
+    public float StartDistance { get; init; } = 3000f;
+
+    /// <summary>The lowest altitude, in metres, the flight or an enemy starts at.</summary>
+    public float MinStartAltitude { get; init; } = 300f;
+
+    /// <summary>The radius, in metres, of the ring a strike's defenders start on.</summary>
+    public float DefenderRing { get; init; } = 800f;
+
+    /// <summary>Seconds after the start a patrol's reserve wave arrives.</summary>
+    public int ReserveDelaySeconds { get; init; } = 120;
+
+    /// <summary>The steepest ground, in degrees, a target's footprint may stand on.</summary>
+    public float MaxPlacementSlopeDeg { get; init; } = 8f;
+
+    /// <summary>How far, in metres, the placer may move a target from its requested point. Hawaii's
+    /// land candidates sit on hillsides, and flat ground lies within this of every strike's.</summary>
+    public float MaxPlacementShift { get; init; } = 1000f;
+
+    /// <summary>The spacing, in metres, of the placer's search rings.</summary>
+    public float PlacementSearchStep { get; init; } = 50f;
+
+    /// <summary>Each prefab's footprint radius in metres, the half-diagonal of the model it copies
+    /// (<c>unit31</c> 23 by 30 m, <c>aagun01</c> 18 by 18 m). A prefab not listed takes the default.</summary>
+    public IReadOnlyDictionary<string, float> PrefabFootprints { get; init; } = new Dictionary<string, float>(StringComparer.Ordinal)
+    {
+        ["supply_dump"] = 19f,
+        ["flak_battery"] = 13f,
+    };
+
+    public float DefaultFootprint { get; init; } = 30f;
+
+    /// <summary>The share of the fee each secondary objective met adds.</summary>
+    public double SecondaryBonusShare { get; init; } = 0.25;
+
+    /// <summary>The share of its thrust a damaged engine still delivers (decision 14). Thrust is
+    /// the scalar the hangar's engine pick sets, so top speed falls by less than the share lost.</summary>
+    public float DamagedEngineThrust { get; init; } = 0.85f;
+
+    /// <summary>Metres from the centreline a gun muzzle still sits in the nose zone; one further
+    /// out sits in its wing's zone. A breach of either zone damages the gun.</summary>
+    public float FuselageHalfWidth { get; init; } = 1f;
+
+    /// <summary>Days a sortie takes, travel to the area and back included.</summary>
+    public int SortieDays { get; init; } = 2;
+
+    /// <summary>Metres on the ground plane within which every objective of a near sortie lies from
+    /// the mooring (phase 3, decision 13). Provisional, the user to confirm.</summary>
+    public float MooringRadius { get; init; } = 6000f;
+
+    /// <summary>The lowest altitude, in metres, the gang's zeppelin holds at its mooring, so the
+    /// trapeze and the cargo bay launch clear of the ground. Provisional, the user to confirm.</summary>
+    public float MooringMinAltitude { get; init; } = 400f;
+
+    /// <summary>Seconds the captain hangs on the gang zeppelin's trapeze before the drop (phase 3,
+    /// decision 14). Provisional, the user to confirm.</summary>
+    public float TrapezeHangSeconds { get; init; } = 2f;
+
+    /// <summary>Seconds a near sortie's fly-out after MISSION COMPLETED lasts: the time to fly home
+    /// and hook up before it ends on the ferry fee. Provisional, the user to confirm.</summary>
+    public float HomewardSeconds { get; init; } = 120f;
+
+    /// <summary>The ferry fee per plane flown on a near sortie that ends other than on the hook
+    /// (phase 3, decision 14). Provisional, the user to confirm.</summary>
+    public int FerryFeePerPlane { get; init; } = 250;
+
+    /// <summary>A per-level row's value at module <paramref name="level"/>, clamped to the row.</summary>
+    public static T AtLevel<T>(IReadOnlyList<T> row, int level) => row[Math.Clamp(level, 1, row.Count) - 1];
+
+    /// <summary>The fee band for <paramref name="threat"/>, clamped to one to five skulls.</summary>
+    public (int Min, int Max) FeeBand(int threat) => FeeBands[Math.Clamp(threat, 1, FeeBands.Count) - 1];
+
+    /// <summary><paramref name="region"/>'s threat floor, one to five skulls; 1 for a region the tunes omit.</summary>
+    public int ThreatFloorOf(CareerRegion region) => Math.Clamp(ThreatFloors.TryGetValue(region, out int floor) ? floor : 1, 1, 5);
+
+    /// <summary>The weekly wage of a <paramref name="role"/> at <paramref name="skill"/>, rounded to
+    /// the dollar. The captain draws none.</summary>
+    public int WageFor(CrewRole role, double skill)
+    {
+        if (role == CrewRole.Captain)
+        {
+            return 0;
+        }
+
+        var (min, max) = role == CrewRole.Pilot ? PilotWages : GroundCrewWages;
+        return (int)Math.Round(min + ((max - min) * Math.Clamp(skill, 0, CrewMember.MaxSkill) / CrewMember.MaxSkill), MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>The work hours a day of a mechanic of <paramref name="skill"/>, rounded to the hour.</summary>
+    public int MechanicHoursFor(int skill) => (int)Math.Round(
+        MechanicHours.AtZero + ((MechanicHours.AtNine - MechanicHours.AtZero) * Math.Clamp(skill, 0, CrewMember.MaxSkill) / (double)CrewMember.MaxSkill),
+        MidpointRounding.AwayFromZero);
+
+    /// <summary>The salvage picks a contract of <paramref name="threat"/> skulls gives.</summary>
+    public int SalvagePicks(int threat) => SalvageBasePicks + (Math.Max(0, threat) / Math.Max(1, SkullsPerSalvagePick));
+
+    /// <summary>The seconds a wingman of <paramref name="teamwork"/> (clamped to 0 to 9) takes to obey.</summary>
+    public float OrderDelay(int teamwork) => ByTeamwork(OrderDelaySeconds, teamwork);
+
+    /// <summary>The Cover me break-off distance of a wingman of <paramref name="teamwork"/>.</summary>
+    public float CoverLeash(int teamwork) => ByTeamwork(CoverLeashMetres, teamwork);
+
+    /// <summary>The price of one rocket of <paramref name="weaponId"/>.</summary>
+    public int RocketPrice(string weaponId) =>
+        RocketPrices.TryGetValue(weaponId, out int price) ? price : DefaultRocketPrice;
+
+    private static float ByTeamwork((float AtZero, float AtNine) ends, int teamwork) =>
+        ends.AtZero + ((ends.AtNine - ends.AtZero) * Math.Clamp(teamwork, 0, CrewMember.MaxSkill) / CrewMember.MaxSkill);
+}

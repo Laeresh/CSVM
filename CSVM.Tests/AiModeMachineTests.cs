@@ -155,6 +155,29 @@ public class AiModeMachineTests
         Assert.Equal(AiMode.Patrol, Step(aircraft, far, aircraft.AttackDwellS + 0.3f));
     }
 
+    /// <summary>A freed escort answers to its leader's leash, so the return cylinder does not revert its
+    /// chase. Its structure dwell holds beyond launch range as a bot seat's does. Unflagged, both end.</summary>
+    [Fact]
+    public void AnEscortLeashedToItsLeaderKeepsItsChasePastTheCylinderAndTheApproach()
+    {
+        var target = Home + new Vector3(500f, 0f, 0f);
+        var strayed = Home + new Vector3(1300f, 0f, 0f);
+        var far = Home + new Vector3(Loadout.WingmanMaxRangeM + 100f, 0f, 0f);
+        var leashed = Machine();
+        leashed.LeashedToLeader = true;
+        PursueFrom(leashed, target);
+        Assert.Equal(AiMode.Pursue, leashed.Update(strayed, Level, target, null, 0.1f));
+        var striker = Machine();
+        striker.LeashedToLeader = true;
+        Assert.Equal(AiMode.Pursue, StepStructure(striker, far, 60f));
+
+        var free = Machine();
+        PursueFrom(free, target);
+        Assert.Equal(AiMode.Patrol, free.Update(strayed, Level, target, null, 0.1f));
+        var unheld = Machine();
+        Assert.Equal(AiMode.Patrol, StepStructure(unheld, far, AiModeMachine.NonVehicleAttackDwellS + 0.3f));
+    }
+
     /// <summary>A lost target re-arms not_pursuit_dwell, with no 15 s variant.</summary>
     [Fact]
     public void ALostTargetRearmsTheNotPursuitDwell()

@@ -220,6 +220,14 @@ public static class DefaultBindings
         // lets the two keep that one control.
         b.Keys(InputAction.Headlight, Key.H).Buttons(InputAction.Headlight, JoyButton.DpadDown);
 
+        // The four flight orders, career only (FlightOrderKeys), on U I O P, a free run. The pad's are
+        // the d-pad under held Y, which flight never reads; each keeps its own action while Y is up.
+        // Up attacks as the target cycle does; left and right sit on the rocket and gun dials.
+        b.Keys(InputAction.OrderAttackMyTarget, Key.U).Buttons(InputAction.OrderAttackMyTarget, JoyButton.DpadUp);
+        b.Keys(InputAction.OrderCoverMe, Key.I).Buttons(InputAction.OrderCoverMe, JoyButton.DpadDown);
+        b.Keys(InputAction.OrderEngageAtWill, Key.O).Buttons(InputAction.OrderEngageAtWill, JoyButton.DpadRight);
+        b.Keys(InputAction.OrderUseRockets, Key.P).Buttons(InputAction.OrderUseRockets, JoyButton.DpadLeft);
+
         // The scores table on the original's own Tab. Back is a pad button no other flight action
         // holds, and the conventional place for a held scoreboard.
         b.Keys(InputAction.DisplayScores, Key.Tab).Buttons(InputAction.DisplayScores, JoyButton.Back);

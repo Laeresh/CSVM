@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
+using CSVM.Session.Career;
 using CSVM.UI.Boards;
 using CSVM.UI.Campaign;
 using CSVM.UI.Hangar;
@@ -117,6 +118,9 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     /// <summary>The paint tab's nose decal dropdown, the first of its three.</summary>
     public const string NoseDecalKey = "PT_D_DECALS0";
 
+    /// <summary>The Paint tab's career-only button, copying the plane's paint onto the whole gang.</summary>
+    public const string PaintGangKey = "PX_CAREER_PAINTGANG";
+
     /// <summary>The <see cref="BoardArtLibrary.Live"/> name the hub's 3D plane is drawn under.</summary>
     public const string LivePictureName = "hangar-plane";
 
@@ -218,6 +222,14 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     // Crimson Skies", so the result line names the game instead.
     private const string ImportLabel = "Import";
 
+    // The career's own words, remake-only: the paint button, a damaged part's mark in a list, and the
+    // two notices a career pick raises.
+    private const string PaintGangLabel = "APPLY TO GANG";
+    private const string DamagedMark = ", damaged";
+    private const string FitRefused =
+        "That cannot be fitted. The cash may not cover it, the plane would be overweight, or the armour taken off is damaged: repair it first.";
+    private const string GangPainted = "Every plane of the gang now wears this paint.";
+
     private static readonly Regex FontTag = new(@"\[[A-Za-z0-9]+\]", RegexOptions.Compiled);
 
     private static readonly string[] RatingWords = { "Poor", "Fair", "Average", "Good", "Excellent" };
@@ -252,6 +264,11 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     private string _descBody = string.Empty;
     private ListWindow? _descWindow;
 
+    // The career and its plane the hangar edits in place, null and -1 on every other door.
+    private CareerFeature? _career;
+    private int _careerPlane = -1;
+    private string? _careerEntry;
+
     /// <summary>A hangar module over <paramref name="hangar"/> and the store it builds into, reading
     /// <paramref name="layout"/> and calling back into <paramref name="host"/> for the state and the
     /// seams every screen family shares.</summary>
@@ -279,7 +296,10 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     /// the keyboard, but its latch is the shell's, so the shell adds it to its own reading.</summary>
     public bool CapturingText =>
         !_host.DialogOpen
-        && (_host.Screen == OriginalScreen.PlaneName || (IsHub && _host.FocusedKey == HubNameFieldKey));
+        && (_host.Screen == OriginalScreen.PlaneName || (IsHub && _career == null && _host.FocusedKey == HubNameFieldKey));
+
+    /// <summary>Whether the hangar is open in the career's mode, on one of the gang's planes.</summary>
+    public bool CareerMode => _career != null;
 
     /// <summary>The name typed on the name screen so far.</summary>
     public string HangarName => _hangarName;
@@ -304,11 +324,19 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     public bool IsHub => IsHangarTab || _host.Screen == OriginalScreen.HangarPurchase;
 
     /// <summary>The plane the hub's live picture shows under Enhanced: the airframe the 2D picture
-    /// would show and the build's stores and paint. Null where the 2D picture or none is drawn.</summary>
+    /// would show and the build's stores and paint. A career plane in shipped skins shows them until
+    /// it is painted. Null where the 2D picture or none is drawn.</summary>
     public HangarPreviewPose? Preview =>
         PreviewRect() != null
             ? HangarPreviewPose.Of(_hangar!.Scratch, _hangar.StockIdOfRow(FocusedAirframe()), _hangar.ModOfRow(FocusedAirframe())?.Id)
+                with
+            { Shipped = CareerShipped }
             : null;
+
+    /// <summary>Whether the career plane the tabs stand on still wears its shipped skins, which the
+    /// live picture then draws in place of the build's paint.</summary>
+    public bool CareerShipped => _career?.Current is { } state && _careerPlane >= 0 && _careerPlane < state.Planes.Count
+        && state.Planes[_careerPlane].ShippedSkins;
 
     /// <summary>The door's own airframe in a new build's paint, which the hub's first picture wears.
     /// The stage warms it on the name screen. Null without a feature.</summary>
@@ -339,7 +367,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
     /// <summary>Whether the screen showing is one of the hangar's: the name screen, a tab, the
     /// totals page or the inventory.</summary>
-    public bool Owns(OriginalScreen screen) => screen >= OriginalScreen.PlaneName;
+    public bool Owns(OriginalScreen screen) => screen >= OriginalScreen.PlaneName && screen <= OriginalScreen.HangarInventory;
 
     /// <summary>Opens one of the showing tab's dropdowns as a press on it would, for a scripted
     /// pose. False when the key names no list on the tab showing. A grid opens on the row its pick
@@ -374,6 +402,9 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         // Over a wallet the build store is the campaign's own. Ownership and the file it names
         // cannot then end up in two directories when a suite or an aid seats a scratch store.
         _hangar.Open(wallet != null ? _host.CampaignPlanes ?? _planes : _planes, wallet);
+        _career = null;
+        _careerPlane = -1;
+        _careerEntry = null;
         _hangarDefaultAirframe = doorAirframe;
         _hangarReturn = Owns(_host.Screen) ? OriginalScreen.TopLevel : _host.Screen;
         _hangarName = string.Empty;
@@ -381,6 +412,29 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         _hangarOpen = null;
         _hangarTab = OriginalScreen.HangarAirframe;
         _host.Open(OriginalScreen.PlaneName);
+    }
+
+    /// <summary>Opens the tabs in place on gang plane <paramref name="plane"/> of <paramref name="career"/>'s
+    /// open career, from the screen showing, which READY, CANCEL and Back return to. The airframe is
+    /// locked. Engines and guns come from the hold, armour and hardpoints are bought, paint is free.
+    /// Every pick goes through the career at once and saves. READY keeps them and queues their work
+    /// (<see cref="CareerFeature.CommitRefit"/>); CANCEL and Back put the career back as it stood on entry.
+    /// Without an open career or that plane, nothing.</summary>
+    public void OpenCareer(CareerFeature career, int plane)
+    {
+        ArgumentNullException.ThrowIfNull(career);
+        if (_hangar == null || career.Current is not { } state || plane < 0 || plane >= state.Planes.Count)
+        {
+            return;
+        }
+
+        _hangar.OpenInPlace(state.Planes[plane].Build);
+        _career = career;
+        _careerPlane = plane;
+        _careerEntry = career.Snapshot();
+        _hangarReturn = _host.Screen;
+        _hangarOpen = null;
+        ShowHangarScreen(OriginalScreen.HangarEngine);
     }
 
     /// <summary>Imports the original game's saved planes into the wallet-free store and shows the
@@ -926,13 +980,51 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         _host.FocusKey(AirframeDropKey);
     }
 
-    // Leaves the hangar without saving: the scratch plane is dropped and the screen the door was
-    // pressed on comes back.
+    // Leaves the hangar without saving: the scratch plane is dropped (a career's visit undone) and
+    // the screen the door was pressed on comes back.
     private void CancelHangar()
+    {
+        if (_careerEntry != null)
+        {
+            _career?.Restore(_careerEntry);
+        }
+
+        LeaveHangar();
+    }
+
+    // Leaves the hangar keeping what is saved.
+    private void LeaveHangar()
     {
         _hangar?.Discard();
         _hangarOpen = null;
+        _career?.Save();
+        _career = null;
+        _careerPlane = -1;
+        _careerEntry = null;
         ReturnFromHangar();
+    }
+
+    // A pick on an open list or a sideways step. A career pick saves at once, the paint's included,
+    // which edits the plane in place outside the career's own operations.
+    private void Pick(HangarList list, int row)
+    {
+        // A paint pick ends a salvaged plane's shipped skins, so it flies the paint it was given.
+        if (_host.Screen == OriginalScreen.HangarPaint && _career?.Current is { } state)
+        {
+            state.Planes[_careerPlane].ShippedSkins = false;
+        }
+
+        list.Select(row);
+        _career?.Save();
+    }
+
+    // A career part list's pick: the standing row changes nothing, a refused fit says so.
+    private void Fit(int row, int current, Func<CareerFeature, bool> fit)
+    {
+        if (row != current && _career is { } career && !fit(career))
+        {
+            _host.RaiseDialog(FitRefused, DialogIcon.Warning, Ok());
+        }
     }
 
     // The commit. On success the roster every picker reads gains the plane at once, the
@@ -982,7 +1074,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
             return TypeInto(ref _hangarName, commands, cues);
         }
 
-        if (!IsHub || _hangar == null || _host.FocusedKey != HubNameFieldKey)
+        if (!IsHub || _hangar == null || _career != null || _host.FocusedKey != HubNameFieldKey)
         {
             return false;
         }
@@ -1038,7 +1130,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         }
 
         var row = rows[focus];
-        if (row.Kind != OriginalRowKind.Dropdown || HangarListFor(row.Key) is not { } list || list.Items.Count == 0)
+        if (row.Kind != OriginalRowKind.Dropdown || !row.Enabled || HangarListFor(row.Key) is not { } list || list.Items.Count == 0)
         {
             return false;
         }
@@ -1046,7 +1138,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         int next = ((list.Current + direction) % list.Items.Count + list.Items.Count) % list.Items.Count;
         if (next != list.Current)
         {
-            list.Select(next);
+            Pick(list, next);
         }
 
         _host.FocusKey(row.Key);
@@ -1141,8 +1233,9 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
                 {
                     var box = HubBox(widget);
                     string value = list.Current >= 0 && list.Current < list.Items.Count ? list.Items[list.Current] : string.Empty;
+                    // The career's airframe is the plane itself, so its box stands locked.
                     rows.Add(new OriginalRow(widget.Key, value, OriginalRowKind.Dropdown, box.X, box.Y, box.Width, box.Height,
-                        true, 0, StripArt(widget.Art, 4)));
+                        _career == null || widget.Key != AirframeDropKey, 0, StripArt(widget.Art, 4)));
                 }
             }
         }
@@ -1157,8 +1250,19 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
             AddStrip(hub, rows, tab.Key, OriginalRowKind.TextButton, true, 0);
         }
 
-        AddStrip(hub, rows, SellPlanesKey, OriginalRowKind.Button, true, 0);
+        // The career has nothing to sell here: READY keeps its picks, CANCEL undoes them. Its Paint
+        // tab carries the gang's paint button on SELL's place.
+        if (_career == null)
+        {
+            AddStrip(hub, rows, SellPlanesKey, OriginalRowKind.Button, true, 0);
+        }
+        else if (_host.Screen == OriginalScreen.HangarPaint && hub.Widget(SellPlanesKey) is { } sell)
+        {
+            rows.Add(_host.PlaqueRow(PaintGangKey, PaintGangLabel, 0, true, 0) with { X = sell.Int("X"), Y = sell.Int("Y") });
+        }
+
         AddStrip(hub, rows, ReadyKey, OriginalRowKind.Button, _host.Screen != OriginalScreen.HangarPurchase, 0);
+
         AddStrip(hub, rows, CancelBuildKey, OriginalRowKind.Button, true, 0);
         // The name box comes last so the page still opens on its own first control. It sits at the
         // top left of the page, which is where the pointer finds it.
@@ -1168,7 +1272,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
                 HubNameX, name.Int("Y"), HubNameRight - HubNameX, name.Int("Height", 16), true, 0, null));
         }
 
-        if (_hangar!.Wallet == null)
+        if (_hangar!.Wallet == null && _career == null)
         {
             // The wallet-free door wears the export strips the stills show on the Instant Action
             // path (READY TO EXPORT, CANCEL EXPORT), when the extraction carries them.
@@ -1420,7 +1524,20 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
                 }
 
                 return PricedList(names, hangar.AirframeChosen ? hangar.AirframeRowOf(scratch) : -1,
-                    i => hangar.PickAirframe(i), hangar.BillWithAirframe);
+                    i => _ = _career == null && hangar.PickAirframe(i), hangar.BillWithAirframe);
+            case EngineDropKey when _career?.Current is { } state:
+                var bays = state.EngineChoices(_careerPlane);
+                var bayNames = new string[bays.Count];
+                for (int i = 0; i < bayNames.Length; i++)
+                {
+                    bayNames[i] = bays[i] is { } bay
+                        ? hangar.EngineName(scratch.Airframe, bay.Id) + (bay.Damaged ? DamagedMark : string.Empty)
+                        : hangar.Strings.Text(1165, "None");
+                }
+
+                int EngineId(int i) => bays[i]?.Id ?? CustomPlaneDef.EngineNone;
+                return new HangarList(bayNames, 0, i => Fit(i, 0, c => c.FitEngine(_careerPlane, bays[i])),
+                    BillWith: i => hangar.BillWithEngine(EngineId(i)), ValueOf: EngineId);
             case EngineDropKey:
                 var engines = new string[CustomPlaneDef.EngineNone + 1];
                 for (int i = 0; i < engines.Length; i++)
@@ -1457,8 +1574,25 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
                 units[i] = hangar.ArmourLabel(i);
             }
 
-            return PricedList(units, hangar.ArmourUnits(zone), i => hangar.SetArmour(zone, i),
-                i => hangar.BillWithArmour(zone, i));
+            int presses = hangar.ArmourUnits(zone);
+            Action<int> armour = _career == null
+                ? i => hangar.SetArmour(zone, i)
+                : i => Fit(i, presses, c => c.FitArmour(_careerPlane, (ArmourZone)zone, i));
+            return PricedList(units, presses, armour, i => hangar.BillWithArmour(zone, i));
+        }
+
+        if (OriginalWidgets.Indexed(key, "GN_D_GUN") is { } careerSlot && careerSlot < CustomPlaneDef.GunSlots && _career?.Current is { } armed)
+        {
+            var mounts = armed.GunChoices(_careerPlane, careerSlot);
+            var mountNames = new string[mounts.Count];
+            for (int i = 0; i < mountNames.Length; i++)
+            {
+                mountNames[i] = hangar.GunCycleName(HangarFeature.GunCycleIndex(mounts[i].Gun)) + (mounts[i].Damaged ? DamagedMark : string.Empty);
+            }
+
+            int CycleRow(int i) => HangarFeature.GunCycleIndex(mounts[i].Gun);
+            return new HangarList(mountNames, 0, i => Fit(i, 0, c => c.FitGun(_careerPlane, careerSlot, mounts[i].Gun, mounts[i].Damaged)),
+                BillWith: i => hangar.BillWithGun(careerSlot, CycleRow(i)), ValueOf: CycleRow);
         }
 
         if (OriginalWidgets.Indexed(key, "GN_D_GUN") is { } slot && slot < CustomPlaneDef.GunSlots)
@@ -1481,8 +1615,11 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
                 counts[i] = hangar.HardpointsLabel(i);
             }
 
-            return PricedList(counts, wing == 0 ? scratch.LeftHardpoints : scratch.RightHardpoints,
-                i => hangar.SetHardpoints(wing, i), i => hangar.BillWithHardpoints(wing, i));
+            int fitted = wing == 0 ? scratch.LeftHardpoints : scratch.RightHardpoints;
+            Action<int> hardpoints = _career == null
+                ? i => hangar.SetHardpoints(wing, i)
+                : i => Fit(i, fitted, c => c.FitHardpoints(_careerPlane, wing, i));
+            return PricedList(counts, fitted, hardpoints, i => hangar.BillWithHardpoints(wing, i));
         }
 
         var tables = HangarPaintTables.Default;
@@ -1604,7 +1741,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
             if (HangarListFor(prefix) is { } list)
             {
-                list.Select(int.Parse(suffix, CultureInfo.InvariantCulture));
+                Pick(list, int.Parse(suffix, CultureInfo.InvariantCulture));
                 _hangarOpen = null;
                 _host.FocusKey(prefix);
                 RaisePendingDefaultsAsk();
@@ -1634,6 +1771,15 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
                 _hangarOpen = null;
                 _host.Open(OriginalScreen.HangarInventory);
                 return null;
+            case ReadyKey when _career != null:
+                // The visit's parts stay fitted; the work to fit them grounds the plane until done.
+                if (_careerEntry != null)
+                {
+                    _career.CommitRefit(_careerPlane, _careerEntry);
+                }
+
+                LeaveHangar();
+                return null;
             case ReadyKey:
                 ShowHangarScreen(OriginalScreen.HangarPurchase);
                 return null;
@@ -1651,6 +1797,13 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
                 return null;
             case InventoryDoneKey:
                 ShowHangarScreen(_hangarTab);
+                return null;
+            case PaintGangKey when _career != null:
+                if (_career.PaintGang(_careerPlane))
+                {
+                    _host.RaiseDialog(GangPainted, DialogIcon.Warning, Ok());
+                }
+
                 return null;
         }
 
@@ -1800,7 +1953,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         AddHangarText(hub, lines, "PX_T_CASHTITLE", HubTextFont, BoardInk.Row);
         if (hub.Widget("PX_T_CASH") is { } cash)
         {
-            int funds = hangar.Wallet?.Funds ?? ExportFunds;
+            int funds = _career?.Current?.Ledger.Cash ?? hangar.Wallet?.Funds ?? ExportFunds;
             lines.Add(new BoardLine("$" + funds.ToString(CultureInfo.InvariantCulture), cash.Int("X"), cash.Int("Y"),
                 cash.Int("Width"), HubLabelFont, overFunds ? BoardInk.Heading : BoardInk.Row, -1, false, Justify(cash)));
         }
@@ -1984,7 +2137,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
                     mod?.Description);
                 break;
             case OriginalScreen.HangarEngine:
-                int engine = FocusedItem(rows, focus, EngineDropKey) ?? scratch.Engine;
+                int engine = FocusedItem(rows, focus, EngineDropKey) is { } bay ? ListValue(EngineDropKey, bay) : scratch.Engine;
                 name = engine == CustomPlaneDef.EngineNone ? hangar.Strings.Text(1165, "None") : hangar.EngineName(scratch.Airframe, engine);
                 info = HangarDescriptions.Engine(hangar.Strings, scratch.Airframe, engine);
                 break;
@@ -2003,7 +2156,9 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
                 int gunSlot = FocusedSlot(rows, focus, "GN_D_GUN") ?? 0;
                 string gunKey = "GN_D_GUN" + gunSlot.ToString(CultureInfo.InvariantCulture);
-                int gunRow = FocusedItem(rows, focus, gunKey) ?? HangarFeature.GunCycleIndex(scratch.Guns[gunSlot]);
+                int gunRow = FocusedItem(rows, focus, gunKey) is { } mount
+                    ? ListValue(gunKey, mount)
+                    : HangarFeature.GunCycleIndex(scratch.Guns[gunSlot]);
                 var gun = HangarFeature.GunOfCycle(gunRow);
                 name = hangar.GunCycleName(gunRow);
                 info = HangarDescriptions.Gun(hangar.Strings, stats, gun, gunSlot);
@@ -2031,6 +2186,9 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
             }
         }
     }
+
+    // What row of the dropdown's list stands for in the full list's terms; a career list maps it.
+    private int ListValue(string key, int row) => HangarListFor(key)?.ValueOf?.Invoke(row) ?? row;
 
     // The item under the focus in an open list of the given dropdown, or null.
     private int? FocusedItem(IReadOnlyList<OriginalRow> rows, int focus, string key)
@@ -2459,12 +2617,11 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
     // One dropdown's list, its standing pick, and what picking one does. A row draws a swatch or
     // decal tile in place of words where the list has one. The list also carries what the build
-    // would cost and weigh with a row taken. A list whose rows change nothing priced carries no
-    // bill. Columns over one makes the open list a grid, which the decal picker alone is. Its
-    // window scrolls a row of Columns at a time, and its flat index is the grid's own row *
-    // Columns + column.
+    // would cost and weigh with a row taken; a list changing nothing priced carries no bill. Columns
+    // over one makes the decal picker's grid, scrolled a row of Columns at a time. ValueOf maps a
+    // career part list's rows, only what the hold can fit, onto an engine id or a gun cycle row.
     private sealed record HangarList(
         IReadOnlyList<string> Items, int Current, Action<int> Select,
         Func<int, BoardTint?>? Swatch = null, Func<int, int?>? Tile = null,
-        Func<int, HangarBill>? BillWith = null, int Columns = 1);
+        Func<int, HangarBill>? BillWith = null, int Columns = 1, Func<int, int>? ValueOf = null);
 }

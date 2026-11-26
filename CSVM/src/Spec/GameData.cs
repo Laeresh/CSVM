@@ -61,6 +61,11 @@ public sealed class GameData
     /// <c>M01</c>). Each factory sets its own.</summary>
     public Func<string, string, ChapterData> LoadChapter { get; init; } = ChapterData.Bare;
 
+    /// <summary>Reads another mission's readers (<c>C3</c>, <c>M01</c>) without moving
+    /// <see cref="LoadChapter"/>'s held mission, as a career sortie's site harvest needs. Each call
+    /// reads afresh; <see cref="ZrdrSet.None"/> without one.</summary>
+    public Func<string, string, ZrdrSet> LoadMissionZrdr { get; init; } = (_, _) => ZrdrSet.None;
+
     /// <summary>The modding folder <see cref="Load"/> read archives from, absolute; null for none.</summary>
     public string? ModFolder { get; init; }
 
@@ -81,6 +86,7 @@ public sealed class GameData
             Zrdr = ReaderScope(game, mods, RootZrdrPath).Value,
             Rof = RofFiles.Open(game),
             LoadChapter = Chapters(game, mods),
+            LoadMissionZrdr = (chapter, mission) => ReaderScope(game, mods, $"ZBD/{chapter}/{mission}/zrdr.zbd").Value,
             ModFolder = mods?.Root,
         };
     }

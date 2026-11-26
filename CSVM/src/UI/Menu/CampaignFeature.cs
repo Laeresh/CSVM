@@ -1460,7 +1460,7 @@ public sealed class CampaignFeature : IMenuFeature
     private CustomPlaneDef StockBuild(OwnedPlane plane)
     {
         var def = new CustomPlaneDef { Name = plane.Name, Airframe = plane.Airframe };
-        HangarFeature.LoadStockWeapons(def, Stock?.ForModel(_nodeOfAirframe(plane.Airframe)));
+        CustomPlaneBuild.LoadStockWeapons(def, Stock?.ForModel(_nodeOfAirframe(plane.Airframe)));
         return def;
     }
 

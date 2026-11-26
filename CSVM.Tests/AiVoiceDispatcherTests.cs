@@ -23,8 +23,7 @@ public class AiVoiceDispatcherTests
     public void CooldownIsArmedByAFailedRollExactlyAsByASuccessfulOne()
     {
         var d = new AiVoiceDispatcher(new ScriptedRandom(0.99), ResolveAll());
-        var s = d.Register(1, 2, AimAssist.NeutralTeam, isPlayer: false,
-            talkerChance: 0.5f, constitutionChance: 1f);
+        var s = d.Register(1, 2, AimAssist.NeutralTeam, isPlayer: false, talkerChance: 0.5f);
 
         // Draw 0.99 vs chance 0.5: the roll FAILS, and the slot is silenced for 15 s anyway.
         var failed = d.Dispatch(1, AiVoiceDispatcher.DiLowDmg, now: 10f);
@@ -55,7 +54,7 @@ public class AiVoiceDispatcherTests
     {
         // Draw 0.6 against chance 1.0: any ordinary trigger passes…
         var d = new AiVoiceDispatcher(new ScriptedRandom(0.6, 0.6), ResolveAll());
-        d.Register(1, 2, AimAssist.NeutralTeam, false, talkerChance: 1f, constitutionChance: 1f);
+        d.Register(1, 2, AimAssist.NeutralTeam, false, talkerChance: 1f);
         Assert.NotNull(d.Dispatch(1, AiVoiceDispatcher.WaAttack, 10f).Clip);
 
         // …while a bearing call-out (id 5 = WA-Enemy-3L) fails the same draw at the halved 0.5.
@@ -71,9 +70,9 @@ public class AiVoiceDispatcherTests
         // the line WRAPS to A, whose roll (0.1) passes. B is never rolled.
         var rng = new ScriptedRandom(0.9, 0.1) { Ints = { 2 } };
         var d = new AiVoiceDispatcher(rng, ResolveAll());
-        var a = d.Register(1, 11, AimAssist.NeutralTeam, false, 0.5f, 1f);
-        var b = d.Register(2, 12, AimAssist.NeutralTeam, false, 0.5f, 1f);
-        var c = d.Register(3, 13, AimAssist.NeutralTeam, false, 0.5f, 1f);
+        var a = d.Register(1, 11, AimAssist.NeutralTeam, false, 0.5f);
+        var b = d.Register(2, 12, AimAssist.NeutralTeam, false, 0.5f);
+        var c = d.Register(3, 13, AimAssist.NeutralTeam, false, 0.5f);
 
         var decision = d.Broadcast(AiVoiceDispatcher.WaHighDmg, callerTeam: 1, now: 10f);
         Assert.Same(a, decision.Speaker);
@@ -91,18 +90,18 @@ public class AiVoiceDispatcherTests
     {
         var d = new AiVoiceDispatcher(new ScriptedRandom(0.0) { Ints = { 0 } },
             (voId, family) => voId == 99 ? null : $"snd_id{voId}_{family}-A");
-        d.Register(1, 11, AimAssist.NeutralTeam, isPlayer: true, 1f, 1f);   // the player: never
-        var dead = d.Register(2, 12, AimAssist.NeutralTeam, false, 1f, 1f);
+        d.Register(1, 11, AimAssist.NeutralTeam, isPlayer: true, 1f);   // the player: never
+        var dead = d.Register(2, 12, AimAssist.NeutralTeam, false, 1f);
         dead.Alive = false;                                                  // dead: never
-        d.Register(3, 99, AimAssist.NeutralTeam, false, 1f, 1f);            // owns no clip: never
-        d.Register(4, 13, team: 7, isPlayer: false, 1f, 1f);                // wrong team: never
+        d.Register(3, 99, AimAssist.NeutralTeam, false, 1f);            // owns no clip: never
+        d.Register(4, 13, team: 7, isPlayer: false, 1f);                // wrong team: never
 
         var none = d.Broadcast(AiVoiceDispatcher.WaHighDmg, callerTeam: 1, now: 10f);
         Assert.Null(none.Clip);
         Assert.Equal("no eligible speaker", none.Outcome);
 
         // A teamless living owner IS eligible for any caller (the decoded "or teamless").
-        var voiced = d.Register(5, 14, AimAssist.NeutralTeam, false, 1f, 1f);
+        var voiced = d.Register(5, 14, AimAssist.NeutralTeam, false, 1f);
         var decision = d.Broadcast(AiVoiceDispatcher.WaHighDmg, callerTeam: 1, now: 10f);
         Assert.Same(voiced, decision.Speaker);
     }
@@ -111,7 +110,7 @@ public class AiVoiceDispatcherTests
     public void ForceBypassesAlivenessButNeverTheCooldown()
     {
         var d = new AiVoiceDispatcher(new ScriptedRandom(0.0, 0.0, 0.0, 0.0), ResolveAll());
-        var s = d.Register(1, 2, AimAssist.NeutralTeam, false, 1f, constitutionChance: 1f);
+        var s = d.Register(1, 2, AimAssist.NeutralTeam, false, 1f);
         s.Alive = false;
 
         // Dead without force: gated out before anything rolls.
@@ -119,29 +118,29 @@ public class AiVoiceDispatcherTests
         Assert.Null(unforced.Clip);
         Assert.Equal("speaker dead", unforced.Outcome);
 
-        // The death cry carries force: the dead speaker's own cry plays (constitution 1 → Bail).
-        var cry = d.DeathCry(1, onPlayersTeam: false, now: 10f);
+        // The death cry carries force: the dead speaker's own cry plays.
+        var cry = d.DeathCry(1, onPlayersTeam: false, bailed: true, now: 10f);
         Assert.Equal("snd_id2_DE-Bail-A", cry.Clip);
 
         // Force does NOT bypass the armed cooldown: a second forced cry inside 15 s is silent.
-        var again = d.DeathCry(1, onPlayersTeam: false, now: 12f);
+        var again = d.DeathCry(1, onPlayersTeam: false, bailed: true, now: 12f);
         Assert.Null(again.Clip);
         Assert.Equal("slot cooling", again.Outcome);
     }
 
     [Fact]
-    public void DeathCrySplitsByTeamAndTheConstitutionRollPicksBailOrNoBail()
+    public void DeathCrySplitsByTeamAndTheBailFactPicksBailOrNoBail()
     {
-        // constitution draw 0.9 vs chance 0.5 → NoBail; the team flag picks DA vs DE (id 20/21).
-        var d = new AiVoiceDispatcher(new ScriptedRandom(0.9, 0.0, 0.1, 0.0), ResolveAll());
-        d.Register(1, 2, AimAssist.NeutralTeam, false, 1f, constitutionChance: 0.5f);
-        d.Register(2, 4, AimAssist.NeutralTeam, false, 1f, constitutionChance: 0.5f);
+        // The down's bail fact picks the family; the team flag picks DA vs DE (id 20/21).
+        var d = new AiVoiceDispatcher(new ScriptedRandom(0.0), ResolveAll());
+        d.Register(1, 2, AimAssist.NeutralTeam, false, 1f);
+        d.Register(2, 4, AimAssist.NeutralTeam, false, 1f);
 
-        var ownTeam = d.DeathCry(1, onPlayersTeam: true, now: 10f);
+        var ownTeam = d.DeathCry(1, onPlayersTeam: true, bailed: false, now: 10f);
         Assert.Equal(AiVoiceDispatcher.DaOwnTeam, ownTeam.TriggerId);
         Assert.Equal("snd_id2_DA-NoBail-A", ownTeam.Clip);
 
-        var enemy = d.DeathCry(2, onPlayersTeam: false, now: 10f);
+        var enemy = d.DeathCry(2, onPlayersTeam: false, bailed: true, now: 10f);
         Assert.Equal(AiVoiceDispatcher.DeEnemy, enemy.TriggerId);
         Assert.Equal("snd_id4_DE-Bail-A", enemy.Clip);
     }
@@ -150,7 +149,7 @@ public class AiVoiceDispatcherTests
     public void DamageTiersTestMostSevereFirstAt705030()
     {
         var d = new AiVoiceDispatcher(new ScriptedRandom(0.0, 0.0, 0.0, 0.0), ResolveAll());
-        d.Register(1, 2, AimAssist.NeutralTeam, false, 1f, 1f);
+        d.Register(1, 2, AimAssist.NeutralTeam, false, 1f);
 
         Assert.Equal("above every DI threshold", d.NotifyDamage(1, 0.75f, 10f).Outcome);
         Assert.Equal(AiVoiceDispatcher.DiLowDmg, d.NotifyDamage(1, 0.65f, 10f).TriggerId);
@@ -169,8 +168,8 @@ public class AiVoiceDispatcherTests
         {
             IsTalking = talking.Contains,
         };
-        var busy = d.Register(1, 2, AimAssist.NeutralTeam, false, 1f, 1f);
-        d.Register(2, 3, AimAssist.NeutralTeam, false, 1f, 1f);
+        var busy = d.Register(1, 2, AimAssist.NeutralTeam, false, 1f);
+        d.Register(2, 3, AimAssist.NeutralTeam, false, 1f);
 
         // The speaker mid-line is refused before the roll, and its slot stays unarmed, so the
         // line it could not speak costs it nothing.
@@ -198,7 +197,7 @@ public class AiVoiceDispatcherTests
     {
         var d = new AiVoiceDispatcher(new ScriptedRandom(0.0),
             (_, family) => family.StartsWith("DI") ? null : "clip");
-        var s = d.Register(1, 2, AimAssist.NeutralTeam, false, 1f, 1f);
+        var s = d.Register(1, 2, AimAssist.NeutralTeam, false, 1f);
 
         var decision = d.Dispatch(1, AiVoiceDispatcher.DiLowDmg, 10f);
         Assert.Null(decision.Clip);
@@ -211,7 +210,7 @@ public class AiVoiceDispatcherTests
     public void NothingSpeaksInsideTheTwoSecondMuteWindow()
     {
         var d = new AiVoiceDispatcher(new ScriptedRandom(0.0, 0.0), ResolveAll());
-        var s = d.Register(1, 2, AimAssist.NeutralTeam, false, 1f, 1f);
+        var s = d.Register(1, 2, AimAssist.NeutralTeam, false, 1f);
 
         var muted = d.Dispatch(1, AiVoiceDispatcher.WaAttack, now: 1.9f);
         Assert.Null(muted.Clip);
@@ -262,8 +261,8 @@ public class AiVoiceDispatcherTests
         List<string?> Run()
         {
             var d = new AiVoiceDispatcher(new Random(7), ResolveAll());
-            d.Register(1, 11, AimAssist.NeutralTeam, false, 0.5f, 0.5f);
-            d.Register(2, 12, AimAssist.NeutralTeam, false, 0.5f, 0.5f);
+            d.Register(1, 11, AimAssist.NeutralTeam, false, 0.5f);
+            d.Register(2, 12, AimAssist.NeutralTeam, false, 0.5f);
             var outcomes = new List<string?>();
             for (int i = 0; i < 12; i++)
             {
@@ -272,7 +271,7 @@ public class AiVoiceDispatcherTests
                 outcomes.Add(d.NotifyDamage(1, 0.6f - i * 0.04f, now).Clip);
                 outcomes.Add(d.Dispatch(2, AiVoiceDispatcher.TaSucShk, now).Clip);
             }
-            outcomes.Add(d.DeathCry(1, false, 60f).Clip);
+            outcomes.Add(d.DeathCry(1, false, bailed: true, 60f).Clip);
             return outcomes;
         }
 

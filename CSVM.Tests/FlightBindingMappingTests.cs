@@ -417,9 +417,9 @@ public class FlightBindingMappingTests
             b => b.Control.Kind == ControlKind.Button && b.Control.Index == (int)JoyButton.X);
     }
 
-    /// <summary>D-pad up is the pad's ONE targeting binding and drives nothing else. A Danger Zone
-    /// is an objective on the same cycle, so stepping it is this action and needs no control of its
-    /// own.</summary>
+    /// <summary>D-pad up is the pad's ONE targeting binding and drives nothing else in flight, beside
+    /// the Attack my target order read only under held Y. A Danger Zone is an objective on the same
+    /// cycle, so stepping it is this action and needs no control of its own.</summary>
     [Fact]
     public void TheDpadUpButton_DrivesTheTargetCycleAlone()
     {
@@ -441,7 +441,7 @@ public class FlightBindingMappingTests
             }
         }
 
-        Assert.Equal(new[] { InputAction.TargetNextEnemy }, owners);
+        Assert.Equal(new[] { InputAction.TargetNextEnemy, InputAction.OrderAttackMyTarget }, owners);
     }
 
     /// <summary>A pad-only splitscreen seat still reads nothing off the one keyboard and the one

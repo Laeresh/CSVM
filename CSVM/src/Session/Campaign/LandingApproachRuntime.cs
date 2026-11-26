@@ -61,6 +61,9 @@ public sealed partial class LandingApproachRuntime : Node
     /// </summary>
     public int Armed => _bound.Count;
 
+    /// <summary>Every row handed to <see cref="Bind"/>, bound or not, for a suite to fly one.</summary>
+    public IReadOnlyList<LandingApproach> Approaches => _approaches;
+
     /// <summary>Whether an <c>auto</c> row passes for any human right now: the original lights its
     /// auto-land prompt off exactly this, and never starts the animation on that row by itself.
     /// <see cref="OffersAutoLandTo"/> is the per-pane answer the HUD is actually drawn from.</summary>

@@ -89,7 +89,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave A, missions on the desert
 
-1. ☐ Merge the career branch into `genworld`
+1. ☑ Merge the career branch into `genworld`
 2. ☐ Patrol and strike fly over the generated desert (`--career-seed=` with `--stage=generated:desert`)
 
 ### Wave B, world pieces
@@ -126,7 +126,18 @@ the machine; the career session runs batteries too.
 
 # Wave A, missions on the desert
 
-## A1 ☐ Merge the career branch into `genworld`
+## A1 ☑ Merge the career branch into `genworld`
+
+**Landed.** The career branch merged in, with three conflicts where main had moved
+`HeadLockedQuads` and `SplitScreen` into `Display` while the career branch added lines beside the
+old names; both sides kept. Two career files still named the old namespaces
+(`SessionSpec.cs`, `OriginalCareerScreen.cs`) and were pointed at `Display`. The career branch keeps
+moving (its phase 4); merge it again before D11 and D12.
+
+**Verified.** The whole engine-free unit suite on the merged tree: 9,114 passed, 6 skipped. The
+engine battery was not run, since the career session runs batteries on this machine.
+
+**Original approach (kept for reference).**
 
 **Goal.** `genworld` carries the career branch's work, so the career's `MissionSpec`,
 `MissionGenerator`, `GroundPlacer`, `WorldGroundProbe` and `--career-seed=` are available.

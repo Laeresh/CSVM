@@ -76,6 +76,33 @@ public static class CustomPlaneBuild
         return built;
     }
 
+    /// <summary>Writes an airframe's stock guns and per-wing hardpoint counts onto
+    /// <paramref name="def"/>, leaving every other field alone. Stock caliber 30..70 is calibre row
+    /// 0..4, a two-marker slot is the twin mount, and <see cref="Loadout.WingCounts"/> splits the
+    /// pylons. The hangar's airframe defaults, the campaign's EXPORT of a
+    /// plane with no build and a career's starting planes all read an airframe at rest here.</summary>
+    public static void LoadStockWeapons(CustomPlaneDef def, LoadoutDef? fit)
+    {
+        ArgumentNullException.ThrowIfNull(def);
+        for (int slot = 0; slot < CustomPlaneDef.GunSlots; slot++)
+        {
+            def.Guns[slot] = default;
+        }
+
+        if (fit != null)
+        {
+            foreach (var gun in fit.Guns)
+            {
+                if (gun.Slot is >= 1 and <= CustomPlaneDef.GunSlots)
+                {
+                    def.Guns[gun.Slot - 1] = new GunChoice((gun.Caliber - 30) / 10, gun.Markers.Count >= 2);
+                }
+            }
+        }
+
+        (def.LeftHardpoints, def.RightHardpoints) = Loadout.WingCounts(fit?.Hardpoints);
+    }
+
     /// <summary>The livery a custom plane wears: the record's three resolved paint colours and its
     /// three decals under <paramref name="patternName"/>. The caller resolves the record's 0-13
     /// index through <see cref="PatternName"/>. The decal indices are the 0-49 space

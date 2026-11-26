@@ -65,10 +65,6 @@ public sealed class HangarFeature : IMenuFeature
     /// which is the plane the original's construction screens open over.</summary>
     public const int DefaultAirframe = 5;
 
-    /// <summary>The pattern a fresh build wears, Fortune Hunters: every airframe's stock template
-    /// at <c>0x00619f58</c> carries pattern 4 with decals 40/8/7 (docs/org/hangar.md).</summary>
-    public const int StockPattern = 4;
-
     /// <summary>The longest name a plane may carry, the model's own cap.</summary>
     public const int MaxNameLength = CustomPlaneDef.MaxNameLength;
 
@@ -158,7 +154,11 @@ public sealed class HangarFeature : IMenuFeature
 
     /// <summary>Whether a build is open: a store was handed in by <see cref="Open"/> and neither
     /// <see cref="Discard"/> nor a commit has ended it.</summary>
-    public bool IsOpen => Store != null;
+    public bool IsOpen => Store != null || InPlace;
+
+    /// <summary>Whether the open build is a plane edited in place (<see cref="OpenInPlace"/>), which
+    /// nothing commits.</summary>
+    public bool InPlace { get; private set; }
 
     /// <summary>The build store the open build reads and commits into, or null when none is open.</summary>
     public CustomPlaneStore? Store { get; private set; }
@@ -240,33 +240,6 @@ public sealed class HangarFeature : IMenuFeature
     public static (int Left, int Right) StockWingCounts(HardpointSpec? stock) =>
         Loadout.WingCounts(stock);
 
-    /// <summary>Writes an airframe's stock guns and per-wing hardpoint counts onto
-    /// <paramref name="def"/>, leaving every other field alone: stock caliber 30..70 is calibre row
-    /// 0..4 and a two-marker slot is the twin mount, and the pylons are split by
-    /// <see cref="StockWingCounts"/>. The airframe-defaults arm and the campaign's EXPORT of a plane
-    /// that has no build both read an airframe at rest through this one place.</summary>
-    public static void LoadStockWeapons(CustomPlaneDef def, LoadoutDef? fit)
-    {
-        ArgumentNullException.ThrowIfNull(def);
-        for (int slot = 0; slot < CustomPlaneDef.GunSlots; slot++)
-        {
-            def.Guns[slot] = default;
-        }
-
-        if (fit != null)
-        {
-            foreach (var gun in fit.Guns)
-            {
-                if (gun.Slot is >= 1 and <= CustomPlaneDef.GunSlots)
-                {
-                    def.Guns[gun.Slot - 1] = new GunChoice((gun.Caliber - 30) / 10, gun.Markers.Count >= 2);
-                }
-            }
-        }
-
-        (def.LeftHardpoints, def.RightHardpoints) = StockWingCounts(fit?.Hardpoints);
-    }
-
     /// <summary>Where a gun pick sits in the GUNS dropdown's eleven-row cycle: singles 0-4, twins
     /// 5-9, No Gun 10.</summary>
     public static int GunCycleIndex(GunChoice gun) =>
@@ -306,10 +279,25 @@ public sealed class HangarFeature : IMenuFeature
     {
         Store = store ?? throw new ArgumentNullException(nameof(store));
         Wallet = wallet;
+        InPlace = false;
         BuiltPlaneName = null;
         Message = string.Empty;
         StartNewPlane();
         ReadRoster();
+    }
+
+    /// <summary>Opens <paramref name="plane"/> itself as the build, not a copy, with no store and no
+    /// wallet: every pick edits the plane, and nothing is committed. The career's hangar opens its
+    /// planes this way, its own operations owning the priced parts.</summary>
+    public void OpenInPlace(CustomPlaneDef plane)
+    {
+        ArgumentNullException.ThrowIfNull(plane);
+        Discard();
+        InPlace = true;
+        Scratch = plane;
+        EditingName = plane.Name;
+        AirframeChosen = true;
+        RememberAsOpened();
     }
 
     /// <summary>Starts a fresh build with nothing committed. No airframe is chosen, so the airframe
@@ -318,7 +306,7 @@ public sealed class HangarFeature : IMenuFeature
     public void StartNewPlane()
     {
         Scratch = new CustomPlaneDef();
-        Scratch.LoadPatternDefaults(StockPattern);
+        Scratch.LoadPatternDefaults(CustomPlaneDef.StockPattern);
         EditingName = null;
         AirframeChosen = false;
         DefaultsWanted = false;
@@ -478,7 +466,7 @@ public sealed class HangarFeature : IMenuFeature
         PutOnRow(Scratch, airframe);
         Scratch.Engine = 1;
         var mod = ModOfRow(airframe);
-        LoadStockWeapons(Scratch, mod != null
+        CustomPlaneBuild.LoadStockWeapons(Scratch, mod != null
             ? StockFits is { } fits ? mod.StockLoadout(fits) : null
             : StockFits?.ForModel(_nodeOfAirframe(airframe)));
         int[] armour = StockArmourUnits(airframe);
@@ -1053,6 +1041,7 @@ public sealed class HangarFeature : IMenuFeature
     {
         Store = null;
         Wallet = null;
+        InPlace = false;
         Saved = Array.Empty<CustomPlaneDef>();
         _taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         BuiltPlaneName = null;

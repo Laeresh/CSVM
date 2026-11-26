@@ -3,6 +3,7 @@ using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.Campaign;
+using CSVM.Session.Career;
 using CSVM.Spec;
 using CSVM.UI.Boards;
 using CSVM.UI.Menu;
@@ -83,6 +84,20 @@ internal sealed class ProcessMenu(Node parent, LaunchAudio audio, NetFlight net,
         return UI.Screens.PausePreferences.Build(paths().DataRoot, paths().Data.Rimage, _originalLayout, controls, persist, _audio);
     }
 
+    // The career aids' store, emptied first so a reused process id poses the same gangs.
+    private static System.Func<CareerStore> ScratchCareers()
+    {
+        string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "csvm-aid-careers",
+            System.Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (System.IO.Directory.Exists(dir))
+        {
+            System.IO.Directory.Delete(dir, recursive: true);
+        }
+
+        var store = new CareerStore(dir);
+        return () => store;
+    }
+
     // The menu host: the presentation, the shared features, the audio service and the launcher's
     // exit sink. Its first seat is the keyboard plus every unclaimed pad, with the mouse as its
     // pointer. The active presentation is settled through PresentationResolution.
@@ -153,6 +168,10 @@ internal sealed class ProcessMenu(Node parent, LaunchAudio audio, NetFlight net,
         host.Features.Add(new CampaignFeature(
             strings, StockAirframes.Node, _chapterCinema, _closingCinema)
         { Data = at.Data });
+        // A career aid poses over a fresh scratch store with a fixed seed; no aid touches user://Careers.
+        host.Features.Add(UI.Menu.Original.OriginalCareerScreen.IsAid(cli.MenuStartScreen)
+            ? new CareerFeature(ScratchCareers(), () => StockLoadouts.Load(), () => 1, () => CareerNations.Load())
+            : new CareerFeature(CareerStore.UserCareers, () => StockLoadouts.Load(), nations: () => CareerNations.Load()));
         // The keymap editor writes through the per-player binding store, with player 1's stick rows split
         // off to the profile files. A reset takes them from the stick defaults. Injected so the
         // feature stays engine-free for a suite.

@@ -303,6 +303,10 @@ public partial class FlightController : Node3D
     /// leaves the action inert.</summary>
     public Action? RecenterHeadset;
 
+    /// <summary>Where this seat's four flight orders go, set by a career sortie on its captain. Null
+    /// elsewhere, where the order actions read nothing and held Y takes no d-pad direction.</summary>
+    public Action<FlightOrder>? FlightOrdered;
+
     /// <summary>The dogfight this plane is one seat of, or null outside <c>--vs</c>. Set, once
     /// <see cref="VersusMatch.Completed"/> any player's R goes to <see cref="RestartMatch"/>
     /// instead of "respawn me", checked before the crash branch. That is the R-ownership rule
@@ -349,6 +353,10 @@ public partial class FlightController : Node3D
     /// spawner sets it false. It is the original's human-versus-AI split (`FUN_004b6530`'s
     /// else-branch), not "pane 1 only".</summary>
     public bool IsHumanPiloted = true;
+
+    /// <summary>This pilot's chance to bail out of a down, <c>constitution_chance</c> at its rating,
+    /// set by the session as the AI spawns. A person's rig ignores it (<see cref="BailedOut"/>).</summary>
+    public float BailChance;
 
     /// <summary>The remake-only leading aim assist: each gun round leaves along this shot's own
     /// intercept, then the shipped scatter (<see cref="AimAssist.FireDirection"/>). Off is the
@@ -815,6 +823,14 @@ public partial class FlightController : Node3D
     /// <see cref="TryChokeEngine"/>).</summary>
     public float EngineDeadRemainingS => _model.EngineDeadRemainingS;
 
+    /// <summary>The share of thrust the engine delivers, the flight model's own
+    /// (<see cref="FlightModel.ThrustScale"/>); only a career sortie's damaged engine lowers it.</summary>
+    public float ThrustScale
+    {
+        get => _model.ThrustScale;
+        set => _model.ThrustScale = value;
+    }
+
     /// <summary>This aircraft's propeller slot: the spinning discs or the stopped blade, and the two
     /// definitions its airframe names for them. The engine-out edges, the death routine and every
     /// spawn write it; read <see cref="PropellerSlot.Stopped"/> for which holds it.</summary>
@@ -942,6 +958,11 @@ public partial class FlightController : Node3D
     /// before <see cref="Setup"/> has bound a flight model, which is a bare suite rig; a caller
     /// that wants a name falls back to the node's.</summary>
     public PlaneStats? Stats => _model?.Stats;
+
+    /// <summary>Whether the pilot got out of the last down, decided once just before
+    /// <see cref="Downed"/> fires, so the death cry and the career's result read one fact. The rule
+    /// is <see cref="AircraftLifecycle.Bails"/>, rolled on <see cref="Rng.Bail"/>.</summary>
+    public bool BailedOut { get; private set; }
 
     /// <summary>This pane's HUD message stack, where the session posts the kill line. Null until
     /// <c>_Ready</c> has built the HUD, and on every AI rig, which builds none.</summary>
@@ -2537,6 +2558,7 @@ public partial class FlightController : Node3D
         // Ahead of the inert return too: a downed pilot watching the field still talks to it.
         if (!halted && !Pause.SheetOverFlight)
             PollChatKeys();
+        PollFlightOrders(halted, clock?.FrameDt ?? (float)delta);
         // Nothing left to draw, animate, interpolate or point a camera at while inert.
         if (Inert)
         {
@@ -3508,7 +3530,14 @@ public partial class FlightController : Node3D
         Log.Info("flight",
             $"DESTROYED by {hitName} ({part}) def={destroyDef ?? "-"} wreck={(death.WreckFalling ? "falling (flight model)" : "handed over on the kill frame")} lands={(DestroyDefFliesWreck ? "anim (bounce sequence)" : "ground-impact def")} pos=({_model.Position.X:0},{_model.Position.Y:0},{_model.Position.Z:0}) spd={_model.Speed:0} m/s");
         if (death.Downed)
-            Downed?.Invoke(PlayerIndex, death.Killer);
+            ReportDown(death.Killer, destroyed: true);
+    }
+
+    // ⚠ Roll every down, a person's too, so the stream's draw order does not hang on who flies.
+    private void ReportDown(int? killer, bool destroyed)
+    {
+        BailedOut = AircraftLifecycle.Bails(IsHumanPiloted, destroyed, Rng.Stream(Rng.Bail).Randf(), BailChance);
+        Downed?.Invoke(PlayerIndex, killer);
     }
 
     // The destroy def takes the hull over, and no frame draws it after this. The node goes back
@@ -3762,7 +3791,7 @@ public partial class FlightController : Node3D
         Log.Info("flight",
             $"CRASH into {hitName} ({part}) surface={surface} def={crashDef ?? "-"} wreck={landing.WreckLanding} impact=({impact.X:0},{impact.Y:0},{impact.Z:0}) pos=({_model.Position.X:0},{_model.Position.Y:0},{_model.Position.Z:0}) spd={_model.Speed:0} m/s, waiting for respawn");
         if (landing.Downed)
-            Downed?.Invoke(PlayerIndex, landing.Killer);
+            ReportDown(landing.Killer, destroyed: false);
         // After the death report, so the crash notice reads above the kill line that death posted.
         // That is the order the original's two routines run in.
         GroundImpact?.Invoke(this);
@@ -3770,7 +3799,35 @@ public partial class FlightController : Node3D
 
     // Resolves this seat's named actions, at most once per rendered frame (SeatControls.Poll).
     // Whichever read asks first pays for it, which is why there is no fixed call site.
-    private void PollInput() => _controls.Poll(IsHumanPiloted, KeyboardFlies);
+    // ⚠ The order layer is off while crashed, where held Y is the respawn and nothing else.
+    private void PollInput()
+    {
+        _controls.OrderLayer = FlightOrdered != null && !Crashed;
+        _controls.Poll(IsHumanPiloted, KeyboardFlies);
+    }
+
+#pragma warning disable SA1202 // kept beside the poll that calls it, which suites bypass to give an order
+    /// <summary>The captain gives <paramref name="order"/>: its d-pad shows it, then
+    /// <see cref="FlightOrdered"/> takes it.</summary>
+    internal void GiveFlightOrder(FlightOrder order)
+    {
+        _pilotHud.AttachOrderPad()?.Pad.Give(order);
+        FlightOrdered?.Invoke(order);
+    }
+#pragma warning restore SA1202
+
+    // The four flight orders' edges and the d-pad held up by the order layer, beside the chat keys.
+    // Read only on a seat a career sortie takes orders from, never crashed, over a halt or in an
+    // ending's hold. The edges still track there.
+    private void PollFlightOrders(bool halted, float dt)
+    {
+        if (FlightOrdered == null)
+            return;
+        bool live = !Crashed && InPlay && !halted && !Pause.SheetOverFlight && !Pause.Silenced && !CommandsHeld;
+        _pilotHud.AttachOrderPad()?.Pad.Advance(dt, live && _controls.OrderLayer && _controls.PadHalf.Held(InputAction.Respawn));
+        if (_controls.OrderPressed(live) is { } order)
+            GiveFlightOrder(order);
+    }
 
     // Every control prompt this pane draws, over the bindings of the side the seat is reading. Run
     // at construction and again on each handover, rather than per frame: the wording is a string

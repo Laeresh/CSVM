@@ -1,0 +1,213 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using CSVM.Session.Career;
+using CSVM.UI.Boards;
+
+namespace CSVM.UI.Campaign;
+
+/// <summary>
+/// The career's debrief (decision 35), on the original scrapbook spread a mission ends on
+/// (<c>docs/org/debrief.md</c>). The left page carries the title, the objectives and under them each
+/// plane's damage, repair quote and crash injury. The right page carries the original's results card
+/// and block, with fee, bonus and stock fired above it in the block's hand. The result is already
+/// applied to <see cref="CareerState"/> when the page opens. CONTINUE goes on to the salvage page
+/// while a pool waits, else back to the bridge.
+/// </summary>
+public sealed class CareerDebriefPage : CareerPage
+{
+    /// <summary>CONTINUE, the page's one row.</summary>
+    public const int ContinueRow = 0;
+
+    // The block's own two columns and face (CampaignScrapbookResults), from the top of the right
+    // page down to the card at y 283.
+    private const float TitleX = 417f;
+    private const float ValueX = 642f;
+    private const float LinesTop = 50f;
+    private const float LinePitch = 22f;
+    private const float RowFont = 14f;
+
+    // The left page under the title, short of the gutter at x 392; its paper ends near y 533.
+    private const float LeftX = 58f;
+    private const float LeftTop = 110f;
+    private const float LeftWidth = 320f;
+    private const float LeftBottom = 520f;
+
+    // The face sets at most about 7.6 px a character at 14 pt, so a left row holds this many unwrapped.
+    private const int RowChars = 42;
+
+    // The left page's hand when the block's own would run the plane lines past the page's foot.
+    private const float TightPitch = 15f;
+    private const float TightFont = 12f;
+
+    private readonly CareerState _state;
+    private readonly Contract _contract;
+    private readonly SortieEnding _ending;
+    private readonly SortieOutcome _outcome;
+    private readonly Func<AmmoLine, string> _roundsName;
+    private readonly Func<string, string> _rocketName;
+
+    /// <summary>The debrief of <paramref name="ending"/>, flown for <paramref name="contract"/> and
+    /// applied to <paramref name="state"/> as <paramref name="outcome"/>. The two namers word a
+    /// stock line as the port does.</summary>
+    public CareerDebriefPage(CareerState state, Contract contract, SortieEnding ending, SortieOutcome outcome, CampaignLayout layout,
+        Func<AmmoLine, string> roundsName, Func<string, string> rocketName)
+        : base(layout)
+    {
+        _state = state ?? throw new ArgumentNullException(nameof(state));
+        _contract = contract ?? throw new ArgumentNullException(nameof(contract));
+        _ending = ending ?? throw new ArgumentNullException(nameof(ending));
+        _outcome = outcome ?? throw new ArgumentNullException(nameof(outcome));
+        _roundsName = roundsName ?? throw new ArgumentNullException(nameof(roundsName));
+        _rocketName = rocketName ?? throw new ArgumentNullException(nameof(rocketName));
+    }
+
+    public override CampaignScreen Screen => CampaignScreen.Scrapbook;
+
+    public override int RowCount => 1;
+
+    /// <summary>The results card, as the book draws it under Most Recent. A career keeps no best
+    /// run, so neither tab stands.</summary>
+    public override IReadOnlyList<BoardPicture> Pictures => new[] { CampaignScrapbookPage.CardPicture(false, Layout) };
+
+    /// <summary>The title, objectives and plane lines on the left page; the money and stock lines and
+    /// the original block on the right.</summary>
+    public override IReadOnlyList<BoardLine> Captions
+    {
+        get
+        {
+            var result = _ending.Result;
+            var objectives = Objectives().ToList();
+            var planeLines = result.Planes.SelectMany(PlaneLines).ToList();
+
+            // The left page in the block's hand, or in the tighter one when that runs the plane lines
+            // past the page's foot.
+            var (font, pitch) = (RowFont, LinePitch);
+            if (PlanesTop(objectives, font, pitch) + (planeLines.Count * pitch) > LeftBottom)
+            {
+                (font, pitch) = (TightFont, TightPitch);
+            }
+
+            float top = PlanesTop(objectives, font, pitch);
+            var lines = new List<BoardLine>
+            {
+                CampaignScrapbookPage.TitleLine(string.Create(CultureInfo.InvariantCulture, $"{_state.Name} - {_contract.Job}"), Layout),
+                new(string.Join("\n", objectives), LeftX, LeftTop, LeftWidth, font, BoardInk.Row, Italic: true, Leading: pitch),
+            };
+            for (int i = 0; i < planeLines.Count; i++)
+            {
+                lines.Add(new BoardLine(planeLines[i], LeftX, top + (i * pitch), LeftWidth, font, BoardInk.Row, Italic: true));
+            }
+
+            // Fired stock one line per kind, the gang's planes summed, so the hold's own lines read back.
+            var rounds = result.Planes.SelectMany(p => p.RoundsFired).Where(r => r.Value > 0)
+                .GroupBy(r => r.Key).OrderBy(g => g.Key.Calibre).ThenBy(g => g.Key.Kind)
+                .Select(g => (_roundsName(g.Key) + " fired", Count(g.Sum(r => r.Value))));
+            var rockets = result.Planes.SelectMany(p => p.RocketsFired).Where(r => r.Value > 0)
+                .GroupBy(r => r.Key, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal)
+                .Select(g => (_rocketName(g.Key) + " fired", Count(g.Sum(r => r.Value))));
+            var money = new (string Title, string Value)[]
+            {
+                ("Contract fee", Money(_outcome.Fee)),
+                ("Secondary bonus", Money(_outcome.Bonus)),
+            }.Concat(rounds).Concat(rockets);
+            // ponytail: a gang of four firing many kinds runs these lines into the card at y 283; page them if it shows.
+            float y = LinesTop;
+            foreach (var (title, value) in money)
+            {
+                lines.Add(new BoardLine(title, TitleX, y, 0f, RowFont, BoardInk.Row, Italic: true));
+                lines.Add(new BoardLine(value, ValueX, y, 0f, RowFont, BoardInk.Row, Italic: true));
+                y += LinePitch;
+            }
+
+            lines.AddRange(CampaignScrapbookResults.Rows(_ending.PrimaryMet, (int)(_ending.Elapsed * 1000f), result.GunShots, result.GunHits,
+                _outcome.Paid, result.Planes.Sum(p => p.Kills), Layout));
+            return lines;
+        }
+    }
+
+    public override BoardButtonRef Button(int row) => new(BoardButton.Continue);
+
+    public override string RowText(int row) => "CONTINUE";
+
+    public override string Detail(int row) => _state.Salvage.Count > 0 ? "On to the salvage" : "Back to the bridge";
+
+    private static string Money(int amount) => string.Create(CultureInfo.InvariantCulture, $"${amount:N0}");
+
+    private static string Count(int n) => n.ToString(CultureInfo.InvariantCulture);
+
+    // The y under the objectives in a font and pitch, each objective counted at the rows it wraps to.
+    private static float PlanesTop(IReadOnlyList<string> objectives, float font, float pitch)
+    {
+        int chars = (int)(RowChars * RowFont / font);
+        return LeftTop + (objectives.Sum(o => (o.Length + chars - 1) / chars) * pitch) + (pitch / 2f);
+    }
+
+    // The flier and what the crash did to them; the captain's skip is told on the left page.
+    private static string InjuryLine(CrewInjury injury)
+    {
+        string who = injury.Member.Role == CrewRole.Captain ? "Captain" : injury.Member.Name;
+        return injury.Outcome switch
+        {
+            InjuryOutcome.Unhurt => who + ": unhurt",
+            InjuryOutcome.Killed => who + ": killed",
+            InjuryOutcome.Wounded => string.Create(CultureInfo.InvariantCulture, $"{who}: wounded, {injury.Days} day(s)"),
+            _ => string.Create(CultureInfo.InvariantCulture, $"{who}: badly hurt, {injury.Days} days"),
+        };
+    }
+
+    // The contract, its primary, each secondary met and how the sortie ended. Only the met
+    // objectives ride the ending, so an unmet secondary is counted by the result alone.
+    private IEnumerable<string> Objectives()
+    {
+        yield return string.Create(CultureInfo.InvariantCulture, $"{_contract.Job} contract, threat {_contract.Threat} of 5.");
+        var primary = new MissionObjective(_contract.Job == JobType.Strike ? ObjectiveKind.DestroyTargets : ObjectiveKind.DestroyWave, true);
+        yield return (_ending.PrimaryMet ? "Primary met: " : "Primary not met: ") + CareerBriefing.Objective(primary) + ".";
+        foreach (var met in _ending.Met.Where(o => !o.Primary))
+        {
+            yield return "Secondary met: " + CareerBriefing.Objective(met) + ".";
+        }
+
+        if (_ending.CaptainDown)
+        {
+            yield return "The captain was shot down.";
+        }
+
+        if (_ending.Quit)
+        {
+            yield return _ending.PrimaryMet ? "The sortie was cut short; what was met is paid." : "The sortie was abandoned, a failure.";
+        }
+
+        if (_state.CaptainDaysToFit > 0)
+        {
+            yield return "The captain is laid up; no contract until fit.";
+        }
+    }
+
+    // A plane's kills and armour, the parts hit on a line of their own, then its repair quote. Each
+    // line stays short of the page's width: a wrapped line would draw over the next.
+    private IEnumerable<string> PlaneLines(PlaneReport report)
+    {
+        var plane = _state.Planes[report.Plane];
+        yield return string.Create(CultureInfo.InvariantCulture, $"{plane.Build.Name}: {report.Kills} kill(s), armour lost {report.ZoneDamage.Sum()}");
+        if (!report.Crashed && report.PartsHit != PlaneParts.None)
+        {
+            yield return "    " + report.PartsHit.ToString().Replace("Gun", "gun ", StringComparison.Ordinal).Replace("Engine", "engine", StringComparison.Ordinal) + " hit";
+        }
+
+        // A wreck has every part damaged, so its fate stands in for the list.
+        string fate = report.Crashed ? "a wreck, " : string.Empty;
+        var quote = plane.QuoteRepair(_state.Tunes);
+        yield return quote.IsNothing ? "    nothing to repair"
+            : string.Create(CultureInfo.InvariantCulture, $"    {fate}repair {Money(quote.Cost)}, {quote.Days} day(s)");
+        foreach (var injury in _outcome.Injuries.Where(i => i.Member.Id == report.Pilot))
+        {
+            yield return "    " + InjuryLine(injury);
+            if (injury.SkillLost is { } skill)
+            {
+                yield return string.Create(CultureInfo.InvariantCulture, $"    {skill} down a point");
+            }
+        }
+    }
+}

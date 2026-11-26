@@ -497,8 +497,10 @@ The mission `egen.zrd.json` reader ([../formats/mission-entities.md](../formats/
 feed AI aircraft into a live mission, typed as `EnemyGeneratorDef` in the three shipped shapes
 (zeppelin launch 17, plain spawner 5, moving spawner 1); a `[null]` file reads as an empty list.
 An unauthored door pair takes the loader's node-name default (`DefaultDoorAnim`, `%.5s_open%.2s`),
-the close being the open name, as the original's loader has it. Consumed by
-`Session/AiGeneratorRuntime`; golden counts in `CSVM.Tests/EnemyGeneratorsTests.cs`.
+the close being the open name, as the original's loader has it. `DropDirection` and
+`CarrierLaunchDownwardSpeed` are a hangar launch's drop, shared by `Session/AiGeneratorRuntime` and
+the career's cargo-bay wingmen. Consumed by `Session/AiGeneratorRuntime`; golden counts in
+`CSVM.Tests/EnemyGeneratorsTests.cs`.
 
 ## src/Mech3/Zeppelins.cs
 The mission `zeppelins.zrd.json` reader ([../formats/mission-entities.md](../formats/mission-entities.md)): the 58 zeppelin
@@ -676,8 +678,7 @@ manifest present so a reader-only extraction is untouched: the mission-scope gat
 manifest, and the shared-scope FILE gate (`ListedSharedFiles`, reported as `SharedFilesSkipped`).
 Whatever survives is deduplicated on the (`NAME`, `ANIMATION_NAME`) pair in `Add`, compiled winning
 because the archives load first, and the winner takes over the twin's reader-only `PERSIST_LOG`.
-Which world ENTITIES a mission shows is `MissionSetup.cs` plus the interp boot script. Scope rules:
-[../formats/anim-definitions.md](../formats/anim-definitions.md), "Mission library scope".
+`Load`'s `admit` names admit their shared-scope call closure past the file gate (a career sortie's Pandora hookup, which no `IA1` lists). Which world ENTITIES a mission shows is `MissionSetup.cs` plus the interp boot script. Scope rules: [../formats/anim-definitions.md](../formats/anim-definitions.md), "Mission library scope".
 
 ## src/Mech3/TextureCycler.cs
 Runs the gamez material `cycle` flipbooks (water, surf, wakes, crowds) by swapping `albedo_tex`;
@@ -1045,7 +1046,7 @@ in through it: the three reader scopes, the two compiled anim archives, the shar
 emitter factory a suite substitutes and the archive factory that builds the real one, the clutter debug switches, the
 sound-group prewarm names, the callback and trigger hosts, and `CutsceneNames` (the session's
 camera, bars and intro names), whose presence gates `camera1`, the letterbox bars, the composition
-frames and the `AircraftStage`. Before the world build it sets the scene builder's `CityGround` from the chapter's floor folder, and after the clutter it makes the floor's `CityDressing`, which the vegetation stage follows. It stands up the staged props a definition reparents onto placed content and the library roots one seats in the flown cockpit (`apassengers`, which `ResolveLibraryRoot` then hands every caller), and `ResolveLibraryRoot` is the lazy pool behind a call naming a library root, keyed on anchor and event. Read `WorldBuilder.cs`.
+frames and the `AircraftStage`. `LandingTriggers` resolves the chapter's approach rows and `AdmitAnims` hands `AnimProgram.Load` its admitted closure, a cache entry of its own. Before the world build it sets the scene builder's `CityGround` from the chapter's floor folder, and after the clutter it makes the floor's `CityDressing`, which the vegetation stage follows. It stands up the staged props a definition reparents onto placed content and the library roots one seats in the flown cockpit (`apassengers`, which `ResolveLibraryRoot` then hands every caller), and `ResolveLibraryRoot` is the lazy pool behind a call naming a library root, keyed on anchor and event. Read `WorldBuilder.cs`.
 
 ## src/Mech3/PufferState.cs
 One decoded `PUFFER_STATE` block: emission mode and cadence, velocity, size, lifetime, the texture

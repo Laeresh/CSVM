@@ -1,0 +1,240 @@
+using System;
+using System.Linq;
+using CSVM.Flight.Hangar;
+using CSVM.Flight.Weapons;
+using CSVM.Session.Career;
+using CSVM.Spec;
+using Godot;
+using Xunit;
+
+namespace CSVM.Tests;
+
+/// <summary>A career sortie's launch and its briefing, engine-free. <c>--career-seed=</c> flies the
+/// first offer of a board seeded with its value, on Hawaii's Instant Action folder. One seed is
+/// always one contract. A menu sortie keeps its contract's generator inputs through the spec. The
+/// briefing reads a spec's job, bearing, waves, targets and objectives.</summary>
+public class CareerSortieTests
+{
+    [Fact]
+    public void CareerSeed_FliesTheBoardsFirstOfferOnHawaii()
+    {
+        var spec = SessionSpec.Parse(new[] { "--career-seed=7" });
+        Assert.Equal(7UL, spec.CareerSeed);
+        Assert.True(spec.Career);
+        Assert.Equal(SessionMode.Fly, spec.Mode);
+
+        var resolved = CareerDirector.SeatFreshGang(CareerDirector.ResolveSpec(spec), () => null);
+        Assert.Equal((CareerDirector.ChapterOf(ContractBoard.FirstOffer(7)), CareerDirector.HostMission), (resolved.Chapter, resolved.Mission));
+        var (contract, wingmen) = CareerDirector.ContractFor(resolved)!.Value;
+        Assert.Equal(ContractBoard.FirstOffer(7), contract);
+        Assert.Equal(CareerDirector.SeedWingmen, wingmen);
+        Assert.Same(resolved, CareerDirector.SeatFreshGang(resolved, () => throw new InvalidOperationException("seated twice")));
+    }
+
+    [Fact]
+    public void CareerSeed_SeatsAFreshGang_TheCaptainInTheFirstPlane()
+    {
+        var spec = CareerDirector.SeatFreshGang(SessionSpec.Parse(new[] { "--career-seed=7", "--plane=player_bhawk" }), () => null);
+        var seats = spec.CareerSortie!.Value.Seats!;
+
+        Assert.Equal(CareerTunes.Default.StartingAirframes, seats.Select(s => s.Build.Airframe).ToArray());
+        Assert.Equal(new[] { 0, 1 }, seats.Select(s => s.Plane).ToArray());
+        Assert.Equal(StockAirframes.Node(seats[0].Build.Airframe), spec.PlaneName);
+        Assert.Same(seats[0].Build, spec.MenuCustomPlanes[0]);
+        var plane = new PlaneInstance(seats[0].Build);
+        Assert.Equal(
+            Enum.GetValues<ArmourZone>().Select(z => (int)Math.Round(plane.ZoneCapacity(z) * CareerTunes.Default.StartingWear)).ToArray(),
+            seats[0].ZoneDamage.ToArray());
+        // Decision 36: slug in every gun, and no rockets, since a new hold has none.
+        Assert.All(seats, s => Assert.Null(s.Fit!.GunAmmoFor(1)));
+        Assert.All(seats, s => Assert.Equal(LoadoutChoice.None, s.Fit!.PylonFor(1)));
+
+        // The captain flies seat 0 with no skills; the starting pilot flies the wingman's with theirs.
+        Assert.Equal(new[] { 0, 1 }, seats.Select(s => s.Pilot!.Id).ToArray());
+        Assert.All(seats[0].Pilot!.Skills, s => Assert.Equal(0, s));
+        Assert.All(seats[1].Pilot!.Skills, s => Assert.InRange(s, CareerTunes.Default.StartingSkill.Min, CareerTunes.Default.StartingSkill.Max));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(9)]
+    public void PilotSkills_SetTheOriginalStatsByTheTable(int rating)
+    {
+        var tunes = CareerTunes.Default;
+        // Each skill at its own value, so a stat read off the wrong skill shows.
+        var skills = new[] { rating, 9 - rating, rating, 4 };
+        var v = CareerDirector.SkillsOf(new CareerPilotSpec(1, skills, (int)PilotTraits.None), tunes);
+
+        Assert.Equal(new int?[] { rating, rating }, new[] { v.DeadEye, v.QuickDraw });
+        Assert.Equal(new int?[] { 9 - rating, 9 - rating, 9 - rating }, new[] { v.NaturalTouch, v.SteadyHand, v.DareDevil });
+        Assert.Equal(new int?[] { rating, rating, rating }, new[] { v.SixthSense, v.StunRecovery, v.Constitution });
+        Assert.Equal(tunes.PilotTalker, v.Talker);
+    }
+
+    [Fact]
+    public void Gunslinger_AimsBetterAndOpensFireWider_CappedAtNine()
+    {
+        var tunes = CareerTunes.Default;
+        int[] skills = { 5, 5, 5, 5 };
+        var plain = CareerDirector.SkillsOf(new CareerPilotSpec(1, skills, (int)PilotTraits.None), tunes);
+        var gunslinger = CareerDirector.SkillsOf(new CareerPilotSpec(1, skills, (int)(PilotTraits.Gunslinger | PilotTraits.Careful)), tunes);
+
+        Assert.Equal(5 + tunes.GunslingerDeadEyeBonus, gunslinger.DeadEye);
+        Assert.Equal(5 + tunes.GunslingerQuickDrawBonus, gunslinger.QuickDraw);
+        Assert.Equal((plain.NaturalTouch, plain.SixthSense, plain.Constitution), (gunslinger.NaturalTouch, gunslinger.SixthSense, gunslinger.Constitution));
+
+        var ace = CareerDirector.SkillsOf(new CareerPilotSpec(1, new[] { 9, 5, 5, 5 }, (int)PilotTraits.Gunslinger), tunes);
+        Assert.Equal((9, 9), (ace.DeadEye!.Value, ace.QuickDraw!.Value));
+    }
+
+    [Fact]
+    public void FewerSeatsThanWingmen_FlyFewerWingmen()
+    {
+        var contract = new Contract(4, JobType.Strike, EmployerKind.Militia, 3, 5000, 2, 6, 99);
+        var seat = CareerDirector.SeatOf(new PlaneInstance(new CustomPlaneDef { Airframe = 10 }), 0, null);
+        SessionSpec Flying(params CareerSeatSpec[] seats) => SessionSpec.FromCareer(SessionSpec.Parse(Array.Empty<string>()),
+            "C3", CareerDirector.SortieOf(contract, 3) with { Seats = seats }, new[] { "player_bhawk" });
+
+        Assert.Equal(0, CareerDirector.ContractFor(Flying())!.Value.Wingmen);
+        Assert.Equal(1, CareerDirector.ContractFor(Flying(seat, seat))!.Value.Wingmen);
+        Assert.Equal(3, CareerDirector.ContractFor(Flying(seat, seat, seat, seat, seat))!.Value.Wingmen);
+    }
+
+    [Fact]
+    public void ASeat_CarriesItsPlanesDamage()
+    {
+        var plane = new PlaneInstance(new CustomPlaneDef { Airframe = 4, ArmourNose = 2, ArmourTail = 2, ArmourLeftWing = 2, ArmourRightWing = 2 })
+        {
+            DamagedParts = PlaneParts.Gun2 | PlaneParts.Engine,
+        };
+        plane.SetZoneDamage(ArmourZone.LeftWing, 7);
+        var fit = new LoadoutChoice();
+
+        var seat = CareerDirector.SeatOf(plane, 3, fit);
+
+        Assert.Equal((3, plane.Build, (int)(PlaneParts.Gun2 | PlaneParts.Engine), fit), (seat.Plane, seat.Build, seat.DamagedParts, seat.Fit));
+        Assert.Equal(new[] { 0, 0, 7, 0 }, seat.ZoneDamage.ToArray());
+    }
+
+    [Theory]
+    [InlineData("wep_30", 0, AmmoKind.Slug)]
+    [InlineData("wep_51", 2, AmmoKind.DumDum)]
+    [InlineData("wep_62", 3, AmmoKind.ArmourPiercing)]
+    [InlineData("wep_73", 4, AmmoKind.Magnesium)]
+    public void AGunWeaponId_NamesItsStockLine(string id, int calibre, AmmoKind kind) =>
+        Assert.Equal(new AmmoLine(calibre, kind), AmmoLine.OfWeapon(id));
+
+    [Theory]
+    [InlineData("wep_06")]
+    [InlineData("wep_34")]
+    [InlineData("wep_74")]
+    [InlineData("wep_x")]
+    [InlineData("gun_30")]
+    public void AnyOtherWeaponId_NamesNoLine(string id) => Assert.Null(AmmoLine.OfWeapon(id));
+
+    [Fact]
+    public void OneSeed_IsOneContract()
+    {
+        Assert.Equal(ContractBoard.FirstOffer(7), ContractBoard.FirstOffer(7));
+        Assert.NotEqual(ContractBoard.FirstOffer(7).Seed, ContractBoard.FirstOffer(8).Seed);
+    }
+
+    [Fact]
+    public void ACareerSeedThatIsNoNumber_IsIgnored()
+    {
+        var spec = SessionSpec.Parse(new[] { "--career-seed=abc" });
+        Assert.False(spec.Career);
+        Assert.Null(CareerDirector.ContractFor(spec));
+        Assert.Equal(spec, CareerDirector.ResolveSpec(spec));
+    }
+
+    [Fact]
+    public void AMenuSortie_CarriesItsContractsGeneratorInputs()
+    {
+        var contract = new Contract(4, JobType.Strike, EmployerKind.Militia, 3, 5000, 2, 6, 99, "C1");
+        var seat = CareerDirector.SeatOf(new PlaneInstance(new CustomPlaneDef { Airframe = 10 }), 0, null);
+        var spec = SessionSpec.FromCareer(SessionSpec.Parse(new[] { "--ia=x.json" }), CareerDirector.ChapterOf(contract),
+            CareerDirector.SortieOf(contract, 2) with { Seats = new[] { seat, seat, seat } }, new[] { "player_bhawk" });
+
+        var (back, wingmen) = CareerDirector.ContractFor(spec)!.Value;
+        Assert.Equal((contract.Job, contract.Threat, contract.Seed, 2, "C1"), (back.Job, back.Threat, back.Seed, wingmen, back.Chapter));
+        Assert.Equal(("C1", "IA1", SessionMode.Fly), (spec.Chapter, spec.Mission, spec.Mode));
+        // The session's resolve keeps the world the launch named.
+        Assert.Equal(spec, CareerDirector.ResolveSpec(spec));
+        Assert.Null(spec.IaPath);
+    }
+
+    [Fact]
+    public void OtherMenuLaunches_DropACommandLineCareerSeed()
+    {
+        var cli = SessionSpec.Parse(new[] { "--career-seed=7" });
+        Assert.False(SessionSpec.FromMenu(cli, "C1", new[] { "player_bhawk" }, MenuMode.Free).Career);
+        Assert.False(SessionSpec.FromCampaign(cli, "pilot", 0, new[] { "player_bhawk" }, 1).Career);
+    }
+
+    [Fact]
+    public void Briefing_OfAStrike()
+    {
+        var spec = Spec(JobType.Strike, centre: new Vector3(0f, 0f, -3000f), ReserveTrigger.FirstTargetDestroyed,
+            new[] { new MissionObjective(ObjectiveKind.DestroyTargets, true), new MissionObjective(ObjectiveKind.DestroyWave, false) },
+            Enemy(EnemyWave.Initial), Enemy(EnemyWave.Initial), Enemy(EnemyWave.Reserve));
+
+        Assert.Equal(
+            new[]
+            {
+                "Strike contract, threat 3 of 5.",
+                "The area lies 3.0 km north of your start, bearing 000.",
+                "2 enemy aircraft defending the targets.",
+                "A reserve of 1 aircraft comes in once the first target is destroyed.",
+                "Targets: 2 supply dumps, guarded by 1 flak battery.",
+                "Primary: destroy every ground target.",
+                "Secondary: shoot down the enemy fighters.",
+            },
+            CareerBriefing.Lines(spec));
+    }
+
+    [Fact]
+    public void Briefing_OfAPatrol()
+    {
+        var spec = Spec(JobType.Patrol, centre: new Vector3(-1000f, 0f, 1000f), ReserveTrigger.TimeElapsed,
+            new[] { new MissionObjective(ObjectiveKind.DestroyWave, true), new MissionObjective(ObjectiveKind.DestroyWave, false, EnemyWave.Reserve) },
+            Enemy(EnemyWave.Initial), Enemy(EnemyWave.Reserve), Enemy(EnemyWave.Reserve));
+
+        Assert.Equal(
+            new[]
+            {
+                "Patrol contract, threat 3 of 5.",
+                "The area lies 1.4 km southwest of your start, bearing 225.",
+                "1 enemy aircraft on the patrol route.",
+                "A reserve of 2 aircraft comes in 120 seconds after the start, or as soon as the first wave is down.",
+                "Primary: shoot down the enemy fighters.",
+                "Secondary: shoot down the reserve fighters.",
+            },
+            CareerBriefing.Lines(spec));
+    }
+
+    private static EnemyFlight Enemy(EnemyWave wave) => new(0, SkillTier.Regular, Vector3.Zero, 0f, null, wave, 1000);
+
+    private static MissionSpec Spec(JobType job, Vector3 centre, ReserveTrigger trigger, MissionObjective[] objectives, params EnemyFlight[] enemies) => new()
+    {
+        Job = job,
+        Threat = 3,
+        Seed = 1,
+        Centre = centre,
+        PlayerStart = new Vector3(0f, 300f, 0f),
+        PlayerHeadingDeg = 0f,
+        WingmanSeats = 1,
+        Enemies = enemies,
+        Targets = job == JobType.Patrol ? Array.Empty<TargetPlacement>() : new[]
+        {
+            new TargetPlacement("supply_dump", 0f, -3000f, 0),
+            new TargetPlacement("supply_dump", 50f, -3000f, 0),
+            new TargetPlacement(MissionGenerator.FlakPrefab, 200f, -3000f, 5000),
+        },
+        Objectives = objectives,
+        ReserveTrigger = trigger,
+        ReserveDelaySeconds = 120,
+        Budget = 30000,
+        Spent = 8000,
+    };
+}

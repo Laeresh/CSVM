@@ -1163,7 +1163,7 @@ public sealed partial class ComposedBoardView : Control
         Texture2D? texture = null;
         var rof = RofFiles.For(_dataRoot);
         byte[]? bytes = art.Library == BoardArtLibrary.Movie ? null
-            : art.Library == BoardArtLibrary.Loose ? (File.Exists(path) ? File.ReadAllBytes(path) : null)
+            : art.Library == BoardArtLibrary.Loose ? LooseBytes(path)
             : rof.Read(path);
         if (art.Library == BoardArtLibrary.Movie)
         {
@@ -1173,8 +1173,14 @@ public sealed partial class ComposedBoardView : Control
             _movies[path] = movie;
             texture = movie?.Texture;
         }
-        else if (bytes != null && DecodeArt(bytes, path) is { } image)
+        else if (bytes != null && DecodeArt(bytes, path.EndsWith(".bin", StringComparison.Ordinal) ? path[..^4] : path) is { } image)
         {
+            if (art.Library == BoardArtLibrary.Loose && path.EndsWith(".jpg.bin", StringComparison.Ordinal)
+                && LooseBytes(path[..^".jpg.bin".Length] + ".mask.png.bin") is { } mask)
+            {
+                Mask(image, mask);
+            }
+
             // ⚠ Each file by its own gAMA, never the original's on its replacement. The pack's PNGs
             // carry none, and the original's normalisation turned their raw samples pale.
             byte[]? hdBytes = art.Library == BoardArtLibrary.Loose ? null : HdTextures.Current.ForRof(path);
@@ -1190,6 +1196,38 @@ public sealed partial class ComposedBoardView : Control
 
         _textures[path] = texture;
         return texture;
+
+        // A res:// loose file is committed data, read through Godot so it reaches the pck. Its
+        // trailing .bin keeps the editor from importing it.
+        static byte[]? LooseBytes(string path) => path.StartsWith("res://", StringComparison.Ordinal)
+            ? (Godot.FileAccess.FileExists(path) ? Godot.FileAccess.GetFileAsBytes(path) : null)
+            : File.Exists(path) ? File.ReadAllBytes(path) : null;
+
+        // A JPEG carries no alpha, so a committed one takes it from a sibling mask PNG, white for
+        // opaque. The career map's deckled sheets are cut this way.
+        static void Mask(Image image, byte[] maskBytes)
+        {
+            if (DecodeArt(maskBytes, "mask.png") is not { } mask)
+            {
+                return;
+            }
+
+            int width = image.GetWidth(), height = image.GetHeight();
+            mask.Convert(Image.Format.L8);
+            if (mask.GetWidth() != width || mask.GetHeight() != height)
+            {
+                mask.Resize(width, height);
+            }
+
+            image.Convert(Image.Format.Rgba8);
+            byte[] rgba = image.GetData(), alpha = mask.GetData();
+            for (int i = 0; i < alpha.Length; i++)
+            {
+                rgba[(i * 4) + 3] = alpha[i];
+            }
+
+            image.SetData(width, height, false, Image.Format.Rgba8, rgba);
+        }
     }
 
     // One rimage picture, cached like a file, a miss included. The original carries no gAMA, so

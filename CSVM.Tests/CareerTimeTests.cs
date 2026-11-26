@@ -1,0 +1,293 @@
+using System;
+using System.Linq;
+using System.Text.Json.Nodes;
+using CSVM.Flight.Hangar;
+using CSVM.Session.Career;
+using CSVM.UI.Menu;
+using Xunit;
+
+namespace CSVM.Tests;
+
+/// <summary>Time in the career: a refit's work hours, the yard's days, a hurt captain's grounding and
+/// the skip to the next event. Days pass only by a wait, a skip or a sortie, and the work on a grounded
+/// plane goes on over each of them. Every figure is worked by hand from the default tunes.</summary>
+public class CareerTimeTests
+{
+    private const ulong Seed = 0xA6;
+
+    [Fact]
+    public void RefitHours_FollowEachJobKind()
+    {
+        var state = Gang();
+        var plane = state.Planes[0];
+        int Hours(Action<PlaneInstance> change)
+        {
+            var after = Copy(plane);
+            change(after);
+            return state.RefitHours(plane, after);
+        }
+
+        // An engine: into an empty bay 8 h, a swap 12 h (1.5 x 8), taken off 4 h. A damaged engine
+        // swapped for a whole one of the same kind is a swap.
+        var bare = Copy(plane);
+        bare.Build.Engine = CustomPlaneDef.EngineNone;
+        Assert.Equal(8, state.RefitHours(bare, plane));
+        Assert.Equal(12, Hours(p => p.Build.Engine = 2));
+        Assert.Equal(4, Hours(p => p.Build.Engine = CustomPlaneDef.EngineNone));
+        Assert.Equal(12, Hours(p => p.DamagedParts = PlaneParts.Engine));
+
+        // A gun: into an empty slot 3 h, a swap 5 h (4.5 rounded up), taken off 2 h (1.5 rounded up).
+        Assert.Equal(3, Hours(p => p.Build.Guns[2] = new GunChoice(1, false)));
+        Assert.Equal(5, Hours(p => p.Build.Guns[0] = new GunChoice(2, true)));
+        Assert.Equal(2, Hours(p => p.Build.Guns[1] = default));
+
+        // Armour: a press (5 units) on at 3 an hour is 2 h; a press off is half that, rounded up to 1 h.
+        Assert.Equal(2, Hours(p => p.Build.ArmourNose++));
+        Assert.Equal(1, Hours(p => p.Build.ArmourTail--));
+
+        // Hardpoints: 2 h each, added or taken off. Paint: nothing.
+        Assert.Equal(6, Hours(p => (p.Build.LeftHardpoints, p.Build.RightHardpoints) = (plane.Build.LeftHardpoints + 2, plane.Build.RightHardpoints + 1)));
+        Assert.Equal(0, Hours(p => (p.Build.PaintPattern, p.Build.PaintColours[0]) = (p.Build.PaintPattern + 1, p.Build.PaintColours[0] + 1)));
+
+        // A whole visit sums its jobs.
+        Assert.Equal(12 + 3 + 2, Hours(p =>
+        {
+            p.Build.Engine = 2;
+            p.Build.Guns[2] = new GunChoice(1, false);
+            p.Build.ArmourNose++;
+        }));
+    }
+
+    [Fact]
+    public void ARefit_WithAMechanic_GroundsThePlaneInTheQueueAndLeavesItsDamage()
+    {
+        var state = Gang();
+        var plane = state.Planes[0];
+        var before = Copy(plane);
+        plane.Build.Engine = 2;
+        int damage = plane.TotalZoneDamage;
+        int cash = state.Ledger.Cash;
+
+        Assert.Equal(12, state.QueueRefit(0, before));
+
+        Assert.Equal(new[] { new ShopJob("Rusty", 0, 12, Repair: false) }, state.Shop);
+        Assert.False(plane.CanFly);
+        Assert.Equal(12, state.ShopHoursLeft(0));
+
+        // Ten hours a day: the twelve take two days. The wear the plane came in with is not touched.
+        state.AdvanceDays(1);
+        Assert.Equal(new ShopJob("Rusty", 10, 12, Repair: false), state.Shop[0]);
+        state.AdvanceDays(1);
+        Assert.Empty(state.Shop);
+        Assert.True(plane.CanFly);
+        Assert.Equal(damage, plane.TotalZoneDamage);
+        Assert.Equal(cash, state.Ledger.Cash);
+    }
+
+    [Fact]
+    public void ARepairQueuedOnARefit_IsWorkedFirstAndDroppingItKeepsTheRefit()
+    {
+        var state = Gang();
+        var plane = state.Planes[0];
+        plane.Repair();
+        plane.Damage(ArmourZone.Nose, 3);
+        var before = Copy(plane);
+        plane.Build.Guns[2] = new GunChoice(1, false);
+        Assert.Equal(3, state.QueueRefit(0, before));
+        Assert.False(state.QueuedForRepair(0));
+
+        Assert.True(state.QueueRepair(0));
+        Assert.True(state.QueuedForRepair(0));
+        Assert.Equal(1 + 3, state.ShopHoursLeft(0));
+        Assert.True(state.UnqueueRepair(0));
+        Assert.Equal(new[] { new ShopJob("Rusty", 0, 3, Repair: false) }, state.Shop);
+
+        Assert.True(state.QueueRepair(0));
+        state.AdvanceDays(1);
+        Assert.False(plane.NeedsRepair);
+        Assert.True(plane.CanFly);
+    }
+
+    [Fact]
+    public void ARefit_WithoutAMechanic_TakesTheYardWholeDaysAtItsPace()
+    {
+        var state = Gang();
+        var plane = state.Planes[0];
+        Assert.True(state.Dismiss(state.Crew.First(c => c.Role == CrewRole.Mechanic).Id));
+        var before = Copy(plane);
+        plane.Build.Engine = 2;
+        plane.Build.Guns[2] = new GunChoice(1, false);
+
+        // Fifteen hours at the yard's twelve a day are two days.
+        Assert.Equal(15, state.QueueRefit(0, before));
+        Assert.Empty(state.Shop);
+        Assert.Equal(2, plane.YardDays);
+        Assert.False(plane.CanFly);
+        Assert.Equal(0, state.Day);
+        state.AdvanceDays(2);
+        Assert.True(plane.CanFly);
+    }
+
+    [Fact]
+    public void TheLastMechanicLeaving_SendsAQueuedRefitToTheYard()
+    {
+        var state = Gang();
+        var plane = state.Planes[0];
+        var before = Copy(plane);
+        plane.Build.Engine = 2;
+        state.QueueRefit(0, before);
+
+        Assert.True(state.Dismiss(state.Crew.First(c => c.Role == CrewRole.Mechanic).Id));
+
+        Assert.Empty(state.Shop);
+        Assert.Equal(1, plane.YardDays);
+        Assert.False(plane.CanFly);
+    }
+
+    [Fact]
+    public void Cancel_UndoesTheVisitAndItsQueuedHours()
+    {
+        var feature = Feature();
+        var state = feature.Current!;
+        state.Hold.AddEngines(EngineStock.Of(state.Planes[0].Build.Airframe, 4), 1);
+        string entry = feature.Snapshot()!;
+
+        Assert.True(feature.FitEngine(0, EngineStock.Of(state.Planes[0].Build.Airframe, 4)));
+        Assert.True(feature.CommitRefit(0, entry));
+        Assert.Single(feature.Current!.Shop);
+
+        feature.Restore(entry);
+
+        Assert.Empty(feature.Current!.Shop);
+        Assert.True(feature.Current.Planes[0].CanFly);
+
+        // A visit that changed nothing, or changed only paint, queues nothing.
+        Assert.False(feature.CommitRefit(0, feature.Snapshot()!));
+    }
+
+    [Fact]
+    public void TheSkip_StopsAtPaydayAndChargesIt()
+    {
+        var state = Gang();
+        state.Planes.ToList().ForEach(p => p.Repair());
+
+        var next = state.SkipToNextEvent();
+
+        Assert.Equal(new CareerEvent(CareerEventKind.Payday, 7), next);
+        Assert.Equal(7, state.Day);
+        Assert.Contains(state.Ledger.Entries, e => e.Category == LedgerCategory.Wages && e.Day == 7);
+    }
+
+    [Fact]
+    public void TheSkip_StopsWhenTheShopHandsAPlaneBack()
+    {
+        var state = Gang();
+        var before = Copy(state.Planes[0]);
+        state.Planes[0].Build.Engine = 2;
+        state.QueueRefit(0, before);
+
+        Assert.Equal(new CareerEvent(CareerEventKind.ShopDone, 2, "Rusty"), state.SkipToNextEvent());
+        Assert.Equal(2, state.Day);
+        Assert.True(state.Planes[0].CanFly);
+    }
+
+    [Fact]
+    public void TheSkip_StopsWhenTheYardHandsAPlaneBackBeforeAHurtCaptainIsFit()
+    {
+        var state = Gang();
+        (state.Captain.Injury, state.Captain.InjuryDaysLeft) = (InjuryState.Wounded, 5);
+        Assert.True(state.Repair(1));
+        int yard = state.Planes[1].YardDays;
+        Assert.InRange(yard, 1, 4);
+
+        Assert.Equal(new CareerEvent(CareerEventKind.YardDone, yard, "Old Faithful"), state.SkipToNextEvent());
+        Assert.True(state.Planes[1].CanFly);
+        Assert.Equal(yard, state.Day);
+
+        Assert.Equal(new CareerEvent(CareerEventKind.CaptainFit, 5 - yard), state.SkipToNextEvent());
+        Assert.True(state.Captain.IsFit);
+        Assert.Equal(5, state.Day);
+    }
+
+    [Fact]
+    public void ASortiesDays_WorkTheQueueWhileTheOthersFlyAndLeaveTheFliersDamage()
+    {
+        var state = Gang();
+        var (flier, queued) = (state.Planes[0], state.Planes[1]);
+        flier.Repair();
+        queued.Repair();
+        queued.Damage(ArmourZone.Nose, 9);
+        Assert.True(state.QueueRepair(1));
+        state.Accept(state.Board.Offers[0].Id);
+        var result = new SortieResult { PrimaryMet = false };
+        result.Planes.Add(new PlaneReport { Plane = 0, ZoneDamage = new[] { 6, 0, 0, 0 } });
+
+        state.CompleteSortie(result);
+
+        // Only the sortie's two days pass, and the queued plane's three hours are done in them. The
+        // flier comes home with its six units lost, neither queued nor mended.
+        Assert.Equal(state.Tunes.SortieDays, state.Day);
+        Assert.False(queued.NeedsRepair);
+        Assert.True(queued.CanFly);
+        Assert.Equal(6, flier.ZoneDamage(ArmourZone.Nose));
+        Assert.False(flier.InShop);
+    }
+
+    [Fact]
+    public void TheStore_RoundTripsTheWorkAndLoadsAVersionTwoSaveWithoutIt()
+    {
+        var state = Gang();
+        var before = Copy(state.Planes[0]);
+        state.Planes[0].Build.Engine = 2;
+        state.QueueRefit(0, before);
+        Assert.True(state.Repair(1));
+        string text = CareerStore.Serialize(state);
+
+        var loaded = CareerStore.Deserialize(text)!;
+
+        Assert.Equal(text, CareerStore.Serialize(loaded));
+        Assert.Equal(state.Shop, loaded.Shop);
+        Assert.Equal(state.Planes[1].YardDays, loaded.Planes[1].YardDays);
+
+        // A save from before the work fields: the job is a repair with no refit, no yard days.
+        var json = JsonNode.Parse(text)!.AsObject();
+        Assert.Equal(CareerStore.Version, (int)json["version"]!);
+        json["shop"] = JsonNode.Parse("[{\"plane\": \"Rusty\", \"worked\": 2}]");
+        json["planes"]![1]!.AsObject().Remove("yardDays");
+        var old = CareerStore.Deserialize(json.ToJsonString())!;
+        Assert.Equal(new[] { new ShopJob("Rusty", 2) }, old.Shop);
+        Assert.True(old.QueuedForRepair(0));
+        Assert.Equal(0, old.Planes[1].YardDays);
+        Assert.True(old.Planes[1].CanFly);
+    }
+
+    private static PlaneInstance Copy(PlaneInstance plane) =>
+        new(CustomPlaneStore.Deserialize(CustomPlaneStore.Serialize(plane.Build))!) { DamagedParts = plane.DamagedParts };
+
+    // Two planes, the default tunes, every rolled skill 4: a ten-hour mechanic.
+    private static CareerState Gang() =>
+        CareerState.New("Test Gang", Seed, new[] { Warhawk(), Brigand() }, new CareerTunes { StartingSkill = (4, 4) });
+
+    private static CareerFeature Feature()
+    {
+        var store = new CareerStore(System.IO.Path.Combine(TestData.TempDir(), "Careers"));
+        var feature = new CareerFeature(() => store, newSeed: () => Seed);
+        Assert.True(feature.Start("Time Gang"));
+        return feature;
+    }
+
+    private static CustomPlaneDef Warhawk()
+    {
+        var def = new CustomPlaneDef { Name = "Rusty", Airframe = 10, Engine = 1, ArmourNose = 4, ArmourTail = 3, ArmourLeftWing = 4, ArmourRightWing = 4 };
+        def.Guns[0] = new GunChoice(2, false);
+        def.Guns[1] = new GunChoice(1, false);
+        return def;
+    }
+
+    private static CustomPlaneDef Brigand()
+    {
+        var def = new CustomPlaneDef { Name = "Old Faithful", Airframe = 4, Engine = 0, ArmourNose = 2, ArmourTail = 2 };
+        def.Guns[0] = new GunChoice(3, false);
+        return def;
+    }
+}

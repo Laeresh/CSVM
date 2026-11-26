@@ -54,6 +54,11 @@ public sealed class CustomPlaneDef
     /// <summary>Paint pattern indices run 0-13.</summary>
     public const int MaxPaintPattern = 13;
 
+    /// <summary>The stock paint pattern, Fortune Hunters, which every airframe may wear: every
+    /// airframe's stock template at <c>0x00619f58</c> carries pattern 4 with decals 40/8/7
+    /// (docs/org/hangar.md). A fresh hangar build and a career's new plane load its defaults.</summary>
+    public const int StockPattern = 4;
+
     /// <summary>Swatch-table rows run 0-26 (record +0x44..+0x4c).</summary>
     public const int MaxSwatch = 26;
 

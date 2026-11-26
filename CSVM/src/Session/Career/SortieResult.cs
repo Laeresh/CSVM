@@ -1,0 +1,135 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using CSVM.Flight.Hangar;
+
+namespace CSVM.Session.Career;
+
+/// <summary>What one salvage pick is.</summary>
+public enum SalvageKind
+{
+    Gun,
+    Engine,
+    Rockets,
+    Airframe,
+}
+
+/// <summary>What one gang plane went through in a sortie. It carries the armour lost per zone,
+/// the parts hit, a crash, its kills, and the rounds and rockets fired.</summary>
+public sealed class PlaneReport
+{
+    /// <summary>The plane's index in <see cref="CareerState.Planes"/>.</summary>
+    public required int Plane { get; init; }
+
+    /// <summary>The crew id of the plane's flier, from its seat; null where the seat named none.</summary>
+    public int? Pilot { get; init; }
+
+    /// <summary>Armour units lost this sortie, per zone in <see cref="ArmourZone"/> order.</summary>
+    public int[] ZoneDamage { get; init; } = new int[4];
+
+    public PlaneParts PartsHit { get; init; }
+
+    public bool Crashed { get; init; }
+
+    /// <summary>Whether the pilot bailed out of the crash: the down's own fact, the one the death
+    /// cry read. False for a plane that came home.</summary>
+    public bool Bailed { get; init; }
+
+    public int Kills { get; init; }
+
+    public Dictionary<AmmoLine, int> RoundsFired { get; init; } = new();
+
+    public Dictionary<string, int> RocketsFired { get; init; } = new();
+}
+
+/// <summary>One enemy down in a sortie, as the spawned plane carried it at the down. Guns are per
+/// slot in the hangar's calibre row and twin bit, rockets the unfired count per <c>wep_*</c> id.
+/// The ground under the down point decides <c>OverLand</c>.</summary>
+public sealed record EnemyDown(int Airframe, IReadOnlyList<GunChoice> Guns, int Engine,
+    IReadOnlyDictionary<string, int> Rockets, bool OverLand, bool Bailed, bool ByGang)
+{
+    /// <summary>The hangar calibre row (0 for .30 through 4 for .70) a gun weapon id fires. It reads
+    /// the three gun tiers of <c>docs/formats/weapons.md</c>: base, player matrix and AI-detuned.
+    /// Null for any other id, a turret gun or ordnance.</summary>
+    public static int? CalibreOf(string weaponId)
+    {
+        if (!weaponId.StartsWith("wep_", StringComparison.Ordinal)
+            || !int.TryParse(weaponId.AsSpan(4), NumberStyles.None, CultureInfo.InvariantCulture, out int n))
+        {
+            return null;
+        }
+
+        return n switch
+        {
+            <= 3 => n,
+            >= 30 and <= 73 when n % 10 <= 3 => (n / 10) - 3,
+            >= 130 and <= 170 when n % 10 == 0 => (n / 10) - 13,
+            _ => null,
+        };
+    }
+}
+
+/// <summary>
+/// What a sortie hands back to the career when it ends, as plain data the session fills in.
+/// <see cref="PrimaryMet"/> decides whether the contract pays. Each secondary met adds a bonus.
+/// A sortie the captain's loss or a quit ends reports only what was met before it ended, and its
+/// damage and fired stock. <c>CareerDirector</c> fills it.
+/// </summary>
+public sealed class SortieResult
+{
+    public required bool PrimaryMet { get; init; }
+
+    public int SecondariesMet { get; init; }
+
+    public List<PlaneReport> Planes { get; init; } = new();
+
+    /// <summary>Every enemy down before the sortie ended, in the order they fell.</summary>
+    public List<EnemyDown> EnemyDowns { get; init; } = new();
+
+    /// <summary>The captain's cannon rounds fired and the ones that hit, the debrief's Gun Hit Ratio.</summary>
+    public int GunShots { get; init; }
+
+    public int GunHits { get; init; }
+
+    /// <summary>Whether every plane flown is ferried home for a fee: a near sortie that ended other
+    /// than on the zeppelin's hook. The one field set at the sortie's end rather than when the result
+    /// is fixed, since the hookup comes after MISSION COMPLETED.</summary>
+    public bool Ferried { get; set; }
+}
+
+/// <summary>What the career did with a sortie result, for the debrief to show. It holds the fee
+/// and bonus paid, the stock drawn from the hold and the wrecks. Each crashed flier's injury roll
+/// is there too, and the ferry fee charged.</summary>
+public sealed record SortieOutcome(int Fee, int Bonus, int RoundsUsed, int RocketsUsed, IReadOnlyList<int> Wrecked,
+    IReadOnlyList<CrewInjury> Injuries, int Ferry = 0)
+{
+    public int Paid => Fee + Bonus;
+}
+
+/// <summary>One crashed flier's injury roll: the member, the outcome, the days out from the crash
+/// and the skill point lost, if any. A killed pilot's member stays readable after leaving the crew.</summary>
+public sealed record CrewInjury(CrewMember Member, InjuryOutcome Outcome, int Days, PilotSkill? SkillLost);
+
+/// <summary>One item of the salvage pool (decision 18): a wreck's gun mount, its engine, its unfired
+/// rockets of one id, or its whole airframe. <c>Airframe</c> is the wreck's, which sizes an engine.
+/// A salvaged part is whole: a ruined one never joins the pool.</summary>
+public sealed record SalvageItem(SalvageKind Kind, int Airframe, GunChoice Gun = default, int Engine = 0, string Rocket = "", int Rockets = 0)
+{
+    /// <summary>How many the item holds: a gun's barrels (a twin is two), a stack's rockets, else one.</summary>
+    public int Count => Kind switch
+    {
+        SalvageKind.Gun => Gun.Twin ? 2 : 1,
+        SalvageKind.Rockets => Rockets,
+        _ => 1,
+    };
+
+    /// <summary>The catalogue price of one of <see cref="Count"/>: a barrel, an engine, a rocket or the
+    /// bare airframe, the prices the port's market and sale use.</summary>
+    public int UnitPrice(CareerTunes tunes) => Kind switch
+    {
+        SalvageKind.Gun => new GunStock(Gun.Calibre ?? 0).CataloguePrice,
+        SalvageKind.Engine => EngineStock.Of(Airframe, Engine).CataloguePrice,
+        SalvageKind.Rockets => tunes.RocketPrice(Rocket),
+        _ => HangarEconomy.Airframes[Airframe].Cost,
+    };
+}

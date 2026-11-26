@@ -95,13 +95,14 @@ public sealed partial class AiVoiceRuntime : Node
     }
 
     /// <summary>Takes an AI aircraft, voiced or not. ⚠ Hand over EVERY AI the session builds: the
-    /// mode machine is watched either way, because the bearing call-out the commit raises is
-    /// broadcast and is spoken by a different aircraft than the one whose mode changed. A null
-    /// accent, or one resolving to no voiced pilot, registers no speaker and is silent, not an
-    /// error.</summary>
+    /// mode machine is watched either way. The bearing call-out the commit raises is broadcast,
+    /// spoken by a different aircraft than the one whose mode changed. A null accent, or one
+    /// resolving to no voiced pilot, registers no speaker and is silent, not an error. The
+    /// constitution chance becomes the aircraft's bail chance either way.</summary>
     public void RegisterAi(FlightController ai, int? accentId, float talkerChance,
         float constitutionChance)
     {
+        ai.BailChance = constitutionChance;
         WatchModes(ai);
         IndexAndWatchKills(ai);
         WatchFriendlyFire(ai);
@@ -116,7 +117,7 @@ public sealed partial class AiVoiceRuntime : Node
             return;
         }
         var speaker = _dispatcher.Register(ai.PlayerIndex, vo, ai.Team,
-            isPlayer: false, talkerChance, constitutionChance);
+            isPlayer: false, talkerChance);
         _bySpeaker[ai.PlayerIndex] = ai;
         // An inert aircraft neither speaks nor is elected for a broadcast, mirrored here because
         // the dispatcher cannot see a FlightController's own aliveness.
@@ -134,7 +135,7 @@ public sealed partial class AiVoiceRuntime : Node
         ai.Downed += (_, _) =>
         {
             speaker.Alive = false;
-            Play(_dispatcher.DeathCry(speaker.Id, onPlayersTeam: ai.Team == AimAssist.PlayerTeam, _now));
+            Play(_dispatcher.DeathCry(speaker.Id, onPlayersTeam: ai.Team == AimAssist.PlayerTeam, ai.BailedOut, _now));
         };
     }
 
@@ -143,13 +144,12 @@ public sealed partial class AiVoiceRuntime : Node
     /// the rig itself and broadcasts <c>PR-EnemyDwn</c> (id 16). The gloat speaks only for a rig
     /// given a pilot <paramref name="voId"/>, a network player's chosen voice. A stunt run the rig
     /// already carries is watched for its completed zones (id 15). The first rig names the local side.</summary>
-    public void RegisterPlayer(FlightController rig, int? voId = null, float talkerChance = 0f,
-        float constitutionChance = 0f)
+    public void RegisterPlayer(FlightController rig, int? voId = null, float talkerChance = 0f)
     {
         _humans.Add(rig.PlayerIndex);
         _localTeam ??= rig.Team;
         IndexAndWatchKills(rig);
-        RegisterHumanVoice(rig, voId, talkerChance, constitutionChance);
+        RegisterHumanVoice(rig, voId, talkerChance);
         _lastPlayerFraction[rig] = 1f;
         if (rig.Stunt is { } stunt)
         {
@@ -174,13 +174,15 @@ public sealed partial class AiVoiceRuntime : Node
     /// <summary>Registers a network player's aircraft flown on another machine, speaking as pilot
     /// <paramref name="voId"/> when its player chose a voice. This end derives its lines as each of
     /// the original's peers does. They are the taunt pair, the DI tiers on the local side, the gloat
-    /// and the death cry (docs/formats/combat-voice.md, "A player's own voice").</summary>
+    /// and the death cry (docs/formats/combat-voice.md, "A player's own voice"). The constitution
+    /// chance becomes the aircraft's bail chance.</summary>
     public void RegisterRemotePlayer(FlightController rig, int? voId, float talkerChance,
         float constitutionChance)
     {
+        rig.BailChance = constitutionChance;
         _remoteHumans.Add(rig.PlayerIndex);
         IndexAndWatchKills(rig);
-        RegisterHumanVoice(rig, voId, talkerChance, constitutionChance);
+        RegisterHumanVoice(rig, voId, talkerChance);
     }
 
     /// <summary>Registers a bot seat's aircraft on every machine alike, as a player flown elsewhere
@@ -481,7 +483,7 @@ public sealed partial class AiVoiceRuntime : Node
                 SayAsPlayer(shooter, victimOurs ? AiVoiceDispatcher.GlAllyDwn : AiVoiceDispatcher.GlEnemyDwn);
             }
         }
-        Play(_dispatcher.DeathCry(victim.PlayerIndex, victimOurs, _now));
+        Play(_dispatcher.DeathCry(victim.PlayerIndex, victimOurs, victim.BailedOut, _now));
     }
 
     // A player's own line, addressed to its aircraft and derived on this end, never relayed.
@@ -514,13 +516,13 @@ public sealed partial class AiVoiceRuntime : Node
 
     // A player's aircraft speaks as the pilot its player chose, or not at all. It is never elected
     // for a broadcast, which walks the AI of the local flight.
-    private void RegisterHumanVoice(FlightController rig, int? voId, float talkerChance, float constitutionChance)
+    private void RegisterHumanVoice(FlightController rig, int? voId, float talkerChance)
     {
         if (voId is not { } vo || _dispatcher.Find(rig.PlayerIndex) != null)
         {
             return;
         }
-        _dispatcher.Register(rig.PlayerIndex, vo, rig.Team, isPlayer: true, talkerChance, constitutionChance);
+        _dispatcher.Register(rig.PlayerIndex, vo, rig.Team, isPlayer: true, talkerChance);
         _bySpeaker[rig.PlayerIndex] = rig;
         Log.Info("sound", $"player voice: {rig.Name}: VO id {vo} (talker {talkerChance.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)})");
     }

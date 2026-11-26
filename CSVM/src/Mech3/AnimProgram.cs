@@ -72,11 +72,13 @@ public sealed class AnimProgram
     /// chapter, mission) and the chapter's <c>cam_anim</c> and the mission's <c>mis_anim</c>
     /// archive. Any of them may be missing: a mission without the anim archives gets reader-only
     /// behaviour. The archives' defs become this program's, so a caller hands each archive to the
-    /// one mission it belongs to (see <see cref="Add"/>).</summary>
+    /// one mission it belongs to (see <see cref="Add"/>). The shared-scope call closure of each
+    /// <paramref name="admit"/> name loads although the mission lists none of its files.</summary>
     public static AnimProgram Load(ZrdrSet sharedZrdr, ZrdrSet chapterZrdr, ZrdrSet missionZrdr,
-        AnimArchive? chapterAnim, AnimArchive? missionAnim)
+        AnimArchive? chapterAnim, AnimArchive? missionAnim, IReadOnlyCollection<string>? admit = null)
     {
         var program = new AnimProgram();
+        var everyShared = admit is { Count: > 0 } ? new AnimProgram() : null;
 
         // Compiled first, so it wins every collision.
         var missionManifest = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -109,6 +111,11 @@ public sealed class AnimProgram
         {
             foreach (var def in AnimDefs.LoadArchive(zrdr))
             {
+                if (shared)
+                {
+                    everyShared?.Add(def, compiled: false);
+                }
+
                 if (listedShared != null && shared
                     && !listedShared.Contains(StemOf(def.SourceFile)))
                 {
@@ -132,6 +139,13 @@ public sealed class AnimProgram
                 }
                 program.Add(def, compiled: false);
             }
+        }
+
+        // A career sortie at the gang's zeppelin flies the Pandora's hookup, which no Instant
+        // Action mission lists (CareerDirector.HookupAnims).
+        foreach (var def in everyShared?.Subset(admit!).Defs ?? Array.Empty<AnimDefinition>())
+        {
+            program.Add(def, compiled: false);
         }
 
         foreach (var def in AnimDefs.LoadArchive(missionZrdr))

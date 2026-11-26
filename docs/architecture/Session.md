@@ -1,6 +1,6 @@
 # Session
 
-The session-build clusters `GameSession` (`Launch.md`) delegates to. Five sub-namespaces, one folder each, and one page for all of them: `Session.InstantAction`, `Session.Campaign` (the director and the profile), `Session.Roster` (who flies and how each got an aeroplane), `Session.World` (the simulation step and the non-aeroplane things in the world) and `Session.Objectives` (the mission script and its rules). The module index in `docs/architecture.md` groups the entries by sub-namespace.
+The session-build clusters `GameSession` (`Launch.md`) delegates to. Six sub-namespaces, one folder each, and one page for all of them: `Session.InstantAction`, `Session.Campaign` (the director and the profile), `Session.Roster` (who flies and how each got an aeroplane), `Session.World` (the simulation step and the non-aeroplane things in the world), `Session.Objectives` (the mission script and its rules) and `Session.Career` (the career mode's engine-free state). The module index in `docs/architecture.md` groups the entries by sub-namespace.
 
 One `## src/...` entry per module, body at most 8 lines, 12 for the highest-traffic modules.
 
@@ -453,14 +453,14 @@ only so it can tick last in the frame, after the animation advance that poses `c
 definition and which human an episode belongs to is the slot `Own` claims, not the raiser of the first code; an episode nobody claimed belongs to the scripted player, the host's first seat on a network guest. That human's own airframe is staged into the animation runtime's node table as the episode takes the session, so a hookup resolves the landing pilot's aeroplane rather than the seat that was staged at the bind. Decode: [../formats/anim-definitions/cutscenes.md](../formats/anim-definitions/cutscenes.md).
 
 ## src/Session/Campaign/LandingApproachRuntime.cs
-The mid-mission cutscene trigger: a story mission's resolved `LandingApproaches` are tested each
+The mid-mission cutscene trigger: a story mission's resolved `LandingApproaches`, or a near career sortie's Pandora hookup (ticked only while `CareerDirector.HookOpen`), are tested each
 frame against every flying human (arming gate, speed band, attitude cone, condition volume), and
 the first passing row is started as an explicit mission trigger with `CutsceneController.Own` given
 both the row and the human who flew it. A row fires once per entry into its volume; an `auto` row
 lights the auto-land prompt in each passing human's pane instead of starting anything. Its bind also
 claims a range-gated start for the seat the runtime names as episode owner. `Started` reports each start; a `Replicate`d trigger on a
 network guest starts only what `StartRow` names, still offering its own humans the prompt and
-recording a held button (`Pressing`). Next: `CutsceneController.cs`, [../formats/anim-definitions/cutscenes.md](../formats/anim-definitions/cutscenes.md).
+recording a held button (`Pressing`). `Approaches` lists the rows bound, for a suite to fly one. Next: `CutsceneController.cs`, [../formats/anim-definitions/cutscenes.md](../formats/anim-definitions/cutscenes.md).
 
 ## src/Session/Campaign/LadderSwitch.cs
 The original's rope-ladder switch as an engine-free rule and state machine: the ladder is wanted
@@ -501,7 +501,7 @@ Census of the shipped shapes: [../formats/ai-nets.md](../formats/ai-nets.md).
 ## src/Session/Roster/AiGeneratorRuntime.cs
 Runs a mission's egen generators behind `--generators`: one `GeneratorCycle` per surviving
 `EnemyGeneratorDef`, host altitude read live off the resolved host node, and spawns through the
-handed roster callback at the origin node's live position. An air host drops its launch; a surface
+handed roster callback at the origin node's live position. An air host drops its launch (`Mech3/EnemyGenerators.DropDirection`); a surface
 host flies its own take-off path held to the decoded release point. Doors play the authored anims
 scoped to the host, `GrantWaveCapacity` is the one credit, and `NotifyHostDied` starts the wreck
 grace. `AircraftLaunched` reports each aircraft launch; after `Replicate` the spawner refuses the
@@ -535,8 +535,8 @@ stepped by `SessionSimulation` after the zeppelin runtime so a slung mount reads
 pose. Built unconditionally with a chapter flight, as the original's own placement pass is.
 `SetActivatedUnder` is the Instant Action builder's subtree write, `SetTeamUnder` the same walk for
 the team a zeppelin record fans across its airship, `PreferOrdnanceUnder` the same walk for an airship's guns' round preference, `WakeAll` the `--wake-turrets` stand-in, and `SleepAll` a race session's whole-session sleep.
-Format and decode, including the wake ordering and the awake-by-data census:
-[../formats/turrets.md](../formats/turrets.md).
+`Adopt` builds and registers the guns on a subtree added later (a career strike's copied AA gun).
+Format and decode, with the wake ordering and the awake-by-data census: [../formats/turrets.md](../formats/turrets.md).
 
 ## src/Session/Roster/AiVoiceRuntime.cs
 Wires the combat-voice dispatcher into a running flight session, built with the rigs wherever the world has a `WorldSounds`
@@ -545,7 +545,7 @@ rig as a damage source whose rounds draw the ally distress out of a teammate the
 because the bearing call-out, the taunt, the killer's gloat and the flight's enemy-down call on a player kill are spoken by an aircraft other than the one the event reached.
 An evade episode's end speaks the successful-shake taunt, and only once the machine's own evade flag has cleared.
 `Step` raises the rest of the pursue path for every AI in play whose gunner holds a hostile human, at the slot cooldown's own interval rather than on a mode edge, so a commit inside the mute window is not lost: the taunt the pursuer's own nose against that human picks, its `WA-Attack`, and the flight's bearing call-out; it also raises the taunt of every hostile player flown elsewhere within range of a local one.
-`RegisterBot` takes a bot seat on every machine as a player flown elsewhere, its pilot dealt from its militia's accent by the same registration turn. `RegisterAi` also mirrors `InPlay` into the speaker's liveness, the only place the engine-free dispatcher and a controller meet. A replicated AI (`RemoteOwned`) raises nothing here: the raises that read the flying end's own state fire `Raised` for the network link to relay, and a guest replays them through `TakeRaise` and derives the DI tiers through `TakeHull`.
+`RegisterBot` takes a bot seat on every machine as a player flown elsewhere, its pilot dealt from its militia's accent by the same registration turn. `RegisterAi` and `RegisterRemotePlayer` write the constitution chance they are handed onto the aircraft's `BailChance`, and a death cry speaks the aircraft's `BailedOut`, so the cry and the career's result read one fact. `RegisterAi` also mirrors `InPlay` into the speaker's liveness, the only place the engine-free dispatcher and a controller meet. A replicated AI (`RemoteOwned`) raises nothing here: the raises that read the flying end's own state fire `Raised` for the network link to relay, and a guest replays them through `TakeRaise` and derives the DI tiers through `TakeHull`.
 Lines play flat through `MissionRadio.Speak` (the queue the objective callouts share) with the speaker id that answers the "already talking" hook; every roll and first "no clip" refusal prints an `ai voice:` line. `WatchTurrets` adds the one non-aircraft source, a gunner's acquisition of a human player off the shared `ProjectilePool`, broadcast on that player's team, and `DangerZoneCompleted` the other, the flight's praise for a player's run through the gates, which the campaign's own completion report raises. [../formats/combat-voice.md](../formats/combat-voice.md).
 
 ## src/Session/Roster/FlightRoster.cs
@@ -588,7 +588,7 @@ the spawn streams. Read `AiFlightAssembler.cs` for the build it calls.
 
 ## src/Session/Roster/AiFlightAssembler.cs
 `FlightRoster`'s private AI assembly path: authored or fallback pilot skills and maneuvers, then the airframe, controller, livery,
-loadout (a spawn's fit through `Loadout.BindWingman` ahead of the AI def's `weapons`) and ordnance (`HangLoadout`, which a bot's militia fit shares), damage visuals, the positional engine and weapon voices that stand in for the own-ship `FlightAudio`, the
+loadout (a spawn's fit through `Loadout.BindWingman` ahead of the AI def's `weapons`; a career wingman's `AiSpawn.Build` adds its engine power, its guns and pylons under the fit, and the person's zoned damage ledger with its bought armour) and ordnance (`HangLoadout`, which a bot's militia fit shares), damage visuals, the positional engine and weapon voices that stand in for the own-ship `FlightAudio`, the
 optional crash runtime, then the node placed. The airframe (painted model, hulls, prop, wing-light and surface animators) is CLAIMED
 from `AiAirframePool.cs` where one is ready and built in place otherwise, over one shared `PlaneCollider` per airframe and one shared
 `PlanePainter` per airframe and livery (PERF-22). That runtime is OPENED rather than built wherever the caller supplied a queue, so the
@@ -695,3 +695,206 @@ the screen rig in flat Enhanced; `Launch/SkyStage.cs` chooses at the build); ste
 hands its wash to `UI/Boards/HeadLockedQuads`. AgX tonemaps these quads and not the canvas, so under Enhanced the rings
 take a per-ring gain (`EnhancedGain`, measured in `docs/org/weather.md`). Each pane's quads stand on its own
 `Display.SplitScreen.WorldFlareLayer` (`LayerOf`), which no picture camera draws.
+
+## src/Session/Career/CareerState.cs
+One career's whole state: name, seed, day, ledger, planes, crew, hold, the ports and the active
+contract. `Ports` holds a `PortState` per port of `CareerPorts.All`, each with its shelf, recruit pool and board, and `Moored` is the port the zeppelin is at; `Shelf`, `Recruits` and `Board` answer the moored port's, so every trade, hire and acceptance happens there. `PortAt` finds a port's state by id, and the internal `MoorAt` moves the mooring with the calendar unmoved (the store's and travel's seam). A new career moors at `CareerPorts.Start`, Hawaii. `New` takes the starting planes' builds from the caller, who makes each with `Starter`
+from the tunes' starting airframes and the stock loadouts, and wears each zone by the tunes' share. `Starter` and `Bare` planes wear stock paint (`CustomPlaneDef.StockPattern`'s defaults), as a fresh hangar build does. It rolls the starting crew from the seed (`EnlistStartingCrew`): the captain, one pilot per plane past the captain's, and the tunes' ground crew.
+`Enlist` gives a member the next id, never reused; `Dismiss` (firing, free) never takes the captain; `Hire` enlists a candidate off `Recruits` at once and for nothing. `WageBill` sums the crew's wages, which the payday charges.
+`AwardExperience` credits a result to the members a plane-to-crew-id map names: sorties and kills for whoever flew, the tunes' experience per sortie and per kill for a pilot only, crashed or not. `RaiseSkill` spends a pilot's experience on one skill point at the tunes' cost for the current rating, up to 9.
+The port's trade goes through it: `BuyRounds`, `BuyRockets`, `BuyAirframe` (a `Bare` plane with no engine and no guns joins the planes), `BuyGuns` and `BuyEngine` take shelf stock into the hold or the hangar, and `SellRounds`, `SellRockets`, `SellGuns`, `SellEngine` and `SellPlane` sell out of them. Every price passes `BuyPrice` or `SellPrice` (the tunes' `SellRate`, times `DamagedSellShare` for a damaged part); slug is never sold. Each port's restock (`New` and every payday) rolls a broker at `BrokerChance` (`RollsBroker`, the `broker` stream keyed by the port's seed and the week); `BrokerAt` and `BrokerInPort` read it. While one is at the moored port, `SellPrice` of a `salvaged` part pays `BrokerSellRate`, and `SellRockets`, `SellGuns` and `SellEngine` take the hold's salvage-marked parts first; without one they take the unmarked first, so the mark waits. A plane's sale and salvage sold at once pay the port's rate. `SellPlane` puts the plane's engine and guns in the hold, damaged ones as damaged, sells the airframe with its hardpoints and remaining armour, and is refused when no other plane could fly (`CanSellPlane`). `BuyPrice` takes off, and `SellPrice` adds, the best fit quartermaster's skill times the tunes' share; with none the catalogue and sell rate stand. The hangar's career mode fits through it. `EngineChoices` and `GunChoices` list what an engine bay or a gun slot can take: its own part, none, then the hold's fitting engines or the calibres, single or twinned, the hold has the barrels for. `FitEngine` and `FitGun` take the part out of the hold and put the old one back as it was, the plane's `DamagedParts` following the part; a turret slot charges nothing. `FitArmour` (both wings together) and `FitHardpoints` charge each press or hardpoint added at `BuyPrice` of the catalogue price under `LedgerCategory.Fitting` and refund nothing; armour never comes off below a zone's damaged units. Every fit is tried on a copy first and refused, changing nothing, when cash cannot cover it or the plane would end up over its weight capacity and heavier than before. `PaintGang` copies one plane's pattern, colours and shades onto the others, decals not, a pattern only where the airframe can wear it.
+Every operation that passes time goes through `AdvanceDays`, which refreshes every port's board daily, counts each plane's `YardDays` down and works the mechanic's queue, and runs the payday weekly, which also restocks every port's shelf and recruit pool, moored there or not; stock bought out at a port stays bought until that restock. Only a player's ask passes days: a wait, `SkipToNextEvent`, a sortie's days and a trip's. `NextEvent` names the first of a plane leaving the shop (the front job's hours left over `ShopHoursPerDay`) or the yard, the captain fit and payday, earliest first with ties in that order, and `SkipToNextEvent` passes the days to it. `CompleteSortie` applies a `SortieResult` and closes the contract: after the planes' damage it calls `AwardExperience` once with each report's `Pilot`, then rolls each crashed flier's injury (`RollInjury`), then keeps that pairing as `LastPairing`, keyed by the plane's build name so a plane leaving the gang shifts no other plane's pairing. `RollInjury` draws on the `injury` dice stream keyed by the day and the plane; the odds row is picked by the report's `Bailed` and whether the plane lost `HeavyDamageShare` of its armour capacity in the sortie. A killed pilot is dismissed, a killed captain is badly hurt instead, and a badly hurt pilot may lose a point of a random rated skill. The days out are rolled in the tunes' band and cut by the best surgeon's skill at the roll; `AdvanceDays` counts every hurt member down a day at a time. The sortie's days pass after the result is applied, and work only planes already in the shop or yard, so a flier's fresh damage stays until repaired. A hurt captain does not move the calendar: `CaptainDaysToFit` counts the days, and `CanFlyContract` and `SortieOrder.Create` refuse a sortie until it is 0. `CompleteSortie` also replaces the salvage pool (`RollSalvage`, decisions 17 to 20): only a met primary leaves one, from each `EnemyDown` that is `ByGang` and `OverLand`. Each gun mount, the engine and each rocket id's unfired stack is ruined at `SalvageRuinChance`, one draw per part on the `salvage` stream keyed by the sortie's day and the down's index, and a `Bailed` down adds its airframe. The pool is ordered dearest first, and the contract's skulls set `SalvagePicks`. `PickSalvage` spends a pick on one item: into the hold with the salvage mark (a gun by `AddGun`, the engine sized by the wreck's airframe, the rockets) or a plane joining `Bare` and marked `ShippedSkins`, the enemy's look, since a career enemy flies its airframe's shipped skins; or sold at once for `SalvageSalePrice` under `LedgerCategory.Sale`. The last pick, the pool's last item, or `EndSalvage` hands the rest to the employer. `PaintGang` clears every plane's `ShippedSkins`. Repairs go two ways. `Repair` is the port yard: it pays `YardQuote` (the plane's `QuoteRepair`), mends the plane and adds the quote's days to its `YardDays`, lending a gang with no plane fit to fly what its cash cannot cover. `Shop` is the mechanic's queue, `ShopJob`s by plane build name in working order, which `QueueRepair` (refused without a fit mechanic or when `ShopQuote` outruns cash while a plane flies), `MoveRepairUp` and `UnqueueRepair` order. A queued plane is `InShop` and cannot fly. Each day `AdvanceDays` spends `ShopHoursPerDay` (the fit mechanics' hours summed) down the queue fix by fix, then on the job's `Refit` hours, charging each fix as a bill at the tunes' in-house share when done; an unfinished fix keeps its hours, and a plane leaves the shop with its last fix. A job with `Repair` false is a refit alone, which works none of the plane's damage; `QueueRepair` on it sets `Repair`, and `UnqueueRepair` on a job with refit hours clears `Repair` and keeps the job. The yard, a sale and the last mechanic's dismissal take a plane out of the queue, a refit's hours going to the yard. `RefitHours` prices a hangar visit's work by comparing the plane before and after (an engine or gun fitted, swapped by `RefitSwapFactor` or taken off by `RefitRemoveShare`, armour units at `ArmourUnitsPerHour`, `HardpointHours` a hardpoint, paint none), and `QueueRefit` adds them to the plane's queued job or, with no fit mechanic, its `YardDays` at `YardHoursPerDay`. Either way a plane whose `LastPairing` pilot is aboard and Careful pays the tunes' Careful share. It keeps the `Zeppelin`. `Upgrade` raises one module a level at a shipyard port (`Moored.Shipyard`) for `UpgradeQuote`'s price and days, applied when `AdvanceDays` passes them; `UpgradeRefusal` names why not (no shipyard, the shipyard already at work, no cash, the top level), and while `Zeppelin.InYard` the zeppelin cannot travel but contracts still fly. `WeeklyUpkeep`, which the payday charges, is the tunes' base plus their share per module level above 1. `HangarDeckCap` and `CrewQuartersCap` (the captain counted) come from their modules' levels; with `HangarFull`, `BuyAirframe` and an airframe kept from salvage are refused (selling it at once still works), and with `QuartersFull`, `Hire` is refused. A save over a cap keeps everything. `ShopHoursPerDay` is multiplied by the machine shop's factor; the yard is unaffected. `TravelDaysFactor` (the engines' factor, times `WreckedCellsDaysFactor` while the cells are wrecked) and `FuelPerDayFactor` are travel's; `GunDeckFactor` and `GasCellsHullFactor` are the base defence's to apply. `GunnerSkill` and `NavigatorSkill` are the best fit gunner's and navigator's skill, 0 with none aboard, by the quartermaster's rule (the highest skill among the fit members of the role); the base defence aims the gun deck by `GunnerSkill`, and travel reads `NavigatorDaysFactor` (1 less the tunes' cut per skill point; travel rounds the days and keeps at least one) and `NavigatorAmbushCut` (the tunes' probability per skill point). The internal `WreckGasCells` wrecks the cells. `RepairGasCells` mends them at a shipyard for the tunes' price and days, holding the shipyard as an upgrade does (`GasCellsRepairRefusal`); `QueueGasCells` puts them in the mechanic's queue as a `ShopJob` named `GasCellsJob` with the tunes' hours as its refit, billed at the in-house share when done. `NextEvent` adds `UpgradeDone` for the shipyard's work, last on a tie, and names a front `GasCellsJob` as `ShopDone`. `TripQuote` prices a trip to a port (`CareerTravel.BaseDays` times `TravelDaysFactor` and `NavigatorDaysFactor`, rounded, at least one day; the tunes' `FuelPerDay` times `FuelPerDayFactor` a day) and names why `Travel` refuses it: an unknown or the moored port, a pending base defence, an accepted contract, the shipyard at work, or no cash for the fuel. `Travel` pays the fuel at departure under `LedgerCategory.Fuel`, rolls the ambush (`CareerTravel.Ambushed` at the destination region's threat floor less `NavigatorAmbushCut`), passes the days through the one day loop with the port yard and the shipyard paused while the mechanic works, and moors at the destination. An ambush sets `PendingDefence`, the destination, whose setter is the store's and the base defence's seam; while it is set `Accept` and `Travel` are refused and `NextEvent` answers `BaseDefence` in 0 days, so the skip passes none. Nothing in flight reads it. The design is [../career-mode.md](../career-mode.md); persisted
+by `CareerStore`.
+
+## src/Session/Career/CareerStore.cs
+JSON persistence for careers, one file each under `user://Careers/<name>.json`, after `CampaignProfileStore`. A save first copies the previous file to `<name>.json.bak`, and a file that does not read loads from the backup. Plane builds are nested in `CustomPlaneStore`'s own JSON. A plane saved on pattern 0 that its airframe cannot wear, which an older save's new planes carry, loads in stock paint. A plane's optional `shippedSkins`, written only when set, is its `PlaneInstance.ShippedSkins`; its optional `rockets` (eight cells, a rocket id or null), written only when a cell is set, is `PlaneInstance.Rockets`.
+It writes version 3, which carries the crew (`crew.nextId`, `crew.members`) and every port: `port`, the moored port's id, and `ports`, an object keyed by port id each holding that port's `shelf`, `recruits` and `board`. A member writes its `role` by name, so a role added to `CrewRole` shifts no saved one, and only its role's fields; and every field past id, name and role reads as optional, so a later field needs no version bump. The optional `crew.pairing` is the last pairing (plane build name, crew id), a plane gone from the gang dropped on write.
+Each port's recruit pool rerolls from the port's seed, so only its hired slots are written (optional `recruits.hired`). The hold's loose guns and engines (`hold.guns`, `hold.engines`) and a port's market (`shelf.airframes`, `shelf.guns`, `shelf.engines`) are optional too: a file without them holds no parts and rolls the week's market from the port's seed. A port the file lacks rolls the week's shelf and the day's board. A contract writes its `chapter`, read as `C3` when absent. An unknown `port` reads as nothing. An unpicked salvage pool is written as the optional `salvage` (`picks`, `items`), only while one waits, so a quit on the salvage page keeps it. The optional `shop` array is the mechanic's queue (plane build name, hours worked, and the optional `refit` hours and `repair` false of a refit job), read empty when absent; a job whose plane is gone is dropped. A plane's optional `yardDays` is written only while the yard holds it. The optional `zeppelin` holds `levels`, each module's level by name, the optional `work` (`module`, `days` and `repair` when true) and the optional `cellsWrecked`; it is read before the `shop`, whose `GasCellsJob` is kept only while the cells are wrecked. A file without it, version 3 or older, has every module at level 1. The optional `defence`, the port id of a pending base defence, is written only while one waits; an unknown id reads as nothing. The hold's optional `salvaged` (`rockets`, `guns`, `engines` in the hold's shapes) is the salvage-marked share of its counts, written only while a part carries the mark, and a port's optional `broker`, true, is written only while one is there this week; a file without them holds nothing marked and has no broker until the next payday.
+A version 2 file kept one port's `shelf`, `recruits` and `board` at its root: they become the start port's (Hawaii), the career moors there, and every other port rolls fresh. A version 1 file loads the same way, with the starting crew rolled from its seed. A file of another version, or with any malformed part, reads as nothing.
+
+## src/Session/Career/CrewMember.cs
+One member of the gang's crew, by `CrewRole`: the captain (an injury state only, no skills, no
+wage), a pilot (Gunnery, Airmanship, Nerve and Teamwork rated 0 to 9 through the `PilotSkill`
+indexer, banked experience, `PilotTraits`, an `InjuryState` with its days left, kills and sorties)
+or ground crew (mechanic, quartermaster, surgeon, gunner or navigator, one skill kept for life). Each member's weekly
+wage is fixed when they join, from `CareerTunes.WageFor`. `Roll` makes an unenlisted member from a
+`CareerDice` stream and a skill band, with a name from a small fixed list and no traits.
+`InjuryOutcome` (unhurt, wounded, badly hurt, killed) is what a crash roll came to.
+
+## src/Session/Career/CareerTunes.cs
+Every economy number the career uses, each a tune for playtesting: starting money and debt, the
+weekly upkeep and its share per module level above 1, the zeppelin's per-level rows (`UpgradeCosts` and `UpgradeDays`, the hangar deck and crew quarters caps, the machine shop, gun deck, gas cells and engines factors, read through `AtLevel`), the wrecked cells' days factor and their repair price, days and mechanic hours, the pilot and ground crew wage bands (`WageFor`, linear in skill), the starting crew's
+skill band and ground crew, the recruit pool's size, pilot share, skill band and trait odds, experience per sortie and per kill and the skill point cost curve (`SkillPointCosts`), the injury odds by bail-out and damage, the days out, the skill loss chance and the surgeon's cut, a wingman's Talker and the Gunslinger's aim and fire-cone bonuses, the flight orders' Teamwork delay and Cover me leash (`OrderDelay`, `CoverLeash`, linear in Teamwork) and the Use rockets wait share, the yard's repair rates, the mechanic's hours by skill (`MechanicHoursFor`) and per fix, a refit's swap factor, removal share and hours a hardpoint, the yard's refit hours a day, the in-house and Careful repair shares, the quartermaster's buy and sell shares per skill, the navigator's days and ambush cuts per skill, travel's km a day, days band, fuel a day and ambush chance with its step per threat floor point, the board's size, each region's threat floor (`ThreatFloors`, `ThreatFloorOf`) and the fee bands, ammunition and rocket
+prices and shelf stock, the market's weekly airframes, guns and engines, the sell rate, the broker's rate and weekly chance (`BrokerSellRate`, `BrokerChance`), the salvage ruin chance and picks per skull (`SalvagePicks`), and the gang zeppelin's mooring radius and floor, trapeze hang, homeward window and ferry fee per plane (`MooringRadius`, `MooringMinAltitude`, `TrapezeHangSeconds`, `HomewardSeconds`, `FerryFeePerPlane`). Plane, gun, engine and armour prices are not here; they are
+`Flight/Hangar/HangarEconomy`'s decode. Starting values: [../career-mode.md](../career-mode.md),
+"Economy tunes".
+
+## src/Session/Career/CareerDice.cs
+The career's randomness, a pure function of the career's seed, a stream name and up to three
+integer keys, through splitmix64. Kept apart from `Utils/Rng`, whose master changes per sortie;
+a career's seed is saved with it. The board keys by offer id and the shelf by week, each on its
+port's seed: the start port's is the career's own, every other port's a draw keyed by its id.
+
+## src/Session/Career/Ledger.cs
+Cash, debt and the entries that moved them, by day and category (`Fitting` is armour and hardpoints the hangar bought, `Fuel` a trip's fuel, `Ferry` a near sortie's planes brought home off the hook). `TrySpend` refuses a purchase
+cash cannot cover; `Charge` pays a bill and turns the shortfall into debt as arrears; `ServiceDebt`
+adds the weekly interest and pays the instalment. Cash never goes below zero.
+
+## src/Session/Career/PlaneInstance.cs
+One owned plane: a `CustomPlaneDef` build unchanged, the armour units each zone has lost, the
+damaged parts (four gun slots, the engine), and sorties and kills as flavour. A zone holds its
+build's presses times five units, and the two wings stay independent. `Fixes` splits a full repair
+into `RepairFix`es in the mechanic's order (the engine, each damaged zone, each damaged gun), each with its yard price (the tunes and the hangar economy's part prices) and its work hours;
+`QuoteRepair` sums them into the yard's price and days, and `Mend` makes one fix good. `CanFly` needs the plane out of the mechanic's queue (`InShop`) and the yard (`YardDays` 0), an engine fitted and working and every
+armoured zone holding, so a bare plane cannot fly. `BareValue` is what a sale prices: the airframe, its hardpoints and the armour it still holds.
+`ShippedSkins` marks a plane that flies its airframe's shipped skins under no scheme (a salvaged one until it is painted), its build keeping stock paint underneath for the Paint tab. A wingman seat carries the mark into `AiSpawn.ShippedSkins`; the captain's seat launches `FlownBuild()`, a copy in the first pattern the airframe cannot wear with its decals kept, which the player's painter leaves unpainted. The hangar's live picture shows the shipped skins too.
+`Rockets` is the player's rocket choice per pylon cell, kept on the plane through seat changes and sorties; each sortie's flight check starts from it, and an uncovered rack flies empty without clearing it.
+
+## src/Session/Career/Hold.cs
+The zeppelin's hold: gun rounds per calibre and kind (`AmmoLine`, which `OfWeapon` reads off a gun's `wep_30` to `wep_73` id), rockets per `wep_*` id, loose guns by calibre row (`GunStock`, one count
+a barrel, so `AddGun` puts a twin mount in as two) and loose engines (`EngineStock`: the engine id and one of the three engine sizes the airframes' engine bases price, so it fits only airframes of its
+size). A damaged gun or engine counts apart from a whole one. A flight check loads ammunition from it and a debrief returns what was not fired. Of the rockets, guns and engines, a share carries the
+salvage mark (`SalvagedRocketsOf`, `SalvagedGunsOf`, `SalvagedEnginesOf`, added with `salvaged`). A take spends the unmarked first unless `salvagedFirst`, and the marked share never exceeds what is
+left, so a part fitted onto a plane and taken off again comes back unmarked. The ammunition vocabulary is [../formats/loadouts.md](../formats/loadouts.md)'s.
+
+## src/Session/Career/CareerPorts.cs
+The eight ports as a static table, one per world (`Port`: id, name, world, `CareerRegion`, lat/long,
+shipyard, an optional explicit nation), the start port first; a save keys a port by its id.
+`NationIn` answers a port's nation: the explicit one, which a port off the simplified polygons
+names, or `CareerNations.NationAt`. `PortState` is what a career keeps of one port, its
+`PortShelf`, `RecruitPool` and `ContractBoard`, all drawn on the port's own seed. The table and its
+provisional positions are the plan's (`docs/PLAN-career-zeppelin-travel.md`, A1).
+
+## src/Session/Career/Zeppelin.cs
+The gang's zeppelin as state only: each `ZeppelinModule` (hangar deck, machine shop, crew quarters,
+gun deck, gas cells, engines) at a level 1 to `MaxLevel` 3, every one 1 on a new career; `Work`, the
+shipyard's `YardWork` in progress (a module raised a level, or with `Repair` the gas cells mended, and
+its days left), with `InYard` true while it runs; and `GasCellsWrecked`. The internal `SetLevel` is
+the store's and the upgrade's seam. `CareerState` prices, refuses and passes the days, reading what a
+level does from the tunes' per-level rows.
+
+## src/Session/Career/CareerTravel.cs
+Travel's arithmetic between two ports, engine-free: `Km`, the great-circle distance by the haversine
+formula on a 6371 km sphere; `BaseDays`, the km over `CareerTunes.KmPerTravelDay`, rounded up and
+clamped to `TravelDays`; `AmbushChance`, the tunes' base plus their step per threat floor point above
+1, less the navigator's cut, never below 0; and `Ambushed`, the roll on the destination's own
+`ambush-<id>` stream keyed by the departure day. `Trip` is what `CareerState.TripQuote` and
+`CareerState.Travel` return: days, fuel, the refusal or null, and whether an ambush struck.
+
+## src/Session/Career/PortShelf.cs
+One port's shelf. Slug is never sold, since every gun carries it without limit; specialist rounds and rockets come from a
+stock rolled each week from the port's seed, rounds in lots of a hundred. The market beside it
+(`RestockMarket`, on a dice stream of its own) rolls `MarketAirframes` bare airframes weighted by the
+inverse of the catalogue's availability threshold, up to `MaxMarketGuns` guns per calibre and
+`MarketEngines` engines. The shelf holds stock only; `CareerState` prices and pays.
+
+## src/Session/Career/RecruitPool.cs
+One port's weekly recruit pool: `CareerTunes.RecruitPoolSize` candidates rolled from the port's
+seed and the week, each a pilot by the tunes' share or else one of the five ground roles at even odds,
+skills in the recruit band, a pilot with up to two of Gunslinger, Careful and Hothead, and the
+`WageFor` asking wage. `Take` removes a hired candidate until the next weekly restock; only the
+hired slots are saved.
+
+## src/Session/Career/ContractBoard.cs
+One port's contract board and the `Contract` record. Each day expired offers drop and empty slots
+refill to the board size. An offer's threat is the lower of two draws above the port's region's
+floor, its fee a draw in its threat's band, and its seed is what the mission generator builds the
+sortie from. Its `Chapter` is the port's world, `C3` for a contract made without a port. Its job
+is drawn among those the world can fly (`CareerDirector.CanFly`), so a world with no target model
+offers no strike; where every job flies, the draw is unchanged. Offer ids are unique on one port's board.
+
+## src/Session/Career/SiteCatalogue.cs
+The places on one chapter world a generated sortie can use, harvested at runtime and never committed: routes from the chapter's `AiNets` (a net with a trailer is dropped, its points being offsets around a moving target), ground candidates under them one per 400 m cell, each mission's `PLAYER_INIT` start and its zeppelin starts.
+`CareerDirector.HarvestSites` hands it the chapter's campaign missions and its Instant Action mission `IA1` (every chapter ships exactly one); the nets are chapter-wide, so the missions add starts and zeppelins, never ground.
+Terrain is not judged here: `CareerLandSites` drops the sea before generation, and flat ground is the placer's check. Area queries measure on the ground plane.
+Each `ZeppelinSite` names its record (hull node, mission folder, authored team), and `Mooring` is the world's mooring (decision 13): a Pandora record (`PandoraNode`, `piratezep`, authored in every world's campaign missions) before a friendly one before any, the one nearest the mean of the mission starts. It is computed at runtime from the harvest, never committed.
+
+## src/Session/Career/CareerLandSites.cs
+Which ground candidates stand on land, per chapter, read from the committed
+`CSVM/data/career_land_sites.json` (positions to the metre, no game data). The generator runs before
+any world exists, so this keeps a strike off the sea and the briefing true to what flies. A
+candidate is listed when `WorldGroundProbe` finds land under it and a lone supply dump finds a spot
+near it by the placer's own ring search. The release tier's `career-worlds` suite measures all eight
+worlds, fails on drift and writes the fresh file to its scratch folder; the gate's `career-land-sites`
+measures C3 alone. The thin worlds list none (C1B, C1C and C2B), which no strike reads, since
+those worlds ship no target model. A chapter the file does not list keeps every candidate.
+
+## src/Session/Career/CareerNations.cs
+The nations of the strategic map as lat/long rings, read from the committed
+`CSVM/data/career_nations.json`, and `NationAt`, which answers the nation a position lies in by
+point in polygon, or none at sea. `scripts/ConvertCareerNations.ps1` writes the file from the fan
+atlas's KMZ, which stays local. A nation is a list of rings and a point in any of them is inside;
+where two borders overlap the first nation by name wins. A missing file reads everywhere as sea.
+
+## src/Session/Career/MissionSpec.cs
+A generated sortie as plain data, the one input the session builds a career sortie from: the
+area's centre, the flight's start and heading, the wingman seats (up to three), every enemy
+aircraft with its wave and value, every ground target as a prefab id on a ground point, the
+objectives, and what releases the reserve wave. Built by `MissionGenerator`. `Zeppelin` is the
+gang's zeppelin at the mooring on a near sortie, set by `CareerDirector.Generate` outside the
+opposition budget; null on a far one.
+
+## src/Session/Career/MissionGenerator.cs
+A contract and a `SiteCatalogue` into a `MissionSpec`, every draw from the contract's seed. The
+threat rating is an opposition budget in hangar dollars; an enemy costs its airframe, middle engine
+and stock armour at the decoded prices times its skill factor, its airframe drawn by the decoded
+availability column. A third of the air budget is one reserve wave. A patrol flies a fixed route;
+a strike places two to five targets and flak from a cluster of ground candidates. Tunes are in
+`CareerTunes`. Null when the catalogue lacks the job's sites.
+
+## src/Session/Career/GroundPlacer.cs
+Stands a `MissionSpec`'s ground targets on the world, targets before flak. A spot must be land,
+rise no more than the slope limit across the prefab's footprint, be clear of the original's nodes
+and of targets already placed; a failing spot is searched outward in rings up to the maximum shift,
+and a target with no spot is dropped. The height is the lowest ground sample, so no corner floats.
+The world is read through `IGroundProbe`, whose engine adapter is `WorldGroundProbe`. Footprints and
+limits are in `CareerTunes`.
+
+## src/Session/Career/WorldGroundProbe.cs
+`IGroundProbe` over a built world, every answer a ray straight down through `IWorldQuery`. A hit is
+water by its collider's surface id, and ground when its mesh is in `SceneBuilder.ShadowlessMeshes`
+(water sheets and ground tiles with no building wall). Anything else a ray meets on the footprint
+is an original node, which occupies the spot. `ForScene` builds it over a session's scene.
+
+## src/Session/Career/SortieResult.cs
+What a flown sortie hands back to the career, plain data the session fills in: whether the
+primary was met, how many secondaries, and per gang plane its flier's crew id, the armour lost per
+zone, parts hit, a crash and whether its pilot bailed, kills, and rounds and rockets fired; and the captain's cannon
+rounds fired and hit, the debrief's Gun Hit Ratio. `EnemyDowns` holds an `EnemyDown` per enemy
+down: its airframe, guns per slot as the hangar's `GunChoice` (`CalibreOf` reads the three gun
+weapon tiers), engine, unfired rockets, `OverLand`, `Bailed` and `ByGang`, what salvage reads.
+`Ferried`, the one field set at the sortie's end rather than when the result is fixed, says a near sortie ended off the hook. `SortieOutcome` is what `CareerState.CompleteSortie` did with it: fee, bonus, stock drawn, planes
+wrecked, a `CrewInjury` per crashed flier (member, outcome, days out, skill lost) and the ferry fee charged, for the debrief. `SalvageItem` is one item of the salvage pool by `SalvageKind` (a gun mount, an engine, one rocket id's stack, an airframe) with the wreck's airframe; `Count` and `UnitPrice` give its sale.
+
+## src/Session/Career/SortieOrder.cs
+What the career's flight check hands the launch, plain data: the contract and, per seat, the gang plane, a load per gun
+group and pylon, and the flier as a `Spec.CareerPilotSpec` (crew id, four skills, trait bits; `PilotOf`), the captain on
+seat 0. `Create` is the only way to build one and refuses a plane `Offered` refuses (the one test of which planes the
+flight check offers), a repeated plane, more than four seats, no contract, a hurt captain, and a wingman seat without a distinct fit pilot
+(decision 27). `DefaultPilots` seats each wingman plane with its `LastPairing` pilot while fit, then the best remaining
+by skill sum. A specialist round or rocket loads only as a full load (a gun's cluster size, halved on a single mount; a
+pylon's rack) the hold still covers after the seats before it (decision 36). A rocket it cannot cover, or one on a pylon the plane lacks, leaves that pylon empty and refuses nothing, so a plane's kept choice flies empty until the hold refills it; slug is unlimited and never in the hold
+(decision 42). The order draws nothing from the hold; `SeatOrder.Fit` reads a seat's loads as a launch seat's `LoadoutChoice`.
+
+## src/Session/Career/CareerDirector.cs
+The engine side of a career sortie, `GameSession`'s nullable director beside the Instant Action one. It resolves the launch's contract (`--career-seed=` or the menu's `CareerSortieSpec`) onto
+its world's `IA1` (`HostMission`), harvests that world's `SiteCatalogue` and runs `Generate`, then builds the spec: the start, enemies through `FlightRoster.SpawnAi` with the reserve inert, and targets as world-model copies placed by `GroundPlacer`, their flak adopted and woken.
+A sortie's world comes from one place, `ChapterOf(contract)`, the contract's `Chapter`: the menu launch passes it to `SessionSpec.FromCareer`, a seed launch's `ResolveSpec` reads it off the board's first offer, and everything after reads the spec's chapter. Each world copies its own model per prefab (`ModelFor`, a table the `career-worlds` suite checks: a damage pool and death sequence of its own, a gun's emplacement adopted). `CanFly` says which jobs a world can fly, which the port's board reads; `Generate` refuses what a world cannot place: with no target model it offers no ground site, so a strike is null (C1B, C1C, C2B), and with no gun model a strike buys no flak (C2, C5). A sortie whose centre, targets and first-wave starts all lie within `CareerTunes.MooringRadius` of the catalogue's `Mooring` on the ground plane (`NearMooring`) carries the mooring as `MissionSpec.Zeppelin`, raised to `MooringMinAltitude`; `TryCreate` then reads that record from its own mission folder as `GangHull`, which the session hands `OppositionStage.BuildZeppelins`. The hull is the world's own Pandora node, which every `IA1` builds switched off, so a far sortie shows none. Its broadside stays disengaged, since nothing engages it. On a near sortie `Begin` launches from the hull: each wingman drops out of its `cargobay` the generator's way (`Activate` with `EnemyGenerators.DropDirection` and the carrier drop, before the carried damage goes on), and `HangOnTrapeze` holds the captain on `pzhookpoint` for `TrapezeHangSeconds`, then releases it level at its spawn speed towards the flight's start (B14's relaunch reuses it). The session admits `HookupAnims` into the program and arms the landing trigger; `HookArmed` says its Pandora rows bound. A win then flies home instead of out: MISSION COMPLETED fixes the result, `pzhomebase` opens the hull, `HookOpen` lets the trigger tick for `HomewardSeconds`, and the hookup film's code 13 (`HookUp`) hands the result on unferried, the frame held through the fade (`LeavingOnHook`). The window running out, a quit, a down, or any ending before the objectives hands it on `Ferried`.
+Each `CareerSeatSpec` flies its gang plane: seat 0 the captain, the rest wingmen through `AiSpawn.Build`, in the build's paint or, for a seat whose `ShippedSkins` is set, under no scheme as a career enemy flies; a seed launch seats a fresh gang (`SeatFreshGang`, its default pilots), a menu launch the order's planes and fliers (`SortieOf(order, career)`). A seat's
+`Pilot` is all flight knows of its flier; `BuildWingmen` reads it there, and each `PlaneReport` carries its id back. `SkillsOf` turns a pilot into the original's nine-stat `AiSkillVector` by decision 4's table (a Gunslinger's DeadEye and QuickDraw raised by its tunes), which `BuildWingmen` passes as the
+spawn's `RosterSkills` so it outranks the airframe's stats and the flat rating, and whose Constitution sets the bail chance. Teamwork feeds no stat: it stays on each `GangPlane.Seat.Pilot`, and `BuildWingmen` hands it and the Hothead bit to `FlightOrders`. `Begin` puts the carried damage on, makes the
+captain a scored shooter for the cannon counters, and hooks `FlightController.FlightOrdered` on the captain when a wingman flies: `Order` queues the order, which the captain's `Flight/Hud/OrderPad.cs` shows. `Step` applies each order come due (`Obey`: Attack my target orders the captain's target, a supply dump's site read as its damage pool, onto the gunner through `AiGunner.OrderTarget`, so no stale rank snapshot lets the hold re-rank it away) and every wingman's standing order (`Stand`: `AiEscort.FreeToEngage` and `LeashM`, Cover me's nearest attacker of the captain on the gunner, `AiRocketeer.RefireScale`). `Step` applies decision 14 and 43 (a breached zone damages its guns and silences their muzzles in it, a gun's rounds going to zero only once no muzzle fires; and its engine, through `FlightController.ThrustScale`), releases the reserve (`ReserveDue`: a timed one also with the first wave down) and marks objectives. Every ending, a pause-menu `Quit`
+included, pays the objectives met so far, fills a `SortieResult` (zone pools, loads counted at `Begin`, crashes with `FlightController.BailedOut`, kills by shooter id) and raises `Ended` for the Launcher (`Hand`; on the way home at its end). Any ending but a quit then runs the fly-out, Instant Action's `WrapupHoldS` with its `ControlHold`, nothing in it reaching the result; `LeavingFade` feeds `UI/Screens/MissionEndFade.cs` and `FlownOut` tells the Launcher to leave. Each enemy's `Downed` records an `EnemyDown` from the loadout it carries at that moment; an enemy spawns with no build, so its engine is the stock id 1. Land or water is the `WorldGroundProbe` that `PlaceTargets` keeps, sampled under the down point; with no built world every down reads as not over land.
+
+## src/Session/Career/FlightOrders.cs
+The captain's orders to a sortie's AI wingmen, engine-free. Each wingman holds a standing targeting
+order (Attack my target, Cover me or Engage at will) and a Use rockets flag beside it. `Give` queues
+an order on every wingman for its Teamwork delay (`CareerTunes.OrderDelay`), a Hothead dropping
+Cover me; `Due` hands back what came due, in the order given, already on the standing order. A
+wingman starts on Cover me, the decoded wingman's formation escort, and a Hothead on Engage at will.
+`CareerDirector` applies the result to the aircraft.
+
+## src/Session/Career/CareerBriefing.cs
+A short campaign-style briefing from a `MissionSpec`: the job and threat, the area's distance and
+compass bearing from the start, each wave's size and what releases the reserve, the targets and
+their flak, and the objectives. Engine-free; the session logs it, and the career briefing page shows it.
