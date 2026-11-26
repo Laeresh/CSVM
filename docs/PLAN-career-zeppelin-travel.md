@@ -1,0 +1,581 @@
+# Career mode, phase 3: the zeppelin and travel
+
+**ACTIVE PLAN** (written 2026-11-26). It sits in `docs/`, which by this repo's convention makes it
+a live plan; PROJECT_CONTEXT.md's "Current status" names it. When every item lands, the closing
+commit deletes this file, records the completion in its message, and clears the "Current status"
+pointer; any live prose linking this file by path is unlinked in the same commit.
+
+This plan delivers phase 3 of the career mode designed in [`career-mode.md`](career-mode.md#roadmap),
+on top of phases 1 and 2 (`PLAN-career-loop.md`, `PLAN-career-wingmen-market.md`) on the career
+branch `ccr-8016035e-a2d0lf`. The gang leaves Hawaii. Eight ports, one per world of the install, sit
+on a strategic map drawn from nation polygons; the zeppelin travels between them for days and fuel,
+each port keeping its own board, market and recruits. The zeppelin gets six upgradable modules. On a
+sortie near its mooring the gang's Pandora is on the map: the captain drops from the trapeze, can
+relaunch once in a spare plane, and lands on the hook to end the sortie. A trip can be ambushed,
+which is a base-defence sortie. Phase 2's deferrals land too: the 60 % broker, the gunner and the
+navigator, the mechanic working while travelling, and the wingmen withdrawing when the captain is
+out. The career is a remake-only feature: nothing in it is a decode, and every number is a tune.
+
+Out of scope, each in a later phase of the roadmap: the Radio room, Cargo hold and Brig modules,
+the remaining job types, negotiation, prizes, capture and the radio operator (phase 4); standing,
+heat, fame, rivals, events, morale, the debt collectors and the career-ending fall of the zeppelin
+(phase 5); Legends, co-op guests and their relaunch, the starting-region option and Ironman (phase
+6). This plan draws no `backlog` issues. Its substance is the design doc, the grilling that settled
+it in one session, a read-only code survey run in that session, and a look inside the local KMZ
+atlas; the survey's citations were not re-read before writing, so confirm each against the code
+before building on it.
+
+## Milestone goal
+
+- Eight ports, one per world (C1, C1B, C1C, C2, C2B, C3, C4, C5), each with its own contract
+  board, market shelf and recruit pool, restocking weekly whether or not the gang is there. Each
+  port's boards fly its own world, with a threat floor rising by region.
+- A strategic map page draws the nations from committed polygons, with Hawaii in an inset, and
+  travels the zeppelin: days from distance, fuel per day, an ambush roll per trip.
+- The zeppelin has six modules with three levels each, upgraded at shipyards for money and days;
+  the hangar deck and crew quarters cap planes and crew.
+- A sortie near the mooring has the gang's Pandora on the map: trapeze launch, one relaunch with a
+  choice of spare plane, hook recovery ending the sortie.
+- An ambush is a base-defence sortie: the Pandora and its gun deck on team 1 against raider waves.
+  Losing cripples the zeppelin and costs cash, never the career.
+- Gunner and navigator join the crew; a broker turns up at ports by chance and pays 60 % for
+  salvage; travel days run the mechanic's queue; a downed captain's wingmen withdraw on partial pay.
+- A version 2 career loads and plays on, moored at the Hawaii port.
+
+**Phase 3 builds only on systems phase 3 has.** Heat, standing, rivals and events stay out even
+where a stub would be easy: the ambush is phase 3's only trigger for a base defence, and phase 5
+adds its own triggers to the same fight.
+
+## Decisions (2026-11-26)
+
+From the phase 3 grilling. The table is the authority when the prose contradicts it.
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Scope | **The roadmap's phase 3 plus phase 2's four deferrals**: the strategic map with five regions, ports, travel days and fuel, zeppelin modules, launch and recovery, base defence; the 60 % broker, gunner and navigator, the mechanic while travelling, the wingmen's withdrawal |
+| 2 | Which worlds fly | **All eight**. The user: "We could use the instant action missions for them": the site harvest reads each chapter's instant action missions as well as its campaign missions, so the thin worlds (C1B, C1C, C2B) get sites, and the briefing loads a chapter through `IA1` instead of `M01` |
+| 3 | The map's art | The user: "In tmp there is a kmz file with the nation's that we could use", then **commit the polygons**: a tool script converts the KMZ atlas's North American nation polygons (lat/long) into a committed, simplified data file whose header names the source; the user takes the provenance. Supersedes phase 1's decision 33 (a trace of the Wikimedia PNG) |
+| 4 | Ports | **One port per world**: eight; Northwest has three (C1, C1B, C1C), Hollywood two (C2, C2B), Hawaii, Colorado and Manhattan one each; a port's contracts fly its own world |
+| 5 | Port state | **Every port remembers**: each port keeps its board, shelf and recruit pool in the save and restocks weekly whether or not the gang is moored there; stock bought out stays bought until that port's restock |
+| 6 | A contract and travel | **Moored until flown**: TRAVEL is refused while a contract is accepted; fly it or abandon it first |
+| 7 | Travel days | **From distance**: days = great-circle km between the ports / 800, rounded up, clamped to 1 to 6; fuel $200 a day times the engine level's factor; engine upgrades cut days |
+| 8 | Difficulty by region | **The threat floor rises by region**: Hawaii 1, Northwest 1, Hollywood 2, Colorado 2, Manhattan 3, all up to 5; fees follow the skulls. Careers start in Hawaii, and a version 2 save moors there |
+| 9 | The map page | **One page with a Hawaii inset**: the mainland projected from the polygons, nations filled and outlined, Hawaii in a corner box; port pins, a click shows days, fuel and threat floor, then TRAVEL; no pan or zoom |
+| 10 | Modules | **Six now**: Hangar deck, Machine shop, Crew quarters, Gun deck, Gas cells, Engines; Radio room, Cargo hold and Brig come with phase 4 |
+| 11 | Upgrades | **At shipyards, for days, upkeep on levels above 1**: every module starts at level 1; shipyards at Hollywood (C2), Sky Haven (C4) and Manhattan (C5); $8,000 to level 2, $20,000 to level 3, taking 5 and 10 days, during which the zeppelin cannot travel but the port's contracts still fly; upkeep adds $150 per level above 1, so a new career's bill is unchanged |
+| 12 | Caps | **A hard cap on adding**: with the hangar deck full, buying an airframe or picking a salvage airframe is refused (selling one at once still works); with the quarters full, HIRE is refused; a save already over a cap keeps everything |
+| 13 | The zeppelin on the sortie map | **Near the mooring only**: each port has a mooring point in its world, taken from the zeppelin positions its campaign and instant action missions author; a sortie whose objectives lie within about 6 km has the zeppelin, launches from it and can relaunch; farther sorties start in the air with no relaunch; the board shows which |
+| 14 | Launch and recovery | **Trapeze drop, the hook ends it**: the captain starts on the trapeze and drops (CM19's launch hook reused), the wingmen launch from the cargo bay like AI fighters; once the objectives are met, hooking up through the approach cone ends the sortie with the hookup cutscene; ending it any other way charges a ferry fee per plane flown |
+| 15 | Relaunch | **Pick the plane**: once downed with the zeppelin on the map, the relaunch unused and a fit spare plane aboard, the HUD offers the relaunch; the respawn button opens a short list of the fit spare planes and launches the pick from the trapeze; waiting about 10 s, or an injury roll of badly hurt, ends the sortie; the injury is applied after the sortie |
+| 16 | What starts a base defence | **A travel ambush**: each trip rolls an ambush chance (about 15 %, rising with the destination's threat floor, cut by a navigator); a base-defence sortie on the destination's world, with no contract pay and salvage from the attackers |
+| 17 | Losing a base defence | **Crippled, not lost**: a fallen hull, or the captain down with no relaunch, loses; the attackers plunder about 25 % of the cash; the gas cells are wrecked and the zeppelin travels at half speed until they are repaired at a shipyard or by the mechanic. The career-ending fall waits for phase 5's collectors and phase 6's Ironman |
+| 18 | The gang's hull | **The Pandora**, the Fortune Hunters' zeppelin; where a world cannot load it, that world's own friendly or cargo zeppelin stands in |
+| 19 | The broker | The user: "3. But only available by chance rolled by the weekly change": **any port can have a broker this week**, by a chance rolled at that port's weekly restock; the broker pays 60 % for salvage-marked parts in the hold; bought parts sell at 40 % everywhere |
+| 20 | Gunner and navigator | **The best fit one counts**, as with the quartermaster: the gunner's skill sets the gun deck's aim (with none aboard the deck fires at skill 0); the navigator cuts trip days by 5 % per skill point (rounded, never below 1) and the ambush chance by 1 point per skill point; both join the recruit pool on the ground-crew wage band |
+| 21 | Wingmen when the captain is out | **The sortie ends at once, on partial pay**: the surviving wingmen count as withdrawn (no more damage, no injury roll), and the debrief pays the objectives met so far |
+| 22 | The ambush fight | **Raider waves, won when all are down**: fighters drawn like a contract's opposition at the destination's threat floor, in two waves, the second arriving when the first is half gone; gas cells lost stay lost even in a win, and slow travel until repaired |
+
+Two settlements were not asked, since earlier answers fix them:
+- **The mechanic while travelling** is phase 2's decision 26 ("later the mechanic could work while
+  we travel out of port yards"): travel days run the mechanic's queue; the yard works only in port.
+- **Port names and positions** are a proposal in "What the data actually ships" below, for the user
+  to review in this plan before A1 builds on them.
+
+## ⚠ Read this before implementing anything
+
+Nothing has been disproven yet; the table below is the confidence roll-up only.
+
+| Confidence | Items | What that means for you |
+|---|---|---|
+| **Traced to an exact mechanism in code, with the data that proves it** | B11 (the seams only), A2 (the source file) | The survey located the chapter constant, the harvest and the `M01` load; the KMZ's polygons were listed in this session. Confirm, then build. |
+| **Direction sound, magnitude a judgement call** | none | |
+| **Leads only, no mechanism yet** | A1, A3 to A6, B12 to D31 | Each rests on the grilling. Read the modules named in each Approach before building; an item may end in a redesign of its seam. Every economy number is TUNE. |
+
+**⚠ Worktree hazard.** `git stash` is repo-global and shared across worktrees, never use it in a
+worktree session here; use a local commit or a file copy.
+
+**⚠ The battery is near its gate.** The last complete battery ran 278.3 s against the 300 s limit.
+Every suite this plan adds must be weighed, and a per-chapter run that only re-measures data goes to
+the release tier (`-Release`), never into the gate; the limit is not raised.
+
+## What the data actually ships
+
+From this session's code survey (paths under `CSVM/src/`, not re-read before writing):
+
+- **One world.** `CareerDirector.Chapter = "C3"` (`Session/Career/CareerDirector.cs:48`);
+  `ResolveSpec` launches `<chapter>/IA1` (`:131`, `Spec/SessionSpec.cs:2623-2624`), reached from
+  `Launch/Launcher.cs:274, 2162` and `Launch/GameSession.cs:360, 713`. About ten call sites read the
+  constant (`CareerDirector`, `Testing/CareerSuites.cs:93-195`, `UI/Campaign/CareerSortiePages.cs:74-122`).
+- **Sites.** `CareerDirector.HarvestSites` (`:236-240`) hands `SiteCatalogue.Harvest`
+  (`Session/Career/SiteCatalogue.cs:92-114`) the chapter's AI nets and its campaign missions (starts
+  and zeppelin records); built at runtime, never committed. `SiteCatalogue.Zeppelins` is harvested
+  and read by nothing. The land filter `CSVM/data/career_land_sites.json` lists only C3 (49 points),
+  read by `Session/Career/CareerLandSites.cs:82` and measured by the `career-land-sites` suite (3.18 s);
+  a chapter it does not list keeps every candidate.
+- **The `M01` trap.** `CareerSortiePages.cs:75` loads the chapter through mission `M01`. C1 has
+  M02, M04, M05; C1B has M03; C2B has M04; every chapter has `IA1` (`Z:\CSVM\extracted\C*`).
+- **Target models.** `PrefabModels` names Hawaii's `unit31` and `aagun01`
+  (`CareerDirector.cs:60-64`, found by name at `:656-657`); not checked in other chapters.
+- **One port, implicitly.** `CareerState` holds single `Shelf`, `Recruits` and `Board` fields
+  (`Session/Career/CareerState.cs:57-62`), seeded from the career seed and the day or week
+  (`:116-118, 163, 1106-1107`); `CareerStore` writes version 2 (`CareerStore.cs:23`).
+  `ContractBoard.cs:96` reads the one `CareerTunes.ThreatFloor` (`CareerTunes.cs:180`).
+- **The calendar.** `AdvanceDays` (`CareerState.cs:158-178`) runs day by day (board refresh, injury
+  countdown, `WorkShop`, a payday every 7th day). `Payday` (`:1101-1108`) charges `WageBill`,
+  `WeeklyUpkeep` 500 ("no modules", `CareerTunes.cs:128`) and `Ledger.ServiceDebt`. A sortie costs
+  `SortieDays` 2 (`CareerTunes.cs:329`). `LedgerCategory` (`Ledger.cs:7-26`) has no fuel, mooring
+  or travel line.
+- **Zeppelins in flight.** `Flight/Airframe/ZeppelinBroadside.cs`, `ZeppelinDamage.cs`,
+  `ZeppelinMotion.cs`, `ZeppelinReplica.cs`; `Session/World/ZeppelinRuntime.cs`; `Mech3/Zeppelins.cs`
+  reads each mission's `zeppelins.zrd`. They are built only when the spec asks
+  (`Launch/OppositionStage.cs:185-224`); `MissionSpec` has no zeppelin. Team 1 is reachable: authored
+  `"ally"` maps to `AimAssist.PlayerTeam` (`ZeppelinRuntime.cs:148-153`), and the `--zep=` override
+  and `SET_AI_TEAM` also set it. `ZeppelinDamage.IsDead` (`ZeppelinDamage.cs:79-81`, polarity note
+  at `:13-15`) falls when healthy zones drop below `num_healthy_required`; only `DAMAGES_ZEPPELIN`
+  weapons reach the pool (`:39-42`).
+- **Launch and hook.** No player trapeze launch exists. AI fighters launch from a zeppelin's
+  `cargobay` (`Mech3/EnemyGenerators.cs:177`, suite `zeppelin-launch` in `Testing/ZeppelinSuites.cs:373`);
+  CM19 has a launch hook (`Testing/CampaignLaunchHookSuites.cs`, `CampaignDirector.cs:1516-1600`).
+  Hook recovery is the campaign's: a `landings.zrd` approach cone starts the hookup cutscene
+  (`Mech3/LandingApproaches.cs`, `Session/Campaign/LandingApproachRuntime.cs`), built only when
+  `_campaign != null` (`GameSession.cs:774-783`); C3's `IA1` carries `hooked_to_klondike`. The
+  hang offsets are decoded in `docs/formats/anim-definitions/cutscenes.md:630-676`.
+- **Downs and respawn.** The career sets `RespawnRule.Campaign` (`CareerDirector.cs:296-300`); the
+  captain's `Downed` calls `Finish(captainDown: true)` (`:411, 718-745`) and the sortie ends at once.
+  Nothing withdraws a wingman. The closest relaunch precedent is Zeppelin vs Zeppelin's respawn
+  near the pilot's own hull (`Flight/Modes/ZeppelinVersus.cs:106-142`).
+- **Base defence.** No mode defends a friendly zeppelin. Precedents: CM05's Pandora, lost at six of
+  twelve nacelles (`Testing/CampaignPandoraLossSuites.cs:13-18`), and Zeppelin vs Zeppelin's Defend
+  (`ZeppelinVersus.cs:144-149`).
+- **The bridge.** `UI/Menu/Original/OriginalCareerScreen.cs` plaques at `:379-386` (CONTRACTS,
+  HANGAR, CREW, PORT, LEDGER, WAIT A DAY, SCUTTLE, MAIN MENU), at `PlaqueTop` 260 + slot × 40; a new
+  page is a key, a plaque row, a click case, an `OriginalScreen` value appended at the end
+  (`OriginalShell.cs:144-175`; check every module's `Owns` range after appending) and a Compose case.
+  The briefing map draws one chart bitmap with pins through the chart's world window
+  (`CareerSortiePages.cs:292-315`, `UI/Overlays/MissionMap.cs`); nothing pans or zooms.
+- **The KMZ atlas.** `Z:\CSVM\tmp\Crimson Skies Timeline.kmz`, "An Atlas of Shattered States", no
+  author or licence named. Its `doc.kml` has nine year folders (1930 to 1938) of story placemarks and
+  a "Borders & Affiliations" folder of 163 nation polygons in lat/long, 20 to 163 points each. The
+  North American ones include Kingdom of Hawaii (43), Pacifica (61), Nation of Hollywood (149, plus a
+  "Pacifica Warzone" piece of 18), Arixo (52), Colorado Free State (22), Utah (25), Navajo Nation
+  (27), Lakota Territory (27), People's Collective (101), Republic of Texas (76), French Louisiana
+  (51), Confederation of Dixie (150), Industrial States of America (120), Empire State (75),
+  Appalachian Territory (90), Atlantic Coalition (59), Columbia (64), Maritime Provinces (163),
+  Republique de Quebec (162), Protectorate of Ontario (68), Alaska (70), Estados Unidos de Mexico (78).
+  Some names repeat across pieces (an island group is several placemarks).
+- **Ports, proposed** (for review; A1 builds on the reviewed table). Positions from the design's
+  Legends table where a world's missions sit there; the world-to-place match for C1B, C1C and C2B is
+  not established.
+
+  | World | Region | Port | Position | Shipyard |
+  |---|---|---|---|---|
+  | C3 | Hawaii | Kapuai Islands | 12.95 N, 160.43 W | no |
+  | C1 | Northwest | Neah Bay | 48.37 N, 124.62 W | no |
+  | C1B | Northwest | <TODO: the place C1B's world shows, and its position> | | no |
+  | C1C | Northwest | <TODO: as C1B> | | no |
+  | C2 | Hollywood | Hollywood | 34.14 N, 118.26 W | yes |
+  | C2B | Hollywood | <TODO: Mojave Desert (35.0 N, 117.0 W) if C2B is CM14-15's world> | | no |
+  | C4 | Colorado | Sky Haven | 37.84 N, 107.91 W | yes |
+  | C5 | Manhattan | Manhattan | 40.77 N, 74.01 W | yes |
+
+## Ground rules
+
+- **Original-game data drives everything.** Read the reader/compiled JSON before writing a handler;
+  never guess a value. Inventing content is the mistake this project makes most often.
+- **Evidence is a lead to verify, not a finding to implement.** Confirm every claim against the
+  data/code before building on it; **a correct disproof that lands no code is a success here**, not a
+  failure. Mark each item's Evidence with its confidence (traced-to-code / direction-sound-magnitude-
+  TUNE / lead-only).
+- **`PROJECT_CONTEXT.md` + the module's entry in `docs/architecture/<Namespace>.md` (plus its index
+  bullet in `docs/architecture.md`) / `docs/formats/` are updated in the same turn** as each landed
+  item; a landed item gets its record in the landing commit's message and its issue is **closed**. New decodes land with their `docs/formats/` page.
+- **Read `docs/verification.md` before measuring anything**, the instruments here mislead; cite the
+  rule that bites per item.
+- **Verify against a full 8-chapter `--freecam --chapter=<X>` regression** (zero errors, same
+  mesh/node counts unless the change is meant to add coverage) plus a targeted capture at the
+  location the report came from.
+- **Read the module's entry in `docs/architecture/<Namespace>.md` (found through the index in
+  `docs/architecture.md`) before modifying it,** then the comments on the members you touch; dead
+  ends are in the landing commits (`git log --grep=<ID>`), so search those before re-chasing one.
+
+## Checklist
+
+Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Keep this in sync as items land.**
+
+### Wave A, the map and the zeppelin (engine-free)
+
+1. ☐ Ports and regions: eight ports, each with its own board, shelf and recruits; save version 3
+2. ☐ The nation polygons from the KMZ, and a port's nation
+3. ☐ Travel: days, fuel, the moored rule, the ambush roll, the mechanic on the way
+4. ☐ The zeppelin's six modules, shipyard upgrades, upkeep, the caps and the gas cells
+5. ☐ Gunner and navigator
+6. ☐ The broker and the salvage mark
+
+### Wave B, the worlds and the zeppelin in flight
+
+11. ☐ The career on all eight worlds
+12. ☐ The gang's Pandora at the mooring, on near sorties
+13. ☐ Trapeze launch, cargo-bay wingmen, hook recovery and the ferry fee
+14. ☐ The relaunch with a plane pick, and the withdrawal on partial pay
+15. ☐ The base defence: the ambush sortie
+
+### Wave C, the pages
+
+21. ☐ The strategic map page and TRAVEL
+22. ☐ The zeppelin page, and the port page's broker and shipyard
+
+### Wave D, the controls
+
+31. ☐ The at-the-controls batch
+
+## Dependency and parallelism notes
+
+A1 blocks every item (each reads the port or the save). A2 is independent of A1's code and can run
+beside it; A1 only needs A2's nation lookup for a port off the polygons, which takes an explicit
+nation. A3 needs A1 (and A4's Engines and Gas cells for its speed, so A4 lands first or A3 reads a
+level-1 default). A5 needs A1's recruit pool; A6 needs A1's shelf and C23's salvage pick from phase 2.
+B11 needs A1 (a port names its world). B12 needs B11 (the mooring point comes from the harvest). B13
+and B14 need B12; B14 also needs B13's trapeze. B15 needs B12, A3 (the ambush) and A5 (the gunner).
+C21 needs A1 to A3; C22 needs A4 and A6. D31 comes last.
+
+File contention: `CareerState.cs`, `CareerTunes.cs` and `CareerStore.cs` are touched by A1 to A6;
+run them one at a time or with stated ownership, A1 first. `CareerDirector.cs` is touched by B11 to
+B15; B11 first, then B12, then B13 and B14 in sequence. `OriginalCareerScreen.cs` is touched by A3's
+refusal text, C21 and C22. <TODO: the per-item file ownership once the Approaches are confirmed>.
+
+---
+
+# Wave A, the map and the zeppelin
+
+## A1 ☐ Ports and regions: eight ports, each with its own board, shelf and recruits; save version 3
+
+**Goal.** A career is moored at one of eight ports. Each port keeps its own contract board, market
+shelf and recruit pool in the save, restocking weekly whether or not the gang is there; its boards
+offer contracts on its own world from its region's threat floor up to 5. A version 2 save loads
+moored at the Hawaii port, its global board, shelf and pool becoming that port's.
+
+**Evidence (confidence: lead-only).** Decisions 4, 5, 8. The single fields are `CareerState`'s
+`Shelf`, `Recruits` and `Board` (`CareerState.cs:57-62`), seeded from seed and week
+(`:116-118, 163, 1106-1107`); `ContractBoard` reads one `ThreatFloor` (`ContractBoard.cs:96`).
+
+**Approach.** A `Port` record in `Session.Career` (id, name, world, region, lat/long, shipyard
+flag, an optional explicit nation) and a committed port table (`CSVM/data/career_ports.json` or a
+tune list; <TODO: which>) from the reviewed table above. `CareerState` holds the moored port id and
+a per-port record of board, shelf and recruits; `Payday` restocks every port's shelf and pool, each
+from (seed, port, week). A region's threat floor replaces the one `ThreatFloor`. `CareerStore`
+writes version 3; a version 2 file moors at the Hawaii port with its own board, shelf and pool.
+<TODO: whether the eight boards all refresh daily or only the moored one, with the others rolled on
+arrival from (seed, port, day); decision 5 settles the shelf and pool, not the board's day cycle>.
+
+**Model recommendation.** <TODO>
+
+**Verify.** A unit test loads a version 2 save and finds it moored at Hawaii with its old board,
+shelf and pool; a round-trip test of version 3; a test that a port's bought-out stock stays bought
+until its restock while the gang is elsewhere. <TODO: the rest>.
+
+**⚠ Traps.** No suite may write `user://Careers`. The port table's C1B, C1C and C2B rows are
+unreviewed. Kapuai's position is open ocean, off every polygon, so its nation is explicit.
+
+## A2 ☐ The nation polygons from the KMZ, and a port's nation
+
+**Goal.** A committed data file holds the North American nations as simplified lat/long polygons,
+converted from the local KMZ by a tool script, and the career resolves a position to the nation it
+lies in.
+
+**Evidence (confidence: traced, for the source).** Decision 3. The KMZ's "Borders & Affiliations"
+folder and its North American nations are listed in "What the data actually ships".
+
+**Approach.** A tool script under `tools/` (pure ASCII, PowerShell or Python per the repo's tool
+conventions; <TODO: which>) reads the KMZ from a path argument, keeps the North American and
+Caribbean placemarks (<TODO: the exact list, and whether Hawaii's several pieces merge>), simplifies
+each ring (Douglas-Peucker at a tolerance a map page cannot see), and writes
+`CSVM/data/career_nations.json` with a header naming the atlas and that it was converted from the
+KMZ. A `Session.Career` lookup answers a position's nation by point in polygon. `career-mode.md`'s
+"kept locally, never in the repo" line and its PNG-trace paragraph are rewritten to the committed
+polygons in the same commit, and phase 1's decision 33 is superseded.
+
+**Model recommendation.** <TODO>
+
+**Verify.** A unit test resolves each port's position to the expected nation (Neah Bay in Pacifica,
+Hollywood in the Nation of Hollywood, Sky Haven in its nation, Manhattan in the Empire State) and a
+point at sea to none. The script reruns to a byte-identical file.
+
+**⚠ Traps.** The KMZ itself never goes into the repo; only the converted file does. Names repeat
+across pieces (an archipelago is several placemarks), so a nation is a list of rings, not one.
+Pieces with trailing spaces or newlines in their names ("Nation of Hollywood - Pacifica Warzone\n")
+need trimming.
+
+## A3 ☐ Travel: days, fuel, the moored rule, the ambush roll, the mechanic on the way
+
+**Goal.** The gang can travel to another port: the trip's days come from the distance, fuel is
+charged per day, the mechanic's queue works through the days, and the trip may end in an ambush.
+TRAVEL is refused while a contract is accepted or a module upgrade is working.
+
+**Evidence (confidence: lead-only).** Decisions 6, 7, 11, 16, 17, 20, 22 and phase 2's decision 26.
+`AdvanceDays` already runs the workshop daily (`CareerState.cs:158-178`); no fuel line exists
+(`Ledger.cs:7-26`).
+
+**Approach.** `CareerState.Travel(port)`: refused under an accepted contract or a working upgrade;
+days = ceil(km / 800) clamped 1 to 6 (km by great circle), cut 5 % per point of the best navigator
+(rounded, at least 1), scaled by the Engines level and doubled while the gas cells are wrecked
+(<TODO: the Engines factors>); fuel $200 a day times the Engines level's factor (<TODO>) on a new
+`LedgerCategory.Fuel`; `AdvanceDays(days)` runs the paydays and the mechanic; the yard is not reached
+on the way. The ambush rolls on its own seeded stream: about 15 % plus <TODO: the step per threat
+floor point>, minus 1 point per navigator skill point; an ambush moors the gang at the destination
+and sets a pending base defence that B15 flies.
+
+**Model recommendation.** <TODO>
+
+**Verify.** Unit tests for the days (Hollywood to Neah Bay, Hollywood to Manhattan, Kapuai to the
+mainland, clamped), the navigator's cut, the refusals, fuel charged per day, the mechanic finishing a
+queued fix during a trip, the ambush odds over many seeds. <TODO: the rest>.
+
+**⚠ Traps.** The captain's injury calendar skip and a trip both advance days; one must not double
+the other. A pending ambush must survive a quit.
+
+## A4 ☐ The zeppelin's six modules, shipyard upgrades, upkeep, the caps and the gas cells
+
+**Goal.** The zeppelin has Hangar deck, Machine shop, Crew quarters, Gun deck, Gas cells and Engines,
+each at level 1 to 3. A shipyard port upgrades one at a time for money and days; upkeep counts the
+levels above 1; the deck and quarters cap adding planes and crew; wrecked gas cells halve travel
+speed until repaired.
+
+**Evidence (confidence: lead-only).** Decisions 10, 11, 12, 17. `WeeklyUpkeep` is a flat 500
+(`CareerTunes.cs:128`).
+
+**Approach.** A `Zeppelin` state in `CareerState` (module levels, an upgrade in progress with its
+finish day, the gas cells' state) saved in version 3. Upgrades: $8,000 to level 2 and $20,000 to
+level 3, 5 and 10 days, only at a shipyard port. Upkeep 500 + 150 per level above 1. Caps: deck 3 /
+5 / 8 planes, quarters 6 / 10 / 16 crew; `BuyAirframe`, a salvage airframe pick into the hold, and
+`Hire` are refused when full. Machine shop: <TODO: its effect, for example a multiplier on the
+mechanic's daily hours; "part quality" has no system to act on>. Gun deck: <TODO: what each level
+adds to B15's broadside>. Gas cells: <TODO: what each level adds to the hull in B15, and the repair
+price and hours for wrecked cells at a yard and by the mechanic>.
+
+**Model recommendation.** <TODO>
+
+**Verify.** Unit tests for each refusal (no shipyard, no cash, an upgrade already working, a full
+deck, full quarters), the upkeep, a save over a cap keeping everything, a repaired cell restoring
+speed. <TODO: the rest>.
+
+**⚠ Traps.** A salvage airframe on a full deck can still be sold at once (decision 12), so the
+salvage page must offer SELL where it refuses the hold.
+
+## A5 ☐ Gunner and navigator
+
+**Goal.** Gunner and navigator are ground-crew roles with one skill 0 to 9, rolled into the weekly
+recruit pool and paid from the ground-crew wage band; the best fit one of each counts.
+
+**Evidence (confidence: lead-only).** Decision 20. `CrewRole` and `RecruitPool` are phase 2's
+(`Session/Career/CrewMember.cs`, `RecruitPool.cs`).
+
+**Approach.** Two `CrewRole` values; the recruit pool's ground-crew draw covers five roles at even
+odds (<TODO: confirm even odds are wanted>); `CareerState` exposes the best fit gunner's and
+navigator's skill (none answers 0 and no cut). A3 reads the navigator, B15 the gunner.
+
+**Model recommendation.** <TODO>
+
+**Verify.** Unit tests for the pool rolling both roles, the best-one rule, and a version 2 save
+unchanged by the new roles. <TODO>.
+
+**⚠ Traps.** Appending enum values must not shift the saved roles; check how `CareerStore` writes
+`CrewRole` (by name or by number).
+
+## A6 ☐ The broker and the salvage mark
+
+**Goal.** At each port's weekly restock a broker turns up by chance; while one is there the port
+buys salvage-marked hold parts at 60 % instead of 40 %. A part picked from salvage into the hold
+carries the mark; a bought part never does.
+
+**Evidence (confidence: lead-only).** Decision 19. The salvage pick and the hold are phase 2's C23
+and C21 (`CareerState.PickSalvage`, `Hold`).
+
+**Approach.** The hold counts salvaged guns, engines and rockets apart from bought ones (<TODO: the
+shape, a flag on `GunStock`/`EngineStock` or separate counts>); airframes picked as planes carry it
+on `PlaneInstance` for a plane sale (<TODO: whether a salvaged plane sells at 60 % at a broker>).
+Each port's restock rolls the broker at <TODO: the chance>. The market's sell lines price a marked
+part at 60 % with a broker present.
+
+**Model recommendation.** <TODO>
+
+**Verify.** Unit tests: a salvaged gun sells at 60 % with a broker and 40 % without; a bought gun
+40 % either way; the broker roll is pure in (seed, port, week). <TODO>.
+
+**⚠ Traps.** Fitting a salvaged part onto a plane and taking it off again must keep or drop the mark
+by one stated rule (<TODO: which>), or a refit launders bought parts into salvage.
+
+# Wave B, the worlds and the zeppelin in flight
+
+## B11 ☐ The career on all eight worlds
+
+**Goal.** A contract at any port flies on that port's world, with sites from the world's campaign
+and instant action missions, targets placed from models that world has, and a briefing that loads.
+
+**Evidence (confidence: traced, for the seams).** Decision 2. The constant, the harvest, the land
+filter, the `M01` load and the prefab models are cited in "What the data actually ships".
+
+**Approach.** The chapter travels on the contract (or the port) instead of `CareerDirector.Chapter`,
+through every call site. `HarvestSites` also reads each instant action mission of the chapter. The
+briefing loads through `IA1`. `career_land_sites.json` gains an entry per world, measured by the
+`career-land-sites` suite run per chapter in the release tier. <TODO: whether `unit31` and
+`aagun01` exist in every chapter's gamez, and the substitute models where they do not>.
+
+**Model recommendation.** <TODO>
+
+**Verify.** A suite generates and builds one sortie per world headless (in the release tier if its
+cost does not fit the gate) and finds every target placed; the briefing opens on each world.
+<TODO: the gate's share of this>.
+
+**⚠ Traps.** The battery is at 278 s of 300 s. The thin worlds' harvest may still be small after
+adding the instant action missions; the generator must refuse a contract it cannot place rather
+than place one badly.
+
+## B12 ☐ The gang's Pandora at the mooring, on near sorties
+
+**Goal.** Each port has a mooring point in its world. A sortie whose objectives lie within about
+6 km of it has the gang's Pandora on the map on team 1; the board marks such contracts.
+
+**Evidence (confidence: lead-only).** Decisions 13, 18. `SiteCatalogue.Zeppelins` is harvested and
+unread; zeppelins are built only on the spec's ask (`OppositionStage.cs:185-224`); team 1 through
+`"ally"` (`ZeppelinRuntime.cs:148-153`).
+
+**Approach.** The mooring point per port from the harvested zeppelin records (<TODO: which record
+when a world authors several, and a fallback when it authors none>). `MissionSpec` gains the gang's
+zeppelin (model, pose, team 1); the generator sets it when the objectives' farthest point lies
+within the radius. The Pandora's model per world, with the world's own friendly or cargo zeppelin
+standing in where the Pandora cannot load (<TODO: the research, which worlds can load which hull>).
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO: a suite flying a near sortie on C3 finds the Pandora on team 1 at the mooring and
+not shot at by its own flight; a far sortie has none>.
+
+**⚠ Traps.** The enemy generator places no enemy zeppelin (phase 2's B15 note); the gang's own is
+the only one, so nothing in the generator's opposition budget should count it.
+
+## B13 ☐ Trapeze launch, cargo-bay wingmen, hook recovery and the ferry fee
+
+**Goal.** On a sortie with the Pandora the captain starts hanging on the trapeze and drops, the
+wingmen launch from the cargo bay, and once the objectives are met hooking up through the approach
+cone ends the sortie with the hookup cutscene. A sortie with the zeppelin that ends any other way
+charges a ferry fee per plane flown.
+
+**Evidence (confidence: lead-only).** Decision 14. CM19's launch hook
+(`CampaignDirector.cs:1516-1600`), the cargo-bay launch (`EnemyGenerators.cs:177`), the hookup runtime
+built only for campaign sessions (`GameSession.cs:774-783`, `LandingApproachRuntime.cs`).
+
+**Approach.** <TODO: how CM19's launch hook is reached from a non-campaign session; whether
+`LandingApproachRuntime` can be built from a `MissionSpec` without `_campaign`; the Pandora's
+approach cone per world (authored on the Pandora's records, or placed from the hull's hook offsets);
+the ferry fee tune>.
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO: a suite on C3 drops the captain from the trapeze and runs a hookup to the
+sortie's end>.
+
+**⚠ Traps.** Phase 1's sortie end and its debrief must still run after the cutscene; a hookup before
+the objectives are met must not end the sortie.
+
+## B14 ☐ The relaunch with a plane pick, and the withdrawal on partial pay
+
+**Goal.** A downed captain with the Pandora on the map, the relaunch unused and a fit spare plane
+aboard is offered the relaunch: the respawn button opens a short list of fit spare planes, and the
+pick launches from the trapeze. Waiting about 10 s, or an injury roll of badly hurt, ends the
+sortie. A sortie the captain's down ends counts the surviving wingmen as withdrawn and pays the
+objectives met so far.
+
+**Evidence (confidence: lead-only).** Decisions 15, 21. The career's `RespawnRule.Campaign` and the
+captain's `Finish(captainDown: true)` (`CareerDirector.cs:296-300, 411, 718-745`).
+
+**Approach.** <TODO: the HUD offer and the pick list (pad and keyboard, the respawn button opening
+it, up and down to choose); the relaunched plane's own `PlaneReport` beside the first's; partial pay
+by objective in `CompleteSortie`; the injury roll moved to the down with its effect after the
+sortie>.
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO: a suite downs the captain on a near sortie, picks the second plane and finds it
+launched from the trapeze; a far sortie ends at the down; unit tests for partial pay and a badly
+hurt roll refusing the relaunch>.
+
+**⚠ Traps.** Y is the respawn button and the order modifier (phase 2's B13): holding it through a
+crash respawns at once today, so the pick list must not fire on a held Y.
+
+## B15 ☐ The base defence: the ambush sortie
+
+**Goal.** A pending ambush flies as a base defence on the destination's world: the Pandora on team
+1 with its gun deck firing at the best gunner's aim, the flight launching from it, two raider waves
+at the destination's threat floor (the second when the first is half gone). Won when every attacker
+is down, with salvage and no pay; lost when the hull falls or the captain is down with no relaunch,
+plundering about 25 % of the cash and wrecking the gas cells. Cells lost in a win stay lost.
+
+**Evidence (confidence: lead-only).** Decisions 16, 17, 20, 22. `ZeppelinBroadside`, `ZeppelinDamage.IsDead`
+(`ZeppelinDamage.cs:79-81`), Zeppelin vs Zeppelin's Defend (`ZeppelinVersus.cs:144-149`).
+
+**Approach.** <TODO: the defence as a `MissionSpec` kind; the raider waves from the opposition
+draw; the gunner's skill onto the broadside's aim; the Gun deck and Gas cells levels onto the hull;
+the cells lost read from `ZeppelinDamage` into the result; plunder and the wrecked state>. The
+`career-worst-case` suite gains a base-defence pose, or a second smoke suite flies one for ten
+seconds (<TODO: which, against the gate>).
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO: a suite flies the defence on C3 and finds the Pandora on team 1 firing at the
+raiders; unit tests for the win, the loss, the plunder and the cells kept>.
+
+**⚠ Traps.** `ZeppelinDamage`'s polarity note (`:13-15`). Only `DAMAGES_ZEPPELIN` weapons hurt the
+hull, so the raiders' loadouts decide whether the hull is ever in danger.
+
+# Wave C, the pages
+
+## C21 ☐ The strategic map page and TRAVEL
+
+**Goal.** A MAP plaque on the bridge opens a page that draws the mainland's nations from the
+polygons, filled and outlined, with Hawaii in a corner inset, and the eight ports as pins. A pin
+shows the trip's days, fuel and the port's threat floor, and TRAVEL goes there, refused with its
+reason under a contract or an upgrade. An ambush on arrival opens the base defence's flight check.
+
+**Evidence (confidence: lead-only).** Decision 9. The bridge's plaques and how a page plugs in
+(`OriginalCareerScreen.cs:379-386, 642-779`, `OriginalShell.cs:144-175`).
+
+**Approach.** <TODO: the projection (a fixed equirectangular or Albers window over the mainland, a
+second window for the inset); the polygons drawn through the menu's own primitives; pins as rows the
+pointer, keys and pad reach>. Career pages are temporary: fix breakage, don't polish.
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO: a coverage journey opening the map, picking a pin and travelling; a shot aid
+`--menu=career:map`>.
+
+**⚠ Traps.** Appending `OriginalScreen` values: check every module's `Owns` range.
+
+## C22 ☐ The zeppelin page, and the port page's broker and shipyard
+
+**Goal.** A ZEPPELIN plaque opens a page listing the six modules with their levels, the upgrade
+price and days at a shipyard, the working upgrade, and the gas cells with their repair. The port
+page names the port, shows a broker's 60 % on marked parts while one is there, and the caps' refusals
+read in the market and crew pages.
+
+**Evidence (confidence: lead-only).** Decisions 10 to 12, 17, 19.
+
+**Approach.** <TODO>. Career pages are temporary.
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO: coverage journeys and a shot aid>.
+
+**⚠ Traps.** <TODO>
+
+# Wave D, the controls
+
+## D31 ☐ The at-the-controls batch
+
+**Goal.** The user flies one batch over a fresh career and a migrated phase 2 save, and gives a
+verdict per item.
+
+**Approach.** <TODO: the batch's steps once the items land: the map and a trip with an ambush, a
+module upgrade, a near sortie's trapeze drop, relaunch and hookup, a far sortie, a base defence won
+and lost, the broker, a thin world (C1B, C1C or C2B)>.
+
+**Verify.** The user's verdicts, recorded per item.
