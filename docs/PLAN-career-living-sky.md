@@ -72,6 +72,7 @@ From the phase 5 grilling. The table is the authority when the prose contradicts
 | 12 | What standing changes | **Board, negotiation points, shelves, mooring and support**, with the user's change: "faction with bad standing offer contracts too so we can back into good standing. but at worse conditions". A disliked faction never offers nothing, only worse terms |
 | 13 | Where the new state shows | **One new Reputation page** from the ledger (heat, fame, standing per faction, the rivals with their grudge and aces); the Articles and morale on the crew page; events in the existing message box with two or three buttons |
 | 14 | Who owns a port, whose law heat answers to | **The map's nations are factions** of kind nation: each owns its ports and is the law there (the heat fee, the closed ports) and offers lawful work. British, Russian and German stay foreign factions in their liveries; a map nation with no Instant Action livery flies a default one. Heat stays one gang-wide number |
+| 15 | Enemy airframes (the generator weighs its draw by the availability column, which `docs/org/hangar.md:106` decodes as the campaign unlock threshold, so the latest unlocks come most often: Warhawk 21 %, Hellhound 18 %, Firebrand 13.5 %; the user: "i see a lot of heavy planes") | **Each faction flies its own planes**: the target faction's enemies draw from its Instant Action group's aircraft list; a faction with no list (the map nations) draws from the airframes unlocked by the contract's threat. The user: "i want it on in phase 5" |
 
 ## ⚠ Read this before implementing anything
 
@@ -237,14 +238,15 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave A, the career's state (engine-free)
 
-1. ☐ Factions: the table, port owners, and an employer and a target on every contract
+1. ☑ Factions: the table, port owners, and an employer and a target on every contract
 2. ☐ Standing: gains and losses, the board's terms, negotiation points, shelves and mooring
 3. ☐ Heat and fame, and the "No questions" term
 4. ☐ Rival gangs and persistent named aces, and their weekly simulation
-5. ☐ The Articles, morale, and the Greedy, Loyal and rival-ace traits
+5. ☑ The Articles, morale, and the Greedy, Loyal and rival-ace traits
 6. ☐ Events: the data format, the triggers, and about 15 events
 7. ☐ The Brig: recruit and release
 8. ☐ The debt collectors and the end of a career
+9. ☐ Enemies fly their faction's airframes
 
 ### Wave B, the sky in flight
 
@@ -301,6 +303,7 @@ file the item owns alone):
 | A5 | new `Articles.cs`; `CrewMember.cs` (wage computed, morale, traits appended), `RecruitPool.cs`, `CareerState.cs` (`Payday`, `WageBill`), `CareerStore.cs`, `CareerTunes.cs` | |
 | A6 | new `CareerEvents.cs`, new `CSVM/data/career_events.json`; `CareerState.cs` (`CareerEventKind`, `NextEvent`, a pending event), `CareerStore.cs` | A8 |
 | A7 | `Brig.cs` (a captive's faction and skills), `CareerState.cs`, `CareerStore.cs` | A1 |
+| A9 | `MissionGenerator.cs` (`WeightedAirframe`), `Factions.cs`, `CSVM/data/career_factions.json`, `Testing/CareerSuites.cs` and the generator tests (re-pins) | every B item on `MissionGenerator.cs` |
 | A8 | `Ledger.cs` (the missed-instalment fact), `CareerState.cs` (a defence kind, the career's end), `CareerStore.cs`, `CareerTunes.cs` | A6 |
 | B11 | `MissionSpec.cs` (`EnemyFlight` gains a team), `MissionGenerator.cs`, `CareerDirector.cs` (per-team downs, broadside targets), `Session/World/ZeppelinRuntime.cs` (friendly fire per team), `Launch/OppositionStage.cs`, `Testing/CareerSuites.cs` | every B item |
 | B12 | `MissionGenerator.cs`, `CareerDirector.cs` (`SpawnEnemy` from a roster ace, the escape fact), `SortieResult.cs` (an ace flag on `EnemyDown`) | A4 |
@@ -316,7 +319,13 @@ file the item owns alone):
 
 # Wave A, the career's state
 
-## A1 ☐ Factions: the table, port owners, and an employer and a target on every contract
+## A1 ☑ Factions: the table, port owners, and an employer and a target on every contract
+
+**Landed** in 0c7ecc443 (its message has the record and the provisional calls): `CSVM/data/career_factions.json` (the twelve Instant Action groups and the five port-owning map nations), `Factions.Assign` on the `"faction"` stream keyed by the contract's own seed, `Port.Nation` on every port, the target's livery on every enemy but the ace. `CareerState` reads no polygon file: each port's owner is a column a unit test keeps in agreement with the polygons.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Every contract on every board names the faction that hires the gang and the faction it
 works against, and each port has an owner faction. The faction list is a data file that later
@@ -464,7 +473,13 @@ with rivals rolled from its seed. `-Filter career` passes.
 **⚠ Traps.** `RolledAce` stays pure for a contract that is not about a rival's ace; do not re-key
 the `"ace"` stream (the bounty 3 and duel 129 pins). No original-game pilot names.
 
-## A5 ☐ The Articles, morale, and the Greedy, Loyal and rival-ace traits
+## A5 ☑ The Articles, morale, and the Greedy, Loyal and rival-ace traits
+
+**Landed** in f51c395fd (its message has the record and the provisional tunes): `Articles.cs`, morale per member, shares as their own ledger line, the low-morale step in `SortieOrder.PilotOf`, leaving on arrival, `AngryCrew`/`MutinyBrewing` for A6, the weekly traitor roll on the `"traitor"` stream for B14, and `CrewMember.Rival` as the seam A4 fills. `Wage` is now `internal set` (the asking wage, a Greedy recruit's raised).
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The captain sets the Articles (wages, shares or mixed) at the start and at any port; each
 crew member has morale that moves with pay, wins, rest, deaths and travel, lowers their skill in
@@ -589,6 +604,41 @@ save reloads as finished; an ambush's base defence still only cripples. `-Filter
 **⚠ Traps.** The career store must never write `user://Careers` from a test. The career-over state
 must not delete the save.
 
+## A9 ☐ Enemies fly their faction's airframes
+
+**Goal.** A contract's enemies fly the planes their faction flies: Black Hat's Hoplites, Brigands
+and Warhawks, Medusa's Brigands and Kestrels, the British Balmorals and Peacemakers. A faction with
+no list flies the planes the campaign would have unlocked by the contract's threat.
+
+**Evidence (confidence: traced).** Decision 15. `WeightedAirframe`
+(`Session/Career/MissionGenerator.cs:363-378`) draws each enemy in proportion to
+`HangarEconomy.Airframes[id].Availability` (`Flight/Hangar/HangarEconomy.cs:106-118`), which
+`docs/org/hangar.md:106` decodes as the "availability threshold (campaign progress)" the hangar
+dropdown compares campaign progress against (`FUN_00410120`). The weights are Hoplite 12, Hellhound
+16, Balmoral 3, Bloodhawk 8, Brigand 6, Devastator 1, Firebrand 12, Fury 7, Kestrel 2, Peacemaker
+3, Warhawk 19 (total 89). Each Instant Action group's aircraft are in `Mech3/InstantAction.cs:76-91`
+(Hollywood Knight flies only the Firebrand). A1 puts the target faction on every contract and its
+livery key is the group's name. `RolledAce` draws its own airframe by value
+(`RolledAce.cs:124-141`) and is not this item's.
+
+**Approach.** The generator takes the contract's target faction. An enemy draws uniformly over the
+faction's airframes (its livery group's list in `InstantAction.Militias`, or an explicit list in
+the faction row if one is added later); a faction with none, or no target, draws uniformly over
+the airframes whose threshold the contract's threat unlocks (`<TODO: the threat-to-threshold map,
+provisional>`). Every wave (initial, reserve, ambush, raid) draws the same way. The budget rule is
+unchanged.
+
+**Model recommendation.** medium: one draw, then the re-pins.
+
+**Verify.** Unit tests: a Black Hat target's enemies are all Hoplites, Brigands or Warhawks; a map
+nation's at threat 1 are all early unlocks; the draw is pure in the seed. Every pinned suite is
+re-run, and a seed re-pinned only where its suite's checks depend on the enemy airframes (job,
+threat and seed do not move). `-Filter career` passes.
+
+**⚠ Traps.** Do not change the draw count per enemy: draw on the same `"mission"` index the
+current draw uses, so only the airframe changes and every later draw (skill, position) keeps its
+value. The availability column stays the campaign's unlock threshold; do not rename or reinterpret
+it in `HangarEconomy`.
 ---
 
 # Wave B, the sky in flight
