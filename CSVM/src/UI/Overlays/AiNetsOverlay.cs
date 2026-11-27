@@ -50,6 +50,7 @@ public sealed partial class AiNetsOverlay : Node
     private string _summary = "";
     private ImmediateMesh? _leashMesh;
     private int _leashCount = -1;
+    private double _traceAt = double.NegativeInfinity;
 
     public AiNetsOverlay(ZrdrSet chapterZrdr, string chapter)
     {
@@ -102,6 +103,17 @@ public sealed partial class AiNetsOverlay : Node
         if (_leashMesh != null)
         {
             RedrawLeashes();
+            // Once a sim second each leash is logged, filter or no, so a run's log shows where every patrol flew.
+            double now = GameClock.Current?.Time ?? 0.0;
+            if (now >= _traceAt + 1.0)
+            {
+                _traceAt = Math.Floor(now);
+                for (int k = 0; k < _leashes.Count; k++)
+                {
+                    var (from, to) = (_leashes[k].From, _leashes[k].To);
+                    Log.Info("flight", $"ainets: t={now:0} leash {k} at ({from.X:0},{from.Y:0},{from.Z:0}) to ({to.X:0},{to.Y:0},{to.Z:0}) net {_leashes[k].NetId} {(_leashes[k].Steering ? "steering" : "holding")}");
+                }
+            }
         }
     }
 

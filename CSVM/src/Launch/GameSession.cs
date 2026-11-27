@@ -3565,14 +3565,24 @@ public partial class GameSession : Node3D
         {
             return;
         }
+        // The humans' AI teammates (a career wingman) provoke the watched AI as much as a human, so they are pinned too.
+        // The camera follows the first AI of another team.
+        var humanTeams = _rigs.Where(r => r.Controller != null).Select(r => r.Controller!.Team).ToHashSet();
         FlightController? follow = null;
+        int pinnedAllies = 0;
         foreach (var ai in AiPlanes)
         {
-            if (ai is { InPlay: true })
+            if (ai is not { InPlay: true })
             {
-                follow = ai;
-                break;
+                continue;
             }
+            if (humanTeams.Contains(ai.Team))
+            {
+                (ai.Held, ai.Inert) = (true, true);
+                pinnedAllies++;
+                continue;
+            }
+            follow ??= ai;
         }
         foreach (var rig in _rigs)
         {
@@ -3601,7 +3611,7 @@ public partial class GameSession : Node3D
                 spectator.FollowNode(follow);
             }
         }
-        Log.Info("flight", $"--debug-spectate: {_rigs.Count} human(s) pinned, inert and untargetable; {(follow != null ? $"camera following {follow.Name}" : "camera free at the spawn")} ({AiPlanes.Count} AI aircraft flying)");
+        Log.Info("flight", $"--debug-spectate: {_rigs.Count} human(s) and {pinnedAllies} AI teammate(s) pinned, inert and untargetable; {(follow != null ? $"camera following {follow.Name}" : "camera free at the spawn")} ({AiPlanes.Count} AI aircraft flying)");
     }
 
     // A co-op campaign human whose aircraft is lost while the others fly on uses the same
