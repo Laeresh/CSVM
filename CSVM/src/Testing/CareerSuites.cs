@@ -40,6 +40,9 @@ internal static class CareerSuites
     private const ulong ClientSeed = 29;
     private const ulong FarClientSeed = 38;
 
+    // A threat 3 zeppelin assault on Hawaii near the mooring, two escorts and one reserve (B12).
+    private const ulong AssaultSeed = 32;
+
     // A threat 4 C3 patrol whose first wave starts beyond the mooring's radius; the patrol seed lies within it.
     private const ulong FarSeed = 10;
 
@@ -319,6 +322,18 @@ internal static class CareerSuites
         FlySortie(ctx, WeatherSeed, FliesTheRolledWeather, OnWorld(WeatherWorld, JobType.Patrol, WeatherSeed), WeatherWorld);
     }
 
+    [Suite("career-zeppelin-assault",
+        "a --career-seed= zeppelin assault on C3 (B12, seed 32, near the mooring): IA1's multiplayer1zep is shown and flies its IAZep "
+        + "route on the enemy team, every damage pool live and every gun woken on that team, beside the gang's Pandora on the player's "
+        + "team; the captain's rounds pass on the target and stay refused on the Pandora; its broadside, re-aimed at player, engages "
+        + "once a gang plane is within its cannon_fire_range. Every cannon down meets the secondary and the sortie flies on; every "
+        + "engine dead then meets the primary, Instant Action's zeppelin_run rule, and wins it. The target is photographed for the user")]
+    internal static void CareerZeppelinAssault(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, AssaultSeed, AssaultTheZeppelin);
+    }
+
     [Suite("career-worlds",
         "the career on all eight worlds, one built world and one sortie each: CSVM/data/career_land_sites.json lists exactly each "
         + "world's ground candidates on land, harvested from its campaign and Instant Action missions, and no threat 3 strike drawn "
@@ -503,13 +518,13 @@ internal static class CareerSuites
             $"{chapter}'s strike buys no flak where the world ships no gun to copy ({career.Mission.Targets.Count(t => t.Prefab == MissionGenerator.FlakPrefab)} specced)");
     }
 
-    // A near sortie's zeppelin: the mooring's hull alone, shown at its seat, every pool and gun on it on
-    // the player's team. A client defence builds the client's beside it.
+    // A near sortie's zeppelin: the mooring's hull first, shown at its seat, every pool and gun on it on
+    // the player's team. A client defence's or an assault's hull is built beside it.
     private static void Moored(TestContext ctx, GameSession session, CareerDirector career)
     {
         string chapter = session.Spec.Chapter;
         var hulls = session.ZeppelinHulls;
-        int built = career.ClientHull != null ? 2 : 1;
+        int built = career.Hulls.Count;
         ctx.Check(career.Mission.Zeppelin is { Node: SiteCatalogue.PandoraNode } && career.GangHull != null && hulls?.LiveCount == built,
             $"{chapter}'s near {career.Contract.Job} (seed {career.Contract.Seed}) builds the mooring's Pandora alone ({career.Mission.Zeppelin?.Node} from {career.Mission.Zeppelin?.Mission}, {hulls?.LiveCount ?? 0} hull(s), {built} wanted)");
         if (career.Mission.Zeppelin is not { } mooring || hulls?.LiveCount != built || hulls.HullPositionAt(0) is not { } at)
@@ -543,12 +558,12 @@ internal static class CareerSuites
             $"{wingmen.Count} wingmen drop from the {SiteCatalogue.CargoBayNode} ({string.Join(", ", wingmen.Select(w => $"{(bay == null ? -1f : w.WorldPosition.DistanceTo(bay.GlobalPosition)):0.0} m off at {w.WorldVelocity.Y:0.0} m/s"))})");
     }
 
-    // A far sortie builds no zeppelin of the gang's (a client defence only the client's) and shows no Pandora.
+    // A far sortie builds no zeppelin of the gang's (a client defence or an assault only its own) and shows no Pandora.
     private static void NoZeppelin(TestContext ctx, GameSession session, CareerDirector career)
     {
         var hulls = session.WorldRuntime?.FindNodes(SiteCatalogue.PandoraNode) ?? Array.Empty<Node3D>();
-        bool clientsAlone = career.ClientHull == null ? session.ZeppelinHulls == null
-            : session.ZeppelinHulls is { LiveCount: 1 } held && held.NodeAt(0) == career.ClientHull.Node;
+        bool clientsAlone = career.Hulls.Count == 0 ? session.ZeppelinHulls == null
+            : session.ZeppelinHulls is { } held && held.LiveCount == career.Hulls.Count && held.NodeAt(0) == career.Hulls[0].Def.Node;
         ctx.Check(career.Mission.Zeppelin == null && career.GangHull == null && clientsAlone,
             $"the far {career.Contract.Job} (seed {career.Contract.Seed}) has no zeppelin of the gang's (runtime {(session.ZeppelinHulls == null ? "not built" : $"holding {session.ZeppelinHulls.NodeAt(0)}")})");
         ctx.Check(hulls.Count > 0 && hulls.All(h => !h.IsVisibleInTree()), $"its {hulls.Count} {SiteCatalogue.PandoraNode} node(s) are hidden");
@@ -1303,6 +1318,11 @@ internal static class CareerSuites
                 NoZeppelin(ctx, session, career);
             }
 
+            // B12: IA1 builds Instant Action's zeppelin switched off; a sortie shows it only where it builds it.
+            bool flown = career.Hulls.Any(h => h.Def.Node == SiteCatalogue.ClientFallbackNode);
+            var mp1 = session.WorldRuntime?.FindNodes(SiteCatalogue.ClientFallbackNode) ?? Array.Empty<Node3D>();
+            ctx.Check(mp1.Count > 0 && mp1.All(n => n.IsVisibleInTree() == flown),
+                $"{SiteCatalogue.ClientFallbackNode} is {(flown ? "shown" : "hidden")} on this {career.Contract.Job} ({mp1.Count} node(s), {mp1.Count(n => n.IsVisibleInTree())} shown)");
             ending(ctx, session, career, captain);
         }
         finally
@@ -1919,6 +1939,102 @@ internal static class CareerSuites
         else
         {
             ctx.Note($"the client shot: no image, the process draws nothing");
+        }
+    }
+
+    // B12: the target on the enemy team flying its net, the gang's Pandora on the player's beside it.
+    private static void AssaultTheZeppelin(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var mission = career.Mission;
+        ctx.Check(career.Assault && mission.Zeppelin != null && session.ZeppelinHulls?.NodeAt(0) == SiteCatalogue.PandoraNode,
+            $"seed {AssaultSeed} is a {mission.Job} near the mooring: the gang's {session.ZeppelinHulls?.NodeAt(0)} flies beside the target");
+        if (mission.EnemyZeppelin is not { } site || career.EnemyHull is not { } def || session.ZeppelinHulls is not { } hulls
+            || session.WorldRuntime is not { } world || hulls.BroadsideOf(def.Node) is not { } broadside)
+        {
+            ctx.Check(false, $"the assault's hull is built with its broadside ({mission.EnemyZeppelin?.Node}, record read {career.EnemyHull != null}, runtime {session.ZeppelinHulls != null})");
+            return;
+        }
+
+        int index = hulls.LiveCount - 1;
+        var host = world.FindNodes(def.Node).First();
+        ctx.Check(hulls.NodeAt(index) == SiteCatalogue.ClientFallbackNode && site.Mission == CareerDirector.HostMission && host.IsVisibleInTree(),
+            $"the target {hulls.NodeAt(index)} from {site.Mission} is hull {index} of {hulls.LiveCount}, shown (so its colliders stand) {host.IsVisibleInTree()}");
+        var parts = new List<HullPart>();
+        hulls.CollectHullParts(index, parts);
+        var pools = parts.Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
+        var guns = parts.Select(p => p.Source).OfType<TurretController>().ToList();
+        ctx.Check(pools.Count > 0 && pools.All(p => p.Team == InstantActionRuntime.EnemyTeam && p.Status == DestructibleRegistry.State.Healthy && p.Health > 0f)
+                && guns.All(g => g.Team == InstantActionRuntime.EnemyTeam && g.Activated),
+            $"its {pools.Count} damage pools are live and its {guns.Count} guns awake, all on the enemy team {InstantActionRuntime.EnemyTeam}");
+
+        // The gang's block stays on its own hull; the captain's rounds reach the target.
+        FriendlyFire(ctx, session, captain);
+        var weapons = WeaponDefs.Load(ctx.Zrdr, null).All;
+        var torpedo = weapons.First(w => w.DamagesZeppelin && w.HealthDamage is > 0f);
+        var gun = weapons.First(w => w.IsGun && !w.DamagesZeppelin && w.HealthDamage is > 0f);
+        var bags = parts.Where(p => p.Kind == HullPartKind.Gasbag).Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
+        var gate = session.Projectiles!.WorldDamageGate!;
+        ctx.Check(bags.Count > 0 && pools.All(p => gate(p.DamageNode, torpedo, captain.Team)) && pools.Except(bags).All(p => gate(p.DamageNode, gun, captain.Team)),
+            $"the captain's {torpedo.Id} passes on all {pools.Count} of the target's pools, its {gun.Id} on the {pools.Count - bags.Count} that are no gasbag");
+
+        float range = def.CannonFireRange ?? 0f;
+        bool near = career.Gang.Any(g => g.Aircraft.InPlay && g.Aircraft.WorldPosition.DistanceTo(host.GlobalPosition) <= range);
+        ctx.Check(def.Targets.SequenceEqual(new[] { "player" }) && hulls.BroadsideTargetTeam == null && broadside.CannonsEngaged == near,
+            $"its broadside aims at [{string.Join(",", def.Targets)}], engaged {broadside.CannonsEngaged} with the nearest gang plane {career.Gang.Min(g => g.Aircraft.WorldPosition.DistanceTo(host.GlobalPosition)):0} m off (range {range:0} m)");
+
+        FlyLive(session, 3f);
+        float moved = hulls.HullPositionAt(index)!.Value.DistanceTo(site.Position);
+        ctx.Check(moved > 1f && hulls.MotionFor(def.Node)?.Follower.Net.Name == site.Net,
+            $"three seconds in, the target has flown {moved:0.0} m along its {hulls.MotionFor(def.Node)?.Follower.Net.Name} route");
+
+        var plane = career.Gang.Select(g => g.Aircraft).Last();
+        plane.WarpTo(host.GlobalPosition + new Vector3(range * 0.5f, 0f, 0f), 0f, 40f);
+        StepLive(session);
+        ctx.Check(broadside.CannonsEngaged, $"{plane.Name} within {range * 0.5f:0} m engages the broadside on [{string.Join(",", def.Targets)}]");
+        PhotographTarget(ctx, session, host, plane);
+
+        foreach (var cannon in parts.Where(p => p.Kind == HullPartKind.Cannon).Select(p => p.Source).OfType<DestructibleRegistry.Instance>())
+        {
+            world.DamageAt(cannon.Anchor, cannon.MaxHealth * 10f, captain.PlayerIndex);
+        }
+
+        for (int i = 0; i < 30 && !hulls.CannonsDown(def.Node); i++)
+        {
+            StepLive(session);
+        }
+
+        StepLive(session);
+        ctx.Check(hulls.CannonsDown(def.Node) && career.Ending == null,
+            $"every cannon down meets the secondary and the sortie flies on (cannons down {hulls.CannonsDown(def.Node)}, {career.Ending})");
+        foreach (var engine in parts.Where(p => p.Kind == HullPartKind.Engine).Select(p => p.Source).OfType<DestructibleRegistry.Instance>())
+        {
+            world.DamageAt(engine.Anchor, engine.MaxHealth * 10f, captain.PlayerIndex);
+        }
+
+        for (int i = 0; i < 30 && career.Ending == null; i++)
+        {
+            StepLive(session);
+        }
+
+        ctx.Check(hulls.EnginesDead(def.Node) && !hulls.IsDead(def.Node) && career.Ending is { PrimaryMet: true, CaptainDown: false } ending && ending.Met.Count == 2,
+            $"every engine dead, the hull still up, wins the assault with both objectives met ({hulls.MotionFor(def.Node)?.AliveEngines} engine(s) live, {career.Ending})");
+    }
+
+    private static void PhotographTarget(TestContext ctx, GameSession session, Node3D hull, FlightController plane)
+    {
+        var at = hull.GlobalPosition;
+        var eye = Transform3D.Identity.Translated(at + new Vector3(600f, 160f, 450f)).LookingAt(at, Vector3.Up);
+        string dir = System.IO.Path.Combine(ctx.ScratchDir, "career-zeppelin-assault");
+        System.IO.Directory.CreateDirectory(dir);
+        if (Photograph(ctx, session, eye, 55f) is { } shot)
+        {
+            string png = System.IO.Path.Combine(dir, "target.png");
+            shot.SavePng(png);
+            ctx.Note($"the assault's {hull.Name} and {plane.Name}: {png}");
+        }
+        else
+        {
+            ctx.Note($"the target shot: no image, the process draws nothing");
         }
     }
 

@@ -483,7 +483,7 @@ offer expires.
 | Job | Sortie | Built on |
 |---|---|---|
 | **Cargo raid** | Intercept a convoy of transports and escorts; force the transports down or destroy them, and collect the dropped crates | AI nets for the convoy route, pickups for the crates |
-| **Zeppelin assault** | Bring down an armed zeppelin: cannons first, then the gas cells | the decoded zeppelin systems |
+| **Zeppelin assault** | Bring down Instant Action's `multiplayer1zep`, which every world's `IA1` authors with three cannons a side, flying its record's route on the enemy team with an escort on a ring about its start; the reserve stands in for its hangar's launches. Its broadside, re-aimed at the player, opens once a gang plane is within its `cannon_fire_range` (3,000 m), and its guns wake with it. Every cannon down is a secondary; the hull down on its gas bags (torpedoes only) or every engine dead (any gun, Instant Action's `zeppelin_run` rule) is the primary and wins it. Pays the fee band times 1.4; the hull costs 10,000 of the opposition budget | `zeppelin_run`'s target, the decoded zeppelin systems |
 | **Prize capture** | Cripple a target zeppelin or transport and board it by ladder; the prize is towed home and sold or kept | the ladder switch |
 | **Escort** | Keep a transport, a train or a friendly zeppelin alive along its route | the escort formation law, AI nets |
 | **Strike** | Destroy listed ground targets: depots, flak, bridges, a rail yard | mission targets and destructibles |

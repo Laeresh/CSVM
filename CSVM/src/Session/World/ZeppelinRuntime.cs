@@ -56,12 +56,12 @@ public sealed partial class ZeppelinRuntime : Node
     /// route at its authored coordinates.</param>
     /// <param name="transformDriven">Whether an animation motion owns a node's transform channel
     /// (<c>MotionSet.DrivesTransform</c>); null until <see cref="WireDamage"/> adopts it.</param>
-    /// <param name="teamOverride">--zep='s side. ⚠ Never stamp it on the part pools instead.</param>
+    /// <param name="teamOverride">--zep='s side, or per record <paramref name="teamOf"/>'s (a career's hulls). ⚠ Never stamp it on the part pools instead.</param>
     /// <param name="seatOverride">--zep='s seat, or per record <paramref name="seatOf"/>'s (a career's held hulls). ⚠ Never place the node instead.</param>
     public ZeppelinRuntime(IReadOnlyList<ZeppelinDef> defs, Func<string, Node3D?> resolveNode,
         IReadOnlyList<AiNet> chapterNets, Func<AiNet, Func<Vector3?>?>? trailerTarget = null,
         Func<Node3D, bool>? transformDriven = null, int? teamOverride = null,
-        Vector3? seatOverride = null, Func<ZeppelinDef, Vector3?>? seatOf = null)
+        Vector3? seatOverride = null, Func<ZeppelinDef, Vector3?>? seatOf = null, Func<ZeppelinDef, int?>? teamOf = null)
     {
         Name = "zeppelins";
         _resolveNode = resolveNode;
@@ -104,7 +104,7 @@ public sealed partial class ZeppelinRuntime : Node
             {
                 motion.ResumeAt(seat, Mathf.DegToRad(def.YawDeg), Mathf.DegToRad(def.PitchDeg));
             }
-            var zep = new LiveZeppelin(def, motion, host, teamOverride);
+            var zep = new LiveZeppelin(def, motion, host, teamOf?.Invoke(def) ?? teamOverride);
             // A start anim's SI script already owns the hull's pose at bootstrap: the follower
             // parks and the record seat is where the script ends, not where the hull starts.
             if (Driven(host))
@@ -139,8 +139,8 @@ public sealed partial class ZeppelinRuntime : Node
     /// is placed and flies once a script layer wakes it).</summary>
     public int LiveCount => _live.Count;
 
-    /// <summary>The team whose rounds damage no part of any hull here: a career's gang, on its own hull
-    /// and a client's (decision 26). Null, every other session, blocks nothing: a campaign's own rules stand.</summary>
+    /// <summary>The team whose rounds damage no part of a hull on that same team (decision 26). A career's
+    /// gang is refused on its own hull and a client's, never on an assault's target. Null blocks nothing.</summary>
     public int? FriendlyFireTeam { get; set; }
 
     /// <summary>The record's authored team as an engine team id, or null on the 42 of 58 records
@@ -198,6 +198,14 @@ public sealed partial class ZeppelinRuntime : Node
 
     /// <summary>Whether this zeppelin's kill has fired (false for an unknown node).</summary>
     public bool IsDead(string node) => Find(node)?.Dead ?? false;
+
+    /// <summary>Whether this zeppelin's last engine has died, <see cref="ZeppelinEnginesDisabled"/> (false for an unknown node).</summary>
+    public bool EnginesDead(string node) => Find(node)?.EnginesDisabled ?? false;
+
+    /// <summary>Whether every record-authored cannon of this zeppelin is destroyed; false for an unknown
+    /// node or one with no cannon pooled.</summary>
+    public bool CannonsDown(string node) =>
+        Find(node) is { CannonZones.Count: > 0 } zep && zep.CannonZones.TrueForAll(c => c.Instance.Status == DestructibleRegistry.State.Destroyed);
 
     /// <summary>The node of the zeppelin placed at <paramref name="index"/>, or null.</summary>
     public string? NodeAt(int index) => index >= 0 && index < _live.Count ? _live[index].Def.Node : null;
@@ -534,7 +542,7 @@ public sealed partial class ZeppelinRuntime : Node
 
     /// <summary>The DAMAGES_ZEPPELIN routing gate (<c>ProjectilePool.WorldDamageGate</c>): a
     /// weapon without the flag cannot damage a GASBAG zone. A round of
-    /// <see cref="FriendlyFireTeam"/> damages no part of a hull. The impact effect and sound still
+    /// <see cref="FriendlyFireTeam"/> damages no part of a hull on that team. The impact effect and sound still
     /// play, only the damage is refused.</summary>
     public bool GateWeaponDamage(Node? struck, WeaponDef weapon, int team)
     {
@@ -549,7 +557,7 @@ public sealed partial class ZeppelinRuntime : Node
         }
         foreach (var zep in _live)
         {
-            if (friendly && (inst.Anchor == zep.Host || zep.Host.IsAncestorOf(inst.Anchor)))
+            if (friendly && zep.Team == team && (inst.Anchor == zep.Host || zep.Host.IsAncestorOf(inst.Anchor)))
             {
                 if (_gateLogged < 8)
                 {

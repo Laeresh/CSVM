@@ -23,6 +23,10 @@ public enum JobType
     /// <summary>Defend a client's zeppelin, <see cref="SiteCatalogue.Client"/>, against two raider waves
     /// (phase 4 B16). The contract is lost with its hull.</summary>
     ClientDefence,
+
+    /// <summary>Bring down an enemy zeppelin, <see cref="SiteCatalogue.Assault"/>, flying its record's
+    /// route with an escort (phase 4 B12). Its cannons are a secondary, the hull or its engines the primary.</summary>
+    ZeppelinAssault,
 }
 
 /// <summary>Who offers a contract. A kind only: named employers arrive with standing.</summary>

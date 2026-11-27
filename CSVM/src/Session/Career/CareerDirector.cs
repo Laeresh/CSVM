@@ -20,6 +20,10 @@ using Godot;
 
 namespace CSVM.Session.Career;
 
+/// <summary>One zeppelin a career sortie builds: its record, its team and the seat it holds at. A null
+/// seat flies its record's net.</summary>
+public readonly record struct CareerHull(ZeppelinDef Def, int Team, Vector3? Seat);
+
 /// <summary>How a career sortie ended: the primary counted as met, every objective met, the captain
 /// down or the player quit, and the sim seconds flown. It carries the result the career applies.
 /// A quit pays for what was met before it, so a quit before the primary is a failure.</summary>
@@ -139,6 +143,9 @@ public sealed class CareerDirector
     private Node3D? _hull;
     // The session's zeppelin runtime holding the defended hull, found on a base defence and a client defence.
     private ZeppelinRuntime? _hulls;
+    // An assault's target hull node, and whether its broadside has been engaged on the flight.
+    private Node3D? _target;
+    private bool _broadsideOpen;
     // The ray down a down's land-or-water answer reads; null with no built world, where every down is lost.
     private IGroundProbe? _ground;
     private float _elapsed;
@@ -186,6 +193,36 @@ public sealed class CareerDirector
     /// its survivor threshold <see cref="ClientRequired"/>'s. Null on every other job or an unread record.</summary>
     public ZeppelinDef? ClientHull { get; private init; }
 
+    /// <summary>The record a zeppelin assault's target is built from (<see cref="MissionSpec.EnemyZeppelin"/>),
+    /// re-aimed at <c>player</c>; null on every other job or an unread record.</summary>
+    public ZeppelinDef? EnemyHull { get; private init; }
+
+    /// <summary>Every zeppelin the session builds for this sortie. The gang's comes first at its mooring
+    /// seat, a client's holds at its record, and an assault's target flies its net on the enemy team.</summary>
+    public IReadOnlyList<CareerHull> Hulls
+    {
+        get
+        {
+            var hulls = new List<CareerHull>();
+            if (GangHull != null)
+            {
+                hulls.Add(new CareerHull(GangHull, AimAssist.PlayerTeam, Mission.Zeppelin?.Position ?? GangHull.Position));
+            }
+
+            if (ClientHull != null)
+            {
+                hulls.Add(new CareerHull(ClientHull, AimAssist.PlayerTeam, ClientHull.Position));
+            }
+
+            if (EnemyHull != null)
+            {
+                hulls.Add(new CareerHull(EnemyHull, InstantActionRuntime.EnemyTeam, null));
+            }
+
+            return hulls;
+        }
+    }
+
     /// <summary>Whether the gang's zeppelin can take the captain back: a near sortie whose world
     /// armed the Pandora's hookup rows. The session sets it as the approach trigger binds. Only then
     /// does a win wait for the hookup, and a sortie ended any other way pay the ferry fee.</summary>
@@ -214,6 +251,9 @@ public sealed class CareerDirector
 
     /// <summary>Whether this sortie defends a client's hull: raiders on torpedoes, lost with that hull.</summary>
     public bool ClientDefence => Contract.Job == JobType.ClientDefence;
+
+    /// <summary>Whether this sortie assaults an enemy zeppelin: won when its hull or its engines are down.</summary>
+    public bool Assault => Contract.Job == JobType.ZeppelinAssault;
 
     /// <summary>Whether this sortie is a duel: guns only on both planes and no relaunch.</summary>
     public bool Duel => Contract.Job == JobType.Duel;
@@ -288,8 +328,8 @@ public sealed class CareerDirector
         PrefabModels.TryGetValue(chapter, out var models) && models.TryGetValue(prefab, out string? model) ? model : null;
 
     /// <summary>Whether a board on <paramref name="chapter"/> offers <paramref name="job"/>: a strike needs a
-    /// model for every target prefab, and a base defence is never offered. A patrol, a bounty, a duel
-    /// and a client defence (every world's <c>IA1</c> authors its fallback hull) fly on every world. Engine-free.</summary>
+    /// model for every target prefab, and a base defence is never offered. A patrol, a bounty, a duel,
+    /// a client defence and an assault fly on every world, whose <c>IA1</c> authors <c>multiplayer1zep</c>. Engine-free.</summary>
     public static bool CanFly(string chapter, JobType job) => job switch
     {
         JobType.Strike => MissionGenerator.TargetPrefabs.All(p => ModelFor(chapter, p) != null),
@@ -477,6 +517,7 @@ public sealed class CareerDirector
         SiteCatalogue catalogue;
         ZeppelinDef? hull = null;
         ZeppelinDef? client = null;
+        ZeppelinDef? enemy = null;
         try
         {
             var harvested = HarvestSites(world, root, chapter, missionZrdr);
@@ -493,6 +534,15 @@ public sealed class CareerDirector
             {
                 client = Zeppelins.Load(missionZrdr(world, guarded.Mission)).FirstOrDefault(d => d.Node.Equals(guarded.Node, StringComparison.OrdinalIgnoreCase));
                 Log.Info("core", $"career: the client's {guarded.Node} from {guarded.Mission} at ({guarded.Position.X:0},{guarded.Position.Y:0},{guarded.Position.Z:0}){(client == null ? ", but its record cannot be read: no hull to defend" : "")}");
+            }
+
+            if (mission?.EnemyZeppelin is { } target)
+            {
+                // IA1's record authors no targets, so its broadside would never fire on its own.
+                enemy = Zeppelins.Load(missionZrdr(world, target.Mission)).FirstOrDefault(d => d.Node.Equals(target.Node, StringComparison.OrdinalIgnoreCase)) is { } record
+                    ? record with { Targets = new[] { "player" } }
+                    : null;
+                Log.Info("core", $"career: the assault's {target.Node} from {target.Mission} at ({target.Position.X:0},{target.Position.Y:0},{target.Position.Z:0}) on net {target.Net}{(enemy == null ? ", but its record cannot be read: nothing to bring down" : "")}");
             }
         }
         catch (Exception e)
@@ -519,6 +569,7 @@ public sealed class CareerDirector
         {
             GangHull = hull,
             ClientHull = client == null ? null : client with { NumHealthyRequired = ClientRequired(client.Healthy.Count) },
+            EnemyHull = enemy,
         };
     }
 
@@ -787,6 +838,11 @@ public sealed class CareerDirector
             ArmClient(client);
         }
 
+        if (Assault && EnemyHull != null && world?.FindNodes(EnemyHull.Node).FirstOrDefault() is { } target)
+        {
+            ArmAssault(target);
+        }
+
         foreach (var plane in _gang)
         {
             Prepare(plane);
@@ -894,6 +950,12 @@ public sealed class CareerDirector
             return;
         }
 
+        if (_target != null && !_broadsideOpen && _gang.Any(g => g.Aircraft.InPlay && g.Aircraft.WorldPosition.DistanceTo(_target.GlobalPosition) <= (EnemyHull!.CannonFireRange ?? 0f)))
+        {
+            _broadsideOpen = _hulls!.SetCannonsEngaged(EnemyHull!.Node, true, "the zeppelin assault, the flight in range");
+            Post("THE ZEPPELIN OPENS ITS GUN PORTS");
+        }
+
         for (int i = 0; i < Mission.Objectives.Count; i++)
         {
             var objective = Mission.Objectives[i];
@@ -905,7 +967,8 @@ public sealed class CareerDirector
             }
         }
 
-        if (_met.Count == Mission.Objectives.Count)
+        // An assault's hull down leaves nothing to fight for, so a cannon still standing is lost with it.
+        if (_met.Count == Mission.Objectives.Count || (Assault && _met.Any(i => Mission.Objectives[i].Primary)))
         {
             // The wingmen finishing it while the captain waits on the relaunch is still a down.
             Finish(captainDown: _offer != null);
@@ -1204,6 +1267,9 @@ public sealed class CareerDirector
         ObjectiveKind.DestroyTargets => _targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab)
             && _targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).All(t => t.Destroyed),
         ObjectiveKind.DestroyAce => _enemies.Any(e => e.Flight.Ace) && _enemies.Where(e => e.Flight.Ace).All(e => _down.Contains(e.Aircraft)),
+        ObjectiveKind.DestroyCannons => EnemyHull != null && _hulls?.CannonsDown(EnemyHull.Node) == true,
+        // Instant Action's zeppelin_run rule: the engines or the hull, whichever goes first.
+        ObjectiveKind.DestroyZeppelin => EnemyHull != null && _hulls != null && (_hulls.IsDead(EnemyHull.Node) || _hulls.EnginesDead(EnemyHull.Node)),
         _ => _enemies.Where(e => e.Flight.Wave == objective.Wave).All(e => _down.Contains(e.Aircraft)),
     };
 
@@ -1436,6 +1502,22 @@ public sealed class CareerDirector
         _hulls.BroadsideTargetTeam = InstantActionRuntime.EnemyTeam;
         bool engaged = _hulls.SetCannonsEngaged(ClientHull.Node, true, "the client defence");
         Log.Info("core", $"career: client defence, the client's {ClientHull.Node}{(woken ? " woken" : "")}, {(engaged ? $"its broadside engaged on team {InstantActionRuntime.EnemyTeam}" : "no broadside")}, lost below {ClientHull.NumHealthyRequired} of {ClientHull.Healthy.Count} gas bags");
+    }
+
+    // B12: the target's guns woken with it, as Instant Action wakes its objective zeppelin's. Its
+    // broadside waits for the flight to come within the record's cannon_fire_range (Step).
+    private void ArmAssault(Node3D hull)
+    {
+        FindHulls(hull);
+        if (_hulls == null || EnemyHull == null)
+        {
+            Log.Warn("core", $"career: no zeppelin runtime holds the assault's hull, it cannot be brought down");
+            return;
+        }
+
+        _target = hull;
+        int guns = _hulls.WakeTurrets(EnemyHull.Node, "the zeppelin assault");
+        Log.Info("core", $"career: zeppelin assault on {EnemyHull.Node}, {guns} gun(s) woken, its broadside waits for the flight within {EnemyHull.CannonFireRange ?? 0f:0} m, won when its hull falls (survivors below {EnemyHull.NumHealthyRequired} of {EnemyHull.Healthy.Count} gas bags) or its {EnemyHull.Engines.Count} engines are dead");
     }
 
     // The runtime OppositionStage adds beside the world under its own name.

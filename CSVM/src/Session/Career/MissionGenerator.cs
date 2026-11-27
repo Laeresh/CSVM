@@ -52,8 +52,48 @@ public static class MissionGenerator
             JobType.Bounty => Bounty(contract, catalogue, wingmen, tunes, draw, RolledAce.Roll(contract, aces ?? AceNames.None, tunes)),
             JobType.Duel => Duel(contract, catalogue, tunes, draw, RolledAce.Roll(contract, aces ?? AceNames.None, tunes)),
             JobType.ClientDefence => ClientDefence(contract, catalogue, wingmen, tunes, draw),
+            JobType.ZeppelinAssault => Assault(contract, catalogue, wingmen, tunes, draw),
             _ => Strike(contract, catalogue, wingmen, tunes, draw),
         };
+    }
+
+    // B12: the hull flies its record's route from its record's position and costs ZeppelinHullValue.
+    // The rest buys its escort, a ring about the hull, and the reserve, which stands in for its hangar.
+    private static MissionSpec? Assault(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
+    {
+        if (catalogue.Assault is not { } hull)
+        {
+            return null;
+        }
+
+        var centre = hull.Position;
+        var (start, heading, bearing) = Approach(centre, tunes, draw);
+        int budget = contract.Threat * tunes.BudgetPerSkull;
+        var bought = BuyAir(Math.Max(0, budget - tunes.ZeppelinHullValue), contract.Threat, tunes, draw);
+        int escorts = bought.Count(b => b.Wave == EnemyWave.Initial);
+        var placed = new List<EnemyFlight>();
+        foreach (var (airframe, skill, value, wave) in bought)
+        {
+            if (wave == EnemyWave.Initial)
+            {
+                float angle = (float)(Math.Tau * placed.Count / escorts);
+                var at = centre + new Vector3(tunes.DefenderRing * MathF.Sin(angle), 0f, tunes.DefenderRing * MathF.Cos(angle));
+                at.Y = Mathf.Max(centre.Y, tunes.MinStartAltitude);
+                placed.Add(new EnemyFlight(airframe, skill, at, Mathf.RadToDeg(angle) + 90f, null, wave, value));
+            }
+            else
+            {
+                placed.Add(Reserve(airframe, skill, value, centre, bearing, tunes));
+            }
+        }
+
+        var objectives = new List<MissionObjective>
+        {
+            new(ObjectiveKind.DestroyZeppelin, true),
+            new(ObjectiveKind.DestroyCannons, false),
+        };
+        var spec = Spec(contract, centre, start, heading, wingmen, null, placed, new List<TargetPlacement>(), objectives, ReserveTrigger.TimeElapsed, budget, tunes);
+        return spec with { EnemyZeppelin = hull, Spent = spec.Spent + tunes.ZeppelinHullValue };
     }
 
     // Patrol-shaped: the ace leads the first wave on a route. Its escort is bought from the budget

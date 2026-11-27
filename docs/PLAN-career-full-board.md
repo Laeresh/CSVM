@@ -328,7 +328,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave B, the jobs in flight
 
 11. ☐ Cargo raid
-12. ☐ Zeppelin assault
+12. ☑ Zeppelin assault
 13. ☐ Prize capture and ladder boarding
 14. ☐ Escort
 15. ☑ Bounty and duel
@@ -928,7 +928,69 @@ escort on the hull, and a crate dropped where a forced-down hull is; a release-t
 the record (`OppositionStage.cs:230-233`). A zeppelin's gasbags take only torpedoes
 (`ZeppelinDamage.cs:39-43`), so "destroy the transports" needs `wep_14` aboard or the engines.
 
-## B12 ☐ Zeppelin assault
+## B12 ☑ Zeppelin assault
+
+**Landed.** `JobType` appends `ZeppelinAssault` after `ClientDefence`; `CanFly` lets it fly on every
+world (every world's `IA1` authors `multiplayer1zep`). B16's reservoir draw gives it the slot on draw
+8 at 1 in 6 (1 in 5 on a thin world), so a seed changes job only into the assault. None of the
+suites' pinned seeds changed job (patrol 212 and 10, strike 70, bounty 3, duel 9, client defence 29
+and 38). The coverage walk's offer 3 on the seed-1 board did: the board now reads client defence,
+duel, duel, zeppelin assault, zeppelin assault, and the walk flies offer 3 as an assault to its
+briefing, flight check and launch unchanged (an assault seats wingmen). Over 1,000 board days on C3
+(1,136 offers): patrol 16.1 %, strike 17.7 %, bounty 16.6 %, duel 15.4 %, client defence 18.6 %,
+zeppelin assault 15.6 %.
+- `SiteCatalogue.Assault` is the harvested `multiplayer1zep` record (`ClientFallbackNode`, `IA1`) on
+  every world: five gas bags (three required), 14 engines, three cannons a side, `cannon_fire_range`
+  3,000 m, on net `IAZep` (`ZeppelinRun` on C1B, `IAZeprun` on C5).
+- `MissionGenerator` sets `MissionSpec.EnemyZeppelin` at the record's position as the centre, takes
+  `CareerTunes.ZeppelinHullValue` off the budget (in `Spent`) and buys the escort from the rest: the
+  first wave on a ring at `DefenderRing` about the hull at its altitude (one plane at least), the
+  reserve from the far side on the patrol's timer. Objectives: `DestroyZeppelin` (primary) and
+  `DestroyCannons` (secondary). `CareerDirector.Generate` adds the gang's mooring when `NearMooring`
+  holds (near threat 3 seeds of 40: C1, C1B, C1C, C2B, C3 and C4 40, C2 and C5 0).
+- `CareerHull(Def, Team, Seat)` is B12's hull list: `CareerDirector.Hulls` names the gang's hull at
+  its mooring seat, a client's at its record (both team 1, held) and the assault's `EnemyHull` with no
+  seat on team 2. `OppositionStage.BuildZeppelins` takes the list: a seated hull holds on its one-node
+  net, an unseated one flies its record's chapter net (the held nets come first, so they win the name
+  lookup). `ZeppelinRuntime` takes a team per record (`teamOf`) beside the seat (`seatOf`).
+  `ZeppelinDef` is a record, so `TryCreate` reads the target `with { Targets = ["player"] }`.
+- The friendly-fire block (`FriendlyFireTeam`) refuses the gang's rounds only on a hull on the gang's
+  team, so the Pandora and a client's stay covered and the target takes every round.
+- `Begin` wakes the target's 14 guns (`WakeTurrets`), as Instant Action wakes its objective's. `Step`
+  engages its broadside once a gang plane is within the record's `cannon_fire_range`, meets
+  `DestroyCannons` when every cannon pool is destroyed (`ZeppelinRuntime.CannonsDown`) and
+  `DestroyZeppelin` when the hull falls (`IsDead`) or its last engine dies (`EnginesDead`), and ends
+  the sortie at the primary: a cannon still standing is lost with the hull. B13 turns engines dead
+  into a surrender.
+- `multiplayer1zep` is shown and collidable on an assault (the runtime switches its node on) and
+  hidden on every other career sortie: `IA1` builds it switched off on all eight worlds, which every
+  career flight in the suites now checks.
+- The board's offer head, the flight check's contract line, the briefing, the debrief and the
+  briefing map name the job: `CareerBriefing.Title` gives "Zeppelin assault" and `OfferHead`
+  upper-cases it ("ZEPPELIN ASSAULT", and "CLIENT DEFENCE" where it read "CLIENTDEFENCE"); the map
+  marks the hull first.
+- The gate's new `career-zeppelin-assault` (windowed for its photograph, about 3 to 9 s) flies seed 32
+  on C3 (threat 3, two escorts and one reserve, near the mooring). `CareerZeppelinAssaultTests` covers
+  the board, the fee, the pinned seeds, the template, the threat 1 escort, the briefing and each
+  world's hull.
+
+Calls made while the user was away, **provisional, user to confirm** (numbers in `CareerTunes`):
+1. The hull is `multiplayer1zep` on every world, never a campaign enemy record: it is the one hull
+   every world authors with three cannons a side and a route of its own. The campaign enemy records
+   (C2 `cargozep2`, C4 `blackhatzep`, C5 `cargozep`) are not evaluated as targets.
+2. The opposition budget values the hull at `ZeppelinHullValue` 10,000, one skull; a threat 1 assault
+   still flies one escort.
+3. Its `egen` launches nothing (the career builds no generators); the reserve stands in for it,
+   coming in from the far side on the patrol's timer rather than out of the hull's bay.
+4. The broadside opens at the record's `cannon_fire_range` (3,000 m) on the nearest human, the
+   record's `player` target; its 14 guns wake at the start.
+5. Fee: the band times `ZeppelinAssaultFeeFactor` 1.4. Odds: the same weight as every other job.
+6. The primary is met on the engines or the hull, whichever goes first, and ends the sortie; the
+   cannons pay as a secondary only if they fall first.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Bring down an armed enemy zeppelin: cannons first, then the gas cells.
 

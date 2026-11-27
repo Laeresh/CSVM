@@ -47,7 +47,7 @@ public sealed class SiteCatalogue
     public const string CargoBayNode = "cargobay";
 
     /// <summary>Instant Action's zeppelin, authored by every world's <c>IA1</c>: the client's hull where a
-    /// world has no friendly or cargo record of its own.</summary>
+    /// world has no friendly or cargo record of its own. Every zeppelin assault's target.</summary>
     public const string ClientFallbackNode = "multiplayer1zep";
 
     private SiteCatalogue(IReadOnlyList<RouteSite> routes, IReadOnlyList<GroundCandidate> candidates, IReadOnlyList<SpawnPoint> spawns, IReadOnlyList<ZeppelinSite> zeppelins)
@@ -58,6 +58,7 @@ public sealed class SiteCatalogue
         Zeppelins = zeppelins;
         Mooring = MooringOf(zeppelins, spawns);
         Client = ClientOf(zeppelins);
+        Assault = zeppelins.Where(z => z.Node.Equals(ClientFallbackNode, StringComparison.OrdinalIgnoreCase)).Cast<ZeppelinSite?>().FirstOrDefault();
     }
 
     public IReadOnlyList<RouteSite> Routes { get; }
@@ -77,6 +78,10 @@ public sealed class SiteCatalogue
     /// <c>"ally"</c>, else the first cargo hull not authored <c>"enemy"</c>, else
     /// <see cref="ClientFallbackNode"/>. Never a Pandora; null on a world with none.</summary>
     public ZeppelinSite? Client { get; }
+
+    /// <summary>The hull a zeppelin assault brings down (phase 4 B12): <see cref="ClientFallbackNode"/>,
+    /// which every world's <c>IA1</c> arms with three cannons a side. Null on a world without its record.</summary>
+    public ZeppelinSite? Assault { get; }
 
     /// <summary>
     /// The catalogue of already-read data. A net with a trailer is dropped: its points are offsets

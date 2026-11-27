@@ -100,13 +100,17 @@ public sealed class CareerSortieDraft
     }
 
     /// <summary>Where the briefing's marks go, in world X and Z: a strike's targets, every other job's
-    /// first wave. A bounty's ace leads it.</summary>
+    /// first wave. A bounty's ace leads it; an assault's zeppelin comes first.</summary>
     public static IReadOnlyList<(float X, float Z)> Marks(MissionSpec mission)
     {
         ArgumentNullException.ThrowIfNull(mission);
-        return mission.Job == JobType.Strike
-            ? mission.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).Select(t => (t.X, t.Z)).ToList()
-            : mission.Enemies.Where(e => e.Wave == EnemyWave.Initial).Select(e => (e.Position.X, e.Position.Z)).ToList();
+        if (mission.Job == JobType.Strike)
+        {
+            return mission.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).Select(t => (t.X, t.Z)).ToList();
+        }
+
+        var hull = mission.EnemyZeppelin is { } zep ? new[] { (zep.Position.X, zep.Position.Z) } : Array.Empty<(float, float)>();
+        return hull.Concat(mission.Enemies.Where(e => e.Wave == EnemyWave.Initial).Select(e => (e.Position.X, e.Position.Z))).ToList();
     }
 
     /// <summary><paramref name="map"/>'s window over its own bitmap's pixels. The briefing draws the
@@ -476,7 +480,7 @@ public sealed class CareerFlightCheckPage : CareerSortiePage
             var lines = new List<BoardLine>
             {
                 new("FLIGHT CHECK", 138f, titleY, titleWidth, 20f, BoardInk.Heading),
-                new(contract == null ? string.Empty : string.Create(CultureInfo.InvariantCulture, $"{contract.Job} contract, threat {contract.Threat} of 5"),
+                new(contract == null ? string.Empty : string.Create(CultureInfo.InvariantCulture, $"{CareerBriefing.Title(contract.Job)} contract, threat {contract.Threat} of 5"),
                     missionX, missionY, missionWidth, 15f, BoardInk.Detail),
                 new("Objectives", objTitleX, objTitleY, objTitleWidth, 19f, BoardInk.Detail, Italic: true),
                 new(objectives, objX, objY, objWidth, 16f, BoardInk.Detail, Italic: true),

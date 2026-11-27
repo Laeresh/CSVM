@@ -714,7 +714,8 @@ internal static class ZeppelinSuites
                     $"…and gasbag hp is untouched hp={bagPool.Health:0.##}");
 
                 // A career gang hull's own side (decision 26): the flagged weapon on its team's
-                // round strikes and is refused too.
+                // round strikes and is refused too. The block covers only a hull on that team.
+                zeps.SetTeam("piratezep", AimAssist.PlayerTeam);
                 zeps.FriendlyFireTeam = AimAssist.PlayerTeam;
                 gateRefusals = 0;
                 pool.Spawn(zepWeapon, muzzle, Vector3.Zero, team: AimAssist.PlayerTeam);
