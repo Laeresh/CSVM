@@ -105,6 +105,18 @@ public sealed class CareerStore
                 w.WriteEndObject();
             }
 
+            // Optional, written only while the cargo hold has a crate: the count by goods name.
+            if (state.Crates.Count > 0)
+            {
+                w.WriteStartObject("cargo");
+                foreach (var (kind, n) in state.Crates.OrderBy(c => c.Key))
+                {
+                    w.WriteNumber(kind.ToString(), n);
+                }
+
+                w.WriteEndObject();
+            }
+
             w.WriteEndObject();
             WriteZeppelin(w, state.Zeppelin);
             w.WriteString("port", state.Moored.Id);
@@ -138,6 +150,32 @@ public sealed class CareerStore
             if (state.Salvage.Count > 0)
             {
                 WriteSalvage(w, state);
+            }
+
+            // Optional, written only while a prize waits for the captain's call, so a quit keeps it.
+            if (state.FoundPlanes.Count > 0)
+            {
+                w.WriteStartArray("foundPlanes");
+                foreach (var plane in state.FoundPlanes)
+                {
+                    WritePlane(w, plane);
+                }
+
+                w.WriteEndArray();
+            }
+
+            if (state.ZeppelinPrizes.Count > 0)
+            {
+                w.WriteStartArray("zeppelinPrizes");
+                foreach (var prize in state.ZeppelinPrizes)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("node", prize.Node);
+                    w.WriteNumber("price", prize.Price);
+                    w.WriteEndObject();
+                }
+
+                w.WriteEndArray();
             }
 
             w.WriteEndObject();
@@ -282,6 +320,21 @@ public sealed class CareerStore
                 state.RestoreSalvage(salvage.GetProperty("items").EnumerateArray().Select(ReadSalvageItem).ToList(), salvage.GetProperty("picks").GetInt32());
             }
 
+            // The crates, found planes and captured zeppelins are optional: a file without them has none.
+            var found = root.TryGetProperty("foundPlanes", out var f) ? f.EnumerateArray().Select(ReadPlane).ToList() : new();
+            if (found.Any(p => p == null))
+            {
+                return null;
+            }
+
+            state.RestorePrizes(
+                hold.TryGetProperty("cargo", out var cargo)
+                    ? cargo.EnumerateObject().Select(c => KeyValuePair.Create(Enum.Parse<GoodsKind>(c.Name), c.Value.GetInt32())).ToList()
+                    : new(),
+                found!,
+                root.TryGetProperty("zeppelinPrizes", out var z)
+                    ? z.EnumerateArray().Select(p => new ZeppelinPrize(p.GetProperty("node").GetString() ?? string.Empty, p.GetProperty("price").GetInt32())).ToList()
+                    : new());
             return state;
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or ArgumentException)

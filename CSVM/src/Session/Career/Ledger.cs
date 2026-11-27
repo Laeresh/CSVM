@@ -32,6 +32,9 @@ public enum LedgerCategory
 
     /// <summary>The employer's negotiated share of a sortie's stock fired and repairs, credited at the debrief.</summary>
     Expenses,
+
+    /// <summary>A ransom paid to the gang for a captured zeppelin.</summary>
+    Ransom,
 }
 
 /// <summary>One line of the ledger: the day, its kind, and how it moved cash and debt. A

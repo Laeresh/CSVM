@@ -594,6 +594,17 @@ cargo to sell. A captured zeppelin can be sold for a fortune, ransomed back to i
 in a career, kept as a second hull. Captured pilots go into the brig and can be ransomed, recruited
 or released, each with a standing and heat consequence.
 
+Phase 4 carries the prizes in the career's state. A crate holds one of six goods (fuel, munitions,
+machine parts, liquor, medicine, valuables), each with a base price. The cargo hold stows crates
+up to its level's cap, the dearest first, and a crate that does not fit is sold at once at the
+debrief for half its base price. Crates sell at any port, and each port pays 1.3 of the base for one
+kind and 0.8 for another. A captured zeppelin is sold for $15,000 per contract skull or ransomed to
+its owner for 60 % of that. Each captured transport has a 5 % chance that its cargo is a fitted
+plane, a stock airframe in its stock fit at stock armour. It joins the hangar deck; with the deck
+full the captain sells it or sells one of the gang's planes to make room. A found plane or a
+zeppelin waiting for the captain's call is kept through a quit, and no contract is accepted until
+it is settled.
+
 ## Standing, heat and the law
 
 **Standing** is one number per power (each nation, corporation and militia), from -100 to 100. It

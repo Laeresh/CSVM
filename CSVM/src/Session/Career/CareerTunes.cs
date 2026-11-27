@@ -225,6 +225,50 @@ public sealed class CareerTunes
 
     public IReadOnlyList<int> BrigCaps { get; init; } = new[] { 2, 4, 8 };
 
+    /// <summary>One crate's base price by its goods (phase 4, decision 8). Provisional, the user to confirm.</summary>
+    public IReadOnlyDictionary<GoodsKind, int> CrateBasePrices { get; init; } = new Dictionary<GoodsKind, int>
+    {
+        [GoodsKind.Fuel] = 150,
+        [GoodsKind.Munitions] = 300,
+        [GoodsKind.MachineParts] = 400,
+        [GoodsKind.Liquor] = 500,
+        [GoodsKind.Medicine] = 600,
+        [GoodsKind.Valuables] = 1200,
+    };
+
+    /// <summary>Per port id, the goods it pays <see cref="CargoDearFactor"/> for and the goods it pays
+    /// <see cref="CargoCheapFactor"/> for; every other kind, and a port not listed, pays the base.
+    /// Provisional, the user to confirm.</summary>
+    public IReadOnlyDictionary<string, (GoodsKind Dear, GoodsKind Cheap)> CargoPortGoods { get; init; } =
+        new Dictionary<string, (GoodsKind Dear, GoodsKind Cheap)>(StringComparer.Ordinal)
+        {
+            ["kapuai"] = (GoodsKind.Fuel, GoodsKind.Liquor),
+            ["neah-bay"] = (GoodsKind.Medicine, GoodsKind.Munitions),
+            ["la-push"] = (GoodsKind.Munitions, GoodsKind.Medicine),
+            ["astoria"] = (GoodsKind.MachineParts, GoodsKind.Fuel),
+            ["hollywood"] = (GoodsKind.Liquor, GoodsKind.MachineParts),
+            ["catalina"] = (GoodsKind.Valuables, GoodsKind.Medicine),
+            ["sky-haven"] = (GoodsKind.Fuel, GoodsKind.Valuables),
+            ["manhattan"] = (GoodsKind.MachineParts, GoodsKind.Liquor),
+        };
+
+    public double CargoDearFactor { get; init; } = 1.3;
+
+    public double CargoCheapFactor { get; init; } = 0.8;
+
+    /// <summary>The share of a crate's base price it fetches sold at once at the debrief, the hold
+    /// full. Provisional, the user to confirm.</summary>
+    public double CrateAtOnceShare { get; init; } = 0.5;
+
+    /// <summary>A captured zeppelin's price per contract skull, and the share of it its ransom pays.
+    /// Provisional, the user to confirm.</summary>
+    public int ZeppelinPrizePerThreat { get; init; } = 15000;
+
+    public double ZeppelinRansomShare { get; init; } = 0.6;
+
+    /// <summary>The chance a captured transport's cargo is a fitted plane (decision 3).</summary>
+    public double FittedPlaneChance { get; init; } = 0.05;
+
     /// <summary>A rolled ace's four skills, each drawn in this band (phase 4, decision 9), the chance
     /// it holds a trait, and that trait. Provisional, the user to confirm.</summary>
     public (int Min, int Max) AceSkill { get; init; } = (7, 9);

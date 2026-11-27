@@ -314,7 +314,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 1. ☑ Radio room, Cargo hold and Brig modules, and the radio operator
 2. ☑ Negotiation: points, Fee, Salvage picks, Expenses
 3. ☑ Modifiers and bonus objectives on the contract, and what the radio reveals
-4. ☐ Cargo, prizes and the fitted-plane find
+4. ☑ Cargo, prizes and the fitted-plane find
 5. ☐ The Brig and ransom
 6. ☑ Rolled aces
 
@@ -654,7 +654,82 @@ weather.
 modifiers on the `"mission"` stream would shift every generator draw after it; use a stream of its
 own.
 
-## A4 ☐ Cargo, prizes and the fitted-plane find
+## A4 ☑ Cargo, prizes and the fitted-plane find
+
+**Landed.** New `Cargo.cs` holds the vocabulary and prices: `GoodsKind` (six goods), `PrizeKind`
+(transport, zeppelin), `ZeppelinPrize` (node, price, `Ransom`), `PrizeOutcome` and the static
+`Cargo` (`BasePrice`, `PortFactor`, `PortPrice`, `AtOncePrice`, `FoundAirframe`). The capture
+reaches the career on two new `SortieResult` fields, empty on every sortie flown today:
+- `Crates`, a `GoodsKind` to count map, whether collected (B11) or carried by a prize (B13);
+- `Prizes`, a `CapturedPrize(Kind, Node, Captives)` per prize boarded, in boarding order.
+
+`CompleteSortie(result, stockFit)` runs `TakePrizes` after the salvage, met primary or not:
+- crates go into the cargo hold (`CareerState.Crates`, `CrateCount`) dearest first up to
+  `CargoHoldCap`; the rest sell at once at `AtOncePrice` under `LedgerCategory.Sale`;
+- a zeppelin prize joins `ZeppelinPrizes` at `ZeppelinPrizePerThreat` times the contract's skulls;
+  `SettleZeppelinPrize(index, ransom)` sells it (`Sale`) or takes `Ransom` (new
+  `LedgerCategory.Ransom`);
+- each transport prize rolls `FoundAirframe` on the `plane-find` stream keyed by the day and the
+  prize's index (draw 0 the chance, draw 1 the airframe by the generator's availability
+  weighting). The find is a `Starter` build of the airframe's stock fit at stock armour and no
+  wear, named by `FreeName`. It joins the planes, or with the hangar deck full waits in
+  `FoundPlanes`;
+- the captives are not consumed: A5 reads `result.Prizes[i].Captives`.
+
+The fit comes from the optional `stockFit` lookup (airframe to `LoadoutDef`), since the state is
+engine-free; without one the plane joins gunless. The full-deck choice is `SellFoundPlane(found)`
+(its sale as `SellPlane`'s, engine and guns into the hold) or `KeepFoundPlane(found, sell)`, which
+first sells gang plane `sell` (allowed when the found plane alone could then fly) and is refused
+while the deck would stay full. `SellPlane` and both share one private sale. While
+`PrizePending` (a found plane or a zeppelin waits) `Accept` is refused; travel, trade and the
+hangar stay open, so the player can sell or buy room. `SellCargo(kind, count)` sells crates at
+`CargoPrice`, the moored port's price raised by the quartermaster as every other sale is.
+`CareerStore` writes the hold's optional `cargo` and the optional `foundPlanes` and
+`zeppelinPrizes` only while set; an older save loads with an empty cargo hold and no prize, and no
+version bump.
+
+Calls made while the user was away, **provisional, user to confirm**, each a `CareerTunes` value:
+1. Goods and base prices per crate (`CrateBasePrices`): Fuel $150, Munitions $300, Machine parts
+   $400, Liquor $500, Medicine $600, Valuables $1,200.
+2. Port prices (`CargoPortGoods`, `CargoDearFactor` 1.3, `CargoCheapFactor` 0.8): each port pays
+   1.3 of the base for one kind and 0.8 for another, 1.0 for the rest.
+
+   | Port | Pays 1.3 | Pays 0.8 |
+   |---|---|---|
+   | Kapuai Islands | Fuel (islands import it) | Liquor (island rum) |
+   | Neah Bay | Medicine | Munitions |
+   | La Push | Munitions | Medicine |
+   | Astoria | Machine parts (the cannery and mills) | Fuel |
+   | Hollywood | Liquor (the studios' parties) | Machine parts |
+   | Catalina | Valuables (the casino) | Medicine |
+   | Sky Haven | Fuel (far from a refinery) | Valuables (a pirate haven fences cheap) |
+   | Manhattan | Machine parts (the factories) | Liquor |
+3. A crate the full hold refuses sells at once at the debrief for half its base
+   (`CrateAtOnceShare` 0.5): the gang is not at a port then, so no port price applies.
+4. A captured zeppelin sells for $15,000 per contract skull (`ZeppelinPrizePerThreat`) or is
+   ransomed for 60 % of that (`ZeppelinRansomShare`), with no other consequence until phase 5's
+   standing. The price is fixed at the capture and saved, so a later tune does not move it.
+5. The found plane is a stock airframe drawn by the generator's enemy weighting, in its stock fit
+   at stock armour (`FittedPlaneChance` 0.05, decision 3).
+6. A "captured transport" is any prize of kind transport; both kinds carry crates, only a transport
+   rolls the find, only a zeppelin is sold or ransomed. B11 and B13 decide which world node is
+   which kind.
+7. The capture is the gang's whether or not the primary was met: it was boarded, unlike salvage,
+   which needs the employer's ground.
+8. A waiting prize blocks accepting a contract, nothing else.
+
+What the later items call: B11 and B13 fill `SortieResult.Crates` and `Prizes`, and the launch's
+caller passes `stockFit` (`CareerFeature.CompleteSortie` has `_stock()`:
+`a => _stock()?.ForModel(StockAirframes.Node(a))`; not wired here, since `CareerFeature.cs` is
+C22's). A5 reads `Prizes[i].Captives` in `CompleteSortie` and may reuse `LedgerCategory.Ransom`.
+C22 shows `SortieOutcome.Prizes` (stowed, sold at once, found), the waiting `FoundPlanes` with
+`FoundPlaneSalePrice`, `PlaneSalePrice`, `SellFoundPlane` and `KeepFoundPlane`, the waiting
+`ZeppelinPrizes` with `Price`, `Ransom(tunes)` and `SettleZeppelinPrize`, and the port's cargo page
+with `Crates`, `CargoPrice` and `SellCargo`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Cargo crates go into the Cargo hold up to its cap and sell at ports, some ports paying
 more for some goods. A captured transport yields its cargo, and with a 5 % chance a fitted plane:

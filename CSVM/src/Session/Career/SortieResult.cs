@@ -104,13 +104,23 @@ public sealed class SortieResult
     /// than on the zeppelin's hook. The one field set at the sortie's end rather than when the result
     /// is fixed, since the hookup comes after MISSION COMPLETED.</summary>
     public bool Ferried { get; set; }
+
+    /// <summary>The crates taken, by goods, whether collected or carried by a captured prize.</summary>
+    public Dictionary<GoodsKind, int> Crates { get; init; } = new();
+
+    /// <summary>Every prize captured, in the order boarded.</summary>
+    public List<CapturedPrize> Prizes { get; init; } = new();
 }
+
+/// <summary>One captured prize: a transport or a zeppelin by its world node, and the pilots taken
+/// prisoner aboard it. Its crates are in <see cref="SortieResult.Crates"/>.</summary>
+public sealed record CapturedPrize(PrizeKind Kind, string Node, int Captives = 0);
 
 /// <summary>What the career did with a sortie result, for the debrief to show. It holds the fee
 /// and bonus paid, the stock drawn from the hold and the wrecks. Each crashed flier's injury roll
-/// is there too, one per flier, and the ferry fee charged.</summary>
+/// is there too, one per flier, the ferry fee charged and the capture's crates and planes.</summary>
 public sealed record SortieOutcome(int Fee, int Bonus, int RoundsUsed, int RocketsUsed, IReadOnlyList<int> Wrecked,
-    IReadOnlyList<CrewInjury> Injuries, int Ferry = 0)
+    IReadOnlyList<CrewInjury> Injuries, int Ferry = 0, PrizeOutcome? Prizes = null)
 {
     public int Paid => Fee + Bonus;
 }

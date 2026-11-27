@@ -180,7 +180,7 @@ public sealed class CareerFeature : IMenuFeature
             return null;
         }
 
-        var outcome = state.CompleteSortie(result);
+        var outcome = state.CompleteSortie(result, a => _stock()?.ForModel(StockAirframes.Node(a)));
         Save();
         return outcome;
     }
