@@ -1540,7 +1540,8 @@ public partial class GameSession : Node3D
         GameZ? Generated(int seed)
         {
             var tiles = SeamTiles.LoadDesert();
-            return GeneratedWorld.Apply(chapter.FreshGamez?.Invoke(), seed, tiles, GeneratedSites.PinsFor(CareerDirector.ContractFor(_spec)?.Contract, tiles));
+            bool coast = _spec.GeneratedCoast;
+            return GeneratedWorld.Apply(chapter.FreshGamez?.Invoke(), seed, tiles, GeneratedSites.PinsFor(CareerDirector.ContractFor(_spec)?.Contract, tiles, coast), coast);
         }
 
         // ⚠ Do not defer this to the flight audio below: the animation bootstrap builds the world's

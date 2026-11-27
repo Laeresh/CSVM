@@ -18,8 +18,16 @@ each 64 m quad (0 sand, 1 scrub, 2 rock) is read off them by the rules the proto
 A multi-cell tile lists its footprint as "cells", (x, z) cells from its bounding box's low corner.
 Its heights and ground cover the whole box, and "edges" holds one seam per outer unit edge
 (outer_edges), each pinned like a one-cell tile's. The flat base a strike pins is the one written.
+
+A corner may also be sea (S), at y = 0. A coast seam names its shore's position like a cliff's:
+basin to sea crosses at 5 or 6 tenths from the basin (BEACH_AT), mesa to sea at 5 (SEA_CLIFF_AT).
+Its profile is the land under the coast (seam_profile), which coast() then cuts down to the sea:
+a coastal plain stepping down to a beach below the basin, a cliff below a mesa, on to a sea floor
+SEA_DEPTH below y = 0. A quad wholly under the sea is water (ground 3); the game draws the sea over
+every quad that dips below y = 0. The coast tiles come after the base, so the older tiles keep their seeds.
 """
 
+import itertools
 import json
 import os
 import sys
@@ -81,13 +89,14 @@ CORNERS = [(1, 0), (1, 1), (0, 1), (0, 0)]
 # (INTERIOR); their cliffs wander off the corner line, so neither reads as the grid. One-corner
 # tiles are rare: four of them round a lone mesa corner drew a blob on each lattice point, and
 # at 0.8 the solver left about ten per 16 x 16 map (0.2 leaves three, at the same mesa share).
-WEIGHT_BY_MESA = {0: 3.0, 1: 0.2, 2: 0.6, 3: 0.8, 4: 1.0}
+# Three-corner tiles are rare for the same reason: four round a lone basin corner sink a pit into a plateau.
+WEIGHT_BY_MESA = {0: 3.0, 1: 0.2, 2: 0.9, 3: 0.1, 4: 2.0}
 WASH_WEIGHT = 0.5
 
 # Basin tiles with a feature inside, kept off the edges: (kind, variants, weight per variant).
 INTERIOR = [("mesa", 2, 1.0), ("butte", 2, 1.0), ("twin", 2, 0.8), ("ridge", 2, 0.8), ("dunes", 2, 0.8)]
-# The same for all-mesa tiles. Their weights and the plain tile's sum to WEIGHT_BY_MESA[4], so a
-# plateau takes the share of the map one all-mesa tile would, while its cells differ.
+# The same for all-mesa tiles, as shares of WEIGHT_BY_MESA[4] with the plain tile's, so a plateau
+# takes the share of the map one all-mesa tile would, while its cells differ.
 MESA_INTERIOR = [("canyon", 2, 0.18), ("sink", 1, 0.14), ("buttes", 2, 0.1), ("caprock", 2, 0.1)]
 MESA_PLAIN = 0.1
 
@@ -102,6 +111,23 @@ BASE_SEAM = "LL"
 BASE_EDGES = 8
 BASE_PAD = 650.0
 BASE_EASE = 220.0
+
+# Shore positions, tenths from the land corner. A beach needs room: its profile stays at the basin
+# for BAND_OUT from the corner and must reach the sea by the shore, which nearer than 5 makes it rock.
+BEACH_AT = (5, 6)
+SEA_CLIFF_AT = (5,)
+# The sea mask (0 land, 1 sea, 0.5 the shore) where the land starts down: a beach about 350 m
+# wide, a sea cliff about 140 m. The beach's top stays below the mask's value BAND_OUT from the corner.
+BEACH_TOP = 0.16
+SEA_CLIFF_TOP = 0.36
+# Inside a coast tile, metres from the sea over which the land rises to its height. TUNE.
+BEACH_METRES = 380.0
+SEA_CLIFF_METRES = 140.0
+# How far in from an edge the cut hands over from the mask to the distance, as the warps fade in.
+COAST_BAND = 300.0
+# The sea floor, metres below y = 0. The land runs down through sea level at a slant rather than
+# meeting it flat, so the water's edge is where the slope crosses y = 0, not a 64 m quad's edge.
+SEA_DEPTH = 8.0
 
 
 def smoothstep(lo, hi, x):
@@ -153,9 +179,13 @@ def parse(label):
 
 def seam_names(a, b):
     """Every seam an edge from corner a to corner b may carry."""
+    if a != b and "S" in (a, b):
+        land = b if a == "S" else a
+        names = [f"{land}S{d}" for d in (BEACH_AT if land == "L" else SEA_CLIFF_AT)]
+        return names if a == land else [reverse(n) for n in names]
     if a != b:
         return [f"{a}{b}{d}" for d in CLIFF_AT]
-    return ["LL"] + [f"LLw{d}" for d in WASH_AT] if a == "L" else ["HH"]
+    return {"L": ["LL"] + [f"LLw{d}" for d in WASH_AT], "H": ["HH"], "S": ["SS"]}[a]
 
 
 def bend(t, p):
@@ -172,6 +202,10 @@ def seam_profile(label, s):
     if rev < label:
         return seam_profile(rev, 1 - s)
     a, b, arroyo, p = parse(label)
+    if "S" in (a, b):
+        # The land under a coast, its land corner's height all along; coast() cuts it to the sea.
+        land = b if a == "S" else a
+        return np.full_like(s, BASIN + (MESA_RISE if land == "H" else 0.0)), np.zeros_like(s)
     lo = BASIN + (MESA_RISE if a == "H" else 0.0)
     hi = BASIN + (MESA_RISE if b == "H" else 0.0)
     h = lo + (hi - lo) * smoothstep(MESA_LOW, MESA_HIGH, bend(s, p))
@@ -400,19 +434,20 @@ def build(edges, seed, kind=None):
     # faded: that drew a square frame 300 m in from every edge.
     inner = smoothstep(BAND_IN, 300, edge_metres)
 
-    hc = {c: 1.0 if corners[k] == "H" else 0.0 for k, c in enumerate(CORNERS)}
+    hc = {c: mesa_share(corners, k) for k, c in enumerate(CORNERS)}
     # Each edge's cliff crosses at its seam's position: u and v are bent so the corner mask passes
     # 0.5 there, the bend sliding between opposite edges' positions.
-    p = [s[3] if s[0] != s[1] else 0.5 for s in seams]
+    p = [s[3] if {s[0], s[1]} == {"L", "H"} else 0.5 for s in seams]
     bu = bend(u, p[3] + (1 - p[1] - p[3]) * v)
     bv = bend(v, 1 - p[2] + (p[0] - 1 + p[2]) * u)
     # The corner mask is read at warped positions, so the cliff wanders up to about 250 m off the
     # line the corners alone draw, without raising islands in an all-basin tile.
-    wu = np.clip(bu + 1.2 * (fbm(rng, x, z, 450, 3) - 0.5) * inner, 0, 1)
-    wv = np.clip(bv + 1.2 * (fbm(rng, x, z, 450, 3) - 0.5) * inner, 0, 1)
-    mask = (hc[(0, 0)] * (1 - wu) * (1 - wv) + hc[(1, 0)] * wu * (1 - wv)
-            + hc[(1, 1)] * wu * wv + hc[(0, 1)] * (1 - wu) * wv)
-    mask = mask + 0.3 * (fbm(rng, x, z, 200, 2) - 0.5) * inner * 4 * mask * (1 - mask)
+    nu = 1.2 * (fbm(rng, x, z, 450, 3) - 0.5) * inner
+    nv = 1.2 * (fbm(rng, x, z, 450, 3) - 0.5) * inner
+    wu, wv = np.clip(bu + nu, 0, 1), np.clip(bv + nv, 0, 1)
+    mask = corner_mask(hc, wu, wv)
+    rag = 0.3 * (fbm(rng, x, z, 200, 2) - 0.5) * inner * 4
+    mask = mask + rag * mask * (1 - mask)
     mesa = smoothstep(MESA_LOW, MESA_HIGH, mask)
     h = BASIN + mesa * MESA_RISE
     if kind:
@@ -449,7 +484,67 @@ def build(edges, seed, kind=None):
     h, wash = pin_edges(h, wash, outer, x, z)
     r = relief(rng, outer, x, z)
     h, wash = pin_edges(erode(h + r) - r, wash, outer, x, z)
-    return edges, h + r, wash
+    h = h + r
+    if "S" in corners:
+        h = coast(h, seams, corners, x, z, nu, nv, rag)
+    return edges, h, wash
+
+
+def mesa_share(corners, k):
+    """Corner k's value in the corner mask: 1 for a mesa. A sea corner takes its land neighbours'
+    mean, so a mesa runs out to its cliff coast and a basin to its beach."""
+    if corners[k] != "S":
+        return 1.0 if corners[k] == "H" else 0.0
+    land = [corners[j] == "H" for j in ((k - 1) % 4, (k + 1) % 4) if corners[j] != "S"]
+    return sum(land) / len(land) if land else 0.0
+
+
+def corner_mask(values, wu, wv):
+    """The corners' values, bilinear at warped tile positions wu, wv."""
+    return (values[(0, 0)] * (1 - wu) * (1 - wv) + values[(1, 0)] * wu * (1 - wv)
+            + values[(1, 1)] * wu * wv + values[(0, 1)] * (1 - wu) * wv)
+
+
+def coast(h, seams, corners, x, z, nu, nv, rag):
+    """Land heights h cut down to the sea. The sea mask is the sea corners' share, bent to pass its
+    shore (0.5) at each coast seam's position and warped as the corner mask is. Land at mesa height
+    drops in a cliff; at the basin it steps down to a beach. Near an edge the cut follows the mask,
+    unwarped there, so it depends on the seam alone; inside, the distance to the sea, since the
+    warp packed the mask's beach band as steep as rock."""
+    u, v = x / CELL, z / CELL
+    p = [s[3] if (s[0] == "S") != (s[1] == "S") else 0.5 for s in seams]
+    bu = bend(u, p[3] + (1 - p[1] - p[3]) * v)
+    bv = bend(v, 1 - p[2] + (p[0] - 1 + p[2]) * u)
+    sea = corner_mask({c: float(corners[k] == "S") for k, c in enumerate(CORNERS)},
+                      np.clip(bu + nu, 0, 1), np.clip(bv + nv, 0, 1))
+    sea = sea + rag * sea * (1 - sea)
+    cliff = smoothstep(BASIN + 40, BASIN + MESA_RISE - 40, h)
+    by_mask = (1 - cliff) * smoothstep(0.5, BEACH_TOP, sea) + cliff * smoothstep(0.5, SEA_CLIFF_TOP, sea)
+    # The warps can raise a pond of sea inland, a pit to sea level; only sea joined to a sea corner counts.
+    wet = joined(sea >= 0.5, [(N * (c[1]), N * c[0]) for k, c in enumerate(CORNERS) if corners[k] == "S"])
+    by_mask = np.where((sea >= 0.5) & ~wet, 1.0, by_mask)
+    if wet.any():
+        # Metres to the nearest sea sample, less half a sample for the shore between.
+        d = np.hypot(x[..., None] - x[wet], z[..., None] - z[wet]).min(-1) - SPACING / 2
+    else:
+        d = np.full_like(x, np.inf)
+    by_distance = (1 - cliff) * smoothstep(0, BEACH_METRES, d) + cliff * smoothstep(0, SEA_CLIFF_METRES, d)
+    edge = np.maximum.reduce([1 - smoothstep(BAND_IN, COAST_BAND, edge_frame(k, u, v)[1]) for k in range(4)])
+    return (h + SEA_DEPTH) * (by_mask * edge + by_distance * (1 - edge)) - SEA_DEPTH
+
+
+def joined(mask, starts):
+    """The part of a boolean sample grid joined to the (row, column) starts through 4-neighbours."""
+    out = np.zeros_like(mask)
+    todo = [s for s in starts if mask[s]]
+    while todo:
+        j, i = todo.pop()
+        if out[j, i]:
+            continue
+        out[j, i] = True
+        todo += [(b, a) for b, a in ((j - 1, i), (j + 1, i), (j, i - 1), (j, i + 1))
+                 if 0 <= b < mask.shape[0] and 0 <= a < mask.shape[1] and mask[b, a] and not out[b, a]]
+    return out
 
 
 def build_base(seed):
@@ -476,7 +571,8 @@ def ground(h, wash):
             slope = (q.max() - q.min()) / (2 * SPACING)
             mean = q.mean()
             w = wash[2 * b:2 * b + 3:2, 2 * a:2 * a + 3:2].mean()
-            out.append("2" if slope > CLIFF_SLOPE else "1" if mean > BASIN + MESA_TOP_RISE or w > WASH_SCRUB else "0")
+            out.append("3" if q.max() < 0 else "2" if slope > CLIFF_SLOPE
+                       else "1" if mean > BASIN + MESA_TOP_RISE or w > WASH_SCRUB else "0")
     return "".join(out)
 
 
@@ -498,6 +594,39 @@ def canonical_patterns():
     return out
 
 
+def coast_patterns():
+    """canonical_patterns over corners that may be sea, those with a sea corner."""
+    seen, out = set(), []
+    for corners in itertools.product("LHS", repeat=4):
+        if "S" not in corners:
+            continue
+        choices = [seam_names(corners[k], corners[(k + 1) % 4]) for k in range(4)]
+        for edges in itertools.product(*choices):
+            key = rotation_key(edges)
+            if key not in seen:
+                seen.add(key)
+                out.append(list(edges))
+    return out
+
+
+def coast_jobs():
+    """The coast tiles and their weights, shared among their shore and crossing positions."""
+    patterns = coast_patterns()
+    coarse = lambda edges: rotation_key([e.rstrip("0123456789") for e in edges])
+    shares = {}
+    for edges in patterns:
+        shares[coarse(edges)] = shares.get(coarse(edges), 0) + 1
+    jobs = []
+    for edges in patterns:
+        # The game lays the sea corners, so a weight only sets a coast's land corners: by WEIGHT_BY_MESA,
+        # all-mesa land as a plateau, so a lone basin or mesa corner on a coast is as rare as inland.
+        land, mesas = sum(e[0] != "S" for e in edges), sum(e[0] == "H" for e in edges)
+        weight = WEIGHT_BY_MESA[4 if mesas == land else mesas]
+        weight *= WASH_WEIGHT if any("w" in e for e in edges) else 1.0
+        jobs.append((edges, weight / shares[coarse(edges)]))
+    return jobs
+
+
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     patterns = canonical_patterns()
@@ -511,9 +640,9 @@ def main():
     for edges in patterns:
         mesas = sum(e[0] == "H" for e in edges)
         if mesas == 4:
-            jobs.append((edges, None, MESA_PLAIN))
+            jobs.append((edges, None, MESA_PLAIN * WEIGHT_BY_MESA[4]))
             for kind, variants, each in MESA_INTERIOR:
-                jobs += [(edges, f"{kind}{v + 1}", each) for v in range(variants)]
+                jobs += [(edges, f"{kind}{v + 1}", each * WEIGHT_BY_MESA[4]) for v in range(variants)]
             continue
         washed = any("w" in e for e in edges)
         weight = WEIGHT_BY_MESA[mesas] * (WASH_WEIGHT if washed else 1.0) / shares[coarse(edges)]
@@ -541,6 +670,15 @@ def main():
         "heights": [round(float(y), 1) for y in h.ravel()],
         "ground": ground(h, wash),
     })
+    for seed, (edges, weight) in enumerate(coast_jobs(), start=101 + len(jobs)):
+        edges, h, wash = build(edges, seed)
+        tiles.append({
+            "name": "-".join(edges),
+            "edges": edges,
+            "weight": round(weight, 5),
+            "heights": [round(float(y), 1) for y in h.ravel()],
+            "ground": ground(h, wash),
+        })
     out = {
         "_about": "Basic 1 km desert tiles, written by desert_tiles.py; do not edit by hand.",
         "biome": "desert",

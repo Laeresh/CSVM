@@ -12,14 +12,67 @@ namespace CSVM.Tests;
 [Trait("Tier", "Quick")]
 public class GeneratedWorldTests
 {
-    /// <summary>The stage spec reads a desert with or without a seed, and nothing else.</summary>
+    /// <summary>The stage spec reads a desert, landlocked or with a coast, with or without a seed, and nothing else.</summary>
     [Fact]
     public void TheSpecNamesTheDesertAndItsSeed()
     {
-        Assert.Equal(42, GeneratedWorld.ParseSeed("desert,42"));
-        Assert.Equal(1, GeneratedWorld.ParseSeed("Desert"));
-        Assert.Null(GeneratedWorld.ParseSeed("plains,3"));
-        Assert.Null(GeneratedWorld.ParseSeed("desert,x"));
+        Assert.Equal((42, false), GeneratedWorld.Parse("desert,42"));
+        Assert.Equal((1, false), GeneratedWorld.Parse("Desert"));
+        Assert.Equal((7, true), GeneratedWorld.Parse("desert-coast,7"));
+        Assert.Equal((1, true), GeneratedWorld.Parse("Desert-Coast"));
+        Assert.Null(GeneratedWorld.Parse("plains,3"));
+        Assert.Null(GeneratedWorld.Parse("desert,x"));
+    }
+
+    /// <summary>A coastal world's sea polygons are C2's sea material, flat at y = 0, at the repeat and tint C2's own
+    /// sea polygons draw. The -z strip is all sea, and the land past the coast cells has none.</summary>
+    [Fact]
+    public void ACoastalWorldDrawsItsSeaAsTheChaptersSea()
+    {
+        var gz = HandBuiltWorld(out var world, out _, out int marker);
+        gz.Materials.Add(new GameZMaterial { TextureName = "water1.tif" });
+        int water = gz.Materials.Count - 1;
+        var sea = new GameZMesh();
+        sea.Vertices.Add(new Vector3(0f, 0f, 0f));
+        sea.Vertices.Add(new Vector3(300f, 0f, 400f));
+        var tint = new Color(0.5f, 0.6f, 0.7f);
+        var poly = new GameZPolygon { MaterialIndex = water, UvCoords = new List<Vector2> { Vector2.Zero, new(1f, 0f) }, VertexColors = new List<Color> { tint, tint } };
+        poly.VertexIndices.AddRange(new[] { 0, 1 });
+        sea.Polygons.Add(poly);
+        gz.Meshes.Add(sea);
+
+        GeneratedWorld.Apply(gz, 2, TileSolverTests.Desert, null, coast: true);
+        var grid = gz.Generated!;
+        Assert.True(grid.WaterQuads > 0);
+        int quads = 0;
+        foreach (var idx in world.PartitionNodes!.Where(i => i != marker))
+        {
+            var mesh = gz.Meshes[gz.Nodes[idx].MeshIndex];
+            foreach (var p in mesh.Polygons.Where(p => p.MaterialIndex == water))
+            {
+                quads++;
+                Assert.Null(p.OverlayPasses);
+                var (a, b) = (mesh.Vertices[p.VertexIndices[0]], mesh.Vertices[p.VertexIndices[1]]);
+                Assert.All(p.VertexIndices, v => Assert.Equal(0f, mesh.Vertices[v].Y));
+                Assert.Equal(500f, a.DistanceTo(b) / (p.UvCoords![1] - p.UvCoords[0]).Length(), 0.01);
+                Assert.All(p.VertexColors!, c => Assert.Equal(tint, c));
+            }
+        }
+        // Every sea quad, and the shore quads dipping under the sea.
+        Assert.True(quads > grid.WaterQuads, $"{quads} sea polygons for {grid.WaterQuads} sea quads");
+
+        float z0 = GeneratedWorld.Centre.Y - grid.HalfExtent, open = GeneratedWorld.BorderCells * GeneratedWorld.ChunkMetres;
+        float land = (GeneratedWorld.BorderCells + GeneratedWorld.CoastCells) * GeneratedWorld.ChunkMetres;
+        for (float x = GeneratedWorld.Centre.X - grid.HalfExtent + 32f; x < GeneratedWorld.Centre.X + grid.HalfExtent; x += 64f)
+        {
+            for (float z = z0 + 32f; z < z0 + (2f * grid.HalfExtent); z += 64f)
+            {
+                if (z < z0 + open)
+                    Assert.True(grid.WaterAt(x, z) && grid.HeightAt(x, z) < 0f, $"no open sea at ({x}, {z})");
+                else if (z > z0 + land)
+                    Assert.False(grid.WaterAt(x, z), $"sea past the coast at ({x}, {z})");
+            }
+        }
     }
 
     /// <summary>The old tile leaves the grid and the marker moves into the chunk under it. Every

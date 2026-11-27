@@ -205,10 +205,68 @@ public class TileSolverTests
         Assert.Equal(Desert.Tiles.Count - 1, basic.Tiles.Count);
         for (int seed = 1; seed <= 3; seed++)
         {
+            // By name: the coast tiles after the base move down one index in the set without it.
             var placed = TileSolver.Solve(Desert, 16, seed, 2).Cells;
-            Assert.Equal(TileSolver.Solve(basic, 16, seed, 2).Cells, placed);
+            Assert.Equal(TileSolver.Solve(basic, 16, seed, 2).Cells.Select(p => (basic.Tiles[p.Tile].Name, p.Rotation)),
+                placed.Select(p => (Desert.Tiles[p.Tile].Name, p.Rotation)));
             Assert.DoesNotContain(placed, p => p.Tile == BaseTile());
         }
+    }
+
+    /// <summary>A world without sea bars every coast tile, so it lays the grid the set without coasts lays. The
+    /// coast tiles come last, and the older tiles keep their indices.</summary>
+    [Fact]
+    public void AWorldWithoutSeaIsTheGridItWas()
+    {
+        var root = JsonNode.Parse(File.ReadAllText(DesertPath))!;
+        var tiles = root["tiles"]!.AsArray();
+        foreach (var t in tiles.Where(t => t!["edges"]!.AsArray().Any(e => e!.GetValue<string>().Contains('S'))).ToList())
+        {
+            tiles.Remove(t);
+        }
+        var landlocked = SeamTiles.Parse(root.ToJsonString());
+        Assert.True(Desert.Tiles.Count > landlocked.Tiles.Count + 100);
+        for (int seed = 1; seed <= 3; seed++)
+        {
+            var placed = TileSolver.Solve(Desert, 16, seed, 2, null, GeneratedWorld.SeaAllowed(Desert, seed, false)).Cells;
+            Assert.Equal(TileSolver.Solve(landlocked, 16, seed, 2).Cells, placed);
+            Assert.Equal(0, GeneratedWorld.Solve(Desert, seed)!.WaterQuads);
+        }
+    }
+
+    /// <summary>A coastal solve lays open sea in the -z border strip and keeps every sea corner within the
+    /// coast cells, every link matching. The coast varies: across seeds the sea reaches past the first coast row.</summary>
+    [Fact]
+    public void ACoastalSolveKeepsTheSeaInItsZone()
+    {
+        const int n = GeneratedWorld.ChunksPerSide;
+        int repeat = GeneratedWorld.BorderCells, open = Desert.Tiles.Select(t => t.Name).ToList().IndexOf(GeneratedWorld.OpenSea);
+        bool Sea(int tile) => Desert.Tiles[tile].Edges.Any(e => e.Contains('S'));
+        int reached = 0;
+        for (int seed = 1; seed <= 8; seed++)
+        {
+            var placed = TileSolver.Solve(Desert, n, seed, repeat, null, GeneratedWorld.SeaAllowed(Desert, seed, true)).Cells;
+            AssertLinksMatch(placed, n, repeat);
+            for (int c = 0; c < placed.Length; c++)
+            {
+                int row = c / n;
+                if (row < repeat)
+                    Assert.Equal(open, placed[c].Tile);
+                else if (row >= repeat + GeneratedWorld.CoastCells)
+                    Assert.False(Sea(placed[c].Tile), $"seed {seed}: a sea corner in row {row}");
+            }
+            reached = Math.Max(reached, Enumerable.Range(0, placed.Length).Where(c => Sea(placed[c].Tile)).Max(c => c / n));
+
+            // The laid depths: in range, folded as the map edge repeats, and no column a lone inlet or headland.
+            var depth = GeneratedWorld.SeaDepths(seed);
+            Assert.All(depth, d => Assert.InRange(d, 0, GeneratedWorld.CoastCells - 1));
+            Assert.Equal((depth[repeat], depth[n - repeat]), (depth[0], depth[n]));
+            for (int i = 1; i < n; i++)
+            {
+                Assert.InRange(depth[i], Math.Min(depth[i - 1], depth[i + 1]), Math.Max(depth[i - 1], depth[i + 1]));
+            }
+        }
+        Assert.True(reached > repeat, $"the sea never left the first coast row ({reached})");
     }
 
     private static int BaseTile() => Desert.Tiles.Select(t => t.Name).ToList().IndexOf(GeneratedSites.BaseTile);

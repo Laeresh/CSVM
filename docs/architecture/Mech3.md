@@ -1103,8 +1103,8 @@ stands `ArenaNodes`, two bases' `ctf_n`, `cs_flag_n`, `cs_flg_lightn` and `rearm
 ## src/Mech3/SeamTiles.cs
 A biome's pre-built tiles as the offline tool writes them (`data/generated_tiles/desert_tiles.py` into
 `desert.json`): per 1 km cell 33 x 33 heights and a ground code per 64 m quad, and a seam per edge walked +x, +z,
--x, -z. A seam names its corners, basin `L` or mesa `H`, then `w` for an arroyo and a crossing's tenths (`LH3`,
-`LLw7`), each name pinned to one profile; `Reverse` is the neighbour's reading (corners swapped, d as 10 - d). A
+-x, -z. A seam names its corners, basin `L`, mesa `H` or sea `S`, then `w` for an arroyo and a crossing's or shore's
+tenths (`LH3`, `LLw7`, `LS6`), each name pinned to one profile; `Reverse` is the neighbour's reading (d as 10 - d). A
 multi-cell tile lists its footprint `cells` ((x, z) from its box's low corner), covers the whole box with heights and
 ground, and names a seam per outer unit edge, cell by cell. `EdgeOf` (null on an inner side), `HeightOf`, `GroundOf`
 and `CellsOf` answer for a tile turned in quarter turns as one box. `TileSolverTests` pins that matching seams share
@@ -1117,18 +1117,18 @@ options takes a weighted pick from a seeded `Random`, and propagation strips its
 repeats as `[A-B][B-A]`), so the continuation joins too. A dead end starts again with the next seed.
 A multi-cell tile is one option per footprint cell, its inner edges named so only its own next cell
 matches, and it never stands in the repeated border. A weight-0 tile is placed only by a `Pin`, laid
-before the first collapse; after `PinTries` failed attempts `Move` steps the pins from where they were
-asked (seeded, further each round), and the `Solution` says where they landed.
+before the first collapse; after `PinTries` failed attempts `Move` steps the pins (seeded, further each
+round), and the `Solution` says where they landed. An `allow` bars placements per cell (the sea's corners).
 
 ## src/Mech3/GeneratedWorld.cs
 The `--stage=generated:desert,<seed>` prototype. `Apply` rewrites a private decode of C2's gamez (`ChapterData.FreshGamez`) before `WorldSession.Build`: partition entries with geometry
 leave `world1`'s grid, mesh-less markers stay, and 16 x 16 chunks of 1024 m meshed at 64 m from the desert tiles `TileSolver` lays (with any pins) take the grid. It leaves its `Grid` on the
 gamez (`GameZ.Generated`) with the stone shapes (`GeneratedStones.AddMeshes`). Chunks carry C2's `terpat04`, `terpat01` and `cliff01`, mapped top-down (sand and scrub mirrored per 256 m
 column and row of repeats), which `AddTextures` answers with the desert's own (`data/generated_ground`, each ground with a `_normal` map the Enhanced lit arm reads), edged by 4:1 overlays.
-World noise (`FoldBorder` keeps the edge repeats joined) swells the ground about 25 m (level over a pinned tile's middle), darkens and warms the vertex colours, and paints `_bare` sand and scrub
-(same pictures, no clutter keys on them). Its density channel is also `DensityFactor` (0 bare, 1 neutral, 2 densest): `WorldSession` takes it as the Rich brush mask (`DensityMask`) and C2's
-entry through `Vegetation` (sand bushes on sand at `SandStamps`, on scrub at `ScrubStamps` a hectare); the vegetation lab is off there. `Solve` lays the same seed and pins' `Grid` with no mesh;
-its `HeightAt` reads the chunk's own triangles, and the career's `GeneratedSites` reads it, `RockAt` and `Pinned`.
+World noise (`FoldBorder` keeps the edge repeats joined) swells the ground about 25 m (level over a pinned tile's middle, fading out below 60 m), darkens and warms the vertex colours, and
+paints `_bare` sand and scrub. Its density channel `DensityFactor` (0 bare, 1 neutral, 2 densest) is the Rich brush mask (`DensityMask`), with C2's entry through `Vegetation` (`SandStamps`,
+`ScrubStamps`). `Solve` lays the same `Grid` with no mesh; its `HeightAt` reads the chunk's triangles, and `GeneratedSites` reads it, `RockAt`, `WaterAt` and `Pinned`. `desert-coast`: `SeaAllowed`
+lays the sea's corners (open sea in the -z border, `SeaDepths` on), and every quad below y = 0 takes a flat y = 0 sheet in C2's own sea material, which the Enhanced ocean replaces.
 
 ## src/Mech3/GeneratedStones.cs
 A generated world's stones under Rich, our own: four faceted icosahedra pushed in and out per corner, built in code as gamez meshes on the desert's rock material, so `SceneBuilder.SharedMesh`

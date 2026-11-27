@@ -95,7 +95,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave B, world pieces
 
 3. ◐ Multi-cell tiles of any shape, and pinned tiles
-4. ☐ Coasts and the shared sea
+4. ◐ Coasts and the shared sea
 5. ☐ Objects in tiles
 6. ☐ AI path pieces joined across seams
 13. ☑ Break the grid cues the top-down map shows in the desert tiles
@@ -343,7 +343,99 @@ on every outer edge, and an unsolvable pin layout moves its pins. A probe render
 **⚠ Traps.** The corner rule (decision 9) guarantees a solve only for 1 x 1 tiles; multi-cell tiles
 can dead-end, so the restart is needed here.
 
-## B4 ☐ Coasts and the shared sea
+## B4 ◐ Coasts and the shared sea
+
+**Landed.** `--stage=generated:desert-coast,<seed>` flies the desert with a sea along its -z edge;
+`generated:desert` stays landlocked.
+
+- **Seams.** A corner is basin `L`, mesa `H` or sea `S`. A coast seam names its shore's position from
+  the land corner: basin to sea at 5 or 6 tenths (`LS5`, `LS6`, read `SL5`, `SL4` from the sea), mesa
+  to sea at 5 (`HS5`); sea to sea is `SS`. A beach needs room: its profile holds the basin for 160 m
+  from the corner and must reach the sea by the shore, and a shore at 3 or 4 tenths made it rock.
+  `desert_tiles.py` writes a tile for every corner-consistent set of seams with a sea corner (176)
+  after the base, so the 205 older tiles keep their seeds and heights. `EveryCornerPatternHasATile`
+  derives its seams from the set, so it now covers `S`.
+- **Coast tiles.** A coast seam's profile is the land under the coast (the land corner's height all
+  along); `coast()` then cuts the land down to a sea floor 8 m below y = 0 by a sea mask (the sea
+  corners' share, bent to pass its shore at each seam's position, warped like the corner mask). Near
+  an edge the cut follows the mask, unwarped there, so it depends on the seam alone; 300 m in, it
+  follows the distance to the sea instead (beach 380 m, cliff 140 m), since the warp packed the mask's
+  beach as steep as rock. Land at mesa height drops in a cliff, basin land steps down to a beach. Only
+  sea joined to a sea corner counts, so the warps raise no pond inland. A sea corner reads its land
+  neighbours' mean in the mesa mask, so a mesa runs out to its cliff. Ground 3 is a quad wholly
+  under the sea.
+- **Where the sea goes** (the stage option). The sea corners are laid by `GeneratedWorld.SeaAllowed`,
+  not drawn by the solve: the 2-cell -z border is open sea (`SS-SS-SS-SS`, which the map edge repeats
+  outward, water `A-A`), and each lattice column's sea reaches `SeaDepths` corners further, 0 to 3,
+  from smooth noise, a column deeper or shallower than both neighbours levelled and the ends folded as
+  the map edge repeats. `TileSolver.Solve` takes an `allow` per cell and turned placement; a cell takes
+  only the placements whose sea corners match the laid ones. So every sea joins the open sea, there is
+  no lake, and nothing landward of `CoastCells` (4) cells has a sea corner. A landlocked world
+  allows no sea corner, which is the set it had (`AWorldWithoutSeaIsTheGridItWas`). Weights drawing the
+  sea in the solve were tried first: the sea filled the coast zone to its limit in a straight line and
+  left sea-level lakes. A strike's base stands landward of the coast cells (`PinsFor(..., coast)`).
+- **Water.** The sea is C2's own: the most-used material whose texture the Enhanced ocean takes for
+  the sea-level sheet it replaces (`SceneBuilder.IsOceanBaseTexture`), on C2 `wtr00000.tif`, at the
+  repeat and mean vertex colour C2's own sea polygons draw (measured: 64 m, tint 0.59, 0.60, 0.60).
+  Every sea quad, and every land quad dipping below y = 0, gets a flat quad at y = 0 on vertices of
+  its own; the land below shows only through the waves, so the water's edge follows the slope, not
+  the 64 m quads (a first build stopped the land at y = 0 and drew a stair-stepped shore). The world
+  swell fades out below 60 m of tile height, so the sea stays flat and landlocked worlds (lowest land
+  99 m) keep theirs. `Grid.WaterAt` (a sea quad or ground below y = 0) feeds the career's ground probe
+  as water, so `GroundPlacer.Fits` refuses it; stones take none on a sea quad; the Rich picks key on
+  the sand and scrub textures, so the sea grows nothing.
+- **The ocean** (the TODO). It needs triangles textured as an ocean base (`water1` or `wtr*`) within
+  0.5 m of y = 0; nothing more. On the coastal stage it builds over the generated sea: `base=wtr00000.tif
+  tile=64.0m base_tris=34844` (16,932 sea quads and 490 shore quads), its shore distance from the land
+  triangles. No cliff spray: `CoastSpray` fires only off painted coasts, and bare sites only with
+  `--coast-spray=…,quays`.
+- **Weights against lattice dots.** `WEIGHT_BY_MESA` is `{0: 3.0, 1: 0.2, 2: 0.9, 3: 0.1, 4: 2.0}`
+  (was 0.6, 0.8 and 1.0 for two to four mesa corners), the all-mesa interiors as shares of the
+  four-corner weight. Over `TileSolver` seeds 1 to 20 at 16 x 16, interior lattice corners (196 a map,
+  a temporary test since deleted): a basin corner with all eight neighbours mesa 0.20 to 0.00 a map, one
+  with its four edge neighbours mesa 3.10 to 1.90, a lone mesa corner 0.10 to 0.00, and 48.2 to 45.8
+  mesa corners. Lower three-corner weights cut the pits further but shrank the mesa share, since
+  three-corner tiles are a plateau's inner corners. A coast tile's weight is `WEIGHT_BY_MESA` over its
+  land corners (all-mesa land as a plateau); coastal worlds count 0.00 lone sea and lone land corners
+  (laid), 0.00 and 0.90 for the two pit counts, 0.10 lone mesa, 47.1 mesa corners. The heights of the
+  205 older tiles are unchanged, but the weights change every landlocked world: seed 1 now holds no
+  mesa (49 mesa corners before). Mesa counts per seed spread wide at both weights (0 to 171 of 256 cells).
+- **Sizes and times.** 381 tiles, 2,548,653 bytes (205 tiles, 1,432,625 bytes before); the tool runs in
+  about 6 s. `GeneratedWorld.Solve` in a Debug unit run, seeds 1 to 5: 100 to 124 ms coastal, 106 to
+  132 ms landlocked. In game: coastal `solve ms` 122 to 230 and `meshes ms` 182 to 302 over five probes,
+  landlocked seed 1 131 and 222 (B13: 104 and 231).
+
+**Verified.** `python desert_tiles.py`: 381 tiles, 2,548,653 bytes, the first 205 tiles' names, heights
+and grounds equal to the committed file's. Over the 176 coast tiles: no water joined to no corner;
+beach slopes (land between 0 and 110 m in tiles with no mesa corner) p50 0.43, p90 0.59, p99 0.84, and
+6 % of their land quads rock. `desert_map.py 1` fills its landlocked map and passes its seam asserts
+(it draws ground 3 as sea and keeps coast positions out of its cliff crossings); its contact sheets now
+draw 381 tiles and take minutes. `dotnet test --filter`
+`GeneratedSites|GeneratedWorld|GeneratedStones|TileSolver|Career|MissionGenerator|GroundPlacer|WorldGroundProbe|SiteCatalogue|SessionSpec`:
+631 passed, among them `EveryCornerPatternHasATile` and `MatchingSeamsMeetAtOneHeight` over the coast
+seams, `AWorldWithoutSeaIsTheGridItWas`, `ACoastalSolveKeepsTheSeaInItsZone` (seeds 1 to 8: open sea
+in the border, no sea corner past the coast cells, every link matching, the sea past the first coast
+row somewhere, the laid depths in range, folded and with no lone column),
+`ACoastalWorldDrawsItsSeaAsTheChaptersSea` (on a hand-built world: every sea polygon in the sea
+material, flat at y = 0, at the measured repeat and tint, more of them than sea quads, open sea across
+the -z strip and none past the coast cells) and `ACoastalDesertKeepsItsSitesOnLand` (no candidate on
+water, a strike's base landward of the coast for five contracts, the stage spec carrying the coast).
+Probes through `RunProbe.ps1` at 1600x900, `--stage=generated:desert-coast,1 --freecam`, captures in
+`.scratch/orch-genworld/b4/`: `coast1_overview.png` (`--graphics=enhanced --no-fog`, from 6.5 km over
+the land looking -z: the waved sea along the far side running to the horizon, a ragged shore with
+two plateaus near it); `coast1_beach_enhanced.png` (35 m over the sea looking at a beach: sand and
+scrub falling gently to a smooth waterline, a mesa behind, a sandspit to the right, a pale band on the
+water along the shore); `coast1_cliff_enhanced.png` (45 m over the sea: a mesa's rock face standing
+straight out of the water, a beach running off to the left); `coast1_beach_original.png` (the beach
+view under `--graphics=original`: the same shore against C2's dark flat sea texture);
+`coast1_past_edge_enhanced.png` (250 m over the open sea looking -z past the map edge: open waves to
+the horizon, no seam). The landlocked `generated:desert,1` probe logs `ocean: no sea-level base sheet,
+not built` and `landlocked1_overview.png` is its B13 view, now a basin with scattered buttes and no
+plateau. No `ERROR` in any probe's `.out` or `.godot.log`; each `.err` ends with the render thread's
+exit message, as before. Not run: the engine battery. The look of the coasts, the shore's pale band
+and the landlocked worlds' new weights are the user's call.
+
+**Original approach (kept for reference).**
 
 **Goal.** Land meets C2's sea at y = 0 through coast tiles: a coastal plain stepping down from the
 basin, or a cliff where a mesa meets the sea. An open-sea tile fills the water, and the edge
@@ -355,7 +447,8 @@ sheet, not built".
 
 **Approach.** Add a sea corner class (`S`) to the seams and a complete set of coast tiles over the
 corners, so the corner rule still holds; a mesa corner beside a sea corner gives a cliff coast. Build
-the sea sheet the ocean expects in a generated world. <TODO: what the ocean needs to build its sheet>
+the sea sheet the ocean expects in a generated world. What the ocean needs: triangles textured as an
+ocean base (`water1`, `wtr*`) within 0.5 m of y = 0 (see Landed).
 
 **Model recommendation.** <TODO: tier>
 
