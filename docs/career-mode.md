@@ -488,13 +488,13 @@ offer expires.
 | **Escort** | Keep a transport, a train or a friendly zeppelin alive along its route | the escort formation law, AI nets |
 | **Strike** | Destroy listed ground targets: depots, flak, bridges, a rail yard | mission targets and destructibles |
 | **Patrol** | Fly a route of waypoints and deal with whatever is there | AI nets, enemy generators |
-| **Bounty** | Find and kill a named ace with an escort | the target-ranking AI, a named-ace roster entry |
+| **Bounty** | Find and kill the contract's rolled ace, who leads an escort bought from the budget the ace leaves along a patrol route; the ace is the primary, the escort a secondary. Pays the fee band times 1.1 | the career's enemy spawn with the ace's skills, name, militia paint and the `Ace` flag |
 | **Smuggling run** | Fly a cargo plane through a valley or a city below the patrol altitude, against the clock | stunt danger zones as the route, a hidden detection volume |
 | **Recon** | Photograph listed sites by flying through their zones, then get home | stunt zones as camera checkpoints |
 | **Rescue** | Reach a downed pilot or a captive, hold the area while the pickup lands | pickups, landing approaches, wave generators |
 | **Base defence** | Defend a client's airfield or the gang's own zeppelin against waves | enemy generators in wave shape |
 | **Air race wager** | Bet money on a race through a course against rival pilots | stunt race bots and the course runner |
-| **Duel** | An honour challenge: one plane each, no wingmen, guns only | the Dogfight rules, a single bot |
+| **Duel** | An honour challenge: the captain alone against the contract's rolled ace, 2 km apart head-on, guns only (the wingmen stay aboard and the captain's rockets on their racks); no relaunch, and losing pays nothing. Pays the fee band times 1.2 | Instant Action's `dogfight_ace` as the precedent, the career's enemy spawn as the single bot |
 
 ### Negotiation
 

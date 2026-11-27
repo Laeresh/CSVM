@@ -31,6 +31,9 @@ public enum ObjectiveKind
 
     /// <summary>Destroy every placed ground target.</summary>
     DestroyTargets,
+
+    /// <summary>Shoot down the contract's ace, the flight marked <see cref="EnemyFlight.Ace"/>.</summary>
+    DestroyAce,
 }
 
 /// <summary>Pilot skill of an enemy flight, lowest first. The AI's parameters map from it on the
@@ -44,8 +47,9 @@ public enum SkillTier
 }
 
 /// <summary>One enemy aircraft: its stock airframe id, its pilot's skill, its start and heading,
-/// its patrol route if any, and its wave. Its value is what it cost the budget.</summary>
-public readonly record struct EnemyFlight(int Airframe, SkillTier Skill, Vector3 Position, float HeadingDeg, string? Route, EnemyWave Wave, int Value);
+/// its patrol route if any, and its wave. Its value is what it cost the budget. <see cref="Ace"/>
+/// marks the one flown by <see cref="MissionSpec.Ace"/>.</summary>
+public readonly record struct EnemyFlight(int Airframe, SkillTier Skill, Vector3 Position, float HeadingDeg, string? Route, EnemyWave Wave, int Value, bool Ace = false);
 
 /// <summary>One ground target to place: a prefab id and the ground point under it. The placer
 /// finds the height and refuses a point the built world rejects.</summary>
@@ -68,7 +72,8 @@ public sealed record MissionSpec
 
     public required ulong Seed { get; init; }
 
-    /// <summary>The area's centre: the route's centre on a patrol, the target cluster's on a strike.</summary>
+    /// <summary>The area's centre: the route's centre on a patrol and a bounty, the target cluster's on
+    /// a strike. On a duel it is midway between the captain and the ace.</summary>
     public required Vector3 Centre { get; init; }
 
     public required Vector3 PlayerStart { get; init; }
@@ -99,4 +104,8 @@ public sealed record MissionSpec
     /// <summary>The gang's zeppelin at its world's mooring on a sortie near it and on every base
     /// defence, null on a far one (decision 13). It flies on the player's team and costs the opposition budget nothing.</summary>
     public ZeppelinSite? Zeppelin { get; init; }
+
+    /// <summary>The contract's rolled ace on a bounty or a duel, null on every other job. Its
+    /// <see cref="RolledAce.Value"/> is in <see cref="Spent"/>.</summary>
+    public RolledAce? Ace { get; init; }
 }

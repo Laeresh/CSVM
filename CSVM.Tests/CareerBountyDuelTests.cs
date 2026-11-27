@@ -1,0 +1,188 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using CSVM.Flight.Modes;
+using CSVM.Mech3;
+using CSVM.Session.Career;
+using Godot;
+using Xunit;
+
+namespace CSVM.Tests;
+
+/// <summary>Phase 4 B15, engine-free. The board offers the bounty and the duel on every world at
+/// their fee factors. The generator places the contract's ace with its escort or alone, its value in
+/// the budget, pure in the seed.</summary>
+public class CareerBountyDuelTests
+{
+    private static readonly CareerTunes Tunes = CareerTunes.Default;
+
+    [Fact]
+    public void EveryPortsBoard_OffersABountyAndADuel_AtTheirFeeFactors()
+    {
+        foreach (var port in CareerPorts.All)
+        {
+            var board = new ContractBoard(port);
+            var offers = new List<Contract>();
+            for (int day = 1; day <= 200; day++)
+            {
+                board.Refresh(5, day, Tunes);
+                offers.AddRange(board.Offers);
+            }
+
+            Assert.Contains(offers, o => o.Job == JobType.Bounty);
+            Assert.Contains(offers, o => o.Job == JobType.Duel);
+            Assert.All(offers, o =>
+            {
+                var (min, max) = Tunes.FeeBand(o.Threat);
+                double factor = Tunes.FeeFactor(o.Job);
+                Assert.InRange(o.Fee, (min * factor) - 100, (max * factor) + 100);
+                Assert.Equal(0, o.Fee % 100);
+            });
+        }
+    }
+
+    [Fact]
+    public void TheFeeFactors_PayADuelMostAndLeaveTheOldJobsAlone()
+    {
+        Assert.Equal((1.0, 1.0, 1.1, 1.2), (Tunes.FeeFactor(JobType.Patrol), Tunes.FeeFactor(JobType.Strike), Tunes.FeeFactor(JobType.Bounty), Tunes.FeeFactor(JobType.Duel)));
+    }
+
+    /// <summary>The suites' <c>--career-seed=</c> pins on Hawaii, each flying the job its suite needs.</summary>
+    [Theory]
+    [InlineData(212UL, JobType.Patrol)]
+    [InlineData(10UL, JobType.Patrol)]
+    [InlineData(70UL, JobType.Strike)]
+    [InlineData(3UL, JobType.Bounty)]
+    [InlineData(9UL, JobType.Duel)]
+    public void ThePinnedSeeds_FlyTheirSuitesJob(ulong seed, JobType job)
+    {
+        Assert.Equal(job, ContractBoard.FirstOffer(seed).Job);
+    }
+
+    [Fact]
+    public void ABounty_PutsTheAceAtTheHeadOfItsEscort_ItsValueInTheBudget()
+    {
+        for (ulong seed = 1; seed <= 60; seed++)
+        {
+            for (int threat = 1; threat <= 5; threat++)
+            {
+                var contract = Contract(JobType.Bounty, threat, seed);
+                var spec = MissionGenerator.Generate(contract, Catalogue(), 1)!;
+                var ace = RolledAce.Roll(contract, AceNames.None, Tunes);
+                var flown = Assert.Single(spec.Enemies, e => e.Ace);
+
+                Assert.Equal((ace.Airframe, ace.Value, SkillTier.Ace, EnemyWave.Initial), (flown.Airframe, flown.Value, flown.Skill, flown.Wave));
+                Assert.Equal(spec.Enemies[0], flown);
+                Assert.Equal(spec.Route, flown.Route);
+                Assert.Equal((ace.Name, ace.Airframe, ace.Militia), (spec.Ace!.Name, spec.Ace.Airframe, spec.Ace.Militia));
+                Assert.Equal(spec.Enemies.Sum(e => e.Value), spec.Spent);
+                Assert.Equal(new MissionObjective(ObjectiveKind.DestroyAce, true), spec.Objectives[0]);
+                Assert.Single(spec.Objectives, o => o.Primary);
+
+                // The escort spends only what the ace left.
+                int escort = spec.Spent - ace.Value;
+                Assert.True(escort <= Math.Max(0, spec.Budget - ace.Value), $"seed {seed} threat {threat}: escort {escort} over {spec.Budget - ace.Value}");
+            }
+        }
+    }
+
+    [Fact]
+    public void ADuel_IsTheAceAlone_TwoKilometresAheadHeadOn_WithNoWingmen()
+    {
+        for (ulong seed = 1; seed <= 40; seed++)
+        {
+            var contract = Contract(JobType.Duel, 3, seed);
+            var spec = MissionGenerator.Generate(contract, Catalogue(), 3)!;
+            var ace = Assert.Single(spec.Enemies);
+
+            Assert.True(ace.Ace);
+            Assert.Equal(0, spec.WingmanSeats);
+            Assert.Equal(RolledAce.Roll(contract, AceNames.None, Tunes).Value, spec.Spent);
+            Assert.Equal(new[] { new MissionObjective(ObjectiveKind.DestroyAce, true) }, spec.Objectives);
+            Assert.Equal(spec.PlayerStart.Y, ace.Position.Y);
+            Assert.Equal(Tunes.DuelDistance, spec.PlayerStart.DistanceTo(ace.Position), 1);
+
+            var captainFwd = new SpawnPoint(spec.PlayerStart, spec.PlayerHeadingDeg).Forward;
+            var aceFwd = new SpawnPoint(ace.Position, ace.HeadingDeg).Forward;
+            var toAce = (ace.Position - spec.PlayerStart).Normalized();
+            Assert.True(captainFwd.Dot(toAce) > 0.999f, $"seed {seed}: the captain faces the ace");
+            Assert.True(aceFwd.Dot(-toAce) > 0.999f, $"seed {seed}: the ace faces the captain");
+        }
+    }
+
+    [Fact]
+    public void BothJobs_ArePureInTheSeed_AndNamedFromTheList()
+    {
+        var names = new AceNames(new[] { "Red", "Ghost" }, new[] { "Callahan", "Moreau" });
+        foreach (var job in new[] { JobType.Bounty, JobType.Duel })
+        {
+            var a = MissionGenerator.Generate(Contract(job, 4, 42), Catalogue(), 1, aces: names)!;
+            var b = MissionGenerator.Generate(Contract(job, 4, 42), Catalogue(), 1, aces: names)!;
+            Assert.Equal(a.Enemies, b.Enemies);
+            Assert.Equal(a.PlayerStart, b.PlayerStart);
+            Assert.Equal(a.Ace!.Name, b.Ace!.Name);
+            Assert.StartsWith("'", a.Ace.Name, StringComparison.Ordinal);
+            Assert.Contains(a.Ace.Name, string.Join(" ", CareerBriefing.Lines(a)), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void ADuel_NeverMoorsTheZeppelin_ABountyMaysAsAPatrolDoes()
+    {
+        var nets = new List<AiNet>
+        {
+            new()
+            {
+                Id = 1,
+                Name = "Route",
+                Nodes = Enumerable.Range(0, 4).Select(i => new AiNetNode(new Vector3(i * 500f, 400f, 0f), new float[0])).ToList(),
+                Edges = Enumerable.Range(0, 3).Select(i => (i, i + 1)).ToList(),
+            },
+        };
+        var pandora = new ZeppelinSite(new Vector3(750f, 500f, 0f), 0f, "Net", SiteCatalogue.PandoraNode, "M01");
+        var catalogue = SiteCatalogue.Build(nets, new SpawnPoint[0], new[] { pandora });
+
+        Assert.NotNull(CareerDirector.Generate("C3", Contract(JobType.Bounty, 3, 7), catalogue, 1)!.Zeppelin);
+        Assert.Null(CareerDirector.Generate("C3", Contract(JobType.Duel, 3, 7), catalogue, 1)!.Zeppelin);
+    }
+
+    [Fact]
+    public void ADuel_OffersNoRelaunch_AndAsksForTheAce()
+    {
+        Assert.Equal("a duel allows no relaunch", CareerDirector.RelaunchRefusal(true, false, 2, InjuryOutcome.Unhurt, duel: true));
+        Assert.Null(CareerDirector.RelaunchRefusal(true, false, 2, InjuryOutcome.Unhurt));
+        Assert.Equal(ObjectiveKind.DestroyAce, CareerBriefing.Primary(JobType.Duel).Kind);
+        Assert.Equal(ObjectiveKind.DestroyAce, CareerBriefing.Primary(JobType.Bounty).Kind);
+        Assert.Equal(ObjectiveKind.DestroyTargets, CareerBriefing.Primary(JobType.Strike).Kind);
+        Assert.Equal("Base defence", CareerBriefing.Title(JobType.Defence));
+    }
+
+    [Fact]
+    public void AnEmptyCatalogue_HostsNeither()
+    {
+        var empty = SiteCatalogue.Build(new AiNet[0], new SpawnPoint[0], new ZeppelinSite[0]);
+        Assert.Null(MissionGenerator.Generate(Contract(JobType.Bounty, 1, 1), empty, 1));
+        Assert.Null(MissionGenerator.Generate(Contract(JobType.Duel, 1, 1), empty, 1));
+    }
+
+    private static Contract Contract(JobType job, int threat, ulong seed) =>
+        new(1, job, EmployerKind.Militia, threat, 1000, 0, 5, seed, "C3");
+
+    // Three fixed nets on a 500 m grid at 400 m altitude, MissionGeneratorTests' catalogue.
+    private static SiteCatalogue Catalogue()
+    {
+        var nets = new List<AiNet>();
+        for (int n = 0; n < 3; n++)
+        {
+            nets.Add(new AiNet
+            {
+                Id = n + 1,
+                Name = $"Route{n}",
+                Nodes = Enumerable.Range(0, 6).Select(i => new AiNetNode(new Vector3((n * 3000f) + (i * 500f), 400f, -i * 500f), new float[0])).ToList(),
+                Edges = Enumerable.Range(0, 5).Select(i => (i, i + 1)).ToList(),
+            });
+        }
+
+        return SiteCatalogue.Build(nets, new SpawnPoint[0], new ZeppelinSite[0]);
+    }
+}

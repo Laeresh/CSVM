@@ -26,9 +26,14 @@ namespace CSVM.Testing;
 internal static class CareerSuites
 {
     // A threat 3 strike that keeps its three targets, two of four flak and one reserve on Hawaii.
-    // Most C3 strike seeds lose targets to the sea. The patrol is threat 3 with one reserve aircraft.
+    // Most C3 strike seeds lose targets to the sea. The patrol is threat 3 near the mooring with one
+    // reserve aircraft, and its captain rolls unhurt at a down, so the relaunch is offered.
     private const ulong StrikeSeed = 70;
-    private const ulong PatrolSeed = 3;
+    private const ulong PatrolSeed = 212;
+
+    // A threat 3 bounty near the mooring and a threat 3 duel, both on Hawaii (B15).
+    private const ulong BountySeed = 3;
+    private const ulong DuelSeed = 9;
 
     // A threat 4 C3 patrol whose first wave starts beyond the mooring's radius; the patrol seed lies within it.
     private const ulong FarSeed = 10;
@@ -140,7 +145,7 @@ internal static class CareerSuites
 
     [Suite("career-sortie",
         "a career session builds the generated sortie on C3/IA1: a strike (seed 70) launched the menu's way from a scratch career's "
-        + "flight check order, and a patrol (seed 3) from --career-seed=: "
+        + "flight check order, and a patrol (seed 212) from --career-seed=: "
         + "the captain at the spec's start and heading, every seat in its gang plane with its starting wear on the armour, "
         + "every specced enemy spawned with the reserve inert until its trigger, strike targets copied into the world with their "
         + "flak adopted, awake and on the enemy team; the strike's every enemy and target downed ends it with the primary met and "
@@ -200,7 +205,7 @@ internal static class CareerSuites
     [Suite("career-mooring",
         "a --career-seed= patrol on C3 far from the mooring (seed 10) builds no zeppelin and shows no Pandora hull, and with a spare "
         + "plane aboard the captain's down ends it at once with no relaunch offered; every other career "
-        + "flight checks its sortie's zeppelin, and a near one (seed 3, seed 70) stands the mooring's Pandora alone at its record's seat, "
+        + "flight checks its sortie's zeppelin, and a near one (seed 212, seed 70) stands the mooring's Pandora alone at its record's seat, "
         + "every damage pool and gun on it on the player's team")]
     internal static void CareerMooring(TestContext ctx)
     {
@@ -215,7 +220,7 @@ internal static class CareerSuites
     }
 
     [Suite("career-hookup",
-        "a --career-seed= patrol on C3 near the mooring (seed 3) launches from the gang's Pandora and ends on its hook: the launch "
+        "a --career-seed= patrol on C3 near the mooring (seed 212) launches from the gang's Pandora and ends on its hook: the launch "
         + "doors open and the trapeze rides the captain through the hangar and drops it, CM01's launch, the wingman drops "
         + "out of the cargo bay and flies on, the gang's rounds are refused on every pool of its hull while an enemy's pass, the hull's "
         + "hookup rows arm, a pass through the approach cone before the objectives are met starts nothing, the objectives met show "
@@ -229,7 +234,7 @@ internal static class CareerSuites
     }
 
     [Suite("career-relaunch",
-        "a --career-seed= patrol on C3 near the mooring (seed 3) with a third plane aboard offers the downed captain the relaunch "
+        "a --career-seed= patrol on C3 near the mooring (seed 212) with a third plane aboard offers the downed captain the relaunch "
         + "(decision 15): the seat is held whole, a respawn held through the crash opens nothing and respawns nothing, a fresh press "
         + "opens the list of the one fit spare and a second launches it, the captain rebuilt in the spare's airframe and hung on the "
         + "trapeze while the launch doors open again and CM01's launch replays from its first pose, then dropped; the wingman's escort follows "
@@ -257,13 +262,27 @@ internal static class CareerSuites
     }
 
     [Suite("career-hangar-shots",
-        "photographs the gang's Pandora on C3's near patrol (seed 3) for the user to judge: the captain launched at five of "
+        "photographs the gang's Pandora on C3's near patrol (seed 212) for the user to judge: the captain launched at five of "
         + "CM01's launch moments, a second launch replaying from the first pose, and the hookup film mid-play through its own camera and from outside, "
         + "into a montage in the run's scratch")]
     internal static void CareerHangarShots(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlySortie(ctx, PatrolSeed, PhotographHangar);
+    }
+
+    [Suite("career-bounty-duel",
+        "a --career-seed= duel (seed 9) and bounty (seed 3) on C3 (B15): each spawns the contract's rolled ace on the enemy team "
+        + "with its name, its nine stats from its four skills, its militia's paint and an objective marker. The duel seats no "
+        + "wingman, starts the ace 2 km ahead head-on at the captain's altitude with stock guns and empty pylons, keeps the "
+        + "captain's rocket rack hung but empty, and the captain's down ends it unpaid with a spare aboard and no relaunch "
+        + "offered. The bounty's ace leads an escort on its route, and the ace down then a quit pays the primary. Each ace is "
+        + "photographed for the user")]
+    internal static void CareerBountyDuel(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, DuelSeed, FlyDuel, spec => SeatRocketCaptain(SeatSpare(spec)));
+        FlySortie(ctx, BountySeed, FlyBounty);
     }
 
     [Suite("career-worlds",
@@ -1572,6 +1591,111 @@ internal static class CareerSuites
     }
 
     // A fresh gang whose wingman is a Hothead.
+    // The captain's own fit with one rack on the first left pylon, so the duel's emptied rack is able to fail.
+    private static SessionSpec SeatRocketCaptain(SessionSpec spec)
+    {
+        var sortie = spec.CareerSortie!.Value;
+        var seats = sortie.Seats!.ToList();
+        var fit = new LoadoutChoice();
+        for (int cell = 0; cell < CustomPlaneDef.MaxHardpointsPerWing * 2; cell++)
+        {
+            fit.SetWingCell(cell, cell == 0 ? SpareRocket : LoadoutChoice.None);
+        }
+
+        seats[0] = seats[0] with { Fit = fit };
+        return spec.WithCareerSortie(sortie with { Seats = seats })
+            .WithSeatedAircraft(StockAirframes.Node(seats[0].Build.Airframe), seats[0].Build, fit);
+    }
+
+    // The ace as B15 spawns it: on the enemy team, named, on its pilot's stats, marked, in its militia's paint.
+    private static FlightController? CheckAce(TestContext ctx, GameSession session, CareerDirector career)
+    {
+        if (career.Mission.Ace is not { } ace || career.Enemies.Where(e => e.Flight.Ace).Select(e => e.Aircraft).SingleOrDefault() is not { } plane)
+        {
+            ctx.Check(false, $"the {career.Contract.Job} spawns its one ace ({career.Enemies.Count(e => e.Flight.Ace)} flagged)");
+            return null;
+        }
+
+        var skills = AiSkills.Load(ctx.Zrdr);
+        var want = ace.Stats(CareerTunes.Default);
+        string? pattern = MilitiaPaint.PatternFor(MilitiaPaint.PatternByMilitia(ctx.Zrdr, ctx.Data.Messages), ace.Militia);
+        ctx.Check(plane.Stats?.NodeName == ace.Node && plane.Stats.AiTitle == ace.Name && plane.Team == InstantActionRuntime.EnemyTeam && plane.ObjectiveTarget,
+            $"the ace {plane.Stats?.AiTitle} ({ace.Name} wanted) on the readout flies {plane.Stats?.NodeName} ({ace.Node}) on team {plane.Team}, objective marker {plane.ObjectiveTarget}");
+        ctx.Check(NetBotSkillSuites.ArmedOn(plane, want, skills),
+            $"the ace is armed on its skills {string.Join("/", ace.Skills)}: dead-eye {plane.Pilot?.Gunner?.DeadEyeAngleDeg:0.00}, natural touch {plane.Pilot?.Machine?.NaturalTouch}");
+        ctx.Check(pattern == null ? plane.Scheme == null : plane.Scheme?.Pattern == pattern,
+            $"the ace wears {ace.Militia}'s paint ({plane.Scheme?.Pattern ?? "shipped skins"}, {pattern ?? "shipped skins"} wanted)");
+        PhotographAce(ctx, session, career, plane);
+        return plane;
+    }
+
+    private static void PhotographAce(TestContext ctx, GameSession session, CareerDirector career, FlightController plane)
+    {
+        var at = plane.WorldPosition;
+        var eye = Transform3D.Identity.Translated(at + (plane.NoseDirection * 18f) + (Vector3.Up * 4f) + (plane.GlobalBasis.X * 8f)).LookingAt(at, Vector3.Up);
+        string dir = System.IO.Path.Combine(ctx.ScratchDir, "career-bounty-duel");
+        System.IO.Directory.CreateDirectory(dir);
+        if (Photograph(ctx, session, eye, 50f) is { } shot)
+        {
+            string png = System.IO.Path.Combine(dir, $"{career.Contract.Job.ToString().ToLowerInvariant()}-ace.png");
+            shot.SavePng(png);
+            ctx.Note($"the {career.Contract.Job}'s ace {career.Mission.Ace?.Name}: {png}");
+        }
+        else
+        {
+            ctx.Note($"the ace shot: no image, the process draws nothing");
+        }
+    }
+
+    // B15's duel: the ace alone and head-on, guns only on both planes, and no relaunch.
+    private static void FlyDuel(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        ctx.Check(career.Contract.Job == JobType.Duel && career.Mission.Zeppelin == null && career.Mission.WingmanSeats == 0 && career.Gang.Count == 1,
+            $"seed {DuelSeed} flies a {career.Contract.Job} with no zeppelin and the captain alone ({career.Gang.Count} flying, {career.Spares.Count} spare)");
+        if (CheckAce(ctx, session, career) is not { } ace)
+        {
+            return;
+        }
+
+        ctx.Same(1, career.Enemies.Count, $"the duel's one enemy");
+        var to = ace.WorldPosition - captain.WorldPosition;
+        ctx.Check(Mathf.Abs(to.Length() - CareerTunes.Default.DuelDistance) < 5f && Mathf.Abs(to.Y) < 1f
+                && captain.NoseDirection.Dot(to.Normalized()) > 0.99f && ace.NoseDirection.Dot(-to.Normalized()) > 0.99f,
+            $"the ace starts {to.Length():0} m ahead, {to.Y:0.0} m above, head-on");
+        ctx.Check(ace.Loadout is { } aceLoad && aceLoad.Guns.Count > 0 && aceLoad.Hardpoints.All(h => h.Ammo == 0),
+            $"the ace flies guns only ({ace.Loadout?.Guns.Count} gun group(s), {ace.Loadout?.Hardpoints.Sum(h => h.Ammo)} rockets)");
+        ctx.Check(captain.Loadout is { } load && load.Hardpoints.Any(h => h.Weapon.Id == SpareRocket) && load.Hardpoints.All(h => h.Ammo == 0),
+            $"the captain's {SpareRocket} rack stays hung and empty ({captain.Loadout?.Hardpoints.Count(h => h.Weapon.Id == SpareRocket)} rack(s), {captain.Loadout?.Hardpoints.Sum(h => h.Ammo)} rockets)");
+
+        FlyLive(session, 3f);
+        ctx.Check(career.Ending == null && ace.InPlay, $"three seconds in, the duel flies ({career.Ending})");
+        captain.DebugForceCrash();
+        ctx.Check(career.Ending is { CaptainDown: true, PrimaryMet: false } ending && career.OfferedRelaunch == null && career.Spares.Count > 0
+                && ending.Result.Planes.Count == 1 && ending.Result.Planes.Sum(p => p.RocketsFired.Values.Sum()) == 0,
+            $"the captain's down ends the duel unpaid with {career.Spares.Count} spare aboard and no relaunch offered ({career.Ending})");
+    }
+
+    // B15's bounty: the ace at the head of its escort, its down the primary.
+    private static void FlyBounty(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        ctx.Check(career.Contract.Job == JobType.Bounty && career.Mission.Objectives[0] == new MissionObjective(ObjectiveKind.DestroyAce, true),
+            $"seed {BountySeed} flies a {career.Contract.Job} whose primary is the ace");
+        if (CheckAce(ctx, session, career) is not { } ace)
+        {
+            return;
+        }
+
+        var escort = career.Enemies.Where(e => !e.Flight.Ace).ToList();
+        ctx.Check(escort.Count > 0 && career.Enemies.First().Flight.Ace && career.Enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).All(e => e.Flight.Route == career.Mission.Route),
+            $"the ace leads {escort.Count} escort on route {career.Mission.Route}");
+        FlyLive(session, 3f);
+        ace.DebugForceCrash(captain.PlayerIndex);
+        career.Step(GameClock.FixedDt);
+        career.Quit();
+        ctx.Check(career.Ending is { PrimaryMet: true, Quit: true } ending && ending.Met.Contains(new MissionObjective(ObjectiveKind.DestroyAce, true)),
+            $"the ace down, then a quit, pays the bounty's primary ({career.Ending})");
+    }
+
     private static SessionSpec SeatHothead(SessionSpec spec)
     {
         var seated = CareerDirector.SeatFreshGang(spec, () => StockLoadouts.Load());

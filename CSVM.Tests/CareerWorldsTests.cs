@@ -26,8 +26,9 @@ public class CareerWorldsTests
             }
 
             bool thin = port.World is "C1B" or "C1C" or "C2B";
-            // Thin worlds ship no target model; the others still roll both jobs.
-            Assert.Equal(thin ? new[] { JobType.Patrol } : new[] { JobType.Patrol, JobType.Strike }, jobs.Order().ToArray());
+            // Thin worlds ship no target model, so no strike; every world rolls a bounty and a duel.
+            Assert.Equal(thin ? new[] { JobType.Patrol, JobType.Bounty, JobType.Duel } : new[] { JobType.Patrol, JobType.Strike, JobType.Bounty, JobType.Duel },
+                jobs.Order().ToArray());
         }
     }
 
@@ -54,6 +55,8 @@ public class CareerWorldsTests
         {
             var patrol = new Contract(0, JobType.Patrol, EmployerKind.Broker, 3, 0, 0, 0, seed, chapter);
             Assert.NotNull(CareerDirector.Generate(chapter, patrol, catalogue, 1));
+            Assert.NotNull(CareerDirector.Generate(chapter, patrol with { Job = JobType.Bounty }, catalogue, 1));
+            Assert.NotNull(CareerDirector.Generate(chapter, patrol with { Job = JobType.Duel }, catalogue, 1));
 
             var strike = CareerDirector.Generate(chapter, patrol with { Job = JobType.Strike, Threat = 5 }, catalogue, 1);
             Assert.Equal(strikes, strike != null);

@@ -2615,6 +2615,7 @@ public partial class GameSession : Node3D
             {
                 Rigs = _rigs,
                 Zrdr = state.Zrdr,
+                Messages = state.Data.Messages,
                 LiveryResolver = _liveryResolver,
                 NetTrailers = netTrailers,
                 Spawn = flightRoster.SpawnAi,

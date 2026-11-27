@@ -101,7 +101,8 @@ public class CareerKeptRocketsTests
             (plane.Build.LeftHardpoints, plane.Build.RightHardpoints) = (1, 1);
         }
 
-        career.Accept(state.Board.Offers[0].Id);
+        // A duel seats the captain alone; these swap planes between two seats.
+        career.Accept(state.Board.Offers.First(o => o.Job != JobType.Duel).Id);
         return career;
     }
 

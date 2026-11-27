@@ -95,7 +95,7 @@ public sealed class CareerDebriefPage : CareerPage
             float top = PlanesTop(objectives, font, pitch);
             var lines = new List<BoardLine>
             {
-                CampaignScrapbookPage.TitleLine(string.Create(CultureInfo.InvariantCulture, $"{_state.Name} - {_contract.Job}"), Layout),
+                CampaignScrapbookPage.TitleLine(string.Create(CultureInfo.InvariantCulture, $"{_state.Name} - {CareerBriefing.Title(_contract.Job)}"), Layout),
                 new(string.Join("\n", objectives), LeftX, LeftTop, LeftWidth, font, BoardInk.Row, Italic: true, Leading: pitch),
             };
             for (int i = 0; i < planeLines.Count; i++)
@@ -110,11 +110,17 @@ public sealed class CareerDebriefPage : CareerPage
             var rockets = result.Planes.SelectMany(p => p.RocketsFired).Where(r => r.Value > 0)
                 .GroupBy(r => r.Key, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal)
                 .Select(g => (_rocketName(g.Key) + " fired", Count(g.Sum(r => r.Value))));
+            // A base defence pays no fee; what the raiders took and the cells' state stand under it.
+            var defence = _contract.Job != JobType.Defence ? Array.Empty<(string, string)>() : new[]
+            {
+                ("Plundered", Money(_outcome.Plunder)),
+                ("Gas cells", _outcome.CellsWrecked ? "wrecked" : "sound"),
+            };
             var money = new (string Title, string Value)[]
             {
                 ("Contract fee", Money(_outcome.Fee)),
                 ("Secondary bonus", Money(_outcome.Bonus)),
-            }.Concat(rounds).Concat(rockets);
+            }.Concat(defence).Concat(rounds).Concat(rockets);
             // ponytail: a gang of four firing many kinds runs these lines into the card at y 283; page them if it shows.
             float y = LinesTop;
             foreach (var (title, value) in money)
@@ -168,9 +174,8 @@ public sealed class CareerDebriefPage : CareerPage
     // objectives ride the ending, so an unmet secondary is counted by the result alone.
     private IEnumerable<string> Objectives()
     {
-        yield return string.Create(CultureInfo.InvariantCulture, $"{_contract.Job} contract, threat {_contract.Threat} of 5.");
-        var primary = new MissionObjective(_contract.Job == JobType.Strike ? ObjectiveKind.DestroyTargets : ObjectiveKind.DestroyWave, true);
-        yield return (_ending.PrimaryMet ? "Primary met: " : "Primary not met: ") + CareerBriefing.Objective(primary) + ".";
+        yield return string.Create(CultureInfo.InvariantCulture, $"{CareerBriefing.Title(_contract.Job)} contract, threat {_contract.Threat} of 5.");
+        yield return (_ending.PrimaryMet ? "Primary met: " : "Primary not met: ") + CareerBriefing.Objective(CareerBriefing.Primary(_contract.Job)) + ".";
         foreach (var met in _ending.Met.Where(o => !o.Primary))
         {
             yield return "Secondary met: " + CareerBriefing.Objective(met) + ".";

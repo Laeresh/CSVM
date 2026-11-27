@@ -25,16 +25,26 @@ public static class CareerBriefing
         float km = new Vector2(to.X, to.Z).Length() / 1000f;
         int first = spec.Enemies.Count(e => e.Wave == EnemyWave.Initial);
         int reserve = spec.Enemies.Count(e => e.Wave == EnemyWave.Reserve);
+        string ace = spec.Ace is { } rolled
+            ? Inv($"The ace {rolled.Name} flies a {Mech3.InstantAction.Airframes[rolled.Airframe].Name} in {rolled.Militia} paint")
+            : "The ace";
         var lines = new List<string>
         {
-            spec.Job == JobType.Defence
-                ? Inv($"Base defence, threat {spec.Threat} of 5: raiders are closing in on the zeppelin.")
-                : Inv($"{spec.Job} contract, threat {spec.Threat} of 5."),
-            Inv($"The area lies {km:0.0} km {CompassPoint(bearing)} of your start, bearing {bearing:000}."),
+            spec.Job switch
+            {
+                JobType.Defence => Inv($"Base defence, threat {spec.Threat} of 5: raiders are closing in on the zeppelin."),
+                JobType.Duel => Inv($"Duel, threat {spec.Threat} of 5: one plane each, guns only."),
+                _ => Inv($"{spec.Job} contract, threat {spec.Threat} of 5."),
+            },
+            spec.Job == JobType.Duel
+                ? Inv($"{ace} and waits {2f * km:0.0} km ahead, head-on at your altitude.")
+                : Inv($"The area lies {km:0.0} km {CompassPoint(bearing)} of your start, bearing {bearing:000}."),
             spec.Job switch
             {
                 JobType.Patrol => Inv($"{first} enemy aircraft on the patrol route."),
                 JobType.Defence => Inv($"{first} raiders in the first wave."),
+                JobType.Bounty => first > 1 ? Inv($"{ace}, with {first - 1} escort on the patrol route.") : Inv($"{ace}, alone on the patrol route."),
+                JobType.Duel => "Your wingmen stay aboard and your rockets on their racks.",
                 _ => Inv($"{first} enemy aircraft defending the targets."),
             },
         };
@@ -64,10 +74,22 @@ public static class CareerBriefing
         return lines;
     }
 
+    /// <summary>A <paramref name="job"/>'s name as a board heads it.</summary>
+    public static string Title(JobType job) => job == JobType.Defence ? "Base defence" : job.ToString();
+
+    /// <summary>The primary a <paramref name="job"/> contract asks, the one the debrief names.</summary>
+    public static MissionObjective Primary(JobType job) => new(job switch
+    {
+        JobType.Strike => ObjectiveKind.DestroyTargets,
+        JobType.Bounty or JobType.Duel => ObjectiveKind.DestroyAce,
+        _ => ObjectiveKind.DestroyWave,
+    }, true);
+
     /// <summary>What <paramref name="objective"/> asks, in the briefing's words.</summary>
     public static string Objective(MissionObjective objective) => objective.Kind switch
     {
         ObjectiveKind.DestroyTargets => "destroy every ground target",
+        ObjectiveKind.DestroyAce => "shoot down the ace",
         _ => objective.Wave == EnemyWave.Reserve ? "shoot down the reserve fighters" : "shoot down the enemy fighters",
     };
 

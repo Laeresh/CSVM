@@ -47,6 +47,7 @@
     "career-hangar-shots": "photographs the gang's Pandora at the launch and the hookup for the user's montage, which headless renders nothing of, so it writes no image there",
     "career-relaunch": "photographs the downed captain's open relaunch list over the crash camera for the user, which headless renders nothing of, so it writes no image there and every relaunch check passes",
     "career-defence": "photographs the gang's broadside engaging a raider for the user, which headless renders nothing of, so it writes no image there and every defence check passes",
+    "career-bounty-duel": "photographs the duel's and the bounty's ace for the user, which headless renders nothing of, so it writes no image there and every bounty and duel check passes",
     "course-visuals": "photographs the course gates in a C1 flight for the look's montage, which headless renders nothing of, so the photographed ring's pose check drops out and the rest pass; it also makes the course shader text no other suite makes",
     "build-stamp-icons": "lays the logs icon out against the window, which headless sizes at 64 px, so it asserts a layout no player sees",
     "load-progress": "reads each milestone's lamp strip back off the window, which headless never draws, so those checks drop out and the rest pass",

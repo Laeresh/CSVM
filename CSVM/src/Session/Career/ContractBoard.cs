@@ -13,6 +13,12 @@ public enum JobType
     /// <summary>A base defence against raiders who ambushed a trip (phase 3, decision 16); never
     /// on a board (<see cref="CareerDirector.CanFly"/>), taken through <see cref="CareerState.TakeDefence"/>.</summary>
     Defence,
+
+    /// <summary>Find and shoot down the contract's <see cref="RolledAce"/>, who flies with an escort (phase 4).</summary>
+    Bounty,
+
+    /// <summary>The captain alone against the contract's ace, guns only (phase 4).</summary>
+    Duel,
 }
 
 /// <summary>Who offers a contract. A kind only: named employers arrive with standing.</summary>
@@ -133,10 +139,11 @@ public sealed class ContractBoard
         int floor = tunes.ThreatFloorOf(_port.Region);
         int threat = Math.Min(dice.Range(0, floor, 5), dice.Range(1, floor, 5));
         var (min, max) = tunes.FeeBand(threat);
-        int fee = dice.Range(2, min / 100, max / 100) * 100;
-        // Only the jobs the port's world can fly; where all can, the draw is the one it always was.
+        // Only the jobs the port's world can fly, each as likely. The draw is a modulo, so an old
+        // patrol seed now draws a patrol or a bounty. An old strike seed draws a strike or a duel.
         var jobs = Enum.GetValues<JobType>().Where(j => CareerDirector.CanFly(_port.World, j)).ToArray();
         var job = jobs[dice.Range(3, 0, jobs.Length - 1)];
+        int fee = (int)Math.Round(dice.Range(2, min / 100, max / 100) * tunes.FeeFactor(job), MidpointRounding.AwayFromZero) * 100;
         var employer = (EmployerKind)dice.Range(4, 0, Enum.GetValues<EmployerKind>().Length - 1);
         int expires = day + dice.Range(5, tunes.MinExpiryDays, tunes.MaxExpiryDays);
         return new Contract(NextId++, job, employer, threat, fee, day, expires, dice.Next(6), _port.World);

@@ -591,11 +591,29 @@ public sealed class CareerTunes
     /// 20), so skill 9 fires at a tenth. Provisional, the user to confirm.</summary>
     public double GunnerScatterCutPerSkill { get; init; } = 0.1;
 
+    /// <summary>A bounty's fee over the board's band at its threat (phase 4 B15). Provisional, the user to confirm.</summary>
+    public double BountyFeeFactor { get; init; } = 1.1;
+
+    /// <summary>A duel's fee over the board's band at its threat: honour pays. Provisional, the user to confirm.</summary>
+    public double DuelFeeFactor { get; init; } = 1.2;
+
+    /// <summary>Metres between the captain and the ace at a duel's start, head-on at one altitude.
+    /// Provisional, the user to confirm.</summary>
+    public float DuelDistance { get; init; } = 2000f;
+
     /// <summary>A per-level row's value at module <paramref name="level"/>, clamped to the row.</summary>
     public static T AtLevel<T>(IReadOnlyList<T> row, int level) => row[Math.Clamp(level, 1, row.Count) - 1];
 
     /// <summary>The fee band for <paramref name="threat"/>, clamped to one to five skulls.</summary>
     public (int Min, int Max) FeeBand(int threat) => FeeBands[Math.Clamp(threat, 1, FeeBands.Count) - 1];
+
+    /// <summary>What a <paramref name="job"/> contract's fee is over the board's band: 1 but for a bounty and a duel.</summary>
+    public double FeeFactor(JobType job) => job switch
+    {
+        JobType.Bounty => BountyFeeFactor,
+        JobType.Duel => DuelFeeFactor,
+        _ => 1.0,
+    };
 
     /// <summary><paramref name="region"/>'s threat floor, one to five skulls; 1 for a region the tunes omit.</summary>
     public int ThreatFloorOf(CareerRegion region) => Math.Clamp(ThreatFloors.TryGetValue(region, out int floor) ? floor : 1, 1, 5);

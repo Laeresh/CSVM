@@ -98,9 +98,10 @@ public class OriginalCoverageTests : IDisposable
     // The career's bridge through the scratch store's one gang.
     private static readonly string[] CareerBridge = { OriginalShell.CareerKey, OriginalCareerScreen.GangRowPrefix + "0" };
 
-    // A contract taken and flown to its briefing, and the way off the board that drops it again.
+    // A contract taken and flown to its briefing, and the way off the board that drops it again. The
+    // scratch gang's first three offers are duels, which seat no wingman, so the walk takes its patrol.
     private static readonly string[] CareerSortie = Then(CareerBridge, OriginalCareerScreen.ContractsKey,
-        OriginalCareerScreen.OfferRowPrefix + "0", OriginalCareerScreen.AcceptKey, OriginalCareerScreen.FlyKey);
+        OriginalCareerScreen.OfferRowPrefix + "3", OriginalCareerScreen.AcceptKey, OriginalCareerScreen.FlyKey);
 
     private static readonly string[] LeaveContracts =
         { OriginalCareerScreen.AbandonKey, OriginalCareerScreen.PageBackKey, OriginalCareerScreen.BridgeBackKey };

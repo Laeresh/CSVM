@@ -24,7 +24,8 @@ public sealed class CareerSortieDraft
     private readonly Func<string, int> _cluster;
 
     /// <summary>A draft over <paramref name="career"/>'s active contract. <paramref name="cluster"/>
-    /// answers a weapon id's cluster size, 0 for an unknown one.</summary>
+    /// answers a weapon id's cluster size, 0 for an unknown one. A duel seats the captain alone, so
+    /// its wingmen's planes stay aboard.</summary>
     public CareerSortieDraft(CareerFeature career, MissionSpec? mission, EscapeMap? map, Func<string, int> cluster)
     {
         Career = career ?? throw new ArgumentNullException(nameof(career));
@@ -32,7 +33,7 @@ public sealed class CareerSortieDraft
         Map = map;
         _cluster = cluster ?? throw new ArgumentNullException(nameof(cluster));
         var planes = State.Planes.Select((plane, index) => (plane, index)).Where(p => SortieOrder.Offered(p.plane))
-            .Take(SortieOrder.MaxSeats).Select(p => p.index).ToList();
+            .Take(State.ActiveContract?.Job == JobType.Duel ? 1 : SortieOrder.MaxSeats).Select(p => p.index).ToList();
         var fliers = SortieOrder.DefaultPilots(State, planes.Skip(1).ToList()).Prepend(State.Captain.Id).ToList();
         Picks = planes.Select((plane, seat) => Kept(plane) with { Pilot = fliers[seat] }).ToList();
     }
@@ -83,7 +84,8 @@ public sealed class CareerSortieDraft
             var catalogue = harvested.GroundCandidates.Count > 0
                 ? CareerLandSites.Load().OnLand(world, harvested)
                 : harvested;
-            mission = CareerDirector.Generate(world, contract, catalogue, MissionGenerator.MaxWingmen);
+            mission = CareerDirector.Generate(world, contract, catalogue, MissionGenerator.MaxWingmen,
+                contract.Job is JobType.Bounty or JobType.Duel ? AceNames.Load() : null);
             map = mission != null ? MapFor(data.Zrdr, world, mission) : null;
             var weapons = WeaponDefs.Load(data.Zrdr);
             cluster = id => weapons.Get(id)?.ClusterSize ?? 0;
@@ -97,8 +99,8 @@ public sealed class CareerSortieDraft
         return new CareerSortieDraft(career, mission, map, cluster);
     }
 
-    /// <summary>Where the briefing's marks go, in world X and Z: a strike's targets, a patrol's first
-    /// wave, which is what each primary asks for.</summary>
+    /// <summary>Where the briefing's marks go, in world X and Z: a strike's targets, every other job's
+    /// first wave. A bounty's ace leads it.</summary>
     public static IReadOnlyList<(float X, float Z)> Marks(MissionSpec mission)
     {
         ArgumentNullException.ThrowIfNull(mission);
@@ -388,7 +390,7 @@ public sealed class CareerBriefingPage : CareerSortiePage
 
     /// <summary>The parchment's title widget, at the dialog's authored position.</summary>
     public override IReadOnlyList<BoardLine> Captions =>
-        new[] { new BoardLine(Draft.Mission?.Job == JobType.Patrol ? "Patrol" : "Strike", 35, 315, 185, 17, BoardInk.Heading) };
+        new[] { new BoardLine(Draft.Mission is { } mission ? CareerBriefing.Title(mission.Job) : string.Empty, 35, 315, 185, 17, BoardInk.Heading) };
 
     /// <summary>The generated briefing on the parchment's own list widget, shrunk to fit its paper.</summary>
     public override IReadOnlyList<BoardNote> Notes =>

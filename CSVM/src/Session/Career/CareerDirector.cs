@@ -208,6 +208,9 @@ public sealed class CareerDirector
     /// <summary>Whether this sortie is a base defence: the gang's broadside on the raiders, lost with its hull.</summary>
     public bool Defence => Contract.Job == JobType.Defence;
 
+    /// <summary>Whether this sortie is a duel: guns only on both planes and no relaunch.</summary>
+    public bool Duel => Contract.Job == JobType.Duel;
+
     /// <summary>Whether the fly-out after the ending has run: the cue to leave for the menu. A quit
     /// leaves at once.</summary>
     public bool FlownOut => Ending != null && _flyOut <= 0f;
@@ -278,7 +281,8 @@ public sealed class CareerDirector
         PrefabModels.TryGetValue(chapter, out var models) && models.TryGetValue(prefab, out string? model) ? model : null;
 
     /// <summary>Whether a board on <paramref name="chapter"/> offers <paramref name="job"/>: a strike needs a
-    /// model for every target prefab, and a base defence is never offered. Engine-free.</summary>
+    /// model for every target prefab, and a base defence is never offered. A patrol, a bounty and a
+    /// duel fly on every world. Engine-free.</summary>
     public static bool CanFly(string chapter, JobType job) => job switch
     {
         JobType.Strike => MissionGenerator.TargetPrefabs.All(p => ModelFor(chapter, p) != null),
@@ -289,8 +293,10 @@ public sealed class CareerDirector
     /// <summary>The sortie <paramref name="contract"/> makes over <paramref name="chapter"/>'s
     /// catalogue, or null where that world cannot place it. A world with no strike target model
     /// offers no ground site, so it refuses a strike. One with no flak gun buys no flak. A sortie
-    /// <see cref="NearMooring"/> the world's mooring has the gang's zeppelin there, bought from no budget.</summary>
-    public static MissionSpec? Generate(string chapter, Contract contract, SiteCatalogue catalogue, int wingmen)
+    /// <see cref="NearMooring"/> the world's mooring has the gang's zeppelin there, bought from no budget.
+    /// A duel never has it: the captain starts at the spec's start facing the ace. A bounty's or a
+    /// duel's ace is named from <paramref name="aces"/>.</summary>
+    public static MissionSpec? Generate(string chapter, Contract contract, SiteCatalogue catalogue, int wingmen, AceNames? aces = null)
     {
         if (!CanFly(chapter, JobType.Strike))
         {
@@ -298,9 +304,10 @@ public sealed class CareerDirector
         }
 
         var tunes = ModelFor(chapter, MissionGenerator.FlakPrefab) == null ? new CareerTunes { MaxFlakBatteries = 0 } : CareerTunes.Default;
-        var mission = MissionGenerator.Generate(contract, catalogue, wingmen, tunes);
+        var mission = MissionGenerator.Generate(contract, catalogue, wingmen, tunes, aces);
         // Held no lower than the tunes' floor: C3's record hangs the trapeze 13 m over the ground.
-        return mission != null && catalogue.Mooring is { } mooring && (contract.Job == JobType.Defence || NearMooring(mission, mooring.Position, tunes.MooringRadius))
+        return mission != null && contract.Job != JobType.Duel && catalogue.Mooring is { } mooring
+            && (contract.Job == JobType.Defence || NearMooring(mission, mooring.Position, tunes.MooringRadius))
             ? mission with { Zeppelin = mooring with { Position = mooring.Position with { Y = Math.Max(mooring.Position.Y, tunes.MooringMinAltitude) } } }
             : mission;
     }
@@ -466,7 +473,7 @@ public sealed class CareerDirector
         {
             var harvested = HarvestSites(world, root, chapter, missionZrdr);
             catalogue = CareerLandSites.Load().OnLand(world, harvested);
-            mission = Generate(world, contract, catalogue, wingmen);
+            mission = Generate(world, contract, catalogue, wingmen, contract.Job is JobType.Bounty or JobType.Duel ? AceNames.Load() : null);
             Log.Info("core", $"career: {world} catalogue: {catalogue.Routes.Count} routes, {catalogue.GroundCandidates.Count} of {harvested.GroundCandidates.Count} ground candidates on land, {catalogue.Spawns.Count} mission starts, {catalogue.Zeppelins.Count} zeppelin starts");
             if (mission?.Zeppelin is { } moored)
             {
@@ -523,9 +530,10 @@ public sealed class CareerDirector
         };
 
     /// <summary>Why a downed captain is offered no relaunch (decision 15), or null when one is. The
-    /// refusals: no gang zeppelin, the one relaunch used, no fit spare, a badly hurt roll at the down.</summary>
-    internal static string? RelaunchRefusal(bool zeppelin, bool used, int spares, InjuryOutcome injury) =>
-        !zeppelin ? "no zeppelin on the map"
+    /// refusals: a duel, no gang zeppelin, the one relaunch used, no fit spare, a badly hurt roll at the down.</summary>
+    internal static string? RelaunchRefusal(bool zeppelin, bool used, int spares, InjuryOutcome injury, bool duel = false) =>
+        duel ? "a duel allows no relaunch"
+        : !zeppelin ? "no zeppelin on the map"
         : used ? "the relaunch is used"
         : spares == 0 ? "no fit spare plane aboard"
         : injury >= InjuryOutcome.BadlyHurt ? "the captain is badly hurt"
@@ -903,6 +911,36 @@ public sealed class CareerDirector
         return fit;
     }
 
+    // A duel's ace: its stock guns and every pylon empty. A fit outranks the AI def's weapons block,
+    // and the stock table under it keeps the guns.
+    private static LoadoutChoice GunsOnlyFit()
+    {
+        var fit = new LoadoutChoice();
+        for (int pylon = 1; pylon <= LoadoutChoice.MaxPylon; pylon++)
+        {
+            fit.SetPylon(pylon, LoadoutChoice.None);
+        }
+
+        return fit;
+    }
+
+    // The ace's militia pattern in its shipped colours, as an Instant Action wave is painted; null
+    // keeps the shipped skins (Broadway Bomber names no pattern).
+    private static PaintScheme? AceScheme(InstantActionDirector.ActorBuildInputs inputs, RolledAce ace)
+    {
+        try
+        {
+            return MilitiaPaint.PatternFor(MilitiaPaint.PatternByMilitia(inputs.Zrdr, inputs.Messages), ace.Militia) is { } pattern
+                ? inputs.LiveryResolver.CatalogScheme(inputs.Zrdr, pattern)
+                : null;
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.IO.IOException or KeyNotFoundException)
+        {
+            Log.Warn("core", $"career: cannot read the militia paint patterns ({e.Message}), the ace flies its shipped skins");
+            return null;
+        }
+    }
+
     // The rounds left stay unfired, so they return to the hold.
     private static void Silence(GangPlane plane, GunGroup gun)
     {
@@ -975,13 +1013,22 @@ public sealed class CareerDirector
         }
 
         int rating = 3 + (2 * (int)flight.Skill);
+        var ace = flight.Ace ? Mission.Ace : null;
+        var scheme = ace == null ? null : AceScheme(inputs, ace);
+        var skills = ace?.Stats(CareerTunes.Default);
         var ai = inputs.Spawn(new AiSpawn(StockAirframes.Node(flight.Airframe), flight.Position,
-            flight.Position + start.Forward, pilot, null, InstantActionRuntime.EnemyTeam,
-            Inert: flight.Wave == EnemyWave.Reserve, ShippedSkins: true, AttackRating: rating,
-            Difficulty: DifficultyOf(flight.Skill), Fit: Defence ? RaiderFit() : null));
+            flight.Position + start.Forward, pilot, scheme, InstantActionRuntime.EnemyTeam,
+            Inert: flight.Wave == EnemyWave.Reserve, ShippedSkins: scheme == null, AttackRating: rating,
+            Difficulty: DifficultyOf(flight.Skill), Fit: Defence ? RaiderFit() : Duel ? GunsOnlyFit() : null,
+            RosterSkills: skills, PilotName: ace?.Name, Ace: ace != null, ObjectiveMarker: ace != null));
         if (ai == null)
         {
             return;
+        }
+
+        if (ace != null)
+        {
+            Log.Info("core", $"career: the ace {ace.Name} in a {ace.Node} of {ace.Militia} ({(scheme == null ? "shipped skins" : "militia paint")}), skills {string.Join("/", ace.Skills)}{(Duel ? ", guns only" : "")}");
         }
 
         InstantActionDirector.SeatWalk(ai);
@@ -992,7 +1039,10 @@ public sealed class CareerDirector
         }
 
         InstantActionRuntime.ApplyActorVolumes(pilot.Machine);
-        inputs.RegisterVoice(ai, null, rating, rating);
+        // The ace speaks in its militia's accent, re-rolled as an Instant Action wave's is.
+        int? accent = ace == null ? null
+            : InstantActionRuntime.ResolveWaveAccentId(Mech3.InstantAction.Militias.First(m => m.Name == ace.Militia).AccentId, Rng.Stream(Rng.Ai).Randi());
+        inputs.RegisterVoice(ai, accent, skills?.Talker ?? rating, skills?.Constitution ?? rating);
         ai.Downed += (_, killer) =>
         {
             // The result is settled at the ending, so a down in the fly-out scores nothing.
@@ -1118,6 +1168,7 @@ public sealed class CareerDirector
     {
         ObjectiveKind.DestroyTargets => _targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab)
             && _targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).All(t => t.Destroyed),
+        ObjectiveKind.DestroyAce => _enemies.Any(e => e.Flight.Ace) && _enemies.Where(e => e.Flight.Ace).All(e => _down.Contains(e.Aircraft)),
         _ => _enemies.Where(e => e.Flight.Wave == objective.Wave).All(e => _down.Contains(e.Aircraft)),
     };
 
@@ -1197,7 +1248,7 @@ public sealed class CareerDirector
         if (!_homeward)
         {
             string? refusal = RelaunchRefusal(Trapeze != null && SwapCaptain != null, _relaunched, Spares.Count,
-                _captainPlane?.Injury ?? InjuryOutcome.Unhurt);
+                _captainPlane?.Injury ?? InjuryOutcome.Unhurt, Duel);
             if (refusal != null || _rigs.Count == 0 || _rigs[0].Controller is not { } wreck)
             {
                 Log.Info("core", $"career: the captain is down after {_elapsed:0.0} s, no relaunch ({refusal ?? "no seat"})");
@@ -1501,6 +1552,12 @@ public sealed class CareerDirector
 
             foreach (var pylon in loadout.Hardpoints)
             {
+                // A duel is guns only: the racks stay hung, emptied before the load is counted, so the hold keeps the rockets.
+                if (Duel)
+                {
+                    pylon.Ammo = 0;
+                }
+
                 plane.PylonsLoaded[pylon] = pylon.Ammo;
             }
         }

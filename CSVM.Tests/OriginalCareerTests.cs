@@ -296,7 +296,7 @@ public class OriginalCareerTests
     {
         var shell = Bridge(out var career);
         Press(shell, OriginalCareerScreen.ContractsKey);
-        Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
+        Press(shell, WingedOffer(career));
         Press(shell, OriginalCareerScreen.AcceptKey);
         Assert.True(Row(shell, OriginalCareerScreen.FlyKey).Enabled);
 
@@ -358,7 +358,7 @@ public class OriginalCareerTests
         var pilot = state.Crew.Single(c => c.IsPilot);
         var hurt = state.Enlist(new CrewMember("Hurt Hank", CrewRole.Pilot) { Injury = InjuryState.Wounded, InjuryDaysLeft = 3 });
         Press(shell, OriginalCareerScreen.ContractsKey);
-        Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
+        Press(shell, WingedOffer(career));
         Press(shell, OriginalCareerScreen.AcceptKey);
         Press(shell, OriginalCareerScreen.FlyKey);
         Press(shell, nameof(UI.Boards.BoardButton.GoToFlightCheck));
@@ -388,7 +388,7 @@ public class OriginalCareerTests
         var state = career.Current!;
         OriginalCareerScreen.FillSeats(state);
         Press(shell, OriginalCareerScreen.ContractsKey);
-        Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
+        Press(shell, WingedOffer(career));
         Press(shell, OriginalCareerScreen.AcceptKey);
         Press(shell, OriginalCareerScreen.FlyKey);
         Press(shell, nameof(UI.Boards.BoardButton.GoToFlightCheck));
@@ -1023,7 +1023,7 @@ public class OriginalCareerTests
         OriginalCareerScreen.FillSeats(state);
         state.Planes[3].DamagedParts = PlaneParts.Engine;
         Press(shell, OriginalCareerScreen.ContractsKey);
-        Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
+        Press(shell, WingedOffer(career));
         Press(shell, OriginalCareerScreen.AcceptKey);
         Press(shell, OriginalCareerScreen.FlyKey);
         Press(shell, nameof(UI.Boards.BoardButton.GoToFlightCheck));
@@ -1444,7 +1444,11 @@ public class OriginalCareerTests
 
     // An offer row's job and threat, the start of its label.
     private static string Head(Contract offer, int threat) =>
-        (offer.Job == JobType.Patrol ? "PATROL " : "STRIKE ") + new string('*', threat) + "  ";
+        (offer.Job.ToString().ToUpperInvariant() + " ") + new string('*', threat) + "  ";
+
+    // The board row of the first offer that seats wingmen: a duel flies the captain alone.
+    private static string WingedOffer(CareerFeature career) => OriginalCareerScreen.OfferRowPrefix
+        + career.Current!.Board.Offers.ToList().FindIndex(o => o.Job != JobType.Duel).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private static string PortIndex(string id) =>
         CareerPorts.All.ToList().FindIndex(p => p.Id == id).ToString(System.Globalization.CultureInfo.InvariantCulture);

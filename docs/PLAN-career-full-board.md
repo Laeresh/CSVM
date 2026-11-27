@@ -324,7 +324,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 12. ☐ Zeppelin assault
 13. ☐ Prize capture and ladder boarding
 14. ☐ Escort
-15. ☐ Bounty and duel
+15. ☑ Bounty and duel
 16. ☐ Base defence for a client
 17. ☐ Weather, night and the hidden ambush in flight
 18. ☐ Bonus objectives in flight
@@ -1025,7 +1025,60 @@ targeting it; unit tests for the template.
 **⚠ Traps.** The gang's friendly-fire block on its own hull (phase 3 B12) must extend to the
 escorted hull, or the wingmen's gunners rank it.
 
-## B15 ☐ Bounty and duel
+## B15 ☑ Bounty and duel
+
+**Landed.** `JobType` appends `Bounty` and `Duel`; `CanFly` lets both fly on every world (each
+needs a route, which every world has). The board's job draw is a modulo over the flyable list, so
+on a world that flies a strike a seed that drew a patrol now draws a patrol or a bounty, and a
+strike's a strike or a duel; on the thin worlds (C1B, C1C, C2B) every old patrol seed re-rolls
+among patrol, bounty and duel. The fee drawn in the band is times `CareerTunes.FeeFactor(job)`. The
+generator's `"mission"` draws for a patrol, a strike and a defence are unchanged for a given seed
+and job; the ace is rolled on A6's `"ace"` stream (`RolledAce.Roll(contract, names, tunes)`, the
+names passed in as `AceNames`, `RolledAce.Unnamed` without).
+- `MissionSpec` gains `Ace` (the rolled ace) and `ObjectiveKind.DestroyAce`; `EnemyFlight` gains
+  an `Ace` flag on the one flight the ace flies, at `SkillTier.Ace` and `ace.Value`.
+- **Bounty**, patrol-shaped: a route, the ace at its first point leading the first wave, its escort
+  bought from the budget the ace leaves (none when the ace costs it all), the reserve as a patrol's.
+  Primary: the ace down; secondaries: the first wave (escort with the ace) and the reserve.
+- **Duel**: a route's centre and a bearing; the captain and the ace `DuelDistance` apart across the
+  centre, head-on at one altitude; `WingmanSeats` 0; the ace's down the one objective.
+  `CareerDirector.Generate` never moors a duel, so the captain flies the generated start, not the
+  trapeze.
+- `SpawnEnemy` spawns the ace on its node with `RosterSkills = ace.Stats(tunes)`, `PilotName` (the
+  readout's name), `Ace: true`, an objective marker, the scheme `LiveryResolver.CatalogScheme`
+  makes of `MilitiaPaint.PatternFor(..., ace.Militia)` (null keeps the shipped skins) and its
+  militia's accent re-rolled as an Instant Action wave's (`ResolveWaveAccentId`). In a duel the ace
+  flies `GunsOnlyFit` (stock guns, every pylon `None`), the captain's racks are emptied in `Prepare`
+  before the loads are counted (racks hung, nothing fired, the hold keeps the rockets), and
+  `RelaunchRefusal` refuses a duel. The flight check's draft seats the captain alone on a duel.
+- `CareerBriefing` names the ace, its airframe and paint; `Title` heads the briefing board by the
+  job's name (a base defence reads "Base defence", phase 3's B15 left it "Strike"); `Primary` gives
+  the debrief each job's primary. The debrief shows a base defence's plunder and gas cells lines.
+- Seeds: `--career-seed=3`, the suites' patrol, now draws a bounty; the suites' patrol moves to 212
+  (threat 3, near the mooring, one reserve, the captain unhurt at a down, as 3 was). Seeds 10
+  (patrol) and 70 (strike) keep their jobs. The new suite flies 9 (duel) and 3 (bounty).
+- The gate's new `career-bounty-duel` (windowed for its photographs, about 12 s) flies both on C3.
+  `CareerBountyDuelTests` covers the board, the fee factors, the pinned seeds, both templates, the
+  seed purity, the duel's mooring and relaunch refusals.
+
+Calls made while the user was away, **provisional, user to confirm** (numbers in `CareerTunes`):
+1. Duel rules: the wingmen stay aboard (not launched); the captain's rockets are locked (racks kept,
+   not fired); the ace flies guns only. Losing (the captain down) pays nothing; the usual injury and
+   damage apply. No relaunch in a duel.
+2. Fees: a duel pays the board's fee band at its threat times `DuelFeeFactor` 1.2 (honour pays), a
+   bounty times `BountyFeeFactor` 1.1. Odds: each new job appears on a board at the same weight as
+   a patrol and a strike.
+3. The duel's ace starts `DuelDistance` 2,000 m ahead, head-on, at the captain's altitude, and a
+   duel never carries the zeppelin.
+4. A3's "a specific weapon kill" and "finish under a time" bonuses suit both jobs (`BonusJobs` lists
+   neither, so both suit every job). ⚠ A3 rolls the weapon as guns or rockets: a duel's rocket kill
+   cannot be met, which B18 must settle.
+
+The career's `ActorBuildInputs` in `GameSession` carry `Messages`, so the ace wears its militia's paint.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A bounty finds and kills A6's ace flying with an escort; a duel is one plane each, no
 wingmen, guns only, against the ace.

@@ -39,8 +39,9 @@ public static class MissionGenerator
     public static float HeadingTo(Vector3 from, Vector3 to) =>
         Mathf.RadToDeg(MathF.Atan2(from.X - to.X, from.Z - to.Z));
 
-    /// <summary>The spec for <paramref name="contract"/>, or null when the catalogue cannot host it.</summary>
-    public static MissionSpec? Generate(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes? tunes = null)
+    /// <summary>The spec for <paramref name="contract"/>, or null when the catalogue cannot host it. A
+    /// bounty's or a duel's ace is named from <paramref name="aces"/>, <see cref="RolledAce.Unnamed"/> without.</summary>
+    public static MissionSpec? Generate(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes? tunes = null, AceNames? aces = null)
     {
         tunes ??= CareerTunes.Default;
         var draw = new Draws(CareerDice.For(contract.Seed, "mission"));
@@ -48,8 +49,77 @@ public static class MissionGenerator
         {
             JobType.Patrol => Patrol(contract, catalogue, wingmen, tunes, draw),
             JobType.Defence => Defence(contract, catalogue, wingmen, tunes, draw),
+            JobType.Bounty => Bounty(contract, catalogue, wingmen, tunes, draw, RolledAce.Roll(contract, aces ?? AceNames.None, tunes)),
+            JobType.Duel => Duel(contract, catalogue, tunes, draw, RolledAce.Roll(contract, aces ?? AceNames.None, tunes)),
             _ => Strike(contract, catalogue, wingmen, tunes, draw),
         };
+    }
+
+    // Patrol-shaped: the ace leads the first wave on a route. Its escort is bought from the budget
+    // the ace leaves, so a costly ace may fly alone.
+    private static MissionSpec? Bounty(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw, RolledAce ace)
+    {
+        if (catalogue.Routes.Count == 0)
+        {
+            return null;
+        }
+
+        var route = catalogue.Routes[draw.Range(0, catalogue.Routes.Count - 1)];
+        var centre = route.Centre;
+        var (start, heading, bearing) = Approach(centre, tunes, draw);
+        int budget = contract.Threat * tunes.BudgetPerSkull;
+        var lead = route.Points[0];
+        var at = new Vector3(lead.X, Mathf.Max(lead.Y, tunes.MinStartAltitude), lead.Z);
+        var placed = new List<EnemyFlight> { new(ace.Airframe, SkillTier.Ace, at, HeadingTo(at, centre), route.Net, EnemyWave.Initial, ace.Value, Ace: true) };
+        int onRoute = 1;
+        foreach (var (airframe, skill, value, wave) in BuyAir(Math.Max(0, budget - ace.Value), contract.Threat, tunes, draw, initialAlwaysOne: false))
+        {
+            if (wave == EnemyWave.Initial)
+            {
+                var p = route.Points[onRoute++ % route.Points.Count];
+                var escortAt = new Vector3(p.X, Mathf.Max(p.Y, tunes.MinStartAltitude), p.Z);
+                placed.Add(new EnemyFlight(airframe, skill, escortAt, HeadingTo(escortAt, centre), route.Net, wave, value));
+            }
+            else
+            {
+                placed.Add(Reserve(airframe, skill, value, centre, bearing, tunes));
+            }
+        }
+
+        var objectives = new List<MissionObjective> { new(ObjectiveKind.DestroyAce, true) };
+        if (placed.Count(e => e.Wave == EnemyWave.Initial) > 1)
+        {
+            objectives.Add(new MissionObjective(ObjectiveKind.DestroyWave, false, EnemyWave.Initial));
+        }
+
+        if (placed.Any(e => e.Wave == EnemyWave.Reserve))
+        {
+            objectives.Add(new MissionObjective(ObjectiveKind.DestroyWave, false, EnemyWave.Reserve));
+        }
+
+        return Spec(contract, centre, start, heading, wingmen, route.Net, placed, new List<TargetPlacement>(), objectives, ReserveTrigger.TimeElapsed, budget, tunes) with { Ace = ace };
+    }
+
+    // One plane each and no wingmen: the captain and the ace start DuelDistance apart over a route's
+    // centre, head-on at one altitude. The guns-only rule is the director's.
+    private static MissionSpec? Duel(Contract contract, SiteCatalogue catalogue, CareerTunes tunes, Draws draw, RolledAce ace)
+    {
+        if (catalogue.Routes.Count == 0)
+        {
+            return null;
+        }
+
+        var centre = catalogue.Routes[draw.Range(0, catalogue.Routes.Count - 1)].Centre;
+        centre.Y = Mathf.Max(centre.Y, tunes.MinStartAltitude);
+        float bearing = (float)(draw.Unit() * Math.Tau);
+        var half = new Vector3(tunes.DuelDistance * 0.5f * MathF.Sin(bearing), 0f, tunes.DuelDistance * 0.5f * MathF.Cos(bearing));
+        var start = centre + half;
+        var at = centre - half;
+        var placed = new List<EnemyFlight> { new(ace.Airframe, SkillTier.Ace, at, HeadingTo(at, centre), null, EnemyWave.Initial, ace.Value, Ace: true) };
+        var objectives = new List<MissionObjective> { new(ObjectiveKind.DestroyAce, true) };
+        return Spec(contract, centre, start, HeadingTo(start, centre), 0, null, placed, new List<TargetPlacement>(), objectives, ReserveTrigger.TimeElapsed,
+            contract.Threat * tunes.BudgetPerSkull, tunes) with
+        { Ace = ace };
     }
 
     // Decision 22: two raider waves bought as any contract's opposition, both on the mooring. The
@@ -183,11 +253,12 @@ public static class MissionGenerator
 
     // Buys aircraft until the budget cannot pay for another, the first of them always, so a sortie
     // never has an empty first wave. The reserve takes the tunes' share of the budget.
-    private static List<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave)> BuyAir(int budget, int threat, CareerTunes tunes, Draws draw, bool reserveAlwaysOne = false)
+    private static List<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave)> BuyAir(int budget, int threat, CareerTunes tunes, Draws draw,
+        bool reserveAlwaysOne = false, bool initialAlwaysOne = true)
     {
         var bought = new List<(int, SkillTier, int, EnemyWave)>();
         int reserve = (int)(budget * tunes.ReserveShare);
-        Buy(budget - reserve, EnemyWave.Initial, alwaysOne: true);
+        Buy(budget - reserve, EnemyWave.Initial, alwaysOne: initialAlwaysOne);
         Buy(reserve, EnemyWave.Reserve, alwaysOne: reserveAlwaysOne);
         return bought;
 
