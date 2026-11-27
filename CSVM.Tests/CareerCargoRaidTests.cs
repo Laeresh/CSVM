@@ -49,7 +49,7 @@ public class CareerCargoRaidTests
     [InlineData(10UL, JobType.Patrol)]
     [InlineData(70UL, JobType.Strike)]
     [InlineData(3UL, JobType.Bounty)]
-    [InlineData(25UL, JobType.Duel)]
+    [InlineData(129UL, JobType.Duel)]
     [InlineData(RaidSeed, JobType.CargoRaid)]
     [InlineData(29UL, JobType.ClientDefence)]
     [InlineData(38UL, JobType.ClientDefence)]

@@ -47,7 +47,7 @@ public class CareerClientDefenceTests
     [InlineData(10UL, JobType.Patrol)]
     [InlineData(70UL, JobType.Strike)]
     [InlineData(3UL, JobType.Bounty)]
-    [InlineData(25UL, JobType.Duel)]
+    [InlineData(129UL, JobType.Duel)]
     [InlineData(ClientSeed, JobType.ClientDefence)]
     public void TheSuitesSeeds_DrawTheirJobs(ulong seed, JobType job)
     {

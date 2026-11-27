@@ -53,7 +53,7 @@ public class CareerBountyDuelTests
     [InlineData(10UL, JobType.Patrol)]
     [InlineData(70UL, JobType.Strike)]
     [InlineData(3UL, JobType.Bounty)]
-    [InlineData(25UL, JobType.Duel)]
+    [InlineData(129UL, JobType.Duel)]
     public void ThePinnedSeeds_FlyTheirSuitesJob(ulong seed, JobType job)
     {
         Assert.Equal(job, ContractBoard.FirstOffer(seed).Job);

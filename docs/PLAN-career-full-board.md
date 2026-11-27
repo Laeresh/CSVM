@@ -899,7 +899,8 @@ surrender and boarding, keyed on the hull.
 - `JobType` appends `CargoRaid` after `ZeppelinAssault`; `CanFly` lets it fly on every world. B16's
   reservoir draw gives it the slot on draw 9 at 1 in 7 (1 in 6 on a thin world), so a seed changes
   job only into the raid. Of the suites' pinned seeds only the duel's changed: seed 9 is now a threat
-  3 cargo raid on C3 and became the raid suite's seed, and the duel moved to 25 (threat 3 on C3).
+  3 cargo raid on C3 and became the raid suite's seed, and the duel moved to 129 (threat 3 on C3,
+  rolling B18's hit-rate bonus alone).
   Patrol 212 and 10, strike 70, bounty 3, client defence 29 and 38 and assault 32 keep their jobs.
   The seed-1 board now reads client defence, cargo raid, cargo raid, zeppelin assault, zeppelin
   assault; the coverage walk's offer 3 is still the assault, which seats wingmen. Over 1,000 board
@@ -1466,13 +1467,14 @@ never waits on one.
 - The weather's fee share was applied nowhere (C21 shows `Fee(base)` on the board; `CompleteSortie`
   paid the negotiated base). `SortieResult.WeatherFlown` now says the sortie flew its rolled
   weather and `CompleteSortie` adds `WeatherFeeShare` of the base fee to a met primary's fee.
-- Pinned seeds: no weather, ambush or job moved, and no mission draw. Duel seed 9's one bonus, a
-  rocket kill no duel can meet, is now the hit rate (same slot, same pay). Assault seed 32 and every
-  other pinned seed roll no bonus, before and after.
+- Pinned seeds: no weather, ambush or job moved, and no mission draw. A duel's weapon-kill bonus,
+  a rocket or gun kill no duel can meet, is now the hit rate (same slot, same pay). Assault seed 32
+  and every other pinned seed roll no bonus, before and after. B11 moved the duel's pin to seed 129,
+  whose one bonus is the hit rate.
 - Tests: `CareerBonusTests` (each kind over a stepped director or its rule, the hit rate at 69, 70
   and 71 of 100, nothing met without the primary, the duel's and the assault's rolls, a hidden bonus
   paid at its pay and named at the debrief, a revealed one on a lost sortie unpaid, the weather's fee
-  share). The gate's `career-bounty-duel` flies seed 9 with every hidden item revealed and finds the
+  share). The gate's `career-bounty-duel` flies seed 129 with every hidden item revealed and finds the
   hit-rate bonus on the HUD and none met at the captain's down.
 
 Calls made while the user was away, **provisional, user to confirm**:

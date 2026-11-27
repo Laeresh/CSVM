@@ -34,7 +34,7 @@ internal static class CareerSuites
 
     // A threat 3 bounty near the mooring and a threat 3 duel, both on Hawaii (B15).
     private const ulong BountySeed = 3;
-    private const ulong DuelSeed = 25;
+    private const ulong DuelSeed = 129;
 
     // Threat 3 client defences on Hawaii, three raiders then one, near the mooring and far from it (B16).
     private const ulong ClientSeed = 29;
@@ -289,7 +289,7 @@ internal static class CareerSuites
     }
 
     [Suite("career-bounty-duel",
-        "a --career-seed= duel (seed 25) and bounty (seed 3) on C3 (B15): each spawns the contract's rolled ace on the enemy team "
+        "a --career-seed= duel (seed 129) and bounty (seed 3) on C3 (B15): each spawns the contract's rolled ace on the enemy team "
         + "with its name, its nine stats from its four skills, its militia's paint and an objective marker. The duel seats no "
         + "wingman, starts the ace 2 km ahead head-on at the captain's altitude with stock guns and empty pylons, keeps the "
         + "captain's rocket rack hung but empty, and the captain's down ends it unpaid with a spare aboard and no relaunch "
