@@ -242,6 +242,12 @@ internal sealed class OppositionStage
                 projectiles.WorldDamageGate = zeppelins.GateWeaponDamage;
             }
         }
+
+        // Decision 26: the gang's own rounds never hurt its hull; raiders' still do.
+        if (moored != null)
+        {
+            zeppelins.FriendlyFireTeam = AimAssist.PlayerTeam;
+        }
         // F19: the broadside cannons, real wep_28 rounds through the shared pool, the
         // authored deploy/retract anims, targets from the record. After WireDamage so
         // F18's cannon pools exist (a destroyed cannon thins the volley).

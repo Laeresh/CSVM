@@ -139,6 +139,10 @@ public sealed partial class ZeppelinRuntime : Node
     /// is placed and flies once a script layer wakes it).</summary>
     public int LiveCount => _live.Count;
 
+    /// <summary>The team whose rounds damage no part of any hull here, a career's gang hull and its
+    /// gang (decision 26). Null, every other session, blocks nothing: a campaign's own rules stand.</summary>
+    public int? FriendlyFireTeam { get; set; }
+
     /// <summary>The record's authored team as an engine team id, or null on the 42 of 58 records
     /// authoring none. The parser's three names mint ids in the one shared team space,
     /// <c>ally</c> 1, <c>neutral</c> 0, <c>enemy</c> the first enemy index, 2, and a bare integer
@@ -498,11 +502,13 @@ public sealed partial class ZeppelinRuntime : Node
     }
 
     /// <summary>The DAMAGES_ZEPPELIN routing gate (<c>ProjectilePool.WorldDamageGate</c>): a
-    /// weapon without the flag cannot damage a GASBAG zone; every other target passes. The
-    /// impact effect/sound still play, only the damage is refused.</summary>
-    public bool GateWeaponDamage(Node? struck, WeaponDef weapon)
+    /// weapon without the flag cannot damage a GASBAG zone. A round of
+    /// <see cref="FriendlyFireTeam"/> damages no part of a hull. The impact effect and sound still
+    /// play, only the damage is refused.</summary>
+    public bool GateWeaponDamage(Node? struck, WeaponDef weapon, int team)
     {
-        if (_runtime == null || ZeppelinDamage.MayDamageGasbag(weapon))
+        bool friendly = team == FriendlyFireTeam;
+        if (_runtime == null || (!friendly && ZeppelinDamage.MayDamageGasbag(weapon)))
         {
             return true;
         }
@@ -512,7 +518,17 @@ public sealed partial class ZeppelinRuntime : Node
         }
         foreach (var zep in _live)
         {
-            if (zep.GasbagInstances.Contains(inst))
+            if (friendly && (inst.Anchor == zep.Host || zep.Host.IsAncestorOf(inst.Anchor)))
+            {
+                if (_gateLogged < 8)
+                {
+                    _gateLogged++;
+                    Log.Info("flight", $"zep: '{zep.Def.Node}' hit by team {team}'s {weapon.Id} blocked, its own side");
+                }
+                return false;
+            }
+
+            if (!ZeppelinDamage.MayDamageGasbag(weapon) && zep.GasbagInstances.Contains(inst))
             {
                 if (_gateLogged < 8)
                 {

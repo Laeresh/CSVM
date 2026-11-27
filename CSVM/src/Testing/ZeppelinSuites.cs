@@ -609,7 +609,8 @@ internal static class ZeppelinSuites
     [Suite("zeppelin-damage",
         "multi-zone zeppelin damage (F18) on C1/M04's piratezep in its own mission world: " +
         "gasbag pools seeded from the record (120 over the def-less 0), engines from their " +
-        "compiled defs (40), a no-DAMAGES_ZEPPELIN gun round strikes a gasbag and is refused " +
+        "compiled defs (40), a no-DAMAGES_ZEPPELIN gun round strikes a gasbag and is refused, " +
+        "as is a DAMAGES_ZEPPELIN round of a side blocked from its own hull (a career's gang), " +
         "while a DAMAGES_ZEPPELIN round spends real hp, an engine kill slows the zeppelin " +
         "through the F17 sqrt seam, and the survivor threshold kills with the decoded " +
         "polarity (dead at survivors 3 < required 4, NOT at the design's destroy count), " +
@@ -687,9 +688,9 @@ internal static class ZeppelinSuites
                 {
                     DamageSink = runtime.DamageAt,
                 };
-                pool.WorldDamageGate = (struckNode, weapon) =>
+                pool.WorldDamageGate = (struckNode, weapon, team) =>
                 {
-                    bool allowed = zeps.GateWeaponDamage(struckNode, weapon);
+                    bool allowed = zeps.GateWeaponDamage(struckNode, weapon, team);
                     if (!allowed)
                         gateRefusals++;
                     return allowed;
@@ -711,6 +712,17 @@ internal static class ZeppelinSuites
                     $"the {gun.Id} round STRUCK the gasbag and was refused by the gate refusals={gateRefusals}");
                 ctx.Check(Mathf.IsEqualApprox(bagPool.Health, before),
                     $"…and gasbag hp is untouched hp={bagPool.Health:0.##}");
+
+                // A career gang hull's own side (decision 26): the flagged weapon on its team's
+                // round strikes and is refused too.
+                zeps.FriendlyFireTeam = AimAssist.PlayerTeam;
+                gateRefusals = 0;
+                pool.Spawn(zepWeapon, muzzle, Vector3.Zero, team: AimAssist.PlayerTeam);
+                for (int i = 0; i < 180 && gateRefusals == 0; i++)
+                    pool.SimStep(1f / 60f);
+                ctx.Check(gateRefusals > 0 && Mathf.IsEqualApprox(bagPool.Health, before),
+                    $"with friendly fire blocked for team {AimAssist.PlayerTeam}, its {zepWeapon.Id} round strikes and is refused refusals={gateRefusals} hp={bagPool.Health:0.##}");
+                zeps.FriendlyFireTeam = null;
 
                 // 2. The DAMAGES_ZEPPELIN weapon: the same geometry spends real hp.
                 pool.Spawn(zepWeapon, muzzle, Vector3.Zero);

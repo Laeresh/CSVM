@@ -63,11 +63,11 @@ public sealed partial class ProjectilePool : Node3D
     public System.Func<Node?, float, int, bool>? ShooterDamageSink;
 
     /// <summary>The zeppelin routing gate (M4 F18): asked before weapon damage reaches
-    /// <see cref="DamageSink"/> for a struck body, with the firing weapon. False refuses the
-    /// DAMAGE only, the impact effect and sound still play. Wired to
+    /// <see cref="DamageSink"/> for a struck body, with the firing weapon and the round's team. False
+    /// refuses the DAMAGE only, the impact effect and sound still play. Wired to
     /// <c>ZeppelinRuntime.GateWeaponDamage</c> (a weapon without <c>DAMAGES_ZEPPELIN</c> cannot
     /// hurt a gasbag); null gates nothing.</summary>
-    public System.Func<Node?, WeaponDef, bool>? WorldDamageGate;
+    public System.Func<Node?, WeaponDef, int, bool>? WorldDamageGate;
 
     /// <summary>Where a ground strike that passed <see cref="CraterGate"/> goes. Given the impact
     /// point and the struck collider, it carves the bowl and flattens the decorations in it. It
@@ -2398,7 +2398,7 @@ public sealed partial class ProjectilePool : Node3D
         if (collider is AircraftBody plane && shapeIdx >= 0)
             plane.TakeProjectileHit(weapon, point, shapeIdx, shooter);
         else
-            ApplyDamage(weapon, outcome, point, normal, collider is AircraftBody ? null : collider, shooter, owner);
+            ApplyDamage(weapon, outcome, point, normal, collider is AircraftBody ? null : collider, shooter, team, owner);
     }
 
     // Both walks of the fourth list, bounded by the high-water slot: no live round stands past it.
@@ -2821,14 +2821,14 @@ public sealed partial class ProjectilePool : Node3D
     // because the original's hit buffer holds both; planes are struck through their own part
     // model, destructibles through DamageSink, and neither is ever handed to the other's path.
     private void ApplyDamage(WeaponDef weapon, in ImpactOutcome outcome, Vector3 point, Vector3 normal,
-        Node? struck, int shooter, Godot.Collections.Array<Rid>? owner = null)
+        Node? struck, int shooter, int team, Godot.Collections.Array<Rid>? owner = null)
     {
         float fullDamage = outcome.Damage;
         float radius = outcome.BlastRadius;
 
         // The F18 zeppelin gate, per struck body: a refused body takes no damage while the
         // impact effect/sound above played normally.
-        bool Gated(Node? body) => WorldDamageGate != null && !WorldDamageGate(body, weapon);
+        bool Gated(Node? body) => WorldDamageGate != null && !WorldDamageGate(body, weapon, team);
         bool Sink(Node? body, float damage) =>
             ShooterDamageSink != null ? ShooterDamageSink(body, damage, shooter) : DamageSink!(body, damage);
 

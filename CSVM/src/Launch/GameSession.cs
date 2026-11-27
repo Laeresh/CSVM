@@ -485,6 +485,9 @@ public partial class GameSession : Node3D
     /// <summary>The mission's zeppelins, null in a flight that runs none.</summary>
     internal ZeppelinRuntime? ZeppelinHulls => _zeppelins;
 
+    /// <summary>The session's shared round pool. Read by the suites.</summary>
+    internal ProjectilePool? Projectiles => _projectiles;
+
     /// <summary>Each seat's opening entry in a team match's whole spawn table, null outside one.
     /// </summary>
     internal IReadOnlyList<int>? TeamOpenings => _spawnPicker?.SeatEntries;
@@ -718,6 +721,7 @@ public partial class GameSession : Node3D
         if (_career != null)
         {
             _career.Ended += _careerSortieEnded ?? (_ => Log.Info("core", $"career: no menu to return to, flying on"));
+            _career.FilmPlaying = () => _cutscene?.Playing == true;
         }
 
         if (!ResolveCourse())
@@ -1829,6 +1833,9 @@ public partial class GameSession : Node3D
                 Cutscenes = _cutscene != null ? CutsceneWorldNames : null,
                 LandingTriggers = _landings != null,
                 AdmitAnims = _career?.GangHull != null ? CareerDirector.HookupAnims : null,
+                AdmitFrom = _career is { GangHull: not null, Mission.Zeppelin: { } mooring }
+                    ? (mooring.Mission, () => _paths.Data.LoadMissionAnim(_spec.Chapter, mooring.Mission))
+                    : null,
                 PlanesGamez = state.Data.Planes,
                 CallbackHost = _cutscene != null ? _cutscene.Host : null,
                 // No owner named: the opening cutscene has no triggering human, so the episode is

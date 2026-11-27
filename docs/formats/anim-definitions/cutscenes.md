@@ -744,6 +744,51 @@ going in while its scale animates normally and reaches its authored end. A `.Sca
 only at the end therefore reads correct; only the rotation shows the defect. `FromToMotion.Create`
 carries the evicted motion's own channel and run time into its replacement instead of losing it.
 
+#### The Pandora's launch and hookup
+
+What opens the Pandora's hangar and moves its crane is four `pzep_hookup.zrd` definitions, each
+compiled into every mission that moors at the Pandora (C3/M04's `mis_anim`, for one) and none into
+any `IA1`:
+
+| definition | root | what it moves |
+|---|---|---|
+| `open_pzeplaunchdoors` / `close_pzeplaunchdoors` | `hangerdoors` (a `NAME1` over `piratezep`) | `front_door_left`/`front_door_right` 0 to ∓110° about Z over 5 s, the launch doors |
+| `open_pzepcargodoors` / `close_pzepcargodoors` | the same | `rear_door_left`/`rear_door_right` the same way, the cargo doors |
+| `pz_deploy_hook` | `piratezep` | activates `pzhookup_crane`, swings `top_seg` and `hoop` from 75° to 0 and the `wire` out over 10 s, lowers `mid_seg` 4.2 m over 5 s and then `hook_seg` 4.65 m over 5 s, and calls `pz_hookup_lights` |
+| `pz_retract_hook` | `piratezep` | the reverse over 10 s, then squeezes `scissor` and lifts `hook_base` 7 m |
+
+`pzhookpoint`, the hook the player hangs on, rides `hook_seg` under `top_seg`, so the deploy carries
+it out and down. Their callers:
+
+- **The missions' launch is `generic_intro`** (each chapter's `cam_anim`, so every `IA1` program
+  carries it compiled): `gi_scene2` calls `open_pzeplaunchdoors` 5 s in while a pirate fighter
+  flies its `gi_pfighter1` script under `piratezep`, and the player's own drop is `gi_1stperson` and `gi_playerdrop`
+  (`gi_player1`/`gi_player2` SI scripts under `piratezep`). It never deploys the crane:
+  `gi_1stperson` switches `pzhookup_crane` off. Its RESET_STATE closes the launch doors.
+- **`pzep_launch_player` is unfinished.** It parents `player` under `pzhookpoint`, calls
+  `pz_open_hanger_doors` and `pz_close_hanger_doors`, which no file in the install defines, starts
+  `pz_deploy_hook` and then `pz_retract_hook` at the same instant, flies `camera1` on
+  `pzhookup_cam1` (the hookup's own camera script), and asks for the sequence `alldone` where its
+  951 and code 1 sit in one named `all_done`. Played, it retracts the crane at once and never hands
+  the player back.
+- **`pzhomebase`** (the docking missions' `WAKE_ANIM`) activates `hookbay`, opens the cargo doors,
+  and 3 s later deploys the crane with `WAIT_FOR_COMPLETION` before it sets both rows' `land_on`
+  active, so the hookup arms about 13 s after the call.
+- **`hooked_to_klondike`** (`player` root) is the hookup film: `camera1` under `piratezep` on
+  `pzhookup_cam1a` (3 s), then `pzhookup_cam1` (14.3 s) or `pzhookup_cam2` (9.6 s) at even odds,
+  then `pzhookup_cam1b` (6.6 s) before its code 13; `player` under `pzhookpoint` on
+  `pzhookup_playerhold` (3 s), `hook_impact`, then `pzhookup_player` (7.7 s), then
+  `pz_retract_hook`. Its eight SI scripts live in the compiled `mis_anim` alone, so the reader form
+  of the closure plays in zero time.
+
+**CSVM.** A career sortie at the gang's Pandora admits these closures (`CareerDirector.HookupAnims`)
+compiled from the mooring's own mission (`GameData.LoadMissionAnim`, `AnimProgram.Load`'s
+`admitArchive`), so the hookup film runs its scripts. Its launch makes the films' own calls rather
+than playing one: `generic_intro` is a 40 s opening whose hand-back is the authored spawn, and
+`pzep_launch_player` cannot end. `HangOnTrapeze` opens the launch doors and deploys the crane, the
+plane riding `pzhookpoint` for the crane's 10 s, and the drop retracts the crane and closes the
+doors.
+
 #### Limits and readings
 
 - **Undecoded: whether the host reaches a called definition.** `FUN_004ee160` writes the host on the
@@ -787,10 +832,11 @@ carries the evicted motion's own channel and run time into its replacement inste
   node.
 - **A divergence: CSVM arms the table only in a story mission.** The original's mission load
   (`FUN_00464680`) arms it for every mission type, and the anim-not-found rejection is what keeps
-  most Instant Action missions out. It does not keep all of them out: C3/IA1 carries
-  `hooked_to_klondike` and C3 ships `pz_manual_land/land_on` active, so an Instant Action sortie
-  there would take a docking cutscene. Whether the original means that is undecoded, so CSVM scopes
-  by session (`WorldSession.Options.LandingTriggers`).
+  most Instant Action missions out. No `IA1` lists the shared `pzep_hookup.zrd` and no `IA1`'s
+  compiled `mis_anim` carries `hooked_to_klondike`, so in the gated program every Instant Action
+  mission's Pandora rows resolve to nothing. CSVM still scopes by session
+  (`WorldSession.Options.LandingTriggers`), and a career sortie at the gang's zeppelin admits the
+  closure itself (see [the Pandora's launch and hookup](#the-pandoras-launch-and-hookup)).
 
 ### The intro defs run without a host
 
@@ -1105,9 +1151,10 @@ different subject ([objectives.md](../objectives.md)).
 The 14 occurrences are one per mission's `piratezep-pzep_launch_player` (12 missions) plus every
 mid-mission definition that moves the pilot: the drops, the hookups and unhooks, the pickups, the
 wing walk and the trailer. `pzep_launch_player` never puts `player` back under `world1`, so its 951
-lands the pilot on `pzhookpoint`; **no mission in this install calls it**, and `generic_intro` raises
-no 951 at all, which is why the intro's own handoff is a hand-back to the authored spawn rather than
-a re-placement.
+would land the pilot on `pzhookpoint`, but the 951 is unreachable and **no mission in this install
+calls it** ([the Pandora's launch and hookup](#the-pandoras-launch-and-hookup)). `generic_intro`
+raises no 951 at all, which is why the intro's own handoff is a hand-back to the authored spawn
+rather than a re-placement.
 
 **Two shipped carriers raise it while naming no `player` node at all**, so there is no placement
 anywhere in them to read: `C2/M05`'s `balmoral-drop_paratroopers` (nodes `cargozep2`, `balmoral`,

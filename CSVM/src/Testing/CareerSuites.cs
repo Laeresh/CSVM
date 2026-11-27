@@ -61,6 +61,20 @@ internal static class CareerSuites
     // The budget for the hookup film to raise its mission-complete code and the fade to run out, not a measured length.
     private const float HookupSeconds = 60f;
 
+    // Under the shortest scripted path to the code, cam1a, cam2 and cam1b (3 + 9.6 + 6.6 s), and
+    // far over the zero-time reader form.
+    private const float MinHookupFilm = 15f;
+
+    // One of the Pandora's two launch doors open_pzeplaunchdoors swings 110 degrees.
+    private const string LaunchDoor = "front_door_left";
+
+    // The hookup film's photographed second: into its long camera script, the player on the hook.
+    private const float FilmShotAt = 8f;
+
+    // The photographs' size, each a tile of the montage.
+    private const int ShotWidth = 960;
+    private const int ShotHeight = 540;
+
     // Rounds the strike's captain draws from one gun before the sortie ends.
     private const int FiredBurst = 25;
 
@@ -185,15 +199,27 @@ internal static class CareerSuites
     }
 
     [Suite("career-hookup",
-        "a --career-seed= patrol on C3 near the mooring (seed 3) launches from the gang's Pandora and ends on its hook: the captain "
-        + "hangs on the trapeze and drops after its hang, the wingman drops out of the cargo bay and flies on, the hull's hookup rows "
-        + "arm, a pass through the approach cone before the objectives are met starts nothing, the objectives met show MISSION "
-        + "COMPLETED and open the hookup without handing the result on, and the same pass then plays the hookup cutscene whose "
-        + "mission-complete code ends the sortie on the hook, its result not ferried, and the career's debrief charges no ferry fee")]
+        "a --career-seed= patrol on C3 near the mooring (seed 3) launches from the gang's Pandora and ends on its hook: the launch "
+        + "doors open and the crane lowers the trapeze with the captain riding it, who drops after the crane's run, the wingman drops "
+        + "out of the cargo bay and flies on, the gang's rounds are refused on every pool of its hull while an enemy's pass, the hull's "
+        + "hookup rows arm, a pass through the approach cone before the objectives are met starts nothing, the objectives met show "
+        + "MISSION COMPLETED and open the hookup without handing the result on, and the same pass then plays the hookup film, "
+        + "compiled from the mooring's mission, for over 15 s until its mission-complete code ends the sortie on the hook, its "
+        + "result not ferried, and the career's debrief charges no ferry fee")]
     internal static void CareerHookup(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlySortie(ctx, PatrolSeed, HookUpHome);
+    }
+
+    [Suite("career-hangar-shots",
+        "photographs the gang's Pandora on C3's near patrol (seed 3) for the user to judge, no pixel asserted: the captain on "
+        + "the lowered trapeze with the launch doors open, and the hookup film mid-play through its own camera and from outside, "
+        + "into a montage in the run's scratch")]
+    internal static void CareerHangarShots(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, PatrolSeed, PhotographHangar);
     }
 
     [Suite("career-worlds",
@@ -542,11 +568,19 @@ internal static class CareerSuites
     // hookup's ending applied to a scratch career.
     private static void HookUpHome(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
-        var hook = career.Trapeze!.GlobalPosition;
-        float hang = CareerTunes.Default.TrapezeHangSeconds;
-        Fly(session, hang - 0.5f);
-        ctx.Check(captain.Held && captain.WorldPosition.DistanceTo(hook) < 1f, $"{hang - 0.5f:0.#} s in, the captain still hangs on the trapeze");
-        Fly(session, 1f);
+        var trapeze = career.Trapeze!;
+        var stowed = trapeze.GlobalPosition;
+        float hang = career.TrapezeHang;
+        var hull = session.WorldRuntime!.FindNodes(SiteCatalogue.PandoraNode).First();
+        FlyLive(session, hang - 0.5f);
+        var door = session.WorldRuntime.FindNodes(LaunchDoor, hull).MaxBy(n => Mathf.Abs(n.Rotation.Z));
+        var hook = trapeze.GlobalPosition;
+        ctx.Check(hang >= CareerTunes.Default.TrapezeHangSeconds && captain.Held && captain.WorldPosition.DistanceTo(hook) < 1f && hook.DistanceTo(stowed) > 1f,
+            $"{hang - 0.5f:0.#} s into its {hang:0.#} s hang the captain rides the trapeze {captain.WorldPosition.DistanceTo(hook):0.00} m off it, the crane having moved the hook {hook.DistanceTo(stowed):0.0} m");
+        ctx.Check(door != null && Mathf.Abs(door.Rotation.Z) > 1.5f,
+            $"the hull's {LaunchDoor} stands open at {(door == null ? "missing" : $"{Mathf.RadToDeg(door.Rotation.Z):0} deg")}");
+        FlyLive(session, 1f);
+        FriendlyFire(ctx, session, captain);
         var wingman = career.Gang[1].Aircraft;
         ctx.Check(!captain.Held && captain.InPlay && captain.WorldPosition.DistanceTo(hook) > 10f && wingman.InPlay,
             $"past its {hang:0.#} s hang the captain has dropped, {captain.WorldPosition.DistanceTo(hook):0} m off the hook at {captain.WorldVelocity.Length():0} m/s, and the wingman flies on at ({wingman.WorldPosition.X:0},{wingman.WorldPosition.Y:0},{wingman.WorldPosition.Z:0})");
@@ -561,7 +595,7 @@ internal static class CareerSuites
         }
 
         IntoTheCone(captain, cone, row);
-        Fly(session, 0.5f);
+        FlyLive(session, 0.5f);
         ctx.Check(!cutscene.Playing && landings!.LastStarted == null && career.Ending == null && !career.HookOpen,
             $"a pass through the cone before the objectives are met starts nothing (playing {cutscene.Playing}, started {landings!.LastStarted ?? "nothing"})");
 
@@ -575,7 +609,7 @@ internal static class CareerSuites
                 aircraft.DebugForceCrash();
             }
 
-            Fly(session, GameClock.FixedDt);
+            FlyLive(session, GameClock.FixedDt);
         }
 
         ctx.Check(career.Ending is { PrimaryMet: true } && career.HookOpen && handed == null && HudLines(captain).Contains("MISSION COMPLETED"),
@@ -595,11 +629,14 @@ internal static class CareerSuites
                 IntoTheCone(captain, cone, row);
             }
 
-            session._Process(GameClock.FixedDt);
+            StepLive(session);
         }
 
         ctx.Check(landings.LastStarted == row.Anim && career.LeavingOnHook && career.FlownOut && handed is { Result.Ferried: false },
             $"the pass then plays '{landings.LastStarted}' from {started:0.0} s and its mission-complete code ends the sortie on the hook by {flown:0.0} s (on the hook {career.LeavingOnHook}, flown out {career.FlownOut}, ferried {handed?.Result.Ferried})");
+        ctx.Check(started >= 0f && flown - started > MinHookupFilm,
+            $"the hookup film plays its camera and player scripts for {flown - started:0.0} s, past {MinHookupFilm:0} s, before its code");
+        ctx.Note($"launch hang {hang:0.#} s; hookup film from {started:0.0} s to the fade's end at {flown:0.0} s");
         if (handed == null)
         {
             return;
@@ -611,6 +648,162 @@ internal static class CareerSuites
         var outcome = state.CompleteSortie(handed.Result);
         ctx.Check(outcome.Ferry == 0 && outcome.Fee > 0 && state.Ledger.Entries.All(e => e.Category != LedgerCategory.Ferry),
             $"the career's debrief pays {outcome.Paid} and charges no ferry fee ({outcome.Ferry})");
+    }
+
+    // Decision 26 on the gate the session's round pool asks for every struck body. A gang round is
+    // refused on every pool of the hull, an enemy's passes but for the gasbag rule. The live round's
+    // path through that gate is zeppelin-damage's, since one suite frame leaves the moved hull's
+    // colliders at its built pose.
+    private static void FriendlyFire(TestContext ctx, GameSession session, FlightController captain)
+    {
+        var runtime = session.WorldRuntime!;
+        var hull = runtime.FindNodes(SiteCatalogue.PandoraNode).First();
+        var weapons = WeaponDefs.Load(ctx.Zrdr, null).All;
+        var torpedo = weapons.FirstOrDefault(w => w.DamagesZeppelin && w.HealthDamage is > 0f);
+        var gun = weapons.FirstOrDefault(w => w.IsGun && !w.DamagesZeppelin && w.HealthDamage is > 0f);
+        var pools = runtime.Destructibles.All.Where(i => i.Anchor == hull || hull.IsAncestorOf(i.Anchor)).ToList();
+        if (session.Projectiles?.WorldDamageGate is not { } gate || torpedo == null || gun == null || pools.Count == 0)
+        {
+            ctx.Check(false, $"the friendly-fire check finds the round pool's gate, a torpedo, a gun and the hull's pools ({pools.Count})");
+            return;
+        }
+
+        int team = captain.Team;
+        var parts = new List<HullPart>();
+        session.ZeppelinHulls?.CollectHullParts(0, parts);
+        var bags = parts.Where(p => p.Kind == HullPartKind.Gasbag).Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
+        ctx.Check(pools.All(p => !gate(p.DamageNode, torpedo, team) && !gate(p.DamageNode, gun, team)),
+            $"the captain's team {team} rounds, {torpedo.Id} and {gun.Id}, are refused on all {pools.Count} of the gang hull's pools");
+        ctx.Check(pools.All(p => gate(p.DamageNode, torpedo, InstantActionRuntime.EnemyTeam)) && bags.Count > 0
+                && pools.Except(bags).All(p => gate(p.DamageNode, gun, InstantActionRuntime.EnemyTeam)),
+            $"an enemy's {torpedo.Id} passes on all {pools.Count}, its {gun.Id} on the {pools.Count - bags.Count} that are no gasbag");
+    }
+
+    // Two moments of the launch and two of the hookup film, each from an eye of its own, then the montage.
+    private static void PhotographHangar(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var runtime = session.WorldRuntime!;
+        var hull = runtime.FindNodes(SiteCatalogue.PandoraNode).First();
+        var side = hull.GlobalTransform.Basis.X.Normalized();
+        string dir = System.IO.Path.Combine(ctx.ScratchDir, "career-hangar");
+        System.IO.Directory.CreateDirectory(dir);
+        var images = new List<Image>();
+        void Shoot(string name, Transform3D eye, float fov = 60f)
+        {
+            if (Photograph(ctx, session, eye, fov) is { } image)
+            {
+                image.SavePng(System.IO.Path.Combine(dir, name + ".png"));
+                images.Add(image);
+            }
+            else
+            {
+                ctx.Note($"{name}: no image, the process draws nothing");
+            }
+        }
+
+        Transform3D Looking(Vector3 eye, Vector3 at) => Transform3D.Identity.Translated(eye).LookingAt(at, Vector3.Up);
+
+        FlyLive(session, career.TrapezeHang - 1.5f);
+        var hook = career.Trapeze!.GlobalPosition;
+        var chase = session.SeatRigs[0].Camera;
+        Shoot("launch-chase", chase.GlobalTransform, chase.Fov);
+        Shoot("launch-trapeze", Looking(hook + (side * 45f) + (Vector3.Down * 12f), hook + (Vector3.Up * 6f)));
+        Shoot("launch-hull", Looking(hook + (side * 140f) + (Vector3.Down * 60f), hull.GlobalPosition));
+        FlyLive(session, 2f);
+
+        var row = session.Landings?.Approaches.FirstOrDefault(a => a.Node == ManualApproach && !a.Auto);
+        if (row == null || runtime.FindNodes(row.Node).FirstOrDefault() is not { } cone || session.Cutscene is not { } cutscene)
+        {
+            ctx.Check(false, $"the hookup row and the cutscene host stand (row {row?.Anim ?? "missing"})");
+            return;
+        }
+
+        // The first wave down releases the reserve, which then falls in its turn.
+        for (int wave = 0; wave < 2 && career.Ending == null; wave++)
+        {
+            foreach (var (_, aircraft) in career.Enemies.Where(e => e.Aircraft.InPlay))
+            {
+                aircraft.DebugForceCrash();
+            }
+
+            FlyLive(session, GameClock.FixedDt);
+        }
+
+        for (float t = 0f; t < HookupSeconds && !cutscene.Playing; t += GameClock.FixedDt)
+        {
+            IntoTheCone(captain, cone, row);
+            StepLive(session);
+        }
+
+        ctx.Check(cutscene.Playing, $"the hookup film plays (HookOpen {career.HookOpen})");
+        FlyLive(session, FilmShotAt);
+        var rig = session.SeatRigs[0].Camera;
+        Shoot("hookup-film", rig.GlobalTransform, rig.Fov);
+        var trapeze = career.Trapeze.GlobalPosition;
+        ctx.Note($"{FilmShotAt:0} s into the film the captain's aircraft stands {captain.WorldPosition.DistanceTo(trapeze):0.0} m from the hook, visible {captain.IsVisibleInTree()}, inert {captain.Inert}");
+        Shoot("hookup-outside", Looking(trapeze + (side * 60f) + (Vector3.Down * 20f), trapeze));
+        Shoot("hookup-close", Looking(trapeze + (side * 25f) + (Vector3.Down * 6f), trapeze));
+        if (images.Count > 0)
+        {
+            string montage = System.IO.Path.Combine(dir, "montage.png");
+            Grid(images, 3).SavePng(montage);
+            ctx.Note($"montage {montage}");
+        }
+    }
+
+    // One frame of the session's world from eye, rendered into a view of its own.
+    private static Image? Photograph(TestContext ctx, GameSession session, Transform3D eye, float fov)
+    {
+        var view = new SubViewport
+        {
+            Size = new Vector2I(ShotWidth, ShotHeight),
+            World3D = session.GetViewport().FindWorld3D(),
+            RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled,
+        };
+        var seat = session.SeatRigs[0].Camera;
+        var camera = new Camera3D { Fov = fov, Far = 20000f, Current = true, Environment = seat.Environment, CullMask = seat.CullMask };
+        view.AddChild(camera);
+        ctx.Host.AddChild(view);
+        try
+        {
+            camera.MakeCurrent();
+            camera.GlobalTransform = eye;
+            Settle(session.GetViewport());
+            Settle(view);
+            view.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
+            RenderingServer.ForceDraw();
+            RenderingServer.ForceDraw();
+            var image = view.GetTexture()?.GetImage();
+            return image == null || image.IsEmpty() ? null : image;
+        }
+        finally
+        {
+            view.Free();
+        }
+    }
+
+    // A suite never reaches the frame's transform flush, so every pose a render reads is pushed first.
+    private static void Settle(Node node)
+    {
+        (node as Node3D)?.ForceUpdateTransform();
+        foreach (var child in node.GetChildren())
+        {
+            Settle(child);
+        }
+    }
+
+    private static Image Grid(IReadOnlyList<Image> tiles, int columns)
+    {
+        int rows = (tiles.Count + columns - 1) / columns;
+        var grid = Image.CreateEmpty(ShotWidth * columns, ShotHeight * rows, false, Image.Format.Rgb8);
+        for (int i = 0; i < tiles.Count; i++)
+        {
+            var tile = (Image)tiles[i].Duplicate();
+            tile.Convert(Image.Format.Rgb8);
+            grid.BlitRect(tile, new Rect2I(0, 0, ShotWidth, ShotHeight), new Vector2I(i % columns * ShotWidth, i / columns * ShotHeight));
+        }
+
+        return grid;
     }
 
     // The captain flying the approach node's heading at a speed inside the manual row's band. It sits
@@ -629,6 +822,23 @@ internal static class CareerSuites
         {
             session._Process(GameClock.FixedDt);
         }
+    }
+
+    // Fly with the world's films running. A suite spends one engine frame, so the animation runtime
+    // and the cutscene host, which tick on frames, are stepped here beside the session.
+    private static void FlyLive(GameSession session, float seconds)
+    {
+        for (float t = 0f; t < seconds; t += GameClock.FixedDt)
+        {
+            StepLive(session);
+        }
+    }
+
+    private static void StepLive(GameSession session)
+    {
+        session._Process(GameClock.FixedDt);
+        session.WorldRuntime?.Advance(GameClock.FixedDt);
+        session.Cutscene?.Tick();
     }
 
     // Every part of the gang's zeppelin a gunner could hold, empty without one.
@@ -1144,7 +1354,10 @@ internal static class CareerSuites
         ctx.Check(steps == SmokeSteps && career.ReserveReleased,
             $"the field flies all {SmokeSteps} steps with the reserve released ({steps} flown, ending {career.Ending})");
         var moved = career.Gang.Zip(from, (g, p) => g.Aircraft.WorldPosition.DistanceTo(p)).ToList();
-        ctx.Check(moved.All(m => m > 100f), $"every gang plane flew: {string.Join(", ", moved.Select(m => $"{m:0} m"))}");
+        // The captain rides the crane for its whole run, longer than this smoke flight; career-hookup flies its drop.
+        bool hangs = career.TrapezeHang + 1f > SmokeSteps * GameClock.FixedDt;
+        ctx.Check((hangs || moved[0] > 100f) && moved.Skip(1).All(m => m > 100f),
+            $"every wingman flew and the captain flew or still rides the crane (hang {career.TrapezeHang:0.#} s): {string.Join(", ", moved.Select(m => $"{m:0} m"))}");
         ctx.Check((errorsAfter ?? 0) == (errorsBefore ?? 0),
             $"with no engine error ({(errorsAfter ?? 0) - (errorsBefore ?? 0)} new line(s), log {(errorsBefore != null ? "read" : "missing")})");
 

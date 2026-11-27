@@ -68,14 +68,14 @@ public sealed class AnimProgram
     public int ReaderCount { get; private set; }
     public int ScriptPoolCount { get; private set; }
 
-    /// <summary>Loads one mission's animation program from the three zrdr scopes (shared,
-    /// chapter, mission) and the chapter's <c>cam_anim</c> and the mission's <c>mis_anim</c>
-    /// archive. Any of them may be missing: a mission without the anim archives gets reader-only
-    /// behaviour. The archives' defs become this program's, so a caller hands each archive to the
-    /// one mission it belongs to (see <see cref="Add"/>). The shared-scope call closure of each
-    /// <paramref name="admit"/> name loads although the mission lists none of its files.</summary>
+    /// <summary>Loads one mission's animation program from the three zrdr scopes and the
+    /// <c>cam_anim</c>/<c>mis_anim</c> archives, any of them missing gives reader-only behaviour.
+    /// A caller hands each archive to the one mission it belongs to (see <see cref="Add"/>). Each
+    /// <paramref name="admit"/> name's call closure loads although the mission lists none of it,
+    /// compiled from <paramref name="admitArchive"/> (another mission's) where that carries it.</summary>
     public static AnimProgram Load(ZrdrSet sharedZrdr, ZrdrSet chapterZrdr, ZrdrSet missionZrdr,
-        AnimArchive? chapterAnim, AnimArchive? missionAnim, IReadOnlyCollection<string>? admit = null)
+        AnimArchive? chapterAnim, AnimArchive? missionAnim, IReadOnlyCollection<string>? admit = null,
+        AnimArchive? admitArchive = null)
     {
         var program = new AnimProgram();
         var everyShared = admit is { Count: > 0 } ? new AnimProgram() : null;
@@ -94,6 +94,22 @@ public sealed class AnimProgram
             {
                 if (isMission)
                     missionManifest.Add(KeyOf(def));
+                program.Add(def, compiled: true);
+            }
+        }
+
+        // Before the readers, so the admitted closure's compiled twins win: the reader form has no
+        // script pool, and its films play in zero time.
+        if (admit is { Count: > 0 } && admitArchive != null)
+        {
+            var other = new AnimProgram();
+            foreach (var def in admitArchive.Defs)
+            {
+                other.Add(def, compiled: true);
+            }
+
+            foreach (var def in other.Subset(admit).Defs)
+            {
                 program.Add(def, compiled: true);
             }
         }
@@ -142,10 +158,14 @@ public sealed class AnimProgram
         }
 
         // A career sortie at the gang's zeppelin flies the Pandora's hookup, which no Instant
-        // Action mission lists (CareerDirector.HookupAnims).
+        // Action mission lists (CareerDirector.HookupAnims). A name already loaded compiled is
+        // skipped by name, since a NAME1 reader def is keyed apart from its compiled twin.
         foreach (var def in everyShared?.Subset(admit!).Defs ?? Array.Empty<AnimDefinition>())
         {
-            program.Add(def, compiled: false);
+            if (admitArchive == null || def.AnimName is not { } name || program.ByAnimName(name).Count == 0)
+            {
+                program.Add(def, compiled: false);
+            }
         }
 
         foreach (var def in AnimDefs.LoadArchive(missionZrdr))

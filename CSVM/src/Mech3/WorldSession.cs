@@ -260,13 +260,18 @@ public sealed class WorldSession
         mark = StartupProfile.Mark();
         var chapterZrdr = o.ChapterZrdr;
         AnimProgram LoadAnim() => AnimProgram.Load(o.Zrdr, chapterZrdr, o.MissionZrdr,
-            o.ChapterAnim(), o.MissionAnim(), o.AdmitAnims);
+            o.ChapterAnim(), o.MissionAnim(), o.AdmitAnims, o.AdmitFrom?.Archive());
         // An admitted closure is its own cache entry, so no plain mission's program carries it.
-        string programKey = o.AdmitAnims is { Count: > 0 } admit ? $"{o.Mission}+{string.Join("+", admit)}" : o.Mission;
+        string programKey = o.AdmitAnims is { Count: > 0 } admit ? $"{o.Mission}+{o.AdmitFrom?.Mission}+{string.Join("+", admit)}" : o.Mission;
         var animProgram = o.Decode == null ? LoadAnim() : o.Decode.Anim(o.Chapter, programKey, LoadAnim);
         StartupProfile.Record("anim", mark);
         LoadProgress.Report(LoadStep.AnimProgram);
         s.Program = animProgram;
+        if (o.AdmitAnims is { Count: > 0 } admitted)
+        {
+            var closure = animProgram.Subset(admitted).Defs;
+            Log.Info("anim", $"anim: admitted {closure.Count} definition(s) for {string.Join(", ", admitted)}, {closure.Count(d => d.Archive != null)} compiled{(o.AdmitFrom is { } from ? $" (from {o.Chapter}/{from.Mission})" : "")}");
+        }
         if (o.LandingTriggers)
         {
             s.Landings = LandingApproaches.Resolve(
@@ -903,13 +908,18 @@ public sealed class WorldSession
         /// mission and by a career sortie at the gang's zeppelin, never by Instant Action. No
         /// <c>IA1</c> lists the shared <c>pzep_hookup</c> file, so its program carries no
         /// <c>hooked_to_klondike</c> and its Pandora rows resolve to nothing. A career admits that
-        /// closure (<see cref="AdmitAnims"/>; docs/formats/anim-definitions/cutscenes.md).</summary>
+        /// closure (<see cref="AdmitAnims"/>, <see cref="AdmitFrom"/>; cutscenes.md).</summary>
         public bool LandingTriggers { get; init; }
 
         /// <summary>Definitions whose shared-scope call closure the animation program loads although
         /// the mission lists none of it: a career sortie's hookup on the gang's zeppelin. Null for
         /// every other session.</summary>
         public IReadOnlyCollection<string>? AdmitAnims { get; init; }
+
+        /// <summary>The mission whose compiled <c>mis_anim</c> carries <see cref="AdmitAnims"/>' closure
+        /// with its SI scripts, decoded only on a program cache miss: the mooring's own mission. Null
+        /// admits the reader form alone, whose films play in zero time.</summary>
+        public (string Mission, Func<AnimArchive?> Archive)? AdmitFrom { get; init; }
 
         /// <summary>The <c>CALLBACK</c> host installed on the world runtime before the bootstrap
         /// starts anything, since an intro definition raises its codes the instant it starts. Null

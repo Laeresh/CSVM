@@ -61,14 +61,28 @@ public sealed class CareerDirector
     /// <summary>The fly-out's last seconds, over which the screen fades to black.</summary>
     public const float FlyOutFadeSeconds = 0.5f;
 
-    /// <summary>What a near sortie's animation program admits from the shared scope with its call
-    /// closure: the Pandora's hookup and its opening (<c>pzep_hookup.zrd</c>). No Instant Action
-    /// mission lists that file.</summary>
-    public static readonly IReadOnlyCollection<string> HookupAnims = new[] { "hooked_to_klondike", OpenForHookup };
+    /// <summary>The <c>pzep_hookup.zrd</c> definitions a near sortie admits with their call closure,
+    /// compiled from the mooring's mission. They are the Pandora's hookup, its opening, the launch
+    /// doors and the crane. No Instant Action mission lists that file.</summary>
+    public static readonly IReadOnlyCollection<string> HookupAnims = new[]
+    {
+        "hooked_to_klondike", OpenForHookup, LaunchDoorsOpen, LaunchDoorsClose, CraneDeploy, CraneRetract,
+    };
 
     // The Pandora's own definition that opens its cargo doors, deploys the hook and arms both hookup
     // rows. A story mission's WAKE_ANIM, played here once the objectives are met.
     private const string OpenForHookup = "pzhomebase";
+
+    // The launch's calls, the films' own: generic_intro's scene 2 opens the launch doors and
+    // pzep_launch_player deploys, then retracts, the crane (cutscenes.md, "The Pandora's launch").
+    private const string LaunchDoorsOpen = "open_pzeplaunchdoors";
+    private const string LaunchDoorsClose = "close_pzeplaunchdoors";
+    private const string CraneDeploy = "pz_deploy_hook";
+    private const string CraneRetract = "pz_retract_hook";
+
+    // ponytail: pz_deploy_hook's authored run, the hang while the crane lowers the trapeze; read it
+    // off the definition if a world authors another.
+    private const float CraneDeploySeconds = 10f;
 
     // The engine a spawn with no build flies, the stock id CareerState.Starter gives a new plane.
     private const int StockEngine = 1;
@@ -109,6 +123,8 @@ public sealed class CareerDirector
     private List<PlayerRig> _rigs = new();
     private ProjectilePool? _projectiles;
     private AnimRuntime? _world;
+    // The gang's hull node on a near sortie, the scope its door and crane calls play within.
+    private Node3D? _hull;
     // The ray down a down's land-or-water answer reads; null with no built world, where every down is lost.
     private IGroundProbe? _ground;
     private float _elapsed;
@@ -178,6 +194,13 @@ public sealed class CareerDirector
     /// <summary>The gang zeppelin's trapeze hook the captain launched from, null on a far sortie.
     /// Read by the suites.</summary>
     internal Node3D? Trapeze { get; private set; }
+
+    /// <summary>The last hang's length in seconds, 0 before any. Read by the suites.</summary>
+    internal float TrapezeHang { get; private set; }
+
+    /// <summary>Whether a cutscene plays, the session's answer. The way home's window stands still
+    /// under the hookup film, so a film begun late is not cut off and ferried.</summary>
+    internal Func<bool>? FilmPlaying { get; set; }
 
     /// <summary>The gang zeppelin's cargo bay the wingmen launched from, null on a far sortie.
     /// Read by the suites.</summary>
@@ -450,15 +473,24 @@ public sealed class CareerDirector
         Hand(hooked: true);
     }
 
-    /// <summary>Hangs <paramref name="plane"/> on the gang zeppelin's trapeze, held, and drops it after
-    /// <see cref="CareerTunes.TrapezeHangSeconds"/>, level at its spawn speed towards the flight's start.
-    /// The Pandora's own launch film re-places the player the same way, along the placed nose. False
-    /// with no trapeze. A plane moved off the hook meanwhile is not dropped.</summary>
+    /// <summary>Hangs <paramref name="plane"/> on the gang zeppelin's trapeze, held, and drops it level
+    /// at its spawn speed towards the flight's start. The launch doors open and the crane lowers the
+    /// trapeze, the plane riding it, for the crane's run; with no crane the hang is
+    /// <see cref="CareerTunes.TrapezeHangSeconds"/>. False with no trapeze. A plane moved off the
+    /// hook meanwhile is not dropped.</summary>
     internal bool HangOnTrapeze(FlightController plane)
     {
         if (Trapeze == null)
         {
             return false;
+        }
+
+        float hang = CareerTunes.Default.TrapezeHangSeconds;
+        if (_hull != null && _world != null && _world.PlayWithin(_hull, CraneDeploy).Count > 0)
+        {
+            int doors = _world.PlayWithin(_hull, LaunchDoorsOpen).Count;
+            hang = Math.Max(hang, CraneDeploySeconds);
+            Log.Info("core", $"career: the gang's hull opens its launch doors ({doors} definition(s)) and lowers the crane");
         }
 
         // ponytail: hangs at the hook point itself; the airframe's authored mount offset (cutscenes.md, under 2.2 m) is not applied.
@@ -470,8 +502,9 @@ public sealed class CareerDirector
         float speed = plane.WorldVelocity.Length();
         plane.Held = true;
         plane.PlaceHeld(at, at + nose);
-        _hanging.Add((plane, at, nose, speed, CareerTunes.Default.TrapezeHangSeconds));
-        Log.Info("core", $"career: {plane.Name} hangs on the trapeze at ({at.X:0},{at.Y:0},{at.Z:0}), dropping in {CareerTunes.Default.TrapezeHangSeconds:0.#} s");
+        TrapezeHang = hang;
+        _hanging.Add((plane, at, nose, speed, hang));
+        Log.Info("core", $"career: {plane.Name} hangs on the trapeze at ({at.X:0},{at.Y:0},{at.Z:0}), dropping in {hang:0.#} s");
         return true;
     }
 
@@ -591,6 +624,7 @@ public sealed class CareerDirector
         // Before the carried damage goes on: a launch respawns the plane, as the generator's does.
         if (GangHull != null && world?.FindNodes(GangHull.Node).FirstOrDefault() is { } hull)
         {
+            _hull = hull;
             Trapeze = world.FindNodes(SiteCatalogue.TrapezeNode, hull).FirstOrDefault();
             CargoBay = world.FindNodes(SiteCatalogue.CargoBayNode, hull).FirstOrDefault();
             LaunchFromCargoBay();
@@ -647,6 +681,11 @@ public sealed class CareerDirector
     {
         if (Ending != null)
         {
+            if (_homeward && FilmPlaying?.Invoke() == true)
+            {
+                return;
+            }
+
             _flyOut = Math.Max(0f, _flyOut - dt);
             if (_homeward && _flyOut <= 0f)
             {
@@ -1045,24 +1084,45 @@ public sealed class CareerDirector
         Log.Info("core", $"career: {_wingmen.Count} wingmen launched from the cargo bay at ({at.X:0},{at.Y:0},{at.Z:0})");
     }
 
-    // Drops each plane whose hang is up, unless something else has moved it off the hook.
+    // Each hanging plane rides the hook as the crane moves it and drops when its hang is up. One
+    // something else moved off the hook is let go. The last one off stows the crane and doors.
     private void StepTrapeze(float dt)
     {
+        if (_hanging.Count == 0)
+        {
+            return;
+        }
+
         for (int i = _hanging.Count - 1; i >= 0; i--)
         {
             var (plane, at, nose, speed, left) = _hanging[i];
+            if (!plane.Held || plane.WorldPosition.DistanceTo(at) >= 1f)
+            {
+                _hanging.RemoveAt(i);
+                continue;
+            }
+
+            var hook = Trapeze?.GlobalPosition ?? at;
             if (left - dt > 0f)
             {
-                _hanging[i] = (plane, at, nose, speed, left - dt);
+                if (hook.DistanceSquaredTo(at) > 1e-6f)
+                {
+                    plane.PlaceHeld(hook, hook + nose);
+                }
+
+                _hanging[i] = (plane, hook, nose, speed, left - dt);
                 continue;
             }
 
             _hanging.RemoveAt(i);
-            if (plane.Held && plane.WorldPosition.DistanceTo(at) < 1f)
-            {
-                plane.ReleaseHeld(nose * speed);
-                Log.Info("core", $"career: {plane.Name} drops from the trapeze at {_elapsed:0.0} s");
-            }
+            plane.ReleaseHeld(nose * speed);
+            Log.Info("core", $"career: {plane.Name} drops from the trapeze at {_elapsed:0.0} s");
+        }
+
+        if (_hanging.Count == 0 && _hull != null && _world != null)
+        {
+            _world.PlayWithin(_hull, CraneRetract);
+            _world.PlayWithin(_hull, LaunchDoorsClose);
         }
     }
 
