@@ -100,6 +100,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 6. ◐ AI path pieces joined across seams
 13. ☑ Break the grid cues the top-down map shows in the desert tiles
 14. ◐ Polish the tiles' remaining grid cues and the shore
+15. ☐ An airfield tile with a runway
 
 ### Wave C, look
 
@@ -121,7 +122,7 @@ whose pinned base tile is what a strike asks for. B3 before B4 (a coast may span
 and C10 depend on nothing in Waves A and B and can run beside them; C9 needs B5, so its images show
 the objects. D11 needs B3 (pins are part of what is saved); D12 is last. File contention:
 `GeneratedWorld.cs` is touched by A2, B3, B4, B5, C7 and C8, and `desert_tiles.py` and `desert.json`
-by B3, B4, B5 and B6, so none of those run in parallel worktrees. One test battery at a time across
+by B3, B4, B5, B6, B14 and B15, so none of those run in parallel worktrees; B15 follows B14. One test battery at a time across
 the machine; the career session runs batteries too.
 
 ---
@@ -588,8 +589,13 @@ the joined lanes instead of A2's rings. Ground roads are not built (below).
   Per window of `RouteCells` (3) cells, stepping `RouteStepCells` (2) over the solved middle (25
   windows), a route is the longest connected part of the lanes inside it, its dead ends pruned when
   loops of `MinRouteMetres` (3 km) remain, else kept open (the net follower turns back at a dead
-  end). Junctions nearest the window's middle come first, so the patrol's first wave spawns on
-  junctions, in a basin about 1 km apart (by construction; not measured). `SiteCatalogue.Build`, `MissionSpec` and `CareerDirector.Generate`
+  end). The patrol's first wave spawns on a route's points in node order, so the order spreads the
+  leading points: from a start, each next point is the first in the base order (junctions first,
+  nearest the window's middle first) at least `LeadSpacing` (800 m, in x and z) from every point
+  before it, else the point farthest from them. The start is the first in the base order whose
+  leading three come out `LeadSpacing` apart, else the one spreading them most. Only the node
+  order changes, never the nodes or edges; `AiNetFollower` seats on the nearest node and walks the
+  edges, so nothing reads node 0 as a start. `SiteCatalogue.Build`, `MissionSpec` and `CareerDirector.Generate`
   are unchanged; the routes are `AiNet`s as before (`gen_lane_<x>_<z>`), branching graphs.
 - **Heights.** Each point flies `LaneClearance` (150 m) over the highest chunk-mesh vertex within
   `LaneLook` (160 m) and one vertex more, or over sea level, and points are raised so no leg climbs
@@ -620,14 +626,20 @@ network point); `CandidatesStandOnFlatGroundAndLanesStayInside` (hand-made lanes
 ramp ground: 9 routes of loops only, the clearance over 100 m in the west and climbing up the ramp);
 `TheDesertsSitesLieInsideItsMiddle` (seed 1: at least 15 routes, each connected, at least 3 km, no
 leg over 320 m, and every leg, sampled at twentieths, at least `LaneClearance` over `HeightAt`;
-most points under the world's highest ground). A probe through `RunProbe.ps1` at 1600x900,
-`--graphics=enhanced --stage=generated:desert,1 --career-seed=3`: the catalogue logs 25 routes and 493
-of 493 candidates; the threat 3 patrol flies `gen_lane_2_1` (105 nodes), its three first-wave
-fighters spawned at 300 m (the start floor, above the lane's own height) at (-6432, -8992),
-(-6560, -9120) and (-6528, -8096), so two of them stand only 180 m apart. No `ERROR` in its `.out`.
-The capture `.scratch/orch-genworld/b6/patrol3_start.png`: the start in chase view over a sand basin
-with two buttes ahead and the Warhawk's marker between them. Not run: a view of the wave on its
-lane, a top-down picture of the network, and the engine battery. The look and the patrol at the controls are the user's.
+most points under the world's highest ground); `TheDesertsRoutesLeadWithPointsApart` (seed 1: every
+route's first three points stand pairwise at least `LeadSpacing` apart, or as far apart as the
+widest three points the route holds, found by brute force; all but two routes reach `LeadSpacing`).
+On seed 1, 23 of 25 routes lead with three points at least 800 m apart; `gen_lane_4_0` (3.5 km)
+and `gen_lane_0_4` (3.6 km) hold no such three and lead with their widest, 770 m and 673 m. The
+filter `GeneratedSites|GeneratedWorld|Career|MissionGenerator|SiteCatalogue|AiNet|TileSolver|GeneratedMap`:
+381 passed. A probe through `RunProbe.ps1` at 1600x900, `--graphics=enhanced
+--stage=generated:desert,1 --career-seed=3 --debug-spectate=enemies --debug-ainets`: the catalogue
+logs 25 routes and 274 of 274 candidates; the threat 3 patrol flies `gen_lane_2_1` (73 nodes), its
+three first-wave fighters spawned at (-7348, 782, -8046), (-7444, 713, -8880) and (-6516, 727,
+-7885), pairwise 839 m, 847 m and 1361 m apart in (x, z). No `ERROR` in its `.out`. The capture
+`.scratch/orch-genworld/b6/patrol3_spread.png` (frame 240, the free camera near the start) shows the
+nets overlay with 25 nets and "3 plane(s) flying it", so the follower walks the reordered net. Not run: a top-down picture of the network and the
+engine battery. The look and the patrol at the controls are the user's.
 
 **Original approach (kept for reference).**
 
@@ -735,6 +747,34 @@ rows of dots on plateaus; B4's `coast1_beach_enhanced.png` a pale band on the wa
 the y = 0 sheet hides wherever the ocean mask (8 m cells, threshold 0.02) reads sea, so an unhidden
 sheet is unlikely; the ocean's own shore surf, which keeps a band at a distance, is the lead to A/B.
 The coast: more shore wander inside coast tiles and in `SeaDepths`, within the sea-corner scheme.
+
+## B15 ☐ An airfield tile with a runway
+
+**Goal.** A multi-cell set-piece tile, about 3 x 1 or 3 x 2 cells, that reads as an airfield: a
+level runway strip, a taxiway and apron, hangars and a tower. A mission pins it as it pins today's
+base, and it replaces the bare base pad as the strike's base.
+
+**Evidence (confidence: lead-only).** The user's choice: larger tiles with unique content, an
+airfield first. B3's footprints and pins and B5's node objects carry it; today's only set piece is
+`base-flat`, a 2 x 2 pad with C2's hangars and no runway.
+
+**Approach.** Write the tile in `desert_tiles.py` after the existing ones, so every older tile keeps
+its bytes: a footprint with `LL` outer edges, a pad levelled along the runway's length, the swell
+held flat over it as `Grid` does for a pin. The runway surface is our own generated texture in
+`desert_ground.py`, or C2 airport nodes by name if the decode holds a runway. <TODO: whether C2's
+decode has a runway or apron node, read off the decode> <TODO: whether the runway is a ground
+material (a new ground code) or a flat object> Objects from B5's table (hangars, sheds, radio
+masts) plus a tower if C2 has one. `PinsFor` pins the airfield for a strike; the base's lane hub
+(B6) and candidate lattice (B3) follow its footprint.
+
+**Model recommendation.** opus.
+
+**Verify.** Unit tests: the tile's outer edges meet their neighbours, the runway is level along its
+length within 0.5 m, a strike pins it and its candidates keep off the runway and the objects. A
+probe capture of the airfield from the air and a `--dump-generated-map`; the look is the user's.
+
+**⚠ Traps.** It touches `desert_tiles.py` and `desert.json`, so it starts after B14 lands. Nothing
+from the game's files goes into the repo: the tile names C2 nodes, never their geometry.
 
 # Wave C, look
 

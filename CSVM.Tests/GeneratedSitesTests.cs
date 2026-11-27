@@ -101,6 +101,34 @@ public class GeneratedSitesTests
         Assert.All(chunk.Vertices, v => Assert.Equal(v.Y, grid.HeightAt(v.X, v.Z), 2));
     }
 
+    /// <summary>A patrol's first wave spawns on a route's leading points in order. On the desert every route's
+    /// first three stand pairwise <see cref="GeneratedSites.LeadSpacing"/> apart in (x, z), or as far as its widest three.</summary>
+    [Fact]
+    public void TheDesertsRoutesLeadWithPointsApart()
+    {
+        static float Apart(IReadOnlyList<Vector2> p, int a, int b, int c) => MathF.Min(p[a].DistanceTo(p[b]), MathF.Min(p[a].DistanceTo(p[c]), p[b].DistanceTo(p[c])));
+        var catalogue = GeneratedSites.From(GeneratedWorld.Solve(TileSolverTests.Desert, 1)!);
+        Assert.All(catalogue.Routes, r =>
+        {
+            var all = r.Points.Select(p => new Vector2(p.X, p.Z)).ToList();
+            // The widest three the route holds, by brute force.
+            float widest = 0f;
+            for (int a = 0; a < all.Count; a++)
+            {
+                for (int b = a + 1; b < all.Count; b++)
+                {
+                    for (int c = b + 1; c < all.Count; c++)
+                    {
+                        widest = MathF.Max(widest, Apart(all, a, b, c));
+                    }
+                }
+            }
+            float lead = Apart(all, 0, 1, 2);
+            Assert.True(lead >= MathF.Min(GeneratedSites.LeadSpacing, widest) - 0.5f, $"{r.Net}: leading three {lead:0} m apart, widest {widest:0} m");
+        });
+        Assert.True(catalogue.Routes.Count(r => Apart(r.Points.Select(p => new Vector2(p.X, p.Z)).ToList(), 0, 1, 2) >= GeneratedSites.LeadSpacing) >= catalogue.Routes.Count - 2);
+    }
+
     /// <summary>A port sits where its seam name puts it, so two tiles meeting on an edge agree. On the solved desert
     /// every port inside the grid joins the pieces of both tiles it lies between.</summary>
     [Fact]

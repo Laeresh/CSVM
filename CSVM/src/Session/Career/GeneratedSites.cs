@@ -44,6 +44,9 @@ public static class GeneratedSites
     /// <summary>The longest leg between lane points, metres: <see cref="Clear"/>'s look round a point bounds its legs' ground.</summary>
     public const float MaxLeg = 320f;
 
+    /// <summary>The least distance between a route's leading points, metres (x, z): a patrol's first wave spawns on them in order.</summary>
+    public const float LeadSpacing = 800f;
+
     /// <summary>The tile a strike pins: the flat base <c>desert_tiles.py</c> writes.</summary>
     public const string BaseTile = "base-flat";
 
@@ -231,7 +234,7 @@ public static class GeneratedSites
     }
 
     // One route over a window: the longest connected part of the lanes inside it, its dead ends pruned when the loops
-    // left are long enough. Junctions nearest the middle come first, so the first wave starts on them, apart.
+    // left are long enough. Its points run junctions first, nearest the middle first, then Spread pulls the leading ones apart.
     private static (List<AiNetNode> Nodes, List<(int A, int B)> Edges)? Route(List<Vector2> points, List<HashSet<int>> links, float[] lift, Rect2 box, IGroundProbe ground)
     {
         bool Inside(int i) => points[i].X > box.Position.X && points[i].X < box.End.X && points[i].Y > box.Position.Y && points[i].Y < box.End.Y;
@@ -273,7 +276,7 @@ public static class GeneratedSites
         }
         var keep = Length(core) >= MinRouteMetres ? core : best;
         var middle = box.GetCenter();
-        var order = keep.OrderBy(i => links[i].Count(keep.Contains) == 2 ? 1 : 0).ThenBy(i => points[i].DistanceSquaredTo(middle)).ToList();
+        var order = Spread(keep.OrderBy(i => links[i].Count(keep.Contains) == 2 ? 1 : 0).ThenBy(i => points[i].DistanceSquaredTo(middle)).ToList(), points);
         var index = order.Select((p, k) => (p, k)).ToDictionary(e => e.p, e => e.k);
         var edges = order.SelectMany(i => links[i].Where(n => keep.Contains(n) && index[n] > index[i]).Select(n => (index[i], index[n]))).ToList();
 
@@ -294,6 +297,42 @@ public static class GeneratedSites
             }
         }
         return (order.Select((i, k) => new AiNetNode(new Vector3(points[i].X, height[k], points[i].Y), Array.Empty<float>())).ToList(), edges);
+    }
+
+    // The order reshuffled from the first start whose leading three lie LeadSpacing apart, else the start spreading them most.
+    // Only the node order changes: the follower seats on the nearest node and walks the edges.
+    private static List<int> Spread(List<int> order, List<Vector2> points)
+    {
+        const int wave = 3;
+        float Apart(int start)
+        {
+            var lead = Spread(order, points, start, wave);
+            return lead.SelectMany((a, k) => lead.Skip(k + 1).Select(b => points[a].DistanceTo(points[b]))).DefaultIfEmpty(0f).Min();
+        }
+
+        int start = order.FirstOrDefault(s => Apart(s) >= LeadSpacing, -1) is int first and >= 0 ? first : order.MaxBy(Apart);
+        return Spread(order, points, start, order.Count);
+    }
+
+    // Count points of the order from start, each next the order's first at least LeadSpacing from every one before, else the farthest.
+    private static List<int> Spread(List<int> order, List<Vector2> points, int start, int count)
+    {
+        var rest = new List<int>(order);
+        var gap = order.ToDictionary(i => i, _ => float.MaxValue);
+        var spread = new List<int>();
+        for (int next = start; ; next = rest.FirstOrDefault(i => gap[i] >= LeadSpacing, -1) is int apart and >= 0 ? apart : rest.MaxBy(i => gap[i]))
+        {
+            spread.Add(next);
+            rest.Remove(next);
+            if (spread.Count == count || rest.Count == 0)
+            {
+                return spread;
+            }
+            foreach (int i in rest)
+            {
+                gap[i] = MathF.Min(gap[i], points[i].DistanceTo(points[next]));
+            }
+        }
     }
 
     // The solved grid as the placer reads ground: its sea quads are water, and a footprint meeting the
