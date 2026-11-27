@@ -53,6 +53,7 @@ public static class GeneratedWorld
     internal const float ShadeFloor = 0.25f;
     internal const string ScrubEdgeTexture = "desert_scrub_edge";
     internal const string RockEdgeTexture = "desert_rock_edge";
+    internal const string PavedTexture = "desert_paved";
     internal const string TextureFolder = "res://data/generated_ground";
 
     // A fixed afternoon sun for the baked corner shade, which the original bakes per tile.
@@ -93,22 +94,23 @@ public static class GeneratedWorld
     private static readonly (int Dx, int Dz)[] Sides = { (1, 0), (-1, 0), (0, 1), (0, -1) };
 
     // C2's ground textures, each answered by the desert's own (data/generated_ground), then the
-    // desert's edge overlays, which C2 has no texture for. The bare grounds show the same pictures
-    // under names no clutter template or Rich pick keys on, so nothing grows there.
+    // desert's edge overlays and paving, which C2 has no texture for. The bare grounds and the paving
+    // carry names no clutter template or Rich pick keys on, so nothing grows there.
     private static readonly (string Name, string Generated)[] GroundTextures =
     {
         ("terpat04", "desert_sand"), ("terpat01", "desert_scrub"), ("cliff01", "desert_rock"),
         (ScrubEdgeTexture, ScrubEdgeTexture), (RockEdgeTexture, RockEdgeTexture),
-        (SandBareTexture, "desert_sand"), (ScrubBareTexture, "desert_scrub"),
+        (SandBareTexture, "desert_sand"), (ScrubBareTexture, "desert_scrub"), (PavedTexture, PavedTexture),
     };
 
-    // The tile file's ground codes.
+    // The tile file's ground codes. Paved is an airfield's runway, taxiway and apron.
     internal enum Ground
     {
         Sand,
         Scrub,
         Rock,
         Water,
+        Paved,
     }
 
     /// <summary>The cells of the outer strip the map edge repeats, where no multi-cell tile stands.</summary>
@@ -190,7 +192,8 @@ public static class GeneratedWorld
         }
         var (waterMetres, waterTint) = WaterLook(gamez, water);
         var palette = new Palette(sand, scrub, rock, AddMaterial(gamez, ScrubEdgeTexture, scrub), AddMaterial(gamez, RockEdgeTexture, rock),
-            AddMaterial(gamez, SandBareTexture, sand), AddMaterial(gamez, ScrubBareTexture, scrub), water < 0 ? sand : water, waterMetres, waterTint);
+            AddMaterial(gamez, SandBareTexture, sand), AddMaterial(gamez, ScrubBareTexture, scrub), AddMaterial(gamez, PavedTexture, sand),
+            water < 0 ? sand : water, waterMetres, waterTint);
 
         float half = ChunksPerSide * ChunkMetres * 0.5f;
         int repeat = MapEdgeExtender.DefaultBlockCells(Chapter);
@@ -480,6 +483,7 @@ public static class GeneratedWorld
                 int material = ground switch
                 {
                     Ground.Rock => palette.Rock,
+                    Ground.Paved => palette.Paved,
                     Ground.Scrub => bare ? palette.ScrubBare : palette.Scrub,
                     _ => bare ? palette.SandBare : palette.Sand,
                 };
@@ -770,10 +774,10 @@ public static class GeneratedWorld
     /// and radius, at <see cref="Position"/> on the ground under its middle.</summary>
     public readonly record struct PlacedObject(string Kind, string Name, Vector3 Position, float Heading, float Radius);
 
-    // The materials the desert paints with: C2's three ground materials, whose textures
-    // AddTextures replaces, the desert's two edge overlays, and C2's sea as drawn.
+    // The materials the desert paints with: C2's three ground materials, whose textures AddTextures
+    // replaces, and the desert's own overlays, bare grounds and paving. Water is C2's sea as drawn.
     private readonly record struct Palette(int Sand, int Scrub, int Rock, int ScrubEdge, int RockEdge, int SandBare, int ScrubBare,
-        int Water, float WaterMetres, Color WaterTint);
+        int Paved, int Water, float WaterMetres, Color WaterTint);
 
     /// <summary>The solved tiles laid into one world grid of heights and quad grounds, index 0 at
     /// the low x, low z corner. Neighbouring tiles write the same heights along a shared edge.</summary>
@@ -918,6 +922,27 @@ public static class GeneratedWorld
         /// <summary>Whether the mesh quad under a world point is rock ground.</summary>
         public bool RockAt(float x, float z) => GroundUnder(x, z) == Ground.Rock;
 
+        /// <summary>Whether a paved quad (an airfield's runway, taxiway or apron) meets the circle of
+        /// <paramref name="radius"/> round a world point.</summary>
+        public bool PavedNear(float x, float z, float radius)
+        {
+            float x0 = Centre.X - HalfExtent, z0 = Centre.Y - HalfExtent;
+            for (int qz = (int)MathF.Floor((z - radius - z0) / MeshMetres); qz <= (int)MathF.Floor((z + radius - z0) / MeshMetres); qz++)
+            {
+                for (int qx = (int)MathF.Floor((x - radius - x0) / MeshMetres); qx <= (int)MathF.Floor((x + radius - x0) / MeshMetres); qx++)
+                {
+                    float nx = Math.Clamp(x, x0 + (qx * MeshMetres), x0 + ((qx + 1) * MeshMetres));
+                    float nz = Math.Clamp(z, z0 + (qz * MeshMetres), z0 + ((qz + 1) * MeshMetres));
+                    if (GroundAt(qx, qz) == Ground.Paved && new Vector2(nx - x, nz - z).Length() <= radius)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
         /// <summary>Whether a world point is under the sea: a sea quad, or a shore quad's ground below y = 0.</summary>
         public bool WaterAt(float x, float z) => GroundUnder(x, z) == Ground.Water || HeightAt(x, z) < 0f;
 
@@ -984,16 +1009,16 @@ public static class GeneratedWorld
 
         private float Swell(float x, float z) => SwellDepth * Math.Clamp((Noise(x, z, SwellMetres, 3) - 0.5f) / 0.15f, -1.5f, 1.5f);
 
-        // The swell, held at each pinned tile's centre value (held) over its middle, so a base's
-        // flat pad stays level. It fades back by the box's edge midpoints.
+        // The swell, held at each pinned tile's centre value (held) within 0.7 of its half-size on both axes.
+        // So a pad, and a runway along a long box, stay level. It fades back by the box's edges.
         private float PinnedSwell(float x, float z, float[] held)
         {
             float swell = Swell(x, z);
             for (int k = 0; k < held.Length; k++)
             {
-                var middle = Pinned[k].GetCenter();
-                float reach = 0.5f * Math.Min(Pinned[k].Size.X, Pinned[k].Size.Y);
-                swell = Mathf.Lerp(swell, held[k], Mathf.SmoothStep(reach, 0.7f * reach, new Vector2(x, z).DistanceTo(middle)));
+                var (middle, half) = (Pinned[k].GetCenter(), 0.5f * Pinned[k].Size);
+                float hold = Mathf.SmoothStep(half.X, 0.7f * half.X, MathF.Abs(x - middle.X)) * Mathf.SmoothStep(half.Y, 0.7f * half.Y, MathF.Abs(z - middle.Y));
+                swell = Mathf.Lerp(swell, held[k], hold);
             }
             return swell;
         }

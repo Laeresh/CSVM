@@ -190,8 +190,8 @@ public class TileSolverTests
         }
     }
 
-    /// <summary>A weight-0 tile is placed only where pinned, so adding the base left every unpinned
-    /// world as it was.</summary>
+    /// <summary>A weight-0 tile is placed only where pinned, so adding the base and the airfield left
+    /// every unpinned world as it was.</summary>
     [Fact]
     public void AnUnpinnedSolveIgnoresTheBase()
     {
@@ -202,14 +202,14 @@ public class TileSolverTests
             tiles.Remove(t);
         }
         var basic = SeamTiles.Parse(root.ToJsonString());
-        Assert.Equal(Desert.Tiles.Count - 1, basic.Tiles.Count);
+        Assert.Equal(Desert.Tiles.Count - 2, basic.Tiles.Count);
         for (int seed = 1; seed <= 3; seed++)
         {
             // By name: the coast tiles after the base move down one index in the set without it.
             var placed = TileSolver.Solve(Desert, 16, seed, 2).Cells;
             Assert.Equal(TileSolver.Solve(basic, 16, seed, 2).Cells.Select(p => (basic.Tiles[p.Tile].Name, p.Rotation)),
                 placed.Select(p => (Desert.Tiles[p.Tile].Name, p.Rotation)));
-            Assert.DoesNotContain(placed, p => p.Tile == BaseTile());
+            Assert.DoesNotContain(placed, p => Desert.Tiles[p.Tile].Cells.Count > 1);
         }
     }
 
@@ -270,7 +270,8 @@ public class TileSolverTests
         Assert.True(reached > repeat, $"the sea never left the first coast row ({reached})");
     }
 
-    private static int BaseTile() => Desert.Tiles.Select(t => t.Name).ToList().IndexOf(GeneratedSites.BaseTile);
+    // The 2 x 2 flat base, the pin these tests reason about; a strike pins the airfield (GeneratedSites.BaseTile).
+    private static int BaseTile() => Desert.Tiles.Select(t => t.Name).ToList().IndexOf("base-flat");
 
     // Every pair of edges that meet carries matching seams, and an inner edge joins the same turned tile's next cell.
     private static void AssertLinksMatch(TileSolver.Placement[] placed, int n, int repeat)

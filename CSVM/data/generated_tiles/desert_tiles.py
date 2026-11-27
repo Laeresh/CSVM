@@ -17,7 +17,8 @@ each 64 m quad (0 sand, 1 scrub, 2 rock) is read off them by the rules the proto
 
 A multi-cell tile lists its footprint as "cells", (x, z) cells from its bounding box's low corner.
 Its heights and ground cover the whole box, and "edges" holds one seam per outer unit edge
-(outer_edges), each pinned like a one-cell tile's. The flat base a strike pins is the one written.
+(outer_edges), each pinned like a one-cell tile's. Two are written: the flat base, and the airfield a
+strike pins, whose runway, taxiway and apron are paved ground (4).
 
 A corner may also be sea (S), at y = 0. A coast seam names its shore's position like a cliff's:
 basin to sea crosses at 5 or 6 tenths from the basin (BEACH_AT), mesa to sea at 5 (SEA_CLIFF_AT).
@@ -121,7 +122,7 @@ MESA_PLAIN = 0.85
 # How far a feature may reach from the tile's middle, metres: into the seam blend's outer half.
 REACH = 420.0
 
-# The flat base a strike pins: 2 x 2 cells, (x, z) from the footprint's low corner, basin seams on
+# The flat base, kept for pinning though a strike pins the airfield: 2 x 2 cells, (x, z) from the footprint's low corner, basin seams on
 # its eight outer unit edges, a pad of this radius (metres, ragged by about 12 %) easing over
 # BASE_EASE into the relief. Weight 0, so the solver places it only where a mission pins it.
 BASE_CELLS = [(0, 0), (1, 0), (0, 1), (1, 1)]
@@ -129,6 +130,17 @@ BASE_SEAM = "LL"
 BASE_EDGES = 8
 BASE_PAD = 650.0
 BASE_EASE = 220.0
+
+# The airfield a strike pins in the base's place: 3 x 2 cells, basin seams on its ten outer unit
+# edges, a level pad over AIRFIELD_PAD (x0, z0, x1, z1 metres from the box's low corner) with a ragged
+# rim about AIRFIELD_RAG wide, easing over BASE_EASE to zero before the box's edges. AIRFIELD_PAVED
+# lists its paved quads (a0, b0, a1, b1, 64 m quads, ends exclusive): a 1280 x 64 m runway, a taxiway
+# and an apron. Paved ground is code 4, where no clutter, stone or plant grows. Weight 0. TUNE.
+AIRFIELD_CELLS = [(x, z) for z in range(2) for x in range(3)]
+AIRFIELD_PAD = (640.0, 320.0, 2432.0, 1664.0)
+AIRFIELD_RAG = 50.0
+AIRFIELD_PAVED = [(14, 24, 34, 25), (30, 22, 31, 24), (26, 20, 34, 22)]
+PAVED = "4"
 
 # Shore positions, tenths from the land corner. A beach needs room: its profile stays at the basin
 # for BAND_OUT from the corner and must reach the sea by the shore, which nearer than 5 makes it rock.
@@ -579,16 +591,33 @@ def joined(mask, starts):
     return out
 
 
-def build_base(seed):
-    """The flat base a strike pins (BASE_CELLS): a pad of hard flat sand about 1.3 km across in the
-    footprint's middle, easing out into the basin's gentle relief, which meets every outer seam."""
-    rng = np.random.default_rng(seed)
-    cols, rows = max(c[0] for c in BASE_CELLS) + 1, max(c[1] for c in BASE_CELLS) + 1
-    x, z = np.meshgrid(np.arange(cols * N + 1) * SPACING, np.arange(rows * N + 1) * SPACING)
-    outer = outer_edges(BASE_CELLS, [BASE_SEAM] * BASE_EDGES)
-    mx, mz = cols * CELL / 2, rows * CELL / 2
+def base_pad(rng, x, z):
+    """The base's pad (BASE_CELLS): hard flat sand about 1.3 km across in the footprint's middle."""
+    mx, mz = x.max() / 2, z.max() / 2
     rim = outline(rng, np.arctan2(z - mz, x - mx), BASE_PAD, 0.12)
-    pad = smoothstep(rim + BASE_EASE, rim, np.hypot(x - mx, z - mz))
+    return smoothstep(rim + BASE_EASE, rim, np.hypot(x - mx, z - mz))
+
+
+def airfield_pad(rng, x, z):
+    """The airfield's pad: AIRFIELD_PAD level, its ragged rim easing out by BASE_EASE."""
+    x0, z0, x1, z1 = AIRFIELD_PAD
+    mx, mz = (x0 + x1) / 2, (z0 + z1) / 2
+    out = np.hypot(np.maximum(np.abs(x - mx) - (x1 - x0) / 2, 0), np.maximum(np.abs(z - mz) - (z1 - z0) / 2, 0))
+    rim = outline(rng, np.arctan2(z - mz, x - mx), AIRFIELD_RAG, 0.5)
+    return smoothstep(rim + BASE_EASE, rim, out)
+
+
+def build_base(seed, cells=BASE_CELLS, pad_at=base_pad):
+    """A flat pad a strike pins over `cells`, pad_at's 1 on the level ground, easing out into the
+    basin's gentle relief, which meets every outer seam."""
+    rng = np.random.default_rng(seed)
+    cols, rows = max(c[0] for c in cells) + 1, max(c[1] for c in cells) + 1
+    x, z = np.meshgrid(np.arange(cols * N + 1) * SPACING, np.arange(rows * N + 1) * SPACING)
+    sides = sum((cx + dx, cz + dz) not in cells for cx, cz in cells for dx, dz in ((1, 0), (0, 1), (-1, 0), (0, -1)))
+    outer = outer_edges(cells, [BASE_SEAM] * sides)
+    pad = pad_at(rng, x, z)
+    # The relief must reach the box's edges whole, or a seam would not meet its neighbour.
+    assert pad[0].max() == pad[-1].max() == pad[:, 0].max() == pad[:, -1].max() == 0
     h, wash = pin_edges(np.full_like(x, BASIN), np.zeros_like(x), outer, x, z)
     r = relief(rng, outer, x, z, max(cols, rows) * CELL) * (1 - pad)
     h, wash = pin_edges(erode(h + r) - r, wash, outer, x, z)
@@ -644,6 +673,20 @@ OBJECTS = {
         ("node", "resbuild04.flt", 1080.0, 1250.0, 90.0, 12.0),
         ("node", "resbuild04.flt", 1110.0, 1250.0, 90.0, 12.0),
     ],
+    # The airfield's hangars and sheds line the apron's south side, the radio masts stand past its east end.
+    # C2 has no runway, apron or control tower node, so the paving is ground and the masts stand in for a tower.
+    "airfield": [
+        ("node", "filmbuild08.flt", 1720.0, 1210.0, 0.0, 60.0),
+        ("node", "filmbuild08.flt", 1800.0, 1210.0, 0.0, 60.0),
+        ("node", "filmbuild01.flt", 1880.0, 1230.0, 0.0, 36.0),
+        ("node", "filmbuild01.flt", 1925.0, 1230.0, 0.0, 36.0),
+        ("node", "apbuild03.flt", 1990.0, 1250.0, 0.0, 8.0),
+        ("node", "apbuild03.flt", 2015.0, 1250.0, 0.0, 8.0),
+        ("node", "apbuild03.flt", 2040.0, 1250.0, 0.0, 8.0),
+        ("node", "resbuild04.flt", 2110.0, 1240.0, 90.0, 12.0),
+        ("node", "resbuild04.flt", 2140.0, 1240.0, 90.0, 12.0),
+        ("node", "radiofarm", 2330.0, 1400.0, 0.0, 50.0),
+    ],
     "LL-LL-LL-LL-butte1": [
         ("node", "resbuild06.flt", 224.0, 290.0, 30.0, 12.0),
         ("node", "grass_hut3.flt", 270.0, 250.0, 120.0, 14.0),
@@ -658,7 +701,7 @@ OBJECTS = {
 
 def add_objects(tiles):
     """Writes OBJECTS into their tiles as "objects", after checking each stands in its box on open ground:
-    no rock under it and no more than a 10 % rise across its radius."""
+    no rock or paving under it and no more than a 10 % rise across its radius."""
     by_name = {t["name"]: t for t in tiles}
     for tile_name, objects in OBJECTS.items():
         t = by_name[tile_name]
@@ -671,7 +714,7 @@ def add_objects(tiles):
             reach = max(1, int(np.ceil(radius / SPACING)))
             near = h[max(0, j - reach):j + reach + 1, max(0, i - reach):i + reach + 1]
             quad = t["ground"][int(z // (CELL / QUADS)) * cols * QUADS + int(x // (CELL / QUADS))]
-            if not (0 <= x <= cols * CELL and 0 <= z <= rows * CELL) or quad == "2" or near.max() - near.min() > 0.2 * radius:
+            if not (0 <= x <= cols * CELL and 0 <= z <= rows * CELL) or quad in ("2", PAVED) or near.max() - near.min() > 0.2 * radius:
                 raise ValueError(f"{tile_name}: {name} at ({x}, {z}) is off its box, on rock or on a slope")
             out.append({"kind": kind, "name": name, "x": x, "z": z, "heading": heading, "radius": radius})
         t["objects"] = out
@@ -880,6 +923,23 @@ def main():
             "heights": [round(float(y), 1) for y in h.ravel()],
             "ground": ground(h, wash),
         })
+    # The airfield comes last, so every older tile keeps its seed.
+    h, wash = build_base(101 + len(jobs) + len(coast) + GROUPS, AIRFIELD_CELLS, airfield_pad)
+    cols = max(c[0] for c in AIRFIELD_CELLS) + 1
+    paved = list(ground(h, wash))
+    for a0, b0, a1, b1 in AIRFIELD_PAVED:
+        for b in range(b0, b1):
+            for a in range(a0, a1):
+                assert np.ptp(h[2 * b:2 * b + 3, 2 * a:2 * a + 3]) == 0, (a, b)
+                paved[b * cols * QUADS + a] = PAVED
+    tiles.append({
+        "name": "airfield",
+        "cells": [list(c) for c in AIRFIELD_CELLS],
+        "edges": [BASE_SEAM] * 10,
+        "weight": 0.0,
+        "heights": [round(float(y), 1) for y in h.ravel()],
+        "ground": "".join(paved),
+    })
     add_objects(tiles)
     add_paths(tiles)
     out = {

@@ -204,9 +204,9 @@ public class GeneratedSitesTests
         Assert.False(Spec.SessionSpec.Parse(new[] { "--stage=generated:desert,3" }).GeneratedCoast);
     }
 
-    /// <summary>A strike pins the flat base inside the repeated border, and its targets stand on the
-    /// base's flat middle. The world build, solving with the same pins, lays the ground the catalogue read.
-    /// A patrol pins nothing.</summary>
+    /// <summary>A strike pins the airfield inside the repeated border, and its targets stand on its level pad,
+    /// off the paving and the buildings. Its paving is level within 0.5 m. The world build, solving with the same
+    /// pins, lays the ground the catalogue read. A patrol pins nothing.</summary>
     [Fact]
     public void AStrikeFliesOverItsPinnedBase()
     {
@@ -219,6 +219,8 @@ public class GeneratedSitesTests
             Assert.Equal(pins, GeneratedSites.PinsFor(contract, tiles));
             var grid = GeneratedWorld.Solve(tiles, 1, pins)!;
             var site = Assert.Single(grid.Pinned);
+            Assert.Equal(GeneratedSites.BaseTile, tiles.Tiles[Assert.Single(pins).Tile].Name);
+            Assert.Equal(3f * 2f * GeneratedWorld.ChunkMetres * GeneratedWorld.ChunkMetres, site.Area);
             float inner = grid.HalfExtent - grid.BorderMetres;
             Assert.True(MathF.Abs(site.Position.X - GeneratedWorld.Centre.X) <= inner && MathF.Abs(site.End.X - GeneratedWorld.Centre.X) <= inner
                 && MathF.Abs(site.Position.Y - GeneratedWorld.Centre.Y) <= inner && MathF.Abs(site.End.Y - GeneratedWorld.Centre.Y) <= inner, $"base at {site}");
@@ -237,6 +239,25 @@ public class GeneratedSitesTests
             // The pad is level: the tile writes it flat and the swell holds still over it.
             var heights = catalogue.GroundCandidates.Select(c => grid.HeightAt(c.X, c.Z)).ToList();
             Assert.True(heights.Max() - heights.Min() < 0.5f, $"base heights {heights.Min():0.0}..{heights.Max():0.0}");
+            Assert.All(catalogue.GroundCandidates, c => Assert.False(grid.PavedNear(c.X, c.Z, 19f), $"candidate ({c.X:0},{c.Z:0}) on the paving"));
+
+            // The runway, taxiway and apron: every paved quad's corners at one height, all inside the pinned box.
+            var paved = new List<float>();
+            float m = GeneratedWorld.MeshMetres, x0 = GeneratedWorld.Centre.X - grid.HalfExtent, z0 = GeneratedWorld.Centre.Y - grid.HalfExtent;
+            for (int qz = 0; qz < grid.Quads; qz++)
+            {
+                for (int qx = 0; qx < grid.Quads; qx++)
+                {
+                    if (grid.GroundAt(qx, qz) == GeneratedWorld.Ground.Paved)
+                    {
+                        Assert.True(site.HasPoint(new Vector2(x0 + ((qx + 0.5f) * m), z0 + ((qz + 0.5f) * m))));
+                        paved.AddRange(new[] { (0, 0), (1, 0), (0, 1), (1, 1) }.Select(c => grid.HeightAt(x0 + ((qx + (0.001f + (0.998f * c.Item1))) * m), z0 + ((qz + (0.001f + (0.998f * c.Item2))) * m))));
+                    }
+                }
+            }
+            Assert.True(paved.Count >= 4 * 20, $"{paved.Count / 4} paved quads");
+            Assert.True(paved.Max() - paved.Min() < 0.5f, $"paving heights {paved.Min():0.00}..{paved.Max():0.00}");
+            Assert.All(grid.Objects.Where(o => site.HasPoint(new Vector2(o.Position.X, o.Position.Z))), o => Assert.False(grid.PavedNear(o.Position.X, o.Position.Z, 1f), $"{o.Name} on the paving"));
 
             if (seed == 1)
             {

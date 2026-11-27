@@ -713,7 +713,9 @@ public partial class Launcher : Node3D
             }
 
             bool mapCoast = _spec.GeneratedCoast;
-            Callable.From(() => GetTree().Quit(Mech3.GeneratedMap.Dump(mapSeed, mapPath, mapCoast) ? 0 : 1)).CallDeferred();
+            // A career seed's strike pins its airfield, as the flight's world build does.
+            var mapPins = Session.Career.GeneratedSites.PinsFor(Session.Career.CareerDirector.ContractFor(_spec)?.Contract, SeamTiles.LoadDesert(), mapCoast);
+            Callable.From(() => GetTree().Quit(Mech3.GeneratedMap.Dump(mapSeed, mapPath, mapCoast, mapPins) ? 0 : 1)).CallDeferred();
             return;
         }
         // --dump-sticks: the SDL2 stick roster with each stick's counts and resting reads; fails

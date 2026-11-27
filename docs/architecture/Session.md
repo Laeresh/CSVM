@@ -815,9 +815,9 @@ A `SiteCatalogue` filled from a generated world's ground, the counterpart of `Ca
 tiles' path pieces: per `RouteCells` window (stepping `RouteStepCells`) the longest connected part, dead ends pruned when loops of `MinRouteMetres`
 remain, junctions first so the first wave starts apart; each point `Clear`: `LaneClearance` over the highest mesh vertex within `LaneLook`, climbs capped at `LaneGrade`. Its ground
 candidates are the lane points, or with a pinned base only points within `BaseRadius` of its middle, on non-rock ground
-`GroundPlacer.Fits` passes for the largest target (the sea is water, tile objects occupy their radius), off `GeneratedWorld.Solve`'s
+`GroundPlacer.Fits` passes for the largest target (the sea is water, paving and tile objects occupy their ground), off `GeneratedWorld.Solve`'s
 grid. No starts or zeppelins, so no sortie is near a mooring. `Desert(seed, contract, coast)` solves with the `PinsFor` the world
-build gets from `GameSession`: a strike's `BaseTile`, placed inside the border (landward of any coast) from the contract's seed.
+build gets from `GameSession`: a strike's `BaseTile` (the 3 x 2 cell `airfield`), placed inside the border (landward of any coast) from the contract's seed.
 
 ## src/Session/Career/CareerLandSites.cs
 Which ground candidates stand on land, per chapter, read from the committed

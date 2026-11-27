@@ -100,7 +100,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 6. ◐ AI path pieces joined across seams
 13. ☑ Break the grid cues the top-down map shows in the desert tiles
 14. ◐ Polish the tiles' remaining grid cues and the shore
-15. ☐ An airfield tile with a runway
+15. ☑ An airfield tile with a runway
 
 ### Wave C, look
 
@@ -790,7 +790,69 @@ the y = 0 sheet hides wherever the ocean mask (8 m cells, threshold 0.02) reads 
 sheet is unlikely; the ocean's own shore surf, which keeps a band at a distance, is the lead to A/B.
 The coast: more shore wander inside coast tiles and in `SeaDepths`, within the sea-corner scheme.
 
-## B15 ☐ An airfield tile with a runway
+## B15 ☑ An airfield tile with a runway
+
+**Landed.** `desert_tiles.py` writes `airfield` after every other tile (whose bytes are unchanged):
+3 x 2 cells, `LL` on its ten outer unit edges, weight 0. A career strike pins it in place of
+`base-flat` (`GeneratedSites.BaseTile`), which stays in the file and is still what the solver's pin
+tests use.
+
+- **What C2 offers by name** (read off the C2 decode's node names and bounds, as B5 did). No runway,
+  apron, taxiway or control tower node. The airport pieces are `apbuild03.flt` (an 8 x 6 m shed),
+  `radiofarm` (three lattice masts, 130 m tall), `fuel_truck01` and `sghangar`, the Spruce Goose
+  hangar (243 x 259 m, a terrain-flagged node). `parklot1`/`2` are 16 x 32 m lots, and `terpat*` and
+  `parkpat` are ground patches. `twr` is the Eiffel tower film set, as B5 found. So the paving is our
+  own ground, and the masts stand where a tower would.
+- **The runway is ground, not an object.** Ground code 4 (`Ground.Paved`) takes our own texture,
+  `desert_paved` (`desert_ground.py`: rock's palette at 0.62, faint stains and grit, its own
+  generator so the older textures keep their bytes). The quads are already the world's unit, so a
+  ground code needs a material slot, a stone rule and a map slot. An object would need our own model
+  kind (`kind: "model"`, not built), a mesh, a material and a collider. Paving's material name is one
+  no clutter template or Rich pick keys on, as the `_bare` grounds are, so nothing grows there, and
+  `GeneratedStones.PerHectare` gives it none. Scrub's edge overlay never lies on it; rock's would.
+  The texture is world-mapped like sand, so it carries no markings.
+- **The layout** (box metres, x 0..3072, z 0..2048, before any turn): a level pad over x 640..2432,
+  z 320..1664 at exactly 120 m, its ragged rim (`AIRFIELD_RAG` 50 m) easing out over 220 m to zero
+  before every edge, so the seams' relief reaches the edges whole (the tool asserts it). Paved: a
+  runway one 64 m quad wide and 1280 m long (x 896..2176, z 1536..1600), a taxiway from its middle-east
+  down to a 512 x 128 m apron (x 1664..2176, z 1280..1408). South of the apron stand B5's set: two
+  `filmbuild08.flt` large hangars, two `filmbuild01.flt` quonset hangars, three `apbuild03.flt`
+  sheds and two `resbuild04.flt` houses; `radiofarm` stands past the apron's east end. `add_objects`
+  now refuses an object on paving. `add_paths` gives the tile its lane hub near the middle unchanged.
+- **Level runway.** The world swell is held over a pinned box on both axes now, within 0.7 of its
+  half-size, rather than a circle of 0.7 of the shorter half. The circle left the runway's ends in the
+  fade on a 3 x 2 box. Only pinned worlds change.
+- **Strike targets.** The candidate lattice stays `BaseRadius` (600 m) round the box's middle, which
+  the pad covers. `GridProbe.Occupied` is also true where a footprint meets a paved quad
+  (`Grid.PavedNear`), so dumps stand on open ground beside the apron, never on any paving. The
+  runway sits 512 m north of the middle, the hangars north-east, so the south half stays open.
+- **The map dump.** `--dump-generated-map` with `--career-seed=` solves with the strike's pins
+  (`GeneratedMap.Dump`), so the dump shows the airfield; `GeneratedMap` draws paving in its own slot.
+
+**Verified.** `python desert_tiles.py`: 384 tiles, 2,714,339 bytes; the first 383 tiles equal the
+committed file's (parsed and compared). `python desert_ground.py`: the existing pictures and normal
+maps are byte-identical (`git status` lists only the four new `desert_paved` files). `dotnet test
+--filter` `Generated|TileSolver|Career|MissionGenerator|SiteCatalogue|GroundPlacer|WorldGroundProbe|SessionSpec|AiNet|FamilyOrder`:
+700 passed. `AStrikeFliesOverItsPinnedBase` now asserts, over seeds 1 to 5: the pin is the
+airfield, 3 x 2 cells; at least 20 paved quads, all inside the pinned box, every corner within
+0.5 m of every other; no candidate within the dump's footprint of paving, and no tile object on
+paving. `MatchingSeamsMeetAtOneHeight` covers the airfield's ten edges under every turn. The
+`TileSolverTests` pin tests keep `base-flat` by name; `AnUnpinnedSolveIgnoresTheBase` drops both
+multi-cell tiles. Probes through `RunProbe.ps1`, `--stage=generated:desert,1 --career-seed=7`,
+1600x900 `--graphics=enhanced`: the threat 5 strike logs `a pinned tile covers x -3072..-1024 z
+-4096..-1024`, 7 of 7 candidates, `8 of 8 ground textures, 6 with normal maps`, `objects=23 of 23`,
+and three dumps at (-2200, -3000), (-1800, -3000) and (-2200, -2600), on open pad. No `ERROR` in any
+probe's `.out` or `.godot.log`. The captures (`.scratch/orch-genworld/b15/`): `strike7_start.png`,
+the strike's start in chase view with the runway, hangars and masts ahead; `airfield7_overview.png`,
+freecam from about 700 m: runway, taxiway and apron as a dark H beside the hangar row on the
+sand, mesas beyond; `airfield7_low.png`, freecam from 150 m over the quonsets, the apron and runway
+bare of plants and stones while the sand round them carries scrub; `map_seed1_strike7.png` and
+`map_seed1_strike7_airfield_crop4x.png`, the strike's map dump and the airfield 4x;
+`map_seed1_nopin.png`, the same seed unpinned; `ground_sheet.png`, the texture sheet with
+`desert_paved` fifth. Not run: the engine battery and a landing on the runway (no AI or player
+landing is built). The look (paving colour, width, layout) is the user's call.
+
+**Original approach (kept for reference).**
 
 **Goal.** A multi-cell set-piece tile, about 3 x 1 or 3 x 2 cells, that reads as an airfield: a
 level runway strip, a taxiway and apron, hangars and a tower. A mission pins it as it pins today's

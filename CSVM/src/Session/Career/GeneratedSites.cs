@@ -47,11 +47,11 @@ public static class GeneratedSites
     /// <summary>How many of a route's leading points run along one lane: a patrol's first wave spawns on them in order.</summary>
     public const int Wave = 3;
 
-    /// <summary>The tile a strike pins: the flat base <c>desert_tiles.py</c> writes.</summary>
-    public const string BaseTile = "base-flat";
+    /// <summary>The tile a strike pins: the 3 x 2 cell airfield <c>desert_tiles.py</c> writes, its runway north of its middle.</summary>
+    public const string BaseTile = "airfield";
 
-    /// <summary>How far from a pinned base's middle its strike candidates stand, metres: inside the
-    /// flat pad <c>desert_tiles.py</c> writes, about 650 m in radius.</summary>
+    /// <summary>How far from a pinned base's middle its strike candidates stand, metres. The level pad
+    /// <c>desert_tiles.py</c> writes reaches at least 640 m from the airfield's middle.</summary>
     public const float BaseRadius = 600f;
 
     /// <summary>The generated desert's catalogue for <paramref name="seed"/>, over the same solve
@@ -313,8 +313,8 @@ public static class GeneratedSites
         return lead.Concat(order.Except(lead)).ToList();
     }
 
-    // The solved grid as the placer reads ground: its sea quads are water, and a footprint meeting the
-    // ground a tile object covers is occupied.
+    // The solved grid as the placer reads ground: its sea quads are water. A footprint meeting paving
+    // or the ground a tile object covers is occupied.
     private sealed class GridProbe : IGroundProbe
     {
         private readonly GeneratedWorld.Grid _grid;
@@ -327,6 +327,6 @@ public static class GeneratedSites
         public GroundSample? Sample(float x, float z) => new GroundSample(_grid.HeightAt(x, z), _grid.WaterAt(x, z));
 
         public bool Occupied(float x, float z, float radius) =>
-            _grid.Objects.Any(o => new Vector2(o.Position.X - x, o.Position.Z - z).Length() < radius + o.Radius);
+            _grid.PavedNear(x, z, radius) || _grid.Objects.Any(o => new Vector2(o.Position.X - x, o.Position.Z - z).Length() < radius + o.Radius);
     }
 }
