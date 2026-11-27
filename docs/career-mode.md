@@ -320,7 +320,11 @@ are wrecked. A win that cost a gas bag wrecks the cells too. ABANDON on the defe
 
 **Launch and recovery.** The zeppelin is on the sortie's map **only for jobs near its mooring**.
 Then the flight launches from the trapeze, can relaunch from it (see [Shot down: the
-relaunch](#shot-down-the-relaunch)) and recovers onto the hook. A job far from the mooring starts
+relaunch](#shot-down-the-relaunch)) and recovers onto the hook. The launch plays as a mission's
+opening film does, letterboxed on its own camera with the plane hanging by its hook, and any key
+skips it, dropping the plane at once; nothing fires until the drop. Once the objectives are met the
+way home marks the hookup cone's mouth, and the auto-land key docks from inside its sphere. A
+pause-menu Restart, even during a crash, puts the sortie back as it was launched. A job far from the mooring starts
 in the air at the area's edge, with no zeppelin and so no relaunch; moving the zeppelin closer
 first costs travel days. Landing a damaged plane on the hook is a small skill test
 that saves the cost of a ferry flight.

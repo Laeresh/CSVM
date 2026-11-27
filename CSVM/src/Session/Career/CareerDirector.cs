@@ -74,6 +74,13 @@ public sealed class CareerDirector
         "hooked_to_klondike", OpenForHookup, LaunchDoorsOpen, LaunchDoorsClose, CraneDeploy, CraneRetract,
     };
 
+    /// <summary>The launch's episode on the session's cutscene host (<see cref="BeginLaunchFilm"/>).</summary>
+    internal const string LaunchFilm = "career_launch";
+
+    /// <summary>The objective site the way home marks on the hookup cone's wide end
+    /// (<see cref="DockEntry"/>), selected for the captain as it opens.</summary>
+    internal const string DockSite = "career_hookup";
+
     // The Pandora's own definition that opens its cargo doors, deploys the hook and arms both hookup
     // rows. A story mission's WAKE_ANIM, played here once the objectives are met.
     private const string OpenForHookup = "pzhomebase";
@@ -100,6 +107,12 @@ public sealed class CareerDirector
     // so a ground defence raider's rating_biases pattern reaches the site's buildings through it (B19).
     private const string TargetHolder = "career_target_";
     private const string SiteBiasPattern = TargetHolder + "*";
+
+    // The bars the launch's film raises. The plane hangs by the hook the hookup film extends
+    // (player_extend_hook), retracted at the drop (cutscenes.md).
+    private const string LaunchBars = "letterbox";
+    private const string HookExtend = "player_extend_hook";
+    private const string HookRetract = "player_retract_hook";
 
     // The engine a spawn with no build flies, the stock id CareerState.Starter gives a new plane.
     private const int StockEngine = 1;
@@ -141,6 +154,15 @@ public sealed class CareerDirector
     // The planes on the trapeze: where each hangs, its ride and drop scripts, its time into the
     // launch, the launch's length and its leaving velocity. A world without the scripts has null ones.
     private readonly List<(FlightController Plane, Vector3 At, Mech3.Anim.ScriptPlayback? Carry, Mech3.Anim.ScriptPlayback? Drop, float T, float Hang, Vector3 Leave)> _hanging = new();
+    // The launch's camera1 on gi_cam3 and gi_cam4b, and whether its episode was begun.
+    private Mech3.Anim.ScriptPlayback? _carryCamera;
+    private Mech3.Anim.ScriptPlayback? _dropCamera;
+    private bool _filmed;
+    // Whether the filmed launch has extended the plane's hook. It waits for the first step: the
+    // flown airframe enters the node table its arms read as the rigs bind, after the launch begins.
+    private bool _hookOut;
+    // Whether the way home has selected its hookup marker for the captain.
+    private bool _dockMarked;
     private List<PlayerRig> _rigs = new();
     private ProjectilePool? _projectiles;
     private AnimRuntime? _world;
@@ -301,6 +323,18 @@ public sealed class CareerDirector
     /// <summary>Whether a cutscene plays, the session's answer. The way home's window stands still
     /// under the hookup film, so a film begun late is not cut off and ferried.</summary>
     internal Func<bool>? FilmPlaying { get; set; }
+
+    /// <summary>Opens the launch's episode on the session's cutscene host, true when it did. It
+    /// takes the view and the captain out of flight and arms the skip. Unset, the launch flies
+    /// without one.</summary>
+    internal Func<bool>? BeginLaunchFilm { get; set; }
+
+    /// <summary>Ends the launch's episode at the drop, the session's answer to <see cref="BeginLaunchFilm"/>.</summary>
+    internal Action? EndLaunchFilm { get; set; }
+
+    /// <summary>The hookup cone's wide end, where the way home's marker stands, or null where no
+    /// row binds. The session sets it as the approach trigger binds.</summary>
+    internal Func<Vector3?>? DockEntry { get; set; }
 
     /// <summary>The gang zeppelin's cargo bay the wingmen launched from, null on a far sortie.
     /// Read by the suites.</summary>
@@ -708,15 +742,18 @@ public sealed class CareerDirector
             Trapeze = carriage;
         }
 
-        // The definition's player script, the one an SI event of it plays on its root.
-        Mech3.Anim.ScriptPlayback? Script(string anim)
+        // The definition's script for one of its objects (its root's by default), played on target.
+        // The drop's camera is the last of its two, gi_cam4b, the branch it takes 70 % of the time.
+        Mech3.Anim.ScriptPlayback? Script(string anim, Node3D target, string? objectName = null, bool last = false)
         {
             var def = _world?.DefsFor(anim).FirstOrDefault(d => d.Archive != null);
-            var script = def?.SiScriptIds.Select(id => def.Archive!.Script(id)).FirstOrDefault(s => s?.ObjectName == def.Name);
-            return script == null ? null : new Mech3.Anim.ScriptPlayback(_world!, Trapeze, script);
+            var scripts = def?.SiScriptIds.Select(id => def.Archive!.Script(id)).Where(s => s?.ObjectName == (objectName ?? def.Name)).ToList();
+            var script = last ? scripts?.LastOrDefault() : scripts?.FirstOrDefault();
+            return script == null ? null : new Mech3.Anim.ScriptPlayback(_world!, target, script);
         }
 
-        // One carriage: a plane still riding it is let go where it hangs.
+        // One carriage: a plane still riding it is let go where it hangs, its episode handed back.
+        EndFilm();
         foreach (var earlier in _hanging.Where(h => h.Plane != plane && h.Plane.Held))
         {
             earlier.Plane.ReleaseHeld(Vector3.Zero);
@@ -725,8 +762,8 @@ public sealed class CareerDirector
         _hanging.Clear();
         bool dropOnly = plane.Stats?.NodeName is { } airframe && DropOnlyAirframes.Contains(airframe, StringComparer.OrdinalIgnoreCase);
         // The drop first: each playback poses the carriage at its first frame as it is made.
-        var drop = Script(LaunchDrop);
-        var carry = drop == null || dropOnly ? null : Script(LaunchCarry);
+        var drop = Script(LaunchDrop, Trapeze);
+        var carry = drop == null || dropOnly ? null : Script(LaunchCarry, Trapeze);
         // A drop-only plane waits under the doors for their run, the hold CM01's earlier scene gives it.
         float hang = drop == null ? CareerTunes.Default.TrapezeHangSeconds : (carry == null ? LaunchDoorsSeconds : LaunchCarrySeconds) + LaunchDropSeconds;
         var at = Trapeze.GlobalPosition;
@@ -756,6 +793,24 @@ public sealed class CareerDirector
         plane.PlaceHeld(at, drop == null ? at + leave : at - Trapeze.GlobalBasis.Z);
         TrapezeHang = hang;
         _hanging.Add((plane, at, carry, drop, 0f, hang, leave));
+        if (drop != null && _world != null && BeginLaunchFilm?.Invoke() == true)
+        {
+            // CM01's film around the ride. generic_intro parents camera1 under the hull and calls the
+            // letterbox; gi_1stperson and gi_playerdrop fly camera1 on gi_cam3 and gi_cam4b. The
+            // host's restore takes camera1 home.
+            _filmed = true;
+            if (_world.FindNodes(CutsceneController.CameraNode).FirstOrDefault() is { } camera)
+            {
+                AnimRuntime.Reparent(camera, _hull);
+                _dropCamera = Script(LaunchDrop, camera, CutsceneController.CameraNode, last: true);
+                _carryCamera = carry == null ? null : Script(LaunchCarry, camera, CutsceneController.CameraNode);
+            }
+
+            int bars = _world.Play(LaunchBars).Count;
+            _hookOut = false;
+            Log.Info("core", $"career: the launch plays as a film, camera {(_carryCamera != null ? "gi_cam3 then gi_cam4b" : _dropCamera != null ? "gi_cam4b" : "missing")}, {bars} letterbox definition(s)");
+        }
+
         Log.Info("core", $"career: {plane.Name} hangs on the trapeze at ({at.X:0},{at.Y:0},{at.Z:0}), dropping in {hang:0.##} s");
         return true;
     }
@@ -841,21 +896,26 @@ public sealed class CareerDirector
     }
 
     /// <summary>The strike's supply dumps as objective sites on every pane's Enemy cycle, marked as
-    /// the enemy's and dropped from the cycle once destroyed. Null on a sortie with none standing.</summary>
+    /// the enemy's and dropped from the cycle once destroyed. A near sortie adds the hookup cone's
+    /// wide end (<see cref="DockSite"/>), the gang's, shown while the way home is open. Null on a
+    /// sortie with neither.</summary>
     internal ObjectiveSites? Sites(Messages messages)
     {
         var dumps = _targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab)
             .ToDictionary(t => t.Copy.GetParent().Name.ToString(), StringComparer.OrdinalIgnoreCase);
-        if (dumps.Count == 0)
+        var keys = GangHull != null ? dumps.Keys.Append(DockSite).ToList() : dumps.Keys.ToList();
+        if (keys.Count == 0)
         {
             return null;
         }
 
-        return new ObjectiveSites(messages, MissionTargets.Objectives(dumps.Keys), key => dumps.TryGetValue(key, out var t) ? t.Copy : null)
+        return new ObjectiveSites(messages, MissionTargets.Objectives(keys), key => dumps.TryGetValue(key, out var t) ? t.Copy : null)
         {
             Sides = key => dumps.TryGetValue(key, out var t)
                 ? new SiteSide(SiteTeam, "Supply Dump", "Defend", "Destroy", Shown: !t.Destroyed)
-                : null,
+                : key == DockSite && DockEntry?.Invoke() is { } entry
+                    ? new SiteSide(AimAssist.PlayerTeam, "Zeppelin Hookup", "Fly Through", "", Shown: HookOpen, At: entry)
+                    : null,
         };
     }
 
@@ -883,6 +943,7 @@ public sealed class CareerDirector
         if (GangHull != null && world?.FindNodes(GangHull.Node).FirstOrDefault() is { } hull)
         {
             _hull = hull;
+            StowHull(world, hull);
             Trapeze = world.FindNodes(SiteCatalogue.TrapezeNode, hull).FirstOrDefault();
             CargoBay = world.FindNodes(SiteCatalogue.CargoBayNode, hull).FirstOrDefault();
             if (Defence)
@@ -966,6 +1027,13 @@ public sealed class CareerDirector
             if (_homeward && FilmPlaying?.Invoke() == true)
             {
                 return;
+            }
+
+            // The marker on the hookup cone, selected for the captain once its target pool offers it.
+            if (_homeward && !_dockMarked && _rigs.Count > 0 && _rigs[0].Controller?.Targeting?.Select(DockSite) == true)
+            {
+                _dockMarked = true;
+                Log.Info("core", $"career: the way home marks the hookup cone for the captain");
             }
 
             _flyOut = Math.Max(0f, _flyOut - dt);
@@ -1483,14 +1551,15 @@ public sealed class CareerDirector
         }
 
         // Instant Action's hold: a win flies on losing only the discrete commands, a loss holds the seat whole.
-        // A win that can hook up flies home instead, and the career takes the result at its end.
+        // A win that can hook up flies home instead, and the career takes the result at its end. It
+        // keeps every control, the auto-land key among them, as a story mission's flight home does.
         bool homeward = HookArmed && !captainDown && !quit && !hullLost;
         _flyOut = quit ? 0f : homeward ? CareerTunes.Default.HomewardSeconds : FlyOutSeconds;
         foreach (var rig in _rigs)
         {
             if (!quit && rig.Controller is { } pilot)
             {
-                pilot.ControlHold = captainDown ? FlightControlHold.All : FlightControlHold.CommandsOnly;
+                pilot.ControlHold = captainDown ? FlightControlHold.All : homeward ? FlightControlHold.None : FlightControlHold.CommandsOnly;
             }
         }
 
@@ -1820,6 +1889,17 @@ public sealed class CareerDirector
         return outcome;
     }
 
+    // The hull whole and stowed, as the mooring mission's own bootstrap leaves it. IA1 loads none of
+    // the Pandora's definitions, so its burnt panels, still props and cargo crane otherwise show
+    // (cutscenes.md). The broadside's deploy resets are left out: this session cannot play the deploy
+    // that would show the guns again.
+    private void StowHull(AnimRuntime world, Node3D hull)
+    {
+        var broadside = GangHull!.LeftCannons.Concat(GangHull.RightCannons).Select(c => c.DeployAnim).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        int stowed = world.ApplyAdmittedResetsWithin(hull, broadside);
+        Log.Info("core", $"career: the gang's {hull.Name} stowed whole, {stowed} of its mooring mission's reset(s) applied");
+    }
+
     // The fighters' hangar launch, the generator's: each wingman drops out of the bay at the drop
     // attitude with the launch's downward speed. The hull holds its mooring, so it adds no velocity.
     // ponytail: every wingman drops from the one point at once. Stagger them if they fly as one.
@@ -1850,21 +1930,34 @@ public sealed class CareerDirector
         }
 
         var (plane, at, carry, drop, t, hang, leave) = _hanging[0];
-        if (!plane.Held || plane.WorldPosition.DistanceTo(at) >= 1f)
+        // A skip ends the episode under the ride, as a mission intro's skip does. The plane then
+        // drops at once from the drop's last pose at the launch's speed.
+        bool skipped = _filmed && FilmPlaying?.Invoke() != true;
+        if (!skipped && (!plane.Held || plane.WorldPosition.DistanceTo(at) >= 1f))
         {
             _hanging.Clear();
+            EndFilm();
             return;
         }
 
-        t += dt;
+        if (_filmed && !_hookOut && !skipped)
+        {
+            _hookOut = true;
+            Log.Info("core", $"career: {plane.Name}'s hook comes out for the ride ({_world?.Play(HookExtend).Count ?? 0} definition(s))");
+        }
+
+        t = skipped ? hang : t + dt;
         float ride = hang - LaunchDropSeconds;
         if (t < ride)
         {
             carry?.Seek(t);
+            _carryCamera?.Seek(t);
         }
         else
         {
-            drop?.Seek(Math.Min(t - ride, LaunchDropSeconds));
+            float into = Math.Min(t - ride, LaunchDropSeconds);
+            drop?.Seek(into);
+            _dropCamera?.Seek(into);
         }
 
         var hook = Trapeze.GlobalPosition;
@@ -1880,18 +1973,36 @@ public sealed class CareerDirector
         }
 
         _hanging.Clear();
+        // Before the placing: the host's restore hands the plane back the pose it held as the film began.
+        EndFilm();
         // ponytail: the 71 degree dive snaps level here, where CM01 cuts to its spawn; blend it if the user's eye asks.
         plane.PlaceHeld(hook, hook + leave);
         plane.ReleaseHeld(leave);
-        Log.Info("core", $"career: {plane.Name} drops from the trapeze at {_elapsed:0.0} s, the trapeze falling at {(hook - at).Length() / dt:0} m/s");
+        Log.Info("core", $"career: {plane.Name} drops from the trapeze at {_elapsed:0.0} s, {(skipped ? "the launch skipped" : Log.Format($"the trapeze falling at {(hook - at).Length() / dt:0} m/s"))}");
         if (_hull != null && _world != null)
         {
+            // A skip can drop the plane while the doors still open, which would fight the close.
+            _world.StopWithin(_hull, LaunchDoorsOpen);
             _world.PlayWithin(_hull, LaunchDoorsClose);
             foreach (var part in _world.FindNodes("interior", _hull))
             {
                 _world.SetTargetActive(part, false);
             }
         }
+    }
+
+    // The launch's episode handed back, its camera scripts dropped and the hook retracted.
+    private void EndFilm()
+    {
+        if (!_filmed)
+        {
+            return;
+        }
+
+        _filmed = false;
+        _carryCamera = _dropCamera = null;
+        EndLaunchFilm?.Invoke();
+        _world?.Play(HookRetract);
     }
 
     // Carried damage onto the aircraft, then the loads counted: a gun damaged before the sortie

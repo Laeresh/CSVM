@@ -808,8 +808,13 @@ doors' 5 s, for the Balmoral and the Warhawk). At the drop's end the plane flies
 the flight's start at its spawn speed. That is CM01's hand-back at the career's own drop point,
 without the cut, so the 71° dive snaps level. The drop closes the doors (`close_pzeplaunchdoors`)
 and hides the `interior`. A relaunch stops a close still playing and replays the whole launch. The hookup crane
-(`pz_deploy_hook`, `pz_retract_hook`) is the hookup's alone. The cameras, the pirate fighters and
-the scene sounds are not played.
+(`pz_deploy_hook`, `pz_retract_hook`) is the hookup's alone. The launch is an episode of its own
+(`CutsceneController.BeginScripted`: codes 2 and 11 and the skip, no world hold): `camera1` is
+parented under the hull as `start_script` does, flies `gi_cam3` and then `gi_cam4b`, and `letterbox`
+plays. The plane hangs by its hook (`player_extend_hook`, the hookup film's), retracted at the drop.
+The pirate fighters and the scene sounds are not played. Before the launch the hull takes the
+mooring mission's own RESET_STATEs for its nodes (`finish_pzepgasbagN`, `pzep_crane`, the engine and
+broadside-mark resets), which `IA1` lacks, less the broadside's deploys.
 
 #### Limits and readings
 
