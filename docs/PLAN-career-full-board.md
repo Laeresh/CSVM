@@ -61,6 +61,13 @@ From the phase 4 grilling. The table is the authority when the prose contradicts
 | 7 | The radio operator | **The operator reveals, the room caps**: a ground role like gunner and navigator; the Radio room's level sets the most that can be revealed; with no operator aboard nothing is revealed, a skill 5 or better operator reaches the room's cap. Negotiation points come from the room alone |
 | 8 | The Cargo hold | **A crate cap by level**: 4 / 8 / 14 crates at levels 1 / 2 / 3; a full hold refuses more crates at the debrief (sell at once at a discount instead), as the hangar deck refuses planes. Cargo sells at any port, and some ports pay more for some goods |
 | 9 | Aces for bounty and duel | **A rolled ace per contract**: a name, a plane and paint, skills 7 to 9, kept only for that contract; phase 5 makes aces persistent rivals |
+| 10 | Boarding (the ladder switch boards nothing) | **Surrender, then hook on**: a prize whose engines are dead or whose escort is down surrenders (stops, shows a marker); flying through its approach cone, as the hookup on the Pandora does, boards it: B13's hookup rows on hulls that author them, else a cone placed under the hull |
+| 11 | Night (no time-of-day control) | The user: "Built in missions areas keep their day/night. The procedural mission can change time later": **no rolled night**; a world's own day or night stands (C1B and C5 night), and generated worlds may choose a time later |
+| 12 | Cargo raid (no crate pickups, no transport planes) | **Raid a cargo zeppelin**: the convoy is a cargo zeppelin with an escort on a route; it surrenders like a prize and hooking on takes its crates, destroying it takes nothing. The user, for later: "I would add a similar animation to the ladder pickup with a hook on the plane to pickup crates from the ground" |
+| 13 | Client defence's hull rule | **Lost at half the bags**: a client hull is lost when half its gas bags (rounded up) are down, on every world, instead of its record's `num_healthy_required` (C3's `cargozep1` needs all 5 of 5) |
+| 14 | Ground defence | **Added to phase 4** (B19): defend a client's ground site (a depot or airfield cluster from the strike's placer and prefabs) against raider waves that bomb and strafe it, on worlds with a target model. The user asked whether CM02's Balmorals carry an AI bomb: the weapon table has a glidebomb (`wep_25`, "gb"); B19 checks CM02's loadouts and uses it for raider bombers if so |
+| 15 | The duel's rules | **Guns only**, both planes, as the design's honour challenge; the user: "Bonus if >70% hit rate": a duel's bonus is a hit rate above 70 %, in place of the weapon-kill bonus |
+| 16 | The night's provisional calls | **Accepted as starting values** (every "provisional, user to confirm" in A1 to C22, B15, B16), to retune after the at-the-controls batch |
 
 ## ⚠ Read this before implementing anything
 
@@ -328,6 +335,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 16. ☑ Base defence for a client
 17. ☐ Weather, night and the hidden ambush in flight
 18. ☐ Bonus objectives in flight
+19. ☐ Ground defence for a client
 
 ### Wave C, the pages
 
@@ -1242,6 +1250,30 @@ hidden bonus paid and named at the debrief.
 **⚠ Traps.** Keep bonuses out of `Mission.Objectives`, or the ending waits for them. "Capture
 instead of destroy" contradicts a primary that asks for the kill; the template must word the
 primary so a capture meets it.
+
+## B19 ☐ Ground defence for a client
+
+**Goal.** Defend a client's ground site (a depot or airfield cluster) against raider waves that
+bomb and strafe it; won when every raider is down, lost when most of the site's targets fall.
+
+**Evidence (confidence: lead-only).** Decision 14. The strike's ground-target placer and prefabs
+(phase 1) place the site; phase 3's B15 and this plan's B16 hold the two-wave raid
+(`ReserveTrigger.HalfFirstWaveDown`). The weapon table has a glidebomb, `wep_25` ("gb"), among the
+emplacement and world weapons (`docs/formats/weapons.md`); whether CM02's (`C3/M05`) Balmorals carry
+it is unchecked.
+
+**Approach.** <TODO: the site from the strike's placer on the gang's team; the raiders' ordnance
+(the glidebomb if CM02's bombers carry it, else the rockets the AI already fires at ground
+targets); the loss share of the site's targets; the fee factor; the worlds (those with a target
+model: C1, C2, C3, C4, C5)>.
+
+**Model recommendation.** <TODO>
+
+**Verify.** <TODO: a suite flies the job on C3 headless and finds the site on the gang's team and the
+raiders attacking it>.
+
+**⚠ Traps.** Appending a `JobType`: B16's draw keeps every earlier seed's job (reservoir sampling);
+keep it so.
 
 # Wave C, the pages
 
