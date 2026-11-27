@@ -1531,9 +1531,16 @@ public partial class GameSession : Node3D
         var chapter = state.Chapter;
         // A generated world rewrites its gamez, so it takes a decode of its own, never the cache's.
         Func<GameZ?> gamez = !_spec.WorldMode && _spec.Zep == null ? () => state.Data.Planes
-            : _spec.GeneratedSeed is { } seed ? () => GeneratedWorld.Apply(chapter.FreshGamez?.Invoke(), seed, SeamTiles.LoadDesert())
+            : _spec.GeneratedSeed is { } seed ? () => Generated(seed)
             : _decode != null ? () => _decode.Gamez(chapter.Chapter, () => chapter.Gamez)
             : () => chapter.Gamez;
+
+        // A career strike pins its base, with the pins the catalogue (CareerDirector.TryCreate) solves with.
+        GameZ? Generated(int seed)
+        {
+            var tiles = SeamTiles.LoadDesert();
+            return GeneratedWorld.Apply(chapter.FreshGamez?.Invoke(), seed, tiles, GeneratedSites.PinsFor(CareerDirector.ContractFor(_spec)?.Contract, tiles));
+        }
 
         // ⚠ Do not defer this to the flight audio below: the animation bootstrap builds the world's
         // ambient SOUND_NODE emitters and needs the archive while it runs.
