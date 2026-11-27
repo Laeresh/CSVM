@@ -589,11 +589,10 @@ the joined lanes instead of A2's rings. Ground roads are not built (below).
   Per window of `RouteCells` (3) cells, stepping `RouteStepCells` (2) over the solved middle (25
   windows), a route is the longest connected part of the lanes inside it, its dead ends pruned when
   loops of `MinRouteMetres` (3 km) remain, else kept open (the net follower turns back at a dead
-  end). The patrol's first wave spawns on a route's points in node order, so the order spreads the
-  leading points: from a start, each next point is the first in the base order (junctions first,
-  nearest the window's middle first) at least `LeadSpacing` (800 m, in x and z) from every point
-  before it, else the point farthest from them. The start is the first in the base order whose
-  leading three come out `LeadSpacing` apart, else the one spreading them most. Only the node
+  end). The patrol's first wave spawns on a route's points in node order, as on a chapter's net,
+  whose nodes run along its path. So the order (junctions first, nearest the window's middle first)
+  leads with `Wave` (3) points walked along one lane from the first junction, each a neighbour of the
+  one before, and the wave starts as a group on one leg, about 128 m apart. Only the node
   order changes, never the nodes or edges; `AiNetFollower` seats on the nearest node and walks the
   edges, so nothing reads node 0 as a start. `SiteCatalogue.Build`, `MissionSpec` and `CareerDirector.Generate`
   are unchanged; the routes are `AiNet`s as before (`gen_lane_<x>_<z>`), branching graphs.
@@ -626,19 +625,16 @@ network point); `CandidatesStandOnFlatGroundAndLanesStayInside` (hand-made lanes
 ramp ground: 9 routes of loops only, the clearance over 100 m in the west and climbing up the ramp);
 `TheDesertsSitesLieInsideItsMiddle` (seed 1: at least 15 routes, each connected, at least 3 km, no
 leg over 320 m, and every leg, sampled at twentieths, at least `LaneClearance` over `HeightAt`;
-most points under the world's highest ground); `TheDesertsRoutesLeadWithPointsApart` (seed 1: every
-route's first three points stand pairwise at least `LeadSpacing` apart, or as far apart as the
-widest three points the route holds, found by brute force; all but two routes reach `LeadSpacing`).
-On seed 1, 23 of 25 routes lead with three points at least 800 m apart; `gen_lane_4_0` (3.5 km)
-and `gen_lane_0_4` (3.6 km) hold no such three and lead with their widest, 770 m and 673 m. The
+most points under the world's highest ground); `TheDesertsRoutesLeadAlongOneLane` (seed 1: every
+route's first three points are joined by its edges in turn). The
 filter `GeneratedSites|GeneratedWorld|Career|MissionGenerator|SiteCatalogue|AiNet|TileSolver|GeneratedMap`:
 381 passed. A probe through `RunProbe.ps1` at 1600x900, `--graphics=enhanced
 --stage=generated:desert,1 --career-seed=3 --debug-spectate=enemies --debug-ainets`: the catalogue
 logs 25 routes and 274 of 274 candidates; the threat 3 patrol flies `gen_lane_2_1` (73 nodes), its
-three first-wave fighters spawned at (-7348, 782, -8046), (-7444, 713, -8880) and (-6516, 727,
--7885), pairwise 839 m, 847 m and 1361 m apart in (x, z). No `ERROR` in its `.out`. The capture
-`.scratch/orch-genworld/b6/patrol3_spread.png` (frame 240, the free camera near the start) shows the
-nets overlay with 25 nets and "3 plane(s) flying it", so the follower walks the reordered net. Not run: a top-down picture of the network and the
+three first-wave fighters spawned in a column at (-7348, 782, -8046), (-7220, 782, -8044) and
+(-7092, 782, -8048), 128 m apart. No `ERROR` in its `.out`. The capture
+`.scratch/orch-genworld/b6/patrol3_lane.png` (frame 240) shows the nets overlay with "3 plane(s)
+flying it", so the follower walks the reordered net. Not run: a top-down picture of the network and the
 engine battery. The look and the patrol at the controls are the user's.
 
 **Original approach (kept for reference).**
