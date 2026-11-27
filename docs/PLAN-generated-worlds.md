@@ -98,12 +98,12 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 4. ☐ Coasts and the shared sea
 5. ☐ Objects in tiles
 6. ☐ AI path pieces joined across seams
-13. ◐ Break the grid cues the top-down map shows in the desert tiles
+13. ☑ Break the grid cues the top-down map shows in the desert tiles
 
 ### Wave C, look
 
 7. ☑ Normal maps for the desert's textures
-8. ☐ Stones and denser clutter under the density noise
+8. ☑ Stones and denser clutter under the density noise
 9. ☐ Tile map images and the briefing map
 10. ☑ A stylised offline map (exploration)
 
@@ -401,7 +401,7 @@ and AI read>
 
 **⚠ Traps.** <TODO>
 
-## B13 ◐ Break the grid cues the top-down map shows in the desert tiles
+## B13 ☑ Break the grid cues the top-down map shows in the desert tiles
 
 **Landed.** `desert_tiles.py` writes 204 tiles (1.4 MB) where it wrote 25 (172 KB). A cliff or
 arroyo seam carries its crossing's position as a digit in tenths of the walk: cliffs cross at 3, 5
@@ -516,7 +516,78 @@ materials are built, and how one material gains a normal map>
 
 **⚠ Traps.** Expect little effect from a few hundred metres up; it is a low-flight improvement.
 
-## C8 ☐ Stones and denser clutter under the density noise
+## C8 ☑ Stones and denser clutter under the density noise
+
+**Landed.** Both are Rich only, like every added kind, and both read the density channel through one
+rule, `GeneratedWorld.DensityFactor`: 0 at and below `BareBelow` (0.45, where quads already go
+bare), 1 halfway to `DenseAbove` (0.65, TUNE) and 2 from there up. `Apply` leaves its `Grid` on the
+gamez (`GameZ.Generated`), which is how `WorldSession` knows the world is generated.
+
+- **Denser scrub: the existing added-stamp pipeline.** The bushes are C2's own card kinds with
+  their 3D look-alikes, and `VegetationScatter` already scatters them per texture with a density and
+  a brush mask, so nothing new was needed but the inputs. `GeneratedWorld.Vegetation` copies C2's
+  entry with its sand set (`terpat04`) at `SandStamps` (6 a hectare, was C2's 2.9) and the same
+  bushes picked onto scrub (`terpat01`, which had no pick) at `ScrubStamps` (14), both TUNE.
+  `GeneratedWorld.DensityMask` is the noise as the brush mask (512 texels a side, 32 m each, the byte
+  `DensityFactor` times neutral). An added stamp is kept with share factor / 2, so the bushes thin to
+  none toward the bare patches and reach twice the set's density in the densest; C2's own stamps
+  thin below neutral and are never multiplied. Chapter C2 keeps its own entry and no mask. The
+  vegetation lab is off on the generated stage, since its Save would write the desert's entry and
+  mask over C2's.
+- **Stones: a module of their own, `GeneratedStones`.** Added kinds are listed card kinds of the
+  chapter's templates, and a stone has no card, so stones are not a Rich kind. They are four faceted
+  icosahedra pushed in and out per corner, built in code as gamez meshes on the desert's rock
+  material (no data file), so `SceneBuilder.SharedMesh` in its clutter-fade variant gives them the
+  rock texture, its normal map, the world's light and fog; vertex tone 0.6 to 0.8 (TUNE). `Place`
+  (pure) walks the 64 m quads: none on a quad steeper than `MaxSlope` (tangent 0.7, 35 degrees),
+  `ScreePerHa` 100 on a non-rock quad with rock among its eight neighbours (the cliff feet and the
+  mesa rims), `RockPerHa` 15 on gentle rock, and `ScrubPerHa` 8 or `SandPerHa` 3 times
+  `DensityFactor` on open ground, so none on bare ground. Sizes across: open 0.25 to 1 m leaning
+  small, scree 0.5 to 3.5 m; a stone sinks by half its size per unit of slope. Every draw is an
+  integer hash of the seed, the quad and the draw. One MultiMesh per partition cell and shape,
+  ranged like a stamp's cell at the clutter fade scale, fade band near 90 to 120 m and far 130 to
+  170 m authored (TUNE; the default View Distance scales it by 4). `VegetationStage` follows them
+  (built on the first follow with Rich on, hidden otherwise), and `MapEdgeExtender.SetStones` gives
+  each extension cell `Copy` of its source cell, as it does the clumps. Never solid, and a crater
+  leaves them.
+- `Grid.HeightAt` now reads the chunk's own triangles (each 64 m quad split from its low corner to
+  its high one) rather than a bilinear blend, so a stone stands on the drawn ground; at the vertices
+  it reads as before.
+
+Counts on seed 1: 350,522 stones (270,495 scree), placed in about 90 ms and drawn in about 300 ms;
+added stamps 269,140 candidates and 159,852 kept, against 66,498 and 32,323 before. New data: none
+(the stones are built in code).
+
+**Verified.** Unit tests: `GeneratedStonesTests` (5: the factor's mapping, a quad's rate, every
+stone on the shipped desert against its quad's ground, slope, size and sink with scree crowding its
+quads over three times open ground's and an exact repeat, the mask equal to the factor at its texel
+centres to a byte, the desert's entry) and `GeneratedWorldTests.TheGridAndItsStonesRideTheGamez`
+(the grid on the gamez, the four shapes with 20 outward faces, `HeightAt` on the chunk's triangles
+inside each quad). `dotnet test --filter`
+`Generated|TileSolver|Vegetation|Clutter|Canopy|GroundCover|MapEdge|GraphicsMode|SceneBuilder|Career|SessionSpec`,
+868 passed. Probes through `RunProbe.ps1` at 1600x900, `--freecam --graphics=enhanced
+--vegetation-quality=rich --frames=90`, seed 1, before and after (`.scratch/orch-genworld/c8/`); the
+before of the boundary pose came from this tree with `gamez.Generated` unset, which reproduced the
+first before hash at the 30 m pose. 30 m at a cliff foot (`--pos=-4700,155,-5800
+--lookat=-4300,125,-6150`): stones of a hand's breadth to about 2 m lie on the sand and the scrub
+band in front of the cliff, darker than the sand with the rock's grain on their faces; the palm and
+two bushes there are gone, since that ground is near bare. 30 m across a bare and dense boundary
+(`--pos=-6188,164,-5608 --lookat=-5740,145,-5657`): the bare scrub patch in front is unchanged and
+the sand beyond carries more bushes than before. 110 m at the C7 pose: nearly the same, a few
+bushes fewer in front, no stone readable at the cliff foot from there. 300 m at the C7 pose: the
+bushes gather in a band across the middle and thin in front and to the left. Pixels changed: 4.6,
+2.4, 1.7 and 2.1 %. Past the map edge (`--pos=-14500,330,-9000 --lookat=-14900,120,-9300`): stones
+stand on the copied mesa top along its rim. `--graphics=original` at 110 m: pixel hash unchanged
+(`b40b018d2046087629b11580ed332697`). C2 regression at the 300 m pose: `c4cd7075a11f668dc11901bafcfc4e92`
+before and after. Cost, `--perf --frames=600`, before and after: at 30 m GPU 1.10 to 1.31 ms,
+render CPU 0.65 to 0.72 ms, primitives 164,000 to 612,000; at 110 m GPU 0.82 to 0.96 ms, render CPU
+0.65 to 0.77 ms, primitives 157,000 to 443,000; memory 688 to 1,056 MB, most of it the added
+stamps (about 1.2 KB each in the clutter's layouts). Startup on quiet runs 8.3 to about 10 s: the
+clutter 1.6 to 2.7 s and the stones 0.4 s. No `ERROR` in any probe but the exit-time render-thread
+`finalize` line every probe prints. Not run: the engine battery. The look is the user's call at
+the controls, and the densities, sizes and fade are TUNE.
+
+**Original approach (kept for reference).**
 
 **Goal.** Busy and bare areas show near the ground: our own rock models and denser scrub, scattered
 where the density noise is high.

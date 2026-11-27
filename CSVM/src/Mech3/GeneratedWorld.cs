@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CSVM.Utils;
 using Godot;
 
@@ -51,6 +52,16 @@ public static class GeneratedWorld
     private const float HueMetres = 900f;
     private const float DensityMetres = 500f;
     private const float BareBelow = 0.45f;
+
+    // TUNE. Where the density factor reaches its densest (2); neutral (1) lies halfway from BareBelow.
+    private const float DenseAbove = 0.65f;
+
+    // TUNE. The Rich added stamps a hectare at neutral density: C2's sand set on sand, the same bushes on scrub.
+    private const float SandStamps = 6f, ScrubStamps = 14f;
+    private const string ScrubSet = "desert_scrub";
+
+    // Texels along the density mask's side, 32 m each over the 16 km grid; the noise's finest octave is 125 m.
+    private const int MaskSide = 512;
     private const float SwellMetres = 2500f;
     private const float SwellDepth = 25f;
     private const float ToneDepth = 0.22f;
@@ -158,6 +169,8 @@ public static class GeneratedWorld
         float half = ChunksPerSide * ChunkMetres * 0.5f;
         int repeat = MapEdgeExtender.DefaultBlockCells(Chapter);
         var terrain = Solve(tiles, seed, pins)!;
+        terrain.StoneMeshes = GeneratedStones.AddMeshes(gamez, rock);
+        gamez.Generated = terrain;
         long generated = System.Diagnostics.Stopwatch.GetTimestamp();
         foreach (var area in terrain.Pinned)
         {
@@ -252,6 +265,46 @@ public static class GeneratedWorld
         }
         return new Grid(tiles, TileSolver.Solve(tiles, ChunksPerSide, seed, BorderCells, pins), seed, BorderCells);
     }
+
+    /// <summary>The chapter's vegetation <paramref name="entry"/> for the desert: its sand set at <see cref="SandStamps"/>
+    /// a hectare, and the same bushes picked onto scrub at <see cref="ScrubStamps"/>. The entry is returned as it is
+    /// when its sand has no pick.</summary>
+    public static VegetationEntry Vegetation(VegetationEntry entry)
+    {
+        if (entry.SetFor("terpat04.tif") is not { } sand)
+            return entry;
+        var sets = entry.Sets.Where(s => s != sand).Append(sand with { Density = SandStamps })
+            .Append(sand with { Name = ScrubSet, Density = ScrubStamps }).ToList();
+        return new VegetationEntry
+        {
+            Seed = entry.Seed,
+            Mask = entry.Mask,
+            Kinds = entry.Kinds,
+            Sets = sets,
+            Cover = entry.Cover,
+            Brush = entry.Brush,
+            Picks = entry.Picks.Append(new TexturePick("terpat01.tif", ScrubSet)).ToList(),
+        };
+    }
+
+    /// <summary>The density noise as a vegetation mask over <paramref name="grid"/>'s area, each byte
+    /// <see cref="DensityFactor"/> times neutral. The Rich stamps thin toward the bare patches and double in the densest.</summary>
+    public static VegetationMask DensityMask(Grid grid)
+    {
+        float x0 = Centre.X - grid.HalfExtent, z0 = Centre.Y - grid.HalfExtent, texel = 2f * grid.HalfExtent / MaskSide;
+        var bytes = new byte[MaskSide * MaskSide];
+        for (int j = 0; j < MaskSide; j++)
+        {
+            for (int i = 0; i < MaskSide; i++)
+                bytes[(j * MaskSide) + i] = (byte)Math.Min(255, (int)MathF.Round(grid.Density(x0 + ((i + 0.5f) * texel), z0 + ((j + 0.5f) * texel)) * VegetationMask.NeutralByte));
+        }
+
+        return VegetationMask.FromBytes(bytes, x0, z0, x0 + (2f * grid.HalfExtent), z0 + (2f * grid.HalfExtent));
+    }
+
+    /// <summary>The density noise's factor on the vegetation and open-ground stones. It is 0 at and below
+    /// <see cref="BareBelow"/>, where quads go bare, 1 (neutral) halfway to <see cref="DenseAbove"/>, and 2 beyond.</summary>
+    internal static float DensityFactor(float noise) => 2f * Math.Clamp((noise - BareBelow) / (DenseAbove - BareBelow), 0f, 1f);
 
     /// <summary>An offset from the grid's middle along one axis, folded for world-scale noise. In the
     /// outer <paramref name="block"/> metres it mirrors about the block's middle, so both sides of the
@@ -554,17 +607,24 @@ public static class GeneratedWorld
         /// <summary>The world area (x, z) each pinned tile's box covers, where the solve laid it.</summary>
         public IReadOnlyList<Rect2> Pinned { get; }
 
-        /// <summary>The ground height under a world point, read off the chunk mesh's vertices
-        /// (every <see cref="MeshMetres"/>), not the finer samples the mesh skips.</summary>
+        /// <summary>The quads along one side of the grid.</summary>
+        public int Quads => _quads;
+
+        /// <summary>The stone shapes <see cref="Apply"/> added to the gamez, empty on a grid laid with no mesh.</summary>
+        public IReadOnlyList<int> StoneMeshes { get; internal set; } = Array.Empty<int>();
+
+        /// <summary>The ground height under a world point on the chunk mesh's triangles, not the finer samples the mesh
+        /// skips. Each <see cref="MeshMetres"/> quad splits from its low corner to its high one.</summary>
         public float HeightAt(float x, float z)
         {
             int stride = (int)(MeshMetres / Spacing);
             float u = (x - Centre.X + HalfExtent) / MeshMetres, v = (z - Centre.Y + HalfExtent) / MeshMetres;
             int a = (int)MathF.Floor(u), b = (int)MathF.Floor(v);
             float fu = u - a, fv = v - b;
-            float low = Mathf.Lerp(At(a * stride, b * stride), At((a + 1) * stride, b * stride), fu);
-            float high = Mathf.Lerp(At(a * stride, (b + 1) * stride), At((a + 1) * stride, (b + 1) * stride), fu);
-            return Mathf.Lerp(low, high, fv);
+            float h00 = At(a * stride, b * stride), h11 = At((a + 1) * stride, (b + 1) * stride);
+            return fv >= fu
+                ? h00 + (fu * (h11 - At(a * stride, (b + 1) * stride))) + (fv * (At(a * stride, (b + 1) * stride) - h00))
+                : h00 + (fu * (At((a + 1) * stride, b * stride) - h00)) + (fv * (h11 - At((a + 1) * stride, b * stride)));
         }
 
         /// <summary>Whether the mesh quad under a world point is rock ground.</summary>
@@ -581,6 +641,9 @@ public static class GeneratedWorld
         }
 
         internal Ground GroundAt(int qx, int qz) => (Ground)_ground[(Math.Clamp(qz, 0, _quads - 1) * _quads) + Math.Clamp(qx, 0, _quads - 1)];
+
+        /// <summary>The density noise's factor at a world point (<see cref="DensityFactor"/>).</summary>
+        internal float Density(float x, float z) => DensityFactor(Noise(x, z, DensityMetres, 2));
 
         /// <summary>Smooth world-scale noise, about 0.5 give or take 0.15, one lattice point per
         /// <paramref name="metres"/>. Inside the border block the position mirrors about the

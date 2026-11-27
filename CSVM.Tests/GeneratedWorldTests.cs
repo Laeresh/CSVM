@@ -55,6 +55,42 @@ public class GeneratedWorldTests
         Assert.Subset(used, new HashSet<int> { 1, 2, 3, 6 });
     }
 
+    /// <summary>The swap leaves its grid on the gamez with the stone shapes beside the chunks, every stone face turned
+    /// outward. The grid's height read lies on the chunk's own triangles inside a quad, not only at its corners.</summary>
+    [Fact]
+    public void TheGridAndItsStonesRideTheGamez()
+    {
+        var gz = HandBuiltWorld(out var world, out _, out int marker);
+        GeneratedWorld.Apply(gz, 3, TileSolverTests.Desert);
+        var grid = gz.Generated!;
+
+        Assert.Equal(GeneratedStones.Variants, grid.StoneMeshes.Count);
+        foreach (int index in grid.StoneMeshes)
+        {
+            var mesh = gz.Meshes[index];
+            var middle = mesh.Vertices.Aggregate(Vector3.Zero, (a, b) => a + b) / mesh.Vertices.Count;
+            Assert.Equal(20, mesh.Polygons.Count);
+            Assert.All(mesh.Polygons, p =>
+            {
+                Assert.Equal(3, p.MaterialIndex);
+                var (a, b, c) = (mesh.Vertices[p.VertexIndices[0]], mesh.Vertices[p.VertexIndices[1]], mesh.Vertices[p.VertexIndices[2]]);
+                Assert.True((b - a).Cross(c - a).Dot(((a + b + c) / 3f) - middle) > 0f, "a stone face turns inward");
+            });
+        }
+
+        // Each quad is two triangles, (c0, c1, c2) and (c0, c2, c3); a point inside either lies on its plane.
+        var chunk = gz.Meshes[gz.Nodes[world.PartitionNodes!.First(i => i != marker)].MeshIndex];
+        foreach (var p in chunk.Polygons.Take(200))
+        {
+            var c = p.VertexIndices.Select(i => chunk.Vertices[i]).ToArray();
+            foreach (var (u, v, w) in new[] { (0, 1, 2), (0, 2, 3) })
+            {
+                var at = (c[u] * 0.2f) + (c[v] * 0.3f) + (c[w] * 0.5f);
+                Assert.Equal(at.Y, grid.HeightAt(at.X, at.Z), 0.01);
+            }
+        }
+    }
+
     /// <summary>World-scale noise reads the border block's two sides alike, so where the
     /// continuation repeats the block its copies meet; inside, positions pass unchanged.</summary>
     [Fact]
