@@ -438,7 +438,9 @@ Calls made while the user was away, **provisional, user to confirm**:
    roles gain the operator at even odds (`RecruitPool.GroundRoles`, the share `RecruitPilotShare`
    leaves split six ways), which re-rolls every week's pool once.
 
-**Verified.** <pending orchestrator run>
+**Verified.** `CareerCrewTests`, `CareerGunnerNavigatorTests`, `CareerRadioCargoBrigTests` and the
+page tests in `OriginalCareerTests` pass, and the complete battery passes on the career branch at
+963fa4f33 (9,321 units, 670 engine suites, 14 goldens hash-identical, 283.4 s).
 
 **Original approach (kept for reference).**
 
@@ -521,7 +523,8 @@ Calls made while the user was away, **provisional, user to confirm**:
 4. No cap per term beyond the points.
 5. The secondary bonus is computed on the base fee, not the negotiated one.
 
-**Verified.** <pending orchestrator run>
+**Verified.** `CareerNegotiationTests` pass, and the complete battery passes on the career branch at
+963fa4f33 (9,321 units, 670 engine suites, 14 goldens hash-identical, 283.4 s).
 
 **Original approach (kept for reference).**
 
@@ -624,7 +627,8 @@ the weather's share yet). C21 shows `Weather?.Label`, `Night`, `Fee(base)`,
 `Threat(base, shown)`, `AmbushShown(shown)` and `BonusesShown(shown)` with
 `shown = CareerState.Reveals(Hidden)`, loading the table once with `CareerWeather.Load()`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** `CareerModifiersTests` pass, and the complete battery passes on the career branch at
+963fa4f33 (9,321 units, 670 engine suites, 14 goldens hash-identical, 283.4 s).
 
 **Original approach (kept for reference).**
 
@@ -736,7 +740,8 @@ C22 shows `SortieOutcome.Prizes` (stowed, sold at once, found), the waiting `Fou
 `ZeppelinPrizes` with `Price`, `Ransom(tunes)` and `SettleZeppelinPrize`, and the port's cargo page
 with `Crates`, `CargoPrice` and `SellCargo`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** `CareerCargoTests` pass, and the complete battery passes on the career branch at
+963fa4f33 (9,321 units, 670 engine suites, 14 goldens hash-identical, 283.4 s).
 
 **Original approach (kept for reference).**
 
@@ -800,7 +805,8 @@ What C22 calls: the debrief shows `SortieOutcome.Captives` (`Held`, `Released`, 
 `Rank`, `Ransom` and `Name(AceNames.Load())`); the port page lists `CareerState.Captives` against
 `BrigCap` and calls `RansomCaptive(index)`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** `CareerBrigTests` pass, and the complete battery passes on the career branch at
+963fa4f33 (9,321 units, 670 engine suites, 14 goldens hash-identical, 283.4 s).
 
 **Original approach (kept for reference).**
 
@@ -861,7 +867,8 @@ then spawns `Node` with `RosterSkills = ace.Stats(tunes)`, `PilotName = ace.Name
 scheme `LiveryResolver.CatalogScheme` makes of `MilitiaPaint.PatternFor(patterns, ace.Militia)` (null
 keeps the shipped skins), the militia's `AccentId` for its voice, and charges `Value` to the budget.
 
-**Verified.** <pending orchestrator run>
+**Verified.** `CareerAceTests` pass, and the complete battery passes on the career branch at
+963fa4f33 (9,321 units, 670 engine suites, 14 goldens hash-identical, 283.4 s).
 
 **Original approach (kept for reference).**
 
@@ -958,7 +965,9 @@ Calls made while the user was away, **provisional, user to confirm** (numbers in
 8. A3's "capture instead of destroy" bonus does not list the raid (`BonusJobs`): the capture is its
    primary, so the bonus would pay twice for one act. B18 owns the list.
 
-**Verified.** <pending orchestrator run>
+**Verified.** `CareerCargoRaidTests` and the gate suite `career-cargo-raid` (seed 47) pass, the
+release-tier `career-worlds` builds every world's raid, and the complete battery passes on the
+career branch at 963fa4f33 (9,321 units, 670 engine suites, 14 goldens hash-identical, 283.4 s).
 
 **Original approach (kept for reference).**
 
@@ -1058,7 +1067,9 @@ Calls made while the user was away, **provisional, user to confirm** (numbers in
    sortie; the cannons pay as a secondary only if they fall first. Dead engines surrender the hull
    (B13) instead of meeting the primary.
 
-**Verified.** <pending orchestrator run>
+**Verified.** `CareerZeppelinAssaultTests` and the gate suite `career-zeppelin-assault` (seed 32)
+pass, with the zeppelin suites (`-Filter zep`, 28), and the complete battery passes on the career
+branch at 963fa4f33 (9,321 units, 670 engine suites, 14 goldens hash-identical, 283.4 s).
 
 **Original approach (kept for reference).**
 
@@ -1150,7 +1161,9 @@ Calls made while the user was away, **provisional, user to confirm** (numbers in
    longer offers its parts.
 7. Any human seat may board; an AI wingman never does.
 
-**Verified.** <pending orchestrator run>
+**Verified.** `BoardingTests` and the extended `career-zeppelin-assault` (surrender, boarding, the
+prize in the career) pass, and the complete battery passes on the career branch at 963fa4f33 (9,321
+units, 670 engine suites, 14 goldens hash-identical, 283.4 s).
 
 **Original approach (kept for reference).**
 
@@ -1260,7 +1273,9 @@ Calls made while the user was away, **provisional, user to confirm** (numbers in
    weight as every other job.
 7. No finish-under-a-time bonus on an escort (its primary is a time); no transport lost suits it.
 
-**Verified.** <pending orchestrator run>
+**Verified.** `CareerEscortTests` and the gate suite `career-escort` (seed 9) pass, the release-tier
+`career-worlds` builds every world's escort, and the complete battery passes on the career branch at
+963fa4f33 (9,321 units, 670 engine suites, 14 goldens hash-identical, 283.4 s).
 
 **Original approach (kept for reference).**
 
@@ -1339,7 +1354,9 @@ Calls made while the user was away, **provisional, user to confirm** (numbers in
 
 The career's `ActorBuildInputs` in `GameSession` carry `Messages`, so the ace wears its militia's paint.
 
-**Verified.** <pending orchestrator run>
+**Verified.** `CareerBountyDuelTests`, `CareerKeptRocketsTests` and the gate suite
+`career-bounty-duel` (bounty seed 3, duel seed 129) pass, and the complete battery passes on the
+career branch at 963fa4f33 (9,321 units, 670 engine suites, 14 goldens hash-identical, 283.4 s).
 
 **Original approach (kept for reference).**
 
@@ -1428,7 +1445,9 @@ Calls made while the user was away, **provisional, user to confirm** (numbers in
 5. The captain's and wingmen's rounds are refused on the client's hull as on the gang's
    (`FriendlyFireTeam` is runtime-wide); the raiders' rounds pass.
 
-**Verified.** <pending orchestrator run>
+**Verified.** `CareerClientDefenceTests` and the gate suite `career-client-defence` (seeds 662 and
+38) pass, and the complete battery passes on the career branch at 963fa4f33 (9,321 units, 670 engine
+suites, 14 goldens hash-identical, 283.4 s).
 
 **Original approach (kept for reference).**
 
@@ -1525,7 +1544,9 @@ Calls made while the user was away, **provisional, user to confirm**:
    second wave surprises). Patrol, strike, bounty, zeppelin assault and the cargo raid take one.
 6. The HUD lines are "RADIO: AMBUSH EXPECTED" at the start when revealed and "AMBUSH!" at the release.
 
-**Verified (ambush half).** <pending orchestrator run>
+**Verified (ambush half).** `CareerAmbushTests` and the ambush flight in `career-weather-flown`
+(seed 46) pass, and the complete battery passes on the career branch at 963fa4f33 (9,321 units, 670
+engine suites, 14 goldens hash-identical, 283.4 s).
 
 **Goal.** A contract's weather and time of day are flown as rolled; a hidden ambush wave arrives
 as rolled.
@@ -1619,7 +1640,9 @@ Calls made while the user was away, **provisional, user to confirm**:
 7. A base defence carries no bonus (`BonusSuits` refuses every kind on `JobType.Defence`): it is the
    gang's own fight, never on a board, and its contract carries no fee to share.
 
-**Verified.** <pending orchestrator run>
+**Verified.** `CareerBonusTests` and the duel's revealed hit-rate line in `career-bounty-duel` pass,
+and the complete battery passes on the career branch at 963fa4f33 (9,321 units, 670 engine suites,
+14 goldens hash-identical, 283.4 s).
 
 **Original approach (kept for reference).**
 
@@ -1723,7 +1746,9 @@ The per-world engine build was left out of the release tier's `career-worlds`: a
 places its site through the strike's own `PlaceCopy` and placer, which that suite already builds on
 every world, and `EachWorld_PlacesItsSiteInsideTheRadius` covers each world's generation.
 
-**Verified.** <pending orchestrator run>
+**Verified.** `CareerGroundDefenceTests`, the gate suite `career-ground-defence` (seed 51) and the
+AI suites (`-Filter ai`, 136) pass, and the complete battery passes on the career branch at
+963fa4f33 (9,321 units, 670 engine suites, 14 goldens hash-identical, 283.4 s).
 
 **Original approach (kept for reference).**
 
@@ -1819,7 +1844,9 @@ with a point on its fee.
 The bridge still prints the active contract's base threat and fee (`OfferHead(active)`): the bridge
 was left alone while B15 works on it.
 
-**Verified.** <pending orchestrator run>
+**Verified.** the contract page tests in `OriginalCareerTests` and the coverage walk in
+`OriginalCoverageTests` pass, and the complete battery passes on the career branch at 963fa4f33
+(9,321 units, 670 engine suites, 14 goldens hash-identical, 283.4 s).
 
 **Original approach (kept for reference).**
 
@@ -1881,7 +1908,9 @@ crate and ransoms a captive.
 Open: the game's `CareerFeature` is built in `Launch/ProcessMenu.cs`, which does not yet pass
 `names: () => AceNames.Load()`, so every captive reads "Prisoner" in the game until it does.
 
-**Verified.** <pending orchestrator run>
+**Verified.** `OriginalCareerPrizesTests` and the debrief and port tests in `OriginalCareerTests`
+pass, and the complete battery passes on the career branch at 963fa4f33 (9,321 units, 670 engine
+suites, 14 goldens hash-identical, 283.4 s).
 
 **Original approach (kept for reference).**
 
