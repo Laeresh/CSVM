@@ -529,7 +529,7 @@ instances, renders once, and disarms and reads back on the frame after that draw
 The pure zeppelin broadside law, engine-free: the decoded 90 degree arc against the moving hull's
 lateral axis, where side alternation is geometric and the opposite cones never both bear; the
 per-cannon stowed, deploy, ready and fire machine, whose `Step` emits the deploy, retract and ready
-lists on durations taken from the authored anim defs, with its own re-fire timer; `TryAim`, which
+lists on durations taken from the authored anim defs, with its own re-fire timer (`FireDelaySeconds`, the record's, which a career base defence shortens by its gun deck); `TryAim`, which
 consumes `AimAssist.TryIntercept`; `PickGasbag` and `FirstLiveTarget`, the decoded candidate walk in
 authored order with no team or hostility read; and `CannonsEngaged`, the decoded byte the mission
 script writes, while clear of which nothing deploys. `Session/World/ZeppelinRuntime.Cannons.cs` wires it.

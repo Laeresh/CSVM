@@ -35,6 +35,8 @@ public enum LedgerCategory
 
     /// <summary>A ransom paid to the gang for a captured zeppelin or a captive in the brig.</summary>
     Ransom,
+    /// <summary>The cash raiders take when a base defence is lost.</summary>
+    Plunder,
 }
 
 /// <summary>One line of the ledger: the day, its kind, and how it moved cash and debt. A

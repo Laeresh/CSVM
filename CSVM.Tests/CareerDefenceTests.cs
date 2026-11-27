@@ -1,0 +1,213 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using CSVM.Flight.Hangar;
+using CSVM.Flight.Modes;
+using CSVM.Mech3;
+using CSVM.Session.Career;
+using CSVM.Spec;
+using Godot;
+using Xunit;
+
+namespace CSVM.Tests;
+
+/// <summary>The base defence (B15): the pending ambush flown as a contract of no fee at the
+/// destination's threat floor, two raider waves on the mooring. Then the win's salvage and cells,
+/// the loss's plunder and cells, and the gunner and gun deck reaching the broadside.</summary>
+public class CareerDefenceTests
+{
+    [Fact]
+    public void ThePendingDefence_IsAContractOfNoFee_AtTheThreatFloor_OnThePortsWorld()
+    {
+        var state = Ambushed("manhattan", cash: 10_000);
+
+        var defence = state.TakeDefence()!;
+
+        Assert.Equal((JobType.Defence, 0, 3, "C5"), (defence.Job, defence.Fee, defence.Threat, defence.Chapter));
+        Assert.Same(defence, state.ActiveContract);
+        Assert.Same(defence, state.TakeDefence());
+        Assert.Null(state.Accept(state.Board.Offers[0].Id));
+        Assert.False(CareerDirector.CanFly("C3", JobType.Defence));
+        Assert.Null(Gang().TakeDefence());
+    }
+
+    [Fact]
+    public void ATakenDefence_SurvivesTheSave()
+    {
+        var state = Ambushed("manhattan", cash: 10_000);
+        var taken = state.TakeDefence();
+
+        var loaded = CareerStore.Deserialize(CareerStore.Serialize(state))!;
+
+        Assert.Equal(taken, loaded.ActiveContract);
+        Assert.Equal("manhattan", loaded.PendingDefence?.Id);
+        Assert.Equal(taken, loaded.DefenceContract);
+    }
+
+    [Fact]
+    public void TheGenerator_BuysTwoRaiderWaves_OnTheMooring_OutsideTheBudget()
+    {
+        var pandora = new ZeppelinSite(new Vector3(1000f, 130f, -2000f), 0f, "Net", SiteCatalogue.PandoraNode, "M04");
+        var catalogue = SiteCatalogue.Build(Array.Empty<AiNet>(), Array.Empty<SpawnPoint>(), new[] { pandora });
+        var contract = new Contract(0, JobType.Defence, EmployerKind.Militia, 1, 0, 0, 0, 11, "C3");
+
+        var spec = CareerDirector.Generate("C3", contract, catalogue, 1)!;
+
+        var seat = pandora.Position with { Y = CareerTunes.Default.MooringMinAltitude };
+        Assert.Equal(seat, spec.Zeppelin!.Value.Position);
+        Assert.Equal(seat, spec.Centre);
+        Assert.Contains(spec.Enemies, e => e.Wave == EnemyWave.Initial);
+        Assert.Contains(spec.Enemies, e => e.Wave == EnemyWave.Reserve);
+        Assert.Equal(ReserveTrigger.HalfFirstWaveDown, spec.ReserveTrigger);
+        Assert.All(spec.Objectives, o => Assert.True(o.Primary && o.Kind == ObjectiveKind.DestroyWave));
+        Assert.Equal(new[] { EnemyWave.Initial, EnemyWave.Reserve }, spec.Objectives.Select(o => o.Wave));
+        Assert.Empty(spec.Targets);
+        Assert.Equal(spec.Enemies.Sum(e => e.Value), spec.Spent);
+        Assert.Null(CareerDirector.Generate("C3", contract, SiteCatalogue.Build(Array.Empty<AiNet>(), Array.Empty<SpawnPoint>(), Array.Empty<ZeppelinSite>()), 1));
+    }
+
+    [Fact]
+    public void TheSecondWave_ComesWhenHalfTheFirstIsDown()
+    {
+        var defence = Mission(ReserveTrigger.HalfFirstWaveDown);
+
+        Assert.False(CareerDirector.ReserveDue(defence, 500f, firstWaveDown: false, targetDown: true, firstWaveHalfDown: false));
+        Assert.True(CareerDirector.ReserveDue(defence, 0f, firstWaveDown: false, targetDown: false, firstWaveHalfDown: true));
+        Assert.True(CareerDirector.ReserveDue(defence, 0f, firstWaveDown: true, targetDown: false));
+    }
+
+    [Fact]
+    public void EveryPrimary_MustBeMet_SoTheFirstWaveAloneIsNoWin()
+    {
+        var contract = new Contract(0, JobType.Defence, EmployerKind.Militia, 1, 0, 0, 0, 11, "C3");
+        var director = new CareerDirector(SessionSpec.Parse(new[] { "--career-seed=7" }), contract,
+            Mission(ReserveTrigger.HalfFirstWaveDown, new(ObjectiveKind.DestroyWave, true), new(ObjectiveKind.DestroyTargets, true)),
+            SiteCatalogue.Build(Array.Empty<AiNet>(), Array.Empty<SpawnPoint>(), Array.Empty<ZeppelinSite>()));
+        director.Step(1f);
+        Assert.Null(director.Ending);
+
+        director.Quit();
+
+        Assert.Single(director.Ending!.Met);
+        Assert.False(director.Ending.PrimaryMet || director.Ending.Result.PrimaryMet);
+    }
+
+    [Fact]
+    public void AWin_PaysNoFeeAndNoFerry_PicksSalvageAtTheFloor_AndClearsTheDefence()
+    {
+        var state = Ambushed("hollywood", cash: 10_000);
+        state.TakeDefence();
+        var raider = new EnemyDown(4, new[] { new GunChoice(2, false), default, default, default }, 1, new Dictionary<string, int>(), OverLand: true, Bailed: true, ByGang: true);
+
+        var outcome = state.CompleteSortie(new SortieResult { PrimaryMet = true, Ferried = true, Planes = { new PlaneReport { Plane = 0 } }, EnemyDowns = { raider } });
+
+        Assert.Equal((0, 0, 0, false), (outcome.Paid, outcome.Ferry, outcome.Plunder, outcome.CellsWrecked));
+        Assert.DoesNotContain(state.Ledger.Entries, e => e.Category is LedgerCategory.ContractFee or LedgerCategory.Ferry or LedgerCategory.Plunder);
+        Assert.Null(state.PendingDefence);
+        Assert.Null(state.ActiveContract);
+        Assert.False(state.Zeppelin.GasCellsWrecked);
+        Assert.NotEmpty(state.Salvage);
+        Assert.Equal(state.Tunes.SalvagePicks(state.Tunes.ThreatFloorOf(CareerRegion.Hollywood)), state.SalvagePicks);
+    }
+
+    [Fact]
+    public void AWin_WithAGasBagLost_StillWrecksTheCells()
+    {
+        var state = Ambushed("hollywood", cash: 10_000);
+        state.TakeDefence();
+
+        var outcome = state.CompleteSortie(new SortieResult { PrimaryMet = true, GasbagsLost = 1, Planes = { new PlaneReport { Plane = 0 } } });
+
+        Assert.True(outcome.CellsWrecked && state.Zeppelin.GasCellsWrecked);
+        Assert.Equal(0, outcome.Plunder);
+        Assert.Null(state.PendingDefence);
+    }
+
+    [Fact]
+    public void ALoss_IsPlunderedOfAQuarterOfTheCash_AndWrecksTheCells()
+    {
+        var state = Ambushed("hollywood", cash: 10_000);
+        state.TakeDefence();
+        int before = state.Ledger.Cash;
+
+        var outcome = state.CompleteSortie(new SortieResult { PrimaryMet = false, Planes = { new PlaneReport { Plane = 0 } } });
+
+        int share = (int)Math.Round(before * state.Tunes.DefencePlunderShare, MidpointRounding.AwayFromZero);
+        Assert.Equal(share, outcome.Plunder);
+        Assert.Contains(state.Ledger.Entries, e => e.Category == LedgerCategory.Plunder && e.Cash == -share);
+        Assert.True(outcome.CellsWrecked && state.Zeppelin.GasCellsWrecked);
+        Assert.Null(state.PendingDefence);
+        Assert.Empty(state.Salvage);
+    }
+
+    [Fact]
+    public void AbandoningTheDefence_ConcedesIt()
+    {
+        var state = Ambushed("hollywood", cash: 8_000);
+        state.TakeDefence();
+
+        state.AbandonContract();
+
+        Assert.Contains(state.Ledger.Entries, e => e.Category == LedgerCategory.Plunder && e.Cash == -2_000);
+        Assert.True(state.Zeppelin.GasCellsWrecked);
+        Assert.Null(state.PendingDefence);
+        Assert.Null(state.ActiveContract);
+    }
+
+    [Fact]
+    public void TheGunnerAndTheGunDeck_RideTheLaunch_OntoTheBroadside()
+    {
+        var state = Ambushed("hollywood", cash: 10_000);
+        state.Enlist(new CrewMember("Hal Ober", CrewRole.Gunner) { Skill = 5 });
+        state.Zeppelin.SetLevel(ZeppelinModule.GunDeck, 3);
+        state.Zeppelin.SetLevel(ZeppelinModule.GasCells, 2);
+        state.TakeDefence();
+        var order = SortieOrder.Create(state, new[] { SeatPick.Slug(0) }, _ => 0, out string? refusal);
+        Assert.True(order != null, refusal);
+
+        var defence = CareerDirector.SortieOf(order!, state).Defence;
+
+        Assert.Equal(new CareerDefenceSpec(5, 1.7, 1.25), defence);
+        Assert.Null(CareerDirector.SortieOf(state.ActiveContract!, 0).Defence);
+        var tunes = CareerTunes.Default;
+        Assert.Equal(10f, CareerDirector.BroadsideScatter(0, tunes), 4);
+        Assert.Equal(5f, CareerDirector.BroadsideScatter(5, tunes), 4);
+        Assert.Equal(1f, CareerDirector.BroadsideScatter(9, tunes), 4);
+        Assert.Equal(20f / 1.7f, CareerDirector.BroadsideDelay(20f, 1.7), 4);
+        Assert.Equal(20f, CareerDirector.BroadsideDelay(20f, 1.0), 4);
+    }
+
+    // A gang moored at portId whose trip there was ambushed.
+    private static CareerState Ambushed(string portId, int cash)
+    {
+        var state = Gang(cash);
+        Assert.True(state.MoorAt(portId));
+        state.PendingDefence = CareerPorts.Of(portId);
+        return state;
+    }
+
+    private static CareerState Gang(int cash = 6000)
+    {
+        var warhawk = new CustomPlaneDef { Name = "Rusty", Airframe = 10, Engine = 1, ArmourNose = 4, ArmourTail = 3, ArmourLeftWing = 4, ArmourRightWing = 4 };
+        warhawk.Guns[0] = new GunChoice(2, false);
+        return CareerState.New("Defence Gang", 0xDEF, new[] { warhawk }, new CareerTunes { StartingCash = cash });
+    }
+
+    private static MissionSpec Mission(ReserveTrigger trigger, params MissionObjective[] objectives) => new()
+    {
+        Job = JobType.Defence,
+        Threat = 1,
+        Seed = 1,
+        Centre = Vector3.Zero,
+        PlayerStart = Vector3.Zero,
+        PlayerHeadingDeg = 0f,
+        WingmanSeats = 0,
+        Enemies = Array.Empty<EnemyFlight>(),
+        Targets = Array.Empty<TargetPlacement>(),
+        Objectives = objectives,
+        ReserveTrigger = trigger,
+        ReserveDelaySeconds = 120,
+        Budget = 0,
+        Spent = 0,
+    };
+}

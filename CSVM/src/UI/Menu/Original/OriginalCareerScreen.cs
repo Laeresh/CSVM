@@ -857,6 +857,18 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case WaitKey:
                 _career.Wait();
                 break;
+            case SkipKey when _career.TakeDefence():
+                // A gang that cannot fly it lands on CONTRACTS, where ABANDON concedes the defence.
+                if (_career.Current!.CanFlyContract)
+                {
+                    OpenSortie(CareerSortieDraft.Open(_career, _host.Data));
+                }
+                else
+                {
+                    _host.Open(OriginalScreen.CareerContracts);
+                }
+
+                break;
             case SkipKey:
                 _career.SkipToNextEvent();
                 break;
@@ -1074,7 +1086,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     // An offer in two lines, the job and fee then its terms, so neither crosses the book's gutter.
     private static string OfferHead(Contract c) => string.Format(
-        CultureInfo.InvariantCulture, "{0} {1}  {2}", c.Job == JobType.Patrol ? "PATROL" : "STRIKE", new string('*', c.Threat), Money(c.Fee));
+        CultureInfo.InvariantCulture, "{0} {1}  {2}", c.Job.ToString().ToUpperInvariant(), new string('*', c.Threat), Money(c.Fee));
 
     private static string OfferTerms(Contract c) =>
         string.Format(CultureInfo.InvariantCulture, "{0}, until day {1}", c.Employer, c.ExpiresOn);
@@ -1103,8 +1115,14 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     }
 
     // The bridge's skip row, naming the event it skips to and the days: "SKIP TO PAYDAY (3 DAYS)".
+    // Raiders closing in turn it into the base defence's flight check.
     private static string SkipLabel(CareerEvent next)
     {
+        if (next.Kind == CareerEventKind.BaseDefence)
+        {
+            return "FIGHT THE RAIDERS";
+        }
+
         string what = next.Kind switch
         {
             CareerEventKind.ShopDone => next.Plane.ToUpperInvariant() + " OUT OF SHOP",

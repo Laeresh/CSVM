@@ -401,6 +401,20 @@ public sealed partial class ZeppelinRuntime : Node
     public int SurvivorsOf(string node) =>
         Find(node) is { Damage: { } damage } zep ? damage.Survivors(zep.ZoneAlive) : -1;
 
+    /// <summary>Multiplies the hp of every undamaged gas bag pool of <paramref name="node"/> by
+    /// <paramref name="factor"/>, a career base defence's gas cells. Returns how many pools it reached.</summary>
+    public int ScaleGasbags(string node, float factor)
+    {
+        int scaled = 0;
+        foreach (var inst in Find(node)?.GasbagInstances ?? new HashSet<DestructibleRegistry.Instance>())
+        {
+            inst.Reseed(inst.MaxHealth * factor);
+            scaled++;
+        }
+
+        return scaled;
+    }
+
     /// <summary>Appends every live zeppelin's damage zones (gasbags, engines, cannons) to
     /// <paramref name="into"/>, one candidate per part, each carrying its own centre's velocity
     /// rather than zero. A plain list and NOT <see cref="AimCandidateSet"/>'s <c>Structures</c>:

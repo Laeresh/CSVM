@@ -115,6 +115,13 @@ public sealed class CareerState
     /// is the store's and the base defence's seam.</summary>
     public Port? PendingDefence { get; internal set; }
 
+    /// <summary>The pending base defence as the contract a flight check flies (decision 16): no fee, the
+    /// destination's threat floor, its world. Null with none pending.</summary>
+    public Contract? DefenceContract => PendingDefence is { } port
+        ? new Contract(0, JobType.Defence, EmployerKind.Militia, Tunes.ThreatFloorOf(port.Region), 0, Day, Day,
+            CareerDice.For(Seed, "defence", Day).Next(0), port.World)
+        : null;
+
     /// <summary>Who flew which plane on the last applied sortie, the captain's included: the plane's
     /// build name to the crew id. Keyed by name, which stays put when an earlier plane leaves the
     /// gang; the flight check seats its default pilots from it.</summary>
@@ -657,8 +664,30 @@ public sealed class CareerState
         return ActiveContract;
     }
 
-    /// <summary>Drops the active contract, which pays nothing.</summary>
-    public void AbandonContract() => ActiveContract = null;
+    /// <summary>Drops the active contract, which pays nothing. A base defence dropped is conceded, lost
+    /// as a flown one is.</summary>
+    public void AbandonContract()
+    {
+        if (ActiveContract?.Job == JobType.Defence)
+        {
+            EndDefence(lost: true, gasbagsLost: 0);
+        }
+
+        ActiveContract = null;
+    }
+
+    /// <summary>Takes the pending base defence (<see cref="DefenceContract"/>) as the active contract, so
+    /// the flight check flies it; the one taken already answers again. Null with none pending.</summary>
+    public Contract? TakeDefence()
+    {
+        if (ActiveContract != null)
+        {
+            return ActiveContract.Job == JobType.Defence ? ActiveContract : null;
+        }
+
+        ActiveContract = DefenceContract;
+        return ActiveContract;
+    }
 
     /// <summary>Adds <paramref name="member"/> to the crew under the next id and returns it.</summary>
     public CrewMember Enlist(CrewMember member)
@@ -1276,8 +1305,9 @@ public sealed class CareerState
             Ledger.Earn(Day, LedgerCategory.ContractFee, fee + bonus, FormattableString.Invariant($"contract {contract.Id}"));
         }
 
-        // A bill, after the fee: what cash cannot cover becomes debt.
-        int ferry = result.Ferried ? result.Planes.Count * contract.Threat * Tunes.FerryFeePerThreat : 0;
+        // A bill, after the fee: what cash cannot cover becomes debt. A base defence is flown at home and ferries nothing.
+        bool defence = contract.Job == JobType.Defence;
+        int ferry = result.Ferried && !defence ? result.Planes.Count * contract.Threat * Tunes.FerryFeePerThreat : 0;
         Ledger.Charge(Day, LedgerCategory.Ferry, ferry, FormattableString.Invariant($"{result.Planes.Count} plane(s) home from contract {contract.Id}"));
 
         int rounds = 0;
@@ -1333,10 +1363,11 @@ public sealed class CareerState
         var prizes = TakePrizes(result, contract.Threat, stockFit);
         var captives = TakeCaptives(result, contract.Threat);
         ActiveContract = null;
+        var (plunder, cells) = defence ? EndDefence(lost: !result.PrimaryMet, result.GasbagsLost) : (0, false);
 
         // After the damage: the days work only planes left in the queue, never this sortie's fliers.
         AdvanceDays(Tunes.SortieDays);
-        return new SortieOutcome(fee, bonus, rounds, rockets, wrecked, injuries, ferry, prizes) { Captives = captives };
+        return new SortieOutcome(fee, bonus, rounds, rockets, wrecked, injuries, ferry, prizes, plunder, cells) { Captives = captives };
     }
 
     /// <summary>Whether a broker turns up at the port of <paramref name="portSeed"/> (<see cref="PortState.Seed"/>)
@@ -1457,6 +1488,27 @@ public sealed class CareerState
         var held = taken.Take(Math.Max(0, BrigCap - _captives.Count)).ToList();
         _captives.AddRange(held);
         return new CaptiveOutcome(held, taken.Skip(held.Count).ToList());
+    }
+
+    /// <summary>Clears the pending base defence. A lost one is plundered of <see cref="CareerTunes.DefencePlunderShare"/>
+    /// of the cash and wrecks the gas cells (decision 17). A won one wrecks them when any gas bag fell (decision 22).</summary>
+    internal (int Plunder, bool CellsWrecked) EndDefence(bool lost, int gasbagsLost)
+    {
+        string at = PendingDefence?.Name ?? Moored.Name;
+        PendingDefence = null;
+        int plunder = lost ? (int)Math.Round(Ledger.Cash * Tunes.DefencePlunderShare, MidpointRounding.AwayFromZero) : 0;
+        if (plunder > 0)
+        {
+            Pay(LedgerCategory.Plunder, plunder, "raiders at " + at);
+        }
+
+        bool cells = lost || gasbagsLost > 0;
+        if (cells)
+        {
+            WreckGasCells();
+        }
+
+        return (plunder, cells);
     }
 
     /// <summary>Restores a saved salvage pool and its picks exactly; the store's seam.</summary>

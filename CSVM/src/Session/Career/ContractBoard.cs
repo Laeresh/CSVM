@@ -9,6 +9,10 @@ public enum JobType
 {
     Patrol,
     Strike,
+
+    /// <summary>A base defence against raiders who ambushed a trip (phase 3, decision 16); never
+    /// on a board (<see cref="CareerDirector.CanFly"/>), taken through <see cref="CareerState.TakeDefence"/>.</summary>
+    Defence,
 }
 
 /// <summary>Who offers a contract. A kind only: named employers arrive with standing.</summary>

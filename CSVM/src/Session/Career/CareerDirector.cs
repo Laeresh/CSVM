@@ -137,6 +137,8 @@ public sealed class CareerDirector
     private AnimRuntime? _world;
     // The gang's hull node on a near sortie, the scope its door and crane calls play within.
     private Node3D? _hull;
+    // The session's zeppelin runtime holding that hull, found on a base defence alone.
+    private ZeppelinRuntime? _hulls;
     // The ray down a down's land-or-water answer reads; null with no built world, where every down is lost.
     private IGroundProbe? _ground;
     private float _elapsed;
@@ -202,6 +204,9 @@ public sealed class CareerDirector
 
     /// <summary>Whether the reserve wave has been released.</summary>
     public bool ReserveReleased { get; private set; }
+
+    /// <summary>Whether this sortie is a base defence: the gang's broadside on the raiders, lost with its hull.</summary>
+    public bool Defence => Contract.Job == JobType.Defence;
 
     /// <summary>Whether the fly-out after the ending has run: the cue to leave for the menu. A quit
     /// leaves at once.</summary>
@@ -272,10 +277,14 @@ public sealed class CareerDirector
     public static string? ModelFor(string chapter, string prefab) =>
         PrefabModels.TryGetValue(chapter, out var models) && models.TryGetValue(prefab, out string? model) ? model : null;
 
-    /// <summary>Whether <paramref name="chapter"/> can fly <paramref name="job"/>: a strike needs a
-    /// model for every target prefab. Engine-free, so a port's board offers only these.</summary>
-    public static bool CanFly(string chapter, JobType job) =>
-        job != JobType.Strike || MissionGenerator.TargetPrefabs.All(p => ModelFor(chapter, p) != null);
+    /// <summary>Whether a board on <paramref name="chapter"/> offers <paramref name="job"/>: a strike needs a
+    /// model for every target prefab, and a base defence is never offered. Engine-free.</summary>
+    public static bool CanFly(string chapter, JobType job) => job switch
+    {
+        JobType.Strike => MissionGenerator.TargetPrefabs.All(p => ModelFor(chapter, p) != null),
+        JobType.Defence => false,
+        _ => true,
+    };
 
     /// <summary>The sortie <paramref name="contract"/> makes over <paramref name="chapter"/>'s
     /// catalogue, or null where that world cannot place it. A world with no strike target model
@@ -291,7 +300,7 @@ public sealed class CareerDirector
         var tunes = ModelFor(chapter, MissionGenerator.FlakPrefab) == null ? new CareerTunes { MaxFlakBatteries = 0 } : CareerTunes.Default;
         var mission = MissionGenerator.Generate(contract, catalogue, wingmen, tunes);
         // Held no lower than the tunes' floor: C3's record hangs the trapeze 13 m over the ground.
-        return mission != null && catalogue.Mooring is { } mooring && NearMooring(mission, mooring.Position, tunes.MooringRadius)
+        return mission != null && catalogue.Mooring is { } mooring && (contract.Job == JobType.Defence || NearMooring(mission, mooring.Position, tunes.MooringRadius))
             ? mission with { Zeppelin = mooring with { Position = mooring.Position with { Y = Math.Max(mooring.Position.Y, tunes.MooringMinAltitude) } } }
             : mission;
     }
@@ -336,7 +345,8 @@ public sealed class CareerDirector
 
     /// <summary>A flight check's <paramref name="order"/> as the launch spec: its contract and wingmen,
     /// and a seat per ordered plane of <paramref name="career"/> with its damage, loads and pilot. After
-    /// them come the order's spares, the captain's for a relaunch (decision 15).</summary>
+    /// them come the order's spares, the captain's for a relaunch (decision 15). A base defence also
+    /// carries the zeppelin's gunner and its gun deck's and gas cells' factors.</summary>
     public static CareerSortieSpec SortieOf(SortieOrder order, CareerState career)
     {
         ArgumentNullException.ThrowIfNull(order);
@@ -345,8 +355,21 @@ public sealed class CareerDirector
         {
             Seats = order.Seats.Concat(order.Spares)
                 .Select(s => SeatOf(career.Planes[s.Plane], s.Plane, s.Fit()) with { Pilot = s.Pilot }).ToList(),
+            Defence = order.Contract.Job == JobType.Defence
+                ? new CareerDefenceSpec(career.GunnerSkill, career.GunDeckFactor, career.GasCellsHullFactor)
+                : null,
         };
     }
+
+    /// <summary>The gang's broadside scatter in degrees on a base defence: the tunes' scatter at
+    /// gunner skill 0, cut by <see cref="CareerTunes.GunnerScatterCutPerSkill"/> per point (decision 20).</summary>
+    public static float BroadsideScatter(int gunnerSkill, CareerTunes tunes) =>
+        tunes.GunDeckScatterDeg * (float)Math.Max(0.0, 1.0 - (tunes.GunnerScatterCutPerSkill * Math.Clamp(gunnerSkill, 0, CrewMember.MaxSkill)));
+
+    /// <summary>The broadside's re-fire delay on a base defence: the record's over the gun deck's
+    /// factor. A better deck fires its same guns more often.</summary>
+    public static float BroadsideDelay(float recordDelay, double gunDeckFactor) =>
+        recordDelay / (float)Math.Max(1e-3, gunDeckFactor);
 
     /// <summary>Plane <paramref name="index"/> of a career as the seat a flight check hands the
     /// sortie: its build, zone damage, damaged parts and skins, with <paramref name="fit"/> loaded.</summary>
@@ -489,11 +512,15 @@ public sealed class CareerDirector
     }
 
     /// <summary>Whether the reserve comes in now. A timed reserve comes at its delay or once the first
-    /// wave is all down, whichever is first. The other trigger is the first target destroyed.</summary>
-    internal static bool ReserveDue(MissionSpec mission, float elapsed, bool firstWaveDown, bool targetDown) =>
-        mission.ReserveTrigger == ReserveTrigger.TimeElapsed
-            ? elapsed >= mission.ReserveDelaySeconds || firstWaveDown
-            : targetDown;
+    /// wave is all down, whichever is first. The others are the first target destroyed and, on a base
+    /// defence, half the first wave down.</summary>
+    internal static bool ReserveDue(MissionSpec mission, float elapsed, bool firstWaveDown, bool targetDown, bool firstWaveHalfDown = false) =>
+        mission.ReserveTrigger switch
+        {
+            ReserveTrigger.TimeElapsed => elapsed >= mission.ReserveDelaySeconds || firstWaveDown,
+            ReserveTrigger.HalfFirstWaveDown => firstWaveHalfDown || firstWaveDown,
+            _ => targetDown,
+        };
 
     /// <summary>Why a downed captain is offered no relaunch (decision 15), or null when one is. The
     /// refusals: no gang zeppelin, the one relaunch used, no fit spare, a badly hurt roll at the down.</summary>
@@ -712,6 +739,11 @@ public sealed class CareerDirector
             _hull = hull;
             Trapeze = world.FindNodes(SiteCatalogue.TrapezeNode, hull).FirstOrDefault();
             CargoBay = world.FindNodes(SiteCatalogue.CargoBayNode, hull).FirstOrDefault();
+            if (Defence)
+            {
+                ArmDefence(hull);
+            }
+
             LaunchFromCargoBay();
             if (_rigs.Count > 0 && _rigs[0].Controller is { } hanging)
             {
@@ -811,6 +843,14 @@ public sealed class CareerDirector
             ReleaseReserve();
         }
 
+        // Decision 17: a base defence is lost with the hull, by ZeppelinDamage's survivor rule.
+        if (Defence && GangHull != null && _hulls?.IsDead(GangHull.Node) == true)
+        {
+            Log.Info("core", $"career: the gang's {GangHull.Node} falls after {_elapsed:0.0} s, the base defence is lost");
+            Finish(captainDown: false, hullLost: true);
+            return;
+        }
+
         for (int i = 0; i < Mission.Objectives.Count; i++)
         {
             var objective = Mission.Objectives[i];
@@ -849,6 +889,19 @@ public sealed class CareerDirector
     // Which zone a muzzle sits in, off its distance from the centreline; negative x is port.
     private static string ZoneOfMuzzle(float x) =>
         x < -CareerTunes.Default.FuselageHalfWidth ? "leftwing" : x > CareerTunes.Default.FuselageHalfWidth ? "rightwing" : "nose";
+
+    // A raider's stock guns with every pylon on the tunes' ordnance. Only a DAMAGES_ZEPPELIN round
+    // reaches a gas bag (ZeppelinDamage), and a stock fit could never bring the hull down.
+    private static LoadoutChoice RaiderFit()
+    {
+        var fit = new LoadoutChoice();
+        for (int pylon = 1; pylon <= LoadoutChoice.MaxPylon; pylon++)
+        {
+            fit.SetPylon(pylon, CareerTunes.Default.DefenceRaiderOrdnance);
+        }
+
+        return fit;
+    }
 
     // The rounds left stay unfired, so they return to the hold.
     private static void Silence(GangPlane plane, GunGroup gun)
@@ -925,7 +978,7 @@ public sealed class CareerDirector
         var ai = inputs.Spawn(new AiSpawn(StockAirframes.Node(flight.Airframe), flight.Position,
             flight.Position + start.Forward, pilot, null, InstantActionRuntime.EnemyTeam,
             Inert: flight.Wave == EnemyWave.Reserve, ShippedSkins: true, AttackRating: rating,
-            Difficulty: DifficultyOf(flight.Skill)));
+            Difficulty: DifficultyOf(flight.Skill), Fit: Defence ? RaiderFit() : null));
         if (ai == null)
         {
             return;
@@ -934,7 +987,8 @@ public sealed class CareerDirector
         InstantActionDirector.SeatWalk(ai);
         if (pilot.Gunner != null)
         {
-            pilot.Gunner.PrimaryTargetName = "player";
+            // A raider ranks its own targets, so its torpedoes can find the hull's gas bags.
+            pilot.Gunner.PrimaryTargetName = Defence ? null : "player";
         }
 
         InstantActionRuntime.ApplyActorVolumes(pilot.Machine);
@@ -1036,8 +1090,9 @@ public sealed class CareerDirector
     private bool ReserveDue()
     {
         var first = _enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).ToList();
-        return ReserveDue(Mission, _elapsed, first.Count > 0 && first.All(e => _down.Contains(e.Aircraft)),
-            _targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab && t.Destroyed));
+        int down = first.Count(e => _down.Contains(e.Aircraft));
+        return ReserveDue(Mission, _elapsed, first.Count > 0 && down == first.Count,
+            _targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab && t.Destroyed), first.Count > 0 && down * 2 >= first.Count);
     }
 
     // The reserve was built inert at its spec position; activation brings it in from there, the
@@ -1066,7 +1121,7 @@ public sealed class CareerDirector
         _ => _enemies.Where(e => e.Flight.Wave == objective.Wave).All(e => _down.Contains(e.Aircraft)),
     };
 
-    private void Finish(bool captainDown, bool quit = false)
+    private void Finish(bool captainDown, bool quit = false, bool hullLost = false)
     {
         if (Ending != null)
         {
@@ -1075,7 +1130,9 @@ public sealed class CareerDirector
 
         CloseOffer();
         var met = _met.Order().Select(i => Mission.Objectives[i]).ToList();
-        bool primary = met.Any(o => o.Primary);
+        // Every primary: a base defence has two, one per raider wave.
+        bool primary = !hullLost && Enumerable.Range(0, Mission.Objectives.Count).All(i => !Mission.Objectives[i].Primary || _met.Contains(i));
+        int alive = GangHull != null ? _hulls?.SurvivorsOf(GangHull.Node) ?? -1 : -1;
         var result = new SortieResult
         {
             PrimaryMet = primary,
@@ -1085,9 +1142,10 @@ public sealed class CareerDirector
             EnemyDowns = _enemyDowns.ToList(),
             GunShots = _projectiles?.CannonRoundsFired ?? 0,
             GunHits = _projectiles?.CannonHits ?? 0,
+            GasbagsLost = alive >= 0 ? GangHull!.Healthy.Count - alive : 0,
         };
         Ending = new SortieEnding(primary, met, captainDown, quit, _elapsed, result);
-        Log.Info("core", $"career: sortie over after {_elapsed:0.0} s, primary {(primary ? "met" : "NOT met")}, {result.SecondariesMet} secondaries met{(captainDown ? ", the captain is down" : "")}{(quit ? ", quit through the pause menu" : "")}");
+        Log.Info("core", $"career: sortie over after {_elapsed:0.0} s, primary {(primary ? "met" : "NOT met")}, {result.SecondariesMet} secondaries met{(captainDown ? ", the captain is down" : "")}{(quit ? ", quit through the pause menu" : "")}{(hullLost ? ", the gang's zeppelin is lost" : "")}{(_hulls != null ? $", {result.GasbagsLost} gas bag(s) lost" : "")}");
         foreach (var report in result.Planes)
         {
             Log.Info("core", $"career: result plane {report.Plane}: armour lost {string.Join("/", report.ZoneDamage)}, parts hit {report.PartsHit}, {(report.Crashed ? (report.Bailed ? "crashed, bailed" : "crashed") : report.Withdrawn ? "withdrew" : "came home")}{(report.Injury is { } hurt ? $", rolled {hurt}" : "")}, {report.Kills} kill(s), rounds {Stock(report.RoundsFired, l => $".{(l.Calibre + 3) * 10} {l.Kind}")}, rockets {Stock(report.RocketsFired, id => id)}");
@@ -1095,7 +1153,7 @@ public sealed class CareerDirector
 
         // Instant Action's hold: a win flies on losing only the discrete commands, a loss holds the seat whole.
         // A win that can hook up flies home instead, and the career takes the result at its end.
-        bool homeward = HookArmed && !captainDown && !quit;
+        bool homeward = HookArmed && !captainDown && !quit && !hullLost;
         _flyOut = quit ? 0f : homeward ? CareerTunes.Default.HomewardSeconds : FlyOutSeconds;
         foreach (var rig in _rigs)
         {
@@ -1105,7 +1163,7 @@ public sealed class CareerDirector
             }
         }
 
-        Post(primary ? "MISSION COMPLETED" : "MISSION FAILED");
+        Post(primary ? "MISSION COMPLETED" : hullLost ? "THE ZEPPELIN IS LOST" : "MISSION FAILED");
         if (homeward)
         {
             _homeward = true;
@@ -1244,6 +1302,37 @@ public sealed class CareerDirector
                 pad.Pad.Pinned = true;
             }
         }
+    }
+
+    // A base defence's hull (decision 20, A4's factors): the broadside engaged on the raiders alone.
+    // The gunner sets its scatter, the gun deck its re-fire and the gas cells the gas bags' hp.
+    private void ArmDefence(Node3D hull)
+    {
+        // The runtime OppositionStage adds beside the world under its own name.
+        for (Node? at = hull.GetParent(); at != null && _hulls == null; at = at.GetParent())
+        {
+            _hulls = at.GetNodeOrNull<ZeppelinRuntime>("zeppelins");
+        }
+
+        if (_hulls == null || GangHull == null)
+        {
+            Log.Warn("core", $"career: no zeppelin runtime holds the gang's hull, the base defence flies without its broadside and cannot be lost to the hull");
+            return;
+        }
+
+        var tunes = CareerTunes.Default;
+        var defence = _session.CareerSortie?.Defence ?? new CareerDefenceSpec(0, 1.0, 1.0);
+        _hulls.BroadsideTargetTeam = InstantActionRuntime.EnemyTeam;
+        _hulls.BroadsideInaccuracyDeg = BroadsideScatter(defence.GunnerSkill, tunes);
+        var broadside = _hulls.BroadsideOf(GangHull.Node);
+        if (broadside != null)
+        {
+            broadside.FireDelaySeconds = BroadsideDelay(broadside.FireDelaySeconds, defence.GunDeckFactor);
+        }
+
+        int bags = _hulls.ScaleGasbags(GangHull.Node, (float)defence.GasCellsHullFactor);
+        bool engaged = _hulls.SetCannonsEngaged(GangHull.Node, true, "the base defence");
+        Log.Info("core", $"career: base defence, the gang's broadside {(engaged ? "engaged" : "missing")} on team {InstantActionRuntime.EnemyTeam}, gunner skill {defence.GunnerSkill} scatter {_hulls.BroadsideInaccuracyDeg:0.#} deg, gun deck x{defence.GunDeckFactor:0.##} re-fire {broadside?.FireDelaySeconds ?? 0f:0.#} s, gas cells x{defence.GasCellsHullFactor:0.##} on {bags} gas bag(s)");
     }
 
     // FlightRoster.RunSwap's re-pointing for the career's AI, all of it the director's: the wingmen's

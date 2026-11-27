@@ -47,8 +47,45 @@ public static class MissionGenerator
         return contract.Job switch
         {
             JobType.Patrol => Patrol(contract, catalogue, wingmen, tunes, draw),
+            JobType.Defence => Defence(contract, catalogue, wingmen, tunes, draw),
             _ => Strike(contract, catalogue, wingmen, tunes, draw),
         };
+    }
+
+    // Decision 22: two raider waves bought as any contract's opposition, both on the mooring. The
+    // first comes in on the flight's side, the second from the far side once half the first is down.
+    private static MissionSpec? Defence(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
+    {
+        if (catalogue.Mooring is not { } mooring)
+        {
+            return null;
+        }
+
+        var centre = mooring.Position with { Y = Math.Max(mooring.Position.Y, tunes.MooringMinAltitude) };
+        var (start, heading, bearing) = Approach(centre, tunes, draw);
+        int budget = contract.Threat * tunes.BudgetPerSkull;
+        var placed = new List<EnemyFlight>();
+        int first = 0;
+        foreach (var (airframe, skill, value, wave) in BuyAir(budget, contract.Threat, tunes, draw, reserveAlwaysOne: true))
+        {
+            var raider = Reserve(airframe, skill, value, centre, wave == EnemyWave.Initial ? bearing + MathF.PI : bearing, tunes);
+            if (wave == EnemyWave.Initial)
+            {
+                // Abreast, 200 m apart, so the first wave does not start in one point.
+                float across = 200f * first++;
+                var at = raider.Position + new Vector3(across * MathF.Cos(bearing), 0f, -across * MathF.Sin(bearing));
+                raider = raider with { Position = at, HeadingDeg = HeadingTo(at, centre), Wave = wave };
+            }
+
+            placed.Add(raider);
+        }
+
+        var objectives = new List<MissionObjective>
+        {
+            new(ObjectiveKind.DestroyWave, true, EnemyWave.Initial),
+            new(ObjectiveKind.DestroyWave, true, EnemyWave.Reserve),
+        };
+        return Spec(contract, centre, start, heading, wingmen, null, placed, new List<TargetPlacement>(), objectives, ReserveTrigger.HalfFirstWaveDown, budget, tunes);
     }
 
     private static MissionSpec? Patrol(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
@@ -146,12 +183,12 @@ public static class MissionGenerator
 
     // Buys aircraft until the budget cannot pay for another, the first of them always, so a sortie
     // never has an empty first wave. The reserve takes the tunes' share of the budget.
-    private static List<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave)> BuyAir(int budget, int threat, CareerTunes tunes, Draws draw)
+    private static List<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave)> BuyAir(int budget, int threat, CareerTunes tunes, Draws draw, bool reserveAlwaysOne = false)
     {
         var bought = new List<(int, SkillTier, int, EnemyWave)>();
         int reserve = (int)(budget * tunes.ReserveShare);
         Buy(budget - reserve, EnemyWave.Initial, alwaysOne: true);
-        Buy(reserve, EnemyWave.Reserve, alwaysOne: false);
+        Buy(reserve, EnemyWave.Reserve, alwaysOne: reserveAlwaysOne);
         return bought;
 
         void Buy(int money, EnemyWave wave, bool alwaysOne)

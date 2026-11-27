@@ -27,17 +27,25 @@ public static class CareerBriefing
         int reserve = spec.Enemies.Count(e => e.Wave == EnemyWave.Reserve);
         var lines = new List<string>
         {
-            Inv($"{(spec.Job == JobType.Patrol ? "Patrol" : "Strike")} contract, threat {spec.Threat} of 5."),
+            spec.Job == JobType.Defence
+                ? Inv($"Base defence, threat {spec.Threat} of 5: raiders are closing in on the zeppelin.")
+                : Inv($"{spec.Job} contract, threat {spec.Threat} of 5."),
             Inv($"The area lies {km:0.0} km {CompassPoint(bearing)} of your start, bearing {bearing:000}."),
-            spec.Job == JobType.Patrol
-                ? Inv($"{first} enemy aircraft on the patrol route.")
-                : Inv($"{first} enemy aircraft defending the targets."),
+            spec.Job switch
+            {
+                JobType.Patrol => Inv($"{first} enemy aircraft on the patrol route."),
+                JobType.Defence => Inv($"{first} raiders in the first wave."),
+                _ => Inv($"{first} enemy aircraft defending the targets."),
+            },
         };
         if (reserve > 0)
         {
-            lines.Add(spec.ReserveTrigger == ReserveTrigger.TimeElapsed
-                ? Inv($"A reserve of {reserve} aircraft comes in {spec.ReserveDelaySeconds} seconds after the start, or as soon as the first wave is down.")
-                : Inv($"A reserve of {reserve} aircraft comes in once the first target is destroyed."));
+            lines.Add(spec.ReserveTrigger switch
+            {
+                ReserveTrigger.TimeElapsed => Inv($"A reserve of {reserve} aircraft comes in {spec.ReserveDelaySeconds} seconds after the start, or as soon as the first wave is down."),
+                ReserveTrigger.HalfFirstWaveDown => Inv($"A second wave of {reserve} raiders comes in once half the first is down."),
+                _ => Inv($"A reserve of {reserve} aircraft comes in once the first target is destroyed."),
+            });
         }
 
         var targets = spec.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab)

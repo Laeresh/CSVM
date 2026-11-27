@@ -18,6 +18,9 @@ public enum ReserveTrigger
 
     /// <summary>The first placed ground target is destroyed.</summary>
     FirstTargetDestroyed,
+
+    /// <summary>Half the first wave is down, a base defence's second raider wave (decision 22).</summary>
+    HalfFirstWaveDown,
 }
 
 /// <summary>What an objective asks.</summary>
@@ -93,7 +96,7 @@ public sealed record MissionSpec
 
     public required int Spent { get; init; }
 
-    /// <summary>The gang's zeppelin at its world's mooring on a sortie near it, null on a far one
-    /// (decision 13). It flies on the player's team and costs the opposition budget nothing.</summary>
+    /// <summary>The gang's zeppelin at its world's mooring on a sortie near it and on every base
+    /// defence, null on a far one (decision 13). It flies on the player's team and costs the opposition budget nothing.</summary>
     public ZeppelinSite? Zeppelin { get; init; }
 }

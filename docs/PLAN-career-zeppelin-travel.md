@@ -226,7 +226,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 12. ☑ The gang's Pandora at the mooring, on near sorties
 13. ☑ Trapeze launch, cargo-bay wingmen, hook recovery and the ferry fee
 14. ☑ The relaunch with a plane pick, and the withdrawal on partial pay
-15. ☐ The base defence: the ambush sortie
+15. ☑ The base defence: the ambush sortie
 
 ### Wave C, the pages
 
@@ -437,7 +437,7 @@ Calls made while the user was away, **provisional, user to confirm**:
 4. The distance is the haversine great circle on a 6371 km sphere (`CareerTravel.EarthRadiusKm`, a
    constant rather than a tune).
 5. A pending base defence blocks the skip: `NextEvent` answers `BaseDefence` in 0 days, which the
-   bridge labels "SKIP TO RAIDERS". The user's ruling: "Disable wait a day on an ambush. this is a
+   bridge labels "FIGHT THE RAIDERS" (B15). The user's ruling: "Disable wait a day on an ambush. this is a
    fight that needs to be won now": `CareerFeature.Wait` refuses and the WAIT A DAY plaque greys
    while a defence is pending.
 
@@ -1075,7 +1075,75 @@ hurt roll refusing the relaunch>.
 **⚠ Traps.** Y is the respawn button and the order modifier (phase 2's B13): holding it through a
 crash respawns at once today, so the pick list must not fire on a held Y.
 
-## B15 ☐ The base defence: the ambush sortie
+## B15 ☑ The base defence: the ambush sortie
+
+**Landed.** A pending defence is a contract: `JobType.Defence` (appended, never on a board:
+`CareerDirector.CanFly` refuses it, so the board's draw is unchanged) and `CareerState.DefenceContract`,
+no fee, the destination region's threat floor, its world, a seed on the `defence` stream by the day.
+The bridge's skip row reads FIGHT THE RAIDERS while `NextEvent` is `BaseDefence`; a press takes the
+defence as the active contract (`CareerState.TakeDefence`, `CareerFeature.TakeDefence`) and opens
+the sortie's boards, or CONTRACTS where the gang cannot fly it. Because it is the active contract,
+the flight check, `SortieOrder`, the launch, the save and `CareerFeature.CompleteSortie` take it
+unchanged. `CareerDirector.SortieOf(order, career)` adds a `CareerDefenceSpec` (gunner skill, gun deck
+and gas cells factors) to the launch's `CareerSortieSpec`.
+
+The fight. `MissionGenerator` centres a defence on the catalogue's `Mooring` (raised to
+`MooringMinAltitude`) and buys the air budget as any contract does, the reserve now at least one
+plane: the first wave comes in abreast, 200 m apart, 3.6 km out on the flight's side, the second
+from the far side on the new `ReserveTrigger.HalfFirstWaveDown` (`ReserveDue`: half or more of the
+first wave down). Both waves are primary objectives, and the sortie's primary is met only when every
+primary is (`Finish`; one-primary jobs read as before). `CareerDirector.Generate` always carries the
+mooring on a defence; the budget and `Spent` never count it. In `Begin` the director finds the
+session's `ZeppelinRuntime` (the node `zeppelins` above the hull) and arms it: `BroadsideTargetTeam`
+puts the broadside on the raiders' team alone (the nearest live aircraft of it, never the gang),
+`BroadsideInaccuracyDeg` is `BroadsideScatter` of the gunner's skill, the broadside's
+`FireDelaySeconds` is `BroadsideDelay` (the record's 20 s over the gun deck's factor, so the gun deck
+multiplies the fire rate, not the gun count), the gas bags' hp is times `GasCellsHullFactor`
+(`ScaleGasbags`), and the cannons are engaged. Each raider flies `DefenceRaiderOrdnance` (the torpedo
+`wep_14`) on every pylon and ranks its own targets (no `"player"` primary). B13's friendly-fire
+block stays on the gang's team only, and the torpedo is `DAMAGES_ZEPPELIN`, so raiders reach the gas
+bags. `Step` ends the defence lost when `ZeppelinRuntime.IsDead` holds (survivors below
+`num_healthy_required`, the polarity note's reading); there is no way home then. The captain down
+with no relaunch ends it lost as on any sortie, and B13's launch and B14's relaunch run as on a near
+sortie. Every ending records `SortieResult.GasbagsLost` (the hull's healthy entries less its
+survivors). `CompleteSortie` on a defence charges no ferry fee, picks salvage at the threat floor's
+skulls, and calls `EndDefence`: a loss pays `DefencePlunderShare` of the cash under the new
+`LedgerCategory.Plunder` and wrecks the cells; a win wrecks them when `GasbagsLost` is above 0; either
+way `PendingDefence` clears. `SortieOutcome` carries `Plunder` and `CellsWrecked`. `AbandonContract`
+on a defence concedes it as a loss, so a gang that cannot fly is never stuck. The briefing names a
+base defence and its second wave's trigger. The gate's new `career-defence` (windowed for its
+photograph, 6.5 s) flies a scratch gang's defence on C3 the menu's way: the broadside holds its fire
+on the captain hanging in range and volleys at a raider held in its arc, the second wave waits for
+half the first, and the win clears the defence with salvage and no pay. `CareerDefenceTests` covers
+the contract, the waves, the primaries, the win, the loss, the cells, the concession, the save and
+the spec's gunner and factors.
+
+Calls made while the user was away, **provisional, user to confirm** (numbers in `CareerTunes`):
+1. A loss plunders `DefencePlunderShare` 0.25 of the cash.
+2. A win with any gas bag lost wrecks the cells (A4's repair rules apply); a loss always does.
+3. The broadside's targets are the raiders only, the nearest live raider aircraft, never the flight.
+4. The defence pays no fee, and its salvage picks are a threat-floor contract's skulls.
+5. A defence charges no ferry fee: the gang is home.
+6. The gun deck's factor divides the broadside's re-fire delay (fire rate, not gun count).
+7. The gunner's aim is scatter: `GunDeckScatterDeg` 10 (the authored `cannon_inaccuracy` of the
+   three records that carry one) at skill 0, less `GunnerScatterCutPerSkill` 0.1 of it per point,
+   1 degree at skill 9. The Pandora's own records author none.
+8. Raiders carry `DefenceRaiderOrdnance` `wep_14` on every pylon: no stock fit carries a
+   `DAMAGES_ZEPPELIN` round, so without it the hull could never fall. A torpedo does 200 to a gas bag
+   of 120 hp, so at `GasCellsHullFactors` 1.25 and 1.5 (150, 180 hp) each bag still bursts at one
+   torpedo; the factor buys nothing against torpedoes until it passes 1.67. The user's call whether
+   to raise the factors or give the bags more base hp.
+9. ABANDON on a taken defence concedes it as a loss.
+10. A defence takes `SortieDays` 2 like any sortie.
+
+Owed to D31, the look and feel: whether torpedo raiders, who rank aircraft first
+(`AiTargetRanking.AircraftFirst`), go for the gas bags often enough to threaten the hull; the
+broadside's volleys at a fighter; the debrief, which shows no plunder or cells line yet
+(`CareerDebriefPage` was not in B15's files).
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A pending ambush flies as a base defence on the destination's world: the Pandora on team
 1 with its gun deck firing at the best gunner's aim, the flight launching from it, two raider waves

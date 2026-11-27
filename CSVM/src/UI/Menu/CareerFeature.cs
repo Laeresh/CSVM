@@ -154,8 +154,11 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Takes offer <paramref name="id"/> as the active contract.</summary>
     public bool Accept(int id) => Change(c => c.Accept(id) != null);
 
-    /// <summary>Drops the active contract, which pays nothing.</summary>
+    /// <summary>Drops the active contract, which pays nothing; a base defence dropped is conceded.</summary>
     public void Abandon() => Change(c => c.AbandonContract());
+
+    /// <summary>Takes the pending base defence as the active contract, as <see cref="CareerState.TakeDefence"/> rules.</summary>
+    public bool TakeDefence() => Change(c => c.TakeDefence() != null);
 
     /// <summary>Repairs plane <paramref name="index"/> fully, as <see cref="CareerState.Repair"/> rules.</summary>
     public bool Repair(int index) => Change(c => HasPlane(c, index) && c.Repair(index));

@@ -110,6 +110,10 @@ public sealed class SortieResult
 
     /// <summary>Every prize captured, in the order boarded.</summary>
     public List<CapturedPrize> Prizes { get; init; } = new();
+
+    /// <summary>The gang zeppelin's gas bags lost on a base defence: its healthy entries down at the
+    /// ending. Any at all wreck the gas cells, a win's too (decision 22).</summary>
+    public int GasbagsLost { get; init; }
 }
 
 /// <summary>One captured prize: a transport or a zeppelin by its world node, and the pilots taken
@@ -118,9 +122,10 @@ public sealed record CapturedPrize(PrizeKind Kind, string Node, int Captives = 0
 
 /// <summary>What the career did with a sortie result, for the debrief to show. It holds the fee
 /// and bonus paid, the stock drawn from the hold and the wrecks. Each crashed flier's injury roll
-/// is there too, one per flier, the ferry fee charged and the capture's crates and planes.</summary>
+/// is there too, one per flier, the ferry fee charged and the capture's crates and planes. A base
+/// defence adds the raiders' plunder and whether its gas cells were wrecked.</summary>
 public sealed record SortieOutcome(int Fee, int Bonus, int RoundsUsed, int RocketsUsed, IReadOnlyList<int> Wrecked,
-    IReadOnlyList<CrewInjury> Injuries, int Ferry = 0, PrizeOutcome? Prizes = null)
+    IReadOnlyList<CrewInjury> Injuries, int Ferry = 0, PrizeOutcome? Prizes = null, int Plunder = 0, bool CellsWrecked = false)
 {
     public int Paid => Fee + Bonus;
 

@@ -309,6 +309,15 @@ uses the zeppelin systems CSVM already flies (`ZeppelinBroadside`, `ZeppelinDama
 `ZeppelinMotion`), with the player's hull on team id `1`. Gas cells lost in the fight must be
 repaired before the zeppelin can travel at full speed.
 
+As built in phase 3, the only trigger is a travel ambush. The bridge's skip row reads FIGHT THE
+RAIDERS and opens the flight check for the defence, a contract of no fee at the destination's
+threat floor. The gang's Pandora holds at the mooring with its broadside engaged on the raiders
+alone, and the flight launches from it. Two raider waves, bought as a contract's opposition and
+carrying torpedoes, come in from opposite sides, the second once half the first is down. Every
+raider down wins: salvage from the attackers, no pay, no ferry fee. The hull falling, or the
+captain down with no relaunch, loses: the raiders plunder a quarter of the cash and the gas cells
+are wrecked. A win that cost a gas bag wrecks the cells too. ABANDON on the defence concedes it.
+
 **Launch and recovery.** The zeppelin is on the sortie's map **only for jobs near its mooring**.
 Then the flight launches from the trapeze, can relaunch from it (see [Shot down: the
 relaunch](#shot-down-the-relaunch)) and recovers onto the hook. A job far from the mooring starts
@@ -903,7 +912,8 @@ hundred weeks) and then at the controls.
 | Ferry fee | $50 a plane flown per skull of the contract's threat, on a near sortie that ends other than on the hook |
 | Quartermaster | the best fit one takes 2 % off every buy and adds 2.5 % to every sale per skill point |
 | Navigator | the best fit one cuts 5 % of a trip's days per skill point (rounded, at least one day) and 1 point off the ambush chance per skill point |
-| Gunner | the best fit one's skill aims the gun deck in a base defence; with none aboard it fires at skill 0 |
+| Gunner | the best fit one's skill aims the gun deck in a base defence: 10 degrees of scatter at skill 0, a tenth less per skill point; with none aboard it fires at skill 0 |
+| Base defence | the gun deck divides the broadside's re-fire delay by 1.0 / 1.35 / 1.7, the gas cells multiply each gas bag's hp by 1.0 / 1.25 / 1.5; raiders carry torpedoes on every pylon; a loss loses 25 % of the cash |
 | Radio operator | with none fit aboard the board reveals nothing; the best fit one at skill 5 or better reveals the radio room's none, one or all hidden items, one below 5 one fewer, never below none |
 | Ammunition | slug unlimited and never bought, dum-dum twice and AP and magnesium three times the base price, rockets $40 to $250 each |
 | Market | three bare airframes a week, each drawn with weight 20 minus the catalogue's availability threshold (a Devastator nineteen times a Warhawk), up to four guns of each calibre, four engines of a random size and id, all at the catalogue price |

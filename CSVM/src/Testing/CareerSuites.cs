@@ -242,6 +242,20 @@ internal static class CareerSuites
         FlySortie(ctx, PatrolSeed, WaitOutTheRelaunch, SeatSpare);
     }
 
+    [Suite("career-defence",
+        "a base defence flown the menu's way on C3 (B15): a scratch gang ambushed on its way to Kapuai takes the defence as its contract "
+        + "of no fee, with a gunner of skill 6, the gun deck at level 2 and the gas cells at level 3. The gang's Pandora stands at the mooring "
+        + "on the player's team, its broadside engaged on the raiders' team at the gunner's scatter and the gun deck's re-fire, its gas bags "
+        + "at the cells' hp; every raider carries a gas bag round and ranks its own targets. The broadside holds its fire on the captain "
+        + "hanging on the trapeze and fires on a raider held in its arc; the second wave holds until half the first is down; every "
+        + "raider down wins it, and the career pays no fee and no ferry, picks salvage at the threat floor and clears the defence. "
+        + "The broadside engaging is photographed for the user")]
+    internal static void CareerDefence(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlyDefence(ctx);
+    }
+
     [Suite("career-hangar-shots",
         "photographs the gang's Pandora on C3's near patrol (seed 3) for the user to judge: the captain launched at five of "
         + "CM01's launch moments, a second launch replaying from the first pose, and the hookup film mid-play through its own camera and from outside, "
@@ -985,6 +999,149 @@ internal static class CareerSuites
             c.Check(feature.CompleteSortie(contract, ending.Result) == null && store.Load(gang)?.Ledger.Cash == saved?.Ledger.Cash,
                 $"a second delivery of the same ending applies nothing");
         }, FromMenu);
+    }
+
+    // B15's flight: a scratch gang ambushed at Kapuai, with a gunner aboard and two modules raised,
+    // flies the defence its flight check orders. No store: nothing here writes a career.
+    private static void FlyDefence(TestContext ctx)
+    {
+        var tunes = CareerTunes.Default;
+        var stock = StockLoadouts.Load();
+        var state = CareerState.New("Defence Gang", 15, tunes.StartingAirframes.Select((airframe, i) =>
+            CareerState.Starter(airframe, i, stock?.ForModel(StockAirframes.Node(airframe)))), tunes);
+        state.Enlist(new CrewMember("Hal Ober", CrewRole.Gunner) { Skill = 6 });
+        state.Zeppelin.SetLevel(ZeppelinModule.GunDeck, 2);
+        state.Zeppelin.SetLevel(ZeppelinModule.GasCells, 3);
+        state.PendingDefence = CareerPorts.Of("kapuai");
+        if (state.TakeDefence() is not { Job: JobType.Defence, Fee: 0 } defence)
+        {
+            ctx.Check(false, $"the ambushed gang takes the defence as a contract of no fee ({state.ActiveContract})");
+            return;
+        }
+
+        var wingmen = SortieOrder.DefaultPilots(state, Enumerable.Range(1, state.Planes.Count - 1).ToList());
+        var picks = state.Planes.Select((_, i) => SeatPick.Slug(i) with { Pilot = i == 0 ? null : wingmen[i - 1] }).ToList();
+        if (SortieOrder.Create(state, picks, _ => 0, out string? refusal) is not { } order)
+        {
+            ctx.Check(false, $"the gang makes a flight check order for the defence: {refusal}");
+            return;
+        }
+
+        var sortie = CareerDirector.SortieOf(order, state);
+        ctx.Check(sortie.Defence == new CareerDefenceSpec(6, state.GunDeckFactor, state.GasCellsHullFactor) && defence.Chapter == Hawaii,
+            $"the launch carries the gunner and the modules ({sortie.Defence}) onto {defence.Chapter}");
+        var build = state.Planes[order.Seats[0].Plane].Build;
+        SessionSpec FromMenu(SessionSpec cli) => SessionSpec.FromCareer(cli, Hawaii, sortie,
+            new[] { StockAirframes.Node(build.Airframe) }, new LoadoutChoice?[] { order.Seats[0].Fit() }, new CustomPlaneDef?[] { build });
+        FlySortie(ctx, PatrolSeed, (c, session, career, captain) => DefendTheMooring(c, session, career, captain, state, sortie.Defence!.Value), FromMenu);
+    }
+
+    private static void DefendTheMooring(TestContext ctx, GameSession session, CareerDirector career, FlightController captain, CareerState state, CareerDefenceSpec defence)
+    {
+        var mission = career.Mission;
+        int first = mission.Enemies.Count(e => e.Wave == EnemyWave.Initial);
+        ctx.Check(career.Defence && mission.ReserveTrigger == ReserveTrigger.HalfFirstWaveDown && first > 0 && mission.Enemies.Count > first,
+            $"a {mission.Job} at threat {mission.Threat}: {first} raiders in the first wave, {mission.Enemies.Count - first} in the second, released by {mission.ReserveTrigger}");
+        if (session.ZeppelinHulls is not { } hulls || career.GangHull is not { } def || hulls.BroadsideOf(def.Node) is not { } broadside
+            || hulls.MotionFor(def.Node) is not { } motion || session.WorldRuntime is not { } world)
+        {
+            ctx.Check(false, $"the gang's hull stands with its broadside");
+            return;
+        }
+
+        var tunes = CareerTunes.Default;
+        float delay = CareerDirector.BroadsideDelay(def.CannonFireDelay ?? ZeppelinBroadside.FallbackFireDelaySeconds, defence.GunDeckFactor);
+        ctx.Check(broadside.CannonsEngaged && hulls.BroadsideTargetTeam == InstantActionRuntime.EnemyTeam
+                && Mathf.IsEqualApprox(broadside.FireDelaySeconds, delay) && Mathf.IsEqualApprox(hulls.BroadsideInaccuracyDeg ?? -1f, CareerDirector.BroadsideScatter(defence.GunnerSkill, tunes)),
+            $"the broadside is engaged on team {hulls.BroadsideTargetTeam}, re-firing every {broadside.FireDelaySeconds:0.##} s (record {def.CannonFireDelay} s over x{defence.GunDeckFactor}), scatter {hulls.BroadsideInaccuracyDeg:0.#} deg for gunner skill {defence.GunnerSkill}");
+        var parts = new List<HullPart>();
+        hulls.CollectHullParts(0, parts);
+        var bags = parts.Where(p => p.Kind == HullPartKind.Gasbag).Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
+        float hp = def.Gasbags.FirstOrDefault().Hp * (float)defence.GasCellsHullFactor;
+        ctx.Check(bags.Count > 0 && bags.All(b => Mathf.IsEqualApprox(b.MaxHealth, hp) && Mathf.IsEqualApprox(b.Health, hp)),
+            $"{bags.Count} gas bags at the cells' {hp:0} hp ({string.Join(", ", bags.Select(b => b.MaxHealth.ToString("0", System.Globalization.CultureInfo.InvariantCulture)))})");
+        var raiders = career.Enemies.Select(e => e.Aircraft).ToList();
+        ctx.Check(raiders.All(r => r.Loadout?.Hardpoints.Any(h => h.Weapon.DamagesZeppelin && h.Ammo > 0) == true && r.Pilot?.Gunner?.PrimaryTargetName == null),
+            $"every raider carries {tunes.DefenceRaiderOrdnance} and ranks its own targets ({string.Join(", ", raiders.Select(r => $"{r.Name}: {r.Loadout?.Hardpoints.Count(h => h.Weapon.DamagesZeppelin)} pylon(s)"))})");
+
+        // The captain hangs on the trapeze inside the broadside's range, the raiders kilometres out.
+        var hull = hulls.HullPositionAt(0)!.Value;
+        FlyLive(session, 3f);
+        ctx.Check(hulls.BroadsideShotsOf(def.Node) == 0,
+            $"no shot at the gang: {hulls.BroadsideShotsOf(def.Node)} fired with the captain {captain.WorldPosition.DistanceTo(hull):0} m off and the nearest raider {raiders.Min(r => r.WorldPosition.DistanceTo(hull)):0} m");
+
+        // A raider held 350 m off the starboard broadside, flying along the hull.
+        var target = raiders[0];
+        var side = ZeppelinBroadside.SideNormal(motion.YawRad, motion.PitchRad, BroadsideSide.Right, broadside.RightSign);
+        float along = Mathf.RadToDeg(motion.YawRad);
+        for (float t = 0f; t < 15f && hulls.BroadsideShotsOf(def.Node) == 0; t += GameClock.FixedDt)
+        {
+            target.WarpTo(hull + (side * 350f), along, 40f);
+            StepLive(session);
+        }
+
+        var volley = hulls.LastVolleyOf(def.Node);
+        var toRaider = (target.WorldPosition - hull).Normalized();
+        ctx.Check(hulls.BroadsideShotsOf(def.Node) > 0 && volley.Count > 0 && volley.All(d => d.Dot(toRaider) > 0.8f),
+            $"the broadside fires on the raider in its arc: {hulls.BroadsideShotsOf(def.Node)} round(s), the volley's {volley.Count} within {(volley.Count > 0 ? Mathf.RadToDeg(volley.Max(d => d.AngleTo(toRaider))) : -1f):0} deg of it");
+        string dir = System.IO.Path.Combine(ctx.ScratchDir, "career-defence");
+        System.IO.Directory.CreateDirectory(dir);
+        // From beyond the raider, so the hull's side, the volley and the raider share the frame.
+        var eye = Transform3D.Identity.Translated(hull + (side * 900f) + (motion.Forward * 250f) + (Vector3.Up * 150f)).LookingAt(hull + (side * 175f), Vector3.Up);
+        if (Photograph(ctx, session, eye, 60f) is { } shot)
+        {
+            string png = System.IO.Path.Combine(dir, "broadside.png");
+            shot.SavePng(png);
+            ctx.Note($"the broadside engaging: {png}");
+        }
+        else
+        {
+            ctx.Note($"the broadside shot: no image, the process draws nothing");
+        }
+
+        // Downed over the hull, on land, by the captain, so the win's salvage is the raiders'.
+        void Down(FlightController raider)
+        {
+            raider.WarpTo(hull + (Vector3.Up * 60f), along, 40f);
+            raider.DebugForceCrash(captain.PlayerIndex);
+        }
+
+        // Half is the fewest downs whose double reaches the wave; the broadside may have taken some.
+        var wave = career.Enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).Select(e => e.Aircraft).ToList();
+        int half = (wave.Count + 1) / 2;
+        int Downed() => wave.Count(a => !a.InPlay);
+        foreach (var raider in wave.Where(a => a.InPlay).Take(Math.Max(0, half - 1 - Downed())).ToList())
+        {
+            Down(raider);
+        }
+
+        career.Step(GameClock.FixedDt);
+        ctx.Check(Downed() >= half || !career.ReserveReleased, $"the second wave holds with {Downed()} of {wave.Count} down");
+        foreach (var raider in wave.Where(a => a.InPlay).Take(Math.Max(0, half - Downed())).ToList())
+        {
+            Down(raider);
+        }
+
+        career.Step(GameClock.FixedDt);
+        ctx.Check(career.ReserveReleased && career.Enemies.Where(e => e.Flight.Wave == EnemyWave.Reserve).All(e => e.Aircraft.InPlay),
+            $"half the first wave down ({Downed()} of {wave.Count}) releases the second");
+        foreach (var raider in career.Enemies.Select(e => e.Aircraft).Where(a => a.InPlay && !a.Inert))
+        {
+            Down(raider);
+        }
+
+        career.Step(GameClock.FixedDt);
+        if (career.Ending is not { PrimaryMet: true } ending)
+        {
+            ctx.Check(false, $"every raider down wins the defence ({career.Ending})");
+            return;
+        }
+
+        var outcome = state.CompleteSortie(ending.Result);
+        ctx.Check(outcome is { Paid: 0, Ferry: 0, Plunder: 0 } && state.PendingDefence == null && state.ActiveContract == null
+                && state.Salvage.Count > 0 && state.SalvagePicks == tunes.SalvagePicks(tunes.ThreatFloorOf(CareerRegion.Hawaii))
+                && state.Zeppelin.GasCellsWrecked == ending.Result.GasbagsLost > 0,
+            $"the win pays {outcome.Paid} and ferries {outcome.Ferry}, clears the defence, leaves {state.Salvage.Count} salvage item(s) on {state.SalvagePicks} pick(s), {ending.Result.GasbagsLost} gas bag(s) lost and the cells {(state.Zeppelin.GasCellsWrecked ? "wrecked" : "sound")}");
     }
 
     private static void FlySortie(TestContext ctx, ulong seed, Action<TestContext, GameSession, CareerDirector, FlightController> ending,

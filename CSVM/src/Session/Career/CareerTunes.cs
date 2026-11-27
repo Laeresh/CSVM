@@ -575,6 +575,22 @@ public sealed class CareerTunes
     /// decision 15). Provisional, the user to confirm.</summary>
     public float RelaunchWaitSeconds { get; init; } = 10f;
 
+    /// <summary>The share of the cash raiders plunder when a base defence is lost (decision 17).
+    /// Provisional, the user to confirm.</summary>
+    public double DefencePlunderShare { get; init; } = 0.25;
+
+    /// <summary>The ordnance on every pylon of a base defence's raider: the torpedo, a round the gas
+    /// bags take (<c>DAMAGES_ZEPPELIN</c>). Provisional, the user to confirm.</summary>
+    public string DefenceRaiderOrdnance { get; init; } = "wep_14";
+
+    /// <summary>The gang broadside's scatter in degrees with no gunner aboard, the authored
+    /// <c>cannon_inaccuracy</c> of the three records that carry one. Provisional, the user to confirm.</summary>
+    public float GunDeckScatterDeg { get; init; } = 10f;
+
+    /// <summary>The share of that scatter each point of the best gunner's skill takes off (decision
+    /// 20), so skill 9 fires at a tenth. Provisional, the user to confirm.</summary>
+    public double GunnerScatterCutPerSkill { get; init; } = 0.1;
+
     /// <summary>A per-level row's value at module <paramref name="level"/>, clamped to the row.</summary>
     public static T AtLevel<T>(IReadOnlyList<T> row, int level) => row[Math.Clamp(level, 1, row.Count) - 1];
 
