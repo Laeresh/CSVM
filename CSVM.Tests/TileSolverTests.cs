@@ -214,7 +214,7 @@ public class TileSolverTests
     }
 
     /// <summary>A world without sea bars every coast tile, so it lays the grid the set without coasts lays. The
-    /// coast tiles come last, and the older tiles keep their indices.</summary>
+    /// tiles after the coast tiles move index, so placements compare by name and turn.</summary>
     [Fact]
     public void AWorldWithoutSeaIsTheGridItWas()
     {
@@ -229,7 +229,8 @@ public class TileSolverTests
         for (int seed = 1; seed <= 3; seed++)
         {
             var placed = TileSolver.Solve(Desert, 16, seed, 2, null, GeneratedWorld.SeaAllowed(Desert, seed, false)).Cells;
-            Assert.Equal(TileSolver.Solve(landlocked, 16, seed, 2).Cells, placed);
+            Assert.Equal(TileSolver.Solve(landlocked, 16, seed, 2).Cells.Select(p => (landlocked.Tiles[p.Tile].Name, p.Rotation)),
+                placed.Select(p => (Desert.Tiles[p.Tile].Name, p.Rotation)));
             Assert.Equal(0, GeneratedWorld.Solve(Desert, seed)!.WaterQuads);
         }
     }

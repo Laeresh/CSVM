@@ -99,6 +99,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 5. ☑ Objects in tiles
 6. ◐ AI path pieces joined across seams
 13. ☑ Break the grid cues the top-down map shows in the desert tiles
+14. ◐ Polish the tiles' remaining grid cues and the shore
 
 ### Wave C, look
 
@@ -685,6 +686,49 @@ s = 0.5, arroyos running from edge midpoints to one meeting point, and the basin
 tile, slanted and curved arroyos, and relief shared across seams instead of faded at them; see
 Landed. The lone-corner blobs and the centred basin features had lined up 1 km apart in the probe
 overview; the weights and the off-centre placement break that up.
+
+## B14 ◐ Polish the tiles' remaining grid cues and the shore
+
+**Landed** (issues 1 and 3; 2 and 4 open).
+
+- **Plateau dots.** The dots on mesa plateaus sit at cell middles, not lattice corners: 90 % of
+  all-mesa cells carried an interior feature (canyon, sink, buttes, caprock) within about 150 m of the
+  middle. `MESA_PLAIN` is 0.6 and the features share 0.4, so 43 % of plateau cells carry one (92 %
+  before). The group's total weight is unchanged, so a seed's cliffs stay where they were. A plateau
+  corner does sit at exactly 270 m, its relief zero where every seam weight fades, against +1.8 m
+  64 to 160 m out on the one `HH` field. No dot shows there on the map, so the profiles are unchanged.
+- **One feature per basin cell.** Single features take 0.55 of their weight, two `group` tiles
+  (`LL-LL-LL-LL-group1`, `2`) hold three or four buttes round one point, and the plain basin tile
+  gains `BASIN_OPEN`, keeping the pattern's total weight. The groups come after the coast tiles, so
+  every older tile keeps its seed and heights. The solve's options change, so every landlocked
+  world is drawn again: seed 1 now holds mesas.
+- **Not done.** The shore's pale band (2) and straight coast runs (4). `SeaDepths` knots every 2
+  columns instead of 3 were tried and reverted: over coastal seeds 1 to 20 the longest run of equal
+  depth went 5.8 to 5.3 columns and the longest shore within a 128 m band 1021 to 1005 m.
+
+**Verified.** `python desert_tiles.py`: 383 tiles, 2,563,810 bytes, about 5 s (381 tiles, 2,550,022
+bytes before). Over `GeneratedWorld.Solve` seeds 1 to 20, the 12 x 12 inner cells (a temporary
+test, deleted): plateau cells with a feature 91.7 to 42.6 %; basin cells with a feature 30.9 to
+25.3 %; basin cells with no feature in their 3 x 3 neighbourhood 17.9 to 26.3 %; 6.1 group cells a
+map; relief, metres above 130 m summed over basin cells, 142.0 to 118.9 (84 %); 84.2 to 79.2 basin
+cells. `dotnet test --filter` `Generated|TileSolver|Career`: 310 passed.
+`AWorldWithoutSeaIsTheGridItWas` compares placements by name and turn, since the groups follow the
+coast tiles. Maps through `--dump-generated-map` (`.scratch/orch-genworld/b14/`): `map_seed9_before.png`
+and `map_seed9_after.png` (issue 1 alone, the same cliffs, the plateaus' lattice of dots gone);
+`map_seed9_after_all.png`, `map_seed1_before.png` and `map_seed1_after.png` (a new world each).
+The look is the user's call.
+
+**Goal.** The tiles show no 1 km lattice: no feature on every plateau cell, basin features in
+clusters with open ground between, a shore with no pale band, and a coast that wanders.
+
+**Evidence (confidence: direction-sound, from the captures).** C9's `briefing_after_b3.png` shows
+rows of dots on plateaus; B4's `coast1_beach_enhanced.png` a pale band on the water along a beach,
+`landlocked1_overview.png` small buttes about one a cell. B4 notes long straight coast runs.
+
+**Approach.** Rebalance the interior weights and add clustered basin tiles (see Landed). The band:
+the y = 0 sheet hides wherever the ocean mask (8 m cells, threshold 0.02) reads sea, so an unhidden
+sheet is unlikely; the ocean's own shore surf, which keeps a band at a distance, is the lead to A/B.
+The coast: more shore wander inside coast tiles and in `SeaDepths`, within the sea-corner scheme.
 
 # Wave C, look
 

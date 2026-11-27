@@ -95,11 +95,17 @@ WEIGHT_BY_MESA = {0: 3.0, 1: 0.2, 2: 0.9, 3: 0.1, 4: 2.0}
 WASH_WEIGHT = 0.5
 
 # Basin tiles with a feature inside, kept off the edges: (kind, variants, weight per variant).
-INTERIOR = [("mesa", 2, 1.0), ("butte", 2, 1.0), ("twin", 2, 0.8), ("ridge", 2, 0.8), ("dunes", 2, 0.8)]
+# With a feature in three of every four plain basin cells, they spread evenly, one a cell. GROUPS
+# put three or four buttes in one cell. BASIN_OPEN leaves more cells bare, at the pattern's old total weight.
+INTERIOR = [("mesa", 2, 0.55), ("butte", 2, 0.55), ("twin", 2, 0.44), ("ridge", 2, 0.44), ("dunes", 2, 0.44)]
+GROUPS = 2
+GROUP_WEIGHT = 1.0
+BASIN_OPEN = 1.96
 # The same for all-mesa tiles, as shares of WEIGHT_BY_MESA[4] with the plain tile's, so a plateau
-# takes the share of the map one all-mesa tile would, while its cells differ.
-MESA_INTERIOR = [("canyon", 2, 0.18), ("sink", 1, 0.14), ("buttes", 2, 0.1), ("caprock", 2, 0.1)]
-MESA_PLAIN = 0.1
+# takes the share of the map one all-mesa tile would, while its cells differ. Each feature sits
+# near its cell's middle, so at 90 % of plateau cells they drew a 1 km lattice of dots; now 40 %.
+MESA_INTERIOR = [("canyon", 2, 0.08), ("sink", 1, 0.08), ("buttes", 2, 0.04), ("caprock", 2, 0.04)]
+MESA_PLAIN = 0.6
 
 # How far a feature may reach from the tile's middle, metres: into the seam blend's outer half.
 REACH = 420.0
@@ -364,6 +370,14 @@ def interior(rng, x, z, kind):
         radius = 70 + 50 * rng.random()
         cx, cz = off(radius * 1.3 + 80)
         return mesa_at(rng, x, z, cx, cz, radius, 70 + 80 * rng.random(), False)
+    if kind == "group":
+        # Three or four buttes round one point, so features cluster and open ground lies between groups.
+        mx, mz = off(330)
+        h = np.zeros_like(x)
+        for _ in range(3 + int(rng.random() * 2)):
+            a, r, radius = rng.random() * 2 * np.pi, 60 + 90 * rng.random(), 50 + 40 * rng.random()
+            h = np.maximum(h, mesa_at(rng, x, z, mx + r * np.cos(a), mz + r * np.sin(a), radius, 70 + 80 * rng.random(), False))
+        return h
     if kind == "twin":
         a = rng.random() * np.pi
         mx, mz = off(320)
@@ -794,7 +808,7 @@ def main():
             continue
         washed = any("w" in e for e in edges)
         weight = WEIGHT_BY_MESA[mesas] * (WASH_WEIGHT if washed else 1.0) / shares[coarse(edges)]
-        jobs.append((edges, None, weight))
+        jobs.append((edges, None, weight + (BASIN_OPEN if mesas == 0 and not washed else 0.0)))
         if mesas == 0 and not washed:
             for kind, variants, each in INTERIOR:
                 jobs += [(edges, f"{kind}{v + 1}", each) for v in range(variants)]
@@ -818,12 +832,23 @@ def main():
         "heights": [round(float(y), 1) for y in h.ravel()],
         "ground": ground(h, wash),
     })
-    for seed, (edges, weight) in enumerate(coast_jobs(), start=101 + len(jobs)):
+    coast = coast_jobs()
+    for seed, (edges, weight) in enumerate(coast, start=101 + len(jobs)):
         edges, h, wash = build(edges, seed)
         tiles.append({
             "name": "-".join(edges),
             "edges": edges,
             "weight": round(weight, 5),
+            "heights": [round(float(y), 1) for y in h.ravel()],
+            "ground": ground(h, wash),
+        })
+    # The basin groups come last, so every older tile keeps its seed.
+    for v in range(GROUPS):
+        edges, h, wash = build(["LL"] * 4, 101 + len(jobs) + len(coast) + v, "group")
+        tiles.append({
+            "name": f"LL-LL-LL-LL-group{v + 1}",
+            "edges": edges,
+            "weight": GROUP_WEIGHT,
             "heights": [round(float(y), 1) for y in h.ravel()],
             "ground": ground(h, wash),
         })
