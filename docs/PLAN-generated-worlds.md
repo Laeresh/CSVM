@@ -104,7 +104,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 7. ☑ Normal maps for the desert's textures
 8. ☑ Stones and denser clutter under the density noise
-9. ☐ Tile map images and the briefing map
+9. ☑ Tile map images and the briefing map
 10. ☑ A stylised offline map (exploration)
 
 ### Wave D, career
@@ -525,7 +525,73 @@ are scattered>
 
 **⚠ Traps.** <TODO>
 
-## C9 ☐ Tile map images and the briefing map
+## C9 ☑ Tile map images and the briefing map
+
+**Landed.** `Mech3/GeneratedMap.cs` renders and caches the tile pictures and assembles the map;
+the career briefing draws it over a generated world, and `--dump-generated-map=<path>` writes it.
+The approach's TODOs (the render path, the cache key, where the briefing draws its map) are
+answered in the bullets below, and Verify's in the record after them.
+
+- **The render path.** Each placed tile renders as it lies turned, read through `CellOf` (the
+  placement's `HeightOf`/`GroundOf`, the one place B3's tile shapes reach), so the baked sun stays
+  fixed in the world on every cell; a turned picture would turn its shading with it. Every picture
+  the cache lacks renders in one off-screen pass: a `SubViewport` with its own world, an orthographic
+  camera straight down, the missing tiles laid out as an atlas, two `RenderingServer.ForceDraw`
+  calls, then each 64 px picture cut out (the `ModPlaneArt` pattern). A tile is meshed at the
+  chunks' 64 m quads, each quad unshaded on its ground's texture times the chunks' baked corner
+  shade under `GeneratedWorld.SunDir`, with the scrub and rock edge overlays blended where a
+  neighbour inside the tile calls for one. That is Original mode's look of the ground, with no fog
+  and no global uniform, so it reads the same from the menu as from flight. Enhanced's lit arm and
+  normal maps are left out: from overhead at 16 m a pixel they add nothing a map shows. The
+  textures are the desert's own (`data/generated_ground`, the `hd/` set while an HD pack is loaded).
+  The assembled map (16 x 64 = 1024 px for 16 km, north up) takes the world-scale tone and hue over
+  it, `GeneratedWorld.ToneAt` read at the chunks' vertices and blended, so it is the world's, not a
+  tiled pattern.
+- **The cache.** `<user data>/generated_maps/` (`OS.GetUserDataDir()`): `tile_<key>.png` per
+  picture, the key a SHA-256 of the turned heights and grounds, the texture set's key (the HD flag
+  and every ground file's bytes, so a regenerated texture renders again) and the render's version
+  and size; and `desert_<seed>_<mapkey>.png` per world, the map key the seed and every cell's
+  picture key. Two placements showing the same ground share one picture (seed 1: 157 pictures for
+  256 cells; seed 2 then rendered only 53 more). A black read-back is refused, never cached.
+- **Where the briefing draws it.** `CareerBriefingPage` draws the chapter's sheet whole at the
+  origin and pins marks through `EscapeMap.TryProject` on `OnSheet(map)`. `CareerSortieDraft.Open`
+  takes a `generated` seed: the sites are `GeneratedSites.From` the solved grid, as a launch's, the
+  sheet is C2's (its frame, compass and legend), and `GeneratedChart` builds the window and a
+  `Loose` picture of the cached map. The picture fills the sheet's chart frame (`ChartFrame`,
+  213,19 to 780,580, TUNE, measured off a capture), wider than the pause screen's 573 x 500 crop,
+  whose strips would show C2's own map and sea round the desert. The window is the world's middle
+  at one scale filling the frame (16.4 x 16.2 km), and the page's pins and start icon go through it
+  unchanged. No board offers a desert contract yet (D12), so the screenshot aid
+  `--menu=career:briefing-desert` poses it, seed 1; it opens the sortie deferred, since a render
+  inside the launch's own setup reads back black.
+- **Not drawn:** the swell, the bare patches (the same pictures), an overlay across a tile seam
+  (each tile is meshed alone), and B5's objects, which do not exist yet; a tile picture will need
+  its objects in the key when they come.
+
+**Verified.** Unit tests, `GeneratedMapTests` (4): a placement reads its tile turned (a quarter
+turn carries sample (i, j) to (j, last - i)); the keys (same ground alike, a turn of an uneven tile,
+the HD flag, a texture byte, the seed and the cell order each key apart); every cell of seed 1
+lands at the pixel its middle's world position maps to; the briefing window projects three points to
+the frame pixel the cropped map draws them at, and a point past the window draws nothing. With the
+neighbours: `dotnet test --filter`
+`Generated|TileSolver|Career|SessionSpec|MissionGenerator|GraphicsMode|Cli|FamilyOrder`, 705 passed.
+Probes through `RunProbe.ps1`: `--stage=generated:desert,1 --dump-generated-map=...` with an empty
+cache rendered 157 pictures in one pass in 243 to 445 ms (about 2 ms a tile) and assembled the map
+in 250 ms; the same run again read the cached map, keyed in 16 ms, byte-identical. Seed 2 rendered
+53 new pictures in 222 ms. `--hd=Z:\CSVM\HD` rendered all 157 again under a new texture key. With
+`--headless` the dump exits 1 with "no renderer". The map (`.scratch/orch-genworld/c9/map_seed1.png`):
+a khaki desert, mesas with dark cliff rims and grey rock edges, a large
+mesa field in the south-west, scattered small knobs, the tone's darker and warmer patches over it,
+no grid lines and no break in any outline at a cell edge. `--menu=career:briefing-desert` at
+1600x1200 (`briefing_desert_seed1.png`, and `briefing_desert_seed1_firstuse.png` from an empty cache):
+the strike's briefing with the map filling C2's chart frame, the two dump pins among the south-west
+mesas 3 km from the start icon, which the text says ("3.0 km south of your start, bearing 190").
+The first capture, before the deferred open, showed a black chart and cached black pictures; the
+refusal and the deferral are the fix. No `ERROR` in any probe but the exit-time render-thread
+`finalize` line every probe prints. Not run: the engine battery. The look against C10's paper maps
+is the user's call.
+
+**Original approach (kept for reference).**
 
 **Goal.** Each tile has a top-down image, rendered by the game with the player's data on first use
 and cached in user data, and the mission's briefing map is assembled from them, turned per placement.

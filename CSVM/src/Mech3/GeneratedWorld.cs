@@ -37,14 +37,18 @@ public static class GeneratedWorld
     /// <summary>C2's <c>world1</c> area is -12288..0 on both axes; the desert is centred on it.</summary>
     public static readonly Vector2 Centre = new(-6144f, -6144f);
 
-    private const float MetresPerRepeat = 256f;
-    private const float CliffMetresPerRepeat = 190f;
-    private const float ShadeFloor = 0.25f;
-    private const string ScrubEdgeTexture = "desert_scrub_edge";
-    private const string RockEdgeTexture = "desert_rock_edge";
+    internal const float MetresPerRepeat = 256f;
+    internal const float CliffMetresPerRepeat = 190f;
+    internal const float ShadeFloor = 0.25f;
+    internal const string ScrubEdgeTexture = "desert_scrub_edge";
+    internal const string RockEdgeTexture = "desert_rock_edge";
+    internal const string TextureFolder = "res://data/generated_ground";
+
+    // A fixed afternoon sun for the baked corner shade, which the original bakes per tile.
+    internal static readonly Vector3 SunDir = new Vector3(-0.5f, 0.75f, 0.45f).Normalized();
+
     private const string SandBareTexture = "desert_sand_bare";
     private const string ScrubBareTexture = "desert_scrub_bare";
-    private const string TextureFolder = "res://data/generated_ground";
 
     // World-scale variation, metres per noise cell: brightness, warm-cool hue, and the patches where
     // ground goes bare. Below BareBelow the density noise strips a quad of clutter and plants.
@@ -70,9 +74,6 @@ public static class GeneratedWorld
     // Clutter stamps at integer UV points under a strict edge test. Offset from the vertex grid,
     // or every stamp would fall on an edge.
     private static readonly Vector2 UvOffset = new(0.37f, 0.61f);
-
-    // A fixed afternoon sun for the baked corner shade, which the original bakes per tile.
-    private static readonly Vector3 SunDir = new Vector3(-0.5f, 0.75f, 0.45f).Normalized();
 
     private static readonly (int Dx, int Dz)[] Sides = { (1, 0), (-1, 0), (0, 1), (0, -1) };
 
@@ -310,6 +311,12 @@ public static class GeneratedWorld
         return a <= half - block ? offset : MathF.CopySign(middle - MathF.Abs(a - middle), offset);
     }
 
+    /// <summary>The world-scale tone at a point: the factor a vertex colour darkens by, and its warm hue shift. The hue
+    /// keeps red, takes 0.4 of itself off green and all of itself off blue. The chunks and the map both read it.</summary>
+    internal static (float Tone, float Hue) ToneAt(Grid t, float x, float z) =>
+        (1f - (ToneDepth * Math.Clamp((0.62f - t.Noise(x, z, ToneMetres, 0)) / 0.24f, 0f, 1f)),
+            HueDepth * Math.Clamp((t.Noise(x, z, HueMetres, 1) - 0.45f) / 0.15f, 0f, 1f));
+
     private static Image? ReadPng(string path)
     {
         var image = new Image();
@@ -386,8 +393,8 @@ public static class GeneratedWorld
                     float g = ShadeFloor + ((1f - ShadeFloor) * shade);
                     // Vertex colours top out at 1, so the tone only darkens. The hue only warms, since
                     // a cooler shift reads as a blue cast.
-                    g *= 1f - (ToneDepth * Math.Clamp((0.62f - t.Noise(v.X, v.Z, ToneMetres, 0)) / 0.24f, 0f, 1f));
-                    float hue = HueDepth * Math.Clamp((t.Noise(v.X, v.Z, HueMetres, 1) - 0.45f) / 0.15f, 0f, 1f);
+                    var (tone, hue) = ToneAt(t, v.X, v.Z);
+                    g *= tone;
                     poly.VertexColors.Add(new Color(g, g * (1f - (0.4f * hue)), g * (1f - hue)));
                 }
                 AddEdges(poly, mesh, corners, t, qx, qz, ground, palette);
@@ -532,6 +539,7 @@ public static class GeneratedWorld
         {
             int per = tiles.Samples - 1;
             Seed = seed;
+            Placements = placed;
             Spacing = tiles.CellMetres / per;
             Samples = (ChunksPerSide * per) + 1;
             HalfExtent = ChunksPerSide * tiles.CellMetres * 0.5f;
@@ -573,6 +581,9 @@ public static class GeneratedWorld
         }
 
         public int Seed { get; }
+
+        /// <summary>The solved tile and turn of each cell, row by row from the low x, low z corner.</summary>
+        public IReadOnlyList<TileSolver.Placement> Placements { get; }
 
         public float Spacing { get; }
 

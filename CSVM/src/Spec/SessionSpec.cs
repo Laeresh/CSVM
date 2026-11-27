@@ -381,7 +381,7 @@ public sealed record SessionSpec
         CopyGameFiles != null ? "extract"
         : Mode == SessionMode.AnimLab ? "anim-lab"
         : DamageTest || EffectsTest || WeaponTest || RunTests ? "test"
-        : DumpMarkers || DumpWeapons || DumpLoadout || DumpConfig || DumpMips || DumpAi || DumpMoonlit || DumpTileGrid || DumpSticks || DumpPath != null ? "dump"
+        : DumpMarkers || DumpWeapons || DumpLoadout || DumpConfig || DumpMips || DumpAi || DumpMoonlit || DumpTileGrid || DumpSticks || DumpPath != null || DumpGeneratedMap != null ? "dump"
         : MovieName != null ? "movie"
         : Mode == SessionMode.Freecam ? "freecam"
         : Mode == SessionMode.Viewer ? "viewer"
@@ -397,7 +397,7 @@ public sealed record SessionSpec
     public bool IsScripted =>
         NoFocus || ScreenshotPath != null || ExportGltfPath != null || RunTests || CopyGameFiles != null
         || DumpMarkers || DumpWeapons || DumpLoadout || DumpConfig || DumpMips || DumpAi || DumpMoonlit || DumpTileGrid
-        || DumpSticks || DumpPath != null || DamageTest || EffectsTest || WeaponTest || ControlPort != null;
+        || DumpSticks || DumpPath != null || DumpGeneratedMap != null || DamageTest || EffectsTest || WeaponTest || ControlPort != null;
 
     /// <summary>Resolved. The chapter world is built instead of a single parked plane.</summary>
     public bool WorldMode { get; private set; }
@@ -820,6 +820,7 @@ public sealed record SessionSpec
         : DumpAi ? "--dump-ai"
         : DumpMoonlit ? "--dump-moonlit"
         : DumpTileGrid ? "--dump-tilegrid"
+        : DumpGeneratedMap != null ? "--dump-generated-map"
         : DamageTest ? "--damage-test"
         : EffectsTest ? "--effects-test"
         : WeaponTest ? "--weapon-test"
@@ -984,6 +985,10 @@ public sealed record SessionSpec
     /// whose dome draws a moon card, with its authored <c>SUNLIGHT</c> pair and night verdict. Pure
     /// data, with no world and no scene (<c>Tooling/Probes.Moonlit</c>).</summary>
     public bool DumpMoonlit { get; private set; }
+
+    /// <summary><c>--dump-generated-map=&lt;path&gt;</c>: write the <c>--stage=generated:</c> world's map there as a PNG and
+    /// quit. No world is built; the tile pictures come from the cache or render (<c>Mech3/GeneratedMap</c>).</summary>
+    public string? DumpGeneratedMap { get; private set; }
 
     /// <summary><c>--dump-tilegrid</c>: build the chapter world, write the map-edge tile census
     /// and quit. The written twin of <c>--debug-tilegrid</c>, and strictly more: the
@@ -1900,6 +1905,7 @@ public sealed record SessionSpec
             else if (arg == "--dump-ai") { s.DumpAi = true; }
             else if (arg.StartsWith("--dump-ai=")) { s.DumpAi = true; s.DumpAiChapter = arg["--dump-ai=".Length..]; }
             else if (arg == "--dump-moonlit") { s.DumpMoonlit = true; }
+            else if (arg.StartsWith("--dump-generated-map=")) { s.DumpGeneratedMap = arg["--dump-generated-map=".Length..]; }
             else if (arg == "--dump-sticks") { s.DumpSticks = true; }
             else if (arg.StartsWith("--dump-sticks="))
             {

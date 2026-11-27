@@ -21,15 +21,20 @@ namespace CSVM.UI.Campaign;
 /// </summary>
 public sealed class CareerSortieDraft
 {
+    // TUNE. Inside the dark border of the sheets' chart frame, measured off C2's sheet on a 1600x1200 briefing. Wider and
+    // taller than the pause screen's 573x500 crop, whose strips would show the chapter's own map round a generated one.
+    private static readonly EscapeRect ChartFrame = new(213, 19, 780, 580);
+
     private readonly Func<string, int> _cluster;
 
     /// <summary>A draft over <paramref name="career"/>'s active contract. <paramref name="cluster"/>
     /// answers a weapon id's cluster size, 0 for an unknown one.</summary>
-    public CareerSortieDraft(CareerFeature career, MissionSpec? mission, EscapeMap? map, Func<string, int> cluster)
+    public CareerSortieDraft(CareerFeature career, MissionSpec? mission, EscapeMap? map, Func<string, int> cluster, BoardPicture? chart = null)
     {
         Career = career ?? throw new ArgumentNullException(nameof(career));
         Mission = mission;
         Map = map;
+        Chart = chart;
         _cluster = cluster ?? throw new ArgumentNullException(nameof(cluster));
         var planes = State.Planes.Select((plane, index) => (plane, index)).Where(p => SortieOrder.Offered(p.plane))
             .Take(SortieOrder.MaxSeats).Select(p => p.index).ToList();
@@ -46,6 +51,10 @@ public sealed class CareerSortieDraft
 
     /// <summary>The chapter dialog's map window the briefing draws, or null with no data.</summary>
     public EscapeMap? Map { get; }
+
+    /// <summary>A generated world's rendered map, drawn over <see cref="Map"/>'s chart window, whose world window it
+    /// fills; null over a chapter.</summary>
+    public BoardPicture? Chart { get; }
 
     /// <summary>Each seat's pick, seat 0 the captain's.</summary>
     public List<SeatPick> Picks { get; }
@@ -64,27 +73,43 @@ public sealed class CareerSortieDraft
     /// <summary>The draft for <paramref name="career"/>'s active contract over the game data, on
     /// <paramref name="chapter"/> or else the contract's world. The chapter's sites are harvested from
     /// its missions' readers and filtered to land, as the session does. The map is the chapter dialog
-    /// whose window holds the most of the sortie's marks.</summary>
-    public static CareerSortieDraft Open(CareerFeature career, Spec.GameData data, string? chapter = null)
+    /// whose window holds the most of the sortie's marks. Over the desert <paramref name="generated"/> seeds, the sites are
+    /// its ground's, as a launch's, and the rendered map fills the borrowed chapter's sheet's chart frame.</summary>
+    public static CareerSortieDraft Open(CareerFeature career, Spec.GameData data, string? chapter = null, int? generated = null)
     {
         ArgumentNullException.ThrowIfNull(career);
         ArgumentNullException.ThrowIfNull(data);
         var contract = career.Current?.ActiveContract ?? throw new InvalidOperationException("no contract taken");
-        string world = chapter ?? CareerDirector.ChapterOf(contract);
+        string world = generated != null ? GeneratedWorld.Chapter : chapter ?? CareerDirector.ChapterOf(contract);
         MissionSpec? mission = null;
         EscapeMap? map = null;
+        BoardPicture? chart = null;
         Func<string, int> cluster = _ => 0;
         try
         {
-            var harvested = CareerDirector.HarvestSites(world, data.Zrdr,
-                data.LoadChapter(world, CareerDirector.HostMission).ChapterZrdr, data.LoadMissionZrdr);
+            if (generated is { } seed)
+            {
+                var tiles = SeamTiles.LoadDesert();
+                var grid = GeneratedWorld.Solve(tiles, seed) ?? throw new InvalidOperationException("no desert tile set fits the generated world");
+                mission = CareerDirector.Generate(world, contract, GeneratedSites.From(grid), MissionGenerator.MaxWingmen);
+                if (mission != null && GeneratedMap.Ensure(tiles!, grid) is { } file)
+                {
+                    (map, chart) = GeneratedChart(MapFor(data.Zrdr, world, mission)?.Bitmap, file);
+                }
+            }
+            else
+            {
+                var harvested = CareerDirector.HarvestSites(world, data.Zrdr,
+                    data.LoadChapter(world, CareerDirector.HostMission).ChapterZrdr, data.LoadMissionZrdr);
 
-            // Only a real harvest reads the committed land file, which goes through Godot.
-            var catalogue = harvested.GroundCandidates.Count > 0
-                ? CareerLandSites.Load().OnLand(world, harvested)
-                : harvested;
-            mission = CareerDirector.Generate(world, contract, catalogue, MissionGenerator.MaxWingmen);
-            map = mission != null ? MapFor(data.Zrdr, world, mission) : null;
+                // Only a real harvest reads the committed land file, which goes through Godot.
+                var catalogue = harvested.GroundCandidates.Count > 0
+                    ? CareerLandSites.Load().OnLand(world, harvested)
+                    : harvested;
+                mission = CareerDirector.Generate(world, contract, catalogue, MissionGenerator.MaxWingmen);
+                map = mission != null ? MapFor(data.Zrdr, world, mission) : null;
+            }
+
             var weapons = WeaponDefs.Load(data.Zrdr);
             cluster = id => weapons.Get(id)?.ClusterSize ?? 0;
         }
@@ -94,7 +119,30 @@ public sealed class CareerSortieDraft
             Utils.Log.Warn("ui", $"career: no briefing for {contract.Job} seed {contract.Seed} ({e.Message})");
         }
 
-        return new CareerSortieDraft(career, mission, map, cluster);
+        return new CareerSortieDraft(career, mission, map, cluster, chart);
+    }
+
+    /// <summary>A generated world's chart inside the frame of chapter <paramref name="sheet"/>, whose bitmap the briefing
+    /// draws under it. The window is the world's middle at one scale filling the frame. The map <paramref name="file"/>,
+    /// north up over the whole world and <paramref name="pixels"/> wide, is cropped to that window there.</summary>
+    public static (EscapeMap Map, BoardPicture Chart) GeneratedChart(string? sheet, string file, int pixels = GeneratedWorld.ChunksPerSide * GeneratedMap.TilePixels)
+    {
+        var clip = ChartFrame;
+        var extent = GeneratedMap.Extent;
+        float metresPerPixel = extent.Size.X / Math.Max(clip.Width, clip.Height);
+        var centre = extent.GetCenter();
+        int left = (int)MathF.Round(centre.X - (clip.Width * metresPerPixel / 2f));
+        int top = (int)MathF.Round(centre.Y - (clip.Height * metresPerPixel / 2f));
+        int right = (int)MathF.Round(centre.X + (clip.Width * metresPerPixel / 2f));
+        int bottom = (int)MathF.Round(centre.Y + (clip.Height * metresPerPixel / 2f));
+
+        // The window authors -z, so its rows run from the map's top, the low z edge, downwards.
+        var map = new EscapeMap(sheet ?? string.Empty, new BriefingPoint(clip.X0, clip.Y0), clip, new EscapeRect(left, -top, right, -bottom));
+        var (x0, y0) = GeneratedMap.MapPixel(left, top, pixels);
+        var (x1, y1) = GeneratedMap.MapPixel(right, bottom, pixels);
+        var chart = new BoardPicture(new BoardArt(BoardArtLibrary.Loose, file), clip.X0, clip.Y0, Width: clip.Width, Height: clip.Height,
+            Crop: new BoardCrop(x0, y0, x1 - x0, y1 - y0));
+        return (map, chart);
     }
 
     /// <summary>Where the briefing's marks go, in world X and Z: a strike's targets, a patrol's first
@@ -347,8 +395,8 @@ public sealed class CareerBriefingPage : CareerSortiePage
 
     public override int RowCount => 2;
 
-    /// <summary>The chapter's map, the parchment, a numbered pin on each mark and the pause screen's
-    /// ownship icon on the start. Each goes through the map's own world window.</summary>
+    /// <summary>The chapter's map, a generated world's chart over it, and the parchment. Then a numbered pin on each mark
+    /// and the pause screen's ownship icon on the start, each through the map's own world window.</summary>
     public override IReadOnlyList<BoardPicture> Pictures
     {
         get
@@ -357,6 +405,11 @@ public sealed class CareerBriefingPage : CareerSortiePage
             if (Draft.Map is { } map)
             {
                 pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Rimage, map.Bitmap), 0, 0));
+            }
+
+            if (Draft.Chart is { } generated)
+            {
+                pictures.Add(generated);
             }
 
             pictures.Add(new BoardPicture(Parchment, 0, ParchmentY));

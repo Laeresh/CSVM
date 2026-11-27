@@ -1134,6 +1134,15 @@ size, yaw and shape are integer hashes of the seed, the quad and the draw; scree
 `Follow` places and draws on the first Rich-on follow (one MultiMesh per partition cell and shape, ranged at the clutter fade scale like a stamp's cell), hides it otherwise, and hands it to
 `MapEdgeExtender.SetStones`, whose cells take `Copy` of their source cell. Never solid; a crater leaves the stones. `GeneratedStonesTests` pins the rules.
 
+## src/Mech3/GeneratedMap.cs
+A generated world's map, north (-z) up, 64 px a cell (1024 px for 16 km). `CellOf` is its one read of the tile format: a placement's turned heights and grounds, so a tile renders as it lies and the
+baked sun stays fixed in the world. Each missing picture renders in one off-screen pass (`SubViewport`, orthographic camera straight down, every missing tile laid out as an atlas) at the chunks' 64 m
+quads: unshaded texture times the chunks' corner shade under `GeneratedWorld.SunDir`, with the scrub and rock edge overlays blended inside the tile, no fog, Original's look. The textures are the
+desert's own (`data/generated_ground`, the `hd/` set with an HD pack). `Ensure` caches each picture in `<user data>/generated_maps/tile_<key>.png`, `TileKey` hashing the turned heights and grounds,
+`TexturesKey` (the HD flag and every ground file's bytes) and the render's version, then the map as `desert_<seed>_<MapKey>.png` with `GeneratedWorld.ToneAt` blended over it from the chunks'
+vertices. A black read-back (a render inside the launch's own setup) is refused, never cached. `CareerSortieDraft.Open` hands the file to the briefing and `--dump-generated-map=` writes it.
+Not drawn: the swell, the bare patches (same pictures) and an overlay across a tile seam. `GeneratedMapTests` pins the keys, the turn, the layout and the briefing's window.
+
 ## src/Mech3/AirframeRegistry.cs
 The one list of player airframes: the eleven stock ones in airframe-id order (`Stock`, with the
 display names that key `camparam.json`), then the mod airframes registered at run time (`All`),
