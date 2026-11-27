@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace CSVM.Session.Career;
 
@@ -183,6 +184,40 @@ public sealed class CareerTunes
     /// <summary>The hidden items an operator below <see cref="RadioOperatorFullSkill"/> reveals fewer
     /// than the room's reveal, never below none. Provisional, the user to confirm.</summary>
     public int WeakOperatorRevealCut { get; init; } = 1;
+
+    /// <summary>The chance a contract flies another weather where its world ships one. That weather
+    /// adds skulls of threat and a share of the base fee. Provisional, the user to confirm.</summary>
+    public double WeatherChance { get; init; } = 0.30;
+
+    public int WeatherThreatShift { get; init; } = 1;
+
+    public double WeatherFeeShare { get; init; } = 0.15;
+
+    /// <summary>The chance a contract carries a hidden ambush, and the skulls it adds once revealed.
+    /// Provisional, the user to confirm.</summary>
+    public double ContractAmbushChance { get; init; } = 0.20;
+
+    public int AmbushThreatShift { get; init; } = 1;
+
+    /// <summary>The most hidden bonus objectives a contract carries (phase 4, decision 6), the chance
+    /// of each, and the share of the base fee each pays. Provisional, the user to confirm.</summary>
+    public int MaxBonuses { get; init; } = 2;
+
+    public double BonusChance { get; init; } = 0.40;
+
+    public double BonusPayShare { get; init; } = 0.20;
+
+    /// <summary>The seconds a finish-under-a-time bonus allows. Provisional, the user to confirm.</summary>
+    public int BonusTimeSeconds { get; init; } = 300;
+
+    /// <summary>The jobs each bonus suits; a kind not listed suits every job. No transport lost is the
+    /// escort's, capture instead of destroy is prize capture's and cargo raid's. Both suit none until
+    /// those jobs append theirs. Provisional, the user to confirm.</summary>
+    public IReadOnlyDictionary<BonusKind, IReadOnlyList<JobType>> BonusJobs { get; init; } = new Dictionary<BonusKind, IReadOnlyList<JobType>>
+    {
+        [BonusKind.NoTransportLost] = Array.Empty<JobType>(),
+        [BonusKind.CaptureInsteadOfDestroy] = Array.Empty<JobType>(),
+    };
 
     /// <summary>The most crates the cargo hold carries, and the most captives the brig holds, per
     /// level (phase 4, decisions 8, 4). The brig's row is provisional, the user to confirm.</summary>
@@ -513,6 +548,10 @@ public sealed class CareerTunes
 
     /// <summary>The Cover me break-off distance of a wingman of <paramref name="teamwork"/>.</summary>
     public float CoverLeash(int teamwork) => ByTeamwork(CoverLeashMetres, teamwork);
+
+    /// <summary>Whether a <paramref name="kind"/> bonus suits a <paramref name="job"/> contract (<see cref="BonusJobs"/>).</summary>
+    public bool BonusSuits(BonusKind kind, JobType job) =>
+        !BonusJobs.TryGetValue(kind, out var jobs) || jobs.Contains(job);
 
     /// <summary>The price of one rocket of <paramref name="weaponId"/>.</summary>
     public int RocketPrice(string weaponId) =>

@@ -313,7 +313,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 1. ☑ Radio room, Cargo hold and Brig modules, and the radio operator
 2. ☑ Negotiation: points, Fee, Salvage picks, Expenses
-3. ☐ Modifiers and bonus objectives on the contract, and what the radio reveals
+3. ☑ Modifiers and bonus objectives on the contract, and what the radio reveals
 4. ☐ Cargo, prizes and the fitted-plane find
 5. ☐ The Brig and ransom
 6. ☐ Rolled aces
@@ -551,7 +551,73 @@ rebuilds its contract from the launch spec with fee 0 and employer Broker
 (`CareerDirector.cs:268-269`): the terms must be read from the career's `ActiveContract` at the
 debrief, never from the flight's `Contract`.
 
-## A3 ☐ Modifiers and bonus objectives on the contract, and what the radio reveals
+## A3 ☑ Modifiers and bonus objectives on the contract, and what the radio reveals
+
+**Landed.** `ContractModifiers.Roll(contract, weather, tunes)` (new `ContractModifiers.cs`) is
+pure in `contract.Seed` and `contract.Chapter`, drawn on the dice stream `"modifiers"` at fixed draw
+indices, so it never moves a `"mission"` draw and a tune that changes one roll moves no other. It
+holds the `Weather` (a `WeatherVariant`: mission folder and label, or null for the world's own),
+`Night` (the world's), `Ambush`, and zero to `MaxBonuses` `BonusObjective`s (kind, pay, the time
+limit of `UnderTime`, the weapon of `WeaponKill`). Nothing is saved: `Contract`, `ContractBoard`,
+`CareerStore` and `MissionGenerator` are unchanged, so an older save's contract and every pinned
+suite seed (patrol 3, 10, strike 70 on C3) fly the same mission, and the modifiers feed nothing in
+flight until B17 and B18. `Hidden` counts the ambush and the bonuses; the board shows
+`CareerState.Reveals(Hidden)` of them (A1), the ambush first (`AmbushShown(shown)`), then the
+bonuses in roll order (`BonusesShown(shown)`). `Fee(baseFee)` adds the weather's share; `Threat(base,
+shown)` adds the weather's skulls always and the ambush's only once shown, capped at the top fee
+band, and `Threat(base, RevealAll)` is the flown threat.
+
+The weather table is the committed `CSVM/data/career_weather.json` (`CareerWeather`, read through
+`res://` like the land sites): per world its night flag and the campaign missions whose
+`weather.json` differs from `IA1`'s and from every earlier one, in campaign order, each with a label.
+The release-tier suite `career-weather` (new `Testing/CareerWeatherSuites.cs`) measures it from the
+install and fails on drift, writing the fresh file to its scratch folder. Night is
+`WeatherRig.IsNightZone` on `IA1`'s below-cloud zone. A label compares the variant with `IA1` zone by
+zone: a changed precipitation names it, then a nearer fog limit reads "fog" and a farther one
+"clear", then a stronger sun "bright" and a weaker one "dim"; a variant none catch would be labelled
+by its folder. The labels are coarse: six of the eleven variants differ from `IA1` only by a
+stronger sun, and C2's three all read "bright".
+
+| World | Night | Variants |
+|---|---|---|
+| C1 | no | M02 "clear, bright", M04 "clear", M05 "clear, bright" |
+| C1B | yes | M03 "bright" |
+| C1C | no | M01 "bright" |
+| C2 | no | M02 "bright", M01 "bright", M03 "bright" (M05 shares M03's) |
+| C2B | no | M04 "bright" |
+| C3 | no | none |
+| C4 | no | M01 "fog" (M02 to M04 share it), M05 "rain, fog" |
+| C5 | yes | none |
+
+The MP folders are left out: the table holds the campaign missions the harvest already reads.
+
+Calls made while the user was away, **provisional, user to confirm**:
+1. Time of day is not rolled. Night stays the world's own (C1B and C5), carried as `Night` for the
+   board to show; B17 keeps the night lever as the user's question.
+2. Weather: a per-world table measured from the install, labelled by the rule above.
+3. Weather 30 % where a world has variants (`WeatherChance`), +1 threat (`WeatherThreatShift`) and
+   +15 % of the base fee (`WeatherFeeShare`). Ambush 20 % (`ContractAmbushChance`), +1 threat
+   (`AmbushThreatShift`) shown only once revealed. Bonuses: two slots (`MaxBonuses`), each 40 %
+   (`BonusChance`), each paying 20 % of the base fee (`BonusPayShare`), never the same kind twice.
+4. Which bonuses suit which job is `BonusJobs`: a kind not listed suits every job (finish under a
+   time, a specific weapon kill); no transport lost and capture instead of destroy list no job, and
+   B14 (escort), B11 (cargo raid) and B13 (prize capture) append theirs. Today's patrol and strike
+   roll only the first two.
+5. Revealing order: the ambush first, then the bonuses in roll order.
+6. Finish under a time allows 300 s (`BonusTimeSeconds`); a specific weapon kill rolls guns or
+   rockets (`BonusWeapon`).
+
+What the later items call: B17 reads `Weather?.Mission` for the sortie's weather source and
+`Ambush` for the wave, and decides whether the generator's budget takes `Threat(base, RevealAll)`.
+B18 reads `Bonuses` (kind, pay, `Seconds`, `Weapon`), pays them, names the hidden ones at the debrief,
+and decides whether `CompleteSortie` pays `Fee(base)` (today it pays the base fee; nothing applies
+the weather's share yet). C21 shows `Weather?.Label`, `Night`, `Fee(base)`,
+`Threat(base, shown)`, `AmbushShown(shown)` and `BonusesShown(shown)` with
+`shown = CareerState.Reveals(Hidden)`, loading the table once with `CareerWeather.Load()`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A contract rolls its weather and time of day (shown on the board, changing fee and
 threat), may carry a hidden ambush wave, and may carry one or two hidden bonus objectives. The

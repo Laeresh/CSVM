@@ -271,6 +271,7 @@ public static class SuiteCatalog
         "canopy-mask",
         "canopy-models",
         "career-hangar-shots",
+        "career-weather",
         "career-worlds",
         "city-buildings",
         "city-dressing",
