@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using CSVM.Flight.Hangar;
 
 namespace CSVM.Session.Career;
@@ -100,6 +101,13 @@ public sealed class SortieResult
 
     public int GunHits { get; init; }
 
+    /// <summary>The contract's bonus objectives met, by kind (phase 4 B18). A contract never rolls one
+    /// kind twice, so the career pays each from its own roll of the contract.</summary>
+    public List<BonusKind> BonusesMet { get; init; } = new();
+
+    /// <summary>Whether the sortie flew the contract's rolled weather, which adds its share to the fee.</summary>
+    public bool WeatherFlown { get; init; }
+
     /// <summary>Whether every plane flown is ferried home for a fee: a near sortie that ended other
     /// than on the zeppelin's hook. The one field set at the sortie's end rather than when the result
     /// is fixed, since the hookup comes after MISSION COMPLETED.</summary>
@@ -127,11 +135,21 @@ public sealed record CapturedPrize(PrizeKind Kind, string Node, int Captives = 0
 public sealed record SortieOutcome(int Fee, int Bonus, int RoundsUsed, int RocketsUsed, IReadOnlyList<int> Wrecked,
     IReadOnlyList<CrewInjury> Injuries, int Ferry = 0, PrizeOutcome? Prizes = null, int Plunder = 0, bool CellsWrecked = false)
 {
-    public int Paid => Fee + Bonus;
+    public int Paid => Fee + Bonus + BonusPay;
 
     /// <summary>The captives the brig took and those released past its capacity.</summary>
     public CaptiveOutcome? Captives { get; init; }
+
+    /// <summary>Every bonus objective the contract rolled, met or not, revealed on the board or hidden (B18).</summary>
+    public IReadOnlyList<BonusOutcome> Bonuses { get; init; } = Array.Empty<BonusOutcome>();
+
+    /// <summary>What the met bonus objectives paid.</summary>
+    public int BonusPay => Bonuses.Where(b => b.Met).Sum(b => b.Objective.Pay);
 }
+
+/// <summary>One bonus objective at the debrief: what it asked and paid, whether it was met, and
+/// whether the board had revealed it. A hidden one is named here first.</summary>
+public sealed record BonusOutcome(BonusObjective Objective, bool Met, bool Revealed);
 
 /// <summary>One crashed flier's injury roll: the member, the outcome, the days out from the crash
 /// and the skill point lost, if any. A killed pilot's member stays readable after leaving the crew.</summary>

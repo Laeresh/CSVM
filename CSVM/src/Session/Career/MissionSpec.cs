@@ -133,4 +133,12 @@ public sealed record MissionSpec
     /// <summary>The mission folder of the same world whose <c>weather.json</c> the sortie flies, the
     /// contract's rolled <see cref="ContractModifiers.Weather"/>; null flies the world's own <c>IA1</c> weather.</summary>
     public string? WeatherMission { get; init; }
+
+    /// <summary>The contract's rolled bonus objectives (<see cref="ContractModifiers.Bonuses"/>), in roll
+    /// order. ⚠ Never in <see cref="Objectives"/>: the ending waits for every objective, and a bonus is
+    /// settled at the ending.</summary>
+    public IReadOnlyList<BonusObjective> Bonuses { get; init; } = System.Array.Empty<BonusObjective>();
+
+    /// <summary>How many of <see cref="Bonuses"/>, from the first, the board revealed; the HUD names only these.</summary>
+    public int RevealedBonuses { get; init; }
 }

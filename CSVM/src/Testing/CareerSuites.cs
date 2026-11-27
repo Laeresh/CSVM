@@ -293,12 +293,13 @@ internal static class CareerSuites
         + "with its name, its nine stats from its four skills, its militia's paint and an objective marker. The duel seats no "
         + "wingman, starts the ace 2 km ahead head-on at the captain's altitude with stock guns and empty pylons, keeps the "
         + "captain's rocket rack hung but empty, and the captain's down ends it unpaid with a spare aboard and no relaunch "
-        + "offered. The bounty's ace leads an escort on its route, and the ace down then a quit pays the primary. Each ace is "
+        + "offered. With every hidden item revealed, the duel's hit-rate bonus (B18) is on the HUD and its down meets none. The bounty's ace leads an escort on its route, and the ace down then a quit pays the primary. Each ace is "
         + "photographed for the user")]
     internal static void CareerBountyDuel(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
-        FlySortie(ctx, DuelSeed, FlyDuel, spec => SeatRocketCaptain(SeatSpare(spec)));
+        // B18: the board revealing everything, the duel's hit-rate bonus is posted.
+        FlySortie(ctx, DuelSeed, FlyDuel, spec => RevealAll(SeatRocketCaptain(SeatSpare(spec))));
         FlySortie(ctx, BountySeed, FlyBounty);
     }
 
@@ -1484,6 +1485,10 @@ internal static class CareerSuites
         return seated.WithCareerSortie(sortie with { Seats = seats });
     }
 
+    // A seeded sortie whose board revealed every hidden item, as a radio room at level 3 with an operator does.
+    private static SessionSpec RevealAll(SessionSpec spec) =>
+        spec.WithCareerSortie(spec.CareerSortie!.Value with { Shown = CareerTunes.RevealAll });
+
     // A fresh gang with a third plane aboard, unworn, on an airframe no starter flies. It is the
     // captain's spare, seated past the flown seats as a menu launch seats it.
     private static SessionSpec SeatSpare(SessionSpec spec)
@@ -1783,12 +1788,15 @@ internal static class CareerSuites
             $"the ace flies guns only ({ace.Loadout?.Guns.Count} gun group(s), {ace.Loadout?.Hardpoints.Sum(h => h.Ammo)} rockets)");
         ctx.Check(captain.Loadout is { } load && load.Hardpoints.Any(h => h.Weapon.Id == SpareRocket) && load.Hardpoints.All(h => h.Ammo == 0),
             $"the captain's {SpareRocket} rack stays hung and empty ({captain.Loadout?.Hardpoints.Count(h => h.Weapon.Id == SpareRocket)} rack(s), {captain.Loadout?.Hardpoints.Sum(h => h.Ammo)} rockets)");
+        ctx.Check(career.Mission.Bonuses.Select(b => b.Kind).SequenceEqual(new[] { BonusKind.HitRate }) && career.Mission.RevealedBonuses == 1
+                && HudLines(captain).Contains("BONUS: A GUN HIT RATE ABOVE 70 %", StringComparison.Ordinal),
+            $"the duel's revealed hit-rate bonus is on the HUD ({HudLines(captain)})");
 
         FlyLive(session, 3f);
         ctx.Check(career.Ending == null && ace.InPlay, $"three seconds in, the duel flies ({career.Ending})");
         captain.DebugForceCrash();
         ctx.Check(career.Ending is { CaptainDown: true, PrimaryMet: false } ending && career.OfferedRelaunch == null && career.Spares.Count > 0
-                && ending.Result.Planes.Count == 1 && ending.Result.Planes.Sum(p => p.RocketsFired.Values.Sum()) == 0,
+                && ending.Result.Planes.Count == 1 && ending.Result.Planes.Sum(p => p.RocketsFired.Values.Sum()) == 0 && ending.Result.BonusesMet.Count == 0,
             $"the captain's down ends the duel unpaid with {career.Spares.Count} spare aboard and no relaunch offered ({career.Ending})");
     }
 

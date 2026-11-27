@@ -226,8 +226,12 @@ public sealed class CareerTunes
     public IReadOnlyDictionary<BonusKind, IReadOnlyList<JobType>> BonusJobs { get; init; } = new Dictionary<BonusKind, IReadOnlyList<JobType>>
     {
         [BonusKind.NoTransportLost] = new[] { JobType.ClientDefence },
-        [BonusKind.CaptureInsteadOfDestroy] = Array.Empty<JobType>(),
+        [BonusKind.CaptureInsteadOfDestroy] = new[] { JobType.ZeppelinAssault },
+        [BonusKind.HitRate] = new[] { JobType.Duel },
     };
+
+    /// <summary>The share of the captain's cannon rounds a duel's hit-rate bonus asks to beat (decision 15).</summary>
+    public double DuelHitRate { get; init; } = 0.70;
 
     /// <summary>The most crates the cargo hold carries, and the most captives the brig holds, per
     /// level (phase 4, decisions 8, 4). The brig's row is provisional, the user to confirm.</summary>
@@ -686,9 +690,12 @@ public sealed class CareerTunes
     /// <summary>The Cover me break-off distance of a wingman of <paramref name="teamwork"/>.</summary>
     public float CoverLeash(int teamwork) => ByTeamwork(CoverLeashMetres, teamwork);
 
-    /// <summary>Whether a <paramref name="kind"/> bonus suits a <paramref name="job"/> contract (<see cref="BonusJobs"/>).</summary>
+    /// <summary>Whether a <paramref name="kind"/> bonus suits a <paramref name="job"/> contract (<see cref="BonusJobs"/>).
+    /// A duel's hit rate takes the weapon kill's place (decision 15); a base defence, paying no fee, carries none.</summary>
     public bool BonusSuits(BonusKind kind, JobType job) =>
-        !BonusJobs.TryGetValue(kind, out var jobs) || jobs.Contains(job);
+        job != JobType.Defence
+        && !(kind == BonusKind.WeaponKill && job == JobType.Duel)
+        && (!BonusJobs.TryGetValue(kind, out var jobs) || jobs.Contains(job));
 
     /// <summary>The price of one rocket of <paramref name="weaponId"/>.</summary>
     public int RocketPrice(string weaponId) =>

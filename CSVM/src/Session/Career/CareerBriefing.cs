@@ -110,6 +110,16 @@ public static class CareerBriefing
         _ => objective.Wave == EnemyWave.Reserve ? "shoot down the reserve fighters" : "shoot down the enemy fighters",
     };
 
+    /// <summary>What <paramref name="bonus"/> asks, in the board's, the HUD's and the debrief's words.</summary>
+    public static string Bonus(BonusObjective bonus) => bonus.Kind switch
+    {
+        BonusKind.NoTransportLost => "no transport lost",
+        BonusKind.UnderTime => Inv($"finish under {bonus.Seconds / 60}:{bonus.Seconds % 60:00}"),
+        BonusKind.CaptureInsteadOfDestroy => "capture instead of destroy",
+        BonusKind.WeaponKill => bonus.Weapon == BonusWeapon.Guns ? "a kill with guns" : "a kill with rockets",
+        _ => Inv($"a gun hit rate above {CareerTunes.Default.DuelHitRate * 100:0} %"),
+    };
+
     // Degrees clockwise from north, which is world -Z: the compass tape's convention.
     private static float Bearing(Vector3 to) =>
         Mathf.PosMod(Mathf.RadToDeg(MathF.Atan2(to.X, -to.Z)), 360f);

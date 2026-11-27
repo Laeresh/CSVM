@@ -335,7 +335,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 15. ☑ Bounty and duel
 16. ☑ Base defence for a client
 17. ◐ Weather, night and the hidden ambush in flight
-18. ☐ Bonus objectives in flight
+18. ☑ Bonus objectives in flight
 19. ☐ Ground defence for a client
 
 ### Wave C, the pages
@@ -1434,7 +1434,68 @@ from M01 flown under the spec's `IA1` takes `IA1`'s tune: decide which key the t
 reserve's `IsMet` and the ending's "every objective met" (`CareerDirector.cs:701-704`) must not wait
 on an ambush wave that never comes.
 
-## B18 ☐ Bonus objectives in flight
+## B18 ☑ Bonus objectives in flight
+
+**Landed.** A contract's bonus objectives fly beside its objectives, never in them, so the ending
+never waits on one.
+- `MissionSpec` gains `Bonuses` (A3's `ContractModifiers.Bonuses`, in roll order) and
+  `RevealedBonuses` (how many of them, from the first, the board revealed). `CareerDirector.TryCreate`
+  sets both from the same `ContractModifiers.Roll` B17's weather reads, so menu and `--career-seed=`
+  launches agree. The reveal count rides the launch spec: `CareerSortieSpec` gains `Shown`, which
+  `SortieOf(order, career)` fills with `career.Reveals(Hidden)`; a seed launch reveals none.
+- `BonusObjective.Met(BonusFacts, tunes)` is the rule, every kind needing the primary met: no
+  transport lost (no friendly hull lost or hurt), finish under its `Seconds` (the sortie's clock at
+  the win), capture instead of destroy (B13's boarding), a kill by the captain with its `Weapon`,
+  and `BonusKind.HitRate`, appended for the duel: the captain's cannon hits over rounds fired above
+  `CareerTunes.DuelHitRate` (`SortieResult.GunShots`/`GunHits`, the debrief's Gun Hit Ratio
+  counters). The director fills `BonusFacts` at `Finish` and reports the met kinds on
+  `SortieResult.BonusesMet`.
+- The weapon reaches the kill on a new `FlightController.KillingWeapon`, set just before `Downed`
+  fires as `BailedOut` is (the killing round's `WeaponDef`, null for a crash or a remote kill).
+  `Downed`'s signature is unchanged. The enemy's down handler calls `CaptainKill` with guns
+  (`IsGun`) or rockets (`IsRocket`) when the scorer is the captain's plane.
+- `Begin` posts each revealed bonus as "BONUS: ..."; a won ending posts "BONUS COMPLETE: ..." for
+  each revealed one met and logs every one met. The words are `CareerBriefing.Bonus`, which the
+  board's offer detail now uses too.
+- `CareerState.CompleteSortie` rolls the contract's modifiers itself (the session's menu contract
+  carries no fee) and pays each met bonus its rolled pay into the contract fee's ledger line;
+  `SortieOutcome.Bonuses` holds a `BonusOutcome` per bonus (met, revealed) and `Paid` adds
+  `BonusPay`. The debrief's left page names every bonus, "Bonus met: ..., $pay" or "Bonus missed:
+  ...", a hidden one marked "(hidden)"; the right page is unchanged, the card's total carrying the
+  pay.
+- The weather's fee share was applied nowhere (C21 shows `Fee(base)` on the board; `CompleteSortie`
+  paid the negotiated base). `SortieResult.WeatherFlown` now says the sortie flew its rolled
+  weather and `CompleteSortie` adds `WeatherFeeShare` of the base fee to a met primary's fee.
+- Pinned seeds: no weather, ambush or job moved, and no mission draw. Duel seed 9's one bonus, a
+  rocket kill no duel can meet, is now the hit rate (same slot, same pay). Assault seed 32 and every
+  other pinned seed roll no bonus, before and after.
+- Tests: `CareerBonusTests` (each kind over a stepped director or its rule, the hit rate at 69, 70
+  and 71 of 100, nothing met without the primary, the duel's and the assault's rolls, a hidden bonus
+  paid at its pay and named at the debrief, a revealed one on a lost sortie unpaid, the weather's fee
+  share). The gate's `career-bounty-duel` flies seed 9 with every hidden item revealed and finds the
+  hit-rate bonus on the HUD and none met at the captain's down.
+
+Calls made while the user was away, **provisional, user to confirm**:
+1. No transport lost stays off jobs with nothing to lose: A3's `BonusJobs` already lists it for the
+   client defence alone (B14 appends the escort), so no roll changed. On a client defence it is met
+   when the client's hull loses no gas bag, since losing the hull loses the contract anyway.
+2. A duel rolls `HitRate` in the weapon kill's slot: `BonusSuits` refuses `WeaponKill` on a duel and
+   `BonusJobs` lists `HitRate` for the duel alone, so the duel's draw lands on the same index. Above
+   70 % is strict (70 of 100 misses) and needs at least one round fired; no minimum round count.
+3. Capture instead of destroy suits the zeppelin assault (`BonusJobs`), which B13 left unlisted; B11
+   appends the cargo raid. A hull brought down misses it.
+4. A weapon kill counts only the captain's own kills, not a wingman's; guns are any `IsGun` round,
+   rockets any `IsRocket` round.
+5. Every bonus pays only with the primary met, and a met bonus posts at the ending (when every kind
+   is settled), not at the moment of the kill or the boarding.
+6. A bonus pays A3's `BonusPayShare` of the base fee; neither the negotiated fee nor the weather
+   raises it. The weather's share is of the base fee, added on a met primary.
+7. A base defence carries no bonus (`BonusSuits` refuses every kind on `JobType.Defence`): it is the
+   gang's own fight, never on a board, and its contract carries no fee to share.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A contract's bonus objectives are tracked in flight (shown when revealed) and paid at the
 debrief, the hidden ones named there.

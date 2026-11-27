@@ -517,6 +517,13 @@ points for a lower heat gain on underworld work, in a later phase.
 
 A contract can also carry **bonus objectives** (no transport lost, finish under a time, capture
 instead of destroy, a specific weapon kill) that pay extra and are revealed by a good radio room.
+A duel's bonus is a gun hit rate above 70 % in place of the weapon kill. Each pays a fifth of the
+base fee and only on a met primary: finish under a time reads the sortie's clock at the win, a
+weapon kill needs the captain's own kill with guns or rockets, capture instead of destroy a
+boarded zeppelin on an assault, and no transport lost a client's hull that loses no gas bag. A
+revealed bonus shows on the HUD as "BONUS: ..." from the start and again when met; a hidden one is
+still tracked and paid, and the debrief names every bonus, met or missed, marking the hidden ones.
+A contract flown in a rolled weather adds that weather's share to the fee it pays.
 
 ## Procedural mission generation
 

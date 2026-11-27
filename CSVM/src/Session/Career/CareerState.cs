@@ -1288,24 +1288,34 @@ public sealed class CareerState
     }
 
     /// <summary>Applies a flown sortie to the career and closes the active contract. A met primary pays
-    /// the fee plus the tunes' bonus per secondary, and a <see cref="SortieResult.Ferried"/> one is
-    /// charged the ferry fee per plane flown and skull. Each plane takes its damage and kills, and a crashed one
-    /// comes back a wreck. Each flier is credited (<see cref="AwardExperience"/>), each crashed one
+    /// the fee (with the weather's share when flown), the tunes' bonus per secondary and each bonus objective
+    /// met. A <see cref="SortieResult.Ferried"/> one is charged the ferry fee per plane flown and skull. Each
+    /// plane takes its damage and kills, a crashed one a wreck. Each flier is credited (<see cref="AwardExperience"/>), each crashed one
     /// rolls for injury and the pairing becomes <see cref="LastPairing"/>. The wrecks fill
     /// <see cref="Salvage"/>, fired stock leaves the hold, <see cref="TakePrizes"/> runs and the days pass.</summary>
     public SortieOutcome CompleteSortie(SortieResult result, Func<int, LoadoutDef?>? stockFit = null)
     {
         ArgumentNullException.ThrowIfNull(result);
         var contract = ActiveContract ?? throw new InvalidOperationException("no contract is active");
-        int fee = result.PrimaryMet ? contract.Terms.FeeOf(contract.Fee, Tunes) : 0;
+        // The weather's share of the base fee is added as the board showed it (A3's ContractModifiers.Fee).
+        var modifiers = ContractModifiers.Roll(contract, CareerWeather.None, Tunes);
+        int weather = result.WeatherFlown ? (int)Math.Round(contract.Fee * Tunes.WeatherFeeShare, MidpointRounding.AwayFromZero) : 0;
+        int fee = result.PrimaryMet ? contract.Terms.FeeOf(contract.Fee, Tunes) + weather : 0;
 
         // The bonus shares the base fee, so a Fee point pays once, not again per secondary.
         int bonus = result.PrimaryMet
             ? (int)Math.Round(contract.Fee * Tunes.SecondaryBonusShare * Math.Max(0, result.SecondariesMet), MidpointRounding.AwayFromZero)
             : 0;
-        if (fee + bonus > 0)
+
+        // B18: every bonus the contract rolled, met or not; the first Reveals of them the board showed.
+        int shown = modifiers.BonusesShown(Reveals(modifiers.Hidden)).Count;
+        var bonuses = modifiers.Bonuses
+            .Select((b, i) => new BonusOutcome(b, result.PrimaryMet && result.BonusesMet.Contains(b.Kind), i < shown))
+            .ToList();
+        int bonusPay = bonuses.Where(b => b.Met).Sum(b => b.Objective.Pay);
+        if (fee + bonus + bonusPay > 0)
         {
-            Ledger.Earn(Day, LedgerCategory.ContractFee, fee + bonus, FormattableString.Invariant($"contract {contract.Id}"));
+            Ledger.Earn(Day, LedgerCategory.ContractFee, fee + bonus + bonusPay, FormattableString.Invariant($"contract {contract.Id}"));
         }
 
         // A bill, after the fee: what cash cannot cover becomes debt. A base defence is flown at home and ferries nothing.
@@ -1370,7 +1380,7 @@ public sealed class CareerState
 
         // After the damage: the days work only planes left in the queue, never this sortie's fliers.
         AdvanceDays(Tunes.SortieDays);
-        return new SortieOutcome(fee, bonus, rounds, rockets, wrecked, injuries, ferry, prizes, plunder, cells) { Captives = captives };
+        return new SortieOutcome(fee, bonus, rounds, rockets, wrecked, injuries, ferry, prizes, plunder, cells) { Captives = captives, Bonuses = bonuses };
     }
 
     /// <summary>Whether a broker turns up at the port of <paramref name="portSeed"/> (<see cref="PortState.Seed"/>)

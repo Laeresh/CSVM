@@ -181,6 +181,13 @@ public sealed class CareerDebriefPage : CareerPage
             yield return "Secondary met: " + CareerBriefing.Objective(met) + ".";
         }
 
+        // Every bonus, met or not; a hidden one is named here for the first time.
+        foreach (var b in _outcome.Bonuses)
+        {
+            yield return (b.Met ? "Bonus met: " : "Bonus missed: ") + CareerBriefing.Bonus(b.Objective)
+                + (b.Met ? ", " + Money(b.Objective.Pay) : "") + (b.Revealed ? "." : " (hidden).");
+        }
+
         if (_ending.CaptainDown)
         {
             yield return "The captain was shot down.";
