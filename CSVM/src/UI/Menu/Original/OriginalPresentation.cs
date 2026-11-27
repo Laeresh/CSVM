@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using CSVM.Display;
 using CSVM.Flight;
+using CSVM.Flight.Camera;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
@@ -893,16 +894,16 @@ public sealed class OriginalPresentation : IMenuPresentation
 
         _layer.Visible = true;
         _shown = true;
-        Input.MouseMode = Input.MouseModeEnum.Hidden;
+        Input.MouseMode = MouseCapture.DrawnPointerMode;
         Redraw();
     }
 
     public void Tick(float dt)
     {
         // Held, not set once: a session freed under the menu restores its pause sheet's pointer after Show.
-        if (_shown && Input.MouseMode != Input.MouseModeEnum.Hidden)
+        if (_shown && Input.MouseMode != MouseCapture.DrawnPointerMode)
         {
-            Input.MouseMode = Input.MouseModeEnum.Hidden;
+            Input.MouseMode = MouseCapture.DrawnPointerMode;
         }
 
         if (!_shown || _shell == null || _host == null || _devices == null || _host.Seats.Count == 0 || _view == null)
