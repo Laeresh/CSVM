@@ -623,6 +623,18 @@ public sealed class CareerTunes
     /// Provisional, the user to confirm.</summary>
     public float EscortSeconds { get; init; } = 240f;
 
+    /// <summary>How far, in metres, a ground defence's buildings may lie from its first (phase 4 B19). It is
+    /// tighter than <see cref="StrikeRadius"/>, so the raid has one place to strike. Provisional, the user to confirm.</summary>
+    public float GroundDefenceRadius { get; init; } = 800f;
+
+    /// <summary>The share of a ground defence's buildings, flak not counted, whose loss loses the contract
+    /// once strictly passed (phase 4 B19). That is 2 of 2, 2 of 3, 3 of 4, 3 of 5. Provisional, the user to confirm.</summary>
+    public double GroundDefenceLossShare { get; init; } = 0.5;
+
+    /// <summary>A ground defence raider's <c>rating_biases</c> weight toward the site's buildings (phase 4 B19), 562 m
+    /// of rank. The player's weight is worth 360 m, so a building wins at an equal distance. Provisional, the user to confirm.</summary>
+    public float GroundDefenceSiteBias { get; init; } = 0.75f;
+
     /// <summary>A zeppelin assault's fee over the board's band at its threat: its gas bags take only
     /// torpedoes, which the gang buys (phase 4 B12). Provisional, the user to confirm.</summary>
     public double ZeppelinAssaultFeeFactor { get; init; } = 1.4;
@@ -658,12 +670,12 @@ public sealed class CareerTunes
     /// <summary>The fee band for <paramref name="threat"/>, clamped to one to five skulls.</summary>
     public (int Min, int Max) FeeBand(int threat) => FeeBands[Math.Clamp(threat, 1, FeeBands.Count) - 1];
 
-    /// <summary>What a <paramref name="job"/> contract's fee is over the board's band: 1 but for a bounty, a duel, a client defence, an escort and an assault.</summary>
+    /// <summary>What a <paramref name="job"/> contract's fee is over the board's band. It is 1 but for a bounty, a duel, an assault and the three defences.</summary>
     public double FeeFactor(JobType job) => job switch
     {
         JobType.Bounty => BountyFeeFactor,
         JobType.Duel => DuelFeeFactor,
-        JobType.ClientDefence or JobType.Escort => ClientDefenceFeeFactor,
+        JobType.ClientDefence or JobType.Escort or JobType.GroundDefence => ClientDefenceFeeFactor,
         JobType.ZeppelinAssault => ZeppelinAssaultFeeFactor,
         _ => 1.0,
     };

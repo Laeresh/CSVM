@@ -38,6 +38,7 @@ public static class CareerBriefing
                 JobType.ZeppelinAssault => Inv($"Zeppelin assault, threat {spec.Threat} of 5: bring down the {spec.EnemyZeppelin?.Node ?? "zeppelin"}. Only torpedoes reach its gas bags; its engines take any gun."),
                 JobType.CargoRaid => Inv($"Cargo raid, threat {spec.Threat} of 5: the {spec.EnemyZeppelin?.Node ?? "zeppelin"} carries cargo. Kill its engines or its escort until it strikes, then board it. Bring it down and the cargo is lost."),
                 JobType.Escort => Inv($"Escort, threat {spec.Threat} of 5: raiders are after the client's {spec.Client?.Node ?? "zeppelin"} on its route. Lose it and the fee is lost."),
+                JobType.GroundDefence => Inv($"Ground defence, threat {spec.Threat} of 5: raiders are coming for the client's site. Lose more than half its buildings and the fee is lost."),
                 _ => Inv($"{spec.Job} contract, threat {spec.Threat} of 5."),
             },
             spec.Job == JobType.Duel
@@ -46,7 +47,7 @@ public static class CareerBriefing
             spec.Job switch
             {
                 JobType.Patrol => Inv($"{first} enemy aircraft on the patrol route."),
-                JobType.Defence or JobType.ClientDefence or JobType.Escort => Inv($"{first} raiders in the first wave."),
+                JobType.Defence or JobType.ClientDefence or JobType.Escort or JobType.GroundDefence => Inv($"{first} raiders in the first wave."),
                 JobType.Bounty => first > 1 ? Inv($"{ace}, with {first - 1} escort on the patrol route.") : Inv($"{ace}, alone on the patrol route."),
                 JobType.Duel => "Your wingmen stay aboard and your rockets on their racks.",
                 JobType.ZeppelinAssault => Inv($"It flies with {first} enemy aircraft as escort, and its broadside opens once you close in."),
@@ -69,7 +70,13 @@ public static class CareerBriefing
             .Select(g => Noun(g.Key, g.Count()))
             .ToList();
         int flak = spec.Targets.Count(t => t.Prefab == MissionGenerator.FlakPrefab);
-        if (targets.Count > 0)
+        if (targets.Count > 0 && spec.Job == JobType.GroundDefence)
+        {
+            lines.Add(flak > 0
+                ? Inv($"The client's site: {string.Join(", ", targets)}, with {Noun(MissionGenerator.FlakPrefab, flak)} of its own.")
+                : Inv($"The client's site: {string.Join(", ", targets)}."));
+        }
+        else if (targets.Count > 0)
         {
             lines.Add(flak > 0
                 ? Inv($"Targets: {string.Join(", ", targets)}, guarded by {Noun(MissionGenerator.FlakPrefab, flak)}.")
@@ -87,6 +94,7 @@ public static class CareerBriefing
         JobType.ClientDefence => "Client defence",
         JobType.ZeppelinAssault => "Zeppelin assault",
         JobType.CargoRaid => "Cargo raid",
+        JobType.GroundDefence => "Ground defence",
         _ => job.ToString(),
     };
 

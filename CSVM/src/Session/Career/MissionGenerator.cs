@@ -65,6 +65,7 @@ public static class MissionGenerator
             JobType.Escort => catalogue.Client is { } client
                 ? Raid(contract, client.Position, wingmen, tunes, draw) with { Client = client, Objectives = new[] { new MissionObjective(ObjectiveKind.EscortHull, true) } }
                 : null,
+            JobType.GroundDefence => GroundDefence(contract, catalogue, wingmen, tunes, draw),
             _ => Strike(contract, catalogue, wingmen, tunes, draw),
         };
     }
@@ -272,6 +273,22 @@ public static class MissionGenerator
         return Spec(contract, centre, start, heading, wingmen, route.Net, placed, new List<TargetPlacement>(), objectives, ReserveTrigger.TimeElapsed, budget, tunes);
     }
 
+    // B19: the strike's cluster inside GroundDefenceRadius, with the flak the budget's FlakShare buys, on
+    // the player's team (the director's). The flak is the client's, so it costs the raid nothing.
+    private static MissionSpec? GroundDefence(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
+    {
+        if (catalogue.GroundCandidates.Count == 0)
+        {
+            return null;
+        }
+
+        var (cluster, centre) = Cluster(catalogue, tunes.GroundDefenceRadius, tunes, draw);
+        int budget = contract.Threat * tunes.BudgetPerSkull;
+        int flak = Math.Min(tunes.MaxFlakBatteries, (int)(budget * tunes.FlakShare) / tunes.FlakBatteryValue);
+        var targets = Site(cluster, flak, 0, draw);
+        return Raid(contract, centre, wingmen, tunes, draw) with { Targets = targets };
+    }
+
     private static MissionSpec? Strike(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
     {
         if (catalogue.GroundCandidates.Count == 0)
@@ -279,27 +296,11 @@ public static class MissionGenerator
             return null;
         }
 
-        var anchor = catalogue.GroundCandidates[draw.Range(0, catalogue.GroundCandidates.Count - 1)];
-        var cluster = catalogue.CandidatesNear(new Vector3(anchor.X, 0, anchor.Z), tunes.StrikeRadius)
-            .OrderBy(c => ((c.X - anchor.X) * (c.X - anchor.X)) + ((c.Z - anchor.Z) * (c.Z - anchor.Z)))
-            .Take(draw.Range(tunes.MinStrikeTargets, tunes.MaxStrikeTargets))
-            .ToList();
-        var centre = new Vector3(cluster.Average(c => c.X), cluster.Average(c => c.Altitude), cluster.Average(c => c.Z));
+        var (cluster, centre) = Cluster(catalogue, tunes.StrikeRadius, tunes, draw);
         var (start, heading, bearing) = Approach(centre, tunes, draw);
         int budget = contract.Threat * tunes.BudgetPerSkull;
-
-        var targets = cluster
-            .Select(c => new TargetPlacement(TargetPrefabs[draw.Range(0, TargetPrefabs.Length - 1)], c.X, c.Z, 0))
-            .ToList();
         int flak = Math.Min(tunes.MaxFlakBatteries, (int)(budget * tunes.FlakShare) / tunes.FlakBatteryValue);
-        for (int i = 0; i < flak; i++)
-        {
-            // Each battery stands 200 m off a target, on a side drawn per battery.
-            var t = cluster[i % cluster.Count];
-            float side = (float)(draw.Unit() * Math.Tau);
-            targets.Add(new TargetPlacement(FlakPrefab, t.X + (200f * MathF.Sin(side)), t.Z + (200f * MathF.Cos(side)), tunes.FlakBatteryValue));
-        }
-
+        var targets = Site(cluster, flak, tunes.FlakBatteryValue, draw);
         int air = budget - (flak * tunes.FlakBatteryValue);
         var placed = new List<EnemyFlight>();
         var bought = BuyAir(air, contract.Threat, tunes, draw);
@@ -374,6 +375,33 @@ public static class MissionGenerator
         }
 
         return HangarEconomy.Airframes.Length - 1;
+    }
+
+    // A drawn anchor and its nearest land candidates within radius, MinStrikeTargets to MaxStrikeTargets of them.
+    private static (List<GroundCandidate> Cluster, Vector3 Centre) Cluster(SiteCatalogue catalogue, float radius, CareerTunes tunes, Draws draw)
+    {
+        var anchor = catalogue.GroundCandidates[draw.Range(0, catalogue.GroundCandidates.Count - 1)];
+        var cluster = catalogue.CandidatesNear(new Vector3(anchor.X, 0, anchor.Z), radius)
+            .OrderBy(c => ((c.X - anchor.X) * (c.X - anchor.X)) + ((c.Z - anchor.Z) * (c.Z - anchor.Z)))
+            .Take(draw.Range(tunes.MinStrikeTargets, tunes.MaxStrikeTargets))
+            .ToList();
+        return (cluster, new Vector3(cluster.Average(c => c.X), cluster.Average(c => c.Altitude), cluster.Average(c => c.Z)));
+    }
+
+    // A target prefab on each cluster point, then the flak, each battery 200 m off a target on a side drawn per battery.
+    private static List<TargetPlacement> Site(List<GroundCandidate> cluster, int flak, int flakValue, Draws draw)
+    {
+        var targets = cluster
+            .Select(c => new TargetPlacement(TargetPrefabs[draw.Range(0, TargetPrefabs.Length - 1)], c.X, c.Z, 0))
+            .ToList();
+        for (int i = 0; i < flak; i++)
+        {
+            var t = cluster[i % cluster.Count];
+            float side = (float)(draw.Unit() * Math.Tau);
+            targets.Add(new TargetPlacement(FlakPrefab, t.X + (200f * MathF.Sin(side)), t.Z + (200f * MathF.Cos(side)), flakValue));
+        }
+
+        return targets;
     }
 
     // The flight starts StartDistance out on a drawn bearing, nosed at the centre.

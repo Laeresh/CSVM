@@ -336,7 +336,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 16. ☑ Base defence for a client
 17. ☑ Weather, night and the hidden ambush in flight
 18. ☑ Bonus objectives in flight
-19. ☐ Ground defence for a client
+19. ☑ Ground defence for a client
 
 ### Wave C, the pages
 
@@ -1650,7 +1650,82 @@ hidden bonus paid and named at the debrief.
 instead of destroy" contradicts a primary that asks for the kill; the template must word the
 primary so a capture meets it.
 
-## B19 ☐ Ground defence for a client
+## B19 ☑ Ground defence for a client
+
+**Landed.** A client's ground site, a strike's cluster on the player's team, against the client
+defence's two raider waves on their stock fit.
+- `JobType` appends `GroundDefence`; `CanFly` offers it where a strike flies (C1, C2, C3, C4, C5), so
+  the thin worlds' draws are unchanged. B16's reservoir draw gives it the slot on draw 11 at 1 in 9 on
+  C3, so a seed changes job only into it. One pinned seed changed: the near client defence's 29 now
+  draws a ground defence; the client defence moved to 662 (threat 3 on C3, near the mooring, three
+  raiders then one, as 29 was). Patrol 14136, 10 and 46 (still the first patrol with an ambush),
+  strike 70, bounty 3, duel 129 (its hit-rate bonus unchanged), client defence 38, assault 32, raid
+  47 and escort 9 keep their jobs. The seed-1 coverage board's offer 3 still seats a wingman
+  (`OriginalCoverageTests` pass unchanged), and no `MissionGeneratorTests` pin moved. Over 1,000
+  board days on C3 every one of the nine jobs draws within 9 % to 16 % of the offers.
+- `MissionGenerator`: the strike's cluster draw is the shared `Cluster` (anchor, then its nearest
+  land candidates, `MinStrikeTargets` to `MaxStrikeTargets`) and its placements the shared `Site`;
+  the strike's draws are unchanged. A ground defence draws its cluster inside `GroundDefenceRadius`,
+  places the dumps and the flak `FlakShare` of the budget buys (each at value 0: the client's, so
+  the raid spends nothing on it), then buys `Raid`'s two waves on the cluster's centre
+  (`HalfFirstWaveDown`, both waves primary). `MissionSpec` gains no field: the job says the targets
+  are the client's.
+- `CareerDirector`: `PlaceCopy` takes the team (`SiteTeam`: the player's on a ground defence, the
+  enemy's on a strike) for the dumps' pools and the flak's adopted guns. `Begin` wraps the round
+  pool's `WorldDamageGate` (`GateSiteFire`): the player's team's rounds damage no pool under a placed
+  copy, the raiders' pass, the hulls' gate after it unchanged. Raiders fly `Fit` null (HE `wep_06`
+  and guns), `PrimaryTargetName` null, `AiGunner.StructuresWithAircraft` set and one
+  `rating_biases` entry, `career_target_*` at `GroundDefenceSiteBias`, matched through the owner tree
+  (each placed copy's holder is `career_target_<n>`). `Step` posts "THE SITE LOSES A BUILDING, N OF M
+  STANDING" per dump down and ends the sortie lost (`hullLost`, "THE SITE IS LOST") when `SiteLost`
+  holds, before the reserve's check; `ReserveDue`'s first-target input is false on a ground defence
+  and no `DestroyTargets` objective is set. Both waves down win it. The objective sites read "Defend"
+  to the player's team.
+- The opt-out: `AiGunner.StructuresWithAircraft` (off by default) removes that one gunner from
+  `AiTargetRanking.AircraftFirst` in `GunnerAcquisition`'s sweep (`SelectBest`'s flag) and in the
+  hold's withdrawal. Only `CareerDirector.SpawnEnemy` sets it, and only on a ground defence, so no
+  campaign, Instant Action, multiplayer or other career AI changes.
+- `ContractModifiers.AmbushSuits` refuses it. `CareerTunes.FeeFactor` gives it
+  `ClientDefenceFeeFactor`. `CareerBriefing` heads it "Ground defence", its first line "raiders are
+  coming for the client's site. Lose more than half its buildings and the fee is lost.", the site as
+  "The client's site: N supply dumps, with M flak batteries of its own."
+- Tests: `CareerGroundDefenceTests` (`CanFly` per world, the fee, the pinned seeds, the generator's
+  site inside the radius with two waves and free flak over 50 seeds, the loss rule, the opt-out's
+  effect on `SelectBest` with the site bias, the ambush and bonus refusals, the briefing, each
+  world's site, the suite's seed). The gate's new `career-ground-defence` (windowed for its
+  photograph, about 8 s) flies seed 51 on C3 twice: the site's three dumps and four flak on the
+  player's team, the captain's `wep_06` and gun refused on every site pool and a raider's passing,
+  every raider on its stock fit with the opt-out and no wingman with it, a raider 900 m off the site
+  holding a dump within 5 live seconds with the captain held 1,300 m from it (inside its 2,000 m attack
+  range, where the preference would drop every structure), half the first wave releasing the second
+  and every raider down winning it; the second flight loses one dump with the reserve held and the
+  sortie flying on, and the second dump lost loses it unpaid.
+
+Calls made while the user was away, **provisional, user to confirm** (numbers in `CareerTunes`):
+1. `GroundDefenceRadius` 800 m (the strike's 2,500 m), the dump count the strike's two to five.
+2. The site's flak is what a strike's budget share would buy at the threat (four at threat 3,
+   capped at `MaxFlakBatteries`), the client's own, costing the raid nothing; none on C2 and C5.
+3. Lost when more than half the dumps fall (`GroundDefenceLossShare` 0.5, strict: 2 of 2, 2 of 3, 3 of
+   4, 3 of 5), flak not counted; won with both waves down; the captain down with no relaunch loses it
+   as on any job.
+4. `GroundDefenceSiteBias` 0.75 (562 m of rank), above the plan's 0.5: the player's weight is worth
+   360 m, so 0.5 left a dump only 15 m ahead of the captain at an equal distance. A bias of 1 or more
+   would always pick a dump in reach and never the gang.
+5. Fee: the band times `ClientDefenceFeeFactor` 1.3. Odds: the same weight as every other job.
+6. No ambush (a raid whose second wave surprises). Bonuses: finish under a time and a weapon kill
+   suit it; no transport lost does not, since its words name a transport and a "no building lost"
+   kind would be a new `BonusKind` the board, HUD and debrief all name; capture instead of destroy
+   and the hit rate do not.
+7. The raiders' ordnance is their stock fit (decision 17); a dump of `unit31` (60 hp) falls to one
+   `wep_06` hit.
+
+The per-world engine build was left out of the release tier's `career-worlds`: a ground defence
+places its site through the strike's own `PlaceCopy` and placer, which that suite already builds on
+every world, and `EachWorld_PlacesItsSiteInsideTheRadius` covers each world's generation.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Defend a client's ground site (a depot or airfield cluster) against raider waves that
 bomb and strafe it; won when every raider is down, lost when most of the site's targets fall.

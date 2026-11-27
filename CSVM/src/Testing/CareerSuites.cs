@@ -37,7 +37,7 @@ internal static class CareerSuites
     private const ulong DuelSeed = 129;
 
     // Threat 3 client defences on Hawaii, three raiders then one, near the mooring and far from it (B16).
-    private const ulong ClientSeed = 29;
+    private const ulong ClientSeed = 662;
     private const ulong FarClientSeed = 38;
 
     // A threat 3 zeppelin assault on Hawaii near the mooring, two escorts and one reserve (B12).
@@ -48,6 +48,9 @@ internal static class CareerSuites
 
     // A threat 3 escort on Hawaii far from the mooring (B14): cargozep1 from M01, two raiders then two.
     private const ulong EscortSeed = 9;
+
+    // A threat 3 ground defence on Hawaii far from the mooring (B19): three buildings, four flak, three raiders then one.
+    private const ulong GroundSeed = 51;
 
     // A threat 4 C3 patrol whose first wave starts beyond the mooring's radius; the patrol seed lies within it.
     private const ulong FarSeed = 10;
@@ -310,7 +313,7 @@ internal static class CareerSuites
     }
 
     [Suite("career-client-defence",
-        "a --career-seed= client defence on C3 (B16), near the mooring (seed 29) and far from it (seed 38): the client's cargozep1 stands "
+        "a --career-seed= client defence on C3 (B16), near the mooring (seed 662) and far from it (seed 38): the client's cargozep1 stands "
         + "on the player's team at its M01 record's position and holds there, beside the gang's Pandora near the mooring and alone far from "
         + "it; the captain's rounds are refused on its pools and a raider's torpedo passes; every raider carries a gas bag round and ranks "
         + "its own targets. Near, the second wave holds until half the first is down and every raider down wins it; far, the client's hull "
@@ -380,6 +383,21 @@ internal static class CareerSuites
         FlySortie(ctx, EscortSeed, EscortToTheTime);
         FlySortie(ctx, EscortSeed, EscortPastEveryRaider);
         FlySortie(ctx, EscortSeed, LoseTheClient);
+    }
+
+    [Suite("career-ground-defence",
+        "a --career-seed= ground defence on C3 (B19, seed 51, far from the mooring): the client's site, three supply dumps and four flak "
+        + "batteries, stands on the player's team, every dump in the AI's structure list and every flak gun awake on that team; the "
+        + "captain's rounds are refused on every pool of the site and a raider's pass. Every raider flies its stock fit with no gas bag "
+        + "round, ranks its own targets and opts out of the aircraft-first preference, which no wingman does; a raider within reach of "
+        + "the site holds one of its dumps within 5 live seconds while the captain is held 400 m beyond it. The second wave holds until "
+        + "half the first is down and every raider down wins it; a second flight loses one dump with the sortie flying on and the reserve "
+        + "held, and the second lost loses it unpaid. The site is photographed for the user")]
+    internal static void CareerGroundDefence(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, GroundSeed, DefendTheSite);
+        FlySortie(ctx, GroundSeed, LoseTheSite);
     }
 
     [Suite("career-worlds",
@@ -2107,6 +2125,154 @@ internal static class CareerSuites
         else
         {
             ctx.Note($"the client shot: no image, the process draws nothing");
+        }
+    }
+
+    // B19's site: the strike's copies on the player's team, the gang's rounds refused on every pool of them.
+    // Every raider flies its stock fit and ranks its own targets with the opt-out. Answers the site's dumps.
+    private static List<CareerTarget> CheckSite(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var mission = career.Mission;
+        var dumps = career.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
+        var flak = career.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab).ToList();
+        int first = mission.Enemies.Count(e => e.Wave == EnemyWave.Initial);
+        ctx.Check(career.GroundDefence && mission.Zeppelin == null && mission.ReserveTrigger == ReserveTrigger.HalfFirstWaveDown && first > 0 && mission.Enemies.Count > first,
+            $"seed {GroundSeed} is a far {mission.Job} at threat {mission.Threat}: {first} raiders in the first wave, {mission.Enemies.Count - first} in the second, released by {mission.ReserveTrigger}");
+        if (session.WorldRuntime is not { } world || dumps.Count == 0)
+        {
+            ctx.Check(false, $"the site stands ({dumps.Count} dumps placed)");
+            return new List<CareerTarget>();
+        }
+
+        var listed = new AimCandidateSet();
+        listed.AddMissionStructures(world.Destructibles);
+        ctx.Check(career.Targets.Count == mission.Targets.Count && dumps.All(t => t.Pool?.Team == AimAssist.PlayerTeam && listed.Structures.Any(s => s.Source == t.Pool))
+                && flak.Count > 0 && flak.All(f => f.Guns.Count > 0 && f.Guns.All(g => g.Activated && g.Team == AimAssist.PlayerTeam)),
+            $"the site's {dumps.Count} dumps stand on the player's team {AimAssist.PlayerTeam} in the AI's structure list, its {flak.Count} flak copies' guns awake on that team ({career.Targets.Count} of {mission.Targets.Count} placed)");
+
+        var weapons = WeaponDefs.Load(ctx.Zrdr, null);
+        var rocket = weapons.Get(SpareRocket);
+        var gun = weapons.All.FirstOrDefault(w => w.IsGun && w.HealthDamage is > 0f);
+        var pools = world.Destructibles.All.Where(i => career.Targets.Any(t => t.Copy == i.Anchor || t.Copy.IsAncestorOf(i.Anchor))).ToList();
+        if (session.Projectiles?.WorldDamageGate is { } gate && rocket != null && gun != null && pools.Count > 0)
+        {
+            ctx.Check(pools.All(p => !gate(p.DamageNode, rocket, captain.Team) && !gate(p.DamageNode, gun, captain.Team))
+                    && pools.All(p => gate(p.DamageNode, rocket, InstantActionRuntime.EnemyTeam) && gate(p.DamageNode, gun, InstantActionRuntime.EnemyTeam)),
+                $"the captain's team {captain.Team} {rocket.Id} and {gun.Id} are refused on all {pools.Count} of the site's pools, a raider's pass");
+        }
+        else
+        {
+            ctx.Check(false, $"the friendly-fire check finds the round pool's gate, {SpareRocket}, a gun and the site's pools ({pools.Count})");
+        }
+
+        var raiders = career.Enemies.Select(e => e.Aircraft).ToList();
+        ctx.Check(raiders.All(r => r.Pilot?.Gunner is { PrimaryTargetName: null, StructuresWithAircraft: true, RatingBiases.Count: > 0 }
+                    && r.Loadout?.Hardpoints.Any(h => h.Weapon.DamagesZeppelin) == false)
+                && career.Gang.Skip(1).All(g => g.Aircraft.Pilot?.Gunner?.StructuresWithAircraft == false),
+            $"every raider flies its stock fit, ranks its own targets and opts out of the aircraft-first preference, no wingman does ({string.Join(", ", raiders.Select(r => $"{r.Name}: {string.Join("/", r.Loadout?.Hardpoints.Select(h => $"{h.Weapon.Id}x{h.Ammo}") ?? Array.Empty<string>())}"))})");
+        return dumps;
+    }
+
+    // B19: a raider in reach takes a dump with the captain held near the site. The second wave waits for
+    // half the first, and every raider down wins it.
+    private static void DefendTheSite(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var dumps = CheckSite(ctx, session, career, captain);
+        if (dumps.Count == 0)
+        {
+            return;
+        }
+
+        // The captain inside the raider's 2,000 m attack range: under the preference it would drop every structure.
+        var site = dumps[0].Pool!.Centre;
+        var raider = career.Enemies.First(e => e.Flight.Wave == EnemyWave.Initial).Aircraft;
+        var from = site + new Vector3(900f, 250f, 0f);
+        raider.WarpTo(from, MissionGenerator.HeadingTo(from, site), 50f);
+        captain.Held = true;
+        captain.PlaceHeld(site + new Vector3(-400f, 150f, 0f), site);
+        float flown = 0f;
+        for (; flown < 5f && raider.InPlay && !dumps.Any(d => ReferenceEquals(d.Pool, raider.Pilot?.Gunner?.Target)); flown += GameClock.FixedDt)
+        {
+            StepLive(session);
+        }
+
+        ctx.Check(dumps.Any(d => ReferenceEquals(d.Pool, raider.Pilot?.Gunner?.Target)),
+            $"the raider holds {TargetPool.TargetLabel(raider.Pilot?.Gunner?.Target)} after {flown:0.0} s with the captain {raider.WorldPosition.DistanceTo(captain.WorldPosition):0} m off and the site {raider.WorldPosition.DistanceTo(site):0} m");
+        PhotographSite(ctx, session, career, site);
+
+        void Down(FlightController plane)
+        {
+            plane.WarpTo(site + (Vector3.Up * 120f), 0f, 40f);
+            plane.DebugForceCrash(captain.PlayerIndex);
+        }
+
+        var wave = career.Enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).Select(e => e.Aircraft).ToList();
+        int half = (wave.Count + 1) / 2;
+        int Downed() => wave.Count(a => !a.InPlay);
+        foreach (var plane in wave.Where(a => a.InPlay).Take(Math.Max(0, half - 1 - Downed())).ToList())
+        {
+            Down(plane);
+        }
+
+        career.Step(GameClock.FixedDt);
+        ctx.Check(Downed() >= half || !career.ReserveReleased, $"the second wave holds with {Downed()} of {wave.Count} down");
+        foreach (var plane in wave.Where(a => a.InPlay).Take(Math.Max(0, half - Downed())).ToList())
+        {
+            Down(plane);
+        }
+
+        career.Step(GameClock.FixedDt);
+        ctx.Check(career.ReserveReleased, $"half the first wave down ({Downed()} of {wave.Count}) releases the second");
+        foreach (var plane in career.Enemies.Select(e => e.Aircraft).Where(a => a.InPlay && !a.Inert).ToList())
+        {
+            Down(plane);
+        }
+
+        career.Step(GameClock.FixedDt);
+        ctx.Check(career.Ending is { PrimaryMet: true, CaptainDown: false } ending && ending.Met.Count == 2 && HudLines(captain).Contains("MISSION COMPLETED", StringComparison.Ordinal),
+            $"every raider down wins the ground defence ({career.Ending}): {HudLines(captain)}");
+    }
+
+    // B19: one dump down flies on and releases nothing; the loss share passed loses it unpaid.
+    private static void LoseTheSite(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var dumps = CheckSite(ctx, session, career, captain);
+        if (dumps.Count == 0 || session.WorldRuntime is not { } world)
+        {
+            return;
+        }
+
+        int lostAt = Enumerable.Range(1, dumps.Count).First(n => CareerDirector.SiteLost(dumps.Count, n, CareerTunes.Default));
+        foreach (var dump in dumps.Take(lostAt - 1))
+        {
+            Destroy(world, dump);
+        }
+
+        career.Step(GameClock.FixedDt);
+        ctx.Check(career.Ending == null && !career.ReserveReleased && HudLines(captain).Contains("THE SITE LOSES A BUILDING", StringComparison.Ordinal),
+            $"{lostAt - 1} of {dumps.Count} dumps down fly on with the reserve held ({career.Ending}): {HudLines(captain)}");
+        Destroy(world, dumps[lostAt - 1]);
+        career.Step(GameClock.FixedDt);
+        ctx.Check(career.Ending is { PrimaryMet: false, CaptainDown: false, Quit: false } && HudLines(captain).Contains("THE SITE IS LOST", StringComparison.Ordinal),
+            $"{lostAt} of {dumps.Count} dumps down lose the ground defence unpaid ({career.Ending}): {HudLines(captain)}");
+    }
+
+    private static void PhotographSite(TestContext ctx, GameSession session, CareerDirector career, Vector3 site)
+    {
+        var raider = career.Enemies.First(e => e.Flight.Wave == EnemyWave.Initial).Aircraft;
+        raider.WarpTo(site + new Vector3(90f, 45f, 40f), MissionGenerator.HeadingTo(site + new Vector3(90f, 45f, 40f), site), 40f);
+        var eye = Transform3D.Identity.Translated(site + new Vector3(260f, 110f, 210f)).LookingAt(site + new Vector3(40f, 15f, 0f), Vector3.Up);
+        string dir = System.IO.Path.Combine(ctx.ScratchDir, "career-ground-defence");
+        System.IO.Directory.CreateDirectory(dir);
+        if (Photograph(ctx, session, eye, 55f) is { } shot)
+        {
+            string png = System.IO.Path.Combine(dir, "site.png");
+            shot.SavePng(png);
+            ctx.Note($"the client's site, {career.Targets.Count} copies, and a raider on it: {png}");
+        }
+        else
+        {
+            ctx.Note($"the site shot: no image, the process draws nothing");
         }
     }
 

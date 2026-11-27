@@ -51,6 +51,7 @@
     "career-client-defence": "photographs the client's hull and a raider for the user, which headless renders nothing of, so it writes no image there and every client defence check passes",
     "career-cargo-raid": "photographs the raid's transport and an escort for the user, which headless renders nothing of, so it writes no image there and every raid check passes",
     "career-escort": "photographs the escorted hull and a raider for the user, which headless renders nothing of, so it writes no image there and every escort check passes",
+    "career-ground-defence": "photographs the client's site and a raider for the user, which headless renders nothing of, so it writes no image there and every ground defence check passes",
     "career-zeppelin-assault": "photographs the assault's target and a gang plane for the user, which headless renders nothing of, so it writes no image there and every assault check passes",
     "course-visuals": "photographs the course gates in a C1 flight for the look's montage, which headless renders nothing of, so the photographed ring's pose check drops out and the rest pass; it also makes the course shader text no other suite makes",
     "build-stamp-icons": "lays the logs icon out against the window, which headless sizes at 64 px, so it asserts a layout no player sees",

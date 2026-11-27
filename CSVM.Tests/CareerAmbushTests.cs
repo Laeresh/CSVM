@@ -21,7 +21,7 @@ public class CareerAmbushTests
 
     // The gate suites' --career-seed= sorties and the contract seeds they fly the menu's way (strike 70,
     // weather patrol 3). None rolls an ambush.
-    private static readonly ulong[] SuiteSeeds = { 70, 14136, 3, 9, 29, 38, 32, 10, 129, 47 };
+    private static readonly ulong[] SuiteSeeds = { 70, 14136, 3, 9, 662, 38, 32, 10, 129, 47, 51 };
     private static readonly ulong[] SuiteContractSeeds = { 70, 3 };
 
     [Theory]
@@ -73,7 +73,7 @@ public class CareerAmbushTests
     [Fact]
     public void ADuelAndADefence_NeverRollAnAmbush_AndOtherJobsAtTheTunesChance()
     {
-        foreach (var job in new[] { JobType.Duel, JobType.Defence, JobType.ClientDefence, JobType.Escort })
+        foreach (var job in new[] { JobType.Duel, JobType.Defence, JobType.ClientDefence, JobType.Escort, JobType.GroundDefence })
         {
             Assert.False(ContractModifiers.AmbushSuits(job));
             Assert.All(Enumerable.Range(1, 2000), s => Assert.False(Roll(Contract(job, 3, (ulong)s)).Ambush));

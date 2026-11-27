@@ -196,8 +196,8 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
     }
 
     /// <summary>Whether <paramref name="job"/> can carry an ambush (B17). A duel is an honour challenge,
-    /// and a base defence, a client defence and an escort are already raids whose second wave surprises.</summary>
-    public static bool AmbushSuits(JobType job) => job is not (JobType.Duel or JobType.Defence or JobType.ClientDefence or JobType.Escort);
+    /// and a base, client or ground defence and an escort are already raids whose second wave surprises.</summary>
+    public static bool AmbushSuits(JobType job) => job is not (JobType.Duel or JobType.Defence or JobType.ClientDefence or JobType.Escort or JobType.GroundDefence);
 
     /// <summary>Whether the board shows the ambush when it may reveal <paramref name="shown"/> items.</summary>
     public bool AmbushShown(int shown) => Ambush && shown > 0;

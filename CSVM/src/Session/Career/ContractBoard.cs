@@ -35,6 +35,11 @@ public enum JobType
     /// <summary>Keep a client's zeppelin, <see cref="SiteCatalogue.Client"/>, alive on its record's route
     /// against two raider waves for <see cref="CareerTunes.EscortSeconds"/> (phase 4 B14). The contract is lost with its hull.</summary>
     Escort,
+
+    /// <summary>Defend a client's ground site, placed as a strike's cluster on the player's team, against
+    /// two raider waves (phase 4 B19). Lost when more than <see cref="CareerTunes.GroundDefenceLossShare"/> of
+    /// its buildings fall, won when both waves are down.</summary>
+    GroundDefence,
 }
 
 /// <summary>Who offers a contract. A kind only: named employers arrive with standing.</summary>

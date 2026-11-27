@@ -50,7 +50,7 @@ public class CareerZeppelinAssaultTests
     [InlineData(70UL, JobType.Strike)]
     [InlineData(3UL, JobType.Bounty)]
     [InlineData(129UL, JobType.Duel)]
-    [InlineData(29UL, JobType.ClientDefence)]
+    [InlineData(662UL, JobType.ClientDefence)]
     [InlineData(38UL, JobType.ClientDefence)]
     [InlineData(AssaultSeed, JobType.ZeppelinAssault)]
     public void TheSuitesSeeds_DrawTheirJobs(ulong seed, JobType job)

@@ -497,6 +497,7 @@ offer expires.
 | **Rescue** | Reach a downed pilot or a captive, hold the area while the pickup lands | pickups, landing approaches, wave generators |
 | **Base defence** | Defend the gang's own zeppelin against two raider waves after an ambush on a trip (no fee) | the career's two waves, the second at half the first down; raiders on torpedoes |
 | **Client defence** | Defend a client's zeppelin, held at its record's position on the player's team, against two raider waves, the second once half the first is down, raiders on torpedoes. The client's hull is the world's friendly or cargo record (C3 `cargozep1`, C4 `cargozep2`, C5 `workersvoyagezep`), else Instant Action's `multiplayer1zep`, whose own broadside fires on the raiders. Won with every raider down, paying the fee band times 1.3; lost unpaid when the client's hull falls, at half its gas bags down rounded up (3 of 5, 5 of 9 on C5) whatever its record's own threshold, or the captain is down with no relaunch. The gang's cash and gas cells are untouched | phase 3's base defence with the client's hull in place of the gang's |
+| **Ground defence** | Defend a client's ground site against two raider waves on their stock fit (HE rockets and guns), the second once half the first is down. The site is a strike's cluster drawn within 800 m: two to five supply dumps on the player's team, with the flak a strike would buy at that threat (C1, C3 and C4 ship a gun) as the client's own, free to the raid. The gang's rounds never damage the site. The raiders rank their own targets with the site's buildings favoured and stay on them while the gang is in reach. Won with every raider down; lost unpaid when more than half its dumps fall (2 of 2, 2 of 3, 3 of 4, 3 of 5), or the captain is down with no relaunch. Offered where a strike is (C1, C2, C3, C4, C5), never with an ambush. Pays the fee band times 1.3 | the strike's cluster and placer on the player's team, the client defence's raid |
 | **Air race wager** | Bet money on a race through a course against rival pilots | stunt race bots and the course runner |
 | **Duel** | An honour challenge: the captain alone against the contract's rolled ace, 2 km apart head-on, guns only (the wingmen stay aboard and the captain's rockets on their racks); no relaunch, and losing pays nothing. Pays the fee band times 1.2 | Instant Action's `dogfight_ace` as the precedent, the career's enemy spawn as the single bot |
 
@@ -524,7 +525,8 @@ A duel's bonus is a gun hit rate above 70 % in place of the weapon kill. Each pa
 base fee and only on a met primary: finish under a time reads the sortie's clock at the win, a
 weapon kill needs the captain's own kill with guns or rockets, capture instead of destroy a
 boarded zeppelin on an assault, and no transport lost a client's or an escorted hull that loses no
-gas bag. An escort rolls no finish time, since its primary is one. A
+gas bag. An escort rolls no finish time, since its primary is one. A ground defence rolls neither no
+transport lost nor capture instead of destroy. A
 revealed bonus shows on the HUD as "BONUS: ..." from the start and again when met; a hidden one is
 still tracked and paid, and the debrief names every bonus, met or missed, marking the hidden ones.
 A contract flown in a rolled weather adds that weather's share to the fee it pays.
@@ -559,7 +561,7 @@ Action from an `InstantActionDef`. The generator works in five steps.
    rolled: a world keeps its own day or night (C1B and C5 are night). An ambush is one skull's worth
    of planes on top of the budget, waiting above where the flight started; it comes in once half the
    first wave is down ("AMBUSH!"), and the sortie is not over until it is down. A revealed one is
-   called on the radio at the start. A duel and a base or client defence never carry one.
+   called on the radio at the start. A duel, an escort and a base, client or ground defence never carry one.
 5. **Write the objectives.** The template's objectives become entries the existing objective and
    HUD message systems already show: primary (must be done for payment), secondary (paid extra),
    and the hidden bonus objectives.

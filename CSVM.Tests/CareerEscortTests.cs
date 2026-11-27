@@ -49,7 +49,7 @@ public class CareerEscortTests
     [InlineData(70UL, JobType.Strike)]
     [InlineData(3UL, JobType.Bounty)]
     [InlineData(129UL, JobType.Duel)]
-    [InlineData(29UL, JobType.ClientDefence)]
+    [InlineData(662UL, JobType.ClientDefence)]
     [InlineData(38UL, JobType.ClientDefence)]
     [InlineData(32UL, JobType.ZeppelinAssault)]
     [InlineData(47UL, JobType.CargoRaid)]

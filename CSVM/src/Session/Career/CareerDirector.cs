@@ -96,6 +96,11 @@ public sealed class CareerDirector
     // The node the launched plane rides, a child of the hull posed by the two scripts.
     private const string LaunchCarriage = "career_trapeze";
 
+    // Each placed target's holder is this plus its index. A pool's owner tree carries the holder's name,
+    // so a ground defence raider's rating_biases pattern reaches the site's buildings through it (B19).
+    private const string TargetHolder = "career_target_";
+    private const string SiteBiasPattern = TargetHolder + "*";
+
     // The engine a spawn with no build flies, the stock id CareerState.Starter gives a new plane.
     private const int StockEngine = 1;
 
@@ -274,6 +279,10 @@ public sealed class CareerDirector
     /// <summary>Whether this sortie is a duel: guns only on both planes and no relaunch.</summary>
     public bool Duel => Contract.Job == JobType.Duel;
 
+    /// <summary>Whether this sortie defends a client's ground site on the player's team: raiders on their stock
+    /// fit go for its buildings, lost when <see cref="SiteLost"/> holds (B19).</summary>
+    public bool GroundDefence => Contract.Job == JobType.GroundDefence;
+
     /// <summary>Whether the fly-out after the ending has run: the cue to leave for the menu. A quit
     /// leaves at once.</summary>
     public bool FlownOut => Ending != null && _flyOut <= 0f;
@@ -334,6 +343,9 @@ public sealed class CareerDirector
     // The jobs that build a client's hull and are lost with it.
     private bool Guarding => ClientDefence || Escort;
 
+    // The team the placed targets stand on: a ground defence's site is the client's, a strike's the enemy's.
+    private int SiteTeam => GroundDefence ? AimAssist.PlayerTeam : InstantActionRuntime.EnemyTeam;
+
     /// <summary>The world <paramref name="contract"/> flies, its port's: the one source of a
     /// sortie's chapter.</summary>
     public static string ChapterOf(Contract contract) => contract.Chapter;
@@ -349,12 +361,12 @@ public sealed class CareerDirector
     public static string? ModelFor(string chapter, string prefab) =>
         PrefabModels.TryGetValue(chapter, out var models) && models.TryGetValue(prefab, out string? model) ? model : null;
 
-    /// <summary>Whether a board on <paramref name="chapter"/> offers <paramref name="job"/>: a strike needs a
-    /// model for every target prefab, and a base defence is never offered. Every other job flies on
-    /// every world, whose <c>IA1</c> authors <c>multiplayer1zep</c>. Engine-free.</summary>
+    /// <summary>Whether a board on <paramref name="chapter"/> offers <paramref name="job"/>. A strike and a ground
+    /// defence need a model for every target prefab. A base defence is never offered. Every other job flies
+    /// on every world, whose <c>IA1</c> authors <c>multiplayer1zep</c>. Engine-free.</summary>
     public static bool CanFly(string chapter, JobType job) => job switch
     {
-        JobType.Strike => MissionGenerator.TargetPrefabs.All(p => ModelFor(chapter, p) != null),
+        JobType.Strike or JobType.GroundDefence => MissionGenerator.TargetPrefabs.All(p => ModelFor(chapter, p) != null),
         JobType.Defence => false,
         _ => true,
     };
@@ -619,6 +631,11 @@ public sealed class CareerDirector
     /// half its bags, rounded up, are down, on every world, whatever its record's <c>num_healthy_required</c>.</summary>
     public static int ClientRequired(int bags) => Math.Min(bags, bags - ((bags + 1) / 2) + 1);
 
+    /// <summary>Whether a ground defence is lost: more than <see cref="CareerTunes.GroundDefenceLossShare"/> of its
+    /// <paramref name="buildings"/> are <paramref name="down"/>, flak not counted (B19). A site with none standing is never lost.</summary>
+    public static bool SiteLost(int buildings, int down, CareerTunes tunes) =>
+        buildings > 0 && down > buildings * tunes.GroundDefenceLossShare;
+
     /// <summary>The player left through the pause menu: the sortie ends paying for the objectives met
     /// so far. Without the primary it is a failure. The damage taken and the stock fired count.
     /// On the way home it leaves at once, the planes ferried. Nothing otherwise once it has ended.</summary>
@@ -802,7 +819,7 @@ public sealed class CareerDirector
         var clutter = parent.GetNodeOrNull<Node3D>("clutter");
         foreach (var placed in placement.Placed)
         {
-            if (PlaceCopy(placed, world, parent, scene, gamez, guns) is { } target)
+            if (PlaceCopy(placed, SiteTeam, world, parent, scene, gamez, guns) is { } target)
             {
                 _targets.Add(target);
                 // Plants growing through a placed building read as a mistake. The crater cull clears them.
@@ -837,7 +854,7 @@ public sealed class CareerDirector
         return new ObjectiveSites(messages, MissionTargets.Objectives(dumps.Keys), key => dumps.TryGetValue(key, out var t) ? t.Copy : null)
         {
             Sides = key => dumps.TryGetValue(key, out var t)
-                ? new SiteSide(InstantActionRuntime.EnemyTeam, "Supply Dump", "", "Destroy", Shown: !t.Destroyed)
+                ? new SiteSide(SiteTeam, "Supply Dump", "Defend", "Destroy", Shown: !t.Destroyed)
                 : null,
         };
     }
@@ -852,6 +869,11 @@ public sealed class CareerDirector
     {
         _projectiles = projectiles;
         _world = world;
+        if (GroundDefence && projectiles != null && world != null)
+        {
+            GateSiteFire(projectiles, world);
+        }
+
         if (_rigs.Count > 0 && _rigs[0].Controller is { } shooter)
         {
             projectiles?.ScoredShooters.Add(shooter.PlayerIndex);
@@ -987,7 +1009,16 @@ public sealed class CareerDirector
         if (down > _dumpsDown)
         {
             _dumpsDown = down;
-            Post(down < dumps.Count ? $"TARGET DESTROYED, {dumps.Count - down} OF {dumps.Count} LEFT" : "LAST TARGET DESTROYED");
+            Post(GroundDefence ? $"THE SITE LOSES A BUILDING, {dumps.Count - down} OF {dumps.Count} STANDING"
+                : down < dumps.Count ? $"TARGET DESTROYED, {dumps.Count - down} OF {dumps.Count} LEFT" : "LAST TARGET DESTROYED");
+        }
+
+        // B19: the site is lost past the loss share, checked beside the client hull's loss.
+        if (GroundDefence && SiteLost(dumps.Count, down, CareerTunes.Default))
+        {
+            Log.Info("core", $"career: the site loses {down} of {dumps.Count} buildings after {_elapsed:0.0} s, the ground defence is lost");
+            Finish(captainDown: false, hullLost: true);
+            return;
         }
 
         if (!ReserveReleased && ReserveDue())
@@ -1208,7 +1239,13 @@ public sealed class CareerDirector
         if (pilot.Gunner != null)
         {
             // A raider ranks its own targets, so its torpedoes can find the hull's gas bags.
-            pilot.Gunner.PrimaryTargetName = Raid ? null : "player";
+            pilot.Gunner.PrimaryTargetName = Raid || GroundDefence ? null : "player";
+            if (GroundDefence)
+            {
+                // B19: the site's buildings stay ranked with the gang in reach, and the bias pulls the pick to them.
+                pilot.Gunner.StructuresWithAircraft = true;
+                pilot.Gunner.RatingBiases = new[] { new AiRatingBias(SiteBiasPattern, CareerTunes.Default.GroundDefenceSiteBias, null) };
+            }
         }
 
         InstantActionRuntime.ApplyActorVolumes(pilot.Machine);
@@ -1279,7 +1316,7 @@ public sealed class CareerDirector
 
     // One target as a copy of its world model, in a holder of its own. Copies keep the model's name,
     // which the animation index reads, and never clash as siblings.
-    private CareerTarget? PlaceCopy(PlacedTarget placed, AnimRuntime world, Node3D parent, SceneBuilder scene, GameZ gamez, TurretEmplacementRuntime? guns)
+    private CareerTarget? PlaceCopy(PlacedTarget placed, int team, AnimRuntime world, Node3D parent, SceneBuilder scene, GameZ gamez, TurretEmplacementRuntime? guns)
     {
         if (ModelFor(_session.Chapter, placed.Prefab) is not { } modelName
             || gamez.FindByName(modelName) is not { } model
@@ -1291,7 +1328,7 @@ public sealed class CareerDirector
 
         var holder = new Node3D
         {
-            Name = $"career_target_{_targets.Count}",
+            Name = $"{TargetHolder}{_targets.Count}",
             Position = placed.Position,
             Rotation = new Vector3(0f, Mathf.DegToRad(placed.YawDeg), 0f),
         };
@@ -1304,16 +1341,16 @@ public sealed class CareerDirector
         {
             // A team puts the dump on the AI's structure list, as a mission structure's node team does.
             // The flak's adopted gun is already a turret candidate, so its pool stays unowned.
-            pool.Team = InstantActionRuntime.EnemyTeam;
+            pool.Team = team;
         }
 
         IReadOnlyList<TurretController> adopted = guns?.Adopt(copy) ?? Array.Empty<TurretController>();
         string armed = "";
         if (adopted.Count > 0)
         {
-            guns!.SetTeamUnder(copy, InstantActionRuntime.EnemyTeam);
+            guns!.SetTeamUnder(copy, team);
             int woke = guns.SetActivatedUnder(copy, true);
-            armed = $", {adopted.Count} gun(s) adopted, {woke} woken on team {InstantActionRuntime.EnemyTeam}";
+            armed = $", {adopted.Count} gun(s) adopted, {woke} woken on team {team}";
         }
 
         Log.Info("core", $"career: {placed.Prefab} as a copy of '{modelName}' at ({placed.Position.X:0},{placed.Position.Y:0},{placed.Position.Z:0}) yaw {placed.YawDeg:0}, {pool?.MaxHealth ?? 0f:0} HP{armed}");
@@ -1324,8 +1361,9 @@ public sealed class CareerDirector
     {
         var first = _enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).ToList();
         int down = first.Count(e => _down.Contains(e.Aircraft));
+        // A ground defence's site is the client's: a building of it down is no strike target's.
         return ReserveDue(Mission, _elapsed, first.Count > 0 && down == first.Count,
-            _targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab && t.Destroyed), first.Count > 0 && down * 2 >= first.Count);
+            !GroundDefence && _targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab && t.Destroyed), first.Count > 0 && down * 2 >= first.Count);
     }
 
     // The reserve was built inert at its spec position; activation brings it in from there, the
@@ -1438,7 +1476,7 @@ public sealed class CareerDirector
                 : Boarding.ZeppelinCargo(Contract.Seed, CareerTunes.Default),
         };
         Ending = new SortieEnding(primary, met, captainDown, quit, _elapsed, result);
-        Log.Info("core", $"career: sortie over after {_elapsed:0.0} s, primary {(primary ? "met" : "NOT met")}, {result.SecondariesMet} secondaries met{(captainDown ? ", the captain is down" : "")}{(quit ? ", quit through the pause menu" : "")}{(hullLost ? ", the defended zeppelin is lost" : "")}{(_hulls != null ? $", {result.GasbagsLost} gas bag(s) lost" : "")}");
+        Log.Info("core", $"career: sortie over after {_elapsed:0.0} s, primary {(primary ? "met" : "NOT met")}, {result.SecondariesMet} secondaries met{(captainDown ? ", the captain is down" : "")}{(quit ? ", quit through the pause menu" : "")}{(hullLost ? GroundDefence ? ", the defended site is lost" : ", the defended zeppelin is lost" : "")}{(_hulls != null ? $", {result.GasbagsLost} gas bag(s) lost" : "")}");
         foreach (var report in result.Planes)
         {
             Log.Info("core", $"career: result plane {report.Plane}: armour lost {string.Join("/", report.ZoneDamage)}, parts hit {report.PartsHit}, {(report.Crashed ? (report.Bailed ? "crashed, bailed" : "crashed") : report.Withdrawn ? "withdrew" : "came home")}{(report.Injury is { } hurt ? $", rolled {hurt}" : "")}, {report.Kills} kill(s), rounds {Stock(report.RoundsFired, l => $".{(l.Calibre + 3) * 10} {l.Kind}")}, rockets {Stock(report.RocketsFired, id => id)}");
@@ -1456,7 +1494,7 @@ public sealed class CareerDirector
             }
         }
 
-        Post(primary ? "MISSION COMPLETED" : hullLost ? "THE ZEPPELIN IS LOST" : "MISSION FAILED");
+        Post(primary ? "MISSION COMPLETED" : hullLost ? (GroundDefence ? "THE SITE IS LOST" : "THE ZEPPELIN IS LOST") : "MISSION FAILED");
         foreach (var (bonus, i) in bonusesMet)
         {
             Log.Info("core", $"career: bonus met: {CareerBriefing.Bonus(bonus)} ({(i < Mission.RevealedBonuses ? "revealed" : "hidden")})");
@@ -1711,6 +1749,33 @@ public sealed class CareerDirector
             }
         }
     }
+
+    // B19, decision 26 on the site: the gang's rounds damage no part of a placed copy, the raiders' still do.
+    // Wraps the hulls' gate, which OppositionStage set before the director begins.
+    private void GateSiteFire(ProjectilePool projectiles, AnimRuntime world)
+    {
+        var hulls = projectiles.WorldDamageGate;
+        int logged = 0;
+        projectiles.WorldDamageGate = (body, weapon, team) =>
+        {
+            if (team == AimAssist.PlayerTeam && world.Destructibles.Resolve(body) is { } inst && OnSite(inst))
+            {
+                if (logged++ < 8)
+                {
+                    Log.Info("flight", $"career: the site's {TargetPool.NameOf(inst)} hit by team {team}'s {weapon.Id} blocked, its own side");
+                }
+
+                return false;
+            }
+
+            return hulls?.Invoke(body, weapon, team) ?? true;
+        };
+        Log.Info("core", $"career: ground defence, team {AimAssist.PlayerTeam}'s rounds refused on the site's {_targets.Count} placed target(s)");
+    }
+
+    // Whether the pool stands in one of the placed targets' copies.
+    private bool OnSite(DestructibleRegistry.Instance inst) =>
+        _targets.Any(t => t.Copy == inst.Anchor || t.Copy.IsAncestorOf(inst.Anchor));
 
     // The runtime OppositionStage adds beside the world under its own name.
     private void FindHulls(Node3D hull)
