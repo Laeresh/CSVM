@@ -16,8 +16,8 @@ namespace CSVM.Tests;
 /// primary and takes its crates and crew; the hull is not kept, and destroying it takes nothing.</summary>
 public class CareerCargoRaidTests
 {
-    // The suite's --career-seed= raid on C3, threat 3.
-    private const ulong RaidSeed = 9;
+    // The suite's --career-seed= raid on C3, threat 3, near the mooring with two escorts and one reserve.
+    private const ulong RaidSeed = 47;
 
     private static readonly CareerTunes Tunes = CareerTunes.Default;
 
@@ -43,9 +43,9 @@ public class CareerCargoRaidTests
     }
 
     // B16's reservoir draw: the raid takes the slot on draw 9, so a seed changes job only into the raid.
-    // Seed 9, B15's duel, became the raid suite's; the duel moved to 25.
+    // B14's escort took seed 9 on draw 10, so the raid suite flies 47.
     [Theory]
-    [InlineData(212UL, JobType.Patrol)]
+    [InlineData(14136UL, JobType.Patrol)]
     [InlineData(10UL, JobType.Patrol)]
     [InlineData(70UL, JobType.Strike)]
     [InlineData(3UL, JobType.Bounty)]

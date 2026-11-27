@@ -195,7 +195,7 @@ public sealed class CareerDirector
     /// (<see cref="MissionSpec.Zeppelin"/>). Null on a far sortie or an unread record.</summary>
     public ZeppelinDef? GangHull { get; private init; }
 
-    /// <summary>The record a client defence builds the client's hull from (<see cref="MissionSpec.Client"/>),
+    /// <summary>The record a client defence or an escort builds the client's hull from (<see cref="MissionSpec.Client"/>),
     /// its survivor threshold <see cref="ClientRequired"/>'s. Null on every other job or an unread record.</summary>
     public ZeppelinDef? ClientHull { get; private init; }
 
@@ -204,7 +204,7 @@ public sealed class CareerDirector
     public ZeppelinDef? EnemyHull { get; private init; }
 
     /// <summary>Every zeppelin the session builds for this sortie. The gang's comes first at its mooring
-    /// seat, a client's holds at its record, and an assault's target flies its net on the enemy team.</summary>
+    /// seat and a client's holds at its record. An escort's client flies its net, as an assault's target does on the enemy team.</summary>
     public IReadOnlyList<CareerHull> Hulls
     {
         get
@@ -217,7 +217,8 @@ public sealed class CareerDirector
 
             if (ClientHull != null)
             {
-                hulls.Add(new CareerHull(ClientHull, AimAssist.PlayerTeam, ClientHull.Position));
+                // B14: an escort's client flies its record's net; a client defence's holds.
+                hulls.Add(new CareerHull(ClientHull, AimAssist.PlayerTeam, Escort ? null : ClientHull.Position));
             }
 
             if (EnemyHull != null)
@@ -266,6 +267,9 @@ public sealed class CareerDirector
 
     /// <summary>Whether this sortie raids a cargo zeppelin: won only by boarding it once surrendered, lost when it falls (B11).</summary>
     public bool CargoRaid => Contract.Job == JobType.CargoRaid;
+
+    /// <summary>Whether this sortie escorts a client's hull along its route: raiders on torpedoes, lost with that hull (B14).</summary>
+    public bool Escort => Contract.Job == JobType.Escort;
 
     /// <summary>Whether this sortie is a duel: guns only on both planes and no relaunch.</summary>
     public bool Duel => Contract.Job == JobType.Duel;
@@ -323,6 +327,12 @@ public sealed class CareerDirector
     internal FlightOrders Orders => _orders;
 
     private IReadOnlyList<CareerSeatSpec> Seats => _session.CareerSortie?.Seats ?? Array.Empty<CareerSeatSpec>();
+
+    // The jobs whose enemies are raiders on a friendly hull: torpedoes aboard, each ranking its own targets.
+    private bool Raid => Defence || ClientDefence || Escort;
+
+    // The jobs that build a client's hull and are lost with it.
+    private bool Guarding => ClientDefence || Escort;
 
     /// <summary>The world <paramref name="contract"/> flies, its port's: the one source of a
     /// sortie's chapter.</summary>
@@ -865,7 +875,7 @@ public sealed class CareerDirector
             }
         }
 
-        if (ClientDefence && ClientHull != null && world?.FindNodes(ClientHull.Node).FirstOrDefault() is { } client)
+        if (Guarding && ClientHull != null && world?.FindNodes(ClientHull.Node).FirstOrDefault() is { } client)
         {
             ArmClient(client);
         }
@@ -998,9 +1008,9 @@ public sealed class CareerDirector
             return;
         }
 
-        if (ClientDefence && ClientHull != null && _hulls?.IsDead(ClientHull.Node) == true)
+        if (Guarding && ClientHull != null && _hulls?.IsDead(ClientHull.Node) == true)
         {
-            Log.Info("core", $"career: the client's {ClientHull.Node} falls after {_elapsed:0.0} s, the defence is lost");
+            Log.Info("core", $"career: the client's {ClientHull.Node} falls after {_elapsed:0.0} s, the {CareerBriefing.Title(Contract.Job).ToLowerInvariant()} is lost");
             Finish(captainDown: false, hullLost: true);
             return;
         }
@@ -1182,7 +1192,7 @@ public sealed class CareerDirector
         var ai = inputs.Spawn(new AiSpawn(StockAirframes.Node(flight.Airframe), flight.Position,
             flight.Position + start.Forward, pilot, scheme, InstantActionRuntime.EnemyTeam,
             Inert: flight.Wave != EnemyWave.Initial, ShippedSkins: scheme == null, AttackRating: rating,
-            Difficulty: DifficultyOf(flight.Skill), Fit: Defence || ClientDefence ? RaiderFit() : Duel ? GunsOnlyFit() : null,
+            Difficulty: DifficultyOf(flight.Skill), Fit: Raid ? RaiderFit() : Duel ? GunsOnlyFit() : null,
             RosterSkills: skills, PilotName: ace?.Name, Ace: ace != null, ObjectiveMarker: ace != null));
         if (ai == null)
         {
@@ -1198,7 +1208,7 @@ public sealed class CareerDirector
         if (pilot.Gunner != null)
         {
             // A raider ranks its own targets, so its torpedoes can find the hull's gas bags.
-            pilot.Gunner.PrimaryTargetName = Defence || ClientDefence ? null : "player";
+            pilot.Gunner.PrimaryTargetName = Raid ? null : "player";
         }
 
         InstantActionRuntime.ApplyActorVolumes(pilot.Machine);
@@ -1379,6 +1389,8 @@ public sealed class CareerDirector
         // B13: dead engines surrender the hull (StepPrize), so the hull falling or a boarding meets it.
         ObjectiveKind.DestroyZeppelin => EnemyHull != null && _hulls != null && (_hulls.IsDead(EnemyHull.Node) || _capture != null),
         ObjectiveKind.CaptureCargo => _capture != null,
+        // B14: the hull still flying at the time, or nothing left to threaten it. A reserve not yet released is not down.
+        ObjectiveKind.EscortHull => _elapsed >= CareerTunes.Default.EscortSeconds || (_enemies.Count > 0 && _enemies.All(e => _down.Contains(e.Aircraft))),
         _ => _enemies.Where(e => e.Flight.Wave == objective.Wave).All(e => _down.Contains(e.Aircraft)),
     };
 
@@ -1638,8 +1650,9 @@ public sealed class CareerDirector
         // C3's cargozep1 record is deactivated, out of the world until a mission script wakes it.
         bool woken = _hulls.Wake(ClientHull.Node);
         _hulls.BroadsideTargetTeam = InstantActionRuntime.EnemyTeam;
-        bool engaged = _hulls.SetCannonsEngaged(ClientHull.Node, true, "the client defence");
-        Log.Info("core", $"career: client defence, the client's {ClientHull.Node}{(woken ? " woken" : "")}, {(engaged ? $"its broadside engaged on team {InstantActionRuntime.EnemyTeam}" : "no broadside")}, lost below {ClientHull.NumHealthyRequired} of {ClientHull.Healthy.Count} gas bags");
+        string job = CareerBriefing.Title(Contract.Job).ToLowerInvariant();
+        bool engaged = _hulls.SetCannonsEngaged(ClientHull.Node, true, "the " + job);
+        Log.Info("core", $"career: {job}, the client's {ClientHull.Node}{(woken ? " woken" : "")}, {(engaged ? $"its broadside engaged on team {InstantActionRuntime.EnemyTeam}" : "no broadside")}, lost below {ClientHull.NumHealthyRequired} of {ClientHull.Healthy.Count} gas bags");
     }
 
     // B12, B11: the target's or transport's guns woken with it, as Instant Action wakes its objective

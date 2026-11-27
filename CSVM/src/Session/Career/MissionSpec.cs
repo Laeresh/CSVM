@@ -50,6 +50,10 @@ public enum ObjectiveKind
     /// <summary>Board <see cref="MissionSpec.EnemyZeppelin"/> once it has surrendered, a cargo raid's
     /// primary (phase 4 B11). The hull falling fails it.</summary>
     CaptureCargo,
+
+    /// <summary>Keep <see cref="MissionSpec.Client"/> flying for <see cref="CareerTunes.EscortSeconds"/>, or
+    /// until every raider is down, an escort's primary (phase 4 B14). The hull falling fails it.</summary>
+    EscortHull,
 }
 
 /// <summary>Pilot skill of an enemy flight, lowest first. The AI's parameters map from it on the
@@ -89,8 +93,8 @@ public sealed record MissionSpec
     public required ulong Seed { get; init; }
 
     /// <summary>The area's centre: the route's centre on a patrol and a bounty, the target cluster's on
-    /// a strike. On a duel it is midway between the captain and the ace. On a client defence, an assault
-    /// and a cargo raid it is the hull's record position.</summary>
+    /// a strike. On a duel it is midway between the captain and the ace. On a client defence, an escort,
+    /// an assault and a cargo raid it is the hull's record position.</summary>
     public required Vector3 Centre { get; init; }
 
     public required Vector3 PlayerStart { get; init; }
@@ -122,8 +126,8 @@ public sealed record MissionSpec
     /// defence, null on a far one (decision 13). It flies on the player's team and costs the opposition budget nothing.</summary>
     public ZeppelinSite? Zeppelin { get; init; }
 
-    /// <summary>A client defence's hull at its record's position, null on every other job. It flies
-    /// on the player's team and costs the opposition budget nothing.</summary>
+    /// <summary>A client defence's or an escort's hull at its record's position, null on every other job. It
+    /// flies on the player's team and costs the opposition budget nothing. An escort's flies its record's route.</summary>
     public ZeppelinSite? Client { get; init; }
 
     /// <summary>A zeppelin assault's target or a cargo raid's transport at its record's position, null on

@@ -31,6 +31,10 @@ public enum JobType
     /// <summary>Raid a cargo zeppelin, <see cref="SiteCatalogue.Cargo"/>, flying its route with an escort
     /// (phase 4 B11). It strikes like a prize; boarding it takes its crates. Destroying it takes nothing.</summary>
     CargoRaid,
+
+    /// <summary>Keep a client's zeppelin, <see cref="SiteCatalogue.Client"/>, alive on its record's route
+    /// against two raider waves for <see cref="CareerTunes.EscortSeconds"/> (phase 4 B14). The contract is lost with its hull.</summary>
+    Escort,
 }
 
 /// <summary>Who offers a contract. A kind only: named employers arrive with standing.</summary>

@@ -49,7 +49,7 @@ public class CareerBountyDuelTests
 
     /// <summary>The suites' <c>--career-seed=</c> pins on Hawaii, each flying the job its suite needs.</summary>
     [Theory]
-    [InlineData(212UL, JobType.Patrol)]
+    [InlineData(14136UL, JobType.Patrol)]
     [InlineData(10UL, JobType.Patrol)]
     [InlineData(70UL, JobType.Strike)]
     [InlineData(3UL, JobType.Bounty)]

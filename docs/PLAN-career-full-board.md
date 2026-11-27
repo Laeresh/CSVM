@@ -331,7 +331,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 11. ☑ Cargo raid
 12. ☑ Zeppelin assault
 13. ☑ Prize capture and ladder boarding
-14. ☐ Escort
+14. ☑ Escort
 15. ☑ Bounty and duel
 16. ☑ Base defence for a client
 17. ☑ Weather, night and the hidden ambush in flight
@@ -1190,7 +1190,79 @@ finding the capture on the result.
 definitions. A boarded zeppelin's gasbag kill must not still fire after the capture (a dying hull
 cannot be sold).
 
-## B14 ☐ Escort
+## B14 ☑ Escort
+
+**Landed.** The client defence (B16) with its hull flying: the same hull, raid and loss rule, the
+hull on its record's net instead of held.
+- `JobType` appends `Escort` after `CargoRaid`; `CanFly` lets it fly on every world. B16's reservoir
+  draw gives it the slot on draw 10 at 1 in 8 (1 in 7 on a thin world), so a seed changes job only
+  into the escort. Two pinned seeds changed: the suites' patrol 212 and the raid's 9 now draw
+  escorts. The patrol moved to 14136 (threat 3 on C3, near the mooring, one reserve, route
+  `MPZep2` as 212's, the captain unhurt at a down on the contract's seed's injury roll, no ambush
+  and no bonus), the raid to 47 (threat 3, near, two escorts and one reserve, no bonus), and 9 (threat
+  3, far, two raiders then two) is the escort suite's. Patrol 10, strike 70, bounty 3, duel 129, client
+  defence 29 and 38 and assault 32 keep their jobs. The seed-1 board now reads client defence, cargo
+  raid, cargo raid, escort, zeppelin assault; the coverage walk's offer 3 is the escort, which seats
+  wingmen. Over 1,000 board days on C3 every job draws within 9 % to 16 % of the offers.
+- The hull is `SiteCatalogue.Client`, the client defence's pick, which is already the order this item
+  asked for: the first record authored `ally`, else a cargo hull not authored `enemy`, else
+  `multiplayer1zep`. Per world: C3 `cargozep1` (M01, `M1CargoAlt`), C4 `cargozep2` (M05, `M5Cargo1`), C5
+  `workersvoyagezep` (M02, `M2Arcadia`), and `multiplayer1zep` on its `IA1` net on C1, C1B, C1C, C2 and
+  C2B; every record's net is a chapter net, so each hull flies. No third picker.
+- `MissionGenerator` buys the client defence's `Raid` on the hull's record position, sets
+  `MissionSpec.Client` and replaces the two wave objectives with one, the new
+  `ObjectiveKind.EscortHull` (primary). The raid's draws are the client defence's, so the raiders are
+  the same as that seed's client defence.
+- `CareerDirector`: `Hulls` lists an escort's client hull with no seat on team 1, so
+  `OppositionStage.BuildZeppelins` flies it on its record's chapter net. `Begin` arms it as a client's
+  (`ArmClient`: woken, its broadside engaged on the raiders where its record has one), the raiders fly
+  `DefenceRaiderOrdnance` and rank their own targets (the private `Raid` covers base defence, client
+  defence and escort), and `Step` ends the escort lost when the hull `IsDead`, at `ClientRequired`'s half
+  of its gas bags (decision 13). `EscortHull` is met at `CareerTunes.EscortSeconds` of the sortie's clock,
+  or once every enemy spawned, the second wave included, is down; an inert wave is never down, so a
+  second wave not yet released holds the early win back.
+- The gang's friendly-fire block covers the hull with no change: `ZeppelinRuntime.GateWeaponDamage`
+  refuses team 1's rounds on any hull on team 1, seated or flying (the suite finds the captain's
+  torpedo and gun refused on all 19 pools and a raider's passing).
+- B18: `BonusJobs` lists the escort for no transport lost (met when the hull loses no gas bag, as on a
+  client defence), and `BonusSuits` refuses the finish-under-a-time bonus on an escort.
+- `CareerBriefing`: the first line reads "Escort, threat N of 5: raiders are after the client's
+  <hull> on its route. Lose it and the fee is lost.", the waves read as a client defence's, the
+  objective "keep the client's zeppelin flying for 4:00, or down every raider", `Title` gives
+  "Escort" (the board's "ESCORT") and `Primary` gives `EscortHull`. No page code changed.
+- The gate's new `career-escort` (windowed for its photograph, about 8.5 s) flies seed 9 on C3 three
+  times: the hull woken, shown at its record and on team 1 with every pool, flying `M1CargoAlt` 3 s in,
+  the captain's rounds refused on it and a raider's torpedo passing, every raider on torpedoes and
+  ranking its own targets; the first wave down releases the second and ends nothing, and the escort's
+  time then wins it with raiders still up; every raider down wins it early; half its gas bags down
+  loses it unpaid. The release tier's `career-worlds` builds each world's escort and finds its hull
+  woken, shown, on team 1 and flying its route (about 20 s more). `CareerEscortTests` covers the board
+  and fee, the pinned seeds, the template, the timer through a stepped director, a quit before it, the
+  bonuses, the briefing, each world's hull on a chapter net and the suite's seed.
+
+Calls made while the user was away, **provisional, user to confirm** (numbers in `CareerTunes`):
+1. The escorted hull is the client defence's (`SiteCatalogue.Client`) on every world, flying its
+   record's net from its record's position. No train: C1's and C4's trains run on their chapter's
+   authored track animation, which the career does not drive or damage, so a train escort is not cheap.
+2. Success is time, not the route's end: the hull is still flying `EscortSeconds` 240 s into the
+   sortie. A zeppelin's follower holds at an armed stop point or a structural dead end
+   (`AiNetFollower`), which a net may or may not author, so "the end" means a different thing per
+   record; the time is the one test every world's hull shares. A hull parked at a stop point is still
+   escorted until the time.
+3. Every raider down, both waves, ends the escort won before its time: nothing is left to threaten
+   the hull. A wave still inert (the second, before half the first is down) is not down.
+4. Failure is the hull lost at half its gas bags down, rounded up (decision 13, as a client hull), or
+   the captain down with no relaunch.
+5. The raiders are the client defence's raid on the hull's record position: two waves, the second
+   once half the first is down, torpedoes on every pylon, ranking their own targets. They fly at the
+   hull's start, not at where it has flown since; their gunners find it once in range.
+6. Fee: the band times `ClientDefenceFeeFactor` 1.3, shared with the client defence. Odds: the same
+   weight as every other job.
+7. No finish-under-a-time bonus on an escort (its primary is a time); no transport lost suits it.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Keep a transport, a train or a friendly zeppelin alive along its route.
 
@@ -1424,18 +1496,19 @@ and differ from `IA1`'s, a tune only `C4/M05` holds reaches the rig, and C4 stay
   met" also needs a released ambush down (`AmbushSettled`); one never released holds nothing. An
   assault still ends on its primary alone. The ambush is never part of the primary: a quit or the
   captain's down with it flying pays what the objectives met, and its kills pay as any enemy down.
-- `ContractModifiers.AmbushSuits(job)`: a duel, a base defence and a client defence never roll one.
-  The ambush draw keeps its fixed index, so no other roll moved; on those jobs the board shows no
-  ambush and its threat skull, and a reveal that went to it goes to the first bonus. B11's cargo raid
-  takes one as every other job does.
+- `ContractModifiers.AmbushSuits(job)`: a duel, a base defence, a client defence and B14's escort
+  (a raid with a surprise second wave, as a client defence is) never roll one. The ambush draw keeps
+  its fixed index, so no other roll moved; on those jobs the board shows no ambush and its threat
+  skull, and a reveal that went to it goes to the first bonus. B11's cargo raid takes one as every
+  other job does.
 - Pinned seeds: no `MissionGeneratorTests` pin moved (the generator buys nothing new). No gate
   suite's `--career-seed=` sortie (70, 212, 3, 9, 29, 38, 32, 10) nor the menu contracts of strike 70
   and the weather patrol 3 rolls an ambush, so every one flies as before.
 - Tests: `CareerAmbushTests` (the wave appended over 50 seeds of patrol, strike and bounty with every
   other enemy, the objectives and the trigger unchanged, the budget and spend one skull up, placed
   behind and above; `Generate` never buys one; a duel and both defences never roll one, the other
-  jobs at the tunes' chance; the suite seeds roll none and seed 22's first offer is the first patrol
-  with an ambush). The gate's `career-weather-flown` also flies `--career-seed=22` (a C3 patrol, two
+  jobs at the tunes' chance; the suite seeds roll none and seed 46's first offer is the first patrol
+  with an ambush). The gate's `career-weather-flown` also flies `--career-seed=46` (a C3 patrol, two
   in the first wave, one reserve, one ambush) with every hidden item revealed: the radio line at the
   start, the ambush inert above the flight's start with one of two down, released with "AMBUSH!" at
   the second, the sortie flying on with every objective met, and the ambush down winning it.

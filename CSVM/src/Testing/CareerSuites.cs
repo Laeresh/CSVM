@@ -30,7 +30,7 @@ internal static class CareerSuites
     // Most C3 strike seeds lose targets to the sea. The patrol is threat 3 near the mooring with one
     // reserve aircraft, and its captain rolls unhurt at a down, so the relaunch is offered.
     private const ulong StrikeSeed = 70;
-    private const ulong PatrolSeed = 212;
+    private const ulong PatrolSeed = 14136;
 
     // A threat 3 bounty near the mooring and a threat 3 duel, both on Hawaii (B15).
     private const ulong BountySeed = 3;
@@ -44,7 +44,10 @@ internal static class CareerSuites
     private const ulong AssaultSeed = 32;
 
     // A threat 3 cargo raid on Hawaii (B11): cargozep1 from M01 and its escort.
-    private const ulong RaidSeed = 9;
+    private const ulong RaidSeed = 47;
+
+    // A threat 3 escort on Hawaii far from the mooring (B14): cargozep1 from M01, two raiders then two.
+    private const ulong EscortSeed = 9;
 
     // A threat 4 C3 patrol whose first wave starts beyond the mooring's radius; the patrol seed lies within it.
     private const ulong FarSeed = 10;
@@ -55,7 +58,7 @@ internal static class CareerSuites
     private const string RolledWeather = "M05";
 
     // A C3 patrol whose contract rolls an ambush (B17), pinned in CareerAmbushTests.
-    private const ulong AmbushSeed = 22;
+    private const ulong AmbushSeed = 46;
 
     // How many strike seeds the land suite stands in the built world.
     private const ulong StrikeSurvey = 50;
@@ -164,7 +167,7 @@ internal static class CareerSuites
 
     [Suite("career-sortie",
         "a career session builds the generated sortie on C3/IA1: a strike (seed 70) launched the menu's way from a scratch career's "
-        + "flight check order, and a patrol (seed 212) from --career-seed=: "
+        + "flight check order, and a patrol (seed 14136) from --career-seed=: "
         + "the captain at the spec's start and heading, every seat in its gang plane with its starting wear on the armour, "
         + "every specced enemy spawned with the reserve inert until its trigger, strike targets copied into the world with their "
         + "flak adopted, awake and on the enemy team; the strike's every enemy and target downed ends it with the primary met and "
@@ -224,7 +227,7 @@ internal static class CareerSuites
     [Suite("career-mooring",
         "a --career-seed= patrol on C3 far from the mooring (seed 10) builds no zeppelin and shows no Pandora hull, and with a spare "
         + "plane aboard the captain's down ends it at once with no relaunch offered; every other career "
-        + "flight checks its sortie's zeppelin, and a near one (seed 212, seed 70) stands the mooring's Pandora alone at its record's seat, "
+        + "flight checks its sortie's zeppelin, and a near one (seed 14136, seed 70) stands the mooring's Pandora alone at its record's seat, "
         + "every damage pool and gun on it on the player's team")]
     internal static void CareerMooring(TestContext ctx)
     {
@@ -239,7 +242,7 @@ internal static class CareerSuites
     }
 
     [Suite("career-hookup",
-        "a --career-seed= patrol on C3 near the mooring (seed 212) launches from the gang's Pandora and ends on its hook: the launch "
+        "a --career-seed= patrol on C3 near the mooring (seed 14136) launches from the gang's Pandora and ends on its hook: the launch "
         + "doors open and the trapeze rides the captain through the hangar and drops it, CM01's launch, the wingman drops "
         + "out of the cargo bay and flies on, the gang's rounds are refused on every pool of its hull while an enemy's pass, the hull's "
         + "hookup rows arm, a pass through the approach cone before the objectives are met starts nothing, the objectives met show "
@@ -253,7 +256,7 @@ internal static class CareerSuites
     }
 
     [Suite("career-relaunch",
-        "a --career-seed= patrol on C3 near the mooring (seed 212) with a third plane aboard offers the downed captain the relaunch "
+        "a --career-seed= patrol on C3 near the mooring (seed 14136) with a third plane aboard offers the downed captain the relaunch "
         + "(decision 15): the seat is held whole, a respawn held through the crash opens nothing and respawns nothing, a fresh press "
         + "opens the list of the one fit spare and a second launches it, the captain rebuilt in the spare's airframe and hung on the "
         + "trapeze while the launch doors open again and CM01's launch replays from its first pose, then dropped; the wingman's escort follows "
@@ -282,7 +285,7 @@ internal static class CareerSuites
     }
 
     [Suite("career-hangar-shots",
-        "photographs the gang's Pandora on C3's near patrol (seed 212) for the user to judge: the captain launched at five of "
+        "photographs the gang's Pandora on C3's near patrol (seed 14136) for the user to judge: the captain launched at five of "
         + "CM01's launch moments, a second launch replaying from the first pose, and the hookup film mid-play through its own camera and from outside, "
         + "into a montage in the run's scratch")]
     internal static void CareerHangarShots(TestContext ctx)
@@ -323,7 +326,7 @@ internal static class CareerSuites
         "a C4 patrol launched the menu's way (seed 3) whose contract rolls M05's weather (B17) carries M05 as its spec's weather "
         + "source, and its sky flies M05's weather.json in place of IA1's: every fog zone and the precipitation are M05's, which "
         + "differ from IA1's, the Enhanced lighting tune reads C4/M05's lighting.json block, and the world keeps its own day. "
-        + "A --career-seed= patrol on C3 (seed 22) whose contract rolls an ambush, revealed: the radio calls it at the start, its wave "
+        + "A --career-seed= patrol on C3 (seed 46) whose contract rolls an ambush, revealed: the radio calls it at the start, its wave "
         + "stands inert above the flight's start until half the first wave is down, then flies in with AMBUSH! on the HUD; with every "
         + "objective met the sortie flies on while the ambush flies, and the ambush down wins it")]
     internal static void CareerWeatherFlown(TestContext ctx)
@@ -351,7 +354,7 @@ internal static class CareerSuites
     }
 
     [Suite("career-cargo-raid",
-        "a --career-seed= cargo raid on C3 (B11, seed 9): M01's cargozep1, deactivated in its record, is woken, shown and flies its "
+        "a --career-seed= cargo raid on C3 (B11, seed 47): M01's cargozep1, deactivated in its record, is woken, shown and flies its "
         + "M1CargoAlt route on the enemy team, every damage pool live on that team, its escort in a ring about it on the enemy team; "
         + "its engines dead strike its colours (B13) and the captain flown level through the cone under it boards it, which meets the "
         + "one primary with a transport prize, the raid's crates and its crew on the result, and the career's debrief stows the "
@@ -364,6 +367,21 @@ internal static class CareerSuites
         FlySortie(ctx, RaidSeed, DestroyTheTransport);
     }
 
+    [Suite("career-escort",
+        "a --career-seed= escort on C3 (B14, seed 9, far from the mooring): M01's cargozep1, deactivated in its record, is woken, "
+        + "shown and flies its M1CargoAlt route on the player's team, every damage pool on that team; the captain's rounds are refused "
+        + "on its pools and a raider's torpedo passes; every raider carries a gas bag round and ranks its own targets. A first flight "
+        + "downs the first wave, which releases the second and ends nothing, then reaches the escort's time and wins it with raiders "
+        + "still up; a second downs every raider and wins it early; a third brings the hull down at half its gas bags, rounded up, "
+        + "which loses it unpaid. The escorted hull is photographed for the user")]
+    internal static void CareerEscort(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, EscortSeed, EscortToTheTime);
+        FlySortie(ctx, EscortSeed, EscortPastEveryRaider);
+        FlySortie(ctx, EscortSeed, LoseTheClient);
+    }
+
     [Suite("career-worlds",
         "the career on all eight worlds, one built world and one sortie each: CSVM/data/career_land_sites.json lists exactly each "
         + "world's ground candidates on land, harvested from its campaign and Instant Action missions, and no threat 3 strike drawn "
@@ -372,6 +390,7 @@ internal static class CareerSuites
         + "model) builds headless with every specced enemy spawned and every target placed, and no flak on a world with no gun; "
         + "each world's sortie is the first seed near its mooring, and stands the Pandora alone at the mooring on the player's team; "
         + "each world's cargo raid (B11) builds its transport woken and shown on the enemy team with its escort about it; "
+        + "each world's escort (B14) builds its client's hull woken and shown on the player's team, flying its record's route; "
         + "a scratch career's patrol opens its briefing on every world with a generated sortie and a map; on a land mismatch the "
         + "measured file is written to the scratch folder")]
     internal static void CareerWorlds(TestContext ctx)
@@ -402,6 +421,7 @@ internal static class CareerSuites
                 c.Check(career.Mission.Zeppelin != null, $"{chapter} flies a sortie near its mooring (seed {seed}), so its zeppelin was checked");
             }, OnWorld(chapter, job, seed), chapter);
             FlySortie(ctx, WorldSeed, TransportBuilt, OnWorld(chapter, JobType.CargoRaid, WorldSeed), chapter);
+            FlySortie(ctx, WorldSeed, (c, s, career, captain) => CheckClient(c, s, career, captain), OnWorld(chapter, JobType.Escort, WorldSeed), chapter);
         }
 
         OpenBriefings(ctx);
@@ -1881,13 +1901,14 @@ internal static class CareerSuites
             $"the ace down, then a quit, pays the bounty's primary ({career.Ending})");
     }
 
-    // B16's hull: the client's on the player's team at its record, the last hull built, held there.
-    // The gang's rounds are refused on it and every raider is on torpedoes. Answers its index, -1 when missing.
+    // B16's hull: the client's on the player's team at its record, the last hull built, held there (B14:
+    // flying its record's route on an escort). The gang's rounds are refused on it and every raider is on
+    // torpedoes. Answers its index, -1 when missing.
     private static int CheckClient(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
         var mission = career.Mission;
         int first = mission.Enemies.Count(e => e.Wave == EnemyWave.Initial);
-        ctx.Check(career.ClientDefence && mission.ReserveTrigger == ReserveTrigger.HalfFirstWaveDown && first > 0 && mission.Enemies.Count > first,
+        ctx.Check((career.ClientDefence || career.Escort) && mission.ReserveTrigger == ReserveTrigger.HalfFirstWaveDown && first > 0 && mission.Enemies.Count > first,
             $"a {mission.Job} at threat {mission.Threat}: {first} raiders in the first wave, {mission.Enemies.Count - first} in the second, released by {mission.ReserveTrigger}");
         if (mission.Client is not { } site || career.ClientHull is not { } def || session.ZeppelinHulls is not { } hulls || session.WorldRuntime is not { } world)
         {
@@ -1898,8 +1919,8 @@ internal static class CareerSuites
         int index = hulls.LiveCount - 1;
         var host = world.FindNodes(def.Node).FirstOrDefault();
         float off = hulls.HullPositionAt(index)?.DistanceTo(site.Position) ?? float.MaxValue;
-        ctx.Check(hulls.NodeAt(index) == def.Node && off < 1f && host != null && host.IsVisibleInTree(),
-            $"the client's {def.Node} from {site.Mission} is shown {off:0.0} m from its record ({site.Position.X:0},{site.Position.Y:0},{site.Position.Z:0}), hull {index} of {hulls.LiveCount} ({hulls.NodeAt(index)})");
+        ctx.Check(hulls.NodeAt(index) == def.Node && off < 1f && host != null && host.IsVisibleInTree() && !hulls.IsDormant(def.Node),
+            $"the client's {def.Node} from {site.Mission} is woken and shown {off:0.0} m from its record ({site.Position.X:0},{site.Position.Y:0},{site.Position.Z:0}), hull {index} of {hulls.LiveCount} ({hulls.NodeAt(index)})");
         if (hulls.NodeAt(index) != def.Node)
         {
             return -1;
@@ -1920,7 +1941,16 @@ internal static class CareerSuites
 
         FlyLive(session, 3f);
         off = hulls.HullPositionAt(index)?.DistanceTo(site.Position) ?? float.MaxValue;
-        ctx.Check(off < 5f && career.Ending == null, $"three seconds in, the client's hull holds {off:0.0} m from its record ({career.Ending})");
+        if (career.Escort)
+        {
+            ctx.Check(off > 1f && hulls.MotionFor(def.Node)?.Follower.Net.Name == site.Net && career.Ending == null,
+                $"three seconds in, the escorted hull has flown {off:0.0} m along its {hulls.MotionFor(def.Node)?.Follower.Net.Name} route ({career.Ending})");
+        }
+        else
+        {
+            ctx.Check(off < 5f && career.Ending == null, $"three seconds in, the client's hull holds {off:0.0} m from its record ({career.Ending})");
+        }
+
         return index;
     }
 
@@ -1969,11 +1999,11 @@ internal static class CareerSuites
             $"every raider down wins the client defence ({career.Ending})");
     }
 
-    // B16 far from the mooring: the client's hull alone, lost with its gas bags, unpaid.
+    // B16 far from the mooring: the client's hull alone, lost with its gas bags, unpaid. B14's escort is lost the same way.
     private static void LoseTheClient(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
         ctx.Check(career.Mission.Zeppelin == null && session.ZeppelinHulls?.LiveCount == 1,
-            $"seed {FarClientSeed} is far from the mooring: the client's hull flies alone ({session.ZeppelinHulls?.LiveCount} hull(s))");
+            $"seed {career.Contract.Seed} is far from the mooring: the client's hull flies alone ({session.ZeppelinHulls?.LiveCount} hull(s))");
         if (CheckClient(ctx, session, career, captain) is not (>= 0 and var index) || session.WorldRuntime is not { } world)
         {
             return;
@@ -2014,12 +2044,59 @@ internal static class CareerSuites
             $"the client's gas bags down lose the defence unpaid ({session.ZeppelinHulls.SurvivorsOf(career.ClientHull.Node)} bag(s) standing, {career.Ending})");
     }
 
-    private static void PhotographClient(TestContext ctx, GameSession session, CareerDirector career, Vector3 hull)
+    // B14: an escort flies the first wave down, which ends nothing, then wins at the escort's time with raiders still up.
+    private static void EscortToTheTime(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var escort = new[] { new MissionObjective(ObjectiveKind.EscortHull, true) };
+        ctx.Check(career.Mission.Zeppelin == null && session.ZeppelinHulls?.LiveCount == 1 && career.Mission.Objectives.SequenceEqual(escort),
+            $"seed {EscortSeed} is a far {career.Contract.Job}: the client's hull flies alone ({session.ZeppelinHulls?.LiveCount} hull(s)), its one primary {CareerBriefing.Objective(escort[0])}");
+        if (CheckClient(ctx, session, career, captain) is not (>= 0 and var index))
+        {
+            return;
+        }
+
+        PhotographClient(ctx, session, career, session.ZeppelinHulls!.HullPositionAt(index)!.Value, "career-escort");
+        foreach (var raider in career.Enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).Select(e => e.Aircraft).Where(a => a.InPlay).ToList())
+        {
+            raider.DebugForceCrash(captain.PlayerIndex);
+        }
+
+        career.Step(GameClock.FixedDt);
+        ctx.Check(career.ReserveReleased && career.Ending == null, $"the first wave down releases the second and ends nothing ({career.Ending})");
+        career.Step(CareerTunes.Default.EscortSeconds);
+        ctx.Check(career.Ending is { PrimaryMet: true, CaptainDown: false } ending && ending.Elapsed >= CareerTunes.Default.EscortSeconds
+                && career.Enemies.Any(e => e.Aircraft.InPlay) && HudLines(captain).Contains("MISSION COMPLETED"),
+            $"the escort's {CareerTunes.Default.EscortSeconds:0} s with the hull flying win it, {career.Enemies.Count(e => e.Aircraft.InPlay)} raider(s) still up ({career.Ending}): {HudLines(captain)}");
+    }
+
+    // B14: every raider down, the second wave too, wins the escort before its time.
+    private static void EscortPastEveryRaider(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        if (CheckClient(ctx, session, career, captain) < 0)
+        {
+            return;
+        }
+
+        foreach (var wave in new[] { EnemyWave.Initial, EnemyWave.Reserve })
+        {
+            foreach (var raider in career.Enemies.Where(e => e.Flight.Wave == wave).Select(e => e.Aircraft).Where(a => a.InPlay && !a.Inert).ToList())
+            {
+                raider.DebugForceCrash(captain.PlayerIndex);
+            }
+
+            career.Step(GameClock.FixedDt);
+        }
+
+        ctx.Check(career.Ending is { PrimaryMet: true, CaptainDown: false } ending && ending.Elapsed < CareerTunes.Default.EscortSeconds,
+            $"every raider down wins the escort before its time ({career.Ending})");
+    }
+
+    private static void PhotographClient(TestContext ctx, GameSession session, CareerDirector career, Vector3 hull, string suite = "career-client-defence")
     {
         var raider = career.Enemies.First(e => e.Flight.Wave == EnemyWave.Initial).Aircraft;
         raider.WarpTo(hull + new Vector3(220f, 40f, 0f), 0f, 40f);
         var eye = Transform3D.Identity.Translated(hull + new Vector3(520f, 140f, 380f)).LookingAt(hull + new Vector3(110f, 20f, 0f), Vector3.Up);
-        string dir = System.IO.Path.Combine(ctx.ScratchDir, "career-client-defence");
+        string dir = System.IO.Path.Combine(ctx.ScratchDir, suite);
         System.IO.Directory.CreateDirectory(dir);
         if (Photograph(ctx, session, eye, 55f) is { } shot)
         {

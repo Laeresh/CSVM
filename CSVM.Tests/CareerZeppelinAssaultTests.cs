@@ -45,7 +45,7 @@ public class CareerZeppelinAssaultTests
     // B16's reservoir draw: appending the assault re-rolls a seed only into the assault, so every
     // pinned seed of the suites keeps its job.
     [Theory]
-    [InlineData(212UL, JobType.Patrol)]
+    [InlineData(14136UL, JobType.Patrol)]
     [InlineData(10UL, JobType.Patrol)]
     [InlineData(70UL, JobType.Strike)]
     [InlineData(3UL, JobType.Bounty)]

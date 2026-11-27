@@ -61,6 +61,10 @@ public static class MissionGenerator
             JobType.CargoRaid => catalogue.Cargo is { } transport
                 ? Escorted(contract, transport, wingmen, tunes, draw, new MissionObjective(ObjectiveKind.CaptureCargo, true))
                 : null,
+            // B14: the client defence's raid on the client's hull, which flies its route; keeping it alive is the one primary.
+            JobType.Escort => catalogue.Client is { } client
+                ? Raid(contract, client.Position, wingmen, tunes, draw) with { Client = client, Objectives = new[] { new MissionObjective(ObjectiveKind.EscortHull, true) } }
+                : null,
             _ => Strike(contract, catalogue, wingmen, tunes, draw),
         };
     }
