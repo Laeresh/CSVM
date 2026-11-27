@@ -148,6 +148,10 @@ public partial class Launcher : Node3D
     // the debrief's reason.
     private bool _pendingLobbyLanding;
 
+    // Set by the player's own quit, the menu's or the window's close button, whose exit code is
+    // always 0. Its teardown then ends the process rather than waiting out Godot's (ProcessEnd.cs).
+    private bool _endAfterTeardown;
+
     // The load screen and the deferred build behind it (BeginLaunch → _Process). A build is one
     // synchronous block, so the screen has to be DRAWN before it starts: _launchFramesWaited counts
     // the frames since the request and the build runs on the first one that proves a frame rendered.
@@ -909,6 +913,10 @@ public partial class Launcher : Node3D
         {
             _audio.SetFocusMuted(false);
         }
+        else if (what == (int)NotificationWMCloseRequest)
+        {
+            _endAfterTeardown = true;
+        }
     }
 
     // The root node's own teardown, reached on an ordinary quit
@@ -938,6 +946,11 @@ public partial class Launcher : Node3D
         _audio.Exit();
         SettleFinalizers();
         MirrorEngineLog();
+        // Launcher is the last node to leave the tree, so every other node's own teardown has run.
+        if (_endAfterTeardown)
+        {
+            ProcessEnd.Now();
+        }
     }
 
     public override void _Input(InputEvent @event)
@@ -2235,6 +2248,7 @@ public partial class Launcher : Node3D
     /// ⚠ Every probe exit keeps the bare <c>Quit()</c>: no headless run may pay for this.</summary>
     private void BlankAndQuit()
     {
+        _endAfterTeardown = true;
         _net.Close();
         WorldBackdrop.Black(_env);
         GetTree().Quit();

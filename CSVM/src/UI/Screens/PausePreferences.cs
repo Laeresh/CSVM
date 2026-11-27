@@ -399,7 +399,7 @@ public sealed partial class PausePreferences : Control
         }
 
         _mouseMode = Input.MouseMode;
-        Input.MouseMode = Input.MouseModeEnum.Hidden;
+        Input.MouseMode = MouseCapture.DrawnPointerMode;
         _tookCursor = true;
     }
 

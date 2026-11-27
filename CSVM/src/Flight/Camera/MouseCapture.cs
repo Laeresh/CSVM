@@ -25,6 +25,7 @@ public sealed class MouseCapture
     /// original's value for the desktop pointer (<see cref="Centred"/>).</summary>
     public const float CentreBand = 0.2f;
 
+    private static bool? _realDisplay;
     private Vector2 _pendingCursor;
     private Vector2 _pendingLook;
 
@@ -34,6 +35,11 @@ public sealed class MouseCapture
     /// those specs say nobody is scripted. A seat built from one captured the mouse on the hidden
     /// test desktop, whose <c>ClipCursor</c> still reaches the user's pointer.</summary>
     public static bool ScriptedLaunch { get; set; }
+
+    /// <summary><see cref="DrawnPointer(bool)"/> for this process, confined on a real display in a
+    /// launch nobody scripted. The display is read once, on the first call.</summary>
+    public static Input.MouseModeEnum DrawnPointerMode =>
+        DrawnPointer(Allowed(_realDisplay ??= DisplayServer.GetName() != "headless", det: false, ScriptedLaunch));
 
     /// <summary>Whether the mouse is held right now.</summary>
     public bool Holding { get; private set; }
@@ -57,6 +63,13 @@ public sealed class MouseCapture
     /// needs no capture restored, since the seat takes it again on its next unhalted frame.</summary>
     public static Input.MouseModeEnum Restorable(Input.MouseModeEnum saved) =>
         saved == Input.MouseModeEnum.Captured ? Input.MouseModeEnum.Visible : saved;
+
+    /// <summary>The mode a board that draws its own pointer hides the OS one under. Confined, the
+    /// real pointer cannot leave a window whose drawn stand-in stops at its edge. ⚠ Confine only
+    /// where <see cref="Allowed"/> says yes: the test desktop's <c>ClipCursor</c> reaches the
+    /// user's pointer.</summary>
+    public static Input.MouseModeEnum DrawnPointer(bool confine) =>
+        confine ? Input.MouseModeEnum.ConfinedHidden : Input.MouseModeEnum.Hidden;
 
     /// <summary>The captured cursor's offset with <see cref="CentreBand"/> taken out of the middle,
     /// placed so <see cref="MouseFlight.Read"/>'s own 0.1 gate lands the band's edge on zero and the

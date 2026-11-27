@@ -307,5 +307,19 @@ public class MouseCaptureTests
         Assert.Equal(Input.MouseModeEnum.Visible, MouseCapture.Restorable(Input.MouseModeEnum.Captured));
         Assert.Equal(Input.MouseModeEnum.Visible, MouseCapture.Restorable(Input.MouseModeEnum.Visible));
         Assert.Equal(Input.MouseModeEnum.Hidden, MouseCapture.Restorable(Input.MouseModeEnum.Hidden));
+        Assert.Equal(Input.MouseModeEnum.ConfinedHidden, MouseCapture.Restorable(Input.MouseModeEnum.ConfinedHidden));
+    }
+
+    /// <summary>A board that draws its own pointer keeps the OS one inside the window where a seat
+    /// may take the mouse. The test desktop and <c>--det</c> only hide it.</summary>
+    [Fact]
+    public void DrawnPointer_ConfinesOnlyWhereTheMouseMayBeTaken()
+    {
+        Assert.Equal(Input.MouseModeEnum.ConfinedHidden,
+            MouseCapture.DrawnPointer(MouseCapture.Allowed(realDisplay: true, det: false, scripted: false)));
+        Assert.Equal(Input.MouseModeEnum.Hidden,
+            MouseCapture.DrawnPointer(MouseCapture.Allowed(realDisplay: true, det: false, scripted: true)));
+        Assert.Equal(Input.MouseModeEnum.Hidden,
+            MouseCapture.DrawnPointer(MouseCapture.Allowed(realDisplay: false, det: false, scripted: false)));
     }
 }
