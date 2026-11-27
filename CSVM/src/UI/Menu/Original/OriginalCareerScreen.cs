@@ -42,10 +42,11 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     /// <summary>A negotiation term's plus row, indexed as <see cref="LessRowPrefix"/>.</summary>
     public const string MoreRowPrefix = "CC_MORE_";
-    public const string PlaneRowPrefix = "CH_PLANE_";
     public const string RefitRowPrefix = "CH_REFIT_";
     public const string QueueRowPrefix = "CH_QUEUE_";
     public const string UpRowPrefix = "CH_UP_";
+    public const string FirstRowPrefix = "CH_FIRST_";
+    public const string QueueAllKey = "CH_ALL";
     public const string ShelfRowPrefix = "CS_SHELF_";
     public const string TradeRowPrefix = "CS_TRADE_";
     public const string PortPageKey = "CS_PAGE";
@@ -126,14 +127,16 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private const float RefitX = 300f;
     private const float RefitWidth = 80f;
 
-    // Each hangar plane's block: the name row, two lines, then the queue row, UP and the queue's word.
-    // Packed so five planes fit the page, as many as before the queue rows.
-    private const float PlanePitch = 80f;
-    private const float StateLineDrop = 22f;
-    private const float YardLineDrop = 39f;
-    private const float QueueRowDrop = 57f;
+    // Each hangar plane's block: the name, two lines, then the queue row, UP, FIRST and the queue's word.
+    // Packed so five planes fit the page above QUEUE ALL.
+    private const float PlanePitch = 74f;
+    private const float StateLineDrop = 20f;
+    private const float YardLineDrop = 36f;
+    private const float QueueRowDrop = 51f;
     private const float QueueWidth = 70f;
-    private const float UpWidth = 50f;
+    private const float UpWidth = 40f;
+    private const float FirstWidth = 56f;
+    private const float QueueAllY = BodyTop + (5 * PlanePitch);
 
     // The crew page. Each member's block runs down the left page: the name with FIRE at its right,
     // a pilot's four raise rows, then caption lines. A block that would pass the foot starts a page.
@@ -162,6 +165,11 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private const float TermsTop = 234f;
     private const float TermButton = 24f;
 
+    // The board's tag hangs under the offers from the left page's paper edge to the gutter. A long
+    // reveal runs wider than a row.
+    private const float TagLeft = 56f;
+    private const float TagRight = 396f;
+
     // The cash and day tag over the top edge, above the scrapbook's cover and the map's sheet.
     private const float StatusX = 280f;
     private const float StatusY = 2f;
@@ -173,6 +181,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private const int SellPage = 2;
     private const int ZeppelinPage = 3;
     private const float PortFootTop = 466f;
+
+    // The refusals a page names for its greyed rows, under the port's lines on the port's pages.
+    private const string DeckFull = "The hangar deck is full";
+    private const string NoFlier = "No other plane could fly";
+    private const string NoCash = "Not enough cash";
+    private const float RefusalTop = PortFootTop + (2f * LinePitch);
 
     private static readonly float HeadingFont = ChromeType.Size(ChromeSize.Heading);
     private static readonly float BodyFont = ChromeType.Size(ChromeSize.Body);
@@ -347,11 +361,26 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 var shown = state.Board.Offers.MaxBy(o => Modifiers(state, o) is var m ? m.Hidden + (m.Weather != null ? 10 : 0) : 0)!;
                 (_offerPick, _terms) = (shown.Id, new Negotiation(1, 0, 0));
                 _host.Open(OriginalScreen.CareerContracts);
+
+                // The other offer with the most hidden focused, so its tag hangs on its pin under the board.
+                var other = state.Board.Offers.Where(o => o != shown).MaxBy(o => Modifiers(state, o).Hidden)!;
+                _host.FocusKey(OfferRowPrefix + state.Board.Offers.ToList().IndexOf(other).ToString(CultureInfo.InvariantCulture));
                 break;
             case "hangar":
+                // Four planes: the third, a wreck, and the first queued in that order, so UP and FIRST
+                // are live. QUEUE ALL takes the worn second; the cash left cannot cover the fourth's engine.
+                FillSeats(state);
                 state.Planes[0].Damage(ArmourZone.Nose, 3);
                 state.Planes[0].DamagedParts = PlaneInstance.GunPart(0);
-                state.QueueRepair(state.Planes.Count - 1);
+                if (state.Planes.Count > 3)
+                {
+                    state.Planes[2].Wreck();
+                    state.Planes[3].DamagedParts = PlaneParts.Engine;
+                    state.QueueRepair(2);
+                }
+
+                state.QueueRepair(0);
+                state.Ledger.TrySpend(state.Day, LedgerCategory.Upkeep, state.Ledger.Cash - 300, "aid");
                 _host.Open(OriginalScreen.CareerHangar);
                 break;
             case "refit":
@@ -567,9 +596,11 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 rows.Add(Plaque(PageBackKey, "BACK", 4));
                 break;
             case OriginalScreen.CareerHangar when state != null:
-                // Each plane's name queues its repair and its REFIT opens its hangar. Below, QUEUE
-                // does the same (DROP takes it out) and UP moves it up the queue. Down off the
-                // last plane's lowest live row reaches BACK, since a press across a pair wraps.
+                // REFIT opens the plane's hangar; QUEUE (DROP), UP and FIRST work the mechanic's queue.
+                // Down off the last plane's lowest live row reaches QUEUE ALL at the page's foot, else
+                // BACK, since a press across a pair wraps.
+                bool all = Enumerable.Range(0, state.Planes.Count).Any(state.CanQueueRepair);
+                string foot = all ? QueueAllKey : PageBackKey;
                 for (int i = 0; i < state.Planes.Count; i++)
                 {
                     var plane = state.Planes[i];
@@ -577,21 +608,20 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                     bool last = i == state.Planes.Count - 1;
                     bool queued = state.QueuedForRepair(i);
                     bool queueLive = queued || state.CanQueueRepair(i);
-                    string? down = last && !queueLive ? PageBackKey : null;
-                    var repair = ListRow(PlaneRowPrefix, i, plane.Build.Name, LeftX, y, state.CanQueueRepair(i));
-                    rows.Add(repair with { Width = RefitX - LeftX, DownTo = down });
                     if (_refit != null)
                     {
-                        rows.Add(ListRow(RefitRowPrefix, i, "REFIT", RefitX, y) with { Width = RefitWidth, DownTo = down });
+                        rows.Add(ListRow(RefitRowPrefix, i, "REFIT", RefitX, y) with { Width = RefitWidth, DownTo = last && !queueLive ? foot : null });
                     }
 
-                    string? queueDown = last ? PageBackKey : null;
+                    string? queueDown = last ? foot : null;
                     var queue = ListRow(QueueRowPrefix, i, queued ? "DROP" : "QUEUE", LeftX, y + QueueRowDrop, queueLive);
                     rows.Add(queue with { Width = QueueWidth, DownTo = queueDown });
                     bool up = state.Shop.Count > 0 && plane.InShop && state.Shop[0].Plane != plane.Build.Name;
                     rows.Add(ListRow(UpRowPrefix, i, "UP", LeftX + QueueWidth, y + QueueRowDrop, up) with { Width = UpWidth, DownTo = queueDown });
+                    rows.Add(ListRow(FirstRowPrefix, i, "FIRST", LeftX + QueueWidth + UpWidth, y + QueueRowDrop, up) with { Width = FirstWidth, DownTo = queueDown });
                 }
 
+                rows.Add(Plaque(QueueAllKey, "QUEUE ALL", 0, all) with { X = LeftX, Y = QueueAllY });
                 rows.Add(Plaque(PageBackKey, "BACK", 4));
                 break;
             case OriginalScreen.CareerLedger when state != null:
@@ -614,7 +644,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 var trade = TradeLines(state);
                 foreach (int i in Shown(trade.Count, ListedShelf))
                 {
-                    rows.Add(ListRow(TradeRowPrefix, i, trade[i].Text, LeftX, ListTop + ((i - _listTop) * RowHeight), trade[i].Live));
+                    rows.Add(ListRow(TradeRowPrefix, i, trade[i].Text, LeftX, ListTop + ((i - _listTop) * RowHeight), trade[i].Why == null));
                 }
 
                 rows.Add(Plaque(PortPageKey, PortPages[(_portPage + 1) % PortPages.Length], 3));
@@ -830,12 +860,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             return null;
         }
 
-        if (OriginalWidgets.Indexed(row.Key, PlaneRowPrefix) is { } plane)
-        {
-            _career.Repair(plane);
-            return null;
-        }
-
         if (OriginalWidgets.Indexed(row.Key, PickRowPrefix) is { } pick)
         {
             if (_sortie?.SeatPlane(_pickSeat, pick) == true)
@@ -861,6 +885,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         if (OriginalWidgets.Indexed(row.Key, UpRowPrefix) is { } up)
         {
             _career.MoveRepairUp(up);
+            return null;
+        }
+
+        if (OriginalWidgets.Indexed(row.Key, FirstRowPrefix) is { } first)
+        {
+            _career.MoveRepairFirst(first);
             return null;
         }
 
@@ -896,6 +926,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 break;
             case HangarKey:
                 _host.Open(OriginalScreen.CareerHangar);
+                break;
+            case QueueAllKey:
+                _career.QueueAllRepairs();
                 break;
             case CrewKey:
                 OpenCrew();
@@ -1184,6 +1217,19 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private static string Money(int amount) =>
         string.Format(CultureInfo.InvariantCulture, amount < 0 ? "-${0:N0}" : "${0:N0}", Math.Abs((long)amount));
 
+    // A buy's refusal when cash does not cover price.
+    private static string? Short(CareerState state, int price) => state.Ledger.CanAfford(price) ? null : NoCash;
+
+    // Each refusal of a page's greyed rows once, on one red line at (x, y).
+    private static void Refusals(BoardLayers layers, IEnumerable<string?> reasons, float x, float y)
+    {
+        var refused = reasons.OfType<string>().Distinct().ToList();
+        if (refused.Count > 0)
+        {
+            Line(layers, string.Join(". ", refused), x, y, SmallFont, BoardInk.Alarm);
+        }
+    }
+
     // An enum value as words: DebtPayment reads "Debt payment".
     private static string Words(Enum category) => string.Concat(category.ToString()
         .Select((c, i) => i > 0 && char.IsUpper(c) ? " " + char.ToLowerInvariant(c) : c.ToString()));
@@ -1231,7 +1277,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         });
 
     // Plane index's state in two lines, its armour and parts then the queue's quote. Beside its queue
-    // row stands its place in the queue.
+    // row stands its place in the queue, or why a plane needing repair cannot join it.
     private static (string State, string Repair, string Shop) PlaneText(CareerState state, int index)
     {
         var plane = state.Planes[index];
@@ -1247,6 +1293,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         int place = state.Shop.Select(j => j.Plane).ToList().IndexOf(plane.Build.Name);
         string shop = place >= 0
             ? string.Format(CultureInfo.InvariantCulture, "no. {0}, {1} h, {2}", place + 1, state.ShopHoursLeft(index), state.Shop[place].Repair ? Money(cost) : "refit")
+            : plane.NeedsRepair ? state.QueueRepairRefusal(index) ?? string.Empty
             : string.Empty;
         return (string.Format(CultureInfo.InvariantCulture, "armour {0}/{1}, {2}", armour, capacity, parts), repair, shop);
     }
@@ -1599,16 +1646,16 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         }
 
         if (focus >= 0 && focus < rows.Count && !_host.DialogOpen && OriginalWidgets.Indexed(rows[focus].Key, OfferRowPrefix) is { } at
-            && at < state.Board.Offers.Count)
+            && at < state.Board.Offers.Count && state.Board.Offers[at] != job && Revealed(state, state.Board.Offers[at]) is { Count: > 0 } revealed)
         {
-            var offer = state.Board.Offers[at];
-            var tag = new List<string> { BoardHead(state, offer) };
-            var revealed = Revealed(state, offer);
-            tag.AddRange(revealed.Count > 0 ? revealed : new[] { state.RadioOperatorAboard ? "The radio reveals nothing" : "No radio operator aboard" });
-            // The tag hangs under a full board's offers, so it never covers the right page's terms.
+            // The tag shows only what the row and THE JOB do not: what the radio reveals of another
+            // offer. It hangs on a pin under the board's last row, its thread tied to the row's end.
+            var tag = new List<string> { BoardHead(state, state.Board.Offers[at]) };
+            tag.AddRange(revealed);
             var row = rows[focus];
-            float top = BodyTop + (state.Tunes.BoardSize * LinePitch * 2f);
-            OriginalTooltip.Compose(layers, row.X + row.Width, row.Y + (row.Height / 2f), tag, SmallFont, (LeftX, top, RowWidth, CrewFoot - top));
+            float top = BodyTop + (state.Board.Offers.Count * LinePitch * 2f);
+            OriginalTooltip.Compose(layers, row.X + row.Width, row.Y + (row.Height / 2f), tag, SmallFont,
+                (TagLeft, top, TagRight - TagLeft, CrewFoot - top), pinned: true);
         }
     }
 
@@ -1619,9 +1666,10 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         {
             var (planeState, repair, shop) = PlaneText(state, i);
             float y = BodyTop + (i * PlanePitch);
+            Line(layers, state.Planes[i].Build.Name, LeftX + 2f, y + 2f, BodyFont, BoardInk.Row);
             Line(layers, planeState, LeftX, y + StateLineDrop, SmallFont, BoardInk.Detail);
             Line(layers, repair, LeftX, y + YardLineDrop, SmallFont, BoardInk.Detail);
-            Line(layers, shop, LeftX + QueueWidth + UpWidth + 4f, y + QueueRowDrop + 2f, SmallFont, BoardInk.Detail);
+            Line(layers, shop, LeftX + QueueWidth + UpWidth + FirstWidth + 4f, y + QueueRowDrop + 2f, SmallFont, BoardInk.Detail);
         }
 
         string mechanic = string.Format(
@@ -1649,6 +1697,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             ComposeZeppelin(state, layers);
             return;
         }
+
+        Refusals(layers, _portPage > 0 ? TradeLines(state).Select(t => t.Why) : ShelfLines(state).Select(s => Short(state, Price(state, s))), RightX, RefusalTop);
 
         if (_portPage > 0)
         {
@@ -1746,6 +1796,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             LeftX, BodyTop, SmallFont, BoardInk.Detail);
         Line(layers, "SELL AT ONCE", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
         Line(layers, "The employer takes the rest.", RightX, BodyTop, SmallFont, BoardInk.Detail);
+        Refusals(layers, state.Salvage.Take(ListedSalvage).Select(s => s.Kind == SalvageKind.Airframe && state.HangarFull ? DeckFull : null),
+            LeftX, BodyTop + LinePitch + (ListedSalvage * RowHeight) + 8f);
     }
 
     private void ComposeCrew(CareerState state, BoardLayers layers)
@@ -1770,6 +1822,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         Line(layers, "RECRUITS", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
         Line(layers, string.Format(CultureInfo.InvariantCulture, "Wage bill {0} a week.", Money(state.WageBill)),
             RightX, BodyTop, SmallFont, BoardInk.Detail);
+
+        // HIRE's refusal stands under the plaques, clear of the recruits.
+        Refusals(layers, new[] { state.QuartersFull ? "The crew quarters are full" : null }, RightX, PlaqueTop + (5 * PlaquePitch));
         var recruits = state.Recruits.Candidates.Take(ListedRecruits).ToList();
         if (recruits.Count == 0)
         {
@@ -1871,35 +1926,36 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         ? Cells(state.Shelf.LotsOf(line), RoundsName(line), Price(state, item))
         : Cells(state.Shelf.RocketsOf(item.Rocket!), _career.RocketLabel(item.Rocket!), Price(state, item));
 
-    // The market page's or the sale page's table rows, each with what a press does. A buy is live when
-    // cash covers it; a sale is, but a plane only while another can fly. A row leads with what
-    // is left or held (a sold round in lots), a plane with nothing.
-    private List<(string Text, bool Live, Func<bool> Act)> TradeLines(CareerState state)
+    // The market page's or the sale page's table rows, each with why it is refused (null when live) and
+    // what a press does. A buy is refused when cash does not cover it, and an airframe with the deck
+    // full; a plane's sale while no other could fly. A row leads with what is left or held.
+    private List<(string Text, string? Why, Func<bool> Act)> TradeLines(CareerState state)
     {
-        var lines = new List<(string Text, bool Live, Func<bool> Act)>();
+        var lines = new List<(string Text, string? Why, Func<bool> Act)>();
         if (_portPage == 1)
         {
             foreach (var (airframe, n) in state.Shelf.Airframes)
             {
                 int price = state.BuyPrice(HangarEconomy.Airframes[airframe].Cost);
-                lines.Add((Cells(n, _career.AirframeLabel(airframe) + " airframe", price), price <= state.Ledger.Cash && !state.HangarFull, () => _career.BuyAirframe(airframe)));
+                lines.Add((Cells(n, _career.AirframeLabel(airframe) + " airframe", price), state.HangarFull ? DeckFull : Short(state, price),
+                    () => _career.BuyAirframe(airframe)));
             }
 
             foreach (var (calibre, n) in state.Shelf.Guns)
             {
                 int price = state.BuyPrice(new GunStock(calibre).CataloguePrice);
-                lines.Add((Cells(n, GunName(new GunStock(calibre)), price), price <= state.Ledger.Cash, () => _career.BuyGuns(calibre, 1)));
+                lines.Add((Cells(n, GunName(new GunStock(calibre)), price), Short(state, price), () => _career.BuyGuns(calibre, 1)));
             }
 
             foreach (var (engine, n) in state.Shelf.Engines)
             {
                 int price = state.BuyPrice(engine.CataloguePrice);
-                lines.Add((Cells(n, EngineName(engine), price), price <= state.Ledger.Cash, () => _career.BuyEngine(engine)));
+                lines.Add((Cells(n, EngineName(engine), price), Short(state, price), () => _career.BuyEngine(engine)));
             }
         }
         else
         {
-            lines.AddRange(PrizeLines(state).Select(p => (p.Text, p.Live, p.Act)));
+            lines.AddRange(PrizeLines(state).Select(p => (p.Text, p.Why, p.Act)));
             if (Keeping(state) != null)
             {
                 return lines;
@@ -1908,7 +1964,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             for (int i = 0; i < state.Planes.Count; i++)
             {
                 int index = i;
-                lines.Add((Cells(null, state.Planes[i].Build.Name, state.PlaneSalePrice(i)), state.CanSellPlane(i), () => _career.SellPlane(index)));
+                lines.Add((Cells(null, state.Planes[i].Build.Name, state.PlaneSalePrice(i)), state.CanSellPlane(i) ? null : NoFlier, () => _career.SellPlane(index)));
             }
 
             foreach (var (guns, n) in state.Hold.Guns)
@@ -1923,7 +1979,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
             foreach (var (line, n) in state.Hold.Rounds.Where(p => p.Key.Kind != AmmoKind.Slug && p.Value >= PortShelf.RoundsPerLot))
             {
-                lines.Add((Cells(n / PortShelf.RoundsPerLot, RoundsName(line) + " lot", state.SellPrice(PortShelf.LotPrice(line, state.Tunes))), true, () => _career.SellRounds(line, 1)));
+                lines.Add((Cells(n / PortShelf.RoundsPerLot, RoundsName(line) + " lot", state.SellPrice(PortShelf.LotPrice(line, state.Tunes))), null, () => _career.SellRounds(line, 1)));
             }
 
             foreach (var (rocket, n) in state.Hold.Rockets)
@@ -1941,12 +1997,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             bool broker = state.BrokerInPort;
             if (held > marked)
             {
-                lines.Add((Cells(held - marked, name, state.SellPrice(catalogue, damaged)), !broker || marked == 0, act));
+                lines.Add((Cells(held - marked, name, state.SellPrice(catalogue, damaged)), broker && marked > 0 ? "Broker: salvaged first" : null, act));
             }
 
             if (marked > 0)
             {
-                lines.Add((Cells(marked, name + " salvaged", state.SellPrice(catalogue, damaged, salvaged: true)), broker || held == marked, act));
+                lines.Add((Cells(marked, name + " salvaged", state.SellPrice(catalogue, damaged, salvaged: true)), broker || held == marked ? null : "Bought ones sell first", act));
             }
         }
     }
@@ -1954,9 +2010,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     // The sale page's rows above the sales, each with what a press does and its tag. They are the found
     // planes, the captured zeppelins, the hold's crates by kind and the brig. While a KEEP IT asks,
     // the rows are instead the gang planes to sell for room, then CANCEL.
-    private List<(string Text, bool Live, Func<bool> Act, string[] Tag)> PrizeLines(CareerState state)
+    private List<(string Text, string? Why, Func<bool> Act, string[] Tag)> PrizeLines(CareerState state)
     {
-        var lines = new List<(string Text, bool Live, Func<bool> Act, string[] Tag)>();
+        var lines = new List<(string Text, string? Why, Func<bool> Act, string[] Tag)>();
         if (Keeping(state) is { } keep)
         {
             var kept = state.FoundPlanes[keep];
@@ -1964,11 +2020,11 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             {
                 int index = i;
                 string name = state.Planes[i].Build.Name;
-                lines.Add((Cells(null, "SELL " + name, state.PlaneSalePrice(i)), state.CanSellPlane(i) || kept.CanFly, () => KeepFound(keep, index),
+                lines.Add((Cells(null, "SELL " + name, state.PlaneSalePrice(i)), state.CanSellPlane(i) || kept.CanFly ? null : NoFlier, () => KeepFound(keep, index),
                     new[] { "Sell " + name + " to keep " + kept.Build.Name, "Its engine and guns go to the hold." }));
             }
 
-            lines.Add((Blank("CANCEL"), true, () =>
+            lines.Add((Blank("CANCEL"), null, () =>
             {
                 _keeping = null;
                 return true;
@@ -1986,8 +2042,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 _career.AirframeLabel(plane.Build.Airframe) + " in its stock fit",
                 state.HangarFull ? "The deck is full: KEEP IT sells a plane." : "There is room for it on the deck.",
             };
-            lines.Add((Cells(null, plane.Build.Name + ": SELL IT", state.FoundPlaneSalePrice(i)), true, () => _career.SellFoundPlane(index), tag));
-            lines.Add((Blank(plane.Build.Name + ": KEEP IT"), true, () => AskKeep(state, index), tag));
+            lines.Add((Cells(null, plane.Build.Name + ": SELL IT", state.FoundPlaneSalePrice(i)), null, () => _career.SellFoundPlane(index), tag));
+            lines.Add((Blank(plane.Build.Name + ": KEEP IT"), null, () => AskKeep(state, index), tag));
         }
 
         for (int i = 0; i < state.ZeppelinPrizes.Count; i++)
@@ -1996,8 +2052,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             var prize = state.ZeppelinPrizes[i];
             int ransom = prize.Ransom(state.Tunes);
             var tag = new[] { "Captured zeppelin " + prize.Node, "Sold for " + Money(prize.Price) + " or ransomed for " + Money(ransom) };
-            lines.Add((Cells(null, "Zeppelin: SELL", prize.Price), true, () => _career.SettleZeppelinPrize(index, ransom: false), tag));
-            lines.Add((Cells(null, "Zeppelin: RANSOM", ransom), true, () => _career.SettleZeppelinPrize(index, ransom: true), tag));
+            lines.Add((Cells(null, "Zeppelin: SELL", prize.Price), null, () => _career.SettleZeppelinPrize(index, ransom: false), tag));
+            lines.Add((Cells(null, "Zeppelin: RANSOM", ransom), null, () => _career.SettleZeppelinPrize(index, ransom: true), tag));
         }
 
         foreach (var (kind, n) in state.Crates.Where(c => c.Value > 0).OrderBy(c => c.Key))
@@ -2008,8 +2064,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 string.Format(CultureInfo.InvariantCulture, "{0}, {1} crate(s) in the hold", Words(kind), n),
                 string.Format(CultureInfo.InvariantCulture, "{0} a crate here, base {1}", Money(price), Money(Cargo.BasePrice(kind, state.Tunes))),
             };
-            lines.Add((Cells(n, Words(kind) + " crate", price), true, () => _career.SellCargo(kind, 1), tag));
-            lines.Add((Cells(n, Words(kind) + ", ALL", n * price), true, () => _career.SellCargo(kind, n), tag));
+            lines.Add((Cells(n, Words(kind) + " crate", price), null, () => _career.SellCargo(kind, 1), tag));
+            lines.Add((Cells(n, Words(kind) + ", ALL", n * price), null, () => _career.SellCargo(kind, n), tag));
         }
 
         for (int i = 0; i < state.Captives.Count; i++)
@@ -2019,7 +2075,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             string name = captive.Name(_career.Names);
             bool pilot = captive.Rank == CaptiveRank.Pilot;
             // The action leads: a long name scrolls in its cell.
-            lines.Add((Cells(null, "RANSOM " + name, captive.Ransom), true, () => _career.RansomCaptive(index),
+            lines.Add((Cells(null, "RANSOM " + name, captive.Ransom), null, () => _career.RansomCaptive(index),
                 new[] { name, pilot ? "A prize's captain, a pilot" : "One of a prize's crew", "Any port pays " + Money(captive.Ransom) }));
         }
 

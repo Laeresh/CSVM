@@ -175,6 +175,11 @@ public sealed class CareerState
     /// <summary>Whether the crew quarters are full. A save over the cap keeps every member.</summary>
     public bool QuartersFull => _crew.Count >= CrewQuartersCap;
 
+    /// <summary>Why the last <see cref="FitEngine"/>, <see cref="FitGun"/>, <see cref="FitArmour"/> or
+    /// <see cref="FitHardpoints"/> was refused: overweight, cash or damaged armour. Null after a fit, and
+    /// for a refusal the hangar's lists never offer. Not saved.</summary>
+    public string? FitRefusal { get; private set; }
+
     /// <summary>The weekly upkeep: the tunes' base and their share per module level above 1.</summary>
     public int WeeklyUpkeep => Tunes.WeeklyUpkeep + (Tunes.UpkeepPerModuleLevel * Zeppelin.LevelsAboveFirst);
 
@@ -422,11 +427,17 @@ public sealed class CareerState
     /// <summary>Whether <see cref="QueueRepair"/> takes plane <paramref name="index"/>: it needs repair
     /// and is not queued for one. Cash must cover <see cref="ShopQuote"/> while a plane can fly; a
     /// grounded gang queues on credit, each unpaid bill becoming debt.</summary>
-    public bool CanQueueRepair(int index)
-    {
-        var plane = _planes[index];
-        return !QueuedForRepair(index) && plane.NeedsRepair && (Ledger.CanAfford(ShopQuote(index).Cost) || !AnyPlaneCanFly);
-    }
+    public bool CanQueueRepair(int index) => QueueRepairRefusal(index) == null;
+
+    /// <summary>Why <see cref="QueueRepair"/> refuses plane <paramref name="index"/>, or null when it takes it.</summary>
+    public string? QueueRepairRefusal(int index) =>
+        QueuedForRepair(index) ? "In the queue"
+        : !_planes[index].NeedsRepair ? "Nothing to repair"
+        : !Ledger.CanAfford(ShopQuote(index).Cost) && AnyPlaneCanFly ? "Not enough cash"
+        : null;
+
+    /// <summary>Queues every plane <see cref="QueueRepair"/> takes, in the gang's order, and returns how many it queued.</summary>
+    public int QueueAllRepairs() => Enumerable.Range(0, _planes.Count).Count(QueueRepair);
 
     /// <summary>
     /// Puts plane <paramref name="index"/> at the end of the queue, where it cannot fly, or adds the
@@ -507,6 +518,22 @@ public sealed class CareerState
         }
 
         (_shop[at - 1], _shop[at]) = (_shop[at], _shop[at - 1]);
+        return true;
+    }
+
+    /// <summary>Moves plane <paramref name="index"/>'s job to the front of the queue. Each job keeps its
+    /// worked hours. False when it is first or not queued.</summary>
+    public bool MoveRepairFirst(int index)
+    {
+        int at = ShopIndex(_planes[index]);
+        if (at <= 0)
+        {
+            return false;
+        }
+
+        var job = _shop[at];
+        _shop.RemoveAt(at);
+        _shop.Insert(0, job);
         return true;
     }
 
@@ -1022,6 +1049,7 @@ public sealed class CareerState
     /// </summary>
     public bool FitEngine(int index, EngineStock? engine)
     {
+        FitRefusal = null;
         var plane = _planes[index];
         var fitted = FittedEngine(plane);
         if (engine == fitted || (engine is { } wanted && (!wanted.Fits(plane.Build.Airframe) || Hold.EnginesOf(wanted) == 0))
@@ -1085,6 +1113,7 @@ public sealed class CareerState
     /// column's extra prices the mount, which comes with the airframe.</summary>
     public bool FitGun(int index, int slot, GunChoice gun, bool damaged)
     {
+        FitRefusal = null;
         if (slot < 0 || slot >= CustomPlaneDef.GunSlots)
         {
             return false;
@@ -1116,19 +1145,30 @@ public sealed class CareerState
     /// the plane would end up overweight. Presses never come off below the zone's damaged units.</summary>
     public bool FitArmour(int index, ArmourZone zone, int presses)
     {
+        FitRefusal = null;
         var plane = _planes[index];
         presses = Math.Clamp(presses, 0, CustomPlaneDef.MaxArmourUnits);
         var zones = zone is ArmourZone.LeftWing or ArmourZone.RightWing ? new[] { ArmourZone.LeftWing, ArmourZone.RightWing } : new[] { zone };
         int added = zones.Sum(z => Math.Max(0, presses - Presses(plane, z)));
-        return zones.Any(z => Presses(plane, z) != presses)
-            && zones.All(z => presses * HangarEconomy.ArmourUnitsPerStep >= plane.ZoneDamage(z))
-            && Refit(plane, b => Array.ForEach(zones, z => SetPresses(b, z, presses)), BuyPrice(added * HangarEconomy.ArmourStepCost));
+        if (!zones.Any(z => Presses(plane, z) != presses))
+        {
+            return false;
+        }
+
+        if (!zones.All(z => presses * HangarEconomy.ArmourUnitsPerStep >= plane.ZoneDamage(z)))
+        {
+            FitRefusal = "The armour taken off is damaged: repair it first";
+            return false;
+        }
+
+        return Refit(plane, b => Array.ForEach(zones, z => SetPresses(b, z, presses)), BuyPrice(added * HangarEconomy.ArmourStepCost));
     }
 
     /// <summary>Sets plane <paramref name="index"/>'s hardpoints on <paramref name="wing"/> (0 left,
     /// 1 right) to <paramref name="count"/>, bought and refused as <see cref="FitArmour"/> buys and refuses.</summary>
     public bool FitHardpoints(int index, int wing, int count)
     {
+        FitRefusal = null;
         var plane = _planes[index];
         count = Math.Clamp(count, 0, CustomPlaneDef.MaxHardpointsPerWing);
         int had = wing == 0 ? plane.Build.LeftHardpoints : plane.Build.RightHardpoints;
@@ -1761,8 +1801,11 @@ public sealed class CareerState
         var after = CustomPlaneStore.Deserialize(CustomPlaneStore.Serialize(plane.Build))!;
         change(after);
         var bill = HangarEconomy.Price(after, null);
-        if ((bill.Total.Weight > bill.Capacity && bill.Total.Weight > HangarEconomy.Price(plane.Build, null).Total.Weight)
-            || (cost > 0 && !Pay(LedgerCategory.Fitting, cost, plane.Build.Name)))
+        FitRefusal = bill.Total.Weight > bill.Capacity && bill.Total.Weight > HangarEconomy.Price(plane.Build, null).Total.Weight
+            ? "The plane would be overweight"
+            : cost > 0 && !Pay(LedgerCategory.Fitting, cost, plane.Build.Name) ? "Not enough cash"
+            : null;
+        if (FitRefusal != null)
         {
             return false;
         }
