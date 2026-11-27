@@ -109,9 +109,19 @@ recovery](#the-zeppelin)) and a spare plane aboard: a fit plane in the hangar th
 flying. The pilot launches from the trapeze in that plane, and its damage and spent stock count
 like any other plane's. AI wingmen never relaunch.
 
-A captain with no relaunch left (already used, no zeppelin on the map, or no spare plane) ends the
-sortie when shot down: the surviving wingmen withdraw, the contract pays only for objectives
-already met, and the captain rolls for injury like any pilot.
+The captain's relaunch is offered on the HUD over the crash camera for 10 seconds. The respawn
+button opens a short list of the spare planes; up and down (the arrow keys, the stick, or the pad's
+d-pad) choose one, and the respawn button or Fire Guns launches it from the trapeze, the hangar doors
+and the crane playing as at the start. A respawn button held through the crash opens nothing until
+it is let go. The relaunched plane flies slug in its guns and the rockets it keeps on each pylon,
+where the hold still covers a full rack after the planes that took off. The injury roll is made at
+the down: a badly hurt captain is offered no relaunch, and the injury applies after the sortie,
+the worse roll standing for a captain shot down in both planes.
+
+A captain with no relaunch left (already used, no zeppelin on the map, no spare plane, or badly
+hurt), or one who lets the offer run out, ends the sortie when shot down: the surviving wingmen
+withdraw, taking no more damage and rolling no injury, the contract pays only for objectives
+already met, and the captain's injury roll applies.
 
 ### The end of a sortie
 

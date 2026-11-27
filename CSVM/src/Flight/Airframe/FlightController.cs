@@ -3814,6 +3814,14 @@ public partial class FlightController : Node3D
         _pilotHud.AttachOrderPad()?.Pad.Give(order);
         FlightOrdered?.Invoke(order);
     }
+
+    /// <summary>Whether the seat holds <paramref name="action"/> now, read raw through a crash and the
+    /// director's hold. A career relaunch list reads a downed captain so, edge-detecting it.</summary>
+    internal bool HoldsThroughHold(InputAction action)
+    {
+        PollInput();
+        return _controls.Seat.Held(action);
+    }
 #pragma warning restore SA1202
 
     // The four flight orders' edges and the d-pad held up by the order layer, beside the chat keys.

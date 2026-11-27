@@ -225,7 +225,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 11. ☑ The career on all eight worlds
 12. ☑ The gang's Pandora at the mooring, on near sorties
 13. ☑ Trapeze launch, cargo-bay wingmen, hook recovery and the ferry fee
-14. ☐ The relaunch with a plane pick, and the withdrawal on partial pay
+14. ☑ The relaunch with a plane pick, and the withdrawal on partial pay
 15. ☐ The base defence: the ambush sortie
 
 ### Wave C, the pages
@@ -974,7 +974,62 @@ sortie's end>.
 **⚠ Traps.** Phase 1's sortie end and its debrief must still run after the cutscene; a hookup before
 the objectives are met must not end the sortie.
 
-## B14 ☐ The relaunch with a plane pick, and the withdrawal on partial pay
+## B14 ☑ The relaunch with a plane pick, and the withdrawal on partial pay
+
+**Landed.** `SortieOrder.Create` makes each fit plane not seated a spare (`SortieOrder.Spares`: out
+of the work queue, airworthy, `SortieOrder.Offered`), flown by the captain on slug and the rockets it
+keeps per pylon (`PlaneInstance.Rockets`), each rack claimed from what the flown seats left in the
+hold (decision 36). A menu launch seats them after the flown seats (`CareerDirector.SortieOf(order,
+career)`), each with its fit, and the director reads them as `Spares`, the seats past the captain's
+and the wingmen's. Every gang plane's injury is rolled at its down (`CareerState.InjuryOf` on the contract's
+seed and the plane, the odds row picked by the bail-out and `HeavyDamage`) and carried on its
+`PlaneReport.Injury`; `RollInjury` applies that outcome after the sortie, rolling only the days and
+the skill point. The captain's down then asks `RelaunchRefusal`: no gang zeppelin (or no session
+swap), the relaunch used, no fit spare, or a badly hurt roll ends the sortie as before. Otherwise the
+seat is held whole (`FlightControlHold.All`), so the seat's own respawn stays refused, and a
+`RelaunchOffer` stands for `CareerTunes.RelaunchWaitSeconds`. The offer reads the crashed seat raw
+through the hold (`FlightController.HoldsThroughHold`) by edges, every control counted as held at the
+down, so a respawn held through the crash fires nothing until let go. A fresh respawn press opens the
+list; up and down move the pick, wrapping (keys and sticks by the pitch pair, the pad's d-pad by the
+order arms it binds, ATTACK up and COVER down); respawn or fire launches it. The HUD is
+`Flight/Hud/RelaunchHud.cs`, on the message layer beside the crash prompt (the crash camera hides the
+HUD layer): the respawn prompt's control with "for a spare plane" or "to launch" and the seconds
+left, then the spares' names, the pick marked. A pick settles the wreck's report, asks the session's
+`SwapCaptain` (`GameSession.SwapCareerCaptain`: `FlightRoster.SwapPlayerAirframe` on the spare's
+build, paint and fit, the fit riding the new `AirframeSwapRequest.Fit`) for the captain's new
+aircraft, re-points the wingmen's escort and every gunner holding the wreck, and hangs it on the
+trapeze through `HangOnTrapeze` at the first drop's speed: the launch doors and the crane play again.
+`HangOnTrapeze` first stops a stow still playing (`pz_retract_hook`, `close_pzeplaunchdoors`): a
+relaunch 2 s after the first drop otherwise left the hook up by the crane's top segment, and the
+spare crashed into `top_seg` 0.1 s after its release. The new plane gets its own `GangPlane`, so its `PlaneReport` stands beside the
+first's. Objectives met while the offer stands end the sortie as a down. Any ending the captain's down
+causes marks every wingman still flying `PlaneReport.Withdrawn`; its report is fixed at the ending,
+so it takes no more damage and rolls no injury, and the debrief pays the objectives met so far
+(decision 21, the quit's rule). `CompleteSortie` rolls one injury per flier, a captain crashed twice
+keeping the worse roll, and `AwardExperience` credits a member on two planes one sortie and its
+experience once, with the kills of both. The release tier's `career-relaunch` (windowed, 12.4 s)
+flies it on C3 and photographs the open list; the gate's `career-mooring` (now 6.3 s) ends its far
+flight at the down with a spare aboard; `CareerRelaunchTests` covers the offer, the refusals, the
+pay, the withdrawal, the second report, the spare's rack and the one credited sortie.
+
+Provisional calls, the user to confirm:
+1. The wait is 10 s (`RelaunchWaitSeconds`), running whether or not the list is open.
+2. The injury roll moves to the moment of the down, so a badly hurt captain is refused the
+   relaunch; its effect still applies after the sortie. A killed roll is badly hurt for the captain.
+3. The relaunched plane's ferry fee counts it as a plane flown: a ferried sortie with a relaunch
+   pays for three planes where two flew at once.
+4. A second down ends the sortie: one relaunch per sortie.
+5. A spare flies slug and its kept racks, claimed after the flown seats; it never loads a
+   specialist round, since phase 2 keeps no ammunition choice per plane.
+6. Respawn or Fire Guns launches the pick; there is no pointer on the list (the flight HUD takes
+   no pointer).
+
+Owed to D31, the look: the pick list at the controls, the crash camera under it, and the relaunch
+film's hook jumping back to the crane's start when the deploy replays over a stow cut short.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A downed captain with the Pandora on the map, the relaunch unused and a fit spare plane
 aboard is offered the relaunch: the respawn button opens a short list of fit spare planes, and the

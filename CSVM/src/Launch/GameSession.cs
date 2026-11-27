@@ -722,6 +722,7 @@ public partial class GameSession : Node3D
         {
             _career.Ended += _careerSortieEnded ?? (_ => Log.Info("core", $"career: no menu to return to, flying on"));
             _career.FilmPlaying = () => _cutscene?.Playing == true;
+            _career.SwapCaptain = SwapCareerCaptain;
         }
 
         if (!ResolveCourse())
@@ -3526,6 +3527,34 @@ public partial class GameSession : Node3D
         catch (Exception e)
         {
             Log.Warn("flight", $"xr tune: swap to '{planeNode}' failed: {e.Message}");
+        }
+        finally
+        {
+            ReseatCockpitPass(_rigs[0], outgoingPass);
+        }
+    }
+
+    // A career relaunch (CareerDirector.SwapCaptain): the mission swap's rebuild of the captain's
+    // seat at the wreck, on the spare's own build, paint and fit. Null when it fails.
+    private FlightController? SwapCareerCaptain(CareerSeatSpec seat)
+    {
+        if (_flightRoster == null || _rigs.Count == 0 || _rigs[0].Controller == null)
+        {
+            return null;
+        }
+
+        var outgoingPass = _rigs[0].Controller?.Dressing.Pass;
+        try
+        {
+            var plane = _flightRoster.SwapPlayerAirframe(_rigs[0], Flight.Hangar.StockAirframes.Node(seat.Build.Airframe),
+                shippedSkins: seat.ShippedSkins, build: seat.Build, fit: seat.Fit);
+            _wire.RewireSeat(_rigs[0], SkipSwapRewire);
+            return plane;
+        }
+        catch (Exception e)
+        {
+            Log.Warn("flight", $"career relaunch in '{seat.Build.Name}' failed: {e.Message}");
+            return null;
         }
         finally
         {

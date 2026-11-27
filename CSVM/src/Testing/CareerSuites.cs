@@ -81,6 +81,11 @@ internal static class CareerSuites
     // The world these suites' seeds were chosen on, where a --career-seed= sortie flies.
     private const string Hawaii = "C3";
 
+    // The relaunch suites' spare: a stock airframe no starter flies, so the swap shows, and its name.
+    private const int SpareAirframe = 0;
+    private const string SpareName = "Spare Plane";
+    private const string SpareRocket = "wep_06";
+
     // Every world a port flies, in the install's order.
     private static readonly string[] Worlds = { "C1", "C1B", "C1C", "C2", "C2B", "C3", "C4", "C5" };
 
@@ -189,13 +194,20 @@ internal static class CareerSuites
     }
 
     [Suite("career-mooring",
-        "a --career-seed= patrol on C3 far from the mooring (seed 10) builds no zeppelin and shows no Pandora hull; every other career "
+        "a --career-seed= patrol on C3 far from the mooring (seed 10) builds no zeppelin and shows no Pandora hull, and with a spare "
+        + "plane aboard the captain's down ends it at once with no relaunch offered; every other career "
         + "flight checks its sortie's zeppelin, and a near one (seed 3, seed 70) stands the mooring's Pandora alone at its record's seat, "
         + "every damage pool and gun on it on the player's team")]
     internal static void CareerMooring(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
-        FlySortie(ctx, FarSeed, (c, _, career, _) => c.Check(career.Mission.Zeppelin == null, $"seed {FarSeed} is far from the mooring"));
+        FlySortie(ctx, FarSeed, (c, _, career, captain) =>
+        {
+            c.Check(career.Mission.Zeppelin == null, $"seed {FarSeed} is far from the mooring");
+            captain.DebugForceCrash();
+            c.Check(career.Ending is { CaptainDown: true } && career.OfferedRelaunch == null && career.Spares.Count == 1,
+                $"the far sortie ends at the captain's down with {career.Spares.Count} spare aboard and no relaunch offered ({career.Ending})");
+        }, SeatSpare);
     }
 
     [Suite("career-hookup",
@@ -210,6 +222,20 @@ internal static class CareerSuites
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlySortie(ctx, PatrolSeed, HookUpHome);
+    }
+
+    [Suite("career-relaunch",
+        "a --career-seed= patrol on C3 near the mooring (seed 3) with a third plane aboard offers the downed captain the relaunch "
+        + "(decision 15): the seat is held whole, a respawn held through the crash opens nothing and respawns nothing, a fresh press "
+        + "opens the list of the one fit spare and a second launches it, the captain rebuilt in the spare's airframe and hung on the "
+        + "trapeze while the launch doors open again and the crane lowers it once more, then dropped; the wingman's escort follows "
+        + "the new plane, a second down ends the sortie with both of the captain's planes reported and the wingman withdrawn; on a "
+        + "second flight no pick for the relaunch wait ends the sortie at its end; the open list is photographed for the user")]
+    internal static void CareerRelaunch(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, PatrolSeed, RelaunchFromTheTrapeze, SeatSpare);
+        FlySortie(ctx, PatrolSeed, WaitOutTheRelaunch, SeatSpare);
     }
 
     [Suite("career-hangar-shots",
@@ -1145,6 +1171,163 @@ internal static class CareerSuites
         return seated.WithCareerSortie(sortie with { Seats = seats });
     }
 
+    // A fresh gang with a third plane aboard, unworn, on an airframe no starter flies. It is the
+    // captain's spare, seated past the flown seats as a menu launch seats it.
+    private static SessionSpec SeatSpare(SessionSpec spec)
+    {
+        var seated = CareerDirector.SeatFreshGang(spec, () => StockLoadouts.Load());
+        var sortie = seated.CareerSortie!.Value;
+        var seats = sortie.Seats!.ToList();
+        var build = CareerState.Starter(SpareAirframe, seats.Count, StockLoadouts.Load().ForModel(StockAirframes.Node(SpareAirframe)));
+        build.Name = SpareName;
+        // Its own fit, as a menu order hands a spare: one rack on the first left pylon, the rest empty.
+        var fit = new LoadoutChoice();
+        for (int cell = 0; cell < CustomPlaneDef.MaxHardpointsPerWing * 2; cell++)
+        {
+            fit.SetWingCell(cell, cell == 0 ? SpareRocket : LoadoutChoice.None);
+        }
+
+        seats.Add(CareerDirector.SeatOf(new PlaneInstance(build), seats.Count, fit) with { Pilot = seats[0].Pilot });
+        return seated.WithCareerSortie(sortie with { Seats = seats });
+    }
+
+    // Decision 15 through the seat's own reads: the respawn held through the crash, then a press to
+    // open the list and one to launch. The trapeze replays, and a second down ends the sortie.
+    private static void RelaunchFromTheTrapeze(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        FlyLive(session, career.TrapezeHang + 1f);
+        var trapeze = career.Trapeze!;
+        ctx.Check(!captain.Held && career.Spares.Count == 1 && career.SwapCaptain != null,
+            $"past the first drop the captain flies, with {career.Spares.Count} spare aboard and the session's swap wired ({career.SwapCaptain != null})");
+        captain.HoldActionForTest(InputAction.Respawn, true);
+        captain.DebugForceCrash();
+        int respawns = captain.RespawnCount;
+        ctx.Check(career.Ending == null && career.OfferedRelaunch is { Open: false } && captain.ControlHold == FlightControlHold.All,
+            $"the captain's down offers the relaunch instead of ending the sortie (ending {career.Ending?.ToString() ?? "none"}, hold {captain.ControlHold})");
+        FlyLive(session, 1f);
+        ctx.Check(career.OfferedRelaunch is { Open: false } && captain.Crashed && captain.RespawnCount == respawns,
+            $"the respawn held through the crash opens nothing and respawns nothing (open {career.OfferedRelaunch?.Open}, crashed {captain.Crashed}, respawns {captain.RespawnCount - respawns})");
+
+        Press(session, captain);
+        var hud = captain.PilotHud.RelaunchHud;
+        ctx.Check(career.OfferedRelaunch is { Open: true, Pick: 0 } && hud is { Rows.Count: 1, Pick: 0 } && hud.Rows[0] == SpareName && hud.Line.Text.Contains("to launch", StringComparison.Ordinal),
+            $"a fresh press opens the list: '{hud?.Line.Text}' over [{string.Join(", ", hud?.Rows ?? Array.Empty<string>())}]");
+        if (hud != null)
+        {
+            // A glyph draws only inside a real draw pass, which a suite never reaches: the shot reads the line in words.
+            hud.Show(UI.Boards.ControlLine.Plain(hud.Line.Text), hud.Rows, hud.Pick);
+        }
+
+        ShootPane(ctx, session, hud, "pick-list");
+
+        Press(session, captain);
+        // One step on: the deploy's reset puts the hook back at its start, and the plane rides it there.
+        StepLive(session);
+        var plane = session.SeatRigs[0].Controller;
+        var stowed = trapeze.GlobalPosition;
+        ctx.Check(career.Relaunched && plane != null && plane != captain && plane.Held && plane.WorldPosition.DistanceTo(stowed) < 1f
+                && plane.Stats?.NodeName == StockAirframes.Node(SpareAirframe) && career.Gang.Count == 3 && career.Gang[2].Aircraft == plane,
+            $"the pick launches the spare from the trapeze: {plane?.Stats?.NodeName} ({StockAirframes.Node(SpareAirframe)} wanted), held {plane?.Held}, {(plane == null ? -1f : plane.WorldPosition.DistanceTo(stowed)):0.0} m off the hook, {career.Gang.Count} gang planes");
+        if (plane == null || plane == captain)
+        {
+            return;
+        }
+
+        var racks = plane.Loadout?.Hardpoints.Where(h => h.Ammo > 0).ToList() ?? new List<Hardpoint>();
+        int pylons = session.Spec.CareerSortie!.Value.Seats![^1].Build.LeftHardpoints;
+        ctx.Check(pylons == 0 ? racks.Count == 0 : racks.Count == 1 && racks[0].Weapon.Id == SpareRocket,
+            $"the spare flies its own fit: {racks.Count} loaded rack(s) ({string.Join(", ", racks.Select(r => $"{r.Weapon.Id} x{r.Ammo}"))}) of one {SpareRocket} cell over {pylons} left pylon(s)");
+
+        var hull = session.WorldRuntime!.FindNodes(SiteCatalogue.PandoraNode).First();
+        FlyLive(session, career.TrapezeHang - 0.5f - GameClock.FixedDt);
+        var door = session.WorldRuntime.FindNodes(LaunchDoor, hull).MaxBy(n => Mathf.Abs(n.Rotation.Z));
+        var hook = trapeze.GlobalPosition;
+        ctx.Check(plane.Held && plane.WorldPosition.DistanceTo(hook) < 1f && hook.DistanceTo(stowed) > 1f && door != null && Mathf.Abs(door.Rotation.Z) > 1.5f,
+            $"the second launch replays the film: the crane moved the hook {hook.DistanceTo(stowed):0.0} m with the spare {plane.WorldPosition.DistanceTo(hook):0.00} m off it, the {LaunchDoor} at {(door == null ? "missing" : $"{Mathf.RadToDeg(door.Rotation.Z):0} deg")}");
+        FlyLive(session, 1f);
+        var wingman = career.Gang[1].Aircraft;
+        ctx.Check(!plane.Held && plane.InPlay && plane.WorldPosition.DistanceTo(hook) > 10f && wingman.Pilot?.Escort?.Leader == plane,
+            $"the spare drops {plane.WorldPosition.DistanceTo(hook):0} m off the hook at {plane.WorldVelocity.Length():0} m/s, the wingman escorting it ({wingman.Pilot?.Escort?.Leader == plane})");
+
+        plane.DebugForceCrash();
+        var planes = career.Ending?.Result.Planes ?? new List<PlaneReport>();
+        ctx.Check(career.Ending is { CaptainDown: true } && career.OfferedRelaunch == null && planes.Count == 3
+                && planes[0] is { Plane: 0, Crashed: true, Injury: not null } && planes[2] is { Crashed: true, Injury: not null } && planes[2].Pilot == planes[0].Pilot
+                && (planes[1].Crashed || planes[1].Withdrawn),
+            $"a second down ends the sortie with both of the captain's planes reported and the wingman withdrawn: {string.Join("; ", planes.Select(p => $"plane {p.Plane} pilot {p.Pilot} crashed {p.Crashed} withdrawn {p.Withdrawn} rolled {p.Injury}"))}");
+    }
+
+    // No pick for the relaunch wait ends the sortie at its end, the captain down.
+    private static void WaitOutTheRelaunch(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        float wait = CareerTunes.Default.RelaunchWaitSeconds;
+        FlyLive(session, career.TrapezeHang + 1f);
+        captain.DebugForceCrash();
+        FlyLive(session, wait - 0.5f);
+        string line = captain.PilotHud.RelaunchHud?.Line.Text ?? "";
+        ctx.Check(career.Ending == null && career.OfferedRelaunch is { Open: false } && line.Contains("for a spare plane", StringComparison.Ordinal),
+            $"{wait - 0.5f:0.#} s after the down the offer stands: '{line}'");
+        FlyLive(session, 1f);
+        var planes = career.Ending?.Result.Planes ?? new List<PlaneReport>();
+        ctx.Check(career.Ending is { CaptainDown: true } && !career.Relaunched && planes.Count == 2 && planes.Skip(1).All(p => p.Crashed || p.Withdrawn)
+                && captain.PilotHud.RelaunchHud?.Line.IsEmpty == true,
+            $"past the {wait:0} s wait the sortie ends on the down, the wingman withdrawn and the offer cleared ({career.Ending})");
+    }
+
+    // One fresh press of the respawn control, through the seat's own read: released for a step, then down.
+    private static void Press(GameSession session, FlightController seat)
+    {
+        seat.HoldActionForTest(InputAction.Respawn, false);
+        StepLive(session);
+        seat.HoldActionForTest(InputAction.Respawn, true);
+        StepLive(session);
+    }
+
+    // The session's own pane, HUD and message layers included, rendered once at the shots' size into the run's scratch.
+    private static void ShootPane(TestContext ctx, GameSession session, Control? hud, string name)
+    {
+        if (session.GetViewport() is not SubViewport pane)
+        {
+            return;
+        }
+
+        var size = pane.Size;
+        var mode = pane.RenderTargetUpdateMode;
+        try
+        {
+            pane.Size = new Vector2I(ShotWidth, ShotHeight);
+            // A suite spends one engine frame, so the HUD's sizing and draw are run here, as course-hud does.
+            if (hud != null)
+            {
+                hud._Process(0);
+                RenderingServer.CanvasItemClear(hud.GetCanvasItem());
+                hud._Draw();
+            }
+
+            Settle(pane);
+            pane.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
+            RenderingServer.ForceDraw();
+            RenderingServer.ForceDraw();
+            var image = pane.GetTexture()?.GetImage();
+            if (image == null || image.IsEmpty())
+            {
+                ctx.Note($"{name}: no image, the process draws nothing");
+                return;
+            }
+
+            string dir = System.IO.Path.Combine(ctx.ScratchDir, "career-relaunch");
+            System.IO.Directory.CreateDirectory(dir);
+            string path = System.IO.Path.Combine(dir, name + ".png");
+            image.SavePng(path);
+            ctx.Note($"{name}: {path}");
+        }
+        finally
+        {
+            pane.RenderTargetUpdateMode = mode;
+            pane.Size = size;
+        }
+    }
+
     // Decision 14: the wingman's carried parts, then every zone of the captain's breached. A
     // pause-menu quit then fails the sortie and still reports what was damaged.
     private static void BreakAndQuit(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
@@ -1389,8 +1572,8 @@ internal static class CareerSuites
     {
         var seats = session.Spec.CareerSortie?.Seats ?? Array.Empty<CareerSeatSpec>();
         ctx.Check(seats.Count >= CareerTunes.Default.StartingAirframes.Count && career.Gang.Count == 1 + career.Mission.WingmanSeats
-                && career.Gang.Count == seats.Count && career.Gang[0].Aircraft == captain,
-            $"the fresh gang's {seats.Count} planes are seated, the captain first ({career.Gang.Count} flying, {career.Mission.WingmanSeats} wingmen)");
+                && career.Gang.Count + career.Spares.Count == seats.Count && career.Gang[0].Aircraft == captain,
+            $"the fresh gang's {seats.Count} planes are seated, the captain first ({career.Gang.Count} flying, {career.Mission.WingmanSeats} wingmen, {career.Spares.Count} spare)");
         foreach (var (seat, aircraft) in career.Gang)
         {
             string node = StockAirframes.Node(seat.Build.Airframe);

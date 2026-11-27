@@ -37,6 +37,14 @@ public sealed class PlaneReport
 
     public int Kills { get; init; }
 
+    /// <summary>Whether this wingman still flew when the captain's down ended the sortie (decision
+    /// 21). It withdraws, taking no more damage and rolling no injury.</summary>
+    public bool Withdrawn { get; init; }
+
+    /// <summary>The injury roll made at the crash (decision 15), which <c>CareerState.CompleteSortie</c>
+    /// applies; null where the session rolled none, and the career rolls it then.</summary>
+    public InjuryOutcome? Injury { get; init; }
+
     public Dictionary<AmmoLine, int> RoundsFired { get; init; } = new();
 
     public Dictionary<string, int> RocketsFired { get; init; } = new();
@@ -73,7 +81,8 @@ public sealed record EnemyDown(int Airframe, IReadOnlyList<GunChoice> Guns, int 
 /// What a sortie hands back to the career when it ends, as plain data the session fills in.
 /// <see cref="PrimaryMet"/> decides whether the contract pays. Each secondary met adds a bonus.
 /// A sortie the captain's loss or a quit ends reports only what was met before it ended, and its
-/// damage and fired stock. <c>CareerDirector</c> fills it.
+/// damage and fired stock. A relaunched captain's second plane has a report of its own beside the
+/// first's. <c>CareerDirector</c> fills it.
 /// </summary>
 public sealed class SortieResult
 {
@@ -99,7 +108,7 @@ public sealed class SortieResult
 
 /// <summary>What the career did with a sortie result, for the debrief to show. It holds the fee
 /// and bonus paid, the stock drawn from the hold and the wrecks. Each crashed flier's injury roll
-/// is there too, and the ferry fee charged.</summary>
+/// is there too, one per flier, and the ferry fee charged.</summary>
 public sealed record SortieOutcome(int Fee, int Bonus, int RoundsUsed, int RocketsUsed, IReadOnlyList<int> Wrecked,
     IReadOnlyList<CrewInjury> Injuries, int Ferry = 0)
 {

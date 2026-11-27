@@ -1108,6 +1108,8 @@ public sealed class CareerState
     {
         ArgumentNullException.ThrowIfNull(result);
         ArgumentNullException.ThrowIfNull(pilotByPlane);
+        // A relaunched captain flies two planes in one sortie, credited once.
+        var credited = new HashSet<int>();
         foreach (var report in result.Planes)
         {
             var member = pilotByPlane.TryGetValue(report.Plane, out int id) ? _crew.Find(c => c.Id == id) : null;
@@ -1116,11 +1118,12 @@ public sealed class CareerState
                 continue;
             }
 
-            member.Sorties++;
+            bool first = credited.Add(member.Id);
+            member.Sorties += first ? 1 : 0;
             member.Kills += report.Kills;
             if (member.IsPilot)
             {
-                member.Experience += Tunes.ExperiencePerSortie + (Tunes.ExperiencePerKill * report.Kills);
+                member.Experience += (first ? Tunes.ExperiencePerSortie : 0) + (Tunes.ExperiencePerKill * report.Kills);
             }
         }
     }
@@ -1209,7 +1212,11 @@ public sealed class CareerState
         // The award comes before anything that may take a pilot off the crew, so their last sortie counts.
         var pilotByPlane = result.Planes.Where(r => r.Pilot != null).ToDictionary(r => r.Plane, r => r.Pilot!.Value);
         AwardExperience(result, pilotByPlane);
-        var injuries = result.Planes.Where(r => r.Crashed).Select(RollInjury).OfType<CrewInjury>().ToList();
+        // A relaunched captain crashed twice keeps the worse of the rolls made at the downs.
+        var injuries = result.Planes.Where(r => r.Crashed)
+            .GroupBy(r => r.Pilot)
+            .SelectMany(g => g.Key == null ? g : g.OrderByDescending(r => r.Injury ?? InjuryOutcome.Unhurt).Take(1))
+            .Select(RollInjury).OfType<CrewInjury>().ToList();
         var pairing = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var (plane, pilot) in pilotByPlane)
         {
@@ -1229,6 +1236,30 @@ public sealed class CareerState
     /// for <paramref name="week"/>, at <see cref="CareerTunes.BrokerChance"/>. Pure in the seed and the week.</summary>
     internal static bool RollsBroker(ulong portSeed, int week, CareerTunes tunes) =>
         CareerDice.For(portSeed, "broker", week).Unit(0) < tunes.BrokerChance;
+
+    /// <summary>What an injury draw <paramref name="roll"/> in [0, 1) comes to on the odds row the
+    /// bail-out and a <paramref name="heavy"/> plane pick. A captain is never killed: that roll is
+    /// badly hurt. Pure, so the session rolls it at the down (decision 15).</summary>
+    internal static InjuryOutcome InjuryOf(double roll, bool bailed, bool heavy, bool captain, CareerTunes tunes)
+    {
+        var odds = (bailed, heavy) switch
+        {
+            (true, false) => tunes.BailedInjuryOdds,
+            (true, true) => tunes.BailedHeavyInjuryOdds,
+            (false, false) => tunes.RodeDownInjuryOdds,
+            _ => tunes.RodeDownHeavyInjuryOdds,
+        };
+        var outcome = roll < odds.Killed ? InjuryOutcome.Killed
+            : roll < odds.Killed + odds.BadlyHurt ? InjuryOutcome.BadlyHurt
+            : roll < odds.Killed + odds.BadlyHurt + odds.Wounded ? InjuryOutcome.Wounded
+            : InjuryOutcome.Unhurt;
+        return outcome == InjuryOutcome.Killed && captain ? InjuryOutcome.BadlyHurt : outcome;
+    }
+
+    /// <summary>Whether a plane that lost <paramref name="lost"/> armour units of its
+    /// <paramref name="capacity"/> was shot to pieces (<see cref="CareerTunes.HeavyDamageShare"/>).</summary>
+    internal static bool HeavyDamage(int lost, int capacity, CareerTunes tunes) =>
+        lost > 0 && lost >= tunes.HeavyDamageShare * capacity;
 
     /// <summary>Restores a saved career exactly; the store's seam.</summary>
     internal static CareerState Restore(string name, ulong seed, int day, Ledger ledger, IEnumerable<PlaneInstance> planes, Contract? active)
@@ -1376,12 +1407,10 @@ public sealed class CareerState
         }
     }
 
-    /// <summary>
-    /// Rolls the injury of crashed <paramref name="report"/>'s flier on the career's <c>injury</c>
-    /// stream, keyed by the day and the plane. The odds row is picked by the bail-out and whether the
-    /// plane lost <see cref="CareerTunes.HeavyDamageShare"/> of its armour. A killed pilot leaves the
-    /// crew, and a killed captain is badly hurt instead. Null when no captain or pilot flew the plane.
-    /// </summary>
+    /// <summary>Rolls the injury of crashed <paramref name="report"/>'s flier on the career's <c>injury</c>
+    /// stream, keyed by the day and the plane, by <see cref="InjuryOf"/>. An outcome the report
+    /// carries from the down stands. A killed pilot leaves the crew, and a killed captain is badly hurt
+    /// instead. Null when no captain or pilot flew the plane.</summary>
     internal CrewInjury? RollInjury(PlaneReport report)
     {
         var member = report.Pilot is { } id ? _crew.Find(c => c.Id == id) : null;
@@ -1391,21 +1420,10 @@ public sealed class CareerState
         }
 
         var plane = _planes[report.Plane];
-        int lost = report.ZoneDamage.Sum();
-        bool heavy = lost > 0 && lost >= Tunes.HeavyDamageShare * Enum.GetValues<ArmourZone>().Sum(plane.ZoneCapacity);
-        var odds = (report.Bailed, heavy) switch
-        {
-            (true, false) => Tunes.BailedInjuryOdds,
-            (true, true) => Tunes.BailedHeavyInjuryOdds,
-            (false, false) => Tunes.RodeDownInjuryOdds,
-            _ => Tunes.RodeDownHeavyInjuryOdds,
-        };
+        bool heavy = HeavyDamage(report.ZoneDamage.Sum(), Enum.GetValues<ArmourZone>().Sum(plane.ZoneCapacity), Tunes);
         var dice = CareerDice.For(Seed, "injury", Day, report.Plane);
-        double roll = dice.Unit(0);
-        var outcome = roll < odds.Killed ? InjuryOutcome.Killed
-            : roll < odds.Killed + odds.BadlyHurt ? InjuryOutcome.BadlyHurt
-            : roll < odds.Killed + odds.BadlyHurt + odds.Wounded ? InjuryOutcome.Wounded
-            : InjuryOutcome.Unhurt;
+        // A roll the session made at the down stands; the days and the skill point are rolled here.
+        var outcome = report.Injury ?? InjuryOf(dice.Unit(0), report.Bailed, heavy, member.Role == CrewRole.Captain, Tunes);
         if (outcome == InjuryOutcome.Killed && member.Role == CrewRole.Captain)
         {
             outcome = InjuryOutcome.BadlyHurt;

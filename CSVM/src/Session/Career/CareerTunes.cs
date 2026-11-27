@@ -513,6 +513,10 @@ public sealed class CareerTunes
     /// that ends other than on the hook. Threat 1 pays $50 a plane, threat 5 $250.</summary>
     public int FerryFeePerThreat { get; init; } = 50;
 
+    /// <summary>Seconds a downed captain is offered the relaunch before the sortie ends (phase 3,
+    /// decision 15). Provisional, the user to confirm.</summary>
+    public float RelaunchWaitSeconds { get; init; } = 10f;
+
     /// <summary>A per-level row's value at module <paramref name="level"/>, clamped to the row.</summary>
     public static T AtLevel<T>(IReadOnlyList<T> row, int level) => row[Math.Clamp(level, 1, row.Count) - 1];
 

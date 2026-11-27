@@ -1,0 +1,278 @@
+using System;
+using System.Linq;
+using CSVM.Flight.Hangar;
+using CSVM.Flight.Modes;
+using CSVM.Flight.Weapons;
+using CSVM.Mech3;
+using CSVM.Session.Career;
+using CSVM.Spec;
+using Godot;
+using Xunit;
+
+namespace CSVM.Tests;
+
+/// <summary>Phase 3's B14: the relaunch offer a downed captain reads (decision 15) and the sortie the
+/// captain's down ends (decision 21). The offer and the career's side run with no engine.</summary>
+public class CareerRelaunchTests
+{
+    private const string Rocket = "wep_06";
+
+    private static readonly CareerDirector.RelaunchKeys None = new(false, false, false, false);
+    private static readonly CareerDirector.RelaunchKeys Respawn = new(true, false, false, false);
+    private static readonly CareerDirector.RelaunchKeys Down = new(false, false, false, true);
+    private static readonly CareerDirector.RelaunchKeys Up = new(false, false, true, false);
+
+    [Fact]
+    public void ARespawnHeldThroughTheDown_OpensNothing_AFreshPressOpens_AndASecondLaunchesThePick()
+    {
+        var offer = new CareerDirector.RelaunchOffer(new[] { "Spare A", "Spare B", "Spare C" }, 10f);
+
+        Assert.Null(offer.Step(0.1f, Respawn));
+        Assert.Null(offer.Step(0.1f, Respawn));
+        Assert.False(offer.Open);
+        Assert.Null(offer.Step(0.1f, None));
+        Assert.Null(offer.Step(0.1f, Respawn));
+        Assert.True(offer.Open);
+        Assert.Equal(0, offer.Pick);
+
+        // Down twice, up once, each a press of its own; holding one moves nothing more.
+        offer.Step(0.1f, None);
+        offer.Step(0.1f, Down);
+        offer.Step(0.1f, Down);
+        offer.Step(0.1f, None);
+        offer.Step(0.1f, Down);
+        Assert.Equal(2, offer.Pick);
+        offer.Step(0.1f, None);
+        offer.Step(0.1f, Up);
+        Assert.Equal(1, offer.Pick);
+        offer.Step(0.1f, None);
+
+        Assert.Equal(1, offer.Step(0.1f, Respawn));
+    }
+
+    [Fact]
+    public void UpFromTheFirstSpare_WrapsToTheLast_AndConfirmLaunchesToo()
+    {
+        var offer = new CareerDirector.RelaunchOffer(new[] { "Spare A", "Spare B" }, 10f);
+        offer.Step(0.1f, None);
+        offer.Step(0.1f, Respawn);
+        offer.Step(0.1f, None);
+        offer.Step(0.1f, Up);
+        offer.Step(0.1f, None);
+
+        Assert.Equal(1, offer.Pick);
+        Assert.Equal(1, offer.Step(0.1f, new CareerDirector.RelaunchKeys(false, true, false, false)));
+    }
+
+    [Fact]
+    public void WaitingPastTheTune_ExpiresTheOffer_OpenOrNot()
+    {
+        float wait = CareerTunes.Default.RelaunchWaitSeconds;
+        var closed = new CareerDirector.RelaunchOffer(new[] { "Spare A" }, wait);
+        var open = new CareerDirector.RelaunchOffer(new[] { "Spare A" }, wait);
+        open.Step(0.1f, None);
+        open.Step(0.1f, Respawn);
+
+        closed.Step(wait - 0.1f, None);
+        Assert.False(closed.Expired);
+        closed.Step(0.2f, None);
+        open.Step(wait, None);
+
+        Assert.Equal(10f, wait);
+        Assert.True(closed.Expired && open.Expired);
+        Assert.Null(open.Step(0.1f, Respawn));
+    }
+
+    [Theory]
+    [InlineData(true, false, 1, InjuryOutcome.Wounded, null)]
+    [InlineData(true, false, 1, InjuryOutcome.BadlyHurt, "the captain is badly hurt")]
+    [InlineData(false, false, 1, InjuryOutcome.Unhurt, "no zeppelin on the map")]
+    [InlineData(true, true, 1, InjuryOutcome.Unhurt, "the relaunch is used")]
+    [InlineData(true, false, 0, InjuryOutcome.Unhurt, "no fit spare plane aboard")]
+    public void TheRelaunch_IsRefusedFarFromTheZeppelin_OnceUsed_WithNoSpare_AndBadlyHurt(bool zeppelin, bool used, int spares, InjuryOutcome injury, string? refusal)
+    {
+        Assert.Equal(refusal, CareerDirector.RelaunchRefusal(zeppelin, used, spares, injury));
+    }
+
+    [Fact]
+    public void TheRollAtTheDown_NeverKillsTheCaptain_SoAKilledRollRefusesTheRelaunch()
+    {
+        var certain = new CareerTunes { RodeDownInjuryOdds = (0, 0, 1) };
+
+        var captain = CareerState.InjuryOf(0.5, bailed: false, heavy: false, captain: true, certain);
+        var pilot = CareerState.InjuryOf(0.5, bailed: false, heavy: false, captain: false, certain);
+
+        Assert.Equal(InjuryOutcome.BadlyHurt, captain);
+        Assert.Equal(InjuryOutcome.Killed, pilot);
+        Assert.NotNull(CareerDirector.RelaunchRefusal(true, false, 1, captain));
+    }
+
+    [Fact]
+    public void ACaptainDownResult_PaysTheObjectivesMetSoFar_AndAWithdrawnWingmanRollsNoInjury()
+    {
+        var state = Gang(2);
+        var contract = state.ActiveContract!;
+        var pilot = state.Crew.First(c => c.IsPilot);
+        var result = new SortieResult
+        {
+            PrimaryMet = true,
+            SecondariesMet = 1,
+            Planes =
+            {
+                new PlaneReport { Plane = 0, Pilot = state.Captain.Id, Crashed = true, Injury = InjuryOutcome.Wounded },
+                new PlaneReport { Plane = 1, Pilot = pilot.Id, Withdrawn = true },
+            },
+        };
+
+        var outcome = state.CompleteSortie(result);
+
+        Assert.Equal(contract.Fee, outcome.Fee);
+        Assert.True(outcome.Bonus > 0);
+        var injury = Assert.Single(outcome.Injuries);
+        Assert.Same(state.Captain, injury.Member);
+        Assert.Equal(InjuryOutcome.Wounded, injury.Outcome);
+        Assert.True(pilot.IsFit);
+        Assert.Equal(new[] { 0 }, outcome.Wrecked);
+    }
+
+    [Fact]
+    public void ACaptainDownBeforeThePrimary_PaysNothing()
+    {
+        var state = Gang(2);
+        var outcome = state.CompleteSortie(new SortieResult
+        {
+            PrimaryMet = false,
+            SecondariesMet = 1,
+            Planes = { new PlaneReport { Plane = 0, Pilot = state.Captain.Id, Crashed = true, Injury = InjuryOutcome.Unhurt } },
+        });
+
+        Assert.Equal(0, outcome.Paid);
+    }
+
+    [Fact]
+    public void TheRelaunchedPlane_TakesItsOwnReport_IsFerriedAsAPlaneFlown_AndTheCaptainKeepsTheWorseRoll()
+    {
+        var state = Gang(3);
+        var threat = state.ActiveContract!.Threat;
+        var result = new SortieResult
+        {
+            PrimaryMet = false,
+            Ferried = true,
+            Planes =
+            {
+                new PlaneReport { Plane = 0, Pilot = state.Captain.Id, Crashed = true, Injury = InjuryOutcome.Unhurt, Kills = 1 },
+                new PlaneReport { Plane = 1, Pilot = state.Crew.First(c => c.IsPilot).Id, Withdrawn = true },
+                new PlaneReport { Plane = 2, Pilot = state.Captain.Id, Crashed = true, Injury = InjuryOutcome.Wounded, Kills = 2, ZoneDamage = new[] { 5, 0, 0, 0 } },
+            },
+        };
+
+        var outcome = state.CompleteSortie(result);
+
+        Assert.Equal((1, 2), (state.Planes[0].Kills, state.Planes[2].Kills));
+        Assert.Equal(new[] { 0, 2 }, outcome.Wrecked);
+        Assert.Equal(3 * threat * CareerTunes.Default.FerryFeePerThreat, outcome.Ferry);
+        var injury = Assert.Single(outcome.Injuries);
+        Assert.Equal((InjuryOutcome.Wounded, InjuryState.Wounded), (injury.Outcome, state.Captain.Injury));
+    }
+
+    [Fact]
+    public void TheLaunchSpec_SeatsEveryFitPlaneLeftAboard_AsTheCaptainsSpare()
+    {
+        var state = Gang(4, unfit: 3);
+        var pilot = state.Crew.First(c => c.IsPilot);
+        var order = SortieOrder.Create(state, new[] { SeatPick.Slug(0), SeatPick.Slug(1) with { Pilot = pilot.Id } }, _ => 100, out string? refusal);
+        Assert.Null(refusal);
+
+        var sortie = CareerDirector.SortieOf(order!, state);
+        var spec = SessionSpec.Parse(new[] { "--career-seed=7" }).WithCareerSortie(sortie);
+        var director = new CareerDirector(spec, state.ActiveContract!, Mission(wingmen: 1),
+            SiteCatalogue.Build(Array.Empty<AiNet>(), Array.Empty<SpawnPoint>(), Array.Empty<ZeppelinSite>()));
+
+        Assert.Equal(new[] { 0, 1, 2 }, sortie.Seats!.Select(s => s.Plane));
+        var spare = Assert.Single(director.Spares);
+        Assert.Equal((2, state.Captain.Id), (spare.Plane, spare.Pilot!.Id));
+    }
+
+    [Theory]
+    [InlineData(16, true)]
+    [InlineData(12, false)]
+    public void ASpare_FliesItsKeptRack_OnlyWhereTheHoldCoversItAfterTheFlownSeats(int held, bool racked)
+    {
+        var state = Gang(3);
+        state.Hold.AddRockets(Rocket, held, salvaged: false);
+        state.Planes[0].Rockets[0] = Rocket;
+        state.Planes[2].Rockets[0] = Rocket;
+        var pilot = state.Crew.First(c => c.IsPilot);
+        var picks = new[] { SeatPick.Slug(0) with { Pylons = state.Planes[0].Rockets.ToArray() }, SeatPick.Slug(1) with { Pilot = pilot.Id } };
+
+        var order = SortieOrder.Create(state, picks, _ => 8, out _)!;
+
+        Assert.Equal(new RocketLoad(Rocket, 8), order.Seats[0].Pylons[0]);
+        var spare = Assert.Single(order.Spares);
+        Assert.Equal((2, state.Captain.Id), (spare.Plane, spare.Pilot.Id));
+        Assert.Equal(racked ? new RocketLoad(Rocket, 8) : null, spare.Pylons[0]);
+        Assert.Equal(racked ? Rocket : LoadoutChoice.None, CareerDirector.SortieOf(order, state).Seats![2].Fit!.WingCellFor(0));
+    }
+
+    [Fact]
+    public void ACaptainWhoRelaunches_IsCreditedOneSortie_AndAPilotOnTwoPlanesOneSortiesExperience()
+    {
+        var state = Gang(3);
+        var pilot = state.Crew.First(c => c.IsPilot);
+        var tunes = CareerTunes.Default;
+        int experience = pilot.Experience;
+
+        state.CompleteSortie(new SortieResult
+        {
+            PrimaryMet = true,
+            Planes =
+            {
+                new PlaneReport { Plane = 0, Pilot = state.Captain.Id, Crashed = true, Injury = InjuryOutcome.Unhurt, Kills = 1 },
+                new PlaneReport { Plane = 2, Pilot = state.Captain.Id, Kills = 2 },
+            },
+        });
+        state.AwardExperience(new SortieResult { PrimaryMet = true, Planes = { new PlaneReport { Plane = 0, Kills = 1 }, new PlaneReport { Plane = 2, Kills = 2 } } },
+            new System.Collections.Generic.Dictionary<int, int> { [0] = pilot.Id, [2] = pilot.Id });
+
+        Assert.Equal((1, 3), (state.Captain.Sorties, state.Captain.Kills));
+        Assert.Equal(1, pilot.Sorties);
+        Assert.Equal(experience + tunes.ExperiencePerSortie + (3 * tunes.ExperiencePerKill), pilot.Experience);
+    }
+
+    // A gang of planes on its first offer; plane `unfit` has no engine, so it cannot fly.
+    private static CareerState Gang(int planes, int unfit = -1)
+    {
+        var starters = Enumerable.Range(0, planes).Select(i => new CustomPlaneDef
+        {
+            Name = "Plane " + i,
+            Airframe = 5,
+            Engine = i == unfit ? CustomPlaneDef.EngineNone : 1,
+            ArmourNose = 4,
+            ArmourTail = 4,
+            ArmourLeftWing = 4,
+            ArmourRightWing = 4,
+            LeftHardpoints = 1,
+        });
+        var state = CareerState.New("Relaunch Gang", 7, starters, CareerTunes.Default);
+        state.Accept(state.Board.Offers[0].Id);
+        return state;
+    }
+
+    private static MissionSpec Mission(int wingmen) => new()
+    {
+        Job = JobType.Patrol,
+        Threat = 3,
+        Seed = 1,
+        Centre = Vector3.Zero,
+        PlayerStart = Vector3.Zero,
+        PlayerHeadingDeg = 0f,
+        WingmanSeats = wingmen,
+        Enemies = Array.Empty<EnemyFlight>(),
+        Targets = Array.Empty<TargetPlacement>(),
+        Objectives = Array.Empty<MissionObjective>(),
+        ReserveTrigger = ReserveTrigger.TimeElapsed,
+        ReserveDelaySeconds = 120,
+        Budget = 0,
+        Spent = 0,
+    };
+}
