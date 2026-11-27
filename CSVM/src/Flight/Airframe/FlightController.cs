@@ -964,6 +964,11 @@ public partial class FlightController : Node3D
     /// is <see cref="AircraftLifecycle.Bails"/>, rolled on <see cref="Rng.Bail"/>.</summary>
     public bool BailedOut { get; private set; }
 
+    /// <summary>The weapon whose round brought down the last down, set just before
+    /// <see cref="Downed"/> fires as <see cref="BailedOut"/> is; null for a crash or a remote kill.
+    /// The career's weapon-kill bonus reads it beside the killer.</summary>
+    public WeaponDef? KillingWeapon { get; private set; }
+
     /// <summary>This pane's HUD message stack, where the session posts the kill line. Null until
     /// <c>_Ready</c> has built the HUD, and on every AI rig, which builds none.</summary>
     public HudMessages? MessageStack => _pilotHud.MessageStack;
@@ -2034,7 +2039,7 @@ public partial class FlightController : Node3D
         {
             Log.Info("weapons", $"vehicle health exhausted ({struckPart} last), shot down by {weapon.Id}");
             Destroy(impact, $"gunfire ({weapon.Id})", colliderPart,
-                killer: shooter != ProjectilePool.NoShooter ? shooter : null);
+                killer: shooter != ProjectilePool.NoShooter ? shooter : null, weapon);
             return;
         }
         DamageApplied?.Invoke(this, shooter != ProjectilePool.NoShooter ? shooter : null);
@@ -3487,7 +3492,7 @@ public partial class FlightController : Node3D
     /// <see cref="DestroyDef"/> and leaves the wreck VISIBLE, the surface-indexed
     /// <see cref="CrashDefs"/> family belongs to the wreck's ground contact, and playing it here is
     /// what deleted the fall, the burning wreck and the parachute (org/vehicleDamage.md).</summary>
-    private void Destroy(Vector3 at, string hitName, string part, int? killer)
+    private void Destroy(Vector3 at, string hitName, string part, int? killer, WeaponDef? weapon = null)
     {
         // The transition decides; everything below performs what it reported.
         var death = _lifecycle.Destroy(CrashRuntime != null ? DestroyDef : null, killer);
@@ -3530,12 +3535,13 @@ public partial class FlightController : Node3D
         Log.Info("flight",
             $"DESTROYED by {hitName} ({part}) def={destroyDef ?? "-"} wreck={(death.WreckFalling ? "falling (flight model)" : "handed over on the kill frame")} lands={(DestroyDefFliesWreck ? "anim (bounce sequence)" : "ground-impact def")} pos=({_model.Position.X:0},{_model.Position.Y:0},{_model.Position.Z:0}) spd={_model.Speed:0} m/s");
         if (death.Downed)
-            ReportDown(death.Killer, destroyed: true);
+            ReportDown(death.Killer, destroyed: true, weapon);
     }
 
     // ⚠ Roll every down, a person's too, so the stream's draw order does not hang on who flies.
-    private void ReportDown(int? killer, bool destroyed)
+    private void ReportDown(int? killer, bool destroyed, WeaponDef? weapon = null)
     {
+        KillingWeapon = weapon;
         BailedOut = AircraftLifecycle.Bails(IsHumanPiloted, destroyed, Rng.Stream(Rng.Bail).Randf(), BailChance);
         Downed?.Invoke(PlayerIndex, killer);
     }
@@ -3814,6 +3820,14 @@ public partial class FlightController : Node3D
         _pilotHud.AttachOrderPad()?.Pad.Give(order);
         FlightOrdered?.Invoke(order);
     }
+
+    /// <summary>Whether the seat holds <paramref name="action"/> now, read raw through a crash and the
+    /// director's hold. A career relaunch list reads a downed captain so, edge-detecting it.</summary>
+    internal bool HoldsThroughHold(InputAction action)
+    {
+        PollInput();
+        return _controls.Seat.Held(action);
+    }
 #pragma warning restore SA1202
 
     // The four flight orders' edges and the d-pad held up by the order layer, beside the chat keys.
@@ -3824,7 +3838,7 @@ public partial class FlightController : Node3D
         if (FlightOrdered == null)
             return;
         bool live = !Crashed && InPlay && !halted && !Pause.SheetOverFlight && !Pause.Silenced && !CommandsHeld;
-        _pilotHud.AttachOrderPad()?.Pad.Advance(dt, live && _controls.OrderLayer && _controls.PadHalf.Held(InputAction.Respawn));
+        _pilotHud.AttachOrderPad()?.Pad.Advance(dt, live && _controls.OrderLayer && _controls.PadHalf.Held(InputAction.Respawn), _controls.PadHalf.Held);
         if (_controls.OrderPressed(live) is { } order)
             GiveFlightOrder(order);
     }

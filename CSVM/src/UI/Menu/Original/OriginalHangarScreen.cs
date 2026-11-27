@@ -222,12 +222,12 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     // Crimson Skies", so the result line names the game instead.
     private const string ImportLabel = "Import";
 
-    // The career's own words, remake-only: the paint button, a damaged part's mark in a list, and the
-    // two notices a career pick raises.
+    // The career's own words, remake-only: the paint button, a damaged part's mark, a refused pick's
+    // fallback reason and drop under ARMOR, the paint notice.
     private const string PaintGangLabel = "APPLY TO GANG";
     private const string DamagedMark = ", damaged";
-    private const string FitRefused =
-        "That cannot be fitted. The cash may not cover it, the plane would be overweight, or the armour taken off is damaged: repair it first.";
+    private const string FitRefused = "That cannot be fitted";
+    private const float FitRefusalDrop = 36f;
     private const string GangPainted = "Every plane of the gang now wears this paint.";
 
     private static readonly Regex FontTag = new(@"\[[A-Za-z0-9]+\]", RegexOptions.Compiled);
@@ -268,6 +268,9 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     private CareerFeature? _career;
     private int _careerPlane = -1;
     private string? _careerEntry;
+
+    // Why the last career pick was refused, shown on the hub until the next pick.
+    private string? _fitRefusal;
 
     /// <summary>A hangar module over <paramref name="hangar"/> and the store it builds into, reading
     /// <paramref name="layout"/> and calling back into <paramref name="host"/> for the state and the
@@ -1001,6 +1004,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         _career = null;
         _careerPlane = -1;
         _careerEntry = null;
+        _fitRefusal = null;
         ReturnFromHangar();
     }
 
@@ -1008,6 +1012,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     // which edits the plane in place outside the career's own operations.
     private void Pick(HangarList list, int row)
     {
+        _fitRefusal = null;
         // A paint pick ends a salvaged plane's shipped skins, so it flies the paint it was given.
         if (_host.Screen == OriginalScreen.HangarPaint && _career?.Current is { } state)
         {
@@ -1018,12 +1023,13 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         _career?.Save();
     }
 
-    // A career part list's pick: the standing row changes nothing, a refused fit says so.
+    // A career part list's pick: the standing row changes nothing. A refused fit buys and resets
+    // nothing; its reason stands on the hub and its list stays open (Pick).
     private void Fit(int row, int current, Func<CareerFeature, bool> fit)
     {
         if (row != current && _career is { } career && !fit(career))
         {
-            _host.RaiseDialog(FitRefused, DialogIcon.Warning, Ok());
+            _fitRefusal = career.Current?.FitRefusal ?? FitRefused;
         }
     }
 
@@ -1742,6 +1748,11 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
             if (HangarListFor(prefix) is { } list)
             {
                 Pick(list, int.Parse(suffix, CultureInfo.InvariantCulture));
+                if (_fitRefusal != null)
+                {
+                    return null;
+                }
+
                 _hangarOpen = null;
                 _host.FocusKey(prefix);
                 RaisePendingDefaultsAsk();
@@ -1990,6 +2001,12 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         {
             lines.Add(new BoardLine("ARMOR:  " + Rating(bill.ArmourStars), armour.Int("X"), armour.Int("Y"), 0f, HubTextFont, BoardInk.Dialog));
             ComposeBar(hub, layers.Pictures, "PX_P_SI", bill.ArmourStars);
+
+            // A refused career pick's reason, remake-only, under the ratings in the weight's red.
+            if (_fitRefusal != null)
+            {
+                lines.Add(new BoardLine(_fitRefusal, armour.Int("X"), armour.Int("Y") + FitRefusalDrop, 0f, HubTextFont, BoardInk.Alarm));
+            }
         }
     }
 

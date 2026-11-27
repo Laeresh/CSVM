@@ -83,6 +83,8 @@ From the phase 3 grilling. The table is the authority when the prose contradicts
 | 29 | The salvage mark | **As A6 built it**, the one-live-row sale page included |
 | 30 | The ferry fee | The user: "$250 dollar is too steep ... Scale with threat but make that starting fee cheaper 50$ on level 1 and increase by 50$ per level": **$50 times the contract's threat, per plane flown**; the 120 s window home and the 400 m floor stand |
 | 31 | The phase 3 tunes | **Start with the values as built** (travel, fuel, ambush, module factors, cell repair, broker, the 6 km near radius); retune after the at-the-controls batch |
+| 32 | Gas cells against torpedoes | Gas bags take only torpedoes (`wep_14`, 200) and `wep_28`, and a bag has 120 hp, so x1.25 and x1.5 did nothing. **Level 2 is x1.75 (210 hp, survives one torpedo); level 3 is x1.75 and self-sealing**: a damaged bag that has not burst regains hp during the fight, so spaced attacks fail. The seal's rate and delay are B15's provisional call 11 |
+| 33 | The night's provisional calls | **Accepted as starting values** (every "provisional, user to confirm" in phase 3's items), to retune after the at-the-controls batch |
 
 Two settlements were not asked, since earlier answers fix them:
 - **The mechanic while travelling** is phase 2's decision 26 ("later the mechanic could work while
@@ -224,9 +226,9 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 11. ☑ The career on all eight worlds
 12. ☑ The gang's Pandora at the mooring, on near sorties
-13. ◐ Trapeze launch, cargo-bay wingmen, hook recovery and the ferry fee (the hookup film's camera and player scripts)
-14. ☐ The relaunch with a plane pick, and the withdrawal on partial pay
-15. ☐ The base defence: the ambush sortie
+13. ☑ Trapeze launch, cargo-bay wingmen, hook recovery and the ferry fee
+14. ☑ The relaunch with a plane pick, and the withdrawal on partial pay
+15. ☑ The base defence: the ambush sortie
 
 ### Wave C, the pages
 
@@ -401,9 +403,11 @@ here", "Raiders are closing in" (a pending base defence), "Fly the contract or a
 (decision 6), "The shipyard is at work" (`Zeppelin.InYard`), "Not enough cash for fuel".
 `CareerState.Travel(portId)` returns the same `Trip`, refused changing nothing, or else rolls the
 ambush at departure, pays the fuel once under the new `LedgerCategory.Fuel` (note "to <port>"), passes the
-days through the one day loop with the port yard and the shipyard paused, and moors at the
-destination. Paydays, every board's refresh, the injury countdown and the mechanic's queue run on the
-way exactly as in port; the trip passes its days once and nothing else adds any. An ambush sets
+days through the one day loop with the shipyard paused and the work queue at the trip's rate, and
+moors at the destination. Paydays, every board's refresh and the injury countdown run on the way
+exactly as in port; the trip passes its days once and nothing else adds any. The one work queue
+(decision 27) runs at `CareerState.WorkHoursPerDay(inPort: false)`: the mechanics' own hours times
+the machine shop's factor, with no port factor, and nothing without a fit mechanic. An ambush sets
 `CareerState.PendingDefence`, the destination `Port`; while set, `Accept` returns null, `Travel` is
 refused and `NextEvent` answers the new `CareerEventKind.BaseDefence` in 0 days, so
 `SkipToNextEvent` passes none (the fight comes first). B15 clears it through the internal setter
@@ -428,13 +432,14 @@ Calls made while the user was away, **provisional, user to confirm**:
    takes at least a day, so no two leave on one day).
 2. Fuel is charged once at departure and the trip is refused when cash cannot cover it; fuel never
    runs into debt.
-3. On the way the mechanic works and the yards do not: a plane's `YardDays` and the shipyard's work
-   hold (the shipyard cannot be working, since that refuses travel). The switch is a private
-   `AdvanceDays(days, inPort)`; the public `AdvanceDays` is the in-port one.
+3. On the way the mechanic works the queue and nobody else does; the shipyard's work holds (the
+   shipyard cannot be working, since that refuses travel). The switch is a private
+   `AdvanceDays(days, inPort)`; the public `AdvanceDays` is the in-port one. Decision 27 settled the
+   rest: the port yard's own countdown is gone and its work is the queue's.
 4. The distance is the haversine great circle on a 6371 km sphere (`CareerTravel.EarthRadiusKm`, a
    constant rather than a tune).
 5. A pending base defence blocks the skip: `NextEvent` answers `BaseDefence` in 0 days, which the
-   bridge labels "SKIP TO RAIDERS". The user's ruling: "Disable wait a day on an ambush. this is a
+   bridge labels "FIGHT THE RAIDERS" (B15). The user's ruling: "Disable wait a day on an ambush. this is a
    fight that needs to be won now": `CareerFeature.Wait` refuses and the WAIT A DAY plaque greys
    while a defence is pending.
 
@@ -493,10 +498,13 @@ the bridge's skip names SHIPYARD DONE, and the flight check aid raises the hanga
 
 Calls made while the user was away, **provisional, user to confirm**:
 1. Machine shop: multiplies the mechanics' daily hours by 1.0 / 1.25 / 1.5 (`MachineShopFactors`),
-   rounded; the yard, with no mechanic, is unaffected.
+   rounded once with the port's factor (decision 27: `PortWorkFactor` 1.5 moored, `ShipyardWorkFactor`
+   2.0 at a shipyard port, 1 on a trip); the port's crew, working the queue with no mechanic at
+   `YardHoursPerDay` 12, is unaffected.
 2. Gun deck: a factor B15 applies to the broadside, 1.0 / 1.35 / 1.7 (`GunDeckFactors`); B15 decides
    whether it multiplies the fire rate or the gun count.
-3. Gas cells: a hull factor B15 applies, 1.0 / 1.25 / 1.5 (`GasCellsHullFactors`). Wrecked cells
+3. Gas cells: a gas bag hp factor B15 applies, 1.0 / 1.75 / 1.75 (`GasCellsHullFactors`, decision 32),
+   and at level 3 self-sealing (`GasCellsSealRates` 0 / 0 / 10 hp a second). Wrecked cells
    repair at a shipyard for $3,000 over 3 days (`GasCellsRepairCost`, `GasCellsRepairDays`), holding
    the shipyard slot, or by the mechanic as a 24-hour queue job (`GasCellsShopHours`) billed at the
    in-house share of the shipyard's price ($2,250) when done. While wrecked, a trip's days double
@@ -763,6 +771,20 @@ Provisional calls, the user to confirm:
 3. The near mark is a line of text on the briefing page; the board shows nothing.
 4. The gang's zeppelin holds its position at the mooring (no route).
 
+**Fixed after the first at-the-controls notes.** "Cargo crane deployed and damaged and good hull
+mixed": `IA1` loads none of the Pandora's definitions, so no RESET_STATE parks the hull and every
+child shows at its gamez bit (all active in C3's `nodes.json`). In the mooring mission the bootstrap
+applies them: `finish_pzepgasbag1`..`6` (`gasbagN`'s `panels` on, `structureleft`/`right`,
+`gasbagleft`/`right` and the burnt panels `burnpl1`.. off), `pzep_crane` (`crane`, `cargo`,
+`extrachain` and `pzep_cargo_point` off), `destroy_pzleng11`.. (`propstill` off) and
+`pzep_lbroadmark1`.. (`pleftb1d` off), all in C3/M04's `mis_anim` and alike in all eight mooring
+missions. `AnimProgram.Load` now keeps the admit archive's other RESET_STATE definitions as
+`AdmittedResets`, and `Begin` applies those anchored within the gang's hull
+(`AnimRuntime.ApplyAdmittedResetsWithin`, 42 on C3), less the record's broadside deploys, whose
+reset retracts guns this session has no deploy to bring out. Every near flight's `Moored` check
+finds the panels shown and the burnt, still and stowed parts hidden; `career-hangar-shots` photographs
+the hull whole (`hull-whole.png`).
+
 **Verified.** <pending orchestrator run>
 
 **Evidence (confidence: traced to code and data, measured in the built worlds).** The survey's
@@ -826,58 +848,143 @@ not shot at by its own flight; a far sortie has none>.
 **⚠ Traps.** The enemy generator places no enemy zeppelin (phase 2's B15 note); the gang's own is
 the only one, so nothing in the generator's opposition budget should count it.
 
-## B13 ◐ Trapeze launch, cargo-bay wingmen, hook recovery and the ferry fee
+## B13 ☑ Trapeze launch, cargo-bay wingmen, hook recovery and the ferry fee
 
 **Landed.** On a near sortie `CareerDirector.Begin` launches from the gang's Pandora, found by name
 under the hull node. Each wingman drops out of the hull's `cargobay` the way a zeppelin generator
 launches a fighter (`FlightController.Activate` at the bay, nose along
 `EnemyGenerators.DropDirection` at the shipped `[-90, 0, 0]` attitude, the carrier drop's
 `CarrierLaunchDownwardSpeed`), before the carried damage goes on, since a launch respawns the plane.
-`HangOnTrapeze(plane)` holds a plane on `pzhookpoint` for `CareerTunes.TrapezeHangSeconds`, then
-releases it level at its spawn speed towards the flight's start; the captain takes it at `Begin`,
-and B14's relaunch calls it with the picked plane. The session builds the landing trigger for a
-near sortie (`GameSession`, beside the campaign's), and the world's animation program admits the
-shared `pzep_hookup` closure of `CareerDirector.HookupAnims` (`hooked_to_klondike`, `pzhomebase`)
-through `WorldSession.Options.AdmitAnims` and `AnimProgram.Load(admit)`, a decode-cache entry of its
-own. `HookArmed` records that the Pandora's rows bound. A win then flies home instead of out:
+`HangOnTrapeze(plane)` plays CM01's launch, the user having judged the crane launch wrong ("B13
+that's the wrong animation it somehow mixes the cargo part of pickup with the launch. Just start
+cm01 and check which animation plays during the cutscene"). It opens the hull's launch doors
+(`open_pzeplaunchdoors`, played within the hull), shows the hangar's `interior` and hides
+`pzhookup_crane`, as `generic_intro`'s `gi_scene2` and `gi_1stperson` do. It then carries the plane
+on `CareerDirector.Trapeze`, a node under the hull posed by `gi_1stperson`'s `gi_player1` for 9.9 s
+(through the hangar, pitching nose down) and `gi_playerdrop`'s `gi_player2` for 1.95 s (the hold
+and the drop). The Balmoral and the Warhawk skip the ride, as `check_balmoral`/`check_warhawk` do,
+and wait under the doors for their 5 s run. At the drop's end the plane flies off level towards the
+flight's start at its spawn speed (B14's `dropSpeed` on a relaunch). The drop closes the doors and
+hides the `interior`. A world without the scripts hangs it `CareerTunes.TrapezeHangSeconds` before
+that release. The hookup crane (`pz_deploy_hook`, `pz_retract_hook`) is the hookup's alone. Every
+call stops a door close still playing and starts the launch from its first frame, so B14's
+relaunch with another plane replays it. The captain takes it at `Begin`, and
+B14's relaunch calls it with the picked plane. The session builds
+the landing trigger for a near sortie (`GameSession`, beside the campaign's), and the world's
+animation program admits the `pzep_hookup` closure of `CareerDirector.HookupAnims` (the hookup,
+`pzhomebase`, the launch doors and the crane) compiled from the mooring's own mission
+(`GameData.LoadMissionAnim`, `WorldSession.Options.AdmitFrom`, `AnimProgram.Load`'s
+`admitArchive`), a decode-cache entry of its own, so the hookup film plays its camera and player
+scripts. `HookArmed` records that the Pandora's rows bound. A win then flies home instead of out:
 MISSION COMPLETED fixes the result as before, the HUD says HOOK UP ON THE ZEPPELIN, `pzhomebase`
 opens the hull and deploys its hook, and for `HomewardSeconds` the session ticks the trigger
 (`HookOpen`); before the objectives are met it never ticks, so a pass starts nothing. The hookup's
-mission-complete code 13 (`CutsceneController.MissionComplete`) calls `HookUp`, which hands the
-result on unferried; the session holds the frame through the 0.5 s fade (`LeavingOnHook`,
-`EndingHold`), and phase 1's `Ended`, save and debrief run as for any ending. The window running
+mission-complete code 13 (`CutsceneController.MissionComplete`), raised at the film's end, calls
+`HookUp`, which hands the result on unferried; the window home stands still while the film plays
+(`FilmPlaying`), so a late hookup is not cut off; the session holds the frame through the 0.5 s
+fade (`LeavingOnHook`, `EndingHold`), and phase 1's `Ended`, save and debrief run as for any ending.
+The gang's rounds never damage its hull (decision 26): `OppositionStage` sets
+`ZeppelinRuntime.FriendlyFireTeam` to the player's team on the moored runtime alone, and
+`GateWeaponDamage`, which the round pool asks for every struck body, direct and splash, refuses any
+round of that team on any pool under the hull, raiders' rounds keeping the decoded gasbag rule. The window running
 out, a quit, a down on the way home, or any ending before the objectives hands it on with
-`SortieResult.Ferried`, and `CareerState.CompleteSortie` charges `FerryFeePerPlane` per plane flown
-on the new `LedgerCategory.Ferry` line (`SortieOutcome.Ferry`). A far sortie, and a near one whose
+`SortieResult.Ferried`, and `CareerState.CompleteSortie` charges `FerryFeePerThreat` ($50) times the
+contract's threat per plane flown on the new `LedgerCategory.Ferry` line (`SortieOutcome.Ferry`). A far sortie, and a near one whose
 world arms no row, never waits and is never ferried. The moored hull now holds at no lower than
 `MooringMinAltitude` (`Generate` raises the mooring's seat; `OppositionStage.BuildZeppelins` takes
 it), and `MooringRadius` is a `CareerTunes` value.
 
 Provisional calls, the user to confirm:
-1. The ferry fee is $250 per plane flown, captain and every wingman, crashed or not
-   (`FerryFeePerPlane`), on a new `Ferry` ledger line.
+1. The ferry fee is per plane flown, captain and every wingman, crashed or not, on a new `Ferry`
+   ledger line. Decision 30 set it at $50 per skull of the contract's threat (`FerryFeePerThreat`):
+   $50 a plane at threat 1, $250 at threat 5.
 2. A near win flies home for 120 s (`HomewardSeconds`); running it out ends the sortie with the
    ferry fee, so the player is never trapped. A quit on the way home leaves at once, ferried.
 3. A hookup before the objectives are met passes through: the trigger is not ticked.
-4. The captain hangs 2 s (`TrapezeHangSeconds`) and drops level at the session's spawn speed
-   towards the generated start, not along the hull's heading: on C3 that heading flies into a
-   hillside.
+4. The captain launches as CM01's player does, for 11.85 s. CM01 then cuts to its authored spawn,
+   350 m lower and 400 m off, in level flight. The career keeps its own drop point and snaps the
+   plane from the drop's 71° dive to level flight towards the generated start at its spawn speed.
+   The hull's heading flies into a hillside on C3, and an unflown captain released in the dive
+   flies into the sea, which broke `career-wingman-runs`. Whether the snap wants a blend is the
+   user's eye's call.
 5. The moored Pandora holds at 400 m or its record's altitude, whichever is higher
    (`MooringMinAltitude`): C3's record (130 m) hung the trapeze 13 m over the island.
-6. Every wingman drops from the one bay point at the same instant.
+6. Every wingman drops from the one bay point at the same instant, through doors still opening.
+7. The launch plays `generic_intro`'s door call and its two player scripts rather than the film:
+   the film is a 40 s opening whose hand-back is the authored spawn, and `pzep_launch_player`
+   cannot end (Evidence). Its cameras, the two pirate fighters and the scene sounds are not played.
 
-What is left: the hookup film plays in zero time. `hooked_to_klondike`'s camera and player SI
-scripts (`pzhookup_cam*.zan`, `move_player`'s) live only in the docking missions' compiled
-`mis_anim`, and the admitted reader form finds none in `IA1`'s pool, so code 13 comes on the frame
-the cone is entered and the fade runs over the film's first frame. Admitting the mooring mission's
-compiled closure (C3 `M04`, C1 `M04`, every world's mooring mission carries
-`player-hooked_to_klondike`) needs that archive decoded beside `IA1`'s (`Spec/GameData.cs`), outside
-this item's files. The hook hangs where the stowed crane holds it until `pzhomebase` deploys it; the
-look of the hang (the airframe's mount offset is not applied) is D31's.
+**Fixed after the first at-the-controls notes.**
+- "Start cutscene should be skipable. For now i can shoot in it. Start cutscene should have the
+  bars like in missions and the camera movement. And the plane hook is not visible on start." The
+  launch is now a film on the session's cutscene host. A mission's intro is an episode because
+  `generic_intro` raises 20, 2 and 11 (C3's `cam_anim`, `camera1-generic_intro`'s
+  `callback_sequence`); code 20 arms the skip any key gives (`CutsceneController.Act`,
+  `GameSession._UnhandledInput`), 11 takes the player out of flight. The career plays the
+  definitions' scripts rather than the definition, so `CutsceneController.BeginScripted` opens an
+  episode no definition owns: codes 2 and 11 and the skip, without 20's world hold, ended by
+  `EndScripted` at the drop or by a skip. Out of flight the captain is inert, so neither its guns
+  nor an enemy's reach it. As `generic_intro`'s `start_script` does, `camera1` is parented under the
+  hull and `letterbox` played; `camera1` then flies `gi_1stperson`'s `gi_cam3` and
+  `gi_playerdrop`'s `gi_cam4b` (its 70 % branch) beside the trapeze's own scripts. A skip ends the
+  episode and the next step drops the plane from `gi_player2`'s last pose at the launch's speed.
+  The hook: CM01's launch never extends it, the hookup film does (`hooked_to_klondike` calls
+  `player_extend_hook`, cutscenes.md); the filmed launch plays `player_extend_hook` on its first
+  step, once the rigs have staged the flown airframe its arms read (played at `Begin` it found no
+  airframe and ran no arm), and `player_retract_hook` at the drop. `career-hookup` checks the
+  film, the letterbox, the pane on `camera1`, the hook out and the guns held for 0.25 s firing
+  nothing, with the same trigger firing after the drop as the control; `career-relaunch` skips a
+  launch and photographs the relaunch's film.
+- "Docking target", answered "Show where to fly": `Sites` adds the hookup cone's wide end
+  (`DockSite` at `DockEntry`, the manual row's `BaseCentre` in its approach node's frame) as a
+  friendly objective site shown while `HookOpen`, and the way home selects it for the captain, so
+  the target box sits on the cone's mouth.
+- "Autodock does not work", answered "The auto-land key/button": the remake binds it
+  (`InputAction.AutoLand`, A or the left stick click, `DefaultBindings`) and `LandingApproachRuntime`
+  starts `pz_auto_land`'s row on it, but `Finish` held a win's seat at
+  `FlightControlHold.CommandsOnly`, which swallows every discrete command, the auto-land among them
+  (`FlightController.AutoLandPressed` reads `ReadLatched`). The way home now keeps every control
+  (`FlightControlHold.None`), as a story mission's flight home does; a fly-out without a hookup keeps
+  `CommandsOnly`. `career-hookup` now ends on the auto-land: offered in the sphere at a speed under
+  the manual row's band, nothing starts until the key is pressed.
+
+Owed to D31, the look: the airframe's mount offset on the hook is not applied; in the
+`career-hangar-shots` montage, 8 s into the hookup film the captain's aircraft stands 18.2 m from
+the hook while the outside views show only dark hook parts at the trapeze, which wants the user's
+eye against the original's docking.
 
 **Verified.** <pending orchestrator run>
 
 **Evidence (confidence: traced to code and data, measured in C3's built world).**
+- CM01's launch (C3/M01's `StartAnims.zrd` starts `generic_intro`; the compiled `C3/cam_anim`
+  definitions and their `gi_player1`/`gi_player2` scripts; table and script paths in
+  `cutscenes.md`, "The Pandora's launch and hookup"): `gi_scene1` to 15.9 s, `gi_scene2` to 28.3 s
+  (the launch doors open 5 s in), `gi_1stperson` to 38.2 s (the plane through the hangar on
+  `gi_player1`, the crane switched off, the `interior` on) and `gi_playerdrop` to 40.15 s (the drop
+  on `gi_player2`), then the RESET_STATE's codes and the hand-back. A headless run of CSVM's CM01
+  (`--campaign=<copied profile>:0 --debug-anim`, a scratch `--profiles=` store) logs `'generic_intro'
+  has the session` and its end at t=40.2 s. No definition it calls touches `pz_deploy_hook`.
+- What opens the hangar and deploys the crane (decoded from `C3/M04/mis_anim`, `C3/cam_anim` and
+  the shared `pzep_hookup.zrd`; table in `docs/formats/anim-definitions/cutscenes.md`, "The
+  Pandora's launch and hookup"): `open_pzeplaunchdoors` swings `front_door_left`/`right` 110° in
+  5 s, `open_pzepcargodoors` the rear pair, and `pz_deploy_hook` activates `pzhookup_crane` and
+  swings and lowers it over 10 s, carrying `pzhookpoint` on `hook_seg`. The missions' launch is
+  `generic_intro`, whose `gi_scene2` opens the launch doors 5 s in and whose `gi_1stperson`
+  switches the crane off; `pzhomebase` opens the cargo doors and deploys the crane before arming
+  the rows. `pzep_launch_player` calls `pz_open_hanger_doors`/`pz_close_hanger_doors`, defined
+  nowhere, starts the deploy and the retract at the same instant, and calls `alldone` where its 951
+  and 1 sit in `all_done`, so it never hands back; no mission calls it.
+- Measured on C3 (`career-hookup`): the admit loads the hookup closure compiled from `M04`
+  (`CareerMooringTests`: every admitted name once, every SI slot of `hooked_to_klondike` resolving;
+  the reader form has no archive). Through the launch the trapeze moves and the captain rides it
+  within 1 m, the launch door stands past 86°, and the hookup film runs more than 15 s from its
+  start to the fade's end, against the zero-time reader form. A suite spends one engine frame, so
+  `career-hookup` steps the animation runtime and the cutscene host itself (`FlyLive`).
+- Friendly fire: through the session's own gate, the captain's team's torpedo and gun are refused on
+  every pool of the gang hull, an enemy's torpedo passes on all and its gun on every pool but the
+  gasbags; `zeppelin-damage` fires a blocked team's `DAMAGES_ZEPPELIN` round at C1/M04's gasbag
+  and finds it struck and refused, hp untouched. The block lives on the moored runtime only, so no
+  campaign hull changes.
 - CM19's launch hook cannot be reused for the captain. It is `CampaignDirector.LaunchHookCallback`
   (`CampaignDirector.cs:1516-1539`), a link in the anim runtime's `CALLBACK` chain that answers
   codes 801 to 803 by re-activating the lowest dormant roster block of a C4/M04 family where it
@@ -886,9 +993,7 @@ look of the hang (the airframe's mount offset is not applied) is D31's.
   session has no roster. What carries over is its shape, a plane held where the hook is and handed
   back to flight, which `HangOnTrapeze` does with `Held`/`PlaceHeld`/`ReleaseHeld` (an `Activate`
   would respawn the captain and wipe the carried damage). The original's own player launch from
-  the Pandora is `pzep_launch_player` in the shared `pzep_hookup.zrd` (the player re-parented
-  under `pzhookpoint`, hangar doors, hook deploy, camera, then 951 and 1): a film, offered to B14
-  and the user rather than built here.
+  the Pandora is `pzep_launch_player` in the shared `pzep_hookup.zrd`, unfinished (first bullet).
 - `LandingApproachRuntime` needs nothing of `_campaign`: `GameSession` built it only for a campaign
   session. Its rows resolve only when the mission's program carries the row's animation, and no
   `IA1` does: `hooked_to_klondike` is the reader `zrdr/pzep_hookup.zrd` plus each docking mission's
@@ -896,8 +1001,7 @@ look of the hang (the airframe's mount offset is not applied) is D31's.
   skips the reader file for `IA1`, which never lists it. Measured on C3: 0 rows bound before the
   admit, 2 after; with it all eight worlds bind both rows and find the trapeze and the bay
   (`career-worlds`' near sorties, log line "2 hookup row(s) armed"). The "C3/IA1 carries hooked_to_klondike" reading above ("What the data actually
-  ships") and in `docs/formats/anim-definitions/cutscenes.md`'s Limits is stale for the gated
-  program.
+  ships") is stale for the gated program; `cutscenes.md`'s Limits now says so.
 - The approach cone is authored on every world's own Pandora: `pz_manual_land` (`angle 35`,
   `speed 50 to 220`) and `pz_auto_land` (`auto`) hang off `piratezep`'s `tilt_zeppelin` in each
   chapter's gamez (C3: 116.6 m aft of the hull origin, 35.3 m below), and all eight chapters'
@@ -910,9 +1014,14 @@ look of the hang (the airframe's mount offset is not applied) is D31's.
   `EnemyGenerators.DropDirection`/`CarrierLaunchDownwardSpeed` so the career shares them; the
   wingmen keep `BuildWingmen`'s spawn (builds, pilots, `SkillsOf`) and are only re-homed. A dropped
   AI wingman enters "avoid crash" over the water and pulls out (`ai mode: ... avoid crash`).
-- Measured: `career-hookup` (gate, 4.2 to 5.5 s) drops the captain at 2.0 s and hooks up on C3;
-  the release on the hull's heading crashed the captain into C3's island at 5.3 s (`career-worst-case`),
-  which the start heading and the altitude floor fixed. WORLD-12 bites: every check reads the
+- Measured: `career-hookup` (gate, 6.4 s) drops the captain after its 11.85 s launch and hooks up
+  on C3. The release tier's `career-hangar-shots` (windowed, 14.4 s) photographs five of CM01's
+  launch moments, then hangs the captain again: the trapeze starts at its first pose and drops it
+  again. `career-relaunch` (B14's) launches the spare through the same sequence. A release in the
+  trapeze's own 43 m/s dive puts the unflown captain in the sea during `career-wingman-runs`'
+  chase, which then reverts, so the release is level. A release on the hull's heading flies the
+  captain into C3's island in 5.3 s (`career-worst-case`), so it heads for the start, above the
+  altitude floor. WORLD-12 bites: every check reads the
   runtime (hook node, bay node, aircraft poses, the trigger's own `LastStarted`).
 
 **Original approach (kept for reference).**
@@ -939,7 +1048,73 @@ sortie's end>.
 **⚠ Traps.** Phase 1's sortie end and its debrief must still run after the cutscene; a hookup before
 the objectives are met must not end the sortie.
 
-## B14 ☐ The relaunch with a plane pick, and the withdrawal on partial pay
+## B14 ☑ The relaunch with a plane pick, and the withdrawal on partial pay
+
+**Landed.** `SortieOrder.Create` makes each fit plane not seated a spare (`SortieOrder.Spares`: out
+of the work queue, airworthy, `SortieOrder.Offered`), flown by the captain on slug and the rockets it
+keeps per pylon (`PlaneInstance.Rockets`), each rack claimed from what the flown seats left in the
+hold (decision 36). A menu launch seats them after the flown seats (`CareerDirector.SortieOf(order,
+career)`), each with its fit, and the director reads them as `Spares`, the seats past the captain's
+and the wingmen's. Every gang plane's injury is rolled at its down (`CareerState.InjuryOf` on the contract's
+seed and the plane, the odds row picked by the bail-out and `HeavyDamage`) and carried on its
+`PlaneReport.Injury`; `RollInjury` applies that outcome after the sortie, rolling only the days and
+the skill point. The captain's down then asks `RelaunchRefusal`: no gang zeppelin (or no session
+swap), the relaunch used, no fit spare, or a badly hurt roll ends the sortie as before. Otherwise the
+seat is held whole (`FlightControlHold.All`), so the seat's own respawn stays refused, and a
+`RelaunchOffer` stands for `CareerTunes.RelaunchWaitSeconds`. The offer reads the crashed seat raw
+through the hold (`FlightController.HoldsThroughHold`) by edges, every control counted as held at the
+down, so a respawn held through the crash fires nothing until let go. A fresh respawn press opens the
+list; up and down move the pick, wrapping (keys and sticks by the pitch pair, the pad's d-pad by the
+order arms it binds, ATTACK up and COVER down); respawn or fire launches it. The HUD is
+`Flight/Hud/RelaunchHud.cs`, on the message layer beside the crash prompt (the crash camera hides the
+HUD layer): the respawn prompt's control with "for a spare plane" or "to launch" and the seconds
+left, then the spares' names, the pick marked. A pick settles the wreck's report, asks the session's
+`SwapCaptain` (`GameSession.SwapCareerCaptain`: `FlightRoster.SwapPlayerAirframe` on the spare's
+build, paint and fit, the fit riding the new `AirframeSwapRequest.Fit`) for the captain's new
+aircraft, re-points the wingmen's escort and every gunner holding the wreck, and hangs it on the
+trapeze through `HangOnTrapeze` at the first drop's speed: the launch doors and CM01's ride and drop
+play again from their first pose (B13). `HangOnTrapeze` first stops a door close still playing. The new plane gets its own `GangPlane`, so its `PlaneReport` stands beside the
+first's. Objectives met while the offer stands end the sortie as a down. Any ending the captain's down
+causes marks every wingman still flying `PlaneReport.Withdrawn`; its report is fixed at the ending,
+so it takes no more damage and rolls no injury, and the debrief pays the objectives met so far
+(decision 21, the quit's rule). `CompleteSortie` rolls one injury per flier, a captain crashed twice
+keeping the worse roll, and `AwardExperience` credits a member on two planes one sortie and its
+experience once, with the kills of both. The release tier's `career-relaunch` (windowed, 12.4 s)
+flies it on C3 and photographs the open list; the gate's `career-mooring` (now 6.3 s) ends its far
+flight at the down with a spare aboard; `CareerRelaunchTests` covers the offer, the refusals, the
+pay, the withdrawal, the second report, the spare's rack and the one credited sortie.
+
+Provisional calls, the user to confirm:
+1. The wait is 10 s (`RelaunchWaitSeconds`), running whether or not the list is open.
+2. The injury roll moves to the moment of the down, so a badly hurt captain is refused the
+   relaunch; its effect still applies after the sortie. A killed roll is badly hurt for the captain.
+3. The relaunched plane's ferry fee counts it as a plane flown: a ferried sortie with a relaunch
+   pays for three planes where two flew at once.
+4. A second down ends the sortie: one relaunch per sortie.
+5. A spare flies slug and its kept racks, claimed after the flown seats; it never loads a
+   specialist round, since phase 2 keeps no ammunition choice per plane.
+6. Respawn or Fire Guns launches the pick; there is no pointer on the list (the flight HUD takes
+   no pointer).
+
+Owed to D31, the look: the pick list at the controls, the crash camera under it, and the relaunch's
+ride and drop replaying from the hangar.
+
+**Fixed after the first at-the-controls notes.** The relaunch replays the launch through
+`HangOnTrapeze`, so it is the same skippable letterboxed film with the hook out (B13's fix). "I can
+restart the mission during a crash, fly it again and it fails with the crash": the crash's down ends
+the sortie and `Launcher.EndCareerSortie` applies and saves its failure at once, then holds the
+ending for the fly-out. A pause-menu Restart rebuilt the session but kept that pending ending and the
+cleared contract, so the restarted flight landed on the old debrief and its own result applied
+nothing. A menu career launch now keeps the career's snapshot (`CareerFeature.Snapshot`), and
+`RestartSession` drops the pending ending and, when an ending already applied, restores the
+snapshot and the flown contract, so the sortie flies again. Restart stays offered.
+`CareerSortieEndTests` covers the career's half (a crash's applied failure put back and the
+restarted win paid on the same contract); the launcher's half has no suite, since no suite builds a
+`Launcher`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A downed captain with the Pandora on the map, the relaunch unused and a fit spare plane
 aboard is offered the relaunch: the respawn button opens a short list of fit spare planes, and the
@@ -964,7 +1139,81 @@ hurt roll refusing the relaunch>.
 **⚠ Traps.** Y is the respawn button and the order modifier (phase 2's B13): holding it through a
 crash respawns at once today, so the pick list must not fire on a held Y.
 
-## B15 ☐ The base defence: the ambush sortie
+## B15 ☑ The base defence: the ambush sortie
+
+**Landed.** A pending defence is a contract: `JobType.Defence` (appended, never on a board:
+`CareerDirector.CanFly` refuses it, so the board's draw is unchanged) and `CareerState.DefenceContract`,
+no fee, the destination region's threat floor, its world, a seed on the `defence` stream by the day.
+The bridge's skip row reads FIGHT THE RAIDERS while `NextEvent` is `BaseDefence`; a press takes the
+defence as the active contract (`CareerState.TakeDefence`, `CareerFeature.TakeDefence`) and opens
+the sortie's boards, or CONTRACTS where the gang cannot fly it. Because it is the active contract,
+the flight check, `SortieOrder`, the launch, the save and `CareerFeature.CompleteSortie` take it
+unchanged. `CareerDirector.SortieOf(order, career)` adds a `CareerDefenceSpec` (gunner skill, gun deck
+and gas cells factors, the cells' seal rate) to the launch's `CareerSortieSpec`.
+
+The fight. `MissionGenerator` centres a defence on the catalogue's `Mooring` (raised to
+`MooringMinAltitude`) and buys the air budget as any contract does, the reserve now at least one
+plane: the first wave comes in abreast, 200 m apart, 3.6 km out on the flight's side, the second
+from the far side on the new `ReserveTrigger.HalfFirstWaveDown` (`ReserveDue`: half or more of the
+first wave down). Both waves are primary objectives, and the sortie's primary is met only when every
+primary is (`Finish`; one-primary jobs read as before). `CareerDirector.Generate` always carries the
+mooring on a defence; the budget and `Spent` never count it. In `Begin` the director finds the
+session's `ZeppelinRuntime` (the node `zeppelins` above the hull) and arms it: `BroadsideTargetTeam`
+puts the broadside on the raiders' team alone (the nearest live aircraft of it, never the gang),
+`BroadsideInaccuracyDeg` is `BroadsideScatter` of the gunner's skill, the broadside's
+`FireDelaySeconds` is `BroadsideDelay` (the record's 20 s over the gun deck's factor, so the gun deck
+multiplies the fire rate, not the gun count), the gas bags' hp is times `GasCellsHullFactor`
+(`ScaleGasbags`), and the cannons are engaged. At gas cells level 3 `SealGasbags` arms self-sealing on
+the gang's hull alone (decision 32): each `ZeppelinRuntime` step, a bag that is damaged and not burst
+regains `GasCellsSealRate` hp a second once `GasCellsSealDelaySeconds` have passed since its last hp
+drop, up to its scaled maximum (`ZeppelinDamage.Sealed`). A torpedo leaves a 210 hp bag at 10 hp, so a
+second torpedo bursts it within 24 s of the first and fails after. Each raider flies `DefenceRaiderOrdnance` (the torpedo
+`wep_14`) on every pylon and ranks its own targets (no `"player"` primary). B13's friendly-fire
+block stays on the gang's team only, and the torpedo is `DAMAGES_ZEPPELIN`, so raiders reach the gas
+bags. `Step` ends the defence lost when `ZeppelinRuntime.IsDead` holds (survivors below
+`num_healthy_required`, the polarity note's reading); there is no way home then. The captain down
+with no relaunch ends it lost as on any sortie, and B13's launch and B14's relaunch run as on a near
+sortie. Every ending records `SortieResult.GasbagsLost` (the hull's healthy entries less its
+survivors). `CompleteSortie` on a defence charges no ferry fee, picks salvage at the threat floor's
+skulls, and calls `EndDefence`: a loss pays `DefencePlunderShare` of the cash under the new
+`LedgerCategory.Plunder` and wrecks the cells; a win wrecks them when `GasbagsLost` is above 0; either
+way `PendingDefence` clears. `SortieOutcome` carries `Plunder` and `CellsWrecked`. `AbandonContract`
+on a defence concedes it as a loss, so a gang that cannot fly is never stuck. The briefing names a
+base defence and its second wave's trigger. The gate's new `career-defence` (windowed for its
+photograph, 6.5 s) flies a scratch gang's defence on C3 the menu's way: level 3's sealing rides the
+launch and level 2's does not, the broadside holds its fire on the captain hanging in range while a
+bag dented 15 hp seals back to its maximum, then volleys at a raider held in its arc, the second wave waits for
+half the first, and the win clears the defence with salvage and no pay. `CareerDefenceTests` covers
+the contract, the waves, the primaries, the win, the loss, the cells, the concession, the save and
+the spec's gunner and factors.
+
+Calls made while the user was away, **provisional, user to confirm** (numbers in `CareerTunes`):
+1. A loss plunders `DefencePlunderShare` 0.25 of the cash.
+2. A win with any gas bag lost wrecks the cells (A4's repair rules apply); a loss always does.
+3. The broadside's targets are the raiders only, the nearest live raider aircraft, never the flight.
+4. The defence pays no fee, and its salvage picks are a threat-floor contract's skulls.
+5. A defence charges no ferry fee: the gang is home.
+6. The gun deck's factor divides the broadside's re-fire delay (fire rate, not gun count).
+7. The gunner's aim is scatter: `GunDeckScatterDeg` 10 (the authored `cannon_inaccuracy` of the
+   three records that carry one) at skill 0, less `GunnerScatterCutPerSkill` 0.1 of it per point,
+   1 degree at skill 9. The Pandora's own records author none.
+8. Raiders carry `DefenceRaiderOrdnance` `wep_14` on every pylon: no stock fit carries a
+   `DAMAGES_ZEPPELIN` round, so without it the hull could never fall. A torpedo does 200 to a gas bag
+   of 120 hp; decision 32 settles the cells against it (x1.75, self-sealing at level 3).
+9. ABANDON on a taken defence concedes it as a loss.
+10. A defence takes `SortieDays` 2 like any sortie.
+11. The self-sealing rate and delay: `GasCellsSealRates` 10 hp a second at level 3 after
+    `GasCellsSealDelaySeconds` 5 quiet seconds, so a torpedo pair more than 24 s apart fails and a
+    quicker pair bursts the bag.
+
+Owed to D31, the look and feel: whether torpedo raiders, who rank aircraft first
+(`AiTargetRanking.AircraftFirst`), go for the gas bags often enough to threaten the hull; the
+broadside's volleys at a fighter; the debrief, which shows no plunder or cells line yet
+(`CareerDebriefPage` was not in B15's files).
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A pending ambush flies as a base defence on the destination's world: the Pandora on team
 1 with its gun deck firing at the best gunner's aim, the flight launching from it, two raider waves

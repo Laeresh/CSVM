@@ -8,7 +8,7 @@ using Xunit;
 namespace CSVM.Tests;
 
 /// <summary>Travel between ports: days from the great-circle distance, fuel at departure and the
-/// refusals. The mechanic works on the way while the yard waits. The ambush roll leaves a base defence
+/// refusals. The mechanic works the queue on the way; without one nobody does. The ambush roll leaves a base defence
 /// pending through a save.</summary>
 public class CareerTravelTests
 {
@@ -110,29 +110,43 @@ public class CareerTravelTests
     }
 
     [Fact]
-    public void OnTheWay_TheMechanicFinishesAQueuedFix_TheYardWaits_AndPaydayFalls()
+    public void OnTheWay_TheQueueRunsAtTheTripRate_AndPaydayFalls()
     {
         // Three days first, so the six-day leg to Hollywood crosses the day 7 payday.
         var state = Gang(cash: 100_000);
         state.AdvanceDays(3);
         Assert.True(state.QueueRepair(0));
-        Assert.True(state.Repair(1));
-        int yardDays = state.Planes[1].YardDays;
-        Assert.True(yardDays > 0);
-        Assert.InRange(state.ShopHoursLeft(0), 1, 6 * state.ShopHoursPerDay);
+        state.RestoreYardDays(1, 10);
+        int first = state.ShopHoursLeft(0);
+        int rate = state.WorkHoursPerDay(inPort: false);
+        Assert.InRange(first, 1, 6 * rate);
         state.Captain.Injury = InjuryState.Wounded;
         state.Captain.InjuryDaysLeft = 10;
 
         var trip = state.Travel("hollywood");
 
+        // The mechanic's own hours each day, no port factor: the fix, then the rest into the refit.
         Assert.Equal(6, trip.Days);
         Assert.Equal(9, state.Day);
-        Assert.Empty(state.Shop);
         Assert.False(state.Planes[0].NeedsRepair);
-        Assert.Equal(yardDays, state.Planes[1].YardDays);
+        Assert.Equal(new[] { new ShopJob("Old Faithful", (6 * rate) - first, 120, Repair: false) }, state.Shop);
         Assert.Equal(4, state.Captain.InjuryDaysLeft);
         Assert.Contains(state.Ledger.Entries, e => e.Category == LedgerCategory.Wages && e.Day == CareerTunes.DaysPerWeek);
         Assert.Contains(state.Ledger.Entries, e => e.Category == LedgerCategory.Upkeep && e.Day == CareerTunes.DaysPerWeek);
+    }
+
+    [Fact]
+    public void OnTheWay_WithoutAMechanic_NobodyWorksTheQueue()
+    {
+        var state = Gang(cash: 100_000);
+        Assert.True(state.Dismiss(state.Crew.Single(c => c.Role == CrewRole.Mechanic).Id));
+        Assert.True(state.QueueRepair(0));
+        Assert.Equal(0, state.WorkHoursPerDay(inPort: false));
+
+        state.Travel("hollywood");
+
+        Assert.Equal(new[] { new ShopJob("Rusty", 0) }, state.Shop);
+        Assert.True(state.Planes[0].NeedsRepair);
     }
 
     [Theory]

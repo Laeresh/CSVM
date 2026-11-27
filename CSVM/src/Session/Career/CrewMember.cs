@@ -4,7 +4,7 @@ using System.Linq;
 namespace CSVM.Session.Career;
 
 /// <summary>What a crew member does. The captain is the player's own pilot; a pilot flies a
-/// wingman seat; the other five are ground crew. The save writes a role by name.</summary>
+/// wingman seat; the other six are ground crew. The save writes a role by name.</summary>
 public enum CrewRole
 {
     Captain,
@@ -14,6 +14,7 @@ public enum CrewRole
     Surgeon,
     Gunner,
     Navigator,
+    RadioOperator,
 }
 
 /// <summary>A wingman pilot's four skills, the order <see cref="CrewMember"/> indexes them in.</summary>

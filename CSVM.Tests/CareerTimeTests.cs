@@ -8,9 +8,9 @@ using Xunit;
 
 namespace CSVM.Tests;
 
-/// <summary>Time in the career: a refit's work hours, the yard's days, a hurt captain's grounding and
-/// the skip to the next event. Days pass only by a wait, a skip or a sortie, and the work on a grounded
-/// plane goes on over each of them. Every figure is worked by hand from the default tunes.</summary>
+/// <summary>Time in the career: a refit's work hours, the queue's daily hours, a hurt captain's
+/// grounding and the skip to the next event. Days pass only by a wait, a skip or a sortie, and the work
+/// on a grounded plane goes on over each of them. Every figure is worked by hand from the default tunes.</summary>
 public class CareerTimeTests
 {
     private const ulong Seed = 0xA6;
@@ -109,7 +109,7 @@ public class CareerTimeTests
     }
 
     [Fact]
-    public void ARefit_WithoutAMechanic_TakesTheYardWholeDaysAtItsPace()
+    public void ARefit_WithoutAMechanic_IsQueuedForThePortsCrew()
     {
         var state = Gang();
         var plane = state.Planes[0];
@@ -118,18 +118,18 @@ public class CareerTimeTests
         plane.Build.Engine = 2;
         plane.Build.Guns[2] = new GunChoice(1, false);
 
-        // Fifteen hours at the yard's twelve a day are two days.
+        // Fifteen hours at the port crew's twelve a day are two days.
         Assert.Equal(15, state.QueueRefit(0, before));
-        Assert.Empty(state.Shop);
-        Assert.Equal(2, plane.YardDays);
+        Assert.Equal(new[] { new ShopJob("Rusty", 0, 15, Repair: false) }, state.Shop);
         Assert.False(plane.CanFly);
-        Assert.Equal(0, state.Day);
-        state.AdvanceDays(2);
+        state.AdvanceDays(1);
+        Assert.Equal(new ShopJob("Rusty", 12, 15, Repair: false), state.Shop[0]);
+        state.AdvanceDays(1);
         Assert.True(plane.CanFly);
     }
 
     [Fact]
-    public void TheLastMechanicLeaving_SendsAQueuedRefitToTheYard()
+    public void TheLastMechanicLeaving_KeepsAQueuedRefit()
     {
         var state = Gang();
         var plane = state.Planes[0];
@@ -139,9 +139,30 @@ public class CareerTimeTests
 
         Assert.True(state.Dismiss(state.Crew.First(c => c.Role == CrewRole.Mechanic).Id));
 
-        Assert.Empty(state.Shop);
-        Assert.Equal(1, plane.YardDays);
+        Assert.Equal(new[] { new ShopJob("Rusty", 0, 12, Repair: false) }, state.Shop);
         Assert.False(plane.CanFly);
+    }
+
+    [Fact]
+    public void TheQueuesHours_AreFasterInPort_FastestAtAShipyard_AndTheYardsWithoutAMechanic()
+    {
+        // The default factors: a ten-hour mechanic works 10 on a trip, 15 moored at Kapuai, 20 at Hollywood's shipyard.
+        var state = CareerState.New("Factor Gang", Seed, new[] { Warhawk(), Brigand() }, new CareerTunes { StartingSkill = (4, 4) });
+        Assert.True(state.MechanicAboard);
+        Assert.Equal((10, 15), (state.WorkHoursPerDay(inPort: false), state.ShopHoursPerDay));
+        Assert.True(state.MoorAt("hollywood"));
+        Assert.Equal(20, state.ShopHoursPerDay);
+
+        // The skip reads the moored rate: Rusty's 8 hours of starting wear take one day here.
+        Assert.True(state.QueueRepair(0));
+        Assert.Equal(new CareerEvent(CareerEventKind.ShopDone, 1, "Rusty"), state.NextEvent());
+
+        // Without a mechanic the port's crew works 12 h at any port and nobody works on a trip.
+        Assert.True(state.Dismiss(state.Crew.First(c => c.Role == CrewRole.Mechanic).Id));
+        Assert.False(state.MechanicAboard);
+        Assert.Equal((0, 12), (state.WorkHoursPerDay(inPort: false), state.ShopHoursPerDay));
+        Assert.True(state.MoorAt("kapuai"));
+        Assert.Equal(12, state.ShopHoursPerDay);
     }
 
     [Fact]
@@ -192,19 +213,18 @@ public class CareerTimeTests
     }
 
     [Fact]
-    public void TheSkip_StopsWhenTheYardHandsAPlaneBackBeforeAHurtCaptainIsFit()
+    public void TheSkip_StopsWhenTheQueueHandsAPlaneBackBeforeAHurtCaptainIsFit()
     {
         var state = Gang();
         (state.Captain.Injury, state.Captain.InjuryDaysLeft) = (InjuryState.Wounded, 5);
+        Assert.True(state.Dismiss(state.Crew.First(c => c.Role == CrewRole.Mechanic).Id));
         Assert.True(state.Repair(1));
-        int yard = state.Planes[1].YardDays;
-        Assert.InRange(yard, 1, 4);
 
-        Assert.Equal(new CareerEvent(CareerEventKind.YardDone, yard, "Old Faithful"), state.SkipToNextEvent());
+        Assert.Equal(new CareerEvent(CareerEventKind.ShopDone, 1, "Old Faithful"), state.SkipToNextEvent());
         Assert.True(state.Planes[1].CanFly);
-        Assert.Equal(yard, state.Day);
+        Assert.Equal(1, state.Day);
 
-        Assert.Equal(new CareerEvent(CareerEventKind.CaptainFit, 5 - yard), state.SkipToNextEvent());
+        Assert.Equal(new CareerEvent(CareerEventKind.CaptainFit, 4), state.SkipToNextEvent());
         Assert.True(state.Captain.IsFit);
         Assert.Equal(5, state.Day);
     }
@@ -240,33 +260,48 @@ public class CareerTimeTests
         var before = Copy(state.Planes[0]);
         state.Planes[0].Build.Engine = 2;
         state.QueueRefit(0, before);
-        Assert.True(state.Repair(1));
         string text = CareerStore.Serialize(state);
 
         var loaded = CareerStore.Deserialize(text)!;
 
         Assert.Equal(text, CareerStore.Serialize(loaded));
         Assert.Equal(state.Shop, loaded.Shop);
-        Assert.Equal(state.Planes[1].YardDays, loaded.Planes[1].YardDays);
 
-        // A save from before the work fields: the job is a repair with no refit, no yard days.
+        // A save from before the work fields: the job is a repair with no refit.
         var json = JsonNode.Parse(text)!.AsObject();
         Assert.Equal(CareerStore.Version, (int)json["version"]!);
         json["shop"] = JsonNode.Parse("[{\"plane\": \"Rusty\", \"worked\": 2}]");
-        json["planes"]![1]!.AsObject().Remove("yardDays");
         var old = CareerStore.Deserialize(json.ToJsonString())!;
         Assert.Equal(new[] { new ShopJob("Rusty", 2) }, old.Shop);
         Assert.True(old.QueuedForRepair(0));
-        Assert.Equal(0, old.Planes[1].YardDays);
         Assert.True(old.Planes[1].CanFly);
+    }
+
+    [Fact]
+    public void AVersionThreeSavesYardDays_LoadAsRefitHoursInTheQueue()
+    {
+        var state = Gang();
+        var before = Copy(state.Planes[0]);
+        state.Planes[0].Build.Engine = 2;
+        state.QueueRefit(0, before);
+        var json = JsonNode.Parse(CareerStore.Serialize(state))!.AsObject();
+        json["planes"]![0]!["yardDays"] = 1;
+        json["planes"]![1]!["yardDays"] = 2;
+
+        var loaded = CareerStore.Deserialize(json.ToJsonString())!;
+
+        // A day at the yard's 12 h: onto a queued plane's job, or a refit-only job at the end.
+        Assert.Equal(new[] { new ShopJob("Rusty", 0, 12 + 12, Repair: false), new ShopJob("Old Faithful", 0, 24, Repair: false) }, loaded.Shop);
+        Assert.False(loaded.Planes[1].CanFly);
+        Assert.DoesNotContain("yardDays", CareerStore.Serialize(loaded), StringComparison.Ordinal);
     }
 
     private static PlaneInstance Copy(PlaneInstance plane) =>
         new(CustomPlaneStore.Deserialize(CustomPlaneStore.Serialize(plane.Build))!) { DamagedParts = plane.DamagedParts };
 
-    // Two planes, the default tunes, every rolled skill 4: a ten-hour mechanic.
+    // Two planes, the default tunes, every rolled skill 4: a ten-hour mechanic, no faster in port.
     private static CareerState Gang() =>
-        CareerState.New("Test Gang", Seed, new[] { Warhawk(), Brigand() }, new CareerTunes { StartingSkill = (4, 4) });
+        CareerState.New("Test Gang", Seed, new[] { Warhawk(), Brigand() }, new CareerTunes { StartingSkill = (4, 4), PortWorkFactor = 1.0 });
 
     private static CareerFeature Feature()
     {

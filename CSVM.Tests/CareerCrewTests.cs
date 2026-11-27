@@ -175,7 +175,7 @@ public class CareerCrewTests
             return pool.Candidates;
         }).ToList();
         Assert.Equal(
-            new[] { CrewRole.Pilot, CrewRole.Mechanic, CrewRole.Quartermaster, CrewRole.Surgeon, CrewRole.Gunner, CrewRole.Navigator },
+            new[] { CrewRole.Pilot, CrewRole.Mechanic, CrewRole.Quartermaster, CrewRole.Surgeon, CrewRole.Gunner, CrewRole.Navigator, CrewRole.RadioOperator },
             all.Select(c => c.Role).Distinct().OrderBy(r => r));
         Assert.All(all, c =>
         {

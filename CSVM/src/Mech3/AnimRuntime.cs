@@ -1983,6 +1983,13 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         }
     }
 
+    /// <summary>Applies, within <paramref name="subtree"/>, the RESET_STATE of each of
+    /// <see cref="AnimProgram.AdmittedResets"/> not named in <paramref name="except"/>. That is the
+    /// admitted mission's quiet-stage pose for a hull built here without its definitions. Returns
+    /// how many definitions anchored there.</summary>
+    internal int ApplyAdmittedResetsWithin(Node3D subtree, IReadOnlyCollection<string> except) =>
+        ApplyResetStatesWithin(subtree, _program.AdmittedResets.Where(d => d.AnimName is not { } name || !except.Contains(name)));
+
     /// <summary>Indexes one pooled copy of a library-root call template: everything
     /// <see cref="IndexStage"/> does, except the resolver's by-index map.
     /// ⚠ Never add a pooled copy to that map. Every copy carries the same compiled node indices, so
@@ -2666,8 +2673,11 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     // within a subtree added after the fact, IndexStage's (and IndexPooledCopy's) own tail.
     // ⚠ Keep the name prefilter. Anchors scans the whole node table per definition. Unfiltered, a
     // library copy built mid-flight paid that for every reset definition, about 150 ms.
-    private void ApplyResetStatesWithin(Node3D subtree)
+    private void ApplyResetStatesWithin(Node3D subtree) => ApplyResetStatesWithin(subtree, _program.Defs);
+
+    private int ApplyResetStatesWithin(Node3D subtree, IEnumerable<AnimDefinition> defs)
     {
+        int applied = 0;
         var names = new HashSet<string>(StringComparer.Ordinal);
         void Collect(Node3D n)
         {
@@ -2677,14 +2687,24 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                     Collect(c);
         }
         Collect(subtree);
-        foreach (var def in _program.Defs)
+        foreach (var def in defs)
         {
             if (def.ResetState == null || !_resolver.MayAnchorAmong(def, names))
                 continue;
+            bool anchored = false;
             foreach (var a in Anchors(def))
+            {
                 if (a != null && (a == subtree || subtree.IsAncestorOf(a)))
+                {
                     ApplyInstant(def.ResetState.Events, def, a);
+                    anchored = true;
+                }
+            }
+
+            applied += anchored ? 1 : 0;
         }
+
+        return applied;
     }
 
     // Re-applies the RESET_STATE of every def a PlayEffectAt of animName reaches, on the anchors

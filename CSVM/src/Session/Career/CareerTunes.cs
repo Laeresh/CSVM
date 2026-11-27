@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace CSVM.Session.Career;
 
@@ -13,6 +14,9 @@ public sealed class CareerTunes
 {
     /// <summary>Days between paydays.</summary>
     public const int DaysPerWeek = 7;
+
+    /// <summary>A reveal that leaves nothing hidden, the radio room's top level.</summary>
+    public const int RevealAll = int.MaxValue;
 
     /// <summary>The defaults the design starts from.</summary>
     public static CareerTunes Default { get; } = new();
@@ -45,7 +49,7 @@ public sealed class CareerTunes
     /// <summary>Candidates the port's recruit pool offers each week.</summary>
     public int RecruitPoolSize { get; init; } = 4;
 
-    /// <summary>The chance a candidate is a pilot; the rest split evenly over the five ground roles.</summary>
+    /// <summary>The chance a candidate is a pilot; the rest split evenly over the six ground roles.</summary>
     public double RecruitPilotShare { get; init; } = 0.5;
 
     /// <summary>The band a recruit rolls each skill in, wider than the starting crew's so better and
@@ -141,19 +145,161 @@ public sealed class CareerTunes
 
     public IReadOnlyList<int> CrewQuartersCaps { get; init; } = new[] { 6, 10, 16 };
 
-    /// <summary>The machine shop's multiplier on the mechanics' daily hours per level; the yard is unaffected.</summary>
+    /// <summary>The machine shop's multiplier on the mechanics' daily hours per level; the port's crew is unaffected.</summary>
     public IReadOnlyList<double> MachineShopFactors { get; init; } = new[] { 1.0, 1.25, 1.5 };
 
     /// <summary>The gun deck's factor on the broadside per level, which the base defence applies.</summary>
     public IReadOnlyList<double> GunDeckFactors { get; init; } = new[] { 1.0, 1.35, 1.7 };
 
-    /// <summary>The gas cells' factor on the hull per level, which the base defence applies.</summary>
-    public IReadOnlyList<double> GasCellsHullFactors { get; init; } = new[] { 1.0, 1.25, 1.5 };
+    /// <summary>The gas cells' factor on the gas bags' hp per level, which the base defence applies
+    /// (phase 3 decision 32). A 120 hp bag at x1.75 stands 210 hp, so it survives one torpedo's 200.</summary>
+    public IReadOnlyList<double> GasCellsHullFactors { get; init; } = new[] { 1.0, 1.75, 1.75 };
+
+    /// <summary>The gas cells' self-sealing per level in hp a second, 0 for none (decision 32). A
+    /// damaged bag that has not burst regains hp up to its scaled maximum. Provisional, the user to confirm.</summary>
+    public IReadOnlyList<double> GasCellsSealRates { get; init; } = new[] { 0.0, 0.0, 10.0 };
+
+    /// <summary>The quiet seconds after a bag's last hit before it seals. At 10 hp a second, a bag a
+    /// torpedo left at 10 hp is above 200 again 24 s after the hit. A quicker pair still bursts it.
+    /// Provisional, the user to confirm.</summary>
+    public double GasCellsSealDelaySeconds { get; init; } = 5.0;
 
     /// <summary>The engines' factor on a trip's days, and on its fuel per day, per level.</summary>
     public IReadOnlyList<double> EngineDaysFactors { get; init; } = new[] { 1.0, 0.85, 0.7 };
 
     public IReadOnlyList<double> EngineFuelFactors { get; init; } = new[] { 1.0, 1.15, 1.3 };
+
+    /// <summary>A contract's negotiation points per radio room level: 2, and 1 more per level above 1
+    /// (phase 4, decision 2).</summary>
+    public IReadOnlyList<int> RadioRoomNegotiationPoints { get; init; } = new[] { 2, 3, 4 };
+
+    /// <summary>The share of the base fee one negotiated Fee point adds. Provisional, the user to confirm.</summary>
+    public double NegotiatedFeeShare { get; init; } = 0.10;
+
+    /// <summary>The salvage picks one negotiated Salvage point adds to the skulls' picks. Provisional,
+    /// the user to confirm.</summary>
+    public int NegotiatedSalvagePicks { get; init; } = 1;
+
+    /// <summary>The share of a sortie's stock fired and repairs one negotiated Expenses point has the
+    /// employer pay, capped at all. Provisional, the user to confirm.</summary>
+    public double NegotiatedExpensesShare { get; init; } = 0.25;
+
+    /// <summary>The most hidden items the board reveals per radio room level: none, one, all (phase 4,
+    /// decisions 6, 7). It takes a fit operator of <see cref="RadioOperatorFullSkill"/> or better.</summary>
+    public IReadOnlyList<int> RadioRoomReveals { get; init; } = new[] { 0, 1, RevealAll };
+
+    /// <summary>The radio operator's skill from which the room's whole reveal is reached (decision 7).</summary>
+    public int RadioOperatorFullSkill { get; init; } = 5;
+
+    /// <summary>The hidden items an operator below <see cref="RadioOperatorFullSkill"/> reveals fewer
+    /// than the room's reveal, never below none. Provisional, the user to confirm.</summary>
+    public int WeakOperatorRevealCut { get; init; } = 1;
+
+    /// <summary>The chance a contract flies another weather where its world ships one. That weather
+    /// adds skulls of threat and a share of the base fee. Provisional, the user to confirm.</summary>
+    public double WeatherChance { get; init; } = 0.30;
+
+    public int WeatherThreatShift { get; init; } = 1;
+
+    public double WeatherFeeShare { get; init; } = 0.15;
+
+    /// <summary>The chance a contract carries a hidden ambush, and the skulls it adds once revealed.
+    /// Provisional, the user to confirm.</summary>
+    public double ContractAmbushChance { get; init; } = 0.20;
+
+    public int AmbushThreatShift { get; init; } = 1;
+
+    /// <summary>How far, in metres, a flown ambush waits above the flight's start (B17). Provisional,
+    /// the user to confirm.</summary>
+    public float AmbushHeight { get; init; } = 400f;
+
+    /// <summary>The most hidden bonus objectives a contract carries (phase 4, decision 6), the chance
+    /// of each, and the share of the base fee each pays. Provisional, the user to confirm.</summary>
+    public int MaxBonuses { get; init; } = 2;
+
+    public double BonusChance { get; init; } = 0.40;
+
+    public double BonusPayShare { get; init; } = 0.20;
+
+    /// <summary>The seconds a finish-under-a-time bonus allows. Provisional, the user to confirm.</summary>
+    public int BonusTimeSeconds { get; init; } = 300;
+
+    /// <summary>The jobs each bonus suits; a kind not listed suits every job. No transport lost is the
+    /// escort's and the client defence's (its hull holding); capture instead of destroy is prize capture's
+    /// and cargo raid's. Each job appends itself as it lands. Provisional, the user to confirm.</summary>
+    public IReadOnlyDictionary<BonusKind, IReadOnlyList<JobType>> BonusJobs { get; init; } = new Dictionary<BonusKind, IReadOnlyList<JobType>>
+    {
+        [BonusKind.NoTransportLost] = new[] { JobType.ClientDefence, JobType.Escort },
+        [BonusKind.CaptureInsteadOfDestroy] = new[] { JobType.ZeppelinAssault },
+        [BonusKind.HitRate] = new[] { JobType.Duel },
+    };
+
+    /// <summary>The share of the captain's cannon rounds a duel's hit-rate bonus asks to beat (decision 15).</summary>
+    public double DuelHitRate { get; init; } = 0.70;
+
+    /// <summary>The most crates the cargo hold carries, and the most captives the brig holds, per
+    /// level (phase 4, decisions 8, 4). The brig's row is provisional, the user to confirm.</summary>
+    public IReadOnlyList<int> CargoHoldCaps { get; init; } = new[] { 4, 8, 14 };
+
+    public IReadOnlyList<int> BrigCaps { get; init; } = new[] { 2, 4, 8 };
+
+    /// <summary>One crate's base price by its goods (phase 4, decision 8). Provisional, the user to confirm.</summary>
+    public IReadOnlyDictionary<GoodsKind, int> CrateBasePrices { get; init; } = new Dictionary<GoodsKind, int>
+    {
+        [GoodsKind.Fuel] = 150,
+        [GoodsKind.Munitions] = 300,
+        [GoodsKind.MachineParts] = 400,
+        [GoodsKind.Liquor] = 500,
+        [GoodsKind.Medicine] = 600,
+        [GoodsKind.Valuables] = 1200,
+    };
+
+    /// <summary>Per port id, the goods it pays <see cref="CargoDearFactor"/> for and the goods it pays
+    /// <see cref="CargoCheapFactor"/> for; every other kind, and a port not listed, pays the base.
+    /// Provisional, the user to confirm.</summary>
+    public IReadOnlyDictionary<string, (GoodsKind Dear, GoodsKind Cheap)> CargoPortGoods { get; init; } =
+        new Dictionary<string, (GoodsKind Dear, GoodsKind Cheap)>(StringComparer.Ordinal)
+        {
+            ["kapuai"] = (GoodsKind.Fuel, GoodsKind.Liquor),
+            ["neah-bay"] = (GoodsKind.Medicine, GoodsKind.Munitions),
+            ["la-push"] = (GoodsKind.Munitions, GoodsKind.Medicine),
+            ["astoria"] = (GoodsKind.MachineParts, GoodsKind.Fuel),
+            ["hollywood"] = (GoodsKind.Liquor, GoodsKind.MachineParts),
+            ["catalina"] = (GoodsKind.Valuables, GoodsKind.Medicine),
+            ["sky-haven"] = (GoodsKind.Fuel, GoodsKind.Valuables),
+            ["manhattan"] = (GoodsKind.MachineParts, GoodsKind.Liquor),
+        };
+
+    public double CargoDearFactor { get; init; } = 1.3;
+
+    public double CargoCheapFactor { get; init; } = 0.8;
+
+    /// <summary>The share of a crate's base price it fetches sold at once at the debrief, the hold
+    /// full. Provisional, the user to confirm.</summary>
+    public double CrateAtOnceShare { get; init; } = 0.5;
+
+    /// <summary>A captured zeppelin's price per contract skull, and the share of it its ransom pays.
+    /// Provisional, the user to confirm.</summary>
+    public int ZeppelinPrizePerThreat { get; init; } = 15000;
+
+    public double ZeppelinRansomShare { get; init; } = 0.6;
+
+    /// <summary>The chance a captured transport's cargo is a fitted plane (decision 3).</summary>
+    public double FittedPlaneChance { get; init; } = 0.05;
+
+    /// <summary>A captive's ransom per contract skull: a prize's crew, and its captain, a pilot
+    /// (phase 4, decision 4). Provisional, the user to confirm.</summary>
+    public int CaptiveCrewRansom { get; init; } = 500;
+
+    public int CaptivePilotRansom { get; init; } = 2000;
+
+    /// <summary>A rolled ace's four skills, each drawn in this band (phase 4, decision 9), the chance
+    /// it holds a trait, and that trait. Provisional, the user to confirm.</summary>
+    public (int Min, int Max) AceSkill { get; init; } = (7, 9);
+
+    public double AceTraitChance { get; init; } = 0.5;
+
+    public PilotTraits AceTrait { get; init; } = PilotTraits.Gunslinger;
 
     /// <summary>The factor on a trip's days while the gas cells are wrecked: half speed (decision 17).</summary>
     public double WreckedCellsDaysFactor { get; init; } = 2.0;
@@ -176,21 +322,14 @@ public sealed class CareerTunes
     /// <summary>Dollars per armour unit restored. The hangar sells new armour at four dollars a unit.</summary>
     public int RepairCostPerUnit { get; init; } = 5;
 
-    /// <summary>Armour units the machine shop restores in one day.</summary>
-    public int RepairUnitsPerDay { get; init; } = 40;
-
     /// <summary>A damaged part's repair as a share of its hangar price.</summary>
     public double PartRepairShare { get; init; } = 0.5;
-
-    /// <summary>Days one damaged part takes to repair.</summary>
-    public int PartRepairDays { get; init; } = 1;
 
     /// <summary>Work hours a mechanic puts in a day at skill 0 and at skill 9, linear between
     /// (decision 26). A starting mechanic (3 to 4) mends a starter's starting wear in one day.</summary>
     public (int AtZero, int AtNine) MechanicHours { get; init; } = (6, 15);
 
-    /// <summary>Armour units a mechanic restores in an hour, a zone's fix rounded up to whole hours.
-    /// Slower than the yard on armour, so the yard stays the quicker shop for a wreck.</summary>
+    /// <summary>Armour units restored in a work hour, a zone's fix rounded up to whole hours.</summary>
     public int ArmourUnitsPerHour { get; init; } = 3;
 
     /// <summary>Work hours a damaged gun takes the mechanic.</summary>
@@ -210,9 +349,16 @@ public sealed class CareerTunes
     /// <summary>Work hours each hardpoint added or taken off in a refit takes.</summary>
     public int HardpointHours { get; init; } = 2;
 
-    /// <summary>Work hours a day the port yard puts into a refit when no mechanic is aboard. A refit
-    /// takes the yard whole days: its hours over this, rounded up.</summary>
+    /// <summary>Work hours a day the port's crew puts into the queue while moored with no fit mechanic
+    /// aboard (decision 27). On a trip nobody works it.</summary>
     public int YardHoursPerDay { get; init; } = 12;
+
+    /// <summary>The factor on the mechanics' daily hours while moored at a port without a shipyard,
+    /// for its better facilities (decision 27). On a trip it is 1.</summary>
+    public double PortWorkFactor { get; init; } = 1.5;
+
+    /// <summary>The factor on the mechanics' daily hours while moored at a shipyard port.</summary>
+    public double ShipyardWorkFactor { get; init; } = 2.0;
 
     /// <summary>The share of the yard's price an in-house fix costs: the gang pays its own hands.</summary>
     public double InHouseRepairShare { get; init; } = 0.75;
@@ -439,15 +585,100 @@ public sealed class CareerTunes
     /// and hook up before it ends on the ferry fee. Provisional, the user to confirm.</summary>
     public float HomewardSeconds { get; init; } = 120f;
 
-    /// <summary>The ferry fee per plane flown on a near sortie that ends other than on the hook
-    /// (phase 3, decision 14). Provisional, the user to confirm.</summary>
-    public int FerryFeePerPlane { get; init; } = 250;
+    /// <summary>The ferry fee per plane flown and per skull of threat (decision 30), on a near sortie
+    /// that ends other than on the hook. Threat 1 pays $50 a plane, threat 5 $250.</summary>
+    public int FerryFeePerThreat { get; init; } = 50;
+
+    /// <summary>Seconds a downed captain is offered the relaunch before the sortie ends (phase 3,
+    /// decision 15). Provisional, the user to confirm.</summary>
+    public float RelaunchWaitSeconds { get; init; } = 10f;
+
+    /// <summary>The share of the cash raiders plunder when a base defence is lost (decision 17).
+    /// Provisional, the user to confirm.</summary>
+    public double DefencePlunderShare { get; init; } = 0.25;
+
+    /// <summary>The ordnance on every pylon of a base defence's raider: the torpedo, a round the gas
+    /// bags take (<c>DAMAGES_ZEPPELIN</c>). Provisional, the user to confirm.</summary>
+    public string DefenceRaiderOrdnance { get; init; } = "wep_14";
+
+    /// <summary>The gang broadside's scatter in degrees with no gunner aboard, the authored
+    /// <c>cannon_inaccuracy</c> of the three records that carry one. Provisional, the user to confirm.</summary>
+    public float GunDeckScatterDeg { get; init; } = 10f;
+
+    /// <summary>The share of that scatter each point of the best gunner's skill takes off (decision
+    /// 20), so skill 9 fires at a tenth. Provisional, the user to confirm.</summary>
+    public double GunnerScatterCutPerSkill { get; init; } = 0.1;
+
+    /// <summary>A bounty's fee over the board's band at its threat (phase 4 B15). Provisional, the user to confirm.</summary>
+    public double BountyFeeFactor { get; init; } = 1.1;
+
+    /// <summary>A duel's fee over the board's band at its threat: honour pays. Provisional, the user to confirm.</summary>
+    public double DuelFeeFactor { get; init; } = 1.2;
+
+    /// <summary>A client defence's fee over the board's band at its threat: defending a hull is hard
+    /// (phase 4 B16). Provisional, the user to confirm.</summary>
+    public double ClientDefenceFeeFactor { get; init; } = 1.3;
+
+    /// <summary>The seconds an escort's client hull must stay flying to meet its primary (phase 4 B14).
+    /// Provisional, the user to confirm.</summary>
+    public float EscortSeconds { get; init; } = 240f;
+
+    /// <summary>How far, in metres, a ground defence's buildings may lie from its first (phase 4 B19). It is
+    /// tighter than <see cref="StrikeRadius"/>, so the raid has one place to strike. Provisional, the user to confirm.</summary>
+    public float GroundDefenceRadius { get; init; } = 800f;
+
+    /// <summary>The share of a ground defence's buildings, flak not counted, whose loss loses the contract
+    /// once strictly passed (phase 4 B19). That is 2 of 2, 2 of 3, 3 of 4, 3 of 5. Provisional, the user to confirm.</summary>
+    public double GroundDefenceLossShare { get; init; } = 0.5;
+
+    /// <summary>A ground defence raider's <c>rating_biases</c> weight toward the site's buildings (phase 4 B19), 562 m
+    /// of rank. The player's weight is worth 360 m, so a building wins at an equal distance. Provisional, the user to confirm.</summary>
+    public float GroundDefenceSiteBias { get; init; } = 0.75f;
+
+    /// <summary>A zeppelin assault's fee over the board's band at its threat: its gas bags take only
+    /// torpedoes, which the gang buys (phase 4 B12). Provisional, the user to confirm.</summary>
+    public double ZeppelinAssaultFeeFactor { get; init; } = 1.4;
+
+    /// <summary>What an assault's enemy zeppelin costs the opposition budget, one skull's worth; its
+    /// escort is bought from the rest (phase 4 B12). Provisional, the user to confirm.</summary>
+    public int ZeppelinHullValue { get; init; } = 10_000;
+
+    /// <summary>The boarding cone under a surrendered prize (phase 4 B13). Its apex is the hull's
+    /// origin, its axis runs straight down this far, and its base disc has this radius. Provisional,
+    /// the user to confirm.</summary>
+    public float BoardingConeLength { get; init; } = 120f;
+
+    public float BoardingConeRadius { get; init; } = 60f;
+
+    /// <summary>The prisoners a captured zeppelin yields, its captain first (A5's ranks), and the
+    /// crates it carries, all of one goods kind (B13). Provisional, the user to confirm.</summary>
+    public int PrizeZeppelinCaptives { get; init; } = 3;
+
+    public int PrizeZeppelinCrates { get; init; } = 2;
+
+    /// <summary>A boarded cargo raid's crates past the assault's <see cref="PrizeZeppelinCrates"/>, per
+    /// contract skull (phase 4 B11). Provisional, the user to confirm.</summary>
+    public int CargoRaidCratesPerThreat { get; init; } = 1;
+
+    /// <summary>Metres between the captain and the ace at a duel's start, head-on at one altitude.
+    /// Provisional, the user to confirm.</summary>
+    public float DuelDistance { get; init; } = 2000f;
 
     /// <summary>A per-level row's value at module <paramref name="level"/>, clamped to the row.</summary>
     public static T AtLevel<T>(IReadOnlyList<T> row, int level) => row[Math.Clamp(level, 1, row.Count) - 1];
 
     /// <summary>The fee band for <paramref name="threat"/>, clamped to one to five skulls.</summary>
     public (int Min, int Max) FeeBand(int threat) => FeeBands[Math.Clamp(threat, 1, FeeBands.Count) - 1];
+
+    /// <summary>What a <paramref name="job"/> contract's fee is over the board's band. It is 1 but for a bounty, a duel, an assault and the three defences.</summary>
+    public double FeeFactor(JobType job) => job switch
+    {
+        JobType.Bounty => BountyFeeFactor,
+        JobType.Duel => DuelFeeFactor,
+        JobType.ClientDefence or JobType.Escort or JobType.GroundDefence => ClientDefenceFeeFactor,
+        JobType.ZeppelinAssault => ZeppelinAssaultFeeFactor,
+        _ => 1.0,
+    };
 
     /// <summary><paramref name="region"/>'s threat floor, one to five skulls; 1 for a region the tunes omit.</summary>
     public int ThreatFloorOf(CareerRegion region) => Math.Clamp(ThreatFloors.TryGetValue(region, out int floor) ? floor : 1, 1, 5);
@@ -478,6 +709,15 @@ public sealed class CareerTunes
 
     /// <summary>The Cover me break-off distance of a wingman of <paramref name="teamwork"/>.</summary>
     public float CoverLeash(int teamwork) => ByTeamwork(CoverLeashMetres, teamwork);
+
+    /// <summary>Whether a <paramref name="kind"/> bonus suits a <paramref name="job"/> contract (<see cref="BonusJobs"/>).
+    /// A duel's hit rate takes the weapon kill's place (decision 15); a base defence, paying no fee, carries none.
+    /// An escort's timed primary leaves no finish time to beat.</summary>
+    public bool BonusSuits(BonusKind kind, JobType job) =>
+        job != JobType.Defence
+        && !(kind == BonusKind.WeaponKill && job == JobType.Duel)
+        && !(kind == BonusKind.UnderTime && job == JobType.Escort)
+        && (!BonusJobs.TryGetValue(kind, out var jobs) || jobs.Contains(job));
 
     /// <summary>The price of one rocket of <paramref name="weaponId"/>.</summary>
     public int RocketPrice(string weaponId) =>

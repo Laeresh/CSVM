@@ -28,7 +28,8 @@ public sealed class CareerSortieDraft
     private readonly Func<string, int> _cluster;
 
     /// <summary>A draft over <paramref name="career"/>'s active contract. <paramref name="cluster"/>
-    /// answers a weapon id's cluster size, 0 for an unknown one.</summary>
+    /// answers a weapon id's cluster size, 0 for an unknown one. A duel seats the captain alone, so
+    /// its wingmen's planes stay aboard.</summary>
     public CareerSortieDraft(CareerFeature career, MissionSpec? mission, EscapeMap? map, Func<string, int> cluster, BoardPicture? chart = null)
     {
         Career = career ?? throw new ArgumentNullException(nameof(career));
@@ -37,7 +38,7 @@ public sealed class CareerSortieDraft
         Chart = chart;
         _cluster = cluster ?? throw new ArgumentNullException(nameof(cluster));
         var planes = State.Planes.Select((plane, index) => (plane, index)).Where(p => SortieOrder.Offered(p.plane))
-            .Take(SortieOrder.MaxSeats).Select(p => p.index).ToList();
+            .Take(State.ActiveContract?.Job == JobType.Duel ? 1 : SortieOrder.MaxSeats).Select(p => p.index).ToList();
         var fliers = SortieOrder.DefaultPilots(State, planes.Skip(1).ToList()).Prepend(State.Captain.Id).ToList();
         Picks = planes.Select((plane, seat) => Kept(plane) with { Pilot = fliers[seat] }).ToList();
     }
@@ -87,12 +88,13 @@ public sealed class CareerSortieDraft
         Func<string, int> cluster = _ => 0;
         try
         {
+            var aces = contract.Job is JobType.Bounty or JobType.Duel ? AceNames.Load() : null;
             if (generated is { } seed)
             {
                 var tiles = SeamTiles.LoadDesert();
                 // The same pins as the flight's world build, so a strike's base is where the map shows it.
                 var grid = GeneratedWorld.Solve(tiles, seed, GeneratedSites.PinsFor(contract, tiles)) ?? throw new InvalidOperationException("no desert tile set fits the generated world");
-                mission = CareerDirector.Generate(world, contract, GeneratedSites.From(grid), MissionGenerator.MaxWingmen);
+                mission = CareerDirector.Generate(world, contract, GeneratedSites.From(grid), MissionGenerator.MaxWingmen, aces);
                 if (mission != null && GeneratedMap.Ensure(tiles!, grid) is { } file)
                 {
                     (map, chart) = GeneratedChart(MapFor(data.Zrdr, world, mission)?.Bitmap, file);
@@ -107,7 +109,7 @@ public sealed class CareerSortieDraft
                 var catalogue = harvested.GroundCandidates.Count > 0
                     ? CareerLandSites.Load().OnLand(world, harvested)
                     : harvested;
-                mission = CareerDirector.Generate(world, contract, catalogue, MissionGenerator.MaxWingmen);
+                mission = CareerDirector.Generate(world, contract, catalogue, MissionGenerator.MaxWingmen, aces);
                 map = mission != null ? MapFor(data.Zrdr, world, mission) : null;
             }
 
@@ -146,14 +148,18 @@ public sealed class CareerSortieDraft
         return (map, chart);
     }
 
-    /// <summary>Where the briefing's marks go, in world X and Z: a strike's targets, a patrol's first
-    /// wave, which is what each primary asks for.</summary>
+    /// <summary>Where the briefing's marks go, in world X and Z: a strike's targets, every other job's
+    /// first wave. A bounty's ace leads it; an assault's zeppelin comes first.</summary>
     public static IReadOnlyList<(float X, float Z)> Marks(MissionSpec mission)
     {
         ArgumentNullException.ThrowIfNull(mission);
-        return mission.Job == JobType.Strike
-            ? mission.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).Select(t => (t.X, t.Z)).ToList()
-            : mission.Enemies.Where(e => e.Wave == EnemyWave.Initial).Select(e => (e.Position.X, e.Position.Z)).ToList();
+        if (mission.Job == JobType.Strike)
+        {
+            return mission.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).Select(t => (t.X, t.Z)).ToList();
+        }
+
+        var hull = mission.EnemyZeppelin is { } zep ? new[] { (zep.Position.X, zep.Position.Z) } : Array.Empty<(float, float)>();
+        return hull.Concat(mission.Enemies.Where(e => e.Wave == EnemyWave.Initial).Select(e => (e.Position.X, e.Position.Z))).ToList();
     }
 
     /// <summary><paramref name="map"/>'s window over its own bitmap's pixels. The briefing draws the
@@ -442,7 +448,7 @@ public sealed class CareerBriefingPage : CareerSortiePage
 
     /// <summary>The parchment's title widget, at the dialog's authored position.</summary>
     public override IReadOnlyList<BoardLine> Captions =>
-        new[] { new BoardLine(Draft.Mission?.Job == JobType.Patrol ? "Patrol" : "Strike", 35, 315, 185, 17, BoardInk.Heading) };
+        new[] { new BoardLine(Draft.Mission is { } mission ? CareerBriefing.Title(mission.Job) : string.Empty, 35, 315, 185, 17, BoardInk.Heading) };
 
     /// <summary>The generated briefing on the parchment's own list widget, shrunk to fit its paper.</summary>
     public override IReadOnlyList<BoardNote> Notes =>
@@ -528,7 +534,7 @@ public sealed class CareerFlightCheckPage : CareerSortiePage
             var lines = new List<BoardLine>
             {
                 new("FLIGHT CHECK", 138f, titleY, titleWidth, 20f, BoardInk.Heading),
-                new(contract == null ? string.Empty : string.Create(CultureInfo.InvariantCulture, $"{contract.Job} contract, threat {contract.Threat} of 5"),
+                new(contract == null ? string.Empty : string.Create(CultureInfo.InvariantCulture, $"{CareerBriefing.Title(contract.Job)} contract, threat {contract.Threat} of 5"),
                     missionX, missionY, missionWidth, 15f, BoardInk.Detail),
                 new("Objectives", objTitleX, objTitleY, objTitleWidth, 19f, BoardInk.Detail, Italic: true),
                 new(objectives, objX, objY, objWidth, 16f, BoardInk.Detail, Italic: true),

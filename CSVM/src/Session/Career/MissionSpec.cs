@@ -3,11 +3,16 @@ using Godot;
 
 namespace CSVM.Session.Career;
 
-/// <summary>When an enemy flight joins the sortie: at the start, or with the one reserve wave.</summary>
+/// <summary>When an enemy flight joins the sortie: at the start, with the one reserve wave, or with
+/// the contract's rolled ambush (phase 4 B17).</summary>
 public enum EnemyWave
 {
     Initial,
     Reserve,
+
+    /// <summary>Released once half the first wave is down. ⚠ No objective names it: a released ambush
+    /// holds the ending until it is down, and one never released holds nothing.</summary>
+    Ambush,
 }
 
 /// <summary>What releases the reserve wave.</summary>
@@ -18,6 +23,9 @@ public enum ReserveTrigger
 
     /// <summary>The first placed ground target is destroyed.</summary>
     FirstTargetDestroyed,
+
+    /// <summary>Half the first wave is down, a base defence's second raider wave (decision 22).</summary>
+    HalfFirstWaveDown,
 }
 
 /// <summary>What an objective asks.</summary>
@@ -28,6 +36,24 @@ public enum ObjectiveKind
 
     /// <summary>Destroy every placed ground target.</summary>
     DestroyTargets,
+
+    /// <summary>Shoot down the contract's ace, the flight marked <see cref="EnemyFlight.Ace"/>.</summary>
+    DestroyAce,
+
+    /// <summary>Destroy every broadside cannon of <see cref="MissionSpec.EnemyZeppelin"/>.</summary>
+    DestroyCannons,
+
+    /// <summary>Bring <see cref="MissionSpec.EnemyZeppelin"/> down on its gas bags, or board it once it
+    /// has surrendered (phase 4 B13, <see cref="Boarding"/>).</summary>
+    DestroyZeppelin,
+
+    /// <summary>Board <see cref="MissionSpec.EnemyZeppelin"/> once it has surrendered, a cargo raid's
+    /// primary (phase 4 B11). The hull falling fails it.</summary>
+    CaptureCargo,
+
+    /// <summary>Keep <see cref="MissionSpec.Client"/> flying for <see cref="CareerTunes.EscortSeconds"/>, or
+    /// until every raider is down, an escort's primary (phase 4 B14). The hull falling fails it.</summary>
+    EscortHull,
 }
 
 /// <summary>Pilot skill of an enemy flight, lowest first. The AI's parameters map from it on the
@@ -41,8 +67,9 @@ public enum SkillTier
 }
 
 /// <summary>One enemy aircraft: its stock airframe id, its pilot's skill, its start and heading,
-/// its patrol route if any, and its wave. Its value is what it cost the budget.</summary>
-public readonly record struct EnemyFlight(int Airframe, SkillTier Skill, Vector3 Position, float HeadingDeg, string? Route, EnemyWave Wave, int Value);
+/// its patrol route if any, and its wave. Its value is what it cost the budget. <see cref="Ace"/>
+/// marks the one flown by <see cref="MissionSpec.Ace"/>.</summary>
+public readonly record struct EnemyFlight(int Airframe, SkillTier Skill, Vector3 Position, float HeadingDeg, string? Route, EnemyWave Wave, int Value, bool Ace = false);
 
 /// <summary>One ground target to place: a prefab id and the ground point under it. The placer
 /// finds the height and refuses a point the built world rejects.</summary>
@@ -65,7 +92,9 @@ public sealed record MissionSpec
 
     public required ulong Seed { get; init; }
 
-    /// <summary>The area's centre: the route's centre on a patrol, the target cluster's on a strike.</summary>
+    /// <summary>The area's centre: the route's centre on a patrol and a bounty, the target cluster's on
+    /// a strike. On a duel it is midway between the captain and the ace. On a client defence, an escort,
+    /// an assault and a cargo raid it is the hull's record position.</summary>
     public required Vector3 Centre { get; init; }
 
     public required Vector3 PlayerStart { get; init; }
@@ -93,7 +122,35 @@ public sealed record MissionSpec
 
     public required int Spent { get; init; }
 
-    /// <summary>The gang's zeppelin at its world's mooring on a sortie near it, null on a far one
-    /// (decision 13). It flies on the player's team and costs the opposition budget nothing.</summary>
+    /// <summary>The gang's zeppelin at its world's mooring on a sortie near it and on every base
+    /// defence, null on a far one (decision 13). It flies on the player's team and costs the opposition budget nothing.</summary>
     public ZeppelinSite? Zeppelin { get; init; }
+
+    /// <summary>A client defence's or an escort's hull at its record's position, null on every other job. It
+    /// flies on the player's team and costs the opposition budget nothing. An escort's flies its record's route.</summary>
+    public ZeppelinSite? Client { get; init; }
+
+    /// <summary>A zeppelin assault's target or a cargo raid's transport at its record's position, null on
+    /// every other job. It flies its record's route on the enemy team, its <see cref="CareerTunes.ZeppelinHullValue"/>
+    /// in <see cref="Spent"/>.</summary>
+    public ZeppelinSite? EnemyZeppelin { get; init; }
+
+    /// <summary>The contract's rolled ace on a bounty or a duel, null on every other job. Its
+    /// <see cref="RolledAce.Value"/> is in <see cref="Spent"/>.</summary>
+    public RolledAce? Ace { get; init; }
+
+    /// <summary>The mission folder of the same world whose <c>weather.json</c> the sortie flies, the
+    /// contract's rolled <see cref="ContractModifiers.Weather"/>; null flies the world's own <c>IA1</c> weather.</summary>
+    public string? WeatherMission { get; init; }
+
+    /// <summary>The contract's rolled bonus objectives (<see cref="ContractModifiers.Bonuses"/>), in roll
+    /// order. ⚠ Never in <see cref="Objectives"/>: the ending waits for every objective, and a bonus is
+    /// settled at the ending.</summary>
+    public IReadOnlyList<BonusObjective> Bonuses { get; init; } = System.Array.Empty<BonusObjective>();
+
+    /// <summary>How many of <see cref="Bonuses"/>, from the first, the board revealed; the HUD names only these.</summary>
+    public int RevealedBonuses { get; init; }
+
+    /// <summary>Whether the board revealed the contract's ambush; the radio then calls it at the start.</summary>
+    public bool AmbushRevealed { get; init; }
 }

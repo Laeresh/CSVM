@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using CSVM.Flight.Hangar;
 
 namespace CSVM.Session.Career;
@@ -36,6 +37,14 @@ public sealed class PlaneReport
     public bool Bailed { get; init; }
 
     public int Kills { get; init; }
+
+    /// <summary>Whether this wingman still flew when the captain's down ended the sortie (decision
+    /// 21). It withdraws, taking no more damage and rolling no injury.</summary>
+    public bool Withdrawn { get; init; }
+
+    /// <summary>The injury roll made at the crash (decision 15), which <c>CareerState.CompleteSortie</c>
+    /// applies; null where the session rolled none, and the career rolls it then.</summary>
+    public InjuryOutcome? Injury { get; init; }
 
     public Dictionary<AmmoLine, int> RoundsFired { get; init; } = new();
 
@@ -73,7 +82,8 @@ public sealed record EnemyDown(int Airframe, IReadOnlyList<GunChoice> Guns, int 
 /// What a sortie hands back to the career when it ends, as plain data the session fills in.
 /// <see cref="PrimaryMet"/> decides whether the contract pays. Each secondary met adds a bonus.
 /// A sortie the captain's loss or a quit ends reports only what was met before it ended, and its
-/// damage and fired stock. <c>CareerDirector</c> fills it.
+/// damage and fired stock. A relaunched captain's second plane has a report of its own beside the
+/// first's. <c>CareerDirector</c> fills it.
 /// </summary>
 public sealed class SortieResult
 {
@@ -91,20 +101,55 @@ public sealed class SortieResult
 
     public int GunHits { get; init; }
 
+    /// <summary>The contract's bonus objectives met, by kind (phase 4 B18). A contract never rolls one
+    /// kind twice, so the career pays each from its own roll of the contract.</summary>
+    public List<BonusKind> BonusesMet { get; init; } = new();
+
+    /// <summary>Whether the sortie flew the contract's rolled weather, which adds its share to the fee.</summary>
+    public bool WeatherFlown { get; init; }
+
     /// <summary>Whether every plane flown is ferried home for a fee: a near sortie that ended other
     /// than on the zeppelin's hook. The one field set at the sortie's end rather than when the result
     /// is fixed, since the hookup comes after MISSION COMPLETED.</summary>
     public bool Ferried { get; set; }
+
+    /// <summary>The crates taken, by goods, whether collected or carried by a captured prize.</summary>
+    public Dictionary<GoodsKind, int> Crates { get; init; } = new();
+
+    /// <summary>Every prize captured, in the order boarded.</summary>
+    public List<CapturedPrize> Prizes { get; init; } = new();
+
+    /// <summary>The gang zeppelin's gas bags lost on a base defence: its healthy entries down at the
+    /// ending. Any at all wreck the gas cells, a win's too (decision 22).</summary>
+    public int GasbagsLost { get; init; }
 }
+
+/// <summary>One captured prize: a transport or a zeppelin by its world node, and the pilots taken
+/// prisoner aboard it. Its crates are in <see cref="SortieResult.Crates"/>.</summary>
+public sealed record CapturedPrize(PrizeKind Kind, string Node, int Captives = 0);
 
 /// <summary>What the career did with a sortie result, for the debrief to show. It holds the fee
 /// and bonus paid, the stock drawn from the hold and the wrecks. Each crashed flier's injury roll
-/// is there too, and the ferry fee charged.</summary>
+/// is there too, one per flier, the ferry fee charged and the capture's crates and planes. A base
+/// defence adds the raiders' plunder and whether its gas cells were wrecked.</summary>
 public sealed record SortieOutcome(int Fee, int Bonus, int RoundsUsed, int RocketsUsed, IReadOnlyList<int> Wrecked,
-    IReadOnlyList<CrewInjury> Injuries, int Ferry = 0)
+    IReadOnlyList<CrewInjury> Injuries, int Ferry = 0, PrizeOutcome? Prizes = null, int Plunder = 0, bool CellsWrecked = false)
 {
-    public int Paid => Fee + Bonus;
+    public int Paid => Fee + Bonus + BonusPay;
+
+    /// <summary>The captives the brig took and those released past its capacity.</summary>
+    public CaptiveOutcome? Captives { get; init; }
+
+    /// <summary>Every bonus objective the contract rolled, met or not, revealed on the board or hidden (B18).</summary>
+    public IReadOnlyList<BonusOutcome> Bonuses { get; init; } = Array.Empty<BonusOutcome>();
+
+    /// <summary>What the met bonus objectives paid.</summary>
+    public int BonusPay => Bonuses.Where(b => b.Met).Sum(b => b.Objective.Pay);
 }
+
+/// <summary>One bonus objective at the debrief: what it asked and paid, whether it was met, and
+/// whether the board had revealed it. A hidden one is named here first.</summary>
+public sealed record BonusOutcome(BonusObjective Objective, bool Met, bool Revealed);
 
 /// <summary>One crashed flier's injury roll: the member, the outcome, the days out from the crash
 /// and the skill point lost, if any. A killed pilot's member stays readable after leaving the crew.</summary>

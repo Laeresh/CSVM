@@ -720,6 +720,12 @@ flies the station. That station, held all sortie with fire only at what crosses 
 decoded wingman's behaviour and Cover me's with no attacker, so Cover me is the starting order. A
 Hothead starts on Engage at will.
 
+**The orders glyph.** D32's fix draws the order d-pad (`Flight/Hud/OrderPad.cs`, `OrderPadHud.cs`)
+while Y is held, in place of the HUD lines: the standing order's arm glows and a given order's label
+flashes for 1 s. The user's call on the pressed direction: "Light the press". While Y and a d-pad
+direction are held, `OrderPad.Pressed` names that direction's order and its arm draws brighter than
+the standing glow; `Advance` takes the pad half's held actions to know it.
+
 **Verified.** The item's own unit tests and suites (named in its landing commit) and the complete
 battery on the career branch with every phase 2 item but D32 merged: 8908 units, 659 engine suites
 (`career-sortie`, `career-orders` and `career-worst-case` among them), 14 goldens hash-identical.

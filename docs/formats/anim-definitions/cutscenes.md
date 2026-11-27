@@ -744,6 +744,78 @@ going in while its scale animates normally and reaches its authored end. A `.Sca
 only at the end therefore reads correct; only the rotation shows the defect. `FromToMotion.Create`
 carries the evicted motion's own channel and run time into its replacement instead of losing it.
 
+#### The Pandora's launch and hookup
+
+What opens the Pandora's hangar and moves its crane is four `pzep_hookup.zrd` definitions, each
+compiled into every mission that moors at the Pandora (C3/M04's `mis_anim`, for one) and none into
+any `IA1`:
+
+| definition | root | what it moves |
+|---|---|---|
+| `open_pzeplaunchdoors` / `close_pzeplaunchdoors` | `hangerdoors` (a `NAME1` over `piratezep`) | `front_door_left`/`front_door_right` 0 to ∓110° about Z over 5 s, the launch doors |
+| `open_pzepcargodoors` / `close_pzepcargodoors` | the same | `rear_door_left`/`rear_door_right` the same way, the cargo doors |
+| `pz_deploy_hook` | `piratezep` | activates `pzhookup_crane`, swings `top_seg` and `hoop` from 75° to 0 and the `wire` out over 10 s, lowers `mid_seg` 4.2 m over 5 s and then `hook_seg` 4.65 m over 5 s, and calls `pz_hookup_lights` |
+| `pz_retract_hook` | `piratezep` | the reverse over 10 s, then squeezes `scissor` and lifts `hook_base` 7 m |
+
+`pzhookpoint`, the hook the player hangs on, rides `hook_seg` under `top_seg`, so the deploy carries
+it out and down. Their callers:
+
+- **The missions' launch is `generic_intro`** (each chapter's `cam_anim`, so every `IA1` program
+  carries it compiled). CM01 (C3/M01) starts it from `StartAnims.zrd`'s `NEW_GAME_START`. It never
+  deploys the crane. The trapeze that carries the plane is the plane's own SI script, not a node of
+  the hull. Its `start_script` parents `camera1` and `player` under `piratezep` and plays, in order:
+
+  | from | definition (root) | what it plays |
+  |---|---|---|
+  | 0 s | `gi_scene1` (`camera1`) | the fade from black over 6 s, `camera1` on one of `gi_cam1`..`gi_cam1d`; stopped at 15.9 s |
+  | 15.9 s | `gi_scene2` (`piratezep`) | a pirate fighter's launch on `gi_pfighter1` under `piratezep`, `camera1` on `gi_cam2`..`gi_cam2c`, `open_pzeplaunchdoors` 5 s in; stopped 12.4 s later |
+  | 28.3 s | `gi_1stperson` (`player`) | `pzhookup_crane` INACTIVE, the hull's `interior` ACTIVE, `player` on `gi_player1` (20 fps, 9.95 s), `camera1` on `gi_cam3` (10 to 12 m behind the plane in the hangar), sounds `snd_scene3` and `snd_droplaunch` at 1.8 s; stopped at 9.9 s |
+  | 38.2 s | `gi_playerdrop` (`player`) | a second pirate fighter's drop on `gi_pfighter2`, `player` on `gi_player2` (30 fps, 1.97 s), `camera1` on `gi_cam4` or `gi_cam4b` (about 90 m off the hull's side); stopped at 1.95 s |
+  | 40.15 s | RESET_STATE | `camera1`, `player` and `piratefighter` off `piratezep`, codes 1, 914, 10 and 667, `player` under `world1`, the `interior` INACTIVE, both launch doors snapped shut |
+
+  `check_balmoral`/`check_warhawk` skip `gi_1stperson` when `player_balmoral` or `player_warhawk`
+  is active, so those two only drop. In `piratezep`'s frame `gi_player1` carries the plane 17 m
+  along the hull, from (1.2, -25.9, 32.7) to (0.8, -25.8, 15.3), pitching it nose down from about
+  14° to 64° (a rotation about X alone). `gi_player2` holds it at (0.7, -30.1, 2.8), 71° nose down,
+  for 0.67 s, then drops it to (0.6, -57.7, 2.7), leaving at 42.9 m/s straight down. CSVM's own run
+  of CM01 (`--campaign=<profile>:0 --debug-anim`) logs `'generic_intro' has the session` and
+  `its definition ended at t=40.2, handing off after 4 code(s)`, and the flown aircraft is handed
+  back at the mission's authored spawn, (-1426, 150, -1813) against the hull at (-1401, 500, -1412).
+- **`pzep_launch_player` is unfinished.** It parents `player` under `pzhookpoint`, calls
+  `pz_open_hanger_doors` and `pz_close_hanger_doors`, which no file in the install defines, starts
+  `pz_deploy_hook` and then `pz_retract_hook` at the same instant, flies `camera1` on
+  `pzhookup_cam1` (the hookup's own camera script), and asks for the sequence `alldone` where its
+  951 and code 1 sit in one named `all_done`. Played, it retracts the crane at once and never hands
+  the player back.
+- **`pzhomebase`** (the docking missions' `WAKE_ANIM`) activates `hookbay`, opens the cargo doors,
+  and 3 s later deploys the crane with `WAIT_FOR_COMPLETION` before it sets both rows' `land_on`
+  active, so the hookup arms about 13 s after the call.
+- **`hooked_to_klondike`** (`player` root) is the hookup film: `camera1` under `piratezep` on
+  `pzhookup_cam1a` (3 s), then `pzhookup_cam1` (14.3 s) or `pzhookup_cam2` (9.6 s) at even odds,
+  then `pzhookup_cam1b` (6.6 s) before its code 13; `player` under `pzhookpoint` on
+  `pzhookup_playerhold` (3 s), `hook_impact`, then `pzhookup_player` (7.7 s), then
+  `pz_retract_hook`. Its eight SI scripts live in the compiled `mis_anim` alone, so the reader form
+  of the closure plays in zero time.
+
+**CSVM.** A career sortie at the gang's Pandora admits these closures (`CareerDirector.HookupAnims`)
+compiled from the mooring's own mission (`GameData.LoadMissionAnim`, `AnimProgram.Load`'s
+`admitArchive`), so the hookup film runs its scripts. Its launch makes the films' own calls rather
+than playing one: `generic_intro` is a 40 s opening whose hand-back is the authored spawn, and
+`pzep_launch_player` cannot end. `HangOnTrapeze` plays CM01's launch on the gang's hull: it opens
+the launch doors, shows the `interior` and hides the crane, then carries the plane on a node under
+the hull posed by `gi_player1` for 9.9 s and `gi_player2` for 1.95 s (the drop alone, after the
+doors' 5 s, for the Balmoral and the Warhawk). At the drop's end the plane flies off level towards
+the flight's start at its spawn speed. That is CM01's hand-back at the career's own drop point,
+without the cut, so the 71° dive snaps level. The drop closes the doors (`close_pzeplaunchdoors`)
+and hides the `interior`. A relaunch stops a close still playing and replays the whole launch. The hookup crane
+(`pz_deploy_hook`, `pz_retract_hook`) is the hookup's alone. The launch is an episode of its own
+(`CutsceneController.BeginScripted`: codes 2 and 11 and the skip, no world hold): `camera1` is
+parented under the hull as `start_script` does, flies `gi_cam3` and then `gi_cam4b`, and `letterbox`
+plays. The plane hangs by its hook (`player_extend_hook`, the hookup film's), retracted at the drop.
+The pirate fighters and the scene sounds are not played. Before the launch the hull takes the
+mooring mission's own RESET_STATEs for its nodes (`finish_pzepgasbagN`, `pzep_crane`, the engine and
+broadside-mark resets), which `IA1` lacks, less the broadside's deploys.
+
 #### Limits and readings
 
 - **Undecoded: whether the host reaches a called definition.** `FUN_004ee160` writes the host on the
@@ -787,10 +859,11 @@ carries the evicted motion's own channel and run time into its replacement inste
   node.
 - **A divergence: CSVM arms the table only in a story mission.** The original's mission load
   (`FUN_00464680`) arms it for every mission type, and the anim-not-found rejection is what keeps
-  most Instant Action missions out. It does not keep all of them out: C3/IA1 carries
-  `hooked_to_klondike` and C3 ships `pz_manual_land/land_on` active, so an Instant Action sortie
-  there would take a docking cutscene. Whether the original means that is undecoded, so CSVM scopes
-  by session (`WorldSession.Options.LandingTriggers`).
+  most Instant Action missions out. No `IA1` lists the shared `pzep_hookup.zrd` and no `IA1`'s
+  compiled `mis_anim` carries `hooked_to_klondike`, so in the gated program every Instant Action
+  mission's Pandora rows resolve to nothing. CSVM still scopes by session
+  (`WorldSession.Options.LandingTriggers`), and a career sortie at the gang's zeppelin admits the
+  closure itself (see [the Pandora's launch and hookup](#the-pandoras-launch-and-hookup)).
 
 ### The intro defs run without a host
 
@@ -1105,9 +1178,10 @@ different subject ([objectives.md](../objectives.md)).
 The 14 occurrences are one per mission's `piratezep-pzep_launch_player` (12 missions) plus every
 mid-mission definition that moves the pilot: the drops, the hookups and unhooks, the pickups, the
 wing walk and the trailer. `pzep_launch_player` never puts `player` back under `world1`, so its 951
-lands the pilot on `pzhookpoint`; **no mission in this install calls it**, and `generic_intro` raises
-no 951 at all, which is why the intro's own handoff is a hand-back to the authored spawn rather than
-a re-placement.
+would land the pilot on `pzhookpoint`, but the 951 is unreachable and **no mission in this install
+calls it** ([the Pandora's launch and hookup](#the-pandoras-launch-and-hookup)). `generic_intro`
+raises no 951 at all, which is why the intro's own handoff is a hand-back to the authored spawn
+rather than a re-placement.
 
 **Two shipped carriers raise it while naming no `player` node at all**, so there is no placement
 anywhere in them to read: `C2/M05`'s `balmoral-drop_paratroopers` (nodes `cargozep2`, `balmoral`,

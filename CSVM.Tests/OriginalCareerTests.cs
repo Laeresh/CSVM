@@ -14,6 +14,10 @@ namespace CSVM.Tests;
 /// bridge reaches the board, the hangar and the ledger and comes back. Scuttling asks first.</summary>
 public class OriginalCareerTests
 {
+    // The committed weather table, which the game reads through res://.
+    private static readonly CareerWeather Weather =
+        CareerWeather.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_weather.json"));
+
     [Fact]
     public void TheCareerDoor_StandsOnlyOverACareerFeature()
     {
@@ -80,21 +84,22 @@ public class OriginalCareerTests
         var shell = Bridge(out var career);
         Assert.Equal("SKIP TO PAYDAY (7 DAYS)", Row(shell, OriginalCareerScreen.SkipKey).Label);
 
-        // A yard repair moves no day; the skip row then names the plane the yard hands back.
+        // A repair queued moves no day; the skip row then names the plane the queue hands back.
         Press(shell, OriginalCareerScreen.HangarKey);
-        Press(shell, OriginalCareerScreen.PlaneRowPrefix + "0");
+        Press(shell, OriginalCareerScreen.QueueRowPrefix + "0");
         Press(shell, OriginalCareerScreen.PageBackKey);
         var plane = career.Current!.Planes[0];
         Assert.Equal(0, career.Current.Day);
-        Assert.Contains(shell.Compose().Lines, l => l.Text.StartsWith(plane.Build.Name + ", in the yard ", StringComparison.Ordinal));
-        string days = plane.YardDays == 1 ? "1 DAY" : plane.YardDays + " DAYS";
-        Assert.Equal($"SKIP TO {plane.Build.Name.ToUpperInvariant()} OUT OF YARD ({days})", Row(shell, OriginalCareerScreen.SkipKey).Label);
+        Assert.Contains(shell.Compose().Lines, l => l.Text == plane.Build.Name + ", in the shop");
+        var next = career.Current.NextEvent();
+        Assert.Equal(CareerEventKind.ShopDone, next.Kind);
+        string days = next.Days == 1 ? "1 DAY" : next.Days + " DAYS";
+        Assert.Equal($"SKIP TO {plane.Build.Name.ToUpperInvariant()} OUT OF SHOP ({days})", Row(shell, OriginalCareerScreen.SkipKey).Label);
 
-        int yard = plane.YardDays;
         Press(shell, OriginalCareerScreen.SkipKey);
-        Assert.True(plane.CanFly);
+        Assert.True(career.Current.Planes[0].CanFly);
         Assert.True(career.Open(career.Current.Name));
-        Assert.Equal(yard, career.Current!.Day);
+        Assert.Equal(next.Days, career.Current!.Day);
         Assert.True(career.Current.Planes[0].CanFly);
     }
 
@@ -106,6 +111,7 @@ public class OriginalCareerTests
         (captain.Injury, captain.InjuryDaysLeft) = (InjuryState.Wounded, 3);
         Press(shell, OriginalCareerScreen.ContractsKey);
         Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
+        Press(shell, OriginalCareerScreen.AcceptKey);
 
         Assert.False(Row(shell, OriginalCareerScreen.FlyKey).Enabled);
         Assert.Contains(shell.Compose().Lines, l => l.Text == "The captain is hurt, fit in 3 day(s).");
@@ -129,6 +135,7 @@ public class OriginalCareerTests
         int first = career.Current!.Board.Offers[0].Id;
 
         Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
+        Press(shell, OriginalCareerScreen.AcceptKey);
 
         Assert.Equal(first, career.Current.ActiveContract!.Id);
         Assert.All(shell.Rows.Where(r => r.Key.StartsWith(OriginalCareerScreen.OfferRowPrefix, StringComparison.Ordinal)),
@@ -138,11 +145,220 @@ public class OriginalCareerTests
     }
 
     [Fact]
+    public void TheBoard_ShowsEachOffersWeatherAndNight_WithTheFeeAndThreatTheModifiersGive()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        Assert.True(state.MoorAt("la-push"));
+        for (int day = 0; day < 60 && state.Board.Offers.All(o => ContractModifiers.Roll(o, Weather, state.Tunes).Weather == null); day++)
+        {
+            career.Wait();
+        }
+
+        Press(shell, OriginalCareerScreen.ContractsKey);
+        var lines = shell.Compose().Lines.Select(l => l.Text).ToList();
+        int weathered = 0;
+        for (int i = 0; i < state.Board.Offers.Count; i++)
+        {
+            var offer = state.Board.Offers[i];
+            var m = ContractModifiers.Roll(offer, Weather, state.Tunes);
+            string threat = new('*', m.Threat(offer.Threat, state.Reveals(m.Hidden), state.Tunes));
+            Assert.EndsWith(FormattableString.Invariant($"{threat}  ${m.Fee(offer.Fee, state.Tunes):N0}"), Row(shell, Offer(i)).Label, StringComparison.Ordinal);
+            string weather = m.Weather is { } w ? "; " + w.Label : string.Empty;
+            Assert.Contains(FormattableString.Invariant($"{offer.Employer}, until day {offer.ExpiresOn}{weather}; Night"), lines);
+            weathered += m.Weather != null ? 1 : 0;
+        }
+
+        // ABLE-TO-FAIL: La Push's board carries an offer with a weather, whose fee rises with it.
+        Assert.True(weathered > 0, "a weathered offer on La Push's board");
+    }
+
+    [Fact]
+    public void TheBoard_RevealsTheHiddenItemsOnlyUpToTheRadio()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        int at = -1;
+        for (int day = 0; day < 60 && at < 0; day++, career.Wait())
+        {
+            at = state.Board.Offers.ToList().FindIndex(o => ContractModifiers.Roll(o, Weather, state.Tunes) is { Ambush: true, Bonuses.Count: > 0 });
+        }
+
+        Assert.True(at >= 0, "an offer with an ambush and a bonus");
+        var offer = state.Board.Offers[at];
+        var m = ContractModifiers.Roll(offer, Weather, state.Tunes);
+        Press(shell, OriginalCareerScreen.ContractsKey);
+        Press(shell, Offer(at));
+
+        // No operator aboard: nothing hidden shows and the focused row hangs no tag to repeat it. The
+        // threat is the base one with the weather's.
+        Assert.DoesNotContain(Lines(shell), l => l.StartsWith("Ambush", StringComparison.Ordinal) || l.StartsWith("Bonus:", StringComparison.Ordinal));
+        Assert.Empty(shell.Compose().Overlays.SelectMany(o => o.Lines).Where(l => l.Text == Row(shell, Offer(at)).Label));
+        Assert.StartsWith(Head(offer, m.Threat(offer.Threat, 0, state.Tunes)), Row(shell, Offer(at)).Label, StringComparison.Ordinal);
+
+        // Level 2 with a skilled operator reveals one item, the ambush first, and its threat.
+        state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, 2);
+        state.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
+        var page = shell.Compose().Lines.Select(l => l.Text).ToList();
+        Assert.Contains($"Ambush expected, +{state.Tunes.AmbushThreatShift} threat", page);
+        Assert.DoesNotContain(page, l => l.StartsWith("Bonus:", StringComparison.Ordinal));
+        Assert.StartsWith(Head(offer, m.Threat(offer.Threat, 1, state.Tunes)), Row(shell, Offer(at)).Label, StringComparison.Ordinal);
+
+        // Level 3 reveals every bonus with its pay.
+        state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, 3);
+        page = shell.Compose().Lines.Select(l => l.Text).ToList();
+        Assert.Equal(m.Bonuses.Count, page.Count(l => l.StartsWith("Bonus:", StringComparison.Ordinal)));
+        Assert.All(m.Bonuses, b => Assert.Contains(page, l => l.StartsWith("Bonus:", StringComparison.Ordinal)
+            && l.EndsWith(FormattableString.Invariant($", ${b.Pay:N0}"), StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void TheContractTag_ShowsOnlyWhatTheRadioReveals_OnAPinUnderTheBoardByASaggingThread()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, CSVM.Session.Career.Zeppelin.MaxLevel);
+        state.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
+        System.Collections.Generic.List<int> Hiding(bool any) => Enumerable.Range(0, state.Board.Offers.Count)
+            .Where(i => ContractModifiers.Roll(state.Board.Offers[i], Weather, state.Tunes).Hidden > 0 == any).ToList();
+        for (int day = 0; day < 60 && (Hiding(true).Count < 3 || Hiding(false).Count < 1); day++)
+        {
+            career.Wait();
+        }
+
+        // ABLE-TO-FAIL: a board with three offers hiding something and one hiding nothing.
+        Assert.True(Hiding(true).Count >= 3 && Hiding(false).Count >= 1, "a board with three hiding offers and a plain one");
+        Press(shell, OriginalCareerScreen.ContractsKey);
+        var lastRow = Row(shell, Offer(state.Board.Offers.Count - 1));
+
+        // The picked offer is THE JOB's, and a plain offer's tag would repeat its row: neither hangs one.
+        Press(shell, Offer(Hiding(true)[0]));
+        Assert.Empty(TagLines(shell));
+        Hover(shell, Offer(Hiding(false)[0]));
+        Assert.Empty(TagLines(shell));
+
+        var threads = new System.Collections.Generic.List<float>();
+        foreach (int i in Hiding(true).Skip(1).Take(2))
+        {
+            var row = Row(shell, Offer(i));
+            Hover(shell, Offer(i));
+            var board = shell.Compose();
+
+            // The tag heads with the row and lists the reveals. It hangs under the board's last row on
+            // the left page, over no row and inside the paper.
+            var head = TagLines(shell).First();
+            Assert.Equal(row.Label, head.Text);
+            Assert.True(head.Bold);
+            Assert.DoesNotContain(TagLines(shell), l => l.Text == "The radio reveals nothing");
+            var card = board.Overlays.SelectMany(o => o.Fills).Single(f => f.Border && (f.R, f.G, f.B) == (84, 58, 38)
+                && f.X < head.X && head.X < f.X + f.Width && f.Y < head.Y && head.Y < f.Y + f.Height);
+            Assert.True(card.X >= 56f && card.X + card.Width <= 396f && card.Y > lastRow.Y + lastRow.Height && card.Y + card.Height <= 533f,
+                $"tag at {card.X},{card.Y} {card.Width}x{card.Height}");
+            Assert.DoesNotContain(shell.Rows, r => r.X < card.X + card.Width && card.X < r.X + r.Width && r.Y < card.Y + card.Height && card.Y < r.Y + r.Height);
+
+            // The thread runs from the row's end to the pin through the eyelet, its middle sagging
+            // below the straight line between them.
+            var thread = board.Strokes.Where(s => (s.R, s.G, s.B) == (150, 118, 72)).ToList();
+            float x0 = row.X + row.Width, y0 = row.Y + (row.Height / 2f);
+            Assert.Equal((x0, y0), (thread[0].X1, thread[0].Y1));
+            var (ex, ey) = (thread[^1].X2, thread[^1].Y2);
+            var middle = thread[(thread.Count / 2) - 1];
+            Assert.True(middle.Y2 > ((y0 + ey) / 2f) + 1f, $"sag {middle.Y2} against the chord's {(y0 + ey) / 2f}");
+            Assert.Contains(board.Overlays.SelectMany(o => o.Fills), f => (f.R, f.G, f.B) == (170, 28, 24)
+                && Math.Abs(f.X + (f.Width / 2f) - ex) < 0.5f && Math.Abs(f.Y + (f.Height / 2f) - ey) < 0.5f);
+            threads.Add(thread[0].Y1);
+        }
+
+        // The thread follows the focus.
+        Assert.True(threads[1] > threads[0]);
+    }
+    [Fact]
+    public void TheNegotiation_SpendsTheRadioRoomsPoints_AndAcceptTakesTheTerms()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        Press(shell, OriginalCareerScreen.ContractsKey);
+        Assert.False(Row(shell, OriginalCareerScreen.AcceptKey).Enabled);
+        Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(OriginalCareerScreen.MoreRowPrefix, StringComparison.Ordinal));
+
+        // Picking an offer takes nothing; its terms start unspent, each minus greyed.
+        var offer = state.Board.Offers[0];
+        Press(shell, Offer(0));
+        Assert.Null(state.ActiveContract);
+        Assert.True(Row(shell, OriginalCareerScreen.AcceptKey).Enabled);
+        Assert.Equal(2, state.NegotiationPoints);
+        Assert.All(Terms(shell, OriginalCareerScreen.LessRowPrefix), r => Assert.False(r.Enabled));
+
+        // Two points on the fee spend them all: every plus greys.
+        Press(shell, OriginalCareerScreen.MoreRowPrefix + "0");
+        Press(shell, OriginalCareerScreen.MoreRowPrefix + "0");
+        Assert.All(Terms(shell, OriginalCareerScreen.MoreRowPrefix), r => Assert.False(r.Enabled));
+        var lines = Lines(shell);
+        Assert.Contains("0 of 2 negotiation points left", lines);
+        int rise = new Negotiation(2, 0, 0).FeeOf(offer.Fee, state.Tunes) - offer.Fee;
+        Assert.Contains(FormattableString.Invariant($"Fee 2: +${rise:N0}"), lines);
+
+        // A point moved to expenses.
+        Press(shell, OriginalCareerScreen.LessRowPrefix + "0");
+        Press(shell, OriginalCareerScreen.MoreRowPrefix + "2");
+        lines = Lines(shell);
+        Assert.Contains("Salvage 0: +0 pick(s)", lines);
+        Assert.Contains(FormattableString.Invariant($"Expenses 1: {state.Tunes.NegotiatedExpensesShare * 100:0} % of the costs paid"), lines);
+
+        // Another offer starts afresh; back on the first, a bigger radio room gives four points.
+        Press(shell, Offer(1));
+        Assert.Contains("2 of 2 negotiation points left", Lines(shell));
+        Press(shell, Offer(0));
+        state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, 3);
+        for (int i = 0; i < 3; i++)
+        {
+            Press(shell, OriginalCareerScreen.MoreRowPrefix + "1");
+        }
+
+        Press(shell, OriginalCareerScreen.MoreRowPrefix + "2");
+        Assert.All(Terms(shell, OriginalCareerScreen.MoreRowPrefix), r => Assert.False(r.Enabled));
+        Assert.Contains($"Salvage 3: +{new Negotiation(0, 3, 0).ExtraPicks(state.Tunes)} pick(s)", Lines(shell));
+
+        // ACCEPT takes the offer on its terms, saved; a taken contract negotiates no more.
+        Press(shell, OriginalCareerScreen.AcceptKey);
+        var terms = new Negotiation(0, 3, 1);
+        Assert.Equal(offer.Id, state.ActiveContract!.Id);
+        Assert.Equal(terms, state.ActiveContract.Terms);
+        Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(OriginalCareerScreen.MoreRowPrefix, StringComparison.Ordinal));
+        Assert.False(Row(shell, OriginalCareerScreen.AcceptKey).Enabled);
+        Assert.Contains("Negotiated: Fee 0, Salvage 3, Expenses 1", Lines(shell));
+        Assert.True(career.Open(state.Name));
+        Assert.Equal(terms, career.Current!.ActiveContract!.Terms);
+    }
+
+    [Fact]
+    public void Accept_IsRefusedWithItsReason_WhileAPrizeWaits()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        var flown = state.Board.Offers[0];
+        Assert.True(career.Accept(flown.Id));
+        var result = new SortieResult { PrimaryMet = true };
+        result.Prizes.Add(new CapturedPrize(PrizeKind.Zeppelin, "multiplayer1zep"));
+        career.CompleteSortie(state.ActiveContract!, result);
+        Assert.True(state.PrizePending);
+
+        Press(shell, OriginalCareerScreen.ContractsKey);
+        Press(shell, Offer(0));
+        Press(shell, OriginalCareerScreen.MoreRowPrefix + "0");
+        Assert.False(Row(shell, OriginalCareerScreen.AcceptKey).Enabled);
+        Assert.Contains("A captured prize waits: settle it at PORT, SELL.", Lines(shell));
+        Assert.False(career.Accept(state.Board.Offers[0].Id, new Negotiation(1, 0, 0)));
+        Assert.Null(state.ActiveContract);
+    }
+
+    [Fact]
     public void FlyingAContract_WalksTheBriefingCheckAndAmmoOntoAnOrder()
     {
         var shell = Bridge(out var career);
         Press(shell, OriginalCareerScreen.ContractsKey);
-        Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
+        Press(shell, WingedOffer(career));
+        Press(shell, OriginalCareerScreen.AcceptKey);
         Assert.True(Row(shell, OriginalCareerScreen.FlyKey).Enabled);
 
         Press(shell, OriginalCareerScreen.FlyKey);
@@ -203,7 +419,8 @@ public class OriginalCareerTests
         var pilot = state.Crew.Single(c => c.IsPilot);
         var hurt = state.Enlist(new CrewMember("Hurt Hank", CrewRole.Pilot) { Injury = InjuryState.Wounded, InjuryDaysLeft = 3 });
         Press(shell, OriginalCareerScreen.ContractsKey);
-        Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
+        Press(shell, WingedOffer(career));
+        Press(shell, OriginalCareerScreen.AcceptKey);
         Press(shell, OriginalCareerScreen.FlyKey);
         Press(shell, nameof(UI.Boards.BoardButton.GoToFlightCheck));
 
@@ -232,7 +449,8 @@ public class OriginalCareerTests
         var state = career.Current!;
         OriginalCareerScreen.FillSeats(state);
         Press(shell, OriginalCareerScreen.ContractsKey);
-        Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
+        Press(shell, WingedOffer(career));
+        Press(shell, OriginalCareerScreen.AcceptKey);
         Press(shell, OriginalCareerScreen.FlyKey);
         Press(shell, nameof(UI.Boards.BoardButton.GoToFlightCheck));
 
@@ -304,7 +522,7 @@ public class OriginalCareerTests
 
         Assert.Equal(OriginalScreen.CareerDebrief, shell.Screen);
         var lines = shell.Compose().Lines.Select(l => l.Text).ToList();
-        Assert.Contains("Rusty Gulls - " + contract.Job, lines);
+        Assert.Contains("Rusty Gulls - " + CareerBriefing.Title(contract.Job), lines);
         Assert.Contains("Mission Completed", lines);
         Assert.Contains("25%", lines);
         Assert.Contains("02:05", lines);
@@ -399,7 +617,7 @@ public class OriginalCareerTests
         var planeLines = lines.Where(l => l.Text.StartsWith("    ", StringComparison.Ordinal) || names.Any(n => l.Text.StartsWith(n, StringComparison.Ordinal))).ToList();
         Assert.Equal(SortieOrder.MaxSeats * 4, planeLines.Count);
         Assert.All(planeLines, l => Assert.True(l.X < 100f && l.Y + l.Size <= 533f && l.Text.Length * l.Size <= 42 * 14, l.Text));
-        var objectives = lines.Single(l => l.Text.StartsWith(contract.Job + " contract", StringComparison.Ordinal));
+        var objectives = lines.Single(l => l.Text.StartsWith(CareerBriefing.Title(contract.Job) + " contract", StringComparison.Ordinal));
         Assert.True(objectives.Y + (objectives.Text.Split('\n').Length * objectives.Leading) < planeLines.Min(l => l.Y));
 
         // The right page keeps fee and bonus alone above the card.
@@ -469,16 +687,56 @@ public class OriginalCareerTests
     }
 
     [Fact]
-    public void TheHangar_RepairsAWornPlane()
+    public void TheHangar_NamesEachPlaneAsALine_OnlyQueueQueues()
     {
         var shell = Bridge(out var career);
         Press(shell, OriginalCareerScreen.HangarKey);
-        Assert.True(career.Current!.Planes[0].NeedsRepair);
+        var state = career.Current!;
+        Assert.True(state.Planes[0].NeedsRepair);
 
-        Press(shell, OriginalCareerScreen.PlaneRowPrefix + "0");
+        // The name is no row: a press on it reaches nothing and queues nothing.
+        string name = state.Planes[0].Build.Name;
+        Assert.DoesNotContain(shell.Rows, r => r.Label == name);
+        var line = shell.Compose().Lines.Single(l => l.Text == name);
+        shell.Step(new MenuCommands { Pointer = new MenuPointer(line.X + 4f, line.Y + 6f, true, true) });
+        shell.Step(new MenuCommands { Pointer = new MenuPointer(line.X + 4f, line.Y + 6f, false, false) });
+        Assert.Empty(state.Shop);
 
-        Assert.False(career.Current.Planes[0].NeedsRepair);
-        Assert.False(Row(shell, OriginalCareerScreen.PlaneRowPrefix + "0").Enabled);
+        Press(shell, OriginalCareerScreen.QueueRowPrefix + "0");
+
+        Assert.True(state.QueuedForRepair(0));
+        Assert.Equal("DROP", Row(shell, OriginalCareerScreen.QueueRowPrefix + "0").Label);
+    }
+
+    [Fact]
+    public void TheHangar_QueueAllQueuesEveryWornPlane_FirstJumpsTheQueue_AndACashRefusalShows()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        Press(shell, OriginalCareerScreen.HangarKey);
+        Assert.All(state.Planes, p => Assert.True(p.NeedsRepair));
+
+        // QUEUE ALL foots the left page and queues both planes in order, then greys.
+        var all = Row(shell, OriginalCareerScreen.QueueAllKey);
+        Assert.True(all.X < 400f && all.Y > Row(shell, OriginalCareerScreen.QueueRowPrefix + "1").Y);
+        Press(shell, OriginalCareerScreen.QueueAllKey);
+        Assert.Equal(state.Planes.Select(p => p.Build.Name), state.Shop.Select(j => j.Plane));
+        Assert.False(Row(shell, OriginalCareerScreen.QueueAllKey).Enabled);
+
+        // FIRST takes the second plane to the front; the first's FIRST and UP grey there after.
+        Assert.False(Row(shell, OriginalCareerScreen.FirstRowPrefix + "0").Enabled);
+        Press(shell, OriginalCareerScreen.FirstRowPrefix + "1");
+        Assert.Equal(state.Planes[1].Build.Name, state.Shop[0].Plane);
+        Assert.False(Row(shell, OriginalCareerScreen.FirstRowPrefix + "1").Enabled);
+        Assert.True(career.Open(state.Name));
+        Assert.Equal(state.Planes[1].Build.Name, career.Current!.Shop[0].Plane);
+
+        // Dropped and broke, the first plane's line names why its QUEUE is grey.
+        state = career.Current;
+        Press(shell, OriginalCareerScreen.QueueRowPrefix + "0");
+        state.Ledger.TrySpend(state.Day, LedgerCategory.Upkeep, state.Ledger.Cash, "spent");
+        Assert.False(Row(shell, OriginalCareerScreen.QueueRowPrefix + "0").Enabled);
+        Assert.Contains("Not enough cash", Lines(shell));
     }
 
     [Fact]
@@ -584,13 +842,30 @@ public class OriginalCareerTests
         Assert.Equal(presses + 1, state.Planes[0].Build.ArmourTail);
         Assert.Equal(cash - HangarEconomy.ArmourStepCost, state.Ledger.Cash);
 
-        // With the cash spent, a press on the nose is refused with a notice.
-        state.Ledger.TrySpend(state.Day, LedgerCategory.Upkeep, state.Ledger.Cash, "spent");
+        // A press that would sink the plane is refused without a dialog. Nothing is bought, the tail's
+        // press stays, the list stays open and the hub names the reason.
+        cash = state.Ledger.Cash;
         int nose = state.Planes[0].Build.ArmourNose;
+        var build = state.Planes[0].Build;
+        (build.ArmourLeftWing, build.ArmourRightWing, build.LeftHardpoints, build.RightHardpoints) =
+            (CustomPlaneDef.MaxArmourUnits, CustomPlaneDef.MaxArmourUnits, CustomPlaneDef.MaxHardpointsPerWing, CustomPlaneDef.MaxHardpointsPerWing);
         Press(shell, "AR_D_POINT0");
+        Press(shell, "AR_D_POINT0:" + CustomPlaneDef.MaxArmourUnits.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Null(shell.Dialog);
+        Assert.Equal((nose, presses + 1, cash), (state.Planes[0].Build.ArmourNose, state.Planes[0].Build.ArmourTail, state.Ledger.Cash));
+        Assert.Equal("AR_D_POINT0", shell.Hangar!.OpenHangarDropdown);
+        Assert.Contains("The plane would be overweight", Lines(shell));
+
+        // With the cash spent, a light press is refused for the cash. The standing row closes the
+        // list and clears the reason.
+        state.Ledger.TrySpend(state.Day, LedgerCategory.Upkeep, state.Ledger.Cash, "spent");
         Press(shell, "AR_D_POINT0:" + (nose + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
         Assert.Equal(nose, state.Planes[0].Build.ArmourNose);
-        Press(shell, OriginalShell.DialogOkKey);
+        Assert.Contains("Not enough cash", Lines(shell));
+        Assert.DoesNotContain("The plane would be overweight", Lines(shell));
+        Press(shell, "AR_D_POINT0:" + nose.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Null(shell.Hangar.OpenHangarDropdown);
+        Assert.DoesNotContain("Not enough cash", Lines(shell));
 
         Press(shell, "PX_B_PAINT");
         Press(shell, OriginalHangarScreen.PatternDropKey);
@@ -693,7 +968,7 @@ public class OriginalCareerTests
         Assert.Contains(Lines(shell), l => l == "THE ZEPPELIN");
         Assert.Contains(Lines(shell), l => l == "Kapuai Islands, Hawaii: no shipyard");
         var modules = ModuleRows(shell);
-        Assert.Equal(6, modules.Count);
+        Assert.Equal(9, modules.Count);
         Assert.All(modules, r => Assert.False(r.Enabled));
         Assert.Equal("1\tHangar deck, 5 days: No shipyard at this port\t$8,000", modules[0].Label);
         Assert.DoesNotContain(shell.Rows, r => r.Key == OriginalCareerScreen.CellsYardKey);
@@ -705,6 +980,9 @@ public class OriginalCareerTests
         state.Ledger.Earn(state.Day, LedgerCategory.Sale, 10_000);
         Assert.All(ModuleRows(shell), r => Assert.True(r.Enabled));
         Assert.Equal("1\tEngines, 5 days: UPGRADE\t$8,000", ModuleRows(shell)[5].Label);
+        Assert.Equal(
+            new[] { "1\tRadio room, 5 days: UPGRADE\t$8,000", "1\tCargo hold, 5 days: UPGRADE\t$8,000", "1\tBrig, 5 days: UPGRADE\t$8,000" },
+            ModuleRows(shell).Skip(6).Select(r => r.Label));
 
         int cash = state.Ledger.Cash;
         Press(shell, OriginalCareerScreen.ModuleRowPrefix + ((int)ZeppelinModule.Engines).ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -774,6 +1052,13 @@ public class OriginalCareerTests
         Assert.NotNull(state.BuyAirframe(state.Shelf.Airframes.First().Key, "Spare"));
         Assert.True(state.HangarFull);
         Assert.All(TradeRows(shell).Where(r => r.Label.Contains(" airframe\t", StringComparison.Ordinal)), r => Assert.False(r.Enabled));
+
+        // The page names why on one red line, each reason once; spent out, every buy is refused for
+        // the cash too.
+        Assert.Single(shell.Compose().Lines, l => l.Text == "The hangar deck is full" && l.Ink == CSVM.UI.Boards.BoardInk.Alarm);
+        state.Ledger.TrySpend(state.Day, LedgerCategory.Upkeep, state.Ledger.Cash, "spent");
+        Assert.All(TradeRows(shell), r => Assert.False(r.Enabled));
+        Assert.Contains("The hangar deck is full. Not enough cash", Lines(shell));
         Press(shell, OriginalCareerScreen.PageBackKey);
         while (!state.QuartersFull)
         {
@@ -782,6 +1067,7 @@ public class OriginalCareerTests
 
         Press(shell, OriginalCareerScreen.CrewKey);
         Assert.All(shell.Rows.Where(r => r.Key.StartsWith(OriginalCareerScreen.HireRowPrefix, StringComparison.Ordinal)), r => Assert.False(r.Enabled));
+        Assert.Contains("The crew quarters are full", Lines(shell));
     }
 
     [Fact]
@@ -862,7 +1148,8 @@ public class OriginalCareerTests
         OriginalCareerScreen.FillSeats(state);
         state.Planes[3].DamagedParts = PlaneParts.Engine;
         Press(shell, OriginalCareerScreen.ContractsKey);
-        Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
+        Press(shell, WingedOffer(career));
+        Press(shell, OriginalCareerScreen.AcceptKey);
         Press(shell, OriginalCareerScreen.FlyKey);
         Press(shell, nameof(UI.Boards.BoardButton.GoToFlightCheck));
         var sortie = shell.Career!.Sortie!;
@@ -1264,7 +1551,8 @@ public class OriginalCareerTests
     {
         var store = new CareerStore(Path.Combine(TestData.TempDir(), "Careers"));
         career = new CareerFeature(() => store, newSeed: () => 7,
-            nations: nations ? () => CareerNations.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_nations.json")) : null);
+            nations: nations ? () => CareerNations.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_nations.json")) : null,
+            weather: () => Weather);
         var setup = new PlayerSetupFeature();
         setup.SetRoster(OriginalPresentation.Roster(Array.Empty<CustomPlaneDef>()));
         setup.Join(new ScriptedMenuSeat());
@@ -1273,6 +1561,19 @@ public class OriginalCareerTests
     }
 
     private static OriginalRow Row(OriginalShell shell, string key) => shell.Rows.Single(r => r.Key == key);
+
+    private static string Offer(int index) => OriginalCareerScreen.OfferRowPrefix + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private static System.Collections.Generic.List<OriginalRow> Terms(OriginalShell shell, string prefix) =>
+        shell.Rows.Where(r => r.Key.StartsWith(prefix, StringComparison.Ordinal)).ToList();
+
+    // An offer row's job and threat, the start of its label.
+    private static string Head(Contract offer, int threat) =>
+        (CareerBriefing.Title(offer.Job).ToUpperInvariant() + " ") + new string('*', threat) + "  ";
+
+    // The board row of the first offer that seats wingmen: a duel flies the captain alone.
+    private static string WingedOffer(CareerFeature career) => OriginalCareerScreen.OfferRowPrefix
+        + career.Current!.Board.Offers.ToList().FindIndex(o => o.Job != JobType.Duel).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private static string PortIndex(string id) =>
         CareerPorts.All.ToList().FindIndex(p => p.Id == id).ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -1310,8 +1611,18 @@ public class OriginalCareerTests
     private static string Raise(int member, PilotSkill skill) =>
         OriginalCareerScreen.RaiseRowPrefix + ((member * 4) + (int)skill).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    private static void Press(OriginalShell shell, string key) => PressFor(shell, key);
+    // The overlay lines of the tags over the page, the cash tag's left out.
+    private static System.Collections.Generic.List<CSVM.UI.Boards.BoardLine> TagLines(OriginalShell shell) =>
+        shell.Compose().Overlays.SelectMany(o => o.Lines).Where(l => !l.Text.Contains("Cash", StringComparison.Ordinal)).ToList();
 
+    // A pointer moved onto the row with no press, which focuses it.
+    private static void Hover(OriginalShell shell, string key)
+    {
+        var row = Row(shell, key);
+        shell.Step(new MenuCommands { Pointer = new MenuPointer(row.X + 2f, row.Y + (row.Height / 2f), false, false) });
+    }
+
+    private static void Press(OriginalShell shell, string key) => PressFor(shell, key);
     // A pointer press and release on the row, answering the exit either frame raised.
     private static MenuExit? PressFor(OriginalShell shell, string key)
     {

@@ -58,7 +58,7 @@ public static class CareerSimulation
                 .Where(c => c.Threat <= fit.Count + 1)
                 .OrderByDescending(c => c.Fee)
                 .FirstOrDefault();
-            // A hurt captain grounds the gang; the days pass one at a time, the yard working.
+            // A hurt captain grounds the gang; the days pass one at a time, the queue working.
             if (fit.Count == 0 || pick == null || !state.Captain.IsFit)
             {
                 state.AdvanceDays(1);

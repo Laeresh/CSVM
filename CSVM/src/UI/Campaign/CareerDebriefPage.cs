@@ -63,6 +63,9 @@ public sealed class CareerDebriefPage : CareerPage
         _rocketName = rocketName ?? throw new ArgumentNullException(nameof(rocketName));
     }
 
+    /// <summary>The names a captive's seed picks from; with none each is a prisoner.</summary>
+    public AceNames Names { get; init; } = AceNames.None;
+
     public override CampaignScreen Screen => CampaignScreen.Scrapbook;
 
     public override int RowCount => 1;
@@ -79,7 +82,7 @@ public sealed class CareerDebriefPage : CareerPage
         {
             var result = _ending.Result;
             var objectives = Objectives().ToList();
-            var planeLines = result.Planes.SelectMany(PlaneLines).ToList();
+            var planeLines = result.Planes.SelectMany(PlaneLines).Concat(CaptureLines()).ToList();
 
             // The left page in the block's hand, or in the tighter one when that runs the plane lines
             // past the page's foot.
@@ -92,7 +95,7 @@ public sealed class CareerDebriefPage : CareerPage
             float top = PlanesTop(objectives, font, pitch);
             var lines = new List<BoardLine>
             {
-                CampaignScrapbookPage.TitleLine(string.Create(CultureInfo.InvariantCulture, $"{_state.Name} - {_contract.Job}"), Layout),
+                CampaignScrapbookPage.TitleLine(string.Create(CultureInfo.InvariantCulture, $"{_state.Name} - {CareerBriefing.Title(_contract.Job)}"), Layout),
                 new(string.Join("\n", objectives), LeftX, LeftTop, LeftWidth, font, BoardInk.Row, Italic: true, Leading: pitch),
             };
             for (int i = 0; i < planeLines.Count; i++)
@@ -107,11 +110,17 @@ public sealed class CareerDebriefPage : CareerPage
             var rockets = result.Planes.SelectMany(p => p.RocketsFired).Where(r => r.Value > 0)
                 .GroupBy(r => r.Key, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal)
                 .Select(g => (_rocketName(g.Key) + " fired", Count(g.Sum(r => r.Value))));
+            // A base defence pays no fee; what the raiders took and the cells' state stand under it.
+            var defence = _contract.Job != JobType.Defence ? Array.Empty<(string, string)>() : new[]
+            {
+                ("Plundered", Money(_outcome.Plunder)),
+                ("Gas cells", _outcome.CellsWrecked ? "wrecked" : "sound"),
+            };
             var money = new (string Title, string Value)[]
             {
                 ("Contract fee", Money(_outcome.Fee)),
                 ("Secondary bonus", Money(_outcome.Bonus)),
-            }.Concat(rounds).Concat(rockets);
+            }.Concat(defence).Concat(rounds).Concat(rockets);
             // ponytail: a gang of four firing many kinds runs these lines into the card at y 283; page them if it shows.
             float y = LinesTop;
             foreach (var (title, value) in money)
@@ -137,6 +146,10 @@ public sealed class CareerDebriefPage : CareerPage
 
     private static string Count(int n) => n.ToString(CultureInfo.InvariantCulture);
 
+    // A goods kind in words: MachineParts reads "Machine parts".
+    private static string GoodsWords(GoodsKind kind) =>
+        string.Concat(kind.ToString().Select((c, i) => i > 0 && char.IsUpper(c) ? " " + char.ToLowerInvariant(c) : c.ToString()));
+
     // The y under the objectives in a font and pitch, each objective counted at the rows it wraps to.
     private static float PlanesTop(IReadOnlyList<string> objectives, float font, float pitch)
     {
@@ -161,12 +174,18 @@ public sealed class CareerDebriefPage : CareerPage
     // objectives ride the ending, so an unmet secondary is counted by the result alone.
     private IEnumerable<string> Objectives()
     {
-        yield return string.Create(CultureInfo.InvariantCulture, $"{_contract.Job} contract, threat {_contract.Threat} of 5.");
-        var primary = new MissionObjective(_contract.Job == JobType.Strike ? ObjectiveKind.DestroyTargets : ObjectiveKind.DestroyWave, true);
-        yield return (_ending.PrimaryMet ? "Primary met: " : "Primary not met: ") + CareerBriefing.Objective(primary) + ".";
+        yield return string.Create(CultureInfo.InvariantCulture, $"{CareerBriefing.Title(_contract.Job)} contract, threat {_contract.Threat} of 5.");
+        yield return (_ending.PrimaryMet ? "Primary met: " : "Primary not met: ") + CareerBriefing.Objective(CareerBriefing.Primary(_contract.Job)) + ".";
         foreach (var met in _ending.Met.Where(o => !o.Primary))
         {
             yield return "Secondary met: " + CareerBriefing.Objective(met) + ".";
+        }
+
+        // Every bonus, met or not; a hidden one is named here for the first time.
+        foreach (var b in _outcome.Bonuses)
+        {
+            yield return (b.Met ? "Bonus met: " : "Bonus missed: ") + CareerBriefing.Bonus(b.Objective)
+                + (b.Met ? ", " + Money(b.Objective.Pay) : "") + (b.Revealed ? "." : " (hidden).");
         }
 
         if (_ending.CaptainDown)
@@ -185,6 +204,58 @@ public sealed class CareerDebriefPage : CareerPage
         }
     }
 
+    // The capture under the plane lines: crates stowed and sold at once, each plane found, each
+    // zeppelin waiting, then the captives. A prize left waiting names the page that settles it.
+    private IEnumerable<string> CaptureLines()
+    {
+        if (_outcome.Prizes is { } prizes)
+        {
+            foreach (var (kind, n) in prizes.Stowed)
+            {
+                yield return string.Create(CultureInfo.InvariantCulture, $"Stowed in the hold: {n} x {GoodsWords(kind)}");
+            }
+
+            foreach (var (kind, n) in prizes.SoldAtOnce)
+            {
+                yield return string.Create(CultureInfo.InvariantCulture, $"Hold full, sold: {n} x {GoodsWords(kind)}");
+            }
+
+            if (prizes.SoldAtOnceCash > 0)
+            {
+                yield return "    at once for " + Money(prizes.SoldAtOnceCash);
+            }
+
+            foreach (var plane in prizes.Found)
+            {
+                bool waits = _state.FoundPlanes.Contains(plane);
+                yield return "Found " + plane.Build.Name + (waits ? ", the deck full" : ", now on the deck");
+                if (waits)
+                {
+                    yield return "    sell or keep it at PORT, SELL";
+                }
+            }
+        }
+
+        foreach (var zeppelin in _ending.Result.Prizes.Where(p => p.Kind == PrizeKind.Zeppelin))
+        {
+            yield return "Captured zeppelin " + zeppelin.Node;
+            yield return "    sell or ransom it at PORT, SELL";
+        }
+
+        if (_outcome.Captives is { } captives)
+        {
+            foreach (var captive in captives.Held)
+            {
+                yield return "Brig: " + captive.Name(Names) + (captive.Rank == CaptiveRank.Pilot ? ", pilot" : ", crew");
+            }
+
+            if (captives.Released.Count > 0)
+            {
+                yield return string.Create(CultureInfo.InvariantCulture, $"{captives.Released.Count} released, the brig full");
+            }
+        }
+    }
+
     // A plane's kills and armour, the parts hit on a line of their own, then its repair quote. Each
     // line stays short of the page's width: a wrapped line would draw over the next.
     private IEnumerable<string> PlaneLines(PlaneReport report)
@@ -198,9 +269,9 @@ public sealed class CareerDebriefPage : CareerPage
 
         // A wreck has every part damaged, so its fate stands in for the list.
         string fate = report.Crashed ? "a wreck, " : string.Empty;
-        var quote = plane.QuoteRepair(_state.Tunes);
-        yield return quote.IsNothing ? "    nothing to repair"
-            : string.Create(CultureInfo.InvariantCulture, $"    {fate}repair {Money(quote.Cost)}, {quote.Days} day(s)");
+        var (cost, hours) = _state.ShopQuote(report.Plane);
+        yield return !plane.NeedsRepair ? "    nothing to repair"
+            : string.Create(CultureInfo.InvariantCulture, $"    {fate}repair {Money(cost)}, {hours} h");
         foreach (var injury in _outcome.Injuries.Where(i => i.Member.Id == report.Pilot))
         {
             yield return "    " + InjuryLine(injury);

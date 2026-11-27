@@ -105,6 +105,18 @@ public sealed class CareerStore
                 w.WriteEndObject();
             }
 
+            // Optional, written only while the cargo hold has a crate: the count by goods name.
+            if (state.Crates.Count > 0)
+            {
+                w.WriteStartObject("cargo");
+                foreach (var (kind, n) in state.Crates.OrderBy(c => c.Key))
+                {
+                    w.WriteNumber(kind.ToString(), n);
+                }
+
+                w.WriteEndObject();
+            }
+
             w.WriteEndObject();
             WriteZeppelin(w, state.Zeppelin);
             w.WriteString("port", state.Moored.Id);
@@ -138,6 +150,48 @@ public sealed class CareerStore
             if (state.Salvage.Count > 0)
             {
                 WriteSalvage(w, state);
+            }
+
+            // Optional, written only while a prize waits for the captain's call, so a quit keeps it.
+            if (state.FoundPlanes.Count > 0)
+            {
+                w.WriteStartArray("foundPlanes");
+                foreach (var plane in state.FoundPlanes)
+                {
+                    WritePlane(w, plane);
+                }
+
+                w.WriteEndArray();
+            }
+
+            if (state.ZeppelinPrizes.Count > 0)
+            {
+                w.WriteStartArray("zeppelinPrizes");
+                foreach (var prize in state.ZeppelinPrizes)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("node", prize.Node);
+                    w.WriteNumber("price", prize.Price);
+                    w.WriteEndObject();
+                }
+
+                w.WriteEndArray();
+            }
+
+            // Optional, written only while the brig holds someone.
+            if (state.Captives.Count > 0)
+            {
+                w.WriteStartArray("brig");
+                foreach (var captive in state.Captives)
+                {
+                    w.WriteStartObject();
+                    w.WriteNumber("seed", captive.Seed);
+                    w.WriteString("rank", captive.Rank.ToString());
+                    w.WriteNumber("ransom", captive.Ransom);
+                    w.WriteEndObject();
+                }
+
+                w.WriteEndArray();
             }
 
             w.WriteEndObject();
@@ -203,6 +257,14 @@ public sealed class CareerStore
                     j.GetProperty("worked").GetInt32(),
                     j.TryGetProperty("refit", out var refit) ? refit.GetInt32() : 0,
                     !j.TryGetProperty("repair", out var repair) || repair.GetBoolean())).ToList());
+            }
+
+            // A plane's yard days, which a save from before the one queue may hold, join it as refit hours.
+            var yardDays = root.GetProperty("planes").EnumerateArray()
+                .Select(p => p.TryGetProperty("yardDays", out var yard) ? Math.Max(0, yard.GetInt32()) : 0).ToList();
+            for (int i = 0; i < yardDays.Count; i++)
+            {
+                state.RestoreYardDays(i, yardDays[i]);
             }
 
             var hold = root.GetProperty("hold");
@@ -272,6 +334,31 @@ public sealed class CareerStore
             if (root.TryGetProperty("salvage", out var salvage))
             {
                 state.RestoreSalvage(salvage.GetProperty("items").EnumerateArray().Select(ReadSalvageItem).ToList(), salvage.GetProperty("picks").GetInt32());
+            }
+
+            // The crates, found planes and captured zeppelins are optional: a file without them has none.
+            var found = root.TryGetProperty("foundPlanes", out var f) ? f.EnumerateArray().Select(ReadPlane).ToList() : new();
+            if (found.Any(p => p == null))
+            {
+                return null;
+            }
+
+            state.RestorePrizes(
+                hold.TryGetProperty("cargo", out var cargo)
+                    ? cargo.EnumerateObject().Select(c => KeyValuePair.Create(Enum.Parse<GoodsKind>(c.Name), c.Value.GetInt32())).ToList()
+                    : new(),
+                found!,
+                root.TryGetProperty("zeppelinPrizes", out var z)
+                    ? z.EnumerateArray().Select(p => new ZeppelinPrize(p.GetProperty("node").GetString() ?? string.Empty, p.GetProperty("price").GetInt32())).ToList()
+                    : new());
+
+            // The brig is optional: a file without it holds no captive.
+            if (root.TryGetProperty("brig", out var brig))
+            {
+                state.RestoreCaptives(brig.EnumerateArray().Select(c => new Captive(
+                    c.GetProperty("seed").GetUInt64(),
+                    Enum.Parse<CaptiveRank>(c.GetProperty("rank").GetString() ?? string.Empty),
+                    c.GetProperty("ransom").GetInt32())).ToList());
             }
 
             return state;
@@ -375,15 +462,10 @@ public sealed class CareerStore
         w.WriteNumber("sorties", plane.Sorties);
         w.WriteNumber("kills", plane.Kills);
 
-        // Optional, written only when set: a plane without them wears its build's paint and is out of the yard.
+        // Optional, written only when set: a plane without them wears its build's paint.
         if (plane.ShippedSkins)
         {
             w.WriteBoolean("shippedSkins", true);
-        }
-
-        if (plane.YardDays > 0)
-        {
-            w.WriteNumber("yardDays", plane.YardDays);
         }
 
         if (plane.Rockets.Any(r => r != null))
@@ -419,7 +501,6 @@ public sealed class CareerStore
             Sorties = p.GetProperty("sorties").GetInt32(),
             Kills = p.GetProperty("kills").GetInt32(),
             ShippedSkins = p.TryGetProperty("shippedSkins", out var skins) && skins.GetBoolean(),
-            YardDays = p.TryGetProperty("yardDays", out var yard) ? Math.Max(0, yard.GetInt32()) : 0,
         };
         var damage = p.GetProperty("zoneDamage").EnumerateArray().Select(d => d.GetInt32()).ToArray();
         foreach (var zone in Enum.GetValues<ArmourZone>())
@@ -795,10 +876,20 @@ public sealed class CareerStore
         w.WriteNumber("expiresOn", c.ExpiresOn);
         w.WriteNumber("seed", c.Seed);
         w.WriteString("chapter", c.Chapter);
+        if (c.Terms != Negotiation.None)
+        {
+            w.WriteStartObject("terms");
+            w.WriteNumber("fee", c.Terms.Fee);
+            w.WriteNumber("salvage", c.Terms.Salvage);
+            w.WriteNumber("expenses", c.Terms.Expenses);
+            w.WriteEndObject();
+        }
+
         w.WriteEndObject();
     }
 
-    // The chapter is optional: a version 2 contract flies Hawaii's world, the only one it had.
+    // The chapter is optional: a version 2 contract flies Hawaii's world, the only one it had. The
+    // terms are optional too: a contract without them was accepted on none.
     private static Contract ReadContract(JsonElement c) => new(
         c.GetProperty("id").GetInt32(),
         Enum.Parse<JobType>(c.GetProperty("job").GetString() ?? string.Empty),
@@ -808,5 +899,8 @@ public sealed class CareerStore
         c.GetProperty("offeredOn").GetInt32(),
         c.GetProperty("expiresOn").GetInt32(),
         c.GetProperty("seed").GetUInt64(),
-        c.TryGetProperty("chapter", out var chapter) ? chapter.GetString() ?? CareerPorts.StartWorld : CareerPorts.StartWorld);
+        c.TryGetProperty("chapter", out var chapter) ? chapter.GetString() ?? CareerPorts.StartWorld : CareerPorts.StartWorld,
+        c.TryGetProperty("terms", out var t)
+            ? new Negotiation(t.GetProperty("fee").GetInt32(), t.GetProperty("salvage").GetInt32(), t.GetProperty("expenses").GetInt32())
+            : Negotiation.None);
 }

@@ -170,14 +170,14 @@ public sealed class FlightRoster
         }
     }
 
-    /// <summary>Puts one player into a different airframe without ending the mission: the rig's
-    /// aircraft is rebuilt from <paramref name="planeNode"/>'s own record, at the pose it was flying,
-    /// in <paramref name="scheme"/> (<paramref name="shippedSkins"/> says a null one is that rig's
-    /// own reading, not the ordinary player paint) and on <paramref name="build"/> in place of the
-    /// stock fit. ⚠ Rounds already airborne ride the shared pool under this pilot's unchanged
-    /// shooter id. Decode: cutscenes.md.</summary>
+    /// <summary>Puts one player into a different airframe without ending the mission. The rig's
+    /// aircraft is rebuilt from <paramref name="planeNode"/>'s own record at the pose it was flying,
+    /// in <paramref name="scheme"/>, which <paramref name="shippedSkins"/> keeps when null. The stock
+    /// fit gives way to <paramref name="build"/>, with <paramref name="fit"/>'s loads over it.
+    /// ⚠ Rounds already airborne ride the shared pool under this pilot's unchanged shooter id.
+    /// Decode: cutscenes.md.</summary>
     public FlightController SwapPlayerAirframe(PlayerRig rig, string planeNode, PaintScheme? scheme = null,
-        bool shippedSkins = false, CustomPlaneDef? build = null)
+        bool shippedSkins = false, CustomPlaneDef? build = null, LoadoutChoice? fit = null)
     {
         ArgumentNullException.ThrowIfNull(rig);
         if (_players == null)
@@ -204,7 +204,7 @@ public sealed class FlightRoster
         try
         {
             _players.Assemble(rig.Index, rig, _ => { },
-                new AirframeSwapRequest(planeNode, start, scheme, shippedSkins, build));
+                new AirframeSwapRequest(planeNode, start, scheme, shippedSkins, build, fit));
         }
         finally
         {

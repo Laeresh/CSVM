@@ -77,7 +77,8 @@ While Y is held, the captain's HUD shows a d-pad glyph in the lower left, right 
 column: ATTACK up, COVER down, ROCKETS left, ENGAGE right, as the pad binds them. An order's label
 flashes for a second when given, then glows while it stands. Attack my target, Cover me and Engage
 at will replace one another, and COVER glows from the start; ROCKETS glows beside them for the rest
-of the sortie once given. A keyboard order shows the glyph for two seconds. Holding Y shows which
+of the sortie once given. While a direction is held with Y, its arm lights brighter than the
+standing order's glow. A keyboard order shows the glyph for two seconds. Holding Y shows which
 order stands. The orders post no HUD message.
 
 | Order | AI wingmen |
@@ -108,9 +109,19 @@ recovery](#the-zeppelin)) and a spare plane aboard: a fit plane in the hangar th
 flying. The pilot launches from the trapeze in that plane, and its damage and spent stock count
 like any other plane's. AI wingmen never relaunch.
 
-A captain with no relaunch left (already used, no zeppelin on the map, or no spare plane) ends the
-sortie when shot down: the surviving wingmen withdraw, the contract pays only for objectives
-already met, and the captain rolls for injury like any pilot.
+The captain's relaunch is offered on the HUD over the crash camera for 10 seconds. The respawn
+button opens a short list of the spare planes; up and down (the arrow keys, the stick, or the pad's
+d-pad) choose one, and the respawn button or Fire Guns launches it from the Pandora, the hangar doors
+and CM01's ride and drop playing as at the start. A respawn button held through the crash opens nothing until
+it is let go. The relaunched plane flies slug in its guns and the rockets it keeps on each pylon,
+where the hold still covers a full rack after the planes that took off. The injury roll is made at
+the down: a badly hurt captain is offered no relaunch, and the injury applies after the sortie,
+the worse roll standing for a captain shot down in both planes.
+
+A captain with no relaunch left (already used, no zeppelin on the map, no spare plane, or badly
+hurt), or one who lets the offer run out, ends the sortie when shot down: the surviving wingmen
+withdraw, taking no more damage and rolling no injury, the contract pays only for objectives
+already met, and the captain's injury roll applies.
 
 ### The end of a sortie
 
@@ -160,8 +171,7 @@ day's wait, a skip to the next event, a sortie or travel. Repairs, refits and re
 those days, so a grounded plane is mended while the others fly.
 
 **Skip to the next event.** The bridge's skip row passes the days, one at a time through the
-normal day, to the first of: a plane leaving the mechanic's queue, the yard handing a plane back,
-the hurt captain fit again, or payday (which also restocks every port's shelf, market and recruits). Its label
+normal day, to the first of: a plane leaving the work queue, the hurt captain fit again, or payday (which also restocks every port's shelf, market and recruits). Its label
 names the event and the days, for example "SKIP TO PAYDAY (3 DAYS)".
 
 ## The strategic map
@@ -286,11 +296,11 @@ The zeppelin is the gang's base, its hangar and its last line of defence. It is 
 | Machine shop | Repair speed and the part quality the crew can fit | basic / skilled / master |
 | Crew quarters | Number of crew aboard, and morale while aboard | 6 / 10 / 16 |
 | Gun deck | Number and calibre of the zeppelin's cannons and turrets | from the decoded broadside |
-| Gas cells | Hull health and how many cells must die before it falls | more cells, armoured cells |
+| Gas cells | Each gas bag's hp in a base defence | x1 / x1.75 (survives one torpedo) / x1.75 and self-sealing |
 | Engines | Travel speed and fuel cost | |
-| Radio room | Contract board size, intel on mission threat and rival movements | |
-| Cargo hold | How much salvage and plunder can be carried before selling | |
-| Brig | Holds captured pilots for ransom (see [Salvage and prizes](#salvage-and-prizes)) | |
+| Radio room | A contract's negotiation points, and with a radio operator aboard the most hidden items (ambush, bonus objectives) the board reveals | 2 / 3 / 4 points; reveals none / one / all |
+| Cargo hold | How many crates of cargo can be carried before selling | 4 / 8 / 14 crates |
+| Brig | Holds captured pilots for ransom (see [Salvage and prizes](#salvage-and-prizes)) | 2 / 4 / 8 captives |
 
 **The zeppelin can be attacked.** A base-defence sortie happens when a rival gang or a law fleet
 catches the gang at a port with high heat, or as a road event. The player defends their own hull
@@ -299,9 +309,22 @@ uses the zeppelin systems CSVM already flies (`ZeppelinBroadside`, `ZeppelinDama
 `ZeppelinMotion`), with the player's hull on team id `1`. Gas cells lost in the fight must be
 repaired before the zeppelin can travel at full speed.
 
+As built in phase 3, the only trigger is a travel ambush. The bridge's skip row reads FIGHT THE
+RAIDERS and opens the flight check for the defence, a contract of no fee at the destination's
+threat floor. The gang's Pandora holds at the mooring with its broadside engaged on the raiders
+alone, and the flight launches from it. Two raider waves, bought as a contract's opposition and
+carrying torpedoes, come in from opposite sides, the second once half the first is down. Every
+raider down wins: salvage from the attackers, no pay, no ferry fee. The hull falling, or the
+captain down with no relaunch, loses: the raiders plunder a quarter of the cash and the gas cells
+are wrecked. A win that cost a gas bag wrecks the cells too. ABANDON on the defence concedes it.
+
 **Launch and recovery.** The zeppelin is on the sortie's map **only for jobs near its mooring**.
 Then the flight launches from the trapeze, can relaunch from it (see [Shot down: the
-relaunch](#shot-down-the-relaunch)) and recovers onto the hook. A job far from the mooring starts
+relaunch](#shot-down-the-relaunch)) and recovers onto the hook. The launch plays as a mission's
+opening film does, letterboxed on its own camera with the plane hanging by its hook, and any key
+skips it, dropping the plane at once; nothing fires until the drop. Once the objectives are met the
+way home marks the hookup cone's mouth, and the auto-land key docks from inside its sphere. A
+pause-menu Restart, even during a crash, puts the sortie back as it was launched. A job far from the mooring starts
 in the air at the area's edge, with no zeppelin and so no relaunch; moving the zeppelin closer
 first costs travel days. Landing a damaged plane on the hook is a small skill test
 that saves the cost of a ferry flight.
@@ -359,7 +382,7 @@ while anyone is out. A surgeon shortens each recovery by skill when the injury i
 | Gunner | Crews the zeppelin's gun deck in a base-defence sortie, skill decides accuracy |
 | Navigator | Travel days, and the chance of avoiding a road ambush |
 | Quartermaster | Market prices, both buying and selling |
-| Radio operator | Contract intel: threat rating accuracy, warning before an ambush |
+| Radio operator | Reveals a contract's hidden ambush and bonus objectives, up to the radio room's level |
 | Surgeon | Recovery time for wounded pilots |
 
 ### Wages, shares and the Articles
@@ -416,28 +439,30 @@ part taken off goes back to the hold, damaged or whole as it was. A turret slot 
 no charge, the mount coming with the airframe. Each armour press and hardpoint added is charged to
 the ledger at the catalogue price, and one taken off refunds nothing; armour never comes off below a
 zone's damaged units. A pick the cash cannot cover, or one that would leave the plane over its
-weight capacity, is refused and changes nothing. Every pick saves at once. READY TO PURCHASE returns
+weight capacity, is refused and changes nothing: its list stays open and the hangar names the reason
+in red. Every pick saves at once. READY TO PURCHASE returns
 to the hangar page keeping the visit's picks; CANCEL PURCHASE and Back return to it with the career
 put back as it stood when the refit opened, cash, hold and every plane's paint included.
 
 **A refit takes time.** READY TO PURCHASE keeps the visit's parts fitted and its money spent, and
 the work to fit them grounds the plane until done. Each change has fixed work hours ("Economy
 tunes", Refit): a swap takes one and a half times a fit into an empty slot, a part taken off half,
-and paint nothing. With a fit mechanic aboard the hours join the plane's place in the mechanic's
-queue, after any repair queued there; without one the yard keeps the plane for whole days at its
-own pace. CANCEL PURCHASE and Back undo the hours with the rest of the visit.
+and paint nothing. The hours join the plane's place in the work queue, after any repair queued
+there. CANCEL PURCHASE and Back undo the hours with the rest of the visit.
 
-**Repairs go to the port yard or to the mechanic.** The yard repairs a whole plane at the quoted
-price, with or without a mechanic aboard; the calendar does not move, and the yard keeps the plane
-grounded for the quoted days. A fit mechanic also works a
-queue the player orders on the hangar page (queue, move up, drop). A repair splits into fixes (the
-engine, each damaged armour zone, each damaged gun), each costing work hours; the mechanics' hours
-each day go down the queue in order, so several small fixes finish in one day, and each fix is
-charged when done at less than the yard's price. A queued plane cannot fly until its last fix is
-done or it leaves the queue. A plane queued for a refit alone keeps its damage until a repair is
-queued too; dropping the repair keeps the refit queued. The yard and a sale take a plane out of the
-queue, and the last mechanic's leaving empties it, the fixes done staying done and a refit's hours
-going to the yard. A plane whose last pilot is Careful repairs for less either way.
+**Repairs and refits share one work queue.** Every repair and refit is a work order in the queue
+the player orders on the hangar page (queue a plane or, with QUEUE ALL, every worn one; move a plane
+up or to the front; drop it), worked in that order. A worn plane the cash cannot repair, while
+another can fly, names that beside its QUEUE. A repair splits
+into fixes (the engine, each damaged armour zone, each damaged gun), each costing work hours. Each
+day's hours go down the queue, so several small fixes finish in one day. With a fit mechanic aboard
+the hours are the mechanics', faster in port for its better facilities (one and a half times, twice
+at a shipyard port) and at their own pace on a trip; each fix is charged when done at less than the
+yard's price. Without one the port's crew works the queue at a fixed pace while moored, each fix
+charged when done at the yard's price, and nothing is done on a trip. A queued plane cannot fly
+until its last fix is done or it leaves the queue. A plane queued for a refit alone keeps its
+damage until a repair is queued too; dropping the repair keeps the refit queued. A sale takes a
+plane out of the queue. A plane whose last pilot is Careful repairs for less either way.
 
 **Markets have stock and availability.** The airframe table already carries an availability
 value per airframe, which sets how often a market offers it. A port's region and owner skew the
@@ -464,33 +489,51 @@ offer expires.
 
 | Job | Sortie | Built on |
 |---|---|---|
-| **Cargo raid** | Intercept a convoy of transports and escorts; force the transports down or destroy them, and collect the dropped crates | AI nets for the convoy route, pickups for the crates |
-| **Zeppelin assault** | Bring down an armed zeppelin: cannons first, then the gas cells | the decoded zeppelin systems |
+| **Cargo raid** | Raid a cargo zeppelin flying its record's route on the enemy team, with an escort on a ring about its start: C2's `cargozep2`, C3's `cargozep1`, C5's `cargozep1`, and `multiplayer1zep` on the other worlds (C4's cargo hulls are friendly). Kill its engines or its escort until it strikes its colours, then board it from the cone under it (see [Salvage and prizes](#salvage-and-prizes)): the boarding is the one primary and takes its crates (two plus one per contract skull, each of a goods kind drawn alone) and its crew as captives, never the hull. Bringing it down takes nothing and fails the raid. Pays the fee band; the hull costs 10,000 of the opposition budget | the zeppelin assault's template and B13's boarding |
+| **Zeppelin assault** | Bring down Instant Action's `multiplayer1zep`, which every world's `IA1` authors with three cannons a side, flying its record's route on the enemy team with an escort on a ring about its start; the reserve stands in for its hangar's launches. Its broadside, re-aimed at the player, opens once a gang plane is within its `cannon_fire_range` (3,000 m), and its guns wake with it. Every cannon down is a secondary; the hull down on its gas bags (torpedoes only) or the hull boarded once it strikes its colours (every engine dead, any gun, or its escort down; see [Salvage and prizes](#salvage-and-prizes)) is the primary and wins it. Pays the fee band times 1.4; the hull costs 10,000 of the opposition budget | `zeppelin_run`'s target, the decoded zeppelin systems |
 | **Prize capture** | Cripple a target zeppelin or transport and board it by ladder; the prize is towed home and sold or kept | the ladder switch |
-| **Escort** | Keep a transport, a train or a friendly zeppelin alive along its route | the escort formation law, AI nets |
+| **Escort** | Keep a client's zeppelin alive as it flies its record's route on the player's team, against the client defence's two raider waves on torpedoes. The hull is the client defence's (C3 `cargozep1`, C4 `cargozep2`, C5 `workersvoyagezep`, else `multiplayer1zep`, whose own broadside fires on the raiders). Won when the hull is still flying 4 minutes in, or once every raider of both waves is down; lost unpaid when it falls at half its gas bags down, rounded up, or the captain is down with no relaunch. Pays the fee band times 1.3. No train: C1's and C4's trains run on an authored track animation the career does not drive | the client defence's raid and hull rule, the hull flying its own net |
 | **Strike** | Destroy listed ground targets: depots, flak, bridges, a rail yard | mission targets and destructibles |
 | **Patrol** | Fly a route of waypoints and deal with whatever is there | AI nets, enemy generators |
-| **Bounty** | Find and kill a named ace with an escort | the target-ranking AI, a named-ace roster entry |
+| **Bounty** | Find and kill the contract's rolled ace, who leads an escort bought from the budget the ace leaves along a patrol route; the ace is the primary, the escort a secondary. Pays the fee band times 1.1 | the career's enemy spawn with the ace's skills, name, militia paint and the `Ace` flag |
 | **Smuggling run** | Fly a cargo plane through a valley or a city below the patrol altitude, against the clock | stunt danger zones as the route, a hidden detection volume |
 | **Recon** | Photograph listed sites by flying through their zones, then get home | stunt zones as camera checkpoints |
 | **Rescue** | Reach a downed pilot or a captive, hold the area while the pickup lands | pickups, landing approaches, wave generators |
-| **Base defence** | Defend a client's airfield or the gang's own zeppelin against waves | enemy generators in wave shape |
+| **Base defence** | Defend the gang's own zeppelin against two raider waves after an ambush on a trip (no fee) | the career's two waves, the second at half the first down; raiders on torpedoes |
+| **Client defence** | Defend a client's zeppelin, held at its record's position on the player's team, against two raider waves, the second once half the first is down, raiders on torpedoes. The client's hull is the world's friendly or cargo record (C3 `cargozep1`, C4 `cargozep2`, C5 `workersvoyagezep`), else Instant Action's `multiplayer1zep`, whose own broadside fires on the raiders. Won with every raider down, paying the fee band times 1.3; lost unpaid when the client's hull falls, at half its gas bags down rounded up (3 of 5, 5 of 9 on C5) whatever its record's own threshold, or the captain is down with no relaunch. The gang's cash and gas cells are untouched | phase 3's base defence with the client's hull in place of the gang's |
+| **Ground defence** | Defend a client's ground site against two raider waves on their stock fit (HE rockets and guns), the second once half the first is down. The site is a strike's cluster drawn within 800 m: two to five supply dumps on the player's team, with the flak a strike would buy at that threat (C1, C3 and C4 ship a gun) as the client's own, free to the raid. The gang's rounds never damage the site. The raiders rank their own targets with the site's buildings favoured and stay on them while the gang is in reach. Won with every raider down; lost unpaid when more than half its dumps fall (2 of 2, 2 of 3, 3 of 4, 3 of 5), or the captain is down with no relaunch. Offered where a strike is (C1, C2, C3, C4, C5), never with an ambush. Pays the fee band times 1.3 | the strike's cluster and placer on the player's team, the client defence's raid |
 | **Air race wager** | Bet money on a race through a course against rival pilots | stunt race bots and the course runner |
-| **Duel** | An honour challenge: one plane each, no wingmen, guns only | the Dogfight rules, a single bot |
+| **Duel** | An honour challenge: the captain alone against the contract's rolled ace, 2 km apart head-on, guns only (the wingmen stay aboard and the captain's rockets on their racks); no relaunch, and losing pays nothing. Pays the fee band times 1.2 | Instant Action's `dogfight_ace` as the precedent, the career's enemy spawn as the single bot |
 
 ### Negotiation
 
-Before accepting, the captain spends **negotiation points** across three terms. The gang's
-standing with the employer sets the number of points:
+Before accepting, the captain spends **negotiation points** across three terms. Every contract
+offers 2 points, and the Radio room adds 1 per level above 1; standing with the employer adds more
+in a later phase. The terms are fixed with the accepted contract, saved with it, and applied at the
+debrief:
 
-- **Fee**: more money up front.
-- **Salvage**: more picks from the wreck pool after the sortie.
-- **Expenses**: the employer pays part of the ammunition and repair bill.
+- **Fee**: each point adds a tenth of the base fee to the fee a met primary pays. The secondary
+  objectives' bonus stays a share of the base fee.
+- **Salvage**: each point adds one pick from the wreck pool to the picks the skulls give.
+- **Expenses**: each point has the employer pay a quarter, up to all, of the sortie's costs: the
+  rounds and rockets fired at their catalogue price, and the repair quote of the damage the sortie
+  did to the gang's planes. The credit is a ledger line of its own, paid whether or not the
+  primary was met.
 
-A fourth choice, **No questions**, trades points for a lower heat gain on underworld work.
+No term has a cap beyond the points. Every rate is a tune. A fourth choice, **No questions**, trades
+points for a lower heat gain on underworld work, in a later phase.
 
 A contract can also carry **bonus objectives** (no transport lost, finish under a time, capture
 instead of destroy, a specific weapon kill) that pay extra and are revealed by a good radio room.
+A duel's bonus is a gun hit rate above 70 % in place of the weapon kill. Each pays a fifth of the
+base fee and only on a met primary: finish under a time reads the sortie's clock at the win, a
+weapon kill needs the captain's own kill with guns or rockets, capture instead of destroy a
+boarded zeppelin on an assault, and no transport lost a client's or an escorted hull that loses no
+gas bag. An escort rolls no finish time, since its primary is one. A ground defence rolls neither no
+transport lost nor capture instead of destroy. A
+revealed bonus shows on the HUD as "BONUS: ..." from the start and again when met; a hidden one is
+still tracked and paid, and the debrief names every bonus, met or missed, marking the hidden ones.
+A contract flown in a rolled weather adds that weather's share to the fee it pays.
 
 ## Procedural mission generation
 
@@ -513,11 +556,16 @@ Action from an `InstantActionDef`. The generator works in five steps.
    until the budget is spent, picking from the employer's enemy's roster (a militia flies its own
    airframes and paint, see `MilitiaPaint`). Reinforcement waves come from the enemy generators
    with a delay and a trigger (an alarm raised, a time passed, the convoy's halfway point).
-4. **Roll the modifiers.** Weather (fog, rain, storm, through the existing weather system), time
-   of day, a hidden ambush, a third party arriving (a rival gang going for the same prize), a
+4. **Roll the modifiers.** Weather, a hidden ambush, a third party arriving (a rival gang going for the same prize), a
    double-cross (the employer's own planes turn on the gang at the end). Each modifier changes the
    fee and the threat rating shown on the board, unless it is hidden; the radio room's level
-   decides how many hidden modifiers the board reveals.
+   decides how many hidden modifiers the board reveals. The weather is one of the `weather.json`
+   files the world's own missions ship (`CSVM/data/career_weather.json`), and the sortie flies that
+   mission's fog, cloud band, wind and precipitation over the world's `IA1`. Time of day is not
+   rolled: a world keeps its own day or night (C1B and C5 are night). An ambush is one skull's worth
+   of planes on top of the budget, waiting above where the flight started; it comes in once half the
+   first wave is down ("AMBUSH!"), and the sortie is not over until it is down. A revealed one is
+   called on the radio at the start. A duel, an escort and a base, client or ground defence never carry one.
 5. **Write the objectives.** The template's objectives become entries the existing objective and
    HUD message systems already show: primary (must be done for payment), secondary (paid extra),
    and the hidden bonus objectives.
@@ -568,8 +616,8 @@ employer takes the rest. A picked item goes into the hold, or is sold at once at
 Phase 2 builds the pool from the kills alone: a won sortie's enemies the gang downed over land each
 yield their guns, engine and unfired rockets, each part possibly ruined, and a bare airframe in the
 enemy's paint if the pilot bailed; no armour and no cargo. Only rockets the market stocks are loot:
-a weapon only the AI carries, such as the incendiary `wep_04`, fits no pylon and is left in the wreck. Until negotiation, the contract's skulls
-set the picks. The salvage page follows the debrief, and a pool left unpicked at a quit waits there
+a weapon only the AI carries, such as the incendiary `wep_04`, fits no pylon and is left in the wreck. The contract's skulls
+set the picks, and its negotiated Salvage points add to them. The salvage page follows the debrief, and a pool left unpicked at a quit waits there
 when the gang is opened again.
 
 **Prizes** are the pirate's real fortune. A transport or a zeppelin whose crew surrenders (its
@@ -577,6 +625,30 @@ engines dead or its escort destroyed) can be boarded by ladder. A captured trans
 cargo to sell. A captured zeppelin can be sold for a fortune, ransomed back to its owner, or, late
 in a career, kept as a second hull. Captured pilots go into the brig and can be ransomed, recruited
 or released, each with a standing and heat consequence.
+
+Phase 4 carries the prizes in the career's state. A crate holds one of six goods (fuel, munitions,
+machine parts, liquor, medicine, valuables), each with a base price. The cargo hold stows crates
+up to its level's cap, the dearest first, and a crate that does not fit is sold at once at the
+debrief for half its base price. Crates sell at any port, and each port pays 1.3 of the base for one
+kind and 0.8 for another. A captured zeppelin is sold for $15,000 per contract skull or ransomed to
+its owner for 60 % of that. Each captured transport has a 5 % chance that its cargo is a fitted
+plane, a stock airframe in its stock fit at stock armour. It joins the hangar deck; with the deck
+full the captain sells it or sells one of the gang's planes to make room. A found plane or a
+zeppelin waiting for the captain's call is kept through a quit, and no contract is accepted until
+it is settled. A prize's captives go to the brig, its captain (a pilot) before its crew, up to the
+brig's level's cap; the rest are released at the debrief. Any port pays a captive's ransom, $500
+per contract skull for crew and $2,000 for a pilot, and a full brig never blocks a contract.
+
+Boarding needs no ladder: the original's ladder switch only lifts a passenger aboard the player's
+own plane. A prize whose engines are all dead, or whose escort is all shot down, strikes its
+colours: it stops on its route, its broadside and guns fall silent, the HUD says so, and the gang's
+rounds no longer hurt it. Flying level (banked or pitched under 45 degrees) through a cone that
+hangs under the hull, 120 m deep with a 60 m radius at its base, boards it. A boarded zeppelin yields
+its captain and two crew as captives and two crates of one goods kind. On a zeppelin assault the
+boarding wins the sortie; bringing the hull down still wins it but takes no prize, and a hull that
+struck but was never boarded by the sortie's end is paid as a kill with no prize. On a cargo raid
+the boarding is the only win: it takes the transport's crates and crew and rolls the fitted-plane
+find, but the hull is left behind; a transport brought down, or struck and never boarded, fails it.
 
 ## Standing, heat and the law
 
@@ -861,19 +933,22 @@ hundred weeks) and then at the controls.
 | Contract fee, five skulls | $10,000 to $16,000 |
 | Pilot wage | $150 to $900 a week by skill |
 | Crew wage | $100 to $400 a week by skill, the same band for each role |
-| Recruit pool | four candidates a week, each a pilot at even odds or else one of the five ground roles (mechanic, quartermaster, surgeon, gunner, navigator) at even odds, each skill 1 to 7, a pilot with each of Gunslinger, Careful and Hothead at 20 % (two at most); no signing fee, firing is free |
+| Recruit pool | four candidates a week, each a pilot at even odds or else one of the six ground roles (mechanic, quartermaster, surgeon, gunner, navigator, radio operator) at even odds, each skill 1 to 7, a pilot with each of Gunslinger, Careful and Hothead at 20 % (two at most); no signing fee, firing is free |
 | Experience | a pilot banks 10 per sortie flown (crashed or not) and 10 per kill; the captain and ground crew bank none |
 | Skill point | costs 20, 30, 40, 60, 80, 110, 150, 200, 260 experience to raise a skill from 0, 1, ... 8 by one, the player picking the skill; 9 is the cap |
 | Wingman stats | each original stat at its skill's rating; Talker 5; a Gunslinger's DeadEye and QuickDraw each +2, capped at 9 |
 | Injury | wounded, badly hurt, killed: 20, 5, 1 % after bailing out, 35, 20, 10 % riding the plane down; a plane that lost half its armour or more 30, 10, 2 % and 30, 30, 25 %; out 3 to 7 days wounded, 14 to 28 badly hurt; a badly hurt pilot loses a skill point at 30 %; a surgeon cuts 5 % of the days per skill point |
 | Zeppelin upkeep | $500 a week, plus $150 per module level |
 | Fuel | $200 per travel day, scaled by engine level |
-| Repair | at the yard $5 per armour unit restored, half the part price for a damaged part, 40 units a day and a day per part; a Careful last pilot pays 80 % |
-| Mechanic | 6 work hours a day at skill 0 to 15 at skill 9, the fit mechanics' hours summed; three armour units an hour, three hours a gun, eight an engine; in-house fixes at 75 % of the yard's price |
-| Refit | an engine or gun into an empty slot takes its repair hours (8, 3), one replacing another 1.5 times that rounded up (12, 5), one taken off half rounded up (4, 2); armour on at three units an hour, off at half that; 2 hours a hardpoint added or taken off; paint none. Without a mechanic the yard works 12 hours a day, in whole days |
+| Repair | at the yard's price $5 per armour unit restored, half the part price for a damaged part; three armour units a work hour, three hours a gun, eight an engine; a Careful last pilot pays 80 % |
+| Work queue | with a fit mechanic, 6 work hours a day at skill 0 to 15 at skill 9, the fit mechanics' hours summed, times the machine shop's factor, times 1.5 moored in port and 2 at a shipyard port; in-house fixes at 75 % of the yard's price. Without one the port's crew works 12 hours a day moored, at the yard's price, and none on a trip |
+| Refit | an engine or gun into an empty slot takes its repair hours (8, 3), one replacing another 1.5 times that rounded up (12, 5), one taken off half rounded up (4, 2); armour on at three units an hour, off at half that; 2 hours a hardpoint added or taken off; paint none |
+| Ferry fee | $50 a plane flown per skull of the contract's threat, on a near sortie that ends other than on the hook |
 | Quartermaster | the best fit one takes 2 % off every buy and adds 2.5 % to every sale per skill point |
 | Navigator | the best fit one cuts 5 % of a trip's days per skill point (rounded, at least one day) and 1 point off the ambush chance per skill point |
-| Gunner | the best fit one's skill aims the gun deck in a base defence; with none aboard it fires at skill 0 |
+| Gunner | the best fit one's skill aims the gun deck in a base defence: 10 degrees of scatter at skill 0, a tenth less per skill point; with none aboard it fires at skill 0 |
+| Base defence | the gun deck divides the broadside's re-fire delay by 1.0 / 1.35 / 1.7, the gas cells multiply each gas bag's hp by 1.0 / 1.75 / 1.75 (a 120 hp bag survives one torpedo from level 2), and at level 3 a damaged bag that has not burst seals at 10 hp a second after 5 s without a hit; raiders carry torpedoes on every pylon; a loss loses 25 % of the cash |
+| Radio operator | with none fit aboard the board reveals nothing; the best fit one at skill 5 or better reveals the radio room's none, one or all hidden items, one below 5 one fewer, never below none |
 | Ammunition | slug unlimited and never bought, dum-dum twice and AP and magnesium three times the base price, rockets $40 to $250 each |
 | Market | three bare airframes a week, each drawn with weight 20 minus the catalogue's availability threshold (a Devastator nineteen times a Warhawk), up to four guns of each calibre, four engines of a random size and id, all at the catalogue price |
 | Selling | planes, guns, engines, specialist rounds and rockets at 40 % of the catalogue price, a damaged gun or engine at half that, slug never; a plane's engine and guns go to the hold and the airframe sells with its hardpoints and remaining armour |

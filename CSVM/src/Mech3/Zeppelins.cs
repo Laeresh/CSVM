@@ -223,7 +223,7 @@ public sealed class ZeppelinCannonHealth
 /// while converting everything else to radians (its initial-pitch clamp is therefore a no-op;
 /// do not reproduce it as a working clamp, and never read the ±30 as radians).
 /// </summary>
-public sealed class ZeppelinDef
+public sealed record ZeppelinDef
 {
     /// <summary>The world node this instance drives (<c>piratezep</c>,
     /// <c>multiplayer1zep</c>, …).</summary>

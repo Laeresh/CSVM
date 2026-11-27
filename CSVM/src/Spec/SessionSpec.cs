@@ -128,9 +128,16 @@ public readonly record struct ZepStageSpec(string Chapter, string Mission, strin
 /// <c>Session.Career.JobType</c> value), threat and seed, the wingmen asked for, and the seats.
 /// Plain because this family ranks below the career's types;
 /// <c>Session.Career.CareerDirector</c> turns it back into the contract. Fewer seats than the captain
-/// plus <c>Wingmen</c> fly fewer wingmen; no seats fly none.</summary>
+/// plus <c>Wingmen</c> fly fewer wingmen; no seats fly none. A base defence carries its zeppelin's
+/// <c>Defence</c> values; every other sortie none. <c>Shown</c> is how many of the contract's hidden
+/// items the board revealed (<c>CareerState.Reveals</c>), which the HUD's bonus lines follow.</summary>
 public readonly record struct CareerSortieSpec(int Job, int Threat, ulong Seed, int Wingmen,
-    IReadOnlyList<CareerSeatSpec>? Seats = null);
+    IReadOnlyList<CareerSeatSpec>? Seats = null, CareerDefenceSpec? Defence = null, int Shown = 0);
+
+/// <summary>A base defence's zeppelin as plain values: the best gunner's skill, 0 to 9. Then the
+/// gun deck's and gas cells' factors (<c>Session.Career.CareerState.GunDeckFactor</c>, <c>GasCellsHullFactor</c>).
+/// Last the cells' self-sealing in hp a second, 0 for none (<c>GasCellsSealRate</c>).</summary>
+public readonly record struct CareerDefenceSpec(int GunnerSkill, double GunDeckFactor, double GasCellsHullFactor, double GasCellsSealRate = 0.0);
 
 /// <summary>One gang plane a career sortie seats, as <c>CareerDirector.SeatOf</c> builds it from a plane
 /// instance; seat 0 is the captain's, the rest AI wingmen. <c>Plane</c> is its index in the career's plane

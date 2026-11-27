@@ -67,6 +67,10 @@ public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Sea
     /// <summary>The wingmen the order flies, every seat after the captain's.</summary>
     public int Wingmen => Seats.Count - 1;
 
+    /// <summary>The captain's spares for a relaunch (decision 15), each fit plane not seated. Each flies
+    /// slug and its kept racks the hold still covers after the seats.</summary>
+    public IReadOnlyList<SeatOrder> Spares { get; init; } = Array.Empty<SeatOrder>();
+
     /// <summary>The weapon id a gun of calibre id <paramref name="calibre"/> fires with
     /// <paramref name="kind"/>: each calibre's four kinds are consecutive ids from <c>wep_30</c>.</summary>
     public static string GunWeapon(int calibre, AmmoKind kind) =>
@@ -114,7 +118,29 @@ public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Sea
         var rounds = new Dictionary<AmmoLine, int>();
         var rockets = new Dictionary<string, int>(StringComparer.Ordinal);
         var orders = new List<SeatOrder>(seats.Count);
+        string? uncovered = null;
         foreach (var seat in seats)
+        {
+            if (Load(seat, orders.Count == 0 ? career.Captain : career.Crew.First(c => c.Id == seat.Pilot)) is not { } loaded)
+            {
+                refusal = uncovered;
+                return null;
+            }
+
+            orders.Add(loaded);
+        }
+
+        // Decision 15: each fit plane left aboard is the captain's spare. It flies slug and its kept
+        // racks, drawing on what the flown seats left in the hold.
+        var flown = seats.Select(s => s.Plane).ToHashSet();
+        var spares = career.Planes.Select((plane, i) => (plane, i))
+            .Where(p => !flown.Contains(p.i) && Offered(p.plane))
+            .Select(p => Load(SeatPick.Slug(p.i) with { Pylons = p.plane.Rockets.ToArray() }, career.Captain)!)
+            .ToList();
+        return new SortieOrder(career.ActiveContract!, orders) { Spares = spares };
+
+        // One seat's loads drawn on the hold in seat order, or null with `uncovered` saying why.
+        SeatOrder? Load(SeatPick seat, CrewMember flier)
         {
             var build = career.Planes[seat.Plane].Build;
             var guns = new GunLoad?[CustomPlaneDef.GunSlots];
@@ -130,7 +156,7 @@ public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Sea
                 int full = FullLoad(build.Guns[g], kind, cluster);
                 if (kind != AmmoKind.Slug && !Claim(rounds, line, full, career.Hold.RoundsOf(line)))
                 {
-                    refusal = string.Create(CultureInfo.InvariantCulture, $"The hold lacks a full load of {kind} for plane {seat.Plane} gun {g + 1}");
+                    uncovered = string.Create(CultureInfo.InvariantCulture, $"The hold lacks a full load of {kind} for plane {seat.Plane} gun {g + 1}");
                     return null;
                 }
 
@@ -153,11 +179,8 @@ public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Sea
                 }
             }
 
-            var flier = orders.Count == 0 ? career.Captain : career.Crew.First(c => c.Id == seat.Pilot);
-            orders.Add(new SeatOrder(seat.Plane, guns, pylons, PilotOf(flier)));
+            return new SeatOrder(seat.Plane, guns, pylons, PilotOf(flier));
         }
-
-        return new SortieOrder(career.ActiveContract!, orders);
     }
 
     /// <summary>Whether <paramref name="plane"/> may fly a seat. The one place the flight check, its

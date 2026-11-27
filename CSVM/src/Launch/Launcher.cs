@@ -150,6 +150,11 @@ public partial class Launcher : Node3D
     // The contract the career sortie in flight was launched for, null once its result is applied.
     private Session.Career.Contract? _careerFlown;
 
+    // A menu career sortie's launch: the career as saved before it, its contract and the screen it
+    // lands on. A restart puts back a result an ending already applied, a crash's, so the sortie
+    // flies again rather than ending as that failure. Any other menu launch clears it.
+    private (string Snapshot, Session.Career.Contract Contract, MenuReturnDestination Exit)? _careerLaunch;
+
     // A finished lobby match's landing on Game Scores, acted on at the top of the next frame for
     // the debrief's reason.
     private bool _pendingLobbyLanding;
@@ -1170,7 +1175,11 @@ public partial class Launcher : Node3D
     // writes it here, ExitSession reads it back, and the rule stands in one place.
     // ⚠ Keep it internal rather than private. Nothing instantiates a Launcher headlessly, so the
     // launch-return suite pins this round trip on the live node or not at all.
-    internal void LaunchedFrom(MenuExit exit) => ExitDestination = MenuReturnDestination.ForLaunch(exit);
+    internal void LaunchedFrom(MenuExit exit)
+    {
+        ExitDestination = MenuReturnDestination.ForLaunch(exit);
+        _careerLaunch = null;
+    }
 
     // --synthetic-data replaces the data root, whatever it held, with a tree written into scratch.
     // The switch alone opts in, and a synthetic tree is named in the log on every run that reads one.
@@ -2175,6 +2184,7 @@ public partial class Launcher : Node3D
         var (planes, pads, fits, customs) = Unpack(sortie.Seats);
         LaunchedFrom(sortie);
         _careerFlown = sortie.Contract;
+        _careerLaunch = OpenCareer()?.Snapshot() is { } snapshot ? (snapshot, sortie.Contract, _exitDestination) : null;
         var spec = sortie.Order is { } order && OpenCareer()?.Current is { } career
             ? Session.Career.CareerDirector.SortieOf(order, career)
             : Session.Career.CareerDirector.SortieOf(sortie.Contract, sortie.Wingmen);
@@ -2244,6 +2254,16 @@ public partial class Launcher : Node3D
         if (!_net.Restart(_spec))
         {
             return;
+        }
+
+        // The ending the old flight raised (a crash's down) is dropped, and a result it applied is put back.
+        _pendingCareerEnding = null;
+        if (_careerLaunch is { } launch && _careerFlown == null)
+        {
+            OpenCareer()?.Restore(launch.Snapshot);
+            _careerFlown = launch.Contract;
+            _exitDestination = launch.Exit;
+            Log.Info("core", $"restart: the career sortie's applied result is put back, contract {launch.Contract.Id} flies again");
         }
 
         StepSortieSeed();

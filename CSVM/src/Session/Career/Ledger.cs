@@ -29,6 +29,14 @@ public enum LedgerCategory
 
     /// <summary>A near sortie's planes ferried home when they did not hook up on the zeppelin.</summary>
     Ferry,
+
+    /// <summary>The employer's negotiated share of a sortie's stock fired and repairs, credited at the debrief.</summary>
+    Expenses,
+
+    /// <summary>A ransom paid to the gang for a captured zeppelin or a captive in the brig.</summary>
+    Ransom,
+    /// <summary>The cash raiders take when a base defence is lost.</summary>
+    Plunder,
 }
 
 /// <summary>One line of the ledger: the day, its kind, and how it moved cash and debt. A

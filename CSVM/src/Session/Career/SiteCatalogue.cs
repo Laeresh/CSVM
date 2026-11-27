@@ -46,6 +46,10 @@ public sealed class SiteCatalogue
     /// <summary>The node a zeppelin's hangar launches fighters from, the generators' <c>origin</c>.</summary>
     public const string CargoBayNode = "cargobay";
 
+    /// <summary>Instant Action's zeppelin, authored by every world's <c>IA1</c>: the client's hull where a
+    /// world has no friendly or cargo record of its own. Every zeppelin assault's target.</summary>
+    public const string ClientFallbackNode = "multiplayer1zep";
+
     private SiteCatalogue(IReadOnlyList<RouteSite> routes, IReadOnlyList<GroundCandidate> candidates, IReadOnlyList<SpawnPoint> spawns, IReadOnlyList<ZeppelinSite> zeppelins)
     {
         Routes = routes;
@@ -53,6 +57,9 @@ public sealed class SiteCatalogue
         Spawns = spawns;
         Zeppelins = zeppelins;
         Mooring = MooringOf(zeppelins, spawns);
+        Client = ClientOf(zeppelins);
+        Assault = zeppelins.Where(z => z.Node.Equals(ClientFallbackNode, StringComparison.OrdinalIgnoreCase)).Cast<ZeppelinSite?>().FirstOrDefault();
+        Cargo = CargoOf(zeppelins) ?? Assault;
     }
 
     public IReadOnlyList<RouteSite> Routes { get; }
@@ -67,6 +74,20 @@ public sealed class SiteCatalogue
     /// records: a Pandora record first, then a friendly one, then any. Of those, the one nearest the
     /// mean of the mission starts, the first harvested on a tie. Null on a world with no record.</summary>
     public ZeppelinSite? Mooring { get; }
+
+    /// <summary>The hull a client defence guards (phase 4 B16). It is the first harvested record authored
+    /// <c>"ally"</c>, else the first cargo hull not authored <c>"enemy"</c>, else
+    /// <see cref="ClientFallbackNode"/>. Never a Pandora; null on a world with none.</summary>
+    public ZeppelinSite? Client { get; }
+
+    /// <summary>The hull a zeppelin assault brings down (phase 4 B12): <see cref="ClientFallbackNode"/>,
+    /// which every world's <c>IA1</c> arms with three cannons a side. Null on a world without its record.</summary>
+    public ZeppelinSite? Assault { get; }
+
+    /// <summary>The transport a cargo raid boards (phase 4 B11). It is the first cargo hull authored
+    /// <c>"enemy"</c>, else the first not authored <c>"ally"</c>, else <see cref="Assault"/>'s hull.
+    /// An ally's cargo hull is a client's, never a raid's.</summary>
+    public ZeppelinSite? Cargo { get; }
 
     /// <summary>
     /// The catalogue of already-read data. A net with a trailer is dropped: its points are offsets
@@ -156,6 +177,23 @@ public sealed class SiteCatalogue
             .OrderBy(z => z.Node.Equals(PandoraNode, StringComparison.OrdinalIgnoreCase) ? 0 : string.Equals(z.Team, "ally", StringComparison.OrdinalIgnoreCase) ? 1 : 2)
             .ThenBy(z => Flat(z.Position, home))
             .First();
+    }
+
+    private static ZeppelinSite? ClientOf(IReadOnlyList<ZeppelinSite> zeppelins)
+    {
+        bool Is(ZeppelinSite z, string team) => string.Equals(z.Team, team, StringComparison.OrdinalIgnoreCase);
+        var hulls = zeppelins.Where(z => !z.Node.Equals(PandoraNode, StringComparison.OrdinalIgnoreCase)).ToList();
+        int Rank(ZeppelinSite z) => Is(z, "ally") ? 0
+            : z.Node.Contains("cargo", StringComparison.OrdinalIgnoreCase) && !Is(z, "enemy") ? 1
+            : z.Node.Equals(ClientFallbackNode, StringComparison.OrdinalIgnoreCase) ? 2 : 3;
+        return hulls.Where(z => Rank(z) < 3).OrderBy(Rank).Cast<ZeppelinSite?>().FirstOrDefault();
+    }
+
+    private static ZeppelinSite? CargoOf(IReadOnlyList<ZeppelinSite> zeppelins)
+    {
+        bool Is(ZeppelinSite z, string team) => string.Equals(z.Team, team, StringComparison.OrdinalIgnoreCase);
+        var cargo = zeppelins.Where(z => z.Node.Contains("cargo", StringComparison.OrdinalIgnoreCase) && !Is(z, "ally")).ToList();
+        return cargo.OrderBy(z => Is(z, "enemy") ? 0 : 1).Cast<ZeppelinSite?>().FirstOrDefault();
     }
 
     private static float Flat(Vector3 a, Vector3 b) => ((a.X - b.X) * (a.X - b.X)) + ((a.Z - b.Z) * (a.Z - b.Z));

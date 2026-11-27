@@ -37,9 +37,9 @@ public class CareerGunnerNavigatorTests
             return pool.Candidates;
         })).Where(c => c.IsGroundCrew).ToList();
 
-        // Eight ports, 60 weeks, four slots, about half ground crew: near 190 draws a role.
+        // Eight ports, 60 weeks, four slots, about half ground crew: near 160 draws a role.
         var counts = ground.GroupBy(c => c.Role).ToDictionary(g => g.Key, g => g.Count());
-        Assert.Equal(5, counts.Count);
+        Assert.Equal(6, counts.Count);
         Assert.All(counts.Values, n => Assert.InRange(n, ground.Count / 8, ground.Count * 3 / 10));
         Assert.All(ground.Where(c => c.Role is CrewRole.Gunner or CrewRole.Navigator), c =>
         {

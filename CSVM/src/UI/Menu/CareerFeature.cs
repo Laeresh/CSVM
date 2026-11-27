@@ -23,17 +23,24 @@ public sealed class CareerFeature : IMenuFeature
     private readonly Func<StockLoadouts?> _stock;
     private readonly Func<ulong> _newSeed;
     private readonly Lazy<CareerNations> _nations;
+    private readonly Lazy<CareerWeather> _weather;
+    private readonly Lazy<AceNames> _names;
 
     /// <summary>A feature over the career store <paramref name="store"/>. Starting planes take their
     /// stock guns off <paramref name="stock"/> when it answers; <paramref name="newSeed"/> draws a new
-    /// career's seed, the clock's by default. The map's nation polygons come from
-    /// <paramref name="nations"/> once the map asks, none by default.</summary>
-    public CareerFeature(Func<CareerStore> store, Func<StockLoadouts?>? stock = null, Func<ulong>? newSeed = null, Func<CareerNations>? nations = null)
+    /// career's seed, the clock's by default. The map's nation polygons, the board's weather table and
+    /// the captives' names come from <paramref name="nations"/>, <paramref name="weather"/> and
+    /// <paramref name="names"/> once a page asks, none by default.</summary>
+    public CareerFeature(
+        Func<CareerStore> store, Func<StockLoadouts?>? stock = null, Func<ulong>? newSeed = null, Func<CareerNations>? nations = null,
+        Func<CareerWeather>? weather = null, Func<AceNames>? names = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _stock = stock ?? (() => null);
         _newSeed = newSeed ?? (() => (ulong)DateTime.UtcNow.Ticks);
         _nations = new Lazy<CareerNations>(nations ?? (() => CareerNations.None));
+        _weather = new Lazy<CareerWeather>(weather ?? (() => CareerWeather.None));
+        _names = new Lazy<AceNames>(names ?? (() => AceNames.None));
     }
 
     /// <summary>The career open, or null.</summary>
@@ -41,6 +48,12 @@ public sealed class CareerFeature : IMenuFeature
 
     /// <summary>The strategic map's nation polygons.</summary>
     public CareerNations Nations => _nations.Value;
+
+    /// <summary>The worlds' weather table the board rolls its offers' modifiers on.</summary>
+    public CareerWeather Weather => _weather.Value;
+
+    /// <summary>The names a captive's seed picks from (<see cref="Captive.Name"/>).</summary>
+    public AceNames Names => _names.Value;
 
     /// <summary>The saved careers' names, sorted.</summary>
     public IReadOnlyList<string> Careers => _store().List();
@@ -154,8 +167,15 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Takes offer <paramref name="id"/> as the active contract.</summary>
     public bool Accept(int id) => Change(c => c.Accept(id) != null);
 
-    /// <summary>Drops the active contract, which pays nothing.</summary>
+    /// <summary>Takes offer <paramref name="id"/> on <paramref name="terms"/>, as
+    /// <see cref="CareerState.Accept(int, Negotiation)"/> rules.</summary>
+    public bool Accept(int id, Negotiation terms) => Change(c => c.Accept(id, terms) != null);
+
+    /// <summary>Drops the active contract, which pays nothing; a base defence dropped is conceded.</summary>
     public void Abandon() => Change(c => c.AbandonContract());
+
+    /// <summary>Takes the pending base defence as the active contract, as <see cref="CareerState.TakeDefence"/> rules.</summary>
+    public bool TakeDefence() => Change(c => c.TakeDefence() != null);
 
     /// <summary>Repairs plane <paramref name="index"/> fully, as <see cref="CareerState.Repair"/> rules.</summary>
     public bool Repair(int index) => Change(c => HasPlane(c, index) && c.Repair(index));
@@ -165,6 +185,12 @@ public sealed class CareerFeature : IMenuFeature
 
     /// <summary>Moves plane <paramref name="index"/> one place up the mechanic's queue.</summary>
     public bool MoveRepairUp(int index) => Change(c => HasPlane(c, index) && c.MoveRepairUp(index));
+
+    /// <summary>Moves plane <paramref name="index"/> to the front of the mechanic's queue.</summary>
+    public bool MoveRepairFirst(int index) => Change(c => HasPlane(c, index) && c.MoveRepairFirst(index));
+
+    /// <summary>Queues every plane the mechanic's queue takes, as <see cref="CareerState.QueueAllRepairs"/> rules.</summary>
+    public bool QueueAllRepairs() => Change(c => c.QueueAllRepairs() > 0);
 
     /// <summary>Takes plane <paramref name="index"/> out of the mechanic's queue.</summary>
     public bool UnqueueRepair(int index) => Change(c => HasPlane(c, index) && c.UnqueueRepair(index));
@@ -180,7 +206,7 @@ public sealed class CareerFeature : IMenuFeature
             return null;
         }
 
-        var outcome = state.CompleteSortie(result);
+        var outcome = state.CompleteSortie(result, a => _stock()?.ForModel(StockAirframes.Node(a)));
         Save();
         return outcome;
     }
@@ -238,6 +264,22 @@ public sealed class CareerFeature : IMenuFeature
 
     /// <summary>Ends the salvage, the employer taking what is left.</summary>
     public void EndSalvage() => Change(c => c.EndSalvage());
+
+    /// <summary>Sells <paramref name="count"/> crates of <paramref name="kind"/> at the moored port, as <see cref="CareerState.SellCargo"/> rules.</summary>
+    public bool SellCargo(GoodsKind kind, int count) => Change(c => c.SellCargo(kind, count));
+
+    /// <summary>Sells captured zeppelin <paramref name="index"/>, or ransoms it when <paramref name="ransom"/>.</summary>
+    public bool SettleZeppelinPrize(int index, bool ransom) => Change(c => c.SettleZeppelinPrize(index, ransom));
+
+    /// <summary>Sells found plane <paramref name="found"/>, as <see cref="CareerState.SellFoundPlane"/> rules.</summary>
+    public bool SellFoundPlane(int found) => Change(c => c.SellFoundPlane(found));
+
+    /// <summary>Keeps found plane <paramref name="found"/>, first selling gang plane <paramref name="sell"/>
+    /// when given, as <see cref="CareerState.KeepFoundPlane"/> rules.</summary>
+    public bool KeepFoundPlane(int found, int? sell = null) => Change(c => c.KeepFoundPlane(found, sell));
+
+    /// <summary>Ransoms captive <paramref name="index"/> at the moored port, as <see cref="CareerState.RansomCaptive"/> rules.</summary>
+    public bool RansomCaptive(int index) => Change(c => c.RansomCaptive(index));
 
     /// <summary>The stock loadout's name for <paramref name="airframe"/>, or its node without stock loadouts.</summary>
     public string AirframeLabel(int airframe) =>

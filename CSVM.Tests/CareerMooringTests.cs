@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Extraction;
 using CSVM.Flight.Modes;
 using CSVM.Mech3;
 using CSVM.Session.Career;
@@ -106,6 +107,32 @@ public class CareerMooringTests
 
         _out.WriteLine($"{chapter}: mooring {m.Node} from {m.Mission} at ({m.Position.X:0},{m.Position.Y:0},{m.Position.Z:0}) yaw {m.YawDeg:0}; {near} of {seeds} patrols near");
         Assert.True(near > 0);
+    }
+
+    // B13: IA1 lists none of pzep_hookup.zrd. The hookup, the launch doors and the crane come in
+    // through the admit, compiled from the mooring's mission with their SI scripts, one copy each.
+    [ExtractedDataFact]
+    public void TheMooringsMission_AdmitsTheHookupCompiled_WithItsScripts()
+    {
+        const string chapter = "C3";
+        string extracted = TestData.ExtractedRoot!;
+        AnimProgram Load(AnimArchive? from) => AnimProgram.Load(TestZrdr.Root, TestZrdr.Chapter(chapter),
+            TestZrdr.Mission(chapter, CareerDirector.HostMission),
+            AnimArchive.Load(SessionPaths.ChapterAnim(extracted, chapter), "cam_anim"),
+            AnimArchive.Load(SessionPaths.MissionAnim(extracted, chapter, CareerDirector.HostMission), "mis_anim"),
+            CareerDirector.HookupAnims, from);
+
+        var readerOnly = Load(null).ByAnimName("hooked_to_klondike").Single();
+        Assert.Null(readerOnly.Archive);
+
+        var program = Load(AnimArchive.Load(SessionPaths.MissionAnim(extracted, chapter, "M04"), "mis_anim"));
+        var film = program.ByAnimName("hooked_to_klondike").Single();
+        Assert.NotNull(film.Archive);
+        Assert.All(Enumerable.Range(0, film.SiScriptIds.Length), slot => Assert.NotNull(program.ScriptFor(film, slot)));
+        foreach (string name in CareerDirector.HookupAnims)
+        {
+            Assert.Single(program.ByAnimName(name));
+        }
     }
 
     private static SiteCatalogue Catalogue(SpawnPoint[] starts, params ZeppelinSite[] zeppelins) =>

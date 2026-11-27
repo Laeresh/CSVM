@@ -274,7 +274,7 @@ public class GeneratedSitesTests
     [Fact]
     public void ASeedLaunchKeepsTheBorrowedChapterAndItsOwnStart()
     {
-        var spec = CareerDirector.ResolveSpec(Spec.SessionSpec.Parse(new[] { "--career-seed=7", "--stage=generated:desert,1" }));
+        var spec = CareerDirector.ResolveSpec(Spec.SessionSpec.Parse(new[] { "--career-seed=70", "--stage=generated:desert,1" }));
         Assert.Equal(GeneratedWorld.Chapter, spec.Chapter);
         Assert.Equal(1, spec.GeneratedSeed);
         Assert.Null(spec.SpawnAt);

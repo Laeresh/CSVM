@@ -74,6 +74,10 @@ public sealed class GameData
     /// chapter; <see cref="TextureSet.Empty"/> without one.</summary>
     public Func<string, TextureSet> ReadChapterTextures { get; init; } = _ => TextureSet.Empty;
 
+    /// <summary>Decodes another mission's compiled anims (<c>C3</c>, <c>M04</c>) the same way, as a
+    /// career sortie's hookup at the gang's zeppelin needs. Each call decodes afresh; null without one.</summary>
+    public Func<string, string, AnimArchive?> LoadMissionAnim { get; init; } = (_, _) => null;
+
     /// <summary>The modding folder <see cref="Load"/> read archives from, absolute; null for none.</summary>
     public string? ModFolder { get; init; }
 
@@ -97,6 +101,7 @@ public sealed class GameData
             LoadMissionZrdr = (chapter, mission) => ReaderScope(game, mods, $"ZBD/{chapter}/{mission}/zrdr.zbd").Value,
             ReadChapterGamez = chapter => Read(game, mods, $"ZBD/{chapter}/gamez.zbd", () => GameZZbd.Load(game, $"ZBD/{chapter}/gamez.zbd"), GameZ.Load, null),
             ReadChapterTextures = chapter => ChapterTextures(game, mods, chapter),
+            LoadMissionAnim = (chapter, mission) => Anim(game, mods, $"ZBD/{chapter}/{mission}/mis_anim.zbd", "mis_anim").Value,
             ModFolder = mods?.Root,
         };
     }

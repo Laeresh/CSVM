@@ -9,6 +9,37 @@ public enum JobType
 {
     Patrol,
     Strike,
+
+    /// <summary>A base defence against raiders who ambushed a trip (phase 3, decision 16); never
+    /// on a board (<see cref="CareerDirector.CanFly"/>), taken through <see cref="CareerState.TakeDefence"/>.</summary>
+    Defence,
+
+    /// <summary>Find and shoot down the contract's <see cref="RolledAce"/>, who flies with an escort (phase 4).</summary>
+    Bounty,
+
+    /// <summary>The captain alone against the contract's ace, guns only (phase 4).</summary>
+    Duel,
+
+    /// <summary>Defend a client's zeppelin, <see cref="SiteCatalogue.Client"/>, against two raider waves
+    /// (phase 4 B16). The contract is lost with its hull.</summary>
+    ClientDefence,
+
+    /// <summary>Bring down an enemy zeppelin, <see cref="SiteCatalogue.Assault"/>, flying its record's
+    /// route with an escort (phase 4 B12). Its cannons are a secondary, the hull or its engines the primary.</summary>
+    ZeppelinAssault,
+
+    /// <summary>Raid a cargo zeppelin, <see cref="SiteCatalogue.Cargo"/>, flying its route with an escort
+    /// (phase 4 B11). It strikes like a prize; boarding it takes its crates. Destroying it takes nothing.</summary>
+    CargoRaid,
+
+    /// <summary>Keep a client's zeppelin, <see cref="SiteCatalogue.Client"/>, alive on its record's route
+    /// against two raider waves for <see cref="CareerTunes.EscortSeconds"/> (phase 4 B14). The contract is lost with its hull.</summary>
+    Escort,
+
+    /// <summary>Defend a client's ground site, placed as a strike's cluster on the player's team, against
+    /// two raider waves (phase 4 B19). Lost when more than <see cref="CareerTunes.GroundDefenceLossShare"/> of
+    /// its buildings fall, won when both waves are down.</summary>
+    GroundDefence,
 }
 
 /// <summary>Who offers a contract. A kind only: named employers arrive with standing.</summary>
@@ -20,9 +51,32 @@ public enum EmployerKind
     Broker,
 }
 
+/// <summary>The negotiation points a contract was accepted on, spent on its fee, its salvage picks
+/// and its expenses (<see cref="CareerState.Accept(int, Negotiation)"/>). The default spends none, as
+/// the board's offers and an older save's contract do. What a point buys is the tunes'.</summary>
+public readonly record struct Negotiation(int Fee, int Salvage, int Expenses)
+{
+    public static Negotiation None => default;
+
+    public int Points => Fee + Salvage + Expenses;
+
+    /// <summary>The fee a met primary pays: <paramref name="baseFee"/> plus
+    /// <see cref="CareerTunes.NegotiatedFeeShare"/> of it per Fee point.</summary>
+    public int FeeOf(int baseFee, CareerTunes tunes) =>
+        baseFee + (int)Math.Round(baseFee * Fee * tunes.NegotiatedFeeShare, MidpointRounding.AwayFromZero);
+
+    /// <summary>The picks added to the skulls' picks, <see cref="CareerTunes.NegotiatedSalvagePicks"/> per point.</summary>
+    public int ExtraPicks(CareerTunes tunes) => Salvage * tunes.NegotiatedSalvagePicks;
+
+    /// <summary>The share of a sortie's costs the employer pays, <see cref="CareerTunes.NegotiatedExpensesShare"/>
+    /// per point and never more than all of them.</summary>
+    public double ExpensesShare(CareerTunes tunes) => Math.Min(1.0, Expenses * tunes.NegotiatedExpensesShare);
+}
+
 /// <summary>One offer on the board. The mission generator builds the sortie from
 /// <see cref="Seed"/>, so a contract always flies the same mission. The last day it can still be
-/// accepted is <see cref="ExpiresOn"/>. It flies its port's world, <see cref="Chapter"/>.</summary>
+/// accepted is <see cref="ExpiresOn"/>. It flies its port's world, <see cref="Chapter"/>. An accepted
+/// one carries the <see cref="Terms"/> it was accepted on; an offer carries none.</summary>
 public sealed record Contract(
     int Id,
     JobType Job,
@@ -32,7 +86,8 @@ public sealed record Contract(
     int OfferedOn,
     int ExpiresOn,
     ulong Seed,
-    string Chapter = CareerPorts.StartWorld);
+    string Chapter = CareerPorts.StartWorld,
+    Negotiation Terms = default);
 
 /// <summary>
 /// One port's contract board. Each day expired offers drop and empty slots refill to the board
@@ -97,6 +152,24 @@ public sealed class ContractBoard
         _offers.AddRange(offers);
     }
 
+    // Each flyable job as likely. B15's four are a modulo over draw 3, so B15's seeds keep their jobs.
+    // Each later job then takes the slot on a draw of its own, 1 in its place in the list (reservoir
+    // sampling). A seed changes job only when a later job takes it.
+    private static JobType JobOf(JobType[] jobs, CareerDice dice)
+    {
+        int first = jobs.Count(j => j <= JobType.Duel);
+        var job = jobs[dice.Range(3, 0, first - 1)];
+        for (int i = first; i < jobs.Length; i++)
+        {
+            if (dice.Range(7 + i - first, 0, i) == 0)
+            {
+                job = jobs[i];
+            }
+        }
+
+        return job;
+    }
+
     // Keyed by the offer's id, so a second refill on one day never rolls a duplicate. Threat is
     // weighted toward the floor: the lower of two draws over [floor, 5].
     private Contract Roll(ulong careerSeed, int day, CareerTunes tunes)
@@ -105,10 +178,9 @@ public sealed class ContractBoard
         int floor = tunes.ThreatFloorOf(_port.Region);
         int threat = Math.Min(dice.Range(0, floor, 5), dice.Range(1, floor, 5));
         var (min, max) = tunes.FeeBand(threat);
-        int fee = dice.Range(2, min / 100, max / 100) * 100;
-        // Only the jobs the port's world can fly; where all can, the draw is the one it always was.
         var jobs = Enum.GetValues<JobType>().Where(j => CareerDirector.CanFly(_port.World, j)).ToArray();
-        var job = jobs[dice.Range(3, 0, jobs.Length - 1)];
+        var job = JobOf(jobs, dice);
+        int fee = (int)Math.Round(dice.Range(2, min / 100, max / 100) * tunes.FeeFactor(job), MidpointRounding.AwayFromZero) * 100;
         var employer = (EmployerKind)dice.Range(4, 0, Enum.GetValues<EmployerKind>().Length - 1);
         int expires = day + dice.Range(5, tunes.MinExpiryDays, tunes.MaxExpiryDays);
         return new Contract(NextId++, job, employer, threat, fee, day, expires, dice.Next(6), _port.World);

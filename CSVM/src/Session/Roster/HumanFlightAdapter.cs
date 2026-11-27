@@ -865,16 +865,21 @@ internal sealed class HumanFlightAdapter
 
     /// <summary>Pane <paramref name="pi"/>'s menu-chosen fit, or null to fly the stock one. An
     /// explicit <c>--loadout=</c> takes the whole choice away rather than merging with it, so the
-    /// flag names the fit outright the way a playtest row needs; <c>--rocket=</c> needs no test
-    /// here because it is applied after the bind and wins by arriving later. ⚠ A swap takes it
-    /// away too: the sortie's picks belong to the aeroplane the pilot left, and the airframe a
-    /// mission hands over carries its own fit (see <see cref="AirframeSwapRequest"/>).</summary>
+    /// flag names the fit outright. The rocket flag needs no test here: it is applied after the
+    /// bind and wins by arriving later. ⚠ A swap takes the menu's choice away too, since the picks
+    /// belong to the aeroplane left. The airframe a swap hands over carries its own fit, or none
+    /// (see <see cref="AirframeSwapRequest"/>).</summary>
     private LoadoutChoice? MenuFitFor(int pi, AirframeSwapRequest? swap)
     {
         int menu = MenuSeatOf(pi);
-        if (swap != null || _policy.LoadoutOverride != null)
+        if (_policy.LoadoutOverride != null)
         {
             return null;
+        }
+
+        if (swap != null)
+        {
+            return swap.Fit;
         }
 
         // A seat flown elsewhere carries its own pilot's fit, so every machine builds it alike.

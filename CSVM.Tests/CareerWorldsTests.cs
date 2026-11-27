@@ -26,8 +26,9 @@ public class CareerWorldsTests
             }
 
             bool thin = port.World is "C1B" or "C1C" or "C2B";
-            // Thin worlds ship no target model; the others still roll both jobs.
-            Assert.Equal(thin ? new[] { JobType.Patrol } : new[] { JobType.Patrol, JobType.Strike }, jobs.Order().ToArray());
+            // Thin worlds ship no target model, so no strike and no ground defence. Every world rolls every other job.
+            var every = new[] { JobType.Patrol, JobType.Strike, JobType.Bounty, JobType.Duel, JobType.ClientDefence, JobType.ZeppelinAssault, JobType.CargoRaid, JobType.Escort, JobType.GroundDefence };
+            Assert.Equal(thin ? every.Where(j => j is not (JobType.Strike or JobType.GroundDefence)).ToArray() : every, jobs.Order().ToArray());
         }
     }
 
@@ -54,9 +55,16 @@ public class CareerWorldsTests
         {
             var patrol = new Contract(0, JobType.Patrol, EmployerKind.Broker, 3, 0, 0, 0, seed, chapter);
             Assert.NotNull(CareerDirector.Generate(chapter, patrol, catalogue, 1));
+            Assert.NotNull(CareerDirector.Generate(chapter, patrol with { Job = JobType.Bounty }, catalogue, 1));
+            Assert.NotNull(CareerDirector.Generate(chapter, patrol with { Job = JobType.Duel }, catalogue, 1));
+            Assert.NotNull(CareerDirector.Generate(chapter, patrol with { Job = JobType.ClientDefence }, catalogue, 1)?.Client);
+            Assert.NotNull(CareerDirector.Generate(chapter, patrol with { Job = JobType.ZeppelinAssault }, catalogue, 1)?.EnemyZeppelin);
+            Assert.NotNull(CareerDirector.Generate(chapter, patrol with { Job = JobType.CargoRaid }, catalogue, 1)?.EnemyZeppelin);
+            Assert.NotNull(CareerDirector.Generate(chapter, patrol with { Job = JobType.Escort }, catalogue, 1)?.Client);
 
             var strike = CareerDirector.Generate(chapter, patrol with { Job = JobType.Strike, Threat = 5 }, catalogue, 1);
             Assert.Equal(strikes, strike != null);
+            Assert.Equal(strikes, CareerDirector.Generate(chapter, patrol with { Job = JobType.GroundDefence }, catalogue, 1)?.Targets.Count > 0);
             if (strike != null)
             {
                 Assert.Equal(flak, strike.Targets.Any(t => t.Prefab == MissionGenerator.FlakPrefab));
