@@ -190,10 +190,11 @@ public class TileSolverTests
         }
     }
 
-    /// <summary>A weight-0 tile is placed only where pinned, so adding the base and the airfield left
-    /// every unpinned world as it was.</summary>
+    /// <summary>A weight-0 tile is placed only where pinned. The upper mesas are laid after the fill.
+    /// Every cell they leave keeps the tile the set without multi-cell tiles lays there. They show
+    /// only all-mesa outer seams, and every link still matches.</summary>
     [Fact]
-    public void AnUnpinnedSolveIgnoresTheBase()
+    public void AnUnpinnedSolveIgnoresTheBaseAndOverlaysUpperMesas()
     {
         var root = JsonNode.Parse(File.ReadAllText(DesertPath))!;
         var tiles = root["tiles"]!.AsArray();
@@ -202,15 +203,27 @@ public class TileSolverTests
             tiles.Remove(t);
         }
         var basic = SeamTiles.Parse(root.ToJsonString());
-        Assert.Equal(Desert.Tiles.Count - 2, basic.Tiles.Count);
-        for (int seed = 1; seed <= 3; seed++)
+        int overlaid = 0;
+        for (int seed = 1; seed <= 8; seed++)
         {
             // By name: the coast tiles after the base move down one index in the set without it.
             var placed = TileSolver.Solve(Desert, 16, seed, 2).Cells;
-            Assert.Equal(TileSolver.Solve(basic, 16, seed, 2).Cells.Select(p => (basic.Tiles[p.Tile].Name, p.Rotation)),
-                placed.Select(p => (Desert.Tiles[p.Tile].Name, p.Rotation)));
-            Assert.DoesNotContain(placed, p => Desert.Tiles[p.Tile].Cells.Count > 1);
+            var fill = TileSolver.Solve(basic, 16, seed, 2).Cells;
+            AssertLinksMatch(placed, 16, 2);
+            for (int c = 0; c < placed.Length; c++)
+            {
+                var tile = Desert.Tiles[placed[c].Tile];
+                Assert.True(tile.Weight > 0f, $"seed {seed}: {tile.Name} unpinned");
+                if (tile.Cells.Count == 1)
+                {
+                    Assert.Equal((basic.Tiles[fill[c].Tile].Name, fill[c].Rotation), (tile.Name, placed[c].Rotation));
+                    continue;
+                }
+                overlaid++;
+                Assert.All(Enumerable.Range(0, 4), s => Assert.True(Desert.EdgeOf(placed[c].Tile, placed[c].Rotation, s, placed[c].Dx, placed[c].Dz) is null or "HH"));
+            }
         }
+        Assert.True(overlaid > 0, "no upper mesa over eight seeds");
     }
 
     /// <summary>A world without sea bars every coast tile, so it lays the grid the set without coasts lays. The

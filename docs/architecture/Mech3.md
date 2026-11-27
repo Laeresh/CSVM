@@ -1115,10 +1115,10 @@ Lays an n x n grid of turned `SeamTiles` so every meeting edge matches: the cell
 options takes a weighted pick from a seeded `Random`, and propagation strips its neighbours' misfits.
 `Links` also ties each border cell to the copy `MapEdgeExtender` repeats beside it (a 2-cell block
 repeats as `[A-B][B-A]`), so the continuation joins too. A dead end starts again with the next seed.
-A multi-cell tile is one option per footprint cell, its inner edges named so only its own next cell
-matches, and it never stands in the repeated border. A weight-0 tile is placed only by a `Pin`, laid
+A multi-cell tile is one option per footprint cell, its inner edges named so only its own next cell matches, and it never stands in the repeated border. The fill picks one-cell tiles only. A weight-0 tile is placed only by a `Pin`, laid
 before the first collapse; after `PinTries` failed attempts `Move` steps the pins (seeded, further each
 round), and the `Solution` says where they landed. An `allow` bars placements per cell (the sea's corners).
+A multi-cell tile with weight (the desert's upper mesas) is laid after the fill by `Overlay`: each cell in a seeded order, as a box's low corner, takes one of the turned tiles whose outer seams repeat the cells' own, weighed against the one-cell tiles that fit that cell's seams, so every link still matches and the fill's plateaus keep their extent (a corner wholly inside the block is the tile's).
 
 ## src/Mech3/GeneratedWorld.cs
 The `--stage=generated:desert,<seed>` prototype. `Apply` rewrites a private decode of C2's gamez (`ChapterData.FreshGamez`) before `WorldSession.Build`: partition entries with geometry

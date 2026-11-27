@@ -102,6 +102,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 14. ◐ Polish the tiles' remaining grid cues and the shore
 15. ☑ An airfield tile with a runway
 17. ☑ Assets from other chapters, and a painted runway
+18. ☑ Upper mesas on the plateaus
 
 ### Wave C, look
 
@@ -123,7 +124,7 @@ whose pinned base tile is what a strike asks for. B3 before B4 (a coast may span
 and C10 depend on nothing in Waves A and B and can run beside them; C9 needs B5, so its images show
 the objects. D11 needs B3 (pins are part of what is saved); D12 is last. File contention:
 `GeneratedWorld.cs` is touched by A2, B3, B4, B5, C7 and C8, and `desert_tiles.py` and `desert.json`
-by B3, B4, B5, B6, B14, B15 and B17, so none of those run in parallel worktrees; B15 follows B14, B17 follows B15. One test battery at a time across
+by B3, B4, B5, B6, B14, B15, B17 and B18, so none of those run in parallel worktrees; B15 follows B14, B17 follows B15. One test battery at a time across
 the machine; the career session runs batteries too.
 
 ---
@@ -995,6 +996,71 @@ captures from 700 m, 150 m and a low pass, Enhanced and Original; the cost with 
 
 **⚠ Traps.** Nothing from the game's files goes into the repo: tiles store chapter, node and texture
 names. A copied node's anim definitions belong to its own chapter and do not load with it.
+
+## B18 ☑ Upper mesas on the plateaus
+
+**Landed.** `desert_tiles.py` writes twelve `upper-<w>x<d>-<k>` tiles after the airfield (every older
+tile keeps its bytes): all-mesa boxes of 2 x 1, 2 x 2 or 3 x 2 cells, `HH` on every outer unit edge,
+each carrying a second tier. `TileSolver` lays them after its fill, over plain plateau.
+
+- **The tiles** (`UPPER`, `build_upper`; TUNE). A tier is the union of two to five ragged lobes
+  (`mesa_at`, rough 0.3) at one rise of 80 to 120 m above the plateau, each lobe after the first
+  overlapping an earlier one; three variants put a cap on the first lobe. A lobe whose talus would
+  reach within `UPPER_ROOM` (192 m) of an outer edge is drawn again, so every seam stays plain `HH`,
+  and a tier that crosses no inner cell edge is drawn again whole. Starting the first lobe on an inner
+  edge was tried and dropped: it put 9.8 % of the tiers' tops in the cells' middle quarters (25 %
+uniform), so the tiers sat on the lattice lines.
+  The faces are rock by the slope rule every cliff uses. Only rectangles: in an L the relief's seam
+  fields (`unit_frame`'s span) stop short at the concave corner, which would step the relief along its
+  diagonal, and `Grid` keys a tile's objects and paths by its box's low corner, which an L's filler cell
+  shares with the one-cell tile under it. `add_paths` skips a tile with no port, since the distance
+  field over a whole all-mesa box costs gigabytes.
+- **Placed in the fill, tried first and dropped.** At weight 0.1 as ordinary options, the solve never
+  dead-ended (one attempt on every seed), but a tier picked in open ground forced `HH` on its
+  neighbours and grew a plateau round it: inner all-mesa cells rose from 19.7 to 29.4 a map, and every
+  world was drawn again.
+- **Laid after the fill** (`TileSolver.Overlay`). The fill picks one-cell tiles only; pins are
+  unchanged. Each cell, in a seeded order, is a box's low corner, and takes a turned upper mesa whose
+  every outer seam repeats the seam already there (outside the repeated border, off pins, through
+  `allow`), with the chance their weights (`UPPER_WEIGHT` 0.175 each) have against the one-cell tiles
+  that fit the cell's seams. Every link still matches and every cell outside the blocks keeps its
+  tile, so no world is drawn again: unpinned, strike and coastal worlds keep their corners, cliffs and
+  basin features, and gain tiers on their plateaus. A corner wholly inside a block is the tile's, so a
+  basin pit inside a plateau (B14: 0.03 a map) can be covered.
+
+**Verified.** `python desert_tiles.py`: 396 tiles, 3,021,579 bytes, about 36 s; the first 384 tiles
+equal the committed file's (parsed). Over `GeneratedWorld.Solve` seeds 1 to 40, landlocked, the inner
+12 x 12 cells (a temporary test, deleted), before, with the tiers in the fill (seven variants at 0.1),
+and after: solve 39.7, 59.9 and 40.7 ms (Debug, loaded machine); attempts 1.00 in all three; tiers 0,
+1.15 and 1.73 a map; inner all-mesa cells 19.7, 29.4 and 19.9; plateau cells under a tier 0, 15.6 and
+28.2 %. The tiers' tops (samples above 320 m) in a cell's middle quarter: 9.8 % in the fill version,
+whose first lobe started on an inner edge, and 27.0 % after (25 % uniform), so no dots at cell middles. The tiers' rim (the 320 m contour) within
+128 m of a cell mid-line 31.6 % and of a lattice line 17.0 % (25 % uniform each; B14's plateau edge
+reads 33.3 % for the mid-lines). Seed 22, 130 plateau cells, holds 16 tiers; with twelve variants in
+four turns the same variant still recurs on one big plateau (`upper-2x1-8` unturned three times
+there). Placements over the 40 seeds: 2 x 1 tiles 36, 2 x 2 23, 3 x 2 10. `dotnet test --filter`
+`Generated|TileSolver|Career|MissionGenerator|SiteCatalogue|GroundPlacer|WorldGroundProbe|SessionSpec|AiNet`:
+699 passed. `MatchingSeamsMeetAtOneHeight` covers the new tiles' outer unit edges under every turn;
+`AnUnpinnedSolveIgnoresTheBaseAndOverlaysUpperMesas` (seeds 1 to 8) checks no weight-0 tile is laid,
+every one-cell cell equals the fill of the set without multi-cell tiles by name and turn, the tiers
+show only `HH` outer seams, every link matches, and some tier is laid. The captures
+(`.scratch/orch-genworld/b18/`): `map_seed<N>_before.png` and `map_seed<N>_after.png` for seeds 9, 20,
+22 and 23 (the same world each, rings of rock cliff on the plateaus after); `upper_tiles_sheet.png`,
+the twelve tiles hill-shaded with their cell lines in red and rock tinted blue;
+`upper22_300m.png`, freecam over `upper-3x2-6` on seed 22 (the tier's top and its rock rim, a sink and
+two more tiers beyond); `upper22_low.png`, the same tier from 30 m over the plateau, about 900 m off
+(a rock face about 100 m tall over an orange talus apron, plants on its rim). Not run: the engine
+battery and the chapter regression. The look (size, rise, count, repetition) is the user's call.
+
+**Goal.** The user, after flying B14: "one thing to get more variety on the plateaus. There could be
+mesas on the plateaus too. Else desert looks good. enough variety."
+
+**Evidence (confidence: direction-sound, from the user's flight).** B14 left plateaus plain in 85 %
+of their cells (`MESA_PLAIN`), since features near cell middles drew a lattice of dots; B13 removed a
+square raised tier that drew square pillows.
+
+**Approach.** Multi-cell all-mesa tiles carrying a tier whose outline crosses their inner cell edges,
+so it keeps off the 1 km lattice; see Landed for why they are laid after the fill.
 
 # Wave C, look
 

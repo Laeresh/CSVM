@@ -17,8 +17,9 @@ each 64 m quad (0 sand, 1 scrub, 2 rock) is read off them by the rules the proto
 
 A multi-cell tile lists its footprint as "cells", (x, z) cells from its bounding box's low corner.
 Its heights and ground cover the whole box, and "edges" holds one seam per outer unit edge
-(outer_edges), each pinned like a one-cell tile's. Two are written: the flat base, and the airfield a
-strike pins, whose runway, taxiway and apron are paved ground (4).
+(outer_edges), each pinned like a one-cell tile's. The flat base and the airfield a strike pins, whose
+runway, taxiway and apron are paved ground (4), have weight 0; the upper mesas (UPPER), all-mesa boxes
+carrying a second tier, are laid over plateaus after the solver's fill.
 
 A corner may also be sea (S), at y = 0. A coast seam names its shore's position like a cliff's:
 basin to sea crosses at 5 or 6 tenths from the basin (BEACH_AT), mesa to sea at 5 (SEA_CLIFF_AT).
@@ -141,6 +142,23 @@ AIRFIELD_PAD = (640.0, 320.0, 2432.0, 1664.0)
 AIRFIELD_RAG = 50.0
 AIRFIELD_PAVED = [(14, 24, 34, 25), (30, 22, 31, 24), (26, 20, 34, 22)]
 PAVED = "4"
+
+# Upper mesas: multi-cell all-mesa tiles carrying a second tier, a union of ragged lobes (mesa_at) at
+# one rise, joined across the footprint's inner cell edges so the tier keeps off the 1 km lattice.
+# Each variant is (box cells x, z, lobes, lobe radius range, whether the first lobe carries a cap).
+# Only rectangles: in an L the relief's seam fields (unit_frame's span) stop short at the concave
+# corner, a step along its diagonal. The tier is zero within UPPER_ROOM of the outer edges, so the
+# seams stay plain HH. The solver lays them over plateaus after its fill, each turned variant weighed
+# against the one-cell all-mesa tiles (TileSolver.Overlay), so the fill's plateaus keep their extent. TUNE.
+UPPER = [((2, 1), 3, (110, 160), False), ((2, 1), 2, (120, 170), True),
+         ((2, 2), 3, (170, 280), False), ((2, 2), 2, (220, 320), True), ((2, 2), 4, (140, 220), False),
+         ((3, 2), 4, (180, 300), False), ((3, 2), 3, (200, 320), True),
+         ((2, 1), 4, (100, 150), False), ((2, 1), 3, (110, 160), False),
+         ((2, 2), 5, (130, 220), False), ((2, 2), 3, (180, 300), True), ((3, 2), 5, (160, 260), False)]
+UPPER_RISE = (80.0, 120.0)
+UPPER_ROOM = BAND_OUT + 32.0
+# A dozen variants share what seven at 0.3 each took: about one plateau cell in four.
+UPPER_WEIGHT = 0.175
 
 # Shore positions, tenths from the land corner. A beach needs room: its profile stays at the basin
 # for BAND_OUT from the corner and must reach the sea by the shore, which nearer than 5 makes it rock.
@@ -624,6 +642,45 @@ def build_base(seed, cells=BASE_CELLS, pad_at=base_pad):
     return h + r, wash
 
 
+def build_upper(seed, size, lobes, radii, cap):
+    """An all-mesa box of `size` cells carrying an upper mesa (UPPER): each lobe after the first
+    overlaps an earlier one, and a lobe whose apron would reach UPPER_ROOM of an edge is drawn again."""
+    rng = np.random.default_rng(seed)
+    cols, rows = size
+    cells = [(cx, cz) for cz in range(rows) for cx in range(cols)]
+    x, z = np.meshgrid(np.arange(cols * N + 1) * SPACING, np.arange(rows * N + 1) * SPACING)
+    room = np.minimum.reduce([x, z, cols * CELL - x, rows * CELL - z]) < UPPER_ROOM
+    rise = UPPER_RISE[0] + (UPPER_RISE[1] - UPPER_RISE[0]) * rng.random()
+    # The tier must cross an inner cell edge, or it is one more feature at a cell's middle; one that
+    # does not is drawn again whole, since a first lobe started on an edge sat its tiers on the lattice.
+    for _ in range(100):
+        up, centres = np.zeros_like(x), []
+        for k in range(lobes):
+            for _ in range(200):
+                radius = radii[0] + (radii[1] - radii[0]) * rng.random()
+                if centres:
+                    ax, az, ar = centres[int(rng.random() * len(centres))]
+                    a, reach = rng.random() * 2 * np.pi, (0.5 + 0.4 * rng.random()) * (ar + radius)
+                    cx, cz = ax + reach * np.cos(a), az + reach * np.sin(a)
+                else:
+                    cx, cz = rng.random() * cols * CELL, rng.random() * rows * CELL
+                lobe = mesa_at(rng, x, z, cx, cz, radius, rise, cap and k == 0, 0.3)
+                if lobe[room].max() == 0:
+                    up = np.maximum(up, lobe)
+                    centres.append((cx, cz, radius))
+                    break
+        top = up > rise / 2
+        if any(top[:, i * N].any() for i in range(1, cols)) or any(top[j * N].any() for j in range(1, rows)):
+            break
+    else:
+        raise ValueError(f"upper mesa {seed}: no tier crosses an inner cell edge")
+    outer = outer_edges(cells, ["HH"] * (2 * (cols + rows)))
+    h, wash = pin_edges(BASIN + MESA_RISE + up, np.zeros_like(x), outer, x, z)
+    r = relief(rng, outer, x, z, max(cols, rows) * CELL)
+    h, wash = pin_edges(erode(h + r) - r, wash, outer, x, z)
+    return cells, h + r, wash
+
+
 def ground(h, wash):
     out = []
     for b in range((h.shape[0] - 1) // 2):
@@ -852,6 +909,9 @@ def tile_paths(t):
 def add_paths(tiles):
     """Writes each tile's path pieces as "paths", after generation; heights and seams are untouched."""
     for t in tiles:
+        # An all-mesa tile has no port, and its distance field over a whole multi-cell box costs gigabytes.
+        if all(port_at(e) is None for e in t["edges"]):
+            continue
         paths = tile_paths(t)
         if paths:
             t["paths"] = paths
@@ -981,6 +1041,17 @@ def main():
         "heights": [round(float(y), 1) for y in h.ravel()],
         "ground": "".join(paved),
     })
+    # The upper mesas come last, so every older tile keeps its seed.
+    for v, (size, lobes, radii, cap) in enumerate(UPPER):
+        cells, h, wash = build_upper(102 + len(jobs) + len(coast) + GROUPS + v, size, lobes, radii, cap)
+        tiles.append({
+            "name": f"upper-{size[0]}x{size[1]}-{v + 1}",
+            "cells": [list(c) for c in cells],
+            "edges": ["HH"] * (2 * (size[0] + size[1])),
+            "weight": UPPER_WEIGHT,
+            "heights": [round(float(y), 1) for y in h.ravel()],
+            "ground": ground(h, wash),
+        })
     add_objects(tiles)
     add_paint(tiles)
     add_paths(tiles)

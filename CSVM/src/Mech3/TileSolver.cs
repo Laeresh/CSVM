@@ -9,9 +9,10 @@ namespace CSVM.Mech3;
 /// that meet carry matching seams. Collapse and propagate: the cell with the fewest options left
 /// takes a weighted pick, and its neighbours drop every option that no longer fits. The border's
 /// outer <c>repeat</c> cells must also meet copies of themselves, since the map-edge continuation
-/// repeats them outward (<see cref="MapEdgeExtender.FoldAxis"/>). A dead end starts again.
-/// A multi-cell tile is one option per cell, joined by inner edges only its own cells match, and
-/// stays out of the repeated border. Pins go down first, failing ones move (<see cref="Move"/>), and
+/// repeats them (<see cref="MapEdgeExtender.FoldAxis"/>), and a dead end starts again.
+/// A pinned multi-cell tile is one option per cell, joined by inner edges only its own cells match.
+/// No multi-cell tile stands in the repeated border; one with weight is laid after the fill (<see cref="Overlay"/>).
+/// Pins go down first, failing ones move (<see cref="Move"/>), and
 /// <c>allow</c> bars tiles from cells: a world without sea bars every coast tile.
 /// </summary>
 public static class TileSolver
@@ -83,6 +84,7 @@ public static class TileSolver
             }
             if (TrySolve(model, layout, links, rng) is { } placed)
             {
+                Overlay(model, placed, layout, rng);
                 return new Solution(placed, layout);
             }
         }
@@ -129,6 +131,91 @@ public static class TileSolver
             int row = Math.Clamp(p.Row + rng.Next(-reach, reach + 1), low, Math.Max(low, n - low - depth));
             return p with { Col = col, Row = row };
         }).ToArray();
+    }
+
+    /// <summary>Lays the multi-cell tiles with weight over a solved grid. Each covers one-cell tiles
+    /// whose outer seams it repeats, so every link still matches and the fill's plateaus keep their extent.
+    /// Picked during the fill, one in open ground forced its seams on its neighbours and grew a plateau
+    /// round it. Each cell, in a seeded order, is a box's low corner. Its fitting turned tiles' weights
+    /// stand against the one-cell tiles that fit its seams.</summary>
+    private static void Overlay(Model m, Placement[] placed, IReadOnlyList<Pin> pins, Random rng)
+    {
+        if (m.Overlays.Length == 0)
+        {
+            return;
+        }
+        int n = m.N;
+        var pinned = new bool[n * n];
+        foreach (var pin in pins)
+        {
+            foreach (var (dx, dz) in m.Set.CellsOf(pin.Tile, pin.Rotation))
+            {
+                pinned[((pin.Row + dz) * n) + pin.Col + dx] = true;
+            }
+        }
+        var order = Enumerable.Range(0, n * n).ToArray();
+        rng.Shuffle(order);
+        var fitting = new List<(int Tile, int Rotation)>();
+        foreach (int c in order)
+        {
+            fitting.Clear();
+            float total = 0f;
+            foreach (var (tile, rotation) in m.Overlays)
+            {
+                if (Fits(tile, rotation, c))
+                {
+                    fitting.Add((tile, rotation));
+                    total += m.Set.Tiles[tile].Weight;
+                }
+            }
+            if (fitting.Count == 0)
+            {
+                continue;
+            }
+            // Against every one-cell tile the fill could have laid here, as a pick in the fill weighs them.
+            int was = m.Index[placed[c]];
+            float keep = m.Free.Where(o => Enumerable.Range(0, 4).All(s => m.Edge[o, s] == m.Edge[was, s])).Sum(o => m.Set.Tiles[m.Options[o].Tile].Weight);
+            float roll = (float)rng.NextDouble() * (total + keep);
+            foreach (var (tile, rotation) in fitting)
+            {
+                roll -= m.Set.Tiles[tile].Weight;
+                if (roll < 0f)
+                {
+                    foreach (var (dx, dz) in m.Set.CellsOf(tile, rotation))
+                    {
+                        placed[c + (dz * n) + dx] = new Placement(tile, rotation, dx, dz);
+                    }
+                    break;
+                }
+            }
+        }
+
+        bool Fits(int tile, int rotation, int low)
+        {
+            var (width, depth) = m.Set.SizeOf(tile, rotation);
+            if ((low % n) + width > n || (low / n) + depth > n)
+            {
+                return false;
+            }
+            foreach (var (dx, dz) in m.Set.CellsOf(tile, rotation))
+            {
+                int c = low + (dz * n) + dx;
+                var option = new Placement(tile, rotation, dx, dz);
+                if (pinned[c] || m.Border(c) || m.Big(placed[c].Tile) || m.Allow?.Invoke(c, option) == false)
+                {
+                    return false;
+                }
+                int o = m.Index[option], was = m.Index[placed[c]];
+                for (int side = 0; side < 4; side++)
+                {
+                    if (m.Set.EdgeOf(tile, rotation, side, dx, dz) != null && m.Edge[o, side] != m.Edge[was, side])
+                    {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
     }
 
     private static Placement[]? TrySolve(Model m, IReadOnlyList<Pin> pins, List<(int A, int SideA, int B, int SideB)> links, Random rng)
@@ -293,15 +380,16 @@ public static class TileSolver
     /// <summary>A solved grid, and the pins where the solve finally laid them.</summary>
     public sealed record Solution(Placement[] Cells, IReadOnlyList<Pin> Pins);
 
-    // A solve's fixed inputs. The solver picks Free options (weight above 0), a border cell only
-    // Basic ones: no multi-cell tile stands where the edge repeats. Start holds each cell's, less what allow bars.
+    // A solve's fixed inputs. The fill picks Free options (one-cell, weight above 0); Start holds
+    // each cell's, less what allow bars. Overlays are the multi-cell tiles with weight, each turn.
     private sealed class Model
     {
         public Model(SeamTiles set, int n, int repeat, List<Placement> options, int[,] edge, int[,] back, int seamCount, Func<int, Placement, bool>? allow)
         {
-            (Set, N, Repeat, Options, Edge, Back, SeamCount) = (set, n, repeat, options, edge, back, seamCount);
-            Free = Enumerable.Range(0, options.Count).Where(o => set.Tiles[options[o].Tile].Weight > 0f).ToArray();
-            Basic = Free.Where(o => !Big(options[o].Tile)).ToArray();
+            (Set, N, Repeat, Options, Edge, Back, SeamCount, Allow) = (set, n, repeat, options, edge, back, seamCount, allow);
+            Free = Enumerable.Range(0, options.Count).Where(o => set.Tiles[options[o].Tile].Weight > 0f && !Big(options[o].Tile)).ToArray();
+            Overlays = Enumerable.Range(0, set.Tiles.Count).Where(t => set.Tiles[t].Weight > 0f && Big(t))
+                .SelectMany(t => Enumerable.Range(0, 4).Select(r => (t, r))).ToArray();
             Index = new Dictionary<Placement, int>();
             for (int o = 0; o < options.Count; o++)
             {
@@ -310,8 +398,7 @@ public static class TileSolver
             Start = new int[n * n][];
             for (int c = 0; c < Start.Length; c++)
             {
-                var start = Border(c) ? Basic : Free;
-                Start[c] = allow == null ? start : start.Where(o => allow(c, options[o])).ToArray();
+                Start[c] = allow == null ? Free : Free.Where(o => allow(c, options[o])).ToArray();
             }
         }
 
@@ -329,9 +416,11 @@ public static class TileSolver
 
         public int SeamCount { get; }
 
+        public Func<int, Placement, bool>? Allow { get; }
+
         public int[] Free { get; }
 
-        public int[] Basic { get; }
+        public (int Tile, int Rotation)[] Overlays { get; }
 
         public int[][] Start { get; }
 
