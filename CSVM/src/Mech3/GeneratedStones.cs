@@ -112,9 +112,9 @@ public sealed class GeneratedStones
     }
 
     /// <summary>Stones a hectare on one 64 m quad: none past <see cref="MaxSlope"/>, else rock's or scree's own rate.
-    /// Open ground takes its rate times <paramref name="density"/>, the density noise's factor (0 bare, 2 densest). The sea and paving take none.</summary>
+    /// Open ground takes its rate times <paramref name="density"/>, the density noise's factor (0 bare, 2 densest). The sea, paving and beach take none.</summary>
     internal static float PerHectare(GeneratedWorld.Ground ground, bool scree, float slope, float density) =>
-        slope > MaxSlope || ground is GeneratedWorld.Ground.Water or GeneratedWorld.Ground.Paved ? 0f
+        slope > MaxSlope || ground is GeneratedWorld.Ground.Water or GeneratedWorld.Ground.Paved or GeneratedWorld.Ground.Beach ? 0f
         : ground == GeneratedWorld.Ground.Rock ? RockPerHa
         : scree ? ScreePerHa
         : (ground == GeneratedWorld.Ground.Scrub ? ScrubPerHa : SandPerHa) * density;
@@ -144,6 +144,9 @@ public sealed class GeneratedStones
                     // Kept off the quad's edges, where float rounding would put a stone in its neighbour.
                     float x = x0 + ((qx + 0.01f + (0.98f * Unit(grid.Seed, qx, qz, (i * 5) + 0))) * m);
                     float z = z0 + ((qz + 0.01f + (0.98f * Unit(grid.Seed, qx, qz, (i * 5) + 1))) * m);
+                    // A rock or shore quad dips under the sea; no stone stands in the water or at its edge.
+                    if (grid.HeightAt(x, z) < GeneratedWorld.DryAbove)
+                        continue;
                     float u = Unit(grid.Seed, qx, qz, (i * 5) + 2);
                     float size = scree ? Mathf.Lerp(ScreeMinM, ScreeMaxM, u * u) : Mathf.Lerp(OpenMinM, OpenMaxM, u * u * u);
                     var at = new Vector3(x, grid.HeightAt(x, z) - (size * SinkPerSlope * slope), z);

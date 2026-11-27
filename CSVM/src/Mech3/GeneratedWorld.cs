@@ -54,7 +54,19 @@ public static class GeneratedWorld
     internal const string ScrubEdgeTexture = "desert_scrub_edge";
     internal const string RockEdgeTexture = "desert_rock_edge";
     internal const string PavedTexture = "desert_paved";
+    internal const string BeachTexture = "desert_beach";
+    internal const string BeachEdgeTexture = "desert_beach_edge";
     internal const string TextureFolder = "res://data/generated_ground";
+
+    /// <summary>TUNE. A sand or scrub quad whose lowest corner stands below this, metres, is beach: pale, bare ground.</summary>
+    internal const float BeachTop = 20f;
+
+    /// <summary>TUNE. How far the surf ring reaches seaward of the waterline, metres. Twice C2's beach surf fade (21 m), since a
+    /// sloped beach takes none of the swash C2's flat painted beach does.</summary>
+    internal const float SurfRingMetres = 40f;
+
+    /// <summary>TUNE. No stone stands below this height, metres, so none stands in the water or at its edge.</summary>
+    internal const float DryAbove = 0.5f;
 
     // A fixed afternoon sun for the baked corner shade, which the original bakes per tile.
     internal static readonly Vector3 SunDir = new Vector3(-0.5f, 0.75f, 0.45f).Normalized();
@@ -87,6 +99,9 @@ public static class GeneratedWorld
     // world without sea has is 99 m, so its swell is untouched.
     private const float SwellAboveSea = 60f;
 
+    // C2's own surf ring repeats its texture every 12 m along the shore.
+    private const float SurfAlongMetres = 12f;
+
     // Clutter stamps at integer UV points under a strict edge test. Offset from the vertex grid,
     // or every stamp would fall on an edge.
     private static readonly Vector2 UvOffset = new(0.37f, 0.61f);
@@ -94,16 +109,18 @@ public static class GeneratedWorld
     private static readonly (int Dx, int Dz)[] Sides = { (1, 0), (-1, 0), (0, 1), (0, -1) };
 
     // C2's ground textures, each answered by the desert's own (data/generated_ground), then the
-    // desert's edge overlays and paving, which C2 has no texture for. The bare grounds and the paving
-    // carry names no clutter template or Rich pick keys on, so nothing grows there.
+    // desert's edge overlays, paving and beach, which C2 has no texture for. The bare grounds, the paving
+    // and the beach carry names no clutter template or Rich pick keys on, so nothing grows there.
     private static readonly (string Name, string Generated)[] GroundTextures =
     {
         ("terpat04", "desert_sand"), ("terpat01", "desert_scrub"), ("cliff01", "desert_rock"),
         (ScrubEdgeTexture, ScrubEdgeTexture), (RockEdgeTexture, RockEdgeTexture),
         (SandBareTexture, "desert_sand"), (ScrubBareTexture, "desert_scrub"), (PavedTexture, PavedTexture),
+        (BeachTexture, BeachTexture), (BeachEdgeTexture, BeachEdgeTexture),
     };
 
-    // The tile file's ground codes. Paved is an airfield's runway, taxiway and apron.
+    // The tile file's ground codes. Paved is an airfield's runway, taxiway and apron. Beach is no file code:
+    // the grid marks it on sand and scrub below BeachTop.
     internal enum Ground
     {
         Sand,
@@ -111,6 +128,7 @@ public static class GeneratedWorld
         Rock,
         Water,
         Paved,
+        Beach,
     }
 
     /// <summary>The cells of the outer strip the map edge repeats, where no multi-cell tile stands.</summary>
@@ -217,9 +235,17 @@ public static class GeneratedWorld
                 donors.Borrow(paint.Chapter, paint.Texture);
             }
         }
+        // The chapter's surf ring along the shore, at the tint its own ring draws; none where it has none.
+        int surf = MostUsedMaterial(gamez, SceneBuilder.IsSurfTexture);
         var palette = new Palette(sand, scrub, rock, AddMaterial(gamez, ScrubEdgeTexture, scrub), AddMaterial(gamez, RockEdgeTexture, rock),
             AddMaterial(gamez, SandBareTexture, sand), AddMaterial(gamez, ScrubBareTexture, scrub), AddMaterial(gamez, PavedTexture, sand),
-            water < 0 ? sand : water, waterMetres, waterTint, paints);
+            water < 0 ? sand : water, waterMetres, waterTint, paints)
+        {
+            Beach = AddMaterial(gamez, BeachTexture, sand),
+            BeachEdge = AddMaterial(gamez, BeachEdgeTexture, sand),
+            Surf = surf,
+            SurfTint = WaterLook(gamez, surf).Tint,
+        };
 
         float half = ChunksPerSide * ChunkMetres * 0.5f;
         int repeat = MapEdgeExtender.DefaultBlockCells(Chapter);
@@ -307,7 +333,7 @@ public static class GeneratedWorld
         double meshesMs = System.Diagnostics.Stopwatch.GetElapsedTime(generated, end).TotalMilliseconds;
         if (coast)
         {
-            Log.Info("world", $"generated world: sea along -z, {terrain.WaterQuads} water quads in {(water >= 0 ? gamez.Materials[water].TextureName : "sand")} material {water} at {waterMetres:0.#} m a repeat, tint {waterTint.R:0.00},{waterTint.G:0.00},{waterTint.B:0.00}");
+            Log.Info("world", $"generated world: sea along -z, {terrain.WaterQuads} water quads in {(water >= 0 ? gamez.Materials[water].TextureName : "sand")} material {water} at {waterMetres:0.#} m a repeat, tint {waterTint.R:0.00},{waterTint.G:0.00},{waterTint.B:0.00}; {terrain.BeachQuads} beach quads; surf ring {(surf >= 0 ? $"in {gamez.Materials[surf].TextureName} material {surf}, {SurfRingMetres:0} m" : "none, the chapter draws none")}");
         }
         Log.Info("world", $"generated world: {(coast ? CoastBiome : Biome)} seed={seed} over {Chapter}, {ChunksPerSide}x{ChunksPerSide} tiles of {ChunkMetres:0} m at {MeshMetres:0} m from {tiles.Tiles.Count} kinds, edge repeat {repeat}, markers kept={kept} partition entries dropped={dropped} objects={objects} of {terrain.Objects.Count}, solve ms={heightsMs:0} meshes ms={meshesMs:0}");
         return gamez;
@@ -510,6 +536,7 @@ public static class GeneratedWorld
                 {
                     Ground.Rock => palette.Rock,
                     Ground.Paved => palette.Paved,
+                    Ground.Beach => palette.Beach,
                     Ground.Scrub => bare ? palette.ScrubBare : palette.Scrub,
                     _ => bare ? palette.SandBare : palette.Sand,
                 };
@@ -517,19 +544,13 @@ public static class GeneratedWorld
                 if (ground == Ground.Water)
                 {
                     mesh.Polygons.Add(WaterQuad(mesh, corners, palette, sea));
+                    AddSurf(mesh, corners, t, qx, qz, palette);
                     continue;
                 }
                 // A paint whose texture this world lacks leaves the paving's own, world-mapped.
                 var paints = ground == Ground.Paved ? t.PaintsAt(middle.X, middle.Z).FindAll(p => palette.Paints.ContainsKey(p.Paint.Texture)) : null;
                 var (under, painted) = paints?.Find(p => !p.Paint.Overlay) ?? default;
                 material = under != null ? palette.Paints[under.Texture] : material;
-                var poly = new GameZPolygon
-                {
-                    MaterialIndex = material,
-                    UvCoords = new List<Vector2>(4),
-                    VertexColors = new List<Color>(4),
-                    NormalIndices = new List<int>(corners),
-                };
                 // Rock is mapped top-down like the ground, never per face: a per-quad axis breaks the
                 // texture at every edge and the face reads as shards. Steep faces stretch instead.
                 float repeat = rock ? CliffMetresPerRepeat : MetresPerRepeat;
@@ -539,39 +560,136 @@ public static class GeneratedWorld
                 bool flipU = !rock && MirrorsRepeat(t.Seed, cellX, 0), flipV = !rock && MirrorsRepeat(t.Seed, cellZ, 1);
                 float edgeU = ((Centre.X - half + (cellX * MetresPerRepeat)) / MetresPerRepeat) + UvOffset.X;
                 float edgeV = ((Centre.Y - half + (cellZ * MetresPerRepeat)) / MetresPerRepeat) + UvOffset.Y;
-                foreach (int c in corners)
+                var origin = mesh.Vertices[corners[0]];
+                bool shore = corners.Any(c => mesh.Vertices[c].Y < 0f);
+                foreach (var piece in shore ? AboveSea(mesh, corners) : new[] { corners })
                 {
-                    var v = mesh.Vertices[c];
-                    poly.VertexIndices.Add(c);
-                    float su = (v.X / repeat) + UvOffset.X, sv = (v.Z / repeat) + UvOffset.Y;
-                    poly.UvCoords.Add(painted?.Invoke(v.X, v.Z) ?? new Vector2(flipU ? (2f * edgeU) - su : su, flipV ? (2f * edgeV) - sv : sv));
-                    float shade = Math.Clamp(mesh.Normals[c].Dot(SunDir) / SunDir.Y, 0f, 1f);
-                    float g = ShadeFloor + ((1f - ShadeFloor) * shade);
-                    // Vertex colours top out at 1, so the tone only darkens. The hue only warms, since
-                    // a cooler shift reads as a blue cast.
-                    var (tone, hue) = ToneAt(t, v.X, v.Z);
-                    g *= tone;
-                    poly.VertexColors.Add(new Color(g, g * (1f - (0.4f * hue)), g * (1f - hue)));
-                }
-                AddEdges(poly, mesh, corners, t, qx, qz, ground, palette);
-                foreach (var (paint, uv) in paints?.Where(p => p.Paint.Overlay && painted != null) ?? Enumerable.Empty<(SeamTiles.TilePaint, Func<float, float, Vector2>)>())
-                {
-                    (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass
+                    var poly = new GameZPolygon
                     {
-                        MaterialIndex = palette.Paints[paint.Texture],
-                        UvCoords = corners.Select(c => uv(mesh.Vertices[c].X, mesh.Vertices[c].Z)).ToList(),
-                    });
+                        MaterialIndex = material,
+                        UvCoords = new List<Vector2>(piece.Length),
+                        VertexColors = new List<Color>(piece.Length),
+                        NormalIndices = new List<int>(piece),
+                    };
+                    foreach (int c in piece)
+                    {
+                        var v = mesh.Vertices[c];
+                        poly.VertexIndices.Add(c);
+                        float su = (v.X / repeat) + UvOffset.X, sv = (v.Z / repeat) + UvOffset.Y;
+                        poly.UvCoords.Add(painted?.Invoke(v.X, v.Z) ?? new Vector2(flipU ? (2f * edgeU) - su : su, flipV ? (2f * edgeV) - sv : sv));
+                        float shade = Math.Clamp(mesh.Normals[c].Dot(SunDir) / SunDir.Y, 0f, 1f);
+                        float g = ShadeFloor + ((1f - ShadeFloor) * shade);
+                        // Vertex colours top out at 1, so the tone only darkens. The hue only warms, since
+                        // a cooler shift reads as a blue cast.
+                        var (tone, hue) = ToneAt(t, v.X, v.Z);
+                        g *= tone;
+                        poly.VertexColors.Add(new Color(g, g * (1f - (0.4f * hue)), g * (1f - hue)));
+                    }
+                    AddEdges(poly, mesh, origin, t, qx, qz, ground, palette);
+                    foreach (var (paint, uv) in paints?.Where(p => p.Paint.Overlay && painted != null) ?? Enumerable.Empty<(SeamTiles.TilePaint, Func<float, float, Vector2>)>())
+                    {
+                        (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass
+                        {
+                            MaterialIndex = palette.Paints[paint.Texture],
+                            UvCoords = piece.Select(c => uv(mesh.Vertices[c].X, mesh.Vertices[c].Z)).ToList(),
+                        });
+                    }
+                    mesh.Polygons.Add(poly);
                 }
-                mesh.Polygons.Add(poly);
                 // A shore quad dips under the sea, which covers it, so the water's edge follows the slope.
-                if (corners.Any(c => mesh.Vertices[c].Y < 0f))
+                if (shore)
                 {
                     mesh.Polygons.Add(WaterQuad(mesh, corners, palette, sea));
+                    AddSurf(mesh, corners, t, qx, qz, palette);
                 }
             }
         }
 
         return mesh;
+    }
+
+    // The quad's land above the sea: each of its two triangles (split low corner to high, as HeightAt reads it) cut
+    // at y = 0. Land left under the water read as shore to the ocean mask, which held the waves off it.
+    private static IEnumerable<int[]> AboveSea(GameZMesh mesh, int[] corners)
+    {
+        foreach (var tri in new[] { new[] { corners[0], corners[1], corners[2] }, new[] { corners[0], corners[2], corners[3] } })
+        {
+            var kept = Keep(tri.Select(c => new Corner(mesh.Vertices[c], mesh.Normals[c], 0f)).ToList(), c => c.P.Y);
+            if (kept.Count < 3)
+            {
+                continue;
+            }
+            var piece = new int[kept.Count];
+            for (int k = 0; k < kept.Count; k++)
+            {
+                // A cut corner lands on y = 0 up to rounding, which must not dip it under the sea.
+                mesh.Vertices.Add(kept[k].P with { Y = Math.Max(kept[k].P.Y, 0f) });
+                mesh.Normals.Add(kept[k].N);
+                piece[k] = mesh.Vertices.Count - 1;
+            }
+            yield return piece;
+        }
+    }
+
+    // The surf ring over a sea quad within SurfRingMetres of the waterline, at sea level as C2 lays its srf ring.
+    // U runs from 0 at the waterline to 1 at the ring's seaward edge, read off each corner's shore distance. Under the
+    // land U falls below 0, so the coverage stays full against it. The Enhanced ocean breaks its surf over that coverage.
+    private static void AddSurf(GameZMesh mesh, int[] corners, Grid t, int qx, int qz, Palette palette)
+    {
+        if (palette.Surf < 0)
+        {
+            return;
+        }
+        var ring = new List<Corner>(4);
+        foreach (var (da, db) in new[] { (0, 0), (0, 1), (1, 1), (1, 0) })
+        {
+            var v = mesh.Vertices[corners[ring.Count]];
+            ring.Add(new Corner(new Vector3(v.X, 0f, v.Z), Vector3.Up, t.ShoreDistance(qx + da, qz + db)));
+        }
+        var kept = Keep(ring, c => SurfRingMetres - c.D);
+        if (kept.Count < 3)
+        {
+            return;
+        }
+        var poly = new GameZPolygon
+        {
+            MaterialIndex = palette.Surf,
+            Priority = 1,
+            UvCoords = new List<Vector2>(kept.Count),
+            VertexColors = new List<Color>(kept.Count),
+            NormalIndices = new List<int>(kept.Count),
+        };
+        foreach (var c in kept)
+        {
+            mesh.Vertices.Add(c.P);
+            mesh.Normals.Add(Vector3.Up);
+            poly.VertexIndices.Add(mesh.Vertices.Count - 1);
+            poly.NormalIndices.Add(mesh.Vertices.Count - 1);
+            poly.UvCoords.Add(new Vector2(c.D / SurfRingMetres, (c.P.X + c.P.Z) / SurfAlongMetres));
+            poly.VertexColors.Add(palette.SurfTint);
+        }
+        mesh.Polygons.Add(poly);
+    }
+
+    // The part of a convex polygon where value is 0 or above, a corner cut along each edge crossing 0.
+    private static List<Corner> Keep(List<Corner> poly, Func<Corner, float> value)
+    {
+        var kept = new List<Corner>(poly.Count + 1);
+        for (int k = 0; k < poly.Count; k++)
+        {
+            var (p, q) = (poly[k], poly[(k + 1) % poly.Count]);
+            float vp = value(p), vq = value(q);
+            if (vp >= 0f)
+            {
+                kept.Add(p);
+            }
+            if ((vp >= 0f) != (vq >= 0f))
+            {
+                float s = vp / (vp - vq);
+                kept.Add(new Corner(p.P.Lerp(q.P, s), p.N.Lerp(q.N, s).Normalized(), Mathf.Lerp(p.D, q.D, s)));
+            }
+        }
+        return kept;
     }
 
     // A sea quad as C2's own sea sheet draws: flat at y = 0 over the floor, at C2's repeat and tint,
@@ -603,13 +721,12 @@ public static class GeneratedWorld
         return poly;
     }
 
-    // One overlay pass per side whose neighbour's ground edges into this quad: scrub over sand,
-    // rock over either. Both edge textures are opaque at v = 1, the shared side.
-    private static void AddEdges(GameZPolygon poly, GameZMesh mesh, int[] corners, Grid t,
+    // One overlay pass per side whose neighbour's ground edges into this quad: scrub over sand, beach over
+    // either, rock over all three. Every edge texture is opaque at v = 1, the shared side; origin is the quad's low corner.
+    private static void AddEdges(GameZPolygon poly, GameZMesh mesh, Vector3 origin, Grid t,
         int qx, int qz, Ground ground, Palette palette)
     {
         int last = (ChunksPerSide * (int)(ChunkMetres / MeshMetres)) - 1;
-        var origin = mesh.Vertices[corners[0]];
         foreach (var (dx, dz) in Sides)
         {
             int nx = qx + dx, nz = qz + dz;
@@ -620,13 +737,14 @@ public static class GeneratedWorld
             var next = t.GroundAt(nx, nz);
             int edge = next == Ground.Rock && ground != Ground.Rock ? palette.RockEdge
                 : next == Ground.Scrub && ground == Ground.Sand ? palette.ScrubEdge
+                : next == Ground.Beach && ground is Ground.Sand or Ground.Scrub ? palette.BeachEdge
                 : -1;
             if (edge < 0)
             {
                 continue;
             }
-            var uv = new List<Vector2>(4);
-            foreach (int c in corners)
+            var uv = new List<Vector2>(poly.VertexIndices.Count);
+            foreach (int c in poly.VertexIndices)
             {
                 var v = mesh.Vertices[c];
                 float fx = (v.X - origin.X) / MeshMetres, fz = (v.Z - origin.Z) / MeshMetres;
@@ -822,7 +940,20 @@ public static class GeneratedWorld
     // replaces, and the desert's own overlays, bare grounds and paving. Water is C2's sea as drawn.
     // Paints holds a material per paint texture the world can draw.
     private readonly record struct Palette(int Sand, int Scrub, int Rock, int ScrubEdge, int RockEdge, int SandBare, int ScrubBare,
-        int Paved, int Water, float WaterMetres, Color WaterTint, IReadOnlyDictionary<string, int> Paints);
+        int Paved, int Water, float WaterMetres, Color WaterTint, IReadOnlyDictionary<string, int> Paints)
+    {
+        public int Beach { get; init; }
+
+        public int BeachEdge { get; init; }
+
+        /// <summary>The chapter's surf ring material, -1 where it has none.</summary>
+        public int Surf { get; init; }
+
+        public Color SurfTint { get; init; }
+    }
+
+    // A polygon corner being cut: its position, normal and shore distance (the surf ring's U).
+    private readonly record struct Corner(Vector3 P, Vector3 N, float D);
 
     /// <summary>The solved tiles laid into one world grid of heights and quad grounds, index 0 at
     /// the low x, low z corner. Neighbouring tiles write the same heights along a shared edge.</summary>
@@ -833,6 +964,7 @@ public static class GeneratedWorld
         private readonly int _quads;
         private readonly int _fold;
         private readonly SeamTiles _tiles;
+        private float[]? _shore;
 
         internal Grid(SeamTiles tiles, TileSolver.Solution solved, int seed, int repeat)
         {
@@ -890,6 +1022,24 @@ public static class GeneratedWorld
                     float x = Centre.X - HalfExtent + (i * Spacing), z = Centre.Y - HalfExtent + (j * Spacing);
                     _h[(j * Samples) + i] += PinnedSwell(x, z, held) * Mathf.SmoothStep(0f, SwellAboveSea, _h[(j * Samples) + i]);
                     Highest = Math.Max(Highest, _h[(j * Samples) + i]);
+                }
+            }
+
+            // Sand and scrub reaching down toward the sea are beach, read off the drawn heights. A world without sea
+            // has no land this low (99 m at least), so it has none.
+            int stride = (int)(MeshMetres / Spacing);
+            for (int qz = 0; qz < _quads; qz++)
+            {
+                for (int qx = 0; qx < _quads; qx++)
+                {
+                    ref byte g = ref _ground[(qz * _quads) + qx];
+                    float low = Math.Min(Math.Min(At(qx * stride, qz * stride), At((qx + 1) * stride, qz * stride)),
+                        Math.Min(At(qx * stride, (qz + 1) * stride), At((qx + 1) * stride, (qz + 1) * stride)));
+                    if (g is (byte)Ground.Sand or (byte)Ground.Scrub && low < BeachTop)
+                    {
+                        g = (byte)Ground.Beach;
+                        BeachQuads++;
+                    }
                 }
             }
 
@@ -955,6 +1105,9 @@ public static class GeneratedWorld
 
         /// <summary>The mesh quads of sea on the grid.</summary>
         public int WaterQuads { get; }
+
+        /// <summary>The mesh quads of beach on the grid (<see cref="BeachTop"/>).</summary>
+        public int BeachQuads { get; }
 
         /// <summary>The ground height under a world point on the chunk mesh's triangles, not the finer samples the mesh
         /// skips. Each <see cref="MeshMetres"/> quad splits from its low corner to its high one.</summary>
@@ -1023,6 +1176,15 @@ public static class GeneratedWorld
         /// <summary>Whether a world point is under the sea: a sea quad, or a shore quad's ground below y = 0.</summary>
         public bool WaterAt(float x, float z) => GroundUnder(x, z) == Ground.Water || HeightAt(x, z) < 0f;
 
+        /// <summary>Mesh vertex (<paramref name="a"/>, <paramref name="b"/>)'s signed distance to the waterline, metres: below 0 on
+        /// land, above under the sea. Exact within two quads of the waterline, <see cref="float.MaxValue"/> (signed) past them.</summary>
+        internal float ShoreDistance(int a, int b)
+        {
+            _shore ??= ShoreDistances();
+            int n = _quads + 1;
+            return _shore[(Math.Clamp(b, 0, _quads) * n) + Math.Clamp(a, 0, _quads)];
+        }
+
         // Past the grid's edge stand the continuation's copies of the border tiles. A normal on the
         // edge reads its neighbour there, and further out the grid clamps.
         internal float At(int i, int j)
@@ -1056,6 +1218,66 @@ public static class GeneratedWorld
         }
 
         private static float Smooth(float t) => t * t * (3f - (2f * t));
+
+        // Every mesh vertex's shore distance. The waterline's pieces are where each quad's two triangles (split as
+        // HeightAt reads them) cross y = 0. A vertex reads its nearest piece among the quads within two of it.
+        private float[] ShoreDistances()
+        {
+            int stride = (int)(MeshMetres / Spacing), n = _quads + 1;
+            float x0 = Centre.X - HalfExtent, z0 = Centre.Y - HalfExtent;
+            Vector3 P(int a, int b) => new(x0 + (a * MeshMetres), At(a * stride, b * stride), z0 + (b * MeshMetres));
+            var pieces = new List<(Vector2 A, Vector2 B)>?[_quads * _quads];
+            for (int qz = 0; qz < _quads; qz++)
+            {
+                for (int qx = 0; qx < _quads; qx++)
+                {
+                    var (c0, c1, c2, c3) = (P(qx, qz), P(qx, qz + 1), P(qx + 1, qz + 1), P(qx + 1, qz));
+                    foreach (var tri in new[] { new[] { c0, c1, c2 }, new[] { c0, c2, c3 } })
+                    {
+                        var cut = new List<Vector2>(2);
+                        for (int k = 0; k < 3; k++)
+                        {
+                            var (p, q) = (tri[k], tri[(k + 1) % 3]);
+                            if ((p.Y < 0f) != (q.Y < 0f))
+                            {
+                                var at = p.Lerp(q, p.Y / (p.Y - q.Y));
+                                cut.Add(new Vector2(at.X, at.Z));
+                            }
+                        }
+                        if (cut.Count == 2)
+                        {
+                            (pieces[(qz * _quads) + qx] ??= new()).Add((cut[0], cut[1]));
+                        }
+                    }
+                }
+            }
+
+            var d = new float[n * n];
+            for (int b = 0; b < n; b++)
+            {
+                for (int a = 0; a < n; a++)
+                {
+                    var p = P(a, b);
+                    var at = new Vector2(p.X, p.Z);
+                    float best = float.MaxValue;
+                    for (int qz = Math.Max(0, b - 2); qz < Math.Min(_quads, b + 2); qz++)
+                    {
+                        for (int qx = Math.Max(0, a - 2); qx < Math.Min(_quads, a + 2); qx++)
+                        {
+                            foreach (var (s, e) in pieces[(qz * _quads) + qx] ?? Enumerable.Empty<(Vector2, Vector2)>())
+                            {
+                                // The nearest point on the piece, by hand: Geometry2D needs the engine.
+                                var along = e - s;
+                                float f = along.LengthSquared() > 0f ? Math.Clamp((at - s).Dot(along) / along.LengthSquared(), 0f, 1f) : 0f;
+                                best = Math.Min(best, at.DistanceTo(s + (along * f)));
+                            }
+                        }
+                    }
+                    d[(b * n) + a] = p.Y >= 0f ? -best : best;
+                }
+            }
+            return d;
+        }
 
         private Ground GroundUnder(float x, float z) =>
             GroundAt((int)MathF.Floor((x - Centre.X + HalfExtent) / MeshMetres), (int)MathF.Floor((z - Centre.Y + HalfExtent) / MeshMetres));

@@ -103,7 +103,9 @@ internal sealed class OceanStage
         if (Ocean != null)
         {
             Ocean.DebugDrive = _spec.DebugWake;
-            if (CoastSpray.Create(Ocean, Ocean.Mask, _spec.CoastSpray, _zrdr, _textures, _ambience) is { } spray)
+            // A generated coast paints no coast, so its cliffs are bare sites, which spray only with quays.
+            string sprayWord = _spec.GeneratedCoast ? _spec.CoastSpray + ",quays" : _spec.CoastSpray;
+            if (CoastSpray.Create(Ocean, Ocean.Mask, sprayWord, _zrdr, _textures, _ambience) is { } spray)
                 Ocean.AddChild(spray);
             _plane.AddChild(Ocean);
         }

@@ -392,7 +392,7 @@ can dead-end, so the restart is needed here.
   0.5 m of y = 0; nothing more. On the coastal stage it builds over the generated sea: `base=wtr00000.tif
   tile=64.0m base_tris=34844` (16,932 sea quads and 490 shore quads), its shore distance from the land
   triangles. No cliff spray: `CoastSpray` fires only off painted coasts, and bare sites only with
-  `--coast-spray=…,quays`.
+  `--coast-spray=…,quays`. B14's shore cuts the land at y = 0, lays a surf ring and sprays the bare sites.
 - **Weights against lattice dots.** `WEIGHT_BY_MESA` is `{0: 3.0, 1: 0.2, 2: 0.9, 3: 0.1, 4: 2.0}`
   (was 0.6, 0.8 and 1.0 for two to four mesa corners), the all-mesa interiors as shares of the
   four-corner weight. Over `TileSolver` seeds 1 to 20 at 16 x 16, interior lattice corners (196 a map,
@@ -705,7 +705,7 @@ overview; the weights and the off-centre placement break that up.
 
 ## B14 ◐ Polish the tiles' remaining grid cues and the shore
 
-**Landed** (issues 1 and 3 and the plateau terraces; 2 and 4 open).
+**Landed** (issues 1, 2 and 3, the plateau terraces and the shore; 4 open).
 
 - **Plateau terraces.** Mesa-heavy landlocked maps drew a maze of plateau strips 1 km apart. Measured
   over `GeneratedWorld.Solve` seeds 1 to 40 (a temporary test and script, deleted): a plateau turns
@@ -737,7 +737,38 @@ overview; the weights and the off-centre placement break that up.
   gains `BASIN_OPEN`, keeping the pattern's total weight. The groups come after the coast tiles, so
   every older tile keeps its seed and heights. The solve's options change, so every landlocked
   world is drawn again: seed 1 now holds mesas.
-- **Not done.** The shore's pale band (2) and straight coast runs (4). `SeaDepths` knots every 2
+- **The shore** (issue 2, and the user's verdict on `desert-coast,1`: "coast: we need a beach. Waves dont reach
+  beach and cliffs (should be animated). There are trees and bushes in the water. Shape of the coastline is ok.").
+  - *Waves.* A shore quad's land ran on under the water to the sea floor. The ocean mask reads every texel a
+    solid triangle covers as land, shore distance 0, so the water over the drowned land drew calm in the shore's
+    look: the pale band. C2's sea ramps its swell in from 8 to 32 m of shore distance, so the waves began only
+    past the drowned land, up to a quad out. C2's own ground never dips below y = 0 (its lowest ground vertex
+    stands at 0.0), so no chapter shore has the band. A shore quad's two triangles are now cut at y = 0
+    (`AboveSea`), and the sea beyond the waterline reads its exact distance to it.
+  - *Surf.* The ocean breaks its surf (a wash against the land and lines running at it) only over the mask's
+    surf coverage. A chapter shore takes it from its painted coasts (C2's `beach1`, coverage 1 at the painted
+    waterline falling to 0 one fade, 21 m, seaward; `cliff01_trans2`, 13.5 m) or a `srf` ring (C2's
+    `srf0001` rings one rock); a generated shore had none (`surf_tris=0`). Over each sea quad within
+    `SurfRingMetres` of the waterline now lies a ring in C2's own surf material at priority 1, U from 0 at the
+    waterline to 1 seaward, read off each corner's signed `Grid.ShoreDistance`. At 20 m, C2's own fade, the
+    mask's coverage across a beach matched C2's (25, 53, 76 against 34, 63, 76 over the last three texels)
+    but the wash drew thinner than C2's: C2's flat painted beach also takes the swash, wet sand under a foam
+    film within 12 m of the line at sea-level fragments (|y| < 0.5 m), which a sloped beach leaves within a
+    metre or two. `SurfRingMetres` is 40 m (TUNE).
+  - *Cliff spray.* A generated coast paints no coast, so its cliff feet are bare spray sites, which drew only
+    with `--coast-spray=…,quays`. `OceanStage` adds `quays` on a generated coast.
+  - *Beach.* Sand and scrub quads whose lowest corner stands below `BeachTop` (20 m, TUNE) are `Ground.Beach`,
+    marked by the `Grid` (no tile file code), drawn in our own `desert_beach` (sand's three palest colours
+    lifted 0.3 toward white, from a generator of its own, so the older textures keep their bytes) and edged
+    onto the sand and scrub above by `desert_beach_edge`; rock keeps its quads to the water. C2's beach
+    texture, `beach1`, is a strip that paints its sand and its water in one, profiled by name as a painted
+    coast, so it cannot tile a sloped beach. The coast's heights and shape are unchanged.
+  - *Plants and stones in the water.* C2's clutter templates (spruce, palm, brush) and the Rich added bushes
+    stamp the sand and scrub textures wherever a triangle wears them, and a shore quad's sand ran under the
+    sea; stones placed on every quad, rock and shore quads included. No land triangle lies under the water
+    now, every land quad dipping under it is beach or rock, and no clutter template or Rich pick keys on
+    the beach. The stones take none on the beach and none where the ground stands below `DryAbove` (0.5 m).
+- **Not done.** Straight coast runs (4). `SeaDepths` knots every 2
   columns instead of 3 were tried and reverted: over coastal seeds 1 to 20 the longest run of equal
   depth went 5.8 to 5.3 columns and the longest shore within a 128 m band 1021 to 1005 m. Over
   coastal seeds 1 to 40, 59 % of the shore lies within 128 m of a cell mid-line (25 % uniform); the
@@ -775,6 +806,28 @@ coast tiles. Maps through `--dump-generated-map` (`.scratch/orch-genworld/b14/`)
 and `map_seed9_after.png` (issue 1 alone, the same cliffs, the plateaus' lattice of dots gone);
 `map_seed9_after_all.png`, `map_seed1_before.png` and `map_seed1_after.png` (a new world each).
 The look is the user's call.
+
+The shore: `python desert_ground.py` writes the beach and its edge (and their HD and normal maps); every
+older texture keeps its bytes. On `desert-coast,1`, before to after: stamps standing below 1 m (a temporary
+log, removed) 238 of C2's templates (158 of them drawn under Rich) and 329 added bushes to 0, 0 and 0; no
+template keys on `cliff01`, so the cliffs grew none. Stones 256,037 to 244,482. Clutter placed 47,429 to
+46,769, added bushes kept 129,423 to 128,281. 596 beach quads. Ocean mask (`--dump-ocean-mask`): sea texels
+at shore distance 0, 29,108 to 17,299, those 7 or more texels out from the mask's land 11,449 to 2,140 (a shore
+quad's sheet spans the whole quad, so its land above the water still covers sea texels); `surf_tris` 0 to 1,594; spray sites `bare=52 drawn=0` to
+`bare=111 drawn=111`. `meshes ms` 202 to 321. `dotnet test --filter`
+`Generated|TileSolver|Vegetation|Clutter|Ocean|Coast|SceneBuilder|GraphicsMode|ShaderTwins|Career|SessionSpec|FamilyOrder|GroundPlacer|WorldGroundProbe|SiteCatalogue|MissionGenerator`:
+1,012 passed, among them `ACoastalWorldsLandStopsAtTheWaterlineUnderItsSurf`, `ACoastsLowSandIsBeach` and
+`ACoastsStonesStayOutOfTheSea`. C2 under Enhanced, before and after, decoded pixels hash alike: the beach
+(`--pos=-2600,60,-1500 --direction=-1,-0.3,0`) `8fbbf15f0feea91d`, the cliff (`--pos=-9400,60,-4500
+--direction=1,-0.3,0`) `77eca1989a4afc62`. Probes at 1600x900, `--freecam --graphics=enhanced`, frames 120
+and 150 (half a second apart), in `.scratch/orch-genworld/coast/`, each `before_` and `after_`: `beach_a`/`_b`
+(35 m over the sea, 270 m off a beach, `--pos=-5208,35,-10950 --direction=0,-0.1,1`), `cliff_a`/`_b`
+(`--pos=-5976,45,-10150 --direction=0,-0.05,1`), `overview` (6.5 km, `--no-fog`), `beach_orig`
+(`--graphics=original`); after only, `close_a`/`_b` (60 m, `--pos=-5208,60,-10900 --direction=0,-0.3,1`) and
+`air` (700 m, `--pos=-5208,700,-11700 --direction=0,-0.7,1`); C2's `c2_beach`, `c2_beach_b` and `c2_cliff`.
+Mean luminance change between the two frames in the band along the waterline: beach 0.43 to 1.15, cliff foot
+0.20 to 5.26 (the spray); C2's beach band 1.21, the generated close view's 2.07. Not run: the engine battery.
+The look of the beach, its width and the surf's is the user's call.
 
 **Goal.** The tiles show no 1 km lattice: no feature on every plateau cell, basin features in
 clusters with open ground between, plateau edges that wander rather than terrace on the lattice, a
