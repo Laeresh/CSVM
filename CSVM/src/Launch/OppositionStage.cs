@@ -10,6 +10,7 @@ using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.Campaign;
+using CSVM.Session.Career;
 using CSVM.Session.Objectives;
 using CSVM.Session.Roster;
 using CSVM.Session.World;
@@ -180,16 +181,15 @@ internal sealed class OppositionStage
 
     /// <summary>The mission's zeppelin instances, placed at their authored pose and flown along
     /// their nets as kinematic world nodes. Their damage, broadside cannons and target sub-parts
-    /// are wired. A career's held hulls are built alone instead: the moored gang zeppelin at <paramref name="mooredSeat"/>
-    /// or its record's position, then a client's at its record's. Null when the launch asks for none.
+    /// are wired. A career's hulls (<see cref="CareerDirector.Hulls"/>) are built alone instead, each on
+    /// its own team, held at its seat or flying its record's net. Null when the launch asks for none.
     /// ⚠ Build them before the generators, so a zeppelin generator's min_altitude gate reads the
     /// flown host's live Y from the first step.</summary>
     public ZeppelinRuntime? BuildZeppelins(BuildState state, bool iaZeppelinRun,
-        ProjectilePool? projectiles, WeaponDefs weaponDefs, ZeppelinDef? moored = null, Vector3? mooredSeat = null, ZeppelinDef? client = null)
+        ProjectilePool? projectiles, WeaponDefs weaponDefs, IReadOnlyList<CareerHull>? career = null)
     {
         var spec = _in.Spec;
-        // The gang's first, so its hull stays index 0 as B12's seam reads it.
-        var held = new[] { moored, client }.OfType<ZeppelinDef>().ToList();
+        var held = career ?? Array.Empty<CareerHull>();
         if (!(held.Count > 0 || spec.Zeppelins || iaZeppelinRun || spec.Zep != null || spec.MissionType == DogfightMissionType.ZeppelinVsZeppelin))
         {
             return null;
@@ -198,7 +198,7 @@ internal sealed class OppositionStage
         List<ZeppelinDef> zepDefs;
         try
         {
-            zepDefs = held.Count > 0 ? held : Zeppelins.Load(state.MissionZrdr);
+            zepDefs = held.Count > 0 ? held.Select(h => h.Def).ToList() : Zeppelins.Load(state.MissionZrdr);
         }
         catch (IOException e)
         {
@@ -209,14 +209,17 @@ internal sealed class OppositionStage
         int? zepTeamOverride = null;
         Vector3? zepSeat = null;
         Func<ZeppelinDef, Vector3?>? seatOf = null;
+        Func<ZeppelinDef, int?>? teamOf = null;
         if (held.Count > 0)
         {
-            // On the player's team, holding its seat: its own net would fly it off. Each net's one
-            // node is an armed stop point (id 1), since an untagged node does not halt it.
-            Vector3 SeatOf(ZeppelinDef def) => def == moored ? mooredSeat ?? def.Position : def.Position;
-            zepNets = held.Select((def, id) => new AiNet { Id = id, Name = def.Net, Nodes = new[] { new AiNetNode(SeatOf(def), new[] { 1f, 1f }) }, Edges = System.Array.Empty<(int A, int B)>(), Volumes = AiVolumeSet.None }).ToArray();
-            zepTeamOverride = AimAssist.PlayerTeam;
-            seatOf = def => SeatOf(def);
+            // A seated hull holds there: its own net would fly it off. Each such net's one node is an
+            // armed stop point (id 1), since an untagged node does not halt it. These come first, so
+            // they win the name lookup over the chapter nets an unseated hull flies.
+            var seated = held.Where(h => h.Seat != null).ToList();
+            var nets = seated.Select((h, id) => new AiNet { Id = id, Name = h.Def.Net, Nodes = new[] { new AiNetNode(h.Seat!.Value, new[] { 1f, 1f }) }, Edges = System.Array.Empty<(int A, int B)>(), Volumes = AiVolumeSet.None });
+            zepNets = (seated.Count < held.Count ? nets.Concat(AiNets.Load(_in.ChapterZrdr)) : nets).ToArray();
+            seatOf = def => held.First(h => h.Def == def).Seat;
+            teamOf = def => held.First(h => h.Def == def).Team;
         }
         else if (spec.Zep is { } graft)
         {
@@ -234,7 +237,7 @@ internal sealed class OppositionStage
             // The bootstrap has already run the start anims. A hull an SI script owns from its
             // first frame must not be placed at the record seat on top of it.
             host => world?.Motions.DrivesTransform(host) ?? false,
-            zepTeamOverride, zepSeat, seatOf);
+            zepTeamOverride, zepSeat, seatOf, teamOf);
         _in.WorldRoot.AddChild(zeppelins);
         // F18: the multi-zone damage half, per-part pools over the world registry, the
         // survivor-count kill, and the DAMAGES_ZEPPELIN gate on the shared pool.
@@ -247,7 +250,7 @@ internal sealed class OppositionStage
             }
         }
 
-        // Decision 26: the gang's own rounds never hurt its hull or a client's; raiders' still do.
+        // Decision 26: the gang's own rounds never hurt a hull on its team; raiders' still do.
         if (held.Count > 0)
         {
             zeppelins.FriendlyFireTeam = AimAssist.PlayerTeam;

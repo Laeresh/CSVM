@@ -1192,7 +1192,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private static string OfferHead(Contract c) => OfferHead(c, c.Threat, c.Fee);
 
     private static string OfferHead(Contract c, int threat, int fee) => string.Format(
-        CultureInfo.InvariantCulture, "{0} {1}  {2}", c.Job.ToString().ToUpperInvariant(), new string('*', threat), Money(fee));
+        CultureInfo.InvariantCulture, "{0} {1}  {2}", CareerBriefing.Title(c.Job).ToUpperInvariant(), new string('*', threat), Money(fee));
 
     private static string OfferTerms(Contract c) =>
         string.Format(CultureInfo.InvariantCulture, "{0}, until day {1}", c.Employer, c.ExpiresOn);

@@ -601,6 +601,14 @@ public sealed class CareerTunes
     /// (phase 4 B16). Provisional, the user to confirm.</summary>
     public double ClientDefenceFeeFactor { get; init; } = 1.3;
 
+    /// <summary>A zeppelin assault's fee over the board's band at its threat: its gas bags take only
+    /// torpedoes, which the gang buys (phase 4 B12). Provisional, the user to confirm.</summary>
+    public double ZeppelinAssaultFeeFactor { get; init; } = 1.4;
+
+    /// <summary>What an assault's enemy zeppelin costs the opposition budget, one skull's worth; its
+    /// escort is bought from the rest (phase 4 B12). Provisional, the user to confirm.</summary>
+    public int ZeppelinHullValue { get; init; } = 10_000;
+
     /// <summary>Metres between the captain and the ace at a duel's start, head-on at one altitude.
     /// Provisional, the user to confirm.</summary>
     public float DuelDistance { get; init; } = 2000f;
@@ -611,12 +619,13 @@ public sealed class CareerTunes
     /// <summary>The fee band for <paramref name="threat"/>, clamped to one to five skulls.</summary>
     public (int Min, int Max) FeeBand(int threat) => FeeBands[Math.Clamp(threat, 1, FeeBands.Count) - 1];
 
-    /// <summary>What a <paramref name="job"/> contract's fee is over the board's band: 1 but for a bounty, a duel and a client defence.</summary>
+    /// <summary>What a <paramref name="job"/> contract's fee is over the board's band: 1 but for a bounty, a duel, a client defence and an assault.</summary>
     public double FeeFactor(JobType job) => job switch
     {
         JobType.Bounty => BountyFeeFactor,
         JobType.Duel => DuelFeeFactor,
         JobType.ClientDefence => ClientDefenceFeeFactor,
+        JobType.ZeppelinAssault => ZeppelinAssaultFeeFactor,
         _ => 1.0,
     };
 

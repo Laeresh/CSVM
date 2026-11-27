@@ -197,7 +197,9 @@ public class CareerTests
         Assert.All(a.Board.Offers, c =>
         {
             var (min, max) = CareerTunes.Default.FeeBand(c.Threat);
-            Assert.InRange(c.Fee, min, max);
+            // Over the band by the job's fee factor, rounded to the hundred.
+            double factor = CareerTunes.Default.FeeFactor(c.Job);
+            Assert.InRange(c.Fee, (min * factor) - 100, (max * factor) + 100);
             Assert.InRange(c.Threat, CareerTunes.Default.ThreatFloorOf(CareerRegion.Hawaii), 5);
             Assert.True(c.ExpiresOn >= a.Day);
         });

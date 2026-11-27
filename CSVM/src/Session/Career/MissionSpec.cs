@@ -34,6 +34,13 @@ public enum ObjectiveKind
 
     /// <summary>Shoot down the contract's ace, the flight marked <see cref="EnemyFlight.Ace"/>.</summary>
     DestroyAce,
+
+    /// <summary>Destroy every broadside cannon of <see cref="MissionSpec.EnemyZeppelin"/>.</summary>
+    DestroyCannons,
+
+    /// <summary>Bring <see cref="MissionSpec.EnemyZeppelin"/> down: its hull falls on its gas bags or its
+    /// last engine dies, Instant Action's <c>zeppelin_run</c> rule.</summary>
+    DestroyZeppelin,
 }
 
 /// <summary>Pilot skill of an enemy flight, lowest first. The AI's parameters map from it on the
@@ -73,7 +80,8 @@ public sealed record MissionSpec
     public required ulong Seed { get; init; }
 
     /// <summary>The area's centre: the route's centre on a patrol and a bounty, the target cluster's on
-    /// a strike. On a duel it is midway between the captain and the ace; on a client defence, the client's hull.</summary>
+    /// a strike. On a duel it is midway between the captain and the ace; on a client defence and a zeppelin
+    /// assault, the hull's record position.</summary>
     public required Vector3 Centre { get; init; }
 
     public required Vector3 PlayerStart { get; init; }
@@ -108,6 +116,10 @@ public sealed record MissionSpec
     /// <summary>A client defence's hull at its record's position, null on every other job. It flies
     /// on the player's team and costs the opposition budget nothing.</summary>
     public ZeppelinSite? Client { get; init; }
+
+    /// <summary>A zeppelin assault's target at its record's position, null on every other job. It flies
+    /// its record's route on the enemy team, its <see cref="CareerTunes.ZeppelinHullValue"/> in <see cref="Spent"/>.</summary>
+    public ZeppelinSite? EnemyZeppelin { get; init; }
 
     /// <summary>The contract's rolled ace on a bounty or a duel, null on every other job. Its
     /// <see cref="RolledAce.Value"/> is in <see cref="Spent"/>.</summary>
