@@ -57,6 +57,9 @@ internal static class CareerSuites
     private const string WeatherWorld = "C4";
     private const string RolledWeather = "M05";
 
+    // A C3 patrol whose contract rolls an ambush (B17), pinned in CareerAmbushTests.
+    private const ulong AmbushSeed = 46;
+
     // How many strike seeds the land suite stands in the built world.
     private const ulong StrikeSurvey = 50;
 
@@ -322,11 +325,16 @@ internal static class CareerSuites
     [Suite("career-weather-flown",
         "a C4 patrol launched the menu's way (seed 3) whose contract rolls M05's weather (B17) carries M05 as its spec's weather "
         + "source, and its sky flies M05's weather.json in place of IA1's: every fog zone and the precipitation are M05's, which "
-        + "differ from IA1's, the Enhanced lighting tune reads C4/M05's lighting.json block, and the world keeps its own day")]
+        + "differ from IA1's, the Enhanced lighting tune reads C4/M05's lighting.json block, and the world keeps its own day. "
+        + "A --career-seed= patrol on C3 (seed 46) whose contract rolls an ambush, revealed: the radio calls it at the start, its wave "
+        + "stands inert above the flight's start until half the first wave is down, then flies in with AMBUSH! on the HUD; with every "
+        + "objective met the sortie flies on while the ambush flies, and the ambush down wins it")]
     internal static void CareerWeatherFlown(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(WeatherWorld), $"{WeatherWorld}'s world");
         FlySortie(ctx, WeatherSeed, FliesTheRolledWeather, OnWorld(WeatherWorld, JobType.Patrol, WeatherSeed), WeatherWorld);
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, AmbushSeed, FlyIntoTheAmbush, spec => RevealAll(CareerDirector.SeatFreshGang(spec, () => StockLoadouts.Load())));
     }
 
     [Suite("career-zeppelin-assault",
@@ -546,6 +554,58 @@ internal static class CareerSuites
         rig.ReloadLighting(LightingTable.Parse($"{{\"{chapter}\": {{\"{RolledWeather}\": {{\"{zone.ToUpperInvariant()}\": {{\"exposure\": 1.7}}}}}}}}"));
         ctx.Check(Mathf.IsEqualApprox(rig.LightingFor(zone).Exposure, 1.7f), $"the Enhanced tune of '{zone}' reads {chapter}/{RolledWeather}'s block (exposure {rig.LightingFor(zone).Exposure:0.##})");
         ctx.Check(!rig.Moonlit && !rig.NightApplied, $"{chapter} keeps its day under {RolledWeather}'s weather");
+    }
+
+    // B17: the revealed ambush is called at the start, waits for half the first wave, and holds the ending until it is down.
+    private static void FlyIntoTheAmbush(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var mission = career.Mission;
+        var ambush = career.Enemies.Where(e => e.Flight.Wave == EnemyWave.Ambush).ToList();
+        var first = career.Enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).Select(e => e.Aircraft).ToList();
+        ctx.Check(career.Contract.Job == JobType.Patrol && ambush.Count > 0 && first.Count > 0
+                && ambush.All(e => e.Aircraft.Inert && e.Flight.Position.Y > mission.PlayerStart.Y),
+            $"seed {AmbushSeed}'s {career.Contract.Job} specs {ambush.Count} ambush aircraft, inert above the flight's start, beside {first.Count} in the first wave");
+        ctx.Check(mission.AmbushRevealed && HudLines(captain).Contains("RADIO: AMBUSH EXPECTED", StringComparison.Ordinal),
+            $"the revealed ambush is called on the HUD at the start ({HudLines(captain)})");
+        if (ambush.Count == 0 || first.Count == 0)
+        {
+            return;
+        }
+
+        career.Step(1f);
+        int half = (first.Count + 1) / 2;
+        foreach (var plane in first.Take(half - 1))
+        {
+            plane.DebugForceCrash();
+        }
+
+        career.Step(1f / 60f);
+        ctx.Check(!career.AmbushReleased && ambush.All(e => e.Aircraft.Inert),
+            $"the ambush holds with {half - 1} of {first.Count} of the first wave down");
+        foreach (var plane in first.Skip(half - 1))
+        {
+            plane.DebugForceCrash();
+        }
+
+        career.Step(1f / 60f);
+        ctx.Check(career.AmbushReleased && ambush.All(e => e.Aircraft.InPlay) && HudLines(captain).Contains("AMBUSH!", StringComparison.Ordinal),
+            $"half the first wave down releases the ambush with AMBUSH! on the HUD ({HudLines(captain)})");
+        foreach (var (_, plane) in career.Enemies.Where(e => e.Flight.Wave == EnemyWave.Reserve))
+        {
+            plane.DebugForceCrash();
+        }
+
+        career.Step(1f / 60f);
+        ctx.Check(career.Ending == null && HudLines(captain).Contains("PRIMARY COMPLETE", StringComparison.Ordinal),
+            $"every objective met, the sortie flies on while the ambush flies ({career.Ending}): {HudLines(captain)}");
+        foreach (var (_, plane) in ambush)
+        {
+            plane.DebugForceCrash();
+        }
+
+        career.Step(1f / 60f);
+        ctx.Check(career.Ending is { PrimaryMet: true, CaptainDown: false } end && end.Met.Count == mission.Objectives.Count,
+            $"the ambush down wins the sortie: {career.Ending}");
     }
 
     // Every specced target stands with its own pool, each flak copy's guns awake on the enemy team.
@@ -1350,8 +1410,8 @@ internal static class CareerSuites
             }
 
             ctx.Same(mission.Enemies.Count, career.Enemies.Count, $"every specced enemy spawned");
-            ctx.Check(career.Enemies.All(e => e.Flight.Wave == EnemyWave.Reserve ? e.Aircraft.Inert : e.Aircraft.InPlay),
-                $"the first wave flies and the reserve stands inert ({career.Enemies.Count(e => e.Aircraft.Inert)} inert)");
+            ctx.Check(career.Enemies.All(e => e.Flight.Wave != EnemyWave.Initial ? e.Aircraft.Inert : e.Aircraft.InPlay),
+                $"the first wave flies and the reserve and any ambush stand inert ({career.Enemies.Count(e => e.Aircraft.Inert)} inert)");
             CheckSeats(ctx, session, career, captain);
             if (career.Mission.Zeppelin != null)
             {

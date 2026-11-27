@@ -17,6 +17,9 @@ public static class MissionGenerator
 {
     public const string FlakPrefab = "flak_battery";
 
+    /// <summary>The dice stream the ambush is bought on. ⚠ Never <c>"mission"</c>: a draw there moves every later one.</summary>
+    public const string AmbushStream = "ambush";
+
     /// <summary>The most wingman seats a sortie offers.</summary>
     public const int MaxWingmen = 3;
 
@@ -63,6 +66,34 @@ public static class MissionGenerator
                 ? Raid(contract, client.Position, wingmen, tunes, draw) with { Client = client, Objectives = new[] { new MissionObjective(ObjectiveKind.EscortHull, true) } }
                 : null,
             _ => Strike(contract, catalogue, wingmen, tunes, draw),
+        };
+    }
+
+    /// <summary><paramref name="spec"/> with the contract's rolled ambush (B17) appended as an
+    /// <see cref="EnemyWave.Ambush"/> wave of at least one plane. It is bought on top of the budget:
+    /// the <see cref="CareerTunes.AmbushThreatShift"/> skulls a revealed ambush adds to the threat. It
+    /// waits at the flight's start, <see cref="CareerTunes.AmbushHeight"/> above it. Its draws are its
+    /// own stream's, so every other enemy stays as generated.</summary>
+    public static MissionSpec WithAmbush(MissionSpec spec, CareerTunes? tunes = null)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        tunes ??= CareerTunes.Default;
+        int money = tunes.AmbushThreatShift * tunes.BudgetPerSkull;
+        var bought = new List<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave)>();
+        Buy(bought, money, EnemyWave.Ambush, alwaysOne: true, spec.Threat, tunes, new Draws(CareerDice.For(spec.Seed, AmbushStream)));
+        var back = new Vector3(spec.PlayerStart.X - spec.Centre.X, 0f, spec.PlayerStart.Z - spec.Centre.Z).Normalized();
+        var ambush = bought.Select((b, i) =>
+        {
+            // Abreast across the line to the centre, 200 m apart, as a raid's first wave.
+            var at = spec.PlayerStart + new Vector3(-back.Z, 0f, back.X) * (200f * i);
+            at.Y = Mathf.Max(spec.PlayerStart.Y, spec.Centre.Y) + tunes.AmbushHeight;
+            return new EnemyFlight(b.Airframe, b.Skill, at, HeadingTo(at, spec.Centre), null, EnemyWave.Ambush, b.Value);
+        }).ToList();
+        return spec with
+        {
+            Enemies = spec.Enemies.Concat(ambush).ToList(),
+            Budget = spec.Budget + money,
+            Spent = spec.Spent + ambush.Sum(e => e.Value),
         };
     }
 
@@ -304,26 +335,27 @@ public static class MissionGenerator
     {
         var bought = new List<(int, SkillTier, int, EnemyWave)>();
         int reserve = (int)(budget * tunes.ReserveShare);
-        Buy(budget - reserve, EnemyWave.Initial, alwaysOne: initialAlwaysOne);
-        Buy(reserve, EnemyWave.Reserve, alwaysOne: reserveAlwaysOne);
+        Buy(bought, budget - reserve, EnemyWave.Initial, initialAlwaysOne, threat, tunes, draw);
+        Buy(bought, reserve, EnemyWave.Reserve, reserveAlwaysOne, threat, tunes, draw);
         return bought;
+    }
 
-        void Buy(int money, EnemyWave wave, bool alwaysOne)
+    private static void Buy(List<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave)> bought, int money, EnemyWave wave, bool alwaysOne,
+        int threat, CareerTunes tunes, Draws draw)
+    {
+        while (true)
         {
-            while (true)
+            int airframe = WeightedAirframe(draw);
+            var skill = (SkillTier)Math.Clamp(((threat - 1) * 3 / 4) + draw.Range(-1, 1), 0, 3);
+            int value = (int)Math.Round(PlaneValue(airframe) * tunes.SkillFactors[(int)skill]);
+            bool first = alwaysOne && bought.Count(b => b.Wave == wave) == 0;
+            if (value > money && !first)
             {
-                int airframe = WeightedAirframe(draw);
-                var skill = (SkillTier)Math.Clamp(((threat - 1) * 3 / 4) + draw.Range(-1, 1), 0, 3);
-                int value = (int)Math.Round(PlaneValue(airframe) * tunes.SkillFactors[(int)skill]);
-                bool first = alwaysOne && bought.Count(b => b.Item4 == wave) == 0;
-                if (value > money && !first)
-                {
-                    return;
-                }
-
-                bought.Add((airframe, skill, value, wave));
-                money -= value;
+                return;
             }
+
+            bought.Add((airframe, skill, value, wave));
+            money -= value;
         }
     }
 
