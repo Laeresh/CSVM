@@ -113,18 +113,25 @@ public class CareerRefitTests
     {
         var broke = Gang(10);
         Assert.False(broke.FitHardpoints(0, 0, 1));
+        Assert.Equal("Not enough cash", broke.FitRefusal);
         Assert.False(broke.FitArmour(0, ArmourZone.Tail, 3));
         Assert.Equal(0, broke.Planes[0].Build.LeftHardpoints);
         Assert.Equal(10, broke.Ledger.Cash);
+
+        // Armour off below its damage names the damage.
+        Assert.False(broke.FitArmour(0, ArmourZone.Nose, 0));
+        Assert.Equal("The armour taken off is damaged: repair it first", broke.FitRefusal);
 
         // The Fury carries 4160 lb: full armour and one wing's four hardpoints sink it.
         var light = new CustomPlaneDef { Name = "Light", Airframe = 0, Engine = 1, ArmourNose = 12, ArmourTail = 12, ArmourLeftWing = 12, ArmourRightWing = 12 };
         var state = CareerState.New("Heavy", Seed, new[] { light }, new CareerTunes { StartingCash = 50_000, StartingWear = 0 });
         int cash = state.Ledger.Cash;
         Assert.False(state.FitHardpoints(0, 0, 4));
+        Assert.Equal("The plane would be overweight", state.FitRefusal);
         Assert.Equal(0, light.LeftHardpoints);
         Assert.Equal(cash, state.Ledger.Cash);
         Assert.True(state.FitArmour(0, ArmourZone.Nose, 11));
+        Assert.Null(state.FitRefusal);
     }
 
     [Fact]

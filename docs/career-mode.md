@@ -439,7 +439,8 @@ part taken off goes back to the hold, damaged or whole as it was. A turret slot 
 no charge, the mount coming with the airframe. Each armour press and hardpoint added is charged to
 the ledger at the catalogue price, and one taken off refunds nothing; armour never comes off below a
 zone's damaged units. A pick the cash cannot cover, or one that would leave the plane over its
-weight capacity, is refused and changes nothing. Every pick saves at once. READY TO PURCHASE returns
+weight capacity, is refused and changes nothing: its list stays open and the hangar names the reason
+in red. Every pick saves at once. READY TO PURCHASE returns
 to the hangar page keeping the visit's picks; CANCEL PURCHASE and Back return to it with the career
 put back as it stood when the refit opened, cash, hold and every plane's paint included.
 
@@ -450,7 +451,9 @@ and paint nothing. The hours join the plane's place in the work queue, after any
 there. CANCEL PURCHASE and Back undo the hours with the rest of the visit.
 
 **Repairs and refits share one work queue.** Every repair and refit is a work order in the queue
-the player orders on the hangar page (queue, move up, drop), worked in that order. A repair splits
+the player orders on the hangar page (queue a plane or, with QUEUE ALL, every worn one; move a plane
+up or to the front; drop it), worked in that order. A worn plane the cash cannot repair, while
+another can fly, names that beside its QUEUE. A repair splits
 into fixes (the engine, each damaged armour zone, each damaged gun), each costing work hours. Each
 day's hours go down the queue, so several small fixes finish in one day. With a fit mechanic aboard
 the hours are the mechanics', faster in port for its better facilities (one and a half times, twice

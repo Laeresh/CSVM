@@ -263,6 +263,45 @@ public class CareerShopTests
         Assert.Equal(new[] { new ShopJob("Rusty", 2) }, CareerStore.Deserialize(json.ToJsonString())!.Shop);
     }
 
+    [Fact]
+    public void QueueAll_TakesEveryWornPlaneAndFirstPutsAJobAtTheFront()
+    {
+        var state = Gang();
+        var (rusty, faithful) = (state.Planes[0], state.Planes[1]);
+        rusty.Repair();
+        faithful.Repair();
+        Assert.Equal("Nothing to repair", state.QueueRepairRefusal(0));
+        Assert.Equal(0, state.QueueAllRepairs());
+
+        // Both worn: QUEUE ALL queues them in the gang's order, then nothing is left to take.
+        rusty.Damage(ArmourZone.Nose, 3);
+        faithful.Damage(ArmourZone.Nose, 1);
+        Assert.Equal(2, state.QueueAllRepairs());
+        Assert.Equal(new[] { "Rusty", "Old Faithful" }, state.Shop.Select(j => j.Plane));
+        Assert.Equal("In the queue", state.QueueRepairRefusal(0));
+        Assert.Equal(0, state.QueueAllRepairs());
+
+        // FIRST jumps the gas cells and the first plane, each job keeping its worked hours.
+        state.WreckGasCells();
+        Assert.True(state.QueueGasCells());
+        Assert.False(state.MoveRepairFirst(0));
+        Assert.True(state.MoveRepairFirst(1));
+        Assert.Equal(new[] { "Old Faithful", "Rusty", CareerState.GasCellsJob }, state.Shop.Select(j => j.Plane));
+        Assert.False(state.MoveRepairFirst(1));
+    }
+
+    [Fact]
+    public void QueueRepair_IsRefusedForCashWhileAPlaneCanFly()
+    {
+        var state = Gang();
+        state.Planes[1].Repair();
+        state.Ledger.TrySpend(state.Day, LedgerCategory.Upkeep, state.Ledger.Cash, "spent");
+        Assert.True(state.Planes[0].NeedsRepair);
+        Assert.Equal("Not enough cash", state.QueueRepairRefusal(0));
+        Assert.Equal(0, state.QueueAllRepairs());
+        Assert.Empty(state.Shop);
+    }
+
     // Two planes, the default tunes, every rolled skill 4: a ten-hour mechanic, no faster in port.
     private static CareerState Gang() =>
         CareerState.New("Test Gang", Seed, new[] { Warhawk(), Brigand() }, new CareerTunes { StartingSkill = (4, 4), PortWorkFactor = 1.0 });

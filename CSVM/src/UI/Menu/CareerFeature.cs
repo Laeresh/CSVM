@@ -186,6 +186,12 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Moves plane <paramref name="index"/> one place up the mechanic's queue.</summary>
     public bool MoveRepairUp(int index) => Change(c => HasPlane(c, index) && c.MoveRepairUp(index));
 
+    /// <summary>Moves plane <paramref name="index"/> to the front of the mechanic's queue.</summary>
+    public bool MoveRepairFirst(int index) => Change(c => HasPlane(c, index) && c.MoveRepairFirst(index));
+
+    /// <summary>Queues every plane the mechanic's queue takes, as <see cref="CareerState.QueueAllRepairs"/> rules.</summary>
+    public bool QueueAllRepairs() => Change(c => c.QueueAllRepairs() > 0);
+
     /// <summary>Takes plane <paramref name="index"/> out of the mechanic's queue.</summary>
     public bool UnqueueRepair(int index) => Change(c => HasPlane(c, index) && c.UnqueueRepair(index));
 
