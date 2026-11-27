@@ -312,7 +312,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave A, the career's state (engine-free)
 
 1. ☑ Radio room, Cargo hold and Brig modules, and the radio operator
-2. ☐ Negotiation: points, Fee, Salvage picks, Expenses
+2. ☑ Negotiation: points, Fee, Salvage picks, Expenses
 3. ☐ Modifiers and bonus objectives on the contract, and what the radio reveals
 4. ☐ Cargo, prizes and the fitted-plane find
 5. ☐ The Brig and ransom
@@ -469,7 +469,52 @@ so every week's pool re-rolls: a save loaded mid-week keeps its hired slot numbe
 recruit by seed will move. The zeppelin page gains three rows plus the two cell rows; check it still
 fits its board (C22 of phase 3 laid it out for six).
 
-## A2 ☐ Negotiation: points, Fee, Salvage picks, Expenses
+## A2 ☑ Negotiation: points, Fee, Salvage picks, Expenses
+
+**Landed.** A `Negotiation(Fee, Salvage, Expenses)` record struct (`ContractBoard.cs`, beside
+`Contract`) holds the points spent on each term; `Contract` gains `Negotiation Terms = default` as
+its trailing optional parameter, so an offer, a menu sortie's rebuilt contract and every existing
+constructor call carry `Negotiation.None`. `CareerState.Accept(id, terms)` takes the offer as
+`Accept(id)` does and fixes the terms on the active contract; it is refused, the board unchanged,
+for a negative term or more points than `NegotiationPoints` (A1's 2 / 3 / 4 by the Radio room).
+`Accept(id)` keeps its meaning, no terms, so today's pages work unchanged. At the debrief
+`CompleteSortie` reads the terms from `ActiveContract`, never from the flight's `Contract`:
+- **Fee**: a met primary pays `Negotiation.FeeOf(base)`, the base plus `NegotiatedFeeShare` (0.10)
+  of it per point, rounded. The secondaries' bonus (`SecondaryBonusShare` 0.25 each) is computed on
+  the **base** fee, so a Fee point pays once and not again per secondary.
+- **Salvage**: `RollSalvage(result, threat, extraPicks)` adds `ExtraPicks`, `NegotiatedSalvagePicks`
+  (1) per point, to the skulls' `SalvagePicks(threat)`. An unspent contract adds none, phase 2's
+  balance.
+- **Expenses**: `ExpensesShare` is `NegotiatedExpensesShare` (0.25) per point, capped at 1. The
+  credit is that share of the rounds and rockets each report fired, valued at the catalogue price
+  (`PortShelf.LotPrice / RoundsPerLot` a round, slug free since it has no price; `RocketPrice` a
+  rocket), plus the rise in `ShopQuote` over the planes flown from before the damage to after it,
+  the price the work queue would bill. It is earned on the new ledger line
+  `LedgerCategory.Expenses` (note `contract <id>`), after the ferry fee and before the salvage.
+- No term has a cap beyond the points.
+
+The store writes the optional `terms` object (`fee`, `salvage`, `expenses`) on a contract only
+when one is spent, and reads a contract without it as `Negotiation.None`, so an older save's
+accepted contract loads with no terms; no version bump. `SortieOutcome` (`SortieResult.cs`, outside
+A2's files) is unchanged: the Expenses credit shows on the ledger, not in the outcome. C21 calls
+`CareerState.NegotiationPoints`, `Negotiation.Points` for the points left, the rates through
+`FeeOf`, `ExtraPicks` and `ExpensesShare` for a preview, and `CareerState.Accept(id, terms)`
+through a new `CareerFeature.Accept(id, terms)` overload. The flown contract C21 hands
+`CareerFeature.CompleteSortie` must be `ActiveContract` (the terms are part of its equality), as
+`Accept`'s return already is.
+
+Calls made while the user was away, **provisional, user to confirm**:
+1. Fee: +10 % of the base fee per point (`NegotiatedFeeShare` 0.10).
+2. Salvage: +1 pick per point, added to the skulls' picks (`NegotiatedSalvagePicks` 1).
+3. Expenses: per point the employer pays 25 %, capped at 100 %, of the sortie's costs: the rounds
+   and rockets fired at catalogue price plus the repair quote of the damage the sortie did
+   (`NegotiatedExpensesShare` 0.25), credited on the ledger line `Expenses`, met primary or not.
+4. No cap per term beyond the points.
+5. The secondary bonus is computed on the base fee, not the negotiated one.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Before accepting a contract the captain spends its negotiation points on Fee (more
 money), Salvage picks (more picks from the wreck pool) and Expenses (the employer pays part of the

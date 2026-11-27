@@ -20,9 +20,32 @@ public enum EmployerKind
     Broker,
 }
 
+/// <summary>The negotiation points a contract was accepted on, spent on its fee, its salvage picks
+/// and its expenses (<see cref="CareerState.Accept(int, Negotiation)"/>). The default spends none, as
+/// the board's offers and an older save's contract do. What a point buys is the tunes'.</summary>
+public readonly record struct Negotiation(int Fee, int Salvage, int Expenses)
+{
+    public static Negotiation None => default;
+
+    public int Points => Fee + Salvage + Expenses;
+
+    /// <summary>The fee a met primary pays: <paramref name="baseFee"/> plus
+    /// <see cref="CareerTunes.NegotiatedFeeShare"/> of it per Fee point.</summary>
+    public int FeeOf(int baseFee, CareerTunes tunes) =>
+        baseFee + (int)Math.Round(baseFee * Fee * tunes.NegotiatedFeeShare, MidpointRounding.AwayFromZero);
+
+    /// <summary>The picks added to the skulls' picks, <see cref="CareerTunes.NegotiatedSalvagePicks"/> per point.</summary>
+    public int ExtraPicks(CareerTunes tunes) => Salvage * tunes.NegotiatedSalvagePicks;
+
+    /// <summary>The share of a sortie's costs the employer pays, <see cref="CareerTunes.NegotiatedExpensesShare"/>
+    /// per point and never more than all of them.</summary>
+    public double ExpensesShare(CareerTunes tunes) => Math.Min(1.0, Expenses * tunes.NegotiatedExpensesShare);
+}
+
 /// <summary>One offer on the board. The mission generator builds the sortie from
 /// <see cref="Seed"/>, so a contract always flies the same mission. The last day it can still be
-/// accepted is <see cref="ExpiresOn"/>. It flies its port's world, <see cref="Chapter"/>.</summary>
+/// accepted is <see cref="ExpiresOn"/>. It flies its port's world, <see cref="Chapter"/>. An accepted
+/// one carries the <see cref="Terms"/> it was accepted on; an offer carries none.</summary>
 public sealed record Contract(
     int Id,
     JobType Job,
@@ -32,7 +55,8 @@ public sealed record Contract(
     int OfferedOn,
     int ExpiresOn,
     ulong Seed,
-    string Chapter = CareerPorts.StartWorld);
+    string Chapter = CareerPorts.StartWorld,
+    Negotiation Terms = default);
 
 /// <summary>
 /// One port's contract board. Each day expired offers drop and empty slots refill to the board

@@ -162,6 +162,17 @@ public sealed class CareerTunes
     /// (phase 4, decision 2).</summary>
     public IReadOnlyList<int> RadioRoomNegotiationPoints { get; init; } = new[] { 2, 3, 4 };
 
+    /// <summary>The share of the base fee one negotiated Fee point adds. Provisional, the user to confirm.</summary>
+    public double NegotiatedFeeShare { get; init; } = 0.10;
+
+    /// <summary>The salvage picks one negotiated Salvage point adds to the skulls' picks. Provisional,
+    /// the user to confirm.</summary>
+    public int NegotiatedSalvagePicks { get; init; } = 1;
+
+    /// <summary>The share of a sortie's stock fired and repairs one negotiated Expenses point has the
+    /// employer pay, capped at all. Provisional, the user to confirm.</summary>
+    public double NegotiatedExpensesShare { get; init; } = 0.25;
+
     /// <summary>The most hidden items the board reveals per radio room level: none, one, all (phase 4,
     /// decisions 6, 7). It takes a fit operator of <see cref="RadioOperatorFullSkill"/> or better.</summary>
     public IReadOnlyList<int> RadioRoomReveals { get; init; } = new[] { 0, 1, RevealAll };

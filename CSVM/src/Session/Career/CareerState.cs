@@ -615,6 +615,23 @@ public sealed class CareerState
         return ActiveContract;
     }
 
+    /// <summary>Takes offer <paramref name="id"/> as <see cref="Accept(int)"/> does, on <paramref name="terms"/>,
+    /// which the debrief applies. Refused, the board unchanged, for a negative term or terms spending
+    /// more than <see cref="NegotiationPoints"/>.</summary>
+    public Contract? Accept(int id, Negotiation terms)
+    {
+        // Each term bounded first, so the sum cannot overflow past the check.
+        int points = NegotiationPoints;
+        bool inRange = new[] { terms.Fee, terms.Salvage, terms.Expenses }.All(t => t >= 0 && t <= points);
+        if (!inRange || terms.Points > points || Accept(id) is not { } contract)
+        {
+            return null;
+        }
+
+        ActiveContract = contract with { Terms = terms };
+        return ActiveContract;
+    }
+
     /// <summary>Drops the active contract, which pays nothing.</summary>
     public void AbandonContract() => ActiveContract = null;
 
@@ -1140,7 +1157,9 @@ public sealed class CareerState
     {
         ArgumentNullException.ThrowIfNull(result);
         var contract = ActiveContract ?? throw new InvalidOperationException("no contract is active");
-        int fee = result.PrimaryMet ? contract.Fee : 0;
+        int fee = result.PrimaryMet ? contract.Terms.FeeOf(contract.Fee, Tunes) : 0;
+
+        // The bonus shares the base fee, so a Fee point pays once, not again per secondary.
         int bonus = result.PrimaryMet
             ? (int)Math.Round(contract.Fee * Tunes.SecondaryBonusShare * Math.Max(0, result.SecondariesMet), MidpointRounding.AwayFromZero)
             : 0;
@@ -1156,6 +1175,7 @@ public sealed class CareerState
         int rounds = 0;
         int rockets = 0;
         var wrecked = new List<int>();
+        int repairsBefore = RepairQuoteOf(result);
         foreach (var report in result.Planes)
         {
             var plane = _planes[report.Plane];
@@ -1184,6 +1204,8 @@ public sealed class CareerState
             }
         }
 
+        CreditExpenses(contract, result, repairsBefore);
+
         // The award comes before anything that may take a pilot off the crew, so their last sortie counts.
         var pilotByPlane = result.Planes.Where(r => r.Pilot != null).ToDictionary(r => r.Plane, r => r.Pilot!.Value);
         AwardExperience(result, pilotByPlane);
@@ -1195,7 +1217,7 @@ public sealed class CareerState
         }
 
         LastPairing = pairing;
-        RollSalvage(result, contract.Threat);
+        RollSalvage(result, contract.Threat, contract.Terms.ExtraPicks(Tunes));
         ActiveContract = null;
 
         // After the damage: the days work only planes left in the queue, never this sortie's fliers.
@@ -1281,9 +1303,9 @@ public sealed class CareerState
     /// Replaces the salvage pool with <paramref name="result"/>'s wrecks (decisions 17 and 18). Only a
     /// met primary leaves any. Each enemy the gang downed over land yields its guns, engine and unfired
     /// rockets of the ids the shelf stocks. Each part is ruined at the tunes' chance (<c>salvage</c> stream, by day and down).
-    /// A bailed one adds its airframe. <paramref name="threat"/> skulls set the picks.
+    /// A bailed one adds its airframe. <paramref name="threat"/> skulls and <paramref name="extraPicks"/> set the picks.
     /// </summary>
-    internal void RollSalvage(SortieResult result, int threat)
+    internal void RollSalvage(SortieResult result, int threat, int extraPicks = 0)
     {
         EndSalvage();
         if (!result.PrimaryMet)
@@ -1333,7 +1355,7 @@ public sealed class CareerState
         }
 
         // Dearest first, so the page's capped list shows what is worth a pick.
-        RestoreSalvage(pool.OrderByDescending(SalvageSalePrice), Tunes.SalvagePicks(threat));
+        RestoreSalvage(pool.OrderByDescending(SalvageSalePrice), Tunes.SalvagePicks(threat) + Math.Max(0, extraPicks));
     }
 
     /// <summary>Rolls the starting crew from the seed: the captain, one pilot per plane past the
@@ -1589,6 +1611,30 @@ public sealed class CareerState
             && pilot.Traits.HasFlag(PilotTraits.Careful);
         double share = (inHouse ? Tunes.InHouseRepairShare : 1.0) * (careful ? Tunes.CarefulRepairShare : 1.0);
         return (int)Math.Round(yardCost * share, MidpointRounding.AwayFromZero);
+    }
+
+    // The work queue's quote for every plane the sortie flew, at the current pairing.
+    private int RepairQuoteOf(SortieResult result) => result.Planes.Sum(r => ShopQuote(r.Plane).Cost);
+
+    // The employer's negotiated share of the stock fired at catalogue price and of the repair quote
+    // the sortie added. Slug has no price. It is credited whether or not the primary was met.
+    private void CreditExpenses(Contract contract, SortieResult result, int repairsBefore)
+    {
+        double share = contract.Terms.ExpensesShare(Tunes);
+        if (share <= 0)
+        {
+            return;
+        }
+
+        double stock = result.Planes.Sum(r =>
+            r.RoundsFired.Where(p => Tunes.KindPriceFactor.ContainsKey(p.Key.Kind)).Sum(p => (double)p.Value * PortShelf.LotPrice(p.Key, Tunes) / PortShelf.RoundsPerLot)
+            + r.RocketsFired.Sum(p => (double)p.Value * Tunes.RocketPrice(p.Key)));
+        int repairs = Math.Max(0, RepairQuoteOf(result) - repairsBefore);
+        int credit = (int)Math.Round((stock + repairs) * share, MidpointRounding.AwayFromZero);
+        if (credit > 0)
+        {
+            Ledger.Earn(Day, LedgerCategory.Expenses, credit, FormattableString.Invariant($"contract {contract.Id}"));
+        }
     }
 
     // Takes the plane's job out of the queue: a sale's, or a dropped repair with no refit queued.

@@ -797,10 +797,20 @@ public sealed class CareerStore
         w.WriteNumber("expiresOn", c.ExpiresOn);
         w.WriteNumber("seed", c.Seed);
         w.WriteString("chapter", c.Chapter);
+        if (c.Terms != Negotiation.None)
+        {
+            w.WriteStartObject("terms");
+            w.WriteNumber("fee", c.Terms.Fee);
+            w.WriteNumber("salvage", c.Terms.Salvage);
+            w.WriteNumber("expenses", c.Terms.Expenses);
+            w.WriteEndObject();
+        }
+
         w.WriteEndObject();
     }
 
-    // The chapter is optional: a version 2 contract flies Hawaii's world, the only one it had.
+    // The chapter is optional: a version 2 contract flies Hawaii's world, the only one it had. The
+    // terms are optional too: a contract without them was accepted on none.
     private static Contract ReadContract(JsonElement c) => new(
         c.GetProperty("id").GetInt32(),
         Enum.Parse<JobType>(c.GetProperty("job").GetString() ?? string.Empty),
@@ -810,5 +820,8 @@ public sealed class CareerStore
         c.GetProperty("offeredOn").GetInt32(),
         c.GetProperty("expiresOn").GetInt32(),
         c.GetProperty("seed").GetUInt64(),
-        c.TryGetProperty("chapter", out var chapter) ? chapter.GetString() ?? CareerPorts.StartWorld : CareerPorts.StartWorld);
+        c.TryGetProperty("chapter", out var chapter) ? chapter.GetString() ?? CareerPorts.StartWorld : CareerPorts.StartWorld,
+        c.TryGetProperty("terms", out var t)
+            ? new Negotiation(t.GetProperty("fee").GetInt32(), t.GetProperty("salvage").GetInt32(), t.GetProperty("expenses").GetInt32())
+            : Negotiation.None);
 }

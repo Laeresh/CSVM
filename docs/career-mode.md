@@ -479,14 +479,21 @@ offer expires.
 
 ### Negotiation
 
-Before accepting, the captain spends **negotiation points** across three terms. The gang's
-standing with the employer sets the number of points:
+Before accepting, the captain spends **negotiation points** across three terms. Every contract
+offers 2 points, and the Radio room adds 1 per level above 1; standing with the employer adds more
+in a later phase. The terms are fixed with the accepted contract, saved with it, and applied at the
+debrief:
 
-- **Fee**: more money up front.
-- **Salvage**: more picks from the wreck pool after the sortie.
-- **Expenses**: the employer pays part of the ammunition and repair bill.
+- **Fee**: each point adds a tenth of the base fee to the fee a met primary pays. The secondary
+  objectives' bonus stays a share of the base fee.
+- **Salvage**: each point adds one pick from the wreck pool to the picks the skulls give.
+- **Expenses**: each point has the employer pay a quarter, up to all, of the sortie's costs: the
+  rounds and rockets fired at their catalogue price, and the repair quote of the damage the sortie
+  did to the gang's planes. The credit is a ledger line of its own, paid whether or not the
+  primary was met.
 
-A fourth choice, **No questions**, trades points for a lower heat gain on underworld work.
+No term has a cap beyond the points. Every rate is a tune. A fourth choice, **No questions**, trades
+points for a lower heat gain on underworld work, in a later phase.
 
 A contract can also carry **bonus objectives** (no transport lost, finish under a time, capture
 instead of destroy, a specific weapon kill) that pay extra and are revealed by a good radio room.
@@ -567,8 +574,8 @@ employer takes the rest. A picked item goes into the hold, or is sold at once at
 Phase 2 builds the pool from the kills alone: a won sortie's enemies the gang downed over land each
 yield their guns, engine and unfired rockets, each part possibly ruined, and a bare airframe in the
 enemy's paint if the pilot bailed; no armour and no cargo. Only rockets the market stocks are loot:
-a weapon only the AI carries, such as the incendiary `wep_04`, fits no pylon and is left in the wreck. Until negotiation, the contract's skulls
-set the picks. The salvage page follows the debrief, and a pool left unpicked at a quit waits there
+a weapon only the AI carries, such as the incendiary `wep_04`, fits no pylon and is left in the wreck. The contract's skulls
+set the picks, and its negotiated Salvage points add to them. The salvage page follows the debrief, and a pool left unpicked at a quit waits there
 when the gang is opened again.
 
 **Prizes** are the pirate's real fortune. A transport or a zeppelin whose crew surrenders (its
