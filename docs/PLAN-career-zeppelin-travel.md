@@ -838,12 +838,21 @@ under the hull node. Each wingman drops out of the hull's `cargobay` the way a z
 launches a fighter (`FlightController.Activate` at the bay, nose along
 `EnemyGenerators.DropDirection` at the shipped `[-90, 0, 0]` attitude, the carrier drop's
 `CarrierLaunchDownwardSpeed`), before the carried damage goes on, since a launch respawns the plane.
-`HangOnTrapeze(plane)` opens the hull's launch doors (`open_pzeplaunchdoors`) and deploys its crane
-(`pz_deploy_hook`), both played within the hull, carries the plane on the moving `pzhookpoint` for
-the crane's authored 10 s (`CareerDirector.CraneDeploySeconds`), then releases it level at its spawn
-speed towards the flight's start and stows crane and doors (`pz_retract_hook`,
-`close_pzeplaunchdoors`); a world with no crane hangs it `CareerTunes.TrapezeHangSeconds`. The
-captain takes it at `Begin`, and B14's relaunch calls it with the picked plane. The session builds
+`HangOnTrapeze(plane)` plays CM01's launch, the user having judged the crane launch wrong ("B13
+that's the wrong animation it somehow mixes the cargo part of pickup with the launch. Just start
+cm01 and check which animation plays during the cutscene"). It opens the hull's launch doors
+(`open_pzeplaunchdoors`, played within the hull), shows the hangar's `interior` and hides
+`pzhookup_crane`, as `generic_intro`'s `gi_scene2` and `gi_1stperson` do. It then carries the plane
+on `CareerDirector.Trapeze`, a node under the hull posed by `gi_1stperson`'s `gi_player1` for 9.9 s
+(through the hangar, pitching nose down) and `gi_playerdrop`'s `gi_player2` for 1.95 s (the hold
+and the drop). The Balmoral and the Warhawk skip the ride, as `check_balmoral`/`check_warhawk` do,
+and wait under the doors for their 5 s run. At the drop's end the plane flies off level towards the
+flight's start at its spawn speed (B14's `dropSpeed` on a relaunch). The drop closes the doors and
+hides the `interior`. A world without the scripts hangs it `CareerTunes.TrapezeHangSeconds` before
+that release. The hookup crane (`pz_deploy_hook`, `pz_retract_hook`) is the hookup's alone. Every
+call stops a door close still playing and starts the launch from its first frame, so B14's
+relaunch with another plane replays it. The captain takes it at `Begin`, and
+B14's relaunch calls it with the picked plane. The session builds
 the landing trigger for a near sortie (`GameSession`, beside the campaign's), and the world's
 animation program admits the `pzep_hookup` closure of `CareerDirector.HookupAnims` (the hookup,
 `pzhomebase`, the launch doors and the crane) compiled from the mooring's own mission
@@ -875,24 +884,35 @@ Provisional calls, the user to confirm:
 2. A near win flies home for 120 s (`HomewardSeconds`); running it out ends the sortie with the
    ferry fee, so the player is never trapped. A quit on the way home leaves at once, ferried.
 3. A hookup before the objectives are met passes through: the trigger is not ticked.
-4. The captain rides the crane down for its authored 10 s with the launch doors open, then drops
-   level at the session's spawn speed towards the generated start, not along the hull's heading: on
-   C3 that heading flies into a hillside. The crane and doors stow behind the drop.
+4. The captain launches as CM01's player does, for 11.85 s. CM01 then cuts to its authored spawn,
+   350 m lower and 400 m off, in level flight. The career keeps its own drop point and snaps the
+   plane from the drop's 71° dive to level flight towards the generated start at its spawn speed.
+   The hull's heading flies into a hillside on C3, and an unflown captain released in the dive
+   flies into the sea, which broke `career-wingman-runs`. Whether the snap wants a blend is the
+   user's eye's call.
 5. The moored Pandora holds at 400 m or its record's altitude, whichever is higher
    (`MooringMinAltitude`): C3's record (130 m) hung the trapeze 13 m over the island.
 6. Every wingman drops from the one bay point at the same instant, through doors still opening.
-7. The launch makes the films' own door and crane calls rather than playing a film: the missions'
-   launch film, `generic_intro`, is a 40 s opening whose hand-back is the authored spawn, and
-   `pzep_launch_player` cannot end (Evidence).
+7. The launch plays `generic_intro`'s door call and its two player scripts rather than the film:
+   the film is a 40 s opening whose hand-back is the authored spawn, and `pzep_launch_player`
+   cannot end (Evidence). Its cameras, the two pirate fighters and the scene sounds are not played.
 
 Owed to D31, the look: the airframe's mount offset on the hook is not applied; in the
-`career-hangar-shots` montage, 8 s into the hookup film the captain's aircraft stands 20.8 m from
+`career-hangar-shots` montage, 8 s into the hookup film the captain's aircraft stands 18.2 m from
 the hook while the outside views show only dark hook parts at the trapeze, which wants the user's
 eye against the original's docking.
 
 **Verified.** <pending orchestrator run>
 
 **Evidence (confidence: traced to code and data, measured in C3's built world).**
+- CM01's launch (C3/M01's `StartAnims.zrd` starts `generic_intro`; the compiled `C3/cam_anim`
+  definitions and their `gi_player1`/`gi_player2` scripts; table and script paths in
+  `cutscenes.md`, "The Pandora's launch and hookup"): `gi_scene1` to 15.9 s, `gi_scene2` to 28.3 s
+  (the launch doors open 5 s in), `gi_1stperson` to 38.2 s (the plane through the hangar on
+  `gi_player1`, the crane switched off, the `interior` on) and `gi_playerdrop` to 40.15 s (the drop
+  on `gi_player2`), then the RESET_STATE's codes and the hand-back. A headless run of CSVM's CM01
+  (`--campaign=<copied profile>:0 --debug-anim`, a scratch `--profiles=` store) logs `'generic_intro'
+  has the session` and its end at t=40.2 s. No definition it calls touches `pz_deploy_hook`.
 - What opens the hangar and deploys the crane (decoded from `C3/M04/mis_anim`, `C3/cam_anim` and
   the shared `pzep_hookup.zrd`; table in `docs/formats/anim-definitions/cutscenes.md`, "The
   Pandora's launch and hookup"): `open_pzeplaunchdoors` swings `front_door_left`/`right` 110° in
@@ -905,7 +925,7 @@ eye against the original's docking.
   and 1 sit in `all_done`, so it never hands back; no mission calls it.
 - Measured on C3 (`career-hookup`): the admit loads the hookup closure compiled from `M04`
   (`CareerMooringTests`: every admitted name once, every SI slot of `hooked_to_klondike` resolving;
-  the reader form has no archive). Through the crane's run the hook moves and the captain rides it
+  the reader form has no archive). Through the launch the trapeze moves and the captain rides it
   within 1 m, the launch door stands past 86°, and the hookup film runs more than 15 s from its
   start to the fade's end, against the zero-time reader form. A suite spends one engine frame, so
   `career-hookup` steps the animation runtime and the cutscene host itself (`FlyLive`).
@@ -943,11 +963,14 @@ eye against the original's docking.
   `EnemyGenerators.DropDirection`/`CarrierLaunchDownwardSpeed` so the career shares them; the
   wingmen keep `BuildWingmen`'s spawn (builds, pilots, `SkillsOf`) and are only re-homed. A dropped
   AI wingman enters "avoid crash" over the water and pulls out (`ai mode: ... avoid crash`).
-- Measured: `career-hookup` (gate, 5.6 s, 4.2 s before the crane and the compiled film) drops the
-  captain at 10.0 s and hooks up on C3; the release tier's `career-hangar-shots` (windowed, 9.9 s)
-  photographs it;
-  the release on the hull's heading crashed the captain into C3's island at 5.3 s (`career-worst-case`),
-  which the start heading and the altitude floor fixed. WORLD-12 bites: every check reads the
+- Measured: `career-hookup` (gate, 6.4 s) drops the captain after its 11.85 s launch and hooks up
+  on C3. The release tier's `career-hangar-shots` (windowed, 14.4 s) photographs five of CM01's
+  launch moments, then hangs the captain again: the trapeze starts at its first pose and drops it
+  again. `career-relaunch` (B14's) launches the spare through the same sequence. A release in the
+  trapeze's own 43 m/s dive puts the unflown captain in the sea during `career-wingman-runs`'
+  chase, which then reverts, so the release is level. A release on the hull's heading flies the
+  captain into C3's island in 5.3 s (`career-worst-case`), so it heads for the start, above the
+  altitude floor. WORLD-12 bites: every check reads the
   runtime (hook node, bay node, aircraft poses, the trigger's own `LastStarted`).
 
 **Original approach (kept for reference).**
@@ -998,10 +1021,8 @@ left, then the spares' names, the pick marked. A pick settles the wreck's report
 `SwapCaptain` (`GameSession.SwapCareerCaptain`: `FlightRoster.SwapPlayerAirframe` on the spare's
 build, paint and fit, the fit riding the new `AirframeSwapRequest.Fit`) for the captain's new
 aircraft, re-points the wingmen's escort and every gunner holding the wreck, and hangs it on the
-trapeze through `HangOnTrapeze` at the first drop's speed: the launch doors and the crane play again.
-`HangOnTrapeze` first stops a stow still playing (`pz_retract_hook`, `close_pzeplaunchdoors`): a
-relaunch 2 s after the first drop otherwise left the hook up by the crane's top segment, and the
-spare crashed into `top_seg` 0.1 s after its release. The new plane gets its own `GangPlane`, so its `PlaneReport` stands beside the
+trapeze through `HangOnTrapeze` at the first drop's speed: the launch doors and CM01's ride and drop
+play again from their first pose (B13). `HangOnTrapeze` first stops a door close still playing. The new plane gets its own `GangPlane`, so its `PlaneReport` stands beside the
 first's. Objectives met while the offer stands end the sortie as a down. Any ending the captain's down
 causes marks every wingman still flying `PlaneReport.Withdrawn`; its report is fixed at the ending,
 so it takes no more damage and rolls no injury, and the debrief pays the objectives met so far
@@ -1024,8 +1045,8 @@ Provisional calls, the user to confirm:
 6. Respawn or Fire Guns launches the pick; there is no pointer on the list (the flight HUD takes
    no pointer).
 
-Owed to D31, the look: the pick list at the controls, the crash camera under it, and the relaunch
-film's hook jumping back to the crane's start when the deploy replays over a stow cut short.
+Owed to D31, the look: the pick list at the controls, the crash camera under it, and the relaunch's
+ride and drop replaying from the hangar.
 
 **Verified.** <pending orchestrator run>
 

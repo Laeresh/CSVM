@@ -761,10 +761,26 @@ any `IA1`:
 it out and down. Their callers:
 
 - **The missions' launch is `generic_intro`** (each chapter's `cam_anim`, so every `IA1` program
-  carries it compiled): `gi_scene2` calls `open_pzeplaunchdoors` 5 s in while a pirate fighter
-  flies its `gi_pfighter1` script under `piratezep`, and the player's own drop is `gi_1stperson` and `gi_playerdrop`
-  (`gi_player1`/`gi_player2` SI scripts under `piratezep`). It never deploys the crane:
-  `gi_1stperson` switches `pzhookup_crane` off. Its RESET_STATE closes the launch doors.
+  carries it compiled). CM01 (C3/M01) starts it from `StartAnims.zrd`'s `NEW_GAME_START`. It never
+  deploys the crane. The trapeze that carries the plane is the plane's own SI script, not a node of
+  the hull. Its `start_script` parents `camera1` and `player` under `piratezep` and plays, in order:
+
+  | from | definition (root) | what it plays |
+  |---|---|---|
+  | 0 s | `gi_scene1` (`camera1`) | the fade from black over 6 s, `camera1` on one of `gi_cam1`..`gi_cam1d`; stopped at 15.9 s |
+  | 15.9 s | `gi_scene2` (`piratezep`) | a pirate fighter's launch on `gi_pfighter1` under `piratezep`, `camera1` on `gi_cam2`..`gi_cam2c`, `open_pzeplaunchdoors` 5 s in; stopped 12.4 s later |
+  | 28.3 s | `gi_1stperson` (`player`) | `pzhookup_crane` INACTIVE, the hull's `interior` ACTIVE, `player` on `gi_player1` (20 fps, 9.95 s), `camera1` on `gi_cam3` (10 to 12 m behind the plane in the hangar), sounds `snd_scene3` and `snd_droplaunch` at 1.8 s; stopped at 9.9 s |
+  | 38.2 s | `gi_playerdrop` (`player`) | a second pirate fighter's drop on `gi_pfighter2`, `player` on `gi_player2` (30 fps, 1.97 s), `camera1` on `gi_cam4` or `gi_cam4b` (about 90 m off the hull's side); stopped at 1.95 s |
+  | 40.15 s | RESET_STATE | `camera1`, `player` and `piratefighter` off `piratezep`, codes 1, 914, 10 and 667, `player` under `world1`, the `interior` INACTIVE, both launch doors snapped shut |
+
+  `check_balmoral`/`check_warhawk` skip `gi_1stperson` when `player_balmoral` or `player_warhawk`
+  is active, so those two only drop. In `piratezep`'s frame `gi_player1` carries the plane 17 m
+  along the hull, from (1.2, -25.9, 32.7) to (0.8, -25.8, 15.3), pitching it nose down from about
+  14° to 64° (a rotation about X alone). `gi_player2` holds it at (0.7, -30.1, 2.8), 71° nose down,
+  for 0.67 s, then drops it to (0.6, -57.7, 2.7), leaving at 42.9 m/s straight down. CSVM's own run
+  of CM01 (`--campaign=<profile>:0 --debug-anim`) logs `'generic_intro' has the session` and
+  `its definition ended at t=40.2, handing off after 4 code(s)`, and the flown aircraft is handed
+  back at the mission's authored spawn, (-1426, 150, -1813) against the hull at (-1401, 500, -1412).
 - **`pzep_launch_player` is unfinished.** It parents `player` under `pzhookpoint`, calls
   `pz_open_hanger_doors` and `pz_close_hanger_doors`, which no file in the install defines, starts
   `pz_deploy_hook` and then `pz_retract_hook` at the same instant, flies `camera1` on
@@ -785,9 +801,15 @@ it out and down. Their callers:
 compiled from the mooring's own mission (`GameData.LoadMissionAnim`, `AnimProgram.Load`'s
 `admitArchive`), so the hookup film runs its scripts. Its launch makes the films' own calls rather
 than playing one: `generic_intro` is a 40 s opening whose hand-back is the authored spawn, and
-`pzep_launch_player` cannot end. `HangOnTrapeze` opens the launch doors and deploys the crane, the
-plane riding `pzhookpoint` for the crane's 10 s, and the drop retracts the crane and closes the
-doors.
+`pzep_launch_player` cannot end. `HangOnTrapeze` plays CM01's launch on the gang's hull: it opens
+the launch doors, shows the `interior` and hides the crane, then carries the plane on a node under
+the hull posed by `gi_player1` for 9.9 s and `gi_player2` for 1.95 s (the drop alone, after the
+doors' 5 s, for the Balmoral and the Warhawk). At the drop's end the plane flies off level towards
+the flight's start at its spawn speed. That is CM01's hand-back at the career's own drop point,
+without the cut, so the 71° dive snaps level. The drop closes the doors (`close_pzeplaunchdoors`)
+and hides the `interior`. A relaunch stops a close still playing and replays the whole launch. The hookup crane
+(`pz_deploy_hook`, `pz_retract_hook`) is the hookup's alone. The cameras, the pirate fighters and
+the scene sounds are not played.
 
 #### Limits and readings
 

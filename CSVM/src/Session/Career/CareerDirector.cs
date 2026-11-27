@@ -74,19 +74,29 @@ public sealed class CareerDirector
     // rows. A story mission's WAKE_ANIM, played here once the objectives are met.
     private const string OpenForHookup = "pzhomebase";
 
-    // The launch's calls, the films' own: generic_intro's scene 2 opens the launch doors and
-    // pzep_launch_player deploys, then retracts, the crane (cutscenes.md, "The Pandora's launch").
+    // CM01's launch is generic_intro (cutscenes.md, "The Pandora's launch and hookup"). gi_scene2
+    // opens the launch doors, gi_1stperson rides the plane through the hangar, gi_playerdrop drops
+    // it. The crane is the hookup's, never the launch's.
     private const string LaunchDoorsOpen = "open_pzeplaunchdoors";
     private const string LaunchDoorsClose = "close_pzeplaunchdoors";
     private const string CraneDeploy = "pz_deploy_hook";
     private const string CraneRetract = "pz_retract_hook";
+    private const string LaunchCarry = "gi_1stperson";
+    private const string LaunchDrop = "gi_playerdrop";
 
-    // ponytail: pz_deploy_hook's authored run, the hang while the crane lowers the trapeze; read it
-    // off the definition if a world authors another.
-    private const float CraneDeploySeconds = 10f;
+    // generic_intro's STOP_ANIMATION offsets on the two, and open_pzeplaunchdoors' run.
+    private const float LaunchCarrySeconds = 9.9f;
+    private const float LaunchDropSeconds = 1.95f;
+    private const float LaunchDoorsSeconds = 5f;
+
+    // The node the launched plane rides, a child of the hull posed by the two scripts.
+    private const string LaunchCarriage = "career_trapeze";
 
     // The engine a spawn with no build flies, the stock id CareerState.Starter gives a new plane.
     private const int StockEngine = 1;
+
+    // generic_intro's check_balmoral/check_warhawk: these two skip the hangar ride and only drop.
+    private static readonly string[] DropOnlyAirframes = { "player_balmoral", "player_warhawk" };
 
     // The drop attitude every shipped zeppelin generator authors for its cargo bay.
     private static readonly Vector3 CargoBayDrop = new(-90f, 0f, 0f);
@@ -119,8 +129,9 @@ public sealed class CareerDirector
     private readonly List<GangPlane> _wingmen = new();
     private readonly FlightOrders _orders = new(CareerTunes.Default);
 
-    // The planes on the trapeze, each with where it hangs, its nose, its drop speed and the hang left.
-    private readonly List<(FlightController Plane, Vector3 At, Vector3 Nose, float Speed, float Left)> _hanging = new();
+    // The planes on the trapeze: where each hangs, its ride and drop scripts, its time into the
+    // launch, the launch's length and its leaving velocity. A world without the scripts has null ones.
+    private readonly List<(FlightController Plane, Vector3 At, Mech3.Anim.ScriptPlayback? Carry, Mech3.Anim.ScriptPlayback? Drop, float T, float Hang, Vector3 Leave)> _hanging = new();
     private List<PlayerRig> _rigs = new();
     private ProjectilePool? _projectiles;
     private AnimRuntime? _world;
@@ -508,47 +519,76 @@ public sealed class CareerDirector
         Hand(hooked: true);
     }
 
-    /// <summary>Hangs <paramref name="plane"/> on the gang zeppelin's trapeze, held, and drops it level
-    /// at its spawn speed, or <paramref name="dropSpeed"/>, towards the flight's start. The launch doors
-    /// open and the crane lowers the trapeze, the plane riding it, for the crane's run; with no crane
-    /// the hang is <see cref="CareerTunes.TrapezeHangSeconds"/>. False with no trapeze. A plane moved
-    /// off the hook meanwhile is not dropped.</summary>
+    /// <summary>Launches <paramref name="plane"/> from the gang zeppelin the way CM01's opening does.
+    /// The launch doors open and the trapeze (<see cref="Trapeze"/>) rides it through the hangar on
+    /// <c>gi_player1</c> and drops it on <c>gi_player2</c>. It then flies level towards the start at
+    /// its spawn speed, or <paramref name="dropSpeed"/>, as CM01 hands back. A world without the
+    /// scripts only hangs it <see cref="CareerTunes.TrapezeHangSeconds"/>. Each call replays the
+    /// launch from its first frame. False with no trapeze; a plane moved off it is not dropped.</summary>
     internal bool HangOnTrapeze(FlightController plane, float? dropSpeed = null)
     {
-        if (Trapeze == null)
+        if (Trapeze == null || _hull == null)
         {
             return false;
         }
 
-        float hang = CareerTunes.Default.TrapezeHangSeconds;
-        if (_hull != null && _world != null)
+        if (Trapeze.Name != LaunchCarriage)
         {
-            // A relaunch can come while the last drop's stow still plays. It would fight the deploy
-            // and leave the hook up by the crane's top segment.
-            _world.StopWithin(_hull, CraneRetract);
-            _world.StopWithin(_hull, LaunchDoorsClose);
+            var carriage = new Node3D { Name = LaunchCarriage };
+            _hull.AddChild(carriage);
+            carriage.GlobalPosition = Trapeze.GlobalPosition;
+            Trapeze = carriage;
         }
 
-        if (_hull != null && _world != null && _world.PlayWithin(_hull, CraneDeploy).Count > 0)
+        // The definition's player script, the one an SI event of it plays on its root.
+        Mech3.Anim.ScriptPlayback? Script(string anim)
         {
-            int doors = _world.PlayWithin(_hull, LaunchDoorsOpen).Count;
-            hang = Math.Max(hang, CraneDeploySeconds);
-            Log.Info("core", $"career: the gang's hull opens its launch doors ({doors} definition(s)) and lowers the crane");
+            var def = _world?.DefsFor(anim).FirstOrDefault(d => d.Archive != null);
+            var script = def?.SiScriptIds.Select(id => def.Archive!.Script(id)).FirstOrDefault(s => s?.ObjectName == def.Name);
+            return script == null ? null : new Mech3.Anim.ScriptPlayback(_world!, Trapeze, script);
         }
 
-        // ponytail: hangs at the hook point itself; the airframe's authored mount offset (cutscenes.md, under 2.2 m) is not applied.
+        // One carriage: a plane still riding it is let go where it hangs.
+        foreach (var earlier in _hanging.Where(h => h.Plane != plane && h.Plane.Held))
+        {
+            earlier.Plane.ReleaseHeld(Vector3.Zero);
+        }
+
+        _hanging.Clear();
+        bool dropOnly = plane.Stats?.NodeName is { } airframe && DropOnlyAirframes.Contains(airframe, StringComparer.OrdinalIgnoreCase);
+        // The drop first: each playback poses the carriage at its first frame as it is made.
+        var drop = Script(LaunchDrop);
+        var carry = drop == null || dropOnly ? null : Script(LaunchCarry);
+        // A drop-only plane waits under the doors for their run, the hold CM01's earlier scene gives it.
+        float hang = drop == null ? CareerTunes.Default.TrapezeHangSeconds : (carry == null ? LaunchDoorsSeconds : LaunchCarrySeconds) + LaunchDropSeconds;
         var at = Trapeze.GlobalPosition;
-        // Level towards the flight's own start, the way in the generator chose; C3's hull heading
-        // points at a hillside.
+        // The hand-back flies level towards the flight's own start: C3's hull heading points at a hillside.
         var toStart = new Vector3(Mission.PlayerStart.X - at.X, 0f, Mission.PlayerStart.Z - at.Z);
-        var nose = toStart.LengthSquared() > 1f ? toStart.Normalized() : EnemyGenerators.DropDirection(Trapeze.GlobalTransform.Basis, null);
         float speed = dropSpeed ?? plane.WorldVelocity.Length();
         _launchSpeed = _launchSpeed > 0f ? _launchSpeed : speed;
+        var leave = (toStart.LengthSquared() > 1f ? toStart.Normalized() : EnemyGenerators.DropDirection(Trapeze.GlobalTransform.Basis, null)) * speed;
+        if (_world != null)
+        {
+            // A relaunch can come while the last drop's doors still close, which would fight the opening.
+            _world.StopWithin(_hull, LaunchDoorsClose);
+            int doors = _world.PlayWithin(_hull, LaunchDoorsOpen).Count;
+            // gi_1stperson shows the hangar's interior and hides the hookup crane.
+            foreach (var (node, active) in new[] { ("interior", true), ("pzhookup_crane", false) })
+            {
+                foreach (var part in _world.FindNodes(node, _hull))
+                {
+                    _world.SetTargetActive(part, active);
+                }
+            }
+
+            Log.Info("core", $"career: the gang's hull opens its launch doors ({doors} definition(s)), launch scripts {(carry != null ? "ride and drop" : drop != null ? "drop only" : "missing")}");
+        }
+
         plane.Held = true;
-        plane.PlaceHeld(at, at + nose);
+        plane.PlaceHeld(at, drop == null ? at + leave : at - Trapeze.GlobalBasis.Z);
         TrapezeHang = hang;
-        _hanging.Add((plane, at, nose, speed, hang));
-        Log.Info("core", $"career: {plane.Name} hangs on the trapeze at ({at.X:0},{at.Y:0},{at.Z:0}), dropping in {hang:0.#} s");
+        _hanging.Add((plane, at, carry, drop, 0f, hang, leave));
+        Log.Info("core", $"career: {plane.Name} hangs on the trapeze at ({at.X:0},{at.Y:0},{at.Z:0}), dropping in {hang:0.##} s");
         return true;
     }
 
@@ -1260,45 +1300,57 @@ public sealed class CareerDirector
         Log.Info("core", $"career: {_wingmen.Count} wingmen launched from the cargo bay at ({at.X:0},{at.Y:0},{at.Z:0})");
     }
 
-    // Each hanging plane rides the hook as the crane moves it and drops when its hang is up. One
-    // something else moved off the hook is let go. The last one off stows the crane and doors.
+    // The hanging plane rides the trapeze as its scripts pose it. When its launch is up it flies off
+    // level, CM01's hand-back with the cut left out. One moved off it is let go. The drop closes the doors.
     private void StepTrapeze(float dt)
     {
-        if (_hanging.Count == 0)
+        if (_hanging.Count == 0 || Trapeze == null)
         {
             return;
         }
 
-        for (int i = _hanging.Count - 1; i >= 0; i--)
+        var (plane, at, carry, drop, t, hang, leave) = _hanging[0];
+        if (!plane.Held || plane.WorldPosition.DistanceTo(at) >= 1f)
         {
-            var (plane, at, nose, speed, left) = _hanging[i];
-            if (!plane.Held || plane.WorldPosition.DistanceTo(at) >= 1f)
-            {
-                _hanging.RemoveAt(i);
-                continue;
-            }
-
-            var hook = Trapeze?.GlobalPosition ?? at;
-            if (left - dt > 0f)
-            {
-                if (hook.DistanceSquaredTo(at) > 1e-6f)
-                {
-                    plane.PlaceHeld(hook, hook + nose);
-                }
-
-                _hanging[i] = (plane, hook, nose, speed, left - dt);
-                continue;
-            }
-
-            _hanging.RemoveAt(i);
-            plane.ReleaseHeld(nose * speed);
-            Log.Info("core", $"career: {plane.Name} drops from the trapeze at {_elapsed:0.0} s");
+            _hanging.Clear();
+            return;
         }
 
-        if (_hanging.Count == 0 && _hull != null && _world != null)
+        t += dt;
+        float ride = hang - LaunchDropSeconds;
+        if (t < ride)
         {
-            _world.PlayWithin(_hull, CraneRetract);
+            carry?.Seek(t);
+        }
+        else
+        {
+            drop?.Seek(Math.Min(t - ride, LaunchDropSeconds));
+        }
+
+        var hook = Trapeze.GlobalPosition;
+        if (drop != null)
+        {
+            plane.PlaceHeld(hook, hook - Trapeze.GlobalBasis.Z);
+        }
+
+        if (t < hang)
+        {
+            _hanging[0] = (plane, hook, carry, drop, t, hang, leave);
+            return;
+        }
+
+        _hanging.Clear();
+        // ponytail: the 71 degree dive snaps level here, where CM01 cuts to its spawn; blend it if the user's eye asks.
+        plane.PlaceHeld(hook, hook + leave);
+        plane.ReleaseHeld(leave);
+        Log.Info("core", $"career: {plane.Name} drops from the trapeze at {_elapsed:0.0} s, the trapeze falling at {(hook - at).Length() / dt:0} m/s");
+        if (_hull != null && _world != null)
+        {
             _world.PlayWithin(_hull, LaunchDoorsClose);
+            foreach (var part in _world.FindNodes("interior", _hull))
+            {
+                _world.SetTargetActive(part, false);
+            }
         }
     }
 

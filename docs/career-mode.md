@@ -111,8 +111,8 @@ like any other plane's. AI wingmen never relaunch.
 
 The captain's relaunch is offered on the HUD over the crash camera for 10 seconds. The respawn
 button opens a short list of the spare planes; up and down (the arrow keys, the stick, or the pad's
-d-pad) choose one, and the respawn button or Fire Guns launches it from the trapeze, the hangar doors
-and the crane playing as at the start. A respawn button held through the crash opens nothing until
+d-pad) choose one, and the respawn button or Fire Guns launches it from the Pandora, the hangar doors
+and CM01's ride and drop playing as at the start. A respawn button held through the crash opens nothing until
 it is let go. The relaunched plane flies slug in its guns and the rockets it keeps on each pylon,
 where the hold still covers a full rack after the planes that took off. The injury roll is made at
 the down: a badly hurt captain is offered no relaunch, and the injury applies after the sortie,
