@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Session.Career;
+using CSVM.Spec;
 using Xunit;
 
 namespace CSVM.Tests;
@@ -159,6 +160,26 @@ public class CareerModifiersTests
         var b = ContractModifiers.Roll(loaded, Table, Tunes);
         Assert.Equal((a.Weather, a.Night, a.Ambush), (b.Weather, b.Night, b.Ambush));
         Assert.Equal(a.Bonuses, b.Bonuses);
+    }
+
+    [Fact]
+    public void AMenuSortie_FliesTheWeatherTheBoardRolled_EachVariantAndNone()
+    {
+        // The session rolls from the contract it rebuilds out of the launch spec, not the board's own.
+        var committed = CareerWeather.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_weather.json"));
+        var rolls = Contracts("C4").Take(400).Select(contract =>
+        {
+            var spec = SessionSpec.FromCareer(SessionSpec.Parse(Array.Empty<string>()), CareerDirector.ChapterOf(contract),
+                CareerDirector.SortieOf(contract, 0), new[] { "player_bhawk" });
+            var rebuilt = CareerDirector.ContractFor(spec)!.Value.Contract;
+            return (Board: ContractModifiers.Roll(contract, committed, Tunes).Weather?.Mission, Flown: ContractModifiers.Roll(rebuilt, committed, Tunes).Weather?.Mission);
+        }).ToList();
+
+        Assert.All(rolls, r => Assert.Equal(r.Board, r.Flown));
+        Assert.Equal(new[] { "-", "M01", "M05" }, rolls.Select(r => r.Board ?? "-").Distinct().OrderBy(m => m, StringComparer.Ordinal));
+
+        // The career-weather-flown suite's C4 sortie, seed 3, flies M05's weather.
+        Assert.Equal("M05", ContractModifiers.Roll(Contract(3, "C4"), committed, Tunes).Weather?.Mission);
     }
 
     private static IEnumerable<Contract> Contracts(string chapter) =>

@@ -245,6 +245,9 @@ public sealed class WeatherRig
     private readonly Dictionary<string, ZoneLighting> _tuned = new(StringComparer.OrdinalIgnoreCase);
 
     private WeatherState? _weather;
+    // The mission whose weather.json Build read when it is not the spec's, a career sortie's roll.
+    // The tune keys on it; the night flag stays the spec mission's, so a world keeps its day or night.
+    private string? _weatherMission;
     // The lighting tune, loaded with the first world unless a suite hands one in.
     private LightingTable? _lighting;
     private bool _lightingOff;
@@ -764,7 +767,7 @@ public sealed class WeatherRig
         if (!_tuned.TryGetValue(zone, out var tune))
         {
             var layers = LightingTable.ActiveLayers(VolumetricCloudsSetting.Enabled, GlobalIlluminationSetting.Enabled);
-            _tuned[zone] = tune = Lighting.For(_spec.Chapter, _spec.Mission, zone, layers);
+            _tuned[zone] = tune = Lighting.For(_spec.Chapter, _weatherMission ?? _spec.Mission, zone, layers);
         }
         return tune;
     }
@@ -866,13 +869,15 @@ public sealed class WeatherRig
             WriteGlobals(FogOf(_primary), FieldsOf(over));
     }
 
-    /// <summary>Loads the mission's weather.json and resolves the rendered zone, builds the
-    /// per-rig domes via <paramref name="buildDomes"/> (needs the resolved zone), then applies
+    /// <summary>Loads the mission's weather.json and resolves the rendered zone. Then it builds the
+    /// per-rig domes via <paramref name="buildDomes"/> (needs the resolved zone) and applies
     /// fog + whiteout + precipitation, in that order. ⚠ Do not reorder: each step depends on the
-    /// zone the previous one resolved.</summary>
+    /// zone the previous one resolved. <paramref name="weatherMission"/> names the folder of
+    /// <paramref name="missionZrdr"/> when it is not the spec's mission.</summary>
     public void Build(ZrdrSet missionZrdr, IReadOnlyList<PlayerRig> rigs,
-        IReadOnlyList<HorizonZone> horizonZones, Action<string> buildDomes)
+        IReadOnlyList<HorizonZone> horizonZones, Action<string> buildDomes, string? weatherMission = null)
     {
+        _weatherMission = weatherMission;
         LoadWeather(missionZrdr, horizonZones);
         buildDomes(_activeZone);
         if (rigs.Count > 0)
@@ -1576,6 +1581,8 @@ public sealed class WeatherRig
         _weather = WeatherState.Load(missionZrdr);
         _lighting ??= LightingTable.Load();
         _tuned.Clear();
+        if (_weatherMission != null)
+            Log.Info("world", $"weather: {_spec.Chapter}/{_spec.Mission} flies {_weatherMission}'s weather.json{(_weather == null ? " (absent)" : "")}, the career contract's roll; the Enhanced tune reads {_spec.Chapter}/{_weatherMission}, the night flag {_spec.Chapter}/{_spec.Mission}");
         Moonlit = _weather != null && _lighting.Night(_spec.Chapter, _spec.Mission);
         if (Moonlit)
         {

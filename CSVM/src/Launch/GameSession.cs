@@ -718,6 +718,7 @@ public partial class GameSession : Node3D
         // lives on InstantActionDirector.TryCreate.
         _iaDirector = InstantActionDirector.TryCreate(_spec);
         _career = CareerDirector.TryCreate(_spec, _paths.Data.Zrdr, state.ChapterZrdr, _paths.Data.LoadMissionZrdr);
+        state.WeatherMission = _career?.Mission.WeatherMission;
         if (_career != null)
         {
             _career.Ended += _careerSortieEnded ?? (_ => Log.Info("core", $"career: no menu to return to, flying on"));

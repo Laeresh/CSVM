@@ -333,7 +333,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 14. ☐ Escort
 15. ☑ Bounty and duel
 16. ☑ Base defence for a client
-17. ☐ Weather, night and the hidden ambush in flight
+17. ◐ Weather, night and the hidden ambush in flight
 18. ☐ Bonus objectives in flight
 19. ☐ Ground defence for a client
 
@@ -1195,7 +1195,30 @@ airfield site instead of the Pandora; the failure rule; the pay>.
 
 **⚠ Traps.** <TODO>
 
-## B17 ☐ Weather, night and the hidden ambush in flight
+## B17 ◐ Weather, night and the hidden ambush in flight
+
+**Landed (weather half).** A career sortie flies the weather its contract rolled. `MissionSpec`
+gains `WeatherMission`, the rolled `WeatherVariant.Mission` or null for the world's own;
+`CareerDirector.TryCreate` sets it from `ContractModifiers.Roll` on the contract it rebuilds from
+the launch spec (seed and world, all the weather roll reads), with `CareerWeather.Load()`. The
+session puts it on `BuildState.WeatherMission`, and `SkyStage` hands `WeatherRig.Build` that
+folder's reader (`GameData.LoadMissionZrdr`) in place of `IA1`'s, so the fog zones, cloud band,
+wind and precipitation are the rolled mission's; the rig logs `weather: C4/IA1 flies M05's
+weather.json, the career contract's roll`. The lighting key: the Enhanced tune, with its clouds and
+GI layers, reads `(chapter, WeatherMission)`, since a mission block in `lighting.json` is tuned
+against that mission's weather; the `night` flag stays keyed on the world's `IA1`, so a roll never
+changes a world's day or night (decision 11). `lighting.json` holds no mission block today, so both
+keys give the chapter tune. Night was never rolled: A3 carries the world's own `Night` for the board,
+so nothing changed there and no pinned seed's modifiers moved. The release tier's `career-weather`
+now also checks every variant's below-cloud zone keeps its world's day or night (all eleven do).
+The lighting lab (a `--freecam` tool) still saves to the spec's mission, not the rolled weather's.
+**The ambush wave is still open** (it waits on `CareerDirector.cs`).
+
+**Verified (weather half).** `CareerModifiersTests.AMenuSortie_FliesTheWeatherTheBoardRolled_EachVariantAndNone`:
+over 400 C4 seeds the contract rebuilt from the menu's launch spec rolls the board's weather, the
+rolls cover none, M01 and M05, and seed 3 rolls M05. The gate suite `career-weather-flown` flies that
+C4 patrol the menu's way: the spec carries M05, every fog zone and the precipitation are M05's (rain)
+and differ from `IA1`'s, a tune only `C4/M05` holds reaches the rig, and C4 stays day.
 
 **Goal.** A contract's weather and time of day are flown as rolled; a hidden ambush wave arrives
 as rolled.

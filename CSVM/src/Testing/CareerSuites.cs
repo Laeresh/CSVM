@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Bindings;
+using CSVM.Effects;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Hangar;
@@ -41,6 +42,11 @@ internal static class CareerSuites
 
     // A threat 4 C3 patrol whose first wave starts beyond the mooring's radius; the patrol seed lies within it.
     private const ulong FarSeed = 10;
+
+    // A C4 patrol whose contract rolls M05's rain and fog (B17), pinned in CareerModifiersTests.
+    private const ulong WeatherSeed = 3;
+    private const string WeatherWorld = "C4";
+    private const string RolledWeather = "M05";
 
     // How many strike seeds the land suite stands in the built world.
     private const ulong StrikeSurvey = 50;
@@ -303,6 +309,16 @@ internal static class CareerSuites
         FlySortie(ctx, FarClientSeed, LoseTheClient);
     }
 
+    [Suite("career-weather-flown",
+        "a C4 patrol launched the menu's way (seed 3) whose contract rolls M05's weather (B17) carries M05 as its spec's weather "
+        + "source, and its sky flies M05's weather.json in place of IA1's: every fog zone and the precipitation are M05's, which "
+        + "differ from IA1's, the Enhanced lighting tune reads C4/M05's lighting.json block, and the world keeps its own day")]
+    internal static void CareerWeatherFlown(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(WeatherWorld), $"{WeatherWorld}'s world");
+        FlySortie(ctx, WeatherSeed, FliesTheRolledWeather, OnWorld(WeatherWorld, JobType.Patrol, WeatherSeed), WeatherWorld);
+    }
+
     [Suite("career-worlds",
         "the career on all eight worlds, one built world and one sortie each: CSVM/data/career_land_sites.json lists exactly each "
         + "world's ground candidates on land, harvested from its campaign and Instant Action missions, and no threat 3 strike drawn "
@@ -447,6 +463,31 @@ internal static class CareerSuites
         return SessionSpec.FromCareer(cli, chapter, CareerDirector.SortieOf(contract, CareerDirector.SeedWingmen) with { Seats = seats },
             new[] { StockAirframes.Node(build.Airframe) }, new LoadoutChoice?[] { seats[0].Fit }, new CustomPlaneDef?[] { build });
     };
+
+    // The sky flies the rolled mission's weather.json, its tune keyed on that mission, under the world's own day.
+    private static void FliesTheRolledWeather(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        string chapter = session.Spec.Chapter;
+        var rolled = WeatherState.Load(ctx.Data.LoadMissionZrdr(chapter, RolledWeather));
+        var host = WeatherState.Load(ctx.Data.LoadMissionZrdr(chapter, CareerDirector.HostMission));
+        ctx.Check(career.Mission.WeatherMission == RolledWeather, $"seed {WeatherSeed}'s spec flies {career.Mission.WeatherMission ?? "the world's own"} weather");
+        if (session.Weather is not { Mission: { } flown } rig || rolled == null || host == null)
+        {
+            ctx.Check(false, $"the sortie builds a weather rig over a loaded weather.json, and {chapter} ships {RolledWeather}'s and IA1's");
+            return;
+        }
+
+        static bool Same(WeatherState a, WeatherState b) =>
+            a.ZoneNames.SequenceEqual(b.ZoneNames) && a.ZoneNames.All(z => a.Zone(z) == b.Zone(z)) && a.Precip?.Kind == b.Precip?.Kind;
+        ctx.Check(Same(flown, rolled) && !Same(flown, host),
+            $"the sky's fog zones and precipitation are {RolledWeather}'s ({flown.Precip?.Kind.ToString() ?? "dry"}), not IA1's ({host.Precip?.Kind.ToString() ?? "dry"})");
+
+        // A tune only C4/M05 holds reaches the rig, so the lighting key is the weather's mission.
+        string zone = flown.ZoneForState(1);
+        rig.ReloadLighting(LightingTable.Parse($"{{\"{chapter}\": {{\"{RolledWeather}\": {{\"{zone.ToUpperInvariant()}\": {{\"exposure\": 1.7}}}}}}}}"));
+        ctx.Check(Mathf.IsEqualApprox(rig.LightingFor(zone).Exposure, 1.7f), $"the Enhanced tune of '{zone}' reads {chapter}/{RolledWeather}'s block (exposure {rig.LightingFor(zone).Exposure:0.##})");
+        ctx.Check(!rig.Moonlit && !rig.NightApplied, $"{chapter} keeps its day under {RolledWeather}'s weather");
+    }
 
     // Every specced target stands with its own pool, each flak copy's guns awake on the enemy team.
     private static void PlacesEveryTarget(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)

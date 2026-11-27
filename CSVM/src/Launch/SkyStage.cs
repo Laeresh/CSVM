@@ -240,9 +240,11 @@ internal sealed class SkyStage
         // entry of its own wearing that pane's fog.
         weather.SetSpyglassEyes(SpyglassEye);
         // The horizon's zone children go in with the mission's weather. The zone the fog and the
-        // dome share is picked from both, since three chapters ship an empty zone2.
-        weather.Build(state.MissionZrdr, _rigs, builder.HorizonZones(),
-            activeZone => BuildDomes(builder, activeZone));
+        // dome share is picked from both, since three chapters ship an empty zone2. A career sortie
+        // reads its rolled weather from another mission folder of the same world.
+        var weatherZrdr = state.WeatherMission is { } rolled ? state.Data.LoadMissionZrdr(_spec.Chapter, rolled) : state.MissionZrdr;
+        weather.Build(weatherZrdr, _rigs, builder.HorizonZones(),
+            activeZone => BuildDomes(builder, activeZone), state.WeatherMission);
         if (_fogStateBeforeWeather is { } heldFog)
         {
             _fogStateBeforeWeather = null;

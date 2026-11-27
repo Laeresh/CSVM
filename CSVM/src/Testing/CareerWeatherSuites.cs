@@ -18,7 +18,8 @@ internal static class CareerWeatherSuites
     [Suite("career-weather",
         "CSVM/data/career_weather.json lists exactly, per world, whether its Instant Action weather is a night zone by its fog "
         + "colour, and each campaign mission whose weather.json differs from IA1's and from every earlier one, in campaign order, "
-        + "with its label derived from how it differs; on a mismatch the measured file is written to the scratch folder")]
+        + "with its label derived from how it differs, and each variant's below-cloud zone keeps its world's day or night, so a "
+        + "career sortie flying it claims no night the world lacks; on a mismatch the measured file is written to the scratch folder")]
     internal static void CareerWeatherTable(TestContext ctx)
     {
         var missions = CampaignSequence.Load(ctx.Zrdr);
@@ -29,6 +30,7 @@ internal static class CareerWeatherSuites
             ctx.RequireZrdrEntry(host, "weather.json");
             var hostWeather = WeatherState.Load(host)!;
             var seen = new HashSet<string>(StringComparer.Ordinal) { Text(host) };
+            bool night = NightOf(hostWeather);
             var variants = new List<WeatherVariant>();
             foreach (string mission in missions
                 .Where(m => string.Equals(m.ChapterFolder, chapter, StringComparison.OrdinalIgnoreCase))
@@ -37,11 +39,13 @@ internal static class CareerWeatherSuites
                 var zrdr = ctx.Data.LoadMissionZrdr(chapter, mission);
                 if (zrdr.Exists && zrdr.HasFile("weather.json") && seen.Add(Text(zrdr)))
                 {
-                    variants.Add(new WeatherVariant(mission, Label(hostWeather, WeatherState.Load(zrdr)!, mission)));
+                    var variant = WeatherState.Load(zrdr)!;
+                    variants.Add(new WeatherVariant(mission, Label(hostWeather, variant, mission)));
+                    // A career sortie flies the variant under the world's day or night (decision 11).
+                    ctx.Check(NightOf(variant) == night, $"{chapter}/{mission}'s weather keeps the world's {(night ? "night" : "day")}");
                 }
             }
 
-            bool night = WeatherRig.IsNightZone(hostWeather.Zone(hostWeather.ZoneForState(1)));
             measured[chapter] = (night, variants);
             ctx.Note($"{chapter}: {(night ? "night" : "day")}, {variants.Count} weather variant(s): {string.Join("; ", variants.Select(v => v.Mission + " " + v.Label))}");
         }
@@ -54,6 +58,9 @@ internal static class CareerWeatherSuites
             ctx.Check(false, $"the committed weather table differs from the install; the measured file is in {ctx.ScratchDir}");
         }
     }
+
+    // Night as the table has it: the below-cloud zone's fog colour.
+    private static bool NightOf(WeatherState weather) => WeatherRig.IsNightZone(weather.Zone(weather.ZoneForState(1)));
 
     // The reader's whole weather.json as text, so two missions compare as the files they ship.
     private static string Text(ZrdrSet zrdr) => JsonSerializer.Serialize(zrdr.LoadFile("weather.json"));
