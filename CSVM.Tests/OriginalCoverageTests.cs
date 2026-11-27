@@ -99,8 +99,8 @@ public class OriginalCoverageTests : IDisposable
     private static readonly string[] CareerBridge = { OriginalShell.CareerKey, OriginalCareerScreen.GangRowPrefix + "0" };
 
     // A contract taken and flown to its briefing, and the way off the board that drops it again. The
-    // scratch gang's second and third offers are duels, which seat no wingman, so the walk takes its
-    // fourth, a zeppelin assault.
+    // scratch gang's board reads client defence, cargo raid, cargo raid, zeppelin assault, zeppelin
+    // assault; the walk takes its fourth, which seats wingmen.
     private static readonly string[] CareerSortie = Then(CareerBridge, OriginalCareerScreen.ContractsKey,
         OriginalCareerScreen.OfferRowPrefix + "3", OriginalCareerScreen.AcceptKey, OriginalCareerScreen.FlyKey);
 

@@ -41,6 +41,10 @@ public enum ObjectiveKind
     /// <summary>Bring <see cref="MissionSpec.EnemyZeppelin"/> down on its gas bags, or board it once it
     /// has surrendered (phase 4 B13, <see cref="Boarding"/>).</summary>
     DestroyZeppelin,
+
+    /// <summary>Board <see cref="MissionSpec.EnemyZeppelin"/> once it has surrendered, a cargo raid's
+    /// primary (phase 4 B11). The hull falling fails it.</summary>
+    CaptureCargo,
 }
 
 /// <summary>Pilot skill of an enemy flight, lowest first. The AI's parameters map from it on the
@@ -80,8 +84,8 @@ public sealed record MissionSpec
     public required ulong Seed { get; init; }
 
     /// <summary>The area's centre: the route's centre on a patrol and a bounty, the target cluster's on
-    /// a strike. On a duel it is midway between the captain and the ace; on a client defence and a zeppelin
-    /// assault, the hull's record position.</summary>
+    /// a strike. On a duel it is midway between the captain and the ace. On a client defence, an assault
+    /// and a cargo raid it is the hull's record position.</summary>
     public required Vector3 Centre { get; init; }
 
     public required Vector3 PlayerStart { get; init; }
@@ -117,8 +121,9 @@ public sealed record MissionSpec
     /// on the player's team and costs the opposition budget nothing.</summary>
     public ZeppelinSite? Client { get; init; }
 
-    /// <summary>A zeppelin assault's target at its record's position, null on every other job. It flies
-    /// its record's route on the enemy team, its <see cref="CareerTunes.ZeppelinHullValue"/> in <see cref="Spent"/>.</summary>
+    /// <summary>A zeppelin assault's target or a cargo raid's transport at its record's position, null on
+    /// every other job. It flies its record's route on the enemy team, its <see cref="CareerTunes.ZeppelinHullValue"/>
+    /// in <see cref="Spent"/>.</summary>
     public ZeppelinSite? EnemyZeppelin { get; init; }
 
     /// <summary>The contract's rolled ace on a bounty or a duel, null on every other job. Its

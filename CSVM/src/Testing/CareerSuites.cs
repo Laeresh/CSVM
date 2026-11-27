@@ -34,7 +34,7 @@ internal static class CareerSuites
 
     // A threat 3 bounty near the mooring and a threat 3 duel, both on Hawaii (B15).
     private const ulong BountySeed = 3;
-    private const ulong DuelSeed = 9;
+    private const ulong DuelSeed = 25;
 
     // Threat 3 client defences on Hawaii, three raiders then one, near the mooring and far from it (B16).
     private const ulong ClientSeed = 29;
@@ -42,6 +42,9 @@ internal static class CareerSuites
 
     // A threat 3 zeppelin assault on Hawaii near the mooring, two escorts and one reserve (B12).
     private const ulong AssaultSeed = 32;
+
+    // A threat 3 cargo raid on Hawaii (B11): cargozep1 from M01 and its escort.
+    private const ulong RaidSeed = 9;
 
     // A threat 4 C3 patrol whose first wave starts beyond the mooring's radius; the patrol seed lies within it.
     private const ulong FarSeed = 10;
@@ -286,7 +289,7 @@ internal static class CareerSuites
     }
 
     [Suite("career-bounty-duel",
-        "a --career-seed= duel (seed 9) and bounty (seed 3) on C3 (B15): each spawns the contract's rolled ace on the enemy team "
+        "a --career-seed= duel (seed 25) and bounty (seed 3) on C3 (B15): each spawns the contract's rolled ace on the enemy team "
         + "with its name, its nine stats from its four skills, its militia's paint and an objective marker. The duel seats no "
         + "wingman, starts the ace 2 km ahead head-on at the captain's altitude with stock guns and empty pylons, keeps the "
         + "captain's rocket rack hung but empty, and the captain's down ends it unpaid with a spare aboard and no relaunch "
@@ -338,6 +341,20 @@ internal static class CareerSuites
         FlySortie(ctx, AssaultSeed, AssaultTheZeppelin);
     }
 
+    [Suite("career-cargo-raid",
+        "a --career-seed= cargo raid on C3 (B11, seed 9): M01's cargozep1, deactivated in its record, is woken, shown and flies its "
+        + "M1CargoAlt route on the enemy team, every damage pool live on that team, its escort in a ring about it on the enemy team; "
+        + "its engines dead strike its colours (B13) and the captain flown level through the cone under it boards it, which meets the "
+        + "one primary with a transport prize, the raid's crates and its crew on the result, and the career's debrief stows the "
+        + "crates and jails the crew and keeps no zeppelin. A second flight brings the transport down on its gas bags, which ends "
+        + "the raid with the primary unmet and nothing taken. The transport is photographed for the user")]
+    internal static void CareerCargoRaid(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, RaidSeed, RaidTheTransport);
+        FlySortie(ctx, RaidSeed, DestroyTheTransport);
+    }
+
     [Suite("career-worlds",
         "the career on all eight worlds, one built world and one sortie each: CSVM/data/career_land_sites.json lists exactly each "
         + "world's ground candidates on land, harvested from its campaign and Instant Action missions, and no threat 3 strike drawn "
@@ -345,6 +362,7 @@ internal static class CareerSuites
         + "the original standing, a flak gun's copy adopting its emplacement; a threat 3 strike (a patrol on a world with no target "
         + "model) builds headless with every specced enemy spawned and every target placed, and no flak on a world with no gun; "
         + "each world's sortie is the first seed near its mooring, and stands the Pandora alone at the mooring on the player's team; "
+        + "each world's cargo raid (B11) builds its transport woken and shown on the enemy team with its escort about it; "
         + "a scratch career's patrol opens its briefing on every world with a generated sortie and a map; on a land mismatch the "
         + "measured file is written to the scratch folder")]
     internal static void CareerWorlds(TestContext ctx)
@@ -374,6 +392,7 @@ internal static class CareerSuites
                 PlacesEveryTarget(c, s, career, captain);
                 c.Check(career.Mission.Zeppelin != null, $"{chapter} flies a sortie near its mooring (seed {seed}), so its zeppelin was checked");
             }, OnWorld(chapter, job, seed), chapter);
+            FlySortie(ctx, WorldSeed, TransportBuilt, OnWorld(chapter, JobType.CargoRaid, WorldSeed), chapter);
         }
 
         OpenBriefings(ctx);
@@ -2073,17 +2092,136 @@ internal static class CareerSuites
             $"the career is paid {outcome.Fee} and holds the prize {state.ZeppelinPrizes.SingleOrDefault()?.Node}, {state.CrateCount} crate(s) and {outcome.Captives?.Held.Count} captive(s), its captain first");
     }
 
-    private static void PhotographTarget(TestContext ctx, GameSession session, Node3D hull, FlightController plane)
+    // B11: the transport woken on the enemy team flying its route, its escort about it. The engines'
+    // death strikes it and a boarding takes its cargo, never the hull.
+    private static void RaidTheTransport(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        if (RaidHull(ctx, session, career) is not { } raid)
+        {
+            return;
+        }
+
+        var (site, def, hulls, world, index, host, parts) = raid;
+        var tunes = CareerTunes.Default;
+        ctx.Check((site.Node, site.Mission) == ("cargozep1", "M01"), $"seed {RaidSeed}'s transport is M01's cargozep1 ({site.Node} from {site.Mission})");
+        var escort = career.Enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).Select(e => e.Aircraft).ToList();
+        FlyLive(session, 3f);
+        float moved = hulls.HullPositionAt(index)!.Value.DistanceTo(site.Position);
+        ctx.Check(moved > 1f && hulls.MotionFor(def.Node)?.Follower.Net.Name == site.Net,
+            $"three seconds in, the transport has flown {moved:0.0} m along its {hulls.MotionFor(def.Node)?.Follower.Net.Name} route");
+        PhotographTarget(ctx, session, host, escort[0], "career-cargo-raid");
+
+        foreach (var engine in parts.Where(p => p.Kind == HullPartKind.Engine).Select(p => p.Source).OfType<DestructibleRegistry.Instance>())
+        {
+            world.DamageAt(engine.Anchor, engine.MaxHealth * 10f, captain.PlayerIndex);
+        }
+
+        for (int i = 0; i < 30 && !hulls.IsSurrendered(def.Node); i++)
+        {
+            StepLive(session);
+        }
+
+        ctx.Check(hulls.IsSurrendered(def.Node) && career.Ending == null && HudLines(captain).Contains("STRIKES ITS COLOURS"),
+            $"every engine dead strikes the transport's colours and the raid flies on ({career.Ending}): {HudLines(captain)}");
+        if (captain.Held)
+        {
+            captain.ReleaseHeld(Vector3.Zero);
+        }
+
+        captain.WarpTo(host.GlobalPosition + new Vector3(5f, -tunes.BoardingConeLength * 0.6f, 5f), 0f, 40f);
+        StepLive(session);
+        if (career.Ending is not { PrimaryMet: true, CaptainDown: false } ending)
+        {
+            ctx.Check(false, $"the captain flown level under the surrendered transport boards it and wins the raid ({career.Ending})");
+            return;
+        }
+
+        var prize = ending.Result.Prizes.SingleOrDefault();
+        var crates = Boarding.RaidCargo(career.Contract.Seed, career.Contract.Threat, tunes);
+        ctx.Check(prize is { Kind: PrizeKind.Transport } && prize.Node == def.Node && prize.Captives == tunes.PrizeZeppelinCaptives
+                && ending.Result.Crates.OrderBy(c => c.Key).SequenceEqual(crates.OrderBy(c => c.Key)) && crates.Values.Sum() > tunes.PrizeZeppelinCrates,
+            $"the boarding meets the primary: the result carries {prize} and {string.Join(", ", ending.Result.Crates)}");
+
+        var starters = Enumerable.Range(0, ending.Result.Planes.Max(p => p.Plane) + 1)
+            .Select(i => new CustomPlaneDef { Name = "Raid Plane " + i, Airframe = 5, Engine = 1 });
+        var state = CareerState.New("Raid Gang", 7, starters, tunes);
+        state.Accept(state.Board.Offers[0].Id);
+        var outcome = state.CompleteSortie(ending.Result);
+        int taken = crates.Values.Sum();
+        ctx.Check(outcome.Fee > 0 && state.ZeppelinPrizes.Count == 0 && state.CrateCount == Math.Min(taken, state.CargoHoldCap)
+                && outcome.Prizes is { } stowed && stowed.Stowed.Values.Sum() + stowed.SoldAtOnce.Values.Sum() == taken
+                && outcome.Captives is { Held.Count: > 0 },
+            $"the career is paid {outcome.Fee}, keeps no zeppelin ({state.ZeppelinPrizes.Count}), holds {state.CrateCount} of {taken} crate(s) (hold {state.CargoHoldCap}, the rest sold at once) and {outcome.Captives?.Held.Count} captive(s)");
+    }
+
+    // B11, decision 12: the transport brought down on its gas bags takes nothing, and the raid ends unmet.
+    private static void DestroyTheTransport(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        if (RaidHull(ctx, session, career) is not { } raid)
+        {
+            return;
+        }
+
+        var (_, def, hulls, world, _, _, parts) = raid;
+        foreach (var bag in parts.Where(p => p.Kind == HullPartKind.Gasbag).Select(p => p.Source).OfType<DestructibleRegistry.Instance>())
+        {
+            world.DamageAt(bag.Anchor, bag.MaxHealth * 10f, captain.PlayerIndex);
+        }
+
+        for (int i = 0; i < 30 && career.Ending == null; i++)
+        {
+            StepLive(session);
+        }
+
+        ctx.Check(hulls.IsDead(def.Node) && career.Ending is { PrimaryMet: false, CaptainDown: false } ending
+                && ending.Result.Prizes.Count == 0 && ending.Result.Crates.Count == 0 && HudLines(captain).Contains("CARGO LOST"),
+            $"the transport down on its gas bags ends the raid unmet with nothing taken ({career.Ending}): {HudLines(captain)}");
+    }
+
+    // The raid's transport built on the enemy team: cargozep1 from M01, woken, shown, every pool live.
+    private static (ZeppelinSite Site, ZeppelinDef Def, ZeppelinRuntime Hulls, AnimRuntime World, int Index, Node3D Host, List<HullPart> Parts)? RaidHull(
+        TestContext ctx, GameSession session, CareerDirector career)
+    {
+        var mission = career.Mission;
+        if (!career.CargoRaid || mission.EnemyZeppelin is not { } site || career.EnemyHull is not { } def || session.ZeppelinHulls is not { } hulls
+            || session.WorldRuntime is not { } world)
+        {
+            ctx.Check(false, $"seed {RaidSeed} is a cargo raid with its transport built ({mission.Job}, {mission.EnemyZeppelin?.Node}, record read {career.EnemyHull != null}, runtime {session.ZeppelinHulls != null})");
+            return null;
+        }
+
+        int index = hulls.LiveCount - 1;
+        var host = world.FindNodes(def.Node).First();
+        string chapter = session.Spec.Chapter;
+        ctx.Check(hulls.NodeAt(index) == site.Node && !hulls.IsDormant(def.Node) && host.IsVisibleInTree(),
+            $"{chapter}'s transport {hulls.NodeAt(index)} from {site.Mission} is hull {index} of {hulls.LiveCount}, woken {!hulls.IsDormant(def.Node)}, shown {host.IsVisibleInTree()}");
+        var parts = new List<HullPart>();
+        hulls.CollectHullParts(index, parts);
+        var pools = parts.Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
+        ctx.Check(pools.Count > 0 && pools.All(p => p.Team == InstantActionRuntime.EnemyTeam && p.Status == DestructibleRegistry.State.Healthy),
+            $"its {pools.Count} damage pools are live on the enemy team {InstantActionRuntime.EnemyTeam}");
+        var escort = career.Enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).Select(e => e.Aircraft).ToList();
+        float ring = CareerTunes.Default.DefenderRing + 50f;
+        ctx.Check(escort.Count > 0 && escort.All(e => e.InPlay && e.Team == InstantActionRuntime.EnemyTeam && e.WorldPosition.DistanceTo(host.GlobalPosition) < ring),
+            $"its escort of {escort.Count} flies on the enemy team within {ring:0} m of it ({string.Join(", ", escort.Select(e => $"{e.WorldPosition.DistanceTo(host.GlobalPosition):0} m"))})");
+        return (site, def, hulls, world, index, host, parts);
+    }
+
+    // The release tier's per-world raid: each world's transport builds on the enemy team with its escort.
+    private static void TransportBuilt(TestContext ctx, GameSession session, CareerDirector career, FlightController captain) =>
+        RaidHull(ctx, session, career);
+
+    private static void PhotographTarget(TestContext ctx, GameSession session, Node3D hull, FlightController plane, string suite = "career-zeppelin-assault")
     {
         var at = hull.GlobalPosition;
         var eye = Transform3D.Identity.Translated(at + new Vector3(600f, 160f, 450f)).LookingAt(at, Vector3.Up);
-        string dir = System.IO.Path.Combine(ctx.ScratchDir, "career-zeppelin-assault");
+        string dir = System.IO.Path.Combine(ctx.ScratchDir, suite);
         System.IO.Directory.CreateDirectory(dir);
         if (Photograph(ctx, session, eye, 55f) is { } shot)
         {
             string png = System.IO.Path.Combine(dir, "target.png");
             shot.SavePng(png);
-            ctx.Note($"the assault's {hull.Name} and {plane.Name}: {png}");
+            ctx.Note($"the {suite} hull {hull.Name} and {plane.Name}: {png}");
         }
         else
         {

@@ -38,8 +38,8 @@ public class CareerClientDefenceTests
         var counts = BoardDays(CareerPorts.Start, 1000).GroupBy(o => o.Job).ToDictionary(g => g.Key, g => g.Count());
         int total = counts.Values.Sum();
         _out.WriteLine($"C3 over 1,000 board days: {total} offers, {string.Join(", ", counts.OrderBy(c => c.Key).Select(c => $"{c.Key} {c.Value} ({100.0 * c.Value / total:0.0} %)"))}");
-        Assert.Equal(new[] { JobType.Patrol, JobType.Strike, JobType.Bounty, JobType.Duel, JobType.ClientDefence, JobType.ZeppelinAssault }, counts.Keys.Order());
-        Assert.All(counts.Values, n => Assert.InRange(n, total * 0.13, total * 0.21));
+        Assert.Equal(new[] { JobType.Patrol, JobType.Strike, JobType.Bounty, JobType.Duel, JobType.ClientDefence, JobType.ZeppelinAssault, JobType.CargoRaid }, counts.Keys.Order());
+        Assert.All(counts.Values, n => Assert.InRange(n, total * 0.11, total * 0.18));
     }
 
     [Theory]
@@ -47,7 +47,7 @@ public class CareerClientDefenceTests
     [InlineData(10UL, JobType.Patrol)]
     [InlineData(70UL, JobType.Strike)]
     [InlineData(3UL, JobType.Bounty)]
-    [InlineData(9UL, JobType.Duel)]
+    [InlineData(25UL, JobType.Duel)]
     [InlineData(ClientSeed, JobType.ClientDefence)]
     public void TheSuitesSeeds_DrawTheirJobs(ulong seed, JobType job)
     {

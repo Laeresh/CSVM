@@ -482,7 +482,7 @@ offer expires.
 
 | Job | Sortie | Built on |
 |---|---|---|
-| **Cargo raid** | Intercept a convoy of transports and escorts; force the transports down or destroy them, and collect the dropped crates | AI nets for the convoy route, pickups for the crates |
+| **Cargo raid** | Raid a cargo zeppelin flying its record's route on the enemy team, with an escort on a ring about its start: C2's `cargozep2`, C3's `cargozep1`, C5's `cargozep1`, and `multiplayer1zep` on the other worlds (C4's cargo hulls are friendly). Kill its engines or its escort until it strikes its colours, then board it from the cone under it (see [Salvage and prizes](#salvage-and-prizes)): the boarding is the one primary and takes its crates (two plus one per contract skull, each of a goods kind drawn alone) and its crew as captives, never the hull. Bringing it down takes nothing and fails the raid. Pays the fee band; the hull costs 10,000 of the opposition budget | the zeppelin assault's template and B13's boarding |
 | **Zeppelin assault** | Bring down Instant Action's `multiplayer1zep`, which every world's `IA1` authors with three cannons a side, flying its record's route on the enemy team with an escort on a ring about its start; the reserve stands in for its hangar's launches. Its broadside, re-aimed at the player, opens once a gang plane is within its `cannon_fire_range` (3,000 m), and its guns wake with it. Every cannon down is a secondary; the hull down on its gas bags (torpedoes only) or the hull boarded once it strikes its colours (every engine dead, any gun, or its escort down; see [Salvage and prizes](#salvage-and-prizes)) is the primary and wins it. Pays the fee band times 1.4; the hull costs 10,000 of the opposition budget | `zeppelin_run`'s target, the decoded zeppelin systems |
 | **Prize capture** | Cripple a target zeppelin or transport and board it by ladder; the prize is towed home and sold or kept | the ladder switch |
 | **Escort** | Keep a transport, a train or a friendly zeppelin alive along its route | the escort formation law, AI nets |
@@ -626,7 +626,9 @@ rounds no longer hurt it. Flying level (banked or pitched under 45 degrees) thro
 hangs under the hull, 120 m deep with a 60 m radius at its base, boards it. A boarded zeppelin yields
 its captain and two crew as captives and two crates of one goods kind. On a zeppelin assault the
 boarding wins the sortie; bringing the hull down still wins it but takes no prize, and a hull that
-struck but was never boarded by the sortie's end is paid as a kill with no prize.
+struck but was never boarded by the sortie's end is paid as a kill with no prize. On a cargo raid
+the boarding is the only win: it takes the transport's crates and crew and rolls the fitted-plane
+find, but the hull is left behind; a transport brought down, or struck and never boarded, fails it.
 
 ## Standing, heat and the law
 

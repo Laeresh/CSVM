@@ -47,4 +47,20 @@ public static class Boarding
         var kind = (GoodsKind)CareerDice.For(contractSeed, "prize-cargo").Range(0, 0, (int)GoodsKind.Valuables);
         return tunes.PrizeZeppelinCrates > 0 ? new() { [kind] = tunes.PrizeZeppelinCrates } : new();
     }
+
+    /// <summary>The crates a boarded cargo raid's transport carries: the assault's
+    /// <see cref="CareerTunes.PrizeZeppelinCrates"/> plus <see cref="CareerTunes.CargoRaidCratesPerThreat"/>
+    /// a skull. Each crate's goods are drawn on the <c>raid-cargo</c> stream, pure in the contract's seed.</summary>
+    public static Dictionary<GoodsKind, int> RaidCargo(ulong contractSeed, int threat, CareerTunes tunes)
+    {
+        var dice = CareerDice.For(contractSeed, "raid-cargo");
+        var crates = new Dictionary<GoodsKind, int>();
+        for (int i = 0; i < tunes.PrizeZeppelinCrates + (tunes.CargoRaidCratesPerThreat * threat); i++)
+        {
+            var kind = (GoodsKind)dice.Range(i, 0, (int)GoodsKind.Valuables);
+            crates[kind] = crates.GetValueOrDefault(kind) + 1;
+        }
+
+        return crates;
+    }
 }

@@ -1,0 +1,182 @@
+using System;
+using System.Linq;
+using CSVM.Flight.Hangar;
+using CSVM.Flight.Modes;
+using CSVM.Mech3;
+using CSVM.Session.Career;
+using CSVM.UI.Campaign;
+using Godot;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace CSVM.Tests;
+
+/// <summary>The cargo raid (phase 4 B11): a world's cargo zeppelin, else <c>multiplayer1zep</c>, flies
+/// its record's net on the enemy team with an escort. Boarding it once it strikes is the one
+/// primary and takes its crates and crew; the hull is not kept, and destroying it takes nothing.</summary>
+public class CareerCargoRaidTests
+{
+    // The suite's --career-seed= raid on C3, threat 3.
+    private const ulong RaidSeed = 9;
+
+    private static readonly CareerTunes Tunes = CareerTunes.Default;
+
+    private readonly ITestOutputHelper _out;
+
+    public CareerCargoRaidTests(ITestOutputHelper output) => _out = output;
+
+    [Fact]
+    public void EveryWorldsBoard_OffersTheRaid_AtTheBandsFee()
+    {
+        Assert.All(CareerPorts.All, port => Assert.True(CareerDirector.CanFly(port.World, JobType.CargoRaid)));
+        Assert.Equal(1.0, Tunes.FeeFactor(JobType.CargoRaid));
+        var board = new ContractBoard();
+        var offer = Enumerable.Range(1, 60).SelectMany(day =>
+        {
+            board.Refresh(0xB11, day, Tunes);
+            var offers = board.Offers.ToList();
+            board.Accept(offers[0].Id);
+            return offers;
+        }).First(o => o.Job == JobType.CargoRaid);
+        var (min, max) = Tunes.FeeBand(offer.Threat);
+        Assert.InRange(offer.Fee, min, max);
+    }
+
+    // B16's reservoir draw: the raid takes the slot on draw 9, so a seed changes job only into the raid.
+    // Seed 9, B15's duel, became the raid suite's; the duel moved to 25.
+    [Theory]
+    [InlineData(212UL, JobType.Patrol)]
+    [InlineData(10UL, JobType.Patrol)]
+    [InlineData(70UL, JobType.Strike)]
+    [InlineData(3UL, JobType.Bounty)]
+    [InlineData(25UL, JobType.Duel)]
+    [InlineData(RaidSeed, JobType.CargoRaid)]
+    [InlineData(29UL, JobType.ClientDefence)]
+    [InlineData(38UL, JobType.ClientDefence)]
+    [InlineData(32UL, JobType.ZeppelinAssault)]
+    public void TheSuitesSeeds_KeepTheirJobs(ulong seed, JobType job)
+    {
+        Assert.Equal(job, ContractBoard.FirstOffer(seed).Job);
+    }
+
+    [Fact]
+    public void TheTransport_IsAnEnemyCargoHull_ThenAnUnauthoredOne_NeverAnAlly()
+    {
+        var mp1 = Site(SiteCatalogue.ClientFallbackNode, "IA1");
+        var ally = Site("cargozep2", "M05", "ally");
+        var unauthored = Site("cargozep1", "M01");
+        var enemy = Site("cargozep3", "M03", "enemy");
+
+        Assert.Equal(enemy, Catalogue(ally, unauthored, enemy, mp1).Cargo);
+        Assert.Equal(unauthored, Catalogue(ally, unauthored, mp1).Cargo);
+        Assert.Equal(mp1, Catalogue(ally, mp1).Cargo);
+        Assert.Null(Catalogue(ally).Cargo);
+    }
+
+    [Fact]
+    public void TheGenerator_FliesTheTransportOnItsRecord_WithAnEscort_AndBoardingAsItsOnePrimary()
+    {
+        var hull = Site("cargozep1", "M01") with { Position = new Vector3(-6288f, 300f, -7700f) };
+        var farPandora = Site(SiteCatalogue.PandoraNode, "M04") with { Position = new Vector3(40_000f, 130f, 0f) };
+        var contract = Contract(3, 11);
+
+        var spec = CareerDirector.Generate("C3", contract, Catalogue(farPandora, hull, Site(SiteCatalogue.ClientFallbackNode, "IA1")), 1)!;
+
+        Assert.Equal(JobType.CargoRaid, spec.Job);
+        Assert.Equal(hull, spec.EnemyZeppelin);
+        Assert.Equal(hull.Position, spec.Centre);
+        Assert.Null(spec.Zeppelin);
+        Assert.Empty(spec.Targets);
+        Assert.Equal(new[] { new MissionObjective(ObjectiveKind.CaptureCargo, true) }, spec.Objectives);
+        Assert.Equal(spec.Enemies.Sum(e => e.Value) + Tunes.ZeppelinHullValue, spec.Spent);
+        var escort = spec.Enemies.Where(e => e.Wave == EnemyWave.Initial).ToList();
+        Assert.NotEmpty(escort);
+        Assert.All(escort, e => Assert.Equal(Tunes.DefenderRing, new Vector2(e.Position.X - hull.Position.X, e.Position.Z - hull.Position.Z).Length(), 1f));
+
+        // The assault keeps its own hull and draws: the raid shares the template, not the target.
+        var assault = MissionGenerator.Generate(contract with { Job = JobType.ZeppelinAssault }, Catalogue(hull, Site(SiteCatalogue.ClientFallbackNode, "IA1")), 1)!;
+        Assert.Equal(SiteCatalogue.ClientFallbackNode, assault.EnemyZeppelin?.Node);
+        Assert.Equal(spec.Enemies.Select(e => (e.Airframe, e.Skill, e.Value, e.Wave)), assault.Enemies.Select(e => (e.Airframe, e.Skill, e.Value, e.Wave)));
+    }
+
+    [Fact]
+    public void TheRaidsCrates_OutnumberTheAssaults_AndArePureInTheSeed()
+    {
+        foreach (int threat in Enumerable.Range(1, 5))
+        {
+            var crates = Boarding.RaidCargo(41, threat, Tunes);
+            Assert.Equal(Tunes.PrizeZeppelinCrates + (threat * Tunes.CargoRaidCratesPerThreat), crates.Values.Sum());
+            Assert.True(crates.Values.Sum() > Boarding.ZeppelinCargo(41, Tunes).Values.Sum());
+            Assert.Equal(crates, Boarding.RaidCargo(41, threat, Tunes));
+        }
+    }
+
+    // Decision 12 through A4 and A5: a boarded transport's crates go to the hold, its crew to the brig.
+    // No zeppelin prize is kept.
+    [Fact]
+    public void ABoardedTransport_FillsTheHoldAndBrig_AndKeepsNoZeppelin()
+    {
+        var state = CareerState.New("Raid Gang", 7, new[] { new CustomPlaneDef { Name = "Raider", Airframe = 5, Engine = 1 } }, Tunes);
+        state.Accept(state.Board.Offers[0].Id);
+        var crates = Boarding.RaidCargo(7, 3, Tunes);
+        var result = new SortieResult
+        {
+            PrimaryMet = true,
+            Prizes = { new CapturedPrize(PrizeKind.Transport, "cargozep1", Tunes.PrizeZeppelinCaptives) },
+            Crates = crates,
+        };
+
+        var outcome = state.CompleteSortie(result);
+
+        Assert.Empty(state.ZeppelinPrizes);
+        Assert.Equal(Math.Min(crates.Values.Sum(), state.CargoHoldCap), state.CrateCount);
+        Assert.Equal(crates.Values.Sum(), outcome.Prizes!.Stowed.Values.Sum() + outcome.Prizes.SoldAtOnce.Values.Sum());
+        Assert.Equal(Math.Min(Tunes.PrizeZeppelinCaptives, state.BrigCap), state.Captives.Count);
+    }
+
+    [Fact]
+    public void TheBriefingAndDebrief_NameTheRaid()
+    {
+        var spec = MissionGenerator.Generate(Contract(3, 11), Catalogue(Site("cargozep1", "M01")), 1)!;
+        var lines = CareerBriefing.Lines(spec);
+        _out.WriteLine(string.Join("\n", lines));
+
+        Assert.StartsWith("Cargo raid, threat 3 of 5: the cargozep1 carries cargo.", lines[0]);
+        Assert.Contains("Primary: board the transport once it strikes and take its cargo.", lines);
+        Assert.Equal("Cargo raid", CareerBriefing.Title(JobType.CargoRaid));
+        Assert.Equal(ObjectiveKind.CaptureCargo, CareerBriefing.Primary(JobType.CargoRaid).Kind);
+        Assert.Equal((spec.EnemyZeppelin!.Value.Position.X, spec.EnemyZeppelin.Value.Position.Z), CareerSortieDraft.Marks(spec)[0]);
+    }
+
+    // The provisional call per world: C2's and C5's enemy cargo hulls and C3's unauthored one.
+    // A world with none or only an ally's (C4) flies multiplayer1zep. Each flies a chapter net.
+    [ExtractedDataTheory]
+    [InlineData("C1", SiteCatalogue.ClientFallbackNode, "IA1")]
+    [InlineData("C1B", SiteCatalogue.ClientFallbackNode, "IA1")]
+    [InlineData("C1C", SiteCatalogue.ClientFallbackNode, "IA1")]
+    [InlineData("C2", "cargozep2", "M05")]
+    [InlineData("C2B", SiteCatalogue.ClientFallbackNode, "IA1")]
+    [InlineData("C3", "cargozep1", "M01")]
+    [InlineData("C4", SiteCatalogue.ClientFallbackNode, "IA1")]
+    [InlineData("C5", "cargozep1", "M03")]
+    public void EachWorld_HasItsTransport(string chapter, string node, string mission)
+    {
+        var harvested = CareerDirector.HarvestSites(chapter, TestZrdr.Root, TestZrdr.Chapter(chapter), TestZrdr.Mission);
+        var hull = harvested.Cargo!.Value;
+        var record = Zeppelins.Load(TestZrdr.Mission(chapter, hull.Mission)).Single(d => d.Node == hull.Node);
+        _out.WriteLine($"{chapter}: {hull.Node} from {hull.Mission} ({record.Team ?? "unauthored"}{(record.Deactivated ? ", deactivated" : "")}) at ({hull.Position.X:0},{hull.Position.Y:0},{hull.Position.Z:0}) on {hull.Net}, {record.LeftCannons.Count}+{record.RightCannons.Count} cannons, {record.Engines.Count} engines, {record.NumHealthyRequired} of {record.Healthy.Count} bags");
+        Assert.Equal((node, mission), (hull.Node, hull.Mission));
+        Assert.NotEqual("ally", record.Team);
+        Assert.NotEmpty(record.Engines);
+        Assert.NotNull(AiNets.ByName(AiNets.Load(TestZrdr.Chapter(chapter)), record.Net));
+    }
+
+    private static Contract Contract(int threat, ulong seed, string chapter = "C3") =>
+        new(0, JobType.CargoRaid, EmployerKind.Nation, threat, 1000, 0, 0, seed, chapter);
+
+    private static ZeppelinSite Site(string node, string mission, string? team = null) =>
+        new(new Vector3(500f, 300f, -500f), 90f, node + "Net", node, mission, team);
+
+    private static SiteCatalogue Catalogue(params ZeppelinSite[] zeppelins) =>
+        SiteCatalogue.Build(Array.Empty<AiNet>(), Array.Empty<SpawnPoint>(), zeppelins);
+}

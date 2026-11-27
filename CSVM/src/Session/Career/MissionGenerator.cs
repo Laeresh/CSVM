@@ -52,20 +52,20 @@ public static class MissionGenerator
             JobType.Bounty => Bounty(contract, catalogue, wingmen, tunes, draw, RolledAce.Roll(contract, aces ?? AceNames.None, tunes)),
             JobType.Duel => Duel(contract, catalogue, tunes, draw, RolledAce.Roll(contract, aces ?? AceNames.None, tunes)),
             JobType.ClientDefence => ClientDefence(contract, catalogue, wingmen, tunes, draw),
-            JobType.ZeppelinAssault => Assault(contract, catalogue, wingmen, tunes, draw),
+            JobType.ZeppelinAssault => catalogue.Assault is { } target
+                ? Escorted(contract, target, wingmen, tunes, draw, new(ObjectiveKind.DestroyZeppelin, true), new(ObjectiveKind.DestroyCannons, false))
+                : null,
+            JobType.CargoRaid => catalogue.Cargo is { } transport
+                ? Escorted(contract, transport, wingmen, tunes, draw, new MissionObjective(ObjectiveKind.CaptureCargo, true))
+                : null,
             _ => Strike(contract, catalogue, wingmen, tunes, draw),
         };
     }
 
-    // B12: the hull flies its record's route from its record's position and costs ZeppelinHullValue.
+    // B12, B11: the hull flies its record's route from its record's position and costs ZeppelinHullValue.
     // The rest buys its escort, a ring about the hull, and the reserve, which stands in for its hangar.
-    private static MissionSpec? Assault(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
+    private static MissionSpec Escorted(Contract contract, ZeppelinSite hull, int wingmen, CareerTunes tunes, Draws draw, params MissionObjective[] objectives)
     {
-        if (catalogue.Assault is not { } hull)
-        {
-            return null;
-        }
-
         var centre = hull.Position;
         var (start, heading, bearing) = Approach(centre, tunes, draw);
         int budget = contract.Threat * tunes.BudgetPerSkull;
@@ -87,12 +87,7 @@ public static class MissionGenerator
             }
         }
 
-        var objectives = new List<MissionObjective>
-        {
-            new(ObjectiveKind.DestroyZeppelin, true),
-            new(ObjectiveKind.DestroyCannons, false),
-        };
-        var spec = Spec(contract, centre, start, heading, wingmen, null, placed, new List<TargetPlacement>(), objectives, ReserveTrigger.TimeElapsed, budget, tunes);
+        var spec = Spec(contract, centre, start, heading, wingmen, null, placed, new List<TargetPlacement>(), objectives.ToList(), ReserveTrigger.TimeElapsed, budget, tunes);
         return spec with { EnemyZeppelin = hull, Spent = spec.Spent + tunes.ZeppelinHullValue };
     }
 

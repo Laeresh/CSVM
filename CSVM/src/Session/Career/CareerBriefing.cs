@@ -36,6 +36,7 @@ public static class CareerBriefing
                 JobType.Duel => Inv($"Duel, threat {spec.Threat} of 5: one plane each, guns only."),
                 JobType.ClientDefence => Inv($"Client defence, threat {spec.Threat} of 5: raiders are closing in on the client's {spec.Client?.Node ?? "zeppelin"}. Lose it and the fee is lost."),
                 JobType.ZeppelinAssault => Inv($"Zeppelin assault, threat {spec.Threat} of 5: bring down the {spec.EnemyZeppelin?.Node ?? "zeppelin"}. Only torpedoes reach its gas bags; its engines take any gun."),
+                JobType.CargoRaid => Inv($"Cargo raid, threat {spec.Threat} of 5: the {spec.EnemyZeppelin?.Node ?? "zeppelin"} carries cargo. Kill its engines or its escort until it strikes, then board it. Bring it down and the cargo is lost."),
                 _ => Inv($"{spec.Job} contract, threat {spec.Threat} of 5."),
             },
             spec.Job == JobType.Duel
@@ -48,6 +49,7 @@ public static class CareerBriefing
                 JobType.Bounty => first > 1 ? Inv($"{ace}, with {first - 1} escort on the patrol route.") : Inv($"{ace}, alone on the patrol route."),
                 JobType.Duel => "Your wingmen stay aboard and your rockets on their racks.",
                 JobType.ZeppelinAssault => Inv($"It flies with {first} enemy aircraft as escort, and its broadside opens once you close in."),
+                JobType.CargoRaid => Inv($"It flies its route with {first} enemy aircraft as escort."),
                 _ => Inv($"{first} enemy aircraft defending the targets."),
             },
         };
@@ -83,6 +85,7 @@ public static class CareerBriefing
         JobType.Defence => "Base defence",
         JobType.ClientDefence => "Client defence",
         JobType.ZeppelinAssault => "Zeppelin assault",
+        JobType.CargoRaid => "Cargo raid",
         _ => job.ToString(),
     };
 
@@ -92,6 +95,7 @@ public static class CareerBriefing
         JobType.Strike => ObjectiveKind.DestroyTargets,
         JobType.Bounty or JobType.Duel => ObjectiveKind.DestroyAce,
         JobType.ZeppelinAssault => ObjectiveKind.DestroyZeppelin,
+        JobType.CargoRaid => ObjectiveKind.CaptureCargo,
         _ => ObjectiveKind.DestroyWave,
     }, true);
 
@@ -102,6 +106,7 @@ public static class CareerBriefing
         ObjectiveKind.DestroyAce => "shoot down the ace",
         ObjectiveKind.DestroyCannons => "destroy the zeppelin's cannons",
         ObjectiveKind.DestroyZeppelin => "bring the hull down or capture it",
+        ObjectiveKind.CaptureCargo => "board the transport once it strikes and take its cargo",
         _ => objective.Wave == EnemyWave.Reserve ? "shoot down the reserve fighters" : "shoot down the enemy fighters",
     };
 

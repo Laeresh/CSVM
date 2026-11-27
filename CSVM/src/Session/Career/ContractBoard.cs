@@ -27,6 +27,10 @@ public enum JobType
     /// <summary>Bring down an enemy zeppelin, <see cref="SiteCatalogue.Assault"/>, flying its record's
     /// route with an escort (phase 4 B12). Its cannons are a secondary, the hull or its engines the primary.</summary>
     ZeppelinAssault,
+
+    /// <summary>Raid a cargo zeppelin, <see cref="SiteCatalogue.Cargo"/>, flying its route with an escort
+    /// (phase 4 B11). It strikes like a prize; boarding it takes its crates. Destroying it takes nothing.</summary>
+    CargoRaid,
 }
 
 /// <summary>Who offers a contract. A kind only: named employers arrive with standing.</summary>
