@@ -76,6 +76,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     /// <summary>The <c>--menu=</c> aid value of the career screens (<see cref="Pose"/>).</summary>
     public const string Aid = "career";
 
+    // The aid page posing the briefing over the generated desert's first seed, the rendered map on its chart.
+    private const string DesertBriefing = "briefing-desert";
+
     private const int ListedGangs = 8;
     private const int ListedEntries = 14;
     private const int ListedShelf = 16;
@@ -348,6 +351,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 _host.Open(OriginalScreen.CareerLedger);
                 break;
             case "briefing":
+            case DesertBriefing:
             case "flightcheck":
             case "planepick":
             case "ammo":
@@ -369,6 +373,13 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 if (page == "planepick")
                 {
                     state.Planes[^1].DamagedParts = PlaneParts.Engine;
+                }
+
+                if (page == DesertBriefing)
+                {
+                    // Deferred: the map's off-screen render reads back black while the launch is still posing.
+                    Godot.Callable.From(() => OpenSortie(CareerSortieDraft.Open(_career, _host.Data, generated: Mech3.GeneratedWorld.Parse(Mech3.GeneratedWorld.Biome)?.Seed))).CallDeferred();
+                    break;
                 }
 
                 OpenSortie(CareerSortieDraft.Open(_career, _host.Data));
