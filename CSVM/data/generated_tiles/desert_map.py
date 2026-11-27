@@ -104,6 +104,9 @@ def load_tiles():
     n, q = data["height_samples"], data["ground_quads"]
     tiles = []
     for t in data["tiles"]:
+        # Multi-cell tiles (a pinned base) are placed only by a mission, which this fill has none of.
+        if "cells" in t:
+            continue
         tiles.append(dict(name=t["name"], edges=t["edges"], weight=t["weight"],
                           h=np.array(t["heights"], dtype=float).reshape(n, n),
                           g=np.array([int(c) for c in t["ground"]]).reshape(q, q)))

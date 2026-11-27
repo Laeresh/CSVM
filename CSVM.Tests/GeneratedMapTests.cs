@@ -21,6 +21,12 @@ public class GeneratedMapTests
         int s = Desert.Samples, last = s - 1, q = Desert.Quads;
         for (int tile = 0; tile < Desert.Tiles.Count; tile += 17)
         {
+            // A multi-cell tile's heights cover its whole box, not one cell.
+            if (Desert.SizeOf(tile, 0) != (1, 1))
+            {
+                continue;
+            }
+
             var flat = GeneratedMap.CellOf(Desert, new TileSolver.Placement(tile, 0));
             var turned = GeneratedMap.CellOf(Desert, new TileSolver.Placement(tile, 1));
             Assert.Equal(Desert.Tiles[tile].Heights, flat.Heights);

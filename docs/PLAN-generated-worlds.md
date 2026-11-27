@@ -94,7 +94,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave B, world pieces
 
-3. ☐ Multi-cell tiles of any shape, and pinned tiles
+3. ☑ Multi-cell tiles of any shape, and pinned tiles
 4. ☐ Coasts and the shared sea
 5. ☐ Objects in tiles
 6. ☐ AI path pieces joined across seams
@@ -243,7 +243,86 @@ mission keeps of them. <TODO: settle against the code>
 
 # Wave B, world pieces
 
-## B3 ☐ Multi-cell tiles of any shape, and pinned tiles
+## B3 ☑ Multi-cell tiles of any shape, and pinned tiles
+
+**Landed.** A tile may cover any footprint of 1 km cells, the solver places tiles a mission pins
+before it fills the rest, and a career strike over the desert pins a flat base and puts its targets
+on it.
+
+- **The footprint format** (the TODO). A tile may carry `"cells": [[x, z], ...]`, its footprint's
+  cells from its bounding box's low corner; a tile without it is the one cell `[[0, 0]]`, so the 204
+  basic tiles read unchanged. `heights` and `ground` cover the whole box, row-major from -z then -x
+  as before ((w * 32 + 1) x (d * 32 + 1) heights, (w * 16) x (d * 16) quads; box cells outside an
+  L-shaped footprint are filler). `edges` holds one seam per outer unit edge, the cells in their
+  listed order and each cell's sides in walk order +x, +z, -x, -z, skipping sides another footprint
+  cell covers (`outer_edges` in the tool, `SeamTiles.Parse` in C#). Each unit edge is pinned to its
+  seam's profile and relief exactly as a one-cell tile's edge is, so it meets any one-cell neighbour.
+- **Turning.** A multi-cell tile turns as one box: a quarter turn carries cell (x, z) to (d - 1 - z, x)
+  and side k to k + 1, the 1 x 1 rule with the box's own extents. `SeamTiles.EdgeOf(tile, rotation,
+  side, dx, dz)` answers for a cell of the turned box (null on an inner side), `CellsOf` and `SizeOf`
+  give the turned footprint, and `HeightOf` and `GroundOf` read the whole turned box.
+- **The solver.** A multi-cell tile is one option per turned footprint cell (`Placement` gains `Dx`,
+  `Dz`). Its inner edges get names no seam uses, which only the same turned tile's next cell
+  matches, so the existing collapse and propagation keep a placement whole. The border rule: no
+  multi-cell option stands in the outer `repeat` cells, so the map-edge repeat links only ever see
+  one-cell tiles; a pin there is a failed layout. A weight-0 tile is never picked freely, only
+  pinned. `Pin(tile, rotation, col, row)` puts the turned box's low corner at a grid cell; pins are
+  laid before the first propagation, and a pin off the grid, in the border or on another pin fails
+  the attempt. After `PinTries` (3) failed attempts, each attempt moves every pin from where it was
+  asked by a seeded step that grows by one cell every three attempts, clamped to where its footprint
+  may stand. The restart stays (50 attempts). `Solve` returns a `Solution`: the cells and the pins
+  where they landed.
+- **The base tile.** `desert_tiles.py` writes `base-flat` after the 204 basic tiles (whose bytes are
+  unchanged): 2 x 2 cells, `LL` on all eight outer unit edges, a pad of radius 650 m (ragged by
+  about 12 %) at exactly 120 m, easing over 220 m into the basin's gentle relief (112.5 to 125.6 m),
+  all sand. Weight 0: it appears only when pinned, so every unpinned world is the grid it was
+  (`AnUnpinnedSolveIgnoresTheBase`). The world swell (about 25 m over 2.5 km) would tilt the pad by
+  up to 38 m, so `Grid` holds the swell at a pinned tile's centre value within 0.7 of its half-width
+  and fades back by the box's edge midpoints; it stays a function of position, so seams still meet.
+- **How a strike's pin reaches both reads.** `GeneratedSites.PinsFor(contract, tiles)` gives a strike
+  one pin: the base turned by a draw from `CareerDice.For(contract.Seed, "generated base")` and placed
+  anywhere its box fits inside the 2-cell border; any other job, none. `CareerDirector.TryCreate`
+  calls `GeneratedSites.Desert(seed, contract)`, and `GameSession.LoadArchives` passes
+  `PinsFor(CareerDirector.ContractFor(spec)?.Contract, tiles)` to `GeneratedWorld.Apply`. Both solve
+  the same seed with the same pins, so any move lands the same. `Grid.Pinned` reports the pinned
+  boxes, and `GeneratedSites.From` then offers ground candidates only on a 400 m lattice within
+  `BaseRadius` (600 m) of a base's middle, carried by a `gen_base_<k>` net. `CareerDirector.Generate`,
+  `MissionSpec` and `SiteCatalogue` keep their shapes. A strike's world differs from the plain seed's,
+  since the pin changes the solve; a patrol's does not.
+- **Solve time.** Over 16 x 16 cells and 205 tiles, unit timing (10 runs each, loaded machine): a
+  solve 13 to 20 ms in Release and 17 to 28 ms in Debug, with or without the pin; a border pin that
+  must move 8 to 19 ms. The game's `solve ms` (material lookup, solve and grid) logged 173 ms without
+  pins and 229, 376 and 121 ms with the strike's pin over four probes, against B13's 104 ms. The
+  unit timing shows no solver cost from the pin, so the spread reads as machine load; it is not
+  measured both ways on an idle machine.
+
+**Verified.** `python desert_tiles.py`: 205 tiles, 1,432,625 bytes; the first 204 tiles equal the
+committed file's. `desert_map.py 1` fills and draws its map (it skips multi-cell tiles, since its
+own fill pins nothing). `dotnet test --filter` `TileSolverTests|GeneratedWorldTests|GeneratedSitesTests`:
+17 passed, among them `MatchingSeamsMeetAtOneHeight` over every outer unit edge of every turned
+tile (the base's eight included), `TurnedFootprintsReadCorrectly` on a hand-made L of three cells,
+`APinnedTileStaysWhereItWasPinned` (each rotation at (5, 7): the pin unmoved, its four cells its
+own parts, every link matching, the same grid twice), `AnUnsolvablePinLayoutMovesItsPins` (a pin in
+the border and two overlapping pins), `AnUnpinnedSolveIgnoresTheBase` and `AStrikeFliesOverItsPinnedBase`
+(seeds 1 to 5: one pin inside the border, at least four candidates all within 600 m of the base's
+middle and level within 0.5 m, the strike's targets on them, and every built chunk vertex equal to
+the catalogue grid's `HeightAt` with the pins). The wider filter of A2
+(`GeneratedSites|GeneratedWorld|TileSolver|Career|MissionGenerator|GroundPlacer|WorldGroundProbe|SiteCatalogue|SessionSpec`):
+621 passed. Probes through `RunProbe.ps1` at 1600x900, `--graphics=enhanced`,
+`--stage=generated:desert,1 --career-seed=7`: the threat 5 strike logs `a pinned tile covers x
+-3072..-1024 z -5120..-3072`, 7 of 7 candidates, and three `grasshut` dumps at (-2600, 111, -4200),
+(-2200, 111, -4200) and (-2200, 111, -4600), all on the pad. The captures (`.scratch/orch-genworld/b3/`):
+`strike7_start.png`, the strike's start in chase view over sand with a wingman alongside;
+`base7_dumps_nose.png`, a nose view from 80 m over the base looking at the dumps, a level sandy plain
+with scrub and small plants, a Supply Dump marker at the right and mesas on the horizon;
+`base7_overview.png` and `base7_high.png`, freecam views over the base (no targets, which freecam does
+not place), where the pad reads as an open basin floor among mesas; `nopin_same_view.png`, the same
+view of the unpinned seed-1 world. No `ERROR` in any probe's `.out` or `.godot.log`; each `.err` ends
+with the render thread's `finalize` error at exit, as A2's did. Not run: the engine battery. The look
+of the base is the user's call: it carries the clutter and plants any sand quad does, since the
+ground's material and clutter code is not this item's.
+
+**Original approach (kept for reference).**
 
 **Goal.** The tile set holds tiles whose footprint is any shape of cells, and a mission can pin tiles
 (a flat base, later a city) before the solver fills the rest.

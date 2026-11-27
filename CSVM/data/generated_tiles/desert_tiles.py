@@ -14,6 +14,10 @@ so the relief never traces the grid.
 
 Heights are sampled every 32 m (33 x 33 per tile, row-major from -z, then -x), and the ground of
 each 64 m quad (0 sand, 1 scrub, 2 rock) is read off them by the rules the prototype used.
+
+A multi-cell tile lists its footprint as "cells", (x, z) cells from its bounding box's low corner.
+Its heights and ground cover the whole box, and "edges" holds one seam per outer unit edge
+(outer_edges), each pinned like a one-cell tile's. The flat base a strike pins is the one written.
 """
 
 import json
@@ -90,16 +94,25 @@ MESA_PLAIN = 0.1
 # How far a feature may reach from the tile's middle, metres: into the seam blend's outer half.
 REACH = 420.0
 
+# The flat base a strike pins: 2 x 2 cells, (x, z) from the footprint's low corner, basin seams on
+# its eight outer unit edges, a pad of this radius (metres, ragged by about 12 %) easing over
+# BASE_EASE into the relief. Weight 0, so the solver places it only where a mission pins it.
+BASE_CELLS = [(0, 0), (1, 0), (0, 1), (1, 1)]
+BASE_SEAM = "LL"
+BASE_EDGES = 8
+BASE_PAD = 650.0
+BASE_EASE = 220.0
+
 
 def smoothstep(lo, hi, x):
     t = np.clip((x - lo) / (hi - lo), 0.0, 1.0)
     return t * t * (3 - 2 * t)
 
 
-def value_noise(rng, x, wavelength, z=None):
-    """Smooth 0..1 noise over metres x (and z), one lattice point per wavelength."""
+def value_noise(rng, x, wavelength, z=None, extent=CELL):
+    """Smooth 0..1 noise over metres x (and z) up to `extent`, one lattice point per wavelength."""
     fx = np.asarray(x, dtype=float) / wavelength
-    size = int(np.ceil(CELL / wavelength)) + 3
+    size = int(np.ceil(extent / wavelength)) + 3
     lattice = rng.random((size, size))
     xi = np.floor(fx).astype(int)
     tx = smoothstep(0, 1, fx - xi)
@@ -114,10 +127,10 @@ def value_noise(rng, x, wavelength, z=None):
     return a + (b - a) * tz
 
 
-def fbm(rng, x, z, wavelength, octaves):
+def fbm(rng, x, z, wavelength, octaves, extent=CELL):
     total, weight, out = 0.0, 0.5, 0.0
     for _ in range(octaves):
-        out = out + value_noise(rng, x, wavelength, z) * weight
+        out = out + value_noise(rng, x, wavelength, z, extent) * weight
         total += weight
         wavelength /= 2
         weight /= 2
@@ -188,19 +201,18 @@ def seam_relief(label, s, t):
     return f
 
 
-def relief(rng, edges, x, z):
+def relief(rng, outer, x, z, extent=CELL):
     """The gentle relief over the whole tile. Near an edge it is the seam's own field, which the
     neighbour continues, so the seam shows neither berm nor frame; weights keep its spread even."""
-    u, v = x / CELL, z / CELL
     sx, sz = rng.random(2) * LATTICE_SHIFT
-    fields, weights, own = [fbm(rng, x + sx, z + sz, RELIEF_WAVE, 3) - 0.5], [], 1.0
-    for k, label in enumerate(edges):
-        s, d = edge_frame(k, u, v)
-        near = 1 - smoothstep(0, RELIEF_BAND, d)
+    fields, weights, own = [fbm(rng, x + sx, z + sz, RELIEF_WAVE, 3, extent) - 0.5], [], 1.0
+    for cx, cz, k, label in outer:
+        s, d, span = unit_frame(cx, cz, k, x, z)
+        near = (1 - smoothstep(0, RELIEF_BAND, d)) * span
         own = own * (1 - near)
         # Zero along the perpendicular edges, where the corner's other seam takes over.
         weights.append(near * smoothstep(0, RELIEF_BAND, s * CELL) * smoothstep(0, RELIEF_BAND, (1 - s) * CELL))
-        fields.append(seam_relief(label, s, d))
+        fields.append(seam_relief(label, np.clip(s, 0, 1), d))
     weights.insert(0, own)
     total = sum(f * w for f, w in zip(fields, weights))
     return BASIN_RELIEF * 2 * total / np.sqrt(sum(w * w for w in weights) + 1e-3)
@@ -209,6 +221,26 @@ def relief(rng, edges, x, z):
 def edge_frame(k, u, v):
     """Edge k's walk position s and the distance to it in metres, for tile coordinates u, v."""
     return [(v, (1 - u) * CELL), (1 - u, (1 - v) * CELL), (1 - v, u * CELL), (u, v * CELL)][k]
+
+
+def unit_frame(cx, cz, k, x, z):
+    """edge_frame for side k of footprint cell (cx, cz) at footprint metres x, z, and 1 where the
+    point faces that unit edge's own span. A one-cell tile always does."""
+    s, d = edge_frame(k, x / CELL - cx, z / CELL - cz)
+    return s, d, ((s >= 0) & (s <= 1) & (d >= 0)).astype(float)
+
+
+def outer_edges(cells, edges):
+    """A footprint's outer unit edges as (cx, cz, k, seam): cells in order, each cell's sides +x,
+    +z, -x, -z, skipping sides another cell of the footprint covers. SeamTiles reads `edges` so."""
+    step = [(1, 0), (0, 1), (-1, 0), (0, -1)]
+    out = []
+    for cx, cz in cells:
+        for k, (dx, dz) in enumerate(step):
+            if (cx + dx, cz + dz) not in cells:
+                out.append((cx, cz, k, edges[len(out)]))
+    assert len(out) == len(edges), (cells, edges)
+    return out
 
 
 def segment_distance(px, pz, ax, az, bx, bz):
@@ -229,23 +261,23 @@ def curve_distance(px, pz, a, c, b, steps=16):
     return best, along
 
 
-def pin_edges(h, wash, edges, u, v):
-    for k, label in enumerate(edges):
-        s, d = edge_frame(k, u, v)
-        ph, pw = seam_profile(label, s)
-        w = 1 - smoothstep(BAND_IN, BAND_OUT, d)
+def pin_edges(h, wash, outer, x, z):
+    for cx, cz, k, label in outer:
+        s, d, span = unit_frame(cx, cz, k, x, z)
+        ph, pw = seam_profile(label, np.clip(s, 0, 1))
+        w = (1 - smoothstep(BAND_IN, BAND_OUT, d)) * span
         h = h * (1 - w) + ph * w
         wash = wash * (1 - w) + pw * w
     return h, wash
 
 
 def erode(h):
-    n = h.shape[0]
+    rows, cols = h.shape
     max_step = TALUS_SLOPE * SPACING
     for _ in range(EROSION_PASSES):
         delta = np.zeros_like(h)
-        for j in range(1, n - 1):
-            for i in range(1, n - 1):
+        for j in range(1, rows - 1):
+            for i in range(1, cols - 1):
                 low, low_h = None, h[j, i]
                 for dj, di in ((0, -1), (0, 1), (-1, 0), (1, 0)):
                     if h[j + dj, i + di] < low_h:
@@ -413,16 +445,33 @@ def build(edges, seed, kind=None):
     h = h - ARROYO_DEPTH * wash
 
     # The seam profiles pin the landforms; the relief, already shared across each seam, rides on top.
-    h, wash = pin_edges(h, wash, edges, u, v)
-    r = relief(rng, edges, x, z)
-    h, wash = pin_edges(erode(h + r) - r, wash, edges, u, v)
+    outer = outer_edges([(0, 0)], edges)
+    h, wash = pin_edges(h, wash, outer, x, z)
+    r = relief(rng, outer, x, z)
+    h, wash = pin_edges(erode(h + r) - r, wash, outer, x, z)
     return edges, h + r, wash
+
+
+def build_base(seed):
+    """The flat base a strike pins (BASE_CELLS): a pad of hard flat sand about 1.3 km across in the
+    footprint's middle, easing out into the basin's gentle relief, which meets every outer seam."""
+    rng = np.random.default_rng(seed)
+    cols, rows = max(c[0] for c in BASE_CELLS) + 1, max(c[1] for c in BASE_CELLS) + 1
+    x, z = np.meshgrid(np.arange(cols * N + 1) * SPACING, np.arange(rows * N + 1) * SPACING)
+    outer = outer_edges(BASE_CELLS, [BASE_SEAM] * BASE_EDGES)
+    mx, mz = cols * CELL / 2, rows * CELL / 2
+    rim = outline(rng, np.arctan2(z - mz, x - mx), BASE_PAD, 0.12)
+    pad = smoothstep(rim + BASE_EASE, rim, np.hypot(x - mx, z - mz))
+    h, wash = pin_edges(np.full_like(x, BASIN), np.zeros_like(x), outer, x, z)
+    r = relief(rng, outer, x, z, max(cols, rows) * CELL) * (1 - pad)
+    h, wash = pin_edges(erode(h + r) - r, wash, outer, x, z)
+    return h + r, wash
 
 
 def ground(h, wash):
     out = []
-    for b in range(QUADS):
-        for a in range(QUADS):
+    for b in range((h.shape[0] - 1) // 2):
+        for a in range((h.shape[1] - 1) // 2):
             q = h[2 * b:2 * b + 3:2, 2 * a:2 * a + 3:2]
             slope = (q.max() - q.min()) / (2 * SPACING)
             mean = q.mean()
@@ -482,6 +531,16 @@ def main():
             "heights": [round(float(y), 1) for y in h.ravel()],
             "ground": ground(h, wash),
         })
+    # The base comes last, so the basic tiles keep their seeds and the solver its old worlds.
+    h, wash = build_base(100 + len(jobs))
+    tiles.append({
+        "name": "base-flat",
+        "cells": [list(c) for c in BASE_CELLS],
+        "edges": [BASE_SEAM] * BASE_EDGES,
+        "weight": 0.0,
+        "heights": [round(float(y), 1) for y in h.ravel()],
+        "ground": ground(h, wash),
+    })
     out = {
         "_about": "Basic 1 km desert tiles, written by desert_tiles.py; do not edit by hand.",
         "biome": "desert",

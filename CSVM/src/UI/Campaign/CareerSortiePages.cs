@@ -90,7 +90,8 @@ public sealed class CareerSortieDraft
             if (generated is { } seed)
             {
                 var tiles = SeamTiles.LoadDesert();
-                var grid = GeneratedWorld.Solve(tiles, seed) ?? throw new InvalidOperationException("no desert tile set fits the generated world");
+                // The same pins as the flight's world build, so a strike's base is where the map shows it.
+                var grid = GeneratedWorld.Solve(tiles, seed, GeneratedSites.PinsFor(contract, tiles)) ?? throw new InvalidOperationException("no desert tile set fits the generated world");
                 mission = CareerDirector.Generate(world, contract, GeneratedSites.From(grid), MissionGenerator.MaxWingmen);
                 if (mission != null && GeneratedMap.Ensure(tiles!, grid) is { } file)
                 {

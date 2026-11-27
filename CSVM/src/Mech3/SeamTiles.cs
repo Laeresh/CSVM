@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using System.Text.Json;
 
@@ -8,11 +9,11 @@ namespace CSVM.Mech3;
 /// <summary>
 /// A biome's pre-built 1 km tiles, read from the file its offline tool writes
 /// (<c>data/generated_tiles/desert_tiles.py</c>). Each tile holds its heights, the ground of each
-/// quad and the seam name of each edge, walked +x, +z, -x, -z. A name starts with the edge's two
-/// corners in walk order, basin <c>L</c> or mesa <c>H</c>. Then come <c>w</c> for an arroyo and a
-/// digit d for a cliff or arroyo crossing d tenths along: <c>LH3</c>, <c>LLw7</c>, <c>LL</c>.
+/// quad and the seam name of each edge, walked +x, +z, -x, -z. A name is the edge's corners in
+/// walk order (basin <c>L</c>, mesa <c>H</c>), <c>w</c> for an arroyo, a crossing's tenths: <c>LLw7</c>.
 /// Edges meet when one's name is the other's <see cref="Reverse"/>; each name is pinned to one height
-/// profile, so meeting tiles join without a step. Pure data, so the solver unit-tests.
+/// profile, so meeting tiles join without a step. A multi-cell tile covers its footprint's box and
+/// names a seam per outer unit edge (<see cref="Tile"/>), and it turns as one box.
 /// </summary>
 public sealed class SeamTiles
 {
@@ -68,33 +69,63 @@ public sealed class SeamTiles
         var tiles = new List<Tile>();
         foreach (var t in root.GetProperty("tiles").EnumerateArray())
         {
-            var edges = new string[4];
-            int k = 0;
-            foreach (var e in t.GetProperty("edges").EnumerateArray())
-            {
-                edges[k++] = e.GetString()!;
-            }
-            var heights = new float[samples * samples];
-            int n = 0;
-            foreach (var h in t.GetProperty("heights").EnumerateArray())
-            {
-                heights[n++] = h.GetSingle();
-            }
-            string ground = t.GetProperty("ground").GetString()!;
             string name = t.GetProperty("name").GetString()!;
-            if (n != heights.Length || ground.Length != quads * quads || k != 4)
+            var cells = t.TryGetProperty("cells", out var c)
+                ? c.EnumerateArray().Select(p => (X: p[0].GetInt32(), Z: p[1].GetInt32())).ToArray()
+                : new[] { (X: 0, Z: 0) };
+            if (cells.Length == 0 || cells.Any(p => p.X < 0 || p.Z < 0) || cells.Distinct().Count() != cells.Length)
             {
-                throw new FormatException($"tile {name}: {n} heights, {ground.Length} ground quads, {k} edges");
+                throw new FormatException($"tile {name}: a footprint needs distinct cells at x, z >= 0");
+            }
+            int width = cells.Max(p => p.X) + 1, depth = cells.Max(p => p.Z) + 1;
+            var edges = t.GetProperty("edges").EnumerateArray().Select(e => e.GetString()!).ToArray();
+            var heights = t.GetProperty("heights").EnumerateArray().Select(h => h.GetSingle()).ToArray();
+            string ground = t.GetProperty("ground").GetString()!;
+
+            // Each cell's four sides in walk order, a seam on an outer side and null where the footprint continues.
+            var sides = new string?[width * depth * 4];
+            int k = 0;
+            foreach (var (x, z) in cells)
+            {
+                for (int side = 0; side < 4; side++)
+                {
+                    var (dx, dz) = Step(side);
+                    if (!cells.Contains((x + dx, z + dz)))
+                    {
+                        sides[(((z * width) + x) * 4) + side] = k < edges.Length ? edges[k] : null;
+                        k++;
+                    }
+                }
+            }
+            int per = samples - 1;
+            if (heights.Length != ((width * per) + 1) * ((depth * per) + 1) || ground.Length != width * depth * quads * quads || k != edges.Length)
+            {
+                throw new FormatException($"tile {name}: {heights.Length} heights, {ground.Length} ground quads, {edges.Length} edges for {k} outer edges of {cells.Length} cells");
             }
             var g = new byte[ground.Length];
             for (int q = 0; q < g.Length; q++)
             {
                 g[q] = (byte)(ground[q] - '0');
             }
-            tiles.Add(new Tile(name, edges, t.GetProperty("weight").GetSingle(), heights, g));
+            tiles.Add(new Tile(name, edges, t.GetProperty("weight").GetSingle(), heights, g)
+            {
+                Cells = cells,
+                Width = width,
+                Depth = depth,
+                Sides = sides,
+            });
         }
         return new SeamTiles(root.GetProperty("cell_metres").GetSingle(), samples, quads, tiles);
     }
+
+    /// <summary>The cell step across <paramref name="side"/>: +x, +z, -x, -z.</summary>
+    public static (int Dx, int Dz) Step(int side) => (((side % 4) + 4) % 4) switch
+    {
+        0 => (1, 0),
+        1 => (0, 1),
+        2 => (-1, 0),
+        _ => (0, -1),
+    };
 
     /// <summary>The seam name an edge shows its neighbour, who walks it the other way. The corners
     /// swap, and a crossing at d tenths reads at 10 - d (<c>LH3</c> to <c>HL7</c>).</summary>
@@ -106,37 +137,94 @@ public sealed class SeamTiles
             : $"{seam[1]}{seam[0]}{seam[2..]}";
     }
 
-    /// <summary>Edge <paramref name="side"/> of tile <paramref name="tile"/> turned
-    /// <paramref name="rotation"/> quarter turns toward +z.</summary>
-    public string EdgeOf(int tile, int rotation, int side) => Tiles[tile].Edges[((side - rotation) % 4 + 4) % 4];
-
-    /// <summary>The height at sample (<paramref name="i"/> along x, <paramref name="j"/> along z)
-    /// of <paramref name="tile"/> turned <paramref name="rotation"/> quarter turns.</summary>
-    public float HeightOf(int tile, int rotation, int i, int j)
+    /// <summary>Edge <paramref name="side"/> of cell (<paramref name="dx"/>, <paramref name="dz"/>)
+    /// of tile <paramref name="tile"/> turned <paramref name="rotation"/> quarter turns toward +z,
+    /// the cell counted in the turned footprint's box. Null where the footprint continues across it
+    /// or the cell is not in the footprint.</summary>
+    public string? EdgeOf(int tile, int rotation, int side, int dx = 0, int dz = 0)
     {
-        Turn(Samples - 1, rotation, ref i, ref j);
-        return Tiles[tile].Heights[(j * Samples) + i];
+        var t = Tiles[tile];
+        Turn(t.Width - 1, t.Depth - 1, rotation, ref dx, ref dz);
+        return dx < 0 || dz < 0 || dx >= t.Width || dz >= t.Depth ? null : t.Sides[(((dz * t.Width) + dx) * 4) + Mod4(side - rotation)];
     }
 
-    /// <summary>The ground of quad (<paramref name="a"/>, <paramref name="b"/>) of
-    /// <paramref name="tile"/> turned <paramref name="rotation"/> quarter turns.</summary>
-    public byte GroundOf(int tile, int rotation, int a, int b)
+    /// <summary>The cells along x and z of <paramref name="tile"/>'s box turned
+    /// <paramref name="rotation"/> quarter turns.</summary>
+    public (int Width, int Depth) SizeOf(int tile, int rotation)
     {
-        Turn(Quads - 1, rotation, ref a, ref b);
-        return Tiles[tile].Ground[(b * Quads) + a];
+        var t = Tiles[tile];
+        return Mod4(rotation) % 2 == 0 ? (t.Width, t.Depth) : (t.Depth, t.Width);
     }
 
-    // Maps an index in the turned tile back to the unturned one. A quarter turn carries (u, v) to
-    // (1 - v, u), so +x becomes +z, the edge order's next side.
-    private static void Turn(int last, int rotation, ref int i, ref int j)
+    /// <summary>The cells <paramref name="tile"/> turned <paramref name="rotation"/> quarter turns
+    /// covers, counted in its turned box.</summary>
+    public IEnumerable<(int Dx, int Dz)> CellsOf(int tile, int rotation)
     {
-        for (int r = 0; r < ((rotation % 4) + 4) % 4; r++)
+        var (width, depth) = SizeOf(tile, rotation);
+        for (int dz = 0; dz < depth; dz++)
         {
-            (i, j) = (j, last - i);
+            for (int dx = 0; dx < width; dx++)
+            {
+                int x = dx, z = dz;
+                Turn(Tiles[tile].Width - 1, Tiles[tile].Depth - 1, rotation, ref x, ref z);
+                if (Tiles[tile].Cells.Contains((x, z)))
+                {
+                    yield return (dx, dz);
+                }
+            }
         }
     }
 
-    /// <summary>One pre-built tile as the tool wrote it, unturned. <see cref="Weight"/> is how often
-    /// the solver picks it relative to the others.</summary>
-    public sealed record Tile(string Name, IReadOnlyList<string> Edges, float Weight, float[] Heights, byte[] Ground);
+    /// <summary>The height at sample (<paramref name="i"/> along x, <paramref name="j"/> along z)
+    /// of <paramref name="tile"/> turned <paramref name="rotation"/> quarter turns, over its whole box.</summary>
+    public float HeightOf(int tile, int rotation, int i, int j)
+    {
+        var t = Tiles[tile];
+        int per = Samples - 1;
+        Turn(t.Width * per, t.Depth * per, rotation, ref i, ref j);
+        return t.Heights[(j * ((t.Width * per) + 1)) + i];
+    }
+
+    /// <summary>The ground of quad (<paramref name="a"/>, <paramref name="b"/>) of
+    /// <paramref name="tile"/> turned <paramref name="rotation"/> quarter turns, over its whole box.</summary>
+    public byte GroundOf(int tile, int rotation, int a, int b)
+    {
+        var t = Tiles[tile];
+        Turn((t.Width * Quads) - 1, (t.Depth * Quads) - 1, rotation, ref a, ref b);
+        return t.Ground[(b * t.Width * Quads) + a];
+    }
+
+    private static int Mod4(int k) => ((k % 4) + 4) % 4;
+
+    // Maps an index in the turned box back to the unturned one; lastI and lastJ are the unturned
+    // box's last indices. A quarter turn carries (u, v) to (1 - v, u), so +x becomes +z, the next side.
+    private static void Turn(int lastI, int lastJ, int rotation, ref int i, ref int j)
+    {
+        int r = Mod4(rotation);
+        // The turned box's last index along x; each undone turn swaps the axes back.
+        var (w, d) = r % 2 == 0 ? (lastI, lastJ) : (lastJ, lastI);
+        for (int k = 0; k < r; k++)
+        {
+            (i, j) = (j, w - i);
+            (w, d) = (d, w);
+        }
+    }
+
+    /// <summary>One pre-built tile as the tool wrote it, unturned. Its <see cref="Weight"/> is how
+    /// often the solver picks it relative to the others, and 0 places it only where pinned. Its
+    /// <see cref="Edges"/> hold a seam per outer unit edge, cell by cell, sides in walk order.</summary>
+    public sealed record Tile(string Name, IReadOnlyList<string> Edges, float Weight, float[] Heights, byte[] Ground)
+    {
+        /// <summary>The footprint, (x, z) cells from its box's low corner; one cell for a basic tile.</summary>
+        public IReadOnlyList<(int X, int Z)> Cells { get; init; } = new[] { (0, 0) };
+
+        /// <summary>The box's cells along x.</summary>
+        public int Width { get; init; } = 1;
+
+        /// <summary>The box's cells along z.</summary>
+        public int Depth { get; init; } = 1;
+
+        // Each box cell's four sides, (z * Width + x) * 4 + side: an outer seam, else null.
+        internal string?[] Sides { get; init; } = Array.Empty<string?>();
+    }
 }

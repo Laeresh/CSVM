@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace CSVM.Mech3;
 
@@ -9,21 +10,31 @@ namespace CSVM.Mech3;
 /// takes a weighted pick, and its neighbours drop every option that no longer fits. The border's
 /// outer <c>repeat</c> cells must also meet copies of themselves, since the map-edge continuation
 /// repeats them outward (<see cref="MapEdgeExtender.FoldAxis"/>). A dead end starts again.
+/// A multi-cell tile is one option per cell, joined by inner edges only its own cells match, and
+/// stays out of the repeated border. Pins go down first, and failing ones move (<see cref="Move"/>).
 /// </summary>
 public static class TileSolver
 {
     private const int MaxAttempts = 50;
 
+    // Attempts at the pins as asked before they move.
+    private const int PinTries = 3;
+
     /// <summary>The tile placed at grid cell (<paramref name="col"/> along x, <paramref name="row"/>
-    /// along z) is <c>result[(row * n) + col]</c>. Throws when no attempt solves.</summary>
-    public static Placement[] Solve(SeamTiles set, int n, int seed, int repeat)
+    /// along z) is <c>Cells[(row * n) + col]</c>. Throws when no attempt solves.</summary>
+    public static Solution Solve(SeamTiles set, int n, int seed, int repeat, IReadOnlyList<Pin>? pins = null)
     {
+        pins ??= Array.Empty<Pin>();
+        repeat = Math.Clamp(repeat, 1, n);
         var options = new List<Placement>();
         for (int t = 0; t < set.Tiles.Count; t++)
         {
             for (int r = 0; r < 4; r++)
             {
-                options.Add(new Placement(t, r));
+                foreach (var (dx, dz) in set.CellsOf(t, r))
+                {
+                    options.Add(new Placement(t, r, dx, dz));
+                }
             }
         }
         // Seam names as small ints, with each option's edges and their reverses worked out once.
@@ -33,11 +44,19 @@ public static class TileSolver
         var back = new int[options.Count, 4];
         for (int o = 0; o < options.Count; o++)
         {
+            var p = options[o];
             for (int side = 0; side < 4; side++)
             {
-                string e = set.EdgeOf(options[o].Tile, options[o].Rotation, side);
-                edge[o, side] = Id(e);
-                back[o, side] = Id(SeamTiles.Reverse(e));
+                if (set.EdgeOf(p.Tile, p.Rotation, side, p.Dx, p.Dz) is { } e)
+                {
+                    edge[o, side] = Id(e);
+                    back[o, side] = Id(SeamTiles.Reverse(e));
+                    continue;
+                }
+                // An inner edge, named so only the same turned tile's next cell matches it.
+                var (sx, sz) = SeamTiles.Step(side);
+                edge[o, side] = Id($"#{p.Tile}/{p.Rotation}/{p.Dx},{p.Dz}/{side}");
+                back[o, side] = Id($"#{p.Tile}/{p.Rotation}/{p.Dx + sx},{p.Dz + sz}/{(side + 2) % 4}");
             }
         }
         int Id(string name)
@@ -50,16 +69,22 @@ public static class TileSolver
             return id;
         }
 
-        var links = Links(n, Math.Clamp(repeat, 1, n));
+        var model = new Model(set, n, repeat, options, edge, back, ids.Count);
+        var links = Links(n, repeat);
+        var layout = pins;
         for (int attempt = 0; attempt < MaxAttempts; attempt++)
         {
             var rng = new Random(unchecked((seed * 7919) + attempt));
-            if (TrySolve(set, n, options, (edge, back, ids.Count), links, rng) is { } placed)
+            if (attempt >= PinTries && pins.Count > 0)
             {
-                return placed;
+                layout = Move(set, pins, n, repeat, attempt, rng);
+            }
+            if (TrySolve(model, layout, links, rng) is { } placed)
+            {
+                return new Solution(placed, layout);
             }
         }
-        throw new InvalidOperationException($"tile solver: no fill of {n}x{n} after {MaxAttempts} attempts (seed {seed})");
+        throw new InvalidOperationException($"tile solver: no fill of {n}x{n} after {MaxAttempts} attempts (seed {seed}, {pins.Count} pins)");
     }
 
     /// <summary>Every pair of edges that must match: (cell, side, other cell, other side). Grid
@@ -89,18 +114,44 @@ public static class TileSolver
         return links;
     }
 
-    private static Placement[]? TrySolve(SeamTiles set, int n, List<Placement> options, (int[,] Edge, int[,] Back, int Count) seams,
-        List<(int A, int SideA, int B, int SideB)> links, Random rng)
+    /// <summary>The pins moved for a later attempt. Each steps from where it was asked, further as
+    /// attempts fail, and stays where its footprint may stand.</summary>
+    internal static Pin[] Move(SeamTiles set, IReadOnlyList<Pin> pins, int n, int repeat, int attempt, Random rng)
     {
-        var (edge, back) = (seams.Edge, seams.Back);
-        var fits = new bool[seams.Count];
+        int reach = 1 + ((attempt - PinTries) / PinTries);
+        return pins.Select(p =>
+        {
+            var (width, depth) = set.SizeOf(p.Tile, p.Rotation);
+            int low = set.Tiles[p.Tile].Cells.Count > 1 ? repeat : 0;
+            int col = Math.Clamp(p.Col + rng.Next(-reach, reach + 1), low, Math.Max(low, n - low - width));
+            int row = Math.Clamp(p.Row + rng.Next(-reach, reach + 1), low, Math.Max(low, n - low - depth));
+            return p with { Col = col, Row = row };
+        }).ToArray();
+    }
+
+    private static Placement[]? TrySolve(Model m, IReadOnlyList<Pin> pins, List<(int A, int SideA, int B, int SideB)> links, Random rng)
+    {
+        var (set, n, options, edge, back) = (m.Set, m.N, m.Options, m.Edge, m.Back);
+        var fits = new bool[m.SeamCount];
         var domain = new List<int>[n * n];
         for (int c = 0; c < domain.Length; c++)
         {
-            domain[c] = new List<int>(options.Count);
-            for (int o = 0; o < options.Count; o++)
+            domain[c] = new List<int>(m.Border(c) ? m.Basic : m.Free);
+        }
+        // Pins first. One that leaves the grid, overlaps another or stands a big tile in the border fails the layout.
+        var pinned = new bool[n * n];
+        foreach (var pin in pins)
+        {
+            foreach (var (dx, dz) in set.CellsOf(pin.Tile, pin.Rotation))
             {
-                domain[c].Add(o);
+                int col = pin.Col + dx, row = pin.Row + dz, c = (row * n) + col;
+                if (col < 0 || row < 0 || col >= n || row >= n || pinned[c] || (m.Big(pin.Tile) && m.Border(c)))
+                {
+                    return null;
+                }
+                pinned[c] = true;
+                domain[c].Clear();
+                domain[c].Add(m.Index[new Placement(pin.Tile, pin.Rotation, dx, dz)]);
             }
         }
         var byCell = new List<(int Side, int Other, int OtherSide)>[n * n];
@@ -158,6 +209,10 @@ public static class TileSolver
 
         for (int c = 0; c < domain.Length; c++)
         {
+            if (domain[c].Count == 0)
+            {
+                return null;
+            }
             queue.Enqueue(c);
         }
         if (!Propagate())
@@ -225,6 +280,59 @@ public static class TileSolver
         return placed;
     }
 
-    /// <summary>A tile of the set and how many quarter turns toward +z it is placed with.</summary>
-    public readonly record struct Placement(int Tile, int Rotation);
+    /// <summary>A cell of a turned tile: the tile, its quarter turns toward +z, and the cell's place
+    /// in the turned footprint's box.</summary>
+    public readonly record struct Placement(int Tile, int Rotation, int Dx = 0, int Dz = 0);
+
+    /// <summary>A tile a mission places before the solve: turned <see cref="Rotation"/> quarter
+    /// turns, its turned box's low corner at grid cell (<see cref="Col"/>, <see cref="Row"/>).</summary>
+    public readonly record struct Pin(int Tile, int Rotation, int Col, int Row);
+
+    /// <summary>A solved grid, and the pins where the solve finally laid them.</summary>
+    public sealed record Solution(Placement[] Cells, IReadOnlyList<Pin> Pins);
+
+    // A solve's fixed inputs. The solver picks Free options (weight above 0), a border cell only
+    // Basic ones: no multi-cell tile stands where the edge repeats.
+    private sealed class Model
+    {
+        public Model(SeamTiles set, int n, int repeat, List<Placement> options, int[,] edge, int[,] back, int seamCount)
+        {
+            (Set, N, Repeat, Options, Edge, Back, SeamCount) = (set, n, repeat, options, edge, back, seamCount);
+            Free = Enumerable.Range(0, options.Count).Where(o => set.Tiles[options[o].Tile].Weight > 0f).ToArray();
+            Basic = Free.Where(o => !Big(options[o].Tile)).ToArray();
+            Index = new Dictionary<Placement, int>();
+            for (int o = 0; o < options.Count; o++)
+            {
+                Index[options[o]] = o;
+            }
+        }
+
+        public SeamTiles Set { get; }
+
+        public int N { get; }
+
+        public int Repeat { get; }
+
+        public List<Placement> Options { get; }
+
+        public int[,] Edge { get; }
+
+        public int[,] Back { get; }
+
+        public int SeamCount { get; }
+
+        public int[] Free { get; }
+
+        public int[] Basic { get; }
+
+        public Dictionary<Placement, int> Index { get; }
+
+        public bool Big(int tile) => Set.Tiles[tile].Cells.Count > 1;
+
+        public bool Border(int cell)
+        {
+            int col = cell % N, row = cell / N;
+            return Math.Min(Math.Min(col, row), Math.Min(N - 1 - col, N - 1 - row)) < Repeat;
+        }
+    }
 }

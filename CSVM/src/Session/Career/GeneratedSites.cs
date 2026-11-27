@@ -29,27 +29,57 @@ public static class GeneratedSites
     /// <summary>Metres the lanes fly over the world's highest ground, so no start meets a mesa.</summary>
     public const float LaneClearance = 150f;
 
+    /// <summary>The tile a strike pins: the flat base <c>desert_tiles.py</c> writes.</summary>
+    public const string BaseTile = "base-flat";
+
+    /// <summary>How far from a pinned base's middle its strike candidates stand, metres: inside the
+    /// flat pad <c>desert_tiles.py</c> writes, about 650 m in radius.</summary>
+    public const float BaseRadius = 600f;
+
     /// <summary>The generated desert's catalogue for <paramref name="seed"/>, over the same solve
-    /// the world build lays. Throws when no desert tile set fits, which the caller reports.</summary>
-    public static SiteCatalogue Desert(int seed) =>
-        GeneratedWorld.Solve(SeamTiles.LoadDesert(), seed) is { } grid
+    /// the world build lays, with <paramref name="contract"/>'s <see cref="PinsFor"/>. Throws when
+    /// no desert tile set fits, which the caller reports.</summary>
+    public static SiteCatalogue Desert(int seed, Contract? contract = null)
+    {
+        var tiles = SeamTiles.LoadDesert();
+        return GeneratedWorld.Solve(tiles, seed, PinsFor(contract, tiles)) is { } grid
             ? From(grid)
             : throw new InvalidOperationException("no desert tile set fits the generated world");
+    }
+
+    /// <summary>The tiles a generated world pins for <paramref name="contract"/>: a strike's flat
+    /// base, turned and placed inside the repeated border by draws from the contract's seed. None for
+    /// another job or a set without the base. The world build and the catalogue both solve with these.</summary>
+    public static IReadOnlyList<TileSolver.Pin> PinsFor(Contract? contract, SeamTiles? tiles)
+    {
+        int tile = tiles?.Tiles.Select(t => t.Name).ToList().IndexOf(BaseTile) ?? -1;
+        if (contract?.Job != JobType.Strike || tile < 0)
+        {
+            return Array.Empty<TileSolver.Pin>();
+        }
+        var dice = CareerDice.For(contract.Seed, "generated base");
+        int rotation = dice.Range(0, 0, 3);
+        var (width, depth) = tiles!.SizeOf(tile, rotation);
+        int border = GeneratedWorld.BorderCells, n = GeneratedWorld.ChunksPerSide;
+        return new[] { new TileSolver.Pin(tile, rotation, dice.Range(1, border, n - border - width), dice.Range(2, border, n - border - depth)) };
+    }
 
     /// <summary>The catalogue over <paramref name="grid"/>: lanes over its solved middle, inside the
-    /// border strip the map edge repeats.</summary>
+    /// border strip the map edge repeats. A grid with a pinned base offers ground only on the base.</summary>
     public static SiteCatalogue From(GeneratedWorld.Grid grid, CareerTunes? tunes = null)
     {
         ArgumentNullException.ThrowIfNull(grid);
         float inner = grid.HalfExtent - grid.BorderMetres;
         var area = new Rect2(GeneratedWorld.Centre.X - inner, GeneratedWorld.Centre.Y - inner, 2f * inner, 2f * inner);
-        return Build(new GridProbe(grid), grid.RockAt, area, grid.Highest + LaneClearance, tunes);
+        return Build(new GridProbe(grid), grid.RockAt, area, grid.Highest + LaneClearance, tunes, grid.Pinned);
     }
 
     /// <summary>The lanes over <paramref name="area"/> (x, z) at <paramref name="altitude"/>, and the
     /// lane points <paramref name="ground"/> finds flat enough for the largest strike target and
-    /// <paramref name="rock"/> calls no rock.</summary>
-    public static SiteCatalogue Build(IGroundProbe ground, Func<float, float, bool> rock, Rect2 area, float altitude, CareerTunes? tunes = null)
+    /// <paramref name="rock"/> calls no rock. With <paramref name="bases"/>, the ground candidates
+    /// are instead points within <see cref="BaseRadius"/> of a base's middle.</summary>
+    public static SiteCatalogue Build(IGroundProbe ground, Func<float, float, bool> rock, Rect2 area, float altitude, CareerTunes? tunes = null,
+        IReadOnlyList<Rect2>? bases = null)
     {
         ArgumentNullException.ThrowIfNull(ground);
         ArgumentNullException.ThrowIfNull(rock);
@@ -71,9 +101,30 @@ public static class GeneratedSites
             }
         }
 
+        // A base's candidates ride a net of their own, one point per catalogue spacing cell, so none collapses.
+        bases ??= Array.Empty<Rect2>();
+        const float spacing = SiteCatalogue.CandidateSpacing;
+        foreach (var site in bases)
+        {
+            var middle = site.GetCenter();
+            var points = new List<AiNetNode>();
+            for (float z = (MathF.Floor((middle.Y - BaseRadius) / spacing) + 0.5f) * spacing; z <= middle.Y + BaseRadius; z += spacing)
+            {
+                for (float x = (MathF.Floor((middle.X - BaseRadius) / spacing) + 0.5f) * spacing; x <= middle.X + BaseRadius; x += spacing)
+                {
+                    if (new Vector2(x, z).DistanceTo(middle) <= BaseRadius)
+                    {
+                        points.Add(new AiNetNode(new Vector3(x, altitude, z), Array.Empty<float>()));
+                    }
+                }
+            }
+            nets.Add(new AiNet { Id = nets.Count, Name = $"gen_base_{nets.Count - (across * down)}", Nodes = points, Edges = new List<(int, int)>() });
+        }
+
         float footprint = MissionGenerator.TargetPrefabs.Max(p => GroundPlacer.Footprint(p, tunes));
+        bool OnBase(GroundCandidate c) => bases.Count == 0 || bases.Any(b => new Vector2(c.X, c.Z).DistanceTo(b.GetCenter()) <= BaseRadius);
         return SiteCatalogue.Build(nets, Array.Empty<SpawnPoint>(), Array.Empty<ZeppelinSite>())
-            .WithGround(c => !rock(c.X, c.Z) && GroundPlacer.Fits(c.X, c.Z, footprint, ground, tunes) != null);
+            .WithGround(c => OnBase(c) && !rock(c.X, c.Z) && GroundPlacer.Fits(c.X, c.Z, footprint, ground, tunes) != null);
     }
 
     // The solved grid as the placer reads ground: no water (the desert has no sea yet) and nothing

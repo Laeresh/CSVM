@@ -95,6 +95,9 @@ public static class GeneratedWorld
         Rock,
     }
 
+    /// <summary>The cells of the outer strip the map edge repeats, where no multi-cell tile stands.</summary>
+    public static int BorderCells => MapEdgeExtender.DefaultBlockCells(Chapter);
+
     /// <summary>Reads a <c>desert,&lt;seed&gt;</c> stage spec (the part after <c>generated:</c>).
     /// Null when the biome is not the desert or the seed is not an integer.</summary>
     public static int? ParseSeed(string spec)
@@ -138,9 +141,9 @@ public static class GeneratedWorld
     }
 
     /// <summary>Swaps <paramref name="gamez"/>'s ground for the desert <paramref name="tiles"/>
-    /// solve into for <paramref name="seed"/>, in place. ⚠ Only on a private decode: the chapter's
-    /// shared one is read-only.</summary>
-    public static GameZ? Apply(GameZ? gamez, int seed, SeamTiles? tiles)
+    /// solve into for <paramref name="seed"/> around <paramref name="pins"/>, in place. ⚠ Only on a
+    /// private decode: the chapter's shared one is read-only.</summary>
+    public static GameZ? Apply(GameZ? gamez, int seed, SeamTiles? tiles, IReadOnlyList<TileSolver.Pin>? pins = null)
     {
         if (gamez?.FindByName("world1") is not { Kind: "World", HasArea: true } world
             || world.PartitionCellNodes is not { } oldCells)
@@ -166,10 +169,14 @@ public static class GeneratedWorld
 
         float half = ChunksPerSide * ChunkMetres * 0.5f;
         int repeat = MapEdgeExtender.DefaultBlockCells(Chapter);
-        var terrain = Solve(tiles, seed)!;
+        var terrain = Solve(tiles, seed, pins)!;
         terrain.StoneMeshes = GeneratedStones.AddMeshes(gamez, rock);
         gamez.Generated = terrain;
         long generated = System.Diagnostics.Stopwatch.GetTimestamp();
+        foreach (var area in terrain.Pinned)
+        {
+            Log.Info("world", $"generated world: a pinned tile covers x {area.Position.X:0}..{area.End.X:0} z {area.Position.Y:0}..{area.End.Y:0}");
+        }
 
         float left = Centre.X - half;
         float highZ = Centre.Y + half;
@@ -247,18 +254,17 @@ public static class GeneratedWorld
         return gamez;
     }
 
-    /// <summary>The ground <see cref="Apply"/> lays for <paramref name="seed"/>, as heights and
-    /// grounds with no mesh, so a career sortie can pick its sites before the world is built. The
-    /// solve is deterministic, so both reads see one world. Null when <paramref name="tiles"/> does
-    /// not fit the grid.</summary>
-    public static Grid? Solve(SeamTiles? tiles, int seed)
+    /// <summary>The ground <see cref="Apply"/> lays for <paramref name="seed"/> and
+    /// <paramref name="pins"/>, as heights and grounds with no mesh, so a career sortie picks its
+    /// sites before the build. The solve is deterministic, so both reads see one world.
+    /// Null when <paramref name="tiles"/> does not fit the grid.</summary>
+    public static Grid? Solve(SeamTiles? tiles, int seed, IReadOnlyList<TileSolver.Pin>? pins = null)
     {
         if (!Fits(tiles))
         {
             return null;
         }
-        int repeat = MapEdgeExtender.DefaultBlockCells(Chapter);
-        return new Grid(tiles, TileSolver.Solve(tiles, ChunksPerSide, seed, repeat), seed, repeat);
+        return new Grid(tiles, TileSolver.Solve(tiles, ChunksPerSide, seed, BorderCells, pins), seed, BorderCells);
     }
 
     /// <summary>The chapter's vegetation <paramref name="entry"/> for the desert: its sand set at <see cref="SandStamps"/>
@@ -535,11 +541,10 @@ public static class GeneratedWorld
         private readonly int _quads;
         private readonly int _fold;
 
-        internal Grid(SeamTiles tiles, TileSolver.Placement[] placed, int seed, int repeat)
+        internal Grid(SeamTiles tiles, TileSolver.Solution solved, int seed, int repeat)
         {
             int per = tiles.Samples - 1;
             Seed = seed;
-            Placements = placed;
             Spacing = tiles.CellMetres / per;
             Samples = (ChunksPerSide * per) + 1;
             HalfExtent = ChunksPerSide * tiles.CellMetres * 0.5f;
@@ -547,34 +552,47 @@ public static class GeneratedWorld
             _fold = repeat * per;
             _h = new float[Samples * Samples];
             _ground = new byte[_quads * _quads];
+            var placed = solved.Cells;
+            Placements = placed;
             for (int cell = 0; cell < placed.Length; cell++)
             {
-                var (tile, rot) = (placed[cell].Tile, placed[cell].Rotation);
+                // A multi-cell tile's cell reads its own part of the tile's box.
+                var (tile, rot, dx, dz) = placed[cell];
                 int col = cell % ChunksPerSide, row = cell / ChunksPerSide;
                 for (int j = 0; j <= per; j++)
                 {
                     for (int i = 0; i <= per; i++)
                     {
-                        _h[(((row * per) + j) * Samples) + (col * per) + i] = tiles.HeightOf(tile, rot, i, j);
+                        _h[(((row * per) + j) * Samples) + (col * per) + i] = tiles.HeightOf(tile, rot, (dx * per) + i, (dz * per) + j);
                     }
                 }
                 for (int b = 0; b < tiles.Quads; b++)
                 {
                     for (int a = 0; a < tiles.Quads; a++)
                     {
-                        _ground[(((row * tiles.Quads) + b) * _quads) + (col * tiles.Quads) + a] = tiles.GroundOf(tile, rot, a, b);
+                        _ground[(((row * tiles.Quads) + b) * _quads) + (col * tiles.Quads) + a] =
+                            tiles.GroundOf(tile, rot, (dx * tiles.Quads) + a, (dz * tiles.Quads) + b);
                     }
                 }
             }
+            var pinned = new List<Rect2>();
+            foreach (var pin in solved.Pins)
+            {
+                var (w, d) = tiles.SizeOf(pin.Tile, pin.Rotation);
+                pinned.Add(new Rect2(Centre.X - HalfExtent + (pin.Col * tiles.CellMetres), Centre.Y - HalfExtent + (pin.Row * tiles.CellMetres),
+                    w * tiles.CellMetres, d * tiles.CellMetres));
+            }
+            Pinned = pinned;
 
             // A slow world-scale swell over the tiles, so wide basins roll. A function of position,
             // so every seam still meets; too gentle to change any quad's ground.
+            var held = pinned.ConvertAll(a => Swell(a.GetCenter().X, a.GetCenter().Y)).ToArray();
             for (int j = 0; j < Samples; j++)
             {
                 for (int i = 0; i < Samples; i++)
                 {
                     float x = Centre.X - HalfExtent + (i * Spacing), z = Centre.Y - HalfExtent + (j * Spacing);
-                    _h[(j * Samples) + i] += SwellDepth * Math.Clamp((Noise(x, z, SwellMetres, 3) - 0.5f) / 0.15f, -1.5f, 1.5f);
+                    _h[(j * Samples) + i] += PinnedSwell(x, z, held);
                     Highest = Math.Max(Highest, _h[(j * Samples) + i]);
                 }
             }
@@ -596,6 +614,9 @@ public static class GeneratedWorld
 
         /// <summary>The width of the outer strip the map edge repeats, metres.</summary>
         public float BorderMetres => _fold * Spacing;
+
+        /// <summary>The world area (x, z) each pinned tile's box covers, where the solve laid it.</summary>
+        public IReadOnlyList<Rect2> Pinned { get; }
 
         /// <summary>The quads along one side of the grid.</summary>
         public int Quads => _quads;
@@ -677,6 +698,22 @@ public static class GeneratedWorld
                 h ^= h >> 12;
                 return (h & 0xFFFFFF) / (float)0xFFFFFF;
             }
+        }
+
+        private float Swell(float x, float z) => SwellDepth * Math.Clamp((Noise(x, z, SwellMetres, 3) - 0.5f) / 0.15f, -1.5f, 1.5f);
+
+        // The swell, held at each pinned tile's centre value (held) over its middle, so a base's
+        // flat pad stays level. It fades back by the box's edge midpoints.
+        private float PinnedSwell(float x, float z, float[] held)
+        {
+            float swell = Swell(x, z);
+            for (int k = 0; k < held.Length; k++)
+            {
+                var middle = Pinned[k].GetCenter();
+                float reach = 0.5f * Math.Min(Pinned[k].Size.X, Pinned[k].Size.Y);
+                swell = Mathf.Lerp(swell, held[k], Mathf.SmoothStep(reach, 0.7f * reach, new Vector2(x, z).DistanceTo(middle)));
+            }
+            return swell;
         }
     }
 }

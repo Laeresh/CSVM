@@ -45,7 +45,7 @@ public static class GeneratedMap
         }
     }
 
-    /// <summary>One placed tile's heights and quad grounds as it lies turned. ⚠ Keep it the map's only read of the tile
+    /// <summary>One placed cell's heights and quad grounds as it lies turned; a multi-cell tile's cell reads its own part of the box. ⚠ Keep it the map's only read of the tile
     /// set's format, so a change of tile shape touches this method alone.</summary>
     public static (float[] Heights, byte[] Ground) CellOf(SeamTiles tiles, TileSolver.Placement placed)
     {
@@ -57,7 +57,7 @@ public static class GeneratedMap
         {
             for (int i = 0; i < s; i++)
             {
-                heights[(j * s) + i] = tiles.HeightOf(placed.Tile, placed.Rotation, i, j);
+                heights[(j * s) + i] = tiles.HeightOf(placed.Tile, placed.Rotation, (placed.Dx * (s - 1)) + i, (placed.Dz * (s - 1)) + j);
             }
         }
 
@@ -65,7 +65,7 @@ public static class GeneratedMap
         {
             for (int a = 0; a < q; a++)
             {
-                ground[(b * q) + a] = tiles.GroundOf(placed.Tile, placed.Rotation, a, b);
+                ground[(b * q) + a] = tiles.GroundOf(placed.Tile, placed.Rotation, (placed.Dx * q) + a, (placed.Dz * q) + b);
             }
         }
 
