@@ -60,6 +60,10 @@ internal sealed class BuildState
 
     public IReadOnlyList<PickupSpec>? Pickups;
 
+    /// <summary>The chapter mission whose weather the sky flies, a career sortie's rolled weather.
+    /// Null flies the session mission's own.</summary>
+    public string? WeatherMission;
+
     /// <summary>The root reader scope, out of the game data.</summary>
     public ZrdrSet Zrdr => Data.Zrdr;
 

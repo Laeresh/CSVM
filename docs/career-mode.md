@@ -539,11 +539,13 @@ Action from an `InstantActionDef`. The generator works in five steps.
    until the budget is spent, picking from the employer's enemy's roster (a militia flies its own
    airframes and paint, see `MilitiaPaint`). Reinforcement waves come from the enemy generators
    with a delay and a trigger (an alarm raised, a time passed, the convoy's halfway point).
-4. **Roll the modifiers.** Weather (fog, rain, storm, through the existing weather system), time
-   of day, a hidden ambush, a third party arriving (a rival gang going for the same prize), a
+4. **Roll the modifiers.** Weather, a hidden ambush, a third party arriving (a rival gang going for the same prize), a
    double-cross (the employer's own planes turn on the gang at the end). Each modifier changes the
    fee and the threat rating shown on the board, unless it is hidden; the radio room's level
-   decides how many hidden modifiers the board reveals.
+   decides how many hidden modifiers the board reveals. The weather is one of the `weather.json`
+   files the world's own missions ship (`CSVM/data/career_weather.json`), and the sortie flies that
+   mission's fog, cloud band, wind and precipitation over the world's `IA1`. Time of day is not
+   rolled: a world keeps its own day or night (C1B and C5 are night).
 5. **Write the objectives.** The template's objectives become entries the existing objective and
    HUD message systems already show: primary (must be done for payment), secondary (paid extra),
    and the hidden bonus objectives.

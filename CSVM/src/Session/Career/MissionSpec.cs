@@ -124,4 +124,8 @@ public sealed record MissionSpec
     /// <summary>The contract's rolled ace on a bounty or a duel, null on every other job. Its
     /// <see cref="RolledAce.Value"/> is in <see cref="Spent"/>.</summary>
     public RolledAce? Ace { get; init; }
+
+    /// <summary>The mission folder of the same world whose <c>weather.json</c> the sortie flies, the
+    /// contract's rolled <see cref="ContractModifiers.Weather"/>; null flies the world's own <c>IA1</c> weather.</summary>
+    public string? WeatherMission { get; init; }
 }
