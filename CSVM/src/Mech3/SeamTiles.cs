@@ -120,6 +120,9 @@ public sealed class SeamTiles
                 Depth = depth,
                 Sides = sides,
                 Objects = objects,
+                Paths = t.TryGetProperty("paths", out var pp)
+                    ? pp.EnumerateArray().Select(l => l.EnumerateArray().Select(q => (X: q[0].GetSingle(), Z: q[1].GetSingle())).ToArray()).ToArray()
+                    : Array.Empty<(float X, float Z)[]>(),
             });
         }
         return new SeamTiles(root.GetProperty("cell_metres").GetSingle(), samples, quads, tiles);
@@ -208,15 +211,17 @@ public sealed class SeamTiles
         var t = Tiles[tile];
         foreach (var o in t.Objects)
         {
-            // A quarter turn carries (x, z) to (depth - z, x) in a box depth metres deep, then the box's sides swap.
-            float x = o.X, z = o.Z, w = t.Width * CellMetres, d = t.Depth * CellMetres;
-            for (int k = 0; k < Mod4(rotation); k++)
-            {
-                (x, z) = (d - z, x);
-                (w, d) = (d, w);
-            }
+            var (x, z) = TurnPoint(t, CellMetres, rotation, o.X, o.Z);
             yield return o with { X = x, Z = z, Heading = (((o.Heading + (90f * Mod4(rotation))) % 360f) + 360f) % 360f };
         }
+    }
+
+    /// <summary>The path pieces of <paramref name="tile"/> turned <paramref name="rotation"/> quarter turns.
+    /// Each is a polyline from a port on an outer edge to its piece's hub, in metres from the turned box's low corner.</summary>
+    public IEnumerable<(float X, float Z)[]> PathsOf(int tile, int rotation)
+    {
+        var t = Tiles[tile];
+        return t.Paths.Select(line => line.Select(p => TurnPoint(t, CellMetres, rotation, p.X, p.Z)).ToArray());
     }
 
     private static TileObject ReadObject(JsonElement o) => new(
@@ -226,6 +231,18 @@ public sealed class SeamTiles
         o.GetProperty("z").GetSingle(),
         o.TryGetProperty("heading", out var h) ? h.GetSingle() : 0f,
         o.TryGetProperty("radius", out var r) ? r.GetSingle() : TileObject.DefaultRadius);
+
+    // A quarter turn carries (x, z) to (depth - z, x) in a box depth metres deep, then the box's sides swap.
+    private static (float X, float Z) TurnPoint(Tile t, float cell, int rotation, float x, float z)
+    {
+        float w = t.Width * cell, d = t.Depth * cell;
+        for (int k = 0; k < Mod4(rotation); k++)
+        {
+            (x, z) = (d - z, x);
+            (w, d) = (d, w);
+        }
+        return (x, z);
+    }
 
     private static int Mod4(int k) => ((k % 4) + 4) % 4;
 
@@ -259,6 +276,9 @@ public sealed class SeamTiles
 
         /// <summary>What stands on the tile, unturned; none on most tiles.</summary>
         public IReadOnlyList<TileObject> Objects { get; init; } = Array.Empty<TileObject>();
+
+        /// <summary>The AI path pieces, unturned: polylines (x, z) from a port to a hub; none on an all-mesa tile.</summary>
+        public IReadOnlyList<(float X, float Z)[]> Paths { get; init; } = Array.Empty<(float X, float Z)[]>();
 
         // Each box cell's four sides, (z * Width + x) * 4 + side: an outer seam, else null.
         internal string?[] Sides { get; init; } = Array.Empty<string?>();

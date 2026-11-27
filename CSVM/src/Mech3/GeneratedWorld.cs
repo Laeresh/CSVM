@@ -844,15 +844,18 @@ public static class GeneratedWorld
 
             // Each placed tile's objects once, from its turned box's low corner (a cell of a multi-cell tile counts its own part).
             var objects = new List<PlacedObject>();
+            var paths = new List<Vector2[]>();
             var boxes = new HashSet<(int Col, int Row)>();
             for (int cell = 0; cell < placed.Length; cell++)
             {
                 var (tile, rot, dx, dz) = placed[cell];
                 int col = (cell % ChunksPerSide) - dx, row = (cell / ChunksPerSide) - dz;
-                if (tiles.Tiles[tile].Objects.Count == 0 || !boxes.Add((col, row)))
+                if (!boxes.Add((col, row)))
                 {
                     continue;
                 }
+                var low = new Vector2(Centre.X - HalfExtent + (col * tiles.CellMetres), Centre.Y - HalfExtent + (row * tiles.CellMetres));
+                paths.AddRange(tiles.PathsOf(tile, rot).Select(line => line.Select(p => low + new Vector2(p.X, p.Z)).ToArray()));
                 foreach (var o in tiles.ObjectsOf(tile, rot))
                 {
                     float x = Centre.X - HalfExtent + (col * tiles.CellMetres) + o.X, z = Centre.Y - HalfExtent + (row * tiles.CellMetres) + o.Z;
@@ -860,7 +863,11 @@ public static class GeneratedWorld
                 }
             }
             Objects = objects;
+            Paths = paths;
         }
+
+        /// <summary>The placed tiles' AI path pieces as world (x, z) polylines, port to hub. Meeting tiles' ports coincide.</summary>
+        public IReadOnlyList<Vector2[]> Paths { get; }
 
         /// <summary>The objects the placed tiles stand on the ground, at their world positions and headings.</summary>
         public IReadOnlyList<PlacedObject> Objects { get; }

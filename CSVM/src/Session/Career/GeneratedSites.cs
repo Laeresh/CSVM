@@ -9,25 +9,31 @@ namespace CSVM.Session.Career;
 
 /// <summary>
 /// A <see cref="SiteCatalogue"/> filled from a generated world's solved ground, the generated
-/// counterpart of <see cref="CareerDirector.HarvestSites"/>. Its patrol routes are flight lanes, a
-/// ring of <see cref="LanePoints"/> points over each <see cref="LaneBlockMetres"/> block of the
-/// solved middle. Every lane flies one height over the world's highest ground. Its ground candidates are the
-/// lane points that stand on flat, non-rock ground by the placer's own <see cref="GroundPlacer.Fits"/>.
+/// counterpart of <see cref="CareerDirector.HarvestSites"/>. Its patrol routes are flight lanes joined from the
+/// tiles' path pieces (<see cref="Join"/>), one per <see cref="RouteCells"/> window of the solved middle.
+/// Each point flies <see cref="Clear"/> of its own ground. Its ground candidates are the lane points that stand on flat, non-rock
+/// ground by the placer's own <see cref="GroundPlacer.Fits"/>.
 /// It has no mission starts and no zeppelins, so no sortie is near a mooring.
 /// </summary>
 public static class GeneratedSites
 {
-    /// <summary>The side of the square block one lane circles, metres: two tile cells.</summary>
-    public const float LaneBlockMetres = 2048f;
+    /// <summary>The side of the square window of tile cells one patrol route takes its lanes from.</summary>
+    public const int RouteCells = 3;
 
-    /// <summary>A lane ring's radius about its block's middle, metres.</summary>
-    public const float LaneRadius = 800f;
+    /// <summary>The cells between neighbouring route windows, so neighbouring routes share a cell row.</summary>
+    public const int RouteStepCells = 2;
 
-    /// <summary>The points on one lane ring.</summary>
-    public const int LanePoints = 8;
+    /// <summary>The shortest lane network one route may fly, metres.</summary>
+    public const float MinRouteMetres = 3000f;
 
-    /// <summary>Metres the lanes fly over the world's highest ground, so no start meets a mesa.</summary>
+    /// <summary>Metres a lane flies over the highest ground within <see cref="LaneLook"/> of each of its points.</summary>
     public const float LaneClearance = 150f;
+
+    /// <summary>How far round a lane point the ground counts toward its height, metres: over half the longest leg the tool writes.</summary>
+    public const float LaneLook = 160f;
+
+    /// <summary>The steepest climb between lane points, rise per metre. A point is raised so the climb to the next starts early.</summary>
+    public const float LaneGrade = 0.25f;
 
     /// <summary>The tile a strike pins: the flat base <c>desert_tiles.py</c> writes.</summary>
     public const string BaseTile = "base-flat";
@@ -66,67 +72,179 @@ public static class GeneratedSites
         return new[] { new TileSolver.Pin(tile, rotation, dice.Range(1, border, n - border - width), dice.Range(2, low, n - border - depth)) };
     }
 
-    /// <summary>The catalogue over <paramref name="grid"/>: lanes over its solved middle, inside the
-    /// border strip the map edge repeats. A grid with a pinned base offers ground only on the base.</summary>
+    /// <summary>The catalogue over <paramref name="grid"/>: lanes joined from its tiles' path pieces over its solved middle,
+    /// inside the border strip the map edge repeats. A grid with a pinned base offers ground only on the base.</summary>
     public static SiteCatalogue From(GeneratedWorld.Grid grid, CareerTunes? tunes = null)
     {
         ArgumentNullException.ThrowIfNull(grid);
         float inner = grid.HalfExtent - grid.BorderMetres;
         var area = new Rect2(GeneratedWorld.Centre.X - inner, GeneratedWorld.Centre.Y - inner, 2f * inner, 2f * inner);
-        return Build(new GridProbe(grid), grid.RockAt, area, grid.Highest + LaneClearance, tunes, grid.Pinned);
+        return Build(grid.Paths, new GridProbe(grid), grid.RockAt, area, tunes, grid.Pinned);
     }
 
-    /// <summary>The lanes over <paramref name="area"/> (x, z) at <paramref name="altitude"/>, and the
-    /// lane points <paramref name="ground"/> finds flat enough for the largest strike target and
-    /// <paramref name="rock"/> calls no rock. With <paramref name="bases"/>, the ground candidates
-    /// are instead points within <see cref="BaseRadius"/> of a base's middle.</summary>
-    public static SiteCatalogue Build(IGroundProbe ground, Func<float, float, bool> rock, Rect2 area, float altitude, CareerTunes? tunes = null,
+    /// <summary>The routes over <paramref name="area"/> (x, z) joined from <paramref name="paths"/>, and the route points
+    /// <paramref name="ground"/> finds flat enough for the largest strike target and <paramref name="rock"/> calls no rock.
+    /// With <paramref name="bases"/>, the ground candidates are instead points within <see cref="BaseRadius"/> of a base's middle.</summary>
+    public static SiteCatalogue Build(IReadOnlyList<Vector2[]> paths, IGroundProbe ground, Func<float, float, bool> rock, Rect2 area, CareerTunes? tunes = null,
         IReadOnlyList<Rect2>? bases = null)
     {
+        ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(ground);
         ArgumentNullException.ThrowIfNull(rock);
         tunes ??= CareerTunes.Default;
+        var (points, links) = Join(paths);
         var nets = new List<AiNet>();
-        int across = (int)(area.Size.X / LaneBlockMetres), down = (int)(area.Size.Y / LaneBlockMetres);
-        var edges = Enumerable.Range(0, LanePoints).Select(i => (i, (i + 1) % LanePoints)).ToList();
-        for (int bz = 0; bz < down; bz++)
+        float window = RouteCells * GeneratedWorld.ChunkMetres, step = RouteStepCells * GeneratedWorld.ChunkMetres;
+        for (int bz = 0; (bz * step) + window <= area.Size.Y + 1f; bz++)
         {
-            for (int bx = 0; bx < across; bx++)
+            for (int bx = 0; (bx * step) + window <= area.Size.X + 1f; bx++)
             {
-                float cx = area.Position.X + ((bx + 0.5f) * LaneBlockMetres), cz = area.Position.Y + ((bz + 0.5f) * LaneBlockMetres);
-                var nodes = Enumerable.Range(0, LanePoints).Select(i =>
+                var box = new Rect2(area.Position.X + (bx * step), area.Position.Y + (bz * step), window, window);
+                if (Route(points, links, box, ground) is { } route)
                 {
-                    double a = Math.Tau * i / LanePoints;
-                    return new AiNetNode(new Vector3(cx + (LaneRadius * (float)Math.Sin(a)), altitude, cz + (LaneRadius * (float)Math.Cos(a))), Array.Empty<float>());
-                }).ToList();
-                nets.Add(new AiNet { Id = nets.Count, Name = $"gen_lane_{bx}_{bz}", Nodes = nodes, Edges = edges });
+                    nets.Add(new AiNet { Id = nets.Count, Name = $"gen_lane_{bx}_{bz}", Nodes = route.Nodes, Edges = route.Edges });
+                }
             }
         }
 
         // A base's candidates ride a net of their own, one point per catalogue spacing cell, so none collapses.
+        int lanes = nets.Count;
         bases ??= Array.Empty<Rect2>();
         const float spacing = SiteCatalogue.CandidateSpacing;
         foreach (var site in bases)
         {
             var middle = site.GetCenter();
-            var points = new List<AiNetNode>();
+            var at = new List<AiNetNode>();
             for (float z = (MathF.Floor((middle.Y - BaseRadius) / spacing) + 0.5f) * spacing; z <= middle.Y + BaseRadius; z += spacing)
             {
                 for (float x = (MathF.Floor((middle.X - BaseRadius) / spacing) + 0.5f) * spacing; x <= middle.X + BaseRadius; x += spacing)
                 {
                     if (new Vector2(x, z).DistanceTo(middle) <= BaseRadius)
                     {
-                        points.Add(new AiNetNode(new Vector3(x, altitude, z), Array.Empty<float>()));
+                        at.Add(new AiNetNode(new Vector3(x, Clear(ground, x, z), z), Array.Empty<float>()));
                     }
                 }
             }
-            nets.Add(new AiNet { Id = nets.Count, Name = $"gen_base_{nets.Count - (across * down)}", Nodes = points, Edges = new List<(int, int)>() });
+            nets.Add(new AiNet { Id = nets.Count, Name = $"gen_base_{nets.Count - lanes}", Nodes = at, Edges = new List<(int, int)>() });
         }
 
         float footprint = MissionGenerator.TargetPrefabs.Max(p => GroundPlacer.Footprint(p, tunes));
         bool OnBase(GroundCandidate c) => bases.Count == 0 || bases.Any(b => new Vector2(c.X, c.Z).DistanceTo(b.GetCenter()) <= BaseRadius);
         return SiteCatalogue.Build(nets, Array.Empty<SpawnPoint>(), Array.Empty<ZeppelinSite>())
             .WithGround(c => OnBase(c) && !rock(c.X, c.Z) && GroundPlacer.Fits(c.X, c.Z, footprint, ground, tunes) != null);
+    }
+
+    /// <summary>The path pieces joined into one network, with a point per distinct position to half a metre.
+    /// So two tiles' pieces meet at their shared port, and spokes sharing a tail share its points.</summary>
+    public static (List<Vector2> Points, List<HashSet<int>> Links) Join(IEnumerable<Vector2[]> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        var points = new List<Vector2>();
+        var links = new List<HashSet<int>>();
+        var ids = new Dictionary<(int, int), int>();
+        foreach (var line in paths)
+        {
+            int last = -1;
+            foreach (var p in line)
+            {
+                var key = ((int)MathF.Round(p.X * 2f), (int)MathF.Round(p.Y * 2f));
+                if (!ids.TryGetValue(key, out int id))
+                {
+                    ids[key] = id = points.Count;
+                    points.Add(p);
+                    links.Add(new HashSet<int>());
+                }
+                if (last >= 0 && last != id)
+                {
+                    links[last].Add(id);
+                    links[id].Add(last);
+                }
+                last = id;
+            }
+        }
+        return (points, links);
+    }
+
+    /// <summary>The height a lane flies at over (x, z): <see cref="LaneClearance"/> over the highest ground, or sea level.
+    /// The ground is read at the chunk mesh's 64 m vertices within <see cref="LaneLook"/> and one more, which bound any leg's ground.</summary>
+    public static float Clear(IGroundProbe ground, float x, float z)
+    {
+        ArgumentNullException.ThrowIfNull(ground);
+        const float vertex = GeneratedWorld.MeshMetres;
+        float top = 0f;
+        for (float vz = MathF.Floor((z - LaneLook) / vertex) * vertex; vz <= z + LaneLook + vertex; vz += vertex)
+        {
+            for (float vx = MathF.Floor((x - LaneLook) / vertex) * vertex; vx <= x + LaneLook + vertex; vx += vertex)
+            {
+                top = MathF.Max(top, ground.Sample(vx, vz)?.Height ?? 0f);
+            }
+        }
+        return top + LaneClearance;
+    }
+
+    // One route over a window: the longest connected part of the lanes inside it, its dead ends pruned when the loops
+    // left are long enough. Junctions nearest the middle come first, so the first wave starts on them, apart.
+    private static (List<AiNetNode> Nodes, List<(int A, int B)> Edges)? Route(List<Vector2> points, List<HashSet<int>> links, Rect2 box, IGroundProbe ground)
+    {
+        bool Inside(int i) => points[i].X > box.Position.X && points[i].X < box.End.X && points[i].Y > box.Position.Y && points[i].Y < box.End.Y;
+        float Length(HashSet<int> set) => set.Sum(i => links[i].Where(n => n > i && set.Contains(n)).Sum(n => points[i].DistanceTo(points[n])));
+        var seen = new HashSet<int>();
+        HashSet<int>? best = null;
+        float bestLength = 0f;
+        for (int start = 0; start < points.Count; start++)
+        {
+            if (!Inside(start) || !seen.Add(start))
+            {
+                continue;
+            }
+            var part = new HashSet<int> { start };
+            var todo = new Stack<int>(part);
+            while (todo.Count > 0)
+            {
+                foreach (int n in links[todo.Pop()].Where(n => Inside(n) && seen.Add(n)))
+                {
+                    part.Add(n);
+                    todo.Push(n);
+                }
+            }
+            float length = Length(part);
+            if (length > bestLength)
+            {
+                (best, bestLength) = (part, length);
+            }
+        }
+        if (best == null || bestLength < MinRouteMetres)
+        {
+            return null;
+        }
+
+        var core = new HashSet<int>(best);
+        while (core.FirstOrDefault(i => links[i].Count(core.Contains) < 2, -1) is int end and >= 0)
+        {
+            core.Remove(end);
+        }
+        var keep = Length(core) >= MinRouteMetres ? core : best;
+        var middle = box.GetCenter();
+        var order = keep.OrderBy(i => links[i].Count(keep.Contains) == 2 ? 1 : 0).ThenBy(i => points[i].DistanceSquaredTo(middle)).ToList();
+        var index = order.Select((p, k) => (p, k)).ToDictionary(e => e.p, e => e.k);
+        var edges = order.SelectMany(i => links[i].Where(n => keep.Contains(n) && index[n] > index[i]).Select(n => (index[i], index[n]))).ToList();
+
+        // Each point clears its own ground, then is raised so no climb to a neighbour is steeper than LaneGrade.
+        var height = order.Select(i => Clear(ground, points[i].X, points[i].Y)).ToArray();
+        for (bool raised = true; raised;)
+        {
+            raised = false;
+            foreach (var (a, b) in edges)
+            {
+                float run = points[order[a]].DistanceTo(points[order[b]]) * LaneGrade;
+                if (height[a] < height[b] - run - 0.01f || height[b] < height[a] - run - 0.01f)
+                {
+                    (height[a], height[b]) = (MathF.Max(height[a], height[b] - run), MathF.Max(height[b], height[a] - run));
+                    raised = true;
+                }
+            }
+        }
+        return (order.Select((i, k) => new AiNetNode(new Vector3(points[i].X, height[k], points[i].Y), Array.Empty<float>())).ToList(), edges);
     }
 
     // The solved grid as the placer reads ground: its sea quads are water, and a footprint meeting the

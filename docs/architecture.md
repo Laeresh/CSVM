@@ -987,7 +987,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/RecruitPool.cs`, one port's weekly recruit pool: seeded pilots and ground crew at their asking wage, hired for nothing.
 - `src/Session/Career/ContractBoard.cs`, one port's contract board: daily refill of seeded patrol and strike offers on the port's world within its region's threat floor.
 - `src/Session/Career/SiteCatalogue.cs`, the places on one chapter a generated sortie can use: fixed patrol nets, ground candidates, mission starts, zeppelin starts.
-- `src/Session/Career/GeneratedSites.cs`, a site catalogue filled from a generated world's solved ground: lane rings over its middle, the lane points on flat ground as candidates.
+- `src/Session/Career/GeneratedSites.cs`, a site catalogue filled from a generated world's solved ground: lanes joined from the tiles' path pieces over its middle, the lane points on flat ground as candidates.
 - `src/Session/Career/MissionSpec.cs`, a generated sortie as plain data: the flight's start, wingman seats, enemies by wave, ground targets, objectives, the reserve trigger.
 - `src/Session/Career/MissionGenerator.cs`, a contract and a site catalogue into a `MissionSpec`: patrol and strike templates, enemies bought against a threat budget.
 - `src/Session/Career/GroundPlacer.cs`, stands a spec's ground targets on the built world through `IGroundProbe`: land, slope, clearance and spacing, searched outward or dropped.

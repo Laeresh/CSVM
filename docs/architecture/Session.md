@@ -811,9 +811,9 @@ Each `ZeppelinSite` names its record (hull node, mission folder, authored team),
 
 ## src/Session/Career/GeneratedSites.cs
 A `SiteCatalogue` filled from a generated world's ground, the counterpart of `CareerDirector.HarvestSites`, built through
-`SiteCatalogue.Build` and `WithGround` so the catalogue's shape stays the chapter one's. Its routes are flight lanes until
-tiles carry path pieces: a ring of `LanePoints` points of `LaneRadius` over each `LaneBlockMetres` block of the solved
-middle (inside the border strip the map edge repeats), all `LaneClearance` over the world's highest ground. Its ground
+`SiteCatalogue.Build` and `WithGround` so the catalogue's shape stays the chapter one's. Its routes are lanes joined (`Join`, by position) from the
+tiles' path pieces: per `RouteCells` window (stepping `RouteStepCells`) the longest connected part, dead ends pruned when loops of `MinRouteMetres`
+remain, junctions first so the first wave starts apart; each point `Clear`: `LaneClearance` over the highest mesh vertex within `LaneLook`, climbs capped at `LaneGrade`. Its ground
 candidates are the lane points, or with a pinned base only points within `BaseRadius` of its middle, on non-rock ground
 `GroundPlacer.Fits` passes for the largest target (the sea is water, tile objects occupy their radius), off `GeneratedWorld.Solve`'s
 grid. No starts or zeppelins, so no sortie is near a mooring. `Desert(seed, contract, coast)` solves with the `PinsFor` the world

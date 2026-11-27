@@ -1107,7 +1107,7 @@ A biome's pre-built tiles as the offline tool writes them (`data/generated_tiles
 tenths (`LH3`, `LLw7`, `LS6`), each name pinned to one profile; `Reverse` is the neighbour's reading (d as 10 - d). A
 multi-cell tile lists its footprint `cells` ((x, z) from its box's low corner), covers the whole box with heights and
 ground, and names a seam per outer unit edge, cell by cell. `EdgeOf` (null on an inner side), `HeightOf`, `GroundOf`,
-`CellsOf` and `ObjectsOf` (a tile's optional `objects`: a chapter node by name, a point in the box, a heading and the radius strike targets keep clear of; names only, never the game's geometry) answer for a tile turned in quarter turns as one box. `TileSolverTests` pins that matching seams share
+`CellsOf`, `PathsOf` (optional `paths`: polylines from a port, at the middle of an edge's low span, to a hub) and `ObjectsOf` (a tile's optional `objects`: a chapter node by name, a point in the box, a heading and the radius strike targets keep clear of; names only, never the game's geometry) answer for a tile turned in quarter turns as one box. `TileSolverTests` pins that matching seams share
 heights, footprints turn right, and every corner-consistent set of four seams has a one-cell tile.
 
 ## src/Mech3/TileSolver.cs

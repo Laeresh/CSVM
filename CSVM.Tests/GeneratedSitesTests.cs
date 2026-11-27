@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using CSVM.Mech3;
 using CSVM.Session.Career;
@@ -12,17 +13,23 @@ namespace CSVM.Tests;
 [Trait("Tier", "Quick")]
 public class GeneratedSitesTests
 {
-    private const float Altitude = 500f;
 
-    // An 8 km square, flat at 100 m west of x = 0 and a 30 degree ramp east of it. Rock lies north of z = 2000.
+// An 8 km square, flat at 100 m west of x = 0 and a 30 degree ramp east of it. Rock lies north of z = 2000.
     private static readonly Rect2 Area = new(-4096f, -4096f, 8192f, 8192f);
 
-    /// <summary>Candidates stand only on flat ground that is not rock, inside the area. Every lane
-    /// is a closed ring at the lanes' height inside the area.</summary>
+    // Lanes on every 1 km line across the area, a point each 128 m, as tiles' pieces join on an open basin.
+    private static readonly Vector2[][] Lanes = Enumerable.Range(0, 9).SelectMany(k => new[]
+    {
+        Enumerable.Range(0, 65).Select(i => new Vector2(-4096f + (i * 128f), -4096f + (k * 1024f))).ToArray(),
+        Enumerable.Range(0, 65).Select(i => new Vector2(-4096f + (k * 1024f), -4096f + (i * 128f))).ToArray(),
+    }).ToArray();
+
+    /// <summary>Candidates stand only on flat ground that is not rock, inside the area. Every route is a
+    /// joined network of loops inside its window, each point clear of the ground under it.</summary>
     [Fact]
     public void CandidatesStandOnFlatGroundAndLanesStayInside()
     {
-        var catalogue = GeneratedSites.Build(new Ground(), Rock, Area, Altitude);
+        var catalogue = GeneratedSites.Build(Lanes, new Ground(), Rock, Area);
 
         Assert.NotEmpty(catalogue.GroundCandidates);
         Assert.All(catalogue.GroundCandidates, c =>
@@ -30,13 +37,17 @@ public class GeneratedSitesTests
             Assert.True(c.X < 0f && !Rock(c.X, c.Z), $"candidate on a slope or rock at ({c.X:0},{c.Z:0})");
             Assert.True(Area.HasPoint(new Vector2(c.X, c.Z)));
         });
-        Assert.Equal(16, catalogue.Routes.Count);
+        Assert.Equal(9, catalogue.Routes.Count);
         Assert.All(catalogue.Routes, r =>
         {
-            Assert.Equal(GeneratedSites.LanePoints, r.Points.Count);
-            Assert.Equal(GeneratedSites.LanePoints, r.Edges.Count);
-            Assert.All(r.Points, p => Assert.True(Area.HasPoint(new Vector2(p.X, p.Z)) && p.Y == Altitude));
+            AssertFlyable(r, (x, z) => new Ground().Sample(x, z)!.Value.Height);
+            Assert.All(r.Points, p => Assert.True(Area.HasPoint(new Vector2(p.X, p.Z))));
+            // Loops only: every point has two lanes on, so the walk never turns back.
+            Assert.All(Enumerable.Range(0, r.Points.Count), i => Assert.True(r.Edges.Count(e => e.A == i || e.B == i) >= 2));
         });
+        // Over the flat west the lanes fly the clearance over 100 m; up the ramp they climb with it.
+        Assert.Contains(catalogue.Routes.SelectMany(r => r.Points), p => p.X < -400f && MathF.Abs(p.Y - 100f - GeneratedSites.LaneClearance) < 0.01f);
+        Assert.Contains(catalogue.Routes.SelectMany(r => r.Points), p => p.X > 2000f && p.Y > 1200f);
         Assert.Empty(catalogue.Spawns);
         Assert.Null(catalogue.Mooring);
     }
@@ -46,7 +57,7 @@ public class GeneratedSitesTests
     [Fact]
     public void BothJobsGenerateOverTheSites()
     {
-        var catalogue = GeneratedSites.Build(new Ground(), Rock, Area, Altitude);
+        var catalogue = GeneratedSites.Build(Lanes, new Ground(), Rock, Area);
         for (ulong seed = 1; seed <= 5; seed++)
         {
             var patrol = CareerDirector.Generate(GeneratedWorld.Chapter, new Contract(0, JobType.Patrol, EmployerKind.Broker, 3, 0, 0, 0, seed), catalogue, 1);
@@ -72,16 +83,83 @@ public class GeneratedSitesTests
         float inner = grid.HalfExtent - grid.BorderMetres;
         bool Inside(float x, float z) => MathF.Abs(x - GeneratedWorld.Centre.X) <= inner && MathF.Abs(z - GeneratedWorld.Centre.Y) <= inner;
 
-        Assert.Equal(36, catalogue.Routes.Count);
+        Assert.True(catalogue.Routes.Count >= 15, $"only {catalogue.Routes.Count} routes");
         Assert.True(catalogue.GroundCandidates.Count > 36, $"only {catalogue.GroundCandidates.Count} flat candidates");
         Assert.All(catalogue.GroundCandidates, c => Assert.True(Inside(c.X, c.Z) && !grid.RockAt(c.X, c.Z)));
-        Assert.All(catalogue.Routes.SelectMany(r => r.Points), p => Assert.True(Inside(p.X, p.Z) && p.Y > grid.Highest));
+        Assert.All(catalogue.Routes.SelectMany(r => r.Points), p => Assert.True(Inside(p.X, p.Z)));
+        Assert.All(catalogue.Routes, r => AssertFlyable(r, grid.HeightAt));
+        // Lanes fly the basins, so most points sit well under the clearance over the world's highest ground.
+        var points = catalogue.Routes.SelectMany(r => r.Points).ToList();
+        Assert.True(points.Count(p => p.Y < grid.Highest) > points.Count / 2, $"{points.Count(p => p.Y < grid.Highest)} of {points.Count} under {grid.Highest:0}");
         Assert.Empty(grid.Pinned);
 
         var gz = World(out var world);
         GeneratedWorld.Apply(gz, 1, TileSolverTests.Desert);
         var chunk = gz.Meshes[gz.Nodes[world.PartitionCellNodes![100][0]].MeshIndex];
         Assert.All(chunk.Vertices, v => Assert.Equal(v.Y, grid.HeightAt(v.X, v.Z), 2));
+    }
+
+    /// <summary>A port sits where its seam name puts it, so two tiles meeting on an edge agree. On the solved desert
+    /// every port inside the grid joins the pieces of both tiles it lies between.</summary>
+    [Fact]
+    public void PathPortsAgreeAcrossSeamsAndJoin()
+    {
+        var tiles = TileSolverTests.Desert;
+        float cell = tiles.CellMetres;
+        var ports = new Dictionary<string, HashSet<float>>();
+        foreach (var t in tiles.Tiles)
+        {
+            int k = 0;
+            foreach (var (cx, cz) in t.Cells)
+            {
+                for (int side = 0; side < 4; side++)
+                {
+                    var (dx, dz) = SeamTiles.Step(side);
+                    if (t.Cells.Contains((cx + dx, cz + dz)))
+                    {
+                        continue;
+                    }
+                    string seam = t.Edges[k++];
+                    // Edge side's walk position of a point on it, else NaN.
+                    float Along(float x, float z) => side switch
+                    {
+                        0 when MathF.Abs(x - ((cx + 1) * cell)) < 0.01f => (z / cell) - cz,
+                        1 when MathF.Abs(z - ((cz + 1) * cell)) < 0.01f => cx + 1 - (x / cell),
+                        2 when MathF.Abs(x - (cx * cell)) < 0.01f => cz + 1 - (z / cell),
+                        3 when MathF.Abs(z - (cz * cell)) < 0.01f => (x / cell) - cx,
+                        _ => float.NaN,
+                    };
+                    var here = t.Paths.Select(l => Along(l[0].X, l[0].Z)).Where(s => s >= 0f && s <= 1f).Select(s => MathF.Round(s, 3));
+                    if (!ports.TryGetValue(seam, out var set))
+                    {
+                        ports[seam] = set = new HashSet<float>();
+                    }
+                    set.UnionWith(here.DefaultIfEmpty(-1f));
+                }
+            }
+        }
+
+        Assert.All(ports, p =>
+        {
+            Assert.True(p.Value.Count == 1, $"{p.Key} has ports at {string.Join(", ", p.Value)}");
+            float s = p.Value.Single(), back = ports[SeamTiles.Reverse(p.Key)].Single();
+            Assert.True(s < 0f ? back < 0f : MathF.Abs(s + back - 1f) < 0.002f, $"{p.Key} at {s}, {SeamTiles.Reverse(p.Key)} at {back}");
+            Assert.Equal(p.Key.StartsWith("HH", StringComparison.Ordinal), s < 0f);
+        });
+
+        foreach (bool coast in new[] { false, true })
+        {
+            var grid = GeneratedWorld.Solve(tiles, 3, null, coast)!;
+            var (at, links) = GeneratedSites.Join(grid.Paths);
+            float low = GeneratedWorld.Centre.X - grid.HalfExtent, high = GeneratedWorld.Centre.X + grid.HalfExtent;
+            bool OnInnerEdge(Vector2 p) => p.X > low + 1f && p.X < high - 1f && p.Y > low + 1f && p.Y < high - 1f
+                && (MathF.Abs(MathF.IEEERemainder(p.X - low, cell)) < 0.01f || MathF.Abs(MathF.IEEERemainder(p.Y - low, cell)) < 0.01f);
+            // Each tile's piece starts at its port, so a port inside the grid starts a piece from each side, joined on one point.
+            var ends = grid.Paths.Select(l => l[0]).Where(OnInnerEdge).ToList();
+            Assert.True(ends.Count > 100, $"only {ends.Count} ports");
+            Assert.All(ends, p => Assert.True(ends.Count(q => q.DistanceTo(p) < 0.5f) == 2, $"port at {p} starts {ends.Count(q => q.DistanceTo(p) < 0.5f)} pieces"));
+            Assert.All(ends, p => Assert.Equal(1, at.Count(q => q.DistanceTo(p) < 0.5f)));
+        }
     }
 
     /// <summary>On a coastal desert no ground candidate stands on the sea, and a strike's base stands landward of
@@ -196,6 +274,28 @@ public class GeneratedSitesTests
         };
         gz.Nodes.Add(world);
         return gz;
+    }
+
+    // A route is one connected network, no leg longer than twice the ground it reads, every leg clear of the ground under it.
+    private static void AssertFlyable(RouteSite r, Func<float, float, float> ground)
+    {
+        Assert.True(r.Length >= GeneratedSites.MinRouteMetres, $"{r.Net} is {r.Length:0} m");
+        var reached = new HashSet<int> { 0 };
+        for (int grown = 1; grown > 0;)
+        {
+            grown = r.Edges.Count(e => reached.Contains(e.A) != reached.Contains(e.B) && reached.Add(reached.Contains(e.A) ? e.B : e.A));
+        }
+        Assert.Equal(r.Points.Count, reached.Count);
+        foreach (var (a, b) in r.Edges)
+        {
+            var (p, q) = (r.Points[a], r.Points[b]);
+            Assert.True(new Vector2(p.X - q.X, p.Z - q.Z).Length() <= 2f * GeneratedSites.LaneLook, $"{r.Net} leg {p} to {q}");
+            for (float f = 0f; f <= 1f; f += 0.05f)
+            {
+                var at = p.Lerp(q, f);
+                Assert.True(at.Y >= MathF.Max(0f, ground(at.X, at.Z)) + GeneratedSites.LaneClearance - 0.01f, $"{r.Net} at {at} over {ground(at.X, at.Z):0}");
+            }
+        }
     }
 
     private static bool Rock(float x, float z) => x < 0f && z > 2000f;

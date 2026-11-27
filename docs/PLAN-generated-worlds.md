@@ -97,7 +97,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 3. ☑ Multi-cell tiles of any shape, and pinned tiles
 4. ☑ Coasts and the shared sea
 5. ☑ Objects in tiles
-6. ☐ AI path pieces joined across seams
+6. ◐ AI path pieces joined across seams
 13. ☑ Break the grid cues the top-down map shows in the desert tiles
 
 ### Wave C, look
@@ -560,7 +560,69 @@ without reading game data in tests>
 **⚠ Traps.** Nothing from the game's files goes into the repo: a tile stores names, never geometry
 taken from the game.
 
-## B6 ☐ AI path pieces joined across seams
+## B6 ◐ AI path pieces joined across seams
+
+**Landed.** Tiles carry flight-lane pieces, the solved grid joins them, and a generated patrol flies
+the joined lanes instead of A2's rings. Ground roads are not built (below).
+
+- **The port rule.** A path crosses an edge at the middle of its low span, a function of the seam
+  name alone (`port_at` in `desert_tiles.py`): 0.5 when neither corner is mesa (`LL`, `LLw*`, `SS`,
+  `LS*`), d/2 for `LHd` or `SHd`, (1 + d)/2 for `HLd` or `HSd`, none for `HH`. `port_at(reverse(n))`
+  is `1 - port_at(n)`, so two tiles meeting on an edge put the port on one point. No seam name or
+  profile changed.
+- **The format.** A tile may carry `"paths"`: polylines `[[x, z], ...]` in box metres, each from
+  its port (exact, on the edge) to its piece's hub, a point every 4 height samples (128 m) along a
+  shortest-path tree from the hub, so spokes sharing a tail share its points. `add_paths` runs after
+  every other step and changes no height, ground, seam, weight or object (checked against the
+  previous file: every tile equal but for `paths`). A piece is the ports joined through ground under
+  `PATH_LOW` (basin + 50 m); the path cost rises with height over the basin and near high ground, so
+  lanes keep to arroyos and valley middles, off mesa tops and cliffs. A lone port leads in up to
+  `PATH_STUB` (400 m). 373 of 381 tiles carry 1,436 spokes; the file is 2,653,760 bytes and the tool
+  runs in about 30 s (6 s before; the Dijkstra is pure Python, no new dependency).
+- **Base and sea.** The base's eight `LL` edges join at one hub near the pad's middle, so a lane
+  crosses the outpost at lane height. Sea counts as low ground: `SS` tiles carry a cross, and lanes
+  cross the sea at `LaneClearance` over y = 0.
+- **Joining and routes.** `SeamTiles.PathsOf` turns the pieces with the box, `Grid.Paths` lays them
+  in world (x, z), and `GeneratedSites.Join` makes one network, a point per position to half a metre.
+  Per window of `RouteCells` (3) cells, stepping `RouteStepCells` (2) over the solved middle (25
+  windows), a route is the longest connected part of the lanes inside it, its dead ends pruned when
+  loops of `MinRouteMetres` (3 km) remain, else kept open (the net follower turns back at a dead
+  end). Junctions nearest the window's middle come first, so the patrol's first wave spawns on
+  junctions, in a basin about 1 km apart (by construction; not measured). `SiteCatalogue.Build`, `MissionSpec` and `CareerDirector.Generate`
+  are unchanged; the routes are `AiNet`s as before (`gen_lane_<x>_<z>`), branching graphs.
+- **Heights.** Each point flies `LaneClearance` (150 m) over the highest chunk-mesh vertex within
+  `LaneLook` (160 m) and one vertex more, or over sea level, and points are raised so no leg climbs
+  steeper than `LaneGrade` (0.25). By construction a lane over a basin (about 120 m, the swell aside) flies about 270 to 300 m, about
+  the mesa tops' height; near a cliff it rises over the mesa. Every leg is at most 320 m, so the
+  vertices read bound the ground under it.
+- **Roads** (the TODO on ground vehicles): deferred. The career spawns no ground vehicle on a route:
+  `MissionGenerator` puts only the patrol's first wave on a route, and a strike's targets and flak
+  are static prefabs. Roads wait for a job that drives vehicles.
+
+The TODO, the AI net format: an `AiNet` of nodes (position) and undirected edges, which
+`AiNetFollower` walks by edges, picking among onward edges at a junction and turning back at a dead
+end; `CareerDirector.NetOf` rebuilds it from the `RouteSite`.
+
+**Verified.** `python desert_tiles.py`: 381 tiles, every tile equal to the committed file's but for
+`paths`. `dotnet test --filter` `GeneratedSites|GeneratedWorld|TileSolver|MissionGenerator|SiteCatalogue|GeneratedMap`:
+47 passed, and the wider A2 filter (`Generated|TileSolver|Career|MissionGenerator|GroundPlacer|WorldGroundProbe|SiteCatalogue|SessionSpec|FamilyOrder`):
+642 passed. New or changed: `PathPortsAgreeAcrossSeamsAndJoin` (over every outer unit edge of every
+tile, a seam name has one port position, its reverse the complement, and `HH` none; on seed 3's
+landlocked and coastal solves every port inside the grid starts exactly two pieces, joined on one
+network point); `CandidatesStandOnFlatGroundAndLanesStayInside` (hand-made lanes over the flat and
+ramp ground: 9 routes of loops only, the clearance over 100 m in the west and climbing up the ramp);
+`TheDesertsSitesLieInsideItsMiddle` (seed 1: at least 15 routes, each connected, at least 3 km, no
+leg over 320 m, and every leg, sampled at twentieths, at least `LaneClearance` over `HeightAt`;
+most points under the world's highest ground). A probe through `RunProbe.ps1` at 1600x900,
+`--graphics=enhanced --stage=generated:desert,1 --career-seed=3`: the catalogue logs 25 routes and 493
+of 493 candidates; the threat 3 patrol flies `gen_lane_2_1` (105 nodes), its three first-wave
+fighters spawned at 300 m (the start floor, above the lane's own height) at (-6432, -8992),
+(-6560, -9120) and (-6528, -8096), so two of them stand only 180 m apart. No `ERROR` in its `.out`.
+The capture `.scratch/orch-genworld/b6/patrol3_start.png`: the start in chase view over a sand basin
+with two buttes ahead and the Warhawk's marker between them. Not run: a view of the wave on its
+lane, a top-down picture of the network, and the engine battery. The look and the patrol at the controls are the user's.
+
+**Original approach (kept for reference).**
 
 **Goal.** Tiles carry AI path pieces (flight lanes, roads, river courses) ending at fixed points on
 their seams, and the solved grid joins them into a network that patrols and ground vehicles use.
@@ -568,8 +630,8 @@ their seams, and the solved grid joins them into a network that patrols and grou
 **Evidence (confidence: lead-only).** Decision 15.
 
 **Approach.** Each seam name fixes where a path crosses it, so pieces meet across seams. The joined
-network replaces A2's simple lanes as the patrol catalogue. <TODO: the AI net format the generator
-and AI read>
+network replaces A2's simple lanes as the patrol catalogue. The AI net format the generator
+and AI read is answered under Landed.
 
 **Model recommendation.** <TODO: tier>
 

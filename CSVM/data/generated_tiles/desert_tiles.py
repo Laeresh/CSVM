@@ -644,6 +644,104 @@ def add_objects(tiles):
                 raise ValueError(f"{tile_name}: {name} at ({x}, {z}) is off its box, on rock or on a slope")
             out.append({"kind": kind, "name": name, "x": x, "z": z, "heading": heading, "radius": radius})
         t["objects"] = out
+
+
+# AI path pieces (decision 15). A port sits at the middle of an edge's low span, a function of its
+# seam name alone, so meeting edges agree (port_at). A tile joins the ports on each piece of its low
+# ground to one hub by least-cost paths that keep off high ground; an all-mesa edge has no port.
+PATH_LOW = BASIN + 50.0
+PATH_STEP = 4
+PATH_NEAR_HIGH = 6.0
+PATH_STUB = 400.0
+
+
+def port_at(label):
+    """Where a path crosses an edge, 0..1 along its walk, or None. port_at(reverse(n)) is 1 - port_at(n)."""
+    a, b, _, p = parse(label)
+    if a != "H" and b != "H":
+        return 0.5
+    if a != "H":
+        return p / 2
+    if b != "H":
+        return (1 + p) / 2
+    return None
+
+
+def tile_paths(t):
+    """The tile's path pieces as polylines [[x, z], ...] in box metres, each from a port to its piece's hub."""
+    import heapq
+    cells = [tuple(c) for c in t.get("cells", [[0, 0]])]
+    cols, rows = max(c[0] for c in cells) + 1, max(c[1] for c in cells) + 1
+    h = np.array(t["heights"]).reshape(rows * N + 1, cols * N + 1)
+    low = h < PATH_LOW
+    high = np.argwhere(~low)
+    jj, ii = np.indices(h.shape)
+    near = np.full(h.shape, np.inf) if len(high) == 0 else np.hypot(
+        jj[..., None] - high[:, 0], ii[..., None] - high[:, 1]).min(-1) * SPACING
+    cost = 1 + np.maximum(0, h - BASIN) / 8 + PATH_NEAR_HIGH * np.exp(-near / 100)
+    corner = [(1, 0), (1, 1), (0, 1), (0, 0)]
+    walk = [(0, 1), (-1, 0), (0, -1), (1, 0)]
+    ports = []
+    for cx, cz, k, label in outer_edges(cells, t["edges"]):
+        s = port_at(label)
+        if s is None:
+            continue
+        x, z = (cx + corner[k][0] + walk[k][0] * s) * CELL, (cz + corner[k][1] + walk[k][1] * s) * CELL
+        j, i = int(round(z / SPACING)), int(round(x / SPACING))
+        assert low[j, i], (t["name"], label)
+        ports.append(((x, z), (j, i)))
+
+    def dijkstra(start):
+        dist = np.full(h.shape, np.inf)
+        prev = {}
+        dist[start] = 0
+        todo = [(0.0, start)]
+        while todo:
+            d, (j, i) = heapq.heappop(todo)
+            if d > dist[j, i]:
+                continue
+            for dj, di in ((0, 1), (1, 0), (0, -1), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+                b, a = j + dj, i + di
+                if 0 <= b < h.shape[0] and 0 <= a < h.shape[1] and low[b, a]:
+                    nd = d + (cost[j, i] + cost[b, a]) / 2 * np.hypot(dj, di)
+                    if nd < dist[b, a]:
+                        dist[b, a], prev[(b, a)] = nd, (j, i)
+                        heapq.heappush(todo, (nd, (b, a)))
+        return dist, prev
+
+    dists = [dijkstra(p[1])[0] for p in ports]
+    out, left = [], list(range(len(ports)))
+    while left:
+        piece = [q for q in left if np.isfinite(dists[left[0]][ports[q][1]])]
+        left = [q for q in left if q not in piece]
+        if len(piece) < 2:
+            # A lone port still leads in, to the most open ground within PATH_STUB, so its neighbour's lane joins something.
+            reach = dists[piece[0]] <= PATH_STUB
+            hub = np.unravel_index(np.argmax(np.where(reach, np.minimum(near, 1e6) + dists[piece[0]] * 1e-3, -1)), h.shape)
+        else:
+            hub = np.unravel_index(np.argmin(sum(dists[q] for q in piece)), h.shape)
+        _, prev = dijkstra(tuple(int(v) for v in hub))
+        for q in piece:
+            # The tree's samples a whole PATH_STEP from the hub, so spokes sharing a tail share its points.
+            chain, at = [], ports[q][1]
+            while at != tuple(int(v) for v in hub):
+                chain.append(at)
+                at = prev[at]
+            chain.append(at)
+            keep = [c for n, c in enumerate(reversed(chain)) if n % PATH_STEP == 0][::-1]
+            pts = [ports[q][0]] + [(c[1] * SPACING, c[0] * SPACING) for c in keep if c != ports[q][1] or c == at]
+            out.append([[round(float(x), 1), round(float(z), 1)] for x, z in pts])
+    return out
+
+
+def add_paths(tiles):
+    """Writes each tile's path pieces as "paths", after generation; heights and seams are untouched."""
+    for t in tiles:
+        paths = tile_paths(t)
+        if paths:
+            t["paths"] = paths
+
+
 def coast_patterns():
     """canonical_patterns over corners that may be sea, those with a sea corner."""
     seen, out = set(), []
@@ -730,6 +828,7 @@ def main():
             "ground": ground(h, wash),
         })
     add_objects(tiles)
+    add_paths(tiles)
     out = {
         "_about": "Basic 1 km desert tiles, written by desert_tiles.py; do not edit by hand.",
         "biome": "desert",
