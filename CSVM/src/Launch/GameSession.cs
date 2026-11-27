@@ -1541,7 +1541,8 @@ public partial class GameSession : Node3D
         {
             var tiles = SeamTiles.LoadDesert();
             bool coast = _spec.GeneratedCoast;
-            return GeneratedWorld.Apply(chapter.FreshGamez?.Invoke(), seed, tiles, GeneratedSites.PinsFor(CareerDirector.ContractFor(_spec)?.Contract, tiles, coast), coast);
+            return GeneratedWorld.Apply(chapter.FreshGamez?.Invoke(), seed, tiles, GeneratedSites.PinsFor(CareerDirector.ContractFor(_spec)?.Contract, tiles, coast), coast,
+                state.Data.ReadChapterGamez);
         }
 
         // ⚠ Do not defer this to the flight audio below: the animation bootstrap builds the world's
@@ -1553,7 +1554,7 @@ public partial class GameSession : Node3D
         state.Textures = archives.Textures;
         if (_spec.GeneratedSeed != null)
         {
-            GeneratedWorld.AddTextures(state.Textures);
+            GeneratedWorld.AddTextures(state.Textures, state.Gamez?.Generated, state.Data.ReadChapterTextures);
         }
         state.Sounds = archives.Sounds;
         state.SoundDefs = archives.SoundDefs;

@@ -120,6 +120,7 @@ public sealed class SeamTiles
                 Depth = depth,
                 Sides = sides,
                 Objects = objects,
+                Paints = t.TryGetProperty("paint", out var pt) ? pt.EnumerateArray().Select(ReadPaint).ToArray() : Array.Empty<TilePaint>(),
                 Paths = t.TryGetProperty("paths", out var pp)
                     ? pp.EnumerateArray().Select(l => l.EnumerateArray().Select(q => (X: q[0].GetSingle(), Z: q[1].GetSingle())).ToArray()).ToArray()
                     : Array.Empty<(float X, float Z)[]>(),
@@ -224,13 +225,40 @@ public sealed class SeamTiles
         return t.Paths.Select(line => line.Select(p => TurnPoint(t, CellMetres, rotation, p.X, p.Z)).ToArray());
     }
 
+    /// <summary>A point <paramref name="x"/>, <paramref name="z"/> metres from the low corner of <paramref name="tile"/>'s box
+    /// turned <paramref name="rotation"/> quarter turns, in the unturned box: the inverse of the turn <see cref="ObjectsOf"/> makes.</summary>
+    public (float X, float Z) Unturn(int tile, int rotation, float x, float z)
+    {
+        var (w, d) = SizeOf(tile, rotation);
+        float width = w * CellMetres, depth = d * CellMetres;
+        for (int k = 0; k < Mod4(rotation); k++)
+        {
+            (x, z) = (z, width - x);
+            (width, depth) = (depth, width);
+        }
+        return (x, z);
+    }
+
     private static TileObject ReadObject(JsonElement o) => new(
         o.GetProperty("kind").GetString()!,
         o.GetProperty("name").GetString()!,
         o.GetProperty("x").GetSingle(),
         o.GetProperty("z").GetSingle(),
         o.TryGetProperty("heading", out var h) ? h.GetSingle() : 0f,
-        o.TryGetProperty("radius", out var r) ? r.GetSingle() : TileObject.DefaultRadius);
+        o.TryGetProperty("radius", out var r) ? r.GetSingle() : TileObject.DefaultRadius,
+        o.TryGetProperty("chapter", out var c) ? c.GetString() : null);
+
+    private static TilePaint ReadPaint(JsonElement p)
+    {
+        var r = p.GetProperty("rect").EnumerateArray().Select(v => v.GetSingle()).ToArray();
+        return new TilePaint(p.GetProperty("texture").GetString()!, r[0], r[1], r[2], r[3])
+        {
+            Chapter = p.TryGetProperty("chapter", out var c) ? c.GetString() : null,
+            UAlongZ = p.TryGetProperty("u", out var u) && u.GetString() == "z",
+            Repeat = p.TryGetProperty("repeat", out var m) ? m.GetSingle() : TilePaint.DefaultRepeat,
+            Overlay = p.TryGetProperty("overlay", out var o) && o.GetBoolean(),
+        };
+    }
 
     // A quarter turn carries (x, z) to (depth - z, x) in a box depth metres deep, then the box's sides swap.
     private static (float X, float Z) TurnPoint(Tile t, float cell, int rotation, float x, float z)
@@ -277,6 +305,9 @@ public sealed class SeamTiles
         /// <summary>What stands on the tile, unturned; none on most tiles.</summary>
         public IReadOnlyList<TileObject> Objects { get; init; } = Array.Empty<TileObject>();
 
+        /// <summary>The textures laid over the tile's paved quads, unturned, in the order they draw.</summary>
+        public IReadOnlyList<TilePaint> Paints { get; init; } = Array.Empty<TilePaint>();
+
         /// <summary>The AI path pieces, unturned: polylines (x, z) from a port to a hub; none on an all-mesa tile.</summary>
         public IReadOnlyList<(float X, float Z)[]> Paths { get; init; } = Array.Empty<(float X, float Z)[]>();
 
@@ -287,13 +318,41 @@ public sealed class SeamTiles
     /// <summary>One object a tile places: a chapter node by name (<see cref="NodeKind"/>), or later one of our
     /// own models. It stands at (<see cref="X"/>, <see cref="Z"/>) metres from the box's low corner. It is turned
     /// <see cref="Heading"/> degrees from +x toward +z, the way a tile turns. Strike targets keep clear of the
-    /// ground <see cref="Radius"/> covers. A tile stores the name only, never the game's geometry.</summary>
-    public sealed record TileObject(string Kind, string Name, float X, float Z, float Heading, float Radius)
+    /// ground <see cref="Radius"/> covers. A tile stores the name only, never the game's geometry. A node comes from
+    /// <see cref="Chapter"/>'s world, or the borrowed chapter's when it is null.</summary>
+    public sealed record TileObject(string Kind, string Name, float X, float Z, float Heading, float Radius, string? Chapter = null)
     {
         /// <summary>The kind that copies a node of the borrowed chapter by its name.</summary>
         public const string NodeKind = "node";
 
         /// <summary>The radius an object without one covers, metres.</summary>
         public const float DefaultRadius = 20f;
+    }
+
+    /// <summary>A texture laid over the paved quads inside the rectangle <see cref="X0"/>..<see cref="X1"/>,
+    /// <see cref="Z0"/>..<see cref="Z1"/> (metres in the unturned box). The UVs are measured from the low corner in the
+    /// tile's own frame, one repeat per <see cref="Repeat"/> metres, so the markings turn with the tile.
+    /// The texture's u runs along x, or along z where <see cref="UAlongZ"/>. A tile stores the name, never the pixels.</summary>
+    public sealed record TilePaint(string Texture, float X0, float Z0, float X1, float Z1)
+    {
+        /// <summary>Metres a repeat spans when a paint names none: one 64 m ground quad.</summary>
+        public const float DefaultRepeat = 64f;
+
+        /// <summary>The chapter whose texture archive holds <see cref="Texture"/>; the borrowed chapter's where null.</summary>
+        public string? Chapter { get; init; }
+
+        public bool UAlongZ { get; init; }
+
+        public float Repeat { get; init; } = DefaultRepeat;
+
+        /// <summary>Whether it draws as an overlay pass over the paint under it, as an alpha decal does.</summary>
+        public bool Overlay { get; init; }
+
+        /// <summary>Whether the unturned point lies inside the rectangle.</summary>
+        public bool Covers(float x, float z) => x >= X0 && x <= X1 && z >= Z0 && z <= Z1;
+
+        /// <summary>The texture coordinate at an unturned point.</summary>
+        public Godot.Vector2 Uv(float x, float z) =>
+            UAlongZ ? new Godot.Vector2(z - Z0, x - X0) / Repeat : new Godot.Vector2(x - X0, z - Z0) / Repeat;
     }
 }

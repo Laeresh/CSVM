@@ -368,27 +368,35 @@ public sealed class GameZ
     /// <summary>Appends a copy of <paramref name="node"/>'s subtree to the node table, sharing its meshes, and
     /// returns the copy's index. The mission-target word is not copied, so a copy is never a mission structure.
     /// Call <see cref="TablesGrew"/> after the last copy.</summary>
-    internal int CopySubtree(GameZNode node)
+    internal int CopySubtree(GameZNode node) => CopySubtree(node, this, m => m);
+
+    /// <summary>Appends a copy of <paramref name="node"/>'s subtree from another archive, <paramref name="donor"/>, as
+    /// <see cref="CopySubtree(GameZNode)"/> does. Each donor mesh and material is appended once, the indices recorded
+    /// in <paramref name="meshes"/> and <paramref name="materials"/> (donor index to ours) across calls.
+    /// ⚠ The donor's meshes are taken and their material indices rewritten, so let the donor go after.</summary>
+    internal int CopySubtreeFrom(GameZ donor, GameZNode node, Dictionary<int, int> meshes, Dictionary<int, int> materials)
     {
-        var copy = new GameZNode
+        int Material(int m) => m < 0 || m >= donor.Materials.Count ? -1
+            : materials.TryGetValue(m, out int ours) ? ours : materials[m] = Add(Materials, donor.Materials[m]);
+        int Mesh(int m)
         {
-            Kind = node.Kind,
-            Name = node.Name,
-            MeshIndex = node.MeshIndex,
-            IntersectSurface = node.IntersectSurface,
-            Active = node.Active,
-            ZoneId = node.ZoneId,
-            Local = node.Local,
-            LodRangeMin = node.LodRangeMin,
-            Index = Nodes.Count,
-        };
-        Nodes.Add(copy);
-        foreach (var child in ChildrenOf(node))
-        {
-            copy.Children.Add(CopySubtree(child));
+            if (m < 0 || m >= donor.Meshes.Count)
+            {
+                return -1;
+            }
+            if (meshes.TryGetValue(m, out int ours))
+            {
+                return ours;
+            }
+            foreach (var p in donor.Meshes[m].Polygons)
+            {
+                p.MaterialIndex = Material(p.MaterialIndex);
+                p.OverlayPasses?.ForEach(pass => pass.MaterialIndex = Material(pass.MaterialIndex));
+            }
+            return meshes[m] = Add(Meshes, donor.Meshes[m]);
         }
 
-        return copy.Index;
+        return CopySubtree(node, donor, Mesh);
     }
 
     /// <summary>Drops the maps built lazily over the node and mesh tables, after a caller appended to
@@ -398,6 +406,12 @@ public sealed class GameZ
         _parent = null;
         _placed = null;
         _markerGizmo = null;
+    }
+
+    private static int Add<T>(List<T> list, T item)
+    {
+        list.Add(item);
+        return list.Count - 1;
     }
 
     private static Transform3D ParseTransform(JsonElement tf)
@@ -463,6 +477,29 @@ public sealed class GameZ
         node.PartitionOriginZ = z1;
         node.PartitionCellX = Mathf.Abs(x1 - x0);
         node.PartitionCellZ = Mathf.Abs(z1 - z0);
+    }
+
+    private int CopySubtree(GameZNode node, GameZ from, Func<int, int> mesh)
+    {
+        var copy = new GameZNode
+        {
+            Kind = node.Kind,
+            Name = node.Name,
+            MeshIndex = mesh(node.MeshIndex),
+            IntersectSurface = node.IntersectSurface,
+            Active = node.Active,
+            ZoneId = node.ZoneId,
+            Local = node.Local,
+            LodRangeMin = node.LodRangeMin,
+            Index = Nodes.Count,
+        };
+        Nodes.Add(copy);
+        foreach (var child in from.ChildrenOf(node))
+        {
+            copy.Children.Add(CopySubtree(child, from, mesh));
+        }
+
+        return copy.Index;
     }
 
     private void EnsureParentMap()

@@ -101,6 +101,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 13. ☑ Break the grid cues the top-down map shows in the desert tiles
 14. ◐ Polish the tiles' remaining grid cues and the shore
 15. ☑ An airfield tile with a runway
+17. ☑ Assets from other chapters, and a painted runway
 
 ### Wave C, look
 
@@ -122,7 +123,7 @@ whose pinned base tile is what a strike asks for. B3 before B4 (a coast may span
 and C10 depend on nothing in Waves A and B and can run beside them; C9 needs B5, so its images show
 the objects. D11 needs B3 (pins are part of what is saved); D12 is last. File contention:
 `GeneratedWorld.cs` is touched by A2, B3, B4, B5, C7 and C8, and `desert_tiles.py` and `desert.json`
-by B3, B4, B5, B6, B14 and B15, so none of those run in parallel worktrees; B15 follows B14. One test battery at a time across
+by B3, B4, B5, B6, B14, B15 and B17, so none of those run in parallel worktrees; B15 follows B14, B17 follows B15. One test battery at a time across
 the machine; the career session runs batteries too.
 
 ---
@@ -879,6 +880,121 @@ probe capture of the airfield from the air and a `--dump-generated-map`; the loo
 
 **⚠ Traps.** It touches `desert_tiles.py` and `desert.json`, so it starts after B14 lands. Nothing
 from the game's files goes into the repo: the tile names C2 nodes, never their geometry.
+
+## B17 ☑ Assets from other chapters, and a painted runway
+
+**Landed.** A tile object may name the chapter its node comes from, and a tile may paint its paved
+quads with a chapter's textures. The airfield's runway, taxiway and apron wear C1's tarmac as C1 lays
+it, and C1's airport buildings stand beside C2's two big hangars.
+
+- **What C1 offers (read off C1's decode: node names, subtree bounds, the textures each polygon
+  wears; confidence traced-to-data).** C1's airport is not a node. Its runway, taxiways and apron are
+  polygons of the terrain tiles `a3` to `a6` (1024 m cells) at y = 160, wearing the tarmac textures:
+  `tarmac01` is the runway, a strip exactly 64 m wide, one repeat across (sand bands at both edges, a
+  dashed centre line), u along the length at 64 m a repeat; `tarmac_lines` (piano-key stripes) lies
+  across it near an end, `tarmac_skid01` (an alpha decal of tyre streaks) along it; `tarmac_road01`
+  is a 64 m taxiway (yellow centre line, sand verges), u along it at 64 m; `tarmac04`/`tarmac05` close
+  the runway's end; `tarmac06` is plain apron at 64 m a repeat, under `tarmac_planespot` (an alpha
+  decal of oil spots, 128 m a repeat) in front of the terminal; `tarmac08` and `tarmac_road02` are
+  junction pieces. The airport nodes under `a_detail1`/`a_detail3`: `aphngr02.flt` (a 60 x 31 x 10 m
+  hangar, checkered roof), `aphngr01.flt` (31 x 20 x 10 m), `apbuild01.flt` (20 x 15 x 9 m), each a
+  `m_bld_healthy`/`m_bld_destroyed` pair; `ap_radiotwr` (the control tower, a 25 m lattice with a
+  glazed cab); `ap_h2otwr.flt` (a 14 m water tower); `ap_transmitter` (a 45 m radio mast);
+  `ap_lightpole.flt` (a 5 m lamp, C1 lines them 32 m apart); `fuel_station.flt` (a 292 x 202 m depot
+  of small tanks and pipes, under `fueldepot`); `fuel_truck01`; `terminal` (206 x 116 x 65 m, its
+  south face hangs 16 m below the apron into the railway cutting, so `Stand` would float it: not
+  used); `hangar3` (305 x 408 x 80 m, the airship hangar: too big for the pad without costing strike
+  candidates, not used). `apbuild03.flt` is the same 8 x 6 m shed C2 has.
+- **C3 and C5 (confidence traced-to-data).** C3's `sub_runway` is a 27 x 123 m part of the
+  submarine (`sub01`/`sub02`), and C5's `zt_airport` a 176 x 41 m rooftop pad at y = 217 (`zterminal01`,
+  `gyrotarmac`), its `b_runstrobe1..8` green flares at y = 388. Neither is a ground runway, so painted
+  quads are the smaller complete change.
+- **Objects from another chapter.** An object's optional `"chapter"` (default the borrowed C2) names
+  the world its node is copied from. At the world build `Apply` reads each named chapter's gamez once
+  through `GameData.ReadChapterGamez` (the same reader a chapter launch uses, modding folder first,
+  never `LoadChapter`, so the held chapter stays) and copies with `GameZ.CopySubtreeFrom`, which
+  appends each donor mesh and material once, rewriting the taken meshes' material indices; the donor
+  is let go when `Apply` returns. Collision flags (`IntersectSurface`) come with the copy as in B5.
+  Destructibles: the anim program is C2's, so a copy is destructible only where a C2 definition
+  anchors on its node names. The five C1 hangar copies are: the bootstrap registers 139 instances on
+  49 node groups against 134 on 44 without them, 222 anchored definitions against 221, so one C2
+  definition anchors on the shared `m_bld_*` names five times (inferred from the counts). C1's own
+  definitions (its hangar doors, its depot burn and tower falls) do not load. The water tower, control
+  tower, depot, truck and lamps build solid but not destructible, and the safety net hides their
+  uncovered destroyed states (`safety net hid 6 uncovered destroyed subtree(s): destroyed,
+  h2twr_destroyed, ...`). C1's polygon patches are not applied to a copy.
+- **Textures.** `Grid.Borrowed` lists each borrowed texture (an object copy's materials and cycle
+  frames, a paint's texture), and `AddTextures` reads each chapter's texture archive through
+  `GameData.ReadChapterTextures`, takes those records with `TextureArchive.AddBorrowed`, and lets the
+  set go. A name C2 also ships keeps C2's record for an object copy: of the 50 textures the airfield's
+  C1 nodes and paints use, 25 C2 also ships, 23 byte-identical; `tarmac01` is the same artwork at half
+  C1's resolution, and `oildock1` (on the depot) the same layout, rustier in C2, which the copy draws.
+  A paint's texture takes its name over, since C2's 64 px `tarmac01` drew the runway pale and blurred. An HD pack is asked for a borrowed record under the
+  donor's archive name (`c1/rtexture15/<name>`), then the bare name, so a pack's C1 entries reach it.
+- **The painted runway.** A tile's `"paint"` lists `{chapter, texture, rect, u, repeat, overlay}`
+  rectangles in the unturned box, which `desert_tiles.py` checks lie on paving only. A paved quad whose
+  middle a paint covers takes that texture (an overlay paint adds an overlay pass), and its UVs are read
+  in the tile's own frame (`Grid.PaintsAt`, `SeamTiles.Unturn`), so the markings turn with the tile;
+  tiles only turn, never mirror. The airfield paints as C1 lays it: `tarmac01` along the runway's inner
+  18 quads with `tarmac_lines` thresholds on the two end quads and `tarmac_skid01` over the four quads
+  after each threshold, `tarmac_road01` along the taxiway, `tarmac06` over the apron under
+  `tarmac_planespot`. A paint from a chapter the install lacks leaves B15's world-mapped
+  `desert_paved`, and its objects are left out with a `WARN`.
+- **The set** (TUNE, the look is the user's). South of the apron: C2's two `filmbuild08.flt` big
+  hangars, then C1's `aphngr02.flt`, `aphngr01.flt`, two `apbuild01.flt` and a second `aphngr02.flt`,
+  under a row of eight `ap_lightpole.flt` along the apron's edge; past the apron's east end C1's
+  `ap_radiotwr` control tower and `ap_h2otwr.flt` water tower, then C2's `radiofarm`; C1's
+  `fuel_truck01` west of the apron; C1's `fuel_station.flt` at the pad's south-west, 900 m from the
+  runway. C2's quonsets, sheds and houses left the airfield.
+- **Cost** (`--career-seed=7`, the 150 m view, with and without C1, the second by naming a chapter
+  the install lacks). Reading C1's gamez: 77 to 88 ms, allocating 35 MB; reading C1's texture archive:
+  81 to 90 ms, allocating 69 MB (all 881 textures, of which 27 are kept). The startup's `gamez` phase
+  takes 714 ms against 592 ms, `total` 10977 ms against 10576 ms (one run each, noisy), and the first
+  hitch line's `mem_mb` reads 1096 against 1074.
+
+**Verified.** `python desert_tiles.py`: 384 tiles, 2,716,350 bytes; the first 383 equal the committed
+file's (parsed), the airfield differs only in `objects` and the new `paint`. Unit tests:
+`GeneratedWorldTests.APaintTurnsWithItsTile` (a 2 x 1 tile pinned under each of four turns: a point of
+the tile reads the same base and overlay texture coordinates, a point off the base rectangle only the
+overlay), `ANodeAndAPaintComeFromAnotherChapter` (a hand-built donor gamez: each chapter read once, the
+copy shares the donor mesh and keeps its texture through a new material, `Borrowed` lists the copy's
+texture and the paint's, a missing chapter leaves its object out and its quads on `desert_paved`),
+`TextureArchiveTests.ABorrowedTextureFillsOnlyWhatTheArchiveLacks` (a borrowed record and its `_1`
+level come in, a shared name keeps the archive's record, a paint's takes it over). `dotnet test
+--filter`
+`Generated|TileSolver|Career|MissionGenerator|SiteCatalogue|GroundPlacer|WorldGroundProbe|SessionSpec|AiNet|GameZ|TextureArchive|SceneBuilder|FamilyOrder|ModAirframe|GameData`:
+765 passed. Probes through `RunProbe.ps1`, `--stage=generated:desert,1 --career-seed=7`, 1600x900:
+the build logs `objects=33 of 33`, `read C1's world in 77 ms allocating 35 MB, took 82 meshes, 44
+materials, 50 textures` and `took 27 of 50 textures from C1's archive c1/rtexture15`; the career
+catalogue keeps 6 of 6 ground candidates. No `ERROR` in any probe's `.out`, `.err` or `.godot.log`
+but the exit-time render-thread `finalize` line. The captures (`.scratch/orch-genworld/b17/`):
+`airfield7_700m.png` (from 700 m: the striped runway with white thresholds, the yellow-lined taxiway,
+the apron, the hangar row), `airfield7_150m.png` and `airfield7_150m_original.png` (the same view
+under Enhanced and Original graphics), `airfield7_lowpass.png` (28 m over the runway's south
+threshold, looking along it), `airfield7_hangars.png` (C1's hangars along the apron),
+`airfield7_towers.png` (the control tower, water tower and C2's masts), `airfield7_150m_noC1.png`
+(the fallback: B15's plain paving, C2's hangars only), and `nodes/` (each C1 candidate node in
+`--viewer`). Not run: the engine battery, the chapter regression, an HD pack, a landing.
+
+**Original approach (kept for reference).**
+
+**Goal.** The user: "Airfield: can we use pieces from C1? Would be good if we can take assets from
+other chapters. A painted runway would be looking a lot better."
+
+**Evidence (confidence: lead-only).** A name grep of C1's decode lists airport nodes and tarmac
+textures; C3's `sub_runway` and C5's `zt_airport` are leads for a whole runway node.
+
+**Approach.** Let a tile object name its chapter and copy it at the world build from that chapter's
+decode; paint the paved quads with C1's tarmac through tile-local UVs that turn with the tile; keep
+`desert_paved` as the fallback; rebuild the set from C1's airport pieces.
+
+**Model recommendation.** opus.
+
+**Verify.** Unit tests on hand-built gamez for the cross-chapter copy and on the paint's turn; probe
+captures from 700 m, 150 m and a low pass, Enhanced and Original; the cost with and without C1.
+
+**⚠ Traps.** Nothing from the game's files goes into the repo: tiles store chapter, node and texture
+names. A copied node's anim definitions belong to its own chapter and do not load with it.
 
 # Wave C, look
 

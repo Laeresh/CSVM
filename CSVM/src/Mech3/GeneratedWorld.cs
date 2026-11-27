@@ -137,9 +137,21 @@ public static class GeneratedWorld
 
     /// <summary>Puts the desert's own ground textures into <paramref name="archive"/>. The 1024 px
     /// set goes in while an HD pack is loaded, else the original-resolution one. A ground's
-    /// <c>_normal</c> map goes in beside it. Returns how many loaded; a missing file leaves C2's texture.</summary>
-    public static int AddTextures(TextureArchive archive)
+    /// <c>_normal</c> map goes in beside it. Returns how many loaded; a missing file leaves C2's texture.
+    /// Then the textures <paramref name="grid"/> borrows from other chapters come in from each chapter's archive, read
+    /// through <paramref name="chapters"/> and let go.</summary>
+    public static int AddTextures(TextureArchive archive, Grid? grid = null, Func<string, TextureSet>? chapters = null)
     {
+        foreach (var borrowed in (grid?.Borrowed ?? Array.Empty<Borrowing>()).GroupBy(b => b.Chapter))
+        {
+            long start = System.Diagnostics.Stopwatch.GetTimestamp(), bytes = GC.GetAllocatedBytesForCurrentThread();
+            var set = chapters?.Invoke(borrowed.Key) ?? TextureSet.Empty;
+            // Last, so a paint's texture takes its name over from one an object copy only filled in.
+            int took = archive.AddBorrowed(set, borrowed.Where(b => !b.TakesOver).Select(b => b.Texture))
+                + archive.AddBorrowed(set, borrowed.Where(b => b.TakesOver).Select(b => b.Texture), takeOver: true);
+            Log.Info("world", $"generated world: took {took} of {borrowed.Count()} textures from {borrowed.Key}'s archive {set.Archive} ({set.Count} read in {System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds:0} ms allocating {(GC.GetAllocatedBytesForCurrentThread() - bytes) / 1048576.0:0} MB), the others this world's own archive answers");
+        }
+
         bool hd = Extraction.HdTextures.Current.Count > 0;
         int added = 0, normals = 0;
         foreach (var (name, generated) in GroundTextures)
@@ -162,8 +174,10 @@ public static class GeneratedWorld
 
     /// <summary>Swaps <paramref name="gamez"/>'s ground for the desert <paramref name="tiles"/>
     /// solve into for <paramref name="seed"/> around <paramref name="pins"/>, in place, with a sea
-    /// along -z when <paramref name="coast"/>. ⚠ Only on a private decode: the chapter's shared one is read-only.</summary>
-    public static GameZ? Apply(GameZ? gamez, int seed, SeamTiles? tiles, IReadOnlyList<TileSolver.Pin>? pins = null, bool coast = false)
+    /// along -z when <paramref name="coast"/>. A tile object or paint naming another chapter reads that chapter's world
+    /// through <paramref name="chapters"/>, once, and lets it go. ⚠ Only on a private decode: the chapter's shared one is read-only.</summary>
+    public static GameZ? Apply(GameZ? gamez, int seed, SeamTiles? tiles, IReadOnlyList<TileSolver.Pin>? pins = null, bool coast = false,
+        Func<string, GameZ?>? chapters = null)
     {
         if (gamez?.FindByName("world1") is not { Kind: "World", HasArea: true } world
             || world.PartitionCellNodes is not { } oldCells)
@@ -191,13 +205,24 @@ public static class GeneratedWorld
             Log.Error("world", $"generated world: {Chapter} has no sea material, the sea draws as sand");
         }
         var (waterMetres, waterTint) = WaterLook(gamez, water);
+        var terrain = Solve(tiles, seed, pins, coast)!;
+        var donors = new Donors(gamez, chapters);
+        // A material per paint texture the placed tiles lay, from a chapter this install holds.
+        var paints = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var paint in terrain.Placements.Select(p => p.Tile).Distinct().SelectMany(k => tiles.Tiles[k].Paints))
+        {
+            if (!paints.ContainsKey(paint.Texture) && donors.Of(paint.Chapter) != null)
+            {
+                paints[paint.Texture] = AddMaterial(gamez, paint.Texture, sand);
+                donors.Borrow(paint.Chapter, paint.Texture);
+            }
+        }
         var palette = new Palette(sand, scrub, rock, AddMaterial(gamez, ScrubEdgeTexture, scrub), AddMaterial(gamez, RockEdgeTexture, rock),
             AddMaterial(gamez, SandBareTexture, sand), AddMaterial(gamez, ScrubBareTexture, scrub), AddMaterial(gamez, PavedTexture, sand),
-            water < 0 ? sand : water, waterMetres, waterTint);
+            water < 0 ? sand : water, waterMetres, waterTint, paints);
 
         float half = ChunksPerSide * ChunkMetres * 0.5f;
         int repeat = MapEdgeExtender.DefaultBlockCells(Chapter);
-        var terrain = Solve(tiles, seed, pins, coast)!;
         terrain.StoneMeshes = GeneratedStones.AddMeshes(gamez, rock);
         gamez.Generated = terrain;
         long generated = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -226,7 +251,8 @@ public static class GeneratedWorld
                 cells.Add(new List<int> { node.Index });
             }
         }
-        int objects = AddObjects(gamez, terrain, cells, left, highZ);
+        int objects = AddObjects(gamez, terrain, cells, left, highZ, donors);
+        terrain.Borrowed = donors.Textures;
 
         // Markers (spawn points, AI paths, danger zones, rearm nodes) carry no geometry and keep
         // their place. Every tile, building and vehicle in the partition is dropped.
@@ -493,6 +519,10 @@ public static class GeneratedWorld
                     mesh.Polygons.Add(WaterQuad(mesh, corners, palette, sea));
                     continue;
                 }
+                // A paint whose texture this world lacks leaves the paving's own, world-mapped.
+                var paints = ground == Ground.Paved ? t.PaintsAt(middle.X, middle.Z).FindAll(p => palette.Paints.ContainsKey(p.Paint.Texture)) : null;
+                var (under, painted) = paints?.Find(p => !p.Paint.Overlay) ?? default;
+                material = under != null ? palette.Paints[under.Texture] : material;
                 var poly = new GameZPolygon
                 {
                     MaterialIndex = material,
@@ -514,7 +544,7 @@ public static class GeneratedWorld
                     var v = mesh.Vertices[c];
                     poly.VertexIndices.Add(c);
                     float su = (v.X / repeat) + UvOffset.X, sv = (v.Z / repeat) + UvOffset.Y;
-                    poly.UvCoords.Add(new Vector2(flipU ? (2f * edgeU) - su : su, flipV ? (2f * edgeV) - sv : sv));
+                    poly.UvCoords.Add(painted?.Invoke(v.X, v.Z) ?? new Vector2(flipU ? (2f * edgeU) - su : su, flipV ? (2f * edgeV) - sv : sv));
                     float shade = Math.Clamp(mesh.Normals[c].Dot(SunDir) / SunDir.Y, 0f, 1f);
                     float g = ShadeFloor + ((1f - ShadeFloor) * shade);
                     // Vertex colours top out at 1, so the tone only darkens. The hue only warms, since
@@ -524,6 +554,14 @@ public static class GeneratedWorld
                     poly.VertexColors.Add(new Color(g, g * (1f - (0.4f * hue)), g * (1f - hue)));
                 }
                 AddEdges(poly, mesh, corners, t, qx, qz, ground, palette);
+                foreach (var (paint, uv) in paints?.Where(p => p.Paint.Overlay && painted != null) ?? Enumerable.Empty<(SeamTiles.TilePaint, Func<float, float, Vector2>)>())
+                {
+                    (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass
+                    {
+                        MaterialIndex = palette.Paints[paint.Texture],
+                        UvCoords = corners.Select(c => uv(mesh.Vertices[c].X, mesh.Vertices[c].Z)).ToList(),
+                    });
+                }
                 mesh.Polygons.Add(poly);
                 // A shore quad dips under the sea, which covers it, so the water's edge follows the slope.
                 if (corners.Any(c => mesh.Vertices[c].Y < 0f))
@@ -615,35 +653,37 @@ public static class GeneratedWorld
         }
     }
 
-    // Each node object copied from the chapter's own node of its name into the partition cell under it. A copy
+    // Each node object copied from its chapter's node of its name into the partition cell under it. A copy
     // drops the source's own transform, so a node authored in world coordinates stands where the tile says.
-    private static int AddObjects(GameZ gamez, Grid grid, List<List<int>> cells, float left, float highZ)
+    private static int AddObjects(GameZ gamez, Grid grid, List<List<int>> cells, float left, float highZ, Donors donors)
     {
         var skipped = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         int placed = 0;
         foreach (var o in grid.Objects)
         {
             // FindByName meets the chapter's own node first, since every copy is appended after it.
-            if (o.Kind != SeamTiles.TileObject.NodeKind || gamez.FindByName(o.Name) is not { } source || Bounds(gamez, source) is not { } box)
+            var from = donors.Of(o.Chapter);
+            if (o.Kind != SeamTiles.TileObject.NodeKind || from?.FindByName(o.Name) is not { } source || Bounds(from, source) is not { } box)
             {
-                if (skipped.Add($"{o.Kind} {o.Name}"))
+                if (skipped.Add($"{o.Chapter} {o.Kind} {o.Name}"))
                 {
-                    Log.Warn("world", $"generated world: no {Chapter} {o.Kind} '{o.Name}' with geometry, so its tile objects are not placed");
+                    Log.Warn("world", $"generated world: no {o.Chapter ?? Chapter} {o.Kind} '{o.Name}' with geometry, so its tile objects are not placed");
                 }
                 continue;
             }
 
-            int copy = gamez.CopySubtree(source);
+            int copy = donors.Copy(o.Chapter, source);
             gamez.Nodes[copy].Local = Stand(box, o, grid.HeightAt);
             int col = Math.Clamp((int)MathF.Floor((o.Position.X - left) / ChunkMetres), 0, ChunksPerSide - 1);
             int row = Math.Clamp((int)MathF.Floor((highZ - o.Position.Z) / ChunkMetres), 0, ChunksPerSide - 1);
             cells[(row * ChunksPerSide) + col].Add(copy);
             placed++;
             var foot = gamez.Nodes[copy].Local!.Value * box.Position;
-            Log.Info("world", $"generated world: tile object '{o.Name}' at ({o.Position.X:0},{foot.Y:0.0},{o.Position.Z:0}) heading {o.Heading:0}, {box.Size.X:0} x {box.Size.Z:0} x {box.Size.Y:0} m");
+            Log.Info("world", $"generated world: tile object {o.Chapter ?? Chapter} '{o.Name}' at ({o.Position.X:0},{foot.Y:0.0},{o.Position.Z:0}) heading {o.Heading:0}, {box.Size.X:0} x {box.Size.Z:0} x {box.Size.Y:0} m");
         }
 
         gamez.TablesGrew();
+        donors.Report();
         return placed;
     }
 
@@ -770,14 +810,19 @@ public static class GeneratedWorld
         return gamez.Materials.Count - 1;
     }
 
+    /// <summary>A texture the world borrows from another chapter's archive, by its lower-case base name. A paint's
+    /// <see cref="TakesOver"/> its name from the build's own archive; an object copy's fills only a name it lacks.</summary>
+    public readonly record struct Borrowing(string Chapter, string Texture, bool TakesOver);
+
     /// <summary>A tile object where the solve laid it: <see cref="SeamTiles.TileObject"/>'s kind, name, heading
     /// and radius, at <see cref="Position"/> on the ground under its middle.</summary>
-    public readonly record struct PlacedObject(string Kind, string Name, Vector3 Position, float Heading, float Radius);
+    public readonly record struct PlacedObject(string Kind, string Name, Vector3 Position, float Heading, float Radius, string? Chapter = null);
 
     // The materials the desert paints with: C2's three ground materials, whose textures AddTextures
     // replaces, and the desert's own overlays, bare grounds and paving. Water is C2's sea as drawn.
+    // Paints holds a material per paint texture the world can draw.
     private readonly record struct Palette(int Sand, int Scrub, int Rock, int ScrubEdge, int RockEdge, int SandBare, int ScrubBare,
-        int Paved, int Water, float WaterMetres, Color WaterTint);
+        int Paved, int Water, float WaterMetres, Color WaterTint, IReadOnlyDictionary<string, int> Paints);
 
     /// <summary>The solved tiles laid into one world grid of heights and quad grounds, index 0 at
     /// the low x, low z corner. Neighbouring tiles write the same heights along a shared edge.</summary>
@@ -787,9 +832,11 @@ public static class GeneratedWorld
         private readonly byte[] _ground;
         private readonly int _quads;
         private readonly int _fold;
+        private readonly SeamTiles _tiles;
 
         internal Grid(SeamTiles tiles, TileSolver.Solution solved, int seed, int repeat)
         {
+            _tiles = tiles;
             int per = tiles.Samples - 1;
             Seed = seed;
             Spacing = tiles.CellMetres / per;
@@ -863,7 +910,7 @@ public static class GeneratedWorld
                 foreach (var o in tiles.ObjectsOf(tile, rot))
                 {
                     float x = Centre.X - HalfExtent + (col * tiles.CellMetres) + o.X, z = Centre.Y - HalfExtent + (row * tiles.CellMetres) + o.Z;
-                    objects.Add(new PlacedObject(o.Kind, o.Name, new Vector3(x, HeightAt(x, z), z), o.Heading, o.Radius));
+                    objects.Add(new PlacedObject(o.Kind, o.Name, new Vector3(x, HeightAt(x, z), z), o.Heading, o.Radius, o.Chapter));
                 }
             }
             Objects = objects;
@@ -901,6 +948,10 @@ public static class GeneratedWorld
 
         /// <summary>The stone shapes <see cref="Apply"/> added to the gamez, empty on a grid laid with no mesh.</summary>
         public IReadOnlyList<int> StoneMeshes { get; internal set; } = Array.Empty<int>();
+
+        /// <summary>The other chapters' textures the world's copies and paints draw with, which <see cref="AddTextures"/>
+        /// borrows from each chapter's archive. Empty on a grid laid with no mesh.</summary>
+        public IReadOnlyCollection<Borrowing> Borrowed { get; internal set; } = Array.Empty<Borrowing>();
 
         /// <summary>The mesh quads of sea on the grid.</summary>
         public int WaterQuads { get; }
@@ -941,6 +992,32 @@ public static class GeneratedWorld
             }
 
             return false;
+        }
+
+        /// <summary>The paints the tile under a world point lays over it, in the tile's order. Each comes with the
+        /// texture coordinate of any world (x, z) on it, read in the tile's unturned frame.</summary>
+        public List<(SeamTiles.TilePaint Paint, Func<float, float, Vector2> Uv)> PaintsAt(float x, float z)
+        {
+            var found = new List<(SeamTiles.TilePaint, Func<float, float, Vector2>)>();
+            float x0 = Centre.X - HalfExtent, z0 = Centre.Y - HalfExtent;
+            int col = (int)MathF.Floor((x - x0) / _tiles.CellMetres), row = (int)MathF.Floor((z - z0) / _tiles.CellMetres);
+            if (col < 0 || row < 0 || col >= ChunksPerSide || row >= ChunksPerSide)
+            {
+                return found;
+            }
+            var (tile, rot, dx, dz) = Placements[(row * ChunksPerSide) + col];
+            float lowX = x0 + ((col - dx) * _tiles.CellMetres), lowZ = z0 + ((row - dz) * _tiles.CellMetres);
+            var (lx, lz) = _tiles.Unturn(tile, rot, x - lowX, z - lowZ);
+            foreach (var paint in _tiles.Tiles[tile].Paints.Where(p => p.Covers(lx, lz)))
+            {
+                found.Add((paint, (px, pz) =>
+                {
+                    var (ux, uz) = _tiles.Unturn(tile, rot, px - lowX, pz - lowZ);
+                    return paint.Uv(ux, uz);
+                }
+                ));
+            }
+            return found;
         }
 
         /// <summary>Whether a world point is under the sea: a sea quad, or a shore quad's ground below y = 0.</summary>
@@ -1022,5 +1099,77 @@ public static class GeneratedWorld
             }
             return swell;
         }
+    }
+
+    // The worlds of the chapters tile objects and paints borrow from, each read on first use and let go with this.
+    // The borrowed chapter's world is the build's own.
+    private sealed class Donors
+    {
+        private readonly GameZ _gamez;
+        private readonly Func<string, GameZ?>? _read;
+        private readonly Dictionary<string, (GameZ? World, Dictionary<int, int> Meshes, Dictionary<int, int> Materials, double Ms, double Mb)> _chapters =
+            new(StringComparer.OrdinalIgnoreCase);
+
+        public Donors(GameZ gamez, Func<string, GameZ?>? read) => (_gamez, _read) = (gamez, read);
+
+        /// <summary>The other chapters' textures the copies and paints draw with, which the build's archive borrows.</summary>
+        public HashSet<Borrowing> Textures { get; } = new();
+
+        /// <summary>The world of <paramref name="chapter"/>, the borrowed chapter where null; null where the install lacks it.</summary>
+        public GameZ? Of(string? chapter)
+        {
+            if (chapter == null || chapter.Equals(Chapter, StringComparison.OrdinalIgnoreCase))
+            {
+                return _gamez;
+            }
+            if (!_chapters.TryGetValue(chapter, out var entry))
+            {
+                long start = System.Diagnostics.Stopwatch.GetTimestamp(), bytes = GC.GetAllocatedBytesForCurrentThread();
+                var world = _read?.Invoke(chapter);
+                _chapters[chapter] = entry = (world, new(), new(), System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds,
+                    (GC.GetAllocatedBytesForCurrentThread() - bytes) / 1048576.0);
+            }
+            return entry.World;
+        }
+
+        /// <summary>Lists a paint's texture, which takes its name over from the build's own archive.</summary>
+        public void Borrow(string? chapter, string texture)
+        {
+            if (Of(chapter) != _gamez)
+            {
+                Textures.Add(new Borrowing(chapter!.ToUpperInvariant(), texture.ToLowerInvariant(), true));
+            }
+        }
+
+        /// <summary>Copies <paramref name="source"/>, a node of <paramref name="chapter"/>'s world, into the build's.</summary>
+        public int Copy(string? chapter, GameZNode source)
+        {
+            if (Of(chapter) == _gamez)
+            {
+                return _gamez.CopySubtree(source);
+            }
+            var entry = _chapters[chapter!];
+            int copy = _gamez.CopySubtreeFrom(entry.World!, source, entry.Meshes, entry.Materials);
+            foreach (var m in entry.Materials.Values.Select(m => _gamez.Materials[m]))
+            {
+                Textures.UnionWith(m.CycleTextures.Append(m.TextureName ?? "").Where(n => n.Length > 0)
+                    .Select(n => new Borrowing(chapter!.ToUpperInvariant(), System.IO.Path.GetFileNameWithoutExtension(n).ToLowerInvariant(), false)));
+            }
+            return copy;
+        }
+
+        public void Report()
+        {
+            foreach (var (chapter, e) in _chapters)
+            {
+                if (e.World == null)
+                {
+                    Log.Warn("world", $"generated world: this install has no {chapter} world, so its objects are left out and its paints draw the plain paving");
+                    continue;
+                }
+                Log.Info("world", $"generated world: read {chapter}'s world in {e.Ms:0} ms allocating {e.Mb:0} MB, took {e.Meshes.Count} meshes, {e.Materials.Count} materials, {Textures.Count(b => b.Chapter.Equals(chapter, StringComparison.OrdinalIgnoreCase))} textures");
+            }
+        }
+
     }
 }

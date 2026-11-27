@@ -66,6 +66,14 @@ public sealed class GameData
     /// reads afresh; <see cref="ZrdrSet.None"/> without one.</summary>
     public Func<string, string, ZrdrSet> LoadMissionZrdr { get; init; } = (_, _) => ZrdrSet.None;
 
+    /// <summary>Reads another chapter's world (<c>C1</c>) afresh, the caller's to change, without moving
+    /// <see cref="LoadChapter"/>'s held chapter, as a generated world borrowing its nodes needs. Null without one.</summary>
+    public Func<string, GameZ?> ReadChapterGamez { get; init; } = _ => null;
+
+    /// <summary>Reads another chapter's texture archive afresh without moving <see cref="LoadChapter"/>'s held
+    /// chapter; <see cref="TextureSet.Empty"/> without one.</summary>
+    public Func<string, TextureSet> ReadChapterTextures { get; init; } = _ => TextureSet.Empty;
+
     /// <summary>The modding folder <see cref="Load"/> read archives from, absolute; null for none.</summary>
     public string? ModFolder { get; init; }
 
@@ -87,6 +95,8 @@ public sealed class GameData
             Rof = RofFiles.Open(game),
             LoadChapter = Chapters(game, mods),
             LoadMissionZrdr = (chapter, mission) => ReaderScope(game, mods, $"ZBD/{chapter}/{mission}/zrdr.zbd").Value,
+            ReadChapterGamez = chapter => Read(game, mods, $"ZBD/{chapter}/gamez.zbd", () => GameZZbd.Load(game, $"ZBD/{chapter}/gamez.zbd"), GameZ.Load, null),
+            ReadChapterTextures = chapter => ChapterTextures(game, mods, chapter),
             ModFolder = mods?.Root,
         };
     }

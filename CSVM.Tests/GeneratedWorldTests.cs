@@ -265,9 +265,87 @@ public class GeneratedWorldTests
         Assert.True(grid.HeightAt(at.X, at.Y) - low < 1f, $"sunk {grid.HeightAt(at.X, at.Y) - low:0.00} m");
     }
 
-    // A flat tile set: "plain" fills, "camp" (weight 0, `width` cells along x) carries the objects. Heights count up
-    // along both axes, so a turned sample is told apart from its neighbours.
-    private static string ObjectTiles(int width, string objects)
+    /// <summary>A paint's texture coordinate at a point of its tile is the same under every turn of the tile, so the
+    /// markings turn with it. A point off its rectangle has none.</summary>
+    [Fact]
+    public void APaintTurnsWithItsTile()
+    {
+        var tiles = SeamTiles.Parse(ObjectTiles(width: 2, objects: "[]", ground: '4',
+            extra: ""","paint":[{"texture":"stripe","rect":[64,128,1280,192],"u":"x"},{"texture":"spots","rect":[0,0,2048,1024],"repeat":128,"u":"z","overlay":true}]"""));
+        (float X, float Z) World(int rotation, float x, float z)
+        {
+            float d = 1024f, w = 2048f;
+            for (int k = 0; k < rotation; k++)
+            {
+                (x, z) = (d - z, x);
+                (w, d) = (d, w);
+            }
+            return (GeneratedWorld.Centre.X - 8192f + (5 * 1024f) + x, GeneratedWorld.Centre.Y - 8192f + (7 * 1024f) + z);
+        }
+
+        for (int rotation = 0; rotation < 4; rotation++)
+        {
+            var grid = GeneratedWorld.Solve(tiles, 3, new[] { new TileSolver.Pin(1, rotation, 5, 7) })!;
+            var (x, z) = World(rotation, 300f, 150f);
+            var paints = grid.PaintsAt(x, z);
+            Assert.Equal(new[] { "stripe", "spots" }, paints.Select(p => p.Paint.Texture));
+            var stripe = paints[0].Uv(x, z);
+            Assert.Equal((300f - 64f) / 64f, stripe.X, 0.001);
+            Assert.Equal((150f - 128f) / 64f, stripe.Y, 0.001);
+            var spots = paints[1].Uv(x, z);
+            Assert.Equal(150f / 128f, spots.X, 0.001);
+            Assert.Equal(300f / 128f, spots.Y, 0.001);
+            var (ox, oz) = World(rotation, 300f, 400f);
+            Assert.Equal("spots", Assert.Single(grid.PaintsAt(ox, oz)).Paint.Texture);
+        }
+    }
+
+    /// <summary>A tile object and a paint naming another chapter read that chapter's world once. The copy's mesh keeps
+    /// its own texture through a material of the build's, and the textures are listed for the archive to borrow.
+    /// A chapter the install lacks leaves its object out and its paint on the plain paving.</summary>
+    [Fact]
+    public void ANodeAndAPaintComeFromAnotherChapter()
+    {
+        var gz = HandBuiltWorld(out var world, out _, out _);
+        var donor = new GameZ();
+        donor.Materials.Add(new GameZMaterial { TextureName = "unused.tif" });
+        donor.Materials.Add(new GameZMaterial { TextureName = "tower.tif" });
+        var towerMesh = new GameZMesh();
+        towerMesh.Vertices.AddRange(new[] { new Vector3(0f, 0f, 0f), new Vector3(4f, 0f, 0f), new Vector3(0f, 20f, 4f) });
+        var face = new GameZPolygon { MaterialIndex = 1 };
+        face.VertexIndices.AddRange(new[] { 0, 1, 2 });
+        towerMesh.Polygons.Add(face);
+        donor.Meshes.Add(towerMesh);
+        donor.Nodes.Add(new GameZNode { Kind = "Object3d", Name = "tower", Index = 0, MeshIndex = 0 });
+
+        var tiles = SeamTiles.Parse(ObjectTiles(width: 1, ground: '4',
+            objects: """[{"kind":"node","name":"tower","x":100,"z":300,"chapter":"C1"},{"kind":"node","name":"tower","x":500,"z":500,"chapter":"C9"}]""",
+            extra: ""","paint":[{"chapter":"C1","texture":"stripe","rect":[0,0,1024,512]},{"chapter":"C9","texture":"other","rect":[0,512,1024,1024]}]"""));
+        var read = new List<string>();
+        GeneratedWorld.Apply(gz, 3, tiles, new[] { new TileSolver.Pin(1, 0, 5, 7) }, chapters: c =>
+        {
+            read.Add(c);
+            return c == "C1" ? donor : null;
+        });
+
+        Assert.Equal(new[] { "C1", "C9" }, read.Order());
+        int copy = Assert.Single(world.PartitionNodes!, i => gz.Nodes[i].Name == "tower");
+        var mesh = gz.Meshes[gz.Nodes[copy].MeshIndex];
+        Assert.Same(towerMesh, mesh);
+        Assert.Equal("tower.tif", gz.Materials[mesh.Polygons[0].MaterialIndex].TextureName);
+        Assert.Equal(
+            new[] { new GeneratedWorld.Borrowing("C1", "stripe", true), new GeneratedWorld.Borrowing("C1", "tower", false) },
+            gz.Generated!.Borrowed.OrderBy(b => b.Texture));
+        var textures = world.PartitionNodes!.Where(i => gz.Nodes[i].Name.StartsWith("gen_", StringComparison.Ordinal))
+            .SelectMany(i => gz.Meshes[gz.Nodes[i].MeshIndex].Polygons).Select(p => gz.Materials[p.MaterialIndex].TextureName).ToHashSet();
+        Assert.Contains("stripe.tif", textures);
+        Assert.Contains(GeneratedWorld.PavedTexture + ".tif", textures);
+        Assert.DoesNotContain("other.tif", textures);
+    }
+
+    // A flat tile set: "plain" fills, "camp" (weight 0, `width` cells along x, `ground` on every quad) carries the
+    // objects and any `extra` fields. Heights count up along both axes, so a turned sample is told apart from its neighbours.
+    private static string ObjectTiles(int width, string objects, string extra = "", char ground = '0')
     {
         string Heights(int w, bool ramp) => string.Join(",", Enumerable.Range(0, 33).SelectMany(j => Enumerable.Range(0, (w * 32) + 1)
             .Select(i => ramp ? (120f + (i * 0.01f) + (j * 0.0001f)).ToString(System.Globalization.CultureInfo.InvariantCulture) : "120")));
@@ -276,7 +354,7 @@ public class GeneratedWorldTests
         return $$"""
             {"cell_metres":1024,"height_samples":33,"ground_quads":16,"tiles":[
             {"name":"plain","edges":["LL","LL","LL","LL"],"weight":1,"heights":[{{Heights(1, false)}}],"ground":"{{new string('0', 256)}}"},
-            {"name":"camp","cells":{{cells}},"edges":[{{edges}}],"weight":0,"heights":[{{Heights(width, true)}}],"ground":"{{new string('0', 256 * width)}}","objects":{{objects}}}]}
+            {"name":"camp","cells":{{cells}},"edges":[{{edges}}],"weight":0,"heights":[{{Heights(width, true)}}],"ground":"{{new string(ground, 256 * width)}}","objects":{{objects}}{{extra}}}]}
             """;
     }
 

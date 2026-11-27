@@ -655,8 +655,9 @@ def canonical_patterns():
     return out
 
 
-# What stands on a tile, by tile name: (kind, name, x, z, heading, radius). A "node" is a node of
-# the borrowed chapter (C2) copied by its name at load; a tile stores the name, never its geometry.
+# What stands on a tile, by tile name: (kind, name, x, z, heading, radius[, chapter]). A "node" is a node of
+# the chapter named (the borrowed chapter, C2, when none is) copied by its name at load; a tile stores the
+# name, never its geometry.
 # x and z are metres from the tile box's low corner, heading is degrees from +x toward +z (the way a
 # tile turns), and radius is the ground the object covers, which strike targets keep clear of.
 # The base is a small airfield outpost round the pad's middle; two basin tiles carry a homestead.
@@ -673,20 +674,23 @@ OBJECTS = {
         ("node", "resbuild04.flt", 1080.0, 1250.0, 90.0, 12.0),
         ("node", "resbuild04.flt", 1110.0, 1250.0, 90.0, 12.0),
     ],
-    # The airfield's hangars and sheds line the apron's south side, the radio masts stand past its east end.
-    # C2 has no runway, apron or control tower node, so the paving is ground and the masts stand in for a tower.
+    # The airfield's hangars line the apron's south side under a row of lamps, C2's two big sound stages
+    # beside C1's airport hangars; C1's control tower and water tower stand past the apron's east end,
+    # C2's radio masts beyond them, and C1's fuel depot well south-west, clear of the runway. TUNE.
     "airfield": [
         ("node", "filmbuild08.flt", 1720.0, 1210.0, 0.0, 60.0),
         ("node", "filmbuild08.flt", 1800.0, 1210.0, 0.0, 60.0),
-        ("node", "filmbuild01.flt", 1880.0, 1230.0, 0.0, 36.0),
-        ("node", "filmbuild01.flt", 1925.0, 1230.0, 0.0, 36.0),
-        ("node", "apbuild03.flt", 1990.0, 1250.0, 0.0, 8.0),
-        ("node", "apbuild03.flt", 2015.0, 1250.0, 0.0, 8.0),
-        ("node", "apbuild03.flt", 2040.0, 1250.0, 0.0, 8.0),
-        ("node", "resbuild04.flt", 2110.0, 1240.0, 90.0, 12.0),
-        ("node", "resbuild04.flt", 2140.0, 1240.0, 90.0, 12.0),
+        ("node", "aphngr02.flt", 1890.0, 1240.0, 0.0, 34.0, "C1"),
+        ("node", "aphngr01.flt", 1960.0, 1245.0, 0.0, 18.0, "C1"),
+        ("node", "apbuild01.flt", 2005.0, 1248.0, 0.0, 12.0, "C1"),
+        ("node", "apbuild01.flt", 2035.0, 1248.0, 0.0, 12.0, "C1"),
+        ("node", "aphngr02.flt", 2100.0, 1240.0, 0.0, 34.0, "C1"),
+        ("node", "ap_radiotwr", 2230.0, 1330.0, 0.0, 8.0, "C1"),
+        ("node", "ap_h2otwr.flt", 2280.0, 1220.0, 0.0, 6.0, "C1"),
         ("node", "radiofarm", 2330.0, 1400.0, 0.0, 50.0),
-    ],
+        ("node", "fuel_station.flt", 1000.0, 640.0, 0.0, 150.0, "C1"),
+        ("node", "fuel_truck01", 1600.0, 1300.0, 90.0, 10.0, "C1"),
+    ] + [("node", "ap_lightpole.flt", 1696.0 + 64.0 * k, 1271.0, 0.0, 2.0, "C1") for k in range(8)],
     "LL-LL-LL-LL-butte1": [
         ("node", "resbuild06.flt", 224.0, 290.0, 30.0, 12.0),
         ("node", "grass_hut3.flt", 270.0, 250.0, 120.0, 14.0),
@@ -709,15 +713,52 @@ def add_objects(tiles):
         rows = max(c[1] for c in t.get("cells", [[0, 0]])) + 1
         h = np.array(t["heights"]).reshape(rows * N + 1, cols * N + 1)
         out = []
-        for kind, name, x, z, heading, radius in objects:
+        for kind, name, x, z, heading, radius, *chapter in objects:
             i, j = int(round(x / SPACING)), int(round(z / SPACING))
             reach = max(1, int(np.ceil(radius / SPACING)))
             near = h[max(0, j - reach):j + reach + 1, max(0, i - reach):i + reach + 1]
             quad = t["ground"][int(z // (CELL / QUADS)) * cols * QUADS + int(x // (CELL / QUADS))]
             if not (0 <= x <= cols * CELL and 0 <= z <= rows * CELL) or quad in ("2", PAVED) or near.max() - near.min() > 0.2 * radius:
                 raise ValueError(f"{tile_name}: {name} at ({x}, {z}) is off its box, on rock or on a slope")
-            out.append({"kind": kind, "name": name, "x": x, "z": z, "heading": heading, "radius": radius})
+            out.append({"kind": kind, "name": name, "x": x, "z": z, "heading": heading, "radius": radius}
+                       | ({"chapter": chapter[0]} if chapter else {}))
         t["objects"] = out
+
+
+# The textures laid over a tile's paved quads, by tile name, in draw order: (chapter, texture, (x0, z0, x1, z1),
+# u axis, repeat metres, overlay). The UVs run from the rectangle's low corner in the tile's own frame, so the
+# markings turn with the tile; a tile stores texture names, never pixels. The airfield is painted as C1 lays its
+# own: tarmac01 (a 64 m runway, dashed centre line, one repeat across) with tarmac_lines thresholds and
+# tarmac_skid01 touchdown marks, tarmac_road01 (a yellow-lined taxiway), tarmac06 apron under tarmac_planespot.
+PAINT = {
+    "airfield": [
+        ("C1", "tarmac01", (960.0, 1536.0, 2112.0, 1600.0), "x", 64.0, False),
+        ("C1", "tarmac_lines", (896.0, 1536.0, 960.0, 1600.0), "z", 64.0, False),
+        ("C1", "tarmac_lines", (2112.0, 1536.0, 2176.0, 1600.0), "z", 64.0, False),
+        ("C1", "tarmac_skid01", (960.0, 1536.0, 1216.0, 1600.0), "z", 64.0, True),
+        ("C1", "tarmac_skid01", (1856.0, 1536.0, 2112.0, 1600.0), "z", 64.0, True),
+        ("C1", "tarmac_road01", (1920.0, 1408.0, 1984.0, 1536.0), "z", 64.0, False),
+        ("C1", "tarmac06", (1664.0, 1280.0, 2176.0, 1408.0), "x", 64.0, False),
+        ("C1", "tarmac_planespot", (1664.0, 1280.0, 2176.0, 1408.0), "x", 128.0, True),
+    ],
+}
+
+
+def add_paint(tiles):
+    """Writes PAINT into its tiles as "paint", after checking each rectangle lies on paved quads only."""
+    by_name = {t["name"]: t for t in tiles}
+    step = CELL / QUADS
+    for tile_name, paints in PAINT.items():
+        t = by_name[tile_name]
+        cols = max(c[0] for c in t.get("cells", [[0, 0]])) + 1
+        out = []
+        for chapter, texture, (x0, z0, x1, z1), u, repeat, overlay in paints:
+            quads = [t["ground"][b * cols * QUADS + a] for b in range(int(z0 // step), int(z1 // step)) for a in range(int(x0 // step), int(x1 // step))]
+            if not quads or any(q != PAVED for q in quads):
+                raise ValueError(f"{tile_name}: {texture} over ({x0}, {z0}, {x1}, {z1}) leaves the paving")
+            out.append({"chapter": chapter, "texture": texture, "rect": [x0, z0, x1, z1], "u": u, "repeat": repeat}
+                       | ({"overlay": True} if overlay else {}))
+        t["paint"] = out
 
 
 # AI path pieces (decision 15). A port sits at the middle of an edge's low span, a function of its
@@ -941,6 +982,7 @@ def main():
         "ground": "".join(paved),
     })
     add_objects(tiles)
+    add_paint(tiles)
     add_paths(tiles)
     out = {
         "_about": "Basic 1 km desert tiles, written by desert_tiles.py; do not edit by hand.",
