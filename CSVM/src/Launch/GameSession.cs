@@ -1918,7 +1918,8 @@ public partial class GameSession : Node3D
         // Chapter-scoped data, so the --node= partial stage skips it with the rest of the dressing.
         if (state.NodeSubtree == null)
         {
-            _labs!.BuildAiNetsOverlay(state, _plane, () => AiPlanes, () => _netTrailers);
+            _labs!.BuildAiNetsOverlay(state, _plane, () => AiPlanes, () => _netTrailers,
+                _spec.GeneratedSeed != null ? () => _career?.Nets ?? Array.Empty<AiNet>() : null);
         }
 
         // --node=: the built subtree's WORLD-frame box. ⚠ Do not read it from GlobalTransform (the

@@ -81,6 +81,10 @@ public sealed partial class AiNetsOverlay : Node
     /// authored coordinates, which is also what an unanchored or unresolved net gets.</summary>
     public Func<AiNet, Vector3>? TrailerOffsetOf { get; init; }
 
+    /// <summary>The nets to draw in place of the chapter's. A generated world replaces the chapter's ground, so its
+    /// patrols fly the career sortie's lanes. Null draws the chapter's.</summary>
+    public Func<IReadOnlyList<AiNet>>? NetsInstead { get; init; }
+
     public override void _Process(double delta)
     {
         if (DebugShow && !_debugDone)
@@ -147,8 +151,15 @@ public sealed partial class AiNetsOverlay : Node
         _nets ??= LoadAndCensus();
         if (_nets.Count == 0)
         {
-            Log.Warn("world", $"ai nets overlay: {_chapter} ships no ne0* patrol nets ({_chapterZrdr})");
-            ShowNotice($"NO PATROL NETS IN {_chapter}");
+            if (NetsInstead != null)
+            {
+                Log.Warn("world", $"ai nets overlay: the generated world has no lane routes (a career sortie builds them)");
+            }
+            else
+            {
+                Log.Warn("world", $"ai nets overlay: {_chapter} ships no ne0* patrol nets ({_chapterZrdr})");
+            }
+            ShowNotice(NetsInstead != null ? "NO LANE ROUTES" : $"NO PATROL NETS IN {_chapter}");
             _shown = true; // the notice is the overlay; F13 again clears it
             return;
         }
@@ -234,14 +245,15 @@ public sealed partial class AiNetsOverlay : Node
         List<AiNet> nets;
         try
         {
-            nets = AiNets.Load(_chapterZrdr);
+            nets = NetsInstead != null ? new List<AiNet>(NetsInstead()) : AiNets.Load(_chapterZrdr);
         }
         catch (Exception e) when (e is System.IO.IOException or System.IO.InvalidDataException)
         {
             Log.Warn("world", $"ai nets overlay: cannot read {_chapterZrdr}: {e.Message}");
             return new List<AiNet>();
         }
-        Log.Info("world", $"ai nets: {_chapter} ships {nets.Count} patrol net(s)");
+        string source = NetsInstead != null ? "the generated world" : _chapter;
+        Log.Info("world", $"ai nets: {source} ships {nets.Count} patrol net(s)");
         foreach (var net in nets)
         {
             string trailer = net.Trailer is { } t

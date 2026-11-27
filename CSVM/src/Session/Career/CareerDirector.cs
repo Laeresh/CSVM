@@ -161,6 +161,9 @@ public sealed class CareerDirector
     /// <summary>The flight's start, the one entry of the session's spawn list.</summary>
     public SpawnPoint Start => new(Mission.PlayerStart, Mission.PlayerHeadingDeg);
 
+    /// <summary>Every route of the sortie's catalogue as the net a follower walks, for the AI net overlay.</summary>
+    public IReadOnlyList<AiNet> Nets => _catalogue.Routes.Select(NetOf).ToList();
+
     /// <summary>How the sortie ended, null while it flies.</summary>
     public SortieEnding? Ending { get; private set; }
 
