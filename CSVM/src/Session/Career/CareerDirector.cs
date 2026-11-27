@@ -149,6 +149,9 @@ public sealed class CareerDirector
     // B13: whether the prize has struck its colours, and the capture once a plane boards it.
     private bool _surrendered;
     private CapturedPrize? _capture;
+    // B18: whether the captain has a kill with guns, and one with rockets, for the weapon-kill bonus.
+    private bool _gunKill;
+    private bool _rocketKill;
     // The ray down a down's land-or-water answer reads; null with no built world, where every down is lost.
     private IGroundProbe? _ground;
     private float _elapsed;
@@ -415,6 +418,8 @@ public sealed class CareerDirector
             Defence = order.Contract.Job == JobType.Defence
                 ? new CareerDefenceSpec(career.GunnerSkill, career.GunDeckFactor, career.GasCellsHullFactor, career.GasCellsSealRate)
                 : null,
+            // The hidden count reads no weather, so no table is loaded here.
+            Shown = career.Reveals(ContractModifiers.Roll(order.Contract, CareerWeather.None, career.Tunes).Hidden),
         };
     }
 
@@ -560,12 +565,23 @@ public sealed class CareerDirector
             return null;
         }
 
-        mission = mission with { WeatherMission = ContractModifiers.Roll(contract, CareerWeather.Load(), CareerTunes.Default).Weather?.Mission };
+        var modifiers = ContractModifiers.Roll(contract, CareerWeather.Load(), CareerTunes.Default);
+        mission = mission with
+        {
+            WeatherMission = modifiers.Weather?.Mission,
+            Bonuses = modifiers.Bonuses,
+            RevealedBonuses = modifiers.BonusesShown(spec.CareerSortie?.Shown ?? 0).Count,
+        };
         string from = spec.CareerSeed is { } flag ? $"--career-seed={flag}" : "the menu";
         Log.Info("core", $"career: {contract.Job} threat {contract.Threat} seed {contract.Seed} from {from}: {mission.Enemies.Count} enemies ({mission.Enemies.Count(e => e.Wave == EnemyWave.Reserve)} in reserve), {mission.Targets.Count} targets, {mission.WingmanSeats} wingmen, start ({mission.PlayerStart.X:0},{mission.PlayerStart.Y:0},{mission.PlayerStart.Z:0}) heading {mission.PlayerHeadingDeg:0}");
         foreach (string line in CareerBriefing.Lines(mission))
         {
             Log.Info("core", $"career briefing: {line}");
+        }
+
+        for (int i = 0; i < mission.Bonuses.Count; i++)
+        {
+            Log.Info("core", $"career: bonus {CareerBriefing.Bonus(mission.Bonuses[i])} ({(i < mission.RevealedBonuses ? "revealed" : "hidden")})");
         }
 
         return new CareerDirector(spec, contract, mission, catalogue)
@@ -856,6 +872,11 @@ public sealed class CareerDirector
             Post($"{(objective.Primary ? "PRIMARY" : "SECONDARY")}: {CareerBriefing.Objective(objective).ToUpperInvariant()}");
         }
 
+        foreach (var bonus in Mission.Bonuses.Take(Mission.RevealedBonuses))
+        {
+            Post($"BONUS: {CareerBriefing.Bonus(bonus).ToUpperInvariant()}");
+        }
+
         if (_rigs.Count > 0 && _rigs[0].Controller is { } captain)
         {
             WireCaptain(captain);
@@ -874,6 +895,14 @@ public sealed class CareerDirector
 
         int obeying = _orders.Give(order, _elapsed, target);
         Log.Info("core", $"career: the captain orders {order} at {_elapsed:0.0} s{(order == FlightOrder.AttackMyTarget ? $" on {TargetPool.TargetLabel(target)}" : "")}, {obeying} of {_orders.Count} wingmen to obey");
+    }
+
+    /// <summary>The captain shot an enemy down with <paramref name="weapon"/>, null for neither guns nor
+    /// rockets. The enemy's down handler calls it; the unit tests call it with no aircraft.</summary>
+    internal void CaptainKill(BonusWeapon? weapon)
+    {
+        _gunKill |= weapon == BonusWeapon.Guns;
+        _rocketKill |= weapon == BonusWeapon.Rockets;
     }
 
     /// <summary>One sim step. It damages the parts in any gang zone a hit broke through and releases
@@ -1161,6 +1190,16 @@ public sealed class CareerDirector
                 scorer.Kills++;
             }
 
+            if (scorer != null && scorer == _captainPlane)
+            {
+                CaptainKill(ai.KillingWeapon switch
+                {
+                    { IsRocket: true } => BonusWeapon.Rockets,
+                    { IsGun: true } => BonusWeapon.Guns,
+                    _ => null,
+                });
+            }
+
             _enemyDowns.Add(DownOf(flight, ai, byGang: scorer != null));
         };
         _enemies.Add((flight, ai));
@@ -1266,6 +1305,14 @@ public sealed class CareerDirector
         }
     }
 
+    // What the ending tells the bonuses. A client defence's hull counts lost at its first gas bag down.
+    private BonusFacts Facts(bool primary, bool hullLost, int gunShots, int gunHits)
+    {
+        int client = ClientHull != null ? _hulls?.SurvivorsOf(ClientHull.Node) ?? -1 : -1;
+        return new BonusFacts(primary, _elapsed, hullLost || (client >= 0 && client < ClientHull!.Healthy.Count),
+            _capture != null, _gunKill, _rocketKill, gunShots, gunHits);
+    }
+
     private bool IsMet(MissionObjective objective) => objective.Kind switch
     {
         ObjectiveKind.DestroyTargets => _targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab)
@@ -1299,6 +1346,10 @@ public sealed class CareerDirector
         // Every primary: a base defence has two, one per raider wave.
         bool primary = !hullLost && Enumerable.Range(0, Mission.Objectives.Count).All(i => !Mission.Objectives[i].Primary || _met.Contains(i));
         int alive = GangHull != null ? _hulls?.SurvivorsOf(GangHull.Node) ?? -1 : -1;
+        int gunShots = _projectiles?.CannonRoundsFired ?? 0;
+        int gunHits = _projectiles?.CannonHits ?? 0;
+        var facts = Facts(primary, hullLost, gunShots, gunHits);
+        var bonusesMet = Mission.Bonuses.Select((b, i) => (b, i)).Where(x => x.b.Met(facts, CareerTunes.Default)).ToList();
         var result = new SortieResult
         {
             PrimaryMet = primary,
@@ -1306,8 +1357,10 @@ public sealed class CareerDirector
             // Decision 21: the captain's down withdraws every wingman still flying.
             Planes = _gang.Select(g => g.Report(withdrawn: captainDown && _wingmen.Contains(g))).ToList(),
             EnemyDowns = _enemyDowns.ToList(),
-            GunShots = _projectiles?.CannonRoundsFired ?? 0,
-            GunHits = _projectiles?.CannonHits ?? 0,
+            GunShots = gunShots,
+            GunHits = gunHits,
+            BonusesMet = bonusesMet.Select(x => x.b.Kind).ToList(),
+            WeatherFlown = Mission.WeatherMission != null,
             GasbagsLost = alive >= 0 ? GangHull!.Healthy.Count - alive : 0,
             Prizes = _capture == null ? new() : new() { _capture },
             Crates = _capture == null ? new() : Boarding.ZeppelinCargo(Contract.Seed, CareerTunes.Default),
@@ -1332,6 +1385,15 @@ public sealed class CareerDirector
         }
 
         Post(primary ? "MISSION COMPLETED" : hullLost ? "THE ZEPPELIN IS LOST" : "MISSION FAILED");
+        foreach (var (bonus, i) in bonusesMet)
+        {
+            Log.Info("core", $"career: bonus met: {CareerBriefing.Bonus(bonus)} ({(i < Mission.RevealedBonuses ? "revealed" : "hidden")})");
+            if (i < Mission.RevealedBonuses)
+            {
+                Post($"BONUS COMPLETE: {CareerBriefing.Bonus(bonus).ToUpperInvariant()}");
+            }
+        }
+
         if (homeward)
         {
             _homeward = true;

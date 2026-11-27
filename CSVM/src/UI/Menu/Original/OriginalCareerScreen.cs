@@ -1197,13 +1197,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private static string OfferTerms(Contract c) =>
         string.Format(CultureInfo.InvariantCulture, "{0}, until day {1}", c.Employer, c.ExpiresOn);
 
-    private static string BonusWords(BonusObjective b) => b.Kind switch
-    {
-        BonusKind.UnderTime => string.Format(CultureInfo.InvariantCulture, "finish under {0}:{1:00}", b.Seconds / 60, b.Seconds % 60),
-        BonusKind.WeaponKill => b.Weapon == BonusWeapon.Guns ? "a kill with guns" : "a kill with rockets",
-        _ => Words(b.Kind).ToLowerInvariant(),
-    };
-
     // Why ACCEPT is refused, as CareerState.Accept refuses: a waiting prize, or raiders.
     private static string? AcceptRefusal(CareerState state) =>
         state.PrizePending ? "A captured prize waits: settle it at PORT, SELL."
@@ -1541,7 +1534,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             lines.Add(string.Format(CultureInfo.InvariantCulture, "Ambush expected, +{0} threat", state.Tunes.AmbushThreatShift));
         }
 
-        lines.AddRange(m.BonusesShown(shown).Select(b => "Bonus: " + BonusWords(b) + ", " + Money(b.Pay)));
+        lines.AddRange(m.BonusesShown(shown).Select(b => "Bonus: " + CareerBriefing.Bonus(b) + ", " + Money(b.Pay)));
         return lines;
     }
 

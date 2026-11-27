@@ -15,6 +15,10 @@ public enum BonusKind
     UnderTime,
     CaptureInsteadOfDestroy,
     WeaponKill,
+
+    /// <summary>The captain's gun hit rate above <see cref="CareerTunes.DuelHitRate"/>, a duel's in place
+    /// of <see cref="WeaponKill"/> (phase 4, decision 15).</summary>
+    HitRate,
 }
 
 /// <summary>What a <see cref="BonusKind.WeaponKill"/> bonus asks a kill with.</summary>
@@ -24,10 +28,29 @@ public enum BonusWeapon
     Rockets,
 }
 
+/// <summary>What a sortie's ending tells the bonuses: the primary met, the sim seconds flown, a
+/// friendly hull lost or hurt, a prize boarded. Then the captain's kills by weapon and cannon rounds
+/// fired and hit.</summary>
+public readonly record struct BonusFacts(bool Won, float Elapsed, bool TransportLost = false, bool Captured = false,
+    bool GunKill = false, bool RocketKill = false, int GunShots = 0, int GunHits = 0);
+
 /// <summary>One bonus objective and its pay. <see cref="Seconds"/> is the limit of an
 /// <see cref="BonusKind.UnderTime"/> bonus and <see cref="Weapon"/> the weapon of a
 /// <see cref="BonusKind.WeaponKill"/>; each is unused by the other kinds.</summary>
-public readonly record struct BonusObjective(BonusKind Kind, int Pay, int Seconds = 0, BonusWeapon Weapon = BonusWeapon.Guns);
+public readonly record struct BonusObjective(BonusKind Kind, int Pay, int Seconds = 0, BonusWeapon Weapon = BonusWeapon.Guns)
+{
+    /// <summary>Whether a sortie ending on <paramref name="facts"/> met this bonus. Every kind needs
+    /// the primary met, so a lost contract pays none.</summary>
+    public bool Met(BonusFacts facts, CareerTunes tunes) => facts.Won && Kind switch
+    {
+        BonusKind.NoTransportLost => !facts.TransportLost,
+        BonusKind.UnderTime => facts.Elapsed <= Seconds,
+        BonusKind.CaptureInsteadOfDestroy => facts.Captured,
+        BonusKind.WeaponKill => Weapon == BonusWeapon.Guns ? facts.GunKill : facts.RocketKill,
+        BonusKind.HitRate => facts.GunShots > 0 && facts.GunHits > tunes.DuelHitRate * facts.GunShots,
+        _ => false,
+    };
+}
 
 /// <summary>A weather a world's missions ship beside its Instant Action one. A sortie would fly
 /// the <c>weather.json</c> of <see cref="Mission"/>; the label is derived from how it differs.</summary>
