@@ -6,14 +6,17 @@ namespace CSVM.Session.Career;
 
 /// <summary>
 /// The port's weekly recruit pool: a few pilots and ground crew, each at the fixed asking wage of
-/// <see cref="CareerTunes.WageFor"/>. The pool is pure in the career's seed and the week. A save
+/// <see cref="CareerTunes.WageFor"/>, a Greedy pilot's raised. The pool is pure in the career's seed and the week. A save
 /// keeps only which slots were hired, and a hired candidate leaves the pool until the next restock.
 /// </summary>
 public sealed class RecruitPool
 {
     private static readonly CrewRole[] GroundRoles =
         { CrewRole.Mechanic, CrewRole.Quartermaster, CrewRole.Surgeon, CrewRole.Gunner, CrewRole.Navigator, CrewRole.RadioOperator };
-    private static readonly PilotTraits[] Traits = { PilotTraits.Gunslinger, PilotTraits.Careful, PilotTraits.Hothead };
+
+    // ⚠ Append only: trait t draws pick.Unit(2 + t), so a reorder rerolls every earlier recruit.
+    private static readonly PilotTraits[] Traits =
+        { PilotTraits.Gunslinger, PilotTraits.Careful, PilotTraits.Hothead, PilotTraits.Greedy, PilotTraits.Loyal, PilotTraits.RivalAce };
 
     private readonly List<CrewMember> _slots = new();
     private readonly SortedSet<int> _hired = new();
@@ -44,6 +47,11 @@ public sealed class RecruitPool
                     {
                         member.Traits |= Traits[t];
                     }
+                }
+
+                if (member.Traits.HasFlag(PilotTraits.Greedy))
+                {
+                    member.Wage = (int)Math.Round(member.Wage * tunes.GreedyWageFactor, MidpointRounding.AwayFromZero);
                 }
             }
 

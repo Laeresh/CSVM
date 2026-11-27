@@ -56,11 +56,88 @@ public sealed class CareerTunes
     /// worse hands come along.</summary>
     public (int Min, int Max) RecruitSkill { get; init; } = (1, 7);
 
-    /// <summary>The chance a recruited pilot has each of Gunslinger, Careful and Hothead.</summary>
+    /// <summary>The chance a recruited pilot has each trait, drawn in <see cref="PilotTraits"/>' order.</summary>
     public double RecruitTraitChance { get; init; } = 0.2;
 
     /// <summary>The most traits a recruited pilot comes with.</summary>
     public int RecruitMaxTraits { get; init; } = 2;
+
+    /// <summary>A Greedy recruit's asking wage over the band's, and their share over the Articles'.
+    /// Provisional, the user to confirm.</summary>
+    public double GreedyWageFactor { get; init; } = 1.25;
+
+    public double GreedyShareFactor { get; init; } = 1.5;
+
+    /// <summary>The part of the asking wage the mixed Articles pay. Provisional, the user to confirm.</summary>
+    public double MixedWageShare { get; init; } = 0.5;
+
+    /// <summary>The fraction of each contract payment and salvage sale one member takes under shares,
+    /// and under the mixed Articles. Provisional, the user to confirm.</summary>
+    public double SharesShare { get; init; } = 0.06;
+
+    public double MixedShare { get; init; } = 0.03;
+
+    /// <summary>The morale a new member, and one read from a save without it, starts at. Above
+    /// every line below, so a fresh crew flies at full skill. Provisional, the user to confirm.</summary>
+    public int StartingMorale { get; init; } = 60;
+
+    /// <summary>Morale gained by each member paid a wage at payday when cash covers the bill, and
+    /// by each member a share was paid to. Provisional, the user to confirm.</summary>
+    public int MoralePayMet { get; init; } = 2;
+
+    /// <summary>Morale lost by each member paid a wage at a payday cash does not cover. Provisional, the user to confirm.</summary>
+    public int MoraleUnpaid { get; init; } = 15;
+
+    /// <summary>Morale gained by every member on a sortie whose primary is met. Provisional, the user to confirm.</summary>
+    public int MoraleWin { get; init; } = 5;
+
+    /// <summary>Morale gained at a payday after a week with no day on a trip. Provisional, the user to confirm.</summary>
+    public int MoraleWeekInPort { get; init; } = 3;
+
+    /// <summary>The well-kept zeppelin's morale each payday: this with the gas cells sound, and the
+    /// per-level gain for each crew quarters level above 1. Provisional, the user to confirm.</summary>
+    public int MoraleWellKept { get; init; } = 1;
+
+    public int MoralePerQuartersLevel { get; init; } = 1;
+
+    /// <summary>Morale lost by every member left when one of the gang is killed. Provisional, the user to confirm.</summary>
+    public int MoraleDeath { get; init; } = 10;
+
+    /// <summary>A trip longer than these days costs every member <see cref="MoraleLongTrip"/>.
+    /// Provisional, the user to confirm.</summary>
+    public int LongTripDays { get; init; } = 4;
+
+    public int MoraleLongTrip { get; init; } = 4;
+
+    /// <summary>The jobs that break a Loyal hand's code, and the morale each one flown costs them:
+    /// a cargo raid robs civilian merchants. Provisional, the user to confirm.</summary>
+    public IReadOnlyList<JobType> CodeBreakingJobs { get; init; } = new[] { JobType.CargoRaid };
+
+    public int MoraleCodeBroken { get; init; } = 10;
+
+    /// <summary>Below this morale a wingman's every skill flies <see cref="LowMoraleSkillStep"/> lower.
+    /// Provisional, the user to confirm.</summary>
+    public int LowMoraleLine { get; init; } = 30;
+
+    public int LowMoraleSkillStep { get; init; } = 1;
+
+    /// <summary>Below this morale a member counts toward a mutiny, unless Loyal. Provisional, the user to confirm.</summary>
+    public int AngryMoraleLine { get; init; } = 20;
+
+    /// <summary>A mutiny brews when the angry members are at least this share of the crew past the
+    /// captain, and at least <see cref="MutinyMinAngry"/>. Provisional, the user to confirm.</summary>
+    public double MutinyAngryShare { get; init; } = 0.5;
+
+    public int MutinyMinAngry { get; init; } = 2;
+
+    /// <summary>Below this morale a member leaves the crew at the next port. Provisional, the user to confirm.</summary>
+    public int LeaveMoraleLine { get; init; } = 10;
+
+    /// <summary>A member's weekly chance of turning traitor at full morale and at none, linear
+    /// between. Provisional, the user to confirm.</summary>
+    public double TraitorChanceAtFullMorale { get; init; } = 0.002;
+
+    public double TraitorChanceAtNoMorale { get; init; } = 0.05;
 
     /// <summary>Experience a pilot banks for each sortie flown, crashed or not, so a pilot who
     /// scores nothing still grows slowly.</summary>

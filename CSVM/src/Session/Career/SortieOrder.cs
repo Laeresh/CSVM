@@ -179,7 +179,7 @@ public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Sea
                 }
             }
 
-            return new SeatOrder(seat.Plane, guns, pylons, PilotOf(flier));
+            return new SeatOrder(seat.Plane, guns, pylons, PilotOf(flier, career.Tunes));
         }
     }
 
@@ -191,11 +191,13 @@ public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Sea
         return plane.CanFly;
     }
 
-    /// <summary><paramref name="member"/> as the plain values a seat carries into the flight.</summary>
-    public static CareerPilotSpec PilotOf(CrewMember member)
+    /// <summary><paramref name="member"/> as the plain values a seat carries into the flight. Low morale
+    /// flies every skill <see cref="Articles.SkillPenalty"/> lower, never below 0, by <paramref name="tunes"/> or the defaults.</summary>
+    public static CareerPilotSpec PilotOf(CrewMember member, CareerTunes? tunes = null)
     {
         ArgumentNullException.ThrowIfNull(member);
-        return new CareerPilotSpec(member.Id, Enum.GetValues<PilotSkill>().Select(s => member[s]).ToArray(), (int)member.Traits);
+        int low = Articles.SkillPenalty(member, tunes ?? CareerTunes.Default);
+        return new CareerPilotSpec(member.Id, Enum.GetValues<PilotSkill>().Select(s => Math.Max(0, member[s] - low)).ToArray(), (int)member.Traits);
     }
 
     /// <summary>The default flier of each wingman plane in <paramref name="planes"/> (decision 27).

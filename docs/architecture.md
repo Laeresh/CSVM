@@ -967,10 +967,11 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 
 **`Session.Career`**, the career mode's state, engine-free: money, time, planes, crew, stock and contracts.
 
-- `src/Session/Career/CareerState.cs`, one career's whole state, the crew and every port included, and its operations: paydays, restocks, board refreshes, repairs, accepting a contract, hiring and firing.
+- `src/Session/Career/CareerState.cs`, one career's whole state, the crew and every port included, and its operations: paydays, restocks, board refreshes, repairs, accepting a contract, hiring and firing, the Articles and the crew's morale.
 - `src/Session/Career/CareerStore.cs`, JSON persistence for careers under `user://Careers/`, one file each with the previous save kept as a backup.
 - `src/Session/Career/CareerTunes.cs`, every economy number the career uses, each a tune, in one class.
-- `src/Session/Career/CrewMember.cs`, one crew member: the captain, a pilot with four skills, experience, traits and injury, or ground crew with one skill; each with a weekly wage.
+- `src/Session/Career/CrewMember.cs`, one crew member: the captain, a pilot with four skills, experience, traits and injury, or ground crew with one skill; each with an asking wage and morale.
+- `src/Session/Career/Articles.cs`, how the crew is paid (wages, shares or mixed) and the morale lines: the paid wage and share, the low-morale skill step, leaving, anger and the traitor chance.
 - `src/Session/Career/CareerDice.cs`, the career's keyed randomness: a pure function of the career's seed, a stream name and integer keys.
 - `src/Session/Career/Ledger.cs`, cash, debt and every entry that moved them; a bill cash cannot cover becomes debt.
 - `src/Session/Career/PlaneInstance.cs`, one owned plane: its hangar build, the armour each zone has lost, damaged parts, its kept rockets and the repair quote.
