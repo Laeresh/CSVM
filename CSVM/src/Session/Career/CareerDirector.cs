@@ -199,8 +199,8 @@ public sealed class CareerDirector
     /// its survivor threshold <see cref="ClientRequired"/>'s. Null on every other job or an unread record.</summary>
     public ZeppelinDef? ClientHull { get; private init; }
 
-    /// <summary>The record a zeppelin assault's target is built from (<see cref="MissionSpec.EnemyZeppelin"/>),
-    /// re-aimed at <c>player</c>; null on every other job or an unread record.</summary>
+    /// <summary>The record an assault's target or a cargo raid's transport is built from (<see cref="MissionSpec.EnemyZeppelin"/>),
+    /// re-aimed at <c>player</c>. Null on every other job or an unread record.</summary>
     public ZeppelinDef? EnemyHull { get; private init; }
 
     /// <summary>Every zeppelin the session builds for this sortie. The gang's comes first at its mooring
@@ -263,6 +263,9 @@ public sealed class CareerDirector
 
     /// <summary>Whether this sortie assaults an enemy zeppelin: won when its hull falls or it is boarded once surrendered (B13).</summary>
     public bool Assault => Contract.Job == JobType.ZeppelinAssault;
+
+    /// <summary>Whether this sortie raids a cargo zeppelin: won only by boarding it once surrendered, lost when it falls (B11).</summary>
+    public bool CargoRaid => Contract.Job == JobType.CargoRaid;
 
     /// <summary>Whether this sortie is a duel: guns only on both planes and no relaunch.</summary>
     public bool Duel => Contract.Job == JobType.Duel;
@@ -337,8 +340,8 @@ public sealed class CareerDirector
         PrefabModels.TryGetValue(chapter, out var models) && models.TryGetValue(prefab, out string? model) ? model : null;
 
     /// <summary>Whether a board on <paramref name="chapter"/> offers <paramref name="job"/>: a strike needs a
-    /// model for every target prefab, and a base defence is never offered. A patrol, a bounty, a duel,
-    /// a client defence and an assault fly on every world, whose <c>IA1</c> authors <c>multiplayer1zep</c>. Engine-free.</summary>
+    /// model for every target prefab, and a base defence is never offered. Every other job flies on
+    /// every world, whose <c>IA1</c> authors <c>multiplayer1zep</c>. Engine-free.</summary>
     public static bool CanFly(string chapter, JobType job) => job switch
     {
         JobType.Strike => MissionGenerator.TargetPrefabs.All(p => ModelFor(chapter, p) != null),
@@ -553,7 +556,7 @@ public sealed class CareerDirector
                 enemy = Zeppelins.Load(missionZrdr(world, target.Mission)).FirstOrDefault(d => d.Node.Equals(target.Node, StringComparison.OrdinalIgnoreCase)) is { } record
                     ? record with { Targets = new[] { "player" } }
                     : null;
-                Log.Info("core", $"career: the assault's {target.Node} from {target.Mission} at ({target.Position.X:0},{target.Position.Y:0},{target.Position.Z:0}) on net {target.Net}{(enemy == null ? ", but its record cannot be read: nothing to bring down" : "")}");
+                Log.Info("core", $"career: the {CareerBriefing.Title(contract.Job).ToLowerInvariant()}'s {target.Node} from {target.Mission} at ({target.Position.X:0},{target.Position.Y:0},{target.Position.Z:0}) on net {target.Net}{(enemy == null ? ", but its record cannot be read: nothing to bring down" : "")}");
             }
         }
         catch (Exception e)
@@ -867,7 +870,7 @@ public sealed class CareerDirector
             ArmClient(client);
         }
 
-        if (Assault && EnemyHull != null && world?.FindNodes(EnemyHull.Node).FirstOrDefault() is { } target)
+        if (EnemyHull != null && world?.FindNodes(EnemyHull.Node).FirstOrDefault() is { } target)
         {
             ArmAssault(target);
         }
@@ -1002,6 +1005,15 @@ public sealed class CareerDirector
             return;
         }
 
+        // B11, decision 12: destroying the transport takes nothing, so the raid ends with its primary unmet.
+        if (CargoRaid && EnemyHull != null && _hulls?.IsDead(EnemyHull.Node) == true)
+        {
+            Log.Info("core", $"career: the transport {EnemyHull.Node} falls after {_elapsed:0.0} s, its cargo lost with it");
+            Post("THE TRANSPORT FALLS, ITS CARGO LOST");
+            Finish(captainDown: _offer != null);
+            return;
+        }
+
         if (_target != null && !_broadsideOpen && !_surrendered && _gang.Any(g => g.Aircraft.InPlay && g.Aircraft.WorldPosition.DistanceTo(_target.GlobalPosition) <= (EnemyHull!.CannonFireRange ?? 0f)))
         {
             _broadsideOpen = _hulls!.SetCannonsEngaged(EnemyHull!.Node, true, "the zeppelin assault, the flight in range");
@@ -1020,8 +1032,8 @@ public sealed class CareerDirector
             }
         }
 
-        // An assault's hull down leaves nothing to fight for, so a cannon still standing is lost with it.
-        if ((_met.Count == Mission.Objectives.Count && AmbushSettled()) || (Assault && _met.Any(i => Mission.Objectives[i].Primary)))
+        // An assault's hull down or a raid's boarding leaves nothing to fight for, so a secondary still open is lost with it.
+        if ((_met.Count == Mission.Objectives.Count && AmbushSettled()) || (EnemyHull != null && _met.Any(i => Mission.Objectives[i].Primary)))
         {
             // The wingmen finishing it while the captain waits on the relaunch is still a down.
             Finish(captainDown: _offer != null);
@@ -1366,6 +1378,7 @@ public sealed class CareerDirector
         ObjectiveKind.DestroyCannons => EnemyHull != null && _hulls?.CannonsDown(EnemyHull.Node) == true,
         // B13: dead engines surrender the hull (StepPrize), so the hull falling or a boarding meets it.
         ObjectiveKind.DestroyZeppelin => EnemyHull != null && _hulls != null && (_hulls.IsDead(EnemyHull.Node) || _capture != null),
+        ObjectiveKind.CaptureCargo => _capture != null,
         _ => _enemies.Where(e => e.Flight.Wave == objective.Wave).All(e => _down.Contains(e.Aircraft)),
     };
 
@@ -1408,7 +1421,9 @@ public sealed class CareerDirector
             WeatherFlown = Mission.WeatherMission != null,
             GasbagsLost = alive >= 0 ? GangHull!.Healthy.Count - alive : 0,
             Prizes = _capture == null ? new() : new() { _capture },
-            Crates = _capture == null ? new() : Boarding.ZeppelinCargo(Contract.Seed, CareerTunes.Default),
+            Crates = _capture == null ? new()
+                : CargoRaid ? Boarding.RaidCargo(Contract.Seed, Contract.Threat, CareerTunes.Default)
+                : Boarding.ZeppelinCargo(Contract.Seed, CareerTunes.Default),
         };
         Ending = new SortieEnding(primary, met, captainDown, quit, _elapsed, result);
         Log.Info("core", $"career: sortie over after {_elapsed:0.0} s, primary {(primary ? "met" : "NOT met")}, {result.SecondariesMet} secondaries met{(captainDown ? ", the captain is down" : "")}{(quit ? ", quit through the pause menu" : "")}{(hullLost ? ", the defended zeppelin is lost" : "")}{(_hulls != null ? $", {result.GasbagsLost} gas bag(s) lost" : "")}");
@@ -1627,8 +1642,8 @@ public sealed class CareerDirector
         Log.Info("core", $"career: client defence, the client's {ClientHull.Node}{(woken ? " woken" : "")}, {(engaged ? $"its broadside engaged on team {InstantActionRuntime.EnemyTeam}" : "no broadside")}, lost below {ClientHull.NumHealthyRequired} of {ClientHull.Healthy.Count} gas bags");
     }
 
-    // B12: the target's guns woken with it, as Instant Action wakes its objective zeppelin's. Its
-    // broadside waits for the flight to come within the record's cannon_fire_range (Step).
+    // B12, B11: the target's or transport's guns woken with it, as Instant Action wakes its objective
+    // zeppelin's. Its broadside waits for the flight to come within the record's cannon_fire_range (Step).
     private void ArmAssault(Node3D hull)
     {
         FindHulls(hull);
@@ -1639,8 +1654,11 @@ public sealed class CareerDirector
         }
 
         _target = hull;
-        int guns = _hulls.WakeTurrets(EnemyHull.Node, "the zeppelin assault");
-        Log.Info("core", $"career: zeppelin assault on {EnemyHull.Node}, {guns} gun(s) woken, its broadside waits for the flight within {EnemyHull.CannonFireRange ?? 0f:0} m, won when its hull falls (survivors below {EnemyHull.NumHealthyRequired} of {EnemyHull.Healthy.Count} gas bags) or when boarded, struck on its {EnemyHull.Engines.Count} engines dead or its escort down");
+        string job = CareerBriefing.Title(Contract.Job).ToLowerInvariant();
+        // B11: C3's cargozep1 record is deactivated, out of the world until a mission script wakes it.
+        bool woken = _hulls.Wake(EnemyHull.Node);
+        int guns = _hulls.WakeTurrets(EnemyHull.Node, "the " + job);
+        Log.Info("core", $"career: {job} on {EnemyHull.Node}{(woken ? " (woken)" : "")}, {guns} gun(s) woken, its broadside waits for the flight within {EnemyHull.CannonFireRange ?? 0f:0} m, won when its hull falls (survivors below {EnemyHull.NumHealthyRequired} of {EnemyHull.Healthy.Count} gas bags) or when boarded, struck on its {EnemyHull.Engines.Count} engines dead or its escort down");
     }
 
     // B13, decision 10: the prize strikes its colours on its engines or its escort (Boarding). A human
@@ -1672,7 +1690,8 @@ public sealed class CareerDirector
             if (rig.Controller is { InPlay: true } plane
                 && Boarding.Boards(_surrendered, _target.GlobalPosition, plane.WorldPosition, plane.GlobalTransform.Basis, tunes))
             {
-                _capture = new CapturedPrize(PrizeKind.Zeppelin, prize.Node, tunes.PrizeZeppelinCaptives);
+                // B11: a raid keeps the cargo, not the hull; a transport rolls A4's fitted-plane find instead.
+                _capture = new CapturedPrize(CargoRaid ? PrizeKind.Transport : PrizeKind.Zeppelin, prize.Node, tunes.PrizeZeppelinCaptives);
                 Post("THE ZEPPELIN IS BOARDED");
                 Log.Info("core", $"career: {plane.Name} boards the prize {prize.Node} after {_elapsed:0.0} s, {_capture.Captives} prisoner(s) taken");
                 return;

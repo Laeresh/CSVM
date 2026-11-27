@@ -640,6 +640,10 @@ public sealed class CareerTunes
 
     public int PrizeZeppelinCrates { get; init; } = 2;
 
+    /// <summary>A boarded cargo raid's crates past the assault's <see cref="PrizeZeppelinCrates"/>, per
+    /// contract skull (phase 4 B11). Provisional, the user to confirm.</summary>
+    public int CargoRaidCratesPerThreat { get; init; } = 1;
+
     /// <summary>Metres between the captain and the ace at a duel's start, head-on at one altitude.
     /// Provisional, the user to confirm.</summary>
     public float DuelDistance { get; init; } = 2000f;

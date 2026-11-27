@@ -26,8 +26,8 @@ public class CareerWorldsTests
             }
 
             bool thin = port.World is "C1B" or "C1C" or "C2B";
-            // Thin worlds ship no target model, so no strike; every world rolls a bounty, a duel, a client defence and an assault.
-            Assert.Equal(thin ? new[] { JobType.Patrol, JobType.Bounty, JobType.Duel, JobType.ClientDefence, JobType.ZeppelinAssault } : new[] { JobType.Patrol, JobType.Strike, JobType.Bounty, JobType.Duel, JobType.ClientDefence, JobType.ZeppelinAssault },
+            // Thin worlds ship no target model, so no strike; every world rolls a bounty, a duel, a client defence, an assault and a raid.
+            Assert.Equal(thin ? new[] { JobType.Patrol, JobType.Bounty, JobType.Duel, JobType.ClientDefence, JobType.ZeppelinAssault, JobType.CargoRaid } : new[] { JobType.Patrol, JobType.Strike, JobType.Bounty, JobType.Duel, JobType.ClientDefence, JobType.ZeppelinAssault, JobType.CargoRaid },
                 jobs.Order().ToArray());
         }
     }
@@ -59,6 +59,7 @@ public class CareerWorldsTests
             Assert.NotNull(CareerDirector.Generate(chapter, patrol with { Job = JobType.Duel }, catalogue, 1));
             Assert.NotNull(CareerDirector.Generate(chapter, patrol with { Job = JobType.ClientDefence }, catalogue, 1)?.Client);
             Assert.NotNull(CareerDirector.Generate(chapter, patrol with { Job = JobType.ZeppelinAssault }, catalogue, 1)?.EnemyZeppelin);
+            Assert.NotNull(CareerDirector.Generate(chapter, patrol with { Job = JobType.CargoRaid }, catalogue, 1)?.EnemyZeppelin);
 
             var strike = CareerDirector.Generate(chapter, patrol with { Job = JobType.Strike, Threat = 5 }, catalogue, 1);
             Assert.Equal(strikes, strike != null);

@@ -461,7 +461,7 @@ public class OriginalCareerTests
 
         Assert.Equal(OriginalScreen.CareerDebrief, shell.Screen);
         var lines = shell.Compose().Lines.Select(l => l.Text).ToList();
-        Assert.Contains("Rusty Gulls - " + contract.Job, lines);
+        Assert.Contains("Rusty Gulls - " + CareerBriefing.Title(contract.Job), lines);
         Assert.Contains("Mission Completed", lines);
         Assert.Contains("25%", lines);
         Assert.Contains("02:05", lines);
@@ -556,7 +556,7 @@ public class OriginalCareerTests
         var planeLines = lines.Where(l => l.Text.StartsWith("    ", StringComparison.Ordinal) || names.Any(n => l.Text.StartsWith(n, StringComparison.Ordinal))).ToList();
         Assert.Equal(SortieOrder.MaxSeats * 4, planeLines.Count);
         Assert.All(planeLines, l => Assert.True(l.X < 100f && l.Y + l.Size <= 533f && l.Text.Length * l.Size <= 42 * 14, l.Text));
-        var objectives = lines.Single(l => l.Text.StartsWith(contract.Job + " contract", StringComparison.Ordinal));
+        var objectives = lines.Single(l => l.Text.StartsWith(CareerBriefing.Title(contract.Job) + " contract", StringComparison.Ordinal));
         Assert.True(objectives.Y + (objectives.Text.Split('\n').Length * objectives.Leading) < planeLines.Min(l => l.Y));
 
         // The right page keeps fee and bonus alone above the card.
@@ -1444,7 +1444,7 @@ public class OriginalCareerTests
 
     // An offer row's job and threat, the start of its label.
     private static string Head(Contract offer, int threat) =>
-        (offer.Job.ToString().ToUpperInvariant() + " ") + new string('*', threat) + "  ";
+        (CareerBriefing.Title(offer.Job).ToUpperInvariant() + " ") + new string('*', threat) + "  ";
 
     // The board row of the first offer that seats wingmen: a duel flies the captain alone.
     private static string WingedOffer(CareerFeature career) => OriginalCareerScreen.OfferRowPrefix

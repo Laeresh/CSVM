@@ -328,7 +328,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave B, the jobs in flight
 
-11. ☐ Cargo raid
+11. ☑ Cargo raid
 12. ☑ Zeppelin assault
 13. ☑ Prize capture and ladder boarding
 14. ☐ Escort
@@ -892,7 +892,75 @@ original-game pilot name list (the IA ace names are original data).
 
 # Wave B, the jobs in flight
 
-## B11 ☐ Cargo raid
+## B11 ☑ Cargo raid
+
+**Landed.** Decision 12, "raid a cargo zeppelin", on B12's escorted-hull template and B13's
+surrender and boarding, keyed on the hull.
+- `JobType` appends `CargoRaid` after `ZeppelinAssault`; `CanFly` lets it fly on every world. B16's
+  reservoir draw gives it the slot on draw 9 at 1 in 7 (1 in 6 on a thin world), so a seed changes
+  job only into the raid. Of the suites' pinned seeds only the duel's changed: seed 9 is now a threat
+  3 cargo raid on C3 and became the raid suite's seed, and the duel moved to 129 (threat 3 on C3,
+  rolling B18's hit-rate bonus alone).
+  Patrol 212 and 10, strike 70, bounty 3, client defence 29 and 38 and assault 32 keep their jobs.
+  The seed-1 board now reads client defence, cargo raid, cargo raid, zeppelin assault, zeppelin
+  assault; the coverage walk's offer 3 is still the assault, which seats wingmen. Over 1,000 board
+  days on C3 (1,136 offers): patrol 13.6 %, strike 15.1 %, bounty 14.1 %, duel 12.8 %, client
+  defence 15.1 %, zeppelin assault 13.9 %, cargo raid 15.6 %.
+- `SiteCatalogue.Cargo` is the transport: the first harvested cargo hull authored `enemy`, else the
+  first not authored `ally`, else `Assault`'s `multiplayer1zep`. Per world: C2 `cargozep2` (M05,
+  enemy, net `M5Cargozep`), C3 `cargozep1` (M01, unauthored, `deactivated`, net `M1CargoAlt`), C5
+  `cargozep1` (M03, enemy, active, net `M3Cargo1`), and `multiplayer1zep` on C1, C1B, C1C, C2B and
+  C4 (C4's `cargozep2` and `cargozep3` are both authored `ally`, the client defence's). Every cargo
+  hull has 14 engines and no broadside; C3's needs all 5 of its gas bags, the others 3 of 5.
+- `MissionGenerator.Escorted` is B12's assault template shared by both jobs (the assault's draws
+  are unchanged): the hull at its record position as the centre, `ZeppelinHullValue` off the budget,
+  the escort on a ring at `DefenderRing` and the reserve from the far side. A raid sets
+  `MissionSpec.EnemyZeppelin` to the transport and has one objective, the new
+  `ObjectiveKind.CaptureCargo` (primary).
+- `CareerDirector` builds the transport as B12's `EnemyHull` on team 2 flying its record's net, and
+  `Begin` arms it as the assault's (`ArmAssault`, now keyed on `EnemyHull`), waking a `deactivated`
+  record first (`ZeppelinRuntime.Wake`, C3's `cargozep1`). The trap about `IA1`'s `zepstate` does
+  not bite: `cgzepstate` is an `OBJECT_TRANSLATE_STATE`, not an SI script, so the runtime seats the
+  hull at its M01 record and flies it on `M1CargoAlt` (the suite finds it moving). A broadside, where
+  the hull has one (`multiplayer1zep`), engages as the assault's. `StepPrize` surrenders it on its
+  engines or its escort and boards it through the cone; on a raid the capture is a
+  `PrizeKind.Transport` prize, so A4 keeps no zeppelin and rolls its 5 % fitted plane, A5 jails its
+  `PrizeZeppelinCaptives`, and `SortieResult.Crates` carries `Boarding.RaidCargo`. `Step` ends the
+  raid at the boarding, or with the primary unmet when the transport falls ("THE TRANSPORT FALLS, ITS
+  CARGO LOST").
+- `CareerBriefing.Title` gives "Cargo raid" (the board's "CARGO RAID", the flight check, the debrief),
+  `Primary` gives `CaptureCargo`, and the briefing names the transport and its escort. The debrief
+  tests now read a job's name through `Title`.
+- The gate's new `career-cargo-raid` (windowed for its photograph, about 10 s) flies seed 9 on C3
+  (near the mooring, three enemies): the transport woken, shown and flying its route on the enemy
+  team with its escort about it, the engines' death striking it, the boarding winning it with the
+  transport prize, the crates and the crew, and the career stowing the crates and jailing the crew
+  with no zeppelin kept; a second flight kills its gas bags and finds the raid unmet with nothing
+  taken. The release tier's `career-worlds` builds each world's raid and finds its transport and
+  escort. `CareerCargoRaidTests` covers the board, the seeds, the transport rule, the template, the
+  crates, the capture through `CompleteSortie`, the briefing and each world's transport.
+
+Calls made while the user was away, **provisional, user to confirm** (numbers in `CareerTunes`):
+1. The transport is a world's cargo hull authored `enemy`, else one not authored `ally`, else
+   `multiplayer1zep`; an ally's cargo hull is never raided. So C4 raids `multiplayer1zep`, and C1,
+   C1B, C1C and C2B, which ship no cargo hull, raid it too rather than offering no raid.
+2. One transport per raid, not a convoy; its escort is B12's ring about its start plus the reserve,
+   not a trailer net riding the hull, so the escort does not follow the hull along its route.
+3. Boarding takes the cargo, never the hull: the prize is a transport (decision 3's fitted-plane
+   roll), not a zeppelin to sell or ransom.
+4. Crates: `PrizeZeppelinCrates` (2) plus `CargoRaidCratesPerThreat` (1) a contract skull, so 3 to 7,
+   each crate's goods drawn on its own on the `raid-cargo` stream.
+5. Captives: the crew is taken as on an assault, `PrizeZeppelinCaptives` (3, the captain first).
+6. The primary is "capture the cargo": the transport brought down ends the raid unmet with nothing
+   taken, and a transport struck but never boarded by the sortie's end is unmet too.
+7. Fee: the board's band times 1.0 (the crates are the raid's extra pay). Odds: the same weight as
+   every other job. The hull costs `ZeppelinHullValue` 10,000 of the budget, as an assault's.
+8. A3's "capture instead of destroy" bonus does not list the raid (`BonusJobs`): the capture is its
+   primary, so the bonus would pay twice for one act. B18 owns the list.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Intercept a convoy of transports and escorts on a route; force the transports down or
 destroy them, and collect the dropped crates.
@@ -1450,13 +1518,14 @@ never waits on one.
 - The weather's fee share was applied nowhere (C21 shows `Fee(base)` on the board; `CompleteSortie`
   paid the negotiated base). `SortieResult.WeatherFlown` now says the sortie flew its rolled
   weather and `CompleteSortie` adds `WeatherFeeShare` of the base fee to a met primary's fee.
-- Pinned seeds: no weather, ambush or job moved, and no mission draw. Duel seed 9's one bonus, a
-  rocket kill no duel can meet, is now the hit rate (same slot, same pay). Assault seed 32 and every
-  other pinned seed roll no bonus, before and after.
+- Pinned seeds: no weather, ambush or job moved, and no mission draw. A duel's weapon-kill bonus,
+  a rocket or gun kill no duel can meet, is now the hit rate (same slot, same pay). Assault seed 32
+  and every other pinned seed roll no bonus, before and after. B11 moved the duel's pin to seed 129,
+  whose one bonus is the hit rate.
 - Tests: `CareerBonusTests` (each kind over a stepped director or its rule, the hit rate at 69, 70
   and 71 of 100, nothing met without the primary, the duel's and the assault's rolls, a hidden bonus
   paid at its pay and named at the debrief, a revealed one on a lost sortie unpaid, the weather's fee
-  share). The gate's `career-bounty-duel` flies seed 9 with every hidden item revealed and finds the
+  share). The gate's `career-bounty-duel` flies seed 129 with every hidden item revealed and finds the
   hit-rate bonus on the HUD and none met at the captain's down.
 
 Calls made while the user was away, **provisional, user to confirm**:
