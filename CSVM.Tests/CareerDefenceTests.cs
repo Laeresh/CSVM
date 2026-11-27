@@ -167,7 +167,7 @@ public class CareerDefenceTests
 
         var defence = CareerDirector.SortieOf(order!, state).Defence;
 
-        Assert.Equal(new CareerDefenceSpec(5, 1.7, 1.25), defence);
+        Assert.Equal(new CareerDefenceSpec(5, 1.7, 1.75, 0.0), defence);
         Assert.Null(CareerDirector.SortieOf(state.ActiveContract!, 0).Defence);
         var tunes = CareerTunes.Default;
         Assert.Equal(10f, CareerDirector.BroadsideScatter(0, tunes), 4);

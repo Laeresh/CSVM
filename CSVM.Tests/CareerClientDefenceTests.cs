@@ -142,24 +142,42 @@ public class CareerClientDefenceTests
 
     // Every world's client from the harvest, its record read from its own mission at its position.
     [ExtractedDataTheory]
-    [InlineData("C1", "multiplayer1zep", "IA1")]
-    [InlineData("C1B", "multiplayer1zep", "IA1")]
-    [InlineData("C1C", "multiplayer1zep", "IA1")]
-    [InlineData("C2", "multiplayer1zep", "IA1")]
-    [InlineData("C2B", "multiplayer1zep", "IA1")]
-    [InlineData("C3", "cargozep1", "M01")]
-    [InlineData("C4", "cargozep2", "M05")]
-    [InlineData("C5", "workersvoyagezep", "M02")]
-    public void EachWorld_HasItsClient(string chapter, string node, string mission)
+    [InlineData("C1", "multiplayer1zep", "IA1", 5)]
+    [InlineData("C1B", "multiplayer1zep", "IA1", 5)]
+    [InlineData("C1C", "multiplayer1zep", "IA1", 5)]
+    [InlineData("C2", "multiplayer1zep", "IA1", 5)]
+    [InlineData("C2B", "multiplayer1zep", "IA1", 5)]
+    [InlineData("C3", "cargozep1", "M01", 5)]
+    [InlineData("C4", "cargozep2", "M05", 5)]
+    [InlineData("C5", "workersvoyagezep", "M02", 9)]
+    public void EachWorld_HasItsClient(string chapter, string node, string mission, int bags)
     {
         var harvested = CareerDirector.HarvestSites(chapter, TestZrdr.Root, TestZrdr.Chapter(chapter), TestZrdr.Mission);
         var client = harvested.Client!.Value;
         var record = Zeppelins.Load(TestZrdr.Mission(chapter, client.Mission)).Single(d => d.Node == client.Node);
 
         int near = Enumerable.Range(1, 40).Count(seed => CareerDirector.Generate(chapter, Contract(3, (ulong)seed, chapter), harvested, 1)!.Zeppelin != null);
-        _out.WriteLine($"{chapter}: client {client.Node} from {client.Mission} ({client.Team ?? "unauthored"}) at ({client.Position.X:0},{client.Position.Y:0},{client.Position.Z:0}), {record.LeftCannons.Count + record.RightCannons.Count} cannon(s); {near} of 40 near the mooring");
-        Assert.Equal((node, mission), (client.Node, client.Mission));
+        int required = CareerDirector.ClientRequired(record.Healthy.Count);
+        _out.WriteLine($"{chapter}: client {client.Node} from {client.Mission} ({client.Team ?? "unauthored"}) at ({client.Position.X:0},{client.Position.Y:0},{client.Position.Z:0}), {record.LeftCannons.Count + record.RightCannons.Count} cannon(s), lost below {required} of {record.Healthy.Count} gas bags (record {record.NumHealthyRequired}); {near} of 40 near the mooring");
+        Assert.Equal((node, mission, bags), (client.Node, client.Mission, record.Healthy.Count));
         Assert.Equal(record.Position, client.Position);
+    }
+
+    // Decision 13: a client hull is lost when half its gas bags, rounded up, are down.
+    [Theory]
+    [InlineData(5, 3)]
+    [InlineData(6, 4)]
+    [InlineData(9, 5)]
+    [InlineData(1, 1)]
+    [InlineData(0, 0)]
+    public void AClientHull_IsLostAtHalfItsBagsDown_RoundedUp(int bags, int required)
+    {
+        Assert.Equal(required, CareerDirector.ClientRequired(bags));
+        if (bags > 0)
+        {
+            int lostAt = (bags + 1) / 2;
+            Assert.Equal((false, true), (bags - (lostAt - 1) < required, bags - lostAt < required));
+        }
     }
 
     // The suite's seeds on C3. Near the mooring the gang's hull flies beside the client's; far from it

@@ -255,8 +255,9 @@ internal static class CareerSuites
         "a base defence flown the menu's way on C3 (B15): a scratch gang ambushed on its way to Kapuai takes the defence as its contract "
         + "of no fee, with a gunner of skill 6, the gun deck at level 2 and the gas cells at level 3. The gang's Pandora stands at the mooring "
         + "on the player's team, its broadside engaged on the raiders' team at the gunner's scatter and the gun deck's re-fire, its gas bags "
-        + "at the cells' hp; every raider carries a gas bag round and ranks its own targets. The broadside holds its fire on the captain "
-        + "hanging on the trapeze and fires on a raider held in its arc; the second wave holds until half the first is down; every "
+        + "at the cells' hp and self-sealing, which level 2 lacks; every raider carries a gas bag round and ranks its own targets. The "
+        + "broadside holds its fire on the captain hanging on the trapeze while a dented bag seals back to its maximum and no further, "
+        + "and fires on a raider held in its arc; the second wave holds until half the first is down; every "
         + "raider down wins it, and the career pays no fee and no ferry, picks salvage at the threat floor and clears the defence. "
         + "The broadside engaging is photographed for the user")]
     internal static void CareerDefence(TestContext ctx)
@@ -293,8 +294,8 @@ internal static class CareerSuites
         "a --career-seed= client defence on C3 (B16), near the mooring (seed 29) and far from it (seed 38): the client's cargozep1 stands "
         + "on the player's team at its M01 record's position and holds there, beside the gang's Pandora near the mooring and alone far from "
         + "it; the captain's rounds are refused on its pools and a raider's torpedo passes; every raider carries a gas bag round and ranks "
-        + "its own targets. Near, the second wave holds until half the first is down and every raider down wins it; far, the client's gas "
-        + "bags down lose it unpaid. The client's hull is photographed for the user")]
+        + "its own targets. Near, the second wave holds until half the first is down and every raider down wins it; far, the client's hull "
+        + "holds with fewer than half its gas bags down and falls at half, rounded up, which loses it unpaid. The client's hull is photographed for the user")]
     internal static void CareerClientDefence(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
@@ -1067,8 +1068,13 @@ internal static class CareerSuites
         }
 
         var sortie = CareerDirector.SortieOf(order, state);
-        ctx.Check(sortie.Defence == new CareerDefenceSpec(6, state.GunDeckFactor, state.GasCellsHullFactor) && defence.Chapter == Hawaii,
+        ctx.Check(sortie.Defence == new CareerDefenceSpec(6, state.GunDeckFactor, state.GasCellsHullFactor, state.GasCellsSealRate) && defence.Chapter == Hawaii,
             $"the launch carries the gunner and the modules ({sortie.Defence}) onto {defence.Chapter}");
+        state.Zeppelin.SetLevel(ZeppelinModule.GasCells, 2);
+        var unsealed = CareerDirector.SortieOf(order, state).Defence;
+        state.Zeppelin.SetLevel(ZeppelinModule.GasCells, 3);
+        ctx.Check(sortie.Defence?.GasCellsSealRate > 0 && unsealed is { GasCellsSealRate: 0 } && unsealed?.GasCellsHullFactor == sortie.Defence?.GasCellsHullFactor,
+            $"gas cells level 3 seal at {sortie.Defence?.GasCellsSealRate} hp/s, level 2 at {unsealed?.GasCellsSealRate}, both x{unsealed?.GasCellsHullFactor}");
         var build = state.Planes[order.Seats[0].Plane].Build;
         SessionSpec FromMenu(SessionSpec cli) => SessionSpec.FromCareer(cli, Hawaii, sortie,
             new[] { StockAirframes.Node(build.Airframe) }, new LoadoutChoice?[] { order.Seats[0].Fit() }, new CustomPlaneDef?[] { build });
@@ -1104,10 +1110,17 @@ internal static class CareerSuites
             $"every raider carries {tunes.DefenceRaiderOrdnance} and ranks its own targets ({string.Join(", ", raiders.Select(r => $"{r.Name}: {r.Loadout?.Hardpoints.Count(h => h.Weapon.DamagesZeppelin)} pylon(s)"))})");
 
         // The captain hangs on the trapeze inside the broadside's range, the raiders kilometres out.
+        // A bag hit for 15 hp meanwhile seals back to its maximum after the quiet spell, and no further.
         var hull = hulls.HullPositionAt(0)!.Value;
+        var dented = bags.FirstOrDefault();
+        world.DamageAt(dented?.Anchor, 15f);
+        float hit = dented?.Health ?? -1f;
         FlyLive(session, 3f);
         ctx.Check(hulls.BroadsideShotsOf(def.Node) == 0,
             $"no shot at the gang: {hulls.BroadsideShotsOf(def.Node)} fired with the captain {captain.WorldPosition.DistanceTo(hull):0} m off and the nearest raider {raiders.Min(r => r.WorldPosition.DistanceTo(hull)):0} m");
+        FlyLive(session, (float)tunes.GasCellsSealDelaySeconds);
+        ctx.Check(dented != null && Mathf.IsEqualApprox(hit, hp - 15f) && Mathf.IsEqualApprox(hulls.SealRateOf(def.Node), (float)defence.GasCellsSealRate) && dented.Health == dented.MaxHealth,
+            $"the self-sealing cells ({hulls.SealRateOf(def.Node)} hp/s after {tunes.GasCellsSealDelaySeconds} s quiet) bring a bag hit to {hit:0} hp back to {dented?.Health:0} of {dented?.MaxHealth:0}");
 
         // A raider held 350 m off the starboard broadside, flying along the hull.
         var target = raiders[0];
@@ -1815,9 +1828,27 @@ internal static class CareerSuites
         }
 
         var parts = new List<HullPart>();
-        session.ZeppelinHulls!.CollectHullParts(index, parts);
+        var hulls = session.ZeppelinHulls!;
+        hulls.CollectHullParts(index, parts);
         var raider = career.Enemies.First(e => e.Flight.Wave == EnemyWave.Initial).Aircraft;
-        foreach (var bag in parts.Where(p => p.Kind == HullPartKind.Gasbag).Select(p => p.Source).OfType<DestructibleRegistry.Instance>())
+        var bags = parts.Where(p => p.Kind == HullPartKind.Gasbag).Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
+        var def = career.ClientHull!;
+
+        // Decision 13: lost at half its bags down, rounded up, whatever the record's own threshold.
+        int lostAt = (bags.Count + 1) / 2;
+        foreach (var bag in bags.Take(lostAt - 1))
+        {
+            world.DamageAt(bag.Anchor, bag.MaxHealth * 10f, raider.PlayerIndex);
+        }
+
+        for (int i = 0; i < 5; i++)
+        {
+            StepLive(session);
+        }
+
+        ctx.Check(def.NumHealthyRequired == CareerDirector.ClientRequired(def.Healthy.Count) && bags.Count == def.Healthy.Count && !hulls.IsDead(def.Node) && career.Ending == null,
+            $"{lostAt - 1} of {bags.Count} gas bags down hold the client's hull, lost below {def.NumHealthyRequired} of {def.Healthy.Count} ({hulls.SurvivorsOf(def.Node)} standing, {career.Ending})");
+        foreach (var bag in bags.Skip(lostAt - 1).Take(1))
         {
             world.DamageAt(bag.Anchor, bag.MaxHealth * 10f, raider.PlayerIndex);
         }

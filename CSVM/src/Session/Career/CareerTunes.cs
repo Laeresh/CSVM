@@ -151,8 +151,18 @@ public sealed class CareerTunes
     /// <summary>The gun deck's factor on the broadside per level, which the base defence applies.</summary>
     public IReadOnlyList<double> GunDeckFactors { get; init; } = new[] { 1.0, 1.35, 1.7 };
 
-    /// <summary>The gas cells' factor on the hull per level, which the base defence applies.</summary>
-    public IReadOnlyList<double> GasCellsHullFactors { get; init; } = new[] { 1.0, 1.25, 1.5 };
+    /// <summary>The gas cells' factor on the gas bags' hp per level, which the base defence applies
+    /// (phase 3 decision 32). A 120 hp bag at x1.75 stands 210 hp, so it survives one torpedo's 200.</summary>
+    public IReadOnlyList<double> GasCellsHullFactors { get; init; } = new[] { 1.0, 1.75, 1.75 };
+
+    /// <summary>The gas cells' self-sealing per level in hp a second, 0 for none (decision 32). A
+    /// damaged bag that has not burst regains hp up to its scaled maximum. Provisional, the user to confirm.</summary>
+    public IReadOnlyList<double> GasCellsSealRates { get; init; } = new[] { 0.0, 0.0, 10.0 };
+
+    /// <summary>The quiet seconds after a bag's last hit before it seals. At 10 hp a second, a bag a
+    /// torpedo left at 10 hp is above 200 again 24 s after the hit. A quicker pair still bursts it.
+    /// Provisional, the user to confirm.</summary>
+    public double GasCellsSealDelaySeconds { get; init; } = 5.0;
 
     /// <summary>The engines' factor on a trip's days, and on its fuel per day, per level.</summary>
     public IReadOnlyList<double> EngineDaysFactors { get; init; } = new[] { 1.0, 0.85, 0.7 };

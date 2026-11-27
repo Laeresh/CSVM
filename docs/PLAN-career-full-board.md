@@ -1128,9 +1128,15 @@ strike 70, bounty 3, duel 9), and the coverage walk's offer 3 on the seed-1 boar
 offers): patrol 19.5 %, strike 20.1 %, bounty 19.8 %, duel 18.6 %, client defence 22.0 %.
 - `SiteCatalogue.Client` picks the client's hull from the harvest: the first record authored `ally`,
   else the first cargo hull not authored `enemy`, else `IA1`'s `multiplayer1zep`
-  (`ClientFallbackNode`), never a Pandora. Per world: C3 `cargozep1` (M01, unauthored, no broadside,
-  lost below 5 of 5 gas bags), C4 `cargozep2` (M05, ally, no broadside), C5 `workersvoyagezep` (M02,
-  ally, no broadside), and `multiplayer1zep` on C1, C1B, C1C, C2 and C2B (three cannons a side).
+  (`ClientFallbackNode`), never a Pandora. Per world: C3 `cargozep1` (M01, unauthored, no broadside),
+  C4 `cargozep2` (M05, ally, no broadside), C5 `workersvoyagezep` (M02, ally, no broadside), and
+  `multiplayer1zep` on C1, C1B, C1C, C2 and C2B (three cannons a side).
+- The client's hull is lost when half its gas bags, rounded up, are down (decision 13):
+  `CareerDirector.ClientRequired` replaces the record's `num_healthy_required` on `ClientHull` with
+  `bags - ceil(bags / 2) + 1`, and `ZeppelinDamage` kills it below that as on any hull. Every world's
+  client has 5 bags (lost below 3, at 3 down) except C5's `workersvoyagezep`, 9 bags (lost below 5, at
+  5 down). Only C3's `cargozep1` changes, from its record's 5 of 5; the others' records already author
+  3 and 5. `ZeppelinDef` is a record so the director copies it `with` the new threshold.
 - `MissionGenerator` buys a base defence's raid (`Raid`, shared with `Defence`) on the client's record
   position and sets `MissionSpec.Client`, outside the budget and `Spent`: two waves, the second on
   `ReserveTrigger.HalfFirstWaveDown`, both primary. `CareerDirector.Generate` adds the gang's
@@ -1150,14 +1156,15 @@ offers): patrol 19.5 %, strike 20.1 %, bounty 19.8 %, duel 18.6 %, client defenc
 - `CareerBriefing` heads it "Client defence" and names the client's hull. `GameSession.cs`'s one
   `BuildZeppelins` call gains the `ClientHull` argument (a line outside B16's file list).
 - The gate's new `career-client-defence` (windowed for its photograph, about 9 s) flies seed 29 (near:
-  both hulls, the win) and seed 38 (far: the client's alone, the loss to its gas bags) on C3.
-  `CareerClientDefenceTests` covers the board, the odds, the pinned seeds, the client rule, the raid,
-  the near and far hulls, the pay, each world's client and the suite's seeds.
+  both hulls, the win) and seed 38 (far: the client's alone, holding with 2 of 5 bags down and lost at
+  3) on C3. `CareerClientDefenceTests` covers the board, the odds, the pinned seeds, the client rule,
+  the raid, the near and far hulls, the pay, each world's client with its bag count, the half-bags
+  threshold and the suite's seeds.
 
 Calls made while the user was away, **provisional, user to confirm** (numbers in `CareerTunes`):
 1. The client's hull is the world's friendly or cargo record, else `multiplayer1zep`, at its record's
-   position, holding still on a halting net like the Pandora. ⚠ C3's `cargozep1` record needs all 5
-   gas bags (`num_healthy_required` 5), so one torpedo on any bag loses the contract.
+   position, holding still on a halting net like the Pandora. Decision 13 sets its loss at half its
+   gas bags down, rounded up, on every world.
 2. The client's broadside fires on the raiders where its record has one (`multiplayer1zep` on C1,
    C1B, C1C, C2, C2B); the cargo and ally hulls of C3, C4 and C5 carry none. The client's gunner is
    the record's own scatter, not the gang's gunner.
