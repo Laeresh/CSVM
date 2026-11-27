@@ -43,7 +43,7 @@ public static class GeneratedWorld
 
     /// <summary>Cells in from the open-sea strip where a coastal world's coast may fall. Landward of
     /// them no tile has a sea corner, so the sea never pits the basin.</summary>
-    public const int CoastCells = 4;
+    public const int CoastCells = 6;
 
     /// <summary>C2's <c>world1</c> area is -12288..0 on both axes; the desert is centred on it.</summary>
     public static readonly Vector2 Centre = new(-6144f, -6144f);
@@ -70,6 +70,10 @@ public static class GeneratedWorld
 
     // A fixed afternoon sun for the baked corner shade, which the original bakes per tile.
     internal static readonly Vector3 SunDir = new Vector3(-0.5f, 0.75f, 0.45f).Normalized();
+
+    // TUNE. Corners between the sea noise's knots, and the noise's stretch about 0.5 before its threshold.
+    private const int SeaKnotCorners = 3;
+    private const double SeaNoiseGain = 2.0;
 
     private const string SandBareTexture = "desert_sand_bare";
     private const string ScrubBareTexture = "desert_scrub_bare";
@@ -412,8 +416,8 @@ public static class GeneratedWorld
             Log.Error("world", $"generated world: the tile set has no {OpenSea} tile, building without sea");
             coast = false;
         }
-        var depth = coast ? SeaDepths(seed) : null;
-        bool Sea(int i, int row) => depth != null && row <= BorderCells + depth[i];
+        var sea = coast ? SeaCorners(seed) : null;
+        bool Sea(int i, int row) => sea != null && sea[i, row];
         var want = new int[n * n];
         for (int c = 0; c < want.Length; c++)
         {
@@ -423,31 +427,98 @@ public static class GeneratedWorld
         return (cell, p) => corners[(p.Tile * 4) + p.Rotation] == want[cell];
     }
 
-    /// <summary>The sea corners each lattice column (x) carries past the open-sea strip, 0 to <see cref="CoastCells"/> - 1,
-    /// from smooth noise. A column deeper or shallower than both neighbours is levelled: a lone sea or land corner draws
-    /// a dot on the 1 km lattice. The ends fold as the map edge repeats.</summary>
-    internal static int[] SeaDepths(int seed)
+    /// <summary>The lattice corners [x, z] a coastal world's sea covers: the open-sea strip, and coast cell corners where
+    /// smooth noise passes a threshold rising inland. So bays reach in and headlands out. <see cref="TidySea"/> settles them.</summary>
+    internal static bool[,] SeaCorners(int seed)
     {
-        const int n = ChunksPerSide, step = 3;
+        const int n = ChunksPerSide;
+        int border = BorderCells, inland = border + CoastCells;
         var rng = new Random(unchecked((seed * 7919) + 17));
-        var knots = Enumerable.Range(0, (n / step) + 2).Select(_ => rng.NextDouble() * CoastCells).ToArray();
-        var depth = new int[n + 1];
-        for (int i = 0; i <= n; i++)
+        var knots = new double[(n / SeaKnotCorners) + 2, (CoastCells / SeaKnotCorners) + 2];
+        for (int b = 0; b < knots.GetLength(1); b++)
         {
-            int k = i / step;
-            double t = Mathf.SmoothStep(0f, 1f, (i - (k * step)) / (float)step);
-            depth[i] = Math.Clamp((int)(knots[k] + ((knots[k + 1] - knots[k]) * t)), 0, CoastCells - 1);
+            for (int a = 0; a < knots.GetLength(0); a++)
+                knots[a, b] = rng.NextDouble();
         }
-        for (int pass = 0; pass < 2; pass++)
+        var sea = new bool[n + 1, n + 1];
+        for (int r = 0; r <= n; r++)
         {
-            (depth[0], depth[n]) = (depth[BorderCells], depth[n - BorderCells]);
-            for (int i = 1; i < n; i++)
+            for (int i = 0; i <= n; i++)
             {
-                depth[i] = Math.Clamp(depth[i], Math.Min(depth[i - 1], depth[i + 1]), Math.Max(depth[i - 1], depth[i + 1]));
+                double f = r > border && r < inland ? 0.5 + (SeaNoiseGain * (Knotted(knots, i / (double)SeaKnotCorners, (r - border) / (double)SeaKnotCorners) - 0.5)) : 0.0;
+                sea[i, r] = r <= border || f > (r - border) / (double)CoastCells;
             }
         }
-        (depth[0], depth[n]) = (depth[BorderCells], depth[n - BorderCells]);
-        return depth;
+        // A corner with fewer than four of its eight neighbours alike turns, so a block's corners are cut and bays round.
+        var was = (bool[,])sea.Clone();
+        for (int r = border + 1; r < inland; r++)
+        {
+            for (int i = 1; i < n; i++)
+            {
+                int same = 0;
+                for (int dr = -1; dr <= 1; dr++)
+                {
+                    for (int di = -1; di <= 1; di++)
+                        same += (di != 0 || dr != 0) && was[i + di, r + dr] == was[i, r] ? 1 : 0;
+                }
+                sea[i, r] = same >= 4 ? was[i, r] : !was[i, r];
+            }
+        }
+        TidySea(sea, border, inland);
+        return sea;
+    }
+
+    /// <summary>Settles the <paramref name="sea"/> corners between rows <paramref name="border"/> and <paramref name="inland"/>.
+    /// The end columns fold as the map edge repeats. No corner stands one corner wide across x or z, nor two opposite
+    /// corners alone in a cell: each draws a 1 km notch. Every sea joins row 0, every land the last row.</summary>
+    internal static void TidySea(bool[,] sea, int border, int inland)
+    {
+        int n = sea.GetLength(0) - 1, fold = border;
+        for (int pass = 0; pass < 64; pass++)
+        {
+            bool changed = false;
+            void Set(int i, int r, bool s)
+            {
+                changed |= sea[i, r] != s;
+                sea[i, r] = s;
+            }
+            for (int r = 0; r <= n; r++)
+            {
+                Set(0, r, sea[fold, r]);
+                Set(n, r, sea[n - fold, r]);
+            }
+            for (int r = border + 1; r < inland; r++)
+            {
+                for (int i = 1; i < n; i++)
+                {
+                    bool s = sea[i, r];
+                    if ((sea[i - 1, r] != s && sea[i + 1, r] != s) || (sea[i, r - 1] != s && sea[i, r + 1] != s))
+                        Set(i, r, !s);
+                }
+            }
+            // Opposite corners alone: the seaward land corner goes under.
+            for (int r = border + 1; r < inland; r++)
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    if (sea[i, r] == sea[i + 1, r + 1] && sea[i + 1, r] == sea[i, r + 1] && sea[i, r] != sea[i + 1, r])
+                        Set(sea[i, r] ? i + 1 : i, r, true);
+                }
+            }
+            var wet = Joined(sea, true, 0);
+            var dry = Joined(sea, false, n);
+            for (int r = 0; r <= n; r++)
+            {
+                for (int i = 0; i <= n; i++)
+                {
+                    if (sea[i, r] ? !wet[i, r] : !dry[i, r])
+                        Set(i, r, !sea[i, r]);
+                }
+            }
+            if (!changed)
+                return;
+        }
+        Log.Warn("world", $"generated world: the sea corners did not settle");
     }
 
     /// <summary>The density noise's factor on the vegetation and open-ground stones. It is 0 at and below
@@ -491,6 +562,35 @@ public static class GeneratedWorld
     {
         var image = new Image();
         return FileAccess.FileExists(path) && image.LoadPngFromBuffer(FileAccess.GetFileAsBytes(path)) == Error.Ok ? image : null;
+    }
+
+    // The corners of one kind joined through 4-neighbours to that kind in row `from`.
+    private static bool[,] Joined(bool[,] sea, bool kind, int from)
+    {
+        int n = sea.GetLength(0);
+        var o = new bool[n, n];
+        var todo = new Stack<(int I, int R)>(Enumerable.Range(0, n).Select(i => (i, from)));
+        while (todo.Count > 0)
+        {
+            var (i, r) = todo.Pop();
+            if (i < 0 || r < 0 || i >= n || r >= n || o[i, r] || sea[i, r] != kind)
+                continue;
+            o[i, r] = true;
+            todo.Push((i + 1, r));
+            todo.Push((i - 1, r));
+            todo.Push((i, r + 1));
+            todo.Push((i, r - 1));
+        }
+        return o;
+    }
+
+    // Noise at knot coordinates, linear between knots, so no plateau holds at a knot.
+    private static double Knotted(double[,] knots, double x, double z)
+    {
+        int a = (int)x, b = (int)z;
+        double u = x - a, v = z - b;
+        double lo = knots[a, b] + ((knots[a + 1, b] - knots[a, b]) * u), hi = knots[a, b + 1] + ((knots[a + 1, b + 1] - knots[a, b + 1]) * u);
+        return lo + ((hi - lo) * v);
     }
 
     private static bool Fits([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] SeamTiles? tiles) =>

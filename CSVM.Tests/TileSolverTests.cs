@@ -249,7 +249,7 @@ public class TileSolverTests
     }
 
     /// <summary>A coastal solve lays open sea in the -z border strip and keeps every sea corner within the
-    /// coast cells, every link matching. The coast varies: across seeds the sea reaches past the first coast row.</summary>
+    /// coast cells, every link matching. The sea varies: across seeds it reaches past the first coast row.</summary>
     [Fact]
     public void ACoastalSolveKeepsTheSeaInItsZone()
     {
@@ -270,17 +270,56 @@ public class TileSolverTests
                     Assert.False(Sea(placed[c].Tile), $"seed {seed}: a sea corner in row {row}");
             }
             reached = Math.Max(reached, Enumerable.Range(0, placed.Length).Where(c => Sea(placed[c].Tile)).Max(c => c / n));
-
-            // The laid depths: in range, folded as the map edge repeats, and no column a lone inlet or headland.
-            var depth = GeneratedWorld.SeaDepths(seed);
-            Assert.All(depth, d => Assert.InRange(d, 0, GeneratedWorld.CoastCells - 1));
-            Assert.Equal((depth[repeat], depth[n - repeat]), (depth[0], depth[n]));
-            for (int i = 1; i < n; i++)
-            {
-                Assert.InRange(depth[i], Math.Min(depth[i - 1], depth[i + 1]), Math.Max(depth[i - 1], depth[i + 1]));
-            }
         }
         Assert.True(reached > repeat, $"the sea never left the first coast row ({reached})");
+    }
+
+    /// <summary>The laid sea corners fold as the map edge repeats. Nothing stands one corner wide, no cell holds two
+    /// opposite corners alone, and there is no lake or island. Bays and headlands reach 3 km past each other on most maps.</summary>
+    [Fact]
+    public void TheSeaCornersDrawBaysWithoutNotches()
+    {
+        const int n = GeneratedWorld.ChunksPerSide;
+        int border = GeneratedWorld.BorderCells, inland = border + GeneratedWorld.CoastCells, deep = 0;
+        for (int seed = 1; seed <= 200; seed++)
+        {
+            var sea = GeneratedWorld.SeaCorners(seed);
+            for (int r = 0; r <= n; r++)
+            {
+                Assert.Equal((sea[border, r], sea[n - border, r]), (sea[0, r], sea[n, r]));
+                Assert.All(Enumerable.Range(0, n + 1), i => Assert.Equal(r <= border || (r < inland && sea[i, r]), sea[i, r]));
+                for (int i = 1; i < n && r > border && r < inland; i++)
+                {
+                    Assert.False(sea[i - 1, r] != sea[i, r] && sea[i + 1, r] != sea[i, r], $"seed {seed}: corner {i},{r} one wide across x");
+                    Assert.False(sea[i, r - 1] != sea[i, r] && sea[i, r + 1] != sea[i, r], $"seed {seed}: corner {i},{r} one wide across z");
+                    Assert.False(sea[i, r] == sea[i + 1, r + 1] && sea[i + 1, r] == sea[i, r + 1] && sea[i, r] != sea[i + 1, r], $"seed {seed}: cell {i},{r} two opposite corners");
+                }
+            }
+            Assert.Equal(0, Pieces(sea, true));
+            Assert.Equal(0, Pieces(sea, false));
+            var reach = Enumerable.Range(0, n + 1).Select(i => Enumerable.Range(0, n + 1).Last(r => sea[i, r])).ToArray();
+            deep += reach.Max() - reach.Min() >= 3 ? 1 : 0;
+        }
+        Assert.True(deep > 100, $"only {deep} of 200 maps hold a bay or headland 3 km deep");
+    }
+    // Corners of one kind (sea or land) not joined through 4-neighbours to the open sea's row 0 or the inland's last row.
+    private static int Pieces(bool[,] sea, bool kind)
+    {
+        int n = sea.GetLength(0), from = kind ? 0 : n - 1;
+        var joined = new bool[n, n];
+        var todo = new Stack<(int I, int R)>(Enumerable.Range(0, n).Select(i => (i, from)));
+        while (todo.Count > 0)
+        {
+            var (i, r) = todo.Pop();
+            if (i < 0 || r < 0 || i >= n || r >= n || joined[i, r] || sea[i, r] != kind)
+                continue;
+            joined[i, r] = true;
+            todo.Push((i + 1, r));
+            todo.Push((i - 1, r));
+            todo.Push((i, r + 1));
+            todo.Push((i, r - 1));
+        }
+        return Enumerable.Range(0, n * n).Count(k => sea[k % n, k / n] == kind && !joined[k % n, k / n]);
     }
 
     // The 2 x 2 flat base, the pin these tests reason about; a strike pins the airfield (GeneratedSites.BaseTile).

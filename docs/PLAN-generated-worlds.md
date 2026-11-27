@@ -370,11 +370,10 @@ can dead-end, so the restart is needed here.
   under the sea.
 - **Where the sea goes** (the stage option). The sea corners are laid by `GeneratedWorld.SeaAllowed`,
   not drawn by the solve: the 2-cell -z border is open sea (`SS-SS-SS-SS`, which the map edge repeats
-  outward, water `A-A`), and each lattice column's sea reaches `SeaDepths` corners further, 0 to 3,
-  from smooth noise, a column deeper or shallower than both neighbours levelled and the ends folded as
-  the map edge repeats. `TileSolver.Solve` takes an `allow` per cell and turned placement; a cell takes
+  outward, water `A-A`), and inside the coast cells `SeaCorners` lays the bays and headlands (B14,
+  issue 4). `TileSolver.Solve` takes an `allow` per cell and turned placement; a cell takes
   only the placements whose sea corners match the laid ones. So every sea joins the open sea, there is
-  no lake, and nothing landward of `CoastCells` (4) cells has a sea corner. A landlocked world
+  no lake, and nothing landward of `CoastCells` (6) cells has a sea corner. A landlocked world
   allows no sea corner, which is the set it had (`AWorldWithoutSeaIsTheGridItWas`). Weights drawing the
   sea in the solve were tried first: the sea filled the coast zone to its limit in a straight line and
   left sea-level lakes. A strike's base stands landward of the coast cells (`PinsFor(..., coast)`).
@@ -705,7 +704,7 @@ overview; the weights and the off-centre placement break that up.
 
 ## B14 ◐ Polish the tiles' remaining grid cues and the shore
 
-**Landed** (issues 1, 2 and 3, the plateau terraces and the shore; 4 open).
+**Landed** (issues 1 to 4: the plateau terraces, the shore, and the coast's bays and headlands).
 
 - **Plateau terraces.** Mesa-heavy landlocked maps drew a maze of plateau strips 1 km apart. Measured
   over `GeneratedWorld.Solve` seeds 1 to 40 (a temporary test and script, deleted): a plateau turns
@@ -768,11 +767,37 @@ overview; the weights and the off-centre placement break that up.
     sea; stones placed on every quad, rock and shore quads included. No land triangle lies under the water
     now, every land quad dipping under it is beach or rock, and no clutter template or Rich pick keys on
     the beach. The stones take none on the beach and none where the ground stands below `DryAbove` (0.5 m).
-- **Not done.** Straight coast runs (4). `SeaDepths` knots every 2
-  columns instead of 3 were tried and reverted: over coastal seeds 1 to 20 the longest run of equal
-  depth went 5.8 to 5.3 columns and the longest shore within a 128 m band 1021 to 1005 m. Over
-  coastal seeds 1 to 40, 59 % of the shore lies within 128 m of a cell mid-line (25 % uniform); the
-  swing in the sea mask brought that to 56 % at the beaches' cost, so it was dropped.
+- **Bays and headlands** (issue 4, and the user's "Shape of the coastline is ok", then "If we can have bays or
+  peninsulas would be cool too").
+  - *What held the coast straight.* Each lattice column's sea reached its own depth of corners past the open-sea
+    strip, 0 to 3, and a column deeper or shallower than both neighbours was levelled. So the shore was one depth
+    per column within three corner rows: nothing reached more than 3 km in or out, nothing reached behind a
+    headland, and the levelling removed every bay and headland 1 km wide.
+  - *The sea corners from 2D noise.* `GeneratedWorld.SeaCorners` lays them. Noise on the corner lattice, knots
+    every 3 corners (`SeaKnotCorners`), linear between them and stretched 2.0 about 0.5 (`SeaNoiseGain`), makes a
+    coast-cell corner sea where it passes a threshold rising from 0 at the open-sea strip to 1 at the coast
+    cells' landward edge. One majority pass turns a corner with fewer than four of its eight neighbours alike,
+    which cuts a block's corners so bays narrow toward their head. `TidySea` then settles the corners until they
+    hold: the end columns fold as the map edge repeats; no corner stands one corner wide across x or z, nor two
+    opposite corners alone in a cell (each drew a 1 km notch); sea not joined to the open sea turns land and land
+    not joined to the inland row turns sea, so there is no lake and no island (an island of whole corners is a
+    2 km block, and none is kept). `SeaDepths` and its levelling are gone.
+  - *Room.* `CoastCells` is 6 (was 4). With nothing one corner wide, three variable corner rows left a bay or
+    headland at most 3 km, and a bay behind a headland needs four. A strike's airfield stands from cell row 8
+    (was 6), leaving rows 8 to 11 or 12 for it.
+  - *Tried.* Smoothstep between the knots, as the column depths had it, counted within noise of linear; linear is
+    kept since it holds no plateau at a knot. Before the majority pass, knots every 2 corners (gain 1.6) gave
+    1.05 bays and 1.38 headlands a map, and every 4 corners (gain 2.0) 1.63 and 1.58 but flooded some maps to
+    the zone's edge. `CoastCells` 5 gave 1.00 and 1.25. The noise lattice turned 23, 30 or 45 degrees left the
+    corner lattice's longest straight runs as long or up to 0.3 km longer.
+    Earlier, column depth knots every 2 columns instead of 3 moved the longest shore within a 128 m band from
+    1021 to 1005 m over 20 seeds, and the swing in the sea mask cost the beaches.
+  - *What still shows.* No bay reaches behind a headland on any of 200 seeds: the threshold rises inland faster
+    than the noise turns back, and four rows of land then sea rarely survive the one-corner rule. Bay floors and
+    headland fronts run straight along a cell mid-line, the longest 4.6 km a map, and some headlands stand 3 km
+    wide with straight sides. The coast tiles put the shore at 5 or 6 tenths of a seam, so 55 % of it lies within
+    128 m of a cell mid-line whatever the corners are; breaking that needs the shore off the seam, such as a coast
+    set piece (a multi-cell tile laid as B18's `TileSolver.Overlay` lays the upper mesas) with its own shoreline.
 - **What the plateau edge still shows.** The seams hold their profiles for 160 m from each lattice
   line, so 2 % of the plateau edge runs within 128 m of one (25 % uniform). A run of two-corner
   cells, such as a basin channel one corner wide, still reads as one long cliff with a narrow
@@ -828,6 +853,34 @@ and 150 (half a second apart), in `.scratch/orch-genworld/coast/`, each `before_
 Mean luminance change between the two frames in the band along the waterline: beach 0.43 to 1.15, cliff foot
 0.20 to 5.26 (the spray); C2's beach band 1.21, the generated close view's 2.07. Not run: the engine battery.
 The look of the beach, its width and the surf's is the user's call.
+
+Issue 4: over coastal `GeneratedWorld.Solve` seeds 1 to 40 (a temporary test, deleted), before to after. A bay is
+a run of 64 m columns where the sea joined to the open sea reaches 1.5 km or more inland of the mean shore line
+(the mean first land from -z); a headland a run where the first land stands 1.5 km or more seaward of it. Bays
+0.55 to 1.48 a map, headlands 0.80 to 1.40, maps with either 19 to 34 of 40; deepest bay to furthest headland
+2,541 to 3,922 m; mean shore line 4,168 to 5,132 m from the -z edge; shore 25.4 to 27.8 km a map. Shore within
+128 m of a cell mid-line 56.6 to 55.0 % (25 % uniform), of a lattice line 5.4 to 6.4 %. Longest run of columns
+whose first land stays within a 128 m band 1,109 to 1,213 m (most 1,984 to 2,112 m). On the corner lattice over
+seeds 1 to 200: the longest straight shore along x 5.44 to 4.62 km, along z 1.25 to 1.82 km; sides 3 km or
+longer along z 0.00 to 0.25 a map. Lakes 0 and 0. Islands (land samples not joined to the inland edge, 64 m)
+156 to 170 over the 40 maps, none of 16 samples or more: rocks the coast tiles leave standing in the water, as
+before. Every solve took one attempt, before and after; 120 to 145 ms a solve in a Debug unit run, and
+`solve ms=143` in game on `desert-coast,24`. `dotnet test --filter`
+`Generated|TileSolver|Career|MissionGenerator|SiteCatalogue|GroundPlacer|WorldGroundProbe|SessionSpec|AiNet|Ocean|Coast`:
+910 passed, among them `ACoastalSolveKeepsTheSeaInItsZone` (seeds 1 to 8: open sea in the border, no sea corner
+past the coast cells, every link matching, the sea past the first coast row somewhere),
+`TheSeaCornersDrawBaysWithoutNotches` (seeds 1 to 200: folded, nothing one corner wide, no two opposite corners
+alone, no lake and no island, and a bay or headland 3 km past another on more than half),
+`AWorldWithoutSeaIsTheGridItWas` and `ACoastalDesertKeepsItsSitesOnLand`. Maps through `--dump-generated-map`
+with `--stage=generated:desert-coast,<seed>` (`.scratch/orch-genworld/bays/`): `map_seed<N>_before.png` and
+`map_seed<N>_after.png` for seeds 1 (a broad bay west of a headland), 6 (a headland with a small bay and a
+stepped shore), 7 (a headland 3 km wide reaching 4 km out, with straight sides) and 24 (a V-shaped bay 4 km
+deep). Probes through `RunProbe.ps1` at 1600x900, `--stage=generated:desert-coast,24 --freecam
+--graphics=enhanced`: `bay24_overview.png` (`--no-fog`, 1.5 km up over the sea, `--pos=-7500,1500,-12000
+--direction=0,-0.42,1`: the bay's mouth, cliffs along both sides and a beach at its head) and `bay24_low.png`
+(60 m over the bay, `--pos=-7600,60,-9400 --direction=0,-0.06,1`: cliffs on both sides closing on a beach). No
+`ERROR` in their `.out`; each `.err` ends with the render thread's exit message, as before. Not run: the engine
+battery. The look of the bays and headlands is the user's call.
 
 **Goal.** The tiles show no 1 km lattice: no feature on every plateau cell, basin features in
 clusters with open ground between, plateau edges that wander rather than terrace on the lattice, a
