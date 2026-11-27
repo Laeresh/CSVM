@@ -83,7 +83,7 @@ From the phase 3 grilling. The table is the authority when the prose contradicts
 | 29 | The salvage mark | **As A6 built it**, the one-live-row sale page included |
 | 30 | The ferry fee | The user: "$250 dollar is too steep ... Scale with threat but make that starting fee cheaper 50$ on level 1 and increase by 50$ per level": **$50 times the contract's threat, per plane flown**; the 120 s window home and the 400 m floor stand |
 | 31 | The phase 3 tunes | **Start with the values as built** (travel, fuel, ambush, module factors, cell repair, broker, the 6 km near radius); retune after the at-the-controls batch |
-| 32 | Gas cells against torpedoes | Gas bags take only torpedoes (`wep_14`, 200) and `wep_28`, and a bag has 120 hp, so x1.25 and x1.5 did nothing. **Level 2 is x1.75 (210 hp, survives one torpedo); level 3 is x1.75 and self-sealing**: a damaged bag that has not burst regains hp during the fight, so spaced attacks fail |
+| 32 | Gas cells against torpedoes | Gas bags take only torpedoes (`wep_14`, 200) and `wep_28`, and a bag has 120 hp, so x1.25 and x1.5 did nothing. **Level 2 is x1.75 (210 hp, survives one torpedo); level 3 is x1.75 and self-sealing**: a damaged bag that has not burst regains hp during the fight, so spaced attacks fail. The seal's rate and delay are B15's provisional call 11 |
 | 33 | The night's provisional calls | **Accepted as starting values** (every "provisional, user to confirm" in phase 3's items), to retune after the at-the-controls batch |
 
 Two settlements were not asked, since earlier answers fix them:
@@ -503,7 +503,8 @@ Calls made while the user was away, **provisional, user to confirm**:
    `YardHoursPerDay` 12, is unaffected.
 2. Gun deck: a factor B15 applies to the broadside, 1.0 / 1.35 / 1.7 (`GunDeckFactors`); B15 decides
    whether it multiplies the fire rate or the gun count.
-3. Gas cells: a hull factor B15 applies, 1.0 / 1.25 / 1.5 (`GasCellsHullFactors`). Wrecked cells
+3. Gas cells: a gas bag hp factor B15 applies, 1.0 / 1.75 / 1.75 (`GasCellsHullFactors`, decision 32),
+   and at level 3 self-sealing (`GasCellsSealRates` 0 / 0 / 10 hp a second). Wrecked cells
    repair at a shipyard for $3,000 over 3 days (`GasCellsRepairCost`, `GasCellsRepairDays`), holding
    the shipyard slot, or by the mechanic as a 24-hour queue job (`GasCellsShopHours`) billed at the
    in-house share of the shipyard's price ($2,250) when done. While wrecked, a trip's days double
@@ -1087,7 +1088,7 @@ defence as the active contract (`CareerState.TakeDefence`, `CareerFeature.TakeDe
 the sortie's boards, or CONTRACTS where the gang cannot fly it. Because it is the active contract,
 the flight check, `SortieOrder`, the launch, the save and `CareerFeature.CompleteSortie` take it
 unchanged. `CareerDirector.SortieOf(order, career)` adds a `CareerDefenceSpec` (gunner skill, gun deck
-and gas cells factors) to the launch's `CareerSortieSpec`.
+and gas cells factors, the cells' seal rate) to the launch's `CareerSortieSpec`.
 
 The fight. `MissionGenerator` centres a defence on the catalogue's `Mooring` (raised to
 `MooringMinAltitude`) and buys the air budget as any contract does, the reserve now at least one
@@ -1101,7 +1102,11 @@ puts the broadside on the raiders' team alone (the nearest live aircraft of it, 
 `BroadsideInaccuracyDeg` is `BroadsideScatter` of the gunner's skill, the broadside's
 `FireDelaySeconds` is `BroadsideDelay` (the record's 20 s over the gun deck's factor, so the gun deck
 multiplies the fire rate, not the gun count), the gas bags' hp is times `GasCellsHullFactor`
-(`ScaleGasbags`), and the cannons are engaged. Each raider flies `DefenceRaiderOrdnance` (the torpedo
+(`ScaleGasbags`), and the cannons are engaged. At gas cells level 3 `SealGasbags` arms self-sealing on
+the gang's hull alone (decision 32): each `ZeppelinRuntime` step, a bag that is damaged and not burst
+regains `GasCellsSealRate` hp a second once `GasCellsSealDelaySeconds` have passed since its last hp
+drop, up to its scaled maximum (`ZeppelinDamage.Sealed`). A torpedo leaves a 210 hp bag at 10 hp, so a
+second torpedo bursts it within 24 s of the first and fails after. Each raider flies `DefenceRaiderOrdnance` (the torpedo
 `wep_14`) on every pylon and ranks its own targets (no `"player"` primary). B13's friendly-fire
 block stays on the gang's team only, and the torpedo is `DAMAGES_ZEPPELIN`, so raiders reach the gas
 bags. `Step` ends the defence lost when `ZeppelinRuntime.IsDead` holds (survivors below
@@ -1114,8 +1119,9 @@ skulls, and calls `EndDefence`: a loss pays `DefencePlunderShare` of the cash un
 way `PendingDefence` clears. `SortieOutcome` carries `Plunder` and `CellsWrecked`. `AbandonContract`
 on a defence concedes it as a loss, so a gang that cannot fly is never stuck. The briefing names a
 base defence and its second wave's trigger. The gate's new `career-defence` (windowed for its
-photograph, 6.5 s) flies a scratch gang's defence on C3 the menu's way: the broadside holds its fire
-on the captain hanging in range and volleys at a raider held in its arc, the second wave waits for
+photograph, 6.5 s) flies a scratch gang's defence on C3 the menu's way: level 3's sealing rides the
+launch and level 2's does not, the broadside holds its fire on the captain hanging in range while a
+bag dented 15 hp seals back to its maximum, then volleys at a raider held in its arc, the second wave waits for
 half the first, and the win clears the defence with salvage and no pay. `CareerDefenceTests` covers
 the contract, the waves, the primaries, the win, the loss, the cells, the concession, the save and
 the spec's gunner and factors.
@@ -1132,11 +1138,12 @@ Calls made while the user was away, **provisional, user to confirm** (numbers in
    1 degree at skill 9. The Pandora's own records author none.
 8. Raiders carry `DefenceRaiderOrdnance` `wep_14` on every pylon: no stock fit carries a
    `DAMAGES_ZEPPELIN` round, so without it the hull could never fall. A torpedo does 200 to a gas bag
-   of 120 hp, so at `GasCellsHullFactors` 1.25 and 1.5 (150, 180 hp) each bag still bursts at one
-   torpedo; the factor buys nothing against torpedoes until it passes 1.67. The user's call whether
-   to raise the factors or give the bags more base hp.
+   of 120 hp; decision 32 settles the cells against it (x1.75, self-sealing at level 3).
 9. ABANDON on a taken defence concedes it as a loss.
 10. A defence takes `SortieDays` 2 like any sortie.
+11. The self-sealing rate and delay: `GasCellsSealRates` 10 hp a second at level 3 after
+    `GasCellsSealDelaySeconds` 5 quiet seconds, so a torpedo pair more than 24 s apart fails and a
+    quicker pair bursts the bag.
 
 Owed to D31, the look and feel: whether torpedo raiders, who rank aircraft first
 (`AiTargetRanking.AircraftFirst`), go for the gas bags often enough to threaten the hull; the

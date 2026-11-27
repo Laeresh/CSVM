@@ -190,7 +190,7 @@ public sealed class CareerDirector
     public ZeppelinDef? GangHull { get; private init; }
 
     /// <summary>The record a client defence builds the client's hull from (<see cref="MissionSpec.Client"/>),
-    /// null on every other job or an unread record.</summary>
+    /// its survivor threshold <see cref="ClientRequired"/>'s. Null on every other job or an unread record.</summary>
     public ZeppelinDef? ClientHull { get; private init; }
 
     /// <summary>The record a zeppelin assault's target is built from (<see cref="MissionSpec.EnemyZeppelin"/>),
@@ -410,7 +410,7 @@ public sealed class CareerDirector
             Seats = order.Seats.Concat(order.Spares)
                 .Select(s => SeatOf(career.Planes[s.Plane], s.Plane, s.Fit()) with { Pilot = s.Pilot }).ToList(),
             Defence = order.Contract.Job == JobType.Defence
-                ? new CareerDefenceSpec(career.GunnerSkill, career.GunDeckFactor, career.GasCellsHullFactor)
+                ? new CareerDefenceSpec(career.GunnerSkill, career.GunDeckFactor, career.GasCellsHullFactor, career.GasCellsSealRate)
                 : null,
         };
     }
@@ -564,8 +564,17 @@ public sealed class CareerDirector
             Log.Info("core", $"career briefing: {line}");
         }
 
-        return new CareerDirector(spec, contract, mission, catalogue) { GangHull = hull, ClientHull = client, EnemyHull = enemy };
+        return new CareerDirector(spec, contract, mission, catalogue)
+        {
+            GangHull = hull,
+            ClientHull = client == null ? null : client with { NumHealthyRequired = ClientRequired(client.Healthy.Count) },
+            EnemyHull = enemy,
+        };
     }
+
+    /// <summary>How many of a client hull's gas bags must stand (phase 4 decision 13). It is lost when
+    /// half its bags, rounded up, are down, on every world, whatever its record's <c>num_healthy_required</c>.</summary>
+    public static int ClientRequired(int bags) => Math.Min(bags, bags - ((bags + 1) / 2) + 1);
 
     /// <summary>The player left through the pause menu: the sortie ends paying for the objectives met
     /// so far. Without the primary it is a failure. The damage taken and the stock fired count.
@@ -1447,7 +1456,7 @@ public sealed class CareerDirector
     }
 
     // A base defence's hull (decision 20, A4's factors): the broadside engaged on the raiders alone.
-    // The gunner sets its scatter, the gun deck its re-fire and the gas cells the gas bags' hp.
+    // The gunner sets its scatter, the gun deck its re-fire and the gas cells the gas bags' hp and sealing.
     private void ArmDefence(Node3D hull)
     {
         FindHulls(hull);
@@ -1468,8 +1477,13 @@ public sealed class CareerDirector
         }
 
         int bags = _hulls.ScaleGasbags(GangHull.Node, (float)defence.GasCellsHullFactor);
+        if (defence.GasCellsSealRate > 0)
+        {
+            _hulls.SealGasbags(GangHull.Node, (float)defence.GasCellsSealRate, (float)tunes.GasCellsSealDelaySeconds);
+        }
+
         bool engaged = _hulls.SetCannonsEngaged(GangHull.Node, true, "the base defence");
-        Log.Info("core", $"career: base defence, the gang's broadside {(engaged ? "engaged" : "missing")} on team {InstantActionRuntime.EnemyTeam}, gunner skill {defence.GunnerSkill} scatter {_hulls.BroadsideInaccuracyDeg:0.#} deg, gun deck x{defence.GunDeckFactor:0.##} re-fire {broadside?.FireDelaySeconds ?? 0f:0.#} s, gas cells x{defence.GasCellsHullFactor:0.##} on {bags} gas bag(s)");
+        Log.Info("core", $"career: base defence, the gang's broadside {(engaged ? "engaged" : "missing")} on team {InstantActionRuntime.EnemyTeam}, gunner skill {defence.GunnerSkill} scatter {_hulls.BroadsideInaccuracyDeg:0.#} deg, gun deck x{defence.GunDeckFactor:0.##} re-fire {broadside?.FireDelaySeconds ?? 0f:0.#} s, gas cells x{defence.GasCellsHullFactor:0.##} on {bags} gas bag(s){(defence.GasCellsSealRate > 0 ? Log.Format($", self-sealing {defence.GasCellsSealRate:0.#} hp/s after {tunes.GasCellsSealDelaySeconds:0.#} s quiet") : "")}");
     }
 
     // B16: the client's own broadside, where its record has one, on the raiders at the record's scatter.

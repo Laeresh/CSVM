@@ -296,7 +296,7 @@ The zeppelin is the gang's base, its hangar and its last line of defence. It is 
 | Machine shop | Repair speed and the part quality the crew can fit | basic / skilled / master |
 | Crew quarters | Number of crew aboard, and morale while aboard | 6 / 10 / 16 |
 | Gun deck | Number and calibre of the zeppelin's cannons and turrets | from the decoded broadside |
-| Gas cells | Hull health and how many cells must die before it falls | more cells, armoured cells |
+| Gas cells | Each gas bag's hp in a base defence | x1 / x1.75 (survives one torpedo) / x1.75 and self-sealing |
 | Engines | Travel speed and fuel cost | |
 | Radio room | A contract's negotiation points, and with a radio operator aboard the most hidden items (ambush, bonus objectives) the board reveals | 2 / 3 / 4 points; reveals none / one / all |
 | Cargo hold | How many crates of cargo can be carried before selling | 4 / 8 / 14 crates |
@@ -493,7 +493,7 @@ offer expires.
 | **Recon** | Photograph listed sites by flying through their zones, then get home | stunt zones as camera checkpoints |
 | **Rescue** | Reach a downed pilot or a captive, hold the area while the pickup lands | pickups, landing approaches, wave generators |
 | **Base defence** | Defend the gang's own zeppelin against two raider waves after an ambush on a trip (no fee) | the career's two waves, the second at half the first down; raiders on torpedoes |
-| **Client defence** | Defend a client's zeppelin, held at its record's position on the player's team, against two raider waves, the second once half the first is down, raiders on torpedoes. The client's hull is the world's friendly or cargo record (C3 `cargozep1`, C4 `cargozep2`, C5 `workersvoyagezep`), else Instant Action's `multiplayer1zep`, whose own broadside fires on the raiders. Won with every raider down, paying the fee band times 1.3; lost unpaid when the client's hull falls or the captain is down with no relaunch. The gang's cash and gas cells are untouched | phase 3's base defence with the client's hull in place of the gang's |
+| **Client defence** | Defend a client's zeppelin, held at its record's position on the player's team, against two raider waves, the second once half the first is down, raiders on torpedoes. The client's hull is the world's friendly or cargo record (C3 `cargozep1`, C4 `cargozep2`, C5 `workersvoyagezep`), else Instant Action's `multiplayer1zep`, whose own broadside fires on the raiders. Won with every raider down, paying the fee band times 1.3; lost unpaid when the client's hull falls, at half its gas bags down rounded up (3 of 5, 5 of 9 on C5) whatever its record's own threshold, or the captain is down with no relaunch. The gang's cash and gas cells are untouched | phase 3's base defence with the client's hull in place of the gang's |
 | **Air race wager** | Bet money on a race through a course against rival pilots | stunt race bots and the course runner |
 | **Duel** | An honour challenge: the captain alone against the contract's rolled ace, 2 km apart head-on, guns only (the wingmen stay aboard and the captain's rockets on their racks); no relaunch, and losing pays nothing. Pays the fee band times 1.2 | Instant Action's `dogfight_ace` as the precedent, the career's enemy spawn as the single bot |
 
@@ -914,7 +914,7 @@ hundred weeks) and then at the controls.
 | Quartermaster | the best fit one takes 2 % off every buy and adds 2.5 % to every sale per skill point |
 | Navigator | the best fit one cuts 5 % of a trip's days per skill point (rounded, at least one day) and 1 point off the ambush chance per skill point |
 | Gunner | the best fit one's skill aims the gun deck in a base defence: 10 degrees of scatter at skill 0, a tenth less per skill point; with none aboard it fires at skill 0 |
-| Base defence | the gun deck divides the broadside's re-fire delay by 1.0 / 1.35 / 1.7, the gas cells multiply each gas bag's hp by 1.0 / 1.25 / 1.5; raiders carry torpedoes on every pylon; a loss loses 25 % of the cash |
+| Base defence | the gun deck divides the broadside's re-fire delay by 1.0 / 1.35 / 1.7, the gas cells multiply each gas bag's hp by 1.0 / 1.75 / 1.75 (a 120 hp bag survives one torpedo from level 2), and at level 3 a damaged bag that has not burst seals at 10 hp a second after 5 s without a hit; raiders carry torpedoes on every pylon; a loss loses 25 % of the cash |
 | Radio operator | with none fit aboard the board reveals nothing; the best fit one at skill 5 or better reveals the radio room's none, one or all hidden items, one below 5 one fewer, never below none |
 | Ammunition | slug unlimited and never bought, dum-dum twice and AP and magnesium three times the base price, rockets $40 to $250 each |
 | Market | three bare airframes a week, each drawn with weight 20 minus the catalogue's availability threshold (a Devastator nineteen times a Warhawk), up to four guns of each calibre, four engines of a random size and id, all at the catalogue price |

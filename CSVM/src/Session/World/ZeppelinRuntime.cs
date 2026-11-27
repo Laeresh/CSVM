@@ -423,6 +423,23 @@ public sealed partial class ZeppelinRuntime : Node
         return scaled;
     }
 
+    /// <summary>Arms self-sealing on the gas bags of <paramref name="node"/>, a career base defence's
+    /// gas cells at level 3: see <see cref="ZeppelinDamage.Sealed"/>. False for an unknown node.</summary>
+    public bool SealGasbags(string node, float ratePerSecond, float delaySeconds)
+    {
+        if (Find(node) is not { } zep)
+        {
+            return false;
+        }
+
+        (zep.SealRate, zep.SealDelay) = (ratePerSecond, delaySeconds);
+        return true;
+    }
+
+    /// <summary>The self-sealing rate armed on <paramref name="node"/>'s gas bags in hp a second, 0
+    /// for none or an unknown node.</summary>
+    public float SealRateOf(string node) => Find(node)?.SealRate ?? 0f;
+
     /// <summary>Appends every live zeppelin's damage zones (gasbags, engines, cannons) to
     /// <paramref name="into"/>, one candidate per part, each carrying its own centre's velocity
     /// rather than zero. A plain list and NOT <see cref="AimCandidateSet"/>'s <c>Structures</c>:
@@ -646,11 +663,30 @@ public sealed partial class ZeppelinRuntime : Node
                 }
             }
             StepPartVelocities(zep, dt);
+            if (!zep.Dead && zep.SealRate > 0f)
+            {
+                StepSeals(zep, dt);
+            }
+
             PollDamage(zep);
             if (!zep.Dead)
             {
                 StepBroadside(zep, dt);   // F19: a dead zeppelin's cannons go quiet
             }
+        }
+    }
+
+    // A drop in hp since the last step is a hit, and restarts the bag's quiet spell.
+    private static void StepSeals(LiveZeppelin zep, float dt)
+    {
+        foreach (var inst in zep.GasbagInstances)
+        {
+            var (last, quiet) = zep.Seals.TryGetValue(inst, out var seen) ? seen : (inst.Health, 0f);
+            quiet = inst.Health < last ? 0f : quiet + dt;
+            float health = inst.Status == DestructibleRegistry.State.Destroyed ? inst.Health
+                : ZeppelinDamage.Sealed(inst.Health, inst.MaxHealth, quiet, zep.SealDelay, zep.SealRate, dt);
+            inst.Health = health;
+            zep.Seals[inst] = (health, quiet);
         }
     }
 
@@ -1159,6 +1195,15 @@ public sealed partial class ZeppelinRuntime : Node
 
         /// <summary>The gasbag pools as a set, what the DAMAGES_ZEPPELIN gate protects.</summary>
         public HashSet<DestructibleRegistry.Instance> GasbagInstances { get; } = new();
+
+        /// <summary>The gas bags' self-sealing in hp a second, 0 for none, and the quiet seconds
+        /// after a hit before it starts (<see cref="SealGasbags"/>).</summary>
+        public float SealRate { get; set; }
+
+        public float SealDelay { get; set; }
+
+        /// <summary>Each sealing bag's hp at the last step and its seconds since the last hit.</summary>
+        public Dictionary<DestructibleRegistry.Instance, (float Health, float Quiet)> Seals { get; } = new();
 
         public Dictionary<string, DestructibleRegistry.Instance?> EngineZones { get; } =
             new(StringComparer.OrdinalIgnoreCase);

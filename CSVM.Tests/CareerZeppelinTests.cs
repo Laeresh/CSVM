@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Text.Json.Nodes;
+using CSVM.Flight.Airframe;
 using CSVM.Flight.Hangar;
 using CSVM.Session.Career;
 using Xunit;
@@ -264,9 +265,40 @@ public class CareerZeppelinTests
         Assert.Equal(0.7, state.TravelDaysFactor);
         Assert.Equal(1.3, state.FuelPerDayFactor);
         Assert.Equal(1.35, state.GunDeckFactor);
-        Assert.Equal(1.5, state.GasCellsHullFactor);
+        Assert.Equal(1.75, state.GasCellsHullFactor);
+        Assert.Equal(10.0, state.GasCellsSealRate);
+        state.Zeppelin.SetLevel(ZeppelinModule.GasCells, 2);
+        Assert.Equal((1.75, 0.0), (state.GasCellsHullFactor, state.GasCellsSealRate));
+        state.Zeppelin.SetLevel(ZeppelinModule.GasCells, 1);
+        Assert.Equal((1.0, 0.0), (state.GasCellsHullFactor, state.GasCellsSealRate));
         state.WreckGasCells();
         Assert.Equal(1.4, state.TravelDaysFactor, 9);
+    }
+
+    // Decision 32: a 120 hp bag at level 3 survives one torpedo and seals before a second spaced well
+    // apart. A quick pair still bursts it.
+    [Theory]
+    [InlineData(10f, true)]
+    [InlineData(20f, true)]
+    [InlineData(30f, false)]
+    [InlineData(60f, false)]
+    public void Level3Cells_SealBetweenSpacedTorpedoes_NotQuickOnes(float gap, bool bursts)
+    {
+        var tunes = CareerTunes.Default;
+        float max = 120f * (float)CareerTunes.AtLevel(tunes.GasCellsHullFactors, 3);
+        float rate = (float)CareerTunes.AtLevel(tunes.GasCellsSealRates, 3);
+        const float torpedo = 200f;
+        const float dt = 1f / 60f;
+        float health = max - torpedo;
+        float quiet = 0f;
+        for (float t = 0f; t < gap; t += dt)
+        {
+            quiet += dt;
+            health = ZeppelinDamage.Sealed(health, max, quiet, (float)tunes.GasCellsSealDelaySeconds, rate, dt);
+        }
+
+        Assert.Equal(bursts, health - torpedo <= 0f);
+        Assert.True(health <= max);
     }
 
     [Fact]

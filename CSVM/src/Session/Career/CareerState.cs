@@ -191,6 +191,9 @@ public sealed class CareerState
     /// <summary>The gas cells' factor on the hull; the base defence decides what it multiplies.</summary>
     public double GasCellsHullFactor => ModuleValue(Tunes.GasCellsHullFactors, ZeppelinModule.GasCells);
 
+    /// <summary>The gas cells' self-sealing in hp a second, 0 below level 3; the base defence applies it.</summary>
+    public double GasCellsSealRate => ModuleValue(Tunes.GasCellsSealRates, ZeppelinModule.GasCells);
+
     /// <summary>The best fit gunner's skill, 0 without one; the base defence's gun deck aims by it.</summary>
     public int GunnerSkill => BestFitSkill(CrewRole.Gunner);
 
