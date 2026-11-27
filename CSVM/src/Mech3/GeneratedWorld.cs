@@ -101,25 +101,27 @@ public static class GeneratedWorld
     }
 
     /// <summary>Puts the desert's own ground textures into <paramref name="archive"/>. The 1024 px
-    /// set goes in while an HD pack is loaded, else the original-resolution one. Returns how many
-    /// loaded; a missing file leaves C2's texture.</summary>
+    /// set goes in while an HD pack is loaded, else the original-resolution one. A ground's
+    /// <c>_normal</c> map goes in beside it. Returns how many loaded; a missing file leaves C2's texture.</summary>
     public static int AddTextures(TextureArchive archive)
     {
         bool hd = Extraction.HdTextures.Current.Count > 0;
-        int added = 0;
+        int added = 0, normals = 0;
         foreach (var (name, generated) in GroundTextures)
         {
-            string path = $"{TextureFolder}/{(hd ? "hd/" : "")}{generated}.png.bin";
-            var image = new Image();
-            if (!FileAccess.FileExists(path) || image.LoadPngFromBuffer(FileAccess.GetFileAsBytes(path)) != Error.Ok)
+            string folder = $"{TextureFolder}/{(hd ? "hd/" : "")}";
+            if (ReadPng($"{folder}{generated}.png.bin") is not { } image)
             {
-                Log.Warn("world", $"generated world: no readable {path}, {name} keeps the chapter's texture");
+                Log.Warn("world", $"generated world: no readable {folder}{generated}.png.bin, {name} keeps the chapter's texture");
                 continue;
             }
-            archive.AddGenerated(name, generated, image);
+            // The edge overlays ship none and keep the plain arm.
+            var normal = ReadPng($"{folder}{generated}_normal.png.bin");
+            archive.AddGenerated(name, generated, image, normal);
             added++;
+            normals += normal != null ? 1 : 0;
         }
-        Log.Info("world", $"generated world: {added} of {GroundTextures.Length} ground textures from {TextureFolder} ({(hd ? "1024 px, an HD pack is loaded" : "original resolution")})");
+        Log.Info("world", $"generated world: {added} of {GroundTextures.Length} ground textures, {normals} with normal maps, from {TextureFolder} ({(hd ? "1024 px, an HD pack is loaded" : "original resolution")})");
         return added;
     }
 
@@ -253,6 +255,12 @@ public static class GeneratedWorld
         float middle = half - (block * 0.5f);
         float a = MathF.Abs(offset);
         return a <= half - block ? offset : MathF.CopySign(middle - MathF.Abs(a - middle), offset);
+    }
+
+    private static Image? ReadPng(string path)
+    {
+        var image = new Image();
+        return FileAccess.FileExists(path) && image.LoadPngFromBuffer(FileAccess.GetFileAsBytes(path)) == Error.Ok ? image : null;
     }
 
     private static bool Fits([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] SeamTiles? tiles) =>

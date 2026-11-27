@@ -2,7 +2,8 @@
 overlays that fade scrub and rock onto their neighbours. Nothing here is drawn from the game's
 pixels: each texture is tileable noise shaped for its ground, mapped onto a five-colour palette
 whose colours and shares were read off C2's terpat04, terpat01 and cliff01 (k-means, k=5), the
-way the vegetation generators take their colours from the cards.
+way the vegetation generators take their colours from the cards. Each ground also gets a
+<name>_normal map from the height-like field its picture was painted from.
 
 Writes <name>.png.bin beside this script (Godot imports no .bin, so the game reads the PNG bytes
 as written). Run with --sheet <path> to also write a contact sheet for review.
@@ -22,6 +23,10 @@ SIZE = 1024
 BASE = 256
 SCALE = SIZE / BASE
 SEED = 7
+
+# TUNE. Each ground's normal map, as the RMS slope of its relief at 1024 px: sand rippled, scrub
+# bushes standing off it, rock rough and cracked. The shader's strength scales all three.
+RELIEF = {"desert_sand": 0.25, "desert_scrub": 0.4, "desert_rock": 0.5}
 
 # (sRGB colour, share of the texture) darkest first, from C2's own textures.
 PALETTES = {
@@ -77,13 +82,26 @@ def relief(rgb, height, strength):
     return np.clip(rgb * (1 + strength * SCALE * (-gx - gy))[..., None], 0, 1)
 
 
+def normals(height, slope):
+    """A tangent-space normal map of the height field, scaled to an RMS slope of `slope`. x runs
+    along +u (right), y along +v (down the image), z out of the surface, each stored as 0.5 + 0.5 n.
+    The world shader reads it in that frame (SceneBuilder's ground normal arm). Tiles as the
+    height does."""
+    gx = np.roll(height, -1, 1) - np.roll(height, 1, 1)
+    gy = np.roll(height, -1, 0) - np.roll(height, 1, 0)
+    k = slope / np.sqrt(np.mean(gx ** 2 + gy ** 2))
+    n = np.dstack([-k * gx, -k * gy, np.ones_like(height)])
+    return 0.5 + 0.5 * n / np.linalg.norm(n, axis=2, keepdims=True)
+
+
 def sand(rng):
     # Broad pale and dark drifts, a fine grain, and the darkest share as sparse olive speckles.
     drift = band(rng, 96) + 0.5 * band(rng, 32)
     grain = band(rng, 3, 0.7)
     speck = np.maximum(band(rng, 5, 0.6), 0) ** 2
     field = drift + 0.35 * grain - 1.2 * speck + 0.2 * band(rng, 0.75, 0.7)
-    return relief(paint(field, PALETTES["sand"]), field, 0.02)
+    # The relief map raises the speckles as tufts, where the picture darkens them.
+    return relief(paint(field, PALETTES["sand"]), field, 0.02), field + 2.4 * speck
 
 
 def scrub(rng):
@@ -93,7 +111,7 @@ def scrub(rng):
     bush = np.maximum(band(rng, 7, 0.5) + 0.8 * clump, 0)
     ground = band(rng, 64) + 0.3 * band(rng, 3, 0.7)
     field = 0.6 * ground - 1.6 * bush + 0.15 * band(rng, 0.75, 0.7)
-    return relief(paint(field, PALETTES["scrub"]), -bush, 0.04)
+    return relief(paint(field, PALETTES["scrub"]), -bush, 0.04), bush + 0.3 * ground
 
 
 def rock(rng):
@@ -101,7 +119,9 @@ def rock(rng):
     blotch = band(rng, 40) + 0.6 * band(rng, 12) + 0.25 * band(rng, 3, 0.7) + 0.12 * band(rng, 0.75, 0.7)
     cracks = 1 - np.abs(band(rng, 24, 0.4))
     field = blotch - 1.4 * np.clip(cracks - 0.75, 0, None) * 4
-    return relief(paint(field, PALETTES["rock"]), blotch, 0.05)
+    groove = np.clip(cracks - 0.75, 0, None) * 4
+    # The relief map cuts the cracks in as grooves; the baked shade keeps the blotches alone.
+    return relief(paint(field, PALETTES["rock"]), blotch, 0.05), blotch - groove
 
 
 def edge(rgb, rng):
@@ -125,9 +145,15 @@ def save(rgb, path):
 def main(argv):
     here = os.path.dirname(os.path.abspath(__file__))
     rng = np.random.default_rng(SEED)
-    textures = {"desert_sand": sand(rng), "desert_scrub": scrub(rng), "desert_rock": rock(rng)}
+    grounds = {"desert_sand": sand(rng), "desert_scrub": scrub(rng), "desert_rock": rock(rng)}
+    textures = {name: rgb for name, (rgb, _) in grounds.items()}
     textures["desert_scrub_edge"] = edge(textures["desert_scrub"], rng)
     textures["desert_rock_edge"] = edge(textures["desert_rock"], rng)
+    # The edge overlays blend over a ground that has its own, so they take none.
+    for name, (_, height) in grounds.items():
+        textures[name + "_normal"] = normals(height, RELIEF[name])
+    # A height rising along +u leans the normal toward -u.
+    assert normals(np.tile(np.sin(np.linspace(0, 2 * np.pi, SIZE, endpoint=False)), (SIZE, 1)), 0.5)[0, 0, 0] < 0.5
     os.makedirs(os.path.join(here, "hd"), exist_ok=True)
     for name, rgb in textures.items():
         save(rgb, os.path.join(here, "hd", name + ".png.bin"))

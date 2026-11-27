@@ -101,7 +101,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, look
 
-7. ☐ Normal maps for the desert's textures
+7. ☑ Normal maps for the desert's textures
 8. ☐ Stones and denser clutter under the density noise
 9. ☐ Tile map images and the briefing map
 10. ☑ A stylised offline map (exploration)
@@ -323,7 +323,56 @@ and AI read>
 
 # Wave C, look
 
-## C7 ☐ Normal maps for the desert's textures
+## C7 ☑ Normal maps for the desert's textures
+
+**Landed.** `desert_ground.py` writes a tangent-space normal map beside each ground,
+`<name>_normal.png.bin` at 256 px and at 1024 px under `hd/`, from the field its picture was painted
+from: sand's drifts and grain with its olive speckles raised as tufts, scrub's bushes over its ground
+swell, rock's blotches with its cracks cut in as grooves. Each map is scaled to an RMS slope
+(`RELIEF`, TUNE: sand 0.25, scrub 0.4, rock 0.5), and the pictures come out byte-identical. The
+edge overlays take none, since they blend over a ground that has its own. `GeneratedWorld.AddTextures`
+loads each map with its picture and `TextureArchive.AddGenerated` keeps it, answered by `NormalOf`;
+the bare grounds share the sand and scrub maps. Where world materials are built:
+`SceneBuilder.BuildMaterial` makes every world surface a `ShaderMaterial` on the generated bias
+shader (no `StandardMaterial3D`), under Original and Enhanced alike. It now asks `NormalOf` for
+each textured material, and only a generated ground answers, so only an opaque, unscrolled, dry one
+takes a new key bit (2^30) and the `ground_normal_tex` uniform. The shader text adds
+`GroundNormalLines` in the Enhanced lit world arm alone, after `ALBEDO`, and rewrites `NORMAL`, which
+the terrain-shadow `light()` reads. The Original text, and every chapter surface's key and text,
+are unchanged. Mirrored UVs: the frame is not the mesh's tangents (the chunks carry none) but the
+gradient of u and v across the surface, built per pixel from `dFdx`/`dFdy` of the view position and
+UV and signed by the screen's orientation. A repeat mirrored in u or v therefore turns its frame with
+its UVs, and a mirror line falls on quad edges, never inside a triangle. Rock's top-down mapping,
+stretched down a face, stretches its frame the same way. Strength `GroundNormalStrength` is 2.5
+(TUNE), a factor on the stored slopes; 1.0 changed little at 110 m (`try10_low_enh.png`). Size: the
+six maps add 6.98 MB, 0.43 MB at 256 px and 6.55 MB at 1024 px.
+
+What it does not reach: a face in the terrain shadow or turned from the sun is lit by the flat GI
+floor (`EMISSION`) and ambient, which read no normal, so its relief does not show. Perturbed normals
+face the sun a little less on average, so lit ground reads slightly darker. Original mode is
+unshaded and shows no relief.
+
+**Verified.** `GraphicsModeTests.AGroundNormalMapIsEnhancedOnly`: the Original text with the arm
+equals the plain ground's, and the Enhanced text is the plain ground's plus exactly the sampler line
+and the fragment lines. `desert_ground.py` asserts that a height rising along +u leans the normal
+toward -u. `dotnet test --filter`
+`GraphicsModeTests|GeneratedWorld|TextureArchive|SceneBuilder|XrUnderInterior|ShaderTwins|GeneratedSites|TileSolver`,
+62 passed. Probes through `RunProbe.ps1` at 1600x900, `--freecam --frames=90`, seed 1, before and
+after (`.scratch/orch-genworld/c7/`): low at `--pos=-4900,230,-5500 --lookat=-4125,170,-6250`
+(about 110 m over sand, facing a mesa cliff) and 300 m at `--pos=-6400,420,-5200
+--lookat=-5600,140,-6600`, Enhanced with Rich vegetation. The log reads "7 of 7 ground textures, 5
+with normal maps". Low: the sunlit cliff faces show streaks of relief running down the slope with
+the stretched rock, the shadowed face is unchanged, and the sand in front shows its tufts as a
+faint speckle; 24 % of pixels changed, mean 2.1 of 255. 300 m: the scrub patches read darker and
+more contrasted, the sand barely changes; mean 2.0. HD pack (`--hd=Z:\CSVM\HD`, the 1024 px set):
+the same, finer, mean 2.9. `--graphics=original` low: pixel hash unchanged (`b40b018d2046087629b11580ed332697`). C2
+regression at the 300 m pose: Enhanced `c4cd7075a11f668dc11901bafcfc4e92` and Original
+`f6dd34627c55b4c8b8a24d8c0d45b9e4` before and after, the
+Enhanced one stable on a second before run. No `ERROR` in any probe but the exit-time render-thread
+`finalize` line every probe prints. Not run: the engine battery. The look is the user's call at the
+controls.
+
+**Original approach (kept for reference).**
 
 **Goal.** The desert's sand, scrub and rock show relief close up.
 
