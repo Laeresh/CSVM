@@ -193,6 +193,25 @@ public sealed class CareerState
     /// <summary>What the navigator takes off a trip's ambush chance, as a probability; 0 without one.</summary>
     public double NavigatorAmbushCut => Tunes.NavigatorAmbushCutPerSkill * NavigatorSkill;
 
+    /// <summary>The most crates the cargo hold carries.</summary>
+    public int CargoHoldCap => ModuleValue(Tunes.CargoHoldCaps, ZeppelinModule.CargoHold);
+
+    /// <summary>The most captives the brig holds.</summary>
+    public int BrigCap => ModuleValue(Tunes.BrigCaps, ZeppelinModule.Brig);
+
+    /// <summary>The negotiation points every contract offers, from the radio room alone (decisions 2, 7).</summary>
+    public int NegotiationPoints => ModuleValue(Tunes.RadioRoomNegotiationPoints, ZeppelinModule.RadioRoom);
+
+    /// <summary>Whether a fit radio operator is aboard; without one the board reveals nothing.</summary>
+    public bool RadioOperatorAboard => _crew.Any(c => c.Role == CrewRole.RadioOperator && c.IsFit);
+
+    /// <summary>The best fit radio operator's skill, 0 without one.</summary>
+    public int RadioOperatorSkill => BestFitSkill(CrewRole.RadioOperator);
+
+    /// <summary>The most hidden items the board may reveal, <see cref="CareerTunes.RevealAll"/> or
+    /// near it for all; a contract's own count goes through <see cref="Reveals"/>.</summary>
+    public int RevealCap => Reveals(CareerTunes.RevealAll);
+
     /// <summary>A new career. <paramref name="starters"/> are the starting planes' builds, which
     /// the caller makes from <see cref="CareerTunes.StartingAirframes"/> and the stock loadouts.
     /// Each starts with <see cref="CareerTunes.StartingWear"/> of every zone lost. The starting crew
@@ -256,6 +275,19 @@ public sealed class CareerState
         var def = new CustomPlaneDef { Name = name, Airframe = airframe, Engine = CustomPlaneDef.EngineNone };
         def.LoadPatternDefaults(CustomPlaneDef.StockPattern);
         return def;
+    }
+
+    /// <summary>How many of a contract's <paramref name="hidden"/> items the board reveals. A fit
+    /// operator of full skill reaches the room's reveal, a weaker one the tunes' cut less.</summary>
+    public int Reveals(int hidden)
+    {
+        if (!RadioOperatorAboard)
+        {
+            return 0;
+        }
+
+        int shown = Math.Min(Math.Max(0, hidden), ModuleValue(Tunes.RadioRoomReveals, ZeppelinModule.RadioRoom));
+        return RadioOperatorSkill >= Tunes.RadioOperatorFullSkill ? shown : Math.Max(0, shown - Tunes.WeakOperatorRevealCut);
     }
 
     /// <summary>Passes <paramref name="days"/> days in port. Each day refreshes every port's board and

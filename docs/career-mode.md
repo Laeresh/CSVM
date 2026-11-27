@@ -288,9 +288,9 @@ The zeppelin is the gang's base, its hangar and its last line of defence. It is 
 | Gun deck | Number and calibre of the zeppelin's cannons and turrets | from the decoded broadside |
 | Gas cells | Hull health and how many cells must die before it falls | more cells, armoured cells |
 | Engines | Travel speed and fuel cost | |
-| Radio room | Contract board size, intel on mission threat and rival movements | |
-| Cargo hold | How much salvage and plunder can be carried before selling | |
-| Brig | Holds captured pilots for ransom (see [Salvage and prizes](#salvage-and-prizes)) | |
+| Radio room | A contract's negotiation points, and with a radio operator aboard the most hidden items (ambush, bonus objectives) the board reveals | 2 / 3 / 4 points; reveals none / one / all |
+| Cargo hold | How many crates of cargo can be carried before selling | 4 / 8 / 14 crates |
+| Brig | Holds captured pilots for ransom (see [Salvage and prizes](#salvage-and-prizes)) | 2 / 4 / 8 captives |
 
 **The zeppelin can be attacked.** A base-defence sortie happens when a rival gang or a law fleet
 catches the gang at a port with high heat, or as a road event. The player defends their own hull
@@ -359,7 +359,7 @@ while anyone is out. A surgeon shortens each recovery by skill when the injury i
 | Gunner | Crews the zeppelin's gun deck in a base-defence sortie, skill decides accuracy |
 | Navigator | Travel days, and the chance of avoiding a road ambush |
 | Quartermaster | Market prices, both buying and selling |
-| Radio operator | Contract intel: threat rating accuracy, warning before an ambush |
+| Radio operator | Reveals a contract's hidden ambush and bonus objectives, up to the radio room's level |
 | Surgeon | Recovery time for wounded pilots |
 
 ### Wages, shares and the Articles
@@ -860,7 +860,7 @@ hundred weeks) and then at the controls.
 | Contract fee, five skulls | $10,000 to $16,000 |
 | Pilot wage | $150 to $900 a week by skill |
 | Crew wage | $100 to $400 a week by skill, the same band for each role |
-| Recruit pool | four candidates a week, each a pilot at even odds or else one of the five ground roles (mechanic, quartermaster, surgeon, gunner, navigator) at even odds, each skill 1 to 7, a pilot with each of Gunslinger, Careful and Hothead at 20 % (two at most); no signing fee, firing is free |
+| Recruit pool | four candidates a week, each a pilot at even odds or else one of the six ground roles (mechanic, quartermaster, surgeon, gunner, navigator, radio operator) at even odds, each skill 1 to 7, a pilot with each of Gunslinger, Careful and Hothead at 20 % (two at most); no signing fee, firing is free |
 | Experience | a pilot banks 10 per sortie flown (crashed or not) and 10 per kill; the captain and ground crew bank none |
 | Skill point | costs 20, 30, 40, 60, 80, 110, 150, 200, 260 experience to raise a skill from 0, 1, ... 8 by one, the player picking the skill; 9 is the cap |
 | Wingman stats | each original stat at its skill's rating; Talker 5; a Gunslinger's DeadEye and QuickDraw each +2, capped at 9 |
@@ -874,6 +874,7 @@ hundred weeks) and then at the controls.
 | Quartermaster | the best fit one takes 2 % off every buy and adds 2.5 % to every sale per skill point |
 | Navigator | the best fit one cuts 5 % of a trip's days per skill point (rounded, at least one day) and 1 point off the ambush chance per skill point |
 | Gunner | the best fit one's skill aims the gun deck in a base defence; with none aboard it fires at skill 0 |
+| Radio operator | with none fit aboard the board reveals nothing; the best fit one at skill 5 or better reveals the radio room's none, one or all hidden items, one below 5 one fewer, never below none |
 | Ammunition | slug unlimited and never bought, dum-dum twice and AP and magnesium three times the base price, rockets $40 to $250 each |
 | Market | three bare airframes a week, each drawn with weight 20 minus the catalogue's availability threshold (a Devastator nineteen times a Warhawk), up to four guns of each calibre, four engines of a random size and id, all at the catalogue price |
 | Selling | planes, guns, engines, specialist rounds and rockets at 40 % of the catalogue price, a damaged gun or engine at half that, slug never; a plane's engine and guns go to the hold and the airframe sells with its hardpoints and remaining armour |

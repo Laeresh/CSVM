@@ -106,6 +106,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private const float ListTop = BodyTop + LinePitch;
     private const float RowWidth = 300f;
     private const float RowHeight = 22f;
+
+    // The zeppelin page's tighter pitch: nine modules and the two cell rows end above the plaques.
+    private const float ZeppelinRowHeight = 20f;
     private const float PlaqueX = 520f;
     private const float PlaqueTop = 260f;
     private const float PlaquePitch = 40f;
@@ -538,8 +541,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 var yard = ZeppelinRows(state);
                 for (int i = 0; i < yard.Count; i++)
                 {
-                    rows.Add(new OriginalRow(yard[i].Key, yard[i].Text, OriginalRowKind.ListRow, LeftX, ListTop + (i * RowHeight),
-                        PickWidth, RowHeight, yard[i].Live, 0, null));
+                    rows.Add(new OriginalRow(yard[i].Key, yard[i].Text, OriginalRowKind.ListRow, LeftX, ListTop + (i * ZeppelinRowHeight),
+                        PickWidth, ZeppelinRowHeight, yard[i].Live, 0, null));
                 }
 
                 rows.Add(Plaque(PortPageKey, PortPages[0], 3));
@@ -1445,7 +1448,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         lines.Add(string.Format(CultureInfo.InvariantCulture, "Planes {0} of {1} on the hangar deck", state.Planes.Count, state.HangarDeckCap));
         lines.Add(string.Format(CultureInfo.InvariantCulture, "Crew {0} of {1} in the quarters", state.Crew.Count, state.CrewQuartersCap));
         lines.Add("Weekly upkeep " + Money(state.WeeklyUpkeep));
-        float top = ListTop + (ZeppelinRows(state).Count * RowHeight) + 12f;
+        float top = ListTop + (ZeppelinRows(state).Count * ZeppelinRowHeight) + 12f;
         for (int i = 0; i < lines.Count; i++)
         {
             Line(layers, lines[i], LeftX, top + (i * LinePitch), SmallFont, BoardInk.Row);

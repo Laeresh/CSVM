@@ -311,7 +311,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave A, the career's state (engine-free)
 
-1. ☐ Radio room, Cargo hold and Brig modules, and the radio operator
+1. ☑ Radio room, Cargo hold and Brig modules, and the radio operator
 2. ☐ Negotiation: points, Fee, Salvage picks, Expenses
 3. ☐ Modifiers and bonus objectives on the contract, and what the radio reveals
 4. ☐ Cargo, prizes and the fitted-plane find
@@ -389,7 +389,49 @@ the item owns alone):
 
 # Wave A, the career's state
 
-## A1 ☐ Radio room, Cargo hold and Brig modules, and the radio operator
+## A1 ☑ Radio room, Cargo hold and Brig modules, and the radio operator
+
+**Landed.** `ZeppelinModule` appends `RadioRoom`, `CargoHold` and `Brig`, and `CrewRole` appends
+`RadioOperator` after `Navigator`; both save by name, so an older save keeps every module and role
+it wrote and reads the three new modules at level 1 (`CareerStore.ReadZeppelin` leaves an omitted
+module at 1; no store change, no version bump). The new modules upgrade at a shipyard, quote, refuse
+and count in upkeep through the generic code, unchanged. `CareerTunes` gains the per-level rows
+`CargoHoldCaps` 4 / 8 / 14 (decision 8), `BrigCaps` 2 / 4 / 8, `RadioRoomNegotiationPoints`
+2 / 3 / 4 (decision 2) and `RadioRoomReveals` 0 / 1 / `RevealAll` (`int.MaxValue`, decisions 6 and
+7), with `RadioOperatorFullSkill` 5 and `WeakOperatorRevealCut` 1. `CareerState` exposes, for the
+later items:
+- `CargoHoldCap` (A4), the crates the hold carries at its level;
+- `BrigCap` (A5), the captives the brig holds at its level;
+- `NegotiationPoints` (A2), a contract's points from the radio room's level alone;
+- `RadioOperatorAboard` and `RadioOperatorSkill`, the best fit operator by the quartermaster's rule;
+- `Reveals(hidden)` (A3, C21), how many of a contract's `hidden` items the board shows: 0 without a
+  fit operator, otherwise `min(hidden, the room's reveal)`, less `WeakOperatorRevealCut` (never
+  below 0) for an operator below `RadioOperatorFullSkill`;
+- `RevealCap`, `Reveals(RevealAll)`: 0, 1 or `RevealAll` with a full-skill operator. A3 reads
+  `Reveals` with the contract's own count, since a weak operator's cut on "all" only means something
+  against a count.
+
+The operator is ground crew on `GroundCrewWages` (the band is the same for every ground role, so no
+wage code changed) and fills the crew quarters like any member (`QuartersFull` counts `_crew`).
+`RecruitPool.GroundRoles` appends the operator, so every port's pool now rolls six ground roles at
+even odds and **every week's pool re-rolls once**: a save loaded mid-week keeps its hired slot numbers
+against different candidates, as A5 of phase 3 did. The zeppelin page lists the three new rows from
+the enum; nine modules plus the wrecked cells' two rows at the old 22-unit pitch put the last row
+under the AMMUNITION plaque, so the page's rows step at 20 (`ZeppelinRowHeight`), ending above the
+plaques with the lines under them clear of the page foot (shot `--menu=career:zeppelin`).
+
+Calls made while the user was away, **provisional, user to confirm**:
+1. The brig holds 2 / 4 / 8 captives at levels 1 / 2 / 3 (`BrigCaps`).
+2. A fit operator below skill 5 reveals one fewer than the room's reveal, never below none
+   (`WeakOperatorRevealCut` 1, `RadioOperatorFullSkill` 5): at level 3 with two hidden items it
+   shows one.
+3. The operator draws the ground-crew wage band (`GroundCrewWages`), and the recruit pool's ground
+   roles gain the operator at even odds (`RecruitPool.GroundRoles`, the share `RecruitPilotShare`
+   leaves split six ways), which re-rolls every week's pool once.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The zeppelin has nine modules: phase 3's six plus Radio room, Cargo hold and Brig, each
 level 1 to 3, upgraded at shipyards like the others. The radio operator is a ground role whose best

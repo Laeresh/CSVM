@@ -3,7 +3,8 @@ using System.Linq;
 
 namespace CSVM.Session.Career;
 
-/// <summary>The zeppelin's six modules (decision 10). A save keys each by name, so a later module appends.</summary>
+/// <summary>The zeppelin's nine modules (phase 3 decision 10, phase 4's last three). A save keys each
+/// by name, so a later module appends and an older save reads it at level 1.</summary>
 public enum ZeppelinModule
 {
     /// <summary>Caps the planes the gang keeps.</summary>
@@ -23,6 +24,16 @@ public enum ZeppelinModule
 
     /// <summary>Factors on a trip's days and its fuel per day.</summary>
     Engines,
+
+    /// <summary>The contract's negotiation points, and with a radio operator aboard the most hidden
+    /// items the board reveals.</summary>
+    RadioRoom,
+
+    /// <summary>Caps the crates of cargo the gang carries.</summary>
+    CargoHold,
+
+    /// <summary>Caps the captives held for ransom.</summary>
+    Brig,
 }
 
 /// <summary>What the shipyard is doing to the zeppelin: <see cref="Module"/> raised a level, or with

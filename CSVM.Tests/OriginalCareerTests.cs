@@ -695,7 +695,7 @@ public class OriginalCareerTests
         Assert.Contains(Lines(shell), l => l == "THE ZEPPELIN");
         Assert.Contains(Lines(shell), l => l == "Kapuai Islands, Hawaii: no shipyard");
         var modules = ModuleRows(shell);
-        Assert.Equal(6, modules.Count);
+        Assert.Equal(9, modules.Count);
         Assert.All(modules, r => Assert.False(r.Enabled));
         Assert.Equal("1\tHangar deck, 5 days: No shipyard at this port\t$8,000", modules[0].Label);
         Assert.DoesNotContain(shell.Rows, r => r.Key == OriginalCareerScreen.CellsYardKey);
@@ -707,6 +707,9 @@ public class OriginalCareerTests
         state.Ledger.Earn(state.Day, LedgerCategory.Sale, 10_000);
         Assert.All(ModuleRows(shell), r => Assert.True(r.Enabled));
         Assert.Equal("1\tEngines, 5 days: UPGRADE\t$8,000", ModuleRows(shell)[5].Label);
+        Assert.Equal(
+            new[] { "1\tRadio room, 5 days: UPGRADE\t$8,000", "1\tCargo hold, 5 days: UPGRADE\t$8,000", "1\tBrig, 5 days: UPGRADE\t$8,000" },
+            ModuleRows(shell).Skip(6).Select(r => r.Label));
 
         int cash = state.Ledger.Cash;
         Press(shell, OriginalCareerScreen.ModuleRowPrefix + ((int)ZeppelinModule.Engines).ToString(System.Globalization.CultureInfo.InvariantCulture));

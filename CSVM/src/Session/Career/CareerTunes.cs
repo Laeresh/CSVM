@@ -14,6 +14,9 @@ public sealed class CareerTunes
     /// <summary>Days between paydays.</summary>
     public const int DaysPerWeek = 7;
 
+    /// <summary>A reveal that leaves nothing hidden, the radio room's top level.</summary>
+    public const int RevealAll = int.MaxValue;
+
     /// <summary>The defaults the design starts from.</summary>
     public static CareerTunes Default { get; } = new();
 
@@ -45,7 +48,7 @@ public sealed class CareerTunes
     /// <summary>Candidates the port's recruit pool offers each week.</summary>
     public int RecruitPoolSize { get; init; } = 4;
 
-    /// <summary>The chance a candidate is a pilot; the rest split evenly over the five ground roles.</summary>
+    /// <summary>The chance a candidate is a pilot; the rest split evenly over the six ground roles.</summary>
     public double RecruitPilotShare { get; init; } = 0.5;
 
     /// <summary>The band a recruit rolls each skill in, wider than the starting crew's so better and
@@ -154,6 +157,27 @@ public sealed class CareerTunes
     public IReadOnlyList<double> EngineDaysFactors { get; init; } = new[] { 1.0, 0.85, 0.7 };
 
     public IReadOnlyList<double> EngineFuelFactors { get; init; } = new[] { 1.0, 1.15, 1.3 };
+
+    /// <summary>A contract's negotiation points per radio room level: 2, and 1 more per level above 1
+    /// (phase 4, decision 2).</summary>
+    public IReadOnlyList<int> RadioRoomNegotiationPoints { get; init; } = new[] { 2, 3, 4 };
+
+    /// <summary>The most hidden items the board reveals per radio room level: none, one, all (phase 4,
+    /// decisions 6, 7). It takes a fit operator of <see cref="RadioOperatorFullSkill"/> or better.</summary>
+    public IReadOnlyList<int> RadioRoomReveals { get; init; } = new[] { 0, 1, RevealAll };
+
+    /// <summary>The radio operator's skill from which the room's whole reveal is reached (decision 7).</summary>
+    public int RadioOperatorFullSkill { get; init; } = 5;
+
+    /// <summary>The hidden items an operator below <see cref="RadioOperatorFullSkill"/> reveals fewer
+    /// than the room's reveal, never below none. Provisional, the user to confirm.</summary>
+    public int WeakOperatorRevealCut { get; init; } = 1;
+
+    /// <summary>The most crates the cargo hold carries, and the most captives the brig holds, per
+    /// level (phase 4, decisions 8, 4). The brig's row is provisional, the user to confirm.</summary>
+    public IReadOnlyList<int> CargoHoldCaps { get; init; } = new[] { 4, 8, 14 };
+
+    public IReadOnlyList<int> BrigCaps { get; init; } = new[] { 2, 4, 8 };
 
     /// <summary>The factor on a trip's days while the gas cells are wrecked: half speed (decision 17).</summary>
     public double WreckedCellsDaysFactor { get; init; } = 2.0;
