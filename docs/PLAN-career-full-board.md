@@ -68,6 +68,7 @@ From the phase 4 grilling. The table is the authority when the prose contradicts
 | 14 | Ground defence | **Added to phase 4** (B19): defend a client's ground site (a depot or airfield cluster from the strike's placer and prefabs) against raider waves that bomb and strafe it, on worlds with a target model. The user asked whether CM02's Balmorals carry an AI bomb: the weapon table has a glidebomb (`wep_25`, "gb"); B19 checks CM02's loadouts and uses it for raider bombers if so |
 | 15 | The duel's rules | **Guns only**, both planes, as the design's honour challenge; the user: "Bonus if >70% hit rate": a duel's bonus is a hit rate above 70 %, in place of the weapon-kill bonus |
 | 16 | The night's provisional calls | **Accepted as starting values** (every "provisional, user to confirm" in A1 to C22, B15, B16), to retune after the at-the-controls batch |
+| 17 | Ground defence's raider ordnance (no AI aircraft carries the glidebomb; CM02's bombs are scripted drops) | **Rockets now, bombs later**: B19's raiders fly their stock HE rockets and guns. The user: "i plan to later add new weapons where bombs could be a new type", so a bomb weapon type is a later item, not B19's |
 
 ## ⚠ Read this before implementing anything
 
@@ -1400,24 +1401,64 @@ primary so a capture meets it.
 **Goal.** Defend a client's ground site (a depot or airfield cluster) against raider waves that
 bomb and strafe it; won when every raider is down, lost when most of the site's targets fall.
 
-**Evidence (confidence: lead-only).** Decision 14. The strike's ground-target placer and prefabs
-(phase 1) place the site; phase 3's B15 and this plan's B16 hold the two-wave raid
-(`ReserveTrigger.HalfFirstWaveDown`). The weapon table has a glidebomb, `wep_25` ("gb"), among the
-emplacement and world weapons (`docs/formats/weapons.md`); whether CM02's (`C3/M05`) Balmorals carry
-it is unchecked.
+**Evidence (confidence: traced for the targeting and the ordnance; the numbers are provisional).**
+Decisions 14 and 17. The strike's ground-target placer and prefabs (phase 1) place the site; phase
+3's B15 and this plan's B16 hold the two-wave raid (`ReserveTrigger.HalfFirstWaveDown`).
 
-**Approach.** <TODO: the site from the strike's placer on the gang's team; the raiders' ordnance
-(the glidebomb if CM02's bombers carry it, else the rockets the AI already fires at ground
-targets); the loss share of the site's targets; the fee factor; the worlds (those with a target
-model: C1, C2, C3, C4, C5)>.
+⚠ **No AI aircraft carries the glidebomb.** CM02 is `C3/M05` (`docs/formats/campaign-missions.md:37`);
+its `britbalmoral_1..3` fly `wep_06` HE rockets x6 and a gun (`extracted/zrdr/vehicle.zrd.json`,
+the `britbalmoral` def), and the AI census lists only `wep_04`-`09` and `wep_12`-`15` on AI defs
+(`docs/org/aiPilot/aiWeapons.md:476-490`). CM02's bombs are a scripted animation: objectives 33 and
+34 wake `bombs_away1..3` on each Balmoral at two waypoints (`C3/M05/zrdr/objectives.zrd.json`),
+each pushing out a `glide_bomb` model that falls under gravity and on contact runs
+`DETONATE_WEAPON wep_25` (`C3/M05/zrdr/glidebomb.zrd.json`); C5/M04's Dante zeppelin drops them the
+same way. Only C3 and C5 ship the bomb model. The remake does not execute `DETONATE_WEAPON`
+(`Mech3/AnimZbdEvents.cs:115` names it only), so the scripted bomb falls and bursts without damage;
+fired from a pylon, `wep_25` (no `ROCKET` flag) flies as a straight 450 m/s tracer streak with no
+model (`Projectile.cs:1179`, `:1225`, `:3510` build a flyout model only for `IsRocket`).
 
-**Model recommendation.** <TODO>
+⚠ **The targeting blocks a raid on a site.** `AiTargetRanking.AircraftFirst`
+(`Flight/Ai/AiTargetRanking.cs:166-172`, `:217-253`, the hold at `:260-263`,
+`GunnerAcquisition.cs:205-207`) drops every structure while any aircraft ranks within the 2,000 m
+attack range (`basic_airplane`), and a `rating_biases` entry cannot beat it because structures are
+dropped before scoring. Strike targets get their team in `PlaceCopy`
+(`CareerDirector.cs:1218-1229`, hard-coded `EnemyTeam`); a teamed pool joins the AI's structure
+list (`GunnerAcquisition.cs:321-325`). Only hulls refuse the gang's own rounds (decision 26), so a
+site on the player's team would take the gang's rocket splash. Site pool hp: C1 `m_build01` 60, C2
+`grasshut` 15, C3 `unit31` 60, C4 `switchhouse` 20, C5 `man_gens` 30; one `wep_06` HE hit (60)
+destroys `unit31`.
 
-**Verify.** <TODO: a suite flies the job on C3 headless and finds the site on the gang's team and the
-raiders attacking it>.
+**Approach.** A new `JobType.GroundDefence`, appended last so B16's reservoir draw keeps every
+earlier seed's job. The generator reuses the strike's cluster draw (`MissionGenerator.Strike`: the
+anchor and `CandidatesNear`, land candidates only) inside a tighter `GroundDefenceRadius`
+(provisional 800 m, against the strike's 2,500 m), placing `MinStrikeTargets`..`MaxStrikeTargets`
+copies and the flak the budget's `FlakShare` buys, plus `Raid`'s two waves on the cluster's centre
+(`ReserveTrigger.HalfFirstWaveDown`, both waves primary). `PlaceCopy` takes the site's team as a
+parameter: the site's pools and adopted flak stand on `AimAssist.PlayerTeam`, and the gang's own
+rounds are refused on them as decision 26 refuses them on a hull. Raiders fly their stock fit
+(`Fit` null: HE `wep_06` on the stock pylons and their guns), which `AiRocketeer` and `AiGunner`
+already fire at structures (decision 17: no glidebomb). Raiders rank their own targets
+(`PrimaryTargetName` null) and carry a per-gunner opt-out of `AircraftFirst`, read in both
+`SelectBest` and the hold, plus a rating bias toward the site (provisional 0.5), so they go for the
+site while the gang is near. The job is lost when more than half the site's non-flak targets are
+destroyed (provisional `GroundDefenceLossShare` 0.5, strictly greater: 2 of 2, 2 of 3, 3 of 4, 3 of
+5), checked beside the client defence's loss, and won when both waves are down. Fee factor
+provisional 1.3 (`ClientDefenceFeeFactor`'s). Offered where `CanFly(Strike)` holds: C1, C2, C3, C4
+and C5 (flak only on C1, C3 and C4).
+
+**Model recommendation.** Opus: the item changes the remake's layer over the decoded target picker.
+
+**Verify.** Unit tests in the `CareerSortieEndTests` shape: the generator puts the site's targets
+inside the radius with two waves, `CanFly` per world, the loss rule and the fee factor. A headless
+suite `career-ground-defence` on C3 (a `career-client-defence` clone): the site's pools and flak on
+the player's team with the captain's rounds refused, every raider with no primary target and the
+opt-out set, a raider's gunner holding a site pool within a few live seconds with the captain held
+near the site, the loss share ending the sortie lost, and the raiders downed winning it.
 
 **⚠ Traps.** Appending a `JobType`: B16's draw keeps every earlier seed's job (reservoir sampling);
-keep it so.
+keep it so. With `AircraftFirst` left on, raiders never attack the site while the gang is near.
+Without the friendly-fire gate, the gang's HE splash can lose the job. Keep the site out of
+`DestroyTargets` and out of `ReserveDue`'s `FirstTargetDestroyed` input.
 
 # Wave C, the pages
 
