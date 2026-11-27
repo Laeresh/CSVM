@@ -52,6 +52,10 @@ public class OriginalCoverageTests : IDisposable
     // The same debrief with a bailed enemy downed over land, so a salvage pool waits behind it.
     private const string SalvageStep = "*salvage";
 
+    // The same debrief after OriginalCareerScreen.PrizeHaul's capture. The hangar deck is raised so a
+    // found plane waits, and keeping it for a gang plane's sale makes room.
+    private const string PrizesStep = "*prizes";
+
     // The open gang moored at Hollywood's shipyard with the cash for an upgrade.
     private const string ShipyardStep = "*shipyard";
 
@@ -185,6 +189,14 @@ public class OriginalCoverageTests : IDisposable
             new[] { nameof(BoardButton.Continue), OriginalCareerScreen.BridgeBackKey }),
         new("career-salvage", OriginalScreen.CareerSalvage, Then(CareerBridge, SalvageStep, nameof(BoardButton.Continue)),
             new[] { OriginalCareerScreen.SalvageDoneKey, OriginalCareerScreen.BridgeBackKey }),
+
+        // The port's SELL page after a capture. KEEP IT sells the first gang plane for room. Then the
+        // zeppelin is ransomed, a fuel crate sold and the first captive ransomed.
+        new("career-prizes", OriginalScreen.CareerPort,
+            Then(CareerBridge, PrizesStep, nameof(BoardButton.Continue), OriginalCareerScreen.PortKey, OriginalCareerScreen.PortPageKey,
+                OriginalCareerScreen.PortPageKey, OriginalCareerScreen.TradeRowPrefix + "1", OriginalCareerScreen.TradeRowPrefix + "0",
+                OriginalCareerScreen.TradeRowPrefix + "1", OriginalCareerScreen.TradeRowPrefix + "0", OriginalCareerScreen.TradeRowPrefix + "4"),
+            new[] { OriginalCareerScreen.PageBackKey, OriginalCareerScreen.BridgeBackKey }),
         // ⚠ The cursor families walk this screen as the picking seat, not as seat 0, which drives
         // nothing here; only the pointer stays seat 0's. ⚠ Leave by the seat's Back over the open
         // list, which a cursor cannot walk off: the walk's completion is the launch itself.
@@ -641,9 +653,9 @@ public class OriginalCoverageTests : IDisposable
             {
                 shell.Wrapup.ShowWrapup(InstantActionWrapupPage.Sample(won: true));
             }
-            else if (step is DebriefStep or SalvageStep)
+            else if (step is DebriefStep or SalvageStep or PrizesStep)
             {
-                ShowDebrief(shell, step == SalvageStep);
+                ShowDebrief(shell, step == SalvageStep, step == PrizesStep);
             }
             else if (step == ShipyardStep)
             {
@@ -662,7 +674,7 @@ public class OriginalCoverageTests : IDisposable
 
     // The open gang's contract, taken if none is, flown to a bare win and applied as the launcher
     // does. The debrief then opens as the presentation's return opens it.
-    private void ShowDebrief(OriginalShell shell, bool salvage)
+    private void ShowDebrief(OriginalShell shell, bool salvage, bool prizes = false)
     {
         var state = _career!.Current!;
         if (state.ActiveContract == null)
@@ -671,7 +683,12 @@ public class OriginalCoverageTests : IDisposable
         }
 
         var contract = state.ActiveContract!;
-        var result = new CSVM.Session.Career.SortieResult { PrimaryMet = true };
+        if (prizes)
+        {
+            state.Zeppelin.SetLevel(CSVM.Session.Career.ZeppelinModule.HangarDeck, 2);
+        }
+
+        var result = prizes ? OriginalCareerScreen.PrizeHaul(state) : new CSVM.Session.Career.SortieResult { PrimaryMet = true };
         if (salvage)
         {
             result.EnemyDowns.Add(new CSVM.Session.Career.EnemyDown(5, new GunChoice[4], 1, new Dictionary<string, int>(), true, true, true));

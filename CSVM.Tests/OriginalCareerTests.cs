@@ -286,7 +286,7 @@ public class OriginalCareerTests
         Press(shell, Offer(0));
         Press(shell, OriginalCareerScreen.MoreRowPrefix + "0");
         Assert.False(Row(shell, OriginalCareerScreen.AcceptKey).Enabled);
-        Assert.Contains("A captured prize waits to be settled first.", Lines(shell));
+        Assert.Contains("A captured prize waits: settle it at PORT, SELL.", Lines(shell));
         Assert.False(career.Accept(state.Board.Offers[0].Id, new Negotiation(1, 0, 0)));
         Assert.Null(state.ActiveContract);
     }

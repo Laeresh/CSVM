@@ -63,6 +63,9 @@ public sealed class CareerDebriefPage : CareerPage
         _rocketName = rocketName ?? throw new ArgumentNullException(nameof(rocketName));
     }
 
+    /// <summary>The names a captive's seed picks from; with none each is a prisoner.</summary>
+    public AceNames Names { get; init; } = AceNames.None;
+
     public override CampaignScreen Screen => CampaignScreen.Scrapbook;
 
     public override int RowCount => 1;
@@ -79,7 +82,7 @@ public sealed class CareerDebriefPage : CareerPage
         {
             var result = _ending.Result;
             var objectives = Objectives().ToList();
-            var planeLines = result.Planes.SelectMany(PlaneLines).ToList();
+            var planeLines = result.Planes.SelectMany(PlaneLines).Concat(CaptureLines()).ToList();
 
             // The left page in the block's hand, or in the tighter one when that runs the plane lines
             // past the page's foot.
@@ -137,6 +140,10 @@ public sealed class CareerDebriefPage : CareerPage
 
     private static string Count(int n) => n.ToString(CultureInfo.InvariantCulture);
 
+    // A goods kind in words: MachineParts reads "Machine parts".
+    private static string GoodsWords(GoodsKind kind) =>
+        string.Concat(kind.ToString().Select((c, i) => i > 0 && char.IsUpper(c) ? " " + char.ToLowerInvariant(c) : c.ToString()));
+
     // The y under the objectives in a font and pitch, each objective counted at the rows it wraps to.
     private static float PlanesTop(IReadOnlyList<string> objectives, float font, float pitch)
     {
@@ -182,6 +189,58 @@ public sealed class CareerDebriefPage : CareerPage
         if (_state.CaptainDaysToFit > 0)
         {
             yield return "The captain is laid up; no contract until fit.";
+        }
+    }
+
+    // The capture under the plane lines: crates stowed and sold at once, each plane found, each
+    // zeppelin waiting, then the captives. A prize left waiting names the page that settles it.
+    private IEnumerable<string> CaptureLines()
+    {
+        if (_outcome.Prizes is { } prizes)
+        {
+            foreach (var (kind, n) in prizes.Stowed)
+            {
+                yield return string.Create(CultureInfo.InvariantCulture, $"Stowed in the hold: {n} x {GoodsWords(kind)}");
+            }
+
+            foreach (var (kind, n) in prizes.SoldAtOnce)
+            {
+                yield return string.Create(CultureInfo.InvariantCulture, $"Hold full, sold: {n} x {GoodsWords(kind)}");
+            }
+
+            if (prizes.SoldAtOnceCash > 0)
+            {
+                yield return "    at once for " + Money(prizes.SoldAtOnceCash);
+            }
+
+            foreach (var plane in prizes.Found)
+            {
+                bool waits = _state.FoundPlanes.Contains(plane);
+                yield return "Found " + plane.Build.Name + (waits ? ", the deck full" : ", now on the deck");
+                if (waits)
+                {
+                    yield return "    sell or keep it at PORT, SELL";
+                }
+            }
+        }
+
+        foreach (var zeppelin in _ending.Result.Prizes.Where(p => p.Kind == PrizeKind.Zeppelin))
+        {
+            yield return "Captured zeppelin " + zeppelin.Node;
+            yield return "    sell or ransom it at PORT, SELL";
+        }
+
+        if (_outcome.Captives is { } captives)
+        {
+            foreach (var captive in captives.Held)
+            {
+                yield return "Brig: " + captive.Name(Names) + (captive.Rank == CaptiveRank.Pilot ? ", pilot" : ", crew");
+            }
+
+            if (captives.Released.Count > 0)
+            {
+                yield return string.Create(CultureInfo.InvariantCulture, $"{captives.Released.Count} released, the brig full");
+            }
         }
     }
 

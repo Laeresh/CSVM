@@ -332,7 +332,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave C, the pages
 
 21. ☑ The negotiation on the contract page, and the board's modifiers and revealed bonuses
-22. ☐ The debrief's prizes, cargo and captives; the port's cargo sale and ransom
+22. ☑ The debrief's prizes, cargo and captives; the port's cargo sale and ransom
 
 ### Wave D, the controls
 
@@ -1191,7 +1191,48 @@ polish; reuse phase 3's `OriginalTooltip` where a page shows details.
 **⚠ Traps.** The job label at `OriginalCareerScreen.cs:1074` is binary; the first `JobType`
 commit fixes it (see the dependency notes).
 
-## C22 ☐ The debrief's prizes, cargo and captives; the port's cargo sale and ransom
+## C22 ☑ The debrief's prizes, cargo and captives; the port's cargo sale and ransom
+
+**Landed.** The debrief's left page carries the capture under the plane lines
+(`CareerDebriefPage.CaptureLines`): the crates stowed by kind, those the full hold sold at once with
+their cash, each plane found (on the deck, or "the deck full" with "sell or keep it at PORT, SELL"),
+each captured zeppelin with "sell or ransom it at PORT, SELL", each captive held ("Brig: <name>,
+pilot") and the count released past the brig's cap.
+
+Every prize is settled on the port's existing SELL page, the smallest fit: no new page joins the
+cycle, and the page is reachable from the bridge whatever the mooring. Rows above the planes, in the
+page's table (`OriginalCareerScreen.PrizeLines`), each with its price:
+- each found plane's SELL IT (`FoundPlaneSalePrice`) and KEEP IT. With room on the deck KEEP IT keeps
+  it at once; with the deck full the table turns into the gang planes to sell for room, each with
+  `PlaneSalePrice`, live as `KeepFoundPlane` allows, then CANCEL;
+- each captured zeppelin's SELL (`Price`) and RANSOM (`Ransom(tunes)`);
+- each crate kind in the hold, one crate and ALL, at the moored port's `CargoPrice`;
+- RANSOM per captive (`Captive.Ransom`).
+
+The right page counts the hold against `CargoHoldCap` and the brig against `BrigCap` and says a prize
+waits, and the focused prize row wears an `OriginalTooltip` tag (the found plane's airframe and
+whether the deck is full, the zeppelin's two prices, a crate's price here against its base, a
+captive's name, rank and ransom). ACCEPT's refusal now reads "A captured prize waits: settle it at
+PORT, SELL." Every row is an ordinary list row: the pointer presses it, keys and pad walk to it and
+press it. `CareerFeature` gains `SellCargo`, `SettleZeppelinPrize`, `SellFoundPlane`,
+`KeepFoundPlane` and `RansomCaptive`, each saving as the others do, and `Names`, the captives' names
+read once from a `names` loader the constructor takes (none by default, so a unit test never
+reaches Godot). The pending choice is the state's own saved `FoundPlanes`, so a quit on the page
+loses nothing; only the KEEP IT question is page state.
+
+The shot aids `--menu=career:prizes` (the SELL page, the waiting plane's KEEP IT focused) and
+`--menu=career:prize-debrief` (its debrief) apply `OriginalCareerScreen.PrizeHaul`'s capture to the
+first offer: crates two past the hold's room, a zeppelin with one captive past the brig's, and
+transports until a found plane meets a full deck. The coverage journey `career-prizes` walks that
+debrief onto the SELL page, keeps the plane for a gang plane's sale, ransoms the zeppelin, sells a
+crate and ransoms a captive.
+
+Open: the game's `CareerFeature` is built in `Launch/ProcessMenu.cs`, which does not yet pass
+`names: () => AceNames.Load()`, so every captive reads "Prisoner" in the game until it does.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The debrief shows what was captured (cargo, a fitted plane with the full-deck choice, a
 zeppelin to sell or ransom, captives); the port pages sell cargo at their prices and ransom
