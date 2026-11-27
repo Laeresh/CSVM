@@ -66,6 +66,9 @@ internal sealed class LiveSettings
             ResolutionSetting.Apply(
                 ResolutionSetting.Resolve(ResolutionSetting.SavedWord(spec.Det), ResolutionSetting.ScreenSizes(), displayMode.Word),
                 window);
+            RedrawBootSplash();
+            if (!spec.Det)
+                ResolutionSetting.SaveStartup();
         }
     }
 
@@ -193,6 +196,9 @@ internal sealed class LiveSettings
         ResolutionSetting.Apply(
             ResolutionSetting.Resolve(applied.Resolution, ResolutionSetting.ScreenSizes(), applied.DisplayMode),
             _host.GetWindow());
+        // A suite driving Options writes scratch options, never the player's startup window.
+        if (!spec.Det && !spec.IsScripted)
+            ResolutionSetting.SaveStartup();
         VSyncSetting.Apply(headsetPaces
             ? VSyncSetting.Headset
             : VSyncSetting.Resolve(spec.NoVsync, applied.VSync, Config.GetBool(VSyncSetting.Key, VSyncSetting.ConfigDefault)));
@@ -256,6 +262,18 @@ internal sealed class LiveSettings
         var options = store.Load();
         options.GraphicsMode = GraphicsMode.Enhanced ? GraphicsMode.EnhancedWord : GraphicsMode.Default;
         store.Save(options);
+    }
+
+    // The engine draws its boot splash once, into the 1280x720 window project.godot opens. The mode
+    // and size at launch move the window under that picture, so it is drawn again at the window's size.
+    private static void RedrawBootSplash()
+    {
+        var image = Image.LoadFromFile(ProjectSettings.GetSetting("application/boot_splash/image").AsString());
+        if (image != null)
+        {
+            var background = ProjectSettings.GetSetting("application/boot_splash/bg_color").AsColor();
+            RenderingServer.SetBootImageWithStretch(image, background, RenderingServer.SplashStretchMode.Keep);
+        }
     }
 
     // A switch over a flying world runs under a SwitchCover: the flight held, a load board over it.
