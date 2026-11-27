@@ -274,8 +274,10 @@ arroyo seam carries its crossing's position as a digit in tenths of the walk: cl
 or 7 (`LH3`, `HL5`), arroyos at 3 or 7 (`LLw3`); `LL` and `HH` carry none. `SeamTiles.Reverse`
 swaps the corners and reads d as 10 - d, and the tool's `reverse` and `desert_map.py`'s match it.
 The tool emits a tile for every corner-consistent assignment of four seam names up to rotation
-(187), and a pattern's old weight is shared among its position variants, so the balance of
-basin, mesa and arroyo is unchanged. Inside a tile, u and v are bent (`bend`) so the corner mask
+(187), and a pattern's weight is shared among its position variants. Weights per mesa corner
+count are 3.0, 0.2, 0.6, 0.8 and 1.0 for none to four, so a lone mesa corner, a blob on a lattice
+point, is rare and mesa corners cluster. Basin features (mesa, butte, twin, ridge, dunes) are
+smaller and sit 40 to 100 % of their room off the middle on each axis. Inside a tile, u and v are bent (`bend`) so the corner mask
 passes 0.5 at each edge's position. The square raised tier is gone; the all-mesa pattern has eight
 variants sharing its old weight: plain, two winding box canyons, a sunken hollow, two sets of
 buttes and two ragged cap rocks. Arroyos leave an edge at a slant and curve to a meeting point up
@@ -286,16 +288,18 @@ tile's own field across 640 m with weights that keep its spread even. `TileSolve
 names as ints once per solve, since building reversed names in its inner loop took most of a solve
 over 204 tiles. `TileSolverTests` derives its seam list from the tile set.
 
-**Verified.** `python desert_tiles.py`: 204 tiles, 1,406,125 bytes. `dotnet test --filter
+**Verified.** `python desert_tiles.py`: 204 tiles, 1,406,109 bytes. `dotnet test --filter
 "FullyQualifiedName~TileSolverTests|FullyQualifiedName~GeneratedWorldTests"`: 8 passed, including
 `MatchingSeamsMeetAtOneHeight`, `EveryCornerPatternHasATile` over the derived seams and a new
 `ReverseSwapsCornersAndMirrorsTheCrossing`. `desert_map.py`'s fill and seam asserts pass for seeds
 0 to 49. The probe `--freecam --graphics=enhanced --vegetation-quality=rich --frames=90
 --stage=generated:desert,1 --no-fog --pos=-6144,4500,1500 --lookat=-6144,150,-7000` at 1600x900
-logs `from 204 kinds ... solve ms=99 meshes ms=231` (25 kinds: 108 and 210; 376 ms before the
+logs `from 204 kinds ... solve ms=104 meshes ms=231` (25 kinds: 108 and 210; 376 ms before the
 interning). A relief measurement over 300 random tiles gives a mean step of 0.57 to 0.74 m per 32 m
-sample at every distance from the edge; a 160 m handover had doubled it 64 to 128 m in. Before and
-after maps for fill seed 1 and the probe overview are the user's look call.
+sample at every distance from the edge; a 160 m handover had doubled it 64 to 128 m in. Over
+`TileSolver` seeds 1 to 20 at 16 x 16, a map holds 73.5 mesa corners of 289 (68.3 at the old
+weights), 3.1 of them lone (9.9), and 40.0 basin-feature tiles (45.5). Before and after maps for
+fill seed 1 and the probe overview are the user's look call.
 
 **Goal.** The top-down map no longer shows the 1 km lattice: no square tiers on plateaus, no cliff
 crosses at edge midpoints, no arroyo rectangles along tile mid-lines, no frame in the hill shading.
@@ -307,9 +311,8 @@ s = 0.5, arroyos running from edge midpoints to one meeting point, and the basin
 
 **Approach.** Position-coded seam names over a complete set, interior variants for the all-mesa
 tile, slanted and curved arroyos, and relief shared across seams instead of faded at them; see
-Landed. Left open: isolated mesa corners still draw a blob centred on a lattice vertex, and the
-solver's picks can line such blobs and basin features up 1 km apart, a cue from the corner pattern
-rather than from the tiles.
+Landed. The lone-corner blobs and the centred basin features had lined up 1 km apart in the probe
+overview; the weights and the off-centre placement break that up.
 
 # Wave C, look
 

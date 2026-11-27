@@ -74,8 +74,10 @@ EROSION_RATE = 0.25
 CORNERS = [(1, 0), (1, 1), (0, 1), (0, 0)]
 
 # Weight per mesa corner count. Mesas crossing seams mix with the features inside basin tiles
-# (INTERIOR); their cliffs wander off the corner line, so neither reads as the grid.
-WEIGHT_BY_MESA = {0: 2.0, 1: 0.8, 2: 0.8, 3: 0.8, 4: 1.0}
+# (INTERIOR); their cliffs wander off the corner line, so neither reads as the grid. One-corner
+# tiles are rare: four of them round a lone mesa corner drew a blob on each lattice point, and
+# at 0.8 the solver left about ten per 16 x 16 map (0.2 leaves three, at the same mesa share).
+WEIGHT_BY_MESA = {0: 3.0, 1: 0.2, 2: 0.6, 3: 0.8, 4: 1.0}
 WASH_WEIGHT = 0.5
 
 # Basin tiles with a feature inside, kept off the edges: (kind, variants, weight per variant).
@@ -282,28 +284,32 @@ def mesa_at(rng, x, z, cx, cz, radius, rise, tier, rough=0.25):
 
 def interior(rng, x, z, kind):
     """The feature a basin tile carries inside, as height above the basin floor."""
-    off = lambda reach: (CELL / 2 + (rng.random() * 2 - 1) * max(0.0, REACH - reach),
-                         CELL / 2 + (rng.random() * 2 - 1) * max(0.0, REACH - reach))
+    # Each axis sits 40 to 100 % of the room away from the middle, on a random side: features near
+    # the middle lined up 1 km apart across a basin. Turned tiles carry them into every quadrant.
+    side = lambda room: CELL / 2 + (1 if rng.random() < 0.5 else -1) * room * (0.4 + 0.6 * rng.random())
+    off = lambda reach: (side(max(0.0, REACH - reach)), side(max(0.0, REACH - reach)))
+    # Basin features leave room for their cliff and part of their apron; the rest fades in the seam band.
     if kind == "mesa":
-        radius = 190 + 40 * rng.random()
-        cx, cz = off(radius * 1.3 + 150)
+        radius = 120 + 50 * rng.random()
+        cx, cz = off(radius * 1.3 + 80)
         return mesa_at(rng, x, z, cx, cz, radius, 110 + 60 * rng.random(), True)
     if kind == "butte":
-        radius = 90 + 60 * rng.random()
-        cx, cz = off(radius * 1.3 + 150)
+        radius = 70 + 50 * rng.random()
+        cx, cz = off(radius * 1.3 + 80)
         return mesa_at(rng, x, z, cx, cz, radius, 70 + 80 * rng.random(), False)
     if kind == "twin":
         a = rng.random() * np.pi
+        mx, mz = off(320)
         h = np.zeros_like(x)
         for sign in (-1, 1):
-            radius = 70 + 50 * rng.random()
-            cx, cz = CELL / 2 + sign * 150 * np.cos(a), CELL / 2 + sign * 150 * np.sin(a)
+            radius = 60 + 40 * rng.random()
+            cx, cz = mx + sign * 110 * np.cos(a), mz + sign * 110 * np.sin(a)
             h = np.maximum(h, mesa_at(rng, x, z, cx, cz, radius, 60 + 70 * rng.random(), False))
         return h
     if kind == "ridge":
         a = rng.random() * np.pi
-        half = 230
-        cx, cz = off(half + 160)
+        half = 150 + 60 * rng.random()
+        cx, cz = off(half + 140)
         d, _ = segment_distance(x, z, cx - half * np.cos(a), cz - half * np.sin(a), cx + half * np.cos(a), cz + half * np.sin(a))
         d = d + 60 * (fbm(rng, x, z, 200, 2) - 0.5)
         return (40 + 30 * rng.random()) * smoothstep(160, 0, d) ** 1.5
@@ -312,9 +318,9 @@ def interior(rng, x, z, kind):
         a = rng.random() * np.pi
         along = x * np.cos(a) + z * np.sin(a) + 120 * fbm(rng, x, z, 350, 2)
         crest = (0.5 + 0.5 * np.sin(along / 180 * 2 * np.pi)) ** 2
-        cx, cz = off(330)
+        cx, cz = off(310)
         d = np.hypot(x - cx, z - cz)
-        r = outline(rng, np.arctan2(z - cz, x - cx), 230, 0.35)
+        r = outline(rng, np.arctan2(z - cz, x - cx), 170, 0.35)
         return 10 * crest * smoothstep(r + 80, r - 80, d)
     # All-mesa tiles, as height above or below the plateau.
     if kind == "canyon":
