@@ -26,10 +26,12 @@ public static class GeneratedMap
     public const int TilePixels = 64;
 
     // Bump when the render's look changes, so every cached picture renders again.
-    private const int RenderVersion = 1;
+    private const int RenderVersion = 2;
 
-    // The grounds by GeneratedWorld.Ground's codes, then the two edge overlays.
-    private const int ScrubEdge = 3, RockEdge = 4;
+    // The grounds by GeneratedWorld.Ground's codes, then the two edge overlays, then the sea's flat colour. Water's
+    // own code (3) shares ScrubEdge's slot, so a water quad is sent to Sea instead.
+    private const int ScrubEdge = 3, RockEdge = 4, Sea = 5;
+    private static readonly Color SeaColour = new(0.18f, 0.30f, 0.34f);
     private static readonly string[] GroundFiles =
         { "desert_sand", "desert_scrub", "desert_rock", GeneratedWorld.ScrubEdgeTexture, GeneratedWorld.RockEdgeTexture };
 
@@ -132,14 +134,15 @@ public static class GeneratedMap
     public static (float X, float Y) MapPixel(float x, float z, int pixels) =>
         ((x - Extent.Position.X) / Extent.Size.X * pixels, (z - Extent.Position.Y) / Extent.Size.Y * pixels);
 
-    /// <summary>Writes the map of the desert solved for <paramref name="seed"/> to <paramref name="path"/>, rendering
-    /// what the cache lacks. False, with the reason logged, when there is no tile set or no renderer.</summary>
-    public static bool Dump(int seed, string path)
+    /// <summary>Writes the map of the desert solved for <paramref name="seed"/> (with the sea when
+    /// <paramref name="coast"/>) to <paramref name="path"/>, rendering what the cache lacks. False, with the reason
+    /// logged, when there is no tile set or no renderer.</summary>
+    public static bool Dump(int seed, string path, bool coast = false)
     {
         var tiles = SeamTiles.LoadDesert();
-        if (GeneratedWorld.Solve(tiles, seed) is not { } grid || Ensure(tiles!, grid) is not { } file)
+        if (GeneratedWorld.Solve(tiles, seed, coast: coast) is not { } grid || Ensure(tiles!, grid) is not { } file)
         {
-            Log.Error("world", $"--dump-generated-map: no map for {GeneratedWorld.Biome} seed {seed}");
+            Log.Error("world", $"--dump-generated-map: no map for {(coast ? GeneratedWorld.CoastBiome : GeneratedWorld.Biome)} seed {seed}");
             return false;
         }
 
@@ -318,10 +321,10 @@ public static class GeneratedMap
     }
 
     // One unshaded material per ground and overlay: the texture times the vertex shade, decoded from sRGB as the world's is.
-    private static ShaderMaterial?[] Materials(IReadOnlyList<byte[]?> files)
+    private static Material?[] Materials(IReadOnlyList<byte[]?> files)
     {
         var shaders = new[] { false, true }.Select(edge => new Shader { Code = ShaderCode(edge) }).ToArray();
-        return files.Select((bytes, k) =>
+        return files.Select(Material? (bytes, k) =>
         {
             var image = new Image();
             if (bytes == null || image.LoadPngFromBuffer(bytes) != Error.Ok)
@@ -334,7 +337,7 @@ public static class GeneratedMap
             var material = new ShaderMaterial { Shader = shaders[k >= ScrubEdge ? 1 : 0] };
             material.SetShaderParameter("albedo_tex", ImageTexture.CreateFromImage(image));
             return material;
-        }).ToArray();
+        }).Append(new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = SeaColour }).ToArray();
     }
 
     // The overlay blends over the ground with no depth test: a top-down heightfield hides nothing from the camera.
@@ -356,7 +359,7 @@ public static class GeneratedMap
 
     // One tile at the world's 64 m quads in tile-local metres, each quad on its ground. A quad is edged where a
     // neighbour inside the tile is rock or scrub. Shade is the chunks' baked corner shade under the world's fixed sun.
-    private static ArrayMesh TileMesh(float[] h, byte[] ground, int samples, int quads, float metres, ShaderMaterial?[] materials)
+    private static ArrayMesh TileMesh(float[] h, byte[] ground, int samples, int quads, float metres, Material?[] materials)
     {
         int stride = (samples - 1) / quads;
         float step = metres / quads;
@@ -403,7 +406,7 @@ public static class GeneratedMap
             {
                 var kind = (GeneratedWorld.Ground)ground[(b * quads) + a];
                 float repeat = kind == GeneratedWorld.Ground.Rock ? GeneratedWorld.CliffMetresPerRepeat : GeneratedWorld.MetresPerRepeat;
-                Quad((int)kind, a, b, (v, _, _) => new Vector2(v.X / repeat, v.Z / repeat));
+                Quad(kind == GeneratedWorld.Ground.Water ? Sea : (int)kind, a, b, (v, _, _) => new Vector2(v.X / repeat, v.Z / repeat));
                 foreach (var (dx, dz) in Sides)
                 {
                     int na = a + dx, nb = b + dz;

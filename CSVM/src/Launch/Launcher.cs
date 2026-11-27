@@ -707,12 +707,13 @@ public partial class Launcher : Node3D
         {
             if (_spec.GeneratedSeed is not { } mapSeed)
             {
-                Log.Error("world", $"--dump-generated-map needs --stage=generated:desert,<seed>");
+                Log.Error("world", $"--dump-generated-map needs --stage=generated:desert[-coast],<seed>");
                 GetTree().Quit(1);
                 return;
             }
 
-            Callable.From(() => GetTree().Quit(Mech3.GeneratedMap.Dump(mapSeed, mapPath) ? 0 : 1)).CallDeferred();
+            bool mapCoast = _spec.GeneratedCoast;
+            Callable.From(() => GetTree().Quit(Mech3.GeneratedMap.Dump(mapSeed, mapPath, mapCoast) ? 0 : 1)).CallDeferred();
             return;
         }
         // --dump-sticks: the SDL2 stick roster with each stick's counts and resting reads; fails
