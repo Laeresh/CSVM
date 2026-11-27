@@ -1098,6 +1098,10 @@ public sealed record SessionSpec
     /// it.</summary>
     public bool DebugSpectate { get; private set; }
 
+    /// <summary><c>--debug-spectate=enemies</c>: <see cref="DebugSpectate"/>, and the humans' AI teammates are taken
+    /// out the same way, so only the enemies fly, undisturbed (a patrol on its route).</summary>
+    public bool DebugSpectateEnemies { get; private set; }
+
     /// <summary><c>--debug-load[=dir]</c>: stand the real load screen over a CLI launch, the way a
     /// menu launch does. It writes one PNG per presented pump frame into that folder. The only way
     /// to watch the bar fill with nobody at the menu; empty string = screen but no captures.</summary>
@@ -1504,6 +1508,7 @@ public sealed record SessionSpec
             else if (arg.StartsWith("--debug-wash=")) { s.DebugWash = int.Parse(arg["--debug-wash=".Length..]); }
             else if (arg == "--debug-markers") { s.DebugMarkers = true; }
             else if (arg == "--debug-spectate") { s.DebugSpectate = true; }
+            else if (arg == "--debug-spectate=enemies") { s.DebugSpectate = s.DebugSpectateEnemies = true; }
             else if (arg == "--debug-load") { s.DebugLoad ??= ""; }
             else if (arg.StartsWith("--debug-load=")) { s.DebugLoad = arg["--debug-load=".Length..]; }
             else if (arg == "--debug-livery") { s.DebugLivery ??= 0; }

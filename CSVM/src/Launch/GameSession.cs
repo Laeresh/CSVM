@@ -3565,8 +3565,8 @@ public partial class GameSession : Node3D
         {
             return;
         }
-        // The humans' AI teammates (a career wingman) provoke the watched AI as much as a human, so they are pinned too.
-        // The camera follows the first AI of another team.
+        // =enemies also pins the humans' AI teammates (a career wingman), which would provoke the enemies as a human
+        // does, and follows the first enemy. Bare, every AI flies on, so the AI fight each other.
         var humanTeams = _rigs.Where(r => r.Controller != null).Select(r => r.Controller!.Team).ToHashSet();
         FlightController? follow = null;
         int pinnedAllies = 0;
@@ -3576,7 +3576,7 @@ public partial class GameSession : Node3D
             {
                 continue;
             }
-            if (humanTeams.Contains(ai.Team))
+            if (_spec.DebugSpectateEnemies && humanTeams.Contains(ai.Team))
             {
                 (ai.Held, ai.Inert) = (true, true);
                 pinnedAllies++;
