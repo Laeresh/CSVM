@@ -225,6 +225,14 @@ public sealed class CareerTunes
 
     public IReadOnlyList<int> BrigCaps { get; init; } = new[] { 2, 4, 8 };
 
+    /// <summary>A rolled ace's four skills, each drawn in this band (phase 4, decision 9), the chance
+    /// it holds a trait, and that trait. Provisional, the user to confirm.</summary>
+    public (int Min, int Max) AceSkill { get; init; } = (7, 9);
+
+    public double AceTraitChance { get; init; } = 0.5;
+
+    public PilotTraits AceTrait { get; init; } = PilotTraits.Gunslinger;
+
     /// <summary>The factor on a trip's days while the gas cells are wrecked: half speed (decision 17).</summary>
     public double WreckedCellsDaysFactor { get; init; } = 2.0;
 

@@ -316,7 +316,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 3. ☑ Modifiers and bonus objectives on the contract, and what the radio reveals
 4. ☐ Cargo, prizes and the fitted-plane find
 5. ☐ The Brig and ransom
-6. ☐ Rolled aces
+6. ☑ Rolled aces
 
 ### Wave B, the jobs in flight
 
@@ -706,7 +706,47 @@ earns on a new ledger line or the existing `Sale` one (<TODO>).
 **⚠ Traps.** Recruit and release are phase 5; do not stub them. Appending a `LedgerCategory` is
 safe: entries are read by name (`CareerStore.cs:357`).
 
-## A6 ☐ Rolled aces
+## A6 ☑ Rolled aces
+
+**Landed.** `RolledAce.Roll(contract, names, tunes)` (new `RolledAce.cs`) is pure in
+`contract.Seed`, drawn on the dice stream `"ace"` at fixed draw indices, so it never moves a
+`"mission"` or `"modifiers"` draw and a tune that changes one roll moves no other. Nothing is saved:
+`Contract`, `ContractBoard`, `CareerStore` and `MissionGenerator` are unchanged, and a reloaded
+career rolls the same ace from the same seed. The ace holds:
+- `Name`, `'Nickname' Surname` from the committed `CSVM/data/career_ace_names.json` (`AceNames`,
+  read through `res://` like the weather table). The 30 nicknames and 30 surnames are the remake's
+  own, from neither the original's files nor its named characters. No file loaded names every ace
+  `RolledAce.Unnamed`.
+- `Airframe`, a stock airframe id, with `Node` its spawn node. The generator's enemy draw
+  (`WeightedAirframe`) does not depend on the world, so the set is the same eleven in every world;
+  the ace draws among them in proportion to `MissionGenerator.PlaneValue`, which leans it toward the
+  stronger planes.
+- `Militia`, the paint: one of the Instant Action table's militias that fly that airframe
+  (`RolledAce.MilitiasFlying`, `Mech3.InstantAction.Militias`), the player's own excluded. Every
+  airframe has at least one. No new art: B15 resolves the militia's pattern as an Instant Action wave
+  does, and Broadway Bomber, whose masks name no pattern, flies the shipped skins.
+- `Skills`, Gunnery, Airmanship, Nerve and Teamwork each in `AceSkill`; `Traits`, `AceTrait` or none;
+  `Pilot` as a `CareerPilotSpec` (id -1) and `Stats(tunes)` the nine stats through
+  `CareerDirector.SkillsOf`.
+- `Value`, what the ace costs the opposition budget: `PlaneValue(Airframe)` times the top
+  `SkillFactors` entry.
+
+Calls made while the user was away, **provisional, user to confirm**:
+1. Names: a nickname and a surname ("'Red' Callahan"), 30 of each, written for the remake.
+2. Airframe: the eleven the career's enemies fly, weighted by hangar value; paint: a militia that
+   flies it, so its pattern is shipped data.
+3. Skills: each of the four 7 to 9 (`AceSkill`); one trait at 50 % (`AceTraitChance`), Gunslinger
+   (`AceTrait`), the one trait `SkillsOf` reads.
+4. Budget: the airframe's value times the top skill factor (`SkillFactors[^1]`, 1.8).
+
+What B15 calls: `RolledAce.Roll(contract, AceNames.Load(), CareerTunes.Default)` once per sortie,
+then spawns `Node` with `RosterSkills = ace.Stats(tunes)`, `PilotName = ace.Name`, `Ace: true`, the
+scheme `LiveryResolver.CatalogScheme` makes of `MilitiaPaint.PatternFor(patterns, ace.Militia)` (null
+keeps the shipped skins), the militia's `AccentId` for its voice, and charges `Value` to the budget.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A bounty or duel contract rolls its ace: a name, an airframe and paint, skills 7 to 9,
 kept with the contract only.
