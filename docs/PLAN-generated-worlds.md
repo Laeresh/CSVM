@@ -103,6 +103,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 15. ☑ An airfield tile with a runway
 17. ☑ Assets from other chapters, and a painted runway
 18. ☑ Upper mesas on the plateaus
+19. ☑ Rolling hills
 
 ### Wave C, look
 
@@ -1167,6 +1168,91 @@ square raised tier that drew square pillows.
 
 **Approach.** Multi-cell all-mesa tiles carrying a tier whose outline crosses their inner cell edges,
 so it keeps off the 1 km lattice; see Landed for why they are laid after the fill.
+
+## B19 ☑ Rolling hills
+
+**Landed.** Hill country is a world-space height field `Grid` adds to the tile heights beside the
+swell, so seams meet exactly and no tile or solve changes. Hill tiles laid by `TileSolver.Overlay`
+(branch `gw-hills-tiles`, b703b32a3) were dropped: a box needs plain `LL` seams, so they covered 15 % of
+basin cells at most, drew round clusters centred near lattice corners and replaced buttes.
+
+- **Shape** (`Grid.Hill`; TUNE). Crests follow the middle contour of a two-octave value noise of
+  1100 m a lattice step, its domain warped by up to about 110 m, with a cosine profile out to flat
+  valley floors (`HillRidgeWidth` 2.6) and 130 m at the crest. A third octave or a 250 m warp put the
+  slope's p90 past 0.45; ridge-squared profiles put it past 0.4.
+- **Regions.** A 3.5 km noise channel of its own (channel 7, the warp 8 and 9, the ridges 10; the lanes'
+  wander holds 4 to 6) passing `HillRegionAbove` 0.51, eased over 0.04, makes hill country. Every noise
+  read is folded first (`FoldBorder`), the warp after the fold, so the repeated border meets.
+- **Mesas and cliffs.** A hill banks against a rise and stops short of its cliff. `RiseAround` is the
+  share of tile ground over `HillBasin` (135 m) within 600 m along both axes (a separable box sum, read
+  through the fold); hills thin out to none where it reaches 0.4, so a butte or plateau in hill country
+  keeps its cliff and flat top. What a lone small rise still meets, `HillWeight` lays on the tile height:
+  all of it up to the basin, then less by one over the hill's own height and 30 m, so the drawn ground
+  still climbs with the tile and no trench opens at a cliff's foot. A first build with the weight
+  alone buried the cliffs of seed 1's plateaus into rock-coloured slopes. Hills lie over arroyos and
+  basin features as over the basin.
+- **Pins, sea and border.** A pinned tile holds the hills flat within 0.7 of its half-size, fading out
+  600 m past its box (`HillHoldBeyond`): faded inside a one-cell box, a full hill would make a slope of
+  1 in its last 150 m. Toward the sea the hills fade with the tile height from 100 m down to `BeachTop`
+  (20 m), so land at or below the beach line, the cut at y = 0, the beach and the surf are unchanged.
+- **Ground.** The tiles' ground codes stay. A sand or scrub quad in hill country whose corners spread
+  more than the tool's rock rule (0.7 over 64 m) is rock at runtime (`Grid.SteepQuads`), as the tool
+  would have drawn it; outside hill country nothing changes, so the swell flips none. Rich plants and
+  clutter key on the sand and scrub textures, so the new rock grows none and hill slopes grow what the
+  basin does; stones take the rock rate there and keep their own slope limit.
+- **The map.** `GeneratedMap.Ensure` reads the drawn and the tile heights at every chunk vertex; `Tone`
+  scales each by the drawn shade over the tile picture's baked one, so the assembled map shows the hill
+  country under the same sun. `MapKey` hashes the drawn vertex heights, so a hill change assembles the
+  map again while the tile pictures stay cached. The new rock quads keep the tile's ground in the
+  pictures.
+
+**Verified.** Over `GeneratedWorld.Solve` seeds 1 to 40, landlocked (a temporary test, deleted), hill
+country (the region and the thinning at 0.5 or more) is 31.8 % of the middle on average, 0.2 to
+64.3 % a map, under 5 % on one seed. On hill ground against C2's hills: relief within 512 m windows
+37/77/121 m p10/p50/p90 (C2 72/113/184), peaks over the lowest ground within 1.5 km 125/151/180 (C2
+96/153/222), crest to crest along rows and columns 960/1280/1792 m quartiles (C2 576/896/1232), slope
+over 64 m on quads that were flat basin 0.12/0.30/0.51 p50/p90/p99 (C2 0.13/0.31). So the slopes and
+peaks match C2 and the hills are broader and lower in a 512 m window: raising the relief or narrowing
+the spacing at this profile steepens the slopes past C2's. 0.49 % of those quads pass 0.7; 235 quads a
+map turn rock. Mesa tops (above 240 m) under raw hills: lift 0 m at p50 and p90, 68 m at most. Cliff
+quads (a 45 m spread) under raw hills over 30 m keep 0.37/1.00 of their drop at p10/p50, against
+0.20/0.41 with the height weight alone. The border's outer samples equal those a block in exactly. The
+airfield pinned at cell (6, 6), each seed turned another way: its paving spans 0.000 m on every seed, with
+raw hills over 50 m within 300 m of its box on 37 seeds. Coastal seeds 1 to 40: sea quads unchanged
+(810,391), beach quads 20,766 to 18,456, since a hill raises land whose tile stands between 20 and 100 m.
+`dotnet test --filter`
+`Generated|TileSolver|Career|MissionGenerator|SiteCatalogue|GroundPlacer|WorldGroundProbe|SessionSpec|AiNet|Ocean|Coast|Vegetation|Clutter`:
+1046 passed; `HillCountryIsHeldOverAPinAndFoldedAtTheBorder` (seeds 1 to 6 with the airfield pinned:
+hill country between 2 and 90 % of the quads, the paving level within 0.5 m, hills over 50 m near some
+box, the border folded, no sand or scrub in hill country past 0.7) and a `MapKey` case for the heights.
+Solve time: Release unit timing 148 ms a solve, 31 ms of it the hill noise (before the thinning). The
+game's `solve ms` (Debug) 227 to 238 with the field computed but switched off, 354 to 409 with it on,
+747 on the strike probe. Probes through `RunProbe.ps1` at 1600x900, `--graphics=enhanced`:
+`--stage=generated:desert,1 --career-seed=7` is the threat 5 strike, 6 of 6 ground candidates, the
+airfield at x -3072..-1024 z -4096..-1024 and its objects at 122.4 m. No `ERROR` in its `.godot.log`; the
+`.err` ends with the render thread's `finalize` error at exit, as before. The captures
+(`.scratch/orch-genworld/b19/`, the `field_` files; the others are the dropped tiles'):
+`field_map<N>_before.png` and `field_map<N>_after.png` for seeds 1, 7, 9 and 15 and
+`field_mapcoast24_*` for `desert-coast,24`, where the after maps show ridged relief in the basins and
+the buttes and cliffs unchanged; `field_hills1_1km(_before).png`, `_300m` and `_50m`, seed 1 from the
+same spots (the after views shot with the thinning, the before with the field off): a basin among
+plateaus rolls up to them while their cliffs stand; `field_hills7_1km.png`, `_300m` and `_50m`, seed 7's
+hill country, low broad swells running on (the 1 km view half in a cloud bank); `field_c2_1km.png`,
+`_300m` and `_50m`, C2's hills from the same heights, whose ridges read higher and sharper;
+`field_airfield7_300m.png`, the strike's airfield level on the sand with hills and buttes rising
+beyond; `field_coast24_beach.png`, from 45 m over a bay: waves, a cliff coast and a beach with low dunes
+behind it. Not run: the engine battery and the chapter regression. The look (height, spacing, share,
+how hills meet cliffs and coasts) is the user's call.
+
+**Goal.** The user, after flying C2: "can you add some rolling hill tiles too?"
+
+**Evidence (confidence: direction-sound-magnitude-TUNE, from C2's decoded terrain).** C2's hill
+country, rasterised from its terrain-material polygons at 16 m: relief within 512 m windows 72/113/184 m
+(p10/p50/p90), peaks 96/153/222 m over the lowest ground within 1.5 km, crest to crest 576/896/1232 m
+(quartiles), slope over 64 m 0.13 p50 and 0.31 p90; its hills are ridgy and run on continuously.
+
+**Approach.** A world-space hill field added as the swell is, gated by a regional noise, held over pins,
+faded at the sea and folded at the border; see Landed.
 
 # Wave C, look
 

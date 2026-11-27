@@ -150,6 +150,56 @@ public class GeneratedWorldTests
         Assert.True(shore > 0);
     }
 
+    /// <summary>Hill country covers part of each map and leaves the rest flat. A pinned airfield's paving stays level
+    /// with hills near its box. The border's outer samples equal those a block in, so the repeats meet. No sand or
+    /// scrub in hill country is steeper than the tool's rock rule.</summary>
+    [Fact]
+    public void HillCountryIsHeldOverAPinAndFoldedAtTheBorder()
+    {
+        var tiles = TileSolverTests.Desert;
+        int air = tiles.Tiles.Select(t => t.Name).ToList().IndexOf("airfield");
+        bool hillsBesideAPin = false;
+        for (int seed = 1; seed <= 6; seed++)
+        {
+            var grid = GeneratedWorld.Solve(tiles, seed, new[] { new TileSolver.Pin(air, seed % 4, 6, 6) })!;
+            int stride = (int)(GeneratedWorld.MeshMetres / grid.Spacing), hilly = 0;
+            float x0 = GeneratedWorld.Centre.X - grid.HalfExtent, z0 = GeneratedWorld.Centre.Y - grid.HalfExtent;
+            var paved = new List<float>();
+            for (int qz = 0; qz < grid.Quads; qz++)
+            {
+                for (int qx = 0; qx < grid.Quads; qx++)
+                {
+                    var corners = new[] { (0, 0), (1, 0), (0, 1), (1, 1) }.Select(c => grid.At((qx + c.Item1) * stride, (qz + c.Item2) * stride)).ToArray();
+                    float mx = x0 + ((qx + 0.5f) * GeneratedWorld.MeshMetres), mz = z0 + ((qz + 0.5f) * GeneratedWorld.MeshMetres);
+                    bool hill = grid.Hill(mx, mz) > 0f;
+                    hilly += hill ? 1 : 0;
+                    var ground = grid.GroundAt(qx, qz);
+                    if (ground == GeneratedWorld.Ground.Paved)
+                        paved.AddRange(corners);
+                    if (hill && ground is GeneratedWorld.Ground.Sand or GeneratedWorld.Ground.Scrub)
+                        Assert.True(corners.Max() - corners.Min() <= 0.7f * GeneratedWorld.MeshMetres, $"seed {seed}: steep {ground} at quad ({qx}, {qz})");
+                }
+            }
+            Assert.InRange(hilly / (float)(grid.Quads * grid.Quads), 0.02f, 0.9f);
+            Assert.NotEmpty(paved);
+            Assert.True(paved.Max() - paved.Min() <= 0.5f, $"seed {seed}: the paving spans {paved.Max() - paved.Min():0.00} m");
+            var box = grid.Pinned[0].Grow(300f);
+            for (float x = box.Position.X; x <= box.End.X; x += 64f)
+                for (float z = box.Position.Y; z <= box.End.Y; z += 64f)
+                    hillsBesideAPin |= grid.Hill(x, z) > 50f;
+
+            int fold = (int)(grid.BorderMetres / grid.Spacing), last = grid.Samples - 1;
+            for (int k = 0; k < grid.Samples; k++)
+            {
+                Assert.Equal(grid.At(0, k), grid.At(fold, k), 3);
+                Assert.Equal(grid.At(last, k), grid.At(last - fold, k), 3);
+                Assert.Equal(grid.At(k, 0), grid.At(k, fold), 3);
+                Assert.Equal(grid.At(k, last), grid.At(k, last - fold), 3);
+            }
+        }
+        Assert.True(hillsBesideAPin);
+    }
+
     /// <summary>The old tile leaves the grid and the marker moves into the chunk under it. Every
     /// chunk is one cell of upward ground in the chapter's own materials.</summary>
     [Fact]

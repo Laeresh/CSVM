@@ -103,6 +103,26 @@ public static class GeneratedWorld
     // world without sea has is 99 m, so its swell is untouched.
     private const float SwellAboveSea = 60f;
 
+    // TUNE against C2's hills (plan B19). Crests follow the middle contour of a warped two-octave noise of HillMetres a
+    // step, up to HillDepth high. The region noise passing HillRegionAbove makes about a third of a map hill country.
+    private const float HillMetres = 1100f, HillDepth = 130f, HillWarp = 110f, HillRidgeWidth = 2.6f;
+    private const float HillRegionMetres = 3500f, HillRegionAbove = 0.51f, HillRegionSoft = 0.04f;
+
+    // Hills lie at full height on tile ground up to HillBasin, the basin and its relief. Toward the sea they fade out
+    // from HillSeaHigh to HillSeaLow, so beaches keep their heights.
+    private const float HillBasin = 135f, HillSeaLow = BeachTop, HillSeaHigh = 100f, HillMargin = 30f;
+
+    // A pinned tile holds the hills flat as it holds the swell, but they fade out this far past its box. Inside a
+    // one-cell box the fade is 150 m, a slope of 1 under a full hill.
+    private const float HillHoldBeyond = 600f;
+
+    // TUNE. Hills thin out where this share of the ground within HillClearMetres stands over the basin, so a butte or a
+    // plateau keeps its cliff. Thinning over half the distance keeps the fade near C2's slopes.
+    private const float HillClearMetres = 600f, HillClearShare = 0.4f;
+
+    // The tool's rock rule (desert_tiles.py CLIFF_SLOPE): a 64 m quad whose corners spread more than this a metre.
+    private const float RockSlope = 0.7f;
+
     // C2's own surf ring repeats its texture every 12 m along the shore.
     private const float SurfAlongMetres = 12f;
 
@@ -1111,31 +1131,46 @@ public static class GeneratedWorld
             }
             Pinned = pinned;
 
-            // A slow world-scale swell over the tiles, so wide basins roll. A function of position and
-            // the tile height, so every seam still meets; too gentle to change any quad's ground. It
-            // fades out toward sea level (SwellAboveSea), and the sea stays flat.
+            // A world-scale swell and hill country over the tiles, functions of position and the tile height, so every
+            // seam still meets. The swell is too gentle to change any quad's ground. Both fade out toward sea level.
             var held = pinned.ConvertAll(a => Swell(a.GetCenter().X, a.GetCenter().Y)).ToArray();
+            var rise = RiseAround();
+            int Folded(int i) => (int)MathF.Round((FoldBorder((i * Spacing) - HalfExtent, HalfExtent, BorderMetres) + HalfExtent) / Spacing);
             for (int j = 0; j < Samples; j++)
             {
                 for (int i = 0; i < Samples; i++)
                 {
                     float x = Centre.X - HalfExtent + (i * Spacing), z = Centre.Y - HalfExtent + (j * Spacing);
-                    _h[(j * Samples) + i] += PinnedSwell(x, z, held) * Mathf.SmoothStep(0f, SwellAboveSea, _h[(j * Samples) + i]);
+                    float tile = _h[(j * Samples) + i];
+                    float hill = Hill(x, z) * (1f - Mathf.SmoothStep(0f, HillClearShare, rise[(Folded(j) * Samples) + Folded(i)]));
+                    for (int k = 0; k < held.Length && hill > 0f; k++)
+                    {
+                        hill *= 1f - Hold(k, x, z, HillHoldBeyond);
+                    }
+                    _h[(j * Samples) + i] += (PinnedSwell(x, z, held) * Mathf.SmoothStep(0f, SwellAboveSea, tile)) + (hill * HillWeight(tile, hill));
                     Highest = Math.Max(Highest, _h[(j * Samples) + i]);
                 }
             }
 
             // Sand and scrub reaching down toward the sea are beach, read off the drawn heights. A world without sea
-            // has no land this low (99 m at least), so it has none.
+            // has no land this low (99 m at least), so it has none. Sand and scrub in hill country past the tool's rock
+            // rule are rock, as the tool would have drawn them; elsewhere the tile's ground stands.
             int stride = (int)(MeshMetres / Spacing);
             for (int qz = 0; qz < _quads; qz++)
             {
                 for (int qx = 0; qx < _quads; qx++)
                 {
                     ref byte g = ref _ground[(qz * _quads) + qx];
-                    float low = Math.Min(Math.Min(At(qx * stride, qz * stride), At((qx + 1) * stride, qz * stride)),
-                        Math.Min(At(qx * stride, (qz + 1) * stride), At((qx + 1) * stride, (qz + 1) * stride)));
-                    if (g is (byte)Ground.Sand or (byte)Ground.Scrub && low < BeachTop)
+                    float h00 = At(qx * stride, qz * stride), h10 = At((qx + 1) * stride, qz * stride);
+                    float h01 = At(qx * stride, (qz + 1) * stride), h11 = At((qx + 1) * stride, (qz + 1) * stride);
+                    float low = Math.Min(Math.Min(h00, h10), Math.Min(h01, h11)), high = Math.Max(Math.Max(h00, h10), Math.Max(h01, h11));
+                    float mx = Centre.X - HalfExtent + ((qx + 0.5f) * MeshMetres), mz = Centre.Y - HalfExtent + ((qz + 0.5f) * MeshMetres);
+                    if (g is (byte)Ground.Sand or (byte)Ground.Scrub && high - low > RockSlope * MeshMetres && Hill(mx, mz) > 0f)
+                    {
+                        g = (byte)Ground.Rock;
+                        SteepQuads++;
+                    }
+                    else if (g is (byte)Ground.Sand or (byte)Ground.Scrub && low < BeachTop)
                     {
                         g = (byte)Ground.Beach;
                         BeachQuads++;
@@ -1208,6 +1243,9 @@ public static class GeneratedWorld
 
         /// <summary>The mesh quads of beach on the grid (<see cref="BeachTop"/>).</summary>
         public int BeachQuads { get; }
+
+        /// <summary>The tiles' sand and scrub quads the hills tip past <see cref="RockSlope"/>, drawn as rock.</summary>
+        public int SteepQuads { get; }
 
         /// <summary>The ground height under a world point on the chunk mesh's triangles, not the finer samples the mesh
         /// skips. Each <see cref="MeshMetres"/> quad splits from its low corner to its high one.</summary>
@@ -1302,12 +1340,42 @@ public static class GeneratedWorld
         /// <summary>Smooth world-scale noise, about 0.5 give or take 0.15, one lattice point per
         /// <paramref name="metres"/>. Inside the border block the position mirrors about the
         /// block's middle, so the block's two sides read alike and its repeats meet.</summary>
-        internal float Noise(float x, float z, float metres, int channel)
+        internal float Noise(float x, float z, float metres, int channel) =>
+            Fbm(FoldBorder(x - Centre.X, HalfExtent, _fold * Spacing), FoldBorder(z - Centre.Y, HalfExtent, _fold * Spacing), metres, channel);
+
+        /// <summary>The hill country's height over the tile ground at a world point, before the pinned hold and
+        /// <see cref="HillWeight"/>. 0 outside the hill regions.</summary>
+        internal float Hill(float x, float z)
         {
-            x = FoldBorder(x - Centre.X, HalfExtent, _fold * Spacing);
-            z = FoldBorder(z - Centre.Y, HalfExtent, _fold * Spacing);
+            // Warped after the fold, so the border block's two sides still read alike.
+            float fx = FoldBorder(x - Centre.X, HalfExtent, _fold * Spacing), fz = FoldBorder(z - Centre.Y, HalfExtent, _fold * Spacing);
+            float region = Mathf.SmoothStep(HillRegionAbove - HillRegionSoft, HillRegionAbove + HillRegionSoft, Fbm(fx, fz, HillRegionMetres, 7));
+            if (region <= 0f)
+            {
+                return 0f;
+            }
+            float wx = fx + (HillWarp * (Fbm(fx, fz, HillMetres, 8) - 0.5f) / 0.15f);
+            float wz = fz + (HillWarp * (Fbm(fx, fz, HillMetres, 9) - 0.5f) / 0.15f);
+            // A third octave and a wider warp both put C2's steep tail (slope p90 0.31) past 0.45.
+            float d = (Fbm(wx, wz, HillMetres, 10, octaves: 2) - 0.5f) / 0.15f;
+            // A round crest where the noise crosses its middle, a cosine down to flat valley floors past the ridge's width.
+            float t = Math.Min(MathF.Sqrt((d * d) + 0.02f) / HillRidgeWidth, 1f);
+            return HillDepth * region * (0.5f + (0.5f * MathF.Cos(MathF.PI * t)));
+        }
+
+        /// <summary>The share of <paramref name="hill"/> laid on tile ground at <paramref name="tile"/> metres: none at
+        /// the sea, all of it on the basin. Above the basin a hill banks against a rise and buries its foot. The share
+        /// falls by one over the hill's own height and a margin, so the drawn ground still climbs with the tile. A mesa
+        /// top keeps its shape unless the hill outgrows the rise.</summary>
+        private static float HillWeight(float tile, float hill) =>
+            Mathf.SmoothStep(HillSeaLow, HillSeaHigh, tile) * Math.Clamp(1f - ((tile - HillBasin) / (hill + HillMargin)), 0f, 1f);
+
+        private static float Smooth(float t) => t * t * (3f - (2f * t));
+
+        private float Fbm(float x, float z, float metres, int channel, int octaves = 3)
+        {
             float sum = 0f, weight = 0.5f, total = 0f;
-            for (int o = 0; o < 3; o++)
+            for (int o = 0; o < octaves; o++)
             {
                 sum += ValueNoise(x / metres, z / metres, (channel * 8) + o) * weight;
                 total += weight;
@@ -1316,8 +1384,6 @@ public static class GeneratedWorld
             }
             return sum / total;
         }
-
-        private static float Smooth(float t) => t * t * (3f - (2f * t));
 
         // Every mesh vertex's shore distance. The waterline's pieces are where each quad's two triangles (split as
         // HeightAt reads them) cross y = 0. A vertex reads its nearest piece among the quads within two of it.
@@ -1415,11 +1481,54 @@ public static class GeneratedWorld
             float swell = Swell(x, z);
             for (int k = 0; k < held.Length; k++)
             {
-                var (middle, half) = (Pinned[k].GetCenter(), 0.5f * Pinned[k].Size);
-                float hold = Mathf.SmoothStep(half.X, 0.7f * half.X, MathF.Abs(x - middle.X)) * Mathf.SmoothStep(half.Y, 0.7f * half.Y, MathF.Abs(z - middle.Y));
-                swell = Mathf.Lerp(swell, held[k], hold);
+                swell = Mathf.Lerp(swell, held[k], Hold(k, x, z));
             }
             return swell;
+        }
+
+        // The share of the tile ground within HillClearMetres of each sample (a square, along both axes) standing over
+        // HillBasin, ramped over 40 m. Hills thin out where it grows, so buttes and cliffs keep their feet.
+        private float[] RiseAround()
+        {
+            int r = (int)(HillClearMetres / Spacing), n = Samples;
+            var high = new float[n * n];
+            for (int k = 0; k < high.Length; k++)
+            {
+                high[k] = Math.Clamp((_h[k] - HillBasin) / 40f, 0f, 1f);
+            }
+
+            // A running box sum along x, then along z; past the grid's edge it reads the repeat as At does.
+            float Wrap(float[] a, int i, int j, bool alongX)
+            {
+                int c = Math.Clamp(i < 0 ? i + _fold : i >= n ? i - _fold : i, 0, n - 1);
+                return alongX ? a[(j * n) + c] : a[(c * n) + j];
+            }
+            foreach (bool alongX in new[] { true, false })
+            {
+                var sum = new float[n * n];
+                for (int j = 0; j < n; j++)
+                {
+                    float run = 0f;
+                    for (int i = -r; i <= r; i++)
+                    {
+                        run += Wrap(high, i, j, alongX);
+                    }
+                    for (int i = 0; i < n; i++)
+                    {
+                        sum[alongX ? (j * n) + i : (i * n) + j] = run / ((2 * r) + 1);
+                        run += Wrap(high, i + r + 1, j, alongX) - Wrap(high, i - r, j, alongX);
+                    }
+                }
+                high = sum;
+            }
+            return high;
+        }
+
+        // 1 within 0.7 of pinned tile k's half-size on both axes, 0 past its box widened by `beyond` metres.
+        private float Hold(int k, float x, float z, float beyond = 0f)
+        {
+            var (middle, half) = (Pinned[k].GetCenter(), 0.5f * Pinned[k].Size);
+            return Mathf.SmoothStep(half.X + beyond, 0.7f * half.X, MathF.Abs(x - middle.X)) * Mathf.SmoothStep(half.Y + beyond, 0.7f * half.Y, MathF.Abs(z - middle.Y));
         }
     }
 

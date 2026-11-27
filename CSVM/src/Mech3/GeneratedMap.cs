@@ -106,13 +106,14 @@ public static class GeneratedMap
     }
 
     /// <summary>The key of a world's map: its seed, which the tone reads, and every cell's picture key in order. The
-    /// tile objects drawn over the pictures join it.</summary>
-    public static string MapKey(int seed, IEnumerable<string> tileKeys, IEnumerable<GeneratedWorld.PlacedObject>? objects = null)
+    /// tile objects drawn over the pictures join it, and the drawn heights at the chunks' vertices the hill shade reads.</summary>
+    public static string MapKey(int seed, IEnumerable<string> tileKeys, IEnumerable<GeneratedWorld.PlacedObject>? objects = null, float[]? heights = null)
     {
         ArgumentNullException.ThrowIfNull(tileKeys);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         hash.AppendData(BitConverter.GetBytes(RenderVersion));
         hash.AppendData(BitConverter.GetBytes(seed));
+        hash.AppendData(MemoryMarshal.AsBytes((heights ?? Array.Empty<float>()).AsSpan()));
         foreach (string key in tileKeys)
         {
             hash.AppendData(Encoding.UTF8.GetBytes(key));
@@ -168,7 +169,8 @@ public static class GeneratedMap
         string textures = TexturesKey(hd, files);
         var cells = grid.Placements.Select(p => CellOf(tiles, p)).ToList();
         var keys = cells.Select(c => TileKey(c.Heights, c.Ground, textures)).ToList();
-        string file = Path.Combine(root, $"{GeneratedWorld.Biome}_{grid.Seed}_{MapKey(grid.Seed, keys, grid.Objects)}.png");
+        var (drawn, tile) = VertexHeights(grid, cells.ConvertAll(c => c.Heights), tiles.Samples, tiles.Quads);
+        string file = Path.Combine(root, $"{GeneratedWorld.Biome}_{grid.Seed}_{MapKey(grid.Seed, keys, grid.Objects, drawn)}.png");
         if (File.Exists(file))
         {
             Log.Info("world", $"generated map: seed {grid.Seed} cached at {file}, keyed in {System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds:0} ms");
@@ -219,7 +221,7 @@ public static class GeneratedMap
             map.BlitRect(images[keys[cell]], new Rect2I(0, 0, TilePixels, TilePixels), new Vector2I(x, y));
         }
 
-        Tone(map, grid);
+        Tone(map, grid, drawn, tile);
         Mark(map, grid.Objects);
         map.SavePng(file);
         var end = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -366,11 +368,7 @@ public static class GeneratedMap
         float Height(int a, int b) => h[(Math.Clamp(b, 0, quads) * stride * samples) + (Math.Clamp(a, 0, quads) * stride)];
         Color Shade(int a, int b)
         {
-            int a0 = Math.Max(a - 1, 0), a1 = Math.Min(a + 1, quads), b0 = Math.Max(b - 1, 0), b1 = Math.Min(b + 1, quads);
-            float dx = (Height(a1, b) - Height(a0, b)) / ((a1 - a0) * step);
-            float dz = (Height(a, b1) - Height(a, b0)) / ((b1 - b0) * step);
-            float shade = Math.Clamp(new Vector3(-dx, 1f, -dz).Normalized().Dot(GeneratedWorld.SunDir) / GeneratedWorld.SunDir.Y, 0f, 1f);
-            float g = GeneratedWorld.ShadeFloor + ((1f - GeneratedWorld.ShadeFloor) * shade);
+            float g = ShadeAt(Height, a, b, quads, step);
             return new Color(g, g, g);
         }
 
@@ -464,8 +462,40 @@ public static class GeneratedMap
         }
     }
 
-    // The world-scale tone and hue over the assembled map, read at the chunks' vertices and blended between them.
-    private static void Tone(Image map, GeneratedWorld.Grid grid)
+    // The chunks' baked corner shade under the world's fixed sun at vertex (a, b) of a heightfield. Its vertices run
+    // 0..last a side, step metres apart, differenced one-sided at its edge.
+    private static float ShadeAt(Func<int, int, float> height, int a, int b, int last, float step)
+    {
+        int a0 = Math.Max(a - 1, 0), a1 = Math.Min(a + 1, last), b0 = Math.Max(b - 1, 0), b1 = Math.Min(b + 1, last);
+        float dx = (height(a1, b) - height(a0, b)) / ((a1 - a0) * step);
+        float dz = (height(a, b1) - height(a, b0)) / ((b1 - b0) * step);
+        float shade = Math.Clamp(new Vector3(-dx, 1f, -dz).Normalized().Dot(GeneratedWorld.SunDir) / GeneratedWorld.SunDir.Y, 0f, 1f);
+        return GeneratedWorld.ShadeFloor + ((1f - GeneratedWorld.ShadeFloor) * shade);
+    }
+
+    // The grid's drawn heights, swell and hills on, and the placed tiles' own at every chunk vertex. They run row by row
+    // from the low x, low z corner; neighbouring cells write the same tile height along a shared edge.
+    private static (float[] Drawn, float[] Tile) VertexHeights(GeneratedWorld.Grid grid, List<float[]> cells, int samples, int quads)
+    {
+        int n = grid.Quads + 1, per = GeneratedWorld.ChunksPerSide, stride = (samples - 1) / quads, gridStride = (int)(GeneratedWorld.MeshMetres / grid.Spacing);
+        var drawn = new float[n * n];
+        var tile = new float[n * n];
+        for (int b = 0; b < n; b++)
+        {
+            for (int a = 0; a < n; a++)
+            {
+                int col = Math.Min(a / quads, per - 1), row = Math.Min(b / quads, per - 1);
+                drawn[(b * n) + a] = grid.At(a * gridStride, b * gridStride);
+                tile[(b * n) + a] = cells[(row * per) + col][((b - (row * quads)) * stride * samples) + ((a - (col * quads)) * stride)];
+            }
+        }
+
+        return (drawn, tile);
+    }
+
+    // The world-scale tone and hue over the assembled map, read at the chunks' vertices and blended between them. The
+    // hill shade too: each tile picture bakes its own heights' shade, so a vertex scales by the drawn shade over it.
+    private static void Tone(Image map, GeneratedWorld.Grid grid, float[] drawn, float[] tile)
     {
         int n = grid.Quads, w = map.GetWidth();
         float step = 2f * grid.HalfExtent / n;
@@ -475,7 +505,9 @@ public static class GeneratedMap
         {
             for (int i = 0; i <= n; i++)
             {
-                at[(j * (n + 1)) + i] = GeneratedWorld.ToneAt(grid, x0 + (i * step), z0 + (j * step));
+                var (tone, hue) = GeneratedWorld.ToneAt(grid, x0 + (i * step), z0 + (j * step));
+                float relief = ShadeAt((a, b) => drawn[(b * (n + 1)) + a], i, j, n, step) / ShadeAt((a, b) => tile[(b * (n + 1)) + a], i, j, n, step);
+                at[(j * (n + 1)) + i] = (tone * relief, hue);
             }
         }
 
