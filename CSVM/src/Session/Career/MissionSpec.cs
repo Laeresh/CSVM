@@ -38,8 +38,8 @@ public enum ObjectiveKind
     /// <summary>Destroy every broadside cannon of <see cref="MissionSpec.EnemyZeppelin"/>.</summary>
     DestroyCannons,
 
-    /// <summary>Bring <see cref="MissionSpec.EnemyZeppelin"/> down: its hull falls on its gas bags or its
-    /// last engine dies, Instant Action's <c>zeppelin_run</c> rule.</summary>
+    /// <summary>Bring <see cref="MissionSpec.EnemyZeppelin"/> down on its gas bags, or board it once it
+    /// has surrendered (phase 4 B13, <see cref="Boarding"/>).</summary>
     DestroyZeppelin,
 }
 

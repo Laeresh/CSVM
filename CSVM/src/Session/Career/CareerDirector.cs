@@ -146,6 +146,9 @@ public sealed class CareerDirector
     // An assault's target hull node, and whether its broadside has been engaged on the flight.
     private Node3D? _target;
     private bool _broadsideOpen;
+    // B13: whether the prize has struck its colours, and the capture once a plane boards it.
+    private bool _surrendered;
+    private CapturedPrize? _capture;
     // The ray down a down's land-or-water answer reads; null with no built world, where every down is lost.
     private IGroundProbe? _ground;
     private float _elapsed;
@@ -252,7 +255,7 @@ public sealed class CareerDirector
     /// <summary>Whether this sortie defends a client's hull: raiders on torpedoes, lost with that hull.</summary>
     public bool ClientDefence => Contract.Job == JobType.ClientDefence;
 
-    /// <summary>Whether this sortie assaults an enemy zeppelin: won when its hull or its engines are down.</summary>
+    /// <summary>Whether this sortie assaults an enemy zeppelin: won when its hull falls or it is boarded once surrendered (B13).</summary>
     public bool Assault => Contract.Job == JobType.ZeppelinAssault;
 
     /// <summary>Whether this sortie is a duel: guns only on both planes and no relaunch.</summary>
@@ -949,12 +952,13 @@ public sealed class CareerDirector
             return;
         }
 
-        if (_target != null && !_broadsideOpen && _gang.Any(g => g.Aircraft.InPlay && g.Aircraft.WorldPosition.DistanceTo(_target.GlobalPosition) <= (EnemyHull!.CannonFireRange ?? 0f)))
+        if (_target != null && !_broadsideOpen && !_surrendered && _gang.Any(g => g.Aircraft.InPlay && g.Aircraft.WorldPosition.DistanceTo(_target.GlobalPosition) <= (EnemyHull!.CannonFireRange ?? 0f)))
         {
             _broadsideOpen = _hulls!.SetCannonsEngaged(EnemyHull!.Node, true, "the zeppelin assault, the flight in range");
             Post("THE ZEPPELIN OPENS ITS GUN PORTS");
         }
 
+        StepPrize();
         for (int i = 0; i < Mission.Objectives.Count; i++)
         {
             var objective = Mission.Objectives[i];
@@ -1267,8 +1271,8 @@ public sealed class CareerDirector
             && _targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).All(t => t.Destroyed),
         ObjectiveKind.DestroyAce => _enemies.Any(e => e.Flight.Ace) && _enemies.Where(e => e.Flight.Ace).All(e => _down.Contains(e.Aircraft)),
         ObjectiveKind.DestroyCannons => EnemyHull != null && _hulls?.CannonsDown(EnemyHull.Node) == true,
-        // Instant Action's zeppelin_run rule: the engines or the hull, whichever goes first.
-        ObjectiveKind.DestroyZeppelin => EnemyHull != null && _hulls != null && (_hulls.IsDead(EnemyHull.Node) || _hulls.EnginesDead(EnemyHull.Node)),
+        // B13: dead engines surrender the hull (StepPrize), so the hull falling or a boarding meets it.
+        ObjectiveKind.DestroyZeppelin => EnemyHull != null && _hulls != null && (_hulls.IsDead(EnemyHull.Node) || _capture != null),
         _ => _enemies.Where(e => e.Flight.Wave == objective.Wave).All(e => _down.Contains(e.Aircraft)),
     };
 
@@ -1280,6 +1284,16 @@ public sealed class CareerDirector
         }
 
         CloseOffer();
+        if (_surrendered && _capture == null && !hullLost)
+        {
+            // B13: a prize struck but never boarded is paid as a kill and yields nothing.
+            int struck = Mission.Objectives.ToList().FindIndex(o => o.Kind == ObjectiveKind.DestroyZeppelin);
+            if (struck >= 0 && _met.Add(struck))
+            {
+                Log.Info("core", $"career: the prize {EnemyHull?.Node} struck its colours but was never boarded: paid as a kill, no prize");
+            }
+        }
+
         var met = _met.Order().Select(i => Mission.Objectives[i]).ToList();
         // Every primary: a base defence has two, one per raider wave.
         bool primary = !hullLost && Enumerable.Range(0, Mission.Objectives.Count).All(i => !Mission.Objectives[i].Primary || _met.Contains(i));
@@ -1294,6 +1308,8 @@ public sealed class CareerDirector
             GunShots = _projectiles?.CannonRoundsFired ?? 0,
             GunHits = _projectiles?.CannonHits ?? 0,
             GasbagsLost = alive >= 0 ? GangHull!.Healthy.Count - alive : 0,
+            Prizes = _capture == null ? new() : new() { _capture },
+            Crates = _capture == null ? new() : Boarding.ZeppelinCargo(Contract.Seed, CareerTunes.Default),
         };
         Ending = new SortieEnding(primary, met, captainDown, quit, _elapsed, result);
         Log.Info("core", $"career: sortie over after {_elapsed:0.0} s, primary {(primary ? "met" : "NOT met")}, {result.SecondariesMet} secondaries met{(captainDown ? ", the captain is down" : "")}{(quit ? ", quit through the pause menu" : "")}{(hullLost ? ", the defended zeppelin is lost" : "")}{(_hulls != null ? $", {result.GasbagsLost} gas bag(s) lost" : "")}");
@@ -1516,7 +1532,44 @@ public sealed class CareerDirector
 
         _target = hull;
         int guns = _hulls.WakeTurrets(EnemyHull.Node, "the zeppelin assault");
-        Log.Info("core", $"career: zeppelin assault on {EnemyHull.Node}, {guns} gun(s) woken, its broadside waits for the flight within {EnemyHull.CannonFireRange ?? 0f:0} m, won when its hull falls (survivors below {EnemyHull.NumHealthyRequired} of {EnemyHull.Healthy.Count} gas bags) or its {EnemyHull.Engines.Count} engines are dead");
+        Log.Info("core", $"career: zeppelin assault on {EnemyHull.Node}, {guns} gun(s) woken, its broadside waits for the flight within {EnemyHull.CannonFireRange ?? 0f:0} m, won when its hull falls (survivors below {EnemyHull.NumHealthyRequired} of {EnemyHull.Healthy.Count} gas bags) or when boarded, struck on its {EnemyHull.Engines.Count} engines dead or its escort down");
+    }
+
+    // B13, decision 10: the prize strikes its colours on its engines or its escort (Boarding). A human
+    // flying level through the cone under it then boards it. Keyed on the hull, not the job.
+    private void StepPrize()
+    {
+        if (_target == null || _hulls == null || EnemyHull is not { } prize || _capture != null || _hulls.IsDead(prize.Node))
+        {
+            return;
+        }
+
+        var tunes = CareerTunes.Default;
+        if (!_surrendered)
+        {
+            int down = _enemies.Count(e => _down.Contains(e.Aircraft));
+            bool engines = _hulls.EnginesDead(prize.Node);
+            if (Boarding.Surrenders(engines, _enemies.Count, down))
+            {
+                _surrendered = _hulls.Surrender(prize.Node);
+                Post("THE ZEPPELIN STRIKES ITS COLOURS: FLY LEVEL UNDER IT TO BOARD");
+                Log.Info("core", $"career: the prize {prize.Node} strikes its colours after {_elapsed:0.0} s ({(engines ? "its engines dead" : $"its escort of {_enemies.Count} down")}), boarded level within {tunes.BoardingConeRadius:0} m of {tunes.BoardingConeLength:0} m under it");
+            }
+
+            return;
+        }
+
+        foreach (var rig in _rigs)
+        {
+            if (rig.Controller is { InPlay: true } plane
+                && Boarding.Boards(_surrendered, _target.GlobalPosition, plane.WorldPosition, plane.GlobalTransform.Basis, tunes))
+            {
+                _capture = new CapturedPrize(PrizeKind.Zeppelin, prize.Node, tunes.PrizeZeppelinCaptives);
+                Post("THE ZEPPELIN IS BOARDED");
+                Log.Info("core", $"career: {plane.Name} boards the prize {prize.Node} after {_elapsed:0.0} s, {_capture.Captives} prisoner(s) taken");
+                return;
+            }
+        }
     }
 
     // The runtime OppositionStage adds beside the world under its own name.

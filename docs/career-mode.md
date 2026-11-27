@@ -483,7 +483,7 @@ offer expires.
 | Job | Sortie | Built on |
 |---|---|---|
 | **Cargo raid** | Intercept a convoy of transports and escorts; force the transports down or destroy them, and collect the dropped crates | AI nets for the convoy route, pickups for the crates |
-| **Zeppelin assault** | Bring down Instant Action's `multiplayer1zep`, which every world's `IA1` authors with three cannons a side, flying its record's route on the enemy team with an escort on a ring about its start; the reserve stands in for its hangar's launches. Its broadside, re-aimed at the player, opens once a gang plane is within its `cannon_fire_range` (3,000 m), and its guns wake with it. Every cannon down is a secondary; the hull down on its gas bags (torpedoes only) or every engine dead (any gun, Instant Action's `zeppelin_run` rule) is the primary and wins it. Pays the fee band times 1.4; the hull costs 10,000 of the opposition budget | `zeppelin_run`'s target, the decoded zeppelin systems |
+| **Zeppelin assault** | Bring down Instant Action's `multiplayer1zep`, which every world's `IA1` authors with three cannons a side, flying its record's route on the enemy team with an escort on a ring about its start; the reserve stands in for its hangar's launches. Its broadside, re-aimed at the player, opens once a gang plane is within its `cannon_fire_range` (3,000 m), and its guns wake with it. Every cannon down is a secondary; the hull down on its gas bags (torpedoes only) or the hull boarded once it strikes its colours (every engine dead, any gun, or its escort down; see [Salvage and prizes](#salvage-and-prizes)) is the primary and wins it. Pays the fee band times 1.4; the hull costs 10,000 of the opposition budget | `zeppelin_run`'s target, the decoded zeppelin systems |
 | **Prize capture** | Cripple a target zeppelin or transport and board it by ladder; the prize is towed home and sold or kept | the ladder switch |
 | **Escort** | Keep a transport, a train or a friendly zeppelin alive along its route | the escort formation law, AI nets |
 | **Strike** | Destroy listed ground targets: depots, flak, bridges, a rail yard | mission targets and destructibles |
@@ -616,6 +616,15 @@ zeppelin waiting for the captain's call is kept through a quit, and no contract 
 it is settled. A prize's captives go to the brig, its captain (a pilot) before its crew, up to the
 brig's level's cap; the rest are released at the debrief. Any port pays a captive's ransom, $500
 per contract skull for crew and $2,000 for a pilot, and a full brig never blocks a contract.
+
+Boarding needs no ladder: the original's ladder switch only lifts a passenger aboard the player's
+own plane. A prize whose engines are all dead, or whose escort is all shot down, strikes its
+colours: it stops on its route, its broadside and guns fall silent, the HUD says so, and the gang's
+rounds no longer hurt it. Flying level (banked or pitched under 45 degrees) through a cone that
+hangs under the hull, 120 m deep with a 60 m radius at its base, boards it. A boarded zeppelin yields
+its captain and two crew as captives and two crates of one goods kind. On a zeppelin assault the
+boarding wins the sortie; bringing the hull down still wins it but takes no prize, and a hull that
+struck but was never boarded by the sortie's end is paid as a kill with no prize.
 
 ## Standing, heat and the law
 

@@ -101,7 +101,7 @@ public static class CareerBriefing
         ObjectiveKind.DestroyTargets => "destroy every ground target",
         ObjectiveKind.DestroyAce => "shoot down the ace",
         ObjectiveKind.DestroyCannons => "destroy the zeppelin's cannons",
-        ObjectiveKind.DestroyZeppelin => "bring down the zeppelin or kill its engines",
+        ObjectiveKind.DestroyZeppelin => "bring the hull down or capture it",
         _ => objective.Wave == EnemyWave.Reserve ? "shoot down the reserve fighters" : "shoot down the enemy fighters",
     };
 

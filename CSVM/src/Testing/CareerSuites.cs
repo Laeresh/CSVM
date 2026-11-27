@@ -311,7 +311,11 @@ internal static class CareerSuites
         + "route on the enemy team, every damage pool live and every gun woken on that team, beside the gang's Pandora on the player's "
         + "team; the captain's rounds pass on the target and stay refused on the Pandora; its broadside, re-aimed at player, engages "
         + "once a gang plane is within its cannon_fire_range. Every cannon down meets the secondary and the sortie flies on; every "
-        + "engine dead then meets the primary, Instant Action's zeppelin_run rule, and wins it. The target is photographed for the user")]
+        + "engine dead then strikes its colours (B13): the hull holds on its route, its broadside disengaged and its guns off, every "
+        + "round of the captain's refused on its pools, and its gas bags killed past the gate do not burst it. The captain flown level "
+        + "through the cone under it boards it, which meets the primary and wins the assault with the zeppelin, its crates and its "
+        + "prisoners on the result, and the career's debrief pays the fee and holds the prize, the crates and the captain in the brig. "
+        + "The target is photographed for the user")]
     internal static void CareerZeppelinAssault(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
@@ -1970,13 +1974,62 @@ internal static class CareerSuites
             world.DamageAt(engine.Anchor, engine.MaxHealth * 10f, captain.PlayerIndex);
         }
 
-        for (int i = 0; i < 30 && career.Ending == null; i++)
+        for (int i = 0; i < 30 && !hulls.IsSurrendered(def.Node); i++)
         {
             StepLive(session);
         }
 
-        ctx.Check(hulls.EnginesDead(def.Node) && !hulls.IsDead(def.Node) && career.Ending is { PrimaryMet: true, CaptainDown: false } ending && ending.Met.Count == 2,
-            $"every engine dead, the hull still up, wins the assault with both objectives met ({hulls.MotionFor(def.Node)?.AliveEngines} engine(s) live, {career.Ending})");
+        // B13: dead engines strike its colours instead of winning.
+        var struck = hulls.HullPositionAt(index)!.Value;
+        FlyLive(session, 1f);
+        ctx.Check(hulls.EnginesDead(def.Node) && hulls.IsSurrendered(def.Node) && career.Ending == null && HudLines(captain).Contains("STRIKES ITS COLOURS"),
+            $"every engine dead strikes the target's colours and the sortie flies on ({hulls.MotionFor(def.Node)?.AliveEngines} engine(s) live, {career.Ending}): {HudLines(captain)}");
+        ctx.Check(hulls.HullPositionAt(index)!.Value.DistanceTo(struck) < 0.01f && !broadside.CannonsEngaged && guns.All(g => !g.Activated),
+            $"the surrendered hull holds on its route (moved {hulls.HullPositionAt(index)!.Value.DistanceTo(struck):0.00} m in 1 s), its broadside disengaged and its {guns.Count} guns off");
+        ctx.Check(pools.All(p => !gate(p.DamageNode, torpedo, captain.Team) && !gate(p.DamageNode, gun, captain.Team)),
+            $"the captain's {torpedo.Id} and {gun.Id} are refused on all {pools.Count} of the surrendered hull's pools");
+        foreach (var bag in bags)
+        {
+            world.DamageAt(bag.Anchor, bag.MaxHealth * 10f, captain.PlayerIndex);
+        }
+
+        FlyLive(session, 0.5f);
+        ctx.Check(!hulls.IsDead(def.Node) && career.Ending == null, $"a kill forced on its gas bags past the gate does not burst the held hull ({hulls.SurvivorsOf(def.Node)} survivors)");
+
+        var tunes = CareerTunes.Default;
+        // Still on the trapeze this early: let go of it, as its drop would.
+        captain.ReleaseHeld(Vector3.Zero);
+        captain.WarpTo(host.GlobalPosition + new Vector3(5f, -tunes.BoardingConeLength * 0.6f, 5f), 0f, 40f);
+        StepLive(session);
+        if (career.Ending is not { PrimaryMet: true, CaptainDown: false } ending)
+        {
+            var off = captain.WorldPosition - host.GlobalPosition;
+            ctx.Check(false, $"the captain flown level under the surrendered hull boards it and wins the assault ({career.Ending}; captain at ({off.X:0},{off.Y:0},{off.Z:0}) off the hull, up {captain.GlobalTransform.Basis.Y.Y:0.00}, in play {captain.InPlay}, held {captain.Held})");
+            return;
+        }
+
+        // The boarding cone's placement under the hull, for the user's eye.
+        var side = Transform3D.Identity.Translated(host.GlobalPosition + new Vector3(0f, -40f, 420f)).LookingAt(host.GlobalPosition + (Vector3.Down * 60f), Vector3.Up);
+        if (Photograph(ctx, session, side, 55f) is { } shot)
+        {
+            string png = System.IO.Path.Combine(ctx.ScratchDir, "career-zeppelin-assault", "boarding.png");
+            shot.SavePng(png);
+            ctx.Note($"the captain boarding {def.Node} from the cone under it: {png}");
+        }
+
+        var prize = ending.Result.Prizes.SingleOrDefault();
+        ctx.Check(ending.Met.Count == 2 && prize is { Kind: PrizeKind.Zeppelin } && prize.Node == def.Node && prize.Captives == tunes.PrizeZeppelinCaptives
+                && ending.Result.Crates.Values.Sum() == tunes.PrizeZeppelinCrates,
+            $"the captain level under the hull boards it: both objectives met, the result carries {prize} and {string.Join(", ", ending.Result.Crates)}");
+
+        var starters = Enumerable.Range(0, ending.Result.Planes.Max(p => p.Plane) + 1)
+            .Select(i => new CustomPlaneDef { Name = "Prize Plane " + i, Airframe = 5, Engine = 1 });
+        var state = CareerState.New("Prize Gang", 7, starters, tunes);
+        state.Accept(state.Board.Offers[0].Id);
+        var outcome = state.CompleteSortie(ending.Result);
+        ctx.Check(outcome.Fee > 0 && state.ZeppelinPrizes.SingleOrDefault()?.Node == def.Node && state.CrateCount == tunes.PrizeZeppelinCrates
+                && outcome.Captives is { Held.Count: > 0 } captives && captives.Held[0].Rank == CaptiveRank.Pilot,
+            $"the career is paid {outcome.Fee} and holds the prize {state.ZeppelinPrizes.SingleOrDefault()?.Node}, {state.CrateCount} crate(s) and {outcome.Captives?.Held.Count} captive(s), its captain first");
     }
 
     private static void PhotographTarget(TestContext ctx, GameSession session, Node3D hull, FlightController plane)

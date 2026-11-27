@@ -619,6 +619,19 @@ public sealed class CareerTunes
     /// escort is bought from the rest (phase 4 B12). Provisional, the user to confirm.</summary>
     public int ZeppelinHullValue { get; init; } = 10_000;
 
+    /// <summary>The boarding cone under a surrendered prize (phase 4 B13). Its apex is the hull's
+    /// origin, its axis runs straight down this far, and its base disc has this radius. Provisional,
+    /// the user to confirm.</summary>
+    public float BoardingConeLength { get; init; } = 120f;
+
+    public float BoardingConeRadius { get; init; } = 60f;
+
+    /// <summary>The prisoners a captured zeppelin yields, its captain first (A5's ranks), and the
+    /// crates it carries, all of one goods kind (B13). Provisional, the user to confirm.</summary>
+    public int PrizeZeppelinCaptives { get; init; } = 3;
+
+    public int PrizeZeppelinCrates { get; init; } = 2;
+
     /// <summary>Metres between the captain and the ace at a duel's start, head-on at one altitude.
     /// Provisional, the user to confirm.</summary>
     public float DuelDistance { get; init; } = 2000f;

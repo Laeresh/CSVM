@@ -12,7 +12,7 @@ using Xunit.Abstractions;
 namespace CSVM.Tests;
 
 /// <summary>The zeppelin assault (phase 4 B12): Instant Action's <c>multiplayer1zep</c> on every world,
-/// flying its record's net on the enemy team with an escort. The hull down or its engines dead is the
+/// flying its record's net on the enemy team with an escort. The hull down or captured (B13) is the
 /// primary, its cannons a secondary.</summary>
 public class CareerZeppelinAssaultTests
 {
@@ -100,7 +100,7 @@ public class CareerZeppelinAssaultTests
         _out.WriteLine(string.Join("\n", lines));
 
         Assert.StartsWith("Zeppelin assault, threat 3 of 5: bring down the multiplayer1zep.", lines[0]);
-        Assert.Contains("Primary: bring down the zeppelin or kill its engines.", lines);
+        Assert.Contains("Primary: bring the hull down or capture it.", lines);
         Assert.Contains("Secondary: destroy the zeppelin's cannons.", lines);
         Assert.Equal("Zeppelin assault", CareerBriefing.Title(JobType.ZeppelinAssault));
         Assert.Equal(ObjectiveKind.DestroyZeppelin, CareerBriefing.Primary(JobType.ZeppelinAssault).Kind);

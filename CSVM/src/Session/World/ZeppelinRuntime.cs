@@ -230,6 +230,27 @@ public sealed partial class ZeppelinRuntime : Node
         return true;
     }
 
+    /// <summary>A career prize strikes its colours: held as <see cref="Hold"/> holds it, its broadside
+    /// disengaged and the guns on it switched off. Every round and ram on its parts is refused, so no
+    /// gas bag can burst a captured hull. One-way; false for an unknown node.</summary>
+    public bool Surrender(string node)
+    {
+        if (Find(node) is not { } zep)
+        {
+            return false;
+        }
+
+        zep.Held = true;
+        zep.Surrendered = true;
+        SetCannonsEngaged(node, false, "the surrender");
+        int silenced = Turrets()?.SetActivatedUnder(zep.Host, false) ?? 0;
+        Log.Info("flight", $"zep: '{zep.Def.Node}' surrenders, held, {silenced} turret(s) switched off, every hit on it refused");
+        return true;
+    }
+
+    /// <summary>Whether this zeppelin has struck its colours (<see cref="Surrender"/>); false for an unknown node.</summary>
+    public bool IsSurrendered(string node) => Find(node)?.Surrendered ?? false;
+
     /// <summary>Whether this zeppelin is still out of the world on its record's own
     /// <c>deactivated</c> (false for an unknown node).</summary>
     public bool IsDormant(string node) => Find(node)?.Dormant ?? false;
@@ -450,9 +471,9 @@ public sealed partial class ZeppelinRuntime : Node
     {
         foreach (var zep in _live)
         {
-            if (zep.Dormant)
+            if (zep.Dormant || zep.Surrendered)
             {
-                continue;   // not in the world yet; its script wake-up is what puts it there
+                continue;   // not in the world yet, or a prize no round can hurt
             }
             int zepTeam = zep.Team ?? team;
             foreach (var inst in zep.GasbagZones.Values)
@@ -542,12 +563,12 @@ public sealed partial class ZeppelinRuntime : Node
 
     /// <summary>The DAMAGES_ZEPPELIN routing gate (<c>ProjectilePool.WorldDamageGate</c>): a
     /// weapon without the flag cannot damage a GASBAG zone. A round of
-    /// <see cref="FriendlyFireTeam"/> damages no part of a hull on that team. The impact effect and sound still
-    /// play, only the damage is refused.</summary>
+    /// <see cref="FriendlyFireTeam"/> damages no part of a hull on that team, and no round damages a
+    /// surrendered hull. The impact effect and sound still play, only the damage is refused.</summary>
     public bool GateWeaponDamage(Node? struck, WeaponDef weapon, int team)
     {
         bool friendly = team == FriendlyFireTeam;
-        if (_runtime == null || (!friendly && ZeppelinDamage.MayDamageGasbag(weapon)))
+        if (_runtime == null || (!friendly && ZeppelinDamage.MayDamageGasbag(weapon) && !_live.Exists(z => z.Surrendered)))
         {
             return true;
         }
@@ -557,12 +578,12 @@ public sealed partial class ZeppelinRuntime : Node
         }
         foreach (var zep in _live)
         {
-            if (friendly && zep.Team == team && (inst.Anchor == zep.Host || zep.Host.IsAncestorOf(inst.Anchor)))
+            if ((zep.Surrendered || (friendly && zep.Team == team)) && OnHull(zep, inst))
             {
                 if (_gateLogged < 8)
                 {
                     _gateLogged++;
-                    Log.Info("flight", $"zep: '{zep.Def.Node}' hit by team {team}'s {weapon.Id} blocked, its own side");
+                    Log.Info("flight", $"zep: '{zep.Def.Node}' hit by team {team}'s {weapon.Id} blocked, {(zep.Surrendered ? "it has surrendered" : "its own side")}");
                 }
                 return false;
             }
@@ -589,6 +610,11 @@ public sealed partial class ZeppelinRuntime : Node
     {
         foreach (var zep in _live)
         {
+            if (zep.Surrendered && OnHull(zep, inst))
+            {
+                return false;
+            }
+
             if (zep.GasbagInstances.Contains(inst))
             {
                 if (_gateLogged < 8)
@@ -873,6 +899,9 @@ public sealed partial class ZeppelinRuntime : Node
 
         return false;
     }
+
+    private static bool OnHull(LiveZeppelin zep, DestructibleRegistry.Instance inst) =>
+        inst.Anchor == zep.Host || zep.Host.IsAncestorOf(inst.Anchor);
 
     private static bool ZoneIsAlive(DestructibleRegistry.Instance? inst) =>
         inst == null || inst.Status != DestructibleRegistry.State.Destroyed;
@@ -1188,6 +1217,9 @@ public sealed partial class ZeppelinRuntime : Node
         /// but stepped no further, the runtime counterpart of the record's own
         /// <c>deactivated</c>.</summary>
         public bool Held { get; set; }
+
+        /// <summary>A career prize that struck its colours (<see cref="Surrender"/>): held, and no hit on it counts.</summary>
+        public bool Surrendered { get; set; }
 
         /// <summary>Pool per distinct healthy node; null = zone not damageable (logged).</summary>
         public Dictionary<string, DestructibleRegistry.Instance?> GasbagZones { get; } =

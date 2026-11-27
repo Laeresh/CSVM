@@ -329,7 +329,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 11. ☐ Cargo raid
 12. ☑ Zeppelin assault
-13. ☐ Prize capture and ladder boarding
+13. ☑ Prize capture and ladder boarding
 14. ☐ Escort
 15. ☑ Bounty and duel
 16. ☑ Base defence for a client
@@ -959,9 +959,9 @@ zeppelin assault 15.6 %.
 - `Begin` wakes the target's 14 guns (`WakeTurrets`), as Instant Action wakes its objective's. `Step`
   engages its broadside once a gang plane is within the record's `cannon_fire_range`, meets
   `DestroyCannons` when every cannon pool is destroyed (`ZeppelinRuntime.CannonsDown`) and
-  `DestroyZeppelin` when the hull falls (`IsDead`) or its last engine dies (`EnginesDead`), and ends
-  the sortie at the primary: a cannon still standing is lost with the hull. B13 turns engines dead
-  into a surrender.
+  `DestroyZeppelin` when the hull falls (`IsDead`) or B13's boarding captures it, and ends the
+  sortie at the primary: a cannon still standing is lost with the hull. The last engine's death
+  (`EnginesDead`) surrenders the hull (B13) rather than winning.
 - `multiplayer1zep` is shown and collidable on an assault (the runtime switches its node on) and
   hidden on every other career sortie: `IA1` builds it switched off on all eight worlds, which every
   career flight in the suites now checks.
@@ -985,8 +985,9 @@ Calls made while the user was away, **provisional, user to confirm** (numbers in
 4. The broadside opens at the record's `cannon_fire_range` (3,000 m) on the nearest human, the
    record's `player` target; its 14 guns wake at the start.
 5. Fee: the band times `ZeppelinAssaultFeeFactor` 1.4. Odds: the same weight as every other job.
-6. The primary is met on the engines or the hull, whichever goes first, and ends the sortie; the
-   cannons pay as a secondary only if they fall first.
+6. The primary is met on the hull or the boarding (B13), whichever comes first, and ends the
+   sortie; the cannons pay as a secondary only if they fall first. Dead engines surrender the hull
+   (B13) instead of meeting the primary.
 
 **Verified.** <pending orchestrator run>
 
@@ -1031,7 +1032,58 @@ builds one only for an IA launch), so check that `multiplayer1zep` is visible an
 the career builds it, and hidden on every other career sortie (phase 3 found `IA1` builds
 `piratezep` switched off; `multiplayer1zep` is unchecked).
 
-## B13 ☐ Prize capture and ladder boarding
+## B13 ☑ Prize capture and ladder boarding
+
+**Landed.** Decision 10, "surrender, then hook on", on the zeppelin assault's target, keyed on the
+hull so B11's cargo zeppelin reuses it.
+- New engine-free `Boarding.cs`: `Surrenders(enginesDead, escorts, escortsDown)`, `InCone(hull,
+  plane, tunes)`, `Boards(surrendered, hull, plane, attitude, tunes)` (surrendered, level by
+  `LadderSwitch.IsLevel`'s 45 degrees, inside the cone) and `ZeppelinCargo(contractSeed, tunes)`.
+  `LadderSwitchRuntime` is not used. No hull a career boards authors hookup rows of its own (`IA1`
+  ships no `landings.zrd`; the chapter rows name only the Pandora's `pz_manual_land` and
+  `pz_auto_land`), so the cone is always the placed one.
+- `ZeppelinRuntime.Surrender(node)` holds the hull (`Held`, so it stops on its route and is no
+  longer polled, which is what keeps a gas bag kill from bursting a captured hull), disengages its
+  broadside and switches its guns off. `GateWeaponDamage` and `GateCollisionDamage` refuse every round
+  and ram on a surrendered hull's pools, and `CollectTargetParts` offers none of them.
+  `IsSurrendered(node)` answers the suite.
+- `CareerDirector.StepPrize` runs before the objectives each step: the target strikes its colours
+  when its engines are dead or its whole escort (both waves) is down, with the HUD line "THE
+  ZEPPELIN STRIKES ITS COLOURS: FLY LEVEL UNDER IT TO BOARD"; a human seat then flying level inside
+  the cone boards it ("THE ZEPPELIN IS BOARDED"). `DestroyZeppelin` is met when the hull falls (a
+  kill, no prize) or at the boarding; its briefing line reads "bring the hull down or capture it".
+- The capture: `Finish` fills `SortieResult.Prizes` with one `CapturedPrize(Zeppelin, node,
+  PrizeZeppelinCaptives)` and `SortieResult.Crates` with `ZeppelinCargo`, which A4's `TakePrizes`
+  turns into a `ZeppelinPrize` and stowed crates and A5's `TakeCaptives` into the brig (its captain a
+  pilot first). A prize struck but never boarded counts `DestroyZeppelin` met at the ending.
+- The gate's `career-zeppelin-assault` now kills the engines, finds the hull held (no movement in
+  1 s), its broadside disengaged and its guns off, the captain's torpedo and gun refused on every
+  pool, a forced gas bag kill past the gate not bursting it, then warps the captain level 72 m under
+  the hull and finds the capture, the win and, after `CompleteSortie`, the prize, the crates and the
+  captain in the brig. `BoardingTests` covers the rule. The boarding photograph is the suite's
+  `boarding.png` (it shows the bags burnt by the forced kill, which the gate prevents in play).
+
+No boarding film: `hooked_to_klondike` plays against the Pandora's own nodes (`pz_manual_land`, its
+hook and hangar) and would need retargeting onto `multiplayer1zep`'s model, so it is not cheap.
+
+Calls made while the user was away, **provisional, user to confirm** (numbers in `CareerTunes`):
+1. The cone: apex at the hull's origin, axis straight down 120 m (`BoardingConeLength`), base radius
+   60 m (`BoardingConeRadius`); no speed band and no hold time, one step inside boards.
+2. Level is `LadderSwitch.IsLevel`'s 45 degrees of bank or pitch.
+3. The escort is every enemy plane the sortie spawned, the reserve included; a prize that flew with
+   no escort never surrenders on it.
+4. A boarded zeppelin yields three captives (`PrizeZeppelinCaptives`: its captain and two crew) and
+   two crates (`PrizeZeppelinCrates`) of one goods kind drawn on the `prize-cargo` stream from the
+   contract's seed.
+5. A prize struck but not boarded by the sortie's end (a quit, the captain down) is paid as a kill,
+   with no prize. Nothing ends the sortie on its own while a struck hull waits to be boarded.
+6. The surrendered hull's guns are switched off as well as its broadside, and the gang's lock-on no
+   longer offers its parts.
+7. Any human seat may board; an AI wingman never does.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A transport or zeppelin whose crew surrenders (engines dead or escort destroyed) can be
 boarded by ladder; the capture lands in the sortie's result for A4 and A5.
