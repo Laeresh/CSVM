@@ -137,7 +137,7 @@ public sealed class CareerDirector
     private AnimRuntime? _world;
     // The gang's hull node on a near sortie, the scope its door and crane calls play within.
     private Node3D? _hull;
-    // The session's zeppelin runtime holding that hull, found on a base defence alone.
+    // The session's zeppelin runtime holding the defended hull, found on a base defence and a client defence.
     private ZeppelinRuntime? _hulls;
     // The ray down a down's land-or-water answer reads; null with no built world, where every down is lost.
     private IGroundProbe? _ground;
@@ -182,6 +182,10 @@ public sealed class CareerDirector
     /// (<see cref="MissionSpec.Zeppelin"/>). Null on a far sortie or an unread record.</summary>
     public ZeppelinDef? GangHull { get; private init; }
 
+    /// <summary>The record a client defence builds the client's hull from (<see cref="MissionSpec.Client"/>),
+    /// null on every other job or an unread record.</summary>
+    public ZeppelinDef? ClientHull { get; private init; }
+
     /// <summary>Whether the gang's zeppelin can take the captain back: a near sortie whose world
     /// armed the Pandora's hookup rows. The session sets it as the approach trigger binds. Only then
     /// does a win wait for the hookup, and a sortie ended any other way pay the ferry fee.</summary>
@@ -207,6 +211,9 @@ public sealed class CareerDirector
 
     /// <summary>Whether this sortie is a base defence: the gang's broadside on the raiders, lost with its hull.</summary>
     public bool Defence => Contract.Job == JobType.Defence;
+
+    /// <summary>Whether this sortie defends a client's hull: raiders on torpedoes, lost with that hull.</summary>
+    public bool ClientDefence => Contract.Job == JobType.ClientDefence;
 
     /// <summary>Whether this sortie is a duel: guns only on both planes and no relaunch.</summary>
     public bool Duel => Contract.Job == JobType.Duel;
@@ -281,8 +288,8 @@ public sealed class CareerDirector
         PrefabModels.TryGetValue(chapter, out var models) && models.TryGetValue(prefab, out string? model) ? model : null;
 
     /// <summary>Whether a board on <paramref name="chapter"/> offers <paramref name="job"/>: a strike needs a
-    /// model for every target prefab, and a base defence is never offered. A patrol, a bounty and a
-    /// duel fly on every world. Engine-free.</summary>
+    /// model for every target prefab, and a base defence is never offered. A patrol, a bounty, a duel
+    /// and a client defence (every world's <c>IA1</c> authors its fallback hull) fly on every world. Engine-free.</summary>
     public static bool CanFly(string chapter, JobType job) => job switch
     {
         JobType.Strike => MissionGenerator.TargetPrefabs.All(p => ModelFor(chapter, p) != null),
@@ -469,6 +476,7 @@ public sealed class CareerDirector
         MissionSpec? mission;
         SiteCatalogue catalogue;
         ZeppelinDef? hull = null;
+        ZeppelinDef? client = null;
         try
         {
             var harvested = HarvestSites(world, root, chapter, missionZrdr);
@@ -479,6 +487,12 @@ public sealed class CareerDirector
             {
                 hull = Zeppelins.Load(missionZrdr(world, moored.Mission)).FirstOrDefault(d => d.Node.Equals(moored.Node, StringComparison.OrdinalIgnoreCase));
                 Log.Info("core", $"career: near the {world} mooring, the gang's {moored.Node} from {moored.Mission} at ({moored.Position.X:0},{moored.Position.Y:0},{moored.Position.Z:0}){(hull == null ? ", but its record cannot be read: no zeppelin" : "")}");
+            }
+
+            if (mission?.Client is { } guarded)
+            {
+                client = Zeppelins.Load(missionZrdr(world, guarded.Mission)).FirstOrDefault(d => d.Node.Equals(guarded.Node, StringComparison.OrdinalIgnoreCase));
+                Log.Info("core", $"career: the client's {guarded.Node} from {guarded.Mission} at ({guarded.Position.X:0},{guarded.Position.Y:0},{guarded.Position.Z:0}){(client == null ? ", but its record cannot be read: no hull to defend" : "")}");
             }
         }
         catch (Exception e)
@@ -500,7 +514,7 @@ public sealed class CareerDirector
             Log.Info("core", $"career briefing: {line}");
         }
 
-        return new CareerDirector(spec, contract, mission, catalogue) { GangHull = hull };
+        return new CareerDirector(spec, contract, mission, catalogue) { GangHull = hull, ClientHull = client };
     }
 
     /// <summary>The player left through the pause menu: the sortie ends paying for the objectives met
@@ -759,6 +773,11 @@ public sealed class CareerDirector
             }
         }
 
+        if (ClientDefence && ClientHull != null && world?.FindNodes(ClientHull.Node).FirstOrDefault() is { } client)
+        {
+            ArmClient(client);
+        }
+
         foreach (var plane in _gang)
         {
             Prepare(plane);
@@ -855,6 +874,13 @@ public sealed class CareerDirector
         if (Defence && GangHull != null && _hulls?.IsDead(GangHull.Node) == true)
         {
             Log.Info("core", $"career: the gang's {GangHull.Node} falls after {_elapsed:0.0} s, the base defence is lost");
+            Finish(captainDown: false, hullLost: true);
+            return;
+        }
+
+        if (ClientDefence && ClientHull != null && _hulls?.IsDead(ClientHull.Node) == true)
+        {
+            Log.Info("core", $"career: the client's {ClientHull.Node} falls after {_elapsed:0.0} s, the defence is lost");
             Finish(captainDown: false, hullLost: true);
             return;
         }
@@ -1019,7 +1045,7 @@ public sealed class CareerDirector
         var ai = inputs.Spawn(new AiSpawn(StockAirframes.Node(flight.Airframe), flight.Position,
             flight.Position + start.Forward, pilot, scheme, InstantActionRuntime.EnemyTeam,
             Inert: flight.Wave == EnemyWave.Reserve, ShippedSkins: scheme == null, AttackRating: rating,
-            Difficulty: DifficultyOf(flight.Skill), Fit: Defence ? RaiderFit() : Duel ? GunsOnlyFit() : null,
+            Difficulty: DifficultyOf(flight.Skill), Fit: Defence || ClientDefence ? RaiderFit() : Duel ? GunsOnlyFit() : null,
             RosterSkills: skills, PilotName: ace?.Name, Ace: ace != null, ObjectiveMarker: ace != null));
         if (ai == null)
         {
@@ -1035,7 +1061,7 @@ public sealed class CareerDirector
         if (pilot.Gunner != null)
         {
             // A raider ranks its own targets, so its torpedoes can find the hull's gas bags.
-            pilot.Gunner.PrimaryTargetName = Defence ? null : "player";
+            pilot.Gunner.PrimaryTargetName = Defence || ClientDefence ? null : "player";
         }
 
         InstantActionRuntime.ApplyActorVolumes(pilot.Machine);
@@ -1196,7 +1222,7 @@ public sealed class CareerDirector
             GasbagsLost = alive >= 0 ? GangHull!.Healthy.Count - alive : 0,
         };
         Ending = new SortieEnding(primary, met, captainDown, quit, _elapsed, result);
-        Log.Info("core", $"career: sortie over after {_elapsed:0.0} s, primary {(primary ? "met" : "NOT met")}, {result.SecondariesMet} secondaries met{(captainDown ? ", the captain is down" : "")}{(quit ? ", quit through the pause menu" : "")}{(hullLost ? ", the gang's zeppelin is lost" : "")}{(_hulls != null ? $", {result.GasbagsLost} gas bag(s) lost" : "")}");
+        Log.Info("core", $"career: sortie over after {_elapsed:0.0} s, primary {(primary ? "met" : "NOT met")}, {result.SecondariesMet} secondaries met{(captainDown ? ", the captain is down" : "")}{(quit ? ", quit through the pause menu" : "")}{(hullLost ? ", the defended zeppelin is lost" : "")}{(_hulls != null ? $", {result.GasbagsLost} gas bag(s) lost" : "")}");
         foreach (var report in result.Planes)
         {
             Log.Info("core", $"career: result plane {report.Plane}: armour lost {string.Join("/", report.ZoneDamage)}, parts hit {report.PartsHit}, {(report.Crashed ? (report.Bailed ? "crashed, bailed" : "crashed") : report.Withdrawn ? "withdrew" : "came home")}{(report.Injury is { } hurt ? $", rolled {hurt}" : "")}, {report.Kills} kill(s), rounds {Stock(report.RoundsFired, l => $".{(l.Calibre + 3) * 10} {l.Kind}")}, rockets {Stock(report.RocketsFired, id => id)}");
@@ -1359,12 +1385,7 @@ public sealed class CareerDirector
     // The gunner sets its scatter, the gun deck its re-fire and the gas cells the gas bags' hp.
     private void ArmDefence(Node3D hull)
     {
-        // The runtime OppositionStage adds beside the world under its own name.
-        for (Node? at = hull.GetParent(); at != null && _hulls == null; at = at.GetParent())
-        {
-            _hulls = at.GetNodeOrNull<ZeppelinRuntime>("zeppelins");
-        }
-
+        FindHulls(hull);
         if (_hulls == null || GangHull == null)
         {
             Log.Warn("core", $"career: no zeppelin runtime holds the gang's hull, the base defence flies without its broadside and cannot be lost to the hull");
@@ -1384,6 +1405,32 @@ public sealed class CareerDirector
         int bags = _hulls.ScaleGasbags(GangHull.Node, (float)defence.GasCellsHullFactor);
         bool engaged = _hulls.SetCannonsEngaged(GangHull.Node, true, "the base defence");
         Log.Info("core", $"career: base defence, the gang's broadside {(engaged ? "engaged" : "missing")} on team {InstantActionRuntime.EnemyTeam}, gunner skill {defence.GunnerSkill} scatter {_hulls.BroadsideInaccuracyDeg:0.#} deg, gun deck x{defence.GunDeckFactor:0.##} re-fire {broadside?.FireDelaySeconds ?? 0f:0.#} s, gas cells x{defence.GasCellsHullFactor:0.##} on {bags} gas bag(s)");
+    }
+
+    // B16: the client's own broadside, where its record has one, on the raiders at the record's scatter.
+    private void ArmClient(Node3D hull)
+    {
+        FindHulls(hull);
+        if (_hulls == null || ClientHull == null)
+        {
+            Log.Warn("core", $"career: no zeppelin runtime holds the client's hull, the defence cannot be lost to it");
+            return;
+        }
+
+        // C3's cargozep1 record is deactivated, out of the world until a mission script wakes it.
+        bool woken = _hulls.Wake(ClientHull.Node);
+        _hulls.BroadsideTargetTeam = InstantActionRuntime.EnemyTeam;
+        bool engaged = _hulls.SetCannonsEngaged(ClientHull.Node, true, "the client defence");
+        Log.Info("core", $"career: client defence, the client's {ClientHull.Node}{(woken ? " woken" : "")}, {(engaged ? $"its broadside engaged on team {InstantActionRuntime.EnemyTeam}" : "no broadside")}, lost below {ClientHull.NumHealthyRequired} of {ClientHull.Healthy.Count} gas bags");
+    }
+
+    // The runtime OppositionStage adds beside the world under its own name.
+    private void FindHulls(Node3D hull)
+    {
+        for (Node? at = hull.GetParent(); at != null && _hulls == null; at = at.GetParent())
+        {
+            _hulls = at.GetNodeOrNull<ZeppelinRuntime>("zeppelins");
+        }
     }
 
     // FlightRoster.RunSwap's re-pointing for the career's AI, all of it the director's: the wingmen's

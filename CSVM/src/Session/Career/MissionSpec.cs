@@ -73,7 +73,7 @@ public sealed record MissionSpec
     public required ulong Seed { get; init; }
 
     /// <summary>The area's centre: the route's centre on a patrol and a bounty, the target cluster's on
-    /// a strike. On a duel it is midway between the captain and the ace.</summary>
+    /// a strike. On a duel it is midway between the captain and the ace; on a client defence, the client's hull.</summary>
     public required Vector3 Centre { get; init; }
 
     public required Vector3 PlayerStart { get; init; }
@@ -104,6 +104,10 @@ public sealed record MissionSpec
     /// <summary>The gang's zeppelin at its world's mooring on a sortie near it and on every base
     /// defence, null on a far one (decision 13). It flies on the player's team and costs the opposition budget nothing.</summary>
     public ZeppelinSite? Zeppelin { get; init; }
+
+    /// <summary>A client defence's hull at its record's position, null on every other job. It flies
+    /// on the player's team and costs the opposition budget nothing.</summary>
+    public ZeppelinSite? Client { get; init; }
 
     /// <summary>The contract's rolled ace on a bounty or a duel, null on every other job. Its
     /// <see cref="RolledAce.Value"/> is in <see cref="Spent"/>.</summary>

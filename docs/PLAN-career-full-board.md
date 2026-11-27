@@ -73,7 +73,7 @@ the user settles the gap at that item.
 |---|---|---|
 | **Traced to an exact mechanism in code, with the data that proves it** | A1, A2, A3 (seams), A6, B12, B13 (the ladder rule), B15, B17, B18 | The seam and the data are cited with paths and lines. Economy numbers stay TUNE. |
 | **Direction sound, magnitude a judgement call** | A4, A5, B11, B14, C21, C22 | The seams are cited; the content (goods, prices, which transport a world offers, page layout) is a provisional call. |
-| **Blocked** | B16 | Phase 3's B15 base defence is not in code; B16 cannot start before it lands. |
+| **Blocked** | none | Phase 3's B15 landed, so B16 is built on it. |
 
 ### ⚠ Wrong or narrowed claims
 
@@ -325,7 +325,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 13. ☐ Prize capture and ladder boarding
 14. ☐ Escort
 15. ☑ Bounty and duel
-16. ☐ Base defence for a client
+16. ☑ Base defence for a client
 17. ☐ Weather, night and the hidden ambush in flight
 18. ☐ Bonus objectives in flight
 
@@ -379,7 +379,7 @@ the item owns alone):
 | B13 | `Session/Campaign/LadderSwitch.cs` read-only reuse; new `Session/Career/Boarding.cs` (engine-free surrender and boarding rule); `CareerDirector.cs`, `SortieResult.cs` | A4 on `SortieResult.cs` |
 | B14 | `MissionGenerator.cs`, `MissionSpec.cs`, `SiteCatalogue.cs`, `CareerDirector.cs` | B11 on `SiteCatalogue.cs` |
 | B15 | `MissionGenerator.cs`, `MissionSpec.cs` (`EnemyFlight` gains an ace), `CareerDirector.cs` (`SpawnEnemy`), `Session/Career/SortieOrder.cs` or the flight check (guns only) | A6 (reads) |
-| B16 | blocked on phase 3 B15's files | |
+| B16 | `ContractBoard.cs`, `SiteCatalogue.cs`, `MissionSpec.cs`, `MissionGenerator.cs`, `CareerDirector.cs`, `CareerBriefing.cs`, `CareerTunes.cs`, `Launch/OppositionStage.cs`, `Session/World/ZeppelinRuntime.cs`, `Launch/GameSession.cs` (one argument), `CareerSuites.cs` | |
 | B17 | `MissionSpec.cs` (weather mission), `MissionGenerator.cs` (ambush wave), `CareerDirector.cs` (ambush release), `Launch/SkyStage.cs:244` (weather source), `Session/World/WeatherRig.cs` (only if night is built) | A3 (reads) |
 | B18 | `MissionSpec.cs` (`ObjectiveKind` values, a bonus flag), `CareerDirector.cs` (`IsMet`, `Finish`), `SortieResult.cs`, `CareerState.cs` (`CompleteSortie` pay) | A2 and A4 on `CareerState.cs` |
 | C21 | `UI/Menu/Original/OriginalCareerScreen.cs`, `UI/Menu/CareerFeature.cs` | C22 |
@@ -1108,7 +1108,59 @@ paint, no wingmen and no rockets on either plane; a bounty's ace among its escor
 also drops the def's guns unless the fit names them. The flight check seats wingmen from the order
 (`SortieOrder`); a duel must offer no wingman seat there too, not only in the session.
 
-## B16 ☐ Base defence for a client
+## B16 ☑ Base defence for a client
+
+**Landed.** `JobType` appends `ClientDefence`; `CanFly` lets it fly on every world (every world's
+`IA1` authors the fallback hull). The board's job draw keeps B15's modulo over patrol, strike, bounty
+and duel on draw 3, and each job appended after them takes the slot on a draw of its own (index 7
+on) at 1 in its count so far, reservoir sampling: every job stays as likely, and a seed changes job
+only when a later job takes it. None of the suites' pinned seeds changed job (patrol 212 and 10,
+strike 70, bounty 3, duel 9), and the coverage walk's offer 3 on the seed-1 board is still its patrol
+(the board reads client defence, duel, duel, patrol, patrol). Over 1,000 board days on C3 (1,136
+offers): patrol 19.5 %, strike 20.1 %, bounty 19.8 %, duel 18.6 %, client defence 22.0 %.
+- `SiteCatalogue.Client` picks the client's hull from the harvest: the first record authored `ally`,
+  else the first cargo hull not authored `enemy`, else `IA1`'s `multiplayer1zep`
+  (`ClientFallbackNode`), never a Pandora. Per world: C3 `cargozep1` (M01, unauthored, no broadside,
+  lost below 5 of 5 gas bags), C4 `cargozep2` (M05, ally, no broadside), C5 `workersvoyagezep` (M02,
+  ally, no broadside), and `multiplayer1zep` on C1, C1B, C1C, C2 and C2B (three cannons a side).
+- `MissionGenerator` buys a base defence's raid (`Raid`, shared with `Defence`) on the client's record
+  position and sets `MissionSpec.Client`, outside the budget and `Spent`: two waves, the second on
+  `ReserveTrigger.HalfFirstWaveDown`, both primary. `CareerDirector.Generate` adds the gang's
+  mooring when `NearMooring` holds, as on any job (near threat 3 seeds of 40: C3 22, C1 36, C1B, C1C
+  and C2B 40, C2, C4 and C5 0), so near the mooring the captain launches from the trapeze, else in
+  the air.
+- `TryCreate` reads the client's record as `CareerDirector.ClientHull`; the session passes it to
+  `OppositionStage.BuildZeppelins` after `GangHull`, which builds both on the player's team, each on
+  a one-node held net at its seat (`ZeppelinRuntime`'s new per-record `seatOf`), the gang's at index
+  0. `Begin` wakes the client's hull (C3's `cargozep1` record is `deactivated`), sets
+  `BroadsideTargetTeam` to the raiders and engages the client's broadside where its record has one.
+  Raiders fly `DefenceRaiderOrdnance` and rank their own targets, as on a base defence. `Step` ends the
+  sortie lost when the client's hull `IsDead`; the captain down with no relaunch loses it as on any job.
+- `CareerTunes.FeeFactor(ClientDefence)` is `ClientDefenceFeeFactor`; `BonusJobs` lists the job for
+  no transport lost. `CompleteSortie` treats it as any contract: the fee on a win, nothing on a loss,
+  salvage and the ferry fee as usual, and no plunder or gas cells (those are `JobType.Defence`'s).
+- `CareerBriefing` heads it "Client defence" and names the client's hull. `GameSession.cs`'s one
+  `BuildZeppelins` call gains the `ClientHull` argument (a line outside B16's file list).
+- The gate's new `career-client-defence` (windowed for its photograph, about 9 s) flies seed 29 (near:
+  both hulls, the win) and seed 38 (far: the client's alone, the loss to its gas bags) on C3.
+  `CareerClientDefenceTests` covers the board, the odds, the pinned seeds, the client rule, the raid,
+  the near and far hulls, the pay, each world's client and the suite's seeds.
+
+Calls made while the user was away, **provisional, user to confirm** (numbers in `CareerTunes`):
+1. The client's hull is the world's friendly or cargo record, else `multiplayer1zep`, at its record's
+   position, holding still on a halting net like the Pandora. ⚠ C3's `cargozep1` record needs all 5
+   gas bags (`num_healthy_required` 5), so one torpedo on any bag loses the contract.
+2. The client's broadside fires on the raiders where its record has one (`multiplayer1zep` on C1,
+   C1B, C1C, C2, C2B); the cargo and ally hulls of C3, C4 and C5 carry none. The client's gunner is
+   the record's own scatter, not the gang's gunner.
+3. Fee: the band times `ClientDefenceFeeFactor` 1.3.
+4. Odds: the same weight as every other job.
+5. The captain's and wingmen's rounds are refused on the client's hull as on the gang's
+   (`FriendlyFireTeam` is runtime-wide); the raiders' rounds pass.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Defend a client's airfield or zeppelin against waves, as phase 3's ambush defends the
 gang's own.

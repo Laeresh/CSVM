@@ -35,6 +35,10 @@ internal static class CareerSuites
     private const ulong BountySeed = 3;
     private const ulong DuelSeed = 9;
 
+    // Threat 3 client defences on Hawaii, three raiders then one, near the mooring and far from it (B16).
+    private const ulong ClientSeed = 29;
+    private const ulong FarClientSeed = 38;
+
     // A threat 4 C3 patrol whose first wave starts beyond the mooring's radius; the patrol seed lies within it.
     private const ulong FarSeed = 10;
 
@@ -285,6 +289,19 @@ internal static class CareerSuites
         FlySortie(ctx, BountySeed, FlyBounty);
     }
 
+    [Suite("career-client-defence",
+        "a --career-seed= client defence on C3 (B16), near the mooring (seed 29) and far from it (seed 38): the client's cargozep1 stands "
+        + "on the player's team at its M01 record's position and holds there, beside the gang's Pandora near the mooring and alone far from "
+        + "it; the captain's rounds are refused on its pools and a raider's torpedo passes; every raider carries a gas bag round and ranks "
+        + "its own targets. Near, the second wave holds until half the first is down and every raider down wins it; far, the client's gas "
+        + "bags down lose it unpaid. The client's hull is photographed for the user")]
+    internal static void CareerClientDefence(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, ClientSeed, DefendTheClient);
+        FlySortie(ctx, FarClientSeed, LoseTheClient);
+    }
+
     [Suite("career-worlds",
         "the career on all eight worlds, one built world and one sortie each: CSVM/data/career_land_sites.json lists exactly each "
         + "world's ground candidates on land, harvested from its campaign and Instant Action missions, and no threat 3 strike drawn "
@@ -444,15 +461,16 @@ internal static class CareerSuites
             $"{chapter}'s strike buys no flak where the world ships no gun to copy ({career.Mission.Targets.Count(t => t.Prefab == MissionGenerator.FlakPrefab)} specced)");
     }
 
-    // A near sortie's zeppelin: the mooring's hull alone, shown at its seat, every pool and gun on it
-    // on the player's team.
+    // A near sortie's zeppelin: the mooring's hull alone, shown at its seat, every pool and gun on it on
+    // the player's team. A client defence builds the client's beside it.
     private static void Moored(TestContext ctx, GameSession session, CareerDirector career)
     {
         string chapter = session.Spec.Chapter;
         var hulls = session.ZeppelinHulls;
-        ctx.Check(career.Mission.Zeppelin is { Node: SiteCatalogue.PandoraNode } && career.GangHull != null && hulls is { LiveCount: 1 },
-            $"{chapter}'s near {career.Contract.Job} (seed {career.Contract.Seed}) builds the mooring's Pandora alone ({career.Mission.Zeppelin?.Node} from {career.Mission.Zeppelin?.Mission}, {hulls?.LiveCount ?? 0} hull(s))");
-        if (career.Mission.Zeppelin is not { } mooring || hulls is not { LiveCount: 1 } || hulls.HullPositionAt(0) is not { } at)
+        int built = career.ClientHull != null ? 2 : 1;
+        ctx.Check(career.Mission.Zeppelin is { Node: SiteCatalogue.PandoraNode } && career.GangHull != null && hulls?.LiveCount == built,
+            $"{chapter}'s near {career.Contract.Job} (seed {career.Contract.Seed}) builds the mooring's Pandora alone ({career.Mission.Zeppelin?.Node} from {career.Mission.Zeppelin?.Mission}, {hulls?.LiveCount ?? 0} hull(s), {built} wanted)");
+        if (career.Mission.Zeppelin is not { } mooring || hulls?.LiveCount != built || hulls.HullPositionAt(0) is not { } at)
         {
             return;
         }
@@ -483,12 +501,14 @@ internal static class CareerSuites
             $"{wingmen.Count} wingmen drop from the {SiteCatalogue.CargoBayNode} ({string.Join(", ", wingmen.Select(w => $"{(bay == null ? -1f : w.WorldPosition.DistanceTo(bay.GlobalPosition)):0.0} m off at {w.WorldVelocity.Y:0.0} m/s"))})");
     }
 
-    // A far sortie builds no zeppelin and shows no Pandora.
+    // A far sortie builds no zeppelin of the gang's (a client defence only the client's) and shows no Pandora.
     private static void NoZeppelin(TestContext ctx, GameSession session, CareerDirector career)
     {
         var hulls = session.WorldRuntime?.FindNodes(SiteCatalogue.PandoraNode) ?? Array.Empty<Node3D>();
-        ctx.Check(career.Mission.Zeppelin == null && career.GangHull == null && session.ZeppelinHulls == null,
-            $"the far {career.Contract.Job} (seed {career.Contract.Seed}) has no zeppelin (runtime {(session.ZeppelinHulls == null ? "not built" : "built")})");
+        bool clientsAlone = career.ClientHull == null ? session.ZeppelinHulls == null
+            : session.ZeppelinHulls is { LiveCount: 1 } held && held.NodeAt(0) == career.ClientHull.Node;
+        ctx.Check(career.Mission.Zeppelin == null && career.GangHull == null && clientsAlone,
+            $"the far {career.Contract.Job} (seed {career.Contract.Seed}) has no zeppelin of the gang's (runtime {(session.ZeppelinHulls == null ? "not built" : $"holding {session.ZeppelinHulls.NodeAt(0)}")})");
         ctx.Check(hulls.Count > 0 && hulls.All(h => !h.IsVisibleInTree()), $"its {hulls.Count} {SiteCatalogue.PandoraNode} node(s) are hidden");
     }
 
@@ -717,10 +737,10 @@ internal static class CareerSuites
     // refused on every pool of the hull, an enemy's passes but for the gasbag rule. The live round's
     // path through that gate is zeppelin-damage's, since one suite frame leaves the moved hull's
     // colliders at its built pose.
-    private static void FriendlyFire(TestContext ctx, GameSession session, FlightController captain)
+    private static void FriendlyFire(TestContext ctx, GameSession session, FlightController captain, string node = SiteCatalogue.PandoraNode, int index = 0)
     {
         var runtime = session.WorldRuntime!;
-        var hull = runtime.FindNodes(SiteCatalogue.PandoraNode).First();
+        var hull = runtime.FindNodes(node).First();
         var weapons = WeaponDefs.Load(ctx.Zrdr, null).All;
         var torpedo = weapons.FirstOrDefault(w => w.DamagesZeppelin && w.HealthDamage is > 0f);
         var gun = weapons.FirstOrDefault(w => w.IsGun && !w.DamagesZeppelin && w.HealthDamage is > 0f);
@@ -733,10 +753,10 @@ internal static class CareerSuites
 
         int team = captain.Team;
         var parts = new List<HullPart>();
-        session.ZeppelinHulls?.CollectHullParts(0, parts);
+        session.ZeppelinHulls?.CollectHullParts(index, parts);
         var bags = parts.Where(p => p.Kind == HullPartKind.Gasbag).Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
         ctx.Check(pools.All(p => !gate(p.DamageNode, torpedo, team) && !gate(p.DamageNode, gun, team)),
-            $"the captain's team {team} rounds, {torpedo.Id} and {gun.Id}, are refused on all {pools.Count} of the gang hull's pools");
+            $"the captain's team {team} rounds, {torpedo.Id} and {gun.Id}, are refused on all {pools.Count} of {node}'s pools");
         ctx.Check(pools.All(p => gate(p.DamageNode, torpedo, InstantActionRuntime.EnemyTeam)) && bags.Count > 0
                 && pools.Except(bags).All(p => gate(p.DamageNode, gun, InstantActionRuntime.EnemyTeam)),
             $"an enemy's {torpedo.Id} passes on all {pools.Count}, its {gun.Id} on the {pools.Count - bags.Count} that are no gasbag");
@@ -1694,6 +1714,140 @@ internal static class CareerSuites
         career.Quit();
         ctx.Check(career.Ending is { PrimaryMet: true, Quit: true } ending && ending.Met.Contains(new MissionObjective(ObjectiveKind.DestroyAce, true)),
             $"the ace down, then a quit, pays the bounty's primary ({career.Ending})");
+    }
+
+    // B16's hull: the client's on the player's team at its record, the last hull built, held there.
+    // The gang's rounds are refused on it and every raider is on torpedoes. Answers its index, -1 when missing.
+    private static int CheckClient(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var mission = career.Mission;
+        int first = mission.Enemies.Count(e => e.Wave == EnemyWave.Initial);
+        ctx.Check(career.ClientDefence && mission.ReserveTrigger == ReserveTrigger.HalfFirstWaveDown && first > 0 && mission.Enemies.Count > first,
+            $"a {mission.Job} at threat {mission.Threat}: {first} raiders in the first wave, {mission.Enemies.Count - first} in the second, released by {mission.ReserveTrigger}");
+        if (mission.Client is not { } site || career.ClientHull is not { } def || session.ZeppelinHulls is not { } hulls || session.WorldRuntime is not { } world)
+        {
+            ctx.Check(false, $"the client's hull is built ({mission.Client?.Node}, record read {career.ClientHull != null}, runtime {session.ZeppelinHulls != null})");
+            return -1;
+        }
+
+        int index = hulls.LiveCount - 1;
+        var host = world.FindNodes(def.Node).FirstOrDefault();
+        float off = hulls.HullPositionAt(index)?.DistanceTo(site.Position) ?? float.MaxValue;
+        ctx.Check(hulls.NodeAt(index) == def.Node && off < 1f && host != null && host.IsVisibleInTree(),
+            $"the client's {def.Node} from {site.Mission} is shown {off:0.0} m from its record ({site.Position.X:0},{site.Position.Y:0},{site.Position.Z:0}), hull {index} of {hulls.LiveCount} ({hulls.NodeAt(index)})");
+        if (hulls.NodeAt(index) != def.Node)
+        {
+            return -1;
+        }
+
+        var parts = new List<HullPart>();
+        hulls.CollectHullParts(index, parts);
+        var pools = parts.Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
+        var guns = parts.Select(p => p.Source).OfType<TurretController>().ToList();
+        ctx.Check(pools.Count > 0 && pools.All(p => p.Team == AimAssist.PlayerTeam) && guns.All(g => g.Team == AimAssist.PlayerTeam),
+            $"the client's {pools.Count} damage pools and {guns.Count} guns are on the player's team {AimAssist.PlayerTeam}");
+        FriendlyFire(ctx, session, captain, def.Node, index);
+        ctx.Check(hulls.BroadsideTargetTeam == InstantActionRuntime.EnemyTeam && (hulls.BroadsideOf(def.Node) is not { } broadside || broadside.CannonsEngaged),
+            $"the client's broadside: {(hulls.BroadsideOf(def.Node) is { } b ? $"{b.Cannons.Count} cannons, engaged {b.CannonsEngaged}" : "none on its record")}, on team {hulls.BroadsideTargetTeam}");
+        var raiders = career.Enemies.Select(e => e.Aircraft).ToList();
+        ctx.Check(raiders.All(r => r.Loadout?.Hardpoints.Any(h => h.Weapon.DamagesZeppelin && h.Ammo > 0) == true && r.Pilot?.Gunner?.PrimaryTargetName == null),
+            $"every raider carries {CareerTunes.Default.DefenceRaiderOrdnance} and ranks its own targets ({string.Join(", ", raiders.Select(r => $"{r.Name}: {r.Loadout?.Hardpoints.Count(h => h.Weapon.DamagesZeppelin)} pylon(s)"))})");
+
+        FlyLive(session, 3f);
+        off = hulls.HullPositionAt(index)?.DistanceTo(site.Position) ?? float.MaxValue;
+        ctx.Check(off < 5f && career.Ending == null, $"three seconds in, the client's hull holds {off:0.0} m from its record ({career.Ending})");
+        return index;
+    }
+
+    // B16 near the mooring: both hulls, the waves as a base defence's, every raider down wins it.
+    private static void DefendTheClient(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        ctx.Check(career.Mission.Zeppelin != null && session.ZeppelinHulls?.NodeAt(0) == SiteCatalogue.PandoraNode,
+            $"seed {ClientSeed} is near the mooring: the gang's {session.ZeppelinHulls?.NodeAt(0)} flies beside the client's");
+        if (CheckClient(ctx, session, career, captain) is not (>= 0 and var index))
+        {
+            return;
+        }
+
+        var hull = session.ZeppelinHulls!.HullPositionAt(index)!.Value;
+        PhotographClient(ctx, session, career, hull);
+        void Down(FlightController raider)
+        {
+            raider.WarpTo(hull + (Vector3.Up * 120f), 0f, 40f);
+            raider.DebugForceCrash(captain.PlayerIndex);
+        }
+
+        var wave = career.Enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).Select(e => e.Aircraft).ToList();
+        int half = (wave.Count + 1) / 2;
+        int Downed() => wave.Count(a => !a.InPlay);
+        foreach (var raider in wave.Where(a => a.InPlay).Take(Math.Max(0, half - 1 - Downed())).ToList())
+        {
+            Down(raider);
+        }
+
+        career.Step(GameClock.FixedDt);
+        ctx.Check(Downed() >= half || !career.ReserveReleased, $"the second wave holds with {Downed()} of {wave.Count} down");
+        foreach (var raider in wave.Where(a => a.InPlay).Take(Math.Max(0, half - Downed())).ToList())
+        {
+            Down(raider);
+        }
+
+        career.Step(GameClock.FixedDt);
+        ctx.Check(career.ReserveReleased, $"half the first wave down ({Downed()} of {wave.Count}) releases the second");
+        foreach (var raider in career.Enemies.Select(e => e.Aircraft).Where(a => a.InPlay && !a.Inert))
+        {
+            Down(raider);
+        }
+
+        career.Step(GameClock.FixedDt);
+        ctx.Check(career.Ending is { PrimaryMet: true, CaptainDown: false } ending && ending.Met.Count == 2,
+            $"every raider down wins the client defence ({career.Ending})");
+    }
+
+    // B16 far from the mooring: the client's hull alone, lost with its gas bags, unpaid.
+    private static void LoseTheClient(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        ctx.Check(career.Mission.Zeppelin == null && session.ZeppelinHulls?.LiveCount == 1,
+            $"seed {FarClientSeed} is far from the mooring: the client's hull flies alone ({session.ZeppelinHulls?.LiveCount} hull(s))");
+        if (CheckClient(ctx, session, career, captain) is not (>= 0 and var index) || session.WorldRuntime is not { } world)
+        {
+            return;
+        }
+
+        var parts = new List<HullPart>();
+        session.ZeppelinHulls!.CollectHullParts(index, parts);
+        var raider = career.Enemies.First(e => e.Flight.Wave == EnemyWave.Initial).Aircraft;
+        foreach (var bag in parts.Where(p => p.Kind == HullPartKind.Gasbag).Select(p => p.Source).OfType<DestructibleRegistry.Instance>())
+        {
+            world.DamageAt(bag.Anchor, bag.MaxHealth * 10f, raider.PlayerIndex);
+        }
+
+        for (int i = 0; i < 30 && career.Ending == null; i++)
+        {
+            StepLive(session);
+        }
+
+        ctx.Check(session.ZeppelinHulls.IsDead(career.ClientHull!.Node) && career.Ending is { PrimaryMet: false, CaptainDown: false, Quit: false },
+            $"the client's gas bags down lose the defence unpaid ({session.ZeppelinHulls.SurvivorsOf(career.ClientHull.Node)} bag(s) standing, {career.Ending})");
+    }
+
+    private static void PhotographClient(TestContext ctx, GameSession session, CareerDirector career, Vector3 hull)
+    {
+        var raider = career.Enemies.First(e => e.Flight.Wave == EnemyWave.Initial).Aircraft;
+        raider.WarpTo(hull + new Vector3(220f, 40f, 0f), 0f, 40f);
+        var eye = Transform3D.Identity.Translated(hull + new Vector3(520f, 140f, 380f)).LookingAt(hull + new Vector3(110f, 20f, 0f), Vector3.Up);
+        string dir = System.IO.Path.Combine(ctx.ScratchDir, "career-client-defence");
+        System.IO.Directory.CreateDirectory(dir);
+        if (Photograph(ctx, session, eye, 55f) is { } shot)
+        {
+            string png = System.IO.Path.Combine(dir, "client.png");
+            shot.SavePng(png);
+            ctx.Note($"the client's {career.ClientHull?.Node} and a raider: {png}");
+        }
+        else
+        {
+            ctx.Note($"the client shot: no image, the process draws nothing");
+        }
     }
 
     private static SessionSpec SeatHothead(SessionSpec spec)

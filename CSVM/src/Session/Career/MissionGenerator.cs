@@ -51,6 +51,7 @@ public static class MissionGenerator
             JobType.Defence => Defence(contract, catalogue, wingmen, tunes, draw),
             JobType.Bounty => Bounty(contract, catalogue, wingmen, tunes, draw, RolledAce.Roll(contract, aces ?? AceNames.None, tunes)),
             JobType.Duel => Duel(contract, catalogue, tunes, draw, RolledAce.Roll(contract, aces ?? AceNames.None, tunes)),
+            JobType.ClientDefence => ClientDefence(contract, catalogue, wingmen, tunes, draw),
             _ => Strike(contract, catalogue, wingmen, tunes, draw),
         };
     }
@@ -122,16 +123,22 @@ public static class MissionGenerator
         { Ace = ace };
     }
 
-    // Decision 22: two raider waves bought as any contract's opposition, both on the mooring. The
-    // first comes in on the flight's side, the second from the far side once half the first is down.
-    private static MissionSpec? Defence(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
-    {
-        if (catalogue.Mooring is not { } mooring)
-        {
-            return null;
-        }
+    // Decision 22: two raider waves on the mooring.
+    private static MissionSpec? Defence(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw) =>
+        catalogue.Mooring is { } mooring
+            ? Raid(contract, mooring.Position with { Y = Math.Max(mooring.Position.Y, tunes.MooringMinAltitude) }, wingmen, tunes, draw)
+            : null;
 
-        var centre = mooring.Position with { Y = Math.Max(mooring.Position.Y, tunes.MooringMinAltitude) };
+    // B16: the base defence's raid on the client's hull, which holds at its record's position.
+    private static MissionSpec? ClientDefence(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw) =>
+        catalogue.Client is { } client
+            ? Raid(contract, client.Position, wingmen, tunes, draw) with { Client = client }
+            : null;
+
+    // Two raider waves bought as any contract's opposition, both on the centre. The first comes in
+    // on the flight's side, the second from the far side once half the first is down.
+    private static MissionSpec Raid(Contract contract, Vector3 centre, int wingmen, CareerTunes tunes, Draws draw)
+    {
         var (start, heading, bearing) = Approach(centre, tunes, draw);
         int budget = contract.Threat * tunes.BudgetPerSkull;
         var placed = new List<EnemyFlight>();

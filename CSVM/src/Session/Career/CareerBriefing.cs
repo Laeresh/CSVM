@@ -34,6 +34,7 @@ public static class CareerBriefing
             {
                 JobType.Defence => Inv($"Base defence, threat {spec.Threat} of 5: raiders are closing in on the zeppelin."),
                 JobType.Duel => Inv($"Duel, threat {spec.Threat} of 5: one plane each, guns only."),
+                JobType.ClientDefence => Inv($"Client defence, threat {spec.Threat} of 5: raiders are closing in on the client's {spec.Client?.Node ?? "zeppelin"}. Lose it and the fee is lost."),
                 _ => Inv($"{spec.Job} contract, threat {spec.Threat} of 5."),
             },
             spec.Job == JobType.Duel
@@ -42,7 +43,7 @@ public static class CareerBriefing
             spec.Job switch
             {
                 JobType.Patrol => Inv($"{first} enemy aircraft on the patrol route."),
-                JobType.Defence => Inv($"{first} raiders in the first wave."),
+                JobType.Defence or JobType.ClientDefence => Inv($"{first} raiders in the first wave."),
                 JobType.Bounty => first > 1 ? Inv($"{ace}, with {first - 1} escort on the patrol route.") : Inv($"{ace}, alone on the patrol route."),
                 JobType.Duel => "Your wingmen stay aboard and your rockets on their racks.",
                 _ => Inv($"{first} enemy aircraft defending the targets."),
@@ -75,7 +76,12 @@ public static class CareerBriefing
     }
 
     /// <summary>A <paramref name="job"/>'s name as a board heads it.</summary>
-    public static string Title(JobType job) => job == JobType.Defence ? "Base defence" : job.ToString();
+    public static string Title(JobType job) => job switch
+    {
+        JobType.Defence => "Base defence",
+        JobType.ClientDefence => "Client defence",
+        _ => job.ToString(),
+    };
 
     /// <summary>The primary a <paramref name="job"/> contract asks, the one the debrief names.</summary>
     public static MissionObjective Primary(JobType job) => new(job switch

@@ -211,11 +211,11 @@ public sealed class CareerTunes
     public int BonusTimeSeconds { get; init; } = 300;
 
     /// <summary>The jobs each bonus suits; a kind not listed suits every job. No transport lost is the
-    /// escort's, capture instead of destroy is prize capture's and cargo raid's. Both suit none until
-    /// those jobs append theirs. Provisional, the user to confirm.</summary>
+    /// escort's and the client defence's (its hull holding); capture instead of destroy is prize capture's
+    /// and cargo raid's. Each job appends itself as it lands. Provisional, the user to confirm.</summary>
     public IReadOnlyDictionary<BonusKind, IReadOnlyList<JobType>> BonusJobs { get; init; } = new Dictionary<BonusKind, IReadOnlyList<JobType>>
     {
-        [BonusKind.NoTransportLost] = Array.Empty<JobType>(),
+        [BonusKind.NoTransportLost] = new[] { JobType.ClientDefence },
         [BonusKind.CaptureInsteadOfDestroy] = Array.Empty<JobType>(),
     };
 
@@ -597,6 +597,10 @@ public sealed class CareerTunes
     /// <summary>A duel's fee over the board's band at its threat: honour pays. Provisional, the user to confirm.</summary>
     public double DuelFeeFactor { get; init; } = 1.2;
 
+    /// <summary>A client defence's fee over the board's band at its threat: defending a hull is hard
+    /// (phase 4 B16). Provisional, the user to confirm.</summary>
+    public double ClientDefenceFeeFactor { get; init; } = 1.3;
+
     /// <summary>Metres between the captain and the ace at a duel's start, head-on at one altitude.
     /// Provisional, the user to confirm.</summary>
     public float DuelDistance { get; init; } = 2000f;
@@ -607,11 +611,12 @@ public sealed class CareerTunes
     /// <summary>The fee band for <paramref name="threat"/>, clamped to one to five skulls.</summary>
     public (int Min, int Max) FeeBand(int threat) => FeeBands[Math.Clamp(threat, 1, FeeBands.Count) - 1];
 
-    /// <summary>What a <paramref name="job"/> contract's fee is over the board's band: 1 but for a bounty and a duel.</summary>
+    /// <summary>What a <paramref name="job"/> contract's fee is over the board's band: 1 but for a bounty, a duel and a client defence.</summary>
     public double FeeFactor(JobType job) => job switch
     {
         JobType.Bounty => BountyFeeFactor,
         JobType.Duel => DuelFeeFactor,
+        JobType.ClientDefence => ClientDefenceFeeFactor,
         _ => 1.0,
     };
 

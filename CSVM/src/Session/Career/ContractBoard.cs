@@ -19,6 +19,10 @@ public enum JobType
 
     /// <summary>The captain alone against the contract's ace, guns only (phase 4).</summary>
     Duel,
+
+    /// <summary>Defend a client's zeppelin, <see cref="SiteCatalogue.Client"/>, against two raider waves
+    /// (phase 4 B16). The contract is lost with its hull.</summary>
+    ClientDefence,
 }
 
 /// <summary>Who offers a contract. A kind only: named employers arrive with standing.</summary>
@@ -131,6 +135,24 @@ public sealed class ContractBoard
         _offers.AddRange(offers);
     }
 
+    // Each flyable job as likely. B15's four are a modulo over draw 3, so B15's seeds keep their jobs.
+    // Each later job then takes the slot on a draw of its own, 1 in its place in the list (reservoir
+    // sampling). A seed changes job only when a later job takes it.
+    private static JobType JobOf(JobType[] jobs, CareerDice dice)
+    {
+        int first = jobs.Count(j => j <= JobType.Duel);
+        var job = jobs[dice.Range(3, 0, first - 1)];
+        for (int i = first; i < jobs.Length; i++)
+        {
+            if (dice.Range(7 + i - first, 0, i) == 0)
+            {
+                job = jobs[i];
+            }
+        }
+
+        return job;
+    }
+
     // Keyed by the offer's id, so a second refill on one day never rolls a duplicate. Threat is
     // weighted toward the floor: the lower of two draws over [floor, 5].
     private Contract Roll(ulong careerSeed, int day, CareerTunes tunes)
@@ -139,10 +161,8 @@ public sealed class ContractBoard
         int floor = tunes.ThreatFloorOf(_port.Region);
         int threat = Math.Min(dice.Range(0, floor, 5), dice.Range(1, floor, 5));
         var (min, max) = tunes.FeeBand(threat);
-        // Only the jobs the port's world can fly, each as likely. The draw is a modulo, so an old
-        // patrol seed now draws a patrol or a bounty. An old strike seed draws a strike or a duel.
         var jobs = Enum.GetValues<JobType>().Where(j => CareerDirector.CanFly(_port.World, j)).ToArray();
-        var job = jobs[dice.Range(3, 0, jobs.Length - 1)];
+        var job = JobOf(jobs, dice);
         int fee = (int)Math.Round(dice.Range(2, min / 100, max / 100) * tunes.FeeFactor(job), MidpointRounding.AwayFromZero) * 100;
         var employer = (EmployerKind)dice.Range(4, 0, Enum.GetValues<EmployerKind>().Length - 1);
         int expires = day + dice.Range(5, tunes.MinExpiryDays, tunes.MaxExpiryDays);
