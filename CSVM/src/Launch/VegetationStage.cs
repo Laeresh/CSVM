@@ -22,9 +22,10 @@ internal sealed class VegetationStage
 
     /// <summary>The stage over one world's <paramref name="clutter"/>, drawn under
     /// <paramref name="plane"/> from <paramref name="textures"/>. The session built
-    /// <paramref name="edgeExtender"/> and keeps it; the stage only follows it, as it does the city's <paramref name="dressing"/>.</summary>
+    /// <paramref name="edgeExtender"/> and keeps it; the stage only follows it, as it does the city's <paramref name="dressing"/>
+    /// and a generated world's <paramref name="stones"/>.</summary>
     public VegetationStage(SessionSpec spec, Node3D plane, TextureArchive? textures, ClutterBuilder? clutter,
-        MapEdgeExtender? edgeExtender, CityDressing? dressing = null)
+        MapEdgeExtender? edgeExtender, CityDressing? dressing = null, GeneratedStones? stones = null)
     {
         _spec = spec;
         _plane = plane;
@@ -32,12 +33,17 @@ internal sealed class VegetationStage
         Clutter = clutter;
         _edgeExtender = edgeExtender;
         Dressing = dressing;
+        Stones = stones;
         Dressing?.Follow();
+        FollowStones();
         FollowCanopyClumps();
     }
 
     /// <summary>The city's block dressing, null where none stands.</summary>
     public CityDressing? Dressing { get; }
+
+    /// <summary>A generated world's stones, null on a chapter's own world.</summary>
+    public GeneratedStones? Stones { get; }
 
     /// <summary>The world's clutter, null where it has none.</summary>
     public ClutterBuilder? Clutter { get; }
@@ -65,6 +71,7 @@ internal sealed class VegetationStage
         CityGround.Follow();
         Dressing?.Follow();
         _edgeExtender?.FollowClutterFade();
+        FollowStones();
         FollowCanopyClumps();
     }
 
@@ -167,5 +174,14 @@ internal sealed class VegetationStage
             if (GroundCover != null)
                 _plane.AddChild(GroundCover);
         }
+    }
+
+    // The stones show while Rich is on, and the map edge's cells copy them only then.
+    private void FollowStones()
+    {
+        if (Stones == null)
+            return;
+        Stones.Follow();
+        _edgeExtender?.SetStones(Stones.Root.Visible ? Stones : null);
     }
 }

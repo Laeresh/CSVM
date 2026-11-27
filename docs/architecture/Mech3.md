@@ -305,7 +305,7 @@ A rolling window of repeated border tiles and clutter continuing the world past 
 window per session shared by every player camera and diffed only on a cell crossing. `SetReach` sizes it to the longest Enhanced fog far a pane writes (`RingsFor`), and a cell past the base five rings is ground alone, with no collider, until a camera comes within them. Clutter copies
 grow from `ClutterBuilder.ExportedKinds`, each keeping its source stamp's fade thresholds and
 drawing only while `ClutterActivation` shows that stamp; under Enhanced each copied kind's node
-stops at its farthest fade (`ClutterInstances.RangeEnd`, `FollowClutterFade`). Under `VegetationQualitySetting.RichOn` a listed kind's copies take its Rich variant, a stamp the brush mask dropped included (a zero basis, never sampled again), a live move rebuilds only those copies in each live cell, and `FollowVegetation` bins the stamps again and rebuilds the window after a re-bake. An added kind (`KindExport.Added`) is copied only under Rich. A Rich copy of a kind with a near model (`KindExport.Near`) gains a model copy over the same stamps, one node per cell and kind, ranged at the word's far edge and hidden at `off` and following the activation as the card copy does. While `CityModels.On`, a copy of a building with a hull (`KindExport.City`) draws its far box whole at every distance, under a copy of the box material with no band, and a copy of a further mesh of it draws nothing; `FollowClutterFade` swaps the mesh back on a live move, and the colliders never change.
+stops at its farthest fade (`ClutterInstances.RangeEnd`, `FollowClutterFade`). Under `VegetationQualitySetting.RichOn` a listed kind's copies take its Rich variant, a stamp the brush mask dropped included (a zero basis, never sampled again), a live move rebuilds only those copies in each live cell, and `FollowVegetation` bins the stamps again and rebuilds the window after a re-bake. An added kind (`KindExport.Added`) is copied only under Rich, as are a generated world's stones (`SetStones`, `GeneratedStones.Copy`). A Rich copy of a kind with a near model (`KindExport.Near`) gains a model copy over the same stamps, one node per cell and kind, ranged at the word's far edge and hidden at `off` and following the activation as the card copy does. While `CityModels.On`, a copy of a building with a hull (`KindExport.City`) draws its far box whole at every distance, under a copy of the box material with no band, and a copy of a further mesh of it draws nothing; `FollowClutterFade` swaps the mesh back on a live move, and the colliders never change.
 `ClassifyGroundMesh`, `IsCompletionStrip` and `FoldAxis` are pure statics pinned by `MapEdgeTileTests`/`MapEdgeFoldTests`;
 `--dump-tilegrid` writes the per-cell acceptance census `WriteCensus` builds. The original's own continuation behaviour and the per-chapter fold
 measurements: [../formats/world-structure.md](../formats/world-structure.md). Read `Clutter.cs` next.
@@ -1046,7 +1046,7 @@ in through it: the three reader scopes, the two compiled anim archives, the shar
 emitter factory a suite substitutes and the archive factory that builds the real one, the clutter debug switches, the
 sound-group prewarm names, the callback and trigger hosts, and `CutsceneNames` (the session's
 camera, bars and intro names), whose presence gates `camera1`, the letterbox bars, the composition
-frames and the `AircraftStage`. `LandingTriggers` resolves the chapter's approach rows and `AdmitAnims` hands `AnimProgram.Load` its admitted closure, a cache entry of its own. Before the world build it sets the scene builder's `CityGround` from the chapter's floor folder, and after the clutter it makes the floor's `CityDressing`, which the vegetation stage follows. It stands up the staged props a definition reparents onto placed content and the library roots one seats in the flown cockpit (`apassengers`, which `ResolveLibraryRoot` then hands every caller), and `ResolveLibraryRoot` is the lazy pool behind a call naming a library root, keyed on anchor and event. Read `WorldBuilder.cs`.
+frames and the `AircraftStage`. `LandingTriggers` resolves the chapter's approach rows and `AdmitAnims` hands `AnimProgram.Load` its admitted closure, a cache entry of its own. Before the world build it sets the scene builder's `CityGround` from the chapter's floor folder, and after the clutter it makes the floor's `CityDressing` and a generated world's `GeneratedStones`, which the vegetation stage follows; a generated world's clutter takes `GeneratedWorld.Vegetation` and `DensityMask`. It stands up the staged props a definition reparents onto placed content and the library roots one seats in the flown cockpit (`apassengers`, which `ResolveLibraryRoot` then hands every caller), and `ResolveLibraryRoot` is the lazy pool behind a call naming a library root, keyed on anchor and event. Read `WorldBuilder.cs`.
 
 ## src/Mech3/PufferState.cs
 One decoded `PUFFER_STATE` block: emission mode and cadence, velocity, size, lifetime, the texture
@@ -1115,14 +1115,22 @@ options takes a weighted pick from a seeded `Random`, and propagation strips its
 repeats as `[A-B][B-A]`), so the continuation joins too. A dead end starts again with the next seed.
 
 ## src/Mech3/GeneratedWorld.cs
-The `--stage=generated:desert,<seed>` prototype. `Apply` rewrites a private decode of C2's gamez (`ChapterData.FreshGamez`)
-before `WorldSession.Build`: partition entries with geometry leave `world1`'s grid, mesh-less markers stay, and 16 x 16 chunks
-of 1024 m meshed at 64 m from the desert tiles `TileSolver` lays take the grid. Chunks carry C2's `terpat04`, `terpat01` and
-`cliff01`, mapped top-down (sand and scrub mirrored per 256 m column and row of repeats), which `AddTextures` answers with the
-desert's own (`data/generated_ground`, each ground with a `_normal` map the Enhanced lit arm reads), edged by 4:1 overlays.
-World noise (`FoldBorder` keeps the edge repeats joined) swells the ground about 25 m, darkens and warms the vertex colours,
-and paints `_bare` sand and scrub (same pictures, no clutter keys on them). `Solve` lays the same seed's `Grid` with no mesh,
-whose `HeightAt` and `RockAt` the career's `GeneratedSites` reads.
+The `--stage=generated:desert,<seed>` prototype. `Apply` rewrites a private decode of C2's gamez (`ChapterData.FreshGamez`) before `WorldSession.Build`: partition entries with geometry
+leave `world1`'s grid, mesh-less markers stay, and 16 x 16 chunks of 1024 m meshed at 64 m from the desert tiles `TileSolver` lays take the grid. It leaves its `Grid` on the gamez
+(`GameZ.Generated`) with the stone shapes (`GeneratedStones.AddMeshes`). Chunks carry C2's `terpat04`, `terpat01` and `cliff01`, mapped top-down (sand and scrub mirrored per 256 m
+column and row of repeats), which `AddTextures` answers with the desert's own (`data/generated_ground`, each ground with a `_normal` map the Enhanced lit arm reads), edged by 4:1 overlays.
+World noise (`FoldBorder` keeps the edge repeats joined) swells the ground about 25 m, darkens and warms the vertex colours, and paints `_bare` sand and scrub (same pictures, no clutter
+keys on them). Its density channel is also `DensityFactor` (0 bare, 1 neutral, 2 densest): `WorldSession` takes it as the Rich brush mask (`DensityMask`) and takes C2's entry through
+`Vegetation`, C2's sand bushes on sand at `SandStamps` and on scrub at `ScrubStamps` a hectare; the vegetation lab is off there, since it would save both over C2's. `Solve` lays the
+same seed's `Grid` with no mesh; its `HeightAt` reads the chunk's own triangles, and the career's `GeneratedSites` reads it and `RockAt`.
+
+## src/Mech3/GeneratedStones.cs
+A generated world's stones under Rich, our own: four faceted icosahedra pushed in and out per corner, built in code as gamez meshes on the desert's rock material, so `SceneBuilder.SharedMesh`
+(the clutter-fade variant) gives them the rock texture, its normal map, the world's light and fog. `Place` (pure) walks the grid's 64 m quads: none on a quad steeper than `MaxSlope`, `ScreePerHa` on
+a quad beside rock (its eight neighbours), `RockPerHa` on gentle rock, and `ScrubPerHa`/`SandPerHa` times `DensityFactor` on open ground, so none on a bare quad (`PerHectare`). Each stone's spot,
+size, yaw and shape are integer hashes of the seed, the quad and the draw; scree runs to boulders, and a stone sinks by its slope. `WorldSession` makes it, `Launch/VegetationStage.cs` follows it:
+`Follow` places and draws on the first Rich-on follow (one MultiMesh per partition cell and shape, ranged at the clutter fade scale like a stamp's cell), hides it otherwise, and hands it to
+`MapEdgeExtender.SetStones`, whose cells take `Copy` of their source cell. Never solid; a crater leaves the stones. `GeneratedStonesTests` pins the rules.
 
 ## src/Mech3/AirframeRegistry.cs
 The one list of player airframes: the eleven stock ones in airframe-id order (`Stock`, with the

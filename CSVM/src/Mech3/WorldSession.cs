@@ -46,6 +46,9 @@ public sealed class WorldSession
     /// <summary>The city's block dressing over its floor (<see cref="CityDressing"/>), null where none stands.</summary>
     public CityDressing? Dressing { get; private set; }
 
+    /// <summary>A generated world's stones (<see cref="GeneratedStones"/>), null on a chapter's own world.</summary>
+    public GeneratedStones? Stones { get; private set; }
+
     /// <summary>The world's cloudlayer overcast, if any, moved to follow the player by the
     /// caller.</summary>
     public Node3D? CloudDeck { get; private set; }
@@ -204,7 +207,11 @@ public sealed class WorldSession
             var vegetation = VegetationSidecar.Load();
             bool listsVegetation = VegetationSidecar.Chapters.Contains(o.Chapter, StringComparer.OrdinalIgnoreCase);
             var entry = listsVegetation ? vegetation.For(o.Chapter) : null;
-            var mask = entry != null && gamez.FindByName("world1") is { HasArea: true } area
+            // A generated world thickens its own scrub, and its density noise is the mask.
+            if (entry != null && gamez.Generated != null)
+                entry = GeneratedWorld.Vegetation(entry);
+            var mask = entry != null && gamez.Generated is { } generated ? GeneratedWorld.DensityMask(generated)
+                : entry != null && gamez.FindByName("world1") is { HasArea: true } area
                 ? VegetationMask.Load(entry.Mask, area.AreaLeft, area.AreaTop, area.AreaRight, area.AreaBottom) : null;
             // Every chapter is a model chapter: C5 lists no vegetation, and its buildings read their hulls (CityModels).
             // The bake runs before the mission's switches do, so the hangars it stands are read off its script.
@@ -239,6 +246,10 @@ public sealed class WorldSession
         s.Dressing = CityDressing.Create(gamez, builder.Scene.Ground, o.Chapter, name => textures.FindImage(name));
         if (s.Dressing != null)
             root.AddChild(s.Dressing.Root);
+        // A generated world's stones, built on the first follow with Rich on.
+        s.Stones = GeneratedStones.Create(gamez, builder.Scene);
+        if (s.Stones != null)
+            root.AddChild(s.Stones.Root);
         // The transparency census a draw-order question is read against. It says which classes this
         // chapter carries, and which of them an isolation run left out.
         string hidden = o.HiddenAlpha == SceneBuilder.TransparencyClass.None

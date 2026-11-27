@@ -80,6 +80,9 @@ public sealed class GameZ
     public List<GameZMesh> Meshes { get; } = new();
     public List<GameZMaterial> Materials { get; } = new();
 
+    /// <summary>The ground <see cref="GeneratedWorld.Apply"/> laid in place of the chapter's, null on a chapter's own world.</summary>
+    public GeneratedWorld.Grid? Generated { get; set; }
+
     /// <summary>The material texture table, filled by <see cref="GameZZbd"/>.</summary>
     internal List<string> TextureNames => _textureNames;
 
