@@ -37,6 +37,9 @@ public enum LedgerCategory
     Ransom,
     /// <summary>The cash raiders take when a base defence is lost.</summary>
     Plunder,
+
+    /// <summary>The crew's shares of a contract's pay or a salvage sale under the Articles.</summary>
+    Shares,
 }
 
 /// <summary>One line of the ledger: the day, its kind, and how it moved cash and debt. A

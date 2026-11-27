@@ -183,7 +183,8 @@ public class CareerCrewTests
             if (c.IsPilot)
             {
                 Assert.All(Enum.GetValues<PilotSkill>(), s => Assert.InRange(c[s], 1, 7));
-                Assert.Equal(tunes.WageFor(c.Role, Enum.GetValues<PilotSkill>().Average(s => c[s])), c.Wage);
+                int asking = tunes.WageFor(c.Role, Enum.GetValues<PilotSkill>().Average(s => c[s]));
+                Assert.Equal(c.Traits.HasFlag(PilotTraits.Greedy) ? (int)Math.Round(asking * tunes.GreedyWageFactor, MidpointRounding.AwayFromZero) : asking, c.Wage);
                 Assert.InRange(Enum.GetValues<PilotTraits>().Count(t => t != PilotTraits.None && c.Traits.HasFlag(t)), 0, 2);
             }
             else

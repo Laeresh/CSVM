@@ -83,8 +83,35 @@ public sealed class CareerState
     /// <summary>The id the next enlisted member takes; ids are never reused.</summary>
     public int NextCrewId { get; private set; }
 
-    /// <summary>The sum of the crew's weekly wages, which each payday charges.</summary>
-    public int WageBill => _crew.Sum(c => c.Wage);
+    /// <summary>The weekly wages the Articles in force pay the crew (<see cref="Articles.WageOf"/>), which each payday charges.</summary>
+    public int WageBill => _crew.Sum(c => Articles.WageOf(c, ArticlesMode, Tunes));
+
+    /// <summary>The Articles in force, which this week's wages and shares are paid by; a new career's
+    /// and an older save's are wages. The setter is the store's seam.</summary>
+    public ArticlesMode ArticlesMode { get; internal set; }
+
+    /// <summary>The Articles <see cref="SetArticles"/> signed for the coming week, in force from the
+    /// next payday; null when none differ. The setter is the store's seam.</summary>
+    public ArticlesMode? ArticlesSigned { get; internal set; }
+
+    /// <summary>Days spent on a trip since the last payday; a payday after none raises morale for the
+    /// week in port. The setter is the store's seam.</summary>
+    public int DaysAway { get; internal set; }
+
+    /// <summary>The members angry enough to join a mutiny (<see cref="Articles.Angry"/>), in crew order.</summary>
+    public IReadOnlyList<CrewMember> AngryCrew => _crew.Where(c => Articles.Angry(c, Tunes)).ToList();
+
+    /// <summary>Whether enough of the crew are angry at once for a mutiny: at least
+    /// <see cref="CareerTunes.MutinyAngryShare"/> of the members past the captain, and at least
+    /// <see cref="CareerTunes.MutinyMinAngry"/>. The career raises nothing on it; the mutiny event reads it.</summary>
+    public bool MutinyBrewing
+    {
+        get
+        {
+            int angry = AngryCrew.Count;
+            return angry >= Tunes.MutinyMinAngry && angry >= (_crew.Count - 1) * Tunes.MutinyAngryShare;
+        }
+    }
 
     public Hold Hold { get; } = new();
 
@@ -396,6 +423,7 @@ public sealed class CareerState
         AdvanceDays(trip.Days, inPort: false);
         MoorAt(to.Id);
         PendingDefence = ambush ? to : null;
+        ArriveCrew(trip.Days);
         return trip with { Ambush = ambush };
     }
 
@@ -750,6 +778,18 @@ public sealed class CareerState
         }
 
         return true;
+    }
+
+    /// <summary>Signs <paramref name="mode"/> as the Articles. They take effect at the next payday, so
+    /// a week's pay is never switched under it; on day 0, before any pay, at once.</summary>
+    public void SetArticles(ArticlesMode mode)
+    {
+        if (Day == 0)
+        {
+            ArticlesMode = mode;
+        }
+
+        ArticlesSigned = mode == ArticlesMode ? null : mode;
     }
 
     /// <summary>Hires <paramref name="candidate"/>, one of <see cref="Recruits"/>' candidates, at
@@ -1242,6 +1282,7 @@ public sealed class CareerState
         if (sell)
         {
             Ledger.Earn(Day, LedgerCategory.Sale, SalvageSalePrice(item), FormattableString.Invariant($"salvage: {item.Count} x {item.Kind}"));
+            PayShares(SalvageSalePrice(item), "of a salvage sale");
         }
         else if (item.Kind == SalvageKind.Gun)
         {
@@ -1418,6 +1459,7 @@ public sealed class CareerState
         var captives = TakeCaptives(result, contract.Threat);
         ActiveContract = null;
         var (plunder, cells) = defence ? EndDefence(lost: !result.PrimaryMet, result.GasbagsLost) : (0, false);
+        WeighSortie(contract, result.PrimaryMet, fee + bonus + bonusPay);
 
         // After the damage: the days work only planes left in the queue, never this sortie's fliers.
         AdvanceDays(Tunes.SortieDays);
@@ -1726,6 +1768,7 @@ public sealed class CareerState
         if (outcome == InjuryOutcome.Killed)
         {
             Dismiss(member.Id);
+            ShakeCrew(-Tunes.MoraleDeath);
         }
 
         if (outcome is InjuryOutcome.Killed or InjuryOutcome.Unhurt)
@@ -1889,6 +1932,7 @@ public sealed class CareerState
             }
 
             WorkShop(WorkHoursPerDay(inPort));
+            DaysAway += inPort ? 0 : 1;
             if (Day % CareerTunes.DaysPerWeek == 0)
             {
                 Payday();
@@ -1922,9 +1966,11 @@ public sealed class CareerState
 
     private void Payday()
     {
+        bool wagesMet = Ledger.CanAfford(WageBill);
         Ledger.Charge(Day, LedgerCategory.Wages, WageBill);
         Ledger.Charge(Day, LedgerCategory.Upkeep, WeeklyUpkeep);
         Ledger.ServiceDebt(Day, Tunes);
+        WeighWeek(wagesMet);
         foreach (var port in _ports)
         {
             port.Shelf.Restock(port.Seed, Week, Tunes);
@@ -1939,6 +1985,72 @@ public sealed class CareerState
     {
         _brokers.Clear();
         _brokers.UnionWith(_ports.Where(p => RollsBroker(p.Seed, Week, Tunes)).Select(p => p.Port.Id));
+    }
+
+    // Moves every member's morale but the captain's by delta.
+    private void ShakeCrew(int delta)
+    {
+        foreach (var member in _crew.Where(c => c.Role != CrewRole.Captain))
+        {
+            member.Morale += delta;
+        }
+    }
+
+    // The payday's morale: the wage met or not, the week in port and the well-kept zeppelin. Then each
+    // member's traitor roll on the traitor stream by week and id, and the signed Articles take effect.
+    private void WeighWeek(bool wagesMet)
+    {
+        int kept = (Zeppelin.GasCellsWrecked ? 0 : Tunes.MoraleWellKept)
+            + (Tunes.MoralePerQuartersLevel * (Zeppelin.Level(ZeppelinModule.CrewQuarters) - 1));
+        int rest = DaysAway == 0 ? Tunes.MoraleWeekInPort : 0;
+        foreach (var member in _crew.Where(c => c.Role != CrewRole.Captain))
+        {
+            int pay = Articles.WageOf(member, ArticlesMode, Tunes) == 0 ? 0 : wagesMet ? Tunes.MoralePayMet : -Tunes.MoraleUnpaid;
+            member.Morale += pay + rest + kept;
+            member.Traitor |= CareerDice.For(Seed, "traitor", Week, member.Id).Unit(0) < Articles.TraitorChance(member, Tunes);
+        }
+
+        DaysAway = 0;
+        ArticlesMode = ArticlesSigned ?? ArticlesMode;
+        ArticlesSigned = null;
+    }
+
+    // A sortie's morale and the crew's shares of its pay. A met primary heartens everyone. A flown job
+    // against a Loyal hand's code costs them, and a share paid counts as pay met.
+    private void WeighSortie(Contract contract, bool won, int pay)
+    {
+        if (PayShares(pay, FormattableString.Invariant($"of contract {contract.Id}")) > 0)
+        {
+            foreach (var member in _crew.Where(c => Articles.ShareOf(c, ArticlesMode, Tunes) > 0))
+            {
+                member.Morale += Tunes.MoralePayMet;
+            }
+        }
+
+        ShakeCrew(won ? Tunes.MoraleWin : 0);
+        foreach (var member in _crew.Where(c => Articles.BreaksCode(c, contract.Job, Tunes)))
+        {
+            member.Morale -= Tunes.MoraleCodeBroken;
+        }
+    }
+
+    // The crew's shares of a payment under the Articles in force, charged as one Shares line; the total paid.
+    private int PayShares(int amount, string note)
+    {
+        int total = (int)Math.Round(amount * _crew.Sum(c => Articles.ShareOf(c, ArticlesMode, Tunes)), MidpointRounding.AwayFromZero);
+        Ledger.Charge(Day, LedgerCategory.Shares, total, "crew shares " + note);
+        return Math.Max(0, total);
+    }
+
+    // On arrival: a long trip costs morale, then whoever is below the leave line goes, a ledger note each.
+    private void ArriveCrew(int tripDays)
+    {
+        ShakeCrew(tripDays > Tunes.LongTripDays ? -Tunes.MoraleLongTrip : 0);
+        foreach (var member in _crew.Where(c => Articles.Leaves(c, Tunes)).ToList())
+        {
+            Dismiss(member.Id);
+            Ledger.Earn(Day, LedgerCategory.Wages, 0, FormattableString.Invariant($"{member.Name} left the crew at {Moored.Name}"));
+        }
     }
 
     // A hold sale of count parts, marked of them salvage-marked.

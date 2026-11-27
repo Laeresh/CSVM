@@ -67,6 +67,23 @@ public sealed class CareerStore
 
             w.WriteEndArray();
             WriteCrew(w, state);
+
+            // Optional, written only when set: a file without them is on wages, nothing signed, no day away.
+            if (state.ArticlesMode != ArticlesMode.Wages)
+            {
+                w.WriteString("articles", state.ArticlesMode.ToString());
+            }
+
+            if (state.ArticlesSigned is { } signed)
+            {
+                w.WriteString("articlesSigned", signed.ToString());
+            }
+
+            if (state.DaysAway > 0)
+            {
+                w.WriteNumber("daysAway", state.DaysAway);
+            }
+
             w.WriteStartArray("shop");
             foreach (var job in state.Shop)
             {
@@ -242,6 +259,10 @@ public sealed class CareerStore
                 var crew = root.GetProperty("crew");
                 state.RestoreCrew(crew.GetProperty("members").EnumerateArray().Select(ReadMember), crew.GetProperty("nextId").GetInt32(), ReadPairing(crew));
             }
+
+            state.ArticlesMode = root.TryGetProperty("articles", out var articles) ? Enum.Parse<ArticlesMode>(articles.GetString() ?? string.Empty) : ArticlesMode.Wages;
+            state.ArticlesSigned = root.TryGetProperty("articlesSigned", out var signed) ? Enum.Parse<ArticlesMode>(signed.GetString() ?? string.Empty) : null;
+            state.DaysAway = root.TryGetProperty("daysAway", out var away) ? Math.Max(0, away.GetInt32()) : 0;
 
             // The zeppelin is optional, read before the queue its gas cells' job joins: a file without it is all level 1.
             if (root.TryGetProperty("zeppelin", out var zeppelin))
@@ -531,6 +552,22 @@ public sealed class CareerStore
             w.WriteString("name", m.Name);
             w.WriteString("role", m.Role.ToString());
             w.WriteNumber("wage", m.Wage);
+            // Optional, written only when set: a member without them is at the starting morale, no traitor, no rival.
+            if (m.Morale != CareerTunes.Default.StartingMorale)
+            {
+                w.WriteNumber("morale", m.Morale);
+            }
+
+            if (m.Traitor)
+            {
+                w.WriteBoolean("traitor", true);
+            }
+
+            if (m.Rival is { } rival)
+            {
+                w.WriteString("rival", rival);
+            }
+
             if (m.IsGroundCrew)
             {
                 w.WriteNumber("skill", m.Skill);
@@ -606,7 +643,13 @@ public sealed class CareerStore
             Traits = Word<PilotTraits>("traits"),
             Sorties = Int("sorties"),
             Kills = Int("kills"),
+            Traitor = m.TryGetProperty("traitor", out var traitor) && traitor.GetBoolean(),
+            Rival = m.TryGetProperty("rival", out var rival) ? rival.GetString() : null,
         };
+        if (m.TryGetProperty("morale", out var morale))
+        {
+            member.Morale = morale.GetInt32();
+        }
         if (m.TryGetProperty("skills", out var skills))
         {
             var ratings = skills.EnumerateArray().Select(s => s.GetInt32()).ToArray();
