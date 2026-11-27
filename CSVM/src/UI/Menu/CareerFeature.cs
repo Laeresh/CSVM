@@ -23,17 +23,22 @@ public sealed class CareerFeature : IMenuFeature
     private readonly Func<StockLoadouts?> _stock;
     private readonly Func<ulong> _newSeed;
     private readonly Lazy<CareerNations> _nations;
+    private readonly Lazy<CareerWeather> _weather;
 
     /// <summary>A feature over the career store <paramref name="store"/>. Starting planes take their
     /// stock guns off <paramref name="stock"/> when it answers; <paramref name="newSeed"/> draws a new
     /// career's seed, the clock's by default. The map's nation polygons come from
-    /// <paramref name="nations"/> once the map asks, none by default.</summary>
-    public CareerFeature(Func<CareerStore> store, Func<StockLoadouts?>? stock = null, Func<ulong>? newSeed = null, Func<CareerNations>? nations = null)
+    /// <paramref name="nations"/> once the map asks, none by default. The board's weather table comes
+    /// from <paramref name="weather"/> once the board asks, none by default.</summary>
+    public CareerFeature(
+        Func<CareerStore> store, Func<StockLoadouts?>? stock = null, Func<ulong>? newSeed = null, Func<CareerNations>? nations = null,
+        Func<CareerWeather>? weather = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _stock = stock ?? (() => null);
         _newSeed = newSeed ?? (() => (ulong)DateTime.UtcNow.Ticks);
         _nations = new Lazy<CareerNations>(nations ?? (() => CareerNations.None));
+        _weather = new Lazy<CareerWeather>(weather ?? (() => CareerWeather.None));
     }
 
     /// <summary>The career open, or null.</summary>
@@ -41,6 +46,9 @@ public sealed class CareerFeature : IMenuFeature
 
     /// <summary>The strategic map's nation polygons.</summary>
     public CareerNations Nations => _nations.Value;
+
+    /// <summary>The worlds' weather table the board rolls its offers' modifiers on.</summary>
+    public CareerWeather Weather => _weather.Value;
 
     /// <summary>The saved careers' names, sorted.</summary>
     public IReadOnlyList<string> Careers => _store().List();
@@ -153,6 +161,10 @@ public sealed class CareerFeature : IMenuFeature
 
     /// <summary>Takes offer <paramref name="id"/> as the active contract.</summary>
     public bool Accept(int id) => Change(c => c.Accept(id) != null);
+
+    /// <summary>Takes offer <paramref name="id"/> on <paramref name="terms"/>, as
+    /// <see cref="CareerState.Accept(int, Negotiation)"/> rules.</summary>
+    public bool Accept(int id, Negotiation terms) => Change(c => c.Accept(id, terms) != null);
 
     /// <summary>Drops the active contract, which pays nothing; a base defence dropped is conceded.</summary>
     public void Abandon() => Change(c => c.AbandonContract());

@@ -35,6 +35,13 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public const string OfferRowPrefix = "CC_OFFER_";
     public const string FlyKey = "CC_FLY";
     public const string AbandonKey = "CC_ABANDON";
+    public const string AcceptKey = "CC_ACCEPT";
+
+    /// <summary>A negotiation term's minus row on the contract page, indexed Fee, Salvage, Expenses.</summary>
+    public const string LessRowPrefix = "CC_LESS_";
+
+    /// <summary>A negotiation term's plus row, indexed as <see cref="LessRowPrefix"/>.</summary>
+    public const string MoreRowPrefix = "CC_MORE_";
     public const string PlaneRowPrefix = "CH_PLANE_";
     public const string RefitRowPrefix = "CH_REFIT_";
     public const string QueueRowPrefix = "CH_QUEUE_";
@@ -148,6 +155,13 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private const float AtlanticWidth = 216f;
     private const float PinFocus = 9f;
 
+    // The contract page's right page: the picked offer and its revealed items at the caption pitch.
+    // Under them the points left and each term's minus and plus rows, above the ACCEPT plaque.
+    private const float DetailPitch = 16f;
+    private const float PointsY = 216f;
+    private const float TermsTop = 234f;
+    private const float TermButton = 24f;
+
     // The cash and day tag over the top edge, above the scrapbook's cover and the map's sheet.
     private const float StatusX = 280f;
     private const float StatusY = 2f;
@@ -174,6 +188,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     // The pilot skills in raise-row order, and their words on the crew page.
     private static readonly PilotSkill[] Skills = Enum.GetValues<PilotSkill>();
     private static readonly string[] SkillWords = { "Gun", "Air", "Nerve", "Team" };
+
+    // The negotiation terms in row order.
+    private static readonly string[] TermWords = { "Fee", "Salvage", "Expenses" };
 
     private readonly CareerFeature _career;
     private readonly IOriginalScreenHost _host;
@@ -209,6 +226,10 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     // The map page's picked port, an index into CareerPorts.All, and the trip TRAVEL last made.
     private int? _mapPick;
     private Trip? _trip;
+
+    // The contract page's picked offer, by id so a board change drops it, and the points spent on it.
+    private int? _offerPick;
+    private Negotiation _terms;
 
     /// <summary>The career screens over <paramref name="career"/>, drawn with
     /// <paramref name="layout"/>'s paper plaque strip, calling back into <paramref name="host"/>.
@@ -289,7 +310,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     /// hangar has a plane damaged and the last queued. Refit opens the first plane's engine list over hold parts,
     /// refit-paint its Paint tab, the debrief a fixed strike. The crew page has a hurt pilot more; market and zeppelin
     /// open those port pages, the zeppelin at Hollywood's shipyard. Planepick is the captain's picker over a full gang,
-    /// map the strategic map with Hollywood picked.</summary>
+    /// map the strategic map with Hollywood picked, contracts an offer at La Push with everything revealed.</summary>
     public bool Pose(string aid)
     {
         if (!IsAid(aid))
@@ -313,6 +334,13 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 _host.Open(OriginalScreen.CareerBridge);
                 break;
             case "contracts":
+                // At La Push's night world, a full radio room and a skilled operator reveal every
+                // hidden item. The offer with the most, a weathered one first, is picked with a fee point.
+                state.MoorAt("la-push");
+                state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, Zeppelin.MaxLevel);
+                state.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
+                var shown = state.Board.Offers.MaxBy(o => Modifiers(state, o) is var m ? m.Hidden + (m.Weather != null ? 10 : 0) : 0)!;
+                (_offerPick, _terms) = (shown.Id, new Negotiation(1, 0, 0));
                 _host.Open(OriginalScreen.CareerContracts);
                 break;
             case "hangar":
@@ -497,10 +525,19 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case OriginalScreen.CareerContracts when state != null:
                 for (int i = 0; i < state.Board.Offers.Count; i++)
                 {
-                    rows.Add(ListRow(OfferRowPrefix, i, OfferHead(state.Board.Offers[i]), LeftX, BodyTop + (i * LinePitch * 2f),
+                    rows.Add(ListRow(OfferRowPrefix, i, BoardHead(state, state.Board.Offers[i]), LeftX, BodyTop + (i * LinePitch * 2f),
                         state.ActiveContract == null));
                 }
 
+                // The picked offer's three terms on the right page, each a minus and a plus row.
+                for (int t = 0; Picked(state) != null && t < TermWords.Length; t++)
+                {
+                    float y = TermsTop + (t * RowHeight);
+                    rows.Add(ListRow(LessRowPrefix, t, "-", RightX, y, Term(_terms, t) > 0) with { Width = TermButton });
+                    rows.Add(ListRow(MoreRowPrefix, t, "+", RightX + TermButton + 4f, y, _terms.Points < state.NegotiationPoints) with { Width = TermButton });
+                }
+
+                rows.Add(Plaque(AcceptKey, "ACCEPT", 1, Picked(state) != null && AcceptRefusal(state) == null));
                 rows.Add(Plaque(FlyKey, "FLY", 2, state.CanFlyContract));
                 rows.Add(Plaque(AbandonKey, "ABANDON", 3, state.ActiveContract != null));
                 rows.Add(Plaque(PageBackKey, "BACK", 4));
@@ -725,11 +762,25 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
         if (OriginalWidgets.Indexed(row.Key, OfferRowPrefix) is { } offer && _career.Current is { } withBoard)
         {
-            if (offer < withBoard.Board.Offers.Count)
+            // Picking another offer starts its negotiation afresh; ACCEPT takes it.
+            if (offer < withBoard.Board.Offers.Count && withBoard.Board.Offers[offer].Id != _offerPick)
             {
-                _career.Accept(withBoard.Board.Offers[offer].Id);
+                (_offerPick, _terms) = (withBoard.Board.Offers[offer].Id, Negotiation.None);
             }
 
+            return null;
+        }
+
+        if (OriginalWidgets.Indexed(row.Key, LessRowPrefix) is { } less && less < TermWords.Length && Term(_terms, less) > 0)
+        {
+            _terms = Spend(_terms, less, -1);
+            return null;
+        }
+
+        if (OriginalWidgets.Indexed(row.Key, MoreRowPrefix) is { } more && more < TermWords.Length && _career.Current is { } bargaining
+            && _terms.Points < bargaining.NegotiationPoints)
+        {
+            _terms = Spend(_terms, more, 1);
             return null;
         }
 
@@ -875,6 +926,13 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case ScuttleKey:
                 AskScuttle();
                 break;
+            case AcceptKey when _career.Current is { } taking && Picked(taking) is { } picked:
+                if (_career.Accept(picked.Id, _terms))
+                {
+                    (_offerPick, _terms) = (null, Negotiation.None);
+                }
+
+                break;
             case AbandonKey:
                 _career.Abandon();
                 break;
@@ -964,7 +1022,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 ComposeBridge(state, layers);
                 break;
             case OriginalScreen.CareerContracts when state != null:
-                ComposeContracts(state, layers);
+                ComposeContracts(state, rows, focus, layers);
                 break;
             case OriginalScreen.CareerHangar when state != null:
                 ComposeHangar(state, layers);
@@ -1085,13 +1143,53 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         .Select((c, i) => i > 0 && char.IsUpper(c) ? " " + char.ToLowerInvariant(c) : c.ToString()));
 
     // An offer in two lines, the job and fee then its terms, so neither crosses the book's gutter.
-    private static string OfferHead(Contract c) => string.Format(
-        CultureInfo.InvariantCulture, "{0} {1}  {2}", c.Job.ToString().ToUpperInvariant(), new string('*', c.Threat), Money(c.Fee));
+    private static string OfferHead(Contract c) => OfferHead(c, c.Threat, c.Fee);
+
+    private static string OfferHead(Contract c, int threat, int fee) => string.Format(
+        CultureInfo.InvariantCulture, "{0} {1}  {2}", c.Job.ToString().ToUpperInvariant(), new string('*', threat), Money(fee));
 
     private static string OfferTerms(Contract c) =>
         string.Format(CultureInfo.InvariantCulture, "{0}, until day {1}", c.Employer, c.ExpiresOn);
 
-    private static string OfferText(Contract c) => OfferHead(c) + "  " + OfferTerms(c);
+    private static string BonusWords(BonusObjective b) => b.Kind switch
+    {
+        BonusKind.UnderTime => string.Format(CultureInfo.InvariantCulture, "finish under {0}:{1:00}", b.Seconds / 60, b.Seconds % 60),
+        BonusKind.WeaponKill => b.Weapon == BonusWeapon.Guns ? "a kill with guns" : "a kill with rockets",
+        _ => Words(b.Kind).ToLowerInvariant(),
+    };
+
+    // Why ACCEPT is refused, as CareerState.Accept refuses: a waiting prize, or raiders.
+    private static string? AcceptRefusal(CareerState state) =>
+        state.PrizePending ? "A captured prize waits to be settled first."
+        : state.PendingDefence != null ? "Raiders are closing in!"
+        : null;
+
+    private static int Term(Negotiation terms, int term) => term switch
+    {
+        0 => terms.Fee,
+        1 => terms.Salvage,
+        _ => terms.Expenses,
+    };
+
+    private static Negotiation Spend(Negotiation terms, int term, int by) => term switch
+    {
+        0 => terms with { Fee = terms.Fee + by },
+        1 => terms with { Salvage = terms.Salvage + by },
+        _ => terms with { Expenses = terms.Expenses + by },
+    };
+
+    // What a term's points buy: the fee's rise, the extra picks, the share of the costs paid.
+    private static string TermText(CareerState state, Contract c, Negotiation terms, int term) => string.Format(
+        CultureInfo.InvariantCulture,
+        "{0} {1}: {2}",
+        TermWords[term],
+        Term(terms, term),
+        term switch
+        {
+            0 => "+" + Money(terms.FeeOf(c.Fee, state.Tunes) - c.Fee),
+            1 => string.Format(CultureInfo.InvariantCulture, "+{0} pick(s)", terms.ExtraPicks(state.Tunes)),
+            _ => string.Format(CultureInfo.InvariantCulture, "{0:0} % of the costs paid", terms.ExpensesShare(state.Tunes) * 100),
+        });
 
     // Plane index's state in two lines, its armour and parts then the queue's quote. Beside its queue
     // row stands its place in the queue.
@@ -1369,25 +1467,109 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         Line(layers, "THE BRIDGE", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
     }
 
-    private void ComposeContracts(CareerState state, BoardLayers layers)
+    // The board's head of an offer: the fee with the weather's share, the threat with what is revealed.
+    private string BoardHead(CareerState state, Contract c)
+    {
+        var m = Modifiers(state, c);
+        return OfferHead(c, m.Threat(c.Threat, state.Reveals(m.Hidden), state.Tunes), m.Fee(c.Fee, state.Tunes));
+    }
+
+    // The offer's terms line, with its weather and night when it has them.
+    private string BoardTerms(CareerState state, Contract c)
+    {
+        var m = Modifiers(state, c);
+        return OfferTerms(c) + (m.Weather is { } w ? "; " + w.Label : string.Empty) + (m.Night ? "; Night" : string.Empty);
+    }
+
+    // Pure in the contract's seed, so rolled where shown and never saved.
+    private ContractModifiers Modifiers(CareerState state, Contract c) => ContractModifiers.Roll(c, _career.Weather, state.Tunes);
+
+    // The hidden items the radio reveals, the ambush first, never more than Reveals allows.
+    private List<string> Revealed(CareerState state, Contract c)
+    {
+        var m = Modifiers(state, c);
+        int shown = state.Reveals(m.Hidden);
+        var lines = new List<string>();
+        if (m.AmbushShown(shown))
+        {
+            lines.Add(string.Format(CultureInfo.InvariantCulture, "Ambush expected, +{0} threat", state.Tunes.AmbushThreatShift));
+        }
+
+        lines.AddRange(m.BonusesShown(shown).Select(b => "Bonus: " + BonusWords(b) + ", " + Money(b.Pay)));
+        return lines;
+    }
+
+    // The offer the contract page negotiates, while none is taken and it is still on the board.
+    private Contract? Picked(CareerState state) =>
+        state.ActiveContract == null && _offerPick is { } id ? state.Board.Offers.FirstOrDefault(o => o.Id == id) : null;
+
+    // The offers down the left page, the focused one wearing a tag with what the radio reveals. The
+    // right page shows the taken job, else the picked offer with its negotiation rows' lines.
+    private void ComposeContracts(CareerState state, IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
     {
         Line(layers, "CONTRACT BOARD", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
         for (int i = 0; i < state.Board.Offers.Count; i++)
         {
-            Line(layers, OfferTerms(state.Board.Offers[i]), LeftX, BodyTop + (i * LinePitch * 2f) + LinePitch, SmallFont, BoardInk.Detail);
+            Line(layers, BoardTerms(state, state.Board.Offers[i]), LeftX, BodyTop + (i * LinePitch * 2f) + LinePitch, SmallFont, BoardInk.Detail);
         }
 
         Line(layers, "THE JOB", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
-        string job = state.ActiveContract is { } active ? OfferText(active) : "Take a job from the board.";
-        Line(layers, job, RightX, BodyTop, SmallFont, BoardInk.Row);
-        if (state.ActiveContract != null && !state.AnyPlaneCanFly)
+        var job = state.ActiveContract ?? Picked(state);
+        if (job == null)
         {
-            Line(layers, "No plane is fit to fly. Repair one in the hangar.", RightX, BodyTop + LinePitch, SmallFont, BoardInk.Detail);
+            Line(layers, "Pick a job from the board, then ACCEPT it.", RightX, BodyTop, SmallFont, BoardInk.Row);
         }
-        else if (state.ActiveContract != null && state.CaptainDaysToFit > 0)
+        else
         {
-            Line(layers, string.Format(CultureInfo.InvariantCulture, "The captain is hurt, fit in {0} day(s).", state.CaptainDaysToFit),
-                RightX, BodyTop + LinePitch, SmallFont, BoardInk.Detail);
+            Line(layers, BoardHead(state, job), RightX, BodyTop, BodyFont, BoardInk.Row);
+            var lines = new List<string> { BoardTerms(state, job) };
+            lines.AddRange(Revealed(state, job));
+            if (state.ActiveContract != null && job.Terms.Points > 0)
+            {
+                lines.Add("Negotiated: " + string.Join(", ", TermWords.Select((w, t) => w + " " + Term(job.Terms, t))));
+            }
+
+            if (state.ActiveContract != null && !state.AnyPlaneCanFly)
+            {
+                lines.Add("No plane is fit to fly. Repair one in the hangar.");
+            }
+            else if (state.ActiveContract != null && state.CaptainDaysToFit > 0)
+            {
+                lines.Add(string.Format(CultureInfo.InvariantCulture, "The captain is hurt, fit in {0} day(s).", state.CaptainDaysToFit));
+            }
+
+            for (int i = 0; i < lines.Count; i++)
+            {
+                Line(layers, lines[i], RightX, BodyTop + 20f + (i * DetailPitch), SmallFont, BoardInk.Detail);
+            }
+        }
+
+        if (Picked(state) is { } picked)
+        {
+            Line(layers, string.Format(CultureInfo.InvariantCulture, "{0} of {1} negotiation points left",
+                state.NegotiationPoints - _terms.Points, state.NegotiationPoints), RightX, PointsY, SmallFont, BoardInk.Row);
+            for (int t = 0; t < TermWords.Length; t++)
+            {
+                Line(layers, TermText(state, picked, _terms, t), RightX + (2f * TermButton) + 12f, TermsTop + (t * RowHeight) + 3f, SmallFont, BoardInk.Row);
+            }
+
+            if (AcceptRefusal(state) is { } refusal)
+            {
+                Line(layers, refusal, RightX, PortFootTop, SmallFont, BoardInk.Detail);
+            }
+        }
+
+        if (focus >= 0 && focus < rows.Count && !_host.DialogOpen && OriginalWidgets.Indexed(rows[focus].Key, OfferRowPrefix) is { } at
+            && at < state.Board.Offers.Count)
+        {
+            var offer = state.Board.Offers[at];
+            var tag = new List<string> { BoardHead(state, offer) };
+            var revealed = Revealed(state, offer);
+            tag.AddRange(revealed.Count > 0 ? revealed : new[] { state.RadioOperatorAboard ? "The radio reveals nothing" : "No radio operator aboard" });
+            // The tag hangs under a full board's offers, so it never covers the right page's terms.
+            var row = rows[focus];
+            float top = BodyTop + (state.Tunes.BoardSize * LinePitch * 2f);
+            OriginalTooltip.Compose(layers, row.X + row.Width, row.Y + (row.Height / 2f), tag, SmallFont, (LeftX, top, RowWidth, CrewFoot - top));
         }
     }
 

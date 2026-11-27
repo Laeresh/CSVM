@@ -14,6 +14,10 @@ namespace CSVM.Tests;
 /// bridge reaches the board, the hangar and the ledger and comes back. Scuttling asks first.</summary>
 public class OriginalCareerTests
 {
+    // The committed weather table, which the game reads through res://.
+    private static readonly CareerWeather Weather =
+        CareerWeather.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_weather.json"));
+
     [Fact]
     public void TheCareerDoor_StandsOnlyOverACareerFeature()
     {
@@ -107,6 +111,7 @@ public class OriginalCareerTests
         (captain.Injury, captain.InjuryDaysLeft) = (InjuryState.Wounded, 3);
         Press(shell, OriginalCareerScreen.ContractsKey);
         Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
+        Press(shell, OriginalCareerScreen.AcceptKey);
 
         Assert.False(Row(shell, OriginalCareerScreen.FlyKey).Enabled);
         Assert.Contains(shell.Compose().Lines, l => l.Text == "The captain is hurt, fit in 3 day(s).");
@@ -130,6 +135,7 @@ public class OriginalCareerTests
         int first = career.Current!.Board.Offers[0].Id;
 
         Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
+        Press(shell, OriginalCareerScreen.AcceptKey);
 
         Assert.Equal(first, career.Current.ActiveContract!.Id);
         Assert.All(shell.Rows.Where(r => r.Key.StartsWith(OriginalCareerScreen.OfferRowPrefix, StringComparison.Ordinal)),
@@ -139,11 +145,159 @@ public class OriginalCareerTests
     }
 
     [Fact]
+    public void TheBoard_ShowsEachOffersWeatherAndNight_WithTheFeeAndThreatTheModifiersGive()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        Assert.True(state.MoorAt("la-push"));
+        for (int day = 0; day < 60 && state.Board.Offers.All(o => ContractModifiers.Roll(o, Weather, state.Tunes).Weather == null); day++)
+        {
+            career.Wait();
+        }
+
+        Press(shell, OriginalCareerScreen.ContractsKey);
+        var lines = shell.Compose().Lines.Select(l => l.Text).ToList();
+        int weathered = 0;
+        for (int i = 0; i < state.Board.Offers.Count; i++)
+        {
+            var offer = state.Board.Offers[i];
+            var m = ContractModifiers.Roll(offer, Weather, state.Tunes);
+            string threat = new('*', m.Threat(offer.Threat, state.Reveals(m.Hidden), state.Tunes));
+            Assert.EndsWith(FormattableString.Invariant($"{threat}  ${m.Fee(offer.Fee, state.Tunes):N0}"), Row(shell, Offer(i)).Label, StringComparison.Ordinal);
+            string weather = m.Weather is { } w ? "; " + w.Label : string.Empty;
+            Assert.Contains(FormattableString.Invariant($"{offer.Employer}, until day {offer.ExpiresOn}{weather}; Night"), lines);
+            weathered += m.Weather != null ? 1 : 0;
+        }
+
+        // ABLE-TO-FAIL: La Push's board carries an offer with a weather, whose fee rises with it.
+        Assert.True(weathered > 0, "a weathered offer on La Push's board");
+    }
+
+    [Fact]
+    public void TheBoard_RevealsTheHiddenItemsOnlyUpToTheRadio()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        int at = -1;
+        for (int day = 0; day < 60 && at < 0; day++, career.Wait())
+        {
+            at = state.Board.Offers.ToList().FindIndex(o => ContractModifiers.Roll(o, Weather, state.Tunes) is { Ambush: true, Bonuses.Count: > 0 });
+        }
+
+        Assert.True(at >= 0, "an offer with an ambush and a bonus");
+        var offer = state.Board.Offers[at];
+        var m = ContractModifiers.Roll(offer, Weather, state.Tunes);
+        Press(shell, OriginalCareerScreen.ContractsKey);
+        Press(shell, Offer(at));
+
+        // No operator aboard: nothing hidden shows, and the threat is the base one with the weather's.
+        Assert.DoesNotContain(Lines(shell), l => l.StartsWith("Ambush", StringComparison.Ordinal) || l.StartsWith("Bonus:", StringComparison.Ordinal));
+        Assert.Contains("No radio operator aboard", Lines(shell));
+        Assert.StartsWith(Head(offer, m.Threat(offer.Threat, 0, state.Tunes)), Row(shell, Offer(at)).Label, StringComparison.Ordinal);
+
+        // Level 2 with a skilled operator reveals one item, the ambush first, and its threat.
+        state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, 2);
+        state.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
+        var page = shell.Compose().Lines.Select(l => l.Text).ToList();
+        Assert.Contains($"Ambush expected, +{state.Tunes.AmbushThreatShift} threat", page);
+        Assert.DoesNotContain(page, l => l.StartsWith("Bonus:", StringComparison.Ordinal));
+        Assert.StartsWith(Head(offer, m.Threat(offer.Threat, 1, state.Tunes)), Row(shell, Offer(at)).Label, StringComparison.Ordinal);
+
+        // Level 3 reveals every bonus with its pay.
+        state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, 3);
+        page = shell.Compose().Lines.Select(l => l.Text).ToList();
+        Assert.Equal(m.Bonuses.Count, page.Count(l => l.StartsWith("Bonus:", StringComparison.Ordinal)));
+        Assert.All(m.Bonuses, b => Assert.Contains(page, l => l.StartsWith("Bonus:", StringComparison.Ordinal)
+            && l.EndsWith(FormattableString.Invariant($", ${b.Pay:N0}"), StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void TheNegotiation_SpendsTheRadioRoomsPoints_AndAcceptTakesTheTerms()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        Press(shell, OriginalCareerScreen.ContractsKey);
+        Assert.False(Row(shell, OriginalCareerScreen.AcceptKey).Enabled);
+        Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(OriginalCareerScreen.MoreRowPrefix, StringComparison.Ordinal));
+
+        // Picking an offer takes nothing; its terms start unspent, each minus greyed.
+        var offer = state.Board.Offers[0];
+        Press(shell, Offer(0));
+        Assert.Null(state.ActiveContract);
+        Assert.True(Row(shell, OriginalCareerScreen.AcceptKey).Enabled);
+        Assert.Equal(2, state.NegotiationPoints);
+        Assert.All(Terms(shell, OriginalCareerScreen.LessRowPrefix), r => Assert.False(r.Enabled));
+
+        // Two points on the fee spend them all: every plus greys.
+        Press(shell, OriginalCareerScreen.MoreRowPrefix + "0");
+        Press(shell, OriginalCareerScreen.MoreRowPrefix + "0");
+        Assert.All(Terms(shell, OriginalCareerScreen.MoreRowPrefix), r => Assert.False(r.Enabled));
+        var lines = Lines(shell);
+        Assert.Contains("0 of 2 negotiation points left", lines);
+        int rise = new Negotiation(2, 0, 0).FeeOf(offer.Fee, state.Tunes) - offer.Fee;
+        Assert.Contains(FormattableString.Invariant($"Fee 2: +${rise:N0}"), lines);
+
+        // A point moved to expenses.
+        Press(shell, OriginalCareerScreen.LessRowPrefix + "0");
+        Press(shell, OriginalCareerScreen.MoreRowPrefix + "2");
+        lines = Lines(shell);
+        Assert.Contains("Salvage 0: +0 pick(s)", lines);
+        Assert.Contains(FormattableString.Invariant($"Expenses 1: {state.Tunes.NegotiatedExpensesShare * 100:0} % of the costs paid"), lines);
+
+        // Another offer starts afresh; back on the first, a bigger radio room gives four points.
+        Press(shell, Offer(1));
+        Assert.Contains("2 of 2 negotiation points left", Lines(shell));
+        Press(shell, Offer(0));
+        state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, 3);
+        for (int i = 0; i < 3; i++)
+        {
+            Press(shell, OriginalCareerScreen.MoreRowPrefix + "1");
+        }
+
+        Press(shell, OriginalCareerScreen.MoreRowPrefix + "2");
+        Assert.All(Terms(shell, OriginalCareerScreen.MoreRowPrefix), r => Assert.False(r.Enabled));
+        Assert.Contains($"Salvage 3: +{new Negotiation(0, 3, 0).ExtraPicks(state.Tunes)} pick(s)", Lines(shell));
+
+        // ACCEPT takes the offer on its terms, saved; a taken contract negotiates no more.
+        Press(shell, OriginalCareerScreen.AcceptKey);
+        var terms = new Negotiation(0, 3, 1);
+        Assert.Equal(offer.Id, state.ActiveContract!.Id);
+        Assert.Equal(terms, state.ActiveContract.Terms);
+        Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(OriginalCareerScreen.MoreRowPrefix, StringComparison.Ordinal));
+        Assert.False(Row(shell, OriginalCareerScreen.AcceptKey).Enabled);
+        Assert.Contains("Negotiated: Fee 0, Salvage 3, Expenses 1", Lines(shell));
+        Assert.True(career.Open(state.Name));
+        Assert.Equal(terms, career.Current!.ActiveContract!.Terms);
+    }
+
+    [Fact]
+    public void Accept_IsRefusedWithItsReason_WhileAPrizeWaits()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        var flown = state.Board.Offers[0];
+        Assert.True(career.Accept(flown.Id));
+        var result = new SortieResult { PrimaryMet = true };
+        result.Prizes.Add(new CapturedPrize(PrizeKind.Zeppelin, "multiplayer1zep"));
+        career.CompleteSortie(state.ActiveContract!, result);
+        Assert.True(state.PrizePending);
+
+        Press(shell, OriginalCareerScreen.ContractsKey);
+        Press(shell, Offer(0));
+        Press(shell, OriginalCareerScreen.MoreRowPrefix + "0");
+        Assert.False(Row(shell, OriginalCareerScreen.AcceptKey).Enabled);
+        Assert.Contains("A captured prize waits to be settled first.", Lines(shell));
+        Assert.False(career.Accept(state.Board.Offers[0].Id, new Negotiation(1, 0, 0)));
+        Assert.Null(state.ActiveContract);
+    }
+
+    [Fact]
     public void FlyingAContract_WalksTheBriefingCheckAndAmmoOntoAnOrder()
     {
         var shell = Bridge(out var career);
         Press(shell, OriginalCareerScreen.ContractsKey);
         Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
+        Press(shell, OriginalCareerScreen.AcceptKey);
         Assert.True(Row(shell, OriginalCareerScreen.FlyKey).Enabled);
 
         Press(shell, OriginalCareerScreen.FlyKey);
@@ -205,6 +359,7 @@ public class OriginalCareerTests
         var hurt = state.Enlist(new CrewMember("Hurt Hank", CrewRole.Pilot) { Injury = InjuryState.Wounded, InjuryDaysLeft = 3 });
         Press(shell, OriginalCareerScreen.ContractsKey);
         Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
+        Press(shell, OriginalCareerScreen.AcceptKey);
         Press(shell, OriginalCareerScreen.FlyKey);
         Press(shell, nameof(UI.Boards.BoardButton.GoToFlightCheck));
 
@@ -234,6 +389,7 @@ public class OriginalCareerTests
         OriginalCareerScreen.FillSeats(state);
         Press(shell, OriginalCareerScreen.ContractsKey);
         Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
+        Press(shell, OriginalCareerScreen.AcceptKey);
         Press(shell, OriginalCareerScreen.FlyKey);
         Press(shell, nameof(UI.Boards.BoardButton.GoToFlightCheck));
 
@@ -868,6 +1024,7 @@ public class OriginalCareerTests
         state.Planes[3].DamagedParts = PlaneParts.Engine;
         Press(shell, OriginalCareerScreen.ContractsKey);
         Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
+        Press(shell, OriginalCareerScreen.AcceptKey);
         Press(shell, OriginalCareerScreen.FlyKey);
         Press(shell, nameof(UI.Boards.BoardButton.GoToFlightCheck));
         var sortie = shell.Career!.Sortie!;
@@ -1269,7 +1426,8 @@ public class OriginalCareerTests
     {
         var store = new CareerStore(Path.Combine(TestData.TempDir(), "Careers"));
         career = new CareerFeature(() => store, newSeed: () => 7,
-            nations: nations ? () => CareerNations.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_nations.json")) : null);
+            nations: nations ? () => CareerNations.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_nations.json")) : null,
+            weather: () => Weather);
         var setup = new PlayerSetupFeature();
         setup.SetRoster(OriginalPresentation.Roster(Array.Empty<CustomPlaneDef>()));
         setup.Join(new ScriptedMenuSeat());
@@ -1278,6 +1436,15 @@ public class OriginalCareerTests
     }
 
     private static OriginalRow Row(OriginalShell shell, string key) => shell.Rows.Single(r => r.Key == key);
+
+    private static string Offer(int index) => OriginalCareerScreen.OfferRowPrefix + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private static System.Collections.Generic.List<OriginalRow> Terms(OriginalShell shell, string prefix) =>
+        shell.Rows.Where(r => r.Key.StartsWith(prefix, StringComparison.Ordinal)).ToList();
+
+    // An offer row's job and threat, the start of its label.
+    private static string Head(Contract offer, int threat) =>
+        (offer.Job == JobType.Patrol ? "PATROL " : "STRIKE ") + new string('*', threat) + "  ";
 
     private static string PortIndex(string id) =>
         CareerPorts.All.ToList().FindIndex(p => p.Id == id).ToString(System.Globalization.CultureInfo.InvariantCulture);

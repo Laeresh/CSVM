@@ -96,7 +96,7 @@ public class OriginalCoverageTests : IDisposable
 
     // A contract taken and flown to its briefing, and the way off the board that drops it again.
     private static readonly string[] CareerSortie = Then(CareerBridge, OriginalCareerScreen.ContractsKey,
-        OriginalCareerScreen.OfferRowPrefix + "0", OriginalCareerScreen.FlyKey);
+        OriginalCareerScreen.OfferRowPrefix + "0", OriginalCareerScreen.AcceptKey, OriginalCareerScreen.FlyKey);
 
     private static readonly string[] LeaveContracts =
         { OriginalCareerScreen.AbandonKey, OriginalCareerScreen.PageBackKey, OriginalCareerScreen.BridgeBackKey };
@@ -127,6 +127,12 @@ public class OriginalCoverageTests : IDisposable
             new[] { OriginalCareerScreen.BridgeBackKey }),
         new("career-contracts", OriginalScreen.CareerContracts, Then(CareerBridge, OriginalCareerScreen.ContractsKey),
             new[] { OriginalCareerScreen.PageBackKey, OriginalCareerScreen.BridgeBackKey }),
+
+        // Two points spent on Fee and Salvage, one taken back off the fee, then ACCEPT on the rest.
+        new("career-negotiate", OriginalScreen.CareerContracts,
+            Then(CareerBridge, OriginalCareerScreen.ContractsKey, OriginalCareerScreen.OfferRowPrefix + "0", OriginalCareerScreen.MoreRowPrefix + "0",
+                OriginalCareerScreen.MoreRowPrefix + "1", OriginalCareerScreen.LessRowPrefix + "0", OriginalCareerScreen.AcceptKey),
+            LeaveContracts),
         new("career-hangar", OriginalScreen.CareerHangar, Then(CareerBridge, OriginalCareerScreen.HangarKey),
             new[] { OriginalCareerScreen.PageBackKey, OriginalCareerScreen.BridgeBackKey }),
         new("career-hangar-queue", OriginalScreen.CareerHangar,

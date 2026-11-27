@@ -331,7 +331,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, the pages
 
-21. ☐ The negotiation on the contract page, and the board's modifiers and revealed bonuses
+21. ☑ The negotiation on the contract page, and the board's modifiers and revealed bonuses
 22. ☐ The debrief's prizes, cargo and captives; the port's cargo sale and ransom
 
 ### Wave D, the controls
@@ -1140,7 +1140,37 @@ primary so a capture meets it.
 
 # Wave C, the pages
 
-## C21 ☐ The negotiation on the contract page, and the board's modifiers and revealed bonuses
+## C21 ☑ The negotiation on the contract page, and the board's modifiers and revealed bonuses
+
+**Landed.** The contract board's offer rows show the threat and fee A3's `ContractModifiers` give
+(`Threat(base, shown)` with `shown = CareerState.Reveals(Hidden)`, and `Fee(base)`), and the line
+under each adds the weather's label and "Night" to the employer and expiry. The modifiers are rolled
+where the page draws them and never saved. The table comes from a new `CareerFeature.Weather`, read
+once from a `weather` loader the constructor takes as it takes `nations` (`CareerWeather.Load()` in
+`Launch/ProcessMenu.cs`, none by default, so a unit test never reaches Godot's `res://`).
+
+Pressing an offer now picks it instead of taking it. The right page shows the pick with its revealed
+items (the ambush with its threat, then each bonus with its pay, never past `Reveals`), the points
+left of `NegotiationPoints`, and per term (Fee, Salvage, Expenses) a minus and a plus row beside what
+the points buy: the fee's rise (`FeeOf` less the base), the extra picks (`ExtraPicks`) and the share
+of the costs paid (`ExpensesShare`). The rows are ordinary list rows, so the pointer presses them and
+keys and pad walk to them and press them; a minus greys at 0 and every plus greys once the points
+are spent. Picking another offer starts its terms afresh. ACCEPT (slot 1, above FLY) calls the new
+`CareerFeature.Accept(id, terms)`; it is greyed while `PrizePending` or a base defence is pending,
+with the reason under the plaques. A taken contract's page names its negotiated terms.
+
+The focused offer wears phase 3's `OriginalTooltip` tag, hung under a full board's five offers so it
+never covers the terms: its head and what the radio reveals, or "No radio operator aboard" / "The
+radio reveals nothing". The shot aid `--menu=career:contracts` moors at La Push (a night world),
+raises the radio room to 3 with a skill 7 operator and picks the offer with the most hidden items
+with a point on its fee.
+
+The bridge still prints the active contract's base threat and fee (`OfferHead(active)`): the bridge
+was left alone while B15 works on it.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The contract page spends negotiation points before ACCEPT; each offer shows its weather,
 time of day and the revealed hidden items.
