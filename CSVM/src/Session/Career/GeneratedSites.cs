@@ -37,20 +37,21 @@ public static class GeneratedSites
     public const float BaseRadius = 600f;
 
     /// <summary>The generated desert's catalogue for <paramref name="seed"/>, over the same solve
-    /// the world build lays, with <paramref name="contract"/>'s <see cref="PinsFor"/>. Throws when
-    /// no desert tile set fits, which the caller reports.</summary>
-    public static SiteCatalogue Desert(int seed, Contract? contract = null)
+    /// the world build lays, with <paramref name="contract"/>'s <see cref="PinsFor"/> and a sea along
+    /// -z when <paramref name="coast"/>. Throws when no desert tile set fits, which the caller reports.</summary>
+    public static SiteCatalogue Desert(int seed, Contract? contract = null, bool coast = false)
     {
         var tiles = SeamTiles.LoadDesert();
-        return GeneratedWorld.Solve(tiles, seed, PinsFor(contract, tiles)) is { } grid
+        return GeneratedWorld.Solve(tiles, seed, PinsFor(contract, tiles, coast), coast) is { } grid
             ? From(grid)
             : throw new InvalidOperationException("no desert tile set fits the generated world");
     }
 
     /// <summary>The tiles a generated world pins for <paramref name="contract"/>: a strike's flat
-    /// base, turned and placed inside the repeated border by draws from the contract's seed. None for
-    /// another job or a set without the base. The world build and the catalogue both solve with these.</summary>
-    public static IReadOnlyList<TileSolver.Pin> PinsFor(Contract? contract, SeamTiles? tiles)
+    /// base, turned and placed inside the repeated border by draws from the contract's seed. With
+    /// <paramref name="coast"/> it stands landward of the coast cells. None for another job or a set without the base.
+    /// The world build and the catalogue both solve with these.</summary>
+    public static IReadOnlyList<TileSolver.Pin> PinsFor(Contract? contract, SeamTiles? tiles, bool coast = false)
     {
         int tile = tiles?.Tiles.Select(t => t.Name).ToList().IndexOf(BaseTile) ?? -1;
         if (contract?.Job != JobType.Strike || tile < 0)
@@ -61,7 +62,8 @@ public static class GeneratedSites
         int rotation = dice.Range(0, 0, 3);
         var (width, depth) = tiles!.SizeOf(tile, rotation);
         int border = GeneratedWorld.BorderCells, n = GeneratedWorld.ChunksPerSide;
-        return new[] { new TileSolver.Pin(tile, rotation, dice.Range(1, border, n - border - width), dice.Range(2, border, n - border - depth)) };
+        int low = coast ? border + GeneratedWorld.CoastCells : border;
+        return new[] { new TileSolver.Pin(tile, rotation, dice.Range(1, border, n - border - width), dice.Range(2, low, n - border - depth)) };
     }
 
     /// <summary>The catalogue over <paramref name="grid"/>: lanes over its solved middle, inside the
@@ -127,8 +129,8 @@ public static class GeneratedSites
             .WithGround(c => OnBase(c) && !rock(c.X, c.Z) && GroundPlacer.Fits(c.X, c.Z, footprint, ground, tunes) != null);
     }
 
-    // The solved grid as the placer reads ground, with no water (the desert has no sea yet). A footprint
-    // meeting the ground a tile object covers is occupied.
+    // The solved grid as the placer reads ground: its sea quads are water, and a footprint meeting the
+    // ground a tile object covers is occupied.
     private sealed class GridProbe : IGroundProbe
     {
         private readonly GeneratedWorld.Grid _grid;
@@ -138,7 +140,7 @@ public static class GeneratedSites
             _grid = grid;
         }
 
-        public GroundSample? Sample(float x, float z) => new GroundSample(_grid.HeightAt(x, z), false);
+        public GroundSample? Sample(float x, float z) => new GroundSample(_grid.HeightAt(x, z), _grid.WaterAt(x, z));
 
         public bool Occupied(float x, float z, float radius) =>
             _grid.Objects.Any(o => new Vector2(o.Position.X - x, o.Position.Z - z).Length() < radius + o.Radius);

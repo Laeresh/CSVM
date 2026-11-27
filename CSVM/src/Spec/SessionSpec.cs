@@ -497,6 +497,9 @@ public sealed record SessionSpec
     /// <summary>Resolved. <c>--stage=generated:desert,&lt;seed&gt;</c> survived: C2's world with its
     /// ground generated from this seed (<see cref="Mech3.GeneratedWorld"/>). Null otherwise.</summary>
     public int? GeneratedSeed { get; private set; }
+
+    /// <summary>Resolved. The generated world has a sea along -z: <c>--stage=generated:desert-coast,&lt;seed&gt;</c>.</summary>
+    public bool GeneratedCoast { get; private set; }
     public string? NodeName { get; private set; }
     public string SkyZone { get; private set; } = "zone2";
     public bool SkyZoneExplicit { get; private set; }
@@ -2964,10 +2967,12 @@ public sealed record SessionSpec
             const string generated = "generated:";
             if (Stage.StartsWith(generated, StringComparison.OrdinalIgnoreCase))
             {
-                GeneratedSeed = Mech3.GeneratedWorld.ParseSeed(Stage[generated.Length..]);
+                var world = Mech3.GeneratedWorld.Parse(Stage[generated.Length..]);
+                GeneratedSeed = world?.Seed;
+                GeneratedCoast = world?.Coast ?? false;
                 if (GeneratedSeed == null)
                 {
-                    Print($"--stage='{Stage}' is not generated:desert[,<seed>]; ignoring");
+                    Print($"--stage='{Stage}' is not generated:desert[-coast][,<seed>]; ignoring");
                 }
                 else
                 {

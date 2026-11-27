@@ -386,7 +386,7 @@ public sealed class CareerDirector
         {
             // A generated world's sites come from its own ground: the borrowed chapter's nets, starts
             // and zeppelins stand over ground it no longer has. A strike's base is pinned in both.
-            var harvested = spec.GeneratedSeed is { } desert ? GeneratedSites.Desert(desert, contract) : HarvestSites(world, root, chapter, missionZrdr);
+            var harvested = spec.GeneratedSeed is { } desert ? GeneratedSites.Desert(desert, contract, spec.GeneratedCoast) : HarvestSites(world, root, chapter, missionZrdr);
             catalogue = spec.GeneratedSeed != null ? harvested : CareerLandSites.Load().OnLand(world, harvested);
             mission = Generate(world, contract, catalogue, wingmen);
             Log.Info("core", $"career: {(spec.GeneratedSeed is { } over ? $"generated {GeneratedWorld.Biome} {over} over {world}" : world)} catalogue: {catalogue.Routes.Count} routes, {catalogue.GroundCandidates.Count} of {harvested.GroundCandidates.Count} ground candidates on land, {catalogue.Spawns.Count} mission starts, {catalogue.Zeppelins.Count} zeppelin starts");

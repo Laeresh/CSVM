@@ -55,6 +55,7 @@ STYLES = {
               offset=0.0, contour_rgb=(0.45, 0.33, 0.22), cliffs="rim", grid=True),
 }
 WASH_RGB = np.array((0.36, 0.52, 0.66))
+SEA_RGB = np.array((0.42, 0.6, 0.72))
 INK = np.array((0.24, 0.17, 0.12))
 HACHURE = np.array((0.36, 0.27, 0.2))
 
@@ -68,7 +69,7 @@ def load_palettes():
 
 
 def tints(palettes):
-    """One flat colour per ground type (0 sand, 1 scrub, 2 rock). Scrub takes its two darkest
+    """One flat colour per ground type (0 sand, 1 scrub, 2 rock, 3 water, drawn as sea). Scrub takes its two darkest
     shades, its plants, because its mean is too close to sand's to tell apart on a map."""
     out = []
     for name in ("sand", "scrub", "rock"):
@@ -78,7 +79,7 @@ def tints(palettes):
         rgb = np.array([c for c, _ in pal])
         w = np.array([s for _, s in pal])
         out.append((rgb * w[:, None]).sum(0) / w.sum())
-    return np.array(out)
+    return np.array(out + [SEA_RGB])
 
 
 def turn(a, rotation):
@@ -132,7 +133,7 @@ def fill(tiles, rng):
     # Arroyo flags on vertical (x = const) and horizontal (z = const) lattice edges, and a crossing
     # position per edge in tenths toward +z or +x, drawn from the positions the tile set names.
     names = {e for t in tiles for e in t["edges"]}
-    cliff_at = sorted({int(e[-1]) for e in names if e[0] != e[1]})
+    cliff_at = sorted({int(e[-1]) for e in names if e[0] != e[1] and "S" not in e[:2]})
     wash_at = sorted({int(e[-1]) for e in names if "w" in e})
     wash_v = rng.random((GRID, GRID + 1)) < 0.35
     wash_h = rng.random((GRID + 1, GRID)) < 0.35
@@ -246,7 +247,7 @@ def render(h, g, extent, out_px, style, palette, seed=0):
 
     # Flat tints: each ground type's mask scaled up and rounded off, then the strongest wins.
     masks = np.stack([blur(resize((g == k).astype(float), size, (0, 0, q, q), Image.BILINEAR), size / q * 0.6)
-                      for k in range(3)])
+                      for k in range(4)])
     cls = masks.argmax(0)
     tint = np.array(s["paper"]) * (1 - s["tint_mix"]) + tints(palette) * s["tint_mix"]
     col = tint[cls]

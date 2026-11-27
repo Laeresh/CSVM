@@ -37,6 +37,7 @@ public class GeneratedStonesTests
         Assert.Equal(GeneratedStones.ScreePerHa, GeneratedStones.PerHectare(GeneratedWorld.Ground.Sand, true, 0.1f, 0f));
         Assert.Equal(0f, GeneratedStones.PerHectare(GeneratedWorld.Ground.Sand, false, 0f, 0f));
         Assert.Equal(2f * GeneratedStones.ScrubPerHa, GeneratedStones.PerHectare(GeneratedWorld.Ground.Scrub, false, 0f, 2f));
+        Assert.Equal(0f, GeneratedStones.PerHectare(GeneratedWorld.Ground.Water, true, 0f, 2f));
         Assert.True(GeneratedStones.ScreePerHa > GeneratedStones.RockPerHa && GeneratedStones.RockPerHa > GeneratedStones.ScrubPerHa
             && GeneratedStones.ScrubPerHa > GeneratedStones.SandPerHa);
     }

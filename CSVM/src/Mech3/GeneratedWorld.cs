@@ -12,6 +12,7 @@ namespace CSVM.Mech3;
 /// together from the seed. The chunks are ordinary
 /// gamez meshes in <c>world1</c>'s partition grid, painted with C2's own terrain materials. The
 /// sky, weather, colliders, clutter stamps and Rich vegetation build over them unchanged.
+/// A <c>desert-coast</c> stage adds a sea along -z in C2's sea material, which the Enhanced ocean replaces.
 /// </summary>
 public static class GeneratedWorld
 {
@@ -33,6 +34,16 @@ public static class GeneratedWorld
 
     /// <summary>Where a flight starts when nothing placed it: over the middle, above the mesas.</summary>
     public const float SpawnAltitude = 600f;
+
+    /// <summary>The stage spec's biome for a coastal world: the desert with the sea along its -z edge.</summary>
+    public const string CoastBiome = "desert-coast";
+
+    /// <summary>The open-sea tile a coastal world's -z border strip holds, which the map edge repeats.</summary>
+    public const string OpenSea = "SS-SS-SS-SS";
+
+    /// <summary>Cells in from the open-sea strip where a coastal world's coast may fall. Landward of
+    /// them no tile has a sea corner, so the sea never pits the basin.</summary>
+    public const int CoastCells = 4;
 
     /// <summary>C2's <c>world1</c> area is -12288..0 on both axes; the desert is centred on it.</summary>
     public static readonly Vector2 Centre = new(-6144f, -6144f);
@@ -71,6 +82,10 @@ public static class GeneratedWorld
     private const float ToneDepth = 0.22f;
     private const float HueDepth = 0.12f;
 
+    // Below this tile height the world swell fades out, so the sea stays at y = 0. The lowest land a
+    // world without sea has is 99 m, so its swell is untouched.
+    private const float SwellAboveSea = 60f;
+
     // Clutter stamps at integer UV points under a strict edge test. Offset from the vertex grid,
     // or every stamp would fall on an edge.
     private static readonly Vector2 UvOffset = new(0.37f, 0.61f);
@@ -93,26 +108,29 @@ public static class GeneratedWorld
         Sand,
         Scrub,
         Rock,
+        Water,
     }
 
     /// <summary>The cells of the outer strip the map edge repeats, where no multi-cell tile stands.</summary>
     public static int BorderCells => MapEdgeExtender.DefaultBlockCells(Chapter);
 
-    /// <summary>Reads a <c>desert,&lt;seed&gt;</c> stage spec (the part after <c>generated:</c>).
-    /// Null when the biome is not the desert or the seed is not an integer.</summary>
-    public static int? ParseSeed(string spec)
+    /// <summary>Reads a <c>desert,&lt;seed&gt;</c> or <c>desert-coast,&lt;seed&gt;</c> stage spec (the
+    /// part after <c>generated:</c>). Null when the biome is neither or the seed is not an integer.</summary>
+    public static (int Seed, bool Coast)? Parse(string spec)
     {
         var parts = spec.Split(',', 2);
-        if (!string.Equals(parts[0].Trim(), Biome, StringComparison.OrdinalIgnoreCase))
+        string biome = parts[0].Trim();
+        bool coast = string.Equals(biome, CoastBiome, StringComparison.OrdinalIgnoreCase);
+        if (!coast && !string.Equals(biome, Biome, StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
         if (parts.Length == 1)
         {
-            return 1;
+            return (1, coast);
         }
         return int.TryParse(parts[1].Trim(), System.Globalization.NumberStyles.Integer,
-            System.Globalization.CultureInfo.InvariantCulture, out int seed) ? seed : null;
+            System.Globalization.CultureInfo.InvariantCulture, out int seed) ? (seed, coast) : null;
     }
 
     /// <summary>Puts the desert's own ground textures into <paramref name="archive"/>. The 1024 px
@@ -141,9 +159,9 @@ public static class GeneratedWorld
     }
 
     /// <summary>Swaps <paramref name="gamez"/>'s ground for the desert <paramref name="tiles"/>
-    /// solve into for <paramref name="seed"/> around <paramref name="pins"/>, in place. ⚠ Only on a
-    /// private decode: the chapter's shared one is read-only.</summary>
-    public static GameZ? Apply(GameZ? gamez, int seed, SeamTiles? tiles, IReadOnlyList<TileSolver.Pin>? pins = null)
+    /// solve into for <paramref name="seed"/> around <paramref name="pins"/>, in place, with a sea
+    /// along -z when <paramref name="coast"/>. ⚠ Only on a private decode: the chapter's shared one is read-only.</summary>
+    public static GameZ? Apply(GameZ? gamez, int seed, SeamTiles? tiles, IReadOnlyList<TileSolver.Pin>? pins = null, bool coast = false)
     {
         if (gamez?.FindByName("world1") is not { Kind: "World", HasArea: true } world
             || world.PartitionCellNodes is not { } oldCells)
@@ -164,12 +182,19 @@ public static class GeneratedWorld
             Log.Error("world", $"generated world: {Chapter} lacks a ground material (terpat04={sand} terpat01={scrub} cliff01={rock}), building it unchanged");
             return gamez;
         }
+        // The chapter's sea: the texture the Enhanced ocean takes for the sea-level sheet it replaces.
+        int water = MostUsedMaterial(gamez, SceneBuilder.IsOceanBaseTexture);
+        if (water < 0 && coast)
+        {
+            Log.Error("world", $"generated world: {Chapter} has no sea material, the sea draws as sand");
+        }
+        var (waterMetres, waterTint) = WaterLook(gamez, water);
         var palette = new Palette(sand, scrub, rock, AddMaterial(gamez, ScrubEdgeTexture, scrub), AddMaterial(gamez, RockEdgeTexture, rock),
-            AddMaterial(gamez, SandBareTexture, sand), AddMaterial(gamez, ScrubBareTexture, scrub));
+            AddMaterial(gamez, SandBareTexture, sand), AddMaterial(gamez, ScrubBareTexture, scrub), water < 0 ? sand : water, waterMetres, waterTint);
 
         float half = ChunksPerSide * ChunkMetres * 0.5f;
         int repeat = MapEdgeExtender.DefaultBlockCells(Chapter);
-        var terrain = Solve(tiles, seed, pins)!;
+        var terrain = Solve(tiles, seed, pins, coast)!;
         terrain.StoneMeshes = GeneratedStones.AddMeshes(gamez, rock);
         gamez.Generated = terrain;
         long generated = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -251,7 +276,11 @@ public static class GeneratedWorld
         var end = System.Diagnostics.Stopwatch.GetTimestamp();
         double heightsMs = System.Diagnostics.Stopwatch.GetElapsedTime(start, generated).TotalMilliseconds;
         double meshesMs = System.Diagnostics.Stopwatch.GetElapsedTime(generated, end).TotalMilliseconds;
-        Log.Info("world", $"generated world: {Biome} seed={seed} over {Chapter}, {ChunksPerSide}x{ChunksPerSide} tiles of {ChunkMetres:0} m at {MeshMetres:0} m from {tiles.Tiles.Count} kinds, edge repeat {repeat}, markers kept={kept} partition entries dropped={dropped} objects={objects} of {terrain.Objects.Count}, solve ms={heightsMs:0} meshes ms={meshesMs:0}");
+        if (coast)
+        {
+            Log.Info("world", $"generated world: sea along -z, {terrain.WaterQuads} water quads in {(water >= 0 ? gamez.Materials[water].TextureName : "sand")} material {water} at {waterMetres:0.#} m a repeat, tint {waterTint.R:0.00},{waterTint.G:0.00},{waterTint.B:0.00}");
+        }
+        Log.Info("world", $"generated world: {(coast ? CoastBiome : Biome)} seed={seed} over {Chapter}, {ChunksPerSide}x{ChunksPerSide} tiles of {ChunkMetres:0} m at {MeshMetres:0} m from {tiles.Tiles.Count} kinds, edge repeat {repeat}, markers kept={kept} partition entries dropped={dropped} objects={objects} of {terrain.Objects.Count}, solve ms={heightsMs:0} meshes ms={meshesMs:0}");
         return gamez;
     }
 
@@ -259,13 +288,13 @@ public static class GeneratedWorld
     /// <paramref name="pins"/>, as heights and grounds with no mesh, so a career sortie picks its
     /// sites before the build. The solve is deterministic, so both reads see one world.
     /// Null when <paramref name="tiles"/> does not fit the grid.</summary>
-    public static Grid? Solve(SeamTiles? tiles, int seed, IReadOnlyList<TileSolver.Pin>? pins = null)
+    public static Grid? Solve(SeamTiles? tiles, int seed, IReadOnlyList<TileSolver.Pin>? pins = null, bool coast = false)
     {
         if (!Fits(tiles))
         {
             return null;
         }
-        return new Grid(tiles, TileSolver.Solve(tiles, ChunksPerSide, seed, BorderCells, pins), seed, BorderCells);
+        return new Grid(tiles, TileSolver.Solve(tiles, ChunksPerSide, seed, BorderCells, pins, SeaAllowed(tiles, seed, coast)), seed, BorderCells);
     }
 
     /// <summary>The chapter's vegetation <paramref name="entry"/> for the desert: its sand set at <see cref="SandStamps"/>
@@ -302,6 +331,68 @@ public static class GeneratedWorld
         }
 
         return VegetationMask.FromBytes(bytes, x0, z0, x0 + (2f * grid.HalfExtent), z0 + (2f * grid.HalfExtent));
+    }
+
+    /// <summary>Which placements each cell takes, by their sea corners. Without <paramref name="coast"/> no corner
+    /// is sea, so a world keeps the grid it had before the set held coasts. With it the -z border strip is open
+    /// sea, which the map edge repeats, and each lattice column's sea reaches <see cref="SeaDepths"/> corners on.
+    /// The sea corners are laid here, not drawn by the solve, so every sea joins the open sea.</summary>
+    internal static Func<int, TileSolver.Placement, bool> SeaAllowed(SeamTiles tiles, int seed, bool coast)
+    {
+        const int n = ChunksPerSide;
+        // Each turned one-cell tile's sea corners, bit k for the corner side k starts at: +x-z, +x+z, -x+z, -x-z.
+        var corners = new int[tiles.Tiles.Count * 4];
+        for (int t = 0; t < tiles.Tiles.Count; t++)
+        {
+            for (int r = 0; r < 4 && tiles.Tiles[t].Cells.Count == 1; r++)
+            {
+                for (int k = 0; k < 4; k++)
+                {
+                    corners[(t * 4) + r] |= tiles.EdgeOf(t, r, k)![0] == 'S' ? 1 << k : 0;
+                }
+            }
+        }
+        if (coast && !corners.Contains(15))
+        {
+            Log.Error("world", $"generated world: the tile set has no {OpenSea} tile, building without sea");
+            coast = false;
+        }
+        var depth = coast ? SeaDepths(seed) : null;
+        bool Sea(int i, int row) => depth != null && row <= BorderCells + depth[i];
+        var want = new int[n * n];
+        for (int c = 0; c < want.Length; c++)
+        {
+            int col = c % n, row = c / n;
+            want[c] = (Sea(col + 1, row) ? 1 : 0) | (Sea(col + 1, row + 1) ? 2 : 0) | (Sea(col, row + 1) ? 4 : 0) | (Sea(col, row) ? 8 : 0);
+        }
+        return (cell, p) => corners[(p.Tile * 4) + p.Rotation] == want[cell];
+    }
+
+    /// <summary>The sea corners each lattice column (x) carries past the open-sea strip, 0 to <see cref="CoastCells"/> - 1,
+    /// from smooth noise. A column deeper or shallower than both neighbours is levelled: a lone sea or land corner draws
+    /// a dot on the 1 km lattice. The ends fold as the map edge repeats.</summary>
+    internal static int[] SeaDepths(int seed)
+    {
+        const int n = ChunksPerSide, step = 3;
+        var rng = new Random(unchecked((seed * 7919) + 17));
+        var knots = Enumerable.Range(0, (n / step) + 2).Select(_ => rng.NextDouble() * CoastCells).ToArray();
+        var depth = new int[n + 1];
+        for (int i = 0; i <= n; i++)
+        {
+            int k = i / step;
+            double t = Mathf.SmoothStep(0f, 1f, (i - (k * step)) / (float)step);
+            depth[i] = Math.Clamp((int)(knots[k] + ((knots[k + 1] - knots[k]) * t)), 0, CoastCells - 1);
+        }
+        for (int pass = 0; pass < 2; pass++)
+        {
+            (depth[0], depth[n]) = (depth[BorderCells], depth[n - BorderCells]);
+            for (int i = 1; i < n; i++)
+            {
+                depth[i] = Math.Clamp(depth[i], Math.Min(depth[i - 1], depth[i + 1]), Math.Max(depth[i - 1], depth[i + 1]));
+            }
+        }
+        (depth[0], depth[n]) = (depth[BorderCells], depth[n - BorderCells]);
+        return depth;
     }
 
     /// <summary>The density noise's factor on the vegetation and open-ground stones. It is 0 at and below
@@ -361,6 +452,8 @@ public static class GeneratedWorld
         float half = t.HalfExtent;
 
         var mesh = new GameZMesh();
+        // Each lattice vertex's twin at y = 0, made when a sea quad first needs it.
+        var sea = new Dictionary<int, int>();
         for (int b = 0; b < side; b++)
         {
             for (int a = 0; a < side; a++)
@@ -391,6 +484,11 @@ public static class GeneratedWorld
                     _ => bare ? palette.SandBare : palette.Sand,
                 };
                 bool rock = ground == Ground.Rock;
+                if (ground == Ground.Water)
+                {
+                    mesh.Polygons.Add(WaterQuad(mesh, corners, palette, sea));
+                    continue;
+                }
                 var poly = new GameZPolygon
                 {
                     MaterialIndex = material,
@@ -423,10 +521,44 @@ public static class GeneratedWorld
                 }
                 AddEdges(poly, mesh, corners, t, qx, qz, ground, palette);
                 mesh.Polygons.Add(poly);
+                // A shore quad dips under the sea, which covers it, so the water's edge follows the slope.
+                if (corners.Any(c => mesh.Vertices[c].Y < 0f))
+                {
+                    mesh.Polygons.Add(WaterQuad(mesh, corners, palette, sea));
+                }
             }
         }
 
         return mesh;
+    }
+
+    // A sea quad as C2's own sea sheet draws: flat at y = 0 over the floor, at C2's repeat and tint,
+    // unshaded. The Enhanced ocean takes it for the sea-level sheet it replaces.
+    private static GameZPolygon WaterQuad(GameZMesh mesh, int[] corners, Palette palette, Dictionary<int, int> sea)
+    {
+        var poly = new GameZPolygon
+        {
+            MaterialIndex = palette.Water,
+            UvCoords = new List<Vector2>(4),
+            VertexColors = new List<Color>(4),
+            NormalIndices = new List<int>(4),
+        };
+        foreach (int c in corners)
+        {
+            if (!sea.TryGetValue(c, out int s))
+            {
+                var v = mesh.Vertices[c];
+                mesh.Vertices.Add(new Vector3(v.X, 0f, v.Z));
+                mesh.Normals.Add(Vector3.Up);
+                sea[c] = s = mesh.Vertices.Count - 1;
+            }
+            var at = mesh.Vertices[s];
+            poly.VertexIndices.Add(s);
+            poly.NormalIndices.Add(s);
+            poly.UvCoords.Add(new Vector2(at.X, at.Z) / palette.WaterMetres);
+            poly.VertexColors.Add(palette.WaterTint);
+        }
+        return poly;
     }
 
     // One overlay pass per side whose neighbour's ground edges into this quad: scrub over sand,
@@ -559,7 +691,10 @@ public static class GeneratedWorld
 
     // The material the chapter's own polygons paint a texture with most. The chunks then take its
     // surface type (soil) and the clutter templates keyed by that texture.
-    private static int MostUsedMaterial(GameZ gamez, string texture)
+    private static int MostUsedMaterial(GameZ gamez, string texture) =>
+        MostUsedMaterial(gamez, name => name.StartsWith(texture + ".", StringComparison.OrdinalIgnoreCase));
+
+    private static int MostUsedMaterial(GameZ gamez, Func<string, bool> texture)
     {
         var counts = new Dictionary<int, int>();
         foreach (var mesh in gamez.Meshes)
@@ -575,8 +710,7 @@ public static class GeneratedWorld
         }
         void Count(int m)
         {
-            if (m >= 0 && m < gamez.Materials.Count && gamez.Materials[m].TextureName is { } name
-                && name.StartsWith(texture + ".", StringComparison.OrdinalIgnoreCase))
+            if (m >= 0 && m < gamez.Materials.Count && gamez.Materials[m].TextureName is { } name && texture(name))
             {
                 counts[m] = counts.GetValueOrDefault(m) + 1;
             }
@@ -594,6 +728,37 @@ public static class GeneratedWorld
         return best;
     }
 
+    // How the chapter's own polygons draw a material: the median metres per texture repeat along their
+    // first edge, and their mean vertex colour. Plain ground's repeat and white when none does.
+    private static (float Metres, Color Tint) WaterLook(GameZ gamez, int material)
+    {
+        var metres = new List<float>();
+        float r = 0f, g = 0f, b = 0f;
+        int colours = 0;
+        foreach (var mesh in gamez.Meshes)
+        {
+            foreach (var p in mesh.Polygons)
+            {
+                if (material < 0 || p.MaterialIndex != material || p.VertexIndices.Count < 2 || p.UvCoords is not { Count: >= 2 } uv)
+                {
+                    continue;
+                }
+                var (a, c) = (mesh.Vertices[p.VertexIndices[0]], mesh.Vertices[p.VertexIndices[1]]);
+                float du = (uv[1] - uv[0]).Length();
+                if (du > 1e-4f)
+                {
+                    metres.Add(new Vector2(c.X - a.X, c.Z - a.Z).Length() / du);
+                }
+                foreach (var col in p.VertexColors ?? new List<Color>())
+                {
+                    (r, g, b, colours) = (r + col.R, g + col.G, b + col.B, colours + 1);
+                }
+            }
+        }
+        metres.Sort();
+        return (metres.Count > 0 ? metres[metres.Count / 2] : MetresPerRepeat, colours > 0 ? new Color(r / colours, g / colours, b / colours) : Colors.White);
+    }
+
     // A material for one of the desert's own edge textures, on the surface type of `like`.
     private static int AddMaterial(GameZ gamez, string texture, int like)
     {
@@ -606,8 +771,9 @@ public static class GeneratedWorld
     public readonly record struct PlacedObject(string Kind, string Name, Vector3 Position, float Heading, float Radius);
 
     // The materials the desert paints with: C2's three ground materials, whose textures
-    // AddTextures replaces, and the desert's own two edge overlays.
-    private readonly record struct Palette(int Sand, int Scrub, int Rock, int ScrubEdge, int RockEdge, int SandBare, int ScrubBare);
+    // AddTextures replaces, the desert's two edge overlays, and C2's sea as drawn.
+    private readonly record struct Palette(int Sand, int Scrub, int Rock, int ScrubEdge, int RockEdge, int SandBare, int ScrubBare,
+        int Water, float WaterMetres, Color WaterTint);
 
     /// <summary>The solved tiles laid into one world grid of heights and quad grounds, index 0 at
     /// the low x, low z corner. Neighbouring tiles write the same heights along a shared edge.</summary>
@@ -647,8 +813,9 @@ public static class GeneratedWorld
                 {
                     for (int a = 0; a < tiles.Quads; a++)
                     {
-                        _ground[(((row * tiles.Quads) + b) * _quads) + (col * tiles.Quads) + a] =
-                            tiles.GroundOf(tile, rot, (dx * tiles.Quads) + a, (dz * tiles.Quads) + b);
+                        byte g = tiles.GroundOf(tile, rot, (dx * tiles.Quads) + a, (dz * tiles.Quads) + b);
+                        _ground[(((row * tiles.Quads) + b) * _quads) + (col * tiles.Quads) + a] = g;
+                        WaterQuads += g == (byte)Ground.Water ? 1 : 0;
                     }
                 }
             }
@@ -661,15 +828,16 @@ public static class GeneratedWorld
             }
             Pinned = pinned;
 
-            // A slow world-scale swell over the tiles, so wide basins roll. A function of position,
-            // so every seam still meets; too gentle to change any quad's ground.
+            // A slow world-scale swell over the tiles, so wide basins roll. A function of position and
+            // the tile height, so every seam still meets; too gentle to change any quad's ground. It
+            // fades out toward sea level (SwellAboveSea), and the sea stays flat.
             var held = pinned.ConvertAll(a => Swell(a.GetCenter().X, a.GetCenter().Y)).ToArray();
             for (int j = 0; j < Samples; j++)
             {
                 for (int i = 0; i < Samples; i++)
                 {
                     float x = Centre.X - HalfExtent + (i * Spacing), z = Centre.Y - HalfExtent + (j * Spacing);
-                    _h[(j * Samples) + i] += PinnedSwell(x, z, held);
+                    _h[(j * Samples) + i] += PinnedSwell(x, z, held) * Mathf.SmoothStep(0f, SwellAboveSea, _h[(j * Samples) + i]);
                     Highest = Math.Max(Highest, _h[(j * Samples) + i]);
                 }
             }
@@ -723,6 +891,9 @@ public static class GeneratedWorld
         /// <summary>The stone shapes <see cref="Apply"/> added to the gamez, empty on a grid laid with no mesh.</summary>
         public IReadOnlyList<int> StoneMeshes { get; internal set; } = Array.Empty<int>();
 
+        /// <summary>The mesh quads of sea on the grid.</summary>
+        public int WaterQuads { get; }
+
         /// <summary>The ground height under a world point on the chunk mesh's triangles, not the finer samples the mesh
         /// skips. Each <see cref="MeshMetres"/> quad splits from its low corner to its high one.</summary>
         public float HeightAt(float x, float z)
@@ -738,8 +909,10 @@ public static class GeneratedWorld
         }
 
         /// <summary>Whether the mesh quad under a world point is rock ground.</summary>
-        public bool RockAt(float x, float z) =>
-            GroundAt((int)MathF.Floor((x - Centre.X + HalfExtent) / MeshMetres), (int)MathF.Floor((z - Centre.Y + HalfExtent) / MeshMetres)) == Ground.Rock;
+        public bool RockAt(float x, float z) => GroundUnder(x, z) == Ground.Rock;
+
+        /// <summary>Whether a world point is under the sea: a sea quad, or a shore quad's ground below y = 0.</summary>
+        public bool WaterAt(float x, float z) => GroundUnder(x, z) == Ground.Water || HeightAt(x, z) < 0f;
 
         // Past the grid's edge stand the continuation's copies of the border tiles. A normal on the
         // edge reads its neighbour there, and further out the grid clamps.
@@ -774,6 +947,9 @@ public static class GeneratedWorld
         }
 
         private static float Smooth(float t) => t * t * (3f - (2f * t));
+
+        private Ground GroundUnder(float x, float z) =>
+            GroundAt((int)MathF.Floor((x - Centre.X + HalfExtent) / MeshMetres), (int)MathF.Floor((z - Centre.Y + HalfExtent) / MeshMetres));
 
         private float ValueNoise(float x, float z, int layer)
         {

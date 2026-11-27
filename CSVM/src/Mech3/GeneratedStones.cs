@@ -112,9 +112,9 @@ public sealed class GeneratedStones
     }
 
     /// <summary>Stones a hectare on one 64 m quad: none past <see cref="MaxSlope"/>, else rock's or scree's own rate.
-    /// Open ground takes its rate times <paramref name="density"/>, the density noise's factor (0 bare, 2 densest).</summary>
+    /// Open ground takes its rate times <paramref name="density"/>, the density noise's factor (0 bare, 2 densest). The sea takes none.</summary>
     internal static float PerHectare(GeneratedWorld.Ground ground, bool scree, float slope, float density) =>
-        slope > MaxSlope ? 0f
+        slope > MaxSlope || ground == GeneratedWorld.Ground.Water ? 0f
         : ground == GeneratedWorld.Ground.Rock ? RockPerHa
         : scree ? ScreePerHa
         : (ground == GeneratedWorld.Ground.Scrub ? ScrubPerHa : SandPerHa) * density;

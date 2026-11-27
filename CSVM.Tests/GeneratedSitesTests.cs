@@ -84,6 +84,31 @@ public class GeneratedSitesTests
         Assert.All(chunk.Vertices, v => Assert.Equal(v.Y, grid.HeightAt(v.X, v.Z), 2));
     }
 
+    /// <summary>On a coastal desert no ground candidate stands on the sea, and a strike's base stands landward of
+    /// the coast cells. The stage spec carries the coast.</summary>
+    [Fact]
+    public void ACoastalDesertKeepsItsSitesOnLand()
+    {
+        var tiles = TileSolverTests.Desert;
+        var grid = GeneratedWorld.Solve(tiles, 3, null, coast: true)!;
+        var catalogue = GeneratedSites.From(grid);
+        Assert.True(grid.WaterQuads > 0);
+        Assert.True(catalogue.GroundCandidates.Count > 10, $"only {catalogue.GroundCandidates.Count} candidates");
+        Assert.All(catalogue.GroundCandidates, c => Assert.False(grid.WaterAt(c.X, c.Z), $"a candidate on the sea at ({c.X}, {c.Z})"));
+
+        float landward = GeneratedWorld.Centre.Y - grid.HalfExtent + ((GeneratedWorld.BorderCells + GeneratedWorld.CoastCells) * GeneratedWorld.ChunkMetres);
+        for (ulong seed = 1; seed <= 5; seed++)
+        {
+            var contract = new Contract(0, JobType.Strike, EmployerKind.Broker, 3, 0, 0, 0, seed);
+            var site = Assert.Single(GeneratedWorld.Solve(tiles, 3, GeneratedSites.PinsFor(contract, tiles, coast: true), coast: true)!.Pinned);
+            Assert.True(site.Position.Y >= landward, $"base at {site}");
+        }
+
+        var spec = Spec.SessionSpec.Parse(new[] { "--stage=generated:desert-coast,3" });
+        Assert.Equal((3, true), (spec.GeneratedSeed, spec.GeneratedCoast));
+        Assert.False(Spec.SessionSpec.Parse(new[] { "--stage=generated:desert,3" }).GeneratedCoast);
+    }
+
     /// <summary>A strike pins the flat base inside the repeated border, and its targets stand on the
     /// base's flat middle. The world build, solving with the same pins, lays the ground the catalogue read.
     /// A patrol pins nothing.</summary>

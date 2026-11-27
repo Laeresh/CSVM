@@ -378,7 +378,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 if (page == DesertBriefing)
                 {
                     // Deferred: the map's off-screen render reads back black while the launch is still posing.
-                    Godot.Callable.From(() => OpenSortie(CareerSortieDraft.Open(_career, _host.Data, generated: Mech3.GeneratedWorld.ParseSeed(Mech3.GeneratedWorld.Biome)))).CallDeferred();
+                    Godot.Callable.From(() => OpenSortie(CareerSortieDraft.Open(_career, _host.Data, generated: Mech3.GeneratedWorld.Parse(Mech3.GeneratedWorld.Biome)?.Seed))).CallDeferred();
                     break;
                 }
 

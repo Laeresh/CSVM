@@ -11,7 +11,8 @@ namespace CSVM.Mech3;
 /// outer <c>repeat</c> cells must also meet copies of themselves, since the map-edge continuation
 /// repeats them outward (<see cref="MapEdgeExtender.FoldAxis"/>). A dead end starts again.
 /// A multi-cell tile is one option per cell, joined by inner edges only its own cells match, and
-/// stays out of the repeated border. Pins go down first, and failing ones move (<see cref="Move"/>).
+/// stays out of the repeated border. Pins go down first, failing ones move (<see cref="Move"/>), and
+/// <c>allow</c> bars tiles from cells: a world without sea bars every coast tile.
 /// </summary>
 public static class TileSolver
 {
@@ -21,8 +22,9 @@ public static class TileSolver
     private const int PinTries = 3;
 
     /// <summary>The tile placed at grid cell (<paramref name="col"/> along x, <paramref name="row"/>
-    /// along z) is <c>Cells[(row * n) + col]</c>. Throws when no attempt solves.</summary>
-    public static Solution Solve(SeamTiles set, int n, int seed, int repeat, IReadOnlyList<Pin>? pins = null)
+    /// along z) is <c>Cells[(row * n) + col]</c>. Throws when no attempt solves. With
+    /// <paramref name="allow"/>, cell (row * n) + col picks freely only the placements it allows; a pin stands regardless.</summary>
+    public static Solution Solve(SeamTiles set, int n, int seed, int repeat, IReadOnlyList<Pin>? pins = null, Func<int, Placement, bool>? allow = null)
     {
         pins ??= Array.Empty<Pin>();
         repeat = Math.Clamp(repeat, 1, n);
@@ -69,7 +71,7 @@ public static class TileSolver
             return id;
         }
 
-        var model = new Model(set, n, repeat, options, edge, back, ids.Count);
+        var model = new Model(set, n, repeat, options, edge, back, ids.Count, allow);
         var links = Links(n, repeat);
         var layout = pins;
         for (int attempt = 0; attempt < MaxAttempts; attempt++)
@@ -136,7 +138,7 @@ public static class TileSolver
         var domain = new List<int>[n * n];
         for (int c = 0; c < domain.Length; c++)
         {
-            domain[c] = new List<int>(m.Border(c) ? m.Basic : m.Free);
+            domain[c] = new List<int>(m.Start[c]);
         }
         // Pins first. One that leaves the grid, overlaps another or stands a big tile in the border fails the layout.
         var pinned = new bool[n * n];
@@ -292,10 +294,10 @@ public static class TileSolver
     public sealed record Solution(Placement[] Cells, IReadOnlyList<Pin> Pins);
 
     // A solve's fixed inputs. The solver picks Free options (weight above 0), a border cell only
-    // Basic ones: no multi-cell tile stands where the edge repeats.
+    // Basic ones: no multi-cell tile stands where the edge repeats. Start holds each cell's, less what allow bars.
     private sealed class Model
     {
-        public Model(SeamTiles set, int n, int repeat, List<Placement> options, int[,] edge, int[,] back, int seamCount)
+        public Model(SeamTiles set, int n, int repeat, List<Placement> options, int[,] edge, int[,] back, int seamCount, Func<int, Placement, bool>? allow)
         {
             (Set, N, Repeat, Options, Edge, Back, SeamCount) = (set, n, repeat, options, edge, back, seamCount);
             Free = Enumerable.Range(0, options.Count).Where(o => set.Tiles[options[o].Tile].Weight > 0f).ToArray();
@@ -304,6 +306,12 @@ public static class TileSolver
             for (int o = 0; o < options.Count; o++)
             {
                 Index[options[o]] = o;
+            }
+            Start = new int[n * n][];
+            for (int c = 0; c < Start.Length; c++)
+            {
+                var start = Border(c) ? Basic : Free;
+                Start[c] = allow == null ? start : start.Where(o => allow(c, options[o])).ToArray();
             }
         }
 
@@ -324,6 +332,8 @@ public static class TileSolver
         public int[] Free { get; }
 
         public int[] Basic { get; }
+
+        public int[][] Start { get; }
 
         public Dictionary<Placement, int> Index { get; }
 
