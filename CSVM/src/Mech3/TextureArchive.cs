@@ -740,6 +740,7 @@ public sealed class TextureArchive : IDisposable
     // Lookup name (the record's Key, today's PNG base name) -> the record.
     private readonly Dictionary<string, TextureImage> _byBaseName = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ImageTexture?> _cache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ImageTexture> _normals = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (bool HasAlpha, bool Soft, AlphaClass Class)> _alphaInfo = new(StringComparer.OrdinalIgnoreCase);
     // "texture|base sheet" -> its coast profile, null where the pixels give no crossing.
     private readonly Dictionary<string, CoastProfile?> _coastProfiles = new(StringComparer.OrdinalIgnoreCase);
@@ -1199,15 +1200,28 @@ public sealed class TextureArchive : IDisposable
 
     /// <summary>Answers <paramref name="name"/> with <paramref name="image"/> from now on, in place of
     /// any texture the game ships by that name; the generated world's ground. The record's key is
-    /// <paramref name="key"/>, the name an HD pack is asked for, so no pack paints over it.</summary>
-    public void AddGenerated(string name, string key, Image image)
+    /// <paramref name="key"/>, the name an HD pack is asked for, so no pack paints over it.
+    /// The optional tangent-space normal map (<paramref name="normal"/>) is what <see cref="NormalOf"/> answers.</summary>
+    public void AddGenerated(string name, string key, Image image, Image? normal = null)
     {
         bool alpha = image.DetectAlpha() != Image.AlphaMode.None;
         image.Convert(alpha ? Image.Format.Rgba8 : Image.Format.Rgb8);
         _byBaseName[name] = new TextureImage(name, key, image.GetWidth(), image.GetHeight(),
             alpha ? AlphaClass.Full : AlphaClass.None, 0, alpha, image.GetData());
         _cache.Remove(name);
+        _normals.Remove(name);
+        if (normal != null)
+        {
+            normal.Convert(Image.Format.Rgb8);
+            normal.GenerateMipmaps();
+            _normals[name] = ImageTexture.CreateFromImage(normal);
+        }
     }
+
+    /// <summary>The normal map <see cref="AddGenerated"/> gave a texture, null for every texture the
+    /// game ships. A world surface wearing one takes the ground normal arm.</summary>
+    public ImageTexture? NormalOf(string materialTextureName) =>
+        _normals.GetValueOrDefault(Path.GetFileNameWithoutExtension(materialTextureName));
 
     /// <summary>The coast profile of a <see cref="PaintedCoasts"/> texture, read off its authored
     /// pixels against the mean colour of the base sheet <paramref name="baseTexture"/>, and cached.

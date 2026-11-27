@@ -90,7 +90,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave A, missions on the desert
 
 1. ☑ Merge the career branch into `genworld`
-2. ☐ Patrol and strike fly over the generated desert (`--career-seed=` with `--stage=generated:desert`)
+2. ☑ Patrol and strike fly over the generated desert (`--career-seed=` with `--stage=generated:desert`)
 
 ### Wave B, world pieces
 
@@ -102,10 +102,10 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, look
 
-7. ☐ Normal maps for the desert's textures
+7. ☑ Normal maps for the desert's textures
 8. ☐ Stones and denser clutter under the density noise
 9. ☐ Tile map images and the briefing map
-10. ◐ A stylised offline map (exploration)
+10. ☑ A stylised offline map (exploration)
 
 ### Wave D, career
 
@@ -159,7 +159,62 @@ career worktrees or commit onto the career branch.
 
 **⚠ Traps.** The career session keeps committing; merge from its branch, never from its worktree.
 
-## A2 ☐ Patrol and strike fly over the generated desert
+## A2 ☑ Patrol and strike fly over the generated desert
+
+**Landed.** `--career-seed=<n>` with `--stage=generated:desert,<seed>` generates and flies a patrol
+or a strike over the desert. `Session/Career/GeneratedSites.cs` fills a `SiteCatalogue` from the
+solved ground through `SiteCatalogue.Build` and `WithGround`, so the catalogue, `MissionSpec` and
+`CareerDirector.Generate` keep their shapes. Its routes are flight lanes until B6: a ring of 8
+points of 800 m radius over each 2 km block of the solved middle (36 lanes inside the 2-cell border
+the map edge repeats), every lane 150 m over the world's highest ground (500 m on seed 1). Its
+ground candidates are the lane points on ground that is not rock and that `GroundPlacer.Fits` passes
+for a supply dump, read off the grid (255 on seed 1). `GeneratedWorld.Solve` lays the same seed's
+grid with no mesh (the world build solves it again; the solve is about 100 ms), and its `Grid` now
+answers `HeightAt` (the chunk mesh's 64 m vertices) and `RockAt`. The targets are still stood by
+`WorldGroundProbe` on the built chunks, which are ordinary terrain sheets, so the probe needed no
+change. `SessionSpec` gives a career sortie on the stage no 600 m spawn override, which would beat its start.
+
+The TODOs, settled against the code:
+
+- **Where the catalogue plugs in.** Per chapter, `CareerDirector.TryCreate` runs `HarvestSites`
+  (the chapter's `AiNets`, then each campaign mission's and `IA1`'s player start and zeppelins) and
+  filters it with `CareerLandSites.OnLand`. On a generated stage `TryCreate` takes
+  `GeneratedSites.Desert(seed)` instead and skips the land filter, whose C2 list names C2's old
+  positions. `ResolveSpec` keeps the borrowed chapter (`GeneratedWorld.Chapter`, C2) rather than the
+  contract's, so the world build still swaps C2's ground.
+- **Which prefabs a strike copies.** C2's `PrefabModels` row: `supply_dump` is `grasshut`, and C2
+  ships no gun model, so `CanFly(C2, Strike)` holds and `Generate` buys no flak. The table is
+  unchanged. The hut survives the swap because `GameZ.FindByName` searches every node and only the
+  partition entries are dropped. Flak over the desert waits for a gun model (B5's objects, or the
+  remake-owned model set the table's comment names).
+- **What a career mission keeps of C2's markers.** Nothing it reads. The generated catalogue holds
+  no C2 net, start or zeppelin, so there is no mooring and every desert sortie is far. The spawn
+  list is the sortie's start, and no Instant Action director runs (that needs `--ia=`), so no IA1
+  AI flies C2's paths: the only aircraft are the gang and the sortie's enemies. C2's 52 world
+  emplacements are placed by data and none is alive, their geometry having left the partition. The
+  markers stay in the gamez, unread.
+
+**Verified.** Unit tests (`GeneratedSitesTests`, 4): on a hand-made ground (flat west of x = 0, a
+30 degree ramp east, rock in the north) every candidate stands on flat non-rock ground inside the
+area and every lane is a closed 8-point ring at the lanes' height; patrol and strike both generate
+over it for five seeds, the strike's targets on candidates and with no flak; on the shipped desert
+(seed 1) 36 lanes, more than 36 candidates, all inside the solved middle and off rock, and
+`Grid.HeightAt` equal to a built chunk's vertex heights; a seed launch on the stage keeps C2, its
+generated seed and no spawn override. With the existing tests: `dotnet test --filter`
+`GeneratedSites|GeneratedWorld|TileSolver|Career|MissionGenerator|GroundPlacer|WorldGroundProbe|SiteCatalogue|SessionSpec`,
+615 passed. Probes through `RunProbe.ps1` at 1600x900, `--graphics=enhanced`, `--stage=generated:desert,1`:
+`--career-seed=7` is a threat 5 strike, three `grasshut` dumps placed at heights 89 to 95 m around
+(-8000, -11400), no flak, three defenders and one reserve; `--career-seed=3` is a threat 3 patrol on
+`gen_lane_4_2`, its three first-wave fighters spawned on the lane's points at 500 m. The captures
+(`.scratch/orch-genworld/a2/`): the strike's start in chase view over flat sand with a wingman
+alongside; a nose view from 100 m above a dump showing a small thatched hut standing on the sand
+under its Supply Dump marker; a nose view over the patrol's lane showing mesas and a basin, with one
+first-wave fighter head-on about 200 m ahead under its marker. No `ERROR` in any probe's
+`.out` or `.godot.log`; each `.err` ends with the render thread's `finalize` error at exit, which the
+same probe without `--career-seed=` prints too. Not run: the engine battery, and no engine suite
+pins the generated sortie yet.
+
+**Original approach (kept for reference).**
 
 **Goal.** `--career-seed=<n>` together with `--stage=generated:desert,<seed>` builds and flies a
 patrol or a strike over the generated desert, the way the career's B14 does on C3.
@@ -316,7 +371,56 @@ overview; the weights and the off-centre placement break that up.
 
 # Wave C, look
 
-## C7 ☐ Normal maps for the desert's textures
+## C7 ☑ Normal maps for the desert's textures
+
+**Landed.** `desert_ground.py` writes a tangent-space normal map beside each ground,
+`<name>_normal.png.bin` at 256 px and at 1024 px under `hd/`, from the field its picture was painted
+from: sand's drifts and grain with its olive speckles raised as tufts, scrub's bushes over its ground
+swell, rock's blotches with its cracks cut in as grooves. Each map is scaled to an RMS slope
+(`RELIEF`, TUNE: sand 0.25, scrub 0.4, rock 0.5), and the pictures come out byte-identical. The
+edge overlays take none, since they blend over a ground that has its own. `GeneratedWorld.AddTextures`
+loads each map with its picture and `TextureArchive.AddGenerated` keeps it, answered by `NormalOf`;
+the bare grounds share the sand and scrub maps. Where world materials are built:
+`SceneBuilder.BuildMaterial` makes every world surface a `ShaderMaterial` on the generated bias
+shader (no `StandardMaterial3D`), under Original and Enhanced alike. It now asks `NormalOf` for
+each textured material, and only a generated ground answers, so only an opaque, unscrolled, dry one
+takes a new key bit (2^30) and the `ground_normal_tex` uniform. The shader text adds
+`GroundNormalLines` in the Enhanced lit world arm alone, after `ALBEDO`, and rewrites `NORMAL`, which
+the terrain-shadow `light()` reads. The Original text, and every chapter surface's key and text,
+are unchanged. Mirrored UVs: the frame is not the mesh's tangents (the chunks carry none) but the
+gradient of u and v across the surface, built per pixel from `dFdx`/`dFdy` of the view position and
+UV and signed by the screen's orientation. A repeat mirrored in u or v therefore turns its frame with
+its UVs, and a mirror line falls on quad edges, never inside a triangle. Rock's top-down mapping,
+stretched down a face, stretches its frame the same way. Strength `GroundNormalStrength` is 2.5
+(TUNE), a factor on the stored slopes; 1.0 changed little at 110 m (`try10_low_enh.png`). Size: the
+six maps add 6.98 MB, 0.43 MB at 256 px and 6.55 MB at 1024 px.
+
+What it does not reach: a face in the terrain shadow or turned from the sun is lit by the flat GI
+floor (`EMISSION`) and ambient, which read no normal, so its relief does not show. Perturbed normals
+face the sun a little less on average, so lit ground reads slightly darker. Original mode is
+unshaded and shows no relief.
+
+**Verified.** `GraphicsModeTests.AGroundNormalMapIsEnhancedOnly`: the Original text with the arm
+equals the plain ground's, and the Enhanced text is the plain ground's plus exactly the sampler line
+and the fragment lines. `desert_ground.py` asserts that a height rising along +u leans the normal
+toward -u. `dotnet test --filter`
+`GraphicsModeTests|GeneratedWorld|TextureArchive|SceneBuilder|XrUnderInterior|ShaderTwins|GeneratedSites|TileSolver`,
+62 passed. Probes through `RunProbe.ps1` at 1600x900, `--freecam --frames=90`, seed 1, before and
+after (`.scratch/orch-genworld/c7/`): low at `--pos=-4900,230,-5500 --lookat=-4125,170,-6250`
+(about 110 m over sand, facing a mesa cliff) and 300 m at `--pos=-6400,420,-5200
+--lookat=-5600,140,-6600`, Enhanced with Rich vegetation. The log reads "7 of 7 ground textures, 5
+with normal maps". Low: the sunlit cliff faces show streaks of relief running down the slope with
+the stretched rock, the shadowed face is unchanged, and the sand in front shows its tufts as a
+faint speckle; 24 % of pixels changed, mean 2.1 of 255. 300 m: the scrub patches read darker and
+more contrasted, the sand barely changes; mean 2.0. HD pack (`--hd=Z:\CSVM\HD`, the 1024 px set):
+the same, finer, mean 2.9. `--graphics=original` low: pixel hash unchanged (`b40b018d2046087629b11580ed332697`). C2
+regression at the 300 m pose: Enhanced `c4cd7075a11f668dc11901bafcfc4e92` and Original
+`f6dd34627c55b4c8b8a24d8c0d45b9e4` before and after, the
+Enhanced one stable on a second before run. No `ERROR` in any probe but the exit-time render-thread
+`finalize` line every probe prints. Not run: the engine battery. The look is the user's call at the
+controls.
+
+**Original approach (kept for reference).**
 
 **Goal.** The desert's sand, scrub and rock show relief close up.
 
@@ -367,7 +471,7 @@ draws its map>
 **⚠ Traps.** A shipped image of a tile with chapter buildings or textures in it would carry the game's
 pixels into the repo; render on the player's machine only.
 
-## C10 ◐ A stylised offline map (exploration)
+## C10 ☑ A stylised offline map (exploration)
 
 **Landed.** `CSVM/data/generated_tiles/desert_map.py` (`python desert_map.py [seed] [out_dir]`)
 draws `desert.json`'s tiles as a paper map from our own data only: the tile heights and ground
