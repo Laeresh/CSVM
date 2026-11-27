@@ -209,6 +209,10 @@ public sealed class CareerTunes
 
     public int AmbushThreatShift { get; init; } = 1;
 
+    /// <summary>How far, in metres, a flown ambush waits above the flight's start (B17). Provisional,
+    /// the user to confirm.</summary>
+    public float AmbushHeight { get; init; } = 400f;
+
     /// <summary>The most hidden bonus objectives a contract carries (phase 4, decision 6), the chance
     /// of each, and the share of the base fee each pays. Provisional, the user to confirm.</summary>
     public int MaxBonuses { get; init; } = 2;

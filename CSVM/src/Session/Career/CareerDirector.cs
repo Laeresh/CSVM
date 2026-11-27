@@ -252,6 +252,9 @@ public sealed class CareerDirector
     /// <summary>Whether the reserve wave has been released.</summary>
     public bool ReserveReleased { get; private set; }
 
+    /// <summary>Whether the contract's ambush wave has been released; false on a sortie without one.</summary>
+    public bool AmbushReleased { get; private set; }
+
     /// <summary>Whether this sortie is a base defence: the gang's broadside on the raiders, lost with its hull.</summary>
     public bool Defence => Contract.Job == JobType.Defence;
 
@@ -566,11 +569,13 @@ public sealed class CareerDirector
         }
 
         var modifiers = ContractModifiers.Roll(contract, CareerWeather.Load(), CareerTunes.Default);
-        mission = mission with
+        int shown = spec.CareerSortie?.Shown ?? 0;
+        mission = (modifiers.Ambush ? MissionGenerator.WithAmbush(mission) : mission) with
         {
             WeatherMission = modifiers.Weather?.Mission,
             Bonuses = modifiers.Bonuses,
-            RevealedBonuses = modifiers.BonusesShown(spec.CareerSortie?.Shown ?? 0).Count,
+            RevealedBonuses = modifiers.BonusesShown(shown).Count,
+            AmbushRevealed = modifiers.AmbushShown(shown),
         };
         string from = spec.CareerSeed is { } flag ? $"--career-seed={flag}" : "the menu";
         Log.Info("core", $"career: {contract.Job} threat {contract.Threat} seed {contract.Seed} from {from}: {mission.Enemies.Count} enemies ({mission.Enemies.Count(e => e.Wave == EnemyWave.Reserve)} in reserve), {mission.Targets.Count} targets, {mission.WingmanSeats} wingmen, start ({mission.PlayerStart.X:0},{mission.PlayerStart.Y:0},{mission.PlayerStart.Z:0}) heading {mission.PlayerHeadingDeg:0}");
@@ -582,6 +587,11 @@ public sealed class CareerDirector
         for (int i = 0; i < mission.Bonuses.Count; i++)
         {
             Log.Info("core", $"career: bonus {CareerBriefing.Bonus(mission.Bonuses[i])} ({(i < mission.RevealedBonuses ? "revealed" : "hidden")})");
+        }
+
+        if (modifiers.Ambush)
+        {
+            Log.Info("core", $"career: ambush of {mission.Enemies.Count(e => e.Wave == EnemyWave.Ambush)} aircraft ({(mission.AmbushRevealed ? "revealed" : "hidden")})");
         }
 
         return new CareerDirector(spec, contract, mission, catalogue)
@@ -877,6 +887,11 @@ public sealed class CareerDirector
             Post($"BONUS: {CareerBriefing.Bonus(bonus).ToUpperInvariant()}");
         }
 
+        if (Mission.AmbushRevealed)
+        {
+            Post("RADIO: AMBUSH EXPECTED");
+        }
+
         if (_rigs.Count > 0 && _rigs[0].Controller is { } captain)
         {
             WireCaptain(captain);
@@ -967,6 +982,11 @@ public sealed class CareerDirector
             ReleaseReserve();
         }
 
+        if (!AmbushReleased && AmbushDue())
+        {
+            ReleaseAmbush();
+        }
+
         // Decision 17: a base defence is lost with the hull, by ZeppelinDamage's survivor rule.
         if (Defence && GangHull != null && _hulls?.IsDead(GangHull.Node) == true)
         {
@@ -1001,7 +1021,7 @@ public sealed class CareerDirector
         }
 
         // An assault's hull down leaves nothing to fight for, so a cannon still standing is lost with it.
-        if (_met.Count == Mission.Objectives.Count || (Assault && _met.Any(i => Mission.Objectives[i].Primary)))
+        if ((_met.Count == Mission.Objectives.Count && AmbushSettled()) || (Assault && _met.Any(i => Mission.Objectives[i].Primary)))
         {
             // The wingmen finishing it while the captain waits on the relaunch is still a down.
             Finish(captainDown: _offer != null);
@@ -1149,7 +1169,7 @@ public sealed class CareerDirector
         var skills = ace?.Stats(CareerTunes.Default);
         var ai = inputs.Spawn(new AiSpawn(StockAirframes.Node(flight.Airframe), flight.Position,
             flight.Position + start.Forward, pilot, scheme, InstantActionRuntime.EnemyTeam,
-            Inert: flight.Wave == EnemyWave.Reserve, ShippedSkins: scheme == null, AttackRating: rating,
+            Inert: flight.Wave != EnemyWave.Initial, ShippedSkins: scheme == null, AttackRating: rating,
             Difficulty: DifficultyOf(flight.Skill), Fit: Defence || ClientDefence ? RaiderFit() : Duel ? GunsOnlyFit() : null,
             RosterSkills: skills, PilotName: ace?.Name, Ace: ace != null, ObjectiveMarker: ace != null));
         if (ai == null)
@@ -1304,6 +1324,31 @@ public sealed class CareerDirector
             Post("ENEMY RESERVE INBOUND");
         }
     }
+
+    // B17: the ambush comes once half the first wave is down, whatever the job's reserve trigger.
+    private bool AmbushDue()
+    {
+        var first = _enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).ToList();
+        return _enemies.Any(e => e.Flight.Wave == EnemyWave.Ambush)
+            && first.Count > 0 && first.Count(e => _down.Contains(e.Aircraft)) * 2 >= first.Count;
+    }
+
+    private void ReleaseAmbush()
+    {
+        AmbushReleased = true;
+        var ambush = _enemies.Where(e => e.Flight.Wave == EnemyWave.Ambush).ToList();
+        foreach (var (flight, aircraft) in ambush)
+        {
+            aircraft.Activate(flight.Position, flight.Position + new SpawnPoint(flight.Position, flight.HeadingDeg).Forward);
+        }
+
+        Log.Info("core", $"career: ambush released after {_elapsed:0.0} s, {ambush.Count} aircraft{(Mission.AmbushRevealed ? ", as the radio called it" : "")}");
+        Post("AMBUSH!");
+    }
+
+    // A released ambush holds the ending until it is down; one never released holds nothing.
+    private bool AmbushSettled() =>
+        !AmbushReleased || _enemies.Where(e => e.Flight.Wave == EnemyWave.Ambush).All(e => _down.Contains(e.Aircraft));
 
     // What the ending tells the bonuses. A client defence's hull counts lost at its first gas bag down.
     private BonusFacts Facts(bool primary, bool hullLost, int gunShots, int gunHits)

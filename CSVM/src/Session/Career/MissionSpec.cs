@@ -3,11 +3,16 @@ using Godot;
 
 namespace CSVM.Session.Career;
 
-/// <summary>When an enemy flight joins the sortie: at the start, or with the one reserve wave.</summary>
+/// <summary>When an enemy flight joins the sortie: at the start, with the one reserve wave, or with
+/// the contract's rolled ambush (phase 4 B17).</summary>
 public enum EnemyWave
 {
     Initial,
     Reserve,
+
+    /// <summary>Released once half the first wave is down. ⚠ No objective names it: a released ambush
+    /// holds the ending until it is down, and one never released holds nothing.</summary>
+    Ambush,
 }
 
 /// <summary>What releases the reserve wave.</summary>
@@ -136,4 +141,7 @@ public sealed record MissionSpec
 
     /// <summary>How many of <see cref="Bonuses"/>, from the first, the board revealed; the HUD names only these.</summary>
     public int RevealedBonuses { get; init; }
+
+    /// <summary>Whether the board revealed the contract's ambush; the radio then calls it at the start.</summary>
+    public bool AmbushRevealed { get; init; }
 }

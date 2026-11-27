@@ -334,7 +334,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 14. ☐ Escort
 15. ☑ Bounty and duel
 16. ☑ Base defence for a client
-17. ◐ Weather, night and the hidden ambush in flight
+17. ☑ Weather, night and the hidden ambush in flight
 18. ☑ Bonus objectives in flight
 19. ☐ Ground defence for a client
 
@@ -1310,7 +1310,7 @@ airfield site instead of the Pandora; the failure rule; the pay>.
 
 **⚠ Traps.** <TODO>
 
-## B17 ◐ Weather, night and the hidden ambush in flight
+## B17 ☑ Weather, night and the hidden ambush in flight
 
 **Landed (weather half).** A career sortie flies the weather its contract rolled. `MissionSpec`
 gains `WeatherMission`, the rolled `WeatherVariant.Mission` or null for the world's own;
@@ -1327,13 +1327,64 @@ keys give the chapter tune. Night was never rolled: A3 carries the world's own `
 so nothing changed there and no pinned seed's modifiers moved. The release tier's `career-weather`
 now also checks every variant's below-cloud zone keeps its world's day or night (all eleven do).
 The lighting lab (a `--freecam` tool) still saves to the spec's mission, not the rolled weather's.
-**The ambush wave is still open** (it waits on `CareerDirector.cs`).
 
 **Verified (weather half).** `CareerModifiersTests.AMenuSortie_FliesTheWeatherTheBoardRolled_EachVariantAndNone`:
 over 400 C4 seeds the contract rebuilt from the menu's launch spec rolls the board's weather, the
 rolls cover none, M01 and M05, and seed 3 rolls M05. The gate suite `career-weather-flown` flies that
 C4 patrol the menu's way: the spec carries M05, every fog zone and the precipitation are M05's (rain)
 and differ from `IA1`'s, a tune only `C4/M05` holds reaches the rig, and C4 stays day.
+
+**Landed (ambush half).** A contract's rolled ambush flies as a wave of its own.
+- `EnemyWave` gains `Ambush`, appended. `MissionGenerator.Generate` is unchanged and never buys one:
+  `MissionGenerator.WithAmbush(spec, tunes)` appends it, and `CareerDirector.TryCreate` calls it when
+  `ContractModifiers.Roll` (the same roll the weather and bonuses read) has `Ambush`. Its draws are on
+  the dice stream `"ambush"` (`MissionGenerator.AmbushStream`), so every other enemy, target and
+  start stays exactly as generated; `BuyAir`'s per-wave purchase is now the shared `Buy`, the same
+  draws in the same order.
+- The wave is bought on top of the budget: `AmbushThreatShift` skulls (one) times `BudgetPerSkull`,
+  the threat a revealed ambush adds on the board, at least one plane, at the contract's skill.
+  `Budget` and `Spent` both grow by it. It waits abreast at the flight's start, `AmbushHeight` (400 m)
+  above it, nosed at the centre: the flight has flown on to the fight, so it comes from behind and
+  above.
+- `MissionSpec.AmbushRevealed` is `ContractModifiers.AmbushShown(Shown)`. `Begin` posts
+  "RADIO: AMBUSH EXPECTED" for a revealed one; a hidden one posts nothing until it comes.
+- The director spawns every wave but the first inert. Once half the first wave is down (or all of
+  it), whatever the job's reserve trigger, it activates the ambush where it waits
+  (`CareerDirector.AmbushReleased`), logs `career: ambush released after ...` and posts "AMBUSH!".
+- No objective names the ambush, so the reserve's `IsMet` (which reads its own wave) and the
+  briefing (which counts the first wave and the reserve) never see it. The ending's "every objective
+  met" also needs a released ambush down (`AmbushSettled`); one never released holds nothing. An
+  assault still ends on its primary alone. The ambush is never part of the primary: a quit or the
+  captain's down with it flying pays what the objectives met, and its kills pay as any enemy down.
+- `ContractModifiers.AmbushSuits(job)`: a duel, a base defence and a client defence never roll one.
+  The ambush draw keeps its fixed index, so no other roll moved; on those jobs the board shows no
+  ambush and its threat skull, and a reveal that went to it goes to the first bonus. B11's cargo raid
+  takes one as every other job does.
+- Pinned seeds: no `MissionGeneratorTests` pin moved (the generator buys nothing new). No gate
+  suite's `--career-seed=` sortie (70, 212, 3, 9, 29, 38, 32, 10) nor the menu contracts of strike 70
+  and the weather patrol 3 rolls an ambush, so every one flies as before.
+- Tests: `CareerAmbushTests` (the wave appended over 50 seeds of patrol, strike and bounty with every
+  other enemy, the objectives and the trigger unchanged, the budget and spend one skull up, placed
+  behind and above; `Generate` never buys one; a duel and both defences never roll one, the other
+  jobs at the tunes' chance; the suite seeds roll none and seed 22's first offer is the first patrol
+  with an ambush). The gate's `career-weather-flown` also flies `--career-seed=22` (a C3 patrol, two
+  in the first wave, one reserve, one ambush) with every hidden item revealed: the radio line at the
+  start, the ambush inert above the flight's start with one of two down, released with "AMBUSH!" at
+  the second, the sortie flying on with every objective met, and the ambush down winning it.
+
+Calls made while the user was away, **provisional, user to confirm**:
+1. The trigger is half the first wave down (or all of it) on every job, not a time: the flight is
+   committed to the fight when it comes. A bounty's lone ace down releases it.
+2. On top of the budget, one skull's worth (`AmbushThreatShift` × `BudgetPerSkull`): an ambush is a
+   surprise cost, and the skull it buys is the one the board adds once it is revealed.
+3. It waits at the flight's start, 400 m above it (`AmbushHeight`), abreast 200 m apart.
+4. Never part of the primary or a secondary, never on the briefing, never paid as an objective. A
+   released ambush holds the ending until it is down; one never released holds nothing.
+5. No ambush on a duel (an honour challenge) or on a base or client defence (already a raid whose
+   second wave surprises). Patrol, strike, bounty, zeppelin assault and the cargo raid take one.
+6. The HUD lines are "RADIO: AMBUSH EXPECTED" at the start when revealed and "AMBUSH!" at the release.
+
+**Verified (ambush half).** <pending orchestrator run>
 
 **Goal.** A contract's weather and time of day are flown as rolled; a hidden ambush wave arrives
 as rolled.

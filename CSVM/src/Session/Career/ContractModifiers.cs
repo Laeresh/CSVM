@@ -174,7 +174,7 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
         WeatherVariant? rolled = variants.Count > 0 && dice.Unit(WeatherChanceDraw) < tunes.WeatherChance
             ? variants[dice.Range(WeatherPickDraw, 0, variants.Count - 1)]
             : null;
-        bool ambush = dice.Unit(AmbushDraw) < tunes.ContractAmbushChance;
+        bool ambush = AmbushSuits(contract.Job) && dice.Unit(AmbushDraw) < tunes.ContractAmbushChance;
 
         var bonuses = new List<BonusObjective>();
         for (int slot = 0; slot < tunes.MaxBonuses; slot++)
@@ -194,6 +194,10 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
 
         return new ContractModifiers(rolled, weather.Night(contract.Chapter), ambush, bonuses);
     }
+
+    /// <summary>Whether <paramref name="job"/> can carry an ambush (B17). A duel is an honour challenge,
+    /// and a base or client defence is already a raid whose second wave surprises.</summary>
+    public static bool AmbushSuits(JobType job) => job is not (JobType.Duel or JobType.Defence or JobType.ClientDefence);
 
     /// <summary>Whether the board shows the ambush when it may reveal <paramref name="shown"/> items.</summary>
     public bool AmbushShown(int shown) => Ambush && shown > 0;

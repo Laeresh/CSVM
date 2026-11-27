@@ -552,7 +552,10 @@ Action from an `InstantActionDef`. The generator works in five steps.
    decides how many hidden modifiers the board reveals. The weather is one of the `weather.json`
    files the world's own missions ship (`CSVM/data/career_weather.json`), and the sortie flies that
    mission's fog, cloud band, wind and precipitation over the world's `IA1`. Time of day is not
-   rolled: a world keeps its own day or night (C1B and C5 are night).
+   rolled: a world keeps its own day or night (C1B and C5 are night). An ambush is one skull's worth
+   of planes on top of the budget, waiting above where the flight started; it comes in once half the
+   first wave is down ("AMBUSH!"), and the sortie is not over until it is down. A revealed one is
+   called on the radio at the start. A duel and a base or client defence never carry one.
 5. **Write the objectives.** The template's objectives become entries the existing objective and
    HUD message systems already show: primary (must be done for payment), secondary (paid extra),
    and the hidden bonus objectives.
