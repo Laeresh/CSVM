@@ -1217,7 +1217,7 @@ public sealed class TextureArchive : IDisposable
         {
             normal.Convert(Image.Format.Rgb8);
             normal.GenerateMipmaps();
-            _normals[name] = ImageTexture.CreateFromImage(normal);
+            _normals[name] = TextureUpload.Create(normal);
         }
     }
 

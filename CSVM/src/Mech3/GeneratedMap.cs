@@ -335,7 +335,7 @@ public static class GeneratedMap
 
             image.GenerateMipmaps();
             var material = new ShaderMaterial { Shader = shaders[k is ScrubEdge or RockEdge ? 1 : 0] };
-            material.SetShaderParameter("albedo_tex", ImageTexture.CreateFromImage(image));
+            material.SetShaderParameter("albedo_tex", TextureUpload.Create(image));
             return material;
         }).Append(new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = SeaColour }).ToArray();
     }
