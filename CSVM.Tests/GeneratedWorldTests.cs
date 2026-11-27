@@ -75,6 +75,81 @@ public class GeneratedWorldTests
         }
     }
 
+    /// <summary>A coastal world's land stops at the waterline: no land corner lies under the sea, and the shore's cut
+    /// corners lie on y = 0. With the chapter's surf ring material, a ring runs along the shore flat at y = 0 over the
+    /// sheet. Its U is at most 1 at the seaward edge and below 0 under the land.</summary>
+    [Fact]
+    public void ACoastalWorldsLandStopsAtTheWaterlineUnderItsSurf()
+    {
+        var gz = HandBuiltWorld(out var world, out _, out int marker);
+        var sea = new GameZMesh();
+        sea.Vertices.Add(new Vector3(0f, 0f, 0f));
+        sea.Vertices.Add(new Vector3(300f, 0f, 400f));
+        foreach (var name in new[] { "water1.tif", "srf0001.tif" })
+        {
+            gz.Materials.Add(new GameZMaterial { TextureName = name });
+            var poly = new GameZPolygon { MaterialIndex = gz.Materials.Count - 1, UvCoords = new List<Vector2> { Vector2.Zero, new(1f, 0f) } };
+            poly.VertexIndices.AddRange(new[] { 0, 1 });
+            sea.Polygons.Add(poly);
+        }
+        gz.Meshes.Add(sea);
+        int water = gz.Materials.Count - 2, surf = gz.Materials.Count - 1;
+
+        GeneratedWorld.Apply(gz, 2, TileSolverTests.Desert, null, coast: true);
+        int cut = 0, rings = 0, underLand = 0;
+        foreach (var idx in world.PartitionNodes!.Where(i => i != marker))
+        {
+            var mesh = gz.Meshes[gz.Nodes[idx].MeshIndex];
+            foreach (var p in mesh.Polygons.Where(p => p.MaterialIndex != water))
+            {
+                var corners = p.VertexIndices.Select(v => mesh.Vertices[v]).ToList();
+                if (p.MaterialIndex != surf)
+                {
+                    Assert.All(corners, v => Assert.True(v.Y >= 0f, $"land under the sea at {v}"));
+                    cut += corners.Count(v => v.Y == 0f);
+                    continue;
+                }
+                rings++;
+                Assert.Equal(1, p.Priority);
+                Assert.All(corners, v => Assert.Equal(0f, v.Y));
+                Assert.All(p.UvCoords!, uv => Assert.True(uv.X <= 1.0001f, $"a ring corner past its seaward edge, u {uv.X}"));
+                underLand += p.UvCoords!.Count(uv => uv.X < 0f);
+            }
+        }
+        Assert.True(cut > 0 && rings > 0 && underLand > 0, $"{cut} cut land corners, {rings} ring polygons, {underLand} ring corners under land");
+    }
+
+    /// <summary>On a coastal world sand and scrub reaching below the beach line are beach, so no ground under the sea
+    /// grows plants. Every land quad dipping under it is beach or rock. A world without sea has no beach.</summary>
+    [Fact]
+    public void ACoastsLowSandIsBeach()
+    {
+        var grid = GeneratedWorld.Solve(TileSolverTests.Desert, 1, null, true)!;
+        Assert.Equal(0, GeneratedWorld.Solve(TileSolverTests.Desert, 1)!.BeachQuads);
+        Assert.True(grid.BeachQuads > 0);
+        int stride = (int)(GeneratedWorld.MeshMetres / grid.Spacing), shore = 0;
+        for (int qz = 0; qz < grid.Quads; qz++)
+        {
+            for (int qx = 0; qx < grid.Quads; qx++)
+            {
+                float low = new[] { (0, 0), (1, 0), (0, 1), (1, 1) }.Min(c => grid.At((qx + c.Item1) * stride, (qz + c.Item2) * stride));
+                var ground = grid.GroundAt(qx, qz);
+                if (ground is GeneratedWorld.Ground.Sand or GeneratedWorld.Ground.Scrub)
+                    Assert.True(low >= GeneratedWorld.BeachTop, $"low {ground} at quad ({qx}, {qz}), {low:0.0} m");
+                if (ground == GeneratedWorld.Ground.Beach)
+                    Assert.True(low < GeneratedWorld.BeachTop);
+                if (low < 0f && ground != GeneratedWorld.Ground.Water)
+                {
+                    shore++;
+                    Assert.True(ground is GeneratedWorld.Ground.Beach or GeneratedWorld.Ground.Rock, $"{ground} under the sea at quad ({qx}, {qz})");
+                    // A shore quad holds the waterline, so its corners read their distance to it, signed by side.
+                    Assert.True(grid.ShoreDistance(qx, qz) is var d && (grid.At(qx * stride, qz * stride) >= 0f ? d <= 0f : d > 0f) && MathF.Abs(d) < 2f * GeneratedWorld.MeshMetres);
+                }
+            }
+        }
+        Assert.True(shore > 0);
+    }
+
     /// <summary>The old tile leaves the grid and the marker moves into the chunk under it. Every
     /// chunk is one cell of upward ground in the chapter's own materials.</summary>
     [Fact]

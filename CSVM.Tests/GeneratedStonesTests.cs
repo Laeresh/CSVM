@@ -38,6 +38,7 @@ public class GeneratedStonesTests
         Assert.Equal(0f, GeneratedStones.PerHectare(GeneratedWorld.Ground.Sand, false, 0f, 0f));
         Assert.Equal(2f * GeneratedStones.ScrubPerHa, GeneratedStones.PerHectare(GeneratedWorld.Ground.Scrub, false, 0f, 2f));
         Assert.Equal(0f, GeneratedStones.PerHectare(GeneratedWorld.Ground.Water, true, 0f, 2f));
+        Assert.Equal(0f, GeneratedStones.PerHectare(GeneratedWorld.Ground.Beach, true, 0f, 2f));
         Assert.True(GeneratedStones.ScreePerHa > GeneratedStones.RockPerHa && GeneratedStones.RockPerHa > GeneratedStones.ScrubPerHa
             && GeneratedStones.ScrubPerHa > GeneratedStones.SandPerHa);
     }
@@ -73,6 +74,21 @@ public class GeneratedStonesTests
         double Mean(bool scree) => stones.Where(s => s.Scree == scree).GroupBy(s => ((int)MathF.Floor((s.At.X - x0) / m), (int)MathF.Floor((s.At.Z - z0) / m))).Average(g => g.Count());
         Assert.True(Mean(true) > 3 * Mean(false), $"scree {Mean(true):0.0} a quad, open {Mean(false):0.0}");
         Assert.Equal(stones, GeneratedStones.Place(grid));
+    }
+
+    /// <summary>On a coastal desert no stone stands in the sea, at its edge or on the beach.</summary>
+    [Fact]
+    public void ACoastsStonesStayOutOfTheSea()
+    {
+        var grid = GeneratedWorld.Solve(TileSolverTests.Desert, 1, null, true)!;
+        float m = GeneratedWorld.MeshMetres, x0 = GeneratedWorld.Centre.X - grid.HalfExtent, z0 = GeneratedWorld.Centre.Y - grid.HalfExtent;
+        var stones = GeneratedStones.Place(grid);
+        Assert.True(stones.Count > 10000, $"only {stones.Count} stones");
+        Assert.All(stones, s =>
+        {
+            Assert.True(grid.HeightAt(s.At.X, s.At.Z) >= GeneratedWorld.DryAbove, $"a stone in the sea at {s.At}");
+            Assert.NotEqual(GeneratedWorld.Ground.Beach, grid.GroundAt((int)MathF.Floor((s.At.X - x0) / m), (int)MathF.Floor((s.At.Z - z0) / m)));
+        });
     }
 
     /// <summary>The density mask reads the density factor at its texel centres, to a byte.</summary>

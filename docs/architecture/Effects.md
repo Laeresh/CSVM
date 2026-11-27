@@ -68,7 +68,7 @@ breaker firing when `OceanShader.SurfArrive`, `csky_surf_arrive` in C#, starts a
 the original's `splasher` puffer (`huge_splash.json`'s `hg_splasher`, retuned TUNE: fewer, lower, shorter) from a pool of 24 on its own
 `Rng.CoastSpray` stream within 1,200 m of a pane, dropping a burst when none is free; `Sheet` draws one MultiMesh of upright quads whose
 `OceanShader.SprayCode` shader raises and drops each on the same phase. Bare sites (quays, rock off every painted coast) draw only
-with `--coast-spray=…,quays`. The `graphics-coast-hide` suite holds it to Enhanced at waves with surf.
+with `--coast-spray=…,quays`, which a generated coast always takes (`Launch/OceanStage.cs`). The `graphics-coast-hide` suite holds it to Enhanced at waves with surf.
 
 ## src/Effects/OceanSeas.cs
 The shipped per-chapter seas, `CSVM/data/ocean_seas.json`, read through `res://` at each sea chapter's build: one

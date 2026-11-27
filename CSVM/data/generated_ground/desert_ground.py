@@ -1,5 +1,5 @@
-"""Generates the generated desert's own ground textures: sand, scrub, rock and the airfield's paving,
-and the two edge overlays that fade scrub and rock onto their neighbours. Nothing here is drawn from the game's
+"""Generates the generated desert's own ground textures: sand, scrub, rock, the airfield's paving and
+the shore's beach, and the three edge overlays that fade scrub, rock and beach onto their neighbours. Nothing here is drawn from the game's
 pixels: each texture is tileable noise shaped for its ground, mapped onto a five-colour palette
 whose colours and shares were read off C2's terpat04, terpat01 and cliff01 (k-means, k=5), the
 way the vegetation generators take their colours from the cards. Each ground also gets a
@@ -26,7 +26,7 @@ SEED = 7
 
 # TUNE. Each ground's normal map, as the RMS slope of its relief at 1024 px: sand rippled, scrub
 # bushes standing off it, rock rough and cracked. The shader's strength scales all three.
-RELIEF = {"desert_sand": 0.25, "desert_scrub": 0.4, "desert_rock": 0.5, "desert_paved": 0.08}
+RELIEF = {"desert_sand": 0.25, "desert_scrub": 0.4, "desert_rock": 0.5, "desert_paved": 0.08, "desert_beach": 0.15}
 
 # (sRGB colour, share of the texture) darkest first, from C2's own textures.
 PALETTES = {
@@ -41,6 +41,11 @@ PALETTES = {
 # PAVED_SHADE, so it reads darker than the sand round it. TUNE.
 PAVED_SHADE = 0.62
 PALETTES["paved"] = [(tuple(PAVED_SHADE * c for c in colour), share) for colour, share in PALETTES["rock"]]
+# The beach's washed sand: sand's three palest colours lifted BEACH_LIFT toward white, so it reads pale
+# against the desert, with none of its olive. Not read off C2's beach1, a strip that paints its sand and
+# its water in one. TUNE.
+BEACH_LIFT = 0.3
+PALETTES["beach"] = [(tuple(c + BEACH_LIFT * (1 - c) for c in colour), share) for colour, share in PALETTES["sand"][2:]]
 
 
 def band(rng, wavelength, width=0.5):
@@ -136,6 +141,14 @@ def paved(rng):
     return relief(paint(field, PALETTES["paved"]), grit, 0.01), grit + 0.3 * stain
 
 
+def beach(rng):
+    # Broad, faint drifts under a fine grain of wind ripples; no speckle, since nothing grows on it.
+    drift = band(rng, 96) + 0.5 * band(rng, 24)
+    ripple = band(rng, 2, 0.6)
+    field = drift + 0.4 * ripple
+    return relief(paint(field, PALETTES["beach"]), field, 0.015), 0.3 * drift + ripple
+
+
 def edge(rgb, rng):
     """The texture as an overlay that is opaque along its bottom row (v = 1) and breaks into
     patches that thin out toward the top. Isotropic noise only: a term varying along u alone
@@ -164,6 +177,11 @@ def main(argv):
     # Paving draws from its own generator, so the older grounds keep their bytes.
     grounds["desert_paved"] = paved(np.random.default_rng(SEED + 1))
     textures["desert_paved"] = grounds["desert_paved"][0]
+    # So do the beach and its edge overlay.
+    beach_rng = np.random.default_rng(SEED + 2)
+    grounds["desert_beach"] = beach(beach_rng)
+    textures["desert_beach"] = grounds["desert_beach"][0]
+    textures["desert_beach_edge"] = edge(textures["desert_beach"], beach_rng)
     # The edge overlays blend over a ground that has its own, so they take none.
     for name, (_, height) in grounds.items():
         textures[name + "_normal"] = normals(height, RELIEF[name])
