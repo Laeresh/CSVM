@@ -86,7 +86,7 @@ public class GeneratedWorldTests
             foreach (var (u, v, w) in new[] { (0, 1, 2), (0, 2, 3) })
             {
                 var at = (c[u] * 0.2f) + (c[v] * 0.3f) + (c[w] * 0.5f);
-                Assert.Equal(at.Y, grid.HeightAt(at.X, at.Z), 2);
+                Assert.Equal(at.Y, grid.HeightAt(at.X, at.Z), 0.01);
             }
         }
     }

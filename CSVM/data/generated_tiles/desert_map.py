@@ -7,9 +7,9 @@ pixels, so its images could ship.
 
 The 16 x 16 map it assembles is NOT the game's seed-N world. No grid is dumped from the game yet,
 so this script fills its own: basin or mesa corner classes from a smooth random field, an arroyo
-flag on a random share of basin-to-basin edges, and per cell a tile and quarter turn whose four
-seams read those corners (the same corner rule TileSolver relies on, without its collapse order
-or weights per neighbour). Turns follow SeamTiles: a quarter turn carries (u, v) to (1 - v, u),
+flag on a random share of basin-to-basin edges, a crossing position per cliff or arroyo edge, and
+per cell a tile and quarter turn whose four seams read those (the same corner rule TileSolver
+relies on, without its collapse order or weights per neighbour). Turns follow SeamTiles: a quarter turn carries (u, v) to (1 - v, u),
 and edge k's seam moves to edge k + 1.
 
 Two styles, so the user has a choice:
@@ -22,7 +22,7 @@ Maps are drawn with +x to the right and -z up. Arroyo channels are read off the 
 trough), since the tiles store no wash grid, so a dune field's troughs can show as wash too.
 
 Usage: python desert_map.py [seed] [out_dir]
-Writes contact_<style>.png (the 25 tiles unturned, named) and map_<style>.png (the filled
+Writes contact_<style>.png (every tile unturned, named) and map_<style>.png (the filled
 16 x 16 map, 16 km at 1024 px) for each style.
 """
 
@@ -91,7 +91,11 @@ def turn(a, rotation):
 
 
 def reverse(seam):
-    return seam[1] + seam[0] + seam[2:]
+    """SeamTiles.Reverse: corners swapped, a crossing at tenth d read at 10 - d."""
+    tail = seam[2:]
+    if tail[-1:].isdigit():
+        tail = tail[:-1] + str(10 - int(tail[-1]))
+    return seam[1] + seam[0] + tail
 
 
 def load_tiles():
@@ -122,17 +126,34 @@ def fill(tiles, rng):
     field = field + 0.25 * rng.random(field.shape)
     high = field > np.quantile(field, 0.68)
     corner = np.where(high, "H", "L")
-    # Arroyo flags on vertical (x = const) and horizontal (z = const) lattice edges.
+    # Arroyo flags on vertical (x = const) and horizontal (z = const) lattice edges, and a crossing
+    # position per edge in tenths toward +z or +x, drawn from the positions the tile set names.
+    names = {e for t in tiles for e in t["edges"]}
+    cliff_at = sorted({int(e[-1]) for e in names if e[0] != e[1]})
+    wash_at = sorted({int(e[-1]) for e in names if "w" in e})
     wash_v = rng.random((GRID, GRID + 1)) < 0.35
     wash_h = rng.random((GRID + 1, GRID)) < 0.35
+    pick = lambda shape: rng.integers(0, 1 << 30, shape)
+    at_v, at_h = pick((GRID, GRID + 1)), pick((GRID + 1, GRID))
     grid = []
     for cz in range(GRID):
         row = []
         for cx in range(GRID):
             c = [corner[cz, cx + 1], corner[cz + 1, cx + 1], corner[cz + 1, cx], corner[cz, cx]]
             w = [wash_v[cz, cx + 1], wash_h[cz + 1, cx], wash_v[cz, cx], wash_h[cz, cx]]
-            seams = tuple(c[k] + c[(k + 1) % 4] + ("w" if w[k] and c[k] == c[(k + 1) % 4] == "L" else "")
-                          for k in range(4))
+            at = [at_v[cz, cx + 1], at_h[cz + 1, cx], at_v[cz, cx], at_h[cz, cx]]
+            seams = []
+            for k in range(4):
+                a, b = c[k], c[(k + 1) % 4]
+                washed = w[k] and a == b == "L"
+                name = a + b + ("w" if washed else "")
+                if a != b or washed:
+                    choices = cliff_at if a != b else wash_at
+                    d = choices[at[k] % len(choices)]
+                    # Edges 0 and 3 walk toward +z and +x; edges 1 and 2 walk back.
+                    name += str(d if k in (0, 3) else 10 - d)
+                seams.append(name)
+            seams = tuple(seams)
             options = by_seams.get(seams)
             assert options, f"no tile for seams {seams}"
             weights = np.array([o[2] for o in options])

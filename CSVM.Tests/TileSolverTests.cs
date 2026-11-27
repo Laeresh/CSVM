@@ -16,7 +16,19 @@ public class TileSolverTests
     internal static readonly SeamTiles Desert =
         SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "desert.json")));
 
-    private static readonly string[] Seams = { "LL", "LLw", "LH", "HL", "HH" };
+    /// <summary>Every seam name the set uses, from either side.</summary>
+    private static readonly string[] Seams = Desert.Tiles.SelectMany(t => t.Edges)
+        .SelectMany(e => new[] { e, SeamTiles.Reverse(e) }).Distinct().ToArray();
+
+    /// <summary>A crossing's position flips with the walk, and reversing twice gives the name back.</summary>
+    [Fact]
+    public void ReverseSwapsCornersAndMirrorsTheCrossing()
+    {
+        Assert.Equal("HL7", SeamTiles.Reverse("LH3"));
+        Assert.Equal("LLw3", SeamTiles.Reverse("LLw7"));
+        Assert.Equal("HH", SeamTiles.Reverse("HH"));
+        Assert.All(Seams, s => Assert.Equal(s, SeamTiles.Reverse(SeamTiles.Reverse(s))));
+    }
 
     /// <summary>Any two turned tiles whose seams match have the same heights along that edge, so
     /// the solver's match is a join without a step.</summary>
