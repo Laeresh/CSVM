@@ -758,9 +758,10 @@ left, so a part fitted onto a plane and taken off again comes back unmarked. The
 
 ## src/Session/Career/CareerPorts.cs
 The eight ports as a static table, one per world (`Port`: id, name, world, `CareerRegion`, lat/long,
-shipyard, an optional explicit nation), the start port first; a save keys a port by its id.
-`NationIn` answers a port's nation: the explicit one, which a port off the simplified polygons
-names, or `CareerNations.NationAt`. `PortState` is what a career keeps of one port, its
+shipyard, nation), the start port first; a save keys a port by its id. `Nation` is the map nation the
+port lies in, the `Factions` id that owns it and is the law there. It is `CareerNations.NationAt`'s
+answer where the simplified polygons hold the port (a unit test keeps the two agreeing), and named for
+Kapuai, La Push and Catalina, which they leave at sea, so the career reads no polygons. `PortState` is what a career keeps of one port, its
 `PortShelf`, `RecruitPool` and `ContractBoard`, all drawn on the port's own seed. The table and its
 provisional positions are the plan's (`docs/PLAN-career-zeppelin-travel.md`, A1).
 
@@ -801,6 +802,7 @@ floor, its fee a draw in its threat's band, and its seed is what the mission gen
 sortie from. Its `Chapter` is the port's world, `C3` for a contract made without a port.
 Its job is drawn evenly among those the world can fly (`CareerDirector.CanFly`): patrol, strike, bounty, duel, client defence, zeppelin assault, cargo raid, escort and ground defence, a world with no target model offering no strike and no ground defence. Patrol, strike, bounty and duel are a modulo over draw 3; each job appended after them then takes the slot on a draw of its own at 1 in its count in the list so far (reservoir sampling), so every job stays as likely and a seed changes job only when a later job takes it.
 The fee drawn in the band is times `CareerTunes.FeeFactor(job)` (a bounty's, a duel's, a client defence's, an escort's and a ground defence's at the client defence's, and an assault's above 1), still in hundreds. Offer ids are unique on one port's board.
+Each offer then takes its `EmployerFaction` and `TargetFaction` from `Factions.Assign`, which draws on the contract's own seed, so no `"board"` draw moves and `EmployerKind` keeps its four values; appending one would re-roll every pinned `--career-seed=` offer. A save writes the two ids as optional keys, and a contract saved without them rolls them from its seed on load, with no store version bump.
 
 ## src/Session/Career/ContractModifiers.cs
 What a contract carries beside its job, pure in its seed and world on the `"modifiers"` dice stream at fixed draw indices, so nothing is saved and no generator draw moves: its weather (a `WeatherVariant`, mission folder and label, or none), its world's night, a hidden ambush (never on a duel, an escort or a base, client or ground defence, `AmbushSuits`) and up to `MaxBonuses` hidden `BonusObjective`s, each paying a share of the base fee, drawn among the kinds the job suits (`CareerTunes.BonusJobs`).
@@ -847,6 +849,14 @@ The nations of the strategic map as lat/long rings, read from the committed
 point in polygon, or none at sea. `scripts/ConvertCareerNations.ps1` writes the file from the fan
 atlas's KMZ, which stays local. A nation is a list of rings and a point in any of them is inside;
 where two borders overlap the first nation by name wins. A missing file reads everywhere as sea.
+
+## src/Session/Career/Factions.cs
+The career's factions, read from the committed `CSVM/data/career_factions.json`, so a later faction is a row with no code change. A `Faction` has an id, a display name, a `FactionKind` (pirate gang, corporation, security company, militia, nation), a livery (an Instant Action militia name, or null for the shipped skins), its enemies (faction ids) and the jobs it offers.
+The rows are Instant Action's twelve livery groups in the user's kinds (Fortune Hunter, the player's own, is no faction) and the five map nations that own a port, each with its polygon's name as its id and no livery. Kinds are the user's; enemies, jobs and the weight below are provisional tunes.
+`Assign` gives a contract its employer and target, pure in the contract's seed on the `"faction"` stream at fixed draws (0 the employer, 1 the target). The employer is of a kind `KindsOf(EmployerKind)` names (a nation; a corporation or security company; a militia or pirate gang; any for a broker), among those offering the job where one does, the port's own nation weighed `CareerTunes.HomeNationWeight`.
+The target is one of the employer's enemies, a pirate gang on a client defence, an escort or a ground defence where it has one. A base defence names neither. The table's order is the draw order, so a new faction is appended.
+`Shipped` is the committed table read through `res://` on first use; the test assembly binds it from the repository's file at load, since `res://` needs the engine.
+`CareerDirector.SortieOf` puts the target's livery on `CareerSortieSpec.Livery`, and the director paints every enemy but the ace in it (`MilitiaPaint`, as an Instant Action wave is painted); an ace keeps its own militia's paint.
 
 ## src/Session/Career/MissionSpec.cs
 A generated sortie as plain data, the one input the session builds a career sortie from: the

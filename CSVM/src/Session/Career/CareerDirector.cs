@@ -463,7 +463,7 @@ public sealed class CareerDirector
 
     /// <summary>A contract and its wingmen as the plain values a launch spec carries, with no seats.</summary>
     public static CareerSortieSpec SortieOf(Contract contract, int wingmen) =>
-        new((int)contract.Job, contract.Threat, contract.Seed, wingmen);
+        new((int)contract.Job, contract.Threat, contract.Seed, wingmen, Livery: Factions.Shipped.Of(contract.TargetFaction)?.Livery);
 
     /// <summary>A flight check's <paramref name="order"/> as the launch spec: its contract and wingmen,
     /// and a seat per ordered plane of <paramref name="career"/> with its damage, loads and pilot. After
@@ -838,9 +838,11 @@ public sealed class CareerDirector
         }
 
         int wingmen = BuildWingmen(inputs);
+        var livery = _session.CareerSortie?.Livery is { } militia ? MilitiaScheme(inputs, militia) : null;
+        Log.Info("core", $"career: the enemies fly {_session.CareerSortie?.Livery ?? "no faction"}'s livery ({(livery == null ? "shipped skins" : "militia paint")})");
         foreach (var flight in Mission.Enemies)
         {
-            SpawnEnemy(inputs, flight);
+            SpawnEnemy(inputs, flight, livery);
         }
 
         int reserve = _enemies.Count(e => e.Flight.Wave == EnemyWave.Reserve);
@@ -1196,19 +1198,19 @@ public sealed class CareerDirector
         return fit;
     }
 
-    // The ace's militia pattern in its shipped colours, as an Instant Action wave is painted; null
+    // A militia's pattern in its shipped colours, as an Instant Action wave is painted; null
     // keeps the shipped skins (Broadway Bomber names no pattern).
-    private static PaintScheme? AceScheme(InstantActionDirector.ActorBuildInputs inputs, RolledAce ace)
+    private static PaintScheme? MilitiaScheme(InstantActionDirector.ActorBuildInputs inputs, string militia)
     {
         try
         {
-            return MilitiaPaint.PatternFor(MilitiaPaint.PatternByMilitia(inputs.Zrdr, inputs.Messages), ace.Militia) is { } pattern
+            return MilitiaPaint.PatternFor(MilitiaPaint.PatternByMilitia(inputs.Zrdr, inputs.Messages), militia) is { } pattern
                 ? inputs.LiveryResolver.CatalogScheme(inputs.Zrdr, pattern)
                 : null;
         }
         catch (Exception e) when (e is InvalidOperationException or System.IO.IOException or KeyNotFoundException)
         {
-            Log.Warn("core", $"career: cannot read the militia paint patterns ({e.Message}), the ace flies its shipped skins");
+            Log.Warn("core", $"career: cannot read the militia paint patterns ({e.Message}), {militia} flies its shipped skins");
             return null;
         }
     }
@@ -1274,7 +1276,8 @@ public sealed class CareerDirector
         return spawned;
     }
 
-    private void SpawnEnemy(InstantActionDirector.ActorBuildInputs inputs, EnemyFlight flight)
+    // The ace wears its own militia's paint; every other enemy the target faction's livery.
+    private void SpawnEnemy(InstantActionDirector.ActorBuildInputs inputs, EnemyFlight flight, PaintScheme? livery)
     {
         var start = new SpawnPoint(flight.Position, flight.HeadingDeg);
         var centre = new Vector3(Mission.Centre.X, flight.Position.Y, Mission.Centre.Z);
@@ -1286,7 +1289,7 @@ public sealed class CareerDirector
 
         int rating = 3 + (2 * (int)flight.Skill);
         var ace = flight.Ace ? Mission.Ace : null;
-        var scheme = ace == null ? null : AceScheme(inputs, ace);
+        var scheme = ace == null ? livery : MilitiaScheme(inputs, ace.Militia);
         var skills = ace?.Stats(CareerTunes.Default);
         var ai = inputs.Spawn(new AiSpawn(StockAirframes.Node(flight.Airframe), flight.Position,
             flight.Position + start.Forward, pilot, scheme, InstantActionRuntime.EnemyTeam,

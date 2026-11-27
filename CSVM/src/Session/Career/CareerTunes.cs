@@ -417,6 +417,10 @@ public sealed class CareerTunes
 
     public int MaxExpiryDays { get; init; } = 7;
 
+    /// <summary>How many times as likely the port's own nation is as the employer of a contract as any
+    /// other faction it could be (<see cref="Factions.Assign"/>). Provisional, the user to confirm.</summary>
+    public int HomeNationWeight { get; init; } = 4;
+
     /// <summary>Fee band per threat rating, index 0 for one skull: the lowest and highest fee. Set
     /// against the simulated economy's curve (<c>CareerSimulationTests</c>).</summary>
     public IReadOnlyList<(int Min, int Max)> FeeBands { get; init; } = new[]

@@ -116,7 +116,8 @@ public sealed class CareerState
     public Port? PendingDefence { get; internal set; }
 
     /// <summary>The pending base defence as the contract a flight check flies (decision 16): no fee, the
-    /// destination's threat floor, its world. Null with none pending.</summary>
+    /// destination's threat floor, its world. It names no employer or target faction, and its employer
+    /// kind is never read. Null with none pending.</summary>
     public Contract? DefenceContract => PendingDefence is { } port
         ? new Contract(0, JobType.Defence, EmployerKind.Militia, Tunes.ThreatFloorOf(port.Region), 0, Day, Day,
             CareerDice.For(Seed, "defence", Day).Next(0), port.World)

@@ -26,17 +26,19 @@ public class CareerPortsTests
     }
 
     [Theory]
-    [InlineData("kapuai", "Kingdom of Hawaii")] // at sea, named explicitly
-    [InlineData("neah-bay", "Pacifica")]
-    [InlineData("la-push", "Pacifica")] // just off the simplified coast, named explicitly
-    [InlineData("astoria", "Pacifica")]
-    [InlineData("hollywood", "Nation of Hollywood")]
-    [InlineData("catalina", "Nation of Hollywood")] // an island off the polygon, named explicitly
-    [InlineData("sky-haven", "Colorado Free State")]
-    [InlineData("manhattan", "Empire State")]
-    public void EachPort_LiesInItsNation(string id, string nation)
+    [InlineData("kapuai", "Kingdom of Hawaii", true)]
+    [InlineData("neah-bay", "Pacifica", false)]
+    [InlineData("la-push", "Pacifica", true)] // just off the simplified coast
+    [InlineData("astoria", "Pacifica", false)]
+    [InlineData("hollywood", "Nation of Hollywood", false)]
+    [InlineData("catalina", "Nation of Hollywood", true)] // an island off the polygon
+    [InlineData("sky-haven", "Colorado Free State", false)]
+    [InlineData("manhattan", "Empire State", false)]
+    public void EachPort_LiesInItsNation(string id, string nation, bool atSea)
     {
-        Assert.Equal(nation, CareerPorts.Of(id)!.NationIn(Shipped));
+        var port = CareerPorts.Of(id)!;
+        Assert.Equal(nation, port.Nation);
+        Assert.Equal(atSea ? null : nation, Shipped.NationAt(port.Lat, port.Lon));
     }
 
     [Fact]

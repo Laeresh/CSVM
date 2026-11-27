@@ -885,12 +885,31 @@ public sealed class CareerStore
             w.WriteEndObject();
         }
 
+        if (c.EmployerFaction != null)
+        {
+            w.WriteString("employerFaction", c.EmployerFaction);
+        }
+
+        if (c.TargetFaction != null)
+        {
+            w.WriteString("targetFaction", c.TargetFaction);
+        }
+
         w.WriteEndObject();
+    }
+
+    // A contract saved without factions rolls them from its seed, as its board would have.
+    private static Contract ReadContract(JsonElement c)
+    {
+        var contract = ReadContractTerms(c);
+        return c.TryGetProperty("employerFaction", out var employer)
+            ? contract with { EmployerFaction = employer.GetString(), TargetFaction = c.TryGetProperty("targetFaction", out var target) ? target.GetString() : null }
+            : Factions.Shipped.Assign(contract, CareerTunes.Default);
     }
 
     // The chapter is optional: a version 2 contract flies Hawaii's world, the only one it had. The
     // terms are optional too: a contract without them was accepted on none.
-    private static Contract ReadContract(JsonElement c) => new(
+    private static Contract ReadContractTerms(JsonElement c) => new(
         c.GetProperty("id").GetInt32(),
         Enum.Parse<JobType>(c.GetProperty("job").GetString() ?? string.Empty),
         Enum.Parse<EmployerKind>(c.GetProperty("employer").GetString() ?? string.Empty),

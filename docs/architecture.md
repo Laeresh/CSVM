@@ -975,12 +975,12 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/Ledger.cs`, cash, debt and every entry that moved them; a bill cash cannot cover becomes debt.
 - `src/Session/Career/PlaneInstance.cs`, one owned plane: its hangar build, the armour each zone has lost, damaged parts, its kept rockets and the repair quote.
 - `src/Session/Career/Hold.cs`, the zeppelin's hold: gun rounds per calibre and kind, rockets per weapon id.
-- `src/Session/Career/CareerPorts.cs`, the eight ports, one per world, with their regions and positions, and `PortState`, what a career keeps of each: shelf, recruits and board.
+- `src/Session/Career/CareerPorts.cs`, the eight ports, one per world, with their regions, positions and owner nations, and `PortState`, what a career keeps of each: shelf, recruits and board.
 - `src/Session/Career/Zeppelin.cs`, the gang's zeppelin: six modules at levels 1 to 3, the shipyard's work in progress and the wrecked gas cells.
 - `src/Session/Career/CareerTravel.cs`, travel's arithmetic between ports: the great-circle km, a trip's days before the factors, the ambush chance and roll, and the `Trip` a quote or a trip returns.
 - `src/Session/Career/PortShelf.cs`, one port's ammunition shelf: weekly-rolled specialist rounds and rockets.
 - `src/Session/Career/RecruitPool.cs`, one port's weekly recruit pool: seeded pilots and ground crew at their asking wage, hired for nothing.
-- `src/Session/Career/ContractBoard.cs`, one port's contract board: daily refill of seeded patrol and strike offers on the port's world within its region's threat floor.
+- `src/Session/Career/ContractBoard.cs`, one port's contract board: daily refill of seeded offers on the port's world within its region's threat floor, each naming an employer and a target faction.
 - `src/Session/Career/ContractModifiers.cs`, a contract's weather, night, hidden ambush and hidden bonus objectives, pure in its seed, and the committed per-world weather table.
 - `src/Session/Career/Cargo.cs`, the goods a crate holds, each port's price for them, a captured zeppelin's sale and ransom, and the fitted-plane find a captured transport rolls.
 - `src/Session/Career/Brig.cs`, a captive held in the brig for ransom: its rank, its fixed ransom and its name, pure in its seed.
@@ -997,6 +997,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/CareerBriefing.cs`, a campaign-style briefing written from a `MissionSpec`: job, bearing, waves, targets, objectives.
 - `src/Session/Career/CareerLandSites.cs`, the committed per-chapter list of land ground candidates that keeps a generated strike off the sea.
 - `src/Session/Career/CareerNations.cs`, the committed North American nation polygons in lat/long and which nation a position lies in, or none at sea.
+- `src/Session/Career/Factions.cs`, the committed faction table (kind, livery, enemies, jobs offered) and the employer and target faction every contract draws from its seed.
 
 ### `src/Bindings/`, the input binding model
 

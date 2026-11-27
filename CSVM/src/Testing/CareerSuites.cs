@@ -184,7 +184,7 @@ internal static class CareerSuites
 
     [Suite("career-sortie",
         "a career session builds the generated sortie on C3/IA1: a strike (seed 70) launched the menu's way from a scratch career's "
-        + "flight check order, and a patrol (seed 14136) from --career-seed=: "
+        + "flight check order, its enemies in the contract's target faction's livery, and a patrol (seed 14136) from --career-seed=: "
         + "the captain at the spec's start and heading, every seat in its gang plane with its starting wear on the armour, "
         + "every specced enemy spawned with the reserve inert until its trigger, strike targets copied into the world with their "
         + "flak adopted, awake and on the enemy team; the strike's every enemy and target downed ends it with the primary met and "
@@ -1314,6 +1314,16 @@ internal static class CareerSuites
             $"the wingman destroys the ordered dump in {flown:0.0} s of {StrikeSeconds:0} ({dump.Status}, {dump.Health:0}/{dump.MaxHealth:0} HP, last hit by {dump.LastShooter})");
     }
 
+    // Every enemy but the ace wears the contract's target faction's livery, the shipped skins for a faction without one.
+    private static void CheckLivery(TestContext ctx, CareerDirector career, Contract contract)
+    {
+        string? livery = Factions.Shipped.Of(contract.TargetFaction)?.Livery;
+        string? pattern = livery == null ? null : MilitiaPaint.PatternFor(MilitiaPaint.PatternByMilitia(ctx.Zrdr, ctx.Data.Messages), livery);
+        var worn = career.Enemies.Where(e => !e.Flight.Ace).Select(e => e.Aircraft.Scheme?.Pattern).Distinct().ToList();
+        ctx.Check(contract.TargetFaction != null && worn.Count == 1 && worn[0] == pattern,
+            $"the enemies of {contract.TargetFaction ?? "no target"} wear {string.Join(", ", worn.Select(p => p ?? "shipped skins"))} ({livery}'s {pattern ?? "shipped skins"} wanted)");
+    }
+
     // The menu's way in, as the launcher takes it. A scratch career takes the strike seed's first
     // offer, and its flight check's order seats the gang. The won result then lands on the save once.
     private static void FlyMenuStrike(TestContext ctx)
@@ -1338,6 +1348,7 @@ internal static class CareerSuites
             new[] { StockAirframes.Node(build.Airframe) }, new LoadoutChoice?[] { order.Seats[0].Fit() }, new CustomPlaneDef?[] { build });
         FlySortie(ctx, StrikeSeed, (c, session, career, captain) =>
         {
+            CheckLivery(c, career, contract);
             Win(c, session, career, captain);
             if (career.Ending is not { } ending)
             {

@@ -42,7 +42,8 @@ public enum JobType
     GroundDefence,
 }
 
-/// <summary>Who offers a contract. A kind only: named employers arrive with standing.</summary>
+/// <summary>The kind of employer that offers a contract; <see cref="Factions.KindsOf"/> names the
+/// faction kinds behind each. ⚠ Never append a value: the board draws it, and every pinned seed's offer would re-roll.</summary>
 public enum EmployerKind
 {
     Nation,
@@ -76,7 +77,8 @@ public readonly record struct Negotiation(int Fee, int Salvage, int Expenses)
 /// <summary>One offer on the board. The mission generator builds the sortie from
 /// <see cref="Seed"/>, so a contract always flies the same mission. The last day it can still be
 /// accepted is <see cref="ExpiresOn"/>. It flies its port's world, <see cref="Chapter"/>. An accepted
-/// one carries the <see cref="Terms"/> it was accepted on; an offer carries none.</summary>
+/// one carries the <see cref="Terms"/> it was accepted on; an offer carries none. The faction that
+/// hires the gang and the one it works against are <see cref="Factions"/> ids, null on a base defence.</summary>
 public sealed record Contract(
     int Id,
     JobType Job,
@@ -87,7 +89,9 @@ public sealed record Contract(
     int ExpiresOn,
     ulong Seed,
     string Chapter = CareerPorts.StartWorld,
-    Negotiation Terms = default);
+    Negotiation Terms = default,
+    string? EmployerFaction = null,
+    string? TargetFaction = null);
 
 /// <summary>
 /// One port's contract board. Each day expired offers drop and empty slots refill to the board
@@ -183,6 +187,6 @@ public sealed class ContractBoard
         int fee = (int)Math.Round(dice.Range(2, min / 100, max / 100) * tunes.FeeFactor(job), MidpointRounding.AwayFromZero) * 100;
         var employer = (EmployerKind)dice.Range(4, 0, Enum.GetValues<EmployerKind>().Length - 1);
         int expires = day + dice.Range(5, tunes.MinExpiryDays, tunes.MaxExpiryDays);
-        return new Contract(NextId++, job, employer, threat, fee, day, expires, dice.Next(6), _port.World);
+        return Factions.Shipped.Assign(new Contract(NextId++, job, employer, threat, fee, day, expires, dice.Next(6), _port.World), tunes);
     }
 }

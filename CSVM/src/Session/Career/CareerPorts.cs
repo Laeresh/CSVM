@@ -15,13 +15,11 @@ public enum CareerRegion
 
 /// <summary>
 /// One port the zeppelin can moor at, one per world of the install (decision 4). Its contracts fly
-/// <see cref="World"/>, a chapter folder. A port the simplified polygons leave at sea names its <see cref="Nation"/>.
+/// <see cref="World"/>, a chapter folder. Its <see cref="Nation"/> is the map nation it lies in, the
+/// <see cref="Factions"/> id that owns it and is the law there. It is the polygon's own where the
+/// simplified polygons hold the port, and named for the three they leave at sea.
 /// </summary>
-public sealed record Port(string Id, string Name, string World, CareerRegion Region, double Lat, double Lon, bool Shipyard, string? Nation = null)
-{
-    /// <summary>The port's nation: <see cref="Nation"/>, or the polygon its position lies in.</summary>
-    public string? NationIn(CareerNations nations) => Nation ?? nations.NationAt(Lat, Lon);
-}
+public sealed record Port(string Id, string Name, string World, CareerRegion Region, double Lat, double Lon, bool Shipyard, string Nation);
 
 /// <summary>
 /// The eight ports, a static table. Positions are the design's Legends places where a world's
@@ -37,13 +35,13 @@ public static class CareerPorts
     public static IReadOnlyList<Port> All { get; } = new[]
     {
         new Port("kapuai", "Kapuai Islands", StartWorld, CareerRegion.Hawaii, 12.95, -160.43, false, "Kingdom of Hawaii"),
-        new Port("neah-bay", "Neah Bay", "C1", CareerRegion.Northwest, 48.37, -124.62, false),
+        new Port("neah-bay", "Neah Bay", "C1", CareerRegion.Northwest, 48.37, -124.62, false, "Pacifica"),
         new Port("la-push", "La Push", "C1B", CareerRegion.Northwest, 47.91, -124.64, false, "Pacifica"),
-        new Port("astoria", "Astoria", "C1C", CareerRegion.Northwest, 46.19, -123.83, false),
-        new Port("hollywood", "Hollywood", "C2", CareerRegion.Hollywood, 34.14, -118.26, true),
+        new Port("astoria", "Astoria", "C1C", CareerRegion.Northwest, 46.19, -123.83, false, "Pacifica"),
+        new Port("hollywood", "Hollywood", "C2", CareerRegion.Hollywood, 34.14, -118.26, true, "Nation of Hollywood"),
         new Port("catalina", "Catalina", "C2B", CareerRegion.Hollywood, 33.34, -118.33, false, "Nation of Hollywood"),
-        new Port("sky-haven", "Sky Haven", "C4", CareerRegion.Colorado, 37.84, -107.91, true),
-        new Port("manhattan", "Manhattan", "C5", CareerRegion.Manhattan, 40.77, -74.01, true),
+        new Port("sky-haven", "Sky Haven", "C4", CareerRegion.Colorado, 37.84, -107.91, true, "Colorado Free State"),
+        new Port("manhattan", "Manhattan", "C5", CareerRegion.Manhattan, 40.77, -74.01, true, "Empire State"),
     };
 
     /// <summary>The port a new career starts moored at.</summary>
