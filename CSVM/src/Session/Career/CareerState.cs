@@ -48,6 +48,7 @@ public sealed class CareerState
     private readonly Dictionary<GoodsKind, int> _cargo = new();
     private readonly List<PlaneInstance> _foundPlanes = new();
     private readonly List<ZeppelinPrize> _zeppelinPrizes = new();
+    private readonly List<Captive> _captives = new();
     private PortState _moored;
 
     private CareerState(string name, ulong seed, Ledger ledger)
@@ -218,6 +219,10 @@ public sealed class CareerState
 
     /// <summary>The most captives the brig holds.</summary>
     public int BrigCap => ModuleValue(Tunes.BrigCaps, ZeppelinModule.Brig);
+
+    /// <summary>The captives in the brig in the order taken, each waiting for <see cref="RansomCaptive"/>.
+    /// A full brig blocks nothing: the next capture's extra captives are released.</summary>
+    public IReadOnlyList<Captive> Captives => _captives;
 
     /// <summary>The negotiation points every contract offers, from the radio room alone (decisions 2, 7).</summary>
     public int NegotiationPoints => ModuleValue(Tunes.RadioRoomNegotiationPoints, ZeppelinModule.RadioRoom);
@@ -946,6 +951,21 @@ public sealed class CareerState
         return true;
     }
 
+    /// <summary>Ransoms captive <paramref name="index"/> at the moored port, any port paying, for its
+    /// <see cref="Captive.Ransom"/> under <see cref="LedgerCategory.Ransom"/>. False for no such captive.</summary>
+    public bool RansomCaptive(int index)
+    {
+        if (index < 0 || index >= _captives.Count)
+        {
+            return false;
+        }
+
+        var captive = _captives[index];
+        _captives.RemoveAt(index);
+        Ledger.Earn(Day, LedgerCategory.Ransom, captive.Ransom, FormattableString.Invariant($"captive {captive.Rank} at {Moored.Id}"));
+        return true;
+    }
+
     /// <summary>What plane <paramref name="index"/>'s engine bay can take. Its own engine (null for
     /// none) comes first, then none when it has one, then each hold engine that fits its airframe.</summary>
     public IReadOnlyList<EngineStock?> EngineChoices(int index)
@@ -1311,11 +1331,12 @@ public sealed class CareerState
         LastPairing = pairing;
         RollSalvage(result, contract.Threat, contract.Terms.ExtraPicks(Tunes));
         var prizes = TakePrizes(result, contract.Threat, stockFit);
+        var captives = TakeCaptives(result, contract.Threat);
         ActiveContract = null;
 
         // After the damage: the days work only planes left in the queue, never this sortie's fliers.
         AdvanceDays(Tunes.SortieDays);
-        return new SortieOutcome(fee, bonus, rounds, rockets, wrecked, injuries, ferry, prizes);
+        return new SortieOutcome(fee, bonus, rounds, rockets, wrecked, injuries, ferry, prizes) { Captives = captives };
     }
 
     /// <summary>Whether a broker turns up at the port of <paramref name="portSeed"/> (<see cref="PortState.Seed"/>)
@@ -1420,6 +1441,22 @@ public sealed class CareerState
 
         _foundPlanes.AddRange(found);
         _zeppelinPrizes.AddRange(zeppelins);
+    }
+
+    /// <summary>Restores the saved brig; the store's seam. A save over the cap keeps every captive.</summary>
+    internal void RestoreCaptives(IEnumerable<Captive> captives) => _captives.AddRange(captives);
+
+    /// <summary>Puts a sortie's captives in the brig, met primary or not, rolled by <see cref="Captive.Roll"/>.
+    /// Pilots go in before crew, each in boarding order, up to <see cref="BrigCap"/>; the rest are released.</summary>
+    internal CaptiveOutcome TakeCaptives(SortieResult result, int threat)
+    {
+        var taken = result.Prizes
+            .SelectMany((prize, p) => Enumerable.Range(0, Math.Max(0, prize.Captives)).Select(i => Captive.Roll(Seed, Day, p, i, threat, Tunes)))
+            .OrderByDescending(c => c.Rank)
+            .ToList();
+        var held = taken.Take(Math.Max(0, BrigCap - _captives.Count)).ToList();
+        _captives.AddRange(held);
+        return new CaptiveOutcome(held, taken.Skip(held.Count).ToList());
     }
 
     /// <summary>Restores a saved salvage pool and its picks exactly; the store's seam.</summary>

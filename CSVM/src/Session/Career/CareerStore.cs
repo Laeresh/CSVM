@@ -178,6 +178,22 @@ public sealed class CareerStore
                 w.WriteEndArray();
             }
 
+            // Optional, written only while the brig holds someone.
+            if (state.Captives.Count > 0)
+            {
+                w.WriteStartArray("brig");
+                foreach (var captive in state.Captives)
+                {
+                    w.WriteStartObject();
+                    w.WriteNumber("seed", captive.Seed);
+                    w.WriteString("rank", captive.Rank.ToString());
+                    w.WriteNumber("ransom", captive.Ransom);
+                    w.WriteEndObject();
+                }
+
+                w.WriteEndArray();
+            }
+
             w.WriteEndObject();
         }
 
@@ -335,6 +351,16 @@ public sealed class CareerStore
                 root.TryGetProperty("zeppelinPrizes", out var z)
                     ? z.EnumerateArray().Select(p => new ZeppelinPrize(p.GetProperty("node").GetString() ?? string.Empty, p.GetProperty("price").GetInt32())).ToList()
                     : new());
+
+            // The brig is optional: a file without it holds no captive.
+            if (root.TryGetProperty("brig", out var brig))
+            {
+                state.RestoreCaptives(brig.EnumerateArray().Select(c => new Captive(
+                    c.GetProperty("seed").GetUInt64(),
+                    Enum.Parse<CaptiveRank>(c.GetProperty("rank").GetString() ?? string.Empty),
+                    c.GetProperty("ransom").GetInt32())).ToList());
+            }
+
             return state;
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or ArgumentException)

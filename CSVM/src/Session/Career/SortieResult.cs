@@ -123,6 +123,9 @@ public sealed record SortieOutcome(int Fee, int Bonus, int RoundsUsed, int Rocke
     IReadOnlyList<CrewInjury> Injuries, int Ferry = 0, PrizeOutcome? Prizes = null)
 {
     public int Paid => Fee + Bonus;
+
+    /// <summary>The captives the brig took and those released past its capacity.</summary>
+    public CaptiveOutcome? Captives { get; init; }
 }
 
 /// <summary>One crashed flier's injury roll: the member, the outcome, the days out from the crash

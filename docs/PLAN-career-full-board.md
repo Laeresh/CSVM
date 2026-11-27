@@ -315,7 +315,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 2. ☑ Negotiation: points, Fee, Salvage picks, Expenses
 3. ☑ Modifiers and bonus objectives on the contract, and what the radio reveals
 4. ☑ Cargo, prizes and the fitted-plane find
-5. ☐ The Brig and ransom
+5. ☑ The Brig and ransom
 6. ☑ Rolled aces
 
 ### Wave B, the jobs in flight
@@ -760,7 +760,40 @@ seeds; the full-deck choice both ways; old saves load with an empty cargo hold.
 debrief must hold the pending choice through a quit and a reload, as the salvage pool waits
 (`career-mode.md`, "a pool left unpicked at a quit waits there"), so the pending plane is saved.
 
-## A5 ☐ The Brig and ransom
+## A5 ☑ The Brig and ransom
+
+**Landed.** New `Brig.cs` holds `CaptiveRank` (crew, pilot), `Captive(Seed, Rank, Ransom)` and
+`CaptiveOutcome(Held, Released)`. `Captive.Roll(careerSeed, day, prize, index, threat, tunes)` draws
+the captive's seed on the `captive` stream keyed by the day, the prize's index and the captive's
+index; the first captive of each prize is its captain, a pilot, the rest crew. The ransom is fixed
+at the capture and saved, so a later tune does not move it. `Captive.Name(names)` is pure in the seed
+on the `captive-name` stream, "'Nickname' Surname" from A6's `AceNames` file, `Captive.Unnamed`
+("Prisoner") with none loaded; only the seed is saved, as A6 saves nothing of an ace.
+
+`CompleteSortie` calls `TakeCaptives` after `TakePrizes`, met primary or not: every prize's
+`Captives` are rolled, pilots before crew and each in boarding order, the first `BrigCap` less those
+already held go to `CareerState.Captives`, and the rest are released, named in the new
+`SortieOutcome.Captives` (`CaptiveOutcome`, an init property, so the positional record is
+untouched). `RansomCaptive(index)` earns the captive's ransom under `LedgerCategory.Ransom` at
+whatever port the zeppelin is moored at. A full brig sets nothing pending and blocks nothing.
+`CareerStore` writes the optional `brig` array (`seed`, `rank` by name, `ransom`) only while the brig
+holds someone; an older save loads with an empty brig, no version bump.
+
+Calls made while the user was away, **provisional, user to confirm**, each a `CareerTunes` value:
+1. A captive is a record with a name rolled from A6's names file on its own dice stream and a rank:
+   crew, or a pilot, at most one per prize (its captain, the first captive). The ransom is $500 per
+   contract skull for crew (`CaptiveCrewRansom`) and $2,000 for a pilot (`CaptivePilotRansom`).
+2. Any port pays the ransom; no port preference.
+3. The brig fills captain-first: pilots before crew when space is short.
+4. A full brig never blocks accepting a contract; the next capture's extra captives are released.
+
+What C22 calls: the debrief shows `SortieOutcome.Captives` (`Held`, `Released`, each captive's
+`Rank`, `Ransom` and `Name(AceNames.Load())`); the port page lists `CareerState.Captives` against
+`BrigCap` and calls `RansomCaptive(index)`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A captured prize's pilot goes to the Brig up to its capacity and is ransomed for money at
 a port.

@@ -603,7 +603,9 @@ its owner for 60 % of that. Each captured transport has a 5 % chance that its ca
 plane, a stock airframe in its stock fit at stock armour. It joins the hangar deck; with the deck
 full the captain sells it or sells one of the gang's planes to make room. A found plane or a
 zeppelin waiting for the captain's call is kept through a quit, and no contract is accepted until
-it is settled.
+it is settled. A prize's captives go to the brig, its captain (a pilot) before its crew, up to the
+brig's level's cap; the rest are released at the debrief. Any port pays a captive's ransom, $500
+per contract skull for crew and $2,000 for a pilot, and a full brig never blocks a contract.
 
 ## Standing, heat and the law
 

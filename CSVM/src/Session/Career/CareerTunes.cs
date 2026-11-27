@@ -269,6 +269,12 @@ public sealed class CareerTunes
     /// <summary>The chance a captured transport's cargo is a fitted plane (decision 3).</summary>
     public double FittedPlaneChance { get; init; } = 0.05;
 
+    /// <summary>A captive's ransom per contract skull: a prize's crew, and its captain, a pilot
+    /// (phase 4, decision 4). Provisional, the user to confirm.</summary>
+    public int CaptiveCrewRansom { get; init; } = 500;
+
+    public int CaptivePilotRansom { get; init; } = 2000;
+
     /// <summary>A rolled ace's four skills, each drawn in this band (phase 4, decision 9), the chance
     /// it holds a trait, and that trait. Provisional, the user to confirm.</summary>
     public (int Min, int Max) AceSkill { get; init; } = (7, 9);
