@@ -225,7 +225,7 @@ public sealed class CareerTunes
     /// and cargo raid's. Each job appends itself as it lands. Provisional, the user to confirm.</summary>
     public IReadOnlyDictionary<BonusKind, IReadOnlyList<JobType>> BonusJobs { get; init; } = new Dictionary<BonusKind, IReadOnlyList<JobType>>
     {
-        [BonusKind.NoTransportLost] = new[] { JobType.ClientDefence },
+        [BonusKind.NoTransportLost] = new[] { JobType.ClientDefence, JobType.Escort },
         [BonusKind.CaptureInsteadOfDestroy] = new[] { JobType.ZeppelinAssault },
         [BonusKind.HitRate] = new[] { JobType.Duel },
     };
@@ -615,6 +615,10 @@ public sealed class CareerTunes
     /// (phase 4 B16). Provisional, the user to confirm.</summary>
     public double ClientDefenceFeeFactor { get; init; } = 1.3;
 
+    /// <summary>The seconds an escort's client hull must stay flying to meet its primary (phase 4 B14).
+    /// Provisional, the user to confirm.</summary>
+    public float EscortSeconds { get; init; } = 240f;
+
     /// <summary>A zeppelin assault's fee over the board's band at its threat: its gas bags take only
     /// torpedoes, which the gang buys (phase 4 B12). Provisional, the user to confirm.</summary>
     public double ZeppelinAssaultFeeFactor { get; init; } = 1.4;
@@ -650,12 +654,12 @@ public sealed class CareerTunes
     /// <summary>The fee band for <paramref name="threat"/>, clamped to one to five skulls.</summary>
     public (int Min, int Max) FeeBand(int threat) => FeeBands[Math.Clamp(threat, 1, FeeBands.Count) - 1];
 
-    /// <summary>What a <paramref name="job"/> contract's fee is over the board's band: 1 but for a bounty, a duel, a client defence and an assault.</summary>
+    /// <summary>What a <paramref name="job"/> contract's fee is over the board's band: 1 but for a bounty, a duel, a client defence, an escort and an assault.</summary>
     public double FeeFactor(JobType job) => job switch
     {
         JobType.Bounty => BountyFeeFactor,
         JobType.Duel => DuelFeeFactor,
-        JobType.ClientDefence => ClientDefenceFeeFactor,
+        JobType.ClientDefence or JobType.Escort => ClientDefenceFeeFactor,
         JobType.ZeppelinAssault => ZeppelinAssaultFeeFactor,
         _ => 1.0,
     };
@@ -691,10 +695,12 @@ public sealed class CareerTunes
     public float CoverLeash(int teamwork) => ByTeamwork(CoverLeashMetres, teamwork);
 
     /// <summary>Whether a <paramref name="kind"/> bonus suits a <paramref name="job"/> contract (<see cref="BonusJobs"/>).
-    /// A duel's hit rate takes the weapon kill's place (decision 15); a base defence, paying no fee, carries none.</summary>
+    /// A duel's hit rate takes the weapon kill's place (decision 15); a base defence, paying no fee, carries none.
+    /// An escort's timed primary leaves no finish time to beat.</summary>
     public bool BonusSuits(BonusKind kind, JobType job) =>
         job != JobType.Defence
         && !(kind == BonusKind.WeaponKill && job == JobType.Duel)
+        && !(kind == BonusKind.UnderTime && job == JobType.Escort)
         && (!BonusJobs.TryGetValue(kind, out var jobs) || jobs.Contains(job));
 
     /// <summary>The price of one rocket of <paramref name="weaponId"/>.</summary>
