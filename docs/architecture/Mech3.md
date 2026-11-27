@@ -1103,10 +1103,12 @@ stands `ArenaNodes`, two bases' `ctf_n`, `cs_flag_n`, `cs_flg_lightn` and `rearm
 ## src/Mech3/SeamTiles.cs
 A biome's pre-built 1 km tiles as the offline tool writes them (`data/generated_tiles/desert_tiles.py`
 into `desert.json`): per tile a 33 x 33 height grid, a ground code per 64 m quad and a seam name per
-edge, walked +x, +z, -x, -z. A seam names its two corners, basin `L` or mesa `H`, plus `w` for an
-arroyo, and the tool pins every name to one height profile; `Reverse` is the name the neighbour
-reads. `EdgeOf`, `HeightOf` and `GroundOf` answer for a tile turned in quarter turns.
-`TileSolverTests` pins that matching seams share their heights and that every corner pattern has a tile.
+edge, walked +x, +z, -x, -z. A seam names its two corners, basin `L` or mesa `H`, then `w` for an
+arroyo and a digit d for a cliff or arroyo crossing d tenths along the walk (`LH3`, `LLw7`, `LL`).
+The tool pins every name to one height profile. `Reverse` is the name the neighbour reads: corners
+swapped, d read as 10 - d. `EdgeOf`, `HeightOf` and `GroundOf` answer for a tile turned in quarter
+turns. `TileSolverTests` pins that matching seams share their heights and that every corner-consistent
+set of four seams the tile set names has a tile.
 
 ## src/Mech3/TileSolver.cs
 Lays an n x n grid of turned `SeamTiles` so every meeting edge matches: the cell with the fewest

@@ -8,9 +8,11 @@ namespace CSVM.Mech3;
 /// <summary>
 /// A biome's pre-built 1 km tiles, read from the file its offline tool writes
 /// (<c>data/generated_tiles/desert_tiles.py</c>). Each tile holds its heights, the ground of each
-/// quad and the seam name of each edge, walked +x, +z, -x, -z. Two edges meet when one's name is the
-/// other's <see cref="Reverse"/>. The tool pins each seam name to one height profile, so meeting
-/// tiles join without a step. Pure data, so the solver and its rules unit-test.
+/// quad and the seam name of each edge, walked +x, +z, -x, -z. A name starts with the edge's two
+/// corners in walk order, basin <c>L</c> or mesa <c>H</c>. Then come <c>w</c> for an arroyo and a
+/// digit d for a cliff or arroyo crossing d tenths along: <c>LH3</c>, <c>LLw7</c>, <c>LL</c>.
+/// Edges meet when one's name is the other's <see cref="Reverse"/>; each name is pinned to one height
+/// profile, so meeting tiles join without a step. Pure data, so the solver unit-tests.
 /// </summary>
 public sealed class SeamTiles
 {
@@ -94,8 +96,15 @@ public sealed class SeamTiles
         return new SeamTiles(root.GetProperty("cell_metres").GetSingle(), samples, quads, tiles);
     }
 
-    /// <summary>The seam name an edge shows its neighbour: the corners in the other order.</summary>
-    public static string Reverse(string seam) => $"{seam[1]}{seam[0]}{seam[2..]}";
+    /// <summary>The seam name an edge shows its neighbour, who walks it the other way. The corners
+    /// swap, and a crossing at d tenths reads at 10 - d (<c>LH3</c> to <c>HL7</c>).</summary>
+    public static string Reverse(string seam)
+    {
+        char last = seam[^1];
+        return seam.Length > 2 && char.IsAsciiDigit(last)
+            ? $"{seam[1]}{seam[0]}{seam[2..^1]}{(char)('0' + 10 - (last - '0'))}"
+            : $"{seam[1]}{seam[0]}{seam[2..]}";
+    }
 
     /// <summary>Edge <paramref name="side"/> of tile <paramref name="tile"/> turned
     /// <paramref name="rotation"/> quarter turns toward +z.</summary>

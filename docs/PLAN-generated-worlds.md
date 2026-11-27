@@ -98,6 +98,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 4. ☐ Coasts and the shared sea
 5. ☐ Objects in tiles
 6. ☐ AI path pieces joined across seams
+13. ◐ Break the grid cues the top-down map shows in the desert tiles
 
 ### Wave C, look
 
@@ -266,6 +267,50 @@ and AI read>
 
 **⚠ Traps.** <TODO>
 
+## B13 ◐ Break the grid cues the top-down map shows in the desert tiles
+
+**Landed.** `desert_tiles.py` writes 204 tiles (1.4 MB) where it wrote 25 (172 KB). A cliff or
+arroyo seam carries its crossing's position as a digit in tenths of the walk: cliffs cross at 3, 5
+or 7 (`LH3`, `HL5`), arroyos at 3 or 7 (`LLw3`); `LL` and `HH` carry none. `SeamTiles.Reverse`
+swaps the corners and reads d as 10 - d, and the tool's `reverse` and `desert_map.py`'s match it.
+The tool emits a tile for every corner-consistent assignment of four seam names up to rotation
+(187), and a pattern's old weight is shared among its position variants, so the balance of
+basin, mesa and arroyo is unchanged. Inside a tile, u and v are bent (`bend`) so the corner mask
+passes 0.5 at each edge's position. The square raised tier is gone; the all-mesa pattern has eight
+variants sharing its old weight: plain, two winding box canyons, a sunken hollow, two sets of
+buttes and two ragged cap rocks. Arroyos leave an edge at a slant and curve to a meeting point up
+to 256 m off the middle, with a 200 m meander over 400 m bends. The relief no longer fades 300 m in
+from the edges: the seam profiles pin only the landforms, and the gentle relief (basin and mesa top
+alike) is a 2-D field per seam name that both neighbours read (`seam_relief`), handed over to the
+tile's own field across 640 m with weights that keep its spread even. `TileSolver` interns seam
+names as ints once per solve, since building reversed names in its inner loop took most of a solve
+over 204 tiles. `TileSolverTests` derives its seam list from the tile set.
+
+**Verified.** `python desert_tiles.py`: 204 tiles, 1,406,125 bytes. `dotnet test --filter
+"FullyQualifiedName~TileSolverTests|FullyQualifiedName~GeneratedWorldTests"`: 8 passed, including
+`MatchingSeamsMeetAtOneHeight`, `EveryCornerPatternHasATile` over the derived seams and a new
+`ReverseSwapsCornersAndMirrorsTheCrossing`. `desert_map.py`'s fill and seam asserts pass for seeds
+0 to 49. The probe `--freecam --graphics=enhanced --vegetation-quality=rich --frames=90
+--stage=generated:desert,1 --no-fog --pos=-6144,4500,1500 --lookat=-6144,150,-7000` at 1600x900
+logs `from 204 kinds ... solve ms=99 meshes ms=231` (25 kinds: 108 and 210; 376 ms before the
+interning). A relief measurement over 300 random tiles gives a mean step of 0.57 to 0.74 m per 32 m
+sample at every distance from the edge; a 160 m handover had doubled it 64 to 128 m in. Before and
+after maps for fill seed 1 and the probe overview are the user's look call.
+
+**Goal.** The top-down map no longer shows the 1 km lattice: no square tiers on plateaus, no cliff
+crosses at edge midpoints, no arroyo rectangles along tile mid-lines, no frame in the hill shading.
+
+**Evidence (confidence: direction-sound, from the C10 maps).** C10's `map_a.png` and `map_b.png` for
+seed 1 showed the all-mesa tile's tier as a field of square pillows, every cliff crossing a seam at
+s = 0.5, arroyos running from edge midpoints to one meeting point, and the basin relief faded to zero
+300 m in from each edge (`inner`).
+
+**Approach.** Position-coded seam names over a complete set, interior variants for the all-mesa
+tile, slanted and curved arroyos, and relief shared across seams instead of faded at them; see
+Landed. Left open: isolated mesa corners still draw a blob centred on a lattice vertex, and the
+solver's picks can line such blobs and basin features up 1 km apart, a cue from the corner pattern
+rather than from the tiles.
+
 # Wave C, look
 
 ## C7 ☐ Normal maps for the desert's textures
@@ -323,7 +368,7 @@ pixels into the repo; render on the player's machine only.
 
 **Landed.** `CSVM/data/generated_tiles/desert_map.py` (`python desert_map.py [seed] [out_dir]`)
 draws `desert.json`'s tiles as a paper map from our own data only: the tile heights and ground
-grids, and the ground palettes in `desert_ground.py`. It writes a contact sheet of the 25 tiles,
+grids, and the ground palettes in `desert_ground.py`. It writes a contact sheet of every tile,
 unturned and named with their seams, and a 16 x 16 map (16 km at 1024 px, +x right, -z up) in two
 styles. The map's grid is filled by the script itself, not by the game: basin or mesa corners from
 a smooth random field, arroyo flags on a third of the basin edges, and per cell a tile and quarter
@@ -338,7 +383,8 @@ read off the heights as a narrow trough, because a 64 m ground quad passes its w
 mostly where a seam pins the arroyo; a dune field's troughs show as wash too. Buildings wait for B5.
 What the maps show of the tiles: the one all-mesa tile's raised tier is a rounded square that
 repeats as a grid across a mesa plateau, the basin's relief fades to a square frame about 300 m
-in from each edge, and arroyos running from edge midpoints form rectangular networks.
+in from each edge, and arroyos running from edge midpoints form rectangular networks. B13 breaks
+these cues.
 
 **Verified.** The script writes `contact_a.png`, `contact_b.png`, `map_a.png` and `map_b.png` for
 seed 1 in about 20 s. `assemble` asserts that every seam two cells share agrees in height and

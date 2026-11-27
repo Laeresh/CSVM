@@ -26,11 +26,35 @@ public static class TileSolver
                 options.Add(new Placement(t, r));
             }
         }
+        // Seam names as small ints, with each option's edges and their reverses worked out once.
+        // Building reversed names in the inner loop was most of a solve over a few hundred tiles.
+        var ids = new Dictionary<string, int>();
+        var edge = new int[options.Count, 4];
+        var back = new int[options.Count, 4];
+        for (int o = 0; o < options.Count; o++)
+        {
+            for (int side = 0; side < 4; side++)
+            {
+                string e = set.EdgeOf(options[o].Tile, options[o].Rotation, side);
+                edge[o, side] = Id(e);
+                back[o, side] = Id(SeamTiles.Reverse(e));
+            }
+        }
+        int Id(string name)
+        {
+            if (!ids.TryGetValue(name, out int id))
+            {
+                id = ids.Count;
+                ids[name] = id;
+            }
+            return id;
+        }
+
         var links = Links(n, Math.Clamp(repeat, 1, n));
         for (int attempt = 0; attempt < MaxAttempts; attempt++)
         {
             var rng = new Random(unchecked((seed * 7919) + attempt));
-            if (TrySolve(set, n, options, links, rng) is { } placed)
+            if (TrySolve(set, n, options, (edge, back, ids.Count), links, rng) is { } placed)
             {
                 return placed;
             }
@@ -65,9 +89,11 @@ public static class TileSolver
         return links;
     }
 
-    private static Placement[]? TrySolve(SeamTiles set, int n, List<Placement> options,
+    private static Placement[]? TrySolve(SeamTiles set, int n, List<Placement> options, (int[,] Edge, int[,] Back, int Count) seams,
         List<(int A, int SideA, int B, int SideB)> links, Random rng)
     {
+        var (edge, back) = (seams.Edge, seams.Back);
+        var fits = new bool[seams.Count];
         var domain = new List<int>[n * n];
         for (int c = 0; c < domain.Length; c++)
         {
@@ -88,8 +114,6 @@ public static class TileSolver
             byCell[b].Add((sb, a, sa));
         }
 
-        string Edge(int o, int side) => set.EdgeOf(options[o].Tile, options[o].Rotation, side);
-
         // A cell whose edge meets its own other edge (a one-cell repeat) keeps only options that fit.
         for (int c = 0; c < domain.Length; c++)
         {
@@ -97,7 +121,7 @@ public static class TileSolver
             {
                 if (other == c)
                 {
-                    domain[c].RemoveAll(o => Edge(o, otherSide) != SeamTiles.Reverse(Edge(o, side)));
+                    domain[c].RemoveAll(o => edge[o, otherSide] != back[o, side]);
                 }
             }
         }
@@ -114,12 +138,12 @@ public static class TileSolver
                     {
                         continue;
                     }
-                    var fits = new HashSet<string>();
+                    Array.Clear(fits);
                     foreach (int o in domain[c])
                     {
-                        fits.Add(SeamTiles.Reverse(Edge(o, side)));
+                        fits[back[o, side]] = true;
                     }
-                    if (domain[other].RemoveAll(o => !fits.Contains(Edge(o, otherSide))) > 0)
+                    if (domain[other].RemoveAll(o => !fits[edge[o, otherSide]]) > 0)
                     {
                         if (domain[other].Count == 0)
                         {
