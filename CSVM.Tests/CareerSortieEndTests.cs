@@ -18,6 +18,34 @@ public class CareerSortieEndTests
     private static readonly MissionObjective FirstWave = new(ObjectiveKind.DestroyWave, true);
     private static readonly MissionObjective ReserveWave = new(ObjectiveKind.DestroyWave, false, EnemyWave.Reserve);
 
+    // A pause-menu Restart during a crash (Launcher.RestartSession): the crash's down already applied
+    // and saved its failure. The career as snapshotted at the launch is put back, and the restarted
+    // sortie's own ending then applies on the same contract.
+    [Fact]
+    public void ARestart_PutsBackACrashsAppliedFailure_SoTheRestartedSortieIsPaid()
+    {
+        var store = new CareerStore(System.IO.Path.Combine(TestData.TempDir(), "Careers"));
+        var feature = new UI.Menu.CareerFeature(() => store, newSeed: () => 7);
+        feature.Start("Restart Gulls");
+        var contract = feature.Current!.Board.Offers[0];
+        feature.Accept(contract.Id);
+        string launch = feature.Snapshot()!;
+        int cash = feature.Current.Ledger.Cash;
+        var crash = new SortieResult { PrimaryMet = false, Planes = { new PlaneReport { Plane = 0, Crashed = true } } };
+        var win = new SortieResult { PrimaryMet = true, Planes = { new PlaneReport { Plane = 0 } } };
+
+        Assert.NotNull(feature.CompleteSortie(contract, crash));
+        Assert.Null(feature.CompleteSortie(contract, win));
+
+        feature.Restore(launch);
+        Assert.Equal(cash, feature.Current.Ledger.Cash);
+        var outcome = feature.CompleteSortie(contract, win);
+
+        Assert.NotNull(outcome);
+        Assert.Equal(contract.Fee, outcome.Fee);
+        Assert.Null(store.Load("Restart Gulls")!.ActiveContract);
+    }
+
     [Fact]
     public void ATimedReserve_ComesAtItsDelayOrWithTheFirstWaveDown_WhicheverIsFirst()
     {

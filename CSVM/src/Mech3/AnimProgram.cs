@@ -64,6 +64,11 @@ public sealed class AnimProgram
     /// scope.</summary>
     public IReadOnlyCollection<string> ChapterFilesSkipped => _chapterFilesSkipped;
 
+    /// <summary>The admit archive's definitions (<see cref="Load"/>) that carry a RESET_STATE and
+    /// were not loaded. Each reset is the quiet-stage pose that mission gives a node it shares with
+    /// this world. Read by <c>AnimRuntime.ApplyAdmittedResetsWithin</c>; empty without an admit.</summary>
+    public IReadOnlyList<AnimDefinition> AdmittedResets { get; private set; } = Array.Empty<AnimDefinition>();
+
     public int CompiledCount { get; private set; }
     public int ReaderCount { get; private set; }
     public int ScriptPoolCount { get; private set; }
@@ -108,10 +113,13 @@ public sealed class AnimProgram
                 other.Add(def, compiled: true);
             }
 
-            foreach (var def in other.Subset(admit).Defs)
+            var admitted = other.Subset(admit).Defs;
+            foreach (var def in admitted)
             {
                 program.Add(def, compiled: true);
             }
+
+            program.AdmittedResets = admitArchive.Defs.Where(d => d.ResetState != null).Except(admitted).ToList();
         }
 
         // The readers fill in what was never compiled. Both shared and chapter scope are gated by

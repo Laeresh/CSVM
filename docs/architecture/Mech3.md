@@ -678,7 +678,7 @@ manifest present so a reader-only extraction is untouched: the mission-scope gat
 manifest, and the shared-scope FILE gate (`ListedSharedFiles`, reported as `SharedFilesSkipped`).
 Whatever survives is deduplicated on the (`NAME`, `ANIMATION_NAME`) pair in `Add`, compiled winning
 because the archives load first, and the winner takes over the twin's reader-only `PERSIST_LOG`.
-`Load`'s `admit` names admit their shared-scope call closure past the file gate (a career sortie's Pandora hookup, which no `IA1` lists); with `admitArchive`, another mission's compiled `mis_anim`, the closure that archive carries loads compiled first, with its SI scripts, and the reader form only fills what it lacks. Which world ENTITIES a mission shows is `MissionSetup.cs` plus the interp boot script. Scope rules: [../formats/anim-definitions.md](../formats/anim-definitions.md), "Mission library scope".
+`Load`'s `admit` names admit their shared-scope call closure past the file gate (a career sortie's Pandora hookup, which no `IA1` lists); with `admitArchive`, another mission's compiled `mis_anim`, the closure that archive carries loads compiled first, with its SI scripts, and the reader form only fills what it lacks. The archive's other definitions with a RESET_STATE stay out of the program as `AdmittedResets`, which `AnimRuntime.ApplyAdmittedResetsWithin` applies within one subtree (the career's Pandora, stowed as its mooring mission leaves it). Which world ENTITIES a mission shows is `MissionSetup.cs` plus the interp boot script. Scope rules: [../formats/anim-definitions.md](../formats/anim-definitions.md), "Mission library scope".
 
 ## src/Mech3/TextureCycler.cs
 Runs the gamez material `cycle` flipbooks (water, surf, wakes, crowds) by swapping `albedo_tex`;

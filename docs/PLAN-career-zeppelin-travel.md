@@ -771,6 +771,20 @@ Provisional calls, the user to confirm:
 3. The near mark is a line of text on the briefing page; the board shows nothing.
 4. The gang's zeppelin holds its position at the mooring (no route).
 
+**Fixed after the first at-the-controls notes.** "Cargo crane deployed and damaged and good hull
+mixed": `IA1` loads none of the Pandora's definitions, so no RESET_STATE parks the hull and every
+child shows at its gamez bit (all active in C3's `nodes.json`). In the mooring mission the bootstrap
+applies them: `finish_pzepgasbag1`..`6` (`gasbagN`'s `panels` on, `structureleft`/`right`,
+`gasbagleft`/`right` and the burnt panels `burnpl1`.. off), `pzep_crane` (`crane`, `cargo`,
+`extrachain` and `pzep_cargo_point` off), `destroy_pzleng11`.. (`propstill` off) and
+`pzep_lbroadmark1`.. (`pleftb1d` off), all in C3/M04's `mis_anim` and alike in all eight mooring
+missions. `AnimProgram.Load` now keeps the admit archive's other RESET_STATE definitions as
+`AdmittedResets`, and `Begin` applies those anchored within the gang's hull
+(`AnimRuntime.ApplyAdmittedResetsWithin`, 42 on C3), less the record's broadside deploys, whose
+reset retracts guns this session has no deploy to bring out. Every near flight's `Moored` check
+finds the panels shown and the burnt, still and stowed parts hidden; `career-hangar-shots` photographs
+the hull whole (`hull-whole.png`).
+
 **Verified.** <pending orchestrator run>
 
 **Evidence (confidence: traced to code and data, measured in the built worlds).** The survey's
@@ -899,6 +913,40 @@ Provisional calls, the user to confirm:
 7. The launch plays `generic_intro`'s door call and its two player scripts rather than the film:
    the film is a 40 s opening whose hand-back is the authored spawn, and `pzep_launch_player`
    cannot end (Evidence). Its cameras, the two pirate fighters and the scene sounds are not played.
+
+**Fixed after the first at-the-controls notes.**
+- "Start cutscene should be skipable. For now i can shoot in it. Start cutscene should have the
+  bars like in missions and the camera movement. And the plane hook is not visible on start." The
+  launch is now a film on the session's cutscene host. A mission's intro is an episode because
+  `generic_intro` raises 20, 2 and 11 (C3's `cam_anim`, `camera1-generic_intro`'s
+  `callback_sequence`); code 20 arms the skip any key gives (`CutsceneController.Act`,
+  `GameSession._UnhandledInput`), 11 takes the player out of flight. The career plays the
+  definitions' scripts rather than the definition, so `CutsceneController.BeginScripted` opens an
+  episode no definition owns: codes 2 and 11 and the skip, without 20's world hold, ended by
+  `EndScripted` at the drop or by a skip. Out of flight the captain is inert, so neither its guns
+  nor an enemy's reach it. As `generic_intro`'s `start_script` does, `camera1` is parented under the
+  hull and `letterbox` played; `camera1` then flies `gi_1stperson`'s `gi_cam3` and
+  `gi_playerdrop`'s `gi_cam4b` (its 70 % branch) beside the trapeze's own scripts. A skip ends the
+  episode and the next step drops the plane from `gi_player2`'s last pose at the launch's speed.
+  The hook: CM01's launch never extends it, the hookup film does (`hooked_to_klondike` calls
+  `player_extend_hook`, cutscenes.md); the filmed launch plays `player_extend_hook` on its first
+  step, once the rigs have staged the flown airframe its arms read (played at `Begin` it found no
+  airframe and ran no arm), and `player_retract_hook` at the drop. `career-hookup` checks the
+  film, the letterbox, the pane on `camera1`, the hook out and the guns held for 0.25 s firing
+  nothing, with the same trigger firing after the drop as the control; `career-relaunch` skips a
+  launch and photographs the relaunch's film.
+- "Docking target", answered "Show where to fly": `Sites` adds the hookup cone's wide end
+  (`DockSite` at `DockEntry`, the manual row's `BaseCentre` in its approach node's frame) as a
+  friendly objective site shown while `HookOpen`, and the way home selects it for the captain, so
+  the target box sits on the cone's mouth.
+- "Autodock does not work", answered "The auto-land key/button": the remake binds it
+  (`InputAction.AutoLand`, A or the left stick click, `DefaultBindings`) and `LandingApproachRuntime`
+  starts `pz_auto_land`'s row on it, but `Finish` held a win's seat at
+  `FlightControlHold.CommandsOnly`, which swallows every discrete command, the auto-land among them
+  (`FlightController.AutoLandPressed` reads `ReadLatched`). The way home now keeps every control
+  (`FlightControlHold.None`), as a story mission's flight home does; a fly-out without a hookup keeps
+  `CommandsOnly`. `career-hookup` now ends on the auto-land: offered in the sphere at a speed under
+  the manual row's band, nothing starts until the key is pressed.
 
 Owed to D31, the look: the airframe's mount offset on the hook is not applied; in the
 `career-hangar-shots` montage, 8 s into the hookup film the captain's aircraft stands 18.2 m from
@@ -1050,6 +1098,19 @@ Provisional calls, the user to confirm:
 
 Owed to D31, the look: the pick list at the controls, the crash camera under it, and the relaunch's
 ride and drop replaying from the hangar.
+
+**Fixed after the first at-the-controls notes.** The relaunch replays the launch through
+`HangOnTrapeze`, so it is the same skippable letterboxed film with the hook out (B13's fix). "I can
+restart the mission during a crash, fly it again and it fails with the crash": the crash's down ends
+the sortie and `Launcher.EndCareerSortie` applies and saves its failure at once, then holds the
+ending for the fly-out. A pause-menu Restart rebuilt the session but kept that pending ending and the
+cleared contract, so the restarted flight landed on the old debrief and its own result applied
+nothing. A menu career launch now keeps the career's snapshot (`CareerFeature.Snapshot`), and
+`RestartSession` drops the pending ending and, when an ending already applied, restores the
+snapshot and the flown contract, so the sortie flies again. Restart stays offered.
+`CareerSortieEndTests` covers the career's half (a crash's applied failure put back and the
+restarted win paid on the same contract); the launcher's half has no suite, since no suite builds a
+`Launcher`.
 
 **Verified.** <pending orchestrator run>
 

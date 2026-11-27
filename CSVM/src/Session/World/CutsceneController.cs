@@ -159,6 +159,9 @@ public sealed partial class CutsceneController : Node
     // replay can start an episode after the host's skip of it arrives.
     private (int Key, int Ordinal, int Skipper)? _pendingSkip;
     private bool _scriptedHold;
+    // Whether the playing episode is a scripted one (BeginScripted), which its caller ends rather
+    // than a definition ending.
+    private bool _scripted;
     // The stick's skip, re-read through its own reader each tick like the keys above; null while
     // no stick is holding the fast-forward.
     private Func<bool>? _stickHeld;
@@ -638,7 +641,7 @@ public sealed partial class CutsceneController : Node
         FrameBars();
         PinBars();
         WatchBars();
-        if (_runtime != null && Anim != null && _runtime.AnimStateOf(Anim) != AnimRunning
+        if (!_scripted && _runtime != null && Anim != null && _runtime.AnimStateOf(Anim) != AnimRunning
             && !AnyRaiserRunning())
         {
             if (KeepsTheShot())
@@ -672,6 +675,43 @@ public sealed partial class CutsceneController : Node
 
         EndBySkip(playerIndex, false);
         return true;
+    }
+
+    /// <summary>Opens an episode no definition owns, for a film the session plays from a definition's
+    /// own scripts: the career's trapeze launch (<c>CareerDirector.HangOnTrapeze</c>). It raises
+    /// codes 2 and 11. It arms the skip as an intro's code 20 does, but holds no world. Both
+    /// <see cref="EndScripted"/> and a skip end it through the one restore. False while another
+    /// episode plays.</summary>
+    public bool BeginScripted(string name)
+    {
+        if (Playing)
+        {
+            return false;
+        }
+
+        _hosted.Add(name);
+        _scripted = true;
+        // The `player` node switched on, as gi_1stperson's own state event does. A hidden marker
+        // stages no pose, so the airframe out of flight would go undrawn.
+        if (_playerMarker != null)
+        {
+            _playerMarker.Visible = true;
+        }
+
+        Host(CodePresentation, name);
+        Host(CodeOutOfFlight, name);
+        Skippable = true;
+        return true;
+    }
+
+    /// <summary>Ends the scripted episode <see cref="BeginScripted"/> opened, handing the view and
+    /// flight back. Nothing once a skip or another episode has taken it.</summary>
+    public void EndScripted()
+    {
+        if (Playing && _scripted)
+        {
+            Restore("its scripted film ended");
+        }
     }
 
     /// <summary>A skip decided elsewhere, for the episode named by <paramref name="key"/> and
@@ -998,6 +1038,7 @@ public sealed partial class CutsceneController : Node
 
         _fov.Clear();
         Playing = false;
+        _scripted = false;
         Anim = null;
         // Last, with the state it was raised alongside already down: the panes come back to a
         // session that is flying again rather than to one still holding the world.
