@@ -596,6 +596,12 @@ the joined lanes instead of A2's rings. Ground roads are not built (below).
   steeper than `LaneGrade` (0.25). By construction a lane over a basin (about 120 m, the swell aside) flies about 270 to 300 m, about
   the mesa tops' height; near a cliff it rises over the mesa. Every leg is at most 320 m, so the
   vertices read bound the ground under it.
+- **Wander.** After joining, every lane point moves by smooth world noise (`LaneWander` 500 m along x
+  and z, lattice step `WanderMetres` 3 km, channels 4 and 5), a function of position alone so welded
+  ports stay one point; a leg stretched past `MaxLeg` (320 m) is split at its unmoved middle first. A
+  third channel lifts a point up to 500 m over its clearance and never lowers it under. So lanes leave
+  the half-cell lattice the tile paths run on and may cross mesas. Seed 1: heights over the ground from
+  151 m to 803 m, median 457 m.
 - **Roads** (the TODO on ground vehicles): deferred. The career spawns no ground vehicle on a route:
   `MissionGenerator` puts only the patrol's first wave on a route, and a strike's targets and flak
   are static prefabs. Roads wait for a job that drives vehicles.

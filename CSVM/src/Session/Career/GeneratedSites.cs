@@ -35,6 +35,15 @@ public static class GeneratedSites
     /// <summary>The steepest climb between lane points, rise per metre. A point is raised so the climb to the next starts early.</summary>
     public const float LaneGrade = 0.25f;
 
+    /// <summary>How far a lane point wanders from its tile's path, metres, along x and z and in height.</summary>
+    public const float LaneWander = 500f;
+
+    /// <summary>The wander noise's widest lattice step, metres; two finer octaves join it.</summary>
+    public const float WanderMetres = 3000f;
+
+    /// <summary>The longest leg between lane points, metres: <see cref="Clear"/>'s look round a point bounds its legs' ground.</summary>
+    public const float MaxLeg = 320f;
+
     /// <summary>The tile a strike pins: the flat base <c>desert_tiles.py</c> writes.</summary>
     public const string BaseTile = "base-flat";
 
@@ -79,20 +88,24 @@ public static class GeneratedSites
         ArgumentNullException.ThrowIfNull(grid);
         float inner = grid.HalfExtent - grid.BorderMetres;
         var area = new Rect2(GeneratedWorld.Centre.X - inner, GeneratedWorld.Centre.Y - inner, 2f * inner, 2f * inner);
-        return Build(grid.Paths, new GridProbe(grid), grid.RockAt, area, tunes, grid.Pinned);
+        float Wander(float x, float z, int channel) => LaneWander * Math.Clamp((grid.Noise(x, z, WanderMetres, channel) - 0.5f) / 0.15f, -1f, 1f);
+        return Build(grid.Paths, new GridProbe(grid), grid.RockAt, area, tunes, grid.Pinned,
+            p => new Vector3(Wander(p.X, p.Y, 4), Wander(p.X, p.Y, 5), Wander(p.X, p.Y, 6)));
     }
 
     /// <summary>The routes over <paramref name="area"/> (x, z) joined from <paramref name="paths"/>, and the route points
     /// <paramref name="ground"/> finds flat enough for the largest strike target and <paramref name="rock"/> calls no rock.
-    /// With <paramref name="bases"/>, the ground candidates are instead points within <see cref="BaseRadius"/> of a base's middle.</summary>
+    /// With <paramref name="bases"/>, the ground candidates are instead points within <see cref="BaseRadius"/> of a base's middle.
+    /// Each joined point moves by <paramref name="wander"/>'s (x, z) and lifts by its third value, never under its clearance.</summary>
     public static SiteCatalogue Build(IReadOnlyList<Vector2[]> paths, IGroundProbe ground, Func<float, float, bool> rock, Rect2 area, CareerTunes? tunes = null,
-        IReadOnlyList<Rect2>? bases = null)
+        IReadOnlyList<Rect2>? bases = null, Func<Vector2, Vector3>? wander = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(ground);
         ArgumentNullException.ThrowIfNull(rock);
         tunes ??= CareerTunes.Default;
         var (points, links) = Join(paths);
+        var lift = wander == null ? new float[points.Count] : Wander(points, links, wander);
         var nets = new List<AiNet>();
         float window = RouteCells * GeneratedWorld.ChunkMetres, step = RouteStepCells * GeneratedWorld.ChunkMetres;
         for (int bz = 0; (bz * step) + window <= area.Size.Y + 1f; bz++)
@@ -100,7 +113,7 @@ public static class GeneratedSites
             for (int bx = 0; (bx * step) + window <= area.Size.X + 1f; bx++)
             {
                 var box = new Rect2(area.Position.X + (bx * step), area.Position.Y + (bz * step), window, window);
-                if (Route(points, links, box, ground) is { } route)
+                if (Route(points, links, lift, box, ground) is { } route)
                 {
                     nets.Add(new AiNet { Id = nets.Count, Name = $"gen_lane_{bx}_{bz}", Nodes = route.Nodes, Edges = route.Edges });
                 }
@@ -182,9 +195,44 @@ public static class GeneratedSites
         return top + LaneClearance;
     }
 
+    // Moves every point by the wander at its own position, so welded ports stay one point, and returns each point's
+    // lift. A leg the move stretches past MaxLeg is split at its unmoved middle first, so Clear still bounds its ground.
+    private static float[] Wander(List<Vector2> points, List<HashSet<int>> links, Func<Vector2, Vector3> wander)
+    {
+        var home = new List<Vector2>(points);
+        Vector2 Moved(Vector2 p)
+        {
+            var w = wander(p);
+            return p + new Vector2(w.X, w.Y);
+        }
+
+        var todo = new Stack<(int A, int B)>(Enumerable.Range(0, links.Count).SelectMany(a => links[a].Where(b => b > a).Select(b => (a, b))));
+        while (todo.Count > 0)
+        {
+            var (a, b) = todo.Pop();
+            if (Moved(home[a]).DistanceTo(Moved(home[b])) <= MaxLeg)
+            {
+                continue;
+            }
+            int m = home.Count;
+            home.Add((home[a] + home[b]) / 2f);
+            links.Add(new HashSet<int> { a, b });
+            links[a].Remove(b);
+            links[b].Remove(a);
+            links[a].Add(m);
+            links[b].Add(m);
+            todo.Push((a, m));
+            todo.Push((m, b));
+        }
+
+        points.Clear();
+        points.AddRange(home.Select(Moved));
+        return home.Select(p => wander(p).Z).ToArray();
+    }
+
     // One route over a window: the longest connected part of the lanes inside it, its dead ends pruned when the loops
     // left are long enough. Junctions nearest the middle come first, so the first wave starts on them, apart.
-    private static (List<AiNetNode> Nodes, List<(int A, int B)> Edges)? Route(List<Vector2> points, List<HashSet<int>> links, Rect2 box, IGroundProbe ground)
+    private static (List<AiNetNode> Nodes, List<(int A, int B)> Edges)? Route(List<Vector2> points, List<HashSet<int>> links, float[] lift, Rect2 box, IGroundProbe ground)
     {
         bool Inside(int i) => points[i].X > box.Position.X && points[i].X < box.End.X && points[i].Y > box.Position.Y && points[i].Y < box.End.Y;
         float Length(HashSet<int> set) => set.Sum(i => links[i].Where(n => n > i && set.Contains(n)).Sum(n => points[i].DistanceTo(points[n])));
@@ -229,8 +277,9 @@ public static class GeneratedSites
         var index = order.Select((p, k) => (p, k)).ToDictionary(e => e.p, e => e.k);
         var edges = order.SelectMany(i => links[i].Where(n => keep.Contains(n) && index[n] > index[i]).Select(n => (index[i], index[n]))).ToList();
 
-        // Each point clears its own ground, then is raised so no climb to a neighbour is steeper than LaneGrade.
-        var height = order.Select(i => Clear(ground, points[i].X, points[i].Y)).ToArray();
+        // Each point clears its own ground, plus its wander's lift when upward. Then it is raised so no climb to a
+        // neighbour is steeper than LaneGrade.
+        var height = order.Select(i => Clear(ground, points[i].X, points[i].Y) + MathF.Max(lift[i], 0f)).ToArray();
         for (bool raised = true; raised;)
         {
             raised = false;

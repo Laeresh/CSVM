@@ -88,9 +88,11 @@ public class GeneratedSitesTests
         Assert.All(catalogue.GroundCandidates, c => Assert.True(Inside(c.X, c.Z) && !grid.RockAt(c.X, c.Z)));
         Assert.All(catalogue.Routes.SelectMany(r => r.Points), p => Assert.True(Inside(p.X, p.Z)));
         Assert.All(catalogue.Routes, r => AssertFlyable(r, grid.HeightAt));
-        // Lanes fly the basins, so most points sit well under the clearance over the world's highest ground.
+        // The tiles' paths run on the half-cell lattice (edges' middles to the cell's middle); the wander bends most points off it.
         var points = catalogue.Routes.SelectMany(r => r.Points).ToList();
-        Assert.True(points.Count(p => p.Y < grid.Highest) > points.Count / 2, $"{points.Count(p => p.Y < grid.Highest)} of {points.Count} under {grid.Highest:0}");
+        float half = GeneratedWorld.ChunkMetres / 2f, low = GeneratedWorld.Centre.X - grid.HalfExtent;
+        bool OffLattice(float v) => MathF.Abs(MathF.IEEERemainder(v - low, half)) > 40f;
+        Assert.True(points.Count(p => OffLattice(p.X) && OffLattice(p.Z)) > points.Count / 2, $"{points.Count(p => OffLattice(p.X) && OffLattice(p.Z))} of {points.Count} off the lattice");
         Assert.Empty(grid.Pinned);
 
         var gz = World(out var world);
