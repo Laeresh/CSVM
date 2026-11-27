@@ -815,7 +815,7 @@ A `SiteCatalogue` filled from a generated world's ground, the counterpart of `Ca
 tiles carry path pieces: a ring of `LanePoints` points of `LaneRadius` over each `LaneBlockMetres` block of the solved
 middle (inside the border strip the map edge repeats), all `LaneClearance` over the world's highest ground. Its ground
 candidates are the lane points, or with a pinned base only points within `BaseRadius` of its middle, on non-rock ground
-`GroundPlacer.Fits` passes for the largest target, read off `GeneratedWorld.Solve`'s grid. It holds no starts or zeppelins,
+`GroundPlacer.Fits` passes for the largest target, read off `GeneratedWorld.Solve`'s grid, whose tile objects occupy their radius. It holds no starts or zeppelins,
 so no generated sortie is near a mooring. `Desert(seed, contract)` solves with the `PinsFor` the world build gets from
 `GameSession`: a strike's `BaseTile`, turned and placed inside the border by draws from the contract's seed.
 

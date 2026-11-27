@@ -107,12 +107,19 @@ public sealed class SeamTiles
             {
                 g[q] = (byte)(ground[q] - '0');
             }
+            float cell = root.GetProperty("cell_metres").GetSingle();
+            var objects = t.TryGetProperty("objects", out var o) ? o.EnumerateArray().Select(ReadObject).ToArray() : Array.Empty<TileObject>();
+            if (objects.Any(b => b.X < 0f || b.Z < 0f || b.X > width * cell || b.Z > depth * cell))
+            {
+                throw new FormatException($"tile {name}: an object stands outside its {width} x {depth} cell box");
+            }
             tiles.Add(new Tile(name, edges, t.GetProperty("weight").GetSingle(), heights, g)
             {
                 Cells = cells,
                 Width = width,
                 Depth = depth,
                 Sides = sides,
+                Objects = objects,
             });
         }
         return new SeamTiles(root.GetProperty("cell_metres").GetSingle(), samples, quads, tiles);
@@ -194,6 +201,32 @@ public sealed class SeamTiles
         return t.Ground[(b * t.Width * Quads) + a];
     }
 
+    /// <summary>The objects of <paramref name="tile"/> turned <paramref name="rotation"/> quarter turns, placed in
+    /// metres from the turned box's low corner, their headings turned with the box.</summary>
+    public IEnumerable<TileObject> ObjectsOf(int tile, int rotation)
+    {
+        var t = Tiles[tile];
+        foreach (var o in t.Objects)
+        {
+            // A quarter turn carries (x, z) to (depth - z, x) in a box depth metres deep, then the box's sides swap.
+            float x = o.X, z = o.Z, w = t.Width * CellMetres, d = t.Depth * CellMetres;
+            for (int k = 0; k < Mod4(rotation); k++)
+            {
+                (x, z) = (d - z, x);
+                (w, d) = (d, w);
+            }
+            yield return o with { X = x, Z = z, Heading = (((o.Heading + (90f * Mod4(rotation))) % 360f) + 360f) % 360f };
+        }
+    }
+
+    private static TileObject ReadObject(JsonElement o) => new(
+        o.GetProperty("kind").GetString()!,
+        o.GetProperty("name").GetString()!,
+        o.GetProperty("x").GetSingle(),
+        o.GetProperty("z").GetSingle(),
+        o.TryGetProperty("heading", out var h) ? h.GetSingle() : 0f,
+        o.TryGetProperty("radius", out var r) ? r.GetSingle() : TileObject.DefaultRadius);
+
     private static int Mod4(int k) => ((k % 4) + 4) % 4;
 
     // Maps an index in the turned box back to the unturned one; lastI and lastJ are the unturned
@@ -224,7 +257,23 @@ public sealed class SeamTiles
         /// <summary>The box's cells along z.</summary>
         public int Depth { get; init; } = 1;
 
+        /// <summary>What stands on the tile, unturned; none on most tiles.</summary>
+        public IReadOnlyList<TileObject> Objects { get; init; } = Array.Empty<TileObject>();
+
         // Each box cell's four sides, (z * Width + x) * 4 + side: an outer seam, else null.
         internal string?[] Sides { get; init; } = Array.Empty<string?>();
+    }
+
+    /// <summary>One object a tile places: a chapter node by name (<see cref="NodeKind"/>), or later one of our
+    /// own models. It stands at (<see cref="X"/>, <see cref="Z"/>) metres from the box's low corner. It is turned
+    /// <see cref="Heading"/> degrees from +x toward +z, the way a tile turns. Strike targets keep clear of the
+    /// ground <see cref="Radius"/> covers. A tile stores the name only, never the game's geometry.</summary>
+    public sealed record TileObject(string Kind, string Name, float X, float Z, float Heading, float Radius)
+    {
+        /// <summary>The kind that copies a node of the borrowed chapter by its name.</summary>
+        public const string NodeKind = "node";
+
+        /// <summary>The radius an object without one covers, metres.</summary>
+        public const float DefaultRadius = 20f;
     }
 }

@@ -365,6 +365,32 @@ public sealed class GameZ
         return xf;
     }
 
+    /// <summary>Appends a copy of <paramref name="node"/>'s subtree to the node table, sharing its meshes, and
+    /// returns the copy's index. The mission-target word is not copied, so a copy is never a mission structure.
+    /// Call <see cref="TablesGrew"/> after the last copy.</summary>
+    internal int CopySubtree(GameZNode node)
+    {
+        var copy = new GameZNode
+        {
+            Kind = node.Kind,
+            Name = node.Name,
+            MeshIndex = node.MeshIndex,
+            IntersectSurface = node.IntersectSurface,
+            Active = node.Active,
+            ZoneId = node.ZoneId,
+            Local = node.Local,
+            LodRangeMin = node.LodRangeMin,
+            Index = Nodes.Count,
+        };
+        Nodes.Add(copy);
+        foreach (var child in ChildrenOf(node))
+        {
+            copy.Children.Add(CopySubtree(child));
+        }
+
+        return copy.Index;
+    }
+
     /// <summary>Drops the maps built lazily over the node and mesh tables, after a caller appended to
     /// them (<see cref="ModAirframes"/>). ⚠ A map sized to the old tables would miss or overrun the new rows.</summary>
     internal void TablesGrew()

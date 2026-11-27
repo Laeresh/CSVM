@@ -107,6 +107,10 @@ public class GeneratedSitesTests
             Assert.True(catalogue.GroundCandidates.Count >= 4, $"only {catalogue.GroundCandidates.Count} candidates on the base");
             Assert.All(catalogue.GroundCandidates, c =>
                 Assert.True(new Vector2(c.X, c.Z).DistanceTo(site.GetCenter()) <= GeneratedSites.BaseRadius && !grid.RockAt(c.X, c.Z)));
+            // The base's buildings stand on the pad, and no candidate's footprint reaches the ground one covers.
+            Assert.Contains(grid.Objects, o => site.HasPoint(new Vector2(o.Position.X, o.Position.Z)));
+            Assert.All(catalogue.GroundCandidates, c => Assert.All(grid.Objects, o =>
+                Assert.True(new Vector2(c.X - o.Position.X, c.Z - o.Position.Z).Length() >= o.Radius + 19f, $"candidate ({c.X:0},{c.Z:0}) on {o.Name}")));
             var strike = CareerDirector.Generate(GeneratedWorld.Chapter, contract, catalogue, 1);
             Assert.NotNull(strike);
             Assert.All(strike!.Targets, t => Assert.True(new Vector2(t.X, t.Z).DistanceTo(site.GetCenter()) <= GeneratedSites.BaseRadius));

@@ -198,6 +198,7 @@ public static class GeneratedWorld
                 cells.Add(new List<int> { node.Index });
             }
         }
+        int objects = AddObjects(gamez, terrain, cells, left, highZ);
 
         // Markers (spawn points, AI paths, danger zones, rearm nodes) carry no geometry and keep
         // their place. Every tile, building and vehicle in the partition is dropped.
@@ -250,7 +251,7 @@ public static class GeneratedWorld
         var end = System.Diagnostics.Stopwatch.GetTimestamp();
         double heightsMs = System.Diagnostics.Stopwatch.GetElapsedTime(start, generated).TotalMilliseconds;
         double meshesMs = System.Diagnostics.Stopwatch.GetElapsedTime(generated, end).TotalMilliseconds;
-        Log.Info("world", $"generated world: {Biome} seed={seed} over {Chapter}, {ChunksPerSide}x{ChunksPerSide} tiles of {ChunkMetres:0} m at {MeshMetres:0} m from {tiles.Tiles.Count} kinds, edge repeat {repeat}, markers kept={kept} partition entries dropped={dropped}, solve ms={heightsMs:0} meshes ms={meshesMs:0}");
+        Log.Info("world", $"generated world: {Biome} seed={seed} over {Chapter}, {ChunksPerSide}x{ChunksPerSide} tiles of {ChunkMetres:0} m at {MeshMetres:0} m from {tiles.Tiles.Count} kinds, edge repeat {repeat}, markers kept={kept} partition entries dropped={dropped} objects={objects} of {terrain.Objects.Count}, solve ms={heightsMs:0} meshes ms={meshesMs:0}");
         return gamez;
     }
 
@@ -322,6 +323,23 @@ public static class GeneratedWorld
     internal static (float Tone, float Hue) ToneAt(Grid t, float x, float z) =>
         (1f - (ToneDepth * Math.Clamp((0.62f - t.Noise(x, z, ToneMetres, 0)) / 0.24f, 0f, 1f)),
             HueDepth * Math.Clamp((t.Noise(x, z, HueMetres, 1) - 0.45f) / 0.15f, 0f, 1f));
+
+    /// <summary>The transform that stands a model whose own frame spans <paramref name="box"/> at <paramref name="o"/>.
+    /// The footprint's middle sits on the object's point, turned by its heading. Its lowest point rests on the lowest
+    /// <paramref name="ground"/> under the footprint's corners and middle, so no corner floats.</summary>
+    internal static Transform3D Stand(Aabb box, PlacedObject o, Func<float, float, float> ground)
+    {
+        var basis = new Basis(Vector3.Up, -Mathf.DegToRad(o.Heading));
+        var pivot = new Vector3(box.GetCenter().X, box.Position.Y, box.GetCenter().Z);
+        float low = ground(o.Position.X, o.Position.Z);
+        foreach (var (cx, cz) in new[] { (box.Position.X, box.Position.Z), (box.End.X, box.Position.Z), (box.Position.X, box.End.Z), (box.End.X, box.End.Z) })
+        {
+            var corner = o.Position + (basis * new Vector3(cx - pivot.X, 0f, cz - pivot.Z));
+            low = Math.Min(low, ground(corner.X, corner.Z));
+        }
+
+        return new Transform3D(basis, new Vector3(o.Position.X, low, o.Position.Z) - (basis * pivot));
+    }
 
     private static Image? ReadPng(string path)
     {
@@ -461,6 +479,61 @@ public static class GeneratedWorld
         }
     }
 
+    // Each node object copied from the chapter's own node of its name into the partition cell under it. A copy
+    // drops the source's own transform, so a node authored in world coordinates stands where the tile says.
+    private static int AddObjects(GameZ gamez, Grid grid, List<List<int>> cells, float left, float highZ)
+    {
+        var skipped = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int placed = 0;
+        foreach (var o in grid.Objects)
+        {
+            // FindByName meets the chapter's own node first, since every copy is appended after it.
+            if (o.Kind != SeamTiles.TileObject.NodeKind || gamez.FindByName(o.Name) is not { } source || Bounds(gamez, source) is not { } box)
+            {
+                if (skipped.Add($"{o.Kind} {o.Name}"))
+                {
+                    Log.Warn("world", $"generated world: no {Chapter} {o.Kind} '{o.Name}' with geometry, so its tile objects are not placed");
+                }
+                continue;
+            }
+
+            int copy = gamez.CopySubtree(source);
+            gamez.Nodes[copy].Local = Stand(box, o, grid.HeightAt);
+            int col = Math.Clamp((int)MathF.Floor((o.Position.X - left) / ChunkMetres), 0, ChunksPerSide - 1);
+            int row = Math.Clamp((int)MathF.Floor((highZ - o.Position.Z) / ChunkMetres), 0, ChunksPerSide - 1);
+            cells[(row * ChunksPerSide) + col].Add(copy);
+            placed++;
+            var foot = gamez.Nodes[copy].Local!.Value * box.Position;
+            Log.Info("world", $"generated world: tile object '{o.Name}' at ({o.Position.X:0},{foot.Y:0.0},{o.Position.Z:0}) heading {o.Heading:0}, {box.Size.X:0} x {box.Size.Z:0} x {box.Size.Y:0} m");
+        }
+
+        gamez.TablesGrew();
+        return placed;
+    }
+
+    // The subtree's vertices in the node's own frame, its own transform left out. Null where it has no geometry.
+    private static Aabb? Bounds(GameZ gamez, GameZNode node)
+    {
+        Aabb? box = null;
+        void Walk(GameZNode n, Transform3D xf)
+        {
+            if (n.MeshIndex >= 0 && n.MeshIndex < gamez.Meshes.Count)
+            {
+                foreach (var v in gamez.Meshes[n.MeshIndex].Vertices)
+                {
+                    box = box is { } b ? b.Expand(xf * v) : new Aabb(xf * v, Vector3.Zero);
+                }
+            }
+            foreach (var child in gamez.ChildrenOf(n))
+            {
+                Walk(child, xf * (child.Local ?? Transform3D.Identity));
+            }
+        }
+
+        Walk(node, Transform3D.Identity);
+        return box;
+    }
+
     private static bool HasGeometry(GameZ gamez, int idx)
     {
         if (idx < 0 || idx >= gamez.Nodes.Count)
@@ -527,6 +600,10 @@ public static class GeneratedWorld
         gamez.Materials.Add(new GameZMaterial { TextureName = texture + ".tif", SoilId = gamez.Materials[like].SoilId });
         return gamez.Materials.Count - 1;
     }
+
+    /// <summary>A tile object where the solve laid it: <see cref="SeamTiles.TileObject"/>'s kind, name, heading
+    /// and radius, at <see cref="Position"/> on the ground under its middle.</summary>
+    public readonly record struct PlacedObject(string Kind, string Name, Vector3 Position, float Heading, float Radius);
 
     // The materials the desert paints with: C2's three ground materials, whose textures
     // AddTextures replaces, and the desert's own two edge overlays.
@@ -596,7 +673,29 @@ public static class GeneratedWorld
                     Highest = Math.Max(Highest, _h[(j * Samples) + i]);
                 }
             }
+
+            // Each placed tile's objects once, from its turned box's low corner (a cell of a multi-cell tile counts its own part).
+            var objects = new List<PlacedObject>();
+            var boxes = new HashSet<(int Col, int Row)>();
+            for (int cell = 0; cell < placed.Length; cell++)
+            {
+                var (tile, rot, dx, dz) = placed[cell];
+                int col = (cell % ChunksPerSide) - dx, row = (cell / ChunksPerSide) - dz;
+                if (tiles.Tiles[tile].Objects.Count == 0 || !boxes.Add((col, row)))
+                {
+                    continue;
+                }
+                foreach (var o in tiles.ObjectsOf(tile, rot))
+                {
+                    float x = Centre.X - HalfExtent + (col * tiles.CellMetres) + o.X, z = Centre.Y - HalfExtent + (row * tiles.CellMetres) + o.Z;
+                    objects.Add(new PlacedObject(o.Kind, o.Name, new Vector3(x, HeightAt(x, z), z), o.Heading, o.Radius));
+                }
+            }
+            Objects = objects;
         }
+
+        /// <summary>The objects the placed tiles stand on the ground, at their world positions and headings.</summary>
+        public IReadOnlyList<PlacedObject> Objects { get; }
 
         public int Seed { get; }
 

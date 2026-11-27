@@ -127,8 +127,8 @@ public static class GeneratedSites
             .WithGround(c => OnBase(c) && !rock(c.X, c.Z) && GroundPlacer.Fits(c.X, c.Z, footprint, ground, tunes) != null);
     }
 
-    // The solved grid as the placer reads ground: no water (the desert has no sea yet) and nothing
-    // standing on it.
+    // The solved grid as the placer reads ground, with no water (the desert has no sea yet). A footprint
+    // meeting the ground a tile object covers is occupied.
     private sealed class GridProbe : IGroundProbe
     {
         private readonly GeneratedWorld.Grid _grid;
@@ -140,6 +140,7 @@ public static class GeneratedSites
 
         public GroundSample? Sample(float x, float z) => new GroundSample(_grid.HeightAt(x, z), false);
 
-        public bool Occupied(float x, float z, float radius) => false;
+        public bool Occupied(float x, float z, float radius) =>
+            _grid.Objects.Any(o => new Vector2(o.Position.X - x, o.Position.Z - z).Length() < radius + o.Radius);
     }
 }

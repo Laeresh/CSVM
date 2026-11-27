@@ -103,8 +103,9 @@ public static class GeneratedMap
         return Hex(hash);
     }
 
-    /// <summary>The key of a world's map: its seed, which the tone reads, and every cell's picture key in order.</summary>
-    public static string MapKey(int seed, IEnumerable<string> tileKeys)
+    /// <summary>The key of a world's map: its seed, which the tone reads, and every cell's picture key in order. The
+    /// tile objects drawn over the pictures join it.</summary>
+    public static string MapKey(int seed, IEnumerable<string> tileKeys, IEnumerable<GeneratedWorld.PlacedObject>? objects = null)
     {
         ArgumentNullException.ThrowIfNull(tileKeys);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -113,6 +114,11 @@ public static class GeneratedMap
         foreach (string key in tileKeys)
         {
             hash.AppendData(Encoding.UTF8.GetBytes(key));
+        }
+
+        foreach (var o in objects ?? Array.Empty<GeneratedWorld.PlacedObject>())
+        {
+            hash.AppendData(Encoding.UTF8.GetBytes($"{o.Kind}:{o.Name}:{o.Position.X:R}:{o.Position.Z:R}:{o.Heading:R}:{o.Radius:R}"));
         }
 
         return Hex(hash);
@@ -159,7 +165,7 @@ public static class GeneratedMap
         string textures = TexturesKey(hd, files);
         var cells = grid.Placements.Select(p => CellOf(tiles, p)).ToList();
         var keys = cells.Select(c => TileKey(c.Heights, c.Ground, textures)).ToList();
-        string file = Path.Combine(root, $"{GeneratedWorld.Biome}_{grid.Seed}_{MapKey(grid.Seed, keys)}.png");
+        string file = Path.Combine(root, $"{GeneratedWorld.Biome}_{grid.Seed}_{MapKey(grid.Seed, keys, grid.Objects)}.png");
         if (File.Exists(file))
         {
             Log.Info("world", $"generated map: seed {grid.Seed} cached at {file}, keyed in {System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds:0} ms");
@@ -211,6 +217,7 @@ public static class GeneratedMap
         }
 
         Tone(map, grid);
+        Mark(map, grid.Objects);
         map.SavePng(file);
         var end = System.Diagnostics.Stopwatch.GetTimestamp();
         Log.Info("world", $"generated map: seed {grid.Seed}, {keys.Distinct().Count()} tile pictures of {keys.Count} cells, {missing.Count} rendered in {System.Diagnostics.Stopwatch.GetElapsedTime(rendered, assembled).TotalMilliseconds:0} ms, keys and cache {System.Diagnostics.Stopwatch.GetElapsedTime(start, rendered).TotalMilliseconds:0} ms, assembled in {System.Diagnostics.Stopwatch.GetElapsedTime(assembled, end).TotalMilliseconds:0} ms, to {file}");
@@ -429,6 +436,29 @@ public static class GeneratedMap
         }
 
         return mesh;
+    }
+
+    // Each tile object as a dark disc of its radius over the assembled map, never inside a tile picture. An object
+    // may cross a cell's edge, and the pictures stay shared between placements of the same ground.
+    private static void Mark(Image map, IReadOnlyList<GeneratedWorld.PlacedObject> objects)
+    {
+        int w = map.GetWidth();
+        var ink = Color.Color8(62, 52, 42);
+        foreach (var o in objects)
+        {
+            var (px, py) = MapPixel(o.Position.X, o.Position.Z, w);
+            float r = Math.Max(1f, o.Radius * w / Extent.Size.X);
+            for (int y = (int)MathF.Floor(py - r); y <= (int)MathF.Ceiling(py + r); y++)
+            {
+                for (int x = (int)MathF.Floor(px - r); x <= (int)MathF.Ceiling(px + r); x++)
+                {
+                    if (x >= 0 && y >= 0 && x < w && y < w && new Vector2(x + 0.5f - px, y + 0.5f - py).Length() <= r)
+                    {
+                        map.SetPixel(x, y, ink);
+                    }
+                }
+            }
+        }
     }
 
     // The world-scale tone and hue over the assembled map, read at the chunks' vertices and blended between them.

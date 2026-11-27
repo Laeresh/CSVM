@@ -96,7 +96,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 3. ☑ Multi-cell tiles of any shape, and pinned tiles
 4. ☐ Coasts and the shared sea
-5. ☐ Objects in tiles
+5. ☑ Objects in tiles
 6. ☐ AI path pieces joined across seams
 13. ☑ Break the grid cues the top-down map shows in the desert tiles
 
@@ -364,7 +364,90 @@ the user's judgement at the controls.
 
 **⚠ Traps.** A coast that spans a cell may belong to B3's multi-cell tiles; keep the first coasts 1 x 1.
 
-## B5 ☐ Objects in tiles
+## B5 ☑ Objects in tiles
+
+**Landed.** Tiles place chapter nodes by name. The base tile is a small airfield outpost and two
+basin tiles carry a homestead. Our own models (`kind: "model"`) are not built; such an entry is
+skipped with the missing-name warning until they are.
+
+- **The format.** A tile may carry `"objects"`: each `{"kind": "node", "name", "x", "z",
+  "heading", "radius"}`, `x` and `z` metres from the tile box's low corner, `heading` degrees from
+  +x toward +z (the way a tile turns, default 0), `radius` the ground the object covers (default
+  20 m). `desert_tiles.py` writes them from its own `OBJECTS` table through `add_objects`, which
+  refuses an object off its box, on rock, or on ground rising more than 10 % across its radius. The
+  tile's heights, grounds and seams are untouched. `SeamTiles.ObjectsOf(tile, rotation)` turns them
+  with the box: a quarter turn carries (x, z) to (depth - z, x) and adds 90 to the heading.
+- **Placement.** `Grid` lists `Objects` (`PlacedObject`: kind, name, world position, heading,
+  radius) once per placed tile, from its turned box's low corner, the height `HeightAt` under the
+  point. `Apply` copies each `node` object from C2's node of that name (`GameZ.FindByName`, which
+  meets the chapter's own node before any copy) with `GameZ.CopySubtree`, the helper
+  `ModAirframes` used privately, now shared. The copy drops the source's own transform (many C2
+  nodes are authored in world coordinates with no transform), and `Stand` puts the middle of its
+  footprint (the subtree's bounds in its own frame) on the object's point, turned by the heading,
+  its lowest vertex on the lowest ground under the footprint's corners and middle. The copy enters
+  the partition cell under it, so `WorldBuilder` builds it as any world content: solid by its
+  nodes' collision flags, and destructible where a chapter definition anchors on one of its node
+  names, as the anim bootstrap anchors by name. The mission-target word is not copied, so no copy
+  is a mission structure. A name the decode lacks is skipped with one `WARN` per name
+  (`no C2 node 'x' with geometry`). This is how a strike's prefab copy works too
+  (`CareerDirector.PlaceCopy`), but at the world build rather than at the sortie's setup.
+- **Strike targets.** The catalogue's `GridProbe.Occupied` is true where a target's footprint
+  meets an object's radius, so no ground candidate stands on a building; in flight
+  `WorldGroundProbe`'s rays hit the copies' colliders and the placer's ring search moves a target
+  off them, as it does off any original node. On seed 7's base 5 of 7 candidates remain.
+- **The content (C2 node names, read off the decode).** C2 is Hollywood: studio sets, an airport,
+  houses, a Tarzan village. The base (`base-flat`, round the pad's middle): two `filmbuild08.flt`
+  (60 x 102 m sound stages, read as big hangars), two `filmbuild01.flt` (31 x 65 m quonset
+  hangars), `radiofarm` (the airport's three lattice radio masts), three `apbuild03.flt` (8 x 6 m
+  airport sheds, a healthy/destroyed pair) and two `resbuild04.flt` houses as quarters.
+  `LL-LL-LL-LL-butte1` carries `resbuild06.flt`, `grass_hut3.flt` and an `apbuild03.flt`;
+  `LL-LL-LL-LL-ridge2` carries `resbuild11.flt` and `grass_hut2.flt`. Seed 1 places six
+  homesteads over 256 cells. Rejected after a look: `twr` (the Eiffel tower and Notre Dame film
+  set), and C2 has no fuel tank, water tower or windmill node.
+- **The map (C9).** Each object is a dark disc of its radius drawn over the assembled map, after the
+  tone, and the objects join `MapKey`, not `TileKey`: a picture holds only its ground, so pictures
+  stay shared between placements of the same ground, and an object crossing a cell edge draws
+  whole. A disc rather than the node's mesh, since the briefing builds no chapter decode and a
+  hangar is 4 px across at 16 m a pixel.
+
+The TODO, how a missing chapter node is reported without reading game data in tests: one `WARN`
+per missing name at the world build, and the unit test builds its own gamez with a hand-made node
+and a name it lacks.
+
+**Verified.** `python desert_tiles.py`: 205 tiles; every tile equals the previous file's but for the
+three that gained `objects`. Unit tests: `GeneratedWorldTests.TileObjectsTurnWithTheirTile` (an
+object on a 2 x 1 tile lands on the same height sample under all four turns and its heading gains
+90 a turn; an object off its box is refused), `ANodeObjectIsCopiedOntoItsTile` (a pinned, turned
+tile on a hand-built world: a 10 x 4 m node authored in world coordinates is copied once into the
+partition cell under its point, centred on it, its 10 m turned onto z, its lowest vertex at or under
+the ground at every footprint corner and less than 1 m under the middle; the missing name adds
+nothing), `GeneratedSitesTests.AStrikeFliesOverItsPinnedBase` now also asserts the base's objects
+stand on the pinned box and no candidate lies within an object's radius plus the dump's footprint
+(seeds 1 to 5, still at least four candidates), and `GeneratedMapTests` keys objects and a turned
+heading apart. `dotnet test --filter`
+`Generated|TileSolver|Career|MissionGenerator|GroundPlacer|WorldGroundProbe|SiteCatalogue|SessionSpec|ModAirframe|ModPlane|GameZ|Cli|FamilyOrder`:
+808 passed. Probes through `RunProbe.ps1`, `--stage=generated:desert,1 --career-seed=7`, 1600x900
+`--graphics=enhanced`: the build logs `objects=25 of 25` and each object's position, the base's ten
+at 110.5 m on the pad round (-2048, -4096); the anim bootstrap registers 156 destructible instances
+on 48 node groups against 36 on 36 before: 12 more groups, by count the six huts and six sheds,
+the 120 instances fitting each hut anchored by all 18 of C2's `grasshut` definitions, as a strike's
+dump copy already is (inferred from the counts, not read per node). The strike
+logs 5 of 5 candidates and its three dumps at (-1800, -4600), (-2200, -4600) and (-1800, -4200), all
+on open pad. The captures (`.scratch/orch-genworld/b5/`): `base7_overview.png`, freecam from 700 m
+over the base; `base7_low.png`, freecam from 170 m: two quonset hangars, two large hangars, three
+sheds, a house and the three radio masts on the sand, mesas behind; `homestead.png`, freecam at
+30 m over a butte1 homestead: a white house, a thatched hut and a shed on the basin under a mesa
+wall; `strike7_start.png`, the strike's start in chase view with the base far ahead; and
+`base7_dumps_nose.png`, a nose view from 80 m with a Supply Dump marker on open sand in front of
+the hangars. `--menu=career:briefing-desert` at 1600x1200 (`briefing_desert_seed1.png`, the map file
+`briefing_map_seed1.png` and `briefing_map_base_crop4x.png`, the base 4x): the base reads as a small
+cluster of dark marks under the pins. `--dump-generated-map` of seed 1 (`map_seed1.png`). No
+`ERROR` in any probe but the exit-time render-thread `finalize` line. Not run: the engine battery
+and the chapter regression (chapters' own builds change only by `CopySubtree` moving out of
+`ModAirframes`). Not measured: a copy's collider at the controls, and whether a hut copy burns once
+or once per definition. The look of the outpost and the homesteads is the user's call.
+
+**Original approach (kept for reference).**
 
 **Goal.** Tiles place buildings and other objects: chapter nodes copied by name from the player's
 data, or our own models.

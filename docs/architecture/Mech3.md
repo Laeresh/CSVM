@@ -1106,8 +1106,8 @@ A biome's pre-built tiles as the offline tool writes them (`data/generated_tiles
 -x, -z. A seam names its corners, basin `L` or mesa `H`, then `w` for an arroyo and a crossing's tenths (`LH3`,
 `LLw7`), each name pinned to one profile; `Reverse` is the neighbour's reading (corners swapped, d as 10 - d). A
 multi-cell tile lists its footprint `cells` ((x, z) from its box's low corner), covers the whole box with heights and
-ground, and names a seam per outer unit edge, cell by cell. `EdgeOf` (null on an inner side), `HeightOf`, `GroundOf`
-and `CellsOf` answer for a tile turned in quarter turns as one box. `TileSolverTests` pins that matching seams share
+ground, and names a seam per outer unit edge, cell by cell. `EdgeOf` (null on an inner side), `HeightOf`, `GroundOf`,
+`CellsOf` and `ObjectsOf` (a tile's optional `objects`: a chapter node by name, a point in the box, a heading and the radius strike targets keep clear of; names only, never the game's geometry) answer for a tile turned in quarter turns as one box. `TileSolverTests` pins that matching seams share
 heights, footprints turn right, and every corner-consistent set of four seams has a one-cell tile.
 
 ## src/Mech3/TileSolver.cs
@@ -1122,7 +1122,7 @@ asked (seeded, further each round), and the `Solution` says where they landed.
 
 ## src/Mech3/GeneratedWorld.cs
 The `--stage=generated:desert,<seed>` prototype. `Apply` rewrites a private decode of C2's gamez (`ChapterData.FreshGamez`) before `WorldSession.Build`: partition entries with geometry
-leave `world1`'s grid, mesh-less markers stay, and 16 x 16 chunks of 1024 m meshed at 64 m from the desert tiles `TileSolver` lays (with any pins) take the grid. It leaves its `Grid` on the
+leave `world1`'s grid, mesh-less markers stay, and 16 x 16 chunks of 1024 m meshed at 64 m from the desert tiles `TileSolver` lays (with any pins) take the grid. Each tile object (`Grid.Objects`) is C2's node of its name copied (`GameZ.CopySubtree`, no mission-target word) into the cell under it, its own transform dropped and its footprint stood on the lowest ground under it (`Stand`), so it builds solid and destructible as world content; a missing name warns once. It leaves its `Grid` on the
 gamez (`GameZ.Generated`) with the stone shapes (`GeneratedStones.AddMeshes`). Chunks carry C2's `terpat04`, `terpat01` and `cliff01`, mapped top-down (sand and scrub mirrored per 256 m
 column and row of repeats), which `AddTextures` answers with the desert's own (`data/generated_ground`, each ground with a `_normal` map the Enhanced lit arm reads), edged by 4:1 overlays.
 World noise (`FoldBorder` keeps the edge repeats joined) swells the ground about 25 m (level over a pinned tile's middle), darkens and warms the vertex colours, and paints `_bare` sand and scrub
@@ -1144,7 +1144,7 @@ baked sun stays fixed in the world. Each missing picture renders in one off-scre
 quads: unshaded texture times the chunks' corner shade under `GeneratedWorld.SunDir`, with the scrub and rock edge overlays blended inside the tile, no fog, Original's look. The textures are the
 desert's own (`data/generated_ground`, the `hd/` set with an HD pack). `Ensure` caches each picture in `<user data>/generated_maps/tile_<key>.png`, `TileKey` hashing the turned heights and grounds,
 `TexturesKey` (the HD flag and every ground file's bytes) and the render's version, then the map as `desert_<seed>_<MapKey>.png` with `GeneratedWorld.ToneAt` blended over it from the chunks'
-vertices. A black read-back (a render inside the launch's own setup) is refused, never cached. `CareerSortieDraft.Open` hands the file to the briefing and `--dump-generated-map=` writes it.
+vertices and each tile object a dark disc of its radius (drawn on the map, not a picture, so `MapKey` holds them). A black read-back (a render inside the launch's own setup) is refused, never cached. `CareerSortieDraft.Open` hands the file to the briefing and `--dump-generated-map=` writes it.
 Not drawn: the swell, the bare patches (same pictures) and an overlay across a tile seam. `GeneratedMapTests` pins the keys, the turn, the layout and the briefing's window.
 
 ## src/Mech3/AirframeRegistry.cs

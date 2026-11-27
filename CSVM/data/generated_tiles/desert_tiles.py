@@ -18,6 +18,8 @@ each 64 m quad (0 sand, 1 scrub, 2 rock) is read off them by the rules the proto
 A multi-cell tile lists its footprint as "cells", (x, z) cells from its bounding box's low corner.
 Its heights and ground cover the whole box, and "edges" holds one seam per outer unit edge
 (outer_edges), each pinned like a one-cell tile's. The flat base a strike pins is the one written.
+
+A tile may list "objects", the chapter nodes standing on it by name (OBJECTS).
 """
 
 import json
@@ -498,6 +500,57 @@ def canonical_patterns():
     return out
 
 
+# What stands on a tile, by tile name: (kind, name, x, z, heading, radius). A "node" is a node of
+# the borrowed chapter (C2) copied by its name at load; a tile stores the name, never its geometry.
+# x and z are metres from the tile box's low corner, heading is degrees from +x toward +z (the way a
+# tile turns), and radius is the ground the object covers, which strike targets keep clear of.
+# The base is a small airfield outpost round the pad's middle; two basin tiles carry a homestead.
+OBJECTS = {
+    "base-flat": [
+        ("node", "filmbuild08.flt", 860.0, 1150.0, 90.0, 60.0),
+        ("node", "filmbuild01.flt", 760.0, 980.0, 0.0, 36.0),
+        ("node", "filmbuild01.flt", 830.0, 980.0, 0.0, 36.0),
+        ("node", "filmbuild08.flt", 860.0, 1230.0, 90.0, 60.0),
+        ("node", "radiofarm", 1330.0, 820.0, 0.0, 50.0),
+        ("node", "apbuild03.flt", 1000.0, 880.0, 0.0, 8.0),
+        ("node", "apbuild03.flt", 1030.0, 880.0, 0.0, 8.0),
+        ("node", "apbuild03.flt", 1060.0, 880.0, 0.0, 8.0),
+        ("node", "resbuild04.flt", 1080.0, 1250.0, 90.0, 12.0),
+        ("node", "resbuild04.flt", 1110.0, 1250.0, 90.0, 12.0),
+    ],
+    "LL-LL-LL-LL-butte1": [
+        ("node", "resbuild06.flt", 224.0, 290.0, 30.0, 12.0),
+        ("node", "grass_hut3.flt", 270.0, 250.0, 120.0, 14.0),
+        ("node", "apbuild03.flt", 190.0, 250.0, 30.0, 8.0),
+    ],
+    "LL-LL-LL-LL-ridge2": [
+        ("node", "resbuild11.flt", 384.0, 740.0, 200.0, 12.0),
+        ("node", "grass_hut2.flt", 420.0, 775.0, 110.0, 8.0),
+    ],
+}
+
+
+def add_objects(tiles):
+    """Writes OBJECTS into their tiles as "objects", after checking each stands in its box on open ground:
+    no rock under it and no more than a 10 % rise across its radius."""
+    by_name = {t["name"]: t for t in tiles}
+    for tile_name, objects in OBJECTS.items():
+        t = by_name[tile_name]
+        cols = max(c[0] for c in t.get("cells", [[0, 0]])) + 1
+        rows = max(c[1] for c in t.get("cells", [[0, 0]])) + 1
+        h = np.array(t["heights"]).reshape(rows * N + 1, cols * N + 1)
+        out = []
+        for kind, name, x, z, heading, radius in objects:
+            i, j = int(round(x / SPACING)), int(round(z / SPACING))
+            reach = max(1, int(np.ceil(radius / SPACING)))
+            near = h[max(0, j - reach):j + reach + 1, max(0, i - reach):i + reach + 1]
+            quad = t["ground"][int(z // (CELL / QUADS)) * cols * QUADS + int(x // (CELL / QUADS))]
+            if not (0 <= x <= cols * CELL and 0 <= z <= rows * CELL) or quad == "2" or near.max() - near.min() > 0.2 * radius:
+                raise ValueError(f"{tile_name}: {name} at ({x}, {z}) is off its box, on rock or on a slope")
+            out.append({"kind": kind, "name": name, "x": x, "z": z, "heading": heading, "radius": radius})
+        t["objects"] = out
+
+
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     patterns = canonical_patterns()
@@ -541,6 +594,7 @@ def main():
         "heights": [round(float(y), 1) for y in h.ravel()],
         "ground": ground(h, wash),
     })
+    add_objects(tiles)
     out = {
         "_about": "Basic 1 km desert tiles, written by desert_tiles.py; do not edit by hand.",
         "biome": "desert",

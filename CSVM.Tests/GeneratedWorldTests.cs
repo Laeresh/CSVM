@@ -145,6 +145,88 @@ public class GeneratedWorldTests
         Assert.True(forward && mirrored, $"forward={forward} mirrored={mirrored}");
     }
 
+    /// <summary>An object turns with its tile. On every turn it stands on the height sample it stood on unturned, and
+    /// its heading gains a quarter per turn.</summary>
+    [Fact]
+    public void TileObjectsTurnWithTheirTile()
+    {
+        var tiles = SeamTiles.Parse(ObjectTiles(width: 2, objects: """[{"kind":"node","name":"hut","x":96,"z":160,"heading":10}]"""));
+        int camp = 1, per = tiles.Samples - 1;
+        float unturned = tiles.HeightOf(camp, 0, 3, 5);
+        for (int rotation = 0; rotation < 4; rotation++)
+        {
+            var o = Assert.Single(tiles.ObjectsOf(camp, rotation));
+            float spacing = tiles.CellMetres / per;
+            Assert.Equal(unturned, tiles.HeightOf(camp, rotation, (int)MathF.Round(o.X / spacing), (int)MathF.Round(o.Z / spacing)));
+            Assert.Equal((10f + (90f * rotation)) % 360f, o.Heading);
+            Assert.Equal(SeamTiles.TileObject.DefaultRadius, o.Radius);
+        }
+        Assert.Throws<FormatException>(() => SeamTiles.Parse(ObjectTiles(width: 1, objects: """[{"kind":"node","name":"hut","x":1500,"z":10}]""")));
+    }
+
+    /// <summary>A pinned tile's node object is copied from the chapter's node of that name into the partition cell
+    /// under it. The copy stands turned with the tile, its lowest point on the lowest ground under it. A missing name is skipped.</summary>
+    [Fact]
+    public void ANodeObjectIsCopiedOntoItsTile()
+    {
+        var gz = HandBuiltWorld(out var world, out _, out int marker);
+        // A 10 m by 4 m hut authored in world coordinates far from where the tile stands it, as an untransformed node is.
+        var hutMesh = new GameZMesh();
+        foreach (var (x, y, z) in new[] { (-5005f, 50f, -3002f), (-4995f, 55f, -2998f), (-5005f, 52f, -2998f) })
+        {
+            hutMesh.Vertices.Add(new Vector3(x, y, z));
+        }
+        gz.Meshes.Add(hutMesh);
+        int hut = gz.Nodes.Count;
+        gz.Nodes.Add(new GameZNode { Kind = "Object3d", Name = "hut", Index = hut });
+        gz.Nodes.Add(new GameZNode { Kind = "Object3d", Name = "hut_body", Index = hut + 1, MeshIndex = gz.Meshes.Count - 1 });
+        gz.Nodes[hut].Children.Add(hut + 1);
+
+        var tiles = SeamTiles.Parse(ObjectTiles(width: 1, objects: """[{"kind":"node","name":"hut","x":100,"z":300},{"kind":"node","name":"nothere","x":500,"z":500}]"""));
+        GeneratedWorld.Apply(gz, 3, tiles, new[] { new TileSolver.Pin(1, 1, 5, 7) });
+        var grid = gz.Generated!;
+
+        // A quarter turn carries (100, 300) to (1024 - 300, 100) in the box at cell (5, 7).
+        Assert.Equal(2, grid.Objects.Count);
+        var at = new Vector2(GeneratedWorld.Centre.X - 8192f + (5 * 1024f) + 724f, GeneratedWorld.Centre.Y - 8192f + (7 * 1024f) + 100f);
+        int copy = Assert.Single(world.PartitionNodes!, i => gz.Nodes[i].Name == "hut");
+        Assert.Equal("hut", gz.Nodes[copy].Name);
+        Assert.Contains(marker, world.PartitionNodes!);
+        Assert.Equal((GeneratedWorld.ChunksPerSide * GeneratedWorld.ChunksPerSide) + 2, world.PartitionNodes!.Count);
+        int Cell(float x, float z) => ((int)MathF.Floor((GeneratedWorld.Centre.Y + 8192f - z) / 1024f) * 16) + (int)MathF.Floor((x - GeneratedWorld.Centre.X + 8192f) / 1024f);
+        Assert.Contains(copy, world.PartitionCellNodes![Cell(at.X, at.Y)]);
+
+        var body = gz.Nodes[gz.Nodes[copy].Children.Single()];
+        Assert.Same(hutMesh, gz.Meshes[body.MeshIndex]);
+        var placed = hutMesh.Vertices.Select(v => gz.Nodes[copy].Local!.Value * v).ToList();
+        float x0 = placed.Min(v => v.X), x1 = placed.Max(v => v.X), z0 = placed.Min(v => v.Z), z1 = placed.Max(v => v.Z), low = placed.Min(v => v.Y);
+        Assert.Equal(at.X, (x0 + x1) / 2f, 0.01);
+        Assert.Equal(at.Y, (z0 + z1) / 2f, 0.01);
+        // The tile's quarter turn swaps the hut's 10 m along x onto z.
+        Assert.Equal(4f, x1 - x0, 0.01);
+        Assert.Equal(10f, z1 - z0, 0.01);
+        foreach (var (cx, cz) in new[] { (x0, z0), (x1, z0), (x0, z1), (x1, z1) })
+        {
+            Assert.True(low <= grid.HeightAt(cx, cz) + 0.001f, $"a corner floats at ({cx:0},{cz:0})");
+        }
+        Assert.True(grid.HeightAt(at.X, at.Y) - low < 1f, $"sunk {grid.HeightAt(at.X, at.Y) - low:0.00} m");
+    }
+
+    // A flat tile set: "plain" fills, "camp" (weight 0, `width` cells along x) carries the objects. Heights count up
+    // along both axes, so a turned sample is told apart from its neighbours.
+    private static string ObjectTiles(int width, string objects)
+    {
+        string Heights(int w, bool ramp) => string.Join(",", Enumerable.Range(0, 33).SelectMany(j => Enumerable.Range(0, (w * 32) + 1)
+            .Select(i => ramp ? (120f + (i * 0.01f) + (j * 0.0001f)).ToString(System.Globalization.CultureInfo.InvariantCulture) : "120")));
+        string cells = width == 1 ? "[[0,0]]" : "[[0,0],[1,0]]";
+        string edges = string.Join(",", Enumerable.Repeat("\"LL\"", 2 + (2 * width)));
+        return $$"""
+            {"cell_metres":1024,"height_samples":33,"ground_quads":16,"tiles":[
+            {"name":"plain","edges":["LL","LL","LL","LL"],"weight":1,"heights":[{{Heights(1, false)}}],"ground":"{{new string('0', 256)}}"},
+            {"name":"camp","cells":{{cells}},"edges":[{{edges}}],"weight":0,"heights":[{{Heights(width, true)}}],"ground":"{{new string('0', 256 * width)}}","objects":{{objects}}}]}
+            """;
+    }
+
     private static float Wrap(float u) => u - MathF.Floor(u);
 
     // Equal on the unit circle, so 0.9999 and 0.0001 count as the same texel.

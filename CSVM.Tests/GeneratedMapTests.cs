@@ -64,6 +64,9 @@ public class GeneratedMapTests
         Assert.NotEqual(textures, GeneratedMap.TexturesKey(false, new[] { new byte[] { 1, 2, 3 }, Array.Empty<byte>() }));
         Assert.NotEqual(GeneratedMap.MapKey(1, new[] { "a", "b" }), GeneratedMap.MapKey(2, new[] { "a", "b" }));
         Assert.NotEqual(GeneratedMap.MapKey(1, new[] { "a", "b" }), GeneratedMap.MapKey(1, new[] { "b", "a" }));
+        var hut = new GeneratedWorld.PlacedObject("node", "hut", new Godot.Vector3(10f, 0f, 20f), 0f, 8f);
+        Assert.NotEqual(GeneratedMap.MapKey(1, new[] { "a" }), GeneratedMap.MapKey(1, new[] { "a" }, new[] { hut }));
+        Assert.NotEqual(GeneratedMap.MapKey(1, new[] { "a" }, new[] { hut }), GeneratedMap.MapKey(1, new[] { "a" }, new[] { hut with { Heading = 90f } }));
     }
 
     /// <summary>Each cell of the solved desert lands on the map where its middle's world position does. Cells run row by
