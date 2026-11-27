@@ -703,14 +703,33 @@ overview; the weights and the off-centre placement break that up.
 
 ## B14 ◐ Polish the tiles' remaining grid cues and the shore
 
-**Landed** (issues 1 and 3; 2 and 4 open).
+**Landed** (issues 1 and 3 and the plateau terraces; 2 and 4 open).
 
+- **Plateau terraces.** Mesa-heavy landlocked maps drew a maze of plateau strips 1 km apart. Measured
+  over `GeneratedWorld.Solve` seeds 1 to 40 (a temporary test and script, deleted): a plateau turns
+  only through a one- or three-corner tile (its outer or inner corner) or a saddle, two mesa corners
+  facing across a cell. At 0.2 and 0.1 the corner tiles lost to the saddle's 0.9, so 45 % of mesa
+  corners stood in a stripe one corner wide, and a map's inner 12 x 12 cells held 14.8 saddles
+  against 9.9 outer and 1.2 inner corners. Two-corner cells carried 75 % of the plateau edge, each
+  cliff within about 180 m of the line between its crossings, so cliffs ran along the cell
+  mid-lines. `WEIGHT_BY_MESA` is now `{0: 3.0, 1: 0.5, 2: 0.9, 3: 0.5, 4: 8.0}`, a saddle takes
+  `WEIGHT_SADDLE` 0.1 (`class_weight`), and a coast tile whose land is all mesa keeps 2.0
+  (`COAST_PLATEAU`): at 8.0, 82 % of the shore had a cliff behind it (67 % before). Inside a tile the
+  corner mask takes a second warp, `SWING` 1.6 at a 900 m wavelength from a generator of its own,
+  so a cliff swings across most of its cell. The sea mask keeps the plain warp: swung, it turned
+  23 % of the beach quads to rock (14 %). Tile names, order and count are unchanged; 271 tiles'
+  heights and 242 weights change, so every world, landlocked and coastal, is drawn again.
+- **Tried and dropped.** Tongue seams (`LLm4`, read `LLm6`: a spur of plateau crossing a basin seam,
+  so an edge can leave its strip) needed 399 more tiles (782, 5.5 MB). The solver's fewest-options
+  collapse then raised the mesa corners from 40 to 62 a map and straight runs from 37 to 52 %, and
+  spurs meeting in open basin drew square bars on the lattice. A 1500 m swing held a cliff level
+  across its cell and stepped it at each lattice line; 600 m looked much as 900 m does.
 - **Plateau dots.** The dots on mesa plateaus sit at cell middles, not lattice corners: 90 % of
   all-mesa cells carried an interior feature (canyon, sink, buttes, caprock) within about 150 m of the
-  middle. `MESA_PLAIN` is 0.6 and the features share 0.4, so 43 % of plateau cells carry one (92 %
-  before). The group's total weight is unchanged, so a seed's cliffs stay where they were. A plateau
-  corner does sit at exactly 270 m, its relief zero where every seam weight fades, against +1.8 m
-  64 to 160 m out on the one `HH` field. No dot shows there on the map, so the profiles are unchanged.
+  middle. `MESA_PLAIN` is 0.85 and the features share 0.15: at 0.4 the broad plateaus the terrace fix
+  makes still drew the dots. A plateau corner does sit at exactly 270 m, its relief zero where every
+  seam weight fades, against +1.8 m 64 to 160 m out on the one `HH` field. No dot shows there on
+  the map, so the profiles are unchanged.
 - **One feature per basin cell.** Single features take 0.55 of their weight, two `group` tiles
   (`LL-LL-LL-LL-group1`, `2`) hold three or four buttes round one point, and the plain basin tile
   gains `BASIN_OPEN`, keeping the pattern's total weight. The groups come after the coast tiles, so
@@ -718,9 +737,32 @@ overview; the weights and the off-centre placement break that up.
   world is drawn again: seed 1 now holds mesas.
 - **Not done.** The shore's pale band (2) and straight coast runs (4). `SeaDepths` knots every 2
   columns instead of 3 were tried and reverted: over coastal seeds 1 to 20 the longest run of equal
-  depth went 5.8 to 5.3 columns and the longest shore within a 128 m band 1021 to 1005 m.
+  depth went 5.8 to 5.3 columns and the longest shore within a 128 m band 1021 to 1005 m. Over
+  coastal seeds 1 to 40, 59 % of the shore lies within 128 m of a cell mid-line (25 % uniform); the
+  swing in the sea mask brought that to 56 % at the beaches' cost, so it was dropped.
+- **What the plateau edge still shows.** The seams hold their profiles for 160 m from each lattice
+  line, so 2 % of the plateau edge runs within 128 m of one (25 % uniform). A run of two-corner
+  cells, such as a basin channel one corner wide, still reads as one long cliff with a narrow
+  waist at each crossing.
 
-**Verified.** `python desert_tiles.py`: 383 tiles, 2,563,810 bytes, about 5 s (381 tiles, 2,550,022
+**Verified.** Plateau terraces: `python desert_tiles.py`: 383 tiles, 2,672,251 bytes, about 45 s on
+a loaded machine. Over `GeneratedWorld.Solve` seeds 1 to 40, inner 13 x 13 corners and 12 x 12
+cells, before to after: mesa corners 42.7 to 40.0 a map; mesa corners in a stripe one corner wide
+45.3 to 13.4 %; basin corners in one 11.1 to 1.7 %; lone mesa corners 4.1 to 0.7 a map, lone basin
+pits 2.2 to 0.03; saddle cells 14.8 to 1.0, outer corners 9.9 to 12.0, inner corners 1.2 to 4.8,
+all-mesa cells 9.5 to 19.7. The plateau edge (the 195 m contour), placed along its normal: within
+128 m of a cell mid-line 43.4 to 33.3 % (25 % uniform), within 64 m 23.2 to 15.2 % (12.5 %); its
+normal, over 200 m, within 15 degrees of an axis 46.0 to 33.8 % (33.3 % uniform). Boundary unit
+edges in straight runs of three or more 36.0 to 36.7 %, where a smooth noise field thresholded on
+the same lattice gives 33 to 38 %. Coast tiles with no mesa corner, quads between 0 and 110 m:
+slope p50 0.52, p90 0.75, 14.1 % rock, as before. `desert_map.py`'s fill and seam asserts pass
+for seeds 0 to 19. `dotnet test --filter`
+`Generated|TileSolver|Career|MissionGenerator|SiteCatalogue|GroundPlacer|WorldGroundProbe|SessionSpec`:
+639 passed. Maps through `--dump-generated-map` (`.scratch/orch-genworld/b14b/`):
+`map_seed<N>_before.png` and `map_seed<N>_after.png` for seeds 1, 9, 20, 22 and 31 (a new world
+each), `map_coast1_before.png` and `map_coast1_after.png`. The look is the user's call.
+
+Issues 1 and 3: `python desert_tiles.py`: 383 tiles, 2,563,810 bytes, about 5 s (381 tiles, 2,550,022
 bytes before). Over `GeneratedWorld.Solve` seeds 1 to 20, the 12 x 12 inner cells (a temporary
 test, deleted): plateau cells with a feature 91.7 to 42.6 %; basin cells with a feature 30.9 to
 25.3 %; basin cells with no feature in their 3 x 3 neighbourhood 17.9 to 26.3 %; 6.1 group cells a
@@ -733,13 +775,17 @@ and `map_seed9_after.png` (issue 1 alone, the same cliffs, the plateaus' lattice
 The look is the user's call.
 
 **Goal.** The tiles show no 1 km lattice: no feature on every plateau cell, basin features in
-clusters with open ground between, a shore with no pale band, and a coast that wanders.
+clusters with open ground between, plateau edges that wander rather than terrace on the lattice, a
+shore with no pale band, and a coast that wanders.
 
 **Evidence (confidence: direction-sound, from the captures).** C9's `briefing_after_b3.png` shows
 rows of dots on plateaus; B4's `coast1_beach_enhanced.png` a pale band on the water along a beach,
-`landlocked1_overview.png` small buttes about one a cell. B4 notes long straight coast runs.
+`landlocked1_overview.png` small buttes about one a cell. B4 notes long straight coast runs. The
+B14 maps `map_seed1_after.png` and `map_seed9_after.png` show mesa-heavy worlds as plateau strips.
 
-**Approach.** Rebalance the interior weights and add clustered basin tiles (see Landed). The band:
+**Approach.** Rebalance the interior weights and add clustered basin tiles (see Landed). The
+terraces: weights that favour a plateau's corners over saddles, and a swing of the cliff inside
+each tile, with no new seam names. The band:
 the y = 0 sheet hides wherever the ocean mask (8 m cells, threshold 0.02) reads sea, so an unhidden
 sheet is unlikely; the ocean's own shore surf, which keeps a band at a distance, is the lead to A/B.
 The coast: more shore wander inside coast tiles and in `SeaDepths`, within the sea-corner scheme.

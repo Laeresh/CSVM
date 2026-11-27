@@ -75,6 +75,13 @@ BAND_OUT = 160.0
 MESA_LOW = 0.42
 MESA_HIGH = 0.58
 
+# The cliff's swing across its cell, in corner mask units, and its wavelength. The 450 m warp alone
+# kept a cliff within about 180 m of the line between its crossings, so a chain of two-corner cells
+# drew a straight cliff, parallel ones 1 km apart. SWING_STREAM seeds the swing's own generator.
+SWING = 1.6
+SWING_WAVE = 900.0
+SWING_STREAM = 1 << 20
+
 CLIFF_SLOPE = 0.7
 MESA_TOP_RISE = 60.0
 WASH_SCRUB = 0.4
@@ -87,11 +94,14 @@ EROSION_RATE = 0.25
 CORNERS = [(1, 0), (1, 1), (0, 1), (0, 0)]
 
 # Weight per mesa corner count. Mesas crossing seams mix with the features inside basin tiles
-# (INTERIOR); their cliffs wander off the corner line, so neither reads as the grid. One-corner
-# tiles are rare: four of them round a lone mesa corner drew a blob on each lattice point, and
-# at 0.8 the solver left about ten per 16 x 16 map (0.2 leaves three, at the same mesa share).
-# Three-corner tiles are rare for the same reason: four round a lone basin corner sink a pit into a plateau.
-WEIGHT_BY_MESA = {0: 3.0, 1: 0.2, 2: 0.9, 3: 0.1, 4: 2.0}
+# (INTERIOR); their cliffs wander off the corner line, so neither reads as the grid. A plateau turns
+# only through one- and three-corner tiles (its outer and inner corners) or a saddle, two mesa
+# corners facing across the cell. With the corners rare, plateaus ran as stripes one corner wide and
+# stairs of saddles. Saddles are now rare instead, and a heavy all-mesa weight keeps plateaus whole.
+WEIGHT_BY_MESA = {0: 3.0, 1: 0.5, 2: 0.9, 3: 0.5, 4: 8.0}
+WEIGHT_SADDLE = 0.1
+# A coast tile whose land is all mesa: the plateau weight inland would make four shores in five cliffs.
+COAST_PLATEAU = 2.0
 WASH_WEIGHT = 0.5
 
 # Basin tiles with a feature inside, kept off the edges: (kind, variants, weight per variant).
@@ -103,9 +113,10 @@ GROUP_WEIGHT = 1.0
 BASIN_OPEN = 1.96
 # The same for all-mesa tiles, as shares of WEIGHT_BY_MESA[4] with the plain tile's, so a plateau
 # takes the share of the map one all-mesa tile would, while its cells differ. Each feature sits
-# near its cell's middle, so at 90 % of plateau cells they drew a 1 km lattice of dots; now 40 %.
-MESA_INTERIOR = [("canyon", 2, 0.08), ("sink", 1, 0.08), ("buttes", 2, 0.04), ("caprock", 2, 0.04)]
-MESA_PLAIN = 0.6
+# near its cell's middle, so on broad plateaus they draw a 1 km lattice of dots at any share
+# much above 15 %.
+MESA_INTERIOR = [("canyon", 2, 0.03), ("sink", 1, 0.03), ("buttes", 2, 0.015), ("caprock", 2, 0.015)]
+MESA_PLAIN = 0.85
 
 # How far a feature may reach from the tile's middle, metres: into the seam blend's outer half.
 REACH = 420.0
@@ -459,7 +470,13 @@ def build(edges, seed, kind=None):
     # line the corners alone draw, without raising islands in an all-basin tile.
     nu = 1.2 * (fbm(rng, x, z, 450, 3) - 0.5) * inner
     nv = 1.2 * (fbm(rng, x, z, 450, 3) - 0.5) * inner
-    wu, wv = np.clip(bu + nu, 0, 1), np.clip(bv + nv, 0, 1)
+    # A swing across the whole cell, from a stream of its own so the draws after it keep their values.
+    # The sea mask (coast) keeps the plain warp: swung, it packed a fifth of the beach quads into rock.
+    swing = np.random.default_rng(seed + SWING_STREAM)
+    su, sv = swing.random(2) * LATTICE_SHIFT
+    mu = nu + SWING * (value_noise(swing, x + su, SWING_WAVE, z + sv) - 0.5) * inner
+    mv = nv + SWING * (value_noise(swing, x + su, SWING_WAVE, z + sv) - 0.5) * inner
+    wu, wv = np.clip(bu + mu, 0, 1), np.clip(bv + mv, 0, 1)
     mask = corner_mask(hc, wu, wv)
     rag = 0.3 * (fbm(rng, x, z, 200, 2) - 0.5) * inner * 4
     mask = mask + rag * mask * (1 - mask)
@@ -771,6 +788,18 @@ def coast_patterns():
     return out
 
 
+def class_weight(corners):
+    """WEIGHT_BY_MESA by the land corners' mesa count, all-mesa land as a plateau (COAST_PLATEAU
+    beside the sea), or WEIGHT_SADDLE where two mesa corners face across the cell."""
+    land = [c for c in corners if c != "S"]
+    mesas = land.count("H")
+    if mesas == 2 and (corners[0] == corners[2] == "H" or corners[1] == corners[3] == "H"):
+        return WEIGHT_SADDLE
+    if mesas and mesas == len(land) < 4:
+        return COAST_PLATEAU
+    return WEIGHT_BY_MESA[4 if mesas == len(land) else mesas]
+
+
 def coast_jobs():
     """The coast tiles and their weights, shared among their shore and crossing positions."""
     patterns = coast_patterns()
@@ -782,8 +811,7 @@ def coast_jobs():
     for edges in patterns:
         # The game lays the sea corners, so a weight only sets a coast's land corners: by WEIGHT_BY_MESA,
         # all-mesa land as a plateau, so a lone basin or mesa corner on a coast is as rare as inland.
-        land, mesas = sum(e[0] != "S" for e in edges), sum(e[0] == "H" for e in edges)
-        weight = WEIGHT_BY_MESA[4 if mesas == land else mesas]
+        weight = class_weight([e[0] for e in edges])
         weight *= WASH_WEIGHT if any("w" in e for e in edges) else 1.0
         jobs.append((edges, weight / shares[coarse(edges)]))
     return jobs
@@ -807,7 +835,7 @@ def main():
                 jobs += [(edges, f"{kind}{v + 1}", each * WEIGHT_BY_MESA[4]) for v in range(variants)]
             continue
         washed = any("w" in e for e in edges)
-        weight = WEIGHT_BY_MESA[mesas] * (WASH_WEIGHT if washed else 1.0) / shares[coarse(edges)]
+        weight = class_weight([e[0] for e in edges]) * (WASH_WEIGHT if washed else 1.0) / shares[coarse(edges)]
         jobs.append((edges, None, weight + (BASIN_OPEN if mesas == 0 and not washed else 0.0)))
         if mesas == 0 and not washed:
             for kind, variants, each in INTERIOR:
