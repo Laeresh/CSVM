@@ -27,6 +27,16 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public const string ContractsKey = "CB_CONTRACTS";
     public const string HangarKey = "CB_HANGAR";
     public const string LedgerKey = "CB_LEDGER";
+    public const string ReputationKey = "CL_REPUTATION";
+
+    /// <summary>A faction's row on the Reputation page, indexed in <see cref="CareerReputationPage.Met"/>'s order.</summary>
+    public const string StandingRowPrefix = "CN_STANDING_";
+
+    /// <summary>A rivals' table row on the Reputation page, indexed in <see cref="CareerReputationPage.RivalRows"/>'s order.</summary>
+    public const string RivalRowPrefix = "CN_RIVAL_";
+
+    /// <summary>The Reputation page's rivals' list key; its standing table scrolls under <see cref="ListKey"/>.</summary>
+    public const string RivalListKey = "CN_RIVALS";
     public const string PortKey = "CB_PORT";
     public const string WaitKey = "CB_WAIT";
     public const string SkipKey = "CB_SKIP";
@@ -151,6 +161,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private const float RecruitPitch = 54f;
     private const int ListedRecruits = 4;
 
+    // The Reputation page: the heat lines, then the standing table down the left page and the rivals'
+    // table down the right. Each window ends clear of its count line above the paper's foot.
+    private const float StandingTop = BodyTop + 82f;
+    private const int ListedStanding = 13;
+    private const int ListedRivals = 17;
+
     // The map page's TRAVEL and BACK, right-aligned in the Atlantic, and its status lines above them.
     private const float AtlanticRight = 776f;
     private const float TravelY = 432f;
@@ -202,6 +218,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private const float ZeppelinDaysColumn = 50f;
     private const float ZeppelinPriceColumn = 76f;
 
+    // The rivals' table's ace columns, at the caption size so the four cells fit the row. The rank, the
+    // name and the airframe stand from the row's left, the state against its right edge.
+    private const float AceRankColumn = 26f;
+    private const float AceNameColumn = 140f;
+    private const float AceStateColumn = 58f;
+
     private static readonly float HeadingFont = ChromeType.Size(ChromeSize.Heading);
     private static readonly float BodyFont = ChromeType.Size(ChromeSize.Body);
     private static readonly float SmallFont = ChromeType.Size(ChromeSize.Caption);
@@ -247,8 +269,11 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     // The first crew member the crew page's scrolled list shows.
     private int _crewTop;
 
-    // The first row a scrolled list shows: the market's or the sale's, or the plane picker's.
+    // The first row a scrolled list shows: the market's or the sale's, the plane picker's or the standing table's.
     private int _listTop;
+
+    // The first row the Reputation page's rivals' table shows.
+    private int _rivalTop;
 
     // The flight check seat the plane picker seats a plane on.
     private int _pickSeat;
@@ -429,6 +454,27 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
                 _host.Open(OriginalScreen.CareerLedger);
                 break;
+            case "reputation":
+                // Heat past 75 with its hunted region, factions across the tiers and a rival ace in every state.
+                // The hated nation's row is focused, so its tag shows its ports refuse a mooring.
+                (state.Heat, state.Fame, state.HeatRegion) = (80, 14, CareerRegion.Northwest);
+                string nation = CareerPorts.All[1].Nation;
+                state.Standing.Change(nation, -70);
+                foreach (var (kind, standing) in new[] { (FactionKind.Militia, 65), (FactionKind.Corporation, 30), (FactionKind.PirateGang, -30) })
+                {
+                    state.Standing.Change(Factions.Shipped.All.FirstOrDefault(f => f.Kind == kind)?.Id, standing);
+                }
+
+                var aces = state.Rivals.Aces;
+                if (aces.Count > 5)
+                {
+                    (aces[1].State, aces[2].State, aces[4].State, aces[^1].ReturnsOnWeek) = (AceState.Captive, AceState.Dead, AceState.Defected, state.Week + 3);
+                }
+
+                _host.Open(OriginalScreen.CareerReputation);
+                (_listTop, _rivalTop) = (0, 0);
+                _host.FocusKey(StandingRowPrefix + CareerReputationPage.Met(state).IndexOf(nation).ToString(CultureInfo.InvariantCulture));
+                break;
             case "briefing":
             case "flightcheck":
             case "planepick":
@@ -559,7 +605,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         or OriginalScreen.CareerContracts or OriginalScreen.CareerHangar or OriginalScreen.CareerLedger or OriginalScreen.CareerPort
         or OriginalScreen.CareerBriefing or OriginalScreen.CareerFlightCheck or OriginalScreen.CareerAmmo
         or OriginalScreen.CareerDebrief or OriginalScreen.CareerSalvage or OriginalScreen.CareerCrew or OriginalScreen.CareerPlanePick
-        or OriginalScreen.CareerMap;
+        or OriginalScreen.CareerMap or OriginalScreen.CareerReputation;
 
     /// <inheritdoc/>
     public void BuildRows(List<OriginalRow> rows)
@@ -663,6 +709,23 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 rows.Add(Corner(PageBackKey, "BACK", right: true));
                 break;
             case OriginalScreen.CareerLedger when state != null:
+                rows.Add(Plaque(ReputationKey, "REPUTATION", 0));
+                rows.Add(Corner(PageBackKey, "BACK", right: true));
+                break;
+            case OriginalScreen.CareerReputation when state != null:
+                // Every standing and rival line is a row, so keys walk them and a walk off a window's end scrolls it.
+                var met = CareerReputationPage.Met(state);
+                foreach (int i in Shown(ref _listTop, met.Count, ListedStanding))
+                {
+                    rows.Add(ListRow(StandingRowPrefix, i, CareerReputationPage.Cells(state, met[i]), LeftX, StandingTop + ((i - _listTop) * RowHeight)));
+                }
+
+                var rivals = CareerReputationPage.RivalRows(state, _career.AirframeLabel);
+                foreach (int i in Shown(ref _rivalTop, rivals.Count, ListedRivals))
+                {
+                    rows.Add(ListRow(RivalRowPrefix, i, rivals[i], RightX, BodyTop + ((i - _rivalTop) * RowHeight)));
+                }
+
                 rows.Add(Corner(PageBackKey, "BACK", right: true));
                 break;
             case OriginalScreen.CareerPort when state != null && _portPage == ZeppelinPage:
@@ -781,6 +844,13 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             var window = new ListWindow(LeftX, ListTop, width, height, LeftX + width, ListTop, 0f, 0f, ListTop, height,
                 count, shown, Math.Clamp(_listTop, 0, Math.Max(0, count - shown)));
             lists.Add(new OriginalList(ListKey, window, top => _listTop = top));
+        }
+        else if (Page == null && _host.Screen == OriginalScreen.CareerReputation && _career.Current is { } known)
+        {
+            // The standing table and the rivals' table each scroll a row at a time, as the market does.
+            int met = CareerReputationPage.Met(known).Count, rivals = CareerReputationPage.RivalRows(known, _career.AirframeLabel).Count;
+            lists.Add(new OriginalList(ListKey, TableWindow(LeftX, StandingTop, met, ListedStanding, _listTop), top => _listTop = top));
+            lists.Add(new OriginalList(RivalListKey, TableWindow(RightX, BodyTop, rivals, ListedRivals, _rivalTop), top => _rivalTop = top));
         }
         else if (Page == null && _host.Screen == OriginalScreen.CareerCrew && _career.Current is { } state)
         {
@@ -993,6 +1063,10 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case LedgerKey:
                 _host.Open(OriginalScreen.CareerLedger);
                 break;
+            case ReputationKey:
+                (_listTop, _rivalTop) = (0, 0);
+                _host.Open(OriginalScreen.CareerReputation);
+                break;
             case MapKey:
                 OpenMap();
                 break;
@@ -1052,6 +1126,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case FlyKey:
                 OpenSortie(CareerSortieDraft.Open(_career, _host.Data));
                 break;
+            case PageBackKey when _host.Screen == OriginalScreen.CareerReputation:
+                _host.Open(OriginalScreen.CareerLedger);
+                break;
             case PageBackKey:
                 _host.Open(OriginalScreen.CareerBridge);
                 break;
@@ -1107,6 +1184,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case OriginalScreen.CareerPlanePick:
                 _host.Open(OriginalScreen.CareerFlightCheck);
                 break;
+            case OriginalScreen.CareerReputation:
+                _host.Open(OriginalScreen.CareerLedger);
+                break;
             default:
                 _host.Open(OriginalScreen.CareerBridge);
                 break;
@@ -1150,6 +1230,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case OriginalScreen.CareerLedger when state != null:
                 ComposeLedger(state, layers);
                 break;
+            case OriginalScreen.CareerReputation when state != null:
+                ComposeReputation(state, rows, focus, layers);
+                break;
             case OriginalScreen.CareerPort when state != null:
                 ComposePort(state, rows, focus, layers);
                 break;
@@ -1169,11 +1252,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 break;
         }
 
-        if (Page == null && Scrolled() is (int count, int shown, _) && count > shown)
+        if (Page == null && Scrolled() is (int count, int shown, _))
         {
-            int top = Math.Clamp(_listTop, 0, count - shown);
-            Line(layers, string.Format(CultureInfo.InvariantCulture, "{0} to {1} of {2}; scroll for more.", top + 1, top + shown, count),
-                LeftX, ListTop + (shown * RowHeight) + 4f, SmallFont, BoardInk.Detail);
+            Counted(layers, _listTop, count, shown, LeftX, ListTop + (shown * RowHeight) + 4f);
         }
 
         for (int i = 0; i < rows.Count; i++)
@@ -1270,6 +1351,10 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         return result;
     }
 
+    /// <summary>An enum value as words: DebtPayment reads "Debt payment".</summary>
+    internal static string Words(Enum category) => string.Concat((category ?? throw new ArgumentNullException(nameof(category))).ToString()
+        .Select((c, i) => i > 0 && char.IsUpper(c) ? " " + char.ToLowerInvariant(c) : c.ToString()));
+
     /// <summary>Typed characters and Backspace into the name box.</summary>
     internal bool TypeText(MenuCommands commands)
     {
@@ -1310,10 +1395,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             Line(layers, string.Join(". ", refused), x, y, SmallFont, BoardInk.Alarm);
         }
     }
-
-    // An enum value as words: DebtPayment reads "Debt payment".
-    private static string Words(Enum category) => string.Concat(category.ToString()
-        .Select((c, i) => i > 0 && char.IsUpper(c) ? " " + char.ToLowerInvariant(c) : c.ToString()));
 
     // An offer in two lines, the job and fee then its terms, so neither crosses the book's gutter.
     private static string OfferHead(Contract c) => OfferHead(c, c.Threat, c.Fee);
@@ -1643,6 +1724,38 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         layers.Lines.Add(new BoardLine(cells[2], x + days, y, ZeppelinDaysColumn, size, ink, Justify: BoardJustify.Right, Bold: bold));
         float price = RowWidth - 4f - ZeppelinPriceColumn;
         layers.Lines.Add(new BoardLine(cells[3], x + price, y, ZeppelinPriceColumn, size, ink, Justify: BoardJustify.Right, Bold: bold));
+    }
+
+    // A rivals' table ace row from its four tab-separated cells, each kept on one line in its column.
+    private static void AceCells(BoardLayers layers, string label, float x, float y, float width, BoardInk ink)
+    {
+        var cells = label.Split('\t');
+        float airframe = AceRankColumn + AceNameColumn;
+        layers.Lines.Add(new BoardLine(cells[0], x, y, AceRankColumn - 4f, SmallFont, ink) { Marquee = true });
+        layers.Lines.Add(new BoardLine(cells[1], x + AceRankColumn, y, AceNameColumn - 6f, SmallFont, ink) { Marquee = true });
+        layers.Lines.Add(new BoardLine(cells[2], x + airframe, y, width - airframe - AceStateColumn - 6f, SmallFont, ink) { Marquee = true });
+        layers.Lines.Add(new BoardLine(cells[3], x + width - AceStateColumn, y, AceStateColumn, SmallFont, ink, Justify: BoardJustify.Right) { Marquee = true });
+    }
+
+    // The window of a scrolled table, its first row clamped to the list: the row indices it shows.
+    private static IEnumerable<int> Shown(ref int top, int count, int window)
+    {
+        top = Math.Clamp(top, 0, Math.Max(0, count - window));
+        return Enumerable.Range(top, Math.Min(window, count - top));
+    }
+
+    // A scrolled table's window of rows at (x, y), with no bar: the wheel and a walk off its end scroll it.
+    private static ListWindow TableWindow(float x, float y, int count, int shown, int top) =>
+        new(x, y, RowWidth, shown * RowHeight, x + RowWidth, y, 0f, 0f, y, shown * RowHeight, count, shown, Math.Clamp(top, 0, Math.Max(0, count - shown)));
+
+    // The count line under a scrolled table at (x, y) while rows lie past its window.
+    private static void Counted(BoardLayers layers, int top, int count, int shown, float x, float y)
+    {
+        if (count > shown)
+        {
+            top = Math.Clamp(top, 0, count - shown);
+            Line(layers, string.Format(CultureInfo.InvariantCulture, "{0} to {1} of {2}; scroll for more.", top + 1, top + shown, count), x, y, SmallFont, BoardInk.Detail);
+        }
     }
 
     private void ComposeRoster(BoardLayers layers)
@@ -2329,12 +2442,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         return string.Join('\t', p.Build.Name, _career.AirframeLabel(p.Build.Airframe), p.CanFly ? where : "grounded: " + GroundedWhy(p));
     }
 
-    // The window of a scrolled table, its first row clamped to the list: the row indices it shows.
-    private IEnumerable<int> Shown(int count, int window)
-    {
-        _listTop = Math.Clamp(_listTop, 0, Math.Max(0, count - window));
-        return Enumerable.Range(_listTop, Math.Min(window, count - _listTop));
-    }
+    private IEnumerable<int> Shown(int count, int window) => Shown(ref _listTop, count, window);
 
     // The scrolled table showing (its rows, the window's rows and its width), null elsewhere.
     private (int Count, int Shown, float Width)? Scrolled() => _career.Current is not { } state ? null : _host.Screen switch
@@ -2370,6 +2478,38 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         var week = state.Ledger.Entries.Where(e => e.Day >= weekStart).ToList();
         Line(layers, "In " + Money(week.Where(e => e.Cash > 0).Sum(e => e.Cash)), RightX, BodyTop, BodyFont, BoardInk.Row);
         Line(layers, "Out " + Money(-week.Where(e => e.Cash < 0).Sum(e => e.Cash)), RightX, BodyTop + LinePitch, BodyFont, BoardInk.Row);
+    }
+
+    // The heat lines over the standing table, the rivals' table on the right page, each table's count
+    // line under it. The focused faction's tag on the right page says what its tier gives.
+    private void ComposeReputation(CareerState state, IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
+    {
+        Line(layers, "REPUTATION", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
+        var heat = CareerReputationPage.HeatLines(state);
+        Line(layers, heat[0], LeftX, BodyTop, BodyFont, BoardInk.Row);
+        for (int i = 1; i < heat.Count; i++)
+        {
+            Line(layers, heat[i], LeftX, BodyTop + 6f + (i * CaptionPitch), SmallFont, BoardInk.Detail);
+        }
+
+        var met = CareerReputationPage.Met(state);
+        Line(layers, "STANDING", LeftX, StandingTop - 22f, BodyFont, BoardInk.Heading, bold: true);
+        if (met.Count == 0)
+        {
+            Line(layers, "No faction has dealt with the gang yet.", LeftX, StandingTop, SmallFont, BoardInk.Detail);
+        }
+
+        Counted(layers, _listTop, met.Count, ListedStanding, LeftX, StandingTop + (ListedStanding * RowHeight) + 4f);
+        Line(layers, "RIVALS", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
+        int rivals = CareerReputationPage.RivalRows(state, _career.AirframeLabel).Count;
+        Counted(layers, _rivalTop, rivals, ListedRivals, RightX, BodyTop + (ListedRivals * RowHeight) + 4f);
+
+        if (focus >= 0 && focus < rows.Count && !_host.DialogOpen && OriginalWidgets.Indexed(rows[focus].Key, StandingRowPrefix) is { } at && at < met.Count)
+        {
+            var row = rows[focus];
+            OriginalTooltip.Compose(layers, row.X + row.Width, row.Y + (row.Height / 2f), CareerReputationPage.Tip(state, met[at]), SmallFont,
+                (RightX, BodyTop, LeftX + PickWidth - RightX, CrewFoot - BodyTop));
+        }
     }
 
     // The map page with no port picked and no trip to tell of.
@@ -2622,6 +2762,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         if (row.Key.StartsWith("CZ_", StringComparison.Ordinal))
         {
             ZeppelinCells(layers, row.Label, row.X + 2f, row.Y + 1f, ink);
+            return;
+        }
+
+        if (row.Label.Contains('\t', StringComparison.Ordinal) && row.Key.StartsWith(RivalRowPrefix, StringComparison.Ordinal))
+        {
+            AceCells(layers, row.Label, row.X + 2f, row.Y + 4f, row.Width - 4f, ink);
             return;
         }
 

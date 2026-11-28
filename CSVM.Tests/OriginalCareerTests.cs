@@ -1401,6 +1401,85 @@ public class OriginalCareerTests
     }
 
     [Fact]
+    public void TheReputationPage_ShowsHeatStandingAndRivals_TagsWhatATierGives_AndScrollsTheRivals()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        (state.Heat, state.Fame) = (60, 7);
+        string nation = CareerPorts.All[1].Nation;
+        state.Standing.Change(nation, -70);
+        var captive = state.Rivals.Aces[1];
+        captive.State = AceState.Captive;
+        var away = state.Rivals.Aces[^1];
+        away.ReturnsOnWeek = state.Week + 2;
+        Press(shell, OriginalCareerScreen.LedgerKey);
+        Press(shell, OriginalCareerScreen.ReputationKey);
+        Assert.Equal(OriginalScreen.CareerReputation, shell.Screen);
+
+        // Heat and fame with the next threshold's meaning.
+        Assert.Contains("Heat 60 of 100, fame 7", Lines(shell));
+        Assert.Contains("At 75: lawful ports closed, a region hunted", Lines(shell));
+
+        // Every faction met is a row of its standing, name and tier: the moved one and each offer's two.
+        var standing = Terms(shell, OriginalCareerScreen.StandingRowPrefix);
+        string hated = "-70\t" + Factions.Shipped.Of(nation)!.Name + "\thated";
+        Assert.Equal(hated, standing[^1].Label);
+        Assert.All(state.Board.Offers.SelectMany(o => new[] { o.EmployerFaction, o.TargetFaction }),
+            id => Assert.Contains(standing, r => r.Label == "0\t" + Factions.Shipped.Of(id)!.Name + "\tneutral" || r.Label == hated));
+
+        // The focused row's tag holds what the tier gives and nothing the row says.
+        Hover(shell, standing[^1].Key);
+        var tag = TagLines(shell).Select(l => l.Text).ToList();
+        Assert.Contains("Its offers pay x0.7", tag);
+        Assert.Contains("-2 negotiation points", tag);
+        Assert.Contains("Prices x1.2 at its ports", tag);
+        Assert.Contains("Its ports refuse a mooring", tag);
+        Assert.DoesNotContain(tag, l => l.Contains("hated", StringComparison.Ordinal) || l.Contains("-70", StringComparison.Ordinal));
+        Hover(shell, standing[0].Key);
+        Assert.Contains("Its terms and prices as offered", TagLines(shell).Select(l => l.Text));
+
+        // The rivals: each gang's name and home, its strength and grudge, then its aces with their states.
+        var rivals = Terms(shell, OriginalCareerScreen.RivalRowPrefix);
+        var first = state.Rivals.All[0];
+        Assert.Equal(Factions.Shipped.Of(first.Faction)!.Name.ToUpperInvariant() + ", " + first.Home, rivals[0].Label);
+        Assert.Equal("Strength " + first.Strength.ToString(System.Globalization.CultureInfo.InvariantCulture) + ", grudge 0", rivals[1].Label);
+        var captiveRow = rivals.Single(r => r.Label == "Lt\t" + captive.Name + "\t" + career.AirframeLabel(captive.Airframe) + "\tcaptive");
+
+        // An ace row's four cells each keep to one line at the caption size, the state against the row's right edge.
+        var cells = shell.Compose().Lines.Where(l => l.Y == captiveRow.Y + 4f && l.X >= captiveRow.X).OrderBy(l => l.X).ToList();
+        Assert.Equal(new[] { "Lt", captive.Name, career.AirframeLabel(captive.Airframe), "captive" }, cells.Select(c => c.Text));
+        Assert.All(cells, c => Assert.True(c.Marquee, c.Text));
+        Assert.Equal(captiveRow.X + captiveRow.Width - 2f, cells[3].X + cells[3].Width, 3);
+
+        // Nothing overlaps or runs off the paper.
+        var rows = shell.Rows.ToList();
+        foreach (var (a, b) in rows.SelectMany((a, i) => rows.Skip(i + 1).Select(b => (a, b))))
+        {
+            Assert.False(a.X < b.X + b.Width && b.X < a.X + a.Width && a.Y < b.Y + b.Height && b.Y < a.Y + a.Height, $"{a.Key} overlaps {b.Key}");
+        }
+
+        Assert.All(shell.Compose().Lines.Where(l => l.Y > 100f && l.Row < 0), l => Assert.True(l.Y + l.Size <= 533f, l.Text));
+
+        // The rivals run past their window: a walk off its last row scrolls it a row, the wheel to its end.
+        Assert.True(Terms(shell, OriginalCareerScreen.RivalRowPrefix).Count < CareerReputationPage.RivalRows(state, career.AirframeLabel).Count);
+        Assert.Contains(Lines(shell), l => l.StartsWith("1 to 17 of ", StringComparison.Ordinal));
+        Hover(shell, rivals[^1].Key);
+        shell.Step(new MenuCommands { MoveY = 1 });
+        Assert.Equal(1, shell.Lists.Single(l => l.Key == OriginalCareerScreen.RivalListKey).Window.Top);
+        var window = shell.Lists.Single(l => l.Key == OriginalCareerScreen.RivalListKey).Window;
+        shell.Step(new MenuCommands { Pointer = new MenuPointer(window.X + 10f, window.Y + 10f, false, false, 50) });
+        Assert.EndsWith("\taway wk " + (state.Week + 3).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Terms(shell, OriginalCareerScreen.RivalRowPrefix)[^1].Label, StringComparison.Ordinal);
+
+        // BACK and the seat's Back return to the ledger.
+        Press(shell, OriginalCareerScreen.PageBackKey);
+        Assert.Equal(OriginalScreen.CareerLedger, shell.Screen);
+        Press(shell, OriginalCareerScreen.ReputationKey);
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Equal(OriginalScreen.CareerLedger, shell.Screen);
+    }
+
+    [Fact]
     public void TheMap_PicksAPortToQuoteItsTrip_AndTravelSavesTheArrival()
     {
         var shell = Bridge(out var career);
