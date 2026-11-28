@@ -1021,6 +1021,11 @@ phase builds on it.
    - **Liveries for the map nations**, which fly a default livery.
    - **A crate pickup hook, a bomb weapon type**, and time of day for generated worlds.
    - **An economy retune**, salvage value first, judged over a long career.
+   - **Pilot skills on the tabletop's stats.** Six of the original AI's stats come from the Crimson
+     Skies tabletop game: Constitution, QuickDraw, DeadEye, SteadyHand, NaturalTouch and SixthSense.
+     A pilot rates and raises these six directly, in place of the four grouped skills. The three
+     the computer game adds (DareDevil, StunRecovery and Talker) are rolled when the pilot is
+     created, fixed and hidden: a personality that neither experience nor training changes.
 
 The ground-target placer and the prefabs arrive in phase 1, since a strike contract needs them.
 The four flight orders and the relaunch arrive with the wingmen and the zeppelin. No career sortie
