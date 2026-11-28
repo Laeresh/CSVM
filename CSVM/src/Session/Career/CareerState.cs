@@ -274,6 +274,10 @@ public sealed class CareerState
     /// <summary>The gang's standing with every faction, which the store saves.</summary>
     public Standing Standing { get; } = new();
 
+    /// <summary>The active rival gangs and their aces' roster, rolled at the start and simulated each payday.
+    /// The setter is the store's seam.</summary>
+    public Rivals Rivals { get; internal set; } = new(0, Factions.None, AceNames.None);
+
     /// <summary>Whether a fit radio operator is aboard; without one the board reveals nothing.</summary>
     public bool RadioOperatorAboard => _crew.Any(c => c.Role == CrewRole.RadioOperator && c.IsFit);
 
@@ -313,6 +317,7 @@ public sealed class CareerState
         }
 
         state.RollBrokers();
+        state.Rivals = Rivals.Roll(seed, Factions.Shipped, AceNames.Shipped, tunes);
         return state;
     }
 
@@ -804,9 +809,44 @@ public sealed class CareerState
 
     /// <summary>Hires <paramref name="candidate"/>, one of <see cref="Recruits"/>' candidates, at
     /// once and for nothing; the wage runs from the next payday. Null when it is not on offer or the
-    /// quarters are full.</summary>
+    /// quarters are full. A <see cref="PilotTraits.RivalAce"/> recruit is given a rival (<see cref="Rivals.Attach"/>).</summary>
     public CrewMember? Hire(CrewMember candidate) =>
-        candidate != null && !QuartersFull && Recruits.Take(candidate) ? Enlist(candidate) : null;
+        candidate != null && !QuartersFull && Recruits.Take(candidate) ? Rivals.Attach(Enlist(candidate)) : null;
+
+    /// <summary>Settles rival ace <paramref name="aceId"/> after a sortie of <paramref name="threat"/> skulls. Downed,
+    /// its gang is beaten and its grudge rises by <see cref="CareerTunes.RivalGrudgePerAce"/>. Bailed out with room in
+    /// the brig, it is captured and keeps its roster id; not bailed out, it is killed. Alive at the end, or bailed out
+    /// with the brig full, it escapes (<see cref="Rivals.Escape"/>). Null for no such active ace.</summary>
+    public AceFate? SettleAce(int aceId, bool downed, bool bailed, int threat)
+    {
+        if (Rivals.Ace(aceId) is not { State: AceState.Active } ace)
+        {
+            return null;
+        }
+
+        if (downed && Rivals.Of(ace.Gang) is { } rival)
+        {
+            rival.Grudge += Tunes.RivalGrudgePerAce;
+            rival.Beaten = true;
+        }
+
+        if (downed && bailed && _captives.Count < BrigCap)
+        {
+            ace.State = AceState.Captive;
+            int ransom = Tunes.CaptivePilotRansom * Tunes.AceRansomFactor * Math.Max(1, threat);
+            _captives.Add(new Captive(CareerDice.For(Seed, Captive.Stream, Day, -1, aceId).Next(0), CaptiveRank.Pilot, ransom, aceId, ace.Name));
+            return AceFate.Captured;
+        }
+
+        if (downed && !bailed)
+        {
+            ace.State = AceState.Dead;
+            return AceFate.Killed;
+        }
+
+        Rivals.Escape(ace, Week, Tunes);
+        return AceFate.Escaped;
+    }
 
     /// <summary>Whether a broker is at <paramref name="port"/> this week; C22's port page reads it.</summary>
     public bool BrokerAt(Port port) => _brokers.Contains((port ?? throw new ArgumentNullException(nameof(port))).Id);
@@ -1472,6 +1512,7 @@ public sealed class CareerState
         var (plunder, cells) = defence ? EndDefence(lost: !result.PrimaryMet, result.GasbagsLost) : (0, false);
         WeighSortie(contract, result.PrimaryMet, fee + bonus + bonusPay);
         Standing.Weigh(contract, result.PrimaryMet, Factions.Shipped, Tunes);
+        Rivals.Weigh(contract, result, Tunes);
 
         // After the damage: the days work only planes left in the queue, never this sortie's fliers.
         AdvanceDays(Tunes.SortieDays);
@@ -1927,7 +1968,7 @@ public sealed class CareerState
             Day++;
             foreach (var port in _ports)
             {
-                port.Board.Refresh(port.Seed, Day, Tunes, Standing);
+                port.Board.Refresh(port.Seed, Day, Tunes, Standing, Rivals.HeldAt(port.Port.Id, Day));
             }
 
             foreach (var member in _crew.Where(c => c.InjuryDaysLeft > 0))
@@ -1990,6 +2031,7 @@ public sealed class CareerState
         }
 
         RollBrokers();
+        Rivals.Tick(Week, Day, _ports, Tunes);
     }
 
     // Each port's restock rolls whether a broker is there this week.

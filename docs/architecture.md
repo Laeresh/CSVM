@@ -1000,6 +1000,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/CareerNations.cs`, the committed North American nation polygons in lat/long and which nation a position lies in, or none at sea.
 - `src/Session/Career/Factions.cs`, the committed faction table (kind, livery, enemies, jobs offered) and the employer and target faction every contract draws from its seed.
 - `src/Session/Career/Standing.cs`, the gang's standing with each faction, what a contract moves, and the tiers that set board terms, negotiation points, port prices and stock, and mooring.
+- `src/Session/Career/Rivals.cs`, the active rival gangs rolled from the pirate-gang factions, their named aces' saved roster, the weekly simulation at payday (strength, succession, an offer taken off a board) and the grudge.
 
 ### `src/Bindings/`, the input binding model
 

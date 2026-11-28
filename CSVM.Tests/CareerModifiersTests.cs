@@ -152,8 +152,12 @@ public class CareerModifiersTests
         var state = Gang();
         var contract = state.Accept(state.Board.Offers[0].Id)!;
         string text = CareerStore.Serialize(state);
-        Assert.DoesNotContain("weather", text, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("bonus", text, StringComparison.OrdinalIgnoreCase);
+
+        // The rivals' aces carry names, one of which ("Fairweather") holds a key word.
+        var saved = System.Text.Json.Nodes.JsonNode.Parse(text)!.AsObject();
+        saved.Remove("rivals");
+        Assert.DoesNotContain("weather", saved.ToJsonString(), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("bonus", saved.ToJsonString(), StringComparison.OrdinalIgnoreCase);
 
         var loaded = CareerStore.Deserialize(text)!.ActiveContract!;
         var a = ContractModifiers.Roll(contract, Table, Tunes);

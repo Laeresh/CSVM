@@ -127,11 +127,12 @@ public sealed class ContractBoard
     }
 
     /// <summary>Drops offers expired before <paramref name="day"/> and refills empty slots, each on its
-    /// employer's terms by <paramref name="standing"/>; none is neutral.</summary>
-    public void Refresh(ulong careerSeed, int day, CareerTunes tunes, Standing? standing = null)
+    /// employer's terms by <paramref name="standing"/>; none is neutral. <paramref name="held"/> slots stay
+    /// empty. They are the unexpired offers rivals took, so no later offer moves.</summary>
+    public void Refresh(ulong careerSeed, int day, CareerTunes tunes, Standing? standing = null, int held = 0)
     {
         _offers.RemoveAll(c => c.ExpiresOn < day);
-        while (_offers.Count < tunes.BoardSize)
+        while (_offers.Count + held < tunes.BoardSize)
         {
             _offers.Add(Roll(careerSeed, day, tunes, standing));
         }

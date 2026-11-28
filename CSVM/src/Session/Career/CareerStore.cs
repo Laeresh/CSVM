@@ -217,12 +217,19 @@ public sealed class CareerStore
                     w.WriteNumber("seed", captive.Seed);
                     w.WriteString("rank", captive.Rank.ToString());
                     w.WriteNumber("ransom", captive.Ransom);
+                    if (captive.Ace is { } ace)
+                    {
+                        w.WriteNumber("ace", ace);
+                        w.WriteString("aceName", captive.AceName);
+                    }
+
                     w.WriteEndObject();
                 }
 
                 w.WriteEndArray();
             }
 
+            WriteRivals(w, state.Rivals);
             w.WriteEndObject();
         }
 
@@ -400,9 +407,15 @@ public sealed class CareerStore
                 state.RestoreCaptives(brig.EnumerateArray().Select(c => new Captive(
                     c.GetProperty("seed").GetUInt64(),
                     Enum.Parse<CaptiveRank>(c.GetProperty("rank").GetString() ?? string.Empty),
-                    c.GetProperty("ransom").GetInt32())).ToList());
+                    c.GetProperty("ransom").GetInt32(),
+                    c.TryGetProperty("ace", out var ace) ? ace.GetInt32() : null,
+                    c.TryGetProperty("aceName", out var aceName) ? aceName.GetString() : null)).ToList());
             }
 
+            // The rivals are optional: a file without them rolls the career's from its seed.
+            state.Rivals = root.TryGetProperty("rivals", out var rivals)
+                ? ReadRivals(rivals, state.Seed)
+                : Rivals.Roll(state.Seed, Factions.Shipped, AceNames.Shipped, state.Tunes);
             return state;
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or ArgumentException)
@@ -630,6 +643,126 @@ public sealed class CareerStore
 
         w.WriteEndArray();
         w.WriteEndObject();
+    }
+
+    // The rival gangs, the aces' roster and the offers taken. Fields at their defaults are left out.
+    private static void WriteRivals(Utf8JsonWriter w, Rivals rivals)
+    {
+        w.WriteStartObject("rivals");
+        w.WriteNumber("nextAce", rivals.NextAceId);
+        w.WriteStartArray("gangs");
+        foreach (var r in rivals.All)
+        {
+            w.WriteStartObject();
+            w.WriteString("faction", r.Faction);
+            w.WriteString("home", r.Home.ToString());
+            w.WriteNumber("strength", r.Strength);
+            w.WriteNumber("grudge", r.Grudge);
+            w.WriteNumber("lieutenants", r.Lieutenants);
+            if (r.Beaten)
+            {
+                w.WriteBoolean("beaten", true);
+            }
+
+            if (r.Openings.Count > 0)
+            {
+                w.WriteStartArray("openings");
+                r.Openings.ForEach(w.WriteNumberValue);
+                w.WriteEndArray();
+            }
+
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+        w.WriteStartArray("aces");
+        foreach (var a in rivals.Aces)
+        {
+            w.WriteStartObject();
+            w.WriteNumber("id", a.Id);
+            w.WriteString("gang", a.Gang);
+            w.WriteString("name", a.Name);
+            w.WriteString("militia", a.Militia);
+            w.WriteNumber("airframe", a.Airframe);
+            w.WriteStartArray("skills");
+            Array.ForEach(a.Skills, w.WriteNumberValue);
+            w.WriteEndArray();
+            w.WriteString("traits", a.Traits.ToString());
+            w.WriteString("state", a.State.ToString());
+            if (a.Grudge)
+            {
+                w.WriteBoolean("grudge", true);
+            }
+
+            if (a.ReturnsOnWeek > 0)
+            {
+                w.WriteNumber("returns", a.ReturnsOnWeek);
+            }
+
+            if (a.Leader)
+            {
+                w.WriteBoolean("leader", true);
+            }
+
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+        w.WriteStartArray("taken");
+        foreach (var t in rivals.Taken)
+        {
+            w.WriteStartObject();
+            w.WriteString("port", t.Port);
+            w.WriteNumber("id", t.Id);
+            w.WriteNumber("expires", t.ExpiresOn);
+            w.WriteString("by", t.Rival);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+        w.WriteEndObject();
+    }
+
+    private static Rivals ReadRivals(JsonElement r, ulong seed)
+    {
+        bool Flag(JsonElement e, string key) => e.TryGetProperty(key, out var v) && v.GetBoolean();
+        var gangs = r.GetProperty("gangs").EnumerateArray().Select(g =>
+        {
+            var rival = new Rival(g.GetProperty("faction").GetString() ?? string.Empty, Enum.Parse<CareerRegion>(g.GetProperty("home").GetString() ?? string.Empty),
+                g.GetProperty("strength").GetInt32(), g.GetProperty("lieutenants").GetInt32())
+            {
+                Grudge = g.GetProperty("grudge").GetInt32(),
+                Beaten = Flag(g, "beaten"),
+            };
+            if (g.TryGetProperty("openings", out var openings))
+            {
+                rival.Openings.AddRange(openings.EnumerateArray().Select(o => o.GetInt32()));
+            }
+
+            return rival;
+        }).ToList();
+        var aces = r.GetProperty("aces").EnumerateArray().Select(a => new RosterAce(
+            a.GetProperty("id").GetInt32(),
+            a.GetProperty("gang").GetString() ?? string.Empty,
+            a.GetProperty("name").GetString() ?? string.Empty,
+            a.GetProperty("militia").GetString() ?? string.Empty,
+            a.GetProperty("skills").EnumerateArray().Select(s => s.GetInt32()).ToArray(),
+            Enum.Parse<PilotTraits>(a.GetProperty("traits").GetString() ?? string.Empty))
+        {
+            Airframe = a.GetProperty("airframe").GetInt32(),
+            State = Enum.Parse<AceState>(a.GetProperty("state").GetString() ?? string.Empty),
+            Grudge = Flag(a, "grudge"),
+            ReturnsOnWeek = a.TryGetProperty("returns", out var returns) ? returns.GetInt32() : 0,
+            Leader = Flag(a, "leader"),
+        }).ToList();
+        var taken = r.GetProperty("taken").EnumerateArray().Select(t => new TakenOffer(
+            t.GetProperty("port").GetString() ?? string.Empty,
+            t.GetProperty("id").GetInt32(),
+            t.GetProperty("expires").GetInt32(),
+            t.GetProperty("by").GetString() ?? string.Empty)).ToList();
+        var rivals = new Rivals(seed, Factions.Shipped, AceNames.Shipped);
+        rivals.Restore(gangs, aces, taken, r.GetProperty("nextAce").GetInt32());
+        return rivals;
     }
 
     // The last pairing is optional: a crew written before it pairs nobody.
