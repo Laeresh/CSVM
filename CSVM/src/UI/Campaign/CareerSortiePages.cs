@@ -156,8 +156,9 @@ public sealed class CareerSortieDraft
     /// <paramref name="cell"/>; false for an empty pylon.</summary>
     public bool Loaded(int seat, int cell) => Loads(Order(out _), Picks[seat], cell);
 
-    /// <summary>Whether gang plane <paramref name="plane"/> may take a seat: it is fit to fly.</summary>
-    public bool CanSeatPlane(int plane) => plane >= 0 && plane < State.Planes.Count && SortieOrder.Offered(State.Planes[plane]);
+    /// <summary>Whether gang plane <paramref name="plane"/> may take a seat: it is fit to fly and no rebel's (B16).</summary>
+    public bool CanSeatPlane(int plane) => plane >= 0 && plane < State.Planes.Count && SortieOrder.Offered(State.Planes[plane])
+        && State.EventRebels.All(r => r.Plane != plane);
 
     /// <summary>Seats plane <paramref name="plane"/> on seat <paramref name="seat"/>, swapping with the
     /// seat flying it. Each seat keeps its pilot and takes its plane's kept rockets; guns go back to

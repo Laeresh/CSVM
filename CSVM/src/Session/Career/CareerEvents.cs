@@ -21,7 +21,8 @@ public enum EventTrigger
     Trip,
 }
 
-/// <summary>A sortie an event's choice asks for. The career only keeps it pending; the flight is a later item's.</summary>
+/// <summary>A sortie an event's choice asks for, pending in <see cref="CareerState.PendingEventSortie"/> until flown
+/// (<see cref="CareerState.TakeEventSortie"/>) or, for the camera plane, until the next contract taken.</summary>
 public enum EventSortieKind
 {
     /// <summary>Two of the gang's pilots settle a quarrel in the air.</summary>

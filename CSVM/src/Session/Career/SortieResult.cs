@@ -133,7 +133,17 @@ public sealed class SortieResult
     /// <summary>The crew id of the wingman who turned traitor in flight, null for none. Its plane's report is the one
     /// <see cref="PlaneReport.Pilot"/> names: crashed, it came home a wreck; still up, it flew off.</summary>
     public int? Turned { get; init; }
+
+    /// <summary>The gang planes flown against the gang (B16): a pilot duel's opponent or a mutiny's deserters.</summary>
+    public List<RebelReport> Rebels { get; init; } = new();
+
+    /// <summary>Whether the studio's camera plane (B16) still flew at a met primary, which pays its bonus.</summary>
+    public bool CameraFilmed { get; init; }
 }
+
+/// <summary>One gang plane flown against the gang (B16): its flier's crew id and its plane's index in <see cref="CareerState.Planes"/>.
+/// Then whether it went down and whether its flier bailed out; one still up at the end got away.</summary>
+public sealed record RebelReport(int Pilot, int Plane, bool Downed, bool Bailed);
 
 /// <summary>One captured prize: a transport or a zeppelin by its world node, and the pilots taken
 /// prisoner aboard it. Its crates are in <see cref="SortieResult.Crates"/>.</summary>
@@ -162,6 +172,12 @@ public sealed record SortieOutcome(int Fee, int Bonus, int RoundsUsed, int Rocke
 
     /// <summary>What became of the wingman who turned traitor in flight, null for none (<see cref="SortieResult.Turned"/>).</summary>
     public TraitorOutcome? Traitor { get; init; }
+
+    /// <summary>What became of each deserter of a mutiny fight (B16): killed or jailed when downed, escaped when still up.</summary>
+    public IReadOnlyList<TraitorOutcome> Deserters { get; init; } = Array.Empty<TraitorOutcome>();
+
+    /// <summary>What the studio paid for its camera plane kept flying (B16), 0 for none.</summary>
+    public int StudioPay { get; init; }
 }
 
 /// <summary>A traitor wingman's fate at the debrief: killed, or captured into the brig on a bail-out. Escaped is

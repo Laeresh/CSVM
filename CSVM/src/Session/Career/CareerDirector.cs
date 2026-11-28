@@ -428,6 +428,9 @@ public sealed class CareerDirector
 
     private IReadOnlyList<CareerSeatSpec> Seats => _session.CareerSortie?.Seats ?? Array.Empty<CareerSeatSpec>();
 
+    // B16: the gang seats flown against the gang, which an EnemyFlight's Rebel indexes.
+    private IReadOnlyList<CareerSeatSpec> Rebels => _session.CareerSortie?.Rebels ?? Array.Empty<CareerSeatSpec>();
+
     // The jobs whose enemies are raiders on a friendly hull: torpedoes aboard, each ranking its own targets.
     private bool Raid => Defence || ClientDefence || Escort;
 
@@ -506,16 +509,20 @@ public sealed class CareerDirector
         int seated = Math.Max(0, (spec.CareerSortie?.Seats?.Count ?? 0) - 1);
         if (spec.CareerSeed is { } seed)
         {
-            // A suite may force the support or double-cross its seat transform set; a fresh gang's seats copy the offer's.
+            // A suite may force the support, double-cross or event sortie (B16, with its job) its seat transform set;
+            // a fresh gang's seats copy the offer's.
             var first = ContractBoard.FirstOffer(seed);
-            return (spec.CareerSortie is { } fresh ? first with { Support = fresh.Support, DoubleCross = fresh.DoubleCross } : first, Math.Min(SeedWingmen, seated));
+            return (spec.CareerSortie is { } fresh
+                ? first with { Support = fresh.Support, DoubleCross = fresh.DoubleCross, Event = (EventSortieKind?)fresh.Event, Job = fresh.Event != null ? (JobType)fresh.Job : first.Job }
+                : first, Math.Min(SeedWingmen, seated));
         }
 
         if (spec.CareerSortie is { } sortie)
         {
             // ponytail: only the generator's inputs and the world ride the spec; id, employer kind, fee and dates stay the career save's.
             return (new Contract(0, (JobType)sortie.Job, EmployerKind.Broker, sortie.Threat, 0, 0, 0, sortie.Seed, spec.Chapter,
-                EmployerFaction: sortie.Employer, TargetFaction: sortie.Target, Support: sortie.Support, DoubleCross: sortie.DoubleCross), Math.Min(sortie.Wingmen, seated));
+                EmployerFaction: sortie.Employer, TargetFaction: sortie.Target, Support: sortie.Support, DoubleCross: sortie.DoubleCross,
+                Event: (EventSortieKind?)sortie.Event), Math.Min(sortie.Wingmen, seated));
         }
 
         return null;
@@ -524,7 +531,7 @@ public sealed class CareerDirector
     /// <summary>A contract and its wingmen as the plain values a launch spec carries, with no seats.</summary>
     public static CareerSortieSpec SortieOf(Contract contract, int wingmen) =>
         new((int)contract.Job, contract.Threat, contract.Seed, wingmen, Livery: Factions.Shipped.Of(contract.TargetFaction)?.Livery, Target: contract.TargetFaction,
-            Employer: contract.EmployerFaction, Support: contract.Support, DoubleCross: contract.DoubleCross);
+            Employer: contract.EmployerFaction, Support: contract.Support, DoubleCross: contract.DoubleCross, Event: (int?)contract.Event);
 
     /// <summary>A flight check's <paramref name="order"/> as the launch spec: its contract and wingmen,
     /// and a seat per ordered plane of <paramref name="career"/> with its damage, loads and pilot. After
@@ -554,6 +561,8 @@ public sealed class CareerDirector
             // The hidden count reads no weather, so no table is loaded here.
             Shown = career.Reveals(ContractModifiers.Roll(order.Contract, CareerWeather.None, career.Tunes).Hidden),
             Traitor = career.Turncoat(order),
+            // B16: a pilot duel's opponent and a mutiny's deserters, each in the gang plane it takes, at its wear.
+            Rebels = career.EventRebels.Select(r => SeatOf(career.Planes[r.Plane], r.Plane, null) with { Pilot = SortieOrder.PilotOf(r.Member, career.Tunes) }).ToList(),
         };
     }
 
@@ -702,6 +711,13 @@ public sealed class CareerDirector
             return null;
         }
 
+        // ponytail: a mutiny flies the deserters a plane was left for (B16); the flight check's seatless briefing counts the tunes' most.
+        if (mission.Event == EventSortieKind.Mutiny)
+        {
+            int rebels = spec.CareerSortie?.Rebels?.Count ?? 0;
+            mission = mission with { Enemies = mission.Enemies.Where(e => e.Rebel < rebels).ToList() };
+        }
+
         var modifiers = ContractModifiers.Roll(contract, CareerWeather.Load(), CareerTunes.Default);
         int shown = spec.CareerSortie?.Shown ?? 0;
         var sky = spec.CareerSortie;
@@ -714,6 +730,12 @@ public sealed class CareerDirector
             RevealedBonuses = modifiers.BonusesShown(shown).Count,
             AmbushRevealed = modifiers.AmbushShown(shown),
         };
+        if (contract.Event == EventSortieKind.CameraPlane)
+        {
+            mission = MissionGenerator.WithCameraPlane(mission);
+            Log.Info("core", $"career: the studio's camera plane flies with the gang");
+        }
+
         if (modifiers.DoubleCross)
         {
             mission = MissionGenerator.WithDoubleCross(mission, contract.EmployerFaction) with { DoubleCrossRevealed = modifiers.DoubleCrossShown(shown) };
@@ -1122,6 +1144,11 @@ public sealed class CareerDirector
             Post("RADIO: DOUBLE-CROSS EXPECTED");
         }
 
+        if (_third.Any(t => t.Flight.Camera))
+        {
+            Post("BONUS: KEEP THE STUDIO'S CAMERA PLANE FLYING");
+        }
+
         if (_rigs.Count > 0 && _rigs[0].Controller is { } captain)
         {
             WireCaptain(captain);
@@ -1301,6 +1328,14 @@ public sealed class CareerDirector
             // The wingmen finishing it while the captain waits on the relaunch is still a down.
             Finish(captainDown: _offer != null);
         }
+
+        // B16: a mutiny's deserters still flying at the escape time get away with their planes.
+        if (Ending == null && Mission.Event == EventSortieKind.Mutiny && _elapsed >= CareerTunes.Default.DeserterEscapeSeconds)
+        {
+            Log.Info("core", $"career: the deserters still flying get away after {_elapsed:0.0} s");
+            Post("THE DESERTERS GET AWAY");
+            Finish(captainDown: _offer != null);
+        }
     }
 
     // A route as the plain net a follower walks; its volumes stay the actor's own.
@@ -1470,6 +1505,12 @@ public sealed class CareerDirector
     // party its own. A third party joining later waits inert; one on the gang's team escorts the captain.
     private void SpawnEnemy(InstantActionDirector.ActorBuildInputs inputs, EnemyFlight flight, PaintScheme? livery)
     {
+        if (flight.Rebel >= 0)
+        {
+            SpawnRebel(inputs, flight);
+            return;
+        }
+
         var start = new SpawnPoint(flight.Position, flight.HeadingDeg);
         var centre = new Vector3(Mission.Centre.X, flight.Position.Y, Mission.Centre.Z);
         var pilot = AiPilot.HoldingCourse(flight.Position, centre);
@@ -1537,6 +1578,52 @@ public sealed class CareerDirector
         _enemies.Add((flight, ai));
     }
 
+    // B16: a gang plane flown against the gang, as a wingman is spawned but on the enemy team after the captain, guns only. Its
+    // down is no enemy down and leaves no salvage; the result names it among the rebels. A flight with no seat behind it stays home.
+    private void SpawnRebel(InstantActionDirector.ActorBuildInputs inputs, EnemyFlight flight)
+    {
+        if (flight.Rebel >= Rebels.Count)
+        {
+            Log.Warn("core", $"career: no gang seat flies rebel {flight.Rebel}, {Rebels.Count} named");
+            return;
+        }
+
+        var seat = Rebels[flight.Rebel];
+        var forward = new SpawnPoint(flight.Position, flight.HeadingDeg).Forward;
+        var pilot = AiPilot.HoldingCourse(flight.Position, new Vector3(Mission.Centre.X, flight.Position.Y, Mission.Centre.Z));
+        var paint = seat.ShippedSkins ? null : CustomPlaneBuild.PaintFor(seat.Build, CustomPlaneBuild.PatternName(seat.Build.PaintPattern));
+        AiSkillVector? skills = seat.Pilot is { } flier ? SkillsOf(flier, CareerTunes.Default) : null;
+        var ai = inputs.Spawn(new AiSpawn(StockAirframes.Node(seat.Build.Airframe), flight.Position, flight.Position + forward, pilot, paint,
+            InstantActionRuntime.EnemyTeam, ShippedSkins: seat.ShippedSkins, Fit: GunsOnlyFit(), AttackRating: 5,
+            Nitro: CustomPlaneBuild.HasNitrous(seat.Build), RosterSkills: skills, Build: seat.Build));
+        if (ai == null)
+        {
+            return;
+        }
+
+        InstantActionDirector.SeatWalk(ai);
+        if (pilot.Gunner != null)
+        {
+            pilot.Gunner.PrimaryTargetName = "player";
+        }
+
+        InstantActionRuntime.ApplyActorVolumes(pilot.Machine);
+        inputs.RegisterVoice(ai, null, skills?.Talker, skills?.Constitution);
+        ai.Downed += (_, _) =>
+        {
+            if (Ending != null)
+            {
+                return;
+            }
+
+            _down.Add(ai);
+            _teamDowns[flight.Team] = DownsOf(flight.Team) + 1;
+            Log.Info("core", $"career: rebel {seat.Build.Name} (crew {seat.Pilot?.Id}) down after {_elapsed:0.0} s, {(ai.BailedOut ? "bailed" : "no chute")}");
+        };
+        Log.Info("core", $"career: rebel crew {seat.Pilot?.Id} in the gang's {seat.Build.Name} on team {flight.Team}, guns only");
+        _enemies.Add((flight with { Airframe = seat.Build.Airframe }, ai));
+    }
+
     // The ace a flight carries: the contract's, or in a third party the rival's leading ace (B12).
     private RolledAce? AceOf(EnemyFlight flight) => !flight.Ace ? null : flight.Wave == EnemyWave.Third ? Mission.RivalAce : Mission.Ace;
 
@@ -1554,7 +1641,8 @@ public sealed class CareerDirector
 
         if (allied && _rigs.Count > 0 && _rigs[0].Controller is { } captain)
         {
-            pilot.Escort = new AiEscort { Leader = captain, FreeToEngage = true };
+            // B16: the studio's camera plane keeps formation to film, never breaking off to fight.
+            pilot.Escort = new AiEscort { Leader = captain, FreeToEngage = !flight.Camera };
         }
         else
         {
@@ -1573,7 +1661,12 @@ public sealed class CareerDirector
             _teamDowns[flight.Team] = DownsOf(flight.Team) + 1;
             if (allied)
             {
-                Log.Info("core", $"career: friendly {ai.Name} of {flight.Faction ?? "no faction"} down after {_elapsed:0.0} s");
+                Log.Info("core", $"career: friendly {ai.Name} of {flight.Faction ?? (flight.Camera ? "the studio" : "no faction")} down after {_elapsed:0.0} s");
+                if (flight.Camera)
+                {
+                    Post("THE STUDIO'S CAMERA PLANE IS DOWN");
+                }
+
                 return;
             }
 
@@ -1862,6 +1955,9 @@ public sealed class CareerDirector
             HullLost = hullLost,
             Prizes = _capture == null ? new() : new() { _capture },
             Turned = _turned ? _traitor!.Seat.Pilot?.Id : null,
+            Rebels = _enemies.Where(e => e.Flight.Rebel >= 0 && Rebels[e.Flight.Rebel].Pilot != null)
+                .Select(e => new RebelReport(Rebels[e.Flight.Rebel].Pilot!.Id, Rebels[e.Flight.Rebel].Plane, _down.Contains(e.Aircraft), e.Aircraft.BailedOut)).ToList(),
+            CameraFilmed = primary && _third.Any(t => t.Flight.Camera && !_down.Contains(t.Aircraft)),
             Crates = _capture == null ? new()
                 : CargoRaid ? Boarding.RaidCargo(Contract.Seed, Contract.Threat, CareerTunes.Default)
                 : Boarding.ZeppelinCargo(Contract.Seed, CareerTunes.Default),

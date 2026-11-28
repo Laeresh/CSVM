@@ -195,6 +195,9 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Takes the pending base defence as the active contract, as <see cref="CareerState.TakeDefence"/> rules.</summary>
     public bool TakeDefence() => Change(c => c.TakeDefence() != null);
 
+    /// <summary>Takes the pending event sortie as the active contract, as <see cref="CareerState.TakeEventSortie"/> rules (B16).</summary>
+    public bool TakeEventSortie() => Change(c => c.TakeEventSortie() != null);
+
     /// <summary>Repairs plane <paramref name="index"/> fully, as <see cref="CareerState.Repair"/> rules.</summary>
     public bool Repair(int index) => Change(c => HasPlane(c, index) && c.Repair(index));
 

@@ -224,6 +224,18 @@ public sealed class CareerStore
                 w.WriteString("eventSortie", sortie.ToString());
             }
 
+            // B16: optional, written only while a pending duel or mutiny names who flies against the gang.
+            if (state.EventSortieCrew.Count > 0)
+            {
+                w.WriteStartArray("eventSortieCrew");
+                foreach (int id in state.EventSortieCrew)
+                {
+                    w.WriteNumberValue(id);
+                }
+
+                w.WriteEndArray();
+            }
+
             w.WriteStartObject("ports");
             foreach (var port in state.Ports)
             {
@@ -477,6 +489,7 @@ public sealed class CareerStore
 
             state.LastEventDay = root.TryGetProperty("eventDay", out var eventDay) ? eventDay.GetInt32() : null;
             state.PendingEventSortie = root.TryGetProperty("eventSortie", out var sortie) ? Enum.Parse<EventSortieKind>(sortie.GetString() ?? string.Empty) : null;
+            state.EventSortieCrew = root.TryGetProperty("eventSortieCrew", out var rebels) ? rebels.EnumerateArray().Select(r => r.GetInt32()).ToArray() : Array.Empty<int>();
 
             // An unpicked salvage pool is optional: a file without one has none.
             if (root.TryGetProperty("salvage", out var salvage))
@@ -1222,6 +1235,11 @@ public sealed class CareerStore
             w.WriteBoolean("cross", true);
         }
 
+        if (c.Event is { } kind)
+        {
+            w.WriteString("event", kind.ToString());
+        }
+
         w.WriteEndObject();
     }
 
@@ -1233,9 +1251,16 @@ public sealed class CareerStore
         {
             Support = c.TryGetProperty("support", out var s) && s.GetBoolean(),
             DoubleCross = c.TryGetProperty("cross", out var x) && x.GetBoolean(),
+            Event = c.TryGetProperty("event", out var e) ? Enum.Parse<EventSortieKind>(e.GetString() ?? string.Empty) : null,
         };
-        return c.TryGetProperty("employerFaction", out var employer)
-            ? contract with { EmployerFaction = employer.GetString(), TargetFaction = c.TryGetProperty("targetFaction", out var target) ? target.GetString() : null }
+
+        // B16: an event sortie names its factions as it was rolled, none included.
+        return c.TryGetProperty("employerFaction", out var employer) || contract.Event != null
+            ? contract with
+            {
+                EmployerFaction = employer.ValueKind == JsonValueKind.String ? employer.GetString() : null,
+                TargetFaction = c.TryGetProperty("targetFaction", out var target) ? target.GetString() : null,
+            }
             : Factions.Shipped.Assign(contract, CareerTunes.Default);
     }
 
