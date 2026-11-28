@@ -5,54 +5,73 @@ using Xunit;
 
 namespace CSVM.Tests;
 
-/// <summary>Phase 4 B13's surrender and boarding rule. A prize strikes its colours on its engines or
-/// its escort. A level plane inside the cone under a surrendered hull boards it.</summary>
+/// <summary>Phase 4 B13's surrender and boarding rule. A prize strikes its colours on its engines, or on its
+/// escort once half its engines are dead (#433). A plane on C4's crane docking approach under a surrendered
+/// hull's dock, caught up from astern, boards it (#431).</summary>
 public class BoardingTests
 {
-    private static readonly CareerTunes Tunes = CareerTunes.Default;
-    private static readonly Vector3 Hull = new(1000f, 500f, -2000f);
+    // Inside the row's 50 to 220 mph band.
+    private const float Speed = 60f;
 
-    // Halfway down the cone's axis, a little off it.
-    private static Vector3 Inside => Hull + new Vector3(5f, -Tunes.BoardingConeLength / 2f, 5f);
+    private static readonly CareerTunes Tunes = CareerTunes.Default;
+
+    // A dock on a hull heading 30 degrees off -Z, its approach hung in its frame.
+    private static readonly Transform3D Dock = new(new Basis(Vector3.Up, Mathf.DegToRad(30f)), new Vector3(1000f, 500f, -2000f));
+
+    // 20 m astern of the dock and 8 m under it, at 60 m/s: inside the half cone and its band.
+    private static Vector3 Astern => Dock * new Vector3(0f, -8f, 20f);
 
     [Fact]
-    public void APrize_Surrenders_OnItsEngines_OrItsWholeEscortDown()
+    public void APrize_Surrenders_OnItsEngines_OrItsWholeEscortDown_WithHalfItsEngines()
     {
-        Assert.True(Boarding.Surrenders(enginesDead: true, escorts: 3, escortsDown: 0));
-        Assert.True(Boarding.Surrenders(enginesDead: false, escorts: 3, escortsDown: 3));
-        Assert.False(Boarding.Surrenders(enginesDead: false, escorts: 3, escortsDown: 2));
-        Assert.False(Boarding.Surrenders(enginesDead: false, escorts: 0, escortsDown: 0));
+        Assert.True(Boarding.Surrenders(enginesDead: true, enginesDown: 14, engines: 14, escorts: 3, escortsDown: 0, Tunes));
+        Assert.True(Boarding.Surrenders(enginesDead: false, enginesDown: 7, engines: 14, escorts: 3, escortsDown: 3, Tunes));
+        Assert.False(Boarding.Surrenders(enginesDead: false, enginesDown: 6, engines: 14, escorts: 3, escortsDown: 3, Tunes));
+        Assert.False(Boarding.Surrenders(enginesDead: false, enginesDown: 14, engines: 14, escorts: 3, escortsDown: 2, Tunes));
+        Assert.False(Boarding.Surrenders(enginesDead: false, enginesDown: 7, engines: 14, escorts: 0, escortsDown: 0, Tunes));
     }
 
     [Fact]
-    public void ALevelPlane_InsideTheCone_BoardsASurrenderedPrize()
+    public void APlane_CatchingTheHullUpFromAstern_BoardsASurrenderedPrize()
     {
-        Assert.True(Boarding.Boards(true, Hull, Inside, Basis.Identity, Tunes));
+        Assert.True(Boarding.Boards(true, Dock, Astern, Dock.Basis, Speed));
     }
 
     [Fact]
     public void APrize_ThatHasNotSurrendered_RefusesTheBoarding()
     {
-        Assert.False(Boarding.Boards(false, Hull, Inside, Basis.Identity, Tunes));
+        Assert.False(Boarding.Boards(false, Dock, Astern, Dock.Basis, Speed));
+    }
+
+    // #431: the original's angle[60] is the plane's whole attitude against the dock's, so a head-on pass never boards.
+    [Fact]
+    public void APlane_ComingHeadOn_OrBankedPastSixtyDegrees_RefusesTheBoarding()
+    {
+        var headOn = Dock.Basis * new Basis(Vector3.Up, Mathf.Pi);
+        Assert.False(Boarding.Boards(true, Dock, Astern, headOn, Speed));
+        Assert.True(Boarding.Boards(true, Dock, Astern, Dock.Basis * new Basis(Vector3.Back, Mathf.DegToRad(59f)), Speed));
+        Assert.False(Boarding.Boards(true, Dock, Astern, Dock.Basis * new Basis(Vector3.Back, Mathf.DegToRad(61f)), Speed));
     }
 
     [Fact]
-    public void ABankOverFortyFiveDegrees_RefusesTheBoarding()
+    public void TheApproach_KeepsTheRowsSpeedBand()
     {
-        Assert.True(Boarding.Boards(true, Hull, Inside, new Basis(Vector3.Back, Mathf.DegToRad(44f)), Tunes));
-        Assert.False(Boarding.Boards(true, Hull, Inside, new Basis(Vector3.Back, Mathf.DegToRad(46f)), Tunes));
+        Assert.False(Boarding.Boards(true, Dock, Astern, Dock.Basis, 20f));
+        Assert.True(Boarding.Boards(true, Dock, Astern, Dock.Basis, 98f));
+        Assert.False(Boarding.Boards(true, Dock, Astern, Dock.Basis, 99f));
     }
 
+    // The half cone: under the dock only, its mouth 64 m astern, closing to nothing 32 m ahead.
     [Fact]
-    public void TheCone_HangsUnderTheHull_AndWidensDownward()
+    public void TheApproach_IsTheLowerHalfOfACone_OpeningAstern()
     {
-        float length = Tunes.BoardingConeLength;
-        float radius = Tunes.BoardingConeRadius;
-        Assert.False(Boarding.InCone(Hull, Hull + new Vector3(0f, 10f, 0f), Tunes));
-        Assert.False(Boarding.InCone(Hull, Hull + new Vector3(0f, -length - 1f, 0f), Tunes));
-        Assert.True(Boarding.InCone(Hull, Hull + new Vector3(radius - 1f, -length, 0f), Tunes));
-        Assert.False(Boarding.InCone(Hull, Hull + new Vector3(radius / 2f + 1f, -length / 2f, 0f), Tunes));
-        Assert.True(Boarding.InCone(Hull, Hull + new Vector3(0f, 0f, radius / 2f - 1f) + new Vector3(0f, -length / 2f, 0f), Tunes));
+        bool In(float x, float y, float z) => Boarding.InApproach(Dock, Dock * new Vector3(x, y, z), Dock.Basis, Speed);
+        Assert.False(In(0f, 8f, 20f));
+        Assert.True(In(0f, -30f, 63f));
+        Assert.False(In(0f, -8f, 66f));
+        Assert.True(In(0f, -1f, -28f));
+        Assert.False(In(0f, -1f, -33f));
+        Assert.False(In(25f, -8f, 0f));
     }
 
     [Fact]

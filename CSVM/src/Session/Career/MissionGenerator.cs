@@ -26,6 +26,10 @@ public static class MissionGenerator
     /// <c>"mission"</c>: a draw there moves every later one.</summary>
     public const string ThirdStream = "third";
 
+    /// <summary>The dice stream an assault's or a raid's escort floor is bought on
+    /// (<see cref="CareerTunes.MinHullEscortOverThreat"/>). ⚠ Never <c>"mission"</c>: a draw there moves every later one.</summary>
+    public const string HullEscortStream = "hull-escort";
+
     /// <summary>The engine team a rival with a grudge flies on, hostile to the gang and the enemy alike.</summary>
     public const int ThirdTeam = InstantActionRuntime.EnemyTeam + 1;
 
@@ -237,6 +241,16 @@ public static class MissionGenerator
         int budget = contract.Threat * tunes.BudgetPerSkull;
         var bought = BuyAir(Math.Max(0, budget - tunes.ZeppelinHullValue), contract, tunes, draw);
         int escorts = bought.Count(b => b.Wave == EnemyWave.Initial);
+
+        // #433: the hull's cost leaves a low threat's escort a single plane. The floor tops the escort up past the
+        // budget, after the bought ones, on a stream of its own.
+        var floor = new Draws(CareerDice.For(contract.Seed, HullEscortStream));
+        var airframes = EnemyAirframes(contract.TargetFaction, contract.Threat, tunes);
+        for (; escorts < contract.Threat + tunes.MinHullEscortOverThreat; escorts++)
+        {
+            bought.Insert(escorts, BuyOne(contract.Threat, airframes, EnemyWave.Initial, tunes, floor));
+        }
+
         var placed = new List<EnemyFlight>();
         foreach (var (airframe, skill, value, wave) in bought)
         {
@@ -535,19 +549,25 @@ public static class MissionGenerator
     {
         while (true)
         {
-            // One draw, on the index the availability-weighted draw took, so every later draw keeps its value.
-            int airframe = airframes[draw.Range(0, airframes.Count - 1)];
-            var skill = (SkillTier)Math.Clamp(((threat - 1) * 3 / 4) + draw.Range(-1, 1), 0, 3);
-            int value = (int)Math.Round(PlaneValue(airframe) * tunes.SkillFactors[(int)skill]);
+            var plane = BuyOne(threat, airframes, wave, tunes, draw);
             bool first = alwaysOne && bought.Count(b => b.Wave == wave) == 0;
-            if (value > money && !first)
+            if (plane.Value > money && !first)
             {
                 return;
             }
 
-            bought.Add((airframe, skill, value, wave));
-            money -= value;
+            bought.Add(plane);
+            money -= plane.Value;
         }
+    }
+
+    // One plane: its airframe, then its skill, two draws.
+    private static (int Airframe, SkillTier Skill, int Value, EnemyWave Wave) BuyOne(int threat, IReadOnlyList<int> airframes, EnemyWave wave, CareerTunes tunes, Draws draw)
+    {
+        // One draw, on the index the availability-weighted draw took, so every later draw keeps its value.
+        int airframe = airframes[draw.Range(0, airframes.Count - 1)];
+        var skill = (SkillTier)Math.Clamp(((threat - 1) * 3 / 4) + draw.Range(-1, 1), 0, 3);
+        return (airframe, skill, (int)Math.Round(PlaneValue(airframe) * tunes.SkillFactors[(int)skill]), wave);
     }
 
     // A drawn anchor and its nearest land candidates within radius, MinStrikeTargets to MaxStrikeTargets of them.

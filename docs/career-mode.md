@@ -510,8 +510,8 @@ offer expires.
 
 | Job | Sortie | Built on |
 |---|---|---|
-| **Cargo raid** | Raid a cargo zeppelin flying its record's route on the enemy team, with an escort on a ring about its start: C2's `cargozep2`, C3's `cargozep1`, C5's `cargozep1`, and `multiplayer1zep` on the other worlds (C4's cargo hulls are friendly). Kill its engines or its escort until it strikes its colours, then board it from the cone under it (see [Salvage and prizes](#salvage-and-prizes)): the boarding is the one primary and takes its crates (two plus one per contract skull, each of a goods kind drawn alone) and its crew as captives, never the hull. Bringing it down takes nothing and fails the raid. Pays the fee band; the hull costs 10,000 of the opposition budget | the zeppelin assault's template and B13's boarding |
-| **Zeppelin assault** | Bring down Instant Action's `multiplayer1zep`, which every world's `IA1` authors with three cannons a side, flying its record's route on the enemy team with an escort on a ring about its start; the reserve stands in for its hangar's launches. Its broadside, re-aimed at the player, opens once a gang plane is within its `cannon_fire_range` (3,000 m), and its guns wake with it. Every cannon down is a secondary; the hull down on its gas bags (torpedoes only) or the hull boarded once it strikes its colours (every engine dead, any gun, or its escort down; see [Salvage and prizes](#salvage-and-prizes)) is the primary and wins it. Pays the fee band times 1.4; the hull costs 10,000 of the opposition budget | `zeppelin_run`'s target, the decoded zeppelin systems |
+| **Cargo raid** | Raid a cargo zeppelin flying its record's route on the enemy team, with an escort on a ring about its start: C2's `cargozep2`, C3's `cargozep1`, C5's `cargozep1`, and `multiplayer1zep` on the other worlds (C4's cargo hulls are friendly). Kill its engines, or its escort and half its engines, until it strikes its colours, then board it from astern under its crane hook (see [Salvage and prizes](#salvage-and-prizes)): the boarding is the one primary and takes its crates (two plus one per contract skull, each of a goods kind drawn alone) and its crew as captives, never the hull. Bringing it down takes nothing and fails the raid. Pays the fee band; the hull costs 10,000 of the opposition budget, and its escort is never fewer than the contract's skulls plus one | the zeppelin assault's template and B13's boarding |
+| **Zeppelin assault** | Bring down Instant Action's `multiplayer1zep`, which every world's `IA1` authors with three cannons a side, flying its record's route on the enemy team with an escort on a ring about its start; the reserve stands in for its hangar's launches. Its broadside, re-aimed at the player, opens once a gang plane is within its `cannon_fire_range` (3,000 m), and its guns wake with it. The hull is marked as Instant Action labels it ("Enemy Zeppelin", "Disable Engines"). Every cannon down is a secondary; the hull down on its gas bags (torpedoes only) or the hull boarded at its cargo bay once it strikes its colours (every engine dead, any gun, or its escort down with half its engines; see [Salvage and prizes](#salvage-and-prizes)) is the primary and wins it. Pays the fee band times 1.4; the hull costs 10,000 of the opposition budget, and its escort is never fewer than the contract's skulls plus one | `zeppelin_run`'s target, the decoded zeppelin systems |
 | **Prize capture** | Cripple a target zeppelin or transport and board it by ladder; the prize is towed home and sold or kept | the ladder switch |
 | **Escort** | Keep a client's zeppelin alive as it flies its record's route on the player's team, against the client defence's two raider waves on torpedoes. The hull is the client defence's (C3 `cargozep1`, C4 `cargozep2`, C5 `workersvoyagezep`, else `multiplayer1zep`, whose own broadside fires on the raiders). Won when the hull is still flying 4 minutes in, or once every raider of both waves is down; lost unpaid when it falls at half its gas bags down, rounded up, or the captain is down with no relaunch. Pays the fee band times 1.3. No train: C1's and C4's trains run on an authored track animation the career does not drive | the client defence's raid and hull rule, the hull flying its own net |
 | **Strike** | Destroy listed ground targets: depots, flak, bridges, a rail yard | mission targets and destructibles |
@@ -661,21 +661,31 @@ brig's level's cap; the rest are released at the debrief. Any port pays a captiv
 per contract skull for crew and $2,000 for a pilot, and a full brig never blocks a contract.
 
 Boarding needs no ladder: the original's ladder switch only lifts a passenger aboard the player's
-own plane. A prize whose engines are all dead, or whose escort is all shot down, strikes its
-colours: it stops on its route, its broadside and guns fall silent, the HUD says so, and the gang's
-rounds no longer hurt it. Flying level (banked or pitched under 45 degrees) through a cone that
-hangs under the hull, 120 m deep with a 60 m radius at its base, boards it. A boarded zeppelin yields
+own plane. Until it strikes, the prize is marked for the captain as the campaign labels it ("Enemy
+Zeppelin" or "Cargo Zeppelin", "Disable Engines"). A prize whose engines are all dead, or whose
+escort is all shot down and half of whose engines are dead, strikes its colours: it stops on its
+route, its broadside and guns fall silent, the HUD says so, and the gang's rounds no longer hurt it.
+An engine the hull's record gives no damage pool (every one of C2's `cargozep2`) cannot die and is
+not counted, so that transport strikes on its escort alone.
+
+The prize is boarded on the original's own docking approach, C4's `landings.zrd` row that starts
+C4/M03's crane docking (`cg_initiate_hookup` on `cg_manual_hook`). It is the lower half of a cone
+along the hull's axis, hung under the dock: its apex 32 m ahead of the dock, its mouth 64 m astern
+with a 32 m radius. The plane must fly within 60 degrees of the hull's own attitude, roll included,
+at 50 to 220 mph. It boards by catching the hull up from behind; a head-on pass never boards. The
+dock is a cargo hull's side crane hook, else, on a hull with no crane such as `multiplayer1zep`, its
+cargo bay, marked "Zeppelin Hangar", "Dock" once the hull strikes. A boarded zeppelin yields
 its captain and two crew as captives and two crates of one goods kind. On a zeppelin assault the
 boarding wins the sortie; bringing the hull down still wins it but takes no prize, and a hull that
 struck but was never boarded by the sortie's end is paid as a kill with no prize. On a cargo raid
 the boarding is the only win: it takes the transport's crates and crew and rolls the fitted-plane
 find, but the hull is left behind; a transport brought down, or struck and never boarded, fails it.
 
-A cargo transport is boarded on its side crane instead, as the gang docks on a cargo zeppelin in
-C4/M03: the cone hangs under the crane's hook, about 85 m out from the hull, and a struck transport
+A cargo transport is boarded on its side crane, as the gang docks on a cargo zeppelin in
+C4/M03: the approach hangs under the crane's hook, about 85 m out from the hull, and a struck transport
 shows that hook as an objective marker, selected for the captain and labelled as C4/M03 labels its
 crane ("Cargo Crane", "Dock"); the way home's marker on the Pandora reads the campaign's "Pandora
-Docking Hook", "Dock". Flying level through it hooks the plane on: C4/M03's docking film plays on
+Docking Hook", "Dock". Flying the approach hooks the plane on: C4/M03's docking film plays on
 that world's crane as a letterboxed cutscene with no skip, on the film's own camera under the hull,
 the plane's hook out (the plane hauled in on the hook, then let go along its nose with the hook
 retracted), and the boarding counts once the crane lets go. A sortie that ends during the

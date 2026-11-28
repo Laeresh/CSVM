@@ -23,7 +23,7 @@ namespace CSVM.Session.Career;
 /// </summary>
 internal sealed class Site
 {
-    /// <summary>The objective site a cargo raid marks on its surrendered transport's boarding point.</summary>
+    /// <summary>The objective site an assault or a cargo raid marks on its surrendered prize's dock.</summary>
     internal const string BoardingSite = "career_boarding";
 
     /// <summary>The docking film's episode on the session's cutscene host (<see cref="BeginDockingFilm"/>).</summary>
@@ -58,6 +58,12 @@ internal sealed class Site
     private const string DockingBars = "letterbox";
     private const string DockLabel = "MSG_OBJ_DOCK";
 
+    // #433: the campaign's labels for a cargo bay docked in and for the prize before it strikes, IA1's own on its zeppelin.
+    private const string BayLabel = "MSG_OBJ_ZEPHANGER";
+    private const string PrizeLabel = "MSG_TRGT_ZEP_ENEMY";
+    private const string TransportLabel = "MSG_TRGT_CARGO_ZEP";
+    private const string DisableLabel = "MSG_OBJ_DISABLEENG";
+
     private readonly CareerDirector _director;
     private readonly SessionSpec _session;
     private readonly IReadOnlySet<FlightController> _down;
@@ -76,7 +82,12 @@ internal sealed class Site
 
     // B11: the transport's crane hook a raid boards on, null where the hull has none, and the docking
     // film the boarding plays, null outside it. The capture counts only once the film lets the plane go.
+    // #433: a hull without the crane is boarded at its cargo bay.
     private Node3D? _hookpoint;
+    private Node3D? _bay;
+
+    // #433: the prize's engines that can die. A record engine with no pool (C2's cargozep2) cannot.
+    private int _engines;
     private DockingRun? _docking;
     private bool _boardingMarked;
 
@@ -113,6 +124,14 @@ internal sealed class Site
     /// <summary>The transport's crane hook a cargo raid boards on, null where it has none. Read by the suites.</summary>
     internal Node3D? HookPointNode => _hookpoint;
 
+    /// <summary>Where the prize docks and its frame <see cref="Boarding.Approach"/> hangs in, null with no prize. Read by the suites.</summary>
+    internal Node3D? DockNode => Dock;
+
+    /// <summary>The frame <see cref="Boarding.Approach"/> hangs in: <c>cg_manual_hook</c>'s place on the crane, else the dock's own.</summary>
+    internal Transform3D? ApproachFrame => _hookpoint != null
+        ? _hookpoint.GlobalTransform * new Transform3D(Basis.Identity, Boarding.HookToApproach)
+        : Dock?.GlobalTransform;
+
     /// <summary>Opens the docking film's episode on the session's cutscene host, true when it did. It takes the
     /// view and the plane out of flight with no skip, since cg_hookup_player raises no code 20. Unset, the docking plays unfilmed.</summary>
     internal Func<bool>? BeginDockingFilm { get; set; }
@@ -122,6 +141,12 @@ internal sealed class Site
 
     // The team the placed targets stand on: a ground defence's site is the client's, a strike's the enemy's.
     private int SiteTeam => _director.GroundDefence ? AimAssist.PlayerTeam : InstantActionRuntime.EnemyTeam;
+
+    // Whether the sortie's prize strikes and is boarded: an assault's target or a raid's transport.
+    private bool Boardable => _director.Assault || _director.CargoRaid;
+
+    // Where a surrendered prize docks: its crane hook, else its cargo bay, else the hull; null with no target.
+    private Node3D? Dock => _hookpoint ?? _bay ?? _target;
 
     /// <summary>Stands the spec's targets in the built world as copies of world models, placed over
     /// the world's ground. The flak on them is adopted and woken. Called once the world emplacements
@@ -172,8 +197,9 @@ internal sealed class Site
 
     /// <summary>The strike's supply dumps as objective sites on every pane's Enemy cycle, marked as
     /// the enemy's and dropped from the cycle once destroyed. A near sortie adds the hookup cone's
-    /// wide end (<see cref="Mooring.DockSite"/>), the gang's, shown while the way home is open. Null on a
-    /// sortie with neither.</summary>
+    /// wide end (<see cref="Mooring.DockSite"/>), the gang's, shown while the way home is open. An
+    /// assault or a raid marks its prize until it strikes, then its dock (<see cref="BoardingSite"/>).
+    /// Null on a sortie with none.</summary>
     internal ObjectiveSites? Sites(Messages messages)
     {
         var dumps = _targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab)
@@ -184,8 +210,11 @@ internal sealed class Site
             keys.Add(Mooring.DockSite);
         }
 
-        if (_director.CargoRaid)
+        // #433: the prize is marked until it strikes, then its dock.
+        string? prize = Boardable ? _director.EnemyHull?.Node : null;
+        if (prize != null)
         {
+            keys.Add(prize);
             keys.Add(BoardingSite);
         }
 
@@ -196,15 +225,18 @@ internal sealed class Site
 
         // The campaign's own labels for both hooks (targets.zrd): C3/M01's pzhookpoint and C4/M03's cargo crane read "Dock".
         string dock = messages.Get(DockLabel);
-        return new ObjectiveSites(messages, MissionTargets.Objectives(keys), key => dumps.TryGetValue(key, out var t) ? t.Copy : null)
+        return new ObjectiveSites(messages, MissionTargets.Objectives(keys), key => dumps.TryGetValue(key, out var t) ? t.Copy : key == prize ? _target : null)
         {
             Sides = key => dumps.TryGetValue(key, out var t)
                 ? new SiteSide(SiteTeam, "Supply Dump", "Defend", "Destroy", CategoryId.Other, CategoryId.Destroy, Shown: !t.Destroyed)
                 : key == Mooring.DockSite && _director.Mooring.DockEntry?.Invoke() is { } entry
                     ? new SiteSide(AimAssist.PlayerTeam, messages.Get("MSG_OBJ_KLONDIKEHOOK"), dock, "", TargetRef.CategoryOf(DockLabel), CategoryId.None, Shown: _director.HookOpen, At: entry)
-                    : key == BoardingSite && BoardingPoint() is { } point
-                        ? new SiteSide(AimAssist.PlayerTeam, messages.Get("MSG_TRGT_CARGO_CRANE"), dock, "", TargetRef.CategoryOf(DockLabel), CategoryId.None, Shown: _surrendered && _capture == null, At: point)
-                        : null,
+                    : key == BoardingSite && Dock is { } point
+                        ? new SiteSide(AimAssist.PlayerTeam, messages.Get(_hookpoint != null ? "MSG_TRGT_CARGO_CRANE" : BayLabel), dock, "", TargetRef.CategoryOf(DockLabel), CategoryId.None, Shown: _surrendered && _capture == null, At: point.GlobalPosition)
+                        : key == prize && _target != null
+                            ? new SiteSide(InstantActionRuntime.EnemyTeam, messages.Get(_director.CargoRaid ? TransportLabel : PrizeLabel), "", messages.Get(DisableLabel), CategoryId.None, TargetRef.CategoryOf(DisableLabel),
+                                Shown: !_surrendered && Zeppelins?.IsDead(prize) != true)
+                            : null,
         };
     }
 
@@ -285,6 +317,9 @@ internal sealed class Site
         }
 
         _target = hull;
+        var parts = new List<HullPart>();
+        Zeppelins.CollectHullParts(Enumerable.Range(0, Zeppelins.LiveCount).FirstOrDefault(i => Zeppelins.NodeAt(i) == _director.EnemyHull.Node), parts);
+        _engines = parts.Count(p => p.Kind == HullPartKind.Engine);
         string job = CareerBriefing.Title(_director.Contract.Job).ToLowerInvariant();
 
         // A hull from another mission is posed by that mission's resets, as the gang's is stowed. The host
@@ -295,7 +330,8 @@ internal sealed class Site
             Log.Info("core", $"career: the {job}'s {_director.EnemyHull.Node} posed by {site.Mission}'s resets ({_world.ApplyResetsWithin(hull, own.Defs)} definition(s))");
         }
 
-        _hookpoint = _director.CargoRaid ? _world?.FindNodes(HookPoint, hull).FirstOrDefault() : null;
+        _hookpoint = _world?.FindNodes(HookPoint, hull).FirstOrDefault();
+        _bay = _hookpoint == null ? _world?.FindNodes(SiteCatalogue.CargoBayNode, hull).FirstOrDefault() : null;
 
         // ponytail: C2/M05 hangs its story's pods (a fighter among them) under cargozep2's brokenzep cranes.
         // A raid flies the plain hull, the pods hidden; a provisional call the user may reverse.
@@ -310,11 +346,11 @@ internal sealed class Site
         // B11: C3's cargozep1 record is deactivated, out of the world until a mission script wakes it.
         bool woken = Zeppelins.Wake(_director.EnemyHull.Node);
         int guns = Zeppelins.WakeTurrets(_director.EnemyHull.Node, "the " + job);
-        Log.Info("core", $"career: {job} on {_director.EnemyHull.Node}{(woken ? " (woken)" : "")}, {guns} gun(s) woken, its broadside waits for the flight within {_director.EnemyHull.CannonFireRange ?? 0f:0} m, won when its hull falls (survivors below {_director.EnemyHull.NumHealthyRequired} of {_director.EnemyHull.Healthy.Count} gas bags) or when boarded, struck on its {_director.EnemyHull.Engines.Count} engines dead or its escort down");
+        Log.Info("core", $"career: {job} on {_director.EnemyHull.Node}{(woken ? " (woken)" : "")}, {guns} gun(s) woken, its broadside waits for the flight within {_director.EnemyHull.CannonFireRange ?? 0f:0} m, won when its hull falls (survivors below {_director.EnemyHull.NumHealthyRequired} of {_director.EnemyHull.Healthy.Count} gas bags) or when boarded, struck on its {_director.EnemyHull.Engines.Count} engines dead or its escort down with {Math.Ceiling(_engines * CareerTunes.Default.SurrenderEngineShare)} of its {_engines} pooled engines");
     }
 
-    // B13, decision 10: the prize strikes its colours on its engines or its escort (Boarding). A human
-    // flying level through the cone under it then boards it. Keyed on the hull, not the job; a hunt's navy hull (B15)
+    // B13, decision 10: the prize strikes its colours on its engines or its escort (Boarding). A human on
+    // the crane docking's approach under its dock then boards it. Keyed on the hull, not the job; a hunt's navy hull (B15)
     // never strikes, provisional.
     internal void StepPrize(IReadOnlyList<PlayerRig> rigs)
     {
@@ -328,12 +364,16 @@ internal sealed class Site
         {
             int down = _director.Opposition.Enemies.Count(e => _down.Contains(e.Aircraft));
             bool engines = Zeppelins.EnginesDead(prize.Node);
-            if (Boarding.Surrenders(engines, _director.Opposition.Enemies.Count, down))
+            // An engine with no pool never dies, so it counts neither dead nor among those the share asks for.
+            var motion = Zeppelins.MotionFor(prize.Node);
+            int dead = (motion?.TotalEngines ?? 0) - (motion?.AliveEngines ?? 0);
+            int total = _engines;
+            if (Boarding.Surrenders(engines, dead, total, _director.Opposition.Enemies.Count, down, tunes))
             {
                 _surrendered = Zeppelins.Surrender(prize.Node);
-                _post(_hookpoint != null ? "THE ZEPPELIN STRIKES ITS COLOURS: FLY LEVEL UNDER ITS CRANE HOOK TO BOARD"
-                    : "THE ZEPPELIN STRIKES ITS COLOURS: FLY LEVEL UNDER IT TO BOARD");
-                Log.Info("core", $"career: the prize {prize.Node} strikes its colours after {_elapsed():0.0} s ({(engines ? "its engines dead" : $"its escort of {_director.Opposition.Enemies.Count} down")}), boarded level within {tunes.BoardingConeRadius:0} m of {tunes.BoardingConeLength:0} m under {(_hookpoint != null ? "its crane hook" : "it")}");
+                string dock = _hookpoint != null ? "ITS CRANE HOOK" : _bay != null ? "ITS CARGO BAY" : "IT";
+                _post($"THE ZEPPELIN STRIKES ITS COLOURS: BOARD UNDER {dock} FROM ASTERN, BELOW 220 MPH");
+                Log.Info("core", $"career: the prize {prize.Node} strikes its colours after {_elapsed():0.0} s ({(engines ? "its engines dead" : $"its escort of {_director.Opposition.Enemies.Count} down and {dead} of {total} engines")}), boarded from astern under {dock.ToLowerInvariant()} on {Boarding.Approach.Anim}'s approach");
             }
 
             return;
@@ -348,7 +388,7 @@ internal sealed class Site
         foreach (var rig in rigs)
         {
             if (rig.Controller is { InPlay: true } plane
-                && Boarding.Boards(_surrendered, BoardingPoint()!.Value, plane.WorldPosition, plane.GlobalTransform.Basis, tunes))
+                && Boarding.Boards(_surrendered, ApproachFrame!.Value, plane.WorldPosition, plane.Attitude, plane.WorldVelocity.Length()))
             {
                 // B11: a raid keeps the cargo, not the hull; a transport rolls A4's fitted-plane find instead.
                 _capture = new CapturedPrize(_director.CargoRaid ? PrizeKind.Transport : PrizeKind.Zeppelin, prize.Node, tunes.PrizeZeppelinCaptives);
@@ -460,9 +500,6 @@ internal sealed class Site
         Log.Info("core", $"career: {placed.Prefab} as a copy of '{modelName}' at ({placed.Position.X:0},{placed.Position.Y:0},{placed.Position.Z:0}) yaw {placed.YawDeg:0}, {pool?.MaxHealth ?? 0f:0} HP{armed}");
         return new CareerTarget(placed.Prefab, copy, pool, adopted);
     }
-
-    // Where a surrendered prize is boarded: its crane hook, else the hull's origin; null with no target.
-    private Vector3? BoardingPoint() => (_hookpoint ?? _target)?.GlobalPosition;
 
     // Whether the pool stands in one of the placed targets' copies.
     private bool OnSite(DestructibleRegistry.Instance inst) =>

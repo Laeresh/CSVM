@@ -36,7 +36,7 @@ public static class CareerBriefing
                 JobType.Duel => Inv($"Duel, threat {spec.Threat} of 5: one plane each, guns only."),
                 JobType.ClientDefence => Inv($"Client defence, threat {spec.Threat} of 5: raiders are closing in on the client's {spec.Client?.Node ?? "zeppelin"}. Lose it and the fee is lost."),
                 JobType.ZeppelinAssault => Inv($"Zeppelin assault, threat {spec.Threat} of 5: bring down the {spec.EnemyZeppelin?.Node ?? "zeppelin"}. Only torpedoes reach its gas bags; its engines take any gun."),
-                JobType.CargoRaid => Inv($"Cargo raid, threat {spec.Threat} of 5: the {spec.EnemyZeppelin?.Node ?? "zeppelin"} carries cargo. Kill its engines or its escort until it strikes, then board it. Bring it down and the cargo is lost."),
+                JobType.CargoRaid => Inv($"Cargo raid, threat {spec.Threat} of 5: the {spec.EnemyZeppelin?.Node ?? "zeppelin"} carries cargo. Kill its engines, or its escort and half its engines, until it strikes, then board it from astern. Bring it down and the cargo is lost."),
                 JobType.Escort => Inv($"Escort, threat {spec.Threat} of 5: raiders are after the client's {spec.Client?.Node ?? "zeppelin"} on its route. Lose it and the fee is lost."),
                 JobType.GroundDefence => Inv($"Ground defence, threat {spec.Threat} of 5: raiders are coming for the client's site. Lose more than half its buildings and the fee is lost."),
                 _ => Inv($"{spec.Job} contract, threat {spec.Threat} of 5."),

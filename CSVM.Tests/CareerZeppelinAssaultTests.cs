@@ -84,11 +84,12 @@ public class CareerZeppelinAssaultTests
     }
 
     [Fact]
-    public void AThreatOneAssault_StillFliesOneEscort_TheHullTakingTheBudget()
+    public void AThreatOneAssault_FliesTheEscortFloor_PastTheBudgetTheHullLeft()
     {
         var spec = MissionGenerator.Generate(Contract(1, 5), Catalogue(Site(SiteCatalogue.ClientFallbackNode, "IA1")), 1)!;
 
-        Assert.Single(spec.Enemies, e => e.Wave == EnemyWave.Initial);
+        // #433: the hull's cost leaves one plane's budget; the floor escorts it with one more than its one skull.
+        Assert.Equal(1 + Tunes.MinHullEscortOverThreat, spec.Enemies.Count(e => e.Wave == EnemyWave.Initial));
         Assert.Equal(Tunes.ZeppelinHullValue + spec.Enemies.Sum(e => e.Value), spec.Spent);
     }
 

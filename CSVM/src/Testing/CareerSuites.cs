@@ -405,12 +405,14 @@ internal static class CareerSuites
         "a --career-seed= zeppelin assault on C3 (B12, seed 32, near the mooring): IA1's multiplayer1zep is shown and flies its IAZep "
         + "route on the enemy team, every damage pool live and every gun woken on that team, beside the gang's Pandora on the player's "
         + "team; the captain's rounds pass on the target and stay refused on the Pandora; its broadside, re-aimed at player, engages "
-        + "once a gang plane is within its cannon_fire_range. Every cannon down meets the secondary and the sortie flies on; every "
+        + "once a gang plane is within its cannon_fire_range. The hull is marked for the captain as IA1 labels it (#433). Every cannon "
+        + "down meets the secondary and the sortie flies on; its whole escort down holds its colours while its engines run (#433); every "
         + "engine dead then strikes its colours (B13): the hull holds on its route, its broadside disengaged and its guns off, every "
-        + "round of the captain's refused on its pools, and its gas bags killed past the gate do not burst it. The captain flown level "
-        + "through the cone under it boards it, which meets the primary and wins the assault with the zeppelin, its crates and its "
-        + "prisoners on the result, and the career's debrief pays the fee and holds the prize, the crates and the captain in the brig. "
-        + "The target is photographed for the user")]
+        + "round of the captain's refused on its pools, and its gas bags killed past the gate do not burst it. Having no crane, it docks "
+        + "at its cargo bay, marked in the hull's place (#433); a head-on pass under the bay boards nothing, and the captain caught up "
+        + "from astern on C4's crane approach (#431) boards it, which meets the primary and wins the assault with the zeppelin, its "
+        + "crates and its prisoners on the result, and the career's debrief pays the fee and holds the prize, the crates and the captain "
+        + "in the brig. The target is photographed for the user")]
     internal static void CareerZeppelinAssault(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
@@ -419,19 +421,23 @@ internal static class CareerSuites
 
     [Suite("career-cargo-raid",
         "a --career-seed= cargo raid on C3 (B11, seed 47): M01's cargozep1, deactivated in its record, is woken, shown and flies its "
-        + "M1CargoAlt route on the enemy team, every damage pool live on that team, its escort in a ring about it on the enemy team; "
-        + "its engines dead strike its colours (B13) and its side crane's hook, marked for the captain, is the boarding point: level under "
-        + "the hull's centre boards nothing, level under the hook hooks the captain on for C4/M03's docking film, and the crane letting it go "
+        + "M1CargoAlt route on the enemy team, every damage pool live on that team, its escort in a ring about it on the enemy team, "
+        + "the transport marked for the captain as 'Cargo Zeppelin' (#433); its engines dead strike its colours (B13) and its side "
+        + "crane's hook, marked for the captain, is the boarding point. The approach is C4's own cg_initiate_hookup row on "
+        + "cg_manual_hook (#431), read from C4's landings.zrd and gamez: under the hull's centre and head-on under the hook board "
+        + "nothing, caught up from astern under the hook hooks the captain on for C4/M03's docking film, and the crane letting it go "
         + "meets the one primary with a transport prize, the raid's crates and its crew on the result, and the career's debrief stows the "
         + "crates and jails the crew and keeps no zeppelin. A second flight brings the transport down on its gas bags, which ends "
         + "the raid with the primary unmet and nothing taken. A third flies C2's raid: M05's cargozep2 stands posed by M05's resets "
-        + "with no burnt or broken part shown and M05's hanging pods hidden, its escort down strikes it and the captain boards on its crane through the same film. "
+        + "with no burnt or broken part shown and M05's hanging pods hidden, its escort down strikes it (none of its engines carries a "
+        + "pool, so the engine share #433 asks for is none) and the captain boards on its crane through the same film. "
         + "Both transports are photographed for the user. Every docking (#431) is C4/M03's film, letterboxed with no skip and "
         + "camera1 on its own script under the transport, the captain's hook out on the crane and retracted after, and the marker "
         + "reads the campaign's own 'Cargo Crane' / 'Dock' (#432). C3's raid launches from the gang's zeppelin and C2's flies far from it")]
     internal static void CareerCargoRaid(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        ApproachIsC4s(ctx);
         FlySortie(ctx, RaidSeed, RaidTheTransport);
         FlySortie(ctx, RaidSeed, DestroyTheTransport);
         ctx.RequireData(ctx.ChapterGamez(RaidWorld), $"{RaidWorld}'s world");
@@ -3216,6 +3222,7 @@ internal static class CareerSuites
         StepLive(session);
         ctx.Check(broadside.CannonsEngaged, $"{plane.Name} within {range * 0.5f:0} m engages the broadside on [{string.Join(",", def.Targets)}]");
         PhotographTarget(ctx, session, host, plane);
+        PrizeMarked(ctx, captain, def.Node, host, "MSG_TRGT_ZEP_ENEMY");
 
         foreach (var cannon in parts.Where(p => p.Kind == HullPartKind.Cannon).Select(p => p.Source).OfType<DestructibleRegistry.Instance>())
         {
@@ -3230,6 +3237,22 @@ internal static class CareerSuites
         StepLive(session);
         ctx.Check(hulls.CannonsDown(def.Node) && career.Ending == null,
             $"every cannon down meets the secondary and the sortie flies on (cannons down {hulls.CannonsDown(def.Node)}, {career.Ending})");
+
+        // #433: its whole escort down does not strike it while its engines run.
+        var downed = new HashSet<FlightController>();
+        for (int i = 0; i < 60 && downed.Count < career.Opposition.Enemies.Count; i++)
+        {
+            foreach (var escort in career.Opposition.Enemies.Select(e => e.Aircraft).Where(a => a.InPlay && !a.Inert && downed.Add(a)).ToList())
+            {
+                escort.DebugForceCrash(captain.PlayerIndex);
+            }
+
+            StepLive(session);
+        }
+
+        FlyLive(session, 0.5f);
+        ctx.Check(downed.Count == career.Opposition.Enemies.Count && !hulls.IsSurrendered(def.Node) && career.Ending == null,
+            $"its escort of {downed.Count} of {career.Opposition.Enemies.Count} down holds its colours with its engines running (struck {hulls.IsSurrendered(def.Node)}, {career.Ending})");
         foreach (var engine in parts.Where(p => p.Kind == HullPartKind.Engine).Select(p => p.Source).OfType<DestructibleRegistry.Instance>())
         {
             world.DamageAt(engine.Anchor, engine.MaxHealth * 10f, captain.PlayerIndex);
@@ -3258,30 +3281,42 @@ internal static class CareerSuites
         ctx.Check(!hulls.IsDead(def.Node) && career.Ending == null, $"a kill forced on its gas bags past the gate does not burst the held hull ({hulls.SurvivorsOf(def.Node)} survivors)");
 
         var tunes = CareerTunes.Default;
+        // #433: multiplayer1zep has no crane, so it docks at its cargo bay, marked for the captain once it strikes.
+        var bay = career.Site.DockNode;
+        var feed = new List<AimCandidate>();
+        captain.Targeting.Objectives?.Invoke(feed);
+        ctx.Check(bay != null && bay.Name == SiteCatalogue.CargoBayNode && career.Site.HookPointNode == null
+                && feed.Any(c => c.Source is ObjectiveSite { Node: Site.BoardingSite } s && s.Position.DistanceTo(bay.GlobalPosition) < 1f && c.Team == AimAssist.PlayerTeam)
+                && !feed.Any(c => c.Source is ObjectiveSite { Node: var n } && n == def.Node),
+            $"the struck hull docks at its {bay?.Name}, marked for the captain in place of the hull ({string.Join(", ", feed.Select(c => (c.Source as ObjectiveSite)?.Node))})");
+
         // Still in the launch's film this early: skipped, as a key press does, so the captain flies.
         PastTheLaunch(session);
-        captain.WarpTo(host.GlobalPosition + new Vector3(5f, -tunes.BoardingConeLength * 0.6f, 5f), 0f, 40f);
+        WarpOnApproach(captain, career.Site.ApproachFrame!.Value, headOn: true);
+        StepLive(session);
+        ctx.Check(career.Ending == null, $"#431: head-on under the cargo bay boards nothing ({career.Ending})");
+        WarpOnApproach(captain, career.Site.ApproachFrame!.Value);
         StepLive(session);
         if (career.Ending is not { PrimaryMet: true, CaptainDown: false } ending)
         {
-            var off = captain.WorldPosition - host.GlobalPosition;
-            ctx.Check(false, $"the captain flown level under the surrendered hull boards it and wins the assault ({career.Ending}; captain at ({off.X:0},{off.Y:0},{off.Z:0}) off the hull, up {captain.GlobalTransform.Basis.Y.Y:0.00}, in play {captain.InPlay}, held {captain.Held})");
+            var off = career.Site.ApproachFrame!.Value.AffineInverse() * captain.WorldPosition;
+            ctx.Check(false, $"the captain caught up from astern under the cargo bay boards the surrendered hull and wins the assault ({career.Ending}; captain at ({off.X:0},{off.Y:0},{off.Z:0}) in the dock's frame, at {captain.WorldVelocity.Length():0} m/s, in play {captain.InPlay}, held {captain.Held})");
             return;
         }
 
-        // The boarding cone's placement under the hull, for the user's eye.
+        // The boarding under the hull's cargo bay, for the user's eye.
         var side = Transform3D.Identity.Translated(host.GlobalPosition + new Vector3(0f, -40f, 420f)).LookingAt(host.GlobalPosition + (Vector3.Down * 60f), Vector3.Up);
         if (Photograph(ctx, session, side, 55f) is { } shot)
         {
             string png = System.IO.Path.Combine(ctx.ScratchDir, "career-zeppelin-assault", "boarding.png");
             shot.SavePng(png);
-            ctx.Note($"the captain boarding {def.Node} from the cone under it: {png}");
+            ctx.Note($"the captain boarding {def.Node} from astern under its cargo bay: {png}");
         }
 
         var prize = ending.Result.Prizes.SingleOrDefault();
         ctx.Check(ending.Met.Count == 2 && prize is { Kind: PrizeKind.Zeppelin } && prize.Node == def.Node && prize.Captives == tunes.PrizeZeppelinCaptives
                 && ending.Result.Crates.Values.Sum() == tunes.PrizeZeppelinCrates,
-            $"the captain level under the hull boards it: both objectives met, the result carries {prize} and {string.Join(", ", ending.Result.Crates)}");
+            $"the captain under the cargo bay boards it: both objectives met, the result carries {prize} and {string.Join(", ", ending.Result.Crates)}");
 
         var starters = Enumerable.Range(0, ending.Result.Planes.Max(p => p.Plane) + 1)
             .Select(i => new CustomPlaneDef { Name = "Prize Plane " + i, Airframe = 5, Engine = 1 });
@@ -3291,6 +3326,47 @@ internal static class CareerSuites
         ctx.Check(outcome.Fee > 0 && state.Spoils.ZeppelinPrizes.SingleOrDefault()?.Node == def.Node && state.Spoils.CrateCount == tunes.PrizeZeppelinCrates
                 && outcome.Captives is { Held.Count: > 0 } captives && captives.Held[0].Rank == CaptiveRank.Pilot,
             $"the career is paid {outcome.Fee} and holds the prize {state.Spoils.ZeppelinPrizes.SingleOrDefault()?.Node}, {state.Spoils.CrateCount} crate(s) and {outcome.Captives?.Held.Count} captive(s), its captain first");
+    }
+
+    // #431: Boarding.Approach is C4's own crane docking row, resolved from its landings.zrd and gamez, and hangs where
+    // cg_manual_hook stands over the hook point on zcrane_hook.
+    private static void ApproachIsC4s(TestContext ctx)
+    {
+        const string docking = "C4";
+        var c4 = ctx.ChapterGamez(docking);
+        ctx.RequireData(c4, $"{docking}'s world");
+        var gamez = c4!;
+        var ours = Boarding.Approach;
+        var row = LandingApproaches.Resolve(ctx.ChapterZrdr(docking), gamez, anim => anim == ours.Anim).SingleOrDefault(r => r.Node == ours.Node);
+        var node = gamez.FindByName(ours.Node);
+        var hook = node == null ? null : gamez.ParentOf(node) is { } crane ? gamez.ChildrenOf(crane).FirstOrDefault(n => n.Name == "hookpoint") : null;
+        var offset = (node?.Local?.Origin ?? Vector3.Zero) - (hook?.Local?.Origin ?? Vector3.Zero);
+        ctx.Check(row != null && row.Shape == ours.Shape && Mathf.IsEqualApprox(row.AngleRad, ours.AngleRad)
+                && Mathf.IsEqualApprox(row.MinSpeedMps, ours.MinSpeedMps) && Mathf.IsEqualApprox(row.MaxSpeedMps, ours.MaxSpeedMps)
+                && row.Apex.IsEqualApprox(ours.Apex) && row.BaseCentre.IsEqualApprox(ours.BaseCentre) && row.Axis.IsEqualApprox(ours.Axis)
+                && row.HalfNormal.IsEqualApprox(ours.HalfNormal) && Mathf.IsEqualApprox(row.Radius, ours.Radius)
+                && hook != null && offset.DistanceTo(Boarding.HookToApproach) < 0.01f,
+            $"the boarding approach is {docking}'s {ours.Anim} row on {ours.Node}: {row?.Shape} apex {row?.Apex} base {row?.BaseCentre} radius {row?.Radius:0.#} angle {Mathf.RadToDeg(row?.AngleRad ?? 0f):0} deg speed {row?.MinSpeedMps:0.#}..{row?.MaxSpeedMps:0.#} m/s, {offset} over the hook point");
+    }
+
+    // #433: the prize marked for the captain before it strikes, an objective on the enemy team, labelled as the campaign labels it.
+    private static void PrizeMarked(TestContext ctx, FlightController captain, string node, Node3D hull, string label)
+    {
+        var feed = new List<AimCandidate>();
+        captain.Targeting.Objectives?.Invoke(feed);
+        var mark = feed.FirstOrDefault(c => c.Source is ObjectiveSite s && s.Node == node);
+        var messages = ctx.Data.Messages;
+        ctx.Check(mark.Source is ObjectiveSite { Objective: true, Side: { } side } site && mark.Live && mark.Team == InstantActionRuntime.EnemyTeam
+                && side.Name == messages.Get(label) && site.CategoryFor(captain.Team) == messages.Get("MSG_OBJ_DISABLEENG")
+                && site.Position.DistanceTo(hull.GlobalPosition) < 150f,
+            $"the prize {node} is marked for the captain as '{messages.Get(label)}' / '{messages.Get("MSG_OBJ_DISABLEENG")}' (marked {(mark.Source is ObjectiveSite m ? Log.Format($"'{m.Side?.Name}' / '{m.CategoryFor(captain.Team)}' {m.Position.DistanceTo(hull.GlobalPosition):0} m off the hull, live {mark.Live}, team {mark.Team}") : "nowhere")})");
+    }
+
+    // #431: the captain on the crane docking's approach under the prize's dock, 8 m under it and astern, nose with the hull's or against it.
+    private static void WarpOnApproach(FlightController captain, Transform3D frame, bool headOn = false, float astern = 20f)
+    {
+        var nose = frame.Basis.Z * (headOn ? 1f : -1f);
+        captain.WarpTo(frame * new Vector3(0f, -8f, astern), Mathf.RadToDeg(Mathf.Atan2(-nose.X, -nose.Z)), 60f);
     }
 
     // B11: the transport woken on the enemy team flying its route, its escort about it. The engines'
@@ -3311,6 +3387,7 @@ internal static class CareerSuites
         ctx.Check(moved > 1f && hulls.MotionFor(def.Node)?.Follower.Net.Name == site.Net,
             $"three seconds in, the transport has flown {moved:0.0} m along its {hulls.MotionFor(def.Node)?.Follower.Net.Name} route");
         PhotographTarget(ctx, session, host, escort[0], "career-cargo-raid");
+        PrizeMarked(ctx, captain, def.Node, host, "MSG_TRGT_CARGO_ZEP");
 
         foreach (var engine in parts.Where(p => p.Kind == HullPartKind.Engine).Select(p => p.Source).OfType<DestructibleRegistry.Instance>())
         {
@@ -3342,14 +3419,18 @@ internal static class CareerSuites
 
         // Still in the launch's film this early: skipped, as a key press does, so the captain flies.
         PastTheLaunch(session);
-        var under = hook?.GlobalPosition ?? host.GlobalPosition;
-        captain.WarpTo(host.GlobalPosition + new Vector3(5f, -tunes.BoardingConeLength * 0.6f, 5f), 0f, 40f);
+        var frame = career.Site.ApproachFrame!.Value;
+        captain.WarpTo(host.GlobalPosition + new Vector3(5f, -72f, 5f), Mathf.RadToDeg(Mathf.Atan2(frame.Basis.Z.X, frame.Basis.Z.Z)), 40f);
         StepLive(session);
         ctx.Check(career.Ending == null && !career.Site.OnTheCrane, $"under the hull's centre, away from the crane, boards nothing ({career.Ending})");
-        captain.WarpTo(under + new Vector3(2f, -tunes.BoardingConeLength * 0.6f, 2f), 0f, 40f);
+        // #431: C4's crane approach opens astern, so a head-on pass under the hook boards nothing.
+        WarpOnApproach(captain, frame, headOn: true);
+        StepLive(session);
+        ctx.Check(career.Ending == null && !career.Site.OnTheCrane, $"head-on under the crane's hook boards nothing ({career.Ending})");
+        WarpOnApproach(captain, frame);
         StepLive(session);
         ctx.Check(career.Site.OnTheCrane && captain.Held && career.Ending == null,
-            $"level under the crane's hook the captain is hooked on and C4/M03's docking film plays (held {captain.Held}, ending {career.Ending})");
+            $"caught up from astern under the crane's hook the captain is hooked on and C4/M03's docking film plays (held {captain.Held}, ending {career.Ending})");
         float reach = DockingFilmed(ctx, session, captain, host, "docking-film");
         float film = 0f;
         for (; film < HookupSeconds && career.Ending == null; film += GameClock.FixedDt)
@@ -3447,7 +3528,7 @@ internal static class CareerSuites
             return;
         }
 
-        var (_, def, hulls, world, _, host, _) = raid;
+        var (_, def, hulls, world, _, host, parts) = raid;
         var burnt = new[] { "burnpl1", "burnpr1", "gasbagleft", "gasbagright", "destroyed", "brokenzep" }
             .SelectMany(n => world.FindNodes(n, host)).Where(n => n.IsVisibleInTree()).Select(n => n.Name.ToString()).ToList();
         var whole = world.FindNodes("panels", host);
@@ -3481,7 +3562,7 @@ internal static class CareerSuites
 
         // The reserve takes off as the first wave falls, and the transport strikes only with every escort down.
         var downed = new HashSet<FlightController>();
-        for (int i = 0; i < 60 && !hulls.IsSurrendered(def.Node); i++)
+        for (int i = 0; i < 60 && downed.Count < career.Opposition.Enemies.Count; i++)
         {
             foreach (var escort in career.Opposition.Enemies.Select(e => e.Aircraft).Where(a => a.InPlay && !a.Inert && downed.Add(a)).ToList())
             {
@@ -3491,6 +3572,24 @@ internal static class CareerSuites
             StepLive(session);
         }
 
+        // #433: the escort down strikes it only once half its engines that can die are dead too. M05's cargozep2
+        // pools none of its engines, so its escort alone strikes it.
+        FlyLive(session, 0.5f);
+        bool held = hulls.IsSurrendered(def.Node);
+        var engines = parts.Where(p => p.Kind == HullPartKind.Engine).Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
+        int half = (int)Math.Ceiling(engines.Count * CareerTunes.Default.SurrenderEngineShare);
+        foreach (var engine in engines.Take(half))
+        {
+            world.DamageAt(engine.Anchor, engine.MaxHealth * 10f, captain.PlayerIndex);
+        }
+
+        for (int i = 0; i < 30 && !hulls.IsSurrendered(def.Node); i++)
+        {
+            StepLive(session);
+        }
+
+        ctx.Check(held == (half == 0) && hulls.IsSurrendered(def.Node),
+            $"its escort of {downed.Count} down {(held ? "strikes" : "holds")} {def.Node}'s colours, {half} of its {engines.Count} pooled engine(s) asked for (struck {hulls.IsSurrendered(def.Node)})");
         PastTheLaunch(session);
         if (career.Site.HookPointNode is not { } hook || !hulls.IsSurrendered(def.Node))
         {
@@ -3498,7 +3597,7 @@ internal static class CareerSuites
             return;
         }
 
-        captain.WarpTo(hook.GlobalPosition + new Vector3(2f, -CareerTunes.Default.BoardingConeLength * 0.6f, 2f), 0f, 40f);
+        WarpOnApproach(captain, career.Site.ApproachFrame!.Value);
         StepLive(session);
         FlyLive(session, 4f);
         var on = hook.GlobalPosition;

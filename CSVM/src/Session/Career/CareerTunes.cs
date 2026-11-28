@@ -935,12 +935,14 @@ public sealed class CareerTunes
     /// escort is bought from the rest (phase 4 B12). Provisional, the user to confirm.</summary>
     public int ZeppelinHullValue { get; init; } = 10_000;
 
-    /// <summary>The boarding cone under a surrendered prize (phase 4 B13). Its apex is a cargo hull's
-    /// crane hook, else the hull's origin. Its axis runs straight down this far, and its base disc has
-    /// this radius. Provisional, the user to confirm.</summary>
-    public float BoardingConeLength { get; init; } = 120f;
+    /// <summary>TUNE (#433): the fewest planes escorting an assault's or a raid's hull, this many more than the
+    /// contract's skulls. The hull's cost leaves a one-skull job one plane where a patrol flies two in its first
+    /// wave. Provisional, the user to confirm.</summary>
+    public int MinHullEscortOverThreat { get; init; } = 1;
 
-    public float BoardingConeRadius { get; init; } = 60f;
+    /// <summary>TUNE (#433): the share of a prize's engines dead before its escort down strikes its colours. The hull
+    /// itself must be hurt; every engine dead strikes it alone. Provisional, the user to confirm.</summary>
+    public double SurrenderEngineShare { get; init; } = 0.5;
 
     /// <summary>The prisoners a captured zeppelin yields, its captain first (A5's ranks), and the
     /// crates it carries, all of one goods kind (B13). Provisional, the user to confirm.</summary>

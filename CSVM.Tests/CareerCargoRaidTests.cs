@@ -99,6 +99,29 @@ public class CareerCargoRaidTests
         Assert.Equal(spec.Enemies.Select(e => (e.Airframe, e.Skill, e.Value, e.Wave)), assault.Enemies.Select(e => (e.Airframe, e.Skill, e.Value, e.Wave)));
     }
 
+    // #433: the hull's cost left a one-skull assault one plane. The floor tops the escort up to its skulls plus
+    // MinHullEscortOverThreat on its own stream, every plane the budget bought unchanged.
+    [Fact]
+    public void AHullsEscort_IsToppedUpToTheFloor_LeavingTheBoughtPlanes()
+    {
+        static (int, SkillTier, int)[] Planes(MissionSpec spec, EnemyWave wave) =>
+            spec.Enemies.Where(e => e.Wave == wave).Select(e => (e.Airframe, e.Skill, e.Value)).ToArray();
+        foreach (int threat in Enumerable.Range(1, 5))
+        {
+            var contract = Contract(threat, 30) with { Job = JobType.ZeppelinAssault };
+            var catalogue = Catalogue(Site(SiteCatalogue.ClientFallbackNode, "IA1"));
+            var floored = MissionGenerator.Generate(contract, catalogue, 1)!;
+            var bare = MissionGenerator.Generate(contract, catalogue, 1, new CareerTunes { MinHullEscortOverThreat = -5 })!;
+            var escort = Planes(floored, EnemyWave.Initial);
+            var bought = Planes(bare, EnemyWave.Initial);
+            _out.WriteLine($"threat {threat}: {bought.Length} bought, {escort.Length} escorting, {Planes(floored, EnemyWave.Reserve).Length} in reserve");
+            Assert.Equal(Math.Max(bought.Length, threat + Tunes.MinHullEscortOverThreat), escort.Length);
+            Assert.Equal(bought, escort.Take(bought.Length));
+            Assert.Equal(Planes(bare, EnemyWave.Reserve), Planes(floored, EnemyWave.Reserve));
+            Assert.Equal(floored.Enemies.Sum(e => e.Value) + Tunes.ZeppelinHullValue, floored.Spent);
+        }
+    }
+
     [Fact]
     public void TheRaidsCrates_OutnumberTheAssaults_AndArePureInTheSeed()
     {
