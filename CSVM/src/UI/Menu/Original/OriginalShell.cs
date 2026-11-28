@@ -182,6 +182,9 @@ public enum OriginalScreen
 
     /// <summary>The career's strategic map: the nations over the ground, the eight ports and TRAVEL.</summary>
     CareerMap,
+
+    /// <summary>The career's Reputation page from the ledger: heat and fame, standing per faction, the rivals.</summary>
+    CareerReputation,
 }
 
 /// <summary>How a row draws and reacts.</summary>
