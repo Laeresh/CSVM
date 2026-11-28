@@ -118,7 +118,7 @@ public class CareerCargoTests
         Assert.Equal(3, state.Planes.Count);
         Assert.Single(state.Spoils.FoundPlanes);
         Assert.True(state.Spoils.PrizePending);
-        Assert.Null(state.Accept(state.Voyage.Board.Offers[0].Id));
+        Assert.Null(state.Jobs.Accept(state.Voyage.Board.Offers[0].Id));
         Assert.False(state.Spoils.KeepFoundPlane(0));
     }
 
@@ -138,7 +138,7 @@ public class CareerCargoTests
         Assert.Single(state.Hold.Engines);
         Assert.Empty(state.Spoils.FoundPlanes);
         Assert.Equal(3, state.Planes.Count);
-        Assert.NotNull(state.Accept(state.Voyage.Board.Offers[0].Id));
+        Assert.NotNull(state.Jobs.Accept(state.Voyage.Board.Offers[0].Id));
     }
 
     [Fact]
@@ -170,7 +170,7 @@ public class CareerCargoTests
         var prize = state.Spoils.ZeppelinPrizes[0];
         Assert.Equal(threat * 15000, prize.Price);
         Assert.Equal((int)System.Math.Round(prize.Price * 0.6, System.MidpointRounding.AwayFromZero), prize.Ransom(state.Tunes));
-        Assert.Null(state.Accept(state.Voyage.Board.Offers[0].Id));
+        Assert.Null(state.Jobs.Accept(state.Voyage.Board.Offers[0].Id));
         int cash = state.Ledger.Cash;
 
         Assert.True(state.Spoils.SettleZeppelinPrize(0, ransom: false));
@@ -195,7 +195,7 @@ public class CareerCargoTests
         Assert.Equal(state.Spoils.FoundPlanes[0].Build.Name, Assert.Single(loaded.Spoils.FoundPlanes).Build.Name);
         Assert.Equal(state.Spoils.ZeppelinPrizes, loaded.Spoils.ZeppelinPrizes);
         Assert.True(loaded.Spoils.PrizePending);
-        Assert.Null(loaded.Accept(loaded.Voyage.Board.Offers[0].Id));
+        Assert.Null(loaded.Jobs.Accept(loaded.Voyage.Board.Offers[0].Id));
         Assert.Equal(text, CareerStore.Serialize(loaded));
     }
 
@@ -231,7 +231,7 @@ public class CareerCargoTests
             Crates = parts.SelectMany(p => p.Crates).GroupBy(c => c.Key).ToDictionary(g => g.Key, g => g.Sum(c => c.Value)),
             Prizes = parts.SelectMany(p => p.Prizes).ToList(),
         };
-        Assert.NotNull(state.Accept(state.Voyage.Board.Offers[0].Id));
+        Assert.NotNull(state.Jobs.Accept(state.Voyage.Board.Offers[0].Id));
         return state.CompleteSortie(result, a => Stock.ForModel(StockAirframes.Node(a)));
     }
 

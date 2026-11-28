@@ -137,11 +137,11 @@ public class OriginalCareerTests
         Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
         Press(shell, OriginalCareerScreen.AcceptKey);
 
-        Assert.Equal(first, career.Current.ActiveContract!.Id);
+        Assert.Equal(first, career.Current.Jobs.ActiveContract!.Id);
         Assert.All(shell.Rows.Where(r => r.Key.StartsWith(OriginalCareerScreen.OfferRowPrefix, StringComparison.Ordinal)),
             r => Assert.False(r.Enabled));
         Press(shell, OriginalCareerScreen.AbandonKey);
-        Assert.Null(career.Current.ActiveContract);
+        Assert.Null(career.Current.Jobs.ActiveContract);
     }
 
     [Fact]
@@ -162,7 +162,7 @@ public class OriginalCareerTests
         {
             var offer = state.Voyage.Board.Offers[i];
             var m = ContractModifiers.Roll(offer, Weather, state.Tunes);
-            string threat = new('*', m.Threat(offer.Threat, state.Reveals(m.Hidden), state.Tunes));
+            string threat = new('*', m.Threat(offer.Threat, state.Jobs.Reveals(m.Hidden), state.Tunes));
             Assert.EndsWith(FormattableString.Invariant($"{threat}  ${m.Fee(offer.Fee, state.Tunes):N0}"), Row(shell, Offer(i)).Label, StringComparison.Ordinal);
             string weather = m.Weather is { } w ? "; " + w.Label : string.Empty;
             string expiry = offer.Employer == EmployerKind.Broker ? "Broker, until day " : "Until day ";
@@ -285,7 +285,7 @@ public class OriginalCareerTests
         // Picking an offer takes nothing; its terms start unspent, each minus greyed.
         var offer = state.Voyage.Board.Offers[0];
         Press(shell, Offer(0));
-        Assert.Null(state.ActiveContract);
+        Assert.Null(state.Jobs.ActiveContract);
         Assert.True(Row(shell, OriginalCareerScreen.AcceptKey).Enabled);
         Assert.Equal(2, state.Zeppelin.NegotiationPoints);
         Assert.All(Terms(shell, OriginalCareerScreen.LessRowPrefix), r => Assert.False(r.Enabled));
@@ -326,13 +326,13 @@ public class OriginalCareerTests
         // ACCEPT takes the offer on its terms, saved; a taken contract negotiates no more.
         Press(shell, OriginalCareerScreen.AcceptKey);
         var terms = new Negotiation(0, 3, 1);
-        Assert.Equal(offer.Id, state.ActiveContract!.Id);
-        Assert.Equal(terms, state.ActiveContract.Terms);
+        Assert.Equal(offer.Id, state.Jobs.ActiveContract!.Id);
+        Assert.Equal(terms, state.Jobs.ActiveContract.Terms);
         Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(OriginalCareerScreen.MoreRowPrefix, StringComparison.Ordinal));
         Assert.False(Row(shell, OriginalCareerScreen.AcceptKey).Enabled);
         Assert.Contains("Negotiated: Fee 0, Salvage 3, Expenses 1, No questions 0", Lines(shell));
         Assert.True(career.Open(state.Name));
-        Assert.Equal(terms, career.Current!.ActiveContract!.Terms);
+        Assert.Equal(terms, career.Current!.Jobs.ActiveContract!.Terms);
     }
 
     [Fact]
@@ -344,7 +344,7 @@ public class OriginalCareerTests
         Assert.True(career.Accept(flown.Id));
         var result = new SortieResult { PrimaryMet = true };
         result.Prizes.Add(new CapturedPrize(PrizeKind.Zeppelin, "multiplayer1zep"));
-        career.CompleteSortie(state.ActiveContract!, result);
+        career.CompleteSortie(state.Jobs.ActiveContract!, result);
         Assert.True(state.Spoils.PrizePending);
 
         Press(shell, OriginalCareerScreen.ContractsKey);
@@ -353,7 +353,7 @@ public class OriginalCareerTests
         Assert.False(Row(shell, OriginalCareerScreen.AcceptKey).Enabled);
         Assert.Contains("A captured prize waits: settle it at PORT, SELL.", Lines(shell));
         Assert.False(career.Accept(state.Voyage.Board.Offers[0].Id, new Negotiation(1, 0, 0)));
-        Assert.Null(state.ActiveContract);
+        Assert.Null(state.Jobs.ActiveContract);
     }
 
     [Fact]
@@ -396,7 +396,7 @@ public class OriginalCareerTests
 
         var row = Row(shell, nameof(UI.Boards.BoardButton.FlyMission));
         var exit = Assert.IsType<CareerSortieExit>(PressFor(shell, row.Key));
-        Assert.Equal(career.Current.ActiveContract, exit.Contract);
+        Assert.Equal(career.Current.Jobs.ActiveContract, exit.Contract);
         Assert.Equal(1, exit.Wingmen);
         Assert.Equal(new[] { 1, 0 }, exit.Order!.Seats.Select(s => s.Plane));
         Assert.All(exit.Order.Seats.SelectMany(s => s.Guns).OfType<GunLoad>(), g => Assert.Equal(AmmoKind.Slug, g.Line.Kind));
@@ -1545,12 +1545,12 @@ public class OriginalCareerTests
         Assert.Contains(MapLines(shell), l => l == "6 day(s) passed on the way");
         Assert.Contains(MapLines(shell), l => l == "Fuel paid $1,200");
         Assert.Contains(MapLines(shell), l => l == "Moored at Hollywood");
-        Assert.Equal(career.Current.PendingDefence != null, MapLines(shell).Contains("Raiders are closing in!"));
+        Assert.Equal(career.Current.Jobs.PendingDefence != null, MapLines(shell).Contains("Raiders are closing in!"));
 
         // Saved: the store's copy has arrived too.
-        bool raided = career.Current.PendingDefence != null;
+        bool raided = career.Current.Jobs.PendingDefence != null;
         Assert.True(career.Open(career.Current.Name));
-        Assert.Equal(("hollywood", 6, raided), (career.Current!.Voyage.Moored.Id, career.Current.Day, career.Current.PendingDefence != null));
+        Assert.Equal(("hollywood", 6, raided), (career.Current!.Voyage.Moored.Id, career.Current.Day, career.Current.Jobs.PendingDefence != null));
     }
 
     [Fact]
@@ -1567,7 +1567,7 @@ public class OriginalCareerTests
         Assert.Equal(("kapuai", 0), (career.Current.Voyage.Moored.Id, career.Current.Day));
 
         career.Abandon();
-        career.Current.PendingDefence = career.Current.Voyage.Moored;
+        career.Current.Jobs.PendingDefence = career.Current.Voyage.Moored;
         Assert.False(Row(shell, OriginalCareerScreen.TravelKey).Enabled);
         Assert.Contains(MapLines(shell), l => l == "Raiders are closing in!");
         Assert.DoesNotContain(MapLines(shell), l => l == "Fly the contract or abandon it first");
@@ -1699,7 +1699,7 @@ public class OriginalCareerTests
         var shell = Bridge(out var career);
         var state = career.Current!;
         string rival = state.Rivals.All[0].Faction;
-        state.PendingEvent = new PendingEvent("stowaway", state.Day, Rival: rival);
+        state.Jobs.PendingEvent = new PendingEvent("stowaway", state.Day, Rival: rival);
         Assert.Null(shell.Dialog);
 
         // The box stands on arriving at the bridge, the skip row names it and no day passes under it.
@@ -1718,9 +1718,9 @@ public class OriginalCareerTests
         int cash = state.Ledger.Cash;
         Press(shell, OriginalShell.DialogOkKey);
         Assert.Null(shell.Dialog);
-        Assert.Null(state.PendingEvent);
+        Assert.Null(state.Jobs.PendingEvent);
         Assert.True(career.Open(state.Name));
-        Assert.Null(career.Current!.PendingEvent);
+        Assert.Null(career.Current!.Jobs.PendingEvent);
         Assert.Equal(cash + 600, career.Current.Ledger.Cash);
     }
 
@@ -1729,8 +1729,8 @@ public class OriginalCareerTests
     {
         var shell = Bridge(out var career);
         var state = career.Current!;
-        state.PendingEvent = new PendingEvent(CareerEvents.DebtWarning, state.Day);
-        state.MissedInstalment = 400;
+        state.Jobs.PendingEvent = new PendingEvent(CareerEvents.DebtWarning, state.Day);
+        state.Jobs.MissedInstalment = 400;
         Assert.Equal("ANSWER THE EVENT", Row(shell, OriginalCareerScreen.SkipKey).Label);
         Assert.False(Row(shell, OriginalCareerScreen.WaitKey).Enabled);
 
@@ -1738,11 +1738,11 @@ public class OriginalCareerTests
 
         var box = shell.Dialog!;
         Assert.Equal(new[] { CSVM.UI.Campaign.CampaignBoards.DialogLeftKey, CSVM.UI.Campaign.CampaignBoards.DialogRightKey }, box.Answers.Select(a => a.LayoutKey));
-        Assert.Contains("(" + string.Format(System.Globalization.CultureInfo.InvariantCulture, "${0:N0}", state.ArrearsDue) + ")", box.Message, StringComparison.Ordinal);
+        Assert.Contains("(" + string.Format(System.Globalization.CultureInfo.InvariantCulture, "${0:N0}", state.Jobs.ArrearsDue) + ")", box.Message, StringComparison.Ordinal);
         Press(shell, OriginalShell.DialogYesKey);
-        Assert.Equal(0, state.MissedInstalment);
+        Assert.Equal(0, state.Jobs.MissedInstalment);
         Assert.True(career.Open(state.Name));
-        Assert.Equal(0, career.Current!.MissedInstalment);
+        Assert.Equal(0, career.Current!.Jobs.MissedInstalment);
     }
 
     [Fact]
@@ -1751,22 +1751,22 @@ public class OriginalCareerTests
         var shell = Bridge(out var career);
         var state = career.Current!;
         Assert.DoesNotContain(shell.Rows, r => r.Key == OriginalCareerScreen.EventSortieKey);
-        state.PendingEventSortie = EventSortieKind.CameraPlane;
+        state.Jobs.PendingEventSortie = EventSortieKind.CameraPlane;
         Assert.DoesNotContain(shell.Rows, r => r.Key == OriginalCareerScreen.EventSortieKey);
         Assert.Contains("The studio's camera plane flies with the next contract", Lines(shell));
 
-        state.PendingEventSortie = EventSortieKind.MerchantDefence;
-        state.PendingEvent = new PendingEvent("camera-plane", state.Day);
+        state.Jobs.PendingEventSortie = EventSortieKind.MerchantDefence;
+        state.Jobs.PendingEvent = new PendingEvent("camera-plane", state.Day);
         Assert.False(Row(shell, OriginalCareerScreen.EventSortieKey).Enabled);
-        state.PendingEvent = null;
+        state.Jobs.PendingEvent = null;
         Assert.Equal("FLY THE EVENT: MERCHANT DEFENCE", Row(shell, OriginalCareerScreen.EventSortieKey).Label);
 
         Press(shell, OriginalCareerScreen.EventSortieKey);
 
-        Assert.Equal((JobType.ClientDefence, EventSortieKind.MerchantDefence), (state.ActiveContract?.Job, state.ActiveContract?.Event));
+        Assert.Equal((JobType.ClientDefence, EventSortieKind.MerchantDefence), (state.Jobs.ActiveContract?.Job, state.Jobs.ActiveContract?.Event));
         Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
         Assert.True(career.Open(state.Name));
-        Assert.Equal(EventSortieKind.MerchantDefence, career.Current!.ActiveContract?.Event);
+        Assert.Equal(EventSortieKind.MerchantDefence, career.Current!.Jobs.ActiveContract?.Event);
     }
 
     [Fact]
@@ -1843,7 +1843,7 @@ public class OriginalCareerTests
         var state = career.Current!;
         state.Spoils.RestoreCaptives(new[] { Captive.Roll(state.Seed, 0, 1, 0, 1, state.Tunes) });
         state.Finished = true;
-        state.PendingEvent = new PendingEvent("stowaway", state.Day, Rival: state.Rivals.All[0].Faction);
+        state.Jobs.PendingEvent = new PendingEvent("stowaway", state.Day, Rival: state.Rivals.All[0].Faction);
         career.Save();
 
         // No box for the event, the skip and WAIT greyed, the career's end on the bridge.

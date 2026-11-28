@@ -60,9 +60,9 @@ public sealed class Voyage
         return trip with
         {
             Refusal = c.Finished ? "The career is over"
-                : c.PendingDefence != null ? "Raiders are closing in"
-                : c.PendingEvent != null ? "An event waits for an answer"
-                : c.ActiveContract != null ? "Fly the contract or abandon it first"
+                : c.Jobs.PendingDefence != null ? "Raiders are closing in"
+                : c.Jobs.PendingEvent != null ? "An event waits for an answer"
+                : c.Jobs.ActiveContract != null ? "Fly the contract or abandon it first"
                 : c.Zeppelin.InYard ? "The shipyard is at work"
                 : !to.Lawless && c.Standing.Of(to.Nation) < c.Tunes.MooringRefusedBelow ? (Factions.Shipped.Of(to.Nation)?.Name ?? to.Nation) + " refuses the zeppelin a mooring"
                 : c.Notoriety.PortsClosed && HeatRules.Lawful(to, Factions.Shipped) ? "The law has closed the port"

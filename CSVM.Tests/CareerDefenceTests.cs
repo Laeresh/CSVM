@@ -21,27 +21,27 @@ public class CareerDefenceTests
     {
         var state = Ambushed("manhattan", cash: 10_000);
 
-        var defence = state.TakeDefence()!;
+        var defence = state.Jobs.TakeDefence()!;
 
         Assert.Equal((JobType.Defence, 0, 3, "C5"), (defence.Job, defence.Fee, defence.Threat, defence.Chapter));
-        Assert.Same(defence, state.ActiveContract);
-        Assert.Same(defence, state.TakeDefence());
-        Assert.Null(state.Accept(state.Voyage.Board.Offers[0].Id));
+        Assert.Same(defence, state.Jobs.ActiveContract);
+        Assert.Same(defence, state.Jobs.TakeDefence());
+        Assert.Null(state.Jobs.Accept(state.Voyage.Board.Offers[0].Id));
         Assert.False(CareerSorties.CanFly("C3", JobType.Defence));
-        Assert.Null(Gang().TakeDefence());
+        Assert.Null(Gang().Jobs.TakeDefence());
     }
 
     [Fact]
     public void ATakenDefence_SurvivesTheSave()
     {
         var state = Ambushed("manhattan", cash: 10_000);
-        var taken = state.TakeDefence();
+        var taken = state.Jobs.TakeDefence();
 
         var loaded = CareerStore.Deserialize(CareerStore.Serialize(state))!;
 
-        Assert.Equal(taken, loaded.ActiveContract);
-        Assert.Equal("manhattan", loaded.PendingDefence?.Id);
-        Assert.Equal(taken, loaded.DefenceContract);
+        Assert.Equal(taken, loaded.Jobs.ActiveContract);
+        Assert.Equal("manhattan", loaded.Jobs.PendingDefence?.Id);
+        Assert.Equal(taken, loaded.Jobs.DefenceContract);
     }
 
     [Fact]
@@ -96,15 +96,15 @@ public class CareerDefenceTests
     public void AWin_PaysNoFeeAndNoFerry_PicksSalvageAtTheFloor_AndClearsTheDefence()
     {
         var state = Ambushed("hollywood", cash: 10_000);
-        state.TakeDefence();
+        state.Jobs.TakeDefence();
         var raider = new EnemyDown(4, new[] { new GunChoice(2, false), default, default, default }, 1, new Dictionary<string, int>(), OverLand: true, Bailed: true, ByGang: true);
 
         var outcome = state.CompleteSortie(new SortieResult { PrimaryMet = true, Ferried = true, Planes = { new PlaneReport { Plane = 0 } }, EnemyDowns = { raider } });
 
         Assert.Equal((0, 0, 0, false), (outcome.Paid, outcome.Ferry, outcome.Plunder, outcome.CellsWrecked));
         Assert.DoesNotContain(state.Ledger.Entries, e => e.Category is LedgerCategory.ContractFee or LedgerCategory.Ferry or LedgerCategory.Plunder);
-        Assert.Null(state.PendingDefence);
-        Assert.Null(state.ActiveContract);
+        Assert.Null(state.Jobs.PendingDefence);
+        Assert.Null(state.Jobs.ActiveContract);
         Assert.False(state.Zeppelin.GasCellsWrecked);
         Assert.NotEmpty(state.Spoils.Salvage);
         Assert.Equal(state.Tunes.SalvagePicks(state.Tunes.ThreatFloorOf(CareerRegion.Hollywood)), state.Spoils.SalvagePicks);
@@ -114,20 +114,20 @@ public class CareerDefenceTests
     public void AWin_WithAGasBagLost_StillWrecksTheCells()
     {
         var state = Ambushed("hollywood", cash: 10_000);
-        state.TakeDefence();
+        state.Jobs.TakeDefence();
 
         var outcome = state.CompleteSortie(new SortieResult { PrimaryMet = true, GasbagsLost = 1, Planes = { new PlaneReport { Plane = 0 } } });
 
         Assert.True(outcome.CellsWrecked && state.Zeppelin.GasCellsWrecked);
         Assert.Equal(0, outcome.Plunder);
-        Assert.Null(state.PendingDefence);
+        Assert.Null(state.Jobs.PendingDefence);
     }
 
     [Fact]
     public void ALoss_IsPlunderedOfAQuarterOfTheCash_AndWrecksTheCells()
     {
         var state = Ambushed("hollywood", cash: 10_000);
-        state.TakeDefence();
+        state.Jobs.TakeDefence();
         int before = state.Ledger.Cash;
 
         var outcome = state.CompleteSortie(new SortieResult { PrimaryMet = false, Planes = { new PlaneReport { Plane = 0 } } });
@@ -136,7 +136,7 @@ public class CareerDefenceTests
         Assert.Equal(share, outcome.Plunder);
         Assert.Contains(state.Ledger.Entries, e => e.Category == LedgerCategory.Plunder && e.Cash == -share);
         Assert.True(outcome.CellsWrecked && state.Zeppelin.GasCellsWrecked);
-        Assert.Null(state.PendingDefence);
+        Assert.Null(state.Jobs.PendingDefence);
         Assert.Empty(state.Spoils.Salvage);
     }
 
@@ -144,14 +144,14 @@ public class CareerDefenceTests
     public void AbandoningTheDefence_ConcedesIt()
     {
         var state = Ambushed("hollywood", cash: 8_000);
-        state.TakeDefence();
+        state.Jobs.TakeDefence();
 
-        state.AbandonContract();
+        state.Jobs.AbandonContract();
 
         Assert.Contains(state.Ledger.Entries, e => e.Category == LedgerCategory.Plunder && e.Cash == -2_000);
         Assert.True(state.Zeppelin.GasCellsWrecked);
-        Assert.Null(state.PendingDefence);
-        Assert.Null(state.ActiveContract);
+        Assert.Null(state.Jobs.PendingDefence);
+        Assert.Null(state.Jobs.ActiveContract);
     }
 
     [Fact]
@@ -161,14 +161,14 @@ public class CareerDefenceTests
         state.Hands.Enlist(new CrewMember("Hal Ober", CrewRole.Gunner) { Skill = 5 });
         state.Zeppelin.SetLevel(ZeppelinModule.GunDeck, 3);
         state.Zeppelin.SetLevel(ZeppelinModule.GasCells, 2);
-        state.TakeDefence();
+        state.Jobs.TakeDefence();
         var order = SortieOrder.Create(state, new[] { SeatPick.Slug(0) }, _ => 0, out string? refusal);
         Assert.True(order != null, refusal);
 
         var defence = CareerSorties.SortieOf(order!, state).Defence;
 
         Assert.Equal(new CareerDefenceSpec(5, 1.7, 1.75, 0.0), defence);
-        Assert.Null(CareerSorties.SortieOf(state.ActiveContract!, 0).Defence);
+        Assert.Null(CareerSorties.SortieOf(state.Jobs.ActiveContract!, 0).Defence);
         var tunes = CareerTunes.Default;
         Assert.Equal(10f, CareerSorties.BroadsideScatter(0, tunes), 4);
         Assert.Equal(5f, CareerSorties.BroadsideScatter(5, tunes), 4);
@@ -181,8 +181,8 @@ public class CareerDefenceTests
     public void TheCollectors_FlyASecurityCompanysPlanes_InItsLivery_AndAnAmbushNamesNone()
     {
         var state = Ambushed("hollywood", cash: 10_000);
-        state.PendingDefenceKind = DefenceKind.Collectors;
-        var contract = state.TakeDefence()!;
+        state.Jobs.PendingDefenceKind = DefenceKind.Collectors;
+        var contract = state.Jobs.TakeDefence()!;
 
         var sortie = CareerSorties.SortieOf(Order(state), state);
 
@@ -221,8 +221,8 @@ public class CareerDefenceTests
     public void TheHunt_IsThePortsLaw_ItsAceMintedOnce_AndALawlessPortAnswersToTheHeatsRegion()
     {
         var state = Ambushed("kapuai", cash: 10_000);
-        state.PendingDefenceKind = DefenceKind.Hunt;
-        state.TakeDefence();
+        state.Jobs.PendingDefenceKind = DefenceKind.Hunt;
+        state.Jobs.TakeDefence();
 
         var sortie = CareerSorties.SortieOf(Order(state), state);
 
@@ -256,7 +256,7 @@ public class CareerDefenceTests
     {
         var state = Gang(cash);
         Assert.True(state.Voyage.MoorAt(portId));
-        state.PendingDefence = CareerPorts.Of(portId);
+        state.Jobs.PendingDefence = CareerPorts.Of(portId);
         return state;
     }
 

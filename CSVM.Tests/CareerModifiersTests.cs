@@ -132,25 +132,25 @@ public class CareerModifiersTests
         var state = Gang();
         state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, level);
 
-        int none = state.Reveals(full.m.Hidden);
+        int none = state.Jobs.Reveals(full.m.Hidden);
         Assert.Equal((0, false, 0), (none, full.m.AmbushShown(none), full.m.BonusesShown(none).Count));
         Assert.Equal(full.c.Threat + (full.m.Weather == null ? 0 : 1), full.m.Threat(full.c.Threat, none, Tunes));
 
         state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
-        int shown = state.Reveals(full.m.Hidden);
+        int shown = state.Jobs.Reveals(full.m.Hidden);
         Assert.Equal((ambushShown == 1, bonusesShown), (full.m.AmbushShown(shown), full.m.BonusesShown(shown).Count));
         Assert.Equal(full.m.Bonuses.Take(bonusesShown), full.m.BonusesShown(shown));
 
         // With no ambush the first reveal goes to the first bonus.
         var quiet = Contracts("C4").Select(c => ContractModifiers.Roll(c, Table, Tunes)).First(m => !m.Ambush && m.Bonuses.Count == 2);
-        Assert.Equal(quiet.Bonuses.Take(Math.Min(2, ambushShown + bonusesShown)), quiet.BonusesShown(state.Reveals(quiet.Hidden)));
+        Assert.Equal(quiet.Bonuses.Take(Math.Min(2, ambushShown + bonusesShown)), quiet.BonusesShown(state.Jobs.Reveals(quiet.Hidden)));
     }
 
     [Fact]
     public void AnAcceptedContract_SavesNoModifier_AndRollsTheSameAfterALoad()
     {
         var state = Gang();
-        var contract = state.Accept(state.Voyage.Board.Offers[0].Id)!;
+        var contract = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
         string text = CareerStore.Serialize(state);
 
         // The rivals' aces carry names, one of which ("Fairweather") holds a key word.
@@ -159,7 +159,7 @@ public class CareerModifiersTests
         Assert.DoesNotContain("weather", saved.ToJsonString(), StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("bonus", saved.ToJsonString(), StringComparison.OrdinalIgnoreCase);
 
-        var loaded = CareerStore.Deserialize(text)!.ActiveContract!;
+        var loaded = CareerStore.Deserialize(text)!.Jobs.ActiveContract!;
         var a = ContractModifiers.Roll(contract, Table, Tunes);
         var b = ContractModifiers.Roll(loaded, Table, Tunes);
         Assert.Equal((a.Weather, a.Night, a.Ambush), (b.Weather, b.Night, b.Ambush));

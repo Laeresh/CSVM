@@ -298,7 +298,7 @@ public class CareerCrewTests
     {
         var state = NewCareer(3);
         var (captain, pilot) = (state.Hands.Captain, state.Hands.Crew[1]);
-        state.Accept(state.Voyage.Board.Offers[0].Id);
+        state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
         var result = new SortieResult
         {
             PrimaryMet = true,

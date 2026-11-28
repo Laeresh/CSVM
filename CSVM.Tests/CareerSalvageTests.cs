@@ -191,7 +191,7 @@ public class CareerSalvageTests
         var starters = new[] { 0, 1 }.Select(i =>
             new CustomPlaneDef { Name = "Plane " + i, Airframe = 5, Engine = 1, ArmourNose = 2, PaintPattern = CustomPlaneDef.StockPattern });
         var state = CareerState.New("Salvage Gang", Seed, starters, tunes);
-        state.Accept(state.Voyage.Board.Offers[0].Id);
+        state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
         state.CompleteSortie(new SortieResult { PrimaryMet = won, EnemyDowns = downs.ToList() });
         return state;
     }

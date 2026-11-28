@@ -45,15 +45,15 @@ public class CareerStandingTests
     public void CompleteSortie_WeighsTheStanding_AndABaseDefenceMovesNone()
     {
         var state = Gang();
-        var offer = state.Accept(state.Voyage.Board.Offers[0].Id)!;
+        var offer = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
         state.CompleteSortie(new SortieResult { PrimaryMet = true });
 
         Assert.Equal(Tunes.StandingGain, state.Standing.Of(offer.EmployerFaction));
         Assert.Equal(-Tunes.StandingTargetLoss, state.Standing.Of(offer.TargetFaction));
 
         var before = state.Standing.All.ToList();
-        state.PendingDefence = state.Voyage.Moored;
-        state.TakeDefence();
+        state.Jobs.PendingDefence = state.Voyage.Moored;
+        state.Jobs.TakeDefence();
         state.CompleteSortie(new SortieResult { PrimaryMet = false });
         Assert.Equal(before, state.Standing.All.ToList());
     }
@@ -117,7 +117,7 @@ public class CareerStandingTests
         var offer = state.Voyage.Board.Offers[0];
         state.Standing.Change(offer.EmployerFaction, standing);
 
-        Assert.Equal(Math.Max(0, state.Zeppelin.NegotiationPoints + added), state.NegotiationPointsFor(offer));
+        Assert.Equal(Math.Max(0, state.Zeppelin.NegotiationPoints + added), state.Jobs.NegotiationPointsFor(offer));
     }
 
     [Fact]
@@ -126,14 +126,14 @@ public class CareerStandingTests
         var state = Gang();
         var offer = state.Voyage.Board.Offers[0];
         state.Standing.Change(offer.EmployerFaction, 60);
-        Assert.Null(state.Accept(offer.Id, new Negotiation(state.Zeppelin.NegotiationPoints + 3, 0, 0)));
-        Assert.NotNull(state.Accept(offer.Id, new Negotiation(state.Zeppelin.NegotiationPoints + 2, 0, 0)));
+        Assert.Null(state.Jobs.Accept(offer.Id, new Negotiation(state.Zeppelin.NegotiationPoints + 3, 0, 0)));
+        Assert.NotNull(state.Jobs.Accept(offer.Id, new Negotiation(state.Zeppelin.NegotiationPoints + 2, 0, 0)));
 
         var hated = Gang();
         var other = hated.Voyage.Board.Offers[0];
         hated.Standing.Change(other.EmployerFaction, Standing.Min);
-        Assert.Null(hated.Accept(other.Id, new Negotiation(1, 0, 0)));
-        Assert.NotNull(hated.Accept(other.Id, Negotiation.None));
+        Assert.Null(hated.Jobs.Accept(other.Id, new Negotiation(1, 0, 0)));
+        Assert.NotNull(hated.Jobs.Accept(other.Id, Negotiation.None));
     }
 
     [Fact]

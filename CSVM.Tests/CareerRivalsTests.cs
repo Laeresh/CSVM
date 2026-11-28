@@ -301,7 +301,7 @@ public class CareerRivalsTests
     public void TheDebrief_SettlesEachRosterAceFlown_KilledCapturedOrEscaped()
     {
         var state = Gang();
-        state.Accept(state.Voyage.Board.Offers[0].Id);
+        state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
         var (killed, captured, escaped) = (state.Rivals.Aces[0], state.Rivals.Aces[1], state.Rivals.Aces[2]);
         static EnemyDown Down(int ace, bool bailed) => new(0, Array.Empty<GunChoice>(), 0, new Dictionary<string, int>(), OverLand: true, bailed, ByGang: true, Ace: ace);
         var result = new SortieResult

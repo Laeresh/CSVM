@@ -34,7 +34,7 @@ public class CareerBrigTests
         Assert.Empty(next.Held);
         Assert.Single(next.Released);
         Assert.Equal(2, state.Spoils.Captives.Count);
-        Assert.NotNull(state.Accept(state.Voyage.Board.Offers[0].Id));
+        Assert.NotNull(state.Jobs.Accept(state.Voyage.Board.Offers[0].Id));
     }
 
     [Fact]
@@ -223,7 +223,7 @@ public class CareerBrigTests
 
     private static SortieOutcome Fly(CareerState state, params CapturedPrize[] prizes)
     {
-        Assert.NotNull(state.Accept(state.Voyage.Board.Offers[0].Id));
+        Assert.NotNull(state.Jobs.Accept(state.Voyage.Board.Offers[0].Id));
         return state.CompleteSortie(new SortieResult { PrimaryMet = false, Prizes = prizes.ToList() });
     }
 

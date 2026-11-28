@@ -25,11 +25,11 @@ public enum CareerEventKind
     /// <summary>Raiders who ambushed the trip attack now: the base defence comes before any day passes.</summary>
     BaseDefence,
 
-    /// <summary>An event waits for the captain's answer (<see cref="CareerState.PendingEvent"/>) before any day passes.</summary>
+    /// <summary>An event waits for the captain's answer (<see cref="Jobs.PendingEvent"/>) before any day passes.</summary>
     Event,
 }
 
-/// <summary>Who attacks in a pending base defence (<see cref="CareerState.PendingDefenceKind"/>). The save names it.</summary>
+/// <summary>Who attacks in a pending base defence (<see cref="Jobs.PendingDefenceKind"/>). The save names it.</summary>
 public enum DefenceKind
 {
     /// <summary>Raiders who ambushed a trip, at the port it moored at.</summary>
@@ -53,9 +53,6 @@ public readonly record struct CareerEvent(CareerEventKind Kind, int Days, string
 /// </summary>
 public sealed class CareerState
 {
-    /// <summary>The dice stream an event sortie's contract is rolled on, keyed by the day (B16).</summary>
-    public const string EventSortieStream = "event-sortie";
-
     private readonly List<PlaneInstance> _planes = new();
     private CareerState(string name, ulong seed, Ledger ledger)
     {
@@ -69,6 +66,7 @@ public sealed class CareerState
         Market = new Market(this);
         Spoils = new Spoils(this);
         Hands = new Hands(this);
+        Jobs = new Jobs(this);
     }
 
     public string Name { get; }
@@ -100,96 +98,12 @@ public sealed class CareerState
     /// <summary>What sorties bring home: the salvage pool, the crates, found planes, captured zeppelins and the brig.</summary>
     public Spoils Spoils { get; }
 
-    /// <summary>The contract accepted and not yet flown, or null.</summary>
-    public Contract? ActiveContract { get; private set; }
-
-    /// <summary>The port where raiders ambushed the last trip, its base defence not yet flown; null when
-    /// none. While set, no contract is accepted, travel is refused and the skip stops at it. The setter
-    /// is the store's and the base defence's seam.</summary>
-    public Port? PendingDefence { get; internal set; }
-
-    /// <summary>Who attacks in <see cref="PendingDefence"/>; <see cref="DefenceKind.Ambush"/> with none pending. Each kind
-    /// seeds its contract on its own stream. The setter is the store's seam.</summary>
-    public DefenceKind PendingDefenceKind { get; internal set; }
-
-    /// <summary>What of the first missed instalment stands unpaid, 0 for none (decision 11): the debt warning. A second
-    /// miss while it stands sends the collectors. It clears when the warning's payment is made, the debt is cleared
-    /// or the collectors are beaten. The setter is the store's seam.</summary>
-    public int MissedInstalment { get; internal set; }
-
-    /// <summary>What paying the debt warning at once costs: <see cref="MissedInstalment"/> and the penalty; 0 with none.</summary>
-    public int ArrearsDue => MissedInstalment > 0 ? MissedInstalment + Tunes.ArrearsPenalty : 0;
-
     /// <summary>Whether the career is over: the collectors won with the hull down (decision 4). The save stays, read as
     /// finished; every action that passes time, spends, hires or takes a contract is refused. The setter is the store's seam.</summary>
     public bool Finished { get; internal set; }
 
-    // Events between sorties; the table and the draw are CareerEvents'.
-
-    /// <summary>The event fired and not yet answered (<see cref="AnswerEvent"/>), or null. While set no contract is
-    /// accepted, travel is refused, no day passes and the skip stops at it. The setter is the store's seam.</summary>
-    public PendingEvent? PendingEvent { get; internal set; }
-
-    /// <summary>The pending event's table entry, null with none pending.</summary>
-    public GangEvent? PendingEventDef => CareerEvents.Shipped.Of(PendingEvent?.Id);
-
-    /// <summary>The day the last event fired, null before any; none fires within <see cref="CareerTunes.EventCooldownDays"/>
-    /// of it. The setter is the store's seam.</summary>
-    public int? LastEventDay { get; internal set; }
-
-    /// <summary>The sortie an answered event asked for and nobody has flown yet, or null; a later one replaces it. It waits
-    /// on nothing: <see cref="TakeEventSortie"/> flies it, and the camera plane rides the next contract taken. The setter is the store's seam.</summary>
-    public EventSortieKind? PendingEventSortie { get; internal set; }
-
-    // B16: the event sorties flown.
-
-    /// <summary>The crew ids a pending pilot duel or mutiny flies against the gang: the duel's quarrelling pilot, or the
-    /// mutiny's angry members. Those are taken at the answer, at most <see cref="CareerTunes.MutinyDeserters"/>. The setter is the store's seam.</summary>
-    public IReadOnlyList<int> EventSortieCrew { get; internal set; } = Array.Empty<int>();
-
-    /// <summary>The contract a flight check flies for <see cref="PendingEventSortie"/>, at the moored port's threat floor and
-    /// world. The duel flies a duel and the mutiny a patrol. The merchant is a client defence for its fee or a cargo raid on the
-    /// port's owner. The hunters are a base defence against a security company. Null for none, the camera plane, or no rebel left.</summary>
-    public Contract? EventSortieContract
-    {
-        get
-        {
-            if (PendingEventSortie is not { } kind || kind == EventSortieKind.CameraPlane
-                || (kind is EventSortieKind.PilotDuel or EventSortieKind.Mutiny && RebelsFor(kind).Count == 0))
-            {
-                return null;
-            }
-
-            var dice = CareerDice.For(Seed, EventSortieStream, Day);
-            int threat = Tunes.ThreatFloorOf(Voyage.Moored.Region);
-            var hunters = Factions.Shipped.All.Where(f => f.Kind == FactionKind.SecurityCompany && f.Id != Voyage.Moored.Nation).ToList();
-            var (job, employer, target) = kind switch
-            {
-                EventSortieKind.PilotDuel => (JobType.Duel, null, null),
-                EventSortieKind.MerchantDefence => (JobType.ClientDefence, Voyage.Moored.Nation, null),
-                EventSortieKind.MerchantRaid => (JobType.CargoRaid, null, Voyage.Moored.Nation),
-                EventSortieKind.Mutiny => (JobType.Patrol, null, null),
-                _ => (JobType.Defence, (string?)null, hunters.Count == 0 ? null : hunters[dice.Range(1, 0, hunters.Count - 1)].Id),
-            };
-            int fee = kind == EventSortieKind.MerchantDefence
-                ? (int)Math.Round(Tunes.FeeBand(threat).Min * Tunes.MerchantFeeShare, MidpointRounding.AwayFromZero)
-                : 0;
-            return new Contract(0, job, EmployerKind.Militia, threat, fee, Day, Day, dice.Next(0), Voyage.Moored.World,
-                EmployerFaction: employer, TargetFaction: target, Event: kind);
-        }
-    }
-
-    /// <summary>The members flying against the gang on the active pilot duel or mutiny, each in the gang plane it takes; empty
-    /// on any other contract. The flight check seats neither them nor their planes.</summary>
-    public IReadOnlyList<(CrewMember Member, int Plane)> EventRebels => RebelsFor(ActiveContract?.Event);
-
-    /// <summary>The pending base defence as the contract a flight check flies (decision 16): no fee, the
-    /// destination's threat floor, its world. It names no employer or target faction, and its employer
-    /// kind is never read. Its seed is on the kind's own stream. Null with none pending.</summary>
-    public Contract? DefenceContract => PendingDefence is { } port
-        ? new Contract(0, JobType.Defence, EmployerKind.Militia, Tunes.ThreatFloorOf(port.Region), 0, Day, Day,
-            CareerDice.For(Seed, PendingDefenceKind switch { DefenceKind.Ambush => "defence", DefenceKind.Collectors => "collectors", _ => "hunt" }, Day).Next(0), port.World)
-        : null;
+    /// <summary>The gang's work: the contract taken and its negotiation, the pending events and base defences, the event sorties.</summary>
+    public Jobs Jobs { get; }
 
     /// <summary>Who flew which plane on the last applied sortie, the captain's included: the plane's
     /// build name to the crew id. Keyed by name, which stays put when an earlier plane leaves the
@@ -204,9 +118,6 @@ public sealed class CareerState
 
     /// <summary>Whether any plane of the gang can fly a sortie.</summary>
     public bool AnyPlaneCanFly => _planes.Any(p => p.CanFly);
-
-    /// <summary>Whether the active contract can be flown now: a plane can fly and the captain is fit.</summary>
-    public bool CanFlyContract => ActiveContract != null && AnyPlaneCanFly && Hands.Captain.IsFit;
 
     /// <summary>The work queue and the hangar's fitting: every repair and refit, and the parts moved between hold and plane.</summary>
     public Workshop Workshop { get; }
@@ -223,10 +134,6 @@ public sealed class CareerState
     /// <summary>The active rival gangs and their aces' roster, rolled at the start and simulated each payday.
     /// The setter is the store's seam.</summary>
     public Rivals Rivals { get; internal set; } = new(0, Factions.None, AceNames.None);
-
-    /// <summary>The most hidden items the board may reveal, <see cref="CareerTunes.RevealAll"/> or
-    /// near it for all; a contract's own count goes through <see cref="Reveals"/>.</summary>
-    public int RevealCap => Reveals(CareerTunes.RevealAll);
 
     /// <summary>The gang's heat and fame, the law's lines and fee.</summary>
     public Notoriety Notoriety { get; }
@@ -297,31 +204,13 @@ public sealed class CareerState
         return def;
     }
 
-    /// <summary>The points <paramref name="contract"/> offers: the radio room's plus its employer's tier's
-    /// <see cref="CareerTunes.StandingNegotiationPoints"/>, never below none.</summary>
-    public int NegotiationPointsFor(Contract contract) =>
-        Math.Max(0, Zeppelin.NegotiationPoints + Tunes.StandingNegotiationPoints[Standing.TierOf((contract ?? throw new ArgumentNullException(nameof(contract))).EmployerFaction, Tunes)]);
-
-    /// <summary>How many of a contract's <paramref name="hidden"/> items the board reveals. A fit
-    /// operator of full skill reaches the room's reveal, a weaker one the tunes' cut less.</summary>
-    public int Reveals(int hidden)
-    {
-        if (!Hands.RadioOperatorAboard)
-        {
-            return 0;
-        }
-
-        int shown = Math.Min(Math.Max(0, hidden), Zeppelin.AtLevel(Tunes.RadioRoomReveals, ZeppelinModule.RadioRoom));
-        return Hands.RadioOperatorSkill >= Tunes.RadioOperatorFullSkill ? shown : Math.Max(0, shown - Tunes.WeakOperatorRevealCut);
-    }
-
     /// <summary>Passes <paramref name="days"/> days in port. Each day refreshes every port's board and
     /// works the queue. It brings each hurt member and the shipyard's work a day nearer done. Each
     /// payday charges wages, upkeep and the debt, then restocks every port's shelf and recruit pool.
     /// No day passes while an event waits for its answer.</summary>
     public void AdvanceDays(int days)
     {
-        if (PendingEvent == null)
+        if (Jobs.PendingEvent == null)
         {
             AdvanceDays(days, inPort: true);
         }
@@ -330,7 +219,7 @@ public sealed class CareerState
     /// <summary>
     /// Travels to <paramref name="portId"/>: pays <see cref="Voyage.TripQuote"/>'s fuel under <see cref="LedgerCategory.Fuel"/>,
     /// passes its days through <see cref="AdvanceDays"/> with the queue at the trip's rate, and moors there. The
-    /// trip rolls an ambush at departure, which sets <see cref="PendingDefence"/>. Without one it rolls the trip's
+    /// trip rolls an ambush at departure, which sets <see cref="Jobs.PendingDefence"/>. Without one it rolls the trip's
     /// event on mooring, then the arrival's. Refused, changing nothing, for any refusal, which the returned trip names.
     /// </summary>
     public Trip Travel(string portId)
@@ -349,13 +238,13 @@ public sealed class CareerState
         Voyage.MoorAt(to.Id);
 
         // A defence a payday on the trip raised follows the zeppelin to its mooring; an ambush takes its place.
-        PendingDefence = ambush || PendingDefence != null ? to : null;
-        PendingDefenceKind = ambush ? DefenceKind.Ambush : PendingDefenceKind;
+        Jobs.PendingDefence = ambush || Jobs.PendingDefence != null ? to : null;
+        Jobs.PendingDefenceKind = ambush ? DefenceKind.Ambush : Jobs.PendingDefenceKind;
         Hands.ArriveCrew(trip.Days);
         if (!ambush)
         {
-            RollEvent(EventTrigger.Trip);
-            RollEvent(EventTrigger.Arrival);
+            Jobs.RollEvent(EventTrigger.Trip);
+            Jobs.RollEvent(EventTrigger.Arrival);
         }
 
         return trip with { Ambush = ambush };
@@ -367,12 +256,12 @@ public sealed class CareerState
     /// first, then a pending event, each in no days, so the skip passes none.</summary>
     public CareerEvent NextEvent()
     {
-        if (PendingDefence != null)
+        if (Jobs.PendingDefence != null)
         {
             return new CareerEvent(CareerEventKind.BaseDefence, 0);
         }
 
-        if (PendingEvent != null)
+        if (Jobs.PendingEvent != null)
         {
             return new CareerEvent(CareerEventKind.Event, 0);
         }
@@ -403,107 +292,6 @@ public sealed class CareerState
         var next = NextEvent();
         AdvanceDays(next.Days);
         return next;
-    }
-
-    /// <summary>Takes offer <paramref name="id"/> off the moored board as the active contract. Refused
-    /// while another contract is active, a base defence or an event is pending, a <see cref="Spoils.PrizePending"/>, or the career is <see cref="Finished"/>.</summary>
-    public Contract? Accept(int id)
-    {
-        if (Finished || ActiveContract != null || PendingDefence != null || PendingEvent != null || Spoils.PrizePending)
-        {
-            return null;
-        }
-
-        ActiveContract = Voyage.Board.Accept(id);
-        if (ActiveContract != null)
-        {
-            Hands.Sabotage(ActiveContract);
-        }
-
-        // B16: the studio's camera plane rides the next contract taken.
-        if (ActiveContract != null && PendingEventSortie == EventSortieKind.CameraPlane)
-        {
-            ActiveContract = ActiveContract with { Event = EventSortieKind.CameraPlane };
-            ClearEventSortie();
-        }
-
-        return ActiveContract;
-    }
-
-    /// <summary>Takes offer <paramref name="id"/> as <see cref="Accept(int)"/> does, on <paramref name="terms"/>,
-    /// which the debrief applies. Refused, the board unchanged, for a negative term or terms spending
-    /// more than the offer's <see cref="NegotiationPointsFor"/>.</summary>
-    public Contract? Accept(int id, Negotiation terms)
-    {
-        // Each term bounded first, so the sum cannot overflow past the check.
-        int points = Voyage.Board.Offers.FirstOrDefault(c => c.Id == id) is { } offer ? NegotiationPointsFor(offer) : 0;
-        bool inRange = new[] { terms.Fee, terms.Salvage, terms.Expenses, terms.NoQuestions }.All(t => t >= 0 && t <= points);
-        if (!inRange || terms.Points > points || Accept(id) is not { } contract)
-        {
-            return null;
-        }
-
-        ActiveContract = contract with { Terms = terms };
-        return ActiveContract;
-    }
-
-    /// <summary>Drops the active contract, which pays nothing. A base defence dropped is conceded, lost
-    /// as a flown one is, the hunters' fight too. An event sortie dropped leaves its slot.</summary>
-    public void AbandonContract()
-    {
-        if (ActiveContract?.Job == JobType.Defence)
-        {
-            EndDefence(lost: true, gasbagsLost: 0);
-        }
-
-        if (ActiveContract?.Event is { } kind && kind != EventSortieKind.CameraPlane)
-        {
-            ClearEventSortie();
-        }
-
-        ActiveContract = null;
-    }
-
-    /// <summary>Takes the pending base defence (<see cref="DefenceContract"/>) as the active contract, so
-    /// the flight check flies it; the one taken already answers again. Null with none pending or the career <see cref="Finished"/>.</summary>
-    public Contract? TakeDefence()
-    {
-        if (Finished)
-        {
-            return null;
-        }
-
-        if (ActiveContract != null)
-        {
-            return ActiveContract.Job == JobType.Defence ? ActiveContract : null;
-        }
-
-        ActiveContract = DefenceContract;
-        return ActiveContract;
-    }
-
-    /// <summary>Takes the pending event sortie (<see cref="EventSortieContract"/>) as the active contract, so the flight check flies
-    /// it; the one taken already answers again. Null while another contract, a base defence or an event waits, the career is
-    /// <see cref="Finished"/>, or for the camera plane. A duel or mutiny with nobody left to fly is dropped.</summary>
-    public Contract? TakeEventSortie()
-    {
-        if (Finished || PendingDefence != null || PendingEvent != null)
-        {
-            return null;
-        }
-
-        if (ActiveContract != null)
-        {
-            return ActiveContract.Event is { } kind && kind != EventSortieKind.CameraPlane ? ActiveContract : null;
-        }
-
-        ActiveContract = EventSortieContract;
-        if (ActiveContract == null && PendingEventSortie is EventSortieKind.PilotDuel or EventSortieKind.Mutiny)
-        {
-            ClearEventSortie();
-        }
-
-        return ActiveContract;
     }
 
     /// <summary>Settles rival ace <paramref name="aceId"/> after a sortie of <paramref name="threat"/> skulls. Downed,
@@ -541,81 +329,6 @@ public sealed class CareerState
         return AceFate.Escaped;
     }
 
-    /// <summary>Answers the pending event with choice <paramref name="choice"/> and applies its <see cref="EventChoice"/>. Cash and
-    /// debt go on event ledger lines, a cost charged as a bill. Then come morale, standing, heat, fame and the grudge. Last come
-    /// its member leaving, a hand joining while the quarters have room, the gas cells and the event sortie. The debt
-    /// warning's payment comes when cash covers <see cref="ArrearsDue"/>. Null, changing nothing, with no event pending, no such
-    /// choice or the career <see cref="Finished"/>.</summary>
-    public EventChoice? AnswerEvent(int choice)
-    {
-        if (Finished || PendingEvent is not { } pending || PendingEventDef is not { } ev || choice < 0 || choice >= ev.Choices.Count)
-        {
-            return null;
-        }
-
-        var pick = ev.Choices[choice];
-        var member = Hands.Member(pending.Crew);
-        string note = "event " + ev.Id;
-        PendingEvent = null;
-        if (pick.Cash > 0)
-        {
-            Ledger.Earn(Day, LedgerCategory.Event, pick.Cash, note);
-        }
-
-        Ledger.Charge(Day, LedgerCategory.Event, -pick.Cash, note);
-        Ledger.Owe(Day, LedgerCategory.Event, pick.Debt, note);
-        if (member != null)
-        {
-            member.Morale += pick.Morale;
-        }
-
-        Hands.ShakeCrew(pick.CrewMorale);
-        Standing.Change(pending.Faction, pick.Standing);
-        Notoriety.Add(pick.Heat);
-        Notoriety.Fame = Math.Max(0, Notoriety.Fame + pick.Fame);
-        if (Rivals.Of(pending.Rival) is { } rival)
-        {
-            rival.Grudge += pick.Grudge;
-        }
-
-        if (pick.Leaves && member != null && Hands.Dismiss(member.Id))
-        {
-            Ledger.Earn(Day, LedgerCategory.Event, 0, FormattableString.Invariant($"{member.Name} left the crew at {Voyage.Moored.Name}"));
-        }
-
-        if (pick.Joins is { } role && !Hands.QuartersFull)
-        {
-            var hand = Hands.Enlist(CrewMember.Roll(role, CareerDice.For(Seed, "event-crew", Day), Tunes.RecruitSkill, Tunes));
-            Ledger.Earn(Day, LedgerCategory.Event, 0, FormattableString.Invariant($"{hand.Name} joined the crew at {Voyage.Moored.Name}"));
-        }
-
-        if (pick.WreckCells)
-        {
-            Zeppelin.WreckGasCells();
-        }
-
-        PendingEventSortie = pick.Sortie ?? PendingEventSortie;
-        if (pick.Sortie is { } asked)
-        {
-            // B16: who flies against the gang, fixed at the answer.
-            EventSortieCrew = asked switch
-            {
-                EventSortieKind.PilotDuel when member != null => new[] { member.Id },
-                EventSortieKind.Mutiny => Hands.AngryCrew.Take(Tunes.MutinyDeserters).Select(c => c.Id).ToArray(),
-                _ => Array.Empty<int>(),
-            };
-        }
-
-        if (pick.PayArrears && ArrearsDue > 0 && Ledger.CanAfford(ArrearsDue))
-        {
-            Ledger.TrySpend(Day, LedgerCategory.Event, Tunes.ArrearsPenalty, "the moneylender's penalty");
-            Ledger.PayDebt(Day, MissedInstalment, "the missed instalment");
-            MissedInstalment = 0;
-        }
-
-        return pick;
-    }
-
     /// <summary>Applies a flown sortie to the career and closes the active contract. A met primary pays
     /// the fee (with the weather's share when flown), the tunes' bonus per secondary and each bonus objective
     /// met. A <see cref="SortieResult.Ferried"/> one is charged the ferry fee per plane flown and skull. Each
@@ -625,7 +338,7 @@ public sealed class CareerState
     public SortieOutcome CompleteSortie(SortieResult result, Func<int, LoadoutDef?>? stockFit = null)
     {
         ArgumentNullException.ThrowIfNull(result);
-        var contract = ActiveContract ?? throw new InvalidOperationException("no contract is active");
+        var contract = Jobs.ActiveContract ?? throw new InvalidOperationException("no contract is active");
         // C23: what the sortie moves, read back before the days pass for the debrief.
         var (standingBefore, heatBefore, fameBefore) = (Standing.All.ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal), Notoriety.Heat, Notoriety.Fame);
         // The weather's share of the base fee is added as the board showed it (A3's ContractModifiers.Fee).
@@ -639,7 +352,7 @@ public sealed class CareerState
             : 0;
 
         // B18: every bonus the contract rolled, met or not; the first Reveals of them the board showed.
-        int shown = modifiers.BonusesShown(Reveals(modifiers.Hidden)).Count;
+        int shown = modifiers.BonusesShown(Jobs.Reveals(modifiers.Hidden)).Count;
         var bonuses = modifiers.Bonuses
             .Select((b, i) => new BonusOutcome(b, result.PrimaryMet && result.BonusesMet.Contains(b.Kind), i < shown))
             .ToList();
@@ -724,8 +437,8 @@ public sealed class CareerState
         Spoils.RollSalvage(result, contract.Threat, contract.Terms.ExtraPicks(Tunes));
         var prizes = Spoils.TakePrizes(result, contract.Threat, stockFit);
         var captives = Spoils.TakeCaptives(result, contract);
-        ActiveContract = null;
-        var (plunder, cells) = defence ? EndDefence(lost: !result.PrimaryMet, result.GasbagsLost, result.HullLost) : (0, false);
+        Jobs.ActiveContract = null;
+        var (plunder, cells) = defence ? Jobs.EndDefence(lost: !result.PrimaryMet, result.GasbagsLost, result.HullLost) : (0, false);
         Hands.WeighSortie(contract, result.PrimaryMet, fee + bonus + bonusPay);
         Standing.Weigh(contract, result.PrimaryMet, Factions.Shipped, Tunes);
 
@@ -755,10 +468,10 @@ public sealed class CareerState
 
         // Last, since a traitor flown off takes a plane out of the list every report indexes.
         var traitor = Hands.SettleTraitor(result, contract.Threat);
-        var deserters = SettleRebels(contract, rebels);
+        var deserters = Jobs.SettleRebels(contract, rebels);
         if (contract.Event is { } flown && flown != EventSortieKind.CameraPlane)
         {
-            ClearEventSortie();
+            Jobs.ClearEventSortie();
         }
         var standing = standingBefore.Keys.Union(Standing.All.Keys, StringComparer.Ordinal)
             .Select(f => (f, Delta: Standing.Of(f) - standingBefore.GetValueOrDefault(f))).Where(s => s.Delta != 0)
@@ -775,7 +488,8 @@ public sealed class CareerState
     /// <summary>Restores a saved career exactly; the store's seam.</summary>
     internal static CareerState Restore(string name, ulong seed, int day, Ledger ledger, IEnumerable<PlaneInstance> planes, Contract? active)
     {
-        var state = new CareerState(name, seed, ledger) { Day = day, ActiveContract = active };
+        var state = new CareerState(name, seed, ledger) { Day = day };
+        state.Jobs.ActiveContract = active;
         state._planes.AddRange(planes);
         foreach (var port in state.Voyage.Ports)
         {
@@ -783,37 +497,6 @@ public sealed class CareerState
         }
 
         return state;
-    }
-
-    /// <summary>Clears the pending base defence. A lost one is plundered of <see cref="CareerTunes.DefencePlunderShare"/>
-    /// of the cash and wrecks the gas cells (decision 17). A won one wrecks them when any gas bag fell (decision 22).
-    /// The collectors beaten clear the debt warning; the collectors winning with the hull down finish the career (decision 4).</summary>
-    internal (int Plunder, bool CellsWrecked) EndDefence(bool lost, int gasbagsLost, bool hullLost = false)
-    {
-        string at = PendingDefence?.Name ?? Voyage.Moored.Name;
-        bool collectors = PendingDefenceKind == DefenceKind.Collectors;
-        PendingDefence = null;
-        PendingDefenceKind = DefenceKind.Ambush;
-        MissedInstalment = collectors && !lost ? 0 : MissedInstalment;
-        if (collectors && lost && hullLost)
-        {
-            Finished = true;
-            return (0, false);
-        }
-
-        int plunder = lost ? (int)Math.Round(Ledger.Cash * Tunes.DefencePlunderShare, MidpointRounding.AwayFromZero) : 0;
-        if (plunder > 0)
-        {
-            Pay(LedgerCategory.Plunder, plunder, "raiders at " + at);
-        }
-
-        bool cells = lost || gasbagsLost > 0;
-        if (cells)
-        {
-            Zeppelin.WreckGasCells();
-        }
-
-        return (plunder, cells);
     }
 
     /// <summary>Every purchase the captain makes, the modules' too; a finished career buys nothing.</summary>
@@ -859,12 +542,12 @@ public sealed class CareerState
                 Notoriety.PayTheLaw(inPort);
                 if (Notoriety.HuntOn)
                 {
-                    RaiseDefence(DefenceKind.Hunt);
+                    Jobs.RaiseDefence(DefenceKind.Hunt);
                 }
 
                 if (inPort)
                 {
-                    RollEvent(EventTrigger.Payday);
+                    Jobs.RollEvent(EventTrigger.Payday);
                 }
             }
         }
@@ -875,7 +558,7 @@ public sealed class CareerState
         bool wagesMet = Ledger.CanAfford(Hands.WageBill);
         Ledger.Charge(Day, LedgerCategory.Wages, Hands.WageBill);
         Ledger.Charge(Day, LedgerCategory.Upkeep, Zeppelin.WeeklyUpkeep);
-        WeighDebt(Ledger.ServiceDebt(Day, Tunes));
+        Jobs.WeighDebt(Ledger.ServiceDebt(Day, Tunes));
         Hands.WeighWeek(wagesMet);
         foreach (var port in Voyage.Ports)
         {
@@ -885,53 +568,6 @@ public sealed class CareerState
 
         Market.RollBrokers();
         Rivals.Tick(Week, Day, Voyage.Ports, Tunes);
-    }
-
-    // The week's debt service (decision 11). A first short instalment stands as the warning and raises its event unless
-    // another waits; a second while it stands sends the collectors. A cleared debt clears it.
-    private void WeighDebt(int missed)
-    {
-        if (Ledger.Debt == 0 || !Tunes.Collectors)
-        {
-            MissedInstalment = 0;
-        }
-        else if (missed > 0 && MissedInstalment > 0)
-        {
-            RaiseDefence(DefenceKind.Collectors);
-        }
-        else if (missed > 0)
-        {
-            MissedInstalment = missed;
-
-            // ponytail: a warning that finds another event waiting is on record but never shown; queue it if that bites.
-            if (PendingEvent == null)
-            {
-                PendingEvent = new PendingEvent(CareerEvents.DebtWarning, Day);
-                LastEventDay = Day;
-            }
-        }
-    }
-
-    // A base defence of kind at the mooring, unless one is pending or being flown.
-    private void RaiseDefence(DefenceKind kind)
-    {
-        if (PendingDefence == null && ActiveContract?.Job != JobType.Defence)
-        {
-            PendingDefence = Voyage.Moored;
-            PendingDefenceKind = kind;
-        }
-    }
-
-    // An event of trigger fires unless one waits or the last fired within the cooldown.
-    private void RollEvent(EventTrigger trigger)
-    {
-        if (PendingEvent != null || (LastEventDay is { } last && Day - last < Tunes.EventCooldownDays))
-        {
-            return;
-        }
-
-        PendingEvent = CareerEvents.Shipped.Roll(this, trigger);
-        LastEventDay = PendingEvent != null ? Day : LastEventDay;
     }
 
     // The work queue's quote for every plane the sortie flew, at the current pairing.
@@ -958,77 +594,4 @@ public sealed class CareerState
         }
     }
 
-    // B16: the event sortie's slot emptied, once flown, declined or spent on a contract.
-    private void ClearEventSortie()
-    {
-        PendingEventSortie = null;
-        EventSortieCrew = Array.Empty<int>();
-    }
-
-    // The fit members of EventSortieCrew who fly against the gang on a duel or mutiny of kind, each in a plane that can fly. A rebel
-    // takes the plane they last flew, else the last one free. The captain's last plane, or the first, is never taken.
-    private List<(CrewMember Member, int Plane)> RebelsFor(EventSortieKind? kind)
-    {
-        var rebels = new List<(CrewMember, int)>();
-        if (kind is not (EventSortieKind.PilotDuel or EventSortieKind.Mutiny))
-        {
-            return rebels;
-        }
-
-        bool Flew(int plane, int crew) => LastPairing.TryGetValue(_planes[plane].Build.Name, out int id) && id == crew;
-        var free = Enumerable.Range(0, _planes.Count).Where(i => _planes[i].CanFly).OrderBy(i => Flew(i, Hands.Captain.Id) ? 0 : 1).ToList();
-        foreach (var member in EventSortieCrew.Select(id => Hands.Member(id)).OfType<CrewMember>().Where(c => c.IsFit))
-        {
-            if (free.Count < 2)
-            {
-                break;
-            }
-
-            int own = free.FindIndex(i => Flew(i, member.Id));
-            int at = own > 0 ? own : free.Count - 1;
-            rebels.Add((member, free[at]));
-            free.RemoveAt(at);
-        }
-
-        return rebels;
-    }
-
-    // A pilot duel's opponent keeps their place: beaten, their morale falls, winning it rises. A mutiny's deserters leave the crew.
-    // Downed, the plane already a wreck, each dies or, bailed out, goes to the brig while it has room. Still up, they get away with the plane.
-    private List<TraitorOutcome> SettleRebels(Contract contract, List<(RebelReport Report, PlaneInstance Plane, CrewMember? Member)> rebels)
-    {
-        var fates = new List<TraitorOutcome>();
-        foreach (var (report, plane, member) in rebels)
-        {
-            if (member == null)
-            {
-                continue;
-            }
-
-            if (contract.Event == EventSortieKind.PilotDuel)
-            {
-                member.Morale += report.Downed ? Tunes.DuelBeatenMorale : Tunes.DuelWonMorale;
-                continue;
-            }
-
-            Hands.Dismiss(member.Id);
-            if (!report.Downed)
-            {
-                RemovePlane(plane);
-                fates.Add(new TraitorOutcome(member, AceFate.Escaped));
-            }
-            else if (report.Bailed && Spoils.Captives.Count < Zeppelin.BrigCap)
-            {
-                ulong seed = CareerDice.For(Seed, Captive.Stream, Day, -3, member.Id).Next(0);
-                Spoils.Imprison(new Captive(seed, CaptiveRank.Pilot, Tunes.CaptivePilotRansom * Math.Max(1, contract.Threat), AceName: member.Name));
-                fates.Add(new TraitorOutcome(member, AceFate.Captured));
-            }
-            else
-            {
-                fates.Add(new TraitorOutcome(member, AceFate.Killed));
-            }
-        }
-
-        return fates;
-    }
 }

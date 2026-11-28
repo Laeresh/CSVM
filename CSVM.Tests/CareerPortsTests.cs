@@ -79,7 +79,7 @@ public class CareerPortsTests
         }
 
         Assert.True(state.Voyage.MoorAt("manhattan"));
-        Assert.Equal("C5", state.Accept(state.Voyage.Board.Offers[0].Id)!.Chapter);
+        Assert.Equal("C5", state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!.Chapter);
         Assert.False(state.Voyage.MoorAt("atlantis"));
         Assert.Equal("manhattan", state.Voyage.Moored.Id);
     }
@@ -123,7 +123,7 @@ public class CareerPortsTests
         Assert.True(state.Voyage.MoorAt("sky-haven"));
         Assert.True(state.Market.BuyRounds(state.Voyage.Shelf.SpecialistStock.First().Key, 1));
         Assert.NotNull(state.Hands.Hire(state.Voyage.Recruits.Candidates[0]));
-        state.Accept(state.Voyage.Board.Offers[1].Id);
+        state.Jobs.Accept(state.Voyage.Board.Offers[1].Id);
         state.AdvanceDays(9);
         string text = CareerStore.Serialize(state);
 
@@ -131,7 +131,7 @@ public class CareerPortsTests
 
         Assert.Equal(text, CareerStore.Serialize(loaded));
         Assert.Equal("sky-haven", loaded.Voyage.Moored.Id);
-        Assert.Equal("C4", loaded.ActiveContract!.Chapter);
+        Assert.Equal("C4", loaded.Jobs.ActiveContract!.Chapter);
         Assert.Equal(3, (int)JsonNode.Parse(text)!["version"]!);
         Assert.Null(CareerStore.Deserialize(text.Replace("\"port\": \"sky-haven\"", "\"port\": \"atlantis\"", System.StringComparison.Ordinal)));
     }
@@ -143,7 +143,7 @@ public class CareerPortsTests
         state.AdvanceDays(3);
         Assert.True(state.Market.BuyRounds(state.Voyage.Shelf.SpecialistStock.First().Key, 1));
         Assert.NotNull(state.Hands.Hire(state.Voyage.Recruits.Candidates[1]));
-        state.Accept(state.Voyage.Board.Offers[0].Id);
+        state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
 
         // The version 2 shape: one port's shelf, recruits and board at the root, contracts without a world.
         var json = JsonNode.Parse(CareerStore.Serialize(state))!.AsObject();
@@ -171,7 +171,7 @@ public class CareerPortsTests
         Assert.Equal(state.Voyage.Shelf.SpecialistStock, loaded.Voyage.Shelf.SpecialistStock);
         Assert.Equal(state.Voyage.Shelf.Airframes, loaded.Voyage.Shelf.Airframes);
         Assert.Equal(state.Voyage.Recruits.HiredSlots, loaded.Voyage.Recruits.HiredSlots);
-        Assert.Equal(state.ActiveContract, loaded.ActiveContract);
+        Assert.Equal(state.Jobs.ActiveContract, loaded.Jobs.ActiveContract);
         Assert.All(loaded.Voyage.Board.Offers, c => Assert.Equal(CareerPorts.StartWorld, c.Chapter));
 
         // The other ports roll this week's stock and a full board on their own worlds.

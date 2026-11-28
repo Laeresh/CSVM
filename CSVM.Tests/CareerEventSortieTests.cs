@@ -25,14 +25,14 @@ public class CareerEventSortieTests
     public void AnEventSortie_IsItsJobAtTheMooredPortsThreatFloor(EventSortieKind kind, JobType job)
     {
         var state = Gang();
-        state.PendingEventSortie = kind;
+        state.Jobs.PendingEventSortie = kind;
 
-        var contract = state.TakeEventSortie();
+        var contract = state.Jobs.TakeEventSortie();
 
         Assert.NotNull(contract);
-        Assert.Same(contract, state.ActiveContract);
+        Assert.Same(contract, state.Jobs.ActiveContract);
         Assert.Equal((job, kind, state.Tunes.ThreatFloorOf(state.Voyage.Moored.Region), state.Voyage.Moored.World), (contract!.Job, contract.Event, contract.Threat, contract.Chapter));
-        Assert.Same(contract, state.TakeEventSortie());
+        Assert.Same(contract, state.Jobs.TakeEventSortie());
         switch (kind)
         {
             case EventSortieKind.MerchantDefence:
@@ -52,29 +52,29 @@ public class CareerEventSortieTests
     public void TheCameraPlane_FliesNoContractOfItsOwn_AndRidesTheNextOneTaken()
     {
         var state = Gang();
-        state.PendingEventSortie = EventSortieKind.CameraPlane;
-        Assert.Null(state.EventSortieContract);
-        Assert.Null(state.TakeEventSortie());
+        state.Jobs.PendingEventSortie = EventSortieKind.CameraPlane;
+        Assert.Null(state.Jobs.EventSortieContract);
+        Assert.Null(state.Jobs.TakeEventSortie());
 
-        var taken = state.Accept(state.Voyage.Board.Offers[0].Id);
+        var taken = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
 
         Assert.Equal(EventSortieKind.CameraPlane, taken?.Event);
-        Assert.Null(state.PendingEventSortie);
+        Assert.Null(state.Jobs.PendingEventSortie);
     }
 
     [Fact]
     public void AnEventSortie_WaitsBehindAnEventABaseDefenceOrAnotherContract()
     {
         var state = Gang();
-        state.PendingEventSortie = EventSortieKind.Hunters;
-        state.PendingEvent = new PendingEvent("camera-plane", 0);
-        Assert.Null(state.TakeEventSortie());
-        state.PendingEvent = null;
-        state.Accept(state.Voyage.Board.Offers[0].Id);
-        Assert.Null(state.TakeEventSortie());
-        state.AbandonContract();
+        state.Jobs.PendingEventSortie = EventSortieKind.Hunters;
+        state.Jobs.PendingEvent = new PendingEvent("camera-plane", 0);
+        Assert.Null(state.Jobs.TakeEventSortie());
+        state.Jobs.PendingEvent = null;
+        state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
+        Assert.Null(state.Jobs.TakeEventSortie());
+        state.Jobs.AbandonContract();
 
-        Assert.NotNull(state.TakeEventSortie());
+        Assert.NotNull(state.Jobs.TakeEventSortie());
     }
 
     [Fact]
@@ -82,15 +82,15 @@ public class CareerEventSortieTests
     {
         var state = Gang();
         var pilot = state.Hands.Crew.First(c => c.IsPilot);
-        state.PendingEvent = new PendingEvent("card-debt", 0, pilot.Id);
-        Assert.Equal("Let them settle it in the air", state.AnswerEvent(2)!.Text);
-        Assert.Equal(EventSortieKind.PilotDuel, state.PendingEventSortie);
-        Assert.Equal(new[] { pilot.Id }, state.EventSortieCrew);
+        state.Jobs.PendingEvent = new PendingEvent("card-debt", 0, pilot.Id);
+        Assert.Equal("Let them settle it in the air", state.Jobs.AnswerEvent(2)!.Text);
+        Assert.Equal(EventSortieKind.PilotDuel, state.Jobs.PendingEventSortie);
+        Assert.Equal(new[] { pilot.Id }, state.Jobs.EventSortieCrew);
 
-        var duel = state.TakeEventSortie()!;
+        var duel = state.Jobs.TakeEventSortie()!;
 
         Assert.Equal((JobType.Duel, EventSortieKind.PilotDuel), (duel.Job, duel.Event));
-        var (member, plane) = Assert.Single(state.EventRebels);
+        var (member, plane) = Assert.Single(state.Jobs.EventRebels);
         Assert.Same(pilot, member);
         Assert.Equal(state.Planes.Count - 1, plane);
         Assert.DoesNotContain(plane, SortieOrder.DefaultPlanes(state, SortieOrder.MaxSeats));
@@ -110,14 +110,14 @@ public class CareerEventSortieTests
         }
 
         Assert.True(state.Hands.MutinyBrewing);
-        state.PendingEvent = new PendingEvent("mutiny", 0);
-        state.AnswerEvent(2);
-        Assert.Equal(pilots.Take(2).Select(m => m.Id), state.EventSortieCrew);
+        state.Jobs.PendingEvent = new PendingEvent("mutiny", 0);
+        state.Jobs.AnswerEvent(2);
+        Assert.Equal(pilots.Take(2).Select(m => m.Id), state.Jobs.EventSortieCrew);
 
-        var mutiny = state.TakeEventSortie()!;
+        var mutiny = state.Jobs.TakeEventSortie()!;
 
         Assert.Equal((JobType.Patrol, EventSortieKind.Mutiny), (mutiny.Job, mutiny.Event));
-        Assert.Equal(new[] { (pilots[0], 3), (pilots[1], 2) }, state.EventRebels);
+        Assert.Equal(new[] { (pilots[0], 3), (pilots[1], 2) }, state.Jobs.EventRebels);
         Assert.Equal(new[] { 0, 1 }, SortieOrder.DefaultPlanes(state, SortieOrder.MaxSeats));
         Assert.Equal(new int?[] { pilots[2].Id }, SortieOrder.DefaultPilots(state, new[] { 1 }));
     }
@@ -126,12 +126,12 @@ public class CareerEventSortieTests
     public void ADuelOrMutinyWithNobodyLeftToFly_IsDropped()
     {
         var state = Gang();
-        state.PendingEventSortie = EventSortieKind.Mutiny;
-        state.EventSortieCrew = new[] { 99 };
+        state.Jobs.PendingEventSortie = EventSortieKind.Mutiny;
+        state.Jobs.EventSortieCrew = new[] { 99 };
 
-        Assert.Null(state.TakeEventSortie());
-        Assert.Null(state.PendingEventSortie);
-        Assert.Empty(state.EventSortieCrew);
+        Assert.Null(state.Jobs.TakeEventSortie());
+        Assert.Null(state.Jobs.PendingEventSortie);
+        Assert.Empty(state.Jobs.EventSortieCrew);
     }
 
     [Theory]
@@ -142,8 +142,8 @@ public class CareerEventSortieTests
     {
         var state = Gang();
         var deserter = state.Hands.Crew.First(c => c.IsPilot);
-        state.PendingEventSortie = EventSortieKind.Mutiny;
-        state.EventSortieCrew = new[] { deserter.Id };
+        state.Jobs.PendingEventSortie = EventSortieKind.Mutiny;
+        state.Jobs.EventSortieCrew = new[] { deserter.Id };
         var (_, plane) = Assert.Single(RebelsAfterTaking(state));
         var stolen = state.Planes[plane];
         int planes = state.Planes.Count;
@@ -163,8 +163,8 @@ public class CareerEventSortieTests
         Assert.Equal(bailed, state.Spoils.Captives.Any(c => c.AceName == deserter.Name));
         Assert.Empty(state.Spoils.Salvage);
         Assert.Equal((0, 0), (state.Notoriety.Heat, state.Notoriety.Fame));
-        Assert.Null(state.PendingEventSortie);
-        Assert.Empty(state.EventSortieCrew);
+        Assert.Null(state.Jobs.PendingEventSortie);
+        Assert.Empty(state.Jobs.EventSortieCrew);
     }
 
     [Theory]
@@ -175,8 +175,8 @@ public class CareerEventSortieTests
         var state = Gang();
         var pilot = state.Hands.Crew.First(c => c.IsPilot);
         int morale = pilot.Morale;
-        state.PendingEventSortie = EventSortieKind.PilotDuel;
-        state.EventSortieCrew = new[] { pilot.Id };
+        state.Jobs.PendingEventSortie = EventSortieKind.PilotDuel;
+        state.Jobs.EventSortieCrew = new[] { pilot.Id };
         var (_, plane) = Assert.Single(RebelsAfterTaking(state));
 
         var outcome = state.CompleteSortie(new SortieResult
@@ -191,7 +191,7 @@ public class CareerEventSortieTests
         Assert.Equal(won, !state.Planes[plane].CanFly);
         Assert.Equal(morale + (won ? state.Tunes.DuelBeatenMorale : state.Tunes.DuelWonMorale) + (won ? state.Tunes.MoraleWin : 0), pilot.Morale);
         Assert.Equal((0, 0, 0), (outcome.Fee, state.Notoriety.Heat, state.Notoriety.Fame));
-        Assert.Null(state.PendingEventSortie);
+        Assert.Null(state.Jobs.PendingEventSortie);
     }
 
     [Theory]
@@ -201,8 +201,8 @@ public class CareerEventSortieTests
     public void TheStudio_PaysForItsCameraPlane_OnlyBroughtThroughAMetPrimary(bool won, bool filmed)
     {
         var state = Gang();
-        state.PendingEventSortie = EventSortieKind.CameraPlane;
-        var contract = state.Accept(state.Voyage.Board.Offers[0].Id)!;
+        state.Jobs.PendingEventSortie = EventSortieKind.CameraPlane;
+        var contract = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
         int pay = (int)Math.Round(contract.Fee * state.Tunes.CameraPlaneFeeShare, MidpointRounding.AwayFromZero);
 
         var outcome = state.CompleteSortie(new SortieResult { PrimaryMet = won, CameraFilmed = filmed && won });
@@ -216,20 +216,20 @@ public class CareerEventSortieTests
     {
         var state = Gang();
         var pilot = state.Hands.Crew.First(c => c.IsPilot);
-        state.PendingEventSortie = EventSortieKind.PilotDuel;
-        state.EventSortieCrew = new[] { pilot.Id };
-        state.TakeEventSortie();
+        state.Jobs.PendingEventSortie = EventSortieKind.PilotDuel;
+        state.Jobs.EventSortieCrew = new[] { pilot.Id };
+        state.Jobs.TakeEventSortie();
         string text = CareerStore.Serialize(state);
         var loaded = CareerStore.Deserialize(text)!;
 
-        Assert.Equal(state.ActiveContract, loaded.ActiveContract);
-        Assert.Equal((EventSortieKind.PilotDuel, (string?)null, (string?)null), (loaded.ActiveContract!.Event!.Value, loaded.ActiveContract.EmployerFaction, loaded.ActiveContract.TargetFaction));
-        Assert.Equal(new[] { pilot.Id }, loaded.EventSortieCrew);
+        Assert.Equal(state.Jobs.ActiveContract, loaded.Jobs.ActiveContract);
+        Assert.Equal((EventSortieKind.PilotDuel, (string?)null, (string?)null), (loaded.Jobs.ActiveContract!.Event!.Value, loaded.Jobs.ActiveContract.EmployerFaction, loaded.Jobs.ActiveContract.TargetFaction));
+        Assert.Equal(new[] { pilot.Id }, loaded.Jobs.EventSortieCrew);
         Assert.Equal(text, CareerStore.Serialize(loaded));
 
         var older = JsonNode.Parse(text)!.AsObject();
         older.Remove("eventSortieCrew");
-        Assert.Empty(CareerStore.Deserialize(older.ToJsonString())!.EventSortieCrew);
+        Assert.Empty(CareerStore.Deserialize(older.ToJsonString())!.Jobs.EventSortieCrew);
     }
 
     [Fact]
@@ -274,8 +274,8 @@ public class CareerEventSortieTests
 
     private static List<(CrewMember Member, int Plane)> RebelsAfterTaking(CareerState state)
     {
-        Assert.NotNull(state.TakeEventSortie());
-        return state.EventRebels.ToList();
+        Assert.NotNull(state.Jobs.TakeEventSortie());
+        return state.Jobs.EventRebels.ToList();
     }
 
     private static string? Refusal(CareerState state, params SeatPick[] seats)

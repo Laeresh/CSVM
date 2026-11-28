@@ -978,7 +978,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 
 **`Session.Career`**, the career mode's state, engine-free: money, time, planes, crew, stock and contracts.
 
-- `src/Session/Career/CareerState.cs`, one career's state, composing its owned modules (Notoriety, Zeppelin, Voyage, Workshop, Market, Spoils, Hands), and its operations: paydays, restocks, board refreshes, accepting a contract and completing a sortie.
+- `src/Session/Career/CareerState.cs`, one career's state, composing its owned modules (Notoriety, Zeppelin, Voyage, Workshop, Market, Spoils, Hands, Jobs), and its operations: the day loop with its paydays, restocks and board refreshes, travel, and completing a sortie.
 - `src/Session/Career/CareerStore.cs`, JSON persistence for careers under `user://Careers/`, one file each with the previous save kept as a backup.
 - `src/Session/Career/CareerTunes.cs`, every economy number the career uses, each a tune, in one class.
 - `src/Session/Career/CrewMember.cs`, one crew member: the captain, a pilot with four skills, experience, traits and injury, or ground crew with one skill; each with an asking wage and morale.
@@ -995,6 +995,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/Voyage.cs`, the gang's ports and travel as an owned module of the career state: every port's state, the mooring and the moored port's shelf, recruits and board, the trip's quote and refusal, the ambush roll.
 - `src/Session/Career/Market.cs`, the port's trade as an owned module of the career state: buy and sell prices with the quartermaster and standing, the weekly brokers, and every purchase and sale of rounds, rockets, airframes, guns, engines, planes and crates.
 - `src/Session/Career/Hands.cs`, the gang's crew as an owned module of the career state: the roster and the captain, the wage bill and the Articles, morale, hiring and dismissal, experience and skill raises, injury, the best fit skills other rules read, and the traitors.
+- `src/Session/Career/Jobs.cs`, the gang's work as an owned module of the career state: the contract taken and its negotiation and reveals, the pending events and their answers, base defences, the moneylender's collectors, and event sorties with their rebels.
 - `src/Session/Career/Spoils.cs`, what sorties bring home as an owned module of the career state: the salvage pool and its picks, the cargo hold's crates, found planes, captured zeppelins, and the brig's captives with their ransom, recruiting and release.
 - `src/Session/Career/Workshop.cs`, the gang's work queue and the hangar's fitting as an owned module of the career state: every repair and refit in one queue, its daily work and bills, the gas cells' job, and the engines, guns, armour, hardpoints and paint fitted from the hold.
 - `src/Session/Career/PortShelf.cs`, one port's ammunition shelf: weekly-rolled specialist rounds and rockets.

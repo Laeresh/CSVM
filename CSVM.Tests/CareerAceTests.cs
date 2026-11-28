@@ -103,7 +103,7 @@ public class CareerAceTests
     {
         var planes = Enumerable.Range(0, 2).Select(i => new CustomPlaneDef { Name = $"Plane {i}", Airframe = 5, Engine = 1, PaintPattern = CustomPlaneDef.StockPattern });
         var state = CareerState.New("Sky Gang", 0x4A_06, planes, Tunes);
-        var contract = state.Accept(state.Voyage.Board.Offers[0].Id)!;
+        var contract = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
         var ace = RolledAce.Roll(contract, Names, Tunes);
         string text = CareerStore.Serialize(state);
 
@@ -113,7 +113,7 @@ public class CareerAceTests
         Assert.DoesNotContain(ace.Name.Split(' ')[1], saved.ToJsonString(), StringComparison.Ordinal);
         Assert.DoesNotContain("\"ace", saved.ToJsonString(), StringComparison.OrdinalIgnoreCase);
 
-        var loaded = CareerStore.Deserialize(text)!.ActiveContract!;
+        var loaded = CareerStore.Deserialize(text)!.Jobs.ActiveContract!;
         Assert.Equal(Key(ace), Key(RolledAce.Roll(loaded, Names, Tunes)));
     }
 

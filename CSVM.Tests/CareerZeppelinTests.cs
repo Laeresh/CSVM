@@ -56,7 +56,7 @@ public class CareerZeppelinTests
         Assert.Equal((8000, 5), state.Zeppelin.UpgradeQuote(ZeppelinModule.HangarDeck));
         Assert.True(state.Zeppelin.Upgrade(ZeppelinModule.HangarDeck));
         Assert.True(state.Zeppelin.InYard);
-        Assert.NotNull(state.Accept(state.Voyage.Board.Offers[0].Id));
+        Assert.NotNull(state.Jobs.Accept(state.Voyage.Board.Offers[0].Id));
 
         state.AdvanceDays(4);
         Assert.Equal(1, state.Zeppelin.Level(ZeppelinModule.HangarDeck));

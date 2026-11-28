@@ -100,7 +100,7 @@ public sealed class Zeppelin
     public int BrigCap => AtLevel(Tunes.BrigCaps, ZeppelinModule.Brig);
 
     /// <summary>The negotiation points the radio room gives every contract (decisions 2, 7); a contract's
-    /// own are <see cref="CareerState.NegotiationPointsFor"/>.</summary>
+    /// own are <see cref="Jobs.NegotiationPointsFor"/>.</summary>
     public int NegotiationPoints => AtLevel(Tunes.RadioRoomNegotiationPoints, ZeppelinModule.RadioRoom);
 
     private CareerTunes Tunes => _career.Tunes;

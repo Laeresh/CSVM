@@ -238,7 +238,7 @@ public class CareerTimeTests
         queued.Repair();
         queued.Damage(ArmourZone.Nose, 9);
         Assert.True(state.Workshop.QueueRepair(1));
-        state.Accept(state.Voyage.Board.Offers[0].Id);
+        state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
         var result = new SortieResult { PrimaryMet = false };
         result.Planes.Add(new PlaneReport { Plane = 0, ZoneDamage = new[] { 6, 0, 0, 0 } });
 

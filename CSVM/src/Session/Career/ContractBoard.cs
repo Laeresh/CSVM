@@ -11,7 +11,7 @@ public enum JobType
     Strike,
 
     /// <summary>A base defence against raiders who ambushed a trip (phase 3, decision 16); never
-    /// on a board (<see cref="CareerSorties.CanFly"/>), taken through <see cref="CareerState.TakeDefence"/>.</summary>
+    /// on a board (<see cref="CareerSorties.CanFly"/>), taken through <see cref="Jobs.TakeDefence"/>.</summary>
     Defence,
 
     /// <summary>Find and shoot down the contract's <see cref="RolledAce"/>, who flies with an escort (phase 4).</summary>
@@ -53,7 +53,7 @@ public enum EmployerKind
 }
 
 /// <summary>The negotiation points a contract was accepted on, spent on its fee, its salvage picks,
-/// its expenses and No questions, less heat (<see cref="CareerState.Accept(int, Negotiation)"/>). The
+/// its expenses and No questions, less heat (<see cref="Jobs.Accept(int, Negotiation)"/>). The
 /// default spends none, as the board's offers and an older save's contract do. What a point buys is the tunes'.</summary>
 public readonly record struct Negotiation(int Fee, int Salvage, int Expenses, int NoQuestions = 0)
 {

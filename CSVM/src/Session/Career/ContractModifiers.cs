@@ -147,7 +147,7 @@ public sealed class CareerWeather
 /// hidden ambush or double-cross, hidden bonuses. Pure in the seed and world on
 /// a dice stream of its own, so every page and the session compute the same value unsaved. The
 /// board always shows the weather and night. Of the hidden items it shows the count
-/// <see cref="CareerState.Reveals"/> grants, the ambush or double-cross first, then the bonuses in roll order.
+/// <see cref="Jobs.Reveals"/> grants, the ambush or double-cross first, then the bonuses in roll order.
 /// Revealing reads the roll and never changes it.
 /// </summary>
 public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool Ambush, IReadOnlyList<BonusObjective> Bonuses, bool DoubleCross = false)

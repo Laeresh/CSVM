@@ -142,8 +142,8 @@ public class CareerDoubleCrossTests
     public void TheDebrief_PaysTheFee_AndDropsTheEmployersStanding_InPlaceOfItsGain()
     {
         var (state, crossed) = Crossed();
-        state.Accept(crossed.Id);
-        Assert.True(state.ActiveContract!.DoubleCross);
+        state.Jobs.Accept(crossed.Id);
+        Assert.True(state.Jobs.ActiveContract!.DoubleCross);
 
         var outcome = state.CompleteSortie(new SortieResult { PrimaryMet = true, Planes = new() });
         Assert.True(outcome.Fee > 0);
@@ -155,7 +155,7 @@ public class CareerDoubleCrossTests
     public void AFailedCrossedContract_LosesOnlyTheFailedStanding()
     {
         var (state, crossed) = Crossed();
-        state.Accept(crossed.Id);
+        state.Jobs.Accept(crossed.Id);
         state.CompleteSortie(new SortieResult { PrimaryMet = false, Planes = new() });
         Assert.Equal(-Tunes.StandingFailedLoss, state.Standing.Of(crossed.EmployerFaction));
     }

@@ -124,11 +124,11 @@ public class CareerFactionsTests
     {
         var state = Gang();
         state.AdvanceDays(4);
-        state.Accept(state.Voyage.Board.Offers[0].Id);
+        state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
         string text = CareerStore.Serialize(state);
         var loaded = CareerStore.Deserialize(text)!;
         Assert.Equal(text, CareerStore.Serialize(loaded));
-        Assert.Equal(state.ActiveContract, loaded.ActiveContract);
+        Assert.Equal(state.Jobs.ActiveContract, loaded.Jobs.ActiveContract);
 
         // A version 3 save from before the factions: the same ids from each contract's seed.
         var json = JsonNode.Parse(text)!.AsObject();
@@ -141,7 +141,7 @@ public class CareerFactionsTests
         }
 
         var older = CareerStore.Deserialize(json.ToJsonString())!;
-        Assert.Equal(state.ActiveContract, older.ActiveContract);
+        Assert.Equal(state.Jobs.ActiveContract, older.Jobs.ActiveContract);
         Assert.All(state.Voyage.Ports.Zip(older.Voyage.Ports), p => Assert.Equal(p.First.Board.Offers, p.Second.Board.Offers));
     }
 

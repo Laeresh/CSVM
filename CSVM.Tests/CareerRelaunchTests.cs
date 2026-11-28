@@ -111,7 +111,7 @@ public class CareerRelaunchTests
     public void ACaptainDownResult_PaysTheObjectivesMetSoFar_AndAWithdrawnWingmanRollsNoInjury()
     {
         var state = Gang(2);
-        var contract = state.ActiveContract!;
+        var contract = state.Jobs.ActiveContract!;
         var pilot = state.Hands.Crew.First(c => c.IsPilot);
         var result = new SortieResult
         {
@@ -153,7 +153,7 @@ public class CareerRelaunchTests
     public void TheRelaunchedPlane_TakesItsOwnReport_IsFerriedAsAPlaneFlown_AndTheCaptainKeepsTheWorseRoll()
     {
         var state = Gang(3);
-        var threat = state.ActiveContract!.Threat;
+        var threat = state.Jobs.ActiveContract!.Threat;
         var result = new SortieResult
         {
             PrimaryMet = false,
@@ -185,7 +185,7 @@ public class CareerRelaunchTests
 
         var sortie = CareerSorties.SortieOf(order!, state);
         var spec = SessionSpec.Parse(new[] { "--career-seed=7" }).WithCareerSortie(sortie);
-        var director = new CareerDirector(spec, state.ActiveContract!, Mission(wingmen: 1),
+        var director = new CareerDirector(spec, state.Jobs.ActiveContract!, Mission(wingmen: 1),
             SiteCatalogue.Build(Array.Empty<AiNet>(), Array.Empty<SpawnPoint>(), Array.Empty<ZeppelinSite>()));
 
         Assert.Equal(new[] { 0, 1, 2 }, sortie.Seats!.Select(s => s.Plane));
@@ -254,7 +254,7 @@ public class CareerRelaunchTests
             LeftHardpoints = 1,
         });
         var state = CareerState.New("Relaunch Gang", 7, starters, CareerTunes.Default);
-        state.Accept(state.Voyage.Board.Offers[0].Id);
+        state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
         return state;
     }
 

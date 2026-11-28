@@ -32,7 +32,7 @@ public sealed class CareerSortieDraft
         Mission = mission;
         Map = map;
         _cluster = cluster ?? throw new ArgumentNullException(nameof(cluster));
-        var planes = SortieOrder.DefaultPlanes(State, State.ActiveContract?.Job == JobType.Duel ? 1 : SortieOrder.MaxSeats);
+        var planes = SortieOrder.DefaultPlanes(State, State.Jobs.ActiveContract?.Job == JobType.Duel ? 1 : SortieOrder.MaxSeats);
         var fliers = SortieOrder.DefaultPilots(State, planes.Skip(1).ToList()).Prepend(State.Hands.Captain.Id).ToList();
         Picks = planes.Select((plane, seat) => Kept(plane) with { Pilot = fliers[seat] }).ToList();
     }
@@ -83,7 +83,7 @@ public sealed class CareerSortieDraft
     {
         ArgumentNullException.ThrowIfNull(career);
         ArgumentNullException.ThrowIfNull(data);
-        var contract = career.Current?.ActiveContract ?? throw new InvalidOperationException("no contract taken");
+        var contract = career.Current?.Jobs.ActiveContract ?? throw new InvalidOperationException("no contract taken");
         string world = chapter ?? CareerSorties.ChapterOf(contract);
         MissionSpec? mission = null;
         EscapeMap? map = null;
@@ -99,7 +99,7 @@ public sealed class CareerSortieDraft
                 : harvested;
             mission = CareerSorties.Generate(world, contract, catalogue, MissionGenerator.MaxWingmen,
                 contract.Job is JobType.Bounty or JobType.Duel ? AceNames.Load() : null, career.Current!.Rivals.Target(contract, career.Current.Week)?.Spec,
-                career.Current.PendingDefenceKind);
+                career.Current.Jobs.PendingDefenceKind);
             map = mission != null ? MapFor(data.Zrdr, world, mission) : null;
             var weapons = WeaponDefs.Load(data.Zrdr);
             cluster = id => weapons.Get(id)?.ClusterSize ?? 0;
@@ -173,7 +173,7 @@ public sealed class CareerSortieDraft
 
     /// <summary>Whether gang plane <paramref name="plane"/> may take a seat: it is fit to fly and no rebel's (B16).</summary>
     public bool CanSeatPlane(int plane) => plane >= 0 && plane < State.Planes.Count && SortieOrder.Offered(State.Planes[plane])
-        && State.EventRebels.All(r => r.Plane != plane);
+        && State.Jobs.EventRebels.All(r => r.Plane != plane);
 
     /// <summary>Seats plane <paramref name="plane"/> on seat <paramref name="seat"/>, swapping with the
     /// seat flying it. Each seat keeps its pilot and takes its plane's kept rockets; guns go back to
@@ -268,13 +268,13 @@ public sealed class CareerSortieDraft
     // C23: who the sortie is flown for and against, by name. A base defence names whoever the launch sends (B15).
     private string? Sides()
     {
-        if (State.ActiveContract is not { } c)
+        if (State.Jobs.ActiveContract is not { } c)
         {
             return null;
         }
 
         string? target = c.TargetFaction ?? (c.Job == JobType.Defence
-            ? CareerSorties.DefenceFaction(State.PendingDefenceKind, State.PendingDefence ?? State.Voyage.Moored, State.Notoriety.HeatRegion, c.Seed)
+            ? CareerSorties.DefenceFaction(State.Jobs.PendingDefenceKind, State.Jobs.PendingDefence ?? State.Voyage.Moored, State.Notoriety.HeatRegion, c.Seed)
             : null);
         string? Name(string? id) => id == null ? null : Factions.Shipped.Of(id)?.Name ?? id;
         return (Name(c.EmployerFaction), Name(target)) switch
@@ -509,7 +509,7 @@ public sealed class CareerFlightCheckPage : CareerSortiePage
             var (missionX, missionY, missionWidth) = Layout.Box(Section, "FC_T_MISSION", 136f, 70f, 400f);
             var (objTitleX, objTitleY, objTitleWidth) = Layout.Box(Section, "FC_T_OBJTITLE", 558f, 80f, 130f);
             var (objX, objY, objWidth) = Layout.Box(Section, "FC_T_OBJECTIVES", 554f, 120f, 206f);
-            var contract = Draft.State.ActiveContract;
+            var contract = Draft.State.Jobs.ActiveContract;
             string objectives = Draft.Mission is { } mission
                 ? string.Join("\n", mission.Objectives.Select(o => (o.Primary ? "Primary: " : "Secondary: ") + CareerBriefing.Objective(o) + "."))
                 : string.Empty;

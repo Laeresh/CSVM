@@ -893,7 +893,7 @@ internal static class CareerSuites
             .Select(i => new CustomPlaneDef { Name = "Crossed Plane " + i, Airframe = 5, Engine = 1 });
         var (state, crossed) = Enumerable.Range(1, 500).Select(s => CareerState.New("Crossed Gang", (ulong)s, starters, tunes))
             .Select(s => (s, s.Voyage.Board.Offers.FirstOrDefault(o => o.DoubleCross))).First(p => p.Item2 != null);
-        state.Accept(crossed!.Id);
+        state.Jobs.Accept(crossed!.Id);
         var outcome = state.CompleteSortie(ending.Result);
         bool overLand = downs.TakeLast(cross.Count).Any(d => d.OverLand);
         ctx.Check(outcome.Fee > 0 && state.Standing.Of(crossed.EmployerFaction) == -tunes.DoubleCrossStandingLoss && (state.Spoils.Salvage.Count > 0 || !overLand),
@@ -1038,7 +1038,7 @@ internal static class CareerSuites
         }
 
         int planes = state.Planes.Count;
-        state.Accept(state.Voyage.Board.Offers[0].Id);
+        state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
         var outcome = state.CompleteSortie(result);
         var want = report.Bailed ? AceFate.Captured : AceFate.Killed;
         ctx.Check(outcome.Traitor == new TraitorOutcome(traitor, want) && state.Planes.Count == planes && !state.Planes[report.Plane].CanFly
@@ -1430,7 +1430,7 @@ internal static class CareerSuites
 
         var starters = new[] { 0, 1 }.Select(i => new CustomPlaneDef { Name = "Hook Plane " + i, Airframe = 5, Engine = 1 });
         var state = CareerState.New("Hook Gang", 7, starters, CareerTunes.Default);
-        state.Accept(state.Voyage.Board.Offers[0].Id);
+        state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
         var outcome = state.CompleteSortie(handed.Result);
         ctx.Check(outcome.Ferry == 0 && outcome.Fee > 0 && state.Ledger.Entries.All(e => e.Category != LedgerCategory.Ferry),
             $"the career's debrief pays {outcome.Paid} and charges no ferry fee ({outcome.Ferry})");
@@ -1813,7 +1813,7 @@ internal static class CareerSuites
 
             var outcome = feature.CompleteSortie(contract, ending.Result);
             var saved = store.Load(gang);
-            c.Check(outcome is { Fee: > 0 } && saved is { ActiveContract: null } && saved.Planes[0].Kills == 1
+            c.Check(outcome is { Fee: > 0 } && saved is { Jobs.ActiveContract: null } && saved.Planes[0].Kills == 1
                     && saved.Ledger.Entries.Any(e => e.Category == LedgerCategory.ContractFee && e.Cash == outcome.Paid),
                 $"the won result pays {outcome?.Paid} and lands on the save with the contract closed and the captain's kill");
             var pairing = order.Seats.ToDictionary(s => state.Planes[s.Plane].Build.Name, s => s.Pilot.Id);
@@ -1840,10 +1840,10 @@ internal static class CareerSuites
         state.Hands.Enlist(new CrewMember("Hal Ober", CrewRole.Gunner) { Skill = 6 });
         state.Zeppelin.SetLevel(ZeppelinModule.GunDeck, 2);
         state.Zeppelin.SetLevel(ZeppelinModule.GasCells, 3);
-        state.PendingDefence = CareerPorts.Of("kapuai");
-        if (state.TakeDefence() is not { Job: JobType.Defence, Fee: 0 } defence)
+        state.Jobs.PendingDefence = CareerPorts.Of("kapuai");
+        if (state.Jobs.TakeDefence() is not { Job: JobType.Defence, Fee: 0 } defence)
         {
-            ctx.Check(false, $"the ambushed gang takes the defence as a contract of no fee ({state.ActiveContract})");
+            ctx.Check(false, $"the ambushed gang takes the defence as a contract of no fee ({state.Jobs.ActiveContract})");
             return;
         }
 
@@ -1982,7 +1982,7 @@ internal static class CareerSuites
         }
 
         var outcome = state.CompleteSortie(ending.Result);
-        ctx.Check(outcome is { Paid: 0, Ferry: 0, Plunder: 0 } && state.PendingDefence == null && state.ActiveContract == null
+        ctx.Check(outcome is { Paid: 0, Ferry: 0, Plunder: 0 } && state.Jobs.PendingDefence == null && state.Jobs.ActiveContract == null
                 && state.Spoils.Salvage.Count > 0 && state.Spoils.SalvagePicks == tunes.SalvagePicks(tunes.ThreatFloorOf(CareerRegion.Hawaii))
                 && state.Zeppelin.GasCellsWrecked == ending.Result.GasbagsLost > 0,
             $"the win pays {outcome.Paid} and ferries {outcome.Ferry}, clears the defence, leaves {state.Spoils.Salvage.Count} salvage item(s) on {state.Spoils.SalvagePicks} pick(s), {ending.Result.GasbagsLost} gas bag(s) lost and the cells {(state.Zeppelin.GasCellsWrecked ? "wrecked" : "sound")}");
@@ -1997,15 +1997,15 @@ internal static class CareerSuites
         var state = CareerState.New("Defence Gang", 15, tunes.StartingAirframes.Select((airframe, i) =>
             CareerState.Starter(airframe, i, stock?.ForModel(StockAirframes.Node(airframe)))), tunes);
         state.Notoriety.Heat = kind == DefenceKind.Hunt ? Heat.Max : 0;
-        state.MissedInstalment = kind == DefenceKind.Collectors ? tunes.ArrearsPenalty : 0;
-        state.PendingDefence = CareerPorts.Of("kapuai");
-        state.PendingDefenceKind = kind;
+        state.Jobs.MissedInstalment = kind == DefenceKind.Collectors ? tunes.ArrearsPenalty : 0;
+        state.Jobs.PendingDefence = CareerPorts.Of("kapuai");
+        state.Jobs.PendingDefenceKind = kind;
         var wingmen = SortieOrder.DefaultPilots(state, Enumerable.Range(1, state.Planes.Count - 1).ToList());
         var picks = state.Planes.Select((_, i) => SeatPick.Slug(i) with { Pilot = i == 0 ? null : wingmen[i - 1] }).ToList();
         string? refusal = null;
-        if (state.TakeDefence() is not { Job: JobType.Defence } || SortieOrder.Create(state, picks, _ => 0, out refusal) is not { } order)
+        if (state.Jobs.TakeDefence() is not { Job: JobType.Defence } || SortieOrder.Create(state, picks, _ => 0, out refusal) is not { } order)
         {
-            ctx.Check(false, $"the gang takes the {kind} defence and makes a flight check order ({state.ActiveContract}; {refusal})");
+            ctx.Check(false, $"the gang takes the {kind} defence and makes a flight check order ({state.Jobs.ActiveContract}; {refusal})");
             return null;
         }
 
@@ -2078,8 +2078,8 @@ internal static class CareerSuites
         }
 
         var outcome = state.CompleteSortie(ending.Result);
-        ctx.Check(outcome is { Paid: 0, Plunder: 0 } && !state.Finished && state.MissedInstalment == 0 && state.PendingDefence == null && state.Spoils.Salvage.Count > 0,
-            $"the win clears the warning ({state.MissedInstalment} standing), plunders {outcome.Plunder}, leaves {state.Spoils.Salvage.Count} salvage item(s) from {ending.Result.EnemyDowns.Count(d => d.ByGang && d.OverLand)} of {ending.Result.EnemyDowns.Count} downs by the gang over land, and the career {(state.Finished ? "finished" : "going")}");
+        ctx.Check(outcome is { Paid: 0, Plunder: 0 } && !state.Finished && state.Jobs.MissedInstalment == 0 && state.Jobs.PendingDefence == null && state.Spoils.Salvage.Count > 0,
+            $"the win clears the warning ({state.Jobs.MissedInstalment} standing), plunders {outcome.Plunder}, leaves {state.Spoils.Salvage.Count} salvage item(s) from {ending.Result.EnemyDowns.Count(d => d.ByGang && d.OverLand)} of {ending.Result.EnemyDowns.Count} downs by the gang over land, and the career {(state.Finished ? "finished" : "going")}");
     }
 
     // B15, decision 4: the gang's hull down to the collectors ends the career at the debrief, the save kept.
@@ -2112,7 +2112,7 @@ internal static class CareerSuites
 
         var outcome = state.CompleteSortie(ending.Result);
         var reread = CareerStore.Deserialize(CareerStore.Serialize(state));
-        ctx.Check(state.Finished && outcome.Plunder == 0 && state.PendingDefence == null && state.TakeDefence() == null && reread is { Finished: true },
+        ctx.Check(state.Finished && outcome.Plunder == 0 && state.Jobs.PendingDefence == null && state.Jobs.TakeDefence() == null && reread is { Finished: true },
             $"the debrief finishes the career ({state.Finished}), plunders {outcome.Plunder}, refuses the next defence and reads back finished ({reread?.Finished})");
     }
 
@@ -2735,7 +2735,7 @@ internal static class CareerSuites
         var down = ending.Result.EnemyDowns.SingleOrDefault(d => d.Ace == id);
         bool alive = ending.Result.AcesAlive.Contains(id);
         var want = alive ? AceFate.Escaped : down?.Bailed == true ? AceFate.Captured : AceFate.Killed;
-        state.Accept(state.Voyage.Board.Offers[0].Id);
+        state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
         var outcome = state.CompleteSortie(ending.Result);
         ctx.Check((down != null) != alive && outcome.Aces.GetValueOrDefault(id) == want && outcome.Aces.Count == 1
                 && hunted.State == (want switch { AceFate.Escaped => AceState.Active, AceFate.Captured => AceState.Captive, _ => AceState.Dead })
@@ -3247,7 +3247,7 @@ internal static class CareerSuites
         var starters = Enumerable.Range(0, ending.Result.Planes.Max(p => p.Plane) + 1)
             .Select(i => new CustomPlaneDef { Name = "Prize Plane " + i, Airframe = 5, Engine = 1 });
         var state = CareerState.New("Prize Gang", 7, starters, tunes);
-        state.Accept(state.Voyage.Board.Offers[0].Id);
+        state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
         var outcome = state.CompleteSortie(ending.Result);
         ctx.Check(outcome.Fee > 0 && state.Spoils.ZeppelinPrizes.SingleOrDefault()?.Node == def.Node && state.Spoils.CrateCount == tunes.PrizeZeppelinCrates
                 && outcome.Captives is { Held.Count: > 0 } captives && captives.Held[0].Rank == CaptiveRank.Pilot,
@@ -3328,7 +3328,7 @@ internal static class CareerSuites
         var starters = Enumerable.Range(0, ending.Result.Planes.Max(p => p.Plane) + 1)
             .Select(i => new CustomPlaneDef { Name = "Raid Plane " + i, Airframe = 5, Engine = 1 });
         var state = CareerState.New("Raid Gang", 7, starters, tunes);
-        state.Accept(state.Voyage.Board.Offers[0].Id);
+        state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
         var outcome = state.CompleteSortie(ending.Result);
         int taken = crates.Values.Sum();
         ctx.Check(outcome.Fee > 0 && state.Spoils.ZeppelinPrizes.Count == 0 && state.Spoils.CrateCount == Math.Min(taken, state.Zeppelin.CargoHoldCap)

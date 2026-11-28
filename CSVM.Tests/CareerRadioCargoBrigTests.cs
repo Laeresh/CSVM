@@ -82,22 +82,22 @@ public class CareerRadioCargoBrigTests
         var state = Gang();
         state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, level);
         Assert.False(state.Hands.RadioOperatorAboard);
-        Assert.Equal((0, noOperator), (state.RevealCap, state.Reveals(2)));
+        Assert.Equal((0, noOperator), (state.Jobs.RevealCap, state.Jobs.Reveals(2)));
 
         var weak = state.Hands.Enlist(new CrewMember("Sam Quill", CrewRole.RadioOperator) { Skill = 3 });
-        Assert.Equal(skill3, state.Reveals(2));
-        Assert.Equal(level == 3 ? CareerTunes.RevealAll - 1 : 0, state.RevealCap);
+        Assert.Equal(skill3, state.Jobs.Reveals(2));
+        Assert.Equal(level == 3 ? CareerTunes.RevealAll - 1 : 0, state.Jobs.RevealCap);
 
         var strong = state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
         Assert.Equal(7, state.Hands.RadioOperatorSkill);
-        Assert.Equal(skill7, state.Reveals(2));
-        Assert.Equal(new[] { 0, 1, CareerTunes.RevealAll }[level - 1], state.RevealCap);
+        Assert.Equal(skill7, state.Jobs.Reveals(2));
+        Assert.Equal(new[] { 0, 1, CareerTunes.RevealAll }[level - 1], state.Jobs.RevealCap);
 
         // A hurt operator does not count; the weaker one is the best fit again.
         strong.Injury = InjuryState.Wounded;
-        Assert.Equal(skill3, state.Reveals(2));
+        Assert.Equal(skill3, state.Jobs.Reveals(2));
         weak.Injury = InjuryState.Wounded;
-        Assert.Equal(0, state.Reveals(2));
+        Assert.Equal(0, state.Jobs.Reveals(2));
     }
 
     [Fact]

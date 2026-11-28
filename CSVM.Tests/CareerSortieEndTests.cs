@@ -43,7 +43,7 @@ public class CareerSortieEndTests
 
         Assert.NotNull(outcome);
         Assert.Equal(contract.Fee, outcome.Fee);
-        Assert.Null(store.Load("Restart Gulls")!.ActiveContract);
+        Assert.Null(store.Load("Restart Gulls")!.Jobs.ActiveContract);
     }
 
     [Fact]
@@ -207,7 +207,7 @@ public class CareerSortieEndTests
         var starters = new[] { 0, 1 }.Select(i => new CustomPlaneDef { Name = "Plane " + i, Airframe = 5, Engine = 1 });
         var state = CareerState.New("End Gang", 7, starters, CareerTunes.Default);
         var contract = state.Voyage.Board.Offers[0];
-        state.Accept(contract.Id);
+        state.Jobs.Accept(contract.Id);
         return (state, contract);
     }
 

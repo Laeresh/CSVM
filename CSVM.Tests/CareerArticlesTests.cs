@@ -28,7 +28,7 @@ public class CareerArticlesTests
         double share = mode switch { ArticlesMode.Wages => 0, ArticlesMode.Shares => tunes.SharesShare, _ => tunes.MixedShare };
         Assert.Equal(state.Hands.Crew.Sum(c => (int)Math.Round(c.Wage * wage, MidpointRounding.AwayFromZero)), state.Hands.WageBill);
 
-        state.Accept(state.Voyage.Board.Offers[0].Id);
+        state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
         state.CompleteSortie(new SortieResult { PrimaryMet = true });
 
         // Each of the three members past the captain takes the mode's share, in one Shares line.
@@ -120,7 +120,7 @@ public class CareerArticlesTests
         var state = NewCareer(3);
         var tunes = state.Tunes;
         var (dead, alive) = (state.Hands.Crew[1], state.Hands.Crew[2]);
-        state.Accept(state.Voyage.Board.Offers[0].Id);
+        state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
         var result = new SortieResult { PrimaryMet = true };
         result.Planes.Add(new PlaneReport { Plane = 1, Pilot = dead.Id, Crashed = true, Injury = InjuryOutcome.Killed });
 
@@ -144,7 +144,7 @@ public class CareerArticlesTests
 
         var raid = state.Voyage.Board.Offers.First(o => o.Job == JobType.CargoRaid);
         (loyal.Morale, plain.Morale) = (50, 50);
-        state.Accept(raid.Id);
+        state.Jobs.Accept(raid.Id);
         state.CompleteSortie(new SortieResult { PrimaryMet = false });
 
         // Any payday in the sortie's days moved both alike.

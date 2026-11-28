@@ -1019,7 +1019,7 @@ public sealed class CareerTunes
 
     // A8: the moneylender's collectors (decision 11). Provisional, the user to confirm.
 
-    /// <summary>The penalty on top of the missed instalment when the debt warning is paid at once (<see cref="CareerState.ArrearsDue"/>).</summary>
+    /// <summary>The penalty on top of the missed instalment when the debt warning is paid at once (<see cref="Jobs.ArrearsDue"/>).</summary>
     public int ArrearsPenalty { get; init; } = 500;
 
     /// <summary>Whether a missed instalment warns and then sends the collectors; <see cref="Quiet"/> switches it off with the events.</summary>

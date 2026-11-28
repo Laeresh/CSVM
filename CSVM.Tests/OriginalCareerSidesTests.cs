@@ -195,9 +195,9 @@ public class OriginalCareerSidesTests
     {
         var shell = Bridge(out var career);
         var state = career.Current!;
-        (state.PendingDefence, state.PendingDefenceKind) = (state.Voyage.Moored, DefenceKind.Collectors);
+        (state.Jobs.PendingDefence, state.Jobs.PendingDefenceKind) = (state.Voyage.Moored, DefenceKind.Collectors);
         Assert.True(career.TakeDefence());
-        var contract = state.ActiveContract!;
+        var contract = state.Jobs.ActiveContract!;
         var result = new SortieResult { PrimaryMet = false, HullLost = true, Planes = { new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id, ZoneDamage = new[] { 3, 0, 0, 0 } } } };
 
         var outcome = career.CompleteSortie(contract, result)!;

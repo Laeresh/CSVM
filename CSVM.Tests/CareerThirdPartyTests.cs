@@ -259,7 +259,7 @@ public class CareerThirdPartyTests
             ArmourRightWing = 4,
         });
         var state = CareerState.New("Third Gang", seed, starters, Tunes);
-        state.Accept(state.Voyage.Board.Offers[0].Id);
+        state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
         return state;
     }
 

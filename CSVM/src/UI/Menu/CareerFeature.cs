@@ -138,7 +138,7 @@ public sealed class CareerFeature : IMenuFeature
     /// in or an event waits: the base defence is flown, and the event answered, before any day passes.</summary>
     public bool Wait() => Change(c =>
     {
-        if (c.PendingDefence != null || c.PendingEvent != null)
+        if (c.Jobs.PendingDefence != null || c.Jobs.PendingEvent != null)
         {
             return false;
         }
@@ -183,20 +183,20 @@ public sealed class CareerFeature : IMenuFeature
         HasPlane(c, plane) && CareerStore.Deserialize(entry) is { } before && HasPlane(before, plane) && c.Workshop.QueueRefit(plane, before.Planes[plane]) > 0);
 
     /// <summary>Takes offer <paramref name="id"/> as the active contract.</summary>
-    public bool Accept(int id) => Change(c => c.Accept(id) != null);
+    public bool Accept(int id) => Change(c => c.Jobs.Accept(id) != null);
 
     /// <summary>Takes offer <paramref name="id"/> on <paramref name="terms"/>, as
-    /// <see cref="CareerState.Accept(int, Negotiation)"/> rules.</summary>
-    public bool Accept(int id, Negotiation terms) => Change(c => c.Accept(id, terms) != null);
+    /// <see cref="Jobs.Accept(int, Negotiation)"/> rules.</summary>
+    public bool Accept(int id, Negotiation terms) => Change(c => c.Jobs.Accept(id, terms) != null);
 
     /// <summary>Drops the active contract, which pays nothing; a base defence dropped is conceded.</summary>
-    public void Abandon() => Change(c => c.AbandonContract());
+    public void Abandon() => Change(c => c.Jobs.AbandonContract());
 
-    /// <summary>Takes the pending base defence as the active contract, as <see cref="CareerState.TakeDefence"/> rules.</summary>
-    public bool TakeDefence() => Change(c => c.TakeDefence() != null);
+    /// <summary>Takes the pending base defence as the active contract, as <see cref="Jobs.TakeDefence"/> rules.</summary>
+    public bool TakeDefence() => Change(c => c.Jobs.TakeDefence() != null);
 
-    /// <summary>Takes the pending event sortie as the active contract, as <see cref="CareerState.TakeEventSortie"/> rules (B16).</summary>
-    public bool TakeEventSortie() => Change(c => c.TakeEventSortie() != null);
+    /// <summary>Takes the pending event sortie as the active contract, as <see cref="Jobs.TakeEventSortie"/> rules (B16).</summary>
+    public bool TakeEventSortie() => Change(c => c.Jobs.TakeEventSortie() != null);
 
     /// <summary>Repairs plane <paramref name="index"/> fully, as <see cref="Workshop.Repair"/> rules.</summary>
     public bool Repair(int index) => Change(c => HasPlane(c, index) && c.Workshop.Repair(index));
@@ -222,7 +222,7 @@ public sealed class CareerFeature : IMenuFeature
     public SortieOutcome? CompleteSortie(Contract flown, SortieResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
-        if (Current is not { } state || flown == null || state.ActiveContract != flown)
+        if (Current is not { } state || flown == null || state.Jobs.ActiveContract != flown)
         {
             return null;
         }
@@ -311,8 +311,8 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Frees captive <paramref name="index"/>, as <see cref="Spoils.ReleaseCaptive"/> rules.</summary>
     public bool ReleaseCaptive(int index) => Change(c => c.Spoils.ReleaseCaptive(index));
 
-    /// <summary>Answers the pending event with choice <paramref name="choice"/>, as <see cref="CareerState.AnswerEvent"/> rules.</summary>
-    public bool AnswerEvent(int choice) => Change(c => c.AnswerEvent(choice) != null);
+    /// <summary>Answers the pending event with choice <paramref name="choice"/>, as <see cref="Jobs.AnswerEvent"/> rules.</summary>
+    public bool AnswerEvent(int choice) => Change(c => c.Jobs.AnswerEvent(choice) != null);
 
     /// <summary>Signs <paramref name="mode"/> as the Articles, as <see cref="Hands.SetArticles"/> rules.</summary>
     public bool SetArticles(ArticlesMode mode) => Change(c =>

@@ -44,7 +44,7 @@ public enum LedgerCategory
     /// <summary>A lawful port's weekly fee to look away from a wanted gang (<see cref="Notoriety.LawFee"/>).</summary>
     LawFee,
 
-    /// <summary>What an event's answer earned, cost or added to the debt (<see cref="CareerState.AnswerEvent"/>).</summary>
+    /// <summary>What an event's answer earned, cost or added to the debt (<see cref="Jobs.AnswerEvent"/>).</summary>
     Event,
 }
 
@@ -56,7 +56,7 @@ public readonly record struct LedgerEntry(int Day, LedgerCategory Category, int 
 /// The career's money in one place: cash, debt and every entry that moved them. Cash never goes
 /// below zero. A payday the gang cannot cover adds the shortfall to the debt as arrears, so a
 /// broke gang falls deeper into the moneylender's hands. A short instalment is reported to the
-/// career, whose collectors (<see cref="CareerState.MissedInstalment"/>) come for the zeppelin.
+/// career, whose collectors (<see cref="Jobs.MissedInstalment"/>) come for the zeppelin.
 /// </summary>
 public sealed class Ledger
 {

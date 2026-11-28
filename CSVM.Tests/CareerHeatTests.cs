@@ -64,7 +64,7 @@ public class CareerHeatTests
     public void TheDebrief_AddsTheSortiesHeatAndFame_AndMarksTheWeekAndTheRegion()
     {
         var state = Gang();
-        var contract = state.Accept(state.Voyage.Board.Offers[0].Id)!;
+        var contract = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
         var failed = new SortieResult { PrimaryMet = false };
         int gain = Heat.GainOf(contract, failed, state.Tunes, Factions.Shipped);
         Assert.True(gain > 0);
@@ -77,7 +77,7 @@ public class CareerHeatTests
         Assert.True(state.Notoriety.HeatThisWeek);
 
         var won = Gang();
-        var offer = won.Accept(won.Voyage.Board.Offers[0].Id)!;
+        var offer = won.Jobs.Accept(won.Voyage.Board.Offers[0].Id)!;
         won.CompleteSortie(new SortieResult { PrimaryMet = true });
         Assert.Equal(Heat.FameOf(offer, new SortieResult { PrimaryMet = true }, won.Tunes), won.Notoriety.Fame);
     }
@@ -87,14 +87,14 @@ public class CareerHeatTests
     {
         var state = Gang();
         int id = state.Voyage.Board.Offers[0].Id;
-        Assert.Null(state.Accept(id, new Negotiation(0, 0, 0, 3)));
-        Assert.Null(state.Accept(id, new Negotiation(1, 0, 0, 2)));
-        Assert.Null(state.Accept(id, new Negotiation(0, 0, 0, -1)));
+        Assert.Null(state.Jobs.Accept(id, new Negotiation(0, 0, 0, 3)));
+        Assert.Null(state.Jobs.Accept(id, new Negotiation(1, 0, 0, 2)));
+        Assert.Null(state.Jobs.Accept(id, new Negotiation(0, 0, 0, -1)));
         var terms = new Negotiation(0, 0, 0, 2);
-        Assert.Equal(terms, state.Accept(id, terms)!.Terms);
+        Assert.Equal(terms, state.Jobs.Accept(id, terms)!.Terms);
 
         var plain = Gang();
-        plain.Accept(plain.Voyage.Board.Offers[0].Id);
+        plain.Jobs.Accept(plain.Voyage.Board.Offers[0].Id);
         plain.CompleteSortie(new SortieResult { PrimaryMet = false });
         state.CompleteSortie(new SortieResult { PrimaryMet = false });
 
@@ -254,13 +254,13 @@ public class CareerHeatTests
         state.Notoriety.Heat = 42;
         state.Notoriety.HeatRegion = CareerRegion.Hawaii;
         state.Notoriety.HeatThisWeek = true;
-        state.Accept(state.Voyage.Board.Offers[0].Id, new Negotiation(1, 0, 0, 1));
+        state.Jobs.Accept(state.Voyage.Board.Offers[0].Id, new Negotiation(1, 0, 0, 1));
         string text = CareerStore.Serialize(state);
 
         var loaded = CareerStore.Deserialize(text)!;
 
         Assert.Equal((42, 40, (CareerRegion?)CareerRegion.Hawaii, true), (loaded.Notoriety.Heat, loaded.Notoriety.Fame, loaded.Notoriety.HeatRegion, loaded.Notoriety.HeatThisWeek));
-        Assert.Equal(new Negotiation(1, 0, 0, 1), loaded.ActiveContract!.Terms);
+        Assert.Equal(new Negotiation(1, 0, 0, 1), loaded.Jobs.ActiveContract!.Terms);
         Assert.Equal(state.Voyage.Recruits.Candidates.Select(c => c.Skill), loaded.Voyage.Recruits.Candidates.Select(c => c.Skill));
         Assert.Equal(text, CareerStore.Serialize(loaded));
     }

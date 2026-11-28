@@ -35,7 +35,7 @@ public class SortieResultTests
     {
         var state = Career(out _);
         int cash = state.Ledger.Cash;
-        int contractFee = state.ActiveContract!.Fee;
+        int contractFee = state.Jobs.ActiveContract!.Fee;
         int fee = (int)(contractFee * feeShare);
         int bonus = (int)Math.Round(contractFee * bonusShare);
 
@@ -44,7 +44,7 @@ public class SortieResultTests
         Assert.Equal(fee, outcome.Fee);
         Assert.Equal(bonus, outcome.Bonus);
         Assert.Equal(cash + fee + bonus, state.Ledger.Cash);
-        Assert.Null(state.ActiveContract);
+        Assert.Null(state.Jobs.ActiveContract);
         Assert.Equal(2, state.Day);
     }
 
@@ -131,7 +131,7 @@ public class SortieResultTests
         var state = CareerState.New("Gang", 5, new[] { Plane(10), Plane(4) });
         dumDum = new AmmoLine(2, AmmoKind.DumDum);
         state.Hold.AddRounds(dumDum, 1000);
-        state.Accept(state.Voyage.Board.Offers.First().Id);
+        state.Jobs.Accept(state.Voyage.Board.Offers.First().Id);
         return state;
     }
 

@@ -423,14 +423,14 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         switch (page)
         {
             case "bridge":
-                state.Accept(state.Voyage.Board.Offers[0].Id);
+                state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
                 _host.Open(OriginalScreen.CareerBridge);
                 break;
             case "event":
             case "debt-warning":
                 // A stowaway's three choices naming a rival and the port, or the debt warning's two over a short instalment.
-                state.MissedInstalment = page == "event" ? 0 : 400;
-                state.PendingEvent = page == "event"
+                state.Jobs.MissedInstalment = page == "event" ? 0 : 400;
+                state.Jobs.PendingEvent = page == "event"
                     ? new PendingEvent("stowaway", state.Day, Rival: state.Rivals.All.FirstOrDefault()?.Faction)
                     : new PendingEvent(CareerEvents.DebtWarning, state.Day);
                 OpenBridge();
@@ -531,7 +531,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 // A strike, so the map carries pins. AP rounds and rockets in the hold, so the ammo
                 // board offers a specialist pick beside slug. The picker's gang has every seat and a
                 // grounded plane.
-                state.Accept((state.Voyage.Board.Offers.FirstOrDefault(o => o.Job == JobType.Strike) ?? state.Voyage.Board.Offers[0]).Id);
+                state.Jobs.Accept((state.Voyage.Board.Offers.FirstOrDefault(o => o.Job == JobType.Strike) ?? state.Voyage.Board.Offers[0]).Id);
                 foreach (var gun in state.Planes.SelectMany(p => p.Build.Guns).Select(g => g.Calibre).OfType<int>().Distinct())
                 {
                     state.Hold.AddRounds(new AmmoLine(gun, AmmoKind.ArmourPiercing), 1000);
@@ -601,8 +601,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 break;
             case "last-debrief":
                 // The collectors' win with the hull down, which ends the career on its debrief.
-                (state.PendingDefence, state.PendingDefenceKind) = (state.Voyage.Moored, DefenceKind.Collectors);
-                var lost = state.TakeDefence()!;
+                (state.Jobs.PendingDefence, state.Jobs.PendingDefenceKind) = (state.Voyage.Moored, DefenceKind.Collectors);
+                var lost = state.Jobs.TakeDefence()!;
                 var sunk = new SortieResult { PrimaryMet = false, HullLost = true, Planes = { new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id, Kills = 2, ZoneDamage = new[] { 3, 2, 0, 1 } } } };
                 if (_career.CompleteSortie(lost, sunk) is { } last)
                 {
@@ -617,7 +617,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case "prizes":
             case "prize-debrief":
                 // Focused on the waiting plane's KEEP IT, so its tag shows the full deck.
-                var contract = state.Accept(state.Voyage.Board.Offers[0].Id)!;
+                var contract = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
                 var haul = PrizeHaul(state);
                 if (_career.CompleteSortie(contract, haul) is { } outcome)
                 {
@@ -733,9 +733,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                     OriginalRowKind.ListRow, RightX, BodyTop, RowWidth, RowHeight, !state.Finished, 0, null));
 
                 // B16: a pending event sortie flies from its own row, live while nothing else waits; the camera plane rides a contract.
-                if (state.PendingEventSortie is { } sortie and not EventSortieKind.CameraPlane)
+                if (state.Jobs.PendingEventSortie is { } sortie and not EventSortieKind.CameraPlane)
                 {
-                    bool free = state is { PendingDefence: null, PendingEvent: null, Finished: false } && (state.ActiveContract == null || state.ActiveContract.Event == sortie);
+                    bool free = state is { Jobs.PendingDefence: null, Jobs.PendingEvent: null, Finished: false } && (state.Jobs.ActiveContract == null || state.Jobs.ActiveContract.Event == sortie);
                     rows.Add(new OriginalRow(EventSortieKey, "FLY THE EVENT: " + Words(sortie).ToUpperInvariant(), OriginalRowKind.ListRow,
                         RightX, BodyTop + LinePitch, RowWidth, RowHeight, free, 0, null));
                 }
@@ -746,7 +746,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 rows.Add(Plaque(CrewKey, "CREW", 1));
                 rows.Add(Plaque(PortKey, "PORT", 2));
                 rows.Add(Plaque(LedgerKey, "LEDGER", 3));
-                rows.Add(Plaque(WaitKey, "WAIT A DAY", 4, state is { PendingDefence: null, PendingEvent: null, Finished: false }));
+                rows.Add(Plaque(WaitKey, "WAIT A DAY", 4, state is { Jobs.PendingDefence: null, Jobs.PendingEvent: null, Finished: false }));
                 rows.Add(Plaque(ScuttleKey, "SCUTTLE", 5));
                 rows.Add(Corner(BridgeBackKey, "MAIN MENU", right: true));
                 break;
@@ -767,7 +767,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 for (int i = 0; i < state.Voyage.Board.Offers.Count; i++)
                 {
                     rows.Add(ListRow(OfferRowPrefix, i, BoardHead(state, state.Voyage.Board.Offers[i]), LeftX, BodyTop + (i * OfferPitch),
-                        state.ActiveContract == null));
+                        state.Jobs.ActiveContract == null));
                 }
 
                 // The picked offer's four terms on the right page, each a minus and a plus row.
@@ -775,12 +775,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 {
                     float y = TermsTop + (t * RowHeight);
                     rows.Add(ListRow(LessRowPrefix, t, "-", RightX, y, Term(_terms, t) > 0) with { Width = TermButton });
-                    rows.Add(ListRow(MoreRowPrefix, t, "+", RightX + TermButton + 4f, y, _terms.Points < state.NegotiationPointsFor(bargain)) with { Width = TermButton });
+                    rows.Add(ListRow(MoreRowPrefix, t, "+", RightX + TermButton + 4f, y, _terms.Points < state.Jobs.NegotiationPointsFor(bargain)) with { Width = TermButton });
                 }
 
                 rows.Add(Plaque(AcceptKey, "ACCEPT", AcceptSlot, Picked(state) != null && AcceptRefusal(state) == null));
-                rows.Add(Plaque(FlyKey, "FLY", AcceptSlot + 1, state.CanFlyContract));
-                rows.Add(Plaque(AbandonKey, "ABANDON", AcceptSlot + 2, state.ActiveContract != null));
+                rows.Add(Plaque(FlyKey, "FLY", AcceptSlot + 1, state.Jobs.CanFlyContract));
+                rows.Add(Plaque(AbandonKey, "ABANDON", AcceptSlot + 2, state.Jobs.ActiveContract != null));
                 rows.Add(Corner(PageBackKey, "BACK", right: true));
                 break;
             case OriginalScreen.CareerHangar when state != null:
@@ -1072,7 +1072,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         }
 
         if (OriginalWidgets.Indexed(row.Key, MoreRowPrefix) is { } more && more < TermWords.Length && _career.Current is { } bargaining
-            && Picked(bargaining) is { } haggled && _terms.Points < bargaining.NegotiationPointsFor(haggled))
+            && Picked(bargaining) is { } haggled && _terms.Points < bargaining.Jobs.NegotiationPointsFor(haggled))
         {
             _terms = Spend(_terms, more, 1);
             return null;
@@ -1215,7 +1215,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 break;
             case SkipKey when _career.TakeDefence():
                 // A gang that cannot fly it lands on CONTRACTS, where ABANDON concedes the defence.
-                if (_career.Current!.CanFlyContract)
+                if (_career.Current!.Jobs.CanFlyContract)
                 {
                     OpenSortie(CareerSortieDraft.Open(_career, _host.Data));
                 }
@@ -1231,7 +1231,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 break;
             case EventSortieKey when _career.TakeEventSortie():
                 // As the base defence: a gang that cannot fly it lands on CONTRACTS, where ABANDON declines it.
-                if (_career.Current!.CanFlyContract)
+                if (_career.Current!.Jobs.CanFlyContract)
                 {
                     OpenSortie(CareerSortieDraft.Open(_career, _host.Data));
                 }
@@ -1583,8 +1583,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private static string? AcceptRefusal(CareerState state) =>
         state.Finished ? CareerFeature.Over
         : state.Spoils.PrizePending ? "A captured prize waits: settle it at PORT, SELL."
-        : state.PendingDefence != null ? "Raiders are closing in!"
-        : state.PendingEvent != null ? "An event waits on the bridge."
+        : state.Jobs.PendingDefence != null ? "Raiders are closing in!"
+        : state.Jobs.PendingEvent != null ? "An event waits on the bridge."
         : null;
 
     private static int Term(Negotiation terms, int term) => term switch
@@ -1869,7 +1869,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
         lines.Add(string.Format(CultureInfo.InvariantCulture, "Threat floor {0}, shipyard {1}",
             state.Tunes.ThreatFloorOf(port.Region), port.Shipyard ? "yes" : "no"));
-        if (quote.Refusal != null && state.PendingDefence == null)
+        if (quote.Refusal != null && state.Jobs.PendingDefence == null)
         {
             lines.Add(quote.Refusal);
         }
@@ -2025,9 +2025,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         {
             "Debt " + Money(state.Ledger.Debt),
             state.Finished ? "No payday comes any more" : string.Format(CultureInfo.InvariantCulture, "Next payday: day {0}", state.NextPayday),
-            state.ActiveContract is { } active ? "Contract: " + OfferHead(active) : "No contract taken",
+            state.Jobs.ActiveContract is { } active ? "Contract: " + OfferHead(active) : "No contract taken",
         };
-        if (state.ActiveContract is { } terms)
+        if (state.Jobs.ActiveContract is { } terms)
         {
             lines.Add(OfferTerms(terms));
         }
@@ -2038,7 +2038,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         }
 
         // B16: the camera plane has no row of its own, so it is named until a contract takes it.
-        if (state.PendingEventSortie == EventSortieKind.CameraPlane)
+        if (state.Jobs.PendingEventSortie == EventSortieKind.CameraPlane)
         {
             lines.Add("The studio's camera plane flies with the next contract");
         }
@@ -2064,7 +2064,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private string BoardHead(CareerState state, Contract c)
     {
         var m = Modifiers(state, c);
-        return OfferHead(c, m.Threat(c.Threat, state.Reveals(m.Hidden), state.Tunes), m.Fee(c.Fee, state.Tunes));
+        return OfferHead(c, m.Threat(c.Threat, state.Jobs.Reveals(m.Hidden), state.Tunes), m.Fee(c.Fee, state.Tunes));
     }
 
     // The offer's terms line, with its weather and night when it has them. The sides line names the
@@ -2084,7 +2084,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private List<string> Revealed(CareerState state, Contract c)
     {
         var m = Modifiers(state, c);
-        int shown = state.Reveals(m.Hidden);
+        int shown = state.Jobs.Reveals(m.Hidden);
         var lines = new List<string>();
         if (m.AmbushShown(shown))
         {
@@ -2102,7 +2102,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     // The offer the contract page negotiates, while none is taken and it is still on the board.
     private Contract? Picked(CareerState state) =>
-        state.ActiveContract == null && _offerPick is { } id ? state.Voyage.Board.Offers.FirstOrDefault(o => o.Id == id) : null;
+        state.Jobs.ActiveContract == null && _offerPick is { } id ? state.Voyage.Board.Offers.FirstOrDefault(o => o.Id == id) : null;
 
     // The offers down the left page, the focused one wearing a tag with what the radio reveals. The
     // right page shows the taken job, else the picked offer with its negotiation rows' lines.
@@ -2117,7 +2117,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         }
 
         Line(layers, "THE JOB", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
-        var job = state.ActiveContract ?? Picked(state);
+        var job = state.Jobs.ActiveContract ?? Picked(state);
         if (job == null)
         {
             Line(layers, "Pick a job from the board, then ACCEPT it.", RightX, BodyTop, SmallFont, BoardInk.Row);
@@ -2128,16 +2128,16 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             var lines = new List<string> { OfferSides(state, job), BoardTerms(state, job) };
             lines.AddRange(StandingTerms(state, job));
             lines.AddRange(Revealed(state, job));
-            if (state.ActiveContract != null && job.Terms.Points > 0)
+            if (state.Jobs.ActiveContract != null && job.Terms.Points > 0)
             {
                 lines.Add("Negotiated: " + string.Join(", ", TermWords.Select((w, t) => w + " " + Term(job.Terms, t))));
             }
 
-            if (state.ActiveContract != null && !state.AnyPlaneCanFly)
+            if (state.Jobs.ActiveContract != null && !state.AnyPlaneCanFly)
             {
                 lines.Add("No plane is fit to fly. Repair one in the hangar.");
             }
-            else if (state.ActiveContract != null && state.Hands.CaptainDaysToFit > 0)
+            else if (state.Jobs.ActiveContract != null && state.Hands.CaptainDaysToFit > 0)
             {
                 lines.Add(string.Format(CultureInfo.InvariantCulture, "The captain is hurt, fit in {0} day(s).", state.Hands.CaptainDaysToFit));
             }
@@ -2151,7 +2151,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         if (Picked(state) is { } picked)
         {
             Line(layers, string.Format(CultureInfo.InvariantCulture, "{0} of {1} negotiation points left",
-                state.NegotiationPointsFor(picked) - _terms.Points, state.NegotiationPointsFor(picked)), RightX, PointsY, SmallFont, BoardInk.Row);
+                state.Jobs.NegotiationPointsFor(picked) - _terms.Points, state.Jobs.NegotiationPointsFor(picked)), RightX, PointsY, SmallFont, BoardInk.Row);
             for (int t = 0; t < TermWords.Length; t++)
             {
                 Line(layers, TermText(state, picked, _terms, t), RightX + (2f * TermButton) + 12f, TermsTop + (t * RowHeight) + 3f, SmallFont, BoardInk.Row);
@@ -2510,7 +2510,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     // The answer saves through CareerFeature.AnswerEvent. Back takes the last choice, as the box's Escape does.
     private void AskEvent()
     {
-        if (_host.DialogOpen || _career.Current is not { Finished: false, PendingEvent: { } pending, PendingEventDef: { } ev } state)
+        if (_host.DialogOpen || _career.Current is not { Finished: false, Jobs.PendingEvent: { } pending, Jobs.PendingEventDef: { } ev } state)
         {
             return;
         }
@@ -2519,7 +2519,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         var slots = choices.Count == EventSlots.Length ? EventSlots : new[] { EventSlots[0], EventSlots[^1] };
         // The debt warning's payment names its sum, which the table's text cannot know.
         var lines = choices.Select((c, i) => string.Format(CultureInfo.InvariantCulture, "{0}. {1}{2}", i + 1, CareerEvents.Fill(c.Text, state, pending),
-            c.PayArrears && state.ArrearsDue > 0 ? " (" + Money(state.ArrearsDue) + ")" : string.Empty));
+            c.PayArrears && state.Jobs.ArrearsDue > 0 ? " (" + Money(state.Jobs.ArrearsDue) + ")" : string.Empty));
         var answers = choices.Select((_, i) => new OriginalDialogAnswer(slots[i].Key, slots[i].Layout,
             (i + 1).ToString(CultureInfo.InvariantCulture), () => _career.AnswerEvent(i))).ToArray();
         _host.RaiseDialog(CareerEvents.Fill(ev.Text, state, pending) + "\n\n" + string.Join("\n", lines), DialogIcon.Query, answers);
@@ -2890,7 +2890,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             lines.Add("Pick a port to see the trip");
         }
 
-        if (state.PendingDefence != null && _voyage == null)
+        if (state.Jobs.PendingDefence != null && _voyage == null)
         {
             lines.Add("Raiders are closing in!");
         }
@@ -3023,7 +3023,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private void PoseDebrief(CareerState state)
     {
         FillSeats(state);
-        var contract = state.Accept((state.Voyage.Board.Offers.FirstOrDefault(o => o.Job == JobType.Strike) ?? state.Voyage.Board.Offers[0]).Id)!;
+        var contract = state.Jobs.Accept((state.Voyage.Board.Offers.FirstOrDefault(o => o.Job == JobType.Strike) ?? state.Voyage.Board.Offers[0]).Id)!;
         var fliers = state.Hands.Crew.Where(c => c.IsPilot).Select(c => (int?)c.Id).Prepend(state.Hands.Captain.Id).ToList();
         var planes = state.Planes.Select((plane, i) => new PlaneReport
         {
@@ -3063,7 +3063,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             state.Voyage.MoorAt(port.Id);
         }
 
-        var contract = state.Accept((state.Voyage.Board.Offers.FirstOrDefault(o => o.DoubleCross) ?? state.Voyage.Board.Offers[0]).Id)!;
+        var contract = state.Jobs.Accept((state.Voyage.Board.Offers.FirstOrDefault(o => o.DoubleCross) ?? state.Voyage.Board.Offers[0]).Id)!;
         var fliers = state.Hands.Crew.Where(c => c.IsPilot).Select(c => (int?)c.Id).Prepend(state.Hands.Captain.Id).ToList();
         var planes = state.Planes.Take(3).Select((_, i) => new PlaneReport
         {

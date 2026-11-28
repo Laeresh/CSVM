@@ -684,12 +684,12 @@ public class OriginalCoverageTests : IDisposable
     private void ShowDebrief(OriginalShell shell, bool salvage, bool prizes = false)
     {
         var state = _career!.Current!;
-        if (state.ActiveContract == null)
+        if (state.Jobs.ActiveContract == null)
         {
             _career.Accept(state.Voyage.Board.Offers[0].Id);
         }
 
-        var contract = state.ActiveContract!;
+        var contract = state.Jobs.ActiveContract!;
         if (prizes)
         {
             state.Zeppelin.SetLevel(CSVM.Session.Career.ZeppelinModule.HangarDeck, 2);

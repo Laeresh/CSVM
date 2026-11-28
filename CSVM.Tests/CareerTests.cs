@@ -221,12 +221,12 @@ public class CareerTests
         int first = state.Voyage.Board.Offers[0].Id;
         int second = state.Voyage.Board.Offers[1].Id;
 
-        Assert.Equal(first, state.Accept(first)?.Id);
-        Assert.Null(state.Accept(second));
+        Assert.Equal(first, state.Jobs.Accept(first)?.Id);
+        Assert.Null(state.Jobs.Accept(second));
         Assert.DoesNotContain(state.Voyage.Board.Offers, c => c.Id == first);
 
-        state.AbandonContract();
-        Assert.Equal(second, state.Accept(second)?.Id);
+        state.Jobs.AbandonContract();
+        Assert.Equal(second, state.Jobs.Accept(second)?.Id);
     }
 
     [Fact]
@@ -242,7 +242,7 @@ public class CareerTests
         pilot.Injury = InjuryState.BadlyHurt;
         pilot.InjuryDaysLeft = 12;
         pilot.Kills = 3;
-        state.Accept(state.Voyage.Board.Offers[2].Id);
+        state.Jobs.Accept(state.Voyage.Board.Offers[2].Id);
         state.AdvanceDays(9);
         string text = CareerStore.Serialize(state);
 

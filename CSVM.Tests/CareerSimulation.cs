@@ -44,7 +44,7 @@ public static class CareerSimulation
             }
 
             // The gang takes an event's first answer, so no day waits on it.
-            state.AnswerEvent(0);
+            state.Jobs.AnswerEvent(0);
             for (int i = 0; i < state.Planes.Count; i++)
             {
                 if (state.Planes[i].NeedsRepair)
@@ -57,7 +57,7 @@ public static class CareerSimulation
             var fliers = state.Hands.Crew.Where(c => c.Role == CrewRole.Captain || (c.IsPilot && c.IsFit)).Select(c => c.Id).ToList();
             var fit = Enumerable.Range(0, state.Planes.Count).Where(i => Fit(state.Planes[i])).Take(fliers.Count).ToList();
             // Raiders or collectors at the mooring are fought first; Accept then refuses, the defence already taken.
-            var pick = state.TakeDefence() ?? state.Voyage.Board.Offers
+            var pick = state.Jobs.TakeDefence() ?? state.Voyage.Board.Offers
                 .Where(c => c.Threat <= fit.Count + 1)
                 .OrderByDescending(c => c.Fee)
                 .FirstOrDefault();
@@ -68,7 +68,7 @@ public static class CareerSimulation
                 continue;
             }
 
-            state.Accept(pick.Id);
+            state.Jobs.Accept(pick.Id);
             var result = Fly(state, fit, fliers, pick, CareerDice.For(seed, "sim", sortie++));
             state.CompleteSortie(result);
             flown++;

@@ -110,7 +110,7 @@ public class CareerBonusTests
     public void AHiddenBonus_IsPaidAtItsRolledPay_AndNamedAtTheDebrief()
     {
         var (state, contract, bonuses) = WithBonuses();
-        Assert.Equal(0, state.Reveals(ContractModifiers.Roll(contract, CareerWeather.None, Tunes).Hidden));
+        Assert.Equal(0, state.Jobs.Reveals(ContractModifiers.Roll(contract, CareerWeather.None, Tunes).Hidden));
         var first = bonuses[0];
         var director = Director(contract, new[] { FirstWave }, bonuses.ToArray());
         if (first.Kind == BonusKind.WeaponKill)
@@ -185,7 +185,7 @@ public class CareerBonusTests
         var starters = new[] { 0, 1 }.Select(i => new CustomPlaneDef { Name = "Plane " + i, Airframe = 5, Engine = 1 });
         var state = CareerState.New("Bonus Gang", seed, starters, Tunes);
         var contract = state.Voyage.Board.Offers[0];
-        state.Accept(contract.Id);
+        state.Jobs.Accept(contract.Id);
         return (state, contract);
     }
 

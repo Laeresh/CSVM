@@ -17,17 +17,17 @@ public class CareerTraitorTests
     {
         var honest = NewCareer(new CareerTunes { SabotageChance = 1 });
         honest.Hands.Enlist(new CrewMember("Hal Fixit", CrewRole.Mechanic) { Skill = 5 });
-        Assert.NotNull(honest.Accept(honest.Voyage.Board.Offers[0].Id));
+        Assert.NotNull(honest.Jobs.Accept(honest.Voyage.Board.Offers[0].Id));
         Assert.All(honest.Planes, p => Assert.Equal(PlaneParts.None, p.DamagedParts));
 
         var state = NewCareer(new CareerTunes { SabotageChance = 1 });
         state.Hands.Enlist(new CrewMember("Sly Wrench", CrewRole.Mechanic) { Skill = 5, Traitor = true });
-        Assert.NotNull(state.Accept(state.Voyage.Board.Offers[0].Id));
+        Assert.NotNull(state.Jobs.Accept(state.Voyage.Board.Offers[0].Id));
 
         var hit = Assert.Single(state.Planes, p => p.DamagedParts != PlaneParts.None);
         Assert.Contains(hit.DamagedParts, new[] { PlaneParts.Gun1, PlaneParts.Gun2 });
         Assert.True(hit.CanFly);
-        Assert.Null(state.PendingEvent);
+        Assert.Null(state.Jobs.PendingEvent);
     }
 
     [Fact]
@@ -37,10 +37,10 @@ public class CareerTraitorTests
         var mechanic = state.Hands.Enlist(new CrewMember("Sly Wrench", CrewRole.Mechanic) { Skill = 5, Traitor = true });
         state.Hands.Enlist(new CrewMember("Ears Malone", CrewRole.RadioOperator) { Skill = 1 });
 
-        Assert.NotNull(state.Accept(state.Voyage.Board.Offers[0].Id));
+        Assert.NotNull(state.Jobs.Accept(state.Voyage.Board.Offers[0].Id));
 
         Assert.All(state.Planes, p => Assert.Equal(PlaneParts.None, p.DamagedParts));
-        Assert.Equal(new PendingEvent(CareerEvents.TraitorSuspected, state.Day, mechanic.Id), state.PendingEvent);
+        Assert.Equal(new PendingEvent(CareerEvents.TraitorSuspected, state.Day, mechanic.Id), state.Jobs.PendingEvent);
     }
 
     [Fact]
@@ -50,10 +50,10 @@ public class CareerTraitorTests
         state.Hands.Enlist(new CrewMember("Sly Wrench", CrewRole.Mechanic) { Skill = 5, Traitor = true });
         state.Hands.Enlist(new CrewMember("Ears Malone", CrewRole.RadioOperator) { Skill = 9, Traitor = true });
 
-        Assert.NotNull(state.Accept(state.Voyage.Board.Offers[0].Id));
+        Assert.NotNull(state.Jobs.Accept(state.Voyage.Board.Offers[0].Id));
 
         Assert.Single(state.Planes, p => p.DamagedParts != PlaneParts.None);
-        Assert.Null(state.PendingEvent);
+        Assert.Null(state.Jobs.PendingEvent);
     }
 
     [Fact]
@@ -70,7 +70,7 @@ public class CareerTraitorTests
 
         Assert.Null(trip.Refusal);
         Assert.True(trip.Ambush);
-        Assert.Same(state.Voyage.Moored, state.PendingDefence);
+        Assert.Same(state.Voyage.Moored, state.Jobs.PendingDefence);
     }
 
     [Fact]
@@ -84,7 +84,7 @@ public class CareerTraitorTests
 
         Assert.False(state.Travel(Away(state)).Ambush);
 
-        Assert.Equal(new PendingEvent(CareerEvents.TraitorSuspected, day, hand.Id), state.PendingEvent);
+        Assert.Equal(new PendingEvent(CareerEvents.TraitorSuspected, day, hand.Id), state.Jobs.PendingEvent);
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public class CareerTraitorTests
         var traitor = state.Hands.Crew.First(c => c.IsPilot);
         traitor.Traitor = true;
         int planes = state.Planes.Count;
-        state.Accept(state.Voyage.Board.Offers[0].Id);
+        state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
 
         var outcome = state.CompleteSortie(new SortieResult
         {
@@ -140,7 +140,7 @@ public class CareerTraitorTests
         var grudging = state.Rivals.All[^1];
         grudging.Grudge = 40;
         var lost = state.Planes[1];
-        state.Accept(state.Voyage.Board.Offers[0].Id);
+        state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
 
         var outcome = state.CompleteSortie(new SortieResult
         {
@@ -161,7 +161,7 @@ public class CareerTraitorTests
     {
         var state = NewCareer();
         state.Hands.Crew.First(c => c.IsPilot).Traitor = true;
-        state.Accept(state.Voyage.Board.Offers[0].Id);
+        state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
 
         var outcome = state.CompleteSortie(new SortieResult
         {

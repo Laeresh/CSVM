@@ -137,7 +137,7 @@ public class CareerClientDefenceTests
         Assert.Equal(won.Ledger.Cash - wonOffer.Fee, lost.Ledger.Cash);
         Assert.False(lost.Zeppelin.GasCellsWrecked || won.Zeppelin.GasCellsWrecked);
         Assert.DoesNotContain(lost.Ledger.Entries, e => e.Category is LedgerCategory.ContractFee or LedgerCategory.Plunder);
-        Assert.Null(lost.ActiveContract);
+        Assert.Null(lost.Jobs.ActiveContract);
     }
 
     // Every world's client from the harvest, its record read from its own mission at its position.
@@ -226,7 +226,7 @@ public class CareerClientDefenceTests
         }
 
         var offer = state.Voyage.Board.Offers.First(o => o.Job == JobType.ClientDefence);
-        Assert.NotNull(state.Accept(offer.Id));
+        Assert.NotNull(state.Jobs.Accept(offer.Id));
         return (state, offer);
     }
 

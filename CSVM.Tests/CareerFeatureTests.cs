@@ -53,10 +53,10 @@ public class CareerFeatureTests
 
         var saved = store.Load("Rusty Gulls")!;
         Assert.Equal(1, saved.Day);
-        Assert.Equal(offer, saved.ActiveContract!.Id);
+        Assert.Equal(offer, saved.Jobs.ActiveContract!.Id);
 
         feature.Abandon();
-        Assert.Null(store.Load("Rusty Gulls")!.ActiveContract);
+        Assert.Null(store.Load("Rusty Gulls")!.Jobs.ActiveContract);
     }
 
     [Fact]
@@ -64,12 +64,12 @@ public class CareerFeatureTests
     {
         var (feature, _) = Feature();
         feature.Start("Rusty Gulls");
-        feature.Current!.PendingDefence = feature.Current.Voyage.Moored;
+        feature.Current!.Jobs.PendingDefence = feature.Current.Voyage.Moored;
 
         Assert.False(feature.Wait());
         Assert.Equal(0, feature.Current.Day);
 
-        feature.Current.PendingDefence = null;
+        feature.Current.Jobs.PendingDefence = null;
         Assert.True(feature.Wait());
         Assert.Equal(1, feature.Current.Day);
     }
@@ -93,7 +93,7 @@ public class CareerFeatureTests
         Assert.NotNull(outcome);
         Assert.Equal(contract.Fee, outcome.Fee);
         var saved = store.Load("Rusty Gulls")!;
-        Assert.Null(saved.ActiveContract);
+        Assert.Null(saved.Jobs.ActiveContract);
         Assert.True(saved.Day > day);
         Assert.Equal(2, saved.Planes[0].Kills);
         Assert.Contains(saved.Ledger.Entries, e => e.Category == LedgerCategory.ContractFee && e.Cash == contract.Fee);

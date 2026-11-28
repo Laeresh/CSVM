@@ -84,7 +84,7 @@ public class SortieOrderTests
         Assert.Null(SortieOrder.Create(career, Crewed(career, Enumerable.Range(0, 5).Select(SeatPick.Slug).ToArray()), Cluster, out _));
         Assert.NotNull(SortieOrder.Create(career, Crewed(career, new[] { 0, 2, 3, 4 }.Select(SeatPick.Slug).ToArray()), Cluster, out _));
 
-        career.AbandonContract();
+        career.Jobs.AbandonContract();
         Assert.Null(SortieOrder.Create(career, new[] { SeatPick.Slug(0) }, Cluster, out _));
     }
 
@@ -209,7 +209,7 @@ public class SortieOrderTests
     private static CareerState Career(params CustomPlaneDef[] planes)
     {
         var career = CareerState.New("Order Gang", 7, planes.Length > 0 ? planes : new[] { Warhawk("A"), Warhawk("B") });
-        career.Accept(career.Voyage.Board.Offers[0].Id);
+        career.Jobs.Accept(career.Voyage.Board.Offers[0].Id);
         return career;
     }
 
