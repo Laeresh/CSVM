@@ -1674,8 +1674,9 @@ onto the career branch.
 
 **Approach.** Decision 25: a desert port whose board offers only generated contracts, each with a seed
 of its own, plus an occasional generated contract on neighbouring ports' boards. `CareerPorts.All`
-holds one port per world of the install (the career's own decision 4), so a port flying a generated
-world changes that rule; settle it with the career branch, which owns `CareerPorts`. A save keys
+holds one port per world of the install (the career's own decision 4). That rule was written for the
+original maps; the user widens it, since procedural and more designed maps follow: a port flies an
+original world or a generated or designed one, and Barstow is the first of the second kind. A save keys
 each port by `Port.Id`, so the new id is fixed once chosen. The port is Barstow in the Hollywood
 region (decision 26); Hollywood's and Catalina's boards offer a desert contract about once in six
 offers (decision 27); about one desert contract in three flies the coastal variant (decision 28).
