@@ -41,7 +41,7 @@ body{background:var(--shell);color:var(--shell-fg);font:16px/1.45 var(--f-panel)
 /* ---- pieces every design draws, restyled per design ---- */
 .stage *,.stage *::before,.stage *::after{box-sizing:border-box}
 .stage table{color:inherit;font:inherit}
-.stage [data-go],.stage [data-sel],.stage [data-pick],.stage [data-load],.stage [data-step],.stage [data-all]{cursor:pointer}
+.stage [data-go],.stage [data-sel],.stage [data-pick],.stage [data-load],.stage [data-step],.stage [data-all],.stage [data-part],.stage [data-arm],.stage [data-hp],.stage [data-paint],.stage [data-gang]{cursor:pointer}
 .it-h{display:flex;gap:8px;align-items:baseline}.it-h .r{margin-left:auto}
 .it-s{font-size:.86em;opacity:.82}
 .kv{display:flex;justify-content:space-between;gap:14px}.kv>span:last-child{text-align:right;font-variant-numeric:tabular-nums}
@@ -275,6 +275,10 @@ table.t{border-collapse:collapse;width:100%}table.t td,table.t th{padding:2px 6p
 .vD .pick .g{flex:1;min-width:0}.vD .pick .pv{flex:none;width:52px;height:42px}.vD .pick .tr{margin-left:8px}
 .vD .stp{display:inline-grid;place-items:center;width:17px;height:17px;border:1px solid currentColor;line-height:1;margin:0 4px}
 .vD .plr{display:flex;gap:10px}
+.vD .sheet.bp .un{background:#24507a}.bpsvg{display:block}.bpsvg text{font:12px var(--f-type);fill:#e6eef5;letter-spacing:.04em}.bpsvg .bt{font:700 16px var(--f-plate);letter-spacing:.16em}
+.vD .bp .pinh{background:#e6eef5;color:#12304e;box-shadow:0 0 0 2px #24507a,0 0 0 3.5px #e6eef5,3px 5px 5px #0007}.vD .bp .pinh.on{background:#f0d890}
+.vD .namebox{border:1px solid #1e171199;background:#fff8;padding:0 10px;font:700 16px var(--f-plate);letter-spacing:.06em;text-transform:uppercase}
+.vD .sw{flex:none;width:44px;height:34px;border:1px solid #1e1711}
 .vD table.ld{width:100%;border-collapse:collapse;font-size:12.5px;white-space:nowrap}.vD table.ld td{padding:1px 4px}.vD table.ld .stp{width:15px;height:15px}.vD table.ld tr.on td{outline:0;background:#ffffff8c}
 /* A pocket stopwatch: nickel case, crown and bow at the top, a pusher, an enamel face whose hand reads 0 to 100 over one turn. */
 .watch{position:relative;isolation:isolate;flex:none;width:100px;height:100px;margin-top:30px;border-radius:50%;background:radial-gradient(circle at 35% 28%,#f6f6f0,#b9bcb8 45%,#6c7171);box-shadow:0 6px 12px #000b,inset 0 0 0 1px #3a3d3d;font-family:var(--f-plate);color:#1e1711}
@@ -349,7 +353,7 @@ table.t{border-collapse:collapse;width:100%}table.t td,table.t th{padding:2px 6p
 <div class="page">
   <header class="intro">
     <h1>Career screens: four layout designs</h1>
-    <p>Prototype. One game stage, four designs for the same eleven screens. Design D is animated and also draws the four sortie screens (briefing, flight check, ammunition, debrief), reached from its Chart or from the screen list. Switch designs with the bar or the left and right arrow keys, and move between screens inside each design or with the screen list. Every name and figure is placeholder content.</p>
+    <p>Prototype. One game stage, four designs for the same eleven screens. Design D is animated and also draws the sortie screens (briefing, flight check with its sheets, debrief) and the refit, reached from its Chart, its Contracts and Hangar spreads, or the screen list. Switch designs with the bar or the left and right arrow keys, and move between screens inside each design or with the screen list. Every name and figure is placeholder content.</p>
   </header>
   <div class="fit" id="fit"><div class="stage" id="stage"></div></div>
   <section class="notes" id="notes"></section>
@@ -364,9 +368,11 @@ table.t{border-collapse:collapse;width:100%}table.t td,table.t th{padding:2px 6p
 <script>
 const SCREENS=[['hub','Bridge'],['contracts','Contracts'],['hangar','Hangar'],['crew','Crew'],['market','Market'],['planes','Aircraft'],['zeppelin','Zeppelin'],['standing','Standing'],['ledger','Ledger'],['timeline','Timeline'],['map','Map']];
 const SORTIE=[['briefing','Briefing'],['flightcheck','Flight check'],['pickpilot','Flight check, pilot sheet'],['pickplane','Flight check, plane sheet'],['ammo','Flight check, ammunition sheet'],['debrief','Debrief']],CLIP=['pickpilot','pickplane','ammo'];
-const S={v:'A',scr:'hub',anim:'',last:'contracts',sel:{offer:1,plane:1,crew:1,item:1,sale:0,mod:6,port:4,seat:0,mount:0}};
+const REFIT=[['refit','Refit, work order'],['refitpick','Refit, parts sheet'],['refitarmour','Refit, armour sheet'],['refitpaint','Refit, paint sheet']],TOPS={flightcheck:CLIP,refit:['refitpick','refitarmour','refitpaint']};
+const S={v:'A',scr:'hub',anim:'',last:'contracts',sel:{offer:1,plane:1,crew:1,item:1,sale:0,mod:6,port:4,seat:0,mount:0,slot:0}};
 const SK=['Gun','Air','Nerve','Team'],ZONES=['Nose','Left wing','Right wing','Tail','Engine'];
 
+const GUNS=(own,w)=>[{n:own+' single',w,st:'Fitted when the refit opened'},{n:'None',w:0,h:2,st:'The mount stays empty'},{n:'.50 cal single',w:90,h:5,st:'Damage 55, against armour 50',stock:'b50',use:1},{n:'.50 cal twin',w:180,h:5,st:'Two barrels on one mount',stock:'b50',use:2}];
 const D={
   gang:'Red Kestrels',zep:'Pandora',day:23,week:4,cash:14250,debt:8000,heat:32,fame:18,here:6,
   pay:{days:5,wages:1020,upkeep:950,debt:500},
@@ -383,6 +389,12 @@ const D={
   ammo:[{n:'Slug',st:[30,20,5],price:0},{n:'Armour-piercing',st:[55,85,5],price:95},{n:'Magnesium',st:[60,30,90],price:140},{n:'Explosive',st:[90,45,35],price:210}],
   rockets:[{n:'Empty',st:[0,0,0],price:0},{n:'Flak rocket',st:[60,25,10],price:45},{n:'Aerial torpedo',st:[95,80,20],price:120},{n:'Flash rocket',st:[5,0,0],price:60}],
   stock:{'.30':[null,2000,0,0],'.40':[null,3000,1000,0],'.60':[null,0,1200,600]},rstock:[null,12,4,2],
+  // The refit visit of one plane: each slot's options (the first is what was fitted when the visit opened), armour per zone, hardpoints and paint, with the hold's stock of the parts on offer.
+  refit:{plane:0,base:2600,cap:4600,stock:{b50:3,eng:1},hp0:6,hp:6,paint0:1,paint:1,gang:false,msg:'',
+    slots:[{k:'Engine',at:[350,120],pick:0,opts:[{n:'Medium Mk II',w:900,st:'Size 3. Speed 62, climb 55'},{n:'None',w:0,h:4,st:'The plane cannot fly without one'},{n:'Medium Mk IV',w:980,h:12,st:'Size 3. Speed 68, climb 59',stock:'eng',use:1}]},
+      {k:'Gun slot 1',at:[298,224],pick:0,opts:GUNS('.60 cal',110)},{k:'Gun slot 2',at:[402,224],pick:0,opts:GUNS('.60 cal',110)},{k:'Gun slot 3',at:[236,239],pick:0,opts:GUNS('.30 cal',60)},{k:'Gun slot 4',at:[464,239],pick:0,opts:GUNS('.30 cal',60)}],
+    armour:[{z:'Nose',u0:40,u:40,min:0},{z:'Left wing',u0:30,u:30,min:0},{z:'Right wing',u0:30,u:30,min:4},{z:'Tail',u0:20,u:20,min:0}],
+    paints:[{n:'Stock paint',t:'Factory grey over bare metal',c:['#8d9292','#c9cccc']},{n:'Red and cream',t:'The Red Kestrels’ colours',c:['#a52c20','#ecdcb0']},{n:'Night black',t:'Matt black with a red spinner',c:['#1c1c1c','#a52c20']},{n:'Desert sand',t:'Sand over sky blue',c:['#c9a868','#8fb4c8']}]},
   planes:[
     {name:'Devastator',state:'Ready',cls:'ok',pilot:'The captain',arm:[100,100,96,100,100],guns:'2 × .60 cal, 2 × .30 cal',eng:'Medium, size 3',hard:'4 of 6 rockets',note:'Nothing to repair.'},
     {name:'Fury',state:'In the shop, 1 day',cls:'work',pilot:'“Tex” Marlowe',arm:[55,100,100,100,100],guns:'2 × .50 cal, one damaged',eng:'Light, size 2',hard:'2 of 2 rockets',note:'Nose armour and gun 1. Machine shop, 24 hours, $420. First in the queue.'},
@@ -548,6 +560,38 @@ const leftOf=(m,t)=>{const st=m.cal?D.stock[m.cal][t]:D.rstock[t];
 const canLoad=(m,t)=>m.t===t||leftOf(m,t)==null||leftOf(m,t)>=need(m);
 function setLoad(m,t){if(canLoad(m,t))m.t=t}
 function stepLoad(m,d){const n=opts(m).length;for(let k=1;k<n;k++){const t=(m.t+d*k+n*n)%n;if(canLoad(m,t)){m.t=t;return}}}
+// Refit: the weight, hours and cost of the visit's changes, why a part cannot go on, and the blueprint the changes show on.
+const num=v=>v.toLocaleString('en-US'),rOpt=s=>s.opts[s.pick],zHours=z=>z.u>z.u0?Math.ceil((z.u-z.u0)/3):Math.ceil((z.u0-z.u)/6),zCost=z=>Math.max(0,z.u-z.u0)*6;
+const rWeight=()=>{const r=D.refit;return r.base+r.slots.reduce((a,s)=>a+rOpt(s).w,0)+r.armour.reduce((a,z)=>a+z.u*5,0)+r.hp*15};
+const rHours=()=>{const r=D.refit;return r.slots.reduce((a,s)=>a+(s.pick?rOpt(s).h:0),0)+r.armour.reduce((a,z)=>a+zHours(z),0)+Math.abs(r.hp-r.hp0)*2};
+const rCost=()=>{const r=D.refit;return r.armour.reduce((a,z)=>a+zCost(z),0)+Math.max(0,r.hp-r.hp0)*80};
+const rLeft=(s,o)=>D.refit.stock[o.stock]-D.refit.slots.filter(x=>x!==s&&rOpt(x).stock===o.stock).reduce((a,x)=>a+rOpt(x).use,0);
+const rWhy=(s,j)=>{const o=s.opts[j],r=D.refit,w=rWeight()-rOpt(s).w+o.w;return j===s.pick?'':w>r.cap?`Over the weight capacity by ${w-r.cap} lb`:o.stock&&rLeft(s,o)<o.use?'Not enough in the hold':''};
+function rReset(){const r=D.refit;r.slots.forEach(s=>{s.pick=0});r.armour.forEach(z=>{z.u=z.u0});r.hp=r.hp0;r.paint=r.paint0;r.gang=false;r.msg=''}
+// An armour press or a hardpoint: refused over the weight capacity, past the cash, or below a zone's damaged units.
+function rStep(kind,i,d){const r=D.refit,z=r.armour[i],lb=kind==='arm'?d*5:15,price=kind==='arm'?d*6:80,what=kind==='arm'?z.z:'Hardpoint';r.msg='';
+  if(kind==='arm'?(z.u+d<z.min||z.u+d>80):(r.hp+d<0||r.hp+d>8))return;
+  if(d>0&&rWeight()+lb>r.cap){r.msg=`${what}: over the weight capacity by ${rWeight()+lb-r.cap} lb`;return}
+  if(d>0&&rCost()+price>D.cash){r.msg=`${what}: the cash does not cover it`;return}
+  if(kind==='arm')z.u+=d;else r.hp+=d}
+const rFoot=()=>{const r=D.refit,w=rWeight(),h=rHours(),c=rCost(),dd=Math.ceil(h/8);return `<h5>The plane after the work</h5>${kv('Weight',`${num(w)} of ${num(r.cap)} lb`)}<span class="bar" style="color:var(--blue);margin:2px 0 4px"><i style="width:${Math.round(w/r.cap*100)}%"></i></span>${kv('Work',h?`${h} hours, ${dd} ${dd>1?'days':'day'} in the shop`:'none')}${kv('Cost',money(c))}${kv('Cash after',money(D.cash-c))}`};
+function bpSvg(){const r=D.refit,ink='#e6eef5',lab=(x,y,t,a='middle',c='')=>`<text x="${x}" y="${y}" text-anchor="${a}" class="${c}">${t}</text>`,fill=i=>`fill="${ink}" fill-opacity="${(r.armour[i].u/250).toFixed(2)}"`;
+  return `<svg class="bpsvg" width="700" height="520" viewBox="0 0 700 520"><rect width="700" height="520" fill="#24507a"/>
+  ${Array.from({length:13},(_,i)=>`<line x1="${(i+1)*50}" y1="0" x2="${(i+1)*50}" y2="520" stroke="${ink}" stroke-opacity=".1"/>`).join('')}${Array.from({length:9},(_,i)=>`<line x1="0" y1="${(i+1)*50}" x2="700" y2="${(i+1)*50}" stroke="${ink}" stroke-opacity=".1"/>`).join('')}
+  <rect x="14" y="14" width="672" height="492" fill="none" stroke="${ink}" stroke-width="1.5"/>
+  <line x1="350" y1="40" x2="350" y2="424" stroke="${ink}" stroke-opacity=".5" stroke-dasharray="14 5 3 5"/>
+  <g transform="translate(90,52) scale(2.6)" stroke="${ink}" stroke-width=".8" stroke-linejoin="round">
+    <polygon points="92,58 8,74 8,90 92,86" ${fill(1)}/><polygon points="108,58 192,74 192,90 108,86" ${fill(2)}/>
+    <path d="M100 14C112 14 114 40 112 70L108 128L92 128L88 70C86 40 88 14 100 14Z" ${fill(0)}/><polygon points="92,126 66,138 66,148 134,148 134,138 108,126" ${fill(3)}/>
+    <circle cx="100" cy="26" r="9" fill="none"/><line x1="70" y1="12" x2="130" y2="12"/>
+    ${[70,130,52,148,34,166,16,184].map((x,i)=>`<circle cx="${x}" cy="84" r="2.4" fill="${i<r.hp?ink:'none'}"/>`).join('')}</g>
+  <path d="M111 60h478M111 52v16M589 52v16" stroke="${ink}" stroke-opacity=".7" fill="none"/>${lab(180,52,'WING SPAN')}
+  ${lab(400,114,'ENGINE','start')}${lab(400,129,rOpt(r.slots[0]).n,'start')}
+  ${lab(312,204,rOpt(r.slots[1]).n,'end')}${lab(388,204,rOpt(r.slots[2]).n,'start')}${lab(236,304,rOpt(r.slots[3]).n)}${lab(464,304,rOpt(r.slots[4]).n)}
+  ${lab(400,170,'NOSE '+r.armour[0].u,'start')}${lab(150,222,'LEFT WING '+r.armour[1].u)}${lab(550,222,'RIGHT WING '+r.armour[2].u)}${lab(350,456,'TAIL '+r.armour[3].u)}
+  ${lab(396,344,'ARMOUR','start')}${lab(152,338,`HARDPOINTS ${r.hp} of 8`,'start')}${lab(448,402,'PAINT: '+r.paints[r.paint].n,'start')}
+  <g transform="translate(28,432)"><rect width="210" height="60" fill="#24507a" stroke="${ink}" stroke-width="1.5"/>${lab(105,24,'REFIT SHEET','middle','bt')}${lab(105,41,D.planes[r.plane].name)}${lab(105,54,'Red Kestrels, hangar deck')}</g>
+  <g transform="translate(462,432)"><rect width="210" height="60" fill="#24507a" stroke="${ink}" stroke-width="1.5"/>${lab(105,24,'WEIGHT','middle','bt')}${lab(105,41,`${num(rWeight())} of ${num(r.cap)} lb`)}<rect x="20" y="47" width="170" height="6" fill="none" stroke="${ink}"/><rect x="20" y="47" width="${Math.round(170*rWeight()/r.cap)}" height="6" fill="${ink}"/></g></svg>`}
 const dial=(label,v)=>`<div class="dial"><i style="--a:${-120+v*2.4}deg"></i><b>${v}</b><small>${label}</small></div>`;
 const watch=(label,v,tilt)=>`<div class="watch" style="transform:rotate(${tilt}deg)"><u></u><span class="face"><em class="n0">100</em><em class="n25">25</em><em class="n50">50</em><em class="n75">75</em><small>${label}</small><b>${v}</b><i style="--a:${v*3.6}deg"></i></span></div>`;
 
@@ -609,7 +653,7 @@ const B={
     ['Pages','Always one spread. The left page lists, the right page shows the picked entry and holds the paper plaques. Pasted photos, telegrams and string tags carry the detail.'],
     ['What it needs','The scrapbook art the career already draws on, widened or kept at 4:3, plus the tab strip. The smallest step from the current screens.']],
   frame(l,r,over=''){return `<div class="vB"><div class="book"><div class="pg l">${l}</div><div class="pg r">${r}</div>${over}</div><div class="ribbon"></div><div class="ix">${SCREENS.map(([k,t])=>`<span class="${S.scr===k?'on':''}" data-go="${k}">${t}</span>`).join('')}</div><div class="tagtop">Day ${D.day}, week ${D.week} &nbsp; Cash ${money(D.cash)} &nbsp; Heat ${D.heat} &nbsp; Payday in ${D.pay.days} days</div></div>`},
-  plq:l=>`<div class="plq">${l.map(t=>`<span class="pl ${t[0]==='!'?'off':''}" ${t==='Back'?'data-go="hub"':t==='Fly'&&S.v==='D'?'data-go="briefing"':''}>${t.replace('!','')}</span>`).join('')}</div>`,
+  plq:l=>`<div class="plq">${l.map(t=>`<span class="pl ${t[0]==='!'?'off':''}" ${t==='Back'?'data-go="hub"':t==='Fly'&&S.v==='D'?'data-go="briefing"':t==='Refit'&&S.v==='D'?'data-go="refit"':''}>${t.replace('!','')}</span>`).join('')}</div>`,
   hub(){const o=D.offers[1];return B.frame(`<h2>The ${D.zep}</h2><div class="paste postcard" style="transform:rotate(-1.2deg);margin:4px 6px 14px"><div class="art"></div><div class="hand" style="font-size:18px;margin-top:4px">Moored at Sky Haven, Colorado Free State. Lawless port, shipyard.</div></div><table class="t" style="font-size:17px">${[['Cash',money(D.cash)],['Debt',money(D.debt)],['Heat','32, fees are cut'],['Fame','18'],['Hangar deck','5 of 8 planes'],['Quarters','8 of 10 berths'],['Hold','9 of 12 crates'],['Payday','in 5 days, '+money(2470)]].map(r=>`<tr><td>${r[0]}</td><td class="n">${r[1]}</td></tr>`).join('')}</table>`,
     `<h2>This week</h2><div class="wk">${[23,24,25,26,27,28,29].map(d=>`<div class="${d===D.day?'today':''}" data-go="timeline"><b>${d}</b><span class="hand" style="font-size:13px">${d===D.day?'Sky Haven':D.events.filter(e=>e.day===d).map(e=>e.t.split(/[:,]| out| level/)[0]).join('; ')}</span></div>`).join('')}</div>
     <div class="paste tele" style="margin:14px 20px 0 0;transform:rotate(.8deg)" data-go="contracts">Standing orders = ${o.job} for ${o.emp} stop Medusa raiders over the passes stop Storm stop Due day ${o.until} stop Fee $5,150</div>
@@ -643,6 +687,7 @@ const C={
   notes:[['Navigation','The strategic map is the hub and never leaves. A rail of labelled drawers along the foot opens each screen as a folder laid over the map.'],
     ['Hub','Ports, the route and the trip tag on the chart; the port’s offers pinned beside it; a tear-off calendar strip above the drawers shows the next two weeks at all times.'],
     ['Pages','A manila dossier with index cards on the left and a typed sheet on the right, stamped to act. The timeline is a wall calendar rather than a list.'],
+    ['Refit','Refit in the Hangar spread rolls the plane’s blueprint out over the chart, with a numbered pin on every slot. The mechanic’s work order is the clipboard’s top sheet: each slot, what is fitted, the change, its hours and cost, and the plane’s weight after the work. A slot lifts the sheet to the parts the hold has for it, to the armour and hardpoint presses, or to the paint.'],
     ['What it needs','The parchment map the career already has, drawn full screen, plus drawer, folder, index card and stamp art. The furthest from the current screens.']],
   drawers:[['contracts','Contracts','5 offers'],['hangar','Hangar','2 in the shop'],['crew','Crew','4 recruits'],['market','Market','60 % broker'],['planes','Aircraft','4 for sale'],['zeppelin','Zeppelin','1 building'],['standing','Standing','heat 32'],['ledger','Ledger','payday in 5']],
   frame(inner,away){return `<div class="vC"><div class="map ${away?'away':''}">${mapSvg(1280,610)}</div>
@@ -681,6 +726,7 @@ const M={
     ['Pages','B’s spreads inside the log, a little smaller, with the chart visible around it. A click on the chart, or the Chart tab, puts the log away.'],
     ['Motion','The log flies in from its corner and opens on its spine, a leaf turns between screens, and it goes back to the corner on closing. The zeppelin bobs, the route marches and the lamp sways.'],
     ['Sortie','Fly the patrol on the Chart, or Fly in the Contracts spread, rolls a sortie chart out over the strategic chart with the two watches as weights. Objectives and threats are pinned on it. The orders slip and the roster clipboard take turns beside it. The clipboard’s top sheet is the four seats, with Launch under it; a seat’s pilot, plane or load lifts that sheet to a pick list or the armourer’s chit. On the chit each mount is a row, and the list under it shows what the hold has for the focused mount; a line or the row’s arrows change the load. The debrief stamps the same chart.'],
+    ['Refit','Refit in the Hangar spread rolls the plane’s blueprint out over the chart, with a numbered pin on every slot. The mechanic’s work order is the clipboard’s top sheet: each slot, what is fitted, the change, its hours and cost, and the plane’s weight after the work. A slot lifts the sheet to the parts the hold has for it, to the armour and hardpoint presses, or to the paint.'],
     ['What it needs','The parchment map and the scrapbook art the career already has, a closed-cover picture and the rail. The opening and the page turn are 3D rotations the engine would have to draw. The unroll is a widening crop and a moving roller strip.']],
   tabs:[['hub','Chart'],['contracts','Contracts'],['hangar','Hangar'],['crew','Crew'],['market','Market'],['planes','Aircraft'],['zeppelin','Zeppelin'],['standing','Standing'],['ledger','Ledger'],['timeline','Timeline']],
   at(p){const[x,y]=proj(p.lon,p.lat,1240,640);return[x+20,y+68]},
@@ -700,14 +746,49 @@ const M={
   page(k){const f=B.frame;
     B.frame=(l,r)=>M.frame(`<div class="veil" data-go="hub"></div><div class="vB bookwrap"><div class="book"><div class="half r"><div class="pg r">${r}</div><div class="ribbon"></div></div><div class="half l"><div class="pg l">${l}</div><div class="back"><span class="lbl">Flight log<small>${D.gang}</small></span></div></div>${S.anim==='flipf'?'<div class="leaf f"></div>':S.anim==='flipb'?'<div class="leaf b"></div>':''}</div></div>`);
     try{return B[k]()}finally{B.frame=f}},
-  // The sortie screens share one frame: the sortie chart unrolled on the left, the step's working document on the right.
+  // The refit: the plane's blueprint on the table, the mechanic's work order on the clipboard, and a sheet under it for each kind of change.
+  rclip(k,sheet){const r=D.refit,go=i=>i<5?'refitpick':i<7?'refitarmour':'refitpaint';
+    const pin=(i,x,y,n)=>`<span class="pinh ${on('slot',i)}" style="left:${x}px;top:${y}px;--i:${i}" data-sel="slot:${i}" data-go="${go(i)}">${n}</span>`;
+    return M.onTable(`<div class="un">${bpSvg()}</div>${r.slots.map((s,i)=>pin(i,s.at[0],s.at[1],i||'E')).join('')}${pin(5,350,340,'A')}${pin(6,132,334,'H')}${pin(7,426,398,'P')}`,
+      M.tabs,{refit:'hangar',refitpick:'hangar',refitarmour:'hangar',refitpaint:'hangar'},
+      M.board(sheet,'',M.workOrder,k==='refit'?'<span class="pl" data-go="hangar">Ready to purchase</span><span class="pl" data-reset data-go="hangar">Cancel purchase</span>':'<span class="pl" data-go="refit">Back to the work order</span>'),'bp')},
+  workOrder(){const r=D.refit,arm=k=>r.armour.map(z=>z.z[0]+' '+z[k]).join(' '),armed=r.armour.some(z=>z.u!==z.u0);
+    const row=(i,go,slot,now,ch,hrs,cost)=>`<tr class="${on('slot',i)}" data-sel="slot:${i}" data-go="${go}"><td>${slot}</td><td>${now}</td><td>${ch!==''?'<b>'+ch+'</b>':'<span class="dim">no change</span>'}</td><td class="n">${hrs||''}</td><td class="n">${cost?money(cost):''}</td></tr>`;
+    return `<div class="kv"><span class="ttl">Work order</span><span class="namebox">${D.planes[r.plane].name}</span></div>
+    <table class="t ld" style="margin-top:8px"><tr><th>Slot</th><th>Fitted now</th><th>Change to</th><th class="n">Hours</th><th class="n">Cost</th></tr>
+    ${r.slots.map((s,i)=>row(i,'refitpick',s.k,s.opts[0].n,s.pick?rOpt(s).n:'',s.pick?rOpt(s).h:0,0)).join('')}
+    ${row(5,'refitarmour','Armour',arm('u0'),armed?arm('u'):'',r.armour.reduce((a,z)=>a+zHours(z),0),r.armour.reduce((a,z)=>a+zCost(z),0))}
+    ${row(6,'refitarmour','Hardpoints',r.hp0,r.hp!==r.hp0?r.hp:'',Math.abs(r.hp-r.hp0)*2,Math.max(0,r.hp-r.hp0)*80)}
+    ${row(7,'refitpaint','Paint',r.paints[r.paint0].n,r.paint!==r.paint0?r.paints[r.paint].n:'',0,0)}</table>
+    ${rFoot()}<div class="hand" style="font-size:16px;margin-top:6px">Parts taken off go back to the hold. Cancel puts everything back as it was.</div>`},
+  refit(){return M.rclip('refit',M.workOrder())},
+  refitpick(){const r=D.refit,s=r.slots[Math.min(S.sel.slot,4)];
+    return M.rclip('refitpick',`<div class="kv"><span class="ttl">${s.k}</span><span>From the hold</span></div>
+    ${s.opts.map((o,j)=>{const why=rWhy(s,j);return `<div class="pick ${s.pick===j?'on':''}" ${why?'':`data-part="${j}" data-go="refit"`}><div class="g"><b class="${why?'dim':''}">${o.n}</b><div class="it-s">${o.st}</div>${why?`<div class="it-s bad">${why}</div>`:''}</div><span class="it-s" style="text-align:right">${j?o.h+' hours':'Fitted now'}<br>${num(o.w)} lb${o.stock?`<br>${rLeft(s,o)} in the hold`:''}</span></div>`}).join('')}
+    <div class="hand" style="font-size:16px;margin-top:8px">A swap takes one and a half times a fit into an empty slot, a part taken off half. The old part goes back to the hold.</div>`)},
+  refitarmour(){const r=D.refit;
+    const line=(name,note,now,val,minus,plus,hrs,cost)=>`<tr><td>${name}${note?`<div class="it-s bad">${note}</div>`:''}</td><td class="n">${now}</td><td class="n"><span class="stp" ${minus}>−</span><b>${val}</b><span class="stp" ${plus}>+</span></td><td class="n">${hrs||''}</td><td class="n">${cost?money(cost):''}</td></tr>`;
+    return M.rclip('refitarmour',`<div class="kv"><span class="ttl">Armour and hardpoints</span><span>$6 a unit, $80 each</span></div>
+    <table class="t ld" style="margin-top:8px"><tr><th>Zone</th><th class="n">Now</th><th class="n">Change to</th><th class="n">Hours</th><th class="n">Cost</th></tr>
+    ${r.armour.map((z,i)=>line(z.z,z.min?`${z.min} units damaged stay on`:'',z.u0,z.u,`data-arm="${i}:-5"`,`data-arm="${i}:5"`,zHours(z),zCost(z))).join('')}
+    ${line('Hardpoints','',r.hp0,r.hp,'data-hp="-1"','data-hp="1"',Math.abs(r.hp-r.hp0)*2,Math.max(0,r.hp-r.hp0)*80)}</table>
+    <div class="bad" style="min-height:20px;margin-top:4px">${r.msg}</div>${rFoot()}
+    <div class="hand" style="font-size:16px;margin-top:6px">Armour goes on at three units an hour. What comes off refunds nothing.</div>`)},
+  refitpaint(){const r=D.refit;return M.rclip('refitpaint',`<div class="kv"><span class="ttl">Paint</span><span>No work hours</span></div>
+    ${r.paints.map((p,j)=>`<div class="pick ${r.paint===j?'on':''}" data-paint="${j}"><span class="sw" style="background:linear-gradient(135deg,${p.c[0]} 50%,${p.c[1]} 50%)"></span><div class="g"><b>${p.n}</b><div class="it-s">${p.t}</div></div><span class="it-s">${j===r.paint0?'Worn now':''}</span></div>`).join('')}
+    <div style="margin-top:12px"><span class="pl" data-gang>Apply to gang</span></div>
+    <div class="hand" style="font-size:16px;margin-top:8px">${r.gang?'Every plane of the gang now wears this scheme.':'Apply to gang copies this scheme onto every plane.'}</div>`)},
+  // Everything laid on the table beside the log shares one frame: a sheet unrolled on the left, held by the two watches, and one working document on the right.
+  onTable(sheet,tabs,alias,doc,cls=''){return `<div class="vD in-${S.anim}"><div class="map">${mapSvg(1240,640)}</div><div class="veil soft"></div><div class="vB hubl">
+    <div class="sheet ${cls}" style="left:36px;top:84px">${sheet}<div class="roll"></div></div>
+    <div class="wt" style="left:2px;top:44px;--i:5">${watch('Heat',D.heat,38)}</div><div class="wt" style="left:4px;top:536px;--i:6">${watch('Fame',D.fame,-12)}</div>
+    ${doc}</div><div class="lampl"></div><div class="vA">${A.rail(tabs,alias)}</div></div>`},
+  // The sortie screens: the sortie chart is the sheet, the step's document sits beside it.
   sortie(k,doc){const after=k==='debrief',pin=(x,y,n,c,i)=>`<span class="pinh" style="left:${x}px;top:${y}px;--c:${c};--i:${i}">${n}</span>`;
     const tabs=after?[['hub','Chart'],['debrief','Debrief'],[S.last,'Flight log']]:[['hub','Chart'],['briefing','Briefing'],['flightcheck','Flight check'],['debrief','Launch']];
-    return `<div class="vD in-${S.anim}"><div class="map">${mapSvg(1240,640)}</div><div class="veil soft"></div><div class="vB hubl">
-    <div class="sheet" style="left:36px;top:84px"><div class="un">${sortieSvg(after)}</div>${WP.map((w,i)=>pin(w[0],w[1],i+1,'#2c4a6e',i)).join('')}${pin(175,165,'','#a52c20',3)}
-    ${after?pin(512,436,'!','#a52c20',4)+WP.map((w,i)=>`<span class="stamp ok" style="left:${w[0]+24}px;top:${w[1]-42}px;--i:${i}">Swept</span>`).join('')+'<span class="stamp" style="left:108px;top:196px;--i:3">5 of 6 down</span>':''}<div class="roll"></div></div>
-    <div class="wt" style="left:2px;top:44px;--i:5">${watch('Heat',D.heat,38)}</div><div class="wt" style="left:4px;top:536px;--i:6">${watch('Fame',D.fame,-12)}</div>
-    ${doc}</div><div class="lampl"></div><div class="vA">${A.rail(tabs,{pickpilot:'flightcheck',pickplane:'flightcheck',ammo:'flightcheck'})}</div></div>`},
+    return M.onTable(`<div class="un">${sortieSvg(after)}</div>${WP.map((w,i)=>pin(w[0],w[1],i+1,'#2c4a6e',i)).join('')}${pin(175,165,'','#a52c20',3)}
+    ${after?pin(512,436,'!','#a52c20',4)+WP.map((w,i)=>`<span class="stamp ok" style="left:${w[0]+24}px;top:${w[1]-42}px;--i:${i}">Swept</span>`).join('')+'<span class="stamp" style="left:108px;top:196px;--i:3">5 of 6 down</span>':''}`,
+      tabs,{pickpilot:'flightcheck',pickplane:'flightcheck',ammo:'flightcheck'},doc)},
   briefing(){const o=D.offers[1];return M.sortie('briefing',`<div class="paste orders doc" style="left:770px;top:76px;width:470px;transform:rotate(.7deg)">
     <div class="kv"><span class="ttl">Sortie orders</span><span>Day ${D.day}, Sky Haven</span></div>
     <p>${o.job} ${stars(o.threat)} for the ${o.emp}, against ${o.tgt}. ${o.mods.join(', ')} over the passes.</p><p>${o.text}</p>
@@ -716,9 +797,11 @@ const M={
     <h5>Known threats</h5><div>Medusa raiders, six reported at B2 on day 21.</div><div>Storm from the north-west: poor sight, rough air.</div>
     <h5>Terms</h5>${kv('Fee','$5,150')}${kv('Salvage','no extra picks')}${kv('Expenses','not paid')}</div>
     <div class="plr doc" style="left:800px;top:650px"><span class="pl" data-go="flightcheck">Flight check</span><span class="pl" data-go="contracts">Back to the log</span></div>`)},
-  // The clipboard: the roster is the top sheet; a seat's pilot, plane or load lifts it to the sheet beneath.
-  clip(k,sheet,cls=''){return M.sortie(k,`<div class="board doc" style="left:764px;top:70px;width:484px"><div class="form under"></div><div class="form top ${cls}">${sheet}</div>${S.anim==='lift'?`<div class="form leafsh">${M.roster()}</div>`:''}</div>
-    <div class="plr doc" style="left:770px;top:656px">${k==='flightcheck'?'<span class="pl" data-go="debrief">Launch</span><span class="pl">Wait a day</span><span class="pl" data-go="briefing">Briefing</span>':'<span class="pl" data-go="flightcheck">Back to the roster</span><span class="pl" data-go="debrief">Launch</span>'}</div>`)},
+  // A clipboard: one sheet on top, and the sheet it was lifted from drawn as the leaf while it lifts.
+  board(sheet,cls,leaf,plaques){return `<div class="board doc" style="left:764px;top:70px;width:484px"><div class="form under"></div><div class="form top ${cls}">${sheet}</div>${S.anim==='lift'?`<div class="form leafsh">${leaf()}</div>`:''}</div>
+    <div class="plr doc" style="left:770px;top:656px">${plaques}</div>`},
+  // The flight check's clipboard: the roster is the top sheet; a seat's pilot, plane or load lifts it to the sheet beneath.
+  clip(k,sheet,cls=''){return M.sortie(k,M.board(sheet,cls,M.roster,k==='flightcheck'?'<span class="pl" data-go="debrief">Launch</span><span class="pl">Wait a day</span><span class="pl" data-go="briefing">Briefing</span>':'<span class="pl" data-go="flightcheck">Back to the roster</span><span class="pl" data-go="debrief">Launch</span>'))},
   roster(){const n=D.seats.filter(flies).length,cell=(i,go,body)=>`<div class="cell" ${go?`data-sel="seat:${i}" data-go="${go}"`:''}>${body}</div>`;
     return `<div class="kv"><span class="ttl">Flight roster</span><span>${n} of 4 seats fly</span></div>
     <div class="seat hd"><span></span><small>Pilot</small><small>Plane</small><small>Load</small></div>
@@ -767,14 +850,14 @@ M.tabs.slice(1).forEach(([k])=>{M[k]=()=>M.page(k)});
 
 /* ================= switcher ================= */
 const V={A,B,C,D:M},stage=document.getElementById('stage'),fit=document.getElementById('fit'),scr=document.getElementById('scr');
-scr.innerHTML=SCREENS.map(([k,t])=>`<option value="${k}">${t}</option>`).join('')+SORTIE.map(([k,t])=>`<option value="${k}">D only: ${t}</option>`).join('');
+scr.innerHTML=SCREENS.map(([k,t])=>`<option value="${k}">${t}</option>`).join('')+[...SORTIE,...REFIT].map(([k,t])=>`<option value="${k}">D only: ${t}</option>`).join('');
 let prev={v:'',scr:''};
 // How design D arrives at this render: the log opening, a leaf turning, the log put away, or a pick on the same screen.
 function arrival(){
   if(S.v!=='D')return '';
-  const page=s=>s!=='hub'&&s!=='map',ix=s=>M.tabs.findIndex(t=>t[0]===s),sortie=s=>SORTIE.some(x=>x[0]===s),wasSortie=prev.v==='D'&&sortie(prev.scr);
-  if(sortie(S.scr))return !wasSortie?'unroll':prev.scr===S.scr?'sel':prev.scr==='flightcheck'&&CLIP.includes(S.scr)?'lift':S.scr==='flightcheck'&&CLIP.includes(prev.scr)?'drop':'step';
-  if(prev.v!=='D'||wasSortie)return page(S.scr)?'open':'hub';
+  const page=s=>s!=='hub'&&s!=='map',ix=s=>M.tabs.findIndex(t=>t[0]===s),fam=s=>SORTIE.some(x=>x[0]===s)?'sortie':REFIT.some(x=>x[0]===s)?'refit':'',was=prev.v==='D'?fam(prev.scr):'';
+  if(fam(S.scr))return was!==fam(S.scr)?'unroll':prev.scr===S.scr?'sel':(TOPS[prev.scr]||[]).includes(S.scr)?'lift':(TOPS[S.scr]||[]).includes(prev.scr)?'drop':'step';
+  if(prev.v!=='D'||was)return page(S.scr)?'open':'hub';
   if(prev.scr===S.scr||(!page(prev.scr)&&!page(S.scr)))return 'sel';
   if(!page(prev.scr))return 'open';
   if(!page(S.scr))return 'close';
@@ -793,7 +876,7 @@ function render(){
   document.getElementById('notes').innerHTML=`<h2>${S.v}: ${d.name}</h2>${d.notes.map(n=>`<p><b>${n[0]}</b>${n[1]}</p>`).join('')}<p class="state">design ${S.v} / screen ${S.scr} / picked ${Object.entries(S.sel).map(e=>e.join(' ')).join(', ')}</p>`;
 }
 function go(v,s){S.v=v;S.scr=s;const h='#'+v.toLowerCase()+'-'+s;if(location.hash===h)render();else location.hash=h}
-function fromHash(){const m=/^#([abcd])-(\w+)$/.exec(location.hash);if(m&&[...SCREENS,...SORTIE].some(x=>x[0]===m[2])){S.v=m[1].toUpperCase();S.scr=m[2]}render()}
+function fromHash(){const m=/^#([abcd])-(\w+)$/.exec(location.hash);if(m&&[...SCREENS,...SORTIE,...REFIT].some(x=>x[0]===m[2])){S.v=m[1].toUpperCase();S.scr=m[2]}render()}
 const cycle=n=>go('ABCD'[('ABCD'.indexOf(S.v)+n+4)%4],S.scr);
 stage.addEventListener('click',e=>{
   const s=e.target.closest('[data-sel]'),g=e.target.closest('[data-go]'),p=e.target.closest('[data-pick]');
@@ -804,7 +887,12 @@ stage.addEventListener('click',e=>{
   const a=e.target.closest('[data-load],[data-step],[data-all]');
   if(a){const L=D.loads[curSeat()[0].plane],m=L[Math.min(S.sel.mount,L.length-1)],d=a.dataset;
     if(d.load)setLoad(m,+d.load);else if(d.step)stepLoad(m,+d.step);else L.filter(x=>!x.cal).forEach(x=>setLoad(x,m.t))}
-  if(g)go(S.v,g.dataset.go);else if(s||a)render();
+  // A refit action: a part for the focused slot, an armour press, a hardpoint, a paint scheme, the gang's paint, or the visit undone.
+  const r=e.target.closest('[data-part],[data-arm],[data-hp],[data-paint],[data-gang],[data-reset]');
+  if(r){const d=r.dataset,R=D.refit;
+    if(d.part)R.slots[Math.min(S.sel.slot,4)].pick=+d.part;else if(d.arm)rStep('arm',+d.arm.split(':')[0],+d.arm.split(':')[1]);else if(d.hp)rStep('hp',0,+d.hp);
+    else if(d.paint){R.paint=+d.paint;R.gang=false}else if('gang' in d)R.gang=true;else rReset()}
+  if(g)go(S.v,g.dataset.go);else if(s||a||r)render();
 });
 document.getElementById('prev').onclick=()=>cycle(-1);
 document.getElementById('next').onclick=()=>cycle(1);
