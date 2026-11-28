@@ -152,6 +152,29 @@ public sealed class CareerTunes
 
     public double TraitorChanceAtNoMorale { get; init; } = 0.05;
 
+    /// <summary>A traitor wingman's chance of turning on a sortie flown, rolled per sortie. Provisional, the user to confirm.</summary>
+    public double TraitorTurnChance { get; init; } = 0.5;
+
+    /// <summary>The sortie second the turning wingman's radio warning is posted, and the seconds after it
+    /// that the wingman breaks formation as an enemy. Provisional, the user to confirm.</summary>
+    public float TraitorWarnSeconds { get; init; } = 40f;
+
+    public float TraitorTurnGapSeconds { get; init; } = 5f;
+
+    /// <summary>A traitor mechanic's chance of damaging a gun of a flyable plane per contract accepted.
+    /// Provisional, the user to confirm.</summary>
+    public double SabotageChance { get; init; } = 0.25;
+
+    /// <summary>A traitor ground hand's chance of tipping raiders off to a trip, and what one tip adds to
+    /// the trip's ambush chance. Provisional, the user to confirm.</summary>
+    public double TipOffChance { get; init; } = 0.5;
+
+    public double TipOffAmbushRise { get; init; } = 0.25;
+
+    /// <summary>The radio operator's chance per skill point of catching a sabotage or a tip-off before
+    /// it is done. Provisional, the user to confirm.</summary>
+    public double RadioCatchPerSkill { get; init; } = 0.07;
+
     /// <summary>Experience a pilot banks for each sortie flown, crashed or not, so a pilot who
     /// scores nothing still grows slowly.</summary>
     public int ExperiencePerSortie { get; init; } = 10;

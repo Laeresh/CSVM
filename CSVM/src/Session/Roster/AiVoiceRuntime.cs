@@ -60,6 +60,7 @@ public sealed partial class AiVoiceRuntime : Node
         _dispatcher = new AiVoiceDispatcher(rng, ResolvePlayable)
         {
             IsTalking = radio.IsSpeaking,
+            LiveTeam = id => _byIndex.TryGetValue(id, out var plane) && IsInstanceValid(plane) ? plane.Team : null,
         };
     }
 

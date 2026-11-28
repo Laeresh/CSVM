@@ -195,6 +195,9 @@ public sealed class CareerEvents
     /// <summary>The event a first missed instalment raises (<see cref="CareerState.MissedInstalment"/>); its weight 0 keeps it out of every draw.</summary>
     public const string DebtWarning = "debt-warning";
 
+    /// <summary>The event a radio operator's catch of a sabotage or a tip-off raises over the culprit (<see cref="CareerState.Accept(int)"/>, <see cref="CareerState.Travel"/>).</summary>
+    public const string TraitorSuspected = "traitor-suspicion";
+
     private const int ChanceDraw = 0;
     private const int PickDraw = 1;
     private const int MemberDraw = 2;

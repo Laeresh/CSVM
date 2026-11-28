@@ -233,6 +233,10 @@ public sealed class CareerDirector
     // The first drop's speed, which a relaunch reuses: the swap builds the plane at the still wreck.
     private float _launchSpeed;
 
+    // The wingman turning traitor once its warning is posted, and whether it has turned.
+    private GangPlane? _traitor;
+    private bool _turned;
+
     /// <summary>A director over <paramref name="mission"/>, with no actors until the session builds them.
     /// Internal so the unit tests step one with no engine.</summary>
     internal CareerDirector(SessionSpec session, Contract contract, MissionSpec mission, SiteCatalogue catalogue)
@@ -408,6 +412,9 @@ public sealed class CareerDirector
     /// <summary>Every third party's aircraft spawned, with its flight (B11). Read by the suites.</summary>
     internal IReadOnlyList<(EnemyFlight Flight, FlightController Aircraft)> ThirdParties => _third;
 
+    /// <summary>The wingman turning traitor once its warning is posted, null before it or with none. Read by the suites.</summary>
+    internal FlightController? Turncoat => _traitor?.Aircraft;
+
     /// <summary>Every target standing in the world. Read by the suites.</summary>
     internal IReadOnlyList<CareerTarget> Targets => _targets;
 
@@ -546,6 +553,7 @@ public sealed class CareerDirector
                 : null,
             // The hidden count reads no weather, so no table is loaded here.
             Shown = career.Reveals(ContractModifiers.Roll(order.Contract, CareerWeather.None, career.Tunes).Hidden),
+            Traitor = career.Turncoat(order),
         };
     }
 
@@ -1198,6 +1206,7 @@ public sealed class CareerDirector
             Stand(i);
         }
 
+        StepTraitor();
         if (Raid)
         {
             StepRaiders();
@@ -1385,7 +1394,7 @@ public sealed class CareerDirector
         _raidParts.Clear();
         _hulls!.CollectHullParts(hull, _raidParts);
         _raidPursuers.Clear();
-        foreach (var plane in _gang.Where(g => !g.IsSettled && g.Aircraft.InPlay))
+        foreach (var plane in _gang.Where(g => !g.IsSettled && g.Aircraft.InPlay && g.Aircraft.Team == AimAssist.PlayerTeam))
         {
             _raidPursuers.Add(new EnemyPilot(plane.Aircraft, plane.Aircraft.WorldPosition, plane.Aircraft.WorldVelocity, false));
         }
@@ -1577,7 +1586,7 @@ public sealed class CareerDirector
     private bool Score(FlightController ai, int? killer)
     {
         // A settled wreck's aircraft is freed by the relaunch's swap.
-        var scorer = _gang.Find(g => !g.IsSettled && g.Aircraft.PlayerIndex == killer);
+        var scorer = _gang.Find(g => !g.IsSettled && g.Aircraft.PlayerIndex == killer && !(_turned && g == _traitor));
         if (scorer == null)
         {
             return false;
@@ -1852,6 +1861,7 @@ public sealed class CareerDirector
             GasbagsLost = alive >= 0 ? GangHull!.Healthy.Count - alive : 0,
             HullLost = hullLost,
             Prizes = _capture == null ? new() : new() { _capture },
+            Turned = _turned ? _traitor!.Seat.Pilot?.Id : null,
             Crates = _capture == null ? new()
                 : CargoRaid ? Boarding.RaidCargo(Contract.Seed, Contract.Threat, CareerTunes.Default)
                 : Boarding.ZeppelinCargo(Contract.Seed, CareerTunes.Default),
@@ -2384,7 +2394,8 @@ public sealed class CareerDirector
 
             plane.Crashed = true;
             plane.Bailed = aircraft.BailedOut;
-            plane.Injury = InjuryAtDown(plane);
+            // A turned traitor's fate is the career's (killed or jailed), never an injury.
+            plane.Injury = _turned && plane == _traitor ? null : InjuryAtDown(plane);
         };
         if (aircraft.Damage is { } damage)
         {
@@ -2565,13 +2576,61 @@ public sealed class CareerDirector
         }
     }
 
+    // The spec's traitor wingman, still flying at the warning's second, is named on the radio. After the gap it
+    // leaves the escort and the orders for the enemy team, after the captain. Its down meets no objective.
+    private void StepTraitor()
+    {
+        var tunes = CareerTunes.Default;
+        if (_traitor == null && _session.CareerSortie?.Traitor is { } id && _elapsed >= tunes.TraitorWarnSeconds)
+        {
+            _traitor = _wingmen.Find(w => w.Seat.Pilot?.Id == id && !w.Crashed && w.Aircraft.InPlay);
+            if (_traitor != null)
+            {
+                Post("RADIO: WINGMAN ON A PRIVATE CHANNEL", HudMessages.Side.Enemy);
+                Log.Info("core", $"career: wingman {_traitor.Aircraft.Name} (crew {id}) is heard on a private frequency after {_elapsed:0.0} s");
+            }
+        }
+
+        if (_traitor == null || _turned || _elapsed < tunes.TraitorWarnSeconds + tunes.TraitorTurnGapSeconds)
+        {
+            return;
+        }
+
+        if (_traitor.Crashed)
+        {
+            // Downed between the warning and the turn: an ordinary wingman's crash.
+            _traitor = null;
+            return;
+        }
+
+        _turned = true;
+        int wingman = _wingmen.IndexOf(_traitor);
+        _wingmen.RemoveAt(wingman);
+        _orders.Remove(wingman);
+        var ai = _traitor.Aircraft;
+        ai.Team = InstantActionRuntime.EnemyTeam;
+        if (ai.Pilot is { } pilot)
+        {
+            pilot.Escort = null;
+            InstantActionRuntime.ApplyActorVolumes(pilot.Machine);
+            if (pilot.Gunner != null && _rigs.Count > 0 && _rigs[0].Controller is { } captain)
+            {
+                pilot.Gunner.PrimaryTargetName = "player";
+                pilot.Gunner.OrderTarget(captain);
+            }
+        }
+
+        Post("YOUR WINGMAN HAS TURNED TRAITOR", HudMessages.Side.Enemy);
+        Log.Info("core", $"career: wingman {ai.Name} turns traitor after {_elapsed:0.0} s, on team {ai.Team} after the captain");
+    }
+
     // ponytail: an attacker is an enemy aircraft whose gunner holds the captain; flak aiming at the captain is not one.
     private bool AttacksCaptain(object? target) =>
         target is FlightController { InPlay: true } enemy && _rigs.Count > 0
         && ReferenceEquals(enemy.Pilot?.Gunner?.Target, _rigs[0].Controller);
 
     private FlightController? NearestAttacker(Vector3 from) =>
-        _enemies.Concat(_third).Select(e => e.Aircraft).Where(AttacksCaptain)
+        _enemies.Concat(_third).Select(e => e.Aircraft).Concat(_turned ? new[] { _traitor!.Aircraft } : Array.Empty<FlightController>()).Where(AttacksCaptain)
             .OrderBy(a => a.WorldPosition.DistanceSquaredTo(from)).FirstOrDefault();
 
     /// <summary>The four controls a relaunch offer reads, as one step holds them.</summary>

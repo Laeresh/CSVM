@@ -107,6 +107,22 @@ public class AiVoiceDispatcherTests
     }
 
     [Fact]
+    public void BroadcastElectsBySpeakersLiveTeam_SoATurnedPlaneNoLongerSpeaksForItsOldSide()
+    {
+        int turnedTo = 1;
+        var d = new AiVoiceDispatcher(new ScriptedRandom(0.0), ResolveAll())
+        {
+            LiveTeam = id => id == 1 ? turnedTo : null,
+        };
+        var turncoat = d.Register(1, 11, team: 1, isPlayer: false, 1f);
+        Assert.Same(turncoat, d.Broadcast(AiVoiceDispatcher.WaHighDmg, callerTeam: 1, now: 10f).Speaker);
+
+        turnedTo = 2;
+        Assert.Equal("no eligible speaker", d.Broadcast(AiVoiceDispatcher.WaTurret, callerTeam: 1, now: 10f).Outcome);
+        Assert.Same(turncoat, d.Broadcast(AiVoiceDispatcher.WaTurret, callerTeam: 2, now: 10f).Speaker);
+    }
+
+    [Fact]
     public void ForceBypassesAlivenessButNeverTheCooldown()
     {
         var d = new AiVoiceDispatcher(new ScriptedRandom(0.0, 0.0, 0.0, 0.0), ResolveAll());

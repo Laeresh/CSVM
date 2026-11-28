@@ -529,7 +529,8 @@ public sealed class CareerState
         }
 
         var to = CareerPorts.Of(portId)!;
-        bool ambush = CareerTravel.Ambushed(Seed, Day, to, CareerTravel.AmbushChance(Tunes.ThreatFloorOf(to.Region), NavigatorAmbushCut, Tunes))
+        double tipped = TippedOff() ? Tunes.TipOffAmbushRise : 0;
+        bool ambush = CareerTravel.Ambushed(Seed, Day, to, CareerTravel.AmbushChance(Tunes.ThreatFloorOf(to.Region), NavigatorAmbushCut, Tunes) + tipped)
             || (to.Region == HuntedRegion && HeatRules.Hunted(Seed, Day, to, Tunes));
         Pay(LedgerCategory.Fuel, trip.Fuel, "to " + to.Name);
         AdvanceDays(trip.Days, inPort: false);
@@ -859,6 +860,11 @@ public sealed class CareerState
         }
 
         ActiveContract = Board.Accept(id);
+        if (ActiveContract != null)
+        {
+            Sabotage(ActiveContract);
+        }
+
         return ActiveContract;
     }
 
@@ -1010,6 +1016,17 @@ public sealed class CareerState
 
         Rivals.Escape(ace, Week, Tunes);
         return AceFate.Escaped;
+    }
+
+    /// <summary>The crew id of the wingman who turns on the captain in <paramref name="order"/>'s sortie, or null. It is the
+    /// first traitor among its wingmen passing <see cref="CareerTunes.TraitorTurnChance"/> on the <c>"traitor-turn"</c> stream.
+    /// The roll is keyed by the contract's seed and the member.</summary>
+    public int? Turncoat(SortieOrder order)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        return order.Seats.Skip(1).Select(s => _crew.Find(c => c.Id == s.Pilot.Id))
+            .FirstOrDefault(c => c is { Traitor: true }
+                && CareerDice.For(Seed, "traitor-turn", unchecked((long)order.Contract.Seed), c.Id).Unit(0) < Tunes.TraitorTurnChance)?.Id;
     }
 
     /// <summary>Answers the pending event with choice <paramref name="choice"/> and applies its <see cref="EventChoice"/>. Cash and
@@ -1777,7 +1794,7 @@ public sealed class CareerState
         var pilotByPlane = result.Planes.Where(r => r.Pilot != null).ToDictionary(r => r.Plane, r => r.Pilot!.Value);
         AwardExperience(result, pilotByPlane);
         // A relaunched captain crashed twice keeps the worse of the rolls made at the downs.
-        var injuries = result.Planes.Where(r => r.Crashed)
+        var injuries = result.Planes.Where(r => r.Crashed && (r.Pilot == null || r.Pilot != result.Turned))
             .GroupBy(r => r.Pilot)
             .SelectMany(g => g.Key == null ? g : g.OrderByDescending(r => r.Injury ?? InjuryOutcome.Unhurt).Take(1))
             .Select(RollInjury).OfType<CrewInjury>().ToList();
@@ -1814,10 +1831,13 @@ public sealed class CareerState
             }
         }
 
+        // Last, since a traitor flown off takes a plane out of the list every report indexes.
+        var traitor = SettleTraitor(result, contract.Threat);
+
         // After the damage: the days work only planes left in the queue, never this sortie's fliers.
         // They pass under an event a payday raised while the contract waited.
         AdvanceDays(Tunes.SortieDays, inPort: true);
-        return new SortieOutcome(fee, bonus, rounds, rockets, wrecked, injuries, ferry, prizes, plunder, cells) { Captives = captives, Bonuses = bonuses, Aces = aces };
+        return new SortieOutcome(fee, bonus, rounds, rockets, wrecked, injuries, ferry, prizes, plunder, cells) { Captives = captives, Bonuses = bonuses, Aces = aces, Traitor = traitor };
     }
 
     /// <summary>Whether a broker turns up at the port of <paramref name="portSeed"/> (<see cref="PortState.Seed"/>)
@@ -2669,4 +2689,100 @@ public sealed class CareerState
             Ledger.Charge(Day, LedgerCategory.Repair, RepairPrice(plane, fix.Cost, MechanicAboard), plane.Build.Name);
         }
     }
+
+    // Each traitor mechanic may damage a sound gun of a plane that can fly, unless the radio operator catches them.
+    // The roll is on the "sabotage" stream by the day, the contract and the member.
+    private void Sabotage(Contract contract)
+    {
+        foreach (var mechanic in _crew.Where(c => c.Traitor && c.Role == CrewRole.Mechanic))
+        {
+            var dice = CareerDice.For(Seed, "sabotage", Day, contract.Id, mechanic.Id);
+            var guns = _planes.Where(p => p.CanFly)
+                .SelectMany(p => Enumerable.Range(0, CustomPlaneDef.GunSlots)
+                    .Where(s => p.Build.Guns[s].Calibre != null && !p.DamagedParts.HasFlag(PlaneInstance.GunPart(s)))
+                    .Select(s => (Plane: p, Slot: s)))
+                .ToList();
+            if (guns.Count == 0 || dice.Unit(0) >= Tunes.SabotageChance || Caught(mechanic, dice.Unit(1)))
+            {
+                continue;
+            }
+
+            var (plane, slot) = guns[dice.Range(2, 0, guns.Count - 1)];
+            plane.DamagedParts |= PlaneInstance.GunPart(slot);
+        }
+    }
+
+    // Whether a traitor among the ground crew tips raiders off to this trip, unless the radio operator catches them.
+    // Each rolls on the "tipoff" stream by the day and the member.
+    private bool TippedOff()
+    {
+        bool tipped = false;
+        foreach (var hand in _crew.Where(c => c.Traitor && c.IsGroundCrew))
+        {
+            var dice = CareerDice.For(Seed, "tipoff", Day, hand.Id);
+            tipped |= dice.Unit(0) < Tunes.TipOffChance && !Caught(hand, dice.Unit(1));
+        }
+
+        return tipped;
+    }
+
+    // The best fit radio operator who is no traitor catches a traitor's act at RadioCatchPerSkill a skill point.
+    // The act fails, and the captain answers A6's traitor-suspicion event over the culprit unless another event waits.
+    private bool Caught(CrewMember traitor, double roll)
+    {
+        int skill = _crew.Where(c => c.Role == CrewRole.RadioOperator && c.IsFit && !c.Traitor).Select(c => c.Skill).DefaultIfEmpty(0).Max();
+        if (roll >= skill * Tunes.RadioCatchPerSkill)
+        {
+            return false;
+        }
+
+        PendingEvent ??= new PendingEvent(CareerEvents.TraitorSuspected, Day, traitor.Id);
+        return true;
+    }
+
+    // The wingman who turned in flight leaves the crew. Shot down, the plane is already a wreck in the
+    // hangar: the traitor dies, or bailed out goes to the brig while it has room. Still up, they fly off with
+    // the plane, which leaves the gang, and join the paying rival's roster with a grudge.
+    private TraitorOutcome? SettleTraitor(SortieResult result, int threat)
+    {
+        if (result.Turned is not { } id || _crew.Find(c => c.Id == id) is not { } traitor
+            || result.Planes.FirstOrDefault(r => r.Pilot == id) is not { } report)
+        {
+            return null;
+        }
+
+        Dismiss(id);
+        if (report.Crashed && !report.Bailed)
+        {
+            return new TraitorOutcome(traitor, AceFate.Killed);
+        }
+
+        var rival = PayingRival(traitor);
+        if (report.Crashed)
+        {
+            if (_captives.Count >= BrigCap)
+            {
+                return new TraitorOutcome(traitor, AceFate.Escaped);
+            }
+
+            ulong seed = CareerDice.For(Seed, Captive.Stream, Day, -2, id).Next(0);
+            _captives.Add(new Captive(seed, CaptiveRank.Pilot, Tunes.CaptivePilotRansom * Math.Max(1, threat), AceName: traitor.Name, Faction: rival?.Faction));
+            return new TraitorOutcome(traitor, AceFate.Captured);
+        }
+
+        var plane = _planes[report.Plane];
+        if (rival != null)
+        {
+            Rivals.Join(traitor, rival.Faction, plane.Build.Airframe);
+        }
+
+        Unqueue(plane);
+        _planes.Remove(plane);
+        return new TraitorOutcome(traitor, AceFate.Escaped, rival?.Faction);
+    }
+
+    // The rival who paid a traitor: the one bearing the deepest grudge, else one drawn by the member's id.
+    private Rival? PayingRival(CrewMember traitor) =>
+        Rivals.All.Where(r => r.Grudge > 0).OrderByDescending(r => r.Grudge).FirstOrDefault()
+        ?? (Rivals.All.Count == 0 ? null : Rivals.All[CareerDice.For(Seed, "traitor-rival", traitor.Id).Range(0, 0, Rivals.All.Count - 1)]);
 }

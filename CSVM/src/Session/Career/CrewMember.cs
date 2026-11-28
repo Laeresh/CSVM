@@ -143,7 +143,7 @@ public sealed class CrewMember
     }
 
     /// <summary>Whether the member is in a rival's or the law's pay, rolled weekly by
-    /// <see cref="Articles.TraitorChance"/>. Nothing in the career acts on it; a traitor in flight reads it.</summary>
+    /// <see cref="Articles.TraitorChance"/>. A traitor wingman may turn in flight, a mechanic sabotage and a ground hand tip off an ambush.</summary>
     public bool Traitor { get; set; }
 
     /// <summary>The rival gang a <see cref="PilotTraits.RivalAce"/> member came from, whose grudge
