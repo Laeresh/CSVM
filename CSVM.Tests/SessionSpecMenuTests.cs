@@ -228,7 +228,7 @@ public class SessionSpecMenuTests
         var spec = Menu(cli, "C3", MenuMode.Free, "player_bhawk");
 
         Assert.Equal("M02", spec.Mission);
-        Assert.Equal(7ul, spec.Seed);
+        Assert.Equal(7ul, spec.Placement.Seed);
         Assert.True(spec.Host.Mute);
         Assert.Equal(0f, spec.Host.Volume);
         Assert.True(spec.NoFog);

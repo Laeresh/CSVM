@@ -127,15 +127,15 @@ internal sealed class FlightRosterPolicy
         HudFontTestText = spec.Probes.HudFontTestText,
         AnimLod = spec.AnimLod,
         GunSelect = spec.GunSelect,
-        View = spec.View,
-        ViewMode = spec.ViewMode,
-        PinnedLook = spec.PinnedLook,
+        View = spec.Placement.View,
+        ViewMode = spec.Placement.ViewMode,
+        PinnedLook = spec.Placement.PinnedLook,
         AmmoCap = spec.AmmoCap,
         AiAttackSkill = spec.AiAttackSkill,
         AiAttackSkillExplicit = spec.AiAttackSkillExplicit,
         Difficulty = spec.Difficulty,
         NearestAfterKill = spec.NearestAfterKill,
-        AutoHeadTurn = spec.AutoHeadTurn,
+        AutoHeadTurn = spec.Placement.AutoHeadTurn,
         LeadingAimAssist = spec.LeadingAimAssist,
         LeadMarker = spec.LeadMarker,
         ThrottlePlate = spec.ThrottlePlate,
@@ -158,7 +158,7 @@ internal sealed class FlightRosterPolicy
         // Read here for the same reason: the stereo path is the process's, booted before any session.
         XrInterior = XrCockpit.Live,
         XrCockpits = XrCockpit.Live ? VrCockpits.Load() : VrCockpits.Defaults,
-        XrChase = spec.XrChase,
+        XrChase = spec.Placement.XrChase,
     };
 }
 

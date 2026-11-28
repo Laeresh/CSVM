@@ -144,8 +144,8 @@ internal sealed class InspectionLabs
         // Camera: the freecam SpectatorCamera (RMB look, WASD/QE move), like --freecam,
         // in place of the orbit view, the lab drives it (Frame/FollowNode) on
         // play/pick. Starts at the mission spawn; --pos/--direction override.
-        var camPos = spec.CamPos ?? spawnPos;
-        var camLook = spec.CamDir is { } labDir ? camPos + labDir : spec.LookAt ?? spawnLook;
+        var camPos = spec.Placement.CamPos ?? spawnPos;
+        var camLook = spec.Placement.CamDir is { } labDir ? camPos + labDir : spec.Placement.LookAt ?? spawnLook;
         var labCam = new SpectatorCamera(_in.Camera, camPos, camLook)
         {
             ShowReadout = false,
@@ -153,7 +153,7 @@ internal sealed class InspectionLabs
         };
         // --node=: the mission spawn is meaningless on a single-subtree stage, frame
         // the subject instead, unless the tester placed the eye themselves.
-        if (state.NodeAabb is { } nodeBox && spec.CamPos == null && spec.LookAt == null && spec.CamDir == null)
+        if (state.NodeAabb is { } nodeBox && spec.Placement.CamPos == null && spec.Placement.LookAt == null && spec.Placement.CamDir == null)
         {
             labCam.Frame(nodeBox);
         }
@@ -187,7 +187,7 @@ internal sealed class InspectionLabs
             // On a --node= stage the subject IS the stage and is already framed. A re-aim on
             // every Play swings the camera off the only object there; the tower left the frame
             // on its own destruction.
-            autoFrame: spec.CamPos == null && spec.LookAt == null && spec.CamDir == null
+            autoFrame: spec.Placement.CamPos == null && spec.Placement.LookAt == null && spec.Placement.CamDir == null
                        && state.NodeSubtree == null)
         {
             // Interactive shows the whole lab UI. A scripted --screenshot hides it so the shot
@@ -352,10 +352,10 @@ internal sealed class InspectionLabs
             (camPos, camLookAt) = spawns.ChooseSpawn(freecamSpawns, state.MissionZrdr,
                 spawns.ChooseSpawnBase(freecamSpawns), 0, "");
         }
-        if (spec.CamPos is { } cp) camPos = cp;
+        if (spec.Placement.CamPos is { } cp) camPos = cp;
         // The aim: a direction from wherever the eye ended up, or the named point.
-        if (spec.CamDir is { } cd) camLookAt = camPos + cd;
-        else if (spec.LookAt is { } la) camLookAt = la;
+        if (spec.Placement.CamDir is { } cd) camLookAt = camPos + cd;
+        else if (spec.Placement.LookAt is { } la) camLookAt = la;
         Spectator = new SpectatorCamera(_in.Camera, camPos, camLookAt)
         {
             // A scripted --screenshot run wants the frame clean of the overlay.
@@ -484,7 +484,7 @@ internal sealed class InspectionLabs
     /// aircraft. Save writes the shipped tuning file, or a sound pack's override while one plays.</summary>
     public void BuildSoundLab(BuildState state, IReadOnlyList<PlayerRig> rigs)
     {
-        if (!_in.Spec.SoundLab)
+        if (!_in.Spec.Labs.SoundLab)
             return;
         if (rigs.Count == 0)
         {

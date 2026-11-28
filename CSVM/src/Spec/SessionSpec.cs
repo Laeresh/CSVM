@@ -787,113 +787,26 @@ public sealed record SessionSpec
     /// seed, spawn 0, pinned liveries, no pads, no jitter. The <c>--no-det</c> flag beats both the
     /// implication and an explicit <c>--det</c>. It is the one way to ask for wall-clock
     /// behaviour, whatever else is on the command line.</summary>
-    public bool Det => !NoDet && (DetExplicit || ScriptedBy.Length > 0);
-    public bool NoDet { get; private set; }
+    public bool Det => !Placement.NoDet && (DetExplicit || ScriptedBy.Length > 0);
     /// <summary>What turned the bundle on, for the announcement line.</summary>
     public string DetVia => DetExplicit ? "--det" : ScriptedBy;
-    /// <summary><c>--seed=N</c>, null when unset.</summary>
-    public ulong? Seed { get; private set; }
     /// <summary>Whether the master seed is pinned rather than drawn from the clock. The anim lab
     /// pins it by nature, its whole point is an identical replay.</summary>
-    public bool SeedPinned => Seed != null || Det || Mode == SessionMode.AnimLab;
+    public bool SeedPinned => Placement.Seed != null || Det || Mode == SessionMode.AnimLab;
     /// <summary>The master seed when it is pinned, else null, the clock draw stays outside, or
     /// this type would not be a function of its args (and a baseline would differ from itself).</summary>
-    public ulong? PinnedSeed => SeedPinned ? Seed ?? Rng.DefaultSeed : null;
-    /// <summary>Resolved. <c>--spawn=N</c>; &lt; 0 means "random pick". <c>--det</c> pins it
-    /// to 0: a pinned CHOICE beats a pinned dice roll. A seeded pick still moves when the
-    /// mission's spawn list grows. An explicit <c>--spawn=N</c> still wins.</summary>
-    public int SpawnIndex { get; private set; } = -1;
-    /// <summary><c>--no-pads</c> was passed. Nothing here touches <c>Pads.Disabled</c>.</summary>
-    public bool NoPads { get; private set; }
+    public ulong? PinnedSeed => SeedPinned ? Placement.Seed ?? Rng.DefaultSeed : null;
     /// <summary>Whether every gamepad is ignored: asked for, or implied by the bundle, a stick
     /// with drift steers the free camera and nudges the flight model.</summary>
-    public bool PadsDisabled => NoPads || Det;
-    /// <summary>Resolved. Burst camera dither in degrees. Bursts default it on so
-    /// z-fighting flickers across frames. Under <c>--det</c> it defaults off instead, since
-    /// bit-identical frames are what a deterministic run is for.</summary>
-    public float JitterDeg { get; private set; } = -1f;
+    public bool PadsDisabled => Placement.NoPads || Det;
 
     // ---- Placement, as written on the command line --------------------------------------------
 
-    public Vector3? Pos { get; private set; }
-    /// <summary>Resolved. Normalised, and derived from <see cref="LookAt"/> in flight, a
-    /// point converted against the eye. Null once a degenerate vector is dropped.</summary>
-    public Vector3? Direction { get; private set; }
-    /// <summary>A POINT, not a vector: the orbit view's pivot, and the freecam's aim when no
-    /// <c>--pos</c> was given. The conversion to a direction is one-way and flight-only.</summary>
-    public Vector3? LookAt { get; private set; }
-    /// <summary>Resolved. Where the plane spawns: <c>--pos</c> routed here in flight, or the
-    /// deprecated <c>--spawn-at=</c>, or the empty stage's default.</summary>
-    public Vector3? SpawnAt { get; private set; }
-    /// <summary>Resolved. The nose direction there, <c>--direction</c> routed in flight, or
-    /// the deprecated <c>--spawn-dir=</c>.</summary>
-    public Vector3? SpawnDir { get; private set; }
-    /// <summary>Resolved. The camera eye: <c>--pos</c> routed here outside flight, or the
-    /// deprecated <c>--campos=</c> (which never places the plane, in any mode).</summary>
-    public Vector3? CamPos { get; private set; }
-    /// <summary>Resolved. The camera's aim, held apart from <see cref="LookAt"/> because a
-    /// direction names no pivot and the orbit view needs one.</summary>
-    public Vector3? CamDir { get; private set; }
-    public float? Yaw { get; private set; }
-    public float? Pitch { get; private set; }
-    /// <summary>Resolved. The <c>--fov=</c> vertical angle in degrees for the free camera
-    /// of <c>--freecam</c>/<c>--anim-lab</c>, null for the decoded external base. It lets an F11
-    /// line taken from a cockpit view reproduce that view's angle.</summary>
-    public float? Fov { get; private set; }
-    /// <summary>Resolved. The <c>--view=</c> numpad digit (0 = chase;
-    /// <see cref="Flight.Camera.CameraController.PinnedBackView"/> = the look-behind, <c>--view=back</c>).
-    /// The numpad views orbit a FLYING plane, so one asked for outside flight is dropped.</summary>
-    public int View { get; private set; }
-    /// <summary>Resolved. The <c>--view=</c> SELECTED view mode, <c>chase</c> (the default),
-    /// <c>cockpit</c> or <c>nose</c>. Held apart from <see cref="View"/>: a numpad digit is a
-    /// momentary pose held for the run. This is the view the pilot flies in and the one the
-    /// cycle key changes. Dropped outside flight, like
-    /// <see cref="View"/>.</summary>
-    public Flight.Camera.PilotViewMode ViewMode { get; private set; }
-    /// <summary>Whether <see cref="ViewMode"/> came from a <c>--view=</c> naming a mode rather than
-    /// from the default. Held because Chase is both the default and a nameable mode, so the value
-    /// alone cannot say whether the command line asked for it. That matters because
-    /// <see cref="WithSavedDefaultView"/> must not overrule a <c>--view=chase</c>.</summary>
-    public bool ViewModeExplicit { get; private set; }
-    /// <summary>Whether the pilot's head turns with the aircraft in the cockpit, as the options
-    /// file has it. It is null where never set, which leaves the <c>headLook.autohead</c> config
-    /// key deciding (<see cref="Flight.Camera.SeatLook.AutoHeadTurn"/>). Dropped under
-    /// <c>--det</c> like every other saved option.</summary>
-    public bool? AutoHeadTurn { get; private set; }
-    /// <summary>The <c>--look=x,y</c> right-stick deflection held for the whole
-    /// run, both in [−1, 1], +x right and +y up: the scripted twin of pushing the look stick, and
-    /// the only way a headless run aims it. Drives the chase camera's swing and the first-person
-    /// head alike, so one run can compare the two. Zero (the default) is a centred stick, i.e.
-    /// exactly today's behaviour, and a live stick beats it while deflected.</summary>
-    public Vector2 PinnedLook { get; private set; }
-    /// <summary>The stand-in headset <c>--xr-sim[=spec]</c> asks for, null on every other launch.
-    /// <c>Launch/XrSession.cs</c> boots it when no OpenXR runtime is live; docs/cli.md has the
-    /// tokens and the launch it needs.</summary>
-    public XrSimSpec? XrSim { get; private set; }
-    /// <summary>The frame a headset's chase view rides, <c>--xr-chase=rigid|level</c>: locked to the
-    /// aircraft's attitude (the default) or to its heading alone. A flat launch never reads it.</summary>
-    public Flight.Camera.XrChase XrChase { get; private set; }
-    /// <summary><c>--xr-tune</c>: the VR cockpit tuning lab, live nudges of the flown plane's interior
-    /// scale and eye offset with a save into <c>data/vr_cockpits.json</c>. Read only by a stereo
-    /// session; a flat launch ignores it.</summary>
-    public bool XrTune { get; private set; }
-    /// <summary><c>--sound-lab</c>: build the sound lab (Shift+F9) over every flight this launch makes,
-    /// the menu's included. It puts Enhanced Sound's amounts on live sliders with a save into
-    /// <c>data/enhanced_sound.json</c>. Without it nothing reads Shift+F9.</summary>
-    public bool SoundLab { get; private set; }
-    /// <summary><c>--xr-render-scale=50..125</c>, the headset's eye size as a percentage of the
-    /// runtime's recommendation, one of <see cref="VrRenderScaleSetting.Words"/>. Null
-    /// when not given, and for an unknown word with a note. Beats the saved option.</summary>
-    public string? XrRenderScale { get; private set; }
-    /// <summary><c>--xr-vignette=off|mild|strong</c>, the headset's tunnel vignette. Null when not
-    /// given, and for an unknown word with a note. Beats the saved option.</summary>
-    public string? XrVignette { get; private set; }
-    /// <summary><c>--xr-quality=vr|flat</c>, whether a headset session flies the VR quality profile
-    /// (the default) or the flat options. Null when not given, and for an unknown word with a note.</summary>
-    public string? XrQuality { get; private set; }
-    /// <summary><c>--xr-foveation=on|off</c>, whether a headset shades the edges of each eye coarser.
-    /// Null when not given, and for an unknown word with a note. Beats the VR profile's choice.</summary>
-    public string? XrFoveation { get; private set; }
+    /// <summary>Where the subject and camera start and how they are seated, and the values the
+    /// bundle pins (<see cref="PlacementSpec"/>). Filled by <see cref="Parse"/>; a derived spec
+    /// shares it.</summary>
+    public PlacementSpec Placement { get; private set; } = new();
+
     /// <summary>Deprecated spellings seen, first-seen order, deduplicated, with their replacement.</summary>
     public IReadOnlyList<(string Old, string New)> Deprecated { get; private set; }
         = Array.Empty<(string, string)>();
@@ -1001,6 +914,14 @@ public sealed record SessionSpec
             {
                 continue;
             }
+            if (s.Placement.Take(arg, notes))
+            {
+                if (PlacementSpec.Deprecation(arg) is { } spelling)
+                {
+                    Deprecate(spelling.Old, spelling.New);
+                }
+                continue;
+            }
             if (s.Labs.Take(arg, notes))
             {
                 s.HasContentArg |= LabSpec.IsContentArg(arg);
@@ -1092,11 +1013,8 @@ public sealed record SessionSpec
             }
             else if (arg == "--freecam") { s._freecamArg = true; s.HasContentArg = true; }
             else if (arg == "--anim-lab") { s._animLabArg = true; s.HasContentArg = true; }
-            else if (arg.StartsWith("--seed=")) { s.Seed = ulong.Parse(arg["--seed=".Length..]); }
-            else if (arg == "--no-pads") { s.NoPads = true; }
             else if (arg == "--no-crash-loss") { s.NoCrashLoss = true; }
             else if (arg == "--det") { s._detArg = true; }
-            else if (arg == "--no-det") { s.NoDet = true; }
             else if (arg.StartsWith("--anim-lod=")) { s.AnimLod = int.Parse(arg["--anim-lod=".Length..]); }
             else if (arg.StartsWith("--movie=")) { s.MovieName = arg["--movie=".Length..]; s.HasContentArg = true; }
             else if (arg == "--skip-intro") { s.SkipIntro = true; }
@@ -1328,9 +1246,6 @@ public sealed record SessionSpec
             }
             else if (arg.StartsWith("--profiles=")) { s.ProfilesDir = arg["--profiles=".Length..]; }
             else if (arg.StartsWith("--scores=")) { s.ScoresPath = arg["--scores=".Length..]; }
-            else if (arg.StartsWith("--spawn=")) { s.SpawnIndex = int.Parse(arg["--spawn=".Length..]); }
-            else if (arg.StartsWith("--spawn-at=")) { s.SpawnAt = ParseVec3(arg["--spawn-at=".Length..]); Deprecate("--spawn-at", "--pos"); }
-            else if (arg.StartsWith("--spawn-dir=")) { s.SpawnDir = ParseVec3(arg["--spawn-dir=".Length..]); Deprecate("--spawn-dir", "--direction"); }
             else if (arg.StartsWith("--sky-zone=")) { s.SkyZone = arg["--sky-zone=".Length..]; s.SkyZoneExplicit = true; }
             else if (arg == "--no-fog") { s.NoFog = true; }
             else if (arg == "--no-cockpit-pass") { s.CockpitPass = false; }
@@ -1385,95 +1300,9 @@ public sealed record SessionSpec
             else if (arg.StartsWith("--players=")) { s.Players = int.Parse(arg["--players=".Length..]); s.PlayersExplicit = true; }
             else if (arg.StartsWith("--hold=")) { s.HoldSets = ParseHold(arg["--hold=".Length..]); }
             else if (arg.StartsWith("--lever=")) { s.LeverSteps = ParseLever(arg["--lever=".Length..]); }
-            else if (arg.StartsWith("--jitter=")) { s.JitterDeg = Flt(arg["--jitter=".Length..]); }
-            else if (arg.StartsWith("--yaw=")) { s.Yaw = Flt(arg["--yaw=".Length..]); }
-            else if (arg.StartsWith("--pitch=")) { s.Pitch = Flt(arg["--pitch=".Length..]); }
-            else if (arg.StartsWith("--fov=")) { s.Fov = Flt(arg["--fov=".Length..]); }
-            else if (arg.StartsWith("--pos=")) { s.Pos = ParseVec3(arg["--pos=".Length..]); }
-            else if (arg.StartsWith("--direction=")) { s.Direction = ParseVec3(arg["--direction=".Length..]); }
-            else if (arg.StartsWith("--campos=")) { s.CamPos = ParseVec3(arg["--campos=".Length..]); Deprecate("--campos", "--pos"); }
-            else if (arg.StartsWith("--lookat=")) { s.LookAt = ParseVec3(arg["--lookat=".Length..]); }
-            else if (arg.StartsWith("--view="))
-            {
-                string want = arg["--view=".Length..];
-                // The selected modes are checked first: they are names, so they cannot collide
-                // with a digit or with 'back', and a numpad digit means the other concept.
-                if (Flight.Camera.PilotView.Parse(want) is { } mode)
-                {
-                    s.ViewMode = mode;
-                    s.ViewModeExplicit = true;
-                }
-                else
-                {
-                    s.View = ParseView(want);
-                    if (s.View == 0)
-                    {
-                        notes.Add(new Note("core", $"--view={want} is not a numpad view (1-4, 6-9), 'back', 'flyby', or a view mode (chase/cockpit/nose), using the chase camera"));
-                    }
-                }
-            }
-            else if (arg.StartsWith("--look="))
-            {
-                string want = arg["--look=".Length..];
-                if (ParseLook(want) is { } look)
-                {
-                    s.PinnedLook = look;
-                }
-                else
-                {
-                    notes.Add(new Note("core", $"--look={want} is not an x,y pair, leaving the look stick centred"));
-                }
-            }
-            else if (arg == "--xr-tune")
-            {
-                s.XrTune = true;
-            }
-            else if (arg == "--sound-lab")
-            {
-                s.SoundLab = true;
-            }
-            else if (arg.StartsWith("--xr-chase="))
-            {
-                string want = arg["--xr-chase=".Length..];
-                if (Enum.TryParse(want, ignoreCase: true, out Flight.Camera.XrChase chase)
-                    && Enum.IsDefined(chase) && !int.TryParse(want, out _))
-                {
-                    s.XrChase = chase;
-                }
-                else
-                {
-                    notes.Add(new Note("core", $"--xr-chase={want} is not rigid or level, ignoring it"));
-                }
-            }
-            else if (TryWordFlag(arg, VrRenderScaleSetting.Lookup, notes, out string? renderScaleWord))
-            {
-                s.XrRenderScale = renderScaleWord ?? s.XrRenderScale;
-            }
-            else if (TryWordFlag(arg, VrVignetteSetting.Lookup, notes, out string? vignetteWord))
-            {
-                s.XrVignette = vignetteWord ?? s.XrVignette;
-            }
-            else if (TryWordFlag(arg, VrQuality.Lookup, notes, out string? xrQualityWord))
-            {
-                s.XrQuality = xrQualityWord ?? s.XrQuality;
-            }
-            else if (TryWordFlag(arg, VrQuality.FoveationLookup, notes, out string? foveationWord))
-            {
-                s.XrFoveation = foveationWord ?? s.XrFoveation;
-            }
             else if (TryWordFlag(arg, VrQuality.MsaaLookup, notes, out string? msaaWord))
             {
                 s.Msaa = msaaWord ?? s.Msaa;
-            }
-            else if (arg == "--xr-sim") { s.XrSim = XrSimSpec.Default; }
-            else if (arg.StartsWith("--xr-sim="))
-            {
-                var problems = new List<string>();
-                s.XrSim = XrSimSpec.Parse(arg["--xr-sim=".Length..], problems);
-                foreach (string problem in problems)
-                {
-                    notes.Add(new Note("core", problem));
-                }
             }
         }
 
@@ -1662,13 +1491,13 @@ public sealed record SessionSpec
     /// their own. It runs after <c>Validate</c>, so it keeps that rule rather than warning.</summary>
     public SessionSpec WithSavedDefaultView(string? savedWord)
     {
-        if (ViewModeExplicit || Det || !Fly
+        if (Placement.ViewModeExplicit || Det || !Fly
             || CSVM.Flight.Camera.PilotView.Parse(savedWord ?? string.Empty) is not { } saved)
         {
             return this;
         }
 
-        return this with { ViewMode = saved };
+        return this with { Placement = Placement.WithViewMode(saved) };
     }
 
     /// <summary>A headset's opening view folded in: Cockpit, whatever the saved Default View says,
@@ -1676,16 +1505,16 @@ public sealed record SessionSpec
     /// and under <c>--det</c> too, since it is the mode's rule and not a saved option. Not folded
     /// outside <see cref="Fly"/>, for that method's reason.</summary>
     public SessionSpec WithHeadsetView(bool headset) =>
-        !headset || ViewModeExplicit || View != 0 || !Fly
+        !headset || Placement.ViewModeExplicit || Placement.View != 0 || !Fly
             ? this
-            : this with { ViewMode = Flight.Camera.PilotViewMode.Cockpit };
+            : this with { Placement = Placement.WithViewMode(Flight.Camera.PilotViewMode.Cockpit) };
 
     /// <summary>The saved automatic head turn folded in, on
     /// <see cref="WithSavedNearestAfterKill"/>'s rules. Nothing on the command line names it, and
     /// a never-set field leaves the <c>headLook.autohead</c> config key deciding. A <c>--det</c>
     /// run reads no saved option.</summary>
     public SessionSpec WithSavedAutoHeadTurn(bool? saved) =>
-        Det || saved is not { } on ? this : this with { AutoHeadTurn = on };
+        Det || saved is not { } on ? this : this with { Placement = Placement.WithAutoHeadTurn(on) };
 
     /// <summary>The saved leading aim assist folded in, on <see cref="WithSavedDifficulty"/>'s rules:
     /// <c>--leading-assist</c> beats the saved value, and a <c>--det</c> run reads no saved option.</summary>
@@ -1901,6 +1730,30 @@ public sealed record SessionSpec
     /// headset or stand-in draws one seat in every mode. Unchanged when it already flies one.</summary>
     public SessionSpec WithOneSeat() => Players <= 1 ? this : this with { Players = 1 };
 
+    // Whether arg is the flag of a setting outside the registry, such as the VR profile's. The same
+    // rule for an unknown word: null with a note.
+    internal static bool TryWordFlag(string arg, Utils.WordSetting setting, List<Note> notes, out string? word)
+    {
+        word = null;
+        string prefix = setting.Flag + "=";
+        if (setting.Flag == null || !arg.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        string want = arg[prefix.Length..];
+        if (setting.IsWord(want))
+        {
+            word = want;
+        }
+        else
+        {
+            notes.Add(new Note("world", $"{prefix}{want} is not one of {string.Join("/", setting.Words)}, keeping the saved option's value"));
+        }
+
+        return true;
+    }
+
     private static float Flt(string s) => float.Parse(s, CultureInfo.InvariantCulture);
 
     // Whether arg is a registered setting's flag. A word the setting does not know comes back null
@@ -1929,30 +1782,6 @@ public sealed record SessionSpec
         setting = null;
         word = null;
         return false;
-    }
-
-    // Whether arg is the flag of a setting outside the registry, such as the VR profile's. The same
-    // rule for an unknown word: null with a note.
-    private static bool TryWordFlag(string arg, Utils.WordSetting setting, List<Note> notes, out string? word)
-    {
-        word = null;
-        string prefix = setting.Flag + "=";
-        if (setting.Flag == null || !arg.StartsWith(prefix, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        string want = arg[prefix.Length..];
-        if (setting.IsWord(want))
-        {
-            word = want;
-        }
-        else
-        {
-            notes.Add(new Note("world", $"{prefix}{want} is not one of {string.Join("/", setting.Words)}, keeping the saved option's value"));
-        }
-
-        return true;
     }
 
     // The type a menu launch flies. The three Dogfight types need the Dogfight mode, and Stunt Race
@@ -2092,36 +1921,11 @@ public sealed record SessionSpec
             Coop = true;
         }
 
-        // The numpad views orbit a FLYING plane; the other modes have their own cameras (the
-        // viewer's orbit, the spectator freecam) placed with --pos/--direction instead.
-        if (View != 0 && !Fly)
-        {
-            Warn("core", $"--view={View} is a flight camera; ignoring it outside --fly/--stunt");
-            View = 0;
-        }
-        // Same rule for the two first-person modes: they sit on a flown aircraft's camera.
-        if (ViewMode != Flight.Camera.PilotViewMode.Chase && !Fly)
-        {
-            Warn("core", $"--view={Flight.Camera.PilotView.Name(ViewMode)} is a flight camera; "
-                         + "ignoring it outside --fly/--stunt");
-            ViewMode = Flight.Camera.PilotViewMode.Chase;
-        }
-        // Flight and the viewer own their angles, so only the two free-camera modes take one.
-        // Godot clamps a camera to 1..179 on its own, so a value outside it is a typo, not a request.
-        if (Fov is { } fov && !(Freecam || AnimLab))
-        {
-            Warn("core", $"--fov={fov.ToString(CultureInfo.InvariantCulture)} sets the free camera's angle; ignoring it outside --freecam/--anim-lab");
-            Fov = null;
-        }
-        else if (Fov is { } bad && (bad < 1f || bad > 179f))
-        {
-            Warn("core", $"--fov={bad.ToString(CultureInfo.InvariantCulture)} is outside 1..179 degrees; keeping the decoded base");
-            Fov = null;
-        }
+        Placement.ResolveViews(_notes, Mode);
         Labs.ResolveWeaponLab(_notes, Fly);
         // A menu launch flies later under a spec derived from this one, so only a mode that never
         // flies is told.
-        if (SoundLab && Mode is not (SessionMode.Fly or SessionMode.Menu))
+        if (Labs.SoundLab && Mode is not (SessionMode.Fly or SessionMode.Menu))
         {
             Warn("ui", "--sound-lab tunes a flight's sound; this session flies nothing, so it builds no sound lab");
         }
@@ -2210,16 +2014,9 @@ public sealed record SessionSpec
 
         // The --det bundle. Det/PadsDisabled/SeedPinned are computed from what is settled by now;
         // the two values it PINS are the only ones that have to be written down.
-        if (Det && SpawnIndex < 0)
-        {
-            SpawnIndex = 0;
-        }
-        if (JitterDeg < 0f)
-        {
-            JitterDeg = Probes.ScreenshotShots > 1 && !Det ? 0.15f : 0f;
-        }
+        Placement.ResolveDet(Det, Probes.ScreenshotShots > 1);
 
-        ResolvePlacement();
+        Placement.ResolveRouting(_notes, Fly, Versus, EmptyStage);
     }
 
     // The bot flags' scope, each refusal named and the flags dropped, as --ctf's is. A bot is a seat
@@ -2317,66 +2114,6 @@ public sealed record SessionSpec
         Chapter = chapter;
         ChapterGiven = true;
         Mission = "IA1";
-    }
-
-    // Routes `--pos`/`--direction` onto the per-mode plumbing (docs/cli.md "the placement pair"):
-    // the plane's spawn override in flight, the camera's placement everywhere else. Routed here,
-    // in one place, so no downstream consumer asks what mode it is in.
-    private void ResolvePlacement()
-    {
-        if (Fly && Direction == null && LookAt is { } aimPoint && (Pos ?? SpawnAt) is { } eye)
-        {
-            Direction = aimPoint - eye;
-        }
-        if (Direction is { } aim)
-        {
-            Direction = aim.LengthSquared() > 1e-6f ? aim.Normalized() : null;
-        }
-        if (Pos is { } place)
-        {
-            if (Fly)
-            {
-                SpawnAt = place;
-            }
-            else
-            {
-                CamPos = place;
-            }
-        }
-        if (Direction is { } dir)
-        {
-            if (Fly)
-            {
-                SpawnDir = dir;
-            }
-            else
-            {
-                CamDir = dir;
-            }
-        }
-        // A nose direction with nothing to place it on is a silently ignored argument: the spawn
-        // override only engages when a position was given.
-        if (Fly && SpawnDir != null && SpawnAt == null)
-        {
-            Warn("core", "--direction ignored: flight steers the nose from the spawn override, which needs --pos");
-        }
-        // The empty stage has no mission spawn list, so the subject starts over the grid origin. It
-        // goes through the fields --pos resolves into, so an explicit placement wins. A Dogfight
-        // walks the stage's own spawn ring instead, which a default here would beat.
-        if (EmptyStage)
-        {
-            if (Fly)
-            {
-                if (!Versus)
-                {
-                    SpawnAt ??= new Vector3(0f, Mech3.EmptyStage.SpawnAltitude, 0f);
-                }
-            }
-            else
-            {
-                CamPos ??= Mech3.EmptyStage.CameraPos;
-            }
-        }
     }
 
     // Reads `--mips=`. An unreadable value keeps the current policy rather than

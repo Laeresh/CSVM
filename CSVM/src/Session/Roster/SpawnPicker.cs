@@ -35,7 +35,7 @@ public sealed class SpawnPicker : IFlightStarts
 
     private readonly SessionSpec _spec;
 
-    // Set when ChooseSpawn withholds _spec.SpawnAt under WithholdOverrideForCutscene, so
+    // Set when ChooseSpawn withholds _spec.Placement.SpawnAt under WithholdOverrideForCutscene, so
     // TakeDeferredOverride knows there is a placement still owed once the cutscene hands off.
     private bool _overrideWithheld;
 
@@ -127,8 +127,8 @@ public sealed class SpawnPicker : IFlightStarts
     {
         if (spawns == null || spawns.Count == 0)
             return 0;
-        return _spec.SpawnIndex >= 0
-            ? Mathf.Clamp(_spec.SpawnIndex, 0, spawns.Count - 1)
+        return _spec.Placement.SpawnIndex >= 0
+            ? Mathf.Clamp(_spec.Placement.SpawnIndex, 0, spawns.Count - 1)
             : (int)(Rng.Stream(Rng.Spawn).Randi() % (uint)spawns.Count);
     }
 
@@ -195,7 +195,7 @@ public sealed class SpawnPicker : IFlightStarts
         // ⚠ Tested BEFORE the spawn list, that order is why --pos beats it, and StartGrid
         // inherits the override for free by delegating here rather than reimplementing it.
         // Bypasses the list entirely: a scripted run starts short of a target, no maneuvering.
-        if (_spec.SpawnAt is { } at)
+        if (_spec.Placement.SpawnAt is { } at)
         {
             if (WithholdOverrideForCutscene)
             {
@@ -235,7 +235,7 @@ public sealed class SpawnPicker : IFlightStarts
     /// per player at the handoff; <see cref="ClearDeferredOverride"/> retires the record once every
     /// rig has taken it.</summary>
     public (Vector3 pos, Vector3 lookAt)? TakeDeferredOverride(int playerIndex, string tag) =>
-        _overrideWithheld && _spec.SpawnAt is { } at ? ResolveOverride(at, playerIndex, tag) : null;
+        _overrideWithheld && _spec.Placement.SpawnAt is { } at ? ResolveOverride(at, playerIndex, tag) : null;
 
     /// <summary>Clears the record <see cref="TakeDeferredOverride"/> reads, once the cutscene's
     /// handoff has placed every rig it applies to. A no-op when nothing was withheld.</summary>
@@ -245,7 +245,7 @@ public sealed class SpawnPicker : IFlightStarts
     // computation both the immediate path and the deferred (post-handoff) path in ChooseSpawn use.
     private (Vector3 pos, Vector3 lookAt) ResolveOverride(Vector3 at, int playerIndex, string tag)
     {
-        var dir = _spec.SpawnDir ?? Vector3.Forward;
+        var dir = _spec.Placement.SpawnDir ?? Vector3.Forward;
         if (dir.LengthSquared() < 1e-6f)
             dir = Vector3.Forward;
         dir = dir.Normalized();

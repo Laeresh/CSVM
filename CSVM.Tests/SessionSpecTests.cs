@@ -636,7 +636,7 @@ public class SessionSpecTests
         Assert.False(s.Det);
         Assert.False(s.SeedPinned);
         Assert.False(s.PadsDisabled);
-        Assert.True(s.SpawnIndex < 0);
+        Assert.True(s.Placement.SpawnIndex < 0);
     }
 
     [Fact]
@@ -661,9 +661,9 @@ public class SessionSpecTests
     [Fact]
     public void DetPinsTheSpawnToIndexZeroUnlessOneWasNamed()
     {
-        Assert.Equal(0, S("--det").SpawnIndex);
-        Assert.Equal(3, S("--det", "--spawn=3").SpawnIndex);
-        Assert.Equal(-1, S("--fly").SpawnIndex);
+        Assert.Equal(0, S("--det").Placement.SpawnIndex);
+        Assert.Equal(3, S("--det", "--spawn=3").Placement.SpawnIndex);
+        Assert.Equal(-1, S("--fly").Placement.SpawnIndex);
     }
 
     /// <summary>A burst dithers the camera so z-fighting flickers across frames; `--det` defaults it
@@ -671,10 +671,10 @@ public class SessionSpecTests
     [Fact]
     public void TheJitterDefaultFollowsTheBurstAndTheBundle()
     {
-        Assert.Equal(0f, S("--fly").JitterDeg);
-        Assert.Equal(0.15f, S("--shots=4", "--no-det").JitterDeg);
-        Assert.Equal(0f, S("--shots=4", "--det").JitterDeg);
-        Assert.Equal(0.5f, S("--shots=4", "--jitter=0.5").JitterDeg);
+        Assert.Equal(0f, S("--fly").Placement.JitterDeg);
+        Assert.Equal(0.15f, S("--shots=4", "--no-det").Placement.JitterDeg);
+        Assert.Equal(0f, S("--shots=4", "--det").Placement.JitterDeg);
+        Assert.Equal(0.5f, S("--shots=4", "--jitter=0.5").Placement.JitterDeg);
     }
 
     [Fact]
@@ -845,9 +845,9 @@ public class SessionSpecTests
     [Fact]
     public void TheNumpadViewsAreDroppedOutsideFlight()
     {
-        Assert.Equal(2, S("--fly", "--view=2").View);
+        Assert.Equal(2, S("--fly", "--view=2").Placement.View);
         var s = S("--viewer", "--view=2");
-        Assert.Equal(0, s.View);
+        Assert.Equal(0, s.Placement.View);
         Assert.Contains(s.Warnings, w => w.Category == "core" && w.Message.Contains("flight camera"));
     }
 
@@ -855,7 +855,7 @@ public class SessionSpecTests
     public void AViewDigitWithNoPerspectiveFallsBackToTheChaseCamera()
     {
         var s = S("--fly", "--view=5");
-        Assert.Equal(0, s.View);
+        Assert.Equal(0, s.Placement.View);
         Assert.Contains(s.Warnings, w => w.Message.Contains("not a numpad view"));
     }
 
@@ -866,11 +866,11 @@ public class SessionSpecTests
     public void TheViewFlagAlsoSelectsCockpitAndNose()
     {
         var cockpit = S("--fly", "--view=cockpit");
-        Assert.Equal(CSVM.Flight.Camera.PilotViewMode.Cockpit, cockpit.ViewMode);
-        Assert.Equal(0, cockpit.View);
+        Assert.Equal(CSVM.Flight.Camera.PilotViewMode.Cockpit, cockpit.Placement.ViewMode);
+        Assert.Equal(0, cockpit.Placement.View);
         Assert.Empty(cockpit.Warnings);
-        Assert.Equal(CSVM.Flight.Camera.PilotViewMode.Nose, S("--fly", "--view=nose").ViewMode);
-        Assert.Equal(CSVM.Flight.Camera.PilotViewMode.Chase, S("--fly", "--view=2").ViewMode);
+        Assert.Equal(CSVM.Flight.Camera.PilotViewMode.Nose, S("--fly", "--view=nose").Placement.ViewMode);
+        Assert.Equal(CSVM.Flight.Camera.PilotViewMode.Chase, S("--fly", "--view=2").Placement.ViewMode);
     }
 
     /// <summary>Same rule as the numpad digits: the first-person modes sit on a flown aircraft's
@@ -879,7 +879,7 @@ public class SessionSpecTests
     public void TheSelectedViewModesAreDroppedOutsideFlight()
     {
         var s = S("--viewer", "--view=cockpit");
-        Assert.Equal(CSVM.Flight.Camera.PilotViewMode.Chase, s.ViewMode);
+        Assert.Equal(CSVM.Flight.Camera.PilotViewMode.Chase, s.Placement.ViewMode);
         Assert.Contains(s.Warnings, w => w.Category == "core" && w.Message.Contains("flight camera"));
     }
 
@@ -888,14 +888,14 @@ public class SessionSpecTests
     [Fact]
     public void TheFovIsAFreeCameraAngleOnly()
     {
-        Assert.Equal(55.5f, S("--freecam", "--fov=55.5").Fov);
-        Assert.Equal(55.5f, S("--anim-lab", "--fov=55.5").Fov);
-        Assert.Null(S("--freecam").Fov);
+        Assert.Equal(55.5f, S("--freecam", "--fov=55.5").Placement.Fov);
+        Assert.Equal(55.5f, S("--anim-lab", "--fov=55.5").Placement.Fov);
+        Assert.Null(S("--freecam").Placement.Fov);
         var flight = S("--fly", "--fov=55.5");
-        Assert.Null(flight.Fov);
+        Assert.Null(flight.Placement.Fov);
         Assert.Contains(flight.Warnings, w => w.Category == "core" && w.Message.Contains("outside --freecam/--anim-lab"));
         var wide = S("--freecam", "--fov=180");
-        Assert.Null(wide.Fov);
+        Assert.Null(wide.Placement.Fov);
         Assert.Contains(wide.Warnings, w => w.Message.Contains("outside 1..179"));
     }
 
@@ -997,20 +997,20 @@ public class SessionSpecTests
     public void ThePlacementPairMovesThePlaneInFlight()
     {
         var s = S("--fly", "--pos=10,20,30", "--direction=0,0,-1");
-        Assert.Equal(new Vector3(10, 20, 30), s.SpawnAt);
-        Assert.Equal(new Vector3(0, 0, -1), s.SpawnDir);
-        Assert.Null(s.CamPos);
-        Assert.Null(s.CamDir);
+        Assert.Equal(new Vector3(10, 20, 30), s.Placement.SpawnAt);
+        Assert.Equal(new Vector3(0, 0, -1), s.Placement.SpawnDir);
+        Assert.Null(s.Placement.CamPos);
+        Assert.Null(s.Placement.CamDir);
     }
 
     [Fact]
     public void ThePlacementPairMovesTheCameraEverywhereElse()
     {
         var s = S("--freecam", "--pos=10,20,30", "--direction=0,0,-1");
-        Assert.Equal(new Vector3(10, 20, 30), s.CamPos);
-        Assert.Equal(new Vector3(0, 0, -1), s.CamDir);
-        Assert.Null(s.SpawnAt);
-        Assert.Null(s.SpawnDir);
+        Assert.Equal(new Vector3(10, 20, 30), s.Placement.CamPos);
+        Assert.Equal(new Vector3(0, 0, -1), s.Placement.CamDir);
+        Assert.Null(s.Placement.SpawnAt);
+        Assert.Null(s.Placement.SpawnDir);
     }
 
     /// <summary>`--lookat` names a POINT and `--direction` a VECTOR; the conversion is one-way and
@@ -1019,18 +1019,18 @@ public class SessionSpecTests
     public void ALookAtPointBecomesADirectionInFlightOnly()
     {
         var flying = S("--fly", "--pos=0,0,0", "--lookat=0,0,-5");
-        Assert.Equal(new Vector3(0, 0, -1), flying.SpawnDir);
+        Assert.Equal(new Vector3(0, 0, -1), flying.Placement.SpawnDir);
 
         var looking = S("--viewer", "--pos=0,0,0", "--lookat=0,0,-5");
-        Assert.Null(looking.CamDir);
-        Assert.Equal(new Vector3(0, 0, -5), looking.LookAt);
+        Assert.Null(looking.Placement.CamDir);
+        Assert.Equal(new Vector3(0, 0, -5), looking.Placement.LookAt);
     }
 
     [Fact]
     public void ADirectionIsNormalisedAndADegenerateOneIsDropped()
     {
-        Assert.Equal(new Vector3(1, 0, 0), S("--fly", "--pos=0,0,0", "--direction=7,0,0").SpawnDir);
-        Assert.Null(S("--fly", "--pos=0,0,0", "--direction=0,0,0").Direction);
+        Assert.Equal(new Vector3(1, 0, 0), S("--fly", "--pos=0,0,0", "--direction=7,0,0").Placement.SpawnDir);
+        Assert.Null(S("--fly", "--pos=0,0,0", "--direction=0,0,0").Placement.Direction);
     }
 
     /// <summary>The superseded spellings keep their old per-mode reach: `--campos` places a camera
@@ -1039,8 +1039,8 @@ public class SessionSpecTests
     public void CamposNeverPlacesThePlane()
     {
         var s = S("--fly", "--campos=1,2,3");
-        Assert.Equal(new Vector3(1, 2, 3), s.CamPos);
-        Assert.Null(s.SpawnAt);
+        Assert.Equal(new Vector3(1, 2, 3), s.Placement.CamPos);
+        Assert.Null(s.Placement.SpawnAt);
         Assert.Contains(s.Deprecated, d => d.Old == "--campos" && d.New == "--pos");
     }
 
@@ -1089,9 +1089,9 @@ public class SessionSpecTests
     [Fact]
     public void TheEmptyStageDefaultsThePlacementItHasNoSpawnListFor()
     {
-        Assert.Equal(new Vector3(0f, Mech3.EmptyStage.SpawnAltitude, 0f), S("--stage=empty").SpawnAt);
-        Assert.Equal(Mech3.EmptyStage.CameraPos, S("--stage=empty", "--freecam").CamPos);
-        Assert.Equal(new Vector3(1, 2, 3), S("--stage=empty", "--pos=1,2,3").SpawnAt);
+        Assert.Equal(new Vector3(0f, Mech3.EmptyStage.SpawnAltitude, 0f), S("--stage=empty").Placement.SpawnAt);
+        Assert.Equal(Mech3.EmptyStage.CameraPos, S("--stage=empty", "--freecam").Placement.CamPos);
+        Assert.Equal(new Vector3(1, 2, 3), S("--stage=empty", "--pos=1,2,3").Placement.SpawnAt);
     }
 
     // ---- Audio ---------------------------------------------------------------------------------
@@ -1204,7 +1204,7 @@ public class SessionSpecTests
     public void TheLastOccurrenceOfAFlagWins()
     {
         Assert.Equal("C5", S("--chapter=C1", "--chapter=C5").Chapter);
-        Assert.Equal(7ul, S("--seed=1", "--seed=7").Seed);
+        Assert.Equal(7ul, S("--seed=1", "--seed=7").Placement.Seed);
         Assert.Equal(0f, S("--volume=1", "--volume=0").Host.Volume);
     }
 
@@ -1323,7 +1323,7 @@ public class SessionSpecTests
         var s = S("--tex-override=sky=ff00ff", "--log=anim:debug", "--no-pads");
         Assert.Equal(new[] { "sky=ff00ff" }, s.TexOverrides);
         Assert.Equal(new[] { "anim:debug" }, s.Host.LogSpecs);
-        Assert.True(s.NoPads);
+        Assert.True(s.Placement.NoPads);
     }
 
     /// <summary>`--debug-anim`'s implied "anim:debug,sound:debug" is the caller's, not a parsed

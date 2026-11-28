@@ -82,9 +82,9 @@ internal sealed class LiveSettings
         bool graphicsEnhanced = GraphicsMode.Resolve(spec.GraphicsMode, savedOptions?.GraphicsMode);
         // A headset session's profile stands in for the flat words' flags. It resolves before any of
         // them, and a flat launch gets nothing from it.
-        var vrQuality = VrQuality.Resolve(XrSession.WillBoot(spec.XrSim), spec.XrQuality,
+        var vrQuality = VrQuality.Resolve(XrSession.WillBoot(spec.Placement.XrSim), spec.Placement.XrQuality,
             spec.WordFlags[AntiAliasingSetting.Lookup], spec.Msaa, spec.WordFlags[ShadowQualitySetting.Lookup],
-            spec.WordFlags[GlobalIlluminationSetting.Lookup], spec.XrFoveation);
+            spec.WordFlags[GlobalIlluminationSetting.Lookup], spec.Placement.XrFoveation);
         VrQuality.Current = vrQuality;
         // Every word setting under the same --det rule, before any viewport or session builds, since
         // both read the words. They share the mode's line, so a softer or slower run than expected

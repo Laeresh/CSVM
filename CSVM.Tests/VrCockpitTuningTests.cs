@@ -325,8 +325,8 @@ public class VrCockpitTuningTests
     [Fact]
     public void TheLabIsOffUnlessTheFlagAsksForIt()
     {
-        Assert.False(CSVM.Spec.SessionSpec.Parse(new[] { "--fly", "--xr-sim" }).XrTune);
-        Assert.True(CSVM.Spec.SessionSpec.Parse(new[] { "--fly", "--xr-tune" }).XrTune);
+        Assert.False(CSVM.Spec.SessionSpec.Parse(new[] { "--fly", "--xr-sim" }).Placement.XrTune);
+        Assert.True(CSVM.Spec.SessionSpec.Parse(new[] { "--fly", "--xr-tune" }).Placement.XrTune);
     }
 
     private static string Rewrite(string json, string plane, VrCockpit entry)
