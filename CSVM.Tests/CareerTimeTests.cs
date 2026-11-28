@@ -113,7 +113,7 @@ public class CareerTimeTests
     {
         var state = Gang();
         var plane = state.Planes[0];
-        Assert.True(state.Dismiss(state.Crew.First(c => c.Role == CrewRole.Mechanic).Id));
+        Assert.True(state.Hands.Dismiss(state.Hands.Crew.First(c => c.Role == CrewRole.Mechanic).Id));
         var before = Copy(plane);
         plane.Build.Engine = 2;
         plane.Build.Guns[2] = new GunChoice(1, false);
@@ -137,7 +137,7 @@ public class CareerTimeTests
         plane.Build.Engine = 2;
         state.Workshop.QueueRefit(0, before);
 
-        Assert.True(state.Dismiss(state.Crew.First(c => c.Role == CrewRole.Mechanic).Id));
+        Assert.True(state.Hands.Dismiss(state.Hands.Crew.First(c => c.Role == CrewRole.Mechanic).Id));
 
         Assert.Equal(new[] { new ShopJob("Rusty", 0, 12, Repair: false) }, state.Workshop.Shop);
         Assert.False(plane.CanFly);
@@ -148,7 +148,7 @@ public class CareerTimeTests
     {
         // The default factors: a ten-hour mechanic works 10 on a trip, 15 moored at Kapuai, 20 at Hollywood's shipyard.
         var state = CareerState.New("Factor Gang", Seed, new[] { Warhawk(), Brigand() }, new CareerTunes { StartingSkill = (4, 4) });
-        Assert.True(state.MechanicAboard);
+        Assert.True(state.Hands.MechanicAboard);
         Assert.Equal((10, 15), (state.Workshop.WorkHoursPerDay(inPort: false), state.Workshop.ShopHoursPerDay));
         Assert.True(state.Voyage.MoorAt("hollywood"));
         Assert.Equal(20, state.Workshop.ShopHoursPerDay);
@@ -158,8 +158,8 @@ public class CareerTimeTests
         Assert.Equal(new CareerEvent(CareerEventKind.ShopDone, 1, "Rusty"), state.NextEvent());
 
         // Without a mechanic the port's crew works 12 h at any port and nobody works on a trip.
-        Assert.True(state.Dismiss(state.Crew.First(c => c.Role == CrewRole.Mechanic).Id));
-        Assert.False(state.MechanicAboard);
+        Assert.True(state.Hands.Dismiss(state.Hands.Crew.First(c => c.Role == CrewRole.Mechanic).Id));
+        Assert.False(state.Hands.MechanicAboard);
         Assert.Equal((0, 12), (state.Workshop.WorkHoursPerDay(inPort: false), state.Workshop.ShopHoursPerDay));
         Assert.True(state.Voyage.MoorAt("kapuai"));
         Assert.Equal(12, state.Workshop.ShopHoursPerDay);
@@ -216,8 +216,8 @@ public class CareerTimeTests
     public void TheSkip_StopsWhenTheQueueHandsAPlaneBackBeforeAHurtCaptainIsFit()
     {
         var state = Gang();
-        (state.Captain.Injury, state.Captain.InjuryDaysLeft) = (InjuryState.Wounded, 5);
-        Assert.True(state.Dismiss(state.Crew.First(c => c.Role == CrewRole.Mechanic).Id));
+        (state.Hands.Captain.Injury, state.Hands.Captain.InjuryDaysLeft) = (InjuryState.Wounded, 5);
+        Assert.True(state.Hands.Dismiss(state.Hands.Crew.First(c => c.Role == CrewRole.Mechanic).Id));
         Assert.True(state.Workshop.Repair(1));
 
         Assert.Equal(new CareerEvent(CareerEventKind.ShopDone, 1, "Old Faithful"), state.SkipToNextEvent());
@@ -225,7 +225,7 @@ public class CareerTimeTests
         Assert.Equal(1, state.Day);
 
         Assert.Equal(new CareerEvent(CareerEventKind.CaptainFit, 4), state.SkipToNextEvent());
-        Assert.True(state.Captain.IsFit);
+        Assert.True(state.Hands.Captain.IsFit);
         Assert.Equal(5, state.Day);
     }
 
@@ -238,7 +238,7 @@ public class CareerTimeTests
         queued.Repair();
         queued.Damage(ArmourZone.Nose, 9);
         Assert.True(state.Workshop.QueueRepair(1));
-        state.Accept(state.Voyage.Board.Offers[0].Id);
+        state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
         var result = new SortieResult { PrimaryMet = false };
         result.Planes.Add(new PlaneReport { Plane = 0, ZoneDamage = new[] { 6, 0, 0, 0 } });
 

@@ -78,7 +78,7 @@ public sealed class Spoils
         if (sell)
         {
             _career.Ledger.Earn(_career.Day, LedgerCategory.Sale, SalvageSalePrice(item), FormattableString.Invariant($"salvage: {item.Count} x {item.Kind}"));
-            _career.PayShares(SalvageSalePrice(item), "of a salvage sale");
+            _career.Hands.PayShares(SalvageSalePrice(item), "of a salvage sale");
         }
         else if (item.Kind == SalvageKind.Gun)
         {
@@ -197,13 +197,13 @@ public sealed class Spoils
     /// the quarters full or the career <see cref="CareerState.Finished"/>.</summary>
     public CrewMember? RecruitCaptive(int index)
     {
-        if (_career.Finished || _career.QuartersFull || TakeCaptive(index) is not { } captive)
+        if (_career.Finished || _career.Hands.QuartersFull || TakeCaptive(index) is not { } captive)
         {
             return null;
         }
 
         var ace = CapturedAce(captive);
-        var member = _career.Enlist(captive.Recruit(ace, AceNames.Shipped, Tunes));
+        var member = _career.Hands.Enlist(captive.Recruit(ace, AceNames.Shipped, Tunes));
         if (ace != null)
         {
             ace.State = AceState.Defected;

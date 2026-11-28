@@ -32,8 +32,8 @@ public sealed class CareerSortieDraft
         Mission = mission;
         Map = map;
         _cluster = cluster ?? throw new ArgumentNullException(nameof(cluster));
-        var planes = SortieOrder.DefaultPlanes(State, State.ActiveContract?.Job == JobType.Duel ? 1 : SortieOrder.MaxSeats);
-        var fliers = SortieOrder.DefaultPilots(State, planes.Skip(1).ToList()).Prepend(State.Captain.Id).ToList();
+        var planes = SortieOrder.DefaultPlanes(State, State.Jobs.ActiveContract?.Job == JobType.Duel ? 1 : SortieOrder.MaxSeats);
+        var fliers = SortieOrder.DefaultPilots(State, planes.Skip(1).ToList()).Prepend(State.Hands.Captain.Id).ToList();
         Picks = planes.Select((plane, seat) => Kept(plane) with { Pilot = fliers[seat] }).ToList();
     }
 
@@ -83,7 +83,7 @@ public sealed class CareerSortieDraft
     {
         ArgumentNullException.ThrowIfNull(career);
         ArgumentNullException.ThrowIfNull(data);
-        var contract = career.Current?.ActiveContract ?? throw new InvalidOperationException("no contract taken");
+        var contract = career.Current?.Jobs.ActiveContract ?? throw new InvalidOperationException("no contract taken");
         string world = chapter ?? CareerSorties.ChapterOf(contract);
         MissionSpec? mission = null;
         EscapeMap? map = null;
@@ -99,7 +99,7 @@ public sealed class CareerSortieDraft
                 : harvested;
             mission = CareerSorties.Generate(world, contract, catalogue, MissionGenerator.MaxWingmen,
                 contract.Job is JobType.Bounty or JobType.Duel ? AceNames.Load() : null, career.Current!.Rivals.Target(contract, career.Current.Week)?.Spec,
-                career.Current.PendingDefenceKind);
+                career.Current.Jobs.PendingDefenceKind);
             map = mission != null ? MapFor(data.Zrdr, world, mission) : null;
             var weapons = WeaponDefs.Load(data.Zrdr);
             cluster = id => weapons.Get(id)?.ClusterSize ?? 0;
@@ -173,7 +173,7 @@ public sealed class CareerSortieDraft
 
     /// <summary>Whether gang plane <paramref name="plane"/> may take a seat: it is fit to fly and no rebel's (B16).</summary>
     public bool CanSeatPlane(int plane) => plane >= 0 && plane < State.Planes.Count && SortieOrder.Offered(State.Planes[plane])
-        && State.EventRebels.All(r => r.Plane != plane);
+        && State.Jobs.EventRebels.All(r => r.Plane != plane);
 
     /// <summary>Seats plane <paramref name="plane"/> on seat <paramref name="seat"/>, swapping with the
     /// seat flying it. Each seat keeps its pilot and takes its plane's kept rockets; guns go back to
@@ -218,7 +218,7 @@ public sealed class CareerSortieDraft
     /// <summary>Whether wingman seat <paramref name="seat"/> may take crew member
     /// <paramref name="pilot"/>: a fit pilot no other seat names, or null for none.</summary>
     public bool CanSeat(int seat, int? pilot) => pilot == null
-        || (State.Crew.FirstOrDefault(c => c.Id == pilot) is { IsPilot: true, IsFit: true }
+        || (State.Hands.Crew.FirstOrDefault(c => c.Id == pilot) is { IsPilot: true, IsFit: true }
             && !Picks.Where((_, s) => s != seat).Any(p => p.Pilot == pilot));
 
     /// <summary>Seats <paramref name="pilot"/> on wingman seat <paramref name="seat"/>, or empties it
@@ -268,13 +268,13 @@ public sealed class CareerSortieDraft
     // C23: who the sortie is flown for and against, by name. A base defence names whoever the launch sends (B15).
     private string? Sides()
     {
-        if (State.ActiveContract is not { } c)
+        if (State.Jobs.ActiveContract is not { } c)
         {
             return null;
         }
 
         string? target = c.TargetFaction ?? (c.Job == JobType.Defence
-            ? CareerSorties.DefenceFaction(State.PendingDefenceKind, State.PendingDefence ?? State.Voyage.Moored, State.Notoriety.HeatRegion, c.Seed)
+            ? CareerSorties.DefenceFaction(State.Jobs.PendingDefenceKind, State.Jobs.PendingDefence ?? State.Voyage.Moored, State.Notoriety.HeatRegion, c.Seed)
             : null);
         string? Name(string? id) => id == null ? null : Factions.Shipped.Of(id)?.Name ?? id;
         return (Name(c.EmployerFaction), Name(target)) switch
@@ -509,7 +509,7 @@ public sealed class CareerFlightCheckPage : CareerSortiePage
             var (missionX, missionY, missionWidth) = Layout.Box(Section, "FC_T_MISSION", 136f, 70f, 400f);
             var (objTitleX, objTitleY, objTitleWidth) = Layout.Box(Section, "FC_T_OBJTITLE", 558f, 80f, 130f);
             var (objX, objY, objWidth) = Layout.Box(Section, "FC_T_OBJECTIVES", 554f, 120f, 206f);
-            var contract = Draft.State.ActiveContract;
+            var contract = Draft.State.Jobs.ActiveContract;
             string objectives = Draft.Mission is { } mission
                 ? string.Join("\n", mission.Objectives.Select(o => (o.Primary ? "Primary: " : "Secondary: ") + CareerBriefing.Objective(o) + "."))
                 : string.Empty;
@@ -590,7 +590,7 @@ public sealed class CareerFlightCheckPage : CareerSortiePage
         var (_, button, seat) = Rows()[row];
         if (seat >= 0)
         {
-            return Draft.State.Crew.FirstOrDefault(c => c.Id == Draft.Picks[seat].Pilot) is { } pilot
+            return Draft.State.Hands.Crew.FirstOrDefault(c => c.Id == Draft.Picks[seat].Pilot) is { } pilot
                 ? string.Join(", ", Enum.GetValues<PilotSkill>().Select(s => string.Create(CultureInfo.InvariantCulture, $"{s} {pilot[s]}")))
                     + (pilot.Traits == PilotTraits.None ? "." : ". " + pilot.Traits + ".")
                 : "No pilot: this plane stays home.";
@@ -613,7 +613,7 @@ public sealed class CareerFlightCheckPage : CareerSortiePage
         + (pilot.IsFit ? string.Empty : " (hurt)");
 
     // A pilot field's entries: none, then the crew's pilots in enlistment order.
-    private List<CrewMember?> Pilots() => Draft.State.Crew.Where(c => c.IsPilot).Prepend(null).ToList();
+    private List<CrewMember?> Pilots() => Draft.State.Hands.Crew.Where(c => c.IsPilot).Prepend(null).ToList();
 
     // A picked entry seated, refused where the draft refuses it.
     private bool Take(int row, CampaignCombo combo, int entry)
@@ -635,7 +635,7 @@ public sealed class CareerFlightCheckPage : CareerSortiePage
         bool spare = Draft.State.Planes.Count(SortieOrder.Offered) > 1;
         for (int seat = 0; seat < Draft.Picks.Count; seat++)
         {
-            string flier = Draft.State.Crew.FirstOrDefault(c => c.Id == Draft.Picks[seat].Pilot)?.Name ?? "no pilot";
+            string flier = Draft.State.Hands.Crew.FirstOrDefault(c => c.Id == Draft.Picks[seat].Pilot)?.Name ?? "no pilot";
             rows.Add((SeatNames[Math.Min(seat, SeatNames.Length - 1)] + "   " + flier + "   " + Draft.State.Planes[Draft.Picks[seat].Plane].Build.Name, BoardButtonRef.None, -1));
             if (seat > 0)
             {

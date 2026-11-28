@@ -171,7 +171,7 @@ public class CareerEscortTests
     {
         var state = CareerState.New("Escort Gang", 7, new[] { new CSVM.Flight.Hangar.CustomPlaneDef { Name = "Escort", Airframe = 5, Engine = 1 } }, Tunes);
         var offer = state.Voyage.Board.Offers[0];
-        state.Accept(offer.Id);
+        state.Jobs.Accept(offer.Id);
         return (state, offer);
     }
 

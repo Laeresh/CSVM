@@ -53,7 +53,7 @@ public class CareerTests
         state.AdvanceDays(1);
 
         // 6000 - 900 wages - 500 upkeep - 1000 instalment; debt + 2 % of 25000 - 1000.
-        Assert.Equal(900, state.WageBill);
+        Assert.Equal(900, state.Hands.WageBill);
         Assert.Equal(3600, state.Ledger.Cash);
         Assert.Equal(24500, state.Ledger.Debt);
         Assert.Equal(14, state.NextPayday);
@@ -221,12 +221,12 @@ public class CareerTests
         int first = state.Voyage.Board.Offers[0].Id;
         int second = state.Voyage.Board.Offers[1].Id;
 
-        Assert.Equal(first, state.Accept(first)?.Id);
-        Assert.Null(state.Accept(second));
+        Assert.Equal(first, state.Jobs.Accept(first)?.Id);
+        Assert.Null(state.Jobs.Accept(second));
         Assert.DoesNotContain(state.Voyage.Board.Offers, c => c.Id == first);
 
-        state.AbandonContract();
-        Assert.Equal(second, state.Accept(second)?.Id);
+        state.Jobs.AbandonContract();
+        Assert.Equal(second, state.Jobs.Accept(second)?.Id);
     }
 
     [Fact]
@@ -236,13 +236,13 @@ public class CareerTests
         state.Hold.AddRounds(new AmmoLine(1, AmmoKind.DumDum), 300);
         state.Planes[1].DamagedParts = PlaneParts.Engine;
         state.Planes[1].Kills = 2;
-        var pilot = state.Crew.First(c => c.IsPilot);
+        var pilot = state.Hands.Crew.First(c => c.IsPilot);
         pilot.Traits = PilotTraits.Gunslinger | PilotTraits.Hothead;
         pilot.Experience = 7;
         pilot.Injury = InjuryState.BadlyHurt;
         pilot.InjuryDaysLeft = 12;
         pilot.Kills = 3;
-        state.Accept(state.Voyage.Board.Offers[2].Id);
+        state.Jobs.Accept(state.Voyage.Board.Offers[2].Id);
         state.AdvanceDays(9);
         string text = CareerStore.Serialize(state);
 
@@ -252,7 +252,7 @@ public class CareerTests
 
         Assert.NotNull(loaded);
         Assert.Equal(text, CareerStore.Serialize(loaded!));
-        Assert.Equal(PilotTraits.Gunslinger | PilotTraits.Hothead, loaded!.Crew.First(c => c.IsPilot).Traits);
+        Assert.Equal(PilotTraits.Gunslinger | PilotTraits.Hothead, loaded!.Hands.Crew.First(c => c.IsPilot).Traits);
         Assert.Equal(new[] { "Test Gang" }, new CareerStore(dir).List());
     }
 

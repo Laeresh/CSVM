@@ -1,5 +1,9 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace CSVM.Session.Career;
 
@@ -14,41 +18,108 @@ public enum CareerRegion
 }
 
 /// <summary>
-/// One port the zeppelin can moor at, one per world of the install (decision 4). Its contracts fly
-/// <see cref="World"/>, a chapter folder. Its <see cref="Nation"/> is the map nation it lies in, the
-/// <see cref="Factions"/> id that owns it and is the law there (the polygons' own, docs/architecture/Session.md).
-/// A <see cref="Lawless"/> port answers to no one: no law's fee, never closed, never refused.
+/// One port the zeppelin can moor at. Its contracts fly <see cref="World"/>, a chapter folder today. Its
+/// <see cref="Nation"/> is the map nation it lies in, the <see cref="Factions"/> id that owns it and is the law
+/// there (the polygons' own, docs/architecture/Session.md). A <see cref="Lawless"/> port answers to no one: no
+/// law's fee, never closed, never refused.
 /// </summary>
 public sealed record Port(string Id, string Name, string World, CareerRegion Region, double Lat, double Lon, bool Shipyard, string Nation, bool Lawless = false);
 
 /// <summary>
-/// The eight ports, a static table. Positions are the design's Legends places where a world's
-/// missions sit; the rest are the plan's proposals (<c>docs/PLAN-career-zeppelin-travel.md</c>, A1).
+/// The ports, read from the committed <c>CSVM/data/career_ports.json</c>, so a later port is a row with no code
+/// change. One port per original chapter world; further ports may fly procedural or new unique maps. Positions are
+/// the design's Legends places where a world's missions sit, the rest the plan's (<c>docs/PLAN-career-zeppelin-travel.md</c>, A1).
 /// </summary>
 public static class CareerPorts
 {
-    /// <summary>The world a new career, and a version 2 save, is moored on: Hawaii's.</summary>
+    /// <summary>The committed file, read through Godot so it reaches the pck in an exported build.</summary>
+    public const string DefaultPath = "res://data/career_ports.json";
+
+    /// <summary>The world a new career, and a version 2 save, is moored on: Hawaii's. A unit test keeps the start
+    /// port on it.</summary>
     public const string StartWorld = "C3";
 
-    /// <summary>Every port in table order, the start port first. A save keys each by <see cref="Port.Id"/>,
-    /// so an id never changes.</summary>
-    public static IReadOnlyList<Port> All { get; } = new[]
+    private static readonly JsonSerializerOptions Json = new()
     {
-        new Port("kapuai", "Kapuai Islands", StartWorld, CareerRegion.Hawaii, 12.95, -160.43, false, "Kingdom of Hawaii"),
-        new Port("neah-bay", "Neah Bay", "C1", CareerRegion.Northwest, 48.37, -124.62, false, "Pacifica"),
-        new Port("la-push", "La Push", "C1B", CareerRegion.Northwest, 47.91, -124.64, false, "Pacifica"),
-        new Port("astoria", "Astoria", "C1C", CareerRegion.Northwest, 46.19, -123.83, false, "Pacifica"),
-        new Port("hollywood", "Hollywood", "C2", CareerRegion.Hollywood, 34.14, -118.26, true, "Nation of Hollywood"),
-        new Port("catalina", "Catalina", "C2B", CareerRegion.Hollywood, 33.34, -118.33, false, "Nation of Hollywood"),
-        new Port("sky-haven", "Sky Haven", "C4", CareerRegion.Colorado, 37.84, -107.91, true, "Colorado Free State", Lawless: true),
-        new Port("manhattan", "Manhattan", "C5", CareerRegion.Manhattan, 40.77, -74.01, true, "Empire State"),
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Converters = { new JsonStringEnumConverter() },
     };
+
+    private static IReadOnlyList<Port>? _all;
+
+    /// <summary>Every port in table order, the start port first. A save keys each by <see cref="Port.Id"/>,
+    /// so an id never changes. Read on first use; the test assembly binds it from the repository's file,
+    /// since <c>res://</c> needs the engine.</summary>
+    public static IReadOnlyList<Port> All
+    {
+        get => _all ??= Load();
+        internal set => _all = value;
+    }
 
     /// <summary>The port a new career starts moored at.</summary>
     public static Port Start => All[0];
 
     /// <summary>The port with <paramref name="id"/>, or null.</summary>
     public static Port? Of(string id) => All.FirstOrDefault(p => p.Id == id);
+
+    /// <summary>The ports of <paramref name="json"/> in its order. An unknown key or region, a row without an id,
+    /// name, world, region or nation, or no port at all throws.</summary>
+    public static IReadOnlyList<Port> Parse(string json)
+    {
+        var rows = (JsonSerializer.Deserialize<Doc>(json, Json) ?? new Doc()).Ports ?? new List<Row>();
+        if (rows.Count == 0 || rows.Any(r => string.IsNullOrEmpty(r.Id) || string.IsNullOrEmpty(r.Name) || string.IsNullOrEmpty(r.World) || string.IsNullOrEmpty(r.Nation) || r.Region == null))
+        {
+            throw new JsonException("a port needs an id, a name, a world, a region and a nation, and the table a port");
+        }
+
+        return rows.Select(r => new Port(r.Id!, r.Name!, r.World!, r.Region!.Value, r.Lat, r.Lon, r.Shipyard, r.Nation!, r.Lawless)).ToArray();
+    }
+
+    /// <summary>The committed file. A career cannot run without its ports, so a missing or unreadable file throws.</summary>
+    public static IReadOnlyList<Port> Load(string path = DefaultPath)
+    {
+        try
+        {
+            bool viaGodot = path.StartsWith("res://", StringComparison.Ordinal);
+            if (viaGodot ? !Godot.FileAccess.FileExists(path) : !File.Exists(path))
+            {
+                throw new FileNotFoundException("no career ports", path);
+            }
+
+            return Parse(viaGodot ? Godot.FileAccess.GetFileAsString(path) : File.ReadAllText(path));
+        }
+        catch (Exception e) when (e is JsonException or IOException or NotSupportedException)
+        {
+            throw new InvalidOperationException($"career: cannot read the ports at {path} ({e.Message})", e);
+        }
+    }
+
+    private sealed class Doc
+    {
+        public List<Row>? Ports { get; set; }
+    }
+
+    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+    private sealed class Row
+    {
+        public string? Id { get; set; }
+
+        public string? Name { get; set; }
+
+        public string? World { get; set; }
+
+        public CareerRegion? Region { get; set; }
+
+        public double Lat { get; set; }
+
+        public double Lon { get; set; }
+
+        public bool Shipyard { get; set; }
+
+        public string? Nation { get; set; }
+
+        public bool Lawless { get; set; }
+    }
 }
 
 /// <summary>

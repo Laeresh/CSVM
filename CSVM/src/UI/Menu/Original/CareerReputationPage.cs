@@ -48,7 +48,7 @@ internal static class CareerReputationPage
     public static List<string> Met(CareerState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        var named = state.Voyage.Board.Offers.Cast<Contract?>().Append(state.ActiveContract)
+        var named = state.Voyage.Board.Offers.Cast<Contract?>().Append(state.Jobs.ActiveContract)
             .SelectMany(c => new[] { c?.EmployerFaction, c?.TargetFaction });
         return state.Standing.All.Keys.Concat(named).OfType<string>().Distinct(StringComparer.Ordinal)
             .OrderByDescending(state.Standing.Of).ThenBy(Name, StringComparer.Ordinal).ToList();

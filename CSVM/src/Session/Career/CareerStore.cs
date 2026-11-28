@@ -69,19 +69,19 @@ public sealed class CareerStore
             WriteCrew(w, state);
 
             // Optional, written only when set: a file without them is on wages, nothing signed, no day away.
-            if (state.ArticlesMode != ArticlesMode.Wages)
+            if (state.Hands.ArticlesMode != ArticlesMode.Wages)
             {
-                w.WriteString("articles", state.ArticlesMode.ToString());
+                w.WriteString("articles", state.Hands.ArticlesMode.ToString());
             }
 
-            if (state.ArticlesSigned is { } signed)
+            if (state.Hands.ArticlesSigned is { } signed)
             {
                 w.WriteString("articlesSigned", signed.ToString());
             }
 
-            if (state.DaysAway > 0)
+            if (state.Hands.DaysAway > 0)
             {
-                w.WriteNumber("daysAway", state.DaysAway);
+                w.WriteNumber("daysAway", state.Hands.DaysAway);
             }
 
             // Optional, written only while a faction's standing is off 0: the standing by faction id.
@@ -170,19 +170,19 @@ public sealed class CareerStore
             w.WriteEndObject();
             WriteZeppelin(w, state.Zeppelin);
             w.WriteString("port", state.Voyage.Moored.Id);
-            if (state.PendingDefence is { } defence)
+            if (state.Jobs.PendingDefence is { } defence)
             {
                 w.WriteString("defence", defence.Id);
-                if (state.PendingDefenceKind != DefenceKind.Ambush)
+                if (state.Jobs.PendingDefenceKind != DefenceKind.Ambush)
                 {
-                    w.WriteString("defenceKind", state.PendingDefenceKind.ToString());
+                    w.WriteString("defenceKind", state.Jobs.PendingDefenceKind.ToString());
                 }
             }
 
             // Optional, written only when set: a file without them has no debt warning and is not finished.
-            if (state.MissedInstalment > 0)
+            if (state.Jobs.MissedInstalment > 0)
             {
-                w.WriteNumber("missed", state.MissedInstalment);
+                w.WriteNumber("missed", state.Jobs.MissedInstalment);
             }
 
             if (state.Finished)
@@ -191,7 +191,7 @@ public sealed class CareerStore
             }
 
             // Optional, written only when set: a file without them has no event waiting, none fired and no event sortie.
-            if (state.PendingEvent is { } pending)
+            if (state.Jobs.PendingEvent is { } pending)
             {
                 w.WriteStartObject("event");
                 w.WriteString("id", pending.Id);
@@ -214,21 +214,21 @@ public sealed class CareerStore
                 w.WriteEndObject();
             }
 
-            if (state.LastEventDay is { } eventDay)
+            if (state.Jobs.LastEventDay is { } eventDay)
             {
                 w.WriteNumber("eventDay", eventDay);
             }
 
-            if (state.PendingEventSortie is { } sortie)
+            if (state.Jobs.PendingEventSortie is { } sortie)
             {
                 w.WriteString("eventSortie", sortie.ToString());
             }
 
             // B16: optional, written only while a pending duel or mutiny names who flies against the gang.
-            if (state.EventSortieCrew.Count > 0)
+            if (state.Jobs.EventSortieCrew.Count > 0)
             {
                 w.WriteStartArray("eventSortieCrew");
-                foreach (int id in state.EventSortieCrew)
+                foreach (int id in state.Jobs.EventSortieCrew)
                 {
                     w.WriteNumberValue(id);
                 }
@@ -252,7 +252,7 @@ public sealed class CareerStore
             }
 
             w.WriteEndObject();
-            if (state.ActiveContract is { } active)
+            if (state.Jobs.ActiveContract is { } active)
             {
                 w.WritePropertyName("activeContract");
                 WriteContract(w, active);
@@ -358,17 +358,18 @@ public sealed class CareerStore
                 active);
             if (version == CrewlessVersion)
             {
-                state.EnlistStartingCrew();
+                state.Hands.EnlistStartingCrew();
             }
             else
             {
                 var crew = root.GetProperty("crew");
-                state.RestoreCrew(crew.GetProperty("members").EnumerateArray().Select(ReadMember), crew.GetProperty("nextId").GetInt32(), ReadPairing(crew));
+                state.Hands.RestoreCrew(crew.GetProperty("members").EnumerateArray().Select(ReadMember), crew.GetProperty("nextId").GetInt32());
+                state.LastPairing = ReadPairing(crew);
             }
 
-            state.ArticlesMode = root.TryGetProperty("articles", out var articles) ? Enum.Parse<ArticlesMode>(articles.GetString() ?? string.Empty) : ArticlesMode.Wages;
-            state.ArticlesSigned = root.TryGetProperty("articlesSigned", out var signed) ? Enum.Parse<ArticlesMode>(signed.GetString() ?? string.Empty) : null;
-            state.DaysAway = root.TryGetProperty("daysAway", out var away) ? Math.Max(0, away.GetInt32()) : 0;
+            state.Hands.ArticlesMode = root.TryGetProperty("articles", out var articles) ? Enum.Parse<ArticlesMode>(articles.GetString() ?? string.Empty) : ArticlesMode.Wages;
+            state.Hands.ArticlesSigned = root.TryGetProperty("articlesSigned", out var signed) ? Enum.Parse<ArticlesMode>(signed.GetString() ?? string.Empty) : null;
+            state.Hands.DaysAway = root.TryGetProperty("daysAway", out var away) ? Math.Max(0, away.GetInt32()) : 0;
 
             // The standing is optional, read before any board a missing port refills: a file without it is at 0 with everyone.
             if (root.TryGetProperty("standing", out var standing))
@@ -469,17 +470,17 @@ public sealed class CareerStore
             // A pending base defence is optional: a file without one has none, and an unknown port reads as nothing.
             if (root.TryGetProperty("defence", out var defence))
             {
-                state.PendingDefence = CareerPorts.Of(defence.GetString() ?? string.Empty) ?? throw new FormatException("unknown defence port");
-                state.PendingDefenceKind = root.TryGetProperty("defenceKind", out var kind) ? Enum.Parse<DefenceKind>(kind.GetString() ?? string.Empty) : DefenceKind.Ambush;
+                state.Jobs.PendingDefence = CareerPorts.Of(defence.GetString() ?? string.Empty) ?? throw new FormatException("unknown defence port");
+                state.Jobs.PendingDefenceKind = root.TryGetProperty("defenceKind", out var kind) ? Enum.Parse<DefenceKind>(kind.GetString() ?? string.Empty) : DefenceKind.Ambush;
             }
 
-            state.MissedInstalment = root.TryGetProperty("missed", out var missed) ? missed.GetInt32() : 0;
+            state.Jobs.MissedInstalment = root.TryGetProperty("missed", out var missed) ? missed.GetInt32() : 0;
             state.Finished = root.TryGetProperty("finished", out var finished) && finished.GetBoolean();
 
             // The event keys are optional; an event the table no longer holds reads as none, so nothing waits on it.
             if (root.TryGetProperty("event", out var ev) && CareerEvents.Shipped.Of(ev.GetProperty("id").GetString()) != null)
             {
-                state.PendingEvent = new PendingEvent(
+                state.Jobs.PendingEvent = new PendingEvent(
                     ev.GetProperty("id").GetString()!,
                     ev.GetProperty("day").GetInt32(),
                     ev.TryGetProperty("crew", out var evCrew) ? evCrew.GetInt32() : null,
@@ -487,9 +488,9 @@ public sealed class CareerStore
                     ev.TryGetProperty("rival", out var evRival) ? evRival.GetString() : null);
             }
 
-            state.LastEventDay = root.TryGetProperty("eventDay", out var eventDay) ? eventDay.GetInt32() : null;
-            state.PendingEventSortie = root.TryGetProperty("eventSortie", out var sortie) ? Enum.Parse<EventSortieKind>(sortie.GetString() ?? string.Empty) : null;
-            state.EventSortieCrew = root.TryGetProperty("eventSortieCrew", out var rebels) ? rebels.EnumerateArray().Select(r => r.GetInt32()).ToArray() : Array.Empty<int>();
+            state.Jobs.LastEventDay = root.TryGetProperty("eventDay", out var eventDay) ? eventDay.GetInt32() : null;
+            state.Jobs.PendingEventSortie = root.TryGetProperty("eventSortie", out var sortie) ? Enum.Parse<EventSortieKind>(sortie.GetString() ?? string.Empty) : null;
+            state.Jobs.EventSortieCrew = root.TryGetProperty("eventSortieCrew", out var rebels) ? rebels.EnumerateArray().Select(r => r.GetInt32()).ToArray() : Array.Empty<int>();
 
             // An unpicked salvage pool is optional: a file without one has none.
             if (root.TryGetProperty("salvage", out var salvage))
@@ -690,9 +691,9 @@ public sealed class CareerStore
     private static void WriteCrew(Utf8JsonWriter w, CareerState state)
     {
         w.WriteStartObject("crew");
-        w.WriteNumber("nextId", state.NextCrewId);
+        w.WriteNumber("nextId", state.Hands.NextCrewId);
         w.WriteStartArray("members");
-        foreach (var m in state.Crew)
+        foreach (var m in state.Hands.Crew)
         {
             w.WriteStartObject();
             w.WriteNumber("id", m.Id);

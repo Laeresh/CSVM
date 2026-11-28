@@ -30,7 +30,7 @@ public class CareerTravelTests
         state.Zeppelin.SetLevel(ZeppelinModule.Engines, engines);
         if (navigator > 0)
         {
-            state.Enlist(new CrewMember("Vera Tanaka", CrewRole.Navigator) { Skill = navigator });
+            state.Hands.Enlist(new CrewMember("Vera Tanaka", CrewRole.Navigator) { Skill = navigator });
         }
 
         var trip = state.Voyage.TripQuote(to);
@@ -93,15 +93,15 @@ public class CareerTravelTests
         Assert.Equal("Not enough cash for fuel", state.Travel("manhattan").Refusal);
         state.Ledger.Earn(state.Day, LedgerCategory.Sale, 30_000);
 
-        Assert.NotNull(state.Accept(state.Voyage.Board.Offers[0].Id));
+        Assert.NotNull(state.Jobs.Accept(state.Voyage.Board.Offers[0].Id));
         Assert.Equal("Fly the contract or abandon it first", state.Travel("manhattan").Refusal);
-        state.AbandonContract();
+        state.Jobs.AbandonContract();
 
         Assert.True(state.Zeppelin.Upgrade(ZeppelinModule.Engines));
         Assert.Equal("The shipyard is at work", state.Travel("manhattan").Refusal);
         state.Zeppelin.Work = null;
 
-        state.PendingDefence = CareerPorts.Of("hollywood");
+        state.Jobs.PendingDefence = CareerPorts.Of("hollywood");
         Assert.Equal("Raiders are closing in", state.Travel("manhattan").Refusal);
 
         Assert.Equal(("hollywood", 0), (state.Voyage.Moored.Id, state.Day));
@@ -120,8 +120,8 @@ public class CareerTravelTests
         int first = state.Workshop.ShopHoursLeft(0);
         int rate = state.Workshop.WorkHoursPerDay(inPort: false);
         Assert.InRange(first, 1, 6 * rate);
-        state.Captain.Injury = InjuryState.Wounded;
-        state.Captain.InjuryDaysLeft = 10;
+        state.Hands.Captain.Injury = InjuryState.Wounded;
+        state.Hands.Captain.InjuryDaysLeft = 10;
 
         var trip = state.Travel("hollywood");
 
@@ -130,7 +130,7 @@ public class CareerTravelTests
         Assert.Equal(9, state.Day);
         Assert.False(state.Planes[0].NeedsRepair);
         Assert.Equal(new[] { new ShopJob("Old Faithful", (6 * rate) - first, 120, Repair: false) }, state.Workshop.Shop);
-        Assert.Equal(4, state.Captain.InjuryDaysLeft);
+        Assert.Equal(4, state.Hands.Captain.InjuryDaysLeft);
         Assert.Contains(state.Ledger.Entries, e => e.Category == LedgerCategory.Wages && e.Day == CareerTunes.DaysPerWeek);
         Assert.Contains(state.Ledger.Entries, e => e.Category == LedgerCategory.Upkeep && e.Day == CareerTunes.DaysPerWeek);
     }
@@ -139,7 +139,7 @@ public class CareerTravelTests
     public void OnTheWay_WithoutAMechanic_NobodyWorksTheQueue()
     {
         var state = Gang(cash: 100_000);
-        Assert.True(state.Dismiss(state.Crew.Single(c => c.Role == CrewRole.Mechanic).Id));
+        Assert.True(state.Hands.Dismiss(state.Hands.Crew.Single(c => c.Role == CrewRole.Mechanic).Id));
         Assert.True(state.Workshop.QueueRepair(0));
         Assert.Equal(0, state.Workshop.WorkHoursPerDay(inPort: false));
 
@@ -181,25 +181,25 @@ public class CareerTravelTests
 
         var trip = state.Travel("manhattan");
         Assert.True(trip.Ambush);
-        Assert.Same(manhattan, state.PendingDefence);
+        Assert.Same(manhattan, state.Jobs.PendingDefence);
 
         string text = CareerStore.Serialize(state);
         Assert.Equal("manhattan", JsonNode.Parse(text)!["defence"]!.GetValue<string>());
         var loaded = CareerStore.Deserialize(text)!;
         Assert.Equal(text, CareerStore.Serialize(loaded));
-        Assert.Same(manhattan, loaded.PendingDefence);
+        Assert.Same(manhattan, loaded.Jobs.PendingDefence);
 
         int day = loaded.Day;
-        Assert.Null(loaded.Accept(loaded.Voyage.Board.Offers[0].Id));
+        Assert.Null(loaded.Jobs.Accept(loaded.Voyage.Board.Offers[0].Id));
         Assert.Equal("Raiders are closing in", loaded.Travel("hollywood").Refusal);
         Assert.Equal(new CareerEvent(CareerEventKind.BaseDefence, 0), loaded.NextEvent());
         Assert.Equal(CareerEventKind.BaseDefence, loaded.SkipToNextEvent().Kind);
         Assert.Equal(day, loaded.Day);
 
         // The base defence's seam clears it; then the gang trades and travels again.
-        loaded.PendingDefence = null;
+        loaded.Jobs.PendingDefence = null;
         Assert.NotEqual(CareerEventKind.BaseDefence, loaded.NextEvent().Kind);
-        Assert.NotNull(loaded.Accept(loaded.Voyage.Board.Offers[0].Id));
+        Assert.NotNull(loaded.Jobs.Accept(loaded.Voyage.Board.Offers[0].Id));
         Assert.False(JsonNode.Parse(CareerStore.Serialize(loaded))!.AsObject().ContainsKey("defence"));
     }
 
@@ -211,7 +211,7 @@ public class CareerTravelTests
         var state = Gang(cash: 100_000, seed: seed);
 
         Assert.False(state.Travel("manhattan").Ambush);
-        Assert.Null(state.PendingDefence);
+        Assert.Null(state.Jobs.PendingDefence);
 
         var json = JsonNode.Parse(CareerStore.Serialize(state))!.AsObject();
         json["defence"] = "atlantis";

@@ -16,44 +16,44 @@ public class CareerTraitorTests
     public void ATraitorMechanic_DamagesASoundGunOnAccept_AndAnHonestOneNever()
     {
         var honest = NewCareer(new CareerTunes { SabotageChance = 1 });
-        honest.Enlist(new CrewMember("Hal Fixit", CrewRole.Mechanic) { Skill = 5 });
-        Assert.NotNull(honest.Accept(honest.Voyage.Board.Offers[0].Id));
+        honest.Hands.Enlist(new CrewMember("Hal Fixit", CrewRole.Mechanic) { Skill = 5 });
+        Assert.NotNull(honest.Jobs.Accept(honest.Voyage.Board.Offers[0].Id));
         Assert.All(honest.Planes, p => Assert.Equal(PlaneParts.None, p.DamagedParts));
 
         var state = NewCareer(new CareerTunes { SabotageChance = 1 });
-        state.Enlist(new CrewMember("Sly Wrench", CrewRole.Mechanic) { Skill = 5, Traitor = true });
-        Assert.NotNull(state.Accept(state.Voyage.Board.Offers[0].Id));
+        state.Hands.Enlist(new CrewMember("Sly Wrench", CrewRole.Mechanic) { Skill = 5, Traitor = true });
+        Assert.NotNull(state.Jobs.Accept(state.Voyage.Board.Offers[0].Id));
 
         var hit = Assert.Single(state.Planes, p => p.DamagedParts != PlaneParts.None);
         Assert.Contains(hit.DamagedParts, new[] { PlaneParts.Gun1, PlaneParts.Gun2 });
         Assert.True(hit.CanFly);
-        Assert.Null(state.PendingEvent);
+        Assert.Null(state.Jobs.PendingEvent);
     }
 
     [Fact]
     public void ARadioOperator_CatchesTheSabotage_AndRaisesTheSuspicionEventOverTheMechanic()
     {
         var state = NewCareer(new CareerTunes { SabotageChance = 1, RadioCatchPerSkill = 1 });
-        var mechanic = state.Enlist(new CrewMember("Sly Wrench", CrewRole.Mechanic) { Skill = 5, Traitor = true });
-        state.Enlist(new CrewMember("Ears Malone", CrewRole.RadioOperator) { Skill = 1 });
+        var mechanic = state.Hands.Enlist(new CrewMember("Sly Wrench", CrewRole.Mechanic) { Skill = 5, Traitor = true });
+        state.Hands.Enlist(new CrewMember("Ears Malone", CrewRole.RadioOperator) { Skill = 1 });
 
-        Assert.NotNull(state.Accept(state.Voyage.Board.Offers[0].Id));
+        Assert.NotNull(state.Jobs.Accept(state.Voyage.Board.Offers[0].Id));
 
         Assert.All(state.Planes, p => Assert.Equal(PlaneParts.None, p.DamagedParts));
-        Assert.Equal(new PendingEvent(CareerEvents.TraitorSuspected, state.Day, mechanic.Id), state.PendingEvent);
+        Assert.Equal(new PendingEvent(CareerEvents.TraitorSuspected, state.Day, mechanic.Id), state.Jobs.PendingEvent);
     }
 
     [Fact]
     public void ATraitorRadioOperator_CatchesNobody()
     {
         var state = NewCareer(new CareerTunes { SabotageChance = 1, RadioCatchPerSkill = 1 });
-        state.Enlist(new CrewMember("Sly Wrench", CrewRole.Mechanic) { Skill = 5, Traitor = true });
-        state.Enlist(new CrewMember("Ears Malone", CrewRole.RadioOperator) { Skill = 9, Traitor = true });
+        state.Hands.Enlist(new CrewMember("Sly Wrench", CrewRole.Mechanic) { Skill = 5, Traitor = true });
+        state.Hands.Enlist(new CrewMember("Ears Malone", CrewRole.RadioOperator) { Skill = 9, Traitor = true });
 
-        Assert.NotNull(state.Accept(state.Voyage.Board.Offers[0].Id));
+        Assert.NotNull(state.Jobs.Accept(state.Voyage.Board.Offers[0].Id));
 
         Assert.Single(state.Planes, p => p.DamagedParts != PlaneParts.None);
-        Assert.Null(state.PendingEvent);
+        Assert.Null(state.Jobs.PendingEvent);
     }
 
     [Fact]
@@ -61,16 +61,16 @@ public class CareerTraitorTests
     {
         var tunes = new CareerTunes { EventChances = CareerTunes.Quiet.EventChances, AmbushChance = 0, AmbushChancePerThreatFloor = 0, TipOffChance = 1, TipOffAmbushRise = 1 };
         var honest = NewCareer(tunes);
-        honest.Enlist(new CrewMember("Pat Quill", CrewRole.Navigator) { Skill = 0 });
+        honest.Hands.Enlist(new CrewMember("Pat Quill", CrewRole.Navigator) { Skill = 0 });
         Assert.False(honest.Travel(Away(honest)).Ambush);
 
         var state = NewCareer(tunes);
-        state.Enlist(new CrewMember("Pat Quill", CrewRole.Navigator) { Skill = 0, Traitor = true });
+        state.Hands.Enlist(new CrewMember("Pat Quill", CrewRole.Navigator) { Skill = 0, Traitor = true });
         var trip = state.Travel(Away(state));
 
         Assert.Null(trip.Refusal);
         Assert.True(trip.Ambush);
-        Assert.Same(state.Voyage.Moored, state.PendingDefence);
+        Assert.Same(state.Voyage.Moored, state.Jobs.PendingDefence);
     }
 
     [Fact]
@@ -78,29 +78,29 @@ public class CareerTraitorTests
     {
         var tunes = new CareerTunes { EventChances = CareerTunes.Quiet.EventChances, AmbushChance = 0, AmbushChancePerThreatFloor = 0, TipOffChance = 1, TipOffAmbushRise = 1, RadioCatchPerSkill = 1 };
         var state = NewCareer(tunes);
-        var hand = state.Enlist(new CrewMember("Pat Quill", CrewRole.Navigator) { Skill = 0, Traitor = true });
-        state.Enlist(new CrewMember("Ears Malone", CrewRole.RadioOperator) { Skill = 1 });
+        var hand = state.Hands.Enlist(new CrewMember("Pat Quill", CrewRole.Navigator) { Skill = 0, Traitor = true });
+        state.Hands.Enlist(new CrewMember("Ears Malone", CrewRole.RadioOperator) { Skill = 1 });
         int day = state.Day;
 
         Assert.False(state.Travel(Away(state)).Ambush);
 
-        Assert.Equal(new PendingEvent(CareerEvents.TraitorSuspected, day, hand.Id), state.PendingEvent);
+        Assert.Equal(new PendingEvent(CareerEvents.TraitorSuspected, day, hand.Id), state.Jobs.PendingEvent);
     }
 
     [Fact]
     public void TheTurncoat_IsATraitorWingmanWhoseRollPasses_NeverTheHonestOrTheCaptain()
     {
         var state = NewCareer(new CareerTunes { TraitorTurnChance = 1 });
-        var pilot = state.Crew.First(c => c.IsPilot);
+        var pilot = state.Hands.Crew.First(c => c.IsPilot);
         var order = Order(state, pilot);
-        Assert.Null(state.Turncoat(order));
+        Assert.Null(state.Hands.Turncoat(order));
 
         pilot.Traitor = true;
-        Assert.Equal(pilot.Id, state.Turncoat(order));
+        Assert.Equal(pilot.Id, state.Hands.Turncoat(order));
 
         var never = NewCareer(new CareerTunes { TraitorTurnChance = 0 });
-        never.Crew.First(c => c.IsPilot).Traitor = true;
-        Assert.Null(never.Turncoat(Order(never, never.Crew.First(c => c.IsPilot))));
+        never.Hands.Crew.First(c => c.IsPilot).Traitor = true;
+        Assert.Null(never.Hands.Turncoat(Order(never, never.Hands.Crew.First(c => c.IsPilot))));
     }
 
     [Theory]
@@ -109,16 +109,16 @@ public class CareerTraitorTests
     public void ATraitorShotDown_ComesHomeAWreckInTheHangar_DeadOrJailed(bool bailed, AceFate fate)
     {
         var state = NewCareer();
-        var traitor = state.Crew.First(c => c.IsPilot);
+        var traitor = state.Hands.Crew.First(c => c.IsPilot);
         traitor.Traitor = true;
         int planes = state.Planes.Count;
-        state.Accept(state.Voyage.Board.Offers[0].Id);
+        state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
 
         var outcome = state.CompleteSortie(new SortieResult
         {
             PrimaryMet = false,
             Turned = traitor.Id,
-            Planes = { new PlaneReport { Plane = 0, Pilot = state.Captain.Id }, new PlaneReport { Plane = 1, Pilot = traitor.Id, Crashed = true, Bailed = bailed } },
+            Planes = { new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id }, new PlaneReport { Plane = 1, Pilot = traitor.Id, Crashed = true, Bailed = bailed } },
         });
 
         Assert.Equal(new TraitorOutcome(traitor, fate), outcome.Traitor);
@@ -126,7 +126,7 @@ public class CareerTraitorTests
         Assert.False(state.Planes[1].CanFly);
         Assert.Contains(1, outcome.Wrecked);
         Assert.Empty(state.Spoils.Salvage);
-        Assert.DoesNotContain(traitor, state.Crew);
+        Assert.DoesNotContain(traitor, state.Hands.Crew);
         Assert.DoesNotContain(outcome.Injuries, i => i.Member == traitor);
         Assert.Equal(bailed, state.Spoils.Captives.Any(c => c.AceName == traitor.Name && c.Rank == CaptiveRank.Pilot));
     }
@@ -135,23 +135,23 @@ public class CareerTraitorTests
     public void ATraitorUpAtTheEnd_FliesOffWithThePlane_AndJoinsTheGrudgingRival()
     {
         var state = NewCareer();
-        var traitor = state.Crew.First(c => c.IsPilot);
+        var traitor = state.Hands.Crew.First(c => c.IsPilot);
         traitor.Traitor = true;
         var grudging = state.Rivals.All[^1];
         grudging.Grudge = 40;
         var lost = state.Planes[1];
-        state.Accept(state.Voyage.Board.Offers[0].Id);
+        state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
 
         var outcome = state.CompleteSortie(new SortieResult
         {
             PrimaryMet = true,
             Turned = traitor.Id,
-            Planes = { new PlaneReport { Plane = 0, Pilot = state.Captain.Id }, new PlaneReport { Plane = 1, Pilot = traitor.Id } },
+            Planes = { new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id }, new PlaneReport { Plane = 1, Pilot = traitor.Id } },
         });
 
         Assert.Equal(new TraitorOutcome(traitor, AceFate.Escaped, grudging.Faction), outcome.Traitor);
         Assert.DoesNotContain(lost, state.Planes);
-        Assert.DoesNotContain(traitor, state.Crew);
+        Assert.DoesNotContain(traitor, state.Hands.Crew);
         var ace = Assert.Single(state.Rivals.Aces, a => a.Name == traitor.Name);
         Assert.Equal((grudging.Faction, lost.Build.Airframe, true, AceState.Active), (ace.Gang, ace.Airframe, ace.Grudge, ace.State));
     }
@@ -160,13 +160,13 @@ public class CareerTraitorTests
     public void ASortieWithNoTurncoat_SettlesNoTraitor()
     {
         var state = NewCareer();
-        state.Crew.First(c => c.IsPilot).Traitor = true;
-        state.Accept(state.Voyage.Board.Offers[0].Id);
+        state.Hands.Crew.First(c => c.IsPilot).Traitor = true;
+        state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
 
         var outcome = state.CompleteSortie(new SortieResult
         {
             PrimaryMet = true,
-            Planes = { new PlaneReport { Plane = 1, Pilot = state.Crew.First(c => c.IsPilot).Id } },
+            Planes = { new PlaneReport { Plane = 1, Pilot = state.Hands.Crew.First(c => c.IsPilot).Id } },
         });
 
         Assert.Null(outcome.Traitor);
@@ -182,7 +182,7 @@ public class CareerTraitorTests
     private static SortieOrder Order(CareerState state, CrewMember wingman) =>
         new(state.Voyage.Board.Offers[0], new List<SeatOrder>
         {
-            new(0, new GunLoad?[CustomPlaneDef.GunSlots], new RocketLoad?[0], SortieOrder.PilotOf(state.Captain)),
+            new(0, new GunLoad?[CustomPlaneDef.GunSlots], new RocketLoad?[0], SortieOrder.PilotOf(state.Hands.Captain)),
             new(1, new GunLoad?[CustomPlaneDef.GunSlots], new RocketLoad?[0], SortieOrder.PilotOf(wingman)),
         });
 

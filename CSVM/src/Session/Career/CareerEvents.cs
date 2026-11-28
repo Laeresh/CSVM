@@ -21,8 +21,8 @@ public enum EventTrigger
     Trip,
 }
 
-/// <summary>A sortie an event's choice asks for, pending in <see cref="CareerState.PendingEventSortie"/> until flown
-/// (<see cref="CareerState.TakeEventSortie"/>) or, for the camera plane, until the next contract taken.</summary>
+/// <summary>A sortie an event's choice asks for, pending in <see cref="Jobs.PendingEventSortie"/> until flown
+/// (<see cref="Jobs.TakeEventSortie"/>) or, for the camera plane, until the next contract taken.</summary>
 public enum EventSortieKind
 {
     /// <summary>Two of the gang's pilots settle a quarrel in the air.</summary>
@@ -78,7 +78,7 @@ public sealed class EventConditions
 
     public int? DebtMax { get; init; }
 
-    /// <summary>Asks <see cref="CareerState.MutinyBrewing"/>.</summary>
+    /// <summary>Asks <see cref="Hands.MutinyBrewing"/>.</summary>
     public bool Mutiny { get; init; }
 
     /// <summary>Asks a moored port that is the law's (<see cref="Heat.Lawful"/>).</summary>
@@ -148,7 +148,7 @@ public sealed class EventChoice
 
     public EventSortieKind? Sortie { get; init; }
 
-    /// <summary>Pays <see cref="CareerState.ArrearsDue"/> when cash covers it, clearing the debt warning; otherwise nothing.</summary>
+    /// <summary>Pays <see cref="Jobs.ArrearsDue"/> when cash covers it, clearing the debt warning; otherwise nothing.</summary>
     public bool PayArrears { get; init; }
 }
 
@@ -193,10 +193,10 @@ public sealed class CareerEvents
     /// <summary>The dice stream every event draw takes. ⚠ Never another system's stream: a draw there moves its rolls.</summary>
     public const string Stream = "event";
 
-    /// <summary>The event a first missed instalment raises (<see cref="CareerState.MissedInstalment"/>); its weight 0 keeps it out of every draw.</summary>
+    /// <summary>The event a first missed instalment raises (<see cref="Jobs.MissedInstalment"/>); its weight 0 keeps it out of every draw.</summary>
     public const string DebtWarning = "debt-warning";
 
-    /// <summary>The event a radio operator's catch of a sabotage or a tip-off raises over the culprit (<see cref="CareerState.Accept(int)"/>, <see cref="CareerState.Travel"/>).</summary>
+    /// <summary>The event a radio operator's catch of a sabotage or a tip-off raises over the culprit (<see cref="Jobs.Accept(int)"/>, <see cref="CareerState.Travel"/>).</summary>
     public const string TraitorSuspected = "traitor-suspicion";
 
     private const int ChanceDraw = 0;
@@ -268,7 +268,7 @@ public sealed class CareerEvents
         ArgumentNullException.ThrowIfNull(pending);
         string Named(string? id) => Factions.Shipped.Of(id)?.Name ?? id ?? string.Empty;
         return text
-            .Replace("{crew}", state.Crew.FirstOrDefault(c => c.Id == pending.Crew)?.Name ?? string.Empty, StringComparison.Ordinal)
+            .Replace("{crew}", state.Hands.Crew.FirstOrDefault(c => c.Id == pending.Crew)?.Name ?? string.Empty, StringComparison.Ordinal)
             .Replace("{faction}", Named(pending.Faction), StringComparison.Ordinal)
             .Replace("{rival}", Named(pending.Rival), StringComparison.Ordinal)
             .Replace("{port}", state.Voyage.Moored.Name, StringComparison.Ordinal);
@@ -315,12 +315,12 @@ public sealed class CareerEvents
             && In(s.Ledger.Cash, w.CashMin, w.CashMax)
             && In(s.Ledger.Debt, w.DebtMin, w.DebtMax)
             && (w.Module is not { } module || In(s.Zeppelin.Level(module), w.ModuleMin, w.ModuleMax))
-            && (!w.Mutiny || s.MutinyBrewing)
+            && (!w.Mutiny || s.Hands.MutinyBrewing)
             && (!w.Lawful || Heat.Lawful(s.Voyage.Moored, Factions.Shipped))
             && (!w.CellsSound || !s.Zeppelin.GasCellsWrecked)
             && (!w.Captive || s.Spoils.Captives.Count > 0)
-            && (!w.QuartersRoom || !s.QuartersFull)
-            && (w.Aboard is not { } role || s.Crew.Any(c => c.Role == role && c.IsFit))
+            && (!w.QuartersRoom || !s.Hands.QuartersFull)
+            && (w.Aboard is not { } role || s.Hands.Crew.Any(c => c.Role == role && c.IsFit))
             && (!ev.NeedsMember || MembersOf(w, s).Count >= Math.Max(1, w.Members))
             && (!ev.NeedsRival || (TopRival(s) is { } rival && rival.Grudge >= (w.GrudgeMin ?? 0)));
     }
@@ -328,7 +328,7 @@ public sealed class CareerEvents
     private static bool In(int value, int? min, int? max) => value >= (min ?? int.MinValue) && value <= (max ?? int.MaxValue);
 
     // The crew past the captain that hold every member condition, in crew order.
-    private static List<CrewMember> MembersOf(EventConditions w, CareerState s) => s.Crew.Where(c =>
+    private static List<CrewMember> MembersOf(EventConditions w, CareerState s) => s.Hands.Crew.Where(c =>
         c.Role != CrewRole.Captain
         && c.Role != w.Aboard
         && (w.Role == null || c.Role == w.Role)

@@ -120,7 +120,7 @@ public class OriginalCareerPrizesTests
         Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
         Assert.True(Row(shell, OriginalCareerScreen.AcceptKey).Enabled);
         Press(shell, OriginalCareerScreen.AcceptKey);
-        Assert.NotNull(state.ActiveContract);
+        Assert.NotNull(state.Jobs.ActiveContract);
     }
 
     [Fact]
@@ -185,7 +185,7 @@ public class OriginalCareerPrizesTests
         Press(shell, OriginalCareerScreen.StartKey);
 
         var state = career.Current!;
-        var contract = state.Accept(state.Voyage.Board.Offers[0].Id)!;
+        var contract = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
         var result = OriginalCareerScreen.PrizeHaul(state);
         outcome = career.CompleteSortie(contract, result)!;
         var ending = new SortieEnding(true, Array.Empty<MissionObjective>(), false, false, 60f, result);

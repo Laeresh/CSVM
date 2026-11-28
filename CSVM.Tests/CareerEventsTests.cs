@@ -60,20 +60,20 @@ public class CareerEventsTests
     public void APendingEvent_BlocksAcceptWaitAndTravel_UntilAnswered()
     {
         var state = Gang(CareerTunes.Quiet);
-        state.PendingEvent = new PendingEvent("camera-plane", 0);
+        state.Jobs.PendingEvent = new PendingEvent("camera-plane", 0);
         int offer = state.Voyage.Board.Offers[0].Id;
 
-        Assert.Null(state.Accept(offer));
+        Assert.Null(state.Jobs.Accept(offer));
         state.AdvanceDays(1);
         Assert.Equal(0, state.Day);
         Assert.Equal("An event waits for an answer", state.Voyage.TripQuote(CareerPorts.All[1].Id).Refusal);
         Assert.Equal(new CareerEvent(CareerEventKind.Event, 0), state.NextEvent());
-        Assert.Null(state.AnswerEvent(2));
+        Assert.Null(state.Jobs.AnswerEvent(2));
 
-        Assert.Equal("Take the studio's offer", state.AnswerEvent(0)!.Text);
-        Assert.Null(state.PendingEvent);
-        Assert.Equal(EventSortieKind.CameraPlane, state.PendingEventSortie);
-        Assert.NotNull(state.Accept(offer));
+        Assert.Equal("Take the studio's offer", state.Jobs.AnswerEvent(0)!.Text);
+        Assert.Null(state.Jobs.PendingEvent);
+        Assert.Equal(EventSortieKind.CameraPlane, state.Jobs.PendingEventSortie);
+        Assert.NotNull(state.Jobs.Accept(offer));
         state.AdvanceDays(1);
         Assert.Equal(1, state.Day);
     }
@@ -82,44 +82,44 @@ public class CareerEventsTests
     public void APendingEvent_SurvivesASaveAndLoad()
     {
         var state = Gang(CareerTunes.Quiet);
-        state.PendingEvent = new PendingEvent("crew-grievance", 0, state.Crew[1].Id, "Kingdom of Hawaii", "medusa");
-        state.LastEventDay = 0;
-        state.PendingEventSortie = EventSortieKind.Mutiny;
+        state.Jobs.PendingEvent = new PendingEvent("crew-grievance", 0, state.Hands.Crew[1].Id, "Kingdom of Hawaii", "medusa");
+        state.Jobs.LastEventDay = 0;
+        state.Jobs.PendingEventSortie = EventSortieKind.Mutiny;
         string text = CareerStore.Serialize(state);
         var loaded = CareerStore.Deserialize(text)!;
 
-        Assert.Equal(state.PendingEvent, loaded.PendingEvent);
-        Assert.Equal((0, EventSortieKind.Mutiny), (loaded.LastEventDay!.Value, loaded.PendingEventSortie!.Value));
+        Assert.Equal(state.Jobs.PendingEvent, loaded.Jobs.PendingEvent);
+        Assert.Equal((0, EventSortieKind.Mutiny), (loaded.Jobs.LastEventDay!.Value, loaded.Jobs.PendingEventSortie!.Value));
         Assert.Equal(text, CareerStore.Serialize(loaded));
 
         // A file without the keys has nothing pending, and an event the table no longer holds reads as none.
         var json = JsonNode.Parse(text)!.AsObject();
         json["event"]!["id"] = "retired-event";
-        Assert.Null(CareerStore.Deserialize(json.ToJsonString())!.PendingEvent);
+        Assert.Null(CareerStore.Deserialize(json.ToJsonString())!.Jobs.PendingEvent);
         json.Remove("event");
         json.Remove("eventDay");
         json.Remove("eventSortie");
         var older = CareerStore.Deserialize(json.ToJsonString())!;
-        Assert.Equal((null, null, null), (older.PendingEvent, older.LastEventDay, older.PendingEventSortie));
+        Assert.Equal((null, null, null), (older.Jobs.PendingEvent, older.Jobs.LastEventDay, older.Jobs.PendingEventSortie));
     }
 
     [Fact]
     public void APayday_RollsItsEvent_InPortOnly()
     {
         var state = Gang(Eventful);
-        state.Crew[1].Morale = 20;
+        state.Hands.Crew[1].Morale = 20;
         state.AdvanceDays(CareerTunes.DaysPerWeek);
 
-        Assert.Equal(EventTrigger.Payday, state.PendingEventDef!.Trigger);
-        Assert.Equal(CareerTunes.DaysPerWeek, state.LastEventDay);
+        Assert.Equal(EventTrigger.Payday, state.Jobs.PendingEventDef!.Trigger);
+        Assert.Equal(CareerTunes.DaysPerWeek, state.Jobs.LastEventDay);
 
         // A trip over a payday rolls no payday event: the trip's own fires on mooring.
         var away = Gang(Eventful);
-        away.Crew[1].Morale = 20;
+        away.Hands.Crew[1].Morale = 20;
         away.AdvanceDays(CareerTunes.DaysPerWeek - 1);
         var far = CareerPorts.All.Where(p => p != away.Voyage.Moored).OrderByDescending(p => CareerTravel.Km(away.Voyage.Moored, p)).First();
         Assert.Null(away.Travel(far.Id).Refusal);
-        Assert.Equal(EventTrigger.Trip, away.PendingEventDef!.Trigger);
+        Assert.Equal(EventTrigger.Trip, away.Jobs.PendingEventDef!.Trigger);
     }
 
     [Fact]
@@ -127,11 +127,11 @@ public class CareerEventsTests
     {
         var state = Gang(Eventful);
         Assert.Null(state.Travel(CareerPorts.All[1].Id).Refusal);
-        Assert.Equal(EventTrigger.Trip, state.PendingEventDef!.Trigger);
+        Assert.Equal(EventTrigger.Trip, state.Jobs.PendingEventDef!.Trigger);
 
         var arrival = Gang(new CareerTunes { EventChances = new Dictionary<EventTrigger, double> { [EventTrigger.Arrival] = 1 }, AmbushChance = 0, AmbushChancePerThreatFloor = 0 });
         Assert.Null(arrival.Travel(CareerPorts.All[1].Id).Refusal);
-        Assert.Equal(EventTrigger.Arrival, arrival.PendingEventDef!.Trigger);
+        Assert.Equal(EventTrigger.Arrival, arrival.Jobs.PendingEventDef!.Trigger);
     }
 
     [Fact]
@@ -143,10 +143,10 @@ public class CareerEventsTests
         {
             a.Travel(CareerPorts.All.First(p => p != a.Voyage.Moored).Id);
             b.Travel(CareerPorts.All.First(p => p != b.Voyage.Moored).Id);
-            Assert.Equal(a.PendingEvent, b.PendingEvent);
-            var id = a.PendingEvent?.Id;
-            a.AnswerEvent(0);
-            b.AnswerEvent(0);
+            Assert.Equal(a.Jobs.PendingEvent, b.Jobs.PendingEvent);
+            var id = a.Jobs.PendingEvent?.Id;
+            a.Jobs.AnswerEvent(0);
+            b.Jobs.AnswerEvent(0);
             return id;
         }).ToList();
 
@@ -160,68 +160,68 @@ public class CareerEventsTests
         var tunes = new CareerTunes { EventChances = Eventful.EventChances, EventCooldownDays = 30, AmbushChance = 0, AmbushChancePerThreatFloor = 0 };
         var state = Gang(tunes);
         state.Travel(CareerPorts.All[1].Id);
-        Assert.NotNull(state.PendingEvent);
-        state.AnswerEvent(0);
+        Assert.NotNull(state.Jobs.PendingEvent);
+        state.Jobs.AnswerEvent(0);
 
         state.Travel(CareerPorts.All[0].Id);
-        Assert.Null(state.PendingEvent);
+        Assert.Null(state.Jobs.PendingEvent);
     }
 
     [Fact]
     public void QuietTunes_NeverFireAnEvent()
     {
         var state = Gang(CareerTunes.Quiet);
-        state.Crew[1].Morale = 20;
+        state.Hands.Crew[1].Morale = 20;
         for (int i = 0; i < 4; i++)
         {
             state.Travel(CareerPorts.All[(i % 2) + 1].Id);
-            state.PendingDefence = null;
+            state.Jobs.PendingDefence = null;
             state.AdvanceDays(CareerTunes.DaysPerWeek);
         }
 
-        Assert.Null(state.PendingEvent);
-        Assert.Null(state.LastEventDay);
+        Assert.Null(state.Jobs.PendingEvent);
+        Assert.Null(state.Jobs.LastEventDay);
     }
 
     [Fact]
     public void AnAnswer_AppliesItsOutcome()
     {
         var state = Gang(CareerTunes.Quiet);
-        var hand = state.Crew[1];
+        var hand = state.Hands.Crew[1];
         hand.Morale = 20;
         int cash = state.Ledger.Cash;
 
-        state.PendingEvent = new PendingEvent("crew-grievance", 0, hand.Id);
-        state.AnswerEvent(0);
+        state.Jobs.PendingEvent = new PendingEvent("crew-grievance", 0, hand.Id);
+        state.Jobs.AnswerEvent(0);
         Assert.Equal((cash - 300, 40), (state.Ledger.Cash, hand.Morale));
         Assert.Contains(state.Ledger.Entries, e => e.Category == LedgerCategory.Event && e.Cash == -300);
 
-        int crew = state.Crew.Count;
-        state.PendingEvent = new PendingEvent("crew-grievance", 0, hand.Id);
-        state.AnswerEvent(2);
-        Assert.Equal(crew - 1, state.Crew.Count);
-        Assert.DoesNotContain(hand, state.Crew);
+        int crew = state.Hands.Crew.Count;
+        state.Jobs.PendingEvent = new PendingEvent("crew-grievance", 0, hand.Id);
+        state.Jobs.AnswerEvent(2);
+        Assert.Equal(crew - 1, state.Hands.Crew.Count);
+        Assert.DoesNotContain(hand, state.Hands.Crew);
 
-        state.PendingEvent = new PendingEvent("deserter-return", 0);
-        state.AnswerEvent(0);
-        Assert.Equal(crew, state.Crew.Count);
-        Assert.Equal(CrewRole.Pilot, state.Crew[^1].Role);
+        state.Jobs.PendingEvent = new PendingEvent("deserter-return", 0);
+        state.Jobs.AnswerEvent(0);
+        Assert.Equal(crew, state.Hands.Crew.Count);
+        Assert.Equal(CrewRole.Pilot, state.Hands.Crew[^1].Role);
 
         int debt = state.Ledger.Debt;
-        state.PendingEvent = new PendingEvent("collectors-call", 0);
-        state.AnswerEvent(0);
+        state.Jobs.PendingEvent = new PendingEvent("collectors-call", 0);
+        state.Jobs.AnswerEvent(0);
         Assert.Equal((debt - 2400, cash - 2300), (state.Ledger.Debt, state.Ledger.Cash));
 
-        state.PendingEvent = new PendingEvent("rival-taunt", 0, Rival: state.Rivals.All[0].Faction);
-        state.AnswerEvent(0);
+        state.Jobs.PendingEvent = new PendingEvent("rival-taunt", 0, Rival: state.Rivals.All[0].Faction);
+        state.Jobs.AnswerEvent(0);
         Assert.Equal((10, 1), (state.Rivals.All[0].Grudge, state.Notoriety.Fame));
 
-        state.PendingEvent = new PendingEvent("law-bribe", 0, Faction: state.Voyage.Moored.Nation);
-        state.AnswerEvent(1);
+        state.Jobs.PendingEvent = new PendingEvent("law-bribe", 0, Faction: state.Voyage.Moored.Nation);
+        state.Jobs.AnswerEvent(1);
         Assert.Equal(-3, state.Standing.Of(state.Voyage.Moored.Nation));
 
-        state.PendingEvent = new PendingEvent("leaking-cell", 0);
-        state.AnswerEvent(1);
+        state.Jobs.PendingEvent = new PendingEvent("leaking-cell", 0);
+        state.Jobs.AnswerEvent(1);
         Assert.True(state.Zeppelin.GasCellsWrecked);
     }
 
@@ -233,12 +233,12 @@ public class CareerEventsTests
         Assert.DoesNotContain(arrivals, id => id is "law-bribe" or "faction-envoy");
 
         // The mutiny outweighs every other payday event once it brews.
-        foreach (var member in gangs.SelectMany(g => g.Crew.Skip(1)))
+        foreach (var member in gangs.SelectMany(g => g.Hands.Crew.Skip(1)))
         {
             member.Morale = 0;
         }
 
-        Assert.All(gangs, g => Assert.True(g.MutinyBrewing));
+        Assert.All(gangs, g => Assert.True(g.Hands.MutinyBrewing));
         var paydays = gangs.Select(g => CareerEvents.Shipped.Roll(g, EventTrigger.Payday)!.Id).ToList();
         Assert.True(paydays.Count(id => id == "mutiny") > paydays.Count / 2, string.Join(", ", paydays));
     }

@@ -54,15 +54,15 @@ public sealed class Voyage
             return new Trip(0, 0, to == null ? "Unknown port" : "Already moored here");
         }
 
-        double days = CareerTravel.BaseDays(CareerTravel.Km(Moored, to), c.Tunes) * c.Zeppelin.TravelDaysFactor * c.NavigatorDaysFactor;
+        double days = CareerTravel.BaseDays(CareerTravel.Km(Moored, to), c.Tunes) * c.Zeppelin.TravelDaysFactor * c.Hands.NavigatorDaysFactor;
         var trip = new Trip(Math.Max(1, (int)Math.Round(days, MidpointRounding.AwayFromZero)), 0, null);
         trip = trip with { Fuel = (int)Math.Round(trip.Days * c.Tunes.FuelPerDay * c.Zeppelin.FuelPerDayFactor, MidpointRounding.AwayFromZero) };
         return trip with
         {
             Refusal = c.Finished ? "The career is over"
-                : c.PendingDefence != null ? "Raiders are closing in"
-                : c.PendingEvent != null ? "An event waits for an answer"
-                : c.ActiveContract != null ? "Fly the contract or abandon it first"
+                : c.Jobs.PendingDefence != null ? "Raiders are closing in"
+                : c.Jobs.PendingEvent != null ? "An event waits for an answer"
+                : c.Jobs.ActiveContract != null ? "Fly the contract or abandon it first"
                 : c.Zeppelin.InYard ? "The shipyard is at work"
                 : !to.Lawless && c.Standing.Of(to.Nation) < c.Tunes.MooringRefusedBelow ? (Factions.Shipped.Of(to.Nation)?.Name ?? to.Nation) + " refuses the zeppelin a mooring"
                 : c.Notoriety.PortsClosed && HeatRules.Lawful(to, Factions.Shipped) ? "The law has closed the port"
@@ -89,7 +89,7 @@ public sealed class Voyage
     internal bool Ambushes(Port to, double rise)
     {
         var c = _career;
-        return CareerTravel.Ambushed(c.Seed, c.Day, to, CareerTravel.AmbushChance(c.Tunes.ThreatFloorOf(to.Region), c.NavigatorAmbushCut, c.Tunes) + rise)
+        return CareerTravel.Ambushed(c.Seed, c.Day, to, CareerTravel.AmbushChance(c.Tunes.ThreatFloorOf(to.Region), c.Hands.NavigatorAmbushCut, c.Tunes) + rise)
             || (to.Region == c.Notoriety.HuntedRegion && HeatRules.Hunted(c.Seed, c.Day, to, c.Tunes));
     }
 }

@@ -71,21 +71,21 @@ public class CareerGunnerNavigatorTests
     public void TheBestFitGunnerAndNavigatorCount_AndNoneReadsZero()
     {
         var state = CareerState.New("Best Gang", Seed, Planes(2));
-        Assert.Equal((0, 0), (state.GunnerSkill, state.NavigatorSkill));
-        Assert.Equal(1.0, state.NavigatorDaysFactor);
-        Assert.Equal(0.0, state.NavigatorAmbushCut);
+        Assert.Equal((0, 0), (state.Hands.GunnerSkill, state.Hands.NavigatorSkill));
+        Assert.Equal(1.0, state.Hands.NavigatorDaysFactor);
+        Assert.Equal(0.0, state.Hands.NavigatorAmbushCut);
 
-        var gunner = state.Enlist(new CrewMember("Buck Carver", CrewRole.Gunner) { Skill = 8 });
-        state.Enlist(new CrewMember("June Moreau", CrewRole.Gunner) { Skill = 3 });
-        var navigator = state.Enlist(new CrewMember("Vera Tanaka", CrewRole.Navigator) { Skill = 6 });
-        state.Enlist(new CrewMember("Lou Hartley", CrewRole.Navigator) { Skill = 2 });
+        var gunner = state.Hands.Enlist(new CrewMember("Buck Carver", CrewRole.Gunner) { Skill = 8 });
+        state.Hands.Enlist(new CrewMember("June Moreau", CrewRole.Gunner) { Skill = 3 });
+        var navigator = state.Hands.Enlist(new CrewMember("Vera Tanaka", CrewRole.Navigator) { Skill = 6 });
+        state.Hands.Enlist(new CrewMember("Lou Hartley", CrewRole.Navigator) { Skill = 2 });
 
-        Assert.Equal((8, 6), (state.GunnerSkill, state.NavigatorSkill));
+        Assert.Equal((8, 6), (state.Hands.GunnerSkill, state.Hands.NavigatorSkill));
 
         // A hurt one does not count; the next best does.
         gunner.Injury = InjuryState.Wounded;
         navigator.Injury = InjuryState.BadlyHurt;
-        Assert.Equal((3, 2), (state.GunnerSkill, state.NavigatorSkill));
+        Assert.Equal((3, 2), (state.Hands.GunnerSkill, state.Hands.NavigatorSkill));
 
         // Neither haggles as a quartermaster would.
         Assert.Equal(1000, state.Market.BuyPrice(1000));
@@ -98,10 +98,10 @@ public class CareerGunnerNavigatorTests
     public void TheNavigator_CutsTripDaysAndTheAmbushChanceBySkill(int skill, double days, double ambush)
     {
         var state = CareerState.New("Nav Gang", Seed, Planes(2));
-        state.Enlist(new CrewMember("Ruby Okafor", CrewRole.Navigator) { Skill = skill });
+        state.Hands.Enlist(new CrewMember("Ruby Okafor", CrewRole.Navigator) { Skill = skill });
 
-        Assert.Equal(days, state.NavigatorDaysFactor, 9);
-        Assert.Equal(ambush, state.NavigatorAmbushCut, 9);
+        Assert.Equal(days, state.Hands.NavigatorDaysFactor, 9);
+        Assert.Equal(ambush, state.Hands.NavigatorAmbushCut, 9);
     }
 
     [Theory]
@@ -130,9 +130,9 @@ public class CareerGunnerNavigatorTests
 
         Assert.Equal(
             new[] { CrewRole.Captain, CrewRole.Pilot, CrewRole.Mechanic, CrewRole.Quartermaster, CrewRole.Surgeon },
-            loaded.Crew.Select(c => c.Role));
-        Assert.Equal(new[] { 0, 0, 4, 7, 2 }, loaded.Crew.Select(c => c.Skill));
-        Assert.Equal((0, 0), (loaded.GunnerSkill, loaded.NavigatorSkill));
+            loaded.Hands.Crew.Select(c => c.Role));
+        Assert.Equal(new[] { 0, 0, 4, 7, 2 }, loaded.Hands.Crew.Select(c => c.Skill));
+        Assert.Equal((0, 0), (loaded.Hands.GunnerSkill, loaded.Hands.NavigatorSkill));
         Assert.Equal(860, loaded.Market.BuyPrice(1000));
 
         // Roles are written by name, so the members array writes back as it was read.
@@ -144,24 +144,24 @@ public class CareerGunnerNavigatorTests
     public void AGunnerAndANavigator_RoundTripByNameAndFillTheQuarters()
     {
         var state = CareerState.New("Store Gang", Seed, Planes(2));
-        state.Enlist(new CrewMember("Eddie Lindqvist", CrewRole.Gunner) { Skill = 5, Wage = 267 });
-        state.Enlist(new CrewMember("Mabel Haskins", CrewRole.Navigator) { Skill = 9, Wage = 400 });
+        state.Hands.Enlist(new CrewMember("Eddie Lindqvist", CrewRole.Gunner) { Skill = 5, Wage = 267 });
+        state.Hands.Enlist(new CrewMember("Mabel Haskins", CrewRole.Navigator) { Skill = 9, Wage = 400 });
         string text = CareerStore.Serialize(state);
 
         Assert.Contains("\"role\": \"Gunner\"", text, StringComparison.Ordinal);
         Assert.Contains("\"role\": \"Navigator\"", text, StringComparison.Ordinal);
         var loaded = CareerStore.Deserialize(text)!;
         Assert.Equal(text, CareerStore.Serialize(loaded));
-        Assert.Equal((5, 9), (loaded.GunnerSkill, loaded.NavigatorSkill));
+        Assert.Equal((5, 9), (loaded.Hands.GunnerSkill, loaded.Hands.NavigatorSkill));
 
         // They count toward the crew quarters' cap like every other member.
-        while (!state.QuartersFull)
+        while (!state.Hands.QuartersFull)
         {
-            state.Enlist(new CrewMember("Hand " + state.Crew.Count, CrewRole.Navigator));
+            state.Hands.Enlist(new CrewMember("Hand " + state.Hands.Crew.Count, CrewRole.Navigator));
         }
 
-        Assert.Equal(state.Zeppelin.CrewQuartersCap, state.Crew.Count);
-        Assert.Null(state.Hire(state.Voyage.Recruits.Candidates[0]));
+        Assert.Equal(state.Zeppelin.CrewQuartersCap, state.Hands.Crew.Count);
+        Assert.Null(state.Hands.Hire(state.Voyage.Recruits.Candidates[0]));
     }
 
     private static CustomPlaneDef[] Planes(int n) =>

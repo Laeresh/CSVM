@@ -199,7 +199,7 @@ public class CareerRivalsTests
     public void ADefector_JoinsTheRivalsRoster_WithTheirNameSkillsAndPlane()
     {
         var state = Gang();
-        var pilot = state.Crew.First(c => c.IsPilot);
+        var pilot = state.Hands.Crew.First(c => c.IsPilot);
         pilot.Traits = PilotTraits.Hothead;
         string gang = state.Rivals.All[1].Faction;
 
@@ -216,8 +216,8 @@ public class CareerRivalsTests
     public void ARivalAceRecruit_IsGivenAnActiveRival()
     {
         var state = Gang();
-        var recruit = state.Enlist(new CrewMember("Ida Quill", CrewRole.Pilot) { Traits = PilotTraits.RivalAce });
-        var plain = state.Enlist(new CrewMember("Sam Vance", CrewRole.Pilot));
+        var recruit = state.Hands.Enlist(new CrewMember("Ida Quill", CrewRole.Pilot) { Traits = PilotTraits.RivalAce });
+        var plain = state.Hands.Enlist(new CrewMember("Sam Vance", CrewRole.Pilot));
 
         state.Rivals.Attach(recruit);
         state.Rivals.Attach(plain);
@@ -301,7 +301,7 @@ public class CareerRivalsTests
     public void TheDebrief_SettlesEachRosterAceFlown_KilledCapturedOrEscaped()
     {
         var state = Gang();
-        state.Accept(state.Voyage.Board.Offers[0].Id);
+        state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
         var (killed, captured, escaped) = (state.Rivals.Aces[0], state.Rivals.Aces[1], state.Rivals.Aces[2]);
         static EnemyDown Down(int ace, bool bailed) => new(0, Array.Empty<GunChoice>(), 0, new Dictionary<string, int>(), OverLand: true, bailed, ByGang: true, Ace: ace);
         var result = new SortieResult

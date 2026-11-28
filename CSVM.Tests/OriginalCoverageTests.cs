@@ -684,12 +684,12 @@ public class OriginalCoverageTests : IDisposable
     private void ShowDebrief(OriginalShell shell, bool salvage, bool prizes = false)
     {
         var state = _career!.Current!;
-        if (state.ActiveContract == null)
+        if (state.Jobs.ActiveContract == null)
         {
             _career.Accept(state.Voyage.Board.Offers[0].Id);
         }
 
-        var contract = state.ActiveContract!;
+        var contract = state.Jobs.ActiveContract!;
         if (prizes)
         {
             state.Zeppelin.SetLevel(CSVM.Session.Career.ZeppelinModule.HangarDeck, 2);
@@ -944,7 +944,7 @@ public class OriginalCoverageTests : IDisposable
         var career = new CareerFeature(() => careers, newSeed: () => 1);
         var gang = CSVM.Session.Career.CareerState.New("Coverage Gang", 1,
             Enumerable.Range(0, CSVM.Session.Career.SortieOrder.MaxSeats).Select(i => CSVM.Session.Career.CareerState.Starter(5, i, null)));
-        foreach (var flier in gang.Crew.Where(c => c.IsPilot))
+        foreach (var flier in gang.Hands.Crew.Where(c => c.IsPilot))
         {
             flier.Experience = 1000;
         }

@@ -37,7 +37,7 @@ public class CareerInjuryTests
             BadlyHurtSkillLossChance = 0,
         };
         var state = Career(tunes);
-        var pilot = state.Crew[1];
+        var pilot = state.Hands.Crew[1];
 
         var outcome = Fly(state, new PlaneReport { Plane = 1, Pilot = pilot.Id, Crashed = true, Bailed = bailed, ZoneDamage = heavy ? Heavy : new int[4] });
 
@@ -51,14 +51,14 @@ public class CareerInjuryTests
     {
         // Quiet, so no event stops the days that key each roll.
         var state = Career(CareerTunes.Quiet);
-        var captain = state.Captain;
+        var captain = state.Hands.Captain;
         int Hurt(bool bailed)
         {
             int hurt = 0;
             for (int i = 0; i < 400; i++)
             {
                 state.AdvanceDays(1);
-                hurt += state.RollInjury(new PlaneReport { Plane = 0, Pilot = captain.Id, Crashed = true, Bailed = bailed })!.Outcome == InjuryOutcome.Unhurt ? 0 : 1;
+                hurt += state.Hands.RollInjury(new PlaneReport { Plane = 0, Pilot = captain.Id, Crashed = true, Bailed = bailed })!.Outcome == InjuryOutcome.Unhurt ? 0 : 1;
             }
 
             return hurt;
@@ -73,44 +73,44 @@ public class CareerInjuryTests
     public void TheCaptain_IsNeverKilledAndAHurtOneGroundsTheGangWithoutMovingTheCalendar()
     {
         var state = Career(new CareerTunes { RodeDownInjuryOdds = Kills, BadlyHurtDays = (14, 14) });
-        var captain = state.Captain;
+        var captain = state.Hands.Captain;
 
         var outcome = Fly(state, new PlaneReport { Plane = 0, Pilot = captain.Id, Crashed = true });
 
         var injury = Assert.Single(outcome.Injuries);
         Assert.Equal((InjuryOutcome.BadlyHurt, 14, (PilotSkill?)null), (injury.Outcome, injury.Days, injury.SkillLost));
-        Assert.Same(captain, state.Captain);
+        Assert.Same(captain, state.Hands.Captain);
 
         // Only the sortie's two days pass; twelve remain, and no payday came.
         Assert.Equal(2, state.Day);
-        Assert.Equal(12, state.CaptainDaysToFit);
+        Assert.Equal(12, state.Hands.CaptainDaysToFit);
         Assert.DoesNotContain(state.Ledger.Entries, e => e.Category == LedgerCategory.Wages);
 
         // A contract can be taken but not flown while the captain is hurt.
-        Assert.NotNull(state.Accept(state.Voyage.Board.Offers[0].Id));
+        Assert.NotNull(state.Jobs.Accept(state.Voyage.Board.Offers[0].Id));
         Assert.True(state.AnyPlaneCanFly);
-        Assert.False(state.CanFlyContract);
+        Assert.False(state.Jobs.CanFlyContract);
         Assert.Null(SortieOrder.Create(state, new[] { SeatPick.Slug(1) }, _ => 1, out string? refusal));
         Assert.Equal("The captain is hurt, fit in 12 day(s)", refusal);
         Assert.Equal(2, state.Day);
 
         state.AdvanceDays(12);
         Assert.True(captain.IsFit);
-        Assert.True(state.CanFlyContract);
+        Assert.True(state.Jobs.CanFlyContract);
     }
 
     [Fact]
     public void AKilledWingman_LeavesTheCrewAndTheWageBill()
     {
         var state = Career(new CareerTunes { RodeDownInjuryOdds = Kills });
-        var pilot = state.Crew[1];
-        int bill = state.WageBill;
+        var pilot = state.Hands.Crew[1];
+        int bill = state.Hands.WageBill;
 
         var outcome = Fly(state, new PlaneReport { Plane = 1, Pilot = pilot.Id, Crashed = true, Kills = 1 });
 
         Assert.Equal(InjuryOutcome.Killed, Assert.Single(outcome.Injuries).Outcome);
-        Assert.DoesNotContain(pilot, state.Crew);
-        Assert.Equal(bill - pilot.Wage, state.WageBill);
+        Assert.DoesNotContain(pilot, state.Hands.Crew);
+        Assert.Equal(bill - pilot.Wage, state.Hands.WageBill);
 
         // The last sortie was credited before the pilot left.
         Assert.Equal(1, pilot.Kills);
@@ -122,7 +122,7 @@ public class CareerInjuryTests
     public void BadlyHurt_MayCostOneSkillPoint(double chance, int lost)
     {
         var state = Career(new CareerTunes { RodeDownInjuryOdds = Maims, BadlyHurtSkillLossChance = chance });
-        var pilot = state.Crew[1];
+        var pilot = state.Hands.Crew[1];
         var before = Enum.GetValues<PilotSkill>().Select(s => pilot[s]).ToArray();
 
         var injury = Assert.Single(Fly(state, new PlaneReport { Plane = 1, Pilot = pilot.Id, Crashed = true }).Injuries);
@@ -141,10 +141,10 @@ public class CareerInjuryTests
             var state = Career(tunes);
             foreach (int skill in surgeons)
             {
-                state.Enlist(new CrewMember("Doc", CrewRole.Surgeon) { Skill = skill });
+                state.Hands.Enlist(new CrewMember("Doc", CrewRole.Surgeon) { Skill = skill });
             }
 
-            return Assert.Single(Fly(state, new PlaneReport { Plane = 1, Pilot = state.Crew[1].Id, Crashed = true }).Injuries).Days;
+            return Assert.Single(Fly(state, new PlaneReport { Plane = 1, Pilot = state.Hands.Crew[1].Id, Crashed = true }).Injuries).Days;
         }
 
         Assert.Equal(10, DaysOut());
@@ -155,7 +155,7 @@ public class CareerInjuryTests
     public void Recovery_CountsDownADayAtATime()
     {
         var state = Career(CareerTunes.Default);
-        var pilot = state.Crew[1];
+        var pilot = state.Hands.Crew[1];
         pilot.Injury = InjuryState.Wounded;
         pilot.InjuryDaysLeft = 3;
 
@@ -170,15 +170,15 @@ public class CareerInjuryTests
     public void APlaneThatCameHome_RollsNothing()
     {
         var state = Career(new CareerTunes { RodeDownInjuryOdds = Kills });
-        var outcome = Fly(state, new PlaneReport { Plane = 1, Pilot = state.Crew[1].Id, ZoneDamage = Heavy }, new PlaneReport { Plane = 0, Crashed = true });
+        var outcome = Fly(state, new PlaneReport { Plane = 1, Pilot = state.Hands.Crew[1].Id, ZoneDamage = Heavy }, new PlaneReport { Plane = 0, Crashed = true });
 
         Assert.Empty(outcome.Injuries);
-        Assert.Equal(3, state.Crew.Count);
+        Assert.Equal(3, state.Hands.Crew.Count);
     }
 
     private static SortieOutcome Fly(CareerState state, params PlaneReport[] reports)
     {
-        state.Accept(state.Voyage.Board.Offers[0].Id);
+        state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
         var result = new SortieResult { PrimaryMet = true };
         result.Planes.AddRange(reports);
         return state.CompleteSortie(result);

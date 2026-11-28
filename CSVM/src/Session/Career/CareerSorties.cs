@@ -152,9 +152,9 @@ public static class CareerSorties
         var rival = career.Rivals.All.Where(r => r.Home == career.Voyage.Moored.Region && r.Grudge >= career.Tunes.RivalGrudgeLine)
             .OrderByDescending(r => r.Grudge).FirstOrDefault();
         var sortie = SortieOf(order.Contract, order.Wingmen);
-        var kind = order.Contract.Job == JobType.Defence ? career.PendingDefenceKind : DefenceKind.Ambush;
+        var kind = order.Contract.Job == JobType.Defence ? career.Jobs.PendingDefenceKind : DefenceKind.Ambush;
         // B15: the collectors' firm or the hunt's law flies the defence, in its livery; the career's contract names neither.
-        if (DefenceFaction(kind, career.PendingDefence ?? career.Voyage.Moored, career.Notoriety.HeatRegion, order.Contract.Seed) is { } party)
+        if (DefenceFaction(kind, career.Jobs.PendingDefence ?? career.Voyage.Moored, career.Notoriety.HeatRegion, order.Contract.Seed) is { } party)
         {
             sortie = sortie with { Target = party, Livery = Factions.Shipped.Of(party)?.Livery };
         }
@@ -173,13 +173,13 @@ public static class CareerSorties
             Seats = order.Seats.Concat(order.Spares)
                 .Select(s => SeatOf(career.Planes[s.Plane], s.Plane, s.Fit()) with { Pilot = s.Pilot }).ToList(),
             Defence = order.Contract.Job == JobType.Defence
-                ? new CareerDefenceSpec(career.GunnerSkill, career.Zeppelin.GunDeckFactor, career.Zeppelin.GasCellsHullFactor, career.Zeppelin.GasCellsSealRate, (int)kind)
+                ? new CareerDefenceSpec(career.Hands.GunnerSkill, career.Zeppelin.GunDeckFactor, career.Zeppelin.GasCellsHullFactor, career.Zeppelin.GasCellsSealRate, (int)kind)
                 : null,
             // The hidden count reads no weather, so no table is loaded here.
-            Shown = career.Reveals(ContractModifiers.Roll(order.Contract, CareerWeather.None, career.Tunes).Hidden),
-            Traitor = career.Turncoat(order),
+            Shown = career.Jobs.Reveals(ContractModifiers.Roll(order.Contract, CareerWeather.None, career.Tunes).Hidden),
+            Traitor = career.Hands.Turncoat(order),
             // B16: a pilot duel's opponent and a mutiny's deserters, each in the gang plane it takes, at its wear.
-            Rebels = career.EventRebels.Select(r => SeatOf(career.Planes[r.Plane], r.Plane, null) with { Pilot = SortieOrder.PilotOf(r.Member, career.Tunes) }).ToList(),
+            Rebels = career.Jobs.EventRebels.Select(r => SeatOf(career.Planes[r.Plane], r.Plane, null) with { Pilot = SortieOrder.PilotOf(r.Member, career.Tunes) }).ToList(),
         };
     }
 
@@ -231,10 +231,10 @@ public static class CareerSorties
         }
 
         var fit = gang.Planes.Select((plane, i) => (plane, i)).Where(p => SortieOrder.Offered(p.plane)).ToList();
-        var fliers = SortieOrder.DefaultPilots(gang, fit.Skip(1).Select(p => p.i).ToList()).Prepend(gang.Captain.Id).ToList();
+        var fliers = SortieOrder.DefaultPilots(gang, fit.Skip(1).Select(p => p.i).ToList()).Prepend(gang.Hands.Captain.Id).ToList();
         return fit.Select((p, seat) => SeatOf(p.plane, p.i, noRockets) with
         {
-            Pilot = gang.Crew.FirstOrDefault(c => c.Id == fliers[seat]) is { } flier ? SortieOrder.PilotOf(flier) : null,
+            Pilot = gang.Hands.Crew.FirstOrDefault(c => c.Id == fliers[seat]) is { } flier ? SortieOrder.PilotOf(flier) : null,
         }).ToList();
     }
 

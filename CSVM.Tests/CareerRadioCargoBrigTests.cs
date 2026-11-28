@@ -81,23 +81,23 @@ public class CareerRadioCargoBrigTests
         // Two hidden items, the most a contract carries in the design's bonus count.
         var state = Gang();
         state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, level);
-        Assert.False(state.RadioOperatorAboard);
-        Assert.Equal((0, noOperator), (state.RevealCap, state.Reveals(2)));
+        Assert.False(state.Hands.RadioOperatorAboard);
+        Assert.Equal((0, noOperator), (state.Jobs.RevealCap, state.Jobs.Reveals(2)));
 
-        var weak = state.Enlist(new CrewMember("Sam Quill", CrewRole.RadioOperator) { Skill = 3 });
-        Assert.Equal(skill3, state.Reveals(2));
-        Assert.Equal(level == 3 ? CareerTunes.RevealAll - 1 : 0, state.RevealCap);
+        var weak = state.Hands.Enlist(new CrewMember("Sam Quill", CrewRole.RadioOperator) { Skill = 3 });
+        Assert.Equal(skill3, state.Jobs.Reveals(2));
+        Assert.Equal(level == 3 ? CareerTunes.RevealAll - 1 : 0, state.Jobs.RevealCap);
 
-        var strong = state.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
-        Assert.Equal(7, state.RadioOperatorSkill);
-        Assert.Equal(skill7, state.Reveals(2));
-        Assert.Equal(new[] { 0, 1, CareerTunes.RevealAll }[level - 1], state.RevealCap);
+        var strong = state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
+        Assert.Equal(7, state.Hands.RadioOperatorSkill);
+        Assert.Equal(skill7, state.Jobs.Reveals(2));
+        Assert.Equal(new[] { 0, 1, CareerTunes.RevealAll }[level - 1], state.Jobs.RevealCap);
 
         // A hurt operator does not count; the weaker one is the best fit again.
         strong.Injury = InjuryState.Wounded;
-        Assert.Equal(skill3, state.Reveals(2));
+        Assert.Equal(skill3, state.Jobs.Reveals(2));
         weak.Injury = InjuryState.Wounded;
-        Assert.Equal(0, state.Reveals(2));
+        Assert.Equal(0, state.Jobs.Reveals(2));
     }
 
     [Fact]
@@ -121,16 +121,16 @@ public class CareerRadioCargoBrigTests
             Assert.Equal(tunes.WageFor(c.Role, c.Skill), c.Wage);
         });
 
-        state.Enlist(new CrewMember("Ruby Carver", CrewRole.RadioOperator) { Skill = 6, Wage = 300 });
+        state.Hands.Enlist(new CrewMember("Ruby Carver", CrewRole.RadioOperator) { Skill = 6, Wage = 300 });
         string text = CareerStore.Serialize(state);
         Assert.Contains("\"role\": \"RadioOperator\"", text, StringComparison.Ordinal);
-        Assert.Equal(6, CareerStore.Deserialize(text)!.RadioOperatorSkill);
-        while (!state.QuartersFull)
+        Assert.Equal(6, CareerStore.Deserialize(text)!.Hands.RadioOperatorSkill);
+        while (!state.Hands.QuartersFull)
         {
-            state.Enlist(new CrewMember("Hand " + state.Crew.Count, CrewRole.RadioOperator));
+            state.Hands.Enlist(new CrewMember("Hand " + state.Hands.Crew.Count, CrewRole.RadioOperator));
         }
 
-        Assert.Null(state.Hire(state.Voyage.Recruits.Candidates[0]));
+        Assert.Null(state.Hands.Hire(state.Voyage.Recruits.Candidates[0]));
     }
 
     private static CareerState Gang(int cash = 6000)

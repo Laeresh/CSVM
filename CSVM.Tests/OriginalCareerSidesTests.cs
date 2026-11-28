@@ -87,7 +87,7 @@ public class OriginalCareerSidesTests
         var state = career.Current!;
         var contract = state.Voyage.Board.Offers[0];
         Assert.True(career.Accept(contract.Id));
-        var result = new SortieResult { PrimaryMet = true, Planes = { new PlaneReport { Plane = 0, Pilot = state.Captain.Id } } };
+        var result = new SortieResult { PrimaryMet = true, Planes = { new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id } } };
 
         var outcome = career.CompleteSortie(contract, result)!;
 
@@ -124,9 +124,9 @@ public class OriginalCareerSidesTests
         state.Zeppelin.SetLevel(ZeppelinModule.Brig, CSVM.Session.Career.Zeppelin.MaxLevel);
         var contract = state.Voyage.Board.Offers.First(o => ContractModifiers.AmbushSuits(o.Job));
         Assert.True(career.Accept(contract.Id));
-        var fliers = state.Crew.Where(c => c.IsPilot).Select(c => c.Id).Prepend(state.Captain.Id).ToList();
+        var fliers = state.Hands.Crew.Where(c => c.IsPilot).Select(c => c.Id).Prepend(state.Hands.Captain.Id).ToList();
         var names = state.Planes.Select(p => p.Build.Name).ToList();
-        var traitor = state.Crew.Single(c => c.Id == fliers[1]);
+        var traitor = state.Hands.Crew.Single(c => c.Id == fliers[1]);
         var aces = state.Rivals.Aces.Where(a => a.Available(state.Week)).Take(3).ToList();
         var guns = new GunChoice[4];
         var result = new SortieResult
@@ -171,13 +171,13 @@ public class OriginalCareerSidesTests
     {
         var shell = Bridge(out var career);
         var state = career.Current!;
-        var traitor = state.Crew.Single(c => c.IsPilot);
+        var traitor = state.Hands.Crew.Single(c => c.IsPilot);
         var contract = state.Voyage.Board.Offers[0];
         Assert.True(career.Accept(contract.Id));
         var result = new SortieResult
         {
             PrimaryMet = false,
-            Planes = { new PlaneReport { Plane = 0, Pilot = state.Captain.Id }, new PlaneReport { Plane = 1, Pilot = traitor.Id, Crashed = true } },
+            Planes = { new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id }, new PlaneReport { Plane = 1, Pilot = traitor.Id, Crashed = true } },
             Turned = traitor.Id,
         };
 
@@ -195,10 +195,10 @@ public class OriginalCareerSidesTests
     {
         var shell = Bridge(out var career);
         var state = career.Current!;
-        (state.PendingDefence, state.PendingDefenceKind) = (state.Voyage.Moored, DefenceKind.Collectors);
+        (state.Jobs.PendingDefence, state.Jobs.PendingDefenceKind) = (state.Voyage.Moored, DefenceKind.Collectors);
         Assert.True(career.TakeDefence());
-        var contract = state.ActiveContract!;
-        var result = new SortieResult { PrimaryMet = false, HullLost = true, Planes = { new PlaneReport { Plane = 0, Pilot = state.Captain.Id, ZoneDamage = new[] { 3, 0, 0, 0 } } } };
+        var contract = state.Jobs.ActiveContract!;
+        var result = new SortieResult { PrimaryMet = false, HullLost = true, Planes = { new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id, ZoneDamage = new[] { 3, 0, 0, 0 } } } };
 
         var outcome = career.CompleteSortie(contract, result)!;
 
