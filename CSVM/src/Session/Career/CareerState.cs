@@ -267,8 +267,12 @@ public sealed class CareerState
     /// A full brig blocks nothing: the next capture's extra captives are released.</summary>
     public IReadOnlyList<Captive> Captives => _captives;
 
-    /// <summary>The negotiation points every contract offers, from the radio room alone (decisions 2, 7).</summary>
+    /// <summary>The negotiation points the radio room gives every contract (decisions 2, 7); a contract's
+    /// own are <see cref="NegotiationPointsFor"/>.</summary>
     public int NegotiationPoints => ModuleValue(Tunes.RadioRoomNegotiationPoints, ZeppelinModule.RadioRoom);
+
+    /// <summary>The gang's standing with every faction, which the store saves.</summary>
+    public Standing Standing { get; } = new();
 
     /// <summary>Whether a fit radio operator is aboard; without one the board reveals nothing.</summary>
     public bool RadioOperatorAboard => _crew.Any(c => c.Role == CrewRole.RadioOperator && c.IsFit);
@@ -345,6 +349,11 @@ public sealed class CareerState
         return def;
     }
 
+    /// <summary>The points <paramref name="contract"/> offers: the radio room's plus its employer's tier's
+    /// <see cref="CareerTunes.StandingNegotiationPoints"/>, never below none.</summary>
+    public int NegotiationPointsFor(Contract contract) =>
+        Math.Max(0, NegotiationPoints + Tunes.StandingNegotiationPoints[Standing.TierOf((contract ?? throw new ArgumentNullException(nameof(contract))).EmployerFaction, Tunes)]);
+
     /// <summary>How many of a contract's <paramref name="hidden"/> items the board reveals. A fit
     /// operator of full skill reaches the room's reveal, a weaker one the tunes' cut less.</summary>
     public int Reveals(int hidden)
@@ -380,7 +389,7 @@ public sealed class CareerState
     }
 
     /// <summary>The trip's days and fuel to <paramref name="portId"/>, and why <see cref="Travel"/> refuses
-    /// it, or null. Days are <see cref="CareerTravel.BaseDays"/> times the zeppelin's and navigator's
+    /// it, or null; a port whose owner's standing is below <see cref="CareerTunes.MooringRefusedBelow"/> refuses. Days are <see cref="CareerTravel.BaseDays"/> times the zeppelin's and navigator's
     /// factors, rounded, at least one. Fuel is the tunes' per day times the engines' factor.</summary>
     public Trip TripQuote(string portId)
     {
@@ -398,6 +407,7 @@ public sealed class CareerState
             Refusal = PendingDefence != null ? "Raiders are closing in"
                 : ActiveContract != null ? "Fly the contract or abandon it first"
                 : Zeppelin.InYard ? "The shipyard is at work"
+                : Standing.Of(to.Nation) < Tunes.MooringRefusedBelow ? (Factions.Shipped.Of(to.Nation)?.Name ?? to.Nation) + " refuses the zeppelin a mooring"
                 : !Ledger.CanAfford(trip.Fuel) ? "Not enough cash for fuel"
                 : null,
         };
@@ -708,11 +718,11 @@ public sealed class CareerState
 
     /// <summary>Takes offer <paramref name="id"/> as <see cref="Accept(int)"/> does, on <paramref name="terms"/>,
     /// which the debrief applies. Refused, the board unchanged, for a negative term or terms spending
-    /// more than <see cref="NegotiationPoints"/>.</summary>
+    /// more than the offer's <see cref="NegotiationPointsFor"/>.</summary>
     public Contract? Accept(int id, Negotiation terms)
     {
         // Each term bounded first, so the sum cannot overflow past the check.
-        int points = NegotiationPoints;
+        int points = Board.Offers.FirstOrDefault(c => c.Id == id) is { } offer ? NegotiationPointsFor(offer) : 0;
         bool inRange = new[] { terms.Fee, terms.Salvage, terms.Expenses }.All(t => t >= 0 && t <= points);
         if (!inRange || terms.Points > points || Accept(id) is not { } contract)
         {
@@ -802,10 +812,11 @@ public sealed class CareerState
     public bool BrokerAt(Port port) => _brokers.Contains((port ?? throw new ArgumentNullException(nameof(port))).Id);
 
     /// <summary>What the gang pays for something the catalogue prices at <paramref name="catalogue"/>,
-    /// less the best fit quartermaster's cut by skill. Every price at the port's shelf and market goes
-    /// through here.</summary>
-    public int BuyPrice(int catalogue) =>
-        (int)Math.Round(catalogue * (1 - (Tunes.QuartermasterBuyCutPerSkill * QuartermasterSkill())), MidpointRounding.AwayFromZero);
+    /// less the best fit quartermaster's cut by skill, times the moored port owner's <see cref="CareerTunes.StandingPriceFactors"/>.
+    /// Every price at the port's shelf and market goes through here.</summary>
+    public int BuyPrice(int catalogue) => (int)Math.Round(
+        catalogue * (1 - (Tunes.QuartermasterBuyCutPerSkill * QuartermasterSkill())) * Tunes.StandingPriceFactors[Standing.TierOf(Moored.Nation, Tunes)],
+        MidpointRounding.AwayFromZero);
 
     /// <summary>What the port pays for something the catalogue prices at <paramref name="catalogue"/>:
     /// the tunes' sell rate, times their damaged share for a damaged part. The best fit quartermaster
@@ -1460,6 +1471,7 @@ public sealed class CareerState
         ActiveContract = null;
         var (plunder, cells) = defence ? EndDefence(lost: !result.PrimaryMet, result.GasbagsLost) : (0, false);
         WeighSortie(contract, result.PrimaryMet, fee + bonus + bonusPay);
+        Standing.Weigh(contract, result.PrimaryMet, Factions.Shipped, Tunes);
 
         // After the damage: the days work only planes left in the queue, never this sortie's fliers.
         AdvanceDays(Tunes.SortieDays);
@@ -1915,7 +1927,7 @@ public sealed class CareerState
             Day++;
             foreach (var port in _ports)
             {
-                port.Board.Refresh(port.Seed, Day, Tunes);
+                port.Board.Refresh(port.Seed, Day, Tunes, Standing);
             }
 
             foreach (var member in _crew.Where(c => c.InjuryDaysLeft > 0))
@@ -1973,7 +1985,7 @@ public sealed class CareerState
         WeighWeek(wagesMet);
         foreach (var port in _ports)
         {
-            port.Shelf.Restock(port.Seed, Week, Tunes);
+            port.Shelf.Restock(port.Seed, Week, Tunes, Tunes.StandingStockFactors[Standing.TierOf(port.Port.Nation, Tunes)]);
             port.Recruits.Restock(port.Seed, Week, Tunes);
         }
 

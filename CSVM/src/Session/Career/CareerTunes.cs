@@ -498,6 +498,42 @@ public sealed class CareerTunes
     /// other faction it could be (<see cref="Factions.Assign"/>). Provisional, the user to confirm.</summary>
     public int HomeNationWeight { get; init; } = 4;
 
+    /// <summary>What a met contract adds to its employer's standing (<see cref="Standing.Weigh"/>). Provisional, the user to confirm.</summary>
+    public int StandingGain { get; init; } = 10;
+
+    /// <summary>What a met contract takes off its target's standing, less than the gain so a balance can be kept.
+    /// Provisional, the user to confirm.</summary>
+    public int StandingTargetLoss { get; init; } = 6;
+
+    /// <summary>What a met contract takes off each other enemy of its employer. Provisional, the user to confirm.</summary>
+    public int StandingOtherEnemyLoss { get; init; } = 2;
+
+    /// <summary>What a failed contract takes off its employer's standing. Provisional, the user to confirm.</summary>
+    public int StandingFailedLoss { get; init; } = 4;
+
+    /// <summary>The lowest standing of tiers 1 to 4 (<see cref="Standing.Tier"/>): below -60 hated, below -25
+    /// disliked, from 25 liked, from 60 trusted. Each per-tier row below has five values, hated first. Provisional, the user to confirm.</summary>
+    public IReadOnlyList<int> StandingTierFloors { get; init; } = new[] { -60, -25, 25, 60 };
+
+    /// <summary>Negotiation points the employer's tier adds to the radio room's, never below none. Provisional, the user to confirm.</summary>
+    public IReadOnlyList<int> StandingNegotiationPoints { get; init; } = new[] { -2, -1, 0, 1, 2 };
+
+    /// <summary>The factor on an offer's fee by its employer's tier: a disliked faction still offers work, for less.
+    /// Provisional, the user to confirm.</summary>
+    public IReadOnlyList<double> StandingFeeFactors { get; init; } = new[] { 0.7, 0.85, 1.0, 1.0, 1.0 };
+
+    /// <summary>The factor on every buy price by the moored port owner's tier. Provisional, the user to confirm.</summary>
+    public IReadOnlyList<double> StandingPriceFactors { get; init; } = new[] { 1.2, 1.2, 1.0, 0.9, 0.9 };
+
+    /// <summary>The factor on a port shelf's and market's weekly stock by its owner's tier. Provisional, the user to confirm.</summary>
+    public IReadOnlyList<double> StandingStockFactors { get; init; } = new[] { 1.0, 1.0, 1.0, 1.5, 1.5 };
+
+    /// <summary>A port whose owner's standing is below this refuses the zeppelin a mooring. Provisional, the user to confirm.</summary>
+    public int MooringRefusedBelow { get; init; } = -50;
+
+    /// <summary>The chance a trusted employer's offer brings a support flight (<see cref="Contract.Support"/>). Provisional, the user to confirm.</summary>
+    public double SupportFlightChance { get; init; } = 0.25;
+
     /// <summary>Fee band per threat rating, index 0 for one skull: the lowest and highest fee. Set
     /// against the simulated economy's curve (<c>CareerSimulationTests</c>).</summary>
     public IReadOnlyList<(int Min, int Max)> FeeBands { get; init; } = new[]

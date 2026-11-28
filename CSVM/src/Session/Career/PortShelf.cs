@@ -54,8 +54,9 @@ public sealed class PortShelf
 
     public int EnginesOf(EngineStock engine) => Hold.CountOf(_engines, engine.As(false));
 
-    /// <summary>Rolls the week's stock, replacing what was left. Pure in the seed and the week.</summary>
-    public void Restock(ulong careerSeed, int week, CareerTunes tunes)
+    /// <summary>Rolls the week's stock, replacing what was left. Pure in the seed and the week. Every count
+    /// rolled is then times <paramref name="stock"/>, the owner's standing factor, so the draws never move.</summary>
+    public void Restock(ulong careerSeed, int week, CareerTunes tunes, double stock = 1.0)
     {
         _rounds.Clear();
         _rockets.Clear();
@@ -83,12 +84,14 @@ public sealed class PortShelf
             }
         }
 
-        RestockMarket(careerSeed, week, tunes);
+        Scale(_rounds, stock, RoundsPerLot);
+        Scale(_rockets, stock, 1);
+        RestockMarket(careerSeed, week, tunes, stock);
     }
 
     /// <summary>Rolls the week's airframes, guns and engines on a stream of their own, so the
-    /// ammunition stock rolls as it did before the market. Pure in the seed and the week.</summary>
-    public void RestockMarket(ulong careerSeed, int week, CareerTunes tunes)
+    /// ammunition stock rolls as it did before the market. Pure in the seed and the week; scaled as <see cref="Restock"/> is.</summary>
+    public void RestockMarket(ulong careerSeed, int week, CareerTunes tunes, double stock = 1.0)
     {
         ArgumentNullException.ThrowIfNull(tunes);
         _airframes.Clear();
@@ -122,6 +125,10 @@ public sealed class PortShelf
             int size = dice.Range(draw++, 0, EngineStock.Sizes - 1);
             Hold.Add(_engines, new EngineStock(size, dice.Range(draw++, 0, HangarEconomy.EngineCostOffsets.Length - 1)), 1);
         }
+
+        Scale(_airframes, stock, 1);
+        Scale(_guns, stock, 1);
+        Scale(_engines, stock, 1);
     }
 
     /// <summary>Takes <paramref name="lots"/> lots off the shelf; false, changing nothing, when it lacks them.</summary>
@@ -170,6 +177,16 @@ public sealed class PortShelf
         foreach (var (engine, n) in engines)
         {
             _engines[engine.As(false)] = n;
+        }
+    }
+
+    // Every count times factor in whole units of `unit`, rounded half up; a factor of 1 leaves the roll exact.
+    private static void Scale<T>(Dictionary<T, int> stock, double factor, int unit)
+        where T : notnull
+    {
+        foreach (var key in stock.Keys.ToList())
+        {
+            stock[key] = (int)Math.Round(stock[key] / unit * factor, MidpointRounding.AwayFromZero) * unit;
         }
     }
 

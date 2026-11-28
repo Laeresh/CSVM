@@ -76,9 +76,10 @@ public readonly record struct Negotiation(int Fee, int Salvage, int Expenses)
 
 /// <summary>One offer on the board. The mission generator builds the sortie from
 /// <see cref="Seed"/>, so a contract always flies the same mission. The last day it can still be
-/// accepted is <see cref="ExpiresOn"/>. It flies its port's world, <see cref="Chapter"/>. An accepted
+/// accepted is <see cref="ExpiresOn"/>, and it flies its port's world, <see cref="Chapter"/>. An accepted
 /// one carries the <see cref="Terms"/> it was accepted on; an offer carries none. The faction that
-/// hires the gang and the one it works against are <see cref="Factions"/> ids, null on a base defence.</summary>
+/// hires the gang and the one it works against are <see cref="Factions"/> ids, null on a base defence.
+/// A trusted employer's offer may carry a friendly flight, <see cref="Support"/>, for the sortie to fly.</summary>
 public sealed record Contract(
     int Id,
     JobType Job,
@@ -91,7 +92,8 @@ public sealed record Contract(
     string Chapter = CareerPorts.StartWorld,
     Negotiation Terms = default,
     string? EmployerFaction = null,
-    string? TargetFaction = null);
+    string? TargetFaction = null,
+    bool Support = false);
 
 /// <summary>
 /// One port's contract board. Each day expired offers drop and empty slots refill to the board
@@ -124,13 +126,14 @@ public sealed class ContractBoard
         return board.Offers[0];
     }
 
-    /// <summary>Drops offers expired before <paramref name="day"/> and refills empty slots.</summary>
-    public void Refresh(ulong careerSeed, int day, CareerTunes tunes)
+    /// <summary>Drops offers expired before <paramref name="day"/> and refills empty slots, each on its
+    /// employer's terms by <paramref name="standing"/>; none is neutral.</summary>
+    public void Refresh(ulong careerSeed, int day, CareerTunes tunes, Standing? standing = null)
     {
         _offers.RemoveAll(c => c.ExpiresOn < day);
         while (_offers.Count < tunes.BoardSize)
         {
-            _offers.Add(Roll(careerSeed, day, tunes));
+            _offers.Add(Roll(careerSeed, day, tunes, standing));
         }
     }
 
@@ -175,18 +178,40 @@ public sealed class ContractBoard
     }
 
     // Keyed by the offer's id, so a second refill on one day never rolls a duplicate. Threat is
-    // weighted toward the floor: the lower of two draws over [floor, 5].
-    private Contract Roll(ulong careerSeed, int day, CareerTunes tunes)
+    // weighted toward the floor: the lower of two draws over [floor, 5]. The employer's standing
+    // then sets the terms from the same draws. A trusted one offers the higher threat draw, and
+    // its support rolls on a stream of its own. A neutral one keeps the roll as it fell.
+    private Contract Roll(ulong careerSeed, int day, CareerTunes tunes, Standing? standing)
     {
         var dice = CareerDice.For(careerSeed, "board", NextId);
         int floor = tunes.ThreatFloorOf(_port.Region);
-        int threat = Math.Min(dice.Range(0, floor, 5), dice.Range(1, floor, 5));
-        var (min, max) = tunes.FeeBand(threat);
+        int low = dice.Range(0, floor, 5);
+        int high = dice.Range(1, floor, 5);
         var jobs = Enum.GetValues<JobType>().Where(j => CareerDirector.CanFly(_port.World, j)).ToArray();
         var job = JobOf(jobs, dice);
-        int fee = (int)Math.Round(dice.Range(2, min / 100, max / 100) * tunes.FeeFactor(job), MidpointRounding.AwayFromZero) * 100;
+        int FeeAt(int threat, double factor)
+        {
+            var (min, max) = tunes.FeeBand(threat);
+            return (int)Math.Round(dice.Range(2, min / 100, max / 100) * tunes.FeeFactor(job) * factor, MidpointRounding.AwayFromZero) * 100;
+        }
+
+        int threat = Math.Min(low, high);
         var employer = (EmployerKind)dice.Range(4, 0, Enum.GetValues<EmployerKind>().Length - 1);
         int expires = day + dice.Range(5, tunes.MinExpiryDays, tunes.MaxExpiryDays);
-        return Factions.Shipped.Assign(new Contract(NextId++, job, employer, threat, fee, day, expires, dice.Next(6), _port.World), tunes);
+        var offer = Factions.Shipped.Assign(new Contract(NextId++, job, employer, threat, FeeAt(threat, 1.0), day, expires, dice.Next(6), _port.World), tunes);
+        int tier = standing?.TierOf(offer.EmployerFaction, tunes) ?? Standing.Neutral;
+        if (tier == Standing.Neutral)
+        {
+            return offer;
+        }
+
+        bool trusted = tier == Standing.Trusted;
+        int offered = trusted ? Math.Max(low, high) : threat;
+        return offer with
+        {
+            Threat = offered,
+            Fee = FeeAt(offered, tunes.StandingFeeFactors[tier]),
+            Support = trusted && CareerDice.For(offer.Seed, Standing.SupportStream).Unit(0) < tunes.SupportFlightChance,
+        };
     }
 }

@@ -1,0 +1,234 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Nodes;
+using CSVM.Flight.Hangar;
+using CSVM.Session.Career;
+using Xunit;
+
+namespace CSVM.Tests;
+
+/// <summary>The gang's standing with each faction, which a contract moves. It changes the board, the
+/// negotiation, a port's shelf and its mooring. A career at 0 rolls as before.</summary>
+public class CareerStandingTests
+{
+    private const ulong Seed = 0x57A;
+
+    private static readonly CareerTunes Tunes = CareerTunes.Default;
+
+    [Fact]
+    public void AMetContract_RaisesTheEmployerMoreThanItLowersTheTarget_AndTheOtherEnemiesLessAgain()
+    {
+        var contract = new Contract(1, JobType.Patrol, EmployerKind.Nation, 1, 0, 0, 0, 1, "C3", EmployerFaction: "Kingdom of Hawaii", TargetFaction: "black-hat");
+        var standing = new Standing();
+
+        standing.Weigh(contract, met: true, Factions.Shipped, Tunes);
+
+        Assert.Equal(Tunes.StandingGain, standing.Of("Kingdom of Hawaii"));
+        Assert.Equal(-Tunes.StandingTargetLoss, standing.Of("black-hat"));
+        Assert.All(new[] { "black-swan", "medusa", "broadway-bomber" }, id => Assert.Equal(-Tunes.StandingOtherEnemyLoss, standing.Of(id)));
+        Assert.True(Tunes.StandingGain > Tunes.StandingTargetLoss && Tunes.StandingTargetLoss > Tunes.StandingOtherEnemyLoss);
+        Assert.Equal(0, standing.Of("Pacifica"));
+
+        // A failure costs only the employer.
+        standing.Weigh(contract, met: false, Factions.Shipped, Tunes);
+        Assert.Equal(Tunes.StandingGain - Tunes.StandingFailedLoss, standing.Of("Kingdom of Hawaii"));
+        Assert.Equal(-Tunes.StandingTargetLoss, standing.Of("black-hat"));
+
+        standing.Change("black-hat", -1000);
+        Assert.Equal(Standing.Min, standing.Of("black-hat"));
+        standing.Change("black-hat", 100);
+        Assert.False(standing.All.ContainsKey("black-hat"));
+    }
+
+    [Fact]
+    public void CompleteSortie_WeighsTheStanding_AndABaseDefenceMovesNone()
+    {
+        var state = Gang();
+        var offer = state.Accept(state.Board.Offers[0].Id)!;
+        state.CompleteSortie(new SortieResult { PrimaryMet = true });
+
+        Assert.Equal(Tunes.StandingGain, state.Standing.Of(offer.EmployerFaction));
+        Assert.Equal(-Tunes.StandingTargetLoss, state.Standing.Of(offer.TargetFaction));
+
+        var before = state.Standing.All.ToList();
+        state.PendingDefence = state.Moored;
+        state.TakeDefence();
+        state.CompleteSortie(new SortieResult { PrimaryMet = false });
+        Assert.Equal(before, state.Standing.All.ToList());
+    }
+
+    [Fact]
+    public void AtNeutral_TheBoardRollsAsWithoutStanding()
+    {
+        Assert.Equal(Offers(null), Offers(new Standing()));
+        Assert.Equal(Offers(null), Offers(Everyone(24)));
+        Assert.Equal(Offers(null), Offers(Everyone(-25)));
+    }
+
+    [Fact]
+    public void AHatedFaction_StillOffersItsWork_AtAWorseFee()
+    {
+        var plain = Offers(null);
+        var hated = Offers(Everyone(Standing.Min));
+
+        Assert.Equal(plain.Count, hated.Count);
+        Assert.All(plain.Zip(hated), p =>
+        {
+            Assert.Equal(p.First with { Fee = 0 }, p.Second with { Fee = 0 });
+            Assert.True(p.Second.Fee < p.First.Fee, $"offer {p.First.Id}: {p.Second.Fee} against {p.First.Fee}");
+        });
+    }
+
+    [Fact]
+    public void ATrustedFaction_OffersTheRicherThreatDraw_AndSometimesASupportFlight()
+    {
+        var plain = Offers(null);
+        var trusted = Offers(Everyone(Standing.Max));
+
+        Assert.All(plain.Zip(trusted), p =>
+        {
+            Assert.Equal(p.First with { Threat = 0, Fee = 0 }, p.Second with { Threat = 0, Fee = 0, Support = false });
+            Assert.True(p.Second.Threat >= p.First.Threat);
+            if (p.Second.Threat == p.First.Threat)
+            {
+                Assert.Equal(p.First.Fee, p.Second.Fee);
+            }
+        });
+        Assert.Contains(plain.Zip(trusted), p => p.Second.Threat > p.First.Threat);
+        Assert.Contains(trusted, c => c.Support);
+        Assert.Contains(trusted, c => !c.Support);
+        Assert.DoesNotContain(plain, c => c.Support);
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(24, 0)]
+    [InlineData(25, 1)]
+    [InlineData(59, 1)]
+    [InlineData(60, 2)]
+    [InlineData(-25, 0)]
+    [InlineData(-26, -1)]
+    [InlineData(-61, -2)]
+    public void TheEmployersStanding_AddsNegotiationPoints_FromTwentyFiveAndSixty(int standing, int added)
+    {
+        var state = Gang();
+        var offer = state.Board.Offers[0];
+        state.Standing.Change(offer.EmployerFaction, standing);
+
+        Assert.Equal(Math.Max(0, state.NegotiationPoints + added), state.NegotiationPointsFor(offer));
+    }
+
+    [Fact]
+    public void Accept_SpendsTheOffersOwnPoints()
+    {
+        var state = Gang();
+        var offer = state.Board.Offers[0];
+        state.Standing.Change(offer.EmployerFaction, 60);
+        Assert.Null(state.Accept(offer.Id, new Negotiation(state.NegotiationPoints + 3, 0, 0)));
+        Assert.NotNull(state.Accept(offer.Id, new Negotiation(state.NegotiationPoints + 2, 0, 0)));
+
+        var hated = Gang();
+        var other = hated.Board.Offers[0];
+        hated.Standing.Change(other.EmployerFaction, Standing.Min);
+        Assert.Null(hated.Accept(other.Id, new Negotiation(1, 0, 0)));
+        Assert.NotNull(hated.Accept(other.Id, Negotiation.None));
+    }
+
+    [Fact]
+    public void APortWhoseOwnerIsBelowMinusFifty_RefusesTheMooring_WithItsOwnReason()
+    {
+        var state = Gang();
+        var to = CareerPorts.Of("hollywood")!;
+        state.Standing.Change(to.Nation, -50);
+        Assert.Null(state.TripQuote(to.Id).Refusal);
+
+        state.Standing.Change(to.Nation, -1);
+        Assert.Equal("Nation of Hollywood refuses the zeppelin a mooring", state.TripQuote(to.Id).Refusal);
+        Assert.NotNull(state.Travel(to.Id).Refusal);
+        Assert.Equal(CareerPorts.Start, state.Moored);
+    }
+
+    [Fact]
+    public void TheOwnersStanding_PricesThePort_AndStocksItsShelfAtPayday()
+    {
+        var state = Gang();
+        string owner = state.Moored.Nation;
+        Assert.Equal(1000, state.BuyPrice(1000));
+        state.Standing.Change(owner, 25);
+        Assert.Equal(900, state.BuyPrice(1000));
+        state.Standing.Change(owner, -51);
+        Assert.Equal(1200, state.BuyPrice(1000));
+
+        state.Standing.Change(owner, 51);
+        state.AdvanceDays(CareerTunes.DaysPerWeek);
+        var plain = new PortShelf();
+        plain.Restock(Seed, state.Week, Tunes);
+        Assert.NotEmpty(plain.SpecialistStock);
+        Assert.All(plain.SpecialistStock, p => Assert.Equal((int)Math.Round(p.Value / 100 * 1.5, MidpointRounding.AwayFromZero), state.Shelf.LotsOf(p.Key)));
+        Assert.All(plain.Airframes, p => Assert.Equal((int)Math.Round(p.Value * 1.5, MidpointRounding.AwayFromZero), state.Shelf.AirframesOf(p.Key)));
+    }
+
+    [Fact]
+    public void TheStore_RoundTripsTheStandingAndSupport_AndAnOlderSaveLoadsAtZero()
+    {
+        var state = Gang();
+        foreach (var f in Factions.Shipped.All)
+        {
+            state.Standing.Change(f.Id, Standing.Max);
+        }
+
+        state.Standing.Change("black-hat", -180);
+        state.AdvanceDays(20);
+        Assert.Contains(state.Ports.SelectMany(p => p.Board.Offers), c => c.Support);
+        string text = CareerStore.Serialize(state);
+
+        var loaded = CareerStore.Deserialize(text)!;
+        Assert.Equal(state.Standing.All.OrderBy(s => s.Key), loaded.Standing.All.OrderBy(s => s.Key));
+        Assert.All(state.Ports.Zip(loaded.Ports), p => Assert.Equal(p.First.Board.Offers, p.Second.Board.Offers));
+        Assert.Equal(text, CareerStore.Serialize(loaded));
+
+        // A version 3 save from before the standing.
+        var json = JsonNode.Parse(text)!.AsObject();
+        Assert.Equal(3, (int)json["version"]!);
+        json.Remove("standing");
+        var older = CareerStore.Deserialize(json.ToJsonString())!;
+        Assert.Empty(older.Standing.All);
+        Assert.Equal(0, older.Standing.Of("Pacifica"));
+    }
+
+    // Every offer the start port's board rolls over sixty days at a fixed standing, in id order.
+    private static List<Contract> Offers(Standing? standing)
+    {
+        var board = new ContractBoard();
+        var seen = new SortedDictionary<int, Contract>();
+        for (int day = 0; day < 60; day++)
+        {
+            board.Refresh(Seed, day, Tunes, standing);
+            foreach (var c in board.Offers)
+            {
+                seen[c.Id] = c;
+            }
+        }
+
+        return seen.Values.ToList();
+    }
+
+    private static Standing Everyone(int value)
+    {
+        var standing = new Standing();
+        foreach (var f in Factions.Shipped.All)
+        {
+            standing.Change(f.Id, value);
+        }
+
+        return standing;
+    }
+
+    private static CareerState Gang()
+    {
+        var warhawk = new CustomPlaneDef { Name = "Rusty", Airframe = 10, Engine = 1, ArmourNose = 4, ArmourTail = 3, ArmourLeftWing = 4, ArmourRightWing = 4 };
+        warhawk.Guns[0] = new GunChoice(2, false);
+        return CareerState.New("Standing Gang", Seed, new[] { warhawk }, new CareerTunes { StartingCash = 1_000_000 });
+    }
+}

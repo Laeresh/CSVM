@@ -84,6 +84,18 @@ public sealed class CareerStore
                 w.WriteNumber("daysAway", state.DaysAway);
             }
 
+            // Optional, written only while a faction's standing is off 0: the standing by faction id.
+            if (state.Standing.All.Count > 0)
+            {
+                w.WriteStartObject("standing");
+                foreach (var (faction, value) in state.Standing.All.OrderBy(s => s.Key, StringComparer.Ordinal))
+                {
+                    w.WriteNumber(faction, value);
+                }
+
+                w.WriteEndObject();
+            }
+
             w.WriteStartArray("shop");
             foreach (var job in state.Shop)
             {
@@ -264,6 +276,15 @@ public sealed class CareerStore
             state.ArticlesSigned = root.TryGetProperty("articlesSigned", out var signed) ? Enum.Parse<ArticlesMode>(signed.GetString() ?? string.Empty) : null;
             state.DaysAway = root.TryGetProperty("daysAway", out var away) ? Math.Max(0, away.GetInt32()) : 0;
 
+            // The standing is optional, read before any board a missing port refills: a file without it is at 0 with everyone.
+            if (root.TryGetProperty("standing", out var standing))
+            {
+                foreach (var faction in standing.EnumerateObject())
+                {
+                    state.Standing.Change(faction.Name, faction.Value.GetInt32());
+                }
+            }
+
             // The zeppelin is optional, read before the queue its gas cells' job joins: a file without it is all level 1.
             if (root.TryGetProperty("zeppelin", out var zeppelin))
             {
@@ -336,7 +357,7 @@ public sealed class CareerStore
                 else
                 {
                     port.Shelf.Restock(port.Seed, state.Week, state.Tunes);
-                    port.Board.Refresh(port.Seed, state.Day, state.Tunes);
+                    port.Board.Refresh(port.Seed, state.Day, state.Tunes, state.Standing);
                 }
             }
 
@@ -938,13 +959,19 @@ public sealed class CareerStore
             w.WriteString("targetFaction", c.TargetFaction);
         }
 
+        if (c.Support)
+        {
+            w.WriteBoolean("support", true);
+        }
+
         w.WriteEndObject();
     }
 
-    // A contract saved without factions rolls them from its seed, as its board would have.
+    // A contract saved without factions rolls them from its seed, as its board would have. One
+    // without support has none, as every offer of an older save's neutral standing.
     private static Contract ReadContract(JsonElement c)
     {
-        var contract = ReadContractTerms(c);
+        var contract = ReadContractTerms(c) with { Support = c.TryGetProperty("support", out var s) && s.GetBoolean() };
         return c.TryGetProperty("employerFaction", out var employer)
             ? contract with { EmployerFaction = employer.GetString(), TargetFaction = c.TryGetProperty("targetFaction", out var target) ? target.GetString() : null }
             : Factions.Shipped.Assign(contract, CareerTunes.Default);
