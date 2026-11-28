@@ -52,15 +52,17 @@ public static class MissionGenerator
         Mathf.RadToDeg(MathF.Atan2(from.X - to.X, from.Z - to.Z));
 
     /// <summary>The spec for <paramref name="contract"/>, or null when the catalogue cannot host it. A bounty's or a
-    /// duel's ace is <paramref name="ace"/>, a rival's roster ace (B12), else rolled and named from <paramref name="aces"/>.</summary>
-    public static MissionSpec? Generate(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes? tunes = null, AceNames? aces = null, RolledAce? ace = null)
+    /// duel's ace is <paramref name="ace"/>, a rival's roster ace (B12), else rolled and named from <paramref name="aces"/>.
+    /// A base defence's attackers are <paramref name="defence"/>'s; a hunt's law ace is <paramref name="ace"/> (B15).</summary>
+    public static MissionSpec? Generate(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes? tunes = null, AceNames? aces = null, RolledAce? ace = null,
+        DefenceKind defence = DefenceKind.Ambush)
     {
         tunes ??= CareerTunes.Default;
         var draw = new Draws(CareerDice.For(contract.Seed, "mission"));
         return contract.Job switch
         {
             JobType.Patrol => Patrol(contract, catalogue, wingmen, tunes, draw),
-            JobType.Defence => Defence(contract, catalogue, wingmen, tunes, draw),
+            JobType.Defence => Defence(contract, catalogue, wingmen, tunes, draw, defence, ace),
             JobType.Bounty => Bounty(contract, catalogue, wingmen, tunes, draw, ace ?? RolledAce.Roll(contract, aces ?? AceNames.None, tunes)),
             JobType.Duel => Duel(contract, catalogue, tunes, draw, ace ?? RolledAce.Roll(contract, aces ?? AceNames.None, tunes)),
             JobType.ClientDefence => ClientDefence(contract, catalogue, wingmen, tunes, draw),
@@ -304,11 +306,42 @@ public static class MissionGenerator
         { Ace = ace };
     }
 
-    // Decision 22: two raider waves on the mooring.
-    private static MissionSpec? Defence(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw) =>
-        catalogue.Mooring is { } mooring
-            ? Raid(contract, mooring.Position with { Y = Math.Max(mooring.Position.Y, tunes.MooringMinAltitude) }, wingmen, tunes, draw)
-            : null;
+    // Decision 22: two raider waves on the mooring, the collectors' in their firm's planes (the contract's target).
+    // B15: a hunt adds the navy's hull, held HuntStandoff out toward the first wave, and the law's ace 200 m ahead of
+    // that wave. Both come on top of the budget. No navy hull where the mooring is that record's own.
+    private static MissionSpec? Defence(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw, DefenceKind kind, RolledAce? ace)
+    {
+        if (catalogue.Mooring is not { } mooring)
+        {
+            return null;
+        }
+
+        var spec = Raid(contract, mooring.Position with { Y = Math.Max(mooring.Position.Y, tunes.MooringMinAltitude) }, wingmen, tunes, draw);
+        if (kind != DefenceKind.Hunt)
+        {
+            return spec;
+        }
+
+        var toward = new Vector3(spec.PlayerStart.X - spec.Centre.X, 0f, spec.PlayerStart.Z - spec.Centre.Z).Normalized();
+        var navy = catalogue.Assault is { } hull && !hull.Node.Equals(mooring.Node, StringComparison.OrdinalIgnoreCase)
+            ? hull with { Position = spec.Centre + (toward * tunes.HuntStandoff) }
+            : (ZeppelinSite?)null;
+        var enemies = spec.Enemies;
+        if (ace != null)
+        {
+            var first = enemies.First(e => e.Wave == EnemyWave.Initial);
+            var at = first.Position + (new Vector3(spec.Centre.X - first.Position.X, 0f, spec.Centre.Z - first.Position.Z).Normalized() * 200f);
+            enemies = enemies.Prepend(new EnemyFlight(ace.Airframe, SkillTier.Ace, at, HeadingTo(at, spec.Centre), null, EnemyWave.Initial, ace.Value, Ace: true)).ToList();
+        }
+
+        return spec with
+        {
+            Enemies = enemies,
+            Ace = ace,
+            EnemyZeppelin = navy,
+            Spent = spec.Spent + (ace?.Value ?? 0) + (navy != null ? tunes.ZeppelinHullValue : 0),
+        };
+    }
 
     // B16: the base defence's raid on the client's hull, which holds at its record's position.
     private static MissionSpec? ClientDefence(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw) =>

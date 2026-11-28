@@ -56,6 +56,9 @@ public sealed class CareerDirector
     /// <summary>The wingmen a <c>--career-seed=</c> flight takes: a new gang's one pilot.</summary>
     public const int SeedWingmen = 1;
 
+    /// <summary>The dice stream the collectors' security company is drawn on (B15), keyed by the contract's seed.</summary>
+    public const string CollectorsStream = "collectors-firm";
+
     /// <summary>Metres past a target's footprint cleared of plants, so none grows through it.</summary>
     public const float VegetationClearance = 5f;
 
@@ -288,7 +291,8 @@ public sealed class CareerDirector
 
             if (EnemyHull != null)
             {
-                hulls.Add(new CareerHull(EnemyHull, InstantActionRuntime.EnemyTeam, null));
+                // B15: a hunt's navy hull holds where the generator put it, off the mooring.
+                hulls.Add(new CareerHull(EnemyHull, InstantActionRuntime.EnemyTeam, Defence ? Mission.EnemyZeppelin?.Position : null));
             }
 
             return hulls;
@@ -463,12 +467,13 @@ public sealed class CareerDirector
     };
 
     /// <summary>The sortie <paramref name="contract"/> makes over <paramref name="chapter"/>'s
-    /// catalogue, or null where that world cannot place it. A world with no strike target model
-    /// offers no ground site, so it refuses a strike. One with no flak gun buys no flak. A sortie
-    /// <see cref="NearMooring"/> the world's mooring has the gang's zeppelin there, bought from no budget.
-    /// A duel never has it: the captain starts at the spec's start facing the ace. A bounty's or a
-    /// duel's ace is roster ace <paramref name="ace"/> (B12), else rolled and named from <paramref name="aces"/>.</summary>
-    public static MissionSpec? Generate(string chapter, Contract contract, SiteCatalogue catalogue, int wingmen, AceNames? aces = null, CareerAceSpec? ace = null)
+    /// catalogue, or null where that world cannot place it. A world with no strike target model offers no ground
+    /// site, and one with no flak gun buys no flak. A sortie <see cref="NearMooring"/> the world's mooring, never a
+    /// duel, has the gang's zeppelin there, bought from no budget. A bounty's or a duel's ace is roster ace
+    /// <paramref name="ace"/> (B12), else rolled and named from <paramref name="aces"/>. A base defence's attackers are
+    /// <paramref name="defence"/>'s, a hunt's ace <paramref name="ace"/> (B15).</summary>
+    public static MissionSpec? Generate(string chapter, Contract contract, SiteCatalogue catalogue, int wingmen, AceNames? aces = null, CareerAceSpec? ace = null,
+        DefenceKind defence = DefenceKind.Ambush)
     {
         if (!CanFly(chapter, JobType.Strike))
         {
@@ -476,7 +481,7 @@ public sealed class CareerDirector
         }
 
         var tunes = ModelFor(chapter, MissionGenerator.FlakPrefab) == null ? new CareerTunes { MaxFlakBatteries = 0 } : CareerTunes.Default;
-        var mission = MissionGenerator.Generate(contract, catalogue, wingmen, tunes, aces, ace == null ? null : RolledAce.Of(ace, tunes));
+        var mission = MissionGenerator.Generate(contract, catalogue, wingmen, tunes, aces, ace == null ? null : RolledAce.Of(ace, tunes), defence);
         // Held no lower than the tunes' floor: C3's record hangs the trapeze 13 m over the ground.
         return mission != null && contract.Job != JobType.Duel && catalogue.Mooring is { } mooring
             && (contract.Job == JobType.Defence || NearMooring(mission, mooring.Position, tunes.MooringRadius))
@@ -537,24 +542,51 @@ public sealed class CareerDirector
         // B11: the rival of the moored port's region bearing the deepest grudge, from the line up.
         var rival = career.Rivals.All.Where(r => r.Home == career.Moored.Region && r.Grudge >= career.Tunes.RivalGrudgeLine)
             .OrderByDescending(r => r.Grudge).FirstOrDefault();
-        return SortieOf(order.Contract, order.Wingmen) with
+        var sortie = SortieOf(order.Contract, order.Wingmen);
+        var kind = order.Contract.Job == JobType.Defence ? career.PendingDefenceKind : DefenceKind.Ambush;
+        // B15: the collectors' firm or the hunt's law flies the defence, in its livery; the career's contract names neither.
+        if (DefenceFaction(kind, career.PendingDefence ?? career.Moored, career.HeatRegion, order.Contract.Seed) is { } party)
+        {
+            sortie = sortie with { Target = party, Livery = Factions.Shipped.Of(party)?.Livery };
+        }
+
+        return sortie with
         {
             Heat = career.Heat,
             Fame = career.Fame,
             Rival = rival?.Faction,
             Grudge = rival?.Grudge ?? 0,
             // B12: the roster ace a bounty or duel hunts, and the one leading the rival's flight should it come.
-            Ace = career.Rivals.Target(order.Contract, career.Week)?.Spec,
+            // B15: the hunt's law ace, minted for its nation when it has none.
+            Ace = kind == DefenceKind.Hunt && sortie.Target is { } law ? career.Rivals.LawAce(law, career.Week, career.Tunes)?.Spec
+                : career.Rivals.Target(order.Contract, career.Week)?.Spec,
             RivalAce = career.Rivals.Flying(rival?.Faction, career.Week, order.Contract.Seed)?.Spec,
             Seats = order.Seats.Concat(order.Spares)
                 .Select(s => SeatOf(career.Planes[s.Plane], s.Plane, s.Fit()) with { Pilot = s.Pilot }).ToList(),
             Defence = order.Contract.Job == JobType.Defence
-                ? new CareerDefenceSpec(career.GunnerSkill, career.GunDeckFactor, career.GasCellsHullFactor, career.GasCellsSealRate)
+                ? new CareerDefenceSpec(career.GunnerSkill, career.GunDeckFactor, career.GasCellsHullFactor, career.GasCellsSealRate, (int)kind)
                 : null,
             // The hidden count reads no weather, so no table is loaded here.
             Shown = career.Reveals(ContractModifiers.Roll(order.Contract, CareerWeather.None, career.Tunes).Hidden),
             Traitor = career.Turncoat(order),
         };
+    }
+
+    /// <summary>Who flies a base defence of <paramref name="kind"/> at <paramref name="port"/> (B15), null for an ambush's
+    /// raiders. The collectors are a security company drawn on the contract's <paramref name="seed"/>. The hunt is the port's
+    /// law, else the law of a lawful port in <paramref name="heatRegion"/>, else none. Provisional, the user to confirm.</summary>
+    public static string? DefenceFaction(DefenceKind kind, Port port, CareerRegion? heatRegion, ulong seed)
+    {
+        ArgumentNullException.ThrowIfNull(port);
+        if (kind == DefenceKind.Collectors)
+        {
+            var firms = Factions.Shipped.All.Where(f => f.Kind == FactionKind.SecurityCompany).ToList();
+            return firms.Count == 0 ? null : firms[CareerDice.For(seed, CollectorsStream).Range(0, 0, firms.Count - 1)].Id;
+        }
+
+        return kind != DefenceKind.Hunt ? null
+            : Heat.Lawful(port, Factions.Shipped) ? port.Nation
+            : CareerPorts.All.FirstOrDefault(p => p.Region == heatRegion && Heat.Lawful(p, Factions.Shipped))?.Nation;
     }
 
     /// <summary>The gang's broadside scatter in degrees on a base defence: the tunes' scatter at
@@ -667,7 +699,8 @@ public sealed class CareerDirector
         {
             var harvested = HarvestSites(world, root, chapter, missionZrdr);
             catalogue = CareerLandSites.Load().OnLand(world, harvested);
-            mission = Generate(world, contract, catalogue, wingmen, contract.Job is JobType.Bounty or JobType.Duel ? AceNames.Load() : null, ace);
+            mission = Generate(world, contract, catalogue, wingmen, contract.Job is JobType.Bounty or JobType.Duel ? AceNames.Load() : null, ace,
+                (DefenceKind)(spec.CareerSortie?.Defence?.Kind ?? 0));
             Log.Info("core", $"career: {world} catalogue: {catalogue.Routes.Count} routes, {catalogue.GroundCandidates.Count} of {harvested.GroundCandidates.Count} ground candidates on land, {catalogue.Spawns.Count} mission starts, {catalogue.Zeppelins.Count} zeppelin starts");
             if (mission?.Zeppelin is { } moored)
             {
@@ -740,6 +773,11 @@ public sealed class CareerDirector
         foreach (var party in mission.ThirdParties.Where(f => f.Wave == EnemyWave.Third).GroupBy(f => (f.Team, f.Faction, f.Arrives)))
         {
             Log.Info("core", $"career: a third party of {party.Count()} aircraft on team {party.Key.Team}, {party.Key.Faction ?? "no faction"}, joining at {party.Key.Arrives:0} s");
+        }
+
+        if (spec.CareerSortie?.Defence is { Kind: > 0 } held)
+        {
+            Log.Info("core", $"career: a {(DefenceKind)held.Kind} base defence flown by {contract.TargetFaction ?? "no faction"}{(mission.EnemyZeppelin is { } navy ? Log.Format($", the navy's {navy.Node} holding at ({navy.Position.X:0},{navy.Position.Y:0},{navy.Position.Z:0})") : "")}{(mission.Ace is { } law ? $", led by the law's ace {law.Name}" : "")}");
         }
 
         return new CareerDirector(spec, contract, mission, catalogue)
@@ -1296,7 +1334,8 @@ public sealed class CareerDirector
         }
 
         // An assault's hull down or a raid's boarding leaves nothing to fight for, so a secondary still open is lost with it.
-        if (((_met.Count == Mission.Objectives.Count && AmbushSettled()) || (EnemyHull != null && _met.Any(i => Mission.Objectives[i].Primary))) && CrossSettled())
+        // A hunt's navy hull (B15) is no objective, so its defence ends on the raiders alone.
+        if (((_met.Count == Mission.Objectives.Count && AmbushSettled()) || (EnemyHull != null && !Defence && _met.Any(i => Mission.Objectives[i].Primary))) && CrossSettled())
         {
             // The wingmen finishing it while the captain waits on the relaunch is still a down.
             Finish(captainDown: _offer != null);
@@ -2133,10 +2172,11 @@ public sealed class CareerDirector
     }
 
     // B13, decision 10: the prize strikes its colours on its engines or its escort (Boarding). A human
-    // flying level through the cone under it then boards it. Keyed on the hull, not the job.
+    // flying level through the cone under it then boards it. Keyed on the hull, not the job; a hunt's navy hull (B15)
+    // never strikes, provisional.
     private void StepPrize()
     {
-        if (_target == null || _hulls == null || EnemyHull is not { } prize || _capture != null || _hulls.IsDead(prize.Node))
+        if (Defence || _target == null || _hulls == null || EnemyHull is not { } prize || _capture != null || _hulls.IsDead(prize.Node))
         {
             return;
         }

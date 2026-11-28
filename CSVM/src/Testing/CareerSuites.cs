@@ -308,6 +308,42 @@ internal static class CareerSuites
         FlyDefence(ctx);
     }
 
+    [Suite("career-collectors",
+        "the debt collectors' base defence flown the menu's way on C3 (phase 5 B15): a scratch gang with a missed instalment standing takes "
+        + "the collectors at Kapuai as its contract. Their two raider waves fly a security company's planes in its livery, every raider "
+        + "carrying a gas bag round, the second wave held until half the first is down; every raider down wins it, and the debrief "
+        + "clears the debt warning, leaves their wrecks as salvage and keeps the career going. A second flight brings the gang's hull down, "
+        + "which loses it with the hull lost, and the debrief finishes the career, plundering nothing, refusing the next defence and "
+        + "reading back finished from the save's text")]
+    internal static void CareerCollectors(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        if (RaisedDefence(ctx, DefenceKind.Collectors) is { } won)
+        {
+            FlySortie(ctx, PatrolSeed, (c, session, career, captain) => BeatTheCollectors(c, session, career, captain, won.State, won.Sortie), won.FromMenu);
+        }
+
+        if (RaisedDefence(ctx, DefenceKind.Collectors) is { } lost)
+        {
+            FlySortie(ctx, PatrolSeed, (c, session, career, _) => FallToTheCollectors(c, session, career, lost.State), lost.FromMenu);
+        }
+    }
+
+    [Suite("career-hunt",
+        "the law's heat-100 hunt flown the menu's way on C3 (phase 5 B15): a scratch gang at heat 100 takes the hunt at Kapuai as its contract. "
+        + "IA1's multiplayer1zep holds off the mooring on the enemy team as the navy's hull, its damage pools on that team and its "
+        + "broadside engaged on the gang's team once in range, beside the gang's Pandora; the Kingdom of Hawaii's law ace, minted on the "
+        + "career's roster, leads the first raider wave with its name, skills and an objective marker. Every raider down wins it with the "
+        + "navy hull still flying, and the debrief settles the law ace as killed or captured")]
+    internal static void CareerHunt(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        if (RaisedDefence(ctx, DefenceKind.Hunt) is { } hunt)
+        {
+            FlySortie(ctx, PatrolSeed, (c, session, career, captain) => BeatTheHunt(c, session, career, captain, hunt.State, hunt.Sortie), hunt.FromMenu);
+        }
+    }
+
     [Suite("career-hangar-shots",
         "photographs the gang's Pandora on C3's near patrol (seed 14136) for the user to judge, its hangar's four lamps lit by the launch: the hull whole and stowed, the captain "
         + "launched at five of CM01's launch moments through the film's letterboxed camera and from outside, its hook close up, a second "
@@ -1869,6 +1905,178 @@ internal static class CareerSuites
                 && state.Salvage.Count > 0 && state.SalvagePicks == tunes.SalvagePicks(tunes.ThreatFloorOf(CareerRegion.Hawaii))
                 && state.Zeppelin.GasCellsWrecked == ending.Result.GasbagsLost > 0,
             $"the win pays {outcome.Paid} and ferries {outcome.Ferry}, clears the defence, leaves {state.Salvage.Count} salvage item(s) on {state.SalvagePicks} pick(s), {ending.Result.GasbagsLost} gas bag(s) lost and the cells {(state.Zeppelin.GasCellsWrecked ? "wrecked" : "sound")}");
+    }
+
+    // Phase 5 B15: a scratch gang at Kapuai takes a pending defence of kind as its contract, with its flight check's launch.
+    // The collectors come behind a missed instalment, the hunt at heat 100. No store: nothing here writes a career.
+    private static (CareerState State, CareerSortieSpec Sortie, Func<SessionSpec, SessionSpec> FromMenu)? RaisedDefence(TestContext ctx, DefenceKind kind)
+    {
+        var tunes = CareerTunes.Default;
+        var stock = StockLoadouts.Load();
+        var state = CareerState.New("Defence Gang", 15, tunes.StartingAirframes.Select((airframe, i) =>
+            CareerState.Starter(airframe, i, stock?.ForModel(StockAirframes.Node(airframe)))), tunes);
+        state.Heat = kind == DefenceKind.Hunt ? Heat.Max : 0;
+        state.MissedInstalment = kind == DefenceKind.Collectors ? tunes.ArrearsPenalty : 0;
+        state.PendingDefence = CareerPorts.Of("kapuai");
+        state.PendingDefenceKind = kind;
+        var wingmen = SortieOrder.DefaultPilots(state, Enumerable.Range(1, state.Planes.Count - 1).ToList());
+        var picks = state.Planes.Select((_, i) => SeatPick.Slug(i) with { Pilot = i == 0 ? null : wingmen[i - 1] }).ToList();
+        string? refusal = null;
+        if (state.TakeDefence() is not { Job: JobType.Defence } || SortieOrder.Create(state, picks, _ => 0, out refusal) is not { } order)
+        {
+            ctx.Check(false, $"the gang takes the {kind} defence and makes a flight check order ({state.ActiveContract}; {refusal})");
+            return null;
+        }
+
+        var sortie = CareerDirector.SortieOf(order, state);
+        ctx.Check(sortie.Defence?.Kind == (int)kind && sortie.Target != null && sortie.Livery == Factions.Shipped.Of(sortie.Target)?.Livery,
+            $"the {kind} launch carries its kind ({sortie.Defence?.Kind}) and its fliers, {sortie.Target} in {sortie.Livery ?? "shipped skins"}");
+        var build = state.Planes[order.Seats[0].Plane].Build;
+        return (state, sortie, cli => SessionSpec.FromCareer(cli, Hawaii, sortie,
+            new[] { StockAirframes.Node(build.Airframe) }, new LoadoutChoice?[] { order.Seats[0].Fit() }, new CustomPlaneDef?[] { build }));
+    }
+
+    // Every raider downed by the captain over the land candidate nearest the mooring, so the wrecks are salvage: Kapuai's
+    // Pandora moors over a crater lake. The second wave holds until half the first is down. Answers the ending.
+    private static SortieEnding? DownEveryRaider(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var mooring = career.Mission.Centre;
+        var land = CareerLandSites.Load().OnLand(Hawaii, CareerDirector.HarvestSites(Hawaii, ctx.Zrdr, ctx.ChapterZrdr(Hawaii), ctx.Data.LoadMissionZrdr))
+            .GroundCandidates.MinBy(c => new Vector2(c.X - mooring.X, c.Z - mooring.Z).LengthSquared());
+        var over = new Vector3(land.X, mooring.Y, land.Z);
+        void Down(FlightController raider)
+        {
+            raider.WarpTo(over, 0f, 40f);
+            raider.DebugForceCrash(captain.PlayerIndex);
+        }
+
+        var wave = career.Enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).Select(e => e.Aircraft).ToList();
+        int half = (wave.Count + 1) / 2;
+        int Downed() => wave.Count(a => !a.InPlay);
+        foreach (var raider in wave.Where(a => a.InPlay).Take(Math.Max(0, half - 1 - Downed())).ToList())
+        {
+            Down(raider);
+        }
+
+        career.Step(GameClock.FixedDt);
+        ctx.Check(Downed() >= half || !career.ReserveReleased, $"the second wave holds with {Downed()} of {wave.Count} down");
+        foreach (var raider in wave.Where(a => a.InPlay).ToList())
+        {
+            Down(raider);
+        }
+
+        career.Step(GameClock.FixedDt);
+        ctx.Check(career.ReserveReleased, $"the first wave down ({Downed()} of {wave.Count}) releases the second");
+        foreach (var raider in career.Enemies.Select(e => e.Aircraft).Where(a => a.InPlay && !a.Inert).ToList())
+        {
+            Down(raider);
+        }
+
+        career.Step(GameClock.FixedDt);
+        return career.Ending;
+    }
+
+    // B15: the collectors fly their firm's planes in its livery on torpedoes; beaten, they clear the warning and leave salvage.
+    private static void BeatTheCollectors(TestContext ctx, GameSession session, CareerDirector career, FlightController captain, CareerState state, CareerSortieSpec sortie)
+    {
+        var mission = career.Mission;
+        int first = mission.Enemies.Count(e => e.Wave == EnemyWave.Initial);
+        var firm = Factions.Shipped.AirframesOf(sortie.Target);
+        ctx.Check(career.Defence && career.Contract.TargetFaction == sortie.Target && Factions.Shipped.Of(sortie.Target)?.Kind == FactionKind.SecurityCompany
+                && mission.ReserveTrigger == ReserveTrigger.HalfFirstWaveDown && first > 0 && mission.Enemies.Count > first && mission.EnemyZeppelin == null
+                && firm.Count > 0 && mission.Enemies.All(e => firm.Contains(e.Airframe)),
+            $"the collectors of {sortie.Target}: {first} raiders then {mission.Enemies.Count - first}, released by {mission.ReserveTrigger}, flying {string.Join(", ", mission.Enemies.Select(e => StockAirframes.Node(e.Airframe)).Distinct())}");
+        CheckLivery(ctx, career, career.Contract);
+        var raiders = career.Enemies.Select(e => e.Aircraft).ToList();
+        ctx.Check(raiders.All(r => r.Loadout?.Hardpoints.Any(h => h.Weapon.DamagesZeppelin && h.Ammo > 0) == true),
+            $"every collector carries {CareerTunes.Default.DefenceRaiderOrdnance} ({string.Join(", ", raiders.Select(r => $"{r.Name}: {r.Loadout?.Hardpoints.Count(h => h.Weapon.DamagesZeppelin)} pylon(s)"))})");
+        if (DownEveryRaider(ctx, session, career, captain) is not { PrimaryMet: true } ending)
+        {
+            ctx.Check(false, $"every collector down wins the defence ({career.Ending})");
+            return;
+        }
+
+        var outcome = state.CompleteSortie(ending.Result);
+        ctx.Check(outcome is { Paid: 0, Plunder: 0 } && !state.Finished && state.MissedInstalment == 0 && state.PendingDefence == null && state.Salvage.Count > 0,
+            $"the win clears the warning ({state.MissedInstalment} standing), plunders {outcome.Plunder}, leaves {state.Salvage.Count} salvage item(s) from {ending.Result.EnemyDowns.Count(d => d.ByGang && d.OverLand)} of {ending.Result.EnemyDowns.Count} downs by the gang over land, and the career {(state.Finished ? "finished" : "going")}");
+    }
+
+    // B15, decision 4: the gang's hull down to the collectors ends the career at the debrief, the save kept.
+    private static void FallToTheCollectors(TestContext ctx, GameSession session, CareerDirector career, CareerState state)
+    {
+        if (session.ZeppelinHulls is not { } hulls || career.GangHull is not { } def || session.WorldRuntime is not { } world || hulls.NodeAt(0) != def.Node)
+        {
+            ctx.Check(false, $"the gang's hull stands ({career.GangHull?.Node}, runtime {session.ZeppelinHulls != null})");
+            return;
+        }
+
+        var parts = new List<HullPart>();
+        hulls.CollectHullParts(0, parts);
+        var raider = career.Enemies.First(e => e.Flight.Wave == EnemyWave.Initial).Aircraft;
+        foreach (var bag in parts.Where(p => p.Kind == HullPartKind.Gasbag).Select(p => p.Source).OfType<DestructibleRegistry.Instance>())
+        {
+            world.DamageAt(bag.Anchor, bag.MaxHealth * 10f, raider.PlayerIndex);
+        }
+
+        for (int i = 0; i < 30 && career.Ending == null; i++)
+        {
+            StepLive(session);
+        }
+
+        if (career.Ending is not { PrimaryMet: false, Result.HullLost: true } ending)
+        {
+            ctx.Check(false, $"the gang's {def.Node} down loses the defence with the hull ({hulls.SurvivorsOf(def.Node)} bag(s) standing, {career.Ending})");
+            return;
+        }
+
+        var outcome = state.CompleteSortie(ending.Result);
+        var reread = CareerStore.Deserialize(CareerStore.Serialize(state));
+        ctx.Check(state.Finished && outcome.Plunder == 0 && state.PendingDefence == null && state.TakeDefence() == null && reread is { Finished: true },
+            $"the debrief finishes the career ({state.Finished}), plunders {outcome.Plunder}, refuses the next defence and reads back finished ({reread?.Finished})");
+    }
+
+    // B15: the navy's hull holds off the mooring on the enemy team, and the law's roster ace leads the raid. The raiders
+    // down win it with the hull still up, and the debrief settles the ace.
+    private static void BeatTheHunt(TestContext ctx, GameSession session, CareerDirector career, FlightController captain, CareerState state, CareerSortieSpec sortie)
+    {
+        var mission = career.Mission;
+        var law = sortie.Ace is { } spec ? state.Rivals.Ace(spec.Id) : null;
+        ctx.Check(career.Defence && sortie.Target == CareerPorts.Of("kapuai")?.Nation && law is { State: AceState.Active } && law.Gang == sortie.Target && mission.Ace?.Roster == law.Id,
+            $"the hunt is {sortie.Target}'s law, led by its roster ace {law?.Name} ({law?.Id}, flying {mission.Ace?.Name} {mission.Ace?.Roster})");
+        if (law == null || mission.EnemyZeppelin is not { } site || career.EnemyHull is not { } def || session.ZeppelinHulls is not { } hulls || career.GangHull == null)
+        {
+            ctx.Check(false, $"the navy's hull is built ({mission.EnemyZeppelin?.Node}, record read {career.EnemyHull != null}, runtime {session.ZeppelinHulls != null})");
+            return;
+        }
+
+        int index = Enumerable.Range(0, hulls.LiveCount).FirstOrDefault(i => hulls.NodeAt(i) == def.Node, -1);
+        float off = index < 0 ? float.MaxValue : hulls.HullPositionAt(index)?.DistanceTo(site.Position) ?? float.MaxValue;
+        float standoff = new Vector2(site.Position.X - mission.Centre.X, site.Position.Z - mission.Centre.Z).Length();
+        ctx.Check(def.Node == SiteCatalogue.ClientFallbackNode && hulls.LiveCount == 2 && hulls.NodeAt(0) == career.GangHull.Node && off < 1f
+                && Mathf.IsEqualApprox(standoff, CareerTunes.Default.HuntStandoff, 1f),
+            $"the navy's {def.Node} holds {off:0.0} m from its seat, {standoff:0} m off the mooring, beside the gang's {hulls.NodeAt(0)} ({hulls.LiveCount} hulls)");
+        var parts = new List<HullPart>();
+        hulls.CollectHullParts(Math.Max(0, index), parts);
+        var pools = parts.Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
+        ctx.Check(pools.Count > 0 && pools.All(p => p.Team == InstantActionRuntime.EnemyTeam) && hulls.BroadsideOnHostiles && hulls.BroadsideOf(def.Node) != null,
+            $"its {pools.Count} damage pools are on the enemy team {InstantActionRuntime.EnemyTeam}, its broadside on every hostile team ({hulls.BroadsideOnHostiles})");
+        CheckAce(ctx, session, career);
+        for (float t = 0f; t < 15f && hulls.BroadsideOf(def.Node)?.CannonsEngaged != true; t += GameClock.FixedDt)
+        {
+            StepLive(session);
+        }
+
+        ctx.Check(hulls.BroadsideOf(def.Node)?.CannonsEngaged == true,
+            $"its broadside engages with the gang within {def.CannonFireRange ?? 0f:0} m (nearest {career.Gang.Min(g => g.Aircraft.WorldPosition.DistanceTo(site.Position)):0} m)");
+        if (DownEveryRaider(ctx, session, career, captain) is not { PrimaryMet: true } ending || hulls.IsDead(def.Node))
+        {
+            ctx.Check(false, $"every raider down wins the hunt with the navy's hull up ({career.Ending}, hull dead {hulls.IsDead(def.Node)})");
+            return;
+        }
+
+        var outcome = state.CompleteSortie(ending.Result);
+        ctx.Check(outcome.Aces.GetValueOrDefault(law.Id) is AceFate.Killed or AceFate.Captured && law.State != AceState.Active && !state.Finished,
+            $"the debrief settles the law's ace {law.Name}: {string.Join(", ", outcome.Aces.Select(a => $"{a.Key} {a.Value}"))}, now {law.State}");
     }
 
     private static void FlySortie(TestContext ctx, ulong seed, Action<TestContext, GameSession, CareerDirector, FlightController> ending,
