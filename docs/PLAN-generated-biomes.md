@@ -41,7 +41,7 @@ problem (mixed seam sets) and wait for a plan that needs them.
 | 4 | When the plan runs | **After PLAN-generated-worlds closes**, branching from the career branch its work lands on; the desert's values have stopped moving, so the profile lift copies a settled desert |
 | 5 | How a biome is retuned | **An in-game biome lab** that changes the runtime values live, re-meshing the world, and saves them into the profile; tile-generator values still need a regeneration |
 | 6 | Biomes per world | **One**, carried from PLAN-generated-worlds decision 10 |
-| 7 | How a biome's missions are reached | **CLI first, the board after**, as PLAN-generated-worlds decision 24; the board follows whatever its D12 settles for the desert |
+| 7 | How a biome's missions are reached | **CLI first, the board after**, as PLAN-generated-worlds decision 24; on the board as its decision 25 settles for the desert: a port of the biome's own plus occasional contracts on neighbouring boards |
 
 ## Ground rules
 
@@ -368,7 +368,9 @@ are lifted to 150 m over their ground (`GeneratedSites.Lift`).
 
 **Evidence (confidence: lead-only).** Decision 7.
 
-**Approach.** As PLAN-generated-worlds D12 settles for the desert. <TODO>
+**Approach.** As PLAN-generated-worlds D12 builds it for the desert (its decision 25): an island port
+in the Hawaii region whose board offers only generated island contracts, plus an occasional island
+contract on neighbouring boards. <TODO: the port's name and place>
 
 **Model recommendation.** <TODO: tier>
 

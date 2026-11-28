@@ -34,7 +34,7 @@ past 32 x 32 cells. No `backlog` issues are drawn.
 **The desert is the only biome.** A second tile set waits until this one carries missions; the tool
 and solver are kept biome-neutral, but no second set is built to prove it.
 
-## Decisions (2026-11-26 and 2026-11-27)
+## Decisions (2026-11-26 to 2026-11-28)
 
 | # | Question | Decision |
 |---|---|---|
@@ -62,6 +62,7 @@ and solver are kept biome-neutral, but no second set is built to prove it.
 | 22 | Multiplayer | **The host will send the grid and a tile-set hash**, a mismatch refused at join; **not built in this plan** |
 | 23 | Extra scope | **Normal maps, stones and denser clutter, the stylised offline map**; no second biome |
 | 24 | How the first missions are reached | **CLI first** (`--career-seed=` with `--stage=generated:desert`), the board last |
+| 25 | Where desert contracts appear in the career | **Both**: a desert port of its own, whose board offers only generated contracts, plus an occasional desert contract on neighbouring ports' boards |
 
 ## Ground rules
 
@@ -1633,7 +1634,14 @@ onto the career branch.
 
 **Evidence (confidence: lead-only).** Decisions 18 and 24.
 
-**Approach.** <TODO: where ports and worlds sit in the career, a career-structure decision>
+**Approach.** Decision 25: a desert port whose board offers only generated contracts, each with a seed
+of its own, plus an occasional generated contract on neighbouring ports' boards. `CareerPorts.All`
+holds one port per world of the install (the career's own decision 4), so a port flying a generated
+world changes that rule; settle it with the career branch, which owns `CareerPorts`. A save keys
+each port by `Port.Id`, so the new id is fixed once chosen. <TODO: the port's name, place and
+region; Hollywood's region would need no new career map region> <TODO: how often a neighbouring
+board offers a desert contract, TUNE> <TODO: how a contract carries its world seed and coast flag>
+Moving onto the career branch stays the user's call at the time.
 
 **Model recommendation.** <TODO: tier>
 
