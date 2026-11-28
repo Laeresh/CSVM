@@ -2443,8 +2443,8 @@ public partial class FlightController : Node3D
     // A level read: the command arm engages on pressed-or-held and ignores it otherwise.
     private bool NitroPressed() => AutoNitro || ReadLatched(InputAction.Nitro);
 
-    // The nitro lifecycle for this step, in the original's order: the command arm (human key,
-    // or the AI's nitro-flagged maneuver), then the tank, then the edges the flag produced.
+    // The nitro lifecycle for this step, in the original's order: the command arm, then the tank,
+    // then the flag's edges. The AI arm is a nitro-flagged maneuver or engage nitro.
     // Every human pilot takes the player's arms (shake, loop, animation): plan Decision 3.
     private void AdvanceNitro(float dt)
     {
@@ -2454,7 +2454,7 @@ public partial class FlightController : Node3D
         Nitro.BeginStep();
         if (IsHumanPiloted)
             Nitro.HumanCommand(NitroPressed(), engineOut, dt);
-        else if (Pilot?.Machine?.Executor is { Maneuver.Nitro: true })
+        else if (Pilot?.Machine is { Executor.Maneuver.Nitro: true } or { NitroClosing: true })
         {
             // One engage per maneuver, the way the maneuver starter fires SetNitro(1) once.
             if (!_aiNitroArmed)
@@ -2467,6 +2467,9 @@ public partial class FlightController : Node3D
             Nitro.AiSet(false, engineOut, dt);
         }
         Nitro.Advance(dt, engineOut);
+        // Engage nitro ends with the boost: the tank's cutoff, a refused engage, or the engine.
+        if (!Nitro.Boosting && Pilot?.Machine is { NitroClosing: true } closer)
+            closer.EndNitroClose("no boost left");
 
         if (Nitro.EngagedThisTick)
         {

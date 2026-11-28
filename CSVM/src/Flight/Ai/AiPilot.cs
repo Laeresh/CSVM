@@ -413,6 +413,11 @@ public sealed class AiPilot
         if (Machine is { } machine)
         {
             machine.LeashedToLeader = Escort is { Leader.InPlay: true, FreeToEngage: true };
+            // A career order may release the escort to fly a chase the machine has entered. Held on
+            // the station or on an objective run, the pilot flies no pursuit to close with nitro.
+            bool heldOnStation = Escort is { Leader.InPlay: true } station && (quarry is not { } freed
+                || !station.Releases(model.Position, EscortLeader.Of(station.Leader!), freed.IsAircraft));
+            machine.FliesPursuit = !heldOnStation && objective == null;
             var mode = machine.Update(model.Position, model.VelocityDir * model.Speed,
                 quarry?.Position, quarry?.Mode, dt,
                 quarry?.Velocity, quarry?.IsHumanPiloted ?? false,
@@ -426,9 +431,7 @@ public sealed class AiPilot
                 return StunnedInput();
             if (mode == AiMode.AvoidCrash)
                 return FlyClimbOut(model, dt, machine);
-            // A career order may release the escort to fly a chase the machine has entered.
-            if (Escort is { Leader.InPlay: true } escorting
-                && (!escorting.FreeToEngage || mode == AiMode.Patrol || quarry is not { } freed || !escorting.Releases(model.Position, EscortLeader.Of(escorting.Leader!), freed.IsAircraft)))
+            if (Escort is { Leader.InPlay: true } escorting && (heldOnStation || mode == AiMode.Patrol))
                 return FlyEscort(model, dt, escorting, quarry);
             if (objective != null && mode != AiMode.EvasiveManeuver)
                 return FlyRearm(model, dt, objective);
@@ -510,7 +513,7 @@ public sealed class AiPilot
     {
         var input = AiControlLaw.Steer(model, aimPoint, aimVelocity, p, Throttle, dt,
             emergency, engaged, gunLead, Machine?.SixthSenseFactor ?? 1f, stationKeeping,
-            openAltitudeBand, roundLeadSpeed);
+            openAltitudeBand, roundLeadSpeed, Machine?.NitroClosing == true);
         if (CruiseThrottle is { } cruise && !emergency)
             input.Throttle = MakesTheTurn(model, aimPoint) ? cruise : 0f;
         Throttle = input.Throttle;

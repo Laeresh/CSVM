@@ -30,6 +30,9 @@ public class AiModeMachineTests
     private static readonly Vector3 Astern600 = Home + new Vector3(0f, 0f, 600f);
     private static readonly Vector3 Chasing = new(0f, 0f, -80f);
 
+    // Engage nitro: a quarry ahead, past the closing range.
+    private static readonly Vector3 FarQuarry = Home + new Vector3(0f, 0f, -(AiModeMachine.NitroCloseEnterRangeM + 200f));
+
     [Fact]
     public void ModeNamesAreTheEngineVocabulary()
     {
@@ -1095,6 +1098,102 @@ public class AiModeMachineTests
         }
 
         Assert.Equal(Run(Build()), Run(Build()));
+    }
+
+    /// <summary>Engage nitro: a career pilot with a usable injector boosts at a quarry beyond
+    /// the closing range and releases inside the firing range. The cooldown then holds the next
+    /// boost.</summary>
+    [Fact]
+    public void ACareerPilotClosesWithNitroAndReleasesAtFiringRange()
+    {
+        var m = NitroCloser();
+        var near = Home + new Vector3(0f, 0f, -(AiModeMachine.NitroCloseEndRangeM - 50f));
+
+        m.Update(Home, Level, FarQuarry, null, 0.1f, targetNose: Vector3.Forward);
+        Assert.True(m.NitroClosing);
+        m.Update(Home, Level, near, null, 0.1f, targetNose: Vector3.Forward);
+        Assert.False(m.NitroClosing);
+
+        // Back out beyond the closing range: the cooldown holds the next boost off.
+        m.Update(Home, Level, FarQuarry, null, 0.1f, targetNose: Vector3.Forward);
+        Assert.False(m.NitroClosing);
+        m.Update(Home, Level, FarQuarry, null, AiModeMachine.NitroCloseCooldownS, targetNose: Vector3.Forward);
+        Assert.True(m.NitroClosing);
+    }
+
+    /// <summary>Each gate holds the boost off alone: a non-career pilot, no usable injector, and a
+    /// quarry already inside the range. The original's AI keeps nitro for nitro_evade.</summary>
+    [Fact]
+    public void EngageNitroNeedsTheCareerGateTheInjectorAndTheRange()
+    {
+        var inside = Home + new Vector3(0f, 0f, -(AiModeMachine.NitroCloseEnterRangeM - 100f));
+
+        var campaign = NitroCloser();
+        campaign.EngagesWithNitro = false;
+        campaign.Update(Home, Level, FarQuarry, null, 0.1f, targetNose: Vector3.Forward);
+        Assert.False(campaign.NitroClosing);
+
+        var dry = NitroCloser();
+        dry.NitroUsable = () => false;
+        dry.Update(Home, Level, FarQuarry, null, 0.1f, targetNose: Vector3.Forward);
+        Assert.False(dry.NitroClosing);
+
+        var close = NitroCloser();
+        close.Update(Home, Level, inside, null, 0.1f, targetNose: Vector3.Forward);
+        Assert.False(close.NitroClosing);
+    }
+
+    /// <summary>The boost is released when the quarry turns its nose onto the closer, when the
+    /// pursuit ends, and when the host reports the tank spent.</summary>
+    [Fact]
+    public void EngageNitroReleasesOnATurnTheEndOfPursuitAndASpentTank()
+    {
+
+        var turned = NitroCloser();
+        turned.Update(Home, Level, FarQuarry, null, 0.1f, targetNose: Vector3.Forward);
+        Assert.True(turned.NitroClosing);
+        turned.Update(Home, Level, FarQuarry, null, 0.1f, targetNose: Vector3.Back); // nose on the closer
+        Assert.False(turned.NitroClosing);
+
+        var lost = NitroCloser();
+        lost.Update(Home, Level, FarQuarry, null, 0.1f, targetNose: Vector3.Forward);
+        lost.Update(Home, Level, null, null, 0.1f);
+        Assert.Equal(AiMode.Patrol, lost.Mode);
+        Assert.False(lost.NitroClosing);
+
+        var spent = NitroCloser();
+        spent.Update(Home, Level, FarQuarry, null, 0.1f, targetNose: Vector3.Forward);
+        spent.EndNitroClose("nitro spent");
+        Assert.False(spent.NitroClosing);
+        spent.Update(Home, Level, FarQuarry, null, 0.1f, targetNose: Vector3.Forward);
+        Assert.False(spent.NitroClosing); // the cooldown starts at the release
+    }
+
+    /// <summary>A pursue the pilot does not fly on the pursuit law, an escort held on its station,
+    /// neither starts engage nitro nor keeps one running.</summary>
+    [Fact]
+    public void EngageNitroWaitsForThePursuitLaw()
+    {
+        var m = NitroCloser();
+        m.FliesPursuit = false;
+        m.Update(Home, Level, FarQuarry, null, 0.1f, targetNose: Vector3.Forward);
+        Assert.Equal(AiMode.Pursue, m.Mode);
+        Assert.False(m.NitroClosing);
+
+        m.FliesPursuit = true;
+        m.Update(Home, Level, FarQuarry, null, 0.1f, targetNose: Vector3.Forward);
+        Assert.True(m.NitroClosing);
+        m.FliesPursuit = false;
+        m.Update(Home, Level, FarQuarry, null, 0.1f, targetNose: Vector3.Forward);
+        Assert.False(m.NitroClosing);
+    }
+
+    private static AiModeMachine NitroCloser()
+    {
+        var m = Machine();
+        m.EngagesWithNitro = true;
+        m.NitroUsable = () => true;
+        return m;
     }
 
     private static AiModeMachine Machine(int seed = 1) => new(new Random(seed));

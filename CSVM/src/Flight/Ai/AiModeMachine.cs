@@ -4,6 +4,7 @@ using System.Linq;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Flight.Ai;
@@ -174,6 +175,15 @@ public sealed class AiModeMachine
     /// <see cref="NotPursuitDwellS"/> (<c>0x00603560</c>, read at <c>0x0041e713</c>).</summary>
     public const float NonVehicleNotPursuitDwellS = 15f;
 
+    /// <summary>Invented: engage nitro starts only on a quarry farther than this.</summary>
+    public const float NitroCloseEnterRangeM = 1000f;
+
+    /// <summary>Invented: engage nitro releases inside this range, the firing range.</summary>
+    public const float NitroCloseEndRangeM = 500f;
+
+    /// <summary>Invented tune (#425): seconds after a release before engage nitro may start again.</summary>
+    public const float NitroCloseCooldownS = 20f;
+
     /// <summary>Activation radius, metres, player.json's <c>min_ai_active_dist</c> (2000 shipped),
     /// the fallback for every roster whose own volume slots are unauthored. That is all of them.
     /// ⚠ Decoded, this volume gates whether the original SIMULATES a vehicle at all, measured to
@@ -207,6 +217,11 @@ public sealed class AiModeMachine
     /// remake-only), set each step by <see cref="AiPilot"/>. The <see cref="ReturnRange"/> cylinder
     /// is then not tested: its revert would hand the chase to the formation station mid-attack.</summary>
     public bool LeashedToLeader;
+
+    /// <summary>Whether a pursue is flown on the pursuit law this step, set each step by
+    /// <see cref="AiPilot"/>. An escort held on its station and an objective run fly something
+    /// else, and engage nitro neither starts nor runs there.</summary>
+    public bool FliesPursuit = true;
 
     /// <summary>Chase leash, metres, vehicle.json's <c>return_range</c> (1200 shipped). Decoded as
     /// a CYLINDER about the pursuit anchor. The squared horizontal radius sits at <c>+0x334</c>,
@@ -278,6 +293,12 @@ public sealed class AiModeMachine
     /// boost its single step is six seconds of wings-level flight.</summary>
     public Func<bool>? NitroUsable;
 
+    /// <summary>A career pilot, a remake-only rule. It may fire the nitro to close on its
+    /// quarry (<see cref="NitroClosing"/>). ⚠ Do not set it for campaign or Instant Action AI. The
+    /// original fires nitro only in <c>nitro_evade</c>, and three shipped roster blocks carry an
+    /// injector.</summary>
+    public bool EngagesWithNitro;
+
     // The log's argument is floored so a chance of zero cannot hand the exponent an infinity.
     // The shipped 0.5-to-0.08 pair never reaches it; an authored rating floors at 0.5.
     private const double MinSteadyHandChance = 1e-6;
@@ -298,6 +319,7 @@ public sealed class AiModeMachine
     private double _clock;
     private double _dwellUntil;
     private double _dangerZoneRetryUntil;
+    private double _nitroCloseReadyAt;
     private bool _quarryIsVehicle = true;
     private bool _quarryIsPrimary;
 
@@ -365,6 +387,11 @@ public sealed class AiModeMachine
 
     /// <summary>Lay off's altitude order, metres: the entry altitude.</summary>
     public float LayOffAltitude { get; private set; }
+
+    /// <summary>Engage nitro is running: the host holds the boost and the law lifts the speed
+    /// ceiling. It ends inside <see cref="NitroCloseEndRangeM"/>, when the quarry turns its nose on
+    /// this aircraft, when pursuit ends, or on <see cref="EndNitroClose"/>.</summary>
+    public bool NitroClosing { get; private set; }
 
     /// <summary>The spawn-side conversion, decoded (<c>FUN_0047c210</c>, <c>0x0047d00a</c>):
     /// <c>e = ln(chance) / ln(0.7)</c> over the rating's resolved <c>steady_hand_chance</c>.
@@ -561,6 +588,7 @@ public sealed class AiModeMachine
                 // (FUN_00421500 nulls +0x948), so no activation into pursue from here.
                 break;
         }
+        UpdateNitroClose(pos, targetPos, targetNose);
         return Mode;
     }
 
@@ -640,6 +668,17 @@ public sealed class AiModeMachine
     /// every arm of the pick that falls through. Those arms are a difficulty over the pilot's
     /// natural touch, an occupied lane, and no end in range.</summary>
     public void StampDangerZoneRetry() => _dangerZoneRetryUntil = _clock + DangerZoneRetryS;
+
+    /// <summary>Ends a running engage nitro and starts its cooldown. The host calls it when the
+    /// boost is gone (the tank's cutoff, a refused engage, the engine lost).</summary>
+    public void EndNitroClose(string why)
+    {
+        if (!NitroClosing)
+            return;
+        NitroClosing = false;
+        _nitroCloseReadyAt = _clock + NitroCloseCooldownS;
+        Log.Info("flight", $"engage nitro released: {why}");
+    }
 
     /// <summary>The stun handler (decoded: <c>FUN_004200d0</c>, shared by the failed sixth-sense
     /// test, a <c>SONIC</c>/<c>FLASH</c> hit and the smoke screen): controls neutral for
@@ -760,6 +799,31 @@ public sealed class AiModeMachine
         var d = pos - anchor;
         return (d.X * d.X) + (d.Z * d.Z) > ReturnRange * ReturnRange
             || d.Y < -ReturnRange || d.Y > ReturnRange;
+    }
+
+    // Engage nitro, remake-only. Leaving pursue releases it in Transition; the range and the
+    // quarry's turn are tested here, after this tick's transitions.
+    private void UpdateNitroClose(Vector3 pos, Vector3? targetPos, Vector3? targetNose)
+    {
+        if (Mode != AiMode.Pursue || targetPos is not { } tp)
+            return;
+        float range = pos.DistanceTo(tp);
+        if (NitroClosing)
+        {
+            if (!FliesPursuit)
+                EndNitroClose("off the pursuit law");
+            else if (range <= NitroCloseEndRangeM)
+                EndNitroClose(FormattableString.Invariant($"inside firing range at {range:0} m"));
+            else if (PursuerStillOn(pos, tp, targetNose))
+                EndNitroClose("the target turned on it");
+        }
+        else if (EngagesWithNitro && FliesPursuit && !Evading && _clock >= _nitroCloseReadyAt
+            && range > NitroCloseEnterRangeM && !PursuerStillOn(pos, tp, targetNose)
+            && NitroUsable?.Invoke() == true)
+        {
+            NitroClosing = true;
+            Log.Info("flight", $"engage nitro: closing from {range:0} m");
+        }
     }
 
     // The rubber-band assist's transitions (decoded: the mode, its "let the player catch up"
@@ -964,6 +1028,8 @@ public sealed class AiModeMachine
         }
         if (to != AiMode.EvasiveManeuver)
             Executor = null;
+        if (to != AiMode.Pursue)
+            EndNitroClose("left pursuit for " + NameOf(to));
         if (from == AiMode.Stunned)
             _stunRemaining = 0f; // an override out of the stun leaves no stale expiry behind
         if (to == AiMode.Stunned && _stunRemaining <= 0f)

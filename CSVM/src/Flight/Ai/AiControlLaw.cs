@@ -152,11 +152,11 @@ public static class AiControlLaw
     /// Setting <paramref name="gunLead"/> solves a firing solution; a <paramref name="roundLeadSpeed"/>
     /// solves that round's own lead instead (<see cref="AiPilot.TorpedoLeadSpeed"/>). The escort alone sets
     /// <paramref name="stationKeeping"/> (<see cref="StationCeiling"/>). The danger-zone approach alone
-    /// sets <paramref name="openAltitudeBand"/>, which drops the aim-altitude clamp.</summary>
+    /// sets <paramref name="openAltitudeBand"/>, and engage nitro alone sets <paramref name="nitroClosing"/>.</summary>
     public static FlightInput Steer(FlightModel model, Vector3 aimPoint, Vector3 aimVelocity,
         in AiLawParams p, float throttle, float dt, bool emergency = false, bool engaged = false,
         bool gunLead = false, float skillFactor = 1f, bool stationKeeping = false,
-        bool openAltitudeBand = false, float? roundLeadSpeed = null)
+        bool openAltitudeBand = false, float? roundLeadSpeed = null, bool nitroClosing = false)
     {
         var stats = model.Stats;
         var att = model.Attitude;
@@ -190,7 +190,10 @@ public static class AiControlLaw
         if (rangeSq < 1e-6f)
             return new FlightInput { Throttle = Mathf.Clamp(throttle, 0f, 1f) };
 
-        float want = DesiredSpeed(stats, delta, rangeSq, aimVelocity, p, emergency, noseY, stationKeeping);
+        // Engage nitro's remake-only lift to the airframe cap, past the band and both ceilings.
+        // ⚠ Do not let another caller skip them: the decoded 250 mph binds every other AI.
+        float want = nitroClosing && !emergency ? stats.FdSpeed * p.SpeedCap
+            : DesiredSpeed(stats, delta, rangeSq, aimVelocity, p, emergency, noseY, stationKeeping);
         var aimDir = AimDirection(model, pos, aimPoint, aimVelocity, delta, want, gunLead, roundLeadSpeed);
 
         float bx = aimDir.Dot(att.X);   // + = the aim point is to the right

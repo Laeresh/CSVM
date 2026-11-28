@@ -136,6 +136,8 @@ internal sealed class AiFlightAssembler
         if (spawn.Pilot.Machine is { } machine)
         {
             ApplyRanges(machine, stats);
+            // Only a career spawn carries a hangar build, and only the career closes with nitro.
+            machine.EngagesWithNitro = spawn.Build != null;
         }
 
         FlightController controller;
