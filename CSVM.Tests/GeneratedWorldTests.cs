@@ -96,7 +96,9 @@ public class GeneratedWorldTests
         int water = gz.Materials.Count - 2, surf = gz.Materials.Count - 1;
 
         GeneratedWorld.Apply(gz, 2, TileSolverTests.Desert, null, coast: true);
+        var grid = GeneratedWorld.Solve(TileSolverTests.Desert, 2, null, true)!;
         int cut = 0, rings = 0, underLand = 0;
+        float worst = 0f;
         foreach (var idx in world.PartitionNodes!.Where(i => i != marker))
         {
             var mesh = gz.Meshes[gz.Nodes[idx].MeshIndex];
@@ -114,9 +116,19 @@ public class GeneratedWorldTests
                 Assert.All(corners, v => Assert.Equal(0f, v.Y));
                 Assert.All(p.UvCoords!, uv => Assert.True(uv.X <= 1.0001f, $"a ring corner past its seaward edge, u {uv.X}"));
                 underLand += p.UvCoords!.Count(uv => uv.X < 0f);
+                // The ring's distance across each of its triangles follows the waterline, as across a cove's mouth.
+                for (int k = 1; k + 1 < corners.Count; k++)
+                {
+                    var middle = (corners[0] + corners[k] + corners[k + 1]) / 3f;
+                    float drawn = (p.UvCoords![0].X + p.UvCoords[k].X + p.UvCoords[k + 1].X) / 3f * GeneratedWorld.SurfRingMetres;
+                    float exact = grid.ShoreDistance(middle.X, middle.Z);
+                    if (exact > 0f)
+                        worst = Math.Max(worst, Math.Abs(Math.Min(drawn, GeneratedWorld.SurfRingMetres) - Math.Min(exact, GeneratedWorld.SurfRingMetres)));
+                }
             }
         }
         Assert.True(cut > 0 && rings > 0 && underLand > 0, $"{cut} cut land corners, {rings} ring polygons, {underLand} ring corners under land");
+        Assert.True(worst < 6f, $"the ring's distance strays {worst:0.0} m from the waterline's");
     }
 
     /// <summary>On a coastal world sand and scrub reaching below the beach line are beach, so no ground under the sea
@@ -143,7 +155,8 @@ public class GeneratedWorldTests
                     shore++;
                     Assert.True(ground is GeneratedWorld.Ground.Beach or GeneratedWorld.Ground.Rock, $"{ground} under the sea at quad ({qx}, {qz})");
                     // A shore quad holds the waterline, so its corners read their distance to it, signed by side.
-                    Assert.True(grid.ShoreDistance(qx, qz) is var d && (grid.At(qx * stride, qz * stride) >= 0f ? d <= 0f : d > 0f) && MathF.Abs(d) < 2f * GeneratedWorld.MeshMetres);
+                    float x = GeneratedWorld.Centre.X - grid.HalfExtent + (qx * GeneratedWorld.MeshMetres), z = GeneratedWorld.Centre.Y - grid.HalfExtent + (qz * GeneratedWorld.MeshMetres);
+                    Assert.True(grid.ShoreDistance(x, z) is var d && (grid.At(qx * stride, qz * stride) >= 0f ? d <= 0f : d > 0f) && MathF.Abs(d) < 2f * GeneratedWorld.MeshMetres);
                 }
             }
         }

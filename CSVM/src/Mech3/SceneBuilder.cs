@@ -853,6 +853,15 @@ void fragment() {
     internal static string FlatSeaEye => string.Create(System.Globalization.CultureInfo.InvariantCulture,
         $"((CAMERA_VISIBLE_LAYERS & {CullLayers.FlatSeaLayer | CullLayers.SunLayer}u) == {CullLayers.FlatSeaLayer}u)");
 
+    /// <summary>The generated ground's swash, after the tint: each breaker climbs the shore's slope
+    /// (<c>csky_ocean_swash_climb</c>). ⚠ Keep the footprint outside the branch: it reads screen derivatives.</summary>
+    internal static string GroundSwashLines => $$"""
+            float swash_fp = max(max(fwidth(v_ocean_pos.x), fwidth(v_ocean_pos.z)), 0.001);
+            if (csky_ocean_on > 0.5 && !{{FlatSeaEye}}) {
+                ALBEDO = csky_ocean_swash_climb(v_ocean_pos, ALBEDO, swash_fp);
+            }
+        """;
+
     /// <summary>Gets or sets the render priority a blended surface otherwise at 0 draws at. It is 0, or past
     /// the volumetric slab while one draws (<c>Session.World.VolumetricClouds</c>). The slab reads opaque depth
     /// alone, so drawn later it paints its cloud over a blended surface in front of it. A cutout writes
@@ -2853,6 +2862,9 @@ void light() {{
         // Each breaker's swash runs up the land side of every coast that fades, opaque in the coast's own
         // pass. The coast_swash uniform leaves out the painted shallows, which are sea.
         bool swash = coastFade;
+        // A generated shore slopes up from the sea, so its ground takes the swash that climbs (csky_ocean_swash_climb).
+        // Only ground at the shore's height draws it.
+        bool groundSwash = normalArm;
         // The original's own aircraft light: unshaded, the per-vertex sun term times the authored
         // colour, clamped, then the texel (docs/org/vertexLighting.md). No Godot light reaches it.
         bool sunLit = sunVertexLit && !GraphicsMode.Enhanced;
@@ -2926,9 +2938,9 @@ void light() {{
         bool aircraftPoint = lit && shaded && sunVertexLit && GraphicsMode.Enhanced;
         if (pointLit || aircraftPoint)
             sb.AppendLine(LightsInclude);
-        if (oceanHide || coastFade)
+        if (oceanHide || coastFade || groundSwash)
             sb.AppendLine(OceanInclude);
-        if (oceanHide || swash)
+        if (oceanHide || swash || groundSwash)
             sb.AppendLine("varying vec3 v_ocean_pos;");
         if (swash)
             sb.AppendLine("uniform float coast_swash = 0.0;");
@@ -3033,7 +3045,7 @@ void light() {{
         // ⚠ Hide per fragment, never by collapsing vertices. A water ramp rising off the sea (C2, C5)
         // would stretch to its model origin. The colliders stay flat. The hide reads the ocean's mask
         // at the fragment's world X/Z, so a sheet shown after the bake still draws.
-        string oceanVertex = oceanHide || swash ? "    v_ocean_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;\n" : "";
+        string oceanVertex = oceanHide || swash || groundSwash ? "    v_ocean_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;\n" : "";
         string terrainVertex = terrainShadow ? "    v_terrain_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;\n" : "";
         // Where the model frame's origin stands in the world: the XR origin, else the cockpit pass's eye or zero.
         string originAt = xrInterior ? XrOriginGlobal : "light_origin";
@@ -3143,6 +3155,8 @@ void fragment() {{");
                 : "        ALBEDO = csky_ocean_swash(v_ocean_pos, ALBEDO, max(max(fwidth(v_ocean_pos.x), fwidth(v_ocean_pos.z)), 0.001));");
             sb.AppendLine("    }");
         }
+        if (groundSwash)
+            sb.AppendLine(GroundSwashLines);
         // Per-mission SUNLIGHT dimming (world/deck/clutter), skipped for a model authored
         // `lighting: false`. Neither lit arm applies it: a real sun carries that energy there, and
         // a scalar on ALBEDO would dim the surface a second time.
