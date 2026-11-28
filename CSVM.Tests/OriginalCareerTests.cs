@@ -375,7 +375,7 @@ public class OriginalCareerTests
         var picks = career.Current!.Planes.Select((p, i) => i).ToList();
         Press(shell, nameof(UI.Boards.BoardButton.ChangePlane));
         Assert.Equal(OriginalScreen.CareerPlanePick, shell.Screen);
-        Press(shell, OriginalCareerScreen.PickRowPrefix + "1");
+        Press(shell, CareerPlanePickPage.PickRowPrefix + "1");
         Assert.Equal(OriginalScreen.CareerFlightCheck, shell.Screen);
         Assert.Equal(new[] { 1, 0 }, shell.Career!.Sortie!.Picks.Select(p => p.Plane));
 
@@ -1235,7 +1235,7 @@ public class OriginalCareerTests
 
         // Each plane's name, airframe and state; the grounded one greyed and refused.
         Assert.Equal(OriginalScreen.CareerPlanePick, shell.Screen);
-        var rows = shell.Rows.Where(r => r.Key.StartsWith(OriginalCareerScreen.PickRowPrefix, StringComparison.Ordinal)).ToList();
+        var rows = shell.Rows.Where(r => r.Key.StartsWith(CareerPlanePickPage.PickRowPrefix, StringComparison.Ordinal)).ToList();
         Assert.Equal(state.Planes.Count, rows.Count);
         Assert.Equal(new[] { "fit, this seat", "fit, wingman 1's", "fit, wingman 2's", "grounded: engine damaged" }, rows.Select(r => r.Label.Split('\t')[2]));
         Assert.Equal(new[] { true, true, true, false }, rows.Select(r => r.Enabled));
@@ -1248,15 +1248,15 @@ public class OriginalCareerTests
         }
 
         // BACK keeps the seat's plane; a seated plane swaps seats; a mended spare takes the seat.
-        Press(shell, OriginalCareerScreen.PickBackKey);
+        Press(shell, CareerPlanePickPage.PickBackKey);
         Assert.Equal(OriginalScreen.CareerFlightCheck, shell.Screen);
         Press(shell, nameof(UI.Boards.BoardButton.ChangePlane));
-        Press(shell, OriginalCareerScreen.PickRowPrefix + "2");
+        Press(shell, CareerPlanePickPage.PickRowPrefix + "2");
         Assert.Equal(new[] { 2, 1, 0 }, sortie.Picks.Select(p => p.Plane));
         state.Planes[3].DamagedParts = PlaneParts.None;
         Press(shell, nameof(UI.Boards.BoardButton.ChangePlane));
-        Assert.Equal("fit", Row(shell, OriginalCareerScreen.PickRowPrefix + "3").Label.Split('\t')[2]);
-        Press(shell, OriginalCareerScreen.PickRowPrefix + "3");
+        Assert.Equal("fit", Row(shell, CareerPlanePickPage.PickRowPrefix + "3").Label.Split('\t')[2]);
+        Press(shell, CareerPlanePickPage.PickRowPrefix + "3");
         Assert.Equal(OriginalScreen.CareerFlightCheck, shell.Screen);
         Assert.Equal(new[] { 3, 1, 0 }, sortie.Picks.Select(p => p.Plane));
     }

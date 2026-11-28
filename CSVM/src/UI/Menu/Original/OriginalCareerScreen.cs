@@ -23,8 +23,6 @@ namespace CSVM.UI.Menu.Original;
 /// </summary>
 public sealed class OriginalCareerScreen : IOriginalScreenModule
 {
-    public const string PickRowPrefix = "CF_PLANE_";
-    public const string PickBackKey = "CF_BACK";
 
     /// <summary>The scrolled table's list key: the market's or the sale's, the plane picker's, the crew's or the standing table's.</summary>
     public const string ListKey = "CR_LIST";
@@ -34,9 +32,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     /// <summary>The <c>--menu=</c> aid value of the career screens (<see cref="Pose"/>).</summary>
     public const string Aid = "career";
-
-    // The plane picker's window, its rows spanning the spread above the book's foot.
-    private const int ListedPicks = 12;
 
     // The aid's gangs, the first the one its pages open.
     private static readonly string[] AidGangs = { "Sample Gang", "Second Gang" };
@@ -57,6 +52,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private readonly CareerPortPage _port;
     private readonly CareerCrewPage _crew;
     private readonly CareerReputationPage _reputation;
+    private readonly CareerPlanePickPage _pick;
 
     // The sortie FLY opened and its three boards, null outside them.
     private CareerSortieDraft? _sortie;
@@ -66,12 +62,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     // The flown sortie's debrief, null until a sortie lands on it.
     private CareerDebriefPage? _debrief;
-
-    // The first row the plane picker's table shows.
-    private int _listTop;
-
-    // The flight check seat the plane picker seats a plane on.
-    private int _pickSeat;
 
     /// <summary>The career screens over <paramref name="career"/>, drawn with
     /// <paramref name="layout"/>'s paper plaque strip, calling back into <paramref name="host"/>.
@@ -101,6 +91,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             _reputation = new CareerReputationPage(this, career, _chrome),
             new CareerLedgerPage(this, career, _chrome, _reputation),
             new CareerSalvagePage(this, career, _chrome),
+            _pick = new CareerPlanePickPage(this, career, _chrome),
         };
     }
 
@@ -478,27 +469,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             return;
         }
 
-        if (Scrapbook is { } scrapbook)
-        {
-            scrapbook.BuildRows(rows);
-            return;
-        }
-
-        var state = _career.Current;
-        switch (_host.Screen)
-        {
-            case OriginalScreen.CareerPlanePick when state != null && _sortie != null:
-                // Every gang plane across the spread, a fit one pickable; BACK keeps the seat's plane.
-                foreach (int i in Shown(state.Planes.Count, ListedPicks))
-                {
-                    rows.Add(ListRow(PickRowPrefix, i, PickText(state, i), LeftX, ListTop + ((i - _listTop) * RowHeight),
-                        _sortie.CanSeatPlane(i)) with
-                    { Width = PickWidth });
-                }
-
-                rows.Add(_chrome.Corner(PickBackKey, "BACK", right: true));
-                break;
-        }
+        Scrapbook?.BuildRows(rows);
     }
 
     /// <inheritdoc/>
@@ -509,17 +480,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         {
             lists.Add(new OriginalList(OriginalWidgets.EntryKeyPrefix + "LIST", open, top => combo.ScrollTo(top)));
         }
-        else if (Scrapbook is { } scrapbook)
+        else
         {
-            scrapbook.Lists(lists);
-        }
-        else if (Page == null && Scrolled() is (int count, int shown, float width))
-        {
-            // No bar: the wheel and a walk off the window's end scroll it.
-            float height = shown * RowHeight;
-            var window = new ListWindow(LeftX, ListTop, width, height, LeftX + width, ListTop, 0f, 0f, ListTop, height,
-                count, shown, Math.Clamp(_listTop, 0, Math.Max(0, count - shown)));
-            lists.Add(new OriginalList(ListKey, window, top => _listTop = top));
+            Scrapbook?.Lists(lists);
         }
     }
 
@@ -550,29 +513,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
         // A press skips the zeppelin's run on the map, raising the trip's event, then does what it does.
         _map.EndVoyage();
-        if (Scrapbook is { } scrapbook)
-        {
-            scrapbook.Activate(row);
-            return null;
-        }
-
-        if (OriginalWidgets.Indexed(row.Key, PickRowPrefix) is { } pick)
-        {
-            if (_sortie?.SeatPlane(_pickSeat, pick) == true)
-            {
-                _host.Open(OriginalScreen.CareerFlightCheck);
-            }
-
-            return null;
-        }
-
-        switch (row.Key)
-        {
-            case PickBackKey:
-                _host.Open(OriginalScreen.CareerFlightCheck);
-                break;
-        }
-
+        Scrapbook?.Activate(row);
         return null;
     }
 
@@ -614,9 +555,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case OriginalScreen.CareerDebrief:
                 LeaveDebrief();
                 break;
-            case OriginalScreen.CareerPlanePick:
-                _host.Open(OriginalScreen.CareerFlightCheck);
-                break;
             default:
                 OpenBridge();
                 break;
@@ -643,47 +581,15 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         }
 
         layers.Backdrop.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Ui, Background), 0f, 0f));
-        if (Scrapbook is { } scrapbook)
+        if (Scrapbook is not { } scrapbook)
         {
-            scrapbook.Compose(rows, focus, layers);
-            for (int i = 0; i < rows.Count; i++)
-            {
-                scrapbook.ComposeRow(rows[i], i == focus && !_host.DialogOpen, i, layers);
-            }
-
             return;
         }
 
-        switch (_host.Screen)
-        {
-            case OriginalScreen.CareerPlanePick:
-                Line(layers, _pickSeat == 0 ? "CAPTAIN'S PLANE" : string.Format(CultureInfo.InvariantCulture, "WINGMAN {0}'S PLANE", _pickSeat),
-                    LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
-                TableRow(layers, "Plane\tAirframe\tState", LeftX + 2f, BodyTop, PickWidth - 4f, BoardInk.Detail, wide: true);
-                break;
-        }
-
-        if (Page == null && Scrolled() is (int count, int shown, _))
-        {
-            Counted(layers, _listTop, count, shown, LeftX, ListTop + (shown * RowHeight) + 4f);
-        }
-
+        scrapbook.Compose(rows, focus, layers);
         for (int i = 0; i < rows.Count; i++)
         {
-            var row = rows[i];
-            bool on = i == focus && !_host.DialogOpen;
-            switch (row.Kind)
-            {
-                case OriginalRowKind.TextField:
-                    CareerChrome.ComposeBox(row, on, layers);
-                    break;
-                case OriginalRowKind.ListRow:
-                    ComposeListRow(row, on, layers);
-                    break;
-                default:
-                    _host.ComposeGenericRow(row, on, i == _host.PressedRow, i, layers);
-                    break;
-            }
+            scrapbook.ComposeRow(rows[i], i == focus && !_host.DialogOpen, i, layers);
         }
     }
 
@@ -788,6 +694,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         _host.Open(OriginalScreen.CareerBriefing);
     }
 
+    /// <summary>Opens the plane picker for flight check seat <paramref name="seat"/>, CHANGE PLANE's door.</summary>
+    internal void OpenPicker(int seat) => _pick.Open(seat);
+
     // The debrief aid's wrecks, which fill the salvage aid's pool: two bailed gang kills over land
     // and one lost at sea.
     private static List<EnemyDown> PoseDowns()
@@ -802,14 +711,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         };
     }
 
-    // Why a plane cannot fly, in the order its grounding is undone: the shop, the engine, then an
-    // armoured zone shot through.
-    private static string GroundedWhy(PlaneInstance p) =>
-        p.InShop ? "in the shop"
-        : p.Build.Engine == CustomPlaneDef.EngineNone ? "no engine"
-        : p.DamagedParts.HasFlag(PlaneParts.Engine) ? "engine damaged"
-        : "armour shot through";
-
     // The debrief's way on: the salvage page while a pool waits, else the bridge.
     private void LeaveDebrief()
     {
@@ -817,32 +718,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         OpenBridgeOrSalvage();
     }
 
-    // A picker row: the plane's name, its airframe, and whether it can take the seat.
-    private string PickText(CareerState state, int plane)
-    {
-        var p = state.Planes[plane];
-        int seated = _sortie!.Picks.FindIndex(s => s.Plane == plane);
-        string where = seated == _pickSeat ? "fit, this seat"
-            : seated == 0 ? "fit, the captain's"
-            : seated > 0 ? string.Format(CultureInfo.InvariantCulture, "fit, wingman {0}'s", seated)
-            : "fit";
-        return string.Join('\t', p.Build.Name, _career.AirframeLabel(p.Build.Airframe), p.CanFly ? where : "grounded: " + GroundedWhy(p));
-    }
-
-    private IEnumerable<int> Shown(int count, int window) => CareerChrome.Shown(ref _listTop, count, window);
-
-    // The scrolled table showing (its rows, the window's rows and its width), null elsewhere.
-    private (int Count, int Shown, float Width)? Scrolled() => _career.Current is not { } state ? null : _host.Screen switch
-    {
-        OriginalScreen.CareerPlanePick => (state.Planes.Count, ListedPicks, PickWidth),
-        _ => null,
-    };
-
-    private void OpenPicker(int seat)
-    {
-        (_pickSeat, _listTop) = (seat, 0);
-        _host.Open(OriginalScreen.CareerPlanePick);
-    }
 
     private string RoundsName(AmmoLine line) => CareerWords.RoundsName(_career, line);
 
@@ -1027,19 +902,5 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         {
             ShowDebrief(new CareerDebriefReturn(contract, ending, outcome));
         }
-    }
-
-    // A list row of a page still drawn here: the picker's wide table row, else the chrome's own.
-    private void ComposeListRow(OriginalRow row, bool focused, BoardLayers layers)
-    {
-        var ink = row.Enabled ? BoardInk.Row : BoardInk.Detail;
-        if (row.Label.Contains('\t', StringComparison.Ordinal) && row.Key.StartsWith(PickRowPrefix, StringComparison.Ordinal))
-        {
-            _chrome.Mark(row, focused, layers);
-            TableRow(layers, row.Label, row.X + 2f, row.Y + 2f, row.Width - 4f, ink, wide: true);
-            return;
-        }
-
-        _chrome.ComposeListRow(row, focused, layers);
     }
 }
