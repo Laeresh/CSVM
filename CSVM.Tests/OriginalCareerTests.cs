@@ -1142,7 +1142,7 @@ public class OriginalCareerTests
         }
 
         Press(shell, CareerBridgePage.CrewKey);
-        Assert.All(shell.Rows.Where(r => r.Key.StartsWith(OriginalCareerScreen.HireRowPrefix, StringComparison.Ordinal)), r => Assert.False(r.Enabled));
+        Assert.All(shell.Rows.Where(r => r.Key.StartsWith(CareerCrewPage.HireRowPrefix, StringComparison.Ordinal)), r => Assert.False(r.Enabled));
         Assert.Contains("The crew quarters are full", Lines(shell));
     }
 
@@ -1293,7 +1293,7 @@ public class OriginalCareerTests
         Assert.Equal(OriginalScreen.CareerCrew, shell.Screen);
 
         // No FIRE for the captain, no raise rows for the mechanic; a skill at 9 is greyed and costs "-".
-        Assert.DoesNotContain(shell.Rows, r => r.Key == OriginalCareerScreen.FireRowPrefix + "0");
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerCrewPage.FireRowPrefix + "0");
         var mechanic = state.Hands.Crew.ToList().IndexOf(state.Hands.Crew.Single(c => c.Role == CrewRole.Mechanic));
         Assert.DoesNotContain(shell.Rows, r => r.Key == Raise(mechanic, PilotSkill.Gunnery));
         Assert.False(Row(shell, Raise(index, PilotSkill.Airmanship)).Enabled);
@@ -1308,7 +1308,7 @@ public class OriginalCareerTests
         Assert.Equal($"Gun {rating + 1}", Row(shell, Raise(index, PilotSkill.Gunnery)).Label);
 
         // With nothing banked every raise is greyed and a press changes nothing.
-        Assert.All(shell.Rows.Where(r => r.Key.StartsWith(OriginalCareerScreen.RaiseRowPrefix, StringComparison.Ordinal)), r => Assert.False(r.Enabled));
+        Assert.All(shell.Rows.Where(r => r.Key.StartsWith(CareerCrewPage.RaiseRowPrefix, StringComparison.Ordinal)), r => Assert.False(r.Enabled));
         Press(shell, Raise(index, PilotSkill.Nerve));
         Assert.Equal(0, pilot.Experience);
         Assert.True(career.Open(state.Name));
@@ -1322,14 +1322,14 @@ public class OriginalCareerTests
         var state = career.Current!;
         Press(shell, CareerBridgePage.CrewKey);
         var pool = state.Voyage.Recruits.Candidates.ToList();
-        Assert.Equal(pool.Count, shell.Rows.Count(r => r.Key.StartsWith(OriginalCareerScreen.HireRowPrefix, StringComparison.Ordinal)));
+        Assert.Equal(pool.Count, shell.Rows.Count(r => r.Key.StartsWith(CareerCrewPage.HireRowPrefix, StringComparison.Ordinal)));
         Assert.Contains(shell.Compose().Lines, l => l.Text == pool[0].Name);
         string fee = string.Format(System.Globalization.CultureInfo.InvariantCulture, "fee ${0:N0}", state.Hands.HireFee(pool[0]));
         Assert.Contains(shell.Compose().Lines, l => l.Text == fee);
         int bill = state.Hands.WageBill;
         int cash = state.Ledger.Cash;
 
-        Press(shell, OriginalCareerScreen.HireRowPrefix + "0");
+        Press(shell, CareerCrewPage.HireRowPrefix + "0");
 
         Assert.Contains(pool[0], state.Hands.Crew);
         Assert.Equal(cash - state.Hands.HireFee(pool[0]), state.Ledger.Cash);
@@ -1339,7 +1339,7 @@ public class OriginalCareerTests
 
         // FIRE asks; Keep leaves the member, Fire takes them off the crew and the save.
         int hired = state.Hands.Crew.ToList().IndexOf(pool[0]);
-        string fire = OriginalCareerScreen.FireRowPrefix + hired.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string fire = CareerCrewPage.FireRowPrefix + hired.ToString(System.Globalization.CultureInfo.InvariantCulture);
         Press(shell, fire);
         Press(shell, OriginalShell.DialogNoKey);
         Assert.Contains(pool[0], state.Hands.Crew);
@@ -1374,7 +1374,7 @@ public class OriginalCareerTests
         // paper or past what 320 px holds unwrapped (42 characters at 14 pt). MORE scrolls on and wraps.
         Assert.Contains(shell.Compose().Lines, l => l.Text.StartsWith("1 to ", StringComparison.Ordinal) && l.Text.EndsWith("; scroll for more.", StringComparison.Ordinal));
         var names = new System.Collections.Generic.HashSet<string>();
-        for (int window = 0; window < 20 && (window == 0 || !shell.Rows.Any(r => r.Key == OriginalCareerScreen.FireRowPrefix + "1")); window++)
+        for (int window = 0; window < 20 && (window == 0 || !shell.Rows.Any(r => r.Key == CareerCrewPage.FireRowPrefix + "1")); window++)
         {
             var rows = shell.Rows.ToList();
             foreach (var (a, b) in rows.SelectMany((a, i) => rows.Skip(i + 1).Select(b => (a, b))))
@@ -1388,7 +1388,7 @@ public class OriginalCareerTests
             Assert.All(lines.Where(l => l.Size < 17f), l => Assert.DoesNotContain(rows, r => l.Y < r.Y + r.Height && r.Y < l.Y + l.Size && l.X < r.X + r.Width
                 && r.X < l.X + (l.Width > 0f ? l.Width : 320f)));
             names.UnionWith(lines.Where(l => l.X < 400f).Select(l => l.Text).Where(t => state.Hands.Crew.Any(c => c.Name == t)));
-            Press(shell, OriginalCareerScreen.CrewPageKey);
+            Press(shell, CareerCrewPage.CrewPageKey);
         }
 
         Assert.Equal(state.Hands.Crew.Select(c => c.Name).ToHashSet(), names);
@@ -1399,7 +1399,7 @@ public class OriginalCareerTests
         shell.Step(new MenuCommands { Pointer = new MenuPointer(list.X + 10f, list.Y + 10f, false, false, 1) });
         Assert.Equal(1, shell.Lists.Single(l => l.Key == OriginalCareerScreen.ListKey).Window.Top);
         Assert.DoesNotContain(shell.Compose().Lines, l => l.Text == state.Hands.Captain.Name);
-        Assert.Contains(shell.Rows, r => r.Key == OriginalCareerScreen.FireRowPrefix + "1");
+        Assert.Contains(shell.Rows, r => r.Key == CareerCrewPage.FireRowPrefix + "1");
         shell.Step(new MenuCommands { Pointer = new MenuPointer(list.X + 10f, list.Y + 10f, false, false, 50) });
         Assert.Equal(list.LastTop, shell.Lists.Single(l => l.Key == OriginalCareerScreen.ListKey).Window.Top);
     }
@@ -1778,21 +1778,21 @@ public class OriginalCareerTests
         var mechanic = state.Hands.Crew.Single(c => c.Role == CrewRole.Mechanic);
         (pilot.Morale, mechanic.Morale) = (25, 8);
         Press(shell, CareerBridgePage.CrewKey);
-        Assert.Equal(new[] { "WAGES", "SHARES", "MIXED" }, Terms(shell, OriginalCareerScreen.ArticlesRowPrefix).Select(r => r.Label));
+        Assert.Equal(new[] { "WAGES", "SHARES", "MIXED" }, Terms(shell, CareerCrewPage.ArticlesRowPrefix).Select(r => r.Label));
         var lines = Lines(shell);
         Assert.Contains("morale 25, low", lines);
         Assert.Contains("morale 8, leaving", lines);
         Assert.Equal(2, lines.Count(l => l.StartsWith("morale ", StringComparison.Ordinal)));
 
         // Day 0: in force at once, the wages of the crew lines following.
-        Press(shell, OriginalCareerScreen.ArticlesRowPrefix + "1");
+        Press(shell, CareerCrewPage.ArticlesRowPrefix + "1");
         Assert.Equal(ArticlesMode.Shares, state.Hands.ArticlesMode);
         Assert.Contains("Shares in force. A choice takes effect now.", Lines(shell));
         Assert.Contains("Pilot, $0 a week; sorties 0, kills 0", Lines(shell));
 
         // A day on: signed for the next payday, the Shares still in force; both saved.
         Assert.True(career.Wait());
-        Press(shell, OriginalCareerScreen.ArticlesRowPrefix + "2");
+        Press(shell, CareerCrewPage.ArticlesRowPrefix + "2");
         Assert.Equal((ArticlesMode.Shares, ArticlesMode.Mixed), (state.Hands.ArticlesMode, state.Hands.ArticlesSigned));
         Assert.Contains($"Shares in force; Mixed from payday, day {state.NextPayday}.", Lines(shell));
         Assert.True(career.Open(state.Name));
@@ -1857,7 +1857,7 @@ public class OriginalCareerTests
 
         // Every action goes through the feature, which refuses it.
         Press(shell, CareerBridgePage.CrewKey);
-        Press(shell, OriginalCareerScreen.ArticlesRowPrefix + "1");
+        Press(shell, CareerCrewPage.ArticlesRowPrefix + "1");
         Assert.Equal(ArticlesMode.Wages, state.Hands.ArticlesMode);
         Assert.Contains(Lines(shell), l => l.EndsWith(CareerFeature.Over, StringComparison.Ordinal));
         Assert.False(career.Wait());
@@ -1981,7 +1981,7 @@ public class OriginalCareerTests
         shell.Rows.Where(r => r.Key.StartsWith(CareerPortPage.TradeRowPrefix, StringComparison.Ordinal)).ToList();
 
     private static string Raise(int member, PilotSkill skill) =>
-        OriginalCareerScreen.RaiseRowPrefix + ((member * 4) + (int)skill).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        CareerCrewPage.RaiseRowPrefix + ((member * 4) + (int)skill).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     // The overlay lines of the tags over the page, the cash tag's left out.
     private static System.Collections.Generic.List<CSVM.UI.Boards.BoardLine> TagLines(OriginalShell shell) =>
