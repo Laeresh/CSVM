@@ -29,7 +29,7 @@ internal static class OriginalTooltip
     private const float CharShare = 0.55f;
 
     // Plain paper off the scrapbook's right page, stretched to the tag.
-    private static readonly BoardArt Paper = new(BoardArtLibrary.Ui, OriginalCareerScreen.Background);
+    private static readonly BoardArt Paper = new(BoardArtLibrary.Ui, CareerChrome.Background);
     private static readonly BoardCrop PaperCrop = new(470f, 200f, 220f, 140f);
     private static readonly BoardTint Ink = new(40, 28, 20);
 

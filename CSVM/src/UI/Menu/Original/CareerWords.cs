@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Linq;
+using CSVM.Flight.Hangar;
 using CSVM.Session.Career;
 
 namespace CSVM.UI.Menu.Original;
@@ -20,6 +21,9 @@ internal static class CareerWords
     internal const string NoMechanic = "No mechanic aboard";
     internal const string QuartersFull = "The crew quarters are full";
 
+    // The engine sizes' words.
+    private static readonly string[] EngineSizes = { "light", "medium", "heavy" };
+
     /// <summary>An amount in dollars with thousands grouped, a minus before the sign.</summary>
     internal static string Money(int amount) =>
         string.Format(CultureInfo.InvariantCulture, amount < 0 ? "-${0:N0}" : "${0:N0}", Math.Abs((long)amount));
@@ -34,6 +38,19 @@ internal static class CareerWords
     /// <summary>A market or sale row's cells: the count (none for a plane), the name and the price.</summary>
     internal static string Cells(int? count, string name, int price) =>
         string.Join('\t', count?.ToString(CultureInfo.InvariantCulture) ?? string.Empty, name, Money(price));
+
+    /// <summary>A gun stock by its calibre, marked when damaged.</summary>
+    internal static string GunName(GunStock guns) =>
+        string.Format(CultureInfo.InvariantCulture, ".{0} gun{1}", HangarEconomy.Calibre(guns.Calibre), guns.Damaged ? ", damaged" : string.Empty);
+
+    /// <summary>An engine by its size, its tier among the three and the nitrous the upper three ids add.</summary>
+    internal static string EngineName(EngineStock engine) => string.Format(
+        CultureInfo.InvariantCulture, "{0} engine {1}{2}{3}", EngineSizes.ElementAtOrDefault(engine.Size) ?? "?", (engine.Id % 3) + 1,
+        engine.Id >= 3 ? " nitrous" : string.Empty, engine.Damaged ? ", damaged" : string.Empty);
+
+    /// <summary>A line of rounds by its calibre and its kind's label in <paramref name="career"/>'s stock.</summary>
+    internal static string RoundsName(CareerFeature career, AmmoLine line) =>
+        string.Format(CultureInfo.InvariantCulture, ".{0} {1}", (line.Calibre + 3) * 10, career.AmmoLabel(line.Kind));
 
     /// <summary>The status tag's text: the day and week, then the cash, or on a finished career that it is over.</summary>
     internal static string Status(CareerState state, int day) =>

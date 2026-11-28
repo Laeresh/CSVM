@@ -17,6 +17,10 @@ internal abstract class CareerScrapbookPage
     /// Reputation page to the ledger.</summary>
     public const string PageBackKey = "CP_BACK";
 
+    /// <summary>A page's scrolled table's list key: the market's or the sale's, the plane picker's, the crew's or
+    /// the standing table's.</summary>
+    public const string ListKey = "CR_LIST";
+
     /// <summary>A page of <paramref name="router"/>'s over <paramref name="career"/>, drawn with <paramref name="chrome"/>.</summary>
     protected CareerScrapbookPage(OriginalCareerScreen router, CareerFeature career, CareerChrome chrome)
     {

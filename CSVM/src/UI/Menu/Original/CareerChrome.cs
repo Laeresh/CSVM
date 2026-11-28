@@ -17,6 +17,9 @@ namespace CSVM.UI.Menu.Original;
 /// </summary>
 internal sealed class CareerChrome
 {
+    /// <summary>The scrapbook page every career screen is drawn on.</summary>
+    internal const string Background = "SB_BackGround.jpg";
+
     // The left page: a heading, then lines or list rows at one pitch. The right page: a heading,
     // its lines, and a plaque column down its lower half.
     internal const float LeftX = 80f;
