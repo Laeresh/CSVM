@@ -2756,7 +2756,7 @@ public partial class GameSession : Node3D
         // is adopted beside them. Then its objectives go up and the captain's loss is wired.
         if (_career is { } careerTargets)
         {
-            state.What += careerTargets.PlaceTargets(state.WorldRuntime, state.WorldScene, state.Gamez,
+            state.What += careerTargets.Site.PlaceTargets(state.WorldRuntime, state.WorldScene, state.Gamez,
                 _turretEmplacements, new GodotWorldQuery(_worldRoot!), _vegetation?.CanopyClumps);
             careerTargets.Begin(_projectiles, state.WorldRuntime);
         }

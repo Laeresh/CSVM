@@ -1099,11 +1099,11 @@ internal static class CareerSuites
     private static void PlacesEveryTarget(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
         string chapter = session.Spec.Chapter;
-        var flak = career.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab).ToList();
+        var flak = career.Site.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab).ToList();
         int specced = career.Mission.Targets.Count;
-        ctx.Check(career.Targets.Count == specced && career.Targets.All(t => t.Pool != null && t.Copy.IsInsideTree())
+        ctx.Check(career.Site.Targets.Count == specced && career.Site.Targets.All(t => t.Pool != null && t.Copy.IsInsideTree())
                 && flak.All(f => f.Guns.Count > 0 && f.Guns.All(g => g.Activated && g.Team == InstantActionRuntime.EnemyTeam)),
-            $"{chapter}'s {career.Contract.Job}: {career.Targets.Count} of {specced} specced targets stand with their own pools, {flak.Count} flak copies armed ({string.Join(", ", career.Targets.Select(t => t.Copy.Name))})");
+            $"{chapter}'s {career.Contract.Job}: {career.Site.Targets.Count} of {specced} specced targets stand with their own pools, {flak.Count} flak copies armed ({string.Join(", ", career.Site.Targets.Select(t => t.Copy.Name))})");
         bool guns = CareerSorties.ModelFor(chapter, MissionGenerator.FlakPrefab) != null;
         ctx.Check(guns || career.Mission.Targets.All(t => t.Prefab != MissionGenerator.FlakPrefab),
             $"{chapter}'s strike buys no flak where the world ships no gun to copy ({career.Mission.Targets.Count(t => t.Prefab == MissionGenerator.FlakPrefab)} specced)");
@@ -1729,7 +1729,7 @@ internal static class CareerSuites
         // The launch flown out first. A starting pilot's dives after its first pass are chaotic, so the
         // strike seats a top one (SeatTopWingman).
         Fly(session, career.TrapezeHang + 0.5f);
-        var dumps = career.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
+        var dumps = career.Site.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
         var listed = new AimCandidateSet();
         listed.AddMissionStructures(session.WorldRuntime!.Destructibles);
         ctx.Check(dumps.Count > 0 && dumps.All(t => t.Pool is { Team: InstantActionRuntime.EnemyTeam } pool && listed.Structures.Any(s => s.Source == pool)),
@@ -2245,8 +2245,8 @@ internal static class CareerSuites
     private static void Win(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
         PastTheLaunch(session);
-        var targets = career.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
-        var flak = career.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab).ToList();
+        var targets = career.Site.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
+        var flak = career.Site.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab).ToList();
         ctx.Check(targets.Count > 0 && targets.All(t => t.Pool != null && t.Copy.IsInsideTree()),
             $"{targets.Count} target copies stand in the world, each with its own damage pool");
         ctx.Check(flak.All(f => f.Guns.Count > 0 && f.Guns.All(g => g.Activated && g.Team == InstantActionRuntime.EnemyTeam)),
@@ -2984,8 +2984,8 @@ internal static class CareerSuites
     private static List<CareerTarget> CheckSite(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
         var mission = career.Mission;
-        var dumps = career.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
-        var flak = career.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab).ToList();
+        var dumps = career.Site.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
+        var flak = career.Site.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab).ToList();
         int first = mission.Enemies.Count(e => e.Wave == EnemyWave.Initial);
         ctx.Check(career.GroundDefence && mission.Zeppelin == null && mission.ReserveTrigger == ReserveTrigger.HalfFirstWaveDown && first > 0 && mission.Enemies.Count > first,
             $"seed {GroundSeed} is a far {mission.Job} at threat {mission.Threat}: {first} raiders in the first wave, {mission.Enemies.Count - first} in the second, released by {mission.ReserveTrigger}");
@@ -2997,14 +2997,14 @@ internal static class CareerSuites
 
         var listed = new AimCandidateSet();
         listed.AddMissionStructures(world.Destructibles);
-        ctx.Check(career.Targets.Count == mission.Targets.Count && dumps.All(t => t.Pool?.Team == AimAssist.PlayerTeam && listed.Structures.Any(s => s.Source == t.Pool))
+        ctx.Check(career.Site.Targets.Count == mission.Targets.Count && dumps.All(t => t.Pool?.Team == AimAssist.PlayerTeam && listed.Structures.Any(s => s.Source == t.Pool))
                 && flak.Count > 0 && flak.All(f => f.Guns.Count > 0 && f.Guns.All(g => g.Activated && g.Team == AimAssist.PlayerTeam)),
-            $"the site's {dumps.Count} dumps stand on the player's team {AimAssist.PlayerTeam} in the AI's structure list, its {flak.Count} flak copies' guns awake on that team ({career.Targets.Count} of {mission.Targets.Count} placed)");
+            $"the site's {dumps.Count} dumps stand on the player's team {AimAssist.PlayerTeam} in the AI's structure list, its {flak.Count} flak copies' guns awake on that team ({career.Site.Targets.Count} of {mission.Targets.Count} placed)");
 
         var weapons = WeaponDefs.Load(ctx.Zrdr, null);
         var rocket = weapons.Get(SpareRocket);
         var gun = weapons.All.FirstOrDefault(w => w.IsGun && w.HealthDamage is > 0f);
-        var pools = world.Destructibles.All.Where(i => career.Targets.Any(t => t.Copy == i.Anchor || t.Copy.IsAncestorOf(i.Anchor))).ToList();
+        var pools = world.Destructibles.All.Where(i => career.Site.Targets.Any(t => t.Copy == i.Anchor || t.Copy.IsAncestorOf(i.Anchor))).ToList();
         if (session.Projectiles?.WorldDamageGate is { } gate && rocket != null && gun != null && pools.Count > 0)
         {
             ctx.Check(pools.All(p => !gate(p.DamageNode, rocket, captain.Team) && !gate(p.DamageNode, gun, captain.Team))
@@ -3119,7 +3119,7 @@ internal static class CareerSuites
         {
             string png = System.IO.Path.Combine(dir, "site.png");
             shot.SavePng(png);
-            ctx.Note($"the client's site, {career.Targets.Count} copies, and a raider on it: {png}");
+            ctx.Note($"the client's site, {career.Site.Targets.Count} copies, and a raider on it: {png}");
         }
         else
         {
@@ -3287,10 +3287,10 @@ internal static class CareerSuites
             $"every engine dead strikes the transport's colours and the raid flies on ({career.Ending}): {HudLines(captain)}");
 
         // The boarding point is the side crane's hook, marked for the captain on the player's team.
-        var hook = career.HookPointNode;
+        var hook = career.Site.HookPointNode;
         var feed = new List<AimCandidate>();
         captain.Targeting.Objectives?.Invoke(feed);
-        var mark = feed.FirstOrDefault(c => c.Source is ObjectiveSite { Node: CareerDirector.BoardingSite });
+        var mark = feed.FirstOrDefault(c => c.Source is ObjectiveSite { Node: Site.BoardingSite });
         float abeam = hook == null ? 0f : new Vector2(hook.GlobalPosition.X - host.GlobalPosition.X, hook.GlobalPosition.Z - host.GlobalPosition.Z).Length();
         ctx.Check(hook != null && abeam > 50f && mark.Source is ObjectiveSite marked && marked.Position.DistanceTo(hook.GlobalPosition) < 1f && mark.Team == AimAssist.PlayerTeam,
             $"the boarding point is the crane's {hook?.Name} {abeam:0} m off the hull's centreline, marked {(mark.Source is ObjectiveSite s ? Log.Format($"{s.Position.DistanceTo(hook!.GlobalPosition):0.0} m off it") : "nowhere")}");
@@ -3300,10 +3300,10 @@ internal static class CareerSuites
         var under = hook?.GlobalPosition ?? host.GlobalPosition;
         captain.WarpTo(host.GlobalPosition + new Vector3(5f, -tunes.BoardingConeLength * 0.6f, 5f), 0f, 40f);
         StepLive(session);
-        ctx.Check(career.Ending == null && !career.OnTheCrane, $"under the hull's centre, away from the crane, boards nothing ({career.Ending})");
+        ctx.Check(career.Ending == null && !career.Site.OnTheCrane, $"under the hull's centre, away from the crane, boards nothing ({career.Ending})");
         captain.WarpTo(under + new Vector3(2f, -tunes.BoardingConeLength * 0.6f, 2f), 0f, 40f);
         StepLive(session);
-        ctx.Check(career.OnTheCrane && captain.Held && career.Ending == null,
+        ctx.Check(career.Site.OnTheCrane && captain.Held && career.Ending == null,
             $"level under the crane's hook the captain is hooked on and C4/M03's docking film plays (held {captain.Held}, ending {career.Ending})");
         float film = 0f;
         for (; film < HookupSeconds && career.Ending == null; film += GameClock.FixedDt)
@@ -3438,9 +3438,9 @@ internal static class CareerSuites
         }
 
         PastTheLaunch(session);
-        if (career.HookPointNode is not { } hook || !hulls.IsSurrendered(def.Node))
+        if (career.Site.HookPointNode is not { } hook || !hulls.IsSurrendered(def.Node))
         {
-            ctx.Check(false, $"the escort down strikes {def.Node}'s colours and it has a crane hook ({career.HookPointNode?.Name ?? "none"})");
+            ctx.Check(false, $"the escort down strikes {def.Node}'s colours and it has a crane hook ({career.Site.HookPointNode?.Name ?? "none"})");
             return;
         }
 
@@ -3448,7 +3448,7 @@ internal static class CareerSuites
         StepLive(session);
         FlyLive(session, 4f);
         var on = hook.GlobalPosition;
-        ctx.Check(career.OnTheCrane && captain.Held, $"the captain rides {def.Node}'s crane on the docking film (held {captain.Held})");
+        ctx.Check(career.Site.OnTheCrane && captain.Held, $"the captain rides {def.Node}'s crane on the docking film (held {captain.Held})");
         Shoot("transport-docking", on + (side * 70f) + (Vector3.Down * 25f), on);
         Shoot("transport-docking-wide", at + (side * 260f) + (Vector3.Down * 60f), at);
         for (float t = 0f; t < HookupSeconds && career.Ending == null; t += GameClock.FixedDt)
@@ -3613,14 +3613,14 @@ internal static class CareerSuites
     // Decision 23's smoke check: the reserve released, the whole field flown a bounded time, then a quit.
     private static void FlyWorstCase(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
-        var flak = career.Targets.Count(t => t.Prefab == MissionGenerator.FlakPrefab);
+        var flak = career.Site.Targets.Count(t => t.Prefab == MissionGenerator.FlakPrefab);
         string field = string.Join(", ", career.Enemies.GroupBy(e => (e.Flight.Wave, e.Flight.Skill)).Select(g => $"{g.Count()} {g.Key.Skill} {g.Key.Wave}"));
         ctx.Note($"worst case: {career.Gang.Count} gang planes against {field}, {flak} flak, {career.Mission.Spent} of a {career.Mission.Budget} budget");
         ctx.Check(career.Mission.Threat == MaxThreat && career.Gang.Count == 1 + MissionGenerator.MaxWingmen && career.Enemies.Count > 0
                 && career.Enemies.All(e => e.Flight.Skill >= SkillTier.Veteran) && flak > 0,
             $"the sortie is threat {career.Mission.Threat} with {career.Gang.Count} gang planes, {career.Enemies.Count} Veteran or Ace enemies and {flak} flak");
 
-        var targets = career.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
+        var targets = career.Site.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
         if (targets.Count > 0 && session.WorldRuntime is { } world)
         {
             Destroy(world, targets[0]);

@@ -53,9 +53,6 @@ public sealed class CareerDirector
     /// no campaign script runs.</summary>
     public const string HostMission = "IA1";
 
-    /// <summary>Metres past a target's footprint cleared of plants, so none grows through it.</summary>
-    public const float VegetationClearance = 5f;
-
     /// <summary>Seconds the captain flies on after the ending, Instant Action's own hold. Nothing
     /// flown in them reaches the result.</summary>
     public const float FlyOutSeconds = InstantActionRuntime.WrapupHoldS;
@@ -74,12 +71,16 @@ public sealed class CareerDirector
     /// <summary>The launch's episode on the session's cutscene host (<see cref="BeginLaunchFilm"/>).</summary>
     internal const string LaunchFilm = "career_launch";
 
-    /// <summary>The objective site a cargo raid marks on its surrendered transport's boarding point.</summary>
-    internal const string BoardingSite = "career_boarding";
-
     /// <summary>The objective site the way home marks on the hookup cone's wide end
     /// (<see cref="DockEntry"/>), selected for the captain as it opens.</summary>
     internal const string DockSite = "career_hookup";
+
+    /// <summary>The plane's hook, extended by the hookup film for the launch's ride and the crane's docking,
+    /// and retracted at the drop and the release (cutscenes.md).</summary>
+    internal const string HookExtend = "player_extend_hook";
+
+    /// <summary>The plane's hook retracting, the pair of <see cref="HookExtend"/>.</summary>
+    internal const string HookRetract = "player_retract_hook";
 
     // The Pandora's own definition that opens its cargo doors, deploys the hook and arms both hookup
     // rows. A story mission's WAKE_ANIM, played here once the objectives are met.
@@ -93,21 +94,6 @@ public sealed class CareerDirector
     private const string CraneDeploy = "pz_deploy_hook";
     private const string CraneRetract = "pz_retract_hook";
     private const string HangarLights = "pzep_interior_light";
-
-    // A cargo zeppelin's side crane and its hook, boarded on a raid. Every world's cargo hulls carry the same rig.
-    private const string Crane = "zcrane";
-    private const string CraneHook = "zcrane_hook";
-    private const string HookPoint = "hookpoint";
-    private const string StoryPods = "brokenzep";
-
-    // C4/M03's docking on that crane (docs/career-mode.md): cg_hookup_player hooks the plane and runs
-    // cg_hook_motion's crane scripts, then cg_unhook_player lets it go. Their scripts fit any world's crane.
-    private const string DockingWorld = "C4";
-    private const string DockingMission = "M03";
-    private const string DockingHookup = "cg_hookup_player";
-    private const string DockingCrane = "cg_hook_motion";
-    private const string DockingUnhook = "cg_unhook_player";
-    private const string DockingCarriage = "career_dock";
     private const string LaunchCarry = "gi_1stperson";
     private const string LaunchDrop = "gi_playerdrop";
 
@@ -119,16 +105,8 @@ public sealed class CareerDirector
     // The node the launched plane rides, a child of the hull posed by the two scripts.
     private const string LaunchCarriage = "career_trapeze";
 
-    // Each placed target's holder is this plus its index. A pool's owner tree carries the holder's name,
-    // so a ground defence raider's rating_biases pattern reaches the site's buildings through it (B19).
-    private const string TargetHolder = "career_target_";
-    private const string SiteBiasPattern = TargetHolder + "*";
-
-    // The bars the launch's film raises. The plane hangs by the hook the hookup film extends
-    // (player_extend_hook), retracted at the drop (cutscenes.md).
+    // The bars the launch's film raises.
     private const string LaunchBars = "letterbox";
-    private const string HookExtend = "player_extend_hook";
-    private const string HookRetract = "player_retract_hook";
 
     // The engine a spawn with no build flies, the stock id CareerState.Starter gives a new plane.
     private const int StockEngine = 1;
@@ -151,7 +129,6 @@ public sealed class CareerDirector
     private readonly Dictionary<int, int> _teamDowns = new();
     private readonly HashSet<FlightController> _down = new();
     private readonly List<EnemyDown> _enemyDowns = new();
-    private readonly List<CareerTarget> _targets = new();
     private readonly HashSet<int> _met = new();
 
     // The defended hull's parts and the gang's planes, refilled each step for the raiders' pick.
@@ -182,24 +159,9 @@ public sealed class CareerDirector
     private AnimRuntime? _world;
     // The gang's hull node on a near sortie, the scope its door and crane calls play within.
     private Node3D? _hull;
-    // The session's zeppelin runtime holding the defended hull, found on a base defence and a client defence.
-    private ZeppelinRuntime? _hulls;
-    // An assault's target hull node, and whether its broadside has been engaged on the flight.
-    private Node3D? _target;
-    private bool _broadsideOpen;
-    // B13: whether the prize has struck its colours, and the capture once a plane boards it.
-    private bool _surrendered;
-    private CapturedPrize? _capture;
-    // B11: the transport's crane hook a raid boards on, null where the hull has none, and the docking
-    // film the boarding plays, null outside it. The capture counts only once the film lets the plane go.
-    private Node3D? _hookpoint;
-    private DockingRun? _docking;
-    private bool _boardingMarked;
     // B18: whether the captain has a kill with guns, and one with rockets, for the weapon-kill bonus.
     private bool _gunKill;
     private bool _rocketKill;
-    // The ray down a down's land-or-water answer reads; null with no built world, where every down is lost.
-    private IGroundProbe? _ground;
     private float _elapsed;
     private int _dumpsDown;
 
@@ -229,6 +191,7 @@ public sealed class CareerDirector
         Mission = mission;
         _catalogue = catalogue;
         Relaunch = new Relaunch(contract.Seed, Seats, mission.WingmanSeats, () => _rigs.Count > 0 ? _rigs[0].Controller : null, line => Post(line));
+        Site = new Site(this, session, _down, () => _elapsed, line => Post(line));
     }
 
     /// <summary>Raised once: the step every objective is met, the moment the captain is down, or
@@ -370,14 +333,11 @@ public sealed class CareerDirector
     /// posed by its own mission's resets and boarded on C4/M03's docking film through it. Unset, neither runs.</summary>
     internal Func<string, string, AnimArchive?>? MissionAnim { get; set; }
 
-    /// <summary>Whether a boarding plane rides the transport's crane on the docking film. Read by the suites.</summary>
-    internal bool OnTheCrane => _docking != null;
-
-    /// <summary>The transport's crane hook a cargo raid boards on, null where it has none. Read by the suites.</summary>
-    internal Node3D? HookPointNode => _hookpoint;
-
     /// <summary>The captain's relaunch after a down (decision 15): the spares, the offer and the session's swap.</summary>
     internal Relaunch Relaunch { get; }
+
+    /// <summary>The sortie's site: its placed targets, the zeppelin runtime holding its hulls and the prize.</summary>
+    internal Site Site { get; }
 
     /// <summary>Every enemy spawned, with the flight it was built from. Read by the suites.</summary>
     internal IReadOnlyList<(EnemyFlight Flight, FlightController Aircraft)> Enemies => _enemies;
@@ -387,9 +347,6 @@ public sealed class CareerDirector
 
     /// <summary>The wingman turning traitor once its warning is posted, null before it or with none. Read by the suites.</summary>
     internal FlightController? Turncoat => _traitor?.Aircraft;
-
-    /// <summary>Every target standing in the world. Read by the suites.</summary>
-    internal IReadOnlyList<CareerTarget> Targets => _targets;
 
     /// <summary>Every seated gang plane with its aircraft, the captain first. Read by the suites.</summary>
     internal IReadOnlyList<(CareerSeatSpec Seat, FlightController Aircraft)> Gang =>
@@ -409,9 +366,6 @@ public sealed class CareerDirector
 
     // The jobs that build a client's hull and are lost with it.
     private bool Guarding => ClientDefence || Escort;
-
-    // The team the placed targets stand on: a ground defence's site is the client's, a strike's the enemy's.
-    private int SiteTeam => GroundDefence ? AimAssist.PlayerTeam : InstantActionRuntime.EnemyTeam;
 
     /// <summary>The director for a career launch, or null outside one. A catalogue or spec that
     /// cannot be built warns and flies without a sortie, as a failed <c>--ia=</c> load does. The
@@ -724,89 +678,6 @@ public sealed class CareerDirector
         return $" + career sortie ({_enemies.Count} enemies, {wingmen} wingmen{(_third.Count > 0 ? $", {_third.Count} third-party" : "")})";
     }
 
-    /// <summary>Stands the spec's targets in the built world as copies of world models, placed over
-    /// the world's ground. The flak on them is adopted and woken. Called once the world emplacements
-    /// stand. It also keeps the ground probe each enemy down reads. Returns the build-summary suffix.</summary>
-    internal string PlaceTargets(AnimRuntime? world, SceneBuilder? scene, GameZ gamez, TurretEmplacementRuntime? guns, IWorldQuery query, Node3D? canopy = null)
-    {
-        _ground = scene != null ? WorldGroundProbe.ForScene(query, scene) : null;
-        if (Mission.Targets.Count == 0)
-        {
-            return "";
-        }
-
-        if (world?.WorldRoot is not { } parent || scene == null)
-        {
-            Log.Warn("core", $"career: no built world to place {Mission.Targets.Count} targets in");
-            return "";
-        }
-
-        var placement = GroundPlacer.Place(Mission, _ground!);
-        foreach (var dropped in placement.Dropped)
-        {
-            Log.Info("core", $"career: {dropped.Prefab} at ({dropped.X:0},{dropped.Z:0}) dropped, no ground fit for it nearby");
-        }
-
-        var clutter = parent.GetNodeOrNull<Node3D>("clutter");
-        foreach (var placed in placement.Placed)
-        {
-            if (PlaceCopy(placed, SiteTeam, world, parent, scene, gamez, guns) is { } target)
-            {
-                _targets.Add(target);
-                // Plants growing through a placed building read as a mistake. The crater cull clears them.
-                // ponytail: a live vegetation rebake mid-sortie rebuilds the canopy and its crowns return.
-                float clear = GroundPlacer.Footprint(placed.Prefab, CareerTunes.Default) + VegetationClearance;
-                var circle = CraterShape.At(placed.Position, radius: clear);
-                int cleared = ClutterCull.Destroy(clutter, circle) + ClutterCull.Destroy(canopy, circle);
-                Log.Info("core", $"career: cleared {cleared} plant(s) within {clear:0} m of {placed.Prefab}");
-            }
-        }
-
-        if (!_targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab))
-        {
-            // ponytail: the sortie still flies but cannot be won; the generator retrying another cluster is the upgrade.
-            Log.Warn("core", $"career: every strike target was dropped, the primary cannot be met");
-        }
-
-        return $" + {_targets.Count} career targets";
-    }
-
-    /// <summary>The strike's supply dumps as objective sites on every pane's Enemy cycle, marked as
-    /// the enemy's and dropped from the cycle once destroyed. A near sortie adds the hookup cone's
-    /// wide end (<see cref="DockSite"/>), the gang's, shown while the way home is open. Null on a
-    /// sortie with neither.</summary>
-    internal ObjectiveSites? Sites(Messages messages)
-    {
-        var dumps = _targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab)
-            .ToDictionary(t => t.Copy.GetParent().Name.ToString(), StringComparer.OrdinalIgnoreCase);
-        var keys = dumps.Keys.ToList();
-        if (GangHull != null)
-        {
-            keys.Add(DockSite);
-        }
-
-        if (CargoRaid)
-        {
-            keys.Add(BoardingSite);
-        }
-
-        if (keys.Count == 0)
-        {
-            return null;
-        }
-
-        return new ObjectiveSites(messages, MissionTargets.Objectives(keys), key => dumps.TryGetValue(key, out var t) ? t.Copy : null)
-        {
-            Sides = key => dumps.TryGetValue(key, out var t)
-                ? new SiteSide(SiteTeam, "Supply Dump", "Defend", "Destroy", Shown: !t.Destroyed)
-                : key == DockSite && DockEntry?.Invoke() is { } entry
-                    ? new SiteSide(AimAssist.PlayerTeam, "Zeppelin Hookup", "Fly Through", "", Shown: HookOpen, At: entry)
-                    : key == BoardingSite && BoardingPoint() is { } point
-                        ? new SiteSide(AimAssist.PlayerTeam, "Boarding Hook", "Fly Through", "", Shown: _surrendered && _capture == null, At: point)
-                        : null,
-        };
-    }
-
     /// <summary>Puts each gang plane's carried damage on it and counts its loaded stock. Posts every
     /// objective on each pane's HUD and ends the sortie on the captain's loss. The captain's cannon
     /// rounds count on <paramref name="projectiles"/> for the hit ratio, and its orders reach the
@@ -819,7 +690,7 @@ public sealed class CareerDirector
         _world = world;
         if (GroundDefence && projectiles != null && world != null)
         {
-            GateSiteFire(projectiles, world);
+            Site.GateSiteFire(projectiles, world);
         }
 
         if (_rigs.Count > 0 && _rigs[0].Controller is { } shooter)
@@ -836,7 +707,7 @@ public sealed class CareerDirector
             CargoBay = world.FindNodes(SiteCatalogue.CargoBayNode, hull).FirstOrDefault();
             if (Defence)
             {
-                ArmDefence(hull);
+                Site.ArmDefence(hull);
             }
 
             LaunchFromCargoBay();
@@ -848,12 +719,12 @@ public sealed class CareerDirector
 
         if (Guarding && ClientHull != null && world?.FindNodes(ClientHull.Node).FirstOrDefault() is { } client)
         {
-            ArmClient(client);
+            Site.ArmClient(client);
         }
 
         if (EnemyHull != null && world?.FindNodes(EnemyHull.Node).FirstOrDefault() is { } target)
         {
-            ArmAssault(target);
+            Site.ArmAssault(target, world);
         }
 
         foreach (var plane in _gang)
@@ -976,7 +847,7 @@ public sealed class CareerDirector
             StepRaiders();
         }
 
-        var dumps = _targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
+        var dumps = Site.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
         int down = dumps.Count(t => t.Destroyed);
         if (down > _dumpsDown)
         {
@@ -1006,14 +877,14 @@ public sealed class CareerDirector
         ReleaseThirdParties();
 
         // Decision 17: a base defence is lost with the hull, by ZeppelinDamage's survivor rule.
-        if (Defence && GangHull != null && _hulls?.IsDead(GangHull.Node) == true)
+        if (Defence && GangHull != null && Site.Zeppelins?.IsDead(GangHull.Node) == true)
         {
             Log.Info("core", $"career: the gang's {GangHull.Node} falls after {_elapsed:0.0} s, the base defence is lost");
             Finish(captainDown: false, hullLost: true);
             return;
         }
 
-        if (Guarding && ClientHull != null && _hulls?.IsDead(ClientHull.Node) == true)
+        if (Guarding && ClientHull != null && Site.Zeppelins?.IsDead(ClientHull.Node) == true)
         {
             Log.Info("core", $"career: the client's {ClientHull.Node} falls after {_elapsed:0.0} s, the {CareerBriefing.Title(Contract.Job).ToLowerInvariant()} is lost");
             Finish(captainDown: false, hullLost: true);
@@ -1021,7 +892,7 @@ public sealed class CareerDirector
         }
 
         // B11, decision 12: destroying the transport takes nothing, so the raid ends with its primary unmet.
-        if (CargoRaid && EnemyHull != null && _hulls?.IsDead(EnemyHull.Node) == true)
+        if (CargoRaid && EnemyHull != null && Site.Zeppelins?.IsDead(EnemyHull.Node) == true)
         {
             Log.Info("core", $"career: the transport {EnemyHull.Node} falls after {_elapsed:0.0} s, its cargo lost with it");
             Post("THE TRANSPORT FALLS, ITS CARGO LOST");
@@ -1029,22 +900,14 @@ public sealed class CareerDirector
             return;
         }
 
-        if (_target != null && !_broadsideOpen && !_surrendered && _gang.Any(g => g.Aircraft.InPlay && g.Aircraft.WorldPosition.DistanceTo(_target.GlobalPosition) <= (EnemyHull!.CannonFireRange ?? 0f)))
-        {
-            _broadsideOpen = _hulls!.SetCannonsEngaged(EnemyHull!.Node, true, "the zeppelin assault, the flight in range");
-            Post("THE ZEPPELIN OPENS ITS GUN PORTS");
-        }
+        Site.StepBroadside(_gang.Select(g => g.Aircraft));
+        Site.StepDocking(dt);
 
-        if (_docking?.Step(dt) == true)
-        {
-            EndDocking();
-        }
-
-        StepPrize();
+        Site.StepPrize(_rigs);
         for (int i = 0; i < Mission.Objectives.Count; i++)
         {
             var objective = Mission.Objectives[i];
-            if (!_met.Contains(i) && IsMet(objective))
+            if (!_met.Contains(i) && Site.IsMet(objective))
             {
                 _met.Add(i);
                 Post($"{(objective.Primary ? "PRIMARY" : "SECONDARY")} COMPLETE: {CareerBriefing.Objective(objective).ToUpperInvariant()}");
@@ -1157,15 +1020,15 @@ public sealed class CareerDirector
     private void StepRaiders()
     {
         string? node = Defence ? GangHull?.Node : ClientHull?.Node;
-        int hull = _hulls == null || node == null ? -1
-            : Enumerable.Range(0, _hulls.LiveCount).FirstOrDefault(i => _hulls.NodeAt(i) == node, -1);
+        int hull = Site.Zeppelins == null || node == null ? -1
+            : Enumerable.Range(0, Site.Zeppelins.LiveCount).FirstOrDefault(i => Site.Zeppelins.NodeAt(i) == node, -1);
         if (hull < 0)
         {
             return;
         }
 
         _raidParts.Clear();
-        _hulls!.CollectHullParts(hull, _raidParts);
+        Site.Zeppelins!.CollectHullParts(hull, _raidParts);
         _raidPursuers.Clear();
         foreach (var plane in _gang.Where(g => !g.IsSettled && g.Aircraft.InPlay && g.Aircraft.Team == AimAssist.PlayerTeam))
         {
@@ -1292,7 +1155,7 @@ public sealed class CareerDirector
             {
                 // B19: the site's buildings stay ranked with the gang in reach, and the bias pulls the pick to them.
                 pilot.Gunner.StructuresWithAircraft = true;
-                pilot.Gunner.RatingBiases = new[] { new AiRatingBias(SiteBiasPattern, CareerTunes.Default.GroundDefenceSiteBias, null) };
+                pilot.Gunner.RatingBiases = new[] { new AiRatingBias(Site.SiteBiasPattern, CareerTunes.Default.GroundDefenceSiteBias, null) };
             }
         }
 
@@ -1484,53 +1347,10 @@ public sealed class CareerDirector
         }
 
         var at = ai.WorldPosition;
-        bool overLand = _ground?.Sample(at.X, at.Z) is { Water: false };
+        bool overLand = Site.Ground?.Sample(at.X, at.Z) is { Water: false };
         var down = new EnemyDown(flight.Airframe, guns, StockEngine, rockets, overLand, ai.BailedOut, byGang, Ace: AceOf(flight)?.Roster);
         Log.Info("core", $"career: enemy {ai.Name} down at ({at.X:0},{at.Z:0}) over {(overLand ? "land" : "water")}, {(ai.BailedOut ? "bailed" : "no chute")}, {(byGang ? "by the gang" : "by no one of the gang")}, guns {string.Join("/", guns.Select(g => g.Calibre is { } c ? $".{(c + 3) * 10}{(g.Twin ? "x2" : "")}" : "-"))}, rockets {Stock(rockets, id => id)}");
         return down;
-    }
-
-    // One target as a copy of its world model, in a holder of its own. Copies keep the model's name,
-    // which the animation index reads, and never clash as siblings.
-    private CareerTarget? PlaceCopy(PlacedTarget placed, int team, AnimRuntime world, Node3D parent, SceneBuilder scene, GameZ gamez, TurretEmplacementRuntime? guns)
-    {
-        if (CareerSorties.ModelFor(_session.Chapter, placed.Prefab) is not { } modelName
-            || gamez.FindByName(modelName) is not { } model
-            || scene.BuildSubtree(model) is not { } copy)
-        {
-            Log.Warn("core", $"career: no {_session.Chapter} world model for prefab '{placed.Prefab}', not placed");
-            return null;
-        }
-
-        var holder = new Node3D
-        {
-            Name = $"{TargetHolder}{_targets.Count}",
-            Position = placed.Position,
-            Rotation = new Vector3(0f, Mathf.DegToRad(placed.YawDeg), 0f),
-        };
-        copy.Name = modelName;
-        copy.Position = Vector3.Zero;
-        holder.AddChild(copy);
-        parent.AddChild(holder);
-        var pool = world.IndexSpawnedCopy(copy).FirstOrDefault(p => p.Anchor == copy || copy.IsAncestorOf(p.Anchor));
-        if (pool != null && placed.Prefab != MissionGenerator.FlakPrefab)
-        {
-            // A team puts the dump on the AI's structure list, as a mission structure's node team does.
-            // The flak's adopted gun is already a turret candidate, so its pool stays unowned.
-            pool.Team = team;
-        }
-
-        IReadOnlyList<TurretController> adopted = guns?.Adopt(copy) ?? Array.Empty<TurretController>();
-        string armed = "";
-        if (adopted.Count > 0)
-        {
-            guns!.SetTeamUnder(copy, team);
-            int woke = guns.SetActivatedUnder(copy, true);
-            armed = $", {adopted.Count} gun(s) adopted, {woke} woken on team {team}";
-        }
-
-        Log.Info("core", $"career: {placed.Prefab} as a copy of '{modelName}' at ({placed.Position.X:0},{placed.Position.Y:0},{placed.Position.Z:0}) yaw {placed.YawDeg:0}, {pool?.MaxHealth ?? 0f:0} HP{armed}");
-        return new CareerTarget(placed.Prefab, copy, pool, adopted);
     }
 
     private bool ReserveDue()
@@ -1539,7 +1359,7 @@ public sealed class CareerDirector
         int down = first.Count(e => _down.Contains(e.Aircraft));
         // A ground defence's site is the client's: a building of it down is no strike target's.
         return CareerSorties.ReserveDue(Mission, _elapsed, first.Count > 0 && down == first.Count,
-            !GroundDefence && _targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab && t.Destroyed), first.Count > 0 && down * 2 >= first.Count);
+            !GroundDefence && Site.Targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab && t.Destroyed), first.Count > 0 && down * 2 >= first.Count);
     }
 
     // The reserve was built inert at its spec position; activation brings it in from there, the
@@ -1626,24 +1446,10 @@ public sealed class CareerDirector
     // What the ending tells the bonuses. A client defence's hull counts lost at its first gas bag down.
     private BonusFacts Facts(bool primary, bool hullLost, int gunShots, int gunHits)
     {
-        int client = ClientHull != null ? _hulls?.SurvivorsOf(ClientHull.Node) ?? -1 : -1;
+        int client = ClientHull != null ? Site.Zeppelins?.SurvivorsOf(ClientHull.Node) ?? -1 : -1;
         return new BonusFacts(primary, _elapsed, hullLost || (client >= 0 && client < ClientHull!.Healthy.Count),
-            _capture != null, _gunKill, _rocketKill, gunShots, gunHits);
+            Site.Capture != null, _gunKill, _rocketKill, gunShots, gunHits);
     }
-
-    private bool IsMet(MissionObjective objective) => objective.Kind switch
-    {
-        ObjectiveKind.DestroyTargets => _targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab)
-            && _targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).All(t => t.Destroyed),
-        ObjectiveKind.DestroyAce => _enemies.Any(e => e.Flight.Ace) && _enemies.Where(e => e.Flight.Ace).All(e => _down.Contains(e.Aircraft)),
-        ObjectiveKind.DestroyCannons => EnemyHull != null && _hulls?.CannonsDown(EnemyHull.Node) == true,
-        // B13: dead engines surrender the hull (StepPrize), so the hull falling or a boarding meets it.
-        ObjectiveKind.DestroyZeppelin => EnemyHull != null && _hulls != null && (_hulls.IsDead(EnemyHull.Node) || _capture != null),
-        ObjectiveKind.CaptureCargo => _capture != null && _docking == null,
-        // B14: the hull still flying at the time, or nothing left to threaten it. A reserve not yet released is not down.
-        ObjectiveKind.EscortHull => _elapsed >= CareerTunes.Default.EscortSeconds || (_enemies.Count > 0 && _enemies.All(e => _down.Contains(e.Aircraft))),
-        _ => _enemies.Where(e => e.Flight.Wave == objective.Wave).All(e => _down.Contains(e.Aircraft)),
-    };
 
     private void Finish(bool captainDown, bool quit = false, bool hullLost = false)
     {
@@ -1655,9 +1461,8 @@ public sealed class CareerDirector
         Relaunch.Close();
 
         // An ending under the docking film lets the plane go, and the boarding it began still counts.
-        if (_docking != null)
+        if (Site.EndDocking())
         {
-            EndDocking();
             int boarded = Mission.Objectives.ToList().FindIndex(o => o.Kind == ObjectiveKind.CaptureCargo);
             if (boarded >= 0)
             {
@@ -1665,7 +1470,7 @@ public sealed class CareerDirector
             }
         }
 
-        if (_surrendered && _capture == null && !hullLost)
+        if (Site.Surrendered && Site.Capture == null && !hullLost)
         {
             // B13: a prize struck but never boarded is paid as a kill and yields nothing.
             int struck = Mission.Objectives.ToList().FindIndex(o => o.Kind == ObjectiveKind.DestroyZeppelin);
@@ -1678,7 +1483,7 @@ public sealed class CareerDirector
         var met = _met.Order().Select(i => Mission.Objectives[i]).ToList();
         // Every primary: a base defence has two, one per raider wave.
         bool primary = !hullLost && Enumerable.Range(0, Mission.Objectives.Count).All(i => !Mission.Objectives[i].Primary || _met.Contains(i));
-        int alive = GangHull != null ? _hulls?.SurvivorsOf(GangHull.Node) ?? -1 : -1;
+        int alive = GangHull != null ? Site.Zeppelins?.SurvivorsOf(GangHull.Node) ?? -1 : -1;
         int gunShots = _projectiles?.CannonRoundsFired ?? 0;
         int gunHits = _projectiles?.CannonHits ?? 0;
         var facts = Facts(primary, hullLost, gunShots, gunHits);
@@ -1699,18 +1504,18 @@ public sealed class CareerDirector
             WeatherFlown = Mission.WeatherMission != null,
             GasbagsLost = alive >= 0 ? GangHull!.Healthy.Count - alive : 0,
             HullLost = hullLost,
-            Prizes = _capture == null ? new() : new() { _capture },
+            Prizes = Site.Capture == null ? new() : new() { Site.Capture },
             Turned = _turned ? _traitor!.Seat.Pilot?.Id : null,
             Rebels = _enemies.Where(e => e.Flight.Rebel >= 0 && Rebels[e.Flight.Rebel].Pilot != null)
                 .Select(e => new RebelReport(Rebels[e.Flight.Rebel].Pilot!.Id, Rebels[e.Flight.Rebel].Plane, _down.Contains(e.Aircraft), e.Aircraft.BailedOut)).ToList(),
             CameraFilmed = primary && _third.Any(t => t.Flight.Camera && !_down.Contains(t.Aircraft)),
             ThirdParties = ThirdPartiesMet(),
-            Crates = _capture == null ? new()
+            Crates = Site.Capture == null ? new()
                 : CargoRaid ? Boarding.RaidCargo(Contract.Seed, Contract.Threat, CareerTunes.Default)
                 : Boarding.ZeppelinCargo(Contract.Seed, CareerTunes.Default),
         };
         Ending = new SortieEnding(primary, met, captainDown, quit, _elapsed, result);
-        Log.Info("core", $"career: sortie over after {_elapsed:0.0} s, primary {(primary ? "met" : "NOT met")}, {result.SecondariesMet} secondaries met{(captainDown ? ", the captain is down" : "")}{(quit ? ", quit through the pause menu" : "")}{(hullLost ? GroundDefence ? ", the defended site is lost" : ", the defended zeppelin is lost" : "")}{(_hulls != null ? $", {result.GasbagsLost} gas bag(s) lost" : "")}");
+        Log.Info("core", $"career: sortie over after {_elapsed:0.0} s, primary {(primary ? "met" : "NOT met")}, {result.SecondariesMet} secondaries met{(captainDown ? ", the captain is down" : "")}{(quit ? ", quit through the pause menu" : "")}{(hullLost ? GroundDefence ? ", the defended site is lost" : ", the defended zeppelin is lost" : "")}{(Site.Zeppelins != null ? $", {result.GasbagsLost} gas bag(s) lost" : "")}");
         foreach (var report in result.Planes)
         {
             Log.Info("core", $"career: result plane {report.Plane}: armour lost {string.Join("/", report.ZoneDamage)}, parts hit {report.PartsHit}, {(report.Crashed ? (report.Bailed ? "crashed, bailed" : "crashed") : report.Withdrawn ? "withdrew" : "came home")}{(report.Injury is { } hurt ? $", rolled {hurt}" : "")}, {report.Kills} kill(s), rounds {Stock(report.RoundsFired, l => $".{(l.Calibre + 3) * 10} {l.Kind}")}, rockets {Stock(report.RocketsFired, id => id)}");
@@ -1842,194 +1647,6 @@ public sealed class CareerDirector
             {
                 pad.Pad.Pinned = true;
             }
-        }
-    }
-
-    // A base defence's hull (decision 20, A4's factors): the broadside engaged on every team hostile to its own (B11).
-    // The gunner sets its scatter, the gun deck its re-fire and the gas cells the gas bags' hp and sealing.
-    private void ArmDefence(Node3D hull)
-    {
-        FindHulls(hull);
-        if (_hulls == null || GangHull == null)
-        {
-            Log.Warn("core", $"career: no zeppelin runtime holds the gang's hull, the base defence flies without its broadside and cannot be lost to the hull");
-            return;
-        }
-
-        var tunes = CareerTunes.Default;
-        var defence = _session.CareerSortie?.Defence ?? new CareerDefenceSpec(0, 1.0, 1.0);
-        _hulls.BroadsideOnHostiles = true;
-        _hulls.BroadsideInaccuracyDeg = CareerSorties.BroadsideScatter(defence.GunnerSkill, tunes);
-        var broadside = _hulls.BroadsideOf(GangHull.Node);
-        if (broadside != null)
-        {
-            broadside.FireDelaySeconds = CareerSorties.BroadsideDelay(broadside.FireDelaySeconds, defence.GunDeckFactor);
-        }
-
-        int bags = _hulls.ScaleGasbags(GangHull.Node, (float)defence.GasCellsHullFactor);
-        if (defence.GasCellsSealRate > 0)
-        {
-            _hulls.SealGasbags(GangHull.Node, (float)defence.GasCellsSealRate, (float)tunes.GasCellsSealDelaySeconds);
-        }
-
-        bool engaged = _hulls.SetCannonsEngaged(GangHull.Node, true, "the base defence");
-        Log.Info("core", $"career: base defence, the gang's broadside {(engaged ? "engaged" : "missing")} on every team hostile to its own, gunner skill {defence.GunnerSkill} scatter {_hulls.BroadsideInaccuracyDeg:0.#} deg, gun deck x{defence.GunDeckFactor:0.##} re-fire {broadside?.FireDelaySeconds ?? 0f:0.#} s, gas cells x{defence.GasCellsHullFactor:0.##} on {bags} gas bag(s){(defence.GasCellsSealRate > 0 ? Log.Format($", self-sealing {defence.GasCellsSealRate:0.#} hp/s after {tunes.GasCellsSealDelaySeconds:0.#} s quiet") : "")}");
-    }
-
-    // B16: the client's own broadside, where its record has one, on every hostile team at the record's scatter.
-    private void ArmClient(Node3D hull)
-    {
-        FindHulls(hull);
-        if (_hulls == null || ClientHull == null)
-        {
-            Log.Warn("core", $"career: no zeppelin runtime holds the client's hull, the defence cannot be lost to it");
-            return;
-        }
-
-        // C3's cargozep1 record is deactivated, out of the world until a mission script wakes it.
-        bool woken = _hulls.Wake(ClientHull.Node);
-        _hulls.BroadsideOnHostiles = true;
-        string job = CareerBriefing.Title(Contract.Job).ToLowerInvariant();
-        bool engaged = _hulls.SetCannonsEngaged(ClientHull.Node, true, "the " + job);
-        Log.Info("core", $"career: {job}, the client's {ClientHull.Node}{(woken ? " woken" : "")}, {(engaged ? "its broadside engaged on every team hostile to its own" : "no broadside")}, lost below {ClientHull.NumHealthyRequired} of {ClientHull.Healthy.Count} gas bags");
-    }
-
-    // B12, B11: the target's or transport's guns woken with it, as Instant Action wakes its objective
-    // zeppelin's. Its broadside waits for the flight to come within the record's cannon_fire_range (Step).
-    private void ArmAssault(Node3D hull)
-    {
-        FindHulls(hull);
-        if (_hulls == null || EnemyHull == null)
-        {
-            Log.Warn("core", $"career: no zeppelin runtime holds the assault's hull, it cannot be brought down");
-            return;
-        }
-
-        _target = hull;
-        string job = CareerBriefing.Title(Contract.Job).ToLowerInvariant();
-
-        // A hull from another mission is posed by that mission's resets, as the gang's is stowed. The host
-        // world shows its burnt panels and broken crane beside the healthy ones. The wake comes after.
-        if (_world != null && Mission.EnemyZeppelin is { } site && site.Mission != HostMission
-            && MissionAnim?.Invoke(_session.Chapter, site.Mission) is { } own)
-        {
-            Log.Info("core", $"career: the {job}'s {EnemyHull.Node} posed by {site.Mission}'s resets ({_world.ApplyResetsWithin(hull, own.Defs)} definition(s))");
-        }
-
-        _hookpoint = CargoRaid ? _world?.FindNodes(HookPoint, hull).FirstOrDefault() : null;
-
-        // ponytail: C2/M05 hangs its story's pods (a fighter among them) under cargozep2's brokenzep cranes.
-        // A raid flies the plain hull, the pods hidden; a provisional call the user may reverse.
-        if (CargoRaid && _world != null)
-        {
-            foreach (var pods in _world.FindNodes(StoryPods, hull))
-            {
-                _world.SetTargetActive(pods, false);
-            }
-        }
-
-        // B11: C3's cargozep1 record is deactivated, out of the world until a mission script wakes it.
-        bool woken = _hulls.Wake(EnemyHull.Node);
-        int guns = _hulls.WakeTurrets(EnemyHull.Node, "the " + job);
-        Log.Info("core", $"career: {job} on {EnemyHull.Node}{(woken ? " (woken)" : "")}, {guns} gun(s) woken, its broadside waits for the flight within {EnemyHull.CannonFireRange ?? 0f:0} m, won when its hull falls (survivors below {EnemyHull.NumHealthyRequired} of {EnemyHull.Healthy.Count} gas bags) or when boarded, struck on its {EnemyHull.Engines.Count} engines dead or its escort down");
-    }
-
-    // B13, decision 10: the prize strikes its colours on its engines or its escort (Boarding). A human
-    // flying level through the cone under it then boards it. Keyed on the hull, not the job; a hunt's navy hull (B15)
-    // never strikes, provisional.
-    private void StepPrize()
-    {
-        if (Defence || _target == null || _hulls == null || EnemyHull is not { } prize || _capture != null || _hulls.IsDead(prize.Node))
-        {
-            return;
-        }
-
-        var tunes = CareerTunes.Default;
-        if (!_surrendered)
-        {
-            int down = _enemies.Count(e => _down.Contains(e.Aircraft));
-            bool engines = _hulls.EnginesDead(prize.Node);
-            if (Boarding.Surrenders(engines, _enemies.Count, down))
-            {
-                _surrendered = _hulls.Surrender(prize.Node);
-                Post(_hookpoint != null ? "THE ZEPPELIN STRIKES ITS COLOURS: FLY LEVEL UNDER ITS CRANE HOOK TO BOARD"
-                    : "THE ZEPPELIN STRIKES ITS COLOURS: FLY LEVEL UNDER IT TO BOARD");
-                Log.Info("core", $"career: the prize {prize.Node} strikes its colours after {_elapsed:0.0} s ({(engines ? "its engines dead" : $"its escort of {_enemies.Count} down")}), boarded level within {tunes.BoardingConeRadius:0} m of {tunes.BoardingConeLength:0} m under {(_hookpoint != null ? "its crane hook" : "it")}");
-            }
-
-            return;
-        }
-
-        // The boarding point marked for the captain once its target pool offers it.
-        if (!_boardingMarked && _rigs.Count > 0 && _rigs[0].Controller?.Targeting.Selection?.Select(BoardingSite) == true)
-        {
-            _boardingMarked = true;
-        }
-
-        foreach (var rig in _rigs)
-        {
-            if (rig.Controller is { InPlay: true } plane
-                && Boarding.Boards(_surrendered, BoardingPoint()!.Value, plane.WorldPosition, plane.GlobalTransform.Basis, tunes))
-            {
-                // B11: a raid keeps the cargo, not the hull; a transport rolls A4's fitted-plane find instead.
-                _capture = new CapturedPrize(CargoRaid ? PrizeKind.Transport : PrizeKind.Zeppelin, prize.Node, tunes.PrizeZeppelinCaptives);
-                _docking = _hookpoint != null ? DockingRun.Start(this, plane) : null;
-                Post(_docking != null ? "THE CRANE HOOKS YOU ON: THE ZEPPELIN IS BOARDED" : "THE ZEPPELIN IS BOARDED");
-                Log.Info("core", $"career: {plane.Name} boards the prize {prize.Node} after {_elapsed:0.0} s, {_capture.Captives} prisoner(s) taken{(_docking != null ? Log.Format($", docking on its crane for {_docking.Seconds:0.0} s") : "")}");
-                return;
-            }
-        }
-    }
-
-    // Where a surrendered prize is boarded: its crane hook, else the hull's origin; null with no target.
-    private Vector3? BoardingPoint() => (_hookpoint ?? _target)?.GlobalPosition;
-
-    // The docking film let go of its plane: the capture now counts (IsMet), so the raid's primary is met.
-    private void EndDocking()
-    {
-        if (_docking == null)
-        {
-            return;
-        }
-
-        _docking.Release();
-        _docking = null;
-        Log.Info("core", $"career: the crane lets the boarding plane go after {_elapsed:0.0} s");
-    }
-
-    // B19, decision 26 on the site: the gang's rounds damage no part of a placed copy, the raiders' still do.
-    // Wraps the hulls' gate, which OppositionStage set before the director begins.
-    private void GateSiteFire(ProjectilePool projectiles, AnimRuntime world)
-    {
-        var hulls = projectiles.WorldDamageGate;
-        int logged = 0;
-        projectiles.WorldDamageGate = (body, weapon, team) =>
-        {
-            if (team == AimAssist.PlayerTeam && world.Destructibles.Resolve(body) is { } inst && OnSite(inst))
-            {
-                if (logged++ < 8)
-                {
-                    Log.Info("flight", $"career: the site's {TargetPool.NameOf(inst)} hit by team {team}'s {weapon.Id} blocked, its own side");
-                }
-
-                return false;
-            }
-
-            return hulls?.Invoke(body, weapon, team) ?? true;
-        };
-        Log.Info("core", $"career: ground defence, team {AimAssist.PlayerTeam}'s rounds refused on the site's {_targets.Count} placed target(s)");
-    }
-
-    // Whether the pool stands in one of the placed targets' copies.
-    private bool OnSite(DestructibleRegistry.Instance inst) =>
-        _targets.Any(t => t.Copy == inst.Anchor || t.Copy.IsAncestorOf(inst.Anchor));
-
-    // The runtime OppositionStage adds beside the world under its own name.
-    private void FindHulls(Node3D hull)
-    {
-        for (Node? at = hull.GetParent(); at != null && _hulls == null; at = at.GetParent())
-        {
-            _hulls = at.GetNodeOrNull<ZeppelinRuntime>("zeppelins");
         }
     }
 
@@ -2317,7 +1934,7 @@ public sealed class CareerDirector
         }
 
         return current.Source is ObjectiveSite site
-            ? _targets.FirstOrDefault(t => string.Equals(t.Copy.GetParent()?.Name.ToString(), site.Node, StringComparison.OrdinalIgnoreCase))?.Pool
+            ? Site.Targets.FirstOrDefault(t => string.Equals(t.Copy.GetParent()?.Name.ToString(), site.Node, StringComparison.OrdinalIgnoreCase))?.Pool
             : current.Source;
     }
 
@@ -2422,117 +2039,6 @@ public sealed class CareerDirector
     private FlightController? NearestAttacker(Vector3 from) =>
         _enemies.Concat(_third).Select(e => e.Aircraft).Concat(_turned ? new[] { _traitor!.Aircraft } : Array.Empty<FlightController>()).Where(AttacksCaptain)
             .OrderBy(a => a.WorldPosition.DistanceSquaredTo(from)).FirstOrDefault();
-
-    // B11's boarding on the transport's crane, C4/M03's docking film on this world's crane. The plane rides a
-    // carriage under the hook point on cg_hookup_player's script while the crane runs cg_hook_motion's two.
-    // Then cg_unhook_player's script lets it go at its boarding speed.
-    private sealed class DockingRun
-    {
-        // The slowest a plane leaves the hook, so one boarded nearly stalled still flies off.
-        private const float MinLeaveSpeed = 30f;
-
-        private readonly AnimRuntime _world;
-        private readonly FlightController _plane;
-        private readonly Node3D _carriage;
-        private readonly List<Mech3.Anim.ScriptPlayback> _hookup;
-        private readonly SiScript _ride;
-        private readonly SiScript _leave;
-        private readonly float _speed;
-        private Mech3.Anim.ScriptPlayback? _unhook;
-        private float _t;
-
-        private DockingRun(AnimRuntime world, FlightController plane, Node3D carriage, List<Mech3.Anim.ScriptPlayback> hookup, SiScript ride, SiScript leave)
-        {
-            _world = world;
-            _plane = plane;
-            _carriage = carriage;
-            _hookup = hookup;
-            _ride = ride;
-            _leave = leave;
-            _speed = Math.Max(MinLeaveSpeed, plane.WorldVelocity.Length());
-        }
-
-        // The film's length: the ride on the hook, then the release.
-        public float Seconds => _ride.Duration + _leave.Duration;
-
-        // The film started on plane, or null where the world or the install lacks it, so the boarding takes no time.
-        public static DockingRun? Start(CareerDirector director, FlightController plane)
-        {
-            if (director._world is not { } world || director._hookpoint is not { } point || point.GetParent() is not Node3D hook
-                || hook.GetParent() is not Node3D crane || director.MissionAnim?.Invoke(DockingWorld, DockingMission) is not { } film)
-            {
-                return null;
-            }
-
-            SiScript? Script(string anim, string objectName) => film.Defs.FirstOrDefault(d => d.AnimName == anim) is { } def
-                ? def.SiScriptIds.Select(film.Script).FirstOrDefault(s => s?.ObjectName == objectName)
-                : null;
-            if (Script(DockingHookup, "player") is not { } ride || Script(DockingUnhook, "player") is not { } leave)
-            {
-                return null;
-            }
-
-            var carriage = new Node3D { Name = DockingCarriage };
-            point.AddChild(carriage);
-            var hookup = new List<Mech3.Anim.ScriptPlayback> { new(world, carriage, ride) };
-            foreach (var (node, name) in new[] { (crane, Crane), (hook, CraneHook) })
-            {
-                if (Script(DockingCrane, name) is { } script)
-                {
-                    hookup.Add(new(world, node, script));
-                }
-            }
-
-            plane.Held = true;
-            world.Play(HookExtend);
-            var run = new DockingRun(world, plane, carriage, hookup, ride, leave);
-            run.Place();
-            return run;
-        }
-
-        // One step of the film; true once it has let the plane go.
-        public bool Step(float dt)
-        {
-            _t += dt;
-            if (_t < _ride.Duration)
-            {
-                foreach (var playback in _hookup)
-                {
-                    playback.Seek(_t);
-                }
-            }
-            else
-            {
-                if (_unhook == null)
-                {
-                    _unhook = new(_world, _carriage, _leave);
-                    _world.Play(HookRetract);
-                }
-
-                _unhook.Seek(_t - _ride.Duration);
-            }
-
-            Place();
-            return _t >= Seconds;
-        }
-
-        // The plane let go off the carriage's last pose, flying along its nose.
-        public void Release()
-        {
-            if (_plane.Held)
-            {
-                _plane.ReleaseHeld(-_carriage.GlobalBasis.Z * _speed);
-            }
-
-            _carriage.QueueFree();
-        }
-
-        private void Place()
-        {
-            var at = _carriage.GlobalPosition;
-            _plane.PlaceHeld(at, at - _carriage.GlobalBasis.Z);
-        }
-    }
 
     // One seated gang plane in the air, and what it has taken, spent and scored since Begin.
     private sealed class GangPlane
