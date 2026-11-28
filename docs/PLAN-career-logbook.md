@@ -21,7 +21,8 @@ The plan builds on the career page split of #429, which is on the career branch
 `ccr-8016035e-a2d0lf`, and its work branches from there and stays on the career branch like
 all career work. The plan is not only a redraw: the port's four sub-pages dissolve into the Market,
 Aircraft and Zeppelin tabs, the market sells fitted aircraft, a plane sells whole, and a Timeline
-page is new. Out of scope: the REFIT hangar, which stays 4:3 until it has a wide design; the
+page is new. The REFIT hangar is the last item (E55): the user is prototyping its wide design, and
+it lands once that design is accepted. Out of scope: the
 Legends acts' briefings, which career phase 6 plays through these sortie screens
 (PLAN-career-legends-coop item C22); rolled aircraft fits and worn offers; any economy retune. No item is
 drawn from a `backlog` issue. #429 is a prerequisite, not a source, and its state was read in this
@@ -40,8 +41,8 @@ session only through its body and the `split-pages` branch at 891a847f3.
   are 16:9 screens in own art, over a chapter's world and over a generated one.
 - The scrapbook drawing of the career pages is gone, and the career suites pass on the new screens.
 
-**The REFIT hangar is not redrawn here.** It keeps its original art and its side bars until it has
-a wide design (decision 4).
+**The REFIT hangar comes last (E55).** It keeps its original art and its side bars until its wide
+design, which the user is prototyping, is accepted.
 
 ## Decisions (2026-11-28)
 
@@ -50,7 +51,7 @@ a wide design (decision 4).
 | 1 | Which of the four prototype designs? | **D, "Logbook on the chart"**, with pocket stopwatches for heat and fame whose rim carries a four-colour band, one colour per 25 step. |
 | 2 | Which screen shape? | **A wide authored space for the career screens**, so they fill a 16:9 monitor as the prototype does. |
 | 3 | What does a window that is not 16:9 show? | **A fixed 1067x600 authored space, letterboxed elsewhere**, as the 800x600 board is today. One layout to design and test. |
-| 4 | How do the briefing, flight check, ammunition and debrief appear? | **At 16:9 on the table, in own art, as the prototype's sortie screens.** Every career screen is 16:9. The REFIT hangar is the one original 4:3 board left, and it has no wide design yet. |
+| 4 | How do the briefing, flight check, ammunition and debrief appear? | **At 16:9 on the table, in own art, as the prototype's sortie screens.** Every career screen is 16:9. The REFIT hangar gets its wide design inside this plan, as the last item (E55), once the user's prototype of it is accepted. |
 | 5 | Whose art? | **Our own, none of the original game's images.** Placeholders rendered from the prototype first, then a Blender scene for the final set, which also renders the opening and the page turn as frame strips. |
 | 6 | Which tabs? | **The prototype's ten.** Ammunition and parts go to Market. The market's aircraft go to Aircraft. Selling splits between Market and Aircraft. The zeppelin gets its own tab. Timeline is new. |
 | 7 | Where does stripping a plane happen? | **In the Hangar.** A sale on the Aircraft tab sells the plane whole. |
@@ -132,18 +133,20 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 51. ☐ The Blender scene and the final stills
 52. ☐ Flat motion: the log's flight, the notes, the hands, the chart
 53. ☐ The opening and the page turn as frame strips
+55. ☐ The REFIT hangar at 16:9
 54. ☐ At-the-controls batch
 
 ## Dependency and parallelism notes
 
-Everything waits for #429's page split to land on the career branch. A1 blocks A2, and A2 blocks
+#429's page split is on the career branch. A1 blocks A2, and A2 blocks
 B12 and everything after it. A3 and A4 are independent of A2 and of each other. B11 needs only the
 prototype and can run first or beside wave A. B12 → B13 → B14 → B15 is a chain, and B15's look check
 gates wave C. The wave C pages each need B12 and A3; C24 blocks C25. C32 also needs B14, whose
 stopwatches it moves, and blocks C33 to C36; C34 blocks C35, whose chit is a sheet of C34's
 clipboard; C36 blocks C30. Wave D needs all of wave C. E51
-needs B11's slot list and can run beside wave C; E52 and E53 need B14 and at least one landed page;
-E54 is last.
+needs B11's slot list and can run beside wave C; E52 and E53 need B14 and at least one landed page.
+E55 waits for the user's accepted REFIT prototype and is the last item to build; E54's batch then
+covers it too.
 
 File contention: every page registers with the new screen module, so one owner holds that file while
 pages run in parallel and each page agent owns its own page and content files. C24 edits
@@ -670,9 +673,10 @@ from it. The layout and the swap are the prototype's.
 
 **Approach.** One page with a sheet state: the roster, the pilot list, the plane list and C35's
 chit. A list shows one candidate per row with the facts the choice needs, and says why one that
-cannot fly cannot. A list longer than a sheet scrolls. <TODO: what today's flight check and picker
-allow that the prototype does not show, such as an empty seat's rules.> <TODO: whether swapping two
-seats is today's rule or a new one.>
+cannot fly cannot. A list longer than a sheet scrolls. Picking a pilot who already flies another
+seat swaps the two seats' pilots, and picking a plane already chosen for another seat swaps the
+planes (the user's rule). <TODO: what today's flight check and picker allow that the prototype does
+not show, such as an empty seat's rules.>
 
 **Model recommendation.** <TODO: not settled in the session.>
 
@@ -756,17 +760,17 @@ C30's salvage and C34's plane sheet have landed before deleting their old homes.
 
 ## D42 ☐ File the follow-up issues
 
-**Goal.** The two deferred decisions exist as issues.
+**Goal.** The deferred decision exists as an issue.
 
-**Evidence (confidence: traced).** Decisions 4 and 8 of this plan.
+**Evidence (confidence: traced).** Decision 8 of this plan. The REFIT hangar is no longer deferred:
+it is E55.
 
-**Approach.** File one issue for a wide REFIT hangar and one for rolled aircraft fits with worn
-condition, per `docs/agents/issue-tracker.md`. <TODO: every career screen is to be 16:9 (decision
-4); whether the REFIT hangar gets its design inside this plan or as that issue was not asked.>
+**Approach.** File one issue for rolled aircraft fits with worn condition, per
+`docs/agents/issue-tracker.md`.
 
-**Model recommendation.** <TODO: not settled in the session.>
+**Model recommendation.** Haiku-class; a filing.
 
-**Verify.** Both issues are open and each cites its decision.
+**Verify.** The issue is open and cites decision 8.
 
 **⚠ Traps.** None known.
 
@@ -836,6 +840,26 @@ other side stands in. <TODO: frame count and strip size against the texture budg
 
 **⚠ Traps.** The page's text cannot ride a rendered leaf, so the arriving page's text appears as
 the leaf lands, as the prototype does it.
+
+## E55 ☐ The REFIT hangar at 16:9
+
+**Goal.** The career's REFIT opens a 16:9 hangar in own art, in the design the user is prototyping,
+and the original 4:3 hangar is left to the campaign and Instant Action.
+
+**Evidence (confidence: lead-only).** Today REFIT opens the original hangar over the gang's plane
+through the hangar page's `refit` door (`OriginalCareerScreen`'s constructor, `CareerHangarPage`).
+The wide design is being prototyped with the user in another session and is not yet accepted.
+
+**Approach.** <TODO: from the accepted REFIT prototype: its layout, what it reuses of the original
+hangar's content, and its art slots for B11 and E51.>
+
+**Model recommendation.** <TODO: after the prototype.>
+
+**Verify.** The hangar suites' refit cases through the new screen; posed captures for the user's
+look check.
+
+**⚠ Traps.** The campaign and Instant Action keep the original hangar; replace only the career's
+door to it.
 
 ## E54 ☐ At-the-controls batch
 
