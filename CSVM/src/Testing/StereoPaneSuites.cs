@@ -192,7 +192,7 @@ internal static class StereoPaneSuites
             });
         }
 
-        var rig = new WorldFlareRig(Spec.SessionSpec.Parse(new[] { "--chapter=C3" }), null);
+        var rig = new WorldFlareRig(Spec.SessionSpec.Parse(new[] { "--chapter=C3" }).Look, null);
         rig.Build(rigs, textures, ctx.RequireInterp(), "C3", root);
         var quads = new System.Collections.Generic.List<(int Pane, MeshInstance3D Quad)>(rig.Quads());
         ctx.Check(rig.InstanceCount == paneMasks.Length && quads.Count == paneMasks.Length * WorldFlareRig.Elements.Count,

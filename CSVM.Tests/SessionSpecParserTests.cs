@@ -437,6 +437,15 @@ public class SessionSpecParserTests
         Assert.Contains(s.Warnings, w => w.Category == "core" && w.Message.StartsWith("--net-port-base:", System.StringComparison.Ordinal));
     }
 
+    /// <summary>An unreadable mip source keeps the earlier one and says so.</summary>
+    [Fact]
+    public void AnUnreadableMipSourceIsRefused()
+    {
+        var s = SessionSpec.Parse(new[] { "--mips=generated", "--mips=sharp" });
+        Assert.Equal(Mech3.TextureArchive.MipSource.Generated, s.Look.Mips);
+        Assert.Contains(s.Warnings, w => w.Category == "world" && w.Message.StartsWith("--mips='sharp'", System.StringComparison.Ordinal));
+    }
+
     /// <summary>A join shaped by numbers or by a soak cell's name carries the conditions, with no
     /// warning. Without the flag nothing is shaped.</summary>
     [Fact]
@@ -493,19 +502,19 @@ public class SessionSpecParserTests
     [Fact]
     public void EnhancedPassDoorsAccumulate()
     {
-        Assert.Equal(EnhancedPasses.None, SessionSpec.Parse(new[] { "--fly" }).SkippedPasses);
-        Assert.Equal(EnhancedPasses.Ssao, SessionSpec.Parse(new[] { "--no-ssao" }).SkippedPasses);
-        Assert.Equal(EnhancedPasses.Ssr, SessionSpec.Parse(new[] { "--no-ssr" }).SkippedPasses);
-        Assert.Equal(EnhancedPasses.Glow, SessionSpec.Parse(new[] { "--no-glow" }).SkippedPasses);
+        Assert.Equal(EnhancedPasses.None, SessionSpec.Parse(new[] { "--fly" }).Look.SkippedPasses);
+        Assert.Equal(EnhancedPasses.Ssao, SessionSpec.Parse(new[] { "--no-ssao" }).Look.SkippedPasses);
+        Assert.Equal(EnhancedPasses.Ssr, SessionSpec.Parse(new[] { "--no-ssr" }).Look.SkippedPasses);
+        Assert.Equal(EnhancedPasses.Glow, SessionSpec.Parse(new[] { "--no-glow" }).Look.SkippedPasses);
         Assert.Equal(
-            EnhancedPasses.SoftShadows, SessionSpec.Parse(new[] { "--no-soft-shadows" }).SkippedPasses);
-        Assert.Equal(EnhancedPasses.Ocean, SessionSpec.Parse(new[] { "--no-ocean" }).SkippedPasses);
+            EnhancedPasses.SoftShadows, SessionSpec.Parse(new[] { "--no-soft-shadows" }).Look.SkippedPasses);
+        Assert.Equal(EnhancedPasses.Ocean, SessionSpec.Parse(new[] { "--no-ocean" }).Look.SkippedPasses);
 
         var all = SessionSpec.Parse(new[] { "--no-ssao", "--no-ssr", "--no-glow", "--no-soft-shadows", "--no-ocean" });
         Assert.Equal(
             EnhancedPasses.Ssao | EnhancedPasses.Ssr | EnhancedPasses.Glow | EnhancedPasses.SoftShadows
                 | EnhancedPasses.Ocean,
-            all.SkippedPasses);
+            all.Look.SkippedPasses);
     }
 
     /// <summary><c>--dump-ocean-mask=</c> carries its path and leaves the run's mode alone, since it
@@ -513,9 +522,9 @@ public class SessionSpecParserTests
     [Fact]
     public void OceanMaskDumpCarriesItsPath()
     {
-        Assert.Equal("", SessionSpec.Parse(new[] { "--fly" }).OceanMaskPath);
+        Assert.Equal("", SessionSpec.Parse(new[] { "--fly" }).Look.OceanMaskPath);
         var spec = SessionSpec.Parse(new[] { "--fly", "--chapter=C1B", "--dump-ocean-mask=mask.png" });
-        Assert.Equal("mask.png", spec.OceanMaskPath);
+        Assert.Equal("mask.png", spec.Look.OceanMaskPath);
         Assert.True(spec.Fly);
     }
 
@@ -525,19 +534,19 @@ public class SessionSpecParserTests
     public void TerrainShadowFlagsCarryTheirValues()
     {
         var spec = SessionSpec.Parse(new[] { "--fly", "--chapter=C3" });
-        Assert.True(spec.TerrainShadows);
-        Assert.Equal("", spec.TerrainShadowPath);
+        Assert.True(spec.Look.TerrainShadows);
+        Assert.Equal("", spec.Look.TerrainShadowPath);
         spec = SessionSpec.Parse(new[] { "--fly", "--chapter=C3", "--terrain-shadows=off", "--dump-terrain-shadow=shadow.png" });
-        Assert.False(spec.TerrainShadows);
-        Assert.Equal("shadow.png", spec.TerrainShadowPath);
-        Assert.True(SessionSpec.Parse(new[] { "--fly", "--terrain-shadows=on" }).TerrainShadows);
-        Assert.False(spec.VegetationShadows);
-        Assert.True(SessionSpec.Parse(new[] { "--fly", "--vegetation-shadows=on" }).VegetationShadows);
+        Assert.False(spec.Look.TerrainShadows);
+        Assert.Equal("shadow.png", spec.Look.TerrainShadowPath);
+        Assert.True(SessionSpec.Parse(new[] { "--fly", "--terrain-shadows=on" }).Look.TerrainShadows);
+        Assert.False(spec.Look.VegetationShadows);
+        Assert.True(SessionSpec.Parse(new[] { "--fly", "--vegetation-shadows=on" }).Look.VegetationShadows);
         Assert.True(spec.Fly);
-        Assert.Equal(4f, spec.TerrainShadowCell);
-        Assert.Equal(8f, SessionSpec.Parse(new[] { "--fly", "--terrain-shadow-cell=8" }).TerrainShadowCell);
-        Assert.Equal(2f, SessionSpec.Parse(new[] { "--fly", "--terrain-shadow-cell=0.5" }).TerrainShadowCell);
-        Assert.Equal(4f, SessionSpec.Parse(new[] { "--fly", "--terrain-shadow-cell=huge" }).TerrainShadowCell);
+        Assert.Equal(4f, spec.Look.TerrainShadowCell);
+        Assert.Equal(8f, SessionSpec.Parse(new[] { "--fly", "--terrain-shadow-cell=8" }).Look.TerrainShadowCell);
+        Assert.Equal(2f, SessionSpec.Parse(new[] { "--fly", "--terrain-shadow-cell=0.5" }).Look.TerrainShadowCell);
+        Assert.Equal(4f, SessionSpec.Parse(new[] { "--fly", "--terrain-shadow-cell=huge" }).Look.TerrainShadowCell);
     }
 
     /// <summary><c>--volumetric-clouds=</c> names off or a march resolution, reads the retired on as half,

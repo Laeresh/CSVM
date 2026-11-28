@@ -88,7 +88,7 @@ internal sealed class OceanStage
         }
         if (Ocean != null || _worldScene == null || _textures == null)
             return;
-        if ((_spec.SkippedPasses & EnhancedPasses.Ocean) != 0)
+        if ((_spec.Look.SkippedPasses & EnhancedPasses.Ocean) != 0)
         {
             Log.Info("world", $"ocean: skipped (--no-ocean)");
             return;
@@ -99,11 +99,11 @@ internal sealed class OceanStage
             foreach (var v in vessels.Vessels)
                 hulls.Add(v.Body);
         }
-        Ocean = Ocean.Create(_plane, _worldScene, _textures, Hulls, hulls, AnimatedMovers(hulls), Sea, _spec.OceanMaskPath);
+        Ocean = Ocean.Create(_plane, _worldScene, _textures, Hulls, hulls, AnimatedMovers(hulls), Sea, _spec.Look.OceanMaskPath);
         if (Ocean != null)
         {
             Ocean.DebugDrive = _spec.DebugWake;
-            if (CoastSpray.Create(Ocean, Ocean.Mask, _spec.CoastSpray, _zrdr, _textures, _ambience) is { } spray)
+            if (CoastSpray.Create(Ocean, Ocean.Mask, _spec.Look.CoastSpray, _zrdr, _textures, _ambience) is { } spray)
                 Ocean.AddChild(spray);
             _plane.AddChild(Ocean);
         }

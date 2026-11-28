@@ -231,8 +231,8 @@ public class SessionSpecMenuTests
         Assert.Equal(7ul, spec.Seed);
         Assert.True(spec.Host.Mute);
         Assert.Equal(0f, spec.Host.Volume);
-        Assert.True(spec.NoFog);
-        Assert.Equal(1, spec.AnimLod);
+        Assert.True(spec.Look.NoFog);
+        Assert.Equal(1, spec.Look.AnimLod);
     }
 
     /// <summary>Splitscreen is capped by the rig, not by the pick.</summary>

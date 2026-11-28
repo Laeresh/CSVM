@@ -1181,9 +1181,9 @@ public class SessionSpecTests
     [Fact]
     public void TheCloudJitterDefaultsToTheShippedOffset()
     {
-        Assert.Equal(FogVolumeClutter.ShippedJitter, S("--fly").CloudJitter);
-        Assert.Equal(40f, S("--cloud-jitter=40").CloudJitter);
-        Assert.Equal(0f, S("--cloud-jitter=0").CloudJitter);
+        Assert.Equal(FogVolumeClutter.ShippedJitter, S("--fly").Look.CloudJitter);
+        Assert.Equal(40f, S("--cloud-jitter=40").Look.CloudJitter);
+        Assert.Equal(0f, S("--cloud-jitter=0").Look.CloudJitter);
         Assert.Empty(S("--cloud-jitter=12.5").Warnings);
     }
 
@@ -1193,7 +1193,7 @@ public class SessionSpecTests
         foreach (string bad in new[] { "-1", "wide", "2,5", "NaN" })
         {
             var s = S($"--cloud-jitter={bad}");
-            Assert.Equal(FogVolumeClutter.ShippedJitter, s.CloudJitter);
+            Assert.Equal(FogVolumeClutter.ShippedJitter, s.Look.CloudJitter);
             Assert.Contains(s.Warnings, w => w.Category == "core" && w.Message.Contains("--cloud-jitter"));
         }
     }
@@ -1321,7 +1321,7 @@ public class SessionSpecTests
     public void TheSpecRecordsGlobalsRatherThanApplyingThem()
     {
         var s = S("--tex-override=sky=ff00ff", "--log=anim:debug", "--no-pads");
-        Assert.Equal(new[] { "sky=ff00ff" }, s.TexOverrides);
+        Assert.Equal(new[] { "sky=ff00ff" }, s.Look.TexOverrides);
         Assert.Equal(new[] { "anim:debug" }, s.Host.LogSpecs);
         Assert.True(s.NoPads);
     }

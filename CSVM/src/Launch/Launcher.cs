@@ -299,7 +299,7 @@ public partial class Launcher : Node3D
 
         // The drop-in writes statics every material built afterwards reads, so it is applied here
         // rather than carried as a session value.
-        foreach (string name in _spec.TexOverrides)
+        foreach (string name in _spec.Look.TexOverrides)
         {
             TextureDropIn.SetScratchDir(repoRoot);
             TextureDropIn.AddOverride(name);
@@ -311,7 +311,7 @@ public partial class Launcher : Node3D
         }
         // Read by every archive built afterwards, for the same reason the drop-in's state is a
         // static: it settles once per launch and no consumer chooses it.
-        TextureArchive.Mips = _spec.Mips;
+        TextureArchive.Mips = _spec.Look.Mips;
         // A connected pad with stick drift steers the free camera and nudges the flight model,
         // which quietly makes a "deterministic" scripted run not one. SDL's hints don't help
         // (Godot 4.7 enumerates the pad regardless), so the switch is ours.
@@ -637,7 +637,7 @@ public partial class Launcher : Node3D
         Effects.TerrainShadow.RegisterGlobals();
         Effects.CloudShadow.RegisterGlobals();
         Mech3.CityGround.RegisterGlobal();
-        Mech3.CityGround.Folder = _spec.CityGround;
+        Mech3.CityGround.Folder = _spec.Look.CityGround;
 
         // After every global: a listed shader reading one compiles against it. A --det run keeps no
         // list unless --shader-list= names one, so no golden depends on what earlier loads wore.
@@ -1639,7 +1639,7 @@ public partial class Launcher : Node3D
         // anything to work on. The cockpit pass duplicates this Environment
         // (CockpitOverlay.NewOverlay) and inherits the settings.
         if (GraphicsMode.Enhanced)
-            EnhancedLook.ApplyEnvironment(_env, true, _spec.SkippedPasses);
+            EnhancedLook.ApplyEnvironment(_env, true, _spec.Look.SkippedPasses);
         AddChild(new WorldEnvironment { Environment = _env });
     }
 

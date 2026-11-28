@@ -95,7 +95,7 @@ internal sealed class SkyStage
     /// the built one is dropped and the other is built. A stereo session never swaps.</summary>
     public void FollowGraphicsMode()
     {
-        if (_flareTextures == null || (WorldFlare != null) == UsesWorldFlare(_xrHead != null, GraphicsMode.Enhanced, _spec.ScreenFlare))
+        if (_flareTextures == null || (WorldFlare != null) == UsesWorldFlare(_xrHead != null, GraphicsMode.Enhanced, _spec.Look.ScreenFlare))
         {
             return;
         }
@@ -122,7 +122,7 @@ internal sealed class SkyStage
     /// fog. The lens flare follows in every mode, after the domes it anchors to.</summary>
     public void Build(BuildState state, WorldBuilder builder)
     {
-        if (_spec.Fly || _spec.Freecam || _spec.SkyZoneExplicit)
+        if (_spec.Fly || _spec.Freecam || _spec.Look.SkyZoneExplicit)
         {
             BuildWeather(state, builder);
         }
@@ -178,14 +178,14 @@ internal sealed class SkyStage
     // The rig UsesWorldFlare picks for the mode that stands now.
     private void BuildFlare()
     {
-        if (UsesWorldFlare(_xrHead != null, GraphicsMode.Enhanced, _spec.ScreenFlare))
+        if (UsesWorldFlare(_xrHead != null, GraphicsMode.Enhanced, _spec.Look.ScreenFlare))
         {
-            WorldFlare = new WorldFlareRig(_spec, _xrHead);
+            WorldFlare = new WorldFlareRig(_spec.Look, _xrHead);
             WorldFlare.Build(_rigs, _flareTextures!, _flareInterp, _spec.Chapter, _worldRoot);
         }
         else
         {
-            Flare = new LensFlareRig(_spec);
+            Flare = new LensFlareRig(_spec.Look);
             Flare.Build(_rigs, _flareTextures!, _flareInterp, _spec.Chapter);
         }
     }
@@ -199,7 +199,7 @@ internal sealed class SkyStage
         var fogVolumes = FogVolumeSpec.VolumesOf(state.Gamez);
         var fogVolumeSpec = FogVolumeSpec.Load(state.ChapterZrdr);
         var cloudField = FogVolumeClutter.Create(state.Gamez, state.Textures,
-            fogVolumeSpec, fogVolumes, _spec.CloudJitter);
+            fogVolumeSpec, fogVolumes, _spec.Look.CloudJitter);
         CloudField = cloudField;
         if (cloudField != null)
         {
@@ -207,8 +207,8 @@ internal sealed class SkyStage
             // The jitter is named on every launch, not only when a flag moved it. The shipped
             // offset is a remake-only rule over the decoded lattice, so a run's record has to say
             // which field it drew.
-            string jitterVia = _spec.CloudJitter > 0f
-                ? $", remake jitter {_spec.CloudJitter:0.#} m" : ", decoded lattice, no jitter";
+            string jitterVia = _spec.Look.CloudJitter > 0f
+                ? $", remake jitter {_spec.Look.CloudJitter:0.#} m" : ", decoded lattice, no jitter";
             Log.Info("world", $"fogvol clouds: {cloudField.InstanceCount} sprites ({cloudField.BaseCount} base + {cloudField.ExtensionCount} map-edge extension) over {fogVolumes.Count} volume(s), {cloudField.Summary}{jitterVia}");
         }
         // ⚠ Read the fvol zone from the data, never assume it. A chapter authoring -1 keeps the

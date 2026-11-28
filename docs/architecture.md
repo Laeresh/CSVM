@@ -1156,6 +1156,7 @@ original's own message set, with ids and guarantees, is in [`org/multiplayer-mes
 
 - `src/Spec/SessionSpec.cs`, the launch args as one immutable, engine-free value: `Parse` parses **and** resolves, plus the pure arg parsers the tests reach.
 - `src/Spec/HostSpec.cs`, the part of the launch spec about the process: data root, packs and mods, audio, vsync, focus, the control port, logging and the perf probes.
+- `src/Spec/LookSpec.cs`, the part of the launch spec about how the world is rendered: sky zone, fog, flare, clutter, enhanced passes, shadows, the map-edge fold, graphics mode, MSAA, mips and texture drop-ins.
 - `src/Spec/ProbeSpec.cs`, the part of the launch spec that captures a session or drives and ends it: screenshots, glTF export, the dumps, the headless tests and the texture census.
 - `src/Spec/XrSimSpec.cs`, the `--xr-sim[=spec]` stand-in headset as one value: head pose, IPD, eye size, field of view and what a screenshot saves.
 - `src/Spec/BasePaths.cs`, the repo and data roots, the located game-file source and the game data read through it, as one value.
