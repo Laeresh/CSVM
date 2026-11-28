@@ -4,13 +4,15 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CSVM.Flight.Hangar;
+using CSVM.Mech3;
 using CSVM.Session.Career;
 using CSVM.UI.Menu;
 using Xunit;
 
 namespace CSVM.Tests;
 
-/// <summary>The eight ports, read from the committed table, one per chapter world. Each remembers its own board, shelf and recruits while the
+/// <summary>The nine ports, read from the committed table: one per original chapter world, then Barstow, which flies the
+/// generated desert over C2. Each remembers its own board, shelf and recruits while the
 /// gang is elsewhere, and its board flies its world above its region's floor. Version 3 saves every
 /// port; a version 2 save moors at Hawaii with its one port's stock.</summary>
 public class CareerPortsTests
@@ -20,21 +22,25 @@ public class CareerPortsTests
     private static CareerNations Shipped => CareerNations.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_nations.json"));
 
     [Fact]
-    public void TheTable_HasOnePortPerWorld_AndShipyardsAtHollywoodSkyHavenAndManhattan()
+    public void TheTable_HasOnePortPerOriginalWorld_ThenBarstow_AndShipyardsAtHollywoodSkyHavenAndManhattan()
     {
-        Assert.Equal(new[] { "C3", "C1", "C1B", "C1C", "C2", "C2B", "C4", "C5" }, CareerPorts.All.Select(p => p.World));
+        Assert.Equal(new[] { "C3", "C1", "C1B", "C1C", "C2", "C2B", "C4", "C5", "C2" }, CareerPorts.All.Select(p => p.World));
+        Assert.Equal(new[] { "barstow" }, CareerPorts.All.Where(p => p.Biome != null).Select(p => p.Id));
         Assert.Equal(CareerPorts.All.Count, CareerPorts.All.Select(p => p.Id).Distinct().Count());
         Assert.Equal(new[] { "C2", "C4", "C5" }, CareerPorts.All.Where(p => p.Shipyard).Select(p => p.World));
         Assert.Equal(CareerPorts.StartWorld, CareerPorts.Start.World);
     }
 
-    // The user's rule: one port per original chapter world; a port on any other world is a procedural or new map.
+    // The user's rule, widened: a port flies an original chapter's world, one port per world, or a generated world
+    // over the chapter its biome borrows. Barstow is the first of the second kind.
     [Fact]
-    public void TheTable_HasOnePortPerChapterWorldItUses_AndUniqueIds()
+    public void TheTable_HasOnePortPerOriginalChapterWorld_AndGeneratedWorldsOverTheirBorrowedChapter()
     {
         var chapters = MenuChapters.All.Select(c => c.Code).ToHashSet();
-        var onChapters = CareerPorts.All.Where(p => chapters.Contains(p.World)).ToList();
-        Assert.All(onChapters.GroupBy(p => p.World), g => Assert.Single(g));
+        var original = CareerPorts.All.Where(p => p.Biome == null).ToList();
+        Assert.All(original, p => Assert.Contains(p.World, chapters));
+        Assert.All(original.GroupBy(p => p.World), g => Assert.Single(g));
+        Assert.All(CareerPorts.All.Where(p => p.Biome != null), p => Assert.Equal((GeneratedWorld.Biome, GeneratedWorld.Chapter), (p.Biome, p.World)));
         Assert.Equal(CareerPorts.All.Count, CareerPorts.All.Select(p => p.Id).Distinct().Count());
     }
 
@@ -46,6 +52,12 @@ public class CareerPortsTests
         Assert.Throws<JsonException>(() => CareerPorts.Parse("{ \"ports\": [ { " + Row + ", \"world\": \"C3\", \"dock\": 1 } ] }"));
         Assert.Throws<JsonException>(() => CareerPorts.Parse("{ \"ports\": [ { " + Row.Replace("Hawaii", "Atlantis", System.StringComparison.Ordinal) + ", \"world\": \"C3\" } ] }"));
         Assert.Throws<JsonException>(() => CareerPorts.Parse("{ \"ports\": [ { " + Row + " } ] }"));
+
+        // A biome is the desert over its borrowed chapter, with a place to name.
+        Assert.Equal("desert", CareerPorts.Parse("{ \"ports\": [ { " + Row + ", \"world\": \"C2\", \"biome\": \"desert\", \"place\": \"P\" } ] }")[0].Biome);
+        Assert.Throws<JsonException>(() => CareerPorts.Parse("{ \"ports\": [ { " + Row + ", \"world\": \"C3\", \"biome\": \"desert\", \"place\": \"P\" } ] }"));
+        Assert.Throws<JsonException>(() => CareerPorts.Parse("{ \"ports\": [ { " + Row + ", \"world\": \"C2\", \"biome\": \"tundra\", \"place\": \"P\" } ] }"));
+        Assert.Throws<JsonException>(() => CareerPorts.Parse("{ \"ports\": [ { " + Row + ", \"world\": \"C2\", \"biome\": \"desert\" } ] }"));
     }
 
     [Theory]
@@ -57,6 +69,7 @@ public class CareerPortsTests
     [InlineData("catalina", "Nation of Hollywood", true)] // an island off the polygon
     [InlineData("sky-haven", "Colorado Free State", false)]
     [InlineData("manhattan", "Empire State", false)]
+    [InlineData("barstow", "Nation of Hollywood", false)]
     public void EachPort_LiesInItsNation(string id, string nation, bool atSea)
     {
         var port = CareerPorts.Of(id)!;
@@ -89,14 +102,16 @@ public class CareerPortsTests
         var state = Gang(cash: 1_000_000);
         state.AdvanceDays(40);
 
-        Assert.Equal(new[] { 1, 1, 1, 1, 2, 2, 2, 3 }, state.Voyage.Ports.Select(p => state.Tunes.ThreatFloorOf(p.Port.Region)));
+        Assert.Equal(new[] { 1, 1, 1, 1, 2, 2, 2, 3, 2 }, state.Voyage.Ports.Select(p => state.Tunes.ThreatFloorOf(p.Port.Region)));
         foreach (var port in state.Voyage.Ports)
         {
             int floor = state.Tunes.ThreatFloorOf(port.Port.Region);
-            Assert.Equal(state.Tunes.BoardSize - state.Rivals.HeldAt(port.Port.Id, state.Day), port.Board.Offers.Count);
+            Assert.Equal(state.Tunes.BoardSize - state.Rivals.HeldAt(port.Port.Id, state.Day), port.Board.Offers.Count(c => c.Id > 0));
             Assert.All(port.Board.Offers, c =>
             {
-                Assert.Equal(port.Port.World, c.Chapter);
+                // A neighbour offer (id below 0) flies Barstow's desert over its borrowed chapter.
+                Assert.Equal(c.Id > 0 ? port.Port.World : GeneratedWorld.Chapter, c.Chapter);
+                Assert.Equal(c.Id < 0 || port.Port.Biome != null, c.Generated != null);
                 Assert.InRange(c.Threat, floor, 5);
             });
         }
@@ -197,10 +212,10 @@ public class CareerPortsTests
         Assert.Equal(state.Jobs.ActiveContract, loaded.Jobs.ActiveContract);
         Assert.All(loaded.Voyage.Board.Offers, c => Assert.Equal(CareerPorts.StartWorld, c.Chapter));
 
-        // The other ports roll this week's stock and a full board on their own worlds.
+        // The other ports roll this week's stock and a full board on their own worlds, a neighbour offer on Barstow's.
         Assert.Equal(state.Voyage.PortAt("manhattan")!.Shelf.Airframes, loaded.Voyage.PortAt("manhattan")!.Shelf.Airframes);
-        Assert.All(loaded.Voyage.Ports.Skip(1), p => Assert.Equal(loaded.Tunes.BoardSize, p.Board.Offers.Count));
-        Assert.All(loaded.Voyage.Ports.Skip(1), p => Assert.All(p.Board.Offers, c => Assert.Equal(p.Port.World, c.Chapter)));
+        Assert.All(loaded.Voyage.Ports.Skip(1), p => Assert.Equal(loaded.Tunes.BoardSize, p.Board.Offers.Count(c => c.Id > 0)));
+        Assert.All(loaded.Voyage.Ports.Skip(1), p => Assert.All(p.Board.Offers, c => Assert.Equal(c.Id > 0 ? p.Port.World : GeneratedWorld.Chapter, c.Chapter)));
     }
 
     /// <summary>Binds <see cref="CareerPorts.All"/> to the repository's file before any test runs.</summary>

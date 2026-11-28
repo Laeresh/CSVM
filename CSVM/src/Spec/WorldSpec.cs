@@ -194,7 +194,8 @@ public sealed record WorldSpec
         };
 
     /// <summary>A copy flying a career flight check's <paramref name="sortie"/>, for
-    /// <see cref="SessionSpec.FromCareer"/>. No Instant Action or campaign pick rides along.</summary>
+    /// <see cref="SessionSpec.FromCareer"/>. No Instant Action or campaign pick rides along. The stage is the sortie's
+    /// generated world, none for a contract over its chapter, as <c>--stage=generated:</c> would set it.</summary>
     internal WorldSpec WithCareer(CareerSortieSpec sortie) =>
         this with
         {
@@ -206,6 +207,8 @@ public sealed record WorldSpec
             CampaignProfile = null,
             CampaignMissionSeq = null,
             CampaignWingman = null,
+            GeneratedSeed = sortie.Generated?.Seed,
+            GeneratedCoast = sortie.Generated?.Coast ?? false,
         };
 
     /// <summary>A copy flying <paramref name="sortie"/>, which <c>--career-seed=</c> fills with a

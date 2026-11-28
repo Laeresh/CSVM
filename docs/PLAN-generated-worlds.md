@@ -120,8 +120,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave D, career
 
-11. ☐ A mission saves its solved grid
-12. ☐ The board offers desert contracts, and the work moves onto the career branch
+11. ☑ A mission saves its solved grid
+12. ◐ The board offers desert contracts, and the work moves onto the career branch
 
 ## Dependency and parallelism notes
 
@@ -1647,7 +1647,7 @@ as outlines), for the user to compare with C9's render.
 
 # Wave D, career
 
-## D11 ☐ A mission saves its solved grid
+## D11 ☑ A mission saves its solved grid
 
 **Goal.** A generated mission stores its grid (tile name and rotation per cell, and its pins), and
 loading it rebuilds the same world.
@@ -1655,17 +1655,26 @@ loading it rebuilds the same world.
 **Evidence (confidence: lead-only).** Decisions 2 and 21.
 
 **Approach.** The grid goes into the mission's saved data; a reshaped tile shows its new form, and a
-cell naming a tile that no longer exists is solved again from the mission's seed. <TODO: where
-`CareerStore` keeps a contract's mission>
+cell naming a tile that no longer exists is solved again from the mission's seed. A contract carries
+its world as `Contract.Generated` (`GeneratedStage`: biome, seed, coast, grid). `SavedGrid` names each
+cell's tile, turn and place in its turned box, and each pin; `CareerStore` writes it in the contract's
+optional `generated` key, so no version bump. The grid is kept the first time the briefing solves it
+(`CareerSortieDraft.Open` through `Jobs.KeepGrid`): not at the offer, which would solve every offer
+with tiles that need the engine, and not at the accept, which is engine-free. FLY always opens the
+draft first. `GeneratedWorld.Solve` and `Apply` lay a saved grid as named; one naming a missing tile,
+a turn past 3 or a cell outside its turned box solves the seed again. A contract or save without a
+grid solves from its seed.
 
-**Model recommendation.** <TODO: tier>
+**Model recommendation.** Top tier; it threads the store, the spec and the world build.
 
 **Verify.** Unit tests: a save round-trips the grid, and a missing tile is solved again to a matching
 fill.
 
-**⚠ Traps.** <TODO>
+**⚠ Traps.** `SavedGrid` compares by value: `CareerFeature.CompleteSortie` compares the active
+contract with the flown one across a restored snapshot. `SeamTiles.LoadDesert()` crashes the test
+host; tests read `TileSolverTests.Desert`.
 
-## D12 ☐ The board offers desert contracts, and the work moves onto the career branch
+## D12 ◐ The board offers desert contracts, and the work moves onto the career branch
 
 **Goal.** The career's board offers contracts flown in the generated desert, and `genworld` moves
 onto the career branch.
@@ -1680,13 +1689,36 @@ original world or a generated or designed one, and Barstow is the first of the s
 each port by `Port.Id`, so the new id is fixed once chosen. The port is Barstow in the Hollywood
 region (decision 26); Hollywood's and Catalina's boards offer a desert contract about once in six
 offers (decision 27); about one desert contract in three flies the coastal variant (decision 28).
-<TODO: how a contract carries its world seed and coast flag, and how a menu sortie reaches
-`--stage=generated:` without the command line> <TODO: whether Barstow has a shipyard> Moving onto
-the career branch stays the user's call at the time.
+Moving onto the career branch stays the user's call at the time.
 
-**Model recommendation.** <TODO: tier>
+- **The port.** `Port` gains `Biome` and `Place`; `World` stays the borrowed chapter, so the threat
+  floor, weather, `CanFly` and `Factions.Assign` work unchanged. Barstow is the last row: Hollywood
+  region, (34.90, -117.02), no shipyard, the Nation of Hollywood, biome `desert`, place "the Mojave
+  desert". The file refuses a biome other than the desert over C2, or one without a place.
+- **The world seed and coast** are draws on the contract's seed (`Port.StageFor`, stream
+  `generated world`), so a contract always flies the same world; `GeneratedCoastShare` is 1/3.
+- **The boards.** Every offer of Barstow's board is generated. Hollywood's and Catalina's add a
+  Barstow contract after each own offer on a stream of its own, at `NeighbourGeneratedChance` (0.25,
+  about one offer in six), at most two at once, on ids below 0. No own offer's slot, id, draw or place
+  moves, and rivals never take a generated offer, so the pinned seeds and the original boards stand.
+  A base defence and an event sortie at Barstow fly its world too.
+- **The menu sortie.** `CareerSorties.SortieOf` carries `Contract.Generated` on
+  `CareerSortieSpec.Generated`; `SessionSpec.FromCareer` sets `GeneratedSeed` and `GeneratedCoast`
+  from it, and `ContractFor` hands the saved grid to the world build and the catalogue. A
+  `--career-seed=` launch keeps its flags.
+- **The text.** The board's terms line ends "Over the Mojave desert" (" coast" for a coastal one) and
+  the briefing's second line is "Over the Mojave desert." The wording is the user's to change.
 
-**Verify.** <TODO>
+**Model recommendation.** Top tier; it touches the career's dice, store and launch.
+
+**Verify.** Unit tests (`CareerGeneratedWorldsTests`): Barstow in the table and its nation, its board
+all generated over every C2 job, the neighbours' share near 1/6 and the coastal share near 1/3, every
+own offer of every board unchanged against the draw switched off, the stable world seed, the store's
+round-trip of a grid, a missing tile solved again, an older save loading. Probes: the map with
+Barstow, `--menu=career:contracts-barstow`, `contracts-hollywood`, `briefing-desert` and
+`briefing-desert-coast`; a desert contract flown the menu's way, inland and coastal; `--career-seed=70`
+over `desert,1` unchanged.
 
 **⚠ Traps.** Moving onto the career branch is the user's call at the time; until then nothing from
-`genworld` is committed there.
+`genworld` is committed there. A neighbour offer that took one of the board's own slots, or drew on
+its streams, would move every pinned seed's offers; it stands after them on streams of its own.

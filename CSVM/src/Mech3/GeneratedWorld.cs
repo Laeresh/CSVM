@@ -241,9 +241,10 @@ public static class GeneratedWorld
     /// <summary>Swaps <paramref name="gamez"/>'s ground for the desert <paramref name="tiles"/>
     /// solve into for <paramref name="seed"/> around <paramref name="pins"/>, in place, with a sea
     /// along -z when <paramref name="coast"/>. A tile object or paint naming another chapter reads that chapter's world
-    /// through <paramref name="chapters"/>, once, and lets it go. ⚠ Only on a private decode: the chapter's shared one is read-only.</summary>
+    /// through <paramref name="chapters"/>, once, and lets it go. A <paramref name="saved"/> grid is laid as <see cref="Solve"/> rules.
+    /// ⚠ Only on a private decode: the chapter's shared one is read-only.</summary>
     public static GameZ? Apply(GameZ? gamez, int seed, SeamTiles? tiles, IReadOnlyList<TileSolver.Pin>? pins = null, bool coast = false,
-        Func<string, GameZ?>? chapters = null)
+        Func<string, GameZ?>? chapters = null, SavedGrid? saved = null)
     {
         if (gamez?.FindByName("world1") is not { Kind: "World", HasArea: true } world
             || world.PartitionCellNodes is not { } oldCells)
@@ -271,7 +272,7 @@ public static class GeneratedWorld
             Log.Error("world", $"generated world: {Chapter} has no sea material, the sea draws as sand");
         }
         var (waterMetres, waterTint) = WaterLook(gamez, water);
-        var terrain = Solve(tiles, seed, pins, coast)!;
+        var terrain = Solve(tiles, seed, pins, coast, saved)!;
         var donors = new Donors(gamez, chapters);
         // A material per paint texture the placed tiles lay, from a chapter this install holds.
         var paints = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -390,14 +391,20 @@ public static class GeneratedWorld
     /// <summary>The ground <see cref="Apply"/> lays for <paramref name="seed"/> and
     /// <paramref name="pins"/>, as heights and grounds with no mesh, so a career sortie picks its
     /// sites before the build. The solve is deterministic, so both reads see one world.
-    /// Null when <paramref name="tiles"/> does not fit the grid.</summary>
-    public static Grid? Solve(SeamTiles? tiles, int seed, IReadOnlyList<TileSolver.Pin>? pins = null, bool coast = false)
+    /// A <paramref name="saved"/> grid is laid as it names its tiles, solving nothing (decision 21). One naming a tile the set
+    /// no longer has is solved again from the seed. Null when <paramref name="tiles"/> does not fit the grid.</summary>
+    public static Grid? Solve(SeamTiles? tiles, int seed, IReadOnlyList<TileSolver.Pin>? pins = null, bool coast = false, SavedGrid? saved = null)
     {
         if (!Fits(tiles))
         {
             return null;
         }
-        return new Grid(tiles, TileSolver.Solve(tiles, ChunksPerSide, seed, BorderCells, pins, SeaAllowed(tiles, seed, coast)), seed, BorderCells);
+        var kept = saved?.In(tiles, ChunksPerSide);
+        if (saved != null && kept == null)
+        {
+            Log.Warn("world", $"generated world: the saved grid names a tile or cell this set no longer has, solving seed {seed} again");
+        }
+        return new Grid(tiles, kept ?? TileSolver.Solve(tiles, ChunksPerSide, seed, BorderCells, pins, SeaAllowed(tiles, seed, coast)), seed, BorderCells);
     }
 
     /// <summary>The chapter's vegetation <paramref name="entry"/> for the desert: its sand set at <see cref="SandStamps"/>
@@ -1169,6 +1176,7 @@ public static class GeneratedWorld
             _ground = new byte[_quads * _quads];
             var placed = solved.Cells;
             Placements = placed;
+            Solved = solved;
             for (int cell = 0; cell < placed.Length; cell++)
             {
                 // A multi-cell tile's cell reads its own part of the tile's box.
@@ -1284,6 +1292,12 @@ public static class GeneratedWorld
 
         /// <summary>The solved tile and turn of each cell, row by row from the low x, low z corner.</summary>
         public IReadOnlyList<TileSolver.Placement> Placements { get; }
+
+        /// <summary>The solve laid, with its pins where the solve finally put them.</summary>
+        public TileSolver.Solution Solved { get; }
+
+        /// <summary>The grid as a save keeps it, its tiles by name (decision 21).</summary>
+        public SavedGrid Saved => SavedGrid.Of(_tiles, Solved);
 
         public float Spacing { get; }
 
@@ -1778,3 +1792,9 @@ public static class GeneratedWorld
 
     }
 }
+
+/// <summary>
+/// The generated world a career contract flies (decision 2). Its tiles solve from the seed, with a sea along -z on a
+/// coast. The grid is that first solve, saved once, so every later read lays the same world.
+/// </summary>
+public sealed record GeneratedStage(string Biome, int Seed, bool Coast, SavedGrid? Grid = null);

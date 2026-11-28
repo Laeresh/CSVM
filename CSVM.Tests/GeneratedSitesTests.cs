@@ -374,7 +374,30 @@ public class GeneratedSitesTests
     /// over its ground, across seeds and worlds. The ambush still waits above the start. Every zeppelin, the base defences' and
     /// the hunt's navy hull among them, clears its ground within <see cref="GeneratedSites.HullLook"/>.</summary>
     [Fact]
-    public void GeneratedSpawnsClearTheirGround()
+    public void GeneratedSpawnsClearTheirGround() =>
+        SpawnsClear(new ulong[] { 1, 2, 3, 4, 5, 7, 8, 10, 30, 108, 176 }, minFlown: 25, minHulls: 10);
+
+    /// <summary><see cref="GeneratedSpawnsClearTheirGround"/> over the first 40 career seeds. Release tier: about 30 s, over the
+    /// landing gate's unit budget. The default tier's slice keeps every job type and the seeds that once started low.</summary>
+    [Fact]
+    [Trait("Tier", "Release")]
+    public void GeneratedSpawnsClearTheirGroundOverManySeeds() =>
+        SpawnsClear(Enumerable.Range(1, 40).Select(s => (ulong)s).Append(108UL).Append(176UL).ToArray(), minFlown: 70, minHulls: 20);
+
+    /// <summary>A seed launch on the generated stage keeps the borrowed chapter and starts at the
+    /// sortie's own start, not the stage's override over the middle.</summary>
+    [Fact]
+    public void ASeedLaunchKeepsTheBorrowedChapterAndItsOwnStart()
+    {
+        var spec = CareerSorties.ResolveSpec(Spec.SessionSpec.Parse(new[] { "--career-seed=70", "--stage=generated:desert,1" }));
+        Assert.Equal(GeneratedWorld.Chapter, spec.World.Chapter);
+        Assert.Equal(1, spec.World.GeneratedSeed);
+        Assert.Null(spec.Placement.SpawnAt);
+        Assert.NotNull(Spec.SessionSpec.Parse(new[] { "--stage=generated:desert,1" }).Placement.SpawnAt);
+    }
+
+    // Every sortie the career seeds and each base defence kind generate on worlds 1 to 3, each spawn checked against its ground.
+    private static void SpawnsClear(ulong[] seeds, int minFlown, int minHulls)
     {
         var tiles = TileSolverTests.Desert;
         var aces = AceNames.Load(System.IO.Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_ace_names.json"));
@@ -385,7 +408,7 @@ public class GeneratedSitesTests
             var openSites = GeneratedSites.From(open, hulls: Borrowed);
             // Seeds 8, 108 and 176 started a strike or ground defence under 30 m over the ground, 108 under it on world 3.
             // A base defence of each kind too: the ambush's raiders, the collectors and the hunt with its navy hull.
-            var jobs = Enumerable.Range(1, 40).Append(108).Append(176).Select(s => ((ulong)s, ContractBoard.FirstOffer((ulong)s), DefenceKind.Ambush))
+            var jobs = seeds.Select(s => (s, ContractBoard.FirstOffer(s), DefenceKind.Ambush))
                 .Concat(Enum.GetValues<DefenceKind>().Select(kind => (1UL, ContractBoard.FirstOffer(1) with { Job = JobType.Defence }, kind)));
             foreach (var (seed, contract, kind) in jobs)
             {
@@ -415,19 +438,7 @@ public class GeneratedSitesTests
                 }
             }
         }
-        Assert.True(flown > 70 && thirds > flown && hulls > 20, $"only {flown} sorties generated, {thirds} third-party planes, {hulls} zeppelins");
-    }
-
-    /// <summary>A seed launch on the generated stage keeps the borrowed chapter and starts at the
-    /// sortie's own start, not the stage's override over the middle.</summary>
-    [Fact]
-    public void ASeedLaunchKeepsTheBorrowedChapterAndItsOwnStart()
-    {
-        var spec = CareerSorties.ResolveSpec(Spec.SessionSpec.Parse(new[] { "--career-seed=70", "--stage=generated:desert,1" }));
-        Assert.Equal(GeneratedWorld.Chapter, spec.World.Chapter);
-        Assert.Equal(1, spec.World.GeneratedSeed);
-        Assert.Null(spec.Placement.SpawnAt);
-        Assert.NotNull(Spec.SessionSpec.Parse(new[] { "--stage=generated:desert,1" }).Placement.SpawnAt);
+        Assert.True(flown > minFlown && thirds > flown && hulls > minHulls, $"only {flown} sorties generated, {thirds} third-party planes, {hulls} zeppelins");
     }
 
     // A one-cell world1 over C2's area with the desert's three ground materials, for Apply.

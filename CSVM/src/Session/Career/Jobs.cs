@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Mech3;
 
 namespace CSVM.Session.Career;
 
@@ -60,7 +61,8 @@ public sealed class Jobs
 
     /// <summary>The contract a flight check flies for <see cref="PendingEventSortie"/>, at the moored port's threat floor and
     /// world. The duel flies a duel and the mutiny a patrol. The merchant is a client defence for its fee or a cargo raid on the
-    /// port's owner. The hunters are a base defence against a security company. Null for none, the camera plane, or no rebel left.</summary>
+    /// port's owner. The hunters are a base defence against a security company. A generated world's port flies its world.
+    /// Null for none, the camera plane, or no rebel left.</summary>
     public Contract? EventSortieContract
     {
         get
@@ -87,8 +89,9 @@ public sealed class Jobs
             int fee = kind == EventSortieKind.MerchantDefence
                 ? (int)Math.Round(Tunes.FeeBand(threat).Min * Tunes.MerchantFeeShare, MidpointRounding.AwayFromZero)
                 : 0;
-            return new Contract(0, job, EmployerKind.Militia, threat, fee, day, day, dice.Next(0), moored.World,
-                EmployerFaction: employer, TargetFaction: target, Event: kind);
+            ulong seed = dice.Next(0);
+            return new Contract(0, job, EmployerKind.Militia, threat, fee, day, day, seed, moored.World,
+                EmployerFaction: employer, TargetFaction: target, Event: kind, Generated: moored.StageFor(seed, Tunes));
         }
     }
 
@@ -98,10 +101,11 @@ public sealed class Jobs
 
     /// <summary>The pending base defence as the contract a flight check flies (decision 16): no fee, the
     /// destination's threat floor, its world. It names no employer or target faction, and its employer
-    /// kind is never read. Its seed is on the kind's own stream. Null with none pending.</summary>
+    /// kind is never read. Its seed is on the kind's own stream. At a generated world's port it flies that world. Null with none pending.</summary>
     public Contract? DefenceContract => PendingDefence is { } port
-        ? new Contract(0, JobType.Defence, EmployerKind.Militia, Tunes.ThreatFloorOf(port.Region), 0, _career.Day, _career.Day,
-            CareerDice.For(_career.Seed, PendingDefenceKind switch { DefenceKind.Ambush => "defence", DefenceKind.Collectors => "collectors", _ => "hunt" }, _career.Day).Next(0), port.World)
+        && CareerDice.For(_career.Seed, PendingDefenceKind switch { DefenceKind.Ambush => "defence", DefenceKind.Collectors => "collectors", _ => "hunt" }, _career.Day).Next(0) is var seed
+        ? new Contract(0, JobType.Defence, EmployerKind.Militia, Tunes.ThreatFloorOf(port.Region), 0, _career.Day, _career.Day, seed, port.World,
+            Generated: port.StageFor(seed, Tunes))
         : null;
 
     /// <summary>Whether the active contract can be flown now: a plane can fly and the captain is fit.</summary>
@@ -306,6 +310,21 @@ public sealed class Jobs
         }
 
         return pick;
+    }
+
+    /// <summary>Keeps <paramref name="grid"/> on the active contract's generated world, the first solve its briefing laid
+    /// (decision 2), so the flight and every later briefing lay that grid. False, changing nothing, without such a world
+    /// or once one is kept.</summary>
+    public bool KeepGrid(SavedGrid grid)
+    {
+        ArgumentNullException.ThrowIfNull(grid);
+        if (ActiveContract?.Generated is not { Grid: null } stage)
+        {
+            return false;
+        }
+
+        ActiveContract = ActiveContract with { Generated = stage with { Grid = grid } };
+        return true;
     }
 
     /// <summary>Clears the pending base defence. A lost one is plundered of <see cref="CareerTunes.DefencePlunderShare"/>

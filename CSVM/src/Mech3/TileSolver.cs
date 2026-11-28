@@ -435,3 +435,84 @@ public static class TileSolver
         }
     }
 }
+
+/// <summary>
+/// A solved grid as a save keeps it (decision 21). Each cell is "tile turn dx dz", row by row, and each pin "tile turn
+/// col row". Tiles go by name, so a reshaped tile draws its new form and a removed one is noticed. Compared by value,
+/// since a career compares a restored contract with the flown one.
+/// </summary>
+public sealed record SavedGrid(IReadOnlyList<string> Cells, IReadOnlyList<string> Pins)
+{
+    /// <summary><paramref name="solution"/> over <paramref name="tiles"/> as names.</summary>
+    public static SavedGrid Of(SeamTiles tiles, TileSolver.Solution solution)
+    {
+        ArgumentNullException.ThrowIfNull(tiles);
+        ArgumentNullException.ThrowIfNull(solution);
+        string Name(int tile) => tiles.Tiles[tile].Name;
+        return new SavedGrid(
+            solution.Cells.Select(p => FormattableString.Invariant($"{Name(p.Tile)} {p.Rotation} {p.Dx} {p.Dz}")).ToArray(),
+            solution.Pins.Select(p => FormattableString.Invariant($"{Name(p.Tile)} {p.Rotation} {p.Col} {p.Row}")).ToArray());
+    }
+
+    /// <summary>The solution these names make over <paramref name="tiles"/> on an <paramref name="n"/> x <paramref name="n"/> grid.
+    /// Null for a wrong count, or an entry naming a missing tile, a turn past 3 or a cell outside its turned box.</summary>
+    public TileSolver.Solution? In(SeamTiles tiles, int n)
+    {
+        ArgumentNullException.ThrowIfNull(tiles);
+        var index = new Dictionary<string, int>();
+        for (int t = tiles.Tiles.Count - 1; t >= 0; t--)
+        {
+            index[tiles.Tiles[t].Name] = t;
+        }
+
+        // Parsed from the right, so a name holding a space still reads.
+        (int Tile, int Turn, int A, int B)? Read(string entry)
+        {
+            var parts = entry.Split(' ');
+            if (parts.Length < 4 || !index.TryGetValue(string.Join(' ', parts[..^3]), out int tile)
+                || !int.TryParse(parts[^3], System.Globalization.CultureInfo.InvariantCulture, out int turn) || turn is < 0 or > 3
+                || !int.TryParse(parts[^2], System.Globalization.CultureInfo.InvariantCulture, out int a)
+                || !int.TryParse(parts[^1], System.Globalization.CultureInfo.InvariantCulture, out int b))
+            {
+                return null;
+            }
+
+            return (tile, turn, a, b);
+        }
+
+        if (Cells.Count != n * n)
+        {
+            return null;
+        }
+
+        var cells = new TileSolver.Placement[Cells.Count];
+        for (int c = 0; c < cells.Length; c++)
+        {
+            if (Read(Cells[c]) is not { } p || !tiles.CellsOf(p.Tile, p.Turn).Contains((p.A, p.B)))
+            {
+                return null;
+            }
+
+            cells[c] = new TileSolver.Placement(p.Tile, p.Turn, p.A, p.B);
+        }
+
+        var pins = new List<TileSolver.Pin>();
+        foreach (string entry in Pins)
+        {
+            if (Read(entry) is not { } p || p.A < 0 || p.B < 0 || p.A >= n || p.B >= n)
+            {
+                return null;
+            }
+
+            pins.Add(new TileSolver.Pin(p.Tile, p.Turn, p.A, p.B));
+        }
+
+        return new TileSolver.Solution(cells, pins);
+    }
+
+    /// <inheritdoc/>
+    public bool Equals(SavedGrid? other) => other is not null && Cells.SequenceEqual(other.Cells) && Pins.SequenceEqual(other.Pins);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(Cells.Count, Pins.Count, Cells.FirstOrDefault());
+}

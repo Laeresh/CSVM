@@ -69,7 +69,7 @@ internal sealed class CareerContractsPage : CareerScrapbookPage
 
         for (int i = 0; i < state.Voyage.Board.Offers.Count; i++)
         {
-            rows.Add(ListRow(OfferRowPrefix, i, BoardHead(state, state.Voyage.Board.Offers[i], Career.Weather), LeftX, BodyTop + (i * OfferPitch),
+            rows.Add(ListRow(OfferRowPrefix, i, BoardHead(state, state.Voyage.Board.Offers[i], Career.Weather), LeftX, BodyTop + (i * Pitch(state)),
                 state.Jobs.ActiveContract == null));
         }
 
@@ -151,7 +151,7 @@ internal sealed class CareerContractsPage : CareerScrapbookPage
         Line(layers, "CONTRACT BOARD", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
         for (int i = 0; i < state.Voyage.Board.Offers.Count; i++)
         {
-            float y = BodyTop + (i * OfferPitch) + LinePitch;
+            float y = BodyTop + (i * Pitch(state)) + LinePitch;
             Line(layers, OfferSides(state, state.Voyage.Board.Offers[i]), LeftX, y, SmallFont, BoardInk.Detail);
             Line(layers, BoardTerms(state, state.Voyage.Board.Offers[i], weather), LeftX, y + DetailPitch, SmallFont, BoardInk.Detail);
         }
@@ -194,7 +194,7 @@ internal sealed class CareerContractsPage : CareerScrapbookPage
             var tag = new List<string> { BoardHead(state, state.Voyage.Board.Offers[at], weather) };
             tag.AddRange(revealed);
             var row = rows[focus];
-            float top = BodyTop + (state.Voyage.Board.Offers.Count * OfferPitch);
+            float top = BodyTop + (state.Voyage.Board.Offers.Count * Pitch(state));
             OriginalTooltip.Compose(layers, row.X + row.Width, row.Y + (row.Height / 2f), tag, SmallFont,
                 (TagLeft, top, TagRight - TagLeft, CrewFoot - top), pinned: true);
         }
@@ -202,4 +202,7 @@ internal sealed class CareerContractsPage : CareerScrapbookPage
 
     /// <summary>Picks offer <paramref name="id"/> with <paramref name="terms"/> spent, for the contracts aid.</summary>
     public void Pick(int id, Negotiation terms) => (_pick, _terms) = (id, terms);
+
+    // The offers' pitch, closer when a generated world's offers lengthen the board, so its rows stay on the paper.
+    private static float Pitch(CareerState state) => Math.Min(OfferPitch, (CrewFoot - BodyTop) / Math.Max(1, state.Voyage.Board.Offers.Count));
 }

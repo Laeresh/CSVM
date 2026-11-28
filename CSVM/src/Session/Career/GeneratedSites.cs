@@ -67,11 +67,12 @@ public static class GeneratedSites
 
     /// <summary>The generated desert's solve for <paramref name="seed"/>, the same the world build lays,
     /// with <paramref name="contract"/>'s <see cref="PinsFor"/> and a sea along -z when <paramref name="coast"/>.
-    /// Its catalogue is <see cref="From"/>. Throws when no desert tile set fits, which the caller reports.</summary>
+    /// The contract's saved grid is laid instead where it has one. Its catalogue is <see cref="From"/>. Throws when no
+    /// desert tile set fits, which the caller reports.</summary>
     public static GeneratedWorld.Grid Desert(int seed, Contract? contract = null, bool coast = false)
     {
         var tiles = SeamTiles.LoadDesert();
-        return GeneratedWorld.Solve(tiles, seed, PinsFor(contract, tiles, coast), coast)
+        return GeneratedWorld.Solve(tiles, seed, PinsFor(contract, tiles, coast), coast, contract?.Generated?.Grid)
             ?? throw new InvalidOperationException("no desert tile set fits the generated world");
     }
 

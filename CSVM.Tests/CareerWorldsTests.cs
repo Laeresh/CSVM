@@ -20,9 +20,10 @@ public class CareerWorldsTests
             var jobs = new System.Collections.Generic.HashSet<JobType>();
             for (int day = 1; day <= 200; day++)
             {
+                // The board's own offers; a neighbour's (id below 0) fly Barstow's world, which CareerGeneratedWorldsTests covers.
                 board.Refresh(11, day, CareerTunes.Default);
-                jobs.UnionWith(board.Offers.Select(o => o.Job));
-                Assert.All(board.Offers, o => Assert.Equal(port.World, o.Chapter));
+                jobs.UnionWith(board.Offers.Where(o => o.Id > 0).Select(o => o.Job));
+                Assert.All(board.Offers.Where(o => o.Id > 0), o => Assert.Equal(port.World, o.Chapter));
             }
 
             bool thin = port.World is "C1B" or "C1C" or "C2B";

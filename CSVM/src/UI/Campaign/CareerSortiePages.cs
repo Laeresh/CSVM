@@ -63,7 +63,8 @@ public sealed class CareerSortieDraft
     public int AmmoSeat { get; set; }
 
     /// <summary>The briefing's lines, the generated text in the campaign's manner, the employer and the target
-    /// under the first (C23). The last says whether the gang's zeppelin is on the map, near the mooring.</summary>
+    /// under the first (C23). Over a generated world, the place comes second. The last says whether the gang's zeppelin is
+    /// on the map, near the mooring.</summary>
     public IReadOnlyList<string> Briefing
     {
         get
@@ -79,6 +80,11 @@ public sealed class CareerSortieDraft
                 lines.Insert(1, sides);
             }
 
+            if (CareerPorts.PlaceOf(State.Jobs.ActiveContract?.Generated) is { } place)
+            {
+                lines.Insert(1, "Over " + place + ".");
+            }
+
             lines.Add(Mission.Zeppelin != null ? "Near the mooring: the zeppelin is on the map." : "Far from the mooring: no zeppelin on the map.");
             return lines;
         }
@@ -87,14 +93,16 @@ public sealed class CareerSortieDraft
     /// <summary>The draft for <paramref name="career"/>'s active contract over the game data, on
     /// <paramref name="chapter"/> or else the contract's world. The chapter's sites are harvested from
     /// its missions' readers and filtered to land, as the session does. The map is the chapter dialog
-    /// whose window holds the most of the sortie's marks. Over the desert <paramref name="generated"/> seeds, the sites are
-    /// its ground's, as a launch's, and the rendered map fills the borrowed chapter's sheet's chart frame.</summary>
-    public static CareerSortieDraft Open(CareerFeature career, Spec.GameData data, string? chapter = null, int? generated = null)
+    /// whose window holds the most of the sortie's marks. Over the contract's generated world the sites are its ground's,
+    /// as a launch's, and the rendered map fills the borrowed chapter's sheet's chart frame. Its first solve is kept on
+    /// the contract here, not per offer, so the flight lays the grid shown.</summary>
+    public static CareerSortieDraft Open(CareerFeature career, Spec.GameData data, string? chapter = null)
     {
         ArgumentNullException.ThrowIfNull(career);
         ArgumentNullException.ThrowIfNull(data);
         var contract = career.Current?.Jobs.ActiveContract ?? throw new InvalidOperationException("no contract taken");
-        string world = generated != null ? GeneratedWorld.Chapter : chapter ?? CareerSorties.ChapterOf(contract);
+        var stage = contract.Generated;
+        string world = stage != null ? GeneratedWorld.Chapter : chapter ?? CareerSorties.ChapterOf(contract);
         MissionSpec? mission = null;
         EscapeMap? map = null;
         BoardPicture? chart = null;
@@ -106,11 +114,17 @@ public sealed class CareerSortieDraft
             var defence = career.Current.Jobs.PendingDefenceKind;
             var harvested = CareerSorties.HarvestSites(world, data.Zrdr,
                 data.LoadChapter(world, CareerDirector.HostMission).ChapterZrdr, data.LoadMissionZrdr);
-            if (generated is { } seed)
+            if (stage != null)
             {
                 var tiles = SeamTiles.LoadDesert();
-                // The same pins as the flight's world build, so a strike's base is where the map shows it.
-                var grid = GeneratedWorld.Solve(tiles, seed, GeneratedSites.PinsFor(contract, tiles)) ?? throw new InvalidOperationException("no desert tile set fits the generated world");
+                // The same pins and coast as the flight's world build, so a strike's base is where the map shows it.
+                var grid = GeneratedWorld.Solve(tiles, stage.Seed, GeneratedSites.PinsFor(contract, tiles, stage.Coast), stage.Coast, stage.Grid)
+                    ?? throw new InvalidOperationException("no desert tile set fits the generated world");
+                if (stage.Grid == null)
+                {
+                    career.KeepGrid(grid.Saved);
+                }
+
                 mission = CareerSorties.Generate(world, contract, GeneratedSites.From(grid, hulls: harvested.Zeppelins), MissionGenerator.MaxWingmen, aces, ace, defence);
                 if (mission != null && GeneratedMap.Ensure(tiles!, grid) is { } file)
                 {

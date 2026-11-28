@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using CSVM.Flight.Hangar;
+using CSVM.Mech3;
 using CSVM.Utils;
 
 namespace CSVM.Session.Career;
@@ -1241,11 +1242,40 @@ public sealed class CareerStore
             w.WriteString("event", kind.ToString());
         }
 
+        // Optional, written only over a generated world, its grid once a briefing solved it (decision 21).
+        if (c.Generated is { } stage)
+        {
+            w.WriteStartObject("generated");
+            w.WriteString("biome", stage.Biome);
+            w.WriteNumber("seed", stage.Seed);
+            w.WriteBoolean("coast", stage.Coast);
+            if (stage.Grid is { } grid)
+            {
+                w.WriteStartArray("cells");
+                foreach (string cell in grid.Cells)
+                {
+                    w.WriteStringValue(cell);
+                }
+
+                w.WriteEndArray();
+                w.WriteStartArray("pins");
+                foreach (string pin in grid.Pins)
+                {
+                    w.WriteStringValue(pin);
+                }
+
+                w.WriteEndArray();
+            }
+
+            w.WriteEndObject();
+        }
+
         w.WriteEndObject();
     }
 
     // A contract saved without factions rolls them from its seed, as its board would have. One
     // without support has none, as every offer of an older save's neutral standing, and one without a cross none.
+    // One without a generated world flies its chapter, and a generated one without a grid solves from its seed.
     private static Contract ReadContract(JsonElement c)
     {
         var contract = ReadContractTerms(c) with
@@ -1253,6 +1283,12 @@ public sealed class CareerStore
             Support = c.TryGetProperty("support", out var s) && s.GetBoolean(),
             DoubleCross = c.TryGetProperty("cross", out var x) && x.GetBoolean(),
             Event = c.TryGetProperty("event", out var e) ? Enum.Parse<EventSortieKind>(e.GetString() ?? string.Empty) : null,
+            Generated = c.TryGetProperty("generated", out var g)
+                ? new GeneratedStage(g.GetProperty("biome").GetString() ?? string.Empty, g.GetProperty("seed").GetInt32(), g.GetProperty("coast").GetBoolean(),
+                    g.TryGetProperty("cells", out var cells)
+                        ? new SavedGrid(cells.EnumerateArray().Select(v => v.GetString() ?? string.Empty).ToArray(), g.GetProperty("pins").EnumerateArray().Select(v => v.GetString() ?? string.Empty).ToArray())
+                        : null)
+                : null,
         };
 
         // B16: an event sortie names its factions as it was rolled, none included.
