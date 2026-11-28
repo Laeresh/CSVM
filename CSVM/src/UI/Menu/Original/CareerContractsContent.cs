@@ -46,7 +46,7 @@ internal static class CareerContractsContent
     {
         int tier = state.Standing.TierOf(c.EmployerFaction, state.Tunes);
         string employer = c.EmployerFaction == null ? string.Empty
-            : FactionName(c.EmployerFaction) + (tier == Standing.Neutral ? string.Empty : " (" + CareerReputationPage.TierWords[tier] + ")");
+            : FactionName(c.EmployerFaction) + (tier == Standing.Neutral ? string.Empty : " (" + CareerReputationContent.TierWords[tier] + ")");
         return c.TargetFaction == null ? employer : employer.Length == 0 ? "Against " + FactionName(c.TargetFaction) : employer + " vs " + FactionName(c.TargetFaction);
     }
 

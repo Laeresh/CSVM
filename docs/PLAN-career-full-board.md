@@ -1899,7 +1899,7 @@ reaches Godot). The pending choice is the state's own saved `FoundPlanes`, so a 
 loses nothing; only the KEEP IT question is page state.
 
 The shot aids `--menu=career:prizes` (the SELL page, the waiting plane's KEEP IT focused) and
-`--menu=career:prize-debrief` (its debrief) apply `OriginalCareerScreen.PrizeHaul`'s capture to the
+`--menu=career:prize-debrief` (its debrief) apply `CareerPoseAid.PrizeHaul`'s capture to the
 first offer: crates two past the hold's room, a zeppelin with one captive past the brig's, and
 transports until a found plane meets a full deck. The coverage journey `career-prizes` walks that
 debrief onto the SELL page, keeps the plane for a gang plane's sale, ransoms the zeppelin, sells a

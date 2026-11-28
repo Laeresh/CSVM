@@ -186,7 +186,7 @@ public class OriginalCareerPrizesTests
 
         var state = career.Current!;
         var contract = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
-        var result = OriginalCareerScreen.PrizeHaul(state);
+        var result = CareerPoseAid.PrizeHaul(state);
         outcome = career.CompleteSortie(contract, result)!;
         var ending = new SortieEnding(true, Array.Empty<MissionObjective>(), false, false, 60f, result);
         Assert.True(shell.Career!.ShowDebrief(new CareerDebriefReturn(contract, ending, outcome)));
@@ -203,15 +203,15 @@ public class OriginalCareerPrizesTests
     private static void SellPage(OriginalShell shell)
     {
         Press(shell, CareerBridgePage.PortKey);
-        Press(shell, OriginalCareerScreen.PortPageKey);
-        Press(shell, OriginalCareerScreen.PortPageKey);
+        Press(shell, CareerPortPage.PortPageKey);
+        Press(shell, CareerPortPage.PortPageKey);
         Assert.Contains(shell.Compose().Lines, l => l.Text == "PRIZES");
     }
 
     private static string Money(int amount) => string.Format(CultureInfo.InvariantCulture, "${0:N0}", amount);
 
     private static List<OriginalRow> TradeRows(OriginalShell shell) =>
-        shell.Rows.Where(r => r.Key.StartsWith(OriginalCareerScreen.TradeRowPrefix, StringComparison.Ordinal)).ToList();
+        shell.Rows.Where(r => r.Key.StartsWith(CareerPortPage.TradeRowPrefix, StringComparison.Ordinal)).ToList();
 
     private static OriginalRow Trade(OriginalShell shell, string text) =>
         TradeRows(shell).Single(r => r.Label.Contains(text, StringComparison.Ordinal));

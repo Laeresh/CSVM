@@ -52,7 +52,7 @@ public class OriginalCoverageTests : IDisposable
     // The same debrief with a bailed enemy downed over land, so a salvage pool waits behind it.
     private const string SalvageStep = "*salvage";
 
-    // The same debrief after OriginalCareerScreen.PrizeHaul's capture. The hangar deck is raised so a
+    // The same debrief after CareerPoseAid.PrizeHaul's capture. The hangar deck is raised so a
     // found plane waits, and keeping it for a gang plane's sale makes room.
     private const string PrizesStep = "*prizes";
 
@@ -142,29 +142,29 @@ public class OriginalCoverageTests : IDisposable
         new("career-hangar", OriginalScreen.CareerHangar, Then(CareerBridge, CareerBridgePage.HangarKey),
             new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
         new("career-hangar-queue", OriginalScreen.CareerHangar,
-            Then(CareerBridge, CareerBridgePage.HangarKey, OriginalCareerScreen.QueueRowPrefix + "1", OriginalCareerScreen.QueueRowPrefix + "0", OriginalCareerScreen.UpRowPrefix + "0"),
+            Then(CareerBridge, CareerBridgePage.HangarKey, CareerHangarPage.QueueRowPrefix + "1", CareerHangarPage.QueueRowPrefix + "0", CareerHangarPage.UpRowPrefix + "0"),
             new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
         new("career-hangar-queue-all", OriginalScreen.CareerHangar,
-            Then(CareerBridge, CareerBridgePage.HangarKey, OriginalCareerScreen.QueueAllKey, OriginalCareerScreen.FirstRowPrefix + "1"),
+            Then(CareerBridge, CareerBridgePage.HangarKey, CareerHangarPage.QueueAllKey, CareerHangarPage.FirstRowPrefix + "1"),
             new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
-        new("career-refit", OriginalScreen.HangarEngine, Then(CareerBridge, CareerBridgePage.HangarKey, OriginalCareerScreen.RefitRowPrefix + "0"),
+        new("career-refit", OriginalScreen.HangarEngine, Then(CareerBridge, CareerBridgePage.HangarKey, CareerHangarPage.RefitRowPrefix + "0"),
             new[] { OriginalHangarScreen.CancelBuildKey, CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
         new("career-refit-paint", OriginalScreen.HangarPaint,
-            Then(CareerBridge, CareerBridgePage.HangarKey, OriginalCareerScreen.RefitRowPrefix + "0", "PX_B_PAINT", OriginalHangarScreen.PaintGangKey),
+            Then(CareerBridge, CareerBridgePage.HangarKey, CareerHangarPage.RefitRowPrefix + "0", "PX_B_PAINT", OriginalHangarScreen.PaintGangKey),
             new[] { OriginalShell.DialogOkKey, OriginalHangarScreen.CancelBuildKey, CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey },
             Expect: new[] { OriginalShell.DialogOkKey }),
-        new("career-crew", OriginalScreen.CareerCrew, Then(CareerBridge, CareerBridgePage.CrewKey, OriginalCareerScreen.HireRowPrefix + "0", OriginalCareerScreen.RaiseRowPrefix + "4"),
+        new("career-crew", OriginalScreen.CareerCrew, Then(CareerBridge, CareerBridgePage.CrewKey, CareerCrewPage.HireRowPrefix + "0", CareerCrewPage.RaiseRowPrefix + "4"),
             new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
-        new("career-crew-fire", OriginalScreen.CareerCrew, Then(CareerBridge, CareerBridgePage.CrewKey, OriginalCareerScreen.FireRowPrefix + "1"),
+        new("career-crew-fire", OriginalScreen.CareerCrew, Then(CareerBridge, CareerBridgePage.CrewKey, CareerCrewPage.FireRowPrefix + "1"),
             new[] { OriginalShell.DialogNoKey, CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey },
             Expect: new[] { OriginalShell.DialogYesKey, OriginalShell.DialogNoKey }),
         new("career-ledger", OriginalScreen.CareerLedger, Then(CareerBridge, CareerBridgePage.LedgerKey),
             new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
-        new("career-reputation", OriginalScreen.CareerReputation, Then(CareerBridge, CareerBridgePage.LedgerKey, OriginalCareerScreen.ReputationKey),
+        new("career-reputation", OriginalScreen.CareerReputation, Then(CareerBridge, CareerBridgePage.LedgerKey, CareerLedgerPage.ReputationKey),
             new[] { CareerScrapbookPage.PageBackKey, CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
         new("career-port", OriginalScreen.CareerPort, Then(CareerBridge, CareerBridgePage.PortKey),
             new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
-        new("career-market", OriginalScreen.CareerPort, Then(CareerBridge, CareerBridgePage.PortKey, OriginalCareerScreen.PortPageKey),
+        new("career-market", OriginalScreen.CareerPort, Then(CareerBridge, CareerBridgePage.PortKey, CareerPortPage.PortPageKey),
             new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
 
         // The map picks Hollywood and travels there.
@@ -174,8 +174,8 @@ public class OriginalCoverageTests : IDisposable
 
         // The port's zeppelin page at a shipyard starts the hangar deck's upgrade.
         new("career-zeppelin", OriginalScreen.CareerPort,
-            Then(CareerBridge, ShipyardStep, CareerBridgePage.PortKey, OriginalCareerScreen.PortPageKey, OriginalCareerScreen.PortPageKey,
-                OriginalCareerScreen.PortPageKey, OriginalCareerScreen.ModuleRowPrefix + "0"),
+            Then(CareerBridge, ShipyardStep, CareerBridgePage.PortKey, CareerPortPage.PortPageKey, CareerPortPage.PortPageKey,
+                CareerPortPage.PortPageKey, CareerPortPage.ModuleRowPrefix + "0"),
             new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
         new("career-briefing", OriginalScreen.CareerBriefing, CareerSortie,
             Then(new[] { nameof(BoardButton.ReturnToCabin) }, LeaveContracts)),
@@ -184,9 +184,9 @@ public class OriginalCoverageTests : IDisposable
             Expect: Enumerable.Range(1, CSVM.Session.Career.SortieOrder.MaxSeats - 1)
                 .SelectMany(seat => new[] { $"{nameof(BoardButton.ChangePlane)}:{seat}", $"{nameof(BoardButton.ChangeAmmo)}:{seat}" }).ToArray()),
         new("career-plane-pick", OriginalScreen.CareerPlanePick, Then(CareerSortie, nameof(BoardButton.GoToFlightCheck), nameof(BoardButton.ChangePlane)),
-            Then(new[] { OriginalCareerScreen.PickBackKey, nameof(BoardButton.ReturnToBriefing), nameof(BoardButton.ReturnToCabin) }, LeaveContracts)),
+            Then(new[] { CareerPlanePickPage.PickBackKey, nameof(BoardButton.ReturnToBriefing), nameof(BoardButton.ReturnToCabin) }, LeaveContracts)),
         new("career-plane-pick-seat", OriginalScreen.CareerFlightCheck,
-            Then(CareerSortie, nameof(BoardButton.GoToFlightCheck), nameof(BoardButton.ChangePlane), OriginalCareerScreen.PickRowPrefix + "1"),
+            Then(CareerSortie, nameof(BoardButton.GoToFlightCheck), nameof(BoardButton.ChangePlane), CareerPlanePickPage.PickRowPrefix + "1"),
             Then(new[] { nameof(BoardButton.ReturnToBriefing), nameof(BoardButton.ReturnToCabin) }, LeaveContracts)),
         new("career-ammo", OriginalScreen.CareerAmmo, Then(CareerSortie, nameof(BoardButton.GoToFlightCheck), nameof(BoardButton.ChangeAmmo)),
             Then(new[] { nameof(BoardButton.CancelLoadout), nameof(BoardButton.ReturnToBriefing), nameof(BoardButton.ReturnToCabin) }, LeaveContracts)),
@@ -195,14 +195,14 @@ public class OriginalCoverageTests : IDisposable
         new("career-debrief", OriginalScreen.CareerDebrief, Then(CareerBridge, DebriefStep),
             new[] { nameof(BoardButton.Continue), CareerBridgePage.BridgeBackKey }),
         new("career-salvage", OriginalScreen.CareerSalvage, Then(CareerBridge, SalvageStep, nameof(BoardButton.Continue)),
-            new[] { OriginalCareerScreen.SalvageDoneKey, CareerBridgePage.BridgeBackKey }),
+            new[] { CareerSalvagePage.SalvageDoneKey, CareerBridgePage.BridgeBackKey }),
 
         // The port's SELL page after a capture. KEEP IT sells the first gang plane for room. Then the
         // zeppelin is ransomed, a fuel crate sold and the first captive ransomed.
         new("career-prizes", OriginalScreen.CareerPort,
-            Then(CareerBridge, PrizesStep, nameof(BoardButton.Continue), CareerBridgePage.PortKey, OriginalCareerScreen.PortPageKey,
-                OriginalCareerScreen.PortPageKey, OriginalCareerScreen.TradeRowPrefix + "1", OriginalCareerScreen.TradeRowPrefix + "0",
-                OriginalCareerScreen.TradeRowPrefix + "1", OriginalCareerScreen.TradeRowPrefix + "0", OriginalCareerScreen.TradeRowPrefix + "4"),
+            Then(CareerBridge, PrizesStep, nameof(BoardButton.Continue), CareerBridgePage.PortKey, CareerPortPage.PortPageKey,
+                CareerPortPage.PortPageKey, CareerPortPage.TradeRowPrefix + "1", CareerPortPage.TradeRowPrefix + "0",
+                CareerPortPage.TradeRowPrefix + "1", CareerPortPage.TradeRowPrefix + "0", CareerPortPage.TradeRowPrefix + "4"),
             new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
         // ⚠ The cursor families walk this screen as the picking seat, not as seat 0, which drives
         // nothing here; only the pointer stays seat 0's. ⚠ Leave by the seat's Back over the open
@@ -695,7 +695,7 @@ public class OriginalCoverageTests : IDisposable
             state.Zeppelin.SetLevel(CSVM.Session.Career.ZeppelinModule.HangarDeck, 2);
         }
 
-        var result = prizes ? OriginalCareerScreen.PrizeHaul(state) : new CSVM.Session.Career.SortieResult { PrimaryMet = true };
+        var result = prizes ? CareerPoseAid.PrizeHaul(state) : new CSVM.Session.Career.SortieResult { PrimaryMet = true };
         if (salvage)
         {
             result.EnemyDowns.Add(new CSVM.Session.Career.EnemyDown(5, new GunChoice[4], 1, new Dictionary<string, int>(), true, true, true));
