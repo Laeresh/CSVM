@@ -453,26 +453,26 @@ public class SessionSpecMenuTests
     [Fact]
     public void TheDebugPointerTakesTwoAuthoredNumbersAndAWordPerHeldButton()
     {
-        Assert.Null(Cli().DebugPointer);
-        Assert.Equal((400f, 454f, false, false), Cli("--debug-pointer=400,454").DebugPointer);
-        Assert.Equal((400f, 454.5f, true, false), Cli("--debug-pointer=400,454.5,down").DebugPointer);
-        Assert.Equal((400f, 454f, false, false), Cli("--debug-pointer=400,454,up").DebugPointer);
+        Assert.Null(Cli().Labs.DebugPointer);
+        Assert.Equal((400f, 454f, false, false), Cli("--debug-pointer=400,454").Labs.DebugPointer);
+        Assert.Equal((400f, 454.5f, true, false), Cli("--debug-pointer=400,454.5,down").Labs.DebugPointer);
+        Assert.Equal((400f, 454f, false, false), Cli("--debug-pointer=400,454,up").Labs.DebugPointer);
         // The secondary button on its own, and both at once: the credits screen's hidden line is
         // held open by the right button alone, so neither word implies the other.
-        Assert.Equal((320f, 320f, false, true), Cli("--debug-pointer=320,320,right").DebugPointer);
-        Assert.Equal((320f, 320f, true, true), Cli("--debug-pointer=320,320,down,right").DebugPointer);
-        Assert.Null(Cli("--debug-pointer=400").DebugPointer);
-        Assert.Null(Cli("--debug-pointer=left,454").DebugPointer);
-        Assert.Null(Cli("--debug-pointer=").DebugPointer);
+        Assert.Equal((320f, 320f, false, true), Cli("--debug-pointer=320,320,right").Labs.DebugPointer);
+        Assert.Equal((320f, 320f, true, true), Cli("--debug-pointer=320,320,down,right").Labs.DebugPointer);
+        Assert.Null(Cli("--debug-pointer=400").Labs.DebugPointer);
+        Assert.Null(Cli("--debug-pointer=left,454").Labs.DebugPointer);
+        Assert.Null(Cli("--debug-pointer=").Labs.DebugPointer);
     }
 
     [Fact]
     public void TheDebugMarqueeTakesSecondsInTheInvariantCulture()
     {
-        Assert.Null(Cli().DebugMarquee);
-        Assert.Equal(2.5, Cli("--debug-marquee=2.5").DebugMarquee);
-        Assert.Equal(0d, Cli("--debug-marquee=-1").DebugMarquee);
-        Assert.Null(Cli("--debug-marquee=soon").DebugMarquee);
+        Assert.Null(Cli().Labs.DebugMarquee);
+        Assert.Equal(2.5, Cli("--debug-marquee=2.5").Labs.DebugMarquee);
+        Assert.Equal(0d, Cli("--debug-marquee=-1").Labs.DebugMarquee);
+        Assert.Null(Cli("--debug-marquee=soon").Labs.DebugMarquee);
     }
 
     private static InstantActionDef WizardDef(string missionType) => new()

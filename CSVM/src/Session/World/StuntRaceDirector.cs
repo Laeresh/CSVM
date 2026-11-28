@@ -59,7 +59,7 @@ internal sealed class StuntRaceDirector
 
         // A --debug-scoreboard race closes its window at once: its staggered forced finishes then
         // run as the final run, and the last wakes the board.
-        var race = new StuntRace(spec.DebugScoreboard ? 0f : spec.StuntRaceMinutes * 60f, zoneCount);
+        var race = new StuntRace(spec.Labs.DebugScoreboard ? 0f : spec.StuntRaceMinutes * 60f, zoneCount);
         var director = new StuntRaceDirector(spec, field, race, openLink(race));
         if (director.Link is { } link)
         {
@@ -90,7 +90,7 @@ internal sealed class StuntRaceDirector
         }
 
         // --debug-race-end poses a split screen race's board as a network one's, P2 left.
-        string? posed = Link == null ? _spec.DebugRaceEnd : null;
+        string? posed = Link == null ? _spec.Labs.DebugRaceEnd : null;
         if (posed != null)
         {
             race.BestImproved += racer => _ = racer.Index == 1 && race.MarkLeft(1);

@@ -167,7 +167,7 @@ internal sealed class SessionProbes
     /// conditions rather than a mark faked into the display.</summary>
     public void ForceObjective(BuildState state, CampaignDirector? campaign)
     {
-        if (_spec.DebugObjective is not int number || campaign == null)
+        if (_spec.Labs.DebugObjective is not int number || campaign == null)
         {
             return;
         }

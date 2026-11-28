@@ -328,7 +328,7 @@ public sealed class ProbeRunner
     {
         DisplayServer.WindowSetFlag(DisplayServer.WindowFlags.NoFocus, true);
         var r = Probes.Loadouts(_paths.Data.Zrdr, _paths.Data.Messages, _paths.Data.Planes, _paths.Data.LoadChapter("C1", spec.Mission).Textures,
-            spec.DumpLoadoutFilter, spec.LoadoutOverride, forRig: spec.WeaponLab);
+            spec.DumpLoadoutFilter, spec.LoadoutOverride, forRig: spec.Labs.WeaponLab);
         if (r.Error != null)
         {
             Log.Error("core", $"--dump-loadout: {r.Error}");

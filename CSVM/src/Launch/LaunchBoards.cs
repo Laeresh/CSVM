@@ -112,7 +112,7 @@ internal sealed class LaunchBoards(SessionSpec spec, BasePaths paths)
         {
             Log.Info("ui", $"load screen: {spec.Chapter} Dogfight reads {briefing}");
         }
-        board.CaptureDir = spec.DebugLoad ?? string.Empty;
+        board.CaptureDir = spec.Labs.DebugLoad ?? string.Empty;
         return board;
     }
 
@@ -121,7 +121,7 @@ internal sealed class LaunchBoards(SessionSpec spec, BasePaths paths)
     public UI.Screens.LoadBoard SwitchScreen(string subject)
     {
         var board = UI.Screens.LoadBoard.Build(paths.DataRoot, paths.Data.Rimage, paths.Data.Zrdr, paths.Data.Messages, false, subject, null);
-        board.CaptureDir = spec.DebugLoad ?? string.Empty;
+        board.CaptureDir = spec.Labs.DebugLoad ?? string.Empty;
         return board;
     }
 

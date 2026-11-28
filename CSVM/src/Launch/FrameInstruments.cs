@@ -124,7 +124,7 @@ internal sealed class FrameInstruments
     {
         _hud = new UI.Overlays.PerfHud
         {
-            InitialMode = _spec.DebugFps == null ? UI.Overlays.PerfHud.Mode.Off : UI.Overlays.PerfHud.ParseMode(_spec.DebugFps),
+            InitialMode = _spec.Labs.DebugFps == null ? UI.Overlays.PerfHud.Mode.Off : UI.Overlays.PerfHud.ParseMode(_spec.Labs.DebugFps),
             Monitor = _hitchMonitor,
         };
         return _hud;
