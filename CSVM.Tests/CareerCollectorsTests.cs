@@ -85,7 +85,7 @@ public class CareerCollectorsTests
 
         Assert.Equal((0, false, DefenceKind.Ambush), (state.MissedInstalment, state.Finished, state.PendingDefenceKind));
         Assert.Null(state.PendingDefence);
-        Assert.NotEmpty(state.Salvage);
+        Assert.NotEmpty(state.Spoils.Salvage);
     }
 
     [Fact]
@@ -110,10 +110,10 @@ public class CareerCollectorsTests
             Assert.Null(s.Accept(s.Voyage.Board.Offers[0].Id));
             Assert.Equal("The career is over", s.Voyage.TripQuote(CareerPorts.All.First(p => p != s.Voyage.Moored).Id).Refusal);
             Assert.Null(s.Hire(s.Voyage.Recruits.Candidates[0]));
-            Assert.Equal("The career is over", s.QueueRepairRefusal(0));
+            Assert.Equal("The career is over", s.Workshop.QueueRepairRefusal(0));
             Assert.Equal("The career is over", s.Zeppelin.UpgradeRefusal(ZeppelinModule.Engines));
             var (rocket, _) = s.Voyage.Shelf.RocketStock.First();
-            Assert.False(s.BuyRockets(rocket, 1));
+            Assert.False(s.Market.BuyRockets(rocket, 1));
             Assert.Null(s.TakeDefence());
             s.PendingEvent = new PendingEvent("camera-plane", s.Day);
             Assert.Null(s.AnswerEvent(0));

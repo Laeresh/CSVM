@@ -147,8 +147,8 @@ public sealed class Zeppelin
             return false;
         }
 
-        Pay(LedgerCategory.Repair, Tunes.GasCellsRepairCost, CareerState.GasCellsJob);
-        _career.DropGasCellsJob();
+        Pay(LedgerCategory.Repair, Tunes.GasCellsRepairCost, Workshop.GasCellsJob);
+        _career.Workshop.DropGasCellsJob();
         Work = new YardWork(ZeppelinModule.GasCells, Tunes.GasCellsRepairDays, Repair: true);
         return true;
     }

@@ -93,7 +93,7 @@ public class CareerPortsTests
         var (airframe, count) = state.Voyage.Shelf.Airframes.First();
         for (int i = 0; i < count; i++)
         {
-            Assert.NotNull(state.BuyAirframe(airframe, "Bought"));
+            Assert.NotNull(state.Market.BuyAirframe(airframe, "Bought"));
         }
 
         Assert.NotNull(state.Hire(state.Voyage.Recruits.Candidates[0]));
@@ -121,7 +121,7 @@ public class CareerPortsTests
     {
         var state = Gang(cash: 1_000_000);
         Assert.True(state.Voyage.MoorAt("sky-haven"));
-        Assert.True(state.BuyRounds(state.Voyage.Shelf.SpecialistStock.First().Key, 1));
+        Assert.True(state.Market.BuyRounds(state.Voyage.Shelf.SpecialistStock.First().Key, 1));
         Assert.NotNull(state.Hire(state.Voyage.Recruits.Candidates[0]));
         state.Accept(state.Voyage.Board.Offers[1].Id);
         state.AdvanceDays(9);
@@ -141,7 +141,7 @@ public class CareerPortsTests
     {
         var state = Gang(cash: 1_000_000);
         state.AdvanceDays(3);
-        Assert.True(state.BuyRounds(state.Voyage.Shelf.SpecialistStock.First().Key, 1));
+        Assert.True(state.Market.BuyRounds(state.Voyage.Shelf.SpecialistStock.First().Key, 1));
         Assert.NotNull(state.Hire(state.Voyage.Recruits.Candidates[1]));
         state.Accept(state.Voyage.Board.Offers[0].Id);
 

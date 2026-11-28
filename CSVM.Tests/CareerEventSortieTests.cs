@@ -160,8 +160,8 @@ public class CareerEventSortieTests
         Assert.Equal(downed, state.Planes.Contains(stolen));
         Assert.Equal(downed ? planes : planes - 1, state.Planes.Count);
         Assert.Equal(downed, outcome.Wrecked.Contains(plane) && !stolen.CanFly);
-        Assert.Equal(bailed, state.Captives.Any(c => c.AceName == deserter.Name));
-        Assert.Empty(state.Salvage);
+        Assert.Equal(bailed, state.Spoils.Captives.Any(c => c.AceName == deserter.Name));
+        Assert.Empty(state.Spoils.Salvage);
         Assert.Equal((0, 0), (state.Notoriety.Heat, state.Notoriety.Fame));
         Assert.Null(state.PendingEventSortie);
         Assert.Empty(state.EventSortieCrew);

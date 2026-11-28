@@ -49,7 +49,7 @@ public static class CareerSimulation
             {
                 if (state.Planes[i].NeedsRepair)
                 {
-                    state.Repair(i);
+                    state.Workshop.Repair(i);
                 }
             }
 

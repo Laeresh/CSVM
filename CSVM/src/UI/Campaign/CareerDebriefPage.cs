@@ -153,7 +153,7 @@ public sealed class CareerDebriefPage : CareerPage
 
     public override string Detail(int row) =>
         row == QueueAllRow ? "Queue every damaged plane for the mechanic"
-        : _state.Salvage.Count > 0 ? "On to the salvage" : "Back to the bridge";
+        : _state.Spoils.Salvage.Count > 0 ? "On to the salvage" : "Back to the bridge";
 
     private static string Money(int amount) => string.Create(CultureInfo.InvariantCulture, $"${amount:N0}");
 
@@ -319,7 +319,7 @@ public sealed class CareerDebriefPage : CareerPage
 
             foreach (var plane in prizes.Found)
             {
-                bool waits = _state.FoundPlanes.Contains(plane);
+                bool waits = _state.Spoils.FoundPlanes.Contains(plane);
                 yield return "Found " + plane.Build.Name + (waits ? ", the deck full" : ", now on the deck");
                 if (waits)
                 {
@@ -372,8 +372,8 @@ public sealed class CareerDebriefPage : CareerPage
 
         // A wreck has every part damaged, so its fate stands in for the list.
         string fate = report.Crashed ? "a wreck, " : string.Empty;
-        var (cost, hours) = _state.ShopQuote(index);
-        string queued = _state.QueuedForRepair(index) ? ", queued" : string.Empty;
+        var (cost, hours) = _state.Workshop.ShopQuote(index);
+        string queued = _state.Workshop.QueuedForRepair(index) ? ", queued" : string.Empty;
         yield return !plane.NeedsRepair ? "    nothing to repair"
             : string.Create(CultureInfo.InvariantCulture, $"    {fate}repair {Money(cost)}, {hours} h{queued}");
         foreach (var injury in _outcome.Injuries.Where(i => i.Member.Id == report.Pilot))

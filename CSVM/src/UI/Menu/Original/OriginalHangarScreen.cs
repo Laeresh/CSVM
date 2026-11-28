@@ -1037,7 +1037,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     {
         if (row != current && _career is { } career && !fit(career))
         {
-            _fitRefusal = career.Current?.FitRefusal ?? FitRefused;
+            _fitRefusal = career.Current?.Workshop.FitRefusal ?? FitRefused;
         }
     }
 
@@ -1552,7 +1552,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
                 return PricedList(names, hangar.AirframeChosen ? hangar.AirframeRowOf(scratch) : -1,
                     i => _ = _career == null && hangar.PickAirframe(i), hangar.BillWithAirframe);
             case EngineDropKey when _career?.Current is { } state:
-                var bays = state.EngineChoices(_careerPlane);
+                var bays = state.Workshop.EngineChoices(_careerPlane);
                 var bayNames = new string[bays.Count];
                 for (int i = 0; i < bayNames.Length; i++)
                 {
@@ -1609,7 +1609,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
         if (OriginalWidgets.Indexed(key, "GN_D_GUN") is { } careerSlot && careerSlot < CustomPlaneDef.GunSlots && _career?.Current is { } armed)
         {
-            var mounts = armed.GunChoices(_careerPlane, careerSlot);
+            var mounts = armed.Workshop.GunChoices(_careerPlane, careerSlot);
             var mountNames = new string[mounts.Count];
             for (int i = 0; i < mountNames.Length; i++)
             {

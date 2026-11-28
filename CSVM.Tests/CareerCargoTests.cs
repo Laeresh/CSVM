@@ -27,17 +27,17 @@ public class CareerCargoTests
 
         var outcome = Fly(state, Crates((GoodsKind.Fuel, 3), (GoodsKind.Valuables, 2), (GoodsKind.Liquor, 1))).Prizes!;
 
-        Assert.Equal(4, state.CrateCount);
-        Assert.Equal(2, state.Crates[GoodsKind.Valuables]);
-        Assert.Equal(1, state.Crates[GoodsKind.Liquor]);
-        Assert.Equal(1, state.Crates[GoodsKind.Fuel]);
+        Assert.Equal(4, state.Spoils.CrateCount);
+        Assert.Equal(2, state.Spoils.Crates[GoodsKind.Valuables]);
+        Assert.Equal(1, state.Spoils.Crates[GoodsKind.Liquor]);
+        Assert.Equal(1, state.Spoils.Crates[GoodsKind.Fuel]);
         Assert.Equal(2, Assert.Single(outcome.SoldAtOnce).Value);
         Assert.Equal(2 * 75, outcome.SoldAtOnceCash);
         Assert.Contains(state.Ledger.Entries, e => e.Category == LedgerCategory.Sale && e.Cash == 150 && e.Note.StartsWith("cargo", System.StringComparison.Ordinal));
 
         // A full hold sells every crate at once.
         Assert.Equal(1, Fly(state, Crates((GoodsKind.Medicine, 1))).Prizes!.SoldAtOnce[GoodsKind.Medicine]);
-        Assert.Equal(4, state.CrateCount);
+        Assert.Equal(4, state.Spoils.CrateCount);
     }
 
     [Fact]
@@ -65,14 +65,14 @@ public class CareerCargoTests
         Fly(state, Crates((GoodsKind.Fuel, 3)));
         int cash = state.Ledger.Cash;
 
-        Assert.False(state.SellCargo(GoodsKind.Fuel, 4));
-        Assert.False(state.SellCargo(GoodsKind.Liquor, 1));
-        Assert.True(state.SellCargo(GoodsKind.Fuel, 2));
+        Assert.False(state.Market.SellCargo(GoodsKind.Fuel, 4));
+        Assert.False(state.Market.SellCargo(GoodsKind.Liquor, 1));
+        Assert.True(state.Market.SellCargo(GoodsKind.Fuel, 2));
 
         Assert.Equal(cash + (2 * 195), state.Ledger.Cash);
-        Assert.Equal(1, state.Crates[GoodsKind.Fuel]);
-        Assert.True(state.SellCargo(GoodsKind.Fuel, 1));
-        Assert.Empty(state.Crates);
+        Assert.Equal(1, state.Spoils.Crates[GoodsKind.Fuel]);
+        Assert.True(state.Market.SellCargo(GoodsKind.Fuel, 1));
+        Assert.Empty(state.Spoils.Crates);
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public class CareerCargoTests
         var found = Assert.Single(Fly(state, Prize(PrizeKind.Transport)).Prizes!.Found);
 
         Assert.Same(found, state.Planes[2]);
-        Assert.Empty(state.FoundPlanes);
+        Assert.Empty(state.Spoils.FoundPlanes);
         Assert.Equal(0, found.TotalZoneDamage);
         Assert.True(found.CanFly);
         var stock = Stock.ForModel(StockAirframes.Node(found.Build.Airframe));
@@ -116,10 +116,10 @@ public class CareerCargoTests
         Fly(state, Prize(PrizeKind.Transport));
 
         Assert.Equal(3, state.Planes.Count);
-        Assert.Single(state.FoundPlanes);
-        Assert.True(state.PrizePending);
+        Assert.Single(state.Spoils.FoundPlanes);
+        Assert.True(state.Spoils.PrizePending);
         Assert.Null(state.Accept(state.Voyage.Board.Offers[0].Id));
-        Assert.False(state.KeepFoundPlane(0));
+        Assert.False(state.Spoils.KeepFoundPlane(0));
     }
 
     [Fact]
@@ -128,15 +128,15 @@ public class CareerCargoTests
         var state = Gang(3, find: 1);
         Fly(state, Prize(PrizeKind.Transport));
         int cash = state.Ledger.Cash;
-        int price = state.FoundPlaneSalePrice(0);
-        int guns = state.FoundPlanes[0].Build.Guns.Sum(g => g.IsEmpty ? 0 : g.Twin ? 2 : 1);
+        int price = state.Spoils.FoundPlaneSalePrice(0);
+        int guns = state.Spoils.FoundPlanes[0].Build.Guns.Sum(g => g.IsEmpty ? 0 : g.Twin ? 2 : 1);
 
-        Assert.True(state.SellFoundPlane(0));
+        Assert.True(state.Spoils.SellFoundPlane(0));
 
         Assert.Equal(cash + price, state.Ledger.Cash);
         Assert.Equal(guns, state.Hold.Guns.Sum(g => g.Value));
         Assert.Single(state.Hold.Engines);
-        Assert.Empty(state.FoundPlanes);
+        Assert.Empty(state.Spoils.FoundPlanes);
         Assert.Equal(3, state.Planes.Count);
         Assert.NotNull(state.Accept(state.Voyage.Board.Offers[0].Id));
     }
@@ -146,19 +146,19 @@ public class CareerCargoTests
     {
         var state = Gang(3, find: 1);
         Fly(state, Prize(PrizeKind.Transport));
-        var found = state.FoundPlanes[0];
+        var found = state.Spoils.FoundPlanes[0];
         var sold = state.Planes[1];
         int cash = state.Ledger.Cash;
-        int price = state.PlaneSalePrice(1);
+        int price = state.Market.PlaneSalePrice(1);
 
-        Assert.False(state.KeepFoundPlane(0, sell: 7));
-        Assert.True(state.KeepFoundPlane(0, sell: 1));
+        Assert.False(state.Spoils.KeepFoundPlane(0, sell: 7));
+        Assert.True(state.Spoils.KeepFoundPlane(0, sell: 1));
 
         Assert.Equal(cash + price, state.Ledger.Cash);
         Assert.DoesNotContain(sold, state.Planes);
         Assert.Same(found, state.Planes[^1]);
         Assert.Equal(3, state.Planes.Count);
-        Assert.False(state.PrizePending);
+        Assert.False(state.Spoils.PrizePending);
     }
 
     [Fact]
@@ -167,19 +167,19 @@ public class CareerCargoTests
         var state = Gang(2);
         int threat = state.Voyage.Board.Offers[0].Threat;
         Fly(state, Prize(PrizeKind.Zeppelin), Prize(PrizeKind.Zeppelin));
-        var prize = state.ZeppelinPrizes[0];
+        var prize = state.Spoils.ZeppelinPrizes[0];
         Assert.Equal(threat * 15000, prize.Price);
         Assert.Equal((int)System.Math.Round(prize.Price * 0.6, System.MidpointRounding.AwayFromZero), prize.Ransom(state.Tunes));
         Assert.Null(state.Accept(state.Voyage.Board.Offers[0].Id));
         int cash = state.Ledger.Cash;
 
-        Assert.True(state.SettleZeppelinPrize(0, ransom: false));
+        Assert.True(state.Spoils.SettleZeppelinPrize(0, ransom: false));
         Assert.Equal(cash + prize.Price, state.Ledger.Cash);
-        Assert.True(state.SettleZeppelinPrize(0, ransom: true));
+        Assert.True(state.Spoils.SettleZeppelinPrize(0, ransom: true));
         Assert.Equal(cash + prize.Price + prize.Ransom(state.Tunes), state.Ledger.Cash);
         Assert.Equal(LedgerCategory.Ransom, state.Ledger.Entries[^1].Category);
-        Assert.False(state.SettleZeppelinPrize(0, ransom: true));
-        Assert.False(state.PrizePending);
+        Assert.False(state.Spoils.SettleZeppelinPrize(0, ransom: true));
+        Assert.False(state.Spoils.PrizePending);
     }
 
     [Fact]
@@ -191,10 +191,10 @@ public class CareerCargoTests
 
         var loaded = CareerStore.Deserialize(text)!;
 
-        Assert.Equal(2, loaded.Crates[GoodsKind.Medicine]);
-        Assert.Equal(state.FoundPlanes[0].Build.Name, Assert.Single(loaded.FoundPlanes).Build.Name);
-        Assert.Equal(state.ZeppelinPrizes, loaded.ZeppelinPrizes);
-        Assert.True(loaded.PrizePending);
+        Assert.Equal(2, loaded.Spoils.Crates[GoodsKind.Medicine]);
+        Assert.Equal(state.Spoils.FoundPlanes[0].Build.Name, Assert.Single(loaded.Spoils.FoundPlanes).Build.Name);
+        Assert.Equal(state.Spoils.ZeppelinPrizes, loaded.Spoils.ZeppelinPrizes);
+        Assert.True(loaded.Spoils.PrizePending);
         Assert.Null(loaded.Accept(loaded.Voyage.Board.Offers[0].Id));
         Assert.Equal(text, CareerStore.Serialize(loaded));
     }
@@ -210,10 +210,10 @@ public class CareerCargoTests
 
         var loaded = CareerStore.Deserialize(text)!;
 
-        Assert.Empty(loaded.Crates);
-        Assert.Empty(loaded.FoundPlanes);
-        Assert.Empty(loaded.ZeppelinPrizes);
-        Assert.False(loaded.PrizePending);
+        Assert.Empty(loaded.Spoils.Crates);
+        Assert.Empty(loaded.Spoils.FoundPlanes);
+        Assert.Empty(loaded.Spoils.ZeppelinPrizes);
+        Assert.False(loaded.Spoils.PrizePending);
     }
 
     private static SortieResult Crates(params (GoodsKind Kind, int N)[] crates) =>

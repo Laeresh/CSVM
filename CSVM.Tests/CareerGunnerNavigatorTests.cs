@@ -88,7 +88,7 @@ public class CareerGunnerNavigatorTests
         Assert.Equal((3, 2), (state.GunnerSkill, state.NavigatorSkill));
 
         // Neither haggles as a quartermaster would.
-        Assert.Equal(1000, state.BuyPrice(1000));
+        Assert.Equal(1000, state.Market.BuyPrice(1000));
     }
 
     [Theory]
@@ -133,7 +133,7 @@ public class CareerGunnerNavigatorTests
             loaded.Crew.Select(c => c.Role));
         Assert.Equal(new[] { 0, 0, 4, 7, 2 }, loaded.Crew.Select(c => c.Skill));
         Assert.Equal((0, 0), (loaded.GunnerSkill, loaded.NavigatorSkill));
-        Assert.Equal(860, loaded.BuyPrice(1000));
+        Assert.Equal(860, loaded.Market.BuyPrice(1000));
 
         // Roles are written by name, so the members array writes back as it was read.
         var written = JsonNode.Parse(CareerStore.Serialize(loaded))!["crew"]!["members"]!;

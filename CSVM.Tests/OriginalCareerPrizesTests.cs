@@ -53,24 +53,24 @@ public class OriginalCareerPrizesTests
     {
         var shell = Captured(out var career, out _);
         var state = career.Current!;
-        var plane = state.FoundPlanes.Single();
+        var plane = state.Spoils.FoundPlanes.Single();
         int cash = state.Ledger.Cash;
-        int price = state.FoundPlaneSalePrice(0);
+        int price = state.Spoils.FoundPlaneSalePrice(0);
         Assert.EndsWith(Money(price), Trade(shell, ": SELL IT").Label, StringComparison.Ordinal);
 
         Press(shell, Trade(shell, ": SELL IT").Key);
-        Assert.Empty(state.FoundPlanes);
+        Assert.Empty(state.Spoils.FoundPlanes);
         Assert.DoesNotContain(plane, state.Planes);
         Assert.Equal(cash + price, state.Ledger.Cash);
 
-        int zeppelin = state.ZeppelinPrizes.Single().Price;
+        int zeppelin = state.Spoils.ZeppelinPrizes.Single().Price;
         Press(shell, Trade(shell, "Zeppelin: SELL").Key);
-        Assert.Empty(state.ZeppelinPrizes);
+        Assert.Empty(state.Spoils.ZeppelinPrizes);
         Assert.Equal(cash + price + zeppelin, state.Ledger.Cash);
 
         // Saved as each was settled.
         Assert.True(career.Open(state.Name));
-        Assert.False(career.Current!.PrizePending);
+        Assert.False(career.Current!.Spoils.PrizePending);
     }
 
     [Fact]
@@ -78,24 +78,24 @@ public class OriginalCareerPrizesTests
     {
         var shell = Captured(out var career, out _);
         var state = career.Current!;
-        var found = state.FoundPlanes.Single();
+        var found = state.Spoils.FoundPlanes.Single();
         Assert.True(state.HangarFull);
 
         // KEEP IT asks: each gang plane to sell with its price, then CANCEL, which changes nothing.
         Press(shell, Trade(shell, ": KEEP IT").Key);
         var asks = TradeRows(shell);
         Assert.Equal(state.Planes.Count + 1, asks.Count);
-        Assert.Equal("\tSELL " + state.Planes[0].Build.Name + "\t" + Money(state.PlaneSalePrice(0)), asks[0].Label);
+        Assert.Equal("\tSELL " + state.Planes[0].Build.Name + "\t" + Money(state.Market.PlaneSalePrice(0)), asks[0].Label);
         Press(shell, Trade(shell, "CANCEL").Key);
         Assert.Contains(TradeRows(shell), r => r.Label.Contains(": KEEP IT", StringComparison.Ordinal));
-        Assert.Same(found, state.FoundPlanes.Single());
+        Assert.Same(found, state.Spoils.FoundPlanes.Single());
 
         var sold = state.Planes[0];
         int cash = state.Ledger.Cash;
-        int price = state.PlaneSalePrice(0);
+        int price = state.Market.PlaneSalePrice(0);
         Press(shell, Trade(shell, ": KEEP IT").Key);
         Press(shell, Trade(shell, "SELL " + sold.Build.Name).Key);
-        Assert.Empty(state.FoundPlanes);
+        Assert.Empty(state.Spoils.FoundPlanes);
         Assert.Contains(found, state.Planes);
         Assert.DoesNotContain(sold, state.Planes);
         Assert.Equal(cash + price, state.Ledger.Cash);
@@ -107,7 +107,7 @@ public class OriginalCareerPrizesTests
         Assert.False(Row(shell, OriginalCareerScreen.AcceptKey).Enabled);
         Assert.Contains("A captured prize waits: settle it at PORT, SELL.", Lines(shell));
 
-        int ransom = state.ZeppelinPrizes.Single().Ransom(state.Tunes);
+        int ransom = state.Spoils.ZeppelinPrizes.Single().Ransom(state.Tunes);
         cash = state.Ledger.Cash;
         Press(shell, OriginalCareerScreen.PageBackKey);
         SellPage(shell);
@@ -129,9 +129,9 @@ public class OriginalCareerPrizesTests
         var shell = Captured(out var career, out _);
         var state = career.Current!;
         Assert.True(state.Voyage.MoorAt("catalina"));
-        int dear = state.CargoPrice(GoodsKind.Valuables);
+        int dear = state.Market.CargoPrice(GoodsKind.Valuables);
         Assert.True(state.Voyage.MoorAt("sky-haven"));
-        Assert.True(dear > state.CargoPrice(GoodsKind.Valuables), "Catalina pays more for valuables than Sky Haven");
+        Assert.True(dear > state.Market.CargoPrice(GoodsKind.Valuables), "Catalina pays more for valuables than Sky Haven");
         Assert.True(state.Voyage.MoorAt("catalina"));
 
         var one = Trade(shell, "Valuables crate");
@@ -141,14 +141,14 @@ public class OriginalCareerPrizesTests
 
         int cash = state.Ledger.Cash;
         Press(shell, one.Key);
-        Assert.Equal(1, state.Crates[GoodsKind.Valuables]);
+        Assert.Equal(1, state.Spoils.Crates[GoodsKind.Valuables]);
         Assert.Equal(cash + dear, state.Ledger.Cash);
 
-        int fuel = state.Crates[GoodsKind.Fuel];
-        int fuelPrice = state.CargoPrice(GoodsKind.Fuel);
+        int fuel = state.Spoils.Crates[GoodsKind.Fuel];
+        int fuelPrice = state.Market.CargoPrice(GoodsKind.Fuel);
         Assert.EndsWith(Money(fuel * fuelPrice), Trade(shell, "Fuel, ALL").Label, StringComparison.Ordinal);
         Press(shell, Trade(shell, "Fuel, ALL").Key);
-        Assert.False(state.Crates.ContainsKey(GoodsKind.Fuel) && state.Crates[GoodsKind.Fuel] > 0);
+        Assert.False(state.Spoils.Crates.ContainsKey(GoodsKind.Fuel) && state.Spoils.Crates[GoodsKind.Fuel] > 0);
         Assert.Equal(cash + dear + (fuel * fuelPrice), state.Ledger.Cash);
     }
 
@@ -157,7 +157,7 @@ public class OriginalCareerPrizesTests
     {
         var shell = Captured(out var career, out _);
         var state = career.Current!;
-        var captive = state.Captives[0];
+        var captive = state.Spoils.Captives[0];
         string name = captive.Name(Names);
         Assert.Contains("Brig: 2 of 2 captives", Lines(shell));
         var row = Trade(shell, "RANSOM " + name);
@@ -165,7 +165,7 @@ public class OriginalCareerPrizesTests
 
         int cash = state.Ledger.Cash;
         Press(shell, row.Key);
-        Assert.DoesNotContain(captive, state.Captives);
+        Assert.DoesNotContain(captive, state.Spoils.Captives);
         Assert.Equal(cash + captive.Ransom, state.Ledger.Cash);
         Assert.Contains("Brig: 1 of 2 captives", Lines(shell));
     }

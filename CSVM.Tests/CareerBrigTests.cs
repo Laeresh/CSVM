@@ -25,7 +25,7 @@ public class CareerBrigTests
 
         Assert.Equal(2, outcome.Held.Count);
         Assert.All(outcome.Held, c => Assert.Equal(CaptiveRank.Pilot, c.Rank));
-        Assert.Equal(outcome.Held, state.Captives);
+        Assert.Equal(outcome.Held, state.Spoils.Captives);
         Assert.Equal(3, outcome.Released.Count);
         Assert.All(outcome.Released, c => Assert.Equal(CaptiveRank.Crew, c.Rank));
 
@@ -33,7 +33,7 @@ public class CareerBrigTests
         var next = Fly(state, new CapturedPrize(PrizeKind.Transport, "cargozep1", 1)).Captives!;
         Assert.Empty(next.Held);
         Assert.Single(next.Released);
-        Assert.Equal(2, state.Captives.Count);
+        Assert.Equal(2, state.Spoils.Captives.Count);
         Assert.NotNull(state.Accept(state.Voyage.Board.Offers[0].Id));
     }
 
@@ -43,16 +43,16 @@ public class CareerBrigTests
         var state = Gang();
         int threat = state.Voyage.Board.Offers[0].Threat;
         Fly(state, new CapturedPrize(PrizeKind.Transport, "cargozep1", 2));
-        Assert.Equal(2000 * threat, state.Captives[0].Ransom);
-        Assert.Equal(500 * threat, state.Captives[1].Ransom);
+        Assert.Equal(2000 * threat, state.Spoils.Captives[0].Ransom);
+        Assert.Equal(500 * threat, state.Spoils.Captives[1].Ransom);
         int cash = state.Ledger.Cash;
 
-        Assert.False(state.RansomCaptive(2));
-        Assert.True(state.RansomCaptive(1));
+        Assert.False(state.Spoils.RansomCaptive(2));
+        Assert.True(state.Spoils.RansomCaptive(1));
 
         Assert.Equal(cash + (500 * threat), state.Ledger.Cash);
         Assert.Equal(LedgerCategory.Ransom, state.Ledger.Entries[^1].Category);
-        Assert.Equal(CaptiveRank.Pilot, Assert.Single(state.Captives).Rank);
+        Assert.Equal(CaptiveRank.Pilot, Assert.Single(state.Spoils.Captives).Rank);
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public class CareerBrigTests
 
         var loaded = CareerStore.Deserialize(text)!;
 
-        Assert.Equal(state.Captives, loaded.Captives);
+        Assert.Equal(state.Spoils.Captives, loaded.Spoils.Captives);
         Assert.Equal(text, CareerStore.Serialize(loaded));
     }
 
@@ -74,7 +74,7 @@ public class CareerBrigTests
         string text = CareerStore.Serialize(Gang());
         Assert.DoesNotContain("\"brig\"", text, System.StringComparison.Ordinal);
 
-        Assert.Empty(CareerStore.Deserialize(text)!.Captives);
+        Assert.Empty(CareerStore.Deserialize(text)!.Spoils.Captives);
     }
 
     [Fact]
@@ -97,8 +97,8 @@ public class CareerBrigTests
         var state = Gang();
         string target = state.Voyage.Board.Offers[0].TargetFaction!;
         Fly(state, new CapturedPrize(PrizeKind.Transport, "cargozep1", 2));
-        Assert.All(state.Captives, c => Assert.Equal(target, c.Faction));
-        Assert.Equal(state.Captives, CareerStore.Deserialize(CareerStore.Serialize(state))!.Captives);
+        Assert.All(state.Spoils.Captives, c => Assert.Equal(target, c.Faction));
+        Assert.Equal(state.Spoils.Captives, CareerStore.Deserialize(CareerStore.Serialize(state))!.Spoils.Captives);
 
         var root = JsonNode.Parse(CareerStore.Serialize(state))!;
         foreach (var captive in root["brig"]!.AsArray())
@@ -107,12 +107,12 @@ public class CareerBrigTests
         }
 
         var older = CareerStore.Deserialize(root.ToJsonString())!;
-        Assert.All(older.Captives, c => Assert.Null(c.Faction));
+        Assert.All(older.Spoils.Captives, c => Assert.Null(c.Faction));
         int cash = older.Ledger.Cash;
-        Assert.True(older.RansomCaptive(0));
-        Assert.Equal(cash + state.Captives[0].Ransom, older.Ledger.Cash);
+        Assert.True(older.Spoils.RansomCaptive(0));
+        Assert.Equal(cash + state.Spoils.Captives[0].Ransom, older.Ledger.Cash);
         var standing = older.Standing.All.ToList();
-        Assert.True(older.ReleaseCaptive(0));
+        Assert.True(older.Spoils.ReleaseCaptive(0));
         Assert.Equal(standing, older.Standing.All);
     }
 
@@ -121,13 +121,13 @@ public class CareerBrigTests
     {
         var state = Gang();
         Fly(state, new CapturedPrize(PrizeKind.Transport, "cargozep1", 2));
-        var (pilot, crew) = (state.Captives[0], state.Captives[1]);
+        var (pilot, crew) = (state.Spoils.Captives[0], state.Spoils.Captives[1]);
         var names = AceNames.Shipped;
         Assert.Equal(Describe(pilot.Recruit(null, names, state.Tunes)), Describe(pilot.Recruit(null, names, state.Tunes)));
         int wages = state.Crew.Count;
 
-        var flier = state.RecruitCaptive(0)!;
-        var hand = state.RecruitCaptive(0)!;
+        var flier = state.Spoils.RecruitCaptive(0)!;
+        var hand = state.Spoils.RecruitCaptive(0)!;
 
         Assert.Equal(Describe(pilot.Recruit(null, names, state.Tunes)), Describe(flier));
         Assert.Equal(Describe(crew.Recruit(null, names, state.Tunes)), Describe(hand));
@@ -135,7 +135,7 @@ public class CareerBrigTests
         Assert.True(hand.IsGroundCrew);
         Assert.All(new[] { flier, hand }, m => Assert.Equal(state.Tunes.CaptiveRecruitMorale, m.Morale));
         Assert.Equal(wages + 2, state.Crew.Count);
-        Assert.Empty(state.Captives);
+        Assert.Empty(state.Spoils.Captives);
         Assert.True(Enumerable.Range(0, 40).Select(i => Captive.Roll(Seed, 3, 0, 1 + i, 1, state.Tunes).Recruit(null, names, state.Tunes).Role).Distinct().Count() > 3);
     }
 
@@ -149,16 +149,16 @@ public class CareerBrigTests
             state.Enlist(CrewMember.Roll(CrewRole.Mechanic, CareerDice.For(Seed, "test", state.Crew.Count), (1, 1), state.Tunes));
         }
 
-        Assert.Null(state.RecruitCaptive(0));
-        Assert.Single(state.Captives);
+        Assert.Null(state.Spoils.RecruitCaptive(0));
+        Assert.Single(state.Spoils.Captives);
 
         var finished = Gang();
         Fly(finished, new CapturedPrize(PrizeKind.Transport, "cargozep1", 1));
         finished.Finished = true;
-        Assert.Null(finished.RecruitCaptive(0));
-        Assert.False(finished.ReleaseCaptive(0));
-        Assert.Single(finished.Captives);
-        Assert.Null(Gang().RecruitCaptive(0));
+        Assert.Null(finished.Spoils.RecruitCaptive(0));
+        Assert.False(finished.Spoils.ReleaseCaptive(0));
+        Assert.Single(finished.Spoils.Captives);
+        Assert.Null(Gang().Spoils.RecruitCaptive(0));
     }
 
     [Fact]
@@ -166,15 +166,15 @@ public class CareerBrigTests
     {
         var state = Gang();
         Fly(state, new CapturedPrize(PrizeKind.Transport, "cargozep1", 1));
-        var captive = state.Captives[0];
+        var captive = state.Spoils.Captives[0];
         var (standing, fame) = (state.Standing.Of(captive.Faction), state.Notoriety.Fame);
 
-        Assert.False(state.ReleaseCaptive(1));
-        Assert.True(state.ReleaseCaptive(0));
+        Assert.False(state.Spoils.ReleaseCaptive(1));
+        Assert.True(state.Spoils.ReleaseCaptive(0));
 
         Assert.Equal(standing + state.Tunes.CaptiveReleaseStanding, state.Standing.Of(captive.Faction));
         Assert.Equal(fame + state.Tunes.CaptiveReleaseFame, state.Notoriety.Fame);
-        Assert.Empty(state.Captives);
+        Assert.Empty(state.Spoils.Captives);
     }
 
     [Fact]
@@ -184,10 +184,10 @@ public class CareerBrigTests
         var ace = state.Rivals.Aces.First(x => !x.Leader);
         var rival = state.Rivals.Of(ace.Gang)!;
         state.SettleAce(ace.Id, downed: true, bailed: true, threat: 1);
-        Assert.Equal(ace.Gang, state.Captives[0].Faction);
+        Assert.Equal(ace.Gang, state.Spoils.Captives[0].Faction);
         int grudge = rival.Grudge;
 
-        var member = state.RecruitCaptive(0)!;
+        var member = state.Spoils.RecruitCaptive(0)!;
 
         Assert.Equal(AceState.Defected, ace.State);
         Assert.Equal((CrewRole.Pilot, ace.Name, ace.Gang), (member.Role, member.Name, member.Rival));
@@ -210,11 +210,11 @@ public class CareerBrigTests
         }
 
         int grudge = rival.Grudge;
-        Assert.True(state.ReleaseCaptive(0));
+        Assert.True(state.Spoils.ReleaseCaptive(0));
         Assert.Equal((AceState.Active, false), (aces[0].State, aces[0].Grudge));
         Assert.Equal(Math.Max(0, grudge - state.Tunes.CaptiveReleaseGrudgeCut), rival.Grudge);
 
-        Assert.True(state.RansomCaptive(0));
+        Assert.True(state.Spoils.RansomCaptive(0));
         Assert.Equal((AceState.Active, true), (aces[1].State, aces[1].Grudge));
     }
 

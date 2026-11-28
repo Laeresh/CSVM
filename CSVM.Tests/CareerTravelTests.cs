@@ -115,10 +115,10 @@ public class CareerTravelTests
         // Three days first, so the six-day leg to Hollywood crosses the day 7 payday.
         var state = Gang(cash: 100_000);
         state.AdvanceDays(3);
-        Assert.True(state.QueueRepair(0));
-        state.RestoreYardDays(1, 10);
-        int first = state.ShopHoursLeft(0);
-        int rate = state.WorkHoursPerDay(inPort: false);
+        Assert.True(state.Workshop.QueueRepair(0));
+        state.Workshop.RestoreYardDays(1, 10);
+        int first = state.Workshop.ShopHoursLeft(0);
+        int rate = state.Workshop.WorkHoursPerDay(inPort: false);
         Assert.InRange(first, 1, 6 * rate);
         state.Captain.Injury = InjuryState.Wounded;
         state.Captain.InjuryDaysLeft = 10;
@@ -129,7 +129,7 @@ public class CareerTravelTests
         Assert.Equal(6, trip.Days);
         Assert.Equal(9, state.Day);
         Assert.False(state.Planes[0].NeedsRepair);
-        Assert.Equal(new[] { new ShopJob("Old Faithful", (6 * rate) - first, 120, Repair: false) }, state.Shop);
+        Assert.Equal(new[] { new ShopJob("Old Faithful", (6 * rate) - first, 120, Repair: false) }, state.Workshop.Shop);
         Assert.Equal(4, state.Captain.InjuryDaysLeft);
         Assert.Contains(state.Ledger.Entries, e => e.Category == LedgerCategory.Wages && e.Day == CareerTunes.DaysPerWeek);
         Assert.Contains(state.Ledger.Entries, e => e.Category == LedgerCategory.Upkeep && e.Day == CareerTunes.DaysPerWeek);
@@ -140,12 +140,12 @@ public class CareerTravelTests
     {
         var state = Gang(cash: 100_000);
         Assert.True(state.Dismiss(state.Crew.Single(c => c.Role == CrewRole.Mechanic).Id));
-        Assert.True(state.QueueRepair(0));
-        Assert.Equal(0, state.WorkHoursPerDay(inPort: false));
+        Assert.True(state.Workshop.QueueRepair(0));
+        Assert.Equal(0, state.Workshop.WorkHoursPerDay(inPort: false));
 
         state.Travel("hollywood");
 
-        Assert.Equal(new[] { new ShopJob("Rusty", 0) }, state.Shop);
+        Assert.Equal(new[] { new ShopJob("Rusty", 0) }, state.Workshop.Shop);
         Assert.True(state.Planes[0].NeedsRepair);
     }
 

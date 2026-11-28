@@ -125,10 +125,10 @@ public class CareerTraitorTests
         Assert.Equal(planes, state.Planes.Count);
         Assert.False(state.Planes[1].CanFly);
         Assert.Contains(1, outcome.Wrecked);
-        Assert.Empty(state.Salvage);
+        Assert.Empty(state.Spoils.Salvage);
         Assert.DoesNotContain(traitor, state.Crew);
         Assert.DoesNotContain(outcome.Injuries, i => i.Member == traitor);
-        Assert.Equal(bailed, state.Captives.Any(c => c.AceName == traitor.Name && c.Rank == CaptiveRank.Pilot));
+        Assert.Equal(bailed, state.Spoils.Captives.Any(c => c.AceName == traitor.Name && c.Rank == CaptiveRank.Pilot));
     }
 
     [Fact]

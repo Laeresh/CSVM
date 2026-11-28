@@ -73,8 +73,8 @@ public class CareerNegotiationTests
         var plain = Flown(Negotiation.None, Down());
         var bought = Flown(new Negotiation(0, 2, 0), Down());
 
-        Assert.Equal(CareerTunes.Default.SalvagePicks(bought.Threat), plain.State.SalvagePicks);
-        Assert.Equal(plain.State.SalvagePicks + 2, bought.State.SalvagePicks);
+        Assert.Equal(CareerTunes.Default.SalvagePicks(bought.Threat), plain.State.Spoils.SalvagePicks);
+        Assert.Equal(plain.State.Spoils.SalvagePicks + 2, bought.State.Spoils.SalvagePicks);
     }
 
     [Fact]
@@ -83,7 +83,7 @@ public class CareerNegotiationTests
         var line = new AmmoLine(2, AmmoKind.ArmourPiercing);
         var state = Gang();
         state.Accept(state.Voyage.Board.Offers[0].Id, new Negotiation(0, 0, 2));
-        int before = state.ShopQuote(0).Cost;
+        int before = state.Workshop.ShopQuote(0).Cost;
         var report = new PlaneReport
         {
             Plane = 0,
@@ -97,7 +97,7 @@ public class CareerNegotiationTests
 
         var tunes = CareerTunes.Default;
         double stock = (150.0 * PortShelf.LotPrice(line, tunes) / PortShelf.RoundsPerLot) + (2 * tunes.RocketPrice("wep_07"));
-        int repairs = state.ShopQuote(0).Cost - before;
+        int repairs = state.Workshop.ShopQuote(0).Cost - before;
         Assert.True(repairs > 0);
         var credit = Assert.Single(state.Ledger.Entries, e => e.Category == LedgerCategory.Expenses);
         Assert.Equal((int)Math.Round((stock + repairs) * 0.5, MidpointRounding.AwayFromZero), credit.Cash);

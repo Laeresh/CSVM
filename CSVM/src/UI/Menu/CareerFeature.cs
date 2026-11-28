@@ -171,16 +171,16 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Pays the moored shipyard to mend the wrecked gas cells, as <see cref="Zeppelin.RepairGasCells"/> rules.</summary>
     public bool RepairGasCells() => Change(c => c.Zeppelin.RepairGasCells());
 
-    /// <summary>Puts the wrecked gas cells in the mechanic's queue, as <see cref="CareerState.QueueGasCells"/> rules.</summary>
-    public bool QueueGasCells() => Change(c => c.QueueGasCells());
+    /// <summary>Puts the wrecked gas cells in the mechanic's queue, as <see cref="Workshop.QueueGasCells"/> rules.</summary>
+    public bool QueueGasCells() => Change(c => c.Workshop.QueueGasCells());
 
     /// <summary>Passes the days to the next event, as <see cref="CareerState.SkipToNextEvent"/> rules.</summary>
     public void SkipToNextEvent() => Change(c => c.SkipToNextEvent());
 
     /// <summary>Sets the work of a refit visit to plane <paramref name="plane"/>, which found the career as
-    /// <paramref name="entry"/> (a <see cref="Snapshot"/>), as <see cref="CareerState.QueueRefit"/> rules.</summary>
+    /// <paramref name="entry"/> (a <see cref="Snapshot"/>), as <see cref="Workshop.QueueRefit"/> rules.</summary>
     public bool CommitRefit(int plane, string entry) => Change(c =>
-        HasPlane(c, plane) && CareerStore.Deserialize(entry) is { } before && HasPlane(before, plane) && c.QueueRefit(plane, before.Planes[plane]) > 0);
+        HasPlane(c, plane) && CareerStore.Deserialize(entry) is { } before && HasPlane(before, plane) && c.Workshop.QueueRefit(plane, before.Planes[plane]) > 0);
 
     /// <summary>Takes offer <paramref name="id"/> as the active contract.</summary>
     public bool Accept(int id) => Change(c => c.Accept(id) != null);
@@ -198,23 +198,23 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Takes the pending event sortie as the active contract, as <see cref="CareerState.TakeEventSortie"/> rules (B16).</summary>
     public bool TakeEventSortie() => Change(c => c.TakeEventSortie() != null);
 
-    /// <summary>Repairs plane <paramref name="index"/> fully, as <see cref="CareerState.Repair"/> rules.</summary>
-    public bool Repair(int index) => Change(c => HasPlane(c, index) && c.Repair(index));
+    /// <summary>Repairs plane <paramref name="index"/> fully, as <see cref="Workshop.Repair"/> rules.</summary>
+    public bool Repair(int index) => Change(c => HasPlane(c, index) && c.Workshop.Repair(index));
 
-    /// <summary>Puts plane <paramref name="index"/> in the mechanic's queue, as <see cref="CareerState.QueueRepair"/> rules.</summary>
-    public bool QueueRepair(int index) => Change(c => HasPlane(c, index) && c.QueueRepair(index));
+    /// <summary>Puts plane <paramref name="index"/> in the mechanic's queue, as <see cref="Workshop.QueueRepair"/> rules.</summary>
+    public bool QueueRepair(int index) => Change(c => HasPlane(c, index) && c.Workshop.QueueRepair(index));
 
     /// <summary>Moves plane <paramref name="index"/> one place up the mechanic's queue.</summary>
-    public bool MoveRepairUp(int index) => Change(c => HasPlane(c, index) && c.MoveRepairUp(index));
+    public bool MoveRepairUp(int index) => Change(c => HasPlane(c, index) && c.Workshop.MoveRepairUp(index));
 
     /// <summary>Moves plane <paramref name="index"/> to the front of the mechanic's queue.</summary>
-    public bool MoveRepairFirst(int index) => Change(c => HasPlane(c, index) && c.MoveRepairFirst(index));
+    public bool MoveRepairFirst(int index) => Change(c => HasPlane(c, index) && c.Workshop.MoveRepairFirst(index));
 
-    /// <summary>Queues every plane the mechanic's queue takes, as <see cref="CareerState.QueueAllRepairs"/> rules.</summary>
-    public bool QueueAllRepairs() => Change(c => c.QueueAllRepairs() > 0);
+    /// <summary>Queues every plane the mechanic's queue takes, as <see cref="Workshop.QueueAllRepairs"/> rules.</summary>
+    public bool QueueAllRepairs() => Change(c => c.Workshop.QueueAllRepairs() > 0);
 
     /// <summary>Takes plane <paramref name="index"/> out of the mechanic's queue.</summary>
-    public bool UnqueueRepair(int index) => Change(c => HasPlane(c, index) && c.UnqueueRepair(index));
+    public bool UnqueueRepair(int index) => Change(c => HasPlane(c, index) && c.Workshop.UnqueueRepair(index));
 
     /// <summary>Applies the result of the sortie flown for <paramref name="flown"/> and saves at once.
     /// It applies only while <paramref name="flown"/> is still the active contract, which the apply
@@ -233,83 +233,83 @@ public sealed class CareerFeature : IMenuFeature
     }
 
     /// <summary>Buys <paramref name="lots"/> lots of <paramref name="line"/> into the hold.</summary>
-    public bool BuyRounds(AmmoLine line, int lots) => Change(c => c.BuyRounds(line, lots));
+    public bool BuyRounds(AmmoLine line, int lots) => Change(c => c.Market.BuyRounds(line, lots));
 
     /// <summary>Buys <paramref name="count"/> rockets of <paramref name="weaponId"/> into the hold.</summary>
-    public bool BuyRockets(string weaponId, int count) => Change(c => c.BuyRockets(weaponId, count));
+    public bool BuyRockets(string weaponId, int count) => Change(c => c.Market.BuyRockets(weaponId, count));
 
     /// <summary>Buys a bare <paramref name="airframe"/> off the market, named by its stock type.</summary>
-    public bool BuyAirframe(int airframe) => Change(c => c.BuyAirframe(airframe, AirframeLabel(airframe)) != null);
+    public bool BuyAirframe(int airframe) => Change(c => c.Market.BuyAirframe(airframe, AirframeLabel(airframe)) != null);
 
     /// <summary>Buys <paramref name="count"/> guns of <paramref name="calibre"/> into the hold.</summary>
-    public bool BuyGuns(int calibre, int count) => Change(c => c.BuyGuns(calibre, count));
+    public bool BuyGuns(int calibre, int count) => Change(c => c.Market.BuyGuns(calibre, count));
 
     /// <summary>Buys one <paramref name="engine"/> into the hold.</summary>
-    public bool BuyEngine(EngineStock engine) => Change(c => c.BuyEngine(engine));
+    public bool BuyEngine(EngineStock engine) => Change(c => c.Market.BuyEngine(engine));
 
     /// <summary>Sells <paramref name="lots"/> lots of <paramref name="line"/> out of the hold.</summary>
-    public bool SellRounds(AmmoLine line, int lots) => Change(c => c.SellRounds(line, lots));
+    public bool SellRounds(AmmoLine line, int lots) => Change(c => c.Market.SellRounds(line, lots));
 
     /// <summary>Sells <paramref name="count"/> rockets of <paramref name="weaponId"/> out of the hold.</summary>
-    public bool SellRockets(string weaponId, int count) => Change(c => c.SellRockets(weaponId, count));
+    public bool SellRockets(string weaponId, int count) => Change(c => c.Market.SellRockets(weaponId, count));
 
     /// <summary>Sells <paramref name="count"/> loose guns out of the hold.</summary>
-    public bool SellGuns(GunStock guns, int count) => Change(c => c.SellGuns(guns, count));
+    public bool SellGuns(GunStock guns, int count) => Change(c => c.Market.SellGuns(guns, count));
 
     /// <summary>Sells one loose engine out of the hold.</summary>
-    public bool SellEngine(EngineStock engine) => Change(c => c.SellEngine(engine));
+    public bool SellEngine(EngineStock engine) => Change(c => c.Market.SellEngine(engine));
 
-    /// <summary>Sells plane <paramref name="index"/>, as <see cref="CareerState.SellPlane"/> rules.</summary>
-    public bool SellPlane(int index) => Change(c => c.SellPlane(index));
+    /// <summary>Sells plane <paramref name="index"/>, as <see cref="Market.SellPlane"/> rules.</summary>
+    public bool SellPlane(int index) => Change(c => c.Market.SellPlane(index));
 
     /// <summary>Fits <paramref name="engine"/> from the hold to plane <paramref name="plane"/>, null
-    /// taking its engine off, as <see cref="CareerState.FitEngine"/> rules.</summary>
-    public bool FitEngine(int plane, EngineStock? engine) => Change(c => HasPlane(c, plane) && c.FitEngine(plane, engine));
+    /// taking its engine off, as <see cref="Workshop.FitEngine"/> rules.</summary>
+    public bool FitEngine(int plane, EngineStock? engine) => Change(c => HasPlane(c, plane) && c.Workshop.FitEngine(plane, engine));
 
-    /// <summary>Mounts <paramref name="gun"/> in a slot of plane <paramref name="plane"/>, as <see cref="CareerState.FitGun"/> rules.</summary>
-    public bool FitGun(int plane, int slot, GunChoice gun, bool damaged) => Change(c => HasPlane(c, plane) && c.FitGun(plane, slot, gun, damaged));
+    /// <summary>Mounts <paramref name="gun"/> in a slot of plane <paramref name="plane"/>, as <see cref="Workshop.FitGun"/> rules.</summary>
+    public bool FitGun(int plane, int slot, GunChoice gun, bool damaged) => Change(c => HasPlane(c, plane) && c.Workshop.FitGun(plane, slot, gun, damaged));
 
-    /// <summary>Sets a zone's armour presses on plane <paramref name="plane"/>, as <see cref="CareerState.FitArmour"/> rules.</summary>
-    public bool FitArmour(int plane, ArmourZone zone, int presses) => Change(c => HasPlane(c, plane) && c.FitArmour(plane, zone, presses));
+    /// <summary>Sets a zone's armour presses on plane <paramref name="plane"/>, as <see cref="Workshop.FitArmour"/> rules.</summary>
+    public bool FitArmour(int plane, ArmourZone zone, int presses) => Change(c => HasPlane(c, plane) && c.Workshop.FitArmour(plane, zone, presses));
 
-    /// <summary>Sets a wing's hardpoints on plane <paramref name="plane"/>, as <see cref="CareerState.FitHardpoints"/> rules.</summary>
-    public bool FitHardpoints(int plane, int wing, int count) => Change(c => HasPlane(c, plane) && c.FitHardpoints(plane, wing, count));
+    /// <summary>Sets a wing's hardpoints on plane <paramref name="plane"/>, as <see cref="Workshop.FitHardpoints"/> rules.</summary>
+    public bool FitHardpoints(int plane, int wing, int count) => Change(c => HasPlane(c, plane) && c.Workshop.FitHardpoints(plane, wing, count));
 
-    /// <summary>Renames plane <paramref name="plane"/>, as <see cref="CareerState.RenamePlane"/> rules.</summary>
-    public bool RenamePlane(int plane, string name) => Change(c => c.RenamePlane(plane, name));
+    /// <summary>Renames plane <paramref name="plane"/>, as <see cref="Workshop.RenamePlane"/> rules.</summary>
+    public bool RenamePlane(int plane, string name) => Change(c => c.Workshop.RenamePlane(plane, name));
 
-    /// <summary>Copies plane <paramref name="plane"/>'s paint scheme onto the gang, as <see cref="CareerState.PaintGang"/> rules.</summary>
-    public bool PaintGang(int plane) => Change(c => HasPlane(c, plane) && c.PaintGang(plane));
+    /// <summary>Copies plane <paramref name="plane"/>'s paint scheme onto the gang, as <see cref="Workshop.PaintGang"/> rules.</summary>
+    public bool PaintGang(int plane) => Change(c => HasPlane(c, plane) && c.Workshop.PaintGang(plane));
 
     /// <summary>Spends a pick on salvage item <paramref name="index"/>, sold at once when <paramref name="sell"/>,
-    /// as <see cref="CareerState.PickSalvage"/> rules; a picked airframe is named by its stock type.</summary>
+    /// as <see cref="Spoils.PickSalvage"/> rules; a picked airframe is named by its stock type.</summary>
     public bool PickSalvage(int index, bool sell) =>
-        Change(c => index >= 0 && index < c.Salvage.Count && c.PickSalvage(index, sell, AirframeLabel(c.Salvage[index].Airframe)));
+        Change(c => index >= 0 && index < c.Spoils.Salvage.Count && c.Spoils.PickSalvage(index, sell, AirframeLabel(c.Spoils.Salvage[index].Airframe)));
 
     /// <summary>Ends the salvage, the employer taking what is left.</summary>
-    public void EndSalvage() => Change(c => c.EndSalvage());
+    public void EndSalvage() => Change(c => c.Spoils.EndSalvage());
 
-    /// <summary>Sells <paramref name="count"/> crates of <paramref name="kind"/> at the moored port, as <see cref="CareerState.SellCargo"/> rules.</summary>
-    public bool SellCargo(GoodsKind kind, int count) => Change(c => c.SellCargo(kind, count));
+    /// <summary>Sells <paramref name="count"/> crates of <paramref name="kind"/> at the moored port, as <see cref="Market.SellCargo"/> rules.</summary>
+    public bool SellCargo(GoodsKind kind, int count) => Change(c => c.Market.SellCargo(kind, count));
 
     /// <summary>Sells captured zeppelin <paramref name="index"/>, or ransoms it when <paramref name="ransom"/>.</summary>
-    public bool SettleZeppelinPrize(int index, bool ransom) => Change(c => c.SettleZeppelinPrize(index, ransom));
+    public bool SettleZeppelinPrize(int index, bool ransom) => Change(c => c.Spoils.SettleZeppelinPrize(index, ransom));
 
-    /// <summary>Sells found plane <paramref name="found"/>, as <see cref="CareerState.SellFoundPlane"/> rules.</summary>
-    public bool SellFoundPlane(int found) => Change(c => c.SellFoundPlane(found));
+    /// <summary>Sells found plane <paramref name="found"/>, as <see cref="Spoils.SellFoundPlane"/> rules.</summary>
+    public bool SellFoundPlane(int found) => Change(c => c.Spoils.SellFoundPlane(found));
 
     /// <summary>Keeps found plane <paramref name="found"/>, first selling gang plane <paramref name="sell"/>
-    /// when given, as <see cref="CareerState.KeepFoundPlane"/> rules.</summary>
-    public bool KeepFoundPlane(int found, int? sell = null) => Change(c => c.KeepFoundPlane(found, sell));
+    /// when given, as <see cref="Spoils.KeepFoundPlane"/> rules.</summary>
+    public bool KeepFoundPlane(int found, int? sell = null) => Change(c => c.Spoils.KeepFoundPlane(found, sell));
 
-    /// <summary>Ransoms captive <paramref name="index"/> at the moored port, as <see cref="CareerState.RansomCaptive"/> rules.</summary>
-    public bool RansomCaptive(int index) => Change(c => c.RansomCaptive(index));
+    /// <summary>Ransoms captive <paramref name="index"/> at the moored port, as <see cref="Spoils.RansomCaptive"/> rules.</summary>
+    public bool RansomCaptive(int index) => Change(c => c.Spoils.RansomCaptive(index));
 
-    /// <summary>Enlists captive <paramref name="index"/>, as <see cref="CareerState.RecruitCaptive"/> rules.</summary>
-    public bool RecruitCaptive(int index) => Change(c => c.RecruitCaptive(index) != null);
+    /// <summary>Enlists captive <paramref name="index"/>, as <see cref="Spoils.RecruitCaptive"/> rules.</summary>
+    public bool RecruitCaptive(int index) => Change(c => c.Spoils.RecruitCaptive(index) != null);
 
-    /// <summary>Frees captive <paramref name="index"/>, as <see cref="CareerState.ReleaseCaptive"/> rules.</summary>
-    public bool ReleaseCaptive(int index) => Change(c => c.ReleaseCaptive(index));
+    /// <summary>Frees captive <paramref name="index"/>, as <see cref="Spoils.ReleaseCaptive"/> rules.</summary>
+    public bool ReleaseCaptive(int index) => Change(c => c.Spoils.ReleaseCaptive(index));
 
     /// <summary>Answers the pending event with choice <paramref name="choice"/>, as <see cref="CareerState.AnswerEvent"/> rules.</summary>
     public bool AnswerEvent(int choice) => Change(c => c.AnswerEvent(choice) != null);
