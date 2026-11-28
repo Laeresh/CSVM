@@ -37,6 +37,10 @@ internal static class WingmanSuites
     private const float LeashM = 600f;
     private const float MeanHoldM = 250f;
 
+    // How close a wingman may come to the leader it weaves around, centre to centre. Without the
+    // avoidance nudge (AiPilot.AvoidAim) both scripted legs pass inside it.
+    private const float KeepOutM = 30f;
+
     // The campaign's own starting airframe, which is what C3/M01 gives the player and wingman_1.
     // ⚠ Its fd_speed is 113 m/s against the law's 111.76 m/s ceiling, a 1.24 m/s margin, where the
     // suite's default Bloodhawk has 23 m/s. Quote a campaign figure off this one only.
@@ -166,7 +170,7 @@ internal static class WingmanSuites
         "leader carrying one against an escort that carries none, where the burn costs the " +
         "escort its station and the leader's turns give it back; plus a live wingman joining " +
         "from 1200 m abeam and riding the aft station behind a player leader where it rides " +
-        "the forward one behind an AI leader")]
+        "the forward one behind an AI leader, never passing inside 30 m of either (#423)")]
     internal static void WingmanStation(TestContext ctx)
     {
         StationGeometry(ctx);
@@ -988,7 +992,8 @@ internal static class WingmanSuites
 
             float joinedRange = -1f;
             bool joined = false, unjoined = false, leftStation = false;
-            float worstLate = 0f, meanRange = 0f;
+            float worstLate = 0f, meanRange = 0f, closest = float.MaxValue, closestAtS = 0f;
+            bool everCrashed = false;
             var lateOffset = Vector3.Zero;
             var commandedOffset = Vector3.Zero;
             var farStationError = 0f;
@@ -1002,6 +1007,13 @@ internal static class WingmanSuites
                 var wingBefore = wing.WorldPosition;
                 wing.SimStep(StepDt);
                 float range = wing.WorldPosition.DistanceTo(leader.WorldPosition);
+                everCrashed |= wing.Crashed || leader.Crashed;
+                if (range < closest)
+                {
+                    closest = range;
+                    closestAtS = i * StepDt;
+                }
+
                 if (!joined && escort.State == EscortState.Station)
                 {
                     joined = true;
@@ -1068,6 +1080,9 @@ internal static class WingmanSuites
                 $"…and stays with it: worst {worstLate:0} m of {LeashM:0}, mean {meanRange:0} m over the last minute");
             ctx.Check(meanRange < MeanHoldM,
                 $"…averaging inside {MeanHoldM:0} m of the leader: {meanRange:0} m");
+            ctx.Note($"[{kind}] closest approach {closest:0.0} m at t={closestAtS:0.0} s, leader {leader.WorldVelocity.Length():0} m/s, wingman {wing.WorldVelocity.Length():0} m/s");
+            ctx.Check(!everCrashed && closest > KeepOutM,
+                $"…and never flies into it: closest approach {closest:0.0} m of {KeepOutM:0} m, at t={closestAtS:0.0} s");
             // The decode pins the COMMANDED station, not where the push's weave puts the flown
             // mean: the formation state is never left, and outside
             // the push the commanded point is the body-frame station to the centimetre.

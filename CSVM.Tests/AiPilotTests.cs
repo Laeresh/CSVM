@@ -461,6 +461,56 @@ public class AiPilotTests
         Assert.False(AiPilot.IsMerging(new Vector3(0f, 0f, -300f), closing, Vector3.Zero));
     }
 
+    /// <summary>The avoidance nudge is gated on a predicted conflict. An aircraft that is opening,
+    /// holding formation, far off in time or passing wide leaves the aim point alone.</summary>
+    [Fact]
+    public void TheAvoidanceLeavesTheAimAloneWithoutAPredictedConflict()
+    {
+        var pos = new Vector3(0f, 500f, 0f);
+        var north = new Vector3(0f, 0f, -80f);
+        var aim = pos + new Vector3(0f, 0f, -1000f);
+        var ahead = pos + new Vector3(0f, 0f, -200f);
+
+        // Formation: the same velocity, however close.
+        Assert.Equal(aim, AiPilot.AvoidAim(aim, pos, north, pos + new Vector3(15f, 0f, 0f), north));
+        // Opening: the aircraft ahead is the faster one.
+        Assert.Equal(aim, AiPilot.AvoidAim(aim, pos, north, ahead, north * 1.5f));
+        // A slow overtake that is still outside the bubble at the horizon.
+        Assert.Equal(aim, AiPilot.AvoidAim(aim, pos, north, ahead, north * 0.9f));
+        // Head-on, but passing outside the bubble.
+        var wide = ahead + new Vector3(AiPilot.AvoidBubbleM + 1f, 0f, 0f);
+        Assert.Equal(aim, AiPilot.AvoidAim(aim, pos, north, wide, -north));
+    }
+
+    /// <summary>Inside the bubble the aim moves to the side the intruder is not on, further for a
+    /// deeper predicted miss. A dead head-on breaks each party to its own right.</summary>
+    [Fact]
+    public void TheAvoidanceSteersAwayFromThePredictedMissAndBreaksRightHeadOn()
+    {
+        var pos = new Vector3(0f, 500f, 0f);
+        var north = new Vector3(0f, 0f, -80f);
+        var aim = pos + new Vector3(0f, 0f, -1000f);
+
+        // Overtaking a slow aircraft that will pass on the left: steer right, and more so when
+        // the miss is deeper.
+        var shallow = AiPilot.AvoidAim(aim, pos, north, pos + new Vector3(-60f, 0f, -150f), north * 0.25f);
+        var deep = AiPilot.AvoidAim(aim, pos, north, pos + new Vector3(-10f, 0f, -150f), north * 0.25f);
+        Assert.True(shallow.X > 0f, $"steers right of an intruder on the left: {shallow}");
+        Assert.True(deep.X > shallow.X, $"a deeper miss steers harder: {deep.X} against {shallow.X}");
+        Assert.Equal(1000f, deep.DistanceTo(pos), 0);   // the range to the aim is kept
+
+        // An intruder that will pass below pushes the aim up.
+        var over = AiPilot.AvoidAim(aim, pos, north, pos + new Vector3(0f, -20f, -150f), north * 0.25f);
+        Assert.True(over.Y > aim.Y, $"climbs over an intruder passing below: {over}");
+
+        // Dead head-on has no miss vector to steer off: each party breaks right of its own track.
+        var a = AiPilot.AvoidAim(aim, pos, north, pos + new Vector3(0f, 0f, -300f), -north);
+        Assert.True(a.X > 0f, $"northbound breaks east: {a}");
+        var southPos = pos + new Vector3(0f, 0f, -300f);
+        var b = AiPilot.AvoidAim(southPos + new Vector3(0f, 0f, 1000f), southPos, -north, pos, north);
+        Assert.True(b.X < 0f, $"southbound breaks west: {b}");
+    }
+
     /// <summary>The merge's vertical bias ramp: dive at or below 50 mph, climb at or above
     /// 90 mph, linear between and zero at the 70 mph the aim velocity collapses to. ⚠ These are
     /// metres per unit of a UNIT vector's horizontal magnitude, so the whole term is worth 0.3 m

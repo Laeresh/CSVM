@@ -1964,6 +1964,38 @@ except the reversed arm's own gate.
 Ported 2026-08-16: `AiPilot.IsOnGunAxis` (the aspect test, both cones), `AiPilot.IsMerging` and
 `AiPilot.MergeVerticalBias`, all applied in `FlyPursuit`.
 
+### Remake-only: steering clear of other aircraft
+
+**Remake-only rule.** The original has no proximity term beyond the ray and the merge block, and
+its escort push (`AiEscort.Separated`) moves the station off the leader only. CSVM adds
+`AiPilot.AvoidAim`. Each sim step the host hands the pilot the aircraft on the deepest predicted
+conflict (`ProjectilePool.DeepestConflict`), and `AiPilot.Fly` swings the aim point away from it
+before the steering law runs.
+
+- The pair must be closing. The separation is predicted at the closest approach, or 4 s ahead
+  (`AvoidHorizonS`) when the closest approach is later than that.
+- Inside 100 m (`AvoidBubbleM`) the aim direction is blended toward a 45° break off the pilot's
+  own track, on the side away from the predicted miss, by `1 − miss / 100`. A dead-on miss breaks
+  right of the ground track, the climb-out's convention, so two pilots meeting head-on diverge.
+- The pilot's own quarry is never the intruder. A gun pass closes as before, the merge block still
+  owns a head-on with the quarry, and a pursuit with no third aircraft near is unchanged.
+- The climb-out and the danger-zone approach keep their aim, since the ground outranks traffic. A
+  stun, a maneuver and the rail never reach the nudge. A racing aircraft neither avoids nor is
+  avoided.
+- Two aircraft on one velocity are not closing, so a held formation is left to the escort law.
+
+Measured on `wingman-station`'s two scripted legs (a level leader at 85 m/s, the wingman joining
+from 1200 m abeam, 120 s of sim):
+
+| leader | closest approach without the rule | with it | worst range in the hold, without → with |
+|---|---|---|---|
+| player | 1.5 m | 61.6 m | 479 m → 300 m |
+| AI | 23.2 m | 35.3 m | 470 m → 382 m |
+
+⚠ Both constants are invented. The cost is one range test per other aircraft per AI step, with the
+conflict solve run only inside 1400 m (`AvoidReachM`). The 5-versus-5 rig above has not been rerun
+with the rule, so its effect on the furball's mid-air rate is unmeasured.
+
 ## The steering law both behaviours call
 
 `FUN_0041b560(this, stationPoint, desiredVelocity, params, emergencyFlag, leadFlag)` turns a target

@@ -23,6 +23,18 @@ public sealed class AiPilot
     /// not park in mid-air.</summary>
     public const float LayOffMinThrottle = 0.3f;
 
+    /// <summary>Invented: the predicted miss distance inside which a pilot steers away from another
+    /// aircraft, metres (<see cref="AvoidAim"/>).</summary>
+    public const float AvoidBubbleM = 100f;
+
+    /// <summary>Invented: how far ahead the separation is predicted, seconds. A closest approach
+    /// later than this is judged on the separation at this time.</summary>
+    public const float AvoidHorizonS = 4f;
+
+    /// <summary>The range beyond which the host skips a pair unmeasured, metres. Two boosting
+    /// aircraft close about 300 m/s, so nothing further out arrives inside the horizon.</summary>
+    public const float AvoidReachM = 1400f;
+
     /// <summary>Ordered heading, degrees, the mission-data convention
     /// (<c>SpawnPoint.HeadingDeg</c>): the nose (−Z) yawed about world up by this angle.</summary>
     public float TargetHeadingDeg;
@@ -103,6 +115,11 @@ public sealed class AiPilot
     /// bot launches far out. A remake-only rule, since the original seats no bots.
     /// Rule: docs/org/aiPilot/aiWeapons.md "A bot seat's torpedo lead"</summary>
     public float? TorpedoLeadSpeed;
+
+    /// <summary>The other aircraft this step's aim is nudged away from (<see cref="AvoidAim"/>), or
+    /// null for none. The host sets it each step: the deepest predicted conflict, never the pilot's
+    /// own quarry, so a gun pass still closes.</summary>
+    public (Vector3 Position, Vector3 Velocity)? Intruder;
 
     /// <summary>Ordered altitude, metres (world Y).</summary>
     public float TargetAltitude = 400f;
@@ -297,6 +314,53 @@ public sealed class AiPilot
         >= MergeClimbSpeedMps => MergeVerticalBiasM,
         _ => (ownSpeed - MergeSpeedMps) * MergeVerticalBiasPerMps,
     };
+
+    /// <summary>The aim point nudged off a predicted conflict with one other aircraft
+    /// (<see cref="ConflictDepth"/>). The aim direction swings toward a 45° break off the own track,
+    /// away from the predicted miss, by how deep the conflict is. A dead-on miss breaks right of the
+    /// ground track, as <see cref="ClimbOutAim(Vector3, Vector3)"/> does.
+    /// ⚠ Remake-only rule (docs/org/aiPilot.md).</summary>
+    public static Vector3 AvoidAim(Vector3 aim, Vector3 pos, Vector3 velocity, Vector3 otherPos,
+        Vector3 otherVelocity)
+    {
+        float depth = ConflictDepth(otherPos - pos, otherVelocity - velocity, out var miss);
+        float speed = velocity.Length();
+        if (depth <= 0f || speed < 1e-3f)
+            return aim;
+
+        // Only a turn changes the miss, so the break is the part of "away" across the own track.
+        var track = velocity / speed;
+        var away = (track * miss.Dot(track)) - miss;
+        if (away.LengthSquared() < 1e-4f)
+        {
+            away = new Vector3(-track.Z, 0f, track.X);
+            if (away.LengthSquared() < 1e-4f)
+                away = Vector3.Right;
+        }
+
+        var toAim = aim - pos;
+        float range = toAim.Length();
+        if (range < 1e-3f)
+            return aim;
+        var escape = (track + away.Normalized()).Normalized();
+        var blended = (toAim / range).Lerp(escape, depth);
+        return blended.LengthSquared() < 1e-6f ? aim : pos + (blended.Normalized() * range);
+    }
+
+    /// <summary>How deep a predicted conflict is, from 0 for none to 1 for a dead-on collision.
+    /// The pair must be closing, and the predicted separation inside <see cref="AvoidBubbleM"/>.
+    /// The out value is the other aircraft's offset at the closest approach, or at the horizon.
+    /// The closure is the other aircraft's velocity less the pilot's own.</summary>
+    public static float ConflictDepth(Vector3 toOther, Vector3 closure, out Vector3 miss)
+    {
+        miss = default;
+        float closing = -toOther.Dot(closure);
+        float closureSq = closure.LengthSquared();
+        if (closing <= 0f)
+            return 0f;
+        miss = toOther + (closure * Mathf.Min(closing / closureSq, AvoidHorizonS));
+        return Mathf.Max(0f, 1f - (miss.Length() / AvoidBubbleM));
+    }
 
     /// <summary>The stun handler's entry (decoded: <c>FUN_004200d0</c>): hands off the stick for
     /// <paramref name="seconds"/>, then back to what it was doing, the aircraft staying on the
@@ -505,6 +569,13 @@ public sealed class AiPilot
         in AiLawParams p, bool emergency = false, bool engaged = false, bool gunLead = false,
         bool stationKeeping = false, bool openAltitudeBand = false, float? roundLeadSpeed = null)
     {
+        // A climb-out and a danger-zone approach keep their aim: the ground outranks traffic.
+        if (Intruder is { } other && !emergency && !openAltitudeBand)
+        {
+            aimPoint = AvoidAim(aimPoint, model.Position, model.VelocityDir * model.Speed,
+                other.Position, other.Velocity);
+        }
+
         var input = AiControlLaw.Steer(model, aimPoint, aimVelocity, p, Throttle, dt,
             emergency, engaged, gunLead, Machine?.SixthSenseFactor ?? 1f, stationKeeping,
             openAltitudeBand, roundLeadSpeed);

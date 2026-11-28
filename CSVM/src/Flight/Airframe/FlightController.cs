@@ -3527,6 +3527,9 @@ public partial class FlightController : Node3D
         Pilot!.TorpedoLeadSpeed = IsBotSeat && GunnerAcquisition.ReadyGasbagPylon(Weapons.Loadout, Pilot.Rocketeer, Weapons.InfiniteAmmo) is { } torpedo
             ? torpedo.Weapon.Velocity ?? ProjectilePool.DefaultVelocity
             : null;
+        // A racing aircraft collides with nothing, so it avoids nothing.
+        var intruder = Modes.Racing ? null : Weapons.Projectiles?.DeepestConflict(this, Pilot.Gunner?.Target);
+        Pilot.Intruder = intruder == null ? null : (intruder.WorldPosition, intruder.WorldVelocity);
         var input = Pilot!.Next(_model, dt);
         _throttleSetting = input.Throttle;
         _leverGap = _throttleSetting - _throttle;
