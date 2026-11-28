@@ -1,0 +1,68 @@
+using System;
+using System.Collections.Generic;
+
+namespace CSVM.UI.Menu.Original;
+
+/// <summary>
+/// One tab of the logbook, which <see cref="OriginalLogbookScreen"/> routes the shell's calls to while
+/// the tab's screen shows; the logbook's twin of <see cref="CareerScrapbookPage"/>. A page owns its
+/// rows, what a press on them does and its drawing, over its content class as a scrapbook page does.
+/// The router draws the table, the rail and, for a spread, the open log; the page draws on them. As it
+/// stands it is a blank spread, which every tab is until its page lands.
+/// </summary>
+internal class CareerLogbookPage
+{
+    /// <summary>A blank tab of <paramref name="router"/>'s on <paramref name="screen"/>. A
+    /// <paramref name="spread"/> opens the log over the table; the chart leaves it closed.</summary>
+    public CareerLogbookPage(OriginalLogbookScreen router, CareerFeature career, CareerLogbookChrome chrome, OriginalScreen screen, bool spread = true)
+    {
+        Router = router ?? throw new ArgumentNullException(nameof(router));
+        Career = career ?? throw new ArgumentNullException(nameof(career));
+        Chrome = chrome ?? throw new ArgumentNullException(nameof(chrome));
+        Screen = screen;
+        Spread = spread;
+    }
+
+    /// <summary>The screen the page is.</summary>
+    public OriginalScreen Screen { get; }
+
+    /// <summary>Whether the page lies in the open log, which the router lays over the table.</summary>
+    public bool Spread { get; }
+
+    /// <summary>The logbook's router, holding the tabs and the doors between screens.</summary>
+    protected OriginalLogbookScreen Router { get; }
+
+    /// <summary>The career the page reads and acts through.</summary>
+    protected CareerFeature Career { get; }
+
+    /// <summary>The logbook chrome the page draws with.</summary>
+    protected CareerLogbookChrome Chrome { get; }
+
+    /// <summary>The page's rows, after the rail's tabs and, on a spread, the log's cover; none by default.</summary>
+    public virtual void BuildRows(List<OriginalRow> rows)
+    {
+    }
+
+    /// <summary>The page's scrolling lists, none by default.</summary>
+    public virtual void Lists(List<OriginalList> lists)
+    {
+    }
+
+    /// <summary>A press on one of the page's rows.</summary>
+    public virtual void Activate(OriginalRow row)
+    {
+    }
+
+    /// <summary>Back on the page; false leaves it to the router, which closes the log onto the chart.</summary>
+    public virtual bool Back() => false;
+
+    /// <summary>The page drawn into <paramref name="layers"/>: the open log's own layers on a spread,
+    /// else the board's over the table.</summary>
+    public virtual void Compose(IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
+    {
+    }
+
+    /// <summary>One of the page's rows as drawn; the shell's own row by default.</summary>
+    public virtual void ComposeRow(OriginalRow row, bool focused, int index, BoardLayers layers) =>
+        Chrome.Host.ComposeGenericRow(row, focused, index == Chrome.Host.PressedRow, index, layers);
+}

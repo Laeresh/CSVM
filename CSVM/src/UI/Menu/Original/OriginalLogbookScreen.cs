@@ -1,0 +1,200 @@
+using System;
+using System.Collections.Generic;
+using CSVM.Display;
+
+namespace CSVM.UI.Menu.Original;
+
+/// <summary>
+/// The career's 16:9 screens, the table with the brass tab rail and the flight log laid over it, which
+/// <c>--career-logbook</c> stands ahead of <see cref="OriginalCareerScreen"/>. It takes over the screens
+/// whose content its tabs replace and adds three. The bridge is the Chart, the port the Market, the
+/// reputation page Standing. Every door into them then lands here unchanged, a sortie's way back
+/// included. The roster, the map, salvage, the plane picker and the sortie boards stay the scrapbook
+/// router's. It owns the tab order, the tabs as cursor rows and the previous-tab and next-tab steps.
+/// </summary>
+public sealed class OriginalLogbookScreen : IOriginalScreenModule
+{
+    /// <summary>A tab's row key ahead of its word, as <c>LB_TAB_CHART</c>.</summary>
+    public const string TabKeyPrefix = "LB_TAB_";
+
+    /// <summary>The open log's cover row on a spread.</summary>
+    public const string LogCoverKey = "LB_LOG";
+
+    /// <summary>The ten tabs in rail order: each one's word and the screen it opens.</summary>
+    internal static readonly (string Label, OriginalScreen Screen)[] Tabs =
+    {
+        ("CHART", OriginalScreen.CareerBridge),
+        ("CONTRACTS", OriginalScreen.CareerContracts),
+        ("HANGAR", OriginalScreen.CareerHangar),
+        ("CREW", OriginalScreen.CareerCrew),
+        ("MARKET", OriginalScreen.CareerPort),
+        ("AIRCRAFT", OriginalScreen.CareerAircraft),
+        ("ZEPPELIN", OriginalScreen.CareerZeppelin),
+        ("STANDING", OriginalScreen.CareerReputation),
+        ("LEDGER", OriginalScreen.CareerLedger),
+        ("TIMELINE", OriginalScreen.CareerTimeline),
+    };
+
+    private readonly CareerFeature _career;
+    private readonly IOriginalScreenHost _host;
+    private readonly OriginalCareerScreen _scrapbook;
+    private readonly CareerLogbookChrome _chrome;
+    private readonly CareerLogbookPage[] _pages;
+
+    /// <summary>The logbook over <paramref name="career"/>, calling back into <paramref name="host"/>.
+    /// The screens it does not draw yet are <paramref name="scrapbook"/>'s.</summary>
+    public OriginalLogbookScreen(CareerFeature career, IOriginalScreenHost host, OriginalCareerScreen scrapbook)
+    {
+        _career = career ?? throw new ArgumentNullException(nameof(career));
+        _host = host ?? throw new ArgumentNullException(nameof(host));
+        _scrapbook = scrapbook ?? throw new ArgumentNullException(nameof(scrapbook));
+        _chrome = new CareerLogbookChrome(host);
+        _pages = Array.ConvertAll(Tabs, t => new CareerLogbookPage(this, career, _chrome, t.Screen, spread: t.Screen != OriginalScreen.CareerBridge));
+    }
+
+    /// <summary>The tab showing, its index into the rail, or -1 off the logbook.</summary>
+    public int Tab => Array.FindIndex(Tabs, t => t.Screen == _host.Screen);
+
+    private CareerLogbookPage? Page => Tab is >= 0 and var tab ? _pages[tab] : null;
+
+    /// <summary>The row key of tab <paramref name="tab"/>.</summary>
+    public static string TabKey(int tab) => TabKeyPrefix + Tabs[tab].Label;
+
+    /// <inheritdoc/>
+    public bool Owns(OriginalScreen screen) => Array.Exists(Tabs, t => t.Screen == screen);
+
+    /// <summary>Steps one tab along the rail, <paramref name="direction"/> -1 or 1, stopping at either
+    /// end; false when it moved nothing, off the logbook or at an end.</summary>
+    public bool StepTab(int direction)
+    {
+        int tab = Tab;
+        int next = Math.Clamp(tab + Math.Sign(direction), 0, Tabs.Length - 1);
+        if (tab < 0 || next == tab)
+        {
+            return false;
+        }
+
+        OpenTab(next);
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public void BuildRows(List<OriginalRow> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        if (Page is not { } page)
+        {
+            return;
+        }
+
+        for (int i = 0; i < Tabs.Length; i++)
+        {
+            rows.Add(CareerLogbookChrome.TabRow(TabKey(i), Tabs[i].Label, i));
+        }
+
+        if (page.Spread)
+        {
+            rows.Add(CareerLogbookChrome.LogCover(LogCoverKey));
+        }
+
+        page.BuildRows(rows);
+    }
+
+    /// <inheritdoc/>
+    public void Lists(List<OriginalList> lists) => Page?.Lists(lists);
+
+    /// <inheritdoc/>
+    public bool StepSideways(IReadOnlyList<OriginalRow> rows, int focus, int direction) => false;
+
+    /// <inheritdoc/>
+    public bool CloseDropdown() => false;
+
+    /// <inheritdoc/>
+    public MenuExit? Activate(OriginalRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        int tab = Array.FindIndex(Tabs, t => TabKeyPrefix + t.Label == row.Key);
+        if (tab >= 0)
+        {
+            OpenTab(tab);
+        }
+        else
+        {
+            Page?.Activate(row);
+        }
+
+        return null;
+    }
+
+    /// <inheritdoc/>
+    public bool Back()
+    {
+        if (Page?.Back() ?? false)
+        {
+            return true;
+        }
+
+        // A spread closes onto the chart; the chart leaves the career, as the bridge's Back does.
+        if (Tab > 0)
+        {
+            OpenTab(0);
+        }
+        else
+        {
+            _career.Close();
+            _host.Open(OriginalScreen.TopLevel);
+        }
+
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public void Compose(IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(layers);
+        layers.AuthoredWidth = BoardFit.WideWidth;
+        CareerLogbookChrome.ComposeTable(_career.Current, layers);
+        if (Page is not { } page)
+        {
+            return;
+        }
+
+        int tab = Tab;
+        var log = page.Spread ? new BoardLayers { AuthoredWidth = BoardFit.WideWidth } : layers;
+        if (page.Spread)
+        {
+            CareerLogbookChrome.ComposeLog(log);
+        }
+
+        page.Compose(rows, focus, log);
+        for (int i = 0; i < rows.Count; i++)
+        {
+            bool focused = i == focus && !_host.DialogOpen;
+            if (i < Tabs.Length)
+            {
+                _chrome.ComposeTab(rows[i], i == tab, focused, layers);
+            }
+            else if (!rows[i].Covers)
+            {
+                page.ComposeRow(rows[i], focused, i, log);
+            }
+        }
+
+        if (page.Spread)
+        {
+            layers.AddPage(log, 0f);
+        }
+    }
+
+    /// <summary>Opens the sortie's boards over a fresh draft. They stay the scrapbook router's 4:3
+    /// boards, and their way back reaches the logbook through the screens it owns.</summary>
+    internal void OpenSortie(Campaign.CareerSortieDraft draft) => _scrapbook.OpenSortie(draft);
+
+    /// <summary>Opens tab <paramref name="tab"/> with the cursor on its plate.</summary>
+    internal void OpenTab(int tab)
+    {
+        _host.Open(Tabs[tab].Screen);
+        _host.FocusKey(TabKey(tab));
+    }
+}

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CSVM.UI.Boards;
 using CSVM.UI.Campaign;
 
@@ -67,6 +68,10 @@ public sealed class OriginalShellDialog
     /// <summary>The dialog standing over the screen, or null.</summary>
     public OriginalDialog? Standing { get; private set; }
 
+    /// <summary>How far right of its authored 800-wide place the box stands. Over a wide board it is
+    /// half the extra width, which centres the box; 0 on a 4:3 board.</summary>
+    public float Shift { get; set; }
+
     /// <summary>The focus the last raise took, or -1 before any raise. The screen under the box
     /// still draws itself from it, and an answer puts it back.</summary>
     public int FocusBefore { get; private set; } = -1;
@@ -126,7 +131,7 @@ public sealed class OriginalShellDialog
         {
             var (art, x, y) = CampaignBoards.DialogSlot(answer.LayoutKey, _layout, dialog.Chrome);
             var size = OriginalWidgets.PlaqueSizeOf(art, _measure);
-            rows.Add(new OriginalRow(answer.Key, answer.Label, OriginalRowKind.Button, x, y, size.Width, size.Height, true, 0, art));
+            rows.Add(new OriginalRow(answer.Key, answer.Label, OriginalRowKind.Button, x + Shift, y, size.Width, size.Height, true, 0, art));
         }
 
         return rows;
@@ -169,7 +174,11 @@ public sealed class OriginalShellDialog
                 ComposedBoard.PlaqueFrame(4, lit, held), ComposedBoard.DialogInk(held)));
         }
 
-        overlays.Add(CampaignBoards.Dialog(dialog.Message, buttons, dialog.Icon, _layout, dialog.Chrome));
+        var box = CampaignBoards.Dialog(dialog.Message, buttons, dialog.Icon, _layout, dialog.Chrome);
+        overlays.Add(Shift == 0f ? box : new BoardPanel(
+            box.Fills.Select(f => f with { X = f.X + Shift }).ToList(),
+            box.Pictures.Select(p => p with { X = p.X + Shift }).ToList(),
+            box.Lines.Select(l => l with { X = l.X + Shift }).ToList()));
         if (marks.Count > 0)
         {
             // The mark rides its own panel over the box rather than the box's fill layer. A panel

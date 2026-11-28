@@ -204,6 +204,14 @@ public class OriginalCoverageTests : IDisposable
                 CareerPortPage.PortPageKey, CareerPortPage.TradeRowPrefix + "1", CareerPortPage.TradeRowPrefix + "0",
                 CareerPortPage.TradeRowPrefix + "1", CareerPortPage.TradeRowPrefix + "0", CareerPortPage.TradeRowPrefix + "4"),
             new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
+        // The three logbook tabs the scrapbook has no page for, under --career-logbook. A blank spread
+        // has no row of its own, so Back closes it onto the chart and Back again leaves the career.
+        new("career-logbook-aircraft", OriginalScreen.CareerAircraft, Then(CareerBridge, OriginalLogbookScreen.TabKey(5)),
+            new[] { SeatBackStep, SeatBackStep }, Logbook: true),
+        new("career-logbook-zeppelin", OriginalScreen.CareerZeppelin, Then(CareerBridge, OriginalLogbookScreen.TabKey(6)),
+            new[] { SeatBackStep, SeatBackStep }, Logbook: true),
+        new("career-logbook-timeline", OriginalScreen.CareerTimeline, Then(CareerBridge, OriginalLogbookScreen.TabKey(9)),
+            new[] { SeatBackStep, SeatBackStep }, Logbook: true),
         // ⚠ The cursor families walk this screen as the picking seat, not as seat 0, which drives
         // nothing here; only the pointer stays seat 0's. ⚠ Leave by the seat's Back over the open
         // list, which a cursor cannot walk off: the walk's completion is the launch itself.
@@ -584,7 +592,7 @@ public class OriginalCoverageTests : IDisposable
     private void RunJourney(MenuLayout layout, Func<string, (int Width, int Height)?> measure, string? dataRoot,
         Journey journey, Family family, HashSet<OriginalScreen> screens)
     {
-        var shell = Fresh(layout, measure, dataRoot, out var campaign, out var hangar);
+        var shell = Fresh(layout, measure, dataRoot, out var campaign, out var hangar, journey.Logbook);
         var exit = Walk(shell, journey, family);
         if (journey.Exit != null)
         {
@@ -621,7 +629,7 @@ public class OriginalCoverageTests : IDisposable
             return;
         }
 
-        shell = Fresh(layout, measure, dataRoot, out campaign, out hangar);
+        shell = Fresh(layout, measure, dataRoot, out campaign, out hangar, journey.Logbook);
         Assert.Null(Walk(shell, journey, family));
         for (int i = 0; i < BackGuard && shell.Screen != OriginalScreen.TopLevel; i++)
         {
@@ -900,7 +908,7 @@ public class OriginalCoverageTests : IDisposable
     // A fresh shell over fresh scratch stores: a progressed player with three planes and a second
     // player, a saved custom plane, a scripted seat, no stock table.
     private OriginalShell Fresh(MenuLayout layout, Func<string, (int Width, int Height)?> measure, string? dataRoot,
-        out CampaignFeature campaign, out HangarFeature hangar)
+        out CampaignFeature campaign, out HangarFeature hangar, bool logbook = false)
     {
         string dir = Path.Combine(_dir, (_runs++).ToString(System.Globalization.CultureInfo.InvariantCulture));
         var profiles = new CampaignProfileStore(Path.Combine(dir, "Profiles"));
@@ -953,12 +961,12 @@ public class OriginalCoverageTests : IDisposable
         _career = career;
         return new OriginalShell(layout, new FreeFlightFeature(), setup, measure,
             hangar: hangar, planes: planes, campaign: campaign, profiles: () => store, dataRoot: dataRoot,
-            controls: controls, net: net, career: career);
+            controls: controls, net: net, career: career, logbook: logbook);
     }
 
     private sealed record Journey(
         string Name, OriginalScreen? Target, string[] Route, string[] Leave,
-        Type? Exit = null, string[]? Expect = null, bool InstallOnly = false);
+        Type? Exit = null, string[]? Expect = null, bool InstallOnly = false, bool Logbook = false);
 
     private sealed record Edge(EdgeKind Kind, string? Journey, string? Key, string Reason)
     {

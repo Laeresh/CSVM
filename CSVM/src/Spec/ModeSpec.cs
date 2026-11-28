@@ -86,6 +86,10 @@ public sealed record ModeSpec
     /// the flag is absent.</summary>
     public string? PresentationOverride { get; private set; }
 
+    /// <summary><c>--career-logbook</c>: the Original menu's career opens its hub and tabs as the 16:9
+    /// logbook. It grows behind this flag until it replaces the scrapbook pages.</summary>
+    public bool CareerLogbook { get; private set; }
+
     /// <summary><c>--skip-intro</c>: no boot sequence on this launch. It exists for the desktop
     /// shortcut, which is the one launch that would otherwise be bare.</summary>
     public bool SkipIntro { get; private set; }
@@ -136,6 +140,7 @@ public sealed record ModeSpec
         else if (arg == "--menu") { ForceMenu = true; }
         else if (arg.StartsWith("--menu=")) { ForceMenu = true; MenuStartScreen = arg["--menu=".Length..]; }
         else if (arg.StartsWith("--presentation=")) { PresentationOverride = arg["--presentation=".Length..]; }
+        else if (arg == "--career-logbook") { CareerLogbook = true; }
         else
         {
             return false;

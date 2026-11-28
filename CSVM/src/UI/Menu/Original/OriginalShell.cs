@@ -185,6 +185,15 @@ public enum OriginalScreen
 
     /// <summary>The career's Reputation page from the ledger: heat and fame, standing per faction, the rivals.</summary>
     CareerReputation,
+
+    /// <summary>The logbook's Aircraft tab (<see cref="OriginalLogbookScreen"/>), which the scrapbook has no page for.</summary>
+    CareerAircraft,
+
+    /// <summary>The logbook's Zeppelin tab.</summary>
+    CareerZeppelin,
+
+    /// <summary>The logbook's Timeline tab.</summary>
+    CareerTimeline,
 }
 
 /// <summary>How a row draws and reacts.</summary>
@@ -506,7 +515,9 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         // remembers nothing, which is what an engine-free test wants.
         Func<CSVM.Utils.OptionsStore>? netOptions = null,
         // The career the CAREER door stands over; null leaves the door off the main menu.
-        CareerFeature? career = null)
+        CareerFeature? career = null,
+        // --career-logbook: the logbook router takes the career's hub and tab screens over.
+        bool logbook = false)
     {
         _layout = layout ?? throw new ArgumentNullException(nameof(layout));
         _free = free ?? throw new ArgumentNullException(nameof(free));
@@ -547,6 +558,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
                 career, layout, this, () => _setup.Seats.Count > 0 ? _flightDevices(_setup.Seats[0]) : Array.Empty<int>(),
                 Hangar != null ? plane => Hangar.OpenCareer(career, plane) : null)
             : null;
+        Logbook = Career != null && logbook ? new OriginalLogbookScreen(career!, this, Career) : null;
         var modules = new List<IOriginalScreenModule> { InstantAction, Options, Campaign };
         if (Hangar != null)
         {
@@ -554,6 +566,12 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         }
 
         modules.AddRange(new IOriginalScreenModule[] { Wrapup, JoinBoard, Connection, Lobby, LocalLobby });
+        // Ahead of the scrapbook router, which still claims the screens the logbook takes over.
+        if (Logbook != null)
+        {
+            modules.Add(Logbook);
+        }
+
         if (Career != null)
         {
             modules.Add(Career);
@@ -692,6 +710,10 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     /// <summary>The module behind the career's screens, or null on a shell built without a career
     /// feature.</summary>
     public OriginalCareerScreen? Career { get; }
+
+    /// <summary>The module behind the career's 16:9 logbook screens, or null without
+    /// <c>--career-logbook</c> or a career feature.</summary>
+    public OriginalLogbookScreen? Logbook { get; }
 
     /// <summary>The module behind the Multiplayer Games list. It stands on a shell built without a
     /// network door too, with the Multiplayer plaque disabled.</summary>
@@ -1230,7 +1252,15 @@ public sealed partial class OriginalShell : IOriginalScreenHost
             changed = true;
         }
 
-        if (exit == null && commands.Accept && focus >= 0 && rows[focus].Enabled)
+        // A tab step changes the screen, so the frame's Accept and Back are not read against it.
+        bool tabbed = exit == null && _box.Standing == null && !NetInfo.IsOpen && commands.PreviousTab != commands.NextTab
+            && Logbook is { } logbook && logbook.StepTab(commands.NextTab ? 1 : -1);
+        if (tabbed)
+        {
+            cues.Add(OriginalCues.Click);
+            changed = true;
+        }
+        else if (exit == null && commands.Accept && focus >= 0 && rows[focus].Enabled)
         {
             exit = Activate(rows[focus], cues, byPointer: false, keyless: commands.KeylessAccept);
             changed = true;
@@ -1299,7 +1329,9 @@ public sealed partial class OriginalShell : IOriginalScreenHost
             NetInfo.Compose(_box.Standing == null ? rows : BuildRows(), _box.Standing == null ? focus : -1, layers);
         }
 
-        _box.Compose(rows, focus, _hover, _pressed, _pointer, layers.Overlays);
+        // The box centres on the board just composed; its rows are re-read at that shift.
+        _box.Shift = (layers.AuthoredWidth - CSVM.Display.BoardFit.AuthoredWidth) / 2f;
+        _box.Compose(_box.Rows(), focus, _hover, _pressed, _pointer, layers.Overlays);
 
         if (_pointer is { } at)
         {

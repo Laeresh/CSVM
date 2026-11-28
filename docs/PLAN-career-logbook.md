@@ -101,7 +101,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave B, placeholder art and the first frame
 
 11. ☑ Placeholder art rendered from the prototype
-12. ☐ The logbook chrome and the launch flag
+12. ☑ The logbook chrome and the launch flag
 13. ☐ The chart at 16:9
 14. ☐ The chart hub
 15. ☐ Contracts spread and the first look check
@@ -660,7 +660,82 @@ can be a PNG with its own alpha, or needs the JPEG plus mask pair the map sheets
 **⚠ Traps.** No original-game image may enter this set, not even as a base layer. Committed art
 takes the `.bin` suffix so the editor does not import it, as the map sheets do.
 
-## B12 ☐ The logbook chrome and the launch flag
+## B12 ☑ The logbook chrome and the launch flag
+
+**Landed.** `--career-logbook` builds a second career router, `OriginalLogbookScreen`, which the shell
+lists ahead of the scrapbook's `OriginalCareerScreen`. It draws the table at 1067x600 with the brass
+rail (gang, day, week and the cash odometer) and ten tab plates, and every tab but the Chart opens an
+empty spread: the veil below the rail, the log's two leather halves and two blank pages, laid with
+A3's `BoardLayers.AddPage` and covered by an `OriginalRow.Cover`. Without the flag the logbook is not
+built and nothing changes. By file:
+- `UI/Menu/Original/OriginalLogbookScreen.cs` (new, with its `.uid`): the router. *It takes over the
+  career screens whose content its tabs replace* rather than minting ten new ones: the Chart is
+  `CareerBridge`, Contracts, Hangar, Crew and Ledger their namesakes, Market `CareerPort`, Standing
+  `CareerReputation`. Every existing door into them (the roster's START and gang rows, the sortie
+  boards' RETURN and Back, the debrief's CONTINUE through `OpenBridgeOrSalvage`, an event box raised
+  by `OpenBridge`, the pose aid's pages) then lands on the logbook with no scrapbook file edited. The
+  roster, the map, salvage, the plane picker and the four sortie boards stay the scrapbook router's,
+  and `OpenSortie` hands a draft to it, so the sortie screens are the original 4:3 boards until C32 to
+  C36. Rows: the ten tabs (`TabKey(i)`, `LB_TAB_CHART` to `LB_TAB_TIMELINE`, TextButton rows the cursor
+  walks), then on a spread `LB_LOG`'s cover, then the page's. A click or Accept on a tab and
+  `StepTab` open the tab with the cursor on its plate; the step stops at either end (no wrap). Back
+  closes a spread onto the Chart, and on the Chart closes the career to the top level as the bridge's
+  BACK does. The CAREER door still opens the scrapbook roster (C31 draws a logbook per gang), and a
+  started or opened gang lands on the Chart.
+- `UI/Menu/Original/CareerLogbookChrome.cs` (new): the wide layout from the prototype's design D at
+  1/1.2. The rail is 48 high; tabs at x = 148.5 + 73.5 i, y 7.5, 71x38; the open log's leather at
+  (124.5, 79), two halves of 409x494; pages at x 141.5 and 533.5, y 95, 392x462 (the bookwrap's
+  translate(41,22) scale(.9) about (599,370) worked through). Pictures are the B11 slots drawn at their
+  authored size. A slot's frames run left to right while `ComposedBoardView.FrameRect` stacks a strip's
+  frames top to bottom, so a frame is drawn as a `BoardCrop` of the file. No plaque or tag helper yet:
+  a `BoardPlaque` draws its art at its pixel size, so B15's plaques need a size on `BoardPlaque` or a
+  picture under a line.
+- `UI/Menu/Original/CareerLogbookPage.cs` (new): the page base, a concrete class whose virtual rows,
+  lists, press, Back and compose do nothing, so as it stands it is the blank spread every tab uses; a
+  page derives from it, and `Spread` false keeps the Chart's log closed.
+- `UI/Menu/Original/OriginalShell.cs`: three screens appended (`CareerAircraft`, `CareerZeppelin`,
+  `CareerTimeline`), the `logbook` constructor flag and `Logbook` accessor, and A4's `PreviousTab` and
+  `NextTab` edges to `StepTab` while no box stands; a step that moves plays the click cue and takes the
+  place of that frame's Accept and Back.
+- *The messagebox over a wide board (A1's open point), settled:* `OriginalShellDialog.Shift`, half the
+  board's extra width (133.5 at 1067), moves the box's pictures, lines and answer rows right; the
+  shell sets it from the board it just composed, the board the pointer maps through, so hits and
+  drawing agree on the same frame. 4:3 boards keep 0.
+- `UI/Menu/Original/OriginalPresentation.cs`: `CareerLogbook`, handed to the shell; the logbook's
+  screens take the scrapbook's palette. `Launch/ProcessMenu.cs` sets it from `cli.Kind.CareerLogbook`.
+- `Spec/ModeSpec.cs`: `--career-logbook` beside `--presentation=` (the record that holds the menu and
+  presentation flags after the SessionSpec split); `docs/cli.md` has its index token and bullet.
+- Tests: `CSVM.Tests/OriginalLogbookTests.cs` (eight: a started gang lands on the Chart of a 1067 board
+  with the ten tabs in order; the Chart has no cover and a tab opens an empty spread; a click changes
+  the lit tab; `NextTab` walks all ten with the cursor following and stops at Timeline, `PreviousTab`
+  stops at Chart; the tabs are cursor rows by `MoveX` and Accept; Back closes a spread then the career;
+  without the flag the bridge is the scrapbook's at 800 and a tab edge does nothing; a notice over the
+  wide board stands 133.5 right of its 4:3 place and answers there). `OriginalCoverageTests` gains a
+  `Logbook` journey flag and journeys to the three new screens by all three input families, left by
+  Back.
+- Docs: the `OriginalShell` and `OriginalShellDialog` entries and new `OriginalLogbookScreen`,
+  `CareerLogbookPage` and `CareerLogbookChrome` entries in `docs/architecture/UI.md`, with index
+  bullets in `docs/architecture.md`.
+
+*Runs on lb-b12:* units `OriginalLogbookTests`, `OriginalCoverageTests`, `OriginalCareerTests`,
+`PageOverlayTests` and `LogbookArtTests`, 67 passed; `-Filter career` 26 engine suites passed;
+`-Filter menu-original` 36 passed.
+
+*The captures* (`RunProbe.ps1 -Resolution 1920x1080 --menu=career:<page> --career-logbook
+--presentation=original --det --mute --frames=120`), in the orchestrator's
+`.scratch/logbook/captures/B12/`: `contracts` shows the rail with CONTRACTS lit and an empty spread,
+`bridge` the Chart with the log closed, `event` the stowaway box centred over the Chart, and a
+1920x1200 `contracts` with A2's 60-row bars.
+
+*Found in B11's art, not fixed here:* every slot's transparent ground is white at alpha 89 (pixel
+(2,2) of `log_board_left`, `page_left` and `tab_plate` reads ARGB 89,255,255,255), so the log boards'
+margins draw as a pale translucent band over the table and the rail's foot, doubled where the two
+halves' margins overlap at the spine. The slots need re-rendering on a truly transparent ground
+before B15's look check.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Behind a launch flag, the career opens a new screen module that draws an empty log over a
 table at 1067x600 with a working tab rail; without the flag the scrapbook career is untouched.
@@ -674,10 +749,12 @@ comment says a later design keeps the content and replaces the drawing. The spli
 **Approach.** A second chrome beside `CareerChrome` holds the wide layout: the table, the rail, the
 log's spread metrics, plaques, rows and tags. A second page base beside `CareerScrapbookPage` draws
 with it. A second router owns the new screens, the tab order, the tab commands of A4 and the doors
-to the sortie screens, which are the original 4:3 boards until C32 to C36 land. A launch flag picks which router the CAREER door opens. <TODO: the flag's
-name and where launch flags are parsed after the `SessionSpec` split.>
+to the sortie screens, which are the original 4:3 boards until C32 to C36 land. A launch flag picks which router the CAREER door opens. The flag is
+`--career-logbook`, parsed in `Spec/ModeSpec.cs` (`Take`, beside `--presentation=`) as
+`ModeSpec.CareerLogbook`, read by `Launch/ProcessMenu.cs` as `cli.Kind.CareerLogbook`.
 
-**Model recommendation.** <TODO: not settled in the session.>
+**Model recommendation.** Opus: the router sits on the shell's module seam beside a live router, and
+the choice of which screens it owns decides where every later page and the sortie returns land.
 
 **Verify.** With the flag, a capture shows the table, the rail with ten tabs and an empty spread;
 LB, RB and a click change the highlighted tab. Without it, the career suites and poses are

@@ -401,6 +401,10 @@ public sealed class OriginalPresentation : IMenuPresentation
     /// board stands in place of every screen.</summary>
     public bool DebugPageOverlay { get; set; }
 
+    /// <summary><c>--career-logbook</c>: the career's hub and tabs open as the 16:9 logbook
+    /// (<see cref="OriginalLogbookScreen"/>). Read when the shell is built, on the first show.</summary>
+    public bool CareerLogbook { get; set; }
+
     /// <summary>The authored width of the board on show, which the theater screen sizes its quad by.</summary>
     public int BoardWidth => _view?.BoardWidth ?? BoardFit.AuthoredWidth;
 
@@ -522,7 +526,8 @@ public sealed class OriginalPresentation : IMenuPresentation
                 joinRoster: _devices,
                 net: host.Features.TryGet<NetPlayFeature>(out var net) ? net : null,
                 netOptions: OptionsStore.UserOptions,
-                career: host.Features.TryGet<CareerFeature>(out var career) ? career : null);
+                career: host.Features.TryGet<CareerFeature>(out var career) ? career : null,
+                logbook: CareerLogbook);
             _controlsSeats = host.Features.TryGet<ControlsFeature>(out var rebinds) ? new MenuControlsSeats(rebinds) : null;
             _palette = PaletteFor(_shell.Inks);
             _preferencesPalette = PaletteFor(_shell.PreferencesInks, _shell.Inks);
@@ -1848,7 +1853,8 @@ public sealed class OriginalPresentation : IMenuPresentation
             var palette = _shell.Screen is OriginalScreen.InstantAction or OriginalScreen.InstantActionWrapup
                     or OriginalScreen.HangarInventory ? _paperPalette
                 : _shell.Screen == OriginalScreen.InstantActionLoadout ? BoardPalette.Paper
-                : _shell.Screen == OriginalScreen.JoinBoard || (_shell.Career is { Board: null } career && career.Owns(_shell.Screen)) ? OriginalJoinBoard.Palette
+                : _shell.Screen == OriginalScreen.JoinBoard || (_shell.Career is { Board: null } career && career.Owns(_shell.Screen))
+                    || (_shell.Logbook?.Owns(_shell.Screen) ?? false) ? OriginalJoinBoard.Palette
                 : _shell.Screen is OriginalScreen.Options or OriginalScreen.GameOptions or OriginalScreen.Audio
                     or OriginalScreen.Video or OriginalScreen.ControlsPrefs or OriginalScreen.Keys ? _preferencesPalette
                 : _shell.IsHangarScreen ? _hangarPalette
