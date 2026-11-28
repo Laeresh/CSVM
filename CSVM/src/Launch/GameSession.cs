@@ -726,7 +726,7 @@ public partial class GameSession : Node3D
             _career.FilmPlaying = () => _cutscene?.Playing == true;
             _career.BeginLaunchFilm = () => _cutscene?.BeginScripted(CareerDirector.LaunchFilm) == true;
             _career.EndLaunchFilm = () => _cutscene?.EndScripted();
-            _career.SwapCaptain = SwapCareerCaptain;
+            _career.Relaunch.SwapCaptain = SwapCareerCaptain;
             _career.MissionAnim = _paths.Data.LoadMissionAnim;
         }
 
@@ -3562,7 +3562,7 @@ public partial class GameSession : Node3D
         }
     }
 
-    // A career relaunch (CareerDirector.SwapCaptain): the mission swap's rebuild of the captain's
+    // A career relaunch (Relaunch.SwapCaptain): the mission swap's rebuild of the captain's
     // seat at the wreck, on the spare's own build, paint and fit. Null when it fails.
     private FlightController? SwapCareerCaptain(CareerSeatSpec seat)
     {

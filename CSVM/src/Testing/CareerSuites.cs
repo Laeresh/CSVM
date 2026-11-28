@@ -259,9 +259,9 @@ internal static class CareerSuites
         {
             c.Check(career.Mission.Zeppelin == null, $"seed {FarSeed} is far from the mooring");
             captain.DebugForceCrash();
-            c.Check(career.Ending is { CaptainDown: true } && career.OfferedRelaunch == null && career.Spares.Count == 1
+            c.Check(career.Ending is { CaptainDown: true } && career.Relaunch.Offered == null && career.Relaunch.Spares.Count == 1
                     && HudLines(captain).Contains("NO RELAUNCH: NO ZEPPELIN ON THE MAP", StringComparison.Ordinal),
-                $"the far sortie ends at the captain's down with {career.Spares.Count} spare aboard and no relaunch offered, the HUD saying why ({career.Ending}; {HudLines(captain)})");
+                $"the far sortie ends at the captain's down with {career.Relaunch.Spares.Count} spare aboard and no relaunch offered, the HUD saying why ({career.Ending}; {HudLines(captain)})");
         }, SeatSpare);
     }
 
@@ -2403,20 +2403,20 @@ internal static class CareerSuites
     {
         FlyLive(session, career.TrapezeHang + 1f);
         var trapeze = career.Trapeze!;
-        ctx.Check(!captain.Held && career.Spares.Count == 1 && career.SwapCaptain != null,
-            $"past the first drop the captain flies, with {career.Spares.Count} spare aboard and the session's swap wired ({career.SwapCaptain != null})");
+        ctx.Check(!captain.Held && career.Relaunch.Spares.Count == 1 && career.Relaunch.SwapCaptain != null,
+            $"past the first drop the captain flies, with {career.Relaunch.Spares.Count} spare aboard and the session's swap wired ({career.Relaunch.SwapCaptain != null})");
         captain.HoldActionForTest(InputAction.Respawn, true);
         captain.DebugForceCrash();
         int respawns = captain.RespawnCount;
-        ctx.Check(career.Ending == null && career.OfferedRelaunch is { Open: false } && captain.ControlHold == FlightControlHold.All,
+        ctx.Check(career.Ending == null && career.Relaunch.Offered is { Open: false } && captain.ControlHold == FlightControlHold.All,
             $"the captain's down offers the relaunch instead of ending the sortie (ending {career.Ending?.ToString() ?? "none"}, hold {captain.ControlHold})");
         FlyLive(session, 1f);
-        ctx.Check(career.OfferedRelaunch is { Open: false } && captain.Crashed && captain.RespawnCount == respawns,
-            $"the respawn held through the crash opens nothing and respawns nothing (open {career.OfferedRelaunch?.Open}, crashed {captain.Crashed}, respawns {captain.RespawnCount - respawns})");
+        ctx.Check(career.Relaunch.Offered is { Open: false } && captain.Crashed && captain.RespawnCount == respawns,
+            $"the respawn held through the crash opens nothing and respawns nothing (open {career.Relaunch.Offered?.Open}, crashed {captain.Crashed}, respawns {captain.RespawnCount - respawns})");
 
         Press(session, captain);
         var hud = captain.PilotHud.RelaunchHud;
-        ctx.Check(career.OfferedRelaunch is { Open: true, Pick: 0 } && hud is { Rows.Count: 1, Pick: 0 } && hud.Rows[0] == SpareName && hud.Line.Text.Contains("to launch", StringComparison.Ordinal),
+        ctx.Check(career.Relaunch.Offered is { Open: true, Pick: 0 } && hud is { Rows.Count: 1, Pick: 0 } && hud.Rows[0] == SpareName && hud.Line.Text.Contains("to launch", StringComparison.Ordinal),
             $"a fresh press opens the list: '{hud?.Line.Text}' over [{string.Join(", ", hud?.Rows ?? Array.Empty<string>())}]");
         if (hud != null)
         {
@@ -2431,7 +2431,7 @@ internal static class CareerSuites
         StepLive(session);
         var plane = session.SeatRigs[0].Controller;
         var stowed = trapeze.GlobalPosition;
-        ctx.Check(career.Relaunched && plane != null && plane != captain && plane.Held && plane.WorldPosition.DistanceTo(stowed) < 1f
+        ctx.Check(career.Relaunch.Used && plane != null && plane != captain && plane.Held && plane.WorldPosition.DistanceTo(stowed) < 1f
                 && plane.Stats?.NodeName == StockAirframes.Node(SpareAirframe) && career.Gang.Count == 3 && career.Gang[2].Aircraft == plane,
             $"the pick launches the spare from the trapeze: {plane?.Stats?.NodeName} ({StockAirframes.Node(SpareAirframe)} wanted), held {plane?.Held}, {(plane == null ? -1f : plane.WorldPosition.DistanceTo(stowed)):0.0} m off the hook, {career.Gang.Count} gang planes");
         if (plane == null || plane == captain)
@@ -2459,7 +2459,7 @@ internal static class CareerSuites
 
         plane.DebugForceCrash();
         var planes = career.Ending?.Result.Planes ?? new List<PlaneReport>();
-        ctx.Check(career.Ending is { CaptainDown: true } && career.OfferedRelaunch == null && planes.Count == 3
+        ctx.Check(career.Ending is { CaptainDown: true } && career.Relaunch.Offered == null && planes.Count == 3
                 && planes[0] is { Plane: 0, Crashed: true, Injury: not null } && planes[2] is { Crashed: true, Injury: not null } && planes[2].Pilot == planes[0].Pilot
                 && (planes[1].Crashed || planes[1].Withdrawn),
             $"a second down ends the sortie with both of the captain's planes reported and the wingman withdrawn: {string.Join("; ", planes.Select(p => $"plane {p.Plane} pilot {p.Pilot} crashed {p.Crashed} withdrawn {p.Withdrawn} rolled {p.Injury}"))}");
@@ -2475,11 +2475,11 @@ internal static class CareerSuites
         captain.DebugForceCrash();
         FlyLive(session, wait - 0.5f);
         string line = captain.PilotHud.RelaunchHud?.Line.Text ?? "";
-        ctx.Check(career.Ending == null && career.OfferedRelaunch is { Open: false } && line.Contains("for a spare plane", StringComparison.Ordinal),
+        ctx.Check(career.Ending == null && career.Relaunch.Offered is { Open: false } && line.Contains("for a spare plane", StringComparison.Ordinal),
             $"{wait - 0.5f:0.#} s after the down the offer stands: '{line}'");
         FlyLive(session, 1f);
         var planes = career.Ending?.Result.Planes ?? new List<PlaneReport>();
-        ctx.Check(career.Ending is { CaptainDown: true } && !career.Relaunched && planes.Count == 2 && planes.Skip(1).All(p => p.Crashed || p.Withdrawn)
+        ctx.Check(career.Ending is { CaptainDown: true } && !career.Relaunch.Used && planes.Count == 2 && planes.Skip(1).All(p => p.Crashed || p.Withdrawn)
                 && captain.PilotHud.RelaunchHud?.Line.IsEmpty == true,
             $"past the {wait:0} s wait the sortie ends on the down, the wingman withdrawn and the offer cleared ({career.Ending})");
     }
@@ -2690,7 +2690,7 @@ internal static class CareerSuites
     private static void FlyDuel(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
         ctx.Check(career.Contract.Job == JobType.Duel && career.Mission.Zeppelin == null && career.Mission.WingmanSeats == 0 && career.Gang.Count == 1,
-            $"seed {DuelSeed} flies a {career.Contract.Job} with no zeppelin and the captain alone ({career.Gang.Count} flying, {career.Spares.Count} spare)");
+            $"seed {DuelSeed} flies a {career.Contract.Job} with no zeppelin and the captain alone ({career.Gang.Count} flying, {career.Relaunch.Spares.Count} spare)");
         if (CheckAce(ctx, session, career) is not { } ace)
         {
             return;
@@ -2712,9 +2712,9 @@ internal static class CareerSuites
         FlyLive(session, 3f);
         ctx.Check(career.Ending == null && ace.InPlay, $"three seconds in, the duel flies ({career.Ending})");
         captain.DebugForceCrash();
-        ctx.Check(career.Ending is { CaptainDown: true, PrimaryMet: false } ending && career.OfferedRelaunch == null && career.Spares.Count > 0
+        ctx.Check(career.Ending is { CaptainDown: true, PrimaryMet: false } ending && career.Relaunch.Offered == null && career.Relaunch.Spares.Count > 0
                 && ending.Result.Planes.Count == 1 && ending.Result.Planes.Sum(p => p.RocketsFired.Values.Sum()) == 0 && ending.Result.BonusesMet.Count == 0,
-            $"the captain's down ends the duel unpaid with {career.Spares.Count} spare aboard and no relaunch offered ({career.Ending})");
+            $"the captain's down ends the duel unpaid with {career.Relaunch.Spares.Count} spare aboard and no relaunch offered ({career.Ending})");
         SettleTheAce(ctx, career, DuelSeed);
     }
 
@@ -3677,8 +3677,8 @@ internal static class CareerSuites
     {
         var seats = session.Spec.CareerSortie?.Seats ?? Array.Empty<CareerSeatSpec>();
         ctx.Check(seats.Count >= CareerTunes.Default.StartingAirframes.Count && career.Gang.Count == 1 + career.Mission.WingmanSeats
-                && career.Gang.Count + career.Spares.Count == seats.Count && career.Gang[0].Aircraft == captain,
-            $"the fresh gang's {seats.Count} planes are seated, the captain first ({career.Gang.Count} flying, {career.Mission.WingmanSeats} wingmen, {career.Spares.Count} spare)");
+                && career.Gang.Count + career.Relaunch.Spares.Count == seats.Count && career.Gang[0].Aircraft == captain,
+            $"the fresh gang's {seats.Count} planes are seated, the captain first ({career.Gang.Count} flying, {career.Mission.WingmanSeats} wingmen, {career.Relaunch.Spares.Count} spare)");
         foreach (var (seat, aircraft) in career.Gang)
         {
             string node = StockAirframes.Node(seat.Build.Airframe);

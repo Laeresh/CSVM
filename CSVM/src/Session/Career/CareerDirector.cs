@@ -210,10 +210,8 @@ public sealed class CareerDirector
     // window's end (Hand).
     private bool _homeward;
 
-    // The plane the captain flies now, the relaunch offered after a down, and whether it was taken.
+    // The plane the captain flies now.
     private GangPlane? _captainPlane;
-    private RelaunchOffer? _offer;
-    private bool _relaunched;
 
     // The first drop's speed, which a relaunch reuses: the swap builds the plane at the still wreck.
     private float _launchSpeed;
@@ -230,6 +228,7 @@ public sealed class CareerDirector
         Contract = contract;
         Mission = mission;
         _catalogue = catalogue;
+        Relaunch = new Relaunch(contract.Seed, Seats, mission.WingmanSeats, () => _rigs.Count > 0 ? _rigs[0].Controller : null, line => Post(line));
     }
 
     /// <summary>Raised once: the step every objective is met, the moment the captain is down, or
@@ -367,11 +366,6 @@ public sealed class CareerDirector
     /// Read by the suites.</summary>
     internal Node3D? CargoBay { get; private set; }
 
-    /// <summary>Puts the captain into a spare's seat, rebuilt on its build and fit at the wreck, and
-    /// answers the new aircraft or null. The session's mid-flight airframe swap; no
-    /// relaunch is offered while it is unset.</summary>
-    internal Func<CareerSeatSpec, FlightController?>? SwapCaptain { get; set; }
-
     /// <summary>A mission's compiled animation archive by chapter and mission, or null. A raid's transport is
     /// posed by its own mission's resets and boarded on C4/M03's docking film through it. Unset, neither runs.</summary>
     internal Func<string, string, AnimArchive?>? MissionAnim { get; set; }
@@ -382,15 +376,8 @@ public sealed class CareerDirector
     /// <summary>The transport's crane hook a cargo raid boards on, null where it has none. Read by the suites.</summary>
     internal Node3D? HookPointNode => _hookpoint;
 
-    /// <summary>The relaunch on offer to the downed captain, null while none is. Read by the suites.</summary>
-    internal RelaunchOffer? OfferedRelaunch => _offer;
-
-    /// <summary>Whether the captain has relaunched this sortie, the one relaunch it allows.</summary>
-    internal bool Relaunched => _relaunched;
-
-    /// <summary>The fit spare planes a relaunch picks from: the seats past the captain's and the
-    /// wingmen's (<see cref="CareerSorties.SortieOf(SortieOrder, CareerState)"/>), each flown by the captain.</summary>
-    internal IReadOnlyList<CareerSeatSpec> Spares => Seats.Skip(1 + Mission.WingmanSeats).ToList();
+    /// <summary>The captain's relaunch after a down (decision 15): the spares, the offer and the session's swap.</summary>
+    internal Relaunch Relaunch { get; }
 
     /// <summary>Every enemy spawned, with the flight it was built from. Read by the suites.</summary>
     internal IReadOnlyList<(EnemyFlight Flight, FlightController Aircraft)> Enemies => _enemies;
@@ -957,7 +944,7 @@ public sealed class CareerDirector
             return;
         }
 
-        if (_offer != null)
+        if (Relaunch.Offered != null)
         {
             StepOffer(dt);
             if (Ending != null)
@@ -1038,7 +1025,7 @@ public sealed class CareerDirector
         {
             Log.Info("core", $"career: the transport {EnemyHull.Node} falls after {_elapsed:0.0} s, its cargo lost with it");
             Post("THE TRANSPORT FALLS, ITS CARGO LOST");
-            Finish(captainDown: _offer != null);
+            Finish(captainDown: Relaunch.Offered != null);
             return;
         }
 
@@ -1077,7 +1064,7 @@ public sealed class CareerDirector
         if (((_met.Count == Mission.Objectives.Count && AmbushSettled()) || (EnemyHull != null && !Defence && _met.Any(i => Mission.Objectives[i].Primary))) && CrossSettled())
         {
             // The wingmen finishing it while the captain waits on the relaunch is still a down.
-            Finish(captainDown: _offer != null);
+            Finish(captainDown: Relaunch.Offered != null);
         }
 
         // B16: a mutiny's deserters still flying at the escape time get away with their planes.
@@ -1085,7 +1072,7 @@ public sealed class CareerDirector
         {
             Log.Info("core", $"career: the deserters still flying get away after {_elapsed:0.0} s");
             Post("THE DESERTERS GET AWAY");
-            Finish(captainDown: _offer != null);
+            Finish(captainDown: Relaunch.Offered != null);
         }
     }
 
@@ -1665,7 +1652,7 @@ public sealed class CareerDirector
             return;
         }
 
-        CloseOffer();
+        Relaunch.Close();
 
         // An ending under the docking film lets the plane go, and the boarding it began still counts.
         if (_docking != null)
@@ -1784,26 +1771,11 @@ public sealed class CareerDirector
     {
         if (!_homeward)
         {
-            string? refusal = CareerSorties.RelaunchRefusal(Trapeze != null && SwapCaptain != null, _relaunched, Spares.Count,
-                _captainPlane?.Injury ?? InjuryOutcome.Unhurt, Duel);
-            if (refusal != null || _rigs.Count == 0 || _rigs[0].Controller is not { } wreck)
+            if (!Relaunch.Offer(Trapeze != null, _captainPlane?.Injury ?? InjuryOutcome.Unhurt, Duel, _elapsed))
             {
-                Log.Info("core", $"career: the captain is down after {_elapsed:0.0} s, no relaunch ({refusal ?? "no seat"})");
-
-                // Said on the HUD, since a refused relaunch otherwise reads as a sortie that simply failed.
-                if (refusal != null && !Duel)
-                {
-                    Post("NO RELAUNCH: " + refusal.ToUpperInvariant());
-                }
-
                 Finish(captainDown: true);
-                return;
             }
 
-            // Held whole, so the seat's own respawn stays refused while the offer stands.
-            wreck.ControlHold = FlightControlHold.All;
-            _offer = new RelaunchOffer(Spares.Select(s => s.Build.Name).ToList(), CareerTunes.Default.RelaunchWaitSeconds);
-            Log.Info("core", $"career: the captain is down after {_elapsed:0.0} s, relaunch offered for {_offer.Left:0} s over {_offer.Spares.Count} spare(s): {string.Join(", ", _offer.Spares)}");
             return;
         }
 
@@ -1819,53 +1791,27 @@ public sealed class CareerDirector
         Hand(hooked: false);
     }
 
-    // The offer read off the crashed seat. The d-pad moves the pick as the order arms bind it (ATTACK
-    // up, COVER down), the keys and sticks by pitch. Respawn or fire launches.
+    // The standing offer's step: a pick relaunches, an expired offer ends the sortie as a down.
     private void StepOffer(float dt)
     {
-        var offer = _offer!;
-        var seat = _rigs.Count > 0 ? _rigs[0].Controller : null;
-        var held = seat == null ? new RelaunchKeys(false, false, false, false) : new RelaunchKeys(
-            seat.HoldsThroughHold(InputAction.Respawn),
-            seat.HoldsThroughHold(InputAction.FireGuns),
-            seat.HoldsThroughHold(InputAction.PitchDown) || seat.HoldsThroughHold(InputAction.OrderAttackMyTarget),
-            seat.HoldsThroughHold(InputAction.PitchUp) || seat.HoldsThroughHold(InputAction.OrderCoverMe));
-        if (offer.Step(dt, held) is { } pick)
+        if (Relaunch.Step(dt) is { } pick)
         {
-            Relaunch(pick);
-            return;
+            RelaunchOn(pick);
         }
-
-        if (offer.Expired)
+        else if (Relaunch.Offered!.Expired)
         {
-            Log.Info("core", $"career: no spare picked in {CareerTunes.Default.RelaunchWaitSeconds:0} s, the sortie ends");
             Finish(captainDown: true);
-            return;
-        }
-
-        seat?.PilotHud.AttachRelaunch()?.Show(RelaunchHud.Offer(seat.PilotHud.RespawnPrompt, offer.Open, offer.Left),
-            offer.Open ? offer.Spares : Array.Empty<string>(), offer.Open ? offer.Pick : -1);
-    }
-
-    private void CloseOffer()
-    {
-        _offer = null;
-        if (_rigs.Count > 0 && _rigs[0].Controller?.PilotHud.RelaunchHud is { } hud)
-        {
-            hud.Clear();
         }
     }
 
     // The captain into spare `spare`, launched from the trapeze as at Begin. The swap frees the wreck,
     // so its report is settled first; the new plane flies a report of its own.
-    private void Relaunch(int spare)
+    private void RelaunchOn(int spare)
     {
-        var seat = Spares[spare] with { Pilot = Seats[0].Pilot };
+        var seat = Relaunch.Take(spare);
         var wreck = _captainPlane!;
-        CloseOffer();
-        _relaunched = true;
         wreck.Settle();
-        var plane = SwapCaptain?.Invoke(seat);
+        var plane = Relaunch.SwapCaptain?.Invoke(seat);
         if (plane == null)
         {
             Log.Warn("core", $"career: the relaunch in {seat.Build.Name} built no aircraft, the sortie ends");
@@ -2108,19 +2054,6 @@ public sealed class CareerDirector
         }
     }
 
-    // Decision 15: the roll is made at the down, so a badly hurt captain is refused the relaunch. Its
-    // effect is the career's, after the sortie. Keyed by the contract's seed and the plane.
-    private InjuryOutcome InjuryAtDown(GangPlane plane)
-    {
-        var tunes = CareerTunes.Default;
-        int capacity = Enum.GetValues<ArmourZone>().Sum(new PlaneInstance(plane.Seat.Build).ZoneCapacity);
-        bool heavy = CareerState.HeavyDamage(plane.Report().ZoneDamage.Sum(), capacity, tunes);
-        double roll = CareerDice.For(Contract.Seed, "injury", plane.Seat.Plane).Unit(0);
-        var outcome = CareerState.InjuryOf(roll, plane.Bailed, heavy, captain: !_wingmen.Contains(plane), tunes);
-        Log.Info("core", $"career: plane {plane.Seat.Plane}'s flier rolls {outcome} at the down ({(plane.Bailed ? "bailed" : "rode it down")}{(heavy ? ", shot to pieces" : "")})");
-        return outcome;
-    }
-
     // The hull whole and stowed, as the mooring mission's own bootstrap leaves it. IA1 loads none of
     // the Pandora's definitions, so its burnt panels, still props and cargo crane otherwise show
     // (cutscenes.md). The broadside's deploy resets are left out: this session cannot play the deploy
@@ -2252,7 +2185,7 @@ public sealed class CareerDirector
             plane.Crashed = true;
             plane.Bailed = aircraft.BailedOut;
             // A turned traitor's fate is the career's (killed or jailed), never an injury.
-            plane.Injury = _turned && plane == _traitor ? null : InjuryAtDown(plane);
+            plane.Injury = _turned && plane == _traitor ? null : Relaunch.InjuryAtDown(plane.Seat, plane.Report().ZoneDamage, plane.Bailed, captain: !_wingmen.Contains(plane));
         };
         if (aircraft.Damage is { } damage)
         {
@@ -2489,72 +2422,6 @@ public sealed class CareerDirector
     private FlightController? NearestAttacker(Vector3 from) =>
         _enemies.Concat(_third).Select(e => e.Aircraft).Concat(_turned ? new[] { _traitor!.Aircraft } : Array.Empty<FlightController>()).Where(AttacksCaptain)
             .OrderBy(a => a.WorldPosition.DistanceSquaredTo(from)).FirstOrDefault();
-
-    /// <summary>The four controls a relaunch offer reads, as one step holds them.</summary>
-    internal readonly record struct RelaunchKeys(bool Respawn, bool Confirm, bool Up, bool Down);
-
-    /// <summary>The relaunch offered to a downed captain (decision 15), engine-free: the spares' names,
-    /// the seconds left and the list's pick. It reads each step's controls by their edges, so one held
-    /// through the down fires nothing until let go. A fresh respawn press opens the list. Up and down
-    /// move the pick, wrapping, and respawn or confirm then launches it.</summary>
-    internal sealed class RelaunchOffer
-    {
-        // Every control as held at the down, so none reads as a press before it is let go.
-        private RelaunchKeys _was = new(true, true, true, true);
-
-        public RelaunchOffer(IReadOnlyList<string> spares, float seconds)
-        {
-            Spares = spares;
-            Left = seconds;
-        }
-
-        public IReadOnlyList<string> Spares { get; }
-
-        /// <summary>The seconds left to pick before the sortie ends; the list open or not, they run.</summary>
-        public float Left { get; private set; }
-
-        public bool Open { get; private set; }
-
-        public int Pick { get; private set; }
-
-        public bool Expired => Left <= 0f;
-
-        /// <summary>One step of <paramref name="dt"/> with <paramref name="held"/>: the spare to launch,
-        /// or null.</summary>
-        public int? Step(float dt, RelaunchKeys held)
-        {
-            var was = _was;
-            _was = held;
-            Left -= dt;
-            if (Expired || Spares.Count == 0)
-            {
-                return null;
-            }
-
-            if (!Open)
-            {
-                Open = held.Respawn && !was.Respawn;
-                return null;
-            }
-
-            if ((held.Respawn && !was.Respawn) || (held.Confirm && !was.Confirm))
-            {
-                return Pick;
-            }
-
-            if (held.Up && !was.Up)
-            {
-                Pick = (Pick + Spares.Count - 1) % Spares.Count;
-            }
-
-            if (held.Down && !was.Down)
-            {
-                Pick = (Pick + 1) % Spares.Count;
-            }
-
-            return null;
-        }
-    }
 
     // B11's boarding on the transport's crane, C4/M03's docking film on this world's crane. The plane rides a
     // carriage under the hook point on cg_hookup_player's script while the crane runs cg_hook_motion's two.
