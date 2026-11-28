@@ -585,14 +585,20 @@ them, BACK lower right outside the book.
 
 **Goal.** The bridge and the map show the next act's region and date from its warning, the running
 act and its next mission, and offer START, FLY and GIVE UP. The act's mission page picks the captain's
-plane and the wingman (where the seat exists). The debrief shows the fee, fame, standing and any
-plane kept.
+plane and the wingman (where the seat exists). The act's mission plays its original briefing in the
+career's sortie screens: PLAN-career-logbook's 16:9 sortie chart over the mission's chapter sheet,
+the briefing's own text and pins in place of a contract's. The debrief shows the fee, fame, standing
+and any plane kept.
 
-**Evidence (confidence: traced for the hooks).** `ComposeBridge` (`OriginalCareerScreen.cs:2020-2060`),
-`ComposeMap` (`:2861-2875`), `PortTag` (`:1860`).
+**Evidence (confidence: traced for the hooks).** The bridge and map pages (`CareerBridgePage`,
+`CareerMapPage`, their content classes) and the sortie host (`CareerSortieHost`) since #429. The
+logbook's sortie screens are prototyped in design D (16:9, a sortie chart that unrolls over the
+strategic chart); they take a generated world's map in the same window.
 
 **Approach.** A bridge line and a map marker for the next act; the act's mission page from the
-sortie page's seat picker limited to the authored seats; the debrief's rows from A4's result.
+sortie page's seat picker limited to the authored seats; the act's briefing through the logbook's
+sortie chart, fed from the campaign mission's briefing instead of `CareerSortieDraft`'s contract;
+the debrief's rows from A4's result. Built on the logbook's pages, which land before phase 6.
 
 **Model recommendation.** medium.
 
