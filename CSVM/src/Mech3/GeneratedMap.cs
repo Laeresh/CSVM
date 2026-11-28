@@ -32,13 +32,6 @@ public static class GeneratedMap
     // colour. Water's code (3) and paving's (4) share the overlays' slots, so their quads go to Sea and PavedSlot.
     private const int ScrubEdge = 3, RockEdge = 4, PavedSlot = 5, Sea = 6;
 
-    // TUNE. How much the plants lining a plateau channel darken the map at its bed's middle (GeneratedWorld.BedPlants).
-    private const float BedShade = 0.3f;
-
-    private static readonly Color SeaColour = new(0.18f, 0.30f, 0.34f);
-    private static readonly string[] GroundFiles =
-        { "desert_sand", "desert_scrub", "desert_rock", GeneratedWorld.ScrubEdgeTexture, GeneratedWorld.RockEdgeTexture, GeneratedWorld.PavedTexture };
-
     private static readonly (int Dx, int Dz)[] Sides = { (1, 0), (-1, 0), (0, 1), (0, -1) };
 
     /// <summary>The world the map covers, x and z from its low corner, which is the map's top left.</summary>
@@ -48,6 +41,21 @@ public static class GeneratedMap
         {
             float side = GeneratedWorld.ChunksPerSide * GeneratedWorld.ChunkMetres;
             return new Rect2(GeneratedWorld.Centre.X - (side / 2f), GeneratedWorld.Centre.Y - (side / 2f), side, side);
+        }
+    }
+
+    // TUNE. How much the plants lining a plateau channel darken the map at its bed's middle (GeneratedWorld.BedPlants).
+    private static float BedShade => GeneratedWorld.Profile.Map.BedShade;
+
+    private static Color SeaColour => new(GeneratedWorld.Profile.Map.SeaColour[0], GeneratedWorld.Profile.Map.SeaColour[1], GeneratedWorld.Profile.Map.SeaColour[2]);
+
+    // The biome's ground pictures in slot order (see ScrubEdge): sand, scrub, rock, the two edge overlays, paving.
+    private static string[] GroundFiles
+    {
+        get
+        {
+            var g = GeneratedWorld.Profile.Grounds;
+            return new[] { g.Sand.Texture, g.Scrub.Texture, g.Rock.Texture, g.Scrub.Edge!, g.Rock.Edge!, g.Paved.Texture };
         }
     }
 

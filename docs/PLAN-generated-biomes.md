@@ -69,7 +69,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave A, the biome profile
 
-1. ☐ The desert's runtime values move into a biome profile, drawing exactly as before
+1. ☑ The desert's runtime values move into a biome profile, drawing exactly as before
 2. ☐ The tile generator splits into a shared core and the desert's landforms
 3. ☐ The ground texture generator takes a biome
 4. ☐ Any biome launches by name
@@ -105,7 +105,48 @@ Barstow, the desert's port (PLAN-generated-worlds D12).
 
 # Wave A, the biome profile
 
-## A1 ☐ The desert's runtime values move into a biome profile, drawing exactly as before
+## A1 ☑ The desert's runtime values move into a biome profile, drawing exactly as before
+
+**Landed.** The desert's names and numbers left the code for `CSVM/data/generated_tiles/desert_profile.json`,
+read by `BiomeProfile` (`src/Mech3/BiomeProfile.cs`). It holds the biome's name and borrowed chapter, the spawn
+altitude and lane clearance, each ground kind's names (the chapter texture it answers, its generated texture, its
+bare name and edge overlay), the rock rule and beach top, and the surf, sea layout, tone, density, swell, hill,
+channel, plant, stone and map numbers. `GeneratedWorld` reads it through `GeneratedWorld.Profile`, and a `Grid`
+keeps the profile it was laid with for its fields; `GeneratedStones`' rates and sizes, `GeneratedMap`'s ground
+files, sea colour and bed shade, and `GeneratedSites.LaneClearance` read it too. The mechanics' own values stay in
+code: the grid geometry (`ChunksPerSide`, `ChunkMetres`, `MeshMetres`, `Centre`), the texture repeats, the baked sun
+and shade floor, the surf ring's cuts, `DryAbove`, the stones' fade band and the noise shapes' inline constants.
+`GeneratedWorld.Parse` still accepts exactly `desert` and `desert-coast`. The two design questions:
+
+- **The ground kinds stay a fixed set of six roles, and a biome names what each draws.** The code treats every kind by
+  role: water is the chapter's sea and its surf; paved is the airfield, its paints and `PavedNear`; beach is marked
+  at run time below `beach_top`; rock is what the rock rule makes, mapped at the cliff repeat, ringed by scree and
+  refused to strike targets; scrub edges over sand, and both go bare under the density noise. B6's kinds fit with no
+  shared-code change: grass on sand's role, jungle floor on scrub's, volcanic rock on rock's, the island's sand as
+  the beach, and the reef shallows a sea feature (B11). A per-biome list would rewrite every switch for no second
+  user; it is needed only when a biome wants a third open ground or a second rock, and the profile's `grounds`
+  object, keyed by role, takes that without a format change.
+- **The format is JSON, documented in the module's architecture entry.** One snake_case `<biome>_profile.json`
+  beside `<biome>.json`, every key required and an unknown one refused, numbers written as the shortest decimal
+  naming the float the code had (Python's `json` reads it as is). It is our own format, so its schema lives in
+  `docs/architecture/Mech3.md` on `src/Mech3/BiomeProfile.cs`, as `VegetationSidecar`'s does, with each tune
+  record's doc comment saying what its values do; `docs/formats/` is for the original's formats.
+
+**Verified.** On the merged tree `RunTests.ps1 -Quick` passes (units 1,756, engine 13) and the
+Generated, BiomeProfile, TileSolver, SeamTile, Career and Site filters pass 917; the complete battery and the
+goldens run before the work goes to the career branch. A temporary engine-free test hashed, for seeds 1 to 40
+landlocked and coastal, the chunk meshes and materials `Apply` builds, every grid sample's height and bed weight,
+every quad's ground, density, tone, hill and shore distance, the placements, objects, paths and pins, the stones,
+the site catalogue with borrowed hulls, a strike's pinned world and its catalogue, the vegetation entry, bed plants
+and density mask, and the names and numbers read only in the engine (the ground texture map, the map's files, sea
+colour and bed shade, the stone rates and the lane clearance). Its overall hash, `e1818f31ebeaf8a8`, is the same
+before and after, with no line of the 109 different. Five `--det` freecam shots of `generated:desert,1` and
+`generated:desert-coast,24` are byte-identical before and after. The test host's solve and apply times did not
+grow (Debug medians before 119 to 121 ms and 444 to 479 ms, after 98 to 115 ms and 375 to 419 ms).
+`BiomeProfileTests` pins the load's strictness, the shipped ground pictures and that every number reads as its
+literal.
+
+**Original approach (kept for reference).**
 
 **Goal.** `GeneratedWorld` and the code around it read the biome's chapter, textures, ground kinds,
 vegetation and clutter sets and tuning values from a profile file; the desert is that file, and
@@ -123,9 +164,8 @@ it too. The ground kinds (sand, scrub, rock, water, paved, beach) are an enum.
 Python generator (A2). It carries the borrowed chapter, the ground kinds with their textures and
 overlay edges, the vegetation and clutter sets, and every runtime tuning value: swell, hill field,
 beach, surf, sea layout knobs, rock rule, lane clearance, spawn altitude. The fields' mechanics stay
-in `Grid`; only their numbers move. <TODO: whether the ground-kind enum becomes a per-biome list or
-stays a fixed set with per-biome textures> <TODO: the profile format and where its schema is
-documented, docs/formats/ or docs/architecture/Mech3.md>
+in `Grid`; only their numbers move. The ground-kind enum stays a fixed set of roles with per-biome
+names (see Landed). The profile is JSON, its schema documented in `docs/architecture/Mech3.md`.
 
 **Model recommendation.** high, a wide refactor whose whole proof is that nothing changes.
 
@@ -155,7 +195,9 @@ data, the guaranteed-solve enumeration, rotations, multi-cell footprints and ove
 paint, objects and the writer. A landform module supplies the corner classes' heights and grounds,
 its seam crossings, its interior features and its set pieces, reading its values from the A1
 profile. <TODO: the module interface, settled against the code> <TODO: whether `desert_map.py`
-splits the same way>
+splits the same way> The profile is `desert_profile.json` beside `desert.json`, plain JSON with
+snake_case keys; its `rock_slope` is the tool's `CLIFF_SLOPE`. `BiomeProfile` refuses an unknown key, so a
+generator-only group added there is declared in `BiomeProfile` in the same change.
 
 **Model recommendation.** high, the interface decides how cheap every later biome is.
 
@@ -175,7 +217,8 @@ sand, scrub, rock, beach and paved, each with a normal map, plus scrub, rock and
 written by `desert_ground.py` (12 desert mentions).
 
 **Approach.** <TODO: how the generator's recipe per ground kind is parameterised, read off
-desert_ground.py>
+desert_ground.py> The names it writes are the profile's `grounds`: each kind's `texture` and `edge` stems (a
+`bare` name is no file; the runtime draws the kind's own picture under it).
 
 **Model recommendation.** medium.
 
@@ -192,7 +235,11 @@ profile and tile set; an unknown biome is refused with the known names.
 `desert-coast` only and refuses `plains,3` (`GeneratedWorldTests.TheSpecNamesTheDesertAndItsSeed`);
 `SeamTiles.LoadDesert`, `GeneratedSites.Desert` and the career pages name the desert.
 
-**Approach.** The biome name selects the profile; the loaders take it. <TODO: whether the coast
+**Approach.** The biome name selects the profile; the loaders take it. The name finds
+`data/generated_tiles/<biome>_profile.json` and `<biome>.json`: `BiomeProfile.Desert` and `SeamTiles.LoadDesert`
+become loads by name, `GeneratedWorld.Profile` the stage's profile, and a `Grid` already keeps the one it was
+laid with. `GeneratedWorld.Chapter`, `Biome` and `BorderCells` then follow the stage, and so must
+`CareerPorts.Parse`'s check. <TODO: whether the coast
 suffix stays a launch choice per biome or becomes a profile field, since an archipelago is always
 sea-bordered>
 

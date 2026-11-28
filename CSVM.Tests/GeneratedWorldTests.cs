@@ -615,7 +615,7 @@ public class GeneratedWorldTests
         var textures = world.PartitionNodes!.Where(i => gz.Nodes[i].Name.StartsWith("gen_", StringComparison.Ordinal))
             .SelectMany(i => gz.Meshes[gz.Nodes[i].MeshIndex].Polygons).Select(p => gz.Materials[p.MaterialIndex].TextureName).ToHashSet();
         Assert.Contains("stripe.tif", textures);
-        Assert.Contains(GeneratedWorld.PavedTexture + ".tif", textures);
+        Assert.Contains(GeneratedWorld.Profile.Grounds.Paved.Texture + ".tif", textures);
         Assert.DoesNotContain("other.tif", textures);
     }
 

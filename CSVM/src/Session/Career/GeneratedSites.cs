@@ -26,9 +26,6 @@ public static class GeneratedSites
     /// <summary>The shortest lane network one route may fly, metres.</summary>
     public const float MinRouteMetres = 3000f;
 
-    /// <summary>Metres a lane flies over the highest ground within <see cref="LaneLook"/> of each of its points.</summary>
-    public const float LaneClearance = 150f;
-
     /// <summary>How far round a lane point the ground counts toward its height, metres: over half the longest leg the tool writes.</summary>
     public const float LaneLook = 160f;
 
@@ -64,6 +61,9 @@ public static class GeneratedSites
 
     /// <summary>The least distance between two zeppelins' starts, metres, so a client's hull never stands in the gang's.</summary>
     public const float HullSpacing = 3000f;
+
+    /// <summary>Metres a lane flies over the highest ground within <see cref="LaneLook"/> of each of its points, the biome's.</summary>
+    public static float LaneClearance => GeneratedWorld.Profile.LaneClearance;
 
     /// <summary>The generated desert's solve for <paramref name="seed"/>, the same the world build lays,
     /// with <paramref name="contract"/>'s <see cref="PinsFor"/> and a sea along -z when <paramref name="coast"/>.

@@ -1,0 +1,257 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace CSVM.Mech3;
+
+/// <summary>
+/// A generated world's biome as data. It names the borrowed chapter and the textures and plants of its ground kinds,
+/// and holds the numbers its fields are tuned by. One file per biome, <c>data/generated_tiles/&lt;biome&gt;_profile.json</c>
+/// beside its tiles, in snake_case JSON the tile tools read too. The mechanics stay in <see cref="GeneratedWorld"/>,
+/// <see cref="GeneratedStones"/> and <see cref="GeneratedMap"/>, and the ground kinds keep their fixed roles there.
+/// Module entry: docs/architecture/Mech3.md on src/Mech3/BiomeProfile.cs.
+/// </summary>
+public sealed record BiomeProfile
+{
+    /// <summary>The desert's profile, read through Godot so an exported build finds it in the pck.</summary>
+    public const string DesertPath = "res://data/generated_tiles/desert_profile.json";
+
+    // Every key must be present (the members are required) and none unknown, so a misspelt value fails the load.
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+    };
+
+    private static BiomeProfile? _desert;
+
+    /// <summary>The desert's profile, read on first use. The test assembly binds it from the repository's file, since
+    /// <c>res://</c> needs the engine.</summary>
+    public static BiomeProfile Desert
+    {
+        // ponytail: the one biome a world builds; a second needs the loaders to take a biome name.
+        get => _desert ??= Load(DesertPath);
+        internal set => _desert = value;
+    }
+
+    /// <summary>The biome's name, as the stage spec and a port name it.</summary>
+    public required string Biome { get; init; }
+
+    /// <summary>The chapter whose world, sky, sea and clutter the biome borrows.</summary>
+    public required string Chapter { get; init; }
+
+    /// <summary>Where a flight starts when nothing placed it, metres over the middle.</summary>
+    public required float SpawnAltitude { get; init; }
+
+    /// <summary>Metres a career lane flies over the highest ground near each of its points.</summary>
+    public required float LaneClearance { get; init; }
+
+    public required GroundNames Grounds { get; init; }
+
+    /// <summary>The tile tool's rock rule: a 64 m quad whose corners spread more than this a metre is rock.</summary>
+    public required float RockSlope { get; init; }
+
+    /// <summary>Sand or scrub whose lowest corner stands below this, metres, is beach.</summary>
+    public required float BeachTop { get; init; }
+
+    public required SurfTune Surf { get; init; }
+
+    public required SeaTune Sea { get; init; }
+
+    public required ToneTune Tone { get; init; }
+
+    public required DensityTune Density { get; init; }
+
+    public required SwellTune Swell { get; init; }
+
+    public required HillTune Hills { get; init; }
+
+    public required ChannelTune Channels { get; init; }
+
+    public required PlantTune Plants { get; init; }
+
+    public required StoneTune Stones { get; init; }
+
+    public required MapTune Map { get; init; }
+
+    /// <summary>The profile in <paramref name="json"/>, no file IO and no engine call. A missing or unknown key, a ground
+    /// name the code reads left out, or a sea colour not of three throws <see cref="JsonException"/>.</summary>
+    public static BiomeProfile Parse(string json)
+    {
+        var p = JsonSerializer.Deserialize<BiomeProfile>(json, Json) ?? throw new JsonException("no biome profile");
+        var g = p.Grounds;
+        if (g.Sand.Replaces == null || g.Sand.Bare == null || g.Scrub.Replaces == null || g.Scrub.Bare == null || g.Scrub.Edge == null
+            || g.Rock.Replaces == null || g.Rock.Edge == null || g.Beach.Edge == null || p.Map.SeaColour.Count != 3)
+        {
+            throw new JsonException("a biome profile names sand's, scrub's and rock's chapter texture, sand's and scrub's bare, scrub's, rock's and beach's edge, and a sea colour of three");
+        }
+
+        return p;
+    }
+
+    /// <summary>The profile at <paramref name="path"/>, a <c>res://</c> path through Godot or a file path. A generated
+    /// world cannot build without it, so a missing or unreadable file throws.</summary>
+    public static BiomeProfile Load(string path)
+    {
+        try
+        {
+            bool viaGodot = path.StartsWith("res://", StringComparison.Ordinal);
+            if (viaGodot ? !Godot.FileAccess.FileExists(path) : !File.Exists(path))
+            {
+                throw new FileNotFoundException("no biome profile", path);
+            }
+
+            return Parse(viaGodot ? Godot.FileAccess.GetFileAsString(path) : File.ReadAllText(path));
+        }
+        catch (Exception e) when (e is JsonException or IOException or NotSupportedException)
+        {
+            throw new InvalidOperationException($"generated world: cannot read the biome profile at {path} ({e.Message})", e);
+        }
+    }
+
+    /// <summary>The names each ground kind draws with. Sand, scrub and rock answer the borrowed chapter's
+    /// <see cref="GroundLook.Replaces"/>, so its clutter templates and Rich picks key on them. The sea is the chapter's own.</summary>
+    public sealed record GroundNames
+    {
+        public required GroundLook Sand { get; init; }
+        public required GroundLook Scrub { get; init; }
+        public required GroundLook Rock { get; init; }
+        public required GroundLook Paved { get; init; }
+        public required GroundLook Beach { get; init; }
+    }
+
+    /// <summary>A ground kind's texture and edge overlay (<c>data/generated_ground</c> file stems), the chapter texture it
+    /// answers, and the name its bare quads take. A bare quad draws the same picture under a name nothing keys on.</summary>
+    public sealed record GroundLook
+    {
+        public required string Texture { get; init; }
+        public string? Replaces { get; init; }
+        public string? Bare { get; init; }
+        public string? Edge { get; init; }
+    }
+
+    /// <summary>The surf ring's reach seaward of the waterline, and the metres its texture repeats along the shore.</summary>
+    public sealed record SurfTune
+    {
+        public required float RingMetres { get; init; }
+        public required float AlongMetres { get; init; }
+    }
+
+    /// <summary>A coastal world's sea layout. The coast falls within <see cref="CoastCells"/> of the open-sea strip, so the sea
+    /// never pits the basin landward of them. The sea noise has a knot every <see cref="KnotCorners"/> lattice corners and is
+    /// stretched by <see cref="NoiseGain"/> about 0.5 before its threshold.</summary>
+    public sealed record SeaTune
+    {
+        public required int CoastCells { get; init; }
+        public required int KnotCorners { get; init; }
+        public required double NoiseGain { get; init; }
+    }
+
+    /// <summary>The world-scale tone: metres per noise cell and depth of the brightness the vertex colours darken by, and
+    /// of their warm hue shift.</summary>
+    public sealed record ToneTune
+    {
+        public required float Metres { get; init; }
+        public required float Depth { get; init; }
+        public required float HueMetres { get; init; }
+        public required float HueDepth { get; init; }
+    }
+
+    /// <summary>The density noise: metres per cell, and the value below which a quad goes bare of clutter and plants. Above
+    /// <see cref="DenseAbove"/> its factor on plants and open-ground stones is densest (2); neutral (1) lies halfway.</summary>
+    public sealed record DensityTune
+    {
+        public required float Metres { get; init; }
+        public required float BareBelow { get; init; }
+        public required float DenseAbove { get; init; }
+    }
+
+    /// <summary>The world swell: metres per noise cell, depth, and the tile height below which it fades out, so the sea stays
+    /// at y = 0.</summary>
+    public sealed record SwellTune
+    {
+        public required float Metres { get; init; }
+        public required float Depth { get; init; }
+        public required float AboveSea { get; init; }
+    }
+
+    /// <summary>The hill field. Crests follow the middle contour of a warped two-octave noise of <see cref="Metres"/> a step, up to
+    /// <see cref="Depth"/> high, where a region noise passes <see cref="RegionAbove"/>. Hills lie whole on tile ground up to
+    /// <see cref="Basin"/> and fade out from <see cref="SeaHigh"/> down to the beach top. A pin holds them flat, fading back
+    /// <see cref="HoldBeyond"/> past its box. They thin where <see cref="ClearShare"/> of the ground within
+    /// <see cref="ClearMetres"/> stands over the basin, so a butte keeps its cliff.</summary>
+    public sealed record HillTune
+    {
+        public required float Metres { get; init; }
+        public required float Depth { get; init; }
+        public required float Warp { get; init; }
+        public required float RidgeWidth { get; init; }
+        public required float RegionMetres { get; init; }
+        public required float RegionAbove { get; init; }
+        public required float RegionSoft { get; init; }
+        public required float Basin { get; init; }
+        public required float SeaHigh { get; init; }
+        public required float Margin { get; init; }
+        public required float HoldBeyond { get; init; }
+        public required float ClearMetres { get; init; }
+        public required float ClearShare { get; init; }
+    }
+
+    /// <summary>The plateau channels. Beds <see cref="Depth"/> deep and <see cref="HalfWidth"/> to an edge run along
+    /// <see cref="Keep"/> of the edges between cells of a jittered lattice <see cref="Metres"/> a step, bent by a warp. They run
+    /// where the ground within <see cref="ClearMetres"/> is plateau top (<see cref="TopLow"/> to <see cref="TopHigh"/>),
+    /// fading in from <see cref="ClearFrom"/> of it. So they keep off rims, sinks and upper mesas.</summary>
+    public sealed record ChannelTune
+    {
+        public required float Depth { get; init; }
+        public required float HalfWidth { get; init; }
+        public required float Meander { get; init; }
+        public required float Bend { get; init; }
+        public required float Metres { get; init; }
+        public required float Keep { get; init; }
+        public required float TopLow { get; init; }
+        public required float TopHigh { get; init; }
+        public required float ClearMetres { get; init; }
+        public required float ClearFrom { get; init; }
+    }
+
+    /// <summary>The Rich plants a hectare at neutral density: the chapter's sand set on sand, the same bushes on scrub as
+    /// <see cref="ScrubSet"/>. A channel's bed takes the sand bushes and the listed trees nearer its middle, a hectare where its
+    /// weight is a half.</summary>
+    public sealed record PlantTune
+    {
+        public required float SandPerHa { get; init; }
+        public required float ScrubPerHa { get; init; }
+        public required string ScrubSet { get; init; }
+        public required float BedBushesPerHa { get; init; }
+        public required string BedBushSet { get; init; }
+        public required float BedTreesPerHa { get; init; }
+        public required string BedTreeSet { get; init; }
+        public required IReadOnlyList<string> BedTreeModels { get; init; }
+    }
+
+    /// <summary>The stones a hectare beside rock (scree), on gentle rock, and on open scrub and sand, the last two scaled by
+    /// the density factor. None rests on a quad steeper than <see cref="MaxSlope"/>, a tangent. Sizes are metres across:
+    /// open ground's lean small, scree's reach boulders.</summary>
+    public sealed record StoneTune
+    {
+        public required float ScreePerHa { get; init; }
+        public required float RockPerHa { get; init; }
+        public required float ScrubPerHa { get; init; }
+        public required float SandPerHa { get; init; }
+        public required float MaxSlope { get; init; }
+        public required float OpenMinM { get; init; }
+        public required float OpenMaxM { get; init; }
+        public required float ScreeMinM { get; init; }
+        public required float ScreeMaxM { get; init; }
+    }
+
+    /// <summary>The map's flat sea colour, three channels 0 to 1, and how much a channel's plants darken the map.</summary>
+    public sealed record MapTune
+    {
+        public required IReadOnlyList<float> SeaColour { get; init; }
+        public required float BedShade { get; init; }
+    }
+}

@@ -21,16 +21,6 @@ public sealed class GeneratedStones
     /// <summary>The stone shapes, each one gamez mesh.</summary>
     public const int Variants = 4;
 
-    // TUNE. Stones a hectare on a quad beside rock (scree), on gentle rock, and on open scrub and sand.
-    // The density noise scales open ground's from 0 (bare) through 1 (neutral) to 2.
-    internal const float ScreePerHa = 100f, RockPerHa = 15f, ScrubPerHa = 8f, SandPerHa = 3f;
-
-    // TUNE. No stone rests on a quad steeper than this, as a tangent (35 degrees).
-    internal const float MaxSlope = 0.7f;
-
-    // TUNE. Sizes across in metres; open ground's lean small, scree's reach boulders.
-    internal const float OpenMinM = 0.25f, OpenMaxM = 1f, ScreeMinM = 0.5f, ScreeMaxM = 3.5f;
-
     // A stone sinks this share of its size per unit of slope tangent, so its uphill side never floats.
     private const float SinkPerSlope = 0.5f;
 
@@ -64,6 +54,24 @@ public sealed class GeneratedStones
 
     /// <summary>Every stone placed, empty until the first <see cref="Follow"/> with Rich on.</summary>
     public IReadOnlyList<Stone> Stones => _stones;
+
+    // TUNE. Stones a hectare on a quad beside rock (scree), on gentle rock, and on open scrub and sand.
+    // The density noise scales open ground's from 0 (bare) through 1 (neutral) to 2.
+    internal static float ScreePerHa => Tune.ScreePerHa;
+    internal static float RockPerHa => Tune.RockPerHa;
+    internal static float ScrubPerHa => Tune.ScrubPerHa;
+    internal static float SandPerHa => Tune.SandPerHa;
+
+    // TUNE. No stone rests on a quad steeper than this, as a tangent (35 degrees).
+    internal static float MaxSlope => Tune.MaxSlope;
+
+    // TUNE. Sizes across in metres; open ground's lean small, scree's reach boulders.
+    internal static float OpenMinM => Tune.OpenMinM;
+    internal static float OpenMaxM => Tune.OpenMaxM;
+    internal static float ScreeMinM => Tune.ScreeMinM;
+    internal static float ScreeMaxM => Tune.ScreeMaxM;
+
+    private static BiomeProfile.StoneTune Tune => GeneratedWorld.Profile.Stones;
 
     /// <summary>The stones over a generated world, null over a chapter's own world or one built with no stone meshes.</summary>
     public static GeneratedStones? Create(GameZ gamez, SceneBuilder scene) =>
