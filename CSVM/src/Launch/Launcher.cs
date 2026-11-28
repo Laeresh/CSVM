@@ -292,7 +292,7 @@ public partial class Launcher : Node3D
         string dataRoot = repoRoot;
         var dataRootEnv = OS.GetEnvironment("CSVM_DATA_ROOT");
         if (!string.IsNullOrEmpty(dataRootEnv)) dataRoot = Path.GetFullPath(dataRootEnv);
-        if (_spec.DataRoot is { } dataRootArg) dataRoot = Path.GetFullPath(dataRootArg);
+        if (_spec.Host.DataRoot is { } dataRootArg) dataRoot = Path.GetFullPath(dataRootArg);
         if (dataRoot != repoRoot)
             Log.Info("core", $"data root: {dataRoot} (repo root {repoRoot})");
         dataRoot = ResolveSyntheticData(repoRoot, dataRoot);
@@ -324,7 +324,7 @@ public partial class Launcher : Node3D
         Flight.Ai.AiTargetRanking.AircraftFirst = _spec.AircraftFirstTargeting;
         _captureDirector = new Tooling.CaptureDirector(_spec);
         _gltfExporter = new Tooling.GltfExporter(_spec);
-        if (_spec.ControlPort is int controlPort)
+        if (_spec.Host.ControlPort is int controlPort)
         {
             _control = new Tooling.ControlChannel(controlPort)
             {
@@ -382,7 +382,7 @@ public partial class Launcher : Node3D
         {
             Log.Configure("anim:debug,sound:debug");
         }
-        foreach (string logSpec in _spec.LogSpecs)
+        foreach (string logSpec in _spec.Host.LogSpecs)
         {
             Log.Configure(logSpec);
         }
@@ -439,7 +439,7 @@ public partial class Launcher : Node3D
         }
 
         // --copy-game-files: the source's game files into the data root's install folder, then quit.
-        if (_spec.CopyGameFiles is { } copySource)
+        if (_spec.Host.CopyGameFiles is { } copySource)
         {
             GetTree().Quit(Extraction.GameFileCopy.RunToLog(copySource, dataRoot) ? 0 : 1);
             return;
@@ -483,7 +483,7 @@ public partial class Launcher : Node3D
         // After the --det block, so a deterministic run reads the flag but not the tuning file that
         // ClearOverrides just dropped; before the early-quit probes below, so --run-tests and the
         // --dump-* wrappers are covered by the same gain an interactive launch gets.
-        _audio.ApplyMasterVolume(_spec.Volume, _exported);
+        _audio.ApplyMasterVolume(_spec.Host.Volume, _exported);
         // After it, so the two are read in the order they multiply: the developer gain on bus 0,
         // then the player's mix on the three buses under it. ⚠ --det reads no saved level, the same
         // rule the saved graphics word below follows; SavedLevels owns that drop.
@@ -491,7 +491,7 @@ public partial class Launcher : Node3D
         AudioMix.Apply(savedMix.Master, savedMix.Music, savedMix.Effects, savedMix.Voice);
         // Logged on every launch, not only when a flag moved it. The shipped factor is a remake-only
         // rule over the decoded radii, so a run's record has to say what reach it played at.
-        Mech3.SoundFalloff.SetRangeScale(_spec.SoundRangeScale);
+        Mech3.SoundFalloff.SetRangeScale(_spec.Host.SoundRangeScale);
         string rangeVia = Mech3.SoundFalloff.RangeScale == Mech3.SoundFalloff.ShippedRangeScale
             ? "shipped" : "--sound-range-scale";
         Log.Info("sound", $"sound range scale=x{Mech3.SoundFalloff.RangeScale:0.###} via={rangeVia}, every positional RANGE pair and its cull multiplied");
@@ -518,7 +518,7 @@ public partial class Launcher : Node3D
         SoundModeSetting.ApplySaved(_spec.Det);
         // The sound pack follows the texture packs' rule below, and opens first: the reload lays its
         // override over the shipped file.
-        if (HdSounds.FolderFor(_spec.HdSounds, _spec.Det, Config.GetString(HdSounds.ConfigKey, HdSounds.DefaultFolder)) is { } soundFolder)
+        if (HdSounds.FolderFor(_spec.Host.HdSounds, _spec.Det, Config.GetString(HdSounds.ConfigKey, HdSounds.DefaultFolder)) is { } soundFolder)
         {
             HdSounds.Current = HdSounds.Open(dataRoot, soundFolder);
         }
@@ -533,18 +533,18 @@ public partial class Launcher : Node3D
         SubtitlesSetting.ApplySaved(_spec.Det);
         // Before any texture loads. A deterministic run reads no pack, so no golden depends on what
         // one machine dropped in; --hd= survives it, for a probe.
-        if ((_spec.Hd ?? (_spec.Det ? null : Config.GetString("textures.hd", "HD"))) is { } hdFolder)
+        if ((_spec.Host.Hd ?? (_spec.Det ? null : Config.GetString("textures.hd", "HD"))) is { } hdFolder)
         {
             HdTextures.Current = HdTextures.Open(dataRoot, hdFolder);
         }
         // The model packs follow the same rule, and --no-hd-models beats every folder name.
-        if (!_spec.NoHdModels && (_spec.HdModels ?? (_spec.Det ? null : Config.GetString("models.hd", "HDModels"))) is { } modelFolder)
+        if (!_spec.Host.NoHdModels && (_spec.Host.HdModels ?? (_spec.Det ? null : Config.GetString("models.hd", "HDModels"))) is { } modelFolder)
         {
             HdModels.Current = HdModels.Open(dataRoot, modelFolder);
         }
         // Plane mods follow the packs' rule, so no suite or golden reads a user's Mods folder; --mods= survives it.
         // BindGameData grafts each into planes.zbd.
-        if ((_spec.Mods ?? (_spec.Det || _spec.RunTests ? null : Flight.Hangar.ModPlanes.DefaultFolder)) is { Length: > 0 } modsFolder)
+        if ((_spec.Host.Mods ?? (_spec.Det || _spec.RunTests ? null : Flight.Hangar.ModPlanes.DefaultFolder)) is { Length: > 0 } modsFolder)
         {
             Flight.Hangar.ModPlanes.Current = Flight.Hangar.ModPlanes.Open(dataRoot, modsFolder);
         }
@@ -641,7 +641,7 @@ public partial class Launcher : Node3D
 
         // After every global: a listed shader reading one compiles against it. A --det run keeps no
         // list unless --shader-list= names one, so no golden depends on what earlier loads wore.
-        string? shaderList = _spec.ShaderList is { } named ? named : _spec.Det ? null : "user://shader_warm.json";
+        string? shaderList = _spec.Host.ShaderList is { } named ? named : _spec.Det ? null : "user://shader_warm.json";
         int warming = Mech3.ShaderTwins.LoadWarmList(string.IsNullOrEmpty(shaderList) ? null : ProjectSettings.GlobalizePath(shaderList));
         if (warming > 0)
             Log.Info("world", $"shader warm-up: {warming} listed shader(s), compiled behind the first load screen");
@@ -1153,7 +1153,7 @@ public partial class Launcher : Node3D
     // fails; see _syntheticError.
     private string ResolveSyntheticData(string repoRoot, string dataRoot)
     {
-        if (!_spec.SyntheticData)
+        if (!_spec.Host.SyntheticData)
         {
             if (Tooling.SyntheticData.Marks(dataRoot))
             {
@@ -1356,7 +1356,7 @@ public partial class Launcher : Node3D
 
     // The words of Original's failed-build box. Game files with no chapter world fail every flight
     // the same way, so it names the fix; anything else is the log's to explain.
-    private string FailedBuildWarning() => _spec.SyntheticData || SessionPaths.HasAnyChapterWorld(_paths.Game)
+    private string FailedBuildWarning() => _spec.Host.SyntheticData || SessionPaths.HasAnyChapterWorld(_paths.Game)
         ? $"The mission could not be loaded. The log says why: open it with the \"{UI.Screens.BuildStamp.LogsTooltip}\" icon beside the version number."
         : $"The game files at '{_paths.Game?.Location}' hold no chapter worlds, so no mission can be flown. "
             + $"Point CSVM at a full install of Crimson Skies, {Extraction.InstallLocator.ExpectedFolder}, or at the game disc.";
@@ -1668,12 +1668,12 @@ public partial class Launcher : Node3D
     private bool ShowSourceScreen(bool ask)
     {
         bool readable = UI.Menu.Original.OriginalAvailability.Load(_paths.DataRoot, out string? fault) != null;
-        if (_spec.SyntheticData && readable)
+        if (_spec.Host.SyntheticData && readable)
         {
             return false;
         }
 
-        string? refused = readable ? null : _paths.Game is { } game ? $"'{game.Location}' ({fault})" : _spec.SyntheticData ? fault : null;
+        string? refused = readable ? null : _paths.Game is { } game ? $"'{game.Location}' ({fault})" : _spec.Host.SyntheticData ? fault : null;
         var store = _spec.IsScripted ? null : OptionsStore.UserOptions();
         string? remembered = _spec.Det ? null : Extraction.RememberedInstall.Get();
         var roots = Extraction.InstallSearchRoots.ForThisMachine() with { Beside = _paths.RepoRoot };
@@ -1739,7 +1739,7 @@ public partial class Launcher : Node3D
     // was built, and has no game files to patch.
     private void BindGameData()
     {
-        if (!_spec.SyntheticData)
+        if (!_spec.Host.SyntheticData)
         {
             Extraction.RofFiles.Bind(_paths.DataRoot, _paths.Data.Rof);
             _paths.Data.Planes?.ApplyShippedPolygonPatches("planes");

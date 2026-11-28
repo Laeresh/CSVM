@@ -53,7 +53,7 @@ internal sealed class LiveSettings
         // the loop so frame/fps/script report work done rather than a refresh cap. The config read
         // stays unconditional so it self-registers, see Utils/Config.cs's entry.
         bool vsyncOnByConfig = Config.GetBool(VSyncSetting.Key, VSyncSetting.ConfigDefault);
-        VSyncSetting.Apply(VSyncSetting.Resolve(spec.NoVsync, VSyncSetting.SavedWord(spec.Det), vsyncOnByConfig));
+        VSyncSetting.Apply(VSyncSetting.Resolve(spec.Host.NoVsync, VSyncSetting.SavedWord(spec.Det), vsyncOnByConfig));
 
         // The saved screen, then the mode, then the size, for a session someone is at only. A
         // scripted run's window is hidden off screen, and its capture is compared against the
@@ -201,7 +201,7 @@ internal sealed class LiveSettings
             ResolutionSetting.SaveStartup();
         VSyncSetting.Apply(headsetPaces
             ? VSyncSetting.Headset
-            : VSyncSetting.Resolve(spec.NoVsync, applied.VSync, Config.GetBool(VSyncSetting.Key, VSyncSetting.ConfigDefault)));
+            : VSyncSetting.Resolve(spec.Host.NoVsync, applied.VSync, Config.GetBool(VSyncSetting.Key, VSyncSetting.ConfigDefault)));
         // The mix takes effect now too, through the same call the startup path makes. Apply is
         // idempotent, so an accept from a page that shows no slider rewrites the same three gains.
         AudioMix.Apply(applied.AudioMaster, applied.AudioMusic, applied.AudioEffects, applied.AudioVoice);

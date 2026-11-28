@@ -141,10 +141,10 @@ internal sealed class FrameInstruments
         // Fires one QPC read before the stamp below, so the stall inflates THIS frame's wall
         // cost. Matched against HitchMonitor's own frame counter, never the sim frame: the
         // injector has to work with no session built at all.
-        if (_spec.HitchInjectMs is float injectMs
-            && _hitchMonitor.FrameCount + 1 == _spec.HitchInjectFrame)
+        if (_spec.Host.HitchInjectMs is float injectMs
+            && _hitchMonitor.FrameCount + 1 == _spec.Host.HitchInjectFrame)
         {
-            InjectHitch(injectMs, _spec.HitchInjectAlloc);
+            InjectHitch(injectMs, _spec.Host.HitchInjectAlloc);
         }
 
         // Fed our own QPC pair, never Godot's post-processed `delta`, which measures as a
@@ -177,7 +177,7 @@ internal sealed class FrameInstruments
     /// <see cref="BeginFrame"/> read, and the once-a-wall-second --debug-mem line.</summary>
     public void EndFrame(double frameMs, GameClock? clock)
     {
-        if (_spec.Perf)
+        if (_spec.Host.Perf)
         {
             if (!_drawMarksHooked)
             {
@@ -187,12 +187,12 @@ internal sealed class FrameInstruments
                 _drawMarksHooked = true;
             }
 
-            (_gcTrace ??= GcTrace.Create(_spec.GcTypes)).Tick();
+            (_gcTrace ??= GcTrace.Create(_spec.Host.GcTypes)).Tick();
             ReportPerf(frameMs, _counters, clock);
         }
 
         // The frame's own stamp, the one BeginFrame took.
-        if (_spec.DebugMem && _lastFrameStamp - _memCensusStamp >= System.Diagnostics.Stopwatch.Frequency)
+        if (_spec.Host.DebugMem && _lastFrameStamp - _memCensusStamp >= System.Diagnostics.Stopwatch.Frequency)
         {
             _memCensusStamp = _lastFrameStamp;
             Log.Info("perf", $"mem frame={Engine.GetProcessFrames()} {MemoryCensus.Line(Mech3.ShaderTwins.Made)}");
@@ -224,7 +224,7 @@ internal sealed class FrameInstruments
     /// <summary>The quit's half: the --debug-mem exit line, then the sidecar's last flush.</summary>
     public void Exit()
     {
-        if (_spec.DebugMem)
+        if (_spec.Host.DebugMem)
         {
             // Its peak_priv_mb is the whole run's, which a short probe's once-a-second line can miss.
             Log.Info("perf", $"mem exit frame={Engine.GetProcessFrames()} {MemoryCensus.Line(Mech3.ShaderTwins.Made)}");

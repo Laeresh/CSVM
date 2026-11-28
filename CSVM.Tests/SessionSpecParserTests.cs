@@ -309,12 +309,12 @@ public class SessionSpecParserTests
     [Fact]
     public void HitchInjectParsesMagnitudeFormAndFrame()
     {
-        Assert.Equal((50f, false, SessionSpec.Parse(new[] { "--hitch-inject=50" }).HitchInjectFrame),
-            SessionSpec.ParseHitchInject("50"));
-        Assert.Equal((50f, false, 120), SessionSpec.ParseHitchInject("50@120"));
-        Assert.Equal((50f, true, 120), SessionSpec.ParseHitchInject("alloc:50@120"));
-        Assert.Equal((5f, true, SessionSpec.Parse(new[] { "--hitch-inject=alloc:5" }).HitchInjectFrame),
-            SessionSpec.ParseHitchInject("alloc:5"));
+        Assert.Equal((50f, false, SessionSpec.Parse(new[] { "--hitch-inject=50" }).Host.HitchInjectFrame),
+            HostSpec.ParseHitchInject("50"));
+        Assert.Equal((50f, false, 120), HostSpec.ParseHitchInject("50@120"));
+        Assert.Equal((50f, true, 120), HostSpec.ParseHitchInject("alloc:50@120"));
+        Assert.Equal((5f, true, SessionSpec.Parse(new[] { "--hitch-inject=alloc:5" }).Host.HitchInjectFrame),
+            HostSpec.ParseHitchInject("alloc:5"));
     }
 
     /// <summary>The same grammar reaching the spec through its flag: absent by default (so B4's
@@ -322,17 +322,17 @@ public class SessionSpecParserTests
     [Fact]
     public void TheHitchInjectFlagReachesTheSpec()
     {
-        Assert.Null(SessionSpec.Parse(new[] { "--fly" }).HitchInjectMs);
+        Assert.Null(SessionSpec.Parse(new[] { "--fly" }).Host.HitchInjectMs);
 
         var s = SessionSpec.Parse(new[] { "--hitch-inject=50@120" });
-        Assert.Equal(50f, s.HitchInjectMs);
-        Assert.False(s.HitchInjectAlloc);
-        Assert.Equal(120, s.HitchInjectFrame);
+        Assert.Equal(50f, s.Host.HitchInjectMs);
+        Assert.False(s.Host.HitchInjectAlloc);
+        Assert.Equal(120, s.Host.HitchInjectFrame);
 
         var a = SessionSpec.Parse(new[] { "--hitch-inject=alloc:5@30" });
-        Assert.Equal(5f, a.HitchInjectMs);
-        Assert.True(a.HitchInjectAlloc);
-        Assert.Equal(30, a.HitchInjectFrame);
+        Assert.Equal(5f, a.Host.HitchInjectMs);
+        Assert.True(a.Host.HitchInjectAlloc);
+        Assert.Equal(30, a.Host.HitchInjectFrame);
     }
 
     /// <summary>The menu-presentation flag: absent by default, and the override carries whatever
@@ -559,22 +559,22 @@ public class SessionSpecParserTests
     public void TheModelFolderFlagsParse()
     {
         var bare = SessionSpec.Parse(new[] { "--fly" });
-        Assert.Null(bare.HdModels);
-        Assert.False(bare.NoHdModels);
-        Assert.Equal("MyModels", SessionSpec.Parse(new[] { "--hd-models=MyModels" }).HdModels);
-        Assert.Equal("", SessionSpec.Parse(new[] { "--hd-models=" }).HdModels);
-        Assert.True(SessionSpec.Parse(new[] { "--no-hd-models", "--hd-models=MyModels" }).NoHdModels);
-        Assert.Null(SessionSpec.Parse(new[] { "--hd=Packs" }).HdModels);
+        Assert.Null(bare.Host.HdModels);
+        Assert.False(bare.Host.NoHdModels);
+        Assert.Equal("MyModels", SessionSpec.Parse(new[] { "--hd-models=MyModels" }).Host.HdModels);
+        Assert.Equal("", SessionSpec.Parse(new[] { "--hd-models=" }).Host.HdModels);
+        Assert.True(SessionSpec.Parse(new[] { "--no-hd-models", "--hd-models=MyModels" }).Host.NoHdModels);
+        Assert.Null(SessionSpec.Parse(new[] { "--hd=Packs" }).Host.HdModels);
     }
 
     /// <summary><c>--mods=</c> names the mods folder, empty naming none, and absent leaves the default.</summary>
     [Fact]
     public void TheModsFolderFlagParses()
     {
-        Assert.Null(SessionSpec.Parse(new[] { "--fly" }).Mods);
-        Assert.Equal(@"C:\test\Mods", SessionSpec.Parse(new[] { @"--mods=C:\test\Mods" }).Mods);
-        Assert.Equal("", SessionSpec.Parse(new[] { "--mods=" }).Mods);
-        Assert.Null(SessionSpec.Parse(new[] { "--mod-folder=X" }).Mods);
+        Assert.Null(SessionSpec.Parse(new[] { "--fly" }).Host.Mods);
+        Assert.Equal(@"C:\test\Mods", SessionSpec.Parse(new[] { @"--mods=C:\test\Mods" }).Host.Mods);
+        Assert.Equal("", SessionSpec.Parse(new[] { "--mods=" }).Host.Mods);
+        Assert.Null(SessionSpec.Parse(new[] { "--mod-folder=X" }).Host.Mods);
     }
 
     /// <summary><c>--hd-sounds=</c> names the sound pack folder, empty naming none, and absent leaves
@@ -582,9 +582,9 @@ public class SessionSpecParserTests
     [Fact]
     public void TheSoundPackFlagParses()
     {
-        Assert.Null(SessionSpec.Parse(new[] { "--fly" }).HdSounds);
-        Assert.Equal("MySounds", SessionSpec.Parse(new[] { "--hd-sounds=MySounds" }).HdSounds);
-        Assert.Equal("", SessionSpec.Parse(new[] { "--hd-sounds=" }).HdSounds);
-        Assert.Null(SessionSpec.Parse(new[] { "--hd-models=Packs" }).HdSounds);
+        Assert.Null(SessionSpec.Parse(new[] { "--fly" }).Host.HdSounds);
+        Assert.Equal("MySounds", SessionSpec.Parse(new[] { "--hd-sounds=MySounds" }).Host.HdSounds);
+        Assert.Equal("", SessionSpec.Parse(new[] { "--hd-sounds=" }).Host.HdSounds);
+        Assert.Null(SessionSpec.Parse(new[] { "--hd-models=Packs" }).Host.HdSounds);
     }
 }

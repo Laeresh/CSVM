@@ -550,11 +550,11 @@ public class SessionSpecTests
     public void ControlPortHidesTheWindowAndPinsTheRun()
     {
         var s = S("--control=7777", "--chapter=C1");
-        Assert.Equal(7777, s.ControlPort);
+        Assert.Equal(7777, s.Host.ControlPort);
         Assert.True(s.IsScripted);
         Assert.True(s.Det);
         Assert.Equal("--control", s.DetVia);
-        Assert.Null(S("--fly").ControlPort);
+        Assert.Null(S("--fly").Host.ControlPort);
     }
 
     [Theory]
@@ -1101,10 +1101,10 @@ public class SessionSpecTests
     [Fact]
     public void TheVolumeIsAnOverrideValueNullWhenUnset()
     {
-        Assert.Null(S("--fly").Volume);
-        Assert.Equal(0f, S("--volume=0").Volume);
-        Assert.Equal(0.5f, S("--volume=0.5").Volume);
-        Assert.Equal(1f, S("--volume=1").Volume);
+        Assert.Null(S("--fly").Host.Volume);
+        Assert.Equal(0f, S("--volume=0").Host.Volume);
+        Assert.Equal(0.5f, S("--volume=0.5").Host.Volume);
+        Assert.Equal(1f, S("--volume=1").Host.Volume);
     }
 
     /// <summary>Written with a decimal comma on a German machine, `0,5` parses as neither 0.5 nor a
@@ -1112,19 +1112,19 @@ public class SessionSpecTests
     [Fact]
     public void TheVolumeIsReadInTheInvariantCulture()
     {
-        Assert.Equal(0.5f, S("--volume=0.5").Volume);
-        Assert.Null(S("--volume=0,5").Volume);
+        Assert.Equal(0.5f, S("--volume=0.5").Host.Volume);
+        Assert.Null(S("--volume=0,5").Host.Volume);
     }
 
     [Fact]
     public void AVolumeOutsideZeroToOneIsClampedLoudly()
     {
         var loud = S("--volume=4");
-        Assert.Equal(1f, loud.Volume);
+        Assert.Equal(1f, loud.Host.Volume);
         Assert.Contains(loud.Warnings, w => w.Category == "core" && w.Message.Contains("outside 0-1"));
 
         var negative = S("--volume=-2");
-        Assert.Equal(0f, negative.Volume);
+        Assert.Equal(0f, negative.Host.Volume);
         Assert.Contains(negative.Warnings, w => w.Message.Contains("outside 0-1"));
     }
 
@@ -1134,7 +1134,7 @@ public class SessionSpecTests
     public void AnUnreadableVolumeIsIgnoredLoudlyRatherThanThrowing()
     {
         var s = S("--fly", "--volume=loud");
-        Assert.Null(s.Volume);
+        Assert.Null(s.Host.Volume);
         Assert.Equal(SessionMode.Fly, s.Mode);
         Assert.Contains(s.Warnings, w => w.Category == "core" && w.Message.Contains("not a number"));
     }
@@ -1146,8 +1146,8 @@ public class SessionSpecTests
     public void MuteAndVolumeTogetherAreCalledOut()
     {
         var s = S("--mute", "--volume=0");
-        Assert.True(s.Mute);
-        Assert.Equal(0f, s.Volume);
+        Assert.True(s.Host.Mute);
+        Assert.Equal(0f, s.Host.Volume);
         Assert.Contains(s.Warnings, w => w.Category == "core" && w.Message.Contains("--mute skips loading audio"));
 
         Assert.Empty(S("--volume=0").Warnings);
@@ -1160,10 +1160,10 @@ public class SessionSpecTests
         // The one assertion of the shipped departure's value: a session nobody passes the flag to
         // plays every positional voice at 2.5 times its authored radii.
         Assert.Equal(2.5f, SoundFalloff.ShippedRangeScale);
-        Assert.Equal(SoundFalloff.ShippedRangeScale, S("--fly").SoundRangeScale);
-        Assert.Equal(1f, S("--sound-range-scale=1").SoundRangeScale);
-        Assert.Equal(2f, S("--sound-range-scale=2").SoundRangeScale);
-        Assert.Equal(0.5f, S("--sound-range-scale=0.5").SoundRangeScale);
+        Assert.Equal(SoundFalloff.ShippedRangeScale, S("--fly").Host.SoundRangeScale);
+        Assert.Equal(1f, S("--sound-range-scale=1").Host.SoundRangeScale);
+        Assert.Equal(2f, S("--sound-range-scale=2").Host.SoundRangeScale);
+        Assert.Equal(0.5f, S("--sound-range-scale=0.5").Host.SoundRangeScale);
         Assert.Empty(S("--sound-range-scale=4").Warnings);
     }
 
@@ -1173,7 +1173,7 @@ public class SessionSpecTests
         foreach (string bad in new[] { "0", "-1", "far", "2,5" })
         {
             var s = S($"--sound-range-scale={bad}");
-            Assert.Equal(SoundFalloff.ShippedRangeScale, s.SoundRangeScale);
+            Assert.Equal(SoundFalloff.ShippedRangeScale, s.Host.SoundRangeScale);
             Assert.Contains(s.Warnings, w => w.Category == "core" && w.Message.Contains("not a positive number"));
         }
     }
@@ -1205,7 +1205,7 @@ public class SessionSpecTests
     {
         Assert.Equal("C5", S("--chapter=C1", "--chapter=C5").Chapter);
         Assert.Equal(7ul, S("--seed=1", "--seed=7").Seed);
-        Assert.Equal(0f, S("--volume=1", "--volume=0").Volume);
+        Assert.Equal(0f, S("--volume=1", "--volume=0").Host.Volume);
     }
 
     [Fact]
@@ -1221,16 +1221,16 @@ public class SessionSpecTests
     [Fact]
     public void TheDataRootFlagIsAnOverrideValueOnly()
     {
-        Assert.Null(S("--fly").DataRoot);
-        Assert.Equal("/somewhere", S("--data-root=/somewhere").DataRoot);
+        Assert.Null(S("--fly").Host.DataRoot);
+        Assert.Equal("/somewhere", S("--data-root=/somewhere").Host.DataRoot);
     }
 
     /// <summary>The synthetic tree is opt-in only.</summary>
     [Fact]
     public void SyntheticDataIsOptIn()
     {
-        Assert.False(S("--run-tests").SyntheticData);
-        Assert.True(S("--run-tests", "--synthetic-data").SyntheticData);
+        Assert.False(S("--run-tests").Host.SyntheticData);
+        Assert.True(S("--run-tests", "--synthetic-data").Host.SyntheticData);
     }
 
     /// <summary>`--ia=` is a path VALUE only, loading the file into an `InstantActionDef` is the
@@ -1322,7 +1322,7 @@ public class SessionSpecTests
     {
         var s = S("--tex-override=sky=ff00ff", "--log=anim:debug", "--no-pads");
         Assert.Equal(new[] { "sky=ff00ff" }, s.TexOverrides);
-        Assert.Equal(new[] { "anim:debug" }, s.LogSpecs);
+        Assert.Equal(new[] { "anim:debug" }, s.Host.LogSpecs);
         Assert.True(s.NoPads);
     }
 
@@ -1333,7 +1333,7 @@ public class SessionSpecTests
     {
         var s = S("--debug-anim");
         Assert.True(s.DebugAnim);
-        Assert.Empty(s.LogSpecs);
+        Assert.Empty(s.Host.LogSpecs);
     }
 
     /// <summary>`--debug-net` records itself and leaves the log spec and every other debug flag
@@ -1346,7 +1346,7 @@ public class SessionSpecTests
         Assert.True(s.DebugNet);
         Assert.False(s.DebugAnim);
         Assert.False(s.DebugNetTrace);
-        Assert.Empty(s.LogSpecs);
+        Assert.Empty(s.Host.LogSpecs);
     }
 
     /// <summary>`--debug-net-trace` brings the readout with it, and the readout alone does not
@@ -1358,7 +1358,7 @@ public class SessionSpecTests
         var s = S("--debug-net-trace");
         Assert.True(s.DebugNetTrace);
         Assert.True(s.DebugNet);
-        Assert.Empty(s.LogSpecs);
+        Assert.Empty(s.Host.LogSpecs);
     }
 
     /// <summary>`--debug-race-ghost` is a capture aid of its own: it makes no race and flies the

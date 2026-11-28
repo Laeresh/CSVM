@@ -229,8 +229,8 @@ public class SessionSpecMenuTests
 
         Assert.Equal("M02", spec.Mission);
         Assert.Equal(7ul, spec.Seed);
-        Assert.True(spec.Mute);
-        Assert.Equal(0f, spec.Volume);
+        Assert.True(spec.Host.Mute);
+        Assert.Equal(0f, spec.Host.Volume);
         Assert.True(spec.NoFog);
         Assert.Equal(1, spec.AnimLod);
     }

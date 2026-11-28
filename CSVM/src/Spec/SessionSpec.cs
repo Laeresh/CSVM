@@ -164,10 +164,6 @@ public sealed record SessionSpec
     // scripted pause is as early as a shot of the board alone can want it.
     private const int DefaultDebugPauseFrame = 1;
 
-    // The frame a bare `--hitch-inject=` (no `@frame`) fires at, in FrameCount's own space.
-    // The wall-time margin this gives on the dev box is measured in docs/cli.md.
-    private const int DefaultHitchInjectFrame = 300;
-
     private List<Note> _notes = new();
 
     // What the command line asked for. Private, because a vote is not an outcome: several flags
@@ -354,7 +350,7 @@ public sealed record SessionSpec
     /// "dump" arm omits <c>--dump-flight</c>, so a <c>--dump-flight</c> run logs as
     /// <c>menu-*.log</c>. That is today's behaviour, reproduced on purpose.</summary>
     public string ModeName =>
-        CopyGameFiles != null ? "extract"
+        Host.CopyGameFiles != null ? "extract"
         : Mode == SessionMode.AnimLab ? "anim-lab"
         : DamageTest || EffectsTest || WeaponTest || RunTests ? "test"
         : DumpMarkers || DumpWeapons || DumpLoadout || DumpConfig || DumpMips || DumpAi || DumpMoonlit || DumpTileGrid || DumpSticks || DumpPath != null ? "dump"
@@ -371,9 +367,9 @@ public sealed record SessionSpec
     /// a drift, not a decision, the same omission as <see cref="ModeName"/>'s, and it means a
     /// <c>--dump-flight</c> run turns the bundle on yet still asks for focus.</summary>
     public bool IsScripted =>
-        NoFocus || ScreenshotPath != null || ExportGltfPath != null || RunTests || CopyGameFiles != null
+        Host.NoFocus || ScreenshotPath != null || ExportGltfPath != null || RunTests || Host.CopyGameFiles != null
         || DumpMarkers || DumpWeapons || DumpLoadout || DumpConfig || DumpMips || DumpAi || DumpMoonlit || DumpTileGrid
-        || DumpSticks || DumpPath != null || DamageTest || EffectsTest || WeaponTest || ControlPort != null;
+        || DumpSticks || DumpPath != null || DamageTest || EffectsTest || WeaponTest || Host.ControlPort != null;
 
     /// <summary>Resolved. The chapter world is built instead of a single parked plane.</summary>
     public bool WorldMode { get; private set; }
@@ -784,7 +780,7 @@ public sealed record SessionSpec
         : EffectsTest ? "--effects-test"
         : WeaponTest ? "--weapon-test"
         : RunTests ? "--run-tests"
-        : ControlPort != null ? "--control"
+        : Host.ControlPort != null ? "--control"
         : "";
 
     /// <summary><c>--det</c> was passed outright, rather than implied.</summary>
@@ -1162,20 +1158,11 @@ public sealed record SessionSpec
     /// something to look at.</summary>
     public bool MapEdgeRepeat { get; private set; } = true;
 
-    // ---- Where the data comes from: override VALUES only, null = not given ---------------------
+    // ---- The process: where the data comes from, packs, audio, logging, probes -----------------
 
-    /// <summary><c>--data-root=</c> verbatim. The precedence against <c>CSVM_DATA_ROOT</c> and the
-    /// repo root, and the paths derived from the winner, are resolution.</summary>
-    public string? DataRoot { get; private set; }
-
-    /// <summary><c>--synthetic-data</c>: write an invented data tree into the scratch folder and
-    /// read it in place of the data root. Off unless given. See
-    /// <see cref="Tooling.SyntheticData"/>.</summary>
-    public bool SyntheticData { get; private set; }
-
-    /// <summary><c>--copy-game-files=&lt;source&gt;</c> verbatim: copy that source's game files
-    /// into the data root (<c>Extraction/GameFileCopy.cs</c>) and quit. Null without the flag.</summary>
-    public string? CopyGameFiles { get; private set; }
+    /// <summary>The flags about the process rather than the session (<see cref="HostSpec"/>).
+    /// Filled by <see cref="Parse"/>; a derived spec shares it.</summary>
+    public HostSpec Host { get; private set; } = new();
 
     // ---- Texture drop-in (applied to statics by the caller, not here) --------------------------
 
@@ -1207,23 +1194,6 @@ public sealed record SessionSpec
 
     // ---- Everything else ------------------------------------------------------------------------
 
-    public bool Mute { get; private set; }
-
-    /// <summary>Master output gain, linear, 0 (silent) to 1 (unattenuated). Null when
-    /// <c>--volume=</c> was not given, which is what lets the <c>audio.volume</c> config key
-    /// supply the value instead, an explicit flag always beats the tuning file.
-    ///
-    /// <para>Unrelated to <see cref="Mute"/>, which skips loading the audio subsystem entirely.
-    /// At volume 0 every sound still loads, plays, counts and logs; it is simply inaudible.</para></summary>
-    public float? Volume { get; private set; }
-
-    /// <summary><c>--sound-range-scale=</c>: the multiplier on every positional sound's <c>RANGE</c>
-    /// radii, read into <see cref="Mech3.SoundFalloff.RangeScale"/>. It is
-    /// <see cref="Mech3.SoundFalloff.ShippedRangeScale"/>, the remake-only rule that gives the
-    /// world emitters the original's reach, when absent; 1 is the data's own radii. A value that is
-    /// not a positive number is ignored with a warning.</summary>
-    public float SoundRangeScale { get; private set; } = Mech3.SoundFalloff.ShippedRangeScale;
-
     /// <summary><c>--cloud-jitter=</c>: a remake-only extra X/Z offset, in metres, on every
     /// lattice-scattered <c>fvol</c> cloud card (<see cref="Effects.FogVolumeClutter"/>). It is
     /// <see cref="Effects.FogVolumeClutter.ShippedJitter"/>, the offset that breaks the decoded
@@ -1231,77 +1201,9 @@ public sealed record SessionSpec
     /// non-negative number is ignored with a warning.</summary>
     public float CloudJitter { get; private set; } = Effects.FogVolumeClutter.ShippedJitter;
 
-    public bool NoVsync { get; private set; }
-    public bool Perf { get; private set; }
-    public bool GcTypes { get; private set; }
-
-    /// <summary><c>--debug-finalizers</c>: <c>--run-tests</c> parks the finalizer thread for each
-    /// suite and drains it at the suite's end (<c>Testing.FinalizerGate</c>).</summary>
-    public bool DebugFinalizers { get; private set; }
-
-    /// <summary><c>--debug-finalizers=run</c>: one gate over the whole <c>--run-tests</c> run,
-    /// drained after the last suite, so a wrapper one suite drops stays unfinalized through the
-    /// next.</summary>
-    public bool DebugFinalizersAcrossRun { get; private set; }
-
-    /// <summary><c>--debug-mem</c>: a <c>Utils.MemoryCensus</c> line after every <c>--run-tests</c>
-    /// suite, and once a wall second in any other run.</summary>
-    public bool DebugMem { get; private set; }
-
-    public bool NoFocus { get; private set; }
-
-    /// <summary><c>--control=&lt;port&gt;</c>: an agent drives this run over a loopback socket
-    /// (<c>Tooling/ControlChannel.cs</c>). Null when absent.</summary>
-    public int? ControlPort { get; private set; }
-
-    /// <summary><c>--hd=</c>: the HD texture pack folder, under the data root unless rooted. Empty
-    /// reads no pack. Null when absent, which leaves config.json's <c>textures.hd</c>.</summary>
-    public string? Hd { get; private set; }
-
-    /// <summary><c>--shader-list=</c>: the shader warm list's file, in place of
-    /// <c>user://shader_warm.json</c>. Empty reads and writes none. Null when absent; a
-    /// <c>--det</c> run then keeps none, so no golden depends on what earlier loads wore.</summary>
-    public string? ShaderList { get; private set; }
-
-    /// <summary><c>--hd-models=</c>: the HD model pack folder, under the data root unless rooted.
-    /// Empty reads no pack. Null when absent, which leaves config.json's <c>models.hd</c>.</summary>
-    public string? HdModels { get; private set; }
-
-    /// <summary><c>--no-hd-models</c>: read no model pack, whatever <see cref="HdModels"/> or
-    /// config.json names.</summary>
-    public bool NoHdModels { get; private set; }
-
-    /// <summary><c>--mods=</c>: the mods folder in place of <c>Mods</c>, under the data root unless rooted;
-    /// its <c>Planes</c> folder holds the plane mods. Empty reads none. Null when absent.</summary>
-    public string? Mods { get; private set; }
-
-    /// <summary><c>--hd-sounds=</c>: the sound pack folder, under the data root unless rooted. Empty
-    /// reads no pack. Null when absent, which leaves config.json's <c>sounds.hd</c>.</summary>
-    public string? HdSounds { get; private set; }
-
-    /// <summary><c>--mod-folder=</c>: the modding folder of unzbd output this launch reads
-    /// (<see cref="ModdingFolder"/>), beating the saved one. Empty names none. Null when absent.</summary>
-    public string? ModFolder { get; private set; }
-
     /// <summary><c>--city-ground=</c>: the folder the city's block floor images and their <c>index.json</c> are read
     /// from instead of the chapter's shipped <c>ground</c> folder. Null when absent.</summary>
     public string? CityGround { get; private set; }
-
-    /// <summary><c>--hitch-inject=</c>: a synthetic stall of known
-    /// magnitude, in milliseconds, so every later item in the plan has something deterministic to
-    /// verify against instead of an incidental hitch. Null when the flag was absent.</summary>
-    public float? HitchInjectMs { get; private set; }
-    /// <summary>Whether the stall burns its time allocating and discarding 4 KB buffers (moves the
-    /// GC/allocated-bytes columns) rather than spinning the CPU (proves only the timing path), the
-    /// <c>alloc:</c> value prefix. Meaningless when <see cref="HitchInjectMs"/> is null.</summary>
-    public bool HitchInjectAlloc { get; private set; }
-    /// <summary>The <see cref="Utils.HitchMonitor.FrameCount"/>-space frame ordinal the stall fires
-    /// on, never the sim frame, since the injector has to work with no session built at all (the
-    /// launchscreen, <c>--viewer</c>). Meaningless when <see cref="HitchInjectMs"/> is null.</summary>
-    public int HitchInjectFrame { get; private set; } = DefaultHitchInjectFrame;
-    /// <summary>The <c>--log=</c> specs in command-line order. <c>--debug-anim</c>'s implied
-    /// "anim:debug,sound:debug" is not one of them, that is resolution.</summary>
-    public IReadOnlyList<string> LogSpecs { get; private set; } = Array.Empty<string>();
 
     /// <summary>Parses the user args and resolves them: the returned spec is the finished answer.
     /// Last occurrence of a flag wins, as it does in the loop this mirrors; an unrecognised arg is
@@ -1312,7 +1214,6 @@ public sealed record SessionSpec
         var s = new SessionSpec { Args = argv };
         var notes = new List<Note>();
         var deprecated = new List<(string Old, string New)>();
-        var logSpecs = new List<string>();
         var texOverrides = new List<string>();
 
         // Split after the loop, so a bare port falls back to --net-port-base in either order.
@@ -1331,6 +1232,12 @@ public sealed record SessionSpec
 
         foreach (var arg in argv)
         {
+            // Each sub-record claims its own flags first; the chain below holds the rest.
+            if (s.Host.Take(arg, notes))
+            {
+                continue;
+            }
+
             if (arg.StartsWith("--plane="))
             {
                 s.PlaneNames = ParsePlanes(arg["--plane=".Length..]);
@@ -1421,12 +1328,6 @@ public sealed record SessionSpec
             else if (arg == "--no-crash-loss") { s.NoCrashLoss = true; }
             else if (arg == "--det") { s._detArg = true; }
             else if (arg == "--no-det") { s.NoDet = true; }
-            else if (arg == "--perf") { s.Perf = true; }
-            else if (arg == "--gc-types") { s.Perf = true; s.GcTypes = true; }
-            else if (arg == "--debug-finalizers") { s.DebugFinalizers = true; }
-            else if (arg == "--debug-finalizers=run") { s.DebugFinalizersAcrossRun = true; }
-            else if (arg == "--debug-mem") { s.DebugMem = true; }
-            else if (arg.StartsWith("--log=")) { logSpecs.Add(arg["--log=".Length..]); }
             else if (arg.StartsWith("--anim-lod=")) { s.AnimLod = int.Parse(arg["--anim-lod=".Length..]); }
             else if (arg.StartsWith("--movie=")) { s.MovieName = arg["--movie=".Length..]; s.HasContentArg = true; }
             else if (arg == "--skip-intro") { s.SkipIntro = true; }
@@ -1801,9 +1702,6 @@ public sealed record SessionSpec
             else if (arg.StartsWith("--spawn-at=")) { s.SpawnAt = ParseVec3(arg["--spawn-at=".Length..]); Deprecate("--spawn-at", "--pos"); }
             else if (arg.StartsWith("--spawn-dir=")) { s.SpawnDir = ParseVec3(arg["--spawn-dir=".Length..]); Deprecate("--spawn-dir", "--direction"); }
             else if (arg.StartsWith("--sky-zone=")) { s.SkyZone = arg["--sky-zone=".Length..]; s.SkyZoneExplicit = true; }
-            else if (arg.StartsWith("--data-root=")) { s.DataRoot = arg["--data-root=".Length..]; }
-            else if (arg == "--synthetic-data") { s.SyntheticData = true; }
-            else if (arg.StartsWith("--copy-game-files=")) { s.CopyGameFiles = arg["--copy-game-files=".Length..]; }
             else if (arg == "--no-fog") { s.NoFog = true; }
             else if (arg == "--no-cockpit-pass") { s.CockpitPass = false; }
             else if (arg == "--no-clutter") { s.NoClutter = true; }
@@ -1865,55 +1763,7 @@ public sealed record SessionSpec
             else if (arg.StartsWith("--tex-override=")) { texOverrides.Add(arg["--tex-override=".Length..]); }
             else if (arg == "--tex-census") { s.TexCensus = true; }
             else if (arg.StartsWith("--tex-census=")) { s.TexCensus = true; s.TexCensusFilter = arg["--tex-census=".Length..]; }
-            else if (arg == "--no-focus") { s.NoFocus = true; }
-            else if (arg.StartsWith("--control=")) { s.ControlPort = int.Parse(arg["--control=".Length..], CultureInfo.InvariantCulture); }
-            else if (arg == "--no-vsync") { s.NoVsync = true; }
-            else if (arg.StartsWith("--hd=")) { s.Hd = arg["--hd=".Length..]; }
-            else if (arg.StartsWith("--shader-list=")) { s.ShaderList = arg["--shader-list=".Length..]; }
-            else if (arg.StartsWith("--hd-models=")) { s.HdModels = arg["--hd-models=".Length..]; }
-            else if (arg == "--no-hd-models") { s.NoHdModels = true; }
-            else if (arg.StartsWith("--mods=")) { s.Mods = arg["--mods=".Length..]; }
-            else if (arg.StartsWith("--hd-sounds=")) { s.HdSounds = arg["--hd-sounds=".Length..]; }
-            else if (arg.StartsWith("--mod-folder=")) { s.ModFolder = arg["--mod-folder=".Length..]; }
             else if (arg.StartsWith("--city-ground=")) { s.CityGround = arg["--city-ground=".Length..]; }
-            else if (arg.StartsWith("--hitch-inject="))
-            {
-                (s.HitchInjectMs, s.HitchInjectAlloc, s.HitchInjectFrame) =
-                    ParseHitchInject(arg["--hitch-inject=".Length..]);
-            }
-            else if (arg == "--mute") { s.Mute = true; }
-            else if (arg.StartsWith("--volume="))
-            {
-                // TryParse rather than Flt: a typo in a volume must not take the launch down with a
-                // FormatException, and the run is still perfectly usable at the default gain.
-                string want = arg["--volume=".Length..];
-                if (!float.TryParse(want, NumberStyles.Float, CultureInfo.InvariantCulture, out float volume))
-                {
-                    notes.Add(new Note("core", $"--volume={want} is not a number (0-1), leaving the volume alone"));
-                }
-                else if (volume is < 0f or > 1f)
-                {
-                    s.Volume = Math.Clamp(volume, 0f, 1f);
-                    notes.Add(new Note("core", $"--volume={want} is outside 0-1, using {s.Volume}"));
-                }
-                else
-                {
-                    s.Volume = volume;
-                }
-            }
-            else if (arg.StartsWith("--sound-range-scale="))
-            {
-                string want = arg["--sound-range-scale=".Length..];
-                if (float.TryParse(want, NumberStyles.Float, CultureInfo.InvariantCulture, out float scale)
-                    && float.IsFinite(scale) && scale > 0f)
-                {
-                    s.SoundRangeScale = scale;
-                }
-                else
-                {
-                    notes.Add(new Note("core", $"--sound-range-scale={want} is not a positive number, leaving the shipped factor in place"));
-                }
-            }
             else if (arg.StartsWith("--cloud-jitter="))
             {
                 string want = arg["--cloud-jitter=".Length..];
@@ -2027,7 +1877,7 @@ public sealed record SessionSpec
             }
         }
 
-        if (s.SyntheticData && s.PlaneNames.Count == 0)
+        if (s.Host.SyntheticData && s.PlaneNames.Count == 0)
         {
             s.PlaneName = Tooling.SyntheticPlane.Plane;
         }
@@ -2047,7 +1897,6 @@ public sealed record SessionSpec
         s.VsBots = BotField(botEntries, botCount);
         s._notes = notes;
         s.Deprecated = deprecated;
-        s.LogSpecs = logSpecs;
         s.TexOverrides = texOverrides;
         s.Resolve();
         return s;
@@ -2509,27 +2358,6 @@ public sealed record SessionSpec
         return string.Join(",", kept);
     }
 
-    /// <summary>Parse <c>--hitch-inject=</c>: <c>[alloc:]&lt;ms&gt;[@frame]</c>. The <c>alloc:</c>
-    /// prefix is the allocation-burst form (moves the GC/allocated-bytes columns); its absence is
-    /// the busy-wait form (proves only the timing path). <paramref name="defaultFrame"/> is what a
-    /// bare <c>&lt;ms&gt;</c> with no <c>@frame</c> resolves to.</summary>
-    public static (float Ms, bool Alloc, int Frame) ParseHitchInject(string s, int defaultFrame = DefaultHitchInjectFrame)
-    {
-        bool alloc = s.StartsWith("alloc:", StringComparison.Ordinal);
-        if (alloc)
-        {
-            s = s["alloc:".Length..];
-        }
-        int at = s.IndexOf('@');
-        int frame = defaultFrame;
-        if (at >= 0)
-        {
-            frame = int.Parse(s[(at + 1)..], CultureInfo.InvariantCulture);
-            s = s[..at];
-        }
-        return (Flt(s), alloc, frame);
-    }
-
     /// <summary>A copy pointed at the chapter and mission a <c>--campaign=</c> story position
     /// resolves to. Resolving it needs <c>cm_sequence.zrd</c> off disk, which this type never
     /// touches, so <see cref="Session.Campaign.CampaignDirector.ResolveSpec"/> reads the sequence and calls
@@ -2917,13 +2745,7 @@ public sealed record SessionSpec
             DamageLab = false;
         }
 
-        // --mute never builds the audio subsystem, so there is no bus carrying anything for a gain
-        // to attenuate. Neither flag is cleared, the result is silence either way, but a run
-        // asking for both wanted the sounds to still play, and would not get them.
-        if (Mute && Volume != null)
-        {
-            Warn("core", "--mute skips loading audio entirely, so --volume has nothing to attenuate; drop --mute to hear the sounds counted and logged");
-        }
+        Host.Resolve(_notes);
 
         // The --det bundle. Det/PadsDisabled/SeedPinned are computed from what is settled by now;
         // the two values it PINS are the only ones that have to be written down.

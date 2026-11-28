@@ -690,7 +690,7 @@ public partial class GameSession : Node3D
         {
             Data = _paths.Data,
             Chapter = _paths.Data.LoadChapter(_spec.Chapter, _spec.Mission),
-            Mute = _spec.Mute,
+            Mute = _spec.Host.Mute,
             DebugCollision = _spec.DebugCollision,
         };
         LoadProgress.Report(LoadStep.Paths);
