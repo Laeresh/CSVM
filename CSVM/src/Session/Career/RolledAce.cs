@@ -184,8 +184,8 @@ public sealed record RolledAce(string Name, int Airframe, string Militia, IReadO
         return ace with { Airframe = airframe, Militia = livery ?? ace.Militia, Value = (int)Math.Round(MissionGenerator.PlaneValue(airframe) * tunes.SkillFactors[^1]) };
     }
 
-    /// <summary>The ace's nine original stats, through the wingmen's <see cref="CareerDirector.SkillsOf"/> table.</summary>
-    public AiSkillVector Stats(CareerTunes tunes) => CareerDirector.SkillsOf(Pilot, tunes);
+    /// <summary>The ace's nine original stats, through the wingmen's <see cref="CareerSorties.SkillsOf"/> table.</summary>
+    public AiSkillVector Stats(CareerTunes tunes) => CareerSorties.SkillsOf(Pilot, tunes);
 
     private static string NameOf(CareerDice dice, int nickname, int surname, AceNames names) =>
         names.Nicknames.Count == 0 || names.Surnames.Count == 0

@@ -404,12 +404,12 @@ public class OriginalCareerTests
 
         // The launch seats the gang's own planes, damage and loads, the captain flying the order's fit.
         var state = career.Current;
-        var seats = CareerDirector.SortieOf(exit.Order, state).Seats!;
+        var seats = CareerSorties.SortieOf(exit.Order, state).Seats!;
         Assert.Equal(exit.Order.Seats.Select(s => s.Plane), seats.Select(s => s.Plane));
         Assert.All(seats, s => Assert.Same(state.Planes[s.Plane].Build, s.Build));
         Assert.All(seats, s => Assert.Equal(Enum.GetValues<ArmourZone>().Select(state.Planes[s.Plane].ZoneDamage), s.ZoneDamage));
         Assert.Equal(new[] { state.Captain.Id, state.Crew.Single(c => c.IsPilot).Id }, seats.Select(s => s.Pilot!.Id));
-        Assert.Equal(1, CareerDirector.SortieOf(exit.Order, state).Wingmen);
+        Assert.Equal(1, CareerSorties.SortieOf(exit.Order, state).Wingmen);
         Assert.Same(state.Planes[1].Build, exit.Seats[0].Custom);
         Assert.NotNull(exit.Seats[0].Fit!.GunAmmoFor(1));
         Assert.Equal(exit.Order.Seats[0].Fit().GunAmmoFor(1), exit.Seats[0].Fit!.GunAmmoFor(1));

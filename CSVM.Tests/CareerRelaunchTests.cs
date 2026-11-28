@@ -91,7 +91,7 @@ public class CareerRelaunchTests
     [InlineData(true, false, 0, InjuryOutcome.Unhurt, "no fit spare plane aboard")]
     public void TheRelaunch_IsRefusedFarFromTheZeppelin_OnceUsed_WithNoSpare_AndBadlyHurt(bool zeppelin, bool used, int spares, InjuryOutcome injury, string? refusal)
     {
-        Assert.Equal(refusal, CareerDirector.RelaunchRefusal(zeppelin, used, spares, injury));
+        Assert.Equal(refusal, CareerSorties.RelaunchRefusal(zeppelin, used, spares, injury));
     }
 
     [Fact]
@@ -104,7 +104,7 @@ public class CareerRelaunchTests
 
         Assert.Equal(InjuryOutcome.BadlyHurt, captain);
         Assert.Equal(InjuryOutcome.Killed, pilot);
-        Assert.NotNull(CareerDirector.RelaunchRefusal(true, false, 1, captain));
+        Assert.NotNull(CareerSorties.RelaunchRefusal(true, false, 1, captain));
     }
 
     [Fact]
@@ -183,7 +183,7 @@ public class CareerRelaunchTests
         var order = SortieOrder.Create(state, new[] { SeatPick.Slug(0), SeatPick.Slug(1) with { Pilot = pilot.Id } }, _ => 100, out string? refusal);
         Assert.Null(refusal);
 
-        var sortie = CareerDirector.SortieOf(order!, state);
+        var sortie = CareerSorties.SortieOf(order!, state);
         var spec = SessionSpec.Parse(new[] { "--career-seed=7" }).WithCareerSortie(sortie);
         var director = new CareerDirector(spec, state.ActiveContract!, Mission(wingmen: 1),
             SiteCatalogue.Build(Array.Empty<AiNet>(), Array.Empty<SpawnPoint>(), Array.Empty<ZeppelinSite>()));
@@ -211,7 +211,7 @@ public class CareerRelaunchTests
         var spare = Assert.Single(order.Spares);
         Assert.Equal((2, state.Captain.Id), (spare.Plane, spare.Pilot.Id));
         Assert.Equal(racked ? new RocketLoad(Rocket, 8) : null, spare.Pylons[0]);
-        Assert.Equal(racked ? Rocket : LoadoutChoice.None, CareerDirector.SortieOf(order, state).Seats![2].Fit!.WingCellFor(0));
+        Assert.Equal(racked ? Rocket : LoadoutChoice.None, CareerSorties.SortieOf(order, state).Seats![2].Fit!.WingCellFor(0));
     }
 
     [Fact]

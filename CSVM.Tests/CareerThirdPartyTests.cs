@@ -147,14 +147,14 @@ public class CareerThirdPartyTests
         string target = state.Rivals.All.First(r => r != home).Faction;
         var bounty = order! with { Contract = order!.Contract with { Job = JobType.Bounty, TargetFaction = target } };
 
-        var sortie = CareerDirector.SortieOf(bounty, state);
+        var sortie = CareerSorties.SortieOf(bounty, state);
 
         var hunted = state.Rivals.Target(bounty.Contract, state.Week)!;
         Assert.Equal((hunted.Id, hunted.Name, hunted.Airframe, hunted.Militia), (sortie.Ace!.Id, sortie.Ace.Name, sortie.Ace.Airframe, sortie.Ace.Militia));
         Assert.Equal(hunted.Skills, sortie.Ace.Skills);
         Assert.Equal(target, hunted.Gang);
         Assert.Equal(home.Faction, state.Rivals.Ace(sortie.RivalAce!.Id)!.Gang);
-        Assert.Null(CareerDirector.SortieOf(bounty with { Contract = bounty.Contract with { Job = JobType.Patrol } }, state).Ace);
+        Assert.Null(CareerSorties.SortieOf(bounty with { Contract = bounty.Contract with { Job = JobType.Patrol } }, state).Ace);
     }
 
     [Fact]
@@ -219,8 +219,8 @@ public class CareerThirdPartyTests
     public void AMenuSortie_CarriesTheEmployerAndSupport_BackIntoItsContract()
     {
         var contract = Patrol(9) with { Support = true };
-        var spec = SessionSpec.Parse(Array.Empty<string>()).WithCareerSortie(CareerDirector.SortieOf(contract, 1));
-        var (flown, _) = CareerDirector.ContractFor(spec)!.Value;
+        var spec = SessionSpec.Parse(Array.Empty<string>()).WithCareerSortie(CareerSorties.SortieOf(contract, 1));
+        var (flown, _) = CareerSorties.ContractFor(spec)!.Value;
         Assert.Equal(contract.EmployerFaction, flown.EmployerFaction);
         Assert.True(flown.Support);
     }
@@ -239,11 +239,11 @@ public class CareerThirdPartyTests
 
         var order = SortieOrder.Create(state, new[] { SeatPick.Slug(0) }, _ => 0, out string? refusal);
         Assert.True(order != null, refusal);
-        var sortie = CareerDirector.SortieOf(order!, state);
+        var sortie = CareerSorties.SortieOf(order!, state);
         Assert.Equal((60, 12, home.Faction, home.Grudge), (sortie.Heat, sortie.Fame, sortie.Rival, sortie.Grudge));
 
         home.Grudge = Tunes.RivalGrudgeLine - 1;
-        Assert.Null(CareerDirector.SortieOf(order!, state).Rival);
+        Assert.Null(CareerSorties.SortieOf(order!, state).Rival);
     }
 
     private static CareerState Career(ulong seed)

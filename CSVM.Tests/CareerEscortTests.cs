@@ -27,7 +27,7 @@ public class CareerEscortTests
     [Fact]
     public void EveryWorldsBoard_OffersTheEscort_AtTheClientDefencesFee()
     {
-        Assert.All(CareerPorts.All, port => Assert.True(CareerDirector.CanFly(port.World, JobType.Escort)));
+        Assert.All(CareerPorts.All, port => Assert.True(CareerSorties.CanFly(port.World, JobType.Escort)));
         Assert.Equal(Tunes.ClientDefenceFeeFactor, Tunes.FeeFactor(JobType.Escort));
         var board = new ContractBoard();
         var offer = Enumerable.Range(1, 60).SelectMany(day =>
@@ -66,7 +66,7 @@ public class CareerEscortTests
         var farPandora = Site(SiteCatalogue.PandoraNode, "M04") with { Position = new Vector3(40_000f, 130f, 0f) };
         var contract = Contract(3, 11);
 
-        var spec = CareerDirector.Generate("C3", contract, Catalogue(farPandora, client), 1)!;
+        var spec = CareerSorties.Generate("C3", contract, Catalogue(farPandora, client), 1)!;
 
         Assert.Equal((JobType.Escort, client, client.Position), (spec.Job, spec.Client!.Value, spec.Centre));
         Assert.Null(spec.EnemyZeppelin);
@@ -77,7 +77,7 @@ public class CareerEscortTests
         Assert.Equal(spec.Enemies.Sum(e => e.Value), spec.Spent);
 
         // The client defence's raid on that hull, draw for draw.
-        var defence = CareerDirector.Generate("C3", contract with { Job = JobType.ClientDefence }, Catalogue(farPandora, client), 1)!;
+        var defence = CareerSorties.Generate("C3", contract with { Job = JobType.ClientDefence }, Catalogue(farPandora, client), 1)!;
         Assert.Equal(defence.Enemies, spec.Enemies);
         Assert.Null(MissionGenerator.Generate(contract, Catalogue(farPandora), 1));
     }
@@ -144,11 +144,11 @@ public class CareerEscortTests
     [InlineData("C5", "workersvoyagezep", "M02")]
     public void EachWorld_EscortsItsClientsHull_OnAChapterNet(string chapter, string node, string mission)
     {
-        var harvested = CareerDirector.HarvestSites(chapter, TestZrdr.Root, TestZrdr.Chapter(chapter), TestZrdr.Mission);
-        var spec = CareerDirector.Generate(chapter, Contract(3, 1, chapter), harvested, 1)!;
+        var harvested = CareerSorties.HarvestSites(chapter, TestZrdr.Root, TestZrdr.Chapter(chapter), TestZrdr.Mission);
+        var spec = CareerSorties.Generate(chapter, Contract(3, 1, chapter), harvested, 1)!;
         var hull = spec.Client!.Value;
         var record = Zeppelins.Load(TestZrdr.Mission(chapter, hull.Mission)).Single(d => d.Node == hull.Node);
-        _out.WriteLine($"{chapter}: {hull.Node} from {hull.Mission} ({record.Team ?? "unauthored"}{(record.Deactivated ? ", deactivated" : "")}) on {record.Net}, max speed {record.MaxSpeed} m/s, {record.LeftCannons.Count}+{record.RightCannons.Count} cannons, lost below {CareerDirector.ClientRequired(record.Healthy.Count)} of {record.Healthy.Count} bags");
+        _out.WriteLine($"{chapter}: {hull.Node} from {hull.Mission} ({record.Team ?? "unauthored"}{(record.Deactivated ? ", deactivated" : "")}) on {record.Net}, max speed {record.MaxSpeed} m/s, {record.LeftCannons.Count}+{record.RightCannons.Count} cannons, lost below {CareerSorties.ClientRequired(record.Healthy.Count)} of {record.Healthy.Count} bags");
         Assert.Equal((node, mission), (hull.Node, hull.Mission));
         Assert.NotNull(AiNets.ByName(AiNets.Load(TestZrdr.Chapter(chapter)), record.Net));
     }
@@ -157,9 +157,9 @@ public class CareerEscortTests
     public void TheSuitesSeed_IsAFarThreat3Escort_OfCargozep1OnHawaii()
     {
         var harvested = CareerLandSites.Load(System.IO.Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_land_sites.json"))
-            .OnLand("C3", CareerDirector.HarvestSites("C3", TestZrdr.Root, TestZrdr.Chapter("C3"), TestZrdr.Mission));
+            .OnLand("C3", CareerSorties.HarvestSites("C3", TestZrdr.Root, TestZrdr.Chapter("C3"), TestZrdr.Mission));
         var offer = ContractBoard.FirstOffer(EscortSeed);
-        var spec = CareerDirector.Generate("C3", offer, harvested, 1)!;
+        var spec = CareerSorties.Generate("C3", offer, harvested, 1)!;
         Assert.Equal(("C3", JobType.Escort, 3), (offer.Chapter, offer.Job, offer.Threat));
         Assert.Null(spec.Zeppelin);
         Assert.Equal("cargozep1", spec.Client?.Node);

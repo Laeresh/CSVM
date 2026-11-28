@@ -45,7 +45,7 @@ public class CareerBriefingMapTests
     [ExtractedDataFact]
     public void TheChosenSheetShowsEveryTargetAndPartOfEachPatrol()
     {
-        var harvested = CareerDirector.HarvestSites("C3", TestZrdr.Root, TestZrdr.Chapter("C3"), TestZrdr.Mission);
+        var harvested = CareerSorties.HarvestSites("C3", TestZrdr.Root, TestZrdr.Chapter("C3"), TestZrdr.Mission);
         var catalogue = CareerLandSites.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_land_sites.json")).OnLand("C3", harvested);
         for (ulong seed = 1; seed <= 40; seed++)
         {

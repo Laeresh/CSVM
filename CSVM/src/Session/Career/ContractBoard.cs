@@ -11,7 +11,7 @@ public enum JobType
     Strike,
 
     /// <summary>A base defence against raiders who ambushed a trip (phase 3, decision 16); never
-    /// on a board (<see cref="CareerDirector.CanFly"/>), taken through <see cref="CareerState.TakeDefence"/>.</summary>
+    /// on a board (<see cref="CareerSorties.CanFly"/>), taken through <see cref="CareerState.TakeDefence"/>.</summary>
     Defence,
 
     /// <summary>Find and shoot down the contract's <see cref="RolledAce"/>, who flies with an escort (phase 4).</summary>
@@ -106,7 +106,7 @@ public sealed record Contract(
 /// <summary>
 /// One port's contract board. Each day expired offers drop and empty slots refill to the board
 /// size, rolled from the port's seed and the day. Every offer flies the port's world, a job that
-/// world can fly (<see cref="CareerDirector.CanFly"/>). The region's
+/// world can fly (<see cref="CareerSorties.CanFly"/>). The region's
 /// threat floor is the lowest rating offered, and lower ratings come more often than high ones.
 /// </summary>
 public sealed class ContractBoard
@@ -198,7 +198,7 @@ public sealed class ContractBoard
         int low = dice.Range(0, floor, 5);
         int high = dice.Range(1, floor, 5);
         bool reach = Heat.ReachesHigh(careerSeed, NextId, fame, tunes);
-        var jobs = Enum.GetValues<JobType>().Where(j => CareerDirector.CanFly(_port.World, j)).ToArray();
+        var jobs = Enum.GetValues<JobType>().Where(j => CareerSorties.CanFly(_port.World, j)).ToArray();
         var job = JobOf(jobs, dice);
         int FeeAt(int threat, double factor)
         {

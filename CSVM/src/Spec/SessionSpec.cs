@@ -151,7 +151,7 @@ public readonly record struct CareerDefenceSpec(int GunnerSkill, double GunDeckF
 /// <c>Session.Career.PilotSkill</c> order, <c>Traits</c> its trait bits.</summary>
 public sealed record CareerAceSpec(int Id, string Name, int Airframe, string Militia, IReadOnlyList<int> Skills, int Traits);
 
-/// <summary>One gang plane a career sortie seats, as <c>CareerDirector.SeatOf</c> builds it from a plane
+/// <summary>One gang plane a career sortie seats, as <c>CareerSorties.SeatOf</c> builds it from a plane
 /// instance; seat 0 is the captain's, the rest AI wingmen. <c>Plane</c> is its index in the career's plane
 /// list, <c>Build</c> its hangar record, <c>Pilot</c> its flier (null where none was named).
 /// <c>ZoneDamage</c> holds the armour units each zone has lost, in <c>Session.Career.ArmourZone</c>
@@ -2658,7 +2658,7 @@ public sealed record SessionSpec
 
     /// <summary>A copy pointed at a career sortie's chapter, flown over its Instant Action folder so
     /// no campaign script runs. The chapter is the career's own constant, which this family cannot
-    /// name, so <c>Session.Career.CareerDirector.ResolveSpec</c> and the menu's launch pass it in.</summary>
+    /// name, so <c>Session.Career.CareerSorties.ResolveSpec</c> and the menu's launch pass it in.</summary>
     public SessionSpec WithCareerChapter(string chapter) =>
         this with { Chapter = chapter, Mission = "IA1", ChapterGiven = true };
 

@@ -28,7 +28,7 @@ public class CareerZeppelinAssaultTests
     [Fact]
     public void EveryWorldsBoard_OffersTheAssault_AtItsFee()
     {
-        Assert.All(CareerPorts.All, port => Assert.True(CareerDirector.CanFly(port.World, JobType.ZeppelinAssault)));
+        Assert.All(CareerPorts.All, port => Assert.True(CareerSorties.CanFly(port.World, JobType.ZeppelinAssault)));
         Assert.Equal(1.4, Tunes.FeeFactor(JobType.ZeppelinAssault));
         var board = new ContractBoard();
         var offer = Enumerable.Range(1, 60).SelectMany(day =>
@@ -65,7 +65,7 @@ public class CareerZeppelinAssaultTests
         var farPandora = Site(SiteCatalogue.PandoraNode, "M04") with { Position = new Vector3(40_000f, 130f, 0f) };
         var contract = Contract(3, 11);
 
-        var spec = CareerDirector.Generate("C3", contract, Catalogue(farPandora, hull), 1)!;
+        var spec = CareerSorties.Generate("C3", contract, Catalogue(farPandora, hull), 1)!;
 
         Assert.Equal(hull, spec.EnemyZeppelin);
         Assert.Equal(hull.Position, spec.Centre);
@@ -78,7 +78,7 @@ public class CareerZeppelinAssaultTests
         var escort = spec.Enemies.Where(e => e.Wave == EnemyWave.Initial).ToList();
         Assert.NotEmpty(escort);
         Assert.All(escort, e => Assert.Equal(Tunes.DefenderRing, new Vector2(e.Position.X - hull.Position.X, e.Position.Z - hull.Position.Z).Length(), 1f));
-        Assert.Equal(spec.Enemies, CareerDirector.Generate("C3", contract, Catalogue(farPandora, hull), 1)!.Enemies);
+        Assert.Equal(spec.Enemies, CareerSorties.Generate("C3", contract, Catalogue(farPandora, hull), 1)!.Enemies);
 
         Assert.Null(MissionGenerator.Generate(contract, Catalogue(farPandora, Site("cargozep1", "M01")), 1));
     }
@@ -120,12 +120,12 @@ public class CareerZeppelinAssaultTests
     [InlineData("C5")]
     public void EachWorld_HasItsAssaultHull(string chapter)
     {
-        var harvested = CareerDirector.HarvestSites(chapter, TestZrdr.Root, TestZrdr.Chapter(chapter), TestZrdr.Mission);
+        var harvested = CareerSorties.HarvestSites(chapter, TestZrdr.Root, TestZrdr.Chapter(chapter), TestZrdr.Mission);
         var hull = harvested.Assault!.Value;
         var record = Zeppelins.Load(TestZrdr.Mission(chapter, hull.Mission)).Single(d => d.Node == hull.Node);
         var nets = AiNets.Load(TestZrdr.Chapter(chapter));
 
-        int near = Enumerable.Range(1, 40).Count(seed => CareerDirector.Generate(chapter, Contract(3, (ulong)seed, chapter), harvested, 1)!.Zeppelin != null);
+        int near = Enumerable.Range(1, 40).Count(seed => CareerSorties.Generate(chapter, Contract(3, (ulong)seed, chapter), harvested, 1)!.Zeppelin != null);
         _out.WriteLine($"{chapter}: {hull.Node} from {hull.Mission} at ({hull.Position.X:0},{hull.Position.Y:0},{hull.Position.Z:0}) on {hull.Net}, {record.LeftCannons.Count}+{record.RightCannons.Count} cannons, range {record.CannonFireRange}, {record.Engines.Count} engines, {record.NumHealthyRequired} of {record.Healthy.Count} bags; {near} of 40 near the mooring");
         Assert.Equal((SiteCatalogue.ClientFallbackNode, "IA1"), (hull.Node, hull.Mission));
         Assert.Equal((3, 3), (record.LeftCannons.Count, record.RightCannons.Count));
@@ -137,9 +137,9 @@ public class CareerZeppelinAssaultTests
     [ExtractedDataFact]
     public void TheSuitesSeed_IsANearThreatThreeAssaultOnHawaii()
     {
-        var harvested = CareerDirector.HarvestSites("C3", TestZrdr.Root, TestZrdr.Chapter("C3"), TestZrdr.Mission);
+        var harvested = CareerSorties.HarvestSites("C3", TestZrdr.Root, TestZrdr.Chapter("C3"), TestZrdr.Mission);
         var offer = ContractBoard.FirstOffer(AssaultSeed);
-        var spec = CareerDirector.Generate("C3", offer, harvested, 1)!;
+        var spec = CareerSorties.Generate("C3", offer, harvested, 1)!;
 
         Assert.Equal(("C3", JobType.ZeppelinAssault, 3), (offer.Chapter, offer.Job, offer.Threat));
         Assert.Equal(SiteCatalogue.PandoraNode, spec.Zeppelin?.Node);

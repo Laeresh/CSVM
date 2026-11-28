@@ -66,7 +66,7 @@ public class CareerAceTests
         Assert.All(aces, a => Assert.True(a.Traits is PilotTraits.None or PilotTraits.Gunslinger));
 
         var gunslinger = aces.First(a => a.Traits == PilotTraits.Gunslinger);
-        Assert.Equal(CareerDirector.SkillsOf(gunslinger.Pilot, Tunes), gunslinger.Stats(Tunes));
+        Assert.Equal(CareerSorties.SkillsOf(gunslinger.Pilot, Tunes), gunslinger.Stats(Tunes));
         Assert.Equal(Math.Min(9, gunslinger.Skills[(int)PilotSkill.Gunnery] + Tunes.GunslingerDeadEyeBonus), gunslinger.Stats(Tunes).DeadEye);
         Assert.Equal(gunslinger.Skills[(int)PilotSkill.Nerve], gunslinger.Stats(Tunes).Constitution);
     }

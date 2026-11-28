@@ -28,7 +28,7 @@ public class CareerCargoRaidTests
     [Fact]
     public void EveryWorldsBoard_OffersTheRaid_AtTheBandsFee()
     {
-        Assert.All(CareerPorts.All, port => Assert.True(CareerDirector.CanFly(port.World, JobType.CargoRaid)));
+        Assert.All(CareerPorts.All, port => Assert.True(CareerSorties.CanFly(port.World, JobType.CargoRaid)));
         Assert.Equal(1.0, Tunes.FeeFactor(JobType.CargoRaid));
         var board = new ContractBoard();
         var offer = Enumerable.Range(1, 60).SelectMany(day =>
@@ -80,7 +80,7 @@ public class CareerCargoRaidTests
         var farPandora = Site(SiteCatalogue.PandoraNode, "M04") with { Position = new Vector3(40_000f, 130f, 0f) };
         var contract = Contract(3, 11);
 
-        var spec = CareerDirector.Generate("C3", contract, Catalogue(farPandora, hull, Site(SiteCatalogue.ClientFallbackNode, "IA1")), 1)!;
+        var spec = CareerSorties.Generate("C3", contract, Catalogue(farPandora, hull, Site(SiteCatalogue.ClientFallbackNode, "IA1")), 1)!;
 
         Assert.Equal(JobType.CargoRaid, spec.Job);
         Assert.Equal(hull, spec.EnemyZeppelin);
@@ -161,7 +161,7 @@ public class CareerCargoRaidTests
     [InlineData("C5", "cargozep1", "M03")]
     public void EachWorld_HasItsTransport(string chapter, string node, string mission)
     {
-        var harvested = CareerDirector.HarvestSites(chapter, TestZrdr.Root, TestZrdr.Chapter(chapter), TestZrdr.Mission);
+        var harvested = CareerSorties.HarvestSites(chapter, TestZrdr.Root, TestZrdr.Chapter(chapter), TestZrdr.Mission);
         var hull = harvested.Cargo!.Value;
         var record = Zeppelins.Load(TestZrdr.Mission(chapter, hull.Mission)).Single(d => d.Node == hull.Node);
         _out.WriteLine($"{chapter}: {hull.Node} from {hull.Mission} ({record.Team ?? "unauthored"}{(record.Deactivated ? ", deactivated" : "")}) at ({hull.Position.X:0},{hull.Position.Y:0},{hull.Position.Z:0}) on {hull.Net}, {record.LeftCannons.Count}+{record.RightCannons.Count} cannons, {record.Engines.Count} engines, {record.NumHealthyRequired} of {record.Healthy.Count} bags");

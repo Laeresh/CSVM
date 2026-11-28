@@ -173,7 +173,7 @@ internal static class CareerSuites
     internal static void CareerLandSitesMatchTheWorld(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
-        var catalogue = CareerDirector.HarvestSites(Hawaii, ctx.Zrdr, ctx.ChapterZrdr(Hawaii), ctx.Data.LoadMissionZrdr);
+        var catalogue = CareerSorties.HarvestSites(Hawaii, ctx.Zrdr, ctx.ChapterZrdr(Hawaii), ctx.Data.LoadMissionZrdr);
         ctx.WithWorld(Hawaii, collision: true, world =>
         {
             var land = MeasureLand(ctx, world, catalogue);
@@ -399,7 +399,7 @@ internal static class CareerSuites
         ctx.RequireData(ctx.ChapterGamez(WeatherWorld), $"{WeatherWorld}'s world");
         FlySortie(ctx, WeatherSeed, FliesTheRolledWeather, OnWorld(WeatherWorld, JobType.Patrol, WeatherSeed), WeatherWorld);
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
-        FlySortie(ctx, AmbushSeed, FlyIntoTheAmbush, spec => RevealAll(CareerDirector.SeatFreshGang(spec, () => StockLoadouts.Load())));
+        FlySortie(ctx, AmbushSeed, FlyIntoTheAmbush, spec => RevealAll(CareerSorties.SeatFreshGang(spec, () => StockLoadouts.Load())));
     }
 
     [Suite("career-zeppelin-assault",
@@ -480,7 +480,7 @@ internal static class CareerSuites
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlySortie(ctx, FarSeed, FlyAmongThirdParties, spec =>
         {
-            var seated = CareerDirector.SeatFreshGang(spec, () => StockLoadouts.Load());
+            var seated = CareerSorties.SeatFreshGang(spec, () => StockLoadouts.Load());
             string? target = ContractBoard.FirstOffer(FarSeed).TargetFaction;
             string rival = Factions.Shipped.All.First(f => f.Kind == FactionKind.PirateGang && f.Id != target).Id;
             return seated.WithCareerSortie(seated.CareerSortie!.Value with { Heat = Heat.Max, Support = true, Rival = rival, Grudge = Rival.MaxGrudge });
@@ -499,7 +499,7 @@ internal static class CareerSuites
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         static SessionSpec Crossed(SessionSpec spec)
         {
-            var seated = RevealAll(CareerDirector.SeatFreshGang(spec, () => StockLoadouts.Load()));
+            var seated = RevealAll(CareerSorties.SeatFreshGang(spec, () => StockLoadouts.Load()));
             return seated.WithCareerSortie(seated.CareerSortie!.Value with { DoubleCross = true });
         }
 
@@ -518,7 +518,7 @@ internal static class CareerSuites
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlySortie(ctx, FarSeed, FlyWithATraitor, spec =>
         {
-            var seated = CareerDirector.SeatFreshGang(spec, () => StockLoadouts.Load());
+            var seated = CareerSorties.SeatFreshGang(spec, () => StockLoadouts.Load());
             var sortie = seated.CareerSortie!.Value;
             return seated.WithCareerSortie(sortie with { Traitor = sortie.Seats?.ElementAtOrDefault(1)?.Pilot?.Id });
         });
@@ -535,7 +535,7 @@ internal static class CareerSuites
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlySortie(ctx, FarSeed, DesertersGetAway, spec =>
         {
-            var seated = CareerDirector.SeatFreshGang(spec, () => StockLoadouts.Load());
+            var seated = CareerSorties.SeatFreshGang(spec, () => StockLoadouts.Load());
             var sortie = seated.CareerSortie!.Value;
             var seats = sortie.Seats!;
             // The deserters fly the fresh gang's builds under crew ids no seat names, past its planes.
@@ -548,7 +548,7 @@ internal static class CareerSuites
         });
         FlySortie(ctx, FarSeed, FilmTheWin, spec =>
         {
-            var seated = CareerDirector.SeatFreshGang(spec, () => StockLoadouts.Load());
+            var seated = CareerSorties.SeatFreshGang(spec, () => StockLoadouts.Load());
             return seated.WithCareerSortie(seated.CareerSortie!.Value with { Event = (int)EventSortieKind.CameraPlane });
         });
     }
@@ -571,17 +571,17 @@ internal static class CareerSuites
         foreach (string chapter in Worlds)
         {
             ctx.RequireData(ctx.ChapterGamez(chapter), $"{chapter}'s world");
-            var catalogue = CareerDirector.HarvestSites(chapter, ctx.Zrdr, ctx.ChapterZrdr(chapter), ctx.Data.LoadMissionZrdr);
+            var catalogue = CareerSorties.HarvestSites(chapter, ctx.Zrdr, ctx.ChapterZrdr(chapter), ctx.Data.LoadMissionZrdr);
             ctx.WithPrivateWorld(chapter, collision: true, world =>
             {
                 measured[chapter] = MeasureLand(ctx, world, catalogue);
                 CopyAndKillModels(ctx, world);
             });
-            bool strikes = MissionGenerator.TargetPrefabs.All(p => CareerDirector.ModelFor(chapter, p) != null);
+            bool strikes = MissionGenerator.TargetPrefabs.All(p => CareerSorties.ModelFor(chapter, p) != null);
             var job = strikes ? JobType.Strike : JobType.Patrol;
             var sites = CareerLandSites.Load().OnLand(chapter, catalogue);
             ulong seed = WorldSeed;
-            while (seed < WorldSeed + StrikeSurvey && CareerDirector.Generate(chapter, Job(job, seed, chapter), sites, 1)?.Zeppelin == null)
+            while (seed < WorldSeed + StrikeSurvey && CareerSorties.Generate(chapter, Job(job, seed, chapter), sites, 1)?.Zeppelin == null)
             {
                 seed++;
             }
@@ -620,7 +620,7 @@ internal static class CareerSuites
         for (ulong seed = 1; seed <= StrikeSurvey; seed++)
         {
             var contract = new Contract(0, JobType.Strike, EmployerKind.Broker, 3, 0, 0, 0, seed, world.Chapter);
-            if (CareerDirector.Generate(world.Chapter, contract, onLand, 1) is not { } spec)
+            if (CareerSorties.Generate(world.Chapter, contract, onLand, 1) is not { } spec)
             {
                 refused++;
                 continue;
@@ -676,7 +676,7 @@ internal static class CareerSuites
                 (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live, world.Runtime.WorldRoot);
             foreach (string prefab in MissionGenerator.TargetPrefabs.Append(MissionGenerator.FlakPrefab))
             {
-                if (CareerDirector.ModelFor(world.Chapter, prefab) is { } name)
+                if (CareerSorties.ModelFor(world.Chapter, prefab) is { } name)
                 {
                     CopyAndKill(ctx, world, name, emplacements, gun: prefab == MissionGenerator.FlakPrefab);
                 }
@@ -695,10 +695,10 @@ internal static class CareerSuites
     // A fresh gang flying a threat 3 job of seed on chapter, the menu's way in.
     private static Func<SessionSpec, SessionSpec> OnWorld(string chapter, JobType job, ulong seed) => cli =>
     {
-        var seats = CareerDirector.FreshGangSeats(StockLoadouts.Load());
+        var seats = CareerSorties.FreshGangSeats(StockLoadouts.Load());
         var contract = Job(job, seed, chapter);
         var build = seats[0].Build;
-        return SessionSpec.FromCareer(cli, chapter, CareerDirector.SortieOf(contract, CareerDirector.SeedWingmen) with { Seats = seats },
+        return SessionSpec.FromCareer(cli, chapter, CareerSorties.SortieOf(contract, CareerSorties.SeedWingmen) with { Seats = seats },
             new[] { StockAirframes.Node(build.Airframe) }, new LoadoutChoice?[] { seats[0].Fit }, new CustomPlaneDef?[] { build });
     };
 
@@ -1104,7 +1104,7 @@ internal static class CareerSuites
         ctx.Check(career.Targets.Count == specced && career.Targets.All(t => t.Pool != null && t.Copy.IsInsideTree())
                 && flak.All(f => f.Guns.Count > 0 && f.Guns.All(g => g.Activated && g.Team == InstantActionRuntime.EnemyTeam)),
             $"{chapter}'s {career.Contract.Job}: {career.Targets.Count} of {specced} specced targets stand with their own pools, {flak.Count} flak copies armed ({string.Join(", ", career.Targets.Select(t => t.Copy.Name))})");
-        bool guns = CareerDirector.ModelFor(chapter, MissionGenerator.FlakPrefab) != null;
+        bool guns = CareerSorties.ModelFor(chapter, MissionGenerator.FlakPrefab) != null;
         ctx.Check(guns || career.Mission.Targets.All(t => t.Prefab != MissionGenerator.FlakPrefab),
             $"{chapter}'s strike buys no flak where the world ships no gun to copy ({career.Mission.Targets.Count(t => t.Prefab == MissionGenerator.FlakPrefab)} specced)");
     }
@@ -1800,7 +1800,7 @@ internal static class CareerSuites
         }
 
         var build = state.Planes[order.Seats[0].Plane].Build;
-        SessionSpec FromMenu(SessionSpec cli) => SessionSpec.FromCareer(cli, Hawaii, CareerDirector.SortieOf(order, state),
+        SessionSpec FromMenu(SessionSpec cli) => SessionSpec.FromCareer(cli, Hawaii, CareerSorties.SortieOf(order, state),
             new[] { StockAirframes.Node(build.Airframe) }, new LoadoutChoice?[] { order.Seats[0].Fit() }, new CustomPlaneDef?[] { build });
         FlySortie(ctx, StrikeSeed, (c, session, career, captain) =>
         {
@@ -1855,11 +1855,11 @@ internal static class CareerSuites
             return;
         }
 
-        var sortie = CareerDirector.SortieOf(order, state);
+        var sortie = CareerSorties.SortieOf(order, state);
         ctx.Check(sortie.Defence == new CareerDefenceSpec(6, state.GunDeckFactor, state.GasCellsHullFactor, state.GasCellsSealRate) && defence.Chapter == Hawaii,
             $"the launch carries the gunner and the modules ({sortie.Defence}) onto {defence.Chapter}");
         state.Zeppelin.SetLevel(ZeppelinModule.GasCells, 2);
-        var unsealed = CareerDirector.SortieOf(order, state).Defence;
+        var unsealed = CareerSorties.SortieOf(order, state).Defence;
         state.Zeppelin.SetLevel(ZeppelinModule.GasCells, 3);
         ctx.Check(sortie.Defence?.GasCellsSealRate > 0 && unsealed is { GasCellsSealRate: 0 } && unsealed?.GasCellsHullFactor == sortie.Defence?.GasCellsHullFactor,
             $"gas cells level 3 seal at {sortie.Defence?.GasCellsSealRate} hp/s, level 2 at {unsealed?.GasCellsSealRate}, both x{unsealed?.GasCellsHullFactor}");
@@ -1883,9 +1883,9 @@ internal static class CareerSuites
         }
 
         var tunes = CareerTunes.Default;
-        float delay = CareerDirector.BroadsideDelay(def.CannonFireDelay ?? ZeppelinBroadside.FallbackFireDelaySeconds, defence.GunDeckFactor);
+        float delay = CareerSorties.BroadsideDelay(def.CannonFireDelay ?? ZeppelinBroadside.FallbackFireDelaySeconds, defence.GunDeckFactor);
         ctx.Check(broadside.CannonsEngaged && hulls.BroadsideOnHostiles
-                && Mathf.IsEqualApprox(broadside.FireDelaySeconds, delay) && Mathf.IsEqualApprox(hulls.BroadsideInaccuracyDeg ?? -1f, CareerDirector.BroadsideScatter(defence.GunnerSkill, tunes)),
+                && Mathf.IsEqualApprox(broadside.FireDelaySeconds, delay) && Mathf.IsEqualApprox(hulls.BroadsideInaccuracyDeg ?? -1f, CareerSorties.BroadsideScatter(defence.GunnerSkill, tunes)),
             $"the broadside is engaged on every hostile team ({hulls.BroadsideOnHostiles}), re-firing every {broadside.FireDelaySeconds:0.##} s (record {def.CannonFireDelay} s over x{defence.GunDeckFactor}), scatter {hulls.BroadsideInaccuracyDeg:0.#} deg for gunner skill {defence.GunnerSkill}");
         var parts = new List<HullPart>();
         hulls.CollectHullParts(0, parts);
@@ -2009,7 +2009,7 @@ internal static class CareerSuites
             return null;
         }
 
-        var sortie = CareerDirector.SortieOf(order, state);
+        var sortie = CareerSorties.SortieOf(order, state);
         ctx.Check(sortie.Defence?.Kind == (int)kind && sortie.Target != null && sortie.Livery == Factions.Shipped.Of(sortie.Target)?.Livery,
             $"the {kind} launch carries its kind ({sortie.Defence?.Kind}) and its fliers, {sortie.Target} in {sortie.Livery ?? "shipped skins"}");
         var build = state.Planes[order.Seats[0].Plane].Build;
@@ -2022,7 +2022,7 @@ internal static class CareerSuites
     private static SortieEnding? DownEveryRaider(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
         var mooring = career.Mission.Centre;
-        var land = CareerLandSites.Load().OnLand(Hawaii, CareerDirector.HarvestSites(Hawaii, ctx.Zrdr, ctx.ChapterZrdr(Hawaii), ctx.Data.LoadMissionZrdr))
+        var land = CareerLandSites.Load().OnLand(Hawaii, CareerSorties.HarvestSites(Hawaii, ctx.Zrdr, ctx.ChapterZrdr(Hawaii), ctx.Data.LoadMissionZrdr))
             .GroundCandidates.MinBy(c => new Vector2(c.X - mooring.X, c.Z - mooring.Z).LengthSquared());
         var over = new Vector3(land.X, mooring.Y, land.Z);
         void Down(FlightController raider)
@@ -2365,7 +2365,7 @@ internal static class CareerSuites
     // A fresh gang whose wingman carries a damaged gun and engine from an earlier sortie.
     private static SessionSpec CarryDamagedGunAndEngine(SessionSpec spec)
     {
-        var seated = CareerDirector.SeatFreshGang(spec, () => StockLoadouts.Load());
+        var seated = CareerSorties.SeatFreshGang(spec, () => StockLoadouts.Load());
         var sortie = seated.CareerSortie!.Value;
         var seats = sortie.Seats!.ToList();
         int slot = Array.FindIndex(seats[1].Build.Guns, g => !g.IsEmpty);
@@ -2381,7 +2381,7 @@ internal static class CareerSuites
     // captain's spare, seated past the flown seats as a menu launch seats it.
     private static SessionSpec SeatSpare(SessionSpec spec)
     {
-        var seated = CareerDirector.SeatFreshGang(spec, () => StockLoadouts.Load());
+        var seated = CareerSorties.SeatFreshGang(spec, () => StockLoadouts.Load());
         var sortie = seated.CareerSortie!.Value;
         var seats = sortie.Seats!.ToList();
         var build = CareerState.Starter(SpareAirframe, seats.Count, StockLoadouts.Load().ForModel(StockAirframes.Node(SpareAirframe)));
@@ -2393,7 +2393,7 @@ internal static class CareerSuites
             fit.SetWingCell(cell, cell == 0 ? SpareRocket : LoadoutChoice.None);
         }
 
-        seats.Add(CareerDirector.SeatOf(new PlaneInstance(build), seats.Count, fit) with { Pilot = seats[0].Pilot });
+        seats.Add(CareerSorties.SeatOf(new PlaneInstance(build), seats.Count, fit) with { Pilot = seats[0].Pilot });
         return seated.WithCareerSortie(sortie with { Seats = seats });
     }
 
@@ -2897,7 +2897,7 @@ internal static class CareerSuites
             StepLive(session);
         }
 
-        ctx.Check(def.NumHealthyRequired == CareerDirector.ClientRequired(def.Healthy.Count) && bags.Count == def.Healthy.Count && !hulls.IsDead(def.Node) && career.Ending == null,
+        ctx.Check(def.NumHealthyRequired == CareerSorties.ClientRequired(def.Healthy.Count) && bags.Count == def.Healthy.Count && !hulls.IsDead(def.Node) && career.Ending == null,
             $"{lostAt - 1} of {bags.Count} gas bags down hold the client's hull, lost below {def.NumHealthyRequired} of {def.Healthy.Count} ({hulls.SurvivorsOf(def.Node)} standing, {career.Ending})");
         foreach (var bag in bags.Skip(lostAt - 1).Take(1))
         {
@@ -3093,7 +3093,7 @@ internal static class CareerSuites
             return;
         }
 
-        int lostAt = Enumerable.Range(1, dumps.Count).First(n => CareerDirector.SiteLost(dumps.Count, n, CareerTunes.Default));
+        int lostAt = Enumerable.Range(1, dumps.Count).First(n => CareerSorties.SiteLost(dumps.Count, n, CareerTunes.Default));
         foreach (var dump in dumps.Take(lostAt - 1))
         {
             Destroy(world, dump);
@@ -3492,7 +3492,7 @@ internal static class CareerSuites
     // The strike's wingman at every skill's top, so its dives finish the dump rather than test its aim.
     private static SessionSpec SeatTopWingman(SessionSpec spec)
     {
-        var seated = CareerDirector.SeatFreshGang(spec, () => StockLoadouts.Load());
+        var seated = CareerSorties.SeatFreshGang(spec, () => StockLoadouts.Load());
         var sortie = seated.CareerSortie!.Value;
         var seats = sortie.Seats!.ToList();
         int top = CrewMember.MaxSkill;
@@ -3502,7 +3502,7 @@ internal static class CareerSuites
 
     private static SessionSpec SeatHothead(SessionSpec spec)
     {
-        var seated = CareerDirector.SeatFreshGang(spec, () => StockLoadouts.Load());
+        var seated = CareerSorties.SeatFreshGang(spec, () => StockLoadouts.Load());
         var sortie = seated.CareerSortie!.Value;
         var seats = sortie.Seats!.ToList();
         seats[1] = seats[1] with { Pilot = seats[1].Pilot! with { Traits = seats[1].Pilot!.Traits | (int)PilotTraits.Hothead } };
@@ -3602,7 +3602,7 @@ internal static class CareerSuites
         string node = StockAirframes.Node(airframe);
         var fit = StockLoadouts.Load()?.ForModel(node);
         var gang = CareerState.New("flag", 0, Enumerable.Range(0, 1 + MissionGenerator.MaxWingmen).Select(i => CareerState.Starter(airframe, i, fit)), tunes);
-        var seats = gang.Planes.Select((plane, i) => CareerDirector.SeatOf(plane, i, null) with
+        var seats = gang.Planes.Select((plane, i) => CareerSorties.SeatOf(plane, i, null) with
         {
             Pilot = i == 0 ? SortieOrder.PilotOf(gang.Captain) : WorstCasePilots[i - 1],
         }).ToList();
@@ -3695,7 +3695,7 @@ internal static class CareerSuites
         var flat = new AiSkillVector { DareDevil = 5, NaturalTouch = 5, SixthSense = 5, DeadEye = 5, QuickDraw = 5, SteadyHand = 5, StunRecovery = 5 };
         foreach (var (seat, aircraft) in career.Gang.Skip(1))
         {
-            var want = CareerDirector.SkillsOf(seat.Pilot!, CareerTunes.Default);
+            var want = CareerSorties.SkillsOf(seat.Pilot!, CareerTunes.Default);
             float bail = skills.At("constitution_chance", want.Constitution!.Value);
             ctx.Check(aircraft.Pilot?.Gunner != null && aircraft.Pilot.Machine != null && NetBotSkillSuites.ArmedOn(aircraft, want, skills)
                     && aircraft.BailChance == bail,

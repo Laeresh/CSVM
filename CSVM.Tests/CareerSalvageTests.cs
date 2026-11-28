@@ -123,8 +123,8 @@ public class CareerSalvageTests
 
         // Stock paint underneath for the Paint tab; every wingman seat flies the shipped skins.
         Assert.Equal(CustomPlaneDef.StockPattern, plane.Build.PaintPattern);
-        Assert.True(CareerDirector.SeatOf(plane, state.Planes.Count - 1, null).ShippedSkins);
-        Assert.False(CareerDirector.SeatOf(state.Planes[0], 0, null).ShippedSkins);
+        Assert.True(CareerSorties.SeatOf(plane, state.Planes.Count - 1, null).ShippedSkins);
+        Assert.False(CareerSorties.SeatOf(state.Planes[0], 0, null).ShippedSkins);
 
         // The captain's seat flies a copy in a pattern its airframe ships no skins for, decals kept.
         var flown = plane.FlownBuild();

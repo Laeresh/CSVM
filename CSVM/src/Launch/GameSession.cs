@@ -358,7 +358,7 @@ public partial class GameSession : Node3D
         // story position, not a chapter, and every path below is derived from those two fields.
         _spec = CampaignDirector.ResolveSeatedPlane(
             ResolveCampaignZeppelins(CampaignDirector.ResolveSpec(
-                CareerDirector.SeatFreshGang(CareerDirector.ResolveSpec(spec), () => StockLoadouts.Load()), ctx.Paths.Data.Zrdr), ctx.Paths.Data));
+                CareerSorties.SeatFreshGang(CareerSorties.ResolveSpec(spec), () => StockLoadouts.Load()), ctx.Paths.Data.Zrdr), ctx.Paths.Data));
         _paths = ctx.Paths;
         _courses = ctx.Courses;
         _decode = ctx.Decode;
