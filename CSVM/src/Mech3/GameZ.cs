@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Text.Json;
 using Godot;
 
@@ -82,6 +83,10 @@ public sealed class GameZ
 
     /// <summary>The ground <see cref="GeneratedWorld.Apply"/> laid in place of the chapter's, null on a chapter's own world.</summary>
     public GeneratedWorld.Grid? Generated { get; set; }
+
+    /// <summary>The nodes the chapter shipped, the count its program's pointers are laid out against
+    /// (<see cref="AircraftStage.PointerBaseOf"/>). Appended nodes (<see cref="GameZNode.Appended"/>) all follow them.</summary>
+    public int ShippedNodeCount => Nodes.Count - Nodes.Count(n => n.Appended);
 
     /// <summary>The material texture table, filled by <see cref="GameZZbd"/>.</summary>
     internal List<string> TextureNames => _textureNames;

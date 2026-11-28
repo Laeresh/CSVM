@@ -95,8 +95,8 @@ internal static class IntroAircraftSuites
             return;
         }
 
-        int expected = AircraftStage.PointerBaseOf(world.Gamez.Nodes.Count);
-        report.AppendLine($"{world.Gamez.Nodes.Count} chapter nodes -> cross-archive base {expected}");
+        int expected = AircraftStage.PointerBaseOf(world.Gamez.ShippedNodeCount);
+        report.AppendLine($"{world.Gamez.ShippedNodeCount} chapter nodes -> cross-archive base {expected}");
         CheckNodeTable(ctx, world, stage, report);
         if (stage.PlayerMarker is not { } marker || stage.Prop is not { } prop)
         {
@@ -149,7 +149,7 @@ internal static class IntroAircraftSuites
             throw new SuiteSkippedException($"{world.Chapter} carries no compiled {IntroAnim}");
         }
 
-        int expected = AircraftStage.PointerBaseOf(world.Gamez.Nodes.Count);
+        int expected = AircraftStage.PointerBaseOf(world.Gamez.ShippedNodeCount);
         foreach (var (name, staged) in new[]
         {
             (AircraftStage.PlayerNode, stage.PlayerMarker),

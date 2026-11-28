@@ -505,6 +505,9 @@ public class GeneratedWorldTests
         Assert.All(appended, n => Assert.True(n.Appended, n.Name));
         Assert.Equal((GeneratedWorld.ChunksPerSide * GeneratedWorld.ChunksPerSide) + 2, appended.Count);
         Assert.Contains(appended, n => n.Name == "hut_body");
+
+        // The aircraft stage lays its pointer base against the shipped table, as on the chapter itself.
+        Assert.Equal(shipped, gz.ShippedNodeCount);
     }
 
     /// <summary>A paint's texture coordinate at a point of its tile is the same under every turn of the tile, so the

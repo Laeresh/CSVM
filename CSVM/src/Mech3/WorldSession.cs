@@ -384,7 +384,7 @@ public sealed class WorldSession
         // Before the bind, like the roots above (docs/architecture.md).
         if (o.Cutscenes != null && cutscenes && o.PlanesGamez is { } planesGamez)
         {
-            s.Aircraft = AircraftStage.Build(root, gamez.Nodes.Count, planesGamez, textures);
+            s.Aircraft = AircraftStage.Build(root, gamez.ShippedNodeCount, planesGamez, textures);
             // speed_cue's puffers ride `player`; parked, it stands for no aircraft pose to emit at.
             animRuntime.HostUnposed = s.Aircraft.IsParkedMarker;
         }
