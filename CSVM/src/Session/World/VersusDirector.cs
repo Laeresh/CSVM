@@ -149,7 +149,7 @@ public sealed class VersusDirector
     /// the block the map lays around its own hull, whatever the side's lobby team number is.
     /// </summary>
     internal static int[]? SpawnTeams(SessionSpec spec, IReadOnlyList<Net.NetSeat> seats) =>
-        spec.MissionType == DogfightMissionType.ZeppelinVsZeppelin && SeatTeams(spec, seats) is { } teams
+        spec.Match.MissionType == DogfightMissionType.ZeppelinVsZeppelin && SeatTeams(spec, seats) is { } teams
             ? ZeppelinVersus.SpawnBlocks(teams)
             : SeatTeams(spec, seats);
 
@@ -164,7 +164,7 @@ public sealed class VersusDirector
             return null;
         }
 
-        var match = new VersusMatch(field.SeatRigs.Count, spec.VsKills, spec.VsTimeMinutes * 60f, spec.VsLives,
+        var match = new VersusMatch(field.SeatRigs.Count, spec.Match.VsKills, spec.Match.VsTimeMinutes * 60f, spec.Match.VsLives,
             MatchScores.Load(zrdr, why => Log.Warn("flight", $"dogfight: player.zrd unreadable, scoring the executable's fallbacks: {why}")));
         if (SeatTeams(spec, field.NetSeats) is { } seatTeams)
         {
@@ -208,7 +208,7 @@ public sealed class VersusDirector
             if (rig.Controller is { } pilot)
             {
                 int seat = rig.Index;
-                var rule = RespawnRule.Versus(RespawnDelay, IsBot(seat), _spec.VsAutoRespawn);
+                var rule = RespawnRule.Versus(RespawnDelay, IsBot(seat), _spec.Match.VsAutoRespawn);
                 if (Wired)
                     rule = rule with { Placement = new ReturnPlacement.AskHost(() => AskSpawn(seat)) };
                 else if (_rotation != null)
@@ -307,7 +307,7 @@ public sealed class VersusDirector
     /// console's ejectflag typed into the chat.</summary>
     internal void WireFlags(FlagInputs inputs)
     {
-        if (_spec.MissionType != DogfightMissionType.CaptureTheFlag || _field.Net is not { } net || SeatTeams(_spec, _field.NetSeats) is not { } teams)
+        if (_spec.Match.MissionType != DogfightMissionType.CaptureTheFlag || _field.Net is not { } net || SeatTeams(_spec, _field.NetSeats) is not { } teams)
         {
             return;
         }
@@ -324,7 +324,7 @@ public sealed class VersusDirector
             IsLocal = IsLocal,
             Match = Match,
             SendScore = SendScore,
-            FlagHomeToCapture = _spec.FlagHomeToCapture,
+            FlagHomeToCapture = _spec.Match.FlagHomeToCapture,
             World = inputs.World,
             WorldScene = worldRoot,
             BuildLoose = name => BuildLoose(worldRoot, gamez, scene, name),
@@ -358,7 +358,7 @@ public sealed class VersusDirector
     /// side. The parts they lose are scored, and the first hull lost ends the match.</summary>
     internal void WireZeppelinVersus(ZeppelinVersusWireInputs inputs)
     {
-        if (_spec.MissionType != DogfightMissionType.ZeppelinVsZeppelin || _field.Net is not { } net
+        if (_spec.Match.MissionType != DogfightMissionType.ZeppelinVsZeppelin || _field.Net is not { } net
             || SeatTeams(_spec, _field.NetSeats) is not { } teams || inputs.Zeppelins is not { } zeppelins)
         {
             return;
@@ -389,7 +389,7 @@ public sealed class VersusDirector
     /// at all. On the empty stage the bases stand in its match <paramref name="arena"/>.</summary>
     internal void WireRearmBases(AnimRuntime? world, Node3D? arena, ZrdrSet zrdr, ZeppelinRuntime? hulls)
     {
-        if ((world == null && arena == null) || (_spec.MissionType == DogfightMissionType.ZeppelinVsZeppelin && ZvzPlay == null))
+        if ((world == null && arena == null) || (_spec.Match.MissionType == DogfightMissionType.ZeppelinVsZeppelin && ZvzPlay == null))
         {
             return;
         }
@@ -401,7 +401,7 @@ public sealed class VersusDirector
             SeatTeams = SeatTeams(_spec, _field.NetSeats),
             World = world,
             Arena = arena,
-            CaptureTheFlag = _spec.MissionType == DogfightMissionType.CaptureTheFlag,
+            CaptureTheFlag = _spec.Match.MissionType == DogfightMissionType.CaptureTheFlag,
             Zeppelins = ZvzPlay,
             Hulls = hulls,
             RadiusSquared = RearmBases.LoadRadiusSquared(zrdr, why => Log.Warn("flight", $"rearm: player.zrd unreadable, the radius keeps its initialised value: {why}")),
@@ -916,7 +916,7 @@ public sealed class VersusDirector
     // breaking off to rearm has its gunner disengaged and keeps its own course (#268).
     private void StepDeathmatchBots()
     {
-        if (_spec.MissionType != DogfightMissionType.Deathmatch || !BotObjective || Match.Completed)
+        if (_spec.Match.MissionType != DogfightMissionType.Deathmatch || !BotObjective || Match.Completed)
         {
             return;
         }

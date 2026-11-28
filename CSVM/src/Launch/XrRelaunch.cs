@@ -52,7 +52,7 @@ public static class XrRelaunch
             : spec.IsScripted ? "a scripted run"
             : spec.Placement.XrSim != null ? "--xr-sim"
             : spec.MovieName != null ? "--movie"
-            : spec.NetHostPort != null || spec.NetJoin != null ? "--net-host or --net-join"
+            : spec.Match.NetHostPort != null || spec.Match.NetJoin != null ? "--net-host or --net-join"
             : spec.Viewer ? "--viewer"
             : spec.Freecam ? "--freecam"
             : spec.AnimLab ? "--anim-lab"

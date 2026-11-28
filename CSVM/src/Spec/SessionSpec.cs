@@ -52,7 +52,7 @@ public enum MenuMode
 /// <summary>The mission types the Multiplayer Lobby's Type box lists, in its order: the string
 /// table's three, then the remake's Stunt Race. The byte is the wire's
 /// (<c>DogfightOptionsMessage.MissionType</c>), so a value never moves. A session reads its type
-/// off <see cref="SessionSpec.MissionType"/>.</summary>
+/// off <see cref="MatchSpec.MissionType"/>.</summary>
 public enum DogfightMissionType : byte
 {
     /// <summary>Capture the Flag, two lobby teams on a chapter's <c>MP2</c> map.</summary>
@@ -153,9 +153,6 @@ public sealed record SessionSpec
     /// <c>ia.json</c> carries the Danger Zone course. No multiplayer folder ships one.</summary>
     public const string StuntRaceMission = "IA1";
 
-    /// <summary>The <c>--vs-bot=</c> plane word that asks for Random, as an empty plane does.</summary>
-    public const string RandomBotPlane = "random";
-
     // The sim frame a bare `--crash` (no `=frame`) fires at, early enough that
     // the default `--frames=` screenshot lands mid-break-up rather than pre-impact.
     private const int DefaultCrashFrame = 5;
@@ -223,74 +220,6 @@ public sealed record SessionSpec
     /// fixed precedence when both are given, with a warning. The menu enforces
     /// <see cref="Players"/> &gt;= 2 before it will start a match; the CLI only warns.</summary>
     public bool Versus { get; private set; }
-    /// <summary><c>--coop</c>: plain splitscreen free flight (no <see cref="Versus"/>, no Instant
-    /// Action) puts every human on <see cref="AimAssist.PlayerTeam"/> instead of the per-pilot
-    /// default (plain flight's default stays FFA, this is the opt-in
-    /// to co-op). Dropped with a warning when combined with <c>--vs</c>, whose FFA is explicit and
-    /// outranks it. A campaign session resolves it true on its own and ignores the flag in
-    /// silence, because the flag asks for what a co-op campaign already is.</summary>
-    public bool Coop { get; private set; }
-    /// <summary><c>--vs-kills=N</c>: the kill target that ends a match early. Default 5; 0
-    /// disables the kill limit (the match then runs to the time limit alone).</summary>
-    public int VsKills { get; private set; } = 5;
-    /// <summary>Resolved. <c>--vs-kills=</c> was spelled out, so the flag beats a kill
-    /// target a menu screen chose (<see cref="FromMenu"/>).</summary>
-    public bool VsKillsExplicit { get; private set; }
-    /// <summary><c>--vs-time=minutes</c>: the match time limit, in MINUTES. Default 5; 0 disables
-    /// the time limit (the match then runs to the kill target alone).</summary>
-    public int VsTimeMinutes { get; private set; } = 5;
-    /// <summary>Resolved. <c>--vs-time=</c> was spelled out, so the flag beats a time limit
-    /// a menu screen chose (<see cref="FromMenu"/>).</summary>
-    public bool VsTimeExplicit { get; private set; }
-    /// <summary><c>--vs-lives=N</c>: how many deaths a pilot has before it stays down for the rest
-    /// of the match. Default 0, no limit.</summary>
-    public int VsLives { get; private set; }
-    /// <summary>Resolved. <c>--vs-lives=</c> was spelled out, so the flag beats a lobby's lives.</summary>
-    public bool VsLivesExplicit { get; private set; }
-    /// <summary>False under <c>--vs-no-respawn</c>: a downed pilot comes back only on its own press,
-    /// the lobby's Auto Respawn unchecked. Default true.</summary>
-    public bool VsAutoRespawn { get; private set; } = true;
-    /// <summary>Resolved. <c>--vs-no-respawn</c> was spelled out, so the flag beats a lobby's box.</summary>
-    public bool VsAutoRespawnExplicit { get; private set; }
-    /// <summary>Resolved. The <c>--vs-bot=</c> entries, then <c>--vs-bots=N</c>'s defaults:
-    /// bot seats a <c>--net-host</c> Dogfight or stunt race adds after its guests, a local one after
-    /// its panes. Empty without <see cref="Versus"/> or <see cref="Stunt"/>, on a guest, and in
-    /// a Capture the Flag or a Zeppelin vs Zeppelin with no <c>--net-host</c>. Cut to the seats <see cref="Players"/> leaves.</summary>
-    public IReadOnlyList<VsBotEntry> VsBots { get; private set; } = Array.Empty<VsBotEntry>();
-    /// <summary>Resolved: the lobby type this session flies. Capture the Flag (<c>--ctf</c>) flies the
-    /// flags for the lobby teams. Zeppelin vs Zeppelin (<c>--zvz</c>) flies the two hulls. Each needs
-    /// <see cref="Versus"/>, and Capture the Flag beats Zeppelin vs Zeppelin. Stunt Race comes only
-    /// from the lobby (<see cref="FromMenu"/>). Every other launch reads Deathmatch.</summary>
-    public DogfightMissionType MissionType { get; private set; } = DogfightMissionType.Deathmatch;
-    /// <summary><c>--ctf=home</c>: Capture the Flag with the host's option that an enemy flag scores
-    /// only while the carrier's own flag stands at home.</summary>
-    public bool FlagHomeToCapture { get; private set; }
-    /// <summary><c>--net-host</c>, <c>--net-host=port</c> or <c>--net-host=address:port</c>: open
-    /// a listen server on that port and fly this session as its host. Null when the flag is
-    /// absent. A scripted smoke is what it is for; a player opens the same socket from the menu's
-    /// multiplayer door. Split with <see cref="ParseHost"/>.</summary>
-    public int? NetHostPort { get; private set; }
-    /// <summary>Which interface <c>--net-host=</c> binds, every one of them unless its value
-    /// named an address. ⚠ A scripted run names 127.0.0.1: a wildcard bind is what makes Windows
-    /// put a firewall dialog on somebody's screen.</summary>
-    public string NetHostBind { get; private set; } = "*";
-    /// <summary><c>--net-join=address</c>, or <c>address:port</c>: join the match at that address
-    /// and fly this session as a guest. Null when the flag is absent. Split with
-    /// <see cref="ParseJoin"/>.</summary>
-    public string? NetJoin { get; private set; }
-    /// <summary><c>--net-shape=latency ms,jitter ms,loss %</c> or a soak cell's name: the command
-    /// line's socket is shaped both ways at this end under these conditions
-    /// (<see cref="Net.ShapedTransport"/>). Null when absent or unreadable.</summary>
-    public Net.LoopbackConditions? NetShape { get; private set; }
-    /// <summary><c>--net-port-base=N</c>: this process's game port, with the LAN discovery port one
-    /// above it, in place of the shipped pair (<see cref="Net.NetPorts"/>). A bare
-    /// <c>--net-host</c> or <c>--net-join</c> takes it too. Null when absent or out of range. The
-    /// test runner hands every engine shard its own.</summary>
-    public int? NetPortBase { get; private set; }
-    /// <summary><c>--master-server=url</c>: the master server the menu's multiplayer door lists
-    /// games on and joins by code through, beating the saved <c>netMasterServer</c> option. An
-    /// empty or unreadable value is "" and turns the master server off. Null when absent.</summary>
-    public string? MasterServer { get; private set; }
     /// <summary>Resolved. Open the aircraft's per-part HP sliders at launch, a modifier on
     /// <see cref="SessionMode.Viewer"/> (the parked plane) or <see cref="SessionMode.Fly"/> (the
     /// flown one). The modes that build no aircraft drop it. The lab itself is always
@@ -444,10 +373,6 @@ public sealed record SessionSpec
     /// screen, null for the stock fit and on every CLI launch. Kept beside <see cref="IaDef"/>
     /// rather than on it because a fit is a flight type the Mech3 def must not name.</summary>
     public LoadoutChoice? IaWingmanLoadout { get; private set; }
-    /// <summary>The stunt race's window in minutes. <see cref="FromMenu"/> takes it off the Instant
-    /// Action def's time row, or off the lobby's Time box for a Stunt Race. Every other launch
-    /// keeps the <see cref="InstantActionDef.DefaultRaceWindowMinutes"/> default.</summary>
-    public int StuntRaceMinutes { get; private set; } = InstantActionDef.DefaultRaceWindowMinutes;
     /// <summary>The <c>--stage=</c> value as given, unvalidated, only "empty" names a stage.
     /// Whether it survived is <see cref="EmptyStage"/>.</summary>
     public string? Stage { get; private set; }
@@ -739,6 +664,12 @@ public sealed record SessionSpec
     /// Filled by <see cref="Parse"/>; a derived spec shares it.</summary>
     public LookSpec Look { get; private set; } = new();
 
+    // ---- The match: its rules, its bots and its network endpoints ------------------------------
+
+    /// <summary>The rules of a multiplayer or versus match and where its endpoints are
+    /// (<see cref="MatchSpec"/>). Filled by <see cref="Parse"/>; a derived spec shares it.</summary>
+    public MatchSpec Match { get; private set; } = new();
+
     // ---- Word settings and the scripted graphics switch ----------------------------------------
 
     /// <summary>The word each registered setting's flag names (<see cref="Utils.WordSettings.All"/>),
@@ -762,12 +693,6 @@ public sealed record SessionSpec
         var notes = new List<Note>();
         var deprecated = new List<(string Old, string New)>();
 
-        // Split after the loop, so a bare port falls back to --net-port-base in either order.
-        string? netHost = null;
-        // The two bot flags, joined after the loop so their order on the line does not matter.
-        var botEntries = new List<VsBotEntry>();
-        int botCount = 0;
-
         void Deprecate(string old, string replacement)
         {
             if (!deprecated.Exists(d => d.Old == old))
@@ -780,6 +705,10 @@ public sealed record SessionSpec
         {
             // Each sub-record claims its own flags first; the chain below holds the rest.
             if (s.Host.Take(arg, notes))
+            {
+                continue;
+            }
+            if (s.Match.Take(arg, notes))
             {
                 continue;
             }
@@ -837,53 +766,9 @@ public sealed record SessionSpec
             else if (arg.StartsWith("--course=")) { s._courseArg = arg["--course=".Length..]; s._stuntArg = true; s.HasContentArg = true; }
             else if (arg.StartsWith("--course-edit=")) { s._courseEditArg = arg["--course-edit=".Length..]; s._freecamArg = true; s.HasContentArg = true; }
             else if (arg == "--vs") { s._vsArg = true; s.HasContentArg = true; }
-            else if (arg == "--coop") { s.Coop = true; }
-            else if (arg.StartsWith("--vs-kills=")) { s.VsKills = int.Parse(arg["--vs-kills=".Length..]); s.VsKillsExplicit = true; }
-            else if (arg.StartsWith("--vs-time=")) { s.VsTimeMinutes = int.Parse(arg["--vs-time=".Length..]); s.VsTimeExplicit = true; }
-            else if (arg.StartsWith("--vs-lives=")) { s.VsLives = Math.Max(0, int.Parse(arg["--vs-lives=".Length..])); s.VsLivesExplicit = true; }
-            else if (arg == "--vs-no-respawn") { s.VsAutoRespawn = false; s.VsAutoRespawnExplicit = true; }
-            else if (arg.StartsWith("--vs-bots=")) { botCount = ParseBotCount(arg["--vs-bots=".Length..], notes); }
-            else if (arg.StartsWith("--vs-bot=")) { botEntries = ParseBots(arg["--vs-bot=".Length..], notes); }
             else if (arg == "--ctf") { s._ctfArg = true; }
-            else if (arg == "--ctf=home") { s._ctfArg = true; s.FlagHomeToCapture = true; }
+            else if (arg == "--ctf=home") { s._ctfArg = true; s.Match.TakeFlagHome(); }
             else if (arg == "--zvz") { s._zvzArg = true; }
-            else if (arg == "--net-host") { netHost = ""; }
-            else if (arg.StartsWith("--net-host=")) { netHost = arg["--net-host=".Length..]; }
-            else if (arg.StartsWith("--net-join=")) { s.NetJoin = arg["--net-join=".Length..]; }
-            else if (arg.StartsWith("--net-shape="))
-            {
-                string value = arg["--net-shape=".Length..];
-                if (Net.ShapedTransport.TryParse(value, out var shape))
-                {
-                    s.NetShape = shape;
-                }
-                else
-                {
-                    s.NetShape = null;
-                    notes.Add(new Note("core", $"--net-shape: '{value}' is not latency ms,jitter ms,loss % or a soak cell ({string.Join(", ", Net.ShapedTransport.CellNames)}), the link is not shaped"));
-                }
-            }
-            else if (arg.StartsWith("--master-server="))
-            {
-                string value = arg["--master-server=".Length..];
-                s.MasterServer = MasterAddress.Parse(value) != null ? value : "";
-                if (value.Length > 0 && s.MasterServer.Length == 0)
-                {
-                    notes.Add(new Note("core", $"--master-server: '{value}' is not an http or https address, the master server is off"));
-                }
-            }
-            else if (arg.StartsWith("--net-port-base="))
-            {
-                string value = arg["--net-port-base=".Length..];
-                if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int netBase) && Net.NetPorts.IsBase(netBase))
-                {
-                    s.NetPortBase = netBase;
-                }
-                else
-                {
-                    notes.Add(new Note("core", $"--net-port-base: '{value}' is not a port base in [{Net.NetPorts.MinBase}, {Net.NetPorts.MaxBase}], the shipped ports stand"));
-                }
-            }
             else if (arg == "--freecam") { s._freecamArg = true; s.HasContentArg = true; }
             else if (arg == "--anim-lab") { s._animLabArg = true; s.HasContentArg = true; }
             else if (arg == "--no-crash-loss") { s.NoCrashLoss = true; }
@@ -1076,51 +961,11 @@ public sealed record SessionSpec
             s.PlaneName = Tooling.SyntheticPlane.Plane;
         }
 
-        if (netHost != null)
-        {
-            var h = ParseHost(netHost, s.NetPortBase ?? UI.Menu.NetPlayFeature.DefaultPort);
-            s.NetHostBind = h.Bind;
-            s.NetHostPort = h.Port;
-        }
-
-        if (s.NetShape != null && netHost == null && s.NetJoin == null)
-        {
-            notes.Add(new Note("core", "--net-shape does nothing without --net-join or --net-host, ignoring it"));
-        }
-
-        s.VsBots = BotField(botEntries, botCount);
+        s.Match.ResolveJoins(notes);
         s._notes = notes;
         s.Deprecated = deprecated;
         s.Resolve();
         return s;
-    }
-
-    /// <summary>The callsign the <paramref name="ordinal"/>th bot of a command line takes, counted
-    /// from 1, when it names none and the pilot-name pool is empty or spent.</summary>
-    public static string BotCallsign(int ordinal) =>
-        "Bot " + ordinal.ToString(CultureInfo.InvariantCulture);
-
-    /// <summary>Splits a <see cref="NetJoin"/> value into the address and the port to join. A
-    /// value naming no port takes <paramref name="defaultPort"/>, the launcher's
-    /// <see cref="Net.NetPorts.Game"/>. An IPv6 address is written in brackets, which is what
-    /// tells its colons from the port's.</summary>
-    public static Net.NetEndpoint ParseJoin(string value, int defaultPort = UI.Menu.NetPlayFeature.DefaultPort) =>
-        Net.NetEndpoint.Parse(value, defaultPort);
-
-    /// <summary>Splits a <see cref="NetHostPort"/> value: a bare port binds every interface, and
-    /// an <c>address:port</c> binds that one address, by the same rules as
-    /// <see cref="ParseJoin"/>. A value naming no usable port takes <paramref name="defaultPort"/>.
-    /// </summary>
-    public static (string Bind, int Port) ParseHost(string value, int defaultPort = UI.Menu.NetPlayFeature.DefaultPort)
-    {
-        string text = value ?? "";
-        if (int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int bare))
-        {
-            return ("*", bare is > 0 and < 65536 ? bare : defaultPort);
-        }
-
-        var (address, port) = ParseJoin(text, defaultPort);
-        return (address.Length == 0 ? "*" : address, port);
     }
 
     /// <summary>The spec for a launchscreen launch, one plane per player, derived from the pristine command line <paramref name="cli"/>,
@@ -1148,9 +993,10 @@ public sealed record SessionSpec
             _courseArg = course == null ? null : $"{chapter}/{course}",
             Course = null,
             CourseRefusal = null,
-            VsBots = (deathmatch || stunt) && bots != null ? bots.ToArray() : Array.Empty<VsBotEntry>(),
-            MissionType = type,
-            FlagHomeToCapture = ctf && flagHomeToCapture,
+            Match = cli.Match.WithMenu(type, ctf && flagHomeToCapture,
+                (deathmatch || stunt) && bots != null ? bots.ToArray() : Array.Empty<VsBotEntry>(),
+                vsKills, vsTimeMinutes, vsLives, vsAutoRespawn,
+                iaDef?.RaceWindowMinutes ?? (race ? vsTimeMinutes : null)),
             Mission = type switch
             {
                 DogfightMissionType.CaptureTheFlag => CtfMission,
@@ -1172,10 +1018,6 @@ public sealed record SessionSpec
             Players = Mathf.Clamp(names.Length, 1, Display.SplitScreen.MaxPlayers),
             Stunt = stunt,
             Versus = mode == MenuMode.Versus,
-            VsKills = cli.VsKillsExplicit ? cli.VsKills : vsKills ?? cli.VsKills,
-            VsTimeMinutes = cli.VsTimeExplicit ? cli.VsTimeMinutes : vsTimeMinutes ?? cli.VsTimeMinutes,
-            VsLives = cli.VsLivesExplicit ? cli.VsLives : vsLives ?? cli.VsLives,
-            VsAutoRespawn = cli.VsAutoRespawnExplicit ? cli.VsAutoRespawn : vsAutoRespawn ?? cli.VsAutoRespawn,
             Mode = SessionMode.Fly,
             // --stage=empty keeps its bare stage, as Parse rules for a command-line flight.
             WorldMode = !cli.EmptyStage,
@@ -1187,7 +1029,6 @@ public sealed record SessionSpec
             },
             IaDef = iaDef,
             IaWingmanLoadout = iaDef != null ? iaWingmanLoadout : null,
-            StuntRaceMinutes = iaDef?.RaceWindowMinutes ?? (race ? vsTimeMinutes : null) ?? cli.StuntRaceMinutes,
         };
         spec.ResolveCourse(fromLobby);
         return spec;
@@ -1213,7 +1054,7 @@ public sealed record SessionSpec
             PlaneNames = planeNodes.ToArray(),
             PlaneName = planeNodes.Count > 0 ? planeNodes[0] : cli.PlaneName,
             Players = Mathf.Clamp(players, 1, Display.SplitScreen.MaxPlayers),
-            Coop = true,
+            Match = cli.Match.WithCoop(),
             Stunt = false,
             Versus = false,
             IaDef = null,
@@ -1652,38 +1493,7 @@ public sealed record SessionSpec
         Stunt = stunt;
         Versus = vs;
         DamageLab = damageLab;
-        // --vs's FFA is explicit and outranks --coop; the deathmatch is the point of the mode.
-        if (Coop && Versus)
-        {
-            Warn("core", "--coop has no effect with --vs (its FFA is explicit); ignoring --coop");
-            Coop = false;
-        }
-
-        bool ctf = _ctfArg;
-        if (ctf && !Versus)
-        {
-            Warn("core", "--ctf is a Dogfight mode; ignoring it without --vs");
-            ctf = false;
-            FlagHomeToCapture = false;
-        }
-
-        bool zvz = _zvzArg;
-        if (zvz && (!Versus || ctf))
-        {
-            Warn("core", "--zvz is a Dogfight mode of its own; ignoring it without --vs or beside --ctf");
-            zvz = false;
-        }
-
-        MissionType = ctf ? DogfightMissionType.CaptureTheFlag
-            : zvz ? DogfightMissionType.ZeppelinVsZeppelin
-            : DogfightMissionType.Deathmatch;
-
-        // A campaign sortie is co-op by construction: the authored AI teams assume one player side.
-        // Silent, not warned, --coop asks for exactly this. !Versus so the rule above still holds.
-        if (CampaignProfile != null && !Versus)
-        {
-            Coop = true;
-        }
+        Match.ResolveRules(_notes, Versus, _ctfArg, _zvzArg, CampaignProfile != null);
 
         Placement.ResolveViews(_notes, Mode);
         Labs.ResolveWeaponLab(_notes, Fly);
@@ -1759,12 +1569,12 @@ public sealed record SessionSpec
             Print($"--players={Players} needs flight (nothing to fly in --viewer); using 1");
             Players = 1;
         }
-        ResolveBots();
+        Match.ResolveBots(_notes, Versus, Stunt, Players);
         ResolveCourse();
         ResolveCourseEdit();
         // The menu refuses to start a Dogfight below 2 joined pilots; the CLI has no join flow to
         // gate on, so it only warns and runs with whatever --players= asked for.
-        if (Versus && Players + VsBots.Count < 2)
+        if (Versus && Players + Match.VsBots.Count < 2)
         {
             Warn("core", $"--vs with --players={Players} needs at least 2 pilots to fight (the menu enforces this; the CLI only warns)");
         }
@@ -1781,36 +1591,6 @@ public sealed record SessionSpec
         Placement.ResolveDet(Det, Probes.ScreenshotShots > 1);
 
         Placement.ResolveRouting(_notes, Fly, Versus, EmptyStage);
-    }
-
-    // The bot flags' scope, each refusal named and the flags dropped, as --ctf's is. A bot is a seat
-    // the host's roster carries, so a guest never seats one; a local match seats them in its own.
-    // The field is cut to the seats this machine's own pilots leave; guests can cut it again.
-    private void ResolveBots()
-    {
-        if (VsBots.Count == 0)
-        {
-            return;
-        }
-
-        string? refusal = !Versus && !Stunt ? "a Dogfight or a stunt race seats bots; ignoring them without --vs or --stunt"
-            : NetJoin != null ? "a guest flies the host's roster, whose bots the host seats; ignoring them"
-            : MissionType == DogfightMissionType.CaptureTheFlag && NetHostPort == null ? "Capture the Flag runs its flags over the wire alone, so it seats bots only beside --net-host; ignoring them"
-            : MissionType == DogfightMissionType.ZeppelinVsZeppelin && NetHostPort == null ? "Zeppelin vs Zeppelin runs over the wire alone, so it seats bots only beside --net-host; ignoring them"
-            : null;
-        if (refusal != null)
-        {
-            Warn("core", $"--vs-bot/--vs-bots: {refusal}");
-            VsBots = Array.Empty<VsBotEntry>();
-            return;
-        }
-
-        int room = Net.NetSeats.MaxPlayers - Players;
-        if (VsBots.Count > room)
-        {
-            Warn("core", $"--vs-bot/--vs-bots: {VsBots.Count} bots and {Players} pilot(s) here pass the {Net.NetSeats.MaxPlayers}-seat field; seating the first {room}");
-            VsBots = VsBots.Take(room).ToArray();
-        }
     }
 
     // An authored course flies on every seat, each local pilot and bot on a run of its own. A network
@@ -1833,7 +1613,7 @@ public sealed record SessionSpec
         Course = (arg[..Math.Max(slash, 0)].ToUpperInvariant(), arg[(slash + 1)..]);
         CourseRefusal = slash <= 0 || slash == arg.Length - 1 ? $"'{arg}' is not <chapter>/<name>"
             : Versus ? "--vs is a Dogfight, and an authored course is a stunt run"
-            : !fromLobby && (NetHostPort != null || NetJoin != null) ? "--net-host/--net-join has no lobby to send the course to every machine; pick it in the lobby's Mission Options"
+            : !fromLobby && (Match.NetHostPort != null || Match.NetJoin != null) ? "--net-host/--net-join has no lobby to send the course to every machine; pick it in the lobby's Mission Options"
             : EmptyStage ? "--stage=empty has no chapter world to fly it over"
             : null;
         if (CourseRefusal == null)
@@ -1843,11 +1623,9 @@ public sealed record SessionSpec
             Mission = "IA1";
 
             // More than one pilot races the course, a Stunt Race on its window as Instant Action's exit names it.
-            if (Players + VsBots.Count > 1)
+            if (Players + Match.VsBots.Count > 1)
             {
-                MissionType = DogfightMissionType.StuntRace;
-                VsKills = VsKillsExplicit ? VsKills : 0;
-                VsTimeMinutes = VsTimeExplicit ? VsTimeMinutes : StuntRaceMinutes;
+                Match = Match.WithStuntRace();
             }
         }
     }
@@ -1878,80 +1656,6 @@ public sealed record SessionSpec
         Chapter = chapter;
         ChapterGiven = true;
         Mission = "IA1";
-    }
-
-    // --vs-bots=N's count. A word that is no count, or a negative one, adds none and says so.
-    private static int ParseBotCount(string value, List<Note> notes)
-    {
-        if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int count) && count >= 0)
-        {
-            return count;
-        }
-
-        notes.Add(new Note("core", $"--vs-bots: '{value}' is not a count of bots, adding none"));
-        return 0;
-    }
-
-    // --vs-bot='s comma list, each entry <plane>[:skill=<tier>][:team=<n>][:name=<callsign>]. A part
-    // this cannot read keeps its default and is named, the rule --difficulty= follows: a typo must
-    // not quietly change who the bot is. An empty plane or `random` is Random, the host's to draw.
-    // The plane is checked at seating (BotSeats.Resolve), since plane mods register after the parse.
-    private static List<VsBotEntry> ParseBots(string value, List<Note> notes)
-    {
-        var bots = new List<VsBotEntry>();
-        foreach (var token in value.Split(',', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var segments = token.Split(':');
-            string? plane = segments[0].Trim() is { Length: > 0 } named
-                && !named.Equals(RandomBotPlane, StringComparison.OrdinalIgnoreCase) ? named : null;
-            var skill = Net.NetBotSkill.Veteran;
-            int team = 0;
-            string callsign = "";
-            for (int si = 1; si < segments.Length; si++)
-            {
-                string part = segments[si];
-                if (part.StartsWith("skill=", StringComparison.Ordinal))
-                {
-                    if (Flight.Hangar.Difficulty.Parse(part["skill=".Length..]) is { } tier)
-                        skill = (Net.NetBotSkill)tier;
-                    else
-                        notes.Add(new Note("core", $"--vs-bot: '{part}' is not novice, veteran or ace, the bot flies veteran"));
-                }
-                else if (part.StartsWith("team=", StringComparison.Ordinal))
-                {
-                    if (int.TryParse(part["team=".Length..], NumberStyles.Integer, CultureInfo.InvariantCulture, out int n)
-                        && n >= 0 && n <= Net.NetTeamBook.MaxTeams)
-                        team = n;
-                    else
-                        notes.Add(new Note("core", $"--vs-bot: '{part}' is no lobby team from 0 to {Net.NetTeamBook.MaxTeams}, the bot flies on none"));
-                }
-                else if (part.StartsWith("name=", StringComparison.Ordinal))
-                {
-                    callsign = part["name=".Length..].Trim();
-                }
-                else if (part.Length > 0)
-                {
-                    notes.Add(new Note("core", $"--vs-bot: '{part}' is not skill=, team= or name=, ignoring it"));
-                }
-            }
-
-            bots.Add(new VsBotEntry(plane, skill, team, callsign));
-        }
-
-        return bots;
-    }
-
-    // The named entries, then the count's defaults: a Random plane, veteran, no team, and a callsign
-    // the host draws once it knows the people's names.
-    private static VsBotEntry[] BotField(List<VsBotEntry> entries, int count)
-    {
-        var field = new VsBotEntry[entries.Count + count];
-        for (int i = 0; i < field.Length; i++)
-        {
-            field[i] = i < entries.Count ? entries[i] : new VsBotEntry(null, Net.NetBotSkill.Veteran, 0, "");
-        }
-
-        return field;
     }
 
     private void Warn(string category, string message) => _notes.Add(new Note(category, message));

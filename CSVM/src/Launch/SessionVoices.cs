@@ -87,12 +87,12 @@ internal sealed class SessionVoices
         // further down and every carried gunner report through one seam.
         voice.WatchTurrets(projectiles);
         RegisterPlayers(voice);
-        if (_spec.MissionType == DogfightMissionType.CaptureTheFlag)
+        if (_spec.Match.MissionType == DogfightMissionType.CaptureTheFlag)
         {
             worldSounds.Prewarm(FlagRuntime.VoiceLines);
         }
 
-        if (_spec.MissionType == DogfightMissionType.ZeppelinVsZeppelin)
+        if (_spec.Match.MissionType == DogfightMissionType.ZeppelinVsZeppelin)
         {
             worldSounds.Prewarm(ZeppelinVersusRuntime.VoiceLines);
         }

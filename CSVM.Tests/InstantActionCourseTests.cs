@@ -171,9 +171,9 @@ public class InstantActionCourseTests
         Assert.Equal(cli.Players, menu.Players);
         Assert.Equal(cli.PlaneName, menu.PlaneName);
         Assert.Equal(cli.IaDef, menu.IaDef);
-        Assert.Equal(cli.VsBots.Count, menu.VsBots.Count);
-        Assert.Equal(DogfightMissionType.Deathmatch, menu.MissionType);
-        Assert.Equal(cli.MissionType, menu.MissionType);
+        Assert.Equal(cli.Match.VsBots.Count, menu.Match.VsBots.Count);
+        Assert.Equal(DogfightMissionType.Deathmatch, menu.Match.MissionType);
+        Assert.Equal(cli.Match.MissionType, menu.Match.MissionType);
     }
 
     [Fact]
@@ -192,11 +192,11 @@ public class InstantActionCourseTests
         Assert.Equal(cli.Stunt, menu.Stunt);
         Assert.Equal(cli.Players, menu.Players);
         Assert.Equal(2, menu.Players);
-        Assert.Equal(cli.VsBots.Select(b => (b.Plane, b.Skill)), menu.VsBots.Select(b => (b.Plane, b.Skill)));
-        Assert.Equal(DogfightMissionType.StuntRace, menu.MissionType);
-        Assert.Equal(cli.MissionType, menu.MissionType);
-        Assert.Equal(cli.VsKills, menu.VsKills);
-        Assert.Equal(cli.VsTimeMinutes, menu.VsTimeMinutes);
+        Assert.Equal(cli.Match.VsBots.Select(b => (b.Plane, b.Skill)), menu.Match.VsBots.Select(b => (b.Plane, b.Skill)));
+        Assert.Equal(DogfightMissionType.StuntRace, menu.Match.MissionType);
+        Assert.Equal(cli.Match.MissionType, menu.Match.MissionType);
+        Assert.Equal(cli.Match.VsKills, menu.Match.VsKills);
+        Assert.Equal(cli.Match.VsTimeMinutes, menu.Match.VsTimeMinutes);
     }
 
     [Fact]
@@ -224,17 +224,17 @@ public class InstantActionCourseTests
         Assert.Equal(cli.Versus, menu.Versus);
         Assert.Equal(cli.Players, menu.Players);
         Assert.Equal(cli.IaDef, menu.IaDef);
-        Assert.Equal(cli.VsBots.Select(b => (b.Plane, b.Skill)), menu.VsBots.Select(b => (b.Plane, b.Skill)));
-        Assert.Equal(DogfightMissionType.StuntRace, menu.MissionType);
-        Assert.Equal(cli.MissionType, menu.MissionType);
-        Assert.Equal(0, menu.VsKills);
-        Assert.Equal(cli.VsKills, menu.VsKills);
+        Assert.Equal(cli.Match.VsBots.Select(b => (b.Plane, b.Skill)), menu.Match.VsBots.Select(b => (b.Plane, b.Skill)));
+        Assert.Equal(DogfightMissionType.StuntRace, menu.Match.MissionType);
+        Assert.Equal(cli.Match.MissionType, menu.Match.MissionType);
+        Assert.Equal(0, menu.Match.VsKills);
+        Assert.Equal(cli.Match.VsKills, menu.Match.VsKills);
 
         // The one field the command line cannot set: the race window the Race Time box picked. Each
         // match clock is its own window.
-        Assert.Equal(10, menu.StuntRaceMinutes);
-        Assert.Equal(menu.StuntRaceMinutes, menu.VsTimeMinutes);
-        Assert.Equal(cli.StuntRaceMinutes, cli.VsTimeMinutes);
+        Assert.Equal(10, menu.Match.StuntRaceMinutes);
+        Assert.Equal(menu.Match.StuntRaceMinutes, menu.Match.VsTimeMinutes);
+        Assert.Equal(cli.Match.StuntRaceMinutes, cli.Match.VsTimeMinutes);
     }
 
     [Fact]

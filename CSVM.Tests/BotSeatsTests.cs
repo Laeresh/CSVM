@@ -322,7 +322,7 @@ public sealed class BotSeatsTests
             new() { PeerId = 1, SeatIndex = 1, Callsign = "guest", PlaneNode = "player_fury" },
         };
         var spec = SessionSpec.Parse(new[] { "--vs", "--net-host=127.0.0.1:47600", "--vs-bot=random:skill=ace" });
-        var bots = BotSeats.Resolve(spec.VsBots, host.Select(s => s.Callsign), BotSeats.CallsignPool(Names), new Random(17));
+        var bots = BotSeats.Resolve(spec.Match.VsBots, host.Select(s => s.Callsign), BotSeats.CallsignPool(Names), new Random(17));
         NetSeats.AddBots(host, 0, bots);
 
         var mesh = LoopbackTransport.Mesh(2, LoopbackConditions.Perfect, new Random(41));
@@ -342,7 +342,7 @@ public sealed class BotSeatsTests
         Assert.Equal(NetSeat.Unset, guest.Seats[1].Militia);
 
         // ABLE-TO-FAIL CONTROL: the guest's own spec seats no bot, so nothing on its side drew one.
-        Assert.Empty(SessionSpec.Parse(new[] { "--vs", "--net-join=127.0.0.1:47600", "--vs-bot=random" }).VsBots);
+        Assert.Empty(SessionSpec.Parse(new[] { "--vs", "--net-join=127.0.0.1:47600", "--vs-bot=random" }).Match.VsBots);
     }
 
     // A field, local or on the wire, seats a plane mod on its parent's militias, and Random draws it

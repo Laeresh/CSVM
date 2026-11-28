@@ -622,7 +622,7 @@ internal static class MenuInstantActionSuites
         var cli = SessionSpec.Parse(new[] { "--stunt", $"--course=C1/{sample}", $"--plane={plane}" });
         ctx.Check(menu.Course == cli.Course && menu.CourseRefusal == null && cli.CourseRefusal == null
                 && menu.Chapter == cli.Chapter && menu.Mission == cli.Mission && menu.Stunt && cli.Stunt && !menu.Versus
-                && menu.Players == cli.Players && menu.PlaneName == cli.PlaneName && menu.IaDef == cli.IaDef && menu.VsBots.Count == cli.VsBots.Count,
+                && menu.Players == cli.Players && menu.PlaneName == cli.PlaneName && menu.IaDef == cli.IaDef && menu.Match.VsBots.Count == cli.Match.VsBots.Count,
             $"its session spec is the one --stunt --course= builds ({menu.Course}/{cli.Course}, {menu.Chapter}/{menu.Mission}, players {menu.Players}, plane {menu.PlaneName})");
         ctx.Check(MenuReturnDestination.ForLaunch(exit) == MenuReturnDestination.InstantAction,
             $"and it names the Instant Action screen as its return ({MenuReturnDestination.ForLaunch(exit).GetType().Name})");
@@ -687,10 +687,10 @@ internal static class MenuInstantActionSuites
         ctx.Check(menu.Course == cli.Course && menu.CourseRefusal == null && cli.CourseRefusal == null && menu.Chapter == cli.Chapter
                 && menu.Mission == cli.Mission && menu.Stunt && cli.Stunt && !menu.Versus && menu.Players == 2 && cli.Players == 2
                 && menu.PlaneNames.SequenceEqual(cli.PlaneNames) && menu.IaDef == null
-                && menu.VsBots.Select(b => (b.Plane, b.Skill)).SequenceEqual(cli.VsBots.Select(b => (b.Plane, b.Skill))),
-            $"its session spec is the one --stunt --course= --players=2 --vs-bot builds ({menu.Course}/{cli.Course}, players {menu.Players}/{cli.Players}, bots {menu.VsBots.Count}/{cli.VsBots.Count}, refusal {menu.CourseRefusal ?? "none"}/{cli.CourseRefusal ?? "none"})");
-        ctx.Check(menu.StuntRaceMinutes == ia.RaceWindowMinutes,
-            $"and races in the race time box's window ({menu.StuntRaceMinutes} against {ia.RaceWindowMinutes})");
+                && menu.Match.VsBots.Select(b => (b.Plane, b.Skill)).SequenceEqual(cli.Match.VsBots.Select(b => (b.Plane, b.Skill))),
+            $"its session spec is the one --stunt --course= --players=2 --vs-bot builds ({menu.Course}/{cli.Course}, players {menu.Players}/{cli.Players}, bots {menu.Match.VsBots.Count}/{cli.Match.VsBots.Count}, refusal {menu.CourseRefusal ?? "none"}/{cli.CourseRefusal ?? "none"})");
+        ctx.Check(menu.Match.StuntRaceMinutes == ia.RaceWindowMinutes,
+            $"and races in the race time box's window ({menu.Match.StuntRaceMinutes} against {ia.RaceWindowMinutes})");
 
         host.Show(MenuReturnDestination.InstantAction);
         ia.RaceBots = false;
@@ -1370,8 +1370,8 @@ internal static class MenuInstantActionSuites
                 $"the guest flying the row it picked, the def still the screen's ({both.Seats[1].PlaneNode})");
             var spec = SessionSpec.FromMenu(SessionSpec.Parse(Array.Empty<string>()), both.Chapter,
                 both.Seats.Select(s => s.PlaneNode).ToList(), both.Mode, both.InstantAction);
-            ctx.Check(both.InstantAction?.RaceWindowMinutes == 10 && spec.StuntRaceMinutes == 10 && spec.Players == 2,
-                $"the def carries the picked race window into the session spec ({both.InstantAction?.RaceWindowMinutes}, {spec.StuntRaceMinutes})");
+            ctx.Check(both.InstantAction?.RaceWindowMinutes == 10 && spec.Match.StuntRaceMinutes == 10 && spec.Players == 2,
+                $"the def carries the picked race window into the session spec ({both.InstantAction?.RaceWindowMinutes}, {spec.Match.StuntRaceMinutes})");
         }
     }
 

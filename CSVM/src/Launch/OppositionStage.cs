@@ -186,7 +186,7 @@ internal sealed class OppositionStage
         ProjectilePool? projectiles, WeaponDefs weaponDefs)
     {
         var spec = _in.Spec;
-        if (!(spec.Zeppelins || iaZeppelinRun || spec.Zep != null || spec.MissionType == DogfightMissionType.ZeppelinVsZeppelin))
+        if (!(spec.Zeppelins || iaZeppelinRun || spec.Zep != null || spec.Match.MissionType == DogfightMissionType.ZeppelinVsZeppelin))
         {
             return null;
         }

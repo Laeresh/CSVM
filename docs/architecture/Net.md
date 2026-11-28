@@ -208,7 +208,7 @@ master server is set.
 A host and the port a join opens on, as one value. `Parse` splits an address as a player types it
 or `--net-join` names it: a port follows a closing bracket or a lone colon, so a bare IPv6 address
 is all host, and a missing or out-of-range port takes the fallback. `ToString` writes it back with
-an IPv6 host bracketed. The menu door's `JoinTarget` and `SessionSpec.ParseJoin` both parse through
+an IPv6 host bracketed. The menu door's `JoinTarget` and `MatchSpec.ParseJoin` both parse through
 it; the carriers' `Join` still takes the host and the port apart.
 
 ## src/Net/NetPorts.cs

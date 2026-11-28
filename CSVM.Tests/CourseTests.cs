@@ -145,7 +145,7 @@ public class CourseTests
         var rules = SeatFields.CourseRules(random, library);
         Assert.True(rules is { } barred && barred.AirframeAllowed(7) && !barred.AirframeAllowed(2));
         Assert.All(Enumerable.Range(0, 50), seed => Assert.Equal("player_fury",
-            BotSeats.Resolve(random.VsBots, Array.Empty<string>(), Array.Empty<string>(), new Random(seed), rules: rules)[0].Plane));
+            BotSeats.Resolve(random.Match.VsBots, Array.Empty<string>(), Array.Empty<string>(), new Random(seed), rules: rules)[0].Plane));
 
         // ABLE-TO-FAIL CONTROL: a course without the list bars nothing and refuses no plane.
         Assert.Null(SeatFields.CourseRules(Cli("Open", "--plane=player_fury", "--vs-bot=random"), library));

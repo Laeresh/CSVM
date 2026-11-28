@@ -215,21 +215,21 @@ internal sealed class NetFlight
     /// smoke that flies alone reads better than one that never starts.</summary>
     public void OpenCli(SessionSpec spec, Messages messages)
     {
-        if (spec.NetHostPort == null && spec.NetJoin == null)
+        if (spec.Match.NetHostPort == null && spec.Match.NetJoin == null)
         {
             return;
         }
 
         try
         {
-            if (spec.NetHostPort is { } port)
+            if (spec.Match.NetHostPort is { } port)
             {
-                _wire = Net.NetCarrier.Host(port, Net.NetSeats.MaxPlayers - 1, spec.NetHostBind);
+                _wire = Net.NetCarrier.Host(port, Net.NetSeats.MaxPlayers - 1, spec.Match.NetHostBind);
                 _isHost = true;
             }
             else
             {
-                var (address, joinPort) = SessionSpec.ParseJoin(spec.NetJoin!, Net.NetPorts.Game);
+                var (address, joinPort) = MatchSpec.ParseJoin(spec.Match.NetJoin!, Net.NetPorts.Game);
                 _wire = Net.NetCarrier.Join(address, joinPort);
                 _isHost = false;
             }
@@ -241,7 +241,7 @@ internal sealed class NetFlight
             return;
         }
 
-        if (spec.NetShape is { } shape)
+        if (spec.Match.NetShape is { } shape)
         {
             _wire = Net.ShapedTransport.OnWallClock(_wire, shape);
             Log.Info("core", $"net: shaping this end's link both ways, {Net.ShapedTransport.Describe(shape)}, on top of the real link's own delay and loss");
@@ -511,8 +511,8 @@ internal sealed class NetFlight
     private static System.Uri? MasterServer(SessionSpec spec)
     {
         var master = spec.Det
-            ? MasterAddress.Parse(spec.MasterServer)
-            : MasterAddress.Choose(spec.MasterServer, OptionsStore.UserOptions().Load().NetMasterServer);
+            ? MasterAddress.Parse(spec.Match.MasterServer)
+            : MasterAddress.Choose(spec.Match.MasterServer, OptionsStore.UserOptions().Load().NetMasterServer);
         if (master != null)
         {
             string webRtc = Net.WebRtcTransport.Available ? "loaded" : "not installed, so no internet host or join";

@@ -2385,7 +2385,7 @@ public partial class GameSession : Node3D
             Rigs = _seatRigs,
             InstantActionPlayerPlaneNode = iaOverride,
             InstantActionActive = iaRt != null,
-            Coop = _spec.Coop,
+            Coop = _spec.Match.Coop,
             SmokeScreens = _smokeScreens,
         };
         var flightRoster = new FlightRoster(FlightRosterPolicy.From(_spec, _spyglassOn), _liveryResolver,
@@ -2468,7 +2468,7 @@ public partial class GameSession : Node3D
             var board = toScores == null
                 ? boards.BuildDogfightBoard(dogfight.Match, $"{_spec.Chapter}   ·   {PlaneRoster.Humanize(_spec.Scenario)}",
                     dogfight.Restart,
-                    dogfight.RematchIsTheHosts && _spec.MissionType != DogfightMissionType.ZeppelinVsZeppelin ? VersusBoard.HostCallsTheRematch : null,
+                    dogfight.RematchIsTheHosts && _spec.Match.MissionType != DogfightMissionType.ZeppelinVsZeppelin ? VersusBoard.HostCallsTheRematch : null,
                     () => dogfight.DecidedWinner)
                 : null;
             dogfight.Wire(new VersusDirector.WireInputs

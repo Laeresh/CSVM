@@ -246,7 +246,7 @@ public class SessionSpecTests
         Assert.Equal(("C2", "loop"), lobby.Course);
         Assert.Null(lobby.CourseRefusal);
         Assert.Equal(SessionSpec.StuntRaceMission, lobby.Mission);
-        Assert.Equal(DogfightMissionType.StuntRace, lobby.MissionType);
+        Assert.Equal(DogfightMissionType.StuntRace, lobby.Match.MissionType);
 
         // ABLE-TO-FAIL CONTROL: any other menu launch in that process still meets the refusal. A
         // lobby's launch keeps the refusals that are not about the network.
@@ -269,7 +269,7 @@ public class SessionSpecTests
         Assert.Null(s.CourseRefusal);
         Assert.Equal("C2", s.Chapter);
         Assert.Equal("IA1", s.Mission);
-        Assert.Equal(2, s.Players + s.VsBots.Count);
+        Assert.Equal(2, s.Players + s.Match.VsBots.Count);
     }
 
     [Theory]
@@ -321,16 +321,16 @@ public class SessionSpecTests
     public void VsKillsAndVsTimeDefaultToFiveAndFive()
     {
         var s = S("--vs");
-        Assert.Equal(5, s.VsKills);
-        Assert.Equal(5, s.VsTimeMinutes);
+        Assert.Equal(5, s.Match.VsKills);
+        Assert.Equal(5, s.Match.VsTimeMinutes);
     }
 
     [Fact]
     public void VsKillsAndVsTimeTakeExplicitValues()
     {
         var s = S("--vs", "--vs-kills=10", "--vs-time=15");
-        Assert.Equal(10, s.VsKills);
-        Assert.Equal(15, s.VsTimeMinutes);
+        Assert.Equal(10, s.Match.VsKills);
+        Assert.Equal(15, s.Match.VsTimeMinutes);
     }
 
     /// <summary>0 disables the limit, a match with both at 0 has no end condition, which is
@@ -339,8 +339,8 @@ public class SessionSpecTests
     public void ZeroDisablesEitherVsLimit()
     {
         var s = S("--vs", "--vs-kills=0", "--vs-time=0");
-        Assert.Equal(0, s.VsKills);
-        Assert.Equal(0, s.VsTimeMinutes);
+        Assert.Equal(0, s.Match.VsKills);
+        Assert.Equal(0, s.Match.VsTimeMinutes);
     }
 
     /// <summary>The menu enforces at least 2 joined pilots before it will start a match; the CLI
@@ -378,12 +378,12 @@ public class SessionSpecTests
     {
         var s = S("--fly", "--coop");
         Assert.Equal(SessionMode.Fly, s.Mode);
-        Assert.True(s.Coop);
+        Assert.True(s.Match.Coop);
         Assert.False(s.Versus);
     }
 
     [Fact]
-    public void CoopDefaultsToFalse() => Assert.False(S("--fly").Coop);
+    public void CoopDefaultsToFalse() => Assert.False(S("--fly").Match.Coop);
 
     /// <summary>`--vs`'s FFA is explicit and outranks `--coop`, whichever order they're given in,
     /// dropped with a warning rather than racing `--vs` at the assembler.</summary>
@@ -392,12 +392,12 @@ public class SessionSpecTests
     {
         var vsThenCoop = S("--vs", "--coop");
         Assert.True(vsThenCoop.Versus);
-        Assert.False(vsThenCoop.Coop);
+        Assert.False(vsThenCoop.Match.Coop);
         Assert.Contains(vsThenCoop.Warnings, w => w.Message.Contains("--coop has no effect with --vs"));
 
         var coopThenVs = S("--coop", "--vs");
         Assert.True(coopThenVs.Versus);
-        Assert.False(coopThenVs.Coop);
+        Assert.False(coopThenVs.Match.Coop);
         Assert.Contains(coopThenVs.Warnings, w => w.Message.Contains("--coop has no effect with --vs"));
     }
 

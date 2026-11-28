@@ -58,8 +58,8 @@ internal static class NetLobbyEnvironmentSuites
         string chapter = DogfightLobby.ChapterOf(0);
         var cli = SessionSpec.Parse(new[] { "--mute", "--no-pads", TrackedFlight });
         var spec = SessionSpec.FromMenu(cli, chapter, new[] { "player_pfighter" }, MenuMode.Versus, missionType: DogfightMissionType.ZeppelinVsZeppelin);
-        ctx.Check(spec is { Chapter: "C1C", Mission: SessionSpec.ZvzMission, Versus: true, MissionType: DogfightMissionType.ZeppelinVsZeppelin },
-            $"the row launches C1C's MP3 as Zeppelin vs Zeppelin ({spec.Chapter}/{spec.Mission}, type {spec.MissionType})");
+        ctx.Check(spec is { Chapter: "C1C", Mission: SessionSpec.ZvzMission, Versus: true, Match.MissionType: DogfightMissionType.ZeppelinVsZeppelin },
+            $"the row launches C1C's MP3 as Zeppelin vs Zeppelin ({spec.Chapter}/{spec.Mission}, type {spec.Match.MissionType})");
         ctx.Check(LoadScreens.MultiplayerKey(spec.Chapter, DogfightMissionType.ZeppelinVsZeppelin, true) == "loading_m3z",
             $"and its load screen names the row's own dialog ({LoadScreens.MultiplayerKey(spec.Chapter, DogfightMissionType.ZeppelinVsZeppelin, true)})");
 
@@ -171,9 +171,9 @@ internal static class NetLobbyEnvironmentSuites
         ctx.Check(specs.All(s => s is
         {
             Chapter: RaceChapter, Mission: SessionSpec.StuntRaceMission, Stunt: true, Versus: false,
-            MissionType: DogfightMissionType.StuntRace, StuntRaceMinutes: RaceMinutes, IaDef: null, VsLives: 0
+            Match.MissionType: DogfightMissionType.StuntRace, Match.StuntRaceMinutes: RaceMinutes, IaDef: null, Match.VsLives: 0
         }),
-            $"the lobby's options launch C1's IA1 as a {RaceMinutes} minute race on both machines ({specs[0].Chapter}/{specs[0].Mission}, {specs[0].MissionType}, {specs[0].StuntRaceMinutes} min)");
+            $"the lobby's options launch C1's IA1 as a {RaceMinutes} minute race on both machines ({specs[0].Chapter}/{specs[0].Mission}, {specs[0].Match.MissionType}, {specs[0].Match.StuntRaceMinutes} min)");
 
         ZrdrSet missionZrdr = ctx.MissionZrdr(RaceChapter, SessionSpec.StuntRaceMission);
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");

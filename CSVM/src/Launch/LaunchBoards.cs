@@ -37,7 +37,7 @@ internal sealed class LaunchBoards(SessionSpec spec, BasePaths paths)
         {
             return Mech3.InstantAction.MissionTypeLabel(def.MissionType);
         }
-        return launch.MissionType == DogfightMissionType.StuntRace ? DogfightLobby.StuntRaceName
+        return launch.Match.MissionType == DogfightMissionType.StuntRace ? DogfightLobby.StuntRaceName
             : launch.Versus ? "Dogfight" : "Free Flight";
     }
 
@@ -160,7 +160,7 @@ internal sealed class LaunchBoards(SessionSpec spec, BasePaths paths)
     // team. The session's pause board resolves the same key off its seats. Null for anything else.
     private string? LaunchBriefing(bool teamedLobby) =>
         spec.Versus
-            ? UI.Screens.LoadScreens.MultiplayerKey(spec.Chapter, spec.MissionType, teamedLobby)
+            ? UI.Screens.LoadScreens.MultiplayerKey(spec.Chapter, spec.Match.MissionType, teamedLobby)
             : null;
 
     // The chart sheet a story position resolves. It is the loading dialog the mission's storage

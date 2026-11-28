@@ -405,7 +405,7 @@ public partial class Launcher : Node3D
             Log.Warn("core", $"deprecated flag={old} use={replacement}");
         }
         // Before any door is built or suite runs: a door reads the game port as it is constructed.
-        if (_spec.NetPortBase is { } netPortBase)
+        if (_spec.Match.NetPortBase is { } netPortBase)
         {
             Net.NetPorts.Use(netPortBase);
             Log.Info("core", $"net ports: game {Net.NetPorts.Game} lan {Net.NetPorts.Lan} (--net-port-base)");

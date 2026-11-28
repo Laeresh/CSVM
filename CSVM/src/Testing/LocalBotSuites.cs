@@ -153,7 +153,7 @@ internal static class LocalBotSuites
         var roster = SeatFields.LocalVersusField(spec, ctx.Data.Messages);
         ctx.Check(roster is { Length: > 1 } && roster[0].HasPane
                   && roster.Skip(1).All(s => s is { IsBot: true, FlownHere: true } && s.PeerId == roster[0].PeerId),
-            $"[{cell}] the local launch seats its pane first and then {spec.VsBots.Count} bot(s) on the pane's own peer ({Seats(roster)})");
+            $"[{cell}] the local launch seats its pane first and then {spec.Match.VsBots.Count} bot(s) on the pane's own peer ({Seats(roster)})");
         if (roster == null)
         {
             return;

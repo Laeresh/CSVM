@@ -105,7 +105,7 @@ internal static class ObjectiveReadouts
             int modeFlagged = modeSites.Count(c => c.Source is ObjectiveSite { Objective: true });
             Log.Info("core", $"{spec.Chapter}/{spec.Mission}: {modeFlagged} objective site(s) and {modeSites.Count - modeFlagged} other-target site(s) from the mission's own targets.zrd");
         }
-        else if (spec.MissionType == DogfightMissionType.CaptureTheFlag && inputs.StageArena is { } arena)
+        else if (spec.Match.MissionType == DogfightMissionType.CaptureTheFlag && inputs.StageArena is { } arena)
         {
             // The empty stage's arena ships no targets.zrd and has no world index. It flags its own
             // flag markers and finds them among its own nodes. The flag runtime labels them.

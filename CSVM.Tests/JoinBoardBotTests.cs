@@ -47,7 +47,7 @@ public class JoinBoardBotTests
             exit.Seats.Select(s => s.PlaneNode).ToArray(), exit.Mode, bots: exit.Bots);
         Assert.True(spec.Versus);
         Assert.Equal(1, spec.Players);
-        Assert.Equal(exit.Bots, spec.VsBots);
+        Assert.Equal(exit.Bots, spec.Match.VsBots);
     }
 
     [Fact]
@@ -61,20 +61,20 @@ public class JoinBoardBotTests
         // A Capture the Flag or Zeppelin spec, and a Free Flight one, carry none; a Stunt Race races them.
         var cli = SessionSpec.Parse(Array.Empty<string>());
         var bots = setup.Bots.LaunchEntries();
-        Assert.Empty(SessionSpec.FromMenu(cli, "C1", new[] { "player_bhawk" }, MenuMode.Free, bots: bots).VsBots);
+        Assert.Empty(SessionSpec.FromMenu(cli, "C1", new[] { "player_bhawk" }, MenuMode.Free, bots: bots).Match.VsBots);
         Assert.Empty(SessionSpec.FromMenu(cli, "C1", new[] { "player_bhawk" }, MenuMode.Versus,
-            missionType: DogfightMissionType.CaptureTheFlag, bots: bots).VsBots);
+            missionType: DogfightMissionType.CaptureTheFlag, bots: bots).Match.VsBots);
         Assert.Empty(SessionSpec.FromMenu(cli, "C1", new[] { "player_bhawk" }, MenuMode.Versus,
-            missionType: DogfightMissionType.ZeppelinVsZeppelin, bots: bots).VsBots);
+            missionType: DogfightMissionType.ZeppelinVsZeppelin, bots: bots).Match.VsBots);
         Assert.NotEmpty(SessionSpec.FromMenu(cli, "C1", new[] { "player_bhawk" }, MenuMode.Stunt,
-            missionType: DogfightMissionType.StuntRace, bots: bots).VsBots);
+            missionType: DogfightMissionType.StuntRace, bots: bots).Match.VsBots);
         Assert.NotEmpty(SessionSpec.FromMenu(cli, "C1", new[] { "player_bhawk" }, MenuMode.Versus,
-            missionType: DogfightMissionType.Deathmatch, bots: bots).VsBots);
+            missionType: DogfightMissionType.Deathmatch, bots: bots).Match.VsBots);
 
         // The menu's bots replace the command line's, so a menu launch never seats a flag's bots.
         var flagged = SessionSpec.Parse(new[] { "--vs", "--vs-bots=3" });
-        Assert.Equal(3, flagged.VsBots.Count);
-        Assert.Empty(SessionSpec.FromMenu(flagged, "C1", new[] { "player_bhawk" }, MenuMode.Versus).VsBots);
+        Assert.Equal(3, flagged.Match.VsBots.Count);
+        Assert.Empty(SessionSpec.FromMenu(flagged, "C1", new[] { "player_bhawk" }, MenuMode.Versus).Match.VsBots);
 
         // A presentation switch drops the rows with the rest of the unfinished setup.
         setup.Discard();

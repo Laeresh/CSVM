@@ -100,31 +100,31 @@ public class SessionSpecMenuTests
     public void TheMenusMatchRulesReachTheSpecAndTheFlagsStillBeatThem()
     {
         var bare = Cli();
-        Assert.False(bare.VsKillsExplicit);
-        Assert.False(bare.VsTimeExplicit);
+        Assert.False(bare.Match.VsKillsExplicit);
+        Assert.False(bare.Match.VsTimeExplicit);
 
         var untouched = Menu(bare, "C1", MenuMode.Versus, "player_bhawk", "player_fury");
-        Assert.Equal(5, untouched.VsKills);
-        Assert.Equal(5, untouched.VsTimeMinutes);
+        Assert.Equal(5, untouched.Match.VsKills);
+        Assert.Equal(5, untouched.Match.VsTimeMinutes);
 
         var chosen = SessionSpec.FromMenu(bare, "C1", new[] { "player_bhawk", "player_fury" },
             MenuMode.Versus, vsKills: 12, vsTimeMinutes: 0);
-        Assert.Equal(12, chosen.VsKills);
-        Assert.Equal(0, chosen.VsTimeMinutes);
+        Assert.Equal(12, chosen.Match.VsKills);
+        Assert.Equal(0, chosen.Match.VsTimeMinutes);
 
         var pinned = Cli("--vs-kills=3", "--vs-time=9");
-        Assert.True(pinned.VsKillsExplicit);
-        Assert.True(pinned.VsTimeExplicit);
+        Assert.True(pinned.Match.VsKillsExplicit);
+        Assert.True(pinned.Match.VsTimeExplicit);
         var beaten = SessionSpec.FromMenu(pinned, "C1", new[] { "player_bhawk", "player_fury" },
             MenuMode.Versus, vsKills: 12, vsTimeMinutes: 0);
-        Assert.Equal(3, beaten.VsKills);
-        Assert.Equal(9, beaten.VsTimeMinutes);
+        Assert.Equal(3, beaten.Match.VsKills);
+        Assert.Equal(9, beaten.Match.VsTimeMinutes);
 
         // One flag alone: the other rule is still the screen's.
         var half = SessionSpec.FromMenu(Cli("--vs-time=9"), "C1", new[] { "player_bhawk", "player_fury" },
             MenuMode.Versus, vsKills: 12, vsTimeMinutes: 0);
-        Assert.Equal(12, half.VsKills);
-        Assert.Equal(9, half.VsTimeMinutes);
+        Assert.Equal(12, half.Match.VsKills);
+        Assert.Equal(9, half.Match.VsTimeMinutes);
     }
 
     /// <summary>The lobby's lives rule reaches the spec the same way, and the two flags beat it.</summary>
@@ -132,20 +132,20 @@ public class SessionSpecMenuTests
     public void TheLobbysLivesRuleReachesTheSpecAndTheFlagsStillBeatIt()
     {
         var bare = Cli();
-        Assert.Equal(0, bare.VsLives);
-        Assert.True(bare.VsAutoRespawn);
+        Assert.Equal(0, bare.Match.VsLives);
+        Assert.True(bare.Match.VsAutoRespawn);
 
         var chosen = SessionSpec.FromMenu(bare, "C1", new[] { "player_bhawk" }, MenuMode.Versus, vsLives: 2, vsAutoRespawn: false);
-        Assert.Equal(2, chosen.VsLives);
-        Assert.False(chosen.VsAutoRespawn);
+        Assert.Equal(2, chosen.Match.VsLives);
+        Assert.False(chosen.Match.VsAutoRespawn);
 
         // ABLE-TO-FAIL CONTROL: spelled-out flags win over the lobby's choice.
         var pinned = Cli("--vs-lives=4", "--vs-no-respawn");
-        Assert.True(pinned.VsLivesExplicit);
-        Assert.True(pinned.VsAutoRespawnExplicit);
+        Assert.True(pinned.Match.VsLivesExplicit);
+        Assert.True(pinned.Match.VsAutoRespawnExplicit);
         var beaten = SessionSpec.FromMenu(pinned, "C1", new[] { "player_bhawk" }, MenuMode.Versus, vsLives: 2, vsAutoRespawn: true);
-        Assert.Equal(4, beaten.VsLives);
-        Assert.False(beaten.VsAutoRespawn);
+        Assert.Equal(4, beaten.Match.VsLives);
+        Assert.False(beaten.Match.VsAutoRespawn);
     }
 
     /// <summary>Every menu Dogfight flies the chapter's MP1 map, split screen or on the wire. A
@@ -397,7 +397,7 @@ public class SessionSpecMenuTests
 
         Assert.Equal(1, solo.Players);
         Assert.Equal(2, pair.Players);
-        Assert.True(pair.Coop);
+        Assert.True(pair.Match.Coop);
         Assert.Equal(SessionMode.Fly, pair.Mode);
         Assert.Equal("player_bhawk", pair.PlaneName);
     }

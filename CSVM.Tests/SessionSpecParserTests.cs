@@ -358,7 +358,7 @@ public class SessionSpecParserTests
     [InlineData("127.0.0.1:notaport", "127.0.0.1", 47500)]
     public void AJoinValueSplitsIntoAnAddressAndAPort(string value, string address, int port)
     {
-        var parsed = SessionSpec.ParseJoin(value);
+        var parsed = MatchSpec.ParseJoin(value);
         Assert.Equal(address, parsed.Host);
         Assert.Equal(port, parsed.Port);
     }
@@ -374,7 +374,7 @@ public class SessionSpecParserTests
     [InlineData("", "*", 47500)]
     public void AHostValueSplitsIntoABindAddressAndAPort(string value, string bind, int port)
     {
-        var parsed = SessionSpec.ParseHost(value);
+        var parsed = MatchSpec.ParseHost(value);
         Assert.Equal(bind, parsed.Bind);
         Assert.Equal(port, parsed.Port);
     }
@@ -385,21 +385,21 @@ public class SessionSpecParserTests
     public void TheNetworkFlagsReachTheSpec()
     {
         var local = SessionSpec.Parse(new[] { "--vs" });
-        Assert.Null(local.NetHostPort);
-        Assert.Null(local.NetJoin);
-        Assert.Equal("*", local.NetHostBind);
+        Assert.Null(local.Match.NetHostPort);
+        Assert.Null(local.Match.NetJoin);
+        Assert.Equal("*", local.Match.NetHostBind);
 
         var bare = SessionSpec.Parse(new[] { "--vs", "--net-host" });
-        Assert.Equal(47500, bare.NetHostPort);
-        Assert.Equal("*", bare.NetHostBind);
+        Assert.Equal(47500, bare.Match.NetHostPort);
+        Assert.Equal("*", bare.Match.NetHostBind);
 
         var host = SessionSpec.Parse(new[] { "--vs", "--net-host=127.0.0.1:47600" });
-        Assert.Equal(47600, host.NetHostPort);
-        Assert.Equal("127.0.0.1", host.NetHostBind);
+        Assert.Equal(47600, host.Match.NetHostPort);
+        Assert.Equal("127.0.0.1", host.Match.NetHostBind);
 
         var guest = SessionSpec.Parse(new[] { "--vs", "--net-join=127.0.0.1:47600" });
-        Assert.Null(guest.NetHostPort);
-        Assert.Equal("127.0.0.1:47600", guest.NetJoin);
+        Assert.Null(guest.Match.NetHostPort);
+        Assert.Equal("127.0.0.1:47600", guest.Match.NetJoin);
     }
 
     /// <summary>The port base reaches the spec, and a bare host port takes it whichever flag comes
@@ -408,19 +408,19 @@ public class SessionSpecParserTests
     public void ThePortBaseMovesTheBareHostPort()
     {
         var shipped = SessionSpec.Parse(new[] { "--vs", "--net-host" });
-        Assert.Null(shipped.NetPortBase);
-        Assert.Equal(NetPlayFeature.DefaultPort, shipped.NetHostPort);
+        Assert.Null(shipped.Match.NetPortBase);
+        Assert.Equal(NetPlayFeature.DefaultPort, shipped.Match.NetHostPort);
 
         var before = SessionSpec.Parse(new[] { "--net-port-base=40100", "--vs", "--net-host" });
         var after = SessionSpec.Parse(new[] { "--vs", "--net-host=127.0.0.1", "--net-port-base=40100" });
-        Assert.Equal(40100, before.NetPortBase);
-        Assert.Equal(40100, before.NetHostPort);
-        Assert.Equal(40100, after.NetHostPort);
-        Assert.Equal("127.0.0.1", after.NetHostBind);
+        Assert.Equal(40100, before.Match.NetPortBase);
+        Assert.Equal(40100, before.Match.NetHostPort);
+        Assert.Equal(40100, after.Match.NetHostPort);
+        Assert.Equal("127.0.0.1", after.Match.NetHostBind);
 
         var named = SessionSpec.Parse(new[] { "--net-port-base=40100", "--net-host=127.0.0.1:47600" });
-        Assert.Equal(47600, named.NetHostPort);
-        Assert.Equal(new NetEndpoint("127.0.0.1", 40100), SessionSpec.ParseJoin("127.0.0.1", 40100));
+        Assert.Equal(47600, named.Match.NetHostPort);
+        Assert.Equal(new NetEndpoint("127.0.0.1", 40100), MatchSpec.ParseJoin("127.0.0.1", 40100));
     }
 
     /// <summary>A base whose block would leave the port range, or that is no number, is refused
@@ -433,7 +433,7 @@ public class SessionSpecParserTests
     public void AnUnusablePortBaseIsRefused(string value)
     {
         var s = SessionSpec.Parse(new[] { $"--net-port-base={value}" });
-        Assert.Null(s.NetPortBase);
+        Assert.Null(s.Match.NetPortBase);
         Assert.Contains(s.Warnings, w => w.Category == "core" && w.Message.StartsWith("--net-port-base:", System.StringComparison.Ordinal));
     }
 
@@ -455,11 +455,11 @@ public class SessionSpecParserTests
         var cell = SessionSpec.Parse(new[] { "--net-shape=soak200", "--vs", "--net-host=127.0.0.1" });
         var plain = SessionSpec.Parse(new[] { "--vs", "--net-join=192.168.1.5" });
 
-        Assert.Equal(0.10, numbers.NetShape!.Value.Latency, 9);
-        Assert.Equal(0.02, numbers.NetShape!.Value.Jitter, 9);
-        Assert.Equal(0.10, numbers.NetShape!.Value.Loss, 9);
-        Assert.Equal(0.20, cell.NetShape!.Value.Latency, 9);
-        Assert.Null(plain.NetShape);
+        Assert.Equal(0.10, numbers.Match.NetShape!.Value.Latency, 9);
+        Assert.Equal(0.02, numbers.Match.NetShape!.Value.Jitter, 9);
+        Assert.Equal(0.10, numbers.Match.NetShape!.Value.Loss, 9);
+        Assert.Equal(0.20, cell.Match.NetShape!.Value.Latency, 9);
+        Assert.Null(plain.Match.NetShape);
         Assert.DoesNotContain(System.Linq.Enumerable.Concat(numbers.Warnings, cell.Warnings), w => w.Message.Contains("--net-shape", System.StringComparison.Ordinal));
     }
 
@@ -471,7 +471,7 @@ public class SessionSpecParserTests
     public void AnUnreadableShapeIsRefused(string value)
     {
         var s = SessionSpec.Parse(new[] { "--net-join=192.168.1.5", $"--net-shape={value}" });
-        Assert.Null(s.NetShape);
+        Assert.Null(s.Match.NetShape);
         Assert.Contains(s.Warnings, w => w.Category == "core" && w.Message.StartsWith("--net-shape:", System.StringComparison.Ordinal));
     }
 

@@ -52,14 +52,14 @@ internal sealed class StuntRaceDirector
     {
         // A stunt run races once it has a second seat, a network guest's included. A lobby Stunt
         // Race races even a host left alone.
-        if (field.SeatRigs.Count < 2 && spec.MissionType != DogfightMissionType.StuntRace)
+        if (field.SeatRigs.Count < 2 && spec.Match.MissionType != DogfightMissionType.StuntRace)
         {
             return null;
         }
 
         // A --debug-scoreboard race closes its window at once: its staggered forced finishes then
         // run as the final run, and the last wakes the board.
-        var race = new StuntRace(spec.Labs.DebugScoreboard ? 0f : spec.StuntRaceMinutes * 60f, zoneCount);
+        var race = new StuntRace(spec.Labs.DebugScoreboard ? 0f : spec.Match.StuntRaceMinutes * 60f, zoneCount);
         var director = new StuntRaceDirector(spec, field, race, openLink(race));
         if (director.Link is { } link)
         {

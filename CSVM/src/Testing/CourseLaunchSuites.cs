@@ -346,8 +346,8 @@ internal static class CourseLaunchSuites
     // panes are placed through every entry, and their bests are read back from the file.
     private static void LocalRace(TestContext ctx, string cell, SessionSpec spec, Net.NetSeat[]? roster, string scores, int[] flown)
     {
-        ctx.Check(spec is { Course: not null, CourseRefusal: null, Stunt: true } && spec.Players + spec.VsBots.Count == 2,
-            $"[{cell}] the spec flies {spec.Course} with {spec.Players} pane(s) and {spec.VsBots.Count} bot(s), refusal {spec.CourseRefusal ?? "none"}");
+        ctx.Check(spec is { Course: not null, CourseRefusal: null, Stunt: true } && spec.Players + spec.Match.VsBots.Count == 2,
+            $"[{cell}] the spec flies {spec.Course} with {spec.Players} pane(s) and {spec.Match.VsBots.Count} bot(s), refusal {spec.CourseRefusal ?? "none"}");
         var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, 1, roster);
         try
         {
