@@ -32,13 +32,6 @@ public static class GeneratedMap
     // colour. Water's code (3) and paving's (4) share the overlays' slots, so their quads go to Sea and PavedSlot.
     private const int ScrubEdge = 3, RockEdge = 4, PavedSlot = 5, Sea = 6;
 
-    // TUNE. How much the plants lining a plateau channel darken the map at its bed's middle (GeneratedWorld.BedPlants).
-    private const float BedShade = 0.3f;
-
-    private static readonly Color SeaColour = new(0.18f, 0.30f, 0.34f);
-    private static readonly string[] GroundFiles =
-        { "desert_sand", "desert_scrub", "desert_rock", GeneratedWorld.ScrubEdgeTexture, GeneratedWorld.RockEdgeTexture, GeneratedWorld.PavedTexture };
-
     private static readonly (int Dx, int Dz)[] Sides = { (1, 0), (-1, 0), (0, 1), (0, -1) };
 
     /// <summary>The world the map covers, x and z from its low corner, which is the map's top left.</summary>
@@ -139,15 +132,15 @@ public static class GeneratedMap
     public static (float X, float Y) MapPixel(float x, float z, int pixels) =>
         ((x - Extent.Position.X) / Extent.Size.X * pixels, (z - Extent.Position.Y) / Extent.Size.Y * pixels);
 
-    /// <summary>Writes the map of the desert solved for <paramref name="seed"/> (with the sea when
+    /// <summary>Writes the map of <paramref name="biome"/> solved for <paramref name="seed"/> (with the sea when
     /// <paramref name="coast"/>, round <paramref name="pins"/>) to <paramref name="path"/>, rendering what the cache lacks.
     /// False, with the reason logged, when there is no tile set or no renderer.</summary>
-    public static bool Dump(int seed, string path, bool coast = false, IReadOnlyList<TileSolver.Pin>? pins = null)
+    public static bool Dump(string biome, int seed, string path, bool coast = false, IReadOnlyList<TileSolver.Pin>? pins = null)
     {
-        var tiles = SeamTiles.LoadDesert();
+        var tiles = SeamTiles.Load(biome);
         if (GeneratedWorld.Solve(tiles, seed, pins, coast) is not { } grid || Ensure(tiles!, grid) is not { } file)
         {
-            Log.Error("world", $"--dump-generated-map: no map for {(coast ? GeneratedWorld.CoastBiome : GeneratedWorld.Biome)} seed {seed}");
+            Log.Error("world", $"--dump-generated-map: no map for {biome}{(coast ? GeneratedWorld.CoastSuffix : "")} seed {seed}");
             return false;
         }
 
@@ -169,12 +162,12 @@ public static class GeneratedMap
         string root = Path.Combine(OS.GetUserDataDir(), CacheFolder);
         bool hd = Extraction.HdTextures.Current.Count > 0;
         string folder = $"{GeneratedWorld.TextureFolder}/{(hd ? "hd/" : "")}";
-        var files = GroundFiles.Select(f => Godot.FileAccess.FileExists($"{folder}{f}.png.bin") ? Godot.FileAccess.GetFileAsBytes($"{folder}{f}.png.bin") : null).ToList();
+        var files = GroundFiles(grid.Profile).Select(f => Godot.FileAccess.FileExists($"{folder}{f}.png.bin") ? Godot.FileAccess.GetFileAsBytes($"{folder}{f}.png.bin") : null).ToList();
         string textures = TexturesKey(hd, files);
         var cells = grid.Placements.Select(p => CellOf(tiles, p)).ToList();
         var keys = cells.Select(c => TileKey(c.Heights, c.Ground, textures)).ToList();
         var (drawn, tile) = VertexHeights(grid, cells.ConvertAll(c => c.Heights), tiles.Samples, tiles.Quads);
-        string file = Path.Combine(root, $"{GeneratedWorld.Biome}_{grid.Seed}_{MapKey(grid.Seed, keys, grid.Objects, drawn)}.png");
+        string file = Path.Combine(root, $"{grid.Profile.Biome}_{grid.Seed}_{MapKey(grid.Seed, keys, grid.Objects, drawn)}.png");
         if (File.Exists(file))
         {
             Log.Info("world", $"generated map: seed {grid.Seed} cached at {file}, keyed in {System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds:0} ms");
@@ -204,7 +197,7 @@ public static class GeneratedMap
         long rendered = System.Diagnostics.Stopwatch.GetTimestamp();
         if (missing.Count > 0)
         {
-            if (Render(missing, files, tiles) is not { } shots)
+            if (Render(missing, files, tiles, grid.Profile) is not { } shots)
             {
                 return null;
             }
@@ -255,7 +248,8 @@ public static class GeneratedMap
     }
 
     // Every missing picture in one off-screen pass: the tiles laid out as an atlas under one orthographic camera.
-    private static List<Image>? Render(IReadOnlyList<(string Key, float[] Heights, byte[] Ground)> missing, IReadOnlyList<byte[]?> files, SeamTiles tiles)
+    private static List<Image>? Render(IReadOnlyList<(string Key, float[] Heights, byte[] Ground)> missing, IReadOnlyList<byte[]?> files, SeamTiles tiles,
+        BiomeProfile profile)
     {
         if (DisplayServer.GetName() == "headless" || Engine.GetMainLoop() is not SceneTree tree)
         {
@@ -263,7 +257,7 @@ public static class GeneratedMap
             return null;
         }
 
-        var materials = Materials(files);
+        var materials = Materials(files, profile);
         int cols = (int)Math.Ceiling(Math.Sqrt(missing.Count));
         float metres = tiles.CellMetres;
         var view = new SubViewport
@@ -326,16 +320,25 @@ public static class GeneratedMap
         }
     }
 
+    // The biome's ground pictures in slot order (see ScrubEdge): sand, scrub, rock, the two edge overlays, paving.
+    private static string[] GroundFiles(BiomeProfile profile)
+    {
+        var g = profile.Grounds;
+        return new[] { g.Sand.Texture, g.Scrub.Texture, g.Rock.Texture, g.Scrub.Edge!, g.Rock.Edge!, g.Paved.Texture };
+    }
+
     // One unshaded material per ground and overlay: the texture times the vertex shade, decoded from sRGB as the world's is.
-    private static Material?[] Materials(IReadOnlyList<byte[]?> files)
+    // Then the sea's flat colour.
+    private static Material?[] Materials(IReadOnlyList<byte[]?> files, BiomeProfile profile)
     {
         var shaders = new[] { false, true }.Select(edge => new Shader { Code = ShaderCode(edge) }).ToArray();
+        var sea = profile.Map.SeaColour;
         return files.Select(Material? (bytes, k) =>
         {
             var image = new Image();
             if (bytes == null || image.LoadPngFromBuffer(bytes) != Error.Ok)
             {
-                Log.Warn("world", $"generated map: no readable {GroundFiles[k]}, its quads draw nothing");
+                Log.Warn("world", $"generated map: no readable {GroundFiles(profile)[k]}, its quads draw nothing");
                 return null;
             }
 
@@ -343,7 +346,7 @@ public static class GeneratedMap
             var material = new ShaderMaterial { Shader = shaders[k is ScrubEdge or RockEdge ? 1 : 0] };
             material.SetShaderParameter("albedo_tex", TextureUpload.Create(image));
             return material;
-        }).Append(new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = SeaColour }).ToArray();
+        }).Append(new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(sea[0], sea[1], sea[2]) }).ToArray();
     }
 
     // The overlay blends over the ground with no depth test: a top-down heightfield hides nothing from the camera.
@@ -533,7 +536,7 @@ public static class GeneratedMap
                 var (t01, h01) = at[((j + 1) * (n + 1)) + i];
                 var (t11, h11) = at[((j + 1) * (n + 1)) + i + 1];
                 // The pictures draw no plants, so a channel's bed shows as a shade, read per pixel.
-                float bed = 1f - (BedShade * grid.Bed(Extent.Position.X + ((x + 0.5f) * Extent.Size.X / w), bz));
+                float bed = 1f - (grid.Profile.Map.BedShade * grid.Bed(Extent.Position.X + ((x + 0.5f) * Extent.Size.X / w), bz));
                 float tone = Mathf.Lerp(Mathf.Lerp(t00, t10, fu), Mathf.Lerp(t01, t11, fu), fv) * bed;
                 float hue = Mathf.Lerp(Mathf.Lerp(h00, h10, fu), Mathf.Lerp(h01, h11, fu), fv);
                 int k = ((y * w) + x) * 3;

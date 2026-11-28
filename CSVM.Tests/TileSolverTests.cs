@@ -14,12 +14,15 @@ namespace CSVM.Tests;
 [Trait("Tier", "Quick")]
 public class TileSolverTests
 {
-    /// <summary>The shipped desert tiles, read from the repo.</summary>
-    internal static readonly SeamTiles Desert = SeamTiles.Parse(File.ReadAllText(DesertPath));
+    /// <summary>The shipped desert tiles, read from the repo with the desert's profile.</summary>
+    internal static readonly SeamTiles Desert = SeamTiles.Parse(File.ReadAllText(DesertPath), BiomeProfile.Named("desert"));
 
     /// <summary>Every seam name the set uses, from either side.</summary>
     private static readonly string[] Seams = Desert.Tiles.SelectMany(t => t.Edges)
         .SelectMany(e => new[] { e, SeamTiles.Reverse(e) }).Distinct().ToArray();
+
+    /// <summary>The shipped desert's profile, which <see cref="Desert"/> is laid with.</summary>
+    internal static BiomeProfile DesertProfile => Desert.Profile!;
 
     private static string DesertPath => Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "desert.json");
 
@@ -254,7 +257,7 @@ public class TileSolverTests
     public void ACoastalSolveKeepsTheSeaInItsZone()
     {
         const int n = GeneratedWorld.ChunksPerSide;
-        int repeat = GeneratedWorld.BorderCells, open = Desert.Tiles.Select(t => t.Name).ToList().IndexOf(GeneratedWorld.OpenSea);
+        int repeat = GeneratedWorld.BorderCells(DesertProfile), open = Desert.Tiles.Select(t => t.Name).ToList().IndexOf(GeneratedWorld.OpenSea);
         bool Sea(int tile) => Desert.Tiles[tile].Edges.Any(e => e.Contains('S'));
         int reached = 0;
         for (int seed = 1; seed <= 8; seed++)
@@ -266,7 +269,7 @@ public class TileSolverTests
                 int row = c / n;
                 if (row < repeat)
                     Assert.Equal(open, placed[c].Tile);
-                else if (row >= repeat + GeneratedWorld.CoastCells)
+                else if (row >= repeat + DesertProfile.Sea.CoastCells)
                     Assert.False(Sea(placed[c].Tile), $"seed {seed}: a sea corner in row {row}");
             }
             reached = Math.Max(reached, Enumerable.Range(0, placed.Length).Where(c => Sea(placed[c].Tile)).Max(c => c / n));
@@ -280,10 +283,10 @@ public class TileSolverTests
     public void TheSeaCornersDrawBaysWithoutNotches()
     {
         const int n = GeneratedWorld.ChunksPerSide;
-        int border = GeneratedWorld.BorderCells, inland = border + GeneratedWorld.CoastCells, deep = 0;
+        int border = GeneratedWorld.BorderCells(DesertProfile), inland = border + DesertProfile.Sea.CoastCells, deep = 0;
         for (int seed = 1; seed <= 200; seed++)
         {
-            var sea = GeneratedWorld.SeaCorners(seed);
+            var sea = GeneratedWorld.SeaCorners(seed, DesertProfile);
             for (int r = 0; r <= n; r++)
             {
                 Assert.Equal((sea[border, r], sea[n - border, r]), (sea[0, r], sea[n, r]));

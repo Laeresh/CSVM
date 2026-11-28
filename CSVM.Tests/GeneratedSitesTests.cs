@@ -34,12 +34,17 @@ public class GeneratedSitesTests
         new(new Vector3(-1e5f, 0f, -1e5f), 0f, "IAZep", SiteCatalogue.ClientFallbackNode, CareerDirector.HostMission),
     };
 
+    // The desert's lane clearance and borrowed chapter, the profile these tests' worlds are laid with.
+    private static float LaneClearance => TileSolverTests.DesertProfile.LaneClearance;
+
+    private static string Chapter => TileSolverTests.DesertProfile.Chapter;
+
     /// <summary>Candidates stand only on flat ground that is not rock, inside the area. Every route is a
     /// joined network of loops inside its window, each point clear of the ground under it.</summary>
     [Fact]
     public void CandidatesStandOnFlatGroundAndLanesStayInside()
     {
-        var catalogue = GeneratedSites.Build(Lanes, new Ground(), Rock, Area);
+        var catalogue = GeneratedSites.Build(Lanes, new Ground(), Rock, Area, LaneClearance);
 
         Assert.NotEmpty(catalogue.GroundCandidates);
         Assert.All(catalogue.GroundCandidates, c =>
@@ -56,7 +61,7 @@ public class GeneratedSitesTests
             Assert.All(Enumerable.Range(0, r.Points.Count), i => Assert.True(r.Edges.Count(e => e.A == i || e.B == i) >= 2));
         });
         // Over the flat west the lanes fly the clearance over 100 m; up the ramp they climb with it.
-        Assert.Contains(catalogue.Routes.SelectMany(r => r.Points), p => p.X < -400f && MathF.Abs(p.Y - 100f - GeneratedSites.LaneClearance) < 0.01f);
+        Assert.Contains(catalogue.Routes.SelectMany(r => r.Points), p => p.X < -400f && MathF.Abs(p.Y - 100f - LaneClearance) < 0.01f);
         Assert.Contains(catalogue.Routes.SelectMany(r => r.Points), p => p.X > 2000f && p.Y > 1200f);
         Assert.Empty(catalogue.Spawns);
         Assert.Null(catalogue.Mooring);
@@ -67,14 +72,14 @@ public class GeneratedSitesTests
     [Fact]
     public void BothJobsGenerateOverTheSites()
     {
-        var catalogue = GeneratedSites.Build(Lanes, new Ground(), Rock, Area);
+        var catalogue = GeneratedSites.Build(Lanes, new Ground(), Rock, Area, LaneClearance);
         for (ulong seed = 1; seed <= 5; seed++)
         {
-            var patrol = CareerSorties.Generate(GeneratedWorld.Chapter, new Contract(0, JobType.Patrol, EmployerKind.Broker, 3, 0, 0, 0, seed), catalogue, 1);
+            var patrol = CareerSorties.Generate(Chapter, new Contract(0, JobType.Patrol, EmployerKind.Broker, 3, 0, 0, 0, seed), catalogue, 1);
             Assert.NotNull(patrol);
             Assert.Contains(catalogue.Routes, r => r.Net == patrol!.Route);
 
-            var strike = CareerSorties.Generate(GeneratedWorld.Chapter, new Contract(0, JobType.Strike, EmployerKind.Broker, 3, 0, 0, 0, seed), catalogue, 1);
+            var strike = CareerSorties.Generate(Chapter, new Contract(0, JobType.Strike, EmployerKind.Broker, 3, 0, 0, 0, seed), catalogue, 1);
             Assert.NotNull(strike);
             Assert.NotEmpty(strike!.Targets);
             Assert.DoesNotContain(strike.Targets, t => t.Prefab == MissionGenerator.FlakPrefab);
@@ -201,7 +206,7 @@ public class GeneratedSitesTests
         Assert.True(catalogue.GroundCandidates.Count > 10, $"only {catalogue.GroundCandidates.Count} candidates");
         Assert.All(catalogue.GroundCandidates, c => Assert.False(grid.WaterAt(c.X, c.Z), $"a candidate on the sea at ({c.X}, {c.Z})"));
 
-        float landward = GeneratedWorld.Centre.Y - grid.HalfExtent + ((GeneratedWorld.BorderCells + GeneratedWorld.CoastCells) * GeneratedWorld.ChunkMetres);
+        float landward = GeneratedWorld.Centre.Y - grid.HalfExtent + ((GeneratedWorld.BorderCells(grid.Profile) + grid.Profile.Sea.CoastCells) * GeneratedWorld.ChunkMetres);
         for (ulong seed = 1; seed <= 5; seed++)
         {
             var contract = new Contract(0, JobType.Strike, EmployerKind.Broker, 3, 0, 0, 0, seed);
@@ -254,7 +259,7 @@ public class GeneratedSitesTests
 
         foreach (var job in new[] { JobType.CargoRaid, JobType.Escort, JobType.ClientDefence, JobType.ZeppelinAssault })
         {
-            var mission = CareerSorties.Generate(GeneratedWorld.Chapter, new Contract(0, job, EmployerKind.Broker, 3, 0, 0, 0, 5), catalogue, 1);
+            var mission = CareerSorties.Generate(Chapter, new Contract(0, job, EmployerKind.Broker, 3, 0, 0, 0, 5), catalogue, 1);
             Assert.True((mission?.EnemyZeppelin ?? mission?.Client)?.Route != null, $"{job} flies no generated hull");
         }
 
@@ -334,7 +339,7 @@ public class GeneratedSitesTests
             Assert.Contains(grid.Objects, o => site.HasPoint(new Vector2(o.Position.X, o.Position.Z)));
             Assert.All(catalogue.GroundCandidates, c => Assert.All(grid.Objects, o =>
                 Assert.True(new Vector2(c.X - o.Position.X, c.Z - o.Position.Z).Length() >= o.Radius + 19f, $"candidate ({c.X:0},{c.Z:0}) on {o.Name}")));
-            var strike = CareerSorties.Generate(GeneratedWorld.Chapter, contract, catalogue, 1);
+            var strike = CareerSorties.Generate(Chapter, contract, catalogue, 1);
             Assert.NotNull(strike);
             Assert.All(strike!.Targets, t => Assert.True(new Vector2(t.X, t.Z).DistanceTo(site.GetCenter()) <= GeneratedSites.BaseRadius));
             // The pad is level: the tile writes it flat and the swell holds still over it.
@@ -370,7 +375,7 @@ public class GeneratedSitesTests
         }
     }
 
-    /// <summary>On a generated stage no sortie starts the player or spawns any aircraft under <see cref="GeneratedSites.LaneClearance"/>
+    /// <summary>On a generated stage no sortie starts the player or spawns any aircraft under <see cref="LaneClearance"/>
     /// over its ground, across seeds and worlds. The ambush still waits above the start. Every zeppelin, the base defences' and
     /// the hunt's navy hull among them, clears its ground within <see cref="GeneratedSites.HullLook"/>.</summary>
     [Fact]
@@ -390,7 +395,7 @@ public class GeneratedSitesTests
     public void ASeedLaunchKeepsTheBorrowedChapterAndItsOwnStart()
     {
         var spec = CareerSorties.ResolveSpec(Spec.SessionSpec.Parse(new[] { "--career-seed=70", "--stage=generated:desert,1" }));
-        Assert.Equal(GeneratedWorld.Chapter, spec.World.Chapter);
+        Assert.Equal(Chapter, spec.World.Chapter);
         Assert.Equal(1, spec.World.GeneratedSeed);
         Assert.Null(spec.Placement.SpawnAt);
         Assert.NotNull(Spec.SessionSpec.Parse(new[] { "--stage=generated:desert,1" }).Placement.SpawnAt);
@@ -414,7 +419,7 @@ public class GeneratedSitesTests
             {
                 var grid = contract.Job == JobType.Strike ? GeneratedWorld.Solve(tiles, world, GeneratedSites.PinsFor(contract, tiles))! : open;
                 var sites = grid == open ? openSites : GeneratedSites.From(grid);
-                var mission = CareerSorties.Generate(GeneratedWorld.Chapter, contract, sites, 1, aces, defence: kind);
+                var mission = CareerSorties.Generate(Chapter, contract, sites, 1, aces, defence: kind);
                 if (mission == null)
                 {
                     continue;
@@ -426,9 +431,9 @@ public class GeneratedSitesTests
                 mission = MissionGenerator.WithThirdParties(mission, contract with { Support = contract.EmployerFaction != null }, Heat.Max, rival, Rival.MaxGrudge, fame: 100);
                 mission = CareerSorties.Lifted(MissionGenerator.WithDoubleCross(MissionGenerator.WithCameraPlane(mission), contract.EmployerFaction), grid, ambush: false);
                 float Over(Vector3 p) => p.Y - grid.HeightAt(p.X, p.Z);
-                Assert.True(Over(mission.PlayerStart) >= GeneratedSites.LaneClearance - 0.01f, $"world {world} seed {seed} {contract.Job}: start {Over(mission.PlayerStart):0} m over its ground");
-                Assert.All(mission.Enemies, e => Assert.True(Over(e.Position) >= GeneratedSites.LaneClearance - 0.01f, $"world {world} seed {seed} {contract.Job}: {e.Wave} enemy {Over(e.Position):0} m over its ground"));
-                Assert.All(mission.ThirdParties, e => Assert.True(Over(e.Position) >= GeneratedSites.LaneClearance - 0.01f, $"world {world} seed {seed} {contract.Job}: {e.Wave} third party {Over(e.Position):0} m over its ground"));
+                Assert.True(Over(mission.PlayerStart) >= LaneClearance - 0.01f, $"world {world} seed {seed} {contract.Job}: start {Over(mission.PlayerStart):0} m over its ground");
+                Assert.All(mission.Enemies, e => Assert.True(Over(e.Position) >= LaneClearance - 0.01f, $"world {world} seed {seed} {contract.Job}: {e.Wave} enemy {Over(e.Position):0} m over its ground"));
+                Assert.All(mission.ThirdParties, e => Assert.True(Over(e.Position) >= LaneClearance - 0.01f, $"world {world} seed {seed} {contract.Job}: {e.Wave} third party {Over(e.Position):0} m over its ground"));
                 Assert.All(mission.Enemies.Where(e => e.Wave == EnemyWave.Ambush), e => Assert.True(e.Position.Y > mission.PlayerStart.Y));
                 thirds += mission.ThirdParties.Count;
                 foreach (var hull in new[] { mission.Zeppelin, mission.Client, mission.EnemyZeppelin }.OfType<ZeppelinSite>())
@@ -491,7 +496,7 @@ public class GeneratedSitesTests
             for (float f = 0f; f <= 1f; f += 0.05f)
             {
                 var at = p.Lerp(q, f);
-                Assert.True(at.Y >= MathF.Max(0f, ground(at.X, at.Z)) + GeneratedSites.LaneClearance - 0.01f, $"{r.Net} at {at} over {ground(at.X, at.Z):0}");
+                Assert.True(at.Y >= MathF.Max(0f, ground(at.X, at.Z)) + LaneClearance - 0.01f, $"{r.Net} at {at} over {ground(at.X, at.Z):0}");
             }
         }
     }
@@ -507,7 +512,7 @@ public class GeneratedSitesTests
                 top = MathF.Max(top, grid.HeightAt(p.X + dx, p.Z + dz));
             }
         }
-        Assert.True(p.Y >= top + GeneratedSites.LaneClearance - 0.01f, $"{what} at {p} over ground up to {top:0}");
+        Assert.True(p.Y >= top + LaneClearance - 0.01f, $"{what} at {p} over ground up to {top:0}");
     }
 
     private static bool Rock(float x, float z) => x < 0f && z > 2000f;

@@ -12,16 +12,29 @@ namespace CSVM.Tests;
 [Trait("Tier", "Quick")]
 public class GeneratedWorldTests
 {
-    /// <summary>The stage spec reads a desert, landlocked or with a coast, with or without a seed, and nothing else.</summary>
+    /// <summary>The stage spec reads a biome a profile names, landlocked or with a coast its profile offers, with or without
+    /// a seed, and nothing else. A refused biome's warning lists the known ones.</summary>
     [Fact]
-    public void TheSpecNamesTheDesertAndItsSeed()
+    public void TheSpecNamesAKnownBiomeAndItsSeed()
     {
-        Assert.Equal((42, false), GeneratedWorld.Parse("desert,42"));
-        Assert.Equal((1, false), GeneratedWorld.Parse("Desert"));
-        Assert.Equal((7, true), GeneratedWorld.Parse("desert-coast,7"));
-        Assert.Equal((1, true), GeneratedWorld.Parse("Desert-Coast"));
+        Assert.Contains("desert", BiomeProfile.Known);
+        Assert.Equal(new GeneratedStage("desert", 42, false), GeneratedWorld.Parse("desert,42"));
+        Assert.Equal(new GeneratedStage("desert", 1, false), GeneratedWorld.Parse("Desert"));
+        Assert.Equal(new GeneratedStage("desert", 7, true), GeneratedWorld.Parse("desert-coast,7"));
+        Assert.Equal(new GeneratedStage("desert", 1, true), GeneratedWorld.Parse("Desert-Coast"));
         Assert.Null(GeneratedWorld.Parse("plains,3"));
         Assert.Null(GeneratedWorld.Parse("desert,x"));
+        var refused = Spec.SessionSpec.Parse(new[] { "--stage=generated:plains,3" });
+        Assert.Null(refused.World.GeneratedSeed);
+        Assert.Contains(refused.Warnings, n => n.Message.Contains("plains") && n.Message.Contains($"({string.Join(", ", BiomeProfile.Known)})"));
+
+        // A biome whose profile offers no coast lays its plain stage alone.
+        string json = System.IO.File.ReadAllText(System.IO.Path.Combine(BiomeProfile.Folder, "desert_profile.json"));
+        var inland = BiomeProfile.Parse(json.Replace("\"layouts\": [\"landlocked\", \"coast\"]", "\"layouts\": [\"landlocked\"]")) with { Biome = "dunes" };
+        BiomeProfile? Named(string biome) => biome.Equals("dunes", StringComparison.OrdinalIgnoreCase) ? inland : null;
+        Assert.Equal(new GeneratedStage("dunes", 3, false), GeneratedWorld.Parse("dunes,3", Named));
+        Assert.Null(GeneratedWorld.Parse("dunes-coast,3", Named));
+        Assert.Null(GeneratedWorld.Parse("desert,3", Named));
     }
 
     /// <summary>A coastal world's sea polygons are C2's sea material, flat at y = 0, at the repeat and tint C2's own
@@ -61,8 +74,8 @@ public class GeneratedWorldTests
         // Every sea quad, and the shore quads dipping under the sea.
         Assert.True(quads > grid.WaterQuads, $"{quads} sea polygons for {grid.WaterQuads} sea quads");
 
-        float z0 = GeneratedWorld.Centre.Y - grid.HalfExtent, open = GeneratedWorld.BorderCells * GeneratedWorld.ChunkMetres;
-        float land = (GeneratedWorld.BorderCells + GeneratedWorld.CoastCells) * GeneratedWorld.ChunkMetres;
+        float z0 = GeneratedWorld.Centre.Y - grid.HalfExtent, open = GeneratedWorld.BorderCells(grid.Profile) * GeneratedWorld.ChunkMetres;
+        float land = (GeneratedWorld.BorderCells(grid.Profile) + grid.Profile.Sea.CoastCells) * GeneratedWorld.ChunkMetres;
         for (float x = GeneratedWorld.Centre.X - grid.HalfExtent + 32f; x < GeneratedWorld.Centre.X + grid.HalfExtent; x += 64f)
         {
             for (float z = z0 + 32f; z < z0 + (2f * grid.HalfExtent); z += 64f)
@@ -120,10 +133,10 @@ public class GeneratedWorldTests
                 for (int k = 1; k + 1 < corners.Count; k++)
                 {
                     var middle = (corners[0] + corners[k] + corners[k + 1]) / 3f;
-                    float drawn = (p.UvCoords![0].X + p.UvCoords[k].X + p.UvCoords[k + 1].X) / 3f * GeneratedWorld.SurfRingMetres;
+                    float drawn = (p.UvCoords![0].X + p.UvCoords[k].X + p.UvCoords[k + 1].X) / 3f * grid.Profile.Surf.RingMetres;
                     float exact = grid.ShoreDistance(middle.X, middle.Z);
                     if (exact > 0f)
-                        worst = Math.Max(worst, Math.Abs(Math.Min(drawn, GeneratedWorld.SurfRingMetres) - Math.Min(exact, GeneratedWorld.SurfRingMetres)));
+                        worst = Math.Max(worst, Math.Abs(Math.Min(drawn, grid.Profile.Surf.RingMetres) - Math.Min(exact, grid.Profile.Surf.RingMetres)));
                 }
             }
         }
@@ -147,9 +160,9 @@ public class GeneratedWorldTests
                 float low = new[] { (0, 0), (1, 0), (0, 1), (1, 1) }.Min(c => grid.At((qx + c.Item1) * stride, (qz + c.Item2) * stride));
                 var ground = grid.GroundAt(qx, qz);
                 if (ground is GeneratedWorld.Ground.Sand or GeneratedWorld.Ground.Scrub)
-                    Assert.True(low >= GeneratedWorld.BeachTop, $"low {ground} at quad ({qx}, {qz}), {low:0.0} m");
+                    Assert.True(low >= grid.Profile.BeachTop, $"low {ground} at quad ({qx}, {qz}), {low:0.0} m");
                 if (ground == GeneratedWorld.Ground.Beach)
-                    Assert.True(low < GeneratedWorld.BeachTop);
+                    Assert.True(low < grid.Profile.BeachTop);
                 if (low < 0f && ground != GeneratedWorld.Ground.Water)
                 {
                     shore++;
@@ -451,7 +464,7 @@ public class GeneratedWorldTests
     [Fact]
     public void TileObjectsTurnWithTheirTile()
     {
-        var tiles = SeamTiles.Parse(ObjectTiles(width: 2, objects: """[{"kind":"node","name":"hut","x":96,"z":160,"heading":10}]"""));
+        var tiles = SeamTiles.Parse(ObjectTiles(width: 2, objects: """[{"kind":"node","name":"hut","x":96,"z":160,"heading":10}]"""), TileSolverTests.DesertProfile);
         int camp = 1, per = tiles.Samples - 1;
         float unturned = tiles.HeightOf(camp, 0, 3, 5);
         for (int rotation = 0; rotation < 4; rotation++)
@@ -483,7 +496,7 @@ public class GeneratedWorldTests
         gz.Nodes.Add(new GameZNode { Kind = "Object3d", Name = "hut_body", Index = hut + 1, MeshIndex = gz.Meshes.Count - 1 });
         gz.Nodes[hut].Children.Add(hut + 1);
 
-        var tiles = SeamTiles.Parse(ObjectTiles(width: 1, objects: """[{"kind":"node","name":"hut","x":100,"z":300},{"kind":"node","name":"nothere","x":500,"z":500}]"""));
+        var tiles = SeamTiles.Parse(ObjectTiles(width: 1, objects: """[{"kind":"node","name":"hut","x":100,"z":300},{"kind":"node","name":"nothere","x":500,"z":500}]"""), TileSolverTests.DesertProfile);
         GeneratedWorld.Apply(gz, 3, tiles, new[] { new TileSolver.Pin(1, 1, 5, 7) });
         var grid = gz.Generated!;
 
@@ -528,7 +541,7 @@ public class GeneratedWorldTests
         gz.Nodes[hut].Children.Add(hut + 1);
         int shipped = gz.Nodes.Count;
 
-        var tiles = SeamTiles.Parse(ObjectTiles(width: 1, objects: """[{"kind":"node","name":"hut","x":100,"z":300}]"""));
+        var tiles = SeamTiles.Parse(ObjectTiles(width: 1, objects: """[{"kind":"node","name":"hut","x":100,"z":300}]"""), TileSolverTests.DesertProfile);
         GeneratedWorld.Apply(gz, 3, tiles, new[] { new TileSolver.Pin(1, 1, 5, 7) });
 
         Assert.All(gz.Nodes.Take(shipped), n => Assert.False(n.Appended, n.Name));
@@ -547,7 +560,7 @@ public class GeneratedWorldTests
     public void APaintTurnsWithItsTile()
     {
         var tiles = SeamTiles.Parse(ObjectTiles(width: 2, objects: "[]", ground: '4',
-            extra: ""","paint":[{"texture":"stripe","rect":[64,128,1280,192],"u":"x","across":[0.25,0.75]},{"texture":"spots","rect":[0,0,2048,1024],"repeat":128,"u":"z","overlay":true}]"""));
+            extra: ""","paint":[{"texture":"stripe","rect":[64,128,1280,192],"u":"x","across":[0.25,0.75]},{"texture":"spots","rect":[0,0,2048,1024],"repeat":128,"u":"z","overlay":true}]"""), TileSolverTests.DesertProfile);
         (float X, float Z) World(int rotation, float x, float z)
         {
             float d = 1024f, w = 2048f;
@@ -596,7 +609,7 @@ public class GeneratedWorldTests
 
         var tiles = SeamTiles.Parse(ObjectTiles(width: 1, ground: '4',
             objects: """[{"kind":"node","name":"tower","x":100,"z":300,"chapter":"C1"},{"kind":"node","name":"tower","x":500,"z":500,"chapter":"C9"}]""",
-            extra: ""","paint":[{"chapter":"C1","texture":"stripe","rect":[0,0,1024,512]},{"chapter":"C9","texture":"other","rect":[0,512,1024,1024]}]"""));
+            extra: ""","paint":[{"chapter":"C1","texture":"stripe","rect":[0,0,1024,512]},{"chapter":"C9","texture":"other","rect":[0,512,1024,1024]}]"""), TileSolverTests.DesertProfile);
         var read = new List<string>();
         GeneratedWorld.Apply(gz, 3, tiles, new[] { new TileSolver.Pin(1, 0, 5, 7) }, chapters: c =>
         {
@@ -615,7 +628,7 @@ public class GeneratedWorldTests
         var textures = world.PartitionNodes!.Where(i => gz.Nodes[i].Name.StartsWith("gen_", StringComparison.Ordinal))
             .SelectMany(i => gz.Meshes[gz.Nodes[i].MeshIndex].Polygons).Select(p => gz.Materials[p.MaterialIndex].TextureName).ToHashSet();
         Assert.Contains("stripe.tif", textures);
-        Assert.Contains(GeneratedWorld.PavedTexture + ".tif", textures);
+        Assert.Contains(TileSolverTests.DesertProfile.Grounds.Paved.Texture + ".tif", textures);
         Assert.DoesNotContain("other.tif", textures);
     }
 

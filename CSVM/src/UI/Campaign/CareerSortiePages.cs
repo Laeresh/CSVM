@@ -102,7 +102,7 @@ public sealed class CareerSortieDraft
         ArgumentNullException.ThrowIfNull(data);
         var contract = career.Current?.Jobs.ActiveContract ?? throw new InvalidOperationException("no contract taken");
         var stage = contract.Generated;
-        string world = stage != null ? GeneratedWorld.Chapter : chapter ?? CareerSorties.ChapterOf(contract);
+        string world = stage != null ? CareerSorties.ChapterOf(contract) : chapter ?? CareerSorties.ChapterOf(contract);
         MissionSpec? mission = null;
         EscapeMap? map = null;
         BoardPicture? chart = null;
@@ -116,10 +116,10 @@ public sealed class CareerSortieDraft
                 data.LoadChapter(world, CareerDirector.HostMission).ChapterZrdr, data.LoadMissionZrdr);
             if (stage != null)
             {
-                var tiles = SeamTiles.LoadDesert();
+                var tiles = SeamTiles.Load(stage.Biome);
                 // The same pins and coast as the flight's world build, so a strike's base is where the map shows it.
                 var grid = GeneratedWorld.Solve(tiles, stage.Seed, GeneratedSites.PinsFor(contract, tiles, stage.Coast), stage.Coast, stage.Grid)
-                    ?? throw new InvalidOperationException("no desert tile set fits the generated world");
+                    ?? throw new InvalidOperationException($"no {stage.Biome} tile set fits the generated world");
                 if (stage.Grid == null)
                 {
                     career.KeepGrid(grid.Saved);

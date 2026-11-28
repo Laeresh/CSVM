@@ -56,7 +56,7 @@ public static class CareerSorties
     /// launch is unchanged.</summary>
     public static SessionSpec ResolveSpec(SessionSpec spec) =>
         spec.World.CareerSeed is { } seed
-            ? spec.WithCareerChapter(spec.World.GeneratedSeed != null ? GeneratedWorld.Chapter : ChapterOf(ContractBoard.FirstOffer(seed)))
+            ? spec.WithCareerChapter(spec.World.GeneratedSeed != null ? spec.World.Chapter : ChapterOf(ContractBoard.FirstOffer(seed)))
             : spec;
 
     /// <summary>The world model <paramref name="chapter"/> copies for <paramref name="prefab"/>, or

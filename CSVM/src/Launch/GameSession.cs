@@ -62,11 +62,6 @@ public partial class GameSession : Node3D
     // any map, so the seat keeps its index there without ever opening a gate.
     private static readonly Vector3 UnplacedSeat = new(0f, 1e7f, 0f);
 
-    // A generated stage's start when no career sortie gives one. The borrowed chapter's own spawns stand on
-    // ground the desert may bury, as a career job the desert cannot host showed.
-    private static readonly SpawnPoint GeneratedStart = new(
-        new Vector3(Mech3.GeneratedWorld.Centre.X, Mech3.GeneratedWorld.SpawnAltitude, Mech3.GeneratedWorld.Centre.Y), 0f);
-
     // Everything this launch settled, parsed and resolved once (see SessionSpec), the command
     // line verbatim, or the launchscreen's pick (SessionSpec.FromMenu). Every consumer below reads
     // it and nothing re-derives a launch setting; the pristine command line stays on the Launcher.
@@ -1548,15 +1543,15 @@ public partial class GameSession : Node3D
         var chapter = state.Chapter;
         // A generated world rewrites its gamez, so it takes a decode of its own, never the cache's.
         Func<GameZ?> gamez = !_spec.Kind.WorldMode && _spec.World.Zep == null ? () => state.Data.Planes
-            : _spec.World.GeneratedSeed is { } seed ? () => Generated(seed)
+            : _spec.World.GeneratedSeed is { } seed && _spec.World.GeneratedBiome is { } biome ? () => Generated(biome, seed)
             : _decode != null ? () => _decode.Gamez(chapter.Chapter, () => chapter.Gamez)
             : () => chapter.Gamez;
 
         // A career strike pins its base, with the pins the catalogue (CareerDirector.TryCreate) solves with. A menu
         // contract lays the grid its briefing saved, as the catalogue does.
-        GameZ? Generated(int seed)
+        GameZ? Generated(string biome, int seed)
         {
-            var tiles = SeamTiles.LoadDesert();
+            var tiles = SeamTiles.Load(biome);
             bool coast = _spec.World.GeneratedCoast;
             var contract = CareerSorties.ContractFor(_spec)?.Contract;
             return GeneratedWorld.Apply(chapter.FreshGamez?.Invoke(), seed, tiles, GeneratedSites.PinsFor(contract, tiles, coast), coast,
@@ -1570,9 +1565,9 @@ public partial class GameSession : Node3D
             gamez, state.Chapter.Textures, state.Data.Sounds, state.Zrdr, state.Mute);
         state.Gamez = archives.Gamez;
         state.Textures = archives.Textures;
-        if (_spec.World.GeneratedSeed != null)
+        if (state.Gamez?.Generated is { } generated)
         {
-            GeneratedWorld.AddTextures(state.Textures, state.Gamez?.Generated, state.Data.ReadChapterTextures);
+            GeneratedWorld.AddTextures(state.Textures, generated, state.Data.ReadChapterTextures);
         }
         state.Sounds = archives.Sounds;
         state.SoundDefs = archives.SoundDefs;
@@ -2206,10 +2201,12 @@ public partial class GameSession : Node3D
         // A team Dogfight walks its teams' blocks of the whole table instead of the free-for-all's.
         _spawnPicker.SeatTeams = VersusDirector.SpawnTeams(_spec, _wire.Seats);
         // A course flies from its start point alone. The spawn, every rerun and every respawn land
-        // there through the list walk, on the Instant Action start state. A career sortie likewise.
+        // there through the list walk, on the Instant Action start state. A career sortie likewise. A generated world
+        // starts over its middle at the biome's altitude: the chapter's own spawns stand on ground the biome may bury.
         var spawnList = _courseRun?.Course is { } flownCourse ? new List<SpawnPoint> { flownCourse.Start }
             : _career is { } careerStart ? new List<SpawnPoint> { careerStart.Start }
-            : _spec.World.GeneratedSeed != null ? new List<SpawnPoint> { GeneratedStart }
+            : _spec.World.GeneratedBiome is { } startBiome && BiomeProfile.Named(startBiome) is { } over
+                ? new List<SpawnPoint> { new(new Vector3(GeneratedWorld.Centre.X, over.SpawnAltitude, GeneratedWorld.Centre.Y), 0f) }
             : _spawnPicker.LoadSpawnList(state.MissionZrdr, iaScenario);
         int spawnBase = _spawnPicker.ChooseSpawnBase(spawnList);
         _spawnPicker.PlanTeams(spawnList, spawnBase);

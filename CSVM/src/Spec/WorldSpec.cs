@@ -100,11 +100,14 @@ public sealed record WorldSpec
     /// <summary>Resolved. <c>--stage=empty</c> survived: no gamez at all, a generated grid
     /// over a collidable ground plane.</summary>
     public bool EmptyStage { get; private set; }
-    /// <summary>Resolved. <c>--stage=generated:desert,&lt;seed&gt;</c> survived: C2's world with its
-    /// ground generated from this seed (<see cref="Mech3.GeneratedWorld"/>). Null otherwise.</summary>
+    /// <summary>Resolved. <c>--stage=generated:&lt;biome&gt;,&lt;seed&gt;</c> survived: the biome's borrowed chapter's world
+    /// with its ground generated from this seed (<see cref="Mech3.GeneratedWorld"/>). Null otherwise.</summary>
     public int? GeneratedSeed { get; private set; }
-    /// <summary>Resolved. The generated world has a sea along -z: <c>--stage=generated:desert-coast,&lt;seed&gt;</c>.</summary>
+    /// <summary>Resolved. The generated world has a sea along -z: <c>--stage=generated:&lt;biome&gt;-coast,&lt;seed&gt;</c>.</summary>
     public bool GeneratedCoast { get; private set; }
+    /// <summary>Resolved. The generated world's biome, a profile's name (<see cref="Mech3.BiomeProfile"/>), set with
+    /// <see cref="GeneratedSeed"/>.</summary>
+    public string? GeneratedBiome { get; private set; }
     public string? NodeName { get; private set; }
     public string? DestroyName { get; private set; }
     /// <summary><c>--crash[=frame]</c>: the fixed sim frame (<see cref="Utils.GameClock.Frame"/>)
@@ -209,6 +212,7 @@ public sealed record WorldSpec
             CampaignWingman = null,
             GeneratedSeed = sortie.Generated?.Seed,
             GeneratedCoast = sortie.Generated?.Coast ?? false,
+            GeneratedBiome = sortie.Generated?.Biome,
         };
 
     /// <summary>A copy flying <paramref name="sortie"/>, which <c>--career-seed=</c> fills with a
@@ -343,19 +347,20 @@ public sealed record WorldSpec
                 var world = Mech3.GeneratedWorld.Parse(Stage[generated.Length..]);
                 GeneratedSeed = world?.Seed;
                 GeneratedCoast = world?.Coast ?? false;
-                if (GeneratedSeed == null)
+                GeneratedBiome = world?.Biome;
+                if (world == null)
                 {
-                    notes.Add(new SessionSpec.Note("", $"--stage='{Stage}' is not generated:desert[-coast][,<seed>]; ignoring"));
+                    notes.Add(new SessionSpec.Note("", $"--stage='{Stage}' is not generated:<biome>[-coast][,<seed>] over a known biome ({string.Join(", ", Mech3.BiomeProfile.Known)}) offering that sea; ignoring"));
                 }
                 else
                 {
-                    Chapter = Mech3.GeneratedWorld.Chapter;
+                    Chapter = Mech3.BiomeProfile.Named(world.Biome)!.Chapter;
                     ChapterGiven = true;
                 }
             }
             else if (!string.Equals(Stage, "empty", StringComparison.OrdinalIgnoreCase))
             {
-                notes.Add(new SessionSpec.Note("", $"--stage='{Stage}' is not a known stage (only 'empty' or 'generated:desert,<seed>'); ignoring"));
+                notes.Add(new SessionSpec.Note("", $"--stage='{Stage}' is not a known stage (only 'empty' or 'generated:<biome>,<seed>'); ignoring"));
             }
             else if (mode == SessionMode.Viewer || mode == SessionMode.AnimLab || NodeName != null)
             {

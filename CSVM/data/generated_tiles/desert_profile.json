@@ -1,0 +1,41 @@
+{
+  "biome": "desert",
+  "chapter": "C2",
+  "spawn_altitude": 600,
+  "lane_clearance": 150,
+  "grounds": {
+    "sand": { "replaces": "terpat04", "texture": "desert_sand", "bare": "desert_sand_bare" },
+    "scrub": { "replaces": "terpat01", "texture": "desert_scrub", "bare": "desert_scrub_bare", "edge": "desert_scrub_edge" },
+    "rock": { "replaces": "cliff01", "texture": "desert_rock", "edge": "desert_rock_edge" },
+    "paved": { "texture": "desert_paved" },
+    "beach": { "texture": "desert_beach", "edge": "desert_beach_edge" }
+  },
+  "rock_slope": 0.7,
+  "beach_top": 20,
+  "surf": { "ring_metres": 40, "along_metres": 12 },
+  "sea": { "layouts": ["landlocked", "coast"], "coast_cells": 6, "knot_corners": 3, "noise_gain": 2.0 },
+  "tone": { "metres": 1400, "depth": 0.22, "hue_metres": 900, "hue_depth": 0.12 },
+  "density": { "metres": 500, "bare_below": 0.45, "dense_above": 0.65 },
+  "swell": { "metres": 2500, "depth": 25, "above_sea": 60 },
+  "hills": {
+    "metres": 1100, "depth": 130, "warp": 110, "ridge_width": 2.6,
+    "region_metres": 3500, "region_above": 0.51, "region_soft": 0.04,
+    "basin": 135, "sea_high": 100, "margin": 30, "hold_beyond": 600,
+    "clear_metres": 600, "clear_share": 0.4
+  },
+  "channels": {
+    "depth": 10, "half_width": 45, "meander": 200, "bend": 1400, "metres": 1600, "keep": 0.6,
+    "top_low": 240, "top_high": 310, "clear_metres": 320, "clear_from": 0.75
+  },
+  "plants": {
+    "sand_per_ha": 6, "scrub_per_ha": 14, "scrub_set": "desert_scrub",
+    "bed_bushes_per_ha": 40, "bed_bush_set": "desert_bed",
+    "bed_trees_per_ha": 60, "bed_tree_set": "desert_bed_trees",
+    "bed_tree_models": ["spruce.flt", "palmtree1.flt", "palmtree2.flt", "palmtree3.flt"]
+  },
+  "stones": {
+    "scree_per_ha": 100, "rock_per_ha": 15, "scrub_per_ha": 8, "sand_per_ha": 3, "max_slope": 0.7,
+    "open_min_m": 0.25, "open_max_m": 1, "scree_min_m": 0.5, "scree_max_m": 3.5
+  },
+  "map": { "sea_colour": [0.18, 0.30, 0.34], "bed_shade": 0.3 }
+}

@@ -714,17 +714,17 @@ public partial class Launcher : Node3D
         // since a render before the first frame reads back blank.
         if (_spec.Probes.DumpGeneratedMap is { } mapPath)
         {
-            if (_spec.World.GeneratedSeed is not { } mapSeed)
+            if (_spec.World.GeneratedSeed is not { } mapSeed || _spec.World.GeneratedBiome is not { } mapBiome)
             {
-                Log.Error("world", $"--dump-generated-map needs --stage=generated:desert[-coast],<seed>");
+                Log.Error("world", $"--dump-generated-map needs --stage=generated:<biome>[-coast],<seed>");
                 GetTree().Quit(1);
                 return;
             }
 
             bool mapCoast = _spec.World.GeneratedCoast;
             // A career seed's strike pins its airfield, as the flight's world build does.
-            var mapPins = Session.Career.GeneratedSites.PinsFor(Session.Career.CareerSorties.ContractFor(_spec)?.Contract, SeamTiles.LoadDesert(), mapCoast);
-            Callable.From(() => GetTree().Quit(Mech3.GeneratedMap.Dump(mapSeed, mapPath, mapCoast, mapPins) ? 0 : 1)).CallDeferred();
+            var mapPins = Session.Career.GeneratedSites.PinsFor(Session.Career.CareerSorties.ContractFor(_spec)?.Contract, SeamTiles.Load(mapBiome), mapCoast);
+            Callable.From(() => GetTree().Quit(Mech3.GeneratedMap.Dump(mapBiome, mapSeed, mapPath, mapCoast, mapPins) ? 0 : 1)).CallDeferred();
             return;
         }
         // --dump-sticks: the SDL2 stick roster with each stick's counts and resting reads; fails

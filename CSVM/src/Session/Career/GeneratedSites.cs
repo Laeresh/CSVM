@@ -26,9 +26,6 @@ public static class GeneratedSites
     /// <summary>The shortest lane network one route may fly, metres.</summary>
     public const float MinRouteMetres = 3000f;
 
-    /// <summary>Metres a lane flies over the highest ground within <see cref="LaneLook"/> of each of its points.</summary>
-    public const float LaneClearance = 150f;
-
     /// <summary>How far round a lane point the ground counts toward its height, metres: over half the longest leg the tool writes.</summary>
     public const float LaneLook = 160f;
 
@@ -65,15 +62,15 @@ public static class GeneratedSites
     /// <summary>The least distance between two zeppelins' starts, metres, so a client's hull never stands in the gang's.</summary>
     public const float HullSpacing = 3000f;
 
-    /// <summary>The generated desert's solve for <paramref name="seed"/>, the same the world build lays,
+    /// <summary>The generated <paramref name="biome"/>'s solve for <paramref name="seed"/>, the same the world build lays,
     /// with <paramref name="contract"/>'s <see cref="PinsFor"/> and a sea along -z when <paramref name="coast"/>.
     /// The contract's saved grid is laid instead where it has one. Its catalogue is <see cref="From"/>. Throws when no
-    /// desert tile set fits, which the caller reports.</summary>
-    public static GeneratedWorld.Grid Desert(int seed, Contract? contract = null, bool coast = false)
+    /// tile set of the biome fits, which the caller reports.</summary>
+    public static GeneratedWorld.Grid Solve(string biome, int seed, Contract? contract = null, bool coast = false)
     {
-        var tiles = SeamTiles.LoadDesert();
+        var tiles = SeamTiles.Load(biome);
         return GeneratedWorld.Solve(tiles, seed, PinsFor(contract, tiles, coast), coast, contract?.Generated?.Grid)
-            ?? throw new InvalidOperationException("no desert tile set fits the generated world");
+            ?? throw new InvalidOperationException($"no {biome} tile set fits the generated world");
     }
 
     /// <summary><paramref name="mission"/> with its start, every enemy and every third party raised to at least <see cref="Clear"/> over
@@ -83,7 +80,7 @@ public static class GeneratedSites
     {
         ArgumentNullException.ThrowIfNull(mission);
         var probe = new GridProbe(grid);
-        Vector3 Up(Vector3 p, float look = LaneLook) => new(p.X, MathF.Max(p.Y, Clear(probe, p.X, p.Z, look)), p.Z);
+        Vector3 Up(Vector3 p, float look = LaneLook) => new(p.X, MathF.Max(p.Y, Clear(probe, p.X, p.Z, grid.Profile.LaneClearance, look)), p.Z);
         ZeppelinSite? Hull(ZeppelinSite? z) => z is { } site ? site with { Position = Up(site.Position, HullLook) } : null;
         return mission with
         {
@@ -110,8 +107,9 @@ public static class GeneratedSites
         var dice = CareerDice.For(contract.Seed, "generated base");
         int rotation = dice.Range(0, 0, 3);
         var (width, depth) = tiles!.SizeOf(tile, rotation);
-        int border = GeneratedWorld.BorderCells, n = GeneratedWorld.ChunksPerSide;
-        int low = coast ? border + GeneratedWorld.CoastCells : border;
+        var profile = tiles.Profile!;
+        int border = GeneratedWorld.BorderCells(profile), n = GeneratedWorld.ChunksPerSide;
+        int low = coast ? border + profile.Sea.CoastCells : border;
         return new[] { new TileSolver.Pin(tile, rotation, dice.Range(1, border, n - border - width), dice.Range(2, low, n - border - depth)) };
     }
 
@@ -124,18 +122,18 @@ public static class GeneratedSites
         float inner = grid.HalfExtent - grid.BorderMetres;
         var area = new Rect2(GeneratedWorld.Centre.X - inner, GeneratedWorld.Centre.Y - inner, 2f * inner, 2f * inner);
         float Wander(float x, float z, int channel) => LaneWander * Math.Clamp((grid.Noise(x, z, WanderMetres, channel) - 0.5f) / 0.15f, -1f, 1f);
-        return Build(grid.Paths, new GridProbe(grid), grid.RockAt, area, tunes, grid.Pinned,
+        return Build(grid.Paths, new GridProbe(grid), grid.RockAt, area, grid.Profile.LaneClearance, tunes, grid.Pinned,
             p => new Vector3(Wander(p.X, p.Y, 4), Wander(p.X, p.Y, 5), Wander(p.X, p.Y, 6)), hulls);
     }
 
     /// <summary>The routes over <paramref name="area"/> (x, z) joined from <paramref name="paths"/>, and the route points
     /// <paramref name="ground"/> finds flat enough for the largest strike target and <paramref name="rock"/> calls no rock.
     /// With <paramref name="bases"/>, the ground candidates are instead points within <see cref="BaseRadius"/> of a base's middle.
-    /// Each joined point moves by <paramref name="wander"/>'s (x, z) and lifts by its third value, never under its clearance.
-    /// Of <paramref name="hulls"/>, one record per hull node keeps its name, mission and team. Where it starts and flies
+    /// Each joined point moves by <paramref name="wander"/>'s (x, z) and lifts by its third value, never under its
+    /// <see cref="Clear"/> at the biome's <paramref name="clearance"/>. Of <paramref name="hulls"/>, one record per hull node keeps its name, mission and team. Where it starts and flies
     /// comes from the routes and the ground alone, so any biome's world places them the same way.</summary>
-    public static SiteCatalogue Build(IReadOnlyList<Vector2[]> paths, IGroundProbe ground, Func<float, float, bool> rock, Rect2 area, CareerTunes? tunes = null,
-        IReadOnlyList<Rect2>? bases = null, Func<Vector2, Vector3>? wander = null, IEnumerable<ZeppelinSite>? hulls = null)
+    public static SiteCatalogue Build(IReadOnlyList<Vector2[]> paths, IGroundProbe ground, Func<float, float, bool> rock, Rect2 area, float clearance,
+        CareerTunes? tunes = null, IReadOnlyList<Rect2>? bases = null, Func<Vector2, Vector3>? wander = null, IEnumerable<ZeppelinSite>? hulls = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(ground);
@@ -150,7 +148,7 @@ public static class GeneratedSites
             for (int bx = 0; (bx * step) + window <= area.Size.X + 1f; bx++)
             {
                 var box = new Rect2(area.Position.X + (bx * step), area.Position.Y + (bz * step), window, window);
-                if (Route(points, links, lift, box, ground) is { } route)
+                if (Route(points, links, lift, box, ground, clearance) is { } route)
                 {
                     nets.Add(new AiNet { Id = nets.Count, Name = $"gen_lane_{bx}_{bz}", Nodes = route.Nodes, Edges = route.Edges });
                 }
@@ -160,7 +158,7 @@ public static class GeneratedSites
         // A base's candidates ride a net of their own, one point per catalogue spacing cell, so none collapses.
         int lanes = nets.Count;
         bases ??= Array.Empty<Rect2>();
-        var zeppelins = hulls == null ? new List<ZeppelinSite>() : Hulls(nets, hulls, ground, bases);
+        var zeppelins = hulls == null ? new List<ZeppelinSite>() : Hulls(nets, hulls, ground, bases, clearance);
         const float spacing = SiteCatalogue.CandidateSpacing;
         foreach (var site in bases)
         {
@@ -172,7 +170,7 @@ public static class GeneratedSites
                 {
                     if (new Vector2(x, z).DistanceTo(middle) <= BaseRadius)
                     {
-                        at.Add(new AiNetNode(new Vector3(x, Clear(ground, x, z), z), Array.Empty<float>()));
+                        at.Add(new AiNetNode(new Vector3(x, Clear(ground, x, z, clearance), z), Array.Empty<float>()));
                     }
                 }
             }
@@ -216,9 +214,9 @@ public static class GeneratedSites
         return (points, links);
     }
 
-    /// <summary>The height a lane flies at over (x, z): <see cref="LaneClearance"/> over the highest ground, or sea level.
-    /// The ground is read at the chunk mesh's 64 m vertices within <paramref name="look"/> and one more, which bound any leg's ground.</summary>
-    public static float Clear(IGroundProbe ground, float x, float z, float look = LaneLook)
+    /// <summary>The height a lane flies at over (x, z): <paramref name="clearance"/>, the biome's lane clearance, over the highest
+    /// ground, or sea level. The ground is read at the chunk mesh's 64 m vertices within <paramref name="look"/> and one more, which bound any leg's ground.</summary>
+    public static float Clear(IGroundProbe ground, float x, float z, float clearance, float look = LaneLook)
     {
         ArgumentNullException.ThrowIfNull(ground);
         const float vertex = GeneratedWorld.MeshMetres;
@@ -230,13 +228,13 @@ public static class GeneratedSites
                 top = MathF.Max(top, ground.Sample(vx, vz)?.Height ?? 0f);
             }
         }
-        return top + LaneClearance;
+        return top + clearance;
     }
 
     // Each borrowed record, one per hull node, re-placed on a lane route of loops alone, the lowest-flying first. Its route
     // flies level, clear of the ground within HullLook of every point and MooringLook of its start, the route's most open
     // point. A route near a pinned base, or a start within HullSpacing of one already placed, is passed over.
-    private static List<ZeppelinSite> Hulls(List<AiNet> lanes, IEnumerable<ZeppelinSite> borrowed, IGroundProbe ground, IReadOnlyList<Rect2> bases)
+    private static List<ZeppelinSite> Hulls(List<AiNet> lanes, IEnumerable<ZeppelinSite> borrowed, IGroundProbe ground, IReadOnlyList<Rect2> bases, float clearance)
     {
         bool NearBase(Vector3 p) => bases.Any(b => new Vector2(Math.Clamp(p.X, b.Position.X, b.End.X), Math.Clamp(p.Z, b.Position.Y, b.End.Y)).DistanceTo(new Vector2(p.X, p.Z)) < HullLook);
         var open = new List<(AiNet Net, int Start, float Level)>();
@@ -247,7 +245,7 @@ public static class GeneratedSites
             {
                 continue;
             }
-            var clear = net.Nodes.Select(n => Clear(ground, n.Position.X, n.Position.Z, HullLook)).ToList();
+            var clear = net.Nodes.Select(n => Clear(ground, n.Position.X, n.Position.Z, clearance, HullLook)).ToList();
             open.Add((net, clear.IndexOf(clear.Min()), clear.Max()));
         }
 
@@ -261,7 +259,7 @@ public static class GeneratedSites
                 {
                     continue;
                 }
-                float y = MathF.Max(level, Clear(ground, at.X, at.Z, MooringLook));
+                float y = MathF.Max(level, Clear(ground, at.X, at.Z, clearance, MooringLook));
                 var (a, b) = net.Edges.First(e => e.A == start || e.B == start);
                 var points = net.Nodes.Select(n => n.Position with { Y = y }).ToList();
                 float length = net.Edges.Sum(e => points[e.A].DistanceTo(points[e.B]));
@@ -316,7 +314,8 @@ public static class GeneratedSites
 
     // One route over a window: the longest connected part of the lanes inside it, its dead ends pruned when the loops
     // left are long enough. Its points run junctions first, nearest the middle first, then Lead walks the leading ones along a lane.
-    private static (List<AiNetNode> Nodes, List<(int A, int B)> Edges)? Route(List<Vector2> points, List<HashSet<int>> links, float[] lift, Rect2 box, IGroundProbe ground)
+    private static (List<AiNetNode> Nodes, List<(int A, int B)> Edges)? Route(List<Vector2> points, List<HashSet<int>> links, float[] lift, Rect2 box, IGroundProbe ground,
+        float clearance)
     {
         bool Inside(int i) => points[i].X > box.Position.X && points[i].X < box.End.X && points[i].Y > box.Position.Y && points[i].Y < box.End.Y;
         float Length(HashSet<int> set) => set.Sum(i => links[i].Where(n => n > i && set.Contains(n)).Sum(n => points[i].DistanceTo(points[n])));
@@ -363,7 +362,7 @@ public static class GeneratedSites
 
         // Each point clears its own ground, plus its wander's lift when upward. Then it is raised so no climb to a
         // neighbour is steeper than LaneGrade.
-        var height = order.Select(i => Clear(ground, points[i].X, points[i].Y) + MathF.Max(lift[i], 0f)).ToArray();
+        var height = order.Select(i => Clear(ground, points[i].X, points[i].Y, clearance) + MathF.Max(lift[i], 0f)).ToArray();
         for (bool raised = true; raised;)
         {
             raised = false;
