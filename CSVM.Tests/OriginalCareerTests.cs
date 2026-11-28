@@ -69,7 +69,7 @@ public class OriginalCareerTests
             Press(shell, door);
             Assert.Equal(page, shell.Screen);
             Assert.NotEmpty(shell.Compose().Lines);
-            Press(shell, OriginalCareerScreen.PageBackKey);
+            Press(shell, CareerScrapbookPage.PageBackKey);
             Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
         }
 
@@ -87,7 +87,7 @@ public class OriginalCareerTests
         // A repair queued moves no day; the skip row then names the plane the queue hands back.
         Press(shell, CareerBridgePage.HangarKey);
         Press(shell, OriginalCareerScreen.QueueRowPrefix + "0");
-        Press(shell, OriginalCareerScreen.PageBackKey);
+        Press(shell, CareerScrapbookPage.PageBackKey);
         var plane = career.Current!.Planes[0];
         Assert.Equal(0, career.Current.Day);
         Assert.Contains(shell.Compose().Lines, l => l.Text == plane.Build.Name + ", in the shop");
@@ -115,7 +115,7 @@ public class OriginalCareerTests
 
         Assert.False(Row(shell, OriginalCareerScreen.FlyKey).Enabled);
         Assert.Contains(shell.Compose().Lines, l => l.Text == "The captain is hurt, fit in 3 day(s).");
-        Press(shell, OriginalCareerScreen.PageBackKey);
+        Press(shell, CareerScrapbookPage.PageBackKey);
         Assert.Contains(shell.Compose().Lines, l => l.Text == "Captain hurt: fit to fly in 3 day(s)");
         Assert.Equal("SKIP TO CAPTAIN FIT (3 DAYS)", Row(shell, CareerBridgePage.SkipKey).Label);
 
@@ -1135,7 +1135,7 @@ public class OriginalCareerTests
         state.Ledger.TrySpend(state.Day, LedgerCategory.Upkeep, state.Ledger.Cash, "spent");
         Assert.All(TradeRows(shell), r => Assert.False(r.Enabled));
         Assert.Contains("The hangar deck is full. Not enough cash", Lines(shell));
-        Press(shell, OriginalCareerScreen.PageBackKey);
+        Press(shell, CareerScrapbookPage.PageBackKey);
         while (!state.Hands.QuartersFull)
         {
             state.Hands.Enlist(CrewMember.Roll(CrewRole.Mechanic, CareerDice.For(state.Seed, "test-caps", state.Hands.Crew.Count), (5, 5), state.Tunes));
@@ -1476,7 +1476,7 @@ public class OriginalCareerTests
             Terms(shell, OriginalCareerScreen.RivalRowPrefix)[^1].Label, StringComparison.Ordinal);
 
         // BACK and the seat's Back return to the ledger.
-        Press(shell, OriginalCareerScreen.PageBackKey);
+        Press(shell, CareerScrapbookPage.PageBackKey);
         Assert.Equal(OriginalScreen.CareerLedger, shell.Screen);
         Press(shell, OriginalCareerScreen.ReputationKey);
         shell.Step(new MenuCommands { Back = true });
@@ -1490,7 +1490,7 @@ public class OriginalCareerTests
         Press(shell, CareerBridgePage.MapKey);
         Assert.Equal(OriginalScreen.CareerMap, shell.Screen);
         // Each pin is its port's row, standing on the pin; no two hit boxes overlap.
-        var ports = shell.Rows.Where(r => r.Key.StartsWith(OriginalCareerScreen.PortRowPrefix, StringComparison.Ordinal)).ToList();
+        var ports = shell.Rows.Where(r => r.Key.StartsWith(CareerMapPage.PortRowPrefix, StringComparison.Ordinal)).ToList();
         Assert.Equal(CareerPorts.All.Select(p => p.Name), ports.Select(r => r.Label));
         foreach (var (row, port) in ports.Zip(CareerPorts.All))
         {
@@ -1499,32 +1499,32 @@ public class OriginalCareerTests
             Assert.DoesNotContain(ports, o => o != row && row.X < o.X + o.Width && o.X < row.X + row.Width && row.Y < o.Y + o.Height && o.Y < row.Y + row.Height);
         }
 
-        Assert.False(Row(shell, OriginalCareerScreen.TravelKey).Enabled);
+        Assert.False(Row(shell, CareerMapPage.TravelKey).Enabled);
         Assert.Contains(MapLines(shell), l => l == "Pick a port to see the trip");
 
         // TRAVEL and BACK stand in the Atlantic, east of 75 W and south of 37 N.
-        foreach (var key in new[] { OriginalCareerScreen.TravelKey, OriginalCareerScreen.PageBackKey })
+        foreach (var key in new[] { CareerMapPage.TravelKey, CareerScrapbookPage.PageBackKey })
         {
             var plaque = Row(shell, key);
             Assert.True(plaque.X > CareerMapPage.Mainland.ToX(-75) && plaque.Y > CareerMapPage.Mainland.ToY(37), key);
             Assert.True(plaque.X + plaque.Width <= CareerMapPage.Mainland.X + CareerMapPage.Mainland.Width, key);
         }
 
-        Press(shell, OriginalCareerScreen.PortRowPrefix + "0");
-        Assert.False(Row(shell, OriginalCareerScreen.TravelKey).Enabled);
+        Press(shell, CareerMapPage.PortRowPrefix + "0");
+        Assert.False(Row(shell, CareerMapPage.TravelKey).Enabled);
         Assert.Contains(MapLines(shell), l => l == "Already moored here");
 
-        string hollywood = OriginalCareerScreen.PortRowPrefix + PortIndex("hollywood");
+        string hollywood = CareerMapPage.PortRowPrefix + PortIndex("hollywood");
         Press(shell, hollywood);
         var quote = career.Current!.Voyage.TripQuote("hollywood");
         Assert.Equal((6, 1200), (quote.Days, quote.Fuel));
-        Assert.True(Row(shell, OriginalCareerScreen.TravelKey).Enabled);
+        Assert.True(Row(shell, CareerMapPage.TravelKey).Enabled);
         Assert.Contains(MapLines(shell), l => l == "6 day(s), fuel $1,200");
         Assert.Contains(MapLines(shell), l => l == "Threat floor 2, shipyard yes");
 
         var zeppelin = MapZeppelin(shell.Compose());
         Assert.Equal((CareerMapPage.PinAt(CareerPorts.All[0]).X, 0.25f), (zeppelin.X, zeppelin.Revs));
-        Press(shell, OriginalCareerScreen.TravelKey);
+        Press(shell, CareerMapPage.TravelKey);
 
         // The trip is made at once. The map then plays the zeppelin's run from the old port toward the
         // new one, the tag's day counting the trip's days. A Back skips it.
@@ -1559,16 +1559,16 @@ public class OriginalCareerTests
         var shell = Bridge(out var career);
         career.Accept(career.Current!.Voyage.Board.Offers[0].Id);
         Press(shell, CareerBridgePage.MapKey);
-        Press(shell, OriginalCareerScreen.PortRowPrefix + PortIndex("sky-haven"));
+        Press(shell, CareerMapPage.PortRowPrefix + PortIndex("sky-haven"));
 
-        Assert.False(Row(shell, OriginalCareerScreen.TravelKey).Enabled);
+        Assert.False(Row(shell, CareerMapPage.TravelKey).Enabled);
         Assert.Contains(MapLines(shell), l => l == "Fly the contract or abandon it first");
         Assert.Equal("Fly the contract or abandon it first", career.Travel("sky-haven")!.Value.Refusal);
         Assert.Equal(("kapuai", 0), (career.Current.Voyage.Moored.Id, career.Current.Day));
 
         career.Abandon();
         career.Current.Jobs.PendingDefence = career.Current.Voyage.Moored;
-        Assert.False(Row(shell, OriginalCareerScreen.TravelKey).Enabled);
+        Assert.False(Row(shell, CareerMapPage.TravelKey).Enabled);
         Assert.Contains(MapLines(shell), l => l == "Raiders are closing in!");
         Assert.DoesNotContain(MapLines(shell), l => l == "Fly the contract or abandon it first");
     }
@@ -1578,7 +1578,7 @@ public class OriginalCareerTests
     {
         var shell = Bridge(out _, nations: true);
         Press(shell, CareerBridgePage.MapKey);
-        Press(shell, OriginalCareerScreen.PortRowPrefix + PortIndex("manhattan"));
+        Press(shell, CareerMapPage.PortRowPrefix + PortIndex("manhattan"));
         var board = shell.Compose();
 
         // Each sheet is its map and the paper round it; the mainland's covers the scrapbook's book.
@@ -1634,7 +1634,7 @@ public class OriginalCareerTests
             Assert.DoesNotContain(board.Lines, l => l.Text.Contains("Cash", StringComparison.Ordinal) || l.Text.StartsWith("Day ", StringComparison.Ordinal));
             if (door != null)
             {
-                Press(shell, OriginalCareerScreen.PageBackKey);
+                Press(shell, CareerScrapbookPage.PageBackKey);
             }
         }
     }
@@ -1704,7 +1704,7 @@ public class OriginalCareerTests
 
         // The box stands on arriving at the bridge, the skip row names it and no day passes under it.
         Press(shell, CareerBridgePage.CrewKey);
-        Press(shell, OriginalCareerScreen.PageBackKey);
+        Press(shell, CareerScrapbookPage.PageBackKey);
         var box = shell.Dialog!;
         Assert.Equal(new[] { "1", "2", "3" }, box.Answers.Select(a => a.Label));
         string name = Factions.Shipped.Of(rival)?.Name ?? rival;
@@ -1848,7 +1848,7 @@ public class OriginalCareerTests
 
         // No box for the event, the skip and WAIT greyed, the career's end on the bridge.
         Press(shell, CareerBridgePage.CrewKey);
-        Press(shell, OriginalCareerScreen.PageBackKey);
+        Press(shell, CareerScrapbookPage.PageBackKey);
         Assert.Null(shell.Dialog);
         Assert.False(Row(shell, CareerBridgePage.SkipKey).Enabled);
         Assert.False(Row(shell, CareerBridgePage.WaitKey).Enabled);
@@ -1864,7 +1864,7 @@ public class OriginalCareerTests
         Assert.False(career.AnswerEvent(0));
         Assert.False(career.RansomCaptive(0));
         Assert.False(career.ReleaseCaptive(0));
-        Press(shell, OriginalCareerScreen.PageBackKey);
+        Press(shell, CareerScrapbookPage.PageBackKey);
         Press(shell, CareerBridgePage.PortKey);
         Press(shell, OriginalCareerScreen.PortPageKey);
         Press(shell, OriginalCareerScreen.PortPageKey);
@@ -1872,7 +1872,7 @@ public class OriginalCareerTests
         Assert.Single(state.Spoils.Captives);
 
         // The roster marks the save finished.
-        Press(shell, OriginalCareerScreen.PageBackKey);
+        Press(shell, CareerScrapbookPage.PageBackKey);
         Press(shell, CareerBridgePage.BridgeBackKey);
         Press(shell, OriginalShell.CareerKey);
         Assert.Equal("Rusty Gulls (finished)", Row(shell, CareerRosterPage.GangRowPrefix + "0").Label);

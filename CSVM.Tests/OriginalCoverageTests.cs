@@ -105,7 +105,7 @@ public class OriginalCoverageTests : IDisposable
         OriginalCareerScreen.OfferRowPrefix + "3", OriginalCareerScreen.AcceptKey, OriginalCareerScreen.FlyKey);
 
     private static readonly string[] LeaveContracts =
-        { OriginalCareerScreen.AbandonKey, OriginalCareerScreen.PageBackKey, CareerBridgePage.BridgeBackKey };
+        { OriginalCareerScreen.AbandonKey, CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey };
     private static readonly string[] Build = { "MM_B_INSTANTACTION", OriginalInstantActionScreen.BuildKey };
     private static readonly string[] Hub = { "MM_B_INSTANTACTION", OriginalInstantActionScreen.BuildKey, TypeStep + BuildName, OriginalHangarScreen.NameOkKey };
 
@@ -132,7 +132,7 @@ public class OriginalCoverageTests : IDisposable
             new[] { OriginalShell.CareerKey, CareerRosterPage.NameKey, TypeStep + "New Gang", CareerRosterPage.StartKey },
             new[] { CareerBridgePage.BridgeBackKey }),
         new("career-contracts", OriginalScreen.CareerContracts, Then(CareerBridge, CareerBridgePage.ContractsKey),
-            new[] { OriginalCareerScreen.PageBackKey, CareerBridgePage.BridgeBackKey }),
+            new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
 
         // Two points spent on Fee and Salvage, one taken back off the fee, then ACCEPT on the rest.
         new("career-negotiate", OriginalScreen.CareerContracts,
@@ -140,43 +140,43 @@ public class OriginalCoverageTests : IDisposable
                 OriginalCareerScreen.MoreRowPrefix + "1", OriginalCareerScreen.LessRowPrefix + "0", OriginalCareerScreen.AcceptKey),
             LeaveContracts),
         new("career-hangar", OriginalScreen.CareerHangar, Then(CareerBridge, CareerBridgePage.HangarKey),
-            new[] { OriginalCareerScreen.PageBackKey, CareerBridgePage.BridgeBackKey }),
+            new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
         new("career-hangar-queue", OriginalScreen.CareerHangar,
             Then(CareerBridge, CareerBridgePage.HangarKey, OriginalCareerScreen.QueueRowPrefix + "1", OriginalCareerScreen.QueueRowPrefix + "0", OriginalCareerScreen.UpRowPrefix + "0"),
-            new[] { OriginalCareerScreen.PageBackKey, CareerBridgePage.BridgeBackKey }),
+            new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
         new("career-hangar-queue-all", OriginalScreen.CareerHangar,
             Then(CareerBridge, CareerBridgePage.HangarKey, OriginalCareerScreen.QueueAllKey, OriginalCareerScreen.FirstRowPrefix + "1"),
-            new[] { OriginalCareerScreen.PageBackKey, CareerBridgePage.BridgeBackKey }),
+            new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
         new("career-refit", OriginalScreen.HangarEngine, Then(CareerBridge, CareerBridgePage.HangarKey, OriginalCareerScreen.RefitRowPrefix + "0"),
-            new[] { OriginalHangarScreen.CancelBuildKey, OriginalCareerScreen.PageBackKey, CareerBridgePage.BridgeBackKey }),
+            new[] { OriginalHangarScreen.CancelBuildKey, CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
         new("career-refit-paint", OriginalScreen.HangarPaint,
             Then(CareerBridge, CareerBridgePage.HangarKey, OriginalCareerScreen.RefitRowPrefix + "0", "PX_B_PAINT", OriginalHangarScreen.PaintGangKey),
-            new[] { OriginalShell.DialogOkKey, OriginalHangarScreen.CancelBuildKey, OriginalCareerScreen.PageBackKey, CareerBridgePage.BridgeBackKey },
+            new[] { OriginalShell.DialogOkKey, OriginalHangarScreen.CancelBuildKey, CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey },
             Expect: new[] { OriginalShell.DialogOkKey }),
         new("career-crew", OriginalScreen.CareerCrew, Then(CareerBridge, CareerBridgePage.CrewKey, OriginalCareerScreen.HireRowPrefix + "0", OriginalCareerScreen.RaiseRowPrefix + "4"),
-            new[] { OriginalCareerScreen.PageBackKey, CareerBridgePage.BridgeBackKey }),
+            new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
         new("career-crew-fire", OriginalScreen.CareerCrew, Then(CareerBridge, CareerBridgePage.CrewKey, OriginalCareerScreen.FireRowPrefix + "1"),
-            new[] { OriginalShell.DialogNoKey, OriginalCareerScreen.PageBackKey, CareerBridgePage.BridgeBackKey },
+            new[] { OriginalShell.DialogNoKey, CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey },
             Expect: new[] { OriginalShell.DialogYesKey, OriginalShell.DialogNoKey }),
         new("career-ledger", OriginalScreen.CareerLedger, Then(CareerBridge, CareerBridgePage.LedgerKey),
-            new[] { OriginalCareerScreen.PageBackKey, CareerBridgePage.BridgeBackKey }),
+            new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
         new("career-reputation", OriginalScreen.CareerReputation, Then(CareerBridge, CareerBridgePage.LedgerKey, OriginalCareerScreen.ReputationKey),
-            new[] { OriginalCareerScreen.PageBackKey, OriginalCareerScreen.PageBackKey, CareerBridgePage.BridgeBackKey }),
+            new[] { CareerScrapbookPage.PageBackKey, CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
         new("career-port", OriginalScreen.CareerPort, Then(CareerBridge, CareerBridgePage.PortKey),
-            new[] { OriginalCareerScreen.PageBackKey, CareerBridgePage.BridgeBackKey }),
+            new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
         new("career-market", OriginalScreen.CareerPort, Then(CareerBridge, CareerBridgePage.PortKey, OriginalCareerScreen.PortPageKey),
-            new[] { OriginalCareerScreen.PageBackKey, CareerBridgePage.BridgeBackKey }),
+            new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
 
         // The map picks Hollywood and travels there.
         new("career-map", OriginalScreen.CareerMap,
-            Then(CareerBridge, CareerBridgePage.MapKey, OriginalCareerScreen.PortRowPrefix + "4", OriginalCareerScreen.TravelKey),
-            new[] { OriginalCareerScreen.PageBackKey, CareerBridgePage.BridgeBackKey }),
+            Then(CareerBridge, CareerBridgePage.MapKey, CareerMapPage.PortRowPrefix + "4", CareerMapPage.TravelKey),
+            new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
 
         // The port's zeppelin page at a shipyard starts the hangar deck's upgrade.
         new("career-zeppelin", OriginalScreen.CareerPort,
             Then(CareerBridge, ShipyardStep, CareerBridgePage.PortKey, OriginalCareerScreen.PortPageKey, OriginalCareerScreen.PortPageKey,
                 OriginalCareerScreen.PortPageKey, OriginalCareerScreen.ModuleRowPrefix + "0"),
-            new[] { OriginalCareerScreen.PageBackKey, CareerBridgePage.BridgeBackKey }),
+            new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
         new("career-briefing", OriginalScreen.CareerBriefing, CareerSortie,
             Then(new[] { nameof(BoardButton.ReturnToCabin) }, LeaveContracts)),
         new("career-flight-check", OriginalScreen.CareerFlightCheck, Then(CareerSortie, nameof(BoardButton.GoToFlightCheck)),
@@ -203,7 +203,7 @@ public class OriginalCoverageTests : IDisposable
             Then(CareerBridge, PrizesStep, nameof(BoardButton.Continue), CareerBridgePage.PortKey, OriginalCareerScreen.PortPageKey,
                 OriginalCareerScreen.PortPageKey, OriginalCareerScreen.TradeRowPrefix + "1", OriginalCareerScreen.TradeRowPrefix + "0",
                 OriginalCareerScreen.TradeRowPrefix + "1", OriginalCareerScreen.TradeRowPrefix + "0", OriginalCareerScreen.TradeRowPrefix + "4"),
-            new[] { OriginalCareerScreen.PageBackKey, CareerBridgePage.BridgeBackKey }),
+            new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
         // ⚠ The cursor families walk this screen as the picking seat, not as seat 0, which drives
         // nothing here; only the pointer stays seat 0's. ⚠ Leave by the seat's Back over the open
         // list, which a cursor cannot walk off: the walk's completion is the launch itself.

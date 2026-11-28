@@ -101,7 +101,7 @@ public class OriginalCareerPrizesTests
         Assert.Equal(cash + price, state.Ledger.Cash);
 
         // The zeppelin still waits: ACCEPT greys and says where it is settled.
-        Press(shell, OriginalCareerScreen.PageBackKey);
+        Press(shell, CareerScrapbookPage.PageBackKey);
         Press(shell, CareerBridgePage.ContractsKey);
         Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
         Assert.False(Row(shell, OriginalCareerScreen.AcceptKey).Enabled);
@@ -109,13 +109,13 @@ public class OriginalCareerPrizesTests
 
         int ransom = state.Spoils.ZeppelinPrizes.Single().Ransom(state.Tunes);
         cash = state.Ledger.Cash;
-        Press(shell, OriginalCareerScreen.PageBackKey);
+        Press(shell, CareerScrapbookPage.PageBackKey);
         SellPage(shell);
         Press(shell, Trade(shell, "Zeppelin: RANSOM").Key);
         Assert.Equal(cash + ransom, state.Ledger.Cash);
         Assert.Equal(LedgerCategory.Ransom, state.Ledger.Entries[^1].Category);
 
-        Press(shell, OriginalCareerScreen.PageBackKey);
+        Press(shell, CareerScrapbookPage.PageBackKey);
         Press(shell, CareerBridgePage.ContractsKey);
         Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
         Assert.True(Row(shell, OriginalCareerScreen.AcceptKey).Enabled);

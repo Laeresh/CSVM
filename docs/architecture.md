@@ -653,7 +653,8 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/OriginalCredits.cs`, the shell's credits screen (a `partial`): the painted background pane, ABOUT drawn disabled, the DONE plaque.
 - `src/UI/Menu/Original/OriginalJoinBoard.cs`, the join board as one standalone module: the crew manifest, the articles of the crew, the one place a pad signs onto a seat, and a Dogfight's bot rows.
 - `src/UI/Menu/Original/OriginalCareerScreen.cs`, the career's screens on the scrapbook: gang roster, bridge, contract board, hangar repairs, port with the zeppelin's modules, ledger, strategic map, the flight check's plane picker and the sortie's debrief.
-- `src/UI/Menu/Original/CareerMapPage.cs`, the career's strategic map lying on the table: the Natural Earth ground on deckled paper sheets, the nations over it, Hawaii on its own sheet and a pin per port.
+- `src/UI/Menu/Original/CareerMapPage.cs`, the career's strategic map page lying on the table: the Natural Earth ground on deckled paper sheets, the nations over it, Hawaii on its own sheet, a pin per port, TRAVEL and the zeppelin's run.
+- `src/UI/Menu/Original/CareerMapContent.cs`, what the map shows: a port's tag, the status lines above TRAVEL and whether TRAVEL can go.
 - `src/UI/Menu/Original/CareerScrapbookPage.cs`, the base of one career page the career screen routes to: its rows, a press, Back and its drawing, its words in a content class.
 - `src/UI/Menu/Original/CareerBridgePage.cs`, the career's bridge: the gang's lines, the skip and event sortie rows, the plaques to every page, WAIT A DAY, SCUTTLE and a pending event's box.
 - `src/UI/Menu/Original/CareerBridgeContent.cs`, what the bridge shows: its lines, the skip row's label, the event sortie's row, WAIT A DAY's state and the event box's text.

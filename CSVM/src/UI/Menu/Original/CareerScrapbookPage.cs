@@ -13,6 +13,10 @@ namespace CSVM.UI.Menu.Original;
 /// </summary>
 internal abstract class CareerScrapbookPage
 {
+    /// <summary>BACK in the lower right corner of every page that returns to the bridge, or from the
+    /// Reputation page to the ledger.</summary>
+    public const string PageBackKey = "CP_BACK";
+
     /// <summary>A page of <paramref name="router"/>'s over <paramref name="career"/>, drawn with <paramref name="chrome"/>.</summary>
     protected CareerScrapbookPage(OriginalCareerScreen router, CareerFeature career, CareerChrome chrome)
     {
