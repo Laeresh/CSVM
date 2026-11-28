@@ -1127,6 +1127,24 @@ point alternates between the station itself and a point about 99 m out along the
 leader-to-wingman line, and the hold that results is a weave around the leader rather than a
 parade-tight join.
 
+**The co-op start grid keeps this radius.** The push protects the leader alone; a second human
+nearer than 80 m to a wingman's start has nothing keeping the wingman off. A two-seat line centred
+on CM03's `PLAYER_INIT` puts the second seat 71 m ahead of `wingman_1` and 3 m off its track, on a
+collision course. `StartGrid.AiClearanceM` is therefore this 80 m. A field of two or more moves
+sideways in 10 m steps, least shift first and the right of the heading before the left at each
+step, to the first line whose every slot (after the ground lift) is 80 m from every AI aircraft's
+start. The starts are `CampaignRosterPlan.AircraftStarts`, placed through the same `PlacedPose`
+the roster spawns through (a world node of the block's name where one exists). Deactivated
+blocks do not collide and are left out; in the shipped data the nearest is 113 m from any slot,
+and the nearest surface hull 1966 m. The shift is capped at `MaxShiftSpacings`, four slot
+spacings (240 m): a four-seat line's span plus one spacing, so the field still opens beside the
+authored start. The cap is a judgement, not a decode. The largest shift any shipped mission needs
+is 200 m (CM12 at four seats). Past the cap the least-bad line inside it is flown and a warning
+logged. At the 18 m/s nearly every `PLAYER_INIT` starts on
+([spawns](../formats/spawns.md)), 80 m is about four and a half seconds of flight. ⚠ The check is
+distance alone: an AI start more than 80 m astern can still sit in a slot's lane, as the original's
+own solo layouts do (CM02's `devastator_2`, 103 m astern of `PLAYER_INIT` and 7 m off its track).
+
 **Two AI modes short-circuit the law.** Avoid crash (`+0x358 == 3`) steers at the aircraft's own
 position plus **1000 m** of altitude, and stunned (`+0x358 == 4`) returns immediately with no input
 at all. The net follower's avoid-crash case does the same 1000 m climb-out with its own parameter

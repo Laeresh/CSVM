@@ -105,7 +105,7 @@ public sealed class SoundArchive : IDisposable
             if (!TryCached(hdKey, out var hdHit) && Extraction.HdSounds.Current.For(wavName) is { } replacement)
                 return Task.Run(() => Store(hdKey, DecodeReplacement(wavName, replacement, looped)));
             if (hdHit != null)
-                return Task.FromResult(hdHit);
+                return Task.FromResult<AudioStream?>(hdHit);
         }
 
         var key = $"{wavName}|{looped}";

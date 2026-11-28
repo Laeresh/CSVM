@@ -2273,7 +2273,10 @@ public partial class GameSession : Node3D
         // ⚠ Choose the spawn placement ONCE, by picking an implementation here, never by a runtime
         // flag inside one. A --det race stays byte-identical because the shared start is not built.
         // It cannot move up beside new SpawnPicker, which runs before `race` is settled.
-        IFlightStarts flightStarts = coopCampaign ? new StartGrid(_spawnPicker, GroundSampler())
+        IFlightStarts flightStarts = coopCampaign
+            ? new StartGrid(_spawnPicker, GroundSampler(), CampaignRosterPlan.AircraftStarts(
+                state.Zrdr, state.ChapterZrdr, state.MissionZrdr,
+                state.WorldRuntime is { } gridWorld ? name => gridWorld.FindNodes(name) : null))
             : race != null && !_spec.Det ? new SharedSpawnStarts(_spawnPicker)
             : _spawnPicker;
         // ⚠ No count under --det, the shared start's rule: a scripted run and every pinned golden

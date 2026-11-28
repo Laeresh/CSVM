@@ -52,14 +52,14 @@ the field lazily on its first `Assemble`. Answering for the whole field at once 
 the seam, and the constraints that keep it so sit on the interface's own members.
 
 ## src/Session/Roster/StartGrid.cs
-The abreast starting grid and second `IFlightStarts`: it fans slots symmetrically across one
-anchor heading, then lifts the whole field by its lowest terrain clearance. Anchor selection
-stays with `SpawnPicker`, preserving mission `PLAYER_INIT`, Instant Action lists, fallbacks and
-`--pos`; the heading comes from the anchor's position-to-look-at pair, so `--direction` survives.
-Terrain is an injected `Func<Vector3, float?>`, production using `GameSession.GroundSampler()`,
-and `startGrid.slotSpacing`/`startGrid.groundClearance` are registered TUNE values.
-`GameSession` selects this grid for multiplayer campaign sessions alone; a stunt race starts every
-pilot on one point (`SharedSpawnStarts`), and solo and Dogfight keep their own placement paths.
+The abreast starting grid and second `IFlightStarts`: slots fanned across one anchor heading,
+lifted as one by the lowest terrain clearance, moved sideways within `MaxShiftSpacings` (else the
+least-bad line, warned) until every slot is `AiClearanceM` from the AI aircraft starts
+(`CampaignRosterPlan.AircraftStarts`; why 80 m: [aiPilot](../org/aiPilot.md) "The escort law").
+The anchor is `SpawnPicker`'s (`PLAYER_INIT`, the Instant Action lists, `--pos`), heading its
+look-at pair, so `--direction` survives. Terrain is injected (`GameSession.GroundSampler()`); slot
+spacing and ground clearance are TUNE values. Multiplayer campaign sessions alone use it; a stunt
+race starts every pilot on one point (`SharedSpawnStarts`), solo and Dogfight keep their own paths.
 
 ## src/Session/Roster/SharedSpawnStarts.cs
 A time-attack race's `IFlightStarts`: every pilot on the one spawn player 1 takes, position,

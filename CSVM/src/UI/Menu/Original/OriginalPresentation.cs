@@ -564,6 +564,14 @@ public sealed class OriginalPresentation : IMenuPresentation
             // stands on them again; the roster re-read is the door's own.
             _shell.InstantAction.OpenInstantAction();
         }
+        else if (destination is FreeFlightReturn)
+        {
+            _shell.LocalLobby.Enter(OriginalScreen.FreeFlight);
+        }
+        else if (destination is LocalDogfightReturn)
+        {
+            _shell.LocalLobby.Enter(OriginalScreen.Dogfight);
+        }
         else if (destination is InstantActionWrapupReturn wrapup)
         {
             // The numbers are final at the ending and travel with the destination. The session

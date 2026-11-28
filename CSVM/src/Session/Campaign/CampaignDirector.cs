@@ -577,17 +577,9 @@ public sealed class CampaignDirector
         float minActive = inputs.MinAiActiveDist;
         foreach (var spawn in plan.Spawns)
         {
-            // The block's own coordinates and yaw, as the original's roster spawn places. A world
-            // node of the block's name is preferred where one exists, so a mission that animates
-            // the aircraft into place agrees with the roster; most blocks have none.
-            var pos = spawn.Position;
-            var fwd = spawn.Forward;
-            if (inputs.FindNodes?.Invoke(spawn.Name) is { Count: > 0 } nodes
-                && nodes[0].IsInsideTree())
-            {
-                pos = nodes[0].GlobalPosition;
-                fwd = -nodes[0].GlobalTransform.Basis.Z;
-            }
+            // The block's own coordinates and yaw, as the original's roster spawn places, or a
+            // world node of its name; most blocks have none. A co-op grid keeps clear of the same.
+            var (pos, fwd) = CampaignRosterPlan.PlacedPose(spawn, inputs.FindNodes);
 
             if (spawn.Surface)
             {

@@ -514,8 +514,10 @@ when the menu comes back, said semantically; the hierarchy is closed:
 
 | Destination | Raised by | Original lands on |
 |---|---|---|
-| `TopLevel` | the cold start, a Free Flight or Dogfight sortie left early, a failed build, every switch | the top level with its list cursors kept and every pick dropped |
+| `TopLevel` | the cold start, a failed build, every switch | the top level with its list cursors kept and every pick dropped |
 | `InstantAction` | an Instant Action sortie or an authored course left early, and a course the build refused | the Instant Action screen, over the setup that flew |
+| `FreeFlight` | a Free Flight left early | the Free Flight screen, over the chapter and each seat's plane cursor that flew, every confirm dropped |
+| `LocalDogfight` | a local Dogfight (player setup, no network) left early | the Dogfight screen, its seats, rules and map kept, every pick dropped |
 | `CabinReturn(profile)` | leaving a campaign screen for the cabin, and a campaign mission left early | the cabin over the named profile, re-read from the presentation's store |
 | `DebriefReturn(profile, missionSeq, won, skipOffer)` | a campaign mission's end, won or lost (`MenuReturnDestination.ForDebrief`) | the book on the flown mission, under the skip offer's Yes/No when the result raised it |
 
@@ -530,7 +532,8 @@ is re-read from is the presentation's own (`user://Profiles`, or the scratch sto
 a destination a graph lacks maps to the nearest one it has, with a logged warning when a named
 profile cannot be read. The `--menu=` aid is not a destination: it reaches the cold start alone (the
 launcher parks it, the factory reads it, the first `Show` consumes it), so a return after a flight is
-always one of the four above and never the aid's screen again.
+always a destination. The aid never chooses one, though the destination can be the screen it opened
+(a Free Flight launched from `--menu=free-flight` returns to Free Flight).
 
 ## The asset policy
 

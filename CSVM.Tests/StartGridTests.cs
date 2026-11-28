@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Modes;
 using CSVM.Mech3;
+using CSVM.Session.Campaign;
 using CSVM.Session.Roster;
 using CSVM.Spec;
 using CSVM.Utils;
@@ -345,6 +346,95 @@ public class StartGridTests
         // The anchor's own line carries the heading too, so the count is qualified to slot lines.
         Assert.Equal(2, lines.Count(l => l.Contains("grid slot", StringComparison.Ordinal)
             && l.Contains("heading=37°", StringComparison.Ordinal)));
+    }
+
+    // ---- Clear of the AI aircraft starts -------------------------------------------------------
+
+    /// <summary>An AI start on the right-hand slot moves the line sideways by the least that
+    /// clears it. That is 80 m to the left, where the right would take 140. The field keeps its
+    /// spacing, its heading and its altitude.</summary>
+    [Fact]
+    public void AnAiStartOnASlotMovesTheLineSidewaysByTheLeastThatClearsIt()
+    {
+        var ai = new[] { HighAnchor + new Vector3(30f, 0f, 0f) };
+        var starts = new StartGrid(new SpawnPicker(SessionSpec.Parse(new[] { "--stunt" })), Flat(0f), ai)
+            .ChooseStarts(Spawns(HighAnchor, 0f), ZrdrSet.None, 0, 2);
+
+        Assert.Equal(HighAnchor.X - 110f, starts[0].Pos.X, 3);
+        Assert.Equal(HighAnchor.X - 50f, starts[1].Pos.X, 3);
+        foreach (var s in starts)
+        {
+            Assert.Equal(HighAnchor.Y, s.Pos.Y, 3);
+            Assert.Equal(HighAnchor.Z, s.Pos.Z, 3);
+            Assert.True(s.Pos.DistanceTo(ai[0]) >= StartGrid.AiClearanceM);
+        }
+    }
+
+    /// <summary>With AI starts along the whole line's reach, nothing clears. The line then stays
+    /// within the cap of four spacings, flies the least-bad candidate inside it and says so.</summary>
+    [Fact]
+    public void ALineNothingClearsStaysInsideTheCapAndSaysSo()
+    {
+        var ai = Enumerable.Range(-20, 41).Select(i => HighAnchor + new Vector3(i * 40f, 0f, 0f)).ToArray();
+        var lines = new List<string>();
+        IReadOnlyList<FlightStart> starts;
+        using (Log.PushConsoleSink(lines.Add))
+        {
+            starts = new StartGrid(new SpawnPicker(SessionSpec.Parse(new[] { "--stunt" })), Flat(0f), ai)
+                .ChooseStarts(Spawns(HighAnchor, 0f), ZrdrSet.None, 0, 2);
+        }
+
+        float shift = starts.Average(s => s.Pos.X) - HighAnchor.X;
+        Assert.True(MathF.Abs(shift) <= StartGrid.MaxShiftSpacings * Spacing + 0.01f);
+        Assert.Contains(lines, l => l.Contains("grid found no line 80m clear", StringComparison.Ordinal));
+    }
+
+    /// <summary>A lone pilot keeps the anchor exactly, even with an AI start inside its reach. A
+    /// solo flight starts where the mission authors it, as in the original.</summary>
+    [Fact]
+    public void ALonePilotKeepsTheAnchorWhateverStartsBesideIt()
+    {
+        var ai = new[] { HighAnchor + new Vector3(10f, 0f, 0f) };
+        var starts = new StartGrid(new SpawnPicker(SessionSpec.Parse(new[] { "--stunt" })), Flat(0f), ai)
+            .ChooseStarts(Spawns(HighAnchor, 0f), ZrdrSet.None, 0, 1);
+
+        Assert.Equal(HighAnchor, starts.Single().Pos);
+    }
+
+    /// <summary>The walk over every campaign mission's <c>PLAYER_INIT</c> and AI aircraft starts:
+    /// no slot of a 2-, 3- or 4-seat field opens within <see cref="StartGrid.AiClearanceM"/> of
+    /// one. The centred line alone fails it, so the walk does not pass on the data alone. Centred,
+    /// CM03's second seat is 71 m ahead of <c>wingman_1</c> and 3 m off its track.</summary>
+    [ExtractedDataFact]
+    public void NoCoopSlotOfAnyCampaignMissionStartsWithinReachOfAnAiStart()
+    {
+        int centredInside = 0;
+        foreach (var mission in CampaignSequence.Load(TestZrdr.Root))
+        {
+            string chapter = mission.ChapterFolder.ToUpperInvariant();
+            var zrdr = TestZrdr.Mission(chapter, mission.MissionFolder.ToUpperInvariant());
+            // No world off-engine, so every block is at its authored start.
+            var ai = CampaignRosterPlan.AircraftStarts(TestZrdr.Root, TestZrdr.Chapter(chapter), zrdr, null);
+            if (ai.Count == 0)
+            {
+                continue;
+            }
+            for (int seats = 2; seats <= 4; seats++)
+            {
+                // No terrain off-engine, so no lift: the walk measures the line against the AI.
+                var picker = new SpawnPicker(SessionSpec.Parse(Array.Empty<string>()));
+                var starts = new StartGrid(picker, _ => null, ai).ChooseStarts(null, zrdr, 0, seats);
+                var centred = new StartGrid(picker, _ => null).ChooseStarts(null, zrdr, 0, seats);
+                foreach (var start in starts)
+                {
+                    float nearest = ai.Min(a => start.Pos.DistanceTo(a));
+                    Assert.True(nearest >= StartGrid.AiClearanceM,
+                        $"{mission.ChapterFolder}/{mission.MissionFolder} {seats} seats: a slot {nearest:0} m from an AI start");
+                }
+                centredInside += centred.Any(s => ai.Any(a => s.Pos.DistanceTo(a) < StartGrid.AiClearanceM)) ? 1 : 0;
+            }
+        }
+        Assert.True(centredInside > 0);
     }
 
     // ---- Helpers -------------------------------------------------------------------------------
