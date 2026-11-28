@@ -120,8 +120,9 @@ public sealed partial class MapEdgeExtender : Node3D
     private int _blockCells = 1;
     private bool _repeat = true;
 
-    // The canopy clumps each live cell copies from its source cell, null while none stand.
+    // The canopy clumps and a generated world's stones each live cell copies from its source cell, null while none stand.
     private CanopyClumps.Field? _clumps;
+    private GeneratedStones? _stones;
 
     // Whether the live copies draw the Rich variant, so a live Vegetation Quality move rebuilds them.
     private bool _rich = VegetationQualitySetting.RichOn;
@@ -478,17 +479,15 @@ public sealed partial class MapEdgeExtender : Node3D
     public void SetClumps(CanopyClumps.Field? clumps)
     {
         _clumps = clumps;
-        foreach (var (at, cell) in _live)
-        {
-            if (_groundOnly.Contains(at))
-                continue;
-            if (cell.GetNodeOrNull(CanopyClumps.Field.CopyName) is { } old)
-            {
-                cell.RemoveChild(old);
-                old.QueueFree();
-            }
-            AddClumps(cell, at.Item1, at.Item2);
-        }
+        Recopy(CanopyClumps.Field.CopyName, clumps is { } c ? c.Copy : null);
+    }
+
+    /// <summary>A generated world's stones the window's cells copy past the edge, null for none, as
+    /// <see cref="SetClumps"/> does for the clumps.</summary>
+    public void SetStones(GeneratedStones? stones)
+    {
+        _stones = stones;
+        Recopy(GeneratedStones.CopyName, stones is { } s ? s.Copy : null);
     }
 
     /// <summary>Builds the extender for a world, or null when it carries no usable area/partition
@@ -671,20 +670,41 @@ public sealed partial class MapEdgeExtender : Node3D
             _draws[(ix, iz)] = draws;
         }
         if (!groundOnly)
-            AddClumps(cell, ix, iz);
+        {
+            AddCopy(cell, ix, iz, _clumps is { } clumps ? clumps.Copy : null);
+            AddCopy(cell, ix, iz, _stones is { } stones ? stones.Copy : null);
+        }
         if (_tinted)
             ApplyTint(cell, ix, iz);
         return cell;
     }
 
-    // One extension cell's clumps: its source cell's, moved as the cell's ground is.
-    private void AddClumps(Node3D cell, int ix, int iz)
+    // Each live cell drops its copy named `name` and takes a new one from `copy`.
+    private void Recopy(string name, Func<Rect2, Transform3D, Node3D?>? copy)
     {
+        foreach (var (at, cell) in _live)
+        {
+            if (_groundOnly.Contains(at))
+                continue;
+            if (cell.GetNodeOrNull(name) is { } old)
+            {
+                cell.RemoveChild(old);
+                old.QueueFree();
+            }
+            AddCopy(cell, at.Item1, at.Item2, copy);
+        }
+    }
+
+    // One extension cell's copy of its source cell's clumps or stones, moved as the cell's ground is.
+    private void AddCopy(Node3D cell, int ix, int iz, Func<Rect2, Transform3D, Node3D?>? copy)
+    {
+        if (copy == null)
+            return;
         var (sx, fx) = FoldAxis(ix, _cols, _blockCells, _repeat);
         var (sz, fz) = FoldAxis(iz, _rows, _blockCells, _repeat);
         var source = new Rect2(_x0 + (sx * _tileX), _z0 + (sz * _tileZ), _tileX, _tileZ);
-        if (_clumps?.Copy(source, MirrorTransform(ix, iz, sx, fx, sz, fz)) is { } copy)
-            cell.AddChild(copy);
+        if (copy(source, MirrorTransform(ix, iz, sx, fx, sz, fz)) is { } node)
+            cell.AddChild(node);
     }
 
     // ---------------------------------------------------------------- tile-grid overlay

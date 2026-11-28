@@ -710,6 +710,23 @@ public partial class Launcher : Node3D
             GetTree().Quit(_probeRunner.DumpMoonlit() ? 0 : 1);
             return;
         }
+        // --dump-generated-map: the generated stage's map, rendered off-screen and written, no world built. Deferred,
+        // since a render before the first frame reads back blank.
+        if (_spec.Probes.DumpGeneratedMap is { } mapPath)
+        {
+            if (_spec.World.GeneratedSeed is not { } mapSeed)
+            {
+                Log.Error("world", $"--dump-generated-map needs --stage=generated:desert[-coast],<seed>");
+                GetTree().Quit(1);
+                return;
+            }
+
+            bool mapCoast = _spec.World.GeneratedCoast;
+            // A career seed's strike pins its airfield, as the flight's world build does.
+            var mapPins = Session.Career.GeneratedSites.PinsFor(Session.Career.CareerSorties.ContractFor(_spec)?.Contract, SeamTiles.LoadDesert(), mapCoast);
+            Callable.From(() => GetTree().Quit(Mech3.GeneratedMap.Dump(mapSeed, mapPath, mapCoast, mapPins) ? 0 : 1)).CallDeferred();
+            return;
+        }
         // --dump-sticks: the SDL2 stick roster with each stick's counts and resting reads; fails
         // only when no SDL2 loads, since zero sticks is a valid answer.
         string? sdlRepoRoot = _exported ? null : repoRoot;

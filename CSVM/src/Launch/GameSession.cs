@@ -62,6 +62,11 @@ public partial class GameSession : Node3D
     // any map, so the seat keeps its index there without ever opening a gate.
     private static readonly Vector3 UnplacedSeat = new(0f, 1e7f, 0f);
 
+    // A generated stage's start when no career sortie gives one. The borrowed chapter's own spawns stand on
+    // ground the desert may bury, as a career job the desert cannot host showed.
+    private static readonly SpawnPoint GeneratedStart = new(
+        new Vector3(Mech3.GeneratedWorld.Centre.X, Mech3.GeneratedWorld.SpawnAltitude, Mech3.GeneratedWorld.Centre.Y), 0f);
+
     // Everything this launch settled, parsed and resolved once (see SessionSpec), the command
     // line verbatim, or the launchscreen's pick (SessionSpec.FromMenu). Every consumer below reads
     // it and nothing re-derives a launch setting; the pristine command line stays on the Launcher.
@@ -935,7 +940,8 @@ public partial class GameSession : Node3D
             Log.Info("ui", $"labs: {triangles.Length / 3} ground triangles in {watch.ElapsedMilliseconds} ms");
             return triangles;
         });
-        if (_vegetation is { Clutter: { Vegetation: { } vegetation } clutter } stage)
+        // A generated world's entry and noise mask are not C2's, so its lab would save them over C2's.
+        if (_vegetation is { Clutter: { Vegetation: { } vegetation } clutter } stage && gamez.Generated == null)
         {
             _labs!.BuildVegetationLab(vegetation, stage.Apply, clutter.Mask, stage.Apply,
                 p => VegetationGround.LayersAt(gamez, p), (from, dir) => VegetationGround.RayHit(ground.Value, from, dir));
@@ -1538,9 +1544,20 @@ public partial class GameSession : Node3D
         // --zep= grafts one chapter node onto the empty stage, so it needs that chapter's gamez.
         // The bare stage needs only planes.zbd. Chapter is already the flag's own by here.
         var chapter = state.Chapter;
+        // A generated world rewrites its gamez, so it takes a decode of its own, never the cache's.
         Func<GameZ?> gamez = !_spec.Kind.WorldMode && _spec.World.Zep == null ? () => state.Data.Planes
+            : _spec.World.GeneratedSeed is { } seed ? () => Generated(seed)
             : _decode != null ? () => _decode.Gamez(chapter.Chapter, () => chapter.Gamez)
             : () => chapter.Gamez;
+
+        // A career strike pins its base, with the pins the catalogue (CareerDirector.TryCreate) solves with.
+        GameZ? Generated(int seed)
+        {
+            var tiles = SeamTiles.LoadDesert();
+            bool coast = _spec.World.GeneratedCoast;
+            return GeneratedWorld.Apply(chapter.FreshGamez?.Invoke(), seed, tiles, GeneratedSites.PinsFor(CareerSorties.ContractFor(_spec)?.Contract, tiles, coast), coast,
+                state.Data.ReadChapterGamez);
+        }
 
         // ⚠ Do not defer this to the flight audio below: the animation bootstrap builds the world's
         // ambient SOUND_NODE emitters and needs the archive while it runs.
@@ -1549,6 +1566,10 @@ public partial class GameSession : Node3D
             gamez, state.Chapter.Textures, state.Data.Sounds, state.Zrdr, state.Mute);
         state.Gamez = archives.Gamez;
         state.Textures = archives.Textures;
+        if (_spec.World.GeneratedSeed != null)
+        {
+            GeneratedWorld.AddTextures(state.Textures, state.Gamez?.Generated, state.Data.ReadChapterTextures);
+        }
         state.Sounds = archives.Sounds;
         state.SoundDefs = archives.SoundDefs;
         state.SoundGroups = archives.SoundGroups;
@@ -1923,7 +1944,8 @@ public partial class GameSession : Node3D
         // Chapter-scoped data, so the --node= partial stage skips it with the rest of the dressing.
         if (state.NodeSubtree == null)
         {
-            _labs!.BuildAiNetsOverlay(state, _plane, () => AiPlanes, () => _netTrailers);
+            _labs!.BuildAiNetsOverlay(state, _plane, () => AiPlanes, () => _netTrailers,
+                _spec.World.GeneratedSeed != null ? () => _career?.Nets ?? Array.Empty<AiNet>() : null);
         }
 
         // --node=: the built subtree's WORLD-frame box. ⚠ Do not read it from GlobalTransform (the
@@ -1977,7 +1999,7 @@ public partial class GameSession : Node3D
             if (_probes!.DumpTileGrid(_edgeExtender))
                 return false;
         }
-        _vegetation = new VegetationStage(_spec, _plane, _sessionTextures, session.Clutter, _edgeExtender, session.Dressing);
+        _vegetation = new VegetationStage(_spec, _plane, _sessionTextures, session.Clutter, _edgeExtender, session.Dressing, session.Stones);
         // The sky step: the weather rig, its domes and decks' zone, the cloud field and banks, then
         // the lens flare over them (src/Launch/SkyStage.cs).
         _sky!.Build(state, builder);
@@ -2182,6 +2204,7 @@ public partial class GameSession : Node3D
         // there through the list walk, on the Instant Action start state. A career sortie likewise.
         var spawnList = _courseRun?.Course is { } flownCourse ? new List<SpawnPoint> { flownCourse.Start }
             : _career is { } careerStart ? new List<SpawnPoint> { careerStart.Start }
+            : _spec.World.GeneratedSeed != null ? new List<SpawnPoint> { GeneratedStart }
             : _spawnPicker.LoadSpawnList(state.MissionZrdr, iaScenario);
         int spawnBase = _spawnPicker.ChooseSpawnBase(spawnList);
         _spawnPicker.PlanTeams(spawnList, spawnBase);
@@ -3602,14 +3625,24 @@ public partial class GameSession : Node3D
         {
             return;
         }
+        // =enemies also pins the humans' AI teammates (a career wingman), which would provoke the enemies as a human
+        // does, and follows the first enemy. Bare, every AI flies on, so the AI fight each other.
+        var humanTeams = _rigs.Where(r => r.Controller != null).Select(r => r.Controller!.Team).ToHashSet();
         FlightController? follow = null;
+        int pinnedAllies = 0;
         foreach (var ai in AiPlanes)
         {
-            if (ai is { InPlay: true })
+            if (ai is not { InPlay: true })
             {
-                follow = ai;
-                break;
+                continue;
             }
+            if (_spec.Labs.DebugSpectateEnemies && humanTeams.Contains(ai.Team))
+            {
+                (ai.Held, ai.Inert) = (true, true);
+                pinnedAllies++;
+                continue;
+            }
+            follow ??= ai;
         }
         foreach (var rig in _rigs)
         {
@@ -3638,7 +3671,7 @@ public partial class GameSession : Node3D
                 spectator.FollowNode(follow);
             }
         }
-        Log.Info("flight", $"--debug-spectate: {_rigs.Count} human(s) pinned, inert and untargetable; {(follow != null ? $"camera following {follow.Name}" : "camera free at the spawn")} ({AiPlanes.Count} AI aircraft flying)");
+        Log.Info("flight", $"--debug-spectate: {_rigs.Count} human(s) and {pinnedAllies} AI teammate(s) pinned, inert and untargetable; {(follow != null ? $"camera following {follow.Name}" : "camera free at the spawn")} ({AiPlanes.Count} AI aircraft flying)");
     }
 
     // A co-op campaign human whose aircraft is lost while the others fly on uses the same

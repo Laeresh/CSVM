@@ -740,6 +740,7 @@ public sealed class TextureArchive : IDisposable
     // Lookup name (the record's Key, today's PNG base name) -> the record.
     private readonly Dictionary<string, TextureImage> _byBaseName = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ImageTexture?> _cache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ImageTexture> _normals = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (bool HasAlpha, bool Soft, AlphaClass Class)> _alphaInfo = new(StringComparer.OrdinalIgnoreCase);
     // "texture|base sheet" -> its coast profile, null where the pixels give no crossing.
     private readonly Dictionary<string, CoastProfile?> _coastProfiles = new(StringComparer.OrdinalIgnoreCase);
@@ -758,6 +759,8 @@ public sealed class TextureArchive : IDisposable
     private readonly HashSet<string> _reportedOddMips = new(StringComparer.OrdinalIgnoreCase);
     // The archive's HD pack name (TextureSet.Archive), which names its replacements' chapter entries.
     private readonly string _archive;
+    // Base name -> the archive a borrowed record came from (AddBorrowed), whose HD entry names it.
+    private readonly Dictionary<string, string> _borrowedFrom = new(StringComparer.OrdinalIgnoreCase);
     // Base name -> the original's size, for every texture an HD replacement took over. Its texture
     // reports that size, as HdArt's 2D art does: the compass tape draws archive art by pixel rects.
     private readonly Dictionary<string, Vector2I> _hdSizes = new(StringComparer.OrdinalIgnoreCase);
@@ -1097,7 +1100,8 @@ public sealed class TextureArchive : IDisposable
             var prep = new HdPrep(original.GetFormat(), alpha && !SoftAlpha(original, baseName));
             original.Dispose();
             // ⚠ The worker touches only the pack, which locks its reads, and its own new Image.
-            _hdAhead[name] = (prep, Task.Run(() => HdArt.Decode(hd.ForWorld(_archive, name)) is { } big ? Prepared(big, prep) : null));
+            string archive = ArchiveOf(name);
+            _hdAhead[name] = (prep, Task.Run(() => HdArt.Decode(hd.ForWorld(archive, name)) is { } big ? Prepared(big, prep) : null));
             started++;
         }
 
@@ -1171,7 +1175,7 @@ public sealed class TextureArchive : IDisposable
         if (Lookup(materialTextureName) is not { } texture)
             return null;
         var img = ImageOf(texture);
-        if (authored || HdArt.Decode(Extraction.HdTextures.Current.ForWorld(_archive, texture.Key)) is not { } big)
+        if (authored || HdArt.Decode(Extraction.HdTextures.Current.ForWorld(ArchiveOf(texture.Key), texture.Key)) is not { } big)
             return img;
         if (big.GetFormat() != img.GetFormat())
             big.Convert(img.GetFormat());
@@ -1200,6 +1204,65 @@ public sealed class TextureArchive : IDisposable
     /// a unit test cannot construct; the after-<see cref="Dispose"/> contract is asserted here.</summary>
     public TextureImage? Lookup(string materialTextureName) =>
         Read(Path.GetFileNameWithoutExtension(materialTextureName));
+
+    /// <summary>Answers <paramref name="name"/> with <paramref name="image"/> from now on, in place of
+    /// any texture the game ships by that name; the generated world's ground. The record's key is
+    /// <paramref name="key"/>, the name an HD pack is asked for, so no pack paints over it.
+    /// The optional tangent-space normal map (<paramref name="normal"/>) is what <see cref="NormalOf"/> answers.</summary>
+    public void AddGenerated(string name, string key, Image image, Image? normal = null)
+    {
+        bool alpha = image.DetectAlpha() != Image.AlphaMode.None;
+        image.Convert(alpha ? Image.Format.Rgba8 : Image.Format.Rgb8);
+        _byBaseName[name] = new TextureImage(name, key, image.GetWidth(), image.GetHeight(),
+            alpha ? AlphaClass.Full : AlphaClass.None, 0, alpha, image.GetData());
+        _cache.Remove(name);
+        _normals.Remove(name);
+        if (normal != null)
+        {
+            normal.Convert(Image.Format.Rgb8);
+            normal.GenerateMipmaps();
+            _normals[name] = TextureUpload.Create(normal);
+        }
+    }
+
+    /// <summary>Takes each of <paramref name="names"/> this archive does not hold by its exact name from
+    /// <paramref name="donor"/>, another chapter's archive, with its authored <c>_1</c>/<c>_2</c> levels. A name both hold
+    /// keeps this archive's record unless <paramref name="takeOver"/>. An HD pack is asked for a taken record under the
+    /// donor's entry. Returns how many it took.</summary>
+    public int AddBorrowed(TextureSet donor, IEnumerable<string> names, bool takeOver = false)
+    {
+        int took = 0;
+        foreach (string name in names)
+        {
+            string baseName = Path.GetFileNameWithoutExtension(name);
+            if ((!takeOver && _byBaseName.ContainsKey(baseName)) || donor.Find(baseName) is null)
+            {
+                continue;
+            }
+            _cache.Remove(baseName);
+            // A taken-over name's levels are the donor's, or none.
+            _byBaseName.Remove($"{baseName}_1");
+            _byBaseName.Remove($"{baseName}_2");
+            foreach (string key in new[] { baseName, $"{baseName}_1", $"{baseName}_2" })
+            {
+                if (donor.Find(key) is not { } texture)
+                {
+                    continue;
+                }
+                _byBaseName[texture.Key] = texture;
+                _alphaClasses[texture.Name] = texture.Alpha;
+                _renderFlags[texture.Name] = texture.RenderFlags;
+                _borrowedFrom[texture.Key] = donor.Archive;
+            }
+            took++;
+        }
+        return took;
+    }
+
+    /// <summary>The normal map <see cref="AddGenerated"/> gave a texture, null for every texture the
+    /// game ships. A world surface wearing one takes the ground normal arm.</summary>
+    public ImageTexture? NormalOf(string materialTextureName) =>
+        _normals.GetValueOrDefault(Path.GetFileNameWithoutExtension(materialTextureName));
 
     /// <summary>The coast profile of a <see cref="PaintedCoasts"/> texture, read off its authored
     /// pixels against the mean colour of the base sheet <paramref name="baseTexture"/>, and cached.
@@ -1546,8 +1609,10 @@ public sealed class TextureArchive : IDisposable
             Drop(ahead.Image);
         }
 
-        return HdArt.Decode(Extraction.HdTextures.Current.ForWorld(_archive, archiveName));
+        return HdArt.Decode(Extraction.HdTextures.Current.ForWorld(ArchiveOf(archiveName), archiveName));
     }
+
+    private string ArchiveOf(string key) => _borrowedFrom.GetValueOrDefault(key, _archive);
 
     // Resolve, then the after-Dispose contract on a name that resolved.
     private TextureImage? Read(string baseName)

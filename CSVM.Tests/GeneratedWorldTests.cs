@@ -1,0 +1,618 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using CSVM.Mech3;
+using Godot;
+using Xunit;
+
+namespace CSVM.Tests;
+
+/// <summary>The generated world's swap (<see cref="GeneratedWorld"/>) on a hand-built world. The
+/// ground leaves the partition, markers stay, and chunks fill a 16 km grid. Engine-free.</summary>
+[Trait("Tier", "Quick")]
+public class GeneratedWorldTests
+{
+    /// <summary>The stage spec reads a desert, landlocked or with a coast, with or without a seed, and nothing else.</summary>
+    [Fact]
+    public void TheSpecNamesTheDesertAndItsSeed()
+    {
+        Assert.Equal((42, false), GeneratedWorld.Parse("desert,42"));
+        Assert.Equal((1, false), GeneratedWorld.Parse("Desert"));
+        Assert.Equal((7, true), GeneratedWorld.Parse("desert-coast,7"));
+        Assert.Equal((1, true), GeneratedWorld.Parse("Desert-Coast"));
+        Assert.Null(GeneratedWorld.Parse("plains,3"));
+        Assert.Null(GeneratedWorld.Parse("desert,x"));
+    }
+
+    /// <summary>A coastal world's sea polygons are C2's sea material, flat at y = 0, at the repeat and tint C2's own
+    /// sea polygons draw. The -z strip is all sea, and the land past the coast cells has none.</summary>
+    [Fact]
+    public void ACoastalWorldDrawsItsSeaAsTheChaptersSea()
+    {
+        var gz = HandBuiltWorld(out var world, out _, out int marker);
+        gz.Materials.Add(new GameZMaterial { TextureName = "water1.tif" });
+        int water = gz.Materials.Count - 1;
+        var sea = new GameZMesh();
+        sea.Vertices.Add(new Vector3(0f, 0f, 0f));
+        sea.Vertices.Add(new Vector3(300f, 0f, 400f));
+        var tint = new Color(0.5f, 0.6f, 0.7f);
+        var poly = new GameZPolygon { MaterialIndex = water, UvCoords = new List<Vector2> { Vector2.Zero, new(1f, 0f) }, VertexColors = new List<Color> { tint, tint } };
+        poly.VertexIndices.AddRange(new[] { 0, 1 });
+        sea.Polygons.Add(poly);
+        gz.Meshes.Add(sea);
+
+        GeneratedWorld.Apply(gz, 2, TileSolverTests.Desert, null, coast: true);
+        var grid = gz.Generated!;
+        Assert.True(grid.WaterQuads > 0);
+        int quads = 0;
+        foreach (var idx in world.PartitionNodes!.Where(i => i != marker))
+        {
+            var mesh = gz.Meshes[gz.Nodes[idx].MeshIndex];
+            foreach (var p in mesh.Polygons.Where(p => p.MaterialIndex == water))
+            {
+                quads++;
+                Assert.Null(p.OverlayPasses);
+                var (a, b) = (mesh.Vertices[p.VertexIndices[0]], mesh.Vertices[p.VertexIndices[1]]);
+                Assert.All(p.VertexIndices, v => Assert.Equal(0f, mesh.Vertices[v].Y));
+                Assert.Equal(500f, a.DistanceTo(b) / (p.UvCoords![1] - p.UvCoords[0]).Length(), 0.01);
+                Assert.All(p.VertexColors!, c => Assert.Equal(tint, c));
+            }
+        }
+        // Every sea quad, and the shore quads dipping under the sea.
+        Assert.True(quads > grid.WaterQuads, $"{quads} sea polygons for {grid.WaterQuads} sea quads");
+
+        float z0 = GeneratedWorld.Centre.Y - grid.HalfExtent, open = GeneratedWorld.BorderCells * GeneratedWorld.ChunkMetres;
+        float land = (GeneratedWorld.BorderCells + GeneratedWorld.CoastCells) * GeneratedWorld.ChunkMetres;
+        for (float x = GeneratedWorld.Centre.X - grid.HalfExtent + 32f; x < GeneratedWorld.Centre.X + grid.HalfExtent; x += 64f)
+        {
+            for (float z = z0 + 32f; z < z0 + (2f * grid.HalfExtent); z += 64f)
+            {
+                if (z < z0 + open)
+                    Assert.True(grid.WaterAt(x, z) && grid.HeightAt(x, z) < 0f, $"no open sea at ({x}, {z})");
+                else if (z > z0 + land)
+                    Assert.False(grid.WaterAt(x, z), $"sea past the coast at ({x}, {z})");
+            }
+        }
+    }
+
+    /// <summary>A coastal world's land stops at the waterline: no land corner lies under the sea, and the shore's cut
+    /// corners lie on y = 0. With the chapter's surf ring material, a ring runs along the shore flat at y = 0 over the
+    /// sheet. Its U is at most 1 at the seaward edge and below 0 under the land.</summary>
+    [Fact]
+    public void ACoastalWorldsLandStopsAtTheWaterlineUnderItsSurf()
+    {
+        var gz = HandBuiltWorld(out var world, out _, out int marker);
+        var sea = new GameZMesh();
+        sea.Vertices.Add(new Vector3(0f, 0f, 0f));
+        sea.Vertices.Add(new Vector3(300f, 0f, 400f));
+        foreach (var name in new[] { "water1.tif", "srf0001.tif" })
+        {
+            gz.Materials.Add(new GameZMaterial { TextureName = name });
+            var poly = new GameZPolygon { MaterialIndex = gz.Materials.Count - 1, UvCoords = new List<Vector2> { Vector2.Zero, new(1f, 0f) } };
+            poly.VertexIndices.AddRange(new[] { 0, 1 });
+            sea.Polygons.Add(poly);
+        }
+        gz.Meshes.Add(sea);
+        int water = gz.Materials.Count - 2, surf = gz.Materials.Count - 1;
+
+        GeneratedWorld.Apply(gz, 2, TileSolverTests.Desert, null, coast: true);
+        var grid = GeneratedWorld.Solve(TileSolverTests.Desert, 2, null, true)!;
+        int cut = 0, rings = 0, underLand = 0;
+        float worst = 0f;
+        foreach (var idx in world.PartitionNodes!.Where(i => i != marker))
+        {
+            var mesh = gz.Meshes[gz.Nodes[idx].MeshIndex];
+            foreach (var p in mesh.Polygons.Where(p => p.MaterialIndex != water))
+            {
+                var corners = p.VertexIndices.Select(v => mesh.Vertices[v]).ToList();
+                if (p.MaterialIndex != surf)
+                {
+                    Assert.All(corners, v => Assert.True(v.Y >= 0f, $"land under the sea at {v}"));
+                    cut += corners.Count(v => v.Y == 0f);
+                    continue;
+                }
+                rings++;
+                Assert.Equal(1, p.Priority);
+                Assert.All(corners, v => Assert.Equal(0f, v.Y));
+                Assert.All(p.UvCoords!, uv => Assert.True(uv.X <= 1.0001f, $"a ring corner past its seaward edge, u {uv.X}"));
+                underLand += p.UvCoords!.Count(uv => uv.X < 0f);
+                // The ring's distance across each of its triangles follows the waterline, as across a cove's mouth.
+                for (int k = 1; k + 1 < corners.Count; k++)
+                {
+                    var middle = (corners[0] + corners[k] + corners[k + 1]) / 3f;
+                    float drawn = (p.UvCoords![0].X + p.UvCoords[k].X + p.UvCoords[k + 1].X) / 3f * GeneratedWorld.SurfRingMetres;
+                    float exact = grid.ShoreDistance(middle.X, middle.Z);
+                    if (exact > 0f)
+                        worst = Math.Max(worst, Math.Abs(Math.Min(drawn, GeneratedWorld.SurfRingMetres) - Math.Min(exact, GeneratedWorld.SurfRingMetres)));
+                }
+            }
+        }
+        Assert.True(cut > 0 && rings > 0 && underLand > 0, $"{cut} cut land corners, {rings} ring polygons, {underLand} ring corners under land");
+        Assert.True(worst < 6f, $"the ring's distance strays {worst:0.0} m from the waterline's");
+    }
+
+    /// <summary>On a coastal world sand and scrub reaching below the beach line are beach, so no ground under the sea
+    /// grows plants. Every land quad dipping under it is beach or rock. A world without sea has no beach.</summary>
+    [Fact]
+    public void ACoastsLowSandIsBeach()
+    {
+        var grid = GeneratedWorld.Solve(TileSolverTests.Desert, 1, null, true)!;
+        Assert.Equal(0, GeneratedWorld.Solve(TileSolverTests.Desert, 1)!.BeachQuads);
+        Assert.True(grid.BeachQuads > 0);
+        int stride = (int)(GeneratedWorld.MeshMetres / grid.Spacing), shore = 0;
+        for (int qz = 0; qz < grid.Quads; qz++)
+        {
+            for (int qx = 0; qx < grid.Quads; qx++)
+            {
+                float low = new[] { (0, 0), (1, 0), (0, 1), (1, 1) }.Min(c => grid.At((qx + c.Item1) * stride, (qz + c.Item2) * stride));
+                var ground = grid.GroundAt(qx, qz);
+                if (ground is GeneratedWorld.Ground.Sand or GeneratedWorld.Ground.Scrub)
+                    Assert.True(low >= GeneratedWorld.BeachTop, $"low {ground} at quad ({qx}, {qz}), {low:0.0} m");
+                if (ground == GeneratedWorld.Ground.Beach)
+                    Assert.True(low < GeneratedWorld.BeachTop);
+                if (low < 0f && ground != GeneratedWorld.Ground.Water)
+                {
+                    shore++;
+                    Assert.True(ground is GeneratedWorld.Ground.Beach or GeneratedWorld.Ground.Rock, $"{ground} under the sea at quad ({qx}, {qz})");
+                    // A shore quad holds the waterline, so its corners read their distance to it, signed by side.
+                    float x = GeneratedWorld.Centre.X - grid.HalfExtent + (qx * GeneratedWorld.MeshMetres), z = GeneratedWorld.Centre.Y - grid.HalfExtent + (qz * GeneratedWorld.MeshMetres);
+                    Assert.True(grid.ShoreDistance(x, z) is var d && (grid.At(qx * stride, qz * stride) >= 0f ? d <= 0f : d > 0f) && MathF.Abs(d) < 2f * GeneratedWorld.MeshMetres);
+                }
+            }
+        }
+        Assert.True(shore > 0);
+    }
+
+    /// <summary>Hill country covers part of each map and leaves the rest flat. A pinned airfield's paving stays level
+    /// with hills near its box. The border's outer samples equal those a block in, so the repeats meet. No sand or
+    /// scrub in hill country is steeper than the tool's rock rule.</summary>
+    [Fact]
+    public void HillCountryIsHeldOverAPinAndFoldedAtTheBorder()
+    {
+        var tiles = TileSolverTests.Desert;
+        int air = tiles.Tiles.Select(t => t.Name).ToList().IndexOf("airfield");
+        bool hillsBesideAPin = false;
+        for (int seed = 1; seed <= 6; seed++)
+        {
+            var grid = GeneratedWorld.Solve(tiles, seed, new[] { new TileSolver.Pin(air, seed % 4, 6, 6) })!;
+            int stride = (int)(GeneratedWorld.MeshMetres / grid.Spacing), hilly = 0;
+            float x0 = GeneratedWorld.Centre.X - grid.HalfExtent, z0 = GeneratedWorld.Centre.Y - grid.HalfExtent;
+            var paved = new List<float>();
+            for (int qz = 0; qz < grid.Quads; qz++)
+            {
+                for (int qx = 0; qx < grid.Quads; qx++)
+                {
+                    var corners = new[] { (0, 0), (1, 0), (0, 1), (1, 1) }.Select(c => grid.At((qx + c.Item1) * stride, (qz + c.Item2) * stride)).ToArray();
+                    float mx = x0 + ((qx + 0.5f) * GeneratedWorld.MeshMetres), mz = z0 + ((qz + 0.5f) * GeneratedWorld.MeshMetres);
+                    bool hill = grid.Hill(mx, mz) > 0f;
+                    hilly += hill ? 1 : 0;
+                    var ground = grid.GroundAt(qx, qz);
+                    if (ground == GeneratedWorld.Ground.Paved)
+                        paved.AddRange(corners);
+                    if (hill && ground is GeneratedWorld.Ground.Sand or GeneratedWorld.Ground.Scrub)
+                        Assert.True(corners.Max() - corners.Min() <= 0.7f * GeneratedWorld.MeshMetres, $"seed {seed}: steep {ground} at quad ({qx}, {qz})");
+                }
+            }
+            Assert.InRange(hilly / (float)(grid.Quads * grid.Quads), 0.02f, 0.9f);
+            Assert.NotEmpty(paved);
+            Assert.True(paved.Max() - paved.Min() <= 0.5f, $"seed {seed}: the paving spans {paved.Max() - paved.Min():0.00} m");
+            var box = grid.Pinned[0].Grow(300f);
+            for (float x = box.Position.X; x <= box.End.X; x += 64f)
+                for (float z = box.Position.Y; z <= box.End.Y; z += 64f)
+                    hillsBesideAPin |= grid.Hill(x, z) > 50f;
+
+            int fold = (int)(grid.BorderMetres / grid.Spacing), last = grid.Samples - 1;
+            for (int k = 0; k < grid.Samples; k++)
+            {
+                Assert.Equal(grid.At(0, k), grid.At(fold, k), 3);
+                Assert.Equal(grid.At(last, k), grid.At(last - fold, k), 3);
+                Assert.Equal(grid.At(k, 0), grid.At(k, fold), 3);
+                Assert.Equal(grid.At(k, last), grid.At(k, last - fold), 3);
+            }
+        }
+        Assert.True(hillsBesideAPin);
+    }
+
+    /// <summary>Plateau channels lie on plateau tops only and leave the tile's ground under them. No quad a bed reaches has
+    /// a tile corner near the basin, and none lies in a pinned box. The channel field reads alike on both sides of the
+    /// border block, so its repeats meet.</summary>
+    [Fact]
+    public void PlateauChannelsKeepToPlateauTopsOffPinsAndFoldAtTheBorder()
+    {
+        var tiles = TileSolverTests.Desert;
+        int air = tiles.Tiles.Select(t => t.Name).ToList().IndexOf("airfield"), per = tiles.Samples - 1, stride = per / tiles.Quads;
+        int beds = 0, bordered = 0;
+        for (int seed = 1; seed <= 6; seed++)
+        {
+            var grid = GeneratedWorld.Solve(tiles, seed, new[] { new TileSolver.Pin(air, seed % 4, 6, 6) })!;
+            float x0 = GeneratedWorld.Centre.X - grid.HalfExtent, z0 = GeneratedWorld.Centre.Y - grid.HalfExtent;
+            int here = 0;
+            for (int qz = 0; qz < grid.Quads; qz++)
+            {
+                for (int qx = 0; qx < grid.Quads; qx++)
+                {
+                    var middle = new Vector2(x0 + ((qx + 0.5f) * GeneratedWorld.MeshMetres), z0 + ((qz + 0.5f) * GeneratedWorld.MeshMetres));
+                    if (grid.Bed(middle.X, middle.Y) <= 0f)
+                        continue;
+                    here++;
+                    var (tile, rot, dx, dz) = grid.Placements[(qz / tiles.Quads * GeneratedWorld.ChunksPerSide) + (qx / tiles.Quads)];
+                    int a = (dx * tiles.Quads) + (qx % tiles.Quads), b = (dz * tiles.Quads) + (qz % tiles.Quads);
+                    float low = new[] { (0, 0), (1, 0), (0, 1), (1, 1) }.Min(c => tiles.HeightOf(tile, rot, (a + c.Item1) * stride, (b + c.Item2) * stride));
+                    Assert.True(low > 180f, $"seed {seed}: a bed at quad ({qx}, {qz}) reaches down to {low:0} m");
+                    Assert.Equal((GeneratedWorld.Ground)tiles.GroundOf(tile, rot, a, b), grid.GroundAt(qx, qz));
+                    Assert.DoesNotContain(grid.Pinned, box => box.HasPoint(middle));
+                }
+            }
+            beds += here;
+
+            // Mirrored about the border block's middle, a point reads the same channel weight as its twin.
+            for (float s = 0f; s <= grid.BorderMetres; s += 16f)
+            {
+                for (float t = 8f; t < 2f * grid.HalfExtent; t += 96f)
+                {
+                    float w = grid.Channel(x0 + s, z0 + t);
+                    Assert.Equal(w, grid.Channel(x0 + grid.BorderMetres - s, z0 + t));
+                    Assert.Equal(grid.Channel(x0 + t, z0 + s), grid.Channel(x0 + t, z0 + grid.BorderMetres - s));
+                    bordered += w > 0.5f ? 1 : 0;
+                }
+            }
+        }
+        Assert.True(beds > 0 && bordered > 0, $"{beds} bed quads, {bordered} border points on a bed");
+    }
+
+    /// <summary>A channel's plants follow its weight. The bushes take it whole and the listed trees only past half of it,
+    /// so the trees stand toward a bed's middle. An entry whose sand has no set grows none.</summary>
+    [Fact]
+    public void BedPlantsThickenTowardABedsMiddle()
+    {
+        var grid = GeneratedWorld.Solve(TileSolverTests.Desert, 22)!;
+        var kinds = new[] { "brush1.flt", "spruce.flt", "palmtree1.flt" }.Select(m => new VegetationKind(m)).ToList();
+        var entry = new VegetationEntry
+        {
+            Kinds = kinds,
+            Sets = new[] { new VegetationSet("scrub", new[] { "brush1.flt" }, 2.9f) },
+            Picks = new[] { new TexturePick("terpat04.tif", "scrub") },
+        };
+        var plants = GeneratedWorld.BedPlants(grid, entry);
+        Assert.Equal(2, plants.Count);
+        Assert.Equal(new[] { "brush1.flt" }, plants[0].Set.Models);
+        Assert.Equal(new[] { "spruce.flt", "palmtree1.flt" }, plants[1].Set.Models);
+        int middles = 0;
+        for (float z = -8000f; z < -4000f; z += 48f)
+        {
+            for (float x = -8000f; x < -4000f; x += 8f)
+            {
+                float w = grid.Bed(x, z), tree = plants[1].Weight(x, z);
+                Assert.Equal(w, plants[0].Weight(x, z));
+                Assert.True(w > 0.5f || tree == 0f, $"a tree's weight {tree} at ({x}, {z}), where the bed's is {w}");
+                middles += tree > 0.9f ? 1 : 0;
+            }
+        }
+        Assert.True(middles > 0);
+        Assert.Empty(GeneratedWorld.BedPlants(grid, new VegetationEntry { Kinds = kinds }));
+    }
+
+    /// <summary>The old tile leaves the grid and the marker moves into the chunk under it. Every
+    /// chunk is one cell of upward ground in the chapter's own materials.</summary>
+    [Fact]
+    public void TheGroundIsReplacedAndTheMarkersKept()
+    {
+        var gz = HandBuiltWorld(out var world, out int tile, out int marker);
+        GeneratedWorld.Apply(gz, 3, TileSolverTests.Desert);
+
+        int cells = GeneratedWorld.ChunksPerSide * GeneratedWorld.ChunksPerSide;
+        Assert.Equal(cells, world.PartitionCellNodes!.Count);
+        Assert.DoesNotContain(tile, world.PartitionNodes!);
+        Assert.Contains(marker, world.PartitionNodes!);
+        Assert.Equal(cells + 1, world.PartitionNodes!.Count);
+        Assert.Equal(GeneratedWorld.ChunksPerSide * GeneratedWorld.ChunkMetres, world.AreaRight - world.AreaLeft);
+
+        var used = new HashSet<int>();
+        foreach (var idx in world.PartitionNodes.Where(i => i != marker))
+        {
+            var mesh = gz.Meshes[gz.Nodes[idx].MeshIndex];
+            foreach (var p in mesh.Polygons)
+            {
+                used.Add(p.MaterialIndex);
+                var a = mesh.Vertices[p.VertexIndices[0]];
+                var b = mesh.Vertices[p.VertexIndices[1]] - a;
+                var c = mesh.Vertices[p.VertexIndices[2]] - a;
+                Assert.True((b.Z * c.X) - (b.X * c.Z) > 0f, "a chunk polygon faces down");
+            }
+        }
+        // Sand, scrub and rock, and the bare sand and scrub the density noise paints (6, 7).
+        Assert.Subset(new HashSet<int> { 1, 2, 3, 6, 7 }, used);
+        Assert.Subset(used, new HashSet<int> { 1, 2, 3, 6 });
+    }
+
+    /// <summary>The swap leaves its grid on the gamez with the stone shapes beside the chunks, every stone face turned
+    /// outward. The grid's height read lies on the chunk's own triangles inside a quad, not only at its corners.</summary>
+    [Fact]
+    public void TheGridAndItsStonesRideTheGamez()
+    {
+        var gz = HandBuiltWorld(out var world, out _, out int marker);
+        GeneratedWorld.Apply(gz, 3, TileSolverTests.Desert);
+        var grid = gz.Generated!;
+
+        Assert.Equal(GeneratedStones.Variants, grid.StoneMeshes.Count);
+        foreach (int index in grid.StoneMeshes)
+        {
+            var mesh = gz.Meshes[index];
+            var middle = mesh.Vertices.Aggregate(Vector3.Zero, (a, b) => a + b) / mesh.Vertices.Count;
+            Assert.Equal(20, mesh.Polygons.Count);
+            Assert.All(mesh.Polygons, p =>
+            {
+                Assert.Equal(3, p.MaterialIndex);
+                var (a, b, c) = (mesh.Vertices[p.VertexIndices[0]], mesh.Vertices[p.VertexIndices[1]], mesh.Vertices[p.VertexIndices[2]]);
+                Assert.True((b - a).Cross(c - a).Dot(((a + b + c) / 3f) - middle) > 0f, "a stone face turns inward");
+            });
+        }
+
+        // Each quad is two triangles, (c0, c1, c2) and (c0, c2, c3); a point inside either lies on its plane.
+        var chunk = gz.Meshes[gz.Nodes[world.PartitionNodes!.First(i => i != marker)].MeshIndex];
+        foreach (var p in chunk.Polygons.Take(200))
+        {
+            var c = p.VertexIndices.Select(i => chunk.Vertices[i]).ToArray();
+            foreach (var (u, v, w) in new[] { (0, 1, 2), (0, 2, 3) })
+            {
+                var at = (c[u] * 0.2f) + (c[v] * 0.3f) + (c[w] * 0.5f);
+                Assert.Equal(at.Y, grid.HeightAt(at.X, at.Z), 0.01);
+            }
+        }
+    }
+
+    /// <summary>World-scale noise reads the border block's two sides alike, so where the
+    /// continuation repeats the block its copies meet; inside, positions pass unchanged.</summary>
+    [Fact]
+    public void TheBorderFoldReadsTheBlocksSidesAlike()
+    {
+        const float half = 8192f, block = 2048f;
+        Assert.Equal(GeneratedWorld.FoldBorder(-half, half, block), GeneratedWorld.FoldBorder(-half + block, half, block));
+        Assert.Equal(GeneratedWorld.FoldBorder(half, half, block), GeneratedWorld.FoldBorder(half - block, half, block));
+        Assert.Equal(1234f, GeneratedWorld.FoldBorder(1234f, half, block));
+        Assert.Equal(-half + block - 300f, GeneratedWorld.FoldBorder(-half + 300f, half, block));
+    }
+
+    /// <summary>Some 256 m columns and rows of ground draw mirrored. Still every corner where ground
+    /// quads meet takes one texture position and one height from all of them, tile edges included,
+    /// so no seam opens.</summary>
+    [Fact]
+    public void MirroredRepeatsMeetWithoutSeams()
+    {
+        var gz = HandBuiltWorld(out var world, out _, out int marker);
+        GeneratedWorld.Apply(gz, 5, TileSolverTests.Desert);
+
+        var heights = new Dictionary<(int, int), float>();
+        var at = new Dictionary<(int, int), Vector2>();
+        bool forward = false, mirrored = false;
+        foreach (var idx in world.PartitionNodes!.Where(i => i != marker))
+        {
+            var mesh = gz.Meshes[gz.Nodes[idx].MeshIndex];
+            foreach (var p in mesh.Polygons.Where(p => p.MaterialIndex != 3))
+            {
+                var a = mesh.Vertices[p.VertexIndices[0]];
+                var d = mesh.Vertices[p.VertexIndices[3]];
+                float dudx = (p.UvCoords![3].X - p.UvCoords[0].X) / (d.X - a.X);
+                forward |= dudx > 0f;
+                mirrored |= dudx < 0f;
+                for (int k = 0; k < 4; k++)
+                {
+                    var v = mesh.Vertices[p.VertexIndices[k]];
+                    var key = ((int)MathF.Round(v.X), (int)MathF.Round(v.Z));
+                    Assert.Equal(heights.TryAdd(key, v.Y) ? v.Y : heights[key], v.Y);
+                    var frac = new Vector2(Wrap(p.UvCoords[k].X), Wrap(p.UvCoords[k].Y));
+                    if (at.TryGetValue(key, out var seen))
+                    {
+                        Assert.True(Near(seen.X, frac.X) && Near(seen.Y, frac.Y), $"seam at {key}: {seen} vs {frac}");
+                    }
+                    else
+                    {
+                        at[key] = frac;
+                    }
+                }
+            }
+        }
+        Assert.True(forward && mirrored, $"forward={forward} mirrored={mirrored}");
+    }
+
+    /// <summary>An object turns with its tile. On every turn it stands on the height sample it stood on unturned, and
+    /// its heading gains a quarter per turn.</summary>
+    [Fact]
+    public void TileObjectsTurnWithTheirTile()
+    {
+        var tiles = SeamTiles.Parse(ObjectTiles(width: 2, objects: """[{"kind":"node","name":"hut","x":96,"z":160,"heading":10}]"""));
+        int camp = 1, per = tiles.Samples - 1;
+        float unturned = tiles.HeightOf(camp, 0, 3, 5);
+        for (int rotation = 0; rotation < 4; rotation++)
+        {
+            var o = Assert.Single(tiles.ObjectsOf(camp, rotation));
+            float spacing = tiles.CellMetres / per;
+            Assert.Equal(unturned, tiles.HeightOf(camp, rotation, (int)MathF.Round(o.X / spacing), (int)MathF.Round(o.Z / spacing)));
+            Assert.Equal((10f + (90f * rotation)) % 360f, o.Heading);
+            Assert.Equal(SeamTiles.TileObject.DefaultRadius, o.Radius);
+        }
+        Assert.Throws<FormatException>(() => SeamTiles.Parse(ObjectTiles(width: 1, objects: """[{"kind":"node","name":"hut","x":1500,"z":10}]""")));
+    }
+
+    /// <summary>A pinned tile's node object is copied from the chapter's node of that name into the partition cell
+    /// under it. The copy stands turned with the tile, its lowest point on the lowest ground under it. A missing name is skipped.</summary>
+    [Fact]
+    public void ANodeObjectIsCopiedOntoItsTile()
+    {
+        var gz = HandBuiltWorld(out var world, out _, out int marker);
+        // A 10 m by 4 m hut authored in world coordinates far from where the tile stands it, as an untransformed node is.
+        var hutMesh = new GameZMesh();
+        foreach (var (x, y, z) in new[] { (-5005f, 50f, -3002f), (-4995f, 55f, -2998f), (-5005f, 52f, -2998f) })
+        {
+            hutMesh.Vertices.Add(new Vector3(x, y, z));
+        }
+        gz.Meshes.Add(hutMesh);
+        int hut = gz.Nodes.Count;
+        gz.Nodes.Add(new GameZNode { Kind = "Object3d", Name = "hut", Index = hut });
+        gz.Nodes.Add(new GameZNode { Kind = "Object3d", Name = "hut_body", Index = hut + 1, MeshIndex = gz.Meshes.Count - 1 });
+        gz.Nodes[hut].Children.Add(hut + 1);
+
+        var tiles = SeamTiles.Parse(ObjectTiles(width: 1, objects: """[{"kind":"node","name":"hut","x":100,"z":300},{"kind":"node","name":"nothere","x":500,"z":500}]"""));
+        GeneratedWorld.Apply(gz, 3, tiles, new[] { new TileSolver.Pin(1, 1, 5, 7) });
+        var grid = gz.Generated!;
+
+        // A quarter turn carries (100, 300) to (1024 - 300, 100) in the box at cell (5, 7).
+        Assert.Equal(2, grid.Objects.Count);
+        var at = new Vector2(GeneratedWorld.Centre.X - 8192f + (5 * 1024f) + 724f, GeneratedWorld.Centre.Y - 8192f + (7 * 1024f) + 100f);
+        int copy = Assert.Single(world.PartitionNodes!, i => gz.Nodes[i].Name == "hut");
+        Assert.Equal("hut", gz.Nodes[copy].Name);
+        Assert.Contains(marker, world.PartitionNodes!);
+        Assert.Equal((GeneratedWorld.ChunksPerSide * GeneratedWorld.ChunksPerSide) + 2, world.PartitionNodes!.Count);
+        int Cell(float x, float z) => ((int)MathF.Floor((GeneratedWorld.Centre.Y + 8192f - z) / 1024f) * 16) + (int)MathF.Floor((x - GeneratedWorld.Centre.X + 8192f) / 1024f);
+        Assert.Contains(copy, world.PartitionCellNodes![Cell(at.X, at.Y)]);
+
+        var body = gz.Nodes[gz.Nodes[copy].Children.Single()];
+        Assert.Same(hutMesh, gz.Meshes[body.MeshIndex]);
+        var placed = hutMesh.Vertices.Select(v => gz.Nodes[copy].Local!.Value * v).ToList();
+        float x0 = placed.Min(v => v.X), x1 = placed.Max(v => v.X), z0 = placed.Min(v => v.Z), z1 = placed.Max(v => v.Z), low = placed.Min(v => v.Y);
+        Assert.Equal(at.X, (x0 + x1) / 2f, 0.01);
+        Assert.Equal(at.Y, (z0 + z1) / 2f, 0.01);
+        // The tile's quarter turn swaps the hut's 10 m along x onto z.
+        Assert.Equal(4f, x1 - x0, 0.01);
+        Assert.Equal(10f, z1 - z0, 0.01);
+        foreach (var (cx, cz) in new[] { (x0, z0), (x1, z0), (x0, z1), (x1, z1) })
+        {
+            Assert.True(low <= grid.HeightAt(cx, cz) + 0.001f, $"a corner floats at ({cx:0},{cz:0})");
+        }
+        Assert.True(grid.HeightAt(at.X, at.Y) - low < 1f, $"sunk {grid.HeightAt(at.X, at.Y) - low:0.00} m");
+    }
+
+    /// <summary>A paint's texture coordinate at a point of its tile is the same under every turn of the tile, so the
+    /// markings turn with it. An across span maps the rectangle's width onto it. A point off its rectangle has none.</summary>
+    [Fact]
+    public void APaintTurnsWithItsTile()
+    {
+        var tiles = SeamTiles.Parse(ObjectTiles(width: 2, objects: "[]", ground: '4',
+            extra: ""","paint":[{"texture":"stripe","rect":[64,128,1280,192],"u":"x","across":[0.25,0.75]},{"texture":"spots","rect":[0,0,2048,1024],"repeat":128,"u":"z","overlay":true}]"""));
+        (float X, float Z) World(int rotation, float x, float z)
+        {
+            float d = 1024f, w = 2048f;
+            for (int k = 0; k < rotation; k++)
+            {
+                (x, z) = (d - z, x);
+                (w, d) = (d, w);
+            }
+            return (GeneratedWorld.Centre.X - 8192f + (5 * 1024f) + x, GeneratedWorld.Centre.Y - 8192f + (7 * 1024f) + z);
+        }
+
+        for (int rotation = 0; rotation < 4; rotation++)
+        {
+            var grid = GeneratedWorld.Solve(tiles, 3, new[] { new TileSolver.Pin(1, rotation, 5, 7) })!;
+            var (x, z) = World(rotation, 300f, 150f);
+            var paints = grid.PaintsAt(x, z);
+            Assert.Equal(new[] { "stripe", "spots" }, paints.Select(p => p.Paint.Texture));
+            var stripe = paints[0].Uv(x, z);
+            Assert.Equal((300f - 64f) / 64f, stripe.X, 0.001);
+            Assert.Equal(0.25f + ((150f - 128f) / 64f * 0.5f), stripe.Y, 0.001);
+            var spots = paints[1].Uv(x, z);
+            Assert.Equal(150f / 128f, spots.X, 0.001);
+            Assert.Equal(300f / 128f, spots.Y, 0.001);
+            var (ox, oz) = World(rotation, 300f, 400f);
+            Assert.Equal("spots", Assert.Single(grid.PaintsAt(ox, oz)).Paint.Texture);
+        }
+    }
+
+    /// <summary>A tile object and a paint naming another chapter read that chapter's world once. The copy's mesh keeps
+    /// its own texture through a material of the build's, and the textures are listed for the archive to borrow.
+    /// A chapter the install lacks leaves its object out and its paint on the plain paving.</summary>
+    [Fact]
+    public void ANodeAndAPaintComeFromAnotherChapter()
+    {
+        var gz = HandBuiltWorld(out var world, out _, out _);
+        var donor = new GameZ();
+        donor.Materials.Add(new GameZMaterial { TextureName = "unused.tif" });
+        donor.Materials.Add(new GameZMaterial { TextureName = "tower.tif" });
+        var towerMesh = new GameZMesh();
+        towerMesh.Vertices.AddRange(new[] { new Vector3(0f, 0f, 0f), new Vector3(4f, 0f, 0f), new Vector3(0f, 20f, 4f) });
+        var face = new GameZPolygon { MaterialIndex = 1 };
+        face.VertexIndices.AddRange(new[] { 0, 1, 2 });
+        towerMesh.Polygons.Add(face);
+        donor.Meshes.Add(towerMesh);
+        donor.Nodes.Add(new GameZNode { Kind = "Object3d", Name = "tower", Index = 0, MeshIndex = 0 });
+
+        var tiles = SeamTiles.Parse(ObjectTiles(width: 1, ground: '4',
+            objects: """[{"kind":"node","name":"tower","x":100,"z":300,"chapter":"C1"},{"kind":"node","name":"tower","x":500,"z":500,"chapter":"C9"}]""",
+            extra: ""","paint":[{"chapter":"C1","texture":"stripe","rect":[0,0,1024,512]},{"chapter":"C9","texture":"other","rect":[0,512,1024,1024]}]"""));
+        var read = new List<string>();
+        GeneratedWorld.Apply(gz, 3, tiles, new[] { new TileSolver.Pin(1, 0, 5, 7) }, chapters: c =>
+        {
+            read.Add(c);
+            return c == "C1" ? donor : null;
+        });
+
+        Assert.Equal(new[] { "C1", "C9" }, read.Order());
+        int copy = Assert.Single(world.PartitionNodes!, i => gz.Nodes[i].Name == "tower");
+        var mesh = gz.Meshes[gz.Nodes[copy].MeshIndex];
+        Assert.Same(towerMesh, mesh);
+        Assert.Equal("tower.tif", gz.Materials[mesh.Polygons[0].MaterialIndex].TextureName);
+        Assert.Equal(
+            new[] { new GeneratedWorld.Borrowing("C1", "stripe", true), new GeneratedWorld.Borrowing("C1", "tower", false) },
+            gz.Generated!.Borrowed.OrderBy(b => b.Texture));
+        var textures = world.PartitionNodes!.Where(i => gz.Nodes[i].Name.StartsWith("gen_", StringComparison.Ordinal))
+            .SelectMany(i => gz.Meshes[gz.Nodes[i].MeshIndex].Polygons).Select(p => gz.Materials[p.MaterialIndex].TextureName).ToHashSet();
+        Assert.Contains("stripe.tif", textures);
+        Assert.Contains(GeneratedWorld.PavedTexture + ".tif", textures);
+        Assert.DoesNotContain("other.tif", textures);
+    }
+
+    // A flat tile set: "plain" fills, "camp" (weight 0, `width` cells along x, `ground` on every quad) carries the
+    // objects and any `extra` fields. Heights count up along both axes, so a turned sample is told apart from its neighbours.
+    private static string ObjectTiles(int width, string objects, string extra = "", char ground = '0')
+    {
+        string Heights(int w, bool ramp) => string.Join(",", Enumerable.Range(0, 33).SelectMany(j => Enumerable.Range(0, (w * 32) + 1)
+            .Select(i => ramp ? (120f + (i * 0.01f) + (j * 0.0001f)).ToString(System.Globalization.CultureInfo.InvariantCulture) : "120")));
+        string cells = width == 1 ? "[[0,0]]" : "[[0,0],[1,0]]";
+        string edges = string.Join(",", Enumerable.Repeat("\"LL\"", 2 + (2 * width)));
+        return $$"""
+            {"cell_metres":1024,"height_samples":33,"ground_quads":16,"tiles":[
+            {"name":"plain","edges":["LL","LL","LL","LL"],"weight":1,"heights":[{{Heights(1, false)}}],"ground":"{{new string('0', 256)}}"},
+            {"name":"camp","cells":{{cells}},"edges":[{{edges}}],"weight":0,"heights":[{{Heights(width, true)}}],"ground":"{{new string(ground, 256 * width)}}","objects":{{objects}}{{extra}}}]}
+            """;
+    }
+
+    private static float Wrap(float u) => u - MathF.Floor(u);
+
+    // Equal on the unit circle, so 0.9999 and 0.0001 count as the same texel.
+    private static bool Near(float a, float b) => MathF.Min(MathF.Abs(a - b), 1f - MathF.Abs(a - b)) < 1e-3f;
+
+    // Materials 1-3 are the desert's (sand, scrub, rock), 0 a building's. One partition cell holds
+    // a ground tile and a marker; the world's area is C2's.
+    private static GameZ HandBuiltWorld(out GameZNode world, out int tile, out int marker)
+    {
+        var gz = new GameZ();
+        foreach (var name in new[] { "wall.tif", "terpat04.tif", "terpat01.tif", "cliff01.tif" })
+        {
+            gz.Materials.Add(new GameZMaterial { TextureName = name });
+        }
+        foreach (int material in new[] { 1, 2, 3 })
+        {
+            var mesh = new GameZMesh();
+            mesh.Vertices.Add(Vector3.Zero);
+            var poly = new GameZPolygon { MaterialIndex = material };
+            poly.VertexIndices.Add(0);
+            mesh.Polygons.Add(poly);
+            gz.Meshes.Add(mesh);
+        }
+
+        world = new GameZNode
+        {
+            Kind = "World", Name = "world1", Index = 0, HasArea = true,
+            AreaLeft = -12288f, AreaRight = 0f, AreaTop = -12288f, AreaBottom = 0f,
+            PartitionCols = 1, PartitionRows = 1, PartitionCellX = 12288f, PartitionCellZ = 12288f,
+            PartitionOriginX = -12288f, PartitionOriginZ = 0f,
+        };
+        gz.Nodes.Add(world);
+        tile = 1;
+        gz.Nodes.Add(new GameZNode { Kind = "Object3d", Name = "g1", Index = tile, MeshIndex = 0 });
+        marker = 2;
+        gz.Nodes.Add(new GameZNode { Kind = "Object3d", Name = "player_start", Index = marker });
+        world.PartitionCellNodes = new List<List<int>> { new() { tile, marker } };
+        world.PartitionNodes = new List<int> { tile, marker };
+        return gz;
+    }
+}

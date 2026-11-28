@@ -18,6 +18,9 @@ internal sealed class CareerPoseAid
     /// <summary>The <c>--menu=</c> aid value of the career screens.</summary>
     public const string Aid = "career";
 
+    // The aid page posing the briefing over the generated desert's first seed, the rendered map on its chart.
+    private const string DesertBriefing = "briefing-desert";
+
     // The aid's gangs, the first the one its pages open.
     private static readonly string[] AidGangs = { "Sample Gang", "Second Gang" };
 
@@ -176,6 +179,7 @@ internal sealed class CareerPoseAid
                 _host.FocusKey(CareerReputationPage.StandingRowPrefix + CareerReputationContent.Met(state).IndexOf(nation).ToString(CultureInfo.InvariantCulture));
                 break;
             case "briefing":
+            case DesertBriefing:
             case "flightcheck":
             case "planepick":
             case "ammo":
@@ -197,6 +201,13 @@ internal sealed class CareerPoseAid
                 if (page == "planepick")
                 {
                     state.Planes[^1].DamagedParts = PlaneParts.Engine;
+                }
+
+                if (page == DesertBriefing)
+                {
+                    // Deferred: the map's off-screen render reads back black while the launch is still posing.
+                    Godot.Callable.From(() => _router.OpenSortie(CareerSortieDraft.Open(_career, _host.Data, generated: Mech3.GeneratedWorld.Parse(Mech3.GeneratedWorld.Biome)?.Seed))).CallDeferred();
+                    break;
                 }
 
                 _router.OpenSortie(CareerSortieDraft.Open(_career, _host.Data));

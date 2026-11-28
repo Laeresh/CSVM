@@ -230,6 +230,31 @@ public sealed class SceneBuilder
     internal const string TerrainShadowInclude =
         "#include \"res://shaders/csky_terrain_shadow.gdshaderinc\"";
 
+    /// <summary>TUNE. The generated ground's normal map relief, a factor on the slopes the map stores.</summary>
+    internal const string GroundNormalStrength = "2.5";
+
+    /// <summary>The ground normal arm's sampler: linear data, never <c>source_color</c>.</summary>
+    internal const string GroundNormalDeclaration =
+        "uniform sampler2D ground_normal_tex : filter_linear_mipmap_anisotropic, repeat_enable;";
+
+    /// <summary>The ground normal arm's fragment lines, after ALBEDO. The map stores x along +u and y along +v
+    /// (<c>desert_ground.py</c>). The frame is read off screen derivatives, so a mirrored repeat turns its frame with
+    /// its UVs. ⚠ Keep them outside any branch: they read screen derivatives.</summary>
+    internal const string GroundNormalLines = $$"""
+            vec3 gn_dp1 = dFdx(VERTEX);
+            vec3 gn_dp2 = dFdy(VERTEX);
+            vec2 gn_duv1 = dFdx(UV);
+            vec2 gn_duv2 = dFdy(UV);
+            vec3 gn_n = normalize(NORMAL);
+            vec3 gn_p2 = cross(gn_dp2, gn_n);
+            vec3 gn_p1 = cross(gn_n, gn_dp1);
+            vec3 gn_t = gn_p2 * gn_duv1.x + gn_p1 * gn_duv2.x;
+            vec3 gn_b = gn_p2 * gn_duv1.y + gn_p1 * gn_duv2.y;
+            float gn_s = sign(dot(cross(gn_dp1, gn_dp2), gn_n)) * inversesqrt(max(max(dot(gn_t, gn_t), dot(gn_b, gn_b)), 1e-20));
+            vec3 gn_m = texture(ground_normal_tex, UV, csky_mip_bias).rgb * 2.0 - 1.0;
+            NORMAL = normalize(gn_n * gn_m.z + (gn_t * gn_m.x + gn_b * gn_m.y) * (gn_s * {{GroundNormalStrength}}));
+        """;
+
     /// <summary>The animation runtime's <c>OBJECT_OPACITY_STATE</c> translucency, a per-instance
     /// multiplier on ALPHA, because materials are cached and this changes at runtime. Declared in
     /// the shared ordered preamble, but emitted ONLY into variants that already write ALPHA: an
@@ -827,6 +852,15 @@ void fragment() {
     /// it a property: a field runs this type's engine statics, which the unit-test host cannot build.</summary>
     internal static string FlatSeaEye => string.Create(System.Globalization.CultureInfo.InvariantCulture,
         $"((CAMERA_VISIBLE_LAYERS & {CullLayers.FlatSeaLayer | CullLayers.SunLayer}u) == {CullLayers.FlatSeaLayer}u)");
+
+    /// <summary>The generated ground's swash, after the tint: each breaker climbs the shore's slope
+    /// (<c>csky_ocean_swash_climb</c>). ⚠ Keep the footprint outside the branch: it reads screen derivatives.</summary>
+    internal static string GroundSwashLines => $$"""
+            float swash_fp = max(max(fwidth(v_ocean_pos.x), fwidth(v_ocean_pos.z)), 0.001);
+            if (csky_ocean_on > 0.5 && !{{FlatSeaEye}}) {
+                ALBEDO = csky_ocean_swash_climb(v_ocean_pos, ALBEDO, swash_fp);
+            }
+        """;
 
     /// <summary>Gets or sets the render priority a blended surface otherwise at 0 draws at. It is 0, or past
     /// the volumetric slab while one draws (<c>Session.World.VolumetricClouds</c>). The slab reads opaque depth
@@ -2586,7 +2620,7 @@ void light() {{
             bool paintedCoast = IsPaintedCoastTexture(texName);
             var drawn = filled != null && GraphicsMode.Enhanced ? filled : tex;
             var textured = BiasMaterial(priority, rank, noClutter, doubleSided, drawn, null, blend, scissor, scroll, clampUv, lit, fogged, pass, edgeClamp, clutterFade, water, oceanBase,
-                oceanSurf: oceanSurf, paintedCoast: paintedCoast, floor: floor ? texName : null);
+                oceanSurf: oceanSurf, paintedCoast: paintedCoast, floor: floor ? texName : null, normal: _textures.NormalOf(texName));
             // The texture alone follows the mode. The shader is the surface's own under either.
             if (filled != null)
                 _edgeFilledSwaps.Add((textured, tex, filled));
@@ -2685,7 +2719,7 @@ void light() {{
     private ShaderMaterial BiasMaterial(int priority, int rank, bool noClutter, bool doubleSided, ImageTexture? tex,
         Color? color, bool blend, bool scissor, Vector2 scroll, bool clampUv, bool lit, bool fogged, int pass = 0,
         UvClampAxes edgeClamp = UvClampAxes.None, bool clutterFade = false, bool water = false, bool oceanBase = false,
-        bool replacement = false, bool oceanSurf = false, bool paintedCoast = false, string? floor = null)
+        bool replacement = false, bool oceanSurf = false, bool paintedCoast = false, string? floor = null, ImageTexture? normal = null)
     {
         // Only a textured surface can scroll its UVs (a Colored material has no sampler).
         bool scrolls = tex != null && scroll != Vector2.Zero;
@@ -2694,11 +2728,16 @@ void light() {{
         // The floor samples the unclamped UV through a repeating sampler, which a seamless floor allows under a clamped
         // paint. A paint that scrolls or blends keeps its own arm.
         bool cityFloor = floor != null && Ground != null && tex != null && !blend && !scissor && !scrolls && !water && !XrPreciseInterior;
+        // Only the generated ground carries a normal map (TextureArchive.NormalOf), so no chapter surface's key moves.
+        bool groundNormal = normal != null && tex != null && !blend && !scissor && !scrolls && !water && !XrPreciseInterior;
         var mat = ShaderTwins.Follow(new ShaderMaterial(), GetBiasShader(shaded: !_fullbright, textured: tex != null,
             blend, scissor, doubleSided, scrolls, clampUv && tex != null, lit, fogged, edgeClamp, clutterFade, water, oceanBase,
-            replacement, oceanSurf, paintedCoast, cityFloor));
+            replacement, oceanSurf, paintedCoast, cityFloor, groundNormal));
         if (cityFloor)
             Ground!.Bind(mat, floor!);
+        // Set under either mode: the Original text declares no such uniform, and a switch to Enhanced finds it.
+        if (groundNormal)
+            mat.SetShaderParameter("ground_normal_tex", normal!);
         NoteAlpha(mat, blend, scissor);
         if (XrPreciseInterior)
             _interiorPlaced.Add(mat.GetInstanceId());
@@ -2736,14 +2775,14 @@ void light() {{
 
     // `lit` / `fogged` are authored render flags that select shader VARIANTS, not a uniform. A lit,
     // fogged surface then emits the shader text it always did, free of a mix()'s float rounding.
-    // Key bits: 1-64 the flags, 128 !lit, 256 !fogged, 512/1024 edgeClamp, 2048 clutterFade. 2^27, 2^28 the tint, 2^29 the city floor. Then
+    // Key bits: 1-64 the flags, 128 !lit, 256 !fogged, 512/1024 edgeClamp, 2048 clutterFade. 2^27, 2^28 the tint, 2^29 the city floor, 2^30 the ground normal. Then
     // 4096 DebugClutterFlag, 8192 the interior floor, 16384 water, 32768 sun, 65536 gamma blend, 131072 NoAlphaCoverage, 262144 race ghost, 524288 base sea. Then
     // 1048576 stereo interior, 2097152 stereo ghost, 4194304 under the interior, 8388608 pack surface, 16777216 no shadow, 33554432 surf ring, 67108864 painted coast.
     // ⚠ Keep the graphics mode out of the key: each key holds one shader per mode (ShaderTwins).
     private ModeShader GetBiasShader(bool shaded, bool textured, bool blend, bool scissor, bool doubleSided,
         bool scroll, bool clampUv, bool lit, bool fogged, UvClampAxes edgeClamp = UvClampAxes.None,
         bool clutterFade = false, bool water = false, bool oceanBase = false, bool replacement = false,
-        bool oceanSurf = false, bool paintedCoast = false, bool cityFloor = false)
+        bool oceanSurf = false, bool paintedCoast = false, bool cityFloor = false, bool groundNormal = false)
     {
         // Only a lit world surface can take the water arm, and only a shaded one the sun term.
         water &= !shaded && lit;
@@ -2773,7 +2812,7 @@ void light() {{
             | (xrInterior ? 1048576 : 0)
             | (stereoGhost ? 2097152 : 0) | (underInterior ? 4194304 : 0) | (replacement ? 8388608 : 0)
             | (NoShadowReceive ? 16777216 : 0) | (oceanSurf ? 33554432 : 0) | (paintedCoast ? 67108864 : 0)
-            | ((int)tint << 27) | (cityFloor ? 1 << 29 : 0);
+            | ((int)tint << 27) | (cityFloor ? 1 << 29 : 0) | (groundNormal ? 1 << 30 : 0);
         bool noShadowReceive = NoShadowReceive;
         ShaderTwins.EnsureCurrent();
         if (!BiasShaders.TryGetValue(key, out var twins))
@@ -2781,7 +2820,7 @@ void light() {{
             BiasShaders[key] = twins = ShaderTwins.Make(() => BiasShaderCode(shaded, textured, blend, scissor,
                 doubleSided, scroll, clampUv, lit, fogged, edgeClamp, clutterFade, water, sunVertexLit, gammaBlend,
                 debugClutter, noAlphaCoverage, raceGhost, oceanBase, xrInterior, stereoGhost, underInterior, replacement,
-                noShadowReceive, oceanSurf, paintedCoast, tint, cityFloor, interiorFloor),
+                noShadowReceive, oceanSurf, paintedCoast, tint, cityFloor, interiorFloor, groundNormal),
                 "world", $"world:{key:x}");
         }
         return twins;
@@ -2797,7 +2836,7 @@ void light() {{
         bool sunVertexLit, bool gammaBlend, bool debugClutter, bool noAlphaCoverage, bool raceGhost,
         bool oceanBase, bool xrInterior, bool stereoGhost, bool underInterior = false, bool replacement = false,
         bool noShadowReceive = false, bool oceanSurf = false, bool paintedCoast = false, SurfaceTint tint = SurfaceTint.None,
-        bool cityFloor = false, bool interiorFloor = false)
+        bool cityFloor = false, bool interiorFloor = false, bool groundNormal = false)
     {
         // Enhanced only, so the Original text of a paint is the text it always was.
         bool floorArm = cityFloor && GraphicsMode.Enhanced && textured && !xrInterior;
@@ -2809,6 +2848,8 @@ void light() {{
         // ⚠ The water arm exists only inside the lit world arm, so original mode's shader text
         // cannot move.
         bool waterLit = worldLit && water;
+        // The generated ground's relief needs a real light, so only the lit world arm takes it.
+        bool normalArm = groundNormal && worldLit && !waterLit && textured && !xrInterior;
         // The sea-level base sheet, the surf ring over it and C1's painted sea tiles step aside while the
         // wave ocean draws in their place. A sea tile hides only where the ocean draws, or its rock overlay's
         // gaps would open onto nothing.
@@ -2821,6 +2862,9 @@ void light() {{
         // Each breaker's swash runs up the land side of every coast that fades, opaque in the coast's own
         // pass. The coast_swash uniform leaves out the painted shallows, which are sea.
         bool swash = coastFade;
+        // A generated shore slopes up from the sea, so its ground takes the swash that climbs (csky_ocean_swash_climb).
+        // Only ground at the shore's height draws it.
+        bool groundSwash = normalArm;
         // The original's own aircraft light: unshaded, the per-vertex sun term times the authored
         // colour, clamped, then the texel (docs/org/vertexLighting.md). No Godot light reaches it.
         bool sunLit = sunVertexLit && !GraphicsMode.Enhanced;
@@ -2894,9 +2938,9 @@ void light() {{
         bool aircraftPoint = lit && shaded && sunVertexLit && GraphicsMode.Enhanced;
         if (pointLit || aircraftPoint)
             sb.AppendLine(LightsInclude);
-        if (oceanHide || coastFade)
+        if (oceanHide || coastFade || groundSwash)
             sb.AppendLine(OceanInclude);
-        if (oceanHide || swash)
+        if (oceanHide || swash || groundSwash)
             sb.AppendLine("varying vec3 v_ocean_pos;");
         if (swash)
             sb.AppendLine("uniform float coast_swash = 0.0;");
@@ -2947,6 +2991,8 @@ void light() {{
         }
         if (floorArm)
             sb.AppendLine(CityGround.Declarations);
+        if (normalArm)
+            sb.AppendLine(GroundNormalDeclaration);
         // UV animation (the model's texture_scroll / the boot script's Object3DSetScroll). Emitted
         // only for surfaces that actually scroll, so every other shader's text is unchanged.
         // ⚠ The phase must come from csky_time, not Godot's TIME, or the scroll ignores the clock.
@@ -2999,7 +3045,7 @@ void light() {{
         // ⚠ Hide per fragment, never by collapsing vertices. A water ramp rising off the sea (C2, C5)
         // would stretch to its model origin. The colliders stay flat. The hide reads the ocean's mask
         // at the fragment's world X/Z, so a sheet shown after the bake still draws.
-        string oceanVertex = oceanHide || swash ? "    v_ocean_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;\n" : "";
+        string oceanVertex = oceanHide || swash || groundSwash ? "    v_ocean_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;\n" : "";
         string terrainVertex = terrainShadow ? "    v_terrain_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;\n" : "";
         // Where the model frame's origin stands in the world: the XR origin, else the cockpit pass's eye or zero.
         string originAt = xrInterior ? XrOriginGlobal : "light_origin";
@@ -3093,6 +3139,8 @@ void fragment() {{");
             sb.AppendLine("    base_col *= albedo_color;");
         sb.AppendLine($"    vec4 col = {vcol} * base_col;");
         sb.AppendLine("    ALBEDO = col.rgb;");
+        if (normalArm)
+            sb.AppendLine(GroundNormalLines);
         // The lighting tune's sky or cloud tint, before the fog, so a distant tinted surface still fades to the fog colour.
         if (tint != SurfaceTint.None && GraphicsMode.Enhanced)
             sb.AppendLine(tint == SurfaceTint.Sky ? "    ALBEDO *= csky_tune_sky_tint;" : "    ALBEDO *= csky_tune_cloud_tint;");
@@ -3107,6 +3155,8 @@ void fragment() {{");
                 : "        ALBEDO = csky_ocean_swash(v_ocean_pos, ALBEDO, max(max(fwidth(v_ocean_pos.x), fwidth(v_ocean_pos.z)), 0.001));");
             sb.AppendLine("    }");
         }
+        if (groundSwash)
+            sb.AppendLine(GroundSwashLines);
         // Per-mission SUNLIGHT dimming (world/deck/clutter), skipped for a model authored
         // `lighting: false`. Neither lit arm applies it: a real sun carries that energy there, and
         // a scalar on ALBEDO would dim the surface a second time.

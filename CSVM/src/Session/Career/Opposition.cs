@@ -87,6 +87,8 @@ internal sealed class Opposition
 
     /// <summary>Whether the studio's camera plane still flies (B16); false on a sortie without one.</summary>
     internal bool CameraFlying => _third.Any(t => t.Flight.Camera && !_down.Contains(t.Aircraft));
+    /// <summary>Every route of the sortie's catalogue as the net a follower walks, for the AI net overlay.</summary>
+    internal IReadOnlyList<AiNet> Nets => _catalogue.Routes.Select(NetOf).ToList();
 
     // B16: the gang seats flown against the gang, which an EnemyFlight's Rebel indexes.
     private IReadOnlyList<CareerSeatSpec> Rebels => _session.World.CareerSortie?.Rebels ?? Array.Empty<CareerSeatSpec>();
@@ -94,8 +96,17 @@ internal sealed class Opposition
     // The jobs whose enemies are raiders on a friendly hull: torpedoes aboard, each ranking its own targets.
     private bool Raid => _director.Defence || _director.ClientDefence || _director.Escort;
 
+    // A route as the plain net a follower walks; its volumes stay the actor's own.
+    internal static AiNet NetOf(RouteSite route) => new()
+    {
+        Id = route.NetId,
+        Name = route.Net,
+        Nodes = route.Points.Select(p => new AiNetNode(p, Array.Empty<float>())).ToList(),
+        Edges = route.Edges,
+    };
     /// <summary>The AI aircraft of engine team <paramref name="team"/> down so far, the contract's enemies and the third parties alike.</summary>
     internal int DownsOf(int team) => _teamDowns.GetValueOrDefault(team);
+
 
     /// <summary>Spawns the mission's enemies in the target faction's livery, then each third party in its own. Called
     /// after the wingmen, so the spawn order stays captain, wingmen, enemies, third parties.</summary>
@@ -213,14 +224,6 @@ internal sealed class Opposition
             : t.Flight.Faction == _director.Contract.EmployerFaction ? ThirdParty.Support : ThirdParty.PirateHunters, t.Flight.Faction))
         .Distinct().ToList();
 
-    // A route as the plain net a follower walks; its volumes stay the actor's own.
-    private static AiNet NetOf(RouteSite route) => new()
-    {
-        Id = route.NetId,
-        Name = route.Net,
-        Nodes = route.Points.Select(p => new AiNetNode(p, Array.Empty<float>())).ToList(),
-        Edges = route.Edges,
-    };
 
     // Skill onto the three difficulty tiers: the two lowest fly the shipped default.
     private static int DifficultyOf(SkillTier skill) => skill switch

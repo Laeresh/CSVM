@@ -66,6 +66,14 @@ public sealed class GameData
     /// reads afresh; <see cref="ZrdrSet.None"/> without one.</summary>
     public Func<string, string, ZrdrSet> LoadMissionZrdr { get; init; } = (_, _) => ZrdrSet.None;
 
+    /// <summary>Reads another chapter's world (<c>C1</c>) afresh, the caller's to change, without moving
+    /// <see cref="LoadChapter"/>'s held chapter, as a generated world borrowing its nodes needs. Null without one.</summary>
+    public Func<string, GameZ?> ReadChapterGamez { get; init; } = _ => null;
+
+    /// <summary>Reads another chapter's texture archive afresh without moving <see cref="LoadChapter"/>'s held
+    /// chapter; <see cref="TextureSet.Empty"/> without one.</summary>
+    public Func<string, TextureSet> ReadChapterTextures { get; init; } = _ => TextureSet.Empty;
+
     /// <summary>Decodes another mission's compiled anims (<c>C3</c>, <c>M04</c>) the same way, as a
     /// career sortie's hookup at the gang's zeppelin needs. Each call decodes afresh; null without one.</summary>
     public Func<string, string, AnimArchive?> LoadMissionAnim { get; init; } = (_, _) => null;
@@ -91,6 +99,8 @@ public sealed class GameData
             Rof = RofFiles.Open(game),
             LoadChapter = Chapters(game, mods),
             LoadMissionZrdr = (chapter, mission) => ReaderScope(game, mods, $"ZBD/{chapter}/{mission}/zrdr.zbd").Value,
+            ReadChapterGamez = chapter => Read(game, mods, $"ZBD/{chapter}/gamez.zbd", () => GameZZbd.Load(game, $"ZBD/{chapter}/gamez.zbd"), GameZ.Load, null),
+            ReadChapterTextures = chapter => ChapterTextures(game, mods, chapter),
             LoadMissionAnim = (chapter, mission) => Anim(game, mods, $"ZBD/{chapter}/{mission}/mis_anim.zbd", "mis_anim").Value,
             ModFolder = mods?.Root,
         };
@@ -157,6 +167,7 @@ public sealed class GameData
                     Mission = mission,
                     TexturesSource = heldTextures,
                     GamezSource = heldGamez,
+                    FreshGamez = () => Read(game, mods, $"ZBD/{chapter}/gamez.zbd", () => GameZZbd.Load(game, $"ZBD/{chapter}/gamez.zbd"), GameZ.Load, null),
                     ChapterAnimSource = heldChapterAnim,
                     MissionAnimSource = heldMissionAnim,
                     ChapterZrdrSource = heldChapterZrdr,
@@ -252,6 +263,10 @@ public sealed class ChapterData
 
     /// <summary>The decode behind <see cref="Gamez"/>, one per chapter a loader holds; null for no world.</summary>
     public Lazy<GameZ?>? GamezSource { get; init; }
+
+    /// <summary>A new decode of the chapter's world on every call, the caller's to change. Null for
+    /// no world.</summary>
+    public Func<GameZ?>? FreshGamez { get; init; }
 
     /// <summary>The chapter's compiled anims, <c>cam_anim.zbd</c>, decoded on first read; null
     /// without one. Shared like <see cref="Gamez"/>, so read-only.</summary>

@@ -21,8 +21,8 @@ using Godot;
 namespace CSVM.Session.Career;
 
 /// <summary>One zeppelin a career sortie builds: its record, its team and the seat it holds at. A null
-/// seat flies its record's net.</summary>
-public readonly record struct CareerHull(ZeppelinDef Def, int Team, Vector3? Seat);
+/// seat flies its record's net, found by name in <paramref name="Route"/> before the chapter's nets.</summary>
+public readonly record struct CareerHull(ZeppelinDef Def, int Team, Vector3? Seat, AiNet? Route = null);
 
 /// <summary>How a career sortie ended: the primary counted as met, every objective met, the captain
 /// down or the player quit, and the sim seconds flown. It carries the result the career applies.
@@ -119,19 +119,19 @@ public sealed class CareerDirector
             var hulls = new List<CareerHull>();
             if (GangHull != null)
             {
-                hulls.Add(new CareerHull(GangHull, AimAssist.PlayerTeam, Mission.Zeppelin?.Position ?? GangHull.Position));
+                hulls.Add(Placed(GangHull, AimAssist.PlayerTeam, Mission.Zeppelin?.Position ?? GangHull.Position, Mission.Zeppelin));
             }
 
             if (ClientHull != null)
             {
                 // B14: an escort's client flies its record's net; a client defence's holds.
-                hulls.Add(new CareerHull(ClientHull, AimAssist.PlayerTeam, Escort ? null : ClientHull.Position));
+                hulls.Add(Placed(ClientHull, AimAssist.PlayerTeam, Escort ? null : Mission.Client?.Position ?? ClientHull.Position, Mission.Client));
             }
 
             if (EnemyHull != null)
             {
                 // B15: a hunt's navy hull holds where the generator put it, off the mooring.
-                hulls.Add(new CareerHull(EnemyHull, InstantActionRuntime.EnemyTeam, Defence ? Mission.EnemyZeppelin?.Position : null));
+                hulls.Add(Placed(EnemyHull, InstantActionRuntime.EnemyTeam, Defence ? Mission.EnemyZeppelin?.Position : null, Mission.EnemyZeppelin));
             }
 
             return hulls;
@@ -149,6 +149,9 @@ public sealed class CareerDirector
 
     /// <summary>The flight's start, the one entry of the session's spawn list.</summary>
     public SpawnPoint Start => new(Mission.PlayerStart, Mission.PlayerHeadingDeg);
+
+    /// <summary>Every route of the sortie's catalogue as the net a follower walks, for the AI net overlay.</summary>
+    public IReadOnlyList<AiNet> Nets => Opposition.Nets;
 
     /// <summary>How the sortie ended, null while it flies.</summary>
     public SortieEnding? Ending { get; private set; }
@@ -230,13 +233,19 @@ public sealed class CareerDirector
         ZeppelinDef? hull = null;
         ZeppelinDef? client = null;
         ZeppelinDef? enemy = null;
+        GeneratedWorld.Grid? grid = null;
         try
         {
-            var harvested = CareerSorties.HarvestSites(world, root, chapter, missionZrdr);
-            catalogue = CareerLandSites.Load().OnLand(world, harvested);
+            // A generated world's sites come from its own ground: the borrowed chapter's nets, starts
+            // and zeppelins stand over ground it no longer has. Its zeppelin records are re-placed over
+            // that ground (A20). A strike's base is pinned in both.
+            grid = spec.World.GeneratedSeed is { } desert ? GeneratedSites.Desert(desert, contract, spec.World.GeneratedCoast) : null;
+            var chapterSites = CareerSorties.HarvestSites(world, root, chapter, missionZrdr);
+            var harvested = grid != null ? GeneratedSites.From(grid, hulls: chapterSites.Zeppelins) : chapterSites;
+            catalogue = grid != null ? harvested : CareerLandSites.Load().OnLand(world, harvested);
             mission = CareerSorties.Generate(world, contract, catalogue, wingmen, contract.Job is JobType.Bounty or JobType.Duel ? AceNames.Load() : null, ace,
                 (DefenceKind)(spec.World.CareerSortie?.Defence?.Kind ?? 0));
-            Log.Info("core", $"career: {world} catalogue: {catalogue.Routes.Count} routes, {catalogue.GroundCandidates.Count} of {harvested.GroundCandidates.Count} ground candidates on land, {catalogue.Spawns.Count} mission starts, {catalogue.Zeppelins.Count} zeppelin starts");
+            Log.Info("core", $"career: {(spec.World.GeneratedSeed is { } over ? $"generated {GeneratedWorld.Biome} {over} over {world}" : world)} catalogue: {catalogue.Routes.Count} routes, {catalogue.GroundCandidates.Count} of {harvested.GroundCandidates.Count} ground candidates on land, {catalogue.Spawns.Count} mission starts, {catalogue.Zeppelins.Count} zeppelin starts");
             if (mission?.Zeppelin is { } moored)
             {
                 hull = Zeppelins.Load(missionZrdr(world, moored.Mission)).FirstOrDefault(d => d.Node.Equals(moored.Node, StringComparison.OrdinalIgnoreCase));
@@ -277,10 +286,11 @@ public sealed class CareerDirector
             mission = mission with { Enemies = mission.Enemies.Where(e => e.Rebel < rebels).ToList() };
         }
 
-        var modifiers = ContractModifiers.Roll(contract, CareerWeather.Load(), CareerTunes.Default);
+        // A generated stage flies its borrowed chapter, not the contract's world, and the sky reads the weather folder there.
+        var modifiers = ContractModifiers.Roll(spec.World.GeneratedSeed != null ? contract with { Chapter = world } : contract, CareerWeather.Load(), CareerTunes.Default);
         int shown = spec.World.CareerSortie?.Shown ?? 0;
         var sky = spec.World.CareerSortie;
-        mission = MissionGenerator.WithThirdParties(modifiers.Ambush ? MissionGenerator.WithAmbush(mission, target: contract.TargetFaction) : mission,
+        mission = MissionGenerator.WithThirdParties(CareerSorties.Lifted(mission, grid, modifiers.Ambush, contract.TargetFaction),
             contract, sky?.Heat ?? 0, sky?.Rival, sky?.Grudge ?? 0, sky?.Fame ?? 0,
             rivalAce: sky?.RivalAce is { } lead ? RolledAce.Of(lead, CareerTunes.Default) : null) with
         {
@@ -301,6 +311,8 @@ public sealed class CareerDirector
             Log.Info("core", $"career: a double-cross by {contract.EmployerFaction} of {mission.ThirdParties.Count(f => f.Wave == EnemyWave.DoubleCross)} aircraft, held until the primary ({(mission.DoubleCrossRevealed ? "revealed" : "hidden")})");
         }
 
+        // Third parties, the camera plane and a double-cross take the lifted start's height over ground of their own.
+        mission = CareerSorties.Lifted(mission, grid, ambush: false);
         string from = spec.World.CareerSeed is { } flag ? $"--career-seed={flag}" : "the menu";
         Log.Info("core", $"career: {contract.Job} threat {contract.Threat} seed {contract.Seed} from {from}: {mission.Enemies.Count} enemies ({mission.Enemies.Count(e => e.Wave == EnemyWave.Reserve)} in reserve), {mission.Targets.Count} targets, {mission.WingmanSeats} wingmen, start ({mission.PlayerStart.X:0},{mission.PlayerStart.Y:0},{mission.PlayerStart.Z:0}) heading {mission.PlayerHeadingDeg:0}");
         foreach (string line in CareerBriefing.Lines(mission))
@@ -351,6 +363,12 @@ public sealed class CareerDirector
         Finish(captainDown: false, quit: true);
     }
 
+    /// <summary>The hull <paramref name="def"/> builds for <paramref name="site"/>. A generated site's own route (A20) moves
+    /// the record onto it, never its net over the borrowed chapter's old ground. A chapter's site keeps the record's pose.</summary>
+    internal static CareerHull Placed(ZeppelinDef def, int team, Vector3? seat, ZeppelinSite? site) =>
+        site is { Route: { } route } own
+            ? new CareerHull(def with { Position = own.Position, YawDeg = own.YawDeg, Net = own.Net }, team, seat, Opposition.NetOf(route))
+            : new CareerHull(def, team, seat);
     /// <summary>The hookup cutscene's mission-complete code. On the way home it ends the sortie with
     /// no ferry fee, the fade running over the film's last frame; anything else ignores it.</summary>
     internal void HookUp()
