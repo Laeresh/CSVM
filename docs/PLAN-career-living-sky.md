@@ -245,14 +245,14 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 3. ☑ Heat and fame, and the "No questions" term
 4. ☑ Rival gangs and persistent named aces, and their weekly simulation
 5. ☑ The Articles, morale, and the Greedy, Loyal and rival-ace traits
-6. ☐ Events: the data format, the triggers, and about 15 events
-7. ☐ The Brig: recruit and release
-8. ☐ The debt collectors and the end of a career
+6. ☑ Events: the data format, the triggers, and about 15 events
+7. ☑ The Brig: recruit and release
+8. ☑ The debt collectors and the end of a career
 9. ☑ Enemies fly their faction's airframes
 
 ### Wave B, the sky in flight
 
-11. ☐ Third parties: team 3, hunters on either side, and support flights
+11. ☑ Third parties: team 3, hunters on either side, and support flights
 12. ☐ Rival aces in flight: bounty and duel targets, grudge appearances, escape and return
 13. ☐ The double-cross
 14. ☐ Traitors in flight, and ground crew sabotage
@@ -261,8 +261,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, the pages
 
-21. ☐ The Reputation page
-22. ☐ The crew page's Articles and morale, the Brig's recruit and release, and events in the message box
+21. ☑ The Reputation page
+22. ☑ The crew page's Articles and morale, the Brig's recruit and release, and events in the message box
 23. ☐ The board and debrief: factions, standing, heat and fame changes; the career's end
 
 ### Wave D, the controls
@@ -537,7 +537,13 @@ keep every earlier recruit's draw; a version 3 save loads at wages with morale a
 **⚠ Traps.** The recruits' trait draw must keep its index for Gunslinger, Careful and Hothead. Morale
 must not change a pinned suite's wingman skills (a suite career starts at the starting morale).
 
-## A6 ☐ Events: the data format, the triggers, and about 15 events
+## A6 ☑ Events: the data format, the triggers, and about 15 events
+
+**Landed** in d7e41c837 (its message has the record and the provisional tunes): `CSVM/data/career_events.json` read strictly by `CareerEvents`, fifteen events written for the remake, `PendingEvent` blocking Accept, Wait and Travel until `AnswerEvent`, rolled on the `"event"` stream at a payday spent moored and on a trip (the trip's first, then the arrival's), a 5-day cooldown, `PendingEventSortie` for B16, and `CareerTunes.Quiet` to switch events off.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Between sorties, short text events fire on arrival at a port, at the weekly payday and on a
 trip, each with two or three choices whose outcomes move money, morale, standing, heat or fame, and
@@ -574,7 +580,13 @@ the same seed and day pick the same event. `-Filter career` passes.
 pinned suite's flow unless the suite asks for one (the suites' careers start with events off or
 seeded quiet).
 
-## A7 ☐ The Brig: recruit and release
+## A7 ☑ The Brig: recruit and release
+
+**Landed** in 2a3ae3008: a captive carries the contract's target faction (a captured ace its gang); `RecruitCaptive` rolls it on `"captive-recruit"` (a pilot stays a pilot, a captured rival ace joins with the RivalAce trait and Defects), `ReleaseCaptive` gives standing and fame and returns an ace to its gang; a ransomed ace returns too.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A captive in the Brig can be recruited into the crew or released, besides being ransomed.
 
@@ -594,7 +606,13 @@ another gang" with that gang's grudge.
 captive's seed; release raises the faction's standing; a version 3 save's captives load with no
 faction and can still be ransomed. `-Filter career` passes.
 
-## A8 ☐ The debt collectors and the end of a career
+## A8 ☑ The debt collectors and the end of a career
+
+**Landed** in 1c32c0997: `ServiceDebt` reports the shortfall, the first miss raises the `debt-warning` event, a second while it stands sets a Collectors defence; `PendingDefenceKind` (Ambush, Collectors, Hunt) seeds each kind on its own stream; a collectors' win clears the warning, their loss with `SortieResult.HullLost` sets `Finished` and every action is refused; a payday at heat 100 raises the Hunt for B15.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A missed debt instalment brings a warning; a second one while the first stands sends the
 collectors to the mooring in a base defence; losing it with the hull down ends the career.
@@ -669,7 +687,13 @@ it in `HangarEconomy`.
 
 # Wave B, the sky in flight
 
-## B11 ☐ Third parties: team 3, hunters on either side, and support flights
+## B11 ☑ Third parties: team 3, hunters on either side, and support flights
+
+**Landed** in 7aefc6f15 (its message has the provisional tunes): `MissionSpec.ThirdParties` on the `"third"` stream (hunters on the enemy team from heat 50, pirate hunters on the gang's team against a pirate target from fame 10, a grudging home-region rival on team 3, the employer's support flight), inert until their time, downs counted per team, never an objective; `BroadsideOnHostiles` and `OwnTeamRefused` replace the single-team zeppelin fields. Gate suite `career-third-party`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A sortie can carry a third party: bounty hunters after the gang on the enemy's side,
 hunters after the enemy gang on the gang's side, pirate hunters or a third gang on team 3 against
@@ -820,7 +844,13 @@ on the enemy team.
 
 # Wave C, the pages
 
-## C21 ☐ The Reputation page
+## C21 ☑ The Reputation page
+
+**Landed** in 9dfad65d3: the ledger's REPUTATION page (heat, fame, the next threshold, standing per met faction with a tag of what its tier gives, the four rivals and their aces), both tables scrolling, BACK in the lower right corner; aid `--menu=career:reputation`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A new page from the ledger shows heat and fame, standing with every faction met so far, and
 the active rivals with their strength, grudge and aces.
@@ -834,7 +864,13 @@ the active rivals with their strength, grudge and aces.
 
 **Verify.** A screenshot from `RunTests.ps1`'s hidden desktop, montage for the user.
 
-## C22 ☐ The crew page's Articles and morale, the Brig's recruit and release, and events in the message box
+## C22 ☑ The crew page's Articles and morale, the Brig's recruit and release, and events in the message box
+
+**Landed** in f15fdf810: a pending event (the debt warning too) as the message box with numbered buttons, ANSWER THE EVENT on the skip row; the crew page's Articles rows and each member's morale; RANSOM, RECRUIT and RELEASE on each captive; a finished career refused in `CareerFeature.Change` and marked on every page and in the roster; aids `event`, `debt-warning`, `articles`, `brig`, `finished`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The crew page sets the Articles and shows each member's morale; the Brig rows offer
 recruit and release beside ransom; a pending event shows in the message box with its two or three
