@@ -506,7 +506,12 @@ public class OriginalLogbookTests
         var map = new EscapeMap("c2map", new BriefingPoint(16, 19), new EscapeRect(211, 51, 784, 551), new EscapeRect(-4000, 4000, 4000, -4000));
         var mission = Sortie(JobType.Strike) with
         {
-            Targets = new[] { new TargetPlacement("supply_dump", -600f, 300f, 1), new TargetPlacement("supply_dump", -500f, 500f, 1), new TargetPlacement(MissionGenerator.FlakPrefab, -550f, 380f, 1) },
+            PlayerStart = new Godot.Vector3(300f, 900f, 1400f),
+            Targets = new[]
+            {
+                new TargetPlacement("supply_dump", -600f, 300f, 1), new TargetPlacement("supply_dump", -500f, 500f, 1),
+                new TargetPlacement(MissionGenerator.FlakPrefab, -550f, -700f, 1), new TargetPlacement(MissionGenerator.FlakPrefab, -560f, -690f, 1),
+            },
             Enemies = new[]
             {
                 new EnemyFlight(0, SkillTier.Regular, new Godot.Vector3(400f, 900f, -200f), 0f, null, EnemyWave.Initial, 1),
@@ -517,22 +522,33 @@ public class OriginalLogbookTests
         };
         shell.Logbook!.OpenSortie(new CSVM.UI.Campaign.CareerSortieDraft(career, mission, map, _ => 0));
 
-        var page = Assert.Single(shell.Compose().Overlays, o => o.Pictures.Any(p => p.Art.Name.EndsWith("sortie_sheet.png.bin", StringComparison.Ordinal)));
+        // One pin per objective with its count, and one per clump of threats: the two dumps, the fighter, the two flak.
+        var overlays = shell.Compose().Overlays.ToList();
+        var page = Assert.Single(overlays, o => o.Pictures.Any(p => p.Art.Name.EndsWith("sortie_sheet.png.bin", StringComparison.Ordinal)));
+        var onChart = overlays[overlays.IndexOf(page) + 1];
         var chart = Assert.Single(page.Pictures, p => p.Art.Name == "c2map");
-        var pins = page.Pictures.Where(p => p.Art.Name.EndsWith("pin_objective.png.bin", StringComparison.Ordinal)).ToList();
-        var threat = Assert.Single(page.Pictures, p => p.Art.Name.EndsWith("pin_threat.png.bin", StringComparison.Ordinal));
-        Assert.Equal(new[] { "1", "1", "2" }, page.Lines.Select(l => l.Text).Take(3));
+        var pins = onChart.Pictures.Where(p => p.Art.Name.EndsWith("pin_objective.png.bin", StringComparison.Ordinal)).ToList();
+        var threat = Assert.Single(onChart.Pictures, p => p.Art.Name.EndsWith("pin_threat.png.bin", StringComparison.Ordinal));
+        Assert.Equal(2, pins.Count);
+        Assert.Equal(new[] { "1", "x2", "2", "x2" }, onChart.Lines.Select(l => l.Text));
 
-        // Each pin's head, carried back through the window's crop, lands where the whole sheet shows its site.
+        // Each pin's head, carried back through the window's crop, lands where the whole sheet shows the middle of its
+        // sites. The start mark, the ring of pencil strokes first on the sheet, lands on the start.
         var sheet = CSVM.UI.Campaign.CareerSortieDraft.OnSheet(map);
-        var sites = new[] { (-600f, 300f), (-500f, 500f), (400f, -200f) }.Zip(pins).Append(((-550f, 380f), threat));
-        foreach (var ((x, z), pin) in sites)
+        var ring = page.Strokes.Take(CareerSortieBriefing.MarkSegments).ToList();
+        var mark = (X: ring.Average(s => s.X1), Y: ring.Average(s => s.Y1));
+        var sites = new[] { ((-550f, 400f), (X: pins[0].X + 19f, Y: pins[0].Y + 19f)), ((400f, -200f), (pins[1].X + 19f, pins[1].Y + 19f)),
+            ((-555f, -695f), (threat.X + 19f, threat.Y + 19f)), ((300f, 1400f), mark) };
+        var crop = chart.Crop!.Value;
+        foreach (var ((x, z), (ax, ay)) in sites)
         {
             Assert.True(sheet.TryProject(x, z, out var on));
-            var crop = chart.Crop!.Value;
-            Assert.InRange(crop.X + ((pin.X + (pin.Width / 2f) - chart.X) / chart.Width * crop.Width) - on.X, -1.5f, 1.5f);
-            Assert.InRange(crop.Y + ((pin.Y + (pin.Height / 2f) - chart.Y) / chart.Height * crop.Height) - on.Y, -1.5f, 1.5f);
+            Assert.InRange(crop.X + ((ax - chart.X) / chart.Width * crop.Width) - on.X, -2f, 2f);
+            Assert.InRange(crop.Y + ((ay - chart.Y) / chart.Height * crop.Height) - on.Y, -2f, 2f);
         }
+
+        // The pencil line runs on from the mark towards the first objective's pin.
+        Assert.True(page.Strokes.Count > CareerSortieBriefing.MarkSegments + 1);
 
         // The window keeps the sheet's scale: as wide as the chart frame, its height the window's shape.
         Assert.Equal(CareerSortiePage.MapWindow.Width / CareerSortiePage.MapWindow.Height, chart.Crop!.Value.Width / chart.Crop.Value.Height, 3);
@@ -557,7 +573,7 @@ public class OriginalLogbookTests
             Targets = new[] { new TargetPlacement("supply_dump", centre.X + 3000f, centre.Y + 6000f, 1) },
             Objectives = new[] { new MissionObjective(ObjectiveKind.DestroyTargets, true) },
         };
-        var draft = new CSVM.UI.Campaign.CareerSortieDraft(career, mission, map, _ => 0, chart);
+        var draft = new CSVM.UI.Campaign.CareerSortieDraft(career, mission with { PlayerStart = new Godot.Vector3(centre.X - 4000f, 900f, centre.Y + 2000f) }, map, _ => 0, chart);
 
         var (picture, world) = draft.Window(CareerSortiePage.MapWindow.Width / CareerSortiePage.MapWindow.Height)!.Value;
 
@@ -571,6 +587,15 @@ public class OriginalLogbookTests
             Assert.InRange(crop.X + (at.X / 560f * crop.Width) - mx, -2f, 2f);
             Assert.InRange(crop.Y + (at.Y / 410f * crop.Height) - my, -2f, 2f);
         }
+
+        // On the page, the start mark lands where the chart draws the start.
+        shell.Logbook!.OpenSortie(draft);
+        var page = Assert.Single(shell.Compose().Overlays, o => o.Pictures.Any(p => p.Art.Name.EndsWith("sortie_sheet.png.bin", StringComparison.Ordinal)));
+        var drawn = Assert.Single(page.Pictures, p => p.Art.Name == "map.png");
+        var ring = page.Strokes.Take(CareerSortieBriefing.MarkSegments).ToList();
+        var (sx, sy) = CSVM.Mech3.GeneratedMap.MapPixel(centre.X - 4000f, centre.Y + 2000f, 1024);
+        Assert.InRange(drawn.Crop!.Value.X + ((ring.Average(s => s.X1) - drawn.X) / drawn.Width * drawn.Crop.Value.Width) - sx, -2f, 2f);
+        Assert.InRange(drawn.Crop.Value.Y + ((ring.Average(s => s.Y1) - drawn.Y) / drawn.Height * drawn.Crop.Value.Height) - sy, -2f, 2f);
     }
 
     [Fact]

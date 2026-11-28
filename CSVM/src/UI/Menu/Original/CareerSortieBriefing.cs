@@ -24,6 +24,17 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
     /// <summary>BACK TO THE LOG under the slip, onto the Contracts spread as the briefing board's BACK TO THE BOARD.</summary>
     public const string LogKey = nameof(BoardButton.ReturnToCabin);
 
+    /// <summary>The start mark's ring is this many pencil strokes, the map's first.</summary>
+    internal const int MarkSegments = 16;
+
+    // The start mark's radius, and the pencil line's dash and gap. A pin keeps Clear round its head and a count's label
+    // beside it. A crowded pin tries the Aside steps, each Clear long, until it stands clear.
+    private const float MarkRadius = 7f;
+    private const float Dash = 6f;
+    private const float DashGap = 4f;
+    private const float Clear = 30f;
+    private const float BadgeWidth = 20f;
+
     // The orders slip's frame round its body (slots.json) and its tilt, the prototype's 0.7 degrees.
     private const float SlipMargin = 8f;
     private const float SlipTilt = 0.7f;
@@ -45,6 +56,10 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
 
     private static readonly BoardTint PinInk = new(255, 255, 255);
     private static readonly BoardTint Unpinned = new(150, 150, 150);
+    private static readonly BoardTint Graphite = new(58, 52, 46);
+
+    private static readonly (int X, int Y)[] Aside =
+        { (0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1), (2, 0), (-2, 0), (0, 2), (0, -2) };
 
     /// <summary>The briefing step of <paramref name="router"/>'s.</summary>
     public CareerSortieBriefing(OriginalLogbookScreen router, CareerFeature career, CareerLogbookChrome chrome)
@@ -58,7 +73,20 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
     /// <summary>The draft's map cut to the window's shape.</summary>
     protected override (BoardPicture Picture, EscapeRect World)? Map => Router.Draft?.Window(MapWindow.Width / MapWindow.Height);
 
-    /// <summary>The known threats' red pins, then each objective's numbered pin on its sites that land in the window.</summary>
+    /// <summary>Where the start mark stands in <paramref name="window"/>: the sortie's start. A start past the window's
+    /// edge is held inside it, so the line still points its way.</summary>
+    internal static (float X, float Y) StartMark(EscapeMap window, MissionSpec mission)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        ArgumentNullException.ThrowIfNull(mission);
+        _ = window.TryProject(mission.PlayerStart.X, mission.PlayerStart.Z, out var at);
+        float inset = MarkRadius + 1f;
+        return (Math.Clamp(at.X, window.ScreenX0 + inset, window.ScreenX1 - inset), Math.Clamp(at.Y, window.ScreenY0 + inset, window.ScreenY1 - inset));
+    }
+
+    /// <summary>The pencilled start mark and its line to the first pinned objective. Then one numbered pin per objective
+    /// at the middle of its sites, and one red pin per clump of threats. A pin for several carries their count. Every pin
+    /// stands clear: one that would overlap another moves aside on a pencilled leader.</summary>
     protected override void ComposeMap(EscapeMap window, BoardLayers layers)
     {
         if (Router.Draft?.Mission is not { } mission)
@@ -66,24 +94,59 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
             return;
         }
 
-        foreach (var (x, z) in CareerSortieDraft.Threats(mission))
+        var start = StartMark(window, mission);
+        for (int s = 0; s < MarkSegments; s++)
         {
-            if (window.TryProject(x, z, out var at))
+            double a0 = Math.Tau * s / MarkSegments, a1 = Math.Tau * (s + 1) / MarkSegments;
+            Pencil(layers, start.X + (MarkRadius * (float)Math.Cos(a0)), start.Y + (MarkRadius * (float)Math.Sin(a0)),
+                start.X + (MarkRadius * (float)Math.Cos(a1)), start.Y + (MarkRadius * (float)Math.Sin(a1)));
+        }
+
+        Pencil(layers, start.X - 2f, start.Y, start.X + 2f, start.Y);
+        var placed = new List<(float X0, float Y0, float X1, float Y1)> { (start.X - Clear / 2f, start.Y - Clear / 2f, start.X + Clear / 2f, start.Y + Clear / 2f) };
+        var pins = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+        var objectives = new List<(int Index, BriefingPoint At, int Count)>();
+        for (int i = 0; i < mission.Objectives.Count; i++)
+        {
+            var sites = CareerSortieDraft.Sites(mission, mission.Objectives[i]);
+            if (sites.Count > 0 && Mean(sites) is var (x, z) && window.TryProject(x, z, out var at))
             {
-                Pin(layers, "pin_threat", at.X, at.Y, PinFrame, null);
+                objectives.Add((i, at, sites.Count));
             }
         }
 
-        for (int i = 0; i < mission.Objectives.Count; i++)
+        // The first pin, then the line to it, which the other pins keep clear of so it never runs under one.
+        (float X, float Y)? first = null;
+        for (int n = 0; n < objectives.Count; n++)
         {
-            foreach (var (x, z) in CareerSortieDraft.Sites(mission, mission.Objectives[i]))
+            var spot = Place(layers, pins, placed, "pin_objective", objectives[n].At, Number(objectives[n].Index), objectives[n].Count);
+            if (n == 0)
             {
-                if (window.TryProject(x, z, out var at))
+                first = spot;
+                float dx = spot.X - start.X, dy = spot.Y - start.Y, length = MathF.Sqrt((dx * dx) + (dy * dy));
+                for (float d = MarkRadius; d < length - (PinHead / 2f); d += 4f)
                 {
-                    Pin(layers, "pin_objective", at.X, at.Y, PinFrame, Number(i));
+                    float px = start.X + (dx * d / length), py = start.Y + (dy * d / length);
+                    placed.Add((px - 2f, py - 2f, px + 2f, py + 2f));
                 }
             }
         }
+
+        foreach (var group in Clumps(window, CareerSortieDraft.Threats(mission)))
+        {
+            var (x, z) = Mean(group);
+            if (window.TryProject(x, z, out var at))
+            {
+                Place(layers, pins, placed, "pin_threat", at, null, group.Count);
+            }
+        }
+
+        if (first is { } to)
+        {
+            Dashes(layers, start, to, MarkRadius + 2f, (PinHead / 2f) + 2f);
+        }
+
+        layers.AddPage(pins, 0f);
     }
 
     /// <summary>FLIGHT CHECK and BACK TO THE LOG under the slip.</summary>
@@ -159,16 +222,102 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
 
     // A pin whose head stands on (x, y), drawn `size` square, with its number on the head. An objective's row pin with
     // no number is greyed: the objective has no pin on the chart.
-    private static void Pin(BoardLayers layers, string slot, float x, float y, float size, string? number)
+    private static void Pin(BoardLayers layers, string slot, float x, float y, float size, string? number, int count = 1)
     {
         bool blank = number == null && slot == "pin_objective";
+        float head = size * PinHead / PinFrame;
         layers.Pictures.Add(Picture(slot, x - (size / 2f), y - (size / 2f), PinFrame, PinFrame, drawnWidth: size, drawnHeight: size) with
         { Tint = blank ? Unpinned : null });
         if (number != null)
         {
-            float head = size * PinHead / PinFrame, type = ChromeType.Size(size < PinFrame ? ChromeSize.Readout : ChromeSize.Note);
+            float type = ChromeType.Size(size < PinFrame ? ChromeSize.Readout : ChromeSize.Note);
             layers.Lines.Add(new BoardLine(number, x - (head / 2f), BoardLine.InkCentredTop(y - (head / 2f), head, type), head, type, BoardInk.Row,
                 Justify: BoardJustify.Center, Bold: true, Colour: PinInk));
+        }
+
+        if (count > 1)
+        {
+            // The count on a scrap of paper at the head's right, so it reads over any map.
+            float type = ChromeType.Size(ChromeSize.Readout), left = x + (head / 2f) + 1f, top = y - 1f;
+            layers.Fills.Add(new BoardFill(left, top, BadgeWidth, 11f, 236, 229, 200, 0.9f));
+            layers.Lines.Add(new BoardLine("x" + count.ToString(CultureInfo.InvariantCulture), left, BoardLine.InkCentredTop(top, 11f, type), BadgeWidth,
+                type, BoardInk.Row, Justify: BoardJustify.Center, Bold: true, Colour: Ink));
+        }
+    }
+
+    // A pin for `count` sites at `at`, moved to the first Aside step where it overlaps nothing placed and stays in the
+    // window. A moved pin hangs on a pencilled leader from `at`. Answers where the pin's head stands.
+    private static (float X, float Y) Place(BoardLayers layers, BoardLayers pins, List<(float X0, float Y0, float X1, float Y1)> placed, string slot,
+        BriefingPoint at, string? number, int count)
+    {
+        float badge = count > 1 ? BadgeWidth : 0f, half = Clear / 2f;
+        (float X, float Y) spot = (at.X, at.Y);
+        foreach (var (dx, dy) in Aside)
+        {
+            float x = Math.Clamp(at.X + (dx * Clear), MapWindow.X + half, MapWindow.X + MapWindow.Width - half - badge);
+            float y = Math.Clamp(at.Y + (dy * Clear), MapWindow.Y + half, MapWindow.Y + MapWindow.Height - half);
+            if (!placed.Any(p => x - half < p.X1 && x + half + badge > p.X0 && y - half < p.Y1 && y + half > p.Y0))
+            {
+                spot = (x, y);
+                break;
+            }
+        }
+
+        placed.Add((spot.X - half, spot.Y - half, spot.X + half + badge, spot.Y + half));
+        if (spot != (at.X, at.Y))
+        {
+            Dashes(layers, (at.X, at.Y), spot, 0f, PinHead / 2f);
+        }
+
+        Pin(pins, slot, spot.X, spot.Y, PinFrame, number, count);
+        return spot;
+    }
+
+    // Threats whose points in the window stand within a pin's room of a clump's first, clumped; those off the window drop.
+    private static List<List<(float X, float Z)>> Clumps(EscapeMap window, IReadOnlyList<(float X, float Z)> threats)
+    {
+        var clumps = new List<(BriefingPoint At, List<(float X, float Z)> Members)>();
+        foreach (var threat in threats)
+        {
+            if (!window.TryProject(threat.X, threat.Z, out var at))
+            {
+                continue;
+            }
+
+            int near = clumps.FindIndex(c => Math.Abs(c.At.X - at.X) < Clear * 1.5f && Math.Abs(c.At.Y - at.Y) < Clear * 1.5f);
+            if (near < 0)
+            {
+                clumps.Add((at, new List<(float X, float Z)> { threat }));
+            }
+            else
+            {
+                clumps[near].Members.Add(threat);
+            }
+        }
+
+        return clumps.ConvertAll(c => c.Members);
+    }
+
+    // The mean world position of some sites, an objective's pin.
+    private static (float X, float Z) Mean(IReadOnlyList<(float X, float Z)> points) => (points.Average(p => p.X), points.Average(p => p.Z));
+
+    private static void Pencil(BoardLayers layers, float x1, float y1, float x2, float y2) =>
+        layers.Strokes.Add(new BoardStroke(x1, y1, x2, y2, Graphite.R, Graphite.G, Graphite.B, 0.85f));
+
+    // A dashed pencil line from `from` to `to`, kept `skipFrom` and `skipTo` short of its ends.
+    private static void Dashes(BoardLayers layers, (float X, float Y) from, (float X, float Y) to, float skipFrom, float skipTo)
+    {
+        float dx = to.X - from.X, dy = to.Y - from.Y, length = MathF.Sqrt((dx * dx) + (dy * dy));
+        if (length <= skipFrom + skipTo)
+        {
+            return;
+        }
+
+        float ux = dx / length, uy = dy / length;
+        for (float d = skipFrom; d < length - skipTo; d += Dash + DashGap)
+        {
+            float e = Math.Min(d + Dash, length - skipTo);
+            Pencil(layers, from.X + (ux * d), from.Y + (uy * d), from.X + (ux * e), from.Y + (uy * e));
         }
     }
 
@@ -178,7 +327,7 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
     private static bool Objective(string line) =>
         line.StartsWith("Primary: ", StringComparison.Ordinal) || line.StartsWith("Secondary: ", StringComparison.Ordinal);
 
-    // The slip's sections. An objective carries its pin's number while a site of it lands in the window; one without
+    // The slip's sections. An objective carries its pin's number while its pin lands in the window; one without
     // gets a grey pin with none. The bonus names what the radio revealed and counts what it cannot read. The threats are the revealed
     // ambush or double-cross, the weather and the night.
     private List<(string Heading, List<(string Line, string? Pin)> Lines)> Sections(CareerSortieDraft draft, Contract job)
@@ -190,7 +339,8 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
         for (int i = 0; draft.Mission is { } mission && i < mission.Objectives.Count; i++)
         {
             var o = mission.Objectives[i];
-            bool pinned = window != null && CareerSortieDraft.Sites(mission, o).Any(s => window.TryProject(s.X, s.Z, out _));
+            var sites = CareerSortieDraft.Sites(mission, o);
+            bool pinned = window != null && sites.Count > 0 && Mean(sites) is var (cx, cz) && window.TryProject(cx, cz, out _);
             string line = (o.Primary ? "Primary: " : "Secondary: ") + CareerBriefing.Objective(o);
             objectives.Add((line + ".", pinned ? Number(i) : null));
         }

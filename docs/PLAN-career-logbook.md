@@ -1610,11 +1610,11 @@ C34: `OriginalLogbookScreen` owns the briefing screen for good, and `SortieFrame
 whose scrapbook board the briefing's FLIGHT CHECK opens until C34 lands (its RETURN TO BRIEFING and Back land on the new
 briefing, since every door into the screen does). C34 drops the switch. By file:
 - `UI/Menu/Original/CareerSortieBriefing.cs` (new, with its `.uid`): the page on C32's base. `Map` is the draft's
-  `Window` at the window's shape. `ComposeMap` lays a `pin_threat` on each threat, then a `pin_objective` with its
-  objective's number on each site that lands in the window, the head on the site. The slip (`orders_slip`, body 642,
+  `Window` at the window's shape. `ComposeMap` draws the pencilled start mark and line, then one `pin_objective` per
+  objective and one `pin_threat` per clump of threats (the user's answers below). The slip (`orders_slip`, body 642,
   63, 392x467) types SORTIE ORDERS, the job's board head (`CareerContractsContent.BoardHead`), the briefing's text
   without its objective lines, then from its foot up OBJECTIVES, BONUS, KNOWN THREATS and TERMS. An objective's row
-  carries its pin's number on a small pin while a site of it lands in the window; one with none gets a grey pin with
+  carries its pin's number on a small pin while its pin lands in the window; one with none gets a grey pin with
   no number. BONUS lists what the radio revealed (`Revealed`) and "N more item(s) the radio room cannot read yet."
   (`ContractModifiers.Hidden` less `Jobs.Reveals`); KNOWN THREATS the revealed ambush or double-cross, the weather
   ("Weather: bright", the table's label) and the night; TERMS the four `TermText` lines; an empty section reads "None.". The text takes the room left between
@@ -1632,10 +1632,12 @@ briefing, since every door into the screen does). C34 drops the switch. By file:
   stays, now the briefing with the frame switched on for the flight check.
 - Tests in `CSVM.Tests/OriginalLogbookTests.cs`: the slip is a tilted card with its head, the job, the briefing's text,
   the four sections and the terms, and FLIGHT CHECK, the flight check's RETURN TO BRIEFING and BACK TO THE LOG walk
-  flight check, briefing and Contracts with the switch off; over a strike on a chapter sheet each objective pin and the
-  flak's threat pin, carried back through the window's crop, lands within 1.5 px of where the whole sheet shows its
-  site, the reserve's row on the slip has a grey pin with no number, and an ambush flight gets no pin; over a generated world the
-  window's crop of the chart puts each point within 2 px of where `GeneratedMap` draws it. C32's frame test now
+  flight check, briefing and Contracts with the switch off; over a strike on a chapter sheet the two dumps make one pin
+  "1" with "x2", the fighter one pin "2" and the two flak one threat pin with "x2", each, carried back through the
+  window's crop, within 2 px of where the whole sheet shows the middle of its sites, and the start mark within 2 px of
+  the start; the reserve's row on the slip has a grey pin with no number, and an ambush flight gets no pin; over a
+  generated world the window's crop of the chart puts each point, and the start mark on the page, within 2 px of where
+  `GeneratedMap` draws it. C32's frame test now
   stands on the flight check, whose document is still empty.
 - Docs: a new `CareerSortieBriefing` entry and index bullet; the `CareerSortiePages`, `OriginalLogbookScreen` and
   `CareerSortiePage` entries; the `--career-logbook` bullet in `docs/cli.md`.
@@ -1648,8 +1650,8 @@ wave, each first-wave flight, less the ace where the job has a `DestroyAce` too 
 `DestroyWave` has none: its flights come in during the flight, from the side opposite the start
 (`MissionGenerator.cs:609`), and the text tells it only as a count and a trigger. The known threats are the first-wave
 flights no objective pins (an assault's or a cargo raid's escort, an escort job's raiders) and a strike's flak; a
-ground defence's flak is the client's own (`MissionGenerator.cs:478`). An objective with no site in the window gets no
-pin on the chart, and its row on the slip a grey pin with no number where a pinned one's carries its number. Nothing hidden can leak: the draft's `MissionSpec` comes from `CareerSorties.Generate`,
+ground defence's flak is the client's own (`MissionGenerator.cs:478`). An objective whose pin falls outside the window
+gets none on the chart, and its row on the slip a grey pin with no number where a pinned one's carries its number. Nothing hidden can leak: the draft's `MissionSpec` comes from `CareerSorties.Generate`,
 and the ambush (`CareerSorties.cs:301`), the third parties, the double-cross and the bonuses are added only at the
 launch (`CareerDirector.cs:294` to `:316`), so no pin reads them; `Threats` also takes the first wave alone.
 
@@ -1661,6 +1663,20 @@ the frame's width, clamped inside the frame, or stands in the frame's middle wit
 linearly from the map's own clip and world windows, which hold one scale over the whole sheet. Over a generated world
 the same band crops the rendered chart's crop, so the world's far north or south (about a quarter of its height) can
 lie outside the window.
+
+*The user's answers on the first captures.* "One pin per objective": a pin per site clumped on a strike, so each
+objective has one numbered pin at the mean world position of its sites, through the same crop, with "x<count>" on a
+scrap of paper at its head's right when it stands for more than one. The threats clump the same way: a threat within
+1.5 pin rooms (45 px) of a clump's first joins it, and the clump has one red pin at its mean with its count. Every pin
+stands clear: the first objective's pin is placed, then the line to it, then the other objectives and the threats. A pin
+that would overlap a placed pin, its count, the start mark or the line tries a fixed ring of steps one pin room (30 px)
+aside, then two, held inside the window, and hangs on a dashed pencil leader from its true point (a strike's defenders
+ring the dumps, so their pin's mean falls on the dumps' and moves aside). The blank pin for an unpinned objective stays. "Add start mark + line": a pencilled ring (16 board
+strokes, radius 7, with a centre tick) on the sortie's start through the same crop, and a dashed pencil line from it
+to the first objective's pin (the first objective that has one). Every job lists its primary first, so the line
+points at what the flight is for; the centre of all pinned objectives would fall between pins on an assault. A
+start past the window's edge is clamped inside it (`StartMark`), the line still pointing from there. No art slot was
+needed.
 
 *The unroll and the generated map.* The page shows the picture `CareerSortieDraft.Open` already holds: `Open` renders
 or reads the cached map (`GeneratedMap.Ensure`) before the briefing opens, so the unroll waits for it, and a render that
@@ -1677,9 +1693,19 @@ Aviation against Medusa) shows the generated desert in the window, the five supp
 cluster at B2 with the five defenders' pins numbered 2 in a ring round them, and the slip with "Weather: bright" under
 KNOWN THREATS. Zoomed crops: `crop-chapter-slip.png`, `crop-desert-pins.png`.
 
+*The captures after the answers*, the same commands, `briefing-pins.png` and `briefing-desert-pins.png`, crops
+`crop-chapter-pins.png` and `crop-desert-pins-one-per-objective.png`. Over Hawaii one pin 1 with "x2" stands where the
+two raiders' pins stood, the start mark about 35 authored pixels north of it (where the scrapbook board draws the
+ownship, just north of its flags), a short dashed line between them. Over the desert pin 1 with "x5" stands on the
+dumps' buildings at B2, the start mark 3 km south of it with the dashed line up to the pin, and pin 2 with "x5" (the
+five defenders, whose mean falls on the dumps') one pin room above it, clear of the line, on a short leader. No pin
+touches another.
+
 *Runs on lb-c33:* units `OriginalLogbookTests`, `OriginalCareerTests`, `OriginalCoverageTests`, `PageOverlayTests`,
 `LogbookArtTests`, `ComposedBoardTests`, `CareerBriefingMapTests`, `GeneratedMapTests`, `OriginalCareerSidesTests` and
-`CareerSortieTests`, 136 passed; `-Filter career` 26 engine suites passed; `-Filter menu-original` 36 passed.
+`CareerSortieTests`, 136 passed; `-Filter career` 26 engine suites passed; `-Filter menu-original` 36 passed. After the
+answers, on the merged career tip: the same units 139 passed; `-Filter career` 26 passed; `-Filter menu-original` 36
+passed.
 
 **Verified.** <pending orchestrator run>
 
