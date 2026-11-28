@@ -100,7 +100,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave B, placeholder art and the first frame
 
-11. ☐ Placeholder art rendered from the prototype
+11. ☑ Placeholder art rendered from the prototype
 12. ☐ The logbook chrome and the launch flag
 13. ☐ The chart at 16:9
 14. ☐ The chart hub
@@ -562,7 +562,74 @@ flight-stick menu bindings as well as pad and keyboard.
 
 # Wave B, placeholder art and the first frame
 
-## B11 ☐ Placeholder art rendered from the prototype
+## B11 ☑ Placeholder art rendered from the prototype
+
+**Landed.** `scripts/RenderLogbookPlaceholders.ps1` renders 33 slots into `CSVM/data/logbook/`,
+each `<slot>.png.bin`, 3.68 MB in all (the table is 1.19 MB of it), and writes the slot list `CSVM/data/logbook/slots.json`
+beside them, which E51 reads. The script sits in `scripts/` beside `CropCareerMapGround.ps1` and
+`MakeVegetationModel.ps1`, the other generators of committed art, and names the prototype as its
+input. For each slot it loads the prototype in headless Edge (or Chrome, `-Browser`), lets the
+prototype's own script run, replaces the page with the one object drawn by the prototype's own
+classes (and, for the zeppelin, its own `airship()` drawing), and screenshots it on a transparent
+ground at a device scale of 2. The object is zoomed by 1/1.2, or by 0.75 for what lies in the open
+log, which the prototype draws a further 0.9 smaller, so a file is twice its authored size.
+Objects are drawn unrotated (a page turns a picture with its `Revs`) and with their drop shadows in
+a margin; no page text is baked in, only a stamp's word and the fixed markings of the stopwatch dial
+and the sortie chart's grid and compass. A slot with states holds them as frames left to right in
+one file. A contact sheet of the set goes to `.scratch/logbook-placeholders/contact.png`.
+
+*The slot list.* Each entry of `slots.json` gives the name, the file, the authored width and height
+of one frame, the frame count (and frame names), `body` (the object's own rectangle inside a frame;
+outside it is margin and shadow) and the rectangles a page places text or other pictures by:
+
+| Slot | Authored frame | Frames | Placement rectangles |
+|---|---|---|---|
+| `table` | 1067x600 | 1 | |
+| `log_board_left`, `log_board_right` | 493x578 | 1 | `page` |
+| `page_left`, `page_right` | 392x462 | 1 | |
+| `cover` | 173x211 | 1 | `label` (the blank brass plate) |
+| `leaf` | 420x490 | 1 | |
+| `rail` | 1067x49 | 1 | `gang`, `tabs`, `cash` |
+| `tab_plate` | 71x38 | 2 (off, on) | |
+| `note`, `telegram`, `string_tag`, `plaque` | 206x166, 213x108, 235x157, 130x36 | 1 | |
+| `watch_case`, `watch_face`, `watch_hand` | 112x144, 70x70, 4x38 | 1 | `pivot`, the case's `face` |
+| `port_pin` | 13x13 | 4 (away, here, each picked) | `pivot` |
+| `sortie_sheet` | 616x466 | 1 | `window` (transparent), `title` |
+| `sortie_roll` | 47x469 | 1 | `onSheet` |
+| `pin_objective`, `pin_threat` | 38x38 | 1 | `pivot` |
+| `stamp_met`, `stamp_missed` | 52x24, 76x24 | 1 | |
+| `orders_slip` | 408x483 | 1 | |
+| `clipboard`, `clipboard_clip` | 443x517, 120x50 | 1 | the board's `sheet` and `clip` |
+| `sheet_blank`, `sheet_chit` | 392x450 | 1 | |
+| `blueprint` | 616x466 | 1 | `titles`, `weightBar` |
+| `slot_pin` | 40x40 | 2 (off, on) | `pivot` |
+| `swatch_frame` | 37x28 | 1 | |
+| `zeppelin_cutaway`, `zeppelin_highlight` | 357x135 | 1, 9 (one per module) | `ship` |
+
+The clip is its own slot because the prototype draws it over the clipboard's sheets. The clipping
+is left out (B14's trap: it has no content source). The zeppelin cutaway (C26) is in the set: the
+prototype's design D draws one on its Zeppelin spread, the blue card with `airship()`, so the base
+is every module at the prototype's dimmed fill and each highlight frame is one module at full fill
+with the wide outline, in the prototype's module order (`frameNames`); C26 maps them onto the
+game's nine modules. Left out as not on the list: the log's ribbon bookmark, the lamp's light, the
+chart's zeppelin marker and the picked port's pulse ring, and the planes' top views (C37's TODO).
+
+*Loose art can be a PNG with its own alpha (B11's TODO).* `ComposedBoardView` reads a `res://`
+loose file through Godot and decodes it by the name with `.bin` dropped
+(`CSVM/src/UI/Boards/ComposedBoardView.cs:1166`, `:1176`); `DecodeArt` loads a `.png` with
+`LoadPngFromBuffer`, which keeps the alpha (`:285`). The mask is applied only to a `.jpg.bin`
+(`:1178-1182`), because a JPEG has none. A `.png.bin` passes the gAMA step untouched, its
+extension being `.bin` (`:1189`), and the browser writes no gAMA chunk anyway (IHDR, IDAT, IEND
+only, colour type 6). The JPEG-plus-mask pair stays the map sheets' choice for a large opaque
+picture.
+
+*The check.* `CSVM.Tests/LogbookArtTests.cs` reads `slots.json` and asserts that every listed file
+exists, is an RGBA PNG (colour type 6), decodes through `PngImage`, and is twice its authored frame
+size, frames side by side. No screen draws the art yet; B12 is the first.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A committed set of this project's own pictures, one per slot the design needs, rendered
 from the prototype, so no screen item waits for the Blender scene.
