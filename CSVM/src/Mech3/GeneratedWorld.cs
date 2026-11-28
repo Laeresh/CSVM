@@ -308,6 +308,7 @@ public static class GeneratedWorld
 
         float left = Centre.X - half;
         float highZ = Centre.Y + half;
+        int shipped = gamez.Nodes.Count;
         var cells = new List<List<int>>(ChunksPerSide * ChunksPerSide);
         for (int row = 0; row < ChunksPerSide; row++)
         {
@@ -328,6 +329,11 @@ public static class GeneratedWorld
         }
         int objects = AddObjects(gamez, terrain, cells, left, highZ, donors);
         terrain.Borrowed = donors.Textures;
+        // Bound by its index, C2's program hid and moved chunks through its aircraft-archive pointers.
+        for (int k = shipped; k < gamez.Nodes.Count; k++)
+        {
+            gamez.Nodes[k].Appended = true;
+        }
 
         // Markers (spawn points, AI paths, danger zones, rearm nodes) carry no geometry and keep
         // their place. Every tile, building and vehicle in the partition is dropped.

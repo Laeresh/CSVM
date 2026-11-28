@@ -863,6 +863,10 @@ public sealed class GameZNode
     // so this is the original engine's draw order, the cross-node tie-break for
     // coplanar surfaces of equal polygon priority (later node draws on top).
     public int Index;
+    /// <summary>Appended by the remake past the shipped table: a generated world's ground and its object copies. No
+    /// compiled pointer names one, though its <see cref="Index"/> can fall where a chapter program points into the
+    /// aircraft archive (<see cref="AircraftStage.PointerBaseOf"/>).</summary>
+    public bool Appended;
     public Transform3D? Local;
     public float LodRangeMin = -1f; // Lod nodes only; 0 = nearest/highest detail
     public List<int>? PartitionNodes; // World nodes only: distinct subtree roots placed via the spatial grid

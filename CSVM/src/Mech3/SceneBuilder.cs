@@ -1608,6 +1608,10 @@ void light() {{
         // binds them unambiguously where names do not: names are duplicated and carry a '.flt'
         // suffix inconsistently. See AnimRuntime.
         n3d.SetMeta(AnimRuntime.IndexMeta, node.Index);
+        if (node.Appended)
+        {
+            n3d.SetMeta(AnimRuntime.AppendedMeta, true);
+        }
         // The mission-structure flag and team travel with the built node because the destructible
         // registry meets a pool as a Node3D and has no gamez node to ask. Resolved here because
         // this is where the mission being built is known, and the ownership slot is per mission.
