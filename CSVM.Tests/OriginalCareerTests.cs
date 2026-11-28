@@ -1382,7 +1382,9 @@ public class OriginalCareerTests
 
             var lines = shell.Compose().Lines.Where(l => l.Y > 100f && l.Row < 0).ToList();
             Assert.All(lines, l => Assert.True(l.Y + l.Size <= 533f && l.Text.Length * l.Size <= 42 * 14, l.Text));
-            Assert.All(lines.Where(l => l.Size < 17f), l => Assert.DoesNotContain(rows, r => l.Y < r.Y + r.Height && r.Y < l.Y + l.Size && l.X < r.X + r.Width && r.X < l.X + 320f));
+            // A caption runs 320 px unless it carries its own width, as the morale cell beside FIRE does.
+            Assert.All(lines.Where(l => l.Size < 17f), l => Assert.DoesNotContain(rows, r => l.Y < r.Y + r.Height && r.Y < l.Y + l.Size && l.X < r.X + r.Width
+                && r.X < l.X + (l.Width > 0f ? l.Width : 320f)));
             names.UnionWith(lines.Where(l => l.X < 400f).Select(l => l.Text).Where(t => state.Crew.Any(c => c.Name == t)));
             Press(shell, OriginalCareerScreen.CrewPageKey);
         }
@@ -1687,6 +1689,167 @@ public class OriginalCareerTests
 
         Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
         Assert.Equal("Rusty Gulls", career.Current!.Name);
+    }
+
+    [Fact]
+    public void APendingEvent_StandsAsTheMessageBoxOnTheBridge_OneNumberedButtonAChoice_AndTheAnswerSaves()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        string rival = state.Rivals.All[0].Faction;
+        state.PendingEvent = new PendingEvent("stowaway", state.Day, Rival: rival);
+        Assert.Null(shell.Dialog);
+
+        // The box stands on arriving at the bridge, the skip row names it and no day passes under it.
+        Press(shell, OriginalCareerScreen.CrewKey);
+        Press(shell, OriginalCareerScreen.PageBackKey);
+        var box = shell.Dialog!;
+        Assert.Equal(new[] { "1", "2", "3" }, box.Answers.Select(a => a.Label));
+        string name = Factions.Shipped.Of(rival)?.Name ?? rival;
+        Assert.Contains("ran from " + name, box.Message, StringComparison.Ordinal);
+        Assert.Contains("2. Sell the codebook back to " + name, box.Message, StringComparison.Ordinal);
+        Assert.Contains("3. Put them ashore at " + state.Moored.Name, box.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("{", box.Message, StringComparison.Ordinal);
+        Assert.False(career.Wait());
+
+        // The middle button is the second choice: the codebook sold for $600, saved.
+        int cash = state.Ledger.Cash;
+        Press(shell, OriginalShell.DialogOkKey);
+        Assert.Null(shell.Dialog);
+        Assert.Null(state.PendingEvent);
+        Assert.True(career.Open(state.Name));
+        Assert.Null(career.Current!.PendingEvent);
+        Assert.Equal(cash + 600, career.Current.Ledger.Cash);
+    }
+
+    [Fact]
+    public void TheEventBox_StandsAfterTheSkipThatRaisedIt_AndTheDebtWarningNamesItsSum()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        state.PendingEvent = new PendingEvent(CareerEvents.DebtWarning, state.Day);
+        state.MissedInstalment = 400;
+        Assert.Equal("ANSWER THE EVENT", Row(shell, OriginalCareerScreen.SkipKey).Label);
+        Assert.False(Row(shell, OriginalCareerScreen.WaitKey).Enabled);
+
+        Press(shell, OriginalCareerScreen.SkipKey);
+
+        var box = shell.Dialog!;
+        Assert.Equal(new[] { CSVM.UI.Campaign.CampaignBoards.DialogLeftKey, CSVM.UI.Campaign.CampaignBoards.DialogRightKey }, box.Answers.Select(a => a.LayoutKey));
+        Assert.Contains("(" + string.Format(System.Globalization.CultureInfo.InvariantCulture, "${0:N0}", state.ArrearsDue) + ")", box.Message, StringComparison.Ordinal);
+        Press(shell, OriginalShell.DialogYesKey);
+        Assert.Equal(0, state.MissedInstalment);
+        Assert.True(career.Open(state.Name));
+        Assert.Equal(0, career.Current!.MissedInstalment);
+    }
+
+    [Fact]
+    public void TheCrewPage_SignsTheArticles_AtOnceOnDayZeroThenFromPayday_AndMarksEachMembersMorale()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        var pilot = state.Crew.Single(c => c.IsPilot);
+        var mechanic = state.Crew.Single(c => c.Role == CrewRole.Mechanic);
+        (pilot.Morale, mechanic.Morale) = (25, 8);
+        Press(shell, OriginalCareerScreen.CrewKey);
+        Assert.Equal(new[] { "WAGES", "SHARES", "MIXED" }, Terms(shell, OriginalCareerScreen.ArticlesRowPrefix).Select(r => r.Label));
+        var lines = Lines(shell);
+        Assert.Contains("morale 25, low", lines);
+        Assert.Contains("morale 8, leaving", lines);
+        Assert.Equal(2, lines.Count(l => l.StartsWith("morale ", StringComparison.Ordinal)));
+
+        // Day 0: in force at once, the wages of the crew lines following.
+        Press(shell, OriginalCareerScreen.ArticlesRowPrefix + "1");
+        Assert.Equal(ArticlesMode.Shares, state.ArticlesMode);
+        Assert.Contains("Shares in force. A choice takes effect now.", Lines(shell));
+        Assert.Contains("Pilot, $0 a week; sorties 0, kills 0", Lines(shell));
+
+        // A day on: signed for the next payday, the Shares still in force; both saved.
+        Assert.True(career.Wait());
+        Press(shell, OriginalCareerScreen.ArticlesRowPrefix + "2");
+        Assert.Equal((ArticlesMode.Shares, ArticlesMode.Mixed), (state.ArticlesMode, state.ArticlesSigned));
+        Assert.Contains($"Shares in force; Mixed from payday, day {state.NextPayday}.", Lines(shell));
+        Assert.True(career.Open(state.Name));
+        Assert.Equal((ArticlesMode.Shares, ArticlesMode.Mixed), (career.Current!.ArticlesMode, career.Current.ArticlesSigned));
+    }
+
+    [Fact]
+    public void TheBrigRows_RecruitAndReleaseBesideRansom_NamingTheFaction_AndFullQuartersRefuseTheRecruit()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        var corp = Factions.Shipped.All.First(f => f.Kind == FactionKind.Corporation);
+        state.RestoreCaptives(new[] { Captive.Roll(state.Seed, 0, 1, 0, 1, state.Tunes, corp.Id), Captive.Roll(state.Seed, 0, 1, 1, 1, state.Tunes, corp.Id) });
+        Press(shell, OriginalCareerScreen.PortKey);
+        Press(shell, OriginalCareerScreen.PortPageKey);
+        Press(shell, OriginalCareerScreen.PortPageKey);
+        var brig = TradeRows(shell).Take(6).Select(r => r.Label.Split('\t')[1]).ToList();
+        Assert.StartsWith("RANSOM ", brig[0], StringComparison.Ordinal);
+        Assert.Equal(new[] { "RECRUIT the pilot", "RELEASE to " + corp.Name, "RECRUIT the hand", "RELEASE to " + corp.Name }, new[] { brig[1], brig[2], brig[4], brig[5] });
+        int crew = state.Crew.Count;
+
+        Press(shell, OriginalCareerScreen.TradeRowPrefix + "1");
+        Assert.Equal(crew + 1, state.Crew.Count);
+        Press(shell, OriginalCareerScreen.TradeRowPrefix + "2");
+        Assert.Empty(state.Captives);
+        Assert.Equal(state.Tunes.CaptiveReleaseStanding, state.Standing.Of(corp.Id));
+        Assert.True(career.Open(state.Name));
+        Assert.Empty(career.Current!.Captives);
+        Assert.Equal(crew + 1, career.Current.Crew.Count);
+
+        // With the quarters full the recruit is greyed and its reason named; ransom and release stay.
+        state = career.Current;
+        for (int n = 0; !state.QuartersFull; n++)
+        {
+            state.Enlist(CrewMember.Roll(CrewRole.Mechanic, CareerDice.For(state.Seed, "test-crew", n), state.Tunes.StartingSkill, state.Tunes));
+        }
+
+        state.RestoreCaptives(new[] { Captive.Roll(state.Seed, 0, 2, 0, 1, state.Tunes, corp.Id) });
+        Assert.Equal(new[] { true, false, true }, TradeRows(shell).Take(3).Select(r => r.Enabled));
+        Assert.Contains(Lines(shell), l => l.Contains("The crew quarters are full", StringComparison.Ordinal));
+        Assert.False(career.RecruitCaptive(0));
+    }
+
+    [Fact]
+    public void AFinishedCareer_RefusesEveryPageAction_SaysSoOnEveryPage_AndTheRosterMarksIt()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        state.RestoreCaptives(new[] { Captive.Roll(state.Seed, 0, 1, 0, 1, state.Tunes) });
+        state.Finished = true;
+        state.PendingEvent = new PendingEvent("stowaway", state.Day, Rival: state.Rivals.All[0].Faction);
+        career.Save();
+
+        // No box for the event, the skip and WAIT greyed, the career's end on the bridge.
+        Press(shell, OriginalCareerScreen.CrewKey);
+        Press(shell, OriginalCareerScreen.PageBackKey);
+        Assert.Null(shell.Dialog);
+        Assert.False(Row(shell, OriginalCareerScreen.SkipKey).Enabled);
+        Assert.False(Row(shell, OriginalCareerScreen.WaitKey).Enabled);
+        Assert.Contains("The collectors took the zeppelin.", Lines(shell));
+        Assert.Contains(Lines(shell), l => l.EndsWith(CareerFeature.Over, StringComparison.Ordinal));
+
+        // Every action goes through the feature, which refuses it.
+        Press(shell, OriginalCareerScreen.CrewKey);
+        Press(shell, OriginalCareerScreen.ArticlesRowPrefix + "1");
+        Assert.Equal(ArticlesMode.Wages, state.ArticlesMode);
+        Assert.Contains(Lines(shell), l => l.EndsWith(CareerFeature.Over, StringComparison.Ordinal));
+        Assert.False(career.Wait());
+        Assert.False(career.AnswerEvent(0));
+        Assert.False(career.RansomCaptive(0));
+        Assert.False(career.ReleaseCaptive(0));
+        Press(shell, OriginalCareerScreen.PageBackKey);
+        Press(shell, OriginalCareerScreen.PortKey);
+        Press(shell, OriginalCareerScreen.PortPageKey);
+        Press(shell, OriginalCareerScreen.PortPageKey);
+        Assert.All(TradeRows(shell).Take(3), r => Assert.False(r.Enabled));
+        Assert.Single(state.Captives);
+
+        // The roster marks the save finished.
+        Press(shell, OriginalCareerScreen.PageBackKey);
+        Press(shell, OriginalCareerScreen.BridgeBackKey);
+        Press(shell, OriginalShell.CareerKey);
+        Assert.Equal("Rusty Gulls (finished)", Row(shell, OriginalCareerScreen.GangRowPrefix + "0").Label);
     }
 
     private static OriginalShell Bridge(
