@@ -1,53 +1,46 @@
-"""Builds the generated desert's basic 1 km tiles into desert.json beside this script.
+"""The generated desert's landforms, the landform module tile_core writes desert.json from:
+python desert_tiles.py. tile_core's docstring holds the tile format and what a landform module provides.
 
-A tile's four corners are each basin (L) or mesa (H), and an edge whose two corners are both
-basin may carry an arroyo across it. An edge's seam is named by its corners in the order the tile
-walks its edges (+x, +z, -x, -z, counter-clockwise seen from +y), then "w" for an arroyo, then the
-position of the cliff or arroyo crossing it in tenths of the walk (CLIFF_AT, WASH_AT). So "LH3"
-climbs onto a mesa 30 % along, and its neighbour, walking the other way, reads "HL7" (reverse).
-Every seam name fixes the height along the edge (seam_profile), and each tile's heights are pinned
-to those profiles near its edges, so two tiles with the same seam meet exactly. One tile is made for
-every assignment of seam names that agrees at the corners, up to rotation, which means any grid of
-corners and crossings has a tile for each cell. Basin tiles also carry features inside (INTERIOR),
-all-mesa tiles too (MESA_INTERIOR), and cliffs and arroyos wander well off their crossing lines,
-so the relief never traces the grid.
+A tile's four corners are each basin (L) or mesa (H), and an edge whose two corners are both basin may
+carry an arroyo across it, flagged "w". A cliff or an arroyo crosses its edge at a position in tenths of
+the walk (CLIFF_AT, WASH_AT), so "LH3" climbs onto a mesa 30 % along, and its neighbour, walking the other
+way, reads "HL7". Basin tiles also carry features inside (INTERIOR), all-mesa tiles too (MESA_INTERIOR),
+and cliffs and arroyos wander well off their crossing lines, so the relief never traces the grid.
 
-Heights are sampled every 32 m (33 x 33 per tile, row-major from -z, then -x), and the ground of
-each 64 m quad (0 sand, 1 scrub, 2 rock) is read off them by the rules the prototype used.
-
-A multi-cell tile lists its footprint as "cells", (x, z) cells from its bounding box's low corner.
-Its heights and ground cover the whole box, and "edges" holds one seam per outer unit edge
-(outer_edges), each pinned like a one-cell tile's. The flat base and the airfield a strike pins, whose
-runway, taxiway and apron are paved ground (4), have weight 0; the upper mesas (UPPER), all-mesa boxes
-carrying a second tier, are laid over plateaus after the solver's fill.
+The ground of each 64 m quad (sand, scrub, rock or water) is read off the heights by the rules the
+prototype used (ground). The flat base and the airfield a strike pins, whose runway, taxiway and apron are
+paved ground, have weight 0; the upper mesas (UPPER), all-mesa boxes carrying a second tier, are laid over
+plateaus after the solver's fill.
 
 A corner may also be sea (S), at y = 0. A coast seam names its shore's position like a cliff's:
 basin to sea crosses at 5 or 6 tenths from the basin (BEACH_AT), mesa to sea at 5 (SEA_CLIFF_AT).
 Its profile is the land under the coast (seam_profile), which coast() then cuts down to the sea:
 a coastal plain stepping down to a beach below the basin, a cliff below a mesa, on to a sea floor
-SEA_DEPTH below y = 0. A quad wholly under the sea is water (ground 3); the game draws the sea over
-every quad that dips below y = 0. The coast tiles come after the base, so the older tiles keep their seeds.
+SEA_DEPTH below y = 0. A quad wholly under the sea is water; the game draws the sea over every quad
+that dips below y = 0. The coast tiles come after the base, so the older tiles keep their seeds.
 A tile may list "objects", the chapter nodes standing on it by name (OBJECTS).
 """
 
 import itertools
-import json
-import os
 import sys
-import zlib
+from functools import partial
 
 import numpy as np
 
 sys.dont_write_bytecode = True
+# After the flag, so no __pycache__ lands beside the tiles.
+from tile_core import (BAND_IN, BAND_OUT, CELL, CORNERS, LATTICE_SHIFT, N, PAVED, QUADS, ROCK, SAND,  # noqa: E402
+                       SCRUB, SPACING, WATER, bend, coarse, corner_mask, curve_distance, edge_frame, fbm,
+                       joined, load_profile, outer_edges, outline, parse, patterns, reverse, segment_distance,
+                       settle, shares, smoothstep, value_noise, write)
 
-CELL = 1024.0
-N = 32
-SPACING = CELL / N
-QUADS = 16
+# This module is the landform tile_core reads.
+LAND = sys.modules[__name__]
+BIOME = "desert"
+PROFILE = load_profile(BIOME)
 
 BASIN = 120.0
 MESA_RISE = 150.0
-BASIN_RELIEF = 12.0
 ARROYO_DEPTH = 10.0
 ARROYO_HALF_WIDTH = 45.0
 # How far an arroyo meanders off its curve inside a tile, metres, about, and the length of a bend.
@@ -59,19 +52,9 @@ ARROYO_BEND = 400.0
 CLIFF_AT = (3, 5, 7)
 WASH_AT = (3, 7)
 
-# The gentle relief everywhere, basin and mesa top: its wavelength, and how far from an edge the
-# seam's own relief field hands over to the tile's (relief). A handover within 160 m doubled the
-# slope there, which drew a square ring in hill shading.
+# The gentle relief everywhere, basin and mesa top: its height and wavelength.
+RELIEF_HEIGHT = 12.0
 RELIEF_WAVE = 400.0
-RELIEF_BAND = 640.0
-# Value noise spreads less between its lattice points, so a lattice lined up with every tile
-# would repeat that per tile. Each field shifts its lattice by up to this, within value_noise's slack.
-LATTICE_SHIFT = 250.0
-
-# Within BAND_IN of an edge the height is the seam profile, by BAND_OUT the tile's own. The
-# profiles are flat for the first BAND_OUT at either end, so two edges agree near their corner.
-BAND_IN = 32.0
-BAND_OUT = 160.0
 
 # The mesa's cliff: the corner mask crosses this band (0..1), about 160 m wide along an edge.
 MESA_LOW = 0.42
@@ -84,16 +67,14 @@ SWING = 1.6
 SWING_WAVE = 900.0
 SWING_STREAM = 1 << 20
 
-CLIFF_SLOPE = 0.7
+# The rock rule, the profile's rock_slope, which the game's hills tip ground past too.
+CLIFF_SLOPE = PROFILE["rock_slope"]
 MESA_TOP_RISE = 60.0
 WASH_SCRUB = 0.4
 
 EROSION_PASSES = 6
 TALUS_SLOPE = 1.6
 EROSION_RATE = 0.25
-
-# Each edge walks from one corner to the next; corners as (u, v) in tile units.
-CORNERS = [(1, 0), (1, 1), (0, 1), (0, 0)]
 
 # Weight per mesa corner count. Mesas crossing seams mix with the features inside basin tiles
 # (INTERIOR); their cliffs wander off the corner line, so neither reads as the grid. A plateau turns
@@ -136,12 +117,11 @@ BASE_EASE = 220.0
 # edges, a level pad over AIRFIELD_PAD (x0, z0, x1, z1 metres from the box's low corner) with a ragged
 # rim about AIRFIELD_RAG wide, easing over BASE_EASE to zero before the box's edges. AIRFIELD_PAVED
 # lists its paved quads (a0, b0, a1, b1, 64 m quads, ends exclusive): a 1280 x 64 m runway, a taxiway
-# and an apron. Paved ground is code 4, where no clutter, stone or plant grows. Weight 0. TUNE.
+# and an apron. Paved ground is where no clutter, stone or plant grows. Weight 0. TUNE.
 AIRFIELD_CELLS = [(x, z) for z in range(2) for x in range(3)]
 AIRFIELD_PAD = (640.0, 320.0, 2432.0, 1664.0)
 AIRFIELD_RAG = 50.0
 AIRFIELD_PAVED = [(14, 24, 34, 25), (30, 22, 31, 24), (26, 20, 34, 22)]
-PAVED = "4"
 
 # Upper mesas: multi-cell all-mesa tiles carrying a second tier, a union of ragged lobes (mesa_at) at
 # one rise, joined across the footprint's inner cell edges so the tier keeps off the 1 km lattice.
@@ -177,52 +157,10 @@ COAST_BAND = 300.0
 # meeting it flat, so the water's edge is where the slope crosses y = 0, not a 64 m quad's edge.
 SEA_DEPTH = 8.0
 
-
-def smoothstep(lo, hi, x):
-    t = np.clip((x - lo) / (hi - lo), 0.0, 1.0)
-    return t * t * (3 - 2 * t)
-
-
-def value_noise(rng, x, wavelength, z=None, extent=CELL):
-    """Smooth 0..1 noise over metres x (and z) up to `extent`, one lattice point per wavelength."""
-    fx = np.asarray(x, dtype=float) / wavelength
-    size = int(np.ceil(extent / wavelength)) + 3
-    lattice = rng.random((size, size))
-    xi = np.floor(fx).astype(int)
-    tx = smoothstep(0, 1, fx - xi)
-    if z is None:
-        row = lattice[0]
-        return row[xi] + (row[xi + 1] - row[xi]) * tx
-    fz = np.asarray(z, dtype=float) / wavelength
-    zi = np.floor(fz).astype(int)
-    tz = smoothstep(0, 1, fz - zi)
-    a = lattice[zi, xi] + (lattice[zi, xi + 1] - lattice[zi, xi]) * tx
-    b = lattice[zi + 1, xi] + (lattice[zi + 1, xi + 1] - lattice[zi + 1, xi]) * tx
-    return a + (b - a) * tz
-
-
-def fbm(rng, x, z, wavelength, octaves, extent=CELL):
-    total, weight, out = 0.0, 0.5, 0.0
-    for _ in range(octaves):
-        out = out + value_noise(rng, x, wavelength, z, extent) * weight
-        total += weight
-        wavelength /= 2
-        weight /= 2
-    return out / total
-
-
-def reverse(label):
-    """The name the neighbour reads for the same edge: corners swapped, and a crossing at tenth d
-    of this walk sits at tenth 10 - d of the other."""
-    tail = label[2:]
-    if tail[-1:].isdigit():
-        tail = tail[:-1] + str(10 - int(tail[-1]))
-    return label[1] + label[0] + tail
-
-
-def parse(label):
-    """Corners a and b, whether an arroyo crosses, and the crossing's position 0..1 (0.5 if none)."""
-    return label[0], label[1], "w" in label, int(label[-1]) / 10 if label[-1].isdigit() else 0.5
+# Paths keep off the mesas: no port on an all-mesa edge, and none climbs to 50 m above the basin.
+PATH_HIGH = "H"
+PATH_LOW = BASIN + 50.0
+PATH_FLOOR = BASIN
 
 
 def seam_names(a, b):
@@ -236,20 +174,10 @@ def seam_names(a, b):
     return {"L": ["LL"] + [f"LLw{d}" for d in WASH_AT], "H": ["HH"], "S": ["SS"]}[a]
 
 
-def bend(t, p):
-    """0..1 onto 0..1, smooth and rising, with p landing on 0.5: moves a crossing from the middle
-    to p. Rises for p in 0.29..0.71."""
-    return t + (0.5 - p) / (p * (1 - p)) * t * (1 - t)
-
-
 def seam_profile(label, s):
-    """Height and wash along an edge named `label`, at s = 0..1 in the edge's own walk. Depends on
-    the name alone, and reads the same from the other side: profile(reverse(n), 1 - s) equals
-    profile(n, s), because one of the pair is computed from the other."""
-    rev = reverse(label)
-    if rev < label:
-        return seam_profile(rev, 1 - s)
-    a, b, arroyo, p = parse(label)
+    """Height and wash along an edge named `label`, at s = 0..1 in the edge's own walk; tile_core.profile
+    reads the other name of the pair from this one."""
+    a, b, flags, p = parse(label)
     if "S" in (a, b):
         # The land under a coast, its land corner's height all along; coast() cuts it to the sea.
         land = b if a == "S" else a
@@ -258,127 +186,10 @@ def seam_profile(label, s):
     hi = BASIN + (MESA_RISE if b == "H" else 0.0)
     h = lo + (hi - lo) * smoothstep(MESA_LOW, MESA_HIGH, bend(s, p))
     wash = np.zeros_like(s)
-    if arroyo:
+    if "w" in flags:
         wash = 1 - smoothstep(0, ARROYO_HALF_WIDTH / CELL, np.abs(s - p))
         h = h - ARROYO_DEPTH * wash
     return h, wash
-
-
-def seam_relief(label, s, t):
-    """Zero-mean relief about an edge, s along its walk and t metres off it, positive into the
-    tile. Both tiles read one field: relief(reverse(n), 1 - s, -t) equals relief(n, s, t)."""
-    rev = reverse(label)
-    if rev < label:
-        return seam_relief(rev, 1 - s, -t)
-    # Past the band its weight is zero; the clip keeps the noise lattice small.
-    t = np.clip(t, -RELIEF_BAND, RELIEF_BAND)
-    rng = np.random.default_rng(zlib.crc32(label.encode()))
-    shift = rng.random() * LATTICE_SHIFT
-    f = fbm(rng, s * CELL + shift, RELIEF_BAND + t, RELIEF_WAVE, 3) - 0.5
-    if rev == label:
-        # Read the same from both sides, so the field is symmetric through the edge's middle.
-        rng = np.random.default_rng(zlib.crc32(label.encode()))
-        shift = rng.random() * LATTICE_SHIFT
-        f = (f + fbm(rng, (1 - s) * CELL + shift, RELIEF_BAND - t, RELIEF_WAVE, 3) - 0.5) / np.sqrt(2)
-    return f
-
-
-def relief(rng, outer, x, z, extent=CELL):
-    """The gentle relief over the whole tile. Near an edge it is the seam's own field, which the
-    neighbour continues, so the seam shows neither berm nor frame; weights keep its spread even."""
-    sx, sz = rng.random(2) * LATTICE_SHIFT
-    fields, weights, own = [fbm(rng, x + sx, z + sz, RELIEF_WAVE, 3, extent) - 0.5], [], 1.0
-    for cx, cz, k, label in outer:
-        s, d, span = unit_frame(cx, cz, k, x, z)
-        near = (1 - smoothstep(0, RELIEF_BAND, d)) * span
-        own = own * (1 - near)
-        # Zero along the perpendicular edges, where the corner's other seam takes over.
-        weights.append(near * smoothstep(0, RELIEF_BAND, s * CELL) * smoothstep(0, RELIEF_BAND, (1 - s) * CELL))
-        fields.append(seam_relief(label, np.clip(s, 0, 1), d))
-    weights.insert(0, own)
-    total = sum(f * w for f, w in zip(fields, weights))
-    return BASIN_RELIEF * 2 * total / np.sqrt(sum(w * w for w in weights) + 1e-3)
-
-
-def edge_frame(k, u, v):
-    """Edge k's walk position s and the distance to it in metres, for tile coordinates u, v."""
-    return [(v, (1 - u) * CELL), (1 - u, (1 - v) * CELL), (1 - v, u * CELL), (u, v * CELL)][k]
-
-
-def unit_frame(cx, cz, k, x, z):
-    """edge_frame for side k of footprint cell (cx, cz) at footprint metres x, z, and 1 where the
-    point faces that unit edge's own span. A one-cell tile always does."""
-    s, d = edge_frame(k, x / CELL - cx, z / CELL - cz)
-    return s, d, ((s >= 0) & (s <= 1) & (d >= 0)).astype(float)
-
-
-def outer_edges(cells, edges):
-    """A footprint's outer unit edges as (cx, cz, k, seam): cells in order, each cell's sides +x,
-    +z, -x, -z, skipping sides another cell of the footprint covers. SeamTiles reads `edges` so."""
-    step = [(1, 0), (0, 1), (-1, 0), (0, -1)]
-    out = []
-    for cx, cz in cells:
-        for k, (dx, dz) in enumerate(step):
-            if (cx + dx, cz + dz) not in cells:
-                out.append((cx, cz, k, edges[len(out)]))
-    assert len(out) == len(edges), (cells, edges)
-    return out
-
-
-def segment_distance(px, pz, ax, az, bx, bz):
-    dx, dz = bx - ax, bz - az
-    t = np.clip(((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz), 0, 1)
-    return np.hypot(px - (ax + t * dx), pz - (az + t * dz)), t
-
-
-def curve_distance(px, pz, a, c, b, steps=16):
-    """Distance to the quadratic curve from a to b pulled toward c, and 0..1 along it there."""
-    t = np.linspace(0, 1, steps + 1)[:, None]
-    pts = (1 - t) ** 2 * np.array(a) + 2 * t * (1 - t) * np.array(c) + t ** 2 * np.array(b)
-    best, along = np.full_like(px, np.inf), np.zeros_like(px)
-    for k in range(steps):
-        d, f = segment_distance(px, pz, *pts[k], *pts[k + 1])
-        closer = d < best
-        best, along = np.where(closer, d, best), np.where(closer, (k + f) / steps, along)
-    return best, along
-
-
-def pin_edges(h, wash, outer, x, z):
-    for cx, cz, k, label in outer:
-        s, d, span = unit_frame(cx, cz, k, x, z)
-        ph, pw = seam_profile(label, np.clip(s, 0, 1))
-        w = (1 - smoothstep(BAND_IN, BAND_OUT, d)) * span
-        h = h * (1 - w) + ph * w
-        wash = wash * (1 - w) + pw * w
-    return h, wash
-
-
-def erode(h):
-    rows, cols = h.shape
-    max_step = TALUS_SLOPE * SPACING
-    for _ in range(EROSION_PASSES):
-        delta = np.zeros_like(h)
-        for j in range(1, rows - 1):
-            for i in range(1, cols - 1):
-                low, low_h = None, h[j, i]
-                for dj, di in ((0, -1), (0, 1), (-1, 0), (1, 0)):
-                    if h[j + dj, i + di] < low_h:
-                        low, low_h = (j + dj, i + di), h[j + dj, i + di]
-                step = h[j, i] - low_h
-                if low is not None and step > max_step:
-                    move = (step - max_step) * 0.5 * EROSION_RATE
-                    delta[j, i] -= move
-                    delta[low] += move
-        h = h + delta
-    return h
-
-
-def outline(rng, theta, radius, rough=0.25):
-    """A ragged closed outline: the radius at each angle, from a few random harmonics."""
-    r = np.ones_like(theta)
-    for k in (2, 3, 5, 8, 13):
-        r = r + rough / k ** 0.7 * (rng.random() * 2 - 1) * np.cos(k * theta + rng.random() * 2 * np.pi)
-    return radius * r
 
 
 def mesa_at(rng, x, z, cx, cz, radius, rise, tier, rough=0.25):
@@ -524,7 +335,7 @@ def build(edges, seed, kind=None):
     # Bends shorter than about 400 m break into beads on the 32 m samples.
     wx = x + meander * (fbm(rng, x, z, ARROYO_BEND, 2) - 0.5) * fade
     wz = z + meander * (fbm(rng, x, z, ARROYO_BEND, 2) - 0.5) * fade
-    crossed = [k for k in range(4) if seams[k][2]]
+    crossed = [k for k in range(4) if "w" in seams[k][2]]
     channel = np.zeros_like(h)
     for k in crossed:
         s = seams[k][3]
@@ -541,15 +352,10 @@ def build(edges, seed, kind=None):
     wash = channel * (1 - mesa)
     h = h - ARROYO_DEPTH * wash
 
-    # The seam profiles pin the landforms; the relief, already shared across each seam, rides on top.
-    outer = outer_edges([(0, 0)], edges)
-    h, wash = pin_edges(h, wash, outer, x, z)
-    r = relief(rng, outer, x, z)
-    h, wash = pin_edges(erode(h + r) - r, wash, outer, x, z)
-    h = h + r
+    h, wash = settle(LAND, rng, h, wash, outer_edges([(0, 0)], edges), x, z)
     if "S" in corners:
         h = coast(h, seams, corners, x, z, nu, nv, rag)
-    return edges, h, wash
+    return h, wash
 
 
 def mesa_share(corners, k):
@@ -559,12 +365,6 @@ def mesa_share(corners, k):
         return 1.0 if corners[k] == "H" else 0.0
     land = [corners[j] == "H" for j in ((k - 1) % 4, (k + 1) % 4) if corners[j] != "S"]
     return sum(land) / len(land) if land else 0.0
-
-
-def corner_mask(values, wu, wv):
-    """The corners' values, bilinear at warped tile positions wu, wv."""
-    return (values[(0, 0)] * (1 - wu) * (1 - wv) + values[(1, 0)] * wu * (1 - wv)
-            + values[(1, 1)] * wu * wv + values[(0, 1)] * (1 - wu) * wv)
 
 
 def coast(h, seams, corners, x, z, nu, nv, rag):
@@ -595,20 +395,6 @@ def coast(h, seams, corners, x, z, nu, nv, rag):
     return (h + SEA_DEPTH) * (by_mask * edge + by_distance * (1 - edge)) - SEA_DEPTH
 
 
-def joined(mask, starts):
-    """The part of a boolean sample grid joined to the (row, column) starts through 4-neighbours."""
-    out = np.zeros_like(mask)
-    todo = [s for s in starts if mask[s]]
-    while todo:
-        j, i = todo.pop()
-        if out[j, i]:
-            continue
-        out[j, i] = True
-        todo += [(b, a) for b, a in ((j - 1, i), (j + 1, i), (j, i - 1), (j, i + 1))
-                 if 0 <= b < mask.shape[0] and 0 <= a < mask.shape[1] and mask[b, a] and not out[b, a]]
-    return out
-
-
 def base_pad(rng, x, z):
     """The base's pad (BASE_CELLS): hard flat sand about 1.3 km across in the footprint's middle."""
     mx, mz = x.max() / 2, z.max() / 2
@@ -636,18 +422,14 @@ def build_base(seed, cells=BASE_CELLS, pad_at=base_pad):
     pad = pad_at(rng, x, z)
     # The relief must reach the box's edges whole, or a seam would not meet its neighbour.
     assert pad[0].max() == pad[-1].max() == pad[:, 0].max() == pad[:, -1].max() == 0
-    h, wash = pin_edges(np.full_like(x, BASIN), np.zeros_like(x), outer, x, z)
-    r = relief(rng, outer, x, z, max(cols, rows) * CELL) * (1 - pad)
-    h, wash = pin_edges(erode(h + r) - r, wash, outer, x, z)
-    return h + r, wash
+    return settle(LAND, rng, np.full_like(x, BASIN), np.zeros_like(x), outer, x, z, 1 - pad)
 
 
-def build_upper(seed, size, lobes, radii, cap):
-    """An all-mesa box of `size` cells carrying an upper mesa (UPPER): each lobe after the first
+def build_upper(seed, cells, lobes, radii, cap):
+    """An all-mesa box over `cells` carrying an upper mesa (UPPER): each lobe after the first
     overlaps an earlier one, and a lobe whose apron would reach UPPER_ROOM of an edge is drawn again."""
     rng = np.random.default_rng(seed)
-    cols, rows = size
-    cells = [(cx, cz) for cz in range(rows) for cx in range(cols)]
+    cols, rows = max(c[0] for c in cells) + 1, max(c[1] for c in cells) + 1
     x, z = np.meshgrid(np.arange(cols * N + 1) * SPACING, np.arange(rows * N + 1) * SPACING)
     room = np.minimum.reduce([x, z, cols * CELL - x, rows * CELL - z]) < UPPER_ROOM
     rise = UPPER_RISE[0] + (UPPER_RISE[1] - UPPER_RISE[0]) * rng.random()
@@ -675,10 +457,7 @@ def build_upper(seed, size, lobes, radii, cap):
     else:
         raise ValueError(f"upper mesa {seed}: no tier crosses an inner cell edge")
     outer = outer_edges(cells, ["HH"] * (2 * (cols + rows)))
-    h, wash = pin_edges(BASIN + MESA_RISE + up, np.zeros_like(x), outer, x, z)
-    r = relief(rng, outer, x, z, max(cols, rows) * CELL)
-    h, wash = pin_edges(erode(h + r) - r, wash, outer, x, z)
-    return cells, h + r, wash
+    return settle(LAND, rng, BASIN + MESA_RISE + up, np.zeros_like(x), outer, x, z)
 
 
 def ground(h, wash):
@@ -689,27 +468,9 @@ def ground(h, wash):
             slope = (q.max() - q.min()) / (2 * SPACING)
             mean = q.mean()
             w = wash[2 * b:2 * b + 3:2, 2 * a:2 * a + 3:2].mean()
-            out.append("3" if q.max() < 0 else "2" if slope > CLIFF_SLOPE
-                       else "1" if mean > BASIN + MESA_TOP_RISE or w > WASH_SCRUB else "0")
+            out.append(WATER if q.max() < 0 else ROCK if slope > CLIFF_SLOPE
+                       else SCRUB if mean > BASIN + MESA_TOP_RISE or w > WASH_SCRUB else SAND)
     return "".join(out)
-
-
-def rotation_key(items):
-    return min(tuple(items[(k + r) % 4] for k in range(4)) for r in range(4))
-
-
-def canonical_patterns():
-    """Every four seam names that agree at their corners, one per rotation class."""
-    seen, out = set(), []
-    for bits in range(16):
-        corners = ["H" if bits >> k & 1 else "L" for k in range(4)]
-        choices = [seam_names(corners[k], corners[(k + 1) % 4]) for k in range(4)]
-        for edges in np.array(np.meshgrid(*choices, indexing="ij")).reshape(4, -1).T.tolist():
-            key = rotation_key(edges)
-            if key not in seen:
-                seen.add(key)
-                out.append(edges)
-    return out
 
 
 # What stands on a tile, by tile name: (kind, name, x, z, heading, radius[, chapter]). A "node" is a node of
@@ -760,28 +521,6 @@ OBJECTS = {
 }
 
 
-def add_objects(tiles):
-    """Writes OBJECTS into their tiles as "objects", after checking each stands in its box on open ground:
-    no rock or paving under it and no more than a 10 % rise across its radius."""
-    by_name = {t["name"]: t for t in tiles}
-    for tile_name, objects in OBJECTS.items():
-        t = by_name[tile_name]
-        cols = max(c[0] for c in t.get("cells", [[0, 0]])) + 1
-        rows = max(c[1] for c in t.get("cells", [[0, 0]])) + 1
-        h = np.array(t["heights"]).reshape(rows * N + 1, cols * N + 1)
-        out = []
-        for kind, name, x, z, heading, radius, *chapter in objects:
-            i, j = int(round(x / SPACING)), int(round(z / SPACING))
-            reach = max(1, int(np.ceil(radius / SPACING)))
-            near = h[max(0, j - reach):j + reach + 1, max(0, i - reach):i + reach + 1]
-            quad = t["ground"][int(z // (CELL / QUADS)) * cols * QUADS + int(x // (CELL / QUADS))]
-            if not (0 <= x <= cols * CELL and 0 <= z <= rows * CELL) or quad in ("2", PAVED) or near.max() - near.min() > 0.2 * radius:
-                raise ValueError(f"{tile_name}: {name} at ({x}, {z}) is off its box, on rock or on a slope")
-            out.append({"kind": kind, "name": name, "x": x, "z": z, "heading": heading, "radius": radius}
-                       | ({"chapter": chapter[0]} if chapter else {}))
-        t["objects"] = out
-
-
 # The textures laid over a tile's paved quads, by tile name, in draw order: (chapter, texture, (x0, z0, x1, z1),
 # u axis, repeat metres, overlay). The UVs run from the rectangle's low corner in the tile's own frame, so the
 # markings turn with the tile; a tile stores texture names, never pixels. The airfield is painted as C1 lays its
@@ -804,137 +543,6 @@ PAINT = {
 }
 
 
-def add_paint(tiles):
-    """Writes PAINT into its tiles as "paint", after checking each rectangle lies on paved quads only."""
-    by_name = {t["name"]: t for t in tiles}
-    step = CELL / QUADS
-    for tile_name, paints in PAINT.items():
-        t = by_name[tile_name]
-        cols = max(c[0] for c in t.get("cells", [[0, 0]])) + 1
-        out = []
-        for chapter, texture, (x0, z0, x1, z1), u, repeat, overlay, *across in paints:
-            quads = [t["ground"][b * cols * QUADS + a] for b in range(int(z0 // step), int(z1 // step)) for a in range(int(x0 // step), int(x1 // step))]
-            if not quads or any(q != PAVED for q in quads):
-                raise ValueError(f"{tile_name}: {texture} over ({x0}, {z0}, {x1}, {z1}) leaves the paving")
-            out.append({"chapter": chapter, "texture": texture, "rect": [x0, z0, x1, z1], "u": u, "repeat": repeat}
-                       | ({"overlay": True} if overlay else {}) | ({"across": list(across[0])} if across else {}))
-        t["paint"] = out
-
-
-# AI path pieces (decision 15). A port sits at the middle of an edge's low span, a function of its
-# seam name alone, so meeting edges agree (port_at). A tile joins the ports on each piece of its low
-# ground to one hub by least-cost paths that keep off high ground; an all-mesa edge has no port.
-PATH_LOW = BASIN + 50.0
-PATH_STEP = 4
-PATH_NEAR_HIGH = 6.0
-PATH_STUB = 400.0
-
-
-def port_at(label):
-    """Where a path crosses an edge, 0..1 along its walk, or None. port_at(reverse(n)) is 1 - port_at(n)."""
-    a, b, _, p = parse(label)
-    if a != "H" and b != "H":
-        return 0.5
-    if a != "H":
-        return p / 2
-    if b != "H":
-        return (1 + p) / 2
-    return None
-
-
-def tile_paths(t):
-    """The tile's path pieces as polylines [[x, z], ...] in box metres, each from a port to its piece's hub."""
-    import heapq
-    cells = [tuple(c) for c in t.get("cells", [[0, 0]])]
-    cols, rows = max(c[0] for c in cells) + 1, max(c[1] for c in cells) + 1
-    h = np.array(t["heights"]).reshape(rows * N + 1, cols * N + 1)
-    low = h < PATH_LOW
-    high = np.argwhere(~low)
-    jj, ii = np.indices(h.shape)
-    near = np.full(h.shape, np.inf) if len(high) == 0 else np.hypot(
-        jj[..., None] - high[:, 0], ii[..., None] - high[:, 1]).min(-1) * SPACING
-    cost = 1 + np.maximum(0, h - BASIN) / 8 + PATH_NEAR_HIGH * np.exp(-near / 100)
-    corner = [(1, 0), (1, 1), (0, 1), (0, 0)]
-    walk = [(0, 1), (-1, 0), (0, -1), (1, 0)]
-    ports = []
-    for cx, cz, k, label in outer_edges(cells, t["edges"]):
-        s = port_at(label)
-        if s is None:
-            continue
-        x, z = (cx + corner[k][0] + walk[k][0] * s) * CELL, (cz + corner[k][1] + walk[k][1] * s) * CELL
-        j, i = int(round(z / SPACING)), int(round(x / SPACING))
-        assert low[j, i], (t["name"], label)
-        ports.append(((x, z), (j, i)))
-
-    def dijkstra(start):
-        dist = np.full(h.shape, np.inf)
-        prev = {}
-        dist[start] = 0
-        todo = [(0.0, start)]
-        while todo:
-            d, (j, i) = heapq.heappop(todo)
-            if d > dist[j, i]:
-                continue
-            for dj, di in ((0, 1), (1, 0), (0, -1), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)):
-                b, a = j + dj, i + di
-                if 0 <= b < h.shape[0] and 0 <= a < h.shape[1] and low[b, a]:
-                    nd = d + (cost[j, i] + cost[b, a]) / 2 * np.hypot(dj, di)
-                    if nd < dist[b, a]:
-                        dist[b, a], prev[(b, a)] = nd, (j, i)
-                        heapq.heappush(todo, (nd, (b, a)))
-        return dist, prev
-
-    dists = [dijkstra(p[1])[0] for p in ports]
-    out, left = [], list(range(len(ports)))
-    while left:
-        piece = [q for q in left if np.isfinite(dists[left[0]][ports[q][1]])]
-        left = [q for q in left if q not in piece]
-        if len(piece) < 2:
-            # A lone port still leads in, to the most open ground within PATH_STUB, so its neighbour's lane joins something.
-            reach = dists[piece[0]] <= PATH_STUB
-            hub = np.unravel_index(np.argmax(np.where(reach, np.minimum(near, 1e6) + dists[piece[0]] * 1e-3, -1)), h.shape)
-        else:
-            hub = np.unravel_index(np.argmin(sum(dists[q] for q in piece)), h.shape)
-        _, prev = dijkstra(tuple(int(v) for v in hub))
-        for q in piece:
-            # The tree's samples a whole PATH_STEP from the hub, so spokes sharing a tail share its points.
-            chain, at = [], ports[q][1]
-            while at != tuple(int(v) for v in hub):
-                chain.append(at)
-                at = prev[at]
-            chain.append(at)
-            keep = [c for n, c in enumerate(reversed(chain)) if n % PATH_STEP == 0][::-1]
-            pts = [ports[q][0]] + [(c[1] * SPACING, c[0] * SPACING) for c in keep if c != ports[q][1] or c == at]
-            out.append([[round(float(x), 1), round(float(z), 1)] for x, z in pts])
-    return out
-
-
-def add_paths(tiles):
-    """Writes each tile's path pieces as "paths", after generation; heights and seams are untouched."""
-    for t in tiles:
-        # An all-mesa tile has no port, and its distance field over a whole multi-cell box costs gigabytes.
-        if all(port_at(e) is None for e in t["edges"]):
-            continue
-        paths = tile_paths(t)
-        if paths:
-            t["paths"] = paths
-
-
-def coast_patterns():
-    """canonical_patterns over corners that may be sea, those with a sea corner."""
-    seen, out = set(), []
-    for corners in itertools.product("LHS", repeat=4):
-        if "S" not in corners:
-            continue
-        choices = [seam_names(corners[k], corners[(k + 1) % 4]) for k in range(4)]
-        for edges in itertools.product(*choices):
-            key = rotation_key(edges)
-            if key not in seen:
-                seen.add(key)
-                out.append(list(edges))
-    return out
-
-
 def class_weight(corners):
     """WEIGHT_BY_MESA by the land corners' mesa count, all-mesa land as a plateau (COAST_PLATEAU
     beside the sea), or WEIGHT_SADDLE where two mesa corners face across the cell."""
@@ -947,88 +555,20 @@ def class_weight(corners):
     return WEIGHT_BY_MESA[4 if mesas == len(land) else mesas]
 
 
-def coast_jobs():
-    """The coast tiles and their weights, shared among their shore and crossing positions."""
-    patterns = coast_patterns()
-    coarse = lambda edges: rotation_key([e.rstrip("0123456789") for e in edges])
-    shares = {}
-    for edges in patterns:
-        shares[coarse(edges)] = shares.get(coarse(edges), 0) + 1
-    jobs = []
-    for edges in patterns:
-        # The game lays the sea corners, so a weight only sets a coast's land corners: by WEIGHT_BY_MESA,
-        # all-mesa land as a plateau, so a lone basin or mesa corner on a coast is as rare as inland.
-        weight = class_weight([e[0] for e in edges])
-        weight *= WASH_WEIGHT if any("w" in e for e in edges) else 1.0
-        jobs.append((edges, weight / shares[coarse(edges)]))
-    return jobs
+def plain(edges, kind, seed):
+    """A one-cell tile's heights and ground, with the interior feature `kind` names (its variant number dropped)."""
+    h, wash = build(edges, seed, kind and kind.rstrip("0123456789"))
+    return h, ground(h, wash)
 
 
-def main():
-    here = os.path.dirname(os.path.abspath(__file__))
-    patterns = canonical_patterns()
-    # The weight of a corner and arroyo pattern is shared among its crossing positions, so adding
-    # positions keeps the old balance of basin, mesa and arroyo.
-    coarse = lambda edges: rotation_key([e.rstrip("0123456789") for e in edges])
-    shares = {}
-    for edges in patterns:
-        shares[coarse(edges)] = shares.get(coarse(edges), 0) + 1
-    jobs = []
-    for edges in patterns:
-        mesas = sum(e[0] == "H" for e in edges)
-        if mesas == 4:
-            jobs.append((edges, None, MESA_PLAIN * WEIGHT_BY_MESA[4]))
-            for kind, variants, each in MESA_INTERIOR:
-                jobs += [(edges, f"{kind}{v + 1}", each * WEIGHT_BY_MESA[4]) for v in range(variants)]
-            continue
-        washed = any("w" in e for e in edges)
-        weight = class_weight([e[0] for e in edges]) * (WASH_WEIGHT if washed else 1.0) / shares[coarse(edges)]
-        jobs.append((edges, None, weight + (BASIN_OPEN if mesas == 0 and not washed else 0.0)))
-        if mesas == 0 and not washed:
-            for kind, variants, each in INTERIOR:
-                jobs += [(edges, f"{kind}{v + 1}", each) for v in range(variants)]
-    tiles = []
-    for seed, (edges, kind, weight) in enumerate(jobs):
-        edges, h, wash = build(edges, 100 + seed, kind and kind.rstrip("0123456789"))
-        tiles.append({
-            "name": "-".join(edges) + (f"-{kind}" if kind else ""),
-            "edges": edges,
-            "weight": round(weight, 5),
-            "heights": [round(float(y), 1) for y in h.ravel()],
-            "ground": ground(h, wash),
-        })
-    # The base comes last, so the basic tiles keep their seeds and the solver its old worlds.
-    h, wash = build_base(100 + len(jobs))
-    tiles.append({
-        "name": "base-flat",
-        "cells": [list(c) for c in BASE_CELLS],
-        "edges": [BASE_SEAM] * BASE_EDGES,
-        "weight": 0.0,
-        "heights": [round(float(y), 1) for y in h.ravel()],
-        "ground": ground(h, wash),
-    })
-    coast = coast_jobs()
-    for seed, (edges, weight) in enumerate(coast, start=101 + len(jobs)):
-        edges, h, wash = build(edges, seed)
-        tiles.append({
-            "name": "-".join(edges),
-            "edges": edges,
-            "weight": round(weight, 5),
-            "heights": [round(float(y), 1) for y in h.ravel()],
-            "ground": ground(h, wash),
-        })
-    # The basin groups come last, so every older tile keeps its seed.
-    for v in range(GROUPS):
-        edges, h, wash = build(["LL"] * 4, 101 + len(jobs) + len(coast) + v, "group")
-        tiles.append({
-            "name": f"LL-LL-LL-LL-group{v + 1}",
-            "edges": edges,
-            "weight": GROUP_WEIGHT,
-            "heights": [round(float(y), 1) for y in h.ravel()],
-            "ground": ground(h, wash),
-        })
-    # The airfield comes last, so every older tile keeps its seed.
-    h, wash = build_base(101 + len(jobs) + len(coast) + GROUPS, AIRFIELD_CELLS, airfield_pad)
+def base(seed):
+    h, wash = build_base(seed)
+    return h, ground(h, wash)
+
+
+def airfield(seed):
+    """The airfield's heights and ground, its runway, taxiway and apron quads paved."""
+    h, wash = build_base(seed, AIRFIELD_CELLS, airfield_pad)
     cols = max(c[0] for c in AIRFIELD_CELLS) + 1
     paved = list(ground(h, wash))
     for a0, b0, a1, b1 in AIRFIELD_PAVED:
@@ -1036,42 +576,53 @@ def main():
             for a in range(a0, a1):
                 assert np.ptp(h[2 * b:2 * b + 3, 2 * a:2 * a + 3]) == 0, (a, b)
                 paved[b * cols * QUADS + a] = PAVED
-    tiles.append({
-        "name": "airfield",
-        "cells": [list(c) for c in AIRFIELD_CELLS],
-        "edges": [BASE_SEAM] * 10,
-        "weight": 0.0,
-        "heights": [round(float(y), 1) for y in h.ravel()],
-        "ground": "".join(paved),
-    })
-    # The upper mesas come last, so every older tile keeps its seed.
+    return h, "".join(paved)
+
+
+def upper(cells, lobes, radii, cap, seed):
+    h, wash = build_upper(seed, cells, lobes, radii, cap)
+    return h, ground(h, wash)
+
+
+def jobs():
+    """The desert's tiles in seed order: each kind added went last, so every older tile kept its seed
+    and the solver its old worlds."""
+    out = []
+    one = lambda edges, kind, weight: ("-".join(edges) + (f"-{kind}" if kind else ""), None, edges, weight, partial(plain, edges, kind))
+    # The weight of a corner and arroyo pattern is shared among its crossing positions, so adding
+    # positions keeps the old balance of basin, mesa and arroyo.
+    inland = patterns(LAND, [["H" if bits >> k & 1 else "L" for k in range(4)] for bits in range(16)])
+    share = shares(inland)
+    for edges in inland:
+        mesas = sum(e[0] == "H" for e in edges)
+        if mesas == 4:
+            out.append(one(edges, None, MESA_PLAIN * WEIGHT_BY_MESA[4]))
+            for kind, variants, each in MESA_INTERIOR:
+                out += [one(edges, f"{kind}{v + 1}", each * WEIGHT_BY_MESA[4]) for v in range(variants)]
+            continue
+        washed = any("w" in e for e in edges)
+        weight = class_weight([e[0] for e in edges]) * (WASH_WEIGHT if washed else 1.0) / share[coarse(edges)]
+        out.append(one(edges, None, weight + (BASIN_OPEN if mesas == 0 and not washed else 0.0)))
+        if mesas == 0 and not washed:
+            for kind, variants, each in INTERIOR:
+                out += [one(edges, f"{kind}{v + 1}", each) for v in range(variants)]
+    out.append(("base-flat", BASE_CELLS, [BASE_SEAM] * BASE_EDGES, 0.0, base))
+    # The game lays the sea corners, so a weight only sets a coast's land corners: by WEIGHT_BY_MESA,
+    # all-mesa land as a plateau, so a lone basin or mesa corner on a coast is as rare as inland.
+    coast_set = patterns(LAND, [c for c in itertools.product("LHS", repeat=4) if "S" in c])
+    share = shares(coast_set)
+    for edges in coast_set:
+        weight = class_weight([e[0] for e in edges])
+        weight *= WASH_WEIGHT if any("w" in e for e in edges) else 1.0
+        out.append(one(edges, None, weight / share[coarse(edges)]))
+    out += [one(["LL"] * 4, f"group{v + 1}", GROUP_WEIGHT) for v in range(GROUPS)]
+    out.append(("airfield", AIRFIELD_CELLS, [BASE_SEAM] * 10, 0.0, airfield))
     for v, (size, lobes, radii, cap) in enumerate(UPPER):
-        cells, h, wash = build_upper(102 + len(jobs) + len(coast) + GROUPS + v, size, lobes, radii, cap)
-        tiles.append({
-            "name": f"upper-{size[0]}x{size[1]}-{v + 1}",
-            "cells": [list(c) for c in cells],
-            "edges": ["HH"] * (2 * (size[0] + size[1])),
-            "weight": UPPER_WEIGHT,
-            "heights": [round(float(y), 1) for y in h.ravel()],
-            "ground": ground(h, wash),
-        })
-    add_objects(tiles)
-    add_paint(tiles)
-    add_paths(tiles)
-    out = {
-        "_about": "Basic 1 km desert tiles, written by desert_tiles.py; do not edit by hand.",
-        "biome": "desert",
-        "cell_metres": CELL,
-        "height_samples": N + 1,
-        "ground_quads": QUADS,
-        "base_seam": "LL",
-        "tiles": tiles,
-    }
-    with open(os.path.join(here, "desert.json"), "w", encoding="utf-8", newline="\n") as f:
-        json.dump(out, f, separators=(",", ":"))
-        f.write("\n")
-    print(f"{len(tiles)} tiles, {os.path.getsize(os.path.join(here, 'desert.json'))} bytes")
+        cells = [(cx, cz) for cz in range(size[1]) for cx in range(size[0])]
+        out.append((f"upper-{size[0]}x{size[1]}-{v + 1}", cells, ["HH"] * (2 * (size[0] + size[1])), UPPER_WEIGHT,
+                    partial(upper, cells, lobes, radii, cap)))
+    return out
 
 
 if __name__ == "__main__":
-    main()
+    write(LAND)

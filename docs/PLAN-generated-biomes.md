@@ -70,7 +70,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave A, the biome profile
 
 1. ☑ The desert's runtime values move into a biome profile, drawing exactly as before
-2. ☐ The tile generator splits into a shared core and the desert's landforms
+2. ☑ The tile generator splits into a shared core and the desert's landforms
 3. ☑ The ground texture generator takes a biome
 4. ☐ Any biome launches by name
 5. ☐ A biome lab retunes a biome live and saves its profile
@@ -178,7 +178,44 @@ object and site lists. Golden shots identical; the 8-chapter regression; one pro
 reads through the engine and crashes the test host. A float constant moved into a file can round
 differently once parsed; compare hashes, not looks.
 
-## A2 ☐ The tile generator splits into a shared core and the desert's landforms
+## A2 ☑ The tile generator splits into a shared core and the desert's landforms
+
+**Landed.** The tool is two files in `CSVM/data/generated_tiles/`: `tile_core.py`, the shared core, and
+`desert_tiles.py`, the desert's landform module, which stays the entry point (`python desert_tiles.py` hands itself
+to `tile_core.write`). The core holds the tile format and every mechanism a biome shares: the grid and the ground
+role codes, the seam grammar (`reverse`, and `parse`, whose flag letters are the module's own), `profile`, which
+reads a seam from the one of it and its reverse that sorts first, the noise and geometry helpers, pinning, the
+seam-shared relief and erosion (`settle`), multi-cell footprints (`outer_edges`), the guaranteed-solve enumeration
+(`patterns`, with `coarse` and `shares` to split a weight among crossing positions), objects, paint, paths and the
+writer, which seeds tile k with 100 + k. The desert's module holds its corner classes (basin `L`, mesa `H`, and how
+each meets the sea `S`), its crossings (cliffs, the `w` arroyo seams, shores) and their profiles, its interior
+features, sea cut, upper mesas, base and airfield, its ground rule, weights, objects and paint, and its values. It
+reads one value from `desert_profile.json`, `rock_slope` as `CLIFF_SLOPE`, the rock rule the game's hills apply
+too; no profile key was added. The two design questions:
+
+- **The module interface is a set of names, listed in `tile_core.py`'s docstring.** The core reads off the
+  landform module `BIOME` and `BASE_SEAM` (the file's stem and header), `seam_names(a, b)` (the crossings an edge
+  between two corner classes may carry), `seam_profile(n, s)` (height and wash along a seam), the relief's
+  `RELIEF_HEIGHT` and `RELIEF_WAVE`, erosion's `EROSION_PASSES`, `TALUS_SLOPE` and `EROSION_RATE`, the paths'
+  `PATH_HIGH`, `PATH_LOW` and `PATH_FLOOR`, `OBJECTS`, `PAINT`, and `jobs()`: the tiles in seed order, each a name,
+  footprint, seams, weight and a `make(seed)` returning heights and ground. A module draws its landforms with the
+  core's helpers, finishes each tile with `settle`, and hands `patterns` every corner assignment the game can lay.
+  The sea corner `S` is the one class name every biome shares, since `GeneratedWorld` lays it; the other letters are
+  the module's. The sea cut (`coast`) stays the desert's, since it reads the desert's heights to tell a beach from a
+  sea cliff.
+- **`desert_map.py` does not split.** It is PLAN-generated-worlds C10's offline paper-map exploration, superseded by
+  the game's own map pictures (`GeneratedMap`), which draw any biome from its tiles and profile. It shares no code
+  with the generator (its own `reverse`, `smoothstep` and a stand-in fill over basin and mesa corners) and reads only
+  `desert.json` and the desert's ground palettes, so it keeps working as it is and stays the desert's.
+
+**Verified.** The change is Python alone and the tile file is unchanged, so no runtime check moves. `python desert_tiles.py` writes 396 tiles, 3,021,610 bytes, SHA-256
+`0836bb2ec2f476b6afaee348d3713eb3dd00059409d6f1b7e73c88783c3f6858`, before and after the split; that is the committed blob (`git hash-object` `b51d03c5`), and the
+checkout's copy differs only by the CRLF ending `core.autocrlf` gives it, so `git status` shows `desert.json`
+unchanged. Run time: 58 s before alone; in back-to-back pairs whichever ran second was slower (old 66 s then new
+77 s; new 62 s then old 89 s), so the split's cost is inside the machine's load noise. The TileSolver, SeamTile and
+Generated test filters pass 64.
+
+**Original approach (kept for reference).**
 
 **Goal.** A shared generator core writes any biome's tile file; `desert_tiles.py` becomes the
 desert's landform module, and the regenerated `desert.json` is byte-identical.
@@ -194,8 +231,7 @@ and 5.5 MB.
 data, the guaranteed-solve enumeration, rotations, multi-cell footprints and overlays, pins, paths,
 paint, objects and the writer. A landform module supplies the corner classes' heights and grounds,
 its seam crossings, its interior features and its set pieces, reading its values from the A1
-profile. <TODO: the module interface, settled against the code> <TODO: whether `desert_map.py`
-splits the same way> The profile is `desert_profile.json` beside `desert.json`, plain JSON with
+profile. The module interface and `desert_map.py`'s place are settled in Landed. The profile is `desert_profile.json` beside `desert.json`, plain JSON with
 snake_case keys; its `rock_slope` is the tool's `CLIFF_SLOPE`. `BiomeProfile` refuses an unknown key, so a
 generator-only group added there is declared in `BiomeProfile` in the same change.
 
@@ -370,7 +406,9 @@ flies.
 ring, swash and hill field are biome-neutral mechanisms (PLAN-generated-worlds B4, B19).
 
 **Approach.** The island landform module (A2) with low and coastal corner classes; the hill field
-tuned in the island profile. <TODO>
+tuned in the island profile. The module (`island_tiles.py`) defines the names `tile_core.py`'s docstring lists and
+calls `tile_core.write` on itself; the desert's sea cut (`coast`) reads the desert's heights, so it moves into the
+core with those as arguments if the island's shores cut the same way, the desert regenerating byte-identical. <TODO>
 
 **Model recommendation.** high.
 
@@ -386,6 +424,8 @@ tuned in the island profile. <TODO>
 meets a sea corner (PLAN-generated-worlds B4).
 
 **Approach.** <TODO: a ridged high corner class, or a world-space ridge field as the hill field>
+A ridged corner class is a new letter in the island module's `seam_names`, `seam_profile` and the corner
+assignments it hands `tile_core.patterns`, with no core change; count its tiles first (A2's trap).
 
 **Model recommendation.** high.
 
