@@ -120,7 +120,7 @@ public class CareerMooringTests
             TestZrdr.Mission(chapter, CareerDirector.HostMission),
             AnimArchive.Load(SessionPaths.ChapterAnim(extracted, chapter), "cam_anim"),
             AnimArchive.Load(SessionPaths.MissionAnim(extracted, chapter, CareerDirector.HostMission), "mis_anim"),
-            CareerDirector.HookupAnims, from);
+            Mooring.HookupAnims, from);
 
         var readerOnly = Load(null).ByAnimName("hooked_to_klondike").Single();
         Assert.Null(readerOnly.Archive);
@@ -129,7 +129,7 @@ public class CareerMooringTests
         var film = program.ByAnimName("hooked_to_klondike").Single();
         Assert.NotNull(film.Archive);
         Assert.All(Enumerable.Range(0, film.SiScriptIds.Length), slot => Assert.NotNull(program.ScriptFor(film, slot)));
-        foreach (string name in CareerDirector.HookupAnims)
+        foreach (string name in Mooring.HookupAnims)
         {
             Assert.Single(program.ByAnimName(name));
         }

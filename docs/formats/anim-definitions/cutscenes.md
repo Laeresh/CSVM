@@ -797,7 +797,7 @@ it out and down. Their callers:
   `pz_retract_hook`. Its eight SI scripts live in the compiled `mis_anim` alone, so the reader form
   of the closure plays in zero time.
 
-**CSVM.** A career sortie at the gang's Pandora admits these closures (`CareerDirector.HookupAnims`)
+**CSVM.** A career sortie at the gang's Pandora admits these closures (`Mooring.HookupAnims`)
 compiled from the mooring's own mission (`GameData.LoadMissionAnim`, `AnimProgram.Load`'s
 `admitArchive`), so the hookup film runs its scripts. Its launch makes the films' own calls rather
 than playing one: `generic_intro` is a 40 s opening whose hand-back is the authored spawn, and

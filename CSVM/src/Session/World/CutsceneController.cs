@@ -678,7 +678,7 @@ public sealed partial class CutsceneController : Node
     }
 
     /// <summary>Opens an episode no definition owns, for a film the session plays from a definition's
-    /// own scripts: the career's trapeze launch (<c>CareerDirector.HangOnTrapeze</c>). It raises
+    /// own scripts: the career's trapeze launch (<c>Mooring.HangOnTrapeze</c>). It raises
     /// codes 2 and 11. It arms the skip as an intro's code 20 does, but holds no world. Both
     /// <see cref="EndScripted"/> and a skip end it through the one restore. False while another
     /// episode plays.</summary>

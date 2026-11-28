@@ -121,7 +121,7 @@ public class CareerSortieEndTests
     public void ANearWin_FliesHomeOpen_AndTheHookupEndsItWithNoFerry()
     {
         var director = Director(Gang().Contract, FirstWave);
-        director.HookArmed = true;
+        director.Mooring.HookArmed = true;
         SortieEnding? handed = null;
         director.Ended += e => handed = e;
         director.HookUp();
@@ -146,15 +146,15 @@ public class CareerSortieEndTests
     {
         // The way home running out, a quit on it, and a quit before the objectives.
         var homeward = Director(Gang().Contract, FirstWave);
-        homeward.HookArmed = true;
+        homeward.Mooring.HookArmed = true;
         homeward.Step(1f);
         homeward.Step(CareerTunes.Default.HomewardSeconds);
         var quitHome = Director(Gang().Contract, FirstWave);
-        quitHome.HookArmed = true;
+        quitHome.Mooring.HookArmed = true;
         quitHome.Step(1f);
         quitHome.Quit();
         var quitEarly = Director(Gang().Contract, Targets(true));
-        quitEarly.HookArmed = true;
+        quitEarly.Mooring.HookArmed = true;
         quitEarly.Quit();
         var far = Director(Gang().Contract, FirstWave);
         far.Step(1f);
