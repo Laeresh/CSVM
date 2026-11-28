@@ -123,12 +123,14 @@ public sealed class GeneratedStones
     /// never depend on another's.</summary>
     internal static List<Stone> Place(GeneratedWorld.Grid grid)
     {
-        var stones = new List<Stone>();
         float m = GeneratedWorld.MeshMetres;
         int stride = (int)(m / grid.Spacing);
         float x0 = GeneratedWorld.Centre.X - grid.HalfExtent, z0 = GeneratedWorld.Centre.Y - grid.HalfExtent;
-        for (int qz = 0; qz < grid.Quads; qz++)
+        // Each row of quads is placed on its own, then joined in row order.
+        var rows = new List<Stone>[grid.Quads];
+        System.Threading.Tasks.Parallel.For(0, grid.Quads, qz =>
         {
+            var stones = rows[qz] = new List<Stone>();
             for (int qx = 0; qx < grid.Quads; qx++)
             {
                 var ground = grid.GroundAt(qx, qz);
@@ -155,9 +157,9 @@ public sealed class GeneratedStones
                     stones.Add(new Stone(at, yaw, size, variant, scree));
                 }
             }
-        }
+        });
 
-        return stones;
+        return rows.SelectMany(r => r).ToList();
     }
 
     private static bool RockBeside(GeneratedWorld.Grid grid, int qx, int qz)

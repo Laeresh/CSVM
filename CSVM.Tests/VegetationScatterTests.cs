@@ -96,6 +96,46 @@ public sealed class VegetationScatterTests
         Assert.Equal(1, deduped);
     }
 
+    /// <summary>The scatter's indexed walk finds the list walk's candidates in its order, with its dedup. The sweep
+    /// holds small and large triangles, slivers, mirrored and negative UVs, sparse and dense sets.</summary>
+    [Fact]
+    public void TheIndexedWalkFindsTheListWalksCandidates()
+    {
+        var rng = new Random(17);
+        int compared = 0;
+        // One of each per seed, as a set keeps its scatter: a prefix never depends on how far it grew.
+        var lists = Enumerable.Range(0, 5).Select(s => new VegetationScatter.Scatter(s)).ToArray();
+        var indexes = Enumerable.Range(0, 5).Select(s => new VegetationScatter.Scatter(s)).ToArray();
+        for (int n = 0; n < 4000; n++)
+        {
+            float span = n % 4 == 0 ? 3f : n % 4 == 1 ? 0.25f : n % 4 == 2 ? 0.02f : 1f;
+            Vector2 Uv() => new((float)((rng.NextDouble() * 8) - 4), (float)((rng.NextDouble() * 8) - 4));
+            var a = Uv();
+            Vector2 Near() => a + new Vector2((float)((rng.NextDouble() - 0.5) * span), (float)((rng.NextDouble() - 0.5) * span));
+            var (b, c) = (Near(), n % 7 == 0 ? a + ((Near() - a) * 1e-3f) : Near());
+            var tri = ClutterBuilder.UvTriangle.Build(new Vector3(a.X * 64f, 0f, a.Y * 64f), new Vector3(b.X * 64f, 3f, b.Y * 64f),
+                new Vector3(c.X * 64f, 0f, c.Y * 64f), a, b, c, out _);
+            if (tri == null)
+                continue;
+            double perRepeat = n % 3 == 0 ? 3.5 : n % 3 == 1 ? 183.4 : 786.2;
+            int seed = n % 5;
+            var (listSeen, scatterSeen) = (new HashSet<(int, int, int)>(), new HashSet<(int, int, int)>());
+            int listDeduped = 0, scatterDeduped = 0;
+            // Each walk twice, so the second meets the first's dedup.
+            for (int pass = 0; pass < 2; pass++)
+            {
+                var listed = VegetationScatter.OnTriangle(tri, lists[seed].Take((int)Math.Ceiling(perRepeat)),
+                    perRepeat, Keys, listSeen, ref listDeduped);
+                var indexed = VegetationScatter.OnTriangle(tri, indexes[seed], perRepeat, Keys, scatterSeen, ref scatterDeduped);
+                Assert.Equal(listed, indexed);
+                compared += listed.Count;
+            }
+            Assert.Equal(listDeduped, scatterDeduped);
+            Assert.True(listSeen.SetEquals(scatterSeen));
+        }
+        Assert.True(compared > 10000, $"only {compared} candidates compared");
+    }
+
     /// <summary>The brush mask scales the added stamps: 0 places none, neutral keeps about the set's density
     /// and twice neutral nearly every candidate.</summary>
     [Fact]

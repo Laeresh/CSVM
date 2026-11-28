@@ -1162,6 +1162,9 @@ public static class GeneratedWorld
         private readonly SeamTiles _tiles;
         private List<(Vector2 A, Vector2 B)>?[]? _waterline;
 
+        // A summed-area table of the channel samples above 0, (Samples + 1) a side, made on the first BedReaches.
+        private int[]? _bedSum;
+
         internal Grid(SeamTiles tiles, TileSolver.Solution solved, int seed, int repeat)
         {
             _tiles = tiles;
@@ -1216,8 +1219,11 @@ public static class GeneratedWorld
             var rise = BoxShare(h => Math.Clamp((h - HillBasin) / 40f, 0f, 1f), HillClearMetres);
             int Folded(int i) => (int)MathF.Round((FoldBorder((i * Spacing) - HalfExtent, HalfExtent, BorderMetres) + HalfExtent) / Spacing);
             _wash = Channels();
-            for (int j = 0; j < Samples; j++)
+            // Each sample reads its own tile height and pure noise alone, so the rows run in parallel.
+            var rowHighest = new float[Samples];
+            System.Threading.Tasks.Parallel.For(0, Samples, j =>
             {
+                float highest = float.MinValue;
                 for (int i = 0; i < Samples; i++)
                 {
                     float x = Centre.X - HalfExtent + (i * Spacing), z = Centre.Y - HalfExtent + (j * Spacing);
@@ -1228,8 +1234,13 @@ public static class GeneratedWorld
                         hill *= 1f - Hold(k, x, z, HillHoldBeyond);
                     }
                     _h[(j * Samples) + i] += (PinnedSwell(x, z, held) * Mathf.SmoothStep(0f, SwellAboveSea, tile)) + (hill * HillWeight(tile, hill)) - (ChannelDepth * _wash[(j * Samples) + i]);
-                    Highest = Math.Max(Highest, _h[(j * Samples) + i]);
+                    highest = Math.Max(highest, _h[(j * Samples) + i]);
                 }
+                rowHighest[j] = highest;
+            });
+            foreach (float highest in rowHighest)
+            {
+                Highest = Math.Max(Highest, highest);
             }
 
             // Sand and scrub reaching down toward the sea are beach, read off the drawn heights. A world without sea
@@ -1481,6 +1492,19 @@ public static class GeneratedWorld
             return Mathf.Lerp(low, high, fv);
         }
 
+        /// <summary>Whether <see cref="Bed"/> can be above 0 anywhere in the ground box (x0, z0, x1, z1): a channel sample
+        /// it reads there is. Each <see cref="BedPlants"/> weight is 0 where the bed is 0, so a false answer skips the box.</summary>
+        internal bool BedReaches(float x0, float z0, float x1, float z1)
+        {
+            _bedSum ??= BedSum();
+            // As Bed indexes its cell, widened a sample each way past any rounding of the points read.
+            int Index(float metres, float centre, int widen) =>
+                Math.Clamp((int)MathF.Floor((metres - centre + HalfExtent) / Spacing) + widen, 0, Samples - 1);
+            int i0 = Index(x0, Centre.X, -1), i1 = Index(x1, Centre.X, 2), j0 = Index(z0, Centre.Y, -1), j1 = Index(z1, Centre.Y, 2);
+            int n = Samples + 1;
+            return _bedSum[((j1 + 1) * n) + i1 + 1] - _bedSum[(j0 * n) + i1 + 1] - _bedSum[((j1 + 1) * n) + i0] + _bedSum[(j0 * n) + i0] > 0;
+        }
+
         /// <summary>The plateau channels' weight at a world point, before the plateau gate and the pinned hold. It is 1 on a
         /// bed and falls to 0 <see cref="ChannelHalfWidth"/> off it, as an arroyo's does. Laid everywhere, as the hills are.</summary>
         internal float Channel(float x, float z)
@@ -1650,17 +1674,19 @@ public static class GeneratedWorld
                 return bed;
             }
 
+            // Each sample is pure, so the rows run in parallel. The second pass writes no vertex sample, and reads only those.
             int stride = (int)(MeshMetres / Spacing);
-            for (int j = 0; j < Samples; j += stride)
+            System.Threading.Tasks.Parallel.For(0, ((Samples - 1) / stride) + 1, r =>
             {
+                int j = r * stride;
                 for (int i = 0; i < Samples; i += stride)
                 {
                     wash[(j * Samples) + i] = Bed(i, j);
                 }
-            }
+            });
 
             // A bed crossing a quad passes within half a quad of one of its corners, inside its half-width, so that corner reads it.
-            for (int j = 0; j < Samples; j++)
+            System.Threading.Tasks.Parallel.For(0, Samples, j =>
             {
                 for (int i = 0; i < Samples; i++)
                 {
@@ -1671,8 +1697,25 @@ public static class GeneratedWorld
                         wash[(j * Samples) + i] = Bed(i, j);
                     }
                 }
-            }
+            });
             return wash;
+        }
+
+        // How many channel samples above 0 lie below and left of each corner, for BedReaches.
+        private int[] BedSum()
+        {
+            int n = Samples + 1;
+            var sum = new int[n * n];
+            for (int j = 0; j < Samples; j++)
+            {
+                int row = 0;
+                for (int i = 0; i < Samples; i++)
+                {
+                    row += _wash[(j * Samples) + i] > 0f ? 1 : 0;
+                    sum[((j + 1) * n) + i + 1] = sum[(j * n) + i + 1] + row;
+                }
+            }
+            return sum;
         }
 
         // The mean of `share` over the tile ground within `metres` of each sample, a square along both axes.
