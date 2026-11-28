@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Spec;
 
 namespace CSVM.Session.Career;
 
@@ -66,6 +67,9 @@ public sealed class RosterAce
     /// <summary>Whether it leads its gang; the others are lieutenants.</summary>
     public bool Leader { get; set; }
 
+    /// <summary>The ace as the plain values a launch spec carries.</summary>
+    public CareerAceSpec Spec => new(Id, Name, Airframe, Militia, Skills.ToArray(), (int)Traits);
+
     /// <summary>Whether it can fly for its gang in <paramref name="week"/>: active and not away.</summary>
     public bool Available(int week) => State == AceState.Active && week >= ReturnsOnWeek;
 }
@@ -126,6 +130,9 @@ public sealed class Rivals
     /// a draw there re-rolls every pinned seed's offer.</summary>
     public const string TakeStream = "rival-take";
 
+    /// <summary>The stream a flown roster ace is drawn on (<see cref="Flying"/>), keyed by the contract's seed.</summary>
+    public const string FlyStream = "rival-fly";
+
     private readonly List<Rival> _gangs = new();
     private readonly List<RosterAce> _aces = new();
     private readonly List<TakenOffer> _taken = new();
@@ -185,6 +192,30 @@ public sealed class Rivals
 
     /// <summary>The ace with roster id <paramref name="id"/>, or null.</summary>
     public RosterAce? Ace(int id) => _aces.Find(a => a.Id == id);
+
+    /// <summary>The roster ace a bounty or a duel against an active rival hunts in <paramref name="week"/> (B12). Null for
+    /// any other contract, or with none available: it keeps <see cref="RolledAce.Roll"/>'s ace.</summary>
+    public RosterAce? Target(Contract contract, int week)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        return contract.Job is JobType.Bounty or JobType.Duel ? Flying(contract.TargetFaction, week, contract.Seed) : null;
+    }
+
+    /// <summary>One of active rival <paramref name="gang"/>'s aces available in <paramref name="week"/>, leader or lieutenant,
+    /// drawn on <see cref="FlyStream"/> by the contract's <paramref name="seed"/>; null when it has none.</summary>
+    public RosterAce? Flying(string? gang, int week, ulong seed)
+    {
+        var pool = Of(gang) == null ? new List<RosterAce>() : _aces.Where(a => a.Gang == gang && a.Available(week)).ToList();
+        return pool.Count == 0 ? null : pool[CareerDice.For(seed, FlyStream).Range(0, 0, pool.Count - 1)];
+    }
+
+    /// <summary>The law's ace of nation <paramref name="faction"/> for B15's heat-100 hunt: a roster ace in no gang, kept
+    /// for the career and settled as any other. Its active one, minted when it has none; null while that one is away.</summary>
+    public RosterAce? LawAce(string faction, int week, CareerTunes tunes)
+    {
+        var ace = _aces.Find(a => a.Gang == faction && a.State == AceState.Active) ?? Mint(faction, tunes);
+        return ace.Available(week) ? ace : null;
+    }
 
     /// <summary>The offers taken at port <paramref name="port"/> that <paramref name="day"/>'s board still holds a slot for.</summary>
     public int HeldAt(string port, int day) => _taken.Count(t => t.Port == port && t.ExpiresOn >= day);
@@ -293,11 +324,12 @@ public sealed class Rivals
         return order.Take(count).ToArray();
     }
 
-    // A new ace of gang, pure in the career's seed and its roster id.
+    // A new ace of gang, pure in the career's seed and its roster id, named apart from every ace ever on a roster.
     private RosterAce Mint(string gang, CareerTunes tunes)
     {
         int id = NextAceId++;
-        var rolled = RolledAce.Mint(CareerDice.For(_seed, AceStream, id).Next(0), _factions.AirframesOf(gang), _factions.Of(gang)?.Livery, _names, tunes);
+        var rolled = RolledAce.Mint(CareerDice.For(_seed, AceStream, id).Next(0), _factions.AirframesOf(gang), _factions.Of(gang)?.Livery, _names, tunes,
+            _aces.Select(a => a.Name).ToHashSet(StringComparer.Ordinal));
         var ace = new RosterAce(id, gang, rolled.Name, rolled.Militia, rolled.Skills.ToArray(), rolled.Traits) { Airframe = rolled.Airframe };
         _aces.Add(ace);
         return ace;

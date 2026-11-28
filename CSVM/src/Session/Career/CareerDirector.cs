@@ -454,8 +454,8 @@ public sealed class CareerDirector
     /// offers no ground site, so it refuses a strike. One with no flak gun buys no flak. A sortie
     /// <see cref="NearMooring"/> the world's mooring has the gang's zeppelin there, bought from no budget.
     /// A duel never has it: the captain starts at the spec's start facing the ace. A bounty's or a
-    /// duel's ace is named from <paramref name="aces"/>.</summary>
-    public static MissionSpec? Generate(string chapter, Contract contract, SiteCatalogue catalogue, int wingmen, AceNames? aces = null)
+    /// duel's ace is roster ace <paramref name="ace"/> (B12), else rolled and named from <paramref name="aces"/>.</summary>
+    public static MissionSpec? Generate(string chapter, Contract contract, SiteCatalogue catalogue, int wingmen, AceNames? aces = null, CareerAceSpec? ace = null)
     {
         if (!CanFly(chapter, JobType.Strike))
         {
@@ -463,7 +463,7 @@ public sealed class CareerDirector
         }
 
         var tunes = ModelFor(chapter, MissionGenerator.FlakPrefab) == null ? new CareerTunes { MaxFlakBatteries = 0 } : CareerTunes.Default;
-        var mission = MissionGenerator.Generate(contract, catalogue, wingmen, tunes, aces);
+        var mission = MissionGenerator.Generate(contract, catalogue, wingmen, tunes, aces, ace == null ? null : RolledAce.Of(ace, tunes));
         // Held no lower than the tunes' floor: C3's record hangs the trapeze 13 m over the ground.
         return mission != null && contract.Job != JobType.Duel && catalogue.Mooring is { } mooring
             && (contract.Job == JobType.Defence || NearMooring(mission, mooring.Position, tunes.MooringRadius))
@@ -530,6 +530,9 @@ public sealed class CareerDirector
             Fame = career.Fame,
             Rival = rival?.Faction,
             Grudge = rival?.Grudge ?? 0,
+            // B12: the roster ace a bounty or duel hunts, and the one leading the rival's flight should it come.
+            Ace = career.Rivals.Target(order.Contract, career.Week)?.Spec,
+            RivalAce = career.Rivals.Flying(rival?.Faction, career.Week, order.Contract.Seed)?.Spec,
             Seats = order.Seats.Concat(order.Spares)
                 .Select(s => SeatOf(career.Planes[s.Plane], s.Plane, s.Fit()) with { Pilot = s.Pilot }).ToList(),
             Defence = order.Contract.Job == JobType.Defence
@@ -638,6 +641,9 @@ public sealed class CareerDirector
 
         var (contract, wingmen) = launch;
         string world = spec.Chapter;
+        // B12: a --career-seed= launch hunts the roster ace a fresh career of that seed would.
+        var ace = spec.CareerSortie?.Ace
+            ?? (spec.CareerSeed is { } careerSeed ? Rivals.Roll(careerSeed, Factions.Shipped, AceNames.Shipped, CareerTunes.Default).Target(contract, 0)?.Spec : null);
         MissionSpec? mission;
         SiteCatalogue catalogue;
         ZeppelinDef? hull = null;
@@ -647,7 +653,7 @@ public sealed class CareerDirector
         {
             var harvested = HarvestSites(world, root, chapter, missionZrdr);
             catalogue = CareerLandSites.Load().OnLand(world, harvested);
-            mission = Generate(world, contract, catalogue, wingmen, contract.Job is JobType.Bounty or JobType.Duel ? AceNames.Load() : null);
+            mission = Generate(world, contract, catalogue, wingmen, contract.Job is JobType.Bounty or JobType.Duel ? AceNames.Load() : null, ace);
             Log.Info("core", $"career: {world} catalogue: {catalogue.Routes.Count} routes, {catalogue.GroundCandidates.Count} of {harvested.GroundCandidates.Count} ground candidates on land, {catalogue.Spawns.Count} mission starts, {catalogue.Zeppelins.Count} zeppelin starts");
             if (mission?.Zeppelin is { } moored)
             {
@@ -686,7 +692,8 @@ public sealed class CareerDirector
         int shown = spec.CareerSortie?.Shown ?? 0;
         var sky = spec.CareerSortie;
         mission = MissionGenerator.WithThirdParties(modifiers.Ambush ? MissionGenerator.WithAmbush(mission, target: contract.TargetFaction) : mission,
-            contract, sky?.Heat ?? 0, sky?.Rival, sky?.Grudge ?? 0, sky?.Fame ?? 0) with
+            contract, sky?.Heat ?? 0, sky?.Rival, sky?.Grudge ?? 0, sky?.Fame ?? 0,
+            rivalAce: sky?.RivalAce is { } lead ? RolledAce.Of(lead, CareerTunes.Default) : null) with
         {
             WeatherMission = modifiers.Weather?.Mission,
             Bonuses = modifiers.Bonuses,
@@ -1434,28 +1441,28 @@ public sealed class CareerDirector
 
         bool third = flight.Wave == EnemyWave.Third;
         int rating = 3 + (2 * (int)flight.Skill);
-        var ace = flight.Ace ? Mission.Ace : null;
+        var ace = AceOf(flight);
         var scheme = ace == null ? livery : MilitiaScheme(inputs, ace.Militia);
         var skills = ace?.Stats(CareerTunes.Default);
         var ai = inputs.Spawn(new AiSpawn(StockAirframes.Node(flight.Airframe), flight.Position,
             flight.Position + start.Forward, pilot, scheme, flight.Team,
             Inert: third ? flight.Arrives > 0f : flight.Wave != EnemyWave.Initial, ShippedSkins: scheme == null, AttackRating: rating,
             Difficulty: DifficultyOf(flight.Skill), Fit: third ? null : Raid ? RaiderFit() : Duel ? GunsOnlyFit() : null,
-            RosterSkills: skills, PilotName: ace?.Name, Ace: ace != null, ObjectiveMarker: ace != null));
+            RosterSkills: skills, PilotName: ace?.Name, Ace: ace != null, ObjectiveMarker: ace != null && !third));
         if (ai == null)
         {
             return;
+        }
+
+        if (ace != null)
+        {
+            Log.Info("core", $"career: the ace {ace.Name}{(ace.Roster is { } id ? $" (roster ace {id})" : "")} in a {ace.Node} of {ace.Militia} on team {flight.Team} ({(scheme == null ? "shipped skins" : "militia paint")}), skills {string.Join("/", ace.Skills)}{(Duel ? ", guns only" : "")}");
         }
 
         if (third)
         {
             SpawnThird(inputs, flight, pilot, ai, rating);
             return;
-        }
-
-        if (ace != null)
-        {
-            Log.Info("core", $"career: the ace {ace.Name} in a {ace.Node} of {ace.Militia} ({(scheme == null ? "shipped skins" : "militia paint")}), skills {string.Join("/", ace.Skills)}{(Duel ? ", guns only" : "")}");
         }
 
         InstantActionDirector.SeatWalk(ai);
@@ -1490,6 +1497,9 @@ public sealed class CareerDirector
         };
         _enemies.Add((flight, ai));
     }
+
+    // The ace a flight carries: the contract's, or in a third party the rival's leading ace (B12).
+    private RolledAce? AceOf(EnemyFlight flight) => !flight.Ace ? null : flight.Wave == EnemyWave.Third ? Mission.RivalAce : Mission.Ace;
 
     // B11: hunters after the gang hold the captain as the enemy do, and a rival on team 3 ranks every hostile.
     // A flight on the gang's team escorts the captain free to engage, taking no orders. Only a hostile's down
@@ -1597,7 +1607,7 @@ public sealed class CareerDirector
 
         var at = ai.WorldPosition;
         bool overLand = _ground?.Sample(at.X, at.Z) is { Water: false };
-        var down = new EnemyDown(flight.Airframe, guns, StockEngine, rockets, overLand, ai.BailedOut, byGang);
+        var down = new EnemyDown(flight.Airframe, guns, StockEngine, rockets, overLand, ai.BailedOut, byGang, Ace: AceOf(flight)?.Roster);
         Log.Info("core", $"career: enemy {ai.Name} down at ({at.X:0},{at.Z:0}) over {(overLand ? "land" : "water")}, {(ai.BailedOut ? "bailed" : "no chute")}, {(byGang ? "by the gang" : "by no one of the gang")}, guns {string.Join("/", guns.Select(g => g.Calibre is { } c ? $".{(c + 3) * 10}{(g.Twin ? "x2" : "")}" : "-"))}, rockets {Stock(rockets, id => id)}");
         return down;
     }
@@ -1765,6 +1775,9 @@ public sealed class CareerDirector
             // Decision 21: the captain's down withdraws every wingman still flying.
             Planes = _gang.Select(g => g.Report(withdrawn: captainDown && _wingmen.Contains(g))).ToList(),
             EnemyDowns = _enemyDowns.ToList(),
+            // B12: a roster ace still up escapes; one whose party never joined never flew.
+            AcesAlive = _enemies.Concat(_third).Where(e => !e.Aircraft.Inert && !_down.Contains(e.Aircraft))
+                .Select(e => AceOf(e.Flight)?.Roster).OfType<int>().ToList(),
             GunShots = gunShots,
             GunHits = gunHits,
             BonusesMet = bonusesMet.Select(x => x.b.Kind).ToList(),

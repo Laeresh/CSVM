@@ -51,9 +51,9 @@ public static class MissionGenerator
     public static float HeadingTo(Vector3 from, Vector3 to) =>
         Mathf.RadToDeg(MathF.Atan2(from.X - to.X, from.Z - to.Z));
 
-    /// <summary>The spec for <paramref name="contract"/>, or null when the catalogue cannot host it. A
-    /// bounty's or a duel's ace is named from <paramref name="aces"/>, <see cref="RolledAce.Unnamed"/> without.</summary>
-    public static MissionSpec? Generate(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes? tunes = null, AceNames? aces = null)
+    /// <summary>The spec for <paramref name="contract"/>, or null when the catalogue cannot host it. A bounty's or a
+    /// duel's ace is <paramref name="ace"/>, a rival's roster ace (B12), else rolled and named from <paramref name="aces"/>.</summary>
+    public static MissionSpec? Generate(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes? tunes = null, AceNames? aces = null, RolledAce? ace = null)
     {
         tunes ??= CareerTunes.Default;
         var draw = new Draws(CareerDice.For(contract.Seed, "mission"));
@@ -61,8 +61,8 @@ public static class MissionGenerator
         {
             JobType.Patrol => Patrol(contract, catalogue, wingmen, tunes, draw),
             JobType.Defence => Defence(contract, catalogue, wingmen, tunes, draw),
-            JobType.Bounty => Bounty(contract, catalogue, wingmen, tunes, draw, RolledAce.Roll(contract, aces ?? AceNames.None, tunes)),
-            JobType.Duel => Duel(contract, catalogue, tunes, draw, RolledAce.Roll(contract, aces ?? AceNames.None, tunes)),
+            JobType.Bounty => Bounty(contract, catalogue, wingmen, tunes, draw, ace ?? RolledAce.Roll(contract, aces ?? AceNames.None, tunes)),
+            JobType.Duel => Duel(contract, catalogue, tunes, draw, ace ?? RolledAce.Roll(contract, aces ?? AceNames.None, tunes)),
             JobType.ClientDefence => ClientDefence(contract, catalogue, wingmen, tunes, draw),
             JobType.ZeppelinAssault => catalogue.Assault is { } target
                 ? Escorted(contract, target, wingmen, tunes, draw, new(ObjectiveKind.DestroyZeppelin, true), new(ObjectiveKind.DestroyCannons, false))
@@ -111,9 +111,10 @@ public static class MissionGenerator
     /// <summary><paramref name="spec"/> with <paramref name="contract"/>'s third parties (B11, decision 6) in
     /// <see cref="MissionSpec.ThirdParties"/>. Bounty hunters come from heat <see cref="Heat.HuntersLine"/>, and hunters after
     /// a pirate gang target at a chance from a <paramref name="fame"/>. A <paramref name="rival"/> of the region comes at its
-    /// <paramref name="grudge"/>, and the employer's support where the contract carries it. A duel and a base defence take none.</summary>
+    /// <paramref name="grudge"/>, led by its <paramref name="rivalAce"/> (B12), and the employer's support where the contract
+    /// carries it. A duel and a base defence take none.</summary>
     public static MissionSpec WithThirdParties(MissionSpec spec, Contract contract, int heat = 0, string? rival = null, int grudge = 0, int fame = 0,
-        CareerTunes? tunes = null)
+        CareerTunes? tunes = null, RolledAce? rivalAce = null)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(contract);
@@ -138,7 +139,7 @@ public static class MissionGenerator
         // Support joins 300 m behind the flight's start, so it forms up on the captain.
         Party(ThirdParty.Support, contract.Support && contract.EmployerFaction != null ? 1.0 : 0.0, contract.EmployerFaction, AimAssist.PlayerTeam,
             spec.PlayerStart + (back * 300f));
-        return flights.Count == 0 ? spec : spec with { ThirdParties = flights };
+        return flights.Count == 0 ? spec : spec with { ThirdParties = flights, RivalAce = flights.Any(f => f.Ace) ? rivalAce : null };
 
         // One party on its own key: the chance first, then a hunter's security company, then its planes.
         void Party(ThirdParty kind, double chance, string? faction, int team, Vector3 from)
@@ -162,11 +163,13 @@ public static class MissionGenerator
             var across = new Vector3(-line.Z, 0f, line.X);
             for (int i = 0; i < bought.Count; i++)
             {
-                // Abreast across the line to the centre, 200 m apart, as a raid's first wave.
+                // Abreast across the line to the centre, 200 m apart, as a raid's first wave. A rival's ace flies in the first plane's place.
                 var at = from + (across * (200f * i));
                 at.Y = spec.PlayerStart.Y;
-                flights.Add(new EnemyFlight(bought[i].Airframe, bought[i].Skill, at, HeadingTo(at, spec.Centre), null, EnemyWave.Third, bought[i].Value,
-                    Team: team, Faction: faction, Arrives: tunes.ThirdArrivalSeconds[(int)kind]));
+                bool lead = i == 0 && kind == ThirdParty.Rival && rivalAce != null;
+                var (airframe, skill, value) = lead ? (rivalAce!.Airframe, SkillTier.Ace, rivalAce.Value) : (bought[i].Airframe, bought[i].Skill, bought[i].Value);
+                flights.Add(new EnemyFlight(airframe, skill, at, HeadingTo(at, spec.Centre), null, EnemyWave.Third, value,
+                    Ace: lead, Team: team, Faction: faction, Arrives: tunes.ThirdArrivalSeconds[(int)kind]));
             }
         }
     }

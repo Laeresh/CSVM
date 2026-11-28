@@ -132,15 +132,21 @@ public readonly record struct ZepStageSpec(string Chapter, string Mission, strin
 /// <c>Defence</c> values; every other sortie none. <c>Shown</c> is how many of the contract's hidden
 /// items the board revealed (<c>CareerState.Reveals</c>), which the HUD's bonus lines follow.
 /// <c>Target</c> is the target faction's id, <c>Livery</c> its militia paint (null for shipped skins),
-/// and B11's third parties read the last six.</summary>
+/// and B11's third parties read <c>Employer</c> to <c>Fame</c>.</summary>
 public readonly record struct CareerSortieSpec(int Job, int Threat, ulong Seed, int Wingmen,
     IReadOnlyList<CareerSeatSpec>? Seats = null, CareerDefenceSpec? Defence = null, int Shown = 0, string? Livery = null, string? Target = null,
-    string? Employer = null, bool Support = false, int Heat = 0, string? Rival = null, int Grudge = 0, int Fame = 0);
+    string? Employer = null, bool Support = false, int Heat = 0, string? Rival = null, int Grudge = 0, int Fame = 0,
+    CareerAceSpec? Ace = null, CareerAceSpec? RivalAce = null);
 
 /// <summary>A base defence's zeppelin as plain values: the best gunner's skill, 0 to 9. Then the
 /// gun deck's and gas cells' factors (<c>Session.Career.CareerState.GunDeckFactor</c>, <c>GasCellsHullFactor</c>).
 /// Last the cells' self-sealing in hp a second, 0 for none (<c>GasCellsSealRate</c>).</summary>
 public readonly record struct CareerDefenceSpec(int GunnerSkill, double GunDeckFactor, double GasCellsHullFactor, double GasCellsSealRate = 0.0);
+
+/// <summary>A roster ace as plain values (<c>Session.Career.RosterAce</c>). <c>CareerSortieSpec.Ace</c> is the one a bounty
+/// or duel hunts, <c>RivalAce</c> the leader of a rival's team 3 flight. <c>Militia</c> is its paint, <c>Skills</c> in
+/// <c>Session.Career.PilotSkill</c> order, <c>Traits</c> its trait bits.</summary>
+public sealed record CareerAceSpec(int Id, string Name, int Airframe, string Militia, IReadOnlyList<int> Skills, int Traits);
 
 /// <summary>One gang plane a career sortie seats, as <c>CareerDirector.SeatOf</c> builds it from a plane
 /// instance; seat 0 is the captain's, the rest AI wingmen. <c>Plane</c> is its index in the career's plane

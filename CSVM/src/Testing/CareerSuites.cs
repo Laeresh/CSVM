@@ -319,11 +319,13 @@ internal static class CareerSuites
     }
 
     [Suite("career-bounty-duel",
-        "a --career-seed= duel (seed 129) and bounty (seed 3) on C3 (B15): each spawns the contract's rolled ace on the enemy team "
+        "a --career-seed= duel (seed 129) and bounty (seed 3) on C3 (B15): each spawns its target Broadway Bomber's roster ace (B12), "
+        + "the one a fresh career of the seed hunts, on the enemy team "
         + "with its name, its nine stats from its four skills, its militia's paint and an objective marker. The duel seats no "
         + "wingman, starts the ace 2 km ahead head-on at the captain's altitude with stock guns and empty pylons, keeps the "
         + "captain's rocket rack hung but empty, and the captain's down ends it unpaid with a spare aboard and no relaunch "
-        + "offered. With every hidden item revealed, the duel's hit-rate bonus (B18) is on the HUD and its down meets none. The bounty's ace leads an escort on its route, and the ace down then a quit pays the primary. Each ace is "
+        + "offered. With every hidden item revealed, the duel's hit-rate bonus (B18) is on the HUD and its down meets none. The bounty's ace leads an escort on its route, and the ace down then a quit pays the primary. The career "
+        + "of each seed settles its ace from the result: the duel's, still up, escapes, and the bounty's, downed, is killed or jailed. Each ace is "
         + "photographed for the user")]
     internal static void CareerBountyDuel(TestContext ctx)
     {
@@ -2220,6 +2222,32 @@ internal static class CareerSuites
         ctx.Check(career.Ending is { CaptainDown: true, PrimaryMet: false } ending && career.OfferedRelaunch == null && career.Spares.Count > 0
                 && ending.Result.Planes.Count == 1 && ending.Result.Planes.Sum(p => p.RocketsFired.Values.Sum()) == 0 && ending.Result.BonusesMet.Count == 0,
             $"the captain's down ends the duel unpaid with {career.Spares.Count} spare aboard and no relaunch offered ({career.Ending})");
+        SettleTheAce(ctx, career, DuelSeed);
+    }
+
+    // B12: the pin's ace is its rival's roster ace, which the career of that seed settles from the result.
+    // Still up it escapes; downed it is killed or, bailed out, jailed.
+    private static void SettleTheAce(TestContext ctx, CareerDirector career, ulong seed)
+    {
+        var tunes = CareerTunes.Default;
+        int planes = (career.Ending?.Result.Planes.Select(p => p.Plane).DefaultIfEmpty(0).Max() ?? 0) + 1;
+        var state = CareerState.New("Ace Gang", seed, Enumerable.Range(0, planes).Select(i => new CustomPlaneDef { Name = "Ace Plane " + i, Airframe = 5, Engine = 1 }), tunes);
+        var hunted = state.Rivals.Target(career.Contract, state.Week);
+        if (career.Ending is not { } ending || career.Mission.Ace?.Roster is not { } id || hunted?.Id != id)
+        {
+            ctx.Check(false, $"the {career.Contract.Job} hunts {career.Contract.TargetFaction}'s roster ace {hunted?.Name} ({hunted?.Id}), flying {career.Mission.Ace?.Name} ({career.Mission.Ace?.Roster}), ended {career.Ending != null}");
+            return;
+        }
+
+        var down = ending.Result.EnemyDowns.SingleOrDefault(d => d.Ace == id);
+        bool alive = ending.Result.AcesAlive.Contains(id);
+        var want = alive ? AceFate.Escaped : down?.Bailed == true ? AceFate.Captured : AceFate.Killed;
+        state.Accept(state.Board.Offers[0].Id);
+        var outcome = state.CompleteSortie(ending.Result);
+        ctx.Check((down != null) != alive && outcome.Aces.GetValueOrDefault(id) == want && outcome.Aces.Count == 1
+                && hunted.State == (want switch { AceFate.Escaped => AceState.Active, AceFate.Captured => AceState.Captive, _ => AceState.Dead })
+                && (want != AceFate.Escaped || !hunted.Available(state.Week)) && (want != AceFate.Captured || state.Captives.Any(c => c.Ace == id)),
+            $"the debrief settles roster ace {hunted.Name} ({id}), {(alive ? "still up" : down == null ? "never reported" : down.Bailed ? "downed, bailed" : "downed, no chute")}: {string.Join(", ", outcome.Aces.Select(a => $"{a.Key} {a.Value}"))}, {want} wanted, now {hunted.State}");
     }
 
     // B15's bounty: the ace at the head of its escort, its down the primary.
@@ -2241,6 +2269,7 @@ internal static class CareerSuites
         career.Quit();
         ctx.Check(career.Ending is { PrimaryMet: true, Quit: true } ending && ending.Met.Contains(new MissionObjective(ObjectiveKind.DestroyAce, true)),
             $"the ace down, then a quit, pays the bounty's primary ({career.Ending})");
+        SettleTheAce(ctx, career, BountySeed);
     }
 
     // B16's hull: the client's on the player's team at its record, the last hull built, held there (B14:

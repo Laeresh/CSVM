@@ -84,7 +84,7 @@ public sealed class CareerSortieDraft
                 ? CareerLandSites.Load().OnLand(world, harvested)
                 : harvested;
             mission = CareerDirector.Generate(world, contract, catalogue, MissionGenerator.MaxWingmen,
-                contract.Job is JobType.Bounty or JobType.Duel ? AceNames.Load() : null);
+                contract.Job is JobType.Bounty or JobType.Duel ? AceNames.Load() : null, career.Current!.Rivals.Target(contract, career.Current.Week)?.Spec);
             map = mission != null ? MapFor(data.Zrdr, world, mission) : null;
             var weapons = WeaponDefs.Load(data.Zrdr);
             cluster = id => weapons.Get(id)?.ClusterSize ?? 0;
