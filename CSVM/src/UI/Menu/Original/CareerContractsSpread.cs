@@ -35,6 +35,12 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
 
     private readonly CareerContractsPage _board;
 
+    // The offers down the left page, leaving the reveals tag its room under the last one showing.
+    private readonly Scroll _offers = new(CareerScrapbookPage.ListKey, right: false, BodyTop, PageFoot - TagHeight - TagDrop);
+
+    // The pick last scrolled into view, so a new pick shows without undoing the reader's own scroll.
+    private int? _revealed;
+
     /// <summary>The Contracts spread of <paramref name="router"/>'s, drawing <paramref name="board"/>'s pick.</summary>
     public CareerContractsSpread(OriginalLogbookScreen router, CareerFeature career, CareerLogbookChrome chrome, CareerContractsPage board)
         : base(router, career, chrome, OriginalScreen.CareerContracts)
@@ -52,15 +58,21 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
         }
 
         var offers = state.Voyage.Board.Offers;
-        float x = TextX(right: false), pitch = Pitch(state);
-        for (int i = 0; i < offers.Count; i++)
+        var (pick, terms) = _board.Bargain;
+        if (pick != _revealed && offers.ToList().FindIndex(o => o.Id == pick) is var at and >= 0)
         {
-            rows.Add(CareerChrome.ListRow(CareerContractsPage.OfferRowPrefix, i, BoardHead(state, offers[i], Career.Weather), x - 4f,
-                BodyTop + (i * pitch) - 2f, state.Jobs.ActiveContract == null) with
-            { Width = TextWidth + 8f, Height = pitch - 3f });
+            _offers.Reveal(at, offers.Count, OfferPitch);
         }
 
-        var (pick, terms) = _board.Bargain;
+        _revealed = pick;
+        float x = TextX(right: false);
+        foreach (int i in _offers.Shown(offers.Count, OfferPitch))
+        {
+            rows.Add(CareerChrome.ListRow(CareerContractsPage.OfferRowPrefix, i, BoardHead(state, offers[i], Career.Weather), x - 4f,
+                _offers.Y(i, OfferPitch) - 2f, state.Jobs.ActiveContract == null) with
+            { Width = TextWidth + 8f, Height = OfferPitch - 3f });
+        }
+
         for (int t = 0; Picked(state, pick) is { } bargain && t < TermWords.Length; t++)
         {
             float y = TermsTop + (t * TermPitch);
@@ -71,6 +83,16 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
         rows.Add(FootPlaque(CareerContractsPage.AcceptKey, "ACCEPT", 0, 3, Picked(state, pick) != null && AcceptRefusal(state) == null));
         rows.Add(FootPlaque(CareerContractsPage.FlyKey, "FLY", 1, 3, state.Jobs.CanFlyContract));
         rows.Add(FootPlaque(CareerContractsPage.AbandonKey, "ABANDON", 2, 3, state.Jobs.ActiveContract != null));
+    }
+
+    /// <inheritdoc/>
+    public override void Lists(List<OriginalList> lists)
+    {
+        ArgumentNullException.ThrowIfNull(lists);
+        if (Career.Current is { } state)
+        {
+            lists.Add(_offers.List(state.Voyage.Board.Offers.Count, OfferPitch));
+        }
     }
 
     /// <inheritdoc/>
@@ -89,11 +111,12 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
 
         var weather = Career.Weather;
         var offers = state.Voyage.Board.Offers;
-        float left = TextX(right: false), right = TextX(right: true), pitch = Pitch(state);
+        float left = TextX(right: false), right = TextX(right: true);
         ComposeHeading(layers, "CONTRACT BOARD", right: false);
-        for (int i = 0; i < offers.Count; i++)
+        _offers.ComposeCount(layers, offers.Count, OfferPitch);
+        foreach (int i in _offers.Shown(offers.Count, OfferPitch))
         {
-            float y = BodyTop + (i * pitch) + SidesDrop;
+            float y = _offers.Y(i, OfferPitch) + SidesDrop;
             Write(layers, OfferSides(state, offers[i]), left, y, TextWidth, DetailSize, bold: false, Faded);
             Write(layers, BoardTerms(state, offers[i], weather), left, y + DetailPitch, TextWidth, DetailSize, bold: false, Faded);
         }
@@ -135,8 +158,7 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
         if (focus >= 0 && focus < rows.Count && !Chrome.Host.DialogOpen && OriginalWidgets.Indexed(rows[focus].Key, CareerContractsPage.OfferRowPrefix) is { } at
             && at < offers.Count && offers[at] != job && Revealed(state, offers[at], weather) is { Count: > 0 } revealed)
         {
-            // ponytail: a board of seven offers leaves no room under its rows, so the tag covers the last two.
-            float top = Math.Min(BodyTop + (offers.Count * pitch) + TagDrop, PageFoot - TagHeight);
+            float top = BodyTop + (Math.Min(offers.Count, _offers.Fits(OfferPitch)) * OfferPitch) + TagDrop;
             ComposeTag(layers, left + TextWidth - TagWidth, top, revealed.Prepend(BoardHead(state, offers[at], weather)).ToList());
         }
     }
@@ -156,8 +178,6 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
         Chrome.ComposePlaque(row, focused, layers);
     }
 
-    // The offers' pitch, closer when a generated world's offers lengthen the board, so its rows stay on the paper.
-    private static float Pitch(CareerState state) => Math.Min(OfferPitch, (PageFoot - BodyTop) / Math.Max(1, state.Voyage.Board.Offers.Count));
 
     // A term's minus or plus button on the right page, a small plaque.
     private static OriginalRow TermRow(string prefix, int term, string label, float dx, float y, bool enabled) =>

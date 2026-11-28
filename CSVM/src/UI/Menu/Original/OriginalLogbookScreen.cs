@@ -107,6 +107,21 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return true;
         }
 
+        // The reputation aid with two pilots defected to the last rival, so the rivals run past their page, scrolled to it.
+        if (aid == CareerPoseAid.Aid + ":standing-rivals" && _scrapbook.Pose(CareerPoseAid.Aid + ":reputation"))
+        {
+            var state = _career.Current!;
+            string gang = CareerReputationContent.Gauged(state).Last(f => state.Rivals.Of(f) != null);
+            for (int n = 0; n < 2; n++)
+            {
+                state.Rivals.Join(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.StartingSkill, state.Tunes), gang, state.Planes[0].Build.Airframe);
+            }
+
+            ((CareerStandingSpread)_pages[7]).Reveal(gang);
+            _host.FocusKey(CareerReputationPage.StandingRowPrefix + CareerReputationContent.Gauged(state).IndexOf(gang).ToString(CultureInfo.InvariantCulture));
+            return true;
+        }
+
         if (aid == CareerPoseAid.Aid + ":contracts-taken" && _scrapbook.Pose(CareerPoseAid.Aid + ":bridge"))
         {
             OpenTab(1);

@@ -327,4 +327,65 @@ internal sealed class CareerLogbookChrome
             layers.Strokes.Add(new BoardStroke(x1, y1, x2, y2, mark.R, mark.G, mark.B, mark.Opacity));
         }
     }
+
+    /// <summary>
+    /// A list down one page at a fixed pitch from <c>from</c> to <c>foot</c>. As many entries as fit show. The rest
+    /// scroll as the scrapbook's tables do (<see cref="CareerChrome.Shown"/>), by the wheel and by a walk off either end.
+    /// The walk (<see cref="OriginalFocus.Move"/>) lands on the entry now where the focus stood, which needs the one
+    /// pitch. The page keeps one per list and draws only <see cref="Shown"/>'s entries.
+    /// </summary>
+    internal sealed class Scroll
+    {
+        private readonly string _key;
+        private readonly bool _right;
+        private readonly float _from;
+        private readonly float _foot;
+        private int _top;
+
+        /// <summary>A list keyed <paramref name="key"/> down the right page or the left, from <paramref name="from"/> to <paramref name="foot"/>.</summary>
+        public Scroll(string key, bool right, float from, float foot) => (_key, _right, _from, _foot) = (key, right, from, foot);
+
+        /// <summary>The first entry showing.</summary>
+        public int Top => _top;
+
+        /// <summary>How many entries at <paramref name="pitch"/> fit the list's run.</summary>
+        public int Fits(float pitch) => Math.Max(1, (int)((_foot - _from) / pitch));
+
+        /// <summary>The entries of <paramref name="count"/> that show, the top clamped to the list.</summary>
+        public IEnumerable<int> Shown(int count, float pitch) => CareerChrome.Shown(ref _top, count, Fits(pitch));
+
+        /// <summary>The top of entry <paramref name="index"/>'s block, where a showing one stands.</summary>
+        public float Y(int index, float pitch) => _from + ((index - _top) * pitch);
+
+        /// <summary>The list for the shell's wheel and walk, its window the rows' span over the entries that show.
+        /// It has no bar.</summary>
+        public OriginalList List(int count, float pitch)
+        {
+            int rows = Math.Min(count, Fits(pitch));
+            float x = TextX(_right) - 4f, width = TextWidth + 8f, height = rows * pitch;
+            _top = Math.Clamp(_top, 0, Math.Max(0, count - rows));
+            return new OriginalList(_key, new ListWindow(x, _from - 2f, width, height, x + width, _from, 0f, 0f, _from, height, count, rows, _top),
+                top => _top = top);
+        }
+
+        /// <summary>Scrolls entry <paramref name="index"/> into view, the least way.</summary>
+        public void Reveal(int index, int count, float pitch)
+        {
+            int rows = Fits(pitch);
+            _top = Math.Clamp(Math.Clamp(_top, index - rows + 1, index), 0, Math.Max(0, count - rows));
+        }
+
+        /// <summary>"1 to 5 of 7" against the right end of the page's heading line, while entries lie past the window.</summary>
+        public void ComposeCount(BoardLayers layers, int count, float pitch)
+        {
+            ArgumentNullException.ThrowIfNull(layers);
+            int rows = Fits(pitch);
+            if (count > rows)
+            {
+                _top = Math.Clamp(_top, 0, count - rows);
+                layers.Lines.Add(new BoardLine(string.Format(CultureInfo.InvariantCulture, "{0} to {1} of {2}", _top + 1, _top + rows, count),
+                    TextX(_right), HeadingTop + 6f, TextWidth, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Colour: Faded));
+            }
+        }
+    }
 }

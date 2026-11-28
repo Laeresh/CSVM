@@ -12,31 +12,31 @@ namespace CSVM.UI.Menu.Original;
 /// <summary>
 /// The logbook's Standing tab, the reputation page as a spread. Each faction of <see cref="CareerReputationContent.Gauged"/>
 /// is a row: its name, its tier word and standing, and a gauge from -100 to 100 ticked at the tier floors. The other
-/// factions stand down the left page over heat and fame. The rival gangs stand down the right page under RIVALS, each with
-/// its strength, grudge and aces. A focused row's tag says what its tier gives. The rows keep
-/// <see cref="CareerReputationPage"/>'s standing keys, indexed in that order.
+/// factions stand down the left page, the rival gangs with their strength, grudge and aces down the right. Each page's
+/// list scrolls past its foot, and a focused row's tag says what its tier gives. The rows keep
+/// <see cref="CareerReputationPage"/>'s standing keys, indexed in that order. Heat and fame are the chart's stopwatches.
 /// </summary>
 internal sealed class CareerStandingSpread : CareerLogbookPage
 {
-    // A faction's block on the left page: its name row, its gauge under it. Closer when many are met, so all stay above heat.
+    // A faction's block on the left page: its name row, its gauge under it.
     private const float FactionPitch = 38f;
     private const float GaugeDrop = 19f;
     private const float GaugeHeight = 4f;
     private const float TickReach = 2f;
 
-    // Heat and fame at the left page's foot, room for three lines.
-    private const float HeatPitch = 15f;
-    private const float HeatTop = PageFoot - (3f * HeatPitch);
-
-    // A rival's block on the right page: the row and gauge, its strength line, then its aces wrapped.
-    private const float GangPitch = 110f;
+    // A rival's block on the right page: the row and gauge, its strength line, then an ace a line. Every block takes the
+    // longest roster's height, so a scroll by one block lands the next where the focus stood.
     private const float GangRowHeight = 26f;
     private const float GangLineDrop = 28f;
     private const float AcesDrop = 44f;
     private const float AcesPitch = 12f;
+    private const float GangGap = 6f;
 
     // The paper under a gauge's fill, the faded ink thinned.
     private const float GaugeBed = 0.2f;
+
+    private readonly Scroll _factions = new(CareerScrapbookPage.ListKey, right: false, BodyTop, PageFoot);
+    private readonly Scroll _gangs = new(CareerReputationPage.RivalListKey, right: true, BodyTop, PageFoot);
 
     /// <summary>The Standing spread of <paramref name="router"/>'s.</summary>
     public CareerStandingSpread(OriginalLogbookScreen router, CareerFeature career, CareerLogbookChrome chrome)
@@ -55,23 +55,35 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
 
         var gauged = Gauged(state);
         var (factions, gangs) = Split(state, gauged);
-        float pitch = Pitch(factions.Count);
-        for (int n = 0; n < factions.Count; n++)
+        foreach (int n in _factions.Shown(factions.Count, FactionPitch))
         {
             int i = factions[n];
-            rows.Add(Row(i, Cells(state, gauged[i]).Split('\t')[1], right: false, BodyTop + (n * pitch) - 2f, pitch - 3f));
+            rows.Add(Row(i, Cells(state, gauged[i]).Split('\t')[1], right: false, _factions.Y(n, FactionPitch) - 2f, FactionPitch - 3f));
         }
 
-        float gangPitch = GangPitchOf(gangs.Count);
-        for (int n = 0; n < gangs.Count; n++)
+        float pitch = GangPitch(state);
+        foreach (int n in _gangs.Shown(gangs.Count, pitch))
         {
             int i = gangs[n];
-            rows.Add(Row(i, Gang(state, RivalOf(state, gauged[i])!, Career.AirframeLabel)[0], right: true, BodyTop + (n * gangPitch) - 2f, GangRowHeight));
+            rows.Add(Row(i, Gang(state, RivalOf(state, gauged[i])!, Career.AirframeLabel)[0], right: true, _gangs.Y(n, pitch) - 2f, GangRowHeight));
         }
     }
 
-    /// <summary>Each faction's gauge and tier, with heat and fame under the left page's. Each rival's strength and aces.
-    /// The focused row's tag hangs on the other page.</summary>
+    /// <inheritdoc/>
+    public override void Lists(List<OriginalList> lists)
+    {
+        ArgumentNullException.ThrowIfNull(lists);
+        if (Career.Current is not { } state)
+        {
+            return;
+        }
+
+        var (factions, gangs) = Split(state, Gauged(state));
+        lists.Add(_factions.List(factions.Count, FactionPitch));
+        lists.Add(_gangs.List(gangs.Count, GangPitch(state)));
+    }
+
+    /// <summary>Each faction's gauge and tier; each rival's strength and aces. The focused row's tag hangs on the other page.</summary>
     public override void Compose(IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
     {
         ArgumentNullException.ThrowIfNull(rows);
@@ -82,9 +94,12 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
         }
 
         var gauged = Gauged(state);
+        var (factions, gangs) = Split(state, gauged);
         float left = TextX(right: false), right = TextX(right: true);
         ComposeHeading(layers, "STANDING", right: false);
         ComposeHeading(layers, "RIVALS", right: true);
+        _factions.ComposeCount(layers, factions.Count, FactionPitch);
+        _gangs.ComposeCount(layers, gangs.Count, GangPitch(state));
         if (gauged.Count == 0)
         {
             Write(layers, "No faction has dealt with the gang yet.", left, BodyTop, TextWidth, DetailSize, bold: false, Faded);
@@ -107,16 +122,11 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
             {
                 var lines = Gang(state, rival, Career.AirframeLabel);
                 Write(layers, lines[1], x, top + GangLineDrop, TextWidth, DetailSize, bold: false, Faded);
-
-                // ponytail: a roster grown past four wrapped lines of aces runs into the next gang; scroll it if careers get there.
-                Block(layers, new[] { string.Join("; ", lines.Skip(2).Select(Ace)) }, x, top + AcesDrop, TextWidth, AcesPitch);
+                for (int a = 2; a < lines.Count; a++)
+                {
+                    Write(layers, Ace(lines[a]), x, top + AcesDrop + ((a - 2) * AcesPitch), TextWidth, ChromeType.Size(ChromeSize.Note), bold: false);
+                }
             }
-        }
-
-        var heat = HeatLines(state);
-        for (int i = 0; i < heat.Count; i++)
-        {
-            Write(layers, heat[i], left, HeatTop + (i * HeatPitch), TextWidth, DetailSize, bold: i == 0, i == 0 ? Ink : Faded);
         }
 
         // The tag says what the tier gives, which the row does not. It hangs on the other page beside the row, laid as
@@ -136,6 +146,27 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
     public override void ComposeRow(OriginalRow row, bool focused, int index, BoardLayers layers) =>
         Chrome.ComposeListRow(row, focused, picked: false, layers);
 
+    /// <summary>Scrolls <paramref name="faction"/>'s row into view on its page, so the cursor can be put on it.</summary>
+    internal void Reveal(string faction)
+    {
+        if (Career.Current is not { } state)
+        {
+            return;
+        }
+
+        var gauged = Gauged(state);
+        var (factions, gangs) = Split(state, gauged);
+        int at = gauged.IndexOf(faction);
+        if (factions.IndexOf(at) is var n and >= 0)
+        {
+            _factions.Reveal(n, factions.Count, FactionPitch);
+        }
+        else if (gangs.IndexOf(at) is var g and >= 0)
+        {
+            _gangs.Reveal(g, gangs.Count, GangPitch(state));
+        }
+    }
+
     // The gauged factions' indices: the others for the left page, the rival gangs for the right.
     private static (List<int> Factions, List<int> Gangs) Split(CareerState state, List<string> gauged)
     {
@@ -145,9 +176,9 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
 
     private static Rival? RivalOf(CareerState state, string faction) => state.Rivals.All.FirstOrDefault(r => r.Faction == faction);
 
-    private static float Pitch(int count) => Math.Min(FactionPitch, (HeatTop - 8f - BodyTop) / Math.Max(1, count));
-
-    private static float GangPitchOf(int count) => Math.Min(GangPitch, (PageFoot - BodyTop) / Math.Max(1, count));
+    // One rival block's height, from the longest roster.
+    private static float GangPitch(CareerState state) =>
+        AcesDrop + (state.Rivals.All.Select(r => state.Rivals.Aces.Count(a => a.Gang == r.Faction)).DefaultIfEmpty(0).Max() * AcesPitch) + GangGap;
 
     private static OriginalRow Row(int index, string label, bool right, float y, float height) =>
         CareerChrome.ListRow(CareerReputationPage.StandingRowPrefix, index, label, TextX(right) - 4f, y) with { Width = TextWidth + 8f, Height = height };

@@ -991,7 +991,8 @@ file:
 - `UI/Menu/Original/CareerContractsSpread.cs` (new, with its `.uid`): the page. CONTRACT BOARD heads
   the offers, each a list row covering its block, its head (`BoardHead`) in the row's size and the
   sides and terms lines (`OfferSides`, `BoardTerms`, a generated world's "Over the Mojave desert"
-  among them) faded under it, 50 apart, closer when neighbour offers lengthen the board. The picked
+  among them) faded under it, 50 apart; five show, and a board that neighbour offers lengthen
+  scrolls (C27's `Scroll`, which replaced closing the rows up). The picked
   offer is washed, the focused other offer wears a string tag with what the radio reveals, only
   while it reveals something. THE JOB is the taken contract, else the pick: its head, then
   `JobLines` (sides, terms, standing terms, support, reveals, negotiated terms, the hurt captain or
@@ -1261,50 +1262,82 @@ too; keep each row's refusal as the content gives it.
 ## C27 ☑ Standing spread
 
 **Landed.** The Standing tab is the reputation page as a spread: a gauge row per faction, the
-factions that are not rivals down the left page over heat and fame, the rival gangs down the right
-page under RIVALS with their strength, grudge and aces. Every word, tier and threshold is the
-career's own: the tier words are `CareerReputationContent.TierWords` (hated, disliked, neutral,
-liked, trusted) through `Standing.Tier`, the gauge's ticks are `CareerTunes.StandingTierFloors`
-(-60, -25, 25, 60) on `Standing.Min` to `Max`, and the heat lines are `HeatLines`. None of the
-prototype's tiers or its -10 and 25 colour lines are used. No save change and no dice draw. By file:
+factions that are not rivals down the left page, the rival gangs down the right page under RIVALS
+with their strength, grudge and aces, each page's list scrolled once it runs past the page. Every
+word, tier and threshold is the career's own: the tier words are `CareerReputationContent.TierWords`
+(hated, disliked, neutral, liked, trusted) through `Standing.Tier`, and the gauge's ticks are
+`CareerTunes.StandingTierFloors` (-60, -25, 25, 60) on `Standing.Min` to `Max`. None of the
+prototype's tiers or its -10 and 25 colour lines are used. No save change and no dice draw.
+
+*The user's answers on the first captures.* The rivals keep their own RIVALS page and the focus tag
+hangs where it does. "Remove heat from the page. That's what we have the pocket watches for. Are
+those lists scrollable?" So the heat, fame and hunt lines left the spread, and the lists scroll. The
+hunted region, the one line the stopwatches do not carry, went with them: no logbook screen shows it
+now (the scrapbook's Reputation page still does, through `HeatLines`). Where it should stand is the
+user's call.
+
+By file:
 - `UI/Menu/Original/CareerStandingSpread.cs` (new, with its `.uid`): the page. A row
   (`CN_STANDING_n`, the scrapbook's key and index) writes the faction's name, its tier word and
   standing against the right edge (red below 0), and a gauge under it: a faint bed, the fill from 0
   to the standing (red below 0), a tick at each tier floor and a darker one at 0. The gauge is plain
-  board fills and strokes; no art slot fitted and none was added. The left page's rows close up
-  when many factions are met, so all 13 non-rival factions fit above heat. A rival's row is its
-  `RivalRows` head ("BLACK HAT, Northwest"), its strength and grudge line faded under the gauge,
-  then its aces as one wrapped block ("Ldr Name, Airframe, active; Lt ..."). The focused row wears
-  a string tag with `Tip` (what its tier gives) on the other page, laid as an overlay of its own so
-  that page's words stay under it. The rows do nothing on a press,
-  as on the scrapbook, so no `ScrapbookAction`.
+  board fills and strokes; no art slot fitted and none was added. A rival's row is its `RivalRows`
+  head ("BLACK HAT, Northwest"), its strength and grudge line faded under the gauge, then an ace a
+  line ("Ldr Name, Airframe, active"); every gang's block takes the longest roster's height. The left
+  page shows ten factions and the right four gangs of four aces before they scroll (keys
+  `CareerScrapbookPage.ListKey` and `CareerReputationPage.RivalListKey`). The focused row wears a
+  string tag with `Tip` (what its tier gives) on the other page, laid as an overlay of its own so
+  that page's words stay under it. The rows do nothing on a press, as on the scrapbook, so no
+  `ScrapbookAction`. `Reveal` scrolls a faction's row into view for a pose.
+- `UI/Menu/Original/CareerLogbookChrome.cs`: `Scroll`, the logbook's scrolled list, which C22's crew
+  list can take as well. Entries at one pitch between a top and a foot on one page; as many as fit
+  show (`Shown`, `Y`), and the shell's own `OriginalList` machinery moves the rest (`List`, no bar):
+  the wheel over the list, and a walk off either end through `OriginalFocus.Move`, which scrolls a
+  row and lands on the entry now where the focus stood (hence the one pitch). `Reveal` brings an
+  entry into view, `ComposeCount` writes "1 to 5 of 7" at the heading's right end, faded. It reuses
+  `CareerChrome.Shown`, the scrapbook tables' clamp.
+- `UI/Menu/Original/CareerContractsSpread.cs`: the board's offers are a `Scroll` ending above the
+  reveals tag's room, so five show at the B15 pitch and a sixth or seventh scrolls instead of
+  closing the rows up; the tag hangs under the last offer showing and covers none (its `ponytail:`
+  note is gone). A new pick scrolls into view once, so the `contracts-hollywood` aid's desert offer
+  shows without undoing a reader's own scroll.
 - `UI/Menu/Original/CareerReputationContent.cs`: `Gang` (one rival's lines of `RivalRows`, which
   now joins them) and `Gauged`, `Met` then the rival gangs not met yet. A rival with standing 0 and
   no offer naming it is not in `Met`, so without `Gauged` the spread would mark no rival at all;
   `Met` itself is unchanged, so the scrapbook page and its keys are too.
-- `UI/Menu/Original/OriginalLogbookScreen.cs`: the Standing tab builds the spread. No new pose:
-  the scrapbook's `:reputation` aid (heat 80 with its hunted region, factions at -70, -30, 30 and
-  65, the four rivals, aces captive, dead, defected and away, the hated nation focused) opens
-  `CareerReputation`, which the logbook owns, so it lands on the spread as `:hangar` does.
-- Tests in `CSVM.Tests/OriginalLogbookTests.cs`: the spread words heat and fame as the page does;
-  every gauged faction is a row, keyed in `Met`'s order first; each rival's row is on the right page
-  under its `Gang` head with its strength line and a captive ace's phrase; the hated nation's row is
-  on the left page with "hated -70" and a red fill 70 of 200 of the gauge long; focusing it hangs
-  the tag with the refused mooring and the port prices; no two rows overlap.
-- Docs: a new `CareerStandingSpread` entry with its index bullet; the `CareerReputationContent`
-  entry; the `--career-logbook` bullet in `docs/cli.md` names the `reputation` pose.
+- `UI/Menu/Original/OriginalLogbookScreen.cs`: the Standing tab builds the spread. The scrapbook's
+  `:reputation` aid (factions at -70, -30, 30 and 65, the four rivals, aces captive, dead, defected
+  and away, the hated nation focused) opens `CareerReputation`, which the logbook owns, so it lands on
+  the spread as `:hangar` does. `Pose` takes `career:standing-rivals`: that aid with two of the
+  crew's rolled pilots defected to the last rival (`Rivals.Join`), so the rivals run past their
+  page, scrolled to that gang with its row focused.
+- Tests in `CSVM.Tests/OriginalLogbookTests.cs`: the spread writes no heat or fame line; every
+  gauged faction is a row, keyed in `Met`'s order first; each rival's row is on the right page under
+  its `Gang` head with its strength line and a captive ace's phrase; the hated nation's row is on the
+  left page with "hated -70" and a red fill 70 of 200 of the gauge long; focusing it hangs the tag
+  with the refused mooring and the port prices, over the right page's words; no two rows overlap.
+  Each Standing page with a long list (all 13 other factions met; a rival with two defectors) shows
+  its count, a walk down off its last row lands on the next entry now on the page, no row or line
+  passes the page's foot, and the wheel takes it back to its top. A seven-offer board shows five
+  with "1 to 5 of 7", the walk off the fifth brings the sixth into view, the tag hangs clear of the
+  offers, and the wheel returns it to the top.
+- Docs: a new `CareerStandingSpread` entry with its index bullet; the `CareerReputationContent`,
+  `CareerContractsSpread` and `CareerLogbookChrome` entries; the `--career-logbook` bullet in
+  `docs/cli.md` names the `reputation` and `standing-rivals` poses.
 
 *Runs on lb-c27:* units `OriginalLogbookTests`, `OriginalCareerTests`, `OriginalCoverageTests`,
-`PageOverlayTests` and `LogbookArtTests`, 86 passed; `-Filter career` 26 engine suites passed;
+`PageOverlayTests` and `LogbookArtTests`, 88 passed; `-Filter career` 26 engine suites passed;
 `-Filter menu-original` 36 passed, engine errors clean.
 
-*The capture* (`RunProbe.ps1 -Resolution 1920x1080 --menu=career:reputation --career-logbook
+*The captures* (`RunProbe.ps1 -Resolution 1920x1080 --menu=career:<pose> --career-logbook
 --presentation=original --det --mute --frames=120`), in the orchestrator's
-`.scratch/logbook/captures/C27/`: `standing` (Hollywood Knight trusted +65, Blake Aviation liked
-+30, three neutral factions and Pacifica hated -70 in red on the left over heat 80, fame 14 and the
-hunted Northwest; Black Swan, Broadway Bomber, Medusa and Black Hat disliked -30 on the right with
-their aces, one defected, one captive, one dead and one away; Pacifica focused, its tag over
-Medusa's block with its ports, x0.7 offers, -2 points, x1.2 prices and the refused mooring).
+`.scratch/logbook/captures/C27/`: `standing` (`career:reputation`: Hollywood Knight trusted +65,
+Blake Aviation liked +30, three neutral factions and Pacifica hated -70 in red on the left, no heat
+lines; all four rivals on the right, an ace a line, Black Hat disliked -30; Pacifica focused, its tag
+over Medusa's block), `standing-rivals` (`career:standing-rivals`: RIVALS "2 to 4 of 4", Broadway
+Bomber, Medusa and Black Hat with its six aces, the last two the defectors, Black Hat focused with
+its tag on the left page) and `contracts-hollywood` (`career:contracts-hollywood`: a six-offer board
+at "2 to 6 of 6", scrolled to the picked desert escort, washed, THE JOB on the right).
 
 **Verified.** <pending orchestrator run>
 

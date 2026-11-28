@@ -674,9 +674,8 @@ public class OriginalLogbookTests
         Press(shell, OriginalLogbookScreen.TabKey(7));
         Assert.Equal(OriginalScreen.CareerReputation, shell.Screen);
 
-        // Heat and fame with the next threshold's meaning, as the reputation page words them.
-        Assert.Contains("Heat 60 of 100, fame 7", Lines(shell));
-        Assert.Contains("At 75: lawful ports closed, a region hunted", Lines(shell));
+        // No heat or fame: the chart's stopwatches carry them.
+        Assert.DoesNotContain(Lines(shell), l => l.StartsWith("Heat ", StringComparison.Ordinal) || l.StartsWith("At 75", StringComparison.Ordinal));
 
         // Every faction met and every rival is a row keyed in the scrapbook's order: the others on the left, the rivals on the right.
         var gauged = CareerReputationContent.Gauged(state);
@@ -718,6 +717,89 @@ public class OriginalLogbookTests
         {
             Assert.False(a.X < b.X + b.Width && b.X < a.X + a.Width && a.Y < b.Y + b.Height && b.Y < a.Y + a.Height, $"{a.Key} overlaps {b.Key}");
         }
+    }
+
+    [Fact]
+    public void TheStandingSpread_ScrollsEachPagesList_AWalkOffItsEndBringingTheNextRowIntoView()
+    {
+        var shell = Bridge(logbook: true, out var career);
+        var state = career.Current!;
+
+        // Every faction met (13 others, past the left page's ten) and a rival with two defectors (past the right page's three).
+        foreach (var faction in Factions.Shipped.All.Where(f => state.Rivals.Of(f.Id) == null))
+        {
+            state.Standing.Change(faction.Id, 10);
+        }
+
+        string gang = state.Rivals.All[^1].Faction;
+        for (int n = 0; n < 2; n++)
+        {
+            state.Rivals.Join(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "test", n), state.Tunes.StartingSkill, state.Tunes), gang, state.Planes[0].Build.Airframe);
+        }
+
+        Press(shell, OriginalLogbookScreen.TabKey(7));
+        var gauged = CareerReputationContent.Gauged(state);
+        var others = gauged.Where(f => state.Rivals.Of(f) == null).ToList();
+        var rivals = gauged.Where(f => state.Rivals.Of(f) != null).ToList();
+        string Key(string faction) => CareerReputationPage.StandingRowPrefix + gauged.IndexOf(faction).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        foreach (var (list, right) in new[] { (others, false), (rivals, true) })
+        {
+            var shown = StandingRows(shell, right);
+            Assert.True(shown.Count < list.Count, $"{list.Count} on the {(right ? "right" : "left")} page show {shown.Count}");
+            Assert.DoesNotContain(shell.Rows, r => r.Key == Key(list[shown.Count]));
+            Assert.Contains("1 to " + shown.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) + " of " + list.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), Lines(shell));
+
+            // A walk down off the last row showing scrolls the list a row and lands on the next, now on the page.
+            ((IOriginalScreenHost)shell).FocusKey(shown[^1].Key);
+            shell.Step(new MenuCommands { MoveY = 1 });
+            Assert.Equal(Key(list[shown.Count]), shell.FocusedKey);
+            Assert.All(StandingRows(shell, right), r => Assert.True(OnPage(r, right) && r.Y + r.Height <= CareerLogbookChrome.PageFoot, r.Key));
+            Assert.All(Lines(shell, page: right), l => Assert.True(l.Y + l.Size <= CareerLogbookChrome.PageFoot, l.Text));
+
+            // The wheel takes it back to its top.
+            var window = shell.Lists.Single(l => l.Key == (right ? CareerReputationPage.RivalListKey : CareerScrapbookPage.ListKey)).Window;
+            shell.Step(new MenuCommands { Pointer = new MenuPointer(window.X + 10f, window.Y + 10f, false, false, -50) });
+            Assert.Equal(Key(list[0]), StandingRows(shell, right)[0].Key);
+        }
+    }
+
+    [Fact]
+    public void TheContractsSpread_ScrollsASevenOfferBoard_UnderWhichTheTagHangsClear()
+    {
+        var shell = Bridge(logbook: true, out var career);
+        var state = career.Current!;
+        var offers = state.Voyage.Board.Offers.ToList();
+        state.Voyage.Board.Restore(200, offers.Concat(Enumerable.Range(0, 7 - offers.Count).Select(k => offers[k % offers.Count] with { Id = 100 + k })));
+        Press(shell, OriginalLogbookScreen.TabKey(1));
+
+        var shown = shell.Rows.Where(r => r.Key.StartsWith(CareerContractsPage.OfferRowPrefix, StringComparison.Ordinal)).ToList();
+        Assert.Equal(5, shown.Count);
+        Assert.Contains("1 to 5 of 7", Lines(shell));
+        ((IOriginalScreenHost)shell).FocusKey(shown[^1].Key);
+        shell.Step(new MenuCommands { MoveY = 1 });
+        Assert.Equal(CareerContractsPage.OfferRowPrefix + "5", shell.FocusedKey);
+        var rows = shell.Rows.Where(r => r.Key.StartsWith(CareerContractsPage.OfferRowPrefix, StringComparison.Ordinal)).ToList();
+        Assert.Equal(Enumerable.Range(1, 5).Select(i => CareerContractsPage.OfferRowPrefix + i.ToString(System.Globalization.CultureInfo.InvariantCulture)), rows.Select(r => r.Key));
+        Assert.All(rows, r => Assert.True(OnPage(r, right: false), r.Key));
+
+        // A tag on a focused offer hangs under the last row showing, covering none.
+        var tag = shell.Compose().Overlays.SelectMany(o => o.Pictures).Where(p => p.Art.Name.EndsWith("string_tag.png.bin", StringComparison.Ordinal)).ToList();
+        Assert.All(tag, p => Assert.True(p.Y + 20f >= rows[^1].Y + rows[^1].Height, "the tag covers an offer"));
+
+        // The wheel takes it back to its top.
+        shell.Step(new MenuCommands { Pointer = new MenuPointer(rows[0].X + 10f, rows[0].Y + 10f, false, false, -50) });
+        Assert.Equal(CareerContractsPage.OfferRowPrefix + "0", shell.Rows.First(r => r.Key.StartsWith(CareerContractsPage.OfferRowPrefix, StringComparison.Ordinal)).Key);
+    }
+
+    // The Standing spread's faction rows on one page.
+    private static System.Collections.Generic.List<OriginalRow> StandingRows(OriginalShell shell, bool right) =>
+        shell.Rows.Where(r => r.Key.StartsWith(CareerReputationPage.StandingRowPrefix, StringComparison.Ordinal) && OnPage(r, right)).ToList();
+
+    // The lines written on one page of the open log, its overlays' included.
+    private static System.Collections.Generic.IEnumerable<BoardLine> Lines(OriginalShell shell, bool page)
+    {
+        float x = page ? CareerLogbookChrome.RightPageX : CareerLogbookChrome.LeftPageX;
+        return shell.Compose().Overlays.SelectMany(o => o.Lines).Where(l => l.X >= x && l.X < x + CareerLogbookChrome.PageWidth && l.Y > CareerLogbookChrome.PageY);
     }
 
     // A taken contract flown from the Contracts spread, with the sortie frame standing on its briefing.
