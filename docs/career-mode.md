@@ -998,6 +998,26 @@ phase builds on it.
 7. **Generated worlds (exploratory).** A single desert-mesa biome as a prototype outside the
    career, judged at the controls beside a chapter world. Only if it holds up: the generator's
    flight data and site catalogue, then new regions on the strategic map, one biome at a time.
+8. **Polish (ideas).** A list to pick from, not a commitment; each idea is planned when it is
+   picked.
+   - **Ambushes over the region's own ground.** A trip's ambush flies a generated world of the
+     region's biome, rather than the destination's mooring, so an ambush over a region looks like
+     that region. Water comes first and needs no generator: an ambush on the Hawaii crossings flies
+     over the open water of an original world such as C1C or C2B.
+   - **Ports as data.** The port table moves into a data file. One port per original world; further
+     ports offer procedural maps or new unique maps.
+   - **The final career pages.** One of the prototyped layouts (bridge, flight log, chart table)
+     replaces the temporary pages.
+   - **Guests in the career pages.** A co-op guest reaches the hangar, the market and the crew where
+     the host allows it.
+   - **Retirement and its endings.** A gang that beats every rival leader and survives the heat-100
+     hunt is offered a choice of endings.
+   - **Alliances between pirate gangs**, and more factions from the lore, added as data.
+   - **The remaining jobs**: the smuggling run, recon, rescue and the air race wager.
+   - **The AI's nitro engage** (#425), so a captain can send nitro-fitted wingmen in first.
+   - **Liveries for the map nations**, which fly a default livery.
+   - **A crate pickup hook, a bomb weapon type**, and time of day for generated worlds.
+   - **An economy retune**, salvage value first, judged over a long career.
 
 The ground-target placer and the prefabs arrive in phase 1, since a strike contract needs them.
 The four flight orders and the relaunch arrive with the wingmen and the zeppelin. No career sortie
