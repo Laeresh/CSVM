@@ -104,7 +104,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 12. ☑ The logbook chrome and the launch flag
 13. ☑ The chart at 16:9
 14. ☑ The chart hub
-15. ◐ Contracts spread and the first look check
+15. ☑ Contracts spread and the first look check
 
 ### Wave C, the pages
 
@@ -341,7 +341,7 @@ The 800-wide backdrop film ends at x = 800, and right of it is the view's black 
 board's `1600x1800, screen 2.04x2.295 m`. The captures are in the orchestrator's
 `.scratch/logbook/captures/A2/`, with the xr-sim one.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at 373bd3240, which holds every item from A2 to B15, passed in 295.7 s: units 9676 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
 
@@ -459,7 +459,7 @@ note's text stops at the log's edge; nothing of the covered note's title, list o
 the log's pages; the log's headings, list and ON THE PAGE plaque draw over clean paper; and the
 dialog draws over the log and its spine.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at 373bd3240, which holds every item from A2 to B15, passed in 295.7 s: units 9676 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
 
@@ -538,7 +538,7 @@ put another menu action on one of the four gets the new action's default on it t
 falls back to the defaults per action it does not name; the steal rule then applies on the next
 rebind.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at 373bd3240, which holds every item from A2 to B15, passed in 295.7 s: units 9676 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
 
@@ -635,7 +635,7 @@ which B12's chrome showed as a pale band round the log and a doubled strip at it
 class is now `slotframe`, which the prototype does not style. Pixel (2,2) of `log_board_left` goes
 from ARGB 89,255,255,255 to 0,0,0,0, and the shadows keep their own alpha. The set is 3.33 MB.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at 373bd3240, which holds every item from A2 to B15, passed in 295.7 s: units 9676 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
 
@@ -741,7 +741,7 @@ margins draw as a pale translucent band over the table and the rail's foot, doub
 halves' margins overlap at the spine. B11's re-render on a clear ground removes it (B11, "The
 grounds are clear").
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at 373bd3240, which holds every item from A2 to B15, passed in 295.7 s: units 9676 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
 
@@ -834,7 +834,7 @@ reverse-applied and rebuilt (d854abe72's drawing), so the 4:3 page did not move.
 is no cover in the corner yet; the `cover` slot exists and B14, whose goal names the closed log that
 opens the last page, places it.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at 373bd3240, which holds every item from A2 to B15, passed in 295.7 s: units 9676 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
 
@@ -952,7 +952,7 @@ skip, event and scuttle cases among them, unchanged); `-Filter career` 26 engine
 `-Filter menu-original` 36 passed. The career engine suites drive flights and the debrief, not the
 bridge's rows, so the hub's travel, wait and skip cases are the unit tests above.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at 373bd3240, which holds every item from A2 to B15, passed in 295.7 s: units 9676 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
 **Goal.** The Chart tab is the career's hub: the map with pins, the picked port's tag with TRAVEL,
@@ -982,7 +982,7 @@ through the new page.
 career's own state and words. The clipping in the prototype has no source in the game and stays out
 unless a content source for it exists.
 
-## B15 ◐ Contracts spread and the first look check
+## B15 ☑ Contracts spread and the first look check
 
 **Landed.** The Contracts tab is the contract board as a spread: the offers down the left page, THE
 JOB on the right with the pick's points and terms, and ACCEPT, FLY and ABANDON along the right page's
@@ -1039,9 +1039,9 @@ the other offer hiding the most focused with its tag), `contracts-taken`
 (`career:contracts-taken`) and `contracts-barstow` (Barstow's generated offers, the place on each
 terms line).
 
-**Look check.** <pending the user's verdict on the captures>
+**Look check.** The user judged the captures (the chart, an offer picked, a contract taken, Barstow's board): the text size (heading 22, row 15, detail 13), the open log's size against the chart and the tab rail all stay as they are. Wave C reuses the spread metrics unchanged.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at 373bd3240, which holds every item from A2 to B15, passed in 295.7 s: units 9676 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
 
