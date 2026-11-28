@@ -63,6 +63,9 @@ and solver are kept biome-neutral, but no second set is built to prove it.
 | 23 | Extra scope | **Normal maps, stones and denser clutter, the stylised offline map**; no second biome |
 | 24 | How the first missions are reached | **CLI first** (`--career-seed=` with `--stage=generated:desert`), the board last |
 | 25 | Where desert contracts appear in the career | **Both**: a desert port of its own, whose board offers only generated contracts, plus an occasional desert contract on neighbouring ports' boards |
+| 26 | The desert port | **Barstow, in the Hollywood region** (34.90, -117.02), so the career map needs no new region |
+| 27 | How often a neighbouring board offers a desert contract | **About 1 in 6 offers** on the other Hollywood-region boards (Hollywood, Catalina), TUNE |
+| 28 | Coastal desert contracts | **About 1 in 3** desert contracts fly the coastal variant, TUNE |
 
 ## Ground rules
 
@@ -1673,10 +1676,12 @@ onto the career branch.
 of its own, plus an occasional generated contract on neighbouring ports' boards. `CareerPorts.All`
 holds one port per world of the install (the career's own decision 4), so a port flying a generated
 world changes that rule; settle it with the career branch, which owns `CareerPorts`. A save keys
-each port by `Port.Id`, so the new id is fixed once chosen. <TODO: the port's name, place and
-region; Hollywood's region would need no new career map region> <TODO: how often a neighbouring
-board offers a desert contract, TUNE> <TODO: how a contract carries its world seed and coast flag>
-Moving onto the career branch stays the user's call at the time.
+each port by `Port.Id`, so the new id is fixed once chosen. The port is Barstow in the Hollywood
+region (decision 26); Hollywood's and Catalina's boards offer a desert contract about once in six
+offers (decision 27); about one desert contract in three flies the coastal variant (decision 28).
+<TODO: how a contract carries its world seed and coast flag, and how a menu sortie reaches
+`--stage=generated:` without the command line> <TODO: whether Barstow has a shipyard> Moving onto
+the career branch stays the user's call at the time.
 
 **Model recommendation.** <TODO: tier>
 
