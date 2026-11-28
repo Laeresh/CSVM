@@ -70,7 +70,7 @@ public sealed record CoverPick(string Texture, GroundCover.Cover Grows, float Mi
 public sealed class VegetationEntry
 {
     /// <summary>The clearance a chapter that names none keeps.</summary>
-    public const float DefaultClearance = 5f;
+    public const float DefaultClearance = HangarFootprints.DefaultClearanceM;
 
     /// <summary>A chapter with no entry: nothing listed, so every stamp is faithful.</summary>
     public static readonly VegetationEntry Empty = new();

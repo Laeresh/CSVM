@@ -157,12 +157,12 @@ public sealed class HangarFootprintsTests
         gamez.Meshes.Add(town);
         var listed = new VegetationEntry { Buildings = new[] { "town_b*" } };
 
-        var floors = HangarFootprints.Of(gamez, building: listed.IsBuilding, clearance: 5f);
+        var floors = HangarFootprints.Of(gamez, isBuilding: listed.IsBuilding, clearance: 5f);
         Assert.Equal(2, floors.HangarOutlines.Count);
         Assert.Equal(4, floors.Outlines.Count);
         Assert.True(floors.Covers(66.9f, 2f));
         Assert.False(floors.Covers(59f, 12f));
-        Assert.Equal(1, HangarFootprints.Of(gamez, MissionSetupTests.Script("FindNode base", "NodeSetActive off"), building: listed.IsBuilding).Outlines.Count);
+        Assert.Equal(1, HangarFootprints.Of(gamez, MissionSetupTests.Script("FindNode base", "NodeSetActive off"), isBuilding: listed.IsBuilding).Outlines.Count);
         Assert.Equal(2, HangarFootprints.Of(gamez).Outlines.Count);
     }
 

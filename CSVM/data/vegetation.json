@@ -59,7 +59,6 @@
       "town_buildings",
       "m_build*",
       "s_build*",
-      "hotel",
       "firehouse",
       "t_hut"
     ],

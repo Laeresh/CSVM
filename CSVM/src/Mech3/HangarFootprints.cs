@@ -15,6 +15,9 @@ namespace CSVM.Mech3;
 /// </summary>
 public sealed class HangarFootprints
 {
+    /// <summary>The clearance a chapter that names none keeps, in metres.</summary>
+    public const float DefaultClearanceM = 5f;
+
     private const float CellM = 32f;
 
     // The grown outline circumscribes the clearance's rounded ring with this many sides a corner.
@@ -79,14 +82,14 @@ public sealed class HangarFootprints
         name.StartsWith("rabaset", StringComparison.OrdinalIgnoreCase)
         || (name.Length > 4 && name.StartsWith("ctf_", StringComparison.OrdinalIgnoreCase) && name[4..].All(char.IsAsciiDigit));
 
-    /// <summary>The footprints of the hangars, and the nodes <paramref name="building"/> names, that stand once
+    /// <summary>The footprints of the hangars, and the nodes <paramref name="isBuilding"/> names, that stand once
     /// <paramref name="setup"/> has run, kept <paramref name="clearance"/> clear. One stands when it and every ancestor
     /// are on, by the script's last switch, else by its built node in <paramref name="world"/>. That is the built
     /// switch, never the record's ACTIVE bit, which a script overrides. One <paramref name="world"/> never built does
     /// not stand. Every one stands with neither.</summary>
     public static HangarFootprints Of(GameZ gamez, MissionSetup? setup = null, Node? world = null, string worldName = "world1",
-        Func<string, bool>? building = null, float clearance = 0f) =>
-        Of(gamez, setup, world == null ? null : ClutterBuilder.BuiltByIndex(world).ToDictionary(b => b.Key, b => b.Value.Visible), worldName, building, clearance);
+        Func<string, bool>? isBuilding = null, float clearance = 0f) =>
+        Of(gamez, setup, world == null ? null : ClutterBuilder.BuiltByIndex(world).ToDictionary(b => b.Key, b => b.Value.Visible), worldName, isBuilding, clearance);
 
     /// <summary>The convex hull of a point set, counter-clockwise; empty for fewer than three distinct points.</summary>
     public static Vector2[] Hull(IEnumerable<Vector2> points)
@@ -155,7 +158,7 @@ public sealed class HangarFootprints
     /// <summary>As <see cref="Of(GameZ, MissionSetup?, Node?, string, Func{string, bool}?, float)"/>, the built world read as each built node's
     /// switch by gamez index. An ancestor never built takes no switch, as <see cref="MissionSetup.Apply"/> reaches none.</summary>
     internal static HangarFootprints Of(GameZ gamez, MissionSetup? setup, IReadOnlyDictionary<int, bool>? built, string worldName = "world1",
-        Func<string, bool>? building = null, float clearance = 0f)
+        Func<string, bool>? isBuilding = null, float clearance = 0f)
     {
         var switched = setup?.Switches(gamez, built == null ? null : built.ContainsKey) ?? new Dictionary<int, bool>();
         var parent = new Dictionary<int, int>();
@@ -201,10 +204,13 @@ public sealed class HangarFootprints
             points.Add(new List<Vector2>());
             Own(node, points.Count - 1);
         }
-        foreach (var node in building == null ? Enumerable.Empty<GameZNode>() : gamez.Nodes)
+        if (isBuilding != null)
         {
-            if (building!(node.Name) && !owner.ContainsKey(node.Index) && Stands(node))
-                Own(node, -1);
+            foreach (var node in gamez.Nodes)
+            {
+                if (isBuilding(node.Name) && !owner.ContainsKey(node.Index) && Stands(node))
+                    Own(node, -1);
+            }
         }
         if (owner.Count == 0)
             return None;
