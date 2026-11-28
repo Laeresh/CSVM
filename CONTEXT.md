@@ -229,7 +229,7 @@ _Avoid_: relaunch, reload, hard reset
 
 **Theater screen**:
 Under VR, the quad ahead of the seated player that shows the menus, boards, load screens and
-cinemas, drawn from the root's board layers (`UI/Boards/TheaterScreen.cs`). Distinct from
+cinemas, drawn from the root's board layers (`Display/TheaterScreen.cs`). Distinct from
 `CinemaScreen`, which is one cinema on a canvas layer and shows on the theater screen under VR.
 _Avoid_: virtual screen, VR screen, cinema screen, menu quad
 

@@ -230,7 +230,7 @@ public sealed partial class CourseVisuals : Node3D
         var runs = new List<StuntMission>();
         foreach (var seat in seats)
         {
-            if (seat.Controller?.Stunt is { } run && !runs.Contains(run))
+            if (seat.Controller?.Modes.Stunt is { } run && !runs.Contains(run))
             {
                 runs.Add(run);
             }
@@ -253,7 +253,7 @@ public sealed partial class CourseVisuals : Node3D
     {
         foreach (var pane in panes)
         {
-            ShowCues(() => pane.Controller?.Stunt, pane.VisualLayer, () => pane.Controller is { Spectating: true });
+            ShowCues(() => pane.Controller?.Modes.Stunt, pane.VisualLayer, () => pane.Controller is { Spectating: true });
         }
     }
 

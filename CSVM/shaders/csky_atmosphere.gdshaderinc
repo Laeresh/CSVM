@@ -34,6 +34,9 @@ global uniform float csky_gi_self_lit = 0.0;
 // The zone's light on the unshaded Enhanced vegetation, linear (WeatherRig.VegetationLightOf). One under
 // Original and in a white-lit day zone; a coloured day zone tints it (docs/org/weather.md).
 global uniform vec3 csky_vegetation_light = vec3(1.0);
+// The (ambient, diffuse) pair the unshaded vegetation splits its light and shadow by (WeatherRig.VegetationSunOf):
+// Enhanced takes the tune's energies, as the lit ground does; Original the authored csky_sun_light.
+global uniform vec2 csky_vegetation_sun = vec2(1.0, 0.0);
 
 // The per-view fog table (Session/World/FogViewTable.cs). Splitscreen panes and spyglass pictures
 // each sit in their own camera weather state, so each wears its own zone's fog, world light and
@@ -164,6 +167,15 @@ float csky_sun_vertex_light_at(vec3 world_normal, vec3 camera_world) {
     }
     vec2 sun_light = csky_sun_light_at(camera_world);
     return sun_light.x + sun_light.y * max(dot(normalize(world_normal), sun_dir), 0.0);
+}
+
+// csky_sun_vertex_light_at under csky_vegetation_sun's pair.
+float csky_vegetation_vertex_light_at(vec3 world_normal, vec3 camera_world) {
+    vec3 sun_dir = csky_sun_dir;
+    if (csky_view_count > 1) {
+        sun_dir = csky_view_sun(csky_view_index(camera_world))[0].xyz;
+    }
+    return csky_vegetation_sun.x + csky_vegetation_sun.y * max(dot(normalize(world_normal), sun_dir), 0.0);
 }
 
 // The coloured vertex light of the view drawing from `camera_world`: the direction toward the sun

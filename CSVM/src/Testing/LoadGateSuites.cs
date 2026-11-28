@@ -35,10 +35,7 @@ internal static class LoadGateSuites
         {
             PlayerIndex = 0,
             IsHumanPiloted = true,
-            UseKeyboard = false,
-            PadDevices = Array.Empty<int>(),
-            AllowPause = true,
-            PauseState = pause,
+            Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = true, PauseState = pause },
             Name = "LoadGatePilot",
         };
         var throttle = FlightReader();

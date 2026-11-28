@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using CSVM.Display;
 using CSVM.Flight.Hud;
 using CSVM.UI.Boards;
 using Godot;

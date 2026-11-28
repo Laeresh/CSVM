@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using CSVM.Bindings;
+using CSVM.Display;
 using CSVM.Extraction;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
@@ -121,7 +122,7 @@ internal static class StuntRaceSuites
         try
         {
             roster.BuildPlayers(rigs);
-            if (rigs[0].Controller is not { Stunt: { } run1 } p1 || rigs[1].Controller is not { Stunt: { } run2 } p2)
+            if (rigs[0].Controller is not { Modes.Stunt: { } run1 } p1 || rigs[1].Controller is not { Modes.Stunt: { } run2 } p2)
             {
                 ctx.Check(false, $"both seats were built with a stunt run");
                 return;
@@ -129,13 +130,13 @@ internal static class StuntRaceSuites
 
             foreach (var seat in new[] { p1, p2 })
             {
-                seat.UseKeyboard = false;
-                seat.PadDevices = Array.Empty<int>();
+                seat.Seat.UseKeyboard = false;
+                seat.Seat.PadDevices = Array.Empty<int>();
                 seat.HoldActionForTest(InputAction.Respawn, false);
             }
 
             p1.Rule = p1.Rule with { AutoRespawnAfter = WatchFrames * Dt };
-            ctx.Check(p1.Race == race && p2.Race == race && race.Racers.Count == 2
+            ctx.Check(p1.Modes.Race == race && p2.Modes.Race == race && race.Racers.Count == 2
                     && p1.StartCount.Figure == "READY" && p2.StartCount.Figure == "READY",
                 $"the roster seats both pilots in the race, each opening on READY: {p1.StartCount.Figure}/{p2.StartCount.Figure}, {race.Racers.Count} racers");
             race.BeginOpening(ReadySeconds + 3f);
@@ -420,7 +421,7 @@ internal static class StuntRaceSuites
         {
             roster.BuildPlayers(rigs);
             var seats = rigs.Select(r => r.Controller).ToArray();
-            if (seats.Any(s => s?.Stunt == null))
+            if (seats.Any(s => s?.Modes.Stunt == null))
             {
                 ctx.Check(false, $"all three seats were built with a stunt run");
                 return;
@@ -429,8 +430,8 @@ internal static class StuntRaceSuites
             var (p1, p2, p3) = (seats[0]!, seats[1]!, seats[2]!);
             foreach (var seat in new[] { p1, p2, p3 })
             {
-                seat.UseKeyboard = false;
-                seat.PadDevices = Array.Empty<int>();
+                seat.Seat.UseKeyboard = false;
+                seat.Seat.PadDevices = Array.Empty<int>();
                 seat.Rule = seat.Rule with { AutoRespawnAfter = WatchFrames * Dt };
             }
 
@@ -451,13 +452,13 @@ internal static class StuntRaceSuites
             // No count: each run's clock starts on the first step, inside the open window.
             race.BeginOpening(0f);
             Frames(2);
-            foreach (var zone in p3.Stunt!.Zones)
+            foreach (var zone in p3.Modes.Stunt!.Zones)
             {
-                ClearZone(p3.Stunt, zone);
+                ClearZone(p3.Modes.Stunt, zone);
             }
 
             Frames(WatchFrames + 2);
-            ctx.Check(race.Phase == StuntRacePhase.Open && p3.Stunt.AllComplete && !race.Of(2)!.InRun && !p3.Spectating && cameras.Count == 0,
+            ctx.Check(race.Phase == StuntRacePhase.Open && p3.Modes.Stunt.AllComplete && !race.Of(2)!.InRun && !p3.Spectating && cameras.Count == 0,
                 $"ABLE-TO-FAIL CONTROL: before time up P3, its run complete and past its crash camera's time, keeps its pane: {race.Phase}, spectating={p3.Spectating}");
 
             race.Advance(race.TimeLeft);
@@ -504,9 +505,9 @@ internal static class StuntRaceSuites
                 $"P1's crash stops its run, P3's spectator moves on to P2 and its name with it, and P1's pane spectates P2: P3 following P{(watcher?.Follow as FlightController)?.PlayerIndex + 1} '{p3Hud.WatchingLine}', P1 spectating={p1.Spectating}");
 
             // The finish ends the race inside the zone's own test, outside any step.
-            foreach (var zone in p2.Stunt!.Zones)
+            foreach (var zone in p2.Modes.Stunt!.Zones)
             {
-                ClearZone(p2.Stunt, zone);
+                ClearZone(p2.Modes.Stunt, zone);
             }
 
             ctx.Check(race.Ended && p3.ControlHold == FlightControlHold.None && p3.Spectating,
@@ -856,7 +857,7 @@ internal static class StuntRaceSuites
         try
         {
             roster.BuildPlayers(rigs);
-            if (rigs[0].Controller is not { Stunt: not null } p1 || rigs[1].Controller is not { Stunt: not null } p2)
+            if (rigs[0].Controller is not { Modes.Stunt: not null } p1 || rigs[1].Controller is not { Modes.Stunt: not null } p2)
             {
                 ctx.Check(false, $"both seats were built with a stunt run");
                 return;
@@ -864,8 +865,8 @@ internal static class StuntRaceSuites
 
             foreach (var seat in new[] { p1, p2 })
             {
-                seat.UseKeyboard = false;
-                seat.PadDevices = Array.Empty<int>();
+                seat.Seat.UseKeyboard = false;
+                seat.Seat.PadDevices = Array.Empty<int>();
                 seat.HoldActionForTest(InputAction.Respawn, false);
             }
 
@@ -922,7 +923,7 @@ internal static class StuntRaceSuites
                 $"both crashing together lose nothing and end nothing: back={!p1.Crashed}/{!p2.Crashed}, {mission.Outcome}, {raceWrapups.Count} wrap-up(s), lives {mission.LivesLeft(0)}/{mission.LivesLeft(1)}");
 
             // The control: the same wiring with no race, P1 alone on the default one life.
-            p1.Race = null;
+            p1.Modes.Race = null;
             var soloWrapups = new List<IaWrapupSnapshot>();
             var soloDirector = Director("solo-lives", null, new List<PlayerRig> { rigs[0] }, null, soloWrapups);
             ctx.Check(soloDirector != null, $"the director builds over the solo run's one-life def");

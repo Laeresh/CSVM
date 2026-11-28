@@ -1,7 +1,7 @@
 using System;
 using Godot;
 
-namespace CSVM.UI.Boards;
+namespace CSVM.Display;
 
 /// <summary>
 /// Where the theater screen stands in front of the seated player and how finely it is drawn,

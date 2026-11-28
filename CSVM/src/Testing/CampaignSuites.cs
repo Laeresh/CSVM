@@ -2058,10 +2058,8 @@ internal static class CampaignSuites
                 ? Flight.Airframe.PlaneDamage.For(stats) : null,
             PlayerIndex = FlightRoster.ShooterIdBase + index,
             IsHumanPiloted = true,
-            Projectiles = live,
-            UseKeyboard = false,
-            PadDevices = System.Array.Empty<int>(),
-            AllowPause = false,
+            Weapons = { Projectiles = live },
+            Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
             Team = team ?? Flight.Weapons.AimAssist.PlayerTeam,
             Name = $"AttemptRig{index}",
         };
@@ -2265,10 +2263,7 @@ internal static class CampaignSuites
                 Collider = Flight.Airframe.PlaneCollider.Build(model),
                 PlayerIndex = index,
                 IsHumanPiloted = true,
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
-                PinnedViewMode = view,
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false, PinnedViewMode = view },
                 Dressing =
                 {
                     Visibility = Flight.Hud.CockpitVisibility.Bind(model, builder.CockpitInterior, index),
@@ -2281,7 +2276,7 @@ internal static class CampaignSuites
             ctx.Host.AddChild(pilot);
             var camera = new Camera3D { Name = $"CutsceneSeatCamera{index}" };
             ctx.Host.AddChild(camera);
-            UI.Boards.SplitScreen.SeatAirframe(model, camera, index);
+            Display.SplitScreen.SeatAirframe(model, camera, index);
             // ⚠ After the visibility bind, and before Setup: the pass moves the interior out of the
             // plane model, which is why hiding the airframe cannot take the panel with it.
             if (builder.CockpitInterior is { } interior)

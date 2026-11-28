@@ -58,10 +58,10 @@ internal sealed class FlightRosterPolicy
     /// leaves the <c>headLook.autohead</c> config key deciding.</summary>
     public bool? AutoHeadTurn { get; init; }
 
-    /// <summary>The leading aim assist (<see cref="FlightController.LeadingAimAssist"/>), off by default.</summary>
+    /// <summary>The leading aim assist (<see cref="SeatTargeting.LeadingAimAssist"/>), off by default.</summary>
     public bool LeadingAimAssist { get; init; }
 
-    /// <summary>The lead marker (<see cref="FlightController.LeadMarker"/>), off by default.</summary>
+    /// <summary>The lead marker (<see cref="SeatTargeting.LeadMarker"/>), off by default.</summary>
     public bool LeadMarker { get; init; }
 
     /// <summary>The throttle plate beside the speedometer (<see cref="FlightHud.ThrottlePlate"/>),
@@ -215,7 +215,7 @@ internal sealed class FlightWorldBindings
     public Func<int, float>? WashWeight { get; init; }
 
     /// <summary>The session's race flag: true wherever the session runs a race, whatever carries
-    /// it. Both assemblers stamp it on every aircraft (<c>FlightController.Racing</c>), and the human
+    /// it. Both assemblers stamp it on every aircraft (<c>SeatModes.Racing</c>), and the human
     /// one also builds the pilot unarmed, ghosted and labelled. False leaves every build as it was.
     /// </summary>
     public bool Racing { get; init; }

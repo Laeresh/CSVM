@@ -96,12 +96,13 @@ Godot node dependency; pinned by the `target-selection`, `target-flag` and `stun
 
 ## src/Flight/Weapons/SeatTargeting.cs
 One human seat's targeting input, stepped on the rendered frame: the per-frame candidate scan into
-the pilot's `TargetSelection` (aircraft, surface vehicles, fused ordnance, and the `SubParts` and
+the pilot's `TargetSelection` (`Selection`; aircraft, surface vehicles, fused ordnance, and the `SubParts` and
 `Objectives` feeds a session binds), the attacker queue's death prune, `InitialTarget`
 (`--target=`, spent once on the first non-empty pool), then, only while `InPlay`, the eleven
 targeting rows (`RowDown`), the pad's tap/hold splitter (`SplitterDown`) and the spyglass toggle.
+It also holds the seat's two remake-only aim options, `LeadingAimAssist` and `LeadMarker`.
 `TargetingFrame` is what it reads off the aircraft each frame. `FlightController` owns one as
-`TargetInput`. Decode: [../org/targeting.md](../org/targeting.md). Read `TargetSelection.cs` next.
+`Targeting`. Decode: [../org/targeting.md](../org/targeting.md). Read `TargetSelection.cs` next.
 
 ## src/Flight/Weapons/TurretDefs.cs
 Typed reader over the shared `ai.zrd`'s `TURRET` section, 42 `TurretDef`s: the carried/standalone
@@ -293,7 +294,7 @@ draws `cockpit1` and hides the `healthy` body, Nose hides the interior, the body
 `dontmove`, and every external pose renders the plane as built. `Rules` is the pure decision over
 `(PilotViewMode, firstPerson)`; `Apply` writes one frame's answer, keyed to the pose that frame took,
 so a held look-behind brings the body back. The interior takes node visibility. The airframe groups
-move from the seat's `UI.Boards.SplitScreen.OwnAirframeLayer` onto its `FirstPersonLayer`, which only
+move from the seat's `Display.SplitScreen.OwnAirframeLayer` onto its `FirstPersonLayer`, which only
 that pilot's pane and disc leave out, so other panes and the Danger Zone photograph still draw them,
 and so do `CockpitReseat.Hidden` and the parts given to `Reseat` (stores, a stereo body's twinned meshes) on the frames the interior or the transplanted panel is drawn. A model pack's body cockpit (`Mech3.RigCockpit.FromBody`, `BodyCockpit`) keeps the body in Cockpit, hides the interior, and moves every airframe node its `hide` list names, found outside `cockpit*`, off the same layer; Nose and the external poses are unchanged. Its transplanted panel (`Mech3/CockpitTransplant.cs`, `Shown.Transplant`) takes `Visible` exactly where the interior would, and on each show is stamped onto `SplitScreen.WorldFlareLayer`, the one layer only that pilot's pane camera draws, since `SeatAirframe` stamps the whole model after the bind. Decode: [../org/cameraViews.md](../org/cameraViews.md).
 
@@ -370,14 +371,14 @@ about 0.045 degrees, under one headset pixel). A marker within `XrMarkerLaw.Ring
 point (clamped to `MaxDistanceM`), facing the tracked head with the seat's up, a reference pixel spanning the flat view's angle. Past it, an
 arrow and label hang on a ring in the head's frame at `RingDistanceM`. Setting the flat controls'
 `MarksInWorld` stops their own drawing; `AnswerSpyglass` then answers `TargetHud`'s spyglass gates off the
-head's view, and the selection on the ring carries the picture (`XrSpyglassDisc.cs`). In the None HUD mode outside the cockpit (`TargetHud.Textless`, from `Utils/HudModeSetting.cs`'s `Textless`) it places no `WorldMark` card, ring arrow or picture and releases the spyglass. Cards stand on `UI.Boards.SplitScreen.HeadOverlayLayer`; priorities: `UI/Boards/HeadLockedQuads.cs`; `Launch/GameSession.cs` builds it.
+head's view, and the selection on the ring carries the picture (`XrSpyglassDisc.cs`). In the None HUD mode outside the cockpit (`TargetHud.Textless`, from `Utils/HudModeSetting.cs`'s `Textless`) it places no `WorldMark` card, ring arrow or picture and releases the spyglass. Cards stand on `CullLayers.HeadOverlayLayer`; priorities: `Display/HeadLockedQuads.cs`; `Launch/GameSession.cs` builds it.
 
 ## src/Flight/Hud/XrSpyglassDisc.cs
 The spyglass picture in a stereo session: `Camera/SpyglassView.cs`'s texture, rendered once at
 `XrMarkerLaw.SpyglassSide` texels, on one quad on the head ring one radius inside the selection's arrow,
 placed in the head's frame by its shader as the ring cards are, so both eyes see one mono picture at the
 ring's 2 m. The shader masks it to a circle and draws the flat disc's rim and drop shadow, mixed in gamma
-space as the canvas is. It stands on `UI.Boards.SplitScreen.HeadOverlayLayer`, which the picture's own
+space as the canvas is. It stands on `CullLayers.HeadOverlayLayer`, which the picture's own
 camera leaves out, at `HeadLockedQuads.SpyglassPriority`. `XrMarkers.cs` builds and places it.
 
 ## src/Flight/Hud/XrHudPanel.cs
@@ -386,7 +387,7 @@ scores, chat) is parented into its `PanelSurface` through `Camera/PlayerRig.cs`'
 and `HudMetrics.cs` takes that surface as the HUD's window, so the HUD lays out as on a 1440p
 screen. A quad in the XR origin's frame shows it, placed from `Launch/XrEyeFeed.cs` as the stereo
 cockpit is, so it rides the seat in Cockpit and Nose and the chase pose in Chase, never the head; it
-hides while no chrome layer draws. It draws at `UI/Boards/HeadLockedQuads.cs`' `HudPanelPriority`,
+hides while no chrome layer draws. It draws at `Display/HeadLockedQuads.cs`' `HudPanelPriority`,
 mixed in gamma space as a canvas layer is. `Launch/GameSession.cs` builds it; geometry is `XrHudPanelLayout.cs`.
 
 ## src/Flight/Hud/XrHudPanelLayout.cs
@@ -432,6 +433,34 @@ archive behind it; `ImpactSuppression` is the mask a weapon's impact hook return
 `ProjectilePool.Impact` reads the struck surface id and calls it, `Apply` performs the answer and
 decides nothing. The stand-in ladder and the `default`-row backfill are decoded at their members.
 Decode: [../org/weaponImpact.md](../org/weaponImpact.md), [../formats/weapons.md](../formats/weapons.md).
+
+## src/Flight/Airframe/AircraftPresentation.cs
+What one aircraft shows and sounds like beyond its model, owned by `FlightController` as
+`Presentation`: the own-ship `Audio` or the positional `EngineAudio`/`WeaponAudio` pair, the
+`Shake` and its `ShakePivot`, the animated `Props`, `WingLights` and `Surfaces`, the
+`ExhaustSmoke`, the per-pane `SpeedCue` and `WindStreaks`, the damage `Visuals`, and the livery
+(`Scheme`, `ShippedSkins`, `Painter`), which an airframe swap carries to the rig it rebuilds.
+An assembler sets each part once at the build; the aircraft advances and resets them, and none
+of them decides flight. Read `DamageVisuals.cs` next.
+
+## src/Flight/Airframe/AircraftWeapons.cs
+One aircraft's weapons, owned by `FlightController` as `Weapons`: the `Loadout` and the shared
+`ProjectilePool` it fires into, the mounted `Ordnance`, the `SmokeScreens` a pylon lays into, the
+carried `Turrets` and the scripted triggers and caps a session or lab sets before the node enters
+the tree (`AutoFire`, `AutoFireRockets`, `InfiniteAmmo`, `AmmoCapOverride`, `InitialGunSelect`).
+`Fire` is the `FireControl` state machine the aircraft builds in `_Ready` and steps; the weapon
+lab drives `SelectGunGroup`/`SelectPylon` through it, and `Restock` tops every slot up on a
+respawn or a rearm. The firing step itself stays on the aircraft, which owns the muzzles, the aim
+slots and the audio. Read `FireControl.cs` next.
+
+## src/Flight/Airframe/CrashRig.cs
+One aircraft's crash rig, owned by `FlightController` as `CrashRig`: the `AnimRuntime` its crash
+and destroy defs play on (`Runtime`), their `Anchor`, the surface-indexed def vector (`Defs`, held
+on `AircraftLifecycle`, which selects from it), the airframe's `DestroyDef` and whether that def
+lands the wreck itself (`DestroyDefFliesWreck`). A spawn may `Arm` a deferred build that a
+frame-budgeted pump completes; every reader forces it through `Ensure`, so a kill never finds the
+rig unreachable. `Bind` sets the whole rig in one call, and `ResetToRest` is a respawn's undo of
+what the death defs played, from the built-state snapshot. Read `AircraftLifecycle.cs` next.
 
 ## src/Flight/Airframe/CraterGate.cs
 Whether a round's ground strike asks for a crater, as a pure function with no scene behind it.
@@ -521,7 +550,7 @@ The Danger Zone camera's eye, one per human pilot, the `PaneRequest` `StuntCaptu
 `dist` ahead on the nose's level heading, a world-axis scatter of 0.15, 0.25 and 0.15 `dist`, and a
 roll-free look back at the aircraft. The node is a `SubViewport` on the pane's world that poses its
 camera in `_Process` after the controller's, at the external FOV with no HUD, draws a first-person
-pilot's airframe through `PhotoMask` (`UI.Boards.SplitScreen.OutsideCullMask` less the headset's layers and the world flare's band), arms the fill light (`csky_photo_eye`) on its pilot's
+pilot's airframe through `PhotoMask` (`Display.SplitScreen.OutsideCullMask` less the headset's layers and the world flare's band), arms the fill light (`csky_photo_eye`) on its pilot's
 instances, renders once, and disarms and reads back on the frame after that draw was issued. Decode:
 [../formats/campaign-screens.md](../formats/campaign-screens.md), "The danger-zone slot".
 
@@ -898,13 +927,13 @@ The spyglass picture: a square `SubViewport` rendering the SHARED world through 
 own, one per pane, hung on `TargetHud` inside that pane's viewport. `Aim` points it, sizes it to the
 disc's drawn diameter, borrows the pane camera's clip planes and cull mask and starts it rendering;
 `Idle` stops it. The inherited world keeps the target in play and the flown zone's fog. `DiscMask`
-drops the pilot's own aeroplane's layer (`UI.Boards.SplitScreen.OwnAirframeLayer`, stamped by
-`Session/HumanFlightAdapter`) and the world flare's band (`SplitScreen.WorldFlareBand`); under Enhanced it trades the sun for `SpyglassSun.cs` and adds
-`SplitScreen.FlatSeaLayer`, so the disc shows the flat sea, not the wave ocean (`SceneBuilder.FlatSeaEye`). The sun's layer carries the near vegetation models too (`Mech3.VegetationModels.Layer`), so no disc draws them, and the marker makes the cards and C3's clumps draw whole there, as with 3D Scenery `off`. Under a headset (`Headset`) it also drops the headset's two layers. `Census` is the `--perf` spyglass line, read on the render thread. `TargetHud.DrawDisc` masks it round; a headset shows it through `Hud/XrSpyglassDisc.cs`.
+drops the pilot's own aeroplane's layer (`Display.SplitScreen.OwnAirframeLayer`, stamped by
+`Session/HumanFlightAdapter`) and the world flare's band (`CullLayers.WorldFlareBand`); under Enhanced it trades the sun for `SpyglassSun.cs` and adds
+`CullLayers.FlatSeaLayer`, so the disc shows the flat sea, not the wave ocean (`SceneBuilder.FlatSeaEye`). The sun's layer carries the near vegetation models too (`Mech3.VegetationModels.Layer`), so no disc draws them, and the marker makes the cards and C3's clumps draw whole there, as with 3D Scenery `off`. Under a headset (`Headset`) it also drops the headset's two layers. `Census` is the `--perf` spyglass line, read on the render thread. `TargetHud.DrawDisc` masks it round; a headset shows it through `Hud/XrSpyglassDisc.cs`.
 
 ## src/Flight/Camera/SpyglassSun.cs
 The spyglass discs' own sun under Enhanced: a shadowless `DirectionalLight3D` on
-`UI.Boards.SplitScreen.SpyglassSunLayer`, which only the disc cameras draw, while the world sun sits on
+`CullLayers.SpyglassSunLayer`, which only the disc cameras draw, while the world sun sits on
 `SunLayer`, which they leave out (`Launch/EnhancedLook.ApplySun`). So the discs are lit as the panes
 are and render no shadow pass. One per flight session, built and freed by `GameSession` on a live
 switch; `Mirror` takes the sun's bearing, colour, energy and the rest of its light every frame, since
@@ -1131,7 +1160,7 @@ the original's auto-dock offer on the HUD layer, and the port's respawn prompt o
 the one the crash camera leaves up. `FlightHud` owns when each shows and what it reads; this owns
 only where it sits, as `LineAnchor` over a pane size, static so a suite asserts the placement with no
 `Control`. The fraction is of the pane, never of `HudMetrics`' reading box, so each splitscreen pane
-centres its own. `Prompt` is a `UI/Boards/ControlLine.cs`, not a string, so a pad seat's control draws as a
+centres its own. `Prompt` is a `Display/ControlLine.cs`, not a string, so a pad seat's control draws as a
 glyph where the words go; `Line` is still the words. Decode: [../formats/anim-definitions/cutscenes.md](../formats/anim-definitions/cutscenes.md) "The prompt's own placement".
 
 ## src/Flight/Hud/SubtitleLine.cs
@@ -1183,6 +1212,15 @@ and resuming only for the owner, and it is refused outright while `Ended` is set
 through `TryToggle`; `ForceResume` drops a pause whoever owns it, for a rerun or an exit chosen
 from a menu. A network session's pause is an `Overlay`: the sheet is up and `ClockHeld` stays
 false. Off-engine coverage: `CSVM.Tests/PauseStateTests.cs`. Read `PauseBoard` next.
+
+## src/Flight/Modes/SeatModes.cs
+One seat's links to the session's modes, set by the session at the build and read by the
+aircraft: the stunt run (`Stunt`, `RerunCount`), its Danger Zone camera (`StuntShots`,
+`Photograph`), the race and the Dogfight the seat sits in (`Race`, `Match`), their boards
+(`Scoreboard`, `VersusStatusLine`), the session's `RerunRace` and `RestartMatch`, the race flag
+`Racing` and the two scripted twins `DebugHoldScores` and `DebugCompleteStunt`. Its predicates
+answer the mode-only half of a seat rule: `KeepsLiveScores`, `SoloBoardHolds` and
+`RaceRefusesRespawn`. `FlightController` owns one as `Modes`. Read `StuntRunControl.cs` next.
 
 ## src/Flight/Modes/SeatPause.cs
 One flight seat's pause key, polled once per rendered frame: the press edge that toggles the shared
@@ -1356,14 +1394,9 @@ while `Connected` lists its model and read from the stick half binding by bindin
 releases the takeover when none is, so an unplugged stick does not read as half throttle. Engine-free.
 
 ## src/Flight/Camera/MouseCapture.cs
-The mouse a flight seat takes while it flies, under either mouse scheme. A captured pointer reports
-one frozen position, so this scales relative motion into a virtual cursor confined to the pane
-(`DeflectionCounts`, `FullDeflectionCounts` over the seat's sensitivity, reach its edge) for
-`MouseFlight.Offset`, and banks the raw travel for head-look. `Centred` widens the stick's centre
-band to `CentreBand` on this path only, ahead of the decoded 0.1. `Allowed` is the guard: a real
-display with somebody at the controls, so the test desktop and `--det` keep their mouse mode.
-`Restorable` is what a board with its own pointer puts back, never a capture. `SeatMouse` owns the mode write and release, and
-`Session/Roster/FlightRosterInputs.cs` resolves the guard once per session. Read `MouseFlight.cs` next.
+The mouse a flight seat takes while it flies, under either mouse scheme. A captured pointer reports one frozen position, so this scales relative motion into a virtual cursor confined to the pane (`DeflectionCounts`, `FullDeflectionCounts` over the seat's sensitivity, reach its edge) for `MouseFlight.Offset`, and banks the raw travel for head-look. `Centred` widens the stick's centre band to `CentreBand` on this path only, ahead of the decoded 0.1.
+`Allowed` is the guard: a real display with somebody at the controls, so the test desktop and `--det` keep their mouse mode. `Restorable` is what a board with its own pointer puts back, never a capture, and `DrawnPointerMode` the mode it hides the OS pointer under: confined to the window where `Allowed` says yes, so the pointer cannot leave a windowed menu or pause sheet, plain hidden on the test desktop.
+`SeatMouse` owns the mode write and release, and `Session/Roster/FlightRosterInputs.cs` resolves the guard once per session. Read `MouseFlight.cs` next.
 
 ## src/Flight/Camera/SeatMouse.cs
 The desktop mouse one flight seat holds while it flies: `MouseCapture`'s arithmetic plus the engine
@@ -1566,6 +1599,15 @@ one flies a given aircraft from whichever of the hold segments or `Pilot` is set
 since both arrive through the build DTO before the first sim step; a remote-owned seat resolves to a neutral scripted hold instead, because its pose is received rather than flown and no device here may be read for it.
 Ground-blow probing and the AI ground-blow write stay on `FlightController`, which has the live world a source does not.
 
+## src/Flight/Airframe/SeatWiring.cs
+What a session wires into the seat that flies one aircraft, owned by `FlightController` as
+`Seat`: the devices that fly it (`PadDevices`, `UseKeyboard`, `KeyboardHeld`), where its HUD
+draws (`HudParent`), its pause (`AllowPause` and the shared `PauseState`), the view it starts
+in (`PinnedViewMode`), and the session's answers to four process-wide controls
+(`ToggleGraphicsMode`, `CycleHudMode`, `EditHudLayout`, `RecenterHeadset`). A seat nobody sits
+at, an AI or a suite's bare rig, leaves the actions null and the pause off. The seat's own
+polling is `SeatControls`'s. Read `SeatControls.cs` next.
+
 ## src/Flight/Airframe/SeatControls.cs
 One seat's controls: its keymap (`Profile`), the readers that resolve it over the seat's keyboard,
 pads and flight sticks (`Seat`, `KeyHalf`, `PadHalf`), and what flight reads off them. `Poll` resolves
@@ -1584,7 +1626,7 @@ The text block is remake-only telemetry the original has no counterpart for, bui
 carrying them; the pipper, marker, message and prompt HUDs stay, the respawn prompt and a career captain's `RelaunchHud` (`AttachRelaunch`) on the message layer the
 crash camera leaves up. `SetSpectatorView` leaves the stunt run HUD alone up, the message stack off too, for a spectating pane. `Draw(in FlightHudState)`, the per-frame entry, takes a struct of aircraft STATE, so
 text, dials and gates compose and assert here with no `Control` (`ComputeStallWarning`, `ComputeAgl`,
-`ComposeTextLines`, and both prompt gates and composers). Both composers return a `UI/Boards/ControlLine.cs` filled through the message table's own `%1` slot, so the seat's control reaches the line as words or as a glyph without either composer knowing which.
+`ComposeTextLines`, and both prompt gates and composers). Both composers return a `Display/ControlLine.cs` filled through the message table's own `%1` slot, so the seat's control reaches the line as words or as a glyph without either composer knowing which.
 
 ## src/Flight/Airframe/FlightController.cs
 The flying-aircraft node: input through `FlightModel` to a transform (or, for an AI pilot publishing
@@ -1592,13 +1634,13 @@ a `RailPose`, the danger-zone ribbon's pose in place of the model step, the swee
 weapon fire as `FireControl`'s engine adapter and the crash and respawn paths (a stunt run's `StuntRunControl` splits the respawn control by hold length into `ReturnToLastZone` and `Rerun`, which opens on `RerunCount` through `BeginStartCount`, the `StartCount` walk that holds the controls and the run clock until GO; `Respawn` takes what its rule's `ReturnPlacement.Rotation` answers, `RespawnAt` a pose handed to it instead, and a `ReturnPlacement.AskHost` withholds the return altogether for a seat whose placement is somebody else's to grant, while `Respawned` runs after every return for what the seat's assembler owes a fresh airframe), and `Rearm`, a rearm base's in-flight restore of parts, damage stages and every slot. It keeps no rule it
 can delegate: the camera is `CameraController`'s, the pilot HUD `FlightHud`'s, this frame's stick
 one `IFlightInputSource`, the states an aircraft moves between `AircraftLifecycle`'s, and what a
-contact costs `AircraftContactResolver`'s. The seat's rendered-frame parts are modules it composes and steps, none reaching back into it: `Mouse` (`SeatMouse`), `Look` (`SeatLook`), `Pause` (`SeatPause`), `Dressing` (`FirstPersonDressing`), `TargetInput` (`SeatTargeting`) and the propeller slot `Propellers` (`PropellerSlot`); the AI gunner's acquisition is `Acquisition` (`GunnerAcquisition`) and the AI's weapons tick `AiWeaponsDrive`. The seat's keymap and device readers are `SeatControls`; this node performs what each of those
+contact costs `AircraftContactResolver`'s. The seat's rendered-frame parts are modules it composes and steps, none reaching back into it: `Mouse` (`SeatMouse`), `Look` (`SeatLook`), `Pause` (`SeatPause`), `Dressing` (`FirstPersonDressing`), `Targeting` (`SeatTargeting`), `Modes` (`SeatModes`), `Weapons` (`AircraftWeapons`), `Presentation` (`AircraftPresentation`), `Seat` (`SeatWiring`), the crash rig `CrashRig` and the propeller slot `Propellers` (`PropellerSlot`); the AI gunner's acquisition is `Acquisition` (`GunnerAcquisition`) and the AI's weapons tick `AiWeaponsDrive`. The seat's keymap and device readers are `SeatControls`; this node performs what each of those
 reports, and holds the state the engine can only hold as state. A person's seat on the Assisted scheme passes the keyboard arm's summed stick, and a wholly held seat's centred one, through `AssistedFlight.Steer` at one seam (`Steered`), with the mouse read before the autogyro exchange; the law's `AssistedState` is reset on a respawn, a held step and a scheme switch ([../assisted-flight.md](../assisted-flight.md)). Every physics query runs through the
 one `IWorldQuery` bound in `Bind`, and contact detection is `AircraftContactSweep`'s: one `ContactReport` from the hull
 sweep, the AI probe rays or the anti-tunnelling centre ray. An AI aircraft is this SAME node with
 `Pilot` driving the input source, no camera and no HUD canvas, so flight, collision, weapons and
 damage are the player's path exactly. `TakesPersonsContactRule` (a person, or an AI-piloted `IsBotSeat`) picks the hull sweep and the bounce over the probe rays; nothing else on a bot leaves `IsHumanPiloted`'s AI side. `Held`, `ControlHold` (`FlightControlHold`: the discrete commands are swallowed and no crash cam brings a hull back, with the stick either the pilot's or neutral over the lever they left), `Inert`, `Spectating`, `CrashIsFinal` and
-`CameraOwned` are the flags a session or a lab pins it with, beside `Racing`, the session's race flag, which keeps the body off the aircraft layer so nothing rams it, and with `Shootable` keeps it out of every projectile-pool roster walk so no round reaches it (`RespawnOffered`, read by both the crashed step and the HUD's respawn prompt, folds `Spectating`, `CrashIsFinal` and the hold into one answer), and `Rule` is the seat's respawn rule (`RespawnRule.cs`), which places a return and gates the in-flight respawn. Outside a stunt run's tap and hold, the respawn control respawns once per press, the press that skips the crash camera included, so a held button never places the aeroplane again on every step. The rule's live respawn gates only the in-flight read: the crashed step's press, which skips the crash camera and asks the host where a match grants returns, is never refused by it. A human seat also plays `Bindings/PadRumble.cs` at the sites that already carry a cue (gun fire, an ordnance launch, a round taken, a contact, the crash, the nitro, a turret shot and a dive past the rated maximum), on the pads `PadDevices` names and never another pane's. The once-per-death shutdown ends every flight system in one place, so the gun and engine loops, the carried turrets' voices, the `snd_propstop` cue and the propeller's own `stopprops` wind-down to the still disc leave together, and a respawn takes that wind-down off the slot before spinning the discs back up with the silent `spinprops`. A respawn also puts every node the death defs played on back on the parent, visibility and pose the rig snapshotted at its bind, re-posing only nodes the rig itself moved, so an eject cut short leaves no pilot standing on the seat. Going `Inert` stops the same positional loops, since an inert host takes no tick that could run a lease out. `TickIncomingFire` runs the shield and the canopy cue off one tick, and `OpenCanopyHole` puts an opened hole through the rig as its authored def, with `EnsureViewCameraProxy` supplying the rig-local `camera1` that def's exterior branch poses against. The keyboard arm also plays `LeverSteps`, the `--lever=` schedule of commanded-lever presses at their own sim-seconds, which is how a headless capture slams the throttle as the digit row does and leaves the exhaust smoke a real lever gap to charge from; a live digit beats it. `RemotePoses` is the third pose source: set, `RemoteOwned` reads the sim pose out of that `Net/RemotePoseBuffer.cs` sample stream instead of stepping `FlightModel` at all, and every rule that would move the aeroplane locally is off with it (the stick read, the ground-blow probe, the nearest-human fill, the nitro and model steps, the sweep and contact resolution, the fire-control tick, a carried turret's own gunner, the under-map backstop and the respawn button), while being hit, damage visuals, engine and weapon audio, HUD markers and the crash rig stay live, because a remote human is a pose that arrives late and never a stick that arrives late. `WeaponFired` announces every round this rig spawns, `HitRouter` offers a strike to whoever set it before the local damage runs, and `TakeRemoteDeath` ends the aeroplane on a death decided elsewhere, while `RemoteAutoLand` is the auto-land button that seat's own machine reports holding; unset, all three leave the single-machine path exactly as it was. `HoldsThroughHold` reads an action raw through a crash and the hold, the career relaunch list's read of a downed captain. Read `AircraftLifecycle.cs` next.
+`CameraOwned` are the flags a session or a lab pins it with, beside `Modes.Racing`, the session's race flag, which keeps the body off the aircraft layer so nothing rams it, and with `Shootable` keeps it out of every projectile-pool roster walk so no round reaches it (`RespawnOffered`, read by both the crashed step and the HUD's respawn prompt, folds `Spectating`, `CrashIsFinal` and the hold into one answer), and `Rule` is the seat's respawn rule (`RespawnRule.cs`), which places a return and gates the in-flight respawn. Outside a stunt run's tap and hold, the respawn control respawns once per press, the press that skips the crash camera included, so a held button never places the aeroplane again on every step. The rule's live respawn gates only the in-flight read: the crashed step's press, which skips the crash camera and asks the host where a match grants returns, is never refused by it. A human seat also plays `Bindings/PadRumble.cs` at the sites that already carry a cue (gun fire, an ordnance launch, a round taken, a contact, the crash, the nitro, a turret shot and a dive past the rated maximum), on the pads `PadDevices` names and never another pane's. The once-per-death shutdown ends every flight system in one place, so the gun and engine loops, the carried turrets' voices, the `snd_propstop` cue and the propeller's own `stopprops` wind-down to the still disc leave together, and a respawn takes that wind-down off the slot before spinning the discs back up with the silent `spinprops`. A respawn also puts every node the death defs played on back on the parent, visibility and pose the rig snapshotted at its bind, re-posing only nodes the rig itself moved, so an eject cut short leaves no pilot standing on the seat. Going `Inert` stops the same positional loops, since an inert host takes no tick that could run a lease out. `TickIncomingFire` runs the shield and the canopy cue off one tick, and `OpenCanopyHole` puts an opened hole through the rig as its authored def, with `EnsureViewCameraProxy` supplying the rig-local `camera1` that def's exterior branch poses against. The keyboard arm also plays `LeverSteps`, the `--lever=` schedule of commanded-lever presses at their own sim-seconds, which is how a headless capture slams the throttle as the digit row does and leaves the exhaust smoke a real lever gap to charge from; a live digit beats it. `RemotePoses` is the third pose source: set, `RemoteOwned` reads the sim pose out of that `Net/RemotePoseBuffer.cs` sample stream instead of stepping `FlightModel` at all, and every rule that would move the aeroplane locally is off with it (the stick read, the ground-blow probe, the nearest-human fill, the nitro and model steps, the sweep and contact resolution, the fire-control tick, a carried turret's own gunner, the under-map backstop and the respawn button), while being hit, damage visuals, engine and weapon audio, HUD markers and the crash rig stay live, because a remote human is a pose that arrives late and never a stick that arrives late. `WeaponFired` announces every round this rig spawns, `HitRouter` offers a strike to whoever set it before the local damage runs, and `TakeRemoteDeath` ends the aeroplane on a death decided elsewhere, while `RemoteAutoLand` is the auto-land button that seat's own machine reports holding; unset, all three leave the single-machine path exactly as it was. `HoldsThroughHold` reads an action raw through a crash and the hold, the career relaunch list's read of a downed captain. Read `AircraftLifecycle.cs` next.
 
 ## src/Flight/Airframe/PlaneDamage.cs
 The decoded vehicle damage ledger: per-part pools from `destroyable_parts` plus a whole-vehicle
@@ -1802,7 +1844,7 @@ and the pane bound to them (`Bind`, `Release`). `Launch/XrSession.cs` builds it 
 then the stereo interior through `IXrInterior` (`Flight/Hud/XrCockpit.cs`; this namespace names
 nothing in Flight but the airframe). While `CutscenePlays` (the launcher's composition) it is
 `Screening`: at the cutscene camera's eye on the heading held from the cut, the theater screen playing the pair.
-`Cut` fires where the view jumps, which `UI/Boards/ComfortQuads.cs` lands on black, and `Fade` (the composition's `UI/Boards/XrFade.cs`) goes to the pilot's camera on every `Place`. `Recenter` is `XRServer.CenterOnHmd` keeping the tilt, not the height. The sky follows `Head` through `PlayerRig.SkyAnchor`; `LauncherContext.Xr` hands the rig to a session.
+`Cut` fires where the view jumps, which `UI/Boards/ComfortQuads.cs` lands on black, and `Fade` (the composition's `Display/XrFade.cs`) goes to the pilot's camera on every `Place`. `Recenter` is `XRServer.CenterOnHmd` keeping the tilt, not the height. The sky follows `Head` through `PlayerRig.SkyAnchor`; `LauncherContext.Xr` hands the rig to a session.
 
 ## src/Flight/Camera/XrSimEyes.cs
 The `--xr-sim` stand-in headset's eyes, engine-free: the head pinned by a yaw, a pitch, a roll about

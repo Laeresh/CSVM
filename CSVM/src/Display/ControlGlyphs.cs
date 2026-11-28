@@ -3,7 +3,7 @@ using CSVM.Bindings;
 using CSVM.Utils;
 using Godot;
 
-namespace CSVM.UI.Boards;
+namespace CSVM.Display;
 
 /// <summary>One control as a picture set addresses it. It is keyed the way
 /// <see cref="BindingControl"/> is: kind, index, axis sign and hat direction. Deadzone and

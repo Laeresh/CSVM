@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
+using CSVM.Utils;
 using Godot;
 
-namespace CSVM.UI.Boards;
+namespace CSVM.Display;
 
 /// <summary>
 /// The full-view colour layers of a stereo session, drawn as quads locked to the head. They are
@@ -110,7 +111,7 @@ public sealed partial class HeadLockedQuads : Node3D
                 // They are made big enough that no camera anywhere culls it.
                 CustomAabb = new Aabb(new Vector3(-1e7f, -1e7f, -1e7f), new Vector3(2e7f, 2e7f, 2e7f)),
                 // Off layer 1, which the spyglass picture draws; a quad there would wash its picture.
-                Layers = SplitScreen.HeadOverlayLayer,
+                Layers = CullLayers.HeadOverlayLayer,
                 Visible = false,
             };
             host.AddChild(mesh);

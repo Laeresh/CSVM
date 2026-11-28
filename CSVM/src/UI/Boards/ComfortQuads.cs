@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using CSVM.Display;
 using CSVM.Utils;
 using Godot;
 
@@ -179,7 +180,7 @@ public sealed partial class ComfortQuads : Node3D
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             // ⚠ Keep it off every picture camera's layers. A cutscene's pair would draw it into the
             // film, and a fade would then darken the screen's own picture twice.
-            Layers = SplitScreen.HeadsetLayer,
+            Layers = CullLayers.HeadsetLayer,
             // The shader moves the quad onto the eye, so its own bounds mean nothing. Big enough
             // that no camera anywhere culls it.
             CustomAabb = new Aabb(new Vector3(-1e7f, -1e7f, -1e7f), new Vector3(2e7f, 2e7f, 2e7f)),

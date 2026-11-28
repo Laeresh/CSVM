@@ -59,8 +59,8 @@ internal static class DisplayScoresSuites
             return;
         }
 
-        ctx.Check(p1.Targeting is { ZoneFirst: true } && p2.Targeting is { ZoneFirst: true },
-            $"a race seat's targeting takes the next zone first: {p1.Targeting?.ZoneFirst}/{p2.Targeting?.ZoneFirst}");
+        ctx.Check(p1.Targeting.Selection is { ZoneFirst: true } && p2.Targeting.Selection is { ZoneFirst: true },
+            $"a race seat's targeting takes the next zone first: {p1.Targeting.Selection?.ZoneFirst}/{p2.Targeting.Selection?.ZoneFirst}");
         race.BeginOpening(0f);
         HeldScores(ctx, seats, source, p1, p2, "race",
             lines => lines.Count == 3 && lines[0].StartsWith("  Player", StringComparison.Ordinal)
@@ -68,7 +68,7 @@ internal static class DisplayScoresSuites
             seat => seat.PilotHud.StuntRun is { StatusShown: true });
 
         // A seat in no race has no scores to show: the overlay stays down, the chat and the status lines stay up.
-        p1.Race = null;
+        p1.Modes.Race = null;
         p1.HoldActionForTest(InputAction.DisplayScores, true);
         var solo = seats.Attach(0, new ScoresSource());
         solo.Refresh();
@@ -97,17 +97,17 @@ internal static class DisplayScoresSuites
             return;
         }
 
-        ctx.Check(p1.Targeting is { ZoneFirst: false } && p2.Targeting is { ZoneFirst: false },
-            $"a seat in no race keeps the decoded cycle: ZoneFirst {p1.Targeting?.ZoneFirst}/{p2.Targeting?.ZoneFirst}");
+        ctx.Check(p1.Targeting.Selection is { ZoneFirst: false } && p2.Targeting.Selection is { ZoneFirst: false },
+            $"a seat in no race keeps the decoded cycle: ZoneFirst {p1.Targeting.Selection?.ZoneFirst}/{p2.Targeting.Selection?.ZoneFirst}");
 
         // The rule VersusDirector writes on every seat of a match.
-        p1.Match = match;
-        p2.Match = match;
+        p1.Modes.Match = match;
+        p2.Modes.Match = match;
         HeldScores(ctx, seats, source, p2, p1, "Dogfight",
             lines => lines.Count == 3
                 && lines[1] == OriginalScoresText.Cell("P2", OriginalScoresText.NameWidth) + " " + OriginalScoresText.Cell("1", OriginalScoresText.ScoreWidth) + " " + OriginalScoresText.Cell("1", 6) + " 0"
                 && lines[2] == OriginalScoresText.Cell("P1", OriginalScoresText.NameWidth) + " " + OriginalScoresText.Cell("0", OriginalScoresText.ScoreWidth) + " " + OriginalScoresText.Cell("0", 6) + " 1",
-            seat => seat.VersusStatusLine is { StatusShown: true });
+            seat => seat.Modes.VersusStatusLine is { StatusShown: true });
         ctx.Note($"held Dogfight scores in the holder's pane alone, gone on release");
     }
 
@@ -217,8 +217,8 @@ internal static class DisplayScoresSuites
             {
                 if (rigs[i].Controller is { } seat)
                 {
-                    seat.UseKeyboard = false;
-                    seat.PadDevices = Array.Empty<int>();
+                    seat.Seat.UseKeyboard = false;
+                    seat.Seat.PadDevices = Array.Empty<int>();
                 }
 
                 chats[i] = ChatPanel.ForPane(chat, rigs[i]);

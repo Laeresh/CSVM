@@ -113,7 +113,7 @@ public sealed class FlightDamageTarget : IDamageLabTarget
                 var after = damage.Apply(name, (1f - f.Health) * state.Def.MaxHp, 0f);
                 applied[name] = after?.HealthFraction ?? f.Health;
             }
-        if (rebuildVisuals && _controller.Visuals is { } visuals)
+        if (rebuildVisuals && _controller.Presentation.Visuals is { } visuals)
         {
             visuals.Reset();
             foreach (var (name, health) in applied)
@@ -361,7 +361,7 @@ public sealed partial class DamageLab : Node
         AddChild(_ui);
         // This lab has a flight host (F19 while flying), where Space is the trigger and a focused
         // "repair all" would swallow it, the same defect the weapon lab's panel had.
-        UI.Boards.PanelFocus.Strip(_ui, "damage lab: panel built");
+        Display.PanelFocus.Strip(_ui, "damage lab: panel built");
     }
 
     // One slider, the shape shared by a part's armor and health controls.

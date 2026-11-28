@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using CSVM.Display;
 using CSVM.Flight;
+using CSVM.Flight.Camera;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
@@ -563,6 +565,14 @@ public sealed class OriginalPresentation : IMenuPresentation
             // stands on them again; the roster re-read is the door's own.
             _shell.InstantAction.OpenInstantAction();
         }
+        else if (destination is FreeFlightReturn)
+        {
+            _shell.LocalLobby.Enter(OriginalScreen.FreeFlight);
+        }
+        else if (destination is LocalDogfightReturn)
+        {
+            _shell.LocalLobby.Enter(OriginalScreen.Dogfight);
+        }
         else if (destination is InstantActionWrapupReturn wrapup)
         {
             // The numbers are final at the ending and travel with the destination. The session
@@ -905,16 +915,16 @@ public sealed class OriginalPresentation : IMenuPresentation
 
         _layer.Visible = true;
         _shown = true;
-        Input.MouseMode = Input.MouseModeEnum.Hidden;
+        Input.MouseMode = MouseCapture.DrawnPointerMode;
         Redraw();
     }
 
     public void Tick(float dt)
     {
         // Held, not set once: a session freed under the menu restores its pause sheet's pointer after Show.
-        if (_shown && Input.MouseMode != Input.MouseModeEnum.Hidden)
+        if (_shown && Input.MouseMode != MouseCapture.DrawnPointerMode)
         {
-            Input.MouseMode = Input.MouseModeEnum.Hidden;
+            Input.MouseMode = MouseCapture.DrawnPointerMode;
         }
 
         if (!_shown || _shell == null || _host == null || _devices == null || _host.Seats.Count == 0 || _view == null)

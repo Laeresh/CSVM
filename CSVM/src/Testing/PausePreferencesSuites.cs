@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using CSVM.Display;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Modes;
@@ -140,7 +141,7 @@ internal static class PausePreferencesSuites
         var one = CockpitSeat(ctx, panes, stats, 0);
         var two = CockpitSeat(ctx, panes, stats, 1);
         var seats = new[] { one, two };
-        var selection = one.Targeting;
+        var selection = one.Targeting.Selection;
         OptionsApplyExit? applied = null;
         // LiveSettings.Persist's own write of the two fields, so the page reopens on what it saved.
         var leaf = PausePreferences.Build(ctx.DataRoot, ctx.Data.Rimage, layout, null, a =>
@@ -172,7 +173,7 @@ internal static class PausePreferencesSuites
                 $"toggling Auto Head Turn over the pause puts it on both flying seats at once (applied {applied?.AutoHeadTurn}, seats {one.Look.AutoHeadTurn}, {two.Look.AutoHeadTurn})");
             ctx.Check(applied?.NearestAfterKill == true && Nearest(one) && Nearest(two),
                 $"and toggling Next Target puts both seats on the nearest target after a kill (applied {applied?.NearestAfterKill}, seats {Nearest(one)}, {Nearest(two)})");
-            ctx.Check(ReferenceEquals(one.Targeting, selection),
+            ctx.Check(ReferenceEquals(one.Targeting.Selection, selection),
                 $"written into the selection the seat already held, so its cycle and lock survive the accept");
             Frame(clock, seats);
             ctx.Check(Leans(one) && Leans(two) && OnTurn(one),
@@ -191,7 +192,7 @@ internal static class PausePreferencesSuites
             foreach (var seat in seats)
             {
                 seat.Look.AutoHeadTurn = !fallback;
-                seat.Targeting!.NearestAfterKill = true;
+                seat.Targeting.Selection!.NearestAfterKill = true;
             }
 
             AcceptGameOptions(leaf, seats, toggle: false);
@@ -487,7 +488,7 @@ internal static class PausePreferencesSuites
         }
     }
 
-    private static bool Nearest(FlightController seat) => seat.Targeting?.NearestAfterKill == true;
+    private static bool Nearest(FlightController seat) => seat.Targeting.Selection?.NearestAfterKill == true;
 
     private static bool Leans(FlightController seat) =>
         seat.Head is { } head && (Mathf.Abs(head.TargetAzimuth) > 1e-3f || Mathf.Abs(head.TargetElevation) > 1e-3f);
@@ -521,11 +522,8 @@ internal static class PausePreferencesSuites
             PlaneModel = model,
             PlayerIndex = index,
             IsHumanPiloted = true,
-            UseKeyboard = false,
-            PadDevices = Array.Empty<int>(),
-            AllowPause = false,
-            PinnedViewMode = PilotViewMode.Cockpit,
-            Targeting = new TargetSelection(),
+            Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false, PinnedViewMode = PilotViewMode.Cockpit },
+            Targeting = { Selection = new TargetSelection() },
             Name = $"HeadTurnSeat{index}",
         };
         seat.AddChild(model);

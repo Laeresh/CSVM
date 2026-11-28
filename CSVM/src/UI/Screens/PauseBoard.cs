@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CSVM.Display;
 using CSVM.Flight.Modes;
 using CSVM.UI.Boards;
 using Godot;

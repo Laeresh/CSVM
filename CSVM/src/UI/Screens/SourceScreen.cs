@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using CSVM.Display;
 using CSVM.UI.Boards;
 using CSVM.Utils;
 using Godot;

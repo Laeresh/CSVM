@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using CSVM.Display;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Modes;
@@ -63,8 +64,8 @@ internal static class CourseVisualsSuites
             return run;
         }
 
-        var bot = new FlightController { Stunt = Run(), PlayerIndex = 1 };
-        var pilots = new[] { new FlightController { Stunt = Run(), PlayerIndex = 0 }, new FlightController { Stunt = Run(), PlayerIndex = 2 } };
+        var bot = new FlightController { Modes = { Stunt = Run() }, PlayerIndex = 1 };
+        var pilots = new[] { new FlightController { Modes = { Stunt = Run() }, PlayerIndex = 0 }, new FlightController { Modes = { Stunt = Run() }, PlayerIndex = 2 } };
         var seats = new[]
         {
             new PlayerRig { Index = 0, VisualLayer = SplitScreen.PlayerVisualLayer(0), Controller = pilots[0] },
@@ -83,7 +84,7 @@ internal static class CourseVisualsSuites
             var left = visuals.GateNodes[0].GetNode<MeshInstance3D>("pylon_left");
             var right = visuals.GateNodes[0].GetNode<MeshInstance3D>("pylon_right");
             float Clip(MeshInstance3D pylon) => ((ShaderMaterial)pylon.MaterialOverride).GetShaderParameter("clip_hi_m").AsSingle();
-            ctx.Check(left.Layers == SplitScreen.EveryCameraLayer && right.Layers == SplitScreen.EveryCameraLayer,
+            ctx.Check(left.Layers == CullLayers.EveryCameraLayer && right.Layers == CullLayers.EveryCameraLayer,
                 $"both course pylons stand on the default layer, which every pane draws: {left.Layers}, {right.Layers}");
 
             var rest = CourseMotion.Rest(gate);
@@ -96,7 +97,7 @@ internal static class CourseVisualsSuites
                 run.Update(rest * new Vector3(x + (side * 0.5f), TouchHeightM, 0.3f), 1f);
             }
 
-            Brush(pilots[1].Stunt!, -1f, TouchAt);
+            Brush(pilots[1].Modes.Stunt!, -1f, TouchAt);
             visuals.Pose(TouchAt + 0.1);
             ctx.Check(Clip(left) < PylonHeightM && Clip(right) == CoursePylonCut.NoClipM, $"P2's touch cuts the left course pylon for every pane: {Clip(left):0.00} m");
             visuals.Pose(TouchAt + CoursePylonCut.SharedRegrowSeconds - 0.02);
@@ -104,21 +105,21 @@ internal static class CourseVisualsSuites
             visuals.Pose(TouchAt + CoursePylonCut.SharedRegrowSeconds);
             ctx.Check(Clip(left) == CoursePylonCut.NoClipM, $"the stump is whole at {CoursePylonCut.SharedRegrowSeconds} s with more than one racer");
 
-            Brush(bot.Stunt!, 1f, TouchAt + 5.0);
+            Brush(bot.Modes.Stunt!, 1f, TouchAt + 5.0);
             visuals.Pose(now + 0.1);
             ctx.Check(Clip(right) < PylonHeightM, $"the local bot's touch cuts the right course pylon: {Clip(right):0.00} m");
             ctx.Check(Clip(solo.GateNodes[0].GetNode<MeshInstance3D>("pylon_right")) == CoursePylonCut.NoClipM,
                 $"ABLE-TO-FAIL CONTROL: a visuals node following only P1 does not cut on the bot's touch");
 
-            CheckRemoteTouch(ctx, visuals, left, Clip, () => now, pilots.Select(p => p.Stunt!).Append(bot.Stunt!).ToArray());
+            CheckRemoteTouch(ctx, visuals, left, Clip, () => now, pilots.Select(p => p.Modes.Stunt!).Append(bot.Modes.Stunt!).ToArray());
 
-            pilots[0].Stunt!.Reset();
+            pilots[0].Modes.Stunt!.Reset();
             visuals.Pose(now + 0.2);
             ctx.Check(Clip(left) == CoursePylonCut.NoClipM && Clip(right) == CoursePylonCut.NoClipM,
                 $"P1's rerun stands every course pylon whole, the bot's and the remote seat's cuts included");
 
             now = TouchAt + 20.0;
-            Brush(pilots[0].Stunt!, -1f, now);
+            Brush(pilots[0].Modes.Stunt!, -1f, now);
             solo.Pose(now + CoursePylonCut.SharedRegrowSeconds);
             ctx.Check(Clip(solo.GateNodes[0].GetNode<MeshInstance3D>("pylon_left")) < PylonHeightM,
                 $"solo, the stump still regrows at {CoursePylonCut.SharedRegrowSeconds} s, whole only at {CoursePylonCut.RegrowSeconds} s");

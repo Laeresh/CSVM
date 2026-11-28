@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using CSVM.Bindings;
+using CSVM.Display;
 using CSVM.Effects;
 using CSVM.Extraction;
 using CSVM.Flight.Airframe;
@@ -110,7 +111,7 @@ public partial class Launcher : Node3D
     // The headset path, null on every flat launch. Built once in _Ready, like the camera it follows.
     private XrSession? _xr;
     // The headset's theater screen, where the boards and menus draw under the stereo path.
-    private UI.Boards.TheaterScreen? _theater;
+    private Display.TheaterScreen? _theater;
     // Whether this launch asked Godot for OpenXR (--xr-mode on), which compiles the stereo shader
     // variants whether or not a runtime then starts.
     private bool _xrRequested;
@@ -157,6 +158,10 @@ public partial class Launcher : Node3D
     // A finished lobby match's landing on Game Scores, acted on at the top of the next frame for
     // the debrief's reason.
     private bool _pendingLobbyLanding;
+
+    // Set by the player's own quit, the menu's or the window's close button, whose exit code is
+    // always 0. Its teardown then ends the process rather than waiting out Godot's (ProcessEnd.cs).
+    private bool _endAfterTeardown;
 
     // The load screen and the deferred build behind it (BeginLaunch → _Process). A build is one
     // synchronous block, so the screen has to be DRAWN before it starts: _launchFramesWaited counts
@@ -796,12 +801,12 @@ public partial class Launcher : Node3D
             System.Func<bool> flightLive = () => rig.Pane != null && _session is { InSession: true, FirstFrameReady: true };
             // A presenting cutscene plays on the screen as a stereo pair, converged on its letterbox.
             rig.CutscenePlays = () => _session?.Cutscene is { Playing: true, Presenting: true };
-            _theater = UI.Boards.TheaterScreen.Build(
+            _theater = Display.TheaterScreen.Build(
                 GetViewport(), _camera, () => rig.Origin.GlobalTransform,
                 flightLive,
                 eyeFeed: true,
                 cutscene: () => rig is { Screening: true, Pane: { } pane } && _session?.Cutscene is { } film
-                    ? new UI.Boards.TheaterCutscene(pane.Camera, UI.Boards.StereoPair.ConvergenceM(Mathf.Abs(film.CardBox.GetCenter().Z)), film.FilmRowsShown)
+                    ? new Display.TheaterCutscene(pane.Camera, Display.StereoPair.ConvergenceM(Mathf.Abs(film.CardBox.GetCenter().Z)), film.FilmRowsShown)
                     : null,
                 interocular: () => XrEyeFeed.InterocularM);
             AddChild(_theater);
@@ -921,6 +926,10 @@ public partial class Launcher : Node3D
         {
             _audio.SetFocusMuted(false);
         }
+        else if (what == (int)NotificationWMCloseRequest)
+        {
+            _endAfterTeardown = true;
+        }
     }
 
     // The root node's own teardown, reached on an ordinary quit
@@ -950,6 +959,11 @@ public partial class Launcher : Node3D
         _audio.Exit();
         SettleFinalizers();
         MirrorEngineLog();
+        // Launcher is the last node to leave the tree, so every other node's own teardown has run.
+        if (_endAfterTeardown)
+        {
+            ProcessEnd.Now();
+        }
     }
 
     public override void _Input(InputEvent @event)
@@ -1440,7 +1454,7 @@ public partial class Launcher : Node3D
         // ⚠ Replace, never stack: a board left standing unreferenced holds the load gate closed for good.
         HideLoadScreen();
         var board = Boards.LoadScreen(campaign, missionType, missionSeq, _net.TeamedLobbyFlight, briefing);
-        _loadLayer = new CanvasLayer { Name = "load_board", Layer = UI.Boards.HudLayers.Board };
+        _loadLayer = new CanvasLayer { Name = "load_board", Layer = Display.HudLayers.Board };
         _loadLayer.AddChild(board);
         AddChild(_loadLayer);
         _loadBoard = board;
@@ -1671,7 +1685,7 @@ public partial class Launcher : Node3D
         Mech3.PlaneRigPatch.PlayerNotice = message => _menu.Host?.Features.Get<MenuNoticeFeature>().Post(message);
         if (_spec.PlaysBootSequence)
         {
-            _audio.PlayBoot(() => ShowMenu(MenuReturnDestination.TopLevel));
+            UI.Screens.LogoCard.Play(this, () => _audio.PlayBoot(() => ShowMenu(MenuReturnDestination.TopLevel)));
             return;
         }
 
@@ -2320,6 +2334,7 @@ public partial class Launcher : Node3D
     /// ⚠ Every probe exit keeps the bare <c>Quit()</c>: no headless run may pay for this.</summary>
     private void BlankAndQuit()
     {
+        _endAfterTeardown = true;
         _net.Close();
         WorldBackdrop.Black(_env);
         GetTree().Quit();

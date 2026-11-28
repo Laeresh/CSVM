@@ -110,9 +110,9 @@ internal static class NetTeamSuites
     {
         var own = peer.SeatRigs[seat].Controller!;
         var scan = new AimCandidateSet();
-        own.Projectiles?.CollectAircraft(scan);
+        own.Weapons.Projectiles?.CollectAircraft(scan);
         var sites = new List<AimCandidate>();
-        own.TargetInput.Objectives?.Invoke(sites);
+        own.Targeting.Objectives?.Invoke(sites);
         var pool = new TargetPool();
         pool.Rebuild(scan, null, own.Team, own, sites);
         return pool;
@@ -262,7 +262,7 @@ internal static class NetTeamSuites
     // The host's rematch puts every score back to zero on every machine.
     private static void Rematch(TestContext ctx, GameSession[] peers)
     {
-        peers[0].SeatRigs[0].Controller!.RestartMatch!();
+        peers[0].SeatRigs[0].Controller!.Modes.RestartMatch!();
         Lockstep(GrantSteps, peers);
         ctx.Check(peers.All(p => !p.Dogfight!.Match.Completed && p.Dogfight!.End == NetMatchEnd.Running
                                  && Enumerable.Range(0, 3).All(seat => p.Dogfight!.Match.ScoreOf(seat) == 0)),

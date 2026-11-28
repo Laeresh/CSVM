@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using CSVM.Bindings;
+using CSVM.Display;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Weapons;

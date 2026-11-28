@@ -415,7 +415,7 @@ internal static class NetStuntRaceSuites
             var peers = ends.Select(e => e.Session).ToArray();
             var host = peers[0].SeatRigs[0].Controller!;
             var guest = peers[1].SeatRigs[1].Controller!;
-            if (host.Race is not { } hostRace || guest.Race is not { } guestRace || host.Stunt is not { } hostRun || guest.Stunt is not { } guestRun)
+            if (host.Modes.Race is not { } hostRace || guest.Modes.Race is not { } guestRace || host.Modes.Stunt is not { } hostRun || guest.Modes.Stunt is not { } guestRun)
             {
                 ctx.Check(false, $"[{cell}] each machine's own seat races with a course");
                 return;
@@ -423,8 +423,8 @@ internal static class NetStuntRaceSuites
 
             foreach (var seat in new[] { host, guest })
             {
-                seat.UseKeyboard = false;
-                seat.PadDevices = Array.Empty<int>();
+                seat.Seat.UseKeyboard = false;
+                seat.Seat.PadDevices = Array.Empty<int>();
                 seat.HoldActionForTest(InputAction.Respawn, false);
             }
 
@@ -501,7 +501,7 @@ internal static class NetStuntRaceSuites
             ctx.Check(MenuRows(guestBoard) == "Photo Mode|Leave" && guestBoard!.Sheet?.Withheld == UI.Screens.StuntRaceBoard.WaitingForHost,
                 $"[{cell}] the guest's board says it waits for the host and offers Leave ({MenuRows(guestBoard)}, \"{guestBoard?.Sheet?.Withheld}\")");
 
-            s.Guest.RerunRace!();
+            s.Guest.Modes.RerunRace!();
             Steps(s.Peers, 10);
             ctx.Check(s.GuestRace.Ended && s.HostRace.Ended && s.GuestRace.Window == 0 && s.HostRace.Window == 0,
                 $"[{cell}] the guest's own restart opens no window anywhere ({s.HostRace.Phase} {s.HostRace.Window}/{s.GuestRace.Phase} {s.GuestRace.Window})");
@@ -523,7 +523,7 @@ internal static class NetStuntRaceSuites
     private static void Reopen(TestContext ctx, string cell, RaceSeats s, Vector3 spawn,
         UI.Menu.Original.OriginalRaceBoard? hostBoard, UI.Menu.Original.OriginalRaceBoard? guestBoard)
     {
-        s.Host.RerunRace!();
+        s.Host.Modes.RerunRace!();
         var opened = new[] { -1, -1 };
         var at = new Vector3[2];
         var races = new[] { s.HostRace, s.GuestRace };
@@ -589,8 +589,8 @@ internal static class NetStuntRaceSuites
         var left = s.HostRace.Of(1)!;
         ctx.Check(exits[1] == 1 && marked && left.BestTime == guestBest && s.HostRace.Standings()[0] == left,
             $"[{cell}] the guest's Leave keeps its best, {StuntMission.FormatTime(guestBest)}, first and marked left on the host's board (left={left.Left}, best {left.BestTime})");
-        ctx.Check(copy.Inert && !copy.InPlay && copy.ShakePivot is { Visible: false },
-            $"[{cell}] and its aeroplane, ghost and label go from the host's world (inert={copy.Inert}, drawn={copy.ShakePivot?.Visible})");
+        ctx.Check(copy.Inert && !copy.InPlay && copy.Presentation.ShakePivot is { Visible: false },
+            $"[{cell}] and its aeroplane, ghost and label go from the host's world (inert={copy.Inert}, drawn={copy.Presentation.ShakePivot?.Visible})");
 
         var host = new[] { s.Peers[0] };
         Steps(host, 120);
@@ -722,7 +722,7 @@ internal static class NetStuntRaceSuites
         var peers = ends.Select(e => e.Session).ToArray();
         var host = peers[0].SeatRigs[0].Controller!;
         var guest = peers[1].SeatRigs[1].Controller!;
-        if (host.Race is not { } hostRace || guest.Race is not { } guestRace || host.Stunt is not { } hostRun || guest.Stunt is not { } guestRun)
+        if (host.Modes.Race is not { } hostRace || guest.Modes.Race is not { } guestRace || host.Modes.Stunt is not { } hostRun || guest.Modes.Stunt is not { } guestRun)
         {
             ctx.Check(false, $"[{cell}] each machine's own seat races with a course");
             return null;
@@ -730,8 +730,8 @@ internal static class NetStuntRaceSuites
 
         foreach (var seat in new[] { host, guest })
         {
-            seat.UseKeyboard = false;
-            seat.PadDevices = Array.Empty<int>();
+            seat.Seat.UseKeyboard = false;
+            seat.Seat.PadDevices = Array.Empty<int>();
             seat.HoldActionForTest(InputAction.Respawn, false);
         }
 
@@ -890,8 +890,8 @@ internal static class NetStuntRaceSuites
 
         // The race-presence rule keeps every race body off the aircraft layer, so no ram can happen.
         var pair = new[] { guest, hostCopy, host, peers[0].SeatRigs[1].Controller! };
-        ctx.Check(guest.InPlay && pair.All(c => c.Racing && !c.Shootable),
-            $"[{cell}] the guest's finished aeroplane, flying on, can strike no racer still in a run: it and the host's, on both machines, are off the aircraft layer ({string.Join(", ", pair.Select(c => $"{c.Racing}/{c.Shootable}"))})");
+        ctx.Check(guest.InPlay && pair.All(c => c.Modes.Racing && !c.Shootable),
+            $"[{cell}] the guest's finished aeroplane, flying on, can strike no racer still in a run: it and the host's, on both machines, are off the aircraft layer ({string.Join(", ", pair.Select(c => $"{c.Modes.Racing}/{c.Shootable}"))})");
     }
 
     // The guest's clock passes its cap and its race waits; the host's reaching the cap ends both.

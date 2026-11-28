@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using CSVM.Utils;
 using Godot;
 
-namespace CSVM.UI.Boards;
+namespace CSVM.Display;
 
 /// <summary>
 /// The splitscreen rendering rig: N panes, each a <see cref="SubViewportContainer"/> +
@@ -13,55 +13,13 @@ namespace CSVM.UI.Boards;
 /// camera-anchored singletons like the skydome, which <see cref="PlayerCullMask"/> keeps private.
 /// Every pane is a 3D audio listener (docs/architecture.md), or a splitscreen session has no
 /// listener at all. The zone-gate, <see cref="OwnAirframeLayer"/> and <see cref="FirstPersonLayer"/>
-/// bands and <see cref="HeadsetLayer"/> share the 20 named layers with <see cref="FlatSeaLayer"/>;
-/// <see cref="WorldFlareBand"/> and <see cref="HeadOverlayLayer"/> sit above them.
+/// bands and <see cref="CullLayers.HeadsetLayer"/> share the 20 named layers with <see cref="CullLayers.FlatSeaLayer"/>;
+/// <see cref="CullLayers.WorldFlareBand"/> and <see cref="CullLayers.HeadOverlayLayer"/> sit above them.
 /// </summary>
 public sealed partial class SplitScreen : CanvasLayer
 {
     /// <summary>Panes the rig supports, the reserved visual-layer band is this wide.</summary>
     public const int MaxPlayers = 4;
-
-    /// <summary>The layer the world sun is drawn on under Enhanced Graphics
-    /// (<c>Launch.EnhancedLook.ApplySun</c>). Every pane camera draws it and the spyglass disc's
-    /// camera does not, so the disc renders no sun shadow pass. The faithful sun keeps layer 1. The
-    /// near vegetation models draw on it too (<see cref="Mech3.VegetationModels.Layer"/>), so no disc
-    /// draws them.</summary>
-    public const uint SunLayer = 1u << 7;
-
-    /// <summary>The layer of the spyglass disc's shadowless copy of the sun
-    /// (<see cref="Flight.Camera.SpyglassSun"/>). Only the disc's camera draws it; no pane's cull mask
-    /// carries it (<see cref="PaneCullMask"/>), or a pane would be lit twice.</summary>
-    public const uint SpyglassSunLayer = 1u << 6;
-
-    /// <summary>The spyglass disc's flat-sea marker under Enhanced Graphics. No geometry or light is
-    /// drawn on it, and only the disc's camera carries it
-    /// (<see cref="Flight.Camera.SpyglassView.DiscMask"/>); no pane's cull mask does. A camera
-    /// carrying it without <see cref="SunLayer"/> sees the flat sea: the wave ocean's grid collapses
-    /// and the base sheet keeps drawing (<c>Mech3.SceneBuilder.FlatSeaEye</c>). The vegetation cards
-    /// and clumps it sees draw whole, with no near model to hand over to.</summary>
-    public const uint FlatSeaLayer = 1u << 5;
-
-    /// <summary>The world's layer 1, which every pane, spyglass and photograph camera draws. A race
-    /// ghost of a seat flown on another machine names it as its owner's layer. No camera here then
-    /// takes that aeroplane for its own, however many seats the race has.</summary>
-    public const uint EveryCameraLayer = 1u;
-
-    /// <summary>The layer of what a headset draws in front of the seat: the theater screen, its
-    /// surround and the laser. Every pane camera draws it, the headset's render included. A
-    /// camera standing in the world for a picture drops it, as the stereo cutscene's two do.</summary>
-    public const uint HeadsetLayer = 1u << 8;
-
-    /// <summary>The layer of a stereo session's overlays on the flown view: the head-locked colour
-    /// quads and the flight markers' cards. Every pane camera draws it, the cutscene pair too, so a
-    /// mission-end fade still darkens a held film. The spyglass picture drops it, as the flat disc
-    /// shows the world alone. Bit 28, above the editor's gizmo bits, since Godot's 20 named layers are
-    /// all taken, so the pane masks add it as they add <see cref="WorldFlareLayer"/>.</summary>
-    public const uint HeadOverlayLayer = 1u << 28;
-
-    /// <summary>The band <see cref="WorldFlareLayer"/> takes its bits from, bits 20 to 23. Every
-    /// picture camera standing in the world for its own view (the spyglass disc, the Danger Zone
-    /// photograph) drops the whole band.</summary>
-    public const uint WorldFlareBand = 0xFu << 20;
 
     // First visual layer of the reserved per-player band. Godot has 20 layers (bits 0–19); the
     // world builds everything on layer 1 (bit 0), so taking the top four leaves the whole middle
@@ -83,7 +41,7 @@ public sealed partial class SplitScreen : CanvasLayer
     private const int FirstPersonBit0 = 1;
     private const uint FirstPersonBand = 0xFu << FirstPersonBit0;
 
-    // First bit of WorldFlareBand, the four bits above Godot's 20 named layers, which the other
+    // First bit of CullLayers.WorldFlareBand, the four bits above Godot's 20 named layers, which the other
     // bands fill. The renderer culls on all 32 bits; the editor's own gizmos use bits 24 to 27.
     private const int WorldFlareBit0 = 20;
 
@@ -180,22 +138,22 @@ public sealed partial class SplitScreen : CanvasLayer
 
     /// <summary>Cull mask for player <paramref name="index"/>'s camera: everything outside the
     /// reserved per-player band (the shared world, all aircraft). It adds only this player's own bit,
-    /// with this player's <see cref="WorldFlareLayer"/> and <see cref="HeadOverlayLayer"/>. The spyglass
+    /// with this player's <see cref="WorldFlareLayer"/> and <see cref="CullLayers.HeadOverlayLayer"/>. The spyglass
     /// disc's two layers are left out.</summary>
     public static uint PlayerCullMask(int index) =>
-        (AllLayers & ~PlayerBand & ~SpyglassSunLayer & ~FlatSeaLayer) | PlayerVisualLayer(index) | WorldFlareLayer(index) | HeadOverlayLayer;
+        (AllLayers & ~PlayerBand & ~CullLayers.SpyglassSunLayer & ~CullLayers.FlatSeaLayer) | PlayerVisualLayer(index) | WorldFlareLayer(index) | CullLayers.HeadOverlayLayer;
 
-    /// <summary><paramref name="mask"/> less <see cref="SpyglassSunLayer"/> and
-    /// <see cref="FlatSeaLayer"/>, with every <see cref="FirstPersonLayer"/> back and the first pane's
-    /// <see cref="WorldFlareLayer"/> and the <see cref="HeadOverlayLayer"/>, for a pane camera <see cref="PlayerCullMask"/> did not build.
+    /// <summary><paramref name="mask"/> less <see cref="CullLayers.SpyglassSunLayer"/> and
+    /// <see cref="CullLayers.FlatSeaLayer"/>, with every <see cref="FirstPersonLayer"/> back and the first pane's
+    /// <see cref="WorldFlareLayer"/> and the <see cref="CullLayers.HeadOverlayLayer"/>, for a pane camera <see cref="PlayerCullMask"/> did not build.
     /// That is the main camera, which outlives a session whose pilot dropped a bit. A headset draws
     /// through it too.</summary>
     public static uint PaneCullMask(uint mask) =>
-        (OutsideCullMask(mask) & ~SpyglassSunLayer & ~FlatSeaLayer) | WorldFlareLayer(0) | HeadOverlayLayer;
+        (OutsideCullMask(mask) & ~CullLayers.SpyglassSunLayer & ~CullLayers.FlatSeaLayer) | WorldFlareLayer(0) | CullLayers.HeadOverlayLayer;
 
     /// <summary>The layer player <paramref name="index"/>'s world flare quads are drawn on
     /// (<c>Session/World/WorldFlareRig.cs</c>). Only that player's pane camera draws it. ⚠ Keep it off
-    /// every picture camera (<see cref="WorldFlareBand"/>). Each quad places itself for whichever
+    /// every picture camera (<see cref="CullLayers.WorldFlareBand"/>). Each quad places itself for whichever
     /// camera draws it, so a picture would show a misplaced flare.</summary>
     public static uint WorldFlareLayer(int index) =>
         1u << (WorldFlareBit0 + Mathf.PosMod(index, MaxPlayers));

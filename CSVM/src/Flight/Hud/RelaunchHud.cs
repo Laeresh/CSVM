@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using CSVM.UI.Boards;
+using CSVM.Display;
 using Godot;
 
 namespace CSVM.Flight.Hud;

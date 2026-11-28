@@ -476,9 +476,7 @@ internal static class ZeppelinSuites
                     PlayerIndex = FlightRoster.ShooterIdBase + spawned.Count,
                     IsHumanPiloted = false,
                     Pilot = pilot,
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                 };
                 c.AddChild(model);
                 c.Setup(new FlightModel(stats), null, new CamParams(), pos, look);
@@ -924,10 +922,8 @@ internal static class ZeppelinSuites
                     PlaneModel = model,
                     Collider = PlaneCollider.Build(model),
                     PlayerIndex = 0,
-                    Projectiles = live,
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Weapons = { Projectiles = live },
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                 };
                 player.AddChild(model);
                 player.Setup(fm, null, new CamParams(), host.GlobalPosition + Vector3.Right * 300f,
@@ -1277,10 +1273,8 @@ internal static class ZeppelinSuites
                 PlaneModel = model,
                 Collider = PlaneCollider.Build(model),
                 PlayerIndex = 0,
-                Projectiles = live,
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Weapons = { Projectiles = live },
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
             };
             player.AddChild(model);
             player.Setup(fm, null, new CamParams(), host.GlobalPosition + Vector3.Right * 300f,

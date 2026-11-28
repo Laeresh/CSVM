@@ -729,7 +729,7 @@ internal sealed class NetWorldLink
 
         if (weapon.SmokeScreenTime is { } screenTime)
         {
-            ai.SmokeScreens?.Lay(ai, screenTime);
+            ai.Weapons.SmokeScreens?.Lay(ai, screenTime);
             return;
         }
 

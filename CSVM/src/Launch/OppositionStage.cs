@@ -535,7 +535,7 @@ internal sealed class OppositionStage
         float spend = damage.WholeHealth - (Mathf.Max(fraction, 0.01f) * damage.WholeHealthMax);
         if (spend > 0f)
             damage.Apply("hull", spend, 0f);
-        controller.Visuals?.OnHullDamage(damage.SummaryHealthFraction);
+        controller.Presentation.Visuals?.OnHullDamage(damage.SummaryHealthFraction);
         Log.Info("flight", $"ai damage preset: {controller.Name} hull at {damage.SummaryHealthFraction * 100f:0}% ({damage.WholeHealth:0.0}/{damage.WholeHealthMax:0})");
     }
 

@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using CSVM.Bindings;
+using CSVM.Display;
 using CSVM.Effects;
 using CSVM.Extraction;
 using CSVM.Flight.Ai;
@@ -202,7 +203,7 @@ public partial class GameSession : Node3D
     // was near.
     private UI.Boards.ScreenFlash? _screenFlash;
     // The stereo session's full-view colour layers (_xrHead), null in a flat session.
-    private UI.Boards.HeadLockedQuads? _headQuads;
+    private Display.HeadLockedQuads? _headQuads;
     // The active smoke screens (D18): laid by the SMOKE_SCREEN fire path, walked over every rig
     // and AI plane each sim step, washing humans through _screenFlash and stunning AI pilots.
     private SmokeScreens? _smokeScreens;
@@ -291,7 +292,7 @@ public partial class GameSession : Node3D
     // the static world's merged draws under Enhanced (null outside flight)
     private Mech3.WorldMerge? _worldMerge;
     // the splitscreen pane rig (null in single player)
-    private UI.Boards.SplitScreen? _split;
+    private Display.SplitScreen? _split;
     // whether each pane's spyglass is armed at level load, answered once by BuildRigs for its count
     private bool _spyglassOn = Spyglass.DefaultOn;
 
@@ -453,7 +454,7 @@ public partial class GameSession : Node3D
 
     /// <summary>The stereo session's head-locked colour quads, null in a flat session. Read by the
     /// suites.</summary>
-    internal UI.Boards.HeadLockedQuads? HeadQuads => _headQuads;
+    internal Display.HeadLockedQuads? HeadQuads => _headQuads;
 
     /// <summary>The world flare rig, null where the session drew the screen rig or no flare. Read by
     /// the suites.</summary>
@@ -1783,7 +1784,7 @@ public partial class GameSession : Node3D
                     ? cam.GlobalPosition
                     : Vector3.Zero,
                 // Every pane camera is a 3D audio listener, so the world is heard from the nearest
-                // of them (UI.Boards.SplitScreen). Same set as the rigs, for the debug log's column only.
+                // of them (Display.SplitScreen). Same set as the rigs, for the debug log's column only.
                 ListenerPositions = () =>
                 {
                     if (_rigs.Count == 0)
@@ -2330,7 +2331,10 @@ public partial class GameSession : Node3D
         // ⚠ Choose the spawn placement ONCE, by picking an implementation here, never by a runtime
         // flag inside one. A --det race stays byte-identical because the shared start is not built.
         // It cannot move up beside new SpawnPicker, which runs before `race` is settled.
-        IFlightStarts flightStarts = coopCampaign ? new StartGrid(_spawnPicker, GroundSampler())
+        IFlightStarts flightStarts = coopCampaign
+            ? new StartGrid(_spawnPicker, GroundSampler(), CampaignRosterPlan.AircraftStarts(
+                state.Zrdr, state.ChapterZrdr, state.MissionZrdr,
+                state.WorldRuntime is { } gridWorld ? name => gridWorld.FindNodes(name) : null))
             : race != null && !_spec.Det ? new SharedSpawnStarts(_spawnPicker)
             : _spawnPicker;
         // ⚠ No count under --det, the shared start's rule: a scripted run and every pinned golden
@@ -2780,7 +2784,7 @@ public partial class GameSession : Node3D
             // P1's Danger Zone photograph, taken the way the stunt camera takes its own. It goes
             // through the pilot's posed eye, or, with no frames drawn, off the seat's pane.
             PlayerPane = landed => _rigs.Count != 0
-                && (_rigs[0].Controller?.Photograph is { } eye && DangerZonePhotograph.Drawable
+                && (_rigs[0].Controller?.Modes.Photograph is { } eye && DangerZonePhotograph.Drawable
                     ? eye.Request(landed)
                     : PaneReadback.Request(_rigs[0].Viewport ?? (IsInsideTree() ? GetViewport() : null), landed)),
             Humans = HumanAircraft,
@@ -2797,7 +2801,7 @@ public partial class GameSession : Node3D
             BeginSpectate = BeginCampaignSpectate,
             Rng = Rng.NewSystemRandom(Rng.Ai),
         });
-        if (_campaign is { HasDangerZones: true } && _rigs.Count > 0 && _rigs[0].Controller?.Photograph is { } photo)
+        if (_campaign is { HasDangerZones: true } && _rigs.Count > 0 && _rigs[0].Controller?.Modes.Photograph is { } photo)
         {
             photo.Warm();
         }
@@ -2889,7 +2893,7 @@ public partial class GameSession : Node3D
             if (block != null && _campaign is { } director
                 && director.Roster.TryGetValue(block, out var rig))
             {
-                scheme = rig.Scheme;
+                scheme = rig.Presentation.Scheme;
             }
             else if (def != null)
             {
@@ -2950,7 +2954,18 @@ public partial class GameSession : Node3D
         if (_terrainShadow == null)
         {
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
-            _terrainShadow = Effects.TerrainShadow.Bake(_worldScene!, weather!.SunOrientations, _spec.TerrainShadowPath);
+            // A mesh under a destructible pool's anchor heads or belongs to a group that can be shot away.
+            var anchors = _worldRuntime?.Destructibles.All.Select(i => i.Anchor.GetInstanceId()).ToHashSet() ?? new HashSet<ulong>();
+            bool Destructible(Node n)
+            {
+                for (Node? p = n; p != null; p = p.GetParent())
+                {
+                    if (anchors.Contains(p.GetInstanceId()))
+                        return true;
+                }
+                return false;
+            }
+            _terrainShadow = Effects.TerrainShadow.Bake(_worldScene!, weather!.SunOrientations, _spec.TerrainShadowPath, Destructible);
             if (_terrainShadow == null)
             {
                 Log.Info("world", $"terrain shadow: no shadowless ground, not baked");
@@ -3178,8 +3193,8 @@ public partial class GameSession : Node3D
             }
 
             if (@event is InputEventJoypadButton pad
-                ? pilot.PadDevices != null && System.Array.IndexOf(pilot.PadDevices, pad.Device) >= 0
-                : pilot.UseKeyboard)
+                ? pilot.Seat.PadDevices != null && System.Array.IndexOf(pilot.Seat.PadDevices, pad.Device) >= 0
+                : pilot.Seat.UseKeyboard)
             {
                 return rig.Index;
             }
@@ -3271,14 +3286,14 @@ public partial class GameSession : Node3D
     // whiteout, the flare and the director are all built later than this.
     private void BuildHeadQuads()
     {
-        var quads = UI.Boards.HeadLockedQuads.Build();
+        var quads = Display.HeadLockedQuads.Build();
         _worldRoot!.AddChild(quads);
         var clear = new Color(0f, 0f, 0f, 0f);
-        quads.Follow(UI.Boards.HeadLockedQuads.Tier.Whiteout,
-            () => _rigs.Count > 0 ? UI.Boards.HeadLockedQuads.CanvasColour(_rigs[0].Whiteout) : clear);
-        quads.Follow(UI.Boards.HeadLockedQuads.Tier.Flash, () => _screenFlash?.CurrentFor(0) ?? clear);
-        quads.Follow(UI.Boards.HeadLockedQuads.Tier.SunWash, () => _sky?.WorldFlare?.WashFor(0) ?? clear);
-        quads.Follow(UI.Boards.HeadLockedQuads.Tier.MissionEndFade,
+        quads.Follow(Display.HeadLockedQuads.Tier.Whiteout,
+            () => _rigs.Count > 0 ? Display.HeadLockedQuads.CanvasColour(_rigs[0].Whiteout) : clear);
+        quads.Follow(Display.HeadLockedQuads.Tier.Flash, () => _screenFlash?.CurrentFor(0) ?? clear);
+        quads.Follow(Display.HeadLockedQuads.Tier.SunWash, () => _sky?.WorldFlare?.WashFor(0) ?? clear);
+        quads.Follow(Display.HeadLockedQuads.Tier.MissionEndFade,
             () => new Color(0f, 0f, 0f, _campaign?.LeavingFade ?? _career?.LeavingFade ?? 0f));
         _headQuads = quads;
         Log.Info("flight", $"stereo: whiteout, flash, sun wash and mission-end fade drawn as head-locked quads");
@@ -3319,7 +3334,7 @@ public partial class GameSession : Node3D
         {
             if (rig.Controller is not { } controller)
                 continue;
-            var streaks = controller.WindStreaks;
+            var streaks = controller.Presentation.WindStreaks;
             if (!GraphicsMode.Enhanced)
             {
                 streaks?.GetParent()?.RemoveChild(streaks);
@@ -3329,7 +3344,7 @@ public partial class GameSession : Node3D
             {
                 if (rig.VisualLayer != 0)
                     SplitScreen.SetVisualLayer(created, rig.VisualLayer);
-                controller.WindStreaks = streaks = created;
+                controller.Presentation.WindStreaks = streaks = created;
             }
             if (streaks != null && !streaks.IsInsideTree())
                 _worldRoot!.AddChild(streaks);
@@ -3443,7 +3458,7 @@ public partial class GameSession : Node3D
         foreach (var pane in _rigs)
         {
             if (pane.Controller != null)
-                pane.Controller.DebugHoldScores = _spec.DebugScores;
+                pane.Controller.Modes.DebugHoldScores = _spec.DebugScores;
             ScoresOverlay.Attach(pane, source);
         }
 

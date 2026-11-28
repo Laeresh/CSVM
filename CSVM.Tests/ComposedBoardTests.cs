@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using CSVM.Display;
 using CSVM.Mech3;
 using CSVM.Session.Campaign;
 using CSVM.UI.Boards;

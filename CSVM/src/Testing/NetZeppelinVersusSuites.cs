@@ -217,7 +217,7 @@ internal static class NetZeppelinVersusSuites
             {
                 Lockstep(1, peers);
                 live.Clear();
-                peers[0].SeatRigs[0].Controller!.Projectiles?.CollectLiveShooters(live);
+                peers[0].SeatRigs[0].Controller!.Weapons.Projectiles?.CollectLiveShooters(live);
                 hostShooters.UnionWith(live);
             }
 
@@ -599,8 +599,8 @@ internal static class NetZeppelinVersusSuites
     // takes every machine to the lobby, and a rerun in place would fly on the burnt hull.
     private static void ToTheLobby(TestContext ctx, GameSession[] peers, int[] exits)
     {
-        peers[2].SeatRigs[2].Controller!.RestartMatch!();
-        peers[0].SeatRigs[0].Controller!.RestartMatch!();
+        peers[2].SeatRigs[2].Controller!.Modes.RestartMatch!();
+        peers[0].SeatRigs[0].Controller!.Modes.RestartMatch!();
         Lockstep(SettleSteps, peers);
         ctx.Check(exits[2] == 1 && exits[0] == 1 && exits[1] == 0,
             $"the Restart of a guest and of the host each takes that machine to the lobby, and no other ({string.Join(",", exits)} exits)");

@@ -1,4 +1,4 @@
-namespace CSVM.UI.Boards;
+namespace CSVM.Display;
 
 /// <summary>
 /// One rung of <see cref="ChromeType"/>'s size ladder, largest first, named for the role of the

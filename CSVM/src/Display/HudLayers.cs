@@ -1,4 +1,4 @@
-namespace CSVM.UI.Boards;
+namespace CSVM.Display;
 
 /// <summary>
 /// The <see cref="Godot.CanvasLayer"/> ordering for everything drawn over the 3D view, in one

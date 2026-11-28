@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Text;
+using CSVM.Display;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
@@ -247,7 +248,7 @@ public sealed partial class TargetHud : Control
 
     /// <summary>The pilot's own sticky selection, or null on a pane with no
     /// <see cref="TargetSelection"/> bound (a spectator, a suite rig). The shipped marker.</summary>
-    public TargetRef? Selected => Own?.Targeting?.Current;
+    public TargetRef? Selected => Own?.Targeting.Selection?.Current;
 
     /// <summary>Whether the brackets are currently drawn around <see cref="Selected"/>, the gun's
     /// reach gate plus its hysteresis, re-answered every <see cref="_Process"/>. Read by the
@@ -279,7 +280,7 @@ public sealed partial class TargetHud : Control
         };
         // The picture hangs on the HUD control itself, so it lives inside this pane's viewport and
         // renders this pane's world; it is idle until a target is off screen and inside the gate.
-        hud._spyglass = SpyglassView.Build(camera, UI.Boards.SplitScreen.OwnAirframeLayer(playerIndex));
+        hud._spyglass = SpyglassView.Build(camera, Display.SplitScreen.OwnAirframeLayer(playerIndex));
         hud.AddChild(hud._spyglass);
         return hud;
     }
@@ -349,7 +350,7 @@ public sealed partial class TargetHud : Control
         foreach (var c in scan.Vehicles)
         {
             if (c.Live && !ReferenceEquals(c.Source, own)
-                && c.Source is FlightController { Racing: true, IsHumanPiloted: true } pilot)
+                && c.Source is FlightController { Modes.Racing: true, IsHumanPiloted: true } pilot)
             {
                 into.Add(pilot);
             }
@@ -596,7 +597,7 @@ public sealed partial class TargetHud : Control
     /// still against the drawn target. Read by the suite.</summary>
     public (Vector3 Lead, Vector3 Target)? LeadMark()
     {
-        if (Blinded || Own is not { LeadMarker: true } own)
+        if (Blinded || Own is not { Targeting.LeadMarker: true } own)
         {
             return null;
         }
@@ -835,7 +836,7 @@ public sealed partial class TargetHud : Control
             }
         }
 
-        if (FlagMarks && Utils.FlagMarksSetting.Drawn && Own?.TargetObjectives is { } feed)
+        if (FlagMarks && Utils.FlagMarksSetting.Drawn && Own?.Targeting.Objectives is { } feed)
         {
             AddFlagMarks(feed, into);
         }

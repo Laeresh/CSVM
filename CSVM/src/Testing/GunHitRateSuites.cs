@@ -98,24 +98,20 @@ internal static class GunHitRateSuites
                 Collider = PlaneCollider.Build(model),
                 PlayerIndex = 0,
                 IsHumanPiloted = true,
-                Projectiles = pool,
-                UseKeyboard = false,
-                PadDevices = Array.Empty<int>(),
-                AllowPause = false,
+                Weapons = { Projectiles = pool, InfiniteAmmo = true, Loadout = Loadout.Bind(stock, model, weapons) },
+                Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
                 Team = AimAssist.PlayerTeam,
-                InfiniteAmmo = true,
-                Loadout = Loadout.Bind(stock, model, weapons),
                 // The target's own guns are not under test here.
                 HitRouter = _ => true,
             };
             shooter.AddChild(model);
-            shooter.Loadout.ApplyGunRefire(stats.GunRefireSeconds);
+            shooter.Weapons.Loadout.ApplyGunRefire(stats.GunRefireSeconds);
             var spos = tpos + new Vector3(0f, 0f, 300f);
             shooter.Setup(new FlightModel(stats), null, new CamParams(), spos, spos + Vector3.Forward,
                 spawnThrottle: 1f, spawnSpeed: targetSpeed);
             ctx.Host.AddChild(shooter);
 
-            var groups = shooter.Loadout!.FirableGuns.ToList();
+            var groups = shooter.Weapons.Loadout!.FirableGuns.ToList();
             ctx.Note($"{ShooterPlane} gun groups: {string.Join("; ", groups.Select(g => $"{g.Mount} {g.Weapon.Id} vel={g.Weapon.Velocity ?? 0f:0} range={g.Weapon.Range ?? 0f:0} refire={g.RefireSeconds:0.###}s (FIRE_RATE {g.Weapon.FireRate:0.#}/s) spread={g.Weapon.CannonSpread ?? 0f:0.#}deg muzzles={g.MuzzleCount}"))}");
             ctx.Note($"assist: inaccuracy={Mathf.RadToDeg(stats.StickyBulletInaccuracy):0.##}deg catchup={stats.StickyBulletCatchupRate:0.##}/s forget={stats.StickyBulletForgetInterval:0.##}s; target {TargetPlane} at {targetSpeed:0} m/s");
 
@@ -187,9 +183,9 @@ internal static class GunHitRateSuites
                     bool probeHit = false;
                     float off = Mathf.DegToRad(sc.OffDeg);
                     var s = tpos + sc.Range * new Vector3(Mathf.Sin(off), 0f, Mathf.Cos(off));
-                    shooter.SelectGunGroup(gi);
+                    shooter.Weapons.SelectGunGroup(gi);
                     shooter.IsHumanPiloted = sc.Assist;
-                    shooter.LeadingAimAssist = sc.Lead;
+                    shooter.Targeting.LeadingAimAssist = sc.Lead;
                     // The snap control takes the catch-up lag out: one tick reaches the scan's answer.
                     stats.StickyBulletCatchupRate = sc.Snap ? 1f / StepDt : shippedCatchup;
                     float drift = 0f;
@@ -223,7 +219,7 @@ internal static class GunHitRateSuites
                         int tail = Mathf.CeilToInt((sc.Range * 1.5f / speed + 0.2f) / StepDt);
                         for (int i = 0; i < burst + tail && target.InPlay && shooter.InPlay; i++)
                         {
-                            shooter.AutoFire = i < burst;
+                            shooter.Weapons.AutoFire = i < burst;
                             if (i == burst)
                                 drift = Mathf.Max(drift, Mathf.RadToDeg(placedNose.AngleTo(shooter.NoseDirection)));
                             float before = Combined(target);
@@ -233,7 +229,7 @@ internal static class GunHitRateSuites
                             target.SimStep(StepDt);
                             moved += Mathf.Max(0f, before - Combined(target));
                         }
-                        shooter.AutoFire = false;
+                        shooter.Weapons.AutoFire = false;
                         endRange += shooter.WorldPosition.DistanceTo(target.WorldPosition) / (Passes * Repeats);
                         turned = Mathf.Max(turned, Mathf.RadToDeg(target.NoseDirection.AngleTo(Vector3.Forward)));
                     }
@@ -252,9 +248,9 @@ internal static class GunHitRateSuites
             var pipGroup = groups[0];
             float pipSpeed = pipGroup.Weapon.Velocity ?? ProjectilePool.DefaultVelocity;
             var pipFrom = tpos + 300f * new Vector3(Mathf.Sin(Mathf.DegToRad(25f)), 0f, Mathf.Cos(Mathf.DegToRad(25f)));
-            shooter.SelectGunGroup(0);
+            shooter.Weapons.SelectGunGroup(0);
             shooter.IsHumanPiloted = false;
-            shooter.LeadingAimAssist = false;
+            shooter.Targeting.LeadingAimAssist = false;
             stats.StickyBulletCatchupRate = shippedCatchup;
             liveDamage = false;
             float PipperShots(bool worldPoint)
@@ -285,7 +281,7 @@ internal static class GunHitRateSuites
                     shooter.RespawnAt(pipFrom, pipFrom + nose * 100f);
                     for (int i = 0; i < Mathf.CeilToInt(1f / StepDt); i++)
                     {
-                        shooter.AutoFire = i == 0;
+                        shooter.Weapons.AutoFire = i == 0;
                         Pin();
                         pool.SimStep(StepDt);
                         shooter.SimStep(StepDt);
@@ -293,7 +289,7 @@ internal static class GunHitRateSuites
                     }
                 }
 
-                shooter.AutoFire = false;
+                shooter.Weapons.AutoFire = false;
                 return fired > 0 ? (float)hits / fired : 0f;
             }
 
@@ -320,7 +316,7 @@ internal static class GunHitRateSuites
             ctx.Check(rayGap < PipperRayGapDeg,
                 $"…and the same intercept in the shooter's frame lies on the marker's muzzle ray, so the two differ only by the camera's parallax ({rayGap:0.000} deg)");
             shooter.IsHumanPiloted = true;
-            shooter.LeadingAimAssist = false;
+            shooter.Targeting.LeadingAimAssist = false;
 
             CompareHulls(ctx, planesGamez, textures, TargetPlane);
             CompareHulls(ctx, planesGamez, textures, ShooterPlane);

@@ -6,6 +6,13 @@ One `## src/...` entry per module, body at most 8 lines, 12 for the highest-traf
 
 Traps do not live here; the rule is in `docs/architecture.md`.
 
+## src/Utils/CullLayers.cs
+The visual-layer bits shared across the world build, effects and the display rig: the Enhanced sun,
+the spyglass sun, the flat-sea marker, layer 1, the headset layer, the head overlay and the world
+flare band. They live here so `Mech3` and `Effects` can name them without depending on
+`Display.SplitScreen`, which keeps the private per-player, own-airframe and first-person bands and
+builds the masks.
+
 ## src/Utils/HoldToRepeat.cs
 Tap-versus-hold timing for a single button: `Press` arms the timer, `Tick(dt)` returns true once
 the initial delay has elapsed and then once per repeat interval until `Release`. A zero repeat
@@ -483,7 +490,7 @@ other rebuild. The VIDEO page shows it as the Ground Cover dropdown under 3D Sce
 ## src/Utils/ViewportQuality.cs
 What `AntiAliasingSetting` and `RenderScaleSetting` write on a 3D viewport, gathered here because
 there are four viewports to write them on: the root viewport `Launch/Launcher.cs` owns, and the SubViewports
-`Flight/Hud/CockpitOverlay.cs`, `Flight/Camera/SpyglassView.cs` and `UI/Boards/SplitScreen.cs` build. `Apply` runs once per viewport at
+`Flight/Hud/CockpitOverlay.cs`, `Flight/Camera/SpyglassView.cs` and `Display/SplitScreen.cs` build. `Apply` runs once per viewport at
 construction and remembers it weakly; `ReapplyAll` writes the settings resolved now on every one still alive (a live mode switch, an Options apply). FXAA and SMAA go to `ScreenSpaceAA`, TAA to `UseTaa`. Below native the scale runs through
 `Scaling3DModeEnum.Fsr2` under `fsr2` and `Fsr` otherwise, and above native through `Bilinear`, the one mode Godot
 supersamples in. At native only `fsr2` writes a scaling mode, `Fsr2` at 1.0, which runs as anti-aliasing alone. `off` at

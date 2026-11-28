@@ -701,7 +701,7 @@ until each direction is let go. `ActionMap.Shares(left, right, binding)` lets an
 control with any non-order action, so neither a rebind nor a saved keymap naming only the d-pad's
 flight actions strips the d-pad from either side; a key, or two orders on one pad control, still steal.
 
-The layer is live only on a seat with `FlightController.FlightOrdered` set, which
+The layer is live only on a seat with `FlightController.Seat.FlightOrdered` set, which
 `CareerDirector.Begin` sets on the captain when a wingman flies. `PollInput` turns the mask off
 while crashed, and `PollFlightOrders` reads no order while crashed, halted or under a sheet, so Y
 stays the respawn there. `CareerDirector.Order` posts `WINGMEN: <ORDER>` on every pane and queues

@@ -171,7 +171,7 @@ public sealed class OptionsDef
     public bool? AutoHeadTurn { get; set; }
 
     /// <summary>Whether each gun round leaves along its own shot's intercept
-    /// (<c>FlightController.LeadingAimAssist</c>). Null is never set, which reads as off.</summary>
+    /// (<c>SeatTargeting.LeadingAimAssist</c>). Null is never set, which reads as off.</summary>
     public bool? LeadingAimAssist { get; set; }
 
     /// <summary>Whether the targeting HUD marks the tracked hostile's intercept point

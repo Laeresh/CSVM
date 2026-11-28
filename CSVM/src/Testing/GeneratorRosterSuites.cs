@@ -121,8 +121,8 @@ internal static class GeneratorRosterSuites
                 $"the generated aircraft wears the block's own name");
             // The template's militia def decides the livery as much as the fit and the skills do,
             // and the launch is built under the shipped-skins reading, which the def outranks.
-            ctx.Check(launched.ShippedSkins && launched.Scheme?.Pattern == NitroPattern,
-                $"…and its militia def's authored '{NitroPattern}' livery ('{launched.Scheme?.Pattern ?? "-"}')");
+            ctx.Check(launched.Presentation.ShippedSkins && launched.Presentation.Scheme?.Pattern == NitroPattern,
+                $"…and its militia def's authored '{NitroPattern}' livery ('{launched.Presentation.Scheme?.Pattern ?? "-"}')");
             ctx.Check(pilot.Machine == null
                       || pilot.Machine.ActivationRange >= skills.MinAiActiveDist,
                 $"the plan's volumes reach the machine under the min_ai_active_dist floor");
@@ -134,8 +134,8 @@ internal static class GeneratorRosterSuites
                 AiPilot.HoldingCourse(spare, spare + Vector3.Forward), ShippedSkins: true));
             ctx.Check(!fallback.Nitro.Installed,
                 $"a spawn with no roster block installs no injector");
-            ctx.Check(fallback.Scheme == null,
-                $"…and names no militia def, so it keeps the shipped skins ('{fallback.Scheme?.Pattern ?? "-"}')");
+            ctx.Check(fallback.Presentation.Scheme == null,
+                $"…and names no militia def, so it keeps the shipped skins ('{fallback.Presentation.Scheme?.Pattern ?? "-"}')");
 
             roster.ClearMembership();
         }

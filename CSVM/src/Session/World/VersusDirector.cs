@@ -214,10 +214,10 @@ public sealed class VersusDirector
                 else if (_rotation != null)
                     rule = rule with { Placement = new ReturnPlacement.Rotation(() => Respawn(seat, lastKiller[seat])) };
                 pilot.Rule = rule;
-                pilot.Match = match;                  // R-ownership gate: board-up ⇒ rematch
+                pilot.Modes.Match = match;                  // R-ownership gate: board-up ⇒ rematch
                 // ⚠ No rematch key on the way to Game Scores. The next round is a lobby launch, and
                 // Zeppelin vs Zeppelin's Restart would land twice.
-                pilot.RestartMatch = _landOnScores == null ? RestartFromKey : null;
+                pilot.Modes.RestartMatch = _landOnScores == null ? RestartFromKey : null;
                 pilot.Downed += (victim, killer) =>
                 {
                     if (victim >= 0 && victim < lastKiller.Length)
@@ -602,7 +602,7 @@ public sealed class VersusDirector
         // A local match puts back every seat it flies, a bot included, from its own rotation. The
         // last round's live ordnance goes once here: the pool is shared, so no respawn may clear it.
         if (seatRigs.Count > 0)
-            seatRigs[0].Controller?.Projectiles?.Clear();
+            seatRigs[0].Controller?.Weapons.Projectiles?.Clear();
         foreach (var rig in seatRigs)
         {
             if (rig.Controller is not { } controller)

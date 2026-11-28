@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using CSVM.Display;
 using CSVM.Extraction;
 using CSVM.Utils;
 using Godot;
@@ -297,12 +298,12 @@ public sealed class SceneBuilder
 
     /// <summary>The stencil value the stereo interior's opaque and cutout surfaces write. A
     /// full-view layer drawn over the world reads it to leave the interior clear, wherever its
-    /// depth (<c>UI/Boards/HeadLockedQuads.cs</c>). Nothing else in the game writes the stencil.</summary>
+    /// depth (<c>Display/HeadLockedQuads.cs</c>). Nothing else in the game writes the stencil.</summary>
     internal const int XrInteriorStencil = 1;
 
     /// <summary>The draw order of the stereo interior's blended surfaces, its glass and decals. They
     /// draw after the world's transparents, the flare and the whiteout, and under the flash and the
-    /// fade. That is the flat cockpit pass's order. <c>UI/Boards/HeadLockedQuads.cs</c> keeps
+    /// fade. That is the flat cockpit pass's order. <c>Display/HeadLockedQuads.cs</c> keeps
     /// its quads on either side.</summary>
     internal const int XrInteriorBlendPriority = 110;
 
@@ -656,6 +657,8 @@ void fragment() {
     // The first gamez material skinned with each texture, by name without extension or case. Built
     // on the first replacement surface that asks.
     private Dictionary<string, int>? _materialByTexture;
+    // Whether the subtree being built is solid by its collisionSkip, colliders or not (BuildSubtree).
+    private bool _solid = true;
 
     /// <param name="fullbright">Render unshaded, like the original's world pass: texture × baked
     /// vertex colour, ignoring scene lights.</param>
@@ -721,6 +724,10 @@ void fragment() {
     /// <summary>Mesh instances built with shadow casting off by <see cref="CastsNoShadow"/>, the
     /// ground the baked terrain shadow casts from (<c>Effects.TerrainShadow</c>).</summary>
     public List<MeshInstance3D> ShadowlessMeshes { get; } = new();
+
+    /// <summary>The rest of the built solid mesh instances (no sky, deck or billboard), which the vegetation's
+    /// ground normals read with <see cref="ShadowlessMeshes"/> (<c>Effects.TerrainShadow</c>).</summary>
+    public List<MeshInstance3D> CastingMeshes { get; } = new();
 
     /// <summary>The <c>decal</c> instances drawing <see cref="ShadowDecalTextures"/>, beside their node's
     /// <c>mesh</c>. Read by the suites.</summary>
@@ -813,13 +820,13 @@ void fragment() {
     public IReadOnlyList<(ShaderMaterial Material, string TextureName)> TexturedMaterials => _texturedMaterials;
 
     /// <summary>The shader condition that the drawing camera is a spyglass disc's, which shows the flat
-    /// sea: it carries <see cref="UI.Boards.SplitScreen.FlatSeaLayer"/> and not the sun's layer. Read in
+    /// sea: it carries <see cref="CullLayers.FlatSeaLayer"/> and not the sun's layer. Read in
     /// both stages: the ocean's grid collapses on it and the sheet's hide steps back. The vegetation
     /// cards and clumps keep no cell for a near model on it (<c>ClutterBuilder.ModelShare</c>). ⚠ Keep the sun's
     /// bit; a pass reporting every layer (a fresh camera, a shadow pass) would read as the disc. ⚠ Keep
     /// it a property: a field runs this type's engine statics, which the unit-test host cannot build.</summary>
     internal static string FlatSeaEye => string.Create(System.Globalization.CultureInfo.InvariantCulture,
-        $"((CAMERA_VISIBLE_LAYERS & {UI.Boards.SplitScreen.FlatSeaLayer | UI.Boards.SplitScreen.SunLayer}u) == {UI.Boards.SplitScreen.FlatSeaLayer}u)");
+        $"((CAMERA_VISIBLE_LAYERS & {CullLayers.FlatSeaLayer | CullLayers.SunLayer}u) == {CullLayers.FlatSeaLayer}u)");
 
     /// <summary>Gets or sets the render priority a blended surface otherwise at 0 draws at. It is 0, or past
     /// the volumetric slab while one draws (<c>Session.World.VolumetricClouds</c>). The slab reads opaque depth
@@ -1535,6 +1542,9 @@ void light() {{
         LoadProgress.Tick();
         var n3d = new Node3D { Name = Sanitize(node.Name) };
         NodeMade?.Invoke(n3d);
+        // Solid whether or not this build makes colliders, for CastingMeshes; inherited like collidable.
+        bool wasSolid = _solid;
+        _solid &= collisionSkip == null || !collisionSkip(node);
         try
         {
             FillSubtree(n3d, node, skip, collisionSkip, collidable, forceDoubleSided, forceLit, zoneGate, applyActive);
@@ -1545,6 +1555,10 @@ void light() {{
             // the renderer, and a release build crashes in its teardown freeing it.
             n3d.Free();
             throw;
+        }
+        finally
+        {
+            _solid = wasSolid;
         }
         return n3d;
     }
@@ -1614,6 +1628,10 @@ void light() {{
                 {
                     mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
                     ShadowlessMeshes.Add(mi);
+                }
+                else if (_solid)
+                {
+                    CastingMeshes.Add(mi);
                 }
                 // Billboard meshes were recentered on their quad center; put the instance
                 // there so the material's billboard pivots at the center, not the node origin.
@@ -3149,13 +3167,19 @@ void fragment() {{");
                 ? "    FOG = vec4(csky_fog_color_at(CAMERA_POSITION_WORLD), csky_fog_on * fog_amt);"
                 : "    ALBEDO = mix(ALBEDO, csky_fog_color_at(CAMERA_POSITION_WORLD), csky_fog_on * fog_amt);");
         }
+        // SDFGI's floor, as the world arms take it. SDFGI replaces the ambient and a plane aloft reads
+        // almost none, so it draws black at night. The interior's pass keeps GI off.
+        bool planeGiFloor = shaded && !sunLit && GraphicsMode.Enhanced && !interiorFloor;
+        if (planeGiFloor)
+            sb.AppendLine("    EMISSION = ALBEDO * csky_gi_ambient_fill;");
         // Light falling on the texel, as the sun-lit arm's point term is; emission so no N.L shades it, faded with the fog.
         if (aircraftPoint)
         {
             string gain = AircraftMuzzleGain.ToString("0.0##", System.Globalization.CultureInfo.InvariantCulture);
+            string op = planeGiFloor ? "+=" : "=";
             sb.AppendLine(fogged
-                ? $"    EMISSION = csky_srgb_to_linear(v_aircraft_point) * base_col.rgb * {gain} * (1.0 - csky_fog_on * fog_amt);"
-                : $"    EMISSION = csky_srgb_to_linear(v_aircraft_point) * base_col.rgb * {gain};");
+                ? $"    EMISSION {op} csky_srgb_to_linear(v_aircraft_point) * base_col.rgb * {gain} * (1.0 - csky_fog_on * fog_amt);"
+                : $"    EMISSION {op} csky_srgb_to_linear(v_aircraft_point) * base_col.rgb * {gain};");
         }
         // The fill a dark zone lacks, on the albedo Godot's ambient multiplies. Emission, so no N.L
         // or shadow dims it, which is what an ambient term is.

@@ -97,9 +97,8 @@ internal static class TurretHullBlockSuites
                     Collider = PlaneCollider.Build(model),
                     Damage = new PlaneDamage(st.DestroyableParts),
                     PlayerIndex = 0,
-                    Projectiles = live,
-                    UseKeyboard = false,
-                    AllowPause = false,
+                    Weapons = { Projectiles = live },
+                    Seat = { UseKeyboard = false, AllowPause = false },
                 };
                 rig.AddChild(model);
                 rig.Setup(new FlightModel(st), ctx.Camera, new CamParams(), hull.GlobalPosition,

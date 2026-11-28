@@ -852,7 +852,7 @@ every reader of it agrees with the headset. No flat pane takes any of this.
 | Death camera | The authored spot, holding the level heading that faces the nearest point of the aircraft's track ahead (`XrMount.Watch`), so a passing aircraft crosses the view and swings at most about 90° round. |
 | Flyby | The authored spot's flank offset, but `StaticCameras.VrBehindM` (20 m) behind the tail instead of ahead of the nose, held for the drawn watch time plus `VrExtraWatchS` (1 s). Each new spot is a cut whose level heading faces the aircraft, which then flies away ahead of the seat. |
 | A spent pilot watching another aircraft | The VR chase on the watched aircraft. |
-| A presenting cutscene | Not around the seat: the theater screen plays it as a stereo pair over a dark surround (`UI/Boards/StereoPair.cs`). The origin stands at the cutscene camera's eye, so the sky centres where the pair is drawn from, on the level heading it held as the cutscene took the camera. A shot change inside the cutscene is no cut. |
+| A presenting cutscene | Not around the seat: the theater screen plays it as a stereo pair over a dark surround (`Display/StereoPair.cs`). The origin stands at the cutscene camera's eye, so the sky centres where the pair is drawn from, on the level heading it held as the cutscene took the camera. A shot change inside the cutscene is no cut. |
 | A camera another owner drives: the spectator and photo-mode cameras, the weapon lab's orbit | That camera's eye with its heading only. |
 
 Nothing in this table rolls or pitches the player's horizon except the aircraft the player flies:

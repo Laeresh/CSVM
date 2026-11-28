@@ -466,11 +466,11 @@ internal static class LookStickSuites
     private static void PadlockSortie(TestContext ctx, GameClock clock, FlightController plane,
         StringBuilder report)
     {
-        plane.Targeting = new TargetSelection();
+        plane.Targeting.Selection = new TargetSelection();
         // Offered fresh every frame off the plane's CURRENT pose, so the bearing under test stays
         // put while the aeroplane flies: abeam to port and below, 500 m out.
         var offset = new Vector3(-500f, -250f, 0f);
-        plane.TargetInput.Objectives = list => list.Add(new AimCandidate
+        plane.Targeting.Objectives = list => list.Add(new AimCandidate
         {
             Position = plane.WorldPosition + (plane.GlobalBasis * offset),
             Team = InstantActionRuntime.EnemyTeam,
@@ -479,8 +479,8 @@ internal static class LookStickSuites
             ConeOverride = AimAssist.NoConeOverride,
         });
         Step(clock, plane, 2);
-        ctx.Check(plane.Targeting.Current is { } acquired && ReferenceEquals(acquired.Source, PadlockMark),
-            $"the pilot has a real selection to padlock onto before the key is pressed ({plane.Targeting.Current?.Name})");
+        ctx.Check(plane.Targeting.Selection.Current is { } acquired && ReferenceEquals(acquired.Source, PadlockMark),
+            $"the pilot has a real selection to padlock onto before the key is pressed ({plane.Targeting.Selection.Current?.Name})");
 
         Press(clock, plane, InputAction.TrackTarget);
         ctx.Check(plane.Head?.Mode == LookMode.Padlock,
@@ -512,8 +512,8 @@ internal static class LookStickSuites
         report.AppendLine($"padlock: bearing {Mathf.RadToDeg(azimuth):0.##}°/{Mathf.RadToDeg(elevation):0.##}° " +
             $"off by {azDeg:0.##}°/{elDeg:0.##}°, camera dir {Fmt(held)}");
 
-        plane.TargetInput.Objectives = null;
-        plane.Targeting = null;
+        plane.Targeting.Objectives = null;
+        plane.Targeting.Selection = null;
     }
 
     // One press and release of a bound action, each on its own frame, so the head sees the press

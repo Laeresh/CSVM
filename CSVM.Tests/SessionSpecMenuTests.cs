@@ -244,7 +244,7 @@ public class SessionSpecMenuTests
         {
             many.Add("player_bhawk");
         }
-        Assert.Equal(UI.Boards.SplitScreen.MaxPlayers, SessionSpec.FromMenu(Cli(), "C1", many, MenuMode.Free).Players);
+        Assert.Equal(Display.SplitScreen.MaxPlayers, SessionSpec.FromMenu(Cli(), "C1", many, MenuMode.Free).Players);
     }
 
     // ---- The third mode and its chapter roster ---------------------------------------------------

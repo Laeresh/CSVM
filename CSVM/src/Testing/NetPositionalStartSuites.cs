@@ -333,15 +333,15 @@ internal static class NetPositionalStartSuites
     private static int Burst(GameSession host, GameSession guest, out int rebuilt)
     {
         var shooter = guest.SeatRigs[1].Controller!;
-        var here = shooter.Projectiles!;
-        var there = host.SeatRigs[1].Controller!.Projectiles!;
+        var here = shooter.Weapons.Projectiles!;
+        var there = host.SeatRigs[1].Controller!.Weapons.Projectiles!;
         here.ScoredShooters.Add(shooter.PlayerIndex);
         there.ScoredShooters.Add(host.SeatRigs[1].Controller!.PlayerIndex);
         int mineBefore = here.CannonRoundsFired;
         int theirsBefore = there.CannonRoundsFired;
-        shooter.AutoFire = true;
+        shooter.Weapons.AutoFire = true;
         Lockstep(BurstSteps, host, guest);
-        shooter.AutoFire = false;
+        shooter.Weapons.AutoFire = false;
         Lockstep(SettleSteps, host, guest);
         rebuilt = there.CannonRoundsFired - theirsBefore;
         return here.CannonRoundsFired - mineBefore;
@@ -368,10 +368,10 @@ internal static class NetPositionalStartSuites
         End end, Capture capture, bool remote, StringBuilder report)
     {
         var after = seat.Controller;
-        report.AppendLine($"{who}: seat 1 '{before.Loadout?.Def.Def ?? "-"}' -> '{after?.Loadout?.Def.Def ?? "-"}' " +
+        report.AppendLine($"{who}: seat 1 '{before.Weapons.Loadout?.Def.Def ?? "-"}' -> '{after?.Weapons.Loadout?.Def.Def ?? "-"}' " +
             $"remote={after?.RemoteOwned} group={after?.Group} captured inert={end.Staged.Inert}");
         ctx.Check(after != null && !ReferenceEquals(after, before)
-                  && string.Equals(after.Loadout?.Def.Def, capture.Wanted.Def, StringComparison.OrdinalIgnoreCase),
+                  && string.Equals(after.Weapons.Loadout?.Def.Def, capture.Wanted.Def, StringComparison.OrdinalIgnoreCase),
             $"on the {who}, the guest's seat is rebuilt on '{capture.Wanted.Def}', the record callback {capture.Code} names");
         ctx.Check(after?.RemoteOwned == remote,
             $"…{(remote ? "still a copy fed from the guest's samples" : "and still flown here")} on the {who}");

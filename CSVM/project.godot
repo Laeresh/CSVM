@@ -13,6 +13,15 @@ config/name="CSVM"
 config/version="0.8.0"
 run/main_scene="res://scenes/Main.tscn"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
+; The engine's startup splash. splash.png is kept, not imported (splash.png.import), so the project
+; still imports no texture ([rendering] below). It is rendered from packaging/splash.html, which
+; says how.
+boot_splash/bg_color=Color(0, 0, 0, 1)
+boot_splash/image="res://splash.png"
+; An exported build opens its window at the player's last screen, mode and size, which the game
+; writes to this file (ResolutionSetting.StartupFile). The editor binary, which every scripted run
+; and RunGame.ps1 use, keeps the 1280x720 window below.
+config/project_settings_override.template="user://window.cfg"
 
 [display]
 

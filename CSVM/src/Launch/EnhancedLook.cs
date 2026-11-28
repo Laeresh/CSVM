@@ -304,7 +304,7 @@ public static class EnhancedLook
         }
         // On a layer every pane camera draws and the spyglass disc's does not. The disc is lit by a
         // shadowless copy instead (Flight/Camera/SpyglassSun), so it renders no shadow pass.
-        sun.Layers = UI.Boards.SplitScreen.SunLayer;
+        sun.Layers = CullLayers.SunLayer;
         // Four splits because the useful range spans an aircraft's own shadow a few metres below
         // it and a skyline several kilometres out.
         sun.ShadowEnabled = true;

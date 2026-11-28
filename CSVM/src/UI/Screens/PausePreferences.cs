@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CSVM.Bindings;
+using CSVM.Display;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.UI.Boards;
@@ -339,11 +340,11 @@ public sealed partial class PausePreferences : Control
         {
             if (IsInstanceValid(seat) && seat.IsHumanPiloted)
             {
-                seat.AutoHeadTurn = applied.AutoHeadTurn;
-                seat.LeadingAimAssist = applied.LeadingAimAssist == true;
-                seat.LeadMarker = applied.LeadMarker == true;
+                seat.Look.AutoHeadTurn = applied.AutoHeadTurn;
+                seat.Targeting.LeadingAimAssist = applied.LeadingAimAssist == true;
+                seat.Targeting.LeadMarker = applied.LeadMarker == true;
                 seat.PilotHud.SetThrottlePlateShown(applied.ThrottlePlate == true);
-                if (seat.Targeting is { } targeting)
+                if (seat.Targeting.Selection is { } targeting)
                 {
                     targeting.NearestAfterKill = applied.NearestAfterKill == true;
                 }
@@ -398,7 +399,7 @@ public sealed partial class PausePreferences : Control
         }
 
         _mouseMode = Input.MouseMode;
-        Input.MouseMode = Input.MouseModeEnum.Hidden;
+        Input.MouseMode = MouseCapture.DrawnPointerMode;
         _tookCursor = true;
     }
 

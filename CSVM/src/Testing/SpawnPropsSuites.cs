@@ -43,7 +43,7 @@ internal static class SpawnPropsSuites
             foreach (var rig in new[] { player, ai })
             {
                 CheckSilentSpawn(ctx, rig, "the assembler's first spawn");
-                ctx.Check(!rig.Propellers.Stopped && rig.CrashRuntime!.SuppressedMotionAnims.Contains(rig.Propellers.SpinAnim),
+                ctx.Check(!rig.Propellers.Stopped && rig.CrashRig.Runtime!.SuppressedMotionAnims.Contains(rig.Propellers.SpinAnim),
                     $"{rig.Name}: …with the discs on the slot and PropAnimator the only writer on them");
             }
 
@@ -76,7 +76,7 @@ internal static class SpawnPropsSuites
             var gyros = new[] { player, cabbie };
             foreach (var rig in gyros)
             {
-                var runtime = rig.CrashRuntime!;
+                var runtime = rig.CrashRig.Runtime!;
                 ctx.Check(rig.Propellers.SpinAnim == rotorAnim,
                     $"{rig.Name}: the autogyro's def names its own spin definition spin={rig.Propellers.SpinAnim}");
                 ctx.Check(runtime.AnimStateOf(rotorAnim) != 0 && runtime.AnimStateOf(EffectCatalogue.DefaultSpinPropsAnim) == 0,
@@ -85,7 +85,7 @@ internal static class SpawnPropsSuites
                     $"{rig.Name}: …with its motion suppressed, so PropAnimator stays the only writer on the discs");
             }
 
-            var plain = ordinary.CrashRuntime!;
+            var plain = ordinary.CrashRig.Runtime!;
             ctx.Check(ordinary.Propellers.SpinAnim == EffectCatalogue.DefaultSpinPropsAnim,
                 $"{ordinary.Name}: the Warhawk's def names spinprops spin={ordinary.Propellers.SpinAnim}");
             ctx.Check(plain.AnimStateOf(EffectCatalogue.DefaultSpinPropsAnim) != 0 && plain.AnimStateOf(rotorAnim) == 0,
@@ -95,9 +95,9 @@ internal static class SpawnPropsSuites
             var flown = new[] { cabbie, ordinary };
             foreach (var rig in flown)
             {
-                rig.CrashRuntime!.ManualAdvance = true;
+                rig.CrashRig.Runtime!.ManualAdvance = true;
                 ctx.Check(rig.TryChokeEngine(3f) && rig.Propellers.Stopped
-                          && rig.CrashRuntime.AnimStateOf(rig.Propellers.StopAnim) != 0,
+                          && rig.CrashRig.Runtime.AnimStateOf(rig.Propellers.StopAnim) != 0,
                     $"{rig.Name}: the choke started {rig.Propellers.StopAnim}");
             }
 
@@ -106,15 +106,15 @@ internal static class SpawnPropsSuites
                 foreach (var rig in flown)
                 {
                     rig.SimStep(Dt);
-                    rig.CrashRuntime!.Advance(Dt);
+                    rig.CrashRig.Runtime!.Advance(Dt);
                 }
             }
 
             foreach (var rig in flown)
             {
-                rig.CrashRuntime!.Advance(Dt);
+                rig.CrashRig.Runtime!.Advance(Dt);
                 bool rotor = !ReferenceEquals(rig, cabbie) || Shown(rig, "rotor1");
-                ctx.Check(!rig.Propellers.Stopped && rig.CrashRuntime.AnimStateOf(rig.Propellers.SpinAnim) != 0
+                ctx.Check(!rig.Propellers.Stopped && rig.CrashRig.Runtime.AnimStateOf(rig.Propellers.SpinAnim) != 0
                           && Shown(rig, "prop1") && !Shown(rig, "staticprop1") && rotor,
                     $"{rig.Name}: the restart ran {rig.Propellers.SpinAnim} and put the discs back stopped={rig.Propellers.Stopped} prop1={Shown(rig, "prop1")} staticprop1={Shown(rig, "staticprop1")} rotor1={rotor}");
             }
@@ -126,7 +126,7 @@ internal static class SpawnPropsSuites
     // startprops must stay loaded, or the per-definition check passes on nothing.
     internal static void CheckSilentSpawn(TestContext ctx, FlightController rig, string what)
     {
-        if (rig.CrashRuntime is not { } runtime)
+        if (rig.CrashRig.Runtime is not { } runtime)
         {
             ctx.Check(false, $"{rig.Name}: {what} left a crash rig to read");
             return;
@@ -305,7 +305,7 @@ internal static class SpawnPropsSuites
     private static void CheckOwnShipSilent(TestContext ctx, FlightController player, SoundArchive sounds,
         Dictionary<string, SoundDef> defs)
     {
-        if (player.Audio is not { } audio)
+        if (player.Presentation.Audio is not { } audio)
         {
             ctx.Check(false, $"{player.Name}: the seat built its own-ship audio");
             return;

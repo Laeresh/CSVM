@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Flight.Camera;
@@ -73,22 +74,22 @@ public sealed partial class SpyglassView : SubViewport
     }
 
     /// <summary>The picture's cull mask: <paramref name="paneMask"/> less the pilot's own airframe's
-    /// layer (<see cref="UI.Boards.SplitScreen.OwnAirframeLayer"/>) and the world flare's band. Under
+    /// layer (<see cref="Display.SplitScreen.OwnAirframeLayer"/>) and the world flare's band. Under
     /// <paramref name="enhanced"/> it takes the shadowless sun (<see cref="SpyglassSun"/>) and the flat
-    /// sea (<see cref="UI.Boards.SplitScreen.FlatSeaLayer"/>). <paramref name="headset"/> drops the
+    /// sea (<see cref="CullLayers.FlatSeaLayer"/>). <paramref name="headset"/> drops the
     /// headset's two layers, whose quads ride any camera. ⚠ NOT decoded, and do not put the airframe back on the
     /// decode's authority: the original's update touches no per-object visibility (docs/org/spyglass.md).</summary>
     public static uint DiscMask(uint paneMask, uint ownLayer, bool enhanced, bool headset = false)
     {
-        uint mask = paneMask & ~UI.Boards.SplitScreen.WorldFlareBand;
+        uint mask = paneMask & ~CullLayers.WorldFlareBand;
         if (headset)
         {
-            mask &= ~(UI.Boards.SplitScreen.HeadsetLayer | UI.Boards.SplitScreen.HeadOverlayLayer);
+            mask &= ~(CullLayers.HeadsetLayer | CullLayers.HeadOverlayLayer);
         }
 
         return enhanced
-            ? (mask & ~ownLayer & ~UI.Boards.SplitScreen.SunLayer)
-                | UI.Boards.SplitScreen.SpyglassSunLayer | UI.Boards.SplitScreen.FlatSeaLayer
+            ? (mask & ~ownLayer & ~CullLayers.SunLayer)
+                | CullLayers.SpyglassSunLayer | CullLayers.FlatSeaLayer
             : mask & ~ownLayer;
     }
 

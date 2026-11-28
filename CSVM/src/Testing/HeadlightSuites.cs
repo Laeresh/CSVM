@@ -162,9 +162,8 @@ internal static class HeadlightSuites
         Idle(seat);
         ctx.Check(!off && seat.Headlight.Light.ShadowEnabled,
             $"the beam casts no shadow with Shadow Quality Off and one at Ultra (off={off}, ultra={seat.Headlight.Light.ShadowEnabled})");
-        var reach = seat.Headlight.Reach!;
-        ctx.Check(reach.Visible && !reach.ShadowEnabled && reach.SpotRange > seat.Headlight.Light.SpotRange,
-            $"while the far light past the near one's range lights unshadowed at any level (range {reach.SpotRange} over {seat.Headlight.Light.SpotRange}, shadow {reach.ShadowEnabled})");
+        ctx.Check(seat.Headlight.Light.SpotRange == Headlight.Range,
+            $"and the shadow reaches the whole beam (shadowed range {seat.Headlight.Light.SpotRange} of {Headlight.Range})");
         Press(seat, Key.H);
     }
 
@@ -243,8 +242,7 @@ internal static class HeadlightSuites
         {
             PlayerIndex = player,
             IsHumanPiloted = human,
-            UseKeyboard = true,
-            PadDevices = Array.Empty<int>(),
+            Seat = { UseKeyboard = true, PadDevices = Array.Empty<int>() },
             Name = $"HeadlightSeat{made.Count}",
         };
         made.Add(rig);
@@ -262,11 +260,9 @@ internal static class HeadlightSuites
             Collider = PlaneCollider.Build(model),
             PlayerIndex = index,
             IsHumanPiloted = true,
-            Projectiles = pool,
+            Weapons = { Projectiles = pool },
             RemotePoses = received,
-            UseKeyboard = true,
-            PadDevices = Array.Empty<int>(),
-            AllowPause = false,
+            Seat = { UseKeyboard = true, PadDevices = Array.Empty<int>(), AllowPause = false },
             Name = name,
         };
         rig.AddChild(model);

@@ -90,8 +90,8 @@ public sealed partial class IncomingFire : Node
     {
         if (_weaponId != null)
             return _weapons.Get(_weaponId);
-        if (target.Loadout != null)
-            foreach (var g in target.Loadout.FirableGuns)
+        if (target.Weapons.Loadout != null)
+            foreach (var g in target.Weapons.Loadout.FirableGuns)
                 return g.Weapon;
         return null;
     }

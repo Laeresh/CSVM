@@ -290,7 +290,7 @@ internal sealed class LaunchBoards(SessionSpec spec, BasePaths paths)
         var pause = new Flight.Modes.PauseState();
         var board = OriginalPauseBoard.Build(
             pause, _ => new UI.Boards.MenuInput { Keyboard = true }, paths.DataRoot, paths.Data.Rimage, sheet, readout);
-        var layer = new CanvasLayer { Name = "pause_board_aid", Layer = UI.Boards.HudLayers.Board };
+        var layer = new CanvasLayer { Name = "pause_board_aid", Layer = Display.HudLayers.Board };
         layer.AddChild(board);
         parent.AddChild(layer);
         pause.TryToggle(0);

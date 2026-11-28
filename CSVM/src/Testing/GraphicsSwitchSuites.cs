@@ -584,7 +584,7 @@ internal static class GraphicsSwitchSuites
                     }
 
                     puffer.Show(0);
-                    int wantPriority = on ? UI.Boards.HeadLockedQuads.OverSlabPriority : 0;
+                    int wantPriority = on ? Display.HeadLockedQuads.OverSlabPriority : 0;
                     ctx.Check(pufferMaterial.RenderPriority == wantPriority,
                         $"at {word} a puffer draws at priority {wantPriority}, {(on ? "after the slab and before the rain" : "among the world's transparents")} ({pufferMaterial.RenderPriority})");
                     // The screen copy predates the slab, so over it the mix background must answer the march's trace.
@@ -593,7 +593,7 @@ internal static class GraphicsSwitchSuites
                         == MultiMeshEmitterRenderer.VariantCode(true, false, enhanced: false, stereo: false);
                     ctx.Check(pufferMaterial.Shader.Code == wantMix && wantMix.Contains("dst_copy", StringComparison.Ordinal) == on && faithfulSame,
                         $"ABLE-TO-FAIL CONTROL: at {word} a puffer's mix text {(on ? "composites against the cloud rebuilt from the march's trace" : "is its text with no slab, byte for byte")}, and the faithful text is one text both ways (worn matches {pufferMaterial.Shader.Code == wantMix}, faithful same {faithfulSame})");
-                    int wantRain = on ? UI.Boards.HeadLockedQuads.RainOverSlabPriority : 0;
+                    int wantRain = on ? Display.HeadLockedQuads.RainOverSlabPriority : 0;
                     ctx.Check(Precipitation.DrawPriority == wantRain,
                         $"at {word} the rain draws at priority {wantRain}, {(on ? "after the puffers over the slab" : "among the world's transparents")} ({Precipitation.DrawPriority})");
                     ctx.Check(CloudShadow.Live is { } shadows && shadows.CloudsLayer == on && shadows.Tune == shadows.Saved,
@@ -1070,7 +1070,7 @@ internal static class GraphicsSwitchSuites
                         && Mech3.ClutterBuilder.ModelShare.StartsWith($"({Mech3.SceneBuilder.FlatSeaEye} ? 1.0 : ", StringComparison.Ordinal),
                     $"every model cell draws on the models' layer alone, which no spyglass disc draws, and a disc's camera reads the card past the band, so it draws whole there");
                 ctx.Check(code.Contains("v_cloud = csky_terrain_unlit(", StringComparison.Ordinal) && card.Contains("v_cloud = csky_terrain_unlit(", StringComparison.Ordinal)
-                        && code.Contains("csky_sun_vertex_light_at(v_normal", StringComparison.Ordinal)
+                        && code.Contains("csky_vegetation_vertex_light_at(v_normal", StringComparison.Ordinal)
                         && drawn.All(m => m.CastShadow == GeometryInstance3D.ShadowCastingSetting.Off) && !code.Contains("MAIN_CAM_INV_VIEW_MATRIX", StringComparison.Ordinal),
                     $"the card and the model darken under the baked terrain shadow, the model shades by its normals, and neither casts a shadow without --vegetation-shadows");
 
@@ -1955,9 +1955,10 @@ internal static class GraphicsSwitchSuites
     }
 
     [Suite("canopy-activation",
-        "CM02's script-hidden islands carry no Enhanced vegetation in a C3 flight at rich: no canopy clump and no crown "
-        + "model stands in a canopy cell painted only by a switched-off world node; switching those islands on builds "
-        + "clumps and crowns over them, and switching them off again takes them away")]
+        "the islands C3's scripts hide carry no Enhanced vegetation in a flight at rich, CM02's by name and CM01's by area "
+        + "toggle: no canopy clump, no crown model and no Rich card (the brushed palms included) stands in a canopy cell "
+        + "painted only by a switched-off world node; switching those islands on builds clumps and crowns over them, and "
+        + "switching them off again takes them away")]
     internal static void CanopyActivation(TestContext ctx)
     {
         RequireData(ctx, "C3");
@@ -1968,13 +1969,25 @@ internal static class GraphicsSwitchSuites
         {
             VegetationQualitySetting.Resolve(VegetationQualitySetting.Rich, null, null);
             VegetationModelsSetting.Resolve(VegetationModelsSetting.Near, null, null);
-            var live = Open(ctx, true, 1, "C3", "--mission=M02");
+            Mission("M02");
+            Mission("M01");
+        }
+        finally
+        {
+            VegetationModelsSetting.Resolve(launchedModels, null, null);
+            VegetationQualitySetting.Resolve(launched, null, null);
+            Restore(wasEnhanced);
+        }
+
+        void Mission(string mission)
+        {
+            var live = Open(ctx, true, 1, "C3", $"--mission={mission}");
             try
             {
                 if (!live.Built || live.Session.Vegetation?.CanopyClumpField is not { } field || live.Session.Vegetation?.Clutter is not { } clutter
                     || clutter.Vegetation is not { } entry || clutter.Gamez.FindByName("world1") is not { HasArea: true } w)
                 {
-                    ctx.Check(false, $"the rich C3 M02 flight builds its clumps");
+                    ctx.Check(false, $"the rich C3 {mission} flight builds its clumps");
                     return;
                 }
 
@@ -1993,21 +2006,28 @@ internal static class GraphicsSwitchSuites
                     if (holds && n.GetParent() is Node3D parent && parent.IsVisibleInTree())
                         islands.Add(n);
                 });
-                // Baked as the session bakes, the brush's painted ground included.
-                CanopyMask Bake(Func<GameZNode, bool>? prune) => CanopyMask.FromPainted(
+                // The islands' ground: the cells the picks paint only through switched-off nodes. The shown bake keeps the
+                // brush's canopy on visible land, never on the sea, the ground under an island the brush must not take.
+                CanopyMask Bake(Func<GameZNode, bool>? prune, bool brushed) => CanopyMask.FromPainted(
                     Mech3.VegetationGround.Painted(clutter.Gamez, canopy, switchedOff: prune), w.AreaLeft, w.AreaTop, w.AreaRight, w.AreaBottom,
-                    clutter.Mask, Mech3.VegetationGround.BrushedCanopy(clutter.Gamez, entry, clutter.Mask, switchedOff: prune));
-                var every = Bake(null);
-                var shown = Bake(n => off.Contains(n.Index));
+                    clutter.Mask, !brushed || clutter.Mask is not { } brush ? Array.Empty<Vector3>()
+                        : Mech3.VegetationGround.Painted(clutter.Gamez, t => !TextureArchive.IsSea(t) && Mech3.VegetationScatter.Brushed(entry, t) is { Canopy: true }, switchedOff: prune)
+                            .Chunk(3).Where(t => brush.ThickenedIn(t.Min(p => p.X), t.Min(p => p.Z), t.Max(p => p.X), t.Max(p => p.Z))).SelectMany(t => t).ToArray());
+                var every = Bake(null, false);
+                var shown = Bake(n => off.Contains(n.Index), true);
                 bool OnHidden(Vector3 at) => every.CellAt(at.X, at.Z) is int c and >= 0 && every.PaintedShare(c) > 0f && shown.PaintedShare(c) == 0f;
                 (int Clumps, int Crowns) Over(Mech3.CanopyClumps.Field f) => (f.Clumps.Count(c => OnHidden(c.Base)), f.Crowns.Count(c => OnHidden(c.At)));
+                // Every Rich card standing there, the brushed palms and their near models among them.
+                int RichCards() => (clutter.ExportedKinds ?? new List<ClutterBuilder.KindExport>()).Select((k, e) => k.Rich is { } r
+                    ? r.Placements.Where((p, i) => p.Basis.Determinant() != 0f && clutter.Activation?.IsHidden(e, i) != true && OnHidden(p.Origin)).Count() : 0).Sum();
 
                 int hiddenCells = Enumerable.Range(0, every.Width * every.Height).Count(c => every.PaintedShare(c) > 0f && shown.PaintedShare(c) == 0f);
                 ctx.Check(islands.Count > 0 && hiddenCells > 0,
-                    $"CM02's script switches off {islands.Count} island(s) holding canopy, {hiddenCells} canopy cells painted by them alone");
+                    $"C3 {mission}'s script switches off {islands.Count} island(s) holding canopy, {hiddenCells} canopy cells painted by them alone");
                 var (clumps, crowns) = Over(field);
-                ctx.Check(clumps == 0 && crowns == 0,
-                    $"at mission start no clump ({clumps} of {field.Clumps.Count}) and no crown model ({crowns} of {field.Crowns.Count}) stands over hidden canopy alone");
+                int cards = RichCards();
+                ctx.Check(clumps == 0 && crowns == 0 && cards == 0,
+                    $"{mission} at mission start: no clump ({clumps} of {field.Clumps.Count}), no crown model ({crowns} of {field.Crowns.Count}) and no Rich card ({cards}) stands over hidden canopy alone");
 
                 foreach (var island in islands)
                     AnimRuntime.SetSubtreeActive(island, true);
@@ -2015,7 +2035,7 @@ internal static class GraphicsSwitchSuites
                 var on = live.Session.Vegetation?.CanopyClumpField;
                 var (clumpsOn, crownsOn) = on != null ? Over(on) : (0, 0);
                 ctx.Check(clumpsOn > 0 && crownsOn > 0,
-                    $"switched on, the islands carry {clumpsOn} clump(s) and {crownsOn} crown model(s) over their canopy");
+                    $"{mission} switched on, the islands carry {clumpsOn} clump(s) and {crownsOn} crown model(s) over their canopy");
 
                 foreach (var island in islands)
                     AnimRuntime.SetSubtreeActive(island, false);
@@ -2023,18 +2043,12 @@ internal static class GraphicsSwitchSuites
                 var again = live.Session.Vegetation?.CanopyClumpField;
                 var (clumpsOff, crownsOff) = again != null ? Over(again) : (-1, -1);
                 ctx.Check(clumpsOff == 0 && crownsOff == 0 && again!.Clumps.Count == field.Clumps.Count && again.Crowns.Count == field.Crowns.Count,
-                    $"switched off again, they carry none ({clumpsOff} clumps, {crownsOff} crowns) and the field is the first build's size ({again?.Clumps.Count} clumps)");
+                    $"{mission} switched off again, they carry none ({clumpsOff} clumps, {crownsOff} crowns) and the field is the first build's size ({again?.Clumps.Count} clumps)");
             }
             finally
             {
                 live.Close();
             }
-        }
-        finally
-        {
-            VegetationModelsSetting.Resolve(launchedModels, null, null);
-            VegetationQualitySetting.Resolve(launched, null, null);
-            Restore(wasEnhanced);
         }
     }
 
@@ -4000,7 +4014,7 @@ internal static class GraphicsSwitchSuites
             $"{label}: one spyglass sun serves the session's {rig.Session.Rigs.Count} panes ({Count<SpyglassSun>(rig.Session)} found)");
         ctx.Check(copy != null && ReferenceEquals(copy.Source, rig.Sun) && SpyglassSun.Matches(rig.Sun, copy),
             $"{label}: it matches the sun's bearing, colour and energy with no shadow, on the disc's layer alone ({Light(rig.Sun)} against {(copy != null ? Light(copy) : "no copy")})");
-        ctx.Check(rig.Sun.Layers == UI.Boards.SplitScreen.SunLayer && rig.Sun.ShadowEnabled,
+        ctx.Check(rig.Sun.Layers == CullLayers.SunLayer && rig.Sun.ShadowEnabled,
             $"{label}: the sun casts, on its own layer (0x{rig.Sun.Layers:X5})");
     }
 
@@ -4020,9 +4034,9 @@ internal static class GraphicsSwitchSuites
         foreach (var pane in panes)
         {
             uint mask = pane.Camera.CullMask;
-            ctx.Check((mask & UI.Boards.SplitScreen.SpyglassSunLayer) == 0 && (mask & UI.Boards.SplitScreen.SunLayer) != 0,
+            ctx.Check((mask & CullLayers.SpyglassSunLayer) == 0 && (mask & CullLayers.SunLayer) != 0,
                 $"{label}: pane {pane.Index + 1} draws the sun's layer and not the copy's (0x{mask:X5})");
-            ctx.Check((mask & UI.Boards.SplitScreen.FlatSeaLayer) == 0,
+            ctx.Check((mask & CullLayers.FlatSeaLayer) == 0,
                 $"{label}: pane {pane.Index + 1} does not carry the flat-sea marker, so it draws the wave ocean (0x{mask:X5})");
             ctx.Check((mask & Mech3.VegetationModels.Layer) != 0,
                 $"{label}: pane {pane.Index + 1} draws the near vegetation models' layer (0x{mask:X5})");
@@ -4033,16 +4047,16 @@ internal static class GraphicsSwitchSuites
             uint disc = view.DiscCullMask;
             view.Idle();
             bool fromPane = panes.Any(p =>
-                disc == SpyglassView.DiscMask(p.Camera.CullMask, UI.Boards.SplitScreen.OwnAirframeLayer(p.Index), enhanced));
-            bool sun = (disc & UI.Boards.SplitScreen.SunLayer) != 0;
-            bool copy = (disc & UI.Boards.SplitScreen.SpyglassSunLayer) != 0;
-            bool flat = (disc & UI.Boards.SplitScreen.FlatSeaLayer) != 0;
+                disc == SpyglassView.DiscMask(p.Camera.CullMask, Display.SplitScreen.OwnAirframeLayer(p.Index), enhanced));
+            bool sun = (disc & CullLayers.SunLayer) != 0;
+            bool copy = (disc & CullLayers.SpyglassSunLayer) != 0;
+            bool flat = (disc & CullLayers.FlatSeaLayer) != 0;
             ctx.Check(fromPane && sun != enhanced && copy == enhanced && flat == enhanced,
                 $"{label}: a disc draws its pane's view less its own airframe, with {(enhanced ? "the copy in place of the sun and the flat-sea marker" : "the sun itself and no flat-sea marker")} (0x{disc:X5}: sun {sun}, copy {copy}, flat sea {flat})");
             ctx.Check(!enhanced || (disc & Mech3.VegetationModels.Layer) == 0,
                 $"{label}: and under Enhanced draws no near vegetation model (0x{disc:X5})");
-            ctx.Check((disc & UI.Boards.SplitScreen.WorldFlareBand) == 0
-                && panes.Any(p => (p.Camera.CullMask & UI.Boards.SplitScreen.WorldFlareLayer(p.Index)) != 0),
+            ctx.Check((disc & CullLayers.WorldFlareBand) == 0
+                && panes.Any(p => (p.Camera.CullMask & Display.SplitScreen.WorldFlareLayer(p.Index)) != 0),
                 $"{label}: and leaves out the world flare, which its pane draws (0x{disc:X6})");
         }
     }
@@ -5027,10 +5041,10 @@ internal static class GraphicsSwitchSuites
 
     // Whether a pane camera draws the instance. A wake sheet that steps aside sits on the flat-sea layer alone.
     private static bool PaneDraws(VisualInstance3D instance) =>
-        (instance.Layers & UI.Boards.SplitScreen.PaneCullMask(uint.MaxValue)) != 0;
+        (instance.Layers & Display.SplitScreen.PaneCullMask(uint.MaxValue)) != 0;
 
     private static bool SteppedAside(VisualInstance3D instance) =>
-        instance.Layers == UI.Boards.SplitScreen.FlatSeaLayer && !PaneDraws(instance);
+        instance.Layers == CullLayers.FlatSeaLayer && !PaneDraws(instance);
 
     private static string SheetLayers(IEnumerable<MeshInstance3D> sheets) =>
         string.Join(", ", sheets.Select(s => string.Create(CultureInfo.InvariantCulture, $"{s.GetParent()?.Name}=0x{s.Layers:X}")));

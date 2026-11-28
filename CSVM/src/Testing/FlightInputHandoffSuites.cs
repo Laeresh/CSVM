@@ -50,9 +50,7 @@ internal static class FlightInputHandoffSuites
         {
             PlayerIndex = 0,
             IsHumanPiloted = true,
-            UseKeyboard = false,
-            PadDevices = Array.Empty<int>(),
-            AllowPause = false,
+            Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
             Name = "InputHandbackPilot",
         };
         try
@@ -205,7 +203,7 @@ internal static class FlightInputHandoffSuites
         try
         {
             pilot = HumanRig(ctx, ctx.Planes, textures, pool, StuntSpawnSpeed);
-            pilot.Stunt = run;
+            pilot.Modes.Stunt = run;
             var start = pilot.WorldPosition;
             Fly(pilot, 30);
 
@@ -326,7 +324,7 @@ internal static class FlightInputHandoffSuites
         {
             pilot = HumanRig(ctx, ctx.Planes, textures, pool, StuntSpawnSpeed);
             pilot.Nitro.Installed = true;
-            pilot.Stunt = run;
+            pilot.Modes.Stunt = run;
             Fly(pilot, 5);
             float full = NitroSystem.Capacity;
             ctx.Check(Mathf.Abs(pilot.Nitro.Charge - full) < 1e-3f, $"the rig spawns on a full tank, {pilot.Nitro.Charge:0.00} of {full:0}");
@@ -418,8 +416,8 @@ internal static class FlightInputHandoffSuites
         try
         {
             pilot = HumanRig(ctx, ctx.Planes, textures, pool, StuntSpawnSpeed);
-            pilot.Stunt = run;
-            pilot.RerunCount = StartCount.Rerun;
+            pilot.Modes.Stunt = run;
+            pilot.Modes.RerunCount = StartCount.Rerun;
             // The spawn state a plain respawn leaves, which GO must reproduce bit for bit.
             var spawnPos = pilot.WorldPosition;
             var spawnNose = pilot.NoseDirection;
@@ -521,7 +519,7 @@ internal static class FlightInputHandoffSuites
     private static void PauseResumed(TestContext ctx, FlightController pilot)
     {
         var state = new PauseState();
-        pilot.PauseState = state;
+        pilot.Seat.PauseState = state;
         ctx.Check(!pilot.PollPauseForTest(null), $"the flight is running before the sheet goes up");
         ctx.Check(state.TryToggle(0) && pilot.PollPauseForTest(null),
             $"the pause sheet halts the flight for the player who opened it");
@@ -542,11 +540,11 @@ internal static class FlightInputHandoffSuites
         pilot.PollPauseForTest(null);
         state.ForceResume();
         pilot.PollPauseForTest(null);
-        pilot.AutoFire = true;
+        pilot.Weapons.AutoFire = true;
         ctx.Check(pilot.GunTriggerReadsForTest(false),
             $"ABLE-TO-FAIL CONTROL: --fire fires through a resume with no button down at all");
-        pilot.AutoFire = false;
-        pilot.PauseState = null;
+        pilot.Weapons.AutoFire = false;
+        pilot.Seat.PauseState = null;
     }
 
     // Half the tank, taken off the tank itself: the burn is dt x lever x BurnRate, and half a tank
@@ -570,10 +568,8 @@ internal static class FlightInputHandoffSuites
                 ? PlaneDamage.For(stats) : null,
             PlayerIndex = FlightRoster.ShooterIdBase - 1,
             IsHumanPiloted = true,
-            Projectiles = live,
-            UseKeyboard = false,
-            PadDevices = Array.Empty<int>(),
-            AllowPause = false,
+            Weapons = { Projectiles = live },
+            Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
             Team = AimAssist.PlayerTeam,
             Name = "LiveRespawnPilot",
         };

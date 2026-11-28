@@ -368,12 +368,12 @@ internal static class NetWorldSuites
     {
         var gunner = host.Wire.World!.AiAt(0)!;
         var copy = guest.Wire.World!.AiAt(0)!;
-        var pool = guest.SeatRigs[1].Controller!.Projectiles!;
+        var pool = guest.SeatRigs[1].Controller!.Weapons.Projectiles!;
         pool.ScoredShooters.Add(copy.PlayerIndex);
         int before = pool.CannonRoundsFired;
-        gunner.AutoFire = true;
+        gunner.Weapons.AutoFire = true;
         Lockstep(60, host, guest);
-        gunner.AutoFire = false;
+        gunner.Weapons.AutoFire = false;
         Lockstep(SettleSteps, host, guest);
         int rounds = pool.CannonRoundsFired - before;
         ctx.Note($"AI fire: {rounds} round(s) spawned on the guest from the host's events");

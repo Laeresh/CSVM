@@ -1100,7 +1100,7 @@ three codes. Three divergences, each deliberate:
   only in `FUN_004735b0` at mission start, giving `wingman_4` the PLAYER's own scheme, the opposite
   direction. The original keeps the Fortune Hunters Balmoral seen at the controls; CSVM's carry is
   the user's own at-the-controls reading, taken over that trace by this project's standing rule
-  that a human's seen result outranks an instrument. `FlightController.Scheme`/`ShippedSkins`
+  that a human's seen result outranks an instrument. `AircraftPresentation.Scheme`/`ShippedSkins`
   record what painted a rig, so `FlightRoster.RunSwap` can read the captured rig's back even when a
   real enemy roster spawn's `ShippedSkins` reading resolved it to no scheme at all: that null has to
   carry too, or the rebuild falls back to the player's own default livery.

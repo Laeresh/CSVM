@@ -236,9 +236,8 @@ internal static class TargetingSuites
                     Damage = new PlaneDamage(stats.DestroyableParts),
                     PlayerIndex = playerIndex,
                     Team = team,
-                    Projectiles = live,
-                    UseKeyboard = false,
-                    AllowPause = false,
+                    Weapons = { Projectiles = live },
+                    Seat = { UseKeyboard = false, AllowPause = false },
                 };
                 rig.AddChild(model);
                 rig.Setup(new FlightModel(stats), ctx.Camera, new CamParams(), pos, pos + Vector3.Forward);
@@ -249,7 +248,7 @@ internal static class TargetingSuites
             self = BuildRig(0, AimAssist.PlayerTeam, Vector3.Zero);
             friendly = BuildRig(1, AimAssist.PlayerTeam, new Vector3(0f, 0f, -200f));
             hostile = BuildRig(2, InstantActionRuntime.EnemyTeam, new Vector3(0f, 0f, -400f));
-            self.Targeting = new TargetSelection();
+            self.Targeting.Selection = new TargetSelection();
 
             ctx.Check(ReferenceEquals(live.RigOfShooter(2), hostile)
                       && ReferenceEquals(live.RigOfShooter(0), self),
@@ -260,17 +259,17 @@ internal static class TargetingSuites
 
             var impact = new Vector3(0f, 0f, -2f);
             self.TakeProjectileHit(gun, impact, "nose", ProjectilePool.NoShooter);
-            ctx.Check(self.Targeting.Attackers.Count == 0,
+            ctx.Check(self.Targeting.Selection.Attackers.Count == 0,
                 $"an unowned round (a turret's, a zeppelin broadside) records no attacker, there is nobody to target");
             self.TakeProjectileHit(gun, impact, "nose", friendly.PlayerIndex);
-            ctx.Check(self.Targeting.Attackers.Count == 0,
+            ctx.Check(self.Targeting.Selection.Attackers.Count == 0,
                 $"friendly fire records no attacker either: the engine's gate is a shooter on a DIFFERENT, non-zero team");
             self.TakeProjectileHit(gun, impact, "nose", hostile.PlayerIndex);
-            ctx.Check(self.Targeting.Attackers.Count == 1
-                      && ReferenceEquals(self.Targeting.Attackers[0], hostile),
-                $"a hostile round puts its shooter on the queue Next Enemy walks first count={self.Targeting.Attackers.Count}");
+            ctx.Check(self.Targeting.Selection.Attackers.Count == 1
+                      && ReferenceEquals(self.Targeting.Selection.Attackers[0], hostile),
+                $"a hostile round puts its shooter on the queue Next Enemy walks first count={self.Targeting.Selection.Attackers.Count}");
             self.TakeProjectileHit(gun, impact, "nose", hostile.PlayerIndex);
-            ctx.Check(self.Targeting.Attackers.Count == 1,
+            ctx.Check(self.Targeting.Selection.Attackers.Count == 1,
                 $"…and a second round from the same shooter does not list it twice");
         }
         finally
@@ -883,12 +882,12 @@ internal static class TargetingSuites
                 $"{tag}'s pane selects {foe} on the Enemy cycle in red ({marked?.Class.ToString() ?? "nothing"} {marked?.Name})");
             ctx.Check(placed is { } at && hud.Size.X > 0f && pane.HasPoint(at.Anchor),
                 $"and its target HUD places {foe}'s marker inside the {hud.Size.X:0}x{hud.Size.Y:0} pane (on screen {placed?.OnScreen}, at {placed?.Anchor})");
-            ctx.Check(own.VersusStatusLine is { StatusShown: true },
+            ctx.Check(own.Modes.VersusStatusLine is { StatusShown: true },
                 $"and {tag}'s pane carries the match status line");
 
             // ABLE-TO-FAIL CONTROL: Target Nothing on the same path leaves the HUD nothing to draw.
             // A person is never the tracked-hostile fallback, so no marker stands in for it.
-            own.Targeting?.Clear();
+            own.Targeting.Selection?.Clear();
             own._Process(1.0 / 60.0);
             hud._Process(0.0);
             ctx.Check(hud.SelectedPlacement() == null && hud.TrackedHostile == null,
@@ -1141,10 +1140,8 @@ internal static class TargetingSuites
                     PlayerIndex = FlightRoster.ShooterIdBase + index,
                     IsHumanPiloted = false,
                     Pilot = AiPilot.HoldingCourse(pos, pos + Vector3.Forward),
-                    Projectiles = live,
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Weapons = { Projectiles = live },
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                 };
                 fc.AddChild(model);
                 fc.Setup(new FlightModel(stats), null, new CamParams(), pos, pos + Vector3.Forward);
@@ -1330,10 +1327,8 @@ internal static class TargetingSuites
                 PlayerIndex = FlightRoster.ShooterIdBase,
                 IsHumanPiloted = false,
                 Pilot = AiPilot.HoldingCourse(Vector3.Zero, Vector3.Forward),
-                Projectiles = live,
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Weapons = { Projectiles = live },
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                 Name = "ai1_bogey",
             };
             bogey.AddChild(model);
@@ -1404,13 +1399,13 @@ internal static class TargetingSuites
                 $"CONTROL: it is NOT the sim pose the gates read ({hud.PlanePos}), which is the tick-quantised eye the disc used to jitter from");
 
             // What the picture may draw. The own-airframe layer is the one bit the disc drops.
-            uint own = UI.Boards.SplitScreen.OwnAirframeLayer(0);
+            uint own = Display.SplitScreen.OwnAirframeLayer(0);
             ctx.Check(hud.Picture is { } masked && (masked.DiscCullMask & own) == 0
                       && (ctx.Camera.CullMask & own) != 0,
                 $"the disc's camera drops the layer this pilot's own aeroplane is drawn on (0x{hud.Picture?.DiscCullMask:X5} against the pane's 0x{ctx.Camera.CullMask:X5}), so no part of the aircraft the eye sits inside is in the picture");
             ctx.Check(hud.Picture is { } kept
-                      && (kept.DiscCullMask & UI.Boards.SplitScreen.OwnAirframeLayer(1)) != 0
-                      && kept.DiscCullMask == (ctx.Camera.CullMask & ~own & ~UI.Boards.SplitScreen.WorldFlareBand),
+                      && (kept.DiscCullMask & Display.SplitScreen.OwnAirframeLayer(1)) != 0
+                      && kept.DiscCullMask == (ctx.Camera.CullMask & ~own & ~CullLayers.WorldFlareBand),
                 $"CONTROL: it drops that ONE bit and the world flare's band and nothing else, so the world, every AI aircraft and a splitscreen neighbour's aeroplane are all still in the picture");
 
             hud.ReleaseSpyglass();
@@ -1420,7 +1415,7 @@ internal static class TargetingSuites
             // The other half of the exclusion, on a REAL built airframe standing in for the
             // pilot's own: the stamp a human rig applies moves every mesh onto that one layer, so
             // dropping the bit takes the whole aeroplane out rather than its root node alone.
-            UI.Boards.SplitScreen.SetVisualLayer(model, own);
+            Display.SplitScreen.SetVisualLayer(model, own);
             uint discMask = SpyglassView.DiscMask(ctx.Camera.CullMask, own, Utils.GraphicsMode.Enhanced);
             var (meshes, inDisc) = DrawnUnder(model, discMask);
             var (_, inPane) = DrawnUnder(model, ctx.Camera.CullMask);
@@ -1609,7 +1604,7 @@ internal static class TargetingSuites
         {
             var eye = ctx.Camera.GlobalTransform;
             var targeting = new TargetSelection();
-            own = new FlightController { Targeting = targeting };
+            own = new FlightController { Targeting = { Selection = targeting } };
             // Behind the camera and inside the spyglass's 2000 m cap, so the picture comes up.
             var bogey = TargetRef.ForAircraft(
                 new AimCandidate
@@ -1766,10 +1761,8 @@ internal static class TargetingSuites
                 PlayerIndex = FlightRoster.ShooterIdBase,
                 IsHumanPiloted = false,
                 Pilot = AiPilot.HoldingCourse(Vector3.Zero, Vector3.Forward),
-                Projectiles = live,
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Weapons = { Projectiles = live },
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
             };
             victim.AddChild(model);
             victim.Setup(new FlightModel(stats), null, new CamParams(), Vector3.Zero, Vector3.Forward);

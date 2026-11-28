@@ -425,10 +425,8 @@ internal static class DropoffPlacementSuites
                 Collider = PlaneCollider.Build(model),
                 PlayerIndex = FlightRoster.ShooterIdBase,
                 IsHumanPiloted = true,
-                Projectiles = pool,
-                UseKeyboard = false,
-                PadDevices = Array.Empty<int>(),
-                AllowPause = false,
+                Weapons = { Projectiles = pool },
+                Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
                 Team = AimAssist.PlayerTeam,
                 Name = "DropoffPlacementPlayer",
             };

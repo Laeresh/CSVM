@@ -5,6 +5,7 @@ using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.InstantAction;
 using CSVM.Session.Roster;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Session.Campaign;
@@ -174,6 +175,44 @@ public sealed class CampaignRosterPlan
 
     /// <summary>Blocks that plan to nothing, with the reason.</summary>
     public IReadOnlyList<(string Name, string Why)> Skipped { get; private set; } = Array.Empty<(string, string)>();
+
+    /// <summary>Where a planned block really spawns: a world node of its name in the tree, else
+    /// its authored coordinates and yaw. The node lets a mission that animates the aircraft into
+    /// place agree with the roster. <c>CampaignDirector.BuildRoster</c> and
+    /// <see cref="AircraftStarts"/> both place through this.</summary>
+    public static (Vector3 Position, Vector3 Forward) PlacedPose(RosterSpawnPlan spawn,
+        Func<string, IReadOnlyList<Node3D>>? findNodes) =>
+        findNodes?.Invoke(spawn.Name) is { Count: > 0 } nodes && nodes[0].IsInsideTree()
+            ? (nodes[0].GlobalPosition, -nodes[0].GlobalTransform.Basis.Z)
+            : (spawn.Position, spawn.Forward);
+
+    /// <summary>The placed start of every aircraft in play at mission start: the points a co-op
+    /// <see cref="StartGrid"/> keeps its slots clear of. A deactivated block is left out, since an
+    /// inert aircraft does not collide. Surface hulls are left out too: none starts within reach
+    /// of a shipped line. Empty, with a warning, when the roster cannot be read.</summary>
+    public static List<Vector3> AircraftStarts(ZrdrSet zrdr, ZrdrSet chapterZrdr, ZrdrSet missionZrdr,
+        Func<string, IReadOnlyList<Node3D>>? findNodes)
+    {
+        CampaignRosterPlan plan;
+        try
+        {
+            plan = Build(AiSkills.LoadRoster(missionZrdr), VehicleDefs.Load(zrdr), AiNets.Load(chapterZrdr));
+        }
+        catch (Exception e)
+        {
+            Log.Warn("core", $"campaign: cannot read the roster ({e.Message}): the grid keeps clear of no AI start");
+            return new List<Vector3>();
+        }
+        var starts = new List<Vector3>();
+        foreach (var spawn in plan.Spawns)
+        {
+            if (!spawn.Surface && !spawn.Inert)
+            {
+                starts.Add(PlacedPose(spawn, findNodes).Position);
+            }
+        }
+        return starts;
+    }
 
     /// <summary>Plans the roster. The block named <paramref name="wingmanName"/> flies
     /// <paramref name="wingmanNode"/>, the profile's wingman airframe, or its own def on null.

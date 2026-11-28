@@ -40,7 +40,7 @@ public static class VegetationModels
     /// <summary>The visual layer every model node draws on, the sun's, which every pane camera draws and a spyglass
     /// disc's does not. No disc draws a model, and the card and C3's clumps draw whole there (ClutterBuilder's
     /// model share). ⚠ Never put a model on layer 1 as well: a layer mask draws on any shared bit.</summary>
-    public const uint Layer = UI.Boards.SplitScreen.SunLayer;
+    public const uint Layer = CullLayers.SunLayer;
 
     /// <summary>The shader parameter the card's Rich material and the model read the band from. It is zero on
     /// a card with no model, which then draws at every distance.</summary>
@@ -71,8 +71,8 @@ public static class VegetationModels
     // The sun on a model: the view's vertex term on its normal over the term's value at a half-lit
     // normal. Both read the view drawing it. A model keeps its graded brightness and gains a lit and a
     // shaded side.
-    private const string SunLitLines = "    vec2 sun_pair = csky_sun_light_at(CAMERA_POSITION_WORLD);\n"
-        + "    ALBEDO *= csky_sun_vertex_light_at(v_normal, CAMERA_POSITION_WORLD) / max(sun_pair.x + 0.5 * sun_pair.y, 1e-3);\n";
+    private const string SunLitLines = "    vec2 sun_pair = csky_vegetation_sun;\n"
+        + "    ALBEDO *= csky_vegetation_vertex_light_at(v_normal, CAMERA_POSITION_WORLD) / max(sun_pair.x + 0.5 * sun_pair.y, 1e-3);\n";
 
     private static readonly Dictionary<(bool Lit, bool Fogged, bool Canopy, bool Far, bool Gain), Shader> Shaders = new();
 

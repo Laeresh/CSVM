@@ -1777,10 +1777,10 @@ internal static class InstantActionSuites
             boards++;
         };
         seat.ControlHold = FlightControlHold.None;
-        seat.Stunt = run;
-        seat.StuntShots = camera;
-        seat.Scoreboard = null;
-        seat.Race = null;
+        seat.Modes.Stunt = run;
+        seat.Modes.StuntShots = camera;
+        seat.Modes.Scoreboard = null;
+        seat.Modes.Race = null;
         try
         {
             var shot = run.Zones[0];
@@ -1798,9 +1798,9 @@ internal static class InstantActionSuites
             // The completing frame: DebugCompleteStunt completes the run inside SimStep, ahead of
             // the return the solo scoreboard's finish pose takes, as the last gate pair would.
             seat.WarpTo(Above(late), 0f, 80f);
-            seat.DebugCompleteStunt = true;
+            seat.Modes.DebugCompleteStunt = true;
             seat.SimStep(Dt);
-            seat.DebugCompleteStunt = false;
+            seat.Modes.DebugCompleteStunt = false;
             mission.Advance(Dt);
             ctx.Check(run.AllComplete && mission.Outcome == InstantActionOutcome.Won && mission.HoldingWrapup
                     && seat.ControlHold == FlightControlHold.CommandsOnly,
@@ -1842,12 +1842,12 @@ internal static class InstantActionSuites
             ctx.Host.AddChild(scoreboard);
             try
             {
-                seat.Scoreboard = scoreboard;
+                seat.Modes.Scoreboard = scoreboard;
                 seat.Rerun();
                 seat.WarpTo(Above(late), 0f, 80f);
-                seat.DebugCompleteStunt = true;
+                seat.Modes.DebugCompleteStunt = true;
                 seat.SimStep(Dt);
-                seat.DebugCompleteStunt = false;
+                seat.Modes.DebugCompleteStunt = false;
                 var posed = seat.WorldPosition;
                 for (int i = 0; i < 30; i++)
                 {
@@ -1858,15 +1858,15 @@ internal static class InstantActionSuites
             }
             finally
             {
-                seat.Scoreboard = null;
+                seat.Modes.Scoreboard = null;
                 scoreboard.Free();
             }
         }
         finally
         {
             run.RunCompleted -= ZonesFlown;
-            seat.Stunt = null;
-            seat.StuntShots = null;
+            seat.Modes.Stunt = null;
+            seat.Modes.StuntShots = null;
             seat.ControlHold = FlightControlHold.None;
         }
     }

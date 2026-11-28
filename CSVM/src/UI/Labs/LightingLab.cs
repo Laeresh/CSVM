@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using CSVM.Display;
 using CSVM.Effects;
 using CSVM.Session.World;
 using CSVM.UI.Boards;

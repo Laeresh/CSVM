@@ -157,6 +157,10 @@ public sealed class VegetationScatterTests
         };
         Assert.Equal("palms", VegetationScatter.Brushed(entry, "sand.tif")!.Name);
         Assert.Null(VegetationScatter.Brushed(entry, "forest1.tif"));
+        // The sea under a switched-off island is never the brush's ground: C3's sheet, C1's, and the painted shallows.
+        Assert.Null(VegetationScatter.Brushed(entry, "wtr00000.tif"));
+        Assert.Null(VegetationScatter.Brushed(entry, "water1.tif"));
+        Assert.Null(VegetationScatter.Brushed(entry, "shore2.tif"));
         Assert.False(CanopyMask.IsCanopy(entry, "sand.tif"));
         Assert.Null(VegetationScatter.Brushed(new VegetationEntry { Sets = entry.Sets, Picks = entry.Picks }, "sand.tif"));
 

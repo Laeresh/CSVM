@@ -226,7 +226,7 @@ public sealed partial class OriginalPauseBoard : Control
         }
 
         _mouseMode = Input.MouseMode;
-        Input.MouseMode = Input.MouseModeEnum.Hidden;
+        Input.MouseMode = MouseCapture.DrawnPointerMode;
         _tookCursor = true;
     }
 

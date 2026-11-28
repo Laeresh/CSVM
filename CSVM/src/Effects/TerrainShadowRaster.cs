@@ -30,6 +30,21 @@ internal static class TerrainShadowRaster
     /// count.</summary>
     public static Result Run(Vector3[] tris, Vector3 sunDir, int bands)
     {
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        var (ground, w, h, origin, count) = Heights(tris, bands);
+        long t1 = System.Diagnostics.Stopwatch.GetTimestamp();
+        var line = new float[w * h];
+        var distance = new float[w * h];
+        Sweep(ground, w, h, sunDir, line, distance);
+        long t2 = System.Diagnostics.Stopwatch.GetTimestamp();
+        double tick = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        return new Result(w, h, origin, ground, line, distance, (t1 - t0) * tick, (t2 - t1) * tick, count);
+    }
+
+    /// <summary>The highest of <paramref name="tris"/> at each texel centre over their extent, row-major
+    /// along +X then +Z from <c>Origin</c>, <see cref="Empty"/> where none lies.</summary>
+    public static (float[] Ground, int Width, int Height, Vector2 Origin, int Bands) Heights(Vector3[] tris, int bands)
+    {
         float minX = float.MaxValue, minZ = float.MaxValue, maxX = float.MinValue, maxZ = float.MinValue;
         foreach (var v in tris)
         {
@@ -48,7 +63,6 @@ internal static class TerrainShadowRaster
         Array.Fill(ground, Empty);
         int count = Math.Clamp(Math.Min(bands, h / MinBandRows), 1, h);
         int rows = (h + count - 1) / count;
-        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         int triCount = tris.Length / 3;
         var spans = new (int Lo, int Hi)[triCount];
         for (int i = 0; i < triCount; i++)
@@ -58,13 +72,7 @@ internal static class TerrainShadowRaster
                 (int)Math.Ceiling((Math.Max(a.Z, Math.Max(b.Z, c.Z)) - minZ) / Cell));
         }
         Parallel.For(0, count, band => Fill(tris, spans, ground, w, minX, minZ, band * rows, Math.Min(h, (band + 1) * rows) - 1));
-        long t1 = System.Diagnostics.Stopwatch.GetTimestamp();
-        var line = new float[w * h];
-        var distance = new float[w * h];
-        Sweep(ground, w, h, sunDir, line, distance);
-        long t2 = System.Diagnostics.Stopwatch.GetTimestamp();
-        double tick = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-        return new Result(w, h, new Vector2(minX, minZ), ground, line, distance, (t1 - t0) * tick, (t2 - t1) * tick, count);
+        return (ground, w, h, new Vector2(minX, minZ), count);
     }
 
     /// <summary>The sun's share reaching a fragment at height <paramref name="y"/> under a texel's
@@ -75,6 +83,33 @@ internal static class TerrainShadowRaster
     {
         float soft = Math.Max(distance * grow, least);
         return 1f - (strength * Math.Clamp(((line - y) / soft) + 0.5f, 0f, 1f));
+    }
+
+    /// <summary>Each texel's ground normal from the neighbouring heights, as RG8 bytes: X then Z, each
+    /// mapped from -1..1 to 0..255. A texel beside empty ground reads level.</summary>
+    public static byte[] Normals(float[] ground, int w, int h)
+    {
+        var normals = new byte[ground.Length * 2];
+        Parallel.For(0, h, z =>
+        {
+            int z0 = Math.Max(z - 1, 0), z1 = Math.Min(z + 1, h - 1);
+            for (int x = 0; x < w; x++)
+            {
+                int x0 = Math.Max(x - 1, 0), x1 = Math.Min(x + 1, w - 1);
+                float l = ground[(z * w) + x0], r = ground[(z * w) + x1], b = ground[(z0 * w) + x], f = ground[(z1 * w) + x];
+                int i = (z * w) + x;
+                float dx = 0f, dz = 0f;
+                if (l > Empty && r > Empty && b > Empty && f > Empty)
+                {
+                    dx = x1 > x0 ? (r - l) / ((x1 - x0) * Cell) : 0f;
+                    dz = z1 > z0 ? (f - b) / ((z1 - z0) * Cell) : 0f;
+                }
+                float len = MathF.Sqrt(1f + (dx * dx) + (dz * dz));
+                normals[2 * i] = (byte)MathF.Round(((-dx / len) * 127.5f) + 127.5f);
+                normals[(2 * i) + 1] = (byte)MathF.Round(((-dz / len) * 127.5f) + 127.5f);
+            }
+        });
+        return normals;
     }
 
     // Rows r0..r1 of the ground: every triangle's plane at the texel centres inside it, the highest

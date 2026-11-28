@@ -140,7 +140,7 @@ internal static class WingmanFitSuites
 
     private static void FuryCarriesThePick(TestContext ctx, FlightController fury, StockLoadouts stock, WeaponDefs weapons)
     {
-        var loadout = fury.Loadout;
+        var loadout = fury.Weapons.Loadout;
         var furyStock = stock.For("pfury");
         if (loadout == null || furyStock == null)
         {
@@ -174,13 +174,13 @@ internal static class WingmanFitSuites
         return fit;
     }
 
-    private static string[] Ids(FlightController rig) => rig.Loadout is { } loadout ? Ids(loadout) : System.Array.Empty<string>();
+    private static string[] Ids(FlightController rig) => rig.Weapons.Loadout is { } loadout ? Ids(loadout) : System.Array.Empty<string>();
 
     private static string[] Ids(Loadout loadout) =>
         loadout.Guns.Select(g => g.Weapon.Id).Concat(loadout.Hardpoints.Select(h => h.Weapon.Id)).ToArray();
 
     private static string Describe(FlightController rig) =>
-        rig.Loadout is { } loadout
+        rig.Weapons.Loadout is { } loadout
             ? $"guns {string.Join(",", loadout.Guns.Select(g => g.Weapon.Id))}; pylons {string.Join(",", loadout.Hardpoints.Select(h => $"{h.Index}:{h.Weapon.Id}"))}"
             : "unarmed";
 }

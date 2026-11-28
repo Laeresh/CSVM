@@ -1229,7 +1229,7 @@ public sealed class CareerDirector
             }
 
             // The marker on the hookup cone, selected for the captain once its target pool offers it.
-            if (_homeward && !_dockMarked && _rigs.Count > 0 && _rigs[0].Controller?.Targeting?.Select(DockSite) == true)
+            if (_homeward && !_dockMarked && _rigs.Count > 0 && _rigs[0].Controller?.Targeting.Selection?.Select(DockSite) == true)
             {
                 _dockMarked = true;
                 Log.Info("core", $"career: the way home marks the hookup cone for the captain");
@@ -1480,7 +1480,7 @@ public sealed class CareerDirector
                 continue;
             }
 
-            bool torpedo = GunnerAcquisition.GasbagOrdnanceReady(raider.Loadout, raider.Pilot.Rocketeer, raider.InfiniteAmmo);
+            bool torpedo = GunnerAcquisition.GasbagOrdnanceReady(raider.Weapons.Loadout, raider.Pilot.Rocketeer, raider.Weapons.InfiniteAmmo);
             if (ZvzBotObjective.Pick(raider.WorldPosition, raider.NoseDirection, raider.Pilot.Machine?.AttackRange ?? 0f, torpedo,
                     _raidPursuers, _raidParts, gunner.Target, out string why) is { } target && !ReferenceEquals(target, gunner.Target))
             {
@@ -1767,7 +1767,7 @@ public sealed class CareerDirector
     {
         var guns = new GunChoice[CustomPlaneDef.GunSlots];
         var rockets = new Dictionary<string, int>(StringComparer.Ordinal);
-        if (ai.Loadout is { } loadout)
+        if (ai.Weapons.Loadout is { } loadout)
         {
             // ponytail: two gun groups on one slot keep the last one read; sum them if a fit binds two.
             foreach (var gun in loadout.Guns)
@@ -2179,7 +2179,7 @@ public sealed class CareerDirector
         captain.Downed += (_, _) => CaptainDown();
         if (_wingmen.Count > 0)
         {
-            captain.FlightOrdered = order => Order(order, TargetOf(captain));
+            captain.Seat.FlightOrdered = order => Order(order, TargetOf(captain));
             if (_session.DebugOrderPad && captain.PilotHud.AttachOrderPad() is { } pad)
             {
                 pad.Pad.Pinned = true;
@@ -2303,7 +2303,7 @@ public sealed class CareerDirector
         }
 
         // The boarding point marked for the captain once its target pool offers it.
-        if (!_boardingMarked && _rigs.Count > 0 && _rigs[0].Controller?.Targeting?.Select(BoardingSite) == true)
+        if (!_boardingMarked && _rigs.Count > 0 && _rigs[0].Controller?.Targeting.Selection?.Select(BoardingSite) == true)
         {
             _boardingMarked = true;
         }
@@ -2565,7 +2565,7 @@ public sealed class CareerDirector
             }
         }
 
-        if (aircraft.Loadout is { } loadout)
+        if (aircraft.Weapons.Loadout is { } loadout)
         {
             var toPlane = aircraft.PlaneModel?.GlobalTransform.AffineInverse() ?? Transform3D.Identity;
             foreach (var gun in loadout.Guns)
@@ -2639,7 +2639,7 @@ public sealed class CareerDirector
         }
 
         plane.Broken |= fresh;
-        foreach (var gun in plane.Aircraft.Loadout?.Guns ?? Array.Empty<GunGroup>())
+        foreach (var gun in plane.Aircraft.Weapons.Loadout?.Guns ?? Array.Empty<GunGroup>())
         {
             if (wholeGuns && !gun.IsTurret && gun.Slot is >= 1 and <= CustomPlaneDef.GunSlots && fresh.HasFlag(PlaneInstance.GunPart(gun.Slot - 1)))
             {
@@ -2666,7 +2666,7 @@ public sealed class CareerDirector
     // The captain's enemy selection as a gunner can hold it: a supply dump's site is its damage pool.
     private object? TargetOf(FlightController captain)
     {
-        if (captain.Targeting?.Current is not { Class: TargetClass.Enemy } current)
+        if (captain.Targeting.Selection?.Current is not { Class: TargetClass.Enemy } current)
         {
             return null;
         }

@@ -160,7 +160,7 @@ internal static class StuntRaceBotSuites
         {
             var session = end.Session;
             var bot = end.Built && session.SeatRigs.Count > BotSeat ? session.SeatRigs[BotSeat].Controller : null;
-            ctx.Check(end.Built && session.RaceDirector?.Race?.Of(BotSeat)?.Callsign == Callsign && session.RaceDirector?.Bots != null && bot is { Stunt: not null },
+            ctx.Check(end.Built && session.RaceDirector?.Race?.Of(BotSeat)?.Callsign == Callsign && session.RaceDirector?.Bots != null && bot is { Modes.Stunt: not null },
                 $"[{cell}] the Instant Action session races the bot under its callsign on its own run");
             if (session.RaceDirector?.Race?.Of(BotSeat) is not { } racer || session.RaceDirector?.Bots == null)
             {
@@ -211,14 +211,14 @@ internal static class StuntRaceBotSuites
         {
             var session = end.Session;
             var seats = end.Built ? session.SeatRigs.Select(r => r.Controller).ToArray() : Array.Empty<FlightController?>();
-            if (session.RaceDirector?.Race is not { } race || seats is not [{ Stunt: { } paneRun } pane, { Stunt: { } firstRun, IsBotSeat: true } first, { Stunt: not null, IsBotSeat: true } second])
+            if (session.RaceDirector?.Race is not { } race || seats is not [{ Modes.Stunt: { } paneRun } pane, { Modes.Stunt: { } firstRun, IsBotSeat: true } first, { Modes.Stunt: not null, IsBotSeat: true } second])
             {
                 ctx.Check(false, $"[{cell}] the session builds a race of a pane and two bots, each on its own run");
                 return;
             }
 
-            pane.UseKeyboard = false;
-            pane.PadDevices = Array.Empty<int>();
+            pane.Seat.UseKeyboard = false;
+            pane.Seat.PadDevices = Array.Empty<int>();
             pane.HoldActionForTest(InputAction.Respawn, false);
             int steps = 0;
             void Run(int n)
@@ -318,9 +318,9 @@ internal static class StuntRaceBotSuites
 
             var flown = peers[0].SeatRigs.Count > 2 ? peers[0].SeatRigs[2].Controller : null;
             var copy = peers[1].SeatRigs.Count > 2 ? peers[1].SeatRigs[2].Controller : null;
-            ctx.Check(peers[0].RaceDirector?.Bots != null && flown is { Pilot: not null, Stunt: not null },
+            ctx.Check(peers[0].RaceDirector?.Bots != null && flown is { Pilot: not null, Modes.Stunt: not null },
                 $"[{cell}] the host flies the bot on its own run of the course");
-            ctx.Check(peers[1].RaceDirector?.Bots == null && copy is { Pilot: null, Stunt: null, RemoteOwned: true },
+            ctx.Check(peers[1].RaceDirector?.Bots == null && copy is { Pilot: null, Modes.Stunt: null, RemoteOwned: true },
                 $"ABLE-TO-FAIL CONTROL: [{cell}] the guest flies no bot and times no run for it");
             if (hostRace.Of(2) is not { } hostRacer || guestRace.Of(2) is not { } guestRacer)
             {
@@ -381,7 +381,7 @@ internal static class StuntRaceBotSuites
             var session = end.Session;
             var seats = end.Built ? session.SeatRigs.Select(r => r.Controller).ToArray() : Array.Empty<FlightController?>();
             if (session.RaceDirector is not { Race: { } race, Bots: { } bots }
-                || seats is not [_, { Stunt: { Course: { } course } firstRun } first, { Stunt: { } secondRun, IsBotSeat: true } second])
+                || seats is not [_, { Modes.Stunt: { Course: { } course } firstRun } first, { Modes.Stunt: { } secondRun, IsBotSeat: true } second])
             {
                 ctx.Check(false, $"[{cell}] the session builds a race of a pane and two bots, each on its own run of the course");
                 return;
@@ -459,7 +459,7 @@ internal static class StuntRaceBotSuites
         {
             var session = end.Session;
             var bot = end.Built && session.SeatRigs.Count > BotSeat ? session.SeatRigs[BotSeat].Controller : null;
-            if (session.RaceDirector?.Race is not { } race || bot is not { Stunt: not null, Destructibles: { } structures })
+            if (session.RaceDirector?.Race is not { } race || bot is not { Modes.Stunt: not null, Destructibles: { } structures })
             {
                 ctx.Check(false, $"[{cell}] the session builds a race whose bot flies a run of the course");
                 return;
@@ -497,7 +497,7 @@ internal static class StuntRaceBotSuites
 
             Vector3? travel = null;
             run.ZoneCompleted += zone => travel = zone.ExitTravel;
-            bot.Stunt = run;
+            bot.Modes.Stunt = run;
             bot.RespawnAt(line.End(false) - (way * ShieldedStartM), line.End(false));
             int flown = 0;
             int crashes = 0;
@@ -557,7 +557,7 @@ internal static class StuntRaceBotSuites
                 var session = end.Session;
                 if (!end.Built || session.RaceDirector?.Race is not { } race
                     || session.SeatRigs.Skip(1).Select(r => r.Controller).ToArray() is not { Length: 4 } seated
-                    || seated.Any(b => b is not { Stunt.Course: not null }))
+                    || seated.Any(b => b is not { Modes.Stunt.Course: not null }))
                 {
                     ctx.Check(false, $"[{cell}] the session builds a race of a pane and four bots, each on its own run of the course");
                     continue;
@@ -575,7 +575,7 @@ internal static class StuntRaceBotSuites
                     StepTimed(session, s);
                     for (int b = 0; b < bots.Length; b++)
                     {
-                        var run = bots[b].Stunt!;
+                        var run = bots[b].Modes.Stunt!;
                         if (bots[b].Crashed && !down[b])
                         {
                             var p = bots[b].WorldPosition;
@@ -592,7 +592,7 @@ internal static class StuntRaceBotSuites
                     }
                 }
 
-                var lines = bots[0].Stunt!.Zones.Select(z => z.Route!).ToList();
+                var lines = bots[0].Modes.Stunt!.Zones.Select(z => z.Route!).ToList();
                 float Rise(string gate, bool exit) => lines.First(l => l.Name == gate) is var l ? l.End(exit).Y - l.Opening!.Value.Y : 0f;
                 ctx.Note($"[{cell}] line rises before/after the opening, m: {string.Join(", ", lines.Select(l => $"{l.Name} {Rise(l.Name, false):0}/{Rise(l.Name, true):0}"))}");
                 if (chapter == "C1")
@@ -668,7 +668,7 @@ internal static class StuntRaceBotSuites
         {
             var session = end.Session;
             if (!end.Built || session.SeatRigs.Skip(1).Select(r => r.Controller).ToArray() is not { Length: 3 } seated
-                || seated.Any(b => b is not { Stunt.Course: not null }))
+                || seated.Any(b => b is not { Modes.Stunt.Course: not null }))
             {
                 ctx.Check(false, $"the session builds a race of a pane and three bots, each on its own run of the course");
                 return;
@@ -686,7 +686,7 @@ internal static class StuntRaceBotSuites
                 StepTimed(session, s);
                 for (int b = 0; b < bots.Length; b++)
                 {
-                    var run = bots[b].Stunt!;
+                    var run = bots[b].Modes.Stunt!;
                     if (bots[b].Crashed && !down[b])
                         strikes[b].Add(run.Zones[Math.Min(run.CompletedCount, run.Zones.Count - 1)].PathName);
                     down[b] = bots[b].Crashed;
@@ -699,7 +699,7 @@ internal static class StuntRaceBotSuites
                 }
             }
 
-            DangerZoneRibbon P9(int b) => bots[b].Stunt!.Zones.Select(z => z.Route!).First(l => l.Name == "p9");
+            DangerZoneRibbon P9(int b) => bots[b].Modes.Stunt!.Zones.Select(z => z.Route!).First(l => l.Name == "p9");
             ctx.Check(P9(0).KnifeEdge && P9(1).KnifeEdge, $"each Balmoral's p9 line is flown knife-edge ({P9(0).KnifeEdge}, {P9(1).KnifeEdge})");
             ctx.Check(!P9(2).KnifeEdge, $"ABLE-TO-FAIL CONTROL: the Fury's p9 line is flown level ({P9(2).KnifeEdge})");
             for (int b = 0; b < bots.Length; b++)
@@ -747,7 +747,7 @@ internal static class StuntRaceBotSuites
                 var session = end.Session;
                 if (!end.Built || session.RaceDirector?.Race is not { } race
                     || session.SeatRigs.Skip(1).Select(r => r.Controller).ToArray() is not { Length: 3 } seated
-                    || seated.Any(b => b is not { Stunt.Course: not null }))
+                    || seated.Any(b => b is not { Modes.Stunt.Course: not null }))
                 {
                     ctx.Check(false, $"[{cell}] the session builds a race of a pane and three bots, each on its own run of the course");
                     continue;
@@ -765,7 +765,7 @@ internal static class StuntRaceBotSuites
                     StepTimed(session, s);
                     for (int b = 0; b < bots.Length; b++)
                     {
-                        var run = bots[b].Stunt!;
+                        var run = bots[b].Modes.Stunt!;
                         if (bots[b].Crashed && !down[b])
                         {
                             var p = bots[b].WorldPosition;
@@ -894,16 +894,16 @@ internal static class StuntRaceBotSuites
         {
             var session = end.Session;
             var bot = end.Built && session.SeatRigs.Count > BotSeat ? session.SeatRigs[BotSeat].Controller : null;
-            ctx.Check(end.Built && session.RaceDirector?.Race != null && session.RaceDirector?.Bots != null && bot is { Stunt: not null, Race: not null, Pilot: not null },
+            ctx.Check(end.Built && session.RaceDirector?.Race != null && session.RaceDirector?.Bots != null && bot is { Modes.Stunt: not null, Modes.Race: not null, Pilot: not null },
                 $"[{cell}] the session builds a race whose bot flies its own run of the course");
-            if (session.RaceDirector?.Race is not { } race || session.RaceDirector?.Bots is not { } bots || bot is not { Stunt: { } run, Pilot: { } pilot })
+            if (session.RaceDirector?.Race is not { } race || session.RaceDirector?.Bots is not { } bots || bot is not { Modes.Stunt: { } run, Pilot: { } pilot })
             {
                 return 0;
             }
 
             var racer = race.Of(BotSeat);
-            ctx.Check(racer?.Callsign == Callsign && bot.Loadout != null && pilot.Gunner is { AutoTarget: false, Target: null } && pilot.Rocketeer == null,
-                $"[{cell}] the bot races as '{racer?.Callsign}' with guns and no target of its own (loadout {bot.Loadout != null}, gunner auto {pilot.Gunner?.AutoTarget}, rocketeer {pilot.Rocketeer != null})");
+            ctx.Check(racer?.Callsign == Callsign && bot.Weapons.Loadout != null && pilot.Gunner is { AutoTarget: false, Target: null } && pilot.Rocketeer == null,
+                $"[{cell}] the bot races as '{racer?.Callsign}' with guns and no target of its own (loadout {bot.Weapons.Loadout != null}, gunner auto {pilot.Gunner?.AutoTarget}, rocketeer {pilot.Rocketeer != null})");
             ctx.Check(bots.RunsSawWorld,
                 $"ABLE-TO-FAIL CONTROL: [{cell}] the run table's world ray, at fill time, strikes the built world below {run.Zones[0].PathName}'s entry");
             bots.BotObjective = objective;
@@ -921,7 +921,7 @@ internal static class StuntRaceBotSuites
     private static int Completes(TestContext ctx, GameSession session, StuntRace race, FlightController bot, int limit)
     {
         const string cell = "objective";
-        var run = bot.Stunt!;
+        var run = bot.Modes.Stunt!;
         var racer = race.Of(BotSeat)!;
         LeadInsClear(ctx, run, bot);
         var targets = Targets(run, bot);
@@ -1014,7 +1014,7 @@ internal static class StuntRaceBotSuites
             stranded += flyable ? 0 : 1;
         }
 
-        ctx.Note($"[{cell}] {bot.Stunt?.TotalCount} zones, straights probed: {(probed.Count == 0 ? "none needed" : string.Join(", ", probed))}");
+        ctx.Note($"[{cell}] {bot.Modes.Stunt?.TotalCount} zones, straights probed: {(probed.Count == 0 ? "none needed" : string.Join(", ", probed))}");
         ctx.Check(stranded == 0, $"[{cell}] every zone has an end the rail carries through whose lead-in, if any, the world leaves clear ({stranded} without)");
     }
 
@@ -1052,7 +1052,7 @@ internal static class StuntRaceBotSuites
             var session = end?.Session;
             var bot = end is { Built: true } && session!.SeatRigs.Count > BotSeat ? session.SeatRigs[BotSeat].Controller : null;
             var structures = bot?.Destructibles;
-            var zone = bot?.Stunt?.Zones.FirstOrDefault(z => z.Route is { } r && structures != null
+            var zone = bot?.Modes.Stunt?.Zones.FirstOrDefault(z => z.Route is { } r && structures != null
                 && StuntRaceBots.Unseen(r, true, structures, bot.WorldStruckAlong) != null);
             if (session?.RaceDirector?.Bots is not { } bots || structures == null || zone?.Route is not { } route
                 || StuntRaceBots.Unseen(route, true, structures, bot!.WorldStruckAlong) is not { } gate)
@@ -1068,7 +1068,7 @@ internal static class StuntRaceBotSuites
             }
 
             // Every other zone counts as cleared, so this one is the bot's only pick.
-            foreach (var other in bot.Stunt!.Zones)
+            foreach (var other in bot.Modes.Stunt!.Zones)
             {
                 other.Completed = other != zone;
             }

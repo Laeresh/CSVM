@@ -42,8 +42,7 @@ internal static class StickButtonSuites
         var rig = new FlightController
         {
             PlayerIndex = 0,
-            UseKeyboard = true,
-            PadDevices = Array.Empty<int>(),
+            Seat = { UseKeyboard = true, PadDevices = Array.Empty<int>() },
         };
         try
         {
@@ -72,10 +71,10 @@ internal static class StickButtonSuites
         int idle = 0;
         foreach (var target in TargetRows)
         {
-            idle += rig.TargetInput.RowDown(target) ? 1 : 0;
+            idle += rig.Targeting.RowDown(target) ? 1 : 0;
         }
 
-        ctx.Check(idle == 0 && !rig.TargetInput.RowDown(InputAction.TargetNextEnemy) && !rig.TargetInput.SplitterDown,
+        ctx.Check(idle == 0 && !rig.Targeting.RowDown(InputAction.TargetNextEnemy) && !rig.Targeting.SplitterDown,
             $"ABLE-TO-FAIL CONTROL: a tick with nothing down reads every targeting row released ({idle} read down)");
 
         for (int i = 0; i < TargetRows.Length; i++)
@@ -84,25 +83,25 @@ internal static class StickButtonSuites
             int others = 0;
             foreach (var other in TargetRows)
             {
-                if (other != TargetRows[i] && rig.TargetInput.RowDown(other))
+                if (other != TargetRows[i] && rig.Targeting.RowDown(other))
                 {
                     others++;
                 }
             }
 
-            ctx.Check(rig.TargetInput.RowDown(TargetRows[i]) && others == 0,
+            ctx.Check(rig.Targeting.RowDown(TargetRows[i]) && others == 0,
                 $"stick button {i + 1} reads {TargetRows[i]} down and no other targeting row ({others} did)");
         }
 
         Observe(rig, null, 20);
-        bool splitter = rig.TargetInput.SplitterDown;
-        bool row = rig.TargetInput.RowDown(InputAction.TargetNextEnemy);
+        bool splitter = rig.Targeting.SplitterDown;
+        bool row = rig.Targeting.RowDown(InputAction.TargetNextEnemy);
         ctx.Check(splitter && !row,
             $"next-enemy's stick button reaches the tap/hold splitter alone, so it dispatches once (splitter {splitter}, row {row})");
 
         Observe(rig, Key.E, null);
-        splitter = rig.TargetInput.SplitterDown;
-        row = rig.TargetInput.RowDown(InputAction.TargetNextEnemy);
+        splitter = rig.Targeting.SplitterDown;
+        row = rig.Targeting.RowDown(InputAction.TargetNextEnemy);
         ctx.Check(row && !splitter, $"and its key reaches the row alone (row {row}, splitter {splitter})");
     }
 

@@ -38,9 +38,11 @@ public static class VegetationScatter
         entry.SetFor(texture) is { Models.Count: > 0, Density: > 0f } set ? set : null;
 
     /// <summary>The set the Thicken brush plants on <paramref name="texture"/>: the entry's <see cref="VegetationEntry.Brush"/>
-    /// set where no pick names the texture, null otherwise. A canopy set paints crowns there too (<see cref="CanopyMask.FromPainted"/>).</summary>
+    /// set where no pick names the texture, null otherwise. A canopy set paints crowns there too (<see cref="CanopyMask.FromPainted"/>).
+    /// ⚠ Never the sea: a stroke over an island lands on the sea sheet under it once a mission switches the island off.</summary>
     public static VegetationSet? Brushed(VegetationEntry entry, string texture) =>
         entry.Brush.Length > 0 && entry.SetFor(texture) == null
+            && !TextureArchive.IsSea(texture)
             && entry.Sets.FirstOrDefault(s => string.Equals(s.Name, entry.Brush, StringComparison.OrdinalIgnoreCase)) is { Models.Count: > 0, Density: > 0f } set
             ? set : null;
 

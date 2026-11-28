@@ -775,15 +775,15 @@ internal static class CoopEpisodeOwnerSuites
             report.AppendLine($"{leg.Name}: owner=P{(hangar.Owner?.Index ?? -1) + 1} ordered=P{(ordered?.Index ?? -1) + 1} " +
                 $"codes {string.Join(",", cutscene.Codes)}; staged {hangar.StagedFrames} frame(s), owner off the marker " +
                 $"{hangar.OwnerOffM:0.###} m, other moved {hangar.OtherMovedM:0.###} m, flown stage on the owner={hangar.FlownIsOwner}; " +
-                $"P1 '{before[0].Loadout?.Def.Def}' -> '{scripted.Controller?.Loadout?.Def.Def ?? "-"}', " +
-                $"P2 '{before[1].Loadout?.Def.Def}' -> '{guest.Controller?.Loadout?.Def.Def ?? "-"}'");
+                $"P1 '{before[0].Weapons.Loadout?.Def.Def}' -> '{scripted.Controller?.Weapons.Loadout?.Def.Def ?? "-"}', " +
+                $"P2 '{before[1].Weapons.Loadout?.Def.Def}' -> '{guest.Controller?.Weapons.Loadout?.Def.Def ?? "-"}'");
             string who = $"P{expected.Index + 1}";
             ctx.Check(ReferenceEquals(hangar.Owner, expected),
                 $"{leg.Name}: the guest crossing the hangar starts the drop, and the episode belongs to {who}");
             ctx.Check(ReferenceEquals(ordered, expected),
                 $"…and the {drop.Code} swap order names {who}");
             ctx.Check(!ReferenceEquals(expected.Controller, before[expected.Index])
-                      && string.Equals(expected.Controller?.Loadout?.Def.Def, wanted.Def, StringComparison.OrdinalIgnoreCase),
+                      && string.Equals(expected.Controller?.Weapons.Loadout?.Def.Def, wanted.Def, StringComparison.OrdinalIgnoreCase),
                 $"…which is rebuilt on '{wanted.Def}', the Blue Streak's record");
             ctx.Check(ReferenceEquals(other.Controller, before[other.Index]),
                 $"…while P{other.Index + 1} keeps the aeroplane it was flying");
@@ -950,11 +950,11 @@ internal static class CoopEpisodeOwnerSuites
     {
         var after = owner.Controller;
         var stayed = other.Controller;
-        report.AppendLine($"P{owner.Index + 1}: '{was.OwnerDef}' -> '{after?.Loadout?.Def.Def ?? "-"}'; " +
-            $"P{other.Index + 1}: '{was.OtherDef}' -> '{stayed?.Loadout?.Def.Def ?? "-"}'");
+        report.AppendLine($"P{owner.Index + 1}: '{was.OwnerDef}' -> '{after?.Weapons.Loadout?.Def.Def ?? "-"}'; " +
+            $"P{other.Index + 1}: '{was.OtherDef}' -> '{stayed?.Weapons.Loadout?.Def.Def ?? "-"}'");
         ctx.Check(after != null && !ReferenceEquals(after, before[owner.Index]),
             $"the owner's rig is rebuilt rather than the one that happened to be player 1");
-        ctx.Check(string.Equals(after?.Loadout?.Def.Def, wanted.Def, StringComparison.OrdinalIgnoreCase),
+        ctx.Check(string.Equals(after?.Weapons.Loadout?.Def.Def, wanted.Def, StringComparison.OrdinalIgnoreCase),
             $"…on '{wanted.Def}', the record the code names");
         ctx.Check(ReferenceEquals(stayed, before[other.Index]),
             $"and P{other.Index + 1} is still flying the aircraft it was flying, not a rebuilt one");
@@ -1150,8 +1150,8 @@ internal static class CoopEpisodeOwnerSuites
     private readonly record struct Flying(int OwnerId, string OwnerDef, int OtherId, string OtherDef)
     {
         public Flying(FlightController owner, FlightController other)
-            : this(owner.PlayerIndex, owner.Loadout?.Def.Def ?? "-",
-                   other.PlayerIndex, other.Loadout?.Def.Def ?? "-")
+            : this(owner.PlayerIndex, owner.Weapons.Loadout?.Def.Def ?? "-",
+                   other.PlayerIndex, other.Weapons.Loadout?.Def.Def ?? "-")
         {
         }
     }

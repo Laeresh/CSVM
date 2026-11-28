@@ -1,7 +1,7 @@
 using CSVM.Utils;
 using Godot;
 
-namespace CSVM.UI.Boards;
+namespace CSVM.Display;
 
 /// <summary>
 /// One rule for every debug panel hosted in a <b>flight</b> session: nothing in it takes keyboard

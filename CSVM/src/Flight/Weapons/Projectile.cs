@@ -1004,7 +1004,7 @@ public sealed partial class ProjectilePool : Node3D
         foreach (var body in _aircraft)
         {
             var rig = body.Rig;
-            foreach (var turret in rig.Turrets)
+            foreach (var turret in rig.Weapons.Turrets)
             {
                 into.AddTurret(turret.WorldPosition, rig.WorldVelocity, rig.Team, turret.Alive, turret);
             }

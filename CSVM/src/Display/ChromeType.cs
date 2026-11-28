@@ -2,7 +2,7 @@ using System;
 using System.Globalization;
 using Godot;
 
-namespace CSVM.UI.Boards;
+namespace CSVM.Display;
 
 /// <summary>
 /// The type scale for chrome the original never painted, where its face, sizes and units live.

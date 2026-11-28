@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using Godot;
 
 namespace CSVM.Utils;
@@ -75,6 +76,13 @@ public static class ResolutionSetting
 
     /// <summary>The height <c>project.godot</c> ships, the window a run that applies no size keeps.</summary>
     public const int ProjectHeight = 720;
+
+    /// <summary>The file an exported build reads before it opens its window, named in
+    /// <c>project.godot</c>'s <c>project_settings_override.template</c>. It holds the window's last
+    /// screen, mode and size, so the window opens as the player left it. A switch after opening
+    /// would leave the boot splash drawn at the old size. It lives in
+    /// Godot's user folder even in portable mode, since the engine reads it before any script runs.</summary>
+    public const string StartupFile = "user://window.cfg";
 
     /// <summary>The size <c>project.godot</c> ships as a word, and the fallback of a list built with
     /// no screen to ask (<see cref="Unknown"/>).</summary>
@@ -205,6 +213,35 @@ public static class ResolutionSetting
         var got = DisplayServer.WindowGetSize();
         var drawn = window.GetVisibleRect().Size;
         Log.Info("core", $"resolution={plan.Word} source={plan.Source} mode={DisplayServer.WindowGetMode()} window={got.X}x{got.Y} render={(int)drawn.X}x{(int)drawn.Y} changed={changed}");
+    }
+
+    /// <summary>The override text for a window on <paramref name="screen"/> in
+    /// <paramref name="mode"/> at <paramref name="width"/> by <paramref name="height"/>. Only a
+    /// windowed window carries its size: the two fullscreen modes take the screen's.</summary>
+    public static string StartupText(int screen, DisplayServer.WindowMode mode, int width, int height)
+    {
+        // initial_position_type 2 centres the window on initial_screen.
+        string text = $"[display]\n\nwindow/size/mode={(int)mode}\nwindow/size/initial_position_type=2\nwindow/size/initial_screen={screen}\n";
+        return mode == DisplayServer.WindowMode.Windowed
+            ? text + $"window/size/window_width_override={width}\nwindow/size/window_height_override={height}\n"
+            : text;
+    }
+
+    /// <summary>Writes <see cref="StartupFile"/> from the window as it now stands. A run at the
+    /// controls calls it after applying the window settings; a scripted or <c>--det</c> run never
+    /// does, since neither reads the player's settings.</summary>
+    public static void SaveStartup()
+    {
+        var size = DisplayServer.WindowGetSize();
+        string text = StartupText(DisplayServer.WindowGetCurrentScreen(), DisplayServer.WindowGetMode(), size.X, size.Y);
+        try
+        {
+            File.WriteAllText(ProjectSettings.GlobalizePath(StartupFile), text);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn("core", $"window startup file not written: {e.Message}");
+        }
     }
 
     // What a run renders at inside a window whose size it does not own. Godot's exclusive
