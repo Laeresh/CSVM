@@ -92,7 +92,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave A, the board's groundwork
 
-1. ☐ Size the wide authored space
+1. ☑ Size the wide authored space
 2. ☐ A board carries its authored width
 3. ☐ The open log draws over the chart's notes
 4. ☐ Previous-tab and next-tab commands
@@ -157,7 +157,106 @@ before C24's interface is settled. B11 and E51 write the same art slots and neve
 
 # Wave A, the board's groundwork
 
-## A1 ☐ Size the wide authored space
+## A1 ☑ Size the wide authored space
+
+**Landed.** A board carries its own authored width: 800 by default, 1067 for a career screen.
+Three readers take it: the view that draws the board, the Original presentation that maps the
+pointer into it, and the theater screen that sizes its quad around it. Every other use of the 800
+space is the 4:3 space by definition and stays. A board that leaves the width at 800 goes through
+exactly today's arithmetic, so no 4:3 board moves.
+
+*Uses that follow the board's own size, changed by A2:*
+- `UI/Boards/ComposedBoardView.cs:433-438`, the draw's fit and, under a stereo root, the grounded
+  board rect; `:807`, the moving layer's fit; `:1107-1108`, the hint band's width. Of the other 18
+  `BoardFit` lines in the file, 17 are helper parameters that take the draw's fit and `:15` is the
+  class comment; none changes.
+- `UI/Menu/Original/OriginalPresentation.cs:972-973` with `:1010-1020`, the pointer of every
+  Original menu screen, the career's included, mapped into authored pixels; `:1286-1287`, the hangar
+  plane preview's render size (scale only).
+- `UI/Boards/ComposedBoard.cs:514-541`, the board, which gains the width;
+  `UI/Menu/Original/BoardLayers.cs:12-37` and `OriginalShell.cs:1252-1253` with `:1287-1288`, where
+  a screen module composes into the layers and the shell builds the board from them.
+- `Display/TheaterLayout.cs:50` (`SurfaceScale`), `:53-57` (`SurfaceSize`), `:61-62` (`SizeM`), and
+  through `SizeM` `Hit` (`:99`) and `PointAt` (`:109`); `Display/TheaterScreen.cs:120-121` (`Build`),
+  `:189-190` (`Hit`), `:222-229` (the resize trigger in `Refresh`) and `:444-462` (`Resize`).
+
+*Uses that follow the board's size but belong to later items (no 4:3 board reaches them wide):*
+- `UI/Menu/Original/CareerChrome.cs:176`, the scrapbook's corner plaques, replaced by B12's chrome and
+  deleted by D41.
+- `UI/Menu/Original/OriginalSeats.cs:136`, the seat strip at the top right, drawn on the seat plane
+  picker, Instant Action and the wrap-up, not on a career page.
+- `UI/Menu/Original/OriginalWidgets.cs:78-80`, a pane centred in the 800 space, called only by the
+  hangar and Instant Action.
+- The shell's messagebox (`OriginalShellDialog.cs`) stands where the campaign layout's dialog chrome
+  puts it in the 800 space, so over a wide board it sits 133 px left of centre. B12 decides it.
+- `Launch/MenuAudioService.cs:229-232`, the briefing's caption area, C33's.
+
+*Uses that are the 4:3 space by definition, left alone:*
+- `Display/BoardFit.cs:16` and `:20`, the two constants, which keep their meaning;
+  `Display/ChromeType.cs:11` and `:19`, height only.
+- `Display/TheaterLayout.cs:25-26` (`CutsceneSize`), `:66-76` (`CutsceneRect`) and `:79`
+  (`RowsPerDegree`, height only): a cutscene is a 4:3 film and never plays over a career board.
+- `UI/Boards/AuthoredPointer.cs:32-35`. Its only callers are the race and pause boards
+  (`OriginalRaceBoard.cs:336`, `OriginalPauseBoard.cs:217`); the career's pointer is the Original
+  presentation's, above.
+- `UI/Screens/CinemaScreen.cs:249-251`, `LoadBoard.cs:413`, `LoadScreens.cs:492`,
+  `PausePreferences.cs:197-198`, `PauseScreens.cs:358`, `BootSequence.cs:163` and `:165`;
+  `UI/Menu/Original/OriginalCredits.cs:173-174`, `OriginalGameOptionsPage.cs:940` and
+  `OriginalWrapupScreen.cs:117`.
+- Comments only: `UI/Boards/SeatStrip.cs:10`, `UI/Menu/MenuCommands.cs:27`.
+- The 123 suite lines (21 files under `CSVM/src/Testing/`) and the 44 unit-test lines (5 files under
+  `CSVM.Tests/`) place pointers and expectations through the 800 fit of 4:3 boards and stay valid
+  with the default.
+
+*The mechanism.* `BoardFit` gains `WideWidth = 1067` and a `For(width, height, authoredWidth)`
+overload whose default is `AuthoredWidth`. `ComposedBoard` gains `AuthoredWidth { get; init; }`,
+default 800, so none of the eleven `new ComposedBoard(` sites changes. `ComposedBoardView` gains one
+`Fit` member, the window's fit for the board it shows, which its draw, its moving layer and its hint
+band read, and which `OriginalPresentation` reads for the pointer and the plane preview in place of
+its own `BoardFit.For`. The pointer then maps through the board drawn last frame; on the frame a
+screen changes shape one pointer reading maps through the old board, which the next frame corrects.
+
+*The fit rule (A2's trap).* A fit on 1067 is wrong. 1067 is wider than 16:9 at 600 rows
+(1066.67), so `min(w / 1067, h / 600)` is limited by the width at every 16:9 window: 1.79944 instead
+of 1.8 at 1920x1080, 1.19963 instead of 1.2 at 1280x720, which samples the art on a different grid
+from the 4:3 board and leaves a bar of 0.11 to 0.34 px. The wide fit scales on the exact 16:9 of
+the board's 600 rows, `min(w * 9 / 9600, h / 600)`, and centres a 1066.67-wide rect. Computed this
+way the scale equals the 4:3 board's bit for bit at 1280x720, 1600x900, 1920x1080, 2560x1440,
+3200x1800, 3840x2160, 5120x2880 and 7680x4320 (checked in single precision), and also at 1366x768,
+whose window is a hair wider than 16:9. Dividing by a rounded 1066.6666f instead gives 1.8000001 at
+1920x1200, a different scale. The 1067th column overhangs by a third of an authored pixel and the
+window clips it, so the career art keeps its content left of x = 1066.
+
+*The VR theater needs a wider quad.* A stereo layout is one eye's render target, narrower than 4:3
+(the stand-in eye is 640x720 and a headset eye 3072x3264, `CSVM.Tests/TheaterLayoutTests.cs:16-17`),
+so a board fits it by width. At today's quad, sized for the 800 board (`TheaterLayout.cs:61-62`), a
+1067 board draws at three quarters of the 4:3 board's scale: 1.15 m tall instead of 1.53 m (about
+26 degrees instead of 34), 2.04 m wide, and 900 surface rows for its 600, 1.5 texels per authored
+pixel, which puts nearest-sampled art on fractional texels. `SurfaceScale`, `SurfaceSize` and `SizeM`
+therefore take the board's width (default 800). With 1067 the board stands 1.53 m tall and 2.72 m
+wide, 57 degrees across at 2.5 m, every authored pixel two texels (surface 2133x2267 on the headset
+eye, 2133x2400 on the stand-in). `TheaterScreen.Build` takes a `Func<int>? boardWidth` beside
+`cutscene` and `interocular`, `Refresh` resizes when the layout or the width changes, and
+`Launch/Launcher.cs:821-827` passes the Original presentation's board width through
+`_menu.Host?.Active is OriginalPresentation`, the reach `Launcher.cs:861` already uses. Display
+names no UI type. The surface is reallocated when the menu changes between a wide screen and a 4:3
+one, which is at a screen change.
+
+*How the career reaches the wide path.* `BoardLayers` gains a settable `AuthoredWidth`, default
+800, and `OriginalShell.cs:1287` hands it to the board. A screen module sets it in its `Compose`
+(`OriginalShell.cs:1253`), so B12's logbook router sets 1067 and every campaign, Instant Action,
+options, hangar and scrapbook career screen leaves it at 800.
+
+**Verified.** A grep for `BoardFit` over `CSVM/` on lb-a1 (the career branch at 7c305c09e) counts
+186 lines in 43 files, the plan's count: 63 lines in 22 files outside `CSVM/src/Testing/` and 123
+lines in 21 suite files; `CSVM.Tests/` adds 44 lines in 5 files. Every one of the 63 non-test lines
+was read and sorted above, and a grep for the literals 800 and 600 under `UI/`, `Display/` and
+`Launch/` finds no second copy of the space. The callers of `AuthoredPointer.Of`,
+`TheaterLayout.SurfaceScale`, `SurfaceSize`, `SizeM` and `CutsceneRect`, and the eleven
+`new ComposedBoard(` sites were grepped too. The fit numbers were computed in single precision for
+the window sizes named.
+
+**Original approach (kept for reference).**
 
 **Goal.** A written answer, in this item's Landed text, to how a career board gets a 1067x600
 authored space while every other board keeps 800x600: the mechanism, the list of code that changes,
@@ -175,10 +274,13 @@ cost of the change was not sized in the session.
 expected to be an authored width on `ComposedBoard` that the view, the pointer and the theater read.
 Write nothing but the finding.
 
-**Model recommendation.** <TODO: not settled in the session.>
+**Model recommendation.** Opus: the finding reads the renderer, the pointer and the VR theater
+together and has to catch a sub-pixel fault in the fit.
 
 **Verify.** The finding names each changed file and each file left alone, and A2 can be estimated
-from it. <TODO: whether the theater shows a 16:9 board at its current quad or needs a wider one.>
+from it. The theater does not show a 16:9 board well at its current quad: the board fits a stereo
+layout by width, so it draws at three quarters of the 4:3 board's height and on 1.5 texels per
+authored pixel. It needs a quad sized from the board's width (the Landed text, "The VR theater").
 
 **⚠ Traps.** The constants' own comments say every campaign background is exactly 800 wide and that
 the plaques only sit on the bottom edge at 4:3, so a global change to the constants is wrong. Keep
@@ -189,17 +291,56 @@ the height at 600 so authored text and art sizes carry over (decision 3).
 **Goal.** A board composed at 1067x600 fills a 16:9 window edge to edge, letterboxes on other
 shapes, and maps the pointer correctly; every existing board draws exactly as before.
 
-**Evidence (confidence: lead-only).** Rests on A1's finding. The renderer facts A1 starts from are
-traced there.
+**Evidence (confidence: traced).** Rests on A1's finding, which traces every use with its line.
 
 **Approach.** Implement A1's mechanism. Default every existing board to 800x600 so no caller
-changes. <TODO: fill from A1.>
+changes. The files and the rough lines:
+- `Display/BoardFit.cs`: `WideWidth = 1067` and `For(w, h, authoredWidth = AuthoredWidth)`, the wide
+  fit on the exact 16:9, `min(w * 9 / 9600, h / 600)`, centring a 1066.67-wide rect; the 800 path
+  is today's arithmetic, untouched (about 15 lines).
+- `UI/Boards/ComposedBoard.cs`: `AuthoredWidth { get; init; } = BoardFit.AuthoredWidth` (4).
+- `UI/Boards/ComposedBoardView.cs`: a `Fit` member read at `:434`, `:437`, `:807` and `:1108` (10).
+- `UI/Menu/Original/BoardLayers.cs`: a settable `AuthoredWidth`, default 800 (3);
+  `OriginalShell.cs:1287`: hand it to the board (2).
+- `UI/Menu/Original/OriginalPresentation.cs`: `_view.Fit` at `:973` and `:1286`, and a `BoardWidth`
+  the launcher reads (6).
+- `Display/TheaterLayout.cs`: a board-width parameter, default 800, on `SurfaceScale`,
+  `SurfaceSize`, `SizeM`, `Hit` and `PointAt` (12); `Display/TheaterScreen.cs`: `Func<int>?
+  boardWidth` on `Build`, resize on a width change, the width into `Hit` and `PointAt` (15);
+  `Launch/Launcher.cs:821`: pass `_menu.Host?.Active is OriginalPresentation o ? o.BoardWidth :
+  BoardFit.AuthoredWidth` (2).
+- A capture aid, `--debug-wide-board`: the Original presentation's screens compose at 1067 with a
+  coloured frame of fills on the board's four edges, so a capture shows where the board ends. It is
+  parsed beside the other `--debug-*` capture aids, with its `docs/cli.md` bullet (about 25).
+- Tests: a new `CSVM.Tests/BoardFitTests.cs` (the wide scale equals the 4:3 scale exactly at the
+  16:9 sizes A1 lists, origin 0 there; 60 px bars at 1920x1200 and 150 px at 1600x1200; the 800
+  default is unchanged), and wide cases in `CSVM.Tests/TheaterLayoutTests.cs` (two texels per
+  authored pixel, 1.53 m tall, 2.72 m wide; the 800 cases untouched). About 80 lines.
+- Docs: the `BoardFit`, `TheaterLayout` and `TheaterScreen` entries in `docs/architecture/Display.md`
+  and the `ComposedBoard`/`ComposedBoardView` entries in `docs/architecture/UI.md`.
 
-**Model recommendation.** <TODO: not settled in the session.>
+In all about 12 code files and 100 lines of code, 80 of tests, and four doc entries. The theater
+part (three files, about 30 lines) can split into its own item if A2 runs long; the flat screen
+does not depend on it.
+
+**Model recommendation.** Opus: the change is bounded and traced, but it touches the shared board
+renderer and the VR theater, and its proof rests on judging goldens and an exact float rule.
 
 **Verify.** The menu goldens of the 4:3 boards are unchanged. A test board at 1067x600 is captured
 at a 16:9, a 16:10 and a 4:3 window size and shows no bars, thin top and bottom bars, and larger top
-and bottom bars. <TODO: the exact capture command and the suites that own the menu goldens.>
+and bottom bars. The menu goldens are not suites: they are the release-tier shots
+`menu-original-flag` and `menu-original-xr-sim` in `analysis/goldens/manifest.json`, both captured
+at 1280x720, frame 120. Each is reproduced alone with the shot's own arguments through
+`RunProbe.ps1` (`--frames=120 --screenshot=` is what `RunTests.ps1:1784` adds), and its
+`shot pixmd5=` line must match the manifest's hash; `RunTests.ps1 -Release -SkipUnits -SkipEngine`
+runs every golden when the orchestrator wants them all. The same two shots with
+`--debug-wide-board` added must move, which shows the wide path can change them. The captures, with
+`$env:CSVM_DATA_ROOT = "Z:\CSVM"` set in the same call:
+`foreach ($r in '1920x1080','1920x1200','1600x1200') { & <worktree>\scripts\RunProbe.ps1 -Resolution $r --menu --presentation=original --debug-wide-board --det --mute --frames=120 --screenshot=<worktree>\.scratch\wide-$r.png }`
+Expected: no bars at 1920x1080, 60 px bars top and bottom at 1920x1200, 150 px at 1600x1200, and
+the frame's right edge at the window's last column. Targeted suites: `-Filter menu-original`,
+`-Suite theater-screen`, `-Suite theater-cutscene`, `-Filter xr-pointer`, `-Filter pause` and
+`-Filter career`, and the units `BoardFitTests`, `TheaterLayoutTests` and `ComposedBoardTests`.
 
 **⚠ Traps.** `ComposedBoardView` samples nearest (`ComposedBoardView.cs:134`), so the wide board's
 scale at a 16:9 window must stay what the 4:3 board's is at the same window height. An unchanged
