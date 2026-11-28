@@ -33,11 +33,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     /// <summary>The Reputation page's rivals' list key; its standing table scrolls under <see cref="ListKey"/>.</summary>
     public const string RivalListKey = "CN_RIVALS";
-    public const string RefitRowPrefix = "CH_REFIT_";
-    public const string QueueRowPrefix = "CH_QUEUE_";
-    public const string UpRowPrefix = "CH_UP_";
-    public const string FirstRowPrefix = "CH_FIRST_";
-    public const string QueueAllKey = "CH_ALL";
     public const string ShelfRowPrefix = "CS_SHELF_";
     public const string TradeRowPrefix = "CS_TRADE_";
     public const string PortPageKey = "CS_PAGE";
@@ -82,20 +77,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     // The zeppelin page's tighter pitch: nine modules and the two cell rows end above the plaques.
     private const float ZeppelinRowHeight = 20f;
-
-    // The hangar page's REFIT column, right of each plane's name row on the left page.
-    private const float RefitX = 300f;
-    private const float RefitWidth = 80f;
-
-    // Each hangar plane's block: the name, two lines, then the queue row, UP, FIRST and the queue's word.
-    // Packed so five planes fit the page.
-    private const float PlanePitch = 74f;
-    private const float StateLineDrop = 20f;
-    private const float YardLineDrop = 36f;
-    private const float QueueRowDrop = 51f;
-    private const float QueueWidth = 70f;
-    private const float UpWidth = 40f;
-    private const float FirstWidth = 56f;
 
     // The crew page. Each member's block runs down the left page: the name with FIRE at its right,
     // a pilot's four raise rows, then caption lines. The blocks scroll above the foot.
@@ -148,10 +129,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     // The aid's gangs, the first the one its pages open.
     private static readonly string[] AidGangs = { "Sample Gang", "Second Gang" };
 
-    // The port's four pages, which its page plaque steps through, and the engine sizes' words. The
-    // zeppelin's page is the port's last: the bridge's plaque column has no slot left on the paper.
+    // The port's four pages, which its page plaque steps through. The zeppelin's page is the port's
+    // last: the bridge's plaque column has no slot left on the paper.
     private static readonly string[] PortPages = { "AMMUNITION", "MARKET", "SELL", "ZEPPELIN" };
-    private static readonly string[] EngineSizes = { "light", "medium", "heavy" };
 
     // The pilot skills in raise-row order, and their words on the crew page.
     private static readonly PilotSkill[] Skills = Enum.GetValues<PilotSkill>();
@@ -165,7 +145,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private readonly CareerChrome _chrome;
     private readonly CampaignLayout _campaignLayout;
     private readonly Func<IReadOnlyList<int>> _captainPads;
-    private readonly Action<int>? _refit;
 
     // The pages with a class of their own, each answering for its screen.
     private readonly CareerScrapbookPage[] _pages;
@@ -173,6 +152,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private readonly CareerBridgePage _bridge;
     private readonly CareerMapPage _map;
     private readonly CareerContractsPage _contracts;
+    private readonly CareerHangarPage _hangar;
 
     // The sortie FLY opened and its three boards, null outside them.
     private CareerSortieDraft? _sortie;
@@ -208,7 +188,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public OriginalCareerScreen(
         CareerFeature career, MenuLayout layout, IOriginalScreenHost host, Func<IReadOnlyList<int>>? captainPads = null, Action<int>? refit = null)
     {
-        _refit = refit;
         _career = career ?? throw new ArgumentNullException(nameof(career));
         _host = host ?? throw new ArgumentNullException(nameof(host));
         ArgumentNullException.ThrowIfNull(layout);
@@ -224,6 +203,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             _bridge = new CareerBridgePage(this, career, _chrome),
             _map = new CareerMapPage(this, career, _chrome),
             _contracts = new CareerContractsPage(this, career, _chrome),
+            _hangar = new CareerHangarPage(this, career, _chrome, refit),
         };
     }
 
@@ -370,7 +350,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 state.Hold.AddEngines(EngineStock.Of(bare.Airframe, 3), 1);
                 state.Hold.AddGuns(new GunStock(2), 3);
                 _host.Open(OriginalScreen.CareerHangar);
-                _refit?.Invoke(0);
+                _hangar.Refit(0);
                 _host.FocusKey(page == "refit" ? OriginalHangarScreen.EngineDropKey : "PX_B_PAINT");
                 _host.Frame(new MenuCommands { Accept = true });
                 break;
@@ -608,35 +588,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         var state = _career.Current;
         switch (_host.Screen)
         {
-            case OriginalScreen.CareerHangar when state != null:
-                // REFIT opens the plane's hangar; QUEUE (DROP), UP and FIRST work the mechanic's queue.
-                // Down off the last plane's lowest live row reaches QUEUE ALL in the lower left corner, else
-                // BACK, since a press across a pair wraps.
-                bool all = Enumerable.Range(0, state.Planes.Count).Any(state.Workshop.CanQueueRepair);
-                string foot = all ? QueueAllKey : CareerScrapbookPage.PageBackKey;
-                for (int i = 0; i < state.Planes.Count; i++)
-                {
-                    var plane = state.Planes[i];
-                    float y = BodyTop + (i * PlanePitch);
-                    bool last = i == state.Planes.Count - 1;
-                    bool queued = state.Workshop.QueuedForRepair(i);
-                    bool queueLive = queued || state.Workshop.CanQueueRepair(i);
-                    if (_refit != null)
-                    {
-                        rows.Add(ListRow(RefitRowPrefix, i, "REFIT", RefitX, y) with { Width = RefitWidth, DownTo = last && !queueLive ? foot : null });
-                    }
-
-                    string? queueDown = last ? foot : null;
-                    var queue = ListRow(QueueRowPrefix, i, queued ? "DROP" : "QUEUE", LeftX, y + QueueRowDrop, queueLive);
-                    rows.Add(queue with { Width = QueueWidth, DownTo = queueDown });
-                    bool up = state.Workshop.Shop.Count > 0 && plane.InShop && state.Workshop.Shop[0].Plane != plane.Build.Name;
-                    rows.Add(ListRow(UpRowPrefix, i, "UP", LeftX + QueueWidth, y + QueueRowDrop, up) with { Width = UpWidth, DownTo = queueDown });
-                    rows.Add(ListRow(FirstRowPrefix, i, "FIRST", LeftX + QueueWidth + UpWidth, y + QueueRowDrop, up) with { Width = FirstWidth, DownTo = queueDown });
-                }
-
-                rows.Add(_chrome.Corner(QueueAllKey, "QUEUE ALL", right: false, all));
-                rows.Add(_chrome.Corner(CareerScrapbookPage.PageBackKey, "BACK", right: true));
-                break;
             case OriginalScreen.CareerLedger when state != null:
                 rows.Add(_chrome.Plaque(ReputationKey, "REPUTATION", 0));
                 rows.Add(_chrome.Corner(CareerScrapbookPage.PageBackKey, "BACK", right: true));
@@ -910,30 +861,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             return null;
         }
 
-        if (OriginalWidgets.Indexed(row.Key, RefitRowPrefix) is { } refit)
-        {
-            _refit?.Invoke(refit);
-            return null;
-        }
-
-        if (OriginalWidgets.Indexed(row.Key, QueueRowPrefix) is { } queued && _career.Current is { } shop && queued < shop.Planes.Count)
-        {
-            _ = shop.Workshop.QueuedForRepair(queued) ? _career.UnqueueRepair(queued) : _career.QueueRepair(queued);
-            return null;
-        }
-
-        if (OriginalWidgets.Indexed(row.Key, UpRowPrefix) is { } up)
-        {
-            _career.MoveRepairUp(up);
-            return null;
-        }
-
-        if (OriginalWidgets.Indexed(row.Key, FirstRowPrefix) is { } first)
-        {
-            _career.MoveRepairFirst(first);
-            return null;
-        }
-
         if (row.Key.StartsWith("CZ_", StringComparison.Ordinal) && _career.Current is { } moored)
         {
             ZeppelinRows(moored).Find(z => z.Key == row.Key).Act?.Invoke();
@@ -942,9 +869,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
         switch (row.Key)
         {
-            case QueueAllKey:
-                _career.QueueAllRepairs();
-                break;
             case CrewPageKey when _career.Current is { } paged:
                 int shown = CrewWindow(paged, out int last).Count;
                 _crewTop = _crewTop >= last ? 0 : Math.Min(last, _crewTop + shown);
@@ -1059,9 +983,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
         switch (_host.Screen)
         {
-            case OriginalScreen.CareerHangar when state != null:
-                ComposeHangar(state, layers);
-                break;
             case OriginalScreen.CareerLedger when state != null:
                 ComposeLedger(state, layers);
                 break;
@@ -1217,28 +1138,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         _host.Open(OriginalScreen.CareerBriefing);
     }
 
-    // Plane index's state in two lines, its armour and parts then the queue's quote. Beside its queue
-    // row stands its place in the queue, or why a plane needing repair cannot join it.
-    private static (string State, string Repair, string Shop) PlaneText(CareerState state, int index)
-    {
-        var plane = state.Planes[index];
-        int armour = Enum.GetValues<ArmourZone>().Sum(plane.ZoneArmour);
-        int capacity = Enum.GetValues<ArmourZone>().Sum(plane.ZoneCapacity);
-        var (cost, hours) = state.Workshop.ShopQuote(index);
-        string parts = plane.DamagedParts == PlaneParts.None
-            ? "guns and engine sound"
-            : "damaged: " + plane.DamagedParts.ToString().Replace("Gun", "gun ", StringComparison.Ordinal).Replace("Engine", "engine", StringComparison.Ordinal);
-        string repair = plane.NeedsRepair
-            ? string.Format(CultureInfo.InvariantCulture, "repair {0}, {1} h", Money(cost), hours)
-            : "nothing to repair";
-        int place = state.Workshop.Shop.Select(j => j.Plane).ToList().IndexOf(plane.Build.Name);
-        string shop = place >= 0
-            ? string.Format(CultureInfo.InvariantCulture, "no. {0}, {1} h, {2}", place + 1, state.Workshop.ShopHoursLeft(index), state.Workshop.Shop[place].Repair ? Money(cost) : "refit")
-            : plane.NeedsRepair ? state.Workshop.QueueRepairRefusal(index) ?? string.Empty
-            : string.Empty;
-        return (string.Format(CultureInfo.InvariantCulture, "armour {0}/{1}, {2}", armour, capacity, parts), repair, shop);
-    }
-
     // The debrief aid's wrecks, which fill the salvage aid's pool: two bailed gang kills over land
     // and one lost at sea.
     private static List<EnemyDown> PoseDowns()
@@ -1275,14 +1174,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     private static int Price(CareerState state, (AmmoLine? Rounds, string? Rocket) item) =>
         state.Market.BuyPrice(item.Rounds is { } line ? PortShelf.LotPrice(line, state.Tunes) : state.Tunes.RocketPrice(item.Rocket!));
-
-    private static string GunName(GunStock guns) =>
-        string.Format(CultureInfo.InvariantCulture, ".{0} gun{1}", HangarEconomy.Calibre(guns.Calibre), guns.Damaged ? ", damaged" : string.Empty);
-
-    // An engine by its size, its tier among the three and the nitrous the upper three ids add.
-    private static string EngineName(EngineStock engine) => string.Format(
-        CultureInfo.InvariantCulture, "{0} engine {1}{2}{3}", EngineSizes.ElementAtOrDefault(engine.Size) ?? "?", (engine.Id % 3) + 1,
-        engine.Id >= 3 ? " nitrous" : string.Empty, engine.Damaged ? ", damaged" : string.Empty);
 
     // What a point of skill costs a pilot, null at the top rating.
     private static int? RaiseCost(CareerState state, CrewMember pilot, PilotSkill skill) =>
@@ -1485,27 +1376,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         layers.Lines.Add(new BoardLine(cells[1], x + AceRankColumn, y, AceNameColumn - 6f, SmallFont, ink) { Marquee = true });
         layers.Lines.Add(new BoardLine(cells[2], x + airframe, y, width - airframe - AceStateColumn - 6f, SmallFont, ink) { Marquee = true });
         layers.Lines.Add(new BoardLine(cells[3], x + width - AceStateColumn, y, AceStateColumn, SmallFont, ink, Justify: BoardJustify.Right) { Marquee = true });
-    }
-
-    private void ComposeHangar(CareerState state, BoardLayers layers)
-    {
-        Line(layers, "THE HANGAR", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
-        for (int i = 0; i < state.Planes.Count; i++)
-        {
-            var (planeState, repair, shop) = PlaneText(state, i);
-            float y = BodyTop + (i * PlanePitch);
-            Line(layers, state.Planes[i].Build.Name, LeftX + 2f, y + 2f, BodyFont, BoardInk.Row);
-            Line(layers, planeState, LeftX, y + StateLineDrop, SmallFont, BoardInk.Detail);
-            Line(layers, repair, LeftX, y + YardLineDrop, SmallFont, BoardInk.Detail);
-            Line(layers, shop, LeftX + QueueWidth + UpWidth + FirstWidth + 4f, y + QueueRowDrop + 2f, SmallFont, BoardInk.Detail);
-        }
-
-        string mechanic = string.Format(
-            CultureInfo.InvariantCulture,
-            state.Hands.MechanicAboard ? "The mechanics work {0} h a day here." : "No mechanic: the yard works {0} h a day.",
-            state.Workshop.ShopHoursPerDay);
-        Line(layers, mechanic, RightX, BodyTop, SmallFont, BoardInk.Detail);
-        ComposeHold(state, layers, BodyTop + LinePitch);
     }
 
     private void ComposePort(CareerState state, IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
@@ -1780,24 +1650,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         OpenBridge();
     }
 
-    // The hold's contents on the right page from y, a heading and one line a stock.
-    private void ComposeHold(CareerState state, BoardLayers layers, float y)
-    {
-        Line(layers, "THE HOLD", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
-        var stock = state.Hold.Rounds
-            .Select(p => string.Format(CultureInfo.InvariantCulture, "{0} x {1}", p.Value, RoundsName(p.Key)))
-            .Concat(state.Hold.Rockets.Select(p => string.Format(CultureInfo.InvariantCulture, "{0} x {1}", p.Value, _career.RocketLabel(p.Key))))
-            .Concat(state.Hold.Guns.Select(p => string.Format(CultureInfo.InvariantCulture, "{0} x {1}", p.Value, GunName(p.Key))))
-            .Concat(state.Hold.Engines.Select(p => string.Format(CultureInfo.InvariantCulture, "{0} x {1}", p.Value, EngineName(p.Key))))
-            .DefaultIfEmpty("Empty")
-            .Take(ListedEntries - 1)
-            .ToList();
-        for (int i = 0; i < stock.Count; i++)
-        {
-            Line(layers, stock[i], RightX, y + (i * LinePitch * 0.8f), SmallFont, BoardInk.Row);
-        }
-    }
-
     private string ShelfText(CareerState state, (AmmoLine? Rounds, string? Rocket) item) => item.Rounds is { } line
         ? Cells(state.Voyage.Shelf.LotsOf(line), RoundsName(line), Price(state, item))
         : Cells(state.Voyage.Shelf.RocketsOf(item.Rocket!), _career.RocketLabel(item.Rocket!), Price(state, item));
@@ -2051,8 +1903,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         _host.Open(OriginalScreen.CareerPlanePick);
     }
 
-    private string RoundsName(AmmoLine line) =>
-        string.Format(CultureInfo.InvariantCulture, ".{0} {1}", (line.Calibre + 3) * 10, _career.AmmoLabel(line.Kind));
+    private string RoundsName(AmmoLine line) => CareerWords.RoundsName(_career, line);
 
     private void ComposeLedger(CareerState state, BoardLayers layers)
     {
@@ -2110,7 +1961,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private bool RowLive(ICampaignPage page, int row) => page.Button(row).Button switch
     {
         BoardButton.FlyMission => _sortie?.Order(out _) != null,
-        BoardButton.QueueAllRepairs => _career.Current is { Finished: false } state && Enumerable.Range(0, state.Planes.Count).Any(state.Workshop.CanQueueRepair),
+        BoardButton.QueueAllRepairs => _career.Current is { Finished: false } state && CareerHangarContent.CanQueueAll(state),
         _ => true,
     };
 

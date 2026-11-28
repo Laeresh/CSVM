@@ -86,7 +86,7 @@ public class OriginalCareerTests
 
         // A repair queued moves no day; the skip row then names the plane the queue hands back.
         Press(shell, CareerBridgePage.HangarKey);
-        Press(shell, OriginalCareerScreen.QueueRowPrefix + "0");
+        Press(shell, CareerHangarPage.QueueRowPrefix + "0");
         Press(shell, CareerScrapbookPage.PageBackKey);
         var plane = career.Current!.Planes[0];
         Assert.Equal(0, career.Current.Day);
@@ -719,10 +719,10 @@ public class OriginalCareerTests
         shell.Step(new MenuCommands { Pointer = new MenuPointer(line.X + 4f, line.Y + 6f, false, false) });
         Assert.Empty(state.Workshop.Shop);
 
-        Press(shell, OriginalCareerScreen.QueueRowPrefix + "0");
+        Press(shell, CareerHangarPage.QueueRowPrefix + "0");
 
         Assert.True(state.Workshop.QueuedForRepair(0));
-        Assert.Equal("DROP", Row(shell, OriginalCareerScreen.QueueRowPrefix + "0").Label);
+        Assert.Equal("DROP", Row(shell, CareerHangarPage.QueueRowPrefix + "0").Label);
     }
 
     [Fact]
@@ -734,25 +734,25 @@ public class OriginalCareerTests
         Assert.All(state.Planes, p => Assert.True(p.NeedsRepair));
 
         // QUEUE ALL foots the left page and queues both planes in order, then greys.
-        var all = Row(shell, OriginalCareerScreen.QueueAllKey);
-        Assert.True(all.X < 400f && all.Y > Row(shell, OriginalCareerScreen.QueueRowPrefix + "1").Y);
-        Press(shell, OriginalCareerScreen.QueueAllKey);
+        var all = Row(shell, CareerHangarPage.QueueAllKey);
+        Assert.True(all.X < 400f && all.Y > Row(shell, CareerHangarPage.QueueRowPrefix + "1").Y);
+        Press(shell, CareerHangarPage.QueueAllKey);
         Assert.Equal(state.Planes.Select(p => p.Build.Name), state.Workshop.Shop.Select(j => j.Plane));
-        Assert.False(Row(shell, OriginalCareerScreen.QueueAllKey).Enabled);
+        Assert.False(Row(shell, CareerHangarPage.QueueAllKey).Enabled);
 
         // FIRST takes the second plane to the front; the first's FIRST and UP grey there after.
-        Assert.False(Row(shell, OriginalCareerScreen.FirstRowPrefix + "0").Enabled);
-        Press(shell, OriginalCareerScreen.FirstRowPrefix + "1");
+        Assert.False(Row(shell, CareerHangarPage.FirstRowPrefix + "0").Enabled);
+        Press(shell, CareerHangarPage.FirstRowPrefix + "1");
         Assert.Equal(state.Planes[1].Build.Name, state.Workshop.Shop[0].Plane);
-        Assert.False(Row(shell, OriginalCareerScreen.FirstRowPrefix + "1").Enabled);
+        Assert.False(Row(shell, CareerHangarPage.FirstRowPrefix + "1").Enabled);
         Assert.True(career.Open(state.Name));
         Assert.Equal(state.Planes[1].Build.Name, career.Current!.Workshop.Shop[0].Plane);
 
         // Dropped and broke, the first plane's line names why its QUEUE is grey.
         state = career.Current;
-        Press(shell, OriginalCareerScreen.QueueRowPrefix + "0");
+        Press(shell, CareerHangarPage.QueueRowPrefix + "0");
         state.Ledger.TrySpend(state.Day, LedgerCategory.Upkeep, state.Ledger.Cash, "spent");
-        Assert.False(Row(shell, OriginalCareerScreen.QueueRowPrefix + "0").Enabled);
+        Assert.False(Row(shell, CareerHangarPage.QueueRowPrefix + "0").Enabled);
         Assert.Contains("Not enough cash", Lines(shell));
     }
 
@@ -762,20 +762,20 @@ public class OriginalCareerTests
         var shell = Bridge(out var career, hangar: true);
         var state = career.Current!;
         Press(shell, CareerBridgePage.HangarKey);
-        Assert.False(Row(shell, OriginalCareerScreen.UpRowPrefix + "0").Enabled);
+        Assert.False(Row(shell, CareerHangarPage.UpRowPrefix + "0").Enabled);
 
-        Press(shell, OriginalCareerScreen.QueueRowPrefix + "0");
-        Press(shell, OriginalCareerScreen.QueueRowPrefix + "1");
+        Press(shell, CareerHangarPage.QueueRowPrefix + "0");
+        Press(shell, CareerHangarPage.QueueRowPrefix + "1");
 
         Assert.Equal(state.Planes.Select(p => p.Build.Name), state.Workshop.Shop.Select(j => j.Plane));
-        Assert.Equal("DROP", Row(shell, OriginalCareerScreen.QueueRowPrefix + "0").Label);
-        Assert.False(Row(shell, OriginalCareerScreen.UpRowPrefix + "0").Enabled);
-        Press(shell, OriginalCareerScreen.UpRowPrefix + "1");
+        Assert.Equal("DROP", Row(shell, CareerHangarPage.QueueRowPrefix + "0").Label);
+        Assert.False(Row(shell, CareerHangarPage.UpRowPrefix + "0").Enabled);
+        Press(shell, CareerHangarPage.UpRowPrefix + "1");
         Assert.Equal(state.Planes[1].Build.Name, state.Workshop.Shop[0].Plane);
         Assert.Contains(shell.Compose().Lines, l => l.Text.StartsWith("no. 1, ", StringComparison.Ordinal));
 
         // DROP takes a plane out, and the queue is saved.
-        Press(shell, OriginalCareerScreen.QueueRowPrefix + "0");
+        Press(shell, CareerHangarPage.QueueRowPrefix + "0");
         Assert.False(state.Planes[0].InShop);
         Assert.True(career.Open(state.Name));
         Assert.Equal(new[] { state.Planes[1].Build.Name }, career.Current!.Workshop.Shop.Select(j => j.Plane));
@@ -800,7 +800,7 @@ public class OriginalCareerTests
         int engine = plane.Build.Engine;
         Press(shell, CareerBridgePage.HangarKey);
 
-        Press(shell, OriginalCareerScreen.RefitRowPrefix + "0");
+        Press(shell, CareerHangarPage.RefitRowPrefix + "0");
 
         Assert.Equal(OriginalScreen.HangarEngine, shell.Screen);
         Assert.True(shell.Hangar!.CareerMode);
@@ -824,7 +824,7 @@ public class OriginalCareerTests
 
         // READY leaves with the fit kept and saved, and the engine swap's twelve hours in the
         // mechanic's queue ground the plane. The airframe stands locked.
-        Press(shell, OriginalCareerScreen.RefitRowPrefix + "0");
+        Press(shell, CareerHangarPage.RefitRowPrefix + "0");
         Press(shell, OriginalHangarScreen.EngineDropKey);
         Press(shell, OriginalHangarScreen.EngineDropKey + ":2");
         Press(shell, OriginalHangarScreen.ReadyKey);
@@ -833,7 +833,7 @@ public class OriginalCareerTests
         Assert.Equal(4, career.Current!.Planes[0].Build.Engine);
         Assert.Equal(new[] { new ShopJob(state.Planes[0].Build.Name, 0, 12, Repair: false) }, career.Current.Workshop.Shop);
         Assert.False(career.Current.Planes[0].CanFly);
-        Press(shell, OriginalCareerScreen.RefitRowPrefix + "0");
+        Press(shell, CareerHangarPage.RefitRowPrefix + "0");
         Press(shell, "PX_B_AIRFRAME");
         Assert.False(Row(shell, OriginalHangarScreen.AirframeDropKey).Enabled);
 
@@ -848,7 +848,7 @@ public class OriginalCareerTests
         var shell = Bridge(out var career, hangar: true);
         var state = career.Current!;
         Press(shell, CareerBridgePage.HangarKey);
-        Press(shell, OriginalCareerScreen.RefitRowPrefix + "0");
+        Press(shell, CareerHangarPage.RefitRowPrefix + "0");
         Press(shell, "PX_B_ARMOR");
         int presses = state.Planes[0].Build.ArmourTail;
         int cash = state.Ledger.Cash;
@@ -901,7 +901,7 @@ public class OriginalCareerTests
         state.Planes[0].ShippedSkins = true;
         state.Planes[1].ShippedSkins = true;
         Press(shell, CareerBridgePage.HangarKey);
-        Press(shell, OriginalCareerScreen.RefitRowPrefix + "0");
+        Press(shell, CareerHangarPage.RefitRowPrefix + "0");
 
         Press(shell, "PX_B_PAINT");
         Press(shell, OriginalHangarScreen.PatternDropKey);
@@ -922,7 +922,7 @@ public class OriginalCareerTests
         Assert.True(state.Workshop.QueueRepair(0));
         string name = state.Planes[0].Build.Name, other = state.Planes[1].Build.Name;
         Press(shell, CareerBridgePage.HangarKey);
-        Press(shell, OriginalCareerScreen.RefitRowPrefix + "0");
+        Press(shell, CareerHangarPage.RefitRowPrefix + "0");
         Press(shell, OriginalHangarScreen.HubNameFieldKey);
         Assert.True(shell.CapturingText);
 
@@ -949,7 +949,7 @@ public class OriginalCareerTests
         // CANCEL undoes the visit's name with its parts; READY keeps it, saved.
         Press(shell, OriginalHangarScreen.CancelBuildKey);
         Assert.Equal((name, name), (career.Current!.Planes[0].Build.Name, career.Current.Workshop.Shop.Single().Plane));
-        Press(shell, OriginalCareerScreen.RefitRowPrefix + "0");
+        Press(shell, CareerHangarPage.RefitRowPrefix + "0");
         Press(shell, OriginalHangarScreen.HubNameFieldKey);
         shell.Step(new MenuCommands { Typed = "X" });
         Press(shell, OriginalHangarScreen.ReadyKey);
@@ -1270,7 +1270,7 @@ public class OriginalCareerTests
         state.Planes[1].ShippedSkins = true;
         Press(shell, CareerBridgePage.HangarKey);
 
-        Press(shell, OriginalCareerScreen.RefitRowPrefix + "1");
+        Press(shell, CareerHangarPage.RefitRowPrefix + "1");
         Assert.True(shell.Hangar!.CareerShipped);
         Press(shell, "PX_B_PAINT");
         Assert.True(shell.Hangar.CareerShipped);

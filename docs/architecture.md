@@ -658,6 +658,8 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/CareerScrapbookPage.cs`, the base of one career page the career screen routes to: its rows, a press, Back and its drawing, its words in a content class.
 - `src/UI/Menu/Original/CareerContractsPage.cs`, the career's contract board: the offers, the pick and its negotiation rows, ACCEPT, FLY and ABANDON, and the radio's tag.
 - `src/UI/Menu/Original/CareerContractsContent.cs`, what the contract board shows: offers' heads, sides and terms, the reveals, THE JOB's lines, the negotiation's terms and ACCEPT's refusal.
+- `src/UI/Menu/Original/CareerHangarPage.cs`, the career's hangar: each plane's REFIT and work queue rows, QUEUE ALL and the hold.
+- `src/UI/Menu/Original/CareerHangarContent.cs`, what the hangar shows: each plane's lines, which queue rows are live, the mechanics' hours and the hold's stock.
 - `src/UI/Menu/Original/CareerBridgePage.cs`, the career's bridge: the gang's lines, the skip and event sortie rows, the plaques to every page, WAIT A DAY, SCUTTLE and a pending event's box.
 - `src/UI/Menu/Original/CareerBridgeContent.cs`, what the bridge shows: its lines, the skip row's label, the event sortie's row, WAIT A DAY's state and the event box's text.
 - `src/UI/Menu/Original/CareerRosterPage.cs`, the career's gang roster: the saved gangs, the new gang's name box and START.
