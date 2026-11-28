@@ -91,6 +91,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 1. ☑ Merge the career branch into `genworld`
 2. ☑ Patrol and strike fly over the generated desert (`--career-seed=` with `--stage=generated:desert`)
+20. ☐ Zeppelin jobs fly over generated worlds
 
 ### Wave B, world pieces
 
@@ -245,6 +246,30 @@ patrol's first wave on its lane; then the user flies one of each at the controls
 **⚠ Traps.** The generated stage keeps C2's mesh-less markers (spawns, AI paths, danger zones) at
 C2's positions, and IA1's AI still flies C2's paths over the new ground; decide what a career
 mission keeps of them. <TODO: settle against the code>
+
+## A20 ☐ Zeppelin jobs fly over generated worlds
+
+**Goal.** Cargo raid, escort, client defence and zeppelin assault fly over the generated desert, and
+over a later biome's generated world without new work per biome.
+
+**Evidence (confidence: measured).** `GeneratedSites` builds no zeppelin sites, so `SiteCatalogue`'s
+Cargo, Client and Assault are null and those four jobs log "cannot host" and fly without a sortie.
+Patrol, strike, bounty, duel and ground defence fly and resolve on `desert,1` and `desert-coast,1`.
+First seeds per job after the career merge: client defence 1, escort 5, cargo raid 7, zeppelin
+assault 30.
+
+**Approach.** Zeppelin sites built from the solved grid, as the lanes and ground candidates are,
+never from a biome's own tiles: a hull from the borrowed chapter's zeppelin record (C2 IA1's
+`multiplayer1zep`), its start over open ground at a height clear of the terrain, its route from a
+lane. <TODO: whether the record's own net is flown over ground the generated world no longer has>
+
+**Model recommendation.** <TODO: tier>
+
+**Verify.** Each of the four jobs loads, spawns its hull and enemies clear of the ground, and ends
+in a win and a loss on `desert,1` and `desert-coast,1`; then the user flies one of each.
+
+**⚠ Traps.** Waits on the career branch's zeppelin fight fixes; merge them into `genworld` first, so
+this builds on their hull and wave shapes rather than the ones they replace.
 
 # Wave B, world pieces
 
