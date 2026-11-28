@@ -74,6 +74,7 @@ From the phase 5 grilling. The table is the authority when the prose contradicts
 | 14 | Who owns a port, whose law heat answers to | **The map's nations are factions** of kind nation: each owns its ports and is the law there (the heat fee, the closed ports) and offers lawful work. British, Russian and German stay foreign factions in their liveries; a map nation with no Instant Action livery flies a default one. Heat stays one gang-wide number |
 | 15 | Enemy airframes (the generator weighs its draw by the availability column, which `docs/org/hangar.md:106` decodes as the campaign unlock threshold, so the latest unlocks come most often: Warhawk 21 %, Hellhound 18 %, Firebrand 13.5 %; the user: "i see a lot of heavy planes") | **Each faction flies its own planes**: the target faction's enemies draw from its Instant Action group's aircraft list; a faction with no list (the map nations) draws from the airframes unlocked by the contract's threat. The user: "i want it on in phase 5" |
 | 16 | Heat 75 with every port lawful (all eight ports belong to a nation, so closed lawful ports would refuse every trip and the hunted region could never be reached) | **Sky Haven is lawless**: the Colorado port answers to no nation, never charges the law's fee, never closes and never refuses a mooring, so a wanted gang can always run there to lie low; more lawless ports can come as data later |
+| 17 | How many rivals (the design's three to five exceeds the four pirate gangs the data has) | **All four**: Black Hat, Black Swan, Medusa and Broadway Bomber are active in every career (`CareerTunes.RivalCount` 4). The user: "all four" |
 
 ## ⚠ Read this before implementing anything
 
@@ -452,7 +453,7 @@ negotiation test. The ambush roll for the hunted region must not move an unhunte
 
 ## A4 ☑ Rival gangs and persistent named aces, and their weekly simulation
 
-**Landed** in adf49ff9e (its message has the record and the provisional tunes): `Rivals.cs` (the active gangs rolled from the pirate-gang factions, `RivalCount` 4 until the user chooses 3 or 4; strength, grudge, a leader and lieutenants as `RosterAce`s minted by `RolledAce.Mint`), the weekly `Tick` (growth, shrink, succession with the grudge reset, replacement, one take from a home-region board whose slot stays empty until it would have expired), `Weigh`, `Escape`, `Join` for B14, `Attach` for a RivalAce recruit, and `CareerState.SettleAce` for B12. A captured ace keeps its roster id in the Brig.
+**Landed** in adf49ff9e (its message has the record and the provisional tunes): `Rivals.cs` (the active gangs rolled from the pirate-gang factions, `RivalCount` 4, all four by decision 17; strength, grudge, a leader and lieutenants as `RosterAce`s minted by `RolledAce.Mint`), the weekly `Tick` (growth, shrink, succession with the grudge reset, replacement, one take from a home-region board whose slot stays empty until it would have expired), `Weigh`, `Escape`, `Join` for B14, `Attach` for a RivalAce recruit, and `CareerState.SettleAce` for B12. A captured ace keeps its roster id in the Brig.
 
 **Verified.** <pending orchestrator run>
 
