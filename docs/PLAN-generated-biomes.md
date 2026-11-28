@@ -14,8 +14,8 @@ and tuning values are written into `GeneratedWorld.cs`, and its landform vocabul
 generator into a shared core and per-biome landforms, adds an in-game lab to retune a biome, and
 proves the split with an island biome over C3.
 
-This plan starts after PLAN-generated-worlds closes and its work sits on the career branch; it
-branches from there (Decision 4). A third biome, mixed biomes in one world and multiplayer for
+PLAN-generated-worlds is closed and its work sits on the career branch; this plan branches from
+there (Decision 4). A third biome, mixed biomes in one world and multiplayer for
 generated worlds are out of scope. No `backlog` issues are drawn.
 
 ## Milestone goal
@@ -98,8 +98,8 @@ can run beside A2. A1 and A2 are gated on the desert drawing byte-identical, so 
 changes the desert while they run. Wave B needs Wave A. B6 comes first, then B7 (the sea layout every
 island tile meets), then B8 (the base terrain every landform sits in). B9 to B12 can then run in
 parallel only with a stated file boundary: B9 and B10 both edit the island tile generator and B11
-edits the sea code in `GeneratedWorld.cs` that B7 wrote. C13 needs B8; C14 needs C13 and
-PLAN-generated-worlds D12's answer.
+edits the sea code in `GeneratedWorld.cs` that B7 wrote. C13 needs B8; C14 needs C13 and follows
+Barstow, the desert's port (PLAN-generated-worlds D12).
 
 ---
 
