@@ -14,9 +14,10 @@ public enum CaptiveRank
 /// One prisoner in the brig, held for ransom at any port (phase 4, decision 4). Its name is pure in
 /// <see cref="Seed"/> on a dice stream of its own, from the rolled aces' names file, so only the seed
 /// is saved. The ransom is fixed at the capture: the rank's price in the tunes times the contract's
-/// skulls, so a later tune does not move it. Recruit and release by choice are phase 5's.
+/// skulls, so a later tune does not move it. Recruit and release by choice are phase 5's. A captured rival
+/// ace keeps its roster id, <see cref="Ace"/>, and its name, <see cref="AceName"/>.
 /// </summary>
-public sealed record Captive(ulong Seed, CaptiveRank Rank, int Ransom)
+public sealed record Captive(ulong Seed, CaptiveRank Rank, int Ransom, int? Ace = null, string? AceName = null)
 {
     /// <summary>The stream a captive's seed is drawn on, keyed by the day, the prize and the captive.</summary>
     public const string Stream = "captive";
@@ -37,10 +38,16 @@ public sealed record Captive(ulong Seed, CaptiveRank Rank, int Ransom)
         return new Captive(CareerDice.For(careerSeed, Stream, day, prize, index).Next(0), rank, price * Math.Max(1, threat));
     }
 
-    /// <summary>The captive's name, "'Nickname' Surname" as an ace's, or <see cref="Unnamed"/> with no names.</summary>
+    /// <summary>The captive's name, "'Nickname' Surname" as an ace's, or <see cref="Unnamed"/> with no names.
+    /// A rival ace's is its roster name.</summary>
     public string Name(AceNames names)
     {
         ArgumentNullException.ThrowIfNull(names);
+        if (AceName != null)
+        {
+            return AceName;
+        }
+
         if (names.Nicknames.Count == 0 || names.Surnames.Count == 0)
         {
             return Unnamed;

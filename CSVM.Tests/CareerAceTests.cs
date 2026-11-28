@@ -106,8 +106,12 @@ public class CareerAceTests
         var contract = state.Accept(state.Board.Offers[0].Id)!;
         var ace = RolledAce.Roll(contract, Names, Tunes);
         string text = CareerStore.Serialize(state);
-        Assert.DoesNotContain(ace.Name.Split(' ')[1], text, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"ace", text, StringComparison.OrdinalIgnoreCase);
+
+        // The rivals' roster saves aces of its own, which may share the contract's ace's names.
+        var saved = System.Text.Json.Nodes.JsonNode.Parse(text)!.AsObject();
+        saved.Remove("rivals");
+        Assert.DoesNotContain(ace.Name.Split(' ')[1], saved.ToJsonString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("\"ace", saved.ToJsonString(), StringComparison.OrdinalIgnoreCase);
 
         var loaded = CareerStore.Deserialize(text)!.ActiveContract!;
         Assert.Equal(Key(ace), Key(RolledAce.Roll(loaded, Names, Tunes)));

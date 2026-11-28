@@ -378,6 +378,50 @@ public sealed class CareerTunes
 
     public PilotTraits AceTrait { get; init; } = PilotTraits.Gunslinger;
 
+    /// <summary>How many of the faction table's pirate gangs a career rolls as active rivals (<see cref="Rivals.Roll"/>),
+    /// at most as many as there are. Provisional, the user to choose 3 or 4.</summary>
+    public int RivalCount { get; init; } = 4;
+
+    /// <summary>A rival's starting strength band, and the lieutenants it keeps under its leader. Provisional, the user to confirm.</summary>
+    public (int Min, int Max) RivalStrength { get; init; } = (30, 60);
+
+    public (int Min, int Max) RivalLieutenants { get; init; } = (2, 3);
+
+    /// <summary>What a rival's strength gains in a week the gang left it alone, and loses in one it was beaten,
+    /// within its bounds. Provisional, the user to confirm.</summary>
+    public int RivalGrowth { get; init; } = 3;
+
+    public int RivalShrink { get; init; } = 10;
+
+    public int RivalMinStrength { get; init; } = 10;
+
+    public int RivalMaxStrength { get; init; } = 100;
+
+    /// <summary>A rival's chance a week to take an offer from a home-region board, per strength point. Provisional, the user to confirm.</summary>
+    public double RivalTakeChancePerStrength { get; init; } = 0.01;
+
+    /// <summary>The weeks a lost lieutenant's successor takes to join. Provisional, the user to confirm.</summary>
+    public int RivalReplaceWeeks { get; init; } = 3;
+
+    /// <summary>A rival's grudge gain for a contract flown against it, and in it per enemy downed and per prize
+    /// taken. The last is per ace of it downed. Provisional, the user to confirm.</summary>
+    public int RivalGrudgeFlown { get; init; } = 5;
+
+    public int RivalGrudgePerDown { get; init; } = 2;
+
+    public int RivalGrudgePerPrize { get; init; } = 5;
+
+    public int RivalGrudgePerAce { get; init; } = 15;
+
+    /// <summary>The weeks an escaped ace is away, and the chance it comes back in a dearer airframe rather than
+    /// with a skill point. Provisional, the user to confirm.</summary>
+    public int AceReturnWeeks { get; init; } = 2;
+
+    public double AceReturnPlaneChance { get; init; } = 0.5;
+
+    /// <summary>A captured rival ace's ransom over a captured pilot's. Provisional, the user to confirm.</summary>
+    public int AceRansomFactor { get; init; } = 3;
+
     /// <summary>The factor on a trip's days while the gas cells are wrecked: half speed (decision 17).</summary>
     public double WreckedCellsDaysFactor { get; init; } = 2.0;
 

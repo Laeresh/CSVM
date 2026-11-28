@@ -22,6 +22,8 @@ public sealed class AceNames
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
+    private static AceNames? _shipped;
+
     public AceNames(IReadOnlyList<string> nicknames, IReadOnlyList<string> surnames)
     {
         Nicknames = nicknames;
@@ -30,6 +32,14 @@ public sealed class AceNames
 
     /// <summary>No names: every ace is called <see cref="RolledAce.Unnamed"/>.</summary>
     public static AceNames None { get; } = new(Array.Empty<string>(), Array.Empty<string>());
+
+    /// <summary>The committed names, read on first use; the rivals' roster names its aces from them. The test
+    /// assembly binds it from the repository's file, since <c>res://</c> needs the engine.</summary>
+    public static AceNames Shipped
+    {
+        get => _shipped ??= Load();
+        internal set => _shipped = value;
+    }
 
     public IReadOnlyList<string> Nicknames { get; }
 
@@ -87,6 +97,9 @@ public sealed record RolledAce(string Name, int Airframe, string Militia, IReadO
     /// <summary>The name of an ace rolled with no names loaded.</summary>
     public const string Unnamed = "Ace";
 
+    /// <summary>The stream a roster ace's airframe is drawn on (<see cref="Mint"/>), keyed by its seed.</summary>
+    public const string MintStream = "ace-mint";
+
     // Fixed draw indices, so a tune that changes one roll never moves another.
     private const int NicknameDraw = 0;
     private const int SurnameDraw = 1;
@@ -129,6 +142,22 @@ public sealed record RolledAce(string Name, int Airframe, string Militia, IReadO
         var traits = dice.Unit(TraitDraw) < tunes.AceTraitChance ? tunes.AceTrait : PilotTraits.None;
         int value = (int)Math.Round(MissionGenerator.PlaneValue(airframe) * tunes.SkillFactors[^1]);
         return new RolledAce(name, airframe, militia, skills, traits, value);
+    }
+
+    /// <summary>A rival's roster ace rolled from its own <paramref name="seed"/>: <see cref="Roll"/>'s name, skills and
+    /// trait, flying one of <paramref name="airframes"/> (drawn on <see cref="MintStream"/>) in <paramref name="livery"/>.
+    /// With no airframes it keeps the rolled airframe and militia.</summary>
+    public static RolledAce Mint(ulong seed, IReadOnlyList<int> airframes, string? livery, AceNames names, CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(airframes);
+        var ace = Roll(new Contract(0, JobType.Bounty, EmployerKind.Broker, 1, 0, 0, 0, seed), names, tunes);
+        if (airframes.Count == 0)
+        {
+            return ace;
+        }
+
+        int airframe = airframes[CareerDice.For(seed, MintStream).Range(0, 0, airframes.Count - 1)];
+        return ace with { Airframe = airframe, Militia = livery ?? ace.Militia, Value = (int)Math.Round(MissionGenerator.PlaneValue(airframe) * tunes.SkillFactors[^1]) };
     }
 
     /// <summary>The ace's nine original stats, through the wingmen's <see cref="CareerDirector.SkillsOf"/> table.</summary>

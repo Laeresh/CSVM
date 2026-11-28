@@ -241,8 +241,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 1. ☑ Factions: the table, port owners, and an employer and a target on every contract
 2. ☑ Standing: gains and losses, the board's terms, negotiation points, shelves and mooring
-3. ☐ Heat and fame, and the "No questions" term
-4. ☐ Rival gangs and persistent named aces, and their weekly simulation
+3. ☑ Heat and fame, and the "No questions" term
+4. ☑ Rival gangs and persistent named aces, and their weekly simulation
 5. ☑ The Articles, morale, and the Greedy, Loyal and rival-ace traits
 6. ☐ Events: the data format, the triggers, and about 15 events
 7. ☐ The Brig: recruit and release
@@ -407,7 +407,13 @@ save loads at standing 0. `-Filter career` passes.
 **⚠ Traps.** Standing must not change a board's draws for a career at standing 0 (the pinned seeds).
 Terms are applied after the roll, not by rolling differently.
 
-## A3 ☐ Heat and fame, and the "No questions" term
+## A3 ☑ Heat and fame, and the "No questions" term
+
+**Landed** in 57e9ab191 (its message has the record and the provisional tunes): `Heat.cs` (heat from broker work, a nation target, a cargo raid, prizes and being seen: a failed primary and each bailed enemy pilot; fame from a met primary, an ace and prizes), the law's fee from 25 on a payday moored at a lawful port, `HuntersOut` at 50, `PortsClosed` and the hunted region's own ambush roll at 75, `HuntOn` at 100, fame lifting some offers' threat and the recruits' band, and the fourth term No questions. Decision 16 made Sky Haven lawless (`Port.Lawless`), so heat 75 no longer closes every port. Not done: the design's "nation work lowers heat".
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The gang carries heat and fame. Heat rises with underworld work, captures and attacks on a
 lawful nation's targets, decays weekly, and sets the law's response; fame rises with every success
@@ -444,7 +450,13 @@ ceiling. `-Filter career` passes.
 **⚠ Traps.** The fourth term must not reshuffle the three phase 4 terms' save keys or a pinned
 negotiation test. The ambush roll for the hunted region must not move an unhunted trip's roll.
 
-## A4 ☐ Rival gangs and persistent named aces, and their weekly simulation
+## A4 ☑ Rival gangs and persistent named aces, and their weekly simulation
+
+**Landed** in adf49ff9e (its message has the record and the provisional tunes): `Rivals.cs` (the active gangs rolled from the pirate-gang factions, `RivalCount` 4 until the user chooses 3 or 4; strength, grudge, a leader and lieutenants as `RosterAce`s minted by `RolledAce.Mint`), the weekly `Tick` (growth, shrink, succession with the grudge reset, replacement, one take from a home-region board whose slot stays empty until it would have expired), `Weigh`, `Escape`, `Join` for B14, `Attach` for a RivalAce recruit, and `CareerState.SettleAce` for B12. A captured ace keeps its roster id in the Brig.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A career has active rival gangs from the lore's pirate gangs, each with a leader and
 lieutenants who are named aces kept for the whole career, a home region, a strength and a grudge

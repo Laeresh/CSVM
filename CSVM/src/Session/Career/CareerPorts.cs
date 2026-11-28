@@ -16,10 +16,10 @@ public enum CareerRegion
 /// <summary>
 /// One port the zeppelin can moor at, one per world of the install (decision 4). Its contracts fly
 /// <see cref="World"/>, a chapter folder. Its <see cref="Nation"/> is the map nation it lies in, the
-/// <see cref="Factions"/> id that owns it and is the law there. It is the polygon's own where the
-/// simplified polygons hold the port, and named for the three they leave at sea.
+/// <see cref="Factions"/> id that owns it and is the law there (the polygons' own, docs/architecture/Session.md).
+/// A <see cref="Lawless"/> port answers to no one: no law's fee, never closed, never refused.
 /// </summary>
-public sealed record Port(string Id, string Name, string World, CareerRegion Region, double Lat, double Lon, bool Shipyard, string Nation);
+public sealed record Port(string Id, string Name, string World, CareerRegion Region, double Lat, double Lon, bool Shipyard, string Nation, bool Lawless = false);
 
 /// <summary>
 /// The eight ports, a static table. Positions are the design's Legends places where a world's
@@ -40,7 +40,7 @@ public static class CareerPorts
         new Port("astoria", "Astoria", "C1C", CareerRegion.Northwest, 46.19, -123.83, false, "Pacifica"),
         new Port("hollywood", "Hollywood", "C2", CareerRegion.Hollywood, 34.14, -118.26, true, "Nation of Hollywood"),
         new Port("catalina", "Catalina", "C2B", CareerRegion.Hollywood, 33.34, -118.33, false, "Nation of Hollywood"),
-        new Port("sky-haven", "Sky Haven", "C4", CareerRegion.Colorado, 37.84, -107.91, true, "Colorado Free State"),
+        new Port("sky-haven", "Sky Haven", "C4", CareerRegion.Colorado, 37.84, -107.91, true, "Colorado Free State", Lawless: true),
         new Port("manhattan", "Manhattan", "C5", CareerRegion.Manhattan, 40.77, -74.01, true, "Empire State"),
     };
 

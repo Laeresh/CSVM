@@ -69,7 +69,7 @@ public class CareerPortsTests
         foreach (var port in state.Ports)
         {
             int floor = state.Tunes.ThreatFloorOf(port.Port.Region);
-            Assert.Equal(state.Tunes.BoardSize, port.Board.Offers.Count);
+            Assert.Equal(state.Tunes.BoardSize - state.Rivals.HeldAt(port.Port.Id, state.Day), port.Board.Offers.Count);
             Assert.All(port.Board.Offers, c =>
             {
                 Assert.Equal(port.Port.World, c.Chapter);

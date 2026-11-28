@@ -62,7 +62,7 @@ public static class Heat
 
     /// <summary>Whether <paramref name="port"/> answers to the law: its owner is a faction of kind nation.</summary>
     public static bool Lawful(Port port, Factions factions) =>
-        (factions ?? throw new ArgumentNullException(nameof(factions))).Of((port ?? throw new ArgumentNullException(nameof(port))).Nation)?.Kind == FactionKind.Nation;
+        !(port ?? throw new ArgumentNullException(nameof(port))).Lawless && (factions ?? throw new ArgumentNullException(nameof(factions))).Of(port.Nation)?.Kind == FactionKind.Nation;
 
     /// <summary>The weekly fee a lawful port charges at <paramref name="heat"/>: <see cref="CareerTunes.LawFeePerHeat"/>
     /// a point from <see cref="FeeLine"/>, none below.</summary>

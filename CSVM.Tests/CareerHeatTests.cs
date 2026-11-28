@@ -167,6 +167,20 @@ public class CareerHeatTests
     }
 
     [Fact]
+    public void SkyHaven_IsLawless_SoAWantedGangCanAlwaysRunThere()
+    {
+        var haven = CareerPorts.Of("sky-haven")!;
+        Assert.False(Heat.Lawful(haven, Factions.Shipped));
+        Assert.Single(CareerPorts.All, p => p.Lawless);
+
+        var state = Gang();
+        state.Heat = Heat.HuntLine;
+        state.Standing.Change(haven.Nation, -100);
+        Assert.Equal("The law has closed the port", state.TripQuote("neah-bay").Refusal);
+        Assert.Null(state.TripQuote("sky-haven").Refusal);
+    }
+
+    [Fact]
     public void TheHuntedRoll_IsItsOwnStream_AtItsChance()
     {
         var to = CareerPorts.Of("neah-bay")!;
