@@ -1972,11 +1972,16 @@ its escort push (`AiEscort.Separated`) moves the station off the leader only. CS
 conflict (`ProjectilePool.DeepestConflict`), and `AiPilot.Fly` swings the aim point away from it
 before the steering law runs.
 
-- The pair must be closing. The separation is predicted at the closest approach, or 4 s ahead
+- The pair must be closing. The separation is predicted at the closest approach, or 7 s ahead
   (`AvoidHorizonS`) when the closest approach is later than that.
-- Inside 100 m (`AvoidBubbleM`) the aim direction is blended toward a 45° break off the pilot's
-  own track, on the side away from the predicted miss, by `1 − miss / 100`. A dead-on miss breaks
-  right of the ground track, the climb-out's convention, so two pilots meeting head-on diverge.
+- Inside 175 m (`AvoidBubbleM`) the conflict has a depth, `1 − miss / 175`. The aim direction is
+  blended toward a 45° break off the pilot's own track by twice that depth, so the break has the
+  whole aim from half depth (`AvoidFullDepth`) and a shallow conflict is a nudge.
+- The break leads away from the sum of two offsets, where the other aircraft is and where it will
+  be at the predicted miss, taken across the pilot's own track. A dead-on one goes right of the
+  ground track, the climb-out's convention, so two pilots meeting head-on separate.
+- The break is never downward, since the rule knows nothing of the ground: an intruder passing
+  above is answered level. An aim already further to the away side than the break is left alone.
 - The pilot's own quarry is never the intruder. A gun pass closes as before, the merge block still
   owns a head-on with the quarry, and a pursuit with no third aircraft near is unchanged.
 - The climb-out and the danger-zone approach keep their aim, since the ground outranks traffic. A
@@ -1984,17 +1989,40 @@ before the steering law runs.
   avoided.
 - Two aircraft on one velocity are not closing, so a held formation is left to the escort law.
 
-Measured on `wingman-station`'s two scripted legs (a level leader at 85 m/s, the wingman joining
-from 1200 m abeam, 120 s of sim):
+Measured as the wingman's closest approach to its leader, centre to centre, over sixteen joins of
+90 s each: eight starts around a level leader holding 85 m/s on a low lever, each flown behind a
+player leader and behind an AI one. The first set is `wingman-station`'s keep-out sweep, which
+fails under 30 m; the second is eight other starts, flown once to check the tuning carries over.
 
-| leader | closest approach without the rule | with it | worst range in the hold, without → with |
-|---|---|---|---|
-| player | 1.5 m | 61.6 m | 479 m → 300 m |
-| AI | 23.2 m | 35.3 m | 470 m → 382 m |
+| joins | rule | worst | mean | inside 30 m | wingman's lowest point below the leader, mean |
+|---|---|---|---|---|---|
+| the suite's | off | 1.5 m | 20.7 m | 12 of 16 | 254 m |
+| the suite's | on | 40.1 m | 66.7 m | 0 of 16 | 279 m |
+| eight other starts | off | 1.0 m | 17.2 m | 13 of 16 | 247 m |
+| eight other starts | on | 44.0 m | 64.4 m | 0 of 16 | 333 m |
 
-⚠ Both constants are invented. The cost is one range test per other aircraft per AI step, with the
-conflict solve run only inside 1400 m (`AvoidReachM`). The 5-versus-5 rig above has not been rerun
-with the rule, so its effect on the furball's mid-air rate is unmeasured.
+The three choices were each measured on the suite's sweep:
+
+- **Bubble and horizon.** With the bubble at 150, 175 or 200 m and the horizon at 6, 7 or 8 s, all
+  eight settings tried keep the worst join between 36 m and 52 m. At 100 m and 4 s the worst join
+  is 14 m and six are inside 30 m.
+- **Both offsets.** Breaking away from the predicted miss alone leaves the worst join between 17 m
+  and 42 m over the same settings. The miss collapses toward zero while the wingman turns toward a
+  leader abeam of it, which is when the direction matters most.
+- **Full authority at half depth.** A blend by the depth itself only reverses a turn toward the
+  leader at about 0.7 depth, 1.5 s from the pass. With the miss alone at 150 m and 6 s its worst
+  join is 0.4 m, against 38.6 m for the doubled blend.
+
+⚠ The weave is chaotic (`docs/verification.md` METHOD-34): one join's figure moves by tens of
+metres under any change, so only the sweep's worst and mean are evidence.
+
+⚠ The rule does not hold the wingman's height. In this terrain-less rig the decoded weave already
+takes it a mean 254 m below its leader with the rule off, and the rule's extra banked turning adds
+to that. Over terrain the avoid-crash state owns the ground.
+
+⚠ All three constants are invented. The cost is one range test per other aircraft per AI step, with
+the conflict solve run only inside 2300 m (`AvoidReachM`), so it grows with the square of the field
+and its share of `ai_ms` is unmeasured. So is its effect on the 5-versus-5 rig's mid-air rate.
 
 ## The steering law both behaviours call
 

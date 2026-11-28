@@ -25,15 +25,19 @@ public sealed class AiPilot
 
     /// <summary>Invented: the predicted miss distance inside which a pilot steers away from another
     /// aircraft, metres (<see cref="AvoidAim"/>).</summary>
-    public const float AvoidBubbleM = 100f;
+    public const float AvoidBubbleM = 175f;
 
     /// <summary>Invented: how far ahead the separation is predicted, seconds. A closest approach
     /// later than this is judged on the separation at this time.</summary>
-    public const float AvoidHorizonS = 4f;
+    public const float AvoidHorizonS = 7f;
+
+    /// <summary>Invented: the conflict depth at which the break has the whole aim. Below it the
+    /// aim is blended, so a shallow conflict is a nudge.</summary>
+    public const float AvoidFullDepth = 0.5f;
 
     /// <summary>The range beyond which the host skips a pair unmeasured, metres. Two boosting
     /// aircraft close about 300 m/s, so nothing further out arrives inside the horizon.</summary>
-    public const float AvoidReachM = 1400f;
+    public const float AvoidReachM = 2300f;
 
     /// <summary>Ordered heading, degrees, the mission-data convention
     /// (<c>SpawnPoint.HeadingDeg</c>): the nose (−Z) yawed about world up by this angle.</summary>
@@ -317,20 +321,25 @@ public sealed class AiPilot
 
     /// <summary>The aim point nudged off a predicted conflict with one other aircraft
     /// (<see cref="ConflictDepth"/>). The aim direction swings toward a 45° break off the own track,
-    /// away from the predicted miss, by how deep the conflict is. A dead-on miss breaks right of the
-    /// ground track, as <see cref="ClimbOutAim(Vector3, Vector3)"/> does.
-    /// ⚠ Remake-only rule (docs/org/aiPilot.md).</summary>
+    /// by how deep the conflict is. The break leads away from where the other is and will be, never
+    /// downward. A dead-on one goes right of the ground track, as
+    /// <see cref="ClimbOutAim(Vector3, Vector3)"/> does. ⚠ Remake-only rule (docs/org/aiPilot.md).</summary>
     public static Vector3 AvoidAim(Vector3 aim, Vector3 pos, Vector3 velocity, Vector3 otherPos,
         Vector3 otherVelocity)
     {
-        float depth = ConflictDepth(otherPos - pos, otherVelocity - velocity, out var miss);
+        var toOther = otherPos - pos;
+        float depth = ConflictDepth(toOther, otherVelocity - velocity, out var miss);
         float speed = velocity.Length();
         if (depth <= 0f || speed < 1e-3f)
             return aim;
 
         // Only a turn changes the miss, so the break is the part of "away" across the own track.
+        // ⚠ Do not drop toOther: the miss alone collapses while the pilot turns toward the other.
+        // Never downward: this rule knows nothing of the ground.
         var track = velocity / speed;
-        var away = (track * miss.Dot(track)) - miss;
+        var from = miss + toOther;
+        var away = (track * from.Dot(track)) - from;
+        away.Y = Mathf.Max(away.Y, 0f);
         if (away.LengthSquared() < 1e-4f)
         {
             away = new Vector3(-track.Z, 0f, track.X);
@@ -338,16 +347,21 @@ public sealed class AiPilot
                 away = Vector3.Right;
         }
 
+        away = away.Normalized();
         var toAim = aim - pos;
         float range = toAim.Length();
         if (range < 1e-3f)
             return aim;
-        var escape = (track + away.Normalized()).Normalized();
-        var blended = (toAim / range).Lerp(escape, depth);
-        return blended.LengthSquared() < 1e-6f ? aim : pos + (blended.Normalized() * range);
+        var aimDir = toAim / range;
+        var blended = aimDir.Lerp((track + away).Normalized(), Mathf.Min(1f, depth / AvoidFullDepth));
+
+        // An aim already further to the away side than the break would put it is left alone.
+        if (blended.LengthSquared() < 1e-6f || aimDir.Dot(away) >= blended.Normalized().Dot(away))
+            return aim;
+        return pos + (blended.Normalized() * range);
     }
 
-    /// <summary>How deep a predicted conflict is, from 0 for none to 1 for a dead-on collision.
+    /// <summary>How deep a predicted conflict is, from 0 for none to 1 for a zero miss.
     /// The pair must be closing, and the predicted separation inside <see cref="AvoidBubbleM"/>.
     /// The out value is the other aircraft's offset at the closest approach, or at the horizon.
     /// The closure is the other aircraft's velocity less the pilot's own.</summary>

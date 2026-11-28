@@ -469,7 +469,7 @@ public class AiPilotTests
         var pos = new Vector3(0f, 500f, 0f);
         var north = new Vector3(0f, 0f, -80f);
         var aim = pos + new Vector3(0f, 0f, -1000f);
-        var ahead = pos + new Vector3(0f, 0f, -200f);
+        var ahead = pos + new Vector3(0f, 0f, -400f);
 
         // Formation: the same velocity, however close.
         Assert.Equal(aim, AiPilot.AvoidAim(aim, pos, north, pos + new Vector3(15f, 0f, 0f), north));
@@ -493,7 +493,7 @@ public class AiPilotTests
 
         // Overtaking a slow aircraft that will pass on the left: steer right, and more so when
         // the miss is deeper.
-        var shallow = AiPilot.AvoidAim(aim, pos, north, pos + new Vector3(-60f, 0f, -150f), north * 0.25f);
+        var shallow = AiPilot.AvoidAim(aim, pos, north, pos + new Vector3(-150f, 0f, -150f), north * 0.25f);
         var deep = AiPilot.AvoidAim(aim, pos, north, pos + new Vector3(-10f, 0f, -150f), north * 0.25f);
         Assert.True(shallow.X > 0f, $"steers right of an intruder on the left: {shallow}");
         Assert.True(deep.X > shallow.X, $"a deeper miss steers harder: {deep.X} against {shallow.X}");
@@ -502,6 +502,15 @@ public class AiPilotTests
         // An intruder that will pass below pushes the aim up.
         var over = AiPilot.AvoidAim(aim, pos, north, pos + new Vector3(0f, -20f, -150f), north * 0.25f);
         Assert.True(over.Y > aim.Y, $"climbs over an intruder passing below: {over}");
+
+        // One passing above never commands a dive, since the rule cannot see the ground.
+        var under = AiPilot.AvoidAim(aim, pos, north, pos + new Vector3(0f, 20f, -150f), north * 0.25f);
+        Assert.True(under.Y >= aim.Y && under != aim, $"breaks level under an intruder passing above: {under}");
+
+        // An aim already turning harder away than the break is not pulled back toward the intruder.
+        var hardRight = pos + new Vector3(1000f, 0f, -100f);
+        Assert.Equal(hardRight,
+            AiPilot.AvoidAim(hardRight, pos, north, pos + new Vector3(-10f, 0f, -150f), north * 0.25f));
 
         // Dead head-on has no miss vector to steer off: each party breaks right of its own track.
         var a = AiPilot.AvoidAim(aim, pos, north, pos + new Vector3(0f, 0f, -300f), -north);
