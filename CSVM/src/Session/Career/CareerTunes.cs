@@ -839,6 +839,10 @@ public sealed class CareerTunes
     /// bags take (<c>DAMAGES_ZEPPELIN</c>). Provisional, the user to confirm.</summary>
     public string DefenceRaiderOrdnance { get; init; } = "wep_14";
 
+    /// <summary>Metres from the mooring toward the first wave the hunt's navy hull holds at (B15). That is inside its
+    /// broadside's 3,000 m reach and clear of the gang's hull. Provisional, the user to confirm.</summary>
+    public float HuntStandoff { get; init; } = 1000f;
+
     /// <summary>The gang broadside's scatter in degrees with no gunner aboard, the authored
     /// <c>cannon_inaccuracy</c> of the three records that carry one. Provisional, the user to confirm.</summary>
     public float GunDeckScatterDeg { get; init; } = 10f;

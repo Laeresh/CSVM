@@ -177,6 +177,80 @@ public class CareerDefenceTests
         Assert.Equal(20f, CareerDirector.BroadsideDelay(20f, 1.0), 4);
     }
 
+    [Fact]
+    public void TheCollectors_FlyASecurityCompanysPlanes_InItsLivery_AndAnAmbushNamesNone()
+    {
+        var state = Ambushed("hollywood", cash: 10_000);
+        state.PendingDefenceKind = DefenceKind.Collectors;
+        var contract = state.TakeDefence()!;
+
+        var sortie = CareerDirector.SortieOf(Order(state), state);
+
+        var firm = Factions.Shipped.Of(sortie.Target);
+        Assert.Equal(FactionKind.SecurityCompany, firm?.Kind);
+        Assert.Equal(firm!.Livery, sortie.Livery);
+        Assert.Equal((int)DefenceKind.Collectors, sortie.Defence?.Kind);
+        Assert.Null(contract.TargetFaction);
+        Assert.Equal(sortie.Target, CareerDirector.DefenceFaction(DefenceKind.Collectors, state.Moored, null, contract.Seed));
+        var spec = MissionGenerator.Generate(contract with { TargetFaction = sortie.Target }, Catalogue(), 1, defence: DefenceKind.Collectors)!;
+        Assert.All(spec.Enemies, e => Assert.Contains(e.Airframe, Factions.Shipped.AirframesOf(firm.Id)));
+        Assert.Null(spec.EnemyZeppelin);
+        Assert.Null(CareerDirector.DefenceFaction(DefenceKind.Ambush, state.Moored, null, contract.Seed));
+    }
+
+    [Fact]
+    public void TheHunt_HoldsTheNavyHullOffTheMooring_AndTheLawAceLeadsTheFirstWave_OnTopOfTheRaid()
+    {
+        var contract = new Contract(0, JobType.Defence, EmployerKind.Militia, 2, 0, 0, 0, 11, "C3");
+        var ace = new RolledAce("Sgt. Law", 10, "British", new[] { 7, 7, 7, 7 }, PilotTraits.None, 40_000);
+        var raid = MissionGenerator.Generate(contract, Catalogue(), 1)!;
+
+        var hunt = MissionGenerator.Generate(contract, Catalogue(), 1, ace: ace, defence: DefenceKind.Hunt)!;
+
+        Assert.Equal(SiteCatalogue.ClientFallbackNode, hunt.EnemyZeppelin?.Node);
+        Assert.Equal(CareerTunes.Default.HuntStandoff, hunt.EnemyZeppelin!.Value.Position.DistanceTo(hunt.Centre), 1);
+        Assert.Same(ace, hunt.Ace);
+        Assert.True(hunt.Enemies[0] is { Ace: true, Wave: EnemyWave.Initial, Skill: SkillTier.Ace, Airframe: 10 });
+        Assert.Equal(raid.Enemies, hunt.Enemies.Skip(1));
+        Assert.Equal(raid.Objectives, hunt.Objectives);
+        Assert.Equal(raid.Spent + ace.Value + CareerTunes.Default.ZeppelinHullValue, hunt.Spent);
+        Assert.Null(raid.EnemyZeppelin);
+    }
+
+    [Fact]
+    public void TheHunt_IsThePortsLaw_ItsAceMintedOnce_AndALawlessPortAnswersToTheHeatsRegion()
+    {
+        var state = Ambushed("kapuai", cash: 10_000);
+        state.PendingDefenceKind = DefenceKind.Hunt;
+        state.TakeDefence();
+
+        var sortie = CareerDirector.SortieOf(Order(state), state);
+
+        Assert.Equal("Kingdom of Hawaii", sortie.Target);
+        Assert.Equal((int)DefenceKind.Hunt, sortie.Defence?.Kind);
+        Assert.NotNull(sortie.Ace);
+        Assert.Equal("Kingdom of Hawaii", state.Rivals.Ace(sortie.Ace!.Id)?.Gang);
+        Assert.Equal(sortie.Ace.Id, CareerDirector.SortieOf(Order(state), state).Ace?.Id);
+        var haven = CareerPorts.Of("sky-haven")!;
+        Assert.Equal("Kingdom of Hawaii", CareerDirector.DefenceFaction(DefenceKind.Hunt, haven, CareerRegion.Hawaii, 1));
+        Assert.Null(CareerDirector.DefenceFaction(DefenceKind.Hunt, haven, null, 1));
+    }
+
+    // A one-seat flight check of state's taken contract.
+    private static SortieOrder Order(CareerState state)
+    {
+        var order = SortieOrder.Create(state, new[] { SeatPick.Slug(0) }, _ => 0, out string? refusal);
+        Assert.True(order != null, refusal);
+        return order!;
+    }
+
+    // A mooring on a world that authors Instant Action's zeppelin elsewhere.
+    private static SiteCatalogue Catalogue() => SiteCatalogue.Build(Array.Empty<AiNet>(), Array.Empty<SpawnPoint>(), new[]
+    {
+        new ZeppelinSite(new Vector3(1000f, 130f, -2000f), 0f, "Net", SiteCatalogue.PandoraNode, "M04"),
+        new ZeppelinSite(new Vector3(-3000f, 500f, 4000f), 0f, "IAZep", SiteCatalogue.ClientFallbackNode, CareerDirector.HostMission),
+    });
+
     // A gang moored at portId whose trip there was ambushed.
     private static CareerState Ambushed(string portId, int cash)
     {
