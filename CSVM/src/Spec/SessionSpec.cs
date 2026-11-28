@@ -160,10 +160,6 @@ public sealed record SessionSpec
     // the default `--frames=` screenshot lands mid-break-up rather than pre-impact.
     private const int DefaultCrashFrame = 5;
 
-    // The sim frame a bare `--debug-pause` (no `=frame`) opens the board at: one step, so the
-    // scripted pause is as early as a shot of the board alone can want it.
-    private const int DefaultDebugPauseFrame = 1;
-
     private List<Note> _notes = new();
 
     // What the command line asked for. Private, because a vote is not an outcome: several flags
@@ -383,7 +379,7 @@ public sealed record SessionSpec
     /// consumer reads. Flight needs them to fly into things; the headless damage sweep and the
     /// world damage lab need them because a kill's collider count would otherwise read zero and
     /// lie; <c>--collision</c> is the interactive request for them in a mode that builds none.</summary>
-    public bool BuildsCollision => Fly || Probes.DamageTest || ForceCollision || DebugDamage != null;
+    public bool BuildsCollision => Fly || Probes.DamageTest || Labs.ForceCollision || Labs.DebugDamage != null;
 
     // ---- The world ----------------------------------------------------------------------------
 
@@ -429,11 +425,11 @@ public sealed record SessionSpec
     public string? ScoresPath { get; private set; }
     /// <summary>Resolved. This run's stunt bests are kept in memory and never saved. It holds
     /// for a pinned run (<see cref="Det"/>), a scripted one (<see cref="ScriptedBy"/>, even under
-    /// <c>--no-det</c>) and synthetic splits (<see cref="DebugScoreboard"/>). The <c>--scores=</c>
+    /// <c>--no-det</c>) and synthetic splits (<see cref="LabSpec.DebugScoreboard"/>). The <c>--scores=</c>
     /// flag beats it. The player's record then holds only played runs, and a scripted board reads
     /// the same on every machine.</summary>
     public bool ScoresThrowaway =>
-        string.IsNullOrWhiteSpace(ScoresPath) && (Det || ScriptedBy.Length > 0 || DebugScoreboard);
+        string.IsNullOrWhiteSpace(ScoresPath) && (Det || ScriptedBy.Length > 0 || Labs.DebugScoreboard);
     /// <summary><c>--no-crash-loss</c>: losing the aircraft leaves the campaign mission running,
     /// so a session being debugged can fly on past a crash. The game default is the original's
     /// rule, which ends the mission lost (<c>docs/formats/objectives.md</c>, "Win and loss").
@@ -908,178 +904,6 @@ public sealed record SessionSpec
     /// <see cref="Parse"/>; a derived spec shares it.</summary>
     public ProbeSpec Probes { get; private set; } = new();
 
-    // ---- Inspection overlays and labs ----------------------------------------------------------
-
-    public bool DebugAnim { get; private set; }
-    public bool DebugAnimUi { get; private set; }
-
-    /// <summary><c>--debug-net</c>: log a network match's desync counters once a second and draw
-    /// them in a corner of the screen. Nothing is shown outside a network match.</summary>
-    public bool DebugNet { get; private set; }
-
-    /// <summary><c>--debug-net-trace</c>: <see cref="DebugNet"/>, plus one log line per simulation
-    /// step. The line holds the wall time, the clocks and every seat's position. Two machines'
-    /// logs can then be laid over each other.</summary>
-    public bool DebugNetTrace { get; private set; }
-    public string? PlayAnim { get; private set; }
-    public bool DebugDzPaths { get; private set; }
-    /// <summary><c>--debug-ainets[=name,…]</c>: open the AI patrol-net overlay (F13) at
-    /// launch. Null = flag absent; empty = every net; else the comma-separated net names to
-    /// build.</summary>
-    public string? DebugAiNets { get; private set; }
-
-    /// <summary><c>--debug-targets</c>: open the targeting overlay (F14) at launch, a line from
-    /// every turret gunner and AI gunner to the target it has acquired, coloured by the gate that
-    /// is holding its trigger.</summary>
-    public bool DebugTargets { get; private set; }
-
-    public bool DebugScoreboard { get; private set; }
-
-    /// <summary><c>--debug-scores</c>: every local seat reads Display Scores as held. A
-    /// <c>--screenshot</c> of a race or a Dogfight then shows the scores table.</summary>
-    public bool DebugScores { get; private set; }
-
-    /// <summary><c>--debug-race-ghost</c>: each local seat's own aircraft draws as a race ghost to
-    /// its own cameras, so one seat in Chase shows the ghost's dither. A capture aid; a race arms
-    /// the ghost only between its pilots.</summary>
-    public bool DebugRaceGhost { get; private set; }
-
-    /// <summary><c>--debug-race-end=host|guest</c>: a split screen stunt race's board posed as a
-    /// network host's (Restart, Lobby) or guest's (waiting, Leave). Player 2 is marked left once its
-    /// first run counts. A capture aid; a network race keeps its own roles.</summary>
-    public string? DebugRaceEnd { get; private set; }
-
-    /// <summary><c>--debug-pause[=frame]</c>: open the pause board at that sim frame, the scripted
-    /// twin of the Start press, so a <c>--screenshot</c> captures the pause screen with nobody at
-    /// the controls. A frame late enough for the mission to have run is the point: the objectives
-    /// readout is drawn there, and it can only show a completion the sim has actually reached.
-    /// Null when the flag was absent.</summary>
-    public int? DebugPauseFrame { get; private set; }
-
-    /// <summary><c>--debug-objective=N</c>: wake campaign objective N on the first sim step, the
-    /// scripted twin of whatever the mission normally wakes it with. A dormant objective cannot
-    /// complete, so this is what lets a headless run reach a completion (pair it with
-    /// <c>--destroy=</c> on the nodes its INACTIVEn conditions name). Null when the flag was
-    /// absent.</summary>
-    public int? DebugObjective { get; private set; }
-
-    /// <summary><c>--debug-wash=N</c>: address two scripted blend washes to viewer N (1-based)
-    /// through <c>ScreenFlash.PlayBlend</c>, a red one on the first sim step and a white one two
-    /// seconds later, so the victim-routed channel and its blending can be seen at the controls
-    /// with no weapon firing it. Null = flag absent.</summary>
-    public int? DebugWash { get; private set; }
-
-    /// <summary><c>--debug-markers</c>: mark EVERY live aircraft on the targeting HUD at once,
-    /// red for a hostile team and blue for your own, instead of the shipped single
-    /// nearest-hostile marker. A watching aid for AI work (whose plane is where), never a
-    /// gameplay feature.</summary>
-    public bool DebugMarkers { get; private set; }
-
-    /// <summary><c>--debug-spectate</c>: build the session exactly as it would be flown, then take
-    /// every human OUT of it: the aircraft goes inert (undrawn, uncollidable, and absent from
-    /// every AI's live candidate list, so nothing pursues you) and the pane switches to the
-    /// <c>SpectatorCamera</c>. The way to watch what the AI does when no player is provoking
-    /// it.</summary>
-    public bool DebugSpectate { get; private set; }
-
-    /// <summary><c>--debug-load[=dir]</c>: stand the real load screen over a CLI launch, the way a
-    /// menu launch does. It writes one PNG per presented pump frame into that folder. The only way
-    /// to watch the bar fill with nobody at the menu; empty string = screen but no captures.</summary>
-    public string? DebugLoad { get; private set; }
-    public int? DebugLivery { get; private set; }
-    public string? DebugMesh { get; private set; }
-    public string? DebugNames { get; private set; }
-    /// <summary><c>--debug-fps[=compact|full]</c>: start the frame-cost
-    /// readout (<c>F14</c>) at launch, the scripted twin for a deterministic screenshot of it.
-    /// Null = flag absent (off); no value = compact.</summary>
-    public string? DebugFps { get; private set; }
-
-    /// <summary><c>--debug-shaders</c>: the shader census, the frames after a live switch and every
-    /// frame over 33 ms with the pipelines it compiled (<c>Tooling/ShaderDiagnostics.cs</c>).</summary>
-    public bool DebugShaders { get; private set; }
-
-    /// <summary><c>--shader-warmup=auto|load|off</c>: whether a load compiles the other graphics
-    /// mode's shaders, so a live switch only swaps them. The default <c>auto</c> does so once this
-    /// process has switched.</summary>
-    public string ShaderWarmup { get; private set; } = "auto";
-
-    /// <summary>Resolved. Null outside <c>--freecam</c>/<c>--anim-lab</c>, the two
-    /// world-observation modes the shared selection lives in. The viewer's LMB is already the
-    /// orbit drag, and flight has no cursor.</summary>
-    public string? DebugSelect { get; private set; }
-    /// <summary>Resolved. Filtered to the node lab's token grammar
-    /// (<see cref="ParseNodeLabSpec"/>), each dropped token a <c>ui</c> warning note, and null
-    /// outside <c>--freecam</c>/<c>--anim-lab</c>. The lab reads it as already checked.</summary>
-    public string? DebugNodeLab { get; private set; }
-    /// <summary>Resolved. Same treatment as <see cref="DebugNodeLab"/>, through
-    /// <see cref="ParseDamageScript"/>.</summary>
-    public string? DebugDamage { get; private set; }
-    /// <summary>Resolved. <c>--debug-ocean=&lt;field&gt;:&lt;value&gt;,...[,open]</c>: the ocean
-    /// lab's overrides for this launch, filtered through <see cref="Effects.SeaState.FilterOverrides"/>
-    /// and null outside <c>--freecam</c>, the only mode the lab exists in.</summary>
-    public string? DebugOcean { get; private set; }
-    /// <summary>Resolved. <c>--debug-lighting=zone:&lt;name&gt;,&lt;field&gt;:&lt;value&gt;,...[,plane:,heading:,pitch:,bank:,off,open]</c>:
-    /// the lighting lab's twin, filtered through <see cref="Effects.LightingDebug.FilterTokens"/> and null outside
-    /// <c>--freecam</c>, the only mode the lab exists in.</summary>
-    public string? DebugLighting { get; private set; }
-
-    /// <summary><c>--debug-wake=speed[,turn]</c>: the wave ocean sails its first wake ship on an arc,
-    /// at the speed in m/s and turning the degrees a second. A capture then shows a chosen speed and turn.</summary>
-    public Godot.Vector2? DebugWake { get; private set; }
-    public int DebugJoin { get; private set; }
-    /// <summary><c>--debug-pointer=x,y[,down][,right]</c> (the Original presentation only): stand
-    /// seat 0's pointer at that authored 800x600 point, its buttons held by the words that follow,
-    /// so a plaque's rollover and held states are screenshot-able with nobody at the controls.
-    /// Authored rather than window pixels, so a shot lands on the same widget whatever the window.
-    /// Null = not asked for.</summary>
-    public (float X, float Y, bool Down, bool Right)? DebugPointer { get; private set; }
-    /// <summary><c>--debug-marquee=seconds</c>: hold every scrolling menu caption at that phase of
-    /// its scroll (<see cref="CSVM.UI.Boards.BoardMarquee"/>), so a shot shows a long caption part
-    /// way through. Null = not asked for, and <c>--det</c> then holds the start.</summary>
-    public double? DebugMarquee { get; private set; }
-    public bool MarkersOverlay { get; private set; }
-    public bool WeaponLab { get; private set; }
-    public string? WeaponSelect { get; private set; }
-    public string? WeaponMount { get; private set; }
-    public bool WeaponFire { get; private set; }
-    /// <summary><c>--weapon-cycle[=frames]</c>: in a weapon-lab session, step the current bank's
-    /// weapon list one entry every N physics frames, the scripted twin of the panel's weapon
-    /// stepper, so the arm/ordnance-rebuild path can be walked with nobody at the controls. 0 = off.</summary>
-    public int WeaponCycle { get; private set; }
-    /// <summary><c>--weapon-click[=x,y]</c>: replay one weapon-lab click at that viewport pixel on
-    /// the first physics frame, the scripted twin of click-to-place. Set with no value to click
-    /// the viewport centre, which is why the flag and its coordinates are separate fields.</summary>
-    public bool WeaponClick { get; private set; }
-    /// <summary>Resolved. The pixel <see cref="WeaponClick"/> names, or null for the
-    /// viewport centre.</summary>
-    public Vector2? WeaponClickAt { get; private set; }
-    /// <summary>Resolved. The <c>,aim</c> suffix: aim at the picked point without
-    /// re-parking, the scripted twin of shift-click.</summary>
-    public bool WeaponClickAimOnly { get; private set; }
-    /// <summary><c>--weapon-target=x,y,z</c>: park the lab's aircraft facing that world point.</summary>
-    public Vector3? WeaponTarget { get; private set; }
-    /// <summary><c>--weapon-surface=&lt;registry name&gt;</c>: park facing the nearest collider
-    /// carrying that surface id. Resolved, a name outside the registry is warned about and
-    /// dropped.</summary>
-    public string? WeaponSurface { get; private set; }
-    /// <summary><c>--weapon-standoff=&lt;m&gt;</c>: the lab's parking distance, 0 for the 90 m
-    /// default.</summary>
-    public float WeaponStandoff { get; private set; }
-    /// <summary><c>--weapon-camera=free</c>: the lab starts with the view handed to its free
-    /// camera rather than the orbit.</summary>
-    public bool WeaponFreeCamera { get; private set; }
-    /// <summary><c>--weapon-camera=&lt;N&gt;</c>: hand the view over and back every N physics
-    /// frames, the scripted twin of tapping V. 0 = off.</summary>
-    public int WeaponCameraToggle { get; private set; }
-
-    // ---- Collision ----------------------------------------------------------------------------
-
-    public bool ForceCollision { get; private set; }
-    public bool ShowColliders { get; private set; }
-    public bool DebugCollision { get; private set; }
-    public bool ShowClassOverlay { get; private set; }
-    public bool ShowTileGrid { get; private set; }
-
     // ---- Map-edge continuation: the fold past the map boundary ---------------------------------
 
     /// <summary><c>--map-edge-block=N</c>: how many border cells deep the repeated block is.
@@ -1099,6 +923,12 @@ public sealed record SessionSpec
     /// <summary>The flags about the process rather than the session (<see cref="HostSpec"/>).
     /// Filled by <see cref="Parse"/>; a derived spec shares it.</summary>
     public HostSpec Host { get; private set; } = new();
+
+    // ---- Inspection overlays, labs and collision views -----------------------------------------
+
+    /// <summary>The flags that open an overlay or a lab (<see cref="LabSpec"/>).
+    /// Filled by <see cref="Parse"/>; a derived spec shares it.</summary>
+    public LabSpec Labs { get; private set; } = new();
 
     // ---- Texture drop-in (applied to statics by the caller, not here) --------------------------
 
@@ -1169,6 +999,11 @@ public sealed record SessionSpec
             // Each sub-record claims its own flags first; the chain below holds the rest.
             if (s.Host.Take(arg, notes))
             {
+                continue;
+            }
+            if (s.Labs.Take(arg, notes))
+            {
+                s.HasContentArg |= LabSpec.IsContentArg(arg);
                 continue;
             }
             if (s.Probes.Take(arg, notes))
@@ -1257,12 +1092,7 @@ public sealed record SessionSpec
             }
             else if (arg == "--freecam") { s._freecamArg = true; s.HasContentArg = true; }
             else if (arg == "--anim-lab") { s._animLabArg = true; s.HasContentArg = true; }
-            else if (arg.StartsWith("--play-anim=")) { s.PlayAnim = arg["--play-anim=".Length..]; s.HasContentArg = true; }
             else if (arg.StartsWith("--seed=")) { s.Seed = ulong.Parse(arg["--seed=".Length..]); }
-            else if (arg == "--debug-anim-ui") { s.DebugAnimUi = true; s.HasContentArg = true; }
-            else if (arg == "--debug-anim") { s.DebugAnim = true; }
-            else if (arg == "--debug-net") { s.DebugNet = true; }
-            else if (arg == "--debug-net-trace") { s.DebugNet = true; s.DebugNetTrace = true; }
             else if (arg == "--no-pads") { s.NoPads = true; }
             else if (arg == "--no-crash-loss") { s.NoCrashLoss = true; }
             else if (arg == "--det") { s._detArg = true; }
@@ -1274,69 +1104,11 @@ public sealed record SessionSpec
             else if (arg == "--menu") { s.ForceMenu = true; }
             else if (arg.StartsWith("--menu=")) { s.ForceMenu = true; s.MenuStartScreen = arg["--menu=".Length..]; }
             else if (arg.StartsWith("--presentation=")) { s.PresentationOverride = arg["--presentation=".Length..]; }
-            else if (arg == "--debug-dzpaths") { s.DebugDzPaths = true; }
-            else if (arg == "--debug-ainets") { s.DebugAiNets ??= ""; }
-            else if (arg.StartsWith("--debug-ainets=")) { s.DebugAiNets = arg["--debug-ainets=".Length..]; }
-            else if (arg == "--debug-targets") { s.DebugTargets = true; }
-            else if (arg.StartsWith("--debug-join=")) { s.DebugJoin = int.Parse(arg["--debug-join=".Length..]); }
-            else if (arg.StartsWith("--debug-pointer=")) { s.DebugPointer = ParseDebugPointer(arg["--debug-pointer=".Length..]); }
             else if (arg.StartsWith("--debug-graphics-switch=")) { s.DebugGraphicsSwitch = ParseFrameList(arg["--debug-graphics-switch=".Length..]); }
-            else if (arg.StartsWith("--debug-marquee=")) { s.DebugMarquee = double.TryParse(arg["--debug-marquee=".Length..], NumberStyles.Float, CultureInfo.InvariantCulture, out double phase) ? Math.Max(0d, phase) : null; }
             else if (arg.StartsWith("--paint=")) { s.PaintNames = arg["--paint=".Length..].Split(',', StringSplitOptions.TrimEntries); }
             else if (arg.StartsWith("--paint-color=")) { s.PaintColorOverride = ParsePaintColors(arg["--paint-color=".Length..]); }
             else if (arg.StartsWith("--paint-decal=")) { s.PaintDecalOverride = ParsePaintDecals(arg["--paint-decal=".Length..]); }
             else if (arg.StartsWith("--paint-seed=")) { s.PaintSeed = ulong.Parse(arg["--paint-seed=".Length..]); s.PaintSeedExplicit = true; }
-            else if (arg == "--debug-scoreboard") { s.DebugScoreboard = true; }
-            else if (arg == "--debug-scores") { s.DebugScores = true; }
-            else if (arg == "--debug-race-ghost") { s.DebugRaceGhost = true; }
-            else if (arg.StartsWith("--debug-race-end=")) { string role = arg["--debug-race-end=".Length..]; s.DebugRaceEnd = role is "host" or "guest" ? role : null; }
-            else if (arg == "--debug-pause") { s.DebugPauseFrame = DefaultDebugPauseFrame; }
-            else if (arg.StartsWith("--debug-pause=")) { s.DebugPauseFrame = int.Parse(arg["--debug-pause=".Length..]); }
-            else if (arg.StartsWith("--debug-objective=")) { s.DebugObjective = int.Parse(arg["--debug-objective=".Length..]); }
-            else if (arg.StartsWith("--debug-wash=")) { s.DebugWash = int.Parse(arg["--debug-wash=".Length..]); }
-            else if (arg == "--debug-markers") { s.DebugMarkers = true; }
-            else if (arg == "--debug-spectate") { s.DebugSpectate = true; }
-            else if (arg == "--debug-load") { s.DebugLoad ??= ""; }
-            else if (arg.StartsWith("--debug-load=")) { s.DebugLoad = arg["--debug-load=".Length..]; }
-            else if (arg == "--debug-livery") { s.DebugLivery ??= 0; }
-            else if (arg.StartsWith("--debug-livery=")) { s.DebugLivery = int.Parse(arg["--debug-livery=".Length..]); }
-            else if (arg == "--debug-mesh") { s.DebugMesh ??= ""; }
-            else if (arg.StartsWith("--debug-mesh=")) { s.DebugMesh = arg["--debug-mesh=".Length..]; }
-            else if (arg == "--debug-names") { s.DebugNames ??= "meshes"; }
-            else if (arg.StartsWith("--debug-names=")) { s.DebugNames = arg["--debug-names=".Length..]; }
-            else if (arg == "--debug-fps") { s.DebugFps ??= "compact"; }
-            else if (arg == "--debug-shaders") { s.DebugShaders = true; }
-            else if (arg.StartsWith("--shader-warmup="))
-            {
-                string want = arg["--shader-warmup=".Length..];
-                if (want is "auto" or "load" or "off")
-                {
-                    s.ShaderWarmup = want;
-                }
-                else
-                {
-                    notes.Add(new Note("world", $"--shader-warmup={want} is not one of auto/load/off, keeping {s.ShaderWarmup}"));
-                }
-            }
-            else if (arg.StartsWith("--debug-fps=")) { s.DebugFps = arg["--debug-fps=".Length..]; }
-            else if (arg == "--debug-select") { s.DebugSelect ??= ""; }
-            else if (arg.StartsWith("--debug-select=")) { s.DebugSelect = arg["--debug-select=".Length..]; }
-            else if (arg == "--debug-nodelab") { s.DebugNodeLab ??= ""; }
-            else if (arg.StartsWith("--debug-nodelab=")) { s.DebugNodeLab = arg["--debug-nodelab=".Length..]; }
-            else if (arg == "--collision") { s.ForceCollision = true; }
-            else if (arg.StartsWith("--collision="))
-            {
-                s.ForceCollision = true;
-                string want = arg["--collision=".Length..];
-                s.ShowColliders = want == "show";
-                if (!s.ShowColliders && want.Length > 0)
-                {
-                    notes.Add(new Note("world", $"--collision='{want}' is not a value it takes (only '=show', which opens the C overlay), building collision anyway"));
-                }
-            }
-            else if (arg == "--debug-colliders") { s.ShowColliders = true; }
-            else if (arg == "--debug-classoverlay") { s.ShowClassOverlay = true; }
-            else if (arg == "--debug-tilegrid") { s.ShowTileGrid = true; }
             else if (arg == "--debug-clutterflag") { s.DebugClutterFlag = true; }
             else if (arg.StartsWith("--hide-alpha="))
             {
@@ -1393,14 +1165,6 @@ public sealed record SessionSpec
                     notes.Add(new Note("world", $"--map-edge-mode='{want}' is not a mode it takes (mirror|repeat), keeping 'repeat', the behaviour the original was A/B'd against"));
                 }
             }
-            else if (arg == "--debug-damage") { s.DebugDamage ??= ""; }
-            else if (arg.StartsWith("--debug-damage=")) { s.DebugDamage = arg["--debug-damage=".Length..]; }
-            else if (arg == "--debug-ocean") { s.DebugOcean ??= ""; }
-            else if (arg.StartsWith("--debug-ocean=")) { s.DebugOcean = arg["--debug-ocean=".Length..]; }
-            else if (arg == "--debug-lighting") { s.DebugLighting ??= ""; }
-            else if (arg.StartsWith("--debug-lighting=")) { s.DebugLighting = arg["--debug-lighting=".Length..]; }
-            else if (arg.StartsWith("--debug-wake=")) { s.DebugWake = ParseDebugWake(arg["--debug-wake=".Length..]); }
-            else if (arg == "--markers") { s.MarkersOverlay = true; s.HasContentArg = true; }
             else if (arg.StartsWith("--destroy=")) { s.DestroyName = arg["--destroy=".Length..]; }
             else if (arg == "--crash") { s.CrashFrame = DefaultCrashFrame; }
             else if (arg.StartsWith("--crash=")) { s.CrashFrame = int.Parse(arg["--crash=".Length..]); }
@@ -1542,61 +1306,6 @@ public sealed record SessionSpec
             else if (arg.StartsWith("--gun-select=")) { s.GunSelect = int.Parse(arg["--gun-select=".Length..]); }
             else if (arg.StartsWith("--target=")) { s.TargetSelect = arg["--target=".Length..].Trim(); }
             else if (arg.StartsWith("--rocket=")) { s.RocketOverride = arg["--rocket=".Length..]; }
-            else if (arg == "--weapon-lab") { s.WeaponLab = true; s.HasContentArg = true; }
-            else if (arg.StartsWith("--weapon-lab=")) { s.WeaponLab = true; s.WeaponSelect = arg["--weapon-lab=".Length..]; s.HasContentArg = true; }
-            else if (arg.StartsWith("--weapon-mount=")) { s.WeaponMount = arg["--weapon-mount=".Length..]; s.HasContentArg = true; }
-            else if (arg == "--weapon-fire") { s.WeaponFire = true; s.HasContentArg = true; }
-            else if (arg.StartsWith("--weapon-target=")) { s.WeaponTarget = ParseVec3(arg["--weapon-target=".Length..]); s.HasContentArg = true; }
-            else if (arg.StartsWith("--weapon-surface=")) { s.WeaponSurface = arg["--weapon-surface=".Length..]; s.HasContentArg = true; }
-            else if (arg.StartsWith("--weapon-standoff=")) { s.WeaponStandoff = Flt(arg["--weapon-standoff=".Length..]); s.HasContentArg = true; }
-            else if (arg.StartsWith("--weapon-camera="))
-            {
-                // free | orbit (the default) | a frame count that toggles between the two.
-                string want = arg["--weapon-camera=".Length..];
-                s.HasContentArg = true;
-                if (string.Equals(want, "free", StringComparison.OrdinalIgnoreCase))
-                {
-                    s.WeaponFreeCamera = true;
-                }
-                else if (int.TryParse(want, NumberStyles.Integer, CultureInfo.InvariantCulture, out int every) && every > 0)
-                {
-                    s.WeaponCameraToggle = every;
-                }
-                else if (!string.Equals(want, "orbit", StringComparison.OrdinalIgnoreCase))
-                {
-                    notes.Add(new Note("ui", $"--weapon-camera={want} is not free/orbit/<frames>, keeping the orbit camera"));
-                }
-            }
-            else if (arg == "--weapon-click") { s.WeaponClick = true; s.HasContentArg = true; }
-            else if (arg.StartsWith("--weapon-click="))
-            {
-                s.WeaponClick = true;
-                s.HasContentArg = true;
-                string want = arg["--weapon-click=".Length..];
-                var parts = want.Split(',', StringSplitOptions.TrimEntries);
-                // A trailing "aim" is the scripted shift-click: aim without re-parking.
-                if (parts.Length == 3 && string.Equals(parts[2], "aim", StringComparison.OrdinalIgnoreCase))
-                {
-                    s.WeaponClickAimOnly = true;
-                    parts = new[] { parts[0], parts[1] };
-                }
-                if (parts.Length == 2
-                    && float.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float cx)
-                    && float.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float cy))
-                {
-                    s.WeaponClickAt = new Vector2(cx, cy);
-                }
-                else if (!string.Equals(want, "aim", StringComparison.OrdinalIgnoreCase))
-                {
-                    notes.Add(new Note("ui", $"--weapon-click={want} is not x,y[,aim], clicking the viewport centre instead"));
-                }
-                else
-                {
-                    s.WeaponClickAimOnly = true;
-                }
-            }
-            else if (arg == "--weapon-cycle") { s.WeaponCycle = 30; s.HasContentArg = true; }
-            else if (arg.StartsWith("--weapon-cycle=")) { s.WeaponCycle = Math.Max(1, int.Parse(arg["--weapon-cycle=".Length..])); s.HasContentArg = true; }
             else if (arg.StartsWith("--mission=")) { s.Mission = arg["--mission=".Length..]; }
             else if (arg.StartsWith("--scenario=")) { s.Scenario = arg["--scenario=".Length..]; s.ScenarioExplicit = true; }
             else if (arg.StartsWith("--ia=")) { s.IaPath = arg["--ia=".Length..]; }
@@ -1673,7 +1382,6 @@ public sealed record SessionSpec
                     notes.Add(new Note("core", $"--cloud-jitter={want} is not a non-negative number of metres, leaving the shipped offset in place"));
                 }
             }
-            else if (arg == "--debug-collision") { s.DebugCollision = true; }
             else if (arg.StartsWith("--players=")) { s.Players = int.Parse(arg["--players=".Length..]); s.PlayersExplicit = true; }
             else if (arg.StartsWith("--hold=")) { s.HoldSets = ParseHold(arg["--hold=".Length..]); }
             else if (arg.StartsWith("--lever=")) { s.LeverSteps = ParseLever(arg["--lever=".Length..]); }
@@ -2128,31 +1836,6 @@ public sealed record SessionSpec
 
     /// <summary>Parse <c>--paint-decal=</c>: up to three comma-separated indices (nose / tail /
     /// wing); a missing slot repeats the last one given.</summary>
-    /// <summary>Parse <c>--debug-pointer=</c>: "x,y" in authored 800x600 pixels, then any of the
-    /// words "down" and "right" for a button held. A spec without two numbers stands no pointer at
-    /// all, since a shot of a half-read one would read as an answer about where the pointer
-    /// goes.</summary>
-    public static (float X, float Y, bool Down, bool Right)? ParseDebugPointer(string spec)
-    {
-        var parts = (spec ?? string.Empty).Split(',', StringSplitOptions.TrimEntries);
-        if (parts.Length < 2
-            || !float.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float x)
-            || !float.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float y))
-        {
-            return null;
-        }
-
-        bool down = false;
-        bool right = false;
-        for (int i = 2; i < parts.Length; i++)
-        {
-            down |= parts[i].Equals("down", StringComparison.OrdinalIgnoreCase);
-            right |= parts[i].Equals("right", StringComparison.OrdinalIgnoreCase);
-        }
-
-        return (x, y, down, right);
-    }
-
     public static int[] ParsePaintDecals(string spec)
     {
         var parts = spec.Split(',', StringSplitOptions.TrimEntries);
@@ -2183,71 +1866,6 @@ public sealed record SessionSpec
             }
         }
         return list;
-    }
-
-    /// <summary>Parse <c>--debug-nodelab[=spec]</c>, the node lab's comma-separated token set. It
-    /// keeps <c>deps</c>, <c>dest</c>, <c>open</c> and <c>node=&lt;cs_name&gt;</c> in order.
-    /// <c>all</c> is accepted and dropped, since an empty value already dumps every readout. Any
-    /// other token is dropped, and appended to <paramref name="rejected"/> when one is supplied.</summary>
-    public static string ParseNodeLabSpec(string spec, List<string>? rejected = null)
-    {
-        var kept = new List<string>();
-        foreach (string token in spec.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            if (token.Equals("all", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-            if (token.Equals("deps", StringComparison.OrdinalIgnoreCase)
-                || token.Equals("dest", StringComparison.OrdinalIgnoreCase)
-                || token.Equals("open", StringComparison.OrdinalIgnoreCase)
-                || token.StartsWith("node=", StringComparison.OrdinalIgnoreCase))
-            {
-                kept.Add(token);
-                continue;
-            }
-            rejected?.Add(token);
-        }
-        return string.Join(",", kept);
-    }
-
-    /// <summary>Parse <c>--debug-wake=speed[,turn]</c>: a speed in m/s and a turn in degrees a second,
-    /// zero when left out. Null, with a warning, for anything else.</summary>
-    public static Vector2? ParseDebugWake(string spec)
-    {
-        var parts = spec.Split(',');
-        float turn = 0f;
-        if (parts.Length is 1 or 2
-            && float.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float speed)
-            && (parts.Length == 1 || float.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out turn)))
-            return new Vector2(speed, turn);
-        Log.Warn("ui", $"--debug-wake={spec} is not <speed>[,<turn>]; ignoring it");
-        return null;
-    }
-
-    /// <summary>Parse <c>--debug-damage[=script]</c>, the world damage lab's ordered script:
-    /// <c>node=&lt;cs_name&gt;</c>, <c>pool=&lt;n&gt;</c>, <c>hp=&lt;value&gt;</c>, <c>kill</c>,
-    /// <c>reset</c>, <c>tick=&lt;seconds&gt;</c> and <c>open</c>, comma-separated. Any other step is
-    /// dropped, and appended to <paramref name="rejected"/> when one is supplied.</summary>
-    public static string ParseDamageScript(string spec, List<string>? rejected = null)
-    {
-        var kept = new List<string>();
-        foreach (string step in spec.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            if (step.Equals("open", StringComparison.OrdinalIgnoreCase)
-                || step.Equals("kill", StringComparison.OrdinalIgnoreCase)
-                || step.Equals("reset", StringComparison.OrdinalIgnoreCase)
-                || step.StartsWith("node=", StringComparison.OrdinalIgnoreCase)
-                || step.StartsWith("pool=", StringComparison.OrdinalIgnoreCase)
-                || step.StartsWith("hp=", StringComparison.OrdinalIgnoreCase)
-                || step.StartsWith("tick=", StringComparison.OrdinalIgnoreCase))
-            {
-                kept.Add(step);
-                continue;
-            }
-            rejected?.Add(step);
-        }
-        return string.Join(",", kept);
     }
 
     /// <summary>A copy pointed at the chapter and mission a <c>--campaign=</c> story position
@@ -2361,12 +1979,12 @@ public sealed record SessionSpec
         bool stunt = _stuntArg;
         bool vs = _vsArg;
         bool damageLab = _damageLabArg;
-        bool viewer = _viewerArg || MarkersOverlay || Probes.WeaponTest;
+        bool viewer = _viewerArg || Labs.MarkersOverlay || Probes.WeaponTest;
         // --dump-tilegrid votes freecam for one reason: the map-edge extender is only built in the
         // freecam/fly/sky-zone arm, and the census is a report ABOUT that extender. A dump that
         // resolved to the viewer would build a world with no continuation and report nothing.
         bool freecam = _freecamArg || Probes.DamageTest || Probes.EffectsTest || Probes.DumpTileGrid;
-        bool animLab = _animLabArg || PlayAnim != null || DebugAnimUi;
+        bool animLab = _animLabArg || Labs.PlayAnim != null || Labs.DebugAnimUi;
 
         // --vs and --stunt are both flight modifiers, but not composable, one match mode has to
         // be chosen ahead of time rather than by argument order, so --vs beats --stunt by FIXED
@@ -2500,54 +2118,14 @@ public sealed record SessionSpec
             Warn("core", $"--fov={bad.ToString(CultureInfo.InvariantCulture)} is outside 1..179 degrees; keeping the decoded base");
             Fov = null;
         }
-        // An unknown surface name would otherwise search for an id no collider can carry and
-        // report it missing, which reads as a map fact rather than a typo.
-        if (WeaponSurface is { } wantSurface && Mech3.SurfaceRegistry.IdForName(wantSurface) == null)
-        {
-            Warn("ui", $"--weapon-surface={wantSurface} is not a surface-registry name "
-                       + $"({string.Join('/', Mech3.SurfaceRegistry.Names)}), ignoring it");
-            WeaponSurface = null;
-        }
-        // A non-flight mode that won the arbitration above would silently leave the weapon lab
-        // half-built, so this is reported instead.
-        if ((WeaponLab || WeaponMount != null || WeaponFire || WeaponCycle > 0 || WeaponClick
-             || WeaponTarget != null || WeaponSurface != null || WeaponStandoff > 0f
-             || WeaponFreeCamera || WeaponCameraToggle > 0) && !Fly)
-        {
-            Warn("core", "the --weapon-lab flags need flight; another mode flag won this session, so the lab will not build");
-        }
+        Labs.ResolveWeaponLab(_notes, Fly);
         // A menu launch flies later under a spec derived from this one, so only a mode that never
         // flies is told.
         if (SoundLab && Mode is not (SessionMode.Fly or SessionMode.Menu))
         {
             Warn("ui", "--sound-lab tunes a flight's sound; this session flies nothing, so it builds no sound lab");
         }
-        bool observing = Mode == SessionMode.Freecam || Mode == SessionMode.AnimLab;
-        if (DebugSelect != null && !observing)
-        {
-            Warn("ui", "--debug-select is a --freecam/--anim-lab tool; ignoring it here");
-            DebugSelect = null;
-        }
-        if (DebugNodeLab != null && !observing)
-        {
-            Warn("ui", "--debug-nodelab is a --freecam/--anim-lab tool; ignoring it here");
-            DebugNodeLab = null;
-        }
-        if (DebugDamage != null && !observing)
-        {
-            Warn("ui", "--debug-damage is a --freecam/--anim-lab tool; ignoring it here (--damage-test is the headless twin)");
-            DebugDamage = null;
-        }
-        if (DebugOcean != null && Mode != SessionMode.Freecam)
-        {
-            Warn("ui", "--debug-ocean is the --freecam ocean lab's twin; ignoring it here");
-            DebugOcean = null;
-        }
-        if (DebugLighting != null && Mode != SessionMode.Freecam)
-        {
-            Warn("ui", "--debug-lighting is the --freecam lighting lab's twin; ignoring it here");
-            DebugLighting = null;
-        }
+        Labs.ResolveObservers(_notes, Mode);
         // A preset with nothing to apply to would otherwise be a silent no-op, and a run that shows
         // no damage would read as the staging being broken rather than as the flag being unused.
         if (AiHullDamage != null && AiPlanes == null)
@@ -2562,16 +2140,7 @@ public sealed record SessionSpec
             Warn("ui", "--canopy-holes needs a flown aircraft (--fly/--stunt); ignoring it");
             CanopyHoles = null;
         }
-        // A malformed lab value is reported here, at launch, so the lab only ever sees tokens its
-        // own reader acts on.
-        DebugNodeLab = FilterSpec(DebugNodeLab, ParseNodeLabSpec, "--debug-nodelab token",
-            "is not deps/dest/open/all/node=<cs_name>");
-        DebugDamage = FilterSpec(DebugDamage, ParseDamageScript, "--debug-damage step",
-            "is not node=/pool=/hp=/kill/reset/tick=/open");
-        DebugOcean = FilterSpec(DebugOcean, Effects.SeaState.FilterOverrides, "--debug-ocean token",
-            "is not open or <field>:<number> over a SeaState field");
-        DebugLighting = FilterSpec(DebugLighting, Effects.LightingDebug.FilterTokens, "--debug-lighting token",
-            "is not open/off, zone:/plane:<name>, heading:/pitch:/bank:<deg> or <field>:<number> over a ZoneLighting field");
+        Labs.Resolve(_notes);
 
         // --stage= replaces the chapter world outright, so it is a flight/spectator affair: there
         // is no gamez to inspect, which is what the static viewer and the anim lab exist for.
@@ -2808,23 +2377,6 @@ public sealed record SessionSpec
                 CamPos ??= Mech3.EmptyStage.CameraPos;
             }
         }
-    }
-
-    // Runs a lab flag's token grammar over its value and reports each dropped token as a note.
-    private string? FilterSpec(string? spec, Func<string, List<string>?, string> filter,
-        string what, string wanted)
-    {
-        if (spec == null)
-        {
-            return null;
-        }
-        var rejected = new List<string>();
-        string kept = filter(spec, rejected);
-        foreach (var token in rejected)
-        {
-            Warn("ui", $"{what} '{token}' {wanted}, ignoring it");
-        }
-        return kept;
     }
 
     // Reads `--mips=`. An unreadable value keeps the current policy rather than

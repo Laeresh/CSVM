@@ -272,7 +272,7 @@ public partial class Launcher : Node3D
         _spec = _cli;
         // Before anything opens a store: every one of them resolves against this folder.
         UserData.Settle(repoRoot, _exported, OS.GetCmdlineUserArgs());
-        Tooling.ShaderDiagnostics.Enabled = _spec.DebugShaders;
+        Tooling.ShaderDiagnostics.Enabled = _spec.Labs.DebugShaders;
         MouseCapture.ScriptedLaunch = _cli.IsScripted || _cli.Det;
         foreach (var note in _spec.Warnings)
         {
@@ -378,7 +378,7 @@ public partial class Launcher : Node3D
         // --debug-anim opens the call-site gates of the anim and sound families, so it is also the
         // legacy spelling of their console filter; an explicit --log= is applied after it and can
         // still narrow either one.
-        if (_spec.DebugAnim)
+        if (_spec.Labs.DebugAnim)
         {
             Log.Configure("anim:debug,sound:debug");
         }
@@ -614,7 +614,7 @@ public partial class Launcher : Node3D
         CSVM.Bindings.LaunchBindings.Configure(_spec.Det || _spec.Probes.RunTests);
         // A scrolling caption would put a capture's pixels on the frame count. The same runs hold
         // every marquee at its start unless the aid names a phase.
-        CSVM.UI.Boards.BoardMarquee.PinnedSeconds = _spec.DebugMarquee ?? (_spec.Det || _spec.Probes.RunTests ? 0d : null);
+        CSVM.UI.Boards.BoardMarquee.PinnedSeconds = _spec.Labs.DebugMarquee ?? (_spec.Det || _spec.Probes.RunTests ? 0d : null);
 
         // After the --det block, so ClearOverrides has dropped a config graphics.mode; ahead of the
         // clutter fade, which needs the mode to follow the pushed fog.
@@ -845,7 +845,7 @@ public partial class Launcher : Node3D
         }
 
         // --debug-net, process-wide like the two above: the session it reads comes and goes.
-        if (_spec.DebugNet)
+        if (_spec.Labs.DebugNet)
         {
             _netReadout = new UI.Overlays.NetReadout();
             AddChild(_netReadout);
@@ -884,7 +884,7 @@ public partial class Launcher : Node3D
 
         // --debug-load stands the real screen over a CLI launch, deferred build and all. That is
         // the only way to watch the bar with nobody at the menu.
-        if (_spec.DebugLoad != null)
+        if (_spec.Labs.DebugLoad != null)
         {
             BeginLaunch();
             return;

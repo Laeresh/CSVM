@@ -108,7 +108,7 @@ public sealed partial class NodeLab : Node
 
     /// <summary><c>--debug-nodelab[=deps,dest,open,node=&lt;cs_name&gt;]</c>: open the panel at
     /// launch and dump the requested readouts to the log once the selection has settled. It stands
-    /// in for pressing N and reading the panel, which live input cannot do here. The grammar is <see cref="Spec.SessionSpec.ParseNodeLabSpec"/>, so a bad token was reported
+    /// in for pressing N and reading the panel, which live input cannot do here. The grammar is <see cref="Spec.LabSpec.ParseNodeLabSpec"/>, so a bad token was reported
     /// at launch and never reaches this.</summary>
     public string? DebugSpec { get; init; }
 

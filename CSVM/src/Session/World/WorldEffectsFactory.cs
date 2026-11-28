@@ -611,10 +611,10 @@ public sealed class WorldEffectsFactory
         // option happens to be read after Bind, and is a sealing leak.
         var effects = AnimRuntime.ForEffects(
             AnimRuntime.NewTemplateStage(pooled: true, shown: true, placesCalled: true,
-                debugMotions: _spec.DebugAnim),
+                debugMotions: _spec.Labs.DebugAnim),
             Rng.IntSeedFor(Rng.Effects),
             new PufferEmitterFactory(textures, _worldRoot, _ambience),
-            _spec.DebugAnim, EffectRuntimeTtl, _playerPosition);
+            _spec.Labs.DebugAnim, EffectRuntimeTtl, _playerPosition);
         effects.PlayerPositions = _playerPositions;
         effects.FirstPersonView = _firstPersonView;
         effects.ScreenFlash = ScreenFlash;
@@ -919,10 +919,10 @@ public sealed class WorldEffectsFactory
             // crash-def node ptrs resolved by name.
             // ⚠ The emitter factory parents at the world root, not the crash root, see its own doc.
             var crashRuntime = AnimRuntime.ForCrashRig(
-                NewCrashTemplateStage(_factory._spec.DebugAnim),
+                NewCrashTemplateStage(_factory._spec.Labs.DebugAnim),
                 _crashSeed,
                 new PufferEmitterFactory(_textures, _factory._worldRoot, _factory._ambience),
-                _factory._spec.DebugAnim);
+                _factory._spec.Labs.DebugAnim);
             _crashRuntime = crashRuntime;
             // ⚠ Deliberately asymmetric, do not "fix" into one branch: an AI kill's boom is its crash
             // def's own authored Sound events, played positionally, while own-ship crash audio has one

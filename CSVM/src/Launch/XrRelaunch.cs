@@ -56,9 +56,9 @@ public static class XrRelaunch
             : spec.Viewer ? "--viewer"
             : spec.Freecam ? "--freecam"
             : spec.AnimLab ? "--anim-lab"
-            : spec.WeaponLab ? "--weapon-lab"
-            : spec.DebugNodeLab != null ? "--debug-nodelab"
-            : spec.DebugDamage != null ? "--debug-damage"
+            : spec.Labs.WeaponLab ? "--weapon-lab"
+            : spec.Labs.DebugNodeLab != null ? "--debug-nodelab"
+            : spec.Labs.DebugDamage != null ? "--debug-damage"
             : null;
     }
 

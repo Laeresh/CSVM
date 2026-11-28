@@ -109,9 +109,9 @@ internal sealed class ProcessMenu(Node parent, LaunchAudio audio, NetFlight net,
         // flag into the flight, and the profile the cabin seated must load there.
         var profiles = cli.ProfilesDir is { } profilesDir ? CampaignProfileStore.ForSession(profilesDir) : null;
         registry.Register(PresentationId.Original,
-            () => new OriginalPresentation(parent, at.DataRoot, _originalLayout!, _aid ?? string.Empty, seatInput, spec.DebugJoin, at.Data)
+            () => new OriginalPresentation(parent, at.DataRoot, _originalLayout!, _aid ?? string.Empty, seatInput, spec.Labs.DebugJoin, at.Data)
             {
-                DebugPointer = spec.DebugPointer,
+                DebugPointer = spec.Labs.DebugPointer,
                 CampaignProfiles = profiles,
             });
         var host = new MenuHost(registry, _audio, exit);

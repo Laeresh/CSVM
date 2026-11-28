@@ -363,7 +363,7 @@ public partial class GameSession : Node3D
         // before its own world stands, and a guest has nothing to build from until it has.
         _wire = new SessionNet(ctx, _masterSeed, _rigs, _seatRigs, () => _clock?.Time ?? 0.0)
         {
-            TraceSteps = _spec.DebugNetTrace,
+            TraceSteps = _spec.Labs.DebugNetTrace,
         };
         _camera = ctx.Camera;
         _xrRig = ctx.Xr;
@@ -691,7 +691,7 @@ public partial class GameSession : Node3D
             Data = _paths.Data,
             Chapter = _paths.Data.LoadChapter(_spec.Chapter, _spec.Mission),
             Mute = _spec.Host.Mute,
-            DebugCollision = _spec.DebugCollision,
+            DebugCollision = _spec.Labs.DebugCollision,
         };
         LoadProgress.Report(LoadStep.Paths);
 
@@ -909,7 +909,7 @@ public partial class GameSession : Node3D
         BuildWorldMerge(state);
         // By default only once this process has switched. The warm-up costs what one switch does,
         // and a player who never switches would pay it at every load.
-        if (_spec.ShaderWarmup == "load" || (_spec.ShaderWarmup == "auto" && EnhancedLook.HasSwitched))
+        if (_spec.Labs.ShaderWarmup == "load" || (_spec.Labs.ShaderWarmup == "auto" && EnhancedLook.HasSwitched))
             WarmShadersNow();
         _simulation = new SessionSimulation(new SessionSimulationRuntime(this));
         if (_sessionTextures?.ReleaseHdAhead() is > 0 and var untaken)
@@ -1142,7 +1142,7 @@ public partial class GameSession : Node3D
             // --debug-wash=N: two scripted blend washes to viewer N, red on the first sim frame
             // and white two seconds in, overlapping so the blend and not just the routing is on
             // screen. Sim time, every clock mode; a viewer no pane answers to paints nothing.
-            if (_spec.DebugWash is int washViewer && _debugWashesFired < 2 && _screenFlash != null
+            if (_spec.Labs.DebugWash is int washViewer && _debugWashesFired < 2 && _screenFlash != null
                 && clock.Time >= _debugWashesFired * 2.0)
             {
                 _debugWashesFired++;
@@ -1658,7 +1658,7 @@ public partial class GameSession : Node3D
     private void BuildEmptyStage(BuildState state)
     {
         long mark = StartupProfile.Mark();
-        var stage = EmptyStage.Build(collision: _spec.Fly || _spec.ForceCollision, arena: _spec.Versus);
+        var stage = EmptyStage.Build(collision: _spec.Fly || _spec.Labs.ForceCollision, arena: _spec.Versus);
         StartupProfile.Record("world", mark);
         _plane = stage.Root;
         _stageArena = stage.Arena;
@@ -1673,7 +1673,7 @@ public partial class GameSession : Node3D
     private void AttachEmptyStageGrid(BuildState state)
     {
         long mark = StartupProfile.Mark();
-        var stage = EmptyStage.Build(collision: _spec.Fly || _spec.ForceCollision);
+        var stage = EmptyStage.Build(collision: _spec.Fly || _spec.Labs.ForceCollision);
         StartupProfile.Record("world", mark);
         _worldRoot!.AddChild(stage.Root);
         state.MeshInstances += stage.MeshInstanceCount;
@@ -1768,9 +1768,9 @@ public partial class GameSession : Node3D
                 // Resolved on the spec: the damage-test census, --collision's overlay and
                 // --debug-damage's collider count all need real bodies in a non-fly harness.
                 Collision = BuildsCollision,
-                DebugAnim = _spec.DebugAnim,
+                DebugAnim = _spec.Labs.DebugAnim,
                 AnimLod = _spec.AnimLod,
-                DebugDzPaths = _spec.DebugDzPaths,
+                DebugDzPaths = _spec.Labs.DebugDzPaths,
                 NoClutter = _spec.NoClutter,
                 DebugClutterFlag = _spec.DebugClutterFlag,
                 HiddenAlpha = _spec.HiddenAlpha,
@@ -3374,11 +3374,11 @@ public partial class GameSession : Node3D
         foreach (var pane in _rigs)
         {
             if (pane.Controller != null)
-                pane.Controller.Modes.DebugHoldScores = _spec.DebugScores;
+                pane.Controller.Modes.DebugHoldScores = _spec.Labs.DebugScores;
             ScoresOverlay.Attach(pane, source);
         }
 
-        Log.Info("flight", $"display scores: {_rigs.Count} pane(s), the original's HUD text{(_spec.DebugScores ? ", held by --debug-scores" : "")}");
+        Log.Info("flight", $"display scores: {_rigs.Count} pane(s), the original's HUD text{(_spec.Labs.DebugScores ? ", held by --debug-scores" : "")}");
     }
 
     // Frames the parked plane in the orbit view. ⚠ --lookat is a POINT and is used verbatim;
@@ -3486,7 +3486,7 @@ public partial class GameSession : Node3D
     // being watched. The mission's own end conditions are untouched.
     private void ApplyDebugSpectate()
     {
-        if (!_spec.DebugSpectate)
+        if (!_spec.Labs.DebugSpectate)
         {
             return;
         }
@@ -3586,7 +3586,7 @@ public partial class GameSession : Node3D
             }
             // --debug-pause[=frame]: the scripted Start press, so a --screenshot catches the pause
             // screen. Player 0 owns it, as a solo press would. Same single-fire shape as --crash.
-            if (_spec.DebugPauseFrame is int pauseFrame && !_debugPauseFired && clock.Frame >= pauseFrame)
+            if (_spec.Labs.DebugPauseFrame is int pauseFrame && !_debugPauseFired && clock.Frame >= pauseFrame)
             {
                 _debugPauseFired = true;
                 _pauseState?.TryToggle(0);
@@ -3594,7 +3594,7 @@ public partial class GameSession : Node3D
             // --debug-scoreboard: each mode director's single-fire force, the Dogfight's a scripted
             // kill and Instant Action's attributed to P1, so a results board reads non-zero.
             // Which modes have a force at all: docs/architecture.md on GameSession.cs.
-            if (_spec.DebugScoreboard)
+            if (_spec.Labs.DebugScoreboard)
             {
                 _dogfight?.ForceDebugScoreboard();
                 _iaDirector?.ForceDebugScoreboard();

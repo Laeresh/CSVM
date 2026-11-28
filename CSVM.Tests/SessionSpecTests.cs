@@ -730,7 +730,7 @@ public class SessionSpecTests
     public void DebugDamageIsNotATermWhereItIsDropped()
     {
         var s = S("--viewer", "--debug-damage");
-        Assert.Null(s.DebugDamage);
+        Assert.Null(s.Labs.DebugDamage);
         Assert.False(s.BuildsCollision);
     }
 
@@ -914,9 +914,9 @@ public class SessionSpecTests
 
         static string? Value(SessionSpec s, string tool) => tool switch
         {
-            "--debug-select" => s.DebugSelect,
-            "--debug-nodelab" => s.DebugNodeLab,
-            _ => s.DebugDamage,
+            "--debug-select" => s.Labs.DebugSelect,
+            "--debug-nodelab" => s.Labs.DebugNodeLab,
+            _ => s.Labs.DebugDamage,
         };
     }
 
@@ -926,7 +926,7 @@ public class SessionSpecTests
     public void ALabSpecKeepsOnlyTheTokensItsLabUnderstands()
     {
         var s = S("--freecam", "--debug-nodelab=deps,bogus,dest");
-        Assert.Equal("deps,dest", s.DebugNodeLab);
+        Assert.Equal("deps,dest", s.Labs.DebugNodeLab);
         Assert.Contains(s.Warnings, w => w.Category == "ui" && w.Message.Contains("bogus"));
     }
 
@@ -936,7 +936,7 @@ public class SessionSpecTests
     public void ADamageScriptKeepsItsStepsInOrderAndReportsTheRest()
     {
         var s = S("--freecam", "--debug-damage=node=bld_a,hp=50,explode,tick=2,kill");
-        Assert.Equal("node=bld_a,hp=50,tick=2,kill", s.DebugDamage);
+        Assert.Equal("node=bld_a,hp=50,tick=2,kill", s.Labs.DebugDamage);
         Assert.Contains(s.Warnings, w => w.Category == "ui"
             && w.Message == "--debug-damage step 'explode' is not node=/pool=/hp=/kill/reset/tick=/open, ignoring it");
     }
@@ -951,7 +951,7 @@ public class SessionSpecTests
     public void TheNodeLabGrammarKeepsOnlyItsTokens(string spec, string kept, string rejected)
     {
         var rejects = new List<string>();
-        Assert.Equal(kept, SessionSpec.ParseNodeLabSpec(spec, rejects));
+        Assert.Equal(kept, LabSpec.ParseNodeLabSpec(spec, rejects));
         Assert.Equal(rejected, string.Join(",", rejects));
     }
 
@@ -961,7 +961,7 @@ public class SessionSpecTests
     public void TheDamageScriptGrammarKeepsOnlyItsSteps(string spec, string kept, string rejected)
     {
         var rejects = new List<string>();
-        Assert.Equal(kept, SessionSpec.ParseDamageScript(spec, rejects));
+        Assert.Equal(kept, LabSpec.ParseDamageScript(spec, rejects));
         Assert.Equal(rejected, string.Join(",", rejects));
     }
 
@@ -971,12 +971,12 @@ public class SessionSpecTests
     public void TheOceanLabTwinIsAFreecamFlag()
     {
         var s = S("--freecam", "--debug-ocean=height:1.4,bogus,open");
-        Assert.Equal("height:1.4,open", s.DebugOcean);
+        Assert.Equal("height:1.4,open", s.Labs.DebugOcean);
         Assert.Contains(s.Warnings, w => w.Category == "ui" && w.Message.Contains("'bogus'"));
-        Assert.Equal("", S("--freecam", "--debug-ocean").DebugOcean);
-        Assert.Null(S("--fly", "--debug-ocean=height:1.4").DebugOcean);
-        Assert.Null(S("--anim-lab", "--debug-ocean=height:1.4").DebugOcean);
-        Assert.Null(S("--viewer", "--debug-ocean=height:1.4").DebugOcean);
+        Assert.Equal("", S("--freecam", "--debug-ocean").Labs.DebugOcean);
+        Assert.Null(S("--fly", "--debug-ocean=height:1.4").Labs.DebugOcean);
+        Assert.Null(S("--anim-lab", "--debug-ocean=height:1.4").Labs.DebugOcean);
+        Assert.Null(S("--viewer", "--debug-ocean=height:1.4").Labs.DebugOcean);
     }
 
     /// <summary>The lighting lab's twin is a <c>--freecam</c> flag too, keeping only the tokens the lab reads.</summary>
@@ -984,11 +984,11 @@ public class SessionSpecTests
     public void TheLightingLabTwinIsAFreecamFlag()
     {
         var s = S("--freecam", "--debug-lighting=zone:zone2,exposure:1.3,bogus,off,open");
-        Assert.Equal("zone:zone2,exposure:1.3,off,open", s.DebugLighting);
+        Assert.Equal("zone:zone2,exposure:1.3,off,open", s.Labs.DebugLighting);
         Assert.Contains(s.Warnings, w => w.Category == "ui" && w.Message.Contains("'bogus'"));
-        Assert.Equal("", S("--freecam", "--debug-lighting").DebugLighting);
-        Assert.Null(S("--fly", "--debug-lighting=exposure:1.3").DebugLighting);
-        Assert.Null(S("--viewer", "--debug-lighting=exposure:1.3").DebugLighting);
+        Assert.Equal("", S("--freecam", "--debug-lighting").Labs.DebugLighting);
+        Assert.Null(S("--fly", "--debug-lighting=exposure:1.3").Labs.DebugLighting);
+        Assert.Null(S("--viewer", "--debug-lighting=exposure:1.3").Labs.DebugLighting);
     }
 
     // ---- Placement -----------------------------------------------------------------------------
@@ -1332,7 +1332,7 @@ public class SessionSpecTests
     public void DebugAnimDoesNotSynthesiseALogSpec()
     {
         var s = S("--debug-anim");
-        Assert.True(s.DebugAnim);
+        Assert.True(s.Labs.DebugAnim);
         Assert.Empty(s.Host.LogSpecs);
     }
 
@@ -1341,11 +1341,11 @@ public class SessionSpecTests
     [Fact]
     public void DebugNetIsItsOwnFlag()
     {
-        Assert.False(S().DebugNet);
+        Assert.False(S().Labs.DebugNet);
         var s = S("--debug-net");
-        Assert.True(s.DebugNet);
-        Assert.False(s.DebugAnim);
-        Assert.False(s.DebugNetTrace);
+        Assert.True(s.Labs.DebugNet);
+        Assert.False(s.Labs.DebugAnim);
+        Assert.False(s.Labs.DebugNetTrace);
         Assert.Empty(s.Host.LogSpecs);
     }
 
@@ -1354,10 +1354,10 @@ public class SessionSpecTests
     [Fact]
     public void DebugNetTraceImpliesTheReadout()
     {
-        Assert.False(S().DebugNetTrace);
+        Assert.False(S().Labs.DebugNetTrace);
         var s = S("--debug-net-trace");
-        Assert.True(s.DebugNetTrace);
-        Assert.True(s.DebugNet);
+        Assert.True(s.Labs.DebugNetTrace);
+        Assert.True(s.Labs.DebugNet);
         Assert.Empty(s.Host.LogSpecs);
     }
 
@@ -1366,9 +1366,9 @@ public class SessionSpecTests
     [Fact]
     public void DebugRaceGhostIsItsOwnFlag()
     {
-        Assert.False(S().DebugRaceGhost);
+        Assert.False(S().Labs.DebugRaceGhost);
         var s = S("--stage=empty", "--debug-race-ghost");
-        Assert.True(s.DebugRaceGhost);
+        Assert.True(s.Labs.DebugRaceGhost);
         Assert.False(s.Stunt);
         Assert.Equal(SessionMode.Fly, s.Mode);
     }

@@ -142,18 +142,18 @@ internal sealed class FlightRosterPolicy
         AutoFire = spec.AutoFire,
         AutoFireRockets = spec.AutoFireRockets,
         HeadlightOn = spec.HeadlightOn,
-        DebugMarkers = spec.DebugMarkers,
-        DebugScoreboard = spec.DebugScoreboard,
-        DebugRaceGhost = spec.DebugRaceGhost,
+        DebugMarkers = spec.Labs.DebugMarkers,
+        DebugScoreboard = spec.Labs.DebugScoreboard,
+        DebugRaceGhost = spec.Labs.DebugRaceGhost,
         EmptyStage = spec.EmptyStage,
         HudFontTest = spec.Probes.HudFontTest,
         InfiniteAmmo = spec.InfiniteAmmo,
         NoAssist = spec.NoAssist,
-        WeaponLab = spec.WeaponLab,
+        WeaponLab = spec.Labs.WeaponLab,
         // The display is read here, a property of the launch, not the seat; the hidden test desktop is a
         // real one. The scripted arm keeps a suite's mouse mode its own. The weapon lab parks by a click,
         // so it keeps the pointer free.
-        MouseCaptureAllowed = !spec.WeaponLab && MouseCapture.Allowed(
+        MouseCaptureAllowed = !spec.Labs.WeaponLab && MouseCapture.Allowed(
             DisplayServer.GetName() != "headless", spec.Det, spec.IsScripted || MouseCapture.ScriptedLaunch),
         // Read here for the same reason: the stereo path is the process's, booted before any session.
         XrInterior = XrCockpit.Live,

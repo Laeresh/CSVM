@@ -43,8 +43,8 @@ internal sealed class OceanStage
         _ambience = ambience;
         // The chapter's sea from the shipped file, under any --debug-ocean overrides. A chapter with no entry draws the defaults.
         Saved = OceanSeas.Load().For(spec.Chapter);
-        Sea = Saved.WithOverrides(spec.DebugOcean);
-        string debug = spec.DebugOcean is { Length: > 0 } flag ? $" (--debug-ocean={flag})" : "";
+        Sea = Saved.WithOverrides(spec.Labs.DebugOcean);
+        string debug = spec.Labs.DebugOcean is { Length: > 0 } flag ? $" (--debug-ocean={flag})" : "";
         Log.Info("world", $"ocean: sea {spec.Chapter} saved={Saved.Describe()} drawn={Sea.Describe()}{debug}");
         Follow();
     }
@@ -102,7 +102,7 @@ internal sealed class OceanStage
         Ocean = Ocean.Create(_plane, _worldScene, _textures, Hulls, hulls, AnimatedMovers(hulls), Sea, _spec.OceanMaskPath);
         if (Ocean != null)
         {
-            Ocean.DebugDrive = _spec.DebugWake;
+            Ocean.DebugDrive = _spec.Labs.DebugWake;
             if (CoastSpray.Create(Ocean, Ocean.Mask, _spec.CoastSpray, _zrdr, _textures, _ambience) is { } spray)
                 Ocean.AddChild(spray);
             _plane.AddChild(Ocean);
