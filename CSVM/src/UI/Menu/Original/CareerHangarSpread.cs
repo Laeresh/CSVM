@@ -11,8 +11,8 @@ namespace CSVM.UI.Menu.Original;
 /// <summary>
 /// The logbook's Hangar tab, the hangar deck as a spread. The planes stand down the left page over QUEUE ALL, the
 /// picked one washed. The right page reports on the pick: its armour and fit, its repair and place in the queue, and
-/// the hold. QUEUE, UP, FIRST and REFIT stand at its foot. Those rows keep <see cref="CareerHangarPage"/>'s keys, and a
-/// press goes to that page. REFIT's hangar strips a plane: a gun or engine taken off there goes into the hold.
+/// the hold. QUEUE, UP, FIRST, REFIT and STRIP ALL stand at its foot. Those rows keep <see cref="CareerHangarPage"/>'s
+/// keys, and a press goes to that page. STRIP ALL takes every gun and the engine off into the hold at once.
 /// </summary>
 internal sealed class CareerHangarSpread : CareerLogbookPage
 {
@@ -63,7 +63,7 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
         }
 
         string at = pick.ToString(CultureInfo.InvariantCulture);
-        int count = _hangar.CanRefit ? 4 : 3;
+        int count = _hangar.CanRefit ? 5 : 4;
         bool up = CanMoveUp(state, pick);
         rows.Add(FootPlaque(CareerHangarPage.QueueRowPrefix + at, state.Workshop.QueuedForRepair(pick) ? "DROP" : "QUEUE", 0, count, QueueLive(state, pick)));
         rows.Add(FootPlaque(CareerHangarPage.UpRowPrefix + at, "UP", 1, count, up));
@@ -72,6 +72,9 @@ internal sealed class CareerHangarSpread : CareerLogbookPage
         {
             rows.Add(FootPlaque(CareerHangarPage.RefitRowPrefix + at, "REFIT", 3, count, true));
         }
+
+        // Stripping is the refit's take-off in one press, so it needs the hangar REFIT does.
+        rows.Add(FootPlaque(CareerHangarPage.StripRowPrefix + at, "STRIP ALL", count - 1, count, _hangar.CanRefit && state.Workshop.CanStrip(pick)));
     }
 
     /// <inheritdoc/>

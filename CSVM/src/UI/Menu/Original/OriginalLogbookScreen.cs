@@ -79,8 +79,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     public bool Owns(OriginalScreen screen) => Array.Exists(Tabs, t => t.Screen == screen);
 
     /// <summary>Poses <c>--menu=career:chart</c>, the map aid's gang on the chart with Hollywood's tag and TRAVEL.
-    /// The aid <c>career:contracts-taken</c> shows the bridge aid's taken contract on the Contracts spread, and
-    /// <c>career:hangar-picked</c> the hangar aid's fourth plane picked on the Hangar spread. False
+    /// The aid <c>career:contracts-taken</c> shows the bridge aid's taken contract on the Contracts spread.
+    /// <c>career:hangar-picked</c> picks the hangar aid's fourth plane, <c>career:hangar-stripped</c> strips its second. False
     /// for any other aid, which the scrapbook's pose aid takes.</summary>
     public bool Pose(string aid)
     {
@@ -90,10 +90,16 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return true;
         }
 
-        // The hangar aid's fourth plane picked: its engine damaged, out of the queue, its repair past the cash.
-        if (aid == CareerPoseAid.Aid + ":hangar-picked" && _scrapbook.Pose(CareerPoseAid.Aid + ":hangar"))
+        // The hangar aid's fourth plane picked (its engine damaged, its repair past the cash), or its second stripped.
+        bool stripped = aid == CareerPoseAid.Aid + ":hangar-stripped";
+        if ((stripped || aid == CareerPoseAid.Aid + ":hangar-picked") && _scrapbook.Pose(CareerPoseAid.Aid + ":hangar"))
         {
-            _pages[2].Activate(new OriginalRow(CareerHangarSpread.PlaneRowPrefix + "3", string.Empty, OriginalRowKind.ListRow, 0f, 0f, 0f, 0f, true, 0, null));
+            _pages[2].Activate(new OriginalRow(CareerHangarSpread.PlaneRowPrefix + (stripped ? "1" : "3"), string.Empty, OriginalRowKind.ListRow, 0f, 0f, 0f, 0f, true, 0, null));
+            if (stripped)
+            {
+                _career.StripPlane(1);
+            }
+
             return true;
         }
 

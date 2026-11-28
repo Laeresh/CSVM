@@ -373,6 +373,38 @@ public sealed class Workshop
         return true;
     }
 
+    /// <summary>Whether plane <paramref name="index"/> has a gun or an engine for <see cref="Strip"/> to take off.</summary>
+    public bool CanStrip(int index) => FittedEngine(Planes[index]) != null || Planes[index].Build.Guns.Any(g => !g.IsEmpty);
+
+    /// <summary>Takes every gun and the engine off plane <paramref name="index"/>, each into the hold as it was through
+    /// <see cref="FitGun"/> and <see cref="FitEngine"/>, and queues the work as <see cref="QueueRefit"/> does. Armour and
+    /// hardpoints stay. False, changing nothing, with nothing to take off.</summary>
+    public bool Strip(int index)
+    {
+        if (!CanStrip(index))
+        {
+            return false;
+        }
+
+        var plane = Planes[index];
+        var before = new PlaneInstance(CustomPlaneStore.Deserialize(CustomPlaneStore.Serialize(plane.Build))!) { DamagedParts = plane.DamagedParts };
+        for (int slot = 0; slot < CustomPlaneDef.GunSlots; slot++)
+        {
+            if (!plane.Build.Guns[slot].IsEmpty)
+            {
+                FitGun(index, slot, default, false);
+            }
+        }
+
+        if (FittedEngine(plane) != null)
+        {
+            FitEngine(index, null);
+        }
+
+        QueueRefit(index, before);
+        return true;
+    }
+
     /// <summary>Sets plane <paramref name="index"/>'s <paramref name="zone"/> to <paramref name="presses"/>,
     /// the two wings together as the ARMOR tab sets them. A press added is bought at the catalogue
     /// price; one taken off refunds nothing. Refused, changing nothing, when cash cannot cover it or

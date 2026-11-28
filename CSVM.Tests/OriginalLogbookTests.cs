@@ -471,6 +471,7 @@ public class OriginalLogbookTests
         Press(shell, OriginalLogbookScreen.TabKey(2));
         Assert.All(state.Planes, p => Assert.True(p.NeedsRepair));
         Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerHangarPage.RefitRowPrefix, StringComparison.Ordinal));
+        Assert.False(Row(shell, CareerHangarPage.StripRowPrefix + "0").Enabled);
 
         Press(shell, CareerHangarPage.QueueRowPrefix + "0");
         Assert.True(state.Workshop.QueuedForRepair(0));
@@ -531,6 +532,39 @@ public class OriginalLogbookTests
         Assert.Equal(held, career.Current!.Hold.GunsOf(stock));
         Assert.True(career.Current.Planes[0].Build.Guns[slot].IsEmpty);
         Assert.Equal(plane.Build.Name, Assert.Single(career.Current.Workshop.Shop).Plane);
+    }
+
+    [Fact]
+    public void TheHangarSpread_StripAllTakesEveryGunAndTheEngineIntoTheHold_AndQueuesTheWork()
+    {
+        var shell = Bridge(logbook: true, out var career, hangar: true);
+        var state = career.Current!;
+        var plane = state.Planes[0];
+        plane.Build.Guns[0] = new GunChoice(2, true);
+        plane.Build.Guns[1] = new GunChoice(1, false);
+        plane.DamagedParts = PlaneInstance.GunPart(0);
+        Assert.NotEqual(CustomPlaneDef.EngineNone, plane.Build.Engine);
+        var engine = EngineStock.Of(plane.Build.Airframe, plane.Build.Engine);
+        var (damaged, whole) = (new GunStock(2, true), new GunStock(1));
+        var held = (state.Hold.GunsOf(damaged) + 2, state.Hold.GunsOf(whole) + 1, state.Hold.EnginesOf(engine) + 1);
+        var kept = (plane.Build.ArmourNose, plane.Build.LeftHardpoints, plane.Build.RightHardpoints);
+        var tunes = state.Tunes;
+        int hours = (2 * (int)Math.Ceiling(tunes.GunFixHours * tunes.RefitRemoveShare)) + (int)Math.Ceiling(tunes.EngineFixHours * tunes.RefitRemoveShare);
+        Press(shell, OriginalLogbookScreen.TabKey(2));
+        Assert.True(Row(shell, CareerHangarPage.StripRowPrefix + "0").Enabled);
+
+        Press(shell, CareerHangarPage.StripRowPrefix + "0");
+
+        // The damaged twin lands as two damaged barrels, the rest whole; armour and hardpoints stay; the work is queued.
+        Assert.False(Row(shell, CareerHangarPage.StripRowPrefix + "0").Enabled);
+        Assert.Contains(Lines(shell), l => l.Contains(held.Item1 + " x " + CareerWords.GunName(damaged), StringComparison.Ordinal));
+        Assert.True(career.Open(state.Name));
+        var saved = career.Current!;
+        Assert.All(saved.Planes[0].Build.Guns, g => Assert.True(g.IsEmpty));
+        Assert.Equal(CustomPlaneDef.EngineNone, saved.Planes[0].Build.Engine);
+        Assert.Equal(held, (saved.Hold.GunsOf(damaged), saved.Hold.GunsOf(whole), saved.Hold.EnginesOf(engine)));
+        Assert.Equal(kept, (saved.Planes[0].Build.ArmourNose, saved.Planes[0].Build.LeftHardpoints, saved.Planes[0].Build.RightHardpoints));
+        Assert.Equal(new ShopJob(plane.Build.Name, 0, hours, Repair: false), Assert.Single(saved.Workshop.Shop));
     }
 
     // Whether a row lies in a page's writing, the left page's or the right's.

@@ -1069,8 +1069,15 @@ pages are drawn costs ten pages.
 ## C21 ☑ Hangar spread, with stripping
 
 **Landed.** The Hangar tab is the hangar deck as a spread: the planes down the left page over QUEUE
-ALL, the picked plane's condition report and the hold on the right over QUEUE, UP, FIRST and REFIT.
-Stripping is REFIT's existing flow, so no new action and no save change. By file:
+ALL, the picked plane's condition report and the hold on the right over QUEUE, UP, FIRST, REFIT and
+STRIP ALL. Stripping one part is REFIT's existing take-off flow. Asked whether that was enough, the
+user answered "Add STRIP ALL": one press takes every gun and the engine off into the hold through the
+same take-off and queues the work as READY does. No save change and no dice draw. By file:
+- `Session/Career/Workshop.cs`: `Strip` takes each gun and the engine off through `FitGun` (empty) and
+  `FitEngine(null)`, so a damaged part lands damaged, then queues `RefitHours` from a copy of the plane
+  as it stood (`QueueRefit`): `RefitRemoveShare` of each part's fix hours. Armour and hardpoints stay.
+  `CanStrip`: the plane has a gun or an engine. `CareerFeature.StripPlane` calls it and saves.
+  `Market.SellOff` is untouched (C24).
 - `UI/Menu/Original/CareerHangarSpread.cs` (new, with its `.uid`): the page. HANGAR DECK, n OF cap
   heads the planes, each a list row (`LH_PLANE_n`, a press picks it) with its state line faded under
   it, closer on a full deck. The pick (the first plane until another is picked, held on the deck as
@@ -1079,32 +1086,41 @@ Stripping is REFIT's existing flow, so no new action and no save change. By file
   cannot join) and the mechanics' hours, then THE HOLD. QUEUE (DROP), UP, FIRST and REFIT keep
   `CareerHangarPage`'s keys (`CH_QUEUE_n` and so on, for the pick) and enabled rules, and a press goes
   through `ScrapbookAction` to that page; QUEUE ALL keeps `CH_ALL`. REFIT stands only with a hangar
-  feature, as on the scrapbook.
+  feature, as on the scrapbook. STRIP ALL (`CH_STRIP_n`) is live with a hangar feature and something
+  to take off, greyed otherwise.
 - `UI/Menu/Original/CareerHangarContent.cs`: `DeckHeading` and `FitLines` (the report's five lines).
-- `UI/Menu/Original/CareerHangarPage.cs`: `CanRefit`, one read-only property the spread asks.
-  `OriginalCareerScreen.Hangar` hands the page to the logbook, as `Contracts` does.
+- `UI/Menu/Original/CareerHangarPage.cs`: `CanRefit`, one read-only property the spread asks, and
+  `StripRowPrefix`, which its `Activate` takes to `CareerFeature.StripPlane` with a hangar feature; the
+  page draws no such row. `OriginalCareerScreen.Hangar` hands the page to the logbook, as `Contracts` does.
 - `UI/Menu/Original/OriginalLogbookScreen.cs`: the Hangar tab builds the spread; `Pose` takes
-  `career:hangar-picked`, the hangar aid's fourth plane picked. The scrapbook's `:hangar` aid already
+  `career:hangar-picked`, the hangar aid's fourth plane picked, and `career:hangar-stripped`, its
+  second plane picked and stripped. The scrapbook's `:hangar` aid already
   lands on the spread, with the first plane reported on.
 - Tests in `CSVM.Tests/OriginalLogbookTests.cs`: the spread lists the deck by name on the left page
   with its plaques on the right and reports on the first plane, then a pick washes its row and turns
   the report and plaques to it; QUEUE, UP, FIRST, DROP and QUEUE ALL work the queue through the
   spread, saved; REFIT on the spread opens the plane's hangar, the gun list's none takes a .50 off
   into the hold, and READY lands back on the spread with the gun in the hold (saved, and named under
-  THE HOLD) and the taking-off queued as refit work. B12's empty-spread case now uses Timeline.
+  THE HOLD) and the taking-off queued as refit work. STRIP ALL on a plane with a damaged twin, a
+  single and an engine puts two damaged barrels, one whole and the engine into the hold (kept over a
+  reload), leaves no gun and no engine with armour and hardpoints kept, queues the remove share's
+  hours, and greys; it is greyed without a hangar feature. B12's empty-spread case now uses Timeline.
 - Docs: a new `CareerHangarSpread` entry with its index bullet; the `CareerHangarPage`,
   `CareerHangarContent` and `OriginalLogbookScreen` entries; the `--career-logbook` bullet in
   `docs/cli.md`.
 
 *Runs on lb-c21:* units `OriginalLogbookTests`, `OriginalCareerTests`, `OriginalCoverageTests`,
-`PageOverlayTests`, `LogbookArtTests` and `CareerRefitTests`, 86 passed; `-Filter career` 26 engine
+`PageOverlayTests`, `LogbookArtTests` and `CareerRefitTests`, 87 passed; `-Filter career` 26 engine
 suites passed; `-Filter menu-original` 36 passed.
 
 *The captures* (`RunProbe.ps1 -Resolution 1920x1080 --menu=career:<pose> --career-logbook
 --presentation=original --det --mute --frames=120`), in the orchestrator's
 `.scratch/logbook/captures/C21/`: `hangar` (the four-plane aid, the first plane picked and queued
 second, DROP, UP and FIRST live) and `hangar-picked` (the fourth plane picked, its engine damaged,
-its repair past the cash in red, QUEUE, UP and FIRST greyed).
+its repair past the cash in red, QUEUE, UP and FIRST greyed), both from before STRIP ALL;
+`hangar-strip` (the `hangar` pose with STRIP ALL live beside REFIT) and `hangar-stripped` (the second
+plane stripped: no engine, no guns, armour and hardpoints kept, its refit no. 3 in the queue, THE
+HOLD listing 2 x .30, 2 x .40, 2 x .50 guns and the medium engine, STRIP ALL greyed).
 
 **Verified.** <pending orchestrator run>
 

@@ -19,6 +19,9 @@ internal sealed class CareerHangarPage : CareerScrapbookPage
     public const string FirstRowPrefix = "CH_FIRST_";
     public const string QueueAllKey = "CH_ALL";
 
+    /// <summary>The logbook's STRIP ALL on a plane; this page draws no such row but acts on the spread's.</summary>
+    public const string StripRowPrefix = "CH_STRIP_";
+
     // The REFIT column, right of each plane's name row on the left page.
     private const float RefitX = 300f;
     private const float RefitWidth = 80f;
@@ -111,6 +114,12 @@ internal sealed class CareerHangarPage : CareerScrapbookPage
         if (OriginalWidgets.Indexed(row.Key, FirstRowPrefix) is { } first)
         {
             Career.MoveRepairFirst(first);
+            return;
+        }
+
+        if (OriginalWidgets.Indexed(row.Key, StripRowPrefix) is { } strip && CanRefit)
+        {
+            Career.StripPlane(strip);
             return;
         }
 

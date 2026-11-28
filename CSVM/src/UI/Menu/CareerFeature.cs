@@ -272,6 +272,9 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Mounts <paramref name="gun"/> in a slot of plane <paramref name="plane"/>, as <see cref="Workshop.FitGun"/> rules.</summary>
     public bool FitGun(int plane, int slot, GunChoice gun, bool damaged) => Change(c => HasPlane(c, plane) && c.Workshop.FitGun(plane, slot, gun, damaged));
 
+    /// <summary>Takes every gun and the engine off plane <paramref name="plane"/> into the hold, as <see cref="Workshop.Strip"/> rules.</summary>
+    public bool StripPlane(int plane) => Change(c => HasPlane(c, plane) && c.Workshop.Strip(plane));
+
     /// <summary>Sets a zone's armour presses on plane <paramref name="plane"/>, as <see cref="Workshop.FitArmour"/> rules.</summary>
     public bool FitArmour(int plane, ArmourZone zone, int presses) => Change(c => HasPlane(c, plane) && c.Workshop.FitArmour(plane, zone, presses));
 
