@@ -964,17 +964,22 @@ public sealed partial class ProjectilePool : Node3D
 
     /// <summary>The aircraft <paramref name="self"/> is on the deepest predicted conflict with
     /// (<see cref="AiPilot.ConflictDepth"/>), or null for none. Skips <paramref name="except"/>, a
-    /// pursuer's own quarry, and a racing aircraft, which nothing collides with.</summary>
+    /// pursuer's own quarry, and a racing aircraft, which nothing collides with.
+    /// ⚠ Do not drop the same-net skip: aircraft walking one net fly it as a formation, inside the
+    /// bubble, and the rule scatters them (docs/org/aiPilot.md).</summary>
     public FlightController? DeepestConflict(FlightController self, object? except)
     {
         FlightController? deepest = null;
         float worst = 0f;
         var pos = self.WorldPosition;
         var velocity = self.WorldVelocity;
+        int? net = self.Pilot?.Patrol?.Net.Id;
         foreach (var body in _aircraft)
         {
             var rig = body.Rig;
             if (ReferenceEquals(rig, self) || ReferenceEquals(rig, except) || !rig.Shootable)
+                continue;
+            if (net != null && rig.Pilot?.Patrol?.Net.Id == net)
                 continue;
             var toOther = rig.WorldPosition - pos;
             if (toOther.LengthSquared() > AiPilot.AvoidReachM * AiPilot.AvoidReachM)

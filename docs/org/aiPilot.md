@@ -1984,6 +1984,12 @@ before the steering law runs.
   above is answered level. An aim already further to the away side than the break is left alone.
 - The pilot's own quarry is never the intruder. A gun pass closes as before, the merge block still
   owns a head-on with the quarry, and a pursuit with no third aircraft near is unchanged.
+- Two aircraft walking the same patrol net are never each other's intruder. A net is flown as a
+  formation inside the bubble: CM02's three bombers spawn 112 m apart, and their worst spread over
+  40 s is 135 m with the rule off, 806 m with the rule between them and 117 m with this skip.
+  A gate on how far the pair will close does not separate the two cases: requiring the predicted
+  separation to be under half the present one keeps the bombers at 112 m and returns the
+  wingman's worst join to 1.6 m.
 - The climb-out and the danger-zone approach keep their aim, since the ground outranks traffic. A
   stun, a maneuver and the rail never reach the nudge. A racing aircraft neither avoids nor is
   avoided.
