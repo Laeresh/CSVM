@@ -257,7 +257,7 @@ public class InstantActionFeatureTests
         Assert.True(ia.NumWingmen > 0);
         var spec = SessionSpec.FromMenu(SessionSpec.Parse(Array.Empty<string>()), stunt.Chapter, new[] { "player_fury" },
             stunt.Mode, stunt.InstantAction, bots: stunt.Bots);
-        Assert.True(spec.Stunt);
+        Assert.True(spec.Kind.Stunt);
         Assert.Equal(bots, spec.Match.VsBots);
 
         // ABLE-TO-FAIL CONTROL: a squadron mission carries no bots, and its spec seats none.

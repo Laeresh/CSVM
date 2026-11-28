@@ -1050,8 +1050,8 @@ public sealed class DogfightLobbyTests
             missionType: DogfightMissionType.StuntRace);
         Assert.Equal(DogfightMissionType.StuntRace, race.Match.MissionType);
         Assert.Equal(SessionSpec.StuntRaceMission, race.World.Mission);
-        Assert.True(race.Stunt);
-        Assert.False(race.Versus);
+        Assert.True(race.Kind.Stunt);
+        Assert.False(race.Kind.Versus);
         Assert.Equal(7, race.Match.StuntRaceMinutes);
         Assert.Equal("stunt_flying", race.World.Scenario);
         Assert.Null(race.World.IaDef);

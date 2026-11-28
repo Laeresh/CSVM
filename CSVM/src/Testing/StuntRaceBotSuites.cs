@@ -134,7 +134,7 @@ internal static class StuntRaceBotSuites
         var solo = ia.BuildExit(seats, bots: setup.Bots.LaunchEntries());
         var soloSpec = SessionSpec.FromMenu(SessionSpec.Parse(NetStuntRaceSuites.RaceArgs(ctx)), solo.Chapter,
             solo.Seats.Select(s => s.PlaneNode).ToArray(), solo.Mode, solo.InstantAction, bots: solo.Bots);
-        ctx.Check(!ia.RaceBots && solo.Bots == null && soloSpec is { Stunt: true, Match.VsBots.Count: 0 },
+        ctx.Check(!ia.RaceBots && solo.Bots == null && soloSpec is { Kind.Stunt: true, Match.VsBots.Count: 0 },
             $"ABLE-TO-FAIL CONTROL: [{cell}] with the race toggle off the Stunt Flying exit leaves the row on the board, a solo run ({solo.Bots?.Count ?? 0} row(s), {soloSpec.Match.VsBots.Count} bot(s))");
         ia.RaceBots = true;
         ia.SelectMissionType(ia.MissionTypes.ToList().FindIndex(m => m.Key == "dogfight_squadron"));
@@ -144,7 +144,7 @@ internal static class StuntRaceBotSuites
         var exit = ia.BuildExit(seats, bots: setup.Bots.LaunchEntries());
         var spec = SessionSpec.FromMenu(SessionSpec.Parse(NetStuntRaceSuites.RaceArgs(ctx)), exit.Chapter,
             exit.Seats.Select(s => s.PlaneNode).ToArray(), exit.Mode, exit.InstantAction, bots: exit.Bots);
-        ctx.Check(exit.Bots is { Count: 1 } && spec is { Stunt: true, Match.VsBots.Count: 1 },
+        ctx.Check(exit.Bots is { Count: 1 } && spec is { Kind.Stunt: true, Match.VsBots.Count: 1 },
             $"[{cell}] with the race toggle on the Stunt Flying exit carries the join board's row into the spec ({exit.Bots?.Count ?? 0} row(s), {spec.Match.VsBots.Count} bot(s))");
         var roster = SeatFields.LocalVersusField(spec, ctx.Data.Messages);
         ctx.Check(roster is { Length: 2 } && roster[BotSeat] is { IsBot: true, Callsign: Callsign },
@@ -806,8 +806,8 @@ internal static class StuntRaceBotSuites
     {
         var spec = SessionSpec.FromMenu(SessionSpec.Parse(NetStuntRaceSuites.RaceArgs(ctx)), chapter, new[] { "player_pfighter" },
             MenuMode.Stunt, vsTimeMinutes: WindowMinutes, missionType: DogfightMissionType.StuntRace, bots: bots, course: name);
-        ctx.Check(spec is { Course: not null, CourseRefusal: null, Stunt: true, Match.VsBots.Count: > 0 },
-            $"the course race spec flies {spec.Course} with {spec.Match.VsBots.Count} bot(s), refusal {spec.CourseRefusal ?? "none"}");
+        ctx.Check(spec is { Kind.Course: not null, Kind.CourseRefusal: null, Kind.Stunt: true, Match.VsBots.Count: > 0 },
+            $"the course race spec flies {spec.Kind.Course} with {spec.Match.VsBots.Count} bot(s), refusal {spec.Kind.CourseRefusal ?? "none"}");
         return spec;
     }
 

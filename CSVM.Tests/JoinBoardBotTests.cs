@@ -45,7 +45,7 @@ public class JoinBoardBotTests
         // The menu spec seats the board's bots after its one pane.
         var spec = SessionSpec.FromMenu(SessionSpec.Parse(Array.Empty<string>()), exit.Chapter,
             exit.Seats.Select(s => s.PlaneNode).ToArray(), exit.Mode, bots: exit.Bots);
-        Assert.True(spec.Versus);
+        Assert.True(spec.Kind.Versus);
         Assert.Equal(1, spec.Aircraft.Players);
         Assert.Equal(exit.Bots, spec.Match.VsBots);
     }

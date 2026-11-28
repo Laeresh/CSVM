@@ -99,7 +99,7 @@ internal static class CourseLaunchSuites
         }
 
         var random = Race("player_fury", null, null, null, null, null, null, null);
-        var rules = SeatFields.CourseRules(random, new CourseLibrary(CourseLibrary.ShippedRoot, null));
+        var rules = SeatFields.CourseRules(random.Kind, new CourseLibrary(CourseLibrary.ShippedRoot, null));
         var bots = SeatFields.LocalVersusField(random, ctx.Data.Messages, rules)?.Where(seat => seat.IsBot).Select(seat => seat.PlaneNode).ToArray() ?? Array.Empty<string>();
         ctx.Check(rules is { } barred && !barred.AirframeAllowed(2) && bots.Length == 7 && !bots.Contains(Refused),
             $"seven Random bots draw under the course's bar on the Balmoral and none flies one: {string.Join(", ", bots)}");
@@ -178,7 +178,7 @@ internal static class CourseLaunchSuites
         try
         {
             bool built = session.StartSession();
-            ctx.Check(built && spec.Stunt && spec.World.Mission == "IA1", $"a --course={Chapter}/{Sample} stunt flight builds over {spec.World.Chapter}/{spec.World.Mission}");
+            ctx.Check(built && spec.Kind.Stunt && spec.World.Mission == "IA1", $"a --course={Chapter}/{Sample} stunt flight builds over {spec.World.Chapter}/{spec.World.Mission}");
             if (!built || session.SeatRigs.FirstOrDefault()?.Controller is not { } plane
                 || plane.Modes.Stunt is not { Course: { } course } run)
             {
@@ -346,8 +346,8 @@ internal static class CourseLaunchSuites
     // panes are placed through every entry, and their bests are read back from the file.
     private static void LocalRace(TestContext ctx, string cell, SessionSpec spec, Net.NetSeat[]? roster, string scores, int[] flown)
     {
-        ctx.Check(spec is { Course: not null, CourseRefusal: null, Stunt: true } && spec.Aircraft.Players + spec.Match.VsBots.Count == 2,
-            $"[{cell}] the spec flies {spec.Course} with {spec.Aircraft.Players} pane(s) and {spec.Match.VsBots.Count} bot(s), refusal {spec.CourseRefusal ?? "none"}");
+        ctx.Check(spec is { Kind.Course: not null, Kind.CourseRefusal: null, Kind.Stunt: true } && spec.Aircraft.Players + spec.Match.VsBots.Count == 2,
+            $"[{cell}] the spec flies {spec.Kind.Course} with {spec.Aircraft.Players} pane(s) and {spec.Match.VsBots.Count} bot(s), refusal {spec.Kind.CourseRefusal ?? "none"}");
         var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, 1, roster);
         try
         {

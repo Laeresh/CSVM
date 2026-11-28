@@ -32,7 +32,7 @@ public sealed record MatchSpec
     {
     }
 
-    /// <summary><c>--coop</c>: plain splitscreen free flight (no <see cref="SessionSpec.Versus"/>, no
+    /// <summary><c>--coop</c>: plain splitscreen free flight (no <see cref="ModeSpec.Versus"/>, no
     /// Instant Action) puts every human on <see cref="Flight.Weapons.AimAssist.PlayerTeam"/> instead
     /// of the per-pilot default. Plain flight's default stays FFA; this is the opt-in to co-op.
     /// Dropped with a warning when combined with <c>--vs</c>, whose FFA is explicit and outranks it.
@@ -72,14 +72,14 @@ public sealed record MatchSpec
 
     /// <summary>Resolved. The <c>--vs-bot=</c> entries, then <c>--vs-bots=N</c>'s defaults:
     /// bot seats a <c>--net-host</c> Dogfight or stunt race adds after its guests, a local one after
-    /// its panes. Empty without <see cref="SessionSpec.Versus"/> or <see cref="SessionSpec.Stunt"/>,
+    /// its panes. Empty without <see cref="ModeSpec.Versus"/> or <see cref="ModeSpec.Stunt"/>,
     /// on a guest, and in a Capture the Flag or a Zeppelin vs Zeppelin with no <c>--net-host</c>.
     /// Cut to the seats the player count leaves.</summary>
     public IReadOnlyList<VsBotEntry> VsBots { get; private set; } = Array.Empty<VsBotEntry>();
 
     /// <summary>Resolved: the lobby type this session flies. Capture the Flag (<c>--ctf</c>) flies the
     /// flags for the lobby teams. Zeppelin vs Zeppelin (<c>--zvz</c>) flies the two hulls. Each needs
-    /// <see cref="SessionSpec.Versus"/>, and Capture the Flag beats Zeppelin vs Zeppelin. Stunt Race
+    /// <see cref="ModeSpec.Versus"/>, and Capture the Flag beats Zeppelin vs Zeppelin. Stunt Race
     /// comes only from the lobby (<see cref="SessionSpec.FromMenu"/>). Every other launch reads
     /// Deathmatch.</summary>
     public DogfightMissionType MissionType { get; private set; } = DogfightMissionType.Deathmatch;
@@ -265,7 +265,7 @@ public sealed record MatchSpec
 
     /// <summary>The lobby type and co-op settled against the arbitrated mode, where
     /// <see cref="SessionSpec.Parse"/>'s resolution reached them. The mode is
-    /// <paramref name="versus"/>, <see cref="SessionSpec.Versus"/>. The votes are
+    /// <paramref name="versus"/>, <see cref="ModeSpec.Versus"/>. The votes are
     /// <paramref name="ctfVote"/> and <paramref name="zvzVote"/>, <c>--ctf</c>'s and <c>--zvz</c>'s.
     /// The last, <paramref name="campaign"/>, says a campaign profile was named.</summary>
     internal void ResolveRules(List<SessionSpec.Note> notes, bool versus, bool ctfVote, bool zvzVote, bool campaign)

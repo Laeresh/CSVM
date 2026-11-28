@@ -40,7 +40,7 @@ public enum SessionProbe
 
 /// <summary>The menu's flight modes. Carried in the typed <c>LaunchExit</c> into
 /// <see cref="SessionSpec.FromMenu"/>, which turns the pick into
-/// <see cref="SessionSpec.Stunt"/>/<see cref="SessionSpec.Versus"/>. It lives here so the menu's
+/// <see cref="ModeSpec.Stunt"/>/<see cref="ModeSpec.Versus"/>. It lives here so the menu's
 /// own tests stay engine-free.</summary>
 public enum MenuMode
 {
@@ -126,9 +126,9 @@ public readonly record struct ZepStageSpec(string Chapter, string Mission, strin
 
 /// <summary>
 /// One immutable value for everything the command line settles about a session: parsed once,
-/// then resolved once, so a consumer reads an answer instead of re-deriving one.
-/// <see cref="Parse"/> returns a RESOLVED spec; the mode flags arrive as private fields and
-/// arbitration turns them into <see cref="Mode"/>, see <see cref="Resolve"/> for the step order.
+/// then resolved once. A consumer reads an answer instead of re-deriving one.
+/// The spec <see cref="Parse"/> returns is RESOLVED. The mode flags arrive as private fields and
+/// arbitration turns them into <see cref="ModeSpec.Mode"/>; see <see cref="Resolve"/> for the step order.
 /// ⚠ Pure, no engine state, no globals, no logging, no clock. Complaints go to
 /// <see cref="Warnings"/>, never a print.
 /// </summary>
@@ -155,20 +155,8 @@ public sealed record SessionSpec
 
     private List<Note> _notes = new();
 
-    // What the command line asked for. Private, because a vote is not an outcome: several flags
-    // vote for the same mode (--markers/--damage/--weapon-* for the viewer, --damage-test/
-    // --effects-test for the freecam, --play-anim=/--debug-anim-ui for the anim lab), and the
-    // arbitration below is the only thing entitled to turn them into one.
-    private bool _flyArg, _viewerArg, _freecamArg, _animLabArg, _stuntArg, _vsArg, _damageLabArg, _detArg;
-
-    // The raw --course= value, split and checked by ResolveCourse once the mode is settled.
-    private string? _courseArg;
-
-    // The raw --course-edit= value, split by ResolveCourseEdit once the mode is settled.
-    private string? _courseEditArg;
-
-    // The two lobby types the command line can ask for, as votes MissionType is resolved from.
-    private bool _ctfArg, _zvzArg;
+    // --det as written, a vote the bundle below is resolved from.
+    private bool _detArg;
 
     private SessionSpec()
     {
@@ -186,55 +174,9 @@ public sealed record SessionSpec
     /// <summary>A content-selecting arg was given, so the launchscreen is bypassed.</summary>
     public bool HasContentArg { get; private set; }
 
-    /// <summary>Resolved. The one session shape, arbitrated from every flag that votes for
-    /// one: anim lab &gt; freecam &gt; viewer &gt; fly. The <c>--node=</c> flag forces the viewer
-    /// unless the anim lab was asked for. Any content arg defaults to flight.</summary>
-    public SessionMode Mode { get; private set; } = SessionMode.Menu;
-    public bool Fly => Mode == SessionMode.Fly;
-    public bool Viewer => Mode == SessionMode.Viewer;
-    public bool Freecam => Mode == SessionMode.Freecam;
-    public bool AnimLab => Mode == SessionMode.AnimLab;
-    /// <summary>Resolved. Flight plus the mission's danger zones, a modifier on
-    /// <see cref="SessionMode.Fly"/>, cleared by any mode that beats flight.</summary>
-    public bool Stunt { get; private set; }
-    /// <summary>Resolved. <c>--course=&lt;chapter&gt;/&lt;name&gt;</c>, which implies <see cref="Stunt"/>:
-    /// the authored course a stunt run flies in place of the Danger Zones, in that chapter's IA1
-    /// world. Null when absent or dropped by a mode that beats flight. Loading it is
-    /// <c>GameSession</c>'s, through <see cref="Flight.Modes.CourseLibrary"/>.</summary>
-    public (string Chapter, string Name)? Course { get; private set; }
-    /// <summary>Resolved. Why this launch may not fly <see cref="Course"/>, null when it may.
-    /// It flies split screen, with race bots and from a network lobby, never as a Dogfight or over
-    /// the command line's <c>--net-host</c>/<c>--net-join</c>. <c>GameSession</c> refuses the launch on it.</summary>
-    public string? CourseRefusal { get; private set; }
-    /// <summary>Resolved. <c>--course-edit=&lt;chapter&gt;[/&lt;name&gt;]</c>, which implies
-    /// <see cref="SessionMode.Freecam"/> over that chapter's IA1 world. The course lab opens on the
-    /// named course, or a new one for a null <c>Name</c>. Null when absent or beaten by the anim lab.</summary>
-    public (string Chapter, string? Name)? CourseEdit { get; private set; }
-    /// <summary>Resolved. Splitscreen free-for-all deathmatch ("Dogfight"), a modifier on
-    /// <see cref="SessionMode.Fly"/>, cleared by any mode that beats flight, same as
-    /// <see cref="Stunt"/>. The two are not composable: <c>--vs</c> beats <c>--stunt</c> by
-    /// fixed precedence when both are given, with a warning. The menu enforces
-    /// <see cref="AircraftSpec.Players"/> &gt;= 2 before it will start a match; the CLI only warns.</summary>
-    public bool Versus { get; private set; }
-    /// <summary>Resolved. Open the aircraft's per-part HP sliders at launch, a modifier on
-    /// <see cref="SessionMode.Viewer"/> (the parked plane) or <see cref="SessionMode.Fly"/> (the
-    /// flown one). The modes that build no aircraft drop it. The lab itself is always
-    /// built; this only decides whether it starts open or waits behind F19.</summary>
-    public bool DamageLab { get; private set; }
-    public bool ForceMenu { get; private set; }
-    public string MenuStartScreen { get; private set; } = "";
-
-    /// <summary><c>--movie=</c>: play that one cinema and quit, with no world and no menu behind
-    /// it. Null when the flag is absent. The name is resolved without regard to case
-    /// (<see cref="Extraction.RofFiles.Cinema"/>) and needs no <c>.mpg</c>. ⚠ It does not imply the
-    /// determinism bundle, unlike the other flags that end a run by themselves. A cinema runs on
-    /// the audio device's clock, so a fixed-step sim clock would say nothing about it.</summary>
-    public string? MovieName { get; private set; }
-
-    /// <summary><c>--presentation=</c>: the menu presentation for this run, never persisted.
-    /// <see cref="Utils.PresentationResolution"/> ranks it above the Original default. Null when
-    /// the flag is absent.</summary>
-    public string? PresentationOverride { get; private set; }
+    /// <summary>What kind of session this is and how it starts (<see cref="ModeSpec"/>). Filled by
+    /// <see cref="Parse"/>; a derived spec shares it.</summary>
+    public ModeSpec Kind { get; private set; } = new();
 
     /// <summary>Which mode-coercing probe (if any) drives this session. The three set a mode at
     /// parse time today; here they vote like anything else and this names the vote.</summary>
@@ -245,43 +187,33 @@ public sealed record SessionSpec
         : SessionProbe.None;
 
     /// <summary>Whether <c>_Ready</c> shows the launchscreen before building anything. Independent
-    /// of <see cref="Mode"/>: <c>--menu --chapter=C4</c> resolves to flight AND shows the menu.
+    /// of <see cref="ModeSpec.Mode"/>: <c>--menu --chapter=C4</c> resolves to flight AND shows the menu.
     /// ⚠ True under <c>--run-tests</c> too, the harness is saved only by returning before the menu
     /// branch. Reproduced deliberately; the equivalence gate compares against it.</summary>
-    public bool ShowsMenu => ForceMenu || !HasContentArg;
-
-    /// <summary><c>--skip-intro</c>: no boot sequence on this launch. It exists for the desktop
-    /// shortcut, which is the one launch that would otherwise be bare.</summary>
-    public bool SkipIntro { get; private set; }
-
-    /// <summary><c>--intro</c>: play the boot sequence even though other arguments were passed.
-    /// A dev flag, and the only way to reach the sequence through this repo's launch scripts,
-    /// which prepend a volume of their own and would otherwise suppress it. ⚠ Read inside the
-    /// launchscreen branch only, so it plays nothing on a launch that builds content.</summary>
-    public bool ForceIntro { get; private set; }
+    public bool ShowsMenu => Kind.ForceMenu || !HasContentArg;
 
     /// <summary>Whether the boot sequence plays before the launchscreen. ⚠ Any argument at all
     /// suppresses it, so no test, golden or perf launch grows by the three minutes those movies
-    /// run for. <see cref="SkipIntro"/> is read as well, so the flag denies the sequence by
-    /// meaning rather than by being one more argument, and it beats
-    /// <see cref="ForceIntro"/> because a suppressor another flag can overrule is not one.</summary>
-    public bool PlaysBootSequence => !SkipIntro && (ForceIntro || Args.Count == 0);
+    /// run for. The skip flag (<see cref="ModeSpec.SkipIntro"/>) is read as well, so it denies the
+    /// sequence by meaning rather than by being one more argument. It beats
+    /// <see cref="ModeSpec.ForceIntro"/> because a suppressor another flag can overrule is not one.</summary>
+    public bool PlaysBootSequence => !Kind.SkipIntro && (Kind.ForceIntro || Args.Count == 0);
 
     /// <summary>The session shape's name: the log file's, and the startup timing line's. ⚠ The
     /// "dump" arm omits <c>--dump-flight</c>, so a <c>--dump-flight</c> run logs as
     /// <c>menu-*.log</c>. That is today's behaviour, reproduced on purpose.</summary>
     public string ModeName =>
         Host.CopyGameFiles != null ? "extract"
-        : Mode == SessionMode.AnimLab ? "anim-lab"
+        : Kind.Mode == SessionMode.AnimLab ? "anim-lab"
         : Probes.DamageTest || Probes.EffectsTest || Probes.WeaponTest || Probes.RunTests ? "test"
         : Probes.DumpMarkers || Probes.DumpWeapons || Probes.DumpLoadout || Probes.DumpConfig || Probes.DumpMips || Probes.DumpAi
             || Probes.DumpMoonlit || Probes.DumpTileGrid || Probes.DumpSticks || Probes.DumpPath != null ? "dump"
-        : MovieName != null ? "movie"
-        : Mode == SessionMode.Freecam ? "freecam"
-        : Mode == SessionMode.Viewer ? "viewer"
-        : Versus ? "vs"
-        : Stunt ? "stunt"
-        : Mode == SessionMode.Fly ? "fly"
+        : Kind.MovieName != null ? "movie"
+        : Kind.Mode == SessionMode.Freecam ? "freecam"
+        : Kind.Mode == SessionMode.Viewer ? "viewer"
+        : Kind.Versus ? "vs"
+        : Kind.Stunt ? "stunt"
+        : Kind.Mode == SessionMode.Fly ? "fly"
         : "menu";
 
     /// <summary>Whether a flag will drive and end this session by itself, so nobody is at the
@@ -294,14 +226,11 @@ public sealed record SessionSpec
         || Probes.DumpMoonlit || Probes.DumpTileGrid || Probes.DumpSticks || Probes.DumpPath != null
         || Probes.DamageTest || Probes.EffectsTest || Probes.WeaponTest || Host.ControlPort != null;
 
-    /// <summary>Resolved. The chapter world is built instead of a single parked plane.</summary>
-    public bool WorldMode { get; private set; }
-
     /// <summary>Whether this session builds the world's colliders, the one definition every
     /// consumer reads. Flight needs them to fly into things; the headless damage sweep and the
     /// world damage lab need them because a kill's collider count would otherwise read zero and
     /// lie; <c>--collision</c> is the interactive request for them in a mode that builds none.</summary>
-    public bool BuildsCollision => Fly || Probes.DamageTest || Labs.ForceCollision || Labs.DebugDamage != null;
+    public bool BuildsCollision => Kind.Fly || Probes.DamageTest || Labs.ForceCollision || Labs.DebugDamage != null;
 
     // ---- The world ----------------------------------------------------------------------------
 
@@ -357,7 +286,7 @@ public sealed record SessionSpec
     public string DetVia => DetExplicit ? "--det" : ScriptedBy;
     /// <summary>Whether the master seed is pinned rather than drawn from the clock. The anim lab
     /// pins it by nature, its whole point is an identical replay.</summary>
-    public bool SeedPinned => Placement.Seed != null || Det || Mode == SessionMode.AnimLab;
+    public bool SeedPinned => Placement.Seed != null || Det || Kind.Mode == SessionMode.AnimLab;
     /// <summary>The master seed when it is pinned, else null, the clock draw stays outside, or
     /// this type would not be a function of its args (and a baseline would differ from itself).</summary>
     public ulong? PinnedSeed => SeedPinned ? Placement.Seed ?? Rng.DefaultSeed : null;
@@ -445,6 +374,20 @@ public sealed record SessionSpec
             {
                 continue;
             }
+            if (s.Kind.Take(arg, notes))
+            {
+                s.HasContentArg |= s.Kind.HasContentArg;
+                // Two mode votes carry another record's value with them.
+                if (arg.StartsWith("--damage="))
+                {
+                    s.Aircraft.TakeDamagePreset(arg["--damage=".Length..], notes);
+                }
+                else if (arg == "--ctf=home")
+                {
+                    s.Match.TakeFlagHome();
+                }
+                continue;
+            }
             if (s.World.Take(arg, notes))
             {
                 s.HasContentArg |= s.World.HasContentArg;
@@ -482,31 +425,7 @@ public sealed record SessionSpec
                 continue;
             }
 
-            if (arg == "--viewer") { s._viewerArg = true; s.HasContentArg = true; }
-            else if (arg == "--damage") { s._damageLabArg = true; s.HasContentArg = true; }
-            else if (arg.StartsWith("--damage="))
-            {
-                s._damageLabArg = true;
-                s.Aircraft.TakeDamagePreset(arg["--damage=".Length..], notes);
-                s.HasContentArg = true;
-            }
-            else if (arg == "--fly") { s._flyArg = true; s.HasContentArg = true; }
-            else if (arg == "--stunt") { s._stuntArg = true; s.HasContentArg = true; }
-            else if (arg.StartsWith("--course=")) { s._courseArg = arg["--course=".Length..]; s._stuntArg = true; s.HasContentArg = true; }
-            else if (arg.StartsWith("--course-edit=")) { s._courseEditArg = arg["--course-edit=".Length..]; s._freecamArg = true; s.HasContentArg = true; }
-            else if (arg == "--vs") { s._vsArg = true; s.HasContentArg = true; }
-            else if (arg == "--ctf") { s._ctfArg = true; }
-            else if (arg == "--ctf=home") { s._ctfArg = true; s.Match.TakeFlagHome(); }
-            else if (arg == "--zvz") { s._zvzArg = true; }
-            else if (arg == "--freecam") { s._freecamArg = true; s.HasContentArg = true; }
-            else if (arg == "--anim-lab") { s._animLabArg = true; s.HasContentArg = true; }
-            else if (arg == "--det") { s._detArg = true; }
-            else if (arg.StartsWith("--movie=")) { s.MovieName = arg["--movie=".Length..]; s.HasContentArg = true; }
-            else if (arg == "--skip-intro") { s.SkipIntro = true; }
-            else if (arg == "--intro") { s.ForceIntro = true; }
-            else if (arg == "--menu") { s.ForceMenu = true; }
-            else if (arg.StartsWith("--menu=")) { s.ForceMenu = true; s.MenuStartScreen = arg["--menu=".Length..]; }
-            else if (arg.StartsWith("--presentation=")) { s.PresentationOverride = arg["--presentation=".Length..]; }
+            if (arg == "--det") { s._detArg = true; }
             else if (arg.StartsWith("--debug-graphics-switch=")) { s.DebugGraphicsSwitch = ParseFrameList(arg["--debug-graphics-switch=".Length..]); }
             else if (TryWordFlag(arg, notes, out var wordSetting, out string? flagWord))
             {
@@ -525,7 +444,7 @@ public sealed record SessionSpec
 
     /// <summary>The spec for a launchscreen launch, one plane per player, derived from the pristine command line <paramref name="cli"/>,
     /// never the last session's spec. ⚠ Does not re-resolve: every menu-settable field must be written here, or the pristine
-    /// base drops it. An <paramref name="iaDef"/> decides <see cref="WorldSpec.Scenario"/> and <see cref="Stunt"/> instead, and a <paramref name="course"/> is settled as <c>--course=</c> is; <paramref name="fromLobby"/> marks a network lobby's, which no network refusal meets. The vs arguments
+    /// base drops it. An <paramref name="iaDef"/> decides <see cref="WorldSpec.Scenario"/> and <see cref="ModeSpec.Stunt"/> instead, and a <paramref name="course"/> is settled as <c>--course=</c> is; <paramref name="fromLobby"/> marks a network lobby's, which no network refusal meets. The vs arguments
     /// are a screen's rules, a Stunt Race's window among them, and <paramref name="bots"/> the
     /// join board's rows a local Dogfight or stunt run seats. ⚠ A lobby launch flies its type's map (<see cref="StuntRaceMission"/> and the rest) whatever <c>--mission</c> says,
     /// the type being all a guest hears.</summary>
@@ -544,10 +463,9 @@ public sealed record SessionSpec
         bool stunt = iaDef != null ? iaDef.MissionType == "stunt_flying" : mode == MenuMode.Stunt;
         var spec = cli with
         {
-            // The command line's own --course never rides a menu launch.
-            _courseArg = course == null ? null : $"{chapter}/{course}",
-            Course = null,
-            CourseRefusal = null,
+            // --stage=empty keeps its bare stage, as Parse rules for a command-line flight.
+            Kind = cli.Kind.WithMenu(course == null ? null : $"{chapter}/{course}", stunt,
+                mode == MenuMode.Versus, worldMode: !cli.World.EmptyStage),
             Match = cli.Match.WithMenu(type, ctf && flagHomeToCapture,
                 (deathmatch || stunt) && bots != null ? bots.ToArray() : Array.Empty<VsBotEntry>(),
                 vsKills, vsTimeMinutes, vsLives, vsAutoRespawn,
@@ -576,11 +494,6 @@ public sealed record SessionSpec
             // plane rather than to whatever the last session flew.
             Aircraft = cli.Aircraft.WithPlanes(names, customPlanes ?? Array.Empty<CustomPlaneDef?>(),
                 loadouts ?? Array.Empty<LoadoutChoice?>(), Mathf.Clamp(names.Length, 1, Display.SplitScreen.MaxPlayers)),
-            Stunt = stunt,
-            Versus = mode == MenuMode.Versus,
-            Mode = SessionMode.Fly,
-            // --stage=empty keeps its bare stage, as Parse rules for a command-line flight.
-            WorldMode = !cli.World.EmptyStage,
         };
         spec.ResolveCourse(fromLobby);
         return spec;
@@ -602,10 +515,7 @@ public sealed record SessionSpec
             Aircraft = cli.Aircraft.WithPlanes(planeNodes.ToArray(), customs ?? Array.Empty<CustomPlaneDef?>(),
                 fits ?? Array.Empty<LoadoutChoice?>(), Mathf.Clamp(players, 1, Display.SplitScreen.MaxPlayers)),
             Match = cli.Match.WithCoop(),
-            Stunt = false,
-            Versus = false,
-            Mode = SessionMode.Fly,
-            WorldMode = true,
+            Kind = cli.Kind.WithFlight(stunt: false, versus: false, worldMode: true),
         };
 
     /// <summary>The saved difficulty option folded in, the rule the saved graphics mode follows:
@@ -635,12 +545,12 @@ public sealed record SessionSpec
     /// <summary>The saved opening view folded in, on the difficulty's own rules with <c>--view=</c>
     /// in the flag's place. A command line naming a mode beats the saved word. A word
     /// <see cref="CSVM.Flight.Camera.PilotView.Parse"/> refuses, or null, changes nothing, and a
-    /// <c>--det</c> run reads no saved option. Not folded outside <see cref="Fly"/>, since the two
+    /// <c>--det</c> run reads no saved option. Not folded outside <see cref="ModeSpec.Fly"/>, since the two
     /// first-person views sit on a flown aircraft's camera and the other modes have cameras of
     /// their own. It runs after <c>Validate</c>, so it keeps that rule rather than warning.</summary>
     public SessionSpec WithSavedDefaultView(string? savedWord)
     {
-        if (Placement.ViewModeExplicit || Det || !Fly
+        if (Placement.ViewModeExplicit || Det || !Kind.Fly
             || CSVM.Flight.Camera.PilotView.Parse(savedWord ?? string.Empty) is not { } saved)
         {
             return this;
@@ -652,9 +562,9 @@ public sealed record SessionSpec
     /// <summary>A headset's opening view folded in: Cockpit, whatever the saved Default View says,
     /// unless <c>--view=</c> names a view of its own. Applied after <see cref="WithSavedDefaultView"/>
     /// and under <c>--det</c> too, since it is the mode's rule and not a saved option. Not folded
-    /// outside <see cref="Fly"/>, for that method's reason.</summary>
+    /// outside <see cref="ModeSpec.Fly"/>, for that method's reason.</summary>
     public SessionSpec WithHeadsetView(bool headset) =>
-        !headset || Placement.ViewModeExplicit || Placement.View != 0 || !Fly
+        !headset || Placement.ViewModeExplicit || Placement.View != 0 || !Kind.Fly
             ? this
             : this with { Placement = Placement.WithViewMode(Flight.Camera.PilotViewMode.Cockpit) };
 
@@ -846,115 +756,47 @@ public sealed record SessionSpec
     // dropped AFTER `--node=` has forced the viewer. Each step below carries its own reason.
     private void Resolve()
     {
-        // Every flag that votes for a mode, gathered before anything is arbitrated. The probes vote
-        // like the rest: they need a world without an aircraft (or a parked plane to shoot at), and
-        // asking for it through the mode is how they get one.
-        bool fly = _flyArg || _stuntArg || _vsArg;
-        bool stunt = _stuntArg;
-        bool vs = _vsArg;
-        bool damageLab = _damageLabArg;
-        bool viewer = _viewerArg || Labs.MarkersOverlay || Probes.WeaponTest;
-        // --dump-tilegrid votes freecam for one reason: the map-edge extender is only built in the
-        // freecam/fly/sky-zone arm, and the census is a report ABOUT that extender. A dump that
-        // resolved to the viewer would build a world with no continuation and report nothing.
-        bool freecam = _freecamArg || Probes.DamageTest || Probes.EffectsTest || Probes.DumpTileGrid;
-        bool animLab = _animLabArg || Labs.PlayAnim != null || Labs.DebugAnimUi;
+        // The other records' flags that vote for a mode. The probes vote like the rest: they need a
+        // world without an aircraft (or a parked plane to shoot at). The mode is how they get one.
+        Kind.Arbitrate(_notes, HasContentArg,
+            viewerVote: Labs.MarkersOverlay || Probes.WeaponTest,
+            // --dump-tilegrid votes freecam: the map-edge extender is only built in the freecam/fly/
+            // sky-zone arm, and the census is a report ABOUT that extender. A dump that resolved to
+            // the viewer would build a world with no continuation and report nothing.
+            freecamVote: Probes.DamageTest || Probes.EffectsTest || Probes.DumpTileGrid,
+            animLabVote: Labs.PlayAnim != null || Labs.DebugAnimUi,
+            World);
+        Kind.ResolveMatchRules(_notes, Match, World.CampaignProfile != null);
 
-        // --vs and --stunt are both flight modifiers, but not composable, one match mode has to
-        // be chosen ahead of time rather than by argument order, so --vs beats --stunt by FIXED
-        // precedence (unlike the rest of this file's last-flag-wins parsing).
-        if (vs && stunt)
-        {
-            Warn("core", "--vs beats --stunt (fixed precedence, not last-wins); dropping stunt mode");
-            stunt = false;
-        }
-        World.ResolveScenario(stunt, vs);
-        // --anim-lab is the animation debugger's stage: the chapter world under the lab's own
-        // clock, with no flight controller. The most specific mode of all, so it wins outright,
-        // combining it with a flight/viewer/spectator mode is a contradiction.
-        if (animLab && (fly || viewer || freecam))
-        {
-            Print("--anim-lab is the animation lab; ignoring --fly/--stunt/--vs/--viewer/--damage/--freecam");
-            fly = stunt = vs = viewer = damageLab = freecam = false;
-        }
-        // --freecam is the spectator world view: not flight (no aircraft) and not the parked-plane
-        // viewer. Asking for a plane-less world AND a plane is a contradiction either way.
-        if (freecam && (fly || viewer))
-        {
-            Print("--freecam is a world view with no aircraft; ignoring --fly/--stunt/--vs/--viewer/--damage");
-            fly = stunt = vs = viewer = damageLab = false;
-        }
-        // The damage lab has two hosts now, the parked plane and the flown one, so --damage
-        // asks for a lab, not for a mode. It only picks the parked viewer when nothing else
-        // claimed the session, which keeps a bare --damage= meaning what it always did.
-        if (damageLab && !fly && !freecam && !animLab)
-        {
-            viewer = true;
-        }
-        // Flight is the default for any content arg; --viewer opts out into the static inspection
-        // view. The explicit --viewer wins, since a bare --fly is now just the default spelled out.
-        if (viewer && fly)
-        {
-            Print("--viewer and --fly/--stunt/--vs are opposites (flight is the default); using --viewer");
-            fly = stunt = vs = false;
-        }
-        // --node= is a single-subtree INSPECTION stage: the static viewer unless the anim lab was
-        // asked for. Neither flight nor the spectator view has anything to do with one object.
-        if (World.NodeName != null && !animLab)
-        {
-            if (fly || stunt || freecam)
-            {
-                Print("--node= is a single-subtree inspection stage; ignoring --fly/--stunt/--vs/--freecam");
-                fly = stunt = vs = freecam = false;
-            }
-            viewer = true;
-            World.TakeNodeChapter(); // the subtree comes out of the chapter's gamez
-        }
-        if (HasContentArg && !viewer && !freecam && !animLab)
-        {
-            fly = true;
-        }
-        Mode = animLab ? SessionMode.AnimLab
-            : freecam ? SessionMode.Freecam
-            : viewer ? SessionMode.Viewer
-            : fly ? SessionMode.Fly
-            : SessionMode.Menu;
-        Stunt = stunt;
-        Versus = vs;
-        DamageLab = damageLab;
-        Match.ResolveRules(_notes, Versus, _ctfArg, _zvzArg, World.CampaignProfile != null);
-
-        Placement.ResolveViews(_notes, Mode);
-        Labs.ResolveWeaponLab(_notes, Fly);
+        Placement.ResolveViews(_notes, Kind.Mode);
+        Labs.ResolveWeaponLab(_notes, Kind.Fly);
         // A menu launch flies later under a spec derived from this one, so only a mode that never
         // flies is told.
-        if (Labs.SoundLab && Mode is not (SessionMode.Fly or SessionMode.Menu))
+        if (Labs.SoundLab && Kind.Mode is not (SessionMode.Fly or SessionMode.Menu))
         {
             Warn("ui", "--sound-lab tunes a flight's sound; this session flies nothing, so it builds no sound lab");
         }
-        Labs.ResolveObservers(_notes, Mode);
-        Aircraft.ResolveStaging(_notes, Fly || Stunt);
+        Labs.ResolveObservers(_notes, Kind.Mode);
+        Aircraft.ResolveStaging(_notes, Kind.Fly || Kind.Stunt);
         Labs.Resolve(_notes);
 
-        World.ResolveStage(_notes, Mode);
-        // The static viewer shows a chapter world when asked for one, else the parked plane.
-        // Flight, the spectator view and the anim lab always need the world built.
-        WorldMode = !World.EmptyStage && (Fly || Freecam || AnimLab || (Viewer && World.ChapterGiven));
-        Aircraft.ResolvePlayers(_notes, Fly);
-        Match.ResolveBots(_notes, Versus, Stunt, Aircraft.Players);
+        World.ResolveStage(_notes, Kind.Mode);
+        Kind.ResolveWorldMode(World.EmptyStage, World.ChapterGiven);
+        Aircraft.ResolvePlayers(_notes, Kind.Fly);
+        Match.ResolveBots(_notes, Kind.Versus, Kind.Stunt, Aircraft.Players);
         ResolveCourse();
-        ResolveCourseEdit();
+        Kind.ResolveCourseEdit(_notes);
+        if (Kind.CourseEdit is { } edit)
+        {
+            World = World.WithMission(edit.Chapter, "IA1");
+        }
         // The menu refuses to start a Dogfight below 2 joined pilots; the CLI has no join flow to
         // gate on, so it only warns and runs with whatever --players= asked for.
-        if (Versus && Aircraft.Players + Match.VsBots.Count < 2)
+        if (Kind.Versus && Aircraft.Players + Match.VsBots.Count < 2)
         {
             Warn("core", $"--vs with --players={Aircraft.Players} needs at least 2 pilots to fight (the menu enforces this; the CLI only warns)");
         }
-        if (DamageLab && WorldMode)
-        {
-            Print("--damage is the plane lab (use --viewer --plane without --chapter); ignoring");
-            DamageLab = false;
-        }
+        Kind.Resolve(_notes);
 
         Host.Resolve(_notes);
 
@@ -962,37 +804,17 @@ public sealed record SessionSpec
         // the two values it PINS are the only ones that have to be written down.
         Placement.ResolveDet(Det, Probes.ScreenshotShots > 1);
 
-        Placement.ResolveRouting(_notes, Fly, Versus, World.EmptyStage);
+        Placement.ResolveRouting(_notes, Kind.Fly, Kind.Versus, World.EmptyStage);
     }
 
-    // An authored course flies on every seat, each local pilot and bot on a run of its own. A network
-    // session flies one only from the lobby, whose course word every machine builds from. The command
-    // line's --net-host/--net-join has no lobby to carry it. The course names its world, its chapter's IA1.
+    // A course that flies takes its chapter's IA1 world. More than one pilot races it as a Stunt
+    // Race, on its window as Instant Action's exit names it.
     private void ResolveCourse(bool fromLobby = false)
     {
-        if (_courseArg is not { } arg)
+        Kind.ResolveCourse(_notes, Match.NetHostPort != null || Match.NetJoin != null, World.EmptyStage, fromLobby);
+        if (Kind.Course is { } course && Kind.CourseRefusal == null)
         {
-            return;
-        }
-
-        if (!Stunt && !Versus)
-        {
-            Warn("core", "--course flies a stunt run, and another mode won this session; ignoring it");
-            return;
-        }
-
-        int slash = arg.IndexOf('/');
-        Course = (arg[..Math.Max(slash, 0)].ToUpperInvariant(), arg[(slash + 1)..]);
-        CourseRefusal = slash <= 0 || slash == arg.Length - 1 ? $"'{arg}' is not <chapter>/<name>"
-            : Versus ? "--vs is a Dogfight, and an authored course is a stunt run"
-            : !fromLobby && (Match.NetHostPort != null || Match.NetJoin != null) ? "--net-host/--net-join has no lobby to send the course to every machine; pick it in the lobby's Mission Options"
-            : World.EmptyStage ? "--stage=empty has no chapter world to fly it over"
-            : null;
-        if (CourseRefusal == null)
-        {
-            World = World.WithMission(Course.Value.Chapter, "IA1");
-
-            // More than one pilot races the course, a Stunt Race on its window as Instant Action's exit names it.
+            World = World.WithMission(course.Chapter, "IA1");
             if (Aircraft.Players + Match.VsBots.Count > 1)
             {
                 Match = Match.WithStuntRace();
@@ -1000,36 +822,7 @@ public sealed record SessionSpec
         }
     }
 
-    // The course lab edits in the world a course is flown in, its chapter's IA1, as --course flies it.
-    private void ResolveCourseEdit()
-    {
-        if (_courseEditArg is not { } arg)
-        {
-            return;
-        }
-
-        if (!Freecam)
-        {
-            Warn("core", "--course-edit opens the --freecam course lab, and another mode won this session; ignoring it");
-            return;
-        }
-
-        int slash = arg.IndexOf('/');
-        string chapter = (slash < 0 ? arg : arg[..slash]).ToUpperInvariant();
-        if (chapter.Length == 0)
-        {
-            Warn("core", $"--course-edit='{arg}' is not <chapter>[/<name>]; ignoring it");
-            return;
-        }
-
-        CourseEdit = (chapter, slash < 0 || slash == arg.Length - 1 ? null : arg[(slash + 1)..]);
-        World = World.WithMission(chapter, "IA1");
-    }
-
     private void Warn(string category, string message) => _notes.Add(new Note(category, message));
-
-    // A complaint that names no category of its own; Launcher logs it under `core`, at info.
-    private void Print(string message) => _notes.Add(new Note("", message));
 
     /// <summary>A parse- or resolve-time complaint, held rather than logged so the spec stays
     /// engine-free. The <paramref name="Category"/> is the <c>Log</c> category to emit it under,

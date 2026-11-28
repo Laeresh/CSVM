@@ -135,9 +135,9 @@ public sealed class VersusDirector
     /// <summary>Each seat's lobby team in a team Dogfight, by seat, or null for any other flight.
     /// Every machine reads the same roster, so every machine puts the same seats on the same teams.
     /// </summary>
-    internal static int[]? SeatTeams(SessionSpec spec, IReadOnlyList<Net.NetSeat> seats)
+    internal static int[]? SeatTeams(ModeSpec kind, IReadOnlyList<Net.NetSeat> seats)
     {
-        if (!spec.Versus || !seats.Any(seat => seat.TeamId > 0))
+        if (!kind.Versus || !seats.Any(seat => seat.TeamId > 0))
         {
             return null;
         }
@@ -149,9 +149,9 @@ public sealed class VersusDirector
     /// the block the map lays around its own hull, whatever the side's lobby team number is.
     /// </summary>
     internal static int[]? SpawnTeams(SessionSpec spec, IReadOnlyList<Net.NetSeat> seats) =>
-        spec.Match.MissionType == DogfightMissionType.ZeppelinVsZeppelin && SeatTeams(spec, seats) is { } teams
+        spec.Match.MissionType == DogfightMissionType.ZeppelinVsZeppelin && SeatTeams(spec.Kind, seats) is { } teams
             ? ZeppelinVersus.SpawnBlocks(teams)
-            : SeatTeams(spec, seats);
+            : SeatTeams(spec.Kind, seats);
 
     /// <summary>The match of a <c>--vs</c> launch, built ahead of the rigs because every pane's
     /// HUD binds this one instance; null for any other launch. The score and respawn plumbing runs
@@ -159,14 +159,14 @@ public sealed class VersusDirector
     internal static VersusDirector? TryCreate(SessionSpec spec, Field field, ZrdrSet zrdr,
         IReadOnlyDictionary<int, string>? teamNames)
     {
-        if (!spec.Versus)
+        if (!spec.Kind.Versus)
         {
             return null;
         }
 
         var match = new VersusMatch(field.SeatRigs.Count, spec.Match.VsKills, spec.Match.VsTimeMinutes * 60f, spec.Match.VsLives,
             MatchScores.Load(zrdr, why => Log.Warn("flight", $"dogfight: player.zrd unreadable, scoring the executable's fallbacks: {why}")));
-        if (SeatTeams(spec, field.NetSeats) is { } seatTeams)
+        if (SeatTeams(spec.Kind, field.NetSeats) is { } seatTeams)
         {
             match.AssignTeams(seatTeams, teamNames);
         }
@@ -307,7 +307,7 @@ public sealed class VersusDirector
     /// console's ejectflag typed into the chat.</summary>
     internal void WireFlags(FlagInputs inputs)
     {
-        if (_spec.Match.MissionType != DogfightMissionType.CaptureTheFlag || _field.Net is not { } net || SeatTeams(_spec, _field.NetSeats) is not { } teams)
+        if (_spec.Match.MissionType != DogfightMissionType.CaptureTheFlag || _field.Net is not { } net || SeatTeams(_spec.Kind, _field.NetSeats) is not { } teams)
         {
             return;
         }
@@ -359,7 +359,7 @@ public sealed class VersusDirector
     internal void WireZeppelinVersus(ZeppelinVersusWireInputs inputs)
     {
         if (_spec.Match.MissionType != DogfightMissionType.ZeppelinVsZeppelin || _field.Net is not { } net
-            || SeatTeams(_spec, _field.NetSeats) is not { } teams || inputs.Zeppelins is not { } zeppelins)
+            || SeatTeams(_spec.Kind, _field.NetSeats) is not { } teams || inputs.Zeppelins is not { } zeppelins)
         {
             return;
         }
@@ -398,7 +398,7 @@ public sealed class VersusDirector
         {
             SeatRigs = _field.SeatRigs,
             IsLocal = seat => _field.NetSeats.Count == 0 || IsLocal(seat),
-            SeatTeams = SeatTeams(_spec, _field.NetSeats),
+            SeatTeams = SeatTeams(_spec.Kind, _field.NetSeats),
             World = world,
             Arena = arena,
             CaptureTheFlag = _spec.Match.MissionType == DogfightMissionType.CaptureTheFlag,

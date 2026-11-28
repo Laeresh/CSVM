@@ -106,7 +106,7 @@ internal sealed class SessionProbes
     {
         // ⚠ Keep it on this cheap no-world path. It asks only whether every weapon mounts and
         // spawns without throwing. The interactive lab lives in flight, needing a real world.
-        if (!_spec.Probes.WeaponTest || !_spec.Viewer || _spec.WorldMode || plane == null)
+        if (!_spec.Probes.WeaponTest || !_spec.Kind.Viewer || _spec.Kind.WorldMode || plane == null)
             return false;
 
         long mark = StartupProfile.Mark();

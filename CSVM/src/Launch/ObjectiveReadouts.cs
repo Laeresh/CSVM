@@ -34,7 +34,7 @@ internal static class ObjectiveReadouts
     /// the rule the build runs.</summary>
     public static bool BindsMissionTargetTable(
         SessionSpec spec, bool hasDirector, bool stunting, bool hasWorld, int rigs) =>
-        !hasDirector && spec.WorldMode && !spec.World.EmptyStage && !stunting && hasWorld && rigs > 0;
+        !hasDirector && spec.Kind.WorldMode && !spec.World.EmptyStage && !stunting && hasWorld && rigs > 0;
 
     /// <summary>Builds the readouts and binds the site feed onto the roster's target cycles.
     /// </summary>

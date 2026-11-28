@@ -103,7 +103,7 @@ internal static class ModeTargetTableSuites
             "--campaign=csvm-golden:6", "--players=4",
             "--plane=player_bhawk,player_bhawk,player_bhawk,player_bhawk", "--det", "--mute",
         });
-        ctx.Check(campaign.World.CampaignProfile != null && campaign.WorldMode,
+        ctx.Check(campaign.World.CampaignProfile != null && campaign.Kind.WorldMode,
             $"a --campaign= launch is a world flight that names a profile");
         ctx.Check(Binds(campaign, hasDirector: false),
             $"…and with no director behind it, because the profile did not load, it binds the mission's own table");

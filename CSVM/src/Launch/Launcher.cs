@@ -758,7 +758,7 @@ public partial class Launcher : Node3D
         // every camera that draws the world, and the viewer's own 50 a model on a stage.
         _camera = new Camera3D
         {
-            Fov = _spec.Fly || _spec.Freecam || _spec.AnimLab ? CameraController.ExternalFovDeg : 50f,
+            Fov = _spec.Kind.Fly || _spec.Kind.Freecam || _spec.Kind.AnimLab ? CameraController.ExternalFovDeg : 50f,
             Far = 40000f,
         };
         AddChild(_camera);
@@ -854,8 +854,8 @@ public partial class Launcher : Node3D
         // Only on the path a recipient takes; a content arg is a developer's, who reads the log.
         // ⚠ Keep this ahead of the music's build. A copy may replace the data root's copy, which an
         // open sound archive would hold. The source-notes aid asks the questions in a scripted run.
-        if (_spec.ShowsMenu && _spec.MovieName == null
-            && ShowSourceScreen(ask: (!_spec.Det && !_spec.IsScripted) || _cli.MenuStartScreen == "source-notes"))
+        if (_spec.ShowsMenu && _spec.Kind.MovieName == null
+            && ShowSourceScreen(ask: (!_spec.Det && !_spec.IsScripted) || _cli.Kind.MenuStartScreen == "source-notes"))
         {
             return;
         }
@@ -867,7 +867,7 @@ public partial class Launcher : Node3D
 
         // --movie=: one cinema, then quit. No world, no menu, and no session behind it, which is
         // what makes the audio sync judgeable at the controls before any flow plays a cinema.
-        if (_spec.MovieName is { } cinemaName)
+        if (_spec.Kind.MovieName is { } cinemaName)
         {
             _audio.PlayCinema(cinemaName, () => GetTree().Quit());
             return;
@@ -1059,7 +1059,7 @@ public partial class Launcher : Node3D
         _audio.Tick((float)delta);
 
         _captureDirector.Tick(GetViewport(), GetTree(), _spec, ClockNow, _orbit, _camera,
-            _session?.Plane, _menu.Host is { Shown: true } || _sourceScreen != null || _spec.MovieName != null);
+            _session?.Plane, _menu.Host is { Shown: true } || _sourceScreen != null || _spec.Kind.MovieName != null);
         _gltfExporter.Tick(_session?.Plane, GetTree(), _spec.World);
         _control?.Tick(GetViewport(), GetTree(), delta);
 
@@ -1699,7 +1699,7 @@ public partial class Launcher : Node3D
 
         _sourceScreen = UI.Screens.SourceScreen.Build(flow, LeaveSourceScreen, BlankAndQuit);
         AddChild(_sourceScreen);
-        Callable.From(() => ApplySourceAid(_cli.MenuStartScreen)).CallDeferred();
+        Callable.From(() => ApplySourceAid(_cli.Kind.MenuStartScreen)).CallDeferred();
         return true;
     }
 

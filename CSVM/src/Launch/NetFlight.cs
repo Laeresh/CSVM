@@ -254,7 +254,7 @@ internal sealed class NetFlight
     /// restart, and the next launch's take clears it. A launch on a wire keeps the field it has.
     /// A Random bot draws only a plane the course admits.</summary>
     public void SeatLocalField(SessionSpec spec, Messages messages, Flight.Modes.CourseLibrary courses) =>
-        _roster = _wire == null ? SeatFields.LocalVersusField(spec, messages, SeatFields.CourseRules(spec, courses)) : _roster;
+        _roster = _wire == null ? SeatFields.LocalVersusField(spec, messages, SeatFields.CourseRules(spec.Kind, courses)) : _roster;
 
     /// <summary>The wire a menu launch carried, kept for the session build. A host also builds the
     /// match's field here: the transport's peer list is the field, and only the door has seen it.

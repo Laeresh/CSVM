@@ -38,13 +38,13 @@ internal sealed class LaunchBoards(SessionSpec spec, BasePaths paths)
             return Mech3.InstantAction.MissionTypeLabel(def.MissionType);
         }
         return launch.Match.MissionType == DogfightMissionType.StuntRace ? DogfightLobby.StuntRaceName
-            : launch.Versus ? "Dogfight" : "Free Flight";
+            : launch.Kind.Versus ? "Dogfight" : "Free Flight";
     }
 
     /// <summary>The display name of the authored course the launch flies, read from the library the
     /// flight reads (<see cref="Flight.Modes.CourseLibrary.DisplayName"/>), or null.</summary>
     public static string? FlownCourse(SessionSpec launch, string dataRoot) =>
-        launch.Course is { } course && launch.CourseRefusal == null
+        launch.Kind.Course is { } course && launch.Kind.CourseRefusal == null
             ? Flight.Modes.CourseLibrary.ForLaunch(dataRoot, launch.Det).DisplayName(course.Chapter, course.Name)
             : null;
 
@@ -105,7 +105,7 @@ internal sealed class LaunchBoards(SessionSpec spec, BasePaths paths)
         string? briefing = briefingKey
             ?? (campaign || missionType != null ? null : LaunchBriefing(teamedLobby));
         // A course is ours too: its name heads the board, the one rule under it.
-        string? note = !campaign && spec.Course != null && spec.CourseRefusal == null ? CourseNote : null;
+        string? note = !campaign && spec.Kind.Course != null && spec.Kind.CourseRefusal == null ? CourseNote : null;
         var board = UI.Screens.LoadBoard.Build(
             paths.DataRoot, paths.Data.Rimage, paths.Data.Zrdr, paths.Data.Messages, campaign, subject, missionType, sheet, briefing, note);
         if (briefing != null)
@@ -159,7 +159,7 @@ internal sealed class LaunchBoards(SessionSpec spec, BasePaths paths)
     // A Dogfight's multiplayer dialog, from its chapter, its type and whether a lobby pilot joined a
     // team. The session's pause board resolves the same key off its seats. Null for anything else.
     private string? LaunchBriefing(bool teamedLobby) =>
-        spec.Versus
+        spec.Kind.Versus
             ? UI.Screens.LoadScreens.MultiplayerKey(spec.World.Chapter, spec.Match.MissionType, teamedLobby)
             : null;
 

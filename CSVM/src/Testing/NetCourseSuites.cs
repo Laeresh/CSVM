@@ -209,8 +209,8 @@ internal static class NetCourseSuites
             $"ABLE-TO-FAIL CONTROL: [{cell}] the guest's library alone flies something else ({(local == null ? "no course" : $"hash {local.Hash} against the host's {course.Hash}")})");
 
         var specs = new[] { spec(root, 0), spec(root, 1) };
-        ctx.Check(specs.All(s => s.Course != null && s.CourseRefusal == null && s.World.Chapter == course.Chapter),
-            $"[{cell}] both lobby launches name the course ({specs[0].Course}, {specs[0].CourseRefusal ?? "no refusal"})");
+        ctx.Check(specs.All(s => s.Kind.Course != null && s.Kind.CourseRefusal == null && s.World.Chapter == course.Chapter),
+            $"[{cell}] both lobby launches name the course ({specs[0].Kind.Course}, {specs[0].Kind.CourseRefusal ?? "no refusal"})");
         var mesh = LoopbackTransport.Mesh(2, new LoopbackConditions(0.1, 0.0, 0.0), new Random(seed));
         var roster = NetCombatSuites.Roster(2, specs[0]);
         var ends = new List<NetCombatSuites.Ends>();

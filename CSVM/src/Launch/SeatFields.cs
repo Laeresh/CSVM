@@ -378,10 +378,10 @@ internal static class SeatFields
             oneTorpedoPerTeam: match.MissionType == DogfightMissionType.ZeppelinVsZeppelin, rules);
     }
 
-    /// <summary>The rules a local race's bots draw under: the airframes the spec's course leaves
+    /// <summary>The rules a local race's bots draw under: the airframes the session's course leaves
     /// out barred (<see cref="Flight.Modes.Course.Limits"/>). Null where no course limits its planes.</summary>
-    internal static Net.NetPlaneRules? CourseRules(SessionSpec spec, Flight.Modes.CourseLibrary library) =>
-        spec is { Course: { } wanted, CourseRefusal: null }
+    internal static Net.NetPlaneRules? CourseRules(ModeSpec kind, Flight.Modes.CourseLibrary library) =>
+        kind is { Course: { } wanted, CourseRefusal: null }
         && library.Load(wanted.Chapter, wanted.Name, out _) is { Planes: not null } course
             ? course.Limits(default)
             : null;

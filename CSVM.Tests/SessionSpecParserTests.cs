@@ -340,8 +340,8 @@ public class SessionSpecParserTests
     [Fact]
     public void PresentationOverrideReachesTheSpec()
     {
-        Assert.Null(SessionSpec.Parse(new[] { "--fly" }).PresentationOverride);
-        Assert.Equal("original", SessionSpec.Parse(new[] { "--presentation=original" }).PresentationOverride);
+        Assert.Null(SessionSpec.Parse(new[] { "--fly" }).Kind.PresentationOverride);
+        Assert.Equal("original", SessionSpec.Parse(new[] { "--presentation=original" }).Kind.PresentationOverride);
     }
 
     /// <summary>A join value is an address with an optional port. An IPv6 address is bracketed,
@@ -525,7 +525,7 @@ public class SessionSpecParserTests
         Assert.Equal("", SessionSpec.Parse(new[] { "--fly" }).Look.OceanMaskPath);
         var spec = SessionSpec.Parse(new[] { "--fly", "--chapter=C1B", "--dump-ocean-mask=mask.png" });
         Assert.Equal("mask.png", spec.Look.OceanMaskPath);
-        Assert.True(spec.Fly);
+        Assert.True(spec.Kind.Fly);
     }
 
     /// <summary><c>--terrain-shadows=</c> is on unless it says off, and <c>--dump-terrain-shadow=</c>
@@ -542,7 +542,7 @@ public class SessionSpecParserTests
         Assert.True(SessionSpec.Parse(new[] { "--fly", "--terrain-shadows=on" }).Look.TerrainShadows);
         Assert.False(spec.Look.VegetationShadows);
         Assert.True(SessionSpec.Parse(new[] { "--fly", "--vegetation-shadows=on" }).Look.VegetationShadows);
-        Assert.True(spec.Fly);
+        Assert.True(spec.Kind.Fly);
         Assert.Equal(4f, spec.Look.TerrainShadowCell);
         Assert.Equal(8f, SessionSpec.Parse(new[] { "--fly", "--terrain-shadow-cell=8" }).Look.TerrainShadowCell);
         Assert.Equal(2f, SessionSpec.Parse(new[] { "--fly", "--terrain-shadow-cell=0.5" }).Look.TerrainShadowCell);

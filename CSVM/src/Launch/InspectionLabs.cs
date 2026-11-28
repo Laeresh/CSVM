@@ -71,11 +71,11 @@ internal sealed class InspectionLabs
     /// in <see cref="AttachLabs"/>.</summary>
     public void BuildWorldLabs(BuildState state, WorldSession world, WorldEffectsFactory effects)
     {
-        if (!_in.Spec.Freecam && !_in.Spec.AnimLab)
+        if (!_in.Spec.Kind.Freecam && !_in.Spec.Kind.AnimLab)
             return;
 
         var spec = _in.Spec;
-        int bottom = spec.AnimLab ? AnimLabBottomMargin : FreecamBottomMargin;
+        int bottom = spec.Kind.AnimLab ? AnimLabBottomMargin : FreecamBottomMargin;
         _selection = new SelectionService(world.Root, _in.Camera)
         {
             DebugPick = spec.Labs.DebugSelect != null ? SelectionService.ParseDebugPick(spec.Labs.DebugSelect) : null,
@@ -217,9 +217,9 @@ internal sealed class InspectionLabs
         // In --viewer the LIVERY LAB owns the livery and applies it itself. The model is built
         // bare, so paint has one write path, its Repaint. cockpitInterior rides the same gate as
         // damagePanels, with pcdp4/pcdp6 hidden.
-        var builder = new PlaneBuilder(state.Gamez, state.Textures, damagePanels: spec.Viewer,
-            scheme: spec.Viewer ? null : staticScheme, patterns: livery.Patterns,
-            cockpitInterior: spec.Viewer);
+        var builder = new PlaneBuilder(state.Gamez, state.Textures, damagePanels: spec.Kind.Viewer,
+            scheme: spec.Kind.Viewer ? null : staticScheme, patterns: livery.Patterns,
+            cockpitInterior: spec.Kind.Viewer);
         var plane = builder.Build(spec.Aircraft.PlaneName);
         StartupProfile.Record("plane", mark);
         state.MeshInstances = builder.MeshInstanceCount;
@@ -227,7 +227,7 @@ internal sealed class InspectionLabs
 
         // Damage lab: per-part HP sliders driving the same DamageVisuals/puffer pipeline as flight.
         // Present in every --viewer session, opened at launch only by --damage.
-        if (spec.Viewer)
+        if (spec.Kind.Viewer)
         {
             mark = StartupProfile.Mark();
             var stats = Flight.Hangar.ModPlanes.Current.Find(spec.Aircraft.PlaneName) is { } mod
@@ -260,18 +260,18 @@ internal sealed class InspectionLabs
                 DamageLab = new DamageLab(stats, new ViewerDamageTarget(visuals),
                     spec.Aircraft.DamagePreset, labGauges)
                 {
-                    StartHidden = !spec.DamageLab, // --damage opens it; plain --viewer waits for F19
+                    StartHidden = !spec.Kind.DamageLab, // --damage opens it; plain --viewer waits for F19
                 };
                 worldRoot.AddChild(DamageLab);
-                Log.Info("flight", $"damage lab: {stats.DestroyableParts.Count} part sliders, {visuals.PanelCount} panels, {panelTrails.Count} panel fire trails{(spec.DamageLab ? "" : " (hidden, F19)")}");
-                state.What += spec.DamageLab ? " + damage lab" : " + damage lab (F19)";
+                Log.Info("flight", $"damage lab: {stats.DestroyableParts.Count} part sliders, {visuals.PanelCount} panels, {panelTrails.Count} panel fire trails{(spec.Kind.DamageLab ? "" : " (hidden, F19)")}");
+                state.What += spec.Kind.DamageLab ? " + damage lab" : " + damage lab (F19)";
             }
         }
 
         // Livery lab (--viewer, L): pattern, RGB sliders and decal slots repainting the parked plane
         // through PlaneBuilder.Repaint. Hidden and unpainted unless --paint named a scheme, so an
         // unadorned --viewer screenshot is unchanged.
-        if (spec.Viewer && builder.SkinPrefix != null)
+        if (spec.Kind.Viewer && builder.SkinPrefix != null)
         {
             var lab = new LiveryLab(builder, livery.PaintCatalog(state.Zrdr), state.Textures, staticScheme,
                 livery.Patterns.PatternsFor(builder.SkinPrefix))
@@ -283,7 +283,7 @@ internal sealed class InspectionLabs
             state.What += " + livery lab";
         }
 
-        if (spec.Viewer)
+        if (spec.Kind.Viewer)
             state.What += " + mesh lab";
         return plane;
     }
@@ -316,14 +316,14 @@ internal sealed class InspectionLabs
         // Mesh lab (--viewer, M): normals, wireframe, zone boxes, lighting and the cull/normal
         // overrides. ⚠ Build it after the plane joins the tree. It reads geometry back through
         // GlobalTransform, which on a detached node returns identity and logs per call.
-        if (spec.Viewer && plane != null)
+        if (spec.Kind.Viewer && plane != null)
             worldRoot.AddChild(new MeshLab(plane, PlaneCollider.Build(plane),
                 _in.Sun, _in.Env, _in.Camera)
             { DebugSpec = spec.Labs.DebugMesh });
         // Marker overlay (--viewer --plane, K): the firepoint, pylon and target gizmos. Only on the
         // parked plane, since a chapter world has no marker rig. It reads each marker's
         // GlobalPosition, so it follows the plane into the tree.
-        if (spec.Viewer && !spec.WorldMode && plane != null)
+        if (spec.Kind.Viewer && !spec.Kind.WorldMode && plane != null)
         {
             worldRoot.AddChild(new MarkerOverlay(plane) { StartHidden = !spec.Labs.MarkersOverlay });
             state.What += spec.Labs.MarkersOverlay ? " + marker overlay" : " + marker overlay (K)";
@@ -336,7 +336,7 @@ internal sealed class InspectionLabs
     public void BuildFreecam(BuildState state, SpawnPicker spawns)
     {
         var spec = _in.Spec;
-        if (!spec.Freecam)
+        if (!spec.Kind.Freecam)
             return;
         Vector3 camPos, camLookAt;
         if (spec.World.EmptyStage)
@@ -373,7 +373,7 @@ internal sealed class InspectionLabs
     public void BuildOceanLab(SeaState saved, SeaState start, Func<Ocean?> ocean, Action<SeaState> apply)
     {
         var spec = _in.Spec;
-        if (!spec.Freecam)
+        if (!spec.Kind.Freecam)
             return;
         string? savePath = OceanSeas.SourceTreePath();
         _in.WorldRoot.AddChild(new OceanLab(spec.World.Chapter.ToUpperInvariant(), saved, start, ocean, apply, savePath)
@@ -390,7 +390,7 @@ internal sealed class InspectionLabs
     public void BuildLightingLab(BuildState state, WeatherRig? weather, LiveryResolver livery, Action<bool> setGi)
     {
         var spec = _in.Spec;
-        if (!spec.Freecam || weather == null || weather.ZoneNames.Count == 0)
+        if (!spec.Kind.Freecam || weather == null || weather.ZoneNames.Count == 0)
             return;
         string? savePath = LightingTable.SourceTreePath();
         _in.WorldRoot.AddChild(new LightingLab(spec.World.Chapter.ToUpperInvariant(), spec.World.Mission.ToUpperInvariant(),
@@ -409,7 +409,7 @@ internal sealed class InspectionLabs
     /// Every other mode builds none.</summary>
     public void BuildCloudLab(Func<CloudShadow?> clouds, Action<string> setVolumetric)
     {
-        if (!_in.Spec.Freecam)
+        if (!_in.Spec.Kind.Freecam)
             return;
         string? savePath = CloudShadowChapters.SourceTreePath();
         _in.WorldRoot.AddChild(new CloudLab(clouds, _in.Spec.World.Chapter.ToUpperInvariant(), savePath)
@@ -429,7 +429,7 @@ internal sealed class InspectionLabs
     {
         var spec = _in.Spec;
         string chapter = spec.World.Chapter.ToUpperInvariant();
-        if (!spec.Freecam || !VegetationSidecar.Chapters.Contains(chapter))
+        if (!spec.Kind.Freecam || !VegetationSidecar.Chapters.Contains(chapter))
             return;
         string? savePath = VegetationSidecar.SourceTreePath();
         _in.WorldRoot.AddChild(new VegetationLab(chapter, saved, apply, savePath, mask, applyMask, layersAt, groundHit));
@@ -442,13 +442,13 @@ internal sealed class InspectionLabs
     public void BuildCourseLab(CourseLibrary library, Func<Vector3, Vector3, Vector3?> groundHit)
     {
         var spec = _in.Spec;
-        if (!spec.Freecam || spec.World.EmptyStage)
+        if (!spec.Kind.Freecam || spec.World.EmptyStage)
             return;
         var target = CourseDraft.SaveTarget(OS.HasFeature("editor"), library.GameFolder != null);
         _in.WorldRoot.AddChild(new CourseLab(spec.World.Chapter.ToUpperInvariant(), library, target, groundHit)
         {
-            StartOpen = spec.CourseEdit != null,
-            StartCourse = spec.CourseEdit?.Name,
+            StartOpen = spec.Kind.CourseEdit != null,
+            StartCourse = spec.Kind.CourseEdit?.Name,
             Spectator = Spectator,
         });
         Log.Info("ui", $"course lab ready (Shift+F3), save {target?.ToString() ?? "off, no game folder"}");
@@ -466,14 +466,14 @@ internal sealed class InspectionLabs
             DamageLab = new DamageLab(stats,
                 new FlightDamageTarget(p1, rigs.Count > 1 ? "P1" : null), spec.Aircraft.DamagePreset)
             {
-                StartHidden = !spec.DamageLab, // --damage opens it; a plain flight waits for F19
+                StartHidden = !spec.Kind.DamageLab, // --damage opens it; a plain flight waits for F19
                 RightAligned = true,            // the top-left corner is the flight HUD's
             };
             _in.WorldRoot.AddChild(DamageLab);
-            Log.Info("flight", $"damage lab: {stats.DestroyableParts.Count} part sliders on the flown plane's armor+HP{(spec.DamageLab ? "" : " (hidden, F19)")}");
-            state.What += spec.DamageLab ? " + damage lab" : " + damage lab (F5)";
+            Log.Info("flight", $"damage lab: {stats.DestroyableParts.Count} part sliders on the flown plane's armor+HP{(spec.Kind.DamageLab ? "" : " (hidden, F19)")}");
+            state.What += spec.Kind.DamageLab ? " + damage lab" : " + damage lab (F5)";
         }
-        else if (spec.DamageLab)
+        else if (spec.Kind.DamageLab)
         {
             Log.Info("flight", $"damage lab: '{spec.Aircraft.PlaneName}' has no destroyable_parts");
         }
@@ -581,7 +581,7 @@ internal sealed class InspectionLabs
         // Collider wireframes (F20), built in the modes that observe a live world. It draws what the
         // collision build produced, and says so loudly when the mode built none rather than
         // rendering an empty overlay.
-        if ((spec.Freecam || spec.AnimLab || spec.Fly) && plane != null)
+        if ((spec.Kind.Freecam || spec.Kind.AnimLab || spec.Kind.Fly) && plane != null)
         {
             var planeColliders = new List<(Node3D, PlaneCollider)>();
             foreach (var rig in rigs)
@@ -615,7 +615,7 @@ internal sealed class InspectionLabs
             });
             Log.Info("world", $"class overlay ready (F21)");
         }
-        else if (spec.Labs.ForceCollision && spec.WorldMode)
+        else if (spec.Labs.ForceCollision && spec.Kind.WorldMode)
         {
             // The static viewer builds the bodies but no overlay, so it says so rather than leaving
             // F20 to do nothing.

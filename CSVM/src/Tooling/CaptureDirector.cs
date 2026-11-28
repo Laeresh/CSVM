@@ -186,7 +186,7 @@ public sealed class CaptureDirector
             tree.Quit();
             return;
         }
-        if (spec.Placement.JitterDeg > 0f && !spec.Fly)
+        if (spec.Placement.JitterDeg > 0f && !spec.Kind.Fly)
         {
             ApplyShotJitter(orbit, camera, spec);
         }
@@ -199,13 +199,13 @@ public sealed class CaptureDirector
     /// and only a point reproduces the orbit radius too.</summary>
     public void PrintPlacement(SessionSpec spec, List<PlayerRig> rigs, Camera3D camera, OrbitCamera orbit)
     {
-        if (!(spec.Fly || spec.Freecam || spec.AnimLab))
+        if (!(spec.Kind.Fly || spec.Kind.Freecam || spec.Kind.AnimLab))
         {
             Log.Info("core", $"placement: --pos=\"{Vec3Arg(camera.GlobalPosition)}\" --lookat=\"{Vec3Arg(orbit.OrbitCenter)}\"");
             return;
         }
         var panes = new List<PanePose>();
-        if (spec.Fly && rigs.Count > 0)
+        if (spec.Kind.Fly && rigs.Count > 0)
         {
             foreach (var rig in rigs)
             {
@@ -217,7 +217,7 @@ public sealed class CaptureDirector
             panes.Add(PoseOf(camera, null));
         }
         string world = spec.World.EmptyStage ? "--stage=empty" : $"--chapter={spec.World.Chapter}";
-        foreach (var line in PlacementLines(spec.AnimLab ? "--anim-lab" : "--freecam", world, panes,
+        foreach (var line in PlacementLines(spec.Kind.AnimLab ? "--anim-lab" : "--freecam", world, panes,
                      CameraController.ExternalFovDeg))
         {
             Log.Info("core", $"{line}");

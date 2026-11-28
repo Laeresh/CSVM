@@ -86,7 +86,7 @@ public sealed class SpawnPicker : IFlightStarts
         // override placed over the grid origin; a Dogfight walks the stage's own table.
         if (_spec.World.EmptyStage)
         {
-            if (!_spec.Versus)
+            if (!_spec.Kind.Versus)
                 return null;
             NetSpawns = true;
             var stage = Teamed ? EmptyStage.SpawnTable : EmptyStage.SpawnRing;
@@ -98,7 +98,7 @@ public sealed class SpawnPicker : IFlightStarts
         // Dogfight on a multiplayer map: an MP mission ships no ia.json, and its own table is
         // what the original opens a deathmatch on. ⚠ Only this mode may read it; every campaign
         // mission ships a placeholder table the original never looks at.
-        var table = !_spec.Versus ? null
+        var table = !_spec.Kind.Versus ? null
             : Teamed ? SpawnPoints.LoadNetTable(missionZrdr)
             : SpawnPoints.LoadNetFreeForAll(missionZrdr);
         if (table is not { Count: > 0 } net)

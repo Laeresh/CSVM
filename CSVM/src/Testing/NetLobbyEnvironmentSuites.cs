@@ -58,7 +58,7 @@ internal static class NetLobbyEnvironmentSuites
         string chapter = DogfightLobby.ChapterOf(0);
         var cli = SessionSpec.Parse(new[] { "--mute", "--no-pads", TrackedFlight });
         var spec = SessionSpec.FromMenu(cli, chapter, new[] { "player_pfighter" }, MenuMode.Versus, missionType: DogfightMissionType.ZeppelinVsZeppelin);
-        ctx.Check(spec is { World.Chapter: "C1C", World.Mission: SessionSpec.ZvzMission, Versus: true, Match.MissionType: DogfightMissionType.ZeppelinVsZeppelin },
+        ctx.Check(spec is { World.Chapter: "C1C", World.Mission: SessionSpec.ZvzMission, Kind.Versus: true, Match.MissionType: DogfightMissionType.ZeppelinVsZeppelin },
             $"the row launches C1C's MP3 as Zeppelin vs Zeppelin ({spec.World.Chapter}/{spec.World.Mission}, type {spec.Match.MissionType})");
         ctx.Check(LoadScreens.MultiplayerKey(spec.World.Chapter, DogfightMissionType.ZeppelinVsZeppelin, true) == "loading_m3z",
             $"and its load screen names the row's own dialog ({LoadScreens.MultiplayerKey(spec.World.Chapter, DogfightMissionType.ZeppelinVsZeppelin, true)})");
@@ -170,7 +170,7 @@ internal static class NetLobbyEnvironmentSuites
 
         ctx.Check(specs.All(s => s is
         {
-            World.Chapter: RaceChapter, World.Mission: SessionSpec.StuntRaceMission, Stunt: true, Versus: false,
+            World.Chapter: RaceChapter, World.Mission: SessionSpec.StuntRaceMission, Kind.Stunt: true, Kind.Versus: false,
             Match.MissionType: DogfightMissionType.StuntRace, Match.StuntRaceMinutes: RaceMinutes, World.IaDef: null, Match.VsLives: 0
         }),
             $"the lobby's options launch C1's IA1 as a {RaceMinutes} minute race on both machines ({specs[0].World.Chapter}/{specs[0].World.Mission}, {specs[0].Match.MissionType}, {specs[0].Match.StuntRaceMinutes} min)");

@@ -334,7 +334,7 @@ internal sealed class SessionBoards
     private OriginalPauseBoard? BuildMultiplayerPauseBoard(PauseSheetInputs sheetInputs)
     {
         var spec = _in.Spec;
-        if (!spec.Versus
+        if (!spec.Kind.Versus
             || LoadScreens.MultiplayerKey(
                 spec.World.Chapter, spec.Match.MissionType, sheetInputs.Teamed) is not { } key)
         {

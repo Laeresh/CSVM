@@ -180,7 +180,7 @@ internal static class NetRearmSuites
             new[] { "player_pfighter" }, MenuMode.Versus);
         var guestSpec = SessionSpec.FromMenu(SessionSpec.Parse(args), ctx.Chapter, new[] { "player_pfighter" }, MenuMode.Versus);
         ctx.Check(hostSpec.World.Mission == SessionSpec.DeathmatchMission && guestSpec.World.Mission == SessionSpec.DeathmatchMission
-                  && hostSpec is { Versus: true, Match.MissionType: DogfightMissionType.Deathmatch },
+                  && hostSpec is { Kind.Versus: true, Match.MissionType: DogfightMissionType.Deathmatch },
             $"both machines' menu launches fly {ctx.Chapter}'s MP1 as a Deathmatch whatever their command lines name ({hostSpec.World.Mission}, {guestSpec.World.Mission})");
 
         ZrdrSet missionZrdr = ctx.MissionZrdr(ctx.Chapter, SessionSpec.DeathmatchMission);

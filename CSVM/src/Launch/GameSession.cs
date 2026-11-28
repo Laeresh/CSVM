@@ -575,7 +575,7 @@ public partial class GameSession : Node3D
         {
             Subject = _spec.World.EmptyStage ? "stage=empty"
                 : _spec.World.NodeName != null ? $"chapter={_spec.World.Chapter} node={_spec.World.NodeName}"
-                : _spec.WorldMode ? $"chapter={_spec.World.Chapter}"
+                : _spec.Kind.WorldMode ? $"chapter={_spec.World.Chapter}"
                 : $"plane={_spec.Aircraft.PlaneName}",
         };
         StartupProfile.Current = _startup;
@@ -611,19 +611,19 @@ public partial class GameSession : Node3D
         // by nature, everything else runs at the wall delta.
         _clock = new GameClock
         {
-            Mode = _spec.Det || (_spec.AnimLab && _captureDirector.Pending) ? GameClock.RunMode.FixedStep
-                : _spec.AnimLab ? GameClock.RunMode.FixedAccum
+            Mode = _spec.Det || (_spec.Kind.AnimLab && _captureDirector.Pending) ? GameClock.RunMode.FixedStep
+                : _spec.Kind.AnimLab ? GameClock.RunMode.FixedAccum
                 : GameClock.RunMode.Realtime,
         };
         GameClock.Current = _clock;
         LoadProgress.Report(LoadStep.Scaffold);
         // World cameras outside the cockpit draw at the decoded base, and the viewer's 50 frames
         // a model. A free camera's own angle option replays a cockpit view an F11 line printed.
-        _camera.Fov = _spec.Placement.Fov ?? (_spec.Fly || _spec.Freecam || _spec.AnimLab
+        _camera.Fov = _spec.Placement.Fov ?? (_spec.Kind.Fly || _spec.Kind.Freecam || _spec.Kind.AnimLab
             ? CameraController.ExternalFovDeg : 50f);
         // One rig per rendered view, before anything camera-anchored is built (the skydome and
         // weather visuals below are per-rig). Single player reuses the main-viewport camera.
-        BuildRigs(_spec.Fly ? _spec.Aircraft.Players : 1);
+        BuildRigs(_spec.Kind.Fly ? _spec.Aircraft.Players : 1);
         _wire.BuildSeatRigs(_worldRoot);
         // ⚠ Do not let a draw-rule consumer re-derive its camera set from _rigs; every one shares
         // this single registration so they cannot disagree about what the cameras see.
@@ -723,7 +723,7 @@ public partial class GameSession : Node3D
 
         // The cutscene host, before the world build hands it to the animation runtime. Its world
         // hold stops the objectives update as well as the per-step world update (callback 20).
-        _cutscene = _spec.Fly && _spec.WorldMode ? new CutsceneController() : null;
+        _cutscene = _spec.Kind.Fly && _spec.Kind.WorldMode ? new CutsceneController() : null;
         if (_cutscene != null)
         {
             // The clock carries the authoritative hold into SessionSimulation; authored animation
@@ -777,7 +777,7 @@ public partial class GameSession : Node3D
             // The SOUND archive is scoped to this build everywhere but the lab, whose node owns its
             // disposal. ⚠ Do not scope the TEXTURE archive here: the world runtime bakes puffers
             // all session, so LoadArchives hands it to the session instead.
-            using var soundsScope = _spec.AnimLab ? null : state.Sounds;
+            using var soundsScope = _spec.Kind.AnimLab ? null : state.Sounds;
             if (!ResolveNodeSubtree(state))
                 return false;
             if (_spec.World.EmptyStage && _spec.World.Zep != null)
@@ -793,7 +793,7 @@ public partial class GameSession : Node3D
             {
                 BuildEmptyStage(state);
             }
-            else if (_spec.WorldMode)
+            else if (_spec.Kind.WorldMode)
             {
                 if (!BuildWorldStage(state))
                     return false;
@@ -809,7 +809,7 @@ public partial class GameSession : Node3D
             if (_labs.Spectator != null)
                 _labs.Spectator.ToggleGraphicsMode = _toggleGraphicsMode;
             LoadProgress.Report(LoadStep.WorldStage);
-            if (_spec.Fly)
+            if (_spec.Kind.Fly)
             {
                 BuildFlightRigs(state);
                 ApplyDebugSpectate();
@@ -867,7 +867,7 @@ public partial class GameSession : Node3D
         }
 
         FinishFraming(state);
-        _fullWorld = state.NodeSubtree == null && (_spec.Fly || _spec.Freecam);
+        _fullWorld = state.NodeSubtree == null && (_spec.Kind.Fly || _spec.Kind.Freecam);
         // Before the ocean stage, whose shore mask is baked from what draws.
         FollowShadowDecals();
         // The volumetric clouds hold the zone before the bake, so the sun they aim gets a terrain shadow.
@@ -1089,7 +1089,7 @@ public partial class GameSession : Node3D
         // P halts the sim and . steps it one frame, in freecam and the static viewer. ⚠ Do not
         // handle either for flight or the animation lab. Both own their own transport, and in
         // flight both keys belong to the rebindable keymap (. is Yaw Right by default).
-        if (!_spec.AnimLab && !_spec.Fly && @event is InputEventKey { Pressed: true, Echo: false } clockKey
+        if (!_spec.Kind.AnimLab && !_spec.Kind.Fly && @event is InputEventKey { Pressed: true, Echo: false } clockKey
             && _clock != null)
         {
             if (clockKey.Keycode == Key.P)
@@ -1106,14 +1106,14 @@ public partial class GameSession : Node3D
                 return;
             }
         }
-        if (!_spec.AnimLab && !_spec.Fly && @event is InputEventKey { Pressed: false } clockKeyUp
+        if (!_spec.Kind.AnimLab && !_spec.Kind.Fly && @event is InputEventKey { Pressed: false } clockKeyUp
             && clockKeyUp.Keycode == Key.Period)
         {
             _stepHold.Release();
         }
         // Esc (menu-or-quit routing) and the F11/F12 capture keys are the Launcher's: they are
         // meaningful at the launchscreen too, where no session node exists.
-        if (_spec.Fly || _spec.Freecam || _spec.AnimLab)
+        if (_spec.Kind.Fly || _spec.Kind.Freecam || _spec.Kind.AnimLab)
             return; // the FlightController / SpectatorCamera owns the camera; no orbit controls
         _orbit.HandleInput(@event);
     }
@@ -1498,14 +1498,14 @@ public partial class GameSession : Node3D
         // --zep= grafts one chapter node onto the empty stage, so it needs that chapter's gamez.
         // The bare stage needs only planes.zbd. Chapter is already the flag's own by here.
         var chapter = state.Chapter;
-        Func<GameZ?> gamez = !_spec.WorldMode && _spec.World.Zep == null ? () => state.Data.Planes
+        Func<GameZ?> gamez = !_spec.Kind.WorldMode && _spec.World.Zep == null ? () => state.Data.Planes
             : _decode != null ? () => _decode.Gamez(chapter.Chapter, () => chapter.Gamez)
             : () => chapter.Gamez;
 
         // ⚠ Do not defer this to the flight audio below: the animation bootstrap builds the world's
         // ambient SOUND_NODE emitters and needs the archive while it runs.
         var archives = SessionArchives.OpenFor(
-            _spec.AnimLab ? ArchiveIntent.Lab : ArchiveIntent.Session,
+            _spec.Kind.AnimLab ? ArchiveIntent.Lab : ArchiveIntent.Session,
             gamez, state.Chapter.Textures, state.Data.Sounds, state.Zrdr, state.Mute);
         state.Gamez = archives.Gamez;
         state.Textures = archives.Textures;
@@ -1516,7 +1516,7 @@ public partial class GameSession : Node3D
         state.SoundsOutliveBuild = archives.SoundsOutliveBuild;
         // ⚠ Keep the texture archive open past this build scope; the data-driven crash bakes its
         // effect puffers lazily. The lab owns its copy, every other mode hands it to the session.
-        if (_spec.AnimLab)
+        if (_spec.Kind.AnimLab)
         {
             state.LabTextures = archives.Textures;
             state.LabSounds = archives.Sounds;
@@ -1534,12 +1534,12 @@ public partial class GameSession : Node3D
     private bool ResolveCourse()
     {
         _courseRun = null;
-        if (_spec.Course is not { } wanted)
+        if (_spec.Kind.Course is not { } wanted)
         {
             return true;
         }
 
-        string? refusal = _spec.CourseRefusal;
+        string? refusal = _spec.Kind.CourseRefusal;
         if (refusal == null)
         {
             var library = Courses();
@@ -1619,7 +1619,7 @@ public partial class GameSession : Node3D
             Log.Info("world", $"--zep='{zep.Chapter}/{zep.Mission}:{zep.Record}' grafting '{zepMatches[0].Name}'#{zepMatches[0].Index} onto the empty stage");
             return true;
         }
-        if (_spec.World.NodeName == null || !_spec.WorldMode)
+        if (_spec.World.NodeName == null || !_spec.Kind.WorldMode)
             return true;
         var matches = WorldBuilder.MatchNodes(state.Gamez, _spec.World.NodeName);
         if (matches.Count == 0)
@@ -1658,7 +1658,7 @@ public partial class GameSession : Node3D
     private void BuildEmptyStage(BuildState state)
     {
         long mark = StartupProfile.Mark();
-        var stage = EmptyStage.Build(collision: _spec.Fly || _spec.Labs.ForceCollision, arena: _spec.Versus);
+        var stage = EmptyStage.Build(collision: _spec.Kind.Fly || _spec.Labs.ForceCollision, arena: _spec.Kind.Versus);
         StartupProfile.Record("world", mark);
         _plane = stage.Root;
         _stageArena = stage.Arena;
@@ -1673,7 +1673,7 @@ public partial class GameSession : Node3D
     private void AttachEmptyStageGrid(BuildState state)
     {
         long mark = StartupProfile.Mark();
-        var stage = EmptyStage.Build(collision: _spec.Fly || _spec.Labs.ForceCollision);
+        var stage = EmptyStage.Build(collision: _spec.Kind.Fly || _spec.Labs.ForceCollision);
         StartupProfile.Record("world", mark);
         _worldRoot!.AddChild(stage.Root);
         state.MeshInstances += stage.MeshInstanceCount;
@@ -1692,7 +1692,7 @@ public partial class GameSession : Node3D
         // clips must join the prewarm set now. ⚠ Prewarm the mission roster's own accents, not the
         // whole voice bank; a mission without a roster prewarms none.
         IReadOnlyCollection<string>? voiceClips = null;
-        if (_spec.Fly && state.NodeSubtree == null
+        if (_spec.Kind.Fly && state.NodeSubtree == null
             && state.SoundDefs is { } voiceDefs && state.SoundGroups is { } voiceGroups)
         {
             // Accents assigned outside the roster (--ai=…:accent=N, the Instant Action actors) join
@@ -1787,8 +1787,8 @@ public partial class GameSession : Node3D
                 // The lab's quiet stage: ambient playback deferred to its A toggle, staged templates
                 // relocated onto the call site. Safe this early, since a quiet-stage bootstrap
                 // dispatches only RESET_STATEs and never consults it.
-                AutoStart = !_spec.AnimLab,
-                PlacesCalledTemplates = _spec.AnimLab,
+                AutoStart = !_spec.Kind.AnimLab,
+                PlacesCalledTemplates = _spec.Kind.AnimLab,
                 // The world's dice, RANDOM_WEIGHT verdicts, SOUND_GROUPS picks, crash-debris
                 // scatter, in every mode, not just the lab.
                 RuntimeSeed = Rng.IntSeedFor(Rng.Anim),
@@ -1902,7 +1902,7 @@ public partial class GameSession : Node3D
         // Map-edge continuation: a rolling window of mirrored terrain tiles that follows the plane
         // past the map boundary. On in --fly and in static weathered views; ⚠ leave it off for
         // plain orbit viewing, which is an honest view of the data.
-        if (_spec.Fly || _spec.Freecam || _spec.Look.SkyZoneExplicit)
+        if (_spec.Kind.Fly || _spec.Kind.Freecam || _spec.Look.SkyZoneExplicit)
         {
             long edgeMark = StartupProfile.Mark();
             // Block depth is per chapter (A/B'd against the original); --map-edge-block= overrides
@@ -1953,7 +1953,7 @@ public partial class GameSession : Node3D
         // The animation debugger (--anim-lab): the lab node owns the clock and the
         // transport; the world above is its quiet stage (AutoStart=false, reset states
         // and mission setup applied, nothing playing until A or --play-anim).
-        if (_spec.AnimLab)
+        if (_spec.Kind.AnimLab)
         {
             _labs!.BuildAnimLabStage(state, session, _spawnPicker, _liveryResolver, _masterSeed);
         }
@@ -2207,7 +2207,7 @@ public partial class GameSession : Node3D
         // An Instant Action stunt_flying mission IS a stunt run: the mission type asks for the
         // zones, so --stunt is not the tester's flag to remember on an --ia= launch.
         bool iaStunt = _iaDirector?.IsStuntRun ?? false;
-        bool wantStunt = _spec.Stunt || iaStunt;
+        bool wantStunt = _spec.Kind.Stunt || iaStunt;
         if (wantStunt && _spec.World.EmptyStage)
         {
             Log.Info("flight", $"--stunt has no danger zones on the empty stage (no mission, no world), flying free");
@@ -2239,7 +2239,7 @@ public partial class GameSession : Node3D
                 }, _wire.WireRace);
                 race = _raceDirector?.Race;
             }
-            if (stuntZones != null && iaStunt && !_spec.Stunt)
+            if (stuntZones != null && iaStunt && !_spec.Kind.Stunt)
                 Log.Info("flight", $"ia: stunt_flying, {stuntZones.TotalCount} danger zone(s) from {_spec.World.Chapter}/{_spec.World.Mission}, the mission type's own objective");
         }
 
@@ -2410,7 +2410,7 @@ public partial class GameSession : Node3D
         {
             Campaign = _campaign,
             InstantAction = _iaDirector?.Runtime,
-            Teamed = VersusDirector.SeatTeams(_spec, _wire.Seats) != null,
+            Teamed = VersusDirector.SeatTeams(_spec.Kind, _wire.Seats) != null,
             World = state.WorldRuntime,
         }, RestartOffered ? Rerun : null);
         BuildCockpitPasses();
@@ -2958,7 +2958,7 @@ public partial class GameSession : Node3D
     // the mission shows.
     private void BuildWorldMerge(BuildState state)
     {
-        if (!_spec.Fly || state.NodeSubtree != null || _plane == null || _worldScene == null)
+        if (!_spec.Kind.Fly || state.NodeSubtree != null || _plane == null || _worldScene == null)
             return;
         var parked = _unplacedWatch;
         _worldMerge = new Mech3.WorldMerge(_plane, _worldScene, state.WorldRuntime,
@@ -2986,7 +2986,7 @@ public partial class GameSession : Node3D
         // Only the static views frame their subject; flight and the spectator camera (both
         // --freecam and --anim-lab) place their own eye (FrameCamera would yank the freecam back
         // to the world's AABB orbit).
-        if (!_spec.Fly && !_spec.Freecam && !_spec.AnimLab)
+        if (!_spec.Kind.Fly && !_spec.Kind.Freecam && !_spec.Kind.AnimLab)
             FrameCamera(state.NodeAabb);
 
         _labs!.BuildOverlays(state, _plane, _rigs, _edgeExtender);

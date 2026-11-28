@@ -122,7 +122,7 @@ internal sealed class SkyStage
     /// fog. The lens flare follows in every mode, after the domes it anchors to.</summary>
     public void Build(BuildState state, WorldBuilder builder)
     {
-        if (_spec.Fly || _spec.Freecam || _spec.Look.SkyZoneExplicit)
+        if (_spec.Kind.Fly || _spec.Kind.Freecam || _spec.Look.SkyZoneExplicit)
         {
             BuildWeather(state, builder);
         }

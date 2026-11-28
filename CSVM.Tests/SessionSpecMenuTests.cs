@@ -21,10 +21,10 @@ public class SessionSpecMenuTests
     {
         var spec = Menu(Cli(), "C4", MenuMode.Free, "player_fury");
 
-        Assert.Equal(SessionMode.Fly, spec.Mode);
-        Assert.True(spec.Fly);
-        Assert.True(spec.WorldMode);
-        Assert.False(spec.Viewer);
+        Assert.Equal(SessionMode.Fly, spec.Kind.Mode);
+        Assert.True(spec.Kind.Fly);
+        Assert.True(spec.Kind.WorldMode);
+        Assert.False(spec.Kind.Viewer);
         Assert.Equal("C4", spec.World.Chapter);
         Assert.Equal("player_fury", spec.Aircraft.PlaneName);
         Assert.Equal(1, spec.Aircraft.Players);
@@ -36,10 +36,10 @@ public class SessionSpecMenuTests
     public void ABareLaunchShowsTheMenuAndTheMenuPickFliesIt()
     {
         var cli = Cli();
-        Assert.Equal(SessionMode.Menu, cli.Mode);
+        Assert.Equal(SessionMode.Menu, cli.Kind.Mode);
         Assert.True(cli.ShowsMenu);
 
-        Assert.Equal(SessionMode.Fly, Menu(cli, "C1", MenuMode.Free, "player_bhawk").Mode);
+        Assert.Equal(SessionMode.Fly, Menu(cli, "C1", MenuMode.Free, "player_bhawk").Kind.Mode);
     }
 
     /// <summary>The menu launches flight even when the command line asked for a static view: the
@@ -48,11 +48,11 @@ public class SessionSpecMenuTests
     public void TheMenuBeatsAViewerCommandLine()
     {
         var cli = Cli("--viewer", "--menu", "--plane=player_kestrel");
-        Assert.Equal(SessionMode.Viewer, cli.Mode);
+        Assert.Equal(SessionMode.Viewer, cli.Kind.Mode);
 
         var spec = Menu(cli, "C2", MenuMode.Free, "player_fury");
-        Assert.Equal(SessionMode.Fly, spec.Mode);
-        Assert.False(spec.Viewer);
+        Assert.Equal(SessionMode.Fly, spec.Kind.Mode);
+        Assert.False(spec.Kind.Viewer);
         Assert.Equal("player_fury", spec.Aircraft.PlaneName);
     }
 
@@ -71,10 +71,10 @@ public class SessionSpecMenuTests
     public void AStuntPickTakesTheStuntSpawnListAndAFreeFlightPickTakesTheDefault()
     {
         Assert.Equal("stunt_flying", Menu(Cli(), "C1", MenuMode.Stunt, "player_bhawk").World.Scenario);
-        Assert.True(Menu(Cli(), "C1", MenuMode.Stunt, "player_bhawk").Stunt);
+        Assert.True(Menu(Cli(), "C1", MenuMode.Stunt, "player_bhawk").Kind.Stunt);
 
         Assert.Equal("zeppelin_run", Menu(Cli(), "C1", MenuMode.Free, "player_bhawk").World.Scenario);
-        Assert.False(Menu(Cli(), "C1", MenuMode.Free, "player_bhawk").Stunt);
+        Assert.False(Menu(Cli(), "C1", MenuMode.Free, "player_bhawk").Kind.Stunt);
     }
 
     /// <summary>The third mode: a Dogfight pick takes the dogfight_ace spawn list and sets
@@ -86,9 +86,9 @@ public class SessionSpecMenuTests
         var spec = Menu(Cli(), "C1", MenuMode.Versus, "player_bhawk", "player_fury");
 
         Assert.Equal("dogfight_ace", spec.World.Scenario);
-        Assert.True(spec.Versus);
-        Assert.False(spec.Stunt);
-        Assert.Equal(SessionMode.Fly, spec.Mode);
+        Assert.True(spec.Kind.Versus);
+        Assert.False(spec.Kind.Stunt);
+        Assert.Equal(SessionMode.Fly, spec.Kind.Mode);
         Assert.Equal(2, spec.Aircraft.Players);
     }
 
@@ -191,7 +191,7 @@ public class SessionSpecMenuTests
         Assert.Equal("player_kestrel", second.Aircraft.PlaneName);
         Assert.Equal(new[] { "player_kestrel" }, second.Aircraft.PlaneNames);
         Assert.Equal(1, second.Aircraft.Players);
-        Assert.False(second.Stunt);
+        Assert.False(second.Kind.Stunt);
         Assert.Equal("zeppelin_run", second.World.Scenario);
     }
 
@@ -212,10 +212,10 @@ public class SessionSpecMenuTests
         Assert.Equal(fresh.Aircraft.PlaneName, patched.Aircraft.PlaneName);
         Assert.Equal(fresh.Aircraft.PlaneNames, patched.Aircraft.PlaneNames);
         Assert.Equal(fresh.Aircraft.Players, patched.Aircraft.Players);
-        Assert.Equal(fresh.Stunt, patched.Stunt);
-        Assert.Equal(fresh.Versus, patched.Versus);
-        Assert.Equal(fresh.Mode, patched.Mode);
-        Assert.Equal(fresh.WorldMode, patched.WorldMode);
+        Assert.Equal(fresh.Kind.Stunt, patched.Kind.Stunt);
+        Assert.Equal(fresh.Kind.Versus, patched.Kind.Versus);
+        Assert.Equal(fresh.Kind.Mode, patched.Kind.Mode);
+        Assert.Equal(fresh.Kind.WorldMode, patched.Kind.WorldMode);
         Assert.Equal(fresh.World.Scenario, patched.World.Scenario);
     }
 
@@ -315,7 +315,7 @@ public class SessionSpecMenuTests
     // ---- Instant Action wizard steps 3-5, one build path -----------
 
     /// <summary>When the wizard hands over a built <c>InstantActionDef</c>, IT, not the picked
-    /// <see cref="MenuMode"/>, decides <see cref="WorldSpec.Scenario"/>/<see cref="SessionSpec.Stunt"/>.
+    /// <see cref="MenuMode"/>, decides <see cref="WorldSpec.Scenario"/>/<see cref="ModeSpec.Stunt"/>.
     /// The wizard already knows exactly which of the four mission types was picked. So this
     /// replaces H15's own approximation (mission type mapped onto whichever of Free/Stunt it most
     /// resembled) now that a real build path exists.</summary>
@@ -330,8 +330,8 @@ public class SessionSpecMenuTests
         var spec = SessionSpec.FromMenu(Cli(), "C1", new[] { "player_bhawk" }, MenuMode.Stunt, def);
 
         Assert.Equal(missionType, spec.World.Scenario);
-        Assert.Equal(expectStunt, spec.Stunt);
-        Assert.False(spec.Versus);
+        Assert.Equal(expectStunt, spec.Kind.Stunt);
+        Assert.False(spec.Kind.Versus);
         Assert.Same(def, spec.World.IaDef);
     }
 
@@ -398,7 +398,7 @@ public class SessionSpecMenuTests
         Assert.Equal(1, solo.Aircraft.Players);
         Assert.Equal(2, pair.Aircraft.Players);
         Assert.True(pair.Match.Coop);
-        Assert.Equal(SessionMode.Fly, pair.Mode);
+        Assert.Equal(SessionMode.Fly, pair.Kind.Mode);
         Assert.Equal("player_bhawk", pair.Aircraft.PlaneName);
     }
 

@@ -65,7 +65,7 @@ internal sealed class OceanStage
     /// <summary>Whether a session can stand the ocean at all: a whole flown or free-camera world of a
     /// chapter the ocean covers.</summary>
     public static bool Eligible(SessionSpec spec, bool partialStage) =>
-        !partialStage && (spec.Fly || spec.Freecam) && Ocean.Covers(spec.World.Chapter);
+        !partialStage && (spec.Kind.Fly || spec.Kind.Freecam) && Ocean.Covers(spec.World.Chapter);
 
     /// <summary>Drops a standing ocean and follows again, so its shore mask is baked from the world as
     /// it now draws. The shadow decals' gate calls it (<see cref="SceneBuilder.FollowShadowDecals"/>).</summary>

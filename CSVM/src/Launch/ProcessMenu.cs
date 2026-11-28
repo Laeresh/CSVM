@@ -104,7 +104,7 @@ internal sealed class ProcessMenu(Node parent, LaunchAudio audio, NetFlight net,
         var registry = new PresentationRegistry();
         // The factories read the aid when they run, which is inside a Show. The cold start's instance
         // gets it, and the fresh instance a switch creates gets none.
-        _aid = cli.MenuStartScreen;
+        _aid = cli.Kind.MenuStartScreen;
         // --profiles= names the cabin's store as well as the flight's. A cabin launch carries the
         // flag into the flight, and the profile the cabin seated must load there.
         var profiles = cli.World.ProfilesDir is { } profilesDir ? CampaignProfileStore.ForSession(profilesDir) : null;
@@ -167,7 +167,7 @@ internal sealed class ProcessMenu(Node parent, LaunchAudio audio, NetFlight net,
         door.Courses = chapter => Flight.Modes.CourseLibrary.ForLaunch(paths().DataRoot, spec.Det).Choices(chapter);
         host.Features.Add(door);
         host.AddSeat(seat);
-        string? reason = host.Select(spec.PresentationOverride);
+        string? reason = host.Select(spec.Kind.PresentationOverride);
         string why = reason == null ? "" : $" reason={reason}";
         Log.Info("ui", $"menu presentation active={host.Selected} requested={host.Requested}{why}");
         return host;
