@@ -40,6 +40,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public const string PortKey = "CB_PORT";
     public const string WaitKey = "CB_WAIT";
     public const string SkipKey = "CB_SKIP";
+
+    /// <summary>The bridge's row that flies the pending event sortie (B16), under the skip row.</summary>
+    public const string EventSortieKey = "CB_EVENT_SORTIE";
     public const string ScuttleKey = "CB_SCUTTLE";
     public const string BridgeBackKey = "CB_BACK";
     public const string OfferRowPrefix = "CC_OFFER_";
@@ -704,6 +707,15 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 // The skip to the next event heads the right page, above the plaques and WAIT A DAY.
                 rows.Add(new OriginalRow(SkipKey, state.Finished ? CareerFeature.Over.ToUpperInvariant() : SkipLabel(state.NextEvent()),
                     OriginalRowKind.ListRow, RightX, BodyTop, RowWidth, RowHeight, !state.Finished, 0, null));
+
+                // B16: a pending event sortie flies from its own row, live while nothing else waits; the camera plane rides a contract.
+                if (state.PendingEventSortie is { } sortie and not EventSortieKind.CameraPlane)
+                {
+                    bool free = state is { PendingDefence: null, PendingEvent: null, Finished: false } && (state.ActiveContract == null || state.ActiveContract.Event == sortie);
+                    rows.Add(new OriginalRow(EventSortieKey, "FLY THE EVENT: " + Words(sortie).ToUpperInvariant(), OriginalRowKind.ListRow,
+                        RightX, BodyTop + LinePitch, RowWidth, RowHeight, free, 0, null));
+                }
+
                 rows.Add(Plaque(MapKey, "MAP", -2));
                 rows.Add(Plaque(ContractsKey, "CONTRACTS", -1));
                 rows.Add(Plaque(HangarKey, "HANGAR", 0));
@@ -1192,6 +1204,18 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case SkipKey:
                 _career.SkipToNextEvent();
                 AskEvent();
+                break;
+            case EventSortieKey when _career.TakeEventSortie():
+                // As the base defence: a gang that cannot fly it lands on CONTRACTS, where ABANDON declines it.
+                if (_career.Current!.CanFlyContract)
+                {
+                    OpenSortie(CareerSortieDraft.Open(_career, _host.Data));
+                }
+                else
+                {
+                    _host.Open(OriginalScreen.CareerContracts);
+                }
+
                 break;
             case ScuttleKey:
                 AskScuttle();
@@ -1946,10 +1970,10 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             lines.Add(string.Format(CultureInfo.InvariantCulture, "Captain hurt: fit to fly in {0} day(s)", state.CaptainDaysToFit));
         }
 
-        // ponytail: an event's sortie only waits, named here, until B16 flies it.
-        if (state.PendingEventSortie is { } sortie)
+        // B16: the camera plane has no row of its own, so it is named until a contract takes it.
+        if (state.PendingEventSortie == EventSortieKind.CameraPlane)
         {
-            lines.Add("Event sortie to fly: " + Words(sortie).ToLowerInvariant());
+            lines.Add("The studio's camera plane flies with the next contract");
         }
 
         lines.Add(string.Empty);

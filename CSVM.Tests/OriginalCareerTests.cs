@@ -1744,6 +1744,30 @@ public class OriginalCareerTests
     }
 
     [Fact]
+    public void ThePendingEventSortie_FliesFromItsBridgeRow_AndTheCameraPlaneIsNamedInstead()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        Assert.DoesNotContain(shell.Rows, r => r.Key == OriginalCareerScreen.EventSortieKey);
+        state.PendingEventSortie = EventSortieKind.CameraPlane;
+        Assert.DoesNotContain(shell.Rows, r => r.Key == OriginalCareerScreen.EventSortieKey);
+        Assert.Contains("The studio's camera plane flies with the next contract", Lines(shell));
+
+        state.PendingEventSortie = EventSortieKind.MerchantDefence;
+        state.PendingEvent = new PendingEvent("camera-plane", state.Day);
+        Assert.False(Row(shell, OriginalCareerScreen.EventSortieKey).Enabled);
+        state.PendingEvent = null;
+        Assert.Equal("FLY THE EVENT: MERCHANT DEFENCE", Row(shell, OriginalCareerScreen.EventSortieKey).Label);
+
+        Press(shell, OriginalCareerScreen.EventSortieKey);
+
+        Assert.Equal((JobType.ClientDefence, EventSortieKind.MerchantDefence), (state.ActiveContract?.Job, state.ActiveContract?.Event));
+        Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
+        Assert.True(career.Open(state.Name));
+        Assert.Equal(EventSortieKind.MerchantDefence, career.Current!.ActiveContract?.Event);
+    }
+
+    [Fact]
     public void TheCrewPage_SignsTheArticles_AtOnceOnDayZeroThenFromPayday_AndMarksEachMembersMorale()
     {
         var shell = Bridge(out var career);

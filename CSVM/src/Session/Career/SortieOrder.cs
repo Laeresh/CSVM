@@ -132,7 +132,7 @@ public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Sea
 
         // Decision 15: each fit plane left aboard is the captain's spare. It flies slug and its kept
         // racks, drawing on what the flown seats left in the hold.
-        var flown = seats.Select(s => s.Plane).ToHashSet();
+        var flown = seats.Select(s => s.Plane).Concat(career.EventRebels.Select(r => r.Plane)).ToHashSet();
         var spares = career.Planes.Select((plane, i) => (plane, i))
             .Where(p => !flown.Contains(p.i) && Offered(p.plane))
             .Select(p => Load(SeatPick.Slug(p.i) with { Pylons = p.plane.Rockets.ToArray() }, career.Captain)!)
@@ -208,7 +208,8 @@ public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Sea
         ArgumentNullException.ThrowIfNull(career);
         var last = career.LastPairing.Keys.ToList();
         int captain = career.Captain.Id;
-        return career.Planes.Select((plane, index) => (plane, index)).Where(p => Offered(p.plane))
+        var rebels = career.EventRebels.Select(r => r.Plane).ToList();
+        return career.Planes.Select((plane, index) => (plane, index)).Where(p => Offered(p.plane) && !rebels.Contains(p.index))
             .OrderBy(p => !career.LastPairing.TryGetValue(p.plane.Build.Name, out int id) ? 2 : id == captain ? 0 : 1)
             .ThenBy(p => last.IndexOf(p.plane.Build.Name) is var at and >= 0 ? at : int.MaxValue)
             .Take(seats).Select(p => p.index).ToList();
@@ -221,7 +222,8 @@ public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Sea
     {
         ArgumentNullException.ThrowIfNull(career);
         ArgumentNullException.ThrowIfNull(planes);
-        var free = career.Crew.Where(c => c.IsPilot && c.IsFit).ToList();
+        var rebels = career.EventRebels;
+        var free = career.Crew.Where(c => c.IsPilot && c.IsFit && rebels.All(r => r.Member != c)).ToList();
         var seated = new int?[planes.Count];
         for (int i = 0; i < planes.Count; i++)
         {
@@ -278,6 +280,13 @@ public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Sea
             return string.Create(CultureInfo.InvariantCulture, $"{career.Planes[grounded.Plane].Build.Name} is grounded");
         }
 
+        // B16: a duel's opponent and a mutiny's deserters fly their planes against the gang.
+        var rebels = career.EventRebels;
+        if (seats.FirstOrDefault(s => rebels.Any(r => r.Plane == s.Plane)) is { } taken)
+        {
+            return career.Planes[taken.Plane].Build.Name + " flies against the gang";
+        }
+
         var pilots = seats.Skip(1).Select(s => s.Pilot).ToList();
         if (pilots.Any(p => p == null))
         {
@@ -295,6 +304,11 @@ public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Sea
             if (member is not { IsPilot: true, IsFit: true })
             {
                 return member == null ? "A seat names no one on the crew" : member.Name + " cannot fly";
+            }
+
+            if (rebels.Any(r => r.Member == member))
+            {
+                return member.Name + " flies against the gang";
             }
         }
 

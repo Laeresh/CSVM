@@ -78,13 +78,14 @@ public readonly record struct Negotiation(int Fee, int Salvage, int Expenses, in
     public double ExpensesShare(CareerTunes tunes) => Math.Min(1.0, Expenses * tunes.NegotiatedExpensesShare);
 }
 
-/// <summary>One offer on the board. The mission generator builds the sortie from
+/// <summary>One offer on the board; the mission generator builds the sortie from
 /// <see cref="Seed"/>, so a contract always flies the same mission. The last day it can still be
 /// accepted is <see cref="ExpiresOn"/>, and it flies its port's world, <see cref="Chapter"/>. An accepted
 /// one carries the <see cref="Terms"/> it was accepted on; an offer carries none. The faction that
 /// hires the gang and the one it works against are <see cref="Factions"/> ids, null on a base defence.
 /// A trusted employer's offer may carry a friendly flight, <see cref="Support"/>, and any offer its employer's hidden
-/// betrayal, <see cref="DoubleCross"/> (B13, <see cref="ContractModifiers.Crosses"/>).</summary>
+/// betrayal, <see cref="DoubleCross"/> (B13, <see cref="ContractModifiers.Crosses"/>).
+/// An event's sortie names its kind in <see cref="Event"/> (B16), as does a contract the studio's camera plane flies with.</summary>
 public sealed record Contract(
     int Id,
     JobType Job,
@@ -99,7 +100,8 @@ public sealed record Contract(
     string? EmployerFaction = null,
     string? TargetFaction = null,
     bool Support = false,
-    bool DoubleCross = false);
+    bool DoubleCross = false,
+    EventSortieKind? Event = null);
 
 /// <summary>
 /// One port's contract board. Each day expired offers drop and empty slots refill to the board

@@ -72,6 +72,9 @@ internal static class CareerSuites
     // The contract seed each world's sortie in career-worlds flies.
     private const ulong WorldSeed = 1;
 
+    // The crew id of career-event-sorties' first deserter, past any fresh gang's.
+    private const int DeserterCrew = 90;
+
     // The top of ContractBoard's threat roll; MissionGenerator then buys only Veteran and Ace planes.
     private const int MaxThreat = 5;
 
@@ -518,6 +521,35 @@ internal static class CareerSuites
             var seated = CareerDirector.SeatFreshGang(spec, () => StockLoadouts.Load());
             var sortie = seated.CareerSortie!.Value;
             return seated.WithCareerSortie(sortie with { Traitor = sortie.Seats?.ElementAtOrDefault(1)?.Pilot?.Id });
+        });
+    }
+
+    [Suite("career-event-sorties",
+        "two --career-seed= sorties on C3 from seed 10 with an event sortie forced (B16). The mutiny: the deserters fly the gang's own "
+        + "builds on the enemy team after the captain, guns only; one downed ends nothing, and at the escape time the other gets away, "
+        + "which loses the fight with the downed one and the escaped one on the result and no enemy down for the salvage. The camera "
+        + "plane: the patrol flies the studio's plane on the player's team from the start, keeping formation on the captain and never "
+        + "free to engage, the HUD names the bonus, and the contract's enemies down win the patrol with the camera plane filmed")]
+    internal static void CareerEventSorties(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, FarSeed, DesertersGetAway, spec =>
+        {
+            var seated = CareerDirector.SeatFreshGang(spec, () => StockLoadouts.Load());
+            var sortie = seated.CareerSortie!.Value;
+            var seats = sortie.Seats!;
+            // The deserters fly the fresh gang's builds under crew ids no seat names, past its planes.
+            var rebels = Enumerable.Range(0, CareerTunes.Default.MutinyDeserters).Select(i => seats[i % seats.Count] with
+            {
+                Plane = seats.Count + i,
+                Pilot = new CareerPilotSpec(DeserterCrew + i, new[] { 4, 4, 4, 4 }, 0),
+            }).ToList();
+            return seated.WithCareerSortie(sortie with { Job = (int)JobType.Patrol, Event = (int)EventSortieKind.Mutiny, Rebels = rebels });
+        });
+        FlySortie(ctx, FarSeed, FilmTheWin, spec =>
+        {
+            var seated = CareerDirector.SeatFreshGang(spec, () => StockLoadouts.Load());
+            return seated.WithCareerSortie(seated.CareerSortie!.Value with { Event = (int)EventSortieKind.CameraPlane });
         });
     }
 
@@ -1012,6 +1044,55 @@ internal static class CareerSuites
         ctx.Check(outcome.Traitor == new TraitorOutcome(traitor, want) && state.Planes.Count == planes && !state.Planes[report.Plane].CanFly
                 && outcome.Wrecked.Contains(report.Plane) && !state.Crew.Contains(traitor) && state.Captives.Any(c => c.AceName == traitor.Name) == report.Bailed,
             $"the debrief keeps plane {report.Plane} wrecked in the hangar ({state.Planes.Count} of {planes} planes, {state.Salvage.Count} salvage item(s) from the enemy) and the traitor {outcome.Traitor?.Fate}, {want} wanted");
+    }
+
+    // B16: the deserters in the gang's builds, guns only, after the captain; one downed, the other away at the escape time.
+    private static void DesertersGetAway(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var seats = session.Spec.CareerSortie?.Rebels ?? Array.Empty<CareerSeatSpec>();
+        var rebels = career.Enemies.Where(e => e.Flight.Rebel >= 0).ToList();
+        ctx.Check(career.Mission.Event == EventSortieKind.Mutiny && rebels.Count == seats.Count && seats.Count > 1
+                && rebels.All(r => r.Aircraft.Team == InstantActionRuntime.EnemyTeam && r.Flight.Airframe == seats[r.Flight.Rebel].Build.Airframe
+                    && r.Aircraft.Pilot?.Gunner?.PrimaryTargetName == "player" && r.Aircraft.Loadout?.Hardpoints.All(p => p.Ammo == 0) != false),
+            $"the mutiny flies {rebels.Count} of {seats.Count} deserters on team {rebels.FirstOrDefault().Aircraft?.Team} in the gang's builds, guns only, after the captain");
+        if (rebels.Count < 2)
+        {
+            return;
+        }
+
+        rebels[0].Aircraft.DebugForceCrash(captain.PlayerIndex);
+        career.Step(1f / 60f);
+        ctx.Check(career.Ending == null && career.DownsOf(InstantActionRuntime.EnemyTeam) == 1,
+            $"one deserter down ends nothing ({career.Ending}, {career.DownsOf(InstantActionRuntime.EnemyTeam)} down)");
+
+        career.Step(CareerTunes.Default.DeserterEscapeSeconds);
+        var result = career.Ending?.Result;
+        var reports = result?.Rebels ?? new List<RebelReport>();
+        ctx.Check(career.Ending is { PrimaryMet: false } && HudLines(captain).Contains("THE DESERTERS GET AWAY", StringComparison.Ordinal)
+                && reports.Count == rebels.Count && reports.Count(r => r.Downed) == 1 && reports[0] == new RebelReport(DeserterCrew, seats[0].Plane, true, rebels[0].Aircraft.BailedOut)
+                && result!.EnemyDowns.Count == 0,
+            $"at the escape time the other gets away, the fight lost: {string.Join(", ", reports)}, {result?.EnemyDowns.Count} enemy downs ({HudLines(captain)})");
+    }
+
+    // B16: the studio's camera plane on the gang's team, in formation on the captain, filmed through the win.
+    private static void FilmTheWin(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var camera = career.ThirdParties.FirstOrDefault(t => t.Flight.Camera).Aircraft;
+        ctx.Check(camera is { Team: AimAssist.PlayerTeam, InPlay: true } && camera.Pilot?.Escort is { FreeToEngage: false } escort && escort.Leader == captain
+                && HudLines(captain).Contains("BONUS: KEEP THE STUDIO'S CAMERA PLANE FLYING", StringComparison.Ordinal),
+            $"the camera plane flies on team {camera?.Team} in formation on the captain, never free to engage ({HudLines(captain)})");
+        foreach (var wave in new[] { EnemyWave.Initial, EnemyWave.Reserve })
+        {
+            foreach (var (_, plane) in career.Enemies.Where(e => e.Flight.Wave == wave))
+            {
+                plane.DebugForceCrash(captain.PlayerIndex);
+            }
+
+            career.Step(1f / 60f);
+        }
+
+        ctx.Check(career.Ending is { PrimaryMet: true, Result.CameraFilmed: true },
+            $"the contract's enemies down win the patrol with the camera plane filmed ({career.Ending?.PrimaryMet}, filmed {career.Ending?.Result.CameraFilmed})");
     }
 
     // Every specced target stands with its own pool, each flak copy's guns awake on the enemy team.

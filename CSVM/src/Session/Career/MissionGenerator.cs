@@ -59,7 +59,12 @@ public static class MissionGenerator
     {
         tunes ??= CareerTunes.Default;
         var draw = new Draws(CareerDice.For(contract.Seed, "mission"));
-        return contract.Job switch
+        if (contract.Event is EventSortieKind.PilotDuel or EventSortieKind.Mutiny)
+        {
+            return Rebels(contract, catalogue, wingmen, tunes, draw);
+        }
+
+        return (contract.Job switch
         {
             JobType.Patrol => Patrol(contract, catalogue, wingmen, tunes, draw),
             JobType.Defence => Defence(contract, catalogue, wingmen, tunes, draw, defence, ace),
@@ -78,7 +83,20 @@ public static class MissionGenerator
                 : null,
             JobType.GroundDefence => GroundDefence(contract, catalogue, wingmen, tunes, draw),
             _ => Strike(contract, catalogue, wingmen, tunes, draw),
-        };
+        }) is { } spec ? spec with { Event = contract.Event } : null;
+    }
+
+    /// <summary><paramref name="spec"/> with the studio's camera plane (B16) in <see cref="MissionSpec.ThirdParties"/>: a
+    /// <see cref="CareerTunes.CameraPlaneAirframe"/> on the gang's team from the start. It waits 300 m behind the flight's start, 200 m aside.</summary>
+    public static MissionSpec WithCameraPlane(MissionSpec spec, CareerTunes? tunes = null)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        tunes ??= CareerTunes.Default;
+        var back = new Vector3(spec.PlayerStart.X - spec.Centre.X, 0f, spec.PlayerStart.Z - spec.Centre.Z).Normalized();
+        var at = spec.PlayerStart + (back * 300f) + (new Vector3(-back.Z, 0f, back.X) * 200f);
+        var camera = new EnemyFlight(tunes.CameraPlaneAirframe, SkillTier.Rookie, at, HeadingTo(at, spec.Centre), null, EnemyWave.Third, 0,
+            Team: AimAssist.PlayerTeam, Camera: true);
+        return spec with { ThirdParties = spec.ThirdParties.Append(camera).ToList() };
     }
 
     /// <summary><paramref name="spec"/> with the contract's rolled ambush (B17) appended as an
@@ -114,14 +132,14 @@ public static class MissionGenerator
     /// <see cref="MissionSpec.ThirdParties"/>. Bounty hunters come from heat <see cref="Heat.HuntersLine"/>, and hunters after
     /// a pirate gang target at a chance from a <paramref name="fame"/>. A <paramref name="rival"/> of the region comes at its
     /// <paramref name="grudge"/>, led by its <paramref name="rivalAce"/> (B12), and the employer's support where the contract
-    /// carries it. A duel and a base defence take none.</summary>
+    /// carries it. A duel, a base defence and a mutiny take none.</summary>
     public static MissionSpec WithThirdParties(MissionSpec spec, Contract contract, int heat = 0, string? rival = null, int grudge = 0, int fame = 0,
         CareerTunes? tunes = null, RolledAce? rivalAce = null)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(contract);
         tunes ??= CareerTunes.Default;
-        if (spec.Job is JobType.Duel or JobType.Defence)
+        if (spec.Job is JobType.Duel or JobType.Defence || contract.Event == EventSortieKind.Mutiny)
         {
             return spec;
         }
@@ -304,6 +322,33 @@ public static class MissionGenerator
         return Spec(contract, centre, start, HeadingTo(start, centre), 0, null, placed, new List<TargetPlacement>(), objectives, ReserveTrigger.TimeElapsed,
             contract.Threat * tunes.BudgetPerSkull, tunes) with
         { Ace = ace };
+    }
+
+    // B16: the gang's own planes against it, laid out as a duel. The rebels wait abreast, 200 m apart,
+    // their airframe the director's from each seat's build. A pilot duel flies one and no wingmen.
+    private static MissionSpec? Rebels(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
+    {
+        if (catalogue.Routes.Count == 0)
+        {
+            return null;
+        }
+
+        var centre = catalogue.Routes[draw.Range(0, catalogue.Routes.Count - 1)].Centre;
+        centre.Y = Mathf.Max(centre.Y, tunes.MinStartAltitude);
+        float bearing = (float)(draw.Unit() * Math.Tau);
+        var half = new Vector3(tunes.DuelDistance * 0.5f * MathF.Sin(bearing), 0f, tunes.DuelDistance * 0.5f * MathF.Cos(bearing));
+        var across = new Vector3(MathF.Cos(bearing), 0f, -MathF.Sin(bearing));
+        var start = centre + half;
+        bool duel = contract.Event == EventSortieKind.PilotDuel;
+        var placed = Enumerable.Range(0, duel ? 1 : tunes.MutinyDeserters).Select(i =>
+        {
+            var at = centre - half + (across * (200f * i));
+            return new EnemyFlight(0, SkillTier.Regular, at, HeadingTo(at, centre), null, EnemyWave.Initial, 0, Rebel: i);
+        }).ToList();
+        var objectives = new List<MissionObjective> { new(ObjectiveKind.DestroyWave, true, EnemyWave.Initial) };
+        return Spec(contract, centre, start, HeadingTo(start, centre), duel ? 0 : wingmen, null, placed, new List<TargetPlacement>(), objectives,
+            ReserveTrigger.TimeElapsed, 0, tunes) with
+        { Event = contract.Event };
     }
 
     // Decision 22: two raider waves on the mooring, the collectors' in their firm's planes (the contract's target).

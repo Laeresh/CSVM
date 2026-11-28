@@ -175,6 +175,28 @@ public sealed class CareerTunes
     /// it is done. Provisional, the user to confirm.</summary>
     public double RadioCatchPerSkill { get; init; } = 0.07;
 
+    // B16: the event sorties. Every value is provisional, the user to confirm.
+
+    /// <summary>The angry members a mutiny fight's deserters are, at most, each in a gang plane the captain does not keep.</summary>
+    public int MutinyDeserters { get; init; } = 2;
+
+    /// <summary>The sortie second a mutiny's deserters still flying get away with their planes.</summary>
+    public float DeserterEscapeSeconds { get; init; } = 240f;
+
+    /// <summary>A merchant defence's fee as a share of the low end of its threat's fee band.</summary>
+    public double MerchantFeeShare { get; init; } = 1.0;
+
+    /// <summary>The studio's pay for its camera plane kept flying to a met primary, as a share of the contract's fee.</summary>
+    public double CameraPlaneFeeShare { get; init; } = 0.5;
+
+    /// <summary>The stock airframe the studio's camera plane flies: the Autogyro, the slowest.</summary>
+    public int CameraPlaneAirframe { get; init; } = 0;
+
+    /// <summary>A pilot duel's morale for the opponent: when the captain downs them, and when they win.</summary>
+    public int DuelBeatenMorale { get; init; } = -5;
+
+    public int DuelWonMorale { get; init; } = 10;
+
     /// <summary>Experience a pilot banks for each sortie flown, crashed or not, so a pilot who
     /// scores nothing still grows slowly.</summary>
     public int ExperiencePerSortie { get; init; } = 10;

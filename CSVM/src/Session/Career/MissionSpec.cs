@@ -97,9 +97,10 @@ public enum SkillTier
 /// its patrol route if any, and its wave. Its value is what it cost the budget. <see cref="Ace"/>
 /// marks the one flown by <see cref="MissionSpec.Ace"/>, or in a third party by <see cref="MissionSpec.RivalAce"/>. It flies on engine team <see cref="Team"/>.
 /// Its livery and planes are <see cref="Faction"/>'s, null for the contract's target. A third
-/// party's flight joins <see cref="Arrives"/> seconds into the sortie, 0 at the start.</summary>
+/// party's flight joins <see cref="Arrives"/> seconds into the sortie, 0 at the start. <see cref="Rebel"/> (B16) is the index
+/// of the gang seat in <c>CareerSortieSpec.Rebels</c> it flies against the gang, -1 for none; <see cref="Camera"/> marks the studio's camera plane.</summary>
 public readonly record struct EnemyFlight(int Airframe, SkillTier Skill, Vector3 Position, float HeadingDeg, string? Route, EnemyWave Wave, int Value, bool Ace = false,
-    int Team = InstantActionRuntime.EnemyTeam, string? Faction = null, float Arrives = 0f);
+    int Team = InstantActionRuntime.EnemyTeam, string? Faction = null, float Arrives = 0f, int Rebel = -1, bool Camera = false);
 
 /// <summary>One ground target to place: a prefab id and the ground point under it. The placer
 /// finds the height and refuses a point the built world rejects.</summary>
@@ -195,4 +196,7 @@ public sealed record MissionSpec
 
     /// <summary>Whether the board revealed the contract's double-cross (B13); the radio then calls it at the start.</summary>
     public bool DoubleCrossRevealed { get; init; }
+
+    /// <summary>The event sortie the contract flies (B16, <see cref="Contract.Event"/>), null for a board contract.</summary>
+    public EventSortieKind? Event { get; init; }
 }
