@@ -28,6 +28,11 @@ and ammunition choices are sheets under it; ammunition types chosen per mount fr
 has; and the debrief on the same chart, stamped. The picks and loads change the prototype's
 in-memory state.
 
+Design D also draws the refit, reached from its Hangar spread ("Refit"): the plane's blueprint
+unrolled over the chart with a pin on every slot, and the mechanic's work order as the clipboard's
+top sheet, with a parts sheet, an armour and hardpoints sheet and a paint sheet under it. The user
+asked for it to be prototyped and has not judged it yet.
+
 ## What the prototype is evidence for
 
 - **Measured:** nothing. It is a look and placement study.
