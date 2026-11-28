@@ -63,7 +63,7 @@ internal sealed class SessionProbes
             if (effects.EnsureWorldEffects(state.Gamez, state.WorldScene, state.Textures,
                     world.Program, world.Runtime) is { } runtime)
             {
-                _runner.RunEffectsTest(_spec, camera, runtime,
+                _runner.RunEffectsTest(_spec.World, camera, runtime,
                     EffectCatalogue.WorldEffectAnimNames(world.Program),
                     effects.EffectStage);
             }
@@ -82,20 +82,20 @@ internal sealed class SessionProbes
             return false;
 
         // Nothing later in the build can change what was scanned, so no window is ever needed.
-        string? report = extender?.WriteCensus(_spec.Chapter);
+        string? report = extender?.WriteCensus(_spec.World.Chapter);
         if (report == null)
         {
-            Log.Error("world", $"--dump-tilegrid: {_spec.Chapter} builds no map-edge continuation (no area/partition grid, or no recognizable ground tiles at all).");
+            Log.Error("world", $"--dump-tilegrid: {_spec.World.Chapter} builds no map-edge continuation (no area/partition grid, or no recognizable ground tiles at all).");
             _quit(1);
             return true;
         }
         string name = _spec.Probes.DumpTileGridPath.Length > 0
             ? _spec.Probes.DumpTileGridPath
-            : $"tilegrid_{_spec.Chapter}.json";
+            : $"tilegrid_{_spec.World.Chapter}.json";
         _runner.WriteScratch(name, report);
         // WriteScratch resolves a relative name under ./.scratch/ and passes an absolute
         // one straight through, so the flag takes either.
-        Log.Info("world", $"--dump-tilegrid: {_spec.Chapter} census → {name}");
+        Log.Info("world", $"--dump-tilegrid: {_spec.World.Chapter} census → {name}");
         _quit(0);
         return true;
     }
@@ -138,15 +138,15 @@ internal sealed class SessionProbes
     /// </summary>
     public void Destroy(BuildState state, WorldEffectsFactory effects, SpectatorCamera? spectator)
     {
-        if (_spec.DestroyName != null && state.WorldRuntime != null)
+        if (_spec.World.DestroyName != null && state.WorldRuntime != null)
         {
             if (state.WorldScene != null)
             {
                 effects.EnsureWorldEffects(state.Gamez, state.WorldScene, state.Textures, state.CrashProgram!, state.WorldRuntime);
             }
-            int killed = ProbeRunner.TriggerDestroy(state.WorldRuntime, _spec.DestroyName, out var destroyBounds);
-            state.What += killed > 0 ? $" + destroyed {killed}× '{_spec.DestroyName}'"
-                               : $" + destroy '{_spec.DestroyName}' (no match)";
+            int killed = ProbeRunner.TriggerDestroy(state.WorldRuntime, _spec.World.DestroyName, out var destroyBounds);
+            state.What += killed > 0 ? $" + destroyed {killed}× '{_spec.World.DestroyName}'"
+                               : $" + destroy '{_spec.World.DestroyName}' (no match)";
             // Frame the plane-less freecam on the kill unless --pos/--direction placed it. A bare
             // `--freecam --chapter=CX --destroy=name --screenshot=x.png` then frames itself.
             if (killed > 0 && spectator != null && _spec.Placement.CamPos == null && _spec.Placement.LookAt == null
@@ -155,9 +155,9 @@ internal sealed class SessionProbes
                 spectator.Frame(destroyBounds);
             }
         }
-        else if (_spec.DestroyName != null)
+        else if (_spec.World.DestroyName != null)
         {
-            Log.Info("world", $"--destroy='{_spec.DestroyName}' ignored: no chapter world (pair it with --freecam/--fly + --chapter=)");
+            Log.Info("world", $"--destroy='{_spec.World.DestroyName}' ignored: no chapter world (pair it with --freecam/--fly + --chapter=)");
         }
     }
 

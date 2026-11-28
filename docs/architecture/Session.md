@@ -29,7 +29,7 @@ only when neither is authored. Instant Action enemies are the exception, for the
 ## src/Session/Roster/HumanFieldPlanes.cs
 Which aircraft each human in the field flies, read off a `SessionSpec`: `PlaneFor(spec, index)`
 gives a player their own pick, or the last plane named when the list is shorter, and
-`InstantActionOverride(spec, node)` says whether an Instant Action def's one `player_plane` binds
+`InstantActionOverride(spec.World, node)` says whether an Instant Action def's one `player_plane` binds
 every human (a def read off a file) or is only player 1's pick (the launchscreen wizard's def).
 Pure over the spec. The built aircraft's display name is `Flight/Airframe/PlaneRoster.cs`'s.
 

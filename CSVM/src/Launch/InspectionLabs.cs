@@ -137,7 +137,7 @@ internal sealed class InspectionLabs
         // The spawn the mission would place the player at. The camera starts here, with the
         // interesting part of the map in view, and the optional parked plane sits on it.
         // Resolved once so the camera and plane agree.
-        var labSpawns = SpawnPoints.LoadIa(state.MissionZrdr, spec.Scenario);
+        var labSpawns = SpawnPoints.LoadIa(state.MissionZrdr, spec.World.Scenario);
         var (spawnPos, spawnLook) = spawns.ChooseSpawn(labSpawns, state.MissionZrdr,
             spawns.ChooseSpawnBase(labSpawns), 0, "");
 
@@ -339,7 +339,7 @@ internal sealed class InspectionLabs
         if (!spec.Freecam)
             return;
         Vector3 camPos, camLookAt;
-        if (spec.EmptyStage)
+        if (spec.World.EmptyStage)
         {
             // The empty stage has no mission and therefore no spawn list: look at the grid
             // origin, which is where a --stage=empty subject is put.
@@ -348,7 +348,7 @@ internal sealed class InspectionLabs
         }
         else
         {
-            var freecamSpawns = SpawnPoints.LoadIa(state.MissionZrdr, spec.Scenario);
+            var freecamSpawns = SpawnPoints.LoadIa(state.MissionZrdr, spec.World.Scenario);
             (camPos, camLookAt) = spawns.ChooseSpawn(freecamSpawns, state.MissionZrdr,
                 spawns.ChooseSpawnBase(freecamSpawns), 0, "");
         }
@@ -376,7 +376,7 @@ internal sealed class InspectionLabs
         if (!spec.Freecam)
             return;
         string? savePath = OceanSeas.SourceTreePath();
-        _in.WorldRoot.AddChild(new OceanLab(spec.Chapter.ToUpperInvariant(), saved, start, ocean, apply, savePath)
+        _in.WorldRoot.AddChild(new OceanLab(spec.World.Chapter.ToUpperInvariant(), saved, start, ocean, apply, savePath)
         {
             StartOpen = SeaState.OverridesOpen(spec.Labs.DebugOcean),
         });
@@ -393,7 +393,7 @@ internal sealed class InspectionLabs
         if (!spec.Freecam || weather == null || weather.ZoneNames.Count == 0)
             return;
         string? savePath = LightingTable.SourceTreePath();
-        _in.WorldRoot.AddChild(new LightingLab(spec.Chapter.ToUpperInvariant(), spec.Mission.ToUpperInvariant(),
+        _in.WorldRoot.AddChild(new LightingLab(spec.World.Chapter.ToUpperInvariant(), spec.World.Mission.ToUpperInvariant(),
             weather, _in.Camera, savePath, AirframeRegistry.Shared.All.Select(a => a.Node).ToArray(), spec.Aircraft.PlaneName,
             plane => ParkedProp(state, livery, plane).Model)
         {
@@ -412,7 +412,7 @@ internal sealed class InspectionLabs
         if (!_in.Spec.Freecam)
             return;
         string? savePath = CloudShadowChapters.SourceTreePath();
-        _in.WorldRoot.AddChild(new CloudLab(clouds, _in.Spec.Chapter.ToUpperInvariant(), savePath)
+        _in.WorldRoot.AddChild(new CloudLab(clouds, _in.Spec.World.Chapter.ToUpperInvariant(), savePath)
         {
             SetVolumetric = setVolumetric,
         });
@@ -428,7 +428,7 @@ internal sealed class InspectionLabs
         Func<Vector3, IReadOnlyList<GroundLayer>>? layersAt = null, Func<Vector3, Vector3, Vector3?>? groundHit = null)
     {
         var spec = _in.Spec;
-        string chapter = spec.Chapter.ToUpperInvariant();
+        string chapter = spec.World.Chapter.ToUpperInvariant();
         if (!spec.Freecam || !VegetationSidecar.Chapters.Contains(chapter))
             return;
         string? savePath = VegetationSidecar.SourceTreePath();
@@ -442,10 +442,10 @@ internal sealed class InspectionLabs
     public void BuildCourseLab(CourseLibrary library, Func<Vector3, Vector3, Vector3?> groundHit)
     {
         var spec = _in.Spec;
-        if (!spec.Freecam || spec.EmptyStage)
+        if (!spec.Freecam || spec.World.EmptyStage)
             return;
         var target = CourseDraft.SaveTarget(OS.HasFeature("editor"), library.GameFolder != null);
-        _in.WorldRoot.AddChild(new CourseLab(spec.Chapter.ToUpperInvariant(), library, target, groundHit)
+        _in.WorldRoot.AddChild(new CourseLab(spec.World.Chapter.ToUpperInvariant(), library, target, groundHit)
         {
             StartOpen = spec.CourseEdit != null,
             StartCourse = spec.CourseEdit?.Name,
@@ -543,7 +543,7 @@ internal sealed class InspectionLabs
             {
                 Log.Info("weapons", $"weapon lab: {rigs.Count} players, the lab binds P1's aircraft and P1's pane only; the other panes fly normally");
             }
-            Log.Info("weapons", $"weapon lab: '{spec.Aircraft.PlaneName}' held {(spec.EmptyStage ? "on the empty stage" : $"in {spec.Chapter}")}, firing through the session pool{(spec.Labs.WeaponFire ? " (--weapon-fire: trigger held)" : "")}{(spec.Labs.WeaponCycle > 0 ? $" (--weapon-cycle: a weapon every {spec.Labs.WeaponCycle} frames)" : "")}");
+            Log.Info("weapons", $"weapon lab: '{spec.Aircraft.PlaneName}' held {(spec.World.EmptyStage ? "on the empty stage" : $"in {spec.World.Chapter}")}, firing through the session pool{(spec.Labs.WeaponFire ? " (--weapon-fire: trigger held)" : "")}{(spec.Labs.WeaponCycle > 0 ? $" (--weapon-cycle: a weapon every {spec.Labs.WeaponCycle} frames)" : "")}");
             // The authored impact/destruction effects need the world-effects runtime, which is only
             // built when there IS a world program, say so rather than silently drawing stand-ins.
             if (state.WorldScene == null)
@@ -663,7 +663,7 @@ internal sealed class InspectionLabs
         Func<IReadOnlyList<FlightController>> aiPlanes, Func<NetTrailerTargets?> trailers)
     {
         var spec = _in.Spec;
-        plane.AddChild(new AiNetsOverlay(state.ChapterZrdr, spec.Chapter)
+        plane.AddChild(new AiNetsOverlay(state.ChapterZrdr, spec.World.Chapter)
         {
             DebugShow = spec.Labs.DebugAiNets != null,
             Filter = spec.Labs.DebugAiNets ?? "",

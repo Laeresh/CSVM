@@ -103,7 +103,7 @@ public class SessionSpecTests
         var s = S("--node=hk_zep", "--fly", "--freecam");
         Assert.Equal(SessionMode.Viewer, s.Mode);
         // The subtree comes out of the chapter's gamez, so asking for one asks for that world.
-        Assert.True(s.ChapterGiven);
+        Assert.True(s.World.ChapterGiven);
     }
 
     [Fact]
@@ -162,7 +162,7 @@ public class SessionSpecTests
         var s = S("--anim-lab", "--stunt");
         Assert.Equal(SessionMode.AnimLab, s.Mode);
         Assert.False(s.Stunt);
-        Assert.Equal("stunt_flying", s.Scenario);
+        Assert.Equal("stunt_flying", s.World.Scenario);
     }
 
     [Fact]
@@ -170,8 +170,8 @@ public class SessionSpecTests
     {
         var s = S("--stunt", "--scenario=hangar_run");
         Assert.True(s.Stunt);
-        Assert.Equal("hangar_run", s.Scenario);
-        Assert.True(s.ScenarioExplicit);
+        Assert.Equal("hangar_run", s.World.Scenario);
+        Assert.True(s.World.ScenarioExplicit);
     }
 
     // ---- --vs (Versus / "Dogfight") ---------------------------------------------------------
@@ -211,9 +211,9 @@ public class SessionSpecTests
         Assert.True(s.Stunt);
         Assert.Equal(("C2", "loop"), s.Course);
         Assert.Null(s.CourseRefusal);
-        Assert.Equal("C2", s.Chapter);
-        Assert.Equal("IA1", s.Mission);
-        Assert.Equal("stunt_flying", s.Scenario);
+        Assert.Equal("C2", s.World.Chapter);
+        Assert.Equal("IA1", s.World.Mission);
+        Assert.Equal("stunt_flying", s.World.Scenario);
     }
 
     /// <summary>A Dogfight, the command line's network session and the bare stage refuse a course.
@@ -228,7 +228,7 @@ public class SessionSpecTests
         var s = S("--course=C2/loop", other);
         Assert.NotNull(s.Course);
         Assert.NotNull(s.CourseRefusal);
-        Assert.Equal("C1", s.Chapter);
+        Assert.Equal("C1", s.World.Chapter);
     }
 
     /// <summary>`--net-host`/`--net-join` have no lobby to carry the course, and the refusal says
@@ -245,7 +245,7 @@ public class SessionSpecTests
             vsTimeMinutes: 5, missionType: DogfightMissionType.StuntRace, course: "loop", fromLobby: true);
         Assert.Equal(("C2", "loop"), lobby.Course);
         Assert.Null(lobby.CourseRefusal);
-        Assert.Equal(SessionSpec.StuntRaceMission, lobby.Mission);
+        Assert.Equal(SessionSpec.StuntRaceMission, lobby.World.Mission);
         Assert.Equal(DogfightMissionType.StuntRace, lobby.Match.MissionType);
 
         // ABLE-TO-FAIL CONTROL: any other menu launch in that process still meets the refusal. A
@@ -267,8 +267,8 @@ public class SessionSpecTests
         var s = S("--course=C2/loop", other);
         Assert.Equal(("C2", "loop"), s.Course);
         Assert.Null(s.CourseRefusal);
-        Assert.Equal("C2", s.Chapter);
-        Assert.Equal("IA1", s.Mission);
+        Assert.Equal("C2", s.World.Chapter);
+        Assert.Equal("IA1", s.World.Mission);
         Assert.Equal(2, s.Aircraft.Players + s.Match.VsBots.Count);
     }
 
@@ -300,8 +300,8 @@ public class SessionSpecTests
         var s = S("--chapter=C4", "--mission=M01", "--fly", arg);
         Assert.Equal(SessionMode.Freecam, s.Mode);
         Assert.Equal(("C2", name), s.CourseEdit);
-        Assert.Equal("C2", s.Chapter);
-        Assert.Equal("IA1", s.Mission);
+        Assert.Equal("C2", s.World.Chapter);
+        Assert.Equal("IA1", s.World.Mission);
     }
 
     [Fact]
@@ -360,15 +360,15 @@ public class SessionSpecTests
     public void VsNamesItsModeVs() => Assert.Equal("vs", S("--vs").ModeName);
 
     [Fact]
-    public void VsDefaultsToTheDogfightAceScenario() => Assert.Equal("dogfight_ace", S("--vs").Scenario);
+    public void VsDefaultsToTheDogfightAceScenario() => Assert.Equal("dogfight_ace", S("--vs").World.Scenario);
 
     [Fact]
     public void AnExplicitScenarioBeatsVssDefault()
     {
         var s = S("--vs", "--scenario=hangar_run");
         Assert.True(s.Versus);
-        Assert.Equal("hangar_run", s.Scenario);
-        Assert.True(s.ScenarioExplicit);
+        Assert.Equal("hangar_run", s.World.Scenario);
+        Assert.True(s.World.ScenarioExplicit);
     }
 
     // ---- --coop -----------------------------------------------
@@ -756,7 +756,7 @@ public class SessionSpecTests
     public void TheEmptyStageReplacesTheWorldEntirely()
     {
         var s = S("--stage=empty");
-        Assert.True(s.EmptyStage);
+        Assert.True(s.World.EmptyStage);
         Assert.False(s.WorldMode);
     }
 
@@ -764,7 +764,7 @@ public class SessionSpecTests
     public void AnUnknownStageIsIgnoredLoudly()
     {
         var s = S("--stage=nowhere");
-        Assert.False(s.EmptyStage);
+        Assert.False(s.World.EmptyStage);
         Assert.Contains(s.Warnings, w => w.Message.Contains("not a known stage"));
     }
 
@@ -777,7 +777,7 @@ public class SessionSpecTests
     public void TheEmptyStageIsRefusedWhereThereIsNothingToInspect(string arg)
     {
         var s = S("--stage=empty", arg);
-        Assert.False(s.EmptyStage);
+        Assert.False(s.World.EmptyStage);
         Assert.Contains(s.Warnings, w => w.Message.Contains("no gamez to inspect"));
     }
 
@@ -1203,7 +1203,7 @@ public class SessionSpecTests
     [Fact]
     public void TheLastOccurrenceOfAFlagWins()
     {
-        Assert.Equal("C5", S("--chapter=C1", "--chapter=C5").Chapter);
+        Assert.Equal("C5", S("--chapter=C1", "--chapter=C5").World.Chapter);
         Assert.Equal(7ul, S("--seed=1", "--seed=7").Placement.Seed);
         Assert.Equal(0f, S("--volume=1", "--volume=0").Host.Volume);
     }
@@ -1239,8 +1239,8 @@ public class SessionSpecTests
     [Fact]
     public void IaIsAPathValueOnly()
     {
-        Assert.Null(S("--fly").IaPath);
-        Assert.Equal("my-mission.json", S("--ia=my-mission.json").IaPath);
+        Assert.Null(S("--fly").World.IaPath);
+        Assert.Equal("my-mission.json", S("--ia=my-mission.json").World.IaPath);
     }
 
     /// <summary>`--campaign=` is a plain value pair, parsed but not resolved into a store or a
@@ -1248,12 +1248,12 @@ public class SessionSpecTests
     [Fact]
     public void CampaignIsAProfileAndSeqValueOnly()
     {
-        Assert.Null(S("--fly").CampaignProfile);
-        Assert.Null(S("--fly").CampaignMissionSeq);
+        Assert.Null(S("--fly").World.CampaignProfile);
+        Assert.Null(S("--fly").World.CampaignMissionSeq);
 
         var s = S("--campaign=Zachary:3");
-        Assert.Equal("Zachary", s.CampaignProfile);
-        Assert.Equal(3, s.CampaignMissionSeq);
+        Assert.Equal("Zachary", s.World.CampaignProfile);
+        Assert.Equal(3, s.World.CampaignMissionSeq);
         Assert.Equal(SessionMode.Fly, s.Mode);
         Assert.Empty(s.Warnings);
     }
@@ -1264,8 +1264,8 @@ public class SessionSpecTests
     public void CampaignWithNoSeq_KeepsTheProfileNameAndWarns()
     {
         var s = S("--campaign=Zachary");
-        Assert.Equal("Zachary", s.CampaignProfile);
-        Assert.Null(s.CampaignMissionSeq);
+        Assert.Equal("Zachary", s.World.CampaignProfile);
+        Assert.Null(s.World.CampaignMissionSeq);
         Assert.Single(s.Warnings);
     }
 
@@ -1274,9 +1274,9 @@ public class SessionSpecTests
     [Fact]
     public void NoCrashLossIsOffUnlessAskedFor()
     {
-        Assert.False(S("--campaign=Zachary:3").NoCrashLoss);
+        Assert.False(S("--campaign=Zachary:3").World.NoCrashLoss);
         var s = S("--campaign=Zachary:3", "--no-crash-loss");
-        Assert.True(s.NoCrashLoss);
+        Assert.True(s.World.NoCrashLoss);
         Assert.Empty(s.Warnings);
     }
 
@@ -1285,13 +1285,13 @@ public class SessionSpecTests
     [Fact]
     public void ProfilesIsARawDirectoryThatACabinLaunchKeeps()
     {
-        Assert.Null(S("--campaign=Zachary:3").ProfilesDir);
+        Assert.Null(S("--campaign=Zachary:3").World.ProfilesDir);
         var s = S("--campaign=Zachary:3", @"--profiles=.scratch\probe\Profiles");
-        Assert.Equal(@".scratch\probe\Profiles", s.ProfilesDir);
+        Assert.Equal(@".scratch\probe\Profiles", s.World.ProfilesDir);
         Assert.Empty(s.Warnings);
         Assert.False(S("--profiles=x").HasContentArg);
         var cabin = SessionSpec.FromCampaign(S("--menu", "--profiles=x"), "Zachary", 3, new[] { "player_bhawk" }, 1);
-        Assert.Equal("x", cabin.ProfilesDir);
+        Assert.Equal("x", cabin.World.ProfilesDir);
     }
 
     /// <summary>A pinned, scripted or synthetic run keeps its stunt bests out of the player's
@@ -1306,10 +1306,10 @@ public class SessionSpecTests
         Assert.True(S("--stunt", "--screenshot=x.png", "--no-det").ScoresThrowaway);
         Assert.True(S("--stunt", "--debug-scoreboard").ScoresThrowaway);
         Assert.True(S("--stunt", "--debug-scoreboard", "--no-det").ScoresThrowaway);
-        Assert.Null(S("--stunt").ScoresPath);
+        Assert.Null(S("--stunt").World.ScoresPath);
 
         var named = S("--stunt", "--debug-scoreboard", "--det", @"--scores=.scratch\probe\scores.json");
-        Assert.Equal(@".scratch\probe\scores.json", named.ScoresPath);
+        Assert.Equal(@".scratch\probe\scores.json", named.World.ScoresPath);
         Assert.False(named.ScoresThrowaway);
         Assert.Empty(named.Warnings);
         Assert.False(S("--scores=x").HasContentArg);

@@ -69,7 +69,7 @@ internal static class CrashRespawnSuites
         ctx.RequireData(raceZrdr, $"{RaceChapter}/{SessionSpec.StuntRaceMission} zrdr");
         var race = SessionSpec.FromMenu(SessionSpec.Parse(NetStuntRaceSuites.RaceArgs(ctx)), RaceChapter, Airframes,
             MenuMode.Stunt, missionType: DogfightMissionType.StuntRace);
-        var free = SessionSpec.Parse(new[] { "--fly", $"--chapter={ctx.Chapter}", $"--mission={panes.Mission}", "--players=2", "--mute", "--no-pads" });
+        var free = SessionSpec.Parse(new[] { "--fly", $"--chapter={ctx.Chapter}", $"--mission={panes.World.Mission}", "--players=2", "--mute", "--no-pads" });
         var ambient = NetCombatSuites.Ambient.Save();
         try
         {

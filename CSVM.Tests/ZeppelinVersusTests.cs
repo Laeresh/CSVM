@@ -200,7 +200,7 @@ public sealed class ZeppelinVersusTests
         var cli = SessionSpec.Parse(new[] { "--vs" });
         var spec = SessionSpec.FromMenu(cli, "C1", new[] { "player_bhawk" }, MenuMode.Versus, missionType: DogfightMissionType.ZeppelinVsZeppelin);
         Assert.Equal(DogfightMissionType.ZeppelinVsZeppelin, spec.Match.MissionType);
-        Assert.Equal(SessionSpec.ZvzMission, spec.Mission);
+        Assert.Equal(SessionSpec.ZvzMission, spec.World.Mission);
 
         // ABLE-TO-FAIL CONTROL: Capture the Flag beside it wins, and the command line needs --vs.
         var ctf = SessionSpec.Parse(new[] { "--vs", "--zvz", "--ctf" });

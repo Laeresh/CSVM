@@ -249,18 +249,18 @@ public class SessionSpecParserTests
     public void ZepGraftTakesItsChapterAndMissionWithIt()
     {
         var s = SessionSpec.Parse(new[] { "--stage=empty", "--fly", "--zep=C4/M03:piratezep:team=1" });
-        Assert.NotNull(s.Zep);
-        Assert.Equal(new ZepStageSpec("C4", "M03", "piratezep", 1), s.Zep!.Value);
-        Assert.Equal("C4", s.Chapter);
-        Assert.Equal("M03", s.Mission);
+        Assert.NotNull(s.World.Zep);
+        Assert.Equal(new ZepStageSpec("C4", "M03", "piratezep", 1), s.World.Zep!.Value);
+        Assert.Equal("C4", s.World.Chapter);
+        Assert.Equal("M03", s.World.Mission);
 
         var p = SessionSpec.Parse(new[]
         {
             "--stage=empty", "--fly", "--zep=C2/M01:hk_zep:pos=100/700/-50",
         });
-        Assert.Equal(new Vector3(100f, 700f, -50f), p.Zep!.Value.Pos);
-        Assert.Null(p.Zep!.Value.Team);
-        Assert.Null(p.Zep!.Value.Net);
+        Assert.Equal(new Vector3(100f, 700f, -50f), p.World.Zep!.Value.Pos);
+        Assert.Null(p.World.Zep!.Value.Team);
+        Assert.Null(p.World.Zep!.Value.Net);
 
         // net= names the stage's built-in ring, the one patrol net a chapter-less session has, so
         // a grafted airship can fly a route instead of station-keeping on its seat.
@@ -268,17 +268,17 @@ public class SessionSpecParserTests
         {
             "--stage=empty", "--fly", $"--zep=C2/M01:hk_zep:net={EmptyStage.PatrolNetName}",
         });
-        Assert.Equal(EmptyStage.PatrolNetName, n.Zep!.Value.Net);
-        Assert.NotNull(EmptyStage.ResolveNet(n.Zep!.Value.Net!));
+        Assert.Equal(EmptyStage.PatrolNetName, n.World.Zep!.Value.Net);
+        Assert.NotNull(EmptyStage.ResolveNet(n.World.Zep!.Value.Net!));
 
         // A chapter world places its own airships; grafting one on again would be two hulls under
         // one node name, so the flag is dropped rather than obeyed.
         var w = SessionSpec.Parse(new[] { "--fly", "--chapter=C4", "--zep=C4/M03:piratezep" });
-        Assert.Null(w.Zep);
+        Assert.Null(w.World.Zep);
 
         foreach (string bad in new[] { "--zep=C4:piratezep", "--zep=C4/M03", "--zep=C4/M03:" })
         {
-            Assert.Null(SessionSpec.Parse(new[] { "--stage=empty", "--fly", bad }).Zep);
+            Assert.Null(SessionSpec.Parse(new[] { "--stage=empty", "--fly", bad }).World.Zep);
         }
     }
 

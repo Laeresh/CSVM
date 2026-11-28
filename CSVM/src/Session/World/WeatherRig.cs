@@ -781,7 +781,7 @@ public sealed class WeatherRig
         if (!_tuned.TryGetValue(zone, out var tune))
         {
             var layers = LightingTable.ActiveLayers(VolumetricCloudsSetting.Enabled, GlobalIlluminationSetting.Enabled);
-            _tuned[zone] = tune = Lighting.For(_spec.Chapter, _spec.Mission, zone, layers);
+            _tuned[zone] = tune = Lighting.For(_spec.World.Chapter, _spec.World.Mission, zone, layers);
         }
         return tune;
     }
@@ -826,7 +826,7 @@ public sealed class WeatherRig
         }
         _tuned.Clear();
         ReapplyZone();
-        Log.Info("world", $"weather: {_spec.Chapter}/{_spec.Mission} {(moonlit ? "lit as a moonlit mission" : "lit as authored, not moonlit")} by the lighting lab");
+        Log.Info("world", $"weather: {_spec.World.Chapter}/{_spec.World.Mission} {(moonlit ? "lit as a moonlit mission" : "lit as authored, not moonlit")} by the lighting lab");
     }
 
     /// <summary>Holds every view in <paramref name="zone"/>'s weather and light whatever its camera
@@ -1302,7 +1302,7 @@ public sealed class WeatherRig
             // Once per state, not per crossing: a mission with no authored ZONE<n> keeps the
             // file's first zone rather than rendering fullbright/no-fog. The one line
             // explaining a state change that moves nothing on screen.
-            Log.Info("world", $"weather: {_spec.Chapter}/{_spec.Mission} authors no 'zone{change.State}' (zones: {string.Join("/", weather.ZoneNames)}), camera state {change.State} keeps fog zone '{change.Zone}'");
+            Log.Info("world", $"weather: {_spec.World.Chapter}/{_spec.World.Mission} authors no 'zone{change.State}' (zones: {string.Join("/", weather.ZoneNames)}), camera state {change.State} keeps fog zone '{change.Zone}'");
         if (!change.Applied)
             return;
         var fog = weather.Zone(change.Zone);
@@ -1593,11 +1593,11 @@ public sealed class WeatherRig
         _weather = WeatherState.Load(missionZrdr);
         _lighting ??= LightingTable.Load();
         _tuned.Clear();
-        Moonlit = _weather != null && _lighting.Night(_spec.Chapter, _spec.Mission);
+        Moonlit = _weather != null && _lighting.Night(_spec.World.Chapter, _spec.World.Mission);
         if (Moonlit)
         {
             _weather!.SetMoonlit(true);
-            Log.Info("world", $"weather: {_spec.Chapter}/{_spec.Mission} is a moonlit mission (night in lighting.json), lit as night under Enhanced");
+            Log.Info("world", $"weather: {_spec.World.Chapter}/{_spec.World.Mission} is a moonlit mission (night in lighting.json), lit as night under Enhanced");
         }
         // No zone apply follows a world with no weather, so a previous session's tune is put back here.
         if (_weather == null && GraphicsMode.Enhanced)
@@ -1623,21 +1623,21 @@ public sealed class WeatherRig
         if (!_activeZone.Equals(byFile, StringComparison.OrdinalIgnoreCase))
             // The horizon correction. Printed with the counts it was decided on, because this is
             // the one line that says which sky and which fog the flight actually got.
-            Log.Info("world", $"weather: {_spec.Chapter} builds no horizon geometry under '{byFile}' ({string.Join(", ", HorizonZoneCounts(horizonZones))}), rendering '{_activeZone}' sky and fog");
+            Log.Info("world", $"weather: {_spec.World.Chapter} builds no horizon geometry under '{byFile}' ({string.Join(", ", HorizonZoneCounts(horizonZones))}), rendering '{_activeZone}' sky and fog");
         // Each view's fog zone follows its own camera's weather state from here, starting at the
         // zone Build just resolved (ViewOf). An explicit --sky-zone disarms the machine entirely,
         // so an inspection pose renders one named zone reproducibly.
         _views.Clear();
         if (_weather == null)
         {
-            Log.Warn("world", $"no weather.json for {_spec.Chapter}/{_spec.Mission}, flying without fog / whiteout");
+            Log.Warn("world", $"no weather.json for {_spec.World.Chapter}/{_spec.World.Mission}, flying without fog / whiteout");
             return;
         }
         if (!byFile.Equals(_spec.Look.SkyZone, StringComparison.OrdinalIgnoreCase))
             // Not a fault: a chapter that numbers its zones differently resolves here every
             // flight. C5 (zone1/zone3) does so on all 8 missions, and zone1 is the confirmed
             // correct choice there, so this must not read as a missing-data warning.
-            Log.Info("world", $"weather: {_spec.Chapter}/{_spec.Mission} has no '{_spec.Look.SkyZone}' (zones: {string.Join("/", _weather.ZoneNames)}), rendering '{_activeZone}'");
+            Log.Info("world", $"weather: {_spec.World.Chapter}/{_spec.World.Mission} has no '{_spec.Look.SkyZone}' (zones: {string.Join("/", _weather.ZoneNames)}), rendering '{_activeZone}'");
     }
 
     // Applies the loaded weather: sets the distance-fog global shader parameters for

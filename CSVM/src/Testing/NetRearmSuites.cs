@@ -179,9 +179,9 @@ internal static class NetRearmSuites
         var hostSpec = SessionSpec.FromMenu(SessionSpec.Parse(args.Append("--mission=IA1").ToArray()), ctx.Chapter,
             new[] { "player_pfighter" }, MenuMode.Versus);
         var guestSpec = SessionSpec.FromMenu(SessionSpec.Parse(args), ctx.Chapter, new[] { "player_pfighter" }, MenuMode.Versus);
-        ctx.Check(hostSpec.Mission == SessionSpec.DeathmatchMission && guestSpec.Mission == SessionSpec.DeathmatchMission
+        ctx.Check(hostSpec.World.Mission == SessionSpec.DeathmatchMission && guestSpec.World.Mission == SessionSpec.DeathmatchMission
                   && hostSpec is { Versus: true, Match.MissionType: DogfightMissionType.Deathmatch },
-            $"both machines' menu launches fly {ctx.Chapter}'s MP1 as a Deathmatch whatever their command lines name ({hostSpec.Mission}, {guestSpec.Mission})");
+            $"both machines' menu launches fly {ctx.Chapter}'s MP1 as a Deathmatch whatever their command lines name ({hostSpec.World.Mission}, {guestSpec.World.Mission})");
 
         ZrdrSet missionZrdr = ctx.MissionZrdr(ctx.Chapter, SessionSpec.DeathmatchMission);
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");

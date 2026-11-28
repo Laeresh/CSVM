@@ -101,27 +101,27 @@ public sealed class InstantActionDirector
     /// <summary>Every built wave member, across all four waves. 0 until BuildActors has run.</summary>
     private int WaveEnemyCount => _waveRosters?.Sum(r => r.Count) ?? 0;
 
-    // ⚠ Keep both producers (the wizard's SessionSpec.IaDef and --ia=<path>) converging on the
+    // ⚠ Keep both producers (the wizard's WorldSpec.IaDef and --ia=<path>) converging on the
     // one InstantActionRuntime construction; two similar calls is the failure this avoids.
     // A failed --ia= load warns and flies without a mission rather than aborting the launch.
     public static InstantActionDirector? TryCreate(SessionSpec spec)
     {
-        if (spec.IaDef is { } wizardDef)
+        if (spec.World.IaDef is { } wizardDef)
         {
             Log.Info("core", $"ia: wizard mission_type={wizardDef.MissionType} player='{wizardDef.PlayerPlane}' ace='{wizardDef.AceName}' ({wizardDef.AcePlane})");
             return new InstantActionDirector(new InstantActionRuntime(wizardDef), spec);
         }
-        if (spec.IaPath != null)
+        if (spec.World.IaPath != null)
         {
             try
             {
-                var def = Mech3.InstantAction.LoadFromJson(spec.IaPath);
-                Log.Info("core", $"ia: '{spec.IaPath}' mission_type={def.MissionType} player='{def.PlayerPlane}' ace='{def.AceName}' ({def.AcePlane})");
+                var def = Mech3.InstantAction.LoadFromJson(spec.World.IaPath);
+                Log.Info("core", $"ia: '{spec.World.IaPath}' mission_type={def.MissionType} player='{def.PlayerPlane}' ace='{def.AceName}' ({def.AcePlane})");
                 return new InstantActionDirector(new InstantActionRuntime(def), spec);
             }
             catch (Exception e)
             {
-                Log.Warn("core", $"--ia={spec.IaPath}: cannot load ({e.Message}), flying without a mission");
+                Log.Warn("core", $"--ia={spec.World.IaPath}: cannot load ({e.Message}), flying without a mission");
             }
         }
         return null;
@@ -171,7 +171,7 @@ public sealed class InstantActionDirector
             Log.Warn("core", $"ia: player plane '{Runtime.Def.PlayerPlane}' is not one of the eleven airframes, flying '{_spec.Aircraft.PlaneName}' instead");
         }
 
-        return HumanFieldPlanes.InstantActionOverride(_spec, node);
+        return HumanFieldPlanes.InstantActionOverride(_spec.World, node);
     }
 
     /// <summary>Hands a suite's seats to the director as <see cref="BuildActors"/> would, without
@@ -197,7 +197,7 @@ public sealed class InstantActionDirector
         }
         catch (Exception e)
         {
-            Log.Warn("core", $"ia: cannot read {_spec.Chapter}'s patrol nets: {e.Message}");
+            Log.Warn("core", $"ia: cannot read {_spec.World.Chapter}'s patrol nets: {e.Message}");
         }
         if (iaPatrolNet is { Nodes.Count: 0 })
         {
@@ -209,7 +209,7 @@ public sealed class InstantActionDirector
         if (iaPatrolNet != null)
             Log.Info("core", $"ia: actors patrol '{iaPatrolNet.Name}' (net {iaPatrolNet.Id}), the chapter's first{iaPatrolAnchor}");
         else
-            Log.Info("core", $"ia: {_spec.Chapter} has no first patrol net, actors fly their spawn course");
+            Log.Info("core", $"ia: {_spec.World.Chapter} has no first patrol net, actors fly their spawn course");
         // The net IS the standing order. ⚠ Do not let it bring its own volumes. The original copies
         // the roster block's volumes over the net's afterwards, so ApplyActorVolumes has the last
         // word (docs/formats/instant-action.md). Each spawn seats the walk where it stands.
@@ -230,7 +230,7 @@ public sealed class InstantActionDirector
             }
             else if (SpawnPoints.LoadIa(inputs.MissionZrdr, ia.Def.MissionType) is not { Count: > 0 } aceSpawns)
             {
-                Log.Warn("core", $"ia: no '{ia.Def.MissionType}' spawn points for {_spec.Chapter}/{_spec.Mission}, no ace spawned");
+                Log.Warn("core", $"ia: no '{ia.Def.MissionType}' spawn points for {_spec.World.Chapter}/{_spec.World.Mission}, no ace spawned");
             }
             else
             {
@@ -309,7 +309,7 @@ public sealed class InstantActionDirector
                     // stock-table branch it lands in also catches enemies on player airframes.
                     var wingman = inputs.Spawn(new AiSpawn(wingmanNode, pos, pos + wmFwd, pilot,
                         wingmanScheme, AimAssist.PlayerTeam, Inert: false, ShippedSkins: false,
-                        Fit: _spec.IaWingmanLoadout, AttackRating: 5, PilotName: slot.TitleKey,
+                        Fit: _spec.World.IaWingmanLoadout, AttackRating: 5, PilotName: slot.TitleKey,
                         Difficulty: null)); // on the player's team, so the scale never reaches it
                     wingmen[i] = wingman;
                     if (wingman == null)
@@ -684,7 +684,7 @@ public sealed class InstantActionDirector
         // The wrap-up board, shared over the WHOLE window like the race and dogfight boards,
         // never per pane: the mission ends for every human at once. ⚠ Danger Zones Completed
         // and Shot % are summed across every human seat, never picked from one pane.
-        string context = $"{_spec.Chapter}   ·   {Mech3.InstantAction.MissionTypeLabel(iaEnd.Def.MissionType)}";
+        string context = $"{_spec.World.Chapter}   ·   {Mech3.InstantAction.MissionTypeLabel(iaEnd.Def.MissionType)}";
         // The Original presentation takes the ending onto its own menu page instead, so the board is
         // not built at all there: one wrap-up shows, never two.
         IIaWrapupBoard? wrapupBoard = inputs.WrapupToMenu == null ? inputs.BuildWrapupBoard(context) : null;
@@ -855,8 +855,8 @@ public sealed class InstantActionDirector
             return null;
         if (_rigs is not { Count: > 0 } || _rigs[0].Controller?.Modes.Stunt is not { } run)
             return null;
-        var store = ScoreStore.ForSession(_spec.ScoresPath, _spec.ScoresThrowaway);
-        string key = ScoreStore.KeyFor(run, _spec.Chapter, _spec.Mission, HumanFieldPlanes.PlaneFor(_spec.Aircraft, 0));
+        var store = ScoreStore.ForSession(_spec.World.ScoresPath, _spec.ScoresThrowaway);
+        string key = ScoreStore.KeyFor(run, _spec.World.Chapter, _spec.World.Mission, HumanFieldPlanes.PlaneFor(_spec.Aircraft, 0));
         return BuildStuntSummary(run, store, key);
     }
 

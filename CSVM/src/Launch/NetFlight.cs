@@ -354,8 +354,8 @@ internal sealed class NetFlight
             return false;
         }
 
-        TakeCoopLaunch(launch, spec.Aircraft.PlaneNames, spec.Aircraft.MenuLoadouts, spec.Aircraft.MenuCustomPlanes, spec.CampaignProfile ?? "",
-            spec.ProfilesDir, spec.CampaignWingman);
+        TakeCoopLaunch(launch, spec.Aircraft.PlaneNames, spec.Aircraft.MenuLoadouts, spec.Aircraft.MenuCustomPlanes, spec.World.CampaignProfile ?? "",
+            spec.World.ProfilesDir, spec.World.CampaignWingman);
         return true;
     }
 

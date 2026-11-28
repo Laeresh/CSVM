@@ -181,12 +181,12 @@ internal sealed class SkyStage
         if (UsesWorldFlare(_xrHead != null, GraphicsMode.Enhanced, _spec.Look.ScreenFlare))
         {
             WorldFlare = new WorldFlareRig(_spec.Look, _xrHead);
-            WorldFlare.Build(_rigs, _flareTextures!, _flareInterp, _spec.Chapter, _worldRoot);
+            WorldFlare.Build(_rigs, _flareTextures!, _flareInterp, _spec.World.Chapter, _worldRoot);
         }
         else
         {
             Flare = new LensFlareRig(_spec.Look);
-            Flare.Build(_rigs, _flareTextures!, _flareInterp, _spec.Chapter);
+            Flare.Build(_rigs, _flareTextures!, _flareInterp, _spec.World.Chapter);
         }
     }
 

@@ -301,7 +301,7 @@ public sealed class CampaignDirector
     /// or when the story position is not one the sequence carries.</summary>
     public static SessionSpec ResolveSpec(SessionSpec spec, ZrdrSet zrdr)
     {
-        if (spec.CampaignProfile == null || spec.CampaignMissionSeq is not { } seq)
+        if (spec.World.CampaignProfile == null || spec.World.CampaignMissionSeq is not { } seq)
         {
             return spec;
         }
@@ -324,8 +324,8 @@ public sealed class CampaignDirector
     /// cannot be read (<see cref="TryCreate"/> reports that one).</summary>
     public static SessionSpec ResolveSeatedPlane(SessionSpec spec)
     {
-        if (spec.CampaignProfile is not { Length: > 0 }
-            || CampaignProfileStore.ForSession(spec.ProfilesDir).Load(spec.CampaignProfile) is not { } profile
+        if (spec.World.CampaignProfile is not { Length: > 0 }
+            || CampaignProfileStore.ForSession(spec.World.ProfilesDir).Load(spec.World.CampaignProfile) is not { } profile
             || profile.Planes.Count == 0)
         {
             return spec;
@@ -341,7 +341,7 @@ public sealed class CampaignDirector
         {
             if (!string.Equals(spec.Aircraft.PlaneNames[0], node, StringComparison.OrdinalIgnoreCase))
             {
-                Log.Warn("core", $"--plane={spec.Aircraft.PlaneNames[0]} overrides the seated aircraft: '{profile.Name}' flies \"{plane.Name}\" ({node}) at story position {spec.CampaignMissionSeq}, and it is flying stock {spec.Aircraft.PlaneNames[0]} instead");
+                Log.Warn("core", $"--plane={spec.Aircraft.PlaneNames[0]} overrides the seated aircraft: '{profile.Name}' flies \"{plane.Name}\" ({node}) at story position {spec.World.CampaignMissionSeq}, and it is flying stock {spec.Aircraft.PlaneNames[0]} instead");
             }
 
             return spec;
@@ -394,29 +394,29 @@ public sealed class CampaignDirector
     /// Null outside a campaign launch; an unloadable profile warns and flies without a director. Only
     /// a co-op guest passes <paramref name="hostWingman"/> (its wingman flies the host's pick) and
     /// <paramref name="hostPersisted"/> (its world opens on the host's persist log). A host whose
-    /// humans hold the saved wingman plane flies the cabin's (<see cref="SessionSpec.CampaignWingman"/>).
+    /// humans hold the saved wingman plane flies the cabin's (<see cref="WorldSpec.CampaignWingman"/>).
     /// </summary>
-    public static CampaignDirector? TryCreate(SessionSpec spec, ZrdrSet zrdr, ZrdrSet missionZrdr,
+    public static CampaignDirector? TryCreate(WorldSpec world, ZrdrSet zrdr, ZrdrSet missionZrdr,
         Func<Net.CoopWingmanMessage?>? hostWingman = null,
         Func<IReadOnlyCollection<Net.CoopPersistMessage>?>? hostPersisted = null)
     {
-        if (spec.CampaignProfile == null || spec.CampaignMissionSeq is not { } seq)
+        if (world.CampaignProfile == null || world.CampaignMissionSeq is not { } seq)
         {
             return null;
         }
 
         // A co-op guest flies its host's mission with no profile of its own. The director keeps its
         // result in memory, and with no store behind it nothing reaches the guest's disk.
-        bool guest = spec.CampaignProfile.Length == 0;
-        var store = guest ? null : CampaignProfileStore.ForSession(spec.ProfilesDir);
-        if (!guest && spec.ProfilesDir is { } profilesDir)
+        bool guest = world.CampaignProfile.Length == 0;
+        var store = guest ? null : CampaignProfileStore.ForSession(world.ProfilesDir);
+        if (!guest && world.ProfilesDir is { } profilesDir)
         {
             Log.Info("core", $"campaign: profile store {System.IO.Path.GetFullPath(profilesDir)} (--profiles)");
         }
 
-        if ((guest ? CampaignProfileDef.NewProfile(CoopGuestPilot) : store!.Load(spec.CampaignProfile)) is not { } profile)
+        if ((guest ? CampaignProfileDef.NewProfile(CoopGuestPilot) : store!.Load(world.CampaignProfile)) is not { } profile)
         {
-            Log.Warn("core", $"--campaign={spec.CampaignProfile}: {store!.LoadProblem(spec.CampaignProfile)}, flying without a mission");
+            Log.Warn("core", $"--campaign={world.CampaignProfile}: {store!.LoadProblem(world.CampaignProfile)}, flying without a mission");
             return null;
         }
 
@@ -445,7 +445,7 @@ public sealed class CampaignDirector
         {
             director.BindHostWingman(hostWingman());
         }
-        else if (spec.CampaignWingman is { } settled)
+        else if (world.CampaignWingman is { } settled)
         {
             director.BindHostWingman(settled);
         }

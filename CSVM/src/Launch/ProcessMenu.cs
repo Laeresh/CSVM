@@ -107,7 +107,7 @@ internal sealed class ProcessMenu(Node parent, LaunchAudio audio, NetFlight net,
         _aid = cli.MenuStartScreen;
         // --profiles= names the cabin's store as well as the flight's. A cabin launch carries the
         // flag into the flight, and the profile the cabin seated must load there.
-        var profiles = cli.ProfilesDir is { } profilesDir ? CampaignProfileStore.ForSession(profilesDir) : null;
+        var profiles = cli.World.ProfilesDir is { } profilesDir ? CampaignProfileStore.ForSession(profilesDir) : null;
         registry.Register(PresentationId.Original,
             () => new OriginalPresentation(parent, at.DataRoot, _originalLayout!, _aid ?? string.Empty, seatInput, spec.Labs.DebugJoin, at.Data)
             {

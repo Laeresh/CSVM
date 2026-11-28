@@ -11,11 +11,11 @@ using Godot;
 namespace CSVM.Testing;
 
 /// <summary>BL-451: a <c>--campaign=</c> launch's <see cref="SessionSpec"/> never carried
-/// <see cref="SessionSpec.Zeppelins"/>/<see cref="SessionSpec.Generators"/>, so a campaign
+/// <see cref="WorldSpec.Zeppelins"/>/<see cref="WorldSpec.Generators"/>, so a campaign
 /// mission's zeppelins sat deactivated at the origin. Drives the exact production path
 /// (<see cref="CampaignDirector.ResolveSpec"/> then <see
 /// cref="GameSession.ResolveCampaignZeppelins"/>) over a mission with zeppelins and an empty
-/// generator file, then places the mission's own zeppelins the way the session's placement
+/// generator file. It then places the mission's own zeppelins the way the session's placement
 /// gate does.</summary>
 internal static class CampaignZeppelinSuites
 {
@@ -46,20 +46,20 @@ internal static class CampaignZeppelinSuites
         var report = new StringBuilder();
         var cli = SessionSpec.Parse(System.Array.Empty<string>());
         var campaignSpec = SessionSpec.FromCampaign(cli, "Suite", mission.Seq, new[] { "player_bhawk" }, players: 1);
-        ctx.Check(!campaignSpec.Zeppelins && !campaignSpec.Generators,
+        ctx.Check(!campaignSpec.World.Zeppelins && !campaignSpec.World.Generators,
             $"FromCampaign itself sets neither flag, BL-451's own bug, guarded so it cannot come back unnoticed");
 
         var resolved = CampaignDirector.ResolveSpec(campaignSpec, ctx.Zrdr);
-        ctx.Check(resolved.Chapter.Equals(ZepChapter, System.StringComparison.OrdinalIgnoreCase)
-            && resolved.Mission.Equals(ZepMission, System.StringComparison.OrdinalIgnoreCase),
-            $"seq {mission.Seq} resolves to {ZepChapter}/{ZepMission}, got {resolved.Chapter}/{resolved.Mission}");
+        ctx.Check(resolved.World.Chapter.Equals(ZepChapter, System.StringComparison.OrdinalIgnoreCase)
+            && resolved.World.Mission.Equals(ZepMission, System.StringComparison.OrdinalIgnoreCase),
+            $"seq {mission.Seq} resolves to {ZepChapter}/{ZepMission}, got {resolved.World.Chapter}/{resolved.World.Mission}");
 
         var final = GameSession.ResolveCampaignZeppelins(resolved, ctx.Data);
-        report.AppendLine($"seq {mission.Seq} -> {resolved.Chapter}/{resolved.Mission}: "
-            + $"Zeppelins={final.Zeppelins} Generators={final.Generators}");
-        ctx.Check(final.Zeppelins,
+        report.AppendLine($"seq {mission.Seq} -> {resolved.World.Chapter}/{resolved.World.Mission}: "
+            + $"Zeppelins={final.World.Zeppelins} Generators={final.World.Generators}");
+        ctx.Check(final.World.Zeppelins,
             $"{ZepChapter}/{ZepMission} ships zeppelins.zrd, so the peek turns placement on");
-        ctx.Check(!final.Generators,
+        ctx.Check(!final.World.Generators,
             $"…but its egen.zrd is authored empty ([null]), so generators stay off");
 
         PlaceTheZeppelins(ctx, chapterZrdr, missionZrdr, report);

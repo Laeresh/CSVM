@@ -621,9 +621,9 @@ internal static class MenuInstantActionSuites
             exit.InstantAction, bots: exit.Bots, course: exit.Course);
         var cli = SessionSpec.Parse(new[] { "--stunt", $"--course=C1/{sample}", $"--plane={plane}" });
         ctx.Check(menu.Course == cli.Course && menu.CourseRefusal == null && cli.CourseRefusal == null
-                && menu.Chapter == cli.Chapter && menu.Mission == cli.Mission && menu.Stunt && cli.Stunt && !menu.Versus
-                && menu.Aircraft.Players == cli.Aircraft.Players && menu.Aircraft.PlaneName == cli.Aircraft.PlaneName && menu.IaDef == cli.IaDef && menu.Match.VsBots.Count == cli.Match.VsBots.Count,
-            $"its session spec is the one --stunt --course= builds ({menu.Course}/{cli.Course}, {menu.Chapter}/{menu.Mission}, players {menu.Aircraft.Players}, plane {menu.Aircraft.PlaneName})");
+                && menu.World.Chapter == cli.World.Chapter && menu.World.Mission == cli.World.Mission && menu.Stunt && cli.Stunt && !menu.Versus
+                && menu.Aircraft.Players == cli.Aircraft.Players && menu.Aircraft.PlaneName == cli.Aircraft.PlaneName && menu.World.IaDef == cli.World.IaDef && menu.Match.VsBots.Count == cli.Match.VsBots.Count,
+            $"its session spec is the one --stunt --course= builds ({menu.Course}/{cli.Course}, {menu.World.Chapter}/{menu.World.Mission}, players {menu.Aircraft.Players}, plane {menu.Aircraft.PlaneName})");
         ctx.Check(MenuReturnDestination.ForLaunch(exit) == MenuReturnDestination.InstantAction,
             $"and it names the Instant Action screen as its return ({MenuReturnDestination.ForLaunch(exit).GetType().Name})");
         // --det keeps a game-folder course of the same name out, as the shipped list above is.
@@ -684,9 +684,9 @@ internal static class MenuInstantActionSuites
         var bot = exit.Bots![0];
         var cli = SessionSpec.Parse(new[] { "--stunt", $"--course=C1/{sample}", "--players=2", $"--plane={planes[0]},{planes[1]}",
             $"--vs-bot={bot.Plane}:skill={bot.Skill.ToString().ToLowerInvariant()}" });
-        ctx.Check(menu.Course == cli.Course && menu.CourseRefusal == null && cli.CourseRefusal == null && menu.Chapter == cli.Chapter
-                && menu.Mission == cli.Mission && menu.Stunt && cli.Stunt && !menu.Versus && menu.Aircraft.Players == 2 && cli.Aircraft.Players == 2
-                && menu.Aircraft.PlaneNames.SequenceEqual(cli.Aircraft.PlaneNames) && menu.IaDef == null
+        ctx.Check(menu.Course == cli.Course && menu.CourseRefusal == null && cli.CourseRefusal == null && menu.World.Chapter == cli.World.Chapter
+                && menu.World.Mission == cli.World.Mission && menu.Stunt && cli.Stunt && !menu.Versus && menu.Aircraft.Players == 2 && cli.Aircraft.Players == 2
+                && menu.Aircraft.PlaneNames.SequenceEqual(cli.Aircraft.PlaneNames) && menu.World.IaDef == null
                 && menu.Match.VsBots.Select(b => (b.Plane, b.Skill)).SequenceEqual(cli.Match.VsBots.Select(b => (b.Plane, b.Skill))),
             $"its session spec is the one --stunt --course= --players=2 --vs-bot builds ({menu.Course}/{cli.Course}, players {menu.Aircraft.Players}/{cli.Aircraft.Players}, bots {menu.Match.VsBots.Count}/{cli.Match.VsBots.Count}, refusal {menu.CourseRefusal ?? "none"}/{cli.CourseRefusal ?? "none"})");
         ctx.Check(menu.Match.StuntRaceMinutes == ia.RaceWindowMinutes,
@@ -1000,8 +1000,8 @@ internal static class MenuInstantActionSuites
             ctx.Check(def.AceName != "Marshall Bill Redmann",
                 $"over the environment's own def ({def.AceName})");
             var spec = SessionSpec.FromMenu(cli, launch.Chapter, new[] { launch.Seats[0].PlaneNode }, launch.Mode, def);
-            ctx.Check(spec.Chapter == c.Chapter && spec.Scenario == c.Mission && spec.Stunt == (c.Mission == "stunt_flying") && spec.IaDef == def,
-                $"and derives the session spec the launcher builds ({spec.Chapter}, {spec.Scenario}, stunt={spec.Stunt})");
+            ctx.Check(spec.World.Chapter == c.Chapter && spec.World.Scenario == c.Mission && spec.Stunt == (c.Mission == "stunt_flying") && spec.World.IaDef == def,
+                $"and derives the session spec the launcher builds ({spec.World.Chapter}, {spec.World.Scenario}, stunt={spec.Stunt})");
             ctx.Check(!host.Shown, $"the host hid the presentation on the exit");
             host.Show(MenuReturnDestination.TopLevel);
             ctx.Check(shell.Screen == OriginalScreen.TopLevel && ia.PresetIndex == c.Preset,

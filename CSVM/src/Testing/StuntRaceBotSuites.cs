@@ -955,7 +955,7 @@ internal static class StuntRaceBotSuites
             }
         }
 
-        ctx.Note($"[{cell}] {session.Spec.Chapter}: zones in the order cleared {string.Join(", ", cleared)}, best {Time(racer)} ({steps} steps), fastest of {locks} locks {fastestLockMps:0.0} m/s");
+        ctx.Note($"[{cell}] {session.Spec.World.Chapter}: zones in the order cleared {string.Join(", ", cleared)}, best {Time(racer)} ({steps} steps), fastest of {locks} locks {fastestLockMps:0.0} m/s");
         ctx.Check(racer.RunsFinished == 1 && racer.BestTime is > 0f && cleared.Count >= run.TotalCount,
             $"[{cell}] the bot completes a run of all {run.TotalCount} zones (best {Time(racer)}, {racer.MostZones} zones at most, {steps} steps)");
         ctx.Check(locks > 0 && fastestLockMps <= StuntBotObjective.TopLockSpeedMps,

@@ -68,9 +68,9 @@ public sealed class SpawnPicker : IFlightStarts
 
     // What a log line names the launch and its multiplayer table by. The empty stage has neither a
     // chapter nor a net.zrd, so naming them there would point a reader at data the run never read.
-    private string Where => _spec.EmptyStage ? "stage=empty" : $"{_spec.Chapter}/{_spec.Mission}";
+    private string Where => _spec.World.EmptyStage ? "stage=empty" : $"{_spec.World.Chapter}/{_spec.World.Mission}";
 
-    private string NetTable => _spec.EmptyStage ? "spawn ring" : "net.zrd";
+    private string NetTable => _spec.World.EmptyStage ? "spawn ring" : "net.zrd";
 
     /// <summary>The one spawn list the session walks: the mission's <c>ia.json</c> entries for
     /// <paramref name="scenario"/>, else a Dogfight launch's <c>net.zrd</c> free-for-all block. With
@@ -84,7 +84,7 @@ public sealed class SpawnPicker : IFlightStarts
         NetSpawns = false;
         // The empty stage has no mission, so there is nothing to read. A flight takes the --pos
         // override placed over the grid origin; a Dogfight walks the stage's own table.
-        if (_spec.EmptyStage)
+        if (_spec.World.EmptyStage)
         {
             if (!_spec.Versus)
                 return null;
@@ -175,12 +175,12 @@ public sealed class SpawnPicker : IFlightStarts
             // Silent with no mission to read (a lab, a headless test): that is not a data problem.
             // A mission that HAS a zrdr and still has no record is, so that one says so.
             if (missionZrdr.Exists)
-                Log.Warn("flight", $"no PLAYER_INIT for {_spec.Chapter}/{_spec.Mission}, starting on the shipped-majority throttle/speed");
+                Log.Warn("flight", $"no PLAYER_INIT for {_spec.World.Chapter}/{_spec.World.Mission}, starting on the shipped-majority throttle/speed");
             return (instantAction ? SpawnPoints.InstantActionThrottleFrac : SpawnPoints.DefaultThrottleFrac,
                 SpawnPoints.DefaultSpeedMps);
         }
         float throttle = instantAction ? SpawnPoints.InstantActionThrottleFrac : init.ThrottleFrac;
-        Log.Info("flight", $"start [{_spec.Chapter}/{_spec.Mission}] throttle={throttle:0.00} speed={init.SpeedMps:0.#}m/s ({init.SpeedMps * 2.2369363f:0}mph)");
+        Log.Info("flight", $"start [{_spec.World.Chapter}/{_spec.World.Mission}] throttle={throttle:0.00} speed={init.SpeedMps:0.#}m/s ({init.SpeedMps * 2.2369363f:0}mph)");
         return (throttle, init.SpeedMps);
     }
 
@@ -216,7 +216,7 @@ public sealed class SpawnPicker : IFlightStarts
             int i = SeatEntries is { } entries && playerIndex < entries.Length
                 ? entries[playerIndex]
                 : (spawnBase + playerIndex) % spawns.Count;
-            string list = NetSpawns ? NetTable : ScenarioOverride ?? _spec.Scenario;
+            string list = NetSpawns ? NetTable : ScenarioOverride ?? _spec.World.Scenario;
             return LogSpawn($"{tag}{list} #{i} of {spawns.Count}", spawns[i]);
         }
         // No instant-action spawns (only IA1 folders have ia.json), use the story-mission
@@ -224,7 +224,7 @@ public sealed class SpawnPicker : IFlightStarts
         if (SpawnPoints.LoadPlayerInit(missionZrdr) is { } init)
             return LogSpawn("PLAYER_INIT", init.Spawn);
 
-        Log.Warn("flight", $"no ia.json / PLAYER_INIT spawn for {_spec.Chapter}/{_spec.Mission}, using fallback spawn");
+        Log.Warn("flight", $"no ia.json / PLAYER_INIT spawn for {_spec.World.Chapter}/{_spec.World.Mission}, using fallback spawn");
         return (new Vector3(-6200, 500, -3300), new Vector3(-5700, 350, -6300));
     }
 

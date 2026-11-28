@@ -68,7 +68,7 @@ internal static class NetSeatSuites
         var spec = SessionSpec.Parse(new[] { "--vs" }.Concat(NetCombatSuites.Arena(ctx, gateChapterGamez: false))
             .Concat(new[] { "--players=1", "--spawn=0" }).ToArray());
         var picker = new SpawnPicker(spec);
-        var table = picker.LoadSpawnList(missionZrdr, spec.Scenario);
+        var table = picker.LoadSpawnList(missionZrdr, spec.World.Scenario);
         if (table is not { Count: >= 4 })
         {
             throw new SuiteSkippedException($"{NetCombatSuites.ArenaTable(ctx, spec)} holds no usable spawn table");
@@ -224,7 +224,7 @@ internal static class NetSeatSuites
         var spec = SessionSpec.Parse(new[] { "--vs" }.Concat(NetCombatSuites.Arena(ctx, gateChapterGamez: false))
             .Concat(new[] { "--players=1", "--spawn=0" }).ToArray());
         var picker = new SpawnPicker(spec);
-        var table = picker.LoadSpawnList(missionZrdr, spec.Scenario);
+        var table = picker.LoadSpawnList(missionZrdr, spec.World.Scenario);
         if (table is not { Count: >= 3 })
         {
             throw new SuiteSkippedException($"{NetCombatSuites.ArenaTable(ctx, spec)} holds no usable spawn table");

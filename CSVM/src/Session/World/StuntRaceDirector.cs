@@ -106,7 +106,7 @@ internal sealed class StuntRaceDirector
             }
         }
 
-        var bests = ScoreStore.ForSession(_spec.ScoresPath, _spec.ScoresThrowaway);
+        var bests = ScoreStore.ForSession(_spec.World.ScoresPath, _spec.ScoresThrowaway);
         race.BestImproved += racer => RecordBest(bests, racer, course: _spec.Course != null);
         race.BeginOpening(OpeningSeconds(inputs.FirstCount));
         Log.Info("flight", $"stunt race: {_field.SeatRigs.Count} pilots over {race.ZoneCount} danger zones, a {StuntRace.FormatClock(race.WindowSeconds)} time attack, best run ranks{(race.Replicated ? ", the host's board and window replicated here" : "")}");

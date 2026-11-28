@@ -178,7 +178,7 @@ internal static class CourseLaunchSuites
         try
         {
             bool built = session.StartSession();
-            ctx.Check(built && spec.Stunt && spec.Mission == "IA1", $"a --course={Chapter}/{Sample} stunt flight builds over {spec.Chapter}/{spec.Mission}");
+            ctx.Check(built && spec.Stunt && spec.World.Mission == "IA1", $"a --course={Chapter}/{Sample} stunt flight builds over {spec.World.Chapter}/{spec.World.Mission}");
             if (!built || session.SeatRigs.FirstOrDefault()?.Controller is not { } plane
                 || plane.Modes.Stunt is not { Course: { } course } run)
             {

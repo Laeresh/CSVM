@@ -153,10 +153,6 @@ public sealed record SessionSpec
     /// <c>ia.json</c> carries the Danger Zone course. No multiplayer folder ships one.</summary>
     public const string StuntRaceMission = "IA1";
 
-    // The sim frame a bare `--crash` (no `=frame`) fires at, early enough that
-    // the default `--frames=` screenshot lands mid-break-up rather than pre-impact.
-    private const int DefaultCrashFrame = 5;
-
     private List<Note> _notes = new();
 
     // What the command line asked for. Private, because a vote is not an outcome: several flags
@@ -300,9 +296,6 @@ public sealed record SessionSpec
 
     /// <summary>Resolved. The chapter world is built instead of a single parked plane.</summary>
     public bool WorldMode { get; private set; }
-    /// <summary>Resolved. <c>--stage=empty</c> survived: no gamez at all, a generated grid
-    /// over a collidable ground plane.</summary>
-    public bool EmptyStage { get; private set; }
 
     /// <summary>Whether this session builds the world's colliders, the one definition every
     /// consumer reads. Flight needs them to fly into things; the headless damage sweep and the
@@ -312,124 +305,23 @@ public sealed record SessionSpec
 
     // ---- The world ----------------------------------------------------------------------------
 
-    public string Chapter { get; private set; } = "C1";
-    /// <summary>Resolved. A chapter world was asked for, by <c>--chapter</c>/<c>--chapter=</c>,
-    /// or by <c>--node=</c>, whose subtree comes out of the chapter's gamez.</summary>
-    public bool ChapterGiven { get; private set; }
-    public string Mission { get; private set; } = "IA1";
-    /// <summary>Resolved. Which instant-action scenario's spawn list to use. <c>--stunt</c>
-    /// forces "stunt_flying" and <c>--vs</c> forces "dogfight_ace", unless the tester pinned
-    /// another one for a specific spawn.</summary>
-    public string Scenario { get; private set; } = "zeppelin_run";
-    public bool ScenarioExplicit { get; private set; }
-    /// <summary><c>--ia=&lt;path&gt;</c>: fly a mission described by a hand-authored
-    /// <c>InstantActionDef</c> JSON file (<c>Mech3.InstantAction.LoadFromJson</c>) instead of the
-    /// chapter's own shipped <c>ia.zrd.json</c>. Null when the flag was absent, the value is only
-    /// the path; loading it is the runtime's job, which keeps this
-    /// type free of file I/O.</summary>
-    public string? IaPath { get; private set; }
-    /// <summary><c>--campaign=&lt;profile&gt;:&lt;seq&gt;</c>: a campaign session, a selected
-    /// <see cref="Session.Campaign.CampaignProfileStore"/> profile plus a <c>cm_sequence.zrd</c> mission
-    /// index, carried here as plain values. Null when the flag was absent; loading the profile and
-    /// building the mission are the runtime's job, the contract <see cref="IaPath"/> keeps. No new
-    /// <see cref="SessionMode"/>: a content arg with no other mode vote resolves to
-    /// <see cref="SessionMode.Fly"/>, the same way <c>--stunt</c>/<c>--vs</c> ride it.</summary>
-    public string? CampaignProfile { get; private set; }
-    /// <summary>The <c>:&lt;seq&gt;</c> half of <c>--campaign=</c>; null when it was omitted or
-    /// unparseable, in which case a warning is recorded and only the profile name is kept.</summary>
-    public int? CampaignMissionSeq { get; private set; }
+    /// <summary>Which world and mission this session loads, and what populates it
+    /// (<see cref="WorldSpec"/>). Filled by <see cref="Parse"/>; a derived spec shares it.</summary>
+    public WorldSpec World { get; private set; } = new();
 
-    /// <summary>The aeroplane the cabin settled for the wingman when a human holds its saved plane.
-    /// Null when the wingman flies that saved plane. Only a campaign launch from the menu sets it;
-    /// no flag names it.</summary>
-    public Net.CoopWingmanMessage? CampaignWingman { get; private set; }
-    /// <summary><c>--profiles=&lt;dir&gt;</c>: the campaign profile store this process reads and
-    /// writes in place of <c>user://Profiles/</c>, so a probe never touches a player's own
-    /// profiles. Null when the flag was absent. Kept as the raw value; resolving it is
-    /// <see cref="Session.Campaign.CampaignProfileStore.ForSession"/>'s job.</summary>
-    public string? ProfilesDir { get; private set; }
-    /// <summary><c>--scores=&lt;path&gt;</c>: the stunt best-time file this process reads and writes
-    /// in place of <c>user://stunt_scores.json</c>. Null when the flag was absent. Kept as the raw
-    /// value; resolving it is <see cref="Flight.Modes.ScoreStore.ForSession(string, bool)"/>'s job.</summary>
-    public string? ScoresPath { get; private set; }
     /// <summary>Resolved. This run's stunt bests are kept in memory and never saved. It holds
     /// for a pinned run (<see cref="Det"/>), a scripted one (<see cref="ScriptedBy"/>, even under
     /// <c>--no-det</c>) and synthetic splits (<see cref="LabSpec.DebugScoreboard"/>). The <c>--scores=</c>
     /// flag beats it. The player's record then holds only played runs, and a scripted board reads
     /// the same on every machine.</summary>
     public bool ScoresThrowaway =>
-        string.IsNullOrWhiteSpace(ScoresPath) && (Det || ScriptedBy.Length > 0 || Labs.DebugScoreboard);
-    /// <summary><c>--no-crash-loss</c>: losing the aircraft leaves the campaign mission running,
-    /// so a session being debugged can fly on past a crash. The game default is the original's
-    /// rule, which ends the mission lost (<c>docs/formats/objectives.md</c>, "Win and loss").
-    /// Read by <c>GameSession</c> alone; nothing else here derives from it.</summary>
-    public bool NoCrashLoss { get; private set; }
-    /// <summary>Set only by <see cref="FromMenu"/>: the launchscreen wizard's own built
-    /// <c>InstantActionDef</c>, null on every CLI launch since <c>--ia=</c> carries a path
-    /// instead. Only ever carried onto the record here, never loaded or built, the same
-    /// purity contract <see cref="IaPath"/> (a path, not a load) already keeps.</summary>
-    public InstantActionDef? IaDef { get; private set; }
-    /// <summary>Set only by <see cref="FromMenu"/>: the wingmen's fit from the wizard's loadout
-    /// screen, null for the stock fit and on every CLI launch. Kept beside <see cref="IaDef"/>
-    /// rather than on it because a fit is a flight type the Mech3 def must not name.</summary>
-    public LoadoutChoice? IaWingmanLoadout { get; private set; }
-    /// <summary>The <c>--stage=</c> value as given, unvalidated, only "empty" names a stage.
-    /// Whether it survived is <see cref="EmptyStage"/>.</summary>
-    public string? Stage { get; private set; }
-    public string? NodeName { get; private set; }
-    public string? DestroyName { get; private set; }
-    /// <summary><c>--crash[=frame]</c>: the fixed sim frame (<see cref="Utils.GameClock.Frame"/>)
-    /// at which every player's <see cref="Flight.Airframe.FlightController.DebugForceCrash"/> fires, the
-    /// only headless trigger for the per-player crash rig (no live collision analog exists).
-    /// Null when the flag was absent.</summary>
-    public int? CrashFrame { get; private set; }
+        string.IsNullOrWhiteSpace(World.ScoresPath) && (Det || ScriptedBy.Length > 0 || Labs.DebugScoreboard);
 
     // ---- The aircraft -------------------------------------------------------------------------
 
     /// <summary>The aircraft flown and fought, their weapons, assists and liveries
     /// (<see cref="AircraftSpec"/>). Filled by <see cref="Parse"/>; a derived spec shares it.</summary>
     public AircraftSpec Aircraft { get; private set; } = new();
-
-    /// <summary><c>--zep=&lt;chapter&gt;/&lt;mission&gt;:&lt;record&gt;[:team=&lt;id&gt;][:pos=x/y/z]</c>: one
-    /// zeppelin record's hull grafted onto <c>--stage=empty</c> and wired through
-    /// <c>ZeppelinRuntime</c> the way a mission's own is (docs/cli.md). Null when the flag was
-    /// absent. ⚠ Takes <see cref="Chapter"/> and <see cref="Mission"/> with it: the record's
-    /// gamez, textures, nets and <c>zeppelins.zrd.json</c> are all read off those, so the graft
-    /// needs no second chapter/mission pair threaded through the build.</summary>
-    public ZepStageSpec? Zep { get; private set; }
-
-    /// <summary><c>--craters</c>: arm the rocket carve for this run, so every rocket warhead's
-    /// ground burst digs a bowl. Off by default and saved nowhere. No screen offers the carve, so
-    /// this flag and the options file's own <c>rocketCraters</c> key are its two doors. This one
-    /// survives <c>--det</c>, which reads no saved option, so a probe can photograph a bowl
-    /// without any pinned golden ever seeing one.</summary>
-    public bool Craters { get; private set; }
-
-    /// <summary><c>--generators[=plane]</c>: run the mission's egen enemy generators;
-    /// each surviving generator spawns AI aircraft on its decoded wave/period cycle through the
-    /// same runtime spawn seam <c>--ai=</c> uses. The optional value picks the airframe of a
-    /// generator that authors no <c>vehicle.params</c>; a label that names no block builds
-    /// nothing, the decoded rule, never this airframe.</summary>
-    public bool Generators { get; private set; }
-    /// <summary>Which plane <c>--generators</c> spawns; the default is the default flight plane.</summary>
-    public string GeneratorsPlane { get; private set; } = "player_bhawk";
-    /// <summary><c>--zeppelins</c>: place and fly the mission's zeppelins (M4 F17), each
-    /// <c>zeppelins.zrd.json</c> record whose world node and net resolve is set to its authored
-    /// position/yaw/pitch and moved along its net under the record's speed/accel/pitch/rate
-    /// limits (a kinematic node follow, no flight model).</summary>
-    public bool Zeppelins { get; private set; }
-    /// <summary><c>--wake-turrets</c>: wake every dormant world AA emplacement at build (M4
-    /// C9b). The emplacements themselves always build with a chapter flight; 22 of the 26
-    /// standalone <c>ai.zrd</c> entries ship <c>ACTIVATED 0</c> and the real wake mechanism is
-    /// the mission script's <c>WAKEUP_TURRETS</c>, which M4 does not implement, this flag is
-    /// the documented, logged stand-in, never a silent default.</summary>
-    public bool WakeTurrets { get; private set; }
-    /// <summary><c>--wake-generators</c>: grant every generator a campaign mission's script gates
-    /// behind <c>WAKEUP_GENERATOR</c> the whole of that script's credit at session build, so a
-    /// headless run launches without playing the mission up to the objective. A logged stand-in
-    /// for the objective's own grant, never a silent default; inert outside a campaign mission,
-    /// whose generators run uncredited anyway.</summary>
-    public bool WakeGenerators { get; private set; }
 
     // ---- The --det bundle, resolved in one place -----------------------------------------------
 
@@ -553,6 +445,11 @@ public sealed record SessionSpec
             {
                 continue;
             }
+            if (s.World.Take(arg, notes))
+            {
+                s.HasContentArg |= s.World.HasContentArg;
+                continue;
+            }
             if (s.Aircraft.Take(arg, notes))
             {
                 s.HasContentArg |= AircraftSpec.IsContentArg(arg);
@@ -593,10 +490,6 @@ public sealed record SessionSpec
                 s.Aircraft.TakeDamagePreset(arg["--damage=".Length..], notes);
                 s.HasContentArg = true;
             }
-            else if (arg == "--chapter") { s.ChapterGiven = true; s.HasContentArg = true; }
-            else if (arg.StartsWith("--chapter=")) { s.Chapter = arg["--chapter=".Length..]; s.ChapterGiven = true; s.HasContentArg = true; }
-            else if (arg.StartsWith("--stage=")) { s.Stage = arg["--stage=".Length..]; s.HasContentArg = true; }
-            else if (arg.StartsWith("--node=")) { s.NodeName = arg["--node=".Length..]; s.HasContentArg = true; }
             else if (arg == "--fly") { s._flyArg = true; s.HasContentArg = true; }
             else if (arg == "--stunt") { s._stuntArg = true; s.HasContentArg = true; }
             else if (arg.StartsWith("--course=")) { s._courseArg = arg["--course=".Length..]; s._stuntArg = true; s.HasContentArg = true; }
@@ -607,7 +500,6 @@ public sealed record SessionSpec
             else if (arg == "--zvz") { s._zvzArg = true; }
             else if (arg == "--freecam") { s._freecamArg = true; s.HasContentArg = true; }
             else if (arg == "--anim-lab") { s._animLabArg = true; s.HasContentArg = true; }
-            else if (arg == "--no-crash-loss") { s.NoCrashLoss = true; }
             else if (arg == "--det") { s._detArg = true; }
             else if (arg.StartsWith("--movie=")) { s.MovieName = arg["--movie=".Length..]; s.HasContentArg = true; }
             else if (arg == "--skip-intro") { s.SkipIntro = true; }
@@ -616,64 +508,6 @@ public sealed record SessionSpec
             else if (arg.StartsWith("--menu=")) { s.ForceMenu = true; s.MenuStartScreen = arg["--menu=".Length..]; }
             else if (arg.StartsWith("--presentation=")) { s.PresentationOverride = arg["--presentation=".Length..]; }
             else if (arg.StartsWith("--debug-graphics-switch=")) { s.DebugGraphicsSwitch = ParseFrameList(arg["--debug-graphics-switch=".Length..]); }
-            else if (arg.StartsWith("--destroy=")) { s.DestroyName = arg["--destroy=".Length..]; }
-            else if (arg == "--crash") { s.CrashFrame = DefaultCrashFrame; }
-            else if (arg.StartsWith("--crash=")) { s.CrashFrame = int.Parse(arg["--crash=".Length..]); }
-            else if (arg == "--craters") { s.Craters = true; }
-            else if (arg == "--generators") { s.Generators = true; }
-            else if (arg.StartsWith("--generators=")) { s.Generators = true; s.GeneratorsPlane = arg["--generators=".Length..]; }
-            else if (arg == "--zeppelins") { s.Zeppelins = true; }
-            else if (arg.StartsWith("--zep="))
-            {
-                var zepSegments = arg["--zep=".Length..].Split(':');
-                var zepWhere = zepSegments[0].Split('/');
-                if (zepWhere.Length != 2 || zepWhere[0].Length == 0 || zepWhere[1].Length == 0
-                    || zepSegments.Length < 2 || zepSegments[1].Length == 0)
-                {
-                    s.Print($"--zep='{arg["--zep=".Length..]}' is not <chapter>/<mission>:<record>; ignoring it");
-                }
-                else
-                {
-                    int? zepTeam = null;
-                    Vector3? zepPos = null;
-                    string? zepNet = null;
-                    for (int si = 2; si < zepSegments.Length; si++)
-                    {
-                        if (zepSegments[si].StartsWith("team="))
-                            zepTeam = int.Parse(zepSegments[si]["team=".Length..]);
-                        else if (zepSegments[si].StartsWith("pos="))
-                            zepPos = ParseVec3Slashed(zepSegments[si]["pos=".Length..]);
-                        else if (zepSegments[si].StartsWith("net="))
-                            zepNet = zepSegments[si]["net=".Length..];
-                    }
-                    s.Zep = new ZepStageSpec(zepWhere[0], zepWhere[1], zepSegments[1], zepTeam, zepPos, zepNet);
-                    s.HasContentArg = true;
-                }
-            }
-            else if (arg == "--wake-turrets") { s.WakeTurrets = true; }
-            else if (arg == "--wake-generators") { s.WakeGenerators = true; }
-            else if (arg.StartsWith("--mission=")) { s.Mission = arg["--mission=".Length..]; }
-            else if (arg.StartsWith("--scenario=")) { s.Scenario = arg["--scenario=".Length..]; s.ScenarioExplicit = true; }
-            else if (arg.StartsWith("--ia=")) { s.IaPath = arg["--ia=".Length..]; }
-            else if (arg.StartsWith("--campaign="))
-            {
-                string val = arg["--campaign=".Length..];
-                int lastColon = val.LastIndexOf(':');
-                if (lastColon > 0
-                    && int.TryParse(val[(lastColon + 1)..], NumberStyles.Integer, CultureInfo.InvariantCulture, out int seq))
-                {
-                    s.CampaignProfile = val[..lastColon];
-                    s.CampaignMissionSeq = seq;
-                }
-                else
-                {
-                    s.CampaignProfile = val;
-                    notes.Add(new Note("core", $"--campaign={val} has no ':<seq>' mission index, profile only, no mission chosen"));
-                }
-                s.HasContentArg = true;
-            }
-            else if (arg.StartsWith("--profiles=")) { s.ProfilesDir = arg["--profiles=".Length..]; }
-            else if (arg.StartsWith("--scores=")) { s.ScoresPath = arg["--scores=".Length..]; }
             else if (TryWordFlag(arg, notes, out var wordSetting, out string? flagWord))
             {
                 s.WordFlags[wordSetting] = flagWord ?? s.WordFlags[wordSetting];
@@ -691,7 +525,7 @@ public sealed record SessionSpec
 
     /// <summary>The spec for a launchscreen launch, one plane per player, derived from the pristine command line <paramref name="cli"/>,
     /// never the last session's spec. ⚠ Does not re-resolve: every menu-settable field must be written here, or the pristine
-    /// base drops it. An <paramref name="iaDef"/> decides <see cref="Scenario"/> and <see cref="Stunt"/> instead, and a <paramref name="course"/> is settled as <c>--course=</c> is; <paramref name="fromLobby"/> marks a network lobby's, which no network refusal meets. The vs arguments
+    /// base drops it. An <paramref name="iaDef"/> decides <see cref="WorldSpec.Scenario"/> and <see cref="Stunt"/> instead, and a <paramref name="course"/> is settled as <c>--course=</c> is; <paramref name="fromLobby"/> marks a network lobby's, which no network refusal meets. The vs arguments
     /// are a screen's rules, a Stunt Race's window among them, and <paramref name="bots"/> the
     /// join board's rows a local Dogfight or stunt run seats. ⚠ A lobby launch flies its type's map (<see cref="StuntRaceMission"/> and the rest) whatever <c>--mission</c> says,
     /// the type being all a guest hears.</summary>
@@ -718,17 +552,25 @@ public sealed record SessionSpec
                 (deathmatch || stunt) && bots != null ? bots.ToArray() : Array.Empty<VsBotEntry>(),
                 vsKills, vsTimeMinutes, vsLives, vsAutoRespawn,
                 iaDef?.RaceWindowMinutes ?? (race ? vsTimeMinutes : null)),
-            Mission = type switch
-            {
-                DogfightMissionType.CaptureTheFlag => CtfMission,
-                DogfightMissionType.ZeppelinVsZeppelin => ZvzMission,
-                DogfightMissionType.StuntRace => StuntRaceMission,
-                _ => mode == MenuMode.Versus ? DeathmatchMission : cli.Mission,
-            },
-            // A race flies the course alone: an --ia= mission on the command line would bring its
-            // director, waves and objective along.
-            IaPath = race ? null : cli.IaPath,
-            Chapter = chapter,
+            World = cli.World.WithMenu(chapter,
+                type switch
+                {
+                    DogfightMissionType.CaptureTheFlag => CtfMission,
+                    DogfightMissionType.ZeppelinVsZeppelin => ZvzMission,
+                    DogfightMissionType.StuntRace => StuntRaceMission,
+                    _ => mode == MenuMode.Versus ? DeathmatchMission : cli.World.Mission,
+                },
+                // A race flies the course alone: an --ia= mission on the command line would bring its
+                // director, waves and objective along.
+                race ? null : cli.World.IaPath,
+                iaDef?.MissionType ?? mode switch
+                {
+                    MenuMode.Stunt => "stunt_flying",
+                    MenuMode.Versus => "dogfight_ace",
+                    _ => "zeppelin_run",
+                },
+                iaDef,
+                iaDef != null ? iaWingmanLoadout : null),
             // An empty pick cannot come from the launchscreen (it launches only when every joined
             // slot is locked, and it needs at least one), so this falls back to the command line's
             // plane rather than to whatever the last session flew.
@@ -738,15 +580,7 @@ public sealed record SessionSpec
             Versus = mode == MenuMode.Versus,
             Mode = SessionMode.Fly,
             // --stage=empty keeps its bare stage, as Parse rules for a command-line flight.
-            WorldMode = !cli.EmptyStage,
-            Scenario = cli.ScenarioExplicit ? cli.Scenario : iaDef?.MissionType ?? mode switch
-            {
-                MenuMode.Stunt => "stunt_flying",
-                MenuMode.Versus => "dogfight_ace",
-                _ => "zeppelin_run",
-            },
-            IaDef = iaDef,
-            IaWingmanLoadout = iaDef != null ? iaWingmanLoadout : null,
+            WorldMode = !cli.World.EmptyStage,
         };
         spec.ResolveCourse(fromLobby);
         return spec;
@@ -764,19 +598,14 @@ public sealed record SessionSpec
         Net.CoopWingmanMessage? wingman = null) =>
         cli with
         {
-            CampaignProfile = profile,
-            CampaignMissionSeq = seq,
-            CampaignWingman = wingman,
+            World = cli.World.WithCampaign(profile, seq, wingman),
             Aircraft = cli.Aircraft.WithPlanes(planeNodes.ToArray(), customs ?? Array.Empty<CustomPlaneDef?>(),
                 fits ?? Array.Empty<LoadoutChoice?>(), Mathf.Clamp(players, 1, Display.SplitScreen.MaxPlayers)),
             Match = cli.Match.WithCoop(),
             Stunt = false,
             Versus = false,
-            IaDef = null,
-            IaWingmanLoadout = null,
             Mode = SessionMode.Fly,
             WorldMode = true,
-            ChapterGiven = true,
         };
 
     /// <summary>The saved difficulty option folded in, the rule the saved graphics mode follows:
@@ -924,14 +753,14 @@ public sealed record SessionSpec
     /// touches, so <see cref="Session.Campaign.CampaignDirector.ResolveSpec"/> reads the sequence and calls
     /// this; the rest of the build then sees an ordinary chapter/mission session.</summary>
     public SessionSpec WithCampaignMission(string chapter, string mission) =>
-        this with { Chapter = chapter, Mission = mission, ChapterGiven = true };
+        this with { World = World.WithMission(chapter, mission) };
 
-    /// <summary>A copy with <see cref="Zeppelins"/>/<see cref="Generators"/> turned on for a
+    /// <summary>A copy with <see cref="WorldSpec.Zeppelins"/>/<see cref="WorldSpec.Generators"/> turned on for a
     /// campaign mission that ships the data; <see cref="Launch.GameSession"/> calls this once
     /// <see cref="WithCampaignMission"/> has settled the chapter/mission <see cref="FromCampaign"/>
     /// could not yet know. ORs rather than overwrites, so an explicit CLI flag survives.</summary>
     public SessionSpec WithCampaignZeppelins(bool hasZeppelins, bool hasGenerators) =>
-        this with { Zeppelins = Zeppelins || hasZeppelins, Generators = Generators || hasGenerators };
+        this with { World = World.WithCampaignZeppelins(hasZeppelins, hasGenerators) };
 
     /// <summary>A copy flying <paramref name="planeNode"/> as the seated pilot's aircraft, with the
     /// hangar build and stored fit that go with it. The counterpart of <see cref="FromCampaign"/>'s
@@ -1039,18 +868,7 @@ public sealed record SessionSpec
             Warn("core", "--vs beats --stunt (fixed precedence, not last-wins); dropping stunt mode");
             stunt = false;
         }
-        // --stunt is free flight over the mission's danger zones: the flight path plus the
-        // stunt_flying spawn list, unless the tester pinned another scenario for a specific spawn.
-        if (stunt && !ScenarioExplicit)
-        {
-            Scenario = "stunt_flying";
-        }
-        // --vs is free-for-all splitscreen deathmatch: the flight path plus the dogfight_ace
-        // spawn list, unless the tester pinned another scenario for a specific spawn.
-        if (vs && !ScenarioExplicit)
-        {
-            Scenario = "dogfight_ace";
-        }
+        World.ResolveScenario(stunt, vs);
         // --anim-lab is the animation debugger's stage: the chapter world under the lab's own
         // clock, with no flight controller. The most specific mode of all, so it wins outright,
         // combining it with a flight/viewer/spectator mode is a contradiction.
@@ -1082,7 +900,7 @@ public sealed record SessionSpec
         }
         // --node= is a single-subtree INSPECTION stage: the static viewer unless the anim lab was
         // asked for. Neither flight nor the spectator view has anything to do with one object.
-        if (NodeName != null && !animLab)
+        if (World.NodeName != null && !animLab)
         {
             if (fly || stunt || freecam)
             {
@@ -1090,7 +908,7 @@ public sealed record SessionSpec
                 fly = stunt = vs = freecam = false;
             }
             viewer = true;
-            ChapterGiven = true; // the subtree comes out of the chapter's gamez
+            World.TakeNodeChapter(); // the subtree comes out of the chapter's gamez
         }
         if (HasContentArg && !viewer && !freecam && !animLab)
         {
@@ -1104,7 +922,7 @@ public sealed record SessionSpec
         Stunt = stunt;
         Versus = vs;
         DamageLab = damageLab;
-        Match.ResolveRules(_notes, Versus, _ctfArg, _zvzArg, CampaignProfile != null);
+        Match.ResolveRules(_notes, Versus, _ctfArg, _zvzArg, World.CampaignProfile != null);
 
         Placement.ResolveViews(_notes, Mode);
         Labs.ResolveWeaponLab(_notes, Fly);
@@ -1118,43 +936,10 @@ public sealed record SessionSpec
         Aircraft.ResolveStaging(_notes, Fly || Stunt);
         Labs.Resolve(_notes);
 
-        // --stage= replaces the chapter world outright, so it is a flight/spectator affair: there
-        // is no gamez to inspect, which is what the static viewer and the anim lab exist for.
-        if (Stage != null)
-        {
-            if (!string.Equals(Stage, "empty", StringComparison.OrdinalIgnoreCase))
-            {
-                Print($"--stage='{Stage}' is not a known stage (only 'empty'); ignoring");
-            }
-            else if (Mode == SessionMode.Viewer || Mode == SessionMode.AnimLab || NodeName != null)
-            {
-                Print("--stage=empty has no gamez to inspect; ignoring it in --viewer/--anim-lab/--node=");
-            }
-            else
-            {
-                EmptyStage = true;
-            }
-        }
-        // --zep= reads its record's gamez, textures, nets and zeppelins.zrd off the chapter and
-        // mission it names, so it takes both rather than threading a second pair through the build.
-        // ⚠ Empty stage only: a chapter world already places that hull through --zeppelins.
-        if (Zep is { } zep)
-        {
-            if (!EmptyStage)
-            {
-                Print("--zep= grafts onto --stage=empty; a chapter world places its own with --zeppelins. Ignoring it");
-                Zep = null;
-            }
-            else
-            {
-                Chapter = zep.Chapter;
-                Mission = zep.Mission;
-                ChapterGiven = true;
-            }
-        }
+        World.ResolveStage(_notes, Mode);
         // The static viewer shows a chapter world when asked for one, else the parked plane.
         // Flight, the spectator view and the anim lab always need the world built.
-        WorldMode = !EmptyStage && (Fly || Freecam || AnimLab || (Viewer && ChapterGiven));
+        WorldMode = !World.EmptyStage && (Fly || Freecam || AnimLab || (Viewer && World.ChapterGiven));
         Aircraft.ResolvePlayers(_notes, Fly);
         Match.ResolveBots(_notes, Versus, Stunt, Aircraft.Players);
         ResolveCourse();
@@ -1177,7 +962,7 @@ public sealed record SessionSpec
         // the two values it PINS are the only ones that have to be written down.
         Placement.ResolveDet(Det, Probes.ScreenshotShots > 1);
 
-        Placement.ResolveRouting(_notes, Fly, Versus, EmptyStage);
+        Placement.ResolveRouting(_notes, Fly, Versus, World.EmptyStage);
     }
 
     // An authored course flies on every seat, each local pilot and bot on a run of its own. A network
@@ -1201,13 +986,11 @@ public sealed record SessionSpec
         CourseRefusal = slash <= 0 || slash == arg.Length - 1 ? $"'{arg}' is not <chapter>/<name>"
             : Versus ? "--vs is a Dogfight, and an authored course is a stunt run"
             : !fromLobby && (Match.NetHostPort != null || Match.NetJoin != null) ? "--net-host/--net-join has no lobby to send the course to every machine; pick it in the lobby's Mission Options"
-            : EmptyStage ? "--stage=empty has no chapter world to fly it over"
+            : World.EmptyStage ? "--stage=empty has no chapter world to fly it over"
             : null;
         if (CourseRefusal == null)
         {
-            Chapter = Course.Value.Chapter;
-            ChapterGiven = true;
-            Mission = "IA1";
+            World = World.WithMission(Course.Value.Chapter, "IA1");
 
             // More than one pilot races the course, a Stunt Race on its window as Instant Action's exit names it.
             if (Aircraft.Players + Match.VsBots.Count > 1)
@@ -1240,9 +1023,7 @@ public sealed record SessionSpec
         }
 
         CourseEdit = (chapter, slash < 0 || slash == arg.Length - 1 ? null : arg[(slash + 1)..]);
-        Chapter = chapter;
-        ChapterGiven = true;
-        Mission = "IA1";
+        World = World.WithMission(chapter, "IA1");
     }
 
     private void Warn(string category, string message) => _notes.Add(new Note(category, message));

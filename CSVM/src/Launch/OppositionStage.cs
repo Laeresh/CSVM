@@ -92,7 +92,7 @@ internal sealed class OppositionStage
         var basis = lead.GlobalTransform.Basis;
         var fwd = -basis.Z;
         var right = basis.X;
-        var anchors = spec.EmptyStage ? SquadronAnchors(aiPlanes) : null;
+        var anchors = spec.World.EmptyStage ? SquadronAnchors(aiPlanes) : null;
         List<AiNet>? nets = null;
         bool netsTried = false;
         int fanIndex = 0;
@@ -119,12 +119,12 @@ internal sealed class OppositionStage
                     }
                     catch (Exception e)
                     {
-                        Log.Warn("flight", $"--ai: cannot read {spec.Chapter}'s patrol nets: {e.Message}");
+                        Log.Warn("flight", $"--ai: cannot read {spec.World.Chapter}'s patrol nets: {e.Message}");
                     }
                 }
                 net ??= nets != null ? AiNets.Resolve(nets, entry.Net) : null;
                 if (net == null)
-                    Log.Warn("flight", $"--ai: net '{entry.Net}' is neither the built-in '{EmptyStage.PatrolNetName}' ring nor a net in {spec.Chapter}'s neindex; '{planeName}' spawns without a patrol");
+                    Log.Warn("flight", $"--ai: net '{entry.Net}' is neither the built-in '{EmptyStage.PatrolNetName}' ring nor a net in {spec.World.Chapter}'s neindex; '{planeName}' spawns without a patrol");
             }
             for (int k = 0; k < entry.Count; k++)
             {
@@ -186,7 +186,7 @@ internal sealed class OppositionStage
         ProjectilePool? projectiles, WeaponDefs weaponDefs)
     {
         var spec = _in.Spec;
-        if (!(spec.Zeppelins || iaZeppelinRun || spec.Zep != null || spec.Match.MissionType == DogfightMissionType.ZeppelinVsZeppelin))
+        if (!(spec.World.Zeppelins || iaZeppelinRun || spec.World.Zep != null || spec.Match.MissionType == DogfightMissionType.ZeppelinVsZeppelin))
         {
             return null;
         }
@@ -198,13 +198,13 @@ internal sealed class OppositionStage
         }
         catch (IOException e)
         {
-            Log.Info("world", $"zep: no zeppelins file for {spec.Chapter}/{spec.Mission}: {e.Message}");
+            Log.Info("world", $"zep: no zeppelins file for {spec.World.Chapter}/{spec.World.Mission}: {e.Message}");
             zepDefs = new List<ZeppelinDef>();
         }
         IReadOnlyList<AiNet> zepNets;
         int? zepTeamOverride = null;
         Vector3? zepSeat = null;
-        if (spec.Zep is { } graft)
+        if (spec.World.Zep is { } graft)
         {
             (zepDefs, zepNets, zepSeat) = GraftedZeppelin(zepDefs, graft);
             zepTeamOverride = graft.Team;
@@ -242,7 +242,7 @@ internal sealed class OppositionStage
         // B14: the zeppelin sub-parts are the one thing that makes a structure selectable. The
         // zeppelins are built AFTER the rigs, so the feed is bound here, not in the assembler. Every pane shares the one runtime; each fills its own list from it.
         _in.Roster.SetTargetSubParts(into => zeppelins.CollectTargetParts(into));
-        Log.Info("world", $"zep: {zeppelins.LiveCount} of {zepDefs.Count} zeppelin(s) placed for {spec.Chapter}/{spec.Mission}");
+        Log.Info("world", $"zep: {zeppelins.LiveCount} of {zepDefs.Count} zeppelin(s) placed for {spec.World.Chapter}/{spec.World.Mission}");
         state.What += $" + {zeppelins.LiveCount} zeppelin(s)";
         return zeppelins;
     }
@@ -255,7 +255,7 @@ internal sealed class OppositionStage
         ZeppelinRuntime? zeppelins)
     {
         var spec = _in.Spec;
-        if (!(spec.Generators || iaZeppelinRun))
+        if (!(spec.World.Generators || iaZeppelinRun))
         {
             return null;
         }
@@ -269,7 +269,7 @@ internal sealed class OppositionStage
         }
         catch (IOException e)
         {
-            Log.Info("world", $"egen: no generator file for {spec.Chapter}/{spec.Mission}: {e.Message}");
+            Log.Info("world", $"egen: no generator file for {spec.World.Chapter}/{spec.World.Mission}: {e.Message}");
             egenDefs = new List<EnemyGeneratorDef>();
         }
         var chapterNets = AiNets.Load(_in.ChapterZrdr);
@@ -316,8 +316,8 @@ internal sealed class OppositionStage
                     // ⚠ shippedSkins: a generated aircraft is the mission's enemy, so it
                     // keeps its own textures rather than the player militia's default.
                     return roster.SpawnAi(new AiSpawn(
-                        spec.GeneratorsPlane, pos, look, pilot, ShippedSkins: true,
-                        NodeName: EnemyGenerators.LaunchName(spec.GeneratorsPlane, ordinal)));
+                        spec.World.GeneratorsPlane, pos, look, pilot, ShippedSkins: true,
+                        NodeName: EnemyGenerators.LaunchName(spec.World.GeneratorsPlane, ordinal)));
             }
             // A guest builds a generator aircraft only when the host's launch arrives, at the
             // admission ordinal the host gave it.
@@ -338,7 +338,7 @@ internal sealed class OppositionStage
         var generators = _generators = new AiGeneratorRuntime(egenDefs,
             wr == null ? null
                 : (name, scope) => wr.FindNodes(name, scope) is { Count: > 0 } hits ? hits[0] : null,
-            chapterNets, spec.GeneratorsPlane, SpawnFromGenerator,
+            chapterNets, spec.World.GeneratorsPlane, SpawnFromGenerator,
             wr == null ? null : (name, host) => wr.PlayWithin(host, name, applyReset: false).Count,
             wr == null ? null : (name, host) => wr.StopWithin(host, name),
             _in.NetTrailers.For);
@@ -350,7 +350,7 @@ internal sealed class OppositionStage
             generators.BindCallbackHost(wr);
         }
         // --wake-generators: the script's whole WAKEUP_GENERATOR credit granted at build.
-        if (spec.WakeGenerators)
+        if (spec.World.WakeGenerators)
         {
             campaign?.WakeGenerators(generators);
         }
@@ -367,7 +367,7 @@ internal sealed class OppositionStage
         {
             wr.DestructibleKilled += node => generators.NotifyHostDied(node);
         }
-        Log.Info("world", $"egen: {generators.LiveCount} of {egenDefs.Count} generator(s) live for {spec.Chapter}/{spec.Mission}, spawning '{spec.GeneratorsPlane}'");
+        Log.Info("world", $"egen: {generators.LiveCount} of {egenDefs.Count} generator(s) live for {spec.World.Chapter}/{spec.World.Mission}, spawning '{spec.World.GeneratorsPlane}'");
         state.What += $" + {generators.LiveCount} generator(s)";
         OrderWaveAirframes(roster, egenDefs, generatorTemplates);
         return generators;
@@ -413,11 +413,11 @@ internal sealed class OppositionStage
                 Log.Info("flight", $"ia: zeppelin '{zepName}' turrets: {touched} emplacement(s) {arm}");
             }
         }
-        int woken = spec.WakeTurrets ? turrets.WakeAll() : 0;
+        int woken = spec.World.WakeTurrets ? turrets.WakeAll() : 0;
         string wokenTail = woken > 0 ? $", {woken} woken by --wake-turrets" : string.Empty;
         // ⚠ Alive as well as awake: a census of the wake state alone reads identically
         // whether the guns can fire or not.
-        Log.Info("flight", $"turrets: {turrets.Count} world emplacement(s) placed for {spec.Chapter} ({awakeByData} awake by data, {turrets.Count - awakeByData} dormant{wokenTail}); {turrets.AwakeCount} awake and {turrets.AliveCount} alive now");
+        Log.Info("flight", $"turrets: {turrets.Count} world emplacement(s) placed for {spec.World.Chapter} ({awakeByData} awake by data, {turrets.Count - awakeByData} dormant{wokenTail}); {turrets.AwakeCount} awake and {turrets.AliveCount} alive now");
         if (turrets.Count > 0)
         {
             state.What += $" + {turrets.Count} emplacement(s)";

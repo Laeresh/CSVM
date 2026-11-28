@@ -169,7 +169,7 @@ internal static class VersusSpawnSuites
             "--vs", $"--chapter={chapter}", $"--mission={mission}", "--players=4", "--spawn=0",
         });
         var picker = new SpawnPicker(spec);
-        var table = picker.LoadSpawnList(missionZrdr, spec.Scenario);
+        var table = picker.LoadSpawnList(missionZrdr, spec.World.Scenario);
         if (table is not { Count: > 0 })
         {
             throw new SuiteSkippedException($"{chapter}/{mission} authors no net.zrd table");
@@ -223,8 +223,8 @@ internal static class VersusSpawnSuites
     {
         var spec = SessionSpec.Parse(new[] { "--vs", "--stage=empty", "--players=4", "--spawn=0" });
         var picker = new SpawnPicker(spec);
-        var table = picker.LoadSpawnList(ZrdrSet.None, spec.Scenario);
-        ctx.Check(spec.EmptyStage && spec.Placement.SpawnAt == null && picker.NetSpawns
+        var table = picker.LoadSpawnList(ZrdrSet.None, spec.World.Scenario);
+        ctx.Check(spec.World.EmptyStage && spec.Placement.SpawnAt == null && picker.NetSpawns
                   && table is { Count: EmptyStage.SpawnRingEntries },
             $"the picker answers an empty-stage Dogfight with the stage's ring: {table?.Count ?? 0} entries, net={picker.NetSpawns}, override={spec.Placement.SpawnAt?.ToString() ?? "none"}");
         if (table == null)
@@ -274,7 +274,7 @@ internal static class VersusSpawnSuites
         // A team match takes the whole table and opens each team on its own block, at its own base.
         var teams = new[] { 1, 2, 1, 2 };
         var teamPicker = new SpawnPicker(spec) { SeatTeams = teams };
-        var teamTable = teamPicker.LoadSpawnList(ZrdrSet.None, spec.Scenario);
+        var teamTable = teamPicker.LoadSpawnList(ZrdrSet.None, spec.World.Scenario);
         teamPicker.PlanTeams(teamTable, 0);
         ctx.Check(teamTable is { Count: (EmptyStage.TeamBlockCount + 1) * SpawnPoints.NetBlock }
                   && teamPicker.SeatEntries is [16, 32, 17, 33],
@@ -287,7 +287,7 @@ internal static class VersusSpawnSuites
 
         var placed = SessionSpec.Parse(new[] { "--vs", "--stage=empty", "--players=2", "--pos=100,400,0" });
         var placedPicker = new SpawnPicker(placed);
-        var placedTable = placedPicker.LoadSpawnList(ZrdrSet.None, placed.Scenario);
+        var placedTable = placedPicker.LoadSpawnList(ZrdrSet.None, placed.World.Scenario);
         var (pos, _) = placedPicker.ChooseSpawn(placedTable, ZrdrSet.None, 0, 0, "");
         ctx.Check(pos.IsEqualApprox(new Vector3(100f, 400f, 0f)),
             $"an explicit --pos still beats the ring ({pos.X:0},{pos.Y:0},{pos.Z:0})");
@@ -295,7 +295,7 @@ internal static class VersusSpawnSuites
         // ABLE-TO-FAIL CONTROL: a flight on the stage keeps the single pose over the origin.
         var fly = SessionSpec.Parse(new[] { "--fly", "--stage=empty" });
         var flyPicker = new SpawnPicker(fly);
-        ctx.Check(flyPicker.LoadSpawnList(ZrdrSet.None, fly.Scenario) == null && !flyPicker.NetSpawns
+        ctx.Check(flyPicker.LoadSpawnList(ZrdrSet.None, fly.World.Scenario) == null && !flyPicker.NetSpawns
                   && fly.Placement.SpawnAt == new Vector3(0f, EmptyStage.SpawnAltitude, 0f),
             $"ABLE-TO-FAIL CONTROL: the stage without --vs reads no table and starts over the origin");
     }

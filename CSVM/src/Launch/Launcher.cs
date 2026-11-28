@@ -502,7 +502,7 @@ public partial class Launcher : Node3D
         // The rocket carve, defaulting OFF: the original carves nothing in play. ⚠ No screen offers
         // it. The saved key and --craters are its only doors, read here and nowhere else. A --det
         // run drops the key, keeping every golden clear of a bowl; the flag survives it, for a probe.
-        CraterGate.Enabled = _spec.Craters
+        CraterGate.Enabled = _spec.World.Craters
             || (!_spec.Det && OptionsStore.UserOptions().Load().RocketCraters == true);
         // The flight text block, defaulting OFF: the original draws no such readout. ⚠ No screen
         // offers it. The saved key and --hud-text are its only doors, the same pair the carve has.
@@ -558,7 +558,7 @@ public partial class Launcher : Node3D
         if (_spec.Probes.DumpPath is { } dumpFolder)
         {
             string dumpDir = Path.GetFullPath(Path.Combine(repoRoot, dumpFolder.Length > 0 ? dumpFolder : Tooling.DumpGameFiles.DefaultFolder));
-            GetTree().Quit(Tooling.DumpGameFiles.Run(_paths.Game, dumpDir, _spec.ChapterGiven ? _spec.Chapter : null) ? 0 : 1);
+            GetTree().Quit(Tooling.DumpGameFiles.Run(_paths.Game, dumpDir, _spec.World.ChapterGiven ? _spec.World.Chapter : null) ? 0 : 1);
             return;
         }
 
@@ -1060,7 +1060,7 @@ public partial class Launcher : Node3D
 
         _captureDirector.Tick(GetViewport(), GetTree(), _spec, ClockNow, _orbit, _camera,
             _session?.Plane, _menu.Host is { Shown: true } || _sourceScreen != null || _spec.MovieName != null);
-        _gltfExporter.Tick(_session?.Plane, GetTree(), _spec);
+        _gltfExporter.Tick(_session?.Plane, GetTree(), _spec.World);
         _control?.Tick(GetViewport(), GetTree(), delta);
 
         // A campaign mission that ended during the session's own step: free it and reopen the
@@ -1387,7 +1387,7 @@ public partial class Launcher : Node3D
         // prebattle from its objectives graph, and Instant Action ships silent (docs/org/music.md).
         _audio.StopMusic();
         RaiseStartCover();
-        ShowLoadScreen(_spec.CampaignProfile != null, _spec.IaDef?.MissionType);
+        ShowLoadScreen(_spec.World.CampaignProfile != null, _spec.World.IaDef?.MissionType);
         _launchFramesWaited = 0;
     }
 
@@ -1544,9 +1544,9 @@ public partial class Launcher : Node3D
         LoadProgress.Report(LoadStep.RenderState);
         // Set per launch, not once at startup: a relaunch can change chapter, and the original
         // re-sources the new chapter's adjust.gw at the same point.
-        float mipBias = Mech3.TextureArchive.MipBias(_paths.Data.Interp, _spec.Chapter);
+        float mipBias = Mech3.TextureArchive.MipBias(_paths.Data.Interp, _spec.World.Chapter);
         RenderingServer.GlobalShaderParameterSet("csky_mip_bias", mipBias);
-        Log.Info("world", $"mip bias: {_spec.Chapter} adjust.gw MipBias={mipBias.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}");
+        Log.Info("world", $"mip bias: {_spec.World.Chapter} adjust.gw MipBias={mipBias.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}");
         LoadProgress.Report(LoadStep.ChapterPaths);
         _session = new GameSession(_spec, _net.WithNet(new LauncherContext
         {
@@ -1783,7 +1783,7 @@ public partial class Launcher : Node3D
 
         UI.Hangar.ModPlaneArt.Bind(planes, Flight.Hangar.ModPlanes.Current, Path.Combine(OS.GetUserDataDir(), UI.Hangar.ModPlaneArt.CacheFolder));
         // The launch's own chapter's textures, which its first session then holds already.
-        Callable.From(() => UI.Hangar.ModPlaneArt.RenderPending(this, () => _paths.Data.LoadChapter(_spec.Chapter, _spec.Mission).Textures)).CallDeferred();
+        Callable.From(() => UI.Hangar.ModPlaneArt.RenderPending(this, () => _paths.Data.LoadChapter(_spec.World.Chapter, _spec.World.Mission).Textures)).CallDeferred();
     }
 
     // The screen's screenshot doors, through --menu= like the menu's own: source-picker[:<folder>]
@@ -1867,7 +1867,7 @@ public partial class Launcher : Node3D
             int colon = aid.IndexOf(':');
             string missionType = colon < 0 ? string.Empty : aid[(colon + 1)..];
             ShowLoadScreen(
-                false, missionType.Length > 0 ? missionType : _spec.IaDef?.MissionType);
+                false, missionType.Length > 0 ? missionType : _spec.World.IaDef?.MissionType);
         }
 
         Boards.ShowPauseAid(aid, this);
@@ -2130,7 +2130,7 @@ public partial class Launcher : Node3D
     {
         var (planes, pads, fits, customs) = Unpack(mission.Seats);
         LaunchedFrom(mission);
-        _net.TakeCoopLaunch(mission.Net, planes, fits, customs, mission.Profile, _cli.ProfilesDir, mission.Wingman);
+        _net.TakeCoopLaunch(mission.Net, planes, fits, customs, mission.Profile, _cli.World.ProfilesDir, mission.Wingman);
         _spec = SessionSpec.FromCampaign(_cli, mission.Profile, mission.MissionSeq, planes,
             pads.Count, fits, customs, mission.Wingman);
         StepSortieSeed();
@@ -2177,7 +2177,7 @@ public partial class Launcher : Node3D
         }
 
         StepSortieSeed();
-        Log.Info("core", $"restart: rebuilding {_spec.Chapter} / {_spec.ModeName} from the same settings");
+        Log.Info("core", $"restart: rebuilding {_spec.World.Chapter} / {_spec.ModeName} from the same settings");
         BeginLaunch();
     }
 

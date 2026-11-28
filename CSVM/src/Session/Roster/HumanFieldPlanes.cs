@@ -19,6 +19,6 @@ public static class HumanFieldPlanes
     /// <c>ia.zrd.json</c>) names one <c>player_plane</c> that no human picked, so it binds all of
     /// them. The menu's Instant Action def carries PLAYER 1's pick in that same field. Honouring it
     /// would fly P2..P4 in player 1's aircraft.</summary>
-    public static string? InstantActionOverride(SessionSpec spec, string? iaPlayerNode) =>
-        spec.IaDef != null ? null : iaPlayerNode;
+    public static string? InstantActionOverride(WorldSpec world, string? iaPlayerNode) =>
+        world.IaDef != null ? null : iaPlayerNode;
 }

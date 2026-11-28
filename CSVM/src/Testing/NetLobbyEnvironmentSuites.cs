@@ -58,15 +58,15 @@ internal static class NetLobbyEnvironmentSuites
         string chapter = DogfightLobby.ChapterOf(0);
         var cli = SessionSpec.Parse(new[] { "--mute", "--no-pads", TrackedFlight });
         var spec = SessionSpec.FromMenu(cli, chapter, new[] { "player_pfighter" }, MenuMode.Versus, missionType: DogfightMissionType.ZeppelinVsZeppelin);
-        ctx.Check(spec is { Chapter: "C1C", Mission: SessionSpec.ZvzMission, Versus: true, Match.MissionType: DogfightMissionType.ZeppelinVsZeppelin },
-            $"the row launches C1C's MP3 as Zeppelin vs Zeppelin ({spec.Chapter}/{spec.Mission}, type {spec.Match.MissionType})");
-        ctx.Check(LoadScreens.MultiplayerKey(spec.Chapter, DogfightMissionType.ZeppelinVsZeppelin, true) == "loading_m3z",
-            $"and its load screen names the row's own dialog ({LoadScreens.MultiplayerKey(spec.Chapter, DogfightMissionType.ZeppelinVsZeppelin, true)})");
+        ctx.Check(spec is { World.Chapter: "C1C", World.Mission: SessionSpec.ZvzMission, Versus: true, Match.MissionType: DogfightMissionType.ZeppelinVsZeppelin },
+            $"the row launches C1C's MP3 as Zeppelin vs Zeppelin ({spec.World.Chapter}/{spec.World.Mission}, type {spec.Match.MissionType})");
+        ctx.Check(LoadScreens.MultiplayerKey(spec.World.Chapter, DogfightMissionType.ZeppelinVsZeppelin, true) == "loading_m3z",
+            $"and its load screen names the row's own dialog ({LoadScreens.MultiplayerKey(spec.World.Chapter, DogfightMissionType.ZeppelinVsZeppelin, true)})");
 
-        ZrdrSet missionZrdr = ctx.MissionZrdr(spec.Chapter, spec.Mission);
+        ZrdrSet missionZrdr = ctx.MissionZrdr(spec.World.Chapter, spec.World.Mission);
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
-        ctx.RequireData(ctx.ChapterGamez(spec.Chapter), $"{spec.Chapter} gamez");
-        ctx.RequireData(missionZrdr, $"{spec.Chapter}/{spec.Mission} zrdr");
+        ctx.RequireData(ctx.ChapterGamez(spec.World.Chapter), $"{spec.World.Chapter} gamez");
+        ctx.RequireData(missionZrdr, $"{spec.World.Chapter}/{spec.World.Mission} zrdr");
         var starts = Zeppelins.Load(missionZrdr).ToDictionary(z => z.Node, z => z.Position, StringComparer.OrdinalIgnoreCase);
 
         var mesh = LoopbackTransport.Mesh(2, LoopbackConditions.Perfect, new Random(9101));
@@ -170,10 +170,10 @@ internal static class NetLobbyEnvironmentSuites
 
         ctx.Check(specs.All(s => s is
         {
-            Chapter: RaceChapter, Mission: SessionSpec.StuntRaceMission, Stunt: true, Versus: false,
-            Match.MissionType: DogfightMissionType.StuntRace, Match.StuntRaceMinutes: RaceMinutes, IaDef: null, Match.VsLives: 0
+            World.Chapter: RaceChapter, World.Mission: SessionSpec.StuntRaceMission, Stunt: true, Versus: false,
+            Match.MissionType: DogfightMissionType.StuntRace, Match.StuntRaceMinutes: RaceMinutes, World.IaDef: null, Match.VsLives: 0
         }),
-            $"the lobby's options launch C1's IA1 as a {RaceMinutes} minute race on both machines ({specs[0].Chapter}/{specs[0].Mission}, {specs[0].Match.MissionType}, {specs[0].Match.StuntRaceMinutes} min)");
+            $"the lobby's options launch C1's IA1 as a {RaceMinutes} minute race on both machines ({specs[0].World.Chapter}/{specs[0].World.Mission}, {specs[0].Match.MissionType}, {specs[0].Match.StuntRaceMinutes} min)");
 
         ZrdrSet missionZrdr = ctx.MissionZrdr(RaceChapter, SessionSpec.StuntRaceMission);
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");

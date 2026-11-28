@@ -250,8 +250,8 @@ public sealed class ProbeRunner
             RepoRoot = _paths.RepoRoot,
             DataRoot = _paths.DataRoot,
             SyntheticData = SyntheticData.Marks(_paths.DataRoot),
-            Chapter = spec.Chapter,
-            Mission = spec.Mission,
+            Chapter = spec.World.Chapter,
+            Mission = spec.World.Mission,
             Game = _paths.Game,
             Data = _paths.Data,
             PlaneName = spec.Aircraft.PlaneName,
@@ -327,7 +327,7 @@ public sealed class ProbeRunner
     public bool DumpLoadout(SessionSpec spec)
     {
         DisplayServer.WindowSetFlag(DisplayServer.WindowFlags.NoFocus, true);
-        var r = Probes.Loadouts(_paths.Data.Zrdr, _paths.Data.Messages, _paths.Data.Planes, _paths.Data.LoadChapter("C1", spec.Mission).Textures,
+        var r = Probes.Loadouts(_paths.Data.Zrdr, _paths.Data.Messages, _paths.Data.Planes, _paths.Data.LoadChapter("C1", spec.World.Mission).Textures,
             spec.Probes.DumpLoadoutFilter, spec.Aircraft.LoadoutOverride, forRig: spec.Labs.WeaponLab);
         if (r.Error != null)
         {
@@ -347,8 +347,8 @@ public sealed class ProbeRunner
     public bool DumpMips(SessionSpec spec)
     {
         DisplayServer.WindowSetFlag(DisplayServer.WindowFlags.NoFocus, true);
-        var r = Probes.MipChains(_paths.Data.LoadChapter(spec.Chapter, spec.Mission).Textures,
-            spec.Chapter, spec.Probes.DumpMipsFilter, _paths.Data.Interp);
+        var r = Probes.MipChains(_paths.Data.LoadChapter(spec.World.Chapter, spec.World.Mission).Textures,
+            spec.World.Chapter, spec.Probes.DumpMipsFilter, _paths.Data.Interp);
         if (r.Error != null)
         {
             Log.Error("core", $"--dump-mips: {r.Error}");
@@ -394,10 +394,10 @@ public sealed class ProbeRunner
     /// <summary>--effects-test (docs/cli.md): the world-effects headless verify, see
     /// <see cref="Probes.Effects"/>. Plays every effect at the camera point so range-gated ones
     /// (gunhit's PLAYER_RANGE) pass. Reports to stdout and <c>./.scratch/effects_test.txt</c>.</summary>
-    public void RunEffectsTest(SessionSpec spec, Camera3D camera, Mech3.AnimRuntime effects,
+    public void RunEffectsTest(WorldSpec world, Camera3D camera, Mech3.AnimRuntime effects,
         IReadOnlyList<string> effectAnimNames, Node3D? stage = null)
     {
-        var r = Probes.Effects(effects, effectAnimNames, camera.GlobalPosition, stage, spec.Chapter);
+        var r = Probes.Effects(effects, effectAnimNames, camera.GlobalPosition, stage, world.Chapter);
         Log.Raw(r.Text);
         WriteScratch("effects_test.txt", r.Text);
     }
@@ -410,7 +410,7 @@ public sealed class ProbeRunner
     /// <c>./.scratch/world_colliders.txt</c>.</summary>
     public void RunDamageTest(SessionSpec spec, Mech3.AnimRuntime runtime)
     {
-        var r = Probes.Damage(runtime, spec.Chapter, spec.Probes.DamageTestFilter, spec.Probes.DamageHd);
+        var r = Probes.Damage(runtime, spec.World.Chapter, spec.Probes.DamageTestFilter, spec.Probes.DamageHd);
         Log.Raw(r.Text);
         WriteScratch("damage_test.txt", r.Text);
         if (r.CollidableMeshes > 0)

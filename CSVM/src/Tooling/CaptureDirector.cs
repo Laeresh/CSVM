@@ -216,7 +216,7 @@ public sealed class CaptureDirector
         {
             panes.Add(PoseOf(camera, null));
         }
-        string world = spec.EmptyStage ? "--stage=empty" : $"--chapter={spec.Chapter}";
+        string world = spec.World.EmptyStage ? "--stage=empty" : $"--chapter={spec.World.Chapter}";
         foreach (var line in PlacementLines(spec.AnimLab ? "--anim-lab" : "--freecam", world, panes,
                      CameraController.ExternalFovDeg))
         {

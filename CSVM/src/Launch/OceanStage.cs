@@ -42,10 +42,10 @@ internal sealed class OceanStage
         _zrdr = zrdr;
         _ambience = ambience;
         // The chapter's sea from the shipped file, under any --debug-ocean overrides. A chapter with no entry draws the defaults.
-        Saved = OceanSeas.Load().For(spec.Chapter);
+        Saved = OceanSeas.Load().For(spec.World.Chapter);
         Sea = Saved.WithOverrides(spec.Labs.DebugOcean);
         string debug = spec.Labs.DebugOcean is { Length: > 0 } flag ? $" (--debug-ocean={flag})" : "";
-        Log.Info("world", $"ocean: sea {spec.Chapter} saved={Saved.Describe()} drawn={Sea.Describe()}{debug}");
+        Log.Info("world", $"ocean: sea {spec.World.Chapter} saved={Saved.Describe()} drawn={Sea.Describe()}{debug}");
         Follow();
     }
 
@@ -65,7 +65,7 @@ internal sealed class OceanStage
     /// <summary>Whether a session can stand the ocean at all: a whole flown or free-camera world of a
     /// chapter the ocean covers.</summary>
     public static bool Eligible(SessionSpec spec, bool partialStage) =>
-        !partialStage && (spec.Fly || spec.Freecam) && Ocean.Covers(spec.Chapter);
+        !partialStage && (spec.Fly || spec.Freecam) && Ocean.Covers(spec.World.Chapter);
 
     /// <summary>Drops a standing ocean and follows again, so its shore mask is baked from the world as
     /// it now draws. The shadow decals' gate calls it (<see cref="SceneBuilder.FollowShadowDecals"/>).</summary>
