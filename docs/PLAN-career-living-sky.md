@@ -325,7 +325,9 @@ file the item owns alone):
 
 **Landed** in 0c7ecc443 (its message has the record and the provisional calls): `CSVM/data/career_factions.json` (the twelve Instant Action groups and the five port-owning map nations), `Factions.Assign` on the `"faction"` stream keyed by the contract's own seed, `Port.Nation` on every port, the target's livery on every enemy but the ace. `CareerState` reads no polygon file: each port's owner is a column a unit test keeps in agreement with the polygons.
 
-**Verified.** <pending orchestrator run>
+**Verified.** `CareerFactionsTests` (every pinned seed keeps its job, threat and seed) and
+`CareerPortsTests` pass, and the complete battery passes on the career branch at 86b2762f7 (9,513
+units, 676 engine suites, 14 goldens hash-identical, 473.0 s).
 
 **Original approach (kept for reference).**
 
@@ -370,7 +372,8 @@ read from a modding folder is out of bounds for tests.
 
 **Landed** in 4d4055044 (its message has the record and the provisional tunes): `Standing.cs` (a met contract +10 employer, -6 target, -2 each other enemy; a failure -4), five tiers (hated, disliked, neutral, liked, trusted) setting the fee, `NegotiationPointsFor`, buy prices and stock at the owner's port, a trusted employer's richer threat and support roll (`Contract.Support`, the `"support"` stream), and `TripQuote`'s mooring refusal below -50. A neutral standing changes nothing.
 
-**Verified.** <pending orchestrator run>
+**Verified.** `CareerStandingTests` pass, and the complete battery passes on the career branch at
+86b2762f7 (9,513 units, 676 engine suites, 14 goldens hash-identical, 473.0 s).
 
 **Original approach (kept for reference).**
 
@@ -412,7 +415,9 @@ Terms are applied after the roll, not by rolling differently.
 
 **Landed** in 57e9ab191 (its message has the record and the provisional tunes): `Heat.cs` (heat from broker work, a nation target, a cargo raid, prizes and being seen: a failed primary and each bailed enemy pilot; fame from a met primary, an ace and prizes), the law's fee from 25 on a payday moored at a lawful port, `HuntersOut` at 50, `PortsClosed` and the hunted region's own ambush roll at 75, `HuntOn` at 100, fame lifting some offers' threat and the recruits' band, and the fourth term No questions. Decision 16 made Sky Haven lawless (`Port.Lawless`), so heat 75 no longer closes every port. Not done: the design's "nation work lowers heat".
 
-**Verified.** <pending orchestrator run>
+**Verified.** `CareerHeatTests` (Sky Haven lawless among them) and the four-term negotiation page
+test pass, and the complete battery passes on the career branch at 86b2762f7 (9,513 units, 676
+engine suites, 14 goldens hash-identical, 473.0 s).
 
 **Original approach (kept for reference).**
 
@@ -455,7 +460,8 @@ negotiation test. The ambush roll for the hunted region must not move an unhunte
 
 **Landed** in adf49ff9e (its message has the record and the provisional tunes): `Rivals.cs` (the active gangs rolled from the pirate-gang factions, `RivalCount` 4, all four by decision 17; strength, grudge, a leader and lieutenants as `RosterAce`s minted by `RolledAce.Mint`), the weekly `Tick` (growth, shrink, succession with the grudge reset, replacement, one take from a home-region board whose slot stays empty until it would have expired), `Weigh`, `Escape`, `Join` for B14, `Attach` for a RivalAce recruit, and `CareerState.SettleAce` for B12. A captured ace keeps its roster id in the Brig.
 
-**Verified.** <pending orchestrator run>
+**Verified.** `CareerRivalsTests` pass, and the complete battery passes on the career branch at
+86b2762f7 (9,513 units, 676 engine suites, 14 goldens hash-identical, 473.0 s).
 
 **Original approach (kept for reference).**
 
@@ -497,7 +503,8 @@ the `"ace"` stream (the bounty 3 and duel 129 pins). No original-game pilot name
 
 **Landed** in f51c395fd (its message has the record and the provisional tunes): `Articles.cs`, morale per member, shares as their own ledger line, the low-morale step in `SortieOrder.PilotOf`, leaving on arrival, `AngryCrew`/`MutinyBrewing` for A6, the weekly traitor roll on the `"traitor"` stream for B14, and `CrewMember.Rival` as the seam A4 fills. `Wage` is now `internal set` (the asking wage, a Greedy recruit's raised).
 
-**Verified.** <pending orchestrator run>
+**Verified.** `CareerArticlesTests` pass, and the complete battery passes on the career branch at
+86b2762f7 (9,513 units, 676 engine suites, 14 goldens hash-identical, 473.0 s).
 
 **Original approach (kept for reference).**
 
@@ -541,7 +548,8 @@ must not change a pinned suite's wingman skills (a suite career starts at the st
 
 **Landed** in d7e41c837 (its message has the record and the provisional tunes): `CSVM/data/career_events.json` read strictly by `CareerEvents`, fifteen events written for the remake, `PendingEvent` blocking Accept, Wait and Travel until `AnswerEvent`, rolled on the `"event"` stream at a payday spent moored and on a trip (the trip's first, then the arrival's), a 5-day cooldown, `PendingEventSortie` for B16, and `CareerTunes.Quiet` to switch events off.
 
-**Verified.** <pending orchestrator run>
+**Verified.** `CareerEventsTests` pass, and the complete battery passes on the career branch at
+86b2762f7 (9,513 units, 676 engine suites, 14 goldens hash-identical, 473.0 s).
 
 **Original approach (kept for reference).**
 
@@ -584,7 +592,8 @@ seeded quiet).
 
 **Landed** in 2a3ae3008: a captive carries the contract's target faction (a captured ace its gang); `RecruitCaptive` rolls it on `"captive-recruit"` (a pilot stays a pilot, a captured rival ace joins with the RivalAce trait and Defects), `ReleaseCaptive` gives standing and fame and returns an ace to its gang; a ransomed ace returns too.
 
-**Verified.** <pending orchestrator run>
+**Verified.** `CareerBrigTests` pass, and the complete battery passes on the career branch at
+86b2762f7 (9,513 units, 676 engine suites, 14 goldens hash-identical, 473.0 s).
 
 **Original approach (kept for reference).**
 
@@ -610,7 +619,8 @@ faction and can still be ransomed. `-Filter career` passes.
 
 **Landed** in 1c32c0997: `ServiceDebt` reports the shortfall, the first miss raises the `debt-warning` event, a second while it stands sets a Collectors defence; `PendingDefenceKind` (Ambush, Collectors, Hunt) seeds each kind on its own stream; a collectors' win clears the warning, their loss with `SortieResult.HullLost` sets `Finished` and every action is refused; a payday at heat 100 raises the Hunt for B15.
 
-**Verified.** <pending orchestrator run>
+**Verified.** `CareerCollectorsTests` pass, and the complete battery passes on the career branch at
+86b2762f7 (9,513 units, 676 engine suites, 14 goldens hash-identical, 473.0 s).
 
 **Original approach (kept for reference).**
 
@@ -646,7 +656,9 @@ must not delete the save.
 
 **Landed** in 5f10e7faa: `MissionGenerator.EnemyAirframes` draws each enemy uniformly over the target faction's Instant Action aircraft (`Factions.AirframesOf`), else over the airframes whose unlock threshold `CareerTunes.UnlockedByThreat` reaches (3, 7, 11, 15, 19 per skull, provisional: threat 1 is Devastator, Kestrel, Balmoral and Peacemaker, threat 5 all eleven). One draw on the old index; `CareerSortieSpec.Target` carries the faction so a menu sortie matches its board contract. No pinned seed needed a re-pin. `Cargo.FoundAirframe` still weighs a found plane by the threshold.
 
-**Verified.** <pending orchestrator run>
+**Verified.** the enemy airframe cases of `MissionGeneratorTests` pass, and the complete battery
+passes on the career branch at 86b2762f7 (9,513 units, 676 engine suites, 14 goldens hash-identical,
+473.0 s).
 
 **Original approach (kept for reference).**
 
@@ -691,7 +703,9 @@ it in `HangarEconomy`.
 
 **Landed** in 7aefc6f15 (its message has the provisional tunes): `MissionSpec.ThirdParties` on the `"third"` stream (hunters on the enemy team from heat 50, pirate hunters on the gang's team against a pirate target from fame 10, a grudging home-region rival on team 3, the employer's support flight), inert until their time, downs counted per team, never an objective; `BroadsideOnHostiles` and `OwnTeamRefused` replace the single-team zeppelin fields. Gate suite `career-third-party`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** `CareerThirdPartyTests` and the gate suite `career-third-party` pass, and the complete
+battery passes on the career branch at 86b2762f7 (9,513 units, 676 engine suites, 14 goldens
+hash-identical, 473.0 s).
 
 **Original approach (kept for reference).**
 
@@ -731,7 +745,9 @@ heat 0 and standing 0). Zeppelin friendly fire is per team since phase 4's B12; 
 
 **Landed** in 5b03f1058: a bounty or duel against an active rival hunts one of its roster aces (`Rivals.Target`, `CareerAceSpec` on the spec), a grudging rival's team 3 flight is led by one, `EnemyDown.Ace` and `SortieResult.AcesAlive` feed `SettleAce` at the debrief, `Rivals.LawAce` mints the heat-100 law ace, and minting skips names already on a roster. The bounty 3 and duel 129 pins target Broadway Bomber, a rival, so they fly roster aces now.
 
-**Verified.** <pending orchestrator run>
+**Verified.** `CareerRivalsTests`, `CareerBountyDuelTests` and `career-bounty-duel` (seeds 3 and 129
+settling their roster aces) pass, and the complete battery passes on the career branch at 86b2762f7
+(9,513 units, 676 engine suites, 14 goldens hash-identical, 473.0 s).
 
 **Original approach (kept for reference).**
 
@@ -758,7 +774,9 @@ a non-rival keeps the rolled ace (the bounty 3 and duel 129 pins hold). `career-
 
 **Landed** in 6cbc0eabd: a hidden modifier on the `"cross"` stream rolled at the board (more on broker work and low standing) and saved on the contract, revealed as the ambush is, no ambush beside it; the employer's flight waits inert until the primary, turns ("DOUBLE-CROSS!") and holds the ending until downed or the captain gets home (the hookup near, 90 s far); the employer's standing nets -15. Gate suite `career-double-cross`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** `CareerDoubleCrossTests` and the gate suite `career-double-cross` pass, and the
+complete battery passes on the career branch at 86b2762f7 (9,513 units, 676 engine suites, 14
+goldens hash-identical, 473.0 s).
 
 **Original approach (kept for reference).**
 
@@ -785,7 +803,9 @@ it pays the fee and salvage; the employer's standing drops. Every pinned seed dr
 
 **Landed** in 5fa5ad163: `CareerState.Turncoat` puts a traitor wingman on the spec; the director warns ("RADIO: WINGMAN ON A PRIVATE CHANNEL"), turns it 5 s later onto the captain, and it counts for nothing; the debrief keeps a downed traitor's plane wrecked in the hangar (decision 7) or loses it to the paying rival through `Rivals.Join`; a traitor mechanic sabotages a gun at `Accept`, a traitor hand tips an ambush on `Travel`, a radio operator catches either; the voice dispatcher follows a team change. Gate suite `career-traitor`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** `CareerTraitorTests`, the live-team case of `AiVoiceDispatcherTests` and the gate
+suite `career-traitor` pass, and the complete battery passes on the career branch at 86b2762f7
+(9,513 units, 676 engine suites, 14 goldens hash-identical, 473.0 s).
 
 **Original approach (kept for reference).**
 
@@ -823,7 +843,9 @@ the turned plane must not keep speaking as a friend.
 
 **Landed** in f463ba797: `CareerDefenceSpec.Kind`; the collectors fly a security company's torpedo raiders in two waves at the mooring and their hull-down win ends the career through A8's `Finished`; the hunt adds `multiplayer1zep` as the navy hull 1,000 m off the mooring and the law's roster ace leading the first wave, won with every raider down. Gate suites `career-collectors`, `career-hunt`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** the kind cases of `CareerDefenceTests` and the gate suites `career-collectors` and
+`career-hunt` pass, and the complete battery passes on the career branch at 86b2762f7 (9,513 units,
+676 engine suites, 14 goldens hash-identical, 473.0 s).
 
 **Original approach (kept for reference).**
 
@@ -848,7 +870,9 @@ and ace; a lost collectors' fight with the hull down ends the career at the debr
 
 **Landed** in 232a7a6a7: the bridge's FLY THE EVENT row takes a pending event sortie as a contract (`TakeEventSortie`): the pilots' duel against a gang pilot in their own build, the merchant as a client defence or a cargo raid, the hunters as a base defence, the mutiny as the deserters in gang builds on the enemy team (escaping at 240 s); the camera plane rides the next contract and pays the studio if it lives. Gate suite `career-event-sorties`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** `CareerEventSortieTests` and the gate suite `career-event-sorties` pass, and the
+complete battery passes on the career branch at 86b2762f7 (9,513 units, 676 engine suites, 14
+goldens hash-identical, 473.0 s).
 
 **Original approach (kept for reference).**
 
@@ -878,7 +902,9 @@ on the enemy team.
 
 **Landed** in 9dfad65d3: the ledger's REPUTATION page (heat, fame, the next threshold, standing per met faction with a tag of what its tier gives, the four rivals and their aces), both tables scrolling, BACK in the lower right corner; aid `--menu=career:reputation`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** the Reputation page test in `OriginalCareerTests` and the `career-reputation` coverage
+walk pass, and the complete battery passes on the career branch at 86b2762f7 (9,513 units, 676
+engine suites, 14 goldens hash-identical, 473.0 s).
 
 **Original approach (kept for reference).**
 
@@ -898,7 +924,9 @@ the active rivals with their strength, grudge and aces.
 
 **Landed** in f15fdf810: a pending event (the debt warning too) as the message box with numbered buttons, ANSWER THE EVENT on the skip row; the crew page's Articles rows and each member's morale; RANSOM, RECRUIT and RELEASE on each captive; a finished career refused in `CareerFeature.Change` and marked on every page and in the roster; aids `event`, `debt-warning`, `articles`, `brig`, `finished`.
 
-**Verified.** <pending orchestrator run>
+**Verified.** the event box, Articles, Brig and finished-career tests in `OriginalCareerTests` pass,
+and the complete battery passes on the career branch at 86b2762f7 (9,513 units, 676 engine suites,
+14 goldens hash-identical, 473.0 s).
 
 **Original approach (kept for reference).**
 
@@ -923,7 +951,8 @@ and an event's answer saved.
 
 **Landed** in f2cd93a2d: offers read "employer vs target" with the employer's tier where it changes the terms; THE JOB adds "Standing terms" and a promised support flight, and its term rows no longer sit under ACCEPT; the briefing names both sides; `SortieOutcome` carries the standing, heat and fame moved and `SortieResult` the third parties met, which the debrief lists with each ace's fate, a traitor's fate, the double-cross and the collectors' end. It also fixed B14's debrief indexing after a traitor's plane leaves the hangar.
 
-**Verified.** <pending orchestrator run>
+**Verified.** `OriginalCareerSidesTests` pass, and the complete battery passes on the career branch
+at 86b2762f7 (9,513 units, 676 engine suites, 14 goldens hash-identical, 473.0 s).
 
 **Original approach (kept for reference).**
 
