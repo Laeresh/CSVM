@@ -161,12 +161,12 @@ public class CareerFeatureTests
         Assert.True(feature.Hire(candidate));
         Assert.False(feature.Hire(candidate));
         var saved = store.Load("Rusty Gulls")!;
-        Assert.Contains(saved.Crew, c => c.Id == candidate.Id && c.Name == candidate.Name);
+        Assert.Contains(saved.Hands.Crew, c => c.Id == candidate.Id && c.Name == candidate.Name);
         Assert.Equal(feature.Current.Voyage.Recruits.Candidates.Count, saved.Voyage.Recruits.Candidates.Count);
 
-        Assert.False(feature.Fire(feature.Current.Captain.Id));
+        Assert.False(feature.Fire(feature.Current.Hands.Captain.Id));
         Assert.True(feature.Fire(candidate.Id));
-        Assert.DoesNotContain(store.Load("Rusty Gulls")!.Crew, c => c.Id == candidate.Id);
+        Assert.DoesNotContain(store.Load("Rusty Gulls")!.Hands.Crew, c => c.Id == candidate.Id);
     }
 
     [Fact]
@@ -174,13 +174,13 @@ public class CareerFeatureTests
     {
         var (feature, store) = Feature();
         feature.Start("Rusty Gulls");
-        var pilot = feature.Current!.Crew.First(c => c.IsPilot);
+        var pilot = feature.Current!.Hands.Crew.First(c => c.IsPilot);
         int rating = pilot[PilotSkill.Airmanship];
         pilot.Experience = feature.Current.Tunes.SkillPointCosts[rating];
 
         Assert.True(feature.RaiseSkill(pilot.Id, PilotSkill.Airmanship));
         Assert.False(feature.RaiseSkill(pilot.Id, PilotSkill.Airmanship));
-        var saved = store.Load("Rusty Gulls")!.Crew.First(c => c.Id == pilot.Id);
+        var saved = store.Load("Rusty Gulls")!.Hands.Crew.First(c => c.Id == pilot.Id);
         Assert.Equal(rating + 1, saved[PilotSkill.Airmanship]);
         Assert.Equal(0, saved.Experience);
     }

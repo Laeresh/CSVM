@@ -132,9 +132,9 @@ internal sealed class Relaunch
     {
         var tunes = CareerTunes.Default;
         int capacity = Enum.GetValues<ArmourZone>().Sum(new PlaneInstance(seat.Build).ZoneCapacity);
-        bool heavy = CareerState.HeavyDamage(zoneDamage.Sum(), capacity, tunes);
+        bool heavy = Hands.HeavyDamage(zoneDamage.Sum(), capacity, tunes);
         double roll = CareerDice.For(_seed, "injury", seat.Plane).Unit(0);
-        var outcome = CareerState.InjuryOf(roll, bailed, heavy, captain, tunes);
+        var outcome = Hands.InjuryOf(roll, bailed, heavy, captain, tunes);
         Log.Info("core", $"career: plane {seat.Plane}'s flier rolls {outcome} at the down ({(bailed ? "bailed" : "rode it down")}{(heavy ? ", shot to pieces" : "")})");
         return outcome;
     }

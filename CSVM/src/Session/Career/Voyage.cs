@@ -54,7 +54,7 @@ public sealed class Voyage
             return new Trip(0, 0, to == null ? "Unknown port" : "Already moored here");
         }
 
-        double days = CareerTravel.BaseDays(CareerTravel.Km(Moored, to), c.Tunes) * c.Zeppelin.TravelDaysFactor * c.NavigatorDaysFactor;
+        double days = CareerTravel.BaseDays(CareerTravel.Km(Moored, to), c.Tunes) * c.Zeppelin.TravelDaysFactor * c.Hands.NavigatorDaysFactor;
         var trip = new Trip(Math.Max(1, (int)Math.Round(days, MidpointRounding.AwayFromZero)), 0, null);
         trip = trip with { Fuel = (int)Math.Round(trip.Days * c.Tunes.FuelPerDay * c.Zeppelin.FuelPerDayFactor, MidpointRounding.AwayFromZero) };
         return trip with
@@ -89,7 +89,7 @@ public sealed class Voyage
     internal bool Ambushes(Port to, double rise)
     {
         var c = _career;
-        return CareerTravel.Ambushed(c.Seed, c.Day, to, CareerTravel.AmbushChance(c.Tunes.ThreatFloorOf(to.Region), c.NavigatorAmbushCut, c.Tunes) + rise)
+        return CareerTravel.Ambushed(c.Seed, c.Day, to, CareerTravel.AmbushChance(c.Tunes.ThreatFloorOf(to.Region), c.Hands.NavigatorAmbushCut, c.Tunes) + rise)
             || (to.Region == c.Notoriety.HuntedRegion && HeatRules.Hunted(c.Seed, c.Day, to, c.Tunes));
     }
 }

@@ -54,7 +54,7 @@ public static class CareerSimulation
             }
 
             // The captain takes the first fit plane, fit pilots the rest in crew order; a plane left over stays home.
-            var fliers = state.Crew.Where(c => c.Role == CrewRole.Captain || (c.IsPilot && c.IsFit)).Select(c => c.Id).ToList();
+            var fliers = state.Hands.Crew.Where(c => c.Role == CrewRole.Captain || (c.IsPilot && c.IsFit)).Select(c => c.Id).ToList();
             var fit = Enumerable.Range(0, state.Planes.Count).Where(i => Fit(state.Planes[i])).Take(fliers.Count).ToList();
             // Raiders or collectors at the mooring are fought first; Accept then refuses, the defence already taken.
             var pick = state.TakeDefence() ?? state.Voyage.Board.Offers
@@ -62,7 +62,7 @@ public static class CareerSimulation
                 .OrderByDescending(c => c.Fee)
                 .FirstOrDefault();
             // A hurt captain grounds the gang; the days pass one at a time, the queue working.
-            if (fit.Count == 0 || pick == null || !state.Captain.IsFit)
+            if (fit.Count == 0 || pick == null || !state.Hands.Captain.IsFit)
             {
                 state.AdvanceDays(1);
                 continue;

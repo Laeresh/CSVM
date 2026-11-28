@@ -69,19 +69,19 @@ public sealed class CareerStore
             WriteCrew(w, state);
 
             // Optional, written only when set: a file without them is on wages, nothing signed, no day away.
-            if (state.ArticlesMode != ArticlesMode.Wages)
+            if (state.Hands.ArticlesMode != ArticlesMode.Wages)
             {
-                w.WriteString("articles", state.ArticlesMode.ToString());
+                w.WriteString("articles", state.Hands.ArticlesMode.ToString());
             }
 
-            if (state.ArticlesSigned is { } signed)
+            if (state.Hands.ArticlesSigned is { } signed)
             {
                 w.WriteString("articlesSigned", signed.ToString());
             }
 
-            if (state.DaysAway > 0)
+            if (state.Hands.DaysAway > 0)
             {
-                w.WriteNumber("daysAway", state.DaysAway);
+                w.WriteNumber("daysAway", state.Hands.DaysAway);
             }
 
             // Optional, written only while a faction's standing is off 0: the standing by faction id.
@@ -358,17 +358,18 @@ public sealed class CareerStore
                 active);
             if (version == CrewlessVersion)
             {
-                state.EnlistStartingCrew();
+                state.Hands.EnlistStartingCrew();
             }
             else
             {
                 var crew = root.GetProperty("crew");
-                state.RestoreCrew(crew.GetProperty("members").EnumerateArray().Select(ReadMember), crew.GetProperty("nextId").GetInt32(), ReadPairing(crew));
+                state.Hands.RestoreCrew(crew.GetProperty("members").EnumerateArray().Select(ReadMember), crew.GetProperty("nextId").GetInt32());
+                state.LastPairing = ReadPairing(crew);
             }
 
-            state.ArticlesMode = root.TryGetProperty("articles", out var articles) ? Enum.Parse<ArticlesMode>(articles.GetString() ?? string.Empty) : ArticlesMode.Wages;
-            state.ArticlesSigned = root.TryGetProperty("articlesSigned", out var signed) ? Enum.Parse<ArticlesMode>(signed.GetString() ?? string.Empty) : null;
-            state.DaysAway = root.TryGetProperty("daysAway", out var away) ? Math.Max(0, away.GetInt32()) : 0;
+            state.Hands.ArticlesMode = root.TryGetProperty("articles", out var articles) ? Enum.Parse<ArticlesMode>(articles.GetString() ?? string.Empty) : ArticlesMode.Wages;
+            state.Hands.ArticlesSigned = root.TryGetProperty("articlesSigned", out var signed) ? Enum.Parse<ArticlesMode>(signed.GetString() ?? string.Empty) : null;
+            state.Hands.DaysAway = root.TryGetProperty("daysAway", out var away) ? Math.Max(0, away.GetInt32()) : 0;
 
             // The standing is optional, read before any board a missing port refills: a file without it is at 0 with everyone.
             if (root.TryGetProperty("standing", out var standing))
@@ -690,9 +691,9 @@ public sealed class CareerStore
     private static void WriteCrew(Utf8JsonWriter w, CareerState state)
     {
         w.WriteStartObject("crew");
-        w.WriteNumber("nextId", state.NextCrewId);
+        w.WriteNumber("nextId", state.Hands.NextCrewId);
         w.WriteStartArray("members");
-        foreach (var m in state.Crew)
+        foreach (var m in state.Hands.Crew)
         {
             w.WriteStartObject();
             w.WriteNumber("id", m.Id);

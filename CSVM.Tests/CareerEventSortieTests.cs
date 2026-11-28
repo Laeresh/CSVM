@@ -81,7 +81,7 @@ public class CareerEventSortieTests
     public void TheCardDebtsDuel_FliesTheQuarrellingPilotInTheirOwnPlane_AndTheCaptainKeepsAnother()
     {
         var state = Gang();
-        var pilot = state.Crew.First(c => c.IsPilot);
+        var pilot = state.Hands.Crew.First(c => c.IsPilot);
         state.PendingEvent = new PendingEvent("card-debt", 0, pilot.Id);
         Assert.Equal("Let them settle it in the air", state.AnswerEvent(2)!.Text);
         Assert.Equal(EventSortieKind.PilotDuel, state.PendingEventSortie);
@@ -103,13 +103,13 @@ public class CareerEventSortieTests
     public void TheMutiny_FliesTheAngryMembers_NeverTheCaptainsLastPlane()
     {
         var state = Gang(planes: 4);
-        var pilots = state.Crew.Where(c => c.IsPilot).ToList();
-        foreach (var member in state.Crew.Skip(1))
+        var pilots = state.Hands.Crew.Where(c => c.IsPilot).ToList();
+        foreach (var member in state.Hands.Crew.Skip(1))
         {
             member.Morale = 5;
         }
 
-        Assert.True(state.MutinyBrewing);
+        Assert.True(state.Hands.MutinyBrewing);
         state.PendingEvent = new PendingEvent("mutiny", 0);
         state.AnswerEvent(2);
         Assert.Equal(pilots.Take(2).Select(m => m.Id), state.EventSortieCrew);
@@ -141,7 +141,7 @@ public class CareerEventSortieTests
     public void AMutinysDeserter_DownedIsAWreckDeadOrJailed_StillUpGetsAwayWithThePlane(bool downed, bool bailed, AceFate fate)
     {
         var state = Gang();
-        var deserter = state.Crew.First(c => c.IsPilot);
+        var deserter = state.Hands.Crew.First(c => c.IsPilot);
         state.PendingEventSortie = EventSortieKind.Mutiny;
         state.EventSortieCrew = new[] { deserter.Id };
         var (_, plane) = Assert.Single(RebelsAfterTaking(state));
@@ -151,12 +151,12 @@ public class CareerEventSortieTests
         var outcome = state.CompleteSortie(new SortieResult
         {
             PrimaryMet = downed,
-            Planes = { new PlaneReport { Plane = 0, Pilot = state.Captain.Id } },
+            Planes = { new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id } },
             Rebels = { new RebelReport(deserter.Id, plane, downed, bailed) },
         });
 
         Assert.Equal(new TraitorOutcome(deserter, fate), Assert.Single(outcome.Deserters));
-        Assert.DoesNotContain(deserter, state.Crew);
+        Assert.DoesNotContain(deserter, state.Hands.Crew);
         Assert.Equal(downed, state.Planes.Contains(stolen));
         Assert.Equal(downed ? planes : planes - 1, state.Planes.Count);
         Assert.Equal(downed, outcome.Wrecked.Contains(plane) && !stolen.CanFly);
@@ -173,7 +173,7 @@ public class CareerEventSortieTests
     public void APilotDuel_MovesTheOpponentsMorale_AndADownedOpponentsPlaneComesHomeAWreck(bool won)
     {
         var state = Gang();
-        var pilot = state.Crew.First(c => c.IsPilot);
+        var pilot = state.Hands.Crew.First(c => c.IsPilot);
         int morale = pilot.Morale;
         state.PendingEventSortie = EventSortieKind.PilotDuel;
         state.EventSortieCrew = new[] { pilot.Id };
@@ -182,11 +182,11 @@ public class CareerEventSortieTests
         var outcome = state.CompleteSortie(new SortieResult
         {
             PrimaryMet = won,
-            Planes = { new PlaneReport { Plane = 0, Pilot = state.Captain.Id } },
+            Planes = { new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id } },
             Rebels = { new RebelReport(pilot.Id, plane, won, false) },
         });
 
-        Assert.Contains(pilot, state.Crew);
+        Assert.Contains(pilot, state.Hands.Crew);
         Assert.Empty(outcome.Deserters);
         Assert.Equal(won, !state.Planes[plane].CanFly);
         Assert.Equal(morale + (won ? state.Tunes.DuelBeatenMorale : state.Tunes.DuelWonMorale) + (won ? state.Tunes.MoraleWin : 0), pilot.Morale);
@@ -215,7 +215,7 @@ public class CareerEventSortieTests
     public void AnEventSortie_SurvivesASaveAndLoad_WithoutFactionsRolledOnIt()
     {
         var state = Gang();
-        var pilot = state.Crew.First(c => c.IsPilot);
+        var pilot = state.Hands.Crew.First(c => c.IsPilot);
         state.PendingEventSortie = EventSortieKind.PilotDuel;
         state.EventSortieCrew = new[] { pilot.Id };
         state.TakeEventSortie();
@@ -314,7 +314,7 @@ public class CareerEventSortieTests
             def.Guns[1] = new GunChoice(1, false);
             return def;
         }).ToArray(), CareerTunes.Quiet);
-        foreach (var member in state.Crew)
+        foreach (var member in state.Hands.Crew)
         {
             member.Traits = PilotTraits.None;
         }

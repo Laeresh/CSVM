@@ -314,10 +314,10 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Answers the pending event with choice <paramref name="choice"/>, as <see cref="CareerState.AnswerEvent"/> rules.</summary>
     public bool AnswerEvent(int choice) => Change(c => c.AnswerEvent(choice) != null);
 
-    /// <summary>Signs <paramref name="mode"/> as the Articles, as <see cref="CareerState.SetArticles"/> rules.</summary>
+    /// <summary>Signs <paramref name="mode"/> as the Articles, as <see cref="Hands.SetArticles"/> rules.</summary>
     public bool SetArticles(ArticlesMode mode) => Change(c =>
     {
-        c.SetArticles(mode);
+        c.Hands.SetArticles(mode);
         return true;
     });
 
@@ -325,15 +325,15 @@ public sealed class CareerFeature : IMenuFeature
     public string AirframeLabel(int airframe) =>
         _stock()?.ForModel(StockAirframes.Node(airframe))?.Display is { Length: > 0 } display ? display : StockAirframes.Node(airframe);
 
-    /// <summary>Hires <paramref name="candidate"/> off the week's recruit pool, as <see cref="CareerState.Hire"/> rules.</summary>
-    public bool Hire(CrewMember candidate) => Change(c => c.Hire(candidate) != null);
+    /// <summary>Hires <paramref name="candidate"/> off the week's recruit pool, as <see cref="Hands.Hire"/> rules.</summary>
+    public bool Hire(CrewMember candidate) => Change(c => c.Hands.Hire(candidate) != null);
 
     /// <summary>Dismisses crew member <paramref name="id"/>; the captain is refused.</summary>
-    public bool Fire(int id) => Change(c => c.Dismiss(id));
+    public bool Fire(int id) => Change(c => c.Hands.Dismiss(id));
 
     /// <summary>Spends pilot <paramref name="id"/>'s experience on one point of <paramref name="skill"/>,
-    /// as <see cref="CareerState.RaiseSkill"/> rules.</summary>
-    public bool RaiseSkill(int id, PilotSkill skill) => Change(c => c.RaiseSkill(id, skill));
+    /// as <see cref="Hands.RaiseSkill"/> rules.</summary>
+    public bool RaiseSkill(int id, PilotSkill skill) => Change(c => c.Hands.RaiseSkill(id, skill));
 
     /// <summary>The Ammo Selection dropdown's word for <paramref name="kind"/>, or the kind's name
     /// without stock loadouts.</summary>

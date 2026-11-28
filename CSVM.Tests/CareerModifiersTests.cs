@@ -136,7 +136,7 @@ public class CareerModifiersTests
         Assert.Equal((0, false, 0), (none, full.m.AmbushShown(none), full.m.BonusesShown(none).Count));
         Assert.Equal(full.c.Threat + (full.m.Weather == null ? 0 : 1), full.m.Threat(full.c.Threat, none, Tunes));
 
-        state.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
+        state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
         int shown = state.Reveals(full.m.Hidden);
         Assert.Equal((ambushShown == 1, bonusesShown), (full.m.AmbushShown(shown), full.m.BonusesShown(shown).Count));
         Assert.Equal(full.m.Bonuses.Take(bonusesShown), full.m.BonusesShown(shown));

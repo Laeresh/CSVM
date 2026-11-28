@@ -109,7 +109,7 @@ public class CareerCollectorsTests
             Assert.Equal(day, s.Day);
             Assert.Null(s.Accept(s.Voyage.Board.Offers[0].Id));
             Assert.Equal("The career is over", s.Voyage.TripQuote(CareerPorts.All.First(p => p != s.Voyage.Moored).Id).Refusal);
-            Assert.Null(s.Hire(s.Voyage.Recruits.Candidates[0]));
+            Assert.Null(s.Hands.Hire(s.Voyage.Recruits.Candidates[0]));
             Assert.Equal("The career is over", s.Workshop.QueueRepairRefusal(0));
             Assert.Equal("The career is over", s.Zeppelin.UpgradeRefusal(ZeppelinModule.Engines));
             var (rocket, _) = s.Voyage.Shelf.RocketStock.First();

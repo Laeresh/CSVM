@@ -41,20 +41,20 @@ public class CareerCrewTests
     {
         var state = NewCareer(planes: 3);
 
-        Assert.Equal(new[] { CrewRole.Captain, CrewRole.Pilot, CrewRole.Pilot, CrewRole.Mechanic }, state.Crew.Select(c => c.Role));
-        Assert.Equal(new[] { 0, 1, 2, 3 }, state.Crew.Select(c => c.Id));
-        Assert.Equal(4, state.NextCrewId);
-        Assert.Same(state.Crew[0], state.Captain);
-        Assert.Equal(0, state.Captain.Wage);
-        Assert.All(state.Crew.Where(c => c.IsPilot), p =>
+        Assert.Equal(new[] { CrewRole.Captain, CrewRole.Pilot, CrewRole.Pilot, CrewRole.Mechanic }, state.Hands.Crew.Select(c => c.Role));
+        Assert.Equal(new[] { 0, 1, 2, 3 }, state.Hands.Crew.Select(c => c.Id));
+        Assert.Equal(4, state.Hands.NextCrewId);
+        Assert.Same(state.Hands.Crew[0], state.Hands.Captain);
+        Assert.Equal(0, state.Hands.Captain.Wage);
+        Assert.All(state.Hands.Crew.Where(c => c.IsPilot), p =>
         {
             Assert.All(Enum.GetValues<PilotSkill>(), s => Assert.InRange(p[s], 3, 4));
             Assert.InRange(p.Wage, 400, 484);
             Assert.True(p.IsFit);
         });
-        Assert.InRange(state.Crew[3].Skill, 3, 4);
-        Assert.Equal(state.Crew.Sum(c => c.Wage), state.WageBill);
-        Assert.All(state.Crew, c => Assert.Matches(@"^\w+ \w+$", c.Name));
+        Assert.InRange(state.Hands.Crew[3].Skill, 3, 4);
+        Assert.Equal(state.Hands.Crew.Sum(c => c.Wage), state.Hands.WageBill);
+        Assert.All(state.Hands.Crew, c => Assert.Matches(@"^\w+ \w+$", c.Name));
     }
 
     [Fact]
@@ -80,17 +80,17 @@ public class CareerCrewTests
     public void Enlist_TakesFreshIdsAndDismissSparesTheCaptain()
     {
         var state = NewCareer(2);
-        int captain = state.Captain.Id;
-        int pilot = state.Crew[1].Id;
-        Assert.True(state.Dismiss(pilot));
-        Assert.False(state.Dismiss(captain));
+        int captain = state.Hands.Captain.Id;
+        int pilot = state.Hands.Crew[1].Id;
+        Assert.True(state.Hands.Dismiss(pilot));
+        Assert.False(state.Hands.Dismiss(captain));
 
-        var hired = state.Enlist(CrewMember.Roll(CrewRole.Surgeon, CareerDice.For(Seed, "test"), (5, 5), state.Tunes));
+        var hired = state.Hands.Enlist(CrewMember.Roll(CrewRole.Surgeon, CareerDice.For(Seed, "test"), (5, 5), state.Tunes));
 
         Assert.Equal(3, hired.Id);
         Assert.Equal(5, hired.Skill);
-        Assert.Throws<InvalidOperationException>(() => state.Enlist(hired));
-        Assert.Throws<InvalidOperationException>(() => state.Enlist(new CrewMember("Second", CrewRole.Captain)));
+        Assert.Throws<InvalidOperationException>(() => state.Hands.Enlist(hired));
+        Assert.Throws<InvalidOperationException>(() => state.Hands.Enlist(new CrewMember("Second", CrewRole.Captain)));
     }
 
     [Fact]
@@ -148,7 +148,7 @@ public class CareerCrewTests
         var loaded = CareerStore.Deserialize(bare);
 
         Assert.NotNull(loaded);
-        var quartermaster = loaded!.Crew[0];
+        var quartermaster = loaded!.Hands.Crew[0];
         Assert.Equal(CrewRole.Quartermaster, quartermaster.Role);
         Assert.Equal(0, quartermaster.Skill);
         Assert.Equal(0, quartermaster.Wage);
@@ -203,12 +203,12 @@ public class CareerCrewTests
     {
         var state = NewCareer(2);
         int cash = state.Ledger.Cash;
-        int bill = state.WageBill;
+        int bill = state.Hands.WageBill;
         var candidate = state.Voyage.Recruits.Candidates[1];
         int fee = (int)Math.Round(candidate.Wage * state.Tunes.HireFeeWeeks, MidpointRounding.AwayFromZero);
-        Assert.Equal(fee, state.HireFee(candidate));
+        Assert.Equal(fee, state.Hands.HireFee(candidate));
 
-        var hired = state.Hire(candidate);
+        var hired = state.Hands.Hire(candidate);
 
         Assert.Same(candidate, hired);
         Assert.Equal(3, hired!.Id);
@@ -216,13 +216,13 @@ public class CareerCrewTests
         Assert.Equal(state.Tunes.RecruitPoolSize - 1, state.Voyage.Recruits.Candidates.Count);
         Assert.Equal(cash - fee, state.Ledger.Cash);
         Assert.Equal((LedgerCategory.Wages, -fee), (state.Ledger.Entries.Last().Category, state.Ledger.Entries.Last().Cash));
-        Assert.Equal(bill + candidate.Wage, state.WageBill);
-        Assert.Null(state.Hire(candidate));
-        Assert.Null(state.Hire(new CrewMember("Walk In", CrewRole.Pilot)));
+        Assert.Equal(bill + candidate.Wage, state.Hands.WageBill);
+        Assert.Null(state.Hands.Hire(candidate));
+        Assert.Null(state.Hands.Hire(new CrewMember("Walk In", CrewRole.Pilot)));
 
-        Assert.True(state.Dismiss(hired.Id));
-        Assert.False(state.Dismiss(state.Captain.Id));
-        Assert.Equal(bill, state.WageBill);
+        Assert.True(state.Hands.Dismiss(hired.Id));
+        Assert.False(state.Hands.Dismiss(state.Hands.Captain.Id));
+        Assert.Equal(bill, state.Hands.WageBill);
         Assert.DoesNotContain(candidate, state.Voyage.Recruits.Candidates);
     }
 
@@ -230,9 +230,9 @@ public class CareerCrewTests
     public void Payday_ChargesTheWageBillAndRestocksThePool()
     {
         var state = NewCareer(2);
-        state.Hire(state.Voyage.Recruits.Candidates[0]);
-        state.Dismiss(state.Crew.First(c => c.Role == CrewRole.Mechanic).Id);
-        int bill = state.WageBill;
+        state.Hands.Hire(state.Voyage.Recruits.Candidates[0]);
+        state.Hands.Dismiss(state.Hands.Crew.First(c => c.Role == CrewRole.Mechanic).Id);
+        int bill = state.Hands.WageBill;
 
         state.AdvanceDays(CareerTunes.DaysPerWeek);
 
@@ -246,7 +246,7 @@ public class CareerCrewTests
     {
         var state = NewCareer(2);
         var candidate = state.Voyage.Recruits.Candidates[2];
-        state.Hire(candidate);
+        state.Hands.Hire(candidate);
         state.AdvanceDays(3);
 
         string text = CareerStore.Serialize(state);
@@ -267,9 +267,9 @@ public class CareerCrewTests
     public void AwardExperience_CreditsTheSeatedPilotPerSortieAndKill()
     {
         var state = NewCareer(3);
-        var captain = state.Captain;
-        var (pilot, other) = (state.Crew[1], state.Crew[2]);
-        var mechanic = state.Crew[3];
+        var captain = state.Hands.Captain;
+        var (pilot, other) = (state.Hands.Crew[1], state.Hands.Crew[2]);
+        var mechanic = state.Hands.Crew[3];
         var result = new SortieResult
         {
             PrimaryMet = true,
@@ -282,8 +282,8 @@ public class CareerCrewTests
         };
 
         // Plane 2 has no pilot named; the mechanic cannot be credited for a plane.
-        state.AwardExperience(result, new Dictionary<int, int> { [0] = captain.Id, [1] = pilot.Id, [2] = 99 });
-        state.AwardExperience(new SortieResult { PrimaryMet = false, Planes = { new PlaneReport { Plane = 2 } } }, new Dictionary<int, int> { [2] = mechanic.Id });
+        state.Hands.AwardExperience(result, new Dictionary<int, int> { [0] = captain.Id, [1] = pilot.Id, [2] = 99 });
+        state.Hands.AwardExperience(new SortieResult { PrimaryMet = false, Planes = { new PlaneReport { Plane = 2 } } }, new Dictionary<int, int> { [2] = mechanic.Id });
 
         // A crashed pilot still banks the sortie and the kills.
         Assert.Equal(state.Tunes.ExperiencePerSortie + (3 * state.Tunes.ExperiencePerKill), pilot.Experience);
@@ -297,7 +297,7 @@ public class CareerCrewTests
     public void CompleteSortie_CreditsEachReportsPilotAndKeepsThePairingThroughTheStore()
     {
         var state = NewCareer(3);
-        var (captain, pilot) = (state.Captain, state.Crew[1]);
+        var (captain, pilot) = (state.Hands.Captain, state.Hands.Crew[1]);
         state.Accept(state.Voyage.Board.Offers[0].Id);
         var result = new SortieResult
         {
@@ -317,7 +317,7 @@ public class CareerCrewTests
         Assert.Equal(new Dictionary<string, int> { ["Plane 1"] = captain.Id, ["Plane 0"] = pilot.Id }, state.LastPairing);
         var loaded = CareerStore.Deserialize(CareerStore.Serialize(state))!;
         Assert.Equal(state.LastPairing, loaded.LastPairing);
-        Assert.Equal((1, 1), (loaded.Captain.Sorties, loaded.Captain.Kills));
+        Assert.Equal((1, 1), (loaded.Hands.Captain.Sorties, loaded.Hands.Captain.Kills));
 
         // A plane no longer in the gang drops its pairing from the save.
         state.Planes[1].Build.Name = "Sold";
@@ -333,14 +333,14 @@ public class CareerCrewTests
     public void RaiseSkill_SpendsTheCurveAndRefusesTheCapAndTheShort()
     {
         var state = NewCareer(2);
-        var pilot = state.Crew[1];
+        var pilot = state.Hands.Crew[1];
         int rating = pilot[PilotSkill.Gunnery];
         int cost = state.Tunes.SkillPointCosts[rating];
         pilot.Experience = cost - 1;
 
-        Assert.False(state.RaiseSkill(pilot.Id, PilotSkill.Gunnery));
+        Assert.False(state.Hands.RaiseSkill(pilot.Id, PilotSkill.Gunnery));
         pilot.Experience = cost + 5;
-        Assert.True(state.RaiseSkill(pilot.Id, PilotSkill.Gunnery));
+        Assert.True(state.Hands.RaiseSkill(pilot.Id, PilotSkill.Gunnery));
         Assert.Equal(rating + 1, pilot[PilotSkill.Gunnery]);
         Assert.Equal(5, pilot.Experience);
 
@@ -349,26 +349,26 @@ public class CareerCrewTests
         Assert.Equal(CrewMember.MaxSkill, state.Tunes.SkillPointCosts.Count);
         pilot[PilotSkill.Nerve] = CrewMember.MaxSkill;
         pilot.Experience = 10_000;
-        Assert.False(state.RaiseSkill(pilot.Id, PilotSkill.Nerve));
+        Assert.False(state.Hands.RaiseSkill(pilot.Id, PilotSkill.Nerve));
         Assert.Equal(10_000, pilot.Experience);
 
         // Neither the captain nor ground crew have skills to raise.
-        state.Captain.Experience = 10_000;
-        Assert.False(state.RaiseSkill(state.Captain.Id, PilotSkill.Gunnery));
-        Assert.False(state.RaiseSkill(state.Crew[2].Id, PilotSkill.Gunnery));
-        Assert.False(state.RaiseSkill(99, PilotSkill.Gunnery));
+        state.Hands.Captain.Experience = 10_000;
+        Assert.False(state.Hands.RaiseSkill(state.Hands.Captain.Id, PilotSkill.Gunnery));
+        Assert.False(state.Hands.RaiseSkill(state.Hands.Crew[2].Id, PilotSkill.Gunnery));
+        Assert.False(state.Hands.RaiseSkill(99, PilotSkill.Gunnery));
     }
 
     [Fact]
     public void RaiseSkill_RaisesTheWage_ByLessThanARecruitOfTheSameSkillsAsks()
     {
         var state = NewCareer(2);
-        var pilot = state.Crew[1];
+        var pilot = state.Hands.Crew[1];
         int wage = pilot.Wage;
         pilot.Experience = 100_000;
         foreach (var skill in Enum.GetValues<PilotSkill>())
         {
-            while (state.RaiseSkill(pilot.Id, skill))
+            while (state.Hands.RaiseSkill(pilot.Id, skill))
             {
             }
         }
@@ -385,11 +385,11 @@ public class CareerCrewTests
     {
         var state = NewCareer(2);
         var candidate = state.Voyage.Recruits.Candidates[0];
-        state.Ledger.TrySpend(state.Day, LedgerCategory.Upkeep, state.Ledger.Cash - state.HireFee(candidate) + 1, "spent");
+        state.Ledger.TrySpend(state.Day, LedgerCategory.Upkeep, state.Ledger.Cash - state.Hands.HireFee(candidate) + 1, "spent");
 
-        Assert.Null(state.Hire(candidate));
+        Assert.Null(state.Hands.Hire(candidate));
         Assert.Contains(candidate, state.Voyage.Recruits.Candidates);
-        Assert.Equal(state.HireFee(candidate) - 1, state.Ledger.Cash);
+        Assert.Equal(state.Hands.HireFee(candidate) - 1, state.Ledger.Cash);
     }
 
     private static string[] DescribeAll(IEnumerable<CrewMember> crew) =>
@@ -400,7 +400,7 @@ public class CareerCrewTests
     private static CustomPlaneDef[] Planes(int n) =>
         Enumerable.Range(0, n).Select(i => new CustomPlaneDef { Name = $"Plane {i}", Airframe = 5, Engine = 1, PaintPattern = CustomPlaneDef.StockPattern }).ToArray();
 
-    private static string[] Describe(CareerState state) => state.Crew
+    private static string[] Describe(CareerState state) => state.Hands.Crew
         .Select(c => $"{c.Id} {c.Name} {c.Role} {c.Wage} {c.Skill} {string.Join(',', Enum.GetValues<PilotSkill>().Select(s => c[s]))}")
         .ToArray();
 }

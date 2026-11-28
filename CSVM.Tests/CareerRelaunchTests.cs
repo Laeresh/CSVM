@@ -99,8 +99,8 @@ public class CareerRelaunchTests
     {
         var certain = new CareerTunes { RodeDownInjuryOdds = (0, 0, 1) };
 
-        var captain = CareerState.InjuryOf(0.5, bailed: false, heavy: false, captain: true, certain);
-        var pilot = CareerState.InjuryOf(0.5, bailed: false, heavy: false, captain: false, certain);
+        var captain = Hands.InjuryOf(0.5, bailed: false, heavy: false, captain: true, certain);
+        var pilot = Hands.InjuryOf(0.5, bailed: false, heavy: false, captain: false, certain);
 
         Assert.Equal(InjuryOutcome.BadlyHurt, captain);
         Assert.Equal(InjuryOutcome.Killed, pilot);
@@ -112,14 +112,14 @@ public class CareerRelaunchTests
     {
         var state = Gang(2);
         var contract = state.ActiveContract!;
-        var pilot = state.Crew.First(c => c.IsPilot);
+        var pilot = state.Hands.Crew.First(c => c.IsPilot);
         var result = new SortieResult
         {
             PrimaryMet = true,
             SecondariesMet = 1,
             Planes =
             {
-                new PlaneReport { Plane = 0, Pilot = state.Captain.Id, Crashed = true, Injury = InjuryOutcome.Wounded },
+                new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id, Crashed = true, Injury = InjuryOutcome.Wounded },
                 new PlaneReport { Plane = 1, Pilot = pilot.Id, Withdrawn = true },
             },
         };
@@ -129,7 +129,7 @@ public class CareerRelaunchTests
         Assert.Equal(contract.Fee, outcome.Fee);
         Assert.True(outcome.Bonus > 0);
         var injury = Assert.Single(outcome.Injuries);
-        Assert.Same(state.Captain, injury.Member);
+        Assert.Same(state.Hands.Captain, injury.Member);
         Assert.Equal(InjuryOutcome.Wounded, injury.Outcome);
         Assert.True(pilot.IsFit);
         Assert.Equal(new[] { 0 }, outcome.Wrecked);
@@ -143,7 +143,7 @@ public class CareerRelaunchTests
         {
             PrimaryMet = false,
             SecondariesMet = 1,
-            Planes = { new PlaneReport { Plane = 0, Pilot = state.Captain.Id, Crashed = true, Injury = InjuryOutcome.Unhurt } },
+            Planes = { new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id, Crashed = true, Injury = InjuryOutcome.Unhurt } },
         });
 
         Assert.Equal(0, outcome.Paid);
@@ -160,9 +160,9 @@ public class CareerRelaunchTests
             Ferried = true,
             Planes =
             {
-                new PlaneReport { Plane = 0, Pilot = state.Captain.Id, Crashed = true, Injury = InjuryOutcome.Unhurt, Kills = 1 },
-                new PlaneReport { Plane = 1, Pilot = state.Crew.First(c => c.IsPilot).Id, Withdrawn = true },
-                new PlaneReport { Plane = 2, Pilot = state.Captain.Id, Crashed = true, Injury = InjuryOutcome.Wounded, Kills = 2, ZoneDamage = new[] { 5, 0, 0, 0 } },
+                new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id, Crashed = true, Injury = InjuryOutcome.Unhurt, Kills = 1 },
+                new PlaneReport { Plane = 1, Pilot = state.Hands.Crew.First(c => c.IsPilot).Id, Withdrawn = true },
+                new PlaneReport { Plane = 2, Pilot = state.Hands.Captain.Id, Crashed = true, Injury = InjuryOutcome.Wounded, Kills = 2, ZoneDamage = new[] { 5, 0, 0, 0 } },
             },
         };
 
@@ -172,14 +172,14 @@ public class CareerRelaunchTests
         Assert.Equal(new[] { 0, 2 }, outcome.Wrecked);
         Assert.Equal(3 * threat * CareerTunes.Default.FerryFeePerThreat, outcome.Ferry);
         var injury = Assert.Single(outcome.Injuries);
-        Assert.Equal((InjuryOutcome.Wounded, InjuryState.Wounded), (injury.Outcome, state.Captain.Injury));
+        Assert.Equal((InjuryOutcome.Wounded, InjuryState.Wounded), (injury.Outcome, state.Hands.Captain.Injury));
     }
 
     [Fact]
     public void TheLaunchSpec_SeatsEveryFitPlaneLeftAboard_AsTheCaptainsSpare()
     {
         var state = Gang(4, unfit: 3);
-        var pilot = state.Crew.First(c => c.IsPilot);
+        var pilot = state.Hands.Crew.First(c => c.IsPilot);
         var order = SortieOrder.Create(state, new[] { SeatPick.Slug(0), SeatPick.Slug(1) with { Pilot = pilot.Id } }, _ => 100, out string? refusal);
         Assert.Null(refusal);
 
@@ -190,7 +190,7 @@ public class CareerRelaunchTests
 
         Assert.Equal(new[] { 0, 1, 2 }, sortie.Seats!.Select(s => s.Plane));
         var spare = Assert.Single(director.Relaunch.Spares);
-        Assert.Equal((2, state.Captain.Id), (spare.Plane, spare.Pilot!.Id));
+        Assert.Equal((2, state.Hands.Captain.Id), (spare.Plane, spare.Pilot!.Id));
     }
 
     [Theory]
@@ -202,14 +202,14 @@ public class CareerRelaunchTests
         state.Hold.AddRockets(Rocket, held, salvaged: false);
         state.Planes[0].Rockets[0] = Rocket;
         state.Planes[2].Rockets[0] = Rocket;
-        var pilot = state.Crew.First(c => c.IsPilot);
+        var pilot = state.Hands.Crew.First(c => c.IsPilot);
         var picks = new[] { SeatPick.Slug(0) with { Pylons = state.Planes[0].Rockets.ToArray() }, SeatPick.Slug(1) with { Pilot = pilot.Id } };
 
         var order = SortieOrder.Create(state, picks, _ => 8, out _)!;
 
         Assert.Equal(new RocketLoad(Rocket, 8), order.Seats[0].Pylons[0]);
         var spare = Assert.Single(order.Spares);
-        Assert.Equal((2, state.Captain.Id), (spare.Plane, spare.Pilot.Id));
+        Assert.Equal((2, state.Hands.Captain.Id), (spare.Plane, spare.Pilot.Id));
         Assert.Equal(racked ? new RocketLoad(Rocket, 8) : null, spare.Pylons[0]);
         Assert.Equal(racked ? Rocket : LoadoutChoice.None, CareerSorties.SortieOf(order, state).Seats![2].Fit!.WingCellFor(0));
     }
@@ -218,7 +218,7 @@ public class CareerRelaunchTests
     public void ACaptainWhoRelaunches_IsCreditedOneSortie_AndAPilotOnTwoPlanesOneSortiesExperience()
     {
         var state = Gang(3);
-        var pilot = state.Crew.First(c => c.IsPilot);
+        var pilot = state.Hands.Crew.First(c => c.IsPilot);
         var tunes = CareerTunes.Default;
         int experience = pilot.Experience;
 
@@ -227,14 +227,14 @@ public class CareerRelaunchTests
             PrimaryMet = true,
             Planes =
             {
-                new PlaneReport { Plane = 0, Pilot = state.Captain.Id, Crashed = true, Injury = InjuryOutcome.Unhurt, Kills = 1 },
-                new PlaneReport { Plane = 2, Pilot = state.Captain.Id, Kills = 2 },
+                new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id, Crashed = true, Injury = InjuryOutcome.Unhurt, Kills = 1 },
+                new PlaneReport { Plane = 2, Pilot = state.Hands.Captain.Id, Kills = 2 },
             },
         });
-        state.AwardExperience(new SortieResult { PrimaryMet = true, Planes = { new PlaneReport { Plane = 0, Kills = 1 }, new PlaneReport { Plane = 2, Kills = 2 } } },
+        state.Hands.AwardExperience(new SortieResult { PrimaryMet = true, Planes = { new PlaneReport { Plane = 0, Kills = 1 }, new PlaneReport { Plane = 2, Kills = 2 } } },
             new System.Collections.Generic.Dictionary<int, int> { [0] = pilot.Id, [2] = pilot.Id });
 
-        Assert.Equal((1, 3), (state.Captain.Sorties, state.Captain.Kills));
+        Assert.Equal((1, 3), (state.Hands.Captain.Sorties, state.Hands.Captain.Kills));
         Assert.Equal(1, pilot.Sorties);
         Assert.Equal(experience + tunes.ExperiencePerSortie + (3 * tunes.ExperiencePerKill), pilot.Experience);
     }

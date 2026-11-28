@@ -119,9 +119,9 @@ public class SortieOrderTests
     public void EachWingmanSeatNeedsADistinctFitPilotAndTheOrderCarriesTheirSkills()
     {
         var career = Career(Warhawk("A"), Warhawk("B"), Warhawk("C"));
-        var (first, second) = (career.Crew[1], career.Crew[2]);
+        var (first, second) = (career.Hands.Crew[1], career.Hands.Crew[2]);
         first.Traits = PilotTraits.Hothead;
-        var mechanic = career.Crew.First(c => c.IsGroundCrew);
+        var mechanic = career.Hands.Crew.First(c => c.IsGroundCrew);
         SeatPick Flown(int plane, int? pilot) => SeatPick.Slug(plane) with { Pilot = pilot };
 
         Assert.Equal("A wingman seat has no pilot", Refusal(career, Flown(0, null), Flown(1, null)));
@@ -133,7 +133,7 @@ public class SortieOrderTests
 
         // Seat 0 is the captain's whatever it names.
         var order = SortieOrder.Create(career, new[] { Flown(2, first.Id), Flown(0, first.Id) }, Cluster, out _)!;
-        Assert.Equal(career.Captain.Id, order.Seats[0].Pilot.Id);
+        Assert.Equal(career.Hands.Captain.Id, order.Seats[0].Pilot.Id);
         Assert.Equal(new[] { 0, 0, 0, 0 }, order.Seats[0].Pilot.Skills);
         Assert.Equal(first.Id, order.Seats[1].Pilot.Id);
         Assert.Equal(Enum.GetValues<PilotSkill>().Select(s => first[s]), order.Seats[1].Pilot.Skills);
@@ -145,7 +145,7 @@ public class SortieOrderTests
     public void DefaultPilotsKeepTheLastPairingThenTakeTheBestRemaining()
     {
         var career = Career(Warhawk("A"), Warhawk("B"), Warhawk("C"), Warhawk("D"));
-        var pilots = career.Crew.Where(c => c.IsPilot).ToList();
+        var pilots = career.Hands.Crew.Where(c => c.IsPilot).ToList();
         pilots[0][PilotSkill.Gunnery] = 9;
         pilots[2][PilotSkill.Nerve] = 0;
 
@@ -166,7 +166,7 @@ public class SortieOrderTests
     public void DefaultPlanesKeepTheLastSortiesSeatsWhileTheirPlanesCanFly()
     {
         var career = Career(Warhawk("A"), Warhawk("B"), Warhawk("C"), Warhawk("D"), Warhawk("E"));
-        var pilots = career.Crew.Where(c => c.IsPilot).ToList();
+        var pilots = career.Hands.Crew.Where(c => c.IsPilot).ToList();
 
         // A first sortie seats the gang in order.
         Assert.Equal(new[] { 0, 1, 2, 3 }, SortieOrder.DefaultPlanes(career, SortieOrder.MaxSeats));
@@ -175,7 +175,7 @@ public class SortieOrderTests
         career.CompleteSortie(new SortieResult
         {
             PrimaryMet = true,
-            Planes = { new PlaneReport { Plane = 4, Pilot = career.Captain.Id }, new PlaneReport { Plane = 3, Pilot = pilots[1].Id } },
+            Planes = { new PlaneReport { Plane = 4, Pilot = career.Hands.Captain.Id }, new PlaneReport { Plane = 3, Pilot = pilots[1].Id } },
         });
         var planes = SortieOrder.DefaultPlanes(career, SortieOrder.MaxSeats);
         Assert.Equal(new[] { 4, 3, 0, 1 }, planes);
@@ -199,7 +199,7 @@ public class SortieOrderTests
     // The picks with each wingman seat flown by the crew's pilots in turn.
     private static SeatPick[] Crewed(CareerState career, params SeatPick[] picks)
     {
-        var pilots = career.Crew.Where(c => c.IsPilot).Select(c => c.Id).ToList();
+        var pilots = career.Hands.Crew.Where(c => c.IsPilot).Select(c => c.Id).ToList();
         return picks.Select((p, seat) => seat == 0 ? p : p with { Pilot = pilots[seat - 1] }).ToArray();
     }
 

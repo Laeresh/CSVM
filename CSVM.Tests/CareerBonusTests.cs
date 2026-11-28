@@ -142,7 +142,7 @@ public class CareerBonusTests
     {
         var (state, contract, bonuses) = WithBonuses();
         state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, 3);
-        state.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
+        state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
         var outcome = state.CompleteSortie(new SortieResult { PrimaryMet = false, BonusesMet = bonuses.Select(b => b.Kind).ToList() });
 
         Assert.All(outcome.Bonuses, b => Assert.True(b.Revealed && !b.Met));

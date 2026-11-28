@@ -124,12 +124,12 @@ public class CareerShopTests
     {
         var state = Gang();
         Assert.True(state.Workshop.QueueRepair(0));
-        var mechanic = state.Crew.First(c => c.Role == CrewRole.Mechanic);
+        var mechanic = state.Hands.Crew.First(c => c.Role == CrewRole.Mechanic);
 
         // The last mechanic's leaving keeps the queue; the port's crew works it 12 h a day.
-        Assert.True(state.Dismiss(mechanic.Id));
+        Assert.True(state.Hands.Dismiss(mechanic.Id));
         Assert.Equal(new[] { new ShopJob("Rusty", 0) }, state.Workshop.Shop);
-        Assert.False(state.MechanicAboard);
+        Assert.False(state.Hands.MechanicAboard);
         Assert.Equal(12, state.Workshop.ShopHoursPerDay);
         Assert.True(state.Workshop.CanQueueRepair(1));
 
@@ -147,7 +147,7 @@ public class CareerShopTests
     {
         var state = Gang();
         Assert.True(state.Workshop.QueueRepair(0));
-        var mechanic = state.Crew.First(c => c.Role == CrewRole.Mechanic);
+        var mechanic = state.Hands.Crew.First(c => c.Role == CrewRole.Mechanic);
         mechanic.Injury = InjuryState.Wounded;
 
         state.AdvanceDays(1);
@@ -191,8 +191,8 @@ public class CareerShopTests
     public void ACarefulLastPilot_CutsTheYardAndTheShop()
     {
         var state = Gang();
-        var pilot = state.Crew.First(c => c.IsPilot);
-        state.RestoreCrew(Array.Empty<CrewMember>(), state.NextCrewId, new Dictionary<string, int> { ["Rusty"] = pilot.Id });
+        var pilot = state.Hands.Crew.First(c => c.IsPilot);
+        state.LastPairing = new Dictionary<string, int> { ["Rusty"] = pilot.Id };
         var plane = state.Planes[0];
         plane.Repair();
         plane.DamagedParts = PlaneParts.Gun1;
@@ -209,9 +209,9 @@ public class CareerShopTests
 
         // Without a mechanic the yard's $205 at 0.8 is 164; gone from the crew, the pilot cuts nothing.
         plane.DamagedParts = PlaneParts.Gun1;
-        Assert.True(state.Dismiss(state.Crew.First(c => c.Role == CrewRole.Mechanic).Id));
+        Assert.True(state.Hands.Dismiss(state.Hands.Crew.First(c => c.Role == CrewRole.Mechanic).Id));
         Assert.Equal(164, state.Workshop.ShopQuote(0).Cost);
-        Assert.True(state.Dismiss(pilot.Id));
+        Assert.True(state.Hands.Dismiss(pilot.Id));
         Assert.Equal(205, state.Workshop.ShopQuote(0).Cost);
     }
 
@@ -222,8 +222,8 @@ public class CareerShopTests
         Assert.Equal(1000, state.Market.BuyPrice(1000));
         Assert.Equal(400, state.Market.SellPrice(1000));
 
-        var quartermaster = state.Enlist(new CrewMember("Ida Quill", CrewRole.Quartermaster) { Skill = 9 });
-        state.Enlist(new CrewMember("Gus Vance", CrewRole.Quartermaster) { Skill = 4 });
+        var quartermaster = state.Hands.Enlist(new CrewMember("Ida Quill", CrewRole.Quartermaster) { Skill = 9 });
+        state.Hands.Enlist(new CrewMember("Gus Vance", CrewRole.Quartermaster) { Skill = 4 });
 
         // The best one counts: 18 % off, and 40 % of the price raised by 22.5 %.
         Assert.Equal(820, state.Market.BuyPrice(1000));

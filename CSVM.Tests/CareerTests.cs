@@ -53,7 +53,7 @@ public class CareerTests
         state.AdvanceDays(1);
 
         // 6000 - 900 wages - 500 upkeep - 1000 instalment; debt + 2 % of 25000 - 1000.
-        Assert.Equal(900, state.WageBill);
+        Assert.Equal(900, state.Hands.WageBill);
         Assert.Equal(3600, state.Ledger.Cash);
         Assert.Equal(24500, state.Ledger.Debt);
         Assert.Equal(14, state.NextPayday);
@@ -236,7 +236,7 @@ public class CareerTests
         state.Hold.AddRounds(new AmmoLine(1, AmmoKind.DumDum), 300);
         state.Planes[1].DamagedParts = PlaneParts.Engine;
         state.Planes[1].Kills = 2;
-        var pilot = state.Crew.First(c => c.IsPilot);
+        var pilot = state.Hands.Crew.First(c => c.IsPilot);
         pilot.Traits = PilotTraits.Gunslinger | PilotTraits.Hothead;
         pilot.Experience = 7;
         pilot.Injury = InjuryState.BadlyHurt;
@@ -252,7 +252,7 @@ public class CareerTests
 
         Assert.NotNull(loaded);
         Assert.Equal(text, CareerStore.Serialize(loaded!));
-        Assert.Equal(PilotTraits.Gunslinger | PilotTraits.Hothead, loaded!.Crew.First(c => c.IsPilot).Traits);
+        Assert.Equal(PilotTraits.Gunslinger | PilotTraits.Hothead, loaded!.Hands.Crew.First(c => c.IsPilot).Traits);
         Assert.Equal(new[] { "Test Gang" }, new CareerStore(dir).List());
     }
 

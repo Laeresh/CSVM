@@ -111,17 +111,17 @@ public class CareerZeppelinTests
     public void FullCrewQuarters_RefuseAHire()
     {
         var state = Gang();
-        while (state.Crew.Count < state.Zeppelin.CrewQuartersCap)
+        while (state.Hands.Crew.Count < state.Zeppelin.CrewQuartersCap)
         {
-            state.Enlist(new CrewMember("Hand " + state.Crew.Count, CrewRole.Quartermaster));
+            state.Hands.Enlist(new CrewMember("Hand " + state.Hands.Crew.Count, CrewRole.Quartermaster));
         }
 
-        Assert.True(state.QuartersFull);
-        Assert.Null(state.Hire(state.Voyage.Recruits.Candidates[0]));
-        Assert.Equal(state.Zeppelin.CrewQuartersCap, state.Crew.Count);
+        Assert.True(state.Hands.QuartersFull);
+        Assert.Null(state.Hands.Hire(state.Voyage.Recruits.Candidates[0]));
+        Assert.Equal(state.Zeppelin.CrewQuartersCap, state.Hands.Crew.Count);
 
         state.Zeppelin.SetLevel(ZeppelinModule.CrewQuarters, 2);
-        Assert.NotNull(state.Hire(state.Voyage.Recruits.Candidates[0]));
+        Assert.NotNull(state.Hands.Hire(state.Voyage.Recruits.Candidates[0]));
     }
 
     [Fact]
@@ -134,9 +134,9 @@ public class CareerZeppelinTests
             Assert.NotNull(state.Market.BuyAirframe(state.Voyage.Shelf.Airframes.First(a => a.Value > 0).Key, "Bought"));
         }
 
-        while (state.Crew.Count < 8)
+        while (state.Hands.Crew.Count < 8)
         {
-            state.Enlist(new CrewMember("Hand " + state.Crew.Count, CrewRole.Surgeon));
+            state.Hands.Enlist(new CrewMember("Hand " + state.Hands.Crew.Count, CrewRole.Surgeon));
         }
 
         state.Zeppelin.SetLevel(ZeppelinModule.HangarDeck, 1);
@@ -144,9 +144,9 @@ public class CareerZeppelinTests
         var loaded = CareerStore.Deserialize(CareerStore.Serialize(state))!;
 
         Assert.Equal(4, loaded.Planes.Count);
-        Assert.Equal(8, loaded.Crew.Count);
+        Assert.Equal(8, loaded.Hands.Crew.Count);
         Assert.True(loaded.HangarFull);
-        Assert.True(loaded.QuartersFull);
+        Assert.True(loaded.Hands.QuartersFull);
         Assert.Null(loaded.Market.BuyAirframe(loaded.Voyage.Shelf.Airframes.First(a => a.Value > 0).Key, "Bought"));
         Assert.True(loaded.Market.SellPlane(3));
     }
@@ -243,14 +243,14 @@ public class CareerZeppelinTests
     {
         // On a trip, where no port factor applies.
         var state = Gang();
-        int hours = state.Tunes.MechanicHoursFor(state.Crew.Single(c => c.Role == CrewRole.Mechanic).Skill);
+        int hours = state.Tunes.MechanicHoursFor(state.Hands.Crew.Single(c => c.Role == CrewRole.Mechanic).Skill);
         Assert.Equal(hours, state.Workshop.WorkHoursPerDay(inPort: false));
         state.Zeppelin.SetLevel(ZeppelinModule.MachineShop, 2);
         Assert.Equal((int)Math.Round(hours * 1.25, MidpointRounding.AwayFromZero), state.Workshop.WorkHoursPerDay(inPort: false));
         state.Zeppelin.SetLevel(ZeppelinModule.MachineShop, 3);
         Assert.Equal((int)Math.Round(hours * 1.5, MidpointRounding.AwayFromZero), state.Workshop.WorkHoursPerDay(inPort: false));
 
-        Assert.True(state.Dismiss(state.Crew.Single(c => c.Role == CrewRole.Mechanic).Id));
+        Assert.True(state.Hands.Dismiss(state.Hands.Crew.Single(c => c.Role == CrewRole.Mechanic).Id));
         Assert.Equal(state.Tunes.YardHoursPerDay, state.Workshop.ShopHoursPerDay);
     }
 

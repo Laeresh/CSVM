@@ -944,7 +944,7 @@ public class OriginalCoverageTests : IDisposable
         var career = new CareerFeature(() => careers, newSeed: () => 1);
         var gang = CSVM.Session.Career.CareerState.New("Coverage Gang", 1,
             Enumerable.Range(0, CSVM.Session.Career.SortieOrder.MaxSeats).Select(i => CSVM.Session.Career.CareerState.Starter(5, i, null)));
-        foreach (var flier in gang.Crew.Where(c => c.IsPilot))
+        foreach (var flier in gang.Hands.Crew.Where(c => c.IsPilot))
         {
             flier.Experience = 1000;
         }

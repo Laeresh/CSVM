@@ -33,7 +33,7 @@ public sealed class CareerSortieDraft
         Map = map;
         _cluster = cluster ?? throw new ArgumentNullException(nameof(cluster));
         var planes = SortieOrder.DefaultPlanes(State, State.ActiveContract?.Job == JobType.Duel ? 1 : SortieOrder.MaxSeats);
-        var fliers = SortieOrder.DefaultPilots(State, planes.Skip(1).ToList()).Prepend(State.Captain.Id).ToList();
+        var fliers = SortieOrder.DefaultPilots(State, planes.Skip(1).ToList()).Prepend(State.Hands.Captain.Id).ToList();
         Picks = planes.Select((plane, seat) => Kept(plane) with { Pilot = fliers[seat] }).ToList();
     }
 
@@ -218,7 +218,7 @@ public sealed class CareerSortieDraft
     /// <summary>Whether wingman seat <paramref name="seat"/> may take crew member
     /// <paramref name="pilot"/>: a fit pilot no other seat names, or null for none.</summary>
     public bool CanSeat(int seat, int? pilot) => pilot == null
-        || (State.Crew.FirstOrDefault(c => c.Id == pilot) is { IsPilot: true, IsFit: true }
+        || (State.Hands.Crew.FirstOrDefault(c => c.Id == pilot) is { IsPilot: true, IsFit: true }
             && !Picks.Where((_, s) => s != seat).Any(p => p.Pilot == pilot));
 
     /// <summary>Seats <paramref name="pilot"/> on wingman seat <paramref name="seat"/>, or empties it
@@ -590,7 +590,7 @@ public sealed class CareerFlightCheckPage : CareerSortiePage
         var (_, button, seat) = Rows()[row];
         if (seat >= 0)
         {
-            return Draft.State.Crew.FirstOrDefault(c => c.Id == Draft.Picks[seat].Pilot) is { } pilot
+            return Draft.State.Hands.Crew.FirstOrDefault(c => c.Id == Draft.Picks[seat].Pilot) is { } pilot
                 ? string.Join(", ", Enum.GetValues<PilotSkill>().Select(s => string.Create(CultureInfo.InvariantCulture, $"{s} {pilot[s]}")))
                     + (pilot.Traits == PilotTraits.None ? "." : ". " + pilot.Traits + ".")
                 : "No pilot: this plane stays home.";
@@ -613,7 +613,7 @@ public sealed class CareerFlightCheckPage : CareerSortiePage
         + (pilot.IsFit ? string.Empty : " (hurt)");
 
     // A pilot field's entries: none, then the crew's pilots in enlistment order.
-    private List<CrewMember?> Pilots() => Draft.State.Crew.Where(c => c.IsPilot).Prepend(null).ToList();
+    private List<CrewMember?> Pilots() => Draft.State.Hands.Crew.Where(c => c.IsPilot).Prepend(null).ToList();
 
     // A picked entry seated, refused where the draft refuses it.
     private bool Take(int row, CampaignCombo combo, int entry)
@@ -635,7 +635,7 @@ public sealed class CareerFlightCheckPage : CareerSortiePage
         bool spare = Draft.State.Planes.Count(SortieOrder.Offered) > 1;
         for (int seat = 0; seat < Draft.Picks.Count; seat++)
         {
-            string flier = Draft.State.Crew.FirstOrDefault(c => c.Id == Draft.Picks[seat].Pilot)?.Name ?? "no pilot";
+            string flier = Draft.State.Hands.Crew.FirstOrDefault(c => c.Id == Draft.Picks[seat].Pilot)?.Name ?? "no pilot";
             rows.Add((SeatNames[Math.Min(seat, SeatNames.Length - 1)] + "   " + flier + "   " + Draft.State.Planes[Draft.Picks[seat].Plane].Build.Name, BoardButtonRef.None, -1));
             if (seat > 0)
             {

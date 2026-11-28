@@ -96,7 +96,7 @@ public class CareerPortsTests
             Assert.NotNull(state.Market.BuyAirframe(airframe, "Bought"));
         }
 
-        Assert.NotNull(state.Hire(state.Voyage.Recruits.Candidates[0]));
+        Assert.NotNull(state.Hands.Hire(state.Voyage.Recruits.Candidates[0]));
         int candidates = state.Voyage.Recruits.Candidates.Count;
         Assert.Equal(hawaii, state.Voyage.PortAt(CareerPorts.Start.Id)!.Shelf.Airframes);
 
@@ -122,7 +122,7 @@ public class CareerPortsTests
         var state = Gang(cash: 1_000_000);
         Assert.True(state.Voyage.MoorAt("sky-haven"));
         Assert.True(state.Market.BuyRounds(state.Voyage.Shelf.SpecialistStock.First().Key, 1));
-        Assert.NotNull(state.Hire(state.Voyage.Recruits.Candidates[0]));
+        Assert.NotNull(state.Hands.Hire(state.Voyage.Recruits.Candidates[0]));
         state.Accept(state.Voyage.Board.Offers[1].Id);
         state.AdvanceDays(9);
         string text = CareerStore.Serialize(state);
@@ -142,7 +142,7 @@ public class CareerPortsTests
         var state = Gang(cash: 1_000_000);
         state.AdvanceDays(3);
         Assert.True(state.Market.BuyRounds(state.Voyage.Shelf.SpecialistStock.First().Key, 1));
-        Assert.NotNull(state.Hire(state.Voyage.Recruits.Candidates[1]));
+        Assert.NotNull(state.Hands.Hire(state.Voyage.Recruits.Candidates[1]));
         state.Accept(state.Voyage.Board.Offers[0].Id);
 
         // The version 2 shape: one port's shelf, recruits and board at the root, contracts without a world.

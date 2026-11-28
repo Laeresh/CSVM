@@ -30,7 +30,7 @@ public class CareerTravelTests
         state.Zeppelin.SetLevel(ZeppelinModule.Engines, engines);
         if (navigator > 0)
         {
-            state.Enlist(new CrewMember("Vera Tanaka", CrewRole.Navigator) { Skill = navigator });
+            state.Hands.Enlist(new CrewMember("Vera Tanaka", CrewRole.Navigator) { Skill = navigator });
         }
 
         var trip = state.Voyage.TripQuote(to);
@@ -120,8 +120,8 @@ public class CareerTravelTests
         int first = state.Workshop.ShopHoursLeft(0);
         int rate = state.Workshop.WorkHoursPerDay(inPort: false);
         Assert.InRange(first, 1, 6 * rate);
-        state.Captain.Injury = InjuryState.Wounded;
-        state.Captain.InjuryDaysLeft = 10;
+        state.Hands.Captain.Injury = InjuryState.Wounded;
+        state.Hands.Captain.InjuryDaysLeft = 10;
 
         var trip = state.Travel("hollywood");
 
@@ -130,7 +130,7 @@ public class CareerTravelTests
         Assert.Equal(9, state.Day);
         Assert.False(state.Planes[0].NeedsRepair);
         Assert.Equal(new[] { new ShopJob("Old Faithful", (6 * rate) - first, 120, Repair: false) }, state.Workshop.Shop);
-        Assert.Equal(4, state.Captain.InjuryDaysLeft);
+        Assert.Equal(4, state.Hands.Captain.InjuryDaysLeft);
         Assert.Contains(state.Ledger.Entries, e => e.Category == LedgerCategory.Wages && e.Day == CareerTunes.DaysPerWeek);
         Assert.Contains(state.Ledger.Entries, e => e.Category == LedgerCategory.Upkeep && e.Day == CareerTunes.DaysPerWeek);
     }
@@ -139,7 +139,7 @@ public class CareerTravelTests
     public void OnTheWay_WithoutAMechanic_NobodyWorksTheQueue()
     {
         var state = Gang(cash: 100_000);
-        Assert.True(state.Dismiss(state.Crew.Single(c => c.Role == CrewRole.Mechanic).Id));
+        Assert.True(state.Hands.Dismiss(state.Hands.Crew.Single(c => c.Role == CrewRole.Mechanic).Id));
         Assert.True(state.Workshop.QueueRepair(0));
         Assert.Equal(0, state.Workshop.WorkHoursPerDay(inPort: false));
 

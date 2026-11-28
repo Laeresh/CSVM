@@ -42,7 +42,7 @@ public sealed class Workshop
     /// works <see cref="CareerTunes.YardHoursPerDay"/> moored and nobody works on a trip.</summary>
     public int WorkHoursPerDay(bool inPort)
     {
-        double mechanics = _career.Crew.Where(c => c.Role == CrewRole.Mechanic && c.IsFit).Sum(c => Tunes.MechanicHoursFor(c.Skill));
+        double mechanics = _career.Hands.Crew.Where(c => c.Role == CrewRole.Mechanic && c.IsFit).Sum(c => Tunes.MechanicHoursFor(c.Skill));
         if (mechanics == 0)
         {
             return inPort ? Tunes.YardHoursPerDay : 0;
@@ -57,13 +57,13 @@ public sealed class Workshop
     public bool Repair(int index) => QueueRepair(index);
 
     /// <summary>What the queue bills for plane <paramref name="index"/>'s outstanding fixes, and the
-    /// work hours they take. The bill is in-house while <see cref="CareerState.MechanicAboard"/>, the yard's price
+    /// work hours they take. The bill is in-house while <see cref="Hands.MechanicAboard"/>, the yard's price
     /// otherwise. Hours already put into the current fix are not counted off.</summary>
     public (int Cost, int Hours) ShopQuote(int index)
     {
         var plane = Planes[index];
         var fixes = plane.Fixes(Tunes);
-        return (fixes.Sum(f => RepairPrice(plane, f.Cost, _career.MechanicAboard)), fixes.Sum(f => f.Hours));
+        return (fixes.Sum(f => RepairPrice(plane, f.Cost, _career.Hands.MechanicAboard)), fixes.Sum(f => f.Hours));
     }
 
     /// <summary>The work hours left on plane <paramref name="index"/>'s job in the queue,
@@ -248,7 +248,7 @@ public sealed class Workshop
     public bool QueueGasCells()
     {
         var zeppelin = _career.Zeppelin;
-        if (!zeppelin.GasCellsWrecked || !_career.MechanicAboard || _shop.Any(j => j.Plane == GasCellsJob) || zeppelin.Work is { Repair: true })
+        if (!zeppelin.GasCellsWrecked || !_career.Hands.MechanicAboard || _shop.Any(j => j.Plane == GasCellsJob) || zeppelin.Work is { Repair: true })
         {
             return false;
         }
@@ -553,7 +553,7 @@ public sealed class Workshop
             var fix = fixes[0];
             _shop[0] = job with { Worked = 0 };
             plane!.Mend(fix);
-            _career.Ledger.Charge(_career.Day, LedgerCategory.Repair, RepairPrice(plane, fix.Cost, _career.MechanicAboard), plane.Build.Name);
+            _career.Ledger.Charge(_career.Day, LedgerCategory.Repair, RepairPrice(plane, fix.Cost, _career.Hands.MechanicAboard), plane.Build.Name);
         }
     }
 
@@ -617,7 +617,7 @@ public sealed class Workshop
     // still aboard and Careful pays less again.
     private int RepairPrice(PlaneInstance plane, int yardCost, bool inHouse)
     {
-        bool careful = _career.LastPairing.TryGetValue(plane.Build.Name, out int id) && _career.Crew.FirstOrDefault(c => c.Id == id) is { } pilot
+        bool careful = _career.LastPairing.TryGetValue(plane.Build.Name, out int id) && _career.Hands.Crew.FirstOrDefault(c => c.Id == id) is { } pilot
             && pilot.Traits.HasFlag(PilotTraits.Careful);
         double share = (inHouse ? Tunes.InHouseRepairShare : 1.0) * (careful ? Tunes.CarefulRepairShare : 1.0);
         return (int)Math.Round(yardCost * share, MidpointRounding.AwayFromZero);

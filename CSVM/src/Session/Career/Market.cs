@@ -275,5 +275,5 @@ public sealed class Market
 
     // The best fit quartermaster's skill, 0 without one, when the catalogue prices stand (decision 25).
     private int QuartermasterSkill() =>
-        _career.Crew.Where(c => c.Role == CrewRole.Quartermaster && c.IsFit).Select(c => c.Skill).DefaultIfEmpty(0).Max();
+        _career.Hands.Crew.Where(c => c.Role == CrewRole.Quartermaster && c.IsFit).Select(c => c.Skill).DefaultIfEmpty(0).Max();
 }

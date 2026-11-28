@@ -1031,7 +1031,7 @@ internal static class CareerSuites
         var stock = StockLoadouts.Load();
         var state = CareerState.New("Traitor Gang", FarSeed, tunes.StartingAirframes.Select((airframe, i) =>
             CareerState.Starter(airframe, i, stock?.ForModel(StockAirframes.Node(airframe)))), tunes);
-        if (state.Crew.FirstOrDefault(c => c.Id == id) is not { } traitor)
+        if (state.Hands.Crew.FirstOrDefault(c => c.Id == id) is not { } traitor)
         {
             ctx.Check(false, $"a career of seed {FarSeed} has the traitor's crew id {id}");
             return;
@@ -1042,7 +1042,7 @@ internal static class CareerSuites
         var outcome = state.CompleteSortie(result);
         var want = report.Bailed ? AceFate.Captured : AceFate.Killed;
         ctx.Check(outcome.Traitor == new TraitorOutcome(traitor, want) && state.Planes.Count == planes && !state.Planes[report.Plane].CanFly
-                && outcome.Wrecked.Contains(report.Plane) && !state.Crew.Contains(traitor) && state.Spoils.Captives.Any(c => c.AceName == traitor.Name) == report.Bailed,
+                && outcome.Wrecked.Contains(report.Plane) && !state.Hands.Crew.Contains(traitor) && state.Spoils.Captives.Any(c => c.AceName == traitor.Name) == report.Bailed,
             $"the debrief keeps plane {report.Plane} wrecked in the hangar ({state.Planes.Count} of {planes} planes, {state.Spoils.Salvage.Count} salvage item(s) from the enemy) and the traitor {outcome.Traitor?.Fate}, {want} wanted");
     }
 
@@ -1817,11 +1817,11 @@ internal static class CareerSuites
                     && saved.Ledger.Entries.Any(e => e.Category == LedgerCategory.ContractFee && e.Cash == outcome.Paid),
                 $"the won result pays {outcome?.Paid} and lands on the save with the contract closed and the captain's kill");
             var pairing = order.Seats.ToDictionary(s => state.Planes[s.Plane].Build.Name, s => s.Pilot.Id);
-            var flown = pairing.Values.Select(id => saved?.Crew.FirstOrDefault(m => m.Id == id)).ToList();
+            var flown = pairing.Values.Select(id => saved?.Hands.Crew.FirstOrDefault(m => m.Id == id)).ToList();
             string reports = string.Join(", ", ending.Result.Planes.Select(r => $"plane {r.Plane}: crew {r.Pilot}"));
             string credited = string.Join(", ", flown.Select(m => $"{m?.Id}: {m?.Sorties} sorties {m?.Kills} kills {m?.Experience} xp"));
             c.Check(saved != null && pairing.Count == ending.Result.Planes.Count && saved.LastPairing.OrderBy(p => p.Key).SequenceEqual(pairing.OrderBy(p => p.Key))
-                    && flown.All(m => m is { Sorties: 1 }) && saved.Captain.Kills == 1
+                    && flown.All(m => m is { Sorties: 1 }) && saved.Hands.Captain.Kills == 1
                     && flown.Where(m => m is { IsPilot: true }).All(m => m!.Experience == saved.Tunes.ExperiencePerSortie + (m.Kills * saved.Tunes.ExperiencePerKill)),
                 $"every seated flier is credited the sortie through its report, the captain's kill counted, and the pairing is saved (reports {reports}; credited {credited})");
             c.Check(feature.CompleteSortie(contract, ending.Result) == null && store.Load(gang)?.Ledger.Cash == saved?.Ledger.Cash,
@@ -1837,7 +1837,7 @@ internal static class CareerSuites
         var stock = StockLoadouts.Load();
         var state = CareerState.New("Defence Gang", 15, tunes.StartingAirframes.Select((airframe, i) =>
             CareerState.Starter(airframe, i, stock?.ForModel(StockAirframes.Node(airframe)))), tunes);
-        state.Enlist(new CrewMember("Hal Ober", CrewRole.Gunner) { Skill = 6 });
+        state.Hands.Enlist(new CrewMember("Hal Ober", CrewRole.Gunner) { Skill = 6 });
         state.Zeppelin.SetLevel(ZeppelinModule.GunDeck, 2);
         state.Zeppelin.SetLevel(ZeppelinModule.GasCells, 3);
         state.PendingDefence = CareerPorts.Of("kapuai");
@@ -3604,7 +3604,7 @@ internal static class CareerSuites
         var gang = CareerState.New("flag", 0, Enumerable.Range(0, 1 + MissionGenerator.MaxWingmen).Select(i => CareerState.Starter(airframe, i, fit)), tunes);
         var seats = gang.Planes.Select((plane, i) => CareerSorties.SeatOf(plane, i, null) with
         {
-            Pilot = i == 0 ? SortieOrder.PilotOf(gang.Captain) : WorstCasePilots[i - 1],
+            Pilot = i == 0 ? SortieOrder.PilotOf(gang.Hands.Captain) : WorstCasePilots[i - 1],
         }).ToList();
         var sortie = new CareerSortieSpec((int)JobType.Strike, MaxThreat, StrikeSeed, MissionGenerator.MaxWingmen, seats);
         return SessionSpec.FromCareer(cli, Hawaii, sortie, new[] { node }, new LoadoutChoice?[] { null }, new CustomPlaneDef?[] { seats[0].Build });

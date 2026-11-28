@@ -73,11 +73,11 @@ public sealed class CareerTunes
     public double GreedyShareFactor { get; init; } = 1.5;
 
     /// <summary>A hire's one-off fee in weeks of the recruit's asking wage, paid at once
-    /// (<see cref="CareerState.HireFee"/>). Provisional, the user to confirm.</summary>
+    /// (<see cref="Hands.HireFee"/>). Provisional, the user to confirm.</summary>
     public double HireFeeWeeks { get; init; } = 2.0;
 
     /// <summary>The share of a new hire's wage step a raised skill adds to the pilot's asking wage
-    /// (<see cref="CareerState.RaiseSkill"/>). A trained pilot so asks less than a recruit of the same
+    /// (<see cref="Hands.RaiseSkill"/>). A trained pilot so asks less than a recruit of the same
     /// skills. Provisional, the user to confirm.</summary>
     public double RaiseWageShare { get; init; } = 0.5;
 

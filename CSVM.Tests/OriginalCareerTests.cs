@@ -107,7 +107,7 @@ public class OriginalCareerTests
     public void AHurtCaptain_GreysFlyAndTheBridgeCountsTheDays()
     {
         var shell = Bridge(out var career);
-        var captain = career.Current!.Captain;
+        var captain = career.Current!.Hands.Captain;
         (captain.Injury, captain.InjuryDaysLeft) = (InjuryState.Wounded, 3);
         Press(shell, OriginalCareerScreen.ContractsKey);
         Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
@@ -199,7 +199,7 @@ public class OriginalCareerTests
 
         // Level 2 with a skilled operator reveals one item, the ambush first, and its threat.
         state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, 2);
-        state.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
+        state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
         var page = shell.Compose().Lines.Select(l => l.Text).ToList();
         Assert.Contains($"Ambush expected, +{state.Tunes.AmbushThreatShift} threat", page);
         Assert.DoesNotContain(page, l => l.StartsWith("Bonus:", StringComparison.Ordinal));
@@ -219,7 +219,7 @@ public class OriginalCareerTests
         var shell = Bridge(out var career);
         var state = career.Current!;
         state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, CSVM.Session.Career.Zeppelin.MaxLevel);
-        state.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
+        state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
         System.Collections.Generic.List<int> Hiding(bool any) => Enumerable.Range(0, state.Voyage.Board.Offers.Count)
             .Where(i => ContractModifiers.Roll(state.Voyage.Board.Offers[i], Weather, state.Tunes).Hidden > 0 == any).ToList();
         for (int day = 0; day < 60 && (Hiding(true).Count < 3 || Hiding(false).Count < 1); day++)
@@ -408,7 +408,7 @@ public class OriginalCareerTests
         Assert.Equal(exit.Order.Seats.Select(s => s.Plane), seats.Select(s => s.Plane));
         Assert.All(seats, s => Assert.Same(state.Planes[s.Plane].Build, s.Build));
         Assert.All(seats, s => Assert.Equal(Enum.GetValues<ArmourZone>().Select(state.Planes[s.Plane].ZoneDamage), s.ZoneDamage));
-        Assert.Equal(new[] { state.Captain.Id, state.Crew.Single(c => c.IsPilot).Id }, seats.Select(s => s.Pilot!.Id));
+        Assert.Equal(new[] { state.Hands.Captain.Id, state.Hands.Crew.Single(c => c.IsPilot).Id }, seats.Select(s => s.Pilot!.Id));
         Assert.Equal(1, CareerSorties.SortieOf(exit.Order, state).Wingmen);
         Assert.Same(state.Planes[1].Build, exit.Seats[0].Custom);
         Assert.NotNull(exit.Seats[0].Fit!.GunAmmoFor(1));
@@ -420,8 +420,8 @@ public class OriginalCareerTests
     {
         var shell = Bridge(out var career);
         var state = career.Current!;
-        var pilot = state.Crew.Single(c => c.IsPilot);
-        var hurt = state.Enlist(new CrewMember("Hurt Hank", CrewRole.Pilot) { Injury = InjuryState.Wounded, InjuryDaysLeft = 3 });
+        var pilot = state.Hands.Crew.Single(c => c.IsPilot);
+        var hurt = state.Hands.Enlist(new CrewMember("Hurt Hank", CrewRole.Pilot) { Injury = InjuryState.Wounded, InjuryDaysLeft = 3 });
         Press(shell, OriginalCareerScreen.ContractsKey);
         Press(shell, WingedOffer(career));
         Press(shell, OriginalCareerScreen.AcceptKey);
@@ -429,7 +429,7 @@ public class OriginalCareerTests
         Press(shell, nameof(UI.Boards.BoardButton.GoToFlightCheck));
 
         // The starting pilot sits the wingman seat; the hurt one is offered greyed.
-        Assert.Equal(new int?[] { state.Captain.Id, pilot.Id }, shell.Career!.Sortie!.Picks.Select(p => p.Pilot));
+        Assert.Equal(new int?[] { state.Hands.Captain.Id, pilot.Id }, shell.Career!.Sortie!.Picks.Select(p => p.Pilot));
         var field = shell.Rows.Single(r => r.Kind == OriginalRowKind.Dropdown);
         Assert.StartsWith(pilot.Name, field.Label, StringComparison.Ordinal);
         Press(shell, field.Key);
@@ -442,7 +442,7 @@ public class OriginalCareerTests
         Assert.Null(shell.Career.Sortie.Picks[1].Pilot);
         var exit = Assert.IsType<CareerSortieExit>(PressFor(shell, nameof(UI.Boards.BoardButton.FlyMission)));
         Assert.Equal(0, exit.Wingmen);
-        Assert.Equal(state.Captain.Id, Assert.Single(exit.Order!.Seats).Pilot.Id);
+        Assert.Equal(state.Hands.Captain.Id, Assert.Single(exit.Order!.Seats).Pilot.Id);
     }
 
     [Fact]
@@ -561,7 +561,7 @@ public class OriginalCareerTests
     {
         var shell = Bridge(out var career);
         var state = career.Current!;
-        var (captain, pilot) = (state.Captain, state.Crew.Single(c => c.IsPilot));
+        var (captain, pilot) = (state.Hands.Captain, state.Hands.Crew.Single(c => c.IsPilot));
         var contract = state.Voyage.Board.Offers[0];
         career.Accept(contract.Id);
         var result = new SortieResult
@@ -584,7 +584,7 @@ public class OriginalCareerTests
         Assert.Contains(lines, l => l.StartsWith("    " + pilot.Name + ": ", StringComparison.Ordinal));
         Assert.Equal(state.Tunes.SortieDays, state.Day);
         Assert.Equal(Math.Max(0, injuries[captain.Id].Days - state.Tunes.SortieDays), captain.InjuryDaysLeft);
-        Assert.Equal(state.CaptainDaysToFit > 0, lines.Any(l => l.Contains("no contract until fit", StringComparison.Ordinal)));
+        Assert.Equal(state.Hands.CaptainDaysToFit > 0, lines.Any(l => l.Contains("no contract until fit", StringComparison.Ordinal)));
 
         // Each outcome's wording. The longest name and outcome stay within 40 characters, which the
         // left page's 320 px at 14 pt holds on one line.
@@ -611,7 +611,7 @@ public class OriginalCareerTests
         var shell = Bridge(out var career);
         var state = career.Current!;
         OriginalCareerScreen.FillSeats(state);
-        var fliers = state.Crew.Where(c => c.IsPilot).Prepend(state.Captain).Take(SortieOrder.MaxSeats).ToList();
+        var fliers = state.Hands.Crew.Where(c => c.IsPilot).Prepend(state.Hands.Captain).Take(SortieOrder.MaxSeats).ToList();
         var contract = state.Voyage.Board.Offers[0];
         career.Accept(contract.Id);
         var result = new SortieResult { PrimaryMet = false };
@@ -1072,7 +1072,7 @@ public class OriginalCareerTests
         career.Current.Zeppelin.SetLevel(ZeppelinModule.HangarDeck, CSVM.Session.Career.Zeppelin.MaxLevel);
         Assert.Equal("3\tHangar deck\t-\t-", ModuleRows(shell)[0].Label);
         Assert.Contains(Lines(shell), l => l == "Planes 2 of 8 on the hangar deck");
-        Assert.Contains(Lines(shell), l => l == "Crew " + career.Current.Crew.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) + " of 6 in the quarters");
+        Assert.Contains(Lines(shell), l => l == "Crew " + career.Current.Hands.Crew.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) + " of 6 in the quarters");
         Assert.Contains(Lines(shell), l => l == "Weekly upkeep $800");
     }
 
@@ -1136,9 +1136,9 @@ public class OriginalCareerTests
         Assert.All(TradeRows(shell), r => Assert.False(r.Enabled));
         Assert.Contains("The hangar deck is full. Not enough cash", Lines(shell));
         Press(shell, OriginalCareerScreen.PageBackKey);
-        while (!state.QuartersFull)
+        while (!state.Hands.QuartersFull)
         {
-            state.Enlist(CrewMember.Roll(CrewRole.Mechanic, CareerDice.For(state.Seed, "test-caps", state.Crew.Count), (5, 5), state.Tunes));
+            state.Hands.Enlist(CrewMember.Roll(CrewRole.Mechanic, CareerDice.For(state.Seed, "test-caps", state.Hands.Crew.Count), (5, 5), state.Tunes));
         }
 
         Press(shell, OriginalCareerScreen.CrewKey);
@@ -1284,8 +1284,8 @@ public class OriginalCareerTests
     {
         var shell = Bridge(out var career);
         var state = career.Current!;
-        var pilot = state.Crew.Single(c => c.IsPilot);
-        int index = state.Crew.ToList().IndexOf(pilot);
+        var pilot = state.Hands.Crew.Single(c => c.IsPilot);
+        int index = state.Hands.Crew.ToList().IndexOf(pilot);
         pilot[PilotSkill.Airmanship] = CrewMember.MaxSkill;
         int rating = pilot[PilotSkill.Gunnery];
         pilot.Experience = state.Tunes.SkillPointCosts[rating];
@@ -1294,7 +1294,7 @@ public class OriginalCareerTests
 
         // No FIRE for the captain, no raise rows for the mechanic; a skill at 9 is greyed and costs "-".
         Assert.DoesNotContain(shell.Rows, r => r.Key == OriginalCareerScreen.FireRowPrefix + "0");
-        var mechanic = state.Crew.ToList().IndexOf(state.Crew.Single(c => c.Role == CrewRole.Mechanic));
+        var mechanic = state.Hands.Crew.ToList().IndexOf(state.Hands.Crew.Single(c => c.Role == CrewRole.Mechanic));
         Assert.DoesNotContain(shell.Rows, r => r.Key == Raise(mechanic, PilotSkill.Gunnery));
         Assert.False(Row(shell, Raise(index, PilotSkill.Airmanship)).Enabled);
         Assert.True(Row(shell, Raise(index, PilotSkill.Gunnery)).Enabled);
@@ -1312,7 +1312,7 @@ public class OriginalCareerTests
         Press(shell, Raise(index, PilotSkill.Nerve));
         Assert.Equal(0, pilot.Experience);
         Assert.True(career.Open(state.Name));
-        Assert.Equal(rating + 1, career.Current!.Crew.Single(c => c.IsPilot)[PilotSkill.Gunnery]);
+        Assert.Equal(rating + 1, career.Current!.Hands.Crew.Single(c => c.IsPilot)[PilotSkill.Gunnery]);
     }
 
     [Fact]
@@ -1324,34 +1324,34 @@ public class OriginalCareerTests
         var pool = state.Voyage.Recruits.Candidates.ToList();
         Assert.Equal(pool.Count, shell.Rows.Count(r => r.Key.StartsWith(OriginalCareerScreen.HireRowPrefix, StringComparison.Ordinal)));
         Assert.Contains(shell.Compose().Lines, l => l.Text == pool[0].Name);
-        string fee = string.Format(System.Globalization.CultureInfo.InvariantCulture, "fee ${0:N0}", state.HireFee(pool[0]));
+        string fee = string.Format(System.Globalization.CultureInfo.InvariantCulture, "fee ${0:N0}", state.Hands.HireFee(pool[0]));
         Assert.Contains(shell.Compose().Lines, l => l.Text == fee);
-        int bill = state.WageBill;
+        int bill = state.Hands.WageBill;
         int cash = state.Ledger.Cash;
 
         Press(shell, OriginalCareerScreen.HireRowPrefix + "0");
 
-        Assert.Contains(pool[0], state.Crew);
-        Assert.Equal(cash - state.HireFee(pool[0]), state.Ledger.Cash);
-        Assert.Equal(bill + pool[0].Wage, state.WageBill);
+        Assert.Contains(pool[0], state.Hands.Crew);
+        Assert.Equal(cash - state.Hands.HireFee(pool[0]), state.Ledger.Cash);
+        Assert.Equal(bill + pool[0].Wage, state.Hands.WageBill);
         Assert.Equal(pool.Count - 1, state.Voyage.Recruits.Candidates.Count);
-        Assert.Contains(shell.Compose().Lines, l => l.Text.StartsWith("Wage bill " + string.Format(System.Globalization.CultureInfo.InvariantCulture, "${0:N0}", state.WageBill), StringComparison.Ordinal));
+        Assert.Contains(shell.Compose().Lines, l => l.Text.StartsWith("Wage bill " + string.Format(System.Globalization.CultureInfo.InvariantCulture, "${0:N0}", state.Hands.WageBill), StringComparison.Ordinal));
 
         // FIRE asks; Keep leaves the member, Fire takes them off the crew and the save.
-        int hired = state.Crew.ToList().IndexOf(pool[0]);
+        int hired = state.Hands.Crew.ToList().IndexOf(pool[0]);
         string fire = OriginalCareerScreen.FireRowPrefix + hired.ToString(System.Globalization.CultureInfo.InvariantCulture);
         Press(shell, fire);
         Press(shell, OriginalShell.DialogNoKey);
-        Assert.Contains(pool[0], state.Crew);
+        Assert.Contains(pool[0], state.Hands.Crew);
         Press(shell, fire);
         Press(shell, OriginalShell.DialogYesKey);
-        Assert.DoesNotContain(pool[0], state.Crew);
-        Assert.Equal(bill, state.WageBill);
+        Assert.DoesNotContain(pool[0], state.Hands.Crew);
+        Assert.Equal(bill, state.Hands.WageBill);
         Assert.True(career.Open(state.Name));
-        Assert.DoesNotContain(career.Current!.Crew, c => c.Id == pool[0].Id);
+        Assert.DoesNotContain(career.Current!.Hands.Crew, c => c.Id == pool[0].Id);
 
         // The captain is never fired, whatever the page offers.
-        Assert.False(career.Fire(career.Current.Captain.Id));
+        Assert.False(career.Fire(career.Current.Hands.Captain.Id));
     }
 
     [Fact]
@@ -1362,12 +1362,12 @@ public class OriginalCareerTests
         OriginalCareerScreen.FillSeats(state);
         for (int n = 0; n < 4; n++)
         {
-            var pilot = state.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "test-crew", n), (9, 9), state.Tunes));
+            var pilot = state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "test-crew", n), (9, 9), state.Tunes));
             (pilot.Traits, pilot.Experience, pilot.Sorties, pilot.Kills) = (PilotTraits.Gunslinger | PilotTraits.Careful | PilotTraits.Hothead, 9999, 999, 999);
             (pilot.Injury, pilot.InjuryDaysLeft) = (InjuryState.BadlyHurt, 28);
         }
 
-        state.Enlist(CrewMember.Roll(CrewRole.Quartermaster, CareerDice.For(state.Seed, "test-crew", 9), (9, 9), state.Tunes));
+        state.Hands.Enlist(CrewMember.Roll(CrewRole.Quartermaster, CareerDice.For(state.Seed, "test-crew", 9), (9, 9), state.Tunes));
         Press(shell, OriginalCareerScreen.CrewKey);
 
         // In every window no row lies over another and no caption under a row. No line runs past the
@@ -1387,18 +1387,18 @@ public class OriginalCareerTests
             // A caption runs 320 px unless it carries its own width, as the morale cell beside FIRE does.
             Assert.All(lines.Where(l => l.Size < 17f), l => Assert.DoesNotContain(rows, r => l.Y < r.Y + r.Height && r.Y < l.Y + l.Size && l.X < r.X + r.Width
                 && r.X < l.X + (l.Width > 0f ? l.Width : 320f)));
-            names.UnionWith(lines.Where(l => l.X < 400f).Select(l => l.Text).Where(t => state.Crew.Any(c => c.Name == t)));
+            names.UnionWith(lines.Where(l => l.X < 400f).Select(l => l.Text).Where(t => state.Hands.Crew.Any(c => c.Name == t)));
             Press(shell, OriginalCareerScreen.CrewPageKey);
         }
 
-        Assert.Equal(state.Crew.Select(c => c.Name).ToHashSet(), names);
+        Assert.Equal(state.Hands.Crew.Select(c => c.Name).ToHashSet(), names);
 
         // The wheel over the list scrolls it a member at a time, and stops at its end.
         var list = shell.Lists.Single(l => l.Key == OriginalCareerScreen.ListKey).Window;
         Assert.Equal(0, list.Top);
         shell.Step(new MenuCommands { Pointer = new MenuPointer(list.X + 10f, list.Y + 10f, false, false, 1) });
         Assert.Equal(1, shell.Lists.Single(l => l.Key == OriginalCareerScreen.ListKey).Window.Top);
-        Assert.DoesNotContain(shell.Compose().Lines, l => l.Text == state.Captain.Name);
+        Assert.DoesNotContain(shell.Compose().Lines, l => l.Text == state.Hands.Captain.Name);
         Assert.Contains(shell.Rows, r => r.Key == OriginalCareerScreen.FireRowPrefix + "1");
         shell.Step(new MenuCommands { Pointer = new MenuPointer(list.X + 10f, list.Y + 10f, false, false, 50) });
         Assert.Equal(list.LastTop, shell.Lists.Single(l => l.Key == OriginalCareerScreen.ListKey).Window.Top);
@@ -1774,8 +1774,8 @@ public class OriginalCareerTests
     {
         var shell = Bridge(out var career);
         var state = career.Current!;
-        var pilot = state.Crew.Single(c => c.IsPilot);
-        var mechanic = state.Crew.Single(c => c.Role == CrewRole.Mechanic);
+        var pilot = state.Hands.Crew.Single(c => c.IsPilot);
+        var mechanic = state.Hands.Crew.Single(c => c.Role == CrewRole.Mechanic);
         (pilot.Morale, mechanic.Morale) = (25, 8);
         Press(shell, OriginalCareerScreen.CrewKey);
         Assert.Equal(new[] { "WAGES", "SHARES", "MIXED" }, Terms(shell, OriginalCareerScreen.ArticlesRowPrefix).Select(r => r.Label));
@@ -1786,17 +1786,17 @@ public class OriginalCareerTests
 
         // Day 0: in force at once, the wages of the crew lines following.
         Press(shell, OriginalCareerScreen.ArticlesRowPrefix + "1");
-        Assert.Equal(ArticlesMode.Shares, state.ArticlesMode);
+        Assert.Equal(ArticlesMode.Shares, state.Hands.ArticlesMode);
         Assert.Contains("Shares in force. A choice takes effect now.", Lines(shell));
         Assert.Contains("Pilot, $0 a week; sorties 0, kills 0", Lines(shell));
 
         // A day on: signed for the next payday, the Shares still in force; both saved.
         Assert.True(career.Wait());
         Press(shell, OriginalCareerScreen.ArticlesRowPrefix + "2");
-        Assert.Equal((ArticlesMode.Shares, ArticlesMode.Mixed), (state.ArticlesMode, state.ArticlesSigned));
+        Assert.Equal((ArticlesMode.Shares, ArticlesMode.Mixed), (state.Hands.ArticlesMode, state.Hands.ArticlesSigned));
         Assert.Contains($"Shares in force; Mixed from payday, day {state.NextPayday}.", Lines(shell));
         Assert.True(career.Open(state.Name));
-        Assert.Equal((ArticlesMode.Shares, ArticlesMode.Mixed), (career.Current!.ArticlesMode, career.Current.ArticlesSigned));
+        Assert.Equal((ArticlesMode.Shares, ArticlesMode.Mixed), (career.Current!.Hands.ArticlesMode, career.Current.Hands.ArticlesSigned));
     }
 
     [Fact]
@@ -1812,22 +1812,22 @@ public class OriginalCareerTests
         var brig = TradeRows(shell).Take(6).Select(r => r.Label.Split('\t')[1]).ToList();
         Assert.StartsWith("RANSOM ", brig[0], StringComparison.Ordinal);
         Assert.Equal(new[] { "RECRUIT the pilot", "RELEASE to " + corp.Name, "RECRUIT the hand", "RELEASE to " + corp.Name }, new[] { brig[1], brig[2], brig[4], brig[5] });
-        int crew = state.Crew.Count;
+        int crew = state.Hands.Crew.Count;
 
         Press(shell, OriginalCareerScreen.TradeRowPrefix + "1");
-        Assert.Equal(crew + 1, state.Crew.Count);
+        Assert.Equal(crew + 1, state.Hands.Crew.Count);
         Press(shell, OriginalCareerScreen.TradeRowPrefix + "2");
         Assert.Empty(state.Spoils.Captives);
         Assert.Equal(state.Tunes.CaptiveReleaseStanding, state.Standing.Of(corp.Id));
         Assert.True(career.Open(state.Name));
         Assert.Empty(career.Current!.Spoils.Captives);
-        Assert.Equal(crew + 1, career.Current.Crew.Count);
+        Assert.Equal(crew + 1, career.Current.Hands.Crew.Count);
 
         // With the quarters full the recruit is greyed and its reason named; ransom and release stay.
         state = career.Current;
-        for (int n = 0; !state.QuartersFull; n++)
+        for (int n = 0; !state.Hands.QuartersFull; n++)
         {
-            state.Enlist(CrewMember.Roll(CrewRole.Mechanic, CareerDice.For(state.Seed, "test-crew", n), state.Tunes.StartingSkill, state.Tunes));
+            state.Hands.Enlist(CrewMember.Roll(CrewRole.Mechanic, CareerDice.For(state.Seed, "test-crew", n), state.Tunes.StartingSkill, state.Tunes));
         }
 
         state.Spoils.RestoreCaptives(new[] { Captive.Roll(state.Seed, 0, 2, 0, 1, state.Tunes, corp.Id) });
@@ -1858,7 +1858,7 @@ public class OriginalCareerTests
         // Every action goes through the feature, which refuses it.
         Press(shell, OriginalCareerScreen.CrewKey);
         Press(shell, OriginalCareerScreen.ArticlesRowPrefix + "1");
-        Assert.Equal(ArticlesMode.Wages, state.ArticlesMode);
+        Assert.Equal(ArticlesMode.Wages, state.Hands.ArticlesMode);
         Assert.Contains(Lines(shell), l => l.EndsWith(CareerFeature.Over, StringComparison.Ordinal));
         Assert.False(career.Wait());
         Assert.False(career.AnswerEvent(0));

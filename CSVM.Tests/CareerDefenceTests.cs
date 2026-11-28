@@ -158,7 +158,7 @@ public class CareerDefenceTests
     public void TheGunnerAndTheGunDeck_RideTheLaunch_OntoTheBroadside()
     {
         var state = Ambushed("hollywood", cash: 10_000);
-        state.Enlist(new CrewMember("Hal Ober", CrewRole.Gunner) { Skill = 5 });
+        state.Hands.Enlist(new CrewMember("Hal Ober", CrewRole.Gunner) { Skill = 5 });
         state.Zeppelin.SetLevel(ZeppelinModule.GunDeck, 3);
         state.Zeppelin.SetLevel(ZeppelinModule.GasCells, 2);
         state.TakeDefence();

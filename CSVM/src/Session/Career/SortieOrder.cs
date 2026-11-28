@@ -121,7 +121,7 @@ public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Sea
         string? uncovered = null;
         foreach (var seat in seats)
         {
-            if (Load(seat, orders.Count == 0 ? career.Captain : career.Crew.First(c => c.Id == seat.Pilot)) is not { } loaded)
+            if (Load(seat, orders.Count == 0 ? career.Hands.Captain : career.Hands.Crew.First(c => c.Id == seat.Pilot)) is not { } loaded)
             {
                 refusal = uncovered;
                 return null;
@@ -135,7 +135,7 @@ public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Sea
         var flown = seats.Select(s => s.Plane).Concat(career.EventRebels.Select(r => r.Plane)).ToHashSet();
         var spares = career.Planes.Select((plane, i) => (plane, i))
             .Where(p => !flown.Contains(p.i) && Offered(p.plane))
-            .Select(p => Load(SeatPick.Slug(p.i) with { Pylons = p.plane.Rockets.ToArray() }, career.Captain)!)
+            .Select(p => Load(SeatPick.Slug(p.i) with { Pylons = p.plane.Rockets.ToArray() }, career.Hands.Captain)!)
             .ToList();
         return new SortieOrder(career.ActiveContract!, orders) { Spares = spares };
 
@@ -207,7 +207,7 @@ public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Sea
     {
         ArgumentNullException.ThrowIfNull(career);
         var last = career.LastPairing.Keys.ToList();
-        int captain = career.Captain.Id;
+        int captain = career.Hands.Captain.Id;
         var rebels = career.EventRebels.Select(r => r.Plane).ToList();
         return career.Planes.Select((plane, index) => (plane, index)).Where(p => Offered(p.plane) && !rebels.Contains(p.index))
             .OrderBy(p => !career.LastPairing.TryGetValue(p.plane.Build.Name, out int id) ? 2 : id == captain ? 0 : 1)
@@ -223,7 +223,7 @@ public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Sea
         ArgumentNullException.ThrowIfNull(career);
         ArgumentNullException.ThrowIfNull(planes);
         var rebels = career.EventRebels;
-        var free = career.Crew.Where(c => c.IsPilot && c.IsFit && rebels.All(r => r.Member != c)).ToList();
+        var free = career.Hands.Crew.Where(c => c.IsPilot && c.IsFit && rebels.All(r => r.Member != c)).ToList();
         var seated = new int?[planes.Count];
         for (int i = 0; i < planes.Count; i++)
         {
@@ -255,9 +255,9 @@ public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Sea
             return "No contract taken";
         }
 
-        if (career.CaptainDaysToFit > 0)
+        if (career.Hands.CaptainDaysToFit > 0)
         {
-            return string.Create(CultureInfo.InvariantCulture, $"The captain is hurt, fit in {career.CaptainDaysToFit} day(s)");
+            return string.Create(CultureInfo.InvariantCulture, $"The captain is hurt, fit in {career.Hands.CaptainDaysToFit} day(s)");
         }
 
         if (seats.Count is 0 or > MaxSeats)
@@ -300,7 +300,7 @@ public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Sea
 
         foreach (int? id in pilots)
         {
-            var member = career.Crew.FirstOrDefault(c => c.Id == id);
+            var member = career.Hands.Crew.FirstOrDefault(c => c.Id == id);
             if (member is not { IsPilot: true, IsFit: true })
             {
                 return member == null ? "A seat names no one on the crew" : member.Name + " cannot fly";

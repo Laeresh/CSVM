@@ -124,7 +124,7 @@ public class CareerBrigTests
         var (pilot, crew) = (state.Spoils.Captives[0], state.Spoils.Captives[1]);
         var names = AceNames.Shipped;
         Assert.Equal(Describe(pilot.Recruit(null, names, state.Tunes)), Describe(pilot.Recruit(null, names, state.Tunes)));
-        int wages = state.Crew.Count;
+        int wages = state.Hands.Crew.Count;
 
         var flier = state.Spoils.RecruitCaptive(0)!;
         var hand = state.Spoils.RecruitCaptive(0)!;
@@ -134,7 +134,7 @@ public class CareerBrigTests
         Assert.Equal((CrewRole.Pilot, pilot.Name(names)), (flier.Role, flier.Name));
         Assert.True(hand.IsGroundCrew);
         Assert.All(new[] { flier, hand }, m => Assert.Equal(state.Tunes.CaptiveRecruitMorale, m.Morale));
-        Assert.Equal(wages + 2, state.Crew.Count);
+        Assert.Equal(wages + 2, state.Hands.Crew.Count);
         Assert.Empty(state.Spoils.Captives);
         Assert.True(Enumerable.Range(0, 40).Select(i => Captive.Roll(Seed, 3, 0, 1 + i, 1, state.Tunes).Recruit(null, names, state.Tunes).Role).Distinct().Count() > 3);
     }
@@ -144,9 +144,9 @@ public class CareerBrigTests
     {
         var state = Gang();
         Fly(state, new CapturedPrize(PrizeKind.Transport, "cargozep1", 1));
-        while (!state.QuartersFull)
+        while (!state.Hands.QuartersFull)
         {
-            state.Enlist(CrewMember.Roll(CrewRole.Mechanic, CareerDice.For(Seed, "test", state.Crew.Count), (1, 1), state.Tunes));
+            state.Hands.Enlist(CrewMember.Roll(CrewRole.Mechanic, CareerDice.For(Seed, "test", state.Hands.Crew.Count), (1, 1), state.Tunes));
         }
 
         Assert.Null(state.Spoils.RecruitCaptive(0));

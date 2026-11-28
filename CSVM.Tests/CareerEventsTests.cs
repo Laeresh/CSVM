@@ -82,7 +82,7 @@ public class CareerEventsTests
     public void APendingEvent_SurvivesASaveAndLoad()
     {
         var state = Gang(CareerTunes.Quiet);
-        state.PendingEvent = new PendingEvent("crew-grievance", 0, state.Crew[1].Id, "Kingdom of Hawaii", "medusa");
+        state.PendingEvent = new PendingEvent("crew-grievance", 0, state.Hands.Crew[1].Id, "Kingdom of Hawaii", "medusa");
         state.LastEventDay = 0;
         state.PendingEventSortie = EventSortieKind.Mutiny;
         string text = CareerStore.Serialize(state);
@@ -107,7 +107,7 @@ public class CareerEventsTests
     public void APayday_RollsItsEvent_InPortOnly()
     {
         var state = Gang(Eventful);
-        state.Crew[1].Morale = 20;
+        state.Hands.Crew[1].Morale = 20;
         state.AdvanceDays(CareerTunes.DaysPerWeek);
 
         Assert.Equal(EventTrigger.Payday, state.PendingEventDef!.Trigger);
@@ -115,7 +115,7 @@ public class CareerEventsTests
 
         // A trip over a payday rolls no payday event: the trip's own fires on mooring.
         var away = Gang(Eventful);
-        away.Crew[1].Morale = 20;
+        away.Hands.Crew[1].Morale = 20;
         away.AdvanceDays(CareerTunes.DaysPerWeek - 1);
         var far = CareerPorts.All.Where(p => p != away.Voyage.Moored).OrderByDescending(p => CareerTravel.Km(away.Voyage.Moored, p)).First();
         Assert.Null(away.Travel(far.Id).Refusal);
@@ -171,7 +171,7 @@ public class CareerEventsTests
     public void QuietTunes_NeverFireAnEvent()
     {
         var state = Gang(CareerTunes.Quiet);
-        state.Crew[1].Morale = 20;
+        state.Hands.Crew[1].Morale = 20;
         for (int i = 0; i < 4; i++)
         {
             state.Travel(CareerPorts.All[(i % 2) + 1].Id);
@@ -187,7 +187,7 @@ public class CareerEventsTests
     public void AnAnswer_AppliesItsOutcome()
     {
         var state = Gang(CareerTunes.Quiet);
-        var hand = state.Crew[1];
+        var hand = state.Hands.Crew[1];
         hand.Morale = 20;
         int cash = state.Ledger.Cash;
 
@@ -196,16 +196,16 @@ public class CareerEventsTests
         Assert.Equal((cash - 300, 40), (state.Ledger.Cash, hand.Morale));
         Assert.Contains(state.Ledger.Entries, e => e.Category == LedgerCategory.Event && e.Cash == -300);
 
-        int crew = state.Crew.Count;
+        int crew = state.Hands.Crew.Count;
         state.PendingEvent = new PendingEvent("crew-grievance", 0, hand.Id);
         state.AnswerEvent(2);
-        Assert.Equal(crew - 1, state.Crew.Count);
-        Assert.DoesNotContain(hand, state.Crew);
+        Assert.Equal(crew - 1, state.Hands.Crew.Count);
+        Assert.DoesNotContain(hand, state.Hands.Crew);
 
         state.PendingEvent = new PendingEvent("deserter-return", 0);
         state.AnswerEvent(0);
-        Assert.Equal(crew, state.Crew.Count);
-        Assert.Equal(CrewRole.Pilot, state.Crew[^1].Role);
+        Assert.Equal(crew, state.Hands.Crew.Count);
+        Assert.Equal(CrewRole.Pilot, state.Hands.Crew[^1].Role);
 
         int debt = state.Ledger.Debt;
         state.PendingEvent = new PendingEvent("collectors-call", 0);
@@ -233,12 +233,12 @@ public class CareerEventsTests
         Assert.DoesNotContain(arrivals, id => id is "law-bribe" or "faction-envoy");
 
         // The mutiny outweighs every other payday event once it brews.
-        foreach (var member in gangs.SelectMany(g => g.Crew.Skip(1)))
+        foreach (var member in gangs.SelectMany(g => g.Hands.Crew.Skip(1)))
         {
             member.Morale = 0;
         }
 
-        Assert.All(gangs, g => Assert.True(g.MutinyBrewing));
+        Assert.All(gangs, g => Assert.True(g.Hands.MutinyBrewing));
         var paydays = gangs.Select(g => CareerEvents.Shipped.Roll(g, EventTrigger.Payday)!.Id).ToList();
         Assert.True(paydays.Count(id => id == "mutiny") > paydays.Count / 2, string.Join(", ", paydays));
     }
