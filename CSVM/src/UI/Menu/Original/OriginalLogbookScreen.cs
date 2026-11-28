@@ -64,6 +64,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             OriginalScreen.CareerBridge => new CareerChartPage(this, career, _chrome),
             OriginalScreen.CareerContracts => new CareerContractsSpread(this, career, _chrome, scrapbook.Contracts),
             OriginalScreen.CareerHangar => new CareerHangarSpread(this, career, _chrome, scrapbook.Hangar),
+            OriginalScreen.CareerReputation => new CareerStandingSpread(this, career, _chrome),
             _ => new CareerLogbookPage(this, career, _chrome, t.Screen),
         });
         _sorties = new[] { OriginalScreen.CareerBriefing, OriginalScreen.CareerFlightCheck }

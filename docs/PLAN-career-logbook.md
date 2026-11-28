@@ -114,7 +114,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 24. ☐ Aircraft rules: stock fit on offer, whole-plane sale
 25. ☐ Aircraft tab
 26. ☐ Zeppelin tab
-27. ☐ Standing spread
+27. ☑ Standing spread
 28. ☐ Ledger spread
 29. ☐ Timeline spread
 30. ☐ Salvage spread
@@ -1258,7 +1258,57 @@ with every kind of row.
 **⚠ Traps.** The page is reachable away from a shipyard as a tab, which the port's sub-page was
 too; keep each row's refusal as the content gives it.
 
-## C27 ☐ Standing spread
+## C27 ☑ Standing spread
+
+**Landed.** The Standing tab is the reputation page as a spread: a gauge row per faction, the
+factions that are not rivals down the left page over heat and fame, the rival gangs down the right
+page under RIVALS with their strength, grudge and aces. Every word, tier and threshold is the
+career's own: the tier words are `CareerReputationContent.TierWords` (hated, disliked, neutral,
+liked, trusted) through `Standing.Tier`, the gauge's ticks are `CareerTunes.StandingTierFloors`
+(-60, -25, 25, 60) on `Standing.Min` to `Max`, and the heat lines are `HeatLines`. None of the
+prototype's tiers or its -10 and 25 colour lines are used. No save change and no dice draw. By file:
+- `UI/Menu/Original/CareerStandingSpread.cs` (new, with its `.uid`): the page. A row
+  (`CN_STANDING_n`, the scrapbook's key and index) writes the faction's name, its tier word and
+  standing against the right edge (red below 0), and a gauge under it: a faint bed, the fill from 0
+  to the standing (red below 0), a tick at each tier floor and a darker one at 0. The gauge is plain
+  board fills and strokes; no art slot fitted and none was added. The left page's rows close up
+  when many factions are met, so all 13 non-rival factions fit above heat. A rival's row is its
+  `RivalRows` head ("BLACK HAT, Northwest"), its strength and grudge line faded under the gauge,
+  then its aces as one wrapped block ("Ldr Name, Airframe, active; Lt ..."). The focused row wears
+  a string tag with `Tip` (what its tier gives) on the other page, laid as an overlay of its own so
+  that page's words stay under it. The rows do nothing on a press,
+  as on the scrapbook, so no `ScrapbookAction`.
+- `UI/Menu/Original/CareerReputationContent.cs`: `Gang` (one rival's lines of `RivalRows`, which
+  now joins them) and `Gauged`, `Met` then the rival gangs not met yet. A rival with standing 0 and
+  no offer naming it is not in `Met`, so without `Gauged` the spread would mark no rival at all;
+  `Met` itself is unchanged, so the scrapbook page and its keys are too.
+- `UI/Menu/Original/OriginalLogbookScreen.cs`: the Standing tab builds the spread. No new pose:
+  the scrapbook's `:reputation` aid (heat 80 with its hunted region, factions at -70, -30, 30 and
+  65, the four rivals, aces captive, dead, defected and away, the hated nation focused) opens
+  `CareerReputation`, which the logbook owns, so it lands on the spread as `:hangar` does.
+- Tests in `CSVM.Tests/OriginalLogbookTests.cs`: the spread words heat and fame as the page does;
+  every gauged faction is a row, keyed in `Met`'s order first; each rival's row is on the right page
+  under its `Gang` head with its strength line and a captive ace's phrase; the hated nation's row is
+  on the left page with "hated -70" and a red fill 70 of 200 of the gauge long; focusing it hangs
+  the tag with the refused mooring and the port prices; no two rows overlap.
+- Docs: a new `CareerStandingSpread` entry with its index bullet; the `CareerReputationContent`
+  entry; the `--career-logbook` bullet in `docs/cli.md` names the `reputation` pose.
+
+*Runs on lb-c27:* units `OriginalLogbookTests`, `OriginalCareerTests`, `OriginalCoverageTests`,
+`PageOverlayTests` and `LogbookArtTests`, 86 passed; `-Filter career` 26 engine suites passed;
+`-Filter menu-original` 36 passed, engine errors clean.
+
+*The capture* (`RunProbe.ps1 -Resolution 1920x1080 --menu=career:reputation --career-logbook
+--presentation=original --det --mute --frames=120`), in the orchestrator's
+`.scratch/logbook/captures/C27/`: `standing` (Hollywood Knight trusted +65, Blake Aviation liked
++30, three neutral factions and Pacifica hated -70 in red on the left over heat 80, fame 14 and the
+hunted Northwest; Black Swan, Broadway Bomber, Medusa and Black Hat disliked -30 on the right with
+their aces, one defected, one captive, one dead and one away; Pacifica focused, its tag over
+Medusa's block with its ports, x0.7 offers, -2 points, x1.2 prices and the refused mooring).
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The Standing tab shows every faction's standing as a gauge row across both pages, rivals
 marked.
@@ -1267,7 +1317,8 @@ marked.
 
 **Approach.** One page over the reputation page's content.
 
-**Model recommendation.** <TODO: not settled in the session.>
+**Model recommendation.** A mid-tier model: one page on B15's pattern over a content class that
+already holds every word; the only judgement is where the rivals go, read from `Rivals` and `Met`.
 
 **Verify.** A posed capture, and the reputation page's suites through the new page.
 

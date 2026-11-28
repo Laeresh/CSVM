@@ -129,18 +129,34 @@ internal static class CareerReputationContent
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(airframe);
-        var rows = new List<string>();
-        foreach (var rival in state.Rivals.All)
+        return state.Rivals.All.SelectMany(r => Gang(state, r, airframe)).ToList();
+    }
+
+    /// <summary>One rival's lines of <see cref="RivalRows"/>: its name and home, its strength and grudge, then its aces' cells.</summary>
+    public static List<string> Gang(CareerState state, Rival rival, Func<int, string> airframe)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(rival);
+        ArgumentNullException.ThrowIfNull(airframe);
+        var rows = new List<string>
         {
-            rows.Add(Name(rival.Faction).ToUpperInvariant() + ", " + CareerWords.Words(rival.Home));
-            rows.Add(string.Format(CultureInfo.InvariantCulture, "Strength {0}, grudge {1}", rival.Strength, rival.Grudge));
-            foreach (var ace in state.Rivals.Aces.Where(a => a.Gang == rival.Faction).OrderByDescending(a => a.Leader))
-            {
-                rows.Add(string.Join('\t', ace.Leader ? "Ldr" : "Lt", ace.Name, airframe(ace.Airframe), AceState(ace, state.Week)));
-            }
+            Name(rival.Faction).ToUpperInvariant() + ", " + CareerWords.Words(rival.Home),
+            string.Format(CultureInfo.InvariantCulture, "Strength {0}, grudge {1}", rival.Strength, rival.Grudge),
+        };
+        foreach (var ace in state.Rivals.Aces.Where(a => a.Gang == rival.Faction).OrderByDescending(a => a.Leader))
+        {
+            rows.Add(string.Join('\t', ace.Leader ? "Ldr" : "Lt", ace.Name, airframe(ace.Airframe), AceState(ace, state.Week)));
         }
 
         return rows;
+    }
+
+    /// <summary>The factions the logbook's Standing spread gauges. Those met come first in <see cref="Met"/>'s order,
+    /// so a row's index is the scrapbook's. The rival gangs not met yet follow.</summary>
+    public static List<string> Gauged(CareerState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return Met(state).Concat(state.Rivals.All.Select(r => r.Faction)).Distinct(StringComparer.Ordinal).ToList();
     }
 
     // An ace's state. An away ace's week is counted from 1, as the status tag counts it.

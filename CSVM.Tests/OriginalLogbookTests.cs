@@ -661,6 +661,65 @@ public class OriginalLogbookTests
         Assert.Equal(new ShopJob(plane.Build.Name, 0, hours, Repair: false), Assert.Single(saved.Workshop.Shop));
     }
 
+    [Fact]
+    public void TheStandingSpread_GaugesEveryFaction_WithTheRivalsOnTheRightPage_AndTagsWhatATierGives()
+    {
+        var shell = Bridge(logbook: true, out var career);
+        var state = career.Current!;
+        (state.Notoriety.Heat, state.Notoriety.Fame) = (60, 7);
+        string nation = CareerPorts.All[1].Nation;
+        state.Standing.Change(nation, -70);
+        var captive = state.Rivals.Aces[1];
+        captive.State = AceState.Captive;
+        Press(shell, OriginalLogbookScreen.TabKey(7));
+        Assert.Equal(OriginalScreen.CareerReputation, shell.Screen);
+
+        // Heat and fame with the next threshold's meaning, as the reputation page words them.
+        Assert.Contains("Heat 60 of 100, fame 7", Lines(shell));
+        Assert.Contains("At 75: lawful ports closed, a region hunted", Lines(shell));
+
+        // Every faction met and every rival is a row keyed in the scrapbook's order: the others on the left, the rivals on the right.
+        var gauged = CareerReputationContent.Gauged(state);
+        var rows = shell.Rows.Where(r => r.Key.StartsWith(CareerReputationPage.StandingRowPrefix, StringComparison.Ordinal)).ToList();
+        Assert.Equal(gauged.Count, rows.Count);
+        Assert.Equal(CareerReputationContent.Met(state), gauged.Take(CareerReputationContent.Met(state).Count));
+        foreach (var rival in state.Rivals.All)
+        {
+            var row = Row(shell, CareerReputationPage.StandingRowPrefix + gauged.IndexOf(rival.Faction).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            Assert.Equal(CareerReputationContent.Gang(state, rival, career.AirframeLabel)[0], row.Label);
+            Assert.True(OnPage(row, right: true), row.Key);
+            Assert.Contains(CareerReputationContent.Gang(state, rival, career.AirframeLabel)[1], Lines(shell));
+        }
+
+        Assert.Contains(Lines(shell), l => l.Contains("Lt " + captive.Name + ", " + career.AirframeLabel(captive.Airframe) + ", captive", StringComparison.Ordinal));
+
+        // The hated nation's row: its name on the left page, the career's tier word and standing, a red fill 70 of 200 long.
+        string hatedKey = CareerReputationPage.StandingRowPrefix + gauged.IndexOf(nation).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var hated = Row(shell, hatedKey);
+        Assert.Equal(Factions.Shipped.Of(nation)!.Name, hated.Label);
+        Assert.True(OnPage(hated, right: false));
+        Assert.Contains("hated -70", Lines(shell));
+        var fills = shell.Compose().Overlays.SelectMany(o => o.Fills).ToList();
+        Assert.Contains(fills, f => f.R == CareerLogbookChrome.Alarm.R && f.Opacity == 1f && Math.Abs(f.Width - (CareerLogbookChrome.TextWidth * 0.35f)) < 0.01f);
+
+        // The focused row's tag says what the tier gives, nothing the row says.
+        ((IOriginalScreenHost)shell).FocusKey(hatedKey);
+        Assert.Contains("Its ports refuse a mooring", Lines(shell));
+        Assert.Contains("Prices x1.2 at its ports", Lines(shell));
+
+        // It lies over the right page's words, not under them: laid as an overlay of its own, after the page's.
+        var overlays = shell.Compose().Overlays.ToList();
+        int tagAt = overlays.FindIndex(o => o.Lines.Any(l => l.Text.Contains("Its ports refuse a mooring", StringComparison.Ordinal)));
+        Assert.True(tagAt > overlays.FindIndex(o => o.Lines.Any(l => l.Text.StartsWith("Strength ", StringComparison.Ordinal))));
+        Assert.DoesNotContain(overlays[tagAt].Lines, l => l.Text.StartsWith("Strength ", StringComparison.Ordinal));
+
+        // No two rows overlap.
+        foreach (var (a, b) in rows.SelectMany((a, i) => rows.Skip(i + 1).Select(b => (a, b))))
+        {
+            Assert.False(a.X < b.X + b.Width && b.X < a.X + a.Width && a.Y < b.Y + b.Height && b.Y < a.Y + a.Height, $"{a.Key} overlaps {b.Key}");
+        }
+    }
+
     // A taken contract flown from the Contracts spread, with the sortie frame standing on its briefing.
     private static OriginalShell Briefed(out CareerFeature career)
     {
