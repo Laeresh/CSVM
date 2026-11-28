@@ -671,9 +671,12 @@ find, but the hull is left behind; a transport brought down, or struck and never
 
 A cargo transport is boarded on its side crane instead, as the gang docks on a cargo zeppelin in
 C4/M03: the cone hangs under the crane's hook, about 85 m out from the hull, and a struck transport
-shows that hook as an objective marker, selected for the captain. Flying level through it hooks the
-plane on: C4/M03's docking film plays on that world's crane (the plane hauled in on the hook, then
-let go along its nose), and the boarding counts once the crane lets go. A sortie that ends during the
+shows that hook as an objective marker, selected for the captain and labelled as C4/M03 labels its
+crane ("Cargo Crane", "Dock"); the way home's marker on the Pandora reads the campaign's "Pandora
+Docking Hook", "Dock". Flying level through it hooks the plane on: C4/M03's docking film plays on
+that world's crane as a letterboxed cutscene with no skip, on the film's own camera under the hull,
+the plane's hook out (the plane hauled in on the hook, then let go along its nose with the hook
+retracted), and the boarding counts once the crane lets go. A sortie that ends during the
 film still counts it. A transport from a mission other than the world's Instant Action one is posed
 by that mission's quiet-stage resets, so it shows no burnt panel or broken crane. C2's cargozep2
 also hides the cargo pods its story mission hangs under it, flying as a plain cargo zeppelin

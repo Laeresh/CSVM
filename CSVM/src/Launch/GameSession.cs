@@ -731,6 +731,8 @@ public partial class GameSession : Node3D
             _career.Mooring.FilmPlaying = () => _cutscene?.Playing == true;
             _career.Mooring.BeginLaunchFilm = () => _cutscene?.BeginScripted(Mooring.LaunchFilm) == true;
             _career.Mooring.EndLaunchFilm = () => _cutscene?.EndScripted();
+            _career.Site.BeginDockingFilm = () => _cutscene?.BeginScripted(Site.DockingFilm, skippable: false) == true;
+            _career.Site.EndDockingFilm = () => _cutscene?.EndScripted();
             _career.Relaunch.SwapCaptain = SwapCareerCaptain;
             _career.MissionAnim = _paths.Data.LoadMissionAnim;
         }
@@ -1861,9 +1863,10 @@ public partial class GameSession : Node3D
                 // its codes the instant startanims starts it, long before a rig exists.
                 Cutscenes = _cutscene != null ? CutsceneWorldNames : null,
                 LandingTriggers = _landings != null,
-                AdmitAnims = _career?.GangHull != null ? Mooring.HookupAnims : null,
-                AdmitFrom = _career is { GangHull: not null, Mission.Zeppelin: { } mooring }
-                    ? (mooring.Mission, () => _paths.Data.LoadMissionAnim(_spec.World.Chapter, mooring.Mission))
+                ScriptedFilms = _career != null,
+                AdmitAnims = _career == null ? null : _career.GangHull != null ? Mooring.HookupAnims : Mooring.HookAnims,
+                AdmitFrom = _career is { HookMission: { } mooring }
+                    ? (mooring, () => _paths.Data.LoadMissionAnim(_spec.World.Chapter, mooring))
                     : null,
                 PlanesGamez = state.Data.Planes,
                 CallbackHost = _cutscene != null ? _cutscene.Host : null,

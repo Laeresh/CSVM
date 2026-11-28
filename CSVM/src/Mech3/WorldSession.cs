@@ -365,7 +365,7 @@ public sealed class WorldSession
         {
             animRuntime.ExtraStartAnims.Add(HangarLightsAnim);
         }
-        bool cutscenes = intro || s.Landings.Count > 0 || s.MissionCutsceneAnims.Count > 0;
+        bool cutscenes = intro || s.Landings.Count > 0 || s.MissionCutsceneAnims.Count > 0 || o.ScriptedFilms;
         if (o.Cutscenes is { } rootNames && cutscenes)
         {
             BuildCutsceneRoots(root, gamez, builder, animProgram, rootNames);
@@ -926,9 +926,13 @@ public sealed class WorldSession
         /// closure (<see cref="AdmitAnims"/>, <see cref="AdmitFrom"/>; cutscenes.md).</summary>
         public bool LandingTriggers { get; init; }
 
+        /// <summary>Build the cutscene roots and the aircraft stage though the world has no cutscene of
+        /// its own. A career sortie films its launch and crane docking from definitions' scripts.</summary>
+        public bool ScriptedFilms { get; init; }
+
         /// <summary>Definitions whose shared-scope call closure the animation program loads although
-        /// the mission lists none of it: a career sortie's hookup on the gang's zeppelin. Null for
-        /// every other session.</summary>
+        /// the mission lists none of it. A career sortie admits its hook pair and, near the gang's
+        /// zeppelin, its hookup. Null for every other session.</summary>
         public IReadOnlyCollection<string>? AdmitAnims { get; init; }
 
         /// <summary>The mission whose compiled <c>mis_anim</c> carries <see cref="AdmitAnims"/>' closure

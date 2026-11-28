@@ -677,12 +677,12 @@ public sealed partial class CutsceneController : Node
         return true;
     }
 
-    /// <summary>Opens an episode no definition owns, for a film the session plays from a definition's
-    /// own scripts: the career's trapeze launch (<c>Mooring.HangOnTrapeze</c>). It raises
-    /// codes 2 and 11. It arms the skip as an intro's code 20 does, but holds no world. Both
+    /// <summary>Opens an episode no definition owns, for a film the session plays from definitions' scripts.
+    /// The career's trapeze launch and crane docking are two (<c>Mooring</c>, <c>Site</c>). It raises codes 2 and 11 and holds no world. With
+    /// <paramref name="skippable"/> it arms the skip as an intro's code 20 does. Both
     /// <see cref="EndScripted"/> and a skip end it through the one restore. False while another
     /// episode plays.</summary>
-    public bool BeginScripted(string name)
+    public bool BeginScripted(string name, bool skippable = true)
     {
         if (Playing)
         {
@@ -700,7 +700,7 @@ public sealed partial class CutsceneController : Node
 
         Host(CodePresentation, name);
         Host(CodeOutOfFlight, name);
-        Skippable = true;
+        Skippable = skippable;
         return true;
     }
 

@@ -26,6 +26,9 @@ internal sealed class Site
     /// <summary>The objective site a cargo raid marks on its surrendered transport's boarding point.</summary>
     internal const string BoardingSite = "career_boarding";
 
+    /// <summary>The docking film's episode on the session's cutscene host (<see cref="BeginDockingFilm"/>).</summary>
+    internal const string DockingFilm = "career_docking";
+
     /// <summary>Metres past a target's footprint cleared of plants, so none grows through it.</summary>
     internal const float VegetationClearance = 5f;
 
@@ -50,6 +53,10 @@ internal sealed class Site
     private const string DockingCrane = "cg_hook_motion";
     private const string DockingUnhook = "cg_unhook_player";
     private const string DockingCarriage = "career_dock";
+
+    // The bars cg_hookup_player raises, and the help label both hooks carry in the campaign's targets.zrd.
+    private const string DockingBars = "letterbox";
+    private const string DockLabel = "MSG_OBJ_DOCK";
 
     private readonly CareerDirector _director;
     private readonly SessionSpec _session;
@@ -105,6 +112,13 @@ internal sealed class Site
 
     /// <summary>The transport's crane hook a cargo raid boards on, null where it has none. Read by the suites.</summary>
     internal Node3D? HookPointNode => _hookpoint;
+
+    /// <summary>Opens the docking film's episode on the session's cutscene host, true when it did. It takes the
+    /// view and the plane out of flight with no skip, since cg_hookup_player raises no code 20. Unset, the docking plays unfilmed.</summary>
+    internal Func<bool>? BeginDockingFilm { get; set; }
+
+    /// <summary>Ends the docking film's episode, the session's answer to <see cref="BeginDockingFilm"/>.</summary>
+    internal Action? EndDockingFilm { get; set; }
 
     // The team the placed targets stand on: a ground defence's site is the client's, a strike's the enemy's.
     private int SiteTeam => _director.GroundDefence ? AimAssist.PlayerTeam : InstantActionRuntime.EnemyTeam;
@@ -180,14 +194,16 @@ internal sealed class Site
             return null;
         }
 
+        // The campaign's own labels for both hooks (targets.zrd): C3/M01's pzhookpoint and C4/M03's cargo crane read "Dock".
+        string dock = messages.Get(DockLabel);
         return new ObjectiveSites(messages, MissionTargets.Objectives(keys), key => dumps.TryGetValue(key, out var t) ? t.Copy : null)
         {
             Sides = key => dumps.TryGetValue(key, out var t)
                 ? new SiteSide(SiteTeam, "Supply Dump", "Defend", "Destroy", CategoryId.Other, CategoryId.Destroy, Shown: !t.Destroyed)
                 : key == Mooring.DockSite && _director.Mooring.DockEntry?.Invoke() is { } entry
-                    ? new SiteSide(AimAssist.PlayerTeam, "Zeppelin Hookup", "Fly Through", "", CategoryId.Other, CategoryId.None, Shown: _director.HookOpen, At: entry)
+                    ? new SiteSide(AimAssist.PlayerTeam, messages.Get("MSG_OBJ_KLONDIKEHOOK"), dock, "", TargetRef.CategoryOf(DockLabel), CategoryId.None, Shown: _director.HookOpen, At: entry)
                     : key == BoardingSite && BoardingPoint() is { } point
-                        ? new SiteSide(AimAssist.PlayerTeam, "Boarding Hook", "Fly Through", "", CategoryId.Other, CategoryId.None, Shown: _surrendered && _capture == null, At: point)
+                        ? new SiteSide(AimAssist.PlayerTeam, messages.Get("MSG_TRGT_CARGO_CRANE"), dock, "", TargetRef.CategoryOf(DockLabel), CategoryId.None, Shown: _surrendered && _capture == null, At: point)
                         : null,
         };
     }
@@ -479,6 +495,12 @@ internal sealed class Site
         private Mech3.Anim.ScriptPlayback? _unhook;
         private float _t;
 
+        // The film's episode, and camera1 on cghookupcam1 for the ride and cgunhookcam1 for the release. Null unfilmed.
+        private Action? _endFilm;
+        private Node3D? _camera;
+        private SiScript? _leaveShot;
+        private Mech3.Anim.ScriptPlayback? _leaveCamera;
+
         private DockingRun(AnimRuntime world, FlightController plane, Node3D carriage, List<Mech3.Anim.ScriptPlayback> hookup, SiScript ride, SiScript leave)
         {
             _world = world;
@@ -522,9 +544,28 @@ internal sealed class Site
             }
 
             plane.Held = true;
-            world.Play(Mooring.HookExtend);
+            // cg_initiate_hookup's call ahead of the film.
+            int hooks = Mooring.SwingHook(world, true);
             var run = new DockingRun(world, plane, carriage, hookup, ride, leave);
+            string filmed = "unfilmed";
+            if (site._target is { } hull && site.BeginDockingFilm?.Invoke() == true)
+            {
+                // cg_hookup_player parents camera1 under the hull on cghookupcam1 and calls the letterbox; cg_unhook_player
+                // flies it on cgunhookcam1. The host's restore takes camera1 home.
+                run._endFilm = site.EndDockingFilm;
+                if (world.FindNodes(CutsceneController.CameraNode).FirstOrDefault() is { } camera && Script(DockingHookup, CutsceneController.CameraNode) is { } shot)
+                {
+                    AnimRuntime.Reparent(camera, hull);
+                    run._camera = camera;
+                    run._leaveShot = Script(DockingUnhook, CutsceneController.CameraNode);
+                    hookup.Add(new(world, camera, shot));
+                }
+
+                filmed = $"filmed, {world.Play(DockingBars).Count} letterbox definition(s), camera {(run._camera == null ? "missing" : run._leaveShot == null ? "cghookupcam1" : "cghookupcam1 then cgunhookcam1")}";
+            }
+
             run.Place();
+            Log.Info("core", $"career: {plane.Name} docks on the crane, {filmed}, its hook out ({hooks} definition(s))");
             return run;
         }
 
@@ -544,21 +585,27 @@ internal sealed class Site
                 if (_unhook == null)
                 {
                     _unhook = new(_world, _carriage, _leave);
-                    _world.Play(Mooring.HookRetract);
+                    _leaveCamera = _camera != null && _leaveShot != null ? new(_world, _camera, _leaveShot) : null;
+                    Mooring.SwingHook(_world, false);
                 }
 
                 _unhook.Seek(_t - _ride.Duration);
+                _leaveCamera?.Seek(_t - _ride.Duration);
             }
 
             Place();
             return _t >= Seconds;
         }
 
-        // The plane let go off the carriage's last pose, flying along its nose.
+        // The plane let go off the carriage's last pose, flying along its nose. The episode ends first: the
+        // host's restore hands the plane back the pose it held as the film began.
         public void Release()
         {
+            _endFilm?.Invoke();
+            _endFilm = null;
             if (_plane.Held)
             {
+                Place();
                 _plane.ReleaseHeld(-_carriage.GlobalBasis.Z * _speed);
             }
 

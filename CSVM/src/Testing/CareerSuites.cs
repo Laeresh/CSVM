@@ -48,7 +48,6 @@ internal static class CareerSuites
 
     // The world whose transport the cargo raid photographs beside Hawaii's: C2's cargozep2 from M05.
     private const string RaidWorld = "C2";
-
     // A threat 3 escort on Hawaii far from the mooring (B14): cargozep1 from M01, seven raiders then two.
     private const ulong EscortSeed = 9;
 
@@ -427,7 +426,9 @@ internal static class CareerSuites
         + "crates and jails the crew and keeps no zeppelin. A second flight brings the transport down on its gas bags, which ends "
         + "the raid with the primary unmet and nothing taken. A third flies C2's raid: M05's cargozep2 stands posed by M05's resets "
         + "with no burnt or broken part shown and M05's hanging pods hidden, its escort down strikes it and the captain boards on its crane through the same film. "
-        + "Both transports are photographed for the user")]
+        + "Both transports are photographed for the user. Every docking (#431) is C4/M03's film, letterboxed with no skip and "
+        + "camera1 on its own script under the transport, the captain's hook out on the crane and retracted after, and the marker "
+        + "reads the campaign's own 'Cargo Crane' / 'Dock' (#432). C3's raid launches from the gang's zeppelin and C2's flies far from it")]
     internal static void CareerCargoRaid(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
@@ -1451,6 +1452,44 @@ internal static class CareerSuites
         ctx.Check(hook != null && hook.IsVisibleInTree(),
             $"the captain's aircraft is drawn on the trapeze with its docking hook {hook?.Name.ToString() ?? "(none found)"} out, as the hookup shows it (airframe drawn {captain.PlaneModel?.IsVisibleInTree()})");
     }
+
+    // #431: the crane's docking is C4/M03's film, letterboxed with no skip and camera1 on cghookupcam1 under the
+    // transport. The captain is out of flight with its docking hook out. Photographed through the film's eye.
+    private static float DockingFilmed(TestContext ctx, GameSession session, FlightController captain, Node3D hull, string shot)
+    {
+        var cutscene = session.Cutscene;
+        var camera = session.WorldRuntime?.FindNodes(CutsceneController.CameraNode).FirstOrDefault();
+        var eye = session.SeatRigs[0].Camera;
+        ctx.Check(cutscene is { Playing: true, Skippable: false, Anim: Site.DockingFilm, FilmRowsShown: not null } && camera != null && hull.IsAncestorOf(camera)
+                && eye.GlobalPosition.DistanceTo(camera.GlobalPosition) < 0.01f && captain.Inert,
+            $"the docking is an unskippable film (playing {cutscene?.Playing} '{cutscene?.Anim}', skippable {cutscene?.Skippable}, letterbox rows {cutscene?.FilmRowsShown}), camera1 under the hull {camera != null && hull.IsAncestorOf(camera)} with the pane {(camera == null ? -1f : eye.GlobalPosition.DistanceTo(camera.GlobalPosition)):0.00} m off it, the captain out of flight {captain.Inert}");
+        var hook = DockingHook(captain);
+        ctx.Check(hook != null && hook.IsVisibleInTree() && HookReach(hook) > 1f,
+            $"the captain's docking hook {hook?.Name.ToString() ?? "(none found)"} is out on the crane (shown {hook?.IsVisibleInTree()}, arm scale {(hook == null ? 0f : HookReach(hook)):0.00})");
+        if (Photograph(ctx, session, eye.GlobalTransform, eye.Fov) is { } image)
+        {
+            string png = System.IO.Path.Combine(ctx.ScratchDir, "career-cargo-raid", shot + ".png");
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(png)!);
+            image.SavePng(png);
+            ctx.Note($"the docking film's shot: {png}");
+        }
+
+        return hook == null ? 0f : HookReach(hook);
+    }
+
+    // #431: the film let go, the view is the captain's again and the hook retracted (player_retract_hook).
+    // A retract leaves its group active and collapses the arms, so the arms' scale is what reads.
+    private static void DockingEnded(TestContext ctx, GameSession session, FlightController captain, float reach)
+    {
+        FlyLive(session, 3f);
+        var hook = DockingHook(captain);
+        ctx.Check(session.Cutscene is not { Playing: true } && hook != null && HookReach(hook) < reach - 0.5f,
+            $"after the release the film is over ({session.Cutscene?.Playing}) and the captain's docking hook {hook?.Name.ToString() ?? "(none found)"} is retracted (arm scale {(hook == null ? 0f : HookReach(hook)):0.00}, {reach:0.00} on the crane)");
+    }
+
+    // How far a hook group's arms reach out: each arm node's smallest scale axis, 0 for a collapsed arm, summed.
+    private static float HookReach(Node3D hook) =>
+        hook.FindChildren("*arm*", "Node3D", true, false).OfType<Node3D>().Sum(arm => Mathf.Min(Mathf.Min(arm.Scale.X, arm.Scale.Y), arm.Scale.Z));
 
     // The flown airframe's docking-hook group, the `<x>_hook` node its extend definition activates.
     private static Node3D? DockingHook(FlightController plane)
@@ -3295,6 +3334,12 @@ internal static class CareerSuites
         ctx.Check(hook != null && abeam > 50f && mark.Source is ObjectiveSite marked && marked.Position.DistanceTo(hook.GlobalPosition) < 1f && mark.Team == AimAssist.PlayerTeam,
             $"the boarding point is the crane's {hook?.Name} {abeam:0} m off the hull's centreline, marked {(mark.Source is ObjectiveSite s ? Log.Format($"{s.Position.DistanceTo(hook!.GlobalPosition):0.0} m off it") : "nowhere")}");
 
+        // #432: C4/M03's own labels for its cargo crane, "Cargo Crane" to "Dock", never "Fly Through".
+        var messages = ctx.Data.Messages;
+        ctx.Check(mark.Source is ObjectiveSite { Side: { } side } labelled && side.Name == messages.Get("MSG_TRGT_CARGO_CRANE")
+                && labelled.CategoryFor(captain.Team) == messages.Get("MSG_OBJ_DOCK") && labelled.CategoryIdFor(captain.Team) == CategoryId.Other,
+            $"the boarding marker reads the campaign's '{messages.Get("MSG_TRGT_CARGO_CRANE")}' / '{messages.Get("MSG_OBJ_DOCK")}' (reads '{(mark.Source as ObjectiveSite)?.Side?.Name}' / '{(mark.Source as ObjectiveSite)?.CategoryFor(captain.Team)}')");
+
         // Still in the launch's film this early: skipped, as a key press does, so the captain flies.
         PastTheLaunch(session);
         var under = hook?.GlobalPosition ?? host.GlobalPosition;
@@ -3305,6 +3350,7 @@ internal static class CareerSuites
         StepLive(session);
         ctx.Check(career.Site.OnTheCrane && captain.Held && career.Ending == null,
             $"level under the crane's hook the captain is hooked on and C4/M03's docking film plays (held {captain.Held}, ending {career.Ending})");
+        float reach = DockingFilmed(ctx, session, captain, host, "docking-film");
         float film = 0f;
         for (; film < HookupSeconds && career.Ending == null; film += GameClock.FixedDt)
         {
@@ -3313,6 +3359,7 @@ internal static class CareerSuites
 
         ctx.Check(film > 5f && !captain.Held && captain.InPlay && captain.WorldVelocity.Length() > 20f,
             $"the crane lets the captain go after {film:0.0} s of film, flying at {captain.WorldVelocity.Length():0} m/s");
+        DockingEnded(ctx, session, captain, reach);
         if (career.Ending is not { PrimaryMet: true, CaptainDown: false } ending)
         {
             ctx.Check(false, $"the captain boarded on the surrendered transport's crane wins the raid ({career.Ending})");
@@ -3409,7 +3456,8 @@ internal static class CareerSuites
 
         var at = host.GlobalPosition;
         var side = host.GlobalTransform.Basis.X.Normalized();
-        string dir = System.IO.Path.Combine(ctx.ScratchDir, "career-cargo-raid");
+        string where = session.Spec.World.Chapter;
+        string dir = System.IO.Path.Combine(ctx.ScratchDir, "career-cargo-raid", where);
         System.IO.Directory.CreateDirectory(dir);
         var images = new List<Image>();
         void Shoot(string name, Vector3 eye, Vector3 look)
@@ -3424,6 +3472,12 @@ internal static class CareerSuites
         Shoot("transport-abeam", at + (side * 320f) + (Vector3.Up * 40f), at);
         Shoot("transport-other-side", at - (side * 320f) + (Vector3.Up * 40f), at);
         Shoot("transport-below", at + (side * 120f) + (Vector3.Down * 110f), at);
+        if (career.Site.HookPointNode is { } crane)
+        {
+            // #431: the crane and its hook from close by, where the boarding cone's apex hangs.
+            var tip = crane.GlobalPosition;
+            Shoot("transport-hook", tip + (side * 25f) + (Vector3.Down * 12f) + (host.GlobalTransform.Basis.Z.Normalized() * 25f), tip);
+        }
 
         // The reserve takes off as the first wave falls, and the transport strikes only with every escort down.
         var downed = new HashSet<FlightController>();
@@ -3449,6 +3503,7 @@ internal static class CareerSuites
         FlyLive(session, 4f);
         var on = hook.GlobalPosition;
         ctx.Check(career.Site.OnTheCrane && captain.Held, $"the captain rides {def.Node}'s crane on the docking film (held {captain.Held})");
+        float reach = DockingFilmed(ctx, session, captain, host, System.IO.Path.Combine(where, "docking-film"));
         Shoot("transport-docking", on + (side * 70f) + (Vector3.Down * 25f), on);
         Shoot("transport-docking-wide", at + (side * 260f) + (Vector3.Down * 60f), at);
         for (float t = 0f; t < HookupSeconds && career.Ending == null; t += GameClock.FixedDt)
@@ -3457,7 +3512,8 @@ internal static class CareerSuites
         }
 
         ctx.Check(career.Ending is { PrimaryMet: true } && !captain.Held,
-            $"the crane lets the captain go and the boarding wins the raid on {RaidWorld} ({career.Ending})");
+            $"the crane lets the captain go and the boarding wins the raid on {where} ({career.Ending})");
+        DockingEnded(ctx, session, captain, reach);
 
         if (images.Count > 0)
         {

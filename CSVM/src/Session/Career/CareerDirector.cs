@@ -110,6 +110,10 @@ public sealed class CareerDirector
     /// re-aimed at <c>player</c>. Null on every other job or an unread record.</summary>
     public ZeppelinDef? EnemyHull { get; private init; }
 
+    /// <summary>The world's mooring mission, near or far, whose compiled archive the session admits the
+    /// plane's hook pair (<see cref="Mooring.HookAnims"/>) and a near sortie's hookup from. Null on a world with no zeppelin record.</summary>
+    public string? HookMission { get; private init; }
+
     /// <summary>Every zeppelin the session builds for this sortie. The gang's comes first at its mooring
     /// seat and a client's holds at its record. An escort's client flies its net, as an assault's target does on the enemy team.</summary>
     public IReadOnlyList<CareerHull> Hulls
@@ -345,6 +349,7 @@ public sealed class CareerDirector
             GangHull = hull,
             ClientHull = client == null ? null : client with { NumHealthyRequired = CareerSorties.ClientRequired(client.Healthy.Count) },
             EnemyHull = enemy,
+            HookMission = catalogue.Mooring?.Mission,
         };
     }
 
