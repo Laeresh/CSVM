@@ -195,7 +195,7 @@ public class OriginalCoverageTests : IDisposable
         new("career-debrief", OriginalScreen.CareerDebrief, Then(CareerBridge, DebriefStep),
             new[] { nameof(BoardButton.Continue), CareerBridgePage.BridgeBackKey }),
         new("career-salvage", OriginalScreen.CareerSalvage, Then(CareerBridge, SalvageStep, nameof(BoardButton.Continue)),
-            new[] { OriginalCareerScreen.SalvageDoneKey, CareerBridgePage.BridgeBackKey }),
+            new[] { CareerSalvagePage.SalvageDoneKey, CareerBridgePage.BridgeBackKey }),
 
         // The port's SELL page after a capture. KEEP IT sells the first gang plane for room. Then the
         // zeppelin is ransomed, a fuel crate sold and the first captive ransomed.

@@ -23,9 +23,6 @@ namespace CSVM.UI.Menu.Original;
 /// </summary>
 public sealed class OriginalCareerScreen : IOriginalScreenModule
 {
-    public const string SalvageTakePrefix = "CV_TAKE_";
-    public const string SalvageSellPrefix = "CV_SELL_";
-    public const string SalvageDoneKey = "CV_DONE";
     public const string PickRowPrefix = "CF_PLANE_";
     public const string PickBackKey = "CF_BACK";
 
@@ -40,9 +37,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     // The plane picker's window, its rows spanning the spread above the book's foot.
     private const int ListedPicks = 12;
-
-    // Salvage lines a page lists, which stay clear of the DONE plaque; the pool is dearest first.
-    private const int ListedSalvage = 10;
 
     // The aid's gangs, the first the one its pages open.
     private static readonly string[] AidGangs = { "Sample Gang", "Second Gang" };
@@ -106,6 +100,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             _crew = new CareerCrewPage(this, career, _chrome),
             _reputation = new CareerReputationPage(this, career, _chrome),
             new CareerLedgerPage(this, career, _chrome, _reputation),
+            new CareerSalvagePage(this, career, _chrome),
         };
     }
 
@@ -503,18 +498,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
                 rows.Add(_chrome.Corner(PickBackKey, "BACK", right: true));
                 break;
-            case OriginalScreen.CareerSalvage when state != null:
-                // Each item's take row on the left page, its sell row level with it on the right.
-                for (int i = 0; i < Math.Min(state.Spoils.Salvage.Count, ListedSalvage); i++)
-                {
-                    float y = BodyTop + LinePitch + (i * RowHeight);
-                    rows.Add(ListRow(SalvageTakePrefix, i, SalvageName(state.Spoils.Salvage[i]), LeftX, y,
-                        state.Spoils.Salvage[i].Kind != SalvageKind.Airframe || !state.HangarFull));
-                    rows.Add(ListRow(SalvageSellPrefix, i, Money(state.Spoils.SalvageSalePrice(state.Spoils.Salvage[i])), RightX, y));
-                }
-
-                rows.Add(_chrome.Plaque(SalvageDoneKey, "DONE", 4));
-                break;
         }
     }
 
@@ -573,18 +556,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             return null;
         }
 
-        if (OriginalWidgets.Indexed(row.Key, SalvageTakePrefix) is { } take)
-        {
-            PickSalvage(take, sell: false);
-            return null;
-        }
-
-        if (OriginalWidgets.Indexed(row.Key, SalvageSellPrefix) is { } sale)
-        {
-            PickSalvage(sale, sell: true);
-            return null;
-        }
-
         if (OriginalWidgets.Indexed(row.Key, PickRowPrefix) is { } pick)
         {
             if (_sortie?.SeatPlane(_pickSeat, pick) == true)
@@ -599,9 +570,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         {
             case PickBackKey:
                 _host.Open(OriginalScreen.CareerFlightCheck);
-                break;
-            case SalvageDoneKey:
-                EndSalvage();
                 break;
         }
 
@@ -646,9 +614,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case OriginalScreen.CareerDebrief:
                 LeaveDebrief();
                 break;
-            case OriginalScreen.CareerSalvage:
-                EndSalvage();
-                break;
             case OriginalScreen.CareerPlanePick:
                 _host.Open(OriginalScreen.CareerFlightCheck);
                 break;
@@ -691,9 +656,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
         switch (_host.Screen)
         {
-            case OriginalScreen.CareerSalvage when state != null:
-                ComposeSalvage(state, layers);
-                break;
             case OriginalScreen.CareerPlanePick:
                 Line(layers, _pickSeat == 0 ? "CAPTAIN'S PLANE" : string.Format(CultureInfo.InvariantCulture, "WINGMAN {0}'S PLANE", _pickSeat),
                     LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
@@ -848,48 +810,11 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         : p.DamagedParts.HasFlag(PlaneParts.Engine) ? "engine damaged"
         : "armour shot through";
 
-
-    private void ComposeSalvage(CareerState state, BoardLayers layers)
-    {
-        Line(layers, "SALVAGE", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
-        Line(layers, string.Format(CultureInfo.InvariantCulture, "Take into the hold: {0} pick(s) left.", state.Spoils.SalvagePicks),
-            LeftX, BodyTop, SmallFont, BoardInk.Detail);
-        Line(layers, "SELL AT ONCE", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
-        Line(layers, "The employer takes the rest.", RightX, BodyTop, SmallFont, BoardInk.Detail);
-        Refusals(layers, state.Spoils.Salvage.Take(ListedSalvage).Select(s => s.Kind == SalvageKind.Airframe && state.HangarFull ? DeckFull : null),
-            LeftX, BodyTop + LinePitch + (ListedSalvage * RowHeight) + 8f);
-    }
-
-    // A salvage item in the port's words for its part.
-    private string SalvageName(SalvageItem item) => item.Kind switch
-    {
-        SalvageKind.Gun => GunName(new GunStock(item.Gun.Calibre ?? 0)) + (item.Gun.Twin ? ", twin" : string.Empty),
-        SalvageKind.Engine => EngineName(EngineStock.Of(item.Airframe, item.Engine)),
-        SalvageKind.Rockets => string.Format(CultureInfo.InvariantCulture, "{0} x {1}", item.Rockets, _career.RocketLabel(item.Rocket)),
-        _ => _career.AirframeLabel(item.Airframe) + " airframe",
-    };
-
     // The debrief's way on: the salvage page while a pool waits, else the bridge.
     private void LeaveDebrief()
     {
         _debrief = null;
         OpenBridgeOrSalvage();
-    }
-
-    // A pick; the bridge once it ends the salvage.
-    private void PickSalvage(int index, bool sell)
-    {
-        _career.PickSalvage(index, sell);
-        if (_career.Current is not { Spoils.Salvage.Count: > 0 })
-        {
-            OpenBridge();
-        }
-    }
-
-    private void EndSalvage()
-    {
-        _career.EndSalvage();
-        OpenBridge();
     }
 
     // A picker row: the plane's name, its airframe, and whether it can take the seat.

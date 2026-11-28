@@ -672,14 +672,14 @@ public class OriginalCareerTests
         // A sale pays the sell rate and spends a pick; the page stays while a pick is left.
         int cash = state.Ledger.Cash;
         int price = state.Spoils.SalvageSalePrice(pool[0]);
-        Press(shell, OriginalCareerScreen.SalvageSellPrefix + "0");
+        Press(shell, CareerSalvagePage.SalvageSellPrefix + "0");
         Assert.Equal(cash + price, state.Ledger.Cash);
         Assert.Equal(OriginalScreen.CareerSalvage, shell.Screen);
 
         // The last pick takes an airframe into the gang and lands on the bridge, the rest lost.
         int planes = state.Planes.Count;
         int airframe = state.Spoils.Salvage.ToList().FindIndex(s => s.Kind == SalvageKind.Airframe);
-        Press(shell, OriginalCareerScreen.SalvageTakePrefix + airframe.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Press(shell, CareerSalvagePage.SalvageTakePrefix + airframe.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
         Assert.Equal(planes + 1, state.Planes.Count);
         Assert.True(career.Open(state.Name));
@@ -698,7 +698,7 @@ public class OriginalCareerTests
 
         Assert.Equal(OriginalScreen.CareerSalvage, shell.Screen);
         Assert.NotEmpty(career.Current!.Spoils.Salvage);
-        Press(shell, OriginalCareerScreen.SalvageDoneKey);
+        Press(shell, CareerSalvagePage.SalvageDoneKey);
         Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
         Assert.Empty(career.Current.Spoils.Salvage);
     }
