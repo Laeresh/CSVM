@@ -183,15 +183,15 @@ public sealed record ModeSpec
             notes.Add(new SessionSpec.Note("", "--freecam is a world view with no aircraft; ignoring --fly/--stunt/--vs/--viewer/--damage"));
             fly = stunt = vs = viewer = damageLab = false;
         }
-        // The damage lab has two hosts now, the parked plane and the flown one, so --damage
+        // The damage lab has two hosts, the parked plane and the flown one, so --damage
         // asks for a lab, not for a mode. It only picks the parked viewer when nothing else
-        // claimed the session, which keeps a bare --damage= meaning what it always did.
+        // claimed the session, so a bare --damage= opens the parked plane's lab.
         if (damageLab && !fly && !freecam && !animLab)
         {
             viewer = true;
         }
         // Flight is the default for any content arg; --viewer opts out into the static inspection
-        // view. The explicit --viewer wins, since a bare --fly is now just the default spelled out.
+        // view. The explicit --viewer wins, since a bare --fly is the default spelled out.
         if (viewer && fly)
         {
             notes.Add(new SessionSpec.Note("", "--viewer and --fly/--stunt/--vs are opposites (flight is the default); using --viewer"));

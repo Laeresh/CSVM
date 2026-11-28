@@ -27,7 +27,7 @@ only when neither is authored. Instant Action enemies are the exception, for the
 `InstantActionRuntime.cs` gives. Paint decode: [../org/paint.md](../org/paint.md).
 
 ## src/Session/Roster/HumanFieldPlanes.cs
-Which aircraft each human in the field flies, read off a `SessionSpec`: `PlaneFor(spec, index)`
+Which aircraft each human in the field flies, read off the spec's `AircraftSpec`: `PlaneFor(spec.Aircraft, index)`
 gives a player their own pick, or the last plane named when the list is shorter, and
 `InstantActionOverride(spec.World, node)` says whether an Instant Action def's one `player_plane` binds
 every human (a def read off a file) or is only player 1's pick (the launchscreen wizard's def).

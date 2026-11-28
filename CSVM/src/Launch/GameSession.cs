@@ -172,7 +172,7 @@ public partial class GameSession : Node3D
     // see src/Session/Roster/LiveryResolver.cs and src/Session/Roster/SpawnPicker.cs.
     private LiveryResolver _liveryResolver = null!;
     private SpawnPicker _spawnPicker = null!;
-    // --crash[=frame]: fires once, the frame the sim clock first reaches _spec.CrashFrame.
+    // --crash[=frame]: fires once, the frame the sim clock first reaches _spec.World.CrashFrame.
     private bool _crashFired;
     // --debug-pause[=frame]: fires once, the frame the sim clock first reaches it.
     private bool _debugPauseFired;

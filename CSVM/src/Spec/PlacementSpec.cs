@@ -92,8 +92,8 @@ public sealed record PlacementSpec
     /// <summary>The <c>--look=x,y</c> right-stick deflection held for the whole
     /// run, both in [−1, 1], +x right and +y up. It is the scripted twin of pushing the look stick,
     /// and the only way a headless run aims it. Drives the chase camera's swing and the first-person
-    /// head alike, so one run can compare the two. Zero (the default) is a centred stick, i.e.
-    /// exactly today's behaviour, and a live stick beats it while deflected.</summary>
+    /// head alike, so one run can compare the two. Zero (the default) is a centred stick,
+    /// and a live stick beats it while deflected.</summary>
     public Vector2 PinnedLook { get; private set; }
     /// <summary>The stand-in headset <c>--xr-sim[=spec]</c> asks for, null on every other launch.
     /// <c>Launch/XrSession.cs</c> boots it when no OpenXR runtime is live; docs/cli.md has the

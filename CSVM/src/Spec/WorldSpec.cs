@@ -119,15 +119,15 @@ public sealed record WorldSpec
     public bool Generators { get; private set; }
     /// <summary>Which plane <c>--generators</c> spawns; the default is the default flight plane.</summary>
     public string GeneratorsPlane { get; private set; } = "player_bhawk";
-    /// <summary><c>--zeppelins</c>: place and fly the mission's zeppelins (M4 F17). Each
+    /// <summary><c>--zeppelins</c>: place and fly the mission's zeppelins. Each
     /// <c>zeppelins.zrd.json</c> record whose world node and net resolve is set to its authored
     /// position/yaw/pitch. It is moved along its net under the record's speed/accel/pitch/rate
     /// limits (a kinematic node follow, no flight model).</summary>
     public bool Zeppelins { get; private set; }
-    /// <summary><c>--wake-turrets</c>: wake every dormant world AA emplacement at build (M4
-    /// C9b). The emplacements themselves always build with a chapter flight; 22 of the 26
+    /// <summary><c>--wake-turrets</c>: wake every dormant world AA emplacement at build. The
+    /// emplacements themselves always build with a chapter flight; 22 of the 26
     /// standalone <c>ai.zrd</c> entries ship <c>ACTIVATED 0</c>. The real wake mechanism is
-    /// the mission script's <c>WAKEUP_TURRETS</c>, which M4 does not implement. This flag is
+    /// the mission script's <c>WAKEUP_TURRETS</c>. This flag is
     /// the documented, logged stand-in, never a silent default.</summary>
     public bool WakeTurrets { get; private set; }
     /// <summary><c>--wake-generators</c>: grant every generator a campaign mission's script gates

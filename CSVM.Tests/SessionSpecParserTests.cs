@@ -446,6 +446,15 @@ public class SessionSpecParserTests
         Assert.Contains(s.Warnings, w => w.Category == "world" && w.Message.StartsWith("--mips='sharp'", System.StringComparison.Ordinal));
     }
 
+    /// <summary>A malformed stage record is ignored and says so.</summary>
+    [Fact]
+    public void AMalformedZepRecordIsRefused()
+    {
+        var s = SessionSpec.Parse(new[] { "--stage=empty", "--zep=C1" });
+        Assert.Null(s.World.Zep);
+        Assert.Contains(s.Warnings, w => w.Message.StartsWith("--zep='C1'", System.StringComparison.Ordinal));
+    }
+
     /// <summary>A join shaped by numbers or by a soak cell's name carries the conditions, with no
     /// warning. Without the flag nothing is shaped.</summary>
     [Fact]

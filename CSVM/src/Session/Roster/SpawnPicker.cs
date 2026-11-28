@@ -15,10 +15,10 @@ namespace CSVM.Session.Roster;
 /// answer: every pilot simply takes the next entry in the list.</summary>
 public sealed class SpawnPicker : IFlightStarts
 {
-    /// <summary>An active Instant Action mission's own scenario,
-    /// which <c>BuildFlightRigs</c> already draws <see cref="ChooseSpawn"/>'s spawn LIST from,
-    /// this only keeps <see cref="LogSpawn"/>'s printed tag truthful about which list that was,
-    /// rather than the stale <c>_spec.Scenario</c>. Null outside one.</summary>
+    /// <summary>An active Instant Action mission's own scenario.
+    /// <c>BuildFlightRigs</c> already draws <see cref="ChooseSpawn"/>'s spawn LIST from it.
+    /// This only keeps <see cref="LogSpawn"/>'s printed tag truthful about which list that was,
+    /// rather than the stale <c>_spec.World.Scenario</c>. Null outside one.</summary>
     public string? ScenarioOverride;
 
     /// <summary>Set by <c>GameSession</c> before the first <see cref="ChooseSpawn"/> call when an

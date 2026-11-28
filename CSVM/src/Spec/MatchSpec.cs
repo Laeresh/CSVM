@@ -183,8 +183,8 @@ public sealed record MatchSpec
             VsTimeMinutes = VsTimeExplicit ? VsTimeMinutes : StuntRaceMinutes,
         };
 
-    /// <summary><c>--ctf=home</c>'s half of the flag. Its <c>--ctf</c> vote stays a
-    /// <see cref="SessionSpec"/> field, so that flag's branch stays in its chain and calls this.</summary>
+    /// <summary><c>--ctf=home</c>'s half of the flag. Its <c>--ctf</c> vote is a
+    /// <see cref="ModeSpec"/> field, so <see cref="ModeSpec"/> claims the flag and Parse calls this.</summary>
     internal void TakeFlagHome() => FlagHomeToCapture = true;
 
     /// <summary>Claims <paramref name="arg"/> when it is one of this record's flags, and says so.

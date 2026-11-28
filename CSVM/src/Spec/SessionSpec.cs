@@ -178,8 +178,8 @@ public sealed record SessionSpec
     /// <see cref="Parse"/>; a derived spec shares it.</summary>
     public ModeSpec Kind { get; private set; } = new();
 
-    /// <summary>Which mode-coercing probe (if any) drives this session. The three set a mode at
-    /// parse time today; here they vote like anything else and this names the vote.</summary>
+    /// <summary>Which mode-coercing probe (if any) drives this session. The three vote for a mode
+    /// like any other flag, and this names the vote.</summary>
     public SessionProbe Probe =>
         Probes.DamageTest ? SessionProbe.DamageTest
         : Probes.EffectsTest ? SessionProbe.EffectsTest
@@ -201,7 +201,7 @@ public sealed record SessionSpec
 
     /// <summary>The session shape's name: the log file's, and the startup timing line's. ⚠ The
     /// "dump" arm omits <c>--dump-flight</c>, so a <c>--dump-flight</c> run logs as
-    /// <c>menu-*.log</c>. That is today's behaviour, reproduced on purpose.</summary>
+    /// <c>menu-*.log</c>, on purpose.</summary>
     public string ModeName =>
         Host.CopyGameFiles != null ? "extract"
         : Kind.Mode == SessionMode.AnimLab ? "anim-lab"
@@ -350,8 +350,8 @@ public sealed record SessionSpec
     public IReadOnlyList<long> DebugGraphicsSwitch { get; private set; } = Array.Empty<long>();
 
     /// <summary>Parses the user args and resolves them: the returned spec is the finished answer.
-    /// Last occurrence of a flag wins, as it does in the loop this mirrors; an unrecognised arg is
-    /// ignored silently, also as today.</summary>
+    /// Last occurrence of a flag wins; an unrecognised arg is ignored silently. Each sub-record is
+    /// offered the arg through its <c>Take</c> first, and the chain here holds the rest.</summary>
     public static SessionSpec Parse(IEnumerable<string> args)
     {
         var argv = args.ToArray();
