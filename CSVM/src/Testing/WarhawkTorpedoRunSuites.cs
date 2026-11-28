@@ -117,9 +117,7 @@ internal static class WarhawkTorpedoRunSuites
                 Pilot = pilot,
                 Weapons = { Projectiles = live },
                 Destructibles = registry,
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
             };
             ai.AddChild(aiModel);
             ai.Weapons.Loadout = Loadout.BindAi(stats.AiWeapons, "bhatwarhawk", aiModel, weapons);
@@ -325,9 +323,7 @@ internal static class WarhawkTorpedoRunSuites
                 Pilot = pilot,
                 Weapons = { Projectiles = live },
                 Destructibles = registry,
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
             };
             ai.AddChild(aiModel);
             ai.Weapons.Loadout = Loadout.BindAi(stats.AiWeapons, "bhatwarhawk", aiModel, weapons);

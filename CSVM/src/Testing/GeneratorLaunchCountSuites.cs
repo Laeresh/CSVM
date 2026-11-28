@@ -631,9 +631,7 @@ internal static class GeneratorLaunchCountSuites
             PlayerIndex = FlightRoster.ShooterIdBase - 1,
             IsHumanPiloted = true,
             Weapons = { Projectiles = live },
-            UseKeyboard = false,
-            PadDevices = Array.Empty<int>(),
-            AllowPause = false,
+            Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
             Team = AimAssist.PlayerTeam,
         };
         rig.AddChild(model);

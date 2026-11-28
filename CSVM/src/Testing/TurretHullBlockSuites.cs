@@ -98,8 +98,7 @@ internal static class TurretHullBlockSuites
                     Damage = new PlaneDamage(st.DestroyableParts),
                     PlayerIndex = 0,
                     Weapons = { Projectiles = live },
-                    UseKeyboard = false,
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, AllowPause = false },
                 };
                 rig.AddChild(model);
                 rig.Setup(new FlightModel(st), ctx.Camera, new CamParams(), hull.GlobalPosition,

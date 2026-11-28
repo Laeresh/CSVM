@@ -241,9 +241,7 @@ internal static class RemoteAirframeSuites
             IsHumanPiloted = true,
             Weapons = { Projectiles = pool, InfiniteAmmo = true },
             RemotePoses = received,
-            UseKeyboard = false,
-            PadDevices = Array.Empty<int>(),
-            AllowPause = false,
+            Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
             Team = AimAssist.PlayerTeam,
             Name = name,
         };

@@ -108,39 +108,11 @@ public partial class FlightController : Node3D
     /// aircraft, fed once a frame by the session that owns the trigger. Drives the HUD prompt.</summary>
     public bool AutoLandOffered;
 
-    /// <summary>What <see cref="InputAction.ToggleGraphicsMode"/> does, set by the session for a
-    /// seat somebody sits at: the launcher's live switch, which is process-wide rather than this
-    /// plane's. Null leaves the action inert, as on an AI or a suite's bare rig.</summary>
-    public Action? ToggleGraphicsMode;
-
-    /// <summary>What <see cref="InputAction.CycleHudMode"/> does, set by the session for a seat
-    /// somebody sits at: the step of the process-wide <see cref="Utils.HudModeSetting"/> across every
-    /// local pane. Null leaves the action inert, as on an AI or a suite's bare rig.</summary>
-    public Action? CycleHudMode;
-
-    /// <summary>What <see cref="InputAction.EditHudLayout"/> does, set by the session for a seat
-    /// somebody sits at: the HUD layout editor opened over this seat's pane. Null leaves the action
-    /// inert, as on an AI or a suite's bare rig.</summary>
-    public Action<FlightController>? EditHudLayout;
-
-    /// <summary>What <see cref="InputAction.RecenterHeadset"/> does, and under a headset
-    /// <see cref="InputAction.LookCenter"/> and <see cref="InputAction.LookBack"/> too: the VR seat's
-    /// recenter, set by the session for the seat the headset flies. Null, in every flat session,
-    /// leaves the action inert.</summary>
-    public Action? RecenterHeadset;
-
     /// <summary>Run at the end of every <see cref="Respawn"/>, once the new pose stands, for what
     /// the seat's assembler owes a fresh airframe beyond the reset here. A bot seat starts its AI
     /// pilot over on it. Null, the default, adds nothing, and a mission AI keeps its orders through
     /// a respawn.</summary>
     public Action? Respawned;
-
-    /// <summary>Splitscreen pause bookkeeping, the SAME instance on every rig, assigned by
-    /// <c>GameSession</c> the way <see cref="SeatModes.Match"/> is. Any player's Start/P here can pause
-    /// everyone, but only <see cref="PauseState.OwnerPlayerIndex"/> can resume. It is null only on
-    /// the suites' bare rigs. <see cref="AllowPause"/> is false there too, so <see cref="Pause"/>
-    /// never fires and the null is never read.</summary>
-    public PauseState? PauseState;
 
     /// <summary>0-based player index, this plane's seat in the race and its pane, and the
     /// identity a round it fired carries (<c>ProjectilePool.Spawn</c>'s shooter id).</summary>
@@ -216,37 +188,6 @@ public partial class FlightController : Node3D
     /// <summary>Draw the collision probe, the swept ray plus the airframe boxes the
     /// crash test sweeps each physics frame, in green (red on the impact frame).</summary>
     public bool DebugCollision;
-
-    /// <summary>The gamepad devices that fly THIS plane (splitscreen). Null, the
-    /// single-player default, means every connected pad flies it (see <see cref="PadPressed"/>).
-    /// In splitscreen each player is bound to its own device so P2's stick never moves P1.</summary>
-    public int[]? PadDevices;
-
-    /// <summary>Whether the keyboard flies this plane. Single player and splitscreen P1: true;
-    /// P2–P4 are pad-only (there is one keyboard).</summary>
-    public bool UseKeyboard = true;
-
-    /// <summary>While this answers true the seat's keyboard and mouse read idle, as a pad-only
-    /// seat's do. A chat line being typed holds the keys, so its letters fly nothing.</summary>
-    public Func<bool>? KeyboardHeld;
-
-    /// <summary>Where the HUD <see cref="CanvasLayer"/> is parented. Null (single player) keeps it
-    /// a child of this node, i.e. the main viewport. Splitscreen sets the player's SubViewport so
-    /// the dials/compass draw in that player's pane only. A headset sets the HUD panel's surface.</summary>
-    public Node? HudParent;
-
-    /// <summary>Whether P / gamepad-Start reads on this rig at all. True for every human rig,
-    /// splitscreen included: the freeze halts the shared simulation for everyone
-    /// regardless of who pressed it, and <see cref="PauseState"/> is what keeps a second player
-    /// from stealing the resume. False for AI rigs and the suites' bare test rigs, which have no
-    /// pause key to read.</summary>
-    public bool AllowPause = true;
-
-    /// <summary>The view mode this pilot starts in (<c>--view=cockpit</c>/<c>=nose</c>); Chase, the
-    /// default, is exactly today's behaviour. The live value is the camera's
-    /// (<see cref="CameraController.ViewMode"/>) once <see cref="Setup"/> has run, because the
-    /// cycle key changes it; this field only seeds it.</summary>
-    public PilotViewMode PinnedViewMode = PilotViewMode.Chase;
 
     /// <summary>Out of lives: this pilot stays crashed for the rest of the mission, and neither R
     /// nor <see cref="Rule"/>'s timer brings it back. The session hands its pane to a
@@ -434,8 +375,8 @@ public partial class FlightController : Node3D
     public FlightController()
     {
         Renamed += () => _nodeName = null;
-        _controls = new SeatControls(() => PadDevices, () => LocalPlayer, () => PlayerIndex, ComposeControlPrompts);
-        _rumble = new PadRumble(() => PadDevices, _controls.Profile.Device);
+        _controls = new SeatControls(() => Seat.PadDevices, () => LocalPlayer, () => PlayerIndex, ComposeControlPrompts);
+        _rumble = new PadRumble(() => Seat.PadDevices, _controls.Profile.Device);
         CrashRig = new CrashRig(_lifecycle);
         _rigOnDemand = () => CrashRig.Runtime;
         _contactSweep = new AircraftContactSweep(() => World);
@@ -606,7 +547,7 @@ public partial class FlightController : Node3D
 
     /// <summary>This seat's pause key, the screens that silence it and the network sheet that
     /// stands over a running flight. ⚠ P (or gamepad Start) halts the WHOLE simulation, not just
-    /// this plane; the shared <see cref="PauseState"/> decides who may resume.</summary>
+    /// this plane; the shared <see cref="SeatWiring.PauseState"/> decides who may resume.</summary>
     public SeatPause Pause { get; }
 
     /// <summary>What this pilot's own aircraft wears in a first-person view: the body hide, the
@@ -637,6 +578,10 @@ public partial class FlightController : Node3D
     /// parts, smoke and speed cues, livery and damage visuals.</summary>
     public AircraftPresentation Presentation { get; } = new();
 
+    /// <summary>What the session wires into the seat that flies this aircraft: its devices, its HUD
+    /// parent, its pause, its starting view and four process-wide controls.</summary>
+    public SeatWiring Seat { get; } = new();
+
     /// <summary>The AI gunner's target acquisition: the decoded hold and the four-pool sweep behind
     /// it. Stepped from the sim step before the guns, which fire on the target it leaves on
     /// <see cref="AiGunner.Target"/>.</summary>
@@ -646,10 +591,10 @@ public partial class FlightController : Node3D
     /// beside the death defs (<see cref="PropellerSlot.SpinAnim"/>).</summary>
     public string[] PropellerAnims => new[] { Propellers.SpinAnim, Propellers.StopAnim };
 
-    /// <summary>The view this pilot has selected, live. Falls back to <see cref="PinnedViewMode"/>
+    /// <summary>The view this pilot has selected, live. Falls back to <see cref="SeatWiring.PinnedViewMode"/>
     /// before <see cref="Setup"/> has built a camera, and reads Chase on an AI rig, which has
     /// none.</summary>
-    public PilotViewMode ViewMode => _cam?.ViewMode ?? PinnedViewMode;
+    public PilotViewMode ViewMode => _cam?.ViewMode ?? Seat.PinnedViewMode;
 
     /// <summary>Whether this pilot is in one of the two first-person views, the session's feed for
     /// the anim data's <c>PLAYER_1ST_PERSON</c> condition (id 120).</summary>
@@ -870,7 +815,7 @@ public partial class FlightController : Node3D
 
     // Whether the keyboard reaches this seat's controls this frame: a keyboard seat whose keys no
     // chat line is holding.
-    private bool KeyboardFlies => UseKeyboard && KeyboardHeld?.Invoke() != true;
+    private bool KeyboardFlies => Seat.UseKeyboard && Seat.KeyboardHeld?.Invoke() != true;
 
     // The director's hold, widened to the whole seat while a network pause sheet is up.
     private FlightControlHold EffectiveHold => Pause.SheetOverFlight ? FlightControlHold.All : ControlHold;
@@ -944,7 +889,7 @@ public partial class FlightController : Node3D
         Propellers.Bind(model.Stats);
         _viewCamera = camera;
         _cam = camera != null
-            ? new CameraController(camera, camParams, _controls.Seat.Held, Look.PinnedView, PinnedViewMode, cockpitCameraOffset)
+            ? new CameraController(camera, camParams, _controls.Seat.Held, Look.PinnedView, Seat.PinnedViewMode, cockpitCameraOffset)
             : null;
         // C22: the idle branch of the shared head-look law, set once here, since Head lives for
         // the controller's whole life and _model (captured by the closure) is reassigned by every
@@ -993,8 +938,8 @@ public partial class FlightController : Node3D
             _pilotHud.Attach(canvas, messages, Modes.VersusStatusLine, Modes.Scoreboard);
             // Splitscreen parents the HUD into this player's SubViewport so it draws in that pane
             // only (and scales off the pane's height); single player keeps it on this node.
-            (HudParent ?? this).AddChild(canvas);
-            (HudParent ?? this).AddChild(messages);
+            (Seat.HudParent ?? this).AddChild(canvas);
+            (Seat.HudParent ?? this).AddChild(messages);
         }
         if (DebugCollision)
             _contactSweep.ShowProbe(this);
@@ -1811,7 +1756,7 @@ public partial class FlightController : Node3D
         // ⚠ The rematch shortcuts are NOT read here; a results board halts the clock, so this step
         // never runs while one is up. PollResultsShortcuts reads them off the rendered frame. An
         // ended match with no board up yet flies on, as the original's does through its end wait.
-        if (Modes.Match is { Completed: true } && PauseState is { Ended: true })
+        if (Modes.Match is { Completed: true } && Seat.PauseState is { Ended: true })
         {
             _simPrev = _simCurr;   // hold the pose, no stale pair left to interpolate
             return;
@@ -2161,7 +2106,7 @@ public partial class FlightController : Node3D
         // every human rig inert (GameSession.ApplyDebugSpectate), so swallowing the key here
         // leaves a spectated session with no way to halt the picture at all.
         bool halted = false;
-        if (AllowPause || !Inert)
+        if (Seat.AllowPause || !Inert)
             halted = PollPauseAndHalt(clock);
         PollGraphicsModeToggle();
         PollHudModeCycle();
@@ -2397,7 +2342,7 @@ public partial class FlightController : Node3D
         Modes.Race?.Remove(PlayerIndex);
         Modes.Race = null;
         Weapons.SmokeScreens = null;
-        PauseState = null;
+        Seat.PauseState = null;
         Targeting.SubParts = null;
         Targeting.Objectives = null;
 
@@ -3399,9 +3344,9 @@ public partial class FlightController : Node3D
         var side = _controls.Profile.Device.Side;
         bool onStick = _controls.Profile.Device.OnStick;
         _pilotHud.AutoLandPrompt = FlightHud.ComposeAutoLandPrompt(
-            _strings, FlightKeymap.Bindings(InputAction.AutoLand), UseKeyboard, side, onStick);
+            _strings, FlightKeymap.Bindings(InputAction.AutoLand), Seat.UseKeyboard, side, onStick);
         _pilotHud.RespawnPrompt = FlightHud.ComposeRespawnPrompt(
-            FlightKeymap.Bindings(InputAction.Respawn), UseKeyboard, side, onStick);
+            FlightKeymap.Bindings(InputAction.Respawn), Seat.UseKeyboard, side, onStick);
     }
 
     // The two chat commands, edge-read off the keyboard half alone: typing a line takes a keyboard,
@@ -3448,10 +3393,10 @@ public partial class FlightController : Node3D
     // ⚠ Silent under photo mode and the options leaf, whose pages own the keyboard.
     private void PollGraphicsModeToggle()
     {
-        bool down = ToggleGraphicsMode != null && !Pause.Silenced
+        bool down = Seat.ToggleGraphicsMode != null && !Pause.Silenced
             && _controls.Seat.Held(InputAction.ToggleGraphicsMode);
         if (down && !_graphicsTogglePrev)
-            ToggleGraphicsMode!();
+            Seat.ToggleGraphicsMode!();
         _graphicsTogglePrev = down;
     }
 
@@ -3486,16 +3431,16 @@ public partial class FlightController : Node3D
     // process-wide mode and layout, which an options apply, the editor or another seat may have moved.
     private void PollHudModeCycle()
     {
-        bool down = CycleHudMode != null && !Pause.Silenced
+        bool down = Seat.CycleHudMode != null && !Pause.Silenced
             && _controls.Seat.Held(InputAction.CycleHudMode);
         if (down && !_hudModePrev)
-            CycleHudMode!();
+            Seat.CycleHudMode!();
         _hudModePrev = down;
         _pilotHud.SetHudMode(Utils.HudModeSetting.Current);
-        bool edit = EditHudLayout != null && !Pause.Silenced
+        bool edit = Seat.EditHudLayout != null && !Pause.Silenced
             && _controls.Seat.Held(InputAction.EditHudLayout);
         if (edit && !_hudEditPrev)
-            EditHudLayout!(this);
+            Seat.EditHudLayout!(this);
         _hudEditPrev = edit;
         _pilotHud.SetHudLayout(Hud.HudLayoutEditor.Active());
     }
@@ -3513,11 +3458,11 @@ public partial class FlightController : Node3D
     private void PollRecenterHeadset()
     {
         var seat = _controls.Seat;
-        bool down = RecenterHeadset != null && !Pause.Silenced
+        bool down = Seat.RecenterHeadset != null && !Pause.Silenced
             && (seat.Held(InputAction.RecenterHeadset)
                 || (_headset != null && (seat.Held(InputAction.LookCenter) || seat.Held(InputAction.LookBack))));
         if (down && !_recenterPrev)
-            RecenterHeadset!();
+            Seat.RecenterHeadset!();
         _recenterPrev = down;
     }
 
@@ -3525,7 +3470,7 @@ public partial class FlightController : Node3D
     private bool PollPauseAndHalt(GameClock? clock)
     {
         // ⚠ A bot seat polls too. Held by the sheet, its pilot would go unread and the race stall.
-        var frame = Pause.Poll(AllowPause, _controls.Seat.Held(InputAction.Pause), PauseState, PlayerIndex,
+        var frame = Pause.Poll(Seat.AllowPause, _controls.Seat.Held(InputAction.Pause), Seat.PauseState, PlayerIndex,
             clock, unmanned: RemoteOwned || !IsHumanPiloted);
         // The engine/whine/rattle loops hold their sample position through the halt; the
         // one-shots already in flight are left to play out.
@@ -3689,7 +3634,7 @@ public partial class FlightController : Node3D
     // capture or the hide. ⚠ Add a guard here, not to one caller, or the two would disagree. Inert
     // and Spectating are the exceptions, on the capture alone, since those panes keep the hide.
     private bool OwnsDesktopMouse(bool halted) =>
-        Mouse.Allowed && IsHumanPiloted && UseKeyboard && IsInsideTree()
+        Mouse.Allowed && IsHumanPiloted && Seat.UseKeyboard && IsInsideTree()
         && !halted && !Pause.Silenced;
 
     // Both levers on one value, for the writers that place an aircraft rather than fly it. The

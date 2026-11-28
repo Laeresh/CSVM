@@ -94,9 +94,7 @@ internal static class BotContactSuites
                     IsBotSeat = pilot == Pilot.Bot,
                     // ⚠ Pilot-less, as graze-bounce's rigs are: an AiPilot would fly its own course,
                     // and the rule would stop being the only difference reaching the contact.
-                    UseKeyboard = false,
-                    PadDevices = Array.Empty<int>(),
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
                 };
                 rig.AddChild(plane);
                 rig.Setup(model, pilot == Pilot.Person ? ctx.Camera : null, new CamParams(), at, at + dir);

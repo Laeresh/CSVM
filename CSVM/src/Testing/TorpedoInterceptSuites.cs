@@ -270,9 +270,7 @@ internal static class TorpedoInterceptSuites
             IsHumanPiloted = false,
             Pilot = pilot,
             Weapons = { Projectiles = live },
-            UseKeyboard = false,
-            PadDevices = Array.Empty<int>(),
-            AllowPause = false,
+            Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
         };
         try
         {

@@ -351,9 +351,7 @@ internal static class VersusSpawnSuites
             PlayerIndex = seat,
             IsHumanPiloted = true,
             Weapons = { Projectiles = pool },
-            UseKeyboard = false,
-            PadDevices = Array.Empty<int>(),
-            AllowPause = false,
+            Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
             Rule = RespawnRule.FreeFlight with { AutoRespawnAfter = RespawnDelay },
             Name = $"VersusSpawnSeat{seat}",
         };

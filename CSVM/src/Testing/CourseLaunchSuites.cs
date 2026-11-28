@@ -372,8 +372,8 @@ internal static class CourseLaunchSuites
             foreach (int i in flown)
             {
                 var plane = seats[i]!;
-                plane.UseKeyboard = false;
-                plane.PadDevices = Array.Empty<int>();
+                plane.Seat.UseKeyboard = false;
+                plane.Seat.PadDevices = Array.Empty<int>();
                 int crossed = course.Sequence.Count(entry => CourseFlight.Through(peers, plane, runs[i]!, course, entry));
                 CourseFlight.Until(peers, () => race.Of(i)?.BestTime != null);
                 string key = race.Of(i)?.ScoreKey ?? "";

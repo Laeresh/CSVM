@@ -85,9 +85,7 @@ internal static class TurretDuelSuites
                 PlayerIndex = FlightRoster.ShooterIdBase,
                 IsHumanPiloted = false,
                 Weapons = { Projectiles = live },
-                UseKeyboard = false,
-                PadDevices = Array.Empty<int>(),
-                AllowPause = false,
+                Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
             };
             plane.AddChild(model);
             plane.Weapons.Loadout = Loadout.Bind(stock, model, weapons);
@@ -199,9 +197,7 @@ internal static class TurretDuelSuites
                     PlayerIndex = shooterId,
                     IsHumanPiloted = human,
                     Weapons = { Projectiles = live },
-                    UseKeyboard = false,
-                    PadDevices = Array.Empty<int>(),
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
                 };
                 rig.AddChild(model);
                 rig.Setup(new FlightModel(st), null, new CamParams(), at, at + Vector3.Forward);

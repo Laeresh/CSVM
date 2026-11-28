@@ -226,8 +226,7 @@ internal static class AirframeColliderSuites
                 Damage = new PlaneDamage(stats.DestroyableParts),
                 PlayerIndex = TargetId,
                 Weapons = { Projectiles = live },
-                UseKeyboard = false,
-                AllowPause = false,
+                Seat = { UseKeyboard = false, AllowPause = false },
                 IsHumanPiloted = false,
             };
             rig.AddChild(plane);

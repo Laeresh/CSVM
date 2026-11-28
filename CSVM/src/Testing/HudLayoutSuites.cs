@@ -167,7 +167,7 @@ internal static class HudLayoutSuites
             HudLayoutEditor? editor = null;
             foreach (var seat in seats)
             {
-                seat.EditHudLayout = p => editor = HudLayoutEditor.Open(p, seats, pause, store);
+                seat.Seat.EditHudLayout = p => editor = HudLayoutEditor.Open(p, seats, pause, store);
             }
 
             editor = OpenByKey(ctx, seats, pause, () => editor);
@@ -262,8 +262,7 @@ internal static class HudLayoutSuites
         var rig = new FlightController
         {
             PlayerIndex = player,
-            UseKeyboard = player == 0,
-            PadDevices = Array.Empty<int>(),
+            Seat = { UseKeyboard = player == 0, PadDevices = Array.Empty<int>() },
         };
         made.Add(rig);
         var canvas = new CanvasLayer();

@@ -158,9 +158,7 @@ internal static class AceWakeTerrainSuites
                     PlayerIndex = FlightRoster.ShooterIdBase + index,
                     IsHumanPiloted = false,
                     Pilot = AiPilot.HoldingCourse(ace.Pos, ace.Pos + nose),
-                    UseKeyboard = false,
-                    PadDevices = Array.Empty<int>(),
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
                     HumanPositions = () => humans,
                 };
                 rig.AddChild(model);

@@ -517,9 +517,7 @@ internal static class SurfaceVehicleGunSuites
             PlayerIndex = FlightRoster.ShooterIdBase + index,
             IsHumanPiloted = true,
             Weapons = { Projectiles = live },
-            UseKeyboard = false,
-            PadDevices = Array.Empty<int>(),
-            AllowPause = false,
+            Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
             Team = team,
             Name = $"Quarry{index}",
         };

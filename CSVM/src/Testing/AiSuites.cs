@@ -132,7 +132,7 @@ internal static class AiSuites
                       && rigs[0].Controller?.PlayerIndex == 0
                       && rigs[1].Controller?.PlayerIndex == 1,
                 $"successful human batch preserves player identity and order");
-            ctx.Check(rigs.All(rig => rig.Controller?.PauseState == pauseState
+            ctx.Check(rigs.All(rig => rig.Controller?.Seat.PauseState == pauseState
                                       && rig.Controller.Targeting.SubParts == targetSource
                                       && rig.Controller.Weapons.SmokeScreens == null),
                 $"finished humans publish pause and target bindings while optional smoke stays absent");
@@ -442,8 +442,7 @@ internal static class AiSuites
                     Damage = new PlaneDamage(st.DestroyableParts),
                     PlayerIndex = playerIndex,
                     Weapons = { Projectiles = live },
-                    UseKeyboard = false,
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, AllowPause = false },
                     // AI rigs on purpose: the gunner is read by its victim's ledger, and the
                     // incoming-fire shield would discard the first seconds of it on a HUMAN one.
                     IsHumanPiloted = false,
@@ -625,7 +624,7 @@ internal static class AiSuites
             {
                 var stats = PlaneStats.Load(ctx.Zrdr, plane);
                 var model = new PlaneBuilder(ctx.Planes, textures).Build(plane);
-                var host = new FlightController { PlaneModel = model, Weapons = { Projectiles = pool }, UseKeyboard = false, AllowPause = false };
+                var host = new FlightController { PlaneModel = model, Weapons = { Projectiles = pool }, Seat = { UseKeyboard = false, AllowPause = false }, };
                 host.AddChild(model);
                 try
                 {
@@ -849,8 +848,7 @@ internal static class AiSuites
                         Damage = new PlaneDamage(st.DestroyableParts),
                         PlayerIndex = playerIndex,
                         Weapons = { Projectiles = live },
-                        UseKeyboard = false,
-                        AllowPause = false,
+                        Seat = { UseKeyboard = false, AllowPause = false },
                         // AI rigs on purpose: the emplacement is read by its victim's ledger, and
                         // the incoming-fire shield discards the first seconds of it on a HUMAN one.
                         IsHumanPiloted = false,
@@ -1239,8 +1237,7 @@ internal static class AiSuites
                     Damage = new PlaneDamage(st.DestroyableParts),
                     PlayerIndex = 0,
                     Weapons = { Projectiles = live },
-                    UseKeyboard = false,
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, AllowPause = false },
                 };
                 target.AddChild(model);
                 var start = guns[0].WorldPosition + new Vector3(0f, 200f, 300f);
@@ -1460,8 +1457,7 @@ internal static class AiSuites
                     Damage = new PlaneDamage(st.DestroyableParts),
                     PlayerIndex = 0,
                     Weapons = { Projectiles = live },
-                    UseKeyboard = false,
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, AllowPause = false },
                 };
                 target.AddChild(model);
                 var start = guns[0].WorldPosition + new Vector3(0f, 200f, 300f);
@@ -1564,8 +1560,7 @@ internal static class AiSuites
                 Damage = new PlaneDamage(stats.DestroyableParts),
                 PlayerIndex = 0,
                 Weapons = { Projectiles = live },
-                UseKeyboard = false,
-                AllowPause = false,
+                Seat = { UseKeyboard = false, AllowPause = false },
             };
             shooter.AddChild(shooterModel);
             shooter.Setup(new FlightModel(stats), ctx.Camera, new CamParams(),
@@ -1591,9 +1586,7 @@ internal static class AiSuites
                 IsHumanPiloted = false,
                 Pilot = pilot,
                 Weapons = { Projectiles = live },
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
             };
             ai.AddChild(aiModel);
             ai.Setup(new FlightModel(stats), null, new CamParams(), spawnPos, spawnPos + Vector3.Forward);
@@ -1747,9 +1740,7 @@ internal static class AiSuites
                     PlayerIndex = FlightRoster.ShooterIdBase + index,
                     IsHumanPiloted = false,
                     Pilot = AiPilot.HoldingCourse(pos, pos + Vector3.Forward),
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                     HumanPositions = () => humans,
                 };
                 rig.AddChild(model3d);
@@ -1892,9 +1883,7 @@ internal static class AiSuites
                 Damage = new PlaneDamage(stats.DestroyableParts),
                 PlayerIndex = 0,
                 Weapons = { Projectiles = live },
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
             };
             target.AddChild(targetModel);
             target.Setup(new FlightModel(stats), ctx.Camera, new CamParams(), targetPos, targetPos + Vector3.Forward);
@@ -1922,9 +1911,7 @@ internal static class AiSuites
                 IsHumanPiloted = false,
                 Pilot = pilot,
                 Weapons = { Projectiles = live },
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
             };
             ai.AddChild(aiModel);
             ai.Weapons.Loadout = Loadout.Bind(stock, aiModel, weapons);
@@ -2103,9 +2090,7 @@ internal static class AiSuites
                 PlayerIndex = FlightRoster.ShooterIdBase + 1,
                 IsHumanPiloted = false,
                 Weapons = { Projectiles = live },
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
             };
             rival.AddChild(rivalModel);
             rival.Setup(new FlightModel(stats), null, new CamParams(), rivalPos,
@@ -2253,9 +2238,7 @@ internal static class AiSuites
                 Collider = PlaneCollider.Build(targetModel),
                 PlayerIndex = 0,
                 Weapons = { Projectiles = live },
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
             };
             target.AddChild(targetModel);
             target.Setup(new FlightModel(stats), ctx.Camera, new CamParams(), targetPos,
@@ -2310,9 +2293,7 @@ internal static class AiSuites
                 IsHumanPiloted = false,
                 Pilot = pilot,
                 Weapons = { Projectiles = live },
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
             };
             ai.AddChild(aiModel);
             ai.Weapons.Loadout = Loadout.Bind(StockLoadouts.Load().All.Values
@@ -2800,9 +2781,7 @@ internal static class AiSuites
                 PlayerIndex = FlightRoster.ShooterIdBase,
                 IsHumanPiloted = false,
                 Pilot = new AiPilot(),
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
             };
             ai.AddChild(aiModel);
             var aiPos = new Vector3(0f, 500f, 0f);
@@ -2948,9 +2927,7 @@ internal static class AiSuites
                     Team = team,
                     IsHumanPiloted = human,
                     Pilot = human ? null : new AiPilot(),
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                 };
                 rig.AddChild(rigModel);
                 var at = new Vector3(0f, 500f, 0f);
@@ -3118,9 +3095,7 @@ internal static class AiSuites
                     IsHumanPiloted = human,
                     Pilot = human ? null : new AiPilot(),
                     Weapons = { Projectiles = live },
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                 };
                 rig.AddChild(poolModel);
                 rig.Setup(new FlightModel(rigStats), null, new CamParams(), at, at + Vector3.Forward);
@@ -4036,9 +4011,7 @@ internal static class AiSuites
                 PlayerIndex = FlightRoster.ShooterIdBase,
                 IsHumanPiloted = false,
                 Pilot = pilot,
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
             };
             ai.AddChild(aiModel);
             ai.Setup(new FlightModel(stats), null, new CamParams(), spawn, look);

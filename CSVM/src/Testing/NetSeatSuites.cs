@@ -136,11 +136,11 @@ internal static class NetSeatSuites
                 $"and every seat, remote included, carries its own marker colour");
 
             var remotes = new[] { pilots[1], pilots[2] };
-            ctx.Check(remotes.All(p => p.HudParent == null),
+            ctx.Check(remotes.All(p => p.Seat.HudParent == null),
                 $"a remote seat parents no HUD into a pane");
             ctx.Check(remotes.All(p => p.GetChildren().OfType<CanvasLayer>().All(c => c.GetParent() == p)),
                 $"and the canvases it does build stay on its own node, out of every pane's tree");
-            ctx.Check(remotes.All(p => !p.UseKeyboard && p.PadDevices is { Length: 0 } && !p.AllowPause),
+            ctx.Check(remotes.All(p => !p.Seat.UseKeyboard && p.Seat.PadDevices is { Length: 0 } && !p.Seat.AllowPause),
                 $"it reads no keyboard, no pad and no pause key on this machine");
             ctx.Check(remotes.All(p => p.Targeting.Selection == null && p.Modes.VersusStatusLine == null
                                        && p.Modes.Photograph == null && p.Presentation.SpeedCue == null),
@@ -152,9 +152,9 @@ internal static class NetSeatSuites
 
             // A bot this host flies: flown here, so no pose buffer, and paneless, so none of the above.
             var bot = pilots[3];
-            ctx.Check(!bot.RemoteOwned && bot.HudParent == null && bot.LocalPlayer == -1,
+            ctx.Check(!bot.RemoteOwned && bot.Seat.HudParent == null && bot.LocalPlayer == -1,
                 $"the bot seat is simulated here with no pane and no menu pick (remote-owned {bot.RemoteOwned}, local player {bot.LocalPlayer})");
-            ctx.Check(!bot.UseKeyboard && bot.PadDevices is { Length: 0 } && !bot.AllowPause
+            ctx.Check(!bot.Seat.UseKeyboard && bot.Seat.PadDevices is { Length: 0 } && !bot.Seat.AllowPause
                       && bot.Targeting.Selection == null && bot.Modes.VersusStatusLine == null && bot.Modes.Photograph == null && bot.Presentation.SpeedCue == null,
                 $"and reads no keyboard, pad or pause key, with nothing built that needs a camera or a pane");
             ctx.Check(!bot.IsHumanPiloted && bot.Pilot is { Gunner: not null, Rocketeer: not null, Machine: not null },
@@ -184,8 +184,8 @@ internal static class NetSeatSuites
             // ABLE-TO-FAIL CONTROL: the local seat in this same build takes every one of those.
             // The assertions above cannot be passing because the roster built nothing at all.
             var local = pilots[0];
-            ctx.Check(ReferenceEquals(local.HudParent, pane) && local.Modes.VersusStatusLine != null
-                      && local.Targeting.Selection != null && local.AllowPause && local.UseKeyboard
+            ctx.Check(ReferenceEquals(local.Seat.HudParent, pane) && local.Modes.VersusStatusLine != null
+                      && local.Targeting.Selection != null && local.Seat.AllowPause && local.Seat.UseKeyboard
                       && local.IsHumanPiloted && local.Pilot == null,
                 $"ABLE-TO-FAIL CONTROL: the pane in the same build has its HUD, board, targeting, pause key and keyboard, and no AI pilot");
             ctx.Check(pane.GetChildren().OfType<CanvasLayer>().Any(),
@@ -291,8 +291,8 @@ internal static class NetSeatSuites
             ctx.Check(Holds(second, InputAction.FireRockets, Zed) && !Holds(second, InputAction.Nitro, Zed)
                       && !Holds(second, InputAction.AutoLand, StickMarker),
                 $"the guest's second player flies player two's keymap and no stick rows ({Names(second, InputAction.FireRockets)})");
-            ctx.Check(first.PadDevices is [FirstPad] && second.PadDevices is [FirstPad + 1],
-                $"each local player reads the pads it was given ([{string.Join(", ", first.PadDevices ?? Array.Empty<int>())}], [{string.Join(", ", second.PadDevices ?? Array.Empty<int>())}])");
+            ctx.Check(first.Seat.PadDevices is [FirstPad] && second.Seat.PadDevices is [FirstPad + 1],
+                $"each local player reads the pads it was given ([{string.Join(", ", first.Seat.PadDevices ?? Array.Empty<int>())}], [{string.Join(", ", second.Seat.PadDevices ?? Array.Empty<int>())}])");
             ctx.Check(!Holds(host, InputAction.Nitro, Zed) && !Holds(host, InputAction.AutoLand, StickMarker),
                 $"the host's seat, flown elsewhere, reads neither a keymap file nor the sticks");
 

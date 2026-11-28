@@ -431,9 +431,7 @@ internal static class CampaignLoopSuites
                 PlayerIndex = FlightRoster.ShooterIdBase,
                 IsHumanPiloted = true,
                 Weapons = { Projectiles = pool },
-                UseKeyboard = false,
-                PadDevices = Array.Empty<int>(),
-                AllowPause = false,
+                Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
                 Team = AimAssist.PlayerTeam,
                 Name = "CampaignLoopPlayer",
             };

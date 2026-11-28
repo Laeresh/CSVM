@@ -217,8 +217,8 @@ internal static class StuntRaceBotSuites
                 return;
             }
 
-            pane.UseKeyboard = false;
-            pane.PadDevices = Array.Empty<int>();
+            pane.Seat.UseKeyboard = false;
+            pane.Seat.PadDevices = Array.Empty<int>();
             pane.HoldActionForTest(InputAction.Respawn, false);
             int steps = 0;
             void Run(int n)

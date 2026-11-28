@@ -521,7 +521,7 @@ public sealed class FlightRoster
     private void BindSessionSinks(FlightController controller)
     {
         controller.Weapons.SmokeScreens = _human.SmokeScreens;
-        controller.PauseState = _human.PauseState;
+        controller.Seat.PauseState = _human.PauseState;
         controller.Targeting.SubParts = _targetSubParts;
         // ⚠ Never overwrite a feed the assembler already bound. A stunt pane gets its OWN run's
         // unflown zones there, and the session-wide campaign feed (null in that session) would

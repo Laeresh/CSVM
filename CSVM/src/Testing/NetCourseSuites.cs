@@ -323,8 +323,8 @@ internal static class NetCourseSuites
                 return;
             }
 
-            host.UseKeyboard = false;
-            host.PadDevices = Array.Empty<int>();
+            host.Seat.UseKeyboard = false;
+            host.Seat.PadDevices = Array.Empty<int>();
             bool opened = CourseFlight.Until(peers, () => hostRace.MayStartRun);
             int hostCrossed = course.Sequence.Count(entry => CourseFlight.Through(peers, host, hostRun, course, entry));
             FlyGuestRun(ctx, "long", peers, guest, guestRun, guestRace, course, penaltyAt: 10);
@@ -403,8 +403,8 @@ internal static class NetCourseSuites
     private static void FlyGuestRun(TestContext ctx, string cell, GameSession[] peers, FlightController guest, StuntMission run,
         StuntRace race, Course course, int penaltyAt = 0)
     {
-        guest.UseKeyboard = false;
-        guest.PadDevices = Array.Empty<int>();
+        guest.Seat.UseKeyboard = false;
+        guest.Seat.PadDevices = Array.Empty<int>();
         bool opened = CourseFlight.Until(peers, () => race.MayStartRun);
         int crossed = 0;
         foreach (var entry in course.Sequence)

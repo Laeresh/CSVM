@@ -239,14 +239,13 @@ internal sealed class HumanFlightAdapter
         var controller = new FlightController
         {
             DebugCollision = _world.DebugCollision,
-            PinnedViewMode = _policy.ViewMode,
+            Seat = { PinnedViewMode = _policy.ViewMode, HudParent = paneless ? null : rig.ChromeParent ?? rig.Viewport },
             Look =
             {
                 PinnedView = _policy.View,
                 AutoHeadTurn = _policy.AutoHeadTurn,
                 PinnedLook = _policy.PinnedLook,
             },
-            HudParent = paneless ? null : rig.ChromeParent ?? rig.Viewport,
             // Each part is null when the airframe ships no cockpit1, and the rig then dresses nothing.
             Dressing =
             {
@@ -286,15 +285,15 @@ internal sealed class HumanFlightAdapter
         else if (controller.Dressing.Stereo != null)
             Log.Info("flight", $"cockpit: '{planeName}' stereo interior at {vrCockpit.InteriorScale:0.####} m per unit, eye {vrCockpit.EyeOffsetZ:0.###} m aft and {vrCockpit.EyeOffsetY:0.###} m up of the marker, head plate left out ({planeBuilder.InteriorOmittedPolygons} polygons), gunsight reticle collimated ({planeBuilder.GunsightReticles})");
         // The recenter action, for the seat the headset flies.
-        controller.RecenterHeadset = paneless ? null : _human.RecenterHeadset;
+        controller.Seat.RecenterHeadset = paneless ? null : _human.RecenterHeadset;
         // The headset's own views, for the seat the headset flies.
         controller.Headset = xrInterior ? _policy.XrChase : null;
         // The engine pick's nitrous bit (ids 3-5) installs the injector, the original's veh+0x946.
         controller.Nitro.Installed = custom != null && Flight.Hangar.CustomPlaneBuild.HasNitrous(custom);
         // The graphics-mode action and the HUD mode step, for a seat somebody sits at here, like the pause key below.
-        controller.ToggleGraphicsMode = paneless ? null : _human.ToggleGraphicsMode;
-        controller.CycleHudMode = paneless ? null : _human.CycleHudMode;
-        controller.EditHudLayout = paneless ? null : _human.EditHudLayout;
+        controller.Seat.ToggleGraphicsMode = paneless ? null : _human.ToggleGraphicsMode;
+        controller.Seat.CycleHudMode = paneless ? null : _human.CycleHudMode;
+        controller.Seat.EditHudLayout = paneless ? null : _human.EditHudLayout;
         // Every human joins team 1 in an Instant Action mission, splitscreen included, the
         // per-pilot team fallback would otherwise collide with an enemy's. --coop asks the same
         // in plain flight; SessionSpec.Resolve already drops Coop when --vs is set.

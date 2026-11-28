@@ -423,8 +423,8 @@ internal static class NetStuntRaceSuites
 
             foreach (var seat in new[] { host, guest })
             {
-                seat.UseKeyboard = false;
-                seat.PadDevices = Array.Empty<int>();
+                seat.Seat.UseKeyboard = false;
+                seat.Seat.PadDevices = Array.Empty<int>();
                 seat.HoldActionForTest(InputAction.Respawn, false);
             }
 
@@ -730,8 +730,8 @@ internal static class NetStuntRaceSuites
 
         foreach (var seat in new[] { host, guest })
         {
-            seat.UseKeyboard = false;
-            seat.PadDevices = Array.Empty<int>();
+            seat.Seat.UseKeyboard = false;
+            seat.Seat.PadDevices = Array.Empty<int>();
             seat.HoldActionForTest(InputAction.Respawn, false);
         }
 

@@ -130,8 +130,8 @@ internal static class StuntRaceSuites
 
             foreach (var seat in new[] { p1, p2 })
             {
-                seat.UseKeyboard = false;
-                seat.PadDevices = Array.Empty<int>();
+                seat.Seat.UseKeyboard = false;
+                seat.Seat.PadDevices = Array.Empty<int>();
                 seat.HoldActionForTest(InputAction.Respawn, false);
             }
 
@@ -430,8 +430,8 @@ internal static class StuntRaceSuites
             var (p1, p2, p3) = (seats[0]!, seats[1]!, seats[2]!);
             foreach (var seat in new[] { p1, p2, p3 })
             {
-                seat.UseKeyboard = false;
-                seat.PadDevices = Array.Empty<int>();
+                seat.Seat.UseKeyboard = false;
+                seat.Seat.PadDevices = Array.Empty<int>();
                 seat.Rule = seat.Rule with { AutoRespawnAfter = WatchFrames * Dt };
             }
 
@@ -865,8 +865,8 @@ internal static class StuntRaceSuites
 
             foreach (var seat in new[] { p1, p2 })
             {
-                seat.UseKeyboard = false;
-                seat.PadDevices = Array.Empty<int>();
+                seat.Seat.UseKeyboard = false;
+                seat.Seat.PadDevices = Array.Empty<int>();
                 seat.HoldActionForTest(InputAction.Respawn, false);
             }
 

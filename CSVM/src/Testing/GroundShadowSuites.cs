@@ -125,9 +125,7 @@ internal static class GroundShadowSuites
             PlayerIndex = human ? FlightRoster.ShooterIdBase - 1 : FlightRoster.ShooterIdBase,
             IsHumanPiloted = human,
             Pilot = human ? null : AiPilot.HoldingCourse(at, nose),
-            UseKeyboard = false,
-            PadDevices = Array.Empty<int>(),
-            AllowPause = false,
+            Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
             Team = AimAssist.PlayerTeam,
             Presentation = { Props = spinning ? PropAnimator.Build(model) : null },
         };

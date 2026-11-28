@@ -50,9 +50,7 @@ internal static class FlightInputHandoffSuites
         {
             PlayerIndex = 0,
             IsHumanPiloted = true,
-            UseKeyboard = false,
-            PadDevices = Array.Empty<int>(),
-            AllowPause = false,
+            Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
             Name = "InputHandbackPilot",
         };
         try
@@ -521,7 +519,7 @@ internal static class FlightInputHandoffSuites
     private static void PauseResumed(TestContext ctx, FlightController pilot)
     {
         var state = new PauseState();
-        pilot.PauseState = state;
+        pilot.Seat.PauseState = state;
         ctx.Check(!pilot.PollPauseForTest(null), $"the flight is running before the sheet goes up");
         ctx.Check(state.TryToggle(0) && pilot.PollPauseForTest(null),
             $"the pause sheet halts the flight for the player who opened it");
@@ -546,7 +544,7 @@ internal static class FlightInputHandoffSuites
         ctx.Check(pilot.GunTriggerReadsForTest(false),
             $"ABLE-TO-FAIL CONTROL: --fire fires through a resume with no button down at all");
         pilot.Weapons.AutoFire = false;
-        pilot.PauseState = null;
+        pilot.Seat.PauseState = null;
     }
 
     // Half the tank, taken off the tank itself: the burn is dt x lever x BurnRate, and half a tank
@@ -571,9 +569,7 @@ internal static class FlightInputHandoffSuites
             PlayerIndex = FlightRoster.ShooterIdBase - 1,
             IsHumanPiloted = true,
             Weapons = { Projectiles = live },
-            UseKeyboard = false,
-            PadDevices = Array.Empty<int>(),
-            AllowPause = false,
+            Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
             Team = AimAssist.PlayerTeam,
             Name = "LiveRespawnPilot",
         };

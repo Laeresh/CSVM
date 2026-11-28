@@ -1774,7 +1774,7 @@ internal static class CombatSuites
 
                 foreach (var view in new[] { PilotViewMode.Chase, PilotViewMode.Cockpit })
                 {
-                    target.PinnedViewMode = view;
+                    target.Seat.PinnedViewMode = view;
                     target.Respawn();
                     target.PlaceHeld(targetPos, targetPos + Vector3.Forward);
                     live.Clear();
@@ -2103,9 +2103,7 @@ internal static class CombatSuites
                     // ⚠ Keep both runs pilot-less. An AiPilot would fly its own course off a ground probe, so the
                     // two trajectories would stop being the same one and the gate would no longer be the only
                     // difference reaching the contact.
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                 };
                 rig.AddChild(plane);
                 rig.Setup(model, human ? ctx.Camera : null, new CamParams(), startPos, startPos + dir);
@@ -3077,8 +3075,7 @@ internal static class CombatSuites
                     Damage = new PlaneDamage(stats.DestroyableParts),
                     PlayerIndex = playerIndex,
                     Weapons = { Projectiles = live },
-                    UseKeyboard = false,
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, AllowPause = false },
                     // AI rigs on purpose: every check here reads a ledger, and the incoming-fire
                     // shield would discard the first seconds of gun damage on a HUMAN one. That
                     // rule is incoming-fire-cues' subject; this suite is about what a round does.
@@ -3541,8 +3538,7 @@ internal static class CombatSuites
                 Damage = PlaneDamage.For(furyStats),
                 PlayerIndex = 3,
                 Weapons = { Projectiles = live },
-                UseKeyboard = false,
-                AllowPause = false,
+                Seat = { UseKeyboard = false, AllowPause = false },
             };
             fury.AddChild(furyModel);
             fury.Setup(new FlightModel(furyStats), ctx.Camera, new CamParams(), furyPos,
@@ -3629,8 +3625,7 @@ internal static class CombatSuites
                     Damage = new PlaneDamage(stats.DestroyableParts),
                     PlayerIndex = playerIndex,
                     Weapons = { Projectiles = live },
-                    UseKeyboard = false,
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, AllowPause = false },
                     // The index says which: a shooter id at or past ShooterIdBase is an AI's. It
                     // matters to the friendly-fire round below, since the incoming-fire shield
                     // discards the first seconds of gun damage on a HUMAN rig.
@@ -3769,9 +3764,7 @@ internal static class CombatSuites
             IsHumanPiloted = pilot == null,
             Pilot = pilot,
             Weapons = { Projectiles = pool },
-            UseKeyboard = false,
-            PadDevices = System.Array.Empty<int>(),
-            AllowPause = false,
+            Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
         };
         rig.AddChild(model);
         rig.Weapons.Loadout = Loadout.Bind(stock, model, weapons);

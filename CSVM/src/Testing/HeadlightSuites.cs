@@ -242,8 +242,7 @@ internal static class HeadlightSuites
         {
             PlayerIndex = player,
             IsHumanPiloted = human,
-            UseKeyboard = true,
-            PadDevices = Array.Empty<int>(),
+            Seat = { UseKeyboard = true, PadDevices = Array.Empty<int>() },
             Name = $"HeadlightSeat{made.Count}",
         };
         made.Add(rig);
@@ -263,9 +262,7 @@ internal static class HeadlightSuites
             IsHumanPiloted = true,
             Weapons = { Projectiles = pool },
             RemotePoses = received,
-            UseKeyboard = true,
-            PadDevices = Array.Empty<int>(),
-            AllowPause = false,
+            Seat = { UseKeyboard = true, PadDevices = Array.Empty<int>(), AllowPause = false },
             Name = name,
         };
         rig.AddChild(model);

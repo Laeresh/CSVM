@@ -226,9 +226,7 @@ internal static class ExhaustSmokeSuites
             Collider = PlaneCollider.Build(model),
             PlayerIndex = 0,
             IsHumanPiloted = true,
-            UseKeyboard = false,
-            PadDevices = Array.Empty<int>(),
-            AllowPause = false,
+            Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
             Name = "ExhaustSmokePilot",
         };
         rig.AddChild(model);

@@ -85,9 +85,7 @@ internal static class TurretPlayerWeightSuites
                     PlayerIndex = shooterId,
                     IsHumanPiloted = isHuman,
                     Weapons = { Projectiles = live },
-                    UseKeyboard = false,
-                    PadDevices = Array.Empty<int>(),
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
                 };
                 rig.AddChild(model);
                 rig.Weapons.Loadout = Loadout.Bind(stock, model, weapons);

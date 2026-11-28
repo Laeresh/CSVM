@@ -494,7 +494,7 @@ internal sealed class SessionBoards
         pilot.SetPilotHudVisible(false);
         var eye = rig.Camera.Position;
         _photoCamera = new SpectatorCamera(rig.Camera, eye, eye - rig.Camera.Basis.Z,
-            pilot.PadDevices, pilot.UseKeyboard, pilot.LocalPlayer)
+            pilot.Seat.PadDevices, pilot.Seat.UseKeyboard, pilot.LocalPlayer)
         {
             Name = "photo_mode_camera",
             ShowReadout = false,   // the hint line is this mode's only furniture
@@ -506,7 +506,7 @@ internal sealed class SessionBoards
         // Locking any other plane would keep the offset and teleport the view.
         _photoCamera.FollowNode(pilot);
         _photoPilot = pilot;
-        _photoHud = UI.Overlays.PhotoModeHud.Build(pilot.PadDevices, pilot.UseKeyboard);
+        _photoHud = UI.Overlays.PhotoModeHud.Build(pilot.Seat.PadDevices, pilot.Seat.UseKeyboard);
         _photoHud.Exit += ExitPhotoMode;
         _in.WorldRoot.AddChild(_photoHud);
         Log.Info("flight", $"photo mode: P{playerIndex + 1}'s pane, over the frame the board froze");

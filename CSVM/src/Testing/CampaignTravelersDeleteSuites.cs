@@ -379,9 +379,7 @@ internal static class CampaignTravelersDeleteSuites
             IsHumanPiloted = human,
             Pilot = pilot,
             Weapons = { Projectiles = live },
-            UseKeyboard = false,
-            PadDevices = Array.Empty<int>(),
-            AllowPause = false,
+            Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
             Team = team,
         };
         rig.AddChild(model);

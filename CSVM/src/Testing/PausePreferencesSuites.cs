@@ -522,10 +522,7 @@ internal static class PausePreferencesSuites
             PlaneModel = model,
             PlayerIndex = index,
             IsHumanPiloted = true,
-            UseKeyboard = false,
-            PadDevices = Array.Empty<int>(),
-            AllowPause = false,
-            PinnedViewMode = PilotViewMode.Cockpit,
+            Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false, PinnedViewMode = PilotViewMode.Cockpit },
             Targeting = { Selection = new TargetSelection() },
             Name = $"HeadTurnSeat{index}",
         };

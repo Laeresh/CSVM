@@ -99,9 +99,7 @@ internal static class GunHitRateSuites
                 PlayerIndex = 0,
                 IsHumanPiloted = true,
                 Weapons = { Projectiles = pool, InfiniteAmmo = true, Loadout = Loadout.Bind(stock, model, weapons) },
-                UseKeyboard = false,
-                PadDevices = Array.Empty<int>(),
-                AllowPause = false,
+                Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
                 Team = AimAssist.PlayerTeam,
                 // The target's own guns are not under test here.
                 HitRouter = _ => true,

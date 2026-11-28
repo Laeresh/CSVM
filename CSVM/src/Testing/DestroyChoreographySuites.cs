@@ -1305,9 +1305,7 @@ internal static class DestroyChoreographySuites
                     PlaneModel = planeModel,
                     Collider = PlaneCollider.Build(planeModel),
                     PlayerIndex = 0,
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                     Damage = PlaneDamage.For(stats),
                 };
                 player.AddChild(planeModel);
@@ -1436,9 +1434,7 @@ internal static class DestroyChoreographySuites
                         PlayerIndex = index,
                         IsHumanPiloted = human,
                         Pilot = human ? null : AiPilot.HoldingCourse(spawn, spawn + Vector3.Forward),
-                        UseKeyboard = false,
-                        PadDevices = System.Array.Empty<int>(),
-                        AllowPause = false,
+                        Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                         Damage = PlaneDamage.For(stats),
                     };
                     rig.AddChild(planeModel);
@@ -1731,9 +1727,7 @@ internal static class DestroyChoreographySuites
                     PlayerIndex = FlightRoster.ShooterIdBase,
                     IsHumanPiloted = false,
                     Pilot = pilot,
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                     Damage = PlaneDamage.For(stats),
                 };
                 ai.AddChild(planeModel);
@@ -1886,9 +1880,7 @@ internal static class DestroyChoreographySuites
                     PlayerIndex = FlightRoster.ShooterIdBase,
                     IsHumanPiloted = false,
                     Pilot = AiPilot.HoldingCourse(spawn, spawn + Vector3.Forward),
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                     // No ledger, so the rounds below rock the aircraft without ever killing it.
                     Presentation = { Shake = new PlaneShake(ShakeDefs.Load(ctx.Zrdr)), ShakePivot = pivot },
                 };
@@ -2283,9 +2275,7 @@ internal static class DestroyChoreographySuites
                     PlayerIndex = FlightRoster.ShooterIdBase,
                     IsHumanPiloted = false,
                     Pilot = AiPilot.HoldingCourse(spawn, spawn + Vector3.Forward),
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                 };
                 ai.AddChild(aiModel);
                 ai.Setup(new FlightModel(stats), null, new CamParams(), spawn, spawn + Vector3.Forward);
@@ -2342,8 +2332,7 @@ internal static class DestroyChoreographySuites
                     PlaneModel = humanModel,
                     Collider = PlaneCollider.Build(humanModel),
                     PlayerIndex = 0,
-                    UseKeyboard = false,
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, AllowPause = false },
                 };
                 human.AddChild(humanModel);
                 human.Setup(new FlightModel(stats), ctx.Camera, new CamParams(),
@@ -3073,9 +3062,7 @@ internal static class DestroyChoreographySuites
                 PlaneModel = planeModel,
                 Collider = PlaneCollider.Build(planeModel),
                 PlayerIndex = 0,
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                 // The ledger the production assembler gives a human rig, without it the take-hit
                 // path returns early and nothing can reach Destroy.
                 Damage = PlaneDamage.For(stats),
@@ -3231,9 +3218,7 @@ internal static class DestroyChoreographySuites
                 PlaneModel = planeModel,
                 Collider = PlaneCollider.Build(planeModel),
                 PlayerIndex = 0,
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                 Damage = PlaneDamage.For(stats),
                 Dressing = { Interior = builder.CockpitInterior },
             };

@@ -268,8 +268,7 @@ internal static class GunVoiceReachSuites
             Damage = new PlaneDamage(stats.DestroyableParts),
             PlayerIndex = 0,
             Weapons = { Projectiles = live },
-            UseKeyboard = false,
-            AllowPause = false,
+            Seat = { UseKeyboard = false, AllowPause = false },
         };
         rig.AddChild(model);
         rig.Setup(new FlightModel(stats), ctx.Camera, new CamParams(), pos, look);

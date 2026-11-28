@@ -232,9 +232,7 @@ internal static class EnhancedSoundSuites
                     PlayerIndex = index,
                     IsHumanPiloted = human,
                     Weapons = { Projectiles = pool },
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                 };
                 rig.AddChild(model);
                 rig.Weapons.Loadout = Loadout.Bind(stock, model, weapons);

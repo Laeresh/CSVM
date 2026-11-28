@@ -77,7 +77,7 @@ internal static class HudModeSuites
             var store = OptionsStore.UserOptions();
             foreach (var rig in rigs)
             {
-                rig.CycleHudMode = () => CSVM.Launch.GameSession.StepHudMode(panes, store);
+                rig.Seat.CycleHudMode = () => CSVM.Launch.GameSession.StepHudMode(panes, store);
             }
 
             Press(ctx, rigs[1], panes, HudMode.Minimal, store);
@@ -206,8 +206,7 @@ internal static class HudModeSuites
         var rig = new FlightController
         {
             PlayerIndex = player,
-            UseKeyboard = player == 0,
-            PadDevices = Array.Empty<int>(),
+            Seat = { UseKeyboard = player == 0, PadDevices = Array.Empty<int>() },
         };
         var canvas = new CanvasLayer();
         made.Add(rig);

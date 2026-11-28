@@ -3111,8 +3111,8 @@ public partial class GameSession : Node3D
             }
 
             if (@event is InputEventJoypadButton pad
-                ? pilot.PadDevices != null && System.Array.IndexOf(pilot.PadDevices, pad.Device) >= 0
-                : pilot.UseKeyboard)
+                ? pilot.Seat.PadDevices != null && System.Array.IndexOf(pilot.Seat.PadDevices, pad.Device) >= 0
+                : pilot.Seat.UseKeyboard)
             {
                 return rig.Index;
             }

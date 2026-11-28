@@ -90,9 +90,7 @@ internal static class TargetingCandidateSuites
                 Pilot = pilot,
                 Weapons = { Projectiles = live },
                 Destructibles = registry,
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
             };
             ai.AddChild(aiModel);
             ai.Weapons.Loadout = Loadout.Bind(stock, aiModel, weapons);
@@ -240,9 +238,7 @@ internal static class TargetingCandidateSuites
                 Pilot = pilot,
                 Weapons = { Projectiles = live },
                 Destructibles = registry,
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
             };
             ai.AddChild(aiModel);
             ai.Weapons.Loadout = Loadout.Bind(stock, aiModel, weapons);
@@ -358,9 +354,7 @@ internal static class TargetingCandidateSuites
                     Pilot = pilot,
                     Weapons = { Projectiles = live },
                     Destructibles = registry,
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                 };
                 rig.AddChild(model);
                 rig.Weapons.Loadout = loadout;
@@ -530,9 +524,7 @@ internal static class TargetingCandidateSuites
                     Pilot = pilot,
                     Weapons = { Projectiles = live },
                     Destructibles = registry,
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                 };
                 rig.AddChild(model);
                 rig.Weapons.Loadout = Loadout.Bind(stock, model, weapons);
@@ -716,9 +708,7 @@ internal static class TargetingCandidateSuites
                     Pilot = pilot,
                     Weapons = { Projectiles = live },
                     Destructibles = registry,
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                 };
                 rig.AddChild(model);
                 rig.Weapons.Loadout = Loadout.Bind(stock, model, weapons);
@@ -862,8 +852,7 @@ internal static class TargetingCandidateSuites
                     Damage = new PlaneDamage(st.DestroyableParts),
                     PlayerIndex = playerIndex,
                     Weapons = { Projectiles = live },
-                    UseKeyboard = false,
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, AllowPause = false },
                 };
                 rig.AddChild(model);
                 rig.Setup(new FlightModel(st), ctx.Camera, new CamParams(), pos, pos + Vector3.Forward);

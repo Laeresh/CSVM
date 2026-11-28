@@ -217,8 +217,8 @@ internal static class DisplayScoresSuites
             {
                 if (rigs[i].Controller is { } seat)
                 {
-                    seat.UseKeyboard = false;
-                    seat.PadDevices = Array.Empty<int>();
+                    seat.Seat.UseKeyboard = false;
+                    seat.Seat.PadDevices = Array.Empty<int>();
                 }
 
                 chats[i] = ChatPanel.ForPane(chat, rigs[i]);

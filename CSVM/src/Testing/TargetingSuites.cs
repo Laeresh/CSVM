@@ -237,8 +237,7 @@ internal static class TargetingSuites
                     PlayerIndex = playerIndex,
                     Team = team,
                     Weapons = { Projectiles = live },
-                    UseKeyboard = false,
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, AllowPause = false },
                 };
                 rig.AddChild(model);
                 rig.Setup(new FlightModel(stats), ctx.Camera, new CamParams(), pos, pos + Vector3.Forward);
@@ -1142,9 +1141,7 @@ internal static class TargetingSuites
                     IsHumanPiloted = false,
                     Pilot = AiPilot.HoldingCourse(pos, pos + Vector3.Forward),
                     Weapons = { Projectiles = live },
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                 };
                 fc.AddChild(model);
                 fc.Setup(new FlightModel(stats), null, new CamParams(), pos, pos + Vector3.Forward);
@@ -1331,9 +1328,7 @@ internal static class TargetingSuites
                 IsHumanPiloted = false,
                 Pilot = AiPilot.HoldingCourse(Vector3.Zero, Vector3.Forward),
                 Weapons = { Projectiles = live },
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                 Name = "ai1_bogey",
             };
             bogey.AddChild(model);
@@ -1767,9 +1762,7 @@ internal static class TargetingSuites
                 IsHumanPiloted = false,
                 Pilot = AiPilot.HoldingCourse(Vector3.Zero, Vector3.Forward),
                 Weapons = { Projectiles = live },
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
             };
             victim.AddChild(model);
             victim.Setup(new FlightModel(stats), null, new CamParams(), Vector3.Zero, Vector3.Forward);

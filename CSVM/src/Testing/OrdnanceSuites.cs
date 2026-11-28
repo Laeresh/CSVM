@@ -638,8 +638,7 @@ internal static class OrdnanceSuites
                 Damage = new PlaneDamage(stats.DestroyableParts),
                 PlayerIndex = 1,
                 Weapons = { Projectiles = live },
-                UseKeyboard = false,
-                AllowPause = false,
+                Seat = { UseKeyboard = false, AllowPause = false },
             };
             bystander.AddChild(model);
             bystander.Setup(new FlightModel(stats), ctx.Camera, new CamParams(),
@@ -1263,8 +1262,7 @@ internal static class OrdnanceSuites
                     Damage = new PlaneDamage(stats.DestroyableParts),
                     PlayerIndex = playerIndex,
                     Weapons = { Projectiles = live },
-                    UseKeyboard = false,
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, AllowPause = false },
                 };
                 rig.AddChild(model);
                 rig.Setup(new FlightModel(stats), ctx.Camera, new CamParams(), pos, lookAt);
@@ -1597,9 +1595,7 @@ internal static class OrdnanceSuites
                     IsHumanPiloted = human,
                     Pilot = human ? null : AiPilot.HoldingCourse(pos, pos + Vector3.Forward),
                     Weapons = { Projectiles = live },
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                 };
                 rig.AddChild(model);
                 rig.Setup(new FlightModel(stats), human ? ctx.Camera : null, new CamParams(), pos, pos + Vector3.Forward);
@@ -1835,9 +1831,7 @@ internal static class OrdnanceSuites
                     IsHumanPiloted = human,
                     Pilot = human ? null : AiPilot.HoldingCourse(pos, pos + Vector3.Forward),
                     Weapons = { Projectiles = live },
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                 };
                 rig.AddChild(model);
                 rig.Setup(new FlightModel(stats), human ? ctx.Camera : null, new CamParams(), pos, pos + Vector3.Forward);
@@ -2698,8 +2692,7 @@ internal static class OrdnanceSuites
                 Damage = new PlaneDamage(stats.DestroyableParts),
                 PlayerIndex = 2,
                 Weapons = { Projectiles = live },
-                UseKeyboard = false,
-                AllowPause = false,
+                Seat = { UseKeyboard = false, AllowPause = false },
             };
             victim.AddChild(model);
             victim.Setup(new FlightModel(stats), ctx.Camera, new CamParams(),
@@ -3004,9 +2997,7 @@ internal static class OrdnanceSuites
                         PlayerIndex = playerIndex,
                         IsHumanPiloted = isHuman,
                         Pilot = isHuman ? null : AiPilot.HoldingCourse(spawn, lookAt),
-                        UseKeyboard = false,
-                        PadDevices = System.Array.Empty<int>(),
-                        AllowPause = false,
+                        Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                     };
                     rig.AddChild(model);
                     rig.Setup(new FlightModel(stats), null, new CamParams(), spawn, lookAt);
