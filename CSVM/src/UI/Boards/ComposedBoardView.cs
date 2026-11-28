@@ -82,6 +82,12 @@ public sealed partial class ComposedBoardView : Control
     // texture's pixels changed. A file that does not open caches a null so it is tried once.
     private readonly Dictionary<string, MovieSurface?> _movies = new();
 
+    // A canvas item samples every texture, a glyph's included, through one filter, and nearest steps every
+    // edge a turn tilts. So views of their own over this one draw the panels from the first turned one on.
+    // A run of turned panels samples linear, a later square run nearest. A board with no turned panel uses
+    // none and draws as before.
+    private readonly List<ComposedBoardView> _parts = new();
+
     // The moving layer's own canvas item, a child of this control's. Its commands reach the server
     // as they are asked for. A Control's own _Draw is a callback the main loop flushes. This layer
     // is therefore the only part of a board a blocked frame loop can still change.
@@ -105,6 +111,10 @@ public sealed partial class ComposedBoardView : Control
 
     // The turn of the panel being drawn, identity for a square one: a spun picture inside composes with it.
     private Transform2D _turn = Transform2D.Identity;
+
+    // Whether this view is another's part, and how many of its board's panels it draws itself.
+    private bool _isPart;
+    private int _ownPanels = int.MaxValue;
 
     private ComposedBoard? _board;
     private string _dataRoot = string.Empty;
@@ -328,6 +338,11 @@ public sealed partial class ComposedBoardView : Control
     /// a property of the machine.</summary>
     public bool AdvanceCaret(double elapsedSeconds)
     {
+        foreach (var part in _parts.Where(p => p.Visible && p.AdvanceCaret(elapsedSeconds)))
+        {
+            part.QueueRedraw();
+        }
+
         _caretClock += elapsedSeconds;
         bool flipped = false;
         while (_caretClock >= CaretBlinkSeconds)
@@ -346,6 +361,11 @@ public sealed partial class ComposedBoardView : Control
     /// <see cref="BoardMarquee.PinnedSeconds"/> while that is set.</summary>
     public bool AdvanceMarquee(double elapsedSeconds)
     {
+        foreach (var part in _parts.Where(p => p.Visible && p.AdvanceMarquee(elapsedSeconds)))
+        {
+            part.QueueRedraw();
+        }
+
         double next = BoardMarquee.PinnedSeconds ?? _marqueeClock + elapsedSeconds;
         bool moved = _marqueeMoving && next != _marqueeClock;
         _marqueeClock = next;
@@ -413,6 +433,7 @@ public sealed partial class ComposedBoardView : Control
         _palette = palette;
         _detail = detail;
         _footer = footer;
+        ShowParts(board);
         QueueRedraw();
     }
 
@@ -444,9 +465,13 @@ public sealed partial class ComposedBoardView : Control
         var size = GetViewportRect().Size;
         var fit = Fit;
         // A stereo root draws this on the theater screen, so only the board's own rect is grounded.
-        // The letterbox would frame it in black against the dark room.
-        DrawRect(GetViewport().UseXR ? new Rect2(fit.X(0f), fit.Y(0f), fit.Length(BoardWidth), fit.Length(BoardFit.AuthoredHeight))
-            : new Rect2(Vector2.Zero, size), Colors.Black);
+        // The letterbox would frame it in black against the dark room. A part lies over its board.
+        if (!_isPart)
+        {
+            DrawRect(GetViewport().UseXR ? new Rect2(fit.X(0f), fit.Y(0f), fit.Length(BoardWidth), fit.Length(BoardFit.AuthoredHeight))
+                : new Rect2(Vector2.Zero, size), Colors.Black);
+        }
+
         if (_board is not { } board)
         {
             return;
@@ -456,9 +481,14 @@ public sealed partial class ComposedBoardView : Control
         _marqueeMoving = false;
         // The screen's own layers, then over it a laid page, an open drop-down list and a dialog,
         // each covering what came before. A turned panel draws through its turn.
-        foreach (var panel in board.Panels())
+        foreach (var panel in board.Panels().Take(_ownPanels))
         {
             DrawPanel(fit, font, panel);
+        }
+
+        if (_isPart)
+        {
+            return;
         }
 
         DrawHints(fit, font);
@@ -768,6 +798,46 @@ public sealed partial class ComposedBoardView : Control
         }
     }
 
+    // Hands the panels from the first turned one on to the parts, one per run of turned or square panels.
+    // Each samples as its run needs, and parts left over are hidden. A board with no turned panel uses none.
+    private void ShowParts(ComposedBoard board)
+    {
+        var panels = board.Panels().ToList();
+        int first = _isPart ? -1 : panels.FindIndex(p => p.Revs != 0f);
+        _ownPanels = first < 0 ? panels.Count : first;
+        int used = 0;
+        for (int start = first; start >= 0 && start < panels.Count; used++)
+        {
+            bool turned = panels[start].Revs != 0f;
+            int end = start;
+            while (end < panels.Count && (panels[end].Revs != 0f) == turned)
+            {
+                end++;
+            }
+
+            if (used == _parts.Count)
+            {
+                var made = Build(_dataRoot, _rimage);
+                made._isPart = true;
+                _parts.Add(made);
+                AddChild(made);
+            }
+
+            var part = _parts[used];
+            part.TextureFilter = turned ? TextureFilterEnum.Linear : TextureFilterEnum.Nearest;
+            part.Visible = true;
+            part.Show(new ComposedBoard(Array.Empty<BoardPicture>(), Array.Empty<BoardStroke>(), Array.Empty<BoardLine>(),
+                Array.Empty<BoardPlaque>(), overlays: panels.GetRange(start, end - start))
+            { AuthoredWidth = board.AuthoredWidth }, _palette, string.Empty, string.Empty);
+            start = end;
+        }
+
+        foreach (var idle in _parts.Skip(used))
+        {
+            idle.Visible = false;
+        }
+    }
+
     // One panel's shapes in its draw order, under its turn about its pivot while it has one.
     private void DrawPanel(BoardFit fit, Font? font, BoardPanel panel)
     {
@@ -790,11 +860,12 @@ public sealed partial class ComposedBoardView : Control
                     DrawFill(fit, fill);
                     break;
                 case BoardStroke stroke:
+                    // A turned panel's stroke runs aslant, so it is drawn smoothed; a square one stays as it was.
                     DrawLine(
                         new Vector2(fit.X(stroke.X1), fit.Y(stroke.Y1)),
                         new Vector2(fit.X(stroke.X2), fit.Y(stroke.Y2)),
                         new Color(stroke.R / 255f, stroke.G / 255f, stroke.B / 255f, stroke.Opacity),
-                        Mathf.Max(1f, fit.Length(2f)));
+                        Mathf.Max(1f, fit.Length(2f)), panel.Revs != 0f);
                     break;
                 case BoardLine line:
                     DrawText(fit, Face(font, line), line);

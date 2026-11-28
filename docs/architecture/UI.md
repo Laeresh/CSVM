@@ -270,7 +270,7 @@ read off the `IaWrapupSnapshot` the ending froze and never recomputed; the geome
 
 ## src/UI/Boards/ComposedBoardView.cs
 The Godot half of the campaign boards: draws one `ComposedBoard` over the whole window through
-`BoardFit`, panel by panel in the board's `Panels` and shape by shape in each one's `InDrawOrder` (a turned panel through its turn about its pivot, a spun picture in it composing with that turn), with texture filtering pinned to Nearest so the authored pixel grid stays hard. Owns the
+`BoardFit`, panel by panel in the board's `Panels` and shape by shape in each one's `InDrawOrder` (a turned panel through its turn about its pivot, a spun picture in it composing with that turn, a turned panel's strokes smoothed). A canvas item samples every texture and glyph through one filter, and nearest steps every edge a turn tilts and misshapes turned glyphs, so the panels from the first turned one on are drawn by part views over this one (`ShowParts`): each run of turned panels samples linear, a later square run (the pointer, a dialog) nearest. A board with no turned panel makes no part and draws exactly as before; a part draws no ground, hints or moving layer, with texture filtering pinned to Nearest so the authored pixel grid stays hard. Owns the
 texture cache and the only art resolution there is, mission art and screen chrome under their own
 extraction roots, a loose file from disk or, under `res://`, through Godot (so it reaches the pck), a committed `.jpg.bin` taking its alpha from a sibling `.mask.png.bin`, and caches a miss so an absent extraction is probed once per name. A movie resolves
 to a `MovieSurface`, whose one texture the cache holds and the surface rewrites in place, so the

@@ -1399,6 +1399,18 @@ take those screens for good, deriving their pages from the base, and drop the sw
   with it (`_turn`). A board with no turned panel issues the same draw commands as before (the spin's
   transform is the same matrix, reset to identity). `UI/Menu/Original/BoardLayers.cs`: `Revs` and
   `Pivot`, which `AddPage` hands to the panel.
+- *Smoothing the turned panels* (the user's second verdict: "positions and rotation are good but very
+  aliased", and "text is distorted too"). The cause is the view's nearest texture filter, which a Godot
+  canvas item applies to every texture it draws, the font's glyph atlas included: under a turn, nearest
+  sampling steps the cards' edges and lands each glyph's strokes on whole texels, so the letters come
+  out misshapen, not only jagged. The glyphs are rasterised at the drawn size, so oversampling, hinting
+  and MSDF are not the cause, and the art already has transparent margins for bilinear to soften. The
+  filter is per canvas item, not per draw, so `ComposedBoardView.ShowParts` hands the panels from the
+  first turned one on to part views, children of the view: a run of turned panels samples linear and a
+  later square run (the pointer, a dialog) nearest. A turned panel's strokes (TRAVEL's focus mark) are
+  drawn antialiased. A board with no turned panel makes no part, so every square board draws as before:
+  `--menu=career:map` and `career:bridge` at 1920x1080 give byte-identical pixels before and after. A
+  part draws no ground, hints or moving layer, and takes the caret and marquee steps from its view.
 - *Art.* The sortie sheet's title block was baked into `sortie_sheet`, so it could not turn on its own.
   `scripts/RenderLogbookPlaceholders.ps1` draws the sheet without it and the block as its own slot,
   `sortie_title` (192x69, body 6, 6, 180x56.7, a light drop shadow). Run with `-OutDir` in scratch,
@@ -1447,11 +1459,16 @@ events, the figures and the moored note lie each at its own slant with their wor
 lean apart; Hollywood's tag hangs askew with TRAVEL and its focus mark turned with it; WAIT A DAY, the
 skip, SCUTTLE, the closed log and the rail stand square.
 
+*The smooth captures*, `sortie-frame-smooth.png` and `chart-smooth.png` beside them, keep every place
+and angle. Zoomed, the cards' edges, the tag's TRAVEL plaque and the watches' rims fade over a pixel
+instead of stepping, and the turned words read as the square ones do. The before and after crops
+(the telegram, the tag, the watches, the sortie's title card and watches) are in `crops/`.
+
 *Runs on lb-c32* (after the merge of C21 and the tilt): units `OriginalLogbookTests`,
 `OriginalCareerTests`, `OriginalCoverageTests`, `PageOverlayTests`, `LogbookArtTests` and
 `ComposedBoardTests`, 94 passed; `-Filter career` 26 engine suites passed; `-Filter menu-original` 36
-passed. The goldens did not run: the runner defers them while gaming mode is on, and the battery's
-goldens are what prove the renderer change leaves every square board's pixels where they were.
+passed. *Runs on lb-c32b* (the smoothing): the same units, 95 passed; `-Filter career` 26 passed;
+`-Filter menu-original` 36 passed; the goldens (`-SkipUnits -SkipEngine`) 14 shots hash-identical.
 
 **Verified.** <pending orchestrator run>
 
