@@ -15,14 +15,15 @@ four); it is the primary source for placement, and its content is placeholder.
 The sortie's screens are part of it. Flying a contract rolls a sortie chart out over the strategic
 chart with the objectives pinned on it, and the briefing, the flight check with its pilot, plane
 and ammunition choices, and the debrief each put one working document beside that chart (the
-prototype's "D only" screens).
+prototype's "D only" screens). REFIT rolls the plane's blueprint out the same way, with the
+mechanic's work order on the clipboard.
 
 The plan builds on the career page split of #429, which is on the career branch
 `ccr-8016035e-a2d0lf`, and its work branches from there and stays on the career branch like
 all career work. The plan is not only a redraw: the port's four sub-pages dissolve into the Market,
 Aircraft and Zeppelin tabs, the market sells fitted aircraft, a plane sells whole, and a Timeline
-page is new. Out of scope: the REFIT hangar, which stays 4:3 until it has a wide design; the
-Legends acts' briefings, which career phase 6 plays through these sortie screens
+page is new. Out of scope: Instant Action's custom-plane hangar, which keeps the original 4:3
+screen; the Legends acts' briefings, which career phase 6 plays through these sortie screens
 (PLAN-career-legends-coop item C22); rolled aircraft fits and worn offers; any economy retune. No item is
 drawn from a `backlog` issue. #429 is a prerequisite, not a source, and its state was read in this
 session only through its body and the `split-pages` branch at 891a847f3.
@@ -40,8 +41,8 @@ session only through its body and the `split-pages` branch at 891a847f3.
   are 16:9 screens in own art, over a chapter's world and over a generated one.
 - The scrapbook drawing of the career pages is gone, and the career suites pass on the new screens.
 
-**The REFIT hangar is not redrawn here.** It keeps its original art and its side bars until it has
-a wide design (decision 4).
+No career screen keeps an original 4:3 board: REFIT is the plane's blueprint on the table with the
+mechanic's work order beside it (decision 17).
 
 ## Decisions (2026-11-28)
 
@@ -50,8 +51,8 @@ a wide design (decision 4).
 | 1 | Which of the four prototype designs? | **D, "Logbook on the chart"**, with pocket stopwatches for heat and fame whose rim carries a four-colour band, one colour per 25 step. |
 | 2 | Which screen shape? | **A wide authored space for the career screens**, so they fill a 16:9 monitor as the prototype does. |
 | 3 | What does a window that is not 16:9 show? | **A fixed 1067x600 authored space, letterboxed elsewhere**, as the 800x600 board is today. One layout to design and test. |
-| 4 | How do the briefing, flight check, ammunition and debrief appear? | **At 16:9 on the table, in own art, as the prototype's sortie screens.** Every career screen is 16:9. The REFIT hangar is the one original 4:3 board left, and it has no wide design yet. |
-| 5 | Whose art? | **Our own, none of the original game's images.** Placeholders rendered from the prototype first, then a Blender scene for the final set, which also renders the opening and the page turn as frame strips. |
+| 4 | How do the briefing, flight check, ammunition and debrief appear? | **At 16:9 on the table, in own art, as the prototype's sortie screens.** Every career screen is 16:9, the REFIT hangar included (decision 17). |
+| 5 | Whose art? | **Our own, none of the original game's images.** Placeholders rendered from the prototype first, then a Blender scene for the final set, which also renders the opening and the page turn as frame strips. The one picture of the original game's on these screens is the chapter's sheet inside the sortie chart's map window (decision 16). |
 | 6 | Which tabs? | **The prototype's ten.** Ammunition and parts go to Market. The market's aircraft go to Aircraft. Selling splits between Market and Aircraft. The zeppelin gets its own tab. Timeline is new. |
 | 7 | Where does stripping a plane happen? | **In the Hangar.** A sale on the Aircraft tab sells the plane whole. |
 | 8 | Which fit does an aircraft on offer carry? | **The type's stock fit for now.** A rolled fit with worn condition comes later, as a follow-up issue. |
@@ -62,7 +63,8 @@ a wide design (decision 4).
 | 13 | How does the flight check choose pilots and planes? | **On a clipboard.** The top sheet is the four seats with LAUNCH under it, so an unchanged flight launches from the first sheet. A seat's pilot or plane lifts that sheet to a pick list, and a pilot or plane that already has a seat swaps places. |
 | 14 | Where is ammunition chosen? | **On the armourer's chit, a sheet of the same clipboard**, reached from a seat's load. One row per mount, whose only choice is its load. The list under the rows shows what the hold has for the focused mount; left and right, or a picked line, change the load, and one action puts a rocket on every hardpoint. |
 | 15 | How does the debrief look? | **The same sortie chart, stamped** met or missed at each objective, with the after-action report beside it. |
-| 16 | What does the sortie chart's map window show? | **The sortie's own map picture inside our paper frame**: a chapter's sheet, a generated world's rendered map, and in career phase 6 a campaign mission's sheet with its original briefing text. The pins are drawn by the page through the window's world rectangle. |
+| 16 | What does the sortie chart's map window show? | **The sortie's own map picture inside our paper frame**: a chapter's original sheet picture, loaded from the game's data at run time as today's briefing loads it, a generated world's rendered map, and in career phase 6 a campaign mission's sheet with its original briefing text. The pins are drawn by the page through the window's world rectangle. |
+| 17 | How does REFIT look? | **The plane's blueprint unrolls over the chart**, a top view with a pin on the engine, each gun slot, the armour, the hardpoints and the paint. The clipboard's top sheet is the mechanic's work order: each slot, what is fitted, the change, its hours and cost, and the plane's weight after the work, with READY TO PURCHASE and CANCEL PURCHASE. A slot lifts that sheet to the parts the hold has for it, to the armour and hardpoint presses, or to the paint. |
 
 ## Ground rules
 
@@ -121,11 +123,12 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 34. ☐ Flight check: the roster clipboard and its pick sheets
 35. ☐ The armourer's chit: ammunition types
 36. ☐ Debrief on the stamped chart
+37. ☐ Refit: the blueprint and the work order
 
 ### Wave D, the changeover
 
 41. ☐ Switch the CAREER door and delete the scrapbook drawing
-42. ☐ File the follow-up issues
+42. ☐ File the follow-up issue
 
 ### Wave E, final art and motion
 
@@ -141,7 +144,7 @@ B12 and everything after it. A3 and A4 are independent of A2 and of each other. 
 prototype and can run first or beside wave A. B12 → B13 → B14 → B15 is a chain, and B15's look check
 gates wave C. The wave C pages each need B12 and A3; C24 blocks C25. C32 also needs B14, whose
 stopwatches it moves, and blocks C33 to C36; C34 blocks C35, whose chit is a sheet of C34's
-clipboard; C36 blocks C30. Wave D needs all of wave C. E51
+clipboard; C36 blocks C30; C37 needs C32's frame and C34's clipboard. Wave D needs all of wave C. E51
 needs B11's slot list and can run beside wave C; E52 and E53 need B14 and at least one landed page;
 E54 is last.
 
@@ -265,7 +268,9 @@ rail and a tab plate in its two states, the paper note, the telegram slip, the c
 tag, the plaque strip, the stopwatch's case, face and hand as three pictures, and the port pins.
 For the sortie screens: the sortie sheet's paper with its margin, grid and title block around an
 empty map window, the roll, the objective and threat pins, the two stamps, the orders slip, the
-clipboard with its clip, a blank sheet and the chit's yellow sheet.
+clipboard with its clip, a blank sheet and the chit's yellow sheet. For the refit: the blueprint's
+blue paper with its frame and title blocks, the slot pin in its two states and a paint swatch
+frame; C37 settles where the planes' top views come from.
 Record the slot list (name, authored size, frames) where E51 will read it.
 
 **Model recommendation.** <TODO: not settled in the session.>
@@ -382,7 +387,7 @@ pages are drawn costs ten pages.
 and work on the right, and a plane's parts can be stripped into the hold from here.
 
 **Evidence (confidence: lead-only).** Decision 7 puts stripping in the Hangar. REFIT opens the
-original hangar over the gang's plane today and stays 4:3 (decision 4). <TODO: what the refit
+original hangar over the gang's plane today, and C37 redraws it. <TODO: what the refit
 hangar already does about taking a part off into the hold, and whether "stripping" needs a new
 action or is that flow.>
 
@@ -638,9 +643,8 @@ chapter's sheet or a generated world's rendered map cropped to the window's shap
 world rectangle; the pins, the flight line and the threat marks are drawn by the page through that
 rectangle. The briefing's source stays open, so career phase 6 can give it a campaign mission, and
 the slip can run to several sheets, since an original briefing's text is longer than a contract's.
-<TODO: whether decision 5 allows a chapter's original sheet picture, loaded from the game's data at
-run time as today's briefing does, inside the window; the alternative is a rendered top-down map
-per chapter.> <TODO: which objectives and threats of a sortie carry a position the page can pin
+A chapter's sheet is the original picture, loaded from the game's data at run time and never
+committed (decision 16). <TODO: which objectives and threats of a sortie carry a position the page can pin
 before the flight, and what is shown for one that has none.> <TODO: the crop rectangle for the wide
 window; `ChartFrame` is sized for the C2 sheet.>
 
@@ -732,6 +736,47 @@ pencil crosses and ambush mark have no traced source and stay out unless it does
 **⚠ Traps.** The debrief carries more than the prototype shows (fates, a traitor, rival aces, the
 career's end). Every line today's debrief gives has a place before D41.
 
+## C37 ☐ Refit: the blueprint and the work order
+
+**Goal.** REFIT on the Hangar spread rolls the plane's blueprint out over the chart: a top view with
+a pin on the engine, each gun slot, the armour, the hardpoints and the paint, each labelled with
+what is fitted. The clipboard's top sheet is the mechanic's work order: every slot with what is
+fitted now, the change, its hours and its cost, the plane's weight against its capacity, the work's
+total hours and cost, the name box, READY TO PURCHASE and CANCEL PURCHASE. A slot, from its pin or
+its row, lifts the sheet to the parts the hold has for it, to the armour and hardpoint presses, or
+to the paint with APPLY TO GANG.
+
+**Evidence (confidence: traced for the rules, lead-only for placement).** `docs/career-mode.md`,
+"The hangar: aircraft, parts and condition": the airframe is locked; the Engine list holds the
+plane's own engine, none and each engine in the hold that fits; a gun slot holds its own gun, none
+and each calibre single or twinned the hold has the barrels for; a part taken off goes back to the
+hold; armour and hardpoints are charged at the catalogue price and refund nothing; armour never
+comes off below a zone's damaged units; a pick the cash cannot cover, or one that leaves the plane
+over its weight capacity, is refused and named in red; every pick saves at once; READY TO PURCHASE
+keeps the visit and queues its work hours, and CANCEL PURCHASE and Back put the career back as it
+stood. Today the screen is `OriginalHangarScreen.OpenCareer` over the original hangar's art, with
+`Workshop.EngineChoices`, `GunChoices` and `FitRefusal` and `CareerFeature`'s fits behind it
+(`docs/architecture/UI.md`, the hangar screen's entry). The layout is the prototype's.
+
+**Approach.** One page on C32's frame with the blueprint as its sheet and C34's clipboard states
+(work order, part list, armour and hardpoints, paint), over the same `Workshop` choices and
+`CareerFeature` fits the original hangar screen calls in its career mode. The blueprint is one
+top view per airframe with its slot positions. <TODO: where the top views and the slot positions
+come from; the prototype draws one generic outline.> <TODO: what the original hangar shows that the
+prototype does not, such as the description box, the figures, turret slots and the Paint tab's own
+controls (`docs/org/hangar.md`).> <TODO: the user's verdict on the prototype's refit screens,
+which were drawn after the decision to redraw REFIT.>
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** The hangar suites' refit cases through the new page; posed captures of `:refit` and
+`:refit-paint` on the new screens; a refused pick shows its reason in red and changes nothing.
+
+**⚠ Traps.** The prototype's weights, hours per part, prices and paint schemes are invented; every
+figure comes from `Workshop` and the catalogue. The paint system is the hangar's own
+(`docs/formats/paint.md`) and is more than a list of schemes. The original hangar screen is shared
+with Instant Action, so D41 removes only the career's door to it.
+
 # Wave D, the changeover
 
 ## D41 ☐ Switch the CAREER door and delete the scrapbook drawing
@@ -750,23 +795,23 @@ the UI architecture entries describe the new screens.
 **Verify.** The complete battery on the career branch. Every `--menu=career:<page>` pose renders on
 the new screens.
 
-**⚠ Traps.** The REFIT hangar reuses original pages, and the campaign and Instant Action keep the
-original sortie boards; delete only what the career's own screens own. Check C23's prize flow,
-C30's salvage and C34's plane sheet have landed before deleting their old homes.
+**⚠ Traps.** The campaign and Instant Action keep the original sortie boards and the original
+hangar; delete only what the career's own screens own, and of the hangar only the career's door to
+it. Check C23's prize flow, C30's salvage, C34's plane sheet and C37's refit have landed before
+deleting their old homes.
 
-## D42 ☐ File the follow-up issues
+## D42 ☐ File the follow-up issue
 
-**Goal.** The two deferred decisions exist as issues.
+**Goal.** The deferred decision exists as an issue.
 
-**Evidence (confidence: traced).** Decisions 4 and 8 of this plan.
+**Evidence (confidence: traced).** Decision 8 of this plan.
 
-**Approach.** File one issue for a wide REFIT hangar and one for rolled aircraft fits with worn
-condition, per `docs/agents/issue-tracker.md`. <TODO: every career screen is to be 16:9 (decision
-4); whether the REFIT hangar gets its design inside this plan or as that issue was not asked.>
+**Approach.** File one issue for rolled aircraft fits with worn condition, per
+`docs/agents/issue-tracker.md`.
 
 **Model recommendation.** <TODO: not settled in the session.>
 
-**Verify.** Both issues are open and each cites its decision.
+**Verify.** The issue is open and cites its decision.
 
 **⚠ Traps.** None known.
 
@@ -795,7 +840,7 @@ must not move between the placeholder and the render. No original-game image is 
 
 **Goal.** The log flies from its corner to the centre and back, the veil fades, the hub's notes
 drop in, the stopwatch hands tick up, the zeppelin bobs, the route marches, the picked port pulses
-and the lamp's light sways. The sortie chart unrolls, its pins, weights and document drop in, the
+and the lamp's light sways. The sortie chart and the refit's blueprint unroll, and on the sortie chart its pins, weights and document drop in, the
 document changes between steps, and the debrief's stamps land one after another.
 
 **Evidence (confidence: traced).** A `BoardPicture` carries position, `Opacity`, `Revs`, `Width`,
