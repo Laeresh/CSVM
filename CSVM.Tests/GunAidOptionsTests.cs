@@ -104,7 +104,7 @@ public class GunAidOptionsTests
         Assert.False(TargetHud.Leads(TargetRef.ForStructure(default, TargetClass.Enemy, "depot",
             category: "Protect", objective: true)));
         Assert.True(TargetHud.Leads(TargetRef.ForStructure(default, TargetClass.Enemy, "depot",
-            category: "Destroy", objective: true)));
+            category: "Destroy", objective: true, categoryId: CategoryId.Destroy)));
         Assert.True(TargetHud.Leads(TargetRef.ForStructure(default, TargetClass.NonAircraft, "tank")));
         Assert.True(TargetHud.Leads(TargetRef.ForStructure(default, TargetClass.Enemy, "gasbag1")));
         Assert.True(TargetHud.Leads(TargetRef.ForTurret(default, TargetClass.NonAircraft, "AA Emplacement")));

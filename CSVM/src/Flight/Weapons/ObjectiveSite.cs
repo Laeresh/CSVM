@@ -7,9 +7,11 @@ namespace CSVM.Flight.Weapons;
 /// pane's own team picks between them through <see cref="AimAssist.Friendly"/>. A site with
 /// <see cref="Shown"/> off leaves the cycle, and <see cref="At"/> places one the world index cannot
 /// find. A held flag's marker names the aircraft it hangs on as <see cref="Carrier"/>, compared by
-/// reference only (docs/org/targeting.md "Friend or foe").</summary>
+/// reference only (docs/org/targeting.md "Friend or foe"). The two lines are coloured by
+/// <see cref="FriendCategoryId"/> and <see cref="FoeCategoryId"/>, and one left at none draws blue.</summary>
 public readonly record struct SiteSide(int Team, string Name, string FriendCategory, string FoeCategory,
-    bool Shown = true, Vector3? At = null, object? Carrier = null);
+    bool Shown = true, Vector3? At = null, object? Carrier = null,
+    CategoryId FriendCategoryId = CategoryId.None, CategoryId FoeCategoryId = CategoryId.None);
 
 /// <summary>One live objective site as the targeting path sees it. It carries the world node the
 /// mission flagged, the two label lines its marker prints, and where the site is this frame. There
@@ -35,6 +37,9 @@ public sealed class ObjectiveSite
 
     /// <summary>The category half of line 1 (the live <c>help_label</c>), or null.</summary>
     public string? Category { get; set; }
+
+    /// <summary>The message id <see cref="Category"/> was resolved from.</summary>
+    public CategoryId CategoryId { get; set; }
 
     /// <summary>The team mode's labelling of this site, or null where the record's own stands.
     /// </summary>
@@ -68,4 +73,9 @@ public sealed class ObjectiveSite
         string line = AimAssist.Friendly(ownTeam, side.Team) ? side.FriendCategory : side.FoeCategory;
         return line.Length > 0 ? line : null;
     }
+
+    /// <summary>The message id of <see cref="CategoryFor"/>'s line, picked the same way.</summary>
+    public CategoryId CategoryIdFor(int ownTeam) =>
+        Side is not { } side ? CategoryId
+        : AimAssist.Friendly(ownTeam, side.Team) ? side.FriendCategoryId : side.FoeCategoryId;
 }

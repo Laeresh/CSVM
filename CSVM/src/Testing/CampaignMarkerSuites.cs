@@ -698,7 +698,8 @@ internal static class CampaignMarkerSuites
         // The destructive colour, read off the decoded rule itself rather than a palette constant.
         var hudRed = TargetHud.MarkerColor(TargetRef.ForStructure(
             new AimCandidate { Team = AimAssist.PlayerTeam, Live = true, Source = new object() },
-            TargetClass.Enemy, "destroy", "Zeppelin", "Destroy", objective: true), AimAssist.PlayerTeam);
+            TargetClass.Enemy, "destroy", "Zeppelin", "Destroy", objective: true,
+            categoryId: CategoryId.Destroy), AimAssist.PlayerTeam);
         var lines = new List<string>();
         foreach (var (key, line1, line2, red) in LabelCases)
         {

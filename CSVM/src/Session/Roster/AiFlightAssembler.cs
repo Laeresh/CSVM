@@ -195,6 +195,7 @@ internal sealed class AiFlightAssembler
             {
                 controller.ObjectiveTypeLabel = MarkerLabel(spawn.ObjectiveTypeLabel);
                 controller.ObjectiveCategory = MarkerLabel(spawn.ObjectiveCategory);
+                controller.ObjectiveCategoryId = TargetRef.CategoryOf(spawn.ObjectiveCategory);
             }
             onCreated(controller);
 
