@@ -44,10 +44,10 @@ public class OriginalCareerSidesTests
         Assert.Contains("Standing terms: +2 points, richer work", lines);
 
         // The term rows keep clear of THE JOB's lines above them and of ACCEPT below them.
-        var terms = shell.Rows.Where(r => r.Key.StartsWith(OriginalCareerScreen.MoreRowPrefix, StringComparison.Ordinal)).ToList();
+        var terms = shell.Rows.Where(r => r.Key.StartsWith(CareerContractsPage.MoreRowPrefix, StringComparison.Ordinal)).ToList();
         var detail = shell.Compose().Lines.Where(l => l.X >= 440f && l.Y > 130f && l.Y < terms.Min(r => r.Y)).ToList();
         Assert.Contains(detail, l => l.Text.StartsWith("Standing terms", StringComparison.Ordinal));
-        Assert.True(Row(shell, OriginalCareerScreen.AcceptKey).Y >= terms.Max(r => r.Y + r.Height), "ACCEPT clear of the term rows");
+        Assert.True(Row(shell, CareerContractsPage.AcceptKey).Y >= terms.Max(r => r.Y + r.Height), "ACCEPT clear of the term rows");
     }
 
     [Fact]
@@ -232,7 +232,7 @@ public class OriginalCareerSidesTests
 
     private static OriginalRow Row(OriginalShell shell, string key) => shell.Rows.Single(r => r.Key == key);
 
-    private static string Offer(int index) => OriginalCareerScreen.OfferRowPrefix + index.ToString(CultureInfo.InvariantCulture);
+    private static string Offer(int index) => CareerContractsPage.OfferRowPrefix + index.ToString(CultureInfo.InvariantCulture);
 
     private static List<string> Lines(OriginalShell shell)
     {

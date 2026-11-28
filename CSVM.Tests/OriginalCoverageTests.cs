@@ -102,10 +102,10 @@ public class OriginalCoverageTests : IDisposable
     // scratch gang's board reads client defence, cargo raid, cargo raid, escort, zeppelin assault; the
     // walk takes its fourth, which seats wingmen.
     private static readonly string[] CareerSortie = Then(CareerBridge, CareerBridgePage.ContractsKey,
-        OriginalCareerScreen.OfferRowPrefix + "3", OriginalCareerScreen.AcceptKey, OriginalCareerScreen.FlyKey);
+        CareerContractsPage.OfferRowPrefix + "3", CareerContractsPage.AcceptKey, CareerContractsPage.FlyKey);
 
     private static readonly string[] LeaveContracts =
-        { OriginalCareerScreen.AbandonKey, CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey };
+        { CareerContractsPage.AbandonKey, CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey };
     private static readonly string[] Build = { "MM_B_INSTANTACTION", OriginalInstantActionScreen.BuildKey };
     private static readonly string[] Hub = { "MM_B_INSTANTACTION", OriginalInstantActionScreen.BuildKey, TypeStep + BuildName, OriginalHangarScreen.NameOkKey };
 
@@ -136,8 +136,8 @@ public class OriginalCoverageTests : IDisposable
 
         // Two points spent on Fee and Salvage, one taken back off the fee, then ACCEPT on the rest.
         new("career-negotiate", OriginalScreen.CareerContracts,
-            Then(CareerBridge, CareerBridgePage.ContractsKey, OriginalCareerScreen.OfferRowPrefix + "0", OriginalCareerScreen.MoreRowPrefix + "0",
-                OriginalCareerScreen.MoreRowPrefix + "1", OriginalCareerScreen.LessRowPrefix + "0", OriginalCareerScreen.AcceptKey),
+            Then(CareerBridge, CareerBridgePage.ContractsKey, CareerContractsPage.OfferRowPrefix + "0", CareerContractsPage.MoreRowPrefix + "0",
+                CareerContractsPage.MoreRowPrefix + "1", CareerContractsPage.LessRowPrefix + "0", CareerContractsPage.AcceptKey),
             LeaveContracts),
         new("career-hangar", OriginalScreen.CareerHangar, Then(CareerBridge, CareerBridgePage.HangarKey),
             new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),

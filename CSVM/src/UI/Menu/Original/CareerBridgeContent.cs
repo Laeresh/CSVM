@@ -88,12 +88,8 @@ internal static class CareerBridgeContent
         return (CareerEvents.Fill(ev.Text, state, pending) + "\n\n" + string.Join("\n", lines), choices.Count);
     }
 
-    /// <summary>An offer's head line: the job, its threat as stars and the fee.</summary>
-    public static string OfferHead(Contract c, int threat, int fee) => string.Format(
-        CultureInfo.InvariantCulture, "{0} {1}  {2}", CareerBriefing.Title(c.Job).ToUpperInvariant(), new string('*', threat), Money(fee));
-
     // An offer in two lines, the job and fee then its terms, so neither crosses the book's gutter.
-    private static string OfferHead(Contract c) => OfferHead(c, c.Threat, c.Fee);
+    private static string OfferHead(Contract c) => CareerContractsContent.OfferHead(c, c.Threat, c.Fee);
 
     private static string OfferTerms(Contract c) =>
         string.Format(CultureInfo.InvariantCulture, "{0}, until day {1}", c.Employer, c.ExpiresOn);

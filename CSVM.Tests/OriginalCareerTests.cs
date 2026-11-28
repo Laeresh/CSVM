@@ -110,10 +110,10 @@ public class OriginalCareerTests
         var captain = career.Current!.Hands.Captain;
         (captain.Injury, captain.InjuryDaysLeft) = (InjuryState.Wounded, 3);
         Press(shell, CareerBridgePage.ContractsKey);
-        Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
-        Press(shell, OriginalCareerScreen.AcceptKey);
+        Press(shell, CareerContractsPage.OfferRowPrefix + "0");
+        Press(shell, CareerContractsPage.AcceptKey);
 
-        Assert.False(Row(shell, OriginalCareerScreen.FlyKey).Enabled);
+        Assert.False(Row(shell, CareerContractsPage.FlyKey).Enabled);
         Assert.Contains(shell.Compose().Lines, l => l.Text == "The captain is hurt, fit in 3 day(s).");
         Press(shell, CareerScrapbookPage.PageBackKey);
         Assert.Contains(shell.Compose().Lines, l => l.Text == "Captain hurt: fit to fly in 3 day(s)");
@@ -122,7 +122,7 @@ public class OriginalCareerTests
         Press(shell, CareerBridgePage.SkipKey);
         Assert.Equal(3, career.Current.Day);
         Press(shell, CareerBridgePage.ContractsKey);
-        Assert.True(Row(shell, OriginalCareerScreen.FlyKey).Enabled);
+        Assert.True(Row(shell, CareerContractsPage.FlyKey).Enabled);
     }
 
     [Fact]
@@ -130,17 +130,17 @@ public class OriginalCareerTests
     {
         var shell = Bridge(out var career);
         Press(shell, CareerBridgePage.ContractsKey);
-        Assert.False(Row(shell, OriginalCareerScreen.FlyKey).Enabled);
-        Assert.False(Row(shell, OriginalCareerScreen.AbandonKey).Enabled);
+        Assert.False(Row(shell, CareerContractsPage.FlyKey).Enabled);
+        Assert.False(Row(shell, CareerContractsPage.AbandonKey).Enabled);
         int first = career.Current!.Voyage.Board.Offers[0].Id;
 
-        Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
-        Press(shell, OriginalCareerScreen.AcceptKey);
+        Press(shell, CareerContractsPage.OfferRowPrefix + "0");
+        Press(shell, CareerContractsPage.AcceptKey);
 
         Assert.Equal(first, career.Current.Jobs.ActiveContract!.Id);
-        Assert.All(shell.Rows.Where(r => r.Key.StartsWith(OriginalCareerScreen.OfferRowPrefix, StringComparison.Ordinal)),
+        Assert.All(shell.Rows.Where(r => r.Key.StartsWith(CareerContractsPage.OfferRowPrefix, StringComparison.Ordinal)),
             r => Assert.False(r.Enabled));
-        Press(shell, OriginalCareerScreen.AbandonKey);
+        Press(shell, CareerContractsPage.AbandonKey);
         Assert.Null(career.Current.Jobs.ActiveContract);
     }
 
@@ -279,29 +279,29 @@ public class OriginalCareerTests
         var shell = Bridge(out var career);
         var state = career.Current!;
         Press(shell, CareerBridgePage.ContractsKey);
-        Assert.False(Row(shell, OriginalCareerScreen.AcceptKey).Enabled);
-        Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(OriginalCareerScreen.MoreRowPrefix, StringComparison.Ordinal));
+        Assert.False(Row(shell, CareerContractsPage.AcceptKey).Enabled);
+        Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerContractsPage.MoreRowPrefix, StringComparison.Ordinal));
 
         // Picking an offer takes nothing; its terms start unspent, each minus greyed.
         var offer = state.Voyage.Board.Offers[0];
         Press(shell, Offer(0));
         Assert.Null(state.Jobs.ActiveContract);
-        Assert.True(Row(shell, OriginalCareerScreen.AcceptKey).Enabled);
+        Assert.True(Row(shell, CareerContractsPage.AcceptKey).Enabled);
         Assert.Equal(2, state.Zeppelin.NegotiationPoints);
-        Assert.All(Terms(shell, OriginalCareerScreen.LessRowPrefix), r => Assert.False(r.Enabled));
+        Assert.All(Terms(shell, CareerContractsPage.LessRowPrefix), r => Assert.False(r.Enabled));
 
         // Two points on the fee spend them all: every plus greys.
-        Press(shell, OriginalCareerScreen.MoreRowPrefix + "0");
-        Press(shell, OriginalCareerScreen.MoreRowPrefix + "0");
-        Assert.All(Terms(shell, OriginalCareerScreen.MoreRowPrefix), r => Assert.False(r.Enabled));
+        Press(shell, CareerContractsPage.MoreRowPrefix + "0");
+        Press(shell, CareerContractsPage.MoreRowPrefix + "0");
+        Assert.All(Terms(shell, CareerContractsPage.MoreRowPrefix), r => Assert.False(r.Enabled));
         var lines = Lines(shell);
         Assert.Contains("0 of 2 negotiation points left", lines);
         int rise = new Negotiation(2, 0, 0).FeeOf(offer.Fee, state.Tunes) - offer.Fee;
         Assert.Contains(FormattableString.Invariant($"Fee 2: +${rise:N0}"), lines);
 
         // A point moved to expenses.
-        Press(shell, OriginalCareerScreen.LessRowPrefix + "0");
-        Press(shell, OriginalCareerScreen.MoreRowPrefix + "2");
+        Press(shell, CareerContractsPage.LessRowPrefix + "0");
+        Press(shell, CareerContractsPage.MoreRowPrefix + "2");
         lines = Lines(shell);
         Assert.Contains("Salvage 0: +0 pick(s)", lines);
         Assert.Contains(FormattableString.Invariant($"Expenses 1: {state.Tunes.NegotiatedExpensesShare * 100:0} % of the costs paid"), lines);
@@ -310,26 +310,26 @@ public class OriginalCareerTests
         // Another offer starts afresh; back on the first, a bigger radio room gives four points.
         Press(shell, Offer(1));
         Assert.Contains("2 of 2 negotiation points left", Lines(shell));
-        Press(shell, OriginalCareerScreen.MoreRowPrefix + "3");
+        Press(shell, CareerContractsPage.MoreRowPrefix + "3");
         Assert.Contains(FormattableString.Invariant($"No questions 1: {state.Tunes.NoQuestionsHeatCut * 100:0} % less heat"), Lines(shell));
         Press(shell, Offer(0));
         state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, 3);
         for (int i = 0; i < 3; i++)
         {
-            Press(shell, OriginalCareerScreen.MoreRowPrefix + "1");
+            Press(shell, CareerContractsPage.MoreRowPrefix + "1");
         }
 
-        Press(shell, OriginalCareerScreen.MoreRowPrefix + "2");
-        Assert.All(Terms(shell, OriginalCareerScreen.MoreRowPrefix), r => Assert.False(r.Enabled));
+        Press(shell, CareerContractsPage.MoreRowPrefix + "2");
+        Assert.All(Terms(shell, CareerContractsPage.MoreRowPrefix), r => Assert.False(r.Enabled));
         Assert.Contains($"Salvage 3: +{new Negotiation(0, 3, 0).ExtraPicks(state.Tunes)} pick(s)", Lines(shell));
 
         // ACCEPT takes the offer on its terms, saved; a taken contract negotiates no more.
-        Press(shell, OriginalCareerScreen.AcceptKey);
+        Press(shell, CareerContractsPage.AcceptKey);
         var terms = new Negotiation(0, 3, 1);
         Assert.Equal(offer.Id, state.Jobs.ActiveContract!.Id);
         Assert.Equal(terms, state.Jobs.ActiveContract.Terms);
-        Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(OriginalCareerScreen.MoreRowPrefix, StringComparison.Ordinal));
-        Assert.False(Row(shell, OriginalCareerScreen.AcceptKey).Enabled);
+        Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerContractsPage.MoreRowPrefix, StringComparison.Ordinal));
+        Assert.False(Row(shell, CareerContractsPage.AcceptKey).Enabled);
         Assert.Contains("Negotiated: Fee 0, Salvage 3, Expenses 1, No questions 0", Lines(shell));
         Assert.True(career.Open(state.Name));
         Assert.Equal(terms, career.Current!.Jobs.ActiveContract!.Terms);
@@ -349,8 +349,8 @@ public class OriginalCareerTests
 
         Press(shell, CareerBridgePage.ContractsKey);
         Press(shell, Offer(0));
-        Press(shell, OriginalCareerScreen.MoreRowPrefix + "0");
-        Assert.False(Row(shell, OriginalCareerScreen.AcceptKey).Enabled);
+        Press(shell, CareerContractsPage.MoreRowPrefix + "0");
+        Assert.False(Row(shell, CareerContractsPage.AcceptKey).Enabled);
         Assert.Contains("A captured prize waits: settle it at PORT, SELL.", Lines(shell));
         Assert.False(career.Accept(state.Voyage.Board.Offers[0].Id, new Negotiation(1, 0, 0)));
         Assert.Null(state.Jobs.ActiveContract);
@@ -362,10 +362,10 @@ public class OriginalCareerTests
         var shell = Bridge(out var career);
         Press(shell, CareerBridgePage.ContractsKey);
         Press(shell, WingedOffer(career));
-        Press(shell, OriginalCareerScreen.AcceptKey);
-        Assert.True(Row(shell, OriginalCareerScreen.FlyKey).Enabled);
+        Press(shell, CareerContractsPage.AcceptKey);
+        Assert.True(Row(shell, CareerContractsPage.FlyKey).Enabled);
 
-        Press(shell, OriginalCareerScreen.FlyKey);
+        Press(shell, CareerContractsPage.FlyKey);
         Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
         Assert.NotEmpty(shell.Compose().Notes);
         Press(shell, nameof(UI.Boards.BoardButton.GoToFlightCheck));
@@ -424,8 +424,8 @@ public class OriginalCareerTests
         var hurt = state.Hands.Enlist(new CrewMember("Hurt Hank", CrewRole.Pilot) { Injury = InjuryState.Wounded, InjuryDaysLeft = 3 });
         Press(shell, CareerBridgePage.ContractsKey);
         Press(shell, WingedOffer(career));
-        Press(shell, OriginalCareerScreen.AcceptKey);
-        Press(shell, OriginalCareerScreen.FlyKey);
+        Press(shell, CareerContractsPage.AcceptKey);
+        Press(shell, CareerContractsPage.FlyKey);
         Press(shell, nameof(UI.Boards.BoardButton.GoToFlightCheck));
 
         // The starting pilot sits the wingman seat; the hurt one is offered greyed.
@@ -454,8 +454,8 @@ public class OriginalCareerTests
         OriginalCareerScreen.FillSeats(state);
         Press(shell, CareerBridgePage.ContractsKey);
         Press(shell, WingedOffer(career));
-        Press(shell, OriginalCareerScreen.AcceptKey);
-        Press(shell, OriginalCareerScreen.FlyKey);
+        Press(shell, CareerContractsPage.AcceptKey);
+        Press(shell, CareerContractsPage.FlyKey);
         Press(shell, nameof(UI.Boards.BoardButton.GoToFlightCheck));
 
         // Four seats, a different flier on each, and every wingman its own pilot field and plaques.
@@ -1225,8 +1225,8 @@ public class OriginalCareerTests
         state.Planes[3].DamagedParts = PlaneParts.Engine;
         Press(shell, CareerBridgePage.ContractsKey);
         Press(shell, WingedOffer(career));
-        Press(shell, OriginalCareerScreen.AcceptKey);
-        Press(shell, OriginalCareerScreen.FlyKey);
+        Press(shell, CareerContractsPage.AcceptKey);
+        Press(shell, CareerContractsPage.FlyKey);
         Press(shell, nameof(UI.Boards.BoardButton.GoToFlightCheck));
         var sortie = shell.Career!.Sortie!;
         Assert.Equal(new[] { 0, 1, 2 }, sortie.Picks.Select(p => p.Plane));
@@ -1930,7 +1930,7 @@ public class OriginalCareerTests
 
     private static OriginalRow Row(OriginalShell shell, string key) => shell.Rows.Single(r => r.Key == key);
 
-    private static string Offer(int index) => OriginalCareerScreen.OfferRowPrefix + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    private static string Offer(int index) => CareerContractsPage.OfferRowPrefix + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private static System.Collections.Generic.List<OriginalRow> Terms(OriginalShell shell, string prefix) =>
         shell.Rows.Where(r => r.Key.StartsWith(prefix, StringComparison.Ordinal)).ToList();
@@ -1940,7 +1940,7 @@ public class OriginalCareerTests
         (CareerBriefing.Title(offer.Job).ToUpperInvariant() + " ") + new string('*', threat) + "  ";
 
     // The board row of the first offer that seats wingmen: a duel flies the captain alone.
-    private static string WingedOffer(CareerFeature career) => OriginalCareerScreen.OfferRowPrefix
+    private static string WingedOffer(CareerFeature career) => CareerContractsPage.OfferRowPrefix
         + career.Current!.Voyage.Board.Offers.ToList().FindIndex(o => o.Job != JobType.Duel).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private static string PortIndex(string id) =>

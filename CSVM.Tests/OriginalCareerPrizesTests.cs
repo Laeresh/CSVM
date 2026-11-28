@@ -103,8 +103,8 @@ public class OriginalCareerPrizesTests
         // The zeppelin still waits: ACCEPT greys and says where it is settled.
         Press(shell, CareerScrapbookPage.PageBackKey);
         Press(shell, CareerBridgePage.ContractsKey);
-        Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
-        Assert.False(Row(shell, OriginalCareerScreen.AcceptKey).Enabled);
+        Press(shell, CareerContractsPage.OfferRowPrefix + "0");
+        Assert.False(Row(shell, CareerContractsPage.AcceptKey).Enabled);
         Assert.Contains("A captured prize waits: settle it at PORT, SELL.", Lines(shell));
 
         int ransom = state.Spoils.ZeppelinPrizes.Single().Ransom(state.Tunes);
@@ -117,9 +117,9 @@ public class OriginalCareerPrizesTests
 
         Press(shell, CareerScrapbookPage.PageBackKey);
         Press(shell, CareerBridgePage.ContractsKey);
-        Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
-        Assert.True(Row(shell, OriginalCareerScreen.AcceptKey).Enabled);
-        Press(shell, OriginalCareerScreen.AcceptKey);
+        Press(shell, CareerContractsPage.OfferRowPrefix + "0");
+        Assert.True(Row(shell, CareerContractsPage.AcceptKey).Enabled);
+        Press(shell, CareerContractsPage.AcceptKey);
         Assert.NotNull(state.Jobs.ActiveContract);
     }
 
