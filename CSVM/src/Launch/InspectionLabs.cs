@@ -383,6 +383,22 @@ internal sealed class InspectionLabs
         Log.Info("ui", $"ocean lab ready (Shift+F1), save {savePath ?? "off in an exported build"}");
     }
 
+    /// <summary>The biome lab (Shift+F6), in <c>--freecam</c> over a generated world alone: the numbers of
+    /// <paramref name="live"/>, the profile the world was laid with, on sliders. Apply restarts the session on the edit
+    /// through <paramref name="restart"/>; Save writes the source tree's profile file.</summary>
+    public void BuildBiomeLab(BiomeProfile live, Action restart)
+    {
+        if (!_in.Spec.Kind.Freecam)
+            return;
+        string file = BiomeProfile.FileOf(live.Biome);
+        string? savePath = OS.HasFeature("editor") ? ProjectSettings.GlobalizePath(file) : null;
+        _in.WorldRoot.AddChild(new BiomeLab(live, BiomeProfile.Load(file), restart, savePath, Spectator)
+        {
+            Script = _in.Spec.Labs.DebugBiome,
+        });
+        Log.Info("ui", $"biome lab ready (Shift+F6), save {savePath ?? "refused in an exported build"}");
+    }
+
     /// <summary>The lighting lab (Shift+F5), in <c>--freecam</c> over a world with weather alone. It puts
     /// the zone's Enhanced tune on sliders, applied live through <paramref name="weather"/>, and saves
     /// into the shipped file. Its parked plane is the anim lab's stage prop (<see cref="ParkedProp"/>), and

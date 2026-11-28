@@ -68,6 +68,7 @@ public class GeneratedMapTests
         Assert.NotEqual(GeneratedMap.MapKey(1, new[] { "a" }), GeneratedMap.MapKey(1, new[] { "a" }, new[] { hut }));
         Assert.NotEqual(GeneratedMap.MapKey(1, new[] { "a" }, new[] { hut }), GeneratedMap.MapKey(1, new[] { "a" }, new[] { hut with { Heading = 90f } }));
         Assert.NotEqual(GeneratedMap.MapKey(1, new[] { "a" }, null, new[] { 120f, 130f }), GeneratedMap.MapKey(1, new[] { "a" }, null, new[] { 120f, 131f }));
+        Assert.NotEqual(GeneratedMap.MapKey(1, new[] { "a" }, null, null, "{\"tone\":1}"), GeneratedMap.MapKey(1, new[] { "a" }, null, null, "{\"tone\":2}"));
     }
 
     /// <summary>Each cell of the solved desert lands on the map where its middle's world position does. Cells run row by

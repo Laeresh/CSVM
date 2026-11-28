@@ -929,6 +929,8 @@ public partial class GameSession : Node3D
         if (state.NodeSubtree == null)
             _labs!.BuildLightingLab(state, _sky?.Weather, _liveryResolver, SetGlobalIlluminationForFlight);
         var gamez = state.Gamez;
+        if (state.Gamez?.Generated is { } laid)
+            _labs!.BuildBiomeLab(laid.Profile, _restartSession);
         // The labs' ground under the cursor, built on the first ray, so a session that never asks never pays for it.
         var ground = new Lazy<Vector3[]>(() =>
         {

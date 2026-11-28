@@ -73,7 +73,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 2. ☑ The tile generator splits into a shared core and the desert's landforms
 3. ☑ The ground texture generator takes a biome
 4. ☑ Any biome launches by name
-5. ☐ A biome lab retunes a biome live and saves its profile
+5. ☑ A biome lab retunes a biome live and saves its profile
 
 ### Wave B, the island biome
 
@@ -381,7 +381,56 @@ sea-bordered>
 
 **⚠ Traps.** <TODO>
 
-## A5 ☐ A biome lab retunes a biome live and saves its profile
+## A5 ☑ A biome lab retunes a biome live and saves its profile
+
+**Landed.** The biome lab (`src/UI/Labs/BiomeLab.cs`, Shift+F6, `--freecam` over a generated world alone) puts every
+number of the world's biome profile on a slider beside the value its file holds, and `--debug-biome=<key>:<value>,...
+[,apply][,save][,open]` is its scripted twin. The three design questions:
+
+- **The framework is the ocean lab's.** A panel down the right edge built on first open, sliders with no keyboard focus,
+  a `--debug-*` twin filtered by `LabSpec` at launch, and Save into the source tree's file (`res://` globalised, refused
+  with a warning in an exported build), as `OceanLab` and `--xr-tune` do. The rows are not a hand-kept table:
+  `BiomeProfile.Numbers` finds every number of the profile's records by reflection, so the island's profile and any
+  later key get a slider with no lab edit. A slider runs from one step to twice the applied value.
+- **An apply restarts the session; the ground is not re-laid in place.** `GeneratedWorld.Apply` rewrites a decode of the
+  chapter's gamez before `WorldSession.Build`, so everything built from the ground is built from that gamez: chunk meshes
+  and colliders, the tile objects stood on the ground (destructible world content in the anim runtime), stones,
+  clutter, Rich plants and bed plants, the sea sheet and surf ring, the map edge's copies of the border cells, the
+  ocean's shore mask and the coast spray. Re-laying them in place means re-running most of the session build beside a
+  live anim runtime. The Launcher's restart path already frees a session and builds one from the same spec behind the
+  load screen, so Apply puts the edit in place of the read profile (`BiomeProfile.Replace`) and calls it. Every later
+  reader (`SeamTiles.Load`, `GeneratedSites`, the next solve) takes the profile from `Named`, so none is left stale. The
+  camera pose (`SpectatorCamera.Pose`, exact) and the open panel carry across, and the script never reruns after an
+  apply. The cost is a restart, about 4.3 s on the desert behind the load screen.
+- **The writer patches the file's own text.** The profile is hand-laid (inline ground objects, wrapped hill rows, `2.0`
+  and `0.30` tokens), which a serializer would have to restate. `BiomeProfile.Write` keeps every byte of the file and
+  replaces only the number tokens whose value changed, each in its shortest round-trip form (a whole key an integer), and
+  refuses a profile that differs in more than numbers. So an unedited profile writes its file back byte for byte, line
+  endings included, and a save is a one-token diff.
+
+Values the tile generator owns: `rock_slope` alone (A2), which the runtime hills read too, so it applies live and its row
+notes that the tool's cliffs follow only once `<biome>_tiles.py` regenerates the tiles. `GeneratedMap.MapKey` now hashes the
+profile (`BiomeProfile.ToJson`), since the map draws its tone, sea colour and bed shade, which the drawn heights do not
+carry. Each apply and save logs one `biome lab:` line naming the changed keys, the save line its path.
+
+**Verified.** On the merged tree `RunTests.ps1 -Quick` passes (units 1,760, engine 13) and `-Suite biome-lab` passes. The build has no warning; `dotnet test` over Generated, BiomeProfile, TileSolver
+and SeamTile and the two lab-twin spec tests passes 73. `BiomeProfileTests` pins that writing the parsed
+`desert_profile.json` gives back its exact bytes (the checkout's CRLF) and its LF text, that an edit rewrites only its
+own tokens (`"depth": 200`, `0.3`, `"coast_cells": 7`) and reads back, and that a chapter change is refused. The
+`biome-lab` engine suite passes (an applied hill edit replaces the read profile and the next solve of seed 1 lays higher
+ground at 4096 sample points, none lower; one restart asked; the next lab stands its camera at the carried pose; Save to a
+scratch copy changes one token and reads back; no save path refuses Save and leaves the file alone). Probes at
+(-6144, 600, -6144) facing (1, -0.4, 0.6): the unedited `generated:desert,1` has pixmd5 `b22f02f9264e2c00f55cb8fd5866e6d4`
+(A4's). `--debug-biome=hills.depth:200,apply,save` logs the apply, the restart and the save (one line changed,
+`"depth": 130` to `200`), and its shot lands on sim frame 14 with pixmd5 `7015464f831397abfcdf4d6d4ceb4149`; a fresh launch
+reading the saved file, `--frames=14`, gives `7015464f831397abfcdf4d6d4ceb4149`. The profile was restored from its backup
+and `git status` shows it unchanged.
+
+**⚠ Traps.** A shot after a scripted apply lands one sim frame early (the first session's frame counts toward
+`--frames`), so its fresh-launch twin takes `--frames` one lower. Apply re-solves the world, so a career sortie's saved
+grid lays as before but its hills follow the edit.
+
+**Original approach (kept for reference).**
 
 **Goal.** In a generated world, a lab panel changes the profile's runtime values (hill height and
 spacing, swell, beach width, surf, rock rule, vegetation and clutter density), rebuilds the world's

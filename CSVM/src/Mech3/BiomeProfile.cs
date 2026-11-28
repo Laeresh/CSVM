@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -46,6 +49,10 @@ public sealed record BiomeProfile
     public static IReadOnlyList<string> Known =>
         (Folder.StartsWith("res://", StringComparison.Ordinal) ? Godot.DirAccess.GetFilesAt(Folder) : Directory.GetFiles(Folder).Select(Path.GetFileName))
         .Where(f => f!.EndsWith(FileSuffix, StringComparison.Ordinal)).Select(f => f![..^FileSuffix.Length]).Order(StringComparer.Ordinal).ToArray();
+
+    /// <summary>Every number a lab can tune: its key, the dotted snake_case path of the file (<c>hills.depth</c>), and
+    /// whether it is whole. The lists (the sea colour) are left out.</summary>
+    public static IReadOnlyList<(string Key, bool Whole)> Numbers { get; } = NumbersOf(typeof(BiomeProfile), string.Empty);
 
     /// <summary>The biome's name, as the stage spec and a port name it.</summary>
     public required string Biome { get; init; }
@@ -91,9 +98,16 @@ public sealed record BiomeProfile
     /// lacks; a profile whose <see cref="Biome"/> is not its file's name throws.</summary>
     public static BiomeProfile? Named(string biome) =>
         Known.FirstOrDefault(k => k.Equals(biome, StringComparison.OrdinalIgnoreCase)) is { } name
-            ? Read.GetOrAdd($"{Folder}/{name}{FileSuffix}", path => Load(path) is { } p && p.Biome == name ? p
+            ? Read.GetOrAdd(FileOf(name), path => Load(path) is { } p && p.Biome == name ? p
                 : throw new InvalidOperationException($"generated world: the biome profile at {path} names another biome"))
             : null;
+
+    /// <summary>The profile file of <paramref name="biome"/> in <see cref="Folder"/>.</summary>
+    public static string FileOf(string biome) => $"{Folder}/{biome}{FileSuffix}";
+
+    /// <summary>Puts <paramref name="profile"/> in place of its biome's read profile, so every later <see cref="Named"/>
+    /// reader (the next solve, the next session build, a career's sites) lays it. The biome lab's apply.</summary>
+    public static void Replace(BiomeProfile profile) => Read[FileOf(profile.Biome)] = profile;
 
     /// <summary>The profile in <paramref name="json"/>, no file IO and no engine call. A missing or unknown key, a ground
     /// name the code reads left out, or a sea colour not of three throws <see cref="JsonException"/>. So do sea layouts
@@ -132,6 +146,124 @@ public sealed record BiomeProfile
             throw new InvalidOperationException($"generated world: cannot read the biome profile at {path} ({e.Message})", e);
         }
     }
+
+    /// <summary>The profile file <paramref name="text"/> carrying <paramref name="profile"/>'s numbers. A number that differs
+    /// takes its shortest round-trip form and every other byte stays, so an unedited profile writes its file back as it was.
+    /// Throws <see cref="InvalidOperationException"/> where the two differ in more than numbers.</summary>
+    public static string Write(string text, BiomeProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        byte[] file = Encoding.UTF8.GetBytes(text);
+        var was = Raw(JsonSerializer.SerializeToUtf8Bytes(Parse(text), Json));
+        var now = Raw(JsonSerializer.SerializeToUtf8Bytes(profile, Json));
+        var written = new List<byte>(file.Length);
+        int at = 0;
+        foreach (var (key, start, length) in NumberSpans(file).Where(s => was[s.Key] != now[s.Key]))
+        {
+            written.AddRange(file[at..start]);
+            written.AddRange(Encoding.UTF8.GetBytes(now[key]));
+            at = start + length;
+        }
+
+        written.AddRange(file[at..]);
+        string result = Encoding.UTF8.GetString(written.ToArray());
+        return Parse(result).ToJson() == profile.ToJson() ? result
+            : throw new InvalidOperationException($"the {profile.Biome} profile differs from its file in more than its numbers, which a write keeps");
+    }
+
+    /// <summary>Each number that differs between <paramref name="from"/> and <paramref name="to"/>, as
+    /// <c>key from -&gt; to</c>, in <see cref="Numbers"/>' order.</summary>
+    public static IReadOnlyList<string> Changes(BiomeProfile from, BiomeProfile to)
+    {
+        ArgumentNullException.ThrowIfNull(from);
+        ArgumentNullException.ThrowIfNull(to);
+        var a = Raw(JsonSerializer.SerializeToUtf8Bytes(from, Json));
+        var b = Raw(JsonSerializer.SerializeToUtf8Bytes(to, Json));
+        return Numbers.Where(n => a[n.Key] != b[n.Key]).Select(n => $"{n.Key} {a[n.Key]} -> {b[n.Key]}").ToList();
+    }
+
+    /// <summary>The number at <paramref name="key"/>, one of <see cref="Numbers"/>.</summary>
+    public double Number(string key) =>
+        double.Parse(Raw(JsonSerializer.SerializeToUtf8Bytes(this, Json))[key], CultureInfo.InvariantCulture);
+
+    /// <summary>A copy with the number at <paramref name="key"/> set to <paramref name="value"/>. Throws
+    /// <see cref="ArgumentException"/> for a key naming no number, and <see cref="JsonException"/> for a fraction in a whole one.</summary>
+    public BiomeProfile With(string key, double value)
+    {
+        byte[] json = JsonSerializer.SerializeToUtf8Bytes(this, Json);
+        var (_, start, length) = NumberSpans(json).FirstOrDefault(s => s.Key == key);
+        if (length == 0)
+        {
+            throw new ArgumentException($"'{key}' names no number of a biome profile", nameof(key));
+        }
+
+        byte[] edited = [.. json[..start], .. Encoding.UTF8.GetBytes(value.ToString("R", CultureInfo.InvariantCulture)), .. json[(start + length)..]];
+        return Parse(Encoding.UTF8.GetString(edited));
+    }
+
+    /// <summary>The profile as compact snake_case JSON, equal for equal profiles.</summary>
+    public string ToJson() => JsonSerializer.Serialize(this, Json);
+
+    // The numbers of a record type and the records nested in it, by reflection, so a new key needs no list kept beside it.
+    private static List<(string Key, bool Whole)> NumbersOf(Type type, string prefix) =>
+        type.GetProperties(BindingFlags.Public | BindingFlags.Instance).SelectMany(p =>
+        {
+            string key = prefix + JsonNamingPolicy.SnakeCaseLower.ConvertName(p.Name);
+            return p.PropertyType == typeof(int) ? new[] { (key, true) }
+                : p.PropertyType == typeof(float) || p.PropertyType == typeof(double) ? new[] { (key, false) }
+                : p.PropertyType.DeclaringType == typeof(BiomeProfile) ? NumbersOf(p.PropertyType, key + ".").ToArray()
+                : Array.Empty<(string, bool)>();
+        }).ToList();
+
+    // Every number token's dotted key (a list element by its index), byte offset and length, in document order.
+    private static List<(string Key, int Start, int Length)> NumberSpans(byte[] json)
+    {
+        var spans = new List<(string, int, int)>();
+        var path = new List<string>();
+        var next = new List<int>(); // per open container: an array's next index, or -1 for an object
+        string name = string.Empty;
+        var reader = new Utf8JsonReader(json);
+        while (reader.Read())
+        {
+            var token = reader.TokenType;
+            if (token == JsonTokenType.PropertyName)
+            {
+                name = reader.GetString()!;
+                continue;
+            }
+
+            if (token is JsonTokenType.EndObject or JsonTokenType.EndArray)
+            {
+                next.RemoveAt(next.Count - 1);
+                if (path.Count > 0)
+                {
+                    path.RemoveAt(path.Count - 1);
+                }
+
+                continue;
+            }
+
+            string leaf = next.Count == 0 ? string.Empty : next[^1] < 0 ? name : (next[^1]++).ToString(CultureInfo.InvariantCulture);
+            if (token is JsonTokenType.StartObject or JsonTokenType.StartArray)
+            {
+                if (next.Count > 0)
+                {
+                    path.Add(leaf);
+                }
+
+                next.Add(token == JsonTokenType.StartArray ? 0 : -1);
+            }
+            else if (token == JsonTokenType.Number)
+            {
+                spans.Add((string.Join('.', path.Append(leaf)), (int)reader.TokenStartIndex, reader.ValueSpan.Length));
+            }
+        }
+
+        return spans;
+    }
+
+    private static Dictionary<string, string> Raw(byte[] json) =>
+        NumberSpans(json).ToDictionary(s => s.Key, s => Encoding.UTF8.GetString(json, s.Start, s.Length));
 
     /// <summary>The names each ground kind draws with. Sand, scrub and rock answer the borrowed chapter's
     /// <see cref="GroundLook.Replaces"/>, so its clutter templates and Rich picks key on them. The sea is the chapter's own.</summary>

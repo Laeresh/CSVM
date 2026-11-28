@@ -103,14 +103,17 @@ public static class GeneratedMap
     }
 
     /// <summary>The key of a world's map: its seed, which the tone reads, and every cell's picture key in order. The
-    /// tile objects drawn over the pictures join it, and the drawn heights at the chunks' vertices the hill shade reads.</summary>
-    public static string MapKey(int seed, IEnumerable<string> tileKeys, IEnumerable<GeneratedWorld.PlacedObject>? objects = null, float[]? heights = null)
+    /// tile objects drawn over the pictures join it, and the drawn heights at the chunks' vertices the hill shade reads.
+    /// So does the biome profile's JSON, whose tone, sea colour and bed shade the map draws, so a lab's retune draws anew.</summary>
+    public static string MapKey(int seed, IEnumerable<string> tileKeys, IEnumerable<GeneratedWorld.PlacedObject>? objects = null, float[]? heights = null,
+        string? profile = null)
     {
         ArgumentNullException.ThrowIfNull(tileKeys);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         hash.AppendData(BitConverter.GetBytes(RenderVersion));
         hash.AppendData(BitConverter.GetBytes(seed));
         hash.AppendData(MemoryMarshal.AsBytes((heights ?? Array.Empty<float>()).AsSpan()));
+        hash.AppendData(Encoding.UTF8.GetBytes(profile ?? string.Empty));
         foreach (string key in tileKeys)
         {
             hash.AppendData(Encoding.UTF8.GetBytes(key));
@@ -167,7 +170,7 @@ public static class GeneratedMap
         var cells = grid.Placements.Select(p => CellOf(tiles, p)).ToList();
         var keys = cells.Select(c => TileKey(c.Heights, c.Ground, textures)).ToList();
         var (drawn, tile) = VertexHeights(grid, cells.ConvertAll(c => c.Heights), tiles.Samples, tiles.Quads);
-        string file = Path.Combine(root, $"{grid.Profile.Biome}_{grid.Seed}_{MapKey(grid.Seed, keys, grid.Objects, drawn)}.png");
+        string file = Path.Combine(root, $"{grid.Profile.Biome}_{grid.Seed}_{MapKey(grid.Seed, keys, grid.Objects, drawn, grid.Profile.ToJson())}.png");
         if (File.Exists(file))
         {
             Log.Info("world", $"generated map: seed {grid.Seed} cached at {file}, keyed in {System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds:0} ms");
