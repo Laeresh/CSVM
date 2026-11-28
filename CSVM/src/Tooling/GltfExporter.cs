@@ -29,7 +29,7 @@ public sealed class GltfExporter
 
     public GltfExporter(SessionSpec spec)
     {
-        _pendingPath = spec.ExportGltfPath;
+        _pendingPath = spec.Probes.ExportGltfPath;
     }
 
     /// <summary>Write the plane subtree to <paramref name="path"/> as glTF, format by extension:

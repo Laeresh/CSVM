@@ -46,7 +46,7 @@ public static class XrRelaunch
         ArgumentNullException.ThrowIfNull(spec);
         return !windows ? "not Windows"
             : headless ? "--headless"
-            : spec.RunTests ? "--run-tests"
+            : spec.Probes.RunTests ? "--run-tests"
             : spec.ScriptedBy.Length > 0 ? spec.ScriptedBy
             : spec.Det ? "--det"
             : spec.IsScripted ? "a scripted run"

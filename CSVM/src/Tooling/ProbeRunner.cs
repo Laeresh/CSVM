@@ -195,11 +195,11 @@ public sealed class ProbeRunner
     /// Each airframe also gets a starting <c>rig.json</c> under <c>./.scratch/rigs/</c>.
     /// See <see cref="Mech3.MarkerRig"/>.</summary>
     /// <returns>Whether the report was produced; the caller turns this into the exit code.</returns>
-    public bool DumpMarkers(SessionSpec spec)
+    public bool DumpMarkers(ProbeSpec probes)
     {
         // Windowed launches shouldn't steal focus for a report that renders nothing and quits.
         DisplayServer.WindowSetFlag(DisplayServer.WindowFlags.NoFocus, true);
-        var r = Probes.Markers(_paths.Data.Planes, spec.DumpMarkersPlane);
+        var r = Probes.Markers(_paths.Data.Planes, probes.DumpMarkersPlane);
         if (r.Error != null)
         {
             Log.Error("core", $"--dump-markers: {r.Error}");
@@ -270,7 +270,7 @@ public sealed class ProbeRunner
             // as proof.
             Log.Warn("test", $"headless display, no shaders compiled, so the error screen cannot see a shader error");
         }
-        int code = Testing.TestHarness.Run(ctx, spec.RunTestsFilter);
+        int code = Testing.TestHarness.Run(ctx, spec.Probes.RunTestsFilter);
         host.Free();
         GameClock.Current = null;
         return code;
@@ -280,10 +280,10 @@ public sealed class ProbeRunner
     /// stdout and <c>./.scratch/weapons_dump.txt</c>, checked against weapons.md; a clean run (no
     /// UNHANDLED lines) is the pass.</summary>
     /// <returns>Whether the report was produced; the caller turns this into the exit code.</returns>
-    public bool DumpWeapons(SessionSpec spec)
+    public bool DumpWeapons(ProbeSpec probes)
     {
         DisplayServer.WindowSetFlag(DisplayServer.WindowFlags.NoFocus, true);
-        var r = Probes.Weapons(_paths.Data.Zrdr, _paths.Data.Messages, spec.DumpWeaponsFilter);
+        var r = Probes.Weapons(_paths.Data.Zrdr, _paths.Data.Messages, probes.DumpWeaponsFilter);
         if (r.Error != null)
         {
             Log.Error("core", $"--dump-weapons: {r.Error}");
@@ -303,7 +303,7 @@ public sealed class ProbeRunner
     public bool DumpFlight(SessionSpec spec)
     {
         DisplayServer.WindowSetFlag(DisplayServer.WindowFlags.NoFocus, true);
-        string plane = spec.DumpFlightPlane.Length > 0 ? spec.DumpFlightPlane : spec.PlaneName;
+        string plane = spec.Probes.DumpFlightPlane.Length > 0 ? spec.Probes.DumpFlightPlane : spec.PlaneName;
         var r = plane.Equals("all", StringComparison.OrdinalIgnoreCase)
             ? Probes.FlightEnvelopeAll(_paths.Data.Zrdr)
             : Probes.FlightEnvelope(_paths.Data.Zrdr, plane);
@@ -328,7 +328,7 @@ public sealed class ProbeRunner
     {
         DisplayServer.WindowSetFlag(DisplayServer.WindowFlags.NoFocus, true);
         var r = Probes.Loadouts(_paths.Data.Zrdr, _paths.Data.Messages, _paths.Data.Planes, _paths.Data.LoadChapter("C1", spec.Mission).Textures,
-            spec.DumpLoadoutFilter, spec.LoadoutOverride, forRig: spec.WeaponLab);
+            spec.Probes.DumpLoadoutFilter, spec.LoadoutOverride, forRig: spec.WeaponLab);
         if (r.Error != null)
         {
             Log.Error("core", $"--dump-loadout: {r.Error}");
@@ -348,7 +348,7 @@ public sealed class ProbeRunner
     {
         DisplayServer.WindowSetFlag(DisplayServer.WindowFlags.NoFocus, true);
         var r = Probes.MipChains(_paths.Data.LoadChapter(spec.Chapter, spec.Mission).Textures,
-            spec.Chapter, spec.DumpMipsFilter, _paths.Data.Interp);
+            spec.Chapter, spec.Probes.DumpMipsFilter, _paths.Data.Interp);
         if (r.Error != null)
         {
             Log.Error("core", $"--dump-mips: {r.Error}");
@@ -364,10 +364,10 @@ public sealed class ProbeRunner
     /// see <see cref="Probes.Ai"/>, to stdout and <c>./.scratch/ai_dump.txt</c>. No world, no
     /// scene: every family is read straight off the extraction.</summary>
     /// <returns>Whether the report was produced; the caller turns this into the exit code.</returns>
-    public bool DumpAi(SessionSpec spec)
+    public bool DumpAi(ProbeSpec probes)
     {
         DisplayServer.WindowSetFlag(DisplayServer.WindowFlags.NoFocus, true);
-        var r = Probes.Ai(_paths.Data, spec.DumpAiChapter);
+        var r = Probes.Ai(_paths.Data, probes.DumpAiChapter);
         if (r.Error != null)
         {
             Log.Error("core", $"--dump-ai: {r.Error}");
@@ -410,7 +410,7 @@ public sealed class ProbeRunner
     /// <c>./.scratch/world_colliders.txt</c>.</summary>
     public void RunDamageTest(SessionSpec spec, Mech3.AnimRuntime runtime)
     {
-        var r = Probes.Damage(runtime, spec.Chapter, spec.DamageTestFilter, spec.DamageHd);
+        var r = Probes.Damage(runtime, spec.Chapter, spec.Probes.DamageTestFilter, spec.Probes.DamageHd);
         Log.Raw(r.Text);
         WriteScratch("damage_test.txt", r.Text);
         if (r.CollidableMeshes > 0)

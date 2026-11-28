@@ -34,8 +34,8 @@ public sealed class CaptureDirector
 
     public CaptureDirector(SessionSpec spec)
     {
-        _pendingShot = spec.ScreenshotPath;
-        _shotDelay = spec.ScreenshotFrames;
+        _pendingShot = spec.Probes.ScreenshotPath;
+        _shotDelay = spec.Probes.ScreenshotFrames;
     }
 
     /// <summary>A capture is still owed, every other `--screenshot`-conditioned display choice
@@ -156,7 +156,7 @@ public sealed class CaptureDirector
             tree.Quit(1);
             return;
         }
-        var path = spec.ScreenshotShots > 1 ? IndexedShotPath(_pendingShot, _shotIndex) : _pendingShot;
+        var path = spec.Probes.ScreenshotShots > 1 ? IndexedShotPath(_pendingShot, _shotIndex) : _pendingShot;
         var saveErr = img.SavePng(path);
         // The frame the capture landed on, and what counted it: a session's sim clock, or the
         // rendered frames a screen with no session waited. docs/tooling.md holds why those are one
@@ -180,7 +180,7 @@ public sealed class CaptureDirector
         Log.Info("core", $"shot pixmd5={GoldenShot.PixelHash(img)} size={img.GetWidth()}x{img.GetHeight()} gpu={GoldenShot.Adapter()}");
         // No-op unless --tex-census: reads the frame just saved back as per-texture pixel counts.
         TextureDropIn.CountShot(img, path);
-        if (++_shotIndex >= spec.ScreenshotShots)
+        if (++_shotIndex >= spec.Probes.ScreenshotShots)
         {
             _pendingShot = null;
             tree.Quit();

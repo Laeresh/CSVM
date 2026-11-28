@@ -1909,7 +1909,7 @@ public partial class GameSession : Node3D
             // it, which is why the spec keeps it nullable rather than pre-defaulted.
             int block = _spec.MapEdgeBlock ?? Mech3.MapEdgeExtender.DefaultBlockCells(_spec.Chapter);
             _edgeExtender = builder.CreateEdgeExtender(session.Clutter, block, _spec.MapEdgeRepeat,
-                census: _spec.DumpTileGrid);
+                census: _spec.Probes.DumpTileGrid);
             StartupProfile.Record("edge", edgeMark);
             if (_edgeExtender != null)
             {

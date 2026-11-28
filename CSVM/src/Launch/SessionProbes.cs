@@ -45,7 +45,7 @@ internal sealed class SessionProbes
         // --damage-test: drive one destructible's HP through its DAMAGE_SEQUENCE stages and quit.
         // ⚠ The world subtree must be in the tree first (with ManualAdvance, so _Process does not
         // double-drive): ticking a death sequence reads global transforms.
-        if (_spec.DamageTest)
+        if (_spec.Probes.DamageTest)
         {
             _worldRoot.AddChild(world.Root);
             world.Runtime.ManualAdvance = true;
@@ -57,7 +57,7 @@ internal sealed class SessionProbes
         // --effects-test: play every impact/destruction effect and report which resolve and which
         // actually build a puffer, then quit. ⚠ Both subtrees must be in the tree first, or the
         // census counts nothing and the templates' global transforms are identity.
-        if (_spec.EffectsTest && state.WorldScene != null)
+        if (_spec.Probes.EffectsTest && state.WorldScene != null)
         {
             _worldRoot.AddChild(world.Root);
             if (effects.EnsureWorldEffects(state.Gamez, state.WorldScene, state.Textures,
@@ -78,7 +78,7 @@ internal sealed class SessionProbes
     /// exists, written and the session ended. True when the flag asked for it.</summary>
     public bool DumpTileGrid(MapEdgeExtender? extender)
     {
-        if (!_spec.DumpTileGrid)
+        if (!_spec.Probes.DumpTileGrid)
             return false;
 
         // Nothing later in the build can change what was scanned, so no window is ever needed.
@@ -89,8 +89,8 @@ internal sealed class SessionProbes
             _quit(1);
             return true;
         }
-        string name = _spec.DumpTileGridPath.Length > 0
-            ? _spec.DumpTileGridPath
+        string name = _spec.Probes.DumpTileGridPath.Length > 0
+            ? _spec.Probes.DumpTileGridPath
             : $"tilegrid_{_spec.Chapter}.json";
         _runner.WriteScratch(name, report);
         // WriteScratch resolves a relative name under ./.scratch/ and passes an absolute
@@ -106,7 +106,7 @@ internal sealed class SessionProbes
     {
         // ⚠ Keep it on this cheap no-world path. It asks only whether every weapon mounts and
         // spawns without throwing. The interactive lab lives in flight, needing a real world.
-        if (!_spec.WeaponTest || !_spec.Viewer || _spec.WorldMode || plane == null)
+        if (!_spec.Probes.WeaponTest || !_spec.Viewer || _spec.WorldMode || plane == null)
             return false;
 
         long mark = StartupProfile.Mark();

@@ -595,13 +595,13 @@ public class SessionSpecTests
     public void DumpSticksIsScriptedButKeepsThePads()
     {
         var s = S("--dump-sticks");
-        Assert.True(s.DumpSticks);
+        Assert.True(s.Probes.DumpSticks);
         Assert.True(s.IsScripted);
         Assert.Equal("dump", s.ModeName);
         Assert.Equal("", s.ScriptedBy);
         Assert.False(s.Det);
         Assert.False(s.PadsDisabled);
-        Assert.Equal(0, s.DumpSticksWatch);
+        Assert.Equal(0, s.Probes.DumpSticksWatch);
     }
 
     [Theory]
@@ -612,9 +612,9 @@ public class SessionSpecTests
     public void DumpSticksTakesAWatchOfOneToAHundredAndTwentySeconds(string arg, int seconds)
     {
         var s = S(arg);
-        Assert.True(s.DumpSticks);
+        Assert.True(s.Probes.DumpSticks);
         Assert.False(s.Det);
-        Assert.Equal(seconds, s.DumpSticksWatch);
+        Assert.Equal(seconds, s.Probes.DumpSticksWatch);
     }
 
     // ---- The --det bundle ----------------------------------------------------------------------

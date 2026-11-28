@@ -318,9 +318,9 @@ public sealed record SessionSpec
     /// <summary>Which mode-coercing probe (if any) drives this session. The three set a mode at
     /// parse time today; here they vote like anything else and this names the vote.</summary>
     public SessionProbe Probe =>
-        DamageTest ? SessionProbe.DamageTest
-        : EffectsTest ? SessionProbe.EffectsTest
-        : WeaponTest ? SessionProbe.WeaponTest
+        Probes.DamageTest ? SessionProbe.DamageTest
+        : Probes.EffectsTest ? SessionProbe.EffectsTest
+        : Probes.WeaponTest ? SessionProbe.WeaponTest
         : SessionProbe.None;
 
     /// <summary>Whether <c>_Ready</c> shows the launchscreen before building anything. Independent
@@ -352,8 +352,9 @@ public sealed record SessionSpec
     public string ModeName =>
         Host.CopyGameFiles != null ? "extract"
         : Mode == SessionMode.AnimLab ? "anim-lab"
-        : DamageTest || EffectsTest || WeaponTest || RunTests ? "test"
-        : DumpMarkers || DumpWeapons || DumpLoadout || DumpConfig || DumpMips || DumpAi || DumpMoonlit || DumpTileGrid || DumpSticks || DumpPath != null ? "dump"
+        : Probes.DamageTest || Probes.EffectsTest || Probes.WeaponTest || Probes.RunTests ? "test"
+        : Probes.DumpMarkers || Probes.DumpWeapons || Probes.DumpLoadout || Probes.DumpConfig || Probes.DumpMips || Probes.DumpAi
+            || Probes.DumpMoonlit || Probes.DumpTileGrid || Probes.DumpSticks || Probes.DumpPath != null ? "dump"
         : MovieName != null ? "movie"
         : Mode == SessionMode.Freecam ? "freecam"
         : Mode == SessionMode.Viewer ? "viewer"
@@ -367,9 +368,10 @@ public sealed record SessionSpec
     /// a drift, not a decision, the same omission as <see cref="ModeName"/>'s, and it means a
     /// <c>--dump-flight</c> run turns the bundle on yet still asks for focus.</summary>
     public bool IsScripted =>
-        Host.NoFocus || ScreenshotPath != null || ExportGltfPath != null || RunTests || Host.CopyGameFiles != null
-        || DumpMarkers || DumpWeapons || DumpLoadout || DumpConfig || DumpMips || DumpAi || DumpMoonlit || DumpTileGrid
-        || DumpSticks || DumpPath != null || DamageTest || EffectsTest || WeaponTest || Host.ControlPort != null;
+        Host.NoFocus || Probes.ScreenshotPath != null || Probes.ExportGltfPath != null || Probes.RunTests || Host.CopyGameFiles != null
+        || Probes.DumpMarkers || Probes.DumpWeapons || Probes.DumpLoadout || Probes.DumpConfig || Probes.DumpMips || Probes.DumpAi
+        || Probes.DumpMoonlit || Probes.DumpTileGrid || Probes.DumpSticks || Probes.DumpPath != null
+        || Probes.DamageTest || Probes.EffectsTest || Probes.WeaponTest || Host.ControlPort != null;
 
     /// <summary>Resolved. The chapter world is built instead of a single parked plane.</summary>
     public bool WorldMode { get; private set; }
@@ -381,7 +383,7 @@ public sealed record SessionSpec
     /// consumer reads. Flight needs them to fly into things; the headless damage sweep and the
     /// world damage lab need them because a kill's collider count would otherwise read zero and
     /// lie; <c>--collision</c> is the interactive request for them in a mode that builds none.</summary>
-    public bool BuildsCollision => Fly || DamageTest || ForceCollision || DebugDamage != null;
+    public bool BuildsCollision => Fly || Probes.DamageTest || ForceCollision || DebugDamage != null;
 
     // ---- The world ----------------------------------------------------------------------------
 
@@ -765,21 +767,21 @@ public sealed record SessionSpec
     /// <summary>Which flag turns the bundle on by driving and ending the session itself, in
     /// precedence order; empty when none does.</summary>
     public string ScriptedBy =>
-        ScreenshotPath != null ? "--screenshot"
-        : ExportGltfPath != null ? "--export-gltf"
-        : DumpMarkers ? "--dump-markers"
-        : DumpWeapons ? "--dump-weapons"
-        : DumpLoadout ? "--dump-loadout"
-        : DumpFlight ? "--dump-flight"
-        : DumpConfig ? "--dump-config"
-        : DumpMips ? "--dump-mips"
-        : DumpAi ? "--dump-ai"
-        : DumpMoonlit ? "--dump-moonlit"
-        : DumpTileGrid ? "--dump-tilegrid"
-        : DamageTest ? "--damage-test"
-        : EffectsTest ? "--effects-test"
-        : WeaponTest ? "--weapon-test"
-        : RunTests ? "--run-tests"
+        Probes.ScreenshotPath != null ? "--screenshot"
+        : Probes.ExportGltfPath != null ? "--export-gltf"
+        : Probes.DumpMarkers ? "--dump-markers"
+        : Probes.DumpWeapons ? "--dump-weapons"
+        : Probes.DumpLoadout ? "--dump-loadout"
+        : Probes.DumpFlight ? "--dump-flight"
+        : Probes.DumpConfig ? "--dump-config"
+        : Probes.DumpMips ? "--dump-mips"
+        : Probes.DumpAi ? "--dump-ai"
+        : Probes.DumpMoonlit ? "--dump-moonlit"
+        : Probes.DumpTileGrid ? "--dump-tilegrid"
+        : Probes.DamageTest ? "--damage-test"
+        : Probes.EffectsTest ? "--effects-test"
+        : Probes.WeaponTest ? "--weapon-test"
+        : Probes.RunTests ? "--run-tests"
         : Host.ControlPort != null ? "--control"
         : "";
 
@@ -900,77 +902,11 @@ public sealed record SessionSpec
     public IReadOnlyList<(string Old, string New)> Deprecated { get; private set; }
         = Array.Empty<(string, string)>();
 
-    // ---- Capture ------------------------------------------------------------------------------
+    // ---- Capture, and the probes that drive and end a session themselves ----------------------
 
-    public string? ScreenshotPath { get; private set; }
-    public int ScreenshotFrames { get; private set; } = 15;
-    public int ScreenshotShots { get; private set; } = 1;
-    /// <summary>The <c>--export-gltf=</c> target path; null when the flag was absent. The plane
-    /// subtree is written there as glTF once the session builds it.</summary>
-    public string? ExportGltfPath { get; private set; }
-
-    // ---- The probes that drive and end a session themselves ------------------------------------
-
-    public bool DumpMarkers { get; private set; }
-    public string DumpMarkersPlane { get; private set; } = "";
-    public bool DumpWeapons { get; private set; }
-    public string DumpWeaponsFilter { get; private set; } = "";
-    public bool DumpLoadout { get; private set; }
-    public string DumpLoadoutFilter { get; private set; } = "";
-    public bool DumpFlight { get; private set; }
-    public string DumpFlightPlane { get; private set; } = "";
-    public bool DumpConfig { get; private set; }
-    public bool DumpMips { get; private set; }
-    public string DumpMipsFilter { get; private set; } = "";
-
-    /// <summary><c>--dump[=folder]</c>: where <c>Tooling/DumpGameFiles.cs</c> writes the game
-    /// files' models, relative to the run tree. Empty for its default folder, null without the
-    /// flag.</summary>
-    public string? DumpPath { get; private set; }
-
-    /// <summary><c>--dump-ai</c>: a pure-data report over the five AI data families (patrol
-    /// nets, <c>aiv</c> rosters, <c>ai.zrd</c> turrets, zeppelins, generators), no world, no
-    /// scene. Scans every chapter/mission dir under the data root so its totals are the
-    /// install-wide counts; an optional value restricts the nets/aiv/zeppelins/egen half to one
-    /// chapter (turrets are one shared file and are always reported in full).</summary>
-    public bool DumpAi { get; private set; }
-    public string DumpAiChapter { get; private set; } = "";
-
-    /// <summary><c>--dump-moonlit</c>: the moonlit candidate table. It lists every flown world
-    /// whose dome draws a moon card, with its authored <c>SUNLIGHT</c> pair and night verdict. Pure
-    /// data, with no world and no scene (<c>Tooling/Probes.Moonlit</c>).</summary>
-    public bool DumpMoonlit { get; private set; }
-
-    /// <summary><c>--dump-tilegrid</c>: build the chapter world, write the map-edge tile census
-    /// and quit. The written twin of <c>--debug-tilegrid</c>, and strictly more: the
-    /// overlay can only paint the tiles the extender ACCEPTED, so a rejected border tile, the
-    /// thing that leaves a void strip through the continuation, is visible on screen solely as
-    /// the hole it causes, and here as a row saying which node and why.</summary>
-    public bool DumpTileGrid { get; private set; }
-
-    /// <summary>Where <c>--dump-tilegrid=</c> writes; empty means <c>./.scratch/</c> under a
-    /// per-chapter name.</summary>
-    public string DumpTileGridPath { get; private set; } = "";
-
-    /// <summary><c>--dump-sticks</c>: log the SDL2 stick roster with each stick's control counts
-    /// and resting reads, then quit. ⚠ Not in <see cref="ScriptedBy"/>: the bundle's
-    /// <c>--no-pads</c> would empty the Godot roster the gap-filler subtracts, and a hardware
-    /// report has nothing to pin.</summary>
-    public bool DumpSticks { get; private set; }
-
-    /// <summary><c>--dump-sticks=&lt;seconds&gt;</c>: after the report, log every stick control that
-    /// moves for that many seconds (1 to 120); 0 for the plain report.</summary>
-    public int DumpSticksWatch { get; private set; }
-
-    public bool DamageTest { get; private set; }
-    public string DamageTestFilter { get; private set; } = "";
-    public float DamageHd { get; private set; }
-    public bool EffectsTest { get; private set; }
-    public bool WeaponTest { get; private set; }
-    public bool RunTests { get; private set; }
-    public string RunTestsFilter { get; private set; } = "";
-    public bool HudFontTest { get; private set; }
-    public string HudFontTestText { get; private set; } = "GUNS 30: 2000  ROCKETS 06: 9";
+    /// <summary>The capture, dump, test and census flags (<see cref="ProbeSpec"/>). Filled by
+    /// <see cref="Parse"/>; a derived spec shares it.</summary>
+    public ProbeSpec Probes { get; private set; } = new();
 
     // ---- Inspection overlays and labs ----------------------------------------------------------
 
@@ -1167,8 +1103,6 @@ public sealed record SessionSpec
     // ---- Texture drop-in (applied to statics by the caller, not here) --------------------------
 
     public IReadOnlyList<string> TexOverrides { get; private set; } = Array.Empty<string>();
-    public bool TexCensus { get; private set; }
-    public string TexCensusFilter { get; private set; } = "";
 
     /// <summary><c>--graphics=original|enhanced</c>. Null when not given, which lets the
     /// <c>graphics.mode</c> config key supply the value instead, an explicit flag always beats
@@ -1235,6 +1169,11 @@ public sealed record SessionSpec
             // Each sub-record claims its own flags first; the chain below holds the rest.
             if (s.Host.Take(arg, notes))
             {
+                continue;
+            }
+            if (s.Probes.Take(arg, notes))
+            {
+                s.HasContentArg |= s.Probes.HasContentArg;
                 continue;
             }
 
@@ -1462,19 +1401,6 @@ public sealed record SessionSpec
             else if (arg.StartsWith("--debug-lighting=")) { s.DebugLighting = arg["--debug-lighting=".Length..]; }
             else if (arg.StartsWith("--debug-wake=")) { s.DebugWake = ParseDebugWake(arg["--debug-wake=".Length..]); }
             else if (arg == "--markers") { s.MarkersOverlay = true; s.HasContentArg = true; }
-            else if (arg == "--dump-markers") { s.DumpMarkers = true; }
-            else if (arg.StartsWith("--dump-markers=")) { s.DumpMarkers = true; s.DumpMarkersPlane = arg["--dump-markers=".Length..]; }
-            else if (arg == "--dump-weapons") { s.DumpWeapons = true; }
-            else if (arg.StartsWith("--dump-weapons=")) { s.DumpWeapons = true; s.DumpWeaponsFilter = arg["--dump-weapons=".Length..]; }
-            else if (arg == "--dump-loadout") { s.DumpLoadout = true; }
-            else if (arg.StartsWith("--dump-loadout=")) { s.DumpLoadout = true; s.DumpLoadoutFilter = arg["--dump-loadout=".Length..]; }
-            else if (arg == "--dump-flight") { s.DumpFlight = true; }
-            else if (arg.StartsWith("--dump-flight=")) { s.DumpFlight = true; s.DumpFlightPlane = arg["--dump-flight=".Length..]; }
-            else if (arg == "--dump-config") { s.DumpConfig = true; }
-            else if (arg == "--damage-test") { s.DamageTest = true; s.HasContentArg = true; }
-            else if (arg.StartsWith("--damage-test=")) { s.DamageTest = true; s.DamageTestFilter = arg["--damage-test=".Length..]; s.HasContentArg = true; }
-            else if (arg.StartsWith("--damage-hd=")) { s.DamageHd = Flt(arg["--damage-hd=".Length..]); }
-            else if (arg == "--effects-test") { s.EffectsTest = true; s.HasContentArg = true; }
             else if (arg.StartsWith("--destroy=")) { s.DestroyName = arg["--destroy=".Length..]; }
             else if (arg == "--crash") { s.CrashFrame = DefaultCrashFrame; }
             else if (arg.StartsWith("--crash=")) { s.CrashFrame = int.Parse(arg["--crash=".Length..]); }
@@ -1616,8 +1542,6 @@ public sealed record SessionSpec
             else if (arg.StartsWith("--gun-select=")) { s.GunSelect = int.Parse(arg["--gun-select=".Length..]); }
             else if (arg.StartsWith("--target=")) { s.TargetSelect = arg["--target=".Length..].Trim(); }
             else if (arg.StartsWith("--rocket=")) { s.RocketOverride = arg["--rocket=".Length..]; }
-            else if (arg == "--hud-font-test") { s.HudFontTest = true; }
-            else if (arg.StartsWith("--hud-font-test=")) { s.HudFontTest = true; s.HudFontTestText = arg["--hud-font-test=".Length..]; }
             else if (arg == "--weapon-lab") { s.WeaponLab = true; s.HasContentArg = true; }
             else if (arg.StartsWith("--weapon-lab=")) { s.WeaponLab = true; s.WeaponSelect = arg["--weapon-lab=".Length..]; s.HasContentArg = true; }
             else if (arg.StartsWith("--weapon-mount=")) { s.WeaponMount = arg["--weapon-mount=".Length..]; s.HasContentArg = true; }
@@ -1673,9 +1597,6 @@ public sealed record SessionSpec
             }
             else if (arg == "--weapon-cycle") { s.WeaponCycle = 30; s.HasContentArg = true; }
             else if (arg.StartsWith("--weapon-cycle=")) { s.WeaponCycle = Math.Max(1, int.Parse(arg["--weapon-cycle=".Length..])); s.HasContentArg = true; }
-            else if (arg == "--weapon-test") { s.WeaponTest = true; s.HasContentArg = true; }
-            else if (arg == "--run-tests") { s.RunTests = true; }
-            else if (arg.StartsWith("--run-tests=")) { s.RunTests = true; s.RunTestsFilter = arg["--run-tests=".Length..]; }
             else if (arg.StartsWith("--mission=")) { s.Mission = arg["--mission=".Length..]; }
             else if (arg.StartsWith("--scenario=")) { s.Scenario = arg["--scenario=".Length..]; s.ScenarioExplicit = true; }
             else if (arg.StartsWith("--ia=")) { s.IaPath = arg["--ia=".Length..]; }
@@ -1737,32 +1658,7 @@ public sealed record SessionSpec
             {
                 s.WordFlags[wordSetting] = flagWord ?? s.WordFlags[wordSetting];
             }
-            else if (arg == "--dump") { s.DumpPath = ""; }
-            else if (arg.StartsWith("--dump=")) { s.DumpPath = arg["--dump=".Length..]; }
-            else if (arg == "--dump-mips") { s.DumpMips = true; }
-            else if (arg.StartsWith("--dump-mips=")) { s.DumpMips = true; s.DumpMipsFilter = arg["--dump-mips=".Length..]; }
-            else if (arg == "--dump-ai") { s.DumpAi = true; }
-            else if (arg.StartsWith("--dump-ai=")) { s.DumpAi = true; s.DumpAiChapter = arg["--dump-ai=".Length..]; }
-            else if (arg == "--dump-moonlit") { s.DumpMoonlit = true; }
-            else if (arg == "--dump-sticks") { s.DumpSticks = true; }
-            else if (arg.StartsWith("--dump-sticks="))
-            {
-                string want = arg["--dump-sticks=".Length..];
-                s.DumpSticks = true;
-                if (int.TryParse(want, NumberStyles.Integer, CultureInfo.InvariantCulture, out int seconds) && seconds >= 1)
-                {
-                    s.DumpSticksWatch = Math.Min(seconds, 120);
-                }
-                else
-                {
-                    notes.Add(new Note("core", $"--dump-sticks={want} is not a number of seconds, dumping without the watch"));
-                }
-            }
-            else if (arg == "--dump-tilegrid") { s.DumpTileGrid = true; s.HasContentArg = true; }
-            else if (arg.StartsWith("--dump-tilegrid=")) { s.DumpTileGrid = true; s.DumpTileGridPath = arg["--dump-tilegrid=".Length..]; s.HasContentArg = true; }
             else if (arg.StartsWith("--tex-override=")) { texOverrides.Add(arg["--tex-override=".Length..]); }
-            else if (arg == "--tex-census") { s.TexCensus = true; }
-            else if (arg.StartsWith("--tex-census=")) { s.TexCensus = true; s.TexCensusFilter = arg["--tex-census=".Length..]; }
             else if (arg.StartsWith("--city-ground=")) { s.CityGround = arg["--city-ground=".Length..]; }
             else if (arg.StartsWith("--cloud-jitter="))
             {
@@ -1781,11 +1677,7 @@ public sealed record SessionSpec
             else if (arg.StartsWith("--players=")) { s.Players = int.Parse(arg["--players=".Length..]); s.PlayersExplicit = true; }
             else if (arg.StartsWith("--hold=")) { s.HoldSets = ParseHold(arg["--hold=".Length..]); }
             else if (arg.StartsWith("--lever=")) { s.LeverSteps = ParseLever(arg["--lever=".Length..]); }
-            else if (arg.StartsWith("--frames=")) { s.ScreenshotFrames = int.Parse(arg["--frames=".Length..]); }
-            else if (arg.StartsWith("--shots=")) { s.ScreenshotShots = Math.Max(1, int.Parse(arg["--shots=".Length..])); }
             else if (arg.StartsWith("--jitter=")) { s.JitterDeg = Flt(arg["--jitter=".Length..]); }
-            else if (arg.StartsWith("--screenshot=")) { s.ScreenshotPath = arg["--screenshot=".Length..]; s.HasContentArg = true; }
-            else if (arg.StartsWith("--export-gltf=")) { s.ExportGltfPath = arg["--export-gltf=".Length..]; s.HasContentArg = true; }
             else if (arg.StartsWith("--yaw=")) { s.Yaw = Flt(arg["--yaw=".Length..]); }
             else if (arg.StartsWith("--pitch=")) { s.Pitch = Flt(arg["--pitch=".Length..]); }
             else if (arg.StartsWith("--fov=")) { s.Fov = Flt(arg["--fov=".Length..]); }
@@ -2469,11 +2361,11 @@ public sealed record SessionSpec
         bool stunt = _stuntArg;
         bool vs = _vsArg;
         bool damageLab = _damageLabArg;
-        bool viewer = _viewerArg || MarkersOverlay || WeaponTest;
+        bool viewer = _viewerArg || MarkersOverlay || Probes.WeaponTest;
         // --dump-tilegrid votes freecam for one reason: the map-edge extender is only built in the
         // freecam/fly/sky-zone arm, and the census is a report ABOUT that extender. A dump that
         // resolved to the viewer would build a world with no continuation and report nothing.
-        bool freecam = _freecamArg || DamageTest || EffectsTest || DumpTileGrid;
+        bool freecam = _freecamArg || Probes.DamageTest || Probes.EffectsTest || Probes.DumpTileGrid;
         bool animLab = _animLabArg || PlayAnim != null || DebugAnimUi;
 
         // --vs and --stunt are both flight modifiers, but not composable, one match mode has to
@@ -2755,7 +2647,7 @@ public sealed record SessionSpec
         }
         if (JitterDeg < 0f)
         {
-            JitterDeg = ScreenshotShots > 1 && !Det ? 0.15f : 0f;
+            JitterDeg = Probes.ScreenshotShots > 1 && !Det ? 0.15f : 0f;
         }
 
         ResolvePlacement();

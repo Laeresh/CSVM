@@ -304,10 +304,10 @@ public partial class Launcher : Node3D
             TextureDropIn.SetScratchDir(repoRoot);
             TextureDropIn.AddOverride(name);
         }
-        if (_spec.TexCensus)
+        if (_spec.Probes.TexCensus)
         {
             TextureDropIn.SetScratchDir(repoRoot);
-            TextureDropIn.EnableCensus(_spec.TexCensusFilter);
+            TextureDropIn.EnableCensus(_spec.Probes.TexCensusFilter);
         }
         // Read by every archive built afterwards, for the same reason the drop-in's state is a
         // static: it settles once per launch and no consumer chooses it.
@@ -358,7 +358,7 @@ public partial class Launcher : Node3D
         // --run-tests must never read or write the player's options file, and this must be set
         // before the first UserOptions() call, the vsync read below. One scratch directory per
         // process: docs/architecture.md's OptionsStore entry has the shard race that settled it.
-        if (_spec.RunTests)
+        if (_spec.Probes.RunTests)
         {
             string scratchOptions = Path.Combine(Path.GetTempPath(), "CSVM", "run-tests-options",
                 System.Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -448,7 +448,7 @@ public partial class Launcher : Node3D
         // --headless + --screenshot can never produce a frame: the dummy renderer's GetImage()
         // never returns, so the capture loop never counts down. Reject the combo here, before
         // any session builds, rather than let it hang as an orphan holding the log handle.
-        if (_spec.ScreenshotPath != null && DisplayServer.GetName() == "headless")
+        if (_spec.Probes.ScreenshotPath != null && DisplayServer.GetName() == "headless")
         {
             Log.Error("core", $"--screenshot needs a real GPU context; --headless never renders a capturable frame, drop one of the two flags");
             GetTree().Quit(1);
@@ -544,7 +544,7 @@ public partial class Launcher : Node3D
         }
         // Plane mods follow the packs' rule, so no suite or golden reads a user's Mods folder; --mods= survives it.
         // BindGameData grafts each into planes.zbd.
-        if ((_spec.Host.Mods ?? (_spec.Det || _spec.RunTests ? null : Flight.Hangar.ModPlanes.DefaultFolder)) is { Length: > 0 } modsFolder)
+        if ((_spec.Host.Mods ?? (_spec.Det || _spec.Probes.RunTests ? null : Flight.Hangar.ModPlanes.DefaultFolder)) is { Length: > 0 } modsFolder)
         {
             Flight.Hangar.ModPlanes.Current = Flight.Hangar.ModPlanes.Open(dataRoot, modsFolder);
         }
@@ -555,7 +555,7 @@ public partial class Launcher : Node3D
         BindGameData();
         _probeRunner = new Tooling.ProbeRunner(_paths);
         // --dump: the game files' models into a folder for analysis scripts, then quit.
-        if (_spec.DumpPath is { } dumpFolder)
+        if (_spec.Probes.DumpPath is { } dumpFolder)
         {
             string dumpDir = Path.GetFullPath(Path.Combine(repoRoot, dumpFolder.Length > 0 ? dumpFolder : Tooling.DumpGameFiles.DefaultFolder));
             GetTree().Quit(Tooling.DumpGameFiles.Run(_paths.Game, dumpDir, _spec.ChapterGiven ? _spec.Chapter : null) ? 0 : 1);
@@ -611,10 +611,10 @@ public partial class Launcher : Node3D
         // Which keymap a seat is built on, resolved before the first seat exists. Both flags close
         // the door for the same reason: a run whose result is compared against a committed golden
         // must not depend on the keymap saved at whoever's machine ran it (verification.md, DET-8).
-        CSVM.Bindings.LaunchBindings.Configure(_spec.Det || _spec.RunTests);
+        CSVM.Bindings.LaunchBindings.Configure(_spec.Det || _spec.Probes.RunTests);
         // A scrolling caption would put a capture's pixels on the frame count. The same runs hold
         // every marquee at its start unless the aid names a phase.
-        CSVM.UI.Boards.BoardMarquee.PinnedSeconds = _spec.DebugMarquee ?? (_spec.Det || _spec.RunTests ? 0d : null);
+        CSVM.UI.Boards.BoardMarquee.PinnedSeconds = _spec.DebugMarquee ?? (_spec.Det || _spec.Probes.RunTests ? 0d : null);
 
         // After the --det block, so ClearOverrides has dropped a config graphics.mode; ahead of the
         // clutter fade, which needs the mode to follow the pushed fog.
@@ -649,35 +649,35 @@ public partial class Launcher : Node3D
         // --dump-markers: a pure-data report, print the marker rig tables and quit. Runs
         // whether or not a content arg was given; --headless makes it windowless. Each dump
         // quits with its own verdict, like --run-tests, never a false-clean exit code.
-        if (_spec.DumpMarkers)
+        if (_spec.Probes.DumpMarkers)
         {
-            GetTree().Quit(_probeRunner.DumpMarkers(_spec) ? 0 : 1);
+            GetTree().Quit(_probeRunner.DumpMarkers(_spec.Probes) ? 0 : 1);
             return;
         }
         // --dump-weapons: the same pure-data pattern for the typed weapons.json reader,
         // dump every def and assert no key went unmapped.
-        if (_spec.DumpWeapons)
+        if (_spec.Probes.DumpWeapons)
         {
-            GetTree().Quit(_probeRunner.DumpWeapons(_spec) ? 0 : 1);
+            GetTree().Quit(_probeRunner.DumpWeapons(_spec.Probes) ? 0 : 1);
             return;
         }
         // --dump-loadout: bind each plane's stock loadout to its built model and report the
         // resolved gun groups + hardpoints, a missing marker is a loud error here.
-        if (_spec.DumpLoadout)
+        if (_spec.Probes.DumpLoadout)
         {
             GetTree().Quit(_probeRunner.DumpLoadout(_spec) ? 0 : 1);
             return;
         }
         // --dump-flight: pure data again, no world and no model, just the zrdr stats stepped
         // through the manoeuvres the original was measured flying.
-        if (_spec.DumpFlight)
+        if (_spec.Probes.DumpFlight)
         {
             GetTree().Quit(_probeRunner.DumpFlight(_spec) ? 0 : 1);
             return;
         }
         // --dump-mips: what the texture archive's mip chains actually hold, level by level, beside
         // the authored levels they should be, the before/after instrument for --mips=.
-        if (_spec.DumpMips)
+        if (_spec.Probes.DumpMips)
         {
             GetTree().Quit(_probeRunner.DumpMips(_spec) ? 0 : 1);
             return;
@@ -685,14 +685,14 @@ public partial class Launcher : Node3D
         // --dump-ai: the five AI data families read straight off the extraction, no world, no
         // scene, no readers built for the families that don't have one yet (aiv/ai.zrd/zeppelins/
         // egen). See Probes.Ai.
-        if (_spec.DumpAi)
+        if (_spec.Probes.DumpAi)
         {
-            GetTree().Quit(_probeRunner.DumpAi(_spec) ? 0 : 1);
+            GetTree().Quit(_probeRunner.DumpAi(_spec.Probes) ? 0 : 1);
             return;
         }
         // --dump-moonlit: the moonlit candidate table, read off the weather and the domes'
         // sky cards with no world built. See Probes.Moonlit.
-        if (_spec.DumpMoonlit)
+        if (_spec.Probes.DumpMoonlit)
         {
             GetTree().Quit(_probeRunner.DumpMoonlit() ? 0 : 1);
             return;
@@ -701,9 +701,9 @@ public partial class Launcher : Node3D
         // only when no SDL2 loads, since zero sticks is a valid answer.
         string? sdlRepoRoot = _exported ? null : repoRoot;
         string? sdlDataRoot = string.IsNullOrEmpty(dataRootEnv) ? null : dataRootEnv;
-        if (_spec.DumpSticks)
+        if (_spec.Probes.DumpSticks)
         {
-            GetTree().Quit(Sticks.StickPump.Dump(sdlRepoRoot, sdlDataRoot, _spec.DumpSticksWatch) ? 0 : 1);
+            GetTree().Quit(Sticks.StickPump.Dump(sdlRepoRoot, sdlDataRoot, _spec.Probes.DumpSticksWatch) ? 0 : 1);
             return;
         }
 
@@ -713,7 +713,7 @@ public partial class Launcher : Node3D
         Config.ReportOrphans();
         // --dump-config: write a fully-populated tuning template (every registered key + its default,
         // nested by block) to the scratch folder and quit, the copy-and-edit source for config.json.
-        if (_spec.DumpConfig)
+        if (_spec.Probes.DumpConfig)
         {
             string dumpPath = Path.Combine(repoRoot, ".scratch", "config.dump.json");
             Config.DumpConfig(dumpPath);
@@ -769,7 +769,7 @@ public partial class Launcher : Node3D
         // --run-tests: the in-engine assertion suites. Dispatched here, after the camera exists (a
         // suite building a world resolves PLAYER_RANGE from it) and before any session is built,
         // the suites build exactly the world/plane each of them needs and nothing else.
-        if (_spec.RunTests)
+        if (_spec.Probes.RunTests)
         {
             int code = _probeRunner.RunTestSuites(_spec, this, _camera, out _clock);
             GetTree().Quit(code);
