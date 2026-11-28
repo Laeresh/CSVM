@@ -7,9 +7,10 @@ namespace CSVM.Flight.Airframe;
 
 /// <summary>One aircraft's crash rig. It holds the anim runtime the crash and destroy defs play on,
 /// their anchor, the surface-indexed def vector and the snapshot a respawn restores. A spawn may
-/// hand the build to a frame-budgeted pump (<see cref="Arm"/>). Every reader of the rig forces the
-/// build, so nothing outside the pump has to ask. The def selection itself is
-/// <see cref="AircraftLifecycle"/>'s, which holds the table.</summary>
+/// hand the build to a frame-budgeted pump (<see cref="Arm"/>). Every reader of the runtime,
+/// anchor or defs forces the build, so nothing outside the pump has to ask.
+/// ⚠ <see cref="DestroyDef"/> does not force it: the build writes it, so call <see cref="Ensure"/>
+/// before writing it on an armed rig. The def selection is <see cref="AircraftLifecycle"/>'s.</summary>
 public sealed class CrashRig
 {
     private readonly AircraftLifecycle _lifecycle;

@@ -107,12 +107,13 @@ public sealed class SeatTargeting
         action == InputAction.TargetNextEnemy ? _keys.Held(action) : _seat.Held(action);
 
     /// <summary>One frame: rebuild the pool and re-resolve, prune the attacker queue, apply
-    /// <c>--target=</c>, then dispatch this frame's input into <paramref name="sel"/>. The input
+    /// <c>--target=</c>, then dispatch this frame's input into <see cref="Selection"/>. The input
     /// is read only while <see cref="TargetingFrame.InPlay"/>; the selection re-resolves
-    /// regardless.</summary>
-    public void Step(TargetSelection sel, in TargetingFrame frame, float dt)
+    /// regardless. A seat with no selection does nothing.</summary>
+    public void Step(in TargetingFrame frame, float dt)
     {
-        ArgumentNullException.ThrowIfNull(sel);
+        if (Selection is not { } sel)
+            return;
         if (frame.Pools != null && sel.ActiveClass != null)
         {
             // Skipped with the selection cleared. `Target Nothing` zeroes the class flags and the

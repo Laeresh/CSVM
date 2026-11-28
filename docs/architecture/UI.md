@@ -606,7 +606,7 @@ A full-screen `ColorRect` on a `CanvasLayer` at `HudLayers.MissionEndFade`, poll
 layer sits above the flight HUD and `SunWash` but under `Debug`/`Lab`, so the fade darkens the HUD
 and the wash the way the original's copied framebuffer does, while the debug instruments stay
 readable through it. This paints live over the running world instead of freezing a copy, since the
-hold already stops the sim clock underneath it. Self-mounting, one per rig's `HudParent`, hidden
+hold already stops the sim clock underneath it. Self-mounting, one per rig's `Seat.HudParent`, hidden
 until the director's fade leaves 0. Decode: [../formats/objectives.md](../formats/objectives.md),
 "The mission-end path, and what the player sees after it".
 

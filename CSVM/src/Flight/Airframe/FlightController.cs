@@ -332,7 +332,7 @@ public partial class FlightController : Node3D
     private float _grazeReactionCooldown;        // s left before the next touchdown_* reaction
     private int _projectileHitsLogged;           // verification breadcrumb: the first few hits log
     private int _cannonHitsLogged;               // the same for the cannon cues; see LogsCannonHit
-    private GunGroup[] _firableGuns = Array.Empty<GunGroup>(); // the firable gun groups in Weapons.Fire's slot order (muzzle nodes, live ammo)
+    private GunGroup[] _firableGuns = Array.Empty<GunGroup>(); // firable gun groups in Fire's slot order
     private GunAimSlot[][] _aimSlots = Array.Empty<GunAimSlot[]>(); // per _firableGuns group, one slot per muzzle, B2's assist state
     private bool _aimLoggedFirst;                // verification breadcrumb: the assist's first snap logs once
     private bool _aimListsLogged;                // verification breadcrumb: the candidate list sizes log once
@@ -554,7 +554,7 @@ public partial class FlightController : Node3D
     /// interior pass and the panel's needles. Every part is null on a rig built no interior.</summary>
     public FirstPersonDressing Dressing { get; }
 
-    /// <summary>This seat's targeting input: the per-frame scan into <see cref="Targeting"/>, the
+    /// <summary>This seat's targeting input: the per-frame scan into <see cref="SeatTargeting.Selection"/>, the
     /// targeting keys, the spyglass toggle and <c>--target=</c>. It holds the sub-part and objective
     /// feeds a session binds. Stepped on the rendered frame of a human seat with a selection.</summary>
     public SeatTargeting Targeting { get; }
@@ -2263,7 +2263,7 @@ public partial class FlightController : Node3D
         // per-frame candidate pass runs first and a handler then steps the list it just built.
         if (Targeting.Selection != null && IsHumanPiloted)
         {
-            Targeting.Step(Targeting.Selection, new TargetingFrame(Weapons.Projectiles, SurfaceVehicles, Team,
+            Targeting.Step(new TargetingFrame(Weapons.Projectiles, SurfaceVehicles, Team,
                 _model.Position, _model.Attitude, SelectedOrdnance(), InPlay, PlayerIndex,
                 _pilotHud.TargetHud), simDt);
         }

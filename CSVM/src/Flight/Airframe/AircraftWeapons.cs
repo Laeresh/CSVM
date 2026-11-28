@@ -4,8 +4,9 @@ using CSVM.Flight.Weapons;
 namespace CSVM.Flight.Airframe;
 
 /// <summary>One aircraft's weapons. They are the loadout and the pool it fires into, the ordnance,
-/// the smoke screens, the carried turret gunners and the fire-control machine. The session and the labs set the fit and the scripted triggers before the
-/// node enters the tree. The aircraft builds <see cref="Fire"/> in <c>_Ready</c> and steps it.</summary>
+/// the smoke screens, the carried turret gunners and the fire-control machine. The session and
+/// the labs set the fit and the scripted triggers before the node enters the tree. The aircraft
+/// builds <see cref="Fire"/> in <c>_Ready</c> and steps it.</summary>
 public sealed class AircraftWeapons
 {
     /// <summary><c>weapons.gunAmmoCap</c> (config.json) default: 0 = off, full stock gun capacity.
