@@ -26,7 +26,7 @@ public class CareerNegotiationTests
         for (int level = 1; level <= Zeppelin.MaxLevel; level++)
         {
             state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, level);
-            points.Add(state.NegotiationPoints);
+            points.Add(state.Zeppelin.NegotiationPoints);
         }
 
         Assert.Equal(new[] { 2, 3, 4 }, points);
@@ -36,14 +36,14 @@ public class CareerNegotiationTests
     public void Accept_OnTerms_FixesThemOnTheContract_AndRefusesAnOverspend()
     {
         var state = Gang();
-        int id = state.Board.Offers[0].Id;
-        int offers = state.Board.Offers.Count;
+        int id = state.Voyage.Board.Offers[0].Id;
+        int offers = state.Voyage.Board.Offers.Count;
 
         Assert.Null(state.Accept(id, new Negotiation(2, 1, 0)));
         Assert.Null(state.Accept(id, new Negotiation(3, -1, 0)));
         Assert.Null(state.Accept(id, new Negotiation(int.MaxValue, int.MaxValue, 2)));
         Assert.Null(state.ActiveContract);
-        Assert.Equal(offers, state.Board.Offers.Count);
+        Assert.Equal(offers, state.Voyage.Board.Offers.Count);
 
         var terms = new Negotiation(1, 0, 1);
         Assert.Equal(terms, state.Accept(id, terms)!.Terms);
@@ -51,14 +51,14 @@ public class CareerNegotiationTests
 
         // The plain overload spends nothing.
         var other = Gang();
-        Assert.Equal(Negotiation.None, other.Accept(other.Board.Offers[0].Id)!.Terms);
+        Assert.Equal(Negotiation.None, other.Accept(other.Voyage.Board.Offers[0].Id)!.Terms);
     }
 
     [Fact]
     public void Fee_AddsATenthOfTheBaseFeePerPoint_AndTheBonusSharesTheBase()
     {
         var state = Gang();
-        var offer = state.Board.Offers[0];
+        var offer = state.Voyage.Board.Offers[0];
         state.Accept(offer.Id, new Negotiation(2, 0, 0));
 
         var outcome = state.CompleteSortie(new SortieResult { PrimaryMet = true, SecondariesMet = 1 });
@@ -82,7 +82,7 @@ public class CareerNegotiationTests
     {
         var line = new AmmoLine(2, AmmoKind.ArmourPiercing);
         var state = Gang();
-        state.Accept(state.Board.Offers[0].Id, new Negotiation(0, 0, 2));
+        state.Accept(state.Voyage.Board.Offers[0].Id, new Negotiation(0, 0, 2));
         int before = state.ShopQuote(0).Cost;
         var report = new PlaneReport
         {
@@ -109,7 +109,7 @@ public class CareerNegotiationTests
         Assert.Equal(1.0, new Negotiation(0, 0, 5).ExpensesShare(CareerTunes.Default));
 
         var state = Gang();
-        state.Accept(state.Board.Offers[0].Id);
+        state.Accept(state.Voyage.Board.Offers[0].Id);
         state.CompleteSortie(new SortieResult { PrimaryMet = true, Planes = { new PlaneReport { Plane = 0, ZoneDamage = new[] { 3, 0, 0, 0 } } } });
 
         Assert.DoesNotContain(state.Ledger.Entries, e => e.Category == LedgerCategory.Expenses);
@@ -120,7 +120,7 @@ public class CareerNegotiationTests
     {
         var state = Gang();
         state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, 2);
-        state.Accept(state.Board.Offers[0].Id, new Negotiation(1, 1, 1));
+        state.Accept(state.Voyage.Board.Offers[0].Id, new Negotiation(1, 1, 1));
         string text = CareerStore.Serialize(state);
 
         var loaded = CareerStore.Deserialize(text)!;
@@ -143,7 +143,7 @@ public class CareerNegotiationTests
         var feature = new CareerFeature(() => store, newSeed: () => 7);
         feature.Start("Rusty Gulls");
         var state = feature.Current!;
-        var active = state.Accept(state.Board.Offers[0].Id, new Negotiation(2, 0, 0))!;
+        var active = state.Accept(state.Voyage.Board.Offers[0].Id, new Negotiation(2, 0, 0))!;
         var spec = SessionSpec.FromCareer(SessionSpec.Parse(Array.Empty<string>()), CareerDirector.ChapterOf(active),
             CareerDirector.SortieOf(active, 0), new[] { "player_bhawk" });
         var rebuilt = CareerDirector.ContractFor(spec)!.Value.Contract;
@@ -169,7 +169,7 @@ public class CareerNegotiationTests
     private static (CareerState State, int Threat) Flown(Negotiation terms, params EnemyDown[] downs)
     {
         var state = Gang();
-        var offer = state.Board.Offers[0];
+        var offer = state.Voyage.Board.Offers[0];
         state.Accept(offer.Id, terms);
         state.CompleteSortie(new SortieResult { PrimaryMet = true, EnemyDowns = downs.ToList() });
         return (state, offer.Threat);

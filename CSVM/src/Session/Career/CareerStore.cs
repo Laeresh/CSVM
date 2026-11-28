@@ -97,24 +97,24 @@ public sealed class CareerStore
             }
 
             // Optional, written only when set: a file without them is at heat 0 and fame 0.
-            if (state.Heat > 0)
+            if (state.Notoriety.Heat > 0)
             {
-                w.WriteNumber("heat", state.Heat);
+                w.WriteNumber("heat", state.Notoriety.Heat);
             }
 
-            if (state.HeatRegion is { } heatRegion)
+            if (state.Notoriety.HeatRegion is { } heatRegion)
             {
                 w.WriteString("heatRegion", heatRegion.ToString());
             }
 
-            if (state.HeatThisWeek)
+            if (state.Notoriety.HeatThisWeek)
             {
                 w.WriteBoolean("heatThisWeek", true);
             }
 
-            if (state.Fame > 0)
+            if (state.Notoriety.Fame > 0)
             {
-                w.WriteNumber("fame", state.Fame);
+                w.WriteNumber("fame", state.Notoriety.Fame);
             }
 
             w.WriteStartArray("shop");
@@ -169,7 +169,7 @@ public sealed class CareerStore
 
             w.WriteEndObject();
             WriteZeppelin(w, state.Zeppelin);
-            w.WriteString("port", state.Moored.Id);
+            w.WriteString("port", state.Voyage.Moored.Id);
             if (state.PendingDefence is { } defence)
             {
                 w.WriteString("defence", defence.Id);
@@ -237,7 +237,7 @@ public sealed class CareerStore
             }
 
             w.WriteStartObject("ports");
-            foreach (var port in state.Ports)
+            foreach (var port in state.Voyage.Ports)
             {
                 w.WriteStartObject(port.Port.Id);
                 WritePort(w, port);
@@ -380,10 +380,10 @@ public sealed class CareerStore
             }
 
             // Read before the ports, whose fresh boards the fame lifts.
-            state.Heat = root.TryGetProperty("heat", out var heat) ? Math.Clamp(heat.GetInt32(), 0, Heat.Max) : 0;
-            state.HeatRegion = root.TryGetProperty("heatRegion", out var heatRegion) ? Enum.Parse<CareerRegion>(heatRegion.GetString() ?? string.Empty) : null;
-            state.HeatThisWeek = root.TryGetProperty("heatThisWeek", out var heatWeek) && heatWeek.GetBoolean();
-            state.Fame = root.TryGetProperty("fame", out var fame) ? Math.Max(0, fame.GetInt32()) : 0;
+            state.Notoriety.Heat = root.TryGetProperty("heat", out var heat) ? Math.Clamp(heat.GetInt32(), 0, Heat.Max) : 0;
+            state.Notoriety.HeatRegion = root.TryGetProperty("heatRegion", out var heatRegion) ? Enum.Parse<CareerRegion>(heatRegion.GetString() ?? string.Empty) : null;
+            state.Notoriety.HeatThisWeek = root.TryGetProperty("heatThisWeek", out var heatWeek) && heatWeek.GetBoolean();
+            state.Notoriety.Fame = root.TryGetProperty("fame", out var fame) ? Math.Max(0, fame.GetInt32()) : 0;
 
             // The zeppelin is optional, read before the queue its gas cells' job joins: a file without it is all level 1.
             if (root.TryGetProperty("zeppelin", out var zeppelin))
@@ -442,7 +442,7 @@ public sealed class CareerStore
             var ports = version == Version ? root.GetProperty("ports") : default;
             JsonElement? Saved(Port p) =>
                 version != Version ? (p == CareerPorts.Start ? root : null) : ports.TryGetProperty(p.Id, out var e) ? e : null;
-            foreach (var port in state.Ports)
+            foreach (var port in state.Voyage.Ports)
             {
                 if (Saved(port.Port) is { } saved)
                 {
@@ -457,11 +457,11 @@ public sealed class CareerStore
                 else
                 {
                     port.Shelf.Restock(port.Seed, state.Week, state.Tunes);
-                    port.Board.Refresh(port.Seed, state.Day, state.Tunes, state.Standing, state.Fame);
+                    port.Board.Refresh(port.Seed, state.Day, state.Tunes, state.Standing, state.Notoriety.Fame);
                 }
             }
 
-            if (version == Version && !state.MoorAt(root.GetProperty("port").GetString() ?? string.Empty))
+            if (version == Version && !state.Voyage.MoorAt(root.GetProperty("port").GetString() ?? string.Empty))
             {
                 return null;
             }

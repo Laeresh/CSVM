@@ -106,16 +106,16 @@ public class CareerMarketTests
     public void BuyingAPart_ChargesItsCataloguePriceAndRefusesWhatTheShelfLacks()
     {
         var state = Market(out _);
-        var (calibre, guns) = state.Shelf.Guns.First();
+        var (calibre, guns) = state.Voyage.Shelf.Guns.First();
         int cash = state.Ledger.Cash;
 
         Assert.False(state.BuyGuns(calibre, guns + 1));
         Assert.True(state.BuyGuns(calibre, 1));
         Assert.Equal(cash - HangarEconomy.GunTable[calibre].WingCost, state.Ledger.Cash);
         Assert.Equal(1, state.Hold.GunsOf(new GunStock(calibre)));
-        Assert.Equal(guns - 1, state.Shelf.GunsOf(calibre));
+        Assert.Equal(guns - 1, state.Voyage.Shelf.GunsOf(calibre));
 
-        var engine = state.Shelf.Engines.First().Key;
+        var engine = state.Voyage.Shelf.Engines.First().Key;
         cash = state.Ledger.Cash;
         Assert.True(state.BuyEngine(engine));
         Assert.Equal(cash - engine.CataloguePrice, state.Ledger.Cash);
@@ -193,7 +193,7 @@ public class CareerMarketTests
 
         Assert.Equal(text, CareerStore.Serialize(loaded));
         Assert.Equal(3, loaded.Hold.GunsOf(new GunStock(0, Damaged: true)));
-        Assert.Equal(state.Shelf.Airframes, loaded.Shelf.Airframes);
+        Assert.Equal(state.Voyage.Shelf.Airframes, loaded.Voyage.Shelf.Airframes);
         Assert.False(loaded.Planes[^1].CanFly);
 
         // A save written before the market: no loose parts, and the week's market rolled from the seed.
@@ -209,7 +209,7 @@ public class CareerMarketTests
         var before = CareerStore.Deserialize(old.ToJsonString())!;
         Assert.Empty(before.Hold.Guns);
         Assert.Empty(before.Hold.Engines);
-        Assert.Equal(Market(out _).Shelf.Airframes, before.Shelf.Airframes);
+        Assert.Equal(Market(out _).Voyage.Shelf.Airframes, before.Voyage.Shelf.Airframes);
     }
 
     // A two-plane gang rich enough for any airframe, and the cheapest airframe its market offers.
@@ -219,7 +219,7 @@ public class CareerMarketTests
         warhawk.Guns[0] = new GunChoice(2, false);
         var brigand = new CustomPlaneDef { Name = "Old Faithful", Airframe = 4, Engine = 0, ArmourNose = 2 };
         var state = CareerState.New("Test Gang", Seed, new[] { warhawk, brigand }, new CareerTunes { StartingCash = 50_000 });
-        airframe = state.Shelf.Airframes.Select(p => p.Key).MinBy(a => HangarEconomy.Airframes[a].Cost);
+        airframe = state.Voyage.Shelf.Airframes.Select(p => p.Key).MinBy(a => HangarEconomy.Airframes[a].Cost);
         return state;
     }
 }

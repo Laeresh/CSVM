@@ -28,24 +28,24 @@ public class CareerRadioCargoBrigTests
             state.Zeppelin.SetLevel(module, level);
         }
 
-        Assert.Equal((crates, captives, points), (state.CargoHoldCap, state.BrigCap, state.NegotiationPoints));
-        Assert.Equal(500 + (3 * 150 * (level - 1)), state.WeeklyUpkeep);
+        Assert.Equal((crates, captives, points), (state.Zeppelin.CargoHoldCap, state.Zeppelin.BrigCap, state.Zeppelin.NegotiationPoints));
+        Assert.Equal(500 + (3 * 150 * (level - 1)), state.Zeppelin.WeeklyUpkeep);
     }
 
     [Fact]
     public void TheNewModules_UpgradeAtAShipyard()
     {
         var state = Gang(cash: 100_000);
-        Assert.True(state.MoorAt("hollywood"));
+        Assert.True(state.Voyage.MoorAt("hollywood"));
         foreach (var module in NewModules)
         {
-            Assert.Equal((8000, 5), state.UpgradeQuote(module));
-            Assert.True(state.Upgrade(module));
+            Assert.Equal((8000, 5), state.Zeppelin.UpgradeQuote(module));
+            Assert.True(state.Zeppelin.Upgrade(module));
             state.AdvanceDays(5);
             Assert.Equal(2, state.Zeppelin.Level(module));
         }
 
-        Assert.Equal((8, 4, 3), (state.CargoHoldCap, state.BrigCap, state.NegotiationPoints));
+        Assert.Equal((8, 4, 3), (state.Zeppelin.CargoHoldCap, state.Zeppelin.BrigCap, state.Zeppelin.NegotiationPoints));
     }
 
     [Fact]
@@ -69,7 +69,7 @@ public class CareerRadioCargoBrigTests
 
         Assert.All(NewModules, m => Assert.Equal(1, loaded.Zeppelin.Level(m)));
         Assert.Equal(3, loaded.Zeppelin.Level(ZeppelinModule.GunDeck));
-        Assert.Equal(500 + (2 * 150), loaded.WeeklyUpkeep);
+        Assert.Equal(500 + (2 * 150), loaded.Zeppelin.WeeklyUpkeep);
     }
 
     [Theory]
@@ -108,7 +108,7 @@ public class CareerRadioCargoBrigTests
         Assert.Equal(tunes.WageFor(CrewRole.Mechanic, 6), tunes.WageFor(CrewRole.RadioOperator, 6));
 
         var state = Gang();
-        var operators = state.Ports.SelectMany(port => Enumerable.Range(0, 30).SelectMany(week =>
+        var operators = state.Voyage.Ports.SelectMany(port => Enumerable.Range(0, 30).SelectMany(week =>
         {
             var pool = new RecruitPool();
             pool.Restock(port.Seed, week, tunes);
@@ -130,7 +130,7 @@ public class CareerRadioCargoBrigTests
             state.Enlist(new CrewMember("Hand " + state.Crew.Count, CrewRole.RadioOperator));
         }
 
-        Assert.Null(state.Hire(state.Recruits.Candidates[0]));
+        Assert.Null(state.Hire(state.Voyage.Recruits.Candidates[0]));
     }
 
     private static CareerState Gang(int cash = 6000)

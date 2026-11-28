@@ -17,12 +17,12 @@ public class CareerTraitorTests
     {
         var honest = NewCareer(new CareerTunes { SabotageChance = 1 });
         honest.Enlist(new CrewMember("Hal Fixit", CrewRole.Mechanic) { Skill = 5 });
-        Assert.NotNull(honest.Accept(honest.Board.Offers[0].Id));
+        Assert.NotNull(honest.Accept(honest.Voyage.Board.Offers[0].Id));
         Assert.All(honest.Planes, p => Assert.Equal(PlaneParts.None, p.DamagedParts));
 
         var state = NewCareer(new CareerTunes { SabotageChance = 1 });
         state.Enlist(new CrewMember("Sly Wrench", CrewRole.Mechanic) { Skill = 5, Traitor = true });
-        Assert.NotNull(state.Accept(state.Board.Offers[0].Id));
+        Assert.NotNull(state.Accept(state.Voyage.Board.Offers[0].Id));
 
         var hit = Assert.Single(state.Planes, p => p.DamagedParts != PlaneParts.None);
         Assert.Contains(hit.DamagedParts, new[] { PlaneParts.Gun1, PlaneParts.Gun2 });
@@ -37,7 +37,7 @@ public class CareerTraitorTests
         var mechanic = state.Enlist(new CrewMember("Sly Wrench", CrewRole.Mechanic) { Skill = 5, Traitor = true });
         state.Enlist(new CrewMember("Ears Malone", CrewRole.RadioOperator) { Skill = 1 });
 
-        Assert.NotNull(state.Accept(state.Board.Offers[0].Id));
+        Assert.NotNull(state.Accept(state.Voyage.Board.Offers[0].Id));
 
         Assert.All(state.Planes, p => Assert.Equal(PlaneParts.None, p.DamagedParts));
         Assert.Equal(new PendingEvent(CareerEvents.TraitorSuspected, state.Day, mechanic.Id), state.PendingEvent);
@@ -50,7 +50,7 @@ public class CareerTraitorTests
         state.Enlist(new CrewMember("Sly Wrench", CrewRole.Mechanic) { Skill = 5, Traitor = true });
         state.Enlist(new CrewMember("Ears Malone", CrewRole.RadioOperator) { Skill = 9, Traitor = true });
 
-        Assert.NotNull(state.Accept(state.Board.Offers[0].Id));
+        Assert.NotNull(state.Accept(state.Voyage.Board.Offers[0].Id));
 
         Assert.Single(state.Planes, p => p.DamagedParts != PlaneParts.None);
         Assert.Null(state.PendingEvent);
@@ -70,7 +70,7 @@ public class CareerTraitorTests
 
         Assert.Null(trip.Refusal);
         Assert.True(trip.Ambush);
-        Assert.Same(state.Moored, state.PendingDefence);
+        Assert.Same(state.Voyage.Moored, state.PendingDefence);
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public class CareerTraitorTests
         var traitor = state.Crew.First(c => c.IsPilot);
         traitor.Traitor = true;
         int planes = state.Planes.Count;
-        state.Accept(state.Board.Offers[0].Id);
+        state.Accept(state.Voyage.Board.Offers[0].Id);
 
         var outcome = state.CompleteSortie(new SortieResult
         {
@@ -140,7 +140,7 @@ public class CareerTraitorTests
         var grudging = state.Rivals.All[^1];
         grudging.Grudge = 40;
         var lost = state.Planes[1];
-        state.Accept(state.Board.Offers[0].Id);
+        state.Accept(state.Voyage.Board.Offers[0].Id);
 
         var outcome = state.CompleteSortie(new SortieResult
         {
@@ -161,7 +161,7 @@ public class CareerTraitorTests
     {
         var state = NewCareer();
         state.Crew.First(c => c.IsPilot).Traitor = true;
-        state.Accept(state.Board.Offers[0].Id);
+        state.Accept(state.Voyage.Board.Offers[0].Id);
 
         var outcome = state.CompleteSortie(new SortieResult
         {
@@ -175,12 +175,12 @@ public class CareerTraitorTests
 
     private static string Away(CareerState state)
     {
-        var to = CareerPorts.All.First(p => p != state.Moored && state.TripQuote(p.Id).Refusal == null);
+        var to = CareerPorts.All.First(p => p != state.Voyage.Moored && state.Voyage.TripQuote(p.Id).Refusal == null);
         return to.Id;
     }
 
     private static SortieOrder Order(CareerState state, CrewMember wingman) =>
-        new(state.Board.Offers[0], new List<SeatOrder>
+        new(state.Voyage.Board.Offers[0], new List<SeatOrder>
         {
             new(0, new GunLoad?[CustomPlaneDef.GunSlots], new RocketLoad?[0], SortieOrder.PilotOf(state.Captain)),
             new(1, new GunLoad?[CustomPlaneDef.GunSlots], new RocketLoad?[0], SortieOrder.PilotOf(wingman)),

@@ -45,18 +45,18 @@ public class CareerPortsTests
     public void ANewCareer_StartsInHawaii_ItsStockRolledOnTheCareersOwnSeed()
     {
         var state = Gang();
-        Assert.Equal(CareerPorts.Start, state.Moored);
+        Assert.Equal(CareerPorts.Start, state.Voyage.Moored);
 
         var shelf = new PortShelf();
         shelf.Restock(Seed, 0, state.Tunes);
         var board = new ContractBoard();
         board.Refresh(Seed, 0, state.Tunes);
-        Assert.Equal(shelf.SpecialistStock, state.Shelf.SpecialistStock);
-        Assert.Equal(shelf.Airframes, state.Shelf.Airframes);
-        Assert.Equal(board.Offers, state.Board.Offers);
+        Assert.Equal(shelf.SpecialistStock, state.Voyage.Shelf.SpecialistStock);
+        Assert.Equal(shelf.Airframes, state.Voyage.Shelf.Airframes);
+        Assert.Equal(board.Offers, state.Voyage.Board.Offers);
 
         // Every other port rolls on a seed of its own.
-        Assert.Equal(CareerPorts.All.Count, state.Ports.Select(p => p.Board.Offers[0].Seed).Distinct().Count());
+        Assert.Equal(CareerPorts.All.Count, state.Voyage.Ports.Select(p => p.Board.Offers[0].Seed).Distinct().Count());
     }
 
     [Fact]
@@ -66,8 +66,8 @@ public class CareerPortsTests
         var state = Gang(cash: 1_000_000);
         state.AdvanceDays(40);
 
-        Assert.Equal(new[] { 1, 1, 1, 1, 2, 2, 2, 3 }, state.Ports.Select(p => state.Tunes.ThreatFloorOf(p.Port.Region)));
-        foreach (var port in state.Ports)
+        Assert.Equal(new[] { 1, 1, 1, 1, 2, 2, 2, 3 }, state.Voyage.Ports.Select(p => state.Tunes.ThreatFloorOf(p.Port.Region)));
+        foreach (var port in state.Voyage.Ports)
         {
             int floor = state.Tunes.ThreatFloorOf(port.Port.Region);
             Assert.Equal(state.Tunes.BoardSize - state.Rivals.HeldAt(port.Port.Id, state.Day), port.Board.Offers.Count);
@@ -78,33 +78,33 @@ public class CareerPortsTests
             });
         }
 
-        Assert.True(state.MoorAt("manhattan"));
-        Assert.Equal("C5", state.Accept(state.Board.Offers[0].Id)!.Chapter);
-        Assert.False(state.MoorAt("atlantis"));
-        Assert.Equal("manhattan", state.Moored.Id);
+        Assert.True(state.Voyage.MoorAt("manhattan"));
+        Assert.Equal("C5", state.Accept(state.Voyage.Board.Offers[0].Id)!.Chapter);
+        Assert.False(state.Voyage.MoorAt("atlantis"));
+        Assert.Equal("manhattan", state.Voyage.Moored.Id);
     }
 
     [Fact]
     public void APortsBoughtOutStock_StaysBoughtUntilItsRestock_WhileTheGangIsElsewhere()
     {
         var state = Gang(cash: 1_000_000);
-        var hawaii = state.Shelf.Airframes.ToList();
-        Assert.True(state.MoorAt("hollywood"));
-        var (airframe, count) = state.Shelf.Airframes.First();
+        var hawaii = state.Voyage.Shelf.Airframes.ToList();
+        Assert.True(state.Voyage.MoorAt("hollywood"));
+        var (airframe, count) = state.Voyage.Shelf.Airframes.First();
         for (int i = 0; i < count; i++)
         {
             Assert.NotNull(state.BuyAirframe(airframe, "Bought"));
         }
 
-        Assert.NotNull(state.Hire(state.Recruits.Candidates[0]));
-        int candidates = state.Recruits.Candidates.Count;
-        Assert.Equal(hawaii, state.PortAt(CareerPorts.Start.Id)!.Shelf.Airframes);
+        Assert.NotNull(state.Hire(state.Voyage.Recruits.Candidates[0]));
+        int candidates = state.Voyage.Recruits.Candidates.Count;
+        Assert.Equal(hawaii, state.Voyage.PortAt(CareerPorts.Start.Id)!.Shelf.Airframes);
 
         // A day short of payday, moored in Hawaii, through a save: Hollywood is still bought out.
-        Assert.True(state.MoorAt(CareerPorts.Start.Id));
+        Assert.True(state.Voyage.MoorAt(CareerPorts.Start.Id));
         state.AdvanceDays(CareerTunes.DaysPerWeek - 1);
         state = CareerStore.Deserialize(CareerStore.Serialize(state))!;
-        var hollywood = state.PortAt("hollywood")!;
+        var hollywood = state.Voyage.PortAt("hollywood")!;
         Assert.Equal(0, hollywood.Shelf.AirframesOf(airframe));
         Assert.Equal(candidates, hollywood.Recruits.Candidates.Count);
 
@@ -120,17 +120,17 @@ public class CareerPortsTests
     public void AVersionThreeSave_RoundTripsEveryPortAndTheMooring()
     {
         var state = Gang(cash: 1_000_000);
-        Assert.True(state.MoorAt("sky-haven"));
-        Assert.True(state.BuyRounds(state.Shelf.SpecialistStock.First().Key, 1));
-        Assert.NotNull(state.Hire(state.Recruits.Candidates[0]));
-        state.Accept(state.Board.Offers[1].Id);
+        Assert.True(state.Voyage.MoorAt("sky-haven"));
+        Assert.True(state.BuyRounds(state.Voyage.Shelf.SpecialistStock.First().Key, 1));
+        Assert.NotNull(state.Hire(state.Voyage.Recruits.Candidates[0]));
+        state.Accept(state.Voyage.Board.Offers[1].Id);
         state.AdvanceDays(9);
         string text = CareerStore.Serialize(state);
 
         var loaded = CareerStore.Deserialize(text)!;
 
         Assert.Equal(text, CareerStore.Serialize(loaded));
-        Assert.Equal("sky-haven", loaded.Moored.Id);
+        Assert.Equal("sky-haven", loaded.Voyage.Moored.Id);
         Assert.Equal("C4", loaded.ActiveContract!.Chapter);
         Assert.Equal(3, (int)JsonNode.Parse(text)!["version"]!);
         Assert.Null(CareerStore.Deserialize(text.Replace("\"port\": \"sky-haven\"", "\"port\": \"atlantis\"", System.StringComparison.Ordinal)));
@@ -141,9 +141,9 @@ public class CareerPortsTests
     {
         var state = Gang(cash: 1_000_000);
         state.AdvanceDays(3);
-        Assert.True(state.BuyRounds(state.Shelf.SpecialistStock.First().Key, 1));
-        Assert.NotNull(state.Hire(state.Recruits.Candidates[1]));
-        state.Accept(state.Board.Offers[0].Id);
+        Assert.True(state.BuyRounds(state.Voyage.Shelf.SpecialistStock.First().Key, 1));
+        Assert.NotNull(state.Hire(state.Voyage.Recruits.Candidates[1]));
+        state.Accept(state.Voyage.Board.Offers[0].Id);
 
         // The version 2 shape: one port's shelf, recruits and board at the root, contracts without a world.
         var json = JsonNode.Parse(CareerStore.Serialize(state))!.AsObject();
@@ -165,19 +165,19 @@ public class CareerPortsTests
 
         var loaded = CareerStore.Deserialize(json.ToJsonString())!;
 
-        Assert.Equal(CareerPorts.Start, loaded.Moored);
-        Assert.Equal(state.Board.Offers, loaded.Board.Offers);
-        Assert.Equal(state.Board.NextId, loaded.Board.NextId);
-        Assert.Equal(state.Shelf.SpecialistStock, loaded.Shelf.SpecialistStock);
-        Assert.Equal(state.Shelf.Airframes, loaded.Shelf.Airframes);
-        Assert.Equal(state.Recruits.HiredSlots, loaded.Recruits.HiredSlots);
+        Assert.Equal(CareerPorts.Start, loaded.Voyage.Moored);
+        Assert.Equal(state.Voyage.Board.Offers, loaded.Voyage.Board.Offers);
+        Assert.Equal(state.Voyage.Board.NextId, loaded.Voyage.Board.NextId);
+        Assert.Equal(state.Voyage.Shelf.SpecialistStock, loaded.Voyage.Shelf.SpecialistStock);
+        Assert.Equal(state.Voyage.Shelf.Airframes, loaded.Voyage.Shelf.Airframes);
+        Assert.Equal(state.Voyage.Recruits.HiredSlots, loaded.Voyage.Recruits.HiredSlots);
         Assert.Equal(state.ActiveContract, loaded.ActiveContract);
-        Assert.All(loaded.Board.Offers, c => Assert.Equal(CareerPorts.StartWorld, c.Chapter));
+        Assert.All(loaded.Voyage.Board.Offers, c => Assert.Equal(CareerPorts.StartWorld, c.Chapter));
 
         // The other ports roll this week's stock and a full board on their own worlds.
-        Assert.Equal(state.PortAt("manhattan")!.Shelf.Airframes, loaded.PortAt("manhattan")!.Shelf.Airframes);
-        Assert.All(loaded.Ports.Skip(1), p => Assert.Equal(loaded.Tunes.BoardSize, p.Board.Offers.Count));
-        Assert.All(loaded.Ports.Skip(1), p => Assert.All(p.Board.Offers, c => Assert.Equal(p.Port.World, c.Chapter)));
+        Assert.Equal(state.Voyage.PortAt("manhattan")!.Shelf.Airframes, loaded.Voyage.PortAt("manhattan")!.Shelf.Airframes);
+        Assert.All(loaded.Voyage.Ports.Skip(1), p => Assert.Equal(loaded.Tunes.BoardSize, p.Board.Offers.Count));
+        Assert.All(loaded.Voyage.Ports.Skip(1), p => Assert.All(p.Board.Offers, c => Assert.Equal(p.Port.World, c.Chapter)));
     }
 
     private static CareerState Gang(int cash = 6000)

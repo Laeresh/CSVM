@@ -131,7 +131,7 @@ public class SortieResultTests
         var state = CareerState.New("Gang", 5, new[] { Plane(10), Plane(4) });
         dumDum = new AmmoLine(2, AmmoKind.DumDum);
         state.Hold.AddRounds(dumDum, 1000);
-        state.Accept(state.Board.Offers.First().Id);
+        state.Accept(state.Voyage.Board.Offers.First().Id);
         return state;
     }
 

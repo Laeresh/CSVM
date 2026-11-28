@@ -23,7 +23,7 @@ public class CareerCargoTests
     public void Crates_FillTheHoldDearestFirst_AndTheRestSellAtOnceAtHalfTheBase()
     {
         var state = Gang(2);
-        Assert.Equal(4, state.CargoHoldCap);
+        Assert.Equal(4, state.Zeppelin.CargoHoldCap);
 
         var outcome = Fly(state, Crates((GoodsKind.Fuel, 3), (GoodsKind.Valuables, 2), (GoodsKind.Liquor, 1))).Prizes!;
 
@@ -118,7 +118,7 @@ public class CareerCargoTests
         Assert.Equal(3, state.Planes.Count);
         Assert.Single(state.FoundPlanes);
         Assert.True(state.PrizePending);
-        Assert.Null(state.Accept(state.Board.Offers[0].Id));
+        Assert.Null(state.Accept(state.Voyage.Board.Offers[0].Id));
         Assert.False(state.KeepFoundPlane(0));
     }
 
@@ -138,7 +138,7 @@ public class CareerCargoTests
         Assert.Single(state.Hold.Engines);
         Assert.Empty(state.FoundPlanes);
         Assert.Equal(3, state.Planes.Count);
-        Assert.NotNull(state.Accept(state.Board.Offers[0].Id));
+        Assert.NotNull(state.Accept(state.Voyage.Board.Offers[0].Id));
     }
 
     [Fact]
@@ -165,12 +165,12 @@ public class CareerCargoTests
     public void ACapturedZeppelin_SellsForItsPrice_OrRansomsForTheShare()
     {
         var state = Gang(2);
-        int threat = state.Board.Offers[0].Threat;
+        int threat = state.Voyage.Board.Offers[0].Threat;
         Fly(state, Prize(PrizeKind.Zeppelin), Prize(PrizeKind.Zeppelin));
         var prize = state.ZeppelinPrizes[0];
         Assert.Equal(threat * 15000, prize.Price);
         Assert.Equal((int)System.Math.Round(prize.Price * 0.6, System.MidpointRounding.AwayFromZero), prize.Ransom(state.Tunes));
-        Assert.Null(state.Accept(state.Board.Offers[0].Id));
+        Assert.Null(state.Accept(state.Voyage.Board.Offers[0].Id));
         int cash = state.Ledger.Cash;
 
         Assert.True(state.SettleZeppelinPrize(0, ransom: false));
@@ -195,7 +195,7 @@ public class CareerCargoTests
         Assert.Equal(state.FoundPlanes[0].Build.Name, Assert.Single(loaded.FoundPlanes).Build.Name);
         Assert.Equal(state.ZeppelinPrizes, loaded.ZeppelinPrizes);
         Assert.True(loaded.PrizePending);
-        Assert.Null(loaded.Accept(loaded.Board.Offers[0].Id));
+        Assert.Null(loaded.Accept(loaded.Voyage.Board.Offers[0].Id));
         Assert.Equal(text, CareerStore.Serialize(loaded));
     }
 
@@ -231,7 +231,7 @@ public class CareerCargoTests
             Crates = parts.SelectMany(p => p.Crates).GroupBy(c => c.Key).ToDictionary(g => g.Key, g => g.Sum(c => c.Value)),
             Prizes = parts.SelectMany(p => p.Prizes).ToList(),
         };
-        Assert.NotNull(state.Accept(state.Board.Offers[0].Id));
+        Assert.NotNull(state.Accept(state.Voyage.Board.Offers[0].Id));
         return state.CompleteSortie(result, a => Stock.ForModel(StockAirframes.Node(a)));
     }
 

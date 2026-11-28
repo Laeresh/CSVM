@@ -150,7 +150,7 @@ public class CareerModifiersTests
     public void AnAcceptedContract_SavesNoModifier_AndRollsTheSameAfterALoad()
     {
         var state = Gang();
-        var contract = state.Accept(state.Board.Offers[0].Id)!;
+        var contract = state.Accept(state.Voyage.Board.Offers[0].Id)!;
         string text = CareerStore.Serialize(state);
 
         // The rivals' aces carry names, one of which ("Fairweather") holds a key word.

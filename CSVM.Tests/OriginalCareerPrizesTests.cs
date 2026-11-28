@@ -26,7 +26,7 @@ public class OriginalCareerPrizesTests
         var state = career.Current!;
         var lines = shell.Compose().Lines.Select(l => l.Text).ToList();
 
-        int room = state.CargoHoldCap - 2;
+        int room = state.Zeppelin.CargoHoldCap - 2;
         Assert.Contains("Stowed in the hold: 2 x Valuables", lines);
         Assert.Contains($"Stowed in the hold: {room} x Fuel", lines);
         Assert.Contains("Hold full, sold: 2 x Fuel", lines);
@@ -41,7 +41,7 @@ public class OriginalCareerPrizesTests
         Assert.Contains("    sell or ransom it at PORT, SELL", lines);
 
         var captives = outcome.Captives!;
-        Assert.Equal(state.BrigCap, captives.Held.Count);
+        Assert.Equal(state.Zeppelin.BrigCap, captives.Held.Count);
         Assert.NotEqual(Captive.Unnamed, captives.Held[0].Name(Names));
         Assert.Contains("Brig: " + captives.Held[0].Name(Names) + ", pilot", lines);
         Assert.Contains("Brig: " + captives.Held[1].Name(Names) + ", crew", lines);
@@ -128,16 +128,16 @@ public class OriginalCareerPrizesTests
     {
         var shell = Captured(out var career, out _);
         var state = career.Current!;
-        Assert.True(state.MoorAt("catalina"));
+        Assert.True(state.Voyage.MoorAt("catalina"));
         int dear = state.CargoPrice(GoodsKind.Valuables);
-        Assert.True(state.MoorAt("sky-haven"));
+        Assert.True(state.Voyage.MoorAt("sky-haven"));
         Assert.True(dear > state.CargoPrice(GoodsKind.Valuables), "Catalina pays more for valuables than Sky Haven");
-        Assert.True(state.MoorAt("catalina"));
+        Assert.True(state.Voyage.MoorAt("catalina"));
 
         var one = Trade(shell, "Valuables crate");
         Assert.Equal("2\tValuables crate\t" + Money(dear), one.Label);
-        Assert.Contains("Cargo hold: " + state.CargoHoldCap.ToString(CultureInfo.InvariantCulture) + " of "
-            + state.CargoHoldCap.ToString(CultureInfo.InvariantCulture) + " crates", Lines(shell));
+        Assert.Contains("Cargo hold: " + state.Zeppelin.CargoHoldCap.ToString(CultureInfo.InvariantCulture) + " of "
+            + state.Zeppelin.CargoHoldCap.ToString(CultureInfo.InvariantCulture) + " crates", Lines(shell));
 
         int cash = state.Ledger.Cash;
         Press(shell, one.Key);
@@ -185,7 +185,7 @@ public class OriginalCareerPrizesTests
         Press(shell, OriginalCareerScreen.StartKey);
 
         var state = career.Current!;
-        var contract = state.Accept(state.Board.Offers[0].Id)!;
+        var contract = state.Accept(state.Voyage.Board.Offers[0].Id)!;
         var result = OriginalCareerScreen.PrizeHaul(state);
         outcome = career.CompleteSortie(contract, result)!;
         var ending = new SortieEnding(true, Array.Empty<MissionObjective>(), false, false, 60f, result);

@@ -19,7 +19,7 @@ public class CareerBrigTests
     public void Captives_FillTheBrigPilotsFirst_AndTheRestAreReleased()
     {
         var state = Gang();
-        Assert.Equal(2, state.BrigCap);
+        Assert.Equal(2, state.Zeppelin.BrigCap);
 
         var outcome = Fly(state, new CapturedPrize(PrizeKind.Transport, "cargozep1", 3), new CapturedPrize(PrizeKind.Transport, "cargozep2", 2)).Captives!;
 
@@ -34,14 +34,14 @@ public class CareerBrigTests
         Assert.Empty(next.Held);
         Assert.Single(next.Released);
         Assert.Equal(2, state.Captives.Count);
-        Assert.NotNull(state.Accept(state.Board.Offers[0].Id));
+        Assert.NotNull(state.Accept(state.Voyage.Board.Offers[0].Id));
     }
 
     [Fact]
     public void ACaptive_IsRansomedAtThePort_OnTheRansomLine()
     {
         var state = Gang();
-        int threat = state.Board.Offers[0].Threat;
+        int threat = state.Voyage.Board.Offers[0].Threat;
         Fly(state, new CapturedPrize(PrizeKind.Transport, "cargozep1", 2));
         Assert.Equal(2000 * threat, state.Captives[0].Ransom);
         Assert.Equal(500 * threat, state.Captives[1].Ransom);
@@ -95,7 +95,7 @@ public class CareerBrigTests
     public void ACaptive_FlewForTheContractsTarget_AndAnOlderSavesCaptiveHasNoFaction_ButIsRansomed()
     {
         var state = Gang();
-        string target = state.Board.Offers[0].TargetFaction!;
+        string target = state.Voyage.Board.Offers[0].TargetFaction!;
         Fly(state, new CapturedPrize(PrizeKind.Transport, "cargozep1", 2));
         Assert.All(state.Captives, c => Assert.Equal(target, c.Faction));
         Assert.Equal(state.Captives, CareerStore.Deserialize(CareerStore.Serialize(state))!.Captives);
@@ -167,13 +167,13 @@ public class CareerBrigTests
         var state = Gang();
         Fly(state, new CapturedPrize(PrizeKind.Transport, "cargozep1", 1));
         var captive = state.Captives[0];
-        var (standing, fame) = (state.Standing.Of(captive.Faction), state.Fame);
+        var (standing, fame) = (state.Standing.Of(captive.Faction), state.Notoriety.Fame);
 
         Assert.False(state.ReleaseCaptive(1));
         Assert.True(state.ReleaseCaptive(0));
 
         Assert.Equal(standing + state.Tunes.CaptiveReleaseStanding, state.Standing.Of(captive.Faction));
-        Assert.Equal(fame + state.Tunes.CaptiveReleaseFame, state.Fame);
+        Assert.Equal(fame + state.Tunes.CaptiveReleaseFame, state.Notoriety.Fame);
         Assert.Empty(state.Captives);
     }
 
@@ -223,7 +223,7 @@ public class CareerBrigTests
 
     private static SortieOutcome Fly(CareerState state, params CapturedPrize[] prizes)
     {
-        Assert.NotNull(state.Accept(state.Board.Offers[0].Id));
+        Assert.NotNull(state.Accept(state.Voyage.Board.Offers[0].Id));
         return state.CompleteSortie(new SortieResult { PrimaryMet = false, Prizes = prizes.ToList() });
     }
 

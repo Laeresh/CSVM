@@ -103,7 +103,7 @@ public class CareerAceTests
     {
         var planes = Enumerable.Range(0, 2).Select(i => new CustomPlaneDef { Name = $"Plane {i}", Airframe = 5, Engine = 1, PaintPattern = CustomPlaneDef.StockPattern });
         var state = CareerState.New("Sky Gang", 0x4A_06, planes, Tunes);
-        var contract = state.Accept(state.Board.Offers[0].Id)!;
+        var contract = state.Accept(state.Voyage.Board.Offers[0].Id)!;
         var ace = RolledAce.Roll(contract, Names, Tunes);
         string text = CareerStore.Serialize(state);
 

@@ -128,14 +128,14 @@ public class CareerCrewTests
         Assert.Equal(PlaneParts.Engine, painted.DamagedParts);
         Assert.Equal(2, painted.Kills);
         Assert.Equal(300, loaded.Hold.RoundsOf(new AmmoLine(2, AmmoKind.DumDum)));
-        Assert.Equal(4, loaded.Shelf.RocketsOf("wep_05"));
-        Assert.Equal(6, loaded.Board.NextId);
+        Assert.Equal(4, loaded.Voyage.Shelf.RocketsOf("wep_05"));
+        Assert.Equal(6, loaded.Voyage.Board.NextId);
 
         // Saving writes version 3, which reads back to the same crew, moored at the start port.
         string v3 = CareerStore.Serialize(loaded);
         Assert.StartsWith("{\n  \"version\": 3,", v3.Replace("\r\n", "\n", StringComparison.Ordinal), StringComparison.Ordinal);
         Assert.Equal(v3, CareerStore.Serialize(CareerStore.Deserialize(v3)!));
-        Assert.Equal(CareerPorts.Start, loaded.Moored);
+        Assert.Equal(CareerPorts.Start, loaded.Voyage.Moored);
     }
 
     [Fact]
@@ -204,7 +204,7 @@ public class CareerCrewTests
         var state = NewCareer(2);
         int cash = state.Ledger.Cash;
         int bill = state.WageBill;
-        var candidate = state.Recruits.Candidates[1];
+        var candidate = state.Voyage.Recruits.Candidates[1];
         int fee = (int)Math.Round(candidate.Wage * state.Tunes.HireFeeWeeks, MidpointRounding.AwayFromZero);
         Assert.Equal(fee, state.HireFee(candidate));
 
@@ -212,8 +212,8 @@ public class CareerCrewTests
 
         Assert.Same(candidate, hired);
         Assert.Equal(3, hired!.Id);
-        Assert.DoesNotContain(candidate, state.Recruits.Candidates);
-        Assert.Equal(state.Tunes.RecruitPoolSize - 1, state.Recruits.Candidates.Count);
+        Assert.DoesNotContain(candidate, state.Voyage.Recruits.Candidates);
+        Assert.Equal(state.Tunes.RecruitPoolSize - 1, state.Voyage.Recruits.Candidates.Count);
         Assert.Equal(cash - fee, state.Ledger.Cash);
         Assert.Equal((LedgerCategory.Wages, -fee), (state.Ledger.Entries.Last().Category, state.Ledger.Entries.Last().Cash));
         Assert.Equal(bill + candidate.Wage, state.WageBill);
@@ -223,44 +223,44 @@ public class CareerCrewTests
         Assert.True(state.Dismiss(hired.Id));
         Assert.False(state.Dismiss(state.Captain.Id));
         Assert.Equal(bill, state.WageBill);
-        Assert.DoesNotContain(candidate, state.Recruits.Candidates);
+        Assert.DoesNotContain(candidate, state.Voyage.Recruits.Candidates);
     }
 
     [Fact]
     public void Payday_ChargesTheWageBillAndRestocksThePool()
     {
         var state = NewCareer(2);
-        state.Hire(state.Recruits.Candidates[0]);
+        state.Hire(state.Voyage.Recruits.Candidates[0]);
         state.Dismiss(state.Crew.First(c => c.Role == CrewRole.Mechanic).Id);
         int bill = state.WageBill;
 
         state.AdvanceDays(CareerTunes.DaysPerWeek);
 
         Assert.Contains(state.Ledger.Entries, e => e.Category == LedgerCategory.Wages && e.Cash == -bill);
-        Assert.Equal(state.Tunes.RecruitPoolSize, state.Recruits.Candidates.Count);
-        Assert.Empty(state.Recruits.HiredSlots);
+        Assert.Equal(state.Tunes.RecruitPoolSize, state.Voyage.Recruits.Candidates.Count);
+        Assert.Empty(state.Voyage.Recruits.HiredSlots);
     }
 
     [Fact]
     public void Store_KeepsAHiredCandidateOutOfTheSameWeeksPool()
     {
         var state = NewCareer(2);
-        var candidate = state.Recruits.Candidates[2];
+        var candidate = state.Voyage.Recruits.Candidates[2];
         state.Hire(candidate);
         state.AdvanceDays(3);
 
         string text = CareerStore.Serialize(state);
         var loaded = CareerStore.Deserialize(text)!;
 
-        Assert.Equal(DescribeAll(state.Recruits.Candidates), DescribeAll(loaded.Recruits.Candidates));
-        Assert.Equal(state.Tunes.RecruitPoolSize - 1, loaded.Recruits.Candidates.Count);
+        Assert.Equal(DescribeAll(state.Voyage.Recruits.Candidates), DescribeAll(loaded.Voyage.Recruits.Candidates));
+        Assert.Equal(state.Tunes.RecruitPoolSize - 1, loaded.Voyage.Recruits.Candidates.Count);
         Assert.Equal(text, CareerStore.Serialize(loaded));
 
         // A save written without the field, as a version 1 file is, offers the whole pool.
         int at = text.IndexOf("\"recruits\"", StringComparison.Ordinal);
         int end = text.IndexOf("\"board\"", StringComparison.Ordinal);
         var bare = CareerStore.Deserialize(text.Remove(at, end - at))!;
-        Assert.Equal(state.Tunes.RecruitPoolSize, bare.Recruits.Candidates.Count);
+        Assert.Equal(state.Tunes.RecruitPoolSize, bare.Voyage.Recruits.Candidates.Count);
     }
 
     [Fact]
@@ -298,7 +298,7 @@ public class CareerCrewTests
     {
         var state = NewCareer(3);
         var (captain, pilot) = (state.Captain, state.Crew[1]);
-        state.Accept(state.Board.Offers[0].Id);
+        state.Accept(state.Voyage.Board.Offers[0].Id);
         var result = new SortieResult
         {
             PrimaryMet = true,
@@ -384,11 +384,11 @@ public class CareerCrewTests
     public void Hire_IsRefusedWhenCashCannotCoverTheFee()
     {
         var state = NewCareer(2);
-        var candidate = state.Recruits.Candidates[0];
+        var candidate = state.Voyage.Recruits.Candidates[0];
         state.Ledger.TrySpend(state.Day, LedgerCategory.Upkeep, state.Ledger.Cash - state.HireFee(candidate) + 1, "spent");
 
         Assert.Null(state.Hire(candidate));
-        Assert.Contains(candidate, state.Recruits.Candidates);
+        Assert.Contains(candidate, state.Voyage.Recruits.Candidates);
         Assert.Equal(state.HireFee(candidate) - 1, state.Ledger.Cash);
     }
 

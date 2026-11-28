@@ -41,7 +41,7 @@ public enum LedgerCategory
     /// <summary>The crew's shares of a contract's pay or a salvage sale under the Articles.</summary>
     Shares,
 
-    /// <summary>A lawful port's weekly fee to look away from a wanted gang (<see cref="CareerState.LawFee"/>).</summary>
+    /// <summary>A lawful port's weekly fee to look away from a wanted gang (<see cref="Notoriety.LawFee"/>).</summary>
     LawFee,
 
     /// <summary>What an event's answer earned, cost or added to the debt (<see cref="CareerState.AnswerEvent"/>).</summary>

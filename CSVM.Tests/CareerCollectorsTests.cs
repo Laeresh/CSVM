@@ -37,7 +37,7 @@ public class CareerCollectorsTests
         Assert.Equal("Not this week", state.AnswerEvent(1)!.Text);
         state.AdvanceDays(CareerTunes.DaysPerWeek);
 
-        Assert.Same(state.Moored, state.PendingDefence);
+        Assert.Same(state.Voyage.Moored, state.PendingDefence);
         Assert.Equal(DefenceKind.Collectors, state.PendingDefenceKind);
         ulong ambushSeed = CareerDice.For(state.Seed, "defence", state.Day).Next(0);
         Assert.NotEqual(ambushSeed, state.DefenceContract!.Seed);
@@ -107,12 +107,12 @@ public class CareerCollectorsTests
             s.AdvanceDays(CareerTunes.DaysPerWeek);
             s.SkipToNextEvent();
             Assert.Equal(day, s.Day);
-            Assert.Null(s.Accept(s.Board.Offers[0].Id));
-            Assert.Equal("The career is over", s.TripQuote(CareerPorts.All.First(p => p != s.Moored).Id).Refusal);
-            Assert.Null(s.Hire(s.Recruits.Candidates[0]));
+            Assert.Null(s.Accept(s.Voyage.Board.Offers[0].Id));
+            Assert.Equal("The career is over", s.Voyage.TripQuote(CareerPorts.All.First(p => p != s.Voyage.Moored).Id).Refusal);
+            Assert.Null(s.Hire(s.Voyage.Recruits.Candidates[0]));
             Assert.Equal("The career is over", s.QueueRepairRefusal(0));
-            Assert.Equal("The career is over", s.UpgradeRefusal(ZeppelinModule.Engines));
-            var (rocket, _) = s.Shelf.RocketStock.First();
+            Assert.Equal("The career is over", s.Zeppelin.UpgradeRefusal(ZeppelinModule.Engines));
+            var (rocket, _) = s.Voyage.Shelf.RocketStock.First();
             Assert.False(s.BuyRockets(rocket, 1));
             Assert.Null(s.TakeDefence());
             s.PendingEvent = new PendingEvent("camera-plane", s.Day);
@@ -140,7 +140,7 @@ public class CareerCollectorsTests
         foreach (var kind in new[] { DefenceKind.Ambush, DefenceKind.Hunt })
         {
             var state = Gang(cash: 8_000);
-            state.PendingDefence = state.Moored;
+            state.PendingDefence = state.Voyage.Moored;
             state.PendingDefenceKind = kind;
             state.TakeDefence();
 
@@ -155,12 +155,12 @@ public class CareerCollectorsTests
     public void APaydayAtHeat100_RaisesTheHunt_AtTheMooring()
     {
         var state = Gang(cash: 50_000);
-        state.Heat = Heat.Max;
-        state.HeatThisWeek = true;
+        state.Notoriety.Heat = Heat.Max;
+        state.Notoriety.HeatThisWeek = true;
 
         state.AdvanceDays(CareerTunes.DaysPerWeek);
 
-        Assert.Same(state.Moored, state.PendingDefence);
+        Assert.Same(state.Voyage.Moored, state.PendingDefence);
         Assert.Equal(DefenceKind.Hunt, state.PendingDefenceKind);
         Assert.NotEqual(CareerDice.For(state.Seed, "defence", state.Day).Next(0), state.DefenceContract!.Seed);
     }
@@ -171,8 +171,8 @@ public class CareerCollectorsTests
         var state = Gang(cash: 0, new CareerTunes { StartingCash = 0, EventChances = CareerTunes.Quiet.EventChances, AmbushChance = 0, AmbushChancePerThreatFloor = 0 });
         state.MissedInstalment = 1_000;
         state.AdvanceDays(CareerTunes.DaysPerWeek - 1);
-        var to = CareerPorts.All.Where(p => p != state.Moored).OrderByDescending(p => CareerTravel.Km(state.Moored, p)).First();
-        state.Ledger.Earn(state.Day, LedgerCategory.Sale, state.TripQuote(to.Id).Fuel);
+        var to = CareerPorts.All.Where(p => p != state.Voyage.Moored).OrderByDescending(p => CareerTravel.Km(state.Voyage.Moored, p)).First();
+        state.Ledger.Earn(state.Day, LedgerCategory.Sale, state.Voyage.TripQuote(to.Id).Fuel);
 
         Assert.False(state.Travel(to.Id).Ambush);
 

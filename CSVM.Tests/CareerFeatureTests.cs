@@ -46,7 +46,7 @@ public class CareerFeatureTests
     {
         var (feature, store) = Feature();
         feature.Start("Rusty Gulls");
-        int offer = feature.Current!.Board.Offers[0].Id;
+        int offer = feature.Current!.Voyage.Board.Offers[0].Id;
 
         feature.Wait();
         Assert.True(feature.Accept(offer));
@@ -64,7 +64,7 @@ public class CareerFeatureTests
     {
         var (feature, _) = Feature();
         feature.Start("Rusty Gulls");
-        feature.Current!.PendingDefence = feature.Current.Moored;
+        feature.Current!.PendingDefence = feature.Current.Voyage.Moored;
 
         Assert.False(feature.Wait());
         Assert.Equal(0, feature.Current.Day);
@@ -79,7 +79,7 @@ public class CareerFeatureTests
     {
         var (feature, store) = Feature();
         feature.Start("Rusty Gulls");
-        var contract = feature.Current!.Board.Offers[0];
+        var contract = feature.Current!.Voyage.Board.Offers[0];
         feature.Accept(contract.Id);
         int day = feature.Current.Day;
         var result = new SortieResult
@@ -122,7 +122,7 @@ public class CareerFeatureTests
     {
         var (feature, _) = Feature();
         feature.Start("Rusty Gulls");
-        var line = feature.Current!.Shelf.SpecialistStock.First().Key;
+        var line = feature.Current!.Voyage.Shelf.SpecialistStock.First().Key;
 
         Assert.True(feature.BuyRounds(line, 1));
         Assert.Equal(PortShelf.RoundsPerLot, feature.Current.Hold.RoundsOf(line));
@@ -134,7 +134,7 @@ public class CareerFeatureTests
     {
         var (feature, store) = Feature();
         feature.Start("Rusty Gulls");
-        int airframe = feature.Current!.Shelf.Airframes.Select(p => p.Key).MinBy(a => Flight.Hangar.HangarEconomy.Airframes[a].Cost);
+        int airframe = feature.Current!.Voyage.Shelf.Airframes.Select(p => p.Key).MinBy(a => Flight.Hangar.HangarEconomy.Airframes[a].Cost);
 
         Assert.True(feature.BuyAirframe(airframe));
         var saved = store.Load("Rusty Gulls")!;
@@ -156,13 +156,13 @@ public class CareerFeatureTests
     {
         var (feature, store) = Feature();
         feature.Start("Rusty Gulls");
-        var candidate = feature.Current!.Recruits.Candidates[0];
+        var candidate = feature.Current!.Voyage.Recruits.Candidates[0];
 
         Assert.True(feature.Hire(candidate));
         Assert.False(feature.Hire(candidate));
         var saved = store.Load("Rusty Gulls")!;
         Assert.Contains(saved.Crew, c => c.Id == candidate.Id && c.Name == candidate.Name);
-        Assert.Equal(feature.Current.Recruits.Candidates.Count, saved.Recruits.Candidates.Count);
+        Assert.Equal(feature.Current.Voyage.Recruits.Candidates.Count, saved.Voyage.Recruits.Candidates.Count);
 
         Assert.False(feature.Fire(feature.Current.Captain.Id));
         Assert.True(feature.Fire(candidate.Id));

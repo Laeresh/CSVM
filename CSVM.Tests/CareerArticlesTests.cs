@@ -28,7 +28,7 @@ public class CareerArticlesTests
         double share = mode switch { ArticlesMode.Wages => 0, ArticlesMode.Shares => tunes.SharesShare, _ => tunes.MixedShare };
         Assert.Equal(state.Crew.Sum(c => (int)Math.Round(c.Wage * wage, MidpointRounding.AwayFromZero)), state.WageBill);
 
-        state.Accept(state.Board.Offers[0].Id);
+        state.Accept(state.Voyage.Board.Offers[0].Id);
         state.CompleteSortie(new SortieResult { PrimaryMet = true });
 
         // Each of the three members past the captain takes the mode's share, in one Shares line.
@@ -106,7 +106,7 @@ public class CareerArticlesTests
     {
         var state = NewCareer(2);
         state.Ledger.TrySpend(0, LedgerCategory.Upkeep, state.Ledger.Cash);
-        state.WreckGasCells();
+        state.Zeppelin.WreckGasCells();
 
         state.AdvanceDays(CareerTunes.DaysPerWeek);
 
@@ -120,7 +120,7 @@ public class CareerArticlesTests
         var state = NewCareer(3);
         var tunes = state.Tunes;
         var (dead, alive) = (state.Crew[1], state.Crew[2]);
-        state.Accept(state.Board.Offers[0].Id);
+        state.Accept(state.Voyage.Board.Offers[0].Id);
         var result = new SortieResult { PrimaryMet = true };
         result.Planes.Add(new PlaneReport { Plane = 1, Pilot = dead.Id, Crashed = true, Injury = InjuryOutcome.Killed });
 
@@ -137,12 +137,12 @@ public class CareerArticlesTests
         var state = NewCareer(3);
         var (loyal, plain) = (state.Crew[1], state.Crew[2]);
         loyal.Traits = PilotTraits.Loyal;
-        for (int day = 0; day < 365 && state.Board.Offers.All(o => o.Job != JobType.CargoRaid); day++)
+        for (int day = 0; day < 365 && state.Voyage.Board.Offers.All(o => o.Job != JobType.CargoRaid); day++)
         {
             state.AdvanceDays(1);
         }
 
-        var raid = state.Board.Offers.First(o => o.Job == JobType.CargoRaid);
+        var raid = state.Voyage.Board.Offers.First(o => o.Job == JobType.CargoRaid);
         (loyal.Morale, plain.Morale) = (50, 50);
         state.Accept(raid.Id);
         state.CompleteSortie(new SortieResult { PrimaryMet = false });
@@ -160,8 +160,8 @@ public class CareerArticlesTests
         var tunes = state.Tunes;
         var (stays, leaves) = (state.Crew[1], state.Crew[2]);
         leaves.Morale = 0;
-        var far = CareerPorts.All.Where(p => p != state.Moored).MaxBy(p => state.TripQuote(p.Id).Days)!;
-        int days = state.TripQuote(far.Id).Days;
+        var far = CareerPorts.All.Where(p => p != state.Voyage.Moored).MaxBy(p => state.Voyage.TripQuote(p.Id).Days)!;
+        int days = state.Voyage.TripQuote(far.Id).Days;
         Assert.True(days > tunes.LongTripDays);
 
         Assert.Null(state.Travel(far.Id).Refusal);

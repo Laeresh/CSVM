@@ -30,7 +30,7 @@ public class CareerGunnerNavigatorTests
     {
         var state = CareerState.New("Pool Gang", Seed, Planes(2));
         var tunes = state.Tunes;
-        var ground = state.Ports.SelectMany(port => Enumerable.Range(0, 60).SelectMany(week =>
+        var ground = state.Voyage.Ports.SelectMany(port => Enumerable.Range(0, 60).SelectMany(week =>
         {
             var pool = new RecruitPool();
             pool.Restock(port.Seed, week, tunes);
@@ -49,8 +49,8 @@ public class CareerGunnerNavigatorTests
         });
 
         // Each port draws on its own seed, so two ports' pools differ in a week.
-        var a = state.Ports[0].Recruits.Candidates.Select(c => c.Name + c.Role);
-        var b = state.Ports[1].Recruits.Candidates.Select(c => c.Name + c.Role);
+        var a = state.Voyage.Ports[0].Recruits.Candidates.Select(c => c.Name + c.Role);
+        var b = state.Voyage.Ports[1].Recruits.Candidates.Select(c => c.Name + c.Role);
         Assert.NotEqual(a, b);
     }
 
@@ -160,8 +160,8 @@ public class CareerGunnerNavigatorTests
             state.Enlist(new CrewMember("Hand " + state.Crew.Count, CrewRole.Navigator));
         }
 
-        Assert.Equal(state.CrewQuartersCap, state.Crew.Count);
-        Assert.Null(state.Hire(state.Recruits.Candidates[0]));
+        Assert.Equal(state.Zeppelin.CrewQuartersCap, state.Crew.Count);
+        Assert.Null(state.Hire(state.Voyage.Recruits.Candidates[0]));
     }
 
     private static CustomPlaneDef[] Planes(int n) =>

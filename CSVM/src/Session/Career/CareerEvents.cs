@@ -271,7 +271,7 @@ public sealed class CareerEvents
             .Replace("{crew}", state.Crew.FirstOrDefault(c => c.Id == pending.Crew)?.Name ?? string.Empty, StringComparison.Ordinal)
             .Replace("{faction}", Named(pending.Faction), StringComparison.Ordinal)
             .Replace("{rival}", Named(pending.Rival), StringComparison.Ordinal)
-            .Replace("{port}", state.Moored.Name, StringComparison.Ordinal);
+            .Replace("{port}", state.Voyage.Moored.Name, StringComparison.Ordinal);
     }
 
     /// <summary>The event <paramref name="id"/>, or null for none or an id the table lacks.</summary>
@@ -310,13 +310,13 @@ public sealed class CareerEvents
     private static bool Holds(GangEvent ev, CareerState s)
     {
         var w = ev.When;
-        return In(s.Heat, w.HeatMin, w.HeatMax)
+        return In(s.Notoriety.Heat, w.HeatMin, w.HeatMax)
             && In(s.Standing.Of(FactionOf(w, s)), w.StandingMin, w.StandingMax)
             && In(s.Ledger.Cash, w.CashMin, w.CashMax)
             && In(s.Ledger.Debt, w.DebtMin, w.DebtMax)
             && (w.Module is not { } module || In(s.Zeppelin.Level(module), w.ModuleMin, w.ModuleMax))
             && (!w.Mutiny || s.MutinyBrewing)
-            && (!w.Lawful || Heat.Lawful(s.Moored, Factions.Shipped))
+            && (!w.Lawful || Heat.Lawful(s.Voyage.Moored, Factions.Shipped))
             && (!w.CellsSound || !s.Zeppelin.GasCellsWrecked)
             && (!w.Captive || s.Captives.Count > 0)
             && (!w.QuartersRoom || !s.QuartersFull)
@@ -338,7 +338,7 @@ public sealed class CareerEvents
 
     private static string? FactionOf(EventConditions w, CareerState s) => w.Faction switch
     {
-        EventConditions.Owner => s.Moored.Nation,
+        EventConditions.Owner => s.Voyage.Moored.Nation,
         EventConditions.Best => s.Standing.All.OrderByDescending(f => f.Value).ThenBy(f => f.Key, StringComparer.Ordinal).Select(f => f.Key).FirstOrDefault(),
         var id => id,
     };

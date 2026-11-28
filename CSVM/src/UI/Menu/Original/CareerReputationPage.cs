@@ -30,12 +30,12 @@ internal static class CareerReputationPage
         ArgumentNullException.ThrowIfNull(state);
         var lines = new List<string>
         {
-            string.Format(CultureInfo.InvariantCulture, "Heat {0} of {1}, fame {2}", state.Heat, Heat.Max, state.Fame),
-            Array.Find(HeatSteps, h => state.Heat < h.Line) is { What: not null } next
+            string.Format(CultureInfo.InvariantCulture, "Heat {0} of {1}, fame {2}", state.Notoriety.Heat, Heat.Max, state.Notoriety.Fame),
+            Array.Find(HeatSteps, h => state.Notoriety.Heat < h.Line) is { What: not null } next
                 ? string.Format(CultureInfo.InvariantCulture, "At {0}: {1}", next.Line, next.What)
                 : "The hunt is on",
         };
-        if (state.HuntedRegion is { } region)
+        if (state.Notoriety.HuntedRegion is { } region)
         {
             lines.Add("Hunted region: " + OriginalCareerScreen.Words(region));
         }
@@ -48,7 +48,7 @@ internal static class CareerReputationPage
     public static List<string> Met(CareerState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        var named = state.Board.Offers.Cast<Contract?>().Append(state.ActiveContract)
+        var named = state.Voyage.Board.Offers.Cast<Contract?>().Append(state.ActiveContract)
             .SelectMany(c => new[] { c?.EmployerFaction, c?.TargetFaction });
         return state.Standing.All.Keys.Concat(named).OfType<string>().Distinct(StringComparer.Ordinal)
             .OrderByDescending(state.Standing.Of).ThenBy(Name, StringComparer.Ordinal).ToList();
