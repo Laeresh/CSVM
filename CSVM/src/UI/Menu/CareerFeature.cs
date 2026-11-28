@@ -254,6 +254,9 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Sets a wing's hardpoints on plane <paramref name="plane"/>, as <see cref="CareerState.FitHardpoints"/> rules.</summary>
     public bool FitHardpoints(int plane, int wing, int count) => Change(c => HasPlane(c, plane) && c.FitHardpoints(plane, wing, count));
 
+    /// <summary>Renames plane <paramref name="plane"/>, as <see cref="CareerState.RenamePlane"/> rules.</summary>
+    public bool RenamePlane(int plane, string name) => Change(c => c.RenamePlane(plane, name));
+
     /// <summary>Copies plane <paramref name="plane"/>'s paint scheme onto the gang, as <see cref="CareerState.PaintGang"/> rules.</summary>
     public bool PaintGang(int plane) => Change(c => HasPlane(c, plane) && c.PaintGang(plane));
 

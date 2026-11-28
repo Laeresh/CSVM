@@ -55,7 +55,7 @@ internal readonly record struct MapWindow(double West, double East, double South
 /// <summary>
 /// The career's strategic map, two paper sheets lying on the table. The mainland sheet fills the
 /// screen; Hawaii is a small sheet over its open Pacific. The nations lie semi-transparent and
-/// outlined over each sheet's Natural Earth ground, with a pin per port. Each window is a plain
+/// outlined over each sheet's Natural Earth ground, with a city per port and the gang's zeppelin. Each window is a plain
 /// latitude/longitude rectangle mapped linearly (no projection), the same windows
 /// <c>scripts/CropCareerMapGround.ps1</c> cut the sheets to. The menu has no polygon fill, so a
 /// nation is filled with one-pixel rows.
@@ -79,9 +79,20 @@ internal static class CareerMapPage
     private const float PinReach = 7f;
 
     private const float FillOpacity = 0.35f;
-    private const float PinSize = 6f;
-    private const float MooredPinSize = 9f;
-    private const float PickRing = 14f;
+    private const float PickRing = 16f;
+
+    // A port city's foot below its pin (CityBlocks).
+    private const float CityFoot = 3f;
+
+    // The pause sheet's own zeppelin icon (escape.zrd's MYZEP), 49 by 165 px nose up, shrunk to the
+    // map's scale. Moored it lies level just above its port's city.
+    private const string ZeppelinIcon = "NW-m1wv_icon";
+    private const float ZeppelinScale = 0.3f;
+    private const float MooredLift = 14f;
+
+    // A port's city: three blocks on a base line, each (left, top, width) off the pin, their foot at
+    // the pin's y plus CityFoot.
+    private static readonly (float X, float Y, float W)[] CityBlocks = { (-6f, -1f, 3.5f), (-2f, -6f, 4f), (2.5f, -3f, 3.5f) };
 
     // A muted fill per nation, cycled in the file's (name) order.
     private static readonly BoardTint[] Tints =
@@ -144,9 +155,10 @@ internal static class CareerMapPage
         return (left, top, right - left, bottom - top);
     }
 
-    /// <summary>The two sheets, the nations and the pins, <paramref name="moored"/> marked and
-    /// <paramref name="picked"/> ringed.</summary>
-    public static void Compose(BoardLayers layers, CareerNations nations, Port moored, Port? picked)
+    /// <summary>The two sheets, the nations and a city per port, <paramref name="moored"/>'s blue and
+    /// <paramref name="picked"/> ringed. The zeppelin's icon stands at <paramref name="voyage"/>, a point
+    /// and a heading in revolutions, else level above the moored city.</summary>
+    public static void Compose(BoardLayers layers, CareerNations nations, Port moored, Port? picked, (float X, float Y, float Revs)? voyage = null)
     {
         ArgumentNullException.ThrowIfNull(layers);
         ArgumentNullException.ThrowIfNull(nations);
@@ -163,15 +175,36 @@ internal static class CareerMapPage
         {
             var (x, y) = PinAt(port);
             bool here = port == moored;
-            float size = here ? MooredPinSize : PinSize;
-            layers.Fills.Add(here
-                ? new BoardFill(x - (size / 2f), y - (size / 2f), size, size, 30, 70, 170)
-                : new BoardFill(x - (size / 2f), y - (size / 2f), size, size, 160, 20, 20));
+            foreach (var (bx, by, bw) in CityBlocks)
+            {
+                float height = CityFoot - by;
+                layers.Fills.Add(here
+                    ? new BoardFill(x + bx, y + by, bw, height, 30, 70, 170)
+                    : new BoardFill(x + bx, y + by, bw, height, 160, 20, 20));
+                layers.Fills.Add(new BoardFill(x + bx, y + by, bw, height, 40, 24, 16, Border: true));
+            }
+
+            layers.Fills.Add(new BoardFill(x - 7f, y + CityFoot, 14f, 1f, 40, 24, 16));
             if (port == picked)
             {
                 layers.Fills.Add(new BoardFill(x - (PickRing / 2f), y - (PickRing / 2f), PickRing, PickRing, 0, 0, 0, Border: true));
             }
         }
+
+        var (zx, zy) = PinAt(moored);
+        var (px, py, revs) = voyage ?? (zx, zy - MooredLift, 0.25f);
+        layers.Pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Rimage, ZeppelinIcon), px, py, Centered: true, Revs: revs, Scale: ZeppelinScale));
+    }
+
+    /// <summary>The zeppelin's point and heading a share <paramref name="t"/> (0 to 1) of the way from
+    /// <paramref name="from"/>'s city to <paramref name="to"/>'s. The run eases in and out, nose on the course.</summary>
+    public static (float X, float Y, float Revs) Voyage(Port from, Port to, double t)
+    {
+        var (x0, y0) = PinAt(from);
+        var (x1, y1) = PinAt(to);
+        float s = (float)(t * t * (3.0 - (2.0 * t)));
+        float revs = (float)(Math.Atan2(x1 - x0, y0 - y1) / (2.0 * Math.PI));
+        return (x0 + ((x1 - x0) * s), y0 + ((y1 - y0) * s), revs);
     }
 
     /// <summary>A tag tied to <paramref name="port"/>'s pin, kept on the mainland sheet.</summary>
