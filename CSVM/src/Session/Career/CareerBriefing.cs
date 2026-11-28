@@ -27,7 +27,7 @@ public static class CareerBriefing
         int reserve = spec.Enemies.Count(e => e.Wave == EnemyWave.Reserve);
         string ace = spec.Ace is { } rolled
             ? Inv($"The ace {rolled.Name} flies a {Mech3.InstantAction.Airframes[rolled.Airframe].Name} in {rolled.Militia} paint")
-            : "The ace";
+            : spec.Event == EventSortieKind.PilotDuel ? "Your own pilot flies their own plane" : "The ace";
         var lines = new List<string>
         {
             spec.Job switch
@@ -81,6 +81,18 @@ public static class CareerBriefing
             lines.Add(flak > 0
                 ? Inv($"Targets: {string.Join(", ", targets)}, guarded by {Noun(MissionGenerator.FlakPrefab, flak)}.")
                 : Inv($"Targets: {string.Join(", ", targets)}."));
+        }
+
+        // B16: what the event sortie adds to its job.
+        if (spec.Event is { } kind and not (EventSortieKind.MerchantDefence or EventSortieKind.MerchantRaid))
+        {
+            lines.Insert(1, kind switch
+            {
+                EventSortieKind.PilotDuel => "A quarrel in the gang, settled in the air at the first down.",
+                EventSortieKind.Mutiny => Inv($"The deserters are making off with {first} of the gang's planes. Down them before {(int)CareerTunes.Default.DeserterEscapeSeconds / 60} minutes are out, or they are gone."),
+                EventSortieKind.CameraPlane => "The studio's camera plane flies with you; bring it through to a met primary for the studio's bonus.",
+                _ => "Bounty hunters are circling the mooring.",
+            });
         }
 
         lines.AddRange(spec.Objectives.Select(o => $"{(o.Primary ? "Primary" : "Secondary")}: {Objective(o)}."));

@@ -56,6 +56,30 @@ public class CareerSortieTests
     }
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(9)]
+    public void CareerWingmanSkill_SetsTheSeedWingmansFourSkills_AndLeavesTheCaptain(int rating)
+    {
+        var flag = "--career-wingman-skill=" + rating.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var seats = CareerDirector.SeatFreshGang(SessionSpec.Parse(new[] { "--career-seed=7", flag }), () => null).CareerSortie!.Value.Seats!;
+
+        Assert.Equal(new[] { rating, rating, rating, rating }, seats[1].Pilot!.Skills);
+        Assert.All(seats[0].Pilot!.Skills, s => Assert.Equal(0, s));
+        Assert.Equal(1, seats[1].Pilot!.Id);
+    }
+
+    [Theory]
+    [InlineData("--career-wingman-skill=10")]
+    [InlineData("--career-wingman-skill=x")]
+    public void CareerWingmanSkill_OutsideTheRatings_IsIgnored(string flag)
+    {
+        var spec = SessionSpec.Parse(new[] { "--career-seed=7", flag });
+
+        Assert.Null(spec.CareerWingmanSkill);
+        Assert.Contains(spec.Warnings, n => n.Message.Contains("--career-wingman-skill", StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(9)]
     public void PilotSkills_SetTheOriginalStatsByTheTable(int rating)

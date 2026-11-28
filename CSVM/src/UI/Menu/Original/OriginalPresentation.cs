@@ -963,6 +963,7 @@ public sealed class OriginalPresentation : IMenuPresentation
         var size = _view.GetViewportRect().Size;
         var fit = BoardFit.For(size.X, size.Y);
         changed |= TickBriefing(dt);
+        changed |= _shell.Career?.AdvanceVoyage(dt) ?? false;
         // The network door is stepped every frame whatever shows. A guest arriving, a search
         // answer or a hang-up then lands without waiting for a screen to ask.
         changed |= _shell.StepNet(dt);

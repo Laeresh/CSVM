@@ -6,14 +6,17 @@ namespace CSVM.Session.Career;
 
 /// <summary>
 /// The port's weekly recruit pool: a few pilots and ground crew, each at the fixed asking wage of
-/// <see cref="CareerTunes.WageFor"/>. The pool is pure in the career's seed and the week. A save
+/// <see cref="CareerTunes.WageFor"/>, a Greedy pilot's raised. The pool is pure in the career's seed and the week. A save
 /// keeps only which slots were hired, and a hired candidate leaves the pool until the next restock.
 /// </summary>
 public sealed class RecruitPool
 {
     private static readonly CrewRole[] GroundRoles =
         { CrewRole.Mechanic, CrewRole.Quartermaster, CrewRole.Surgeon, CrewRole.Gunner, CrewRole.Navigator, CrewRole.RadioOperator };
-    private static readonly PilotTraits[] Traits = { PilotTraits.Gunslinger, PilotTraits.Careful, PilotTraits.Hothead };
+
+    // ⚠ Append only: trait t draws pick.Unit(2 + t), so a reorder rerolls every earlier recruit.
+    private static readonly PilotTraits[] Traits =
+        { PilotTraits.Gunslinger, PilotTraits.Careful, PilotTraits.Hothead, PilotTraits.Greedy, PilotTraits.Loyal, PilotTraits.RivalAce };
 
     private readonly List<CrewMember> _slots = new();
     private readonly SortedSet<int> _hired = new();
@@ -24,18 +27,25 @@ public sealed class RecruitPool
     /// <summary>The slots hired this week, which the save keeps.</summary>
     public IEnumerable<int> HiredSlots => _hired;
 
-    /// <summary>Rolls the week's pool, replacing what was left. Pure in the seed and the week.</summary>
-    public void Restock(ulong careerSeed, int week, CareerTunes tunes)
+    /// <summary>The skill points the gang's fame lifted this week's band by (<see cref="Heat.RecruitLift"/>),
+    /// kept within the top skill. The save keeps it, so a reload rolls the same pool.</summary>
+    public int SkillLift { get; private set; }
+
+    /// <summary>Rolls the week's pool, replacing what was left. Pure in the seed, the week and
+    /// <paramref name="lift"/>, which shifts the recruit band whole, so every draw keeps its value.</summary>
+    public void Restock(ulong careerSeed, int week, CareerTunes tunes, int lift = 0)
     {
         ArgumentNullException.ThrowIfNull(tunes);
         _slots.Clear();
         _hired.Clear();
+        SkillLift = Math.Clamp(lift, 0, Math.Max(0, CrewMember.MaxSkill - tunes.RecruitSkill.Max));
+        var band = (tunes.RecruitSkill.Min + SkillLift, tunes.RecruitSkill.Max + SkillLift);
         for (int slot = 0; slot < tunes.RecruitPoolSize; slot++)
         {
             // Two streams, so the role and trait draws never share an index with CrewMember.Roll's.
             var pick = CareerDice.For(careerSeed, "recruit-pick", week, slot);
             var role = pick.Unit(0) < tunes.RecruitPilotShare ? CrewRole.Pilot : GroundRoles[pick.Range(1, 0, GroundRoles.Length - 1)];
-            var member = CrewMember.Roll(role, CareerDice.For(careerSeed, "recruits", week, slot), tunes.RecruitSkill, tunes);
+            var member = CrewMember.Roll(role, CareerDice.For(careerSeed, "recruits", week, slot), band, tunes);
             if (member.IsPilot)
             {
                 for (int t = 0; t < Traits.Length; t++)
@@ -44,6 +54,11 @@ public sealed class RecruitPool
                     {
                         member.Traits |= Traits[t];
                     }
+                }
+
+                if (member.Traits.HasFlag(PilotTraits.Greedy))
+                {
+                    member.Wage = (int)Math.Round(member.Wage * tunes.GreedyWageFactor, MidpointRounding.AwayFromZero);
                 }
             }
 

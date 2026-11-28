@@ -26,7 +26,7 @@ public enum PilotSkill
     Teamwork,
 }
 
-/// <summary>A pilot's traits; a pilot may hold any of them together.</summary>
+/// <summary>A pilot's traits; a pilot may hold any of them together. The save writes them by name.</summary>
 [Flags]
 public enum PilotTraits
 {
@@ -34,6 +34,15 @@ public enum PilotTraits
     Gunslinger = 1,
     Careful = 2,
     Hothead = 4,
+
+    /// <summary>Asks a bigger wage at hire and a bigger share under the Articles.</summary>
+    Greedy = 8,
+
+    /// <summary>Never joins a mutiny and never turns traitor; holds a code some contracts break.</summary>
+    Loyal = 16,
+
+    /// <summary>Ace of another gang: comes with a rival's grudge attached (<see cref="CrewMember.Rival"/>).</summary>
+    RivalAce = 32,
 }
 
 /// <summary>How hurt a pilot is. Killed is not a state: a killed pilot leaves the crew.</summary>
@@ -58,12 +67,16 @@ public enum InjuryOutcome
 /// One member of the gang's crew. The captain has no skills, only an injury state, and never dies.
 /// A pilot has four skills rated 0 to 9, banked experience, traits, an injury and its days left, and
 /// a kill and sortie history. Ground crew have one skill, kept for life, and no experience.
-/// Everyone draws a weekly wage fixed when they join; the captain's is nothing.
+/// Everyone asks a weekly wage fixed when they join, the captain nothing, and the Articles pay from
+/// it. Everyone but the captain carries morale.
 /// </summary>
 public sealed class CrewMember
 {
     /// <summary>The highest rating a skill takes; the lowest is 0.</summary>
     public const int MaxSkill = 9;
+
+    /// <summary>The highest morale; the lowest is 0.</summary>
+    public const int MaxMorale = 100;
 
     private static readonly string[] GivenNames =
     {
@@ -78,6 +91,7 @@ public sealed class CrewMember
     };
 
     private readonly int[] _skills = new int[4];
+    private int _morale = CareerTunes.Default.StartingMorale;
 
     public CrewMember(string name, CrewRole role)
     {
@@ -116,8 +130,25 @@ public sealed class CrewMember
 
     public int Kills { get; set; }
 
-    /// <summary>The weekly wage in dollars, fixed when the member joins.</summary>
-    public int Wage { get; init; }
+    /// <summary>The asking weekly wage in dollars, fixed when the member joins; the Articles pay a
+    /// part of it (<see cref="Articles.WageOf"/>). A Greedy recruit's is raised at the roll.</summary>
+    public int Wage { get; internal set; }
+
+    /// <summary>Morale, 0 to <see cref="MaxMorale"/>; setting clamps. A member read from a save
+    /// without it starts at the default tunes' <see cref="CareerTunes.StartingMorale"/>.</summary>
+    public int Morale
+    {
+        get => _morale;
+        set => _morale = Math.Clamp(value, 0, MaxMorale);
+    }
+
+    /// <summary>Whether the member is in a rival's or the law's pay, rolled weekly by
+    /// <see cref="Articles.TraitorChance"/>. A traitor wingman may turn in flight, a mechanic sabotage and a ground hand tip off an ambush.</summary>
+    public bool Traitor { get; set; }
+
+    /// <summary>The rival gang a <see cref="PilotTraits.RivalAce"/> member came from, whose grudge
+    /// follows them; null until the rivals attach one.</summary>
+    public string? Rival { get; set; }
 
     /// <summary>A pilot's rating in <paramref name="skill"/>; setting clamps to 0 to <see cref="MaxSkill"/>.</summary>
     public int this[PilotSkill skill]
@@ -127,22 +158,23 @@ public sealed class CrewMember
     }
 
     /// <summary>A new member of <paramref name="role"/> rolled from <paramref name="dice"/>: a name,
-    /// each skill the role has within <paramref name="skill"/>, and the tunes' wage for it. Not yet
-    /// enlisted; traits are left to the caller.</summary>
-    public static CrewMember Roll(CrewRole role, CareerDice dice, (int Min, int Max) skill, CareerTunes tunes)
+    /// each skill the role has within <paramref name="skill"/>, the tunes' wage for it and their
+    /// starting morale. Not yet enlisted; traits are left to the caller. A <paramref name="name"/> given replaces the
+    /// rolled one and moves no other draw.</summary>
+    public static CrewMember Roll(CrewRole role, CareerDice dice, (int Min, int Max) skill, CareerTunes tunes, string? name = null)
     {
         ArgumentNullException.ThrowIfNull(tunes);
-        string name = FormattableString.Invariant(
+        name ??= FormattableString.Invariant(
             $"{GivenNames[dice.Range(0, 0, GivenNames.Length - 1)]} {Surnames[dice.Range(1, 0, Surnames.Length - 1)]}");
         if (role == CrewRole.Captain)
         {
-            return new CrewMember(name, role);
+            return new CrewMember(name, role) { Morale = tunes.StartingMorale };
         }
 
         if (role != CrewRole.Pilot)
         {
             int rating = dice.Range(2, skill.Min, skill.Max);
-            return new CrewMember(name, role) { Skill = rating, Wage = tunes.WageFor(role, rating) };
+            return new CrewMember(name, role) { Skill = rating, Wage = tunes.WageFor(role, rating), Morale = tunes.StartingMorale };
         }
 
         var ratings = new int[4];
@@ -151,7 +183,7 @@ public sealed class CrewMember
             ratings[i] = dice.Range(2 + i, skill.Min, skill.Max);
         }
 
-        var pilot = new CrewMember(name, role) { Wage = tunes.WageFor(role, ratings.Average()) };
+        var pilot = new CrewMember(name, role) { Wage = tunes.WageFor(role, ratings.Average()), Morale = tunes.StartingMorale };
         for (int i = 0; i < ratings.Length; i++)
         {
             pilot[(PilotSkill)i] = ratings[i];

@@ -19,12 +19,18 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>The longest gang name, which is also the save file's name.</summary>
     public const int NameLimit = 24;
 
+    /// <summary>Why every action of a <see cref="CareerState.Finished"/> career is refused.</summary>
+    public const string Over = "The career is over";
+
     private readonly Func<CareerStore> _store;
     private readonly Func<StockLoadouts?> _stock;
     private readonly Func<ulong> _newSeed;
     private readonly Lazy<CareerNations> _nations;
     private readonly Lazy<CareerWeather> _weather;
     private readonly Lazy<AceNames> _names;
+
+    // Each saved career's Finished by name, read once for the roster; a save or a delete drops it.
+    private readonly Dictionary<string, bool> _finished = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>A feature over the career store <paramref name="store"/>. Starting planes take their
     /// stock guns off <paramref name="stock"/> when it answers; <paramref name="newSeed"/> draws a new
@@ -57,6 +63,17 @@ public sealed class CareerFeature : IMenuFeature
 
     /// <summary>The saved careers' names, sorted.</summary>
     public IReadOnlyList<string> Careers => _store().List();
+
+    /// <summary>Whether the saved career <paramref name="name"/> is over (<see cref="CareerState.Finished"/>); false when it does not read.</summary>
+    public bool IsFinished(string name)
+    {
+        if (!_finished.TryGetValue(name, out bool finished))
+        {
+            _finished[name] = finished = _store().Load(name)?.Finished ?? false;
+        }
+
+        return finished;
+    }
 
     /// <summary>Why <paramref name="name"/> cannot start a career, or null when it can.</summary>
     public string? NameRefusal(string name)
@@ -111,16 +128,17 @@ public sealed class CareerFeature : IMenuFeature
         }
 
         _store().Delete(name);
+        _finished.Remove(name);
     }
 
     /// <summary>Closes the open career, which is already saved.</summary>
     public void Close() => Current = null;
 
     /// <summary>Lets one day pass, for a gang with nothing better to do. Refused while raiders close
-    /// in: the base defence is flown before any day passes.</summary>
+    /// in or an event waits: the base defence is flown, and the event answered, before any day passes.</summary>
     public bool Wait() => Change(c =>
     {
-        if (c.PendingDefence != null)
+        if (c.PendingDefence != null || c.PendingEvent != null)
         {
             return false;
         }
@@ -176,6 +194,9 @@ public sealed class CareerFeature : IMenuFeature
 
     /// <summary>Takes the pending base defence as the active contract, as <see cref="CareerState.TakeDefence"/> rules.</summary>
     public bool TakeDefence() => Change(c => c.TakeDefence() != null);
+
+    /// <summary>Takes the pending event sortie as the active contract, as <see cref="CareerState.TakeEventSortie"/> rules (B16).</summary>
+    public bool TakeEventSortie() => Change(c => c.TakeEventSortie() != null);
 
     /// <summary>Repairs plane <paramref name="index"/> fully, as <see cref="CareerState.Repair"/> rules.</summary>
     public bool Repair(int index) => Change(c => HasPlane(c, index) && c.Repair(index));
@@ -254,6 +275,9 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Sets a wing's hardpoints on plane <paramref name="plane"/>, as <see cref="CareerState.FitHardpoints"/> rules.</summary>
     public bool FitHardpoints(int plane, int wing, int count) => Change(c => HasPlane(c, plane) && c.FitHardpoints(plane, wing, count));
 
+    /// <summary>Renames plane <paramref name="plane"/>, as <see cref="CareerState.RenamePlane"/> rules.</summary>
+    public bool RenamePlane(int plane, string name) => Change(c => c.RenamePlane(plane, name));
+
     /// <summary>Copies plane <paramref name="plane"/>'s paint scheme onto the gang, as <see cref="CareerState.PaintGang"/> rules.</summary>
     public bool PaintGang(int plane) => Change(c => HasPlane(c, plane) && c.PaintGang(plane));
 
@@ -280,6 +304,22 @@ public sealed class CareerFeature : IMenuFeature
 
     /// <summary>Ransoms captive <paramref name="index"/> at the moored port, as <see cref="CareerState.RansomCaptive"/> rules.</summary>
     public bool RansomCaptive(int index) => Change(c => c.RansomCaptive(index));
+
+    /// <summary>Enlists captive <paramref name="index"/>, as <see cref="CareerState.RecruitCaptive"/> rules.</summary>
+    public bool RecruitCaptive(int index) => Change(c => c.RecruitCaptive(index) != null);
+
+    /// <summary>Frees captive <paramref name="index"/>, as <see cref="CareerState.ReleaseCaptive"/> rules.</summary>
+    public bool ReleaseCaptive(int index) => Change(c => c.ReleaseCaptive(index));
+
+    /// <summary>Answers the pending event with choice <paramref name="choice"/>, as <see cref="CareerState.AnswerEvent"/> rules.</summary>
+    public bool AnswerEvent(int choice) => Change(c => c.AnswerEvent(choice) != null);
+
+    /// <summary>Signs <paramref name="mode"/> as the Articles, as <see cref="CareerState.SetArticles"/> rules.</summary>
+    public bool SetArticles(ArticlesMode mode) => Change(c =>
+    {
+        c.SetArticles(mode);
+        return true;
+    });
 
     /// <summary>The stock loadout's name for <paramref name="airframe"/>, or its node without stock loadouts.</summary>
     public string AirframeLabel(int airframe) =>
@@ -310,6 +350,7 @@ public sealed class CareerFeature : IMenuFeature
         if (Current != null)
         {
             _store().Save(Current);
+            _finished.Remove(Current.Name);
         }
     }
 
@@ -330,9 +371,10 @@ public sealed class CareerFeature : IMenuFeature
 
     private static bool HasPlane(CareerState state, int plane) => plane >= 0 && plane < state.Planes.Count;
 
+    // Every page action passes here, so a finished career refuses them all in one place (Over).
     private bool Change(Func<CareerState, bool> action)
     {
-        if (Current == null || !action(Current))
+        if (Current is not { Finished: false } || !action(Current))
         {
             return false;
         }
@@ -343,7 +385,7 @@ public sealed class CareerFeature : IMenuFeature
 
     private void Change(Action<CareerState> action)
     {
-        if (Current != null)
+        if (Current is { Finished: false })
         {
             action(Current);
             Save();

@@ -21,6 +21,10 @@ public sealed class CareerTunes
     /// <summary>The defaults the design starts from.</summary>
     public static CareerTunes Default { get; } = new();
 
+    /// <summary>The defaults with every event switched off, for a test's career that must not be blocked by an
+    /// event it did not ask for. Tunes are not saved, so a loaded career runs on <see cref="Default"/>.</summary>
+    public static CareerTunes Quiet { get; } = new() { EventChances = new Dictionary<EventTrigger, double>(), Collectors = false };
+
     /// <summary>Cash a new career starts with, in dollars.</summary>
     public int StartingCash { get; init; } = 6000;
 
@@ -56,11 +60,142 @@ public sealed class CareerTunes
     /// worse hands come along.</summary>
     public (int Min, int Max) RecruitSkill { get; init; } = (1, 7);
 
-    /// <summary>The chance a recruited pilot has each of Gunslinger, Careful and Hothead.</summary>
+    /// <summary>The chance a recruited pilot has each trait, drawn in <see cref="PilotTraits"/>' order.</summary>
     public double RecruitTraitChance { get; init; } = 0.2;
 
     /// <summary>The most traits a recruited pilot comes with.</summary>
     public int RecruitMaxTraits { get; init; } = 2;
+
+    /// <summary>A Greedy recruit's asking wage over the band's, and their share over the Articles'.
+    /// Provisional, the user to confirm.</summary>
+    public double GreedyWageFactor { get; init; } = 1.25;
+
+    public double GreedyShareFactor { get; init; } = 1.5;
+
+    /// <summary>A hire's one-off fee in weeks of the recruit's asking wage, paid at once
+    /// (<see cref="CareerState.HireFee"/>). Provisional, the user to confirm.</summary>
+    public double HireFeeWeeks { get; init; } = 2.0;
+
+    /// <summary>The share of a new hire's wage step a raised skill adds to the pilot's asking wage
+    /// (<see cref="CareerState.RaiseSkill"/>). A trained pilot so asks less than a recruit of the same
+    /// skills. Provisional, the user to confirm.</summary>
+    public double RaiseWageShare { get; init; } = 0.5;
+
+    /// <summary>The part of the asking wage the mixed Articles pay. Provisional, the user to confirm.</summary>
+    public double MixedWageShare { get; init; } = 0.5;
+
+    /// <summary>The fraction of each contract payment and salvage sale one member takes under shares,
+    /// and under the mixed Articles. Provisional, the user to confirm.</summary>
+    public double SharesShare { get; init; } = 0.06;
+
+    public double MixedShare { get; init; } = 0.03;
+
+    /// <summary>The morale a new member, and one read from a save without it, starts at. Above
+    /// every line below, so a fresh crew flies at full skill. Provisional, the user to confirm.</summary>
+    public int StartingMorale { get; init; } = 60;
+
+    /// <summary>Morale gained by each member paid a wage at payday when cash covers the bill, and
+    /// by each member a share was paid to. Provisional, the user to confirm.</summary>
+    public int MoralePayMet { get; init; } = 2;
+
+    /// <summary>Morale lost by each member paid a wage at a payday cash does not cover. Provisional, the user to confirm.</summary>
+    public int MoraleUnpaid { get; init; } = 15;
+
+    /// <summary>Morale gained by every member on a sortie whose primary is met. Provisional, the user to confirm.</summary>
+    public int MoraleWin { get; init; } = 5;
+
+    /// <summary>Morale gained at a payday after a week with no day on a trip. Provisional, the user to confirm.</summary>
+    public int MoraleWeekInPort { get; init; } = 3;
+
+    /// <summary>The well-kept zeppelin's morale each payday: this with the gas cells sound, and the
+    /// per-level gain for each crew quarters level above 1. Provisional, the user to confirm.</summary>
+    public int MoraleWellKept { get; init; } = 1;
+
+    public int MoralePerQuartersLevel { get; init; } = 1;
+
+    /// <summary>Morale lost by every member left when one of the gang is killed. Provisional, the user to confirm.</summary>
+    public int MoraleDeath { get; init; } = 10;
+
+    /// <summary>A trip longer than these days costs every member <see cref="MoraleLongTrip"/>.
+    /// Provisional, the user to confirm.</summary>
+    public int LongTripDays { get; init; } = 4;
+
+    public int MoraleLongTrip { get; init; } = 4;
+
+    /// <summary>The jobs that break a Loyal hand's code, and the morale each one flown costs them:
+    /// a cargo raid robs civilian merchants. Provisional, the user to confirm.</summary>
+    public IReadOnlyList<JobType> CodeBreakingJobs { get; init; } = new[] { JobType.CargoRaid };
+
+    public int MoraleCodeBroken { get; init; } = 10;
+
+    /// <summary>Below this morale a wingman's every skill flies <see cref="LowMoraleSkillStep"/> lower.
+    /// Provisional, the user to confirm.</summary>
+    public int LowMoraleLine { get; init; } = 30;
+
+    public int LowMoraleSkillStep { get; init; } = 1;
+
+    /// <summary>Below this morale a member counts toward a mutiny, unless Loyal. Provisional, the user to confirm.</summary>
+    public int AngryMoraleLine { get; init; } = 20;
+
+    /// <summary>A mutiny brews when the angry members are at least this share of the crew past the
+    /// captain, and at least <see cref="MutinyMinAngry"/>. Provisional, the user to confirm.</summary>
+    public double MutinyAngryShare { get; init; } = 0.5;
+
+    public int MutinyMinAngry { get; init; } = 2;
+
+    /// <summary>Below this morale a member leaves the crew at the next port. Provisional, the user to confirm.</summary>
+    public int LeaveMoraleLine { get; init; } = 10;
+
+    /// <summary>A member's weekly chance of turning traitor at full morale and at none, linear
+    /// between. Provisional, the user to confirm.</summary>
+    public double TraitorChanceAtFullMorale { get; init; } = 0.002;
+
+    public double TraitorChanceAtNoMorale { get; init; } = 0.05;
+
+    /// <summary>A traitor wingman's chance of turning on a sortie flown, rolled per sortie. Provisional, the user to confirm.</summary>
+    public double TraitorTurnChance { get; init; } = 0.5;
+
+    /// <summary>The sortie second the turning wingman's radio warning is posted, and the seconds after it
+    /// that the wingman breaks formation as an enemy. Provisional, the user to confirm.</summary>
+    public float TraitorWarnSeconds { get; init; } = 40f;
+
+    public float TraitorTurnGapSeconds { get; init; } = 5f;
+
+    /// <summary>A traitor mechanic's chance of damaging a gun of a flyable plane per contract accepted.
+    /// Provisional, the user to confirm.</summary>
+    public double SabotageChance { get; init; } = 0.25;
+
+    /// <summary>A traitor ground hand's chance of tipping raiders off to a trip, and what one tip adds to
+    /// the trip's ambush chance. Provisional, the user to confirm.</summary>
+    public double TipOffChance { get; init; } = 0.5;
+
+    public double TipOffAmbushRise { get; init; } = 0.25;
+
+    /// <summary>The radio operator's chance per skill point of catching a sabotage or a tip-off before
+    /// it is done. Provisional, the user to confirm.</summary>
+    public double RadioCatchPerSkill { get; init; } = 0.07;
+
+    // B16: the event sorties. Every value is provisional, the user to confirm.
+
+    /// <summary>The angry members a mutiny fight's deserters are, at most, each in a gang plane the captain does not keep.</summary>
+    public int MutinyDeserters { get; init; } = 2;
+
+    /// <summary>The sortie second a mutiny's deserters still flying get away with their planes.</summary>
+    public float DeserterEscapeSeconds { get; init; } = 240f;
+
+    /// <summary>A merchant defence's fee as a share of the low end of its threat's fee band.</summary>
+    public double MerchantFeeShare { get; init; } = 1.0;
+
+    /// <summary>The studio's pay for its camera plane kept flying to a met primary, as a share of the contract's fee.</summary>
+    public double CameraPlaneFeeShare { get; init; } = 0.5;
+
+    /// <summary>The stock airframe the studio's camera plane flies: the Autogyro, the slowest.</summary>
+    public int CameraPlaneAirframe { get; init; } = 0;
+
+    /// <summary>A pilot duel's morale for the opponent: when the captain downs them, and when they win.</summary>
+    public int DuelBeatenMorale { get; init; } = -5;
+
+    public int DuelWonMorale { get; init; } = 10;
 
     /// <summary>Experience a pilot banks for each sortie flown, crashed or not, so a pilot who
     /// scores nothing still grows slowly.</summary>
@@ -301,6 +436,65 @@ public sealed class CareerTunes
 
     public PilotTraits AceTrait { get; init; } = PilotTraits.Gunslinger;
 
+    /// <summary>How many of the faction table's pirate gangs a career rolls as active rivals (<see cref="Rivals.Roll"/>),
+    /// at most as many as there are. Provisional, the user to choose 3 or 4.</summary>
+    public int RivalCount { get; init; } = 4;
+
+    /// <summary>A rival's starting strength band, and the lieutenants it keeps under its leader. Provisional, the user to confirm.</summary>
+    public (int Min, int Max) RivalStrength { get; init; } = (30, 60);
+
+    public (int Min, int Max) RivalLieutenants { get; init; } = (2, 3);
+
+    /// <summary>What a rival's strength gains in a week the gang left it alone, and loses in one it was beaten,
+    /// within its bounds. Provisional, the user to confirm.</summary>
+    public int RivalGrowth { get; init; } = 3;
+
+    public int RivalShrink { get; init; } = 10;
+
+    public int RivalMinStrength { get; init; } = 10;
+
+    public int RivalMaxStrength { get; init; } = 100;
+
+    /// <summary>A rival's chance a week to take an offer from a home-region board, per strength point. Provisional, the user to confirm.</summary>
+    public double RivalTakeChancePerStrength { get; init; } = 0.01;
+
+    /// <summary>The weeks a lost lieutenant's successor takes to join. Provisional, the user to confirm.</summary>
+    public int RivalReplaceWeeks { get; init; } = 3;
+
+    /// <summary>A rival's grudge gain for a contract flown against it, and in it per enemy downed and per prize
+    /// taken. The last is per ace of it downed. Provisional, the user to confirm.</summary>
+    public int RivalGrudgeFlown { get; init; } = 5;
+
+    public int RivalGrudgePerDown { get; init; } = 2;
+
+    public int RivalGrudgePerPrize { get; init; } = 5;
+
+    public int RivalGrudgePerAce { get; init; } = 15;
+
+    /// <summary>The weeks an escaped ace is away, and the chance it comes back in a dearer airframe rather than
+    /// with a skill point. Provisional, the user to confirm.</summary>
+    public int AceReturnWeeks { get; init; } = 2;
+
+    public double AceReturnPlaneChance { get; init; } = 0.5;
+
+    /// <summary>A captured rival ace's ransom over a captured pilot's. Provisional, the user to confirm.</summary>
+    public int AceRansomFactor { get; init; } = 3;
+
+    /// <summary>A recruited captive's starting morale, below <see cref="LowMoraleLine"/> so a turned prisoner flies a step
+    /// lower until it settles in. Provisional, the user to confirm.</summary>
+    public int CaptiveRecruitMorale { get; init; } = 25;
+
+    /// <summary>A rival's grudge gain when the gang recruits its captured ace. Provisional, the user to confirm.</summary>
+    public int CaptiveRecruitGrudge { get; init; } = 10;
+
+    /// <summary>A released captive's standing gain with its faction and the gang's fame gain, and a released rival ace's
+    /// grudge cut off its gang. Provisional, the user to confirm.</summary>
+    public int CaptiveReleaseStanding { get; init; } = 5;
+
+    public int CaptiveReleaseFame { get; init; } = 1;
+
+    public int CaptiveReleaseGrudgeCut { get; init; } = 15;
+
     /// <summary>The factor on a trip's days while the gas cells are wrecked: half speed (decision 17).</summary>
     public double WreckedCellsDaysFactor { get; init; } = 2.0;
 
@@ -417,6 +611,94 @@ public sealed class CareerTunes
 
     public int MaxExpiryDays { get; init; } = 7;
 
+    /// <summary>How many times as likely the port's own nation is as the employer of a contract as any
+    /// other faction it could be (<see cref="Factions.Assign"/>). Provisional, the user to confirm.</summary>
+    public int HomeNationWeight { get; init; } = 4;
+
+    /// <summary>What a met contract adds to its employer's standing (<see cref="Standing.Weigh"/>). Provisional, the user to confirm.</summary>
+    public int StandingGain { get; init; } = 10;
+
+    /// <summary>What a met contract takes off its target's standing, less than the gain so a balance can be kept.
+    /// Provisional, the user to confirm.</summary>
+    public int StandingTargetLoss { get; init; } = 6;
+
+    /// <summary>What a met contract takes off each other enemy of its employer. Provisional, the user to confirm.</summary>
+    public int StandingOtherEnemyLoss { get; init; } = 2;
+
+    /// <summary>What a failed contract takes off its employer's standing. Provisional, the user to confirm.</summary>
+    public int StandingFailedLoss { get; init; } = 4;
+
+    /// <summary>The lowest standing of tiers 1 to 4 (<see cref="Standing.Tier"/>): below -60 hated, below -25
+    /// disliked, from 25 liked, from 60 trusted. Each per-tier row below has five values, hated first. Provisional, the user to confirm.</summary>
+    public IReadOnlyList<int> StandingTierFloors { get; init; } = new[] { -60, -25, 25, 60 };
+
+    /// <summary>Negotiation points the employer's tier adds to the radio room's, never below none. Provisional, the user to confirm.</summary>
+    public IReadOnlyList<int> StandingNegotiationPoints { get; init; } = new[] { -2, -1, 0, 1, 2 };
+
+    /// <summary>The factor on an offer's fee by its employer's tier: a disliked faction still offers work, for less.
+    /// Provisional, the user to confirm.</summary>
+    public IReadOnlyList<double> StandingFeeFactors { get; init; } = new[] { 0.7, 0.85, 1.0, 1.0, 1.0 };
+
+    /// <summary>The factor on every buy price by the moored port owner's tier. Provisional, the user to confirm.</summary>
+    public IReadOnlyList<double> StandingPriceFactors { get; init; } = new[] { 1.2, 1.2, 1.0, 0.9, 0.9 };
+
+    /// <summary>The factor on a port shelf's and market's weekly stock by its owner's tier. Provisional, the user to confirm.</summary>
+    public IReadOnlyList<double> StandingStockFactors { get; init; } = new[] { 1.0, 1.0, 1.0, 1.5, 1.5 };
+
+    /// <summary>A port whose owner's standing is below this refuses the zeppelin a mooring. Provisional, the user to confirm.</summary>
+    public int MooringRefusedBelow { get; init; } = -50;
+
+    /// <summary>The chance a trusted employer's offer brings a support flight (<see cref="Contract.Support"/>). Provisional, the user to confirm.</summary>
+    public double SupportFlightChance { get; init; } = 0.25;
+
+    /// <summary>B11: the chance bounty hunters join a sortie at heat <see cref="Heat.HuntersLine"/>, rising evenly to
+    /// certain at <see cref="Heat.Max"/>. Provisional, the user to confirm.</summary>
+    public double HunterChanceAtLine { get; init; } = 0.25;
+
+    /// <summary>The chance hunters after a pirate gang target join on the gang's side, once its fame reaches
+    /// <see cref="PirateHunterFame"/>. Provisional, the user to confirm.</summary>
+    public double PirateHunterChance { get; init; } = 0.2;
+
+    /// <summary>The fame from which hunters after a pirate gang seek the gang out. Provisional, the user to confirm.</summary>
+    public int PirateHunterFame { get; init; } = 10;
+
+    /// <summary>From this grudge a rival whose home is the contract's region may fly in as team 3, at a chance of its
+    /// grudge over <see cref="Rival.MaxGrudge"/>. Provisional, the user to confirm.</summary>
+    public int RivalGrudgeLine { get; init; } = 50;
+
+    /// <summary>The share of the contract's opposition budget each third party is bought with, in <see cref="ThirdParty"/>
+    /// order. Provisional, the user to confirm.</summary>
+    public IReadOnlyList<double> ThirdBudgetShares { get; init; } = new[] { 0.5, 0.5, 0.75, 0.5 };
+
+    /// <summary>The seconds into a sortie each third party joins, in <see cref="ThirdParty"/> order; 0 is at the start.
+    /// Provisional, the user to confirm.</summary>
+    public IReadOnlyList<float> ThirdArrivalSeconds { get; init; } = new[] { 60f, 45f, 90f, 0f };
+
+    /// <summary>The fame each team 3 plane the gang downs brings. Provisional, the user to confirm.</summary>
+    public int FamePerThirdDown { get; init; } = 1;
+
+    /// <summary>B13: the chance any offer a double-cross suits hides one (<see cref="ContractModifiers.Crosses"/>).
+    /// Provisional, the user to confirm.</summary>
+    public double DoubleCrossChance { get; init; } = 0.03;
+
+    /// <summary>The chance a broker's offer adds to <see cref="DoubleCrossChance"/>. Provisional, the user to confirm.</summary>
+    public double DoubleCrossBrokerChance { get; init; } = 0.1;
+
+    /// <summary>The chance the employer's standing tier adds to <see cref="DoubleCrossChance"/>, hated first.
+    /// Provisional, the user to confirm.</summary>
+    public IReadOnlyList<double> DoubleCrossTierChances { get; init; } = new[] { 0.2, 0.1, 0.0, 0.0, 0.0 };
+
+    /// <summary>The share of the contract's opposition budget the employer's flight is bought with. Provisional, the user to confirm.</summary>
+    public double DoubleCrossBudgetShare { get; init; } = 0.5;
+
+    /// <summary>What a double-cross takes off the employer's standing, in place of the met contract's
+    /// <see cref="StandingGain"/>. Provisional, the user to confirm.</summary>
+    public int DoubleCrossStandingLoss { get; init; } = 15;
+
+    /// <summary>The seconds after the employer's flight turns on a far sortie that the captain, still flying, is
+    /// counted home, the fight left unfinished. Provisional, the user to confirm.</summary>
+    public float DoubleCrossEscapeSeconds { get; init; } = 90f;
+
     /// <summary>Fee band per threat rating, index 0 for one skull: the lowest and highest fee. Set
     /// against the simulated economy's curve (<c>CareerSimulationTests</c>).</summary>
     public IReadOnlyList<(int Min, int Max)> FeeBands { get; init; } = new[]
@@ -499,8 +781,9 @@ public sealed class CareerTunes
     /// harder job pays its risk in salvage too.</summary>
     public int SkullsPerSalvagePick { get; init; } = 2;
 
-    /// <summary>Opposition budget per skull of threat, in the same dollars as the hangar's prices.</summary>
-    public int BudgetPerSkull { get; init; } = 10000;
+    /// <summary>Opposition budget per skull of threat, in the same dollars as the hangar's prices. A
+    /// one-skull patrol buys three planes. Provisional, the user to confirm.</summary>
+    public int BudgetPerSkull { get; init; } = 20000;
 
     /// <summary>The share of the air budget held back for the one reserve wave.</summary>
     public double ReserveShare { get; init; } = 0.33;
@@ -601,6 +884,10 @@ public sealed class CareerTunes
     /// bags take (<c>DAMAGES_ZEPPELIN</c>). Provisional, the user to confirm.</summary>
     public string DefenceRaiderOrdnance { get; init; } = "wep_14";
 
+    /// <summary>Metres from the mooring toward the first wave the hunt's navy hull holds at (B15). That is inside its
+    /// broadside's 3,000 m reach and clear of the gang's hull. Provisional, the user to confirm.</summary>
+    public float HuntStandoff { get; init; } = 1000f;
+
     /// <summary>The gang broadside's scatter in degrees with no gunner aboard, the authored
     /// <c>cannon_inaccuracy</c> of the three records that carry one. Provisional, the user to confirm.</summary>
     public float GunDeckScatterDeg { get; init; } = 10f;
@@ -643,9 +930,9 @@ public sealed class CareerTunes
     /// escort is bought from the rest (phase 4 B12). Provisional, the user to confirm.</summary>
     public int ZeppelinHullValue { get; init; } = 10_000;
 
-    /// <summary>The boarding cone under a surrendered prize (phase 4 B13). Its apex is the hull's
-    /// origin, its axis runs straight down this far, and its base disc has this radius. Provisional,
-    /// the user to confirm.</summary>
+    /// <summary>The boarding cone under a surrendered prize (phase 4 B13). Its apex is a cargo hull's
+    /// crane hook, else the hull's origin. Its axis runs straight down this far, and its base disc has
+    /// this radius. Provisional, the user to confirm.</summary>
     public float BoardingConeLength { get; init; } = 120f;
 
     public float BoardingConeRadius { get; init; } = 60f;
@@ -663,6 +950,83 @@ public sealed class CareerTunes
     /// <summary>Metres between the captain and the ace at a duel's start, head-on at one altitude.
     /// Provisional, the user to confirm.</summary>
     public float DuelDistance { get; init; } = 2000f;
+
+    // A9: the enemy airframes of a target with no planes of its own.
+
+    /// <summary>Per contract skull, one to five, the highest campaign unlock threshold
+    /// (<c>HangarEconomy.Airframes[id].Availability</c>) an enemy flies when its target has no aircraft
+    /// list. Read by <see cref="MissionGenerator.EnemyAirframes"/>. Provisional, the user to confirm.</summary>
+    public IReadOnlyList<int> UnlockedByThreat { get; init; } = new[] { 3, 7, 11, 15, 19 };
+
+    // A3: heat and fame (Heat). Every value is provisional, the user to confirm.
+
+    /// <summary>The heat a flown contract draws from each source (<see cref="Heat.GainOf"/>). The sources are
+    /// broker work, a target of kind nation, a job in <see cref="CivilianJobs"/> and each prize taken. Being
+    /// seen adds too: a primary not met, the enemy left flying, and each enemy pilot who bailed out.</summary>
+    public int HeatBrokerWork { get; init; } = 10;
+
+    public int HeatNationTarget { get; init; } = 8;
+
+    public int HeatCivilianJob { get; init; } = 5;
+
+    public int HeatPerPrize { get; init; } = 5;
+
+    public int HeatSeenFailed { get; init; } = 3;
+
+    public int HeatPerWitness { get; init; } = 1;
+
+    /// <summary>The jobs that attack civilian targets: a cargo raid robs merchants, as <see cref="CodeBreakingJobs"/> holds.</summary>
+    public IReadOnlyList<JobType> CivilianJobs { get; init; } = new[] { JobType.CargoRaid };
+
+    /// <summary>The heat a payday takes off after a week with no heat gained.</summary>
+    public int HeatDecayPerWeek { get; init; } = 5;
+
+    /// <summary>The share of a contract's heat one No questions point cuts, never below none.</summary>
+    public double NoQuestionsHeatCut { get; init; } = 0.25;
+
+    /// <summary>A lawful port's weekly fee per heat point from <see cref="Heat.FeeLine"/>: $500 at 25.</summary>
+    public int LawFeePerHeat { get; init; } = 20;
+
+    /// <summary>The hunters' ambush chance on a trip into the hunted region, rolled apart from the trip's own.</summary>
+    public double HuntedAmbushChance { get; init; } = 0.25;
+
+    /// <summary>The fame a met primary, an ace downed and each prize taken bring (<see cref="Heat.FameOf"/>).</summary>
+    public int FamePerContract { get; init; } = 1;
+
+    public int FamePerAce { get; init; } = 3;
+
+    public int FamePerPrize { get; init; } = 2;
+
+    /// <summary>The chance per fame point that a board offer takes the higher of its two threat draws
+    /// (<see cref="Heat.ReachesHigh"/>). The chance stops at its most, half the offers from 50 fame.</summary>
+    public double FameBoardReachPerPoint { get; init; } = 0.01;
+
+    public double FameBoardReachMax { get; init; } = 0.5;
+
+    /// <summary>The fame per skill point a recruit's band is lifted (<see cref="Heat.RecruitLift"/>).</summary>
+    public int FamePerRecruitPoint { get; init; } = 20;
+
+    // A6: how often an event fires (CareerEvents). Every value is provisional, the user to confirm.
+
+    /// <summary>The chance an event fires at each trigger: on arrival, at a payday spent moored and on a trip. A trigger
+    /// missing from the map never fires, so an empty map switches events off (<see cref="Quiet"/>).</summary>
+    public IReadOnlyDictionary<EventTrigger, double> EventChances { get; init; } = new Dictionary<EventTrigger, double>
+    {
+        [EventTrigger.Arrival] = 0.3,
+        [EventTrigger.Payday] = 0.25,
+        [EventTrigger.Trip] = 0.3,
+    };
+
+    /// <summary>The days after an event fires in which no other fires.</summary>
+    public int EventCooldownDays { get; init; } = 5;
+
+    // A8: the moneylender's collectors (decision 11). Provisional, the user to confirm.
+
+    /// <summary>The penalty on top of the missed instalment when the debt warning is paid at once (<see cref="CareerState.ArrearsDue"/>).</summary>
+    public int ArrearsPenalty { get; init; } = 500;
+
+    /// <summary>Whether a missed instalment warns and then sends the collectors; <see cref="Quiet"/> switches it off with the events.</summary>
+    public bool Collectors { get; init; } = true;
 
     /// <summary>A per-level row's value at module <paramref name="level"/>, clamped to the row.</summary>
     public static T AtLevel<T>(IReadOnlyList<T> row, int level) => row[Math.Clamp(level, 1, row.Count) - 1];

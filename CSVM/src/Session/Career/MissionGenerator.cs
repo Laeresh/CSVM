@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Hangar;
+using CSVM.Flight.Weapons;
+using CSVM.Session.InstantAction;
 using Godot;
 
 namespace CSVM.Session.Career;
@@ -19,6 +21,13 @@ public static class MissionGenerator
 
     /// <summary>The dice stream the ambush is bought on. ⚠ Never <c>"mission"</c>: a draw there moves every later one.</summary>
     public const string AmbushStream = "ambush";
+
+    /// <summary>The dice stream third parties are drawn on, keyed by <see cref="ThirdParty"/>. ⚠ Never
+    /// <c>"mission"</c>: a draw there moves every later one.</summary>
+    public const string ThirdStream = "third";
+
+    /// <summary>The engine team a rival with a grudge flies on, hostile to the gang and the enemy alike.</summary>
+    public const int ThirdTeam = InstantActionRuntime.EnemyTeam + 1;
 
     /// <summary>The most wingman seats a sortie offers.</summary>
     public const int MaxWingmen = 3;
@@ -42,18 +51,25 @@ public static class MissionGenerator
     public static float HeadingTo(Vector3 from, Vector3 to) =>
         Mathf.RadToDeg(MathF.Atan2(from.X - to.X, from.Z - to.Z));
 
-    /// <summary>The spec for <paramref name="contract"/>, or null when the catalogue cannot host it. A
-    /// bounty's or a duel's ace is named from <paramref name="aces"/>, <see cref="RolledAce.Unnamed"/> without.</summary>
-    public static MissionSpec? Generate(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes? tunes = null, AceNames? aces = null)
+    /// <summary>The spec for <paramref name="contract"/>, or null when the catalogue cannot host it. A bounty's or a
+    /// duel's ace is <paramref name="ace"/>, a rival's roster ace (B12), else rolled and named from <paramref name="aces"/>.
+    /// A base defence's attackers are <paramref name="defence"/>'s; a hunt's law ace is <paramref name="ace"/> (B15).</summary>
+    public static MissionSpec? Generate(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes? tunes = null, AceNames? aces = null, RolledAce? ace = null,
+        DefenceKind defence = DefenceKind.Ambush)
     {
         tunes ??= CareerTunes.Default;
         var draw = new Draws(CareerDice.For(contract.Seed, "mission"));
-        return contract.Job switch
+        if (contract.Event is EventSortieKind.PilotDuel or EventSortieKind.Mutiny)
+        {
+            return Rebels(contract, catalogue, wingmen, tunes, draw);
+        }
+
+        return (contract.Job switch
         {
             JobType.Patrol => Patrol(contract, catalogue, wingmen, tunes, draw),
-            JobType.Defence => Defence(contract, catalogue, wingmen, tunes, draw),
-            JobType.Bounty => Bounty(contract, catalogue, wingmen, tunes, draw, RolledAce.Roll(contract, aces ?? AceNames.None, tunes)),
-            JobType.Duel => Duel(contract, catalogue, tunes, draw, RolledAce.Roll(contract, aces ?? AceNames.None, tunes)),
+            JobType.Defence => Defence(contract, catalogue, wingmen, tunes, draw, defence, ace),
+            JobType.Bounty => Bounty(contract, catalogue, wingmen, tunes, draw, ace ?? RolledAce.Roll(contract, aces ?? AceNames.None, tunes)),
+            JobType.Duel => Duel(contract, catalogue, tunes, draw, ace ?? RolledAce.Roll(contract, aces ?? AceNames.None, tunes)),
             JobType.ClientDefence => ClientDefence(contract, catalogue, wingmen, tunes, draw),
             JobType.ZeppelinAssault => catalogue.Assault is { } target
                 ? Escorted(contract, target, wingmen, tunes, draw, new(ObjectiveKind.DestroyZeppelin, true), new(ObjectiveKind.DestroyCannons, false))
@@ -67,21 +83,35 @@ public static class MissionGenerator
                 : null,
             JobType.GroundDefence => GroundDefence(contract, catalogue, wingmen, tunes, draw),
             _ => Strike(contract, catalogue, wingmen, tunes, draw),
-        };
+        }) is { } spec ? spec with { Event = contract.Event } : null;
+    }
+
+    /// <summary><paramref name="spec"/> with the studio's camera plane (B16) in <see cref="MissionSpec.ThirdParties"/>: a
+    /// <see cref="CareerTunes.CameraPlaneAirframe"/> on the gang's team from the start. It waits 300 m behind the flight's start, 200 m aside.</summary>
+    public static MissionSpec WithCameraPlane(MissionSpec spec, CareerTunes? tunes = null)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        tunes ??= CareerTunes.Default;
+        var back = new Vector3(spec.PlayerStart.X - spec.Centre.X, 0f, spec.PlayerStart.Z - spec.Centre.Z).Normalized();
+        var at = spec.PlayerStart + (back * 300f) + (new Vector3(-back.Z, 0f, back.X) * 200f);
+        var camera = new EnemyFlight(tunes.CameraPlaneAirframe, SkillTier.Rookie, at, HeadingTo(at, spec.Centre), null, EnemyWave.Third, 0,
+            Team: AimAssist.PlayerTeam, Camera: true);
+        return spec with { ThirdParties = spec.ThirdParties.Append(camera).ToList() };
     }
 
     /// <summary><paramref name="spec"/> with the contract's rolled ambush (B17) appended as an
     /// <see cref="EnemyWave.Ambush"/> wave of at least one plane. It is bought on top of the budget:
     /// the <see cref="CareerTunes.AmbushThreatShift"/> skulls a revealed ambush adds to the threat. It
     /// waits at the flight's start, <see cref="CareerTunes.AmbushHeight"/> above it. Its draws are its
-    /// own stream's, so every other enemy stays as generated.</summary>
-    public static MissionSpec WithAmbush(MissionSpec spec, CareerTunes? tunes = null)
+    /// own stream's, so every other enemy stays as generated. Its planes are <paramref name="target"/>'s.</summary>
+    public static MissionSpec WithAmbush(MissionSpec spec, CareerTunes? tunes = null, string? target = null)
     {
         ArgumentNullException.ThrowIfNull(spec);
         tunes ??= CareerTunes.Default;
         int money = tunes.AmbushThreatShift * tunes.BudgetPerSkull;
         var bought = new List<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave)>();
-        Buy(bought, money, EnemyWave.Ambush, alwaysOne: true, spec.Threat, tunes, new Draws(CareerDice.For(spec.Seed, AmbushStream)));
+        Buy(bought, money, EnemyWave.Ambush, alwaysOne: true, spec.Threat, EnemyAirframes(target, spec.Threat, tunes), tunes,
+            new Draws(CareerDice.For(spec.Seed, AmbushStream)));
         var back = new Vector3(spec.PlayerStart.X - spec.Centre.X, 0f, spec.PlayerStart.Z - spec.Centre.Z).Normalized();
         var ambush = bought.Select((b, i) =>
         {
@@ -98,6 +128,106 @@ public static class MissionGenerator
         };
     }
 
+    /// <summary><paramref name="spec"/> with <paramref name="contract"/>'s third parties (B11, decision 6) in
+    /// <see cref="MissionSpec.ThirdParties"/>. Bounty hunters come from heat <see cref="Heat.HuntersLine"/>, and hunters after
+    /// a pirate gang target at a chance from a <paramref name="fame"/>. A <paramref name="rival"/> of the region comes at its
+    /// <paramref name="grudge"/>, led by its <paramref name="rivalAce"/> (B12), and the employer's support where the contract
+    /// carries it. A duel, a base defence and a mutiny take none.</summary>
+    public static MissionSpec WithThirdParties(MissionSpec spec, Contract contract, int heat = 0, string? rival = null, int grudge = 0, int fame = 0,
+        CareerTunes? tunes = null, RolledAce? rivalAce = null)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(contract);
+        tunes ??= CareerTunes.Default;
+        if (spec.Job is JobType.Duel or JobType.Defence || contract.Event == EventSortieKind.Mutiny)
+        {
+            return spec;
+        }
+
+        var back = new Vector3(spec.PlayerStart.X - spec.Centre.X, 0f, spec.PlayerStart.Z - spec.Centre.Z).Normalized();
+        var side = new Vector3(-back.Z, 0f, back.X);
+        var flights = new List<EnemyFlight>();
+        double hunters = heat < Heat.HuntersLine ? 0.0
+            : tunes.HunterChanceAtLine + ((1.0 - tunes.HunterChanceAtLine) * (heat - Heat.HuntersLine) / (Heat.Max - Heat.HuntersLine));
+        // The hunters follow the flight in; the pirate hunters come from the far side, the rival across the line.
+        Party(ThirdParty.Hunters, hunters, null, InstantActionRuntime.EnemyTeam, spec.PlayerStart + (back * tunes.StartDistance * 0.5f));
+        bool gangTarget = Factions.Shipped.Of(contract.TargetFaction)?.Kind == FactionKind.PirateGang;
+        Party(ThirdParty.PirateHunters, gangTarget && fame >= tunes.PirateHunterFame ? tunes.PirateHunterChance : 0.0,
+            null, AimAssist.PlayerTeam, spec.Centre - (back * tunes.StartDistance));
+        Party(ThirdParty.Rival, rival != null && rival != contract.TargetFaction && grudge >= tunes.RivalGrudgeLine ? (double)grudge / Rival.MaxGrudge : 0.0,
+            rival, ThirdTeam, spec.Centre + (side * tunes.StartDistance));
+        // Support joins 300 m behind the flight's start, so it forms up on the captain.
+        Party(ThirdParty.Support, contract.Support && contract.EmployerFaction != null ? 1.0 : 0.0, contract.EmployerFaction, AimAssist.PlayerTeam,
+            spec.PlayerStart + (back * 300f));
+        return flights.Count == 0 ? spec : spec with { ThirdParties = flights, RivalAce = flights.Any(f => f.Ace) ? rivalAce : null };
+
+        // One party on its own key: the chance first, then a hunter's security company, then its planes.
+        void Party(ThirdParty kind, double chance, string? faction, int team, Vector3 from)
+        {
+            var draw = new Draws(CareerDice.For(spec.Seed, ThirdStream, (int)kind));
+            if (chance <= 0.0 || draw.Unit() >= chance)
+            {
+                return;
+            }
+
+            if (kind is ThirdParty.Hunters or ThirdParty.PirateHunters)
+            {
+                var companies = Factions.Shipped.All.Where(f => f.Kind == FactionKind.SecurityCompany && f.Id != contract.EmployerFaction && f.Id != contract.TargetFaction).ToList();
+                faction = companies.Count == 0 ? null : companies[draw.Range(0, companies.Count - 1)].Id;
+            }
+
+            var bought = new List<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave)>();
+            int money = (int)(spec.Threat * tunes.BudgetPerSkull * tunes.ThirdBudgetShares[(int)kind]);
+            Buy(bought, money, EnemyWave.Third, alwaysOne: true, spec.Threat, EnemyAirframes(faction, spec.Threat, tunes), tunes, draw);
+            var line = new Vector3(spec.Centre.X - from.X, 0f, spec.Centre.Z - from.Z).Normalized();
+            var across = new Vector3(-line.Z, 0f, line.X);
+            for (int i = 0; i < bought.Count; i++)
+            {
+                // Abreast across the line to the centre, 200 m apart, as a raid's first wave. A rival's ace flies in the first plane's place.
+                var at = from + (across * (200f * i));
+                at.Y = spec.PlayerStart.Y;
+                bool lead = i == 0 && kind == ThirdParty.Rival && rivalAce != null;
+                var (airframe, skill, value) = lead ? (rivalAce!.Airframe, SkillTier.Ace, rivalAce.Value) : (bought[i].Airframe, bought[i].Skill, bought[i].Value);
+                flights.Add(new EnemyFlight(airframe, skill, at, HeadingTo(at, spec.Centre), null, EnemyWave.Third, value,
+                    Ace: lead, Team: team, Faction: faction, Arrives: tunes.ThirdArrivalSeconds[(int)kind]));
+            }
+        }
+    }
+
+    /// <summary><paramref name="spec"/> with the employer's double-cross flight (B13, decision 9) in
+    /// <see cref="MissionSpec.ThirdParties"/>: <paramref name="employer"/>'s planes on the enemy team, in
+    /// <see cref="EnemyWave.DoubleCross"/>. They are bought from <see cref="CareerTunes.DoubleCrossBudgetShare"/> of the
+    /// budget on <see cref="ContractModifiers.CrossStream"/>. They wait across the centre from where a rival comes.</summary>
+    public static MissionSpec WithDoubleCross(MissionSpec spec, string? employer, CareerTunes? tunes = null)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        tunes ??= CareerTunes.Default;
+        var bought = new List<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave)>();
+        int money = (int)(spec.Threat * tunes.BudgetPerSkull * tunes.DoubleCrossBudgetShare);
+        Buy(bought, money, EnemyWave.DoubleCross, alwaysOne: true, spec.Threat, EnemyAirframes(employer, spec.Threat, tunes), tunes,
+            new Draws(CareerDice.For(spec.Seed, ContractModifiers.CrossStream, 1)));
+        var back = new Vector3(spec.PlayerStart.X - spec.Centre.X, 0f, spec.PlayerStart.Z - spec.Centre.Z).Normalized();
+        var from = spec.Centre - (new Vector3(-back.Z, 0f, back.X) * tunes.StartDistance);
+        var cross = bought.Select((b, i) =>
+        {
+            var at = from + (back * (200f * i));
+            at.Y = spec.PlayerStart.Y;
+            return new EnemyFlight(b.Airframe, b.Skill, at, HeadingTo(at, spec.Centre), null, EnemyWave.DoubleCross, b.Value, Faction: employer);
+        }).ToList();
+        return spec with { ThirdParties = spec.ThirdParties.Concat(cross).ToList() };
+    }
+
+    /// <summary>The stock airframes an enemy of a <paramref name="threat"/> contract against faction
+    /// <paramref name="target"/> is drawn from, each as likely. They are the faction's own
+    /// (<see cref="Factions.AirframesOf"/>), else those <see cref="CareerTunes.UnlockedByThreat"/> unlocks.</summary>
+    public static IReadOnlyList<int> EnemyAirframes(string? target, int threat, CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(tunes);
+        var own = Factions.Shipped.AirframesOf(target);
+        int reach = CareerTunes.AtLevel(tunes.UnlockedByThreat, threat);
+        return own.Count > 0 ? own : Enumerable.Range(0, HangarEconomy.Airframes.Length).Where(id => HangarEconomy.Airframes[id].Availability <= reach).ToList();
+    }
+
     // B12, B11: the hull flies its record's route from its record's position and costs ZeppelinHullValue.
     // The rest buys its escort, a ring about the hull, and the reserve, which stands in for its hangar.
     private static MissionSpec Escorted(Contract contract, ZeppelinSite hull, int wingmen, CareerTunes tunes, Draws draw, params MissionObjective[] objectives)
@@ -105,7 +235,7 @@ public static class MissionGenerator
         var centre = hull.Position;
         var (start, heading, bearing) = Approach(centre, tunes, draw);
         int budget = contract.Threat * tunes.BudgetPerSkull;
-        var bought = BuyAir(Math.Max(0, budget - tunes.ZeppelinHullValue), contract.Threat, tunes, draw);
+        var bought = BuyAir(Math.Max(0, budget - tunes.ZeppelinHullValue), contract, tunes, draw);
         int escorts = bought.Count(b => b.Wave == EnemyWave.Initial);
         var placed = new List<EnemyFlight>();
         foreach (var (airframe, skill, value, wave) in bought)
@@ -144,7 +274,7 @@ public static class MissionGenerator
         var at = new Vector3(lead.X, Mathf.Max(lead.Y, tunes.MinStartAltitude), lead.Z);
         var placed = new List<EnemyFlight> { new(ace.Airframe, SkillTier.Ace, at, HeadingTo(at, centre), route.Net, EnemyWave.Initial, ace.Value, Ace: true) };
         int onRoute = 1;
-        foreach (var (airframe, skill, value, wave) in BuyAir(Math.Max(0, budget - ace.Value), contract.Threat, tunes, draw, initialAlwaysOne: false))
+        foreach (var (airframe, skill, value, wave) in BuyAir(Math.Max(0, budget - ace.Value), contract, tunes, draw, initialAlwaysOne: false))
         {
             if (wave == EnemyWave.Initial)
             {
@@ -194,11 +324,69 @@ public static class MissionGenerator
         { Ace = ace };
     }
 
-    // Decision 22: two raider waves on the mooring.
-    private static MissionSpec? Defence(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw) =>
-        catalogue.Mooring is { } mooring
-            ? Raid(contract, mooring.Position with { Y = Math.Max(mooring.Position.Y, tunes.MooringMinAltitude) }, wingmen, tunes, draw)
-            : null;
+    // B16: the gang's own planes against it, laid out as a duel. The rebels wait abreast, 200 m apart,
+    // their airframe the director's from each seat's build. A pilot duel flies one and no wingmen.
+    private static MissionSpec? Rebels(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
+    {
+        if (catalogue.Routes.Count == 0)
+        {
+            return null;
+        }
+
+        var centre = catalogue.Routes[draw.Range(0, catalogue.Routes.Count - 1)].Centre;
+        centre.Y = Mathf.Max(centre.Y, tunes.MinStartAltitude);
+        float bearing = (float)(draw.Unit() * Math.Tau);
+        var half = new Vector3(tunes.DuelDistance * 0.5f * MathF.Sin(bearing), 0f, tunes.DuelDistance * 0.5f * MathF.Cos(bearing));
+        var across = new Vector3(MathF.Cos(bearing), 0f, -MathF.Sin(bearing));
+        var start = centre + half;
+        bool duel = contract.Event == EventSortieKind.PilotDuel;
+        var placed = Enumerable.Range(0, duel ? 1 : tunes.MutinyDeserters).Select(i =>
+        {
+            var at = centre - half + (across * (200f * i));
+            return new EnemyFlight(0, SkillTier.Regular, at, HeadingTo(at, centre), null, EnemyWave.Initial, 0, Rebel: i);
+        }).ToList();
+        var objectives = new List<MissionObjective> { new(ObjectiveKind.DestroyWave, true, EnemyWave.Initial) };
+        return Spec(contract, centre, start, HeadingTo(start, centre), duel ? 0 : wingmen, null, placed, new List<TargetPlacement>(), objectives,
+            ReserveTrigger.TimeElapsed, 0, tunes) with
+        { Event = contract.Event };
+    }
+
+    // Decision 22: two raider waves on the mooring, the collectors' in their firm's planes (the contract's target).
+    // B15: a hunt adds the navy's hull, held HuntStandoff out toward the first wave, and the law's ace 200 m ahead of
+    // that wave. Both come on top of the budget. No navy hull where the mooring is that record's own.
+    private static MissionSpec? Defence(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw, DefenceKind kind, RolledAce? ace)
+    {
+        if (catalogue.Mooring is not { } mooring)
+        {
+            return null;
+        }
+
+        var spec = Raid(contract, mooring.Position with { Y = Math.Max(mooring.Position.Y, tunes.MooringMinAltitude) }, wingmen, tunes, draw);
+        if (kind != DefenceKind.Hunt)
+        {
+            return spec;
+        }
+
+        var toward = new Vector3(spec.PlayerStart.X - spec.Centre.X, 0f, spec.PlayerStart.Z - spec.Centre.Z).Normalized();
+        var navy = catalogue.Assault is { } hull && !hull.Node.Equals(mooring.Node, StringComparison.OrdinalIgnoreCase)
+            ? hull with { Position = spec.Centre + (toward * tunes.HuntStandoff) }
+            : (ZeppelinSite?)null;
+        var enemies = spec.Enemies;
+        if (ace != null)
+        {
+            var first = enemies.First(e => e.Wave == EnemyWave.Initial);
+            var at = first.Position + (new Vector3(spec.Centre.X - first.Position.X, 0f, spec.Centre.Z - first.Position.Z).Normalized() * 200f);
+            enemies = enemies.Prepend(new EnemyFlight(ace.Airframe, SkillTier.Ace, at, HeadingTo(at, spec.Centre), null, EnemyWave.Initial, ace.Value, Ace: true)).ToList();
+        }
+
+        return spec with
+        {
+            Enemies = enemies,
+            Ace = ace,
+            EnemyZeppelin = navy,
+            Spent = spec.Spent + (ace?.Value ?? 0) + (navy != null ? tunes.ZeppelinHullValue : 0),
+        };
+    }
 
     // B16: the base defence's raid on the client's hull, which holds at its record's position.
     private static MissionSpec? ClientDefence(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw) =>
@@ -214,7 +402,7 @@ public static class MissionGenerator
         int budget = contract.Threat * tunes.BudgetPerSkull;
         var placed = new List<EnemyFlight>();
         int first = 0;
-        foreach (var (airframe, skill, value, wave) in BuyAir(budget, contract.Threat, tunes, draw, reserveAlwaysOne: true))
+        foreach (var (airframe, skill, value, wave) in BuyAir(budget, contract, tunes, draw, reserveAlwaysOne: true))
         {
             var raider = Reserve(airframe, skill, value, centre, wave == EnemyWave.Initial ? bearing + MathF.PI : bearing, tunes);
             if (wave == EnemyWave.Initial)
@@ -247,7 +435,7 @@ public static class MissionGenerator
         var centre = route.Centre;
         var (start, heading, bearing) = Approach(centre, tunes, draw);
         int budget = contract.Threat * tunes.BudgetPerSkull;
-        var enemies = BuyAir(budget, contract.Threat, tunes, draw);
+        var enemies = BuyAir(budget, contract, tunes, draw);
         var placed = new List<EnemyFlight>();
         int onRoute = 0;
         foreach (var (airframe, skill, value, wave) in enemies)
@@ -303,7 +491,7 @@ public static class MissionGenerator
         var targets = Site(cluster, flak, tunes.FlakBatteryValue, draw);
         int air = budget - (flak * tunes.FlakBatteryValue);
         var placed = new List<EnemyFlight>();
-        var bought = BuyAir(air, contract.Threat, tunes, draw);
+        var bought = BuyAir(air, contract, tunes, draw);
         int initialCount = bought.Count(b => b.Wave == EnemyWave.Initial);
         int ring = 0;
         foreach (var (airframe, skill, value, wave) in bought)
@@ -331,22 +519,24 @@ public static class MissionGenerator
 
     // Buys aircraft until the budget cannot pay for another, the first of them always, so a sortie
     // never has an empty first wave. The reserve takes the tunes' share of the budget.
-    private static List<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave)> BuyAir(int budget, int threat, CareerTunes tunes, Draws draw,
+    private static List<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave)> BuyAir(int budget, Contract contract, CareerTunes tunes, Draws draw,
         bool reserveAlwaysOne = false, bool initialAlwaysOne = true)
     {
         var bought = new List<(int, SkillTier, int, EnemyWave)>();
         int reserve = (int)(budget * tunes.ReserveShare);
-        Buy(bought, budget - reserve, EnemyWave.Initial, initialAlwaysOne, threat, tunes, draw);
-        Buy(bought, reserve, EnemyWave.Reserve, reserveAlwaysOne, threat, tunes, draw);
+        var airframes = EnemyAirframes(contract.TargetFaction, contract.Threat, tunes);
+        Buy(bought, budget - reserve, EnemyWave.Initial, initialAlwaysOne, contract.Threat, airframes, tunes, draw);
+        Buy(bought, reserve, EnemyWave.Reserve, reserveAlwaysOne, contract.Threat, airframes, tunes, draw);
         return bought;
     }
 
     private static void Buy(List<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave)> bought, int money, EnemyWave wave, bool alwaysOne,
-        int threat, CareerTunes tunes, Draws draw)
+        int threat, IReadOnlyList<int> airframes, CareerTunes tunes, Draws draw)
     {
         while (true)
         {
-            int airframe = WeightedAirframe(draw);
+            // One draw, on the index the availability-weighted draw took, so every later draw keeps its value.
+            int airframe = airframes[draw.Range(0, airframes.Count - 1)];
             var skill = (SkillTier)Math.Clamp(((threat - 1) * 3 / 4) + draw.Range(-1, 1), 0, 3);
             int value = (int)Math.Round(PlaneValue(airframe) * tunes.SkillFactors[(int)skill]);
             bool first = alwaysOne && bought.Count(b => b.Wave == wave) == 0;
@@ -358,23 +548,6 @@ public static class MissionGenerator
             bought.Add((airframe, skill, value, wave));
             money -= value;
         }
-    }
-
-    // An airframe drawn in proportion to the decoded availability column.
-    private static int WeightedAirframe(Draws draw)
-    {
-        int total = HangarEconomy.Airframes.Sum(a => Math.Max(1, a.Availability));
-        int pick = draw.Range(0, total - 1);
-        for (int id = 0; id < HangarEconomy.Airframes.Length; id++)
-        {
-            pick -= Math.Max(1, HangarEconomy.Airframes[id].Availability);
-            if (pick < 0)
-            {
-                return id;
-            }
-        }
-
-        return HangarEconomy.Airframes.Length - 1;
     }
 
     // A drawn anchor and its nearest land candidates within radius, MinStrikeTargets to MaxStrikeTargets of them.

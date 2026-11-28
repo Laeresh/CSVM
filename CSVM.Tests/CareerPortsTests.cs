@@ -26,17 +26,19 @@ public class CareerPortsTests
     }
 
     [Theory]
-    [InlineData("kapuai", "Kingdom of Hawaii")] // at sea, named explicitly
-    [InlineData("neah-bay", "Pacifica")]
-    [InlineData("la-push", "Pacifica")] // just off the simplified coast, named explicitly
-    [InlineData("astoria", "Pacifica")]
-    [InlineData("hollywood", "Nation of Hollywood")]
-    [InlineData("catalina", "Nation of Hollywood")] // an island off the polygon, named explicitly
-    [InlineData("sky-haven", "Colorado Free State")]
-    [InlineData("manhattan", "Empire State")]
-    public void EachPort_LiesInItsNation(string id, string nation)
+    [InlineData("kapuai", "Kingdom of Hawaii", true)]
+    [InlineData("neah-bay", "Pacifica", false)]
+    [InlineData("la-push", "Pacifica", true)] // just off the simplified coast
+    [InlineData("astoria", "Pacifica", false)]
+    [InlineData("hollywood", "Nation of Hollywood", false)]
+    [InlineData("catalina", "Nation of Hollywood", true)] // an island off the polygon
+    [InlineData("sky-haven", "Colorado Free State", false)]
+    [InlineData("manhattan", "Empire State", false)]
+    public void EachPort_LiesInItsNation(string id, string nation, bool atSea)
     {
-        Assert.Equal(nation, CareerPorts.Of(id)!.NationIn(Shipped));
+        var port = CareerPorts.Of(id)!;
+        Assert.Equal(nation, port.Nation);
+        Assert.Equal(atSea ? null : nation, Shipped.NationAt(port.Lat, port.Lon));
     }
 
     [Fact]
@@ -60,14 +62,15 @@ public class CareerPortsTests
     [Fact]
     public void EveryBoard_OffersItsOwnWorld_FromItsRegionsFloor()
     {
-        var state = Gang();
+        // Cash for every instalment, so no collectors refuse the Accept below.
+        var state = Gang(cash: 1_000_000);
         state.AdvanceDays(40);
 
         Assert.Equal(new[] { 1, 1, 1, 1, 2, 2, 2, 3 }, state.Ports.Select(p => state.Tunes.ThreatFloorOf(p.Port.Region)));
         foreach (var port in state.Ports)
         {
             int floor = state.Tunes.ThreatFloorOf(port.Port.Region);
-            Assert.Equal(state.Tunes.BoardSize, port.Board.Offers.Count);
+            Assert.Equal(state.Tunes.BoardSize - state.Rivals.HeldAt(port.Port.Id, state.Day), port.Board.Offers.Count);
             Assert.All(port.Board.Offers, c =>
             {
                 Assert.Equal(port.Port.World, c.Chapter);

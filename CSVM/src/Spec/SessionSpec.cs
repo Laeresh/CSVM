@@ -128,16 +128,28 @@ public readonly record struct ZepStageSpec(string Chapter, string Mission, strin
 /// <c>Session.Career.JobType</c> value), threat and seed, the wingmen asked for, and the seats.
 /// Plain because this family ranks below the career's types;
 /// <c>Session.Career.CareerDirector</c> turns it back into the contract. Fewer seats than the captain
-/// plus <c>Wingmen</c> fly fewer wingmen; no seats fly none. A base defence carries its zeppelin's
-/// <c>Defence</c> values; every other sortie none. <c>Shown</c> is how many of the contract's hidden
-/// items the board revealed (<c>CareerState.Reveals</c>), which the HUD's bonus lines follow.</summary>
+/// plus <c>Wingmen</c> fly fewer wingmen; a base defence alone carries its zeppelin's <c>Defence</c> values.
+/// <c>Shown</c> is how many of the contract's hidden
+/// items the board revealed (<c>CareerState.Reveals</c>), which the HUD's bonus lines follow.
+/// <c>Target</c> and <c>Livery</c> are the target faction and its paint; B11 reads <c>Employer</c> to
+/// <c>Fame</c>, B12 the aces, B13 <c>DoubleCross</c>, B14 <c>Traitor</c>. B16 reads <c>Event</c>, a
+/// <c>Session.Career.EventSortieKind</c> value, and <c>Rebels</c>, the gang seats flown against the gang.</summary>
 public readonly record struct CareerSortieSpec(int Job, int Threat, ulong Seed, int Wingmen,
-    IReadOnlyList<CareerSeatSpec>? Seats = null, CareerDefenceSpec? Defence = null, int Shown = 0);
+    IReadOnlyList<CareerSeatSpec>? Seats = null, CareerDefenceSpec? Defence = null, int Shown = 0, string? Livery = null, string? Target = null,
+    string? Employer = null, bool Support = false, int Heat = 0, string? Rival = null, int Grudge = 0, int Fame = 0,
+    CareerAceSpec? Ace = null, CareerAceSpec? RivalAce = null, bool DoubleCross = false, int? Traitor = null,
+    int? Event = null, IReadOnlyList<CareerSeatSpec>? Rebels = null);
 
 /// <summary>A base defence's zeppelin as plain values: the best gunner's skill, 0 to 9. Then the
 /// gun deck's and gas cells' factors (<c>Session.Career.CareerState.GunDeckFactor</c>, <c>GasCellsHullFactor</c>).
-/// Last the cells' self-sealing in hp a second, 0 for none (<c>GasCellsSealRate</c>).</summary>
-public readonly record struct CareerDefenceSpec(int GunnerSkill, double GunDeckFactor, double GasCellsHullFactor, double GasCellsSealRate = 0.0);
+/// Then the cells' self-sealing in hp a second, 0 for none (<c>GasCellsSealRate</c>). <c>Kind</c> is who attacks,
+/// a <c>Session.Career.DefenceKind</c> value: 0 an ambush's raiders, then the collectors, then the law's hunt (B15).</summary>
+public readonly record struct CareerDefenceSpec(int GunnerSkill, double GunDeckFactor, double GasCellsHullFactor, double GasCellsSealRate = 0.0, int Kind = 0);
+
+/// <summary>A roster ace as plain values (<c>Session.Career.RosterAce</c>). <c>CareerSortieSpec.Ace</c> is the one a bounty
+/// or duel hunts, <c>RivalAce</c> the leader of a rival's team 3 flight. <c>Militia</c> is its paint, <c>Skills</c> in
+/// <c>Session.Career.PilotSkill</c> order, <c>Traits</c> its trait bits.</summary>
+public sealed record CareerAceSpec(int Id, string Name, int Airframe, string Militia, IReadOnlyList<int> Skills, int Traits);
 
 /// <summary>One gang plane a career sortie seats, as <c>CareerDirector.SeatOf</c> builds it from a plane
 /// instance; seat 0 is the captain's, the rest AI wingmen. <c>Plane</c> is its index in the career's plane
@@ -440,6 +452,10 @@ public sealed record SessionSpec
     /// the first offer of a contract board seeded with n. Null when the flag was absent. Rolling the
     /// board is the career director's job, the contract <see cref="IaPath"/> keeps.</summary>
     public ulong? CareerSeed { get; private set; }
+    /// <summary><c>--career-wingman-skill=&lt;0-9&gt;</c>: a <see cref="CareerSeed"/> sortie's wingmen fly with
+    /// all four skills at this rating, to compare a poor pilot with a top one. Null keeps the fresh
+    /// gang's rolled skills.</summary>
+    public int? CareerWingmanSkill { get; private set; }
     /// <summary><c>--debug-order-pad</c>: a career sortie keeps the captain's order d-pad up, so a
     /// <c>--screenshot</c> photographs it with no button held.</summary>
     public bool DebugOrderPad { get; private set; }
@@ -1851,6 +1867,18 @@ public sealed record SessionSpec
                     notes.Add(new Note("core", $"--career-seed={val} is not a whole number, ignoring it"));
                 }
             }
+            else if (arg.StartsWith("--career-wingman-skill="))
+            {
+                string val = arg["--career-wingman-skill=".Length..];
+                if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out int skill) && skill is >= 0 and <= 9)
+                {
+                    s.CareerWingmanSkill = skill;
+                }
+                else
+                {
+                    notes.Add(new Note("core", $"--career-wingman-skill={val} is not a rating from 0 to 9, ignoring it"));
+                }
+            }
             else if (arg == "--debug-order-pad") { s.DebugOrderPad = true; }
             else if (arg.StartsWith("--campaign="))
             {
@@ -2653,8 +2681,17 @@ public sealed record SessionSpec
         this with { Chapter = chapter, Mission = "IA1", ChapterGiven = true };
 
     /// <summary>A copy flying <paramref name="sortie"/>, which <c>--career-seed=</c> fills with a
-    /// fresh gang's seats; the seed stays, so the contract is still its board's first offer.</summary>
-    public SessionSpec WithCareerSortie(CareerSortieSpec sortie) => this with { CareerSortie = sortie };
+    /// fresh gang's seats; the seed stays, so the contract is still its board's first offer. On a seed
+    /// launch, <see cref="CareerWingmanSkill"/> sets every seat's pilot past the captain's to its rating.</summary>
+    public SessionSpec WithCareerSortie(CareerSortieSpec sortie) => this with
+    {
+        CareerSortie = CareerSeed != null && CareerWingmanSkill is { } skill && sortie.Seats is { } seats
+            ? sortie with
+            {
+                Seats = seats.Select((s, i) => i > 0 && s.Pilot is { } p ? s with { Pilot = p with { Skills = new[] { skill, skill, skill, skill } } } : s).ToList(),
+            }
+            : sortie,
+    };
 
     /// <summary>A copy with <see cref="Zeppelins"/>/<see cref="Generators"/> turned on for a
     /// campaign mission that ships the data; <see cref="Launch.GameSession"/> calls this once

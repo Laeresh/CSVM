@@ -127,6 +127,39 @@ public class CareerBountyDuelTests
     }
 
     [Fact]
+    public void ARivalsRosterAce_FliesInTheRolledAcesPlace_WithItsNameAirframeAndLivery()
+    {
+        var roster = new CSVM.Spec.CareerAceSpec(7, "'Gallows' Brand", 4, "Black Hats", new[] { 9, 8, 7, 6 }, (int)PilotTraits.Gunslinger);
+        foreach (var job in new[] { JobType.Bounty, JobType.Duel })
+        {
+            var contract = Contract(job, 3, 11);
+            var rolled = MissionGenerator.Generate(contract, Catalogue(), 1)!;
+            var ace = RolledAce.Of(roster, Tunes);
+            var spec = CareerDirector.Generate("C3", contract, Catalogue(), 1, ace: roster)!;
+            var flown = Assert.Single(spec.Enemies, e => e.Ace);
+
+            Assert.Equal(ace, spec.Ace);
+            Assert.Equal((7, "'Gallows' Brand", "Black Hats", PilotTraits.Gunslinger), (spec.Ace!.Roster, spec.Ace.Name, spec.Ace.Militia, spec.Ace.Traits));
+            Assert.Equal((4, ace.Value), (flown.Airframe, flown.Value));
+            Assert.Equal(rolled.Enemies.First(e => e.Ace).Position, flown.Position);
+            Assert.Contains("'Gallows' Brand", string.Join(" ", CareerBriefing.Lines(spec)), StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>The bounty and duel pins target Broadway Bomber, a rival in every career. A seed launch hunts the
+    /// roster ace a fresh career of that seed would (B12).</summary>
+    [Theory]
+    [InlineData(3UL)]
+    [InlineData(129UL)]
+    public void ThePinnedBountyAndDuel_HuntTheirTargetsRosterAce(ulong seed)
+    {
+        var contract = ContractBoard.FirstOffer(seed);
+        var ace = Rivals.Roll(seed, Factions.Shipped, AceNames.Shipped, Tunes).Target(contract, 0);
+        Assert.Equal("broadway-bomber", contract.TargetFaction);
+        Assert.Equal(contract.TargetFaction, ace?.Gang);
+    }
+
+    [Fact]
     public void ADuel_NeverMoorsTheZeppelin_ABountyMaysAsAPatrolDoes()
     {
         var nets = new List<AiNet>

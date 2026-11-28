@@ -221,6 +221,9 @@ public enum BoardButton
 
     /// <summary><c>sb_b_current</c>, the Current Mission bookmark.</summary>
     CurrentMission,
+
+    /// <summary>The career debrief's remake-only QUEUE ALL, a labelled paper plaque at <c>SB_B_REPLAY</c>'s place.</summary>
+    QueueAllRepairs,
 }
 
 /// <summary>An RGB multiply over a picture's own pixels, which is how the paint screen colours a

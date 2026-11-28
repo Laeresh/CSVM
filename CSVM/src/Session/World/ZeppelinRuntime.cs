@@ -139,9 +139,9 @@ public sealed partial class ZeppelinRuntime : Node
     /// is placed and flies once a script layer wakes it).</summary>
     public int LiveCount => _live.Count;
 
-    /// <summary>The team whose rounds damage no part of a hull on that same team (decision 26). A career's
-    /// gang is refused on its own hull and a client's, never on an assault's target. Null blocks nothing.</summary>
-    public int? FriendlyFireTeam { get; set; }
+    /// <summary>Whether a round damages no part of a hull on its own team (decision 26, B11). A career's gang
+    /// is refused on its own hull and a client's, an assault's target only by its own side. False blocks nothing.</summary>
+    public bool OwnTeamRefused { get; set; }
 
     /// <summary>The record's authored team as an engine team id, or null on the 42 of 58 records
     /// authoring none. The parser's three names mint ids in the one shared team space,
@@ -562,12 +562,13 @@ public sealed partial class ZeppelinRuntime : Node
     }
 
     /// <summary>The DAMAGES_ZEPPELIN routing gate (<c>ProjectilePool.WorldDamageGate</c>): a
-    /// weapon without the flag cannot damage a GASBAG zone. A round of
-    /// <see cref="FriendlyFireTeam"/> damages no part of a hull on that team, and no round damages a
-    /// surrendered hull. The impact effect and sound still play, only the damage is refused.</summary>
+    /// weapon without the flag cannot damage a GASBAG zone. Under <see cref="OwnTeamRefused"/> a round
+    /// damages no part of a hull on its own team, and no round damages a surrendered hull. The impact
+    /// effect and sound still play, only the damage is refused.</summary>
     public bool GateWeaponDamage(Node? struck, WeaponDef weapon, int team)
     {
-        bool friendly = team == FriendlyFireTeam;
+        // A neutral round owns no side, so no hull is its own.
+        bool friendly = OwnTeamRefused && team != AimAssist.NeutralTeam;
         if (_runtime == null || (!friendly && ZeppelinDamage.MayDamageGasbag(weapon) && !_live.Exists(z => z.Surrendered)))
         {
             return true;

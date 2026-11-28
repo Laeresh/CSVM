@@ -37,8 +37,7 @@ public sealed class CareerSortieDraft
         Map = map;
         Chart = chart;
         _cluster = cluster ?? throw new ArgumentNullException(nameof(cluster));
-        var planes = State.Planes.Select((plane, index) => (plane, index)).Where(p => SortieOrder.Offered(p.plane))
-            .Take(State.ActiveContract?.Job == JobType.Duel ? 1 : SortieOrder.MaxSeats).Select(p => p.index).ToList();
+        var planes = SortieOrder.DefaultPlanes(State, State.ActiveContract?.Job == JobType.Duel ? 1 : SortieOrder.MaxSeats);
         var fliers = SortieOrder.DefaultPilots(State, planes.Skip(1).ToList()).Prepend(State.Captain.Id).ToList();
         Picks = planes.Select((plane, seat) => Kept(plane) with { Pilot = fliers[seat] }).ToList();
     }
@@ -89,12 +88,14 @@ public sealed class CareerSortieDraft
         try
         {
             var aces = contract.Job is JobType.Bounty or JobType.Duel ? AceNames.Load() : null;
+            var ace = career.Current!.Rivals.Target(contract, career.Current.Week)?.Spec;
+            var defence = career.Current.PendingDefenceKind;
             if (generated is { } seed)
             {
                 var tiles = SeamTiles.LoadDesert();
                 // The same pins as the flight's world build, so a strike's base is where the map shows it.
                 var grid = GeneratedWorld.Solve(tiles, seed, GeneratedSites.PinsFor(contract, tiles)) ?? throw new InvalidOperationException("no desert tile set fits the generated world");
-                mission = CareerDirector.Generate(world, contract, GeneratedSites.From(grid), MissionGenerator.MaxWingmen, aces);
+                mission = CareerDirector.Generate(world, contract, GeneratedSites.From(grid), MissionGenerator.MaxWingmen, aces, ace, defence);
                 if (mission != null && GeneratedMap.Ensure(tiles!, grid) is { } file)
                 {
                     (map, chart) = GeneratedChart(MapFor(data.Zrdr, world, mission)?.Bitmap, file);
@@ -109,7 +110,7 @@ public sealed class CareerSortieDraft
                 var catalogue = harvested.GroundCandidates.Count > 0
                     ? CareerLandSites.Load().OnLand(world, harvested)
                     : harvested;
-                mission = CareerDirector.Generate(world, contract, catalogue, MissionGenerator.MaxWingmen, aces);
+                mission = CareerDirector.Generate(world, contract, catalogue, MissionGenerator.MaxWingmen, aces, ace, defence);
                 map = mission != null ? MapFor(data.Zrdr, world, mission) : null;
             }
 
@@ -206,8 +207,9 @@ public sealed class CareerSortieDraft
     /// <paramref name="cell"/>; false for an empty pylon.</summary>
     public bool Loaded(int seat, int cell) => Loads(Order(out _), Picks[seat], cell);
 
-    /// <summary>Whether gang plane <paramref name="plane"/> may take a seat: it is fit to fly.</summary>
-    public bool CanSeatPlane(int plane) => plane >= 0 && plane < State.Planes.Count && SortieOrder.Offered(State.Planes[plane]);
+    /// <summary>Whether gang plane <paramref name="plane"/> may take a seat: it is fit to fly and no rebel's (B16).</summary>
+    public bool CanSeatPlane(int plane) => plane >= 0 && plane < State.Planes.Count && SortieOrder.Offered(State.Planes[plane])
+        && State.EventRebels.All(r => r.Plane != plane);
 
     /// <summary>Seats plane <paramref name="plane"/> on seat <paramref name="seat"/>, swapping with the
     /// seat flying it. Each seat keeps its pilot and takes its plane's kept rockets; guns go back to

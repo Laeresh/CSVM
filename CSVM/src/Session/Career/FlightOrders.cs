@@ -32,6 +32,9 @@ public sealed class FlightOrders
         return _wingmen.Count - 1;
     }
 
+    /// <summary>Takes wingman <paramref name="wingman"/> out of the flight with its pending orders; later wingmen move down one index.</summary>
+    public void Remove(int wingman) => _wingmen.RemoveAt(wingman);
+
     /// <summary>The targeting order a wingman stands on: never <see cref="FlightOrder.UseRockets"/>.</summary>
     public FlightOrder Order(int wingman) => _wingmen[wingman].Order;
 

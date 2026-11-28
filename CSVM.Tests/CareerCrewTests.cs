@@ -183,7 +183,8 @@ public class CareerCrewTests
             if (c.IsPilot)
             {
                 Assert.All(Enum.GetValues<PilotSkill>(), s => Assert.InRange(c[s], 1, 7));
-                Assert.Equal(tunes.WageFor(c.Role, Enum.GetValues<PilotSkill>().Average(s => c[s])), c.Wage);
+                int asking = tunes.WageFor(c.Role, Enum.GetValues<PilotSkill>().Average(s => c[s]));
+                Assert.Equal(c.Traits.HasFlag(PilotTraits.Greedy) ? (int)Math.Round(asking * tunes.GreedyWageFactor, MidpointRounding.AwayFromZero) : asking, c.Wage);
                 Assert.InRange(Enum.GetValues<PilotTraits>().Count(t => t != PilotTraits.None && c.Traits.HasFlag(t)), 0, 2);
             }
             else
@@ -198,12 +199,14 @@ public class CareerCrewTests
     }
 
     [Fact]
-    public void Hire_EnlistsACandidateForFreeAndFireSparesTheCaptain()
+    public void Hire_EnlistsACandidateForItsFeeAndFireSparesTheCaptain()
     {
         var state = NewCareer(2);
         int cash = state.Ledger.Cash;
         int bill = state.WageBill;
         var candidate = state.Recruits.Candidates[1];
+        int fee = (int)Math.Round(candidate.Wage * state.Tunes.HireFeeWeeks, MidpointRounding.AwayFromZero);
+        Assert.Equal(fee, state.HireFee(candidate));
 
         var hired = state.Hire(candidate);
 
@@ -211,7 +214,8 @@ public class CareerCrewTests
         Assert.Equal(3, hired!.Id);
         Assert.DoesNotContain(candidate, state.Recruits.Candidates);
         Assert.Equal(state.Tunes.RecruitPoolSize - 1, state.Recruits.Candidates.Count);
-        Assert.Equal(cash, state.Ledger.Cash);
+        Assert.Equal(cash - fee, state.Ledger.Cash);
+        Assert.Equal((LedgerCategory.Wages, -fee), (state.Ledger.Entries.Last().Category, state.Ledger.Entries.Last().Cash));
         Assert.Equal(bill + candidate.Wage, state.WageBill);
         Assert.Null(state.Hire(candidate));
         Assert.Null(state.Hire(new CrewMember("Walk In", CrewRole.Pilot)));
@@ -353,6 +357,39 @@ public class CareerCrewTests
         Assert.False(state.RaiseSkill(state.Captain.Id, PilotSkill.Gunnery));
         Assert.False(state.RaiseSkill(state.Crew[2].Id, PilotSkill.Gunnery));
         Assert.False(state.RaiseSkill(99, PilotSkill.Gunnery));
+    }
+
+    [Fact]
+    public void RaiseSkill_RaisesTheWage_ByLessThanARecruitOfTheSameSkillsAsks()
+    {
+        var state = NewCareer(2);
+        var pilot = state.Crew[1];
+        int wage = pilot.Wage;
+        pilot.Experience = 100_000;
+        foreach (var skill in Enum.GetValues<PilotSkill>())
+        {
+            while (state.RaiseSkill(pilot.Id, skill))
+            {
+            }
+        }
+
+        int recruit = state.Tunes.WageFor(CrewRole.Pilot, CrewMember.MaxSkill);
+        Assert.InRange(pilot.Wage, wage + 1, recruit - 1);
+        // Each raise rounds its share of the step to the dollar.
+        double share = wage + ((recruit - wage) * state.Tunes.RaiseWageShare);
+        Assert.InRange(pilot.Wage, share - 20, share + 20);
+    }
+
+    [Fact]
+    public void Hire_IsRefusedWhenCashCannotCoverTheFee()
+    {
+        var state = NewCareer(2);
+        var candidate = state.Recruits.Candidates[0];
+        state.Ledger.TrySpend(state.Day, LedgerCategory.Upkeep, state.Ledger.Cash - state.HireFee(candidate) + 1, "spent");
+
+        Assert.Null(state.Hire(candidate));
+        Assert.Contains(candidate, state.Recruits.Candidates);
+        Assert.Equal(state.HireFee(candidate) - 1, state.Ledger.Cash);
     }
 
     private static string[] DescribeAll(IEnumerable<CrewMember> crew) =>

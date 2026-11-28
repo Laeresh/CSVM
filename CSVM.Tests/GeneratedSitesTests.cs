@@ -269,14 +269,14 @@ public class GeneratedSitesTests
         }
     }
 
-    /// <summary>On a generated stage no sortie starts the player or spawns an enemy, an ambush included, under
-    /// <see cref="GeneratedSites.LaneClearance"/> over its ground, across seeds and worlds. The ambush still waits above the start.</summary>
+    /// <summary>On a generated stage no sortie starts the player or spawns any aircraft under <see cref="GeneratedSites.LaneClearance"/>
+    /// over its ground, across seeds and worlds. The ambush still waits above the start.</summary>
     [Fact]
     public void GeneratedSpawnsClearTheirGround()
     {
         var tiles = TileSolverTests.Desert;
         var aces = AceNames.Load(System.IO.Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_ace_names.json"));
-        int flown = 0;
+        int flown = 0, thirds = 0;
         for (int world = 1; world <= 3; world++)
         {
             var open = GeneratedWorld.Solve(tiles, world)!;
@@ -292,14 +292,20 @@ public class GeneratedSitesTests
                     continue;
                 }
                 flown++;
-                mission = CareerDirector.Lifted(mission, grid, ambush: true);
+                mission = CareerDirector.Lifted(mission, grid, ambush: true, contract.TargetFaction);
+                // Every third party, the camera plane and a double-cross, lifted again as TryCreate does once they are added.
+                string rival = Factions.Shipped.All.First(f => f.Kind == FactionKind.PirateGang && f.Id != contract.TargetFaction).Id;
+                mission = MissionGenerator.WithThirdParties(mission, contract with { Support = contract.EmployerFaction != null }, Heat.Max, rival, Rival.MaxGrudge, fame: 100);
+                mission = CareerDirector.Lifted(MissionGenerator.WithDoubleCross(MissionGenerator.WithCameraPlane(mission), contract.EmployerFaction), grid, ambush: false);
                 float Over(Vector3 p) => p.Y - grid.HeightAt(p.X, p.Z);
                 Assert.True(Over(mission.PlayerStart) >= GeneratedSites.LaneClearance - 0.01f, $"world {world} seed {seed} {contract.Job}: start {Over(mission.PlayerStart):0} m over its ground");
                 Assert.All(mission.Enemies, e => Assert.True(Over(e.Position) >= GeneratedSites.LaneClearance - 0.01f, $"world {world} seed {seed} {contract.Job}: {e.Wave} enemy {Over(e.Position):0} m over its ground"));
+                Assert.All(mission.ThirdParties, e => Assert.True(Over(e.Position) >= GeneratedSites.LaneClearance - 0.01f, $"world {world} seed {seed} {contract.Job}: {e.Wave} third party {Over(e.Position):0} m over its ground"));
                 Assert.All(mission.Enemies.Where(e => e.Wave == EnemyWave.Ambush), e => Assert.True(e.Position.Y > mission.PlayerStart.Y));
+                thirds += mission.ThirdParties.Count;
             }
         }
-        Assert.True(flown > 60, $"only {flown} sorties generated");
+        Assert.True(flown > 60 && thirds > flown, $"only {flown} sorties generated, {thirds} third-party planes");
     }
 
     /// <summary>A seed launch on the generated stage keeps the borrowed chapter and starts at the

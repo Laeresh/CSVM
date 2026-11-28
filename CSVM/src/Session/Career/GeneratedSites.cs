@@ -64,7 +64,7 @@ public static class GeneratedSites
             ?? throw new InvalidOperationException("no desert tile set fits the generated world");
     }
 
-    /// <summary><paramref name="mission"/> with its start and every enemy raised to at least <see cref="Clear"/> over
+    /// <summary><paramref name="mission"/> with its start, every enemy and every third party raised to at least <see cref="Clear"/> over
     /// <paramref name="grid"/>'s ground. The generator's floor is an absolute height, and the desert's hills rise past it.</summary>
     public static MissionSpec Lift(MissionSpec mission, GeneratedWorld.Grid grid)
     {
@@ -75,6 +75,7 @@ public static class GeneratedSites
         {
             PlayerStart = Up(mission.PlayerStart),
             Enemies = mission.Enemies.Select(e => e with { Position = Up(e.Position) }).ToList(),
+            ThirdParties = mission.ThirdParties.Select(e => e with { Position = Up(e.Position) }).ToList(),
         };
     }
 

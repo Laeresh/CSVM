@@ -101,6 +101,10 @@ public sealed class AiVoiceDispatcher
     /// speaker and length; null = never, for a dispatcher driven without a channel.</summary>
     public Func<int, bool>? IsTalking { get; set; }
 
+    /// <summary>The team a speaker flies for now, null to keep its registered <see cref="Speaker.Team"/>.
+    /// A broadcast reads it, so a plane that changes team mid-flight is elected by its new side only.</summary>
+    public Func<int, int?>? LiveTeam { get; set; }
+
     /// <summary>Registered speakers, in registration order, the broadcast election's list.</summary>
     public IReadOnlyList<Speaker> Speakers => _order;
 
@@ -224,8 +228,9 @@ public sealed class AiVoiceDispatcher
         var candidates = new List<Speaker>();
         foreach (var s in _order)
         {
+            int team = LiveTeam?.Invoke(s.Id) ?? s.Team;
             if (s.Alive && !s.IsPlayer
-                && (s.Team == callerTeam || s.Team == AimAssist.NeutralTeam)
+                && (team == callerTeam || team == AimAssist.NeutralTeam)
                 && _resolve(s.VoId, FamilyOf(s, triggerId)) != null)
             {
                 candidates.Add(s);

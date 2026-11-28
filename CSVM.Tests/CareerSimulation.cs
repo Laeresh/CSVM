@@ -43,6 +43,8 @@ public static class CareerSimulation
                 history.Add(new SimulatedWeek(lastWeek, state.Ledger.Cash, state.Ledger.Debt, flown, won, wrecks));
             }
 
+            // The gang takes an event's first answer, so no day waits on it.
+            state.AnswerEvent(0);
             for (int i = 0; i < state.Planes.Count; i++)
             {
                 if (state.Planes[i].NeedsRepair)
@@ -54,7 +56,8 @@ public static class CareerSimulation
             // The captain takes the first fit plane, fit pilots the rest in crew order; a plane left over stays home.
             var fliers = state.Crew.Where(c => c.Role == CrewRole.Captain || (c.IsPilot && c.IsFit)).Select(c => c.Id).ToList();
             var fit = Enumerable.Range(0, state.Planes.Count).Where(i => Fit(state.Planes[i])).Take(fliers.Count).ToList();
-            var pick = state.Board.Offers
+            // Raiders or collectors at the mooring are fought first; Accept then refuses, the defence already taken.
+            var pick = state.TakeDefence() ?? state.Board.Offers
                 .Where(c => c.Threat <= fit.Count + 1)
                 .OrderByDescending(c => c.Fee)
                 .FirstOrDefault();

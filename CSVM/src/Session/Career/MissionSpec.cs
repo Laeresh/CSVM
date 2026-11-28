@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using CSVM.Session.InstantAction;
 using Godot;
 
 namespace CSVM.Session.Career;
@@ -13,6 +14,32 @@ public enum EnemyWave
     /// <summary>Released once half the first wave is down. ⚠ No objective names it: a released ambush
     /// holds the ending until it is down, and one never released holds nothing.</summary>
     Ambush,
+
+    /// <summary>A third party's flight (<see cref="MissionSpec.ThirdParties"/>), joining at its
+    /// <see cref="EnemyFlight.Arrives"/>. ⚠ No objective names it and the ending never waits for it.</summary>
+    Third,
+
+    /// <summary>The employer's flight of a double-cross (B13), in <see cref="MissionSpec.ThirdParties"/> on the enemy
+    /// team, inert until every primary is met. ⚠ No objective names it: once released it holds the ending until it is
+    /// down or the captain gets home.</summary>
+    DoubleCross,
+}
+
+/// <summary>Who a third party is (decision 6), by whom it hunts. Each draws on its own key of
+/// <see cref="MissionGenerator.ThirdStream"/>, so one never moves another.</summary>
+public enum ThirdParty
+{
+    /// <summary>Bounty hunters after the gang, on the enemy team, from heat <see cref="Heat.HuntersLine"/>.</summary>
+    Hunters,
+
+    /// <summary>Hunters after the contract's pirate gang, on the gang's team once it is famous.</summary>
+    PirateHunters,
+
+    /// <summary>A rival with a grudge working the region, on team 3 against everyone.</summary>
+    Rival,
+
+    /// <summary>The employer's friendly flight (<see cref="Contract.Support"/>), on the gang's team.</summary>
+    Support,
 }
 
 /// <summary>What releases the reserve wave.</summary>
@@ -68,8 +95,12 @@ public enum SkillTier
 
 /// <summary>One enemy aircraft: its stock airframe id, its pilot's skill, its start and heading,
 /// its patrol route if any, and its wave. Its value is what it cost the budget. <see cref="Ace"/>
-/// marks the one flown by <see cref="MissionSpec.Ace"/>.</summary>
-public readonly record struct EnemyFlight(int Airframe, SkillTier Skill, Vector3 Position, float HeadingDeg, string? Route, EnemyWave Wave, int Value, bool Ace = false);
+/// marks the one flown by <see cref="MissionSpec.Ace"/>, or in a third party by <see cref="MissionSpec.RivalAce"/>. It flies on engine team <see cref="Team"/>.
+/// Its livery and planes are <see cref="Faction"/>'s, null for the contract's target. A third
+/// party's flight joins <see cref="Arrives"/> seconds into the sortie, 0 at the start. <see cref="Rebel"/> (B16) is the index
+/// of the gang seat in <c>CareerSortieSpec.Rebels</c> it flies against the gang, -1 for none; <see cref="Camera"/> marks the studio's camera plane.</summary>
+public readonly record struct EnemyFlight(int Airframe, SkillTier Skill, Vector3 Position, float HeadingDeg, string? Route, EnemyWave Wave, int Value, bool Ace = false,
+    int Team = InstantActionRuntime.EnemyTeam, string? Faction = null, float Arrives = 0f, int Rebel = -1, bool Camera = false);
 
 /// <summary>One ground target to place: a prefab id and the ground point under it. The placer
 /// finds the height and refuses a point the built world rejects.</summary>
@@ -135,9 +166,13 @@ public sealed record MissionSpec
     /// in <see cref="Spent"/>.</summary>
     public ZeppelinSite? EnemyZeppelin { get; init; }
 
-    /// <summary>The contract's rolled ace on a bounty or a duel, null on every other job. Its
-    /// <see cref="RolledAce.Value"/> is in <see cref="Spent"/>.</summary>
+    /// <summary>The contract's ace on a bounty or a duel, null on every other job: a rival's roster ace (B12) or one rolled
+    /// from the seed. Its <see cref="RolledAce.Value"/> is in <see cref="Spent"/>.</summary>
     public RolledAce? Ace { get; init; }
+
+    /// <summary>The rival's roster ace leading its team 3 flight (B12), the flight in <see cref="ThirdParties"/> marked
+    /// <see cref="EnemyFlight.Ace"/>; null when no rival or no ace of it flies.</summary>
+    public RolledAce? RivalAce { get; init; }
 
     /// <summary>The mission folder of the same world whose <c>weather.json</c> the sortie flies, the
     /// contract's rolled <see cref="ContractModifiers.Weather"/>; null flies the world's own <c>IA1</c> weather.</summary>
@@ -153,4 +188,15 @@ public sealed record MissionSpec
 
     /// <summary>Whether the board revealed the contract's ambush; the radio then calls it at the start.</summary>
     public bool AmbushRevealed { get; init; }
+
+    /// <summary>The flights of third parties (<see cref="MissionGenerator.WithThirdParties"/>), each on its own
+    /// team and in <see cref="EnemyWave.Third"/>, the employer's double-cross in <see cref="EnemyWave.DoubleCross"/>. ⚠ Never in <see cref="Enemies"/>: no objective counts one, and
+    /// neither <see cref="Budget"/> nor <see cref="Spent"/> holds them.</summary>
+    public IReadOnlyList<EnemyFlight> ThirdParties { get; init; } = System.Array.Empty<EnemyFlight>();
+
+    /// <summary>Whether the board revealed the contract's double-cross (B13); the radio then calls it at the start.</summary>
+    public bool DoubleCrossRevealed { get; init; }
+
+    /// <summary>The event sortie the contract flies (B16, <see cref="Contract.Event"/>), null for a board contract.</summary>
+    public EventSortieKind? Event { get; init; }
 }

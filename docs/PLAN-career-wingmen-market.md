@@ -295,8 +295,9 @@ suites (`career-sortie` and the voice and wingman suites among them), 14 goldens
 - Tunes: `RecruitPoolSize` 4, `RecruitPilotShare` 0.5, `RecruitSkill` (1, 7), `RecruitTraitChance`
   0.2 per trait, `RecruitMaxTraits` 2. A recruited pilot's four skills each roll in the band, so
   the mean (and the wage) gathers near the middle; an all-7 ace is rare.
-- No crew cap and no cash check on a hire: decision 8 sets no signing fee, and the bill falls due
-  only at the payday, where an uncovered wage becomes arrears like any bill.
+- A hire pays a one-off fee at once, `HireFeeWeeks` (2, provisional) of the asking wage, refused
+  when cash cannot cover it; the user's call overrides decision 8's no signing fee. The wage falls
+  due at the payday, where an uncovered wage becomes arrears like any bill.
 - A hire pays a full week at the next payday however late in the week it joins, and a member fired
   the day before a payday costs nothing that week. No proration.
 - Traits roll independently, so a pilot can be both Careful and Hothead. A3 to B13 may want them
@@ -345,6 +346,8 @@ complete battery on the career branch with A1, A2, A3 and B12 merged: 8834 units
 suites (`career-sortie` and the voice and wingman suites among them), 14 goldens hash-identical.
 
 **Known limits.**
+- A raised skill raises the pilot's asking wage by `RaiseWageShare` (0.5, provisional) of the step
+  a recruit's wage takes for it, so a trained pilot asks less than a recruit of the same skills.
 - Tunes: `ExperiencePerSortie` 10, `ExperiencePerKill` 10, `SkillPointCosts` 20, 30, 40, 60, 80,
   110, 150, 200, 260 (indexed by the rating before the raise). A starting pilot (skills 3 to 4)
   scoring one kill a sortie gains a point in three to four sorties; raising all four skills from 3

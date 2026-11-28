@@ -667,7 +667,7 @@ decisions out, over the talker roll, the hardcoded halving on the bearing ids, t
 election where a failed roll passes to the next candidate, the damage tiers taken most-severe-first,
 the death cries with force (their `Bail`/`NoBail` family is the down's own `bailed` fact, never rolled here), and the computed bearing and taunt trigger ids. Availability comes from the injected
 resolver rather than from def presence, and the "already talking" test from the `IsTalking` hook the
-session answers off the radio channel. Pinned by `AiVoiceDispatcherTests` and the `ai-voice` suite.
+session answers off the radio channel. A broadcast elects by the team the `LiveTeam` hook says each speaker flies for now, so a plane that changes team mid-flight speaks only for its new side. Pinned by `AiVoiceDispatcherTests` and the `ai-voice` suite.
 
 ## src/Flight/Ai/AiTargetRanking.cs
 The decoded target-ranking formula ([../org/aiPilot.md](../org/aiPilot.md) "Target acquisition"): a

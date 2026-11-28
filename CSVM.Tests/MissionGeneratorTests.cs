@@ -12,7 +12,7 @@ namespace CSVM.Tests;
 /// <summary>The mission generator over a hand-built catalogue. One contract yields one spec, and
 /// the opposition stays inside its budget apart from the one plane a first wave always gets. A
 /// patrol flies its route, and a strike places its targets and flak near one another. An empty
-/// catalogue yields no spec.</summary>
+/// catalogue yields no spec. Enemies fly their target faction's planes, else the threat's unlocks.</summary>
 public class MissionGeneratorTests
 {
     [Fact]
@@ -84,8 +84,8 @@ public class MissionGeneratorTests
             var flak = spec.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab).ToList();
 
             Assert.InRange(targets.Count, tunes.MinStrikeTargets, tunes.MaxStrikeTargets);
-            // One skull buys 30 % of $10,000 of flak at $1,500 a battery.
-            Assert.Equal(2, flak.Count);
+            // One skull buys the tunes' flak share of its budget at a battery's value, within the cap.
+            Assert.Equal(Math.Min(tunes.MaxFlakBatteries, (int)(tunes.BudgetPerSkull * tunes.FlakShare) / tunes.FlakBatteryValue), flak.Count);
             Assert.All(spec.Targets, t => Assert.True(MathF.Sqrt(Flat(t.X, t.Z, spec.Centre)) < (2 * tunes.StrikeRadius) + 200f));
             Assert.Equal(ObjectiveKind.DestroyTargets, spec.Objectives[0].Kind);
             Assert.True(spec.Objectives[0].Primary);
@@ -131,6 +131,57 @@ public class MissionGeneratorTests
     {
         // Warhawk: $2,423 airframe, $2,550 middle engine, 120 stock armour units at $4.
         Assert.Equal(2423 + 2550 + 480, MissionGenerator.PlaneValue(10));
+    }
+
+    [Fact]
+    public void ATargetsEnemies_FlyItsInstantActionGroupsAircraft_InEveryWave()
+    {
+        // Black Hat's group: the Hoplite (Autogyro), the Brigand and the Warhawk.
+        var blackHat = new[] { 0, 4, 10 };
+        Assert.Equal(blackHat, Factions.Shipped.AirframesOf("black-hat"));
+        var seen = new HashSet<int>();
+        for (ulong seed = 1; seed <= 60; seed++)
+        {
+            foreach (var job in new[] { JobType.Patrol, JobType.Strike, JobType.GroundDefence })
+            {
+                var spec = MissionGenerator.WithAmbush(MissionGenerator.Generate(Contract(job, 4, seed) with { TargetFaction = "black-hat" }, Catalogue(), 1)!,
+                    target: "black-hat");
+                Assert.Contains(spec.Enemies, e => e.Wave == EnemyWave.Ambush);
+                Assert.All(spec.Enemies, e => Assert.Contains(e.Airframe, blackHat));
+                seen.UnionWith(spec.Enemies.Select(e => e.Airframe));
+            }
+        }
+
+        Assert.Equal(blackHat, seen.OrderBy(a => a));
+    }
+
+    [Theory]
+    [InlineData("Kingdom of Hawaii")]
+    [InlineData(null)]
+    public void AMapNationOrNoTarget_FliesTheEarlyUnlocks_AtThreatOne(string? target)
+    {
+        // Thresholds up to 3: the Balmoral, the Devastator, the Kestrel and the Peacemaker.
+        var early = new[] { 2, 5, 8, 9 };
+        Assert.Equal(early, MissionGenerator.EnemyAirframes(target, 1, CareerTunes.Default));
+        Assert.Equal(Enumerable.Range(0, 11), MissionGenerator.EnemyAirframes(target, 5, CareerTunes.Default));
+        for (ulong seed = 1; seed <= 60; seed++)
+        {
+            var spec = MissionGenerator.Generate(Contract(JobType.Patrol, 1, seed) with { TargetFaction = target }, Catalogue(), 1)!;
+            Assert.All(spec.Enemies, e => Assert.Contains(e.Airframe, early));
+        }
+    }
+
+    [Fact]
+    public void TheTarget_MovesNoDrawBeforeTheEnemies()
+    {
+        for (ulong seed = 1; seed <= 30; seed++)
+        {
+            var plain = MissionGenerator.Generate(Contract(JobType.Strike, 3, seed), Catalogue(), 1)!;
+            var swan = MissionGenerator.Generate(Contract(JobType.Strike, 3, seed) with { TargetFaction = "black-swan" }, Catalogue(), 1)!;
+            Assert.Equal(plain.Targets, swan.Targets);
+            Assert.Equal(plain.PlayerStart, swan.PlayerStart);
+            Assert.All(swan.Enemies, e => Assert.Equal(7, e.Airframe));
+        }
     }
 
     private static Contract Contract(JobType job, int threat, ulong seed) =>

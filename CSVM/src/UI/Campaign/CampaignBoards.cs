@@ -48,6 +48,12 @@ public static class CampaignBoards
     /// plaque pair and one line of loads. Three wingmen fit above the paper's foot at it.</summary>
     public const float FlightCheckSeatPitch = 70f;
 
+    /// <summary>The career's corner plaques under the book, alike on every career page. QUEUE ALL stands
+    /// this far in from the left edge and BACK as far in from the right, both at this top.</summary>
+    public const float CareerCornerInset = 16f;
+
+    public const float CareerCornerY = 562f;
+
     /// <summary>The messagebox's left button row, the two-button box's first answer.</summary>
     public const string DialogLeftKey = "MB_B_LEFT";
 
@@ -216,6 +222,7 @@ public static class CampaignBoards
             // TO CABIN's place. That strip has the cabin's words baked in.
             new BoardSlot(BoardButton.Continue, 0, CampaignLayout.BookSection, "SB_B_RETURNPC",
                 Ui("GN_B_Continue.png", StripFrames), 593, 561, PinnedArt: true),
+            new BoardSlot(BoardButton.QueueAllRepairs, 0, null, null, FlightPaperButton, CareerCornerInset, CareerCornerY, true),
             new BoardSlot(BoardButton.ScrapbookPrev, 0, CampaignLayout.BookSection, "SB_B_PREV",
                 Ui("SB_B_back_tab.png", StripFrames), 0, 465),
             new BoardSlot(BoardButton.ScrapbookNext, 0, CampaignLayout.BookSection, "SB_B_NEXT",

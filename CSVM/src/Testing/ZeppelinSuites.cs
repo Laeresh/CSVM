@@ -716,14 +716,14 @@ internal static class ZeppelinSuites
                 // A career gang hull's own side (decision 26): the flagged weapon on its team's
                 // round strikes and is refused too. The block covers only a hull on that team.
                 zeps.SetTeam("piratezep", AimAssist.PlayerTeam);
-                zeps.FriendlyFireTeam = AimAssist.PlayerTeam;
+                zeps.OwnTeamRefused = true;
                 gateRefusals = 0;
                 pool.Spawn(zepWeapon, muzzle, Vector3.Zero, team: AimAssist.PlayerTeam);
                 for (int i = 0; i < 180 && gateRefusals == 0; i++)
                     pool.SimStep(1f / 60f);
                 ctx.Check(gateRefusals > 0 && Mathf.IsEqualApprox(bagPool.Health, before),
                     $"with friendly fire blocked for team {AimAssist.PlayerTeam}, its {zepWeapon.Id} round strikes and is refused refusals={gateRefusals} hp={bagPool.Health:0.##}");
-                zeps.FriendlyFireTeam = null;
+                zeps.OwnTeamRefused = false;
 
                 // 2. The DAMAGES_ZEPPELIN weapon: the same geometry spends real hp.
                 pool.Spawn(zepWeapon, muzzle, Vector3.Zero);

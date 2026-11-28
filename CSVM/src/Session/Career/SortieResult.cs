@@ -53,9 +53,10 @@ public sealed class PlaneReport
 
 /// <summary>One enemy down in a sortie, as the spawned plane carried it at the down. Guns are per
 /// slot in the hangar's calibre row and twin bit, rockets the unfired count per <c>wep_*</c> id.
-/// The ground under the down point decides <c>OverLand</c>.</summary>
+/// The ground under the down point decides <c>OverLand</c>. <c>Third</c> marks a team 3 rival's plane (B11), and
+/// <c>Ace</c> a roster ace's roster id (B12), whose fate <c>Bailed</c> decides.</summary>
 public sealed record EnemyDown(int Airframe, IReadOnlyList<GunChoice> Guns, int Engine,
-    IReadOnlyDictionary<string, int> Rockets, bool OverLand, bool Bailed, bool ByGang)
+    IReadOnlyDictionary<string, int> Rockets, bool OverLand, bool Bailed, bool ByGang, bool Third = false, int? Ace = null)
 {
     /// <summary>The hangar calibre row (0 for .30 through 4 for .70) a gun weapon id fires. It reads
     /// the three gun tiers of <c>docs/formats/weapons.md</c>: base, player matrix and AI-detuned.
@@ -96,6 +97,9 @@ public sealed class SortieResult
     /// <summary>Every enemy down before the sortie ended, in the order they fell.</summary>
     public List<EnemyDown> EnemyDowns { get; init; } = new();
 
+    /// <summary>The roster id of each rival's ace that flew and was still up at the end (B12), which escapes.</summary>
+    public List<int> AcesAlive { get; init; } = new();
+
     /// <summary>The captain's cannon rounds fired and the ones that hit, the debrief's Gun Hit Ratio.</summary>
     public int GunShots { get; init; }
 
@@ -122,7 +126,24 @@ public sealed class SortieResult
     /// <summary>The gang zeppelin's gas bags lost on a base defence: its healthy entries down at the
     /// ending. Any at all wreck the gas cells, a win's too (decision 22).</summary>
     public int GasbagsLost { get; init; }
+
+    /// <summary>Whether the defended hull or site fell, which ends the sortie. The collectors winning so finish the career (decision 4).</summary>
+    public bool HullLost { get; init; }
+
+    /// <summary>The crew id of the wingman who turned traitor in flight, null for none. Its plane's report is the one
+    /// <see cref="PlaneReport.Pilot"/> names: crashed, it came home a wreck; still up, it flew off.</summary>
+    public int? Turned { get; init; }
+
+    /// <summary>The gang planes flown against the gang (B16): a pilot duel's opponent or a mutiny's deserters.</summary>
+    public List<RebelReport> Rebels { get; init; } = new();
+
+    /// <summary>Whether the studio's camera plane (B16) still flew at a met primary, which pays its bonus.</summary>
+    public bool CameraFilmed { get; init; }
 }
+
+/// <summary>One gang plane flown against the gang (B16): its flier's crew id and its plane's index in <see cref="CareerState.Planes"/>.
+/// Then whether it went down and whether its flier bailed out; one still up at the end got away.</summary>
+public sealed record RebelReport(int Pilot, int Plane, bool Downed, bool Bailed);
 
 /// <summary>One captured prize: a transport or a zeppelin by its world node, and the pilots taken
 /// prisoner aboard it. Its crates are in <see cref="SortieResult.Crates"/>.</summary>
@@ -145,7 +166,23 @@ public sealed record SortieOutcome(int Fee, int Bonus, int RoundsUsed, int Rocke
 
     /// <summary>What the met bonus objectives paid.</summary>
     public int BonusPay => Bonuses.Where(b => b.Met).Sum(b => b.Objective.Pay);
+
+    /// <summary>What became of each rival's ace flown, by roster id (B12, <see cref="CareerState.SettleAce"/>).</summary>
+    public IReadOnlyDictionary<int, AceFate> Aces { get; init; } = new Dictionary<int, AceFate>();
+
+    /// <summary>What became of the wingman who turned traitor in flight, null for none (<see cref="SortieResult.Turned"/>).</summary>
+    public TraitorOutcome? Traitor { get; init; }
+
+    /// <summary>What became of each deserter of a mutiny fight (B16): killed or jailed when downed, escaped when still up.</summary>
+    public IReadOnlyList<TraitorOutcome> Deserters { get; init; } = Array.Empty<TraitorOutcome>();
+
+    /// <summary>What the studio paid for its camera plane kept flying (B16), 0 for none.</summary>
+    public int StudioPay { get; init; }
 }
+
+/// <summary>A traitor wingman's fate at the debrief: killed, or captured into the brig on a bail-out. Escaped is
+/// flown off with the plane to join <see cref="Rival"/>, or bailed out with the brig full. The member has left the crew.</summary>
+public sealed record TraitorOutcome(CrewMember Member, AceFate Fate, string? Rival = null);
 
 /// <summary>One bonus objective at the debrief: what it asked and paid, whether it was met, and
 /// whether the board had revealed it. A hidden one is named here first.</summary>
