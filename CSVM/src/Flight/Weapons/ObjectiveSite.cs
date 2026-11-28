@@ -3,15 +3,15 @@ using Godot;
 namespace CSVM.Flight.Weapons;
 
 /// <summary>How a team mode labels one of the mission's sites instead of its target record. It holds
-/// the side's team, the name line, and the category lines a friend and a foe read. The reading
-/// pane's own team picks between them through <see cref="AimAssist.Friendly"/>. A site with
+/// the side's team, the name line, and a friend's and a foe's category line and id. The reading
+/// pane's team picks one through <see cref="AimAssist.Friendly"/>. A site with
 /// <see cref="Shown"/> off leaves the cycle, and <see cref="At"/> places one the world index cannot
 /// find. A held flag's marker names the aircraft it hangs on as <see cref="Carrier"/>, compared by
-/// reference only (docs/org/targeting.md "Friend or foe"). The two lines are coloured by
-/// <see cref="FriendCategoryId"/> and <see cref="FoeCategoryId"/>, and one left at none draws blue.</summary>
+/// reference only (docs/org/targeting.md "Friend or foe").
+/// ⚠ Keep the ids required: a defaulted one draws a line reading "Destroy" blue, silently.</summary>
 public readonly record struct SiteSide(int Team, string Name, string FriendCategory, string FoeCategory,
-    bool Shown = true, Vector3? At = null, object? Carrier = null,
-    CategoryId FriendCategoryId = CategoryId.None, CategoryId FoeCategoryId = CategoryId.None);
+    CategoryId FriendCategoryId, CategoryId FoeCategoryId,
+    bool Shown = true, Vector3? At = null, object? Carrier = null);
 
 /// <summary>One live objective site as the targeting path sees it. It carries the world node the
 /// mission flagged, the two label lines its marker prints, and where the site is this frame. There

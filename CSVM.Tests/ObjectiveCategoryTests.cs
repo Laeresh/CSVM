@@ -5,7 +5,7 @@ using Xunit;
 namespace CSVM.Tests;
 
 /// <summary>
-/// The marker colour reads the category's message id, never its translated text (#418). A German
+/// The marker colour reads the category's message id, never its translated text. A German
 /// "Zerstören" draws red, and "Destroy" under a non-destructive id draws blue.
 /// </summary>
 public class ObjectiveCategoryTests
@@ -19,6 +19,7 @@ public class ObjectiveCategoryTests
     [InlineData("MSG_OBJ_FOLLOW", CategoryId.Other)]
     [InlineData("MSG_OBJ_FLYTHROUGH", CategoryId.Other)]
     [InlineData(" MSG_OBJ_DESTROY ", CategoryId.Destroy)]
+    [InlineData("msg_obj_damage", CategoryId.Damage)]
     [InlineData("", CategoryId.None)]
     [InlineData(null, CategoryId.None)]
     public void EachHelpLabelKeyMapsToItsCategory(string? key, CategoryId expected) =>
@@ -43,7 +44,7 @@ public class ObjectiveCategoryTests
         var site = TargetRef.ForStructure(default, TargetClass.Enemy, "depot", category: "Destroy",
             objective: true);
         Assert.Equal(CategoryId.Other, site.CategoryId);
-        Assert.Equal(MarkerDraw.HudBlue,TargetHud.MarkerColor(site, AimAssist.PlayerTeam));
+        Assert.Equal(MarkerDraw.HudBlue, TargetHud.MarkerColor(site, AimAssist.PlayerTeam));
         Assert.False(TargetHud.Leads(site));
     }
 

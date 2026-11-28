@@ -223,8 +223,9 @@ public readonly struct TargetRef
         max > 0f ? Mathf.Clamp(current / max, 0f, 1f) : null;
 
     /// <summary>The category a help label key stands for: a <c>targets.zrd</c> <c>help_label</c>, a
-    /// <c>SET_HELP_LABEL</c> write or a roster block's slot 39. Null or blank is none.</summary>
-    public static CategoryId CategoryOf(string? key) => key?.Trim() switch
+    /// <c>SET_HELP_LABEL</c> write or a roster block's slot 39. Null or blank is none. Matched
+    /// ignoring case, as the message table resolves the key.</summary>
+    public static CategoryId CategoryOf(string? key) => key?.Trim().ToUpperInvariant() switch
     {
         null or "" => CategoryId.None,
         "MSG_OBJ_DESTROY" => CategoryId.Destroy,
