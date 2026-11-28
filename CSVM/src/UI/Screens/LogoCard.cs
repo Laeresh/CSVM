@@ -48,7 +48,7 @@ public sealed partial class LogoCard : Node
         {
             var picture = new TextureRect
             {
-                Texture = ImageTexture.CreateFromImage(image),
+                Texture = TextureUpload.Create(image),
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
                 MouseFilter = Control.MouseFilterEnum.Ignore,
