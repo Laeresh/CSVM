@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
+using static CSVM.UI.Menu.Original.CareerChrome;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -53,15 +55,20 @@ internal readonly record struct MapWindow(double West, double East, double South
 }
 
 /// <summary>
-/// The career's strategic map, two paper sheets lying on the table. The mainland sheet fills the
+/// The career's strategic map page, two paper sheets lying on the table. The mainland sheet fills the
 /// screen; Hawaii is a small sheet over its open Pacific. The nations lie semi-transparent and
 /// outlined over each sheet's Natural Earth ground, with a city per port and the gang's zeppelin. Each window is a plain
 /// latitude/longitude rectangle mapped linearly (no projection), the same windows
 /// <c>scripts/CropCareerMapGround.ps1</c> cut the sheets to. The menu has no polygon fill, so a
-/// nation is filled with one-pixel rows.
+/// nation is filled with one-pixel rows. Each pin is its port's row, and TRAVEL plays the zeppelin's
+/// run; the words are those of <see cref="CareerMapContent"/>.
 /// </summary>
-internal static class CareerMapPage
+internal sealed class CareerMapPage : CareerScrapbookPage
 {
+    /// <summary>A port's pin on the map page, indexed in <see cref="CareerPorts.All"/>'s order.</summary>
+    public const string PortRowPrefix = "CM_PORT_";
+    public const string TravelKey = "CM_TRAVEL";
+
     /// <summary>The mainland's sheet, committed under a name the editor does not import. Its deckled
     /// shape is the sibling <c>.mask.png.bin</c>.</summary>
     public const string MainlandArt = "res://data/career_map_mainland.jpg.bin";
@@ -90,6 +97,18 @@ internal static class CareerMapPage
     private const float ZeppelinScale = 0.3f;
     private const float MooredLift = 14f;
 
+    // TRAVEL right-aligned in the Atlantic, its status lines above it, and the focus ring round a pin.
+    private const float AtlanticRight = 776f;
+    private const float TravelY = 432f;
+    private const float AtlanticWidth = 216f;
+    private const float PinFocus = 9f;
+
+    // The zeppelin's run on the map after TRAVEL: seconds per day of the trip, within a floor and a
+    // ceiling. Provisional, the user to confirm.
+    private const double VoyageSecondsPerDay = 0.4;
+    private const double VoyageMinSeconds = 1.0;
+    private const double VoyageMaxSeconds = 3.0;
+
     // A port's city: three blocks on a base line, each (left, top, width) off the pin, their foot at
     // the pin's y plus CityFoot.
     private static readonly (float X, float Y, float W)[] CityBlocks = { (-6f, -1f, 3.5f), (-2f, -6f, 4f), (2.5f, -3f, 3.5f) };
@@ -104,6 +123,19 @@ internal static class CareerMapPage
     // The rows and outlines of the last nations drawn, which do not change while the game runs.
     private static (CareerNations Nations, List<BoardFill> Fills, List<BoardStroke> Strokes)? _drawn;
 
+    // The trip TRAVEL last made, told by the status lines once its run ends.
+    private Trip? _trip;
+
+    // The trip being shown, already made: the zeppelin's run across the map while its days pass.
+    // Null once it ends or a press skips it; a held one stands still for a screenshot aid.
+    private VoyageFilm? _film;
+
+    /// <summary>The map page of <paramref name="router"/>'s.</summary>
+    public CareerMapPage(OriginalCareerScreen router, CareerFeature career, CareerChrome chrome)
+        : base(router, career, chrome)
+    {
+    }
+
     /// <summary>The mainland's map inside its sheet, which fills the screen below the status tag and
     /// covers the scrapbook under it. A degree of longitude is drawn three quarters as long as one
     /// of latitude, true near 41 N. The windows match <c>CSVM/data/career_map_ground.json</c>.</summary>
@@ -112,6 +144,12 @@ internal static class CareerMapPage
     /// <summary>The Hawaii inset over the mainland's lower left corner, which is open Pacific there,
     /// so no mainland nation needs cutting out under it.</summary>
     public static MapWindow Hawaii { get; } = new(-179, -151, 11, 32, 28f, 446f, 144f, 116f);
+
+    /// <inheritdoc/>
+    public override OriginalScreen Screen => OriginalScreen.CareerMap;
+
+    /// <summary>The picked port, an index into <see cref="CareerPorts.All"/>, or null.</summary>
+    public int? Pick { get; set; }
 
     /// <summary>The window a port's pin stands in.</summary>
     public static MapWindow WindowOf(Port port)
@@ -158,7 +196,7 @@ internal static class CareerMapPage
     /// <summary>The two sheets, the nations and a city per port, <paramref name="moored"/>'s blue and
     /// <paramref name="picked"/> ringed. The zeppelin's icon stands at <paramref name="voyage"/>, a point
     /// and a heading in revolutions, else level above the moored city.</summary>
-    public static void Compose(BoardLayers layers, CareerNations nations, Port moored, Port? picked, (float X, float Y, float Revs)? voyage = null)
+    public static void ComposeSheets(BoardLayers layers, CareerNations nations, Port moored, Port? picked, (float X, float Y, float Revs)? voyage = null)
     {
         ArgumentNullException.ThrowIfNull(layers);
         ArgumentNullException.ThrowIfNull(nations);
@@ -213,6 +251,155 @@ internal static class CareerMapPage
         var (x, y) = PinAt(port);
         OriginalTooltip.Compose(layers, x, y, lines, size, (Mainland.X, Mainland.Y, Mainland.Width, Mainland.Height));
     }
+
+    /// <inheritdoc/>
+    public override void BuildRows(List<OriginalRow> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        if (Career.Current is not { } state)
+        {
+            return;
+        }
+
+        // Each port's pin is its row, so the pointer hits it and keys walk the pins by place.
+        for (int i = 0; i < CareerPorts.All.Count; i++)
+        {
+            var (x, y, width, height) = PinBox(CareerPorts.All[i]);
+            rows.Add(new OriginalRow(PortRowPrefix + i.ToString(CultureInfo.InvariantCulture), CareerPorts.All[i].Name,
+                OriginalRowKind.ListRow, x, y, width, height, true, 0, null));
+        }
+
+        var travel = Chrome.Plaque(TravelKey, "TRAVEL", 0, CareerMapContent.CanTravel(state, Pick));
+        rows.Add(travel with { X = AtlanticRight - travel.Width, Y = TravelY });
+        rows.Add(Chrome.Corner(PageBackKey, "BACK", right: true));
+    }
+
+    /// <inheritdoc/>
+    public override void Activate(OriginalRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        if (OriginalWidgets.Indexed(row.Key, PortRowPrefix) is { } port && port < CareerPorts.All.Count)
+        {
+            (Pick, _trip) = (port, null);
+            return;
+        }
+
+        switch (row.Key)
+        {
+            case TravelKey when Pick is { } destination && Career.Current is { } travelling:
+                // A trip made drops the pick, so the lines show the trip in its place once the
+                // zeppelin's run ends. A refusal changes nothing, and the pick's lines already name it.
+                var (from, day) = (travelling.Voyage.Moored, travelling.Day);
+                if (Career.Travel(CareerPorts.All[destination].Id) is { Refusal: null } trip)
+                {
+                    (_trip, Pick) = (trip, null);
+                    double seconds = Math.Clamp(trip.Days * VoyageSecondsPerDay, VoyageMinSeconds, VoyageMaxSeconds);
+                    _film = new VoyageFilm(from, travelling.Voyage.Moored, day, trip.Days, seconds);
+                }
+
+                break;
+            case PageBackKey:
+                Router.OpenBridge();
+                break;
+        }
+    }
+
+    /// <summary>The map's sheets and pins, and the tag on the focused pin, else the picked one. The status
+    /// lines stand in the Atlantic above TRAVEL.</summary>
+    public override void Compose(IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(layers);
+        if (Career.Current is not { } state)
+        {
+            return;
+        }
+
+        var picked = Pick is { } pick ? CareerPorts.All[pick] : null;
+        ComposeSheets(layers, Career.Nations, _film?.From ?? state.Voyage.Moored, picked,
+            _film is { } run ? Voyage(run.From, run.To, run.Share) : null);
+        int? focused = focus >= 0 && focus < rows.Count && !Host.DialogOpen ? OriginalWidgets.Indexed(rows[focus].Key, PortRowPrefix) : null;
+        if (_film == null && (focused is { } at ? CareerPorts.All[at] : picked) is { } port)
+        {
+            Tooltip(layers, port, CareerMapContent.PortTag(state, port), SmallFont);
+        }
+
+        var lines = CareerMapContent.StatusLines(state, picked, _trip, _film is { } under ? (under.To, under.Days, under.Share) : null);
+        float top = TravelY - 8f - (lines.Count * CaptionPitch);
+        for (int i = 0; i < lines.Count; i++)
+        {
+            layers.Lines.Add(new BoardLine(lines[i], AtlanticRight - AtlanticWidth, top + (i * CaptionPitch), AtlanticWidth, SmallFont,
+                BoardInk.Row, Justify: BoardJustify.Right, Bold: i == 0));
+        }
+    }
+
+    /// <summary>A pin's row draws nothing of its own, the map drawing the pin; the focus rings the pin
+    /// rather than marking the hit box.</summary>
+    public override void ComposeRow(OriginalRow row, bool focused, int index, BoardLayers layers)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(layers);
+        if (row.Kind != OriginalRowKind.ListRow || OriginalWidgets.Indexed(row.Key, PortRowPrefix) is not { } port)
+        {
+            base.ComposeRow(row, focused, index, layers);
+            return;
+        }
+
+        if (focused)
+        {
+            var (x, y) = PinAt(CareerPorts.All[port]);
+            layers.Fills.Add(Host.FocusMark(row) with { X = x - PinFocus, Y = y - PinFocus, Width = 2f * PinFocus, Height = 2f * PinFocus });
+        }
+    }
+
+    /// <summary>Opens the map with no port picked and no trip to tell of.</summary>
+    public void Open()
+    {
+        (Pick, _trip) = (null, null);
+        Host.Open(OriginalScreen.CareerMap);
+    }
+
+    /// <summary>Ends the zeppelin's run, raising the event the trip or the arrival raised once the zeppelin is
+    /// in. False when no run plays.</summary>
+    public bool EndVoyage()
+    {
+        if (_film == null)
+        {
+            return false;
+        }
+
+        _film = null;
+        Router.AskEvent();
+        return true;
+    }
+
+    /// <summary>Moves the run on by a frame's <paramref name="seconds"/>. Whether the map repaints: while the
+    /// run plays, and on the frame it ends.</summary>
+    public bool Advance(double seconds)
+    {
+        if (_film is not { Held: false } film || Host.Screen != OriginalScreen.CareerMap)
+        {
+            return false;
+        }
+
+        film.Elapsed += seconds;
+        if (film.Elapsed >= film.Seconds)
+        {
+            EndVoyage();
+        }
+
+        return true;
+    }
+
+    /// <summary>The day the status tag shows: the one the run has reached, else the career's.</summary>
+    public int StatusDay(CareerState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return _film is { } run ? run.Day + (int)(run.Days * run.Share) : state.Day;
+    }
+
+    /// <summary>Holds the run halfway across the map, for the voyage aid's screenshot.</summary>
+    public void HoldHalfway() => _film = _film is { } run ? run with { Held = true, Elapsed = run.Seconds / 2 } : null;
 
     // The nations' fill rows and outlines in both windows, built once per polygon set.
     private static (List<BoardFill> Fills, List<BoardStroke> Strokes) Nations(CareerNations nations)
@@ -278,5 +465,15 @@ internal static class CareerMapPage
                 }
             }
         }
+    }
+
+    // A made trip as the map plays it: the ports, its first day and length, and the run's seconds.
+    private sealed record VoyageFilm(Port From, Port To, int Day, int Days, double Seconds)
+    {
+        public double Elapsed { get; set; }
+
+        public bool Held { get; init; }
+
+        public double Share => Math.Clamp(Elapsed / Seconds, 0.0, 1.0);
     }
 }

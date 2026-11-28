@@ -101,25 +101,25 @@ public class OriginalCareerPrizesTests
         Assert.Equal(cash + price, state.Ledger.Cash);
 
         // The zeppelin still waits: ACCEPT greys and says where it is settled.
-        Press(shell, OriginalCareerScreen.PageBackKey);
-        Press(shell, OriginalCareerScreen.ContractsKey);
-        Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
-        Assert.False(Row(shell, OriginalCareerScreen.AcceptKey).Enabled);
+        Press(shell, CareerScrapbookPage.PageBackKey);
+        Press(shell, CareerBridgePage.ContractsKey);
+        Press(shell, CareerContractsPage.OfferRowPrefix + "0");
+        Assert.False(Row(shell, CareerContractsPage.AcceptKey).Enabled);
         Assert.Contains("A captured prize waits: settle it at PORT, SELL.", Lines(shell));
 
         int ransom = state.Spoils.ZeppelinPrizes.Single().Ransom(state.Tunes);
         cash = state.Ledger.Cash;
-        Press(shell, OriginalCareerScreen.PageBackKey);
+        Press(shell, CareerScrapbookPage.PageBackKey);
         SellPage(shell);
         Press(shell, Trade(shell, "Zeppelin: RANSOM").Key);
         Assert.Equal(cash + ransom, state.Ledger.Cash);
         Assert.Equal(LedgerCategory.Ransom, state.Ledger.Entries[^1].Category);
 
-        Press(shell, OriginalCareerScreen.PageBackKey);
-        Press(shell, OriginalCareerScreen.ContractsKey);
-        Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
-        Assert.True(Row(shell, OriginalCareerScreen.AcceptKey).Enabled);
-        Press(shell, OriginalCareerScreen.AcceptKey);
+        Press(shell, CareerScrapbookPage.PageBackKey);
+        Press(shell, CareerBridgePage.ContractsKey);
+        Press(shell, CareerContractsPage.OfferRowPrefix + "0");
+        Assert.True(Row(shell, CareerContractsPage.AcceptKey).Enabled);
+        Press(shell, CareerContractsPage.AcceptKey);
         Assert.NotNull(state.Jobs.ActiveContract);
     }
 
@@ -180,9 +180,9 @@ public class OriginalCareerPrizesTests
         setup.Join(new ScriptedMenuSeat());
         var shell = new OriginalShell(MenuLayoutReaderTests.OriginalLayout(), new FreeFlightFeature(), setup, _ => null, career: career);
         Press(shell, OriginalShell.CareerKey);
-        Press(shell, OriginalCareerScreen.NameKey);
+        Press(shell, CareerRosterPage.NameKey);
         shell.Step(new MenuCommands { Typed = "Prize Gang" });
-        Press(shell, OriginalCareerScreen.StartKey);
+        Press(shell, CareerRosterPage.StartKey);
 
         var state = career.Current!;
         var contract = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
@@ -202,7 +202,7 @@ public class OriginalCareerPrizesTests
     // The bridge's PORT, then the page plaque twice: ammunition, market, sale.
     private static void SellPage(OriginalShell shell)
     {
-        Press(shell, OriginalCareerScreen.PortKey);
+        Press(shell, CareerBridgePage.PortKey);
         Press(shell, OriginalCareerScreen.PortPageKey);
         Press(shell, OriginalCareerScreen.PortPageKey);
         Assert.Contains(shell.Compose().Lines, l => l.Text == "PRIZES");
