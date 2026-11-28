@@ -38,7 +38,7 @@ public enum DefenceKind
     /// <summary>The moneylender's collectors at the mooring, after a second missed instalment (decision 11).</summary>
     Collectors,
 
-    /// <summary>The law's hunt at the mooring while <see cref="CareerState.HuntOn"/>; B15 flies its navy hull and ace.</summary>
+    /// <summary>The law's hunt at the mooring while <see cref="Notoriety.HuntOn"/>; B15 flies its navy hull and ace.</summary>
     Hunt,
 }
 
@@ -78,6 +78,7 @@ public sealed class CareerState
         Ledger = ledger;
         _ports = CareerPorts.All.Select(p => new PortState(p, seed)).ToList();
         _moored = _ports[0];
+        Notoriety = new Notoriety(this);
     }
 
     public string Name { get; }
@@ -384,40 +385,8 @@ public sealed class CareerState
     /// near it for all; a contract's own count goes through <see cref="Reveals"/>.</summary>
     public int RevealCap => Reveals(CareerTunes.RevealAll);
 
-    // Heat and fame; the rules are Heat's.
-
-    /// <summary>How wanted the gang is, 0 to <see cref="HeatRules.Max"/>, gang-wide. Each flown contract's
-    /// <see cref="HeatRules.GainOf"/> adds, and a payday after a week with none takes the decay off.
-    /// A new career and an older save start at 0. The setter is the store's seam.</summary>
-    public int Heat { get; internal set; }
-
-    /// <summary>The gang's fame, an open count each flown contract's <see cref="HeatRules.FameOf"/> adds to;
-    /// it lifts the board's threat and the recruits' skill. The setter is the store's seam.</summary>
-    public int Fame { get; internal set; }
-
-    /// <summary>The region of the moored port at the last heat gain, null before any or once heat is 0.
-    /// The setter is the store's seam.</summary>
-    public CareerRegion? HeatRegion { get; internal set; }
-
-    /// <summary>Whether heat was gained since the last payday, which then takes off no decay. The setter is the store's seam.</summary>
-    public bool HeatThisWeek { get; internal set; }
-
-    /// <summary>Whether bounty hunters are out, heat at <see cref="HeatRules.HuntersLine"/> or more. Nothing here acts on it.</summary>
-    public bool HuntersOut => Heat >= HeatRules.HuntersLine;
-
-    /// <summary>Whether lawful ports refuse mooring (<see cref="TripQuote"/>), heat at <see cref="HeatRules.ClosedLine"/> or more.</summary>
-    public bool PortsClosed => Heat >= HeatRules.ClosedLine;
-
-    /// <summary>The region hunted while <see cref="PortsClosed"/>: <see cref="HeatRegion"/>, whose trips also roll
-    /// <see cref="HeatRules.Hunted"/>. Null otherwise.</summary>
-    public CareerRegion? HuntedRegion => PortsClosed ? HeatRegion : null;
-
-    /// <summary>Whether the law's hunt is on, heat at <see cref="HeatRules.HuntLine"/>. Nothing here acts on it.</summary>
-    public bool HuntOn => Heat >= HeatRules.HuntLine;
-
-    /// <summary>The weekly fee the moored port charges to look away, 0 at a port not lawful or below
-    /// <see cref="HeatRules.FeeLine"/>. A payday spent moored charges it under <see cref="LedgerCategory.LawFee"/>.</summary>
-    public int LawFee => HeatRules.Lawful(Moored, Factions.Shipped) ? HeatRules.LawFee(Heat, Tunes) : 0;
+    /// <summary>The gang's heat and fame, the law's lines and fee.</summary>
+    public Notoriety Notoriety { get; }
 
     /// <summary>A new career. <paramref name="starters"/> are the starting planes' builds, which
     /// the caller makes from <see cref="CareerTunes.StartingAirframes"/> and the stock loadouts.
@@ -553,7 +522,7 @@ public sealed class CareerState
                 : ActiveContract != null ? "Fly the contract or abandon it first"
                 : Zeppelin.InYard ? "The shipyard is at work"
                 : !to.Lawless && Standing.Of(to.Nation) < Tunes.MooringRefusedBelow ? (Factions.Shipped.Of(to.Nation)?.Name ?? to.Nation) + " refuses the zeppelin a mooring"
-                : PortsClosed && HeatRules.Lawful(to, Factions.Shipped) ? "The law has closed the port"
+                : Notoriety.PortsClosed && HeatRules.Lawful(to, Factions.Shipped) ? "The law has closed the port"
                 : !Ledger.CanAfford(trip.Fuel) ? "Not enough cash for fuel"
                 : null,
         };
@@ -576,7 +545,7 @@ public sealed class CareerState
         var to = CareerPorts.Of(portId)!;
         double tipped = TippedOff() ? Tunes.TipOffAmbushRise : 0;
         bool ambush = CareerTravel.Ambushed(Seed, Day, to, CareerTravel.AmbushChance(Tunes.ThreatFloorOf(to.Region), NavigatorAmbushCut, Tunes) + tipped)
-            || (to.Region == HuntedRegion && HeatRules.Hunted(Seed, Day, to, Tunes));
+            || (to.Region == Notoriety.HuntedRegion && HeatRules.Hunted(Seed, Day, to, Tunes));
         Pay(LedgerCategory.Fuel, trip.Fuel, "to " + to.Name);
         AdvanceDays(trip.Days, inPort: false);
         MoorAt(to.Id);
@@ -1140,8 +1109,8 @@ public sealed class CareerState
 
         ShakeCrew(pick.CrewMorale);
         Standing.Change(pending.Faction, pick.Standing);
-        AddHeat(pick.Heat);
-        Fame = Math.Max(0, Fame + pick.Fame);
+        Notoriety.Add(pick.Heat);
+        Notoriety.Fame = Math.Max(0, Notoriety.Fame + pick.Fame);
         if (Rivals.Of(pending.Rival) is { } rival)
         {
             rival.Grudge += pick.Grudge;
@@ -1492,7 +1461,7 @@ public sealed class CareerState
         }
 
         Standing.Change(captive.Faction, Tunes.CaptiveReleaseStanding);
-        Fame += Tunes.CaptiveReleaseFame;
+        Notoriety.Fame += Tunes.CaptiveReleaseFame;
         if (CapturedAce(captive) is { } ace)
         {
             ace.State = AceState.Active;
@@ -1823,7 +1792,7 @@ public sealed class CareerState
         ArgumentNullException.ThrowIfNull(result);
         var contract = ActiveContract ?? throw new InvalidOperationException("no contract is active");
         // C23: what the sortie moves, read back before the days pass for the debrief.
-        var (standingBefore, heatBefore, fameBefore) = (Standing.All.ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal), Heat, Fame);
+        var (standingBefore, heatBefore, fameBefore) = (Standing.All.ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal), Notoriety.Heat, Notoriety.Fame);
         // The weather's share of the base fee is added as the board showed it (A3's ContractModifiers.Fee).
         var modifiers = ContractModifiers.Roll(contract, CareerWeather.None, Tunes);
         int weather = result.WeatherFlown ? (int)Math.Round(contract.Fee * Tunes.WeatherFeeShare, MidpointRounding.AwayFromZero) : 0;
@@ -1934,7 +1903,7 @@ public sealed class CareerState
         // B16: a fight within the gang is nobody's business, so it draws neither heat nor fame.
         if (contract.Event is not (EventSortieKind.PilotDuel or EventSortieKind.Mutiny))
         {
-            WeighHeat(contract, result);
+            Notoriety.Weigh(contract, result);
         }
 
         Rivals.Weigh(contract, result, Tunes);
@@ -1959,7 +1928,7 @@ public sealed class CareerState
         var standing = standingBefore.Keys.Union(Standing.All.Keys, StringComparer.Ordinal)
             .Select(f => (f, Delta: Standing.Of(f) - standingBefore.GetValueOrDefault(f))).Where(s => s.Delta != 0)
             .ToDictionary(s => s.f, s => s.Delta, StringComparer.Ordinal);
-        (int heat, int fame) = (Heat - heatBefore, Fame - fameBefore);
+        (int heat, int fame) = (Notoriety.Heat - heatBefore, Notoriety.Fame - fameBefore);
 
         // After the damage: the days work only planes left in the queue, never this sortie's fliers.
         // They pass under an event a payday raised while the contract waited.
@@ -2430,7 +2399,7 @@ public sealed class CareerState
             Day++;
             foreach (var port in _ports)
             {
-                port.Board.Refresh(port.Seed, Day, Tunes, Standing, Fame, Rivals.HeldAt(port.Port.Id, Day));
+                port.Board.Refresh(port.Seed, Day, Tunes, Standing, Notoriety.Fame, Rivals.HeldAt(port.Port.Id, Day));
             }
 
             foreach (var member in _crew.Where(c => c.InjuryDaysLeft > 0))
@@ -2451,8 +2420,8 @@ public sealed class CareerState
             if (Day % CareerTunes.DaysPerWeek == 0)
             {
                 Payday();
-                PayTheLaw(inPort);
-                if (HuntOn)
+                Notoriety.PayTheLaw(inPort);
+                if (Notoriety.HuntOn)
                 {
                     RaiseDefence(DefenceKind.Hunt);
                 }
@@ -2499,7 +2468,7 @@ public sealed class CareerState
         foreach (var port in _ports)
         {
             port.Shelf.Restock(port.Seed, Week, Tunes, Tunes.StandingStockFactors[Standing.TierOf(port.Port.Nation, Tunes)]);
-            port.Recruits.Restock(port.Seed, Week, Tunes, HeatRules.RecruitLift(Fame, Tunes));
+            port.Recruits.Restock(port.Seed, Week, Tunes, HeatRules.RecruitLift(Notoriety.Fame, Tunes));
         }
 
         RollBrokers();
@@ -2539,40 +2508,6 @@ public sealed class CareerState
             PendingDefence = Moored;
             PendingDefenceKind = kind;
         }
-    }
-
-    // The payday's heat. A lawful port moored at charges its fee on the week's heat, then a quiet
-    // week cools it. A trip's payday is spent away, so no port charges.
-    private void PayTheLaw(bool inPort)
-    {
-        if (inPort)
-        {
-            Ledger.Charge(Day, LedgerCategory.LawFee, LawFee, "the law looks away at " + Moored.Name);
-        }
-
-        Heat = HeatThisWeek ? Heat : Math.Max(0, Heat - Tunes.HeatDecayPerWeek);
-        HeatRegion = Heat > 0 ? HeatRegion : null;
-        HeatThisWeek = false;
-    }
-
-    // A flown contract's heat, kept within the scale, and its fame. Only a gain marks the week and the region.
-    private void WeighHeat(Contract contract, SortieResult result)
-    {
-        Fame += HeatRules.FameOf(contract, result, Tunes);
-        AddHeat(Math.Max(0, HeatRules.GainOf(contract, result, Tunes, Factions.Shipped)));
-    }
-
-    // Moves heat within the scale. A gain marks the week and the region; heat at 0 forgets the region.
-    private void AddHeat(int delta)
-    {
-        if (delta == 0)
-        {
-            return;
-        }
-
-        Heat = Math.Clamp(Heat + delta, 0, HeatRules.Max);
-        HeatRegion = delta > 0 ? Moored.Region : Heat > 0 ? HeatRegion : null;
-        HeatThisWeek |= delta > 0;
     }
 
     // Moves an active rival gang's grudge by delta; a gang no longer active moves nothing.

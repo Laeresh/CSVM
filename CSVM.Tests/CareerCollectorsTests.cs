@@ -155,8 +155,8 @@ public class CareerCollectorsTests
     public void APaydayAtHeat100_RaisesTheHunt_AtTheMooring()
     {
         var state = Gang(cash: 50_000);
-        state.Heat = Heat.Max;
-        state.HeatThisWeek = true;
+        state.Notoriety.Heat = Heat.Max;
+        state.Notoriety.HeatThisWeek = true;
 
         state.AdvanceDays(CareerTunes.DaysPerWeek);
 

@@ -167,13 +167,13 @@ public class CareerBrigTests
         var state = Gang();
         Fly(state, new CapturedPrize(PrizeKind.Transport, "cargozep1", 1));
         var captive = state.Captives[0];
-        var (standing, fame) = (state.Standing.Of(captive.Faction), state.Fame);
+        var (standing, fame) = (state.Standing.Of(captive.Faction), state.Notoriety.Fame);
 
         Assert.False(state.ReleaseCaptive(1));
         Assert.True(state.ReleaseCaptive(0));
 
         Assert.Equal(standing + state.Tunes.CaptiveReleaseStanding, state.Standing.Of(captive.Faction));
-        Assert.Equal(fame + state.Tunes.CaptiveReleaseFame, state.Fame);
+        Assert.Equal(fame + state.Tunes.CaptiveReleaseFame, state.Notoriety.Fame);
         Assert.Empty(state.Captives);
     }
 

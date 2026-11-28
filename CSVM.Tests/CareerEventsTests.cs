@@ -214,7 +214,7 @@ public class CareerEventsTests
 
         state.PendingEvent = new PendingEvent("rival-taunt", 0, Rival: state.Rivals.All[0].Faction);
         state.AnswerEvent(0);
-        Assert.Equal((10, 1), (state.Rivals.All[0].Grudge, state.Fame));
+        Assert.Equal((10, 1), (state.Rivals.All[0].Grudge, state.Notoriety.Fame));
 
         state.PendingEvent = new PendingEvent("law-bribe", 0, Faction: state.Moored.Nation);
         state.AnswerEvent(1);

@@ -229,8 +229,8 @@ public class CareerThirdPartyTests
     public void TheFlightChecksSpec_CarriesHeatFame_AndTheMooredRegionsDeepestGrudgeFromTheLine()
     {
         var state = Enumerable.Range(1, 50).Select(s => Career((ulong)s)).First(c => c.Rivals.All.Any(r => r.Home == c.Moored.Region));
-        state.Heat = 60;
-        state.Fame = 12;
+        state.Notoriety.Heat = 60;
+        state.Notoriety.Fame = 12;
         var home = state.Rivals.All.First(r => r.Home == state.Moored.Region);
         foreach (var rival in state.Rivals.All)
         {

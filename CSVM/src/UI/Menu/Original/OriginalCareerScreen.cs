@@ -506,7 +506,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case "reputation":
                 // Heat past 75 with its hunted region, factions across the tiers and a rival ace in every state.
                 // The hated nation's row is focused, so its tag shows its ports refuse a mooring.
-                (state.Heat, state.Fame, state.HeatRegion) = (80, 14, CareerRegion.Northwest);
+                (state.Notoriety.Heat, state.Notoriety.Fame, state.Notoriety.HeatRegion) = (80, 14, CareerRegion.Northwest);
                 string nation = CareerPorts.All[1].Nation;
                 state.Standing.Change(nation, -70);
                 foreach (var (kind, standing) in new[] { (FactionKind.Militia, 65), (FactionKind.Corporation, 30), (FactionKind.PirateGang, -30) })

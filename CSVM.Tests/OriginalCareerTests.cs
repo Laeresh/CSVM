@@ -1409,7 +1409,7 @@ public class OriginalCareerTests
     {
         var shell = Bridge(out var career);
         var state = career.Current!;
-        (state.Heat, state.Fame) = (60, 7);
+        (state.Notoriety.Heat, state.Notoriety.Fame) = (60, 7);
         string nation = CareerPorts.All[1].Nation;
         state.Standing.Change(nation, -70);
         var captive = state.Rivals.Aces[1];

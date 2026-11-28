@@ -1996,7 +1996,7 @@ internal static class CareerSuites
         var stock = StockLoadouts.Load();
         var state = CareerState.New("Defence Gang", 15, tunes.StartingAirframes.Select((airframe, i) =>
             CareerState.Starter(airframe, i, stock?.ForModel(StockAirframes.Node(airframe)))), tunes);
-        state.Heat = kind == DefenceKind.Hunt ? Heat.Max : 0;
+        state.Notoriety.Heat = kind == DefenceKind.Hunt ? Heat.Max : 0;
         state.MissedInstalment = kind == DefenceKind.Collectors ? tunes.ArrearsPenalty : 0;
         state.PendingDefence = CareerPorts.Of("kapuai");
         state.PendingDefenceKind = kind;

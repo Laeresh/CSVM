@@ -162,7 +162,7 @@ public class CareerEventSortieTests
         Assert.Equal(downed, outcome.Wrecked.Contains(plane) && !stolen.CanFly);
         Assert.Equal(bailed, state.Captives.Any(c => c.AceName == deserter.Name));
         Assert.Empty(state.Salvage);
-        Assert.Equal((0, 0), (state.Heat, state.Fame));
+        Assert.Equal((0, 0), (state.Notoriety.Heat, state.Notoriety.Fame));
         Assert.Null(state.PendingEventSortie);
         Assert.Empty(state.EventSortieCrew);
     }
@@ -190,7 +190,7 @@ public class CareerEventSortieTests
         Assert.Empty(outcome.Deserters);
         Assert.Equal(won, !state.Planes[plane].CanFly);
         Assert.Equal(morale + (won ? state.Tunes.DuelBeatenMorale : state.Tunes.DuelWonMorale) + (won ? state.Tunes.MoraleWin : 0), pilot.Morale);
-        Assert.Equal((0, 0, 0), (outcome.Fee, state.Heat, state.Fame));
+        Assert.Equal((0, 0, 0), (outcome.Fee, state.Notoriety.Heat, state.Notoriety.Fame));
         Assert.Null(state.PendingEventSortie);
     }
 

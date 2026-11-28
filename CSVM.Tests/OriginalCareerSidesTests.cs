@@ -95,7 +95,7 @@ public class OriginalCareerSidesTests
         Assert.Equal(state.Standing.All.OrderBy(s => s.Key), outcome.Standing.OrderBy(s => s.Key));
         Assert.Equal(state.Tunes.StandingGain, outcome.Standing[contract.EmployerFaction!]);
         Assert.Equal(-state.Tunes.StandingTargetLoss, outcome.Standing[contract.TargetFaction!]);
-        Assert.Equal((state.Heat, state.Fame), (outcome.Heat, outcome.Fame));
+        Assert.Equal((state.Notoriety.Heat, state.Notoriety.Fame), (outcome.Heat, outcome.Fame));
         Assert.True(outcome.Fame > 0);
 
         Assert.True(shell.Career!.ShowDebrief(new CareerDebriefReturn(contract, new SortieEnding(true, Array.Empty<MissionObjective>(), false, false, 200f, result), outcome)));

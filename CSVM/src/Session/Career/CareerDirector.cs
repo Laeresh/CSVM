@@ -552,15 +552,15 @@ public sealed class CareerDirector
         var sortie = SortieOf(order.Contract, order.Wingmen);
         var kind = order.Contract.Job == JobType.Defence ? career.PendingDefenceKind : DefenceKind.Ambush;
         // B15: the collectors' firm or the hunt's law flies the defence, in its livery; the career's contract names neither.
-        if (DefenceFaction(kind, career.PendingDefence ?? career.Moored, career.HeatRegion, order.Contract.Seed) is { } party)
+        if (DefenceFaction(kind, career.PendingDefence ?? career.Moored, career.Notoriety.HeatRegion, order.Contract.Seed) is { } party)
         {
             sortie = sortie with { Target = party, Livery = Factions.Shipped.Of(party)?.Livery };
         }
 
         return sortie with
         {
-            Heat = career.Heat,
-            Fame = career.Fame,
+            Heat = career.Notoriety.Heat,
+            Fame = career.Notoriety.Fame,
             Rival = rival?.Faction,
             Grudge = rival?.Grudge ?? 0,
             // B12: the roster ace a bounty or duel hunts, and the one leading the rival's flight should it come.

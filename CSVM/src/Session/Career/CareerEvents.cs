@@ -310,7 +310,7 @@ public sealed class CareerEvents
     private static bool Holds(GangEvent ev, CareerState s)
     {
         var w = ev.When;
-        return In(s.Heat, w.HeatMin, w.HeatMax)
+        return In(s.Notoriety.Heat, w.HeatMin, w.HeatMax)
             && In(s.Standing.Of(FactionOf(w, s)), w.StandingMin, w.StandingMax)
             && In(s.Ledger.Cash, w.CashMin, w.CashMax)
             && In(s.Ledger.Debt, w.DebtMin, w.DebtMax)
