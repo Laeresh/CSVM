@@ -161,6 +161,12 @@ internal sealed class CareerLogbookChrome
         Block(layers, lines.Skip(1), x + 10f, y + TagPad + 19f, TagWidth - 16f, TagPitch);
     }
 
+    /// <summary>A card thrown on a chart: layers turned <paramref name="degrees"/> clockwise about (x, y), its
+    /// middle. Compose the card into them, then lay them with <see cref="BoardLayers.AddPage"/>, so its words turn
+    /// with it. Each card keeps a fixed angle of its own.</summary>
+    public static BoardLayers Card(float degrees, float x, float y) =>
+        new() { AuthoredWidth = BoardFit.WideWidth, Revs = degrees / 360f, Pivot = (x, y) };
+
     /// <summary>A tab plate's row rectangle on the rail.</summary>
     public static OriginalRow TabRow(string key, string label, int tab) =>
         new(key, label, OriginalRowKind.TextButton, TabX + (tab * TabPitch), TabY, TabWidth, TabHeight, true, 0, null);
@@ -231,12 +237,14 @@ internal sealed class CareerLogbookChrome
         layers.Pictures.Add(Picture("watch_hand", midX - 2f, midY - 19f, 4f, 38f) with { Revs = revs });
     }
 
-    /// <summary>A tab plate, on while its tab is the screen showing, with its word and the focus mark.</summary>
+    /// <summary>A tab plate stretched round its row with its word and the focus mark, on while its tab is the screen
+    /// showing. It greys while the row is off. A sortie's four steps take wider plates.</summary>
     public void ComposeTab(OriginalRow row, bool on, bool focused, BoardLayers layers)
     {
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(layers);
-        layers.Pictures.Add(Picture("tab_plate", row.X, row.Y, row.Width, row.Height, frame: on ? 1 : 0));
+        layers.Pictures.Add(Picture("tab_plate", row.X, row.Y, TabWidth, TabHeight, frame: on ? 1 : 0, drawnWidth: row.Width, drawnHeight: row.Height) with
+        { Tint = row.Enabled ? null : PlaqueOffTint });
         float size = ChromeType.Size(ChromeSize.Note);
         layers.Lines.Add(new BoardLine(row.Label, row.X, BoardLine.InkCentredTop(row.Y, row.Height, size), row.Width, size, BoardInk.Row,
             Justify: BoardJustify.Center, Bold: true, Colour: on ? TabOn : TabOff));

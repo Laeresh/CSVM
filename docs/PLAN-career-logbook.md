@@ -119,7 +119,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 29. ☐ Timeline spread
 30. ☐ Salvage spread
 31. ☐ Gang roster: a logbook per gang
-32. ☐ The sortie frame: the sortie chart on the table
+32. ☑ The sortie frame: the sortie chart on the table
 33. ☐ Briefing on the sortie chart
 34. ☐ Flight check: the roster clipboard and its pick sheets
 35. ☐ The armourer's chit: ammunition types
@@ -1349,7 +1349,113 @@ layout for eight gangs plus the blank one.>
 **⚠ Traps.** The slide to the chart is motion and belongs to E52; this item lands the static
 states.
 
-## C32 ☐ The sortie frame: the sortie chart on the table
+## C32 ☑ The sortie frame: the sortie chart on the table
+
+**Landed.** A sortie page base, `CareerSortiePage`, beside the log's `CareerLogbookPage`: the strategic
+chart dimmed on the table, the sortie sheet with its map window and roll laid over it as one page, its
+title card and the hub's stopwatches thrown on it clear of its grid, the rail's four steps with LAUNCH,
+and an empty document rectangle at the right. The papers on the charts lie as cards thrown there, each
+at a small fixed tilt of its own, their words turning with them. The sortie flow is unchanged: the briefing, flight check, ammo and debrief stay
+the scrapbook's 4:3 boards, and the frame stands on the briefing and flight check screens only while
+the router's `SortieFrame` is set, which the `career:sortie-frame` pose and the tests do. C33 and C34
+take those screens for good, deriving their pages from the base, and drop the switch. By file:
+- `UI/Menu/Original/CareerSortiePage.cs` (new, with its `.uid`): the base. Placement is the prototype's
+  sortie screens at 1/1.2 on B11's slots, the sheet raised to just under the rail: the sheet's body
+  `Sheet` (30, 50, 584x434, the `sortie_sheet` frame at (14, 34)), its `MapWindow` (42, 62, 560x410,
+  the slot's window), the `sortie_title` card at the slot's `title` rectangle tilted -1.5 degrees, the
+  `Watches` (cases at (19, 472) and (119, 472)) side by side under the sheet's lower left, the
+  `sortie_roll` at the slot's `onSheet` point, the `Document` column (637, 58, 403x534: the clipboard's
+  body at the top, room for the plaques under it to the table's foot), and the veil below the rail at
+  the prototype's 0.36. The window shows the step's `Map` (a picture stretched into the window and its
+  world `EscapeRect`), and with none the bare paper; no step gives one yet (a `ponytail:` comment
+  marks it for C33). The rail's steps are TabRow-height plates four to the ten tabs' span (pitch
+  183.75, 181.25 wide), keys `LB_STEP_CHART`, `LB_STEP_BRIEFING`, `LB_STEP_FLIGHT_CHECK`,
+  `LB_STEP_LAUNCH`. CHART opens the hub; BRIEFING and FLIGHT CHECK open their screens with the cursor
+  on the plate; LAUNCH is an action, live only while `CareerSortieDraft.Order` stands, and leaves with
+  the same `CareerSortieExit` FLY MISSION makes. `Step` walks Chart, Briefing and Flight check without
+  wrapping and never steps onto LAUNCH. Back on the briefing opens the Contracts spread (as the
+  briefing board's Back does), on the flight check the briefing. `DocumentRows`, `ActivateDocument`,
+  `ComposeDocument` and `ComposeRow` are what C33 to C36 override.
+- `UI/Menu/Original/OriginalLogbookScreen.cs`: two sortie pages (briefing, flight check), `SortieFrame`
+  (a `ponytail:` switch), `Owns` taking those screens while it stands, one early call per module
+  method into the sortie page, `StepTab` stepping the sortie's steps, `Draft` and `Launch`, and the
+  `career:sortie-frame` pose: the scrapbook's `:briefing` aid with the frame standing and BRIEFING
+  focused.
+- `UI/Menu/Original/CareerChartPage.cs`: `ComposeWatches`, the hub's two `ComposeStopwatch` calls over
+  the career's heat and fame, which the sortie sheet calls too, so the sortie's watches are the hub's
+  and not a second pair with values of their own; each watch is a card, heat at -4 degrees and fame at
+  3. The telegram (-2), the coming events (1.5), the figures (-1), the moored note (1.2) and the port's
+  tag (-2.5) are cards too, so their words tilt with them. TRAVEL is drawn on the tag's card
+  (`ComposeRow` skips it) and keeps its square hit box; WAIT A DAY, the skip, SCUTTLE, the closed log,
+  the rail and the open log's spreads stay upright.
+- `UI/Menu/Original/CareerLogbookChrome.cs`: `ComposeTab` stretches the plate art to its row
+  (`drawnWidth`, so the ten tabs draw as before) and greys a row that is off, for LAUNCH. `Card(degrees,
+  x, y)` makes the layers of one card turned about its middle.
+- *Turned text and panels.* A board could already spin a picture (`Revs`) but not a line of text or a
+  panel. `UI/Boards/ComposedBoard.cs`: `BoardPanel` gains `Revs` and `Pivot` (defaults 0, square), and
+  `ComposedBoard.Panels` yields the board's own layers then each overlay, which `InDrawOrder` now walks.
+  `UI/Boards/ComposedBoardView.cs` draws panel by panel; a turned panel sets its turn about its pivot
+  as the canvas transform for every shape in it, text included, and a spun picture inside composes
+  with it (`_turn`). A board with no turned panel issues the same draw commands as before (the spin's
+  transform is the same matrix, reset to identity). `UI/Menu/Original/BoardLayers.cs`: `Revs` and
+  `Pivot`, which `AddPage` hands to the panel.
+- *Art.* The sortie sheet's title block was baked into `sortie_sheet`, so it could not turn on its own.
+  `scripts/RenderLogbookPlaceholders.ps1` draws the sheet without it and the block as its own slot,
+  `sortie_title` (192x69, body 6, 6, 180x56.7, a light drop shadow). Run with `-OutDir` in scratch,
+  every other slot's file came out byte-identical, so only `sortie_sheet.png.bin`,
+  `sortie_title.png.bin` and the new `slots.json` line were copied in.
+- `UI/Menu/Original/CareerSortieHost.cs`, `OriginalCareerScreen.cs`: `Launch` is internal, reached by
+  `OriginalCareerScreen.LaunchSortie`, so the logbook's LAUNCH and FLY MISSION make one order.
+- Tests in `CSVM.Tests/OriginalLogbookTests.cs`: the frame's rows are the four steps with BRIEFING lit
+  and focused, the chart's sheet lies on the table, the overlay holds the sortie sheet, three cards
+  follow it at three different tilts (the title and the two watches at `Watches`, below the grid's neat
+  line, writing the career's heat and fame), and no picture reaches the document; the hub lays seven
+  cards at seven tilts between 0.5 and 5 degrees, TRAVEL on the tag's; RB
+  goes to the flight check, RB there stays and launches nothing, LB walks back to the briefing and the
+  chart; Back on the briefing reaches the Contracts spread; LAUNCH is greyed and inert with the
+  captain's plane grounded and leaves with the contract's `CareerSortieExit` once it flies.
+- Docs: a new `CareerSortiePage` entry and index bullet; the `OriginalLogbookScreen`, `CareerChartPage`,
+  `CareerLogbookChrome` and `CareerSortieHost` entries; the `--career-logbook` bullet in `docs/cli.md`.
+
+*The user's answers on the first capture.* LB and RB at the ends of the steps stay as built: LB from
+Briefing leaves for the Chart hub, RB on Flight check does nothing and never launches. The watches
+move off the grid with a bit of rotation, and the cards on the charts tilt like notes thrown on them.
+
+*Placement.* No spot on the table beside the sheet holds an 84 px watch clear of the grid: the sheet
+and the roll reach x 625 and the document starts at 637. So the sheet stands at y 50, just under the
+rail, and the watches lie under its lower left; their bows rest on the sheet's foot margin below the
+neat line (y 472), their faces on the table down to the board's foot. The
+sheet is drawn square, not at the prototype's -1 degree, so the window and C33's pins stay
+axis-aligned; only the cards on it turn. No `OriginalRow.Cover` is
+listed: on the sortie screens no row lies under the sheet or the document, and `AddPage` alone hides
+the chart's names and outlines under them.
+
+*The capture* (`RunProbe.ps1 -Resolution 1920x1080 --menu=career:sortie-frame --career-logbook
+--presentation=original --det --mute --frames=120`), in the orchestrator's
+`.scratch/logbook/captures/C32/sortie-frame-1920x1080.png`: the rail reads CHART, BRIEFING (lit),
+FLIGHT CHECK and LAUNCH over the gang, day and cash; the sheet with its A to G and 1 to 5 grid, the
+compass and the empty title box covers the Pacific and the west coast, the roll at its right edge;
+the heat watch on its top-left corner and the fame watch on its bottom-left, both at 0; right of the
+roll the strategic chart shows dimmed (a sea pixel reads 83,105,115 against the hub's 115,156,176)
+with nothing on it, the empty document.
+
+*The tilted captures* (the same command, and `--menu=career:chart`), `sortie-frame-tilted.png` and
+`chart-tilted.png` beside it: the sheet stands under the rail with its letters A to G and 1 to 5 and the
+whole grid clear; the title card lies askew in cell A5 to C5; the heat and fame watches lie side by
+side under the sheet, turned opposite ways, bows on its foot. On the chart the telegram, the coming
+events, the figures and the moored note lie each at its own slant with their words; the stopwatches
+lean apart; Hollywood's tag hangs askew with TRAVEL and its focus mark turned with it; WAIT A DAY, the
+skip, SCUTTLE, the closed log and the rail stand square.
+
+*Runs on lb-c32* (after the merge of C21 and the tilt): units `OriginalLogbookTests`,
+`OriginalCareerTests`, `OriginalCoverageTests`, `PageOverlayTests`, `LogbookArtTests` and
+`ComposedBoardTests`, 94 passed; `-Filter career` 26 engine suites passed; `-Filter menu-original` 36
+passed. The goldens did not run: the runner defers them while gaming mode is on, and the battery's
+goldens are what prove the renderer change leaves every square board's pixels where they were.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Flying a contract rolls a sortie chart out over the strategic chart: a paper sheet with a
 map window, the heat and fame stopwatches on its left corners, the rest of the roll at its right
@@ -1368,7 +1474,8 @@ dimmed, the sheet, the weights and the rail's sortie steps, and leaves a rectang
 document. The map window takes a picture and a world rectangle from the sortie's source (C33). The
 strategic chart's labels under the sheet are hidden by A3's mechanism.
 
-**Model recommendation.** <TODO: not settled in the session.>
+**Model recommendation.** Opus: the frame sits on the logbook router's module seam beside the live
+scrapbook sortie flow, and the screens it claims decide where C33 to C36 land.
 
 **Verify.** A posed capture of the frame with an empty document; the previous-tab and next-tab
 commands step through the sortie's steps.

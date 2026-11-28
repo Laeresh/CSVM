@@ -20,6 +20,7 @@
     { "name": "watch_hand", "file": "watch_hand.png.bin", "width": 4, "height": 38, "frames": 1, "body": [1.2, 0.8, 1.7, 36.7], "pivot": [2, 30] },
     { "name": "port_pin", "file": "port_pin.png.bin", "width": 13, "height": 13, "frames": 4, "body": [0, 0, 13, 13], "frameNames": ["away", "here", "away picked", "here picked"], "pivot": [6.5, 6.5] },
     { "name": "sortie_sheet", "file": "sortie_sheet.png.bin", "width": 616, "height": 466, "frames": 1, "body": [16, 16, 584, 434], "window": [28, 28, 560, 410], "title": [39.3, 369.3, 180, 56.7] },
+    { "name": "sortie_title", "file": "sortie_title.png.bin", "width": 192, "height": 69, "frames": 1, "body": [6, 6, 180, 56.7] },
     { "name": "sortie_roll", "file": "sortie_roll.png.bin", "width": 47, "height": 469, "frames": 1, "body": [11, 11, 25, 447], "onSheet": [570, -6.7] },
     { "name": "pin_objective", "file": "pin_objective.png.bin", "width": 38, "height": 38, "frames": 1, "body": [8, 8, 22, 22], "pivot": [19, 19] },
     { "name": "pin_threat", "file": "pin_threat.png.bin", "width": 38, "height": 38, "frames": 1, "body": [8, 8, 22, 22], "pivot": [19, 19] },

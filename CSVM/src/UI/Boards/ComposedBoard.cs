@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CSVM.Display;
 
 namespace CSVM.UI.Boards;
@@ -524,6 +525,13 @@ public sealed record BoardPanel(
     /// <summary>Button plaques, over everything else in the panel.</summary>
     public IReadOnlyList<BoardPlaque> Plaques { get; init; } = Array.Empty<BoardPlaque>();
 
+    /// <summary>The panel's turn in revolutions about <see cref="Pivot"/>, every shape in it with it: a card
+    /// thrown on a chart. 0, the default, draws it square. A row on it keeps its square hit box.</summary>
+    public float Revs { get; init; }
+
+    /// <summary>The authored point the panel turns about.</summary>
+    public (float X, float Y) Pivot { get; init; }
+
     /// <summary>Every shape in the order it draws: backdrop, fills, pictures, strokes, lines, notes,
     /// plaques. The same order as the board's own layers, so a page composed as a screen draws the
     /// same laid over one.</summary>
@@ -628,26 +636,21 @@ public sealed class ComposedBoard
 
     /// <summary>Every shape the board draws, in draw order: its own layers, then each overlay's. A
     /// shape later in the sequence covers an earlier one where they meet.</summary>
-    public IEnumerable<object> InDrawOrder()
+    public IEnumerable<object> InDrawOrder() => Panels().SelectMany(panel => panel.InDrawOrder());
+
+    /// <summary>The board's own layers as one panel, then each overlay, in draw order.</summary>
+    public IEnumerable<BoardPanel> Panels()
     {
-        var own = new BoardPanel(Fills, Pictures, Lines)
+        yield return new BoardPanel(Fills, Pictures, Lines)
         {
             Backdrop = Backdrop,
             Strokes = Strokes,
             Notes = Notes,
             Plaques = Plaques,
         };
-        foreach (var shape in own.InDrawOrder())
-        {
-            yield return shape;
-        }
-
         foreach (var panel in Overlays)
         {
-            foreach (var shape in panel.InDrawOrder())
-            {
-                yield return shape;
-            }
+            yield return panel;
         }
     }
 }

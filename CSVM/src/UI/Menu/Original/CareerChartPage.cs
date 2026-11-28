@@ -29,6 +29,9 @@ internal sealed class CareerChartPage : CareerLogbookPage
     private const float TagGapX = 15f;
     private const float TagGapY = 12f;
 
+    // A port's tag hangs a little askew, in degrees clockwise, as the notes lie thrown on the chart.
+    private const float TagTilt = -2.5f;
+
     // A note's frame round its body and the text's inset and pitch. The moored note holds its heading and up
     // to three lines at one height, so the plaques under it never move.
     private const float NoteMargin = 8f;
@@ -195,22 +198,33 @@ internal sealed class CareerChartPage : CareerLogbookPage
         }
 
         float caption = ChromeType.Size(ChromeSize.Caption), note = ChromeType.Size(ChromeSize.Note);
-        Paper(layers, "telegram", 213f, 108f, Telegram, "STANDING ORDERS", caption, CareerChartContent.Orders(state), fit: false);
-        Paper(layers, "note", 206f, 166f, ComingNote, "COMING EVENTS", caption, CareerChartContent.Coming(state), fit: true);
+        Paper(layers, -2f, "telegram", 213f, 108f, Telegram, "STANDING ORDERS", caption, CareerChartContent.Orders(state), fit: false);
+        Paper(layers, 1.5f, "note", 206f, 166f, ComingNote, "COMING EVENTS", caption, CareerChartContent.Coming(state), fit: true);
         var figures = CareerChartContent.Figures(state);
-        Paper(layers, "note", 206f, 166f, FiguresNote, figures[0], note, figures.Skip(1).ToList(), fit: true);
-        CareerLogbookChrome.ComposeStopwatch(layers, "Heat", state.Notoriety.Heat, Watches[0].X, Watches[0].Y);
-        CareerLogbookChrome.ComposeStopwatch(layers, "Fame", state.Notoriety.Fame, Watches[1].X, Watches[1].Y);
+        Paper(layers, -1f, "note", 206f, 166f, FiguresNote, figures[0], note, figures.Skip(1).ToList(), fit: true);
+        ComposeWatches(layers, state, Watches);
 
         var picked = _pick is { } pick ? CareerPorts.All[pick] : null;
         var moored = CareerMapContent.StatusLines(state, picked, _trip, null);
-        Paper(layers, "note", 206f, 166f, (ColumnX, ColumnY, ColumnWidth, MooredHeight), moored[0], note, moored.Skip(1).ToList(), fit: false);
+        Paper(layers, 1.2f, "note", 206f, 166f, (ColumnX, ColumnY, ColumnWidth, MooredHeight), moored[0], note, moored.Skip(1).ToList(), fit: false);
         if (picked != null)
         {
+            // TRAVEL stands on the tag, so it turns with the tag's card.
             var (tx, ty) = TagAt(picked);
-            CareerLogbookChrome.ComposeTag(layers, tx, ty, CareerMapContent.PortTag(state, picked));
+            var tag = CareerLogbookChrome.Card(TagTilt, tx + (TagWidth / 2f), ty + (TagHeight / 2f));
+            CareerLogbookChrome.ComposeTag(tag, tx, ty, CareerMapContent.PortTag(state, picked));
+            for (int i = 0; i < rows.Count; i++)
+            {
+                if (rows[i].Key == CareerMapPage.TravelKey)
+                {
+                    Chrome.ComposePlaque(rows[i], i == focus && !Chrome.Host.DialogOpen, tag);
+                }
+            }
+
+            layers.AddPage(tag, 0f);
         }
     }
+
     /// <summary>A pin draws its focus ring round the pin; the closed log, its cover; every other row, a plaque.</summary>
     public override void ComposeRow(OriginalRow row, bool focused, int index, BoardLayers layers)
     {
@@ -227,6 +241,11 @@ internal sealed class CareerChartPage : CareerLogbookPage
             return;
         }
 
+        if (row.Key == CareerMapPage.TravelKey)
+        {
+            return;
+        }
+
         if (row.Key == OriginalLogbookScreen.ClosedLogKey)
         {
             Chrome.ComposeClosedLog(row, Career.Current?.Name ?? string.Empty, focused, layers);
@@ -234,6 +253,23 @@ internal sealed class CareerChartPage : CareerLogbookPage
         }
 
         Chrome.ComposePlaque(row, focused, layers);
+    }
+
+    /// <summary>The hub's heat and fame stopwatches with the career's values, by their cases' top left in
+    /// <paramref name="at"/>, heat first. Each is a card at a fixed tilt of its own. The sortie sheet takes the same pair.</summary>
+    internal static void ComposeWatches(BoardLayers layers, CareerState state, IReadOnlyList<(float X, float Y)> at)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(at);
+        ArgumentNullException.ThrowIfNull(layers);
+        var watches = new[] { ("Heat", state.Notoriety.Heat, -4f), ("Fame", state.Notoriety.Fame, 3f) };
+        for (int i = 0; i < watches.Length; i++)
+        {
+            // Each lies tilted about its face's pivot, the case's (56, 86).
+            var card = CareerLogbookChrome.Card(watches[i].Item3, at[i].X + 56f, at[i].Y + 86f);
+            CareerLogbookChrome.ComposeStopwatch(card, watches[i].Item1, watches[i].Item2, at[i].X, at[i].Y);
+            layers.AddPage(card, 0f);
+        }
     }
 
     private static bool Covers((float X, float Y) spot, (float X, float Y) pin) =>
@@ -244,14 +280,16 @@ internal sealed class CareerChartPage : CareerLogbookPage
 
     // A paper slot stretched round a body rectangle, a bold heading and the lines under it in one wrapped
     // block. A fitted paper ends under its lines, never past the rectangle.
-    private static void Paper(BoardLayers layers, string slot, float frameWidth, float frameHeight,
+    private static void Paper(BoardLayers layers, float degrees, string slot, float frameWidth, float frameHeight,
         (float X, float Y, float Width, float Height) body, string heading, float headingSize, IReadOnlyList<string> lines, bool fit)
     {
         float height = fit ? Math.Min(body.Height, (2f * Pad) + Pitch + 2f + (lines.Count * Pitch)) : body.Height;
-        layers.Pictures.Add(CareerLogbookChrome.Picture(slot, body.X - NoteMargin, body.Y - NoteMargin, frameWidth, frameHeight,
+        var card = CareerLogbookChrome.Card(degrees, body.X + (body.Width / 2f), body.Y + (height / 2f));
+        card.Pictures.Add(CareerLogbookChrome.Picture(slot, body.X - NoteMargin, body.Y - NoteMargin, frameWidth, frameHeight,
             drawnWidth: body.Width + (2f * NoteMargin), drawnHeight: height + (2f * NoteMargin)));
-        CareerLogbookChrome.Write(layers, heading, body.X + Pad, body.Y + Pad, body.Width - (2f * Pad), headingSize, bold: true);
-        CareerLogbookChrome.Block(layers, lines, body.X + Pad, body.Y + Pad + Pitch + 2f, body.Width - (2f * Pad), Pitch);
+        CareerLogbookChrome.Write(card, heading, body.X + Pad, body.Y + Pad, body.Width - (2f * Pad), headingSize, bold: true);
+        CareerLogbookChrome.Block(card, lines, body.X + Pad, body.Y + Pad + Pitch + 2f, body.Width - (2f * Pad), Pitch);
+        layers.AddPage(card, 0f);
     }
 
     // The open career. Another gang's opening drops the pick and the trip told of.

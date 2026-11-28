@@ -436,6 +436,100 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void TheSortieFrame_LaysTheSheetOverTheChart_WithTheHubsWatches_AndAnEmptyDocument()
+    {
+        var shell = Briefed(out var career);
+
+        Assert.Equal(new[] { "CHART", "BRIEFING", "FLIGHT CHECK", "LAUNCH" }, shell.Rows.Select(r => r.Label));
+        Assert.Equal(Enumerable.Range(0, 4).Select(CareerSortiePage.StepKey), shell.Rows.Select(r => r.Key));
+        Assert.Equal(1, LitStep(shell));
+        Assert.Equal(CareerSortiePage.StepKey(1), shell.FocusedKey);
+
+        // The chart's map on the table, the sheet and the watches laid over it as one page; nothing in the document.
+        var board = shell.Compose();
+        Assert.Equal(BoardFit.WideWidth, board.AuthoredWidth);
+        Assert.Contains(board.Backdrop, p => p.Art.Name.Contains("career_map_chart", StringComparison.Ordinal));
+        var page = Assert.Single(board.Overlays, o => o.Pictures.Any(p => p.Art.Name.EndsWith("sortie_sheet.png.bin", StringComparison.Ordinal)));
+        Assert.Empty(page.Lines);
+
+        // The title card and the two watches lie on it as cards, each tilted its own way. The watches' faces and
+        // bows stay below the grid's neat line, 12 px inside the sheet's foot.
+        var cards = board.Overlays.SkipWhile(o => o != page).Skip(1).Where(o => o.Revs != 0f).ToList();
+        Assert.Equal(3, cards.Count);
+        Assert.Equal(3, cards.Select(c => c.Revs).Distinct().Count());
+        Assert.Contains(cards[0].Pictures, p => p.Art.Name.EndsWith("sortie_title.png.bin", StringComparison.Ordinal));
+        var watches = cards.SelectMany(c => c.Pictures).Where(p => p.Art.Name.EndsWith("watch_case.png.bin", StringComparison.Ordinal)).Select(p => (p.X, p.Y));
+        Assert.Equal(CareerSortiePage.Watches, watches);
+        Assert.All(CareerSortiePage.Watches, w => Assert.True(w.Y + 2f >= CareerSortiePage.Sheet.Y + CareerSortiePage.Sheet.Height - 12f));
+        var state = career.Current!;
+        Assert.Equal(new[] { "HEAT", state.Notoriety.Heat.ToString(System.Globalization.CultureInfo.InvariantCulture), "FAME",
+            state.Notoriety.Fame.ToString(System.Globalization.CultureInfo.InvariantCulture) }, cards.SelectMany(c => c.Lines).Select(l => l.Text));
+        var doc = CareerSortiePage.Document;
+        Assert.DoesNotContain(cards.Prepend(page).SelectMany(c => c.Pictures), p => p.X + p.Width > doc.X && p.X < doc.X + doc.Width);
+        Assert.True(doc.Y >= CareerLogbookChrome.RailHeight && doc.X + doc.Width <= BoardFit.WideWidth && doc.Y + doc.Height <= BoardFit.AuthoredHeight);
+    }
+
+    [Fact]
+    public void PreviousAndNextTab_StepThroughTheSortiesSteps_AndLaunchIsOnlyAPress()
+    {
+        var shell = Briefed(out var career);
+
+        Assert.Contains(OriginalCues.Click, shell.Step(new MenuCommands { NextTab = true }).Cues);
+        Assert.Equal(OriginalScreen.CareerFlightCheck, shell.Screen);
+        Assert.Equal(2, LitStep(shell));
+        Assert.Equal(CareerSortiePage.StepKey(2), shell.FocusedKey);
+
+        // RB on the flight check never steps onto LAUNCH; LB walks back to the briefing, then the chart.
+        var held = shell.Step(new MenuCommands { NextTab = true });
+        Assert.Null(held.Exit);
+        Assert.Equal(OriginalScreen.CareerFlightCheck, shell.Screen);
+        shell.Step(new MenuCommands { PreviousTab = true });
+        Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
+        Assert.Equal(1, LitStep(shell));
+        shell.Step(new MenuCommands { PreviousTab = true });
+        Assert.Equal(0, shell.Logbook!.Tab);
+
+        // Back on the briefing goes to the Contracts spread, as the briefing board's does.
+        Press(shell, OriginalLogbookScreen.TabKey(1));
+        Press(shell, CareerContractsPage.FlyKey);
+        Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Equal(OriginalScreen.CareerContracts, shell.Screen);
+
+        // LAUNCH refuses while the picks make no order, and leaves with the order once they do.
+        Press(shell, CareerContractsPage.FlyKey);
+        var plane = career.Current!.Planes[shell.Logbook.Draft!.Picks[0].Plane];
+        plane.DamagedParts = PlaneParts.Engine;
+        Assert.False(Row(shell, CareerSortiePage.StepKey(3)).Enabled);
+        Press(shell, CareerSortiePage.StepKey(3));
+        Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
+
+        plane.DamagedParts = PlaneParts.None;
+        Assert.True(Row(shell, CareerSortiePage.StepKey(3)).Enabled);
+        var exit = Assert.IsType<CareerSortieExit>(PressFor(shell, CareerSortiePage.StepKey(3)));
+        Assert.Equal(career.Current.Jobs.ActiveContract, exit.Contract);
+    }
+
+    [Fact]
+    public void TheChartsCards_LieTilted_AndTravelTurnsWithItsTag()
+    {
+        var shell = Bridge(logbook: true, out _);
+        Press(shell, CareerMapPage.PortRowPrefix + PortIndex("hollywood"));
+
+        // The telegram, the two notes, the moored note, the two watches and the tag, each at an angle of its own.
+        var turned = shell.Compose().Overlays.Where(o => o.Revs != 0f).ToList();
+        Assert.Equal(7, turned.Count);
+        Assert.Equal(7, turned.Select(o => o.Revs).Distinct().Count());
+        Assert.All(turned, o => Assert.InRange(Math.Abs(o.Revs * 360f), 0.5f, 5f));
+        Assert.Contains(turned, o => o.Lines.Any(l => l.Text == "STANDING ORDERS"));
+
+        // TRAVEL's plaque lies on the tag's card; its row keeps its square hit box and presses as before.
+        var tag = Assert.Single(turned, o => o.Pictures.Any(p => p.Art.Name.EndsWith("string_tag.png.bin", StringComparison.Ordinal)));
+        Assert.Contains(tag.Lines, l => l.Text == "TRAVEL");
+        Assert.True(Row(shell, CareerMapPage.TravelKey).Enabled);
+    }
+
+    [Fact]
     public void TheHangarSpread_ListsTheDeck_AndReportsOnThePickedPlane()
     {
         var shell = Bridge(logbook: true, out var career, hangar: true);
@@ -567,6 +661,28 @@ public class OriginalLogbookTests
         Assert.Equal(new ShopJob(plane.Build.Name, 0, hours, Repair: false), Assert.Single(saved.Workshop.Shop));
     }
 
+    // A taken contract flown from the Contracts spread, with the sortie frame standing on its briefing.
+    private static OriginalShell Briefed(out CareerFeature career)
+    {
+        var shell = Bridge(logbook: true, out career);
+        Press(shell, OriginalLogbookScreen.TabKey(1));
+        Press(shell, CareerContractsPage.OfferRowPrefix
+            + career.Current!.Voyage.Board.Offers.ToList().FindIndex(o => o.Job != JobType.Duel).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Press(shell, CareerContractsPage.AcceptKey);
+        shell.Logbook!.SortieFrame = true;
+        Press(shell, CareerContractsPage.FlyKey);
+        Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
+        ((IOriginalScreenHost)shell).FocusKey(CareerSortiePage.StepKey(1));
+        return shell;
+    }
+
+    // The sortie step whose plate shows its lit frame.
+    private static int LitStep(OriginalShell shell)
+    {
+        var lit = Assert.Single(shell.Compose().Pictures, p => p.Art.Name.EndsWith("tab_plate.png.bin", StringComparison.Ordinal) && p.Crop is { X: > 0f });
+        return shell.Rows.ToList().FindIndex(r => r.X == lit.X && r.Key.StartsWith(CareerSortiePage.StepKeyPrefix, StringComparison.Ordinal));
+    }
+
     // Whether a row lies in a page's writing, the left page's or the right's.
     private static bool OnPage(OriginalRow row, bool right)
     {
@@ -617,12 +733,15 @@ public class OriginalLogbookTests
     }
 
     // A pointer press and release on the row.
-    private static void Press(OriginalShell shell, string key)
+    private static void Press(OriginalShell shell, string key) => PressFor(shell, key);
+
+    // A pointer press and release on the row, and the exit either took.
+    private static MenuExit? PressFor(OriginalShell shell, string key)
     {
         var row = Row(shell, key);
         float x = row.X + 2f;
         float y = row.Y + (row.Height / 2f);
-        shell.Step(new MenuCommands { Pointer = new MenuPointer(x, y, true, true) });
-        shell.Step(new MenuCommands { Pointer = new MenuPointer(x, y, false, false) });
+        var down = shell.Step(new MenuCommands { Pointer = new MenuPointer(x, y, true, true) }).Exit;
+        return shell.Step(new MenuCommands { Pointer = new MenuPointer(x, y, false, false) }).Exit ?? down;
     }
 }

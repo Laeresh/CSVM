@@ -685,6 +685,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/CareerChrome.cs`, the scrapbook chrome every career page draws with: the spread's layout, plaques, list and table rows, scrolled windows and the cash and day tag.
 - `src/UI/Menu/Original/OriginalLogbookScreen.cs`, the career's 16:9 router behind `--career-logbook`: the ten tabs as screens and cursor rows, the tab steps, the table, the rail and the open log.
 - `src/UI/Menu/Original/CareerLogbookPage.cs`, the base of one logbook tab: its rows, a press, Back and its drawing on the open log or the chart; as it stands, a blank spread.
+- `src/UI/Menu/Original/CareerSortiePage.cs`, the base of one sortie step on the logbook's table: the sortie chart over the dimmed strategic chart, the stopwatches on its corners, the rail's four steps and LAUNCH, and an empty document rectangle.
 - `src/UI/Menu/Original/CareerChartPage.cs`, the logbook's Chart tab, the career's hub: the wide map, a port's tag with TRAVEL, the moored note over WAIT A DAY, the skip and SCUTTLE, the notes, the stopwatches and the closed log.
 - `src/UI/Menu/Original/CareerChartContent.cs`, what the Chart hub writes on its paper: the standing-orders telegram, the coming events and the figures.
 - `src/UI/Menu/Original/CareerContractsSpread.cs`, the logbook's Contracts tab: the offers on the left page, the job with its terms and ACCEPT, FLY and ABANDON on the right, on the contract board page's keys and actions.

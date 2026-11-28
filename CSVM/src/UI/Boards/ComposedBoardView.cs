@@ -103,6 +103,9 @@ public sealed partial class ComposedBoardView : Control
     private string _marqueeText = string.Empty;
     private bool _marqueeMoving;
 
+    // The turn of the panel being drawn, identity for a square one: a spun picture inside composes with it.
+    private Transform2D _turn = Transform2D.Identity;
+
     private ComposedBoard? _board;
     private string _dataRoot = string.Empty;
     private TextureSet _rimage = TextureSet.Empty;
@@ -452,34 +455,10 @@ public sealed partial class ComposedBoardView : Control
         var font = ChromeType.Face(this);
         _marqueeMoving = false;
         // The screen's own layers, then over it a laid page, an open drop-down list and a dialog,
-        // each covering what came before.
-        foreach (var shape in board.InDrawOrder())
+        // each covering what came before. A turned panel draws through its turn.
+        foreach (var panel in board.Panels())
         {
-            switch (shape)
-            {
-                case BoardPicture picture:
-                    DrawPicture(fit, picture);
-                    break;
-                case BoardFill fill:
-                    DrawFill(fit, fill);
-                    break;
-                case BoardStroke stroke:
-                    DrawLine(
-                        new Vector2(fit.X(stroke.X1), fit.Y(stroke.Y1)),
-                        new Vector2(fit.X(stroke.X2), fit.Y(stroke.Y2)),
-                        new Color(stroke.R / 255f, stroke.G / 255f, stroke.B / 255f, stroke.Opacity),
-                        Mathf.Max(1f, fit.Length(2f)));
-                    break;
-                case BoardLine line:
-                    DrawText(fit, Face(font, line), line);
-                    break;
-                case BoardNote note:
-                    DrawNote(fit, font, note);
-                    break;
-                case BoardPlaque plaque:
-                    DrawPlaque(fit, font, plaque);
-                    break;
-            }
+            DrawPanel(fit, font, panel);
         }
 
         DrawHints(fit, font);
@@ -789,6 +768,53 @@ public sealed partial class ComposedBoardView : Control
         }
     }
 
+    // One panel's shapes in its draw order, under its turn about its pivot while it has one.
+    private void DrawPanel(BoardFit fit, Font? font, BoardPanel panel)
+    {
+        if (panel.Revs != 0f)
+        {
+            float angle = panel.Revs * Mathf.Tau;
+            var pivot = new Vector2(fit.X(panel.Pivot.X), fit.Y(panel.Pivot.Y));
+            _turn = new Transform2D(angle, pivot - pivot.Rotated(angle));
+            DrawSetTransformMatrix(_turn);
+        }
+
+        foreach (var shape in panel.InDrawOrder())
+        {
+            switch (shape)
+            {
+                case BoardPicture picture:
+                    DrawPicture(fit, picture);
+                    break;
+                case BoardFill fill:
+                    DrawFill(fit, fill);
+                    break;
+                case BoardStroke stroke:
+                    DrawLine(
+                        new Vector2(fit.X(stroke.X1), fit.Y(stroke.Y1)),
+                        new Vector2(fit.X(stroke.X2), fit.Y(stroke.Y2)),
+                        new Color(stroke.R / 255f, stroke.G / 255f, stroke.B / 255f, stroke.Opacity),
+                        Mathf.Max(1f, fit.Length(2f)));
+                    break;
+                case BoardLine line:
+                    DrawText(fit, Face(font, line), line);
+                    break;
+                case BoardNote note:
+                    DrawNote(fit, font, note);
+                    break;
+                case BoardPlaque plaque:
+                    DrawPlaque(fit, font, plaque);
+                    break;
+            }
+        }
+
+        if (panel.Revs != 0f)
+        {
+            _turn = Transform2D.Identity;
+            DrawSetTransformMatrix(_turn);
+        }
+    }
+
     private void DrawPicture(BoardFit fit, BoardPicture picture)
     {
         if (Placed(fit, picture) is not { } placed)
@@ -806,9 +832,10 @@ public sealed partial class ComposedBoardView : Control
         // Drawing through a transform keeps the frame region intact.
         var span = placed.Dest.Size;
         var pivot = Pivot(picture, span);
-        DrawSetTransform(placed.Dest.Position + pivot, picture.Revs * Mathf.Tau, Vector2.One);
+        // Inside a turned panel the spin turns with it.
+        DrawSetTransformMatrix(_turn * new Transform2D(picture.Revs * Mathf.Tau, placed.Dest.Position + pivot));
         DrawTextureRectRegion(placed.Texture, new Rect2(-pivot, span), placed.Src, placed.Tint);
-        DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
+        DrawSetTransformMatrix(_turn);
     }
 
     private void DrawPlaque(BoardFit fit, Font? font, BoardPlaque plaque)

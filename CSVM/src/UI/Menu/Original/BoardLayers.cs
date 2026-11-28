@@ -40,6 +40,13 @@ public sealed class BoardLayers
     /// <summary>The board's authored width, 800 unless a screen module composes a wide career screen.</summary>
     public int AuthoredWidth { get; set; } = BoardFit.AuthoredWidth;
 
+    /// <summary>The turn <see cref="AddPage"/> lays these layers at, in revolutions about <see cref="Pivot"/>:
+    /// a card thrown on a chart. 0 lays them square.</summary>
+    public float Revs { get; init; }
+
+    /// <summary>The authored point a turned page turns about.</summary>
+    public (float X, float Y) Pivot { get; init; }
+
     /// <summary>Lays a page composed into its own layers over everything added so far, the open log
     /// over the chart. None of the screen's text shows through the page. A <paramref name="dim"/>
     /// over 0 darkens the screen under the page by that opacity. The page's own overlays follow it,
@@ -63,6 +70,8 @@ public sealed class BoardLayers
             Strokes = page.Strokes,
             Notes = page.Notes,
             Plaques = page.Plaques,
+            Revs = page.Revs,
+            Pivot = page.Pivot,
         });
         Overlays.AddRange(page.Overlays);
     }

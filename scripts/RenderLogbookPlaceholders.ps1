@@ -97,7 +97,8 @@ $highlights = for ($m = 0; $m -lt $Modules.Count; $m++) {
 }
 
 # The sortie chart's paper: a margin with the grid's letters, the neat line, the grid and a compass
-# over an empty window for the sortie's map, and a blank title block. Prototype pixels, 700.8x520.8.
+# over an empty window for the sortie's map. Prototype pixels, 700.8x520.8. The blank title block is
+# its own slot, a card the page lays tilted where the sheet's "title" rectangle says.
 $grid = (1..6 | ForEach-Object { "<line x1=`"$($_ * 100)`" y1=`"14.4`" x2=`"$($_ * 100)`" y2=`"506.4`" stroke=`"#4d7590`" stroke-opacity=`".3`"/>" }) -join ''
 $grid += (0..6 | ForEach-Object { "<text class=`"gl`" x=`"$($_ * 100 + 50)`" y=`"11`" text-anchor=`"middle`">$('ABCDEFG'[$_])</text>" }) -join ''
 $grid += (1..4 | ForEach-Object { "<line x1=`"14.4`" y1=`"$($_ * 100)`" x2=`"686.4`" y2=`"$($_ * 100)`" stroke=`"#4d7590`" stroke-opacity=`".3`"/>" }) -join ''
@@ -106,8 +107,9 @@ $sortie = '<div class="sheet"><div class="un" style="width:100%;height:100%;back
     '<path fill="#ece5c8" fill-rule="evenodd" d="M0 0H700.8V520.8H0Z M14.4 14.4V506.4H686.4V14.4Z"/>' + $grid +
     '<rect x="14.4" y="14.4" width="672" height="492" fill="none" stroke="#1e1711" stroke-width="1.5"/>' +
     '<g transform="translate(640,76)"><circle r="24" fill="none" stroke="#1e1711"/><polygon points="0,-30 6,0 0,8 -6,0" fill="#1e1711"/><text class="gl" y="-34" text-anchor="middle">N</text></g>' +
-    '<g transform="translate(28,424)"><rect width="216" height="68" fill="#ece5c8" stroke="#1e1711" stroke-width="1.5"/><rect x="4" y="4" width="208" height="60" fill="none" stroke="#1e1711" stroke-width=".7"/></g>' +
     '</svg></div></div>'
+$sortieTitle = '<div style="filter:drop-shadow(0 2px 3px #0007)"><svg width="100%" height="100%" viewBox="0 0 216 68">' +
+    '<rect x=".75" y=".75" width="214.5" height="66.5" fill="#ece5c8" stroke="#1e1711" stroke-width="1.5"/><rect x="4" y="4" width="208" height="60" fill="none" stroke="#1e1711" stroke-width=".7"/></svg></div>'
 
 # The refit's blueprint paper: the grid, the neat line and the two title blocks, the weight's bar
 # left empty. The plane's top view is C37's.
@@ -140,7 +142,8 @@ $slots = @(
     (Slot 'watch_hand' 4 38 @(1.167, 0.833, 1.667, 36.667) @(Put -39.667 -11.667 83.333 83.333 '<div class="watch bare"><i></i></div>') @{ Json = '"pivot": [2, 30]' })
     (Slot 'port_pin' 13 13 @(0, 0, 13, 13) @((Put 0 0 13 13 (& $pin 'red' '')), (Put 0 0 13 13 (& $pin 'blue' '')), (Put 0 0 13 13 (& $pin 'red' 'on')), (Put 0 0 13 13 (& $pin 'blue' 'on'))) @{ FrameNames = @('away', 'here', 'away picked', 'here picked'); Json = '"pivot": [6.5, 6.5]' })
     (Slot 'sortie_sheet' 616 466 @(16, 16, 584, 434) @(Put 16 16 584 434 $sortie) @{ Json = '"window": [28, 28, 560, 410], "title": [39.3, 369.3, 180, 56.7]' })
-    (Slot 'sortie_roll' 47 469 @(11, 11, 25, 447) @(Put 11 11 25 447 '<div class="sheet" style="filter:none"><div class="roll" style="left:0;top:3px;bottom:3px;width:100%;height:auto"></div></div>') @{ Json = '"onSheet": [570, -6.7]' })
+    (Slot 'sortie_title' 192 69 @(6, 6, 180, 56.7) @(Put 6 6 180 56.667 $sortieTitle))
+    (Slot 'sortie_roll'47 469 @(11, 11, 25, 447) @(Put 11 11 25 447 '<div class="sheet" style="filter:none"><div class="roll" style="left:0;top:3px;bottom:3px;width:100%;height:auto"></div></div>') @{ Json = '"onSheet": [570, -6.7]' })
     (Slot 'pin_objective' 38 38 @(8, 8, 22, 22) @(Put 8 8 22 22 '<span class="pinh" style="--c:#2c4a6e"></span>') @{ Json = '"pivot": [19, 19]' })
     (Slot 'pin_threat' 38 38 @(8, 8, 22, 22) @(Put 8 8 22 22 '<span class="pinh" style="--c:#a52c20"></span>') @{ Json = '"pivot": [19, 19]' })
     (Slot 'stamp_met' 52 24 @(0, 0, 52, 24) @(Put 0 0 52 24 '<span class="stamp ok" style="display:grid;place-items:center;padding:0">Met</span>'))

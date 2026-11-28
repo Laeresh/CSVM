@@ -266,6 +266,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     /// <summary>Opens the sortie's three boards over a fresh draft, on the briefing.</summary>
     internal void OpenSortie(CareerSortieDraft draft) => _sorties.Open(draft);
 
+    /// <summary>Leaves with the open sortie's order, null while its picks make none.</summary>
+    internal CareerSortieExit? LaunchSortie() => _sorties.Launch();
+
     /// <summary>Opens the plane picker for flight check seat <paramref name="seat"/>, CHANGE PLANE's door.</summary>
     internal void OpenPicker(int seat) => _pick.Open(seat);
 }

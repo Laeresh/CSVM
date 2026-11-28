@@ -221,17 +221,9 @@ internal sealed class CareerSortieHost
         _router.OpenBridgeOrSalvage();
     }
 
-    // A sortie board's row, live unless it is FLY MISSION and the picks make no order. The debrief's
-    // QUEUE ALL is live while a plane can join the mechanic's queue, never once the career is over.
-    private bool RowLive(ICampaignPage page, int row) => page.Button(row).Button switch
-    {
-        BoardButton.FlyMission => _sortie?.Order(out _) != null,
-        BoardButton.QueueAllRepairs => _career.Current is { Finished: false } state && CareerHangarContent.CanQueueAll(state),
-        _ => true,
-    };
-
-    // The captain's seat flies its gang plane's build; the order carries every seat's loads.
-    private CareerSortieExit? Launch()
+    /// <summary>The sortie's launch, FLY MISSION's and the logbook's LAUNCH: null while the picks make no order. The
+    /// captain's seat flies its gang plane's build; the order carries every seat's loads.</summary>
+    internal CareerSortieExit? Launch()
     {
         if (_sortie?.Order(out _) is not { } order)
         {
@@ -242,4 +234,13 @@ internal sealed class CareerSortieHost
         var seat = new MenuSeatChoice(StockAirframes.Node(captain.Airframe), _captainPads(), order.Seats[0].Fit(), captain);
         return new CareerSortieExit(order.Contract, order.Wingmen, new[] { seat }, order);
     }
+
+    // A sortie board's row, live unless it is FLY MISSION and the picks make no order. The debrief's
+    // QUEUE ALL is live while a plane can join the mechanic's queue, never once the career is over.
+    private bool RowLive(ICampaignPage page, int row) => page.Button(row).Button switch
+    {
+        BoardButton.FlyMission => _sortie?.Order(out _) != null,
+        BoardButton.QueueAllRepairs => _career.Current is { Finished: false } state && CareerHangarContent.CanQueueAll(state),
+        _ => true,
+    };
 }

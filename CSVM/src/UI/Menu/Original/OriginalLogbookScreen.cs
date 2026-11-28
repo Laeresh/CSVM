@@ -46,6 +46,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     private readonly OriginalCareerScreen _scrapbook;
     private readonly CareerLogbookChrome _chrome;
     private readonly CareerLogbookPage[] _pages;
+    private readonly CareerSortiePage[] _sorties;
 
     // The spread the closed log opens: the last one shown, Contracts before any.
     private int _last = 1;
@@ -65,25 +66,46 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             OriginalScreen.CareerHangar => new CareerHangarSpread(this, career, _chrome, scrapbook.Hangar),
             _ => new CareerLogbookPage(this, career, _chrome, t.Screen),
         });
+        _sorties = new[] { OriginalScreen.CareerBriefing, OriginalScreen.CareerFlightCheck }
+            .Select(s => new CareerSortiePage(this, career, _chrome, s)).ToArray();
     }
 
     /// <summary>The tab showing, its index into the rail, or -1 off the logbook.</summary>
     public int Tab => Array.FindIndex(Tabs, t => t.Screen == _host.Screen);
 
+    /// <summary>Whether the sortie frame (<see cref="CareerSortiePage"/>) stands on the briefing and flight check
+    /// screens in place of the scrapbook's boards.</summary>
+    // ponytail: only the career:sortie-frame pose and the tests set it; C33 and C34 own those screens for good.
+    internal bool SortieFrame { get; set; }
+
+    /// <summary>The sortie FLY opened, which the scrapbook's sortie host holds.</summary>
+    internal Campaign.CareerSortieDraft? Draft => _scrapbook.Sortie;
+
     private CareerLogbookPage? Page => Tab is >= 0 and var tab ? _pages[tab] : null;
+
+    private CareerSortiePage? SortiePage => SortieFrame ? Array.Find(_sorties, s => s.Screen == _host.Screen) : null;
 
     /// <summary>The row key of tab <paramref name="tab"/>.</summary>
     public static string TabKey(int tab) => TabKeyPrefix + Tabs[tab].Label;
 
     /// <inheritdoc/>
-    public bool Owns(OriginalScreen screen) => Array.Exists(Tabs, t => t.Screen == screen);
+    public bool Owns(OriginalScreen screen) => Array.Exists(Tabs, t => t.Screen == screen)
+        || (SortieFrame && Array.Exists(_sorties, s => s.Screen == screen));
 
     /// <summary>Poses <c>--menu=career:chart</c>, the map aid's gang on the chart with Hollywood's tag and TRAVEL.
     /// The aid <c>career:contracts-taken</c> shows the bridge aid's taken contract on the Contracts spread.
-    /// <c>career:hangar-picked</c> picks the hangar aid's fourth plane, <c>career:hangar-stripped</c> strips its second. False
-    /// for any other aid, which the scrapbook's pose aid takes.</summary>
+    /// The aid <c>career:hangar-picked</c> picks the hangar aid's fourth plane, and <c>career:hangar-stripped</c> strips its
+    /// second. The aid <c>career:sortie-frame</c> stands the empty sortie frame on the briefing aid's sortie. False for any other aid,
+    /// which the scrapbook's pose aid takes.</summary>
     public bool Pose(string aid)
     {
+        if (aid == CareerPoseAid.Aid + ":sortie-frame" && _scrapbook.Pose(CareerPoseAid.Aid + ":briefing"))
+        {
+            SortieFrame = true;
+            _host.FocusKey(CareerSortiePage.StepKey(1));
+            return true;
+        }
+
         if (aid == CareerPoseAid.Aid + ":contracts-taken" && _scrapbook.Pose(CareerPoseAid.Aid + ":bridge"))
         {
             OpenTab(1);
@@ -116,9 +138,15 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     }
 
     /// <summary>Steps one tab along the rail, <paramref name="direction"/> -1 or 1, wrapping round at
-    /// either end. False off the logbook or for no direction.</summary>
+    /// either end; on a sortie, one of its steps (<see cref="CareerSortiePage.Step"/>). False off the logbook or for
+    /// no direction.</summary>
     public bool StepTab(int direction)
     {
+        if (SortiePage is { } sortie)
+        {
+            return sortie.Step(direction);
+        }
+
         int tab = Tab;
         if (tab < 0 || direction == 0)
         {
@@ -133,6 +161,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     public void BuildRows(List<OriginalRow> rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
+        SortiePage?.BuildRows(rows);
         if (Page is not { } page)
         {
             return;
@@ -165,6 +194,11 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     public MenuExit? Activate(OriginalRow row)
     {
         ArgumentNullException.ThrowIfNull(row);
+        if (SortiePage is { } sortie)
+        {
+            return sortie.Activate(row);
+        }
+
         int tab = Array.FindIndex(Tabs, t => TabKeyPrefix + t.Label == row.Key);
         if (tab >= 0)
         {
@@ -181,7 +215,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <inheritdoc/>
     public bool Back()
     {
-        if (Page?.Back() ?? false)
+        if ((Page?.Back() ?? false) || (SortiePage?.Back() ?? false))
         {
             return true;
         }
@@ -207,6 +241,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         ArgumentNullException.ThrowIfNull(layers);
         layers.AuthoredWidth = BoardFit.WideWidth;
         CareerLogbookChrome.ComposeTable(_career.Current, layers);
+        SortiePage?.Compose(rows, focus, layers);
         if (Page is not { } page)
         {
             return;
@@ -243,6 +278,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>Opens the sortie's boards over a fresh draft. They stay the scrapbook router's 4:3
     /// boards, and their way back reaches the logbook through the screens it owns.</summary>
     internal void OpenSortie(Campaign.CareerSortieDraft draft) => _scrapbook.OpenSortie(draft);
+
+    /// <summary>Leaves with the sortie's order, as the flight check's FLY MISSION does; null while the picks make none.</summary>
+    internal MenuExit? Launch() => _scrapbook.LaunchSortie();
 
     /// <summary>Raises a pending event's box, as the bridge does on arrival.</summary>
     internal void AskEvent() => _scrapbook.AskEvent();
