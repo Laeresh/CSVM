@@ -1,0 +1,377 @@
+# Generated biomes, a biome profile and an island world
+
+**ACTIVE PLAN** (written 2026-11-28). It sits in `docs/`, which by this repo's convention makes it
+a live plan; PROJECT_CONTEXT.md's "Current status" names it once it starts. When every item lands,
+the closing commit deletes this file, records the completion in its message, and clears the
+"Current status" pointer; any live prose linking this file by path is unlinked in the same commit.
+
+The generated desert (PLAN-generated-worlds) built its methods biome-neutral: the tile solver, the
+seam and tile format, the world-space fields in `Grid`, the coast and sea, the sites and missions
+taken from the solved grid, normal maps, stones, clutter density and map pictures. What it did not
+build is a way to make a second biome: the desert's chapter, textures, ground kinds, vegetation sets
+and tuning values are written into `GeneratedWorld.cs`, and its landform vocabulary into
+`desert_tiles.py`. This plan lifts the per-biome parts into a biome profile, splits the tile
+generator into a shared core and per-biome landforms, adds an in-game lab to retune a biome, and
+proves the split with an island biome over C3.
+
+This plan starts after PLAN-generated-worlds closes and its work sits on the career branch; it
+branches from there (Decision 4). A third biome, mixed biomes in one world and multiplayer for
+generated worlds are out of scope. No `backlog` issues are drawn.
+
+## Milestone goal
+
+- A biome is a profile, a landform generator and its ground textures; the shared core reads the
+  profile and holds no biome's names or values.
+- The desert is the first profile and draws exactly as before.
+- `--stage=generated:<biome>[-coast],<seed>` launches any biome.
+- A biome lab retunes a biome's runtime values live and saves them into its profile.
+- An island biome over C3: an archipelago with volcanic peaks, sea cliffs and ridges, reefs and
+  lagoons, and jungle valleys, which the career's missions fly over.
+
+**One biome per world.** Transitions between biomes inside one world are a different solver
+problem (mixed seam sets) and wait for a plan that needs them.
+
+## Decisions (2026-11-28)
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | The second biome, the one that proves the split | **C3 islands**, borrowing C3's world, sky, sea, palms and canopy |
+| 2 | How an island world lays out its sea | **An archipelago**: the border all sea, several islands of different sizes from 2D noise over the whole map |
+| 3 | The island landforms | **All four**: volcanic peaks, sea cliffs and ridges, reefs and lagoons, jungle valleys; the base terrain (beaches, coastal plain, hills) in every case |
+| 4 | When the plan runs | **After PLAN-generated-worlds closes**, branching from the career branch its work lands on; the desert's values have stopped moving, so the profile lift copies a settled desert |
+| 5 | How a biome is retuned | **An in-game biome lab** that changes the runtime values live, re-meshing the world, and saves them into the profile; tile-generator values still need a regeneration |
+| 6 | Biomes per world | **One**, carried from PLAN-generated-worlds decision 10 |
+| 7 | How a biome's missions are reached | **CLI first, the board after**, as PLAN-generated-worlds decision 24; the board follows whatever its D12 settles for the desert |
+
+## Ground rules
+
+- **Original-game data drives everything.** Read the reader/compiled JSON before writing a handler;
+  never guess a value. Inventing content is the mistake this project makes most often.
+- **Evidence is a lead to verify, not a finding to implement.** Confirm every claim against the
+  data/code before building on it; **a correct disproof that lands no code is a success here**, not a
+  failure. Mark each item's Evidence with its confidence (traced-to-code / direction-sound-magnitude-
+  TUNE / lead-only).
+- **`PROJECT_CONTEXT.md` + the module's entry in `docs/architecture/<Namespace>.md` (plus its index
+  bullet in `docs/architecture.md`) / `docs/formats/` are updated in the same turn** as each landed
+  item; a landed item gets its record in the landing commit's message and its issue is **closed**. New decodes land with their `docs/formats/` page.
+- **Read `docs/verification.md` before measuring anything**, the instruments here mislead; cite the
+  rule that bites per item.
+- **Verify against a full 8-chapter `--freecam --chapter=<X>` regression** (zero errors, same
+  mesh/node counts unless the change is meant to add coverage) plus a targeted capture at the
+  location the report came from.
+- **Read the module's entry in `docs/architecture/<Namespace>.md` (found through the index in
+  `docs/architecture.md`) before modifying it,** then the comments on the members you touch; dead
+  ends are in the landing commits (`git log --grep=<ID>`), so search those before re-chasing one.
+
+## Checklist
+
+Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Keep this in sync as items land.**
+
+### Wave A, the biome profile
+
+1. ☐ The desert's runtime values move into a biome profile, drawing exactly as before
+2. ☐ The tile generator splits into a shared core and the desert's landforms
+3. ☐ The ground texture generator takes a biome
+4. ☐ Any biome launches by name
+5. ☐ A biome lab retunes a biome live and saves its profile
+
+### Wave B, the island biome
+
+6. ☐ The island profile and ground over C3
+7. ☐ An archipelago sea
+8. ☐ The island base terrain: beaches, coastal plain, hills
+9. ☐ Sea cliffs and ridges
+10. ☐ Volcanic peaks
+11. ☐ Reefs and lagoons
+12. ☐ Jungle valleys
+
+### Wave C, missions over the islands
+
+13. ☐ Career missions fly over a generated island world
+14. ☐ The board offers island contracts
+
+## Dependency and parallelism notes
+
+The plan starts after PLAN-generated-worlds closes. A1 blocks everything: every later item reads the
+profile. A2 needs A1's profile schema (the generator reads the same file); A3, A4 and A5 need A1 and
+can run beside A2. A1 and A2 are gated on the desert drawing byte-identical, so nothing else
+changes the desert while they run. Wave B needs Wave A. B6 comes first, then B7 (the sea layout every
+island tile meets), then B8 (the base terrain every landform sits in). B9 to B12 can then run in
+parallel only with a stated file boundary: B9 and B10 both edit the island tile generator and B11
+edits the sea code in `GeneratedWorld.cs` that B7 wrote. C13 needs B8; C14 needs C13 and
+PLAN-generated-worlds D12's answer.
+
+---
+
+# Wave A, the biome profile
+
+## A1 ☐ The desert's runtime values move into a biome profile, drawing exactly as before
+
+**Goal.** `GeneratedWorld` and the code around it read the biome's chapter, textures, ground kinds,
+vegetation and clutter sets and tuning values from a profile file; the desert is that file, and
+every desert world draws as it did.
+
+**Evidence (confidence: direction-sound).** A survey of the generated-worlds tree: `GeneratedWorld.cs`
+names the desert 28 times and holds about 36 `const float` tuning values or TUNE comments, among
+them `Chapter = "C2"`, `Biome = "desert"`, `CoastBiome = "desert-coast"`, the texture map from C2's
+`terpat04`/`terpat01`/`cliff01` to `desert_sand`/`desert_scrub`/`desert_rock`, the edge, paved and
+beach textures, the bare grounds and the `desert_scrub` set. `SeamTiles.cs` (9), `GeneratedSites.cs`
+(8), `SessionSpec.cs` (5), `GeneratedMap.cs` (3), `GeneratedStones.cs` (2) and the career pages name
+it too. The ground kinds (sand, scrub, rock, water, paved, beach) are an enum.
+
+**Approach.** One profile file per biome beside its tiles, read by both the C# runtime and the
+Python generator (A2). It carries the borrowed chapter, the ground kinds with their textures and
+overlay edges, the vegetation and clutter sets, and every runtime tuning value: swell, hill field,
+beach, surf, sea layout knobs, rock rule, lane clearance, spawn altitude. The fields' mechanics stay
+in `Grid`; only their numbers move. <TODO: whether the ground-kind enum becomes a per-biome list or
+stays a fixed set with per-biome textures> <TODO: the profile format and where its schema is
+documented, docs/formats/ or docs/architecture/Mech3.md>
+
+**Model recommendation.** high, a wide refactor whose whole proof is that nothing changes.
+
+**Verify.** Before and after, over `GeneratedWorld.Solve` seeds 1 to 40, landlocked and coastal:
+equal placements, equal vertex height hashes (`GeneratedMap`'s `MapKey`), equal ground codes, equal
+object and site lists. Golden shots identical; the 8-chapter regression; one probe each of
+`desert,1` and `desert-coast,24` compared pixel for pixel against the pre-lift build.
+
+**⚠ Traps.** Engine-free tests load tiles through `TileSolverTests.Desert`; `SeamTiles.LoadDesert()`
+reads through the engine and crashes the test host. A float constant moved into a file can round
+differently once parsed; compare hashes, not looks.
+
+## A2 ☐ The tile generator splits into a shared core and the desert's landforms
+
+**Goal.** A shared generator core writes any biome's tile file; `desert_tiles.py` becomes the
+desert's landform module, and the regenerated `desert.json` is byte-identical.
+
+**Evidence (confidence: direction-sound).** `desert_tiles.py` holds about 70 module-level constants
+and the landform vocabulary itself: basin, mesa and sea corner classes, cliffs (`CLIFF_AT`),
+arroyos (`ARROYO_*`, `WASH_*`, the `w` seams), basin features, upper tiers, the airfield, paths
+(`port_at`, `add_paths`), the guaranteed-solve set (decision 9 of PLAN-generated-worlds) and the
+JSON writer. PLAN-generated-worlds B14 measured that a new seam family (tongue seams) cost 399 tiles
+and 5.5 MB.
+
+**Approach.** The core keeps what every biome shares: seam naming and profiles, corner classes as
+data, the guaranteed-solve enumeration, rotations, multi-cell footprints and overlays, pins, paths,
+paint, objects and the writer. A landform module supplies the corner classes' heights and grounds,
+its seam crossings, its interior features and its set pieces, reading its values from the A1
+profile. <TODO: the module interface, settled against the code> <TODO: whether `desert_map.py`
+splits the same way>
+
+**Model recommendation.** high, the interface decides how cheap every later biome is.
+
+**Verify.** `python desert_tiles.py` writes a `desert.json` byte-identical to the committed one; the
+tool's run time before and after.
+
+**⚠ Traps.** Every seam family multiplies the tile count through the guaranteed-solve set; a
+landform that needs a new crossing kind is costed in tiles before it is built.
+
+## A3 ☐ The ground texture generator takes a biome
+
+**Goal.** `desert_ground.py` becomes a generator that takes a biome's ground kinds and palette and
+writes its textures, normal maps and edge overlays; the desert's output is byte-identical.
+
+**Evidence (confidence: lead-only).** The desert's grounds are `data/generated_ground/desert_*.png.bin`:
+sand, scrub, rock, beach and paved, each with a normal map, plus scrub, rock and beach edges, all
+written by `desert_ground.py` (12 desert mentions).
+
+**Approach.** <TODO: how the generator's recipe per ground kind is parameterised, read off
+desert_ground.py>
+
+**Model recommendation.** medium.
+
+**Verify.** The desert's `.png.bin` files byte-identical after regeneration.
+
+**⚠ Traps.** <TODO>
+
+## A4 ☐ Any biome launches by name
+
+**Goal.** `--stage=generated:<biome>,<seed>` and `generated:<biome>-coast,<seed>` load the named
+profile and tile set; an unknown biome is refused with the known names.
+
+**Evidence (confidence: direction-sound).** `GeneratedWorld.Parse` accepts `desert` and
+`desert-coast` only and refuses `plains,3` (`GeneratedWorldTests.TheSpecNamesTheDesertAndItsSeed`);
+`SeamTiles.LoadDesert`, `GeneratedSites.Desert` and the career pages name the desert.
+
+**Approach.** The biome name selects the profile; the loaders take it. <TODO: whether the coast
+suffix stays a launch choice per biome or becomes a profile field, since an archipelago is always
+sea-bordered>
+
+**Model recommendation.** medium.
+
+**Verify.** The parse test extended to a profile list; a probe of `desert,1` unchanged.
+
+**⚠ Traps.** <TODO>
+
+## A5 ☐ A biome lab retunes a biome live and saves its profile
+
+**Goal.** In a generated world, a lab panel changes the profile's runtime values (hill height and
+spacing, swell, beach width, surf, rock rule, vegetation and clutter density), rebuilds the world's
+ground in place, and saves the values into the biome's profile file.
+
+**Evidence (confidence: lead-only).** Decision 5. The chapters already retune in labs (the cloud lab,
+the livery lab). A desert world's mesh build takes about 300 to 450 ms (`meshes ms` in the generated
+world's log line); stones, clutter and vegetation are built from the ground after it.
+
+**Approach.** <TODO: which lab framework to reuse, read off the cloud lab> <TODO: what a live rebuild
+must redo: chunk meshes, colliders, stones, clutter, vegetation, the ocean mask, map pictures>
+Values the tile generator owns are shown but marked as needing a regeneration.
+
+**Model recommendation.** high, a live rebuild touches every system built from the ground.
+
+**Verify.** Change a hill value in the lab, save, relaunch: the relaunched world matches the live
+one. <TODO: the capture>
+
+**⚠ Traps.** A lab tune is not saved until it is on disk: check `git status` and the lab's log line
+before committing on it. Map pictures are cached by `MapKey`; a live rebuild must change the key or
+the briefing map shows the old ground.
+
+# Wave B, the island biome
+
+## B6 ☐ The island profile and ground over C3
+
+**Goal.** An island profile borrowing C3's world, sky, sea, palms and canopy, with its own ground
+kinds and textures (sand, jungle floor, grass, volcanic rock, reef shallows <TODO: the list>).
+
+**Evidence (confidence: lead-only).** Decision 1. C3's Enhanced vegetation (crowns, palms and brush
+under Thicken) exists on main. <TODO: C3's ground textures and vegetation sets, read off its world>
+
+**Approach.** A profile (A1) and a ground texture recipe (A3); measure C3's own relief, as
+PLAN-generated-worlds B19 measured C2's, before tuning heights. <TODO>
+
+**Model recommendation.** high.
+
+**Verify.** <TODO>
+
+**⚠ Traps.** <TODO>
+
+## B7 ☐ An archipelago sea
+
+**Goal.** An island world's border is all sea, and several islands of different sizes stand in it,
+laid from 2D noise over the whole map.
+
+**Evidence (confidence: lead-only).** Decision 2. The desert's coast lays the sea along one strip
+from 2D noise (`GeneratedWorld.SeaCorners(seed)` and `TidySea`, `CoastCells` 6), with the outer 2
+cells repeating at the map edge (PLAN-generated-worlds decision 7).
+
+**Approach.** Generalise `SeaCorners` from a strip to the whole map, with the border forced to sea.
+<TODO: the island count and size distribution, TUNE> <TODO: where a strike's airfield pin goes when
+land is scarce>
+
+**Model recommendation.** high.
+
+**Verify.** Over many seeds: island count, size and coastline length distributions; every map
+solves; captures of maps.
+
+**⚠ Traps.** `TidySea` turns sea not joined to the open sea into land; B11's lagoons are water inside
+a reef, so the rule must know a lagoon from a stray pool.
+
+## B8 ☐ The island base terrain: beaches, coastal plain, hills
+
+**Goal.** Island tiles carry beaches, a coastal plain and hills; with B7 an island world solves and
+flies.
+
+**Evidence (confidence: lead-only).** The desert's beach (`Ground.Beach`, `BeachTop` 20 m), surf
+ring, swash and hill field are biome-neutral mechanisms (PLAN-generated-worlds B4, B19).
+
+**Approach.** The island landform module (A2) with low and coastal corner classes; the hill field
+tuned in the island profile. <TODO>
+
+**Model recommendation.** high.
+
+**Verify.** <TODO>
+
+**⚠ Traps.** <TODO>
+
+## B9 ☐ Sea cliffs and ridges
+
+**Goal.** Steep ridged highlands that meet the sea in cliffs.
+
+**Evidence (confidence: lead-only).** Decision 3. The desert has cliff coasts where a mesa corner
+meets a sea corner (PLAN-generated-worlds B4).
+
+**Approach.** <TODO: a ridged high corner class, or a world-space ridge field as the hill field>
+
+**Model recommendation.** high.
+
+**Verify.** <TODO>
+
+**⚠ Traps.** <TODO>
+
+## B10 ☐ Volcanic peaks
+
+**Goal.** A few tall cones or calderas give an island a summit.
+
+**Evidence (confidence: lead-only).** Decision 3. Multi-cell set pieces are laid after the fill by
+`TileSolver.Overlay` with no world re-rolls (PLAN-generated-worlds B18).
+
+**Approach.** <TODO: peak set pieces laid by Overlay, or a world-space cone field held off pins>
+
+**Model recommendation.** high.
+
+**Verify.** <TODO>
+
+**⚠ Traps.** <TODO>
+
+## B11 ☐ Reefs and lagoons
+
+**Goal.** Shallow water inside a reef ring, with surf breaking on the reef.
+
+**Evidence (confidence: lead-only).** Decision 3. The sea is flat at y = 0 and the surf ring follows
+the drawn waterline (`Grid.ShoreDistance`, PLAN-generated-worlds B4).
+
+**Approach.** <TODO: a shallow depth band in the sea's tint or texture, and a second surf ring on the
+reef line>
+
+**Model recommendation.** high.
+
+**Verify.** <TODO>
+
+**⚠ Traps.** See B7: lagoons are water the sea tidy must keep.
+
+## B12 ☐ Jungle valleys
+
+**Goal.** Dense canopy on valley floors and low ground, thinning up the slopes.
+
+**Evidence (confidence: lead-only).** Decision 3. Rich plants and clutter key on the ground
+textures (PLAN-generated-worlds B19: new rock grows none).
+
+**Approach.** <TODO: a jungle ground kind keyed on height and slope, or density from a field>
+
+**Model recommendation.** medium.
+
+**Verify.** <TODO: the cost on the Steam Deck as well as the desktop>
+
+**⚠ Traps.** <TODO>
+
+# Wave C, missions over the islands
+
+## C13 ☐ Career missions fly over a generated island world
+
+**Goal.** Patrol, strike, bounty, duel and ground defence fly and resolve over an island world, and
+the zeppelin jobs if PLAN-generated-worlds A20 landed.
+
+**Evidence (confidence: lead-only).** On the desert those five jobs load, place and win
+(PLAN-generated-worlds, the career merge's probes); sites come from the solved grid, and spawns
+are lifted to 150 m over their ground (`GeneratedSites.Lift`).
+
+**Approach.** <TODO: lanes over sea and islands; the airfield's place when land is scarce>
+
+**Model recommendation.** medium.
+
+**Verify.** A probe per job type on an island seed, as the career merge's phase 2 did.
+
+**⚠ Traps.** <TODO>
+
+## C14 ☐ The board offers island contracts
+
+**Goal.** The career's board offers contracts flown over a generated island world.
+
+**Evidence (confidence: lead-only).** Decision 7.
+
+**Approach.** As PLAN-generated-worlds D12 settles for the desert. <TODO>
+
+**Model recommendation.** <TODO: tier>
+
+**Verify.** <TODO>
+
+**⚠ Traps.** <TODO>
