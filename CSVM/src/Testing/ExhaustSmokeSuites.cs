@@ -46,7 +46,7 @@ internal static class ExhaustSmokeSuites
         try
         {
             pilot = IdlingRig(ctx, ctx.Planes, textures);
-            if (pilot.ExhaustSmoke is not { } smoke)
+            if (pilot.Presentation.ExhaustSmoke is not { } smoke)
             {
                 ctx.Check(false, $"{ctx.PlaneName}: the flown airframe carries the exhaust markers the smoke needs");
                 return;
@@ -143,7 +143,7 @@ internal static class ExhaustSmokeSuites
             ai = roster.SpawnAi(new AiSpawn(ctx.PlaneName, pos, pos + Vector3.Forward, pilot));
             roster.ClearMembership();
 
-            if (ai.ExhaustSmoke is not { } smoke)
+            if (ai.Presentation.ExhaustSmoke is not { } smoke)
             {
                 ctx.Check(false, $"{ctx.PlaneName}: the AI rig carries the exhaust smoke its airframe's markers call for");
                 return;
@@ -226,16 +226,14 @@ internal static class ExhaustSmokeSuites
             Collider = PlaneCollider.Build(model),
             PlayerIndex = 0,
             IsHumanPiloted = true,
-            UseKeyboard = false,
-            PadDevices = Array.Empty<int>(),
-            AllowPause = false,
+            Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
             Name = "ExhaustSmokePilot",
         };
         rig.AddChild(model);
         rig.Setup(new FlightModel(stats), null, new CamParams(), pos, pos + Vector3.Forward,
             spawnThrottle: 0f);
         ctx.Host.AddChild(rig);
-        rig.ExhaustSmoke = ExhaustSmoke.Build(model, textures, rig);
+        rig.Presentation.ExhaustSmoke = ExhaustSmoke.Build(model, textures, rig);
         return rig;
     }
 

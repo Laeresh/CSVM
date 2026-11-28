@@ -1742,18 +1742,18 @@ internal static class CombatSuites
             pilot.Gunner = gunner;
             ai = BuildParkedRig(ctx, planesGamez, textures, stats, FlightRoster.ShooterIdBase,
                 aiPos, targetPos, live, stock, weapons, pilot);
-            ai.InfiniteAmmo = true;
+            ai.Weapons.InfiniteAmmo = true;
 
             target = BuildParkedRig(ctx, planesGamez, textures, stats, 0,
                 targetPos, targetPos + Vector3.Forward, live, stock, weapons, null);
             var audio = new FlightAudio();
             audio.Setup(archive, soundDefs, stats, weapons, soundGroups);
-            target.Audio = audio;
+            target.Presentation.Audio = audio;
             target.AddChild(audio);
             gunner.AutoTarget = true;
             gunner.Target = target;
 
-            var gun = ai.Loadout!.FirableGuns.First();
+            var gun = ai.Weapons.Loadout!.FirableGuns.First();
             float armorDmg = gun.Weapon.ArmorDamage ?? 0f;
             ctx.Check(armorDmg > 0f && Mathf.IsEqualApprox(armorDmg, gun.Weapon.HealthDamage ?? -1f),
                 $"the stock gun's two damage magnitudes are equal ({gun.Weapon.Id}, {armorDmg:0.#}), the landed-round count's precondition");
@@ -1774,7 +1774,7 @@ internal static class CombatSuites
 
                 foreach (var view in new[] { PilotViewMode.Chase, PilotViewMode.Cockpit })
                 {
-                    target.PinnedViewMode = view;
+                    target.Seat.PinnedViewMode = view;
                     target.Respawn();
                     target.PlaceHeld(targetPos, targetPos + Vector3.Forward);
                     live.Clear();
@@ -1874,7 +1874,7 @@ internal static class CombatSuites
                     wingPos, wingPos + Vector3.Forward, live, stock, weapons, null);
                 var wingAudio = new FlightAudio();
                 wingAudio.Setup(archive, soundDefs, stats, weapons, soundGroups);
-                wing.Audio = wingAudio;
+                wing.Presentation.Audio = wingAudio;
                 wing.AddChild(wingAudio);
                 float Pool(FlightController r) => r.Damage!.Parts.Values.Sum(p => p.Hp + p.Armor);
                 foreach (bool dogfight in new[] { false, true })
@@ -1885,7 +1885,7 @@ internal static class CombatSuites
                     string mode = dogfight ? "dogfight" : "co-op";
                     foreach (var pane in new[] { target, wing })
                     {
-                        pane.Match = match;
+                        pane.Modes.Match = match;
                         pane.Respawn();
                         pane.PlaceHeld(pane.GlobalPosition, pane.GlobalPosition + Vector3.Forward);
                         hits.Clear();
@@ -1902,7 +1902,7 @@ internal static class CombatSuites
                             $"{mode}: {tag}'s ledger {(dogfight ? "spends" : "holds")} on that round ({was:0.0} → {now:0.0})");
                     }
                 }
-                target.Match = null;
+                target.Modes.Match = null;
             }
             finally
             {
@@ -2103,9 +2103,7 @@ internal static class CombatSuites
                     // ⚠ Keep both runs pilot-less. An AiPilot would fly its own course off a ground probe, so the
                     // two trajectories would stop being the same one and the gate would no longer be the only
                     // difference reaching the contact.
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                 };
                 rig.AddChild(plane);
                 rig.Setup(model, human ? ctx.Camera : null, new CamParams(), startPos, startPos + dir);
@@ -2339,7 +2337,7 @@ internal static class CombatSuites
 
             // The other silent one: DefName keys stock_loadouts.json, which holds the eleven player
             // defs alone. An AI def name there binds nothing and the plane flies with no guns.
-            ctx.Check(spawned.Loadout != null,
+            ctx.Check(spawned.Weapons.Loadout != null,
                 $"the AI Fury is armed, its stock loadout still binds off the player def name");
         }
         finally
@@ -3076,9 +3074,8 @@ internal static class CombatSuites
                     Collider = PlaneCollider.Build(model),
                     Damage = new PlaneDamage(stats.DestroyableParts),
                     PlayerIndex = playerIndex,
-                    Projectiles = live,
-                    UseKeyboard = false,
-                    AllowPause = false,
+                    Weapons = { Projectiles = live },
+                    Seat = { UseKeyboard = false, AllowPause = false },
                     // AI rigs on purpose: every check here reads a ledger, and the incoming-fire
                     // shield would discard the first seconds of gun damage on a HUMAN one. That
                     // rule is incoming-fire-cues' subject; this suite is about what a round does.
@@ -3368,7 +3365,7 @@ internal static class CombatSuites
             var afterRespawn = new List<(Vector3 Pos, Vector3 Velocity)>();
             live.CollectLiveRounds(afterRespawn);
             live.Clear();
-            ctx.Check(ReferenceEquals(target.Projectiles, live) && afterRespawn.Count == 1,
+            ctx.Check(ReferenceEquals(target.Weapons.Projectiles, live) && afterRespawn.Count == 1,
                 $"respawning P{target.PlayerIndex + 1} leaves P{shooter.PlayerIndex + 1}'s live round in the shared pool ({afterRespawn.Count} live)");
 
             // --- the fused pass: one rocket across the nose gap. The fuse must hold while the
@@ -3540,9 +3537,8 @@ internal static class CombatSuites
                 Collider = PlaneCollider.Build(furyModel),
                 Damage = PlaneDamage.For(furyStats),
                 PlayerIndex = 3,
-                Projectiles = live,
-                UseKeyboard = false,
-                AllowPause = false,
+                Weapons = { Projectiles = live },
+                Seat = { UseKeyboard = false, AllowPause = false },
             };
             fury.AddChild(furyModel);
             fury.Setup(new FlightModel(furyStats), ctx.Camera, new CamParams(), furyPos,
@@ -3628,9 +3624,8 @@ internal static class CombatSuites
                     Collider = PlaneCollider.Build(model),
                     Damage = new PlaneDamage(stats.DestroyableParts),
                     PlayerIndex = playerIndex,
-                    Projectiles = live,
-                    UseKeyboard = false,
-                    AllowPause = false,
+                    Weapons = { Projectiles = live },
+                    Seat = { UseKeyboard = false, AllowPause = false },
                     // The index says which: a shooter id at or past ShooterIdBase is an AI's. It
                     // matters to the friendly-fire round below, since the incoming-fire shield
                     // discards the first seconds of gun damage on a HUMAN rig.
@@ -3768,13 +3763,11 @@ internal static class CombatSuites
             PlayerIndex = playerIndex,
             IsHumanPiloted = pilot == null,
             Pilot = pilot,
-            Projectiles = pool,
-            UseKeyboard = false,
-            PadDevices = System.Array.Empty<int>(),
-            AllowPause = false,
+            Weapons = { Projectiles = pool },
+            Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
         };
         rig.AddChild(model);
-        rig.Loadout = Loadout.Bind(stock, model, weapons);
+        rig.Weapons.Loadout = Loadout.Bind(stock, model, weapons);
         rig.Setup(new FlightModel(stats), null, new CamParams(), pos, lookAt);
         ctx.Host.AddChild(rig);
         rig.Held = true;

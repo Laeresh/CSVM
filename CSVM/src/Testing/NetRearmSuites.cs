@@ -303,26 +303,26 @@ internal static class NetRearmSuites
     private static int Strip(FlightController pilot)
     {
         pilot.Damage?.ScalePools(0.5f, 0.5f);
-        foreach (var gun in pilot.Loadout?.Guns ?? Enumerable.Empty<GunGroup>())
+        foreach (var gun in pilot.Weapons.Loadout?.Guns ?? Enumerable.Empty<GunGroup>())
         {
             gun.Ammo = 0;
         }
 
-        foreach (var pylon in pilot.Loadout?.Hardpoints ?? Enumerable.Empty<Hardpoint>())
+        foreach (var pylon in pilot.Weapons.Loadout?.Hardpoints ?? Enumerable.Empty<Hardpoint>())
         {
             pylon.Ammo = 0;
         }
 
-        int last = (pilot.Loadout?.Hardpoints.Count ?? 0) - 1;
-        pilot.SelectPylon(Math.Max(last, 0));
-        return pilot.SelectedPylon;
+        int last = (pilot.Weapons.Loadout?.Hardpoints.Count ?? 0) - 1;
+        pilot.Weapons.SelectPylon(Math.Max(last, 0));
+        return pilot.Weapons.SelectedPylon;
     }
 
     private static bool Emptied(FlightController pilot) =>
-        pilot.Loadout is { } fit && fit.Guns.All(g => g.Ammo == 0) && fit.Hardpoints.All(h => h.Ammo == 0);
+        pilot.Weapons.Loadout is { } fit && fit.Guns.All(g => g.Ammo == 0) && fit.Hardpoints.All(h => h.Ammo == 0);
 
     private static bool Full(FlightController pilot) =>
-        pilot.Loadout is { } fit && fit.Guns.All(g => g.Ammo == g.Capacity) && fit.Hardpoints.All(h => h.Ammo == h.Capacity);
+        pilot.Weapons.Loadout is { } fit && fit.Guns.All(g => g.Ammo == g.Capacity) && fit.Hardpoints.All(h => h.Ammo == h.Capacity);
 
     // The restore read on the guest, its own pane's line, and the host's pane left alone.
     private static void Restored(TestContext ctx, GameSession[] peers, FlightController guest, int pylon, string where)
@@ -330,10 +330,10 @@ internal static class NetRearmSuites
         var damage = guest.Damage!;
         bool whole = Mathf.IsEqualApprox(damage.WholeHealth, damage.WholeHealthMax)
             && Mathf.IsEqualApprox(damage.WholeArmor, damage.WholeArmorMax) && damage.WorstFraction >= 1f;
-        ctx.Check(peers[1].Dogfight!.RearmPlay!.Rearms == 1 && whole && Full(guest) && guest.Loadout!.Hardpoints.Count > 0,
+        ctx.Check(peers[1].Dogfight!.RearmPlay!.Rearms == 1 && whole && Full(guest) && guest.Weapons.Loadout!.Hardpoints.Count > 0,
             $"{where} is restored to full health, armour and every gun and pylon ({peers[1].Dogfight!.RearmPlay!.Rearms} rearms, health {damage.WholeHealth:0}/{damage.WholeHealthMax:0}, armour {damage.WholeArmor:0}/{damage.WholeArmorMax:0}, full {Full(guest)})");
-        ctx.Check(guest.SelectedPylon == pylon && pylon > 0,
-            $"and keeps its selected pylon rather than the first ({guest.SelectedPylon}, selected {pylon})");
+        ctx.Check(guest.Weapons.SelectedPylon == pylon && pylon > 0,
+            $"and keeps its selected pylon rather than the first ({guest.Weapons.SelectedPylon}, selected {pylon})");
         string? own = guest.MessageStack?.LineAt(0);
         string? hosts = peers[0].SeatRigs[0].Controller!.MessageStack?.LineAt(0);
         // Read off the run's own table; a missing row reads as its key, which the pane would match.

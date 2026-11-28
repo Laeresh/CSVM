@@ -102,7 +102,7 @@ internal sealed class StuntRaceBots
         var seated = new List<(int Seat, FlightController Bot, AiPilot Pilot, StuntMission Run, DangerZoneRail.Pace Pace)>();
         for (int seat = 0; seat < seats.Count && seat < roster.Count; seat++)
         {
-            if (seats[seat].Controller is { IsBotSeat: true, Pilot: { } pilot, Stunt: { } run } bot)
+            if (seats[seat].Controller is { IsBotSeat: true, Pilot: { } pilot, Modes.Stunt: { } run } bot)
             {
                 var pace = DangerZoneRail.Pace.Decoded;
                 if (bot.Stats is { } stats && !byStats.TryGetValue(stats, out pace))
@@ -167,7 +167,7 @@ internal sealed class StuntRaceBots
                 _crashed.Add(seat);
             }
 
-            if (_seats[seat].Controller is not { Pilot: { } pilot, Stunt: { } run } bot
+            if (_seats[seat].Controller is not { Pilot: { } pilot, Modes.Stunt: { } run } bot
                 || !GodotObject.IsInstanceValid(bot) || bot.Crashed || bot.StartCount.Running)
             {
                 continue;
@@ -433,12 +433,12 @@ internal sealed class StuntRaceBots
             return false;
         }
 
-        int entries = _lead.Stunt?.Zones.Count ?? 0;
+        int entries = _lead.Modes.Stunt?.Zones.Count ?? 0;
         int total = _bots.Count * entries;
         if (_linesFitted < total)
         {
             int seat = _bots[_linesFitted / entries].Seat;
-            _seats[seat].Controller?.Stunt?.FitLine(PlaneBlocked(seat), _linesFitted % entries);
+            _seats[seat].Controller?.Modes.Stunt?.FitLine(PlaneBlocked(seat), _linesFitted % entries);
             _linesFitted++;
         }
 

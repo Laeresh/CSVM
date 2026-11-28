@@ -1136,7 +1136,7 @@ public sealed partial class CutsceneController : Node
             case CodeRestoreSystems:
                 foreach (var pilot in Pilots())
                 {
-                    pilot.Audio?.SetPaused(false);
+                    pilot.Presentation.Audio?.SetPaused(false);
                     pilot.SetPilotHudVisible(true);
                 }
 
@@ -1241,7 +1241,7 @@ public sealed partial class CutsceneController : Node
         {
             pilot.Held = on;
             pilot.Inert = on;
-            pilot.Audio?.SetPaused(on);
+            pilot.Presentation.Audio?.SetPaused(on);
         }
 
         // A pilot the film is posing is no longer where a PLAYER_RANGE poll should read him:

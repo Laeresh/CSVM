@@ -197,13 +197,13 @@ internal static class RemoteAirframeSuites
         ProjectilePool pool)
     {
         int before = pool.CannonRoundsFired;
-        remote.AutoFire = true;
+        remote.Weapons.AutoFire = true;
         for (int step = 0; step < 60; step++)
             remote.SimStep(StepDt);
         ctx.Check(pool.CannonRoundsFired == before,
             $"a held trigger here fires nothing off a remote airframe (rounds {pool.CannonRoundsFired})");
 
-        local.AutoFire = true;
+        local.Weapons.AutoFire = true;
         for (int step = 0; step < 60; step++)
             local.SimStep(StepDt);
         ctx.Check(pool.CannonRoundsFired > before,
@@ -239,18 +239,15 @@ internal static class RemoteAirframeSuites
                 ? PlaneDamage.For(stats) : null,
             PlayerIndex = index,
             IsHumanPiloted = true,
-            Projectiles = pool,
+            Weapons = { Projectiles = pool, InfiniteAmmo = true },
             RemotePoses = received,
-            UseKeyboard = false,
-            PadDevices = Array.Empty<int>(),
-            AllowPause = false,
-            InfiniteAmmo = true,
+            Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
             Team = AimAssist.PlayerTeam,
             Name = name,
         };
         rig.AddChild(model);
         if (StockLoadouts.Load().For(stats.DefName) is { } stock)
-            rig.Loadout = Loadout.Bind(stock, model, weapons);
+            rig.Weapons.Loadout = Loadout.Bind(stock, model, weapons);
         rig.Setup(new FlightModel(stats), null, new CamParams(), spawn, spawn + Vector3.Forward);
         ctx.Host.AddChild(rig);
         return rig;

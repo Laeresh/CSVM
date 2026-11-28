@@ -599,7 +599,7 @@ public sealed class InstantActionDirector
             // Checked on the two events that can make it true, never polled.
             foreach (var rig in _rigs!)
             {
-                if (rig.Controller?.Stunt is { } run)
+                if (rig.Controller?.Modes.Stunt is { } run)
                 {
                     run.RunCompleted += CheckZoneSets;
                 }
@@ -699,7 +699,7 @@ public sealed class InstantActionDirector
             ended = (
                 new IaWrapupSnapshot(
                     outcome == InstantActionOutcome.Won, context, iaEnd.Elapsed, enemiesShotDown,
-                    _rigs!.Sum(r => r.Controller?.Stunt?.CompletedCount ?? 0),
+                    _rigs!.Sum(r => r.Controller?.Modes.Stunt?.CompletedCount ?? 0),
                     InstantActionRuntime.ShotPercent(
                         inputs.Projectiles?.CannonHits ?? 0, inputs.Projectiles?.CannonRoundsFired ?? 0),
                     stunt is { } run ? run.Lines() : null),
@@ -724,7 +724,7 @@ public sealed class InstantActionDirector
             // The photographs are read at the handover rather than the ending: a marker crossed on
             // the frame the run completes is latched after the run's test, and its frame lands
             // later still. A marker first entered after that frame is never photographed.
-            var camera = final.Stunt != null && _rigs is { Count: > 0 } ? _rigs[0].Controller?.StuntShots : null;
+            var camera = final.Stunt != null && _rigs is { Count: > 0 } ? _rigs[0].Controller?.Modes.StuntShots : null;
             if (inputs.WrapupToMenu is { } toMenu)
             {
                 toMenu(camera != null
@@ -837,7 +837,7 @@ public sealed class InstantActionDirector
         {
             if (rig.Controller is { } pilot)
             {
-                pilots.Add((pilot.Spectating, pilot.Stunt is { AllComplete: true }));
+                pilots.Add((pilot.Spectating, pilot.Modes.Stunt is { AllComplete: true }));
             }
         }
         if (InstantActionRuntime.ZoneSetsFlown(pilots))
@@ -853,7 +853,7 @@ public sealed class InstantActionDirector
     {
         if (Runtime.Objective != InstantActionObjective.ZonesFlown)
             return null;
-        if (_rigs is not { Count: > 0 } || _rigs[0].Controller?.Stunt is not { } run)
+        if (_rigs is not { Count: > 0 } || _rigs[0].Controller?.Modes.Stunt is not { } run)
             return null;
         var store = ScoreStore.ForSession(_spec.ScoresPath, _spec.ScoresThrowaway);
         string key = ScoreStore.KeyFor(run, _spec.Chapter, _spec.Mission, HumanFieldPlanes.PlaneFor(_spec, 0));

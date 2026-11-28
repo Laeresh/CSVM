@@ -227,8 +227,8 @@ internal static class RacePresenceSuites
         float lostBefore = Lost(parked);
         bool crashedBefore = parked.Crashed;
         flown.Rerun();
-        flown.AutoFire = true;
-        flown.AutoFireRockets = true;
+        flown.Weapons.AutoFire = true;
+        flown.Weapons.AutoFireRockets = true;
         var rounds = new List<(Vector3 Pos, Vector3 Velocity)>();
         int most = 0;
         for (int i = 0; i < 60; i++)
@@ -241,10 +241,10 @@ internal static class RacePresenceSuites
             most = Mathf.Max(most, rounds.Count);
         }
 
-        flown.AutoFire = false;
-        flown.AutoFireRockets = false;
+        flown.Weapons.AutoFire = false;
+        flown.Weapons.AutoFireRockets = false;
         r.Rounds = most;
-        r.Armed = flown.Loadout != null && flown.PilotHud.Gauges is { GunGauge: not null };
+        r.Armed = flown.Weapons.Loadout != null && flown.PilotHud.Gauges is { GunGauge: not null };
         r.FireLost = Lost(parked) - lostBefore;
         r.FireCrashed = parked.Crashed && !crashedBefore;
     }
@@ -255,7 +255,7 @@ internal static class RacePresenceSuites
     {
         var scan = new AimCandidateSet();
         pool.CollectAircraft(scan);
-        var sel = flown.Targeting!;
+        var sel = flown.Targeting.Selection!;
         sel.Rebuild(scan, null, flown.Team, flown, flown.WorldPosition, flown.GlobalBasis);
         sel.NextEnemy();
         r.EnemyCount = sel.Pool.Enemy.Count;

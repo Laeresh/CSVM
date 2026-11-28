@@ -386,7 +386,7 @@ public sealed class TargetPool
 
         // Another race pilot is never a target, so no cycle, --target= or spyglass reaches it. Its
         // label is TargetHud.RaceMarks' instead. An AI aircraft in a race session stays selectable.
-        if (c.Source is FlightController { Racing: true, IsHumanPiloted: true })
+        if (c.Source is FlightController { Modes.Racing: true, IsHumanPiloted: true })
         {
             return;
         }

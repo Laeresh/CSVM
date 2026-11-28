@@ -213,7 +213,7 @@ public sealed partial class TargetingOverlay : Node
             {
                 continue;
             }
-            foreach (var t in rig.Turrets)
+            foreach (var t in rig.Weapons.Turrets)
             {
                 Turret(t);
             }

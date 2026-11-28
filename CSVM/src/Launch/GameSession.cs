@@ -2703,7 +2703,7 @@ public partial class GameSession : Node3D
             // P1's Danger Zone photograph, taken the way the stunt camera takes its own. It goes
             // through the pilot's posed eye, or, with no frames drawn, off the seat's pane.
             PlayerPane = landed => _rigs.Count != 0
-                && (_rigs[0].Controller?.Photograph is { } eye && DangerZonePhotograph.Drawable
+                && (_rigs[0].Controller?.Modes.Photograph is { } eye && DangerZonePhotograph.Drawable
                     ? eye.Request(landed)
                     : PaneReadback.Request(_rigs[0].Viewport ?? (IsInsideTree() ? GetViewport() : null), landed)),
             Humans = HumanAircraft,
@@ -2720,7 +2720,7 @@ public partial class GameSession : Node3D
             BeginSpectate = BeginCampaignSpectate,
             Rng = Rng.NewSystemRandom(Rng.Ai),
         });
-        if (_campaign is { HasDangerZones: true } && _rigs.Count > 0 && _rigs[0].Controller?.Photograph is { } photo)
+        if (_campaign is { HasDangerZones: true } && _rigs.Count > 0 && _rigs[0].Controller?.Modes.Photograph is { } photo)
         {
             photo.Warm();
         }
@@ -2811,7 +2811,7 @@ public partial class GameSession : Node3D
             if (block != null && _campaign is { } director
                 && director.Roster.TryGetValue(block, out var rig))
             {
-                scheme = rig.Scheme;
+                scheme = rig.Presentation.Scheme;
             }
             else if (def != null)
             {
@@ -3111,8 +3111,8 @@ public partial class GameSession : Node3D
             }
 
             if (@event is InputEventJoypadButton pad
-                ? pilot.PadDevices != null && System.Array.IndexOf(pilot.PadDevices, pad.Device) >= 0
-                : pilot.UseKeyboard)
+                ? pilot.Seat.PadDevices != null && System.Array.IndexOf(pilot.Seat.PadDevices, pad.Device) >= 0
+                : pilot.Seat.UseKeyboard)
             {
                 return rig.Index;
             }
@@ -3252,7 +3252,7 @@ public partial class GameSession : Node3D
         {
             if (rig.Controller is not { } controller)
                 continue;
-            var streaks = controller.WindStreaks;
+            var streaks = controller.Presentation.WindStreaks;
             if (!GraphicsMode.Enhanced)
             {
                 streaks?.GetParent()?.RemoveChild(streaks);
@@ -3262,7 +3262,7 @@ public partial class GameSession : Node3D
             {
                 if (rig.VisualLayer != 0)
                     SplitScreen.SetVisualLayer(created, rig.VisualLayer);
-                controller.WindStreaks = streaks = created;
+                controller.Presentation.WindStreaks = streaks = created;
             }
             if (streaks != null && !streaks.IsInsideTree())
                 _worldRoot!.AddChild(streaks);
@@ -3374,7 +3374,7 @@ public partial class GameSession : Node3D
         foreach (var pane in _rigs)
         {
             if (pane.Controller != null)
-                pane.Controller.DebugHoldScores = _spec.DebugScores;
+                pane.Controller.Modes.DebugHoldScores = _spec.DebugScores;
             ScoresOverlay.Attach(pane, source);
         }
 

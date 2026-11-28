@@ -2058,10 +2058,8 @@ internal static class CampaignSuites
                 ? Flight.Airframe.PlaneDamage.For(stats) : null,
             PlayerIndex = FlightRoster.ShooterIdBase + index,
             IsHumanPiloted = true,
-            Projectiles = live,
-            UseKeyboard = false,
-            PadDevices = System.Array.Empty<int>(),
-            AllowPause = false,
+            Weapons = { Projectiles = live },
+            Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
             Team = team ?? Flight.Weapons.AimAssist.PlayerTeam,
             Name = $"AttemptRig{index}",
         };
@@ -2265,10 +2263,7 @@ internal static class CampaignSuites
                 Collider = Flight.Airframe.PlaneCollider.Build(model),
                 PlayerIndex = index,
                 IsHumanPiloted = true,
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
-                PinnedViewMode = view,
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false, PinnedViewMode = view },
                 Dressing =
                 {
                     Visibility = Flight.Hud.CockpitVisibility.Bind(model, builder.CockpitInterior, index),

@@ -151,7 +151,7 @@ public sealed partial class AiVoiceRuntime : Node
         IndexAndWatchKills(rig);
         RegisterHumanVoice(rig, voId, talkerChance, constitutionChance);
         _lastPlayerFraction[rig] = 1f;
-        if (rig.Stunt is { } stunt)
+        if (rig.Modes.Stunt is { } stunt)
         {
             stunt.ZoneCompleted += _ => DangerZoneCompleted(rig);
         }

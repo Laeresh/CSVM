@@ -221,7 +221,7 @@ public sealed class FlightRoster
         _targetSubParts = source;
         foreach (var rig in _humans)
             if (rig.Controller is { } controller)
-                controller.TargetSubParts = source;
+                controller.Targeting.SubParts = source;
     }
 
     /// <summary>Binds the campaign mission's flagged-site feed. Its own channel rather than a
@@ -234,14 +234,14 @@ public sealed class FlightRoster
         _targetObjectives = source;
         foreach (var rig in _humans)
             if (rig.Controller is { } controller)
-                controller.TargetObjectives = source;
+                controller.Targeting.Objectives = source;
     }
 
     /// <summary>Introduces one fully configured AI aircraft into the running session. It can
     /// return before the aeroplane's crash rig exists, since the roster may queue that build
     /// (<see cref="CrashRigQueue"/>). ⚠ A caller writing rig-owned state on the returned
-    /// controller (<c>DestroyDef</c> is the one that bites) must force the build first with
-    /// <see cref="FlightController.EnsureCrashRig"/>, or the deferred build overwrites it.
+    /// controller must force the build first with <see cref="CrashRig.Ensure"/>. Otherwise the
+    /// deferred build overwrites it, and <c>CrashRig.DestroyDef</c> is the one that bites.
     /// </summary>
     public FlightController SpawnAi(AiSpawn spawn)
     {
@@ -252,8 +252,8 @@ public sealed class FlightRoster
         {
             var controller = _aiAssembler.Assemble(spawn, index, created => attempted = created);
             _aiAssemblyFault?.Invoke();
-            controller.SmokeScreens = _human.SmokeScreens;
-            controller.TargetSubParts = _targetSubParts;
+            controller.Weapons.SmokeScreens = _human.SmokeScreens;
+            controller.Targeting.SubParts = _targetSubParts;
             Action<AiMode, AiMode, string>? modeChanged = null;
             Action<string>? rollLogged = null;
             if (spawn.Pilot.Machine is { } modes)
@@ -291,11 +291,11 @@ public sealed class FlightRoster
     }
 
     /// <summary>Advances one deferred crash rig by one step, called once a frame by the session
-    /// that owns this roster. ⚠ The FIRST call is also what starts the deferral, so aeroplanes built
-    /// before a session's first frame keep their rigs built in place: there is no frame to spare
-    /// during a build, and those are the aircraft the first drawn frame shows. A session that never
+    /// that owns this roster. ⚠ The FIRST call is also what starts the deferral. Aeroplanes built
+    /// before a session's first frame keep their rigs built in place. A build has no frame to
+    /// spare, and the first drawn frame shows those aircraft. A session that never
     /// calls this stays correct, since every reader of a rig builds it
-    /// (<see cref="FlightController.EnsureCrashRig"/>).</summary>
+    /// (<see cref="CrashRig.Ensure"/>).</summary>
     public void PumpDeferredCrashRigs()
     {
         _crashRigs.GoLive();
@@ -435,11 +435,11 @@ public sealed class FlightRoster
     // launch policy, so without this a swap would undo a mid-mission change.
     private static void CarrySeatSwitches(FlightController outgoing, FlightController replacement)
     {
-        replacement.LeadingAimAssist = outgoing.LeadingAimAssist;
-        replacement.LeadMarker = outgoing.LeadMarker;
-        replacement.AutoHeadTurn = outgoing.AutoHeadTurn;
+        replacement.Targeting.LeadingAimAssist = outgoing.Targeting.LeadingAimAssist;
+        replacement.Targeting.LeadMarker = outgoing.Targeting.LeadMarker;
+        replacement.Look.AutoHeadTurn = outgoing.Look.AutoHeadTurn;
         replacement.PilotHud.SetThrottlePlateShown(outgoing.PilotHud.ThrottlePlateShown);
-        if (outgoing.Targeting is { } was && replacement.Targeting is { } now)
+        if (outgoing.Targeting.Selection is { } was && replacement.Targeting.Selection is { } now)
         {
             now.NearestAfterKill = was.NearestAfterKill;
         }
@@ -472,7 +472,7 @@ public sealed class FlightRoster
     {
         if (captured != null)
         {
-            return (captured.Scheme, captured.ShippedSkins);
+            return (captured.Presentation.Scheme, captured.Presentation.ShippedSkins);
         }
 
         if (AirframeHandover.CapturedPaintDef(airframe) is { } def && !_liveries.PaintRequested)
@@ -520,13 +520,13 @@ public sealed class FlightRoster
     // the initial build bound.
     private void BindSessionSinks(FlightController controller)
     {
-        controller.SmokeScreens = _human.SmokeScreens;
-        controller.PauseState = _human.PauseState;
-        controller.TargetSubParts = _targetSubParts;
+        controller.Weapons.SmokeScreens = _human.SmokeScreens;
+        controller.Seat.PauseState = _human.PauseState;
+        controller.Targeting.SubParts = _targetSubParts;
         // ⚠ Never overwrite a feed the assembler already bound. A stunt pane gets its OWN run's
         // unflown zones there, and the session-wide campaign feed (null in that session) would
         // silently take the pilot's Danger Zone markers away.
-        controller.TargetObjectives ??= _targetObjectives;
+        controller.Targeting.Objectives ??= _targetObjectives;
     }
 
     // Step 5: the aeroplane the player just left is given to wingman_4, placed off the nose with

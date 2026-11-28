@@ -1305,9 +1305,7 @@ internal static class DestroyChoreographySuites
                     PlaneModel = planeModel,
                     Collider = PlaneCollider.Build(planeModel),
                     PlayerIndex = 0,
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                     Damage = PlaneDamage.For(stats),
                 };
                 player.AddChild(planeModel);
@@ -1316,7 +1314,7 @@ internal static class DestroyChoreographySuites
                 factory.BuildFlightCrashRuntime(player, builder, model, world.Gamez,
                     world.Session.Builder.Scene, textures, world.Session.Program, verbose: false,
                     planesGamez: planesGamez);
-                if (player.CrashRuntime is not { } rig)
+                if (player.CrashRig.Runtime is not { } rig)
                 {
                     ctx.Check(false, $"{model}: the session rig built a crash runtime");
                     return;
@@ -1436,9 +1434,7 @@ internal static class DestroyChoreographySuites
                         PlayerIndex = index,
                         IsHumanPiloted = human,
                         Pilot = human ? null : AiPilot.HoldingCourse(spawn, spawn + Vector3.Forward),
-                        UseKeyboard = false,
-                        PadDevices = System.Array.Empty<int>(),
-                        AllowPause = false,
+                        Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                         Damage = PlaneDamage.For(stats),
                     };
                     rig.AddChild(planeModel);
@@ -1449,7 +1445,7 @@ internal static class DestroyChoreographySuites
                     factory.BuildFlightCrashRuntime(rig, builder, model, world.Gamez,
                         world.Session.Builder.Scene, textures, world.Session.Program, verbose: false,
                         planesGamez: planesGamez);
-                    if (rig.CrashRuntime is not { } runtime)
+                    if (rig.CrashRig.Runtime is not { } runtime)
                     {
                         ctx.Check(false, $"{rig.Name}: the session rig built a crash runtime");
                         return null;
@@ -1478,7 +1474,7 @@ internal static class DestroyChoreographySuites
                         foreach (var rig in built)
                         {
                             rig.SimStep(Dt);
-                            rig.CrashRuntime?.Advance(Dt);
+                            rig.CrashRig.Runtime?.Advance(Dt);
                         }
                     }
                 }
@@ -1524,11 +1520,11 @@ internal static class DestroyChoreographySuites
 
                 // ⚠ The spawn definition's own end before the choke: a choke inside spinprops'
                 // 0.1 s offset would race the definition it stops.
-                float open = FlyUntil(() => human.CrashRuntime!.AnimStateOf("spinprops") == Executed
-                                            && ai.CrashRuntime!.AnimStateOf("spinprops") == Executed, 2f);
+                float open = FlyUntil(() => human.CrashRig.Runtime!.AnimStateOf("spinprops") == Executed
+                                            && ai.CrashRig.Runtime!.AnimStateOf("spinprops") == Executed, 2f);
                 foreach (var rig in built)
                 {
-                    ctx.Same(Executed, rig.CrashRuntime!.AnimStateOf("spinprops"),
+                    ctx.Same(Executed, rig.CrashRig.Runtime!.AnimStateOf("spinprops"),
                         $"{rig.Name}: the spawn's spinprops has run to its end after={open:0.00} s");
                 }
 
@@ -1536,8 +1532,8 @@ internal static class DestroyChoreographySuites
                 foreach (var rig in built)
                 {
                     ctx.Check(rig.TryChokeEngine(3f) && rig.Propellers.Stopped
-                              && rig.CrashRuntime!.AnimStateOf("stopprops") == Running,
-                        $"{rig.Name}: the choke put stopprops on the slot on its own frame stopped={rig.Propellers.Stopped} state={rig.CrashRuntime!.AnimStateOf("stopprops")}");
+                              && rig.CrashRig.Runtime!.AnimStateOf("stopprops") == Running,
+                        $"{rig.Name}: the choke put stopprops on the slot on its own frame stopped={rig.Propellers.Stopped} state={rig.CrashRig.Runtime!.AnimStateOf("stopprops")}");
                 }
 
                 // Inside the choke's own three seconds, so the reading below is the engine-out
@@ -1570,9 +1566,9 @@ internal static class DestroyChoreographySuites
                     // The restart is spinprops and not startprops, whose snd_propstart the
                     // original's data plays nowhere. EXECUTED rather than RUNNING, because its only
                     // sustain is the endless motion this rig suppresses (docs/verification.md, INSTR-74).
-                    ctx.Same(Executed, rig.CrashRuntime!.AnimStateOf("spinprops"),
+                    ctx.Same(Executed, rig.CrashRig.Runtime!.AnimStateOf("spinprops"),
                         $"{rig.Name}: the restart ran spinprops");
-                    ctx.Check(rig.CrashRuntime!.SuppressedMotionAnims.Contains("spinprops"),
+                    ctx.Check(rig.CrashRig.Runtime!.SuppressedMotionAnims.Contains("spinprops"),
                         $"{rig.Name}: …with its endless XYZ_ROTATION suppressed, so PropAnimator stays the only writer on the discs");
                 }
 
@@ -1584,15 +1580,15 @@ internal static class DestroyChoreographySuites
                     rig.TryChokeEngine(60f);
                 }
 
-                float wind = FlyUntil(() => human.CrashRuntime!.AnimStateOf("stopprops") == Executed
-                                            && ai.CrashRuntime!.AnimStateOf("stopprops") == Executed, 30f);
+                float wind = FlyUntil(() => human.CrashRig.Runtime!.AnimStateOf("stopprops") == Executed
+                                            && ai.CrashRig.Runtime!.AnimStateOf("stopprops") == Executed, 30f);
                 foreach (var rig in built)
                 {
-                    ctx.Same(Executed, rig.CrashRuntime!.AnimStateOf("stopprops"),
+                    ctx.Same(Executed, rig.CrashRig.Runtime!.AnimStateOf("stopprops"),
                         $"{rig.Name}: the second choke's wind-down has run to its end before the crash after={wind:0.00} s");
                     rig.DebugForceCrash();
-                    ctx.Check(rig.Propellers.Stopped && rig.CrashRuntime!.AnimStateOf("stopprops") == Executed,
-                        $"{rig.Name}: the crash on a choked aeroplane left that wind-down where it was rather than playing a second state={rig.CrashRuntime!.AnimStateOf("stopprops")}");
+                    ctx.Check(rig.Propellers.Stopped && rig.CrashRig.Runtime!.AnimStateOf("stopprops") == Executed,
+                        $"{rig.Name}: the crash on a choked aeroplane left that wind-down where it was rather than playing a second state={rig.CrashRig.Runtime!.AnimStateOf("stopprops")}");
                 }
 
                 // Back in the air off the stopped presentation the crash above left behind. That is
@@ -1625,8 +1621,8 @@ internal static class DestroyChoreographySuites
                     float overkill = (ledger.WholeHealthMax + ledger.WholeArmorMax) * 4f;
                     rig.TakeCollisionHit(overkill, overkill, rig.GlobalPosition, 0);
                     ctx.Check(rig.Destroyed && rig.Propellers.Stopped
-                              && rig.CrashRuntime!.AnimStateOf("stopprops") == Running,
-                        $"{rig.Name}: the kill put stopprops on the slot on its own frame destroyed={rig.Destroyed} stopped={rig.Propellers.Stopped} state={rig.CrashRuntime!.AnimStateOf("stopprops")}");
+                              && rig.CrashRig.Runtime!.AnimStateOf("stopprops") == Running,
+                        $"{rig.Name}: the kill put stopprops on the slot on its own frame destroyed={rig.Destroyed} stopped={rig.Propellers.Stopped} state={rig.CrashRig.Runtime!.AnimStateOf("stopprops")}");
                 }
 
                 // ⚠ Read the kill's cross-fade as OPACITY, never as visibility. The destroy def
@@ -1651,8 +1647,8 @@ internal static class DestroyChoreographySuites
                 // staticpropN in while the other fades it out.
                 foreach (var rig in built)
                 {
-                    ctx.Same(Running, rig.CrashRuntime!.AnimStateOf("stopprops"),
-                        $"{rig.Name}: the wind-down is still on the slot as the respawn lands state={rig.CrashRuntime!.AnimStateOf("stopprops")}");
+                    ctx.Same(Running, rig.CrashRig.Runtime!.AnimStateOf("stopprops"),
+                        $"{rig.Name}: the wind-down is still on the slot as the respawn lands state={rig.CrashRig.Runtime!.AnimStateOf("stopprops")}");
                     rig.Respawn();
                 }
 
@@ -1661,8 +1657,8 @@ internal static class DestroyChoreographySuites
                 foreach (var rig in built)
                 {
                     ctx.Check(!rig.Propellers.Stopped && Shown(rig, "prop1") && !Shown(rig, "staticprop1")
-                              && rig.CrashRuntime!.AnimStateOf("stopprops") != Running,
-                        $"{rig.Name}: the respawn took the wind-down off the slot and put the blur discs back prop1={Shown(rig, "prop1")} staticprop1={Shown(rig, "staticprop1")} stop={rig.CrashRuntime!.AnimStateOf("stopprops")} after={restored:0.00} s");
+                              && rig.CrashRig.Runtime!.AnimStateOf("stopprops") != Running,
+                        $"{rig.Name}: the respawn took the wind-down off the slot and put the blur discs back prop1={Shown(rig, "prop1")} staticprop1={Shown(rig, "staticprop1")} stop={rig.CrashRig.Runtime!.AnimStateOf("stopprops")} after={restored:0.00} s");
                     SpawnPropsSuites.CheckSilentSpawn(ctx, rig, "the respawn inside the wind-down");
                 }
             }
@@ -1731,9 +1727,7 @@ internal static class DestroyChoreographySuites
                     PlayerIndex = FlightRoster.ShooterIdBase,
                     IsHumanPiloted = false,
                     Pilot = pilot,
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                     Damage = PlaneDamage.For(stats),
                 };
                 ai.AddChild(planeModel);
@@ -1743,12 +1737,12 @@ internal static class DestroyChoreographySuites
                 ai.Nitro.Installed = true;
                 // The listener rides the aircraft, so the distance cull cannot stand in for a loop
                 // this suite claims is silent.
-                ai.EngineAudio = AiEngineAudio.Attach(ai, sounds, soundDefs, stats,
+                ai.Presentation.EngineAudio = AiEngineAudio.Attach(ai, sounds, soundDefs, stats,
                     () => new[] { ai!.WorldPosition });
                 factory.BuildFlightCrashRuntime(ai, builder, model, world.Gamez,
                     world.Session.Builder.Scene, textures, world.Session.Program, verbose: false,
                     planesGamez: planesGamez);
-                if (ai.CrashRuntime is not { } rig)
+                if (ai.CrashRig.Runtime is not { } rig)
                 {
                     ctx.Check(false, $"{model}: the session rig built a crash runtime");
                     return;
@@ -1788,7 +1782,7 @@ internal static class DestroyChoreographySuites
                         if (healthy != null)
                             maxShakeDeg = Mathf.Max(maxShakeDeg, RotationMagnitudeDeg(healthy));
                     }
-                    if (ai.EngineAudio is { NitroSounding: true })
+                    if (ai.Presentation.EngineAudio is { NitroSounding: true })
                     {
                         loopFrames++;
                         lastLoopFrame = i;
@@ -1886,12 +1880,9 @@ internal static class DestroyChoreographySuites
                     PlayerIndex = FlightRoster.ShooterIdBase,
                     IsHumanPiloted = false,
                     Pilot = AiPilot.HoldingCourse(spawn, spawn + Vector3.Forward),
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                     // No ledger, so the rounds below rock the aircraft without ever killing it.
-                    Shake = new PlaneShake(ShakeDefs.Load(ctx.Zrdr)),
-                    ShakePivot = pivot,
+                    Presentation = { Shake = new PlaneShake(ShakeDefs.Load(ctx.Zrdr)), ShakePivot = pivot },
                 };
                 ai.AddChild(pivot);
                 pivot.AddChild(planeModel);
@@ -1901,7 +1892,7 @@ internal static class DestroyChoreographySuites
                 factory.BuildFlightCrashRuntime(ai, builder, model, world.Gamez,
                     world.Session.Builder.Scene, textures, world.Session.Program, verbose: false,
                     planesGamez: planesGamez);
-                if (ai.CrashRuntime is not { } rig)
+                if (ai.CrashRig.Runtime is not { } rig)
                 {
                     ctx.Check(false, $"{model}: the session rig built a crash runtime");
                     return;
@@ -2137,10 +2128,10 @@ internal static class DestroyChoreographySuites
 
     // ---- a mid-flight AI introduction owes its crash rig, and pays it later -----------------
 
-    // The deferral's two halves, checked on the production spawn path rather than on a replica rig:
-    // the launch frame leaves the rig unbuilt, and the rig arrives complete however the caller gets
-    // there. ⚠ Read CrashRigPending before anything else on a deferred aeroplane: CrashRuntime,
-    // CrashAnchor and CrashDefs all force the build, which is the point of them.
+    // The deferral's two halves, checked on the production spawn path rather than a replica rig.
+    // The launch frame leaves the rig unbuilt, and the rig arrives complete however the caller
+    // gets there. ⚠ Read CrashRig.Pending before anything else on a deferred aeroplane: Runtime,
+    // Anchor and Defs all force the build, which is the point of them.
     [Suite("ai-crash-rig-deferral",
         "a mid-flight AI introduction leaves its crash rig armed rather than built, the roster's pump takes more than one frame to finish it, and the finished rig is the same one an undeferred build makes, while a second aeroplane that is hit before the pump reaches it builds its rig on the damage intake instead (BL-641)")]
     internal static void AiCrashRigDeferral(TestContext ctx)
@@ -2192,8 +2183,8 @@ internal static class DestroyChoreographySuites
                 var at = new Vector3(0f, 500f, 0f);
                 pumped = spawner.SpawnAi(new AiSpawn(ctx.PlaneName, at, at + Vector3.Forward,
                     AiPilot.HoldingCourse(at, at + Vector3.Forward)));
-                ctx.Check(pumped.CrashRigPending && spawner.PendingCrashRigs == 1,
-                    $"the launch frame left the rig armed rather than built pending={pumped.CrashRigPending} queued={spawner.PendingCrashRigs}");
+                ctx.Check(pumped.CrashRig.Pending && spawner.PendingCrashRigs == 1,
+                    $"the launch frame left the rig armed rather than built pending={pumped.CrashRig.Pending} queued={spawner.PendingCrashRigs}");
                 ctx.Check(pumped.IsInsideTree() && pumped.PlaneModel is { },
                     $"…and the aeroplane is already in the world with its model, which is what the launch frame is for");
 
@@ -2207,10 +2198,10 @@ internal static class DestroyChoreographySuites
                 }
                 ctx.Check(pumps > 1 && spawner.PendingCrashRigs == 0,
                     $"the pump finished the rig over {pumps} frames, none of them the launch frame");
-                ctx.Check(!pumped.CrashRigPending && pumped.CrashRuntime != null
-                          && pumped.CrashDefs != null && pumped.CrashAnchor != null,
-                    $"the pumped rig is whole: runtime={pumped.CrashRuntime != null} defs={pumped.CrashDefs != null} anchor={pumped.CrashAnchor != null}");
-                ctx.Check(pumped.Visuals is { DamageEffectSink: not null },
+                ctx.Check(!pumped.CrashRig.Pending && pumped.CrashRig.Runtime != null
+                          && pumped.CrashRig.Defs != null && pumped.CrashRig.Anchor != null,
+                    $"the pumped rig is whole: runtime={pumped.CrashRig.Runtime != null} defs={pumped.CrashRig.Defs != null} anchor={pumped.CrashRig.Anchor != null}");
+                ctx.Check(pumped.Presentation.Visuals is { DamageEffectSink: not null },
                     $"…including the damage-stage wiring the rig's second phase owns");
 
                 // The forcing arm: an aeroplane hit while its rig is still queued builds it on the
@@ -2218,20 +2209,20 @@ internal static class DestroyChoreographySuites
                 var second = at + new Vector3(3000f, 0f, 0f);
                 forced = spawner.SpawnAi(new AiSpawn(ctx.PlaneName, second, second + Vector3.Forward,
                     AiPilot.HoldingCourse(second, second + Vector3.Forward)));
-                ctx.Check(forced.CrashRigPending,
-                    $"the second aeroplane's rig is queued too pending={forced.CrashRigPending}");
+                ctx.Check(forced.CrashRig.Pending,
+                    $"the second aeroplane's rig is queued too pending={forced.CrashRig.Pending}");
                 forced.TakeCollisionHit(0f, 0f, forced.GlobalPosition, 0);
-                ctx.Check(!forced.CrashRigPending && spawner.PendingCrashRigs == 0,
+                ctx.Check(!forced.CrashRig.Pending && spawner.PendingCrashRigs == 0,
                     $"the damage intake built it before spending anything queued={spawner.PendingCrashRigs}");
 
                 // Same rig either way. The pool subtree is the part the step split touches, so its
                 // shape is what a spread build could have got wrong.
-                int pumpedPools = CountPools(pumped.CrashAnchor);
-                int forcedPools = CountPools(forced.CrashAnchor);
+                int pumpedPools = CountPools(pumped.CrashRig.Anchor);
+                int forcedPools = CountPools(forced.CrashRig.Anchor);
                 ctx.Same(pumpedPools, forcedPools,
                     $"the pumped rig staged the same pool slots as the forced one ({pumpedPools})");
-                ctx.Check(pumpedPools > 0 && pumped.DestroyDef == forced.DestroyDef,
-                    $"…and both took the same death slot '{pumped.DestroyDef ?? "-"}' over {pumpedPools} pool(s)");
+                ctx.Check(pumpedPools > 0 && pumped.CrashRig.DestroyDef == forced.CrashRig.DestroyDef,
+                    $"…and both took the same death slot '{pumped.CrashRig.DestroyDef ?? "-"}' over {pumpedPools} pool(s)");
             }
             finally
             {
@@ -2284,9 +2275,7 @@ internal static class DestroyChoreographySuites
                     PlayerIndex = FlightRoster.ShooterIdBase,
                     IsHumanPiloted = false,
                     Pilot = AiPilot.HoldingCourse(spawn, spawn + Vector3.Forward),
-                    UseKeyboard = false,
-                    PadDevices = System.Array.Empty<int>(),
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                 };
                 ai.AddChild(aiModel);
                 ai.Setup(new FlightModel(stats), null, new CamParams(), spawn, spawn + Vector3.Forward);
@@ -2297,20 +2286,20 @@ internal static class DestroyChoreographySuites
                     world.Session.Builder.Scene, textures, world.Session.Program, verbose: false,
                     planesGamez: planesGamez);
 
-                ctx.Check(ai.CrashRuntime != null && ai.CrashDefs != null,
+                ctx.Check(ai.CrashRig.Runtime != null && ai.CrashRig.Defs != null,
                     $"the AI rig built a crash runtime with a def table");
-                if (ai.CrashDefs == null)
+                if (ai.CrashRig.Defs == null)
                     return;
-                ctx.Check(ai.CrashDefs.PlayableDefs.Count == 3
-                          && ai.CrashDefs.PlayableDefs.All(d =>
+                ctx.Check(ai.CrashRig.Defs.PlayableDefs.Count == 3
+                          && ai.CrashRig.Defs.PlayableDefs.All(d =>
                               d.StartsWith(Flight.Airframe.EffectCatalogue.AiCrashDefPrefix, System.StringComparison.Ordinal)),
-                    $"the AI table's playable slots are the ai_crash_* trio [{string.Join(", ", ai.CrashDefs.PlayableDefs)}]");
+                    $"the AI table's playable slots are the ai_crash_* trio [{string.Join(", ", ai.CrashRig.Defs.PlayableDefs)}]");
 
                 // The two subtrees one context node has to reach: `healthy` sits on the plane
                 // model, `destroyed` under the crash root. Both shown first, or the wreck's
                 // built-hidden state would answer for the deactivation instead of the def.
                 var healthy = ai.PlaneModel?.FindChild("healthy", true, false) as Node3D;
-                var wreck = ai.CrashAnchor?.FindChild("destroyed", true, false) as Node3D;
+                var wreck = ai.CrashRig.Anchor?.FindChild("destroyed", true, false) as Node3D;
                 if (healthy != null)
                     healthy.Visible = true;
                 if (wreck != null)
@@ -2343,8 +2332,7 @@ internal static class DestroyChoreographySuites
                     PlaneModel = humanModel,
                     Collider = PlaneCollider.Build(humanModel),
                     PlayerIndex = 0,
-                    UseKeyboard = false,
-                    AllowPause = false,
+                    Seat = { UseKeyboard = false, AllowPause = false },
                 };
                 human.AddChild(humanModel);
                 human.Setup(new FlightModel(stats), ctx.Camera, new CamParams(),
@@ -2353,9 +2341,9 @@ internal static class DestroyChoreographySuites
                 factory.BuildFlightCrashRuntime(human, humanBuilder, ctx.PlaneName, world.Gamez,
                     world.Session.Builder.Scene, textures, world.Session.Program, verbose: false,
                     planesGamez: planesGamez);
-                ctx.Check(human.CrashDefs != null && human.CrashDefs.PlayableDefs.All(d =>
+                ctx.Check(human.CrashRig.Defs != null && human.CrashRig.Defs.PlayableDefs.All(d =>
                         d.StartsWith(Flight.Airframe.EffectCatalogue.CrashDefPrefix, System.StringComparison.Ordinal)),
-                    $"the same factory keeps a human rig on player_crash_* [{string.Join(", ", human.CrashDefs?.PlayableDefs ?? System.Array.Empty<string>())}]");
+                    $"the same factory keeps a human rig on player_crash_* [{string.Join(", ", human.CrashRig.Defs?.PlayableDefs ?? System.Array.Empty<string>())}]");
                 human.DebugForceCrash(null, dirt);
                 ctx.Check(human.LastCrashDef == Flight.Airframe.EffectCatalogue.CrashDefPrefix + "dirt",
                     $"…and its dirt crash plays player_crash_dirt def={human.LastCrashDef ?? "-"}");
@@ -2613,7 +2601,7 @@ internal static class DestroyChoreographySuites
             var spawn = new Vector3(0f, fallFrom, 0f);
             ai = spawner.SpawnAi(new AiSpawn("player_fury", spawn, spawn + Vector3.Forward,
                 AiPilot.HoldingCourse(spawn, spawn + Vector3.Forward)));
-            if (ai.CrashRuntime is not { } rig || ai.Damage is not { } damage
+            if (ai.CrashRig.Runtime is not { } rig || ai.Damage is not { } damage
                 || ai.PlaneModel is not { } model)
             {
                 ctx.Check(false, $"the spawner built the AI Fury a crash runtime, a damage ledger and a model");
@@ -2621,8 +2609,8 @@ internal static class DestroyChoreographySuites
             }
 
             rig.ManualAdvance = true;
-            ctx.Check(ai.DestroyDef == "fury" && ai.DestroyDefFliesWreck,
-                $"the AI Fury's death slot is its own self-named def '{ai.DestroyDef ?? "-"}', and the def flies the hull itself (fliesOwnHull={ai.DestroyDefFliesWreck})");
+            ctx.Check(ai.CrashRig.DestroyDef == "fury" && ai.CrashRig.DestroyDefFliesWreck,
+                $"the AI Fury's death slot is its own self-named def '{ai.CrashRig.DestroyDef ?? "-"}', and the def flies the hull itself (fliesOwnHull={ai.CrashRig.DestroyDefFliesWreck})");
 
             var starts = new Dictionary<string, int>(System.StringComparer.OrdinalIgnoreCase);
             rig.OnInstanceStarted += (def, _) =>
@@ -2632,7 +2620,7 @@ internal static class DestroyChoreographySuites
             };
 
             var healthy = Find(model, "healthy");
-            var wreck = ai.CrashAnchor != null ? Find(ai.CrashAnchor, "destroyed") : null;
+            var wreck = ai.CrashRig.Anchor != null ? Find(ai.CrashRig.Anchor, "destroyed") : null;
 
             // ⚠ Fly it before killing it. On the spawn frame the commands are still default, so the
             // frozen-commands check below cannot fail: freezing and neutralising are the same step
@@ -2748,10 +2736,10 @@ internal static class DestroyChoreographySuites
             // What carries it from here is IMPACT_FORCE, and randomdestseq's MAIN_ROOT_NODE is the
             // install's clearest carrier: it authors translation (0,0,0), so every metre downrange
             // below is inherited. ⚠ A wreck that drops vertically means the gate refused it.
-            var wreckFrom = ai.CrashAnchor?.GlobalPosition ?? Vector3.Zero;
+            var wreckFrom = ai.CrashRig.Anchor?.GlobalPosition ?? Vector3.Zero;
             for (int i = 0; i < 60; i++)
                 rig.Advance(Dt);
-            var wreckTo = ai.CrashAnchor?.GlobalPosition ?? Vector3.Zero;
+            var wreckTo = ai.CrashRig.Anchor?.GlobalPosition ?? Vector3.Zero;
             float downrange = new Vector3(wreckTo.X - wreckFrom.X, 0f, wreckTo.Z - wreckFrom.Z).Length();
             ctx.Note($"the wreck carried {downrange:0} m downrange in the second after the handover, off {velAtHandover.Length():0} m/s inherited");
             ctx.Check(downrange > 20f,
@@ -2779,7 +2767,7 @@ internal static class DestroyChoreographySuites
             var spawn = new Vector3(3000f, fallFrom, 0f);
             ai = spawner.SpawnAi(new AiSpawn("player_fury", spawn, spawn + Vector3.Forward,
                 AiPilot.HoldingCourse(spawn, spawn + Vector3.Forward)));
-            if (ai.CrashRuntime is not { } rig || ai.Damage is not { } damage)
+            if (ai.CrashRig.Runtime is not { } rig || ai.Damage is not { } damage)
             {
                 ctx.Check(false, $"the drawn-fall rig spawned with a crash runtime and a damage ledger");
                 return;
@@ -2849,7 +2837,7 @@ internal static class DestroyChoreographySuites
             var spawn = new Vector3(lane, fallFrom, 0f);
             ai = spawner.SpawnAi(new AiSpawn(planeName, spawn, spawn + Vector3.Forward,
                 AiPilot.HoldingCourse(spawn, spawn + Vector3.Forward)));
-            if (ai.CrashRuntime is not { } rig || ai.Damage is not { } damage)
+            if (ai.CrashRig.Runtime is not { } rig || ai.Damage is not { } damage)
             {
                 ctx.Check(false, $"the staged rig spawned with a crash runtime and a damage ledger");
                 return;
@@ -2918,8 +2906,8 @@ internal static class DestroyChoreographySuites
             // ⚠ Force the rig before taking its death slot away. A mid-flight introduction returns
             // with the rig still armed, and the build writes DestroyDef itself, so a null written
             // ahead of it would be put straight back.
-            ai.EnsureCrashRig();
-            ai.DestroyDef = null;
+            ai.CrashRig.Ensure();
+            ai.CrashRig.DestroyDef = null;
             var posAtKill = ai.WorldPosition;
             float overkill = (damage.WholeHealthMax + damage.WholeArmorMax) * 4f;
             ai.TakeCollisionHit(overkill, overkill, ai.GlobalPosition, 0);
@@ -2984,7 +2972,7 @@ internal static class DestroyChoreographySuites
         try
         {
             ai = spawner.SpawnAi(new AiSpawn("player_fury", spawn, aim, AiPilot.HoldingCourse(spawn, aim)));
-            if (ai.CrashRuntime is not { } rig || ai.Damage is not { } damage
+            if (ai.CrashRig.Runtime is not { } rig || ai.Damage is not { } damage
                 || ai.PlaneModel is not { } model)
             {
                 ctx.Check(false, $"the low rig spawned with a crash runtime, a damage ledger and a model");
@@ -3074,9 +3062,7 @@ internal static class DestroyChoreographySuites
                 PlaneModel = planeModel,
                 Collider = PlaneCollider.Build(planeModel),
                 PlayerIndex = 0,
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                 // The ledger the production assembler gives a human rig, without it the take-hit
                 // path returns early and nothing can reach Destroy.
                 Damage = PlaneDamage.For(stats),
@@ -3090,16 +3076,16 @@ internal static class DestroyChoreographySuites
             factory.BuildFlightCrashRuntime(player, builder, planeName, world.Gamez,
                 world.Session.Builder.Scene, textures, world.Session.Program, verbose: false,
                 planesGamez: planesGamez);
-            if (player.CrashRuntime is not { } rig || player.CrashAnchor is not { } crashRoot)
+            if (player.CrashRig.Runtime is not { } rig || player.CrashRig.Anchor is not { } crashRoot)
             {
                 ctx.Check(false, $"{planeName}: the human rig built a crash runtime");
                 return;
             }
 
             rig.ManualAdvance = true;
-            ctx.Check(player.DestroyDef == Flight.Airframe.EffectCatalogue.PlayerDestroyAnim
-                      && !player.DestroyDefFliesWreck,
-                $"{planeName}: the human rig's destroy def is '{player.DestroyDef ?? "-"}' and authors no hull ObjectMotion (fliesOwnHull={player.DestroyDefFliesWreck})");
+            ctx.Check(player.CrashRig.DestroyDef == Flight.Airframe.EffectCatalogue.PlayerDestroyAnim
+                      && !player.CrashRig.DestroyDefFliesWreck,
+                $"{planeName}: the human rig's destroy def is '{player.CrashRig.DestroyDef ?? "-"}' and authors no hull ObjectMotion (fliesOwnHull={player.CrashRig.DestroyDefFliesWreck})");
 
             // The eject's own template: `cpilot` is a planes-gamez root no def NAMES, so the anchor
             // closure alone would leave cpeject1/cpeject2 playing on nothing.
@@ -3232,9 +3218,7 @@ internal static class DestroyChoreographySuites
                 PlaneModel = planeModel,
                 Collider = PlaneCollider.Build(planeModel),
                 PlayerIndex = 0,
-                UseKeyboard = false,
-                PadDevices = System.Array.Empty<int>(),
-                AllowPause = false,
+                Seat = { UseKeyboard = false, PadDevices = System.Array.Empty<int>(), AllowPause = false },
                 Damage = PlaneDamage.For(stats),
                 Dressing = { Interior = builder.CockpitInterior },
             };
@@ -3244,7 +3228,7 @@ internal static class DestroyChoreographySuites
             factory.BuildFlightCrashRuntime(player, builder, planeName, world.Gamez,
                 world.Session.Builder.Scene, textures, world.Session.Program, verbose: false,
                 planesGamez: planesGamez);
-            if (player.CrashRuntime is not { } rig || player.CrashAnchor is not { } crashRoot)
+            if (player.CrashRig.Runtime is not { } rig || player.CrashRig.Anchor is not { } crashRoot)
             {
                 ctx.Check(false, $"{label}: the human rig built a crash runtime");
                 return;

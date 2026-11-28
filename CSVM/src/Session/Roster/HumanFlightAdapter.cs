@@ -239,14 +239,13 @@ internal sealed class HumanFlightAdapter
         var controller = new FlightController
         {
             DebugCollision = _world.DebugCollision,
-            PinnedViewMode = _policy.ViewMode,
+            Seat = { PinnedViewMode = _policy.ViewMode, HudParent = paneless ? null : rig.ChromeParent ?? rig.Viewport },
             Look =
             {
                 PinnedView = _policy.View,
                 AutoHeadTurn = _policy.AutoHeadTurn,
                 PinnedLook = _policy.PinnedLook,
             },
-            HudParent = paneless ? null : rig.ChromeParent ?? rig.Viewport,
             // Each part is null when the airframe ships no cockpit1, and the rig then dresses nothing.
             Dressing =
             {
@@ -265,10 +264,8 @@ internal sealed class HumanFlightAdapter
                         vrCockpit.StoreOffsetInAircraft, vrCockpit.StoreSpread)
                     : null,
             },
-            Scheme = scheme,
-            Painter = planeBuilder.Painter,
-            ShippedSkins = swap is { ShippedSkins: true },
-            Racing = _world.Racing,
+            Presentation = { Scheme = scheme, Painter = planeBuilder.Painter, ShippedSkins = swap is { ShippedSkins: true } },
+            Modes = { Racing = _world.Racing },
         };
         if (verbose && controller.Dressing.Visibility is { BodyCockpit: true })
             Log.Info("flight", $"cockpit: '{planeName}' body cockpit, the model pack's airframe seen from the cockpit_camera marker, {bodyCockpit!.Hide.Count} hide name(s), {bodyCockpit.Gauges.Count} gauge table entr(ies), {flatBody?.Twins.Count ?? 0} airframe mesh(es) twinned for the cockpit pass{(controller.Dressing.Panel == null ? ", the screen-space dials kept" : string.Empty)}");
@@ -288,15 +285,15 @@ internal sealed class HumanFlightAdapter
         else if (controller.Dressing.Stereo != null)
             Log.Info("flight", $"cockpit: '{planeName}' stereo interior at {vrCockpit.InteriorScale:0.####} m per unit, eye {vrCockpit.EyeOffsetZ:0.###} m aft and {vrCockpit.EyeOffsetY:0.###} m up of the marker, head plate left out ({planeBuilder.InteriorOmittedPolygons} polygons), gunsight reticle collimated ({planeBuilder.GunsightReticles})");
         // The recenter action, for the seat the headset flies.
-        controller.RecenterHeadset = paneless ? null : _human.RecenterHeadset;
+        controller.Seat.RecenterHeadset = paneless ? null : _human.RecenterHeadset;
         // The headset's own views, for the seat the headset flies.
         controller.Headset = xrInterior ? _policy.XrChase : null;
         // The engine pick's nitrous bit (ids 3-5) installs the injector, the original's veh+0x946.
         controller.Nitro.Installed = custom != null && Flight.Hangar.CustomPlaneBuild.HasNitrous(custom);
         // The graphics-mode action and the HUD mode step, for a seat somebody sits at here, like the pause key below.
-        controller.ToggleGraphicsMode = paneless ? null : _human.ToggleGraphicsMode;
-        controller.CycleHudMode = paneless ? null : _human.CycleHudMode;
-        controller.EditHudLayout = paneless ? null : _human.EditHudLayout;
+        controller.Seat.ToggleGraphicsMode = paneless ? null : _human.ToggleGraphicsMode;
+        controller.Seat.CycleHudMode = paneless ? null : _human.CycleHudMode;
+        controller.Seat.EditHudLayout = paneless ? null : _human.EditHudLayout;
         // Every human joins team 1 in an Instant Action mission, splitscreen included, the
         // per-pilot team fallback would otherwise collide with an enemy's. --coop asks the same
         // in plain flight; SessionSpec.Resolve already drops Coop when --vs is set.
@@ -352,8 +349,8 @@ internal sealed class HumanFlightAdapter
             Shake = new PlaneShake(_aircraft.Shakes),
         });
         // The two gun aids, read on a human seat alone: a bot's rounds take its gunner's lead.
-        controller.LeadingAimAssist = _policy.LeadingAimAssist;
-        controller.LeadMarker = _policy.LeadMarker;
+        controller.Targeting.LeadingAimAssist = _policy.LeadingAimAssist;
+        controller.Targeting.LeadMarker = _policy.LeadMarker;
         onCreated(controller);
 
         // Guns/hardpoints: bind this plane's stock loadout (or the --loadout override) to
@@ -370,8 +367,8 @@ internal sealed class HumanFlightAdapter
             // A bot carries its militia def's own weapons block, as that militia's campaign aircraft do.
             try
             {
-                controller.InfiniteAmmo = _policy.InfiniteAmmo;
-                controller.Loadout = Loadout.BindAi(militiaStats!.AiWeapons, militiaDef!, planeModel, _aircraft.WeaponDefs);
+                controller.Weapons.InfiniteAmmo = _policy.InfiniteAmmo;
+                controller.Weapons.Loadout = Loadout.BindAi(militiaStats!.AiWeapons, militiaDef!, planeModel, _aircraft.WeaponDefs);
                 AiFlightAssembler.HangLoadout(controller, _world);
                 Log.Info("flight", $"{tag}weapons: bot seat {pi} flies {militia!.Value.Name}'s '{militiaDef}' fit");
             }
@@ -397,10 +394,10 @@ internal sealed class HumanFlightAdapter
                 // The weapon lab flies the FULL-RIG loadout instead: every firepoint and
                 // every pylon the airframe carries, seeded from this same stock fit, so the
                 // panel can mount a weapon on a hardpoint the stock file never names.
-                controller.Loadout = _policy.WeaponLab
+                controller.Weapons.Loadout = _policy.WeaponLab
                     ? Loadout.ForRig(planeModel, _aircraft.WeaponDefs, ldef)
                     : Loadout.Bind(ldef, planeModel, _aircraft.WeaponDefs);
-                controller.Loadout.ApplyGunRefire(stats.GunRefireSeconds);
+                controller.Weapons.Loadout.ApplyGunRefire(stats.GunRefireSeconds);
                 // The gun aim assist's structure candidates (B4): the world's
                 // destructibles, when this session built a world at all.
                 controller.Destructibles = _world.WorldRuntime?.Destructibles;
@@ -408,29 +405,29 @@ internal sealed class HumanFlightAdapter
                 // list the aircraft roster feeds: the mission's surface vehicles, when this
                 // session built any.
                 controller.SurfaceVehicles = _world.SurfaceVehicles;
-                controller.InfiniteAmmo = _policy.InfiniteAmmo;
-                controller.AmmoCapOverride = _policy.AmmoCap;
-                controller.AutoFire = _policy.AutoFire;
-                controller.AutoFireRockets = _policy.AutoFireRockets;
+                controller.Weapons.InfiniteAmmo = _policy.InfiniteAmmo;
+                controller.Weapons.AmmoCapOverride = _policy.AmmoCap;
+                controller.Weapons.AutoFire = _policy.AutoFire;
+                controller.Weapons.AutoFireRockets = _policy.AutoFireRockets;
                 controller.Headlight.On = _policy.HeadlightOn;
-                controller.InitialGunSelect = _policy.GunSelect;
+                controller.Weapons.InitialGunSelect = _policy.GunSelect;
                 // --rocket=<wep_id>: swap every hardpoint's ordnance before the model is mounted.
                 // A testing hook, all 11 stock loadouts carry HE, so this is the only way to
                 // prove the mounted model varies by rocket type.
                 if (_policy.RocketOverride != null)
                 {
-                    controller.Loadout.ApplyRocketOverride(_aircraft.WeaponDefs, _policy.RocketOverride, verbose);
+                    controller.Weapons.Loadout.ApplyRocketOverride(_aircraft.WeaponDefs, _policy.RocketOverride, verbose);
                 }
                 // Hang the FLYOUT-model ordnance under the pylons, one body per pylon,
                 // hidden as its ammo depletes. Uses the same gamez prototype the round flies.
-                controller.Ordnance = PylonOrdnance.Build(controller.Loadout, _world.Projectiles, controller.InfiniteAmmo,
+                controller.Weapons.Ordnance = PylonOrdnance.Build(controller.Weapons.Loadout, _world.Projectiles, controller.Weapons.InfiniteAmmo,
                     controller.Dressing.Stereo, controller.Dressing.Visibility);
                 if (verbose)
                 {
                     int groups = 0;
-                    foreach (var _ in controller.Loadout.FirableGuns) { groups++; }
-                    Log.Info("flight", $"weapons: {groups} gun group(s), {controller.Loadout.Hardpoints.Count} hardpoint(s), guns=Space/pad-B rockets=F/pad-A, select guns=G/dpad-R rockets=H/dpad-L{(_policy.GunSelect != 0 ? $" [gun-select={_policy.GunSelect}]" : "")}{(_policy.InfiniteAmmo ? " (infinite ammo)" : "")}{(_policy.AmmoCap != null ? $" (--ammo={_policy.AmmoCap})" : "")}");
-                    if (controller.Ordnance is { } ord)
+                    foreach (var _ in controller.Weapons.Loadout.FirableGuns) { groups++; }
+                    Log.Info("flight", $"weapons: {groups} gun group(s), {controller.Weapons.Loadout.Hardpoints.Count} hardpoint(s), guns=Space/pad-B rockets=F/pad-A, select guns=G/dpad-R rockets=H/dpad-L{(_policy.GunSelect != 0 ? $" [gun-select={_policy.GunSelect}]" : "")}{(_policy.InfiniteAmmo ? " (infinite ammo)" : "")}{(_policy.AmmoCap != null ? $" (--ammo={_policy.AmmoCap})" : "")}");
+                    if (controller.Weapons.Ordnance is { } ord)
                     {
                         Log.Info("flight", $"pylon ordnance: {ord.Count} mounted rocket model(s){(_policy.RocketOverride != null ? $" (--rocket={_policy.RocketOverride})" : "")}");
                     }
@@ -453,25 +450,25 @@ internal sealed class HumanFlightAdapter
         {
             // ⚠ A human's carried gunner IS positional, unlike the pilot's own forward guns: the
             // original's turret path hands its sound slot a world position whoever owns the mount.
-            controller.Turrets = TurretController.BuildCarried(
+            controller.Weapons.Turrets = TurretController.BuildCarried(
                 turretDefs, stats, planeModel, _aircraft.WeaponDefs, controller, _world.Projectiles,
                 new GunVoiceHome(controller, _world.Sounds, _world.SoundDefs, _world.HumanPositions));
-            if (controller.Loadout != null)
-                TurretController.ArmFromLoadout(controller.Turrets, controller.Loadout, stats.GunRefireSeconds);
-            if (verbose && controller.Turrets.Length > 0)
+            if (controller.Weapons.Loadout != null)
+                TurretController.ArmFromLoadout(controller.Weapons.Turrets, controller.Weapons.Loadout, stats.GunRefireSeconds);
+            if (verbose && controller.Weapons.Turrets.Length > 0)
             {
                 var descs = new List<string>();
-                foreach (var t in controller.Turrets)
+                foreach (var t in controller.Weapons.Turrets)
                     descs.Add($"{t.Def.Title} ({t.Weapon.Id}, {t.Firepoints.Length} muzzle(s))");
                 Log.Info("flight", $"turrets: {string.Join(", ", descs)}");
             }
         }
-        if (verbose && controller.Props != null)
-            Log.Info("flight", $"props: {controller.Props.Count} spinning blur nodes");
-        if (verbose && controller.WingLights != null)
-            Log.Info("flight", $"wing lights: {controller.WingLights.Count} blinking flares");
-        if (verbose && controller.Surfaces != null)
-            Log.Info("flight", $"control surfaces: {controller.Surfaces.Count} deflecting nodes");
+        if (verbose && controller.Presentation.Props != null)
+            Log.Info("flight", $"props: {controller.Presentation.Props.Count} spinning blur nodes");
+        if (verbose && controller.Presentation.WingLights != null)
+            Log.Info("flight", $"wing lights: {controller.Presentation.WingLights.Count} blinking flares");
+        if (verbose && controller.Presentation.Surfaces != null)
+            Log.Info("flight", $"control surfaces: {controller.Presentation.Surfaces.Count} deflecting nodes");
         if (controller.Collider != null)
         {
             if (verbose)
@@ -538,7 +535,7 @@ internal sealed class HumanFlightAdapter
             // The gun aiming reticle: the ballistic impact point of the selected gun
             // group at the convergence distance, drawn as the game's pipper. It visibly
             // trails the nose in a hard turn, and sits on the rounds in steady flight.
-            if (_aircraft.ReticleTex != null && controller.Loadout != null)
+            if (_aircraft.ReticleTex != null && controller.Weapons.Loadout != null)
             {
                 pilotHud.Reticle = ImpactReticle.Build(_aircraft.ReticleTex, rig.Camera);
                 if (verbose)
@@ -551,10 +548,10 @@ internal sealed class HumanFlightAdapter
         // live rig runtime.
         if (controller.Damage != null)
         {
-            controller.Visuals = BuildDamageVisuals(planeBuilder, planeModel, stats, _world.CrashProgram);
+            controller.Presentation.Visuals = BuildDamageVisuals(planeBuilder, planeModel, stats, _world.CrashProgram);
             if (verbose)
                 Log.Info("flight",
-                    $"damage visuals: {controller.Visuals.PanelCount} panels, authored stage anims via the rig runtime");
+                    $"damage visuals: {controller.Presentation.Visuals.PanelCount} panels, authored stage anims via the rig runtime");
         }
 
         // The data-driven crash rig is built AFTER the controller enters the tree
@@ -566,7 +563,7 @@ internal sealed class HumanFlightAdapter
         {
             var audio = new FlightAudio { MixGain = _human.MixGain, VoiceDuck = _world.VoiceDuck };
             audio.Setup(_world.Sounds, _world.SoundDefs, stats, _aircraft.WeaponDefs, _world.SoundGroups);
-            controller.Audio = audio;
+            controller.Presentation.Audio = audio;
             controller.AddChild(audio);
             if (verbose)
                 Log.Info("flight", $"audio: engine={stats.EngineSound} damaged={stats.DamagedEngineSound ?? "none"} whine={stats.WhineSound ?? "none (no def names prop_sound)"} rattle={stats.RattleSound}{(_human.MixGain < 1f ? $" (per-player mix gain {_human.MixGain:0.00})" : "")}");
@@ -576,23 +573,23 @@ internal sealed class HumanFlightAdapter
         if (swap == null && !paneless && _human.StuntZones != null)
         {
             var run = pi == 0 ? _human.StuntZones : _human.StuntZones.ForAnotherPlayer();
-            controller.Stunt = run;
+            controller.Modes.Stunt = run;
             run.LogTag = tag; // "P2 " in a race, one shared world, four runs
-            controller.DebugCompleteStunt = _policy.DebugScoreboard;
+            controller.Modes.DebugCompleteStunt = _policy.DebugScoreboard;
             // This pilot's own unflown zones, on their own target cycle. Bound per controller
             // rather than through FlightRoster's roster-wide channel: each pane races its own copy
             // of the run, and a shared feed would put one pilot's cleared zones on another's HUD.
-            controller.TargetObjectives = into => run.CollectTargets(into);
+            controller.Targeting.Objectives = into => run.CollectTargets(into);
             // This pane's Danger Zone camera, photographing through the pilot's posed eye. A run
             // with no window to draw it in reads this seat's own pane instead, so in splitscreen
             // that shot is the SubViewport that crossed the marker, never the window.
             var pane = rig.Viewport;
             var capture = new StuntCapture(run, _policy.Chapter,
-                landed => controller.Photograph is { } eye && DangerZonePhotograph.Drawable
+                landed => controller.Modes.Photograph is { } eye && DangerZonePhotograph.Drawable
                     ? eye.Request(landed)
                     : PaneReadback.Request(pane ?? (controller.IsInsideTree() ? controller.GetViewport() : null), landed));
-            capture.Sting = () => controller.Audio?.OnDangerZoneCamera();
-            controller.StuntShots = capture;
+            capture.Sting = () => controller.Presentation.Audio?.OnDangerZoneCamera();
+            controller.Modes.StuntShots = capture;
 
             // The run HUD, one per pane: clock, zones cleared, banners. The zone MARKER is the
             // targeting HUD's, since a zone is an objective like any other.
@@ -603,8 +600,8 @@ internal sealed class HumanFlightAdapter
             // has placed the spawn it walks to.
             if (_human.RerunCount is { } count)
             {
-                controller.RerunCount = count;
-                controller.Audio?.BindStartCount(_human.MenuSounds);
+                controller.Modes.RerunCount = count;
+                controller.Presentation.Audio?.BindStartCount(_human.MenuSounds);
             }
             var scoreKey = ScoreStore.KeyFor(run, _policy.Chapter, _policy.Mission, custom?.Name ?? planeName);
             runHud.Scores = _human.CourseScores;
@@ -619,7 +616,7 @@ internal sealed class HumanFlightAdapter
                 runHud.PlayerIndex = pi;
                 // The pane's held scores stand across the top, so the two top lines step aside.
                 runHud.StatusHiddenWhile = () => controller.ScoresShown;
-                controller.Race = race;
+                controller.Modes.Race = race;
             }
             else if (_human.InstantActionActive)
             {
@@ -631,7 +628,7 @@ internal sealed class HumanFlightAdapter
                 // Solo: the end-of-run scoreboard, per-zone splits + total + persisted best time,
                 // keyed by ScoreStore.KeyFor in user://stunt_scores.json, the key a race run
                 // records under too.
-                controller.Scoreboard = stuntBoard(controller.Stunt, planeDisplay,
+                controller.Modes.Scoreboard = stuntBoard(controller.Modes.Stunt, planeDisplay,
                     $"{_policy.Chapter}   ·   {PlaneRoster.Humanize(_policy.Scenario)}",
                     scoreKey, controller.Rerun, capture);
                 Log.Info("flight", $"stunt scoreboard: splits + best time (key '{scoreKey}')");
@@ -639,7 +636,7 @@ internal sealed class HumanFlightAdapter
             if (verbose)
             {
                 Log.Info("flight", $"stunt run HUD: clock + zones cleared + banners; zones ride the target cycle");
-                WhatSuffix += $" [stunt: {controller.Stunt.TotalCount} zones]";
+                WhatSuffix += $" [stunt: {controller.Modes.Stunt.TotalCount} zones]";
             }
         }
         else if (swap == null && botPilot != null && _human.StuntZones != null && _human.Race is { } botRace)
@@ -648,9 +645,9 @@ internal sealed class HumanFlightAdapter
             // run is, behind the same count. It records no best of its own.
             var run = _human.StuntZones.ForAnotherPlayer();
             run.LogTag = tag;
-            controller.Stunt = run;
-            controller.Race = botRace;
-            controller.RerunCount = _human.RerunCount;
+            controller.Modes.Stunt = run;
+            controller.Modes.Race = botRace;
+            controller.Modes.RerunCount = _human.RerunCount;
             // Nobody presses R for it, so a crash returns it to its last zone unattended.
             controller.Rule = RespawnRule.RaceBot;
             JoinRace(botRace, pi, planeDisplay, seat, run);
@@ -666,10 +663,10 @@ internal sealed class HumanFlightAdapter
         // GameSession built before this loop ran.
         if (!paneless && _human.VersusMatch is { } versus)
         {
-            controller.VersusStatusLine = VersusStatusLine.Build(versus, pi);
-            controller.VersusStatusLine.StatusHiddenWhile = () => controller.ScoresShown;
+            controller.Modes.VersusStatusLine = VersusStatusLine.Build(versus, pi);
+            controller.Modes.VersusStatusLine.StatusHiddenWhile = () => controller.ScoresShown;
             var seats = _human.NetSeats;
-            controller.VersusStatusLine.SeatName = s => Net.NetSeats.SeatName(seats, s);
+            controller.Modes.VersusStatusLine.SeatName = s => Net.NetSeats.SeatName(seats, s);
             if (verbose)
                 Log.Info("flight", $"versus HUD: match timer/K-D/leader line");
         }
@@ -694,12 +691,12 @@ internal sealed class HumanFlightAdapter
             // The player's target selection: one per human pane, each with its own pool. The
             // cycles are sorted against THIS plane's pose, so they cannot be shared. GameSession
             // binds the sub-part feed later, once the zeppelins exist.
-            controller.Targeting = new TargetSelection
+            controller.Targeting.Selection = new TargetSelection
             {
                 NearestAfterKill = _policy.NearestAfterKill,
-                ZoneFirst = _human.Race != null && controller.Stunt != null,
+                ZoneFirst = _human.Race != null && controller.Modes.Stunt != null,
             };
-            controller.InitialTarget = _policy.TargetSelect;   // --target=, the scripted twin
+            controller.Targeting.InitialTarget = _policy.TargetSelect;   // --target=, the scripted twin
 
             // ⚠ Bind on EVERY pane, not only under --debug-markers. It is what TargetHud.OwnTeam
             // reads this pane's side off, and the pilot-index derivation it falls back to is the
@@ -763,18 +760,18 @@ internal sealed class HumanFlightAdapter
                 controller.ArmSpawnTimers();
             };
         }
-        if (controller.RerunCount != null && _human.FirstStartCount is { } firstCount)
+        if (controller.Modes.RerunCount != null && _human.FirstStartCount is { } firstCount)
             controller.BeginStartCount(firstCount); // a run's first start is a start like any other
         // The Danger Zone eye, framed off the airframe's own chase distance and aimed at the pose
         // the controller draws, which is the controller node's own transform.
         if (!paneless)
         {
             var scatter = Rng.Stream(Rng.Photograph);
-            controller.Photograph = DangerZonePhotograph.Build(rig.Camera,
+            controller.Modes.Photograph = DangerZonePhotograph.Build(rig.Camera,
                 () => controller.GlobalTransform, camParams.Dist, scatter.Randf, airframe: controller);
-            controller.AddChild(controller.Photograph);
-            if (controller.StuntShots != null)
-                controller.Photograph.Warm();
+            controller.AddChild(controller.Modes.Photograph);
+            if (controller.Modes.StuntShots != null)
+                controller.Modes.Photograph.Warm();
         }
         // --weapon-lab: a flight session whose aircraft is pinned at the spawn pose. Set after
         // Setup, so the pin, captured at the first held sim step, takes the pose Setup just wrote.
@@ -785,7 +782,7 @@ internal sealed class HumanFlightAdapter
                 Log.Info("flight", $"weapon lab: P{pi + 1} held at the spawn pose (world sim running)");
         }
         // The exhaust smoke hangs off the plane's own exhaust marker nodes, one trail per marker.
-        controller.ExhaustSmoke = ExhaustSmoke.Build(planeModel, _aircraft.Textures, controller,
+        controller.Presentation.ExhaustSmoke = ExhaustSmoke.Build(planeModel, _aircraft.Textures, controller,
             _world.Ambience);
 
         // The ambient speed cue is chapter data, not an aircraft-model effect. One private copy
@@ -793,7 +790,7 @@ internal sealed class HumanFlightAdapter
         // drawn ahead of a camera, so a remote seat, which has none, takes no copy.
         if (!paneless && !_policy.EmptyStage)
         {
-            controller.SpeedCue = SpeedCue.Build(_world.ChapterZrdr, _aircraft.Textures, _worldRoot,
+            controller.Presentation.SpeedCue = SpeedCue.Build(_world.ChapterZrdr, _aircraft.Textures, _worldRoot,
                 _world.Ambience,
                 rig.VisualLayer == 0 ? null : node => SplitScreen.SetVisualLayer(node, rig.VisualLayer));
         }
@@ -806,7 +803,7 @@ internal sealed class HumanFlightAdapter
             if (rig.VisualLayer != 0)
                 SplitScreen.SetVisualLayer(streaks, rig.VisualLayer);
             _worldRoot.AddChild(streaks);
-            controller.WindStreaks = streaks;
+            controller.Presentation.WindStreaks = streaks;
         }
 
         controller.Name = $"player{pi + 1}";

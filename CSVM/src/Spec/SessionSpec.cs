@@ -681,7 +681,7 @@ public sealed record SessionSpec
 
     /// <summary><c>--leading-assist</c>, or the saved switch (<see cref="WithSavedLeadingAimAssist"/>).
     /// Every human seat fires along this shot's own intercept, not the original's lagging slot
-    /// (<see cref="Flight.Airframe.FlightController.LeadingAimAssist"/>). Off by default.</summary>
+    /// (<see cref="Flight.Weapons.SeatTargeting.LeadingAimAssist"/>). Off by default.</summary>
     public bool LeadingAimAssist { get; private set; }
 
     /// <summary><c>--lead-marker</c>, or the saved switch (<see cref="WithSavedLeadMarker"/>): every human

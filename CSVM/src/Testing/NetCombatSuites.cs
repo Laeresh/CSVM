@@ -575,7 +575,7 @@ internal static class NetCombatSuites
     {
         ctx.Check(peers.All(p => p.Boards?.DogfightBoard is { Visible: false } && p.Pause is { Ended: false }),
             $"every machine's results board waits under the end lines, its world flying on ({Raised(peers)})");
-        peers[0].SeatRigs[0].Controller!.RestartMatch!();
+        peers[0].SeatRigs[0].Controller!.Modes.RestartMatch!();
         Lockstep(1, peers);
         ctx.Check(peers.All(p => p.Dogfight!.Match.Completed && p.Dogfight!.End != NetMatchEnd.Running),
             $"and the host's R inside the hold rematches nothing ({string.Join(", ", peers.Select(p => p.Dogfight!.End))})");
@@ -1092,9 +1092,9 @@ internal static class NetCombatSuites
             $"the seat is still down {WaitSteps * GameClock.FixedDt:0.0} s later on both machines ({Downs(peers)})");
 
         // The suites' held trigger stands in for the pilot's own press.
-        pilot.AutoFire = true;
+        pilot.Weapons.AutoFire = true;
         Lockstep(2, peers);
-        pilot.AutoFire = false;
+        pilot.Weapons.AutoFire = false;
         Lockstep(GrantSteps, peers);
         ctx.Check(peers.All(p => p.SeatRigs[1].Controller is { Crashed: false }),
             $"ABLE-TO-FAIL CONTROL: the pilot's Fire Guns press brings it back on both machines ({Downs(peers)})");
@@ -1242,12 +1242,12 @@ internal static class NetCombatSuites
                                         && p.Boards!.DogfightBoard!.WithheldLine == VersusBoard.HostCallsTheRematch),
             $"each guest's board leaves Restart off and reads \"{VersusBoard.HostCallsTheRematch}\" ({string.Join(" | ", peers.Skip(1).Select(MenuRows))})");
 
-        peers[1].SeatRigs[1].Controller!.RestartMatch!();
+        peers[1].SeatRigs[1].Controller!.Modes.RestartMatch!();
         Lockstep(SettleSteps, peers);
         ctx.Check(peers.All(p => p.Dogfight!.Match.Completed),
             $"a guest's own rematch key restarts nothing, on its own machine or any other ({string.Join(", ", peers.Select(p => p.Dogfight!.Match.Completed))})");
 
-        peers[0].SeatRigs[0].Controller!.RestartMatch!();
+        peers[0].SeatRigs[0].Controller!.Modes.RestartMatch!();
         Lockstep(SettleSteps, peers);
         // Each board retires on its own frame, which a suite's fixed steps never run.
         foreach (var peer in peers)
@@ -1462,16 +1462,16 @@ internal static class NetCombatSuites
     private static void FireEvents(TestContext ctx, GameSession host, GameSession guest)
     {
         var shooter = host.SeatRigs[0].Controller!;
-        var here = shooter.Projectiles!;
-        var there = guest.SeatRigs[0].Controller!.Projectiles!;
+        var here = shooter.Weapons.Projectiles!;
+        var there = guest.SeatRigs[0].Controller!.Weapons.Projectiles!;
         here.ScoredShooters.Add(shooter.PlayerIndex);
         there.ScoredShooters.Add(guest.SeatRigs[0].Controller!.PlayerIndex);
         int mineBefore = here.CannonRoundsFired;
         int theirsBefore = there.CannonRoundsFired;
 
-        shooter.AutoFire = true;
+        shooter.Weapons.AutoFire = true;
         Lockstep(BurstSteps, host, guest);
-        shooter.AutoFire = false;
+        shooter.Weapons.AutoFire = false;
         Lockstep(SettleSteps, host, guest);
 
         int mine = here.CannonRoundsFired - mineBefore;
@@ -1496,15 +1496,15 @@ internal static class NetCombatSuites
         var layer = host.SeatRigs[0].Controller!;
         var copy = guest.SeatRigs[0].Controller!;
         if (OrdnanceSuites.PickWeapon(ctx, weapons, "wep_13", w => w.SmokeScreenTime != null) is not { } smoker
-            || layer.Loadout is not { Hardpoints.Count: > 0 } fit || layer.SmokeScreens is not { } here
-            || copy.SmokeScreens is not { } there)
+            || layer.Weapons.Loadout is not { Hardpoints.Count: > 0 } fit || layer.Weapons.SmokeScreens is not { } here
+            || copy.Weapons.SmokeScreens is not { } there)
         {
             ctx.Check(false, $"the smoker resolves and the host's seat carries a pylon and the session's screens");
             return;
         }
 
         var saved = fit.Hardpoints.Select(h => (h.Weapon, h.Capacity, h.Ammo)).ToArray();
-        int copyAmmo = copy.Loadout!.Hardpoints.Sum(h => h.Ammo);
+        int copyAmmo = copy.Weapons.Loadout!.Hardpoints.Sum(h => h.Ammo);
         try
         {
             ctx.Check(!there.IsLaying(copy),
@@ -1516,22 +1516,22 @@ internal static class NetCombatSuites
                 hp.Ammo = 1;
             }
 
-            layer.AutoFireRockets = true;
+            layer.Weapons.AutoFireRockets = true;
             for (int i = 0; i < BurstSteps && !here.IsLaying(layer); i++)
             {
                 Lockstep(1, host, guest);
             }
 
-            layer.AutoFireRockets = false;
+            layer.Weapons.AutoFireRockets = false;
             Lockstep(2, host, guest);
             ctx.Check(here.IsLaying(layer) && there.IsLaying(copy),
                 $"the host's smoke launch lays a screen behind its own seat and behind the guest's copy (host {here.IsLaying(layer)}, guest {there.IsLaying(copy)})");
-            ctx.Same(copyAmmo, copy.Loadout.Hardpoints.Sum(h => h.Ammo),
+            ctx.Same(copyAmmo, copy.Weapons.Loadout.Hardpoints.Sum(h => h.Ammo),
                 $"the copy's pylons spend nothing, the launch's ammo is the owner's alone");
         }
         finally
         {
-            layer.AutoFireRockets = false;
+            layer.Weapons.AutoFireRockets = false;
             for (int i = 0; i < saved.Length; i++)
             {
                 (fit.Hardpoints[i].Weapon, fit.Hardpoints[i].Capacity, fit.Hardpoints[i].Ammo) = saved[i];
@@ -1555,9 +1555,9 @@ internal static class NetCombatSuites
         // with no rig plays nothing and is never retried. A seat's rig is built in place, so the
         // pending build is a stand-in, and stepping alone must not consume it.
         bool built = false;
-        shown.ArmPendingCrashRig(() => built = true);
+        shown.CrashRig.Arm(() => built = true);
         Lockstep(SettleSteps, host, guest);
-        ctx.Check(shown.CrashRigPending && !built,
+        ctx.Check(shown.CrashRig.Pending && !built,
             $"ABLE-TO-FAIL CONTROL: a pending crash rig on the host's copy stays pending while nothing reports its hull ({(built ? "built" : "pending")})");
 
         shown.Body!.TakeProjectileHit(gun, shown.WorldPosition, 0, host.SeatRigs[0].Controller!.PlayerIndex);
@@ -1567,7 +1567,7 @@ internal static class NetCombatSuites
         Lockstep(SettleSteps, host, guest);
         ctx.Check(Ledger(owned) < ownedBefore,
             $"and the machine that owns that aeroplane applied the claim ({ownedBefore:0.0} to {Ledger(owned):0.0} armour plus health)");
-        ctx.Check(built && !shown.CrashRigPending,
+        ctx.Check(built && !shown.CrashRig.Pending,
             $"and its hull report builds the host copy's pending crash rig ({(built ? "built" : "pending")})");
 
         // The other side of the same fork. A round fired by a seat flown elsewhere is that
@@ -1652,7 +1652,7 @@ internal static class NetCombatSuites
     private static List<string> Stages(FlightController rig)
     {
         var stages = new List<string>();
-        var visuals = rig.Visuals!;
+        var visuals = rig.Presentation.Visuals!;
         var sink = visuals.DamageEffectSink;
         visuals.DamageEffectSink = anim =>
         {
@@ -1790,13 +1790,13 @@ internal static class NetCombatSuites
         int relayedBefore = link.Relayed;
         int answeredBefore = host.Wire.Ping?.Answered ?? 0;
         var gun = first.SeatRigs[1].Controller!;
-        var pool = second.SeatRigs[1].Controller!.Projectiles!;
+        var pool = second.SeatRigs[1].Controller!.Weapons.Projectiles!;
         pool.ScoredShooters.Add(gun.PlayerIndex);
         int roundsBefore = pool.CannonRoundsFired;
 
-        gun.AutoFire = true;
+        gun.Weapons.AutoFire = true;
         Lockstep(StarFlightSteps, host, first, second);
-        gun.AutoFire = false;
+        gun.Weapons.AutoFire = false;
         Lockstep(SettleSteps, host, first, second);
 
         // The aeroplane one guest flies, as the other guest has it. The owner's own sim pose is

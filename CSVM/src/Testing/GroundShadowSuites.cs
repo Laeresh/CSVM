@@ -125,11 +125,9 @@ internal static class GroundShadowSuites
             PlayerIndex = human ? FlightRoster.ShooterIdBase - 1 : FlightRoster.ShooterIdBase,
             IsHumanPiloted = human,
             Pilot = human ? null : AiPilot.HoldingCourse(at, nose),
-            UseKeyboard = false,
-            PadDevices = Array.Empty<int>(),
-            AllowPause = false,
+            Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
             Team = AimAssist.PlayerTeam,
-            Props = spinning ? PropAnimator.Build(model) : null,
+            Presentation = { Props = spinning ? PropAnimator.Build(model) : null },
         };
         rig.AddChild(model);
         rig.Setup(new FlightModel(stats, aiForcePath: !human), null, new CamParams(), at, nose);
@@ -495,7 +493,7 @@ internal static class GroundShadowSuites
                 before[(y * size) + x] = shape.CoveredAt((x + 0.5f) / size, (y + 0.5f) / size);
         }
 
-        rig.Props?.Advance(seconds, 1f);
+        rig.Presentation.Props?.Advance(seconds, 1f);
         pass.Tick();
         int moved = 0;
         for (int y = 0; y < size; y++)

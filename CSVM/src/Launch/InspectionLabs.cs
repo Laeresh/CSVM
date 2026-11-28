@@ -497,7 +497,7 @@ internal sealed class InspectionLabs
         var groups = state.SoundGroups?.Keys.Order(StringComparer.Ordinal).ToList() ?? new List<string>();
         var p1 = rigs[0];
         _in.WorldRoot.AddChild(new SoundLab(target, EnhancedSoundTuning.Current,
-            () => p1.Controller is { Audio: { } audio } c
+            () => p1.Controller is { Presentation.Audio: { } audio } c
                 ? new SoundLab.Reading(c.Throttle, audio.EnginePitch, audio.EngineGain, audio.EngineSounding)
                 : null,
             groups));
@@ -515,10 +515,10 @@ internal sealed class InspectionLabs
         {
             // A soak run must never dry up: the lab exists to watch a weapon fire, not to manage
             // ammo. Explicit flags still win, --ammo=N caps the load on purpose.
-            p1c.InfiniteAmmo = true;
+            p1c.Weapons.InfiniteAmmo = true;
             // --weapon-fire holds the real trigger, the one free flight pulls. Which one follows
             // the panel's bank, so the lab sets it rather than this call site.
-            var lab = new WeaponLab(p1c.PlaneModel, weaponDefs, p1c.Loadout, spec.PlaneName,
+            var lab = new WeaponLab(p1c.PlaneModel, weaponDefs, p1c.Weapons.Loadout, spec.PlaneName,
                 host: p1c, camera: labRig.Camera)
             {
                 DebugShow = true,   // the lab IS the session now, the panel is why you launched it

@@ -949,12 +949,12 @@ internal sealed class SessionNet
     private void WireSeatChat(int seat)
     {
         if (Chat is not { } chat || seat < 0 || seat >= _seatRigs.Count
-            || _seatRigs[seat].Controller is not { UseKeyboard: true } pilot)
+            || _seatRigs[seat].Controller is not { Seat.UseKeyboard: true } pilot)
         {
             return;
         }
 
-        pilot.KeyboardHeld = () => chat.HoldsKeyboard;
+        pilot.Seat.KeyboardHeld = () => chat.HoldsKeyboard;
         pilot.ChatAsked += team =>
         {
             chat.Open(seat, team);
@@ -997,7 +997,7 @@ internal sealed class SessionNet
         // A smoke launch lays the screen behind this copy and spawns nothing, as at the launch.
         if (weapon.SmokeScreenTime is { } screenTime)
         {
-            rig.SmokeScreens?.Lay(rig, screenTime);
+            rig.Weapons.SmokeScreens?.Lay(rig, screenTime);
             return;
         }
 

@@ -165,7 +165,7 @@ internal static class XrViewSuites
             {
                 // A count in place of the seat's recenter, so the origin the checks read stays put.
                 int recenters = 0;
-                plane.RecenterHeadset = () => recenters++;
+                plane.Seat.RecenterHeadset = () => recenters++;
                 Settle(clock, plane, rig);
                 var before = InPlane(rig.Origin.GlobalTransform, plane);
                 var worst = (Metres: 0f, Degrees: 0f);
@@ -215,7 +215,7 @@ internal static class XrViewSuites
 
                 Look(plane, false);
                 plane.Headset = XrChase.Rigid;
-                plane.RecenterHeadset = null;
+                plane.Seat.RecenterHeadset = null;
                 report.AppendLine($"{view} flat control: camera moved {flat.Metres:0.###} m {flat.Degrees:0.###} deg, recenters {recenters}");
                 ctx.Check(flat.Degrees > 5f, $"{view}: control, the flat rig's camera turns {flat.Degrees:0.#}° on the same inputs");
                 ctx.Check(recenters == 0, $"{view}: control, the flat rig's look keys recenter nothing (read {recenters})");

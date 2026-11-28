@@ -55,7 +55,7 @@ internal static class SoundLabSuites
             try
             {
                 if (!flight.Built || flight.Session.FindChild("sound_lab", true, false) is not SoundLab lab
-                    || flight.Session.Rigs[0].Controller is not { Audio: { } audio, Stats: { } stats })
+                    || flight.Session.Rigs[0].Controller is not { Presentation.Audio: { } audio, Stats: { } stats })
                 {
                     ctx.Check(false, $"a --sound-lab flight builds with a sound lab and a flown aircraft that has a mix (built={flight.Built})");
                     return;

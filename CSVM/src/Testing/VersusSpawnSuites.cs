@@ -91,7 +91,7 @@ internal static class VersusSpawnSuites
             {
                 int own = seat;
                 var pilot = rigs[seat];
-                pilot.Match = match;
+                pilot.Modes.Match = match;
                 pilot.Rule = pilot.Rule with { Placement = new ReturnPlacement.Rotation(() => Placement(rotation, rigs, own, lastKiller[own])) };
                 pilot.Downed += (downed, killer) =>
                 {
@@ -350,10 +350,8 @@ internal static class VersusSpawnSuites
                 ? PlaneDamage.For(stats) : null,
             PlayerIndex = seat,
             IsHumanPiloted = true,
-            Projectiles = pool,
-            UseKeyboard = false,
-            PadDevices = Array.Empty<int>(),
-            AllowPause = false,
+            Weapons = { Projectiles = pool },
+            Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
             Rule = RespawnRule.FreeFlight with { AutoRespawnAfter = RespawnDelay },
             Name = $"VersusSpawnSeat{seat}",
         };

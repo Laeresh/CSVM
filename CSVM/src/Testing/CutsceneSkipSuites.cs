@@ -288,7 +288,7 @@ internal static class CutsceneSkipSuites
                 }
             }
 
-            outcome.Def = rig.Controller?.Loadout?.Def.Def ?? "-";
+            outcome.Def = rig.Controller?.Weapons.Loadout?.Def.Def ?? "-";
             outcome.EndHidden = captured.Inert;
             outcome.EndHandedOver = !wingman.Inert;
             outcome.Codes = new List<int>(cutscene.Codes);

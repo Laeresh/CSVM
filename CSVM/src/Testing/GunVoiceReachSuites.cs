@@ -267,9 +267,8 @@ internal static class GunVoiceReachSuites
             Collider = PlaneCollider.Build(model),
             Damage = new PlaneDamage(stats.DestroyableParts),
             PlayerIndex = 0,
-            Projectiles = live,
-            UseKeyboard = false,
-            AllowPause = false,
+            Weapons = { Projectiles = live },
+            Seat = { UseKeyboard = false, AllowPause = false },
         };
         rig.AddChild(model);
         rig.Setup(new FlightModel(stats), ctx.Camera, new CamParams(), pos, look);

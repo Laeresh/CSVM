@@ -102,7 +102,7 @@ internal sealed class StuntRaceDirector
         {
             if (rig.Controller != null)
             {
-                rig.Controller.RerunRace = inputs.Rerun;
+                rig.Controller.Modes.RerunRace = inputs.Rerun;
             }
         }
 
@@ -176,11 +176,11 @@ internal sealed class StuntRaceDirector
                 continue;
             }
 
-            seat.Stunt?.Reset();
-            seat.StuntShots?.Reset();
+            seat.Modes.Stunt?.Reset();
+            seat.Modes.StuntShots?.Reset();
             seat.Respawn();
             // ⚠ Only a seat that carries a rerun count opens on one: under --det none does.
-            if (seat.RerunCount != null)
+            if (seat.Modes.RerunCount != null)
             {
                 opening = StartCount.Opening(ReadySeconds);
                 seat.BeginStartCount(opening);
