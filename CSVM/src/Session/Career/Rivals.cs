@@ -231,7 +231,8 @@ public sealed class Rivals
             return;
         }
 
-        rival.Grudge += tunes.RivalGrudgeFlown + (tunes.RivalGrudgePerDown * result.EnemyDowns.Count(d => d.ByGang))
+        // A team 3 plane is another gang's (B11), so it raises no grudge here.
+        rival.Grudge += tunes.RivalGrudgeFlown + (tunes.RivalGrudgePerDown * result.EnemyDowns.Count(d => d.ByGang && !d.Third))
             + (tunes.RivalGrudgePerPrize * result.Prizes.Count);
         rival.Beaten |= result.PrimaryMet;
     }

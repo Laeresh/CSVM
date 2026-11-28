@@ -50,14 +50,15 @@ public static class Heat
     }
 
     /// <summary>The fame a flown <paramref name="contract"/> brings: a met primary, an ace downed (a met
-    /// bounty or duel, whose primary is the ace) and each prize taken.</summary>
+    /// bounty or duel, whose primary is the ace) and each prize taken. Each team 3 plane the gang downed adds (B11).</summary>
     public static int FameOf(Contract contract, SortieResult result, CareerTunes tunes)
     {
         ArgumentNullException.ThrowIfNull(contract);
         ArgumentNullException.ThrowIfNull(result);
         ArgumentNullException.ThrowIfNull(tunes);
         bool ace = result.PrimaryMet && contract.Job is JobType.Bounty or JobType.Duel;
-        return (result.PrimaryMet ? tunes.FamePerContract : 0) + (ace ? tunes.FamePerAce : 0) + (result.Prizes.Count * tunes.FamePerPrize);
+        return (result.PrimaryMet ? tunes.FamePerContract : 0) + (ace ? tunes.FamePerAce : 0) + (result.Prizes.Count * tunes.FamePerPrize)
+            + (result.EnemyDowns.Count(d => d.Third && d.ByGang) * tunes.FamePerThirdDown);
     }
 
     /// <summary>Whether <paramref name="port"/> answers to the law: its owner is a faction of kind nation.</summary>

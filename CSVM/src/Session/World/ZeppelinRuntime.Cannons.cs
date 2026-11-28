@@ -36,9 +36,9 @@ public sealed partial class ZeppelinRuntime
     /// Zeppelin vs Zeppelin alone; every other mission's rounds stay unowned.</summary>
     public bool NamesHullRounds { get; set; }
 
-    /// <summary>The team whose nearest live aircraft every broadside here engages in place of its
-    /// record's <c>targets</c>: a career base defence's raiders. Null keeps the authored list.</summary>
-    public int? BroadsideTargetTeam { get; set; }
+    /// <summary>Whether every broadside here engages the nearest live aircraft hostile to its hull's team
+    /// over its record's <c>targets</c>: a career hull's raiders. False keeps the authored list.</summary>
+    public bool BroadsideOnHostiles { get; set; }
 
     /// <summary>The broadside scatter in degrees over every record's own, a career base defence's
     /// gunner; null keeps the record's <c>cannon_inaccuracy</c>.</summary>
@@ -67,7 +67,7 @@ public sealed partial class ZeppelinRuntime
             return false;
         }
         broadside.CannonsEngaged = engaged;
-        string targets = BroadsideTargetTeam is { } team ? $"team {team}'s aircraft" : $"[{string.Join(",", zep.Def.Targets)}]";
+        string targets = BroadsideOnHostiles ? $"aircraft hostile to team {zep.Team}" : $"[{string.Join(",", zep.Def.Targets)}]";
         Log.Info("weapons", $"zep: '{zep.Def.Node}' broadside {(engaged ? "engaged" : "disengaged")} by {by}, targets {targets}");
         return true;
     }
@@ -320,9 +320,10 @@ public sealed partial class ZeppelinRuntime
     private (Vector3 Pos, Vector3 Vel, string Name, LiveZeppelin? Zep)? ResolveTarget(
         LiveZeppelin zep)
     {
-        if (BroadsideTargetTeam is { } team)
+        if (BroadsideOnHostiles)
         {
-            return NearestAircraft(zep.Host.GlobalPosition, c => c.Team == team) is { } raider
+            int own = zep.Team ?? AimAssist.NeutralTeam;
+            return NearestAircraft(zep.Host.GlobalPosition, c => AimAssist.Hostile(own, c.Team)) is { } raider
                 ? (raider.Pos, raider.Vel, raider.Name, null)
                 : null;
         }

@@ -426,6 +426,26 @@ internal static class CareerSuites
         FlySortie(ctx, GroundSeed, LoseTheSite);
     }
 
+    [Suite("career-third-party",
+        "a --career-seed= patrol on C3 far from the mooring (seed 10) flown at heat 100 with support from its employer and a rival "
+        + "gang of grudge 100 (B11): the support flight flies from the start on the player's team in its employer's planes, escorting the "
+        + "captain free to engage and taking no orders, and fights an enemy brought before it; the bounty hunters, on the enemy team "
+        + "after the captain, and the rival, on team 3 ranking its own targets, stand inert until their time and fly in announced on "
+        + "the HUD. The rival engages the gang with only the captain near and the enemy with only an enemy near. Every hunter down "
+        + "meets no objective and ends nothing, a rival plane the captain downs is counted on team 3 and marked for its fame, and "
+        + "the contract's enemies down win the patrol with the rest of the rival still flying")]
+    internal static void CareerThirdParty(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, FarSeed, FlyAmongThirdParties, spec =>
+        {
+            var seated = CareerDirector.SeatFreshGang(spec, () => StockLoadouts.Load());
+            string? target = ContractBoard.FirstOffer(FarSeed).TargetFaction;
+            string rival = Factions.Shipped.All.First(f => f.Kind == FactionKind.PirateGang && f.Id != target).Id;
+            return seated.WithCareerSortie(seated.CareerSortie!.Value with { Heat = Heat.Max, Support = true, Rival = rival, Grudge = Rival.MaxGrudge });
+        });
+    }
+
     [Suite("career-worlds",
         "the career on all eight worlds, one built world and one sortie each: CSVM/data/career_land_sites.json lists exactly each "
         + "world's ground candidates on land, harvested from its campaign and Instant Action missions, and no threat 3 strike drawn "
@@ -650,6 +670,106 @@ internal static class CareerSuites
         career.Step(1f / 60f);
         ctx.Check(career.Ending is { PrimaryMet: true, CaptainDown: false } end && end.Met.Count == mission.Objectives.Count,
             $"the ambush down wins the sortie: {career.Ending}");
+    }
+
+    // B11: the three kinds of third party on one patrol, each on its own team, none of them an objective.
+    private static void FlyAmongThirdParties(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var mission = career.Mission;
+        var third = career.ThirdParties;
+        var allied = third.Where(t => t.Flight.Team == AimAssist.PlayerTeam).Select(t => t.Aircraft).ToList();
+        var hunters = third.Where(t => t.Flight.Team == InstantActionRuntime.EnemyTeam).Select(t => t.Aircraft).ToList();
+        var rivals = third.Where(t => t.Flight.Team == MissionGenerator.ThirdTeam).Select(t => t.Aircraft).ToList();
+        ctx.Check(third.Count == mission.ThirdParties.Count && allied.Count > 0 && hunters.Count > 0 && rivals.Count > 0
+                && third.All(t => t.Aircraft.Team == t.Flight.Team),
+            $"every third-party plane spawned on its team: {allied.Count} support, {hunters.Count} hunters, {rivals.Count} rival ({mission.ThirdParties.Count} specced)");
+        if (allied.Count == 0 || hunters.Count == 0 || rivals.Count == 0)
+        {
+            return;
+        }
+
+        ctx.Check(allied.All(a => a.InPlay && a.Pilot?.Escort is { FreeToEngage: true } escort && ReferenceEquals(escort.Leader, captain) && a.Pilot.Gunner?.PrimaryTargetName == null)
+                && third.Where(t => t.Flight.Team == AimAssist.PlayerTeam).All(t => t.Flight.Faction == career.Contract.EmployerFaction)
+                && career.Orders.Count == career.Mission.WingmanSeats && hunters.Concat(rivals).All(p => p.Inert),
+            $"the support flight of {career.Contract.EmployerFaction} flies from the start escorting the captain free to engage, outside the {career.Orders.Count} ordered wingmen; the hunters and the rival wait inert");
+        ctx.Check(hunters.All(h => h.Pilot?.Gunner?.PrimaryTargetName == "player") && rivals.All(r => r.Pilot?.Gunner?.PrimaryTargetName == null),
+            $"the hunters are after the captain and the rival ranks its own targets");
+
+        // An enemy in front of a support plane, the captain beside it.
+        var friend = allied[0];
+        var enemy = career.Enemies.First(e => e.Flight.Wave == EnemyWave.Initial).Aircraft;
+        Engage(session, friend, enemy, friend.WorldPosition, InstantActionRuntime.EnemyTeam);
+        ctx.Check(friend.Pilot?.Gunner?.Target is FlightController { Team: InstantActionRuntime.EnemyTeam },
+            $"the support flight fights the enemy: {friend.Name} holds {TargetPool.TargetLabel(friend.Pilot?.Gunner?.Target)}");
+
+        career.Step(CareerTunes.Default.ThirdArrivalSeconds.Max() + 1f);
+        ctx.Check(hunters.Concat(rivals).All(p => p.InPlay) && HudLines(captain).Contains("BOUNTY HUNTERS INBOUND", StringComparison.Ordinal)
+                && HudLines(captain).Contains("RIVAL GANG INBOUND, HOSTILE TO ALL", StringComparison.Ordinal),
+            $"at their time the hunters and the rival fly in, called on the HUD ({HudLines(captain)})");
+
+        // The rival with only the captain near, then with only an enemy near, the captain held 10 km off.
+        var rival = rivals[0];
+        var far = mission.Centre + new Vector3(0f, 1500f, 8000f);
+        captain.Held = true;
+        captain.PlaceHeld(far, far + Vector3.Forward);
+        Engage(session, rival, captain, far, AimAssist.PlayerTeam);
+        ctx.Check(rival.Pilot?.Gunner?.Target is FlightController { Team: AimAssist.PlayerTeam },
+            $"team 3 engages the gang: {rival.Name} holds {TargetPool.TargetLabel(rival.Pilot?.Gunner?.Target)} with the captain {rival.WorldPosition.DistanceTo(captain.WorldPosition):0} m off");
+        enemy = career.Enemies.Select(e => e.Aircraft).First(e => e.InPlay);
+        Engage(session, rival, enemy, far + new Vector3(10000f, 0f, 0f), InstantActionRuntime.EnemyTeam);
+        ctx.Check(rival.Pilot?.Gunner?.Target is FlightController { Team: InstantActionRuntime.EnemyTeam },
+            $"team 3 engages the enemy: {rival.Name} holds {TargetPool.TargetLabel(rival.Pilot?.Gunner?.Target)} with the captain {rival.WorldPosition.DistanceTo(captain.WorldPosition):0} m off");
+
+        // A rival plane the captain downs, then every hunter: neither meets an objective.
+        rival.DebugForceCrash(captain.PlayerIndex);
+        foreach (var hunter in hunters)
+        {
+            hunter.DebugForceCrash(captain.PlayerIndex);
+        }
+
+        career.Step(1f / 60f);
+        ctx.Check(career.Ending == null && career.DownsOf(MissionGenerator.ThirdTeam) == 1 && career.DownsOf(InstantActionRuntime.EnemyTeam) == hunters.Count
+                && !HudLines(captain).Contains("COMPLETE", StringComparison.Ordinal),
+            $"one rival and {hunters.Count} hunters down meet no objective ({career.Ending}): team 3 down {career.DownsOf(MissionGenerator.ThirdTeam)}, the enemy team {career.DownsOf(InstantActionRuntime.EnemyTeam)} ({HudLines(captain)})");
+
+        // The first wave, then the reserve its down releases.
+        foreach (var wave in new[] { EnemyWave.Initial, EnemyWave.Reserve })
+        {
+            foreach (var (_, plane) in career.Enemies.Where(e => e.Flight.Wave == wave))
+            {
+                plane.DebugForceCrash(captain.PlayerIndex);
+            }
+
+            career.Step(1f / 60f);
+        }
+
+        var downs = career.Ending?.Result.EnemyDowns ?? new List<EnemyDown>();
+        ctx.Check(career.Ending is { PrimaryMet: true } end && end.Met.Count == mission.Objectives.Count && (rivals.Count == 1 || rivals.Skip(1).Any(r => r.InPlay))
+                && downs.Count(d => d.Third && d.ByGang) == 1 && downs.Count == career.Enemies.Count + hunters.Count + 1,
+            $"the contract's enemies down win it with {rivals.Count(r => r.InPlay)} rival plane(s) still up: {career.Ending}; {downs.Count} downs, {downs.Count(d => d.Third)} on team 3");
+    }
+
+    // The mark at about and the shooter 600 m off nosed at it, its target cleared. It is flown live until
+    // the shooter holds a plane of the wanted team, or for five seconds.
+    private static void Engage(GameSession session, FlightController shooter, FlightController mark, Vector3 about, int team)
+    {
+        if (!mark.Held)
+        {
+            mark.WarpTo(about, 0f, 50f);
+        }
+
+        var from = about + new Vector3(600f, 0f, 0f);
+        shooter.WarpTo(from, MissionGenerator.HeadingTo(from, about), 50f);
+        if (shooter.Pilot?.Gunner is { } gunner)
+        {
+            gunner.Target = null;
+        }
+
+        bool Holds() => shooter.Pilot?.Gunner?.Target is FlightController held && held.Team == team;
+        for (float flown = 0f; flown < 5f && !Holds(); flown += GameClock.FixedDt)
+        {
+            StepLive(session);
+        }
     }
 
     // Every specced target stands with its own pool, each flak copy's guns awake on the enemy team.
@@ -1441,9 +1561,9 @@ internal static class CareerSuites
 
         var tunes = CareerTunes.Default;
         float delay = CareerDirector.BroadsideDelay(def.CannonFireDelay ?? ZeppelinBroadside.FallbackFireDelaySeconds, defence.GunDeckFactor);
-        ctx.Check(broadside.CannonsEngaged && hulls.BroadsideTargetTeam == InstantActionRuntime.EnemyTeam
+        ctx.Check(broadside.CannonsEngaged && hulls.BroadsideOnHostiles
                 && Mathf.IsEqualApprox(broadside.FireDelaySeconds, delay) && Mathf.IsEqualApprox(hulls.BroadsideInaccuracyDeg ?? -1f, CareerDirector.BroadsideScatter(defence.GunnerSkill, tunes)),
-            $"the broadside is engaged on team {hulls.BroadsideTargetTeam}, re-firing every {broadside.FireDelaySeconds:0.##} s (record {def.CannonFireDelay} s over x{defence.GunDeckFactor}), scatter {hulls.BroadsideInaccuracyDeg:0.#} deg for gunner skill {defence.GunnerSkill}");
+            $"the broadside is engaged on every hostile team ({hulls.BroadsideOnHostiles}), re-firing every {broadside.FireDelaySeconds:0.##} s (record {def.CannonFireDelay} s over x{defence.GunDeckFactor}), scatter {hulls.BroadsideInaccuracyDeg:0.#} deg for gunner skill {defence.GunnerSkill}");
         var parts = new List<HullPart>();
         hulls.CollectHullParts(0, parts);
         var bags = parts.Where(p => p.Kind == HullPartKind.Gasbag).Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
@@ -2155,8 +2275,8 @@ internal static class CareerSuites
         ctx.Check(pools.Count > 0 && pools.All(p => p.Team == AimAssist.PlayerTeam) && guns.All(g => g.Team == AimAssist.PlayerTeam),
             $"the client's {pools.Count} damage pools and {guns.Count} guns are on the player's team {AimAssist.PlayerTeam}");
         FriendlyFire(ctx, session, captain, def.Node, index);
-        ctx.Check(hulls.BroadsideTargetTeam == InstantActionRuntime.EnemyTeam && (hulls.BroadsideOf(def.Node) is not { } broadside || broadside.CannonsEngaged),
-            $"the client's broadside: {(hulls.BroadsideOf(def.Node) is { } b ? $"{b.Cannons.Count} cannons, engaged {b.CannonsEngaged}" : "none on its record")}, on team {hulls.BroadsideTargetTeam}");
+        ctx.Check(hulls.BroadsideOnHostiles && (hulls.BroadsideOf(def.Node) is not { } broadside || broadside.CannonsEngaged),
+            $"the client's broadside: {(hulls.BroadsideOf(def.Node) is { } b ? $"{b.Cannons.Count} cannons, engaged {b.CannonsEngaged}" : "none on its record")}, on every hostile team {hulls.BroadsideOnHostiles}");
         var raiders = career.Enemies.Select(e => e.Aircraft).ToList();
         ctx.Check(raiders.All(r => r.Loadout?.Hardpoints.Any(h => h.Weapon.DamagesZeppelin && h.Ammo > 0) == true && r.Pilot?.Gunner?.PrimaryTargetName == null),
             $"every raider carries {CareerTunes.Default.DefenceRaiderOrdnance} and ranks its own targets ({string.Join(", ", raiders.Select(r => $"{r.Name}: {r.Loadout?.Hardpoints.Count(h => h.Weapon.DamagesZeppelin)} pylon(s)"))})");
@@ -2522,7 +2642,7 @@ internal static class CareerSuites
 
         float range = def.CannonFireRange ?? 0f;
         bool near = career.Gang.Any(g => g.Aircraft.InPlay && g.Aircraft.WorldPosition.DistanceTo(host.GlobalPosition) <= range);
-        ctx.Check(def.Targets.SequenceEqual(new[] { "player" }) && hulls.BroadsideTargetTeam == null && broadside.CannonsEngaged == near,
+        ctx.Check(def.Targets.SequenceEqual(new[] { "player" }) && !hulls.BroadsideOnHostiles && broadside.CannonsEngaged == near,
             $"its broadside aims at [{string.Join(",", def.Targets)}], engaged {broadside.CannonsEngaged} with the nearest gang plane {career.Gang.Min(g => g.Aircraft.WorldPosition.DistanceTo(host.GlobalPosition)):0} m off (range {range:0} m)");
 
         FlyLive(session, 3f);

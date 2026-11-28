@@ -606,6 +606,32 @@ public sealed class CareerTunes
     /// <summary>The chance a trusted employer's offer brings a support flight (<see cref="Contract.Support"/>). Provisional, the user to confirm.</summary>
     public double SupportFlightChance { get; init; } = 0.25;
 
+    /// <summary>B11: the chance bounty hunters join a sortie at heat <see cref="Heat.HuntersLine"/>, rising evenly to
+    /// certain at <see cref="Heat.Max"/>. Provisional, the user to confirm.</summary>
+    public double HunterChanceAtLine { get; init; } = 0.25;
+
+    /// <summary>The chance hunters after a pirate gang target join on the gang's side, once its fame reaches
+    /// <see cref="PirateHunterFame"/>. Provisional, the user to confirm.</summary>
+    public double PirateHunterChance { get; init; } = 0.2;
+
+    /// <summary>The fame from which hunters after a pirate gang seek the gang out. Provisional, the user to confirm.</summary>
+    public int PirateHunterFame { get; init; } = 10;
+
+    /// <summary>From this grudge a rival whose home is the contract's region may fly in as team 3, at a chance of its
+    /// grudge over <see cref="Rival.MaxGrudge"/>. Provisional, the user to confirm.</summary>
+    public int RivalGrudgeLine { get; init; } = 50;
+
+    /// <summary>The share of the contract's opposition budget each third party is bought with, in <see cref="ThirdParty"/>
+    /// order. Provisional, the user to confirm.</summary>
+    public IReadOnlyList<double> ThirdBudgetShares { get; init; } = new[] { 0.5, 0.5, 0.75, 0.5 };
+
+    /// <summary>The seconds into a sortie each third party joins, in <see cref="ThirdParty"/> order; 0 is at the start.
+    /// Provisional, the user to confirm.</summary>
+    public IReadOnlyList<float> ThirdArrivalSeconds { get; init; } = new[] { 60f, 45f, 90f, 0f };
+
+    /// <summary>The fame each team 3 plane the gang downs brings. Provisional, the user to confirm.</summary>
+    public int FamePerThirdDown { get; init; } = 1;
+
     /// <summary>Fee band per threat rating, index 0 for one skull: the lowest and highest fee. Set
     /// against the simulated economy's curve (<c>CareerSimulationTests</c>).</summary>
     public IReadOnlyList<(int Min, int Max)> FeeBands { get; init; } = new[]
