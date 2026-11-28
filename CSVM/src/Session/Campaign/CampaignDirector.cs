@@ -337,11 +337,11 @@ public sealed class CampaignDirector
         // A named entry 0 wins whether it came from --plane= or from the launchscreen's own seat,
         // which is already this node. Comparing the node rather than tracking where the name came
         // from is what keeps a cabin launch silent: it seated the same aeroplane.
-        if (spec.PlaneNames.Count > 0)
+        if (spec.Aircraft.PlaneNames.Count > 0)
         {
-            if (!string.Equals(spec.PlaneNames[0], node, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(spec.Aircraft.PlaneNames[0], node, StringComparison.OrdinalIgnoreCase))
             {
-                Log.Warn("core", $"--plane={spec.PlaneNames[0]} overrides the seated aircraft: '{profile.Name}' flies \"{plane.Name}\" ({node}) at story position {spec.CampaignMissionSeq}, and it is flying stock {spec.PlaneNames[0]} instead");
+                Log.Warn("core", $"--plane={spec.Aircraft.PlaneNames[0]} overrides the seated aircraft: '{profile.Name}' flies \"{plane.Name}\" ({node}) at story position {spec.CampaignMissionSeq}, and it is flying stock {spec.Aircraft.PlaneNames[0]} instead");
             }
 
             return spec;

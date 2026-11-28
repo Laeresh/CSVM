@@ -163,9 +163,9 @@ internal sealed class InspectionLabs
         // Optional stage prop: --plane= parks that aircraft at the mission spawn point, in the
         // Fortune Hunters livery and with no FlightController. It carries its docking-hook group
         // and is indexed, or a hook definition resolves nothing and plays placeless.
-        if (spec.PlaneNames.Count > 0)
+        if (spec.Aircraft.PlaneNames.Count > 0)
         {
-            var (parked, meshes) = ParkedProp(state, livery, spec.PlaneName);
+            var (parked, meshes) = ParkedProp(state, livery, spec.Aircraft.PlaneName);
             state.MeshInstances += meshes;
             worldRoot.AddChild(parked);
             parked.Position = spawnPos;
@@ -176,7 +176,7 @@ internal sealed class InspectionLabs
             // Indexed the way the effect stage is, since the bootstrap indexed the world first.
             // The RESET_STATE tail is what parks its hook arms.
             session.Runtime.IndexStage(parked);
-            state.What += $" + parked '{spec.PlaneName}'";
+            state.What += $" + parked '{spec.Aircraft.PlaneName}'";
             // The parked prop hangs beside the world content, outside the selection's walk. Without
             // this extra pick root neither a click nor the lab tree reaches it.
             _selectionExtraRoots.Add(parked);
@@ -212,7 +212,7 @@ internal sealed class InspectionLabs
         // ⚠ Resolve the scheme once here, so the livery lab below opens on exactly what the plane
         // wears rather than a second roll of --paint=random.
         long mark = StartupProfile.Mark();
-        var staticPatterns = livery.PatternsForPlane(state.Gamez, spec.PlaneName);
+        var staticPatterns = livery.PatternsForPlane(state.Gamez, spec.Aircraft.PlaneName);
         var staticScheme = livery.SchemeFor(0, state.Zrdr, livery.NewPaintRng(), staticPatterns);
         // In --viewer the LIVERY LAB owns the livery and applies it itself. The model is built
         // bare, so paint has one write path, its Repaint. cockpitInterior rides the same gate as
@@ -220,22 +220,22 @@ internal sealed class InspectionLabs
         var builder = new PlaneBuilder(state.Gamez, state.Textures, damagePanels: spec.Viewer,
             scheme: spec.Viewer ? null : staticScheme, patterns: livery.Patterns,
             cockpitInterior: spec.Viewer);
-        var plane = builder.Build(spec.PlaneName);
+        var plane = builder.Build(spec.Aircraft.PlaneName);
         StartupProfile.Record("plane", mark);
         state.MeshInstances = builder.MeshInstanceCount;
-        state.What = $"'{spec.PlaneName}'";
+        state.What = $"'{spec.Aircraft.PlaneName}'";
 
         // Damage lab: per-part HP sliders driving the same DamageVisuals/puffer pipeline as flight.
         // Present in every --viewer session, opened at launch only by --damage.
         if (spec.Viewer)
         {
             mark = StartupProfile.Mark();
-            var stats = Flight.Hangar.ModPlanes.Current.Find(spec.PlaneName) is { } mod
-                ? mod.Stats(state.Zrdr) : PlaneStats.Load(state.Zrdr, spec.PlaneName);
+            var stats = Flight.Hangar.ModPlanes.Current.Find(spec.Aircraft.PlaneName) is { } mod
+                ? mod.Stats(state.Zrdr) : PlaneStats.Load(state.Zrdr, spec.Aircraft.PlaneName);
             StartupProfile.Record("zrdr", mark);
             if (stats.DestroyableParts.Count == 0)
             {
-                Log.Info("flight", $"damage lab: '{spec.PlaneName}' ({stats.DefName}) has no destroyable_parts");
+                Log.Info("flight", $"damage lab: '{spec.Aircraft.PlaneName}' ({stats.DefName}) has no destroyable_parts");
             }
             else
             {
@@ -256,9 +256,9 @@ internal sealed class InspectionLabs
                     DamageVisuals.PanelPairingSets(pairingDefs), cockpitPanels: builder.CockpitDamagePanels);
                 // the HUD gauge cluster as a lab toggle (user request): the damage
                 // dial mirrors the sliders, blinks on decreases like a flight hit
-                var labGauges = GaugeCluster.Build(state.Gamez, spec.PlaneName, state.Textures, stats.DestroyableParts);
+                var labGauges = GaugeCluster.Build(state.Gamez, spec.Aircraft.PlaneName, state.Textures, stats.DestroyableParts);
                 DamageLab = new DamageLab(stats, new ViewerDamageTarget(visuals),
-                    spec.DamagePreset, labGauges)
+                    spec.Aircraft.DamagePreset, labGauges)
                 {
                     StartHidden = !spec.DamageLab, // --damage opens it; plain --viewer waits for F19
                 };
@@ -394,7 +394,7 @@ internal sealed class InspectionLabs
             return;
         string? savePath = LightingTable.SourceTreePath();
         _in.WorldRoot.AddChild(new LightingLab(spec.Chapter.ToUpperInvariant(), spec.Mission.ToUpperInvariant(),
-            weather, _in.Camera, savePath, AirframeRegistry.Shared.All.Select(a => a.Node).ToArray(), spec.PlaneName,
+            weather, _in.Camera, savePath, AirframeRegistry.Shared.All.Select(a => a.Node).ToArray(), spec.Aircraft.PlaneName,
             plane => ParkedProp(state, livery, plane).Model)
         {
             Debug = spec.Labs.DebugLighting,
@@ -464,7 +464,7 @@ internal sealed class InspectionLabs
         {
             var stats = p1Stats();
             DamageLab = new DamageLab(stats,
-                new FlightDamageTarget(p1, rigs.Count > 1 ? "P1" : null), spec.DamagePreset)
+                new FlightDamageTarget(p1, rigs.Count > 1 ? "P1" : null), spec.Aircraft.DamagePreset)
             {
                 StartHidden = !spec.DamageLab, // --damage opens it; a plain flight waits for F19
                 RightAligned = true,            // the top-left corner is the flight HUD's
@@ -475,7 +475,7 @@ internal sealed class InspectionLabs
         }
         else if (spec.DamageLab)
         {
-            Log.Info("flight", $"damage lab: '{spec.PlaneName}' has no destroyable_parts");
+            Log.Info("flight", $"damage lab: '{spec.Aircraft.PlaneName}' has no destroyable_parts");
         }
     }
 
@@ -518,7 +518,7 @@ internal sealed class InspectionLabs
             p1c.Weapons.InfiniteAmmo = true;
             // --weapon-fire holds the real trigger, the one free flight pulls. Which one follows
             // the panel's bank, so the lab sets it rather than this call site.
-            var lab = new WeaponLab(p1c.PlaneModel, weaponDefs, p1c.Weapons.Loadout, spec.PlaneName,
+            var lab = new WeaponLab(p1c.PlaneModel, weaponDefs, p1c.Weapons.Loadout, spec.Aircraft.PlaneName,
                 host: p1c, camera: labRig.Camera)
             {
                 DebugShow = true,   // the lab IS the session now, the panel is why you launched it
@@ -543,7 +543,7 @@ internal sealed class InspectionLabs
             {
                 Log.Info("weapons", $"weapon lab: {rigs.Count} players, the lab binds P1's aircraft and P1's pane only; the other panes fly normally");
             }
-            Log.Info("weapons", $"weapon lab: '{spec.PlaneName}' held {(spec.EmptyStage ? "on the empty stage" : $"in {spec.Chapter}")}, firing through the session pool{(spec.Labs.WeaponFire ? " (--weapon-fire: trigger held)" : "")}{(spec.Labs.WeaponCycle > 0 ? $" (--weapon-cycle: a weapon every {spec.Labs.WeaponCycle} frames)" : "")}");
+            Log.Info("weapons", $"weapon lab: '{spec.Aircraft.PlaneName}' held {(spec.EmptyStage ? "on the empty stage" : $"in {spec.Chapter}")}, firing through the session pool{(spec.Labs.WeaponFire ? " (--weapon-fire: trigger held)" : "")}{(spec.Labs.WeaponCycle > 0 ? $" (--weapon-cycle: a weapon every {spec.Labs.WeaponCycle} frames)" : "")}");
             // The authored impact/destruction effects need the world-effects runtime, which is only
             // built when there IS a world program, say so rather than silently drawing stand-ins.
             if (state.WorldScene == null)

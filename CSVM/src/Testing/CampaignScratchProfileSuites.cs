@@ -64,7 +64,7 @@ internal static class CampaignScratchProfileSuites
 
             var seated = CampaignDirector.ResolveSeatedPlane(spec);
             string node = StockAirframes.Node(5);
-            ctx.Check(seated.PlaneNames.Count > 0 && seated.PlaneNames[0] == node,
+            ctx.Check(seated.Aircraft.PlaneNames.Count > 0 && seated.Aircraft.PlaneNames[0] == node,
                 $"the seat is read off the copy in the named store, {node}");
             var director = CampaignDirector.TryCreate(seated, ctx.Zrdr, missionZrdr);
             ctx.Check(director != null, $"the director loads '{Copy}' from the named store");

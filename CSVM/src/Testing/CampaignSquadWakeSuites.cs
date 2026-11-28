@@ -668,7 +668,7 @@ internal static class CampaignSquadWakeSuites
             Shakes = ShakeDefs.Load(ctx.Zrdr),
         };
         return new FlightRoster(FlightRosterPolicy.From(spec),
-            new LiveryResolver(spec, ctx.DataRoot),
+            new LiveryResolver(spec.Aircraft, ctx.DataRoot),
             null!, ctx.Host, resources,
             new FlightWorldBindings { Projectiles = live, Gamez = planesGamez },
             new HumanRosterBindings());

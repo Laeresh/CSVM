@@ -83,7 +83,7 @@ internal sealed class OppositionStage
     {
         var spec = _in.Spec;
         var roster = _in.Roster;
-        if (spec.AiPlanes is not { Count: > 0 } aiPlanes || rigs.Count == 0
+        if (spec.Aircraft.AiPlanes is not { Count: > 0 } aiPlanes || rigs.Count == 0
             || rigs[0].Controller is not { } lead)
         {
             return;
@@ -508,7 +508,7 @@ internal sealed class OppositionStage
     // preset that kills would leave a wreck where the point is a flying, burning aircraft.
     private void ApplyAiHullPreset(FlightController? controller)
     {
-        if (_in.Spec.AiHullDamage is not { } fraction || controller?.Damage is not { } damage)
+        if (_in.Spec.Aircraft.AiHullDamage is not { } fraction || controller?.Damage is not { } damage)
             return;
         if (damage.WholeArmor > 0f)
             damage.Apply("hull", 0f, damage.WholeArmor);

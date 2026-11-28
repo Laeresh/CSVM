@@ -142,7 +142,7 @@ internal static class CourseLaunchSuites
         string scores = Path.Combine(ctx.ScratchDir, "course-launch", "stunt_scores.json");
         var spec = SessionSpec.Parse(new[] { $"--course={Chapter}/{Sample}", "--det", "--mute", "--no-pads", $"--scores={scores}" });
         // An old-format file holding this plane's own Danger Zone best, which the course run must leave be.
-        string dzKey = $"{Chapter}/IA1/{spec.PlaneName}";
+        string dzKey = $"{Chapter}/IA1/{spec.Aircraft.PlaneName}";
         Directory.CreateDirectory(Path.GetDirectoryName(scores)!);
         File.WriteAllText(scores, $"{{\n  \"{dzKey}\": {{ \"best\": 300.0, \"date\": \"2000-01-01\" }}\n}}");
         var pane = new SubViewport
@@ -248,7 +248,7 @@ internal static class CourseLaunchSuites
             Step(plane, 30);
             ctx.Check(run.AllComplete && run.Elapsed == atLast && atLast > 0f,
                 $"the last entry completes the run and stops the clock at {StuntMission.FormatTime(atLast)}");
-            string courseKey = $"course/{Chapter}/{Sample}/{course.Hash}/{spec.PlaneName}";
+            string courseKey = $"course/{Chapter}/{Sample}/{course.Hash}/{spec.Aircraft.PlaneName}";
             Recorded(ctx, scores, dzKey, courseKey, run);
             ctx.Check(photographs == 0 && plane.Modes.StuntShots?.Count == 0 && !Directory.Exists(StuntCapture.ShotDir()),
                 $"the course run takes no Danger Zone photograph: {photographs} request(s), {plane.Modes.StuntShots?.Count} latched");
@@ -346,8 +346,8 @@ internal static class CourseLaunchSuites
     // panes are placed through every entry, and their bests are read back from the file.
     private static void LocalRace(TestContext ctx, string cell, SessionSpec spec, Net.NetSeat[]? roster, string scores, int[] flown)
     {
-        ctx.Check(spec is { Course: not null, CourseRefusal: null, Stunt: true } && spec.Players + spec.VsBots.Count == 2,
-            $"[{cell}] the spec flies {spec.Course} with {spec.Players} pane(s) and {spec.VsBots.Count} bot(s), refusal {spec.CourseRefusal ?? "none"}");
+        ctx.Check(spec is { Course: not null, CourseRefusal: null, Stunt: true } && spec.Aircraft.Players + spec.VsBots.Count == 2,
+            $"[{cell}] the spec flies {spec.Course} with {spec.Aircraft.Players} pane(s) and {spec.VsBots.Count} bot(s), refusal {spec.CourseRefusal ?? "none"}");
         var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, 1, roster);
         try
         {
@@ -361,7 +361,7 @@ internal static class CourseLaunchSuites
                 return;
             }
 
-            if (session.FindChild("course_visuals", true, false) is not CourseVisuals visuals || visuals.Cues.Count != spec.Players)
+            if (session.FindChild("course_visuals", true, false) is not CourseVisuals visuals || visuals.Cues.Count != spec.Aircraft.Players)
             {
                 ctx.Check(false, $"[{cell}] the course is drawn, with one cue set per pane");
                 return;

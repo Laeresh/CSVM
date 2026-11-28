@@ -269,7 +269,7 @@ public class SessionSpecTests
         Assert.Null(s.CourseRefusal);
         Assert.Equal("C2", s.Chapter);
         Assert.Equal("IA1", s.Mission);
-        Assert.Equal(2, s.Players + s.VsBots.Count);
+        Assert.Equal(2, s.Aircraft.Players + s.VsBots.Count);
     }
 
     [Theory]
@@ -350,7 +350,7 @@ public class SessionSpecTests
     {
         var s = S("--vs", "--players=1");
         Assert.True(s.Versus);
-        Assert.Equal(1, s.Players);
+        Assert.Equal(1, s.Aircraft.Players);
         Assert.Contains(s.Warnings, w => w.Message.Contains("needs at least 2 pilots"));
 
         Assert.Empty(S("--vs", "--players=2").Warnings);
@@ -786,21 +786,21 @@ public class SessionSpecTests
     [Fact]
     public void APlaneListStatesThePlayerCountAndAnExplicitCountStillWins()
     {
-        Assert.Equal(2, S("--fly", "--plane=player_bhawk,player_fury").Players);
-        Assert.Equal(1, S("--fly", "--plane=player_bhawk,player_fury", "--players=1").Players);
-        Assert.Equal("player_bhawk", S("--fly", "--plane=player_bhawk,player_fury").PlaneName);
+        Assert.Equal(2, S("--fly", "--plane=player_bhawk,player_fury").Aircraft.Players);
+        Assert.Equal(1, S("--fly", "--plane=player_bhawk,player_fury", "--players=1").Aircraft.Players);
+        Assert.Equal("player_bhawk", S("--fly", "--plane=player_bhawk,player_fury").Aircraft.PlaneName);
     }
 
     [Fact]
     public void ThePlayerCountIsClampedToTheRigsCapacity()
-        => Assert.Equal(Display.SplitScreen.MaxPlayers, S("--fly", "--players=9").Players);
+        => Assert.Equal(Display.SplitScreen.MaxPlayers, S("--fly", "--players=9").Aircraft.Players);
 
     /// <summary>Splitscreen is a flight mode: it needs planes to fly.</summary>
     [Fact]
     public void AStaticViewFallsBackToOnePlayer()
     {
         var s = S("--viewer", "--players=3");
-        Assert.Equal(1, s.Players);
+        Assert.Equal(1, s.Aircraft.Players);
         Assert.Contains(s.Warnings, w => w.Message.Contains("needs flight"));
     }
 
@@ -1055,8 +1055,8 @@ public class SessionSpecTests
     public void AmmoSetsTheCap()
     {
         var s = S("--ammo=3");
-        Assert.Equal(3, s.AmmoCap);
-        Assert.False(s.InfiniteAmmo);
+        Assert.Equal(3, s.Aircraft.AmmoCap);
+        Assert.False(s.Aircraft.InfiniteAmmo);
     }
 
     /// <summary>Mutually exclusive with `--infinite-ammo`: whichever comes last on the command line
@@ -1065,13 +1065,13 @@ public class SessionSpecTests
     public void AmmoAndInfiniteAmmoAreMutuallyExclusiveByOrder()
     {
         var ammoWins = S("--infinite-ammo", "--ammo=3");
-        Assert.Equal(3, ammoWins.AmmoCap);
-        Assert.False(ammoWins.InfiniteAmmo);
+        Assert.Equal(3, ammoWins.Aircraft.AmmoCap);
+        Assert.False(ammoWins.Aircraft.InfiniteAmmo);
         Assert.Contains(ammoWins.Warnings, w => w.Message.Contains("--ammo="));
 
         var infiniteWins = S("--ammo=3", "--infinite-ammo");
-        Assert.Null(infiniteWins.AmmoCap);
-        Assert.True(infiniteWins.InfiniteAmmo);
+        Assert.Null(infiniteWins.Aircraft.AmmoCap);
+        Assert.True(infiniteWins.Aircraft.InfiniteAmmo);
         Assert.Contains(infiniteWins.Warnings, w => w.Message.Contains("--infinite-ammo"));
     }
 

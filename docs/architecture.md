@@ -1160,6 +1160,7 @@ original's own message set, with ids and guarantees, is in [`org/multiplayer-mes
 - `src/Spec/ProbeSpec.cs`, the part of the launch spec that captures a session or drives and ends it: screenshots, glTF export, the dumps, the headless tests and the texture census.
 - `src/Spec/LabSpec.cs`, the part of the launch spec that opens an overlay or a lab: the debug readouts, the weapon lab and the collision views.
 - `src/Spec/PlacementSpec.cs`, the part of the launch spec that says where the subject and camera start and how they are seated: the seed and spawn pick, `--pos`/`--direction` and their routing, the view, the look stick and the headset's options.
+- `src/Spec/AircraftSpec.cs`, the part of the launch spec about the aircraft flown and fought: the planes and panes, weapons and fire, the AI opposition, the assists, the scripted stick and lever, and the liveries.
 - `src/Spec/XrSimSpec.cs`, the `--xr-sim[=spec]` stand-in headset as one value: head pose, IPD, eye size, field of view and what a screenshot saves.
 - `src/Spec/BasePaths.cs`, the repo and data roots, the located game-file source and the game data read through it, as one value.
 - `src/Spec/GameData.cs`, the models a launch reads from the game files (boot scripts, message table, `rimage` art, `planes.zbd`, `soundsh.zbd`, the root `zrdr.zbd`, the UI half's `RofFiles`) and its per-session chapter part (the chapter's textures, world and reader scopes), handed down in place of paths.

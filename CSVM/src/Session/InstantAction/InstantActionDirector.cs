@@ -168,7 +168,7 @@ public sealed class InstantActionDirector
         string? node = Mech3.InstantAction.PlaneNodeFor(Runtime.Def.PlayerPlane);
         if (node == null)
         {
-            Log.Warn("core", $"ia: player plane '{Runtime.Def.PlayerPlane}' is not one of the eleven airframes, flying '{_spec.PlaneName}' instead");
+            Log.Warn("core", $"ia: player plane '{Runtime.Def.PlayerPlane}' is not one of the eleven airframes, flying '{_spec.Aircraft.PlaneName}' instead");
         }
 
         return HumanFieldPlanes.InstantActionOverride(_spec, node);
@@ -856,7 +856,7 @@ public sealed class InstantActionDirector
         if (_rigs is not { Count: > 0 } || _rigs[0].Controller?.Modes.Stunt is not { } run)
             return null;
         var store = ScoreStore.ForSession(_spec.ScoresPath, _spec.ScoresThrowaway);
-        string key = ScoreStore.KeyFor(run, _spec.Chapter, _spec.Mission, HumanFieldPlanes.PlaneFor(_spec, 0));
+        string key = ScoreStore.KeyFor(run, _spec.Chapter, _spec.Mission, HumanFieldPlanes.PlaneFor(_spec.Aircraft, 0));
         return BuildStuntSummary(run, store, key);
     }
 

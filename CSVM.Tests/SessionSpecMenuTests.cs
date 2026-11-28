@@ -26,8 +26,8 @@ public class SessionSpecMenuTests
         Assert.True(spec.WorldMode);
         Assert.False(spec.Viewer);
         Assert.Equal("C4", spec.Chapter);
-        Assert.Equal("player_fury", spec.PlaneName);
-        Assert.Equal(1, spec.Players);
+        Assert.Equal("player_fury", spec.Aircraft.PlaneName);
+        Assert.Equal(1, spec.Aircraft.Players);
     }
 
     /// <summary>A bare launch resolves to the menu, and the menu's pick turns it into flight,
@@ -53,7 +53,7 @@ public class SessionSpecMenuTests
         var spec = Menu(cli, "C2", MenuMode.Free, "player_fury");
         Assert.Equal(SessionMode.Fly, spec.Mode);
         Assert.False(spec.Viewer);
-        Assert.Equal("player_fury", spec.PlaneName);
+        Assert.Equal("player_fury", spec.Aircraft.PlaneName);
     }
 
     [Fact]
@@ -61,10 +61,10 @@ public class SessionSpecMenuTests
     {
         var spec = Menu(Cli(), "C1", MenuMode.Free, "player_bhawk", "player_fury", "player_kestrel");
 
-        Assert.Equal(3, spec.Players);
-        Assert.Equal(new[] { "player_bhawk", "player_fury", "player_kestrel" }, spec.PlaneNames);
+        Assert.Equal(3, spec.Aircraft.Players);
+        Assert.Equal(new[] { "player_bhawk", "player_fury", "player_kestrel" }, spec.Aircraft.PlaneNames);
         // Every single-plane path reads PlaneName, which is the first pick.
-        Assert.Equal("player_bhawk", spec.PlaneName);
+        Assert.Equal("player_bhawk", spec.Aircraft.PlaneName);
     }
 
     [Fact]
@@ -89,7 +89,7 @@ public class SessionSpecMenuTests
         Assert.True(spec.Versus);
         Assert.False(spec.Stunt);
         Assert.Equal(SessionMode.Fly, spec.Mode);
-        Assert.Equal(2, spec.Players);
+        Assert.Equal(2, spec.Aircraft.Players);
     }
 
     /// <summary>Dogfight's two match rules: the shipped defaults stand when no screen offers them,
@@ -184,13 +184,13 @@ public class SessionSpecMenuTests
         var cli = Cli();
         var first = Menu(cli, "C4", MenuMode.Stunt, "player_fury", "player_bhawk");
         Assert.Equal("stunt_flying", first.Scenario);
-        Assert.Equal(2, first.Players);
+        Assert.Equal(2, first.Aircraft.Players);
 
         var second = SessionSpec.FromMenu(cli, "C2", new[] { "player_kestrel" }, MenuMode.Free);
         Assert.Equal("C2", second.Chapter);
-        Assert.Equal("player_kestrel", second.PlaneName);
-        Assert.Equal(new[] { "player_kestrel" }, second.PlaneNames);
-        Assert.Equal(1, second.Players);
+        Assert.Equal("player_kestrel", second.Aircraft.PlaneName);
+        Assert.Equal(new[] { "player_kestrel" }, second.Aircraft.PlaneNames);
+        Assert.Equal(1, second.Aircraft.Players);
         Assert.False(second.Stunt);
         Assert.Equal("zeppelin_run", second.Scenario);
     }
@@ -209,9 +209,9 @@ public class SessionSpecMenuTests
         var patched = SessionSpec.FromMenu(first, "C2", new[] { "player_kestrel" }, MenuMode.Free);
 
         Assert.Equal(fresh.Chapter, patched.Chapter);
-        Assert.Equal(fresh.PlaneName, patched.PlaneName);
-        Assert.Equal(fresh.PlaneNames, patched.PlaneNames);
-        Assert.Equal(fresh.Players, patched.Players);
+        Assert.Equal(fresh.Aircraft.PlaneName, patched.Aircraft.PlaneName);
+        Assert.Equal(fresh.Aircraft.PlaneNames, patched.Aircraft.PlaneNames);
+        Assert.Equal(fresh.Aircraft.Players, patched.Aircraft.Players);
         Assert.Equal(fresh.Stunt, patched.Stunt);
         Assert.Equal(fresh.Versus, patched.Versus);
         Assert.Equal(fresh.Mode, patched.Mode);
@@ -244,7 +244,7 @@ public class SessionSpecMenuTests
         {
             many.Add("player_bhawk");
         }
-        Assert.Equal(Display.SplitScreen.MaxPlayers, SessionSpec.FromMenu(Cli(), "C1", many, MenuMode.Free).Players);
+        Assert.Equal(Display.SplitScreen.MaxPlayers, SessionSpec.FromMenu(Cli(), "C1", many, MenuMode.Free).Aircraft.Players);
     }
 
     // ---- The third mode and its chapter roster ---------------------------------------------------
@@ -362,8 +362,8 @@ public class SessionSpecMenuTests
         var fourPlayers = SessionSpec.FromMenu(Cli(), "C1",
             new[] { "player_bhawk", "player_fury", "player_kestrel", "player_warhawk" }, MenuMode.Stunt, def);
 
-        Assert.Equal(1, onePlayer.Players);
-        Assert.Equal(4, fourPlayers.Players);
+        Assert.Equal(1, onePlayer.Aircraft.Players);
+        Assert.Equal(4, fourPlayers.Aircraft.Players);
         Assert.Equal(def.NumWingmen, onePlayer.IaDef!.NumWingmen);
         Assert.Equal(def.NumWingmen, fourPlayers.IaDef!.NumWingmen);
         Assert.Equal(onePlayer.IaDef!.NumWingmen, fourPlayers.IaDef!.NumWingmen);
@@ -379,10 +379,10 @@ public class SessionSpecMenuTests
         var spec = SessionSpec.FromMenu(Cli(), "C4", new[] { "player_fury", "player_bhawk" },
             MenuMode.Free, iaDef: null, loadouts: new Flight.Weapons.LoadoutChoice?[] { mine, null });
 
-        Assert.Equal(2, spec.MenuLoadouts.Count);
-        Assert.Equal("wep_14", spec.MenuLoadouts[0]!.PylonFor(1));
-        Assert.Null(spec.MenuLoadouts[1]);
-        Assert.Empty(Menu(Cli(), "C4", MenuMode.Free, "player_fury").MenuLoadouts);
+        Assert.Equal(2, spec.Aircraft.MenuLoadouts.Count);
+        Assert.Equal("wep_14", spec.Aircraft.MenuLoadouts[0]!.PylonFor(1));
+        Assert.Null(spec.Aircraft.MenuLoadouts[1]);
+        Assert.Empty(Menu(Cli(), "C4", MenuMode.Free, "player_fury").Aircraft.MenuLoadouts);
     }
 
     /// <summary>A cabin launch is co-op flight over the story position, at the number of seats that
@@ -395,11 +395,11 @@ public class SessionSpecMenuTests
         var pair = SessionSpec.FromCampaign(Cli(), "Rosie", 3,
             new[] { "player_bhawk", "player_fury" }, 2);
 
-        Assert.Equal(1, solo.Players);
-        Assert.Equal(2, pair.Players);
+        Assert.Equal(1, solo.Aircraft.Players);
+        Assert.Equal(2, pair.Aircraft.Players);
         Assert.True(pair.Coop);
         Assert.Equal(SessionMode.Fly, pair.Mode);
-        Assert.Equal("player_bhawk", pair.PlaneName);
+        Assert.Equal("player_bhawk", pair.Aircraft.PlaneName);
     }
 
     /// <summary>⚠ Why a cabin launch has to hand its join-flow pad binding over rather than let the
@@ -432,8 +432,8 @@ public class SessionSpecMenuTests
             MenuMode.Stunt, WizardDef("stunt_flying"));
 
         Assert.Null(Session.Roster.HumanFieldPlanes.InstantActionOverride(spec, "player_bhawk"));
-        Assert.Equal("player_bhawk", Session.Roster.HumanFieldPlanes.PlaneFor(spec, 0));
-        Assert.Equal("player_fury", Session.Roster.HumanFieldPlanes.PlaneFor(spec, 1));
+        Assert.Equal("player_bhawk", Session.Roster.HumanFieldPlanes.PlaneFor(spec.Aircraft, 0));
+        Assert.Equal("player_fury", Session.Roster.HumanFieldPlanes.PlaneFor(spec.Aircraft, 1));
     }
 
     /// <summary>A def read off a file has no per-player pick behind it, so its one player_plane

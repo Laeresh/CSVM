@@ -303,11 +303,11 @@ internal static class SeatFields
             return null;
         }
 
-        var seats = Net.NetSeats.LocalPanes(spec.Players);
+        var seats = Net.NetSeats.LocalPanes(spec.Aircraft.Players);
         int left = Net.NetSeats.AddBots(seats, Net.NetSeats.OfflinePeer, ResolveBots(spec, seats, messages, rules));
         Net.NetSeats.Validate(seats, Net.NetSeats.OfflinePeer);
         var inv = System.Globalization.CultureInfo.InvariantCulture;
-        Log.Info("core", $"local roster of {seats.Count} seat(s), {seats.Count - spec.Players} of them bots{(left > 0 ? $", {left.ToString(inv)} left out of the {Net.NetSeats.MaxPlayers.ToString(inv)}-seat field" : "")}");
+        Log.Info("core", $"local roster of {seats.Count} seat(s), {seats.Count - spec.Aircraft.Players} of them bots{(left > 0 ? $", {left.ToString(inv)} left out of the {Net.NetSeats.MaxPlayers.ToString(inv)}-seat field" : "")}");
         LogBotSeats("local", seats);
         return seats.ToArray();
     }
@@ -318,7 +318,7 @@ internal static class SeatFields
     internal static Net.NetSeat[] CliHostField(SessionSpec spec, Net.INetTransport wire, Messages messages)
     {
         var seats = new List<Net.NetSeat>();
-        for (int i = 0; i < spec.Players && seats.Count < Net.NetSeats.MaxPlayers; i++)
+        for (int i = 0; i < spec.Aircraft.Players && seats.Count < Net.NetSeats.MaxPlayers; i++)
         {
             seats.Add(new Net.NetSeat
             {
@@ -327,7 +327,7 @@ internal static class SeatFields
                 FlownHere = true,
                 Callsign = Net.NetSeats.PlayerTag(i),
                 Unnamed = i == 0,
-                PlaneNode = i < spec.PlaneNames.Count ? spec.PlaneNames[i] : spec.PlaneName,
+                PlaneNode = i < spec.Aircraft.PlaneNames.Count ? spec.Aircraft.PlaneNames[i] : spec.Aircraft.PlaneName,
             });
         }
 
@@ -344,7 +344,7 @@ internal static class SeatFields
                 SeatIndex = seats.Count,
                 Callsign = $"guest {peer.ToString(System.Globalization.CultureInfo.InvariantCulture)}",
                 Unnamed = true,
-                PlaneNode = spec.PlaneName,
+                PlaneNode = spec.Aircraft.PlaneName,
             });
         }
 
@@ -389,7 +389,7 @@ internal static class SeatFields
     /// <summary>Why <paramref name="course"/> refuses the planes <paramref name="spec"/> names, each pane's and
     /// each bot's that is not Random, or null where it admits them all (<see cref="Flight.Modes.Course.Refuses"/>).</summary>
     internal static string? CoursePlaneRefusal(SessionSpec spec, Flight.Modes.Course course) =>
-        course.Refuses(System.Linq.Enumerable.Concat(spec.PlaneNames.Count > 0 ? spec.PlaneNames : new[] { spec.PlaneName },
+        course.Refuses(System.Linq.Enumerable.Concat(spec.Aircraft.PlaneNames.Count > 0 ? spec.Aircraft.PlaneNames : new[] { spec.Aircraft.PlaneName },
             System.Linq.Enumerable.OfType<string>(System.Linq.Enumerable.Select(spec.VsBots, bot => bot.Plane))));
 
     /// <summary>Remake-only rule (docs/org/multiplayer-messages.md, the bot outlaw paragraph).

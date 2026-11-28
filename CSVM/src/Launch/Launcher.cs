@@ -321,7 +321,7 @@ public partial class Launcher : Node3D
         }
         // Read by both AI pickers, for the same reason the two statics above are statics. It
         // settles once per launch, and no pilot or gunner chooses it for itself.
-        Flight.Ai.AiTargetRanking.AircraftFirst = _spec.AircraftFirstTargeting;
+        Flight.Ai.AiTargetRanking.AircraftFirst = _spec.Aircraft.AircraftFirstTargeting;
         _captureDirector = new Tooling.CaptureDirector(_spec);
         _gltfExporter = new Tooling.GltfExporter(_spec);
         if (_spec.Host.ControlPort is int controlPort)
@@ -471,7 +471,7 @@ public partial class Launcher : Node3D
             // Pass --no-det to capture with your overrides applied.
             int dropped = Config.OverrideCount;
             Config.ClearOverrides();
-            ulong liverySeed = _spec.PaintSeedExplicit ? _spec.PaintSeed : Rng.SeedFor(Rng.Paint);
+            ulong liverySeed = _spec.Aircraft.PaintSeedExplicit ? _spec.Aircraft.PaintSeed : Rng.SeedFor(Rng.Paint);
             float dtMs = GameClock.FixedDt * 1000f;
             Log.Info("core", $"det clock=fixed dt_ms={dtMs:0.###} seed={_masterSeed} spawn={_spec.Placement.SpawnIndex} livery_seed={liverySeed} pads=off jitter={_spec.Placement.JitterDeg:0.###} config=defaults dropped_overrides={dropped} via={_spec.DetVia}");
         }
@@ -506,7 +506,7 @@ public partial class Launcher : Node3D
             || (!_spec.Det && OptionsStore.UserOptions().Load().RocketCraters == true);
         // The flight text block, defaulting OFF: the original draws no such readout. ⚠ No screen
         // offers it. The saved key and --hud-text are its only doors, the same pair the carve has.
-        Flight.Hud.FlightHud.TextBlockEnabled = _spec.HudText
+        Flight.Hud.FlightHud.TextBlockEnabled = _spec.Aircraft.HudText
             || (!_spec.Det && OptionsStore.UserOptions().Load().FlightTextBlock == true);
         // The cockpit loop's throttle pitch, a remake-only rule. ⚠ No screen offers it; the saved key
         // is its one door. A --det run drops the key, so a suite states the rule it tests.
@@ -811,9 +811,9 @@ public partial class Launcher : Node3D
         }
 
         // VR is one local seat in every mode, so a command line asking for splitscreen flies one.
-        if (_xr != null && _spec.Players > 1)
+        if (_xr != null && _spec.Aircraft.Players > 1)
         {
-            Log.Warn("core", $"xr: --players={_spec.Players} refused, {PlayerSetupFeature.VrOneSeat} Flying one seat");
+            Log.Warn("core", $"xr: --players={_spec.Aircraft.Players} refused, {PlayerSetupFeature.VrOneSeat} Flying one seat");
             _spec = _spec.WithOneSeat();
             _cli = _cli.WithOneSeat();
         }
@@ -1026,7 +1026,7 @@ public partial class Launcher : Node3D
         // in, to a timestamped .glb under the repo's git-ignored Exports/ folder.
         if (@event is InputEventKey { Pressed: true, Echo: false, Keycode: Key.F10 })
         {
-            Tooling.GltfExporter.ExportToExports(_session?.Plane, _spec.PlaneName);
+            Tooling.GltfExporter.ExportToExports(_session?.Plane, _spec.Aircraft.PlaneName);
             return;
         }
     }
@@ -1176,7 +1176,7 @@ public partial class Launcher : Node3D
         }
         Flight.Weapons.StockLoadouts.Supplement =
             Tooling.SyntheticPlane.LoadoutsUnder(Tooling.SyntheticData.FixturesUnder(repoRoot));
-        SessionSpec.DefaultPlane = Tooling.SyntheticPlane.Plane;
+        AircraftSpec.DefaultPlane = Tooling.SyntheticPlane.Plane;
         string families = string.Join(",", System.Linq.Enumerable.Select(UI.Menu.Original.SyntheticShell.TreeFamilies, f => f.Name));
         Log.Warn("core", $"SYNTHETIC DATA: --synthetic-data reads the invented tree {synthetic} (families {families}) in place of the data root {replaced}{(installThere ? ", whose extraction this run does not read" : "")}");
         return synthetic;
@@ -2109,13 +2109,13 @@ public partial class Launcher : Node3D
     private void BindMenuPads(IReadOnlyList<int[]> pads)
     {
         _menuPads = null;
-        if (_spec.Players <= 1)
+        if (_spec.Aircraft.Players <= 1)
         {
             return;
         }
 
-        _menuPads = new int[_spec.Players][];
-        for (int i = 0; i < _spec.Players; i++)
+        _menuPads = new int[_spec.Aircraft.Players][];
+        for (int i = 0; i < _spec.Aircraft.Players; i++)
         {
             _menuPads[i] = pads[i];
         }

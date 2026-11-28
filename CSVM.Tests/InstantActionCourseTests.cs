@@ -168,8 +168,8 @@ public class InstantActionCourseTests
         Assert.Equal(cli.Mission, menu.Mission);
         Assert.Equal(cli.Stunt, menu.Stunt);
         Assert.Equal(cli.Versus, menu.Versus);
-        Assert.Equal(cli.Players, menu.Players);
-        Assert.Equal(cli.PlaneName, menu.PlaneName);
+        Assert.Equal(cli.Aircraft.Players, menu.Aircraft.Players);
+        Assert.Equal(cli.Aircraft.PlaneName, menu.Aircraft.PlaneName);
         Assert.Equal(cli.IaDef, menu.IaDef);
         Assert.Equal(cli.VsBots.Count, menu.VsBots.Count);
         Assert.Equal(DogfightMissionType.Deathmatch, menu.MissionType);
@@ -190,8 +190,8 @@ public class InstantActionCourseTests
         Assert.Equal(cli.Chapter, menu.Chapter);
         Assert.Equal(cli.Mission, menu.Mission);
         Assert.Equal(cli.Stunt, menu.Stunt);
-        Assert.Equal(cli.Players, menu.Players);
-        Assert.Equal(2, menu.Players);
+        Assert.Equal(cli.Aircraft.Players, menu.Aircraft.Players);
+        Assert.Equal(2, menu.Aircraft.Players);
         Assert.Equal(cli.VsBots.Select(b => (b.Plane, b.Skill)), menu.VsBots.Select(b => (b.Plane, b.Skill)));
         Assert.Equal(DogfightMissionType.StuntRace, menu.MissionType);
         Assert.Equal(cli.MissionType, menu.MissionType);
@@ -222,7 +222,7 @@ public class InstantActionCourseTests
         Assert.Equal(cli.Mission, menu.Mission);
         Assert.Equal(cli.Stunt, menu.Stunt);
         Assert.Equal(cli.Versus, menu.Versus);
-        Assert.Equal(cli.Players, menu.Players);
+        Assert.Equal(cli.Aircraft.Players, menu.Aircraft.Players);
         Assert.Equal(cli.IaDef, menu.IaDef);
         Assert.Equal(cli.VsBots.Select(b => (b.Plane, b.Skill)), menu.VsBots.Select(b => (b.Plane, b.Skill)));
         Assert.Equal(DogfightMissionType.StuntRace, menu.MissionType);
