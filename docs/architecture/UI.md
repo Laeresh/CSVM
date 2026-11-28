@@ -299,6 +299,13 @@ it, and a hold of no seconds runs on without a frame of its own. `Play` is the w
 mounts the node, runs a `BootSequence` over the caller's film call, and frees everything before the
 handoff.
 
+## src/UI/Screens/LogoCard.cs
+CSVM's own logo, held on black after the engine's splash and ahead of the boot sequence, so it plays
+exactly when `BootSequence` does. The picture is `logo-splash.png`, kept rather than imported like
+the engine's splash, rendered from `packaging/logo-splash.svg`. It mounts on `HudLayers.Board`
+like `BootCard`, skips on `CinemaScreen.BootKeys` so one rule ends every boot screen, and starts
+its clock on its first drawn frame, because the first frame's delta carries the launch's setup.
+
 ## src/UI/Boards/BoardPalette.cs
 The ink a campaign board writes in, one palette per background family, because the screens are
 painted art and the grey the flight check's forms use is invisible on the cabin's dark hangar. The
