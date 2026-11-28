@@ -1654,7 +1654,7 @@ public partial class Launcher : Node3D
         Mech3.PlaneRigPatch.PlayerNotice = message => _menu.Host?.Features.Get<MenuNoticeFeature>().Post(message);
         if (_spec.PlaysBootSequence)
         {
-            _audio.PlayBoot(() => ShowMenu(MenuReturnDestination.TopLevel));
+            UI.Screens.LogoCard.Play(this, () => _audio.PlayBoot(() => ShowMenu(MenuReturnDestination.TopLevel)));
             return;
         }
 
