@@ -318,7 +318,7 @@ public sealed class CareerEvents
             && (!w.Mutiny || s.MutinyBrewing)
             && (!w.Lawful || Heat.Lawful(s.Voyage.Moored, Factions.Shipped))
             && (!w.CellsSound || !s.Zeppelin.GasCellsWrecked)
-            && (!w.Captive || s.Captives.Count > 0)
+            && (!w.Captive || s.Spoils.Captives.Count > 0)
             && (!w.QuartersRoom || !s.QuartersFull)
             && (w.Aboard is not { } role || s.Crew.Any(c => c.Role == role && c.IsFit))
             && (!ev.NeedsMember || MembersOf(w, s).Count >= Math.Max(1, w.Members))

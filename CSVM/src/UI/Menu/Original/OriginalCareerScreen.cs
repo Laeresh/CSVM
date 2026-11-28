@@ -639,7 +639,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 state.Zeppelin.SetLevel(ZeppelinModule.Brig, Zeppelin.MaxLevel);
                 var takers = new[] { FactionKind.Corporation, FactionKind.PirateGang }
                     .Select(k => Factions.Shipped.All.FirstOrDefault(f => f.Kind == k)?.Id).ToList();
-                state.RestoreCaptives(takers.Select((f, i) => Captive.Roll(state.Seed, state.Day, 1, i, 2, state.Tunes, f)));
+                state.Spoils.RestoreCaptives(takers.Select((f, i) => Captive.Roll(state.Seed, state.Day, 1, i, 2, state.Tunes, f)));
                 if (state.Rivals.Aces.FirstOrDefault(a => a.State == AceState.Active) is { } caught)
                 {
                     state.SettleAce(caught.Id, downed: true, bailed: true, threat: 3);
@@ -647,7 +647,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
                 _host.Open(OriginalScreen.CareerPort);
                 (_portPage, _listTop, _keeping) = (SellPage, 0, null);
-                _host.FocusKey(TradeRowPrefix + ((3 * state.Captives.Count) - 2).ToString(CultureInfo.InvariantCulture));
+                _host.FocusKey(TradeRowPrefix + ((3 * state.Spoils.Captives.Count) - 2).ToString(CultureInfo.InvariantCulture));
                 break;
             case "crew":
             case "crew-scrolled":
@@ -883,12 +883,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 break;
             case OriginalScreen.CareerSalvage when state != null:
                 // Each item's take row on the left page, its sell row level with it on the right.
-                for (int i = 0; i < Math.Min(state.Salvage.Count, ListedSalvage); i++)
+                for (int i = 0; i < Math.Min(state.Spoils.Salvage.Count, ListedSalvage); i++)
                 {
                     float y = BodyTop + LinePitch + (i * RowHeight);
-                    rows.Add(ListRow(SalvageTakePrefix, i, SalvageName(state.Salvage[i]), LeftX, y,
-                        state.Salvage[i].Kind != SalvageKind.Airframe || !state.HangarFull));
-                    rows.Add(ListRow(SalvageSellPrefix, i, Money(state.SalvageSalePrice(state.Salvage[i])), RightX, y));
+                    rows.Add(ListRow(SalvageTakePrefix, i, SalvageName(state.Spoils.Salvage[i]), LeftX, y,
+                        state.Spoils.Salvage[i].Kind != SalvageKind.Airframe || !state.HangarFull));
+                    rows.Add(ListRow(SalvageSellPrefix, i, Money(state.Spoils.SalvageSalePrice(state.Spoils.Salvage[i])), RightX, y));
                 }
 
                 rows.Add(Plaque(SalvageDoneKey, "DONE", 4));
@@ -1582,7 +1582,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     // Why ACCEPT is refused, as CareerState.Accept refuses: the career over, a waiting prize, raiders or an event.
     private static string? AcceptRefusal(CareerState state) =>
         state.Finished ? CareerFeature.Over
-        : state.PrizePending ? "A captured prize waits: settle it at PORT, SELL."
+        : state.Spoils.PrizePending ? "A captured prize waits: settle it at PORT, SELL."
         : state.PendingDefence != null ? "Raiders are closing in!"
         : state.PendingEvent != null ? "An event waits on the bridge."
         : null;
@@ -2329,11 +2329,11 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private void ComposeSalvage(CareerState state, BoardLayers layers)
     {
         Line(layers, "SALVAGE", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
-        Line(layers, string.Format(CultureInfo.InvariantCulture, "Take into the hold: {0} pick(s) left.", state.SalvagePicks),
+        Line(layers, string.Format(CultureInfo.InvariantCulture, "Take into the hold: {0} pick(s) left.", state.Spoils.SalvagePicks),
             LeftX, BodyTop, SmallFont, BoardInk.Detail);
         Line(layers, "SELL AT ONCE", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
         Line(layers, "The employer takes the rest.", RightX, BodyTop, SmallFont, BoardInk.Detail);
-        Refusals(layers, state.Salvage.Take(ListedSalvage).Select(s => s.Kind == SalvageKind.Airframe && state.HangarFull ? DeckFull : null),
+        Refusals(layers, state.Spoils.Salvage.Take(ListedSalvage).Select(s => s.Kind == SalvageKind.Airframe && state.HangarFull ? DeckFull : null),
             LeftX, BodyTop + LinePitch + (ListedSalvage * RowHeight) + 8f);
     }
 
@@ -2463,7 +2463,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     // The salvage page while a pool waits, else the bridge.
     private void OpenBridgeOrSalvage()
     {
-        if (_career.Current is { Salvage.Count: > 0 })
+        if (_career.Current is { Spoils.Salvage.Count: > 0 })
         {
             _host.Open(OriginalScreen.CareerSalvage);
         }
@@ -2477,7 +2477,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private void PickSalvage(int index, bool sell)
     {
         _career.PickSalvage(index, sell);
-        if (_career.Current is not { Salvage.Count: > 0 })
+        if (_career.Current is not { Spoils.Salvage.Count: > 0 })
         {
             OpenBridge();
         }
@@ -2636,7 +2636,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         var lines = new List<(string Text, string? Why, Func<bool> Act, string[] Tag)>();
         if (Keeping(state) is { } keep)
         {
-            var kept = state.FoundPlanes[keep];
+            var kept = state.Spoils.FoundPlanes[keep];
             for (int i = 0; i < state.Planes.Count; i++)
             {
                 int index = i;
@@ -2653,31 +2653,31 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             return lines;
         }
 
-        for (int i = 0; i < state.FoundPlanes.Count; i++)
+        for (int i = 0; i < state.Spoils.FoundPlanes.Count; i++)
         {
             int index = i;
-            var plane = state.FoundPlanes[i];
+            var plane = state.Spoils.FoundPlanes[i];
             var tag = new[]
             {
                 plane.Build.Name + ", found aboard a prize",
                 _career.AirframeLabel(plane.Build.Airframe) + " in its stock fit",
                 state.HangarFull ? "The deck is full: KEEP IT sells a plane." : "There is room for it on the deck.",
             };
-            lines.Add((Cells(null, plane.Build.Name + ": SELL IT", state.FoundPlaneSalePrice(i)), null, () => _career.SellFoundPlane(index), tag));
+            lines.Add((Cells(null, plane.Build.Name + ": SELL IT", state.Spoils.FoundPlaneSalePrice(i)), null, () => _career.SellFoundPlane(index), tag));
             lines.Add((Blank(plane.Build.Name + ": KEEP IT"), null, () => AskKeep(state, index), tag));
         }
 
-        for (int i = 0; i < state.ZeppelinPrizes.Count; i++)
+        for (int i = 0; i < state.Spoils.ZeppelinPrizes.Count; i++)
         {
             int index = i;
-            var prize = state.ZeppelinPrizes[i];
+            var prize = state.Spoils.ZeppelinPrizes[i];
             int ransom = prize.Ransom(state.Tunes);
             var tag = new[] { "Captured zeppelin " + prize.Node, "Sold for " + Money(prize.Price) + " or ransomed for " + Money(ransom) };
             lines.Add((Cells(null, "Zeppelin: SELL", prize.Price), null, () => _career.SettleZeppelinPrize(index, ransom: false), tag));
             lines.Add((Cells(null, "Zeppelin: RANSOM", ransom), null, () => _career.SettleZeppelinPrize(index, ransom: true), tag));
         }
 
-        foreach (var (kind, n) in state.Crates.Where(c => c.Value > 0).OrderBy(c => c.Key))
+        foreach (var (kind, n) in state.Spoils.Crates.Where(c => c.Value > 0).OrderBy(c => c.Key))
         {
             int price = state.Market.CargoPrice(kind);
             var tag = new[]
@@ -2692,10 +2692,10 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         // Each captive's RANSOM with its name, RECRUIT naming what joins (a rival's named ace) and RELEASE
         // naming whom it flew for. The action leads, so a long name scrolls in its cell. Refusals: the career over, full quarters.
         string? over = state.Finished ? CareerFeature.Over : null;
-        for (int i = 0; i < state.Captives.Count; i++)
+        for (int i = 0; i < state.Spoils.Captives.Count; i++)
         {
             int index = i;
-            var captive = state.Captives[i];
+            var captive = state.Spoils.Captives[i];
             string name = captive.Name(_career.Names);
             string? flew = Factions.Shipped.Of(captive.Faction)?.Name ?? captive.Faction;
             string joins = captive.Ace != null ? "the rival ace" : captive.Rank == CaptiveRank.Pilot ? "the pilot" : "the hand";
@@ -2711,7 +2711,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     }
 
     // The found plane a KEEP IT asks about, while it still waits.
-    private int? Keeping(CareerState state) => _keeping is { } found && found < state.FoundPlanes.Count ? found : null;
+    private int? Keeping(CareerState state) => _keeping is { } found && found < state.Spoils.FoundPlanes.Count ? found : null;
 
     // KEEP IT: kept at once with room on the deck, else the page asks which gang plane to sell.
     private bool AskKeep(CareerState state, int found)
@@ -2740,14 +2740,14 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         Line(layers, "PRIZES", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
         var lines = new List<string>
         {
-            string.Format(CultureInfo.InvariantCulture, "Cargo hold: {0} of {1} crates", state.CrateCount, state.Zeppelin.CargoHoldCap),
-            string.Format(CultureInfo.InvariantCulture, "Brig: {0} of {1} captives", state.Captives.Count, state.Zeppelin.BrigCap),
+            string.Format(CultureInfo.InvariantCulture, "Cargo hold: {0} of {1} crates", state.Spoils.CrateCount, state.Zeppelin.CargoHoldCap),
+            string.Format(CultureInfo.InvariantCulture, "Brig: {0} of {1} captives", state.Spoils.Captives.Count, state.Zeppelin.BrigCap),
         };
         if (Keeping(state) is { } keep)
         {
-            lines.Add("Sell a plane to keep " + state.FoundPlanes[keep].Build.Name + ".");
+            lines.Add("Sell a plane to keep " + state.Spoils.FoundPlanes[keep].Build.Name + ".");
         }
-        else if (state.PrizePending)
+        else if (state.Spoils.PrizePending)
         {
             lines.Add("Settle each prize to take a contract.");
         }

@@ -21,17 +21,17 @@ public class CareerSalvageTests
     {
         var state = Flown(Tunes(0), true, Down(bailed: true));
 
-        Assert.Equal(5, state.Salvage.Count);
-        Assert.Equal(2, state.Salvage.Count(s => s.Kind == SalvageKind.Gun));
-        Assert.Contains(state.Salvage, s => s.Kind == SalvageKind.Gun && s.Gun == new GunChoice(2, true) && s.Count == 2);
-        Assert.Contains(state.Salvage, s => s.Kind == SalvageKind.Engine && s.Engine == 1 && s.Airframe == 5);
-        Assert.Contains(state.Salvage, s => s.Kind == SalvageKind.Rockets && s.Rocket == "wep_07" && s.Count == 4);
-        Assert.Contains(state.Salvage, s => s.Kind == SalvageKind.Airframe && s.Airframe == 5);
-        Assert.Equal(state.Salvage.OrderByDescending(state.SalvageSalePrice), state.Salvage);
-        Assert.True(state.SalvagePicks > 0);
+        Assert.Equal(5, state.Spoils.Salvage.Count);
+        Assert.Equal(2, state.Spoils.Salvage.Count(s => s.Kind == SalvageKind.Gun));
+        Assert.Contains(state.Spoils.Salvage, s => s.Kind == SalvageKind.Gun && s.Gun == new GunChoice(2, true) && s.Count == 2);
+        Assert.Contains(state.Spoils.Salvage, s => s.Kind == SalvageKind.Engine && s.Engine == 1 && s.Airframe == 5);
+        Assert.Contains(state.Spoils.Salvage, s => s.Kind == SalvageKind.Rockets && s.Rocket == "wep_07" && s.Count == 4);
+        Assert.Contains(state.Spoils.Salvage, s => s.Kind == SalvageKind.Airframe && s.Airframe == 5);
+        Assert.Equal(state.Spoils.Salvage.OrderByDescending(state.Spoils.SalvageSalePrice), state.Spoils.Salvage);
+        Assert.True(state.Spoils.SalvagePicks > 0);
 
         // No bail, no airframe.
-        Assert.DoesNotContain(Flown(Tunes(0), true, Down(bailed: false)).Salvage, s => s.Kind == SalvageKind.Airframe);
+        Assert.DoesNotContain(Flown(Tunes(0), true, Down(bailed: false)).Spoils.Salvage, s => s.Kind == SalvageKind.Airframe);
     }
 
     [Fact]
@@ -44,8 +44,8 @@ public class CareerSalvageTests
             Flown(Tunes(0), true, Down(bailed: true) with { ByGang = false }),
         })
         {
-            Assert.Empty(state.Salvage);
-            Assert.Equal(0, state.SalvagePicks);
+            Assert.Empty(state.Spoils.Salvage);
+            Assert.Equal(0, state.Spoils.SalvagePicks);
         }
     }
 
@@ -54,7 +54,7 @@ public class CareerSalvageTests
     {
         var down = Down(bailed: false) with { Rockets = new Dictionary<string, int> { ["wep_04"] = 6, ["wep_07"] = 4 } };
 
-        var rockets = Flown(Tunes(0), true, down).Salvage.Where(s => s.Kind == SalvageKind.Rockets).ToList();
+        var rockets = Flown(Tunes(0), true, down).Spoils.Salvage.Where(s => s.Kind == SalvageKind.Rockets).ToList();
 
         Assert.False(CareerTunes.Default.RocketPrices.ContainsKey("wep_04"));
         Assert.Equal("wep_07", Assert.Single(rockets).Rocket);
@@ -65,8 +65,8 @@ public class CareerSalvageTests
     {
         var state = Flown(Tunes(1), true, Down(bailed: true), Down(bailed: false));
 
-        Assert.Equal(SalvageKind.Airframe, Assert.Single(state.Salvage).Kind);
-        Assert.Empty(Flown(Tunes(1), true, Down(bailed: false)).Salvage);
+        Assert.Equal(SalvageKind.Airframe, Assert.Single(state.Spoils.Salvage).Kind);
+        Assert.Empty(Flown(Tunes(1), true, Down(bailed: false)).Spoils.Salvage);
     }
 
     [Fact]
@@ -74,9 +74,9 @@ public class CareerSalvageTests
     {
         var tunes = Tunes(0.5);
         var downs = Enumerable.Repeat(Down(bailed: false), 6).ToArray();
-        var first = Flown(tunes, true, downs).Salvage;
+        var first = Flown(tunes, true, downs).Spoils.Salvage;
 
-        Assert.Equal(first, Flown(tunes, true, downs).Salvage);
+        Assert.Equal(first, Flown(tunes, true, downs).Spoils.Salvage);
         Assert.InRange(first.Count, 1, (6 * 4) - 1);
     }
 
@@ -94,25 +94,25 @@ public class CareerSalvageTests
         int cash = state.Ledger.Cash;
 
         // Sell the engine at the sell rate; take the twin gun as two barrels.
-        var engine = state.Salvage.Single(s => s.Kind == SalvageKind.Engine);
-        Assert.True(state.PickSalvage(Index(state, engine), sell: true));
+        var engine = state.Spoils.Salvage.Single(s => s.Kind == SalvageKind.Engine);
+        Assert.True(state.Spoils.PickSalvage(Index(state, engine), sell: true));
         Assert.Equal(cash + state.Market.SellPrice(EngineStock.Of(5, 1).CataloguePrice), state.Ledger.Cash);
         Assert.Empty(state.Hold.Engines);
-        Assert.True(state.PickSalvage(Index(state, state.Salvage.Single(s => s.Gun.Twin)), sell: false));
+        Assert.True(state.Spoils.PickSalvage(Index(state, state.Spoils.Salvage.Single(s => s.Gun.Twin)), sell: false));
         Assert.Equal(2, state.Hold.GunsOf(new GunStock(2)));
 
         // The airframe joins the gang bare, in the enemy's paint; the last pick hands the rest over.
         int planes = state.Planes.Count;
-        Assert.True(state.PickSalvage(Index(state, state.Salvage.Single(s => s.Kind == SalvageKind.Airframe)), sell: false, "Devastator"));
+        Assert.True(state.Spoils.PickSalvage(Index(state, state.Spoils.Salvage.Single(s => s.Kind == SalvageKind.Airframe)), sell: false, "Devastator"));
         var plane = state.Planes[planes];
         Assert.Equal("Devastator 1", plane.Build.Name);
         Assert.Equal(CustomPlaneDef.EngineNone, plane.Build.Engine);
         Assert.All(plane.Build.Guns, g => Assert.True(g.IsEmpty));
         Assert.Equal(0, plane.TotalZoneDamage);
         Assert.True(plane.ShippedSkins);
-        Assert.Empty(state.Salvage);
-        Assert.Equal(0, state.SalvagePicks);
-        Assert.False(state.PickSalvage(0, sell: true));
+        Assert.Empty(state.Spoils.Salvage);
+        Assert.Equal(0, state.Spoils.SalvagePicks);
+        Assert.False(state.Spoils.PickSalvage(0, sell: true));
     }
 
     [Fact]
@@ -171,13 +171,13 @@ public class CareerSalvageTests
 
         var loaded = CareerStore.Deserialize(text)!;
 
-        Assert.Equal(state.Salvage, loaded.Salvage);
-        Assert.Equal(2, loaded.SalvagePicks);
+        Assert.Equal(state.Spoils.Salvage, loaded.Spoils.Salvage);
+        Assert.Equal(2, loaded.Spoils.SalvagePicks);
         Assert.Equal(text, CareerStore.Serialize(loaded));
 
-        state.EndSalvage();
+        state.Spoils.EndSalvage();
         Assert.DoesNotContain("\"salvage\"", CareerStore.Serialize(state), System.StringComparison.Ordinal);
-        Assert.Empty(CareerStore.Deserialize(CareerStore.Serialize(state))!.Salvage);
+        Assert.Empty(CareerStore.Deserialize(CareerStore.Serialize(state))!.Spoils.Salvage);
     }
 
     private static CareerTunes Tunes(double ruin) => new() { SalvageRuinChance = ruin };
@@ -199,17 +199,17 @@ public class CareerSalvageTests
     // Sets the pool's picks to n through the store's seam, whatever the contract's skulls gave.
     private static void Pick(CareerState state, int n)
     {
-        var pool = state.Salvage.ToList();
-        state.EndSalvage();
-        state.RestoreSalvage(pool, n);
+        var pool = state.Spoils.Salvage.ToList();
+        state.Spoils.EndSalvage();
+        state.Spoils.RestoreSalvage(pool, n);
     }
 
-    private static int Index(CareerState state, SalvageItem item) => state.Salvage.ToList().IndexOf(item);
+    private static int Index(CareerState state, SalvageItem item) => state.Spoils.Salvage.ToList().IndexOf(item);
 
     // Takes the pool's airframe into the gang and returns the plane it became.
     private static PlaneInstance TakeAirframe(CareerState state)
     {
-        Assert.True(state.PickSalvage(Index(state, state.Salvage.Single(s => s.Kind == SalvageKind.Airframe)), sell: false));
+        Assert.True(state.Spoils.PickSalvage(Index(state, state.Spoils.Salvage.Single(s => s.Kind == SalvageKind.Airframe)), sell: false));
         return state.Planes[^1];
     }
 }

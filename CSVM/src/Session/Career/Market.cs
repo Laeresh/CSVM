@@ -215,13 +215,13 @@ public sealed class Market
     /// <see cref="CargoPrice"/>; refused when the hold lacks them.</summary>
     public bool SellCargo(GoodsKind kind, int count)
     {
-        int held = _career.Crates.GetValueOrDefault(kind);
+        int held = _career.Spoils.Crates.GetValueOrDefault(kind);
         if (count <= 0 || count > held)
         {
             return false;
         }
 
-        _career.StowCrates(kind, -count);
+        _career.Spoils.StowCrates(kind, -count);
         _career.Ledger.Earn(_career.Day, LedgerCategory.Sale, count * CargoPrice(kind), FormattableString.Invariant($"{count} x {kind} crate"));
         return true;
     }

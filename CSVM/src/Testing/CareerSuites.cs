@@ -896,8 +896,8 @@ internal static class CareerSuites
         state.Accept(crossed!.Id);
         var outcome = state.CompleteSortie(ending.Result);
         bool overLand = downs.TakeLast(cross.Count).Any(d => d.OverLand);
-        ctx.Check(outcome.Fee > 0 && state.Standing.Of(crossed.EmployerFaction) == -tunes.DoubleCrossStandingLoss && (state.Salvage.Count > 0 || !overLand),
-            $"the debrief pays {outcome.Fee}, leaves {state.Salvage.Count} salvage item(s) (a cross wreck over land: {overLand}) and drops {crossed.EmployerFaction}'s standing to {state.Standing.Of(crossed.EmployerFaction)}");
+        ctx.Check(outcome.Fee > 0 && state.Standing.Of(crossed.EmployerFaction) == -tunes.DoubleCrossStandingLoss && (state.Spoils.Salvage.Count > 0 || !overLand),
+            $"the debrief pays {outcome.Fee}, leaves {state.Spoils.Salvage.Count} salvage item(s) (a cross wreck over land: {overLand}) and drops {crossed.EmployerFaction}'s standing to {state.Standing.Of(crossed.EmployerFaction)}");
     }
 
     // B13: far from the zeppelin, the captain still flying past the escape window is home, the flight left up.
@@ -1042,8 +1042,8 @@ internal static class CareerSuites
         var outcome = state.CompleteSortie(result);
         var want = report.Bailed ? AceFate.Captured : AceFate.Killed;
         ctx.Check(outcome.Traitor == new TraitorOutcome(traitor, want) && state.Planes.Count == planes && !state.Planes[report.Plane].CanFly
-                && outcome.Wrecked.Contains(report.Plane) && !state.Crew.Contains(traitor) && state.Captives.Any(c => c.AceName == traitor.Name) == report.Bailed,
-            $"the debrief keeps plane {report.Plane} wrecked in the hangar ({state.Planes.Count} of {planes} planes, {state.Salvage.Count} salvage item(s) from the enemy) and the traitor {outcome.Traitor?.Fate}, {want} wanted");
+                && outcome.Wrecked.Contains(report.Plane) && !state.Crew.Contains(traitor) && state.Spoils.Captives.Any(c => c.AceName == traitor.Name) == report.Bailed,
+            $"the debrief keeps plane {report.Plane} wrecked in the hangar ({state.Planes.Count} of {planes} planes, {state.Spoils.Salvage.Count} salvage item(s) from the enemy) and the traitor {outcome.Traitor?.Fate}, {want} wanted");
     }
 
     // B16: the deserters in the gang's builds, guns only, after the captain; one downed, the other away at the escape time.
@@ -1983,9 +1983,9 @@ internal static class CareerSuites
 
         var outcome = state.CompleteSortie(ending.Result);
         ctx.Check(outcome is { Paid: 0, Ferry: 0, Plunder: 0 } && state.PendingDefence == null && state.ActiveContract == null
-                && state.Salvage.Count > 0 && state.SalvagePicks == tunes.SalvagePicks(tunes.ThreatFloorOf(CareerRegion.Hawaii))
+                && state.Spoils.Salvage.Count > 0 && state.Spoils.SalvagePicks == tunes.SalvagePicks(tunes.ThreatFloorOf(CareerRegion.Hawaii))
                 && state.Zeppelin.GasCellsWrecked == ending.Result.GasbagsLost > 0,
-            $"the win pays {outcome.Paid} and ferries {outcome.Ferry}, clears the defence, leaves {state.Salvage.Count} salvage item(s) on {state.SalvagePicks} pick(s), {ending.Result.GasbagsLost} gas bag(s) lost and the cells {(state.Zeppelin.GasCellsWrecked ? "wrecked" : "sound")}");
+            $"the win pays {outcome.Paid} and ferries {outcome.Ferry}, clears the defence, leaves {state.Spoils.Salvage.Count} salvage item(s) on {state.Spoils.SalvagePicks} pick(s), {ending.Result.GasbagsLost} gas bag(s) lost and the cells {(state.Zeppelin.GasCellsWrecked ? "wrecked" : "sound")}");
     }
 
     // Phase 5 B15: a scratch gang at Kapuai takes a pending defence of kind as its contract, with its flight check's launch.
@@ -2078,8 +2078,8 @@ internal static class CareerSuites
         }
 
         var outcome = state.CompleteSortie(ending.Result);
-        ctx.Check(outcome is { Paid: 0, Plunder: 0 } && !state.Finished && state.MissedInstalment == 0 && state.PendingDefence == null && state.Salvage.Count > 0,
-            $"the win clears the warning ({state.MissedInstalment} standing), plunders {outcome.Plunder}, leaves {state.Salvage.Count} salvage item(s) from {ending.Result.EnemyDowns.Count(d => d.ByGang && d.OverLand)} of {ending.Result.EnemyDowns.Count} downs by the gang over land, and the career {(state.Finished ? "finished" : "going")}");
+        ctx.Check(outcome is { Paid: 0, Plunder: 0 } && !state.Finished && state.MissedInstalment == 0 && state.PendingDefence == null && state.Spoils.Salvage.Count > 0,
+            $"the win clears the warning ({state.MissedInstalment} standing), plunders {outcome.Plunder}, leaves {state.Spoils.Salvage.Count} salvage item(s) from {ending.Result.EnemyDowns.Count(d => d.ByGang && d.OverLand)} of {ending.Result.EnemyDowns.Count} downs by the gang over land, and the career {(state.Finished ? "finished" : "going")}");
     }
 
     // B15, decision 4: the gang's hull down to the collectors ends the career at the debrief, the save kept.
@@ -2739,7 +2739,7 @@ internal static class CareerSuites
         var outcome = state.CompleteSortie(ending.Result);
         ctx.Check((down != null) != alive && outcome.Aces.GetValueOrDefault(id) == want && outcome.Aces.Count == 1
                 && hunted.State == (want switch { AceFate.Escaped => AceState.Active, AceFate.Captured => AceState.Captive, _ => AceState.Dead })
-                && (want != AceFate.Escaped || !hunted.Available(state.Week)) && (want != AceFate.Captured || state.Captives.Any(c => c.Ace == id)),
+                && (want != AceFate.Escaped || !hunted.Available(state.Week)) && (want != AceFate.Captured || state.Spoils.Captives.Any(c => c.Ace == id)),
             $"the debrief settles roster ace {hunted.Name} ({id}), {(alive ? "still up" : down == null ? "never reported" : down.Bailed ? "downed, bailed" : "downed, no chute")}: {string.Join(", ", outcome.Aces.Select(a => $"{a.Key} {a.Value}"))}, {want} wanted, now {hunted.State}");
     }
 
@@ -3249,9 +3249,9 @@ internal static class CareerSuites
         var state = CareerState.New("Prize Gang", 7, starters, tunes);
         state.Accept(state.Voyage.Board.Offers[0].Id);
         var outcome = state.CompleteSortie(ending.Result);
-        ctx.Check(outcome.Fee > 0 && state.ZeppelinPrizes.SingleOrDefault()?.Node == def.Node && state.CrateCount == tunes.PrizeZeppelinCrates
+        ctx.Check(outcome.Fee > 0 && state.Spoils.ZeppelinPrizes.SingleOrDefault()?.Node == def.Node && state.Spoils.CrateCount == tunes.PrizeZeppelinCrates
                 && outcome.Captives is { Held.Count: > 0 } captives && captives.Held[0].Rank == CaptiveRank.Pilot,
-            $"the career is paid {outcome.Fee} and holds the prize {state.ZeppelinPrizes.SingleOrDefault()?.Node}, {state.CrateCount} crate(s) and {outcome.Captives?.Held.Count} captive(s), its captain first");
+            $"the career is paid {outcome.Fee} and holds the prize {state.Spoils.ZeppelinPrizes.SingleOrDefault()?.Node}, {state.Spoils.CrateCount} crate(s) and {outcome.Captives?.Held.Count} captive(s), its captain first");
     }
 
     // B11: the transport woken on the enemy team flying its route, its escort about it. The engines'
@@ -3331,10 +3331,10 @@ internal static class CareerSuites
         state.Accept(state.Voyage.Board.Offers[0].Id);
         var outcome = state.CompleteSortie(ending.Result);
         int taken = crates.Values.Sum();
-        ctx.Check(outcome.Fee > 0 && state.ZeppelinPrizes.Count == 0 && state.CrateCount == Math.Min(taken, state.Zeppelin.CargoHoldCap)
+        ctx.Check(outcome.Fee > 0 && state.Spoils.ZeppelinPrizes.Count == 0 && state.Spoils.CrateCount == Math.Min(taken, state.Zeppelin.CargoHoldCap)
                 && outcome.Prizes is { } stowed && stowed.Stowed.Values.Sum() + stowed.SoldAtOnce.Values.Sum() == taken
                 && outcome.Captives is { Held.Count: > 0 },
-            $"the career is paid {outcome.Fee}, keeps no zeppelin ({state.ZeppelinPrizes.Count}), holds {state.CrateCount} of {taken} crate(s) (hold {state.Zeppelin.CargoHoldCap}, the rest sold at once) and {outcome.Captives?.Held.Count} captive(s)");
+            $"the career is paid {outcome.Fee}, keeps no zeppelin ({state.Spoils.ZeppelinPrizes.Count}), holds {state.Spoils.CrateCount} of {taken} crate(s) (hold {state.Zeppelin.CargoHoldCap}, the rest sold at once) and {outcome.Captives?.Held.Count} captive(s)");
     }
 
     // B11, decision 12: the transport brought down on its gas bags takes nothing, and the raid ends unmet.

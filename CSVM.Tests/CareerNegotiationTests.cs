@@ -73,8 +73,8 @@ public class CareerNegotiationTests
         var plain = Flown(Negotiation.None, Down());
         var bought = Flown(new Negotiation(0, 2, 0), Down());
 
-        Assert.Equal(CareerTunes.Default.SalvagePicks(bought.Threat), plain.State.SalvagePicks);
-        Assert.Equal(plain.State.SalvagePicks + 2, bought.State.SalvagePicks);
+        Assert.Equal(CareerTunes.Default.SalvagePicks(bought.Threat), plain.State.Spoils.SalvagePicks);
+        Assert.Equal(plain.State.Spoils.SalvagePicks + 2, bought.State.Spoils.SalvagePicks);
     }
 
     [Fact]

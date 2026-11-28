@@ -170,7 +170,7 @@ public sealed class Workshop
     {
         string to = (name ?? string.Empty).Trim();
         if (index < 0 || index >= Planes.Count || to.Length == 0 || to.Length > CustomPlaneDef.MaxNameLength || to == GasCellsJob
-            || Planes.Concat(_career.FoundPlanes).Any(p => p != Planes[index] && p.Build.Name == to))
+            || Planes.Concat(_career.Spoils.FoundPlanes).Any(p => p != Planes[index] && p.Build.Name == to))
         {
             return false;
         }

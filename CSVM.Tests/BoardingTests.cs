@@ -78,8 +78,8 @@ public class BoardingTests
             Crates = Boarding.ZeppelinCargo(contract.Seed, Tunes),
         };
         var outcome = state.CompleteSortie(result);
-        Assert.Equal("multiplayer1zep", Assert.Single(state.ZeppelinPrizes).Node);
-        Assert.Equal(Tunes.PrizeZeppelinCrates, state.CrateCount);
+        Assert.Equal("multiplayer1zep", Assert.Single(state.Spoils.ZeppelinPrizes).Node);
+        Assert.Equal(Tunes.PrizeZeppelinCrates, state.Spoils.CrateCount);
         Assert.Equal(Tunes.PrizeZeppelinCaptives, outcome.Captives!.Held.Count + outcome.Captives.Released.Count);
         Assert.Equal(CaptiveRank.Pilot, outcome.Captives.Held[0].Rank);
     }

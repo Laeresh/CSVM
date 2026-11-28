@@ -106,8 +106,8 @@ public class CareerDefenceTests
         Assert.Null(state.PendingDefence);
         Assert.Null(state.ActiveContract);
         Assert.False(state.Zeppelin.GasCellsWrecked);
-        Assert.NotEmpty(state.Salvage);
-        Assert.Equal(state.Tunes.SalvagePicks(state.Tunes.ThreatFloorOf(CareerRegion.Hollywood)), state.SalvagePicks);
+        Assert.NotEmpty(state.Spoils.Salvage);
+        Assert.Equal(state.Tunes.SalvagePicks(state.Tunes.ThreatFloorOf(CareerRegion.Hollywood)), state.Spoils.SalvagePicks);
     }
 
     [Fact]
@@ -137,7 +137,7 @@ public class CareerDefenceTests
         Assert.Contains(state.Ledger.Entries, e => e.Category == LedgerCategory.Plunder && e.Cash == -share);
         Assert.True(outcome.CellsWrecked && state.Zeppelin.GasCellsWrecked);
         Assert.Null(state.PendingDefence);
-        Assert.Empty(state.Salvage);
+        Assert.Empty(state.Spoils.Salvage);
     }
 
     [Fact]

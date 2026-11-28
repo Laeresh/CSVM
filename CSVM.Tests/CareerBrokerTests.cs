@@ -143,8 +143,8 @@ public class CareerBrokerTests
     private static CareerState Salvaged(double brokerChance)
     {
         var state = Gang(brokerChance);
-        state.RestoreSalvage(new[] { new SalvageItem(SalvageKind.Gun, 10, Gun: new GunChoice(4, false)) }, 1);
-        Assert.True(state.PickSalvage(0, sell: false));
+        state.Spoils.RestoreSalvage(new[] { new SalvageItem(SalvageKind.Gun, 10, Gun: new GunChoice(4, false)) }, 1);
+        Assert.True(state.Spoils.PickSalvage(0, sell: false));
         return state;
     }
 

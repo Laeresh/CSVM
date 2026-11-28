@@ -58,12 +58,6 @@ public sealed class CareerState
 
     private readonly List<PlaneInstance> _planes = new();
     private readonly List<CrewMember> _crew = new();
-    private readonly List<SalvageItem> _salvage = new();
-    private readonly Dictionary<GoodsKind, int> _cargo = new();
-    private readonly List<PlaneInstance> _foundPlanes = new();
-    private readonly List<ZeppelinPrize> _zeppelinPrizes = new();
-    private readonly List<Captive> _captives = new();
-
     private CareerState(string name, ulong seed, Ledger ledger)
     {
         Name = name;
@@ -74,6 +68,7 @@ public sealed class CareerState
         Notoriety = new Notoriety(this);
         Workshop = new Workshop(this);
         Market = new Market(this);
+        Spoils = new Spoils(this);
     }
 
     public string Name { get; }
@@ -136,6 +131,9 @@ public sealed class CareerState
 
     /// <summary>The port's trade: the prices, the brokers, and every purchase and sale.</summary>
     public Market Market { get; }
+
+    /// <summary>What sorties bring home: the salvage pool, the crates, found planes, captured zeppelins and the brig.</summary>
+    public Spoils Spoils { get; }
 
     /// <summary>The contract accepted and not yet flown, or null.</summary>
     public Contract? ActiveContract { get; private set; }
@@ -233,13 +231,6 @@ public sealed class CareerState
     /// gang; the flight check seats its default pilots from it.</summary>
     public IReadOnlyDictionary<string, int> LastPairing { get; internal set; } = new Dictionary<string, int>();
 
-    /// <summary>The last won sortie's salvage pool, dearest first, until its picks are spent or the
-    /// captain is done; empty otherwise.</summary>
-    public IReadOnlyList<SalvageItem> Salvage => _salvage;
-
-    /// <summary>The picks left on <see cref="Salvage"/>; zero once the pool is gone.</summary>
-    public int SalvagePicks { get; private set; }
-
     /// <summary>The week number, which keys the shelf's stock.</summary>
     public int Week => Day / CareerTunes.DaysPerWeek;
 
@@ -284,28 +275,6 @@ public sealed class CareerState
 
     /// <summary>What the navigator takes off a trip's ambush chance, as a probability; 0 without one.</summary>
     public double NavigatorAmbushCut => Tunes.NavigatorAmbushCutPerSkill * NavigatorSkill;
-
-    /// <summary>The crates in the cargo hold by goods, none listed at zero.</summary>
-    public IReadOnlyDictionary<GoodsKind, int> Crates => _cargo;
-
-    /// <summary>The crates in the cargo hold; a capture stows no more than <see cref="CSVM.Session.Career.Zeppelin.CargoHoldCap"/>.</summary>
-    public int CrateCount => _cargo.Values.Sum();
-
-    /// <summary>Fitted planes found in captured cargo with the hangar deck full. Each waits for the
-    /// captain to sell it (<see cref="SellFoundPlane"/>) or make room for it (<see cref="KeepFoundPlane"/>).</summary>
-    public IReadOnlyList<PlaneInstance> FoundPlanes => _foundPlanes;
-
-    /// <summary>Captured zeppelins waiting to be sold or ransomed (<see cref="SettleZeppelinPrize"/>).</summary>
-    public IReadOnlyList<ZeppelinPrize> ZeppelinPrizes => _zeppelinPrizes;
-
-    /// <summary>Whether a found plane or a captured zeppelin waits for the captain's call; no contract
-    /// is accepted until none does.</summary>
-    public bool PrizePending => _foundPlanes.Count > 0 || _zeppelinPrizes.Count > 0;
-
-    /// <summary>The captives in the brig in the order taken, each waiting for <see cref="RansomCaptive"/>,
-    /// <see cref="RecruitCaptive"/> or <see cref="ReleaseCaptive"/>.
-    /// A full brig blocks nothing: the next capture's extra captives are released.</summary>
-    public IReadOnlyList<Captive> Captives => _captives;
 
     /// <summary>The gang's standing with every faction, which the store saves.</summary>
     public Standing Standing { get; } = new();
@@ -502,10 +471,10 @@ public sealed class CareerState
     }
 
     /// <summary>Takes offer <paramref name="id"/> off the moored board as the active contract. Refused
-    /// while another contract is active, a base defence or an event is pending, a <see cref="PrizePending"/>, or the career is <see cref="Finished"/>.</summary>
+    /// while another contract is active, a base defence or an event is pending, a <see cref="Spoils.PrizePending"/>, or the career is <see cref="Finished"/>.</summary>
     public Contract? Accept(int id)
     {
-        if (Finished || ActiveContract != null || PendingDefence != null || PendingEvent != null || PrizePending)
+        if (Finished || ActiveContract != null || PendingDefence != null || PendingEvent != null || Spoils.PrizePending)
         {
             return null;
         }
@@ -687,11 +656,11 @@ public sealed class CareerState
             rival.Beaten = true;
         }
 
-        if (downed && bailed && _captives.Count < Zeppelin.BrigCap)
+        if (downed && bailed && Spoils.Captives.Count < Zeppelin.BrigCap)
         {
             ace.State = AceState.Captive;
             int ransom = Tunes.CaptivePilotRansom * Tunes.AceRansomFactor * Math.Max(1, threat);
-            _captives.Add(new Captive(CareerDice.For(Seed, Captive.Stream, Day, -1, aceId).Next(0), CaptiveRank.Pilot, ransom, aceId, ace.Name, ace.Gang));
+            Spoils.Imprison(new Captive(CareerDice.For(Seed, Captive.Stream, Day, -1, aceId).Next(0), CaptiveRank.Pilot, ransom, aceId, ace.Name, ace.Gang));
             return AceFate.Captured;
         }
 
@@ -791,187 +760,6 @@ public sealed class CareerState
         return pick;
     }
 
-    /// <summary>What <see cref="SellFoundPlane"/> pays for found plane <paramref name="found"/>.</summary>
-    public int FoundPlaneSalePrice(int found) => Market.SellPrice(_foundPlanes[found].BareValue);
-
-    /// <summary>Sells found plane <paramref name="found"/> as <see cref="Market.SellPlane"/> sells a plane, its
-    /// engine and guns into the hold. False for no such plane.</summary>
-    public bool SellFoundPlane(int found)
-    {
-        if (found < 0 || found >= _foundPlanes.Count)
-        {
-            return false;
-        }
-
-        Market.SellOff(_foundPlanes[found]);
-        _foundPlanes.RemoveAt(found);
-        return true;
-    }
-
-    /// <summary>Moves found plane <paramref name="found"/> onto the hangar deck, first selling gang plane
-    /// <paramref name="sell"/> as <see cref="Market.SellPlane"/> does when given. That sale may leave only the
-    /// found plane able to fly. Refused, changing nothing, while the deck would still be full.</summary>
-    public bool KeepFoundPlane(int found, int? sell = null)
-    {
-        if (found < 0 || found >= _foundPlanes.Count || _planes.Count - (sell == null ? 0 : 1) >= Zeppelin.HangarDeckCap)
-        {
-            return false;
-        }
-
-        var plane = _foundPlanes[found];
-        if (sell is { } index)
-        {
-            if (index < 0 || index >= _planes.Count || !(Market.CanSellPlane(index) || plane.CanFly))
-            {
-                return false;
-            }
-
-            Market.SellOff(_planes[index]);
-        }
-
-        _foundPlanes.RemoveAt(found);
-        _planes.Add(plane);
-        return true;
-    }
-
-    /// <summary>Sells captured zeppelin <paramref name="index"/> for its price, or takes its
-    /// <see cref="ZeppelinPrize.Ransom"/> under <see cref="LedgerCategory.Ransom"/>. False for no such prize.</summary>
-    public bool SettleZeppelinPrize(int index, bool ransom)
-    {
-        if (index < 0 || index >= _zeppelinPrizes.Count)
-        {
-            return false;
-        }
-
-        var prize = _zeppelinPrizes[index];
-        _zeppelinPrizes.RemoveAt(index);
-        Ledger.Earn(Day, ransom ? LedgerCategory.Ransom : LedgerCategory.Sale, ransom ? prize.Ransom(Tunes) : prize.Price, "zeppelin " + prize.Node);
-        return true;
-    }
-
-    /// <summary>Ransoms captive <paramref name="index"/> at the moored port, any port paying, for its
-    /// <see cref="Captive.Ransom"/> under <see cref="LedgerCategory.Ransom"/>. A rival ace goes back to its gang,
-    /// its grudge kept. False for no such captive.</summary>
-    public bool RansomCaptive(int index)
-    {
-        if (TakeCaptive(index) is not { } captive)
-        {
-            return false;
-        }
-
-        if (CapturedAce(captive) is { } ace)
-        {
-            ace.State = AceState.Active;
-        }
-
-        Ledger.Earn(Day, LedgerCategory.Ransom, captive.Ransom, FormattableString.Invariant($"captive {captive.Rank} at {Voyage.Moored.Id}"));
-        return true;
-    }
-
-    /// <summary>Recruits captive <paramref name="index"/> into the crew for no fee, the wage running from the next payday,
-    /// as <see cref="Captive.Recruit"/> rolls it. A rival ace's roster entry becomes <see cref="AceState.Defected"/> and its
-    /// gang's grudge rises by <see cref="CareerTunes.CaptiveRecruitGrudge"/>. Null, changing nothing, for no such captive,
-    /// the quarters full or the career <see cref="Finished"/>.</summary>
-    public CrewMember? RecruitCaptive(int index)
-    {
-        if (Finished || QuartersFull || TakeCaptive(index) is not { } captive)
-        {
-            return null;
-        }
-
-        var ace = CapturedAce(captive);
-        var member = Enlist(captive.Recruit(ace, AceNames.Shipped, Tunes));
-        if (ace != null)
-        {
-            ace.State = AceState.Defected;
-            GrudgeOf(ace.Gang, Tunes.CaptiveRecruitGrudge);
-        }
-
-        return member;
-    }
-
-    /// <summary>Releases captive <paramref name="index"/> at the moored port: its faction's standing rises by
-    /// <see cref="CareerTunes.CaptiveReleaseStanding"/> and fame by <see cref="CareerTunes.CaptiveReleaseFame"/>. A rival ace
-    /// goes back to its gang, its grudge flag cleared, and the gang's grudge falls by <see cref="CareerTunes.CaptiveReleaseGrudgeCut"/>.
-    /// False for no such captive or the career <see cref="Finished"/>.</summary>
-    public bool ReleaseCaptive(int index)
-    {
-        if (Finished || TakeCaptive(index) is not { } captive)
-        {
-            return false;
-        }
-
-        Standing.Change(captive.Faction, Tunes.CaptiveReleaseStanding);
-        Notoriety.Fame += Tunes.CaptiveReleaseFame;
-        if (CapturedAce(captive) is { } ace)
-        {
-            ace.State = AceState.Active;
-            ace.Grudge = false;
-            GrudgeOf(ace.Gang, -Tunes.CaptiveReleaseGrudgeCut);
-        }
-
-        return true;
-    }
-
-    /// <summary>What the port pays at once for salvage <paramref name="item"/>: the sell rate on each of its count.</summary>
-    public int SalvageSalePrice(SalvageItem item) => item.Count * Market.SellPrice(item.UnitPrice(Tunes));
-
-    /// <summary>Spends one pick on salvage item <paramref name="index"/> (decision 19): into the hold with
-    /// the salvage mark, or sold at once at the port's rate when <paramref name="sell"/>. A picked airframe joins bare, named <paramref name="type"/>
-    /// and the lowest free number, in the enemy's shipped skins (<see cref="PlaneInstance.ShippedSkins"/>).
-    /// The last pick, or the pool's last item, ends the salvage and the employer takes what is left.
-    /// Refused with no pick left or no such item, and an airframe kept with the hangar deck full.</summary>
-    public bool PickSalvage(int index, bool sell, string type = "Plane")
-    {
-        if (SalvagePicks <= 0 || index < 0 || index >= _salvage.Count)
-        {
-            return false;
-        }
-
-        var item = _salvage[index];
-        if (!sell && item.Kind == SalvageKind.Airframe && HangarFull)
-        {
-            return false;
-        }
-
-        if (sell)
-        {
-            Ledger.Earn(Day, LedgerCategory.Sale, SalvageSalePrice(item), FormattableString.Invariant($"salvage: {item.Count} x {item.Kind}"));
-            PayShares(SalvageSalePrice(item), "of a salvage sale");
-        }
-        else if (item.Kind == SalvageKind.Gun)
-        {
-            Hold.AddGun(item.Gun, false, salvaged: true);
-        }
-        else if (item.Kind == SalvageKind.Engine)
-        {
-            Hold.AddEngines(EngineStock.Of(item.Airframe, item.Engine), 1, salvaged: true);
-        }
-        else if (item.Kind == SalvageKind.Rockets)
-        {
-            Hold.AddRockets(item.Rocket, item.Rockets, salvaged: true);
-        }
-        else
-        {
-            _planes.Add(new PlaneInstance(Bare(item.Airframe, FreeName(type))) { ShippedSkins = true });
-        }
-
-        _salvage.RemoveAt(index);
-        if (--SalvagePicks == 0 || _salvage.Count == 0)
-        {
-            EndSalvage();
-        }
-
-        return true;
-    }
-
-    /// <summary>Ends the salvage: the picks left and the pool go to the employer.</summary>
-    public void EndSalvage()
-    {
-        _salvage.Clear();
-        SalvagePicks = 0;
-    }
-
     /// <summary>
     /// Credits a flown sortie to its crew. <paramref name="pilotByPlane"/> maps a plane index to the
     /// id of its flier. That member adds the plane's sortie and kills. A pilot also banks the
@@ -1035,7 +823,7 @@ public sealed class CareerState
     /// met. A <see cref="SortieResult.Ferried"/> one is charged the ferry fee per plane flown and skull. Each
     /// plane takes its damage and kills, a crashed one a wreck. Each flier is credited (<see cref="AwardExperience"/>), each crashed one
     /// rolls for injury and the pairing becomes <see cref="LastPairing"/>. The wrecks fill
-    /// <see cref="Salvage"/>, fired stock leaves the hold, <see cref="TakePrizes"/> runs and the days pass.</summary>
+    /// <see cref="Spoils.Salvage"/>, fired stock leaves the hold, <see cref="Spoils.TakePrizes"/> runs and the days pass.</summary>
     public SortieOutcome CompleteSortie(SortieResult result, Func<int, LoadoutDef?>? stockFit = null)
     {
         ArgumentNullException.ThrowIfNull(result);
@@ -1135,9 +923,9 @@ public sealed class CareerState
         }
 
         LastPairing = pairing;
-        RollSalvage(result, contract.Threat, contract.Terms.ExtraPicks(Tunes));
-        var prizes = TakePrizes(result, contract.Threat, stockFit);
-        var captives = TakeCaptives(result, contract);
+        Spoils.RollSalvage(result, contract.Threat, contract.Terms.ExtraPicks(Tunes));
+        var prizes = Spoils.TakePrizes(result, contract.Threat, stockFit);
+        var captives = Spoils.TakeCaptives(result, contract);
         ActiveContract = null;
         var (plunder, cells) = defence ? EndDefence(lost: !result.PrimaryMet, result.GasbagsLost, result.HullLost) : (0, false);
         WeighSortie(contract, result.PrimaryMet, fee + bonus + bonusPay);
@@ -1231,36 +1019,6 @@ public sealed class CareerState
         LastPairing = pairing;
     }
 
-    /// <summary>Restores the saved crates, the found planes and the captured zeppelins waiting for a
-    /// call; the store's seam.</summary>
-    internal void RestorePrizes(IEnumerable<KeyValuePair<GoodsKind, int>> crates, IEnumerable<PlaneInstance> found, IEnumerable<ZeppelinPrize> zeppelins)
-    {
-        foreach (var (kind, n) in crates)
-        {
-            StowCrates(kind, Math.Max(0, n));
-        }
-
-        _foundPlanes.AddRange(found);
-        _zeppelinPrizes.AddRange(zeppelins);
-    }
-
-    /// <summary>Restores the saved brig; the store's seam. A save over the cap keeps every captive.</summary>
-    internal void RestoreCaptives(IEnumerable<Captive> captives) => _captives.AddRange(captives);
-
-    /// <summary>Puts a sortie's captives in the brig, met primary or not, rolled by <see cref="Captive.Roll"/> from the
-    /// contract's target faction. Pilots go in before crew, each in boarding order, up to <see cref="CSVM.Session.Career.Zeppelin.BrigCap"/>; the rest are released.</summary>
-    internal CaptiveOutcome TakeCaptives(SortieResult result, Contract contract)
-    {
-        var taken = result.Prizes
-            .SelectMany((prize, p) => Enumerable.Range(0, Math.Max(0, prize.Captives))
-                .Select(i => Captive.Roll(Seed, Day, p, i, contract.Threat, Tunes, contract.TargetFaction)))
-            .OrderByDescending(c => c.Rank)
-            .ToList();
-        var held = taken.Take(Math.Max(0, Zeppelin.BrigCap - _captives.Count)).ToList();
-        _captives.AddRange(held);
-        return new CaptiveOutcome(held, taken.Skip(held.Count).ToList());
-    }
-
     /// <summary>Clears the pending base defence. A lost one is plundered of <see cref="CareerTunes.DefencePlunderShare"/>
     /// of the cash and wrecks the gas cells (decision 17). A won one wrecks them when any gas bag fell (decision 22).
     /// The collectors beaten clear the debt warning; the collectors winning with the hull down finish the career (decision 4).</summary>
@@ -1290,124 +1048,6 @@ public sealed class CareerState
         }
 
         return (plunder, cells);
-    }
-
-    /// <summary>Restores a saved salvage pool and its picks exactly; the store's seam.</summary>
-    internal void RestoreSalvage(IEnumerable<SalvageItem> pool, int picks)
-    {
-        _salvage.AddRange(pool);
-        SalvagePicks = _salvage.Count > 0 ? picks : 0;
-    }
-
-    /// <summary>Takes a sortie's capture, met primary or not. Crates go into the cargo hold dearest first up to
-    /// <see cref="CSVM.Session.Career.Zeppelin.CargoHoldCap"/>, the rest sold at once at <see cref="Cargo.AtOncePrice"/>. A captured
-    /// zeppelin joins <see cref="ZeppelinPrizes"/> at <paramref name="threat"/> skulls' price. A captured
-    /// transport rolls <see cref="Cargo.FoundAirframe"/>, a <see cref="Starter"/> build of <paramref name="stockFit"/>'s fit.
-    /// It joins the planes unworn, or waits in <see cref="FoundPlanes"/>; no lookup leaves it gunless.</summary>
-    internal PrizeOutcome TakePrizes(SortieResult result, int threat, Func<int, LoadoutDef?>? stockFit)
-    {
-        var stowed = new Dictionary<GoodsKind, int>();
-        var sold = new Dictionary<GoodsKind, int>();
-        foreach (var (kind, n) in result.Crates.Where(c => c.Value > 0).OrderByDescending(c => Cargo.BasePrice(c.Key, Tunes)).ThenBy(c => c.Key))
-        {
-            int take = Math.Min(n, Math.Max(0, Zeppelin.CargoHoldCap - CrateCount));
-            if (take > 0)
-            {
-                StowCrates(kind, take);
-                stowed[kind] = take;
-            }
-
-            if (n > take)
-            {
-                sold[kind] = n - take;
-            }
-        }
-
-        int cash = sold.Sum(s => s.Value * Cargo.AtOncePrice(s.Key, Tunes));
-        if (cash > 0)
-        {
-            Ledger.Earn(Day, LedgerCategory.Sale, cash, FormattableString.Invariant($"cargo sold at once: {sold.Values.Sum()} crate(s)"));
-        }
-
-        var found = new List<PlaneInstance>();
-        for (int i = 0; i < result.Prizes.Count; i++)
-        {
-            var prize = result.Prizes[i];
-            if (prize.Kind == PrizeKind.Zeppelin)
-            {
-                _zeppelinPrizes.Add(new ZeppelinPrize(prize.Node, Math.Max(1, threat) * Tunes.ZeppelinPrizePerThreat));
-            }
-            else if (Cargo.FoundAirframe(Seed, Day, i, Tunes) is { } airframe)
-            {
-                var fit = stockFit?.Invoke(airframe);
-                var build = Starter(airframe, 0, fit);
-                build.Name = FreeName(fit is { Display.Length: > 0 } ? fit.Display : "Plane");
-                var plane = new PlaneInstance(build);
-                (HangarFull ? _foundPlanes : _planes).Add(plane);
-                found.Add(plane);
-            }
-        }
-
-        return new PrizeOutcome(stowed, sold, cash, found);
-    }
-
-    /// <summary>
-    /// Replaces the salvage pool with <paramref name="result"/>'s wrecks (decisions 17 and 18). Only a
-    /// met primary leaves any. Each enemy the gang downed over land yields its guns, engine and unfired
-    /// rockets of the ids the shelf stocks. Each part is ruined at the tunes' chance (<c>salvage</c> stream, by day and down).
-    /// A bailed one adds its airframe. <paramref name="threat"/> skulls and <paramref name="extraPicks"/> set the picks.
-    /// </summary>
-    internal void RollSalvage(SortieResult result, int threat, int extraPicks = 0)
-    {
-        EndSalvage();
-        if (!result.PrimaryMet)
-        {
-            return;
-        }
-
-        var pool = new List<SalvageItem>();
-        for (int i = 0; i < result.EnemyDowns.Count; i++)
-        {
-            var down = result.EnemyDowns[i];
-            if (!down.ByGang || !down.OverLand)
-            {
-                continue;
-            }
-
-            // One draw per part at a fixed index, so one part's roll never moves another's.
-            var dice = CareerDice.For(Seed, "salvage", Day, i);
-            bool Whole(int draw) => dice.Unit(draw) >= Tunes.SalvageRuinChance;
-            for (int slot = 0; slot < down.Guns.Count; slot++)
-            {
-                if (!down.Guns[slot].IsEmpty && Whole(slot))
-                {
-                    pool.Add(new SalvageItem(SalvageKind.Gun, down.Airframe, Gun: down.Guns[slot]));
-                }
-            }
-
-            if (down.Engine != CustomPlaneDef.EngineNone && Whole(CustomPlaneDef.GunSlots))
-            {
-                pool.Add(new SalvageItem(SalvageKind.Engine, down.Airframe, Engine: down.Engine));
-            }
-
-            // Only rockets the shelf stocks are loot: an AI-only weapon such as the incendiary wep_04 fits no pylon.
-            int draw = CustomPlaneDef.GunSlots + 1;
-            foreach (var (id, n) in down.Rockets.Where(r => r.Value > 0 && Tunes.RocketPrices.ContainsKey(r.Key)).OrderBy(r => r.Key, StringComparer.Ordinal))
-            {
-                if (Whole(draw++))
-                {
-                    pool.Add(new SalvageItem(SalvageKind.Rockets, down.Airframe, Rocket: id, Rockets: n));
-                }
-            }
-
-            if (down.Bailed)
-            {
-                pool.Add(new SalvageItem(SalvageKind.Airframe, down.Airframe));
-            }
-        }
-
-        // Dearest first, so the page's capped list shows what is worth a pick.
-        RestoreSalvage(pool.OrderByDescending(SalvageSalePrice), Tunes.SalvagePicks(threat) + Math.Max(0, extraPicks));
     }
 
     /// <summary>Rolls the starting crew from the seed: the captain, one pilot per plane past the
@@ -1482,23 +1122,8 @@ public sealed class CareerState
     internal bool Pay(LedgerCategory category, int amount, string note) => !Finished && Ledger.TrySpend(Day, category, amount, note);
 
     /// <summary>A new plane's name: <paramref name="type"/> and the lowest number no plane of the gang, or found waiting, carries.</summary>
-    internal string FreeName(string type) => Enumerable.Range(1, _planes.Count + _foundPlanes.Count + 1)
-        .Select(n => FormattableString.Invariant($"{type} {n}")).First(n => _planes.Concat(_foundPlanes).All(p => p.Build.Name != n));
-
-    /// <summary>Adds <paramref name="n"/> crates of <paramref name="kind"/>, or takes them when negative; a kind at zero
-    /// leaves the list.</summary>
-    internal void StowCrates(GoodsKind kind, int n)
-    {
-        int left = _cargo.GetValueOrDefault(kind) + n;
-        if (left > 0)
-        {
-            _cargo[kind] = left;
-        }
-        else
-        {
-            _cargo.Remove(kind);
-        }
-    }
+    internal string FreeName(string type) => Enumerable.Range(1, _planes.Count + Spoils.FoundPlanes.Count + 1)
+        .Select(n => FormattableString.Invariant($"{type} {n}")).First(n => _planes.Concat(Spoils.FoundPlanes).All(p => p.Build.Name != n));
 
     /// <summary>Puts <paramref name="plane"/> on the hangar deck: a purchase, a salvage pick or a captured plane.</summary>
     internal void AddPlane(PlaneInstance plane) => _planes.Add(plane);
@@ -1509,6 +1134,15 @@ public sealed class CareerState
     {
         Workshop.Unqueue(plane);
         _planes.Remove(plane);
+    }
+
+    /// <summary>The crew's shares of a payment under the Articles in force, charged as one Shares line; the total paid.
+    /// A sortie's pay and a salvage sale charge it.</summary>
+    internal int PayShares(int amount, string note)
+    {
+        int total = (int)Math.Round(amount * _crew.Sum(c => Articles.ShareOf(c, ArticlesMode, Tunes)), MidpointRounding.AwayFromZero);
+        Ledger.Charge(Day, LedgerCategory.Shares, total, "crew shares " + note);
+        return Math.Max(0, total);
     }
     // Away from port the shipyard holds its work and the queue runs at the trip's rate. A finished career's calendar stops.
     private void AdvanceDays(int days, bool inPort)
@@ -1605,32 +1239,6 @@ public sealed class CareerState
         }
     }
 
-    // Moves an active rival gang's grudge by delta; a gang no longer active moves nothing.
-    private void GrudgeOf(string gang, int delta)
-    {
-        if (Rivals.Of(gang) is { } rival)
-        {
-            rival.Grudge += delta;
-        }
-    }
-
-    // Takes captive index out of the brig, or null for no such captive.
-    private Captive? TakeCaptive(int index)
-    {
-        if (index < 0 || index >= _captives.Count)
-        {
-            return null;
-        }
-
-        var captive = _captives[index];
-        _captives.RemoveAt(index);
-        return captive;
-    }
-
-    // The roster entry of a captured rival ace still held captive, or null.
-    private RosterAce? CapturedAce(Captive captive) =>
-        captive.Ace is { } id && Rivals.Ace(id) is { State: AceState.Captive } ace ? ace : null;
-
     // An event of trigger fires unless one waits or the last fired within the cooldown.
     private void RollEvent(EventTrigger trigger)
     {
@@ -1688,14 +1296,6 @@ public sealed class CareerState
         {
             member.Morale -= Tunes.MoraleCodeBroken;
         }
-    }
-
-    // The crew's shares of a payment under the Articles in force, charged as one Shares line; the total paid.
-    private int PayShares(int amount, string note)
-    {
-        int total = (int)Math.Round(amount * _crew.Sum(c => Articles.ShareOf(c, ArticlesMode, Tunes)), MidpointRounding.AwayFromZero);
-        Ledger.Charge(Day, LedgerCategory.Shares, total, "crew shares " + note);
-        return Math.Max(0, total);
     }
 
     // On arrival: a long trip costs morale, then whoever is below the leave line goes, a ledger note each.
@@ -1807,13 +1407,13 @@ public sealed class CareerState
         var rival = PayingRival(traitor);
         if (report.Crashed)
         {
-            if (_captives.Count >= Zeppelin.BrigCap)
+            if (Spoils.Captives.Count >= Zeppelin.BrigCap)
             {
                 return new TraitorOutcome(traitor, AceFate.Escaped);
             }
 
             ulong seed = CareerDice.For(Seed, Captive.Stream, Day, -2, id).Next(0);
-            _captives.Add(new Captive(seed, CaptiveRank.Pilot, Tunes.CaptivePilotRansom * Math.Max(1, threat), AceName: traitor.Name, Faction: rival?.Faction));
+            Spoils.Imprison(new Captive(seed, CaptiveRank.Pilot, Tunes.CaptivePilotRansom * Math.Max(1, threat), AceName: traitor.Name, Faction: rival?.Faction));
             return new TraitorOutcome(traitor, AceFate.Captured);
         }
 
@@ -1891,10 +1491,10 @@ public sealed class CareerState
                 RemovePlane(plane);
                 fates.Add(new TraitorOutcome(member, AceFate.Escaped));
             }
-            else if (report.Bailed && _captives.Count < Zeppelin.BrigCap)
+            else if (report.Bailed && Spoils.Captives.Count < Zeppelin.BrigCap)
             {
                 ulong seed = CareerDice.For(Seed, Captive.Stream, Day, -3, member.Id).Next(0);
-                _captives.Add(new Captive(seed, CaptiveRank.Pilot, Tunes.CaptivePilotRansom * Math.Max(1, contract.Threat), AceName: member.Name));
+                Spoils.Imprison(new Captive(seed, CaptiveRank.Pilot, Tunes.CaptivePilotRansom * Math.Max(1, contract.Threat), AceName: member.Name));
                 fates.Add(new TraitorOutcome(member, AceFate.Captured));
             }
             else

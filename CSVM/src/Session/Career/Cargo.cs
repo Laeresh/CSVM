@@ -34,7 +34,7 @@ public sealed record ZeppelinPrize(string Node, int Price)
 
 /// <summary>What <see cref="CareerState.CompleteSortie"/> did with a sortie's capture: the crates
 /// stowed, those sold at once and their cash. <c>Found</c> holds each plane found, joined or
-/// waiting in <see cref="CareerState.FoundPlanes"/>.</summary>
+/// waiting in <see cref="Spoils.FoundPlanes"/>.</summary>
 public sealed record PrizeOutcome(IReadOnlyDictionary<GoodsKind, int> Stowed, IReadOnlyDictionary<GoodsKind, int> SoldAtOnce,
     int SoldAtOnceCash, IReadOnlyList<PlaneInstance> Found);
 

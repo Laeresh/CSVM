@@ -345,7 +345,7 @@ public class OriginalCareerTests
         var result = new SortieResult { PrimaryMet = true };
         result.Prizes.Add(new CapturedPrize(PrizeKind.Zeppelin, "multiplayer1zep"));
         career.CompleteSortie(state.ActiveContract!, result);
-        Assert.True(state.PrizePending);
+        Assert.True(state.Spoils.PrizePending);
 
         Press(shell, OriginalCareerScreen.ContractsKey);
         Press(shell, Offer(0));
@@ -647,9 +647,9 @@ public class OriginalCareerTests
         var shell = Bridge(out var career);
         var (contract, ending, outcome) = Salvaged(career);
         var state = career.Current!;
-        var pool = state.Salvage.ToList();
-        state.EndSalvage();
-        state.RestoreSalvage(pool, 2);
+        var pool = state.Spoils.Salvage.ToList();
+        state.Spoils.EndSalvage();
+        state.Spoils.RestoreSalvage(pool, 2);
         Assert.True(shell.Career!.ShowDebrief(new CareerDebriefReturn(contract, ending, outcome)));
 
         Press(shell, nameof(UI.Boards.BoardButton.Continue));
@@ -671,19 +671,19 @@ public class OriginalCareerTests
 
         // A sale pays the sell rate and spends a pick; the page stays while a pick is left.
         int cash = state.Ledger.Cash;
-        int price = state.SalvageSalePrice(pool[0]);
+        int price = state.Spoils.SalvageSalePrice(pool[0]);
         Press(shell, OriginalCareerScreen.SalvageSellPrefix + "0");
         Assert.Equal(cash + price, state.Ledger.Cash);
         Assert.Equal(OriginalScreen.CareerSalvage, shell.Screen);
 
         // The last pick takes an airframe into the gang and lands on the bridge, the rest lost.
         int planes = state.Planes.Count;
-        int airframe = state.Salvage.ToList().FindIndex(s => s.Kind == SalvageKind.Airframe);
+        int airframe = state.Spoils.Salvage.ToList().FindIndex(s => s.Kind == SalvageKind.Airframe);
         Press(shell, OriginalCareerScreen.SalvageTakePrefix + airframe.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
         Assert.Equal(planes + 1, state.Planes.Count);
         Assert.True(career.Open(state.Name));
-        Assert.Empty(career.Current!.Salvage);
+        Assert.Empty(career.Current!.Spoils.Salvage);
     }
 
     [Fact]
@@ -697,10 +697,10 @@ public class OriginalCareerTests
         Press(shell, OriginalCareerScreen.GangRowPrefix + "0");
 
         Assert.Equal(OriginalScreen.CareerSalvage, shell.Screen);
-        Assert.NotEmpty(career.Current!.Salvage);
+        Assert.NotEmpty(career.Current!.Spoils.Salvage);
         Press(shell, OriginalCareerScreen.SalvageDoneKey);
         Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
-        Assert.Empty(career.Current.Salvage);
+        Assert.Empty(career.Current.Spoils.Salvage);
     }
 
     [Fact]
@@ -1805,7 +1805,7 @@ public class OriginalCareerTests
         var shell = Bridge(out var career);
         var state = career.Current!;
         var corp = Factions.Shipped.All.First(f => f.Kind == FactionKind.Corporation);
-        state.RestoreCaptives(new[] { Captive.Roll(state.Seed, 0, 1, 0, 1, state.Tunes, corp.Id), Captive.Roll(state.Seed, 0, 1, 1, 1, state.Tunes, corp.Id) });
+        state.Spoils.RestoreCaptives(new[] { Captive.Roll(state.Seed, 0, 1, 0, 1, state.Tunes, corp.Id), Captive.Roll(state.Seed, 0, 1, 1, 1, state.Tunes, corp.Id) });
         Press(shell, OriginalCareerScreen.PortKey);
         Press(shell, OriginalCareerScreen.PortPageKey);
         Press(shell, OriginalCareerScreen.PortPageKey);
@@ -1817,10 +1817,10 @@ public class OriginalCareerTests
         Press(shell, OriginalCareerScreen.TradeRowPrefix + "1");
         Assert.Equal(crew + 1, state.Crew.Count);
         Press(shell, OriginalCareerScreen.TradeRowPrefix + "2");
-        Assert.Empty(state.Captives);
+        Assert.Empty(state.Spoils.Captives);
         Assert.Equal(state.Tunes.CaptiveReleaseStanding, state.Standing.Of(corp.Id));
         Assert.True(career.Open(state.Name));
-        Assert.Empty(career.Current!.Captives);
+        Assert.Empty(career.Current!.Spoils.Captives);
         Assert.Equal(crew + 1, career.Current.Crew.Count);
 
         // With the quarters full the recruit is greyed and its reason named; ransom and release stay.
@@ -1830,7 +1830,7 @@ public class OriginalCareerTests
             state.Enlist(CrewMember.Roll(CrewRole.Mechanic, CareerDice.For(state.Seed, "test-crew", n), state.Tunes.StartingSkill, state.Tunes));
         }
 
-        state.RestoreCaptives(new[] { Captive.Roll(state.Seed, 0, 2, 0, 1, state.Tunes, corp.Id) });
+        state.Spoils.RestoreCaptives(new[] { Captive.Roll(state.Seed, 0, 2, 0, 1, state.Tunes, corp.Id) });
         Assert.Equal(new[] { true, false, true }, TradeRows(shell).Take(3).Select(r => r.Enabled));
         Assert.Contains(Lines(shell), l => l.Contains("The crew quarters are full", StringComparison.Ordinal));
         Assert.False(career.RecruitCaptive(0));
@@ -1841,7 +1841,7 @@ public class OriginalCareerTests
     {
         var shell = Bridge(out var career);
         var state = career.Current!;
-        state.RestoreCaptives(new[] { Captive.Roll(state.Seed, 0, 1, 0, 1, state.Tunes) });
+        state.Spoils.RestoreCaptives(new[] { Captive.Roll(state.Seed, 0, 1, 0, 1, state.Tunes) });
         state.Finished = true;
         state.PendingEvent = new PendingEvent("stowaway", state.Day, Rival: state.Rivals.All[0].Faction);
         career.Save();
@@ -1869,7 +1869,7 @@ public class OriginalCareerTests
         Press(shell, OriginalCareerScreen.PortPageKey);
         Press(shell, OriginalCareerScreen.PortPageKey);
         Assert.All(TradeRows(shell).Take(3), r => Assert.False(r.Enabled));
-        Assert.Single(state.Captives);
+        Assert.Single(state.Spoils.Captives);
 
         // The roster marks the save finished.
         Press(shell, OriginalCareerScreen.PageBackKey);

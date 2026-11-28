@@ -156,10 +156,10 @@ public sealed class CareerStore
             }
 
             // Optional, written only while the cargo hold has a crate: the count by goods name.
-            if (state.Crates.Count > 0)
+            if (state.Spoils.Crates.Count > 0)
             {
                 w.WriteStartObject("cargo");
-                foreach (var (kind, n) in state.Crates.OrderBy(c => c.Key))
+                foreach (var (kind, n) in state.Spoils.Crates.OrderBy(c => c.Key))
                 {
                     w.WriteNumber(kind.ToString(), n);
                 }
@@ -258,16 +258,16 @@ public sealed class CareerStore
                 WriteContract(w, active);
             }
 
-            if (state.Salvage.Count > 0)
+            if (state.Spoils.Salvage.Count > 0)
             {
                 WriteSalvage(w, state);
             }
 
             // Optional, written only while a prize waits for the captain's call, so a quit keeps it.
-            if (state.FoundPlanes.Count > 0)
+            if (state.Spoils.FoundPlanes.Count > 0)
             {
                 w.WriteStartArray("foundPlanes");
-                foreach (var plane in state.FoundPlanes)
+                foreach (var plane in state.Spoils.FoundPlanes)
                 {
                     WritePlane(w, plane);
                 }
@@ -275,10 +275,10 @@ public sealed class CareerStore
                 w.WriteEndArray();
             }
 
-            if (state.ZeppelinPrizes.Count > 0)
+            if (state.Spoils.ZeppelinPrizes.Count > 0)
             {
                 w.WriteStartArray("zeppelinPrizes");
-                foreach (var prize in state.ZeppelinPrizes)
+                foreach (var prize in state.Spoils.ZeppelinPrizes)
                 {
                     w.WriteStartObject();
                     w.WriteString("node", prize.Node);
@@ -290,10 +290,10 @@ public sealed class CareerStore
             }
 
             // Optional, written only while the brig holds someone.
-            if (state.Captives.Count > 0)
+            if (state.Spoils.Captives.Count > 0)
             {
                 w.WriteStartArray("brig");
-                foreach (var captive in state.Captives)
+                foreach (var captive in state.Spoils.Captives)
                 {
                     w.WriteStartObject();
                     w.WriteNumber("seed", captive.Seed);
@@ -494,7 +494,7 @@ public sealed class CareerStore
             // An unpicked salvage pool is optional: a file without one has none.
             if (root.TryGetProperty("salvage", out var salvage))
             {
-                state.RestoreSalvage(salvage.GetProperty("items").EnumerateArray().Select(ReadSalvageItem).ToList(), salvage.GetProperty("picks").GetInt32());
+                state.Spoils.RestoreSalvage(salvage.GetProperty("items").EnumerateArray().Select(ReadSalvageItem).ToList(), salvage.GetProperty("picks").GetInt32());
             }
 
             // The crates, found planes and captured zeppelins are optional: a file without them has none.
@@ -504,7 +504,7 @@ public sealed class CareerStore
                 return null;
             }
 
-            state.RestorePrizes(
+            state.Spoils.RestorePrizes(
                 hold.TryGetProperty("cargo", out var cargo)
                     ? cargo.EnumerateObject().Select(c => KeyValuePair.Create(Enum.Parse<GoodsKind>(c.Name), c.Value.GetInt32())).ToList()
                     : new(),
@@ -516,7 +516,7 @@ public sealed class CareerStore
             // The brig is optional: a file without it holds no captive, and a captive without a faction was taken before factions.
             if (root.TryGetProperty("brig", out var brig))
             {
-                state.RestoreCaptives(brig.EnumerateArray().Select(c => new Captive(
+                state.Spoils.RestoreCaptives(brig.EnumerateArray().Select(c => new Captive(
                     c.GetProperty("seed").GetUInt64(),
                     Enum.Parse<CaptiveRank>(c.GetProperty("rank").GetString() ?? string.Empty),
                     c.GetProperty("ransom").GetInt32(),
@@ -1020,9 +1020,9 @@ public sealed class CareerStore
     private static void WriteSalvage(Utf8JsonWriter w, CareerState state)
     {
         w.WriteStartObject("salvage");
-        w.WriteNumber("picks", state.SalvagePicks);
+        w.WriteNumber("picks", state.Spoils.SalvagePicks);
         w.WriteStartArray("items");
-        foreach (var item in state.Salvage)
+        foreach (var item in state.Spoils.Salvage)
         {
             w.WriteStartObject();
             w.WriteString("kind", item.Kind.ToString());

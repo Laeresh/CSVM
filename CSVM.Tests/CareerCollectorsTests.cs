@@ -85,7 +85,7 @@ public class CareerCollectorsTests
 
         Assert.Equal((0, false, DefenceKind.Ambush), (state.MissedInstalment, state.Finished, state.PendingDefenceKind));
         Assert.Null(state.PendingDefence);
-        Assert.NotEmpty(state.Salvage);
+        Assert.NotEmpty(state.Spoils.Salvage);
     }
 
     [Fact]

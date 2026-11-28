@@ -282,34 +282,34 @@ public sealed class CareerFeature : IMenuFeature
     public bool PaintGang(int plane) => Change(c => HasPlane(c, plane) && c.Workshop.PaintGang(plane));
 
     /// <summary>Spends a pick on salvage item <paramref name="index"/>, sold at once when <paramref name="sell"/>,
-    /// as <see cref="CareerState.PickSalvage"/> rules; a picked airframe is named by its stock type.</summary>
+    /// as <see cref="Spoils.PickSalvage"/> rules; a picked airframe is named by its stock type.</summary>
     public bool PickSalvage(int index, bool sell) =>
-        Change(c => index >= 0 && index < c.Salvage.Count && c.PickSalvage(index, sell, AirframeLabel(c.Salvage[index].Airframe)));
+        Change(c => index >= 0 && index < c.Spoils.Salvage.Count && c.Spoils.PickSalvage(index, sell, AirframeLabel(c.Spoils.Salvage[index].Airframe)));
 
     /// <summary>Ends the salvage, the employer taking what is left.</summary>
-    public void EndSalvage() => Change(c => c.EndSalvage());
+    public void EndSalvage() => Change(c => c.Spoils.EndSalvage());
 
     /// <summary>Sells <paramref name="count"/> crates of <paramref name="kind"/> at the moored port, as <see cref="Market.SellCargo"/> rules.</summary>
     public bool SellCargo(GoodsKind kind, int count) => Change(c => c.Market.SellCargo(kind, count));
 
     /// <summary>Sells captured zeppelin <paramref name="index"/>, or ransoms it when <paramref name="ransom"/>.</summary>
-    public bool SettleZeppelinPrize(int index, bool ransom) => Change(c => c.SettleZeppelinPrize(index, ransom));
+    public bool SettleZeppelinPrize(int index, bool ransom) => Change(c => c.Spoils.SettleZeppelinPrize(index, ransom));
 
-    /// <summary>Sells found plane <paramref name="found"/>, as <see cref="CareerState.SellFoundPlane"/> rules.</summary>
-    public bool SellFoundPlane(int found) => Change(c => c.SellFoundPlane(found));
+    /// <summary>Sells found plane <paramref name="found"/>, as <see cref="Spoils.SellFoundPlane"/> rules.</summary>
+    public bool SellFoundPlane(int found) => Change(c => c.Spoils.SellFoundPlane(found));
 
     /// <summary>Keeps found plane <paramref name="found"/>, first selling gang plane <paramref name="sell"/>
-    /// when given, as <see cref="CareerState.KeepFoundPlane"/> rules.</summary>
-    public bool KeepFoundPlane(int found, int? sell = null) => Change(c => c.KeepFoundPlane(found, sell));
+    /// when given, as <see cref="Spoils.KeepFoundPlane"/> rules.</summary>
+    public bool KeepFoundPlane(int found, int? sell = null) => Change(c => c.Spoils.KeepFoundPlane(found, sell));
 
-    /// <summary>Ransoms captive <paramref name="index"/> at the moored port, as <see cref="CareerState.RansomCaptive"/> rules.</summary>
-    public bool RansomCaptive(int index) => Change(c => c.RansomCaptive(index));
+    /// <summary>Ransoms captive <paramref name="index"/> at the moored port, as <see cref="Spoils.RansomCaptive"/> rules.</summary>
+    public bool RansomCaptive(int index) => Change(c => c.Spoils.RansomCaptive(index));
 
-    /// <summary>Enlists captive <paramref name="index"/>, as <see cref="CareerState.RecruitCaptive"/> rules.</summary>
-    public bool RecruitCaptive(int index) => Change(c => c.RecruitCaptive(index) != null);
+    /// <summary>Enlists captive <paramref name="index"/>, as <see cref="Spoils.RecruitCaptive"/> rules.</summary>
+    public bool RecruitCaptive(int index) => Change(c => c.Spoils.RecruitCaptive(index) != null);
 
-    /// <summary>Frees captive <paramref name="index"/>, as <see cref="CareerState.ReleaseCaptive"/> rules.</summary>
-    public bool ReleaseCaptive(int index) => Change(c => c.ReleaseCaptive(index));
+    /// <summary>Frees captive <paramref name="index"/>, as <see cref="Spoils.ReleaseCaptive"/> rules.</summary>
+    public bool ReleaseCaptive(int index) => Change(c => c.Spoils.ReleaseCaptive(index));
 
     /// <summary>Answers the pending event with choice <paramref name="choice"/>, as <see cref="CareerState.AnswerEvent"/> rules.</summary>
     public bool AnswerEvent(int choice) => Change(c => c.AnswerEvent(choice) != null);

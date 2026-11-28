@@ -113,12 +113,12 @@ public class CareerRivalsTests
 
         Assert.Equal(AceFate.Captured, state.SettleAce(ace.Id, downed: true, bailed: true, threat: 2));
         Assert.Equal(AceState.Captive, ace.State);
-        var captive = Assert.Single(state.Captives);
+        var captive = Assert.Single(state.Spoils.Captives);
         Assert.Equal((ace.Id, ace.Name, CaptiveRank.Pilot), (captive.Ace, captive.Name(AceNames.None), captive.Rank));
         Assert.Equal(Tunes.CaptivePilotRansom * Tunes.AceRansomFactor * 2, captive.Ransom);
 
         var loaded = CareerStore.Deserialize(CareerStore.Serialize(state))!;
-        Assert.Equal(captive, Assert.Single(loaded.Captives));
+        Assert.Equal(captive, Assert.Single(loaded.Spoils.Captives));
         Assert.Equal(AceState.Captive, loaded.Rivals.Ace(ace.Id)!.State);
     }
 
@@ -315,7 +315,7 @@ public class CareerRivalsTests
 
         Assert.Equal(new Dictionary<int, AceFate> { [killed.Id] = AceFate.Killed, [captured.Id] = AceFate.Captured, [escaped.Id] = AceFate.Escaped }, outcome.Aces);
         Assert.Equal((AceState.Dead, AceState.Captive, AceState.Active), (killed.State, captured.State, escaped.State));
-        Assert.Contains(state.Captives, c => c.Ace == captured.Id);
+        Assert.Contains(state.Spoils.Captives, c => c.Ace == captured.Id);
         Assert.True(escaped.Grudge);
     }
 
