@@ -1127,8 +1127,9 @@ point alternates between the station itself and a point about 99 m out along the
 leader-to-wingman line, and the hold that results is a weave around the leader rather than a
 parade-tight join.
 
-**The co-op start grid keeps this radius.** The push protects the leader alone; a second human
-nearer than 80 m to a wingman's start has nothing keeping the wingman off. A two-seat line centred
+**The co-op start grid keeps this radius.** The push protects the leader alone. The avoidance
+nudge ("Remake-only: steering clear of other aircraft") steers a wingman clear of a second human
+once the two are closing, and the grid keeps the start itself outside 80 m. A two-seat line centred
 on CM03's `PLAYER_INIT` puts the second seat 71 m ahead of `wingman_1` and 3 m off its track, on a
 collision course. `StartGrid.AiClearanceM` is therefore this 80 m. A field of two or more moves
 sideways in 10 m steps, least shift first and the right of the heading before the left at each
