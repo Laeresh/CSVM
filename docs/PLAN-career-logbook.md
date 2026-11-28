@@ -115,7 +115,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 25. ☐ Aircraft tab
 26. ☐ Zeppelin tab
 27. ☑ Standing spread
-28. ☐ Ledger spread
+28. ☑ Ledger spread
 29. ☐ Timeline spread
 30. ☐ Salvage spread
 31. ☐ Gang roster: a logbook per gang
@@ -1374,7 +1374,72 @@ already holds every word; the only judgement is where the rivals go, read from `
 
 **⚠ Traps.** The prototype's tier words and thresholds are invented; use the career's own.
 
-## C28 ☐ Ledger spread
+## C28 ☑ Ledger spread
+
+**Landed.** The Ledger tab is the ledger page as a spread: THIS WEEK on the left page, the week's cash
+in and out and then each category's total for the week; THE LEDGER on the right, the ledger's cash
+and debt and then every entry, newest first, scrolled once it runs past the page. Every line is the
+ledger's own (`Ledger.Cash`, `Ledger.Debt` and its entries, `Ledger.cs:51-75`). No save change and no
+dice draw.
+
+*What stays out.* The prototype's right page holds four blocks the career's state does not keep as
+ledger lines, so none is drawn: the worth block's Aircraft, Parts and ammunition, Cargo and Net
+(a valuation of the planes and the hold, which no ledger line holds; only Cash and Debt are kept),
+the record (Sorties flown, Contracts met, Enemies downed, Prizes taken, Planes lost: the career keeps
+sorties and kills per plane and per crew member, `PlaneInstance.cs:59-62`, `CrewMember.cs:129-131`,
+but no gang tally of contracts met or prizes taken), and the wage list (the crew's, C22's page). The
+left page's "Due on payday" forecast stays out too: it is the next payday's bill computed from the
+crew, the zeppelin and the debt, not a line the ledger keeps. Heat and fame stay on the chart's
+stopwatches.
+
+*SCUTTLE (the TODO).* B14's proposal was an open TODO whose BACK half B14 settled from the code (Back
+closes the career, as the bridge does); its SCUTTLE half was never put to the user, so SCUTTLE stays
+the moored column's last plaque on the Chart. The question is in this item's report.
+
+By file:
+- `UI/Menu/Original/CareerLedgerSpread.cs` (new, with its `.uid`): the page. The left page writes
+  `Week`'s two lines in the row's size, then `WeekByKind`'s lines in the detail size at a 17 pitch,
+  each amount against the writing's right edge, red where it cost the gang. The right page writes
+  "Cash $n" and "Debt $n" (the bridge's word for the debt), then the entries as list rows
+  (`EntryRowPrefix`, `CL_ENTRY_n`, the day and category as the label, the amount at the right) in a
+  `CareerLogbookChrome.Scroll` keyed `CareerScrapbookPage.ListKey`, with its count and bar. The rows
+  do nothing on a press, as Standing's; the scrapbook page's REPUTATION plaque is the Standing tab and
+  its BACK the Back command, so the spread has no `ScrapbookAction`.
+- `UI/Menu/Original/CareerLedgerContent.cs`: `Entries` (every entry newest first: head, amount,
+  whether it cost) and `WeekByKind` (the week's entries totalled by category, money in, then money
+  out, then debt with no cash). `Recent` is `Entries`' first fourteen joined as before. A bill charged
+  with no cash left writes a $0 cash line before its arrears (`Ledger.Charge`), which read "debt $0"
+  on both pages; it now reads "$0", the scrapbook page's one change.
+- `UI/Menu/Original/OriginalLogbookScreen.cs`: the Ledger tab builds the spread. The scrapbook's
+  `:ledger` aid (eight days in, past the first payday) lands on it. `Pose` takes
+  `career:ledger-payday`: that aid with a contract fee earned, which pays the next three paydays in
+  full, then a sale on day 29, so the week has money in and out and the entries run past the page.
+- Tests in `CSVM.Tests/OriginalLogbookTests.cs`: after a payday with a fee, a repair and an event's
+  debt, the left page heads THIS WEEK over `Week`'s lines and each kind (the fee first in ink, the
+  repair red, the event's debt last), the right page writes the ledger's cash and debt and lists every
+  entry newest first on its rows, no heat or fame line shows, and a press on an entry changes nothing;
+  a week holding all twenty categories fits the left page above its foot, and the right page's
+  entries show their count and bar, a walk off the last row brings the next into view, and the wheel
+  returns the list to its top.
+- Docs: a new `CareerLedgerSpread` entry with its index bullet; the `CareerLedgerContent` and
+  `OriginalLogbookScreen` entries; the `--career-logbook` bullet in `docs/cli.md`.
+
+*Runs on lb-c28:* units `OriginalLogbookTests`, `OriginalCareerTests`, `OriginalCoverageTests`,
+`PageOverlayTests` and `LogbookArtTests`, 94 passed; `-Filter career` 26 engine suites passed;
+`-Filter menu-original` 36 passed, engine errors clean.
+
+*The captures* (`RunProbe.ps1 -Resolution 1920x1080 --menu=career:<pose> --career-logbook
+--presentation=original --det --mute --frames=120`), in the orchestrator's
+`.scratch/logbook/captures/C28/`: `ledger` (the scrapbook's `:ledger` aid, day 8: THIS WEEK In $0,
+Out $2,175 over day 7's Wages -$675, Upkeep -$500, Debt payment -$1,000 and Interest debt $500; THE
+LEDGER Cash $3,825, Debt $24,500 over those four entries) and `ledger-payday`
+(`career:ledger-payday`, day 29: In $1,240, Out $2,175, the Sale in ink over day 28's payday in red;
+THE LEDGER Cash $5,240, Debt $22,939, "1 to 17 of 18" with the bar, from the day 29 sale down to day
+7's upkeep, the day 8 contract fee among them).
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The Ledger tab shows the week's income and spending on the left and the gang's worth and
 record on the right.
@@ -1384,7 +1449,8 @@ record on the right.
 **Approach.** One page over the ledger page's content. SCUTTLE lands here if B14's proposal is
 confirmed.
 
-**Model recommendation.** <TODO: not settled in the session.>
+**Model recommendation.** A mid-tier model: one page on B15's pattern over a content class that
+holds every line; the judgement is which prototype blocks the ledger keeps, read from `Ledger`.
 
 **Verify.** A posed capture after a payday, and the ledger suites through the new page.
 

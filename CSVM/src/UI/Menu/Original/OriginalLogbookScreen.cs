@@ -11,7 +11,7 @@ namespace CSVM.UI.Menu.Original;
 /// The career's 16:9 screens, the table with the brass tab rail and the flight log laid over it, which
 /// <c>--career-logbook</c> stands ahead of <see cref="OriginalCareerScreen"/>. It takes over the screens
 /// whose content its tabs replace and adds three. The bridge is the Chart, the port the Market, the
-/// reputation page Standing. Every door into them then lands here unchanged, a sortie's way back
+/// reputation page Standing, the ledger page Ledger. Every door into them then lands here unchanged, a sortie's way back
 /// included, and a sortie's briefing is <see cref="CareerSortieBriefing"/>. The roster, the map, salvage, the plane
 /// picker and the other sortie boards stay the scrapbook
 /// router's. It owns the tab order, the tabs as cursor rows and the previous-tab and next-tab steps.
@@ -66,6 +66,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             OriginalScreen.CareerContracts => new CareerContractsSpread(this, career, _chrome, scrapbook.Contracts),
             OriginalScreen.CareerHangar => new CareerHangarSpread(this, career, _chrome, scrapbook.Hangar),
             OriginalScreen.CareerReputation => new CareerStandingSpread(this, career, _chrome),
+            OriginalScreen.CareerLedger => new CareerLedgerSpread(this, career, _chrome),
             _ => new CareerLogbookPage(this, career, _chrome, t.Screen),
         });
         _sorties = new[] { new CareerSortieBriefing(this, career, _chrome), new CareerSortiePage(this, career, _chrome, OriginalScreen.CareerFlightCheck) };
@@ -96,7 +97,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>Poses <c>--menu=career:chart</c>, the map aid's gang on the chart with Hollywood's tag and TRAVEL.
     /// The aid <c>career:contracts-taken</c> shows the bridge aid's taken contract on the Contracts spread.
     /// The aid <c>career:hangar-picked</c> picks the hangar aid's fourth plane, and <c>career:hangar-stripped</c> strips its
-    /// second. The aid <c>career:sortie-frame</c> opens the briefing aid's sortie with the frame on the flight check too. False for any other aid,
+    /// second. The aid <c>career:ledger-payday</c> shows a week with a payday, a fee and a sale. The aid <c>career:sortie-frame</c> opens the briefing aid's sortie with the frame on the flight check too. False for any other aid,
     /// which the scrapbook's pose aid takes.</summary>
     public bool Pose(string aid)
     {
@@ -119,6 +120,17 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
             ((CareerStandingSpread)_pages[7]).Reveal(gang);
             _host.FocusKey(CareerReputationPage.StandingRowPrefix + CareerReputationContent.Gauged(state).IndexOf(gang).ToString(CultureInfo.InvariantCulture));
+            return true;
+        }
+
+        // The ledger aid with a fee that pays three more paydays in full, then a sale. The week has money in and out, and the
+        // entries scroll. One advance: a payday's pending event would stop a second.
+        if (aid == CareerPoseAid.Aid + ":ledger-payday" && _scrapbook.Pose(CareerPoseAid.Aid + ":ledger"))
+        {
+            var state = _career.Current!;
+            state.Ledger.Earn(state.Day, LedgerCategory.ContractFee, 6700, "aid");
+            state.AdvanceDays(3 * CareerTunes.DaysPerWeek);
+            state.Ledger.Earn(state.Day, LedgerCategory.Sale, 1240, "aid");
             return true;
         }
 

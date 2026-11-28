@@ -671,7 +671,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/CareerCrewPage.cs`, the career's crew page: the members' scrolled blocks with FIRE and the raise rows, the recruits' HIRE and the Articles.
 - `src/UI/Menu/Original/CareerCrewContent.cs`, what the crew page shows: morale cells, caption lines, raise rows, recruits, HIRE's refusal and the Articles' words.
 - `src/UI/Menu/Original/CareerLedgerPage.cs`, the career's ledger: the latest entries, this week's money in and out, and the REPUTATION plaque.
-- `src/UI/Menu/Original/CareerLedgerContent.cs`, what the ledger shows: the entries' lines and the week's in and out.
+- `src/UI/Menu/Original/CareerLedgerContent.cs`, what the ledger shows: the entries' lines and the week's in and out, whole and by kind.
 - `src/UI/Menu/Original/CareerReputationPage.cs`, the career's Reputation page: heat and fame, the scrolled standing table and the rivals' table.
 - `src/UI/Menu/Original/CareerSalvagePage.cs`, the career's salvage page: each item's take and sell rows, and DONE.
 - `src/UI/Menu/Original/CareerSalvageContent.cs`, what the salvage page shows: the items' names, a take's refusal, the sale prices and the picks left.
@@ -693,6 +693,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/CareerContractsSpread.cs`, the logbook's Contracts tab: the offers on the left page, the job with its terms and ACCEPT, FLY and ABANDON on the right, on the contract board page's keys and actions.
 - `src/UI/Menu/Original/CareerHangarSpread.cs`, the logbook's Hangar tab: the planes on the left page, the picked plane's condition report and the hold on the right, with QUEUE, UP, FIRST, REFIT and STRIP ALL on the hangar page's keys and actions.
 - `src/UI/Menu/Original/CareerStandingSpread.cs`, the logbook's Standing tab: a gauge row per faction, the rival gangs with their aces on the right page, each page's list scrolled, on the reputation page's standing keys.
+- `src/UI/Menu/Original/CareerLedgerSpread.cs`, the logbook's Ledger tab: the week's money in and out by kind on the left page, the cash, the debt and every entry, scrolled, on the right.
 - `src/UI/Menu/Original/CareerLogbookChrome.cs`, the logbook chrome: the table, the brass tab rail with the gang, day and cash, the tab plates, the open log's two pages and a spread's metrics, plaques, list rows, scrolled lists, tags, the stopwatch and the closed log.
 - `src/UI/Menu/Original/CareerWords.cs`, the words every career page's content shares: money, an enum as words, table cells, the status text and the refusals.
 - `src/UI/Menu/Original/OriginalTooltip.cs`, a luggage tag on scrapbook paper tied to a point, for any Original page.

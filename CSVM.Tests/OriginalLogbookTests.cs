@@ -947,6 +947,101 @@ public class OriginalLogbookTests
         Assert.DoesNotContain(Lines(shell), l => l.StartsWith("Hunted region", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void TheLedgerSpread_TotalsTheWeekOnTheLeft_AndListsTheCashTheDebtAndEveryEntryOnTheRight()
+    {
+        var shell = Bridge(logbook: true, out var career);
+        var state = career.Current!;
+        state.AdvanceDays(CareerTunes.DaysPerWeek + 1);
+        state.Ledger.Earn(state.Day, LedgerCategory.ContractFee, 6700, "test");
+        state.Ledger.Charge(state.Day, LedgerCategory.Repair, 300, "test");
+        state.Ledger.Owe(state.Day, LedgerCategory.Event, 50, "test");
+        Press(shell, OriginalLogbookScreen.TabKey(8));
+        Assert.Equal(OriginalScreen.CareerLedger, shell.Screen);
+
+        // The left page: the week's in and out, then each kind's total, money in before money out before debt alone.
+        var left = Lines(shell, page: false).Select(l => l.Text).ToList();
+        var (moneyIn, moneyOut) = CareerLedgerContent.Week(state);
+        Assert.Equal(new[] { "THIS WEEK", moneyIn, moneyOut }, left.Take(3));
+        var kinds = CareerLedgerContent.WeekByKind(state);
+        Assert.Equal(("Contract fee", "$6,700", false), kinds[0]);
+        Assert.Contains(("Repair", "-$300", true), kinds);
+        Assert.Equal(("Event", "debt $50", true), kinds[^1]);
+        Assert.All(kinds, k => Assert.Contains(k.Kind, left));
+        Assert.Contains(Lines(shell, page: false), l => l.Text == "-$300" && l.Colour == CareerLogbookChrome.Alarm);
+        Assert.Contains(Lines(shell, page: false), l => l.Text == "$6,700" && l.Colour == CareerLogbookChrome.Ink);
+
+        // The right page: the ledger's cash and debt, then every entry a row, newest first, keyed by its place.
+        var right = Lines(shell, page: true).Select(l => l.Text).ToList();
+        Assert.Contains("Cash " + CareerWords.Money(state.Ledger.Cash), right);
+        Assert.Contains("Debt " + CareerWords.Money(state.Ledger.Debt), right);
+        var entries = CareerLedgerContent.Entries(state);
+        var rows = shell.Rows.Where(r => r.Key.StartsWith(CareerLedgerSpread.EntryRowPrefix, StringComparison.Ordinal)).ToList();
+        Assert.Equal(entries.Take(rows.Count).Select(e => e.Head), rows.Select(r => r.Label));
+        Assert.Equal("day " + state.Day.ToString(System.Globalization.CultureInfo.InvariantCulture) + "  Event", rows[0].Label);
+        Assert.All(rows, r => Assert.True(OnPage(r, right: true), r.Key));
+        Assert.Contains("debt $50", right);
+
+        // No heat or fame, and a press on an entry changes nothing.
+        Assert.DoesNotContain(Lines(shell), l => l.StartsWith("Heat", StringComparison.Ordinal) || l.StartsWith("Fame", StringComparison.Ordinal));
+        int count = state.Ledger.Entries.Count;
+        Press(shell, rows[0].Key);
+        Assert.Equal(OriginalScreen.CareerLedger, shell.Screen);
+        Assert.Equal(count, state.Ledger.Entries.Count);
+    }
+
+    [Fact]
+    public void TheLedgerSpread_FitsAWeekOfEveryKind_AndScrollsItsEntries()
+    {
+        var shell = Bridge(logbook: true, out var career);
+        var state = career.Current!;
+        var all = Enum.GetValues<LedgerCategory>();
+        for (int i = 0; i < all.Length; i++)
+        {
+            if (i % 3 == 0)
+            {
+                state.Ledger.Earn(state.Day, all[i], 100 + i);
+            }
+            else if (i % 3 == 1)
+            {
+                state.Ledger.Charge(state.Day, all[i], 10 + i);
+            }
+            else
+            {
+                state.Ledger.Owe(state.Day, all[i], 5 + i);
+            }
+        }
+
+        Press(shell, OriginalLogbookScreen.TabKey(8));
+
+        // Every kind has its line, and none passes the page's foot.
+        Assert.Equal(all.Length, CareerLedgerContent.WeekByKind(state).Count);
+        Assert.All(Lines(shell, page: false), l => Assert.True(l.Y + l.Size <= CareerLogbookChrome.PageFoot, l.Text));
+
+        // The entries run past the right page: a count, a walk off the last row showing brings the next into view.
+        var rows = shell.Rows.Where(r => r.Key.StartsWith(CareerLedgerSpread.EntryRowPrefix, StringComparison.Ordinal)).ToList();
+        int total = state.Ledger.Entries.Count;
+        Assert.True(rows.Count < total, $"{total} entries show {rows.Count}");
+        Assert.Contains("1 to " + rows.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) + " of " + total.ToString(System.Globalization.CultureInfo.InvariantCulture), Lines(shell));
+        Assert.NotNull(Thumb(shell, right: true));
+        ((IOriginalScreenHost)shell).FocusKey(rows[^1].Key);
+        shell.Step(new MenuCommands { MoveY = 1 });
+        string next = CareerLedgerSpread.EntryRowPrefix + rows.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(next, shell.FocusedKey);
+        Assert.All(shell.Rows.Where(r => r.Key.StartsWith(CareerLedgerSpread.EntryRowPrefix, StringComparison.Ordinal)),
+            r => Assert.True(OnPage(r, right: true) && r.Y + r.Height <= CareerLogbookChrome.PageFoot, r.Key));
+
+        // The wheel takes it back to its top.
+        var window = shell.Lists.Single(l => l.Key == CareerScrapbookPage.ListKey).Window;
+        shell.Step(new MenuCommands { Pointer = new MenuPointer(window.X + 10f, window.Y + 10f, false, false, -50) });
+        Assert.Equal(CareerLedgerSpread.EntryRowPrefix + "0", shell.Rows.First(r => r.Key.StartsWith(CareerLedgerSpread.EntryRowPrefix, StringComparison.Ordinal)).Key);
+
+        // A bill with no cash left: its own line paid nothing, its arrears add the debt.
+        state.Ledger.TrySpend(state.Day, LedgerCategory.Market, state.Ledger.Cash);
+        state.Ledger.Charge(state.Day, LedgerCategory.Wages, 40);
+        Assert.Equal(new[] { ("day 0  Arrears", "debt $40", true), ("day 0  Wages", "$0", false) }, CareerLedgerContent.Entries(state).Take(2));
+    }
+
     // The opaque thumb of a scrolled list's bar in the margin right of a page's writing, or null without a bar.
     private static BoardFill? Thumb(OriginalShell shell, bool right)
     {
