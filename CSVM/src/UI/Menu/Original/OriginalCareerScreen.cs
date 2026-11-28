@@ -1446,7 +1446,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             state.Ledger.Earn(state.Day, LedgerCategory.Sale, HangarEconomy.Airframes[offer.Key].Cost, "aid");
             var engine = EngineStock.Of(offer.Key, 1);
             state.Hold.AddEngines(engine, 1);
-            if (state.BuyAirframe(offer.Key, "Spare") == null)
+            if (state.Market.BuyAirframe(offer.Key, "Spare") == null)
             {
                 break;
             }
@@ -1726,7 +1726,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     }
 
     private static int Price(CareerState state, (AmmoLine? Rounds, string? Rocket) item) =>
-        state.BuyPrice(item.Rounds is { } line ? PortShelf.LotPrice(line, state.Tunes) : state.Tunes.RocketPrice(item.Rocket!));
+        state.Market.BuyPrice(item.Rounds is { } line ? PortShelf.LotPrice(line, state.Tunes) : state.Tunes.RocketPrice(item.Rocket!));
 
     private static string GunName(GunStock guns) =>
         string.Format(CultureInfo.InvariantCulture, ".{0} gun{1}", HangarEconomy.Calibre(guns.Calibre), guns.Damaged ? ", damaged" : string.Empty);
@@ -2204,7 +2204,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         var moored = state.Voyage.Moored;
         Line(layers, string.Format(CultureInfo.InvariantCulture, "{0}, {1}: {2}", moored.Name, Words(moored.Region), moored.Shipyard ? "a shipyard" : "no shipyard"),
             RightX, PortFootTop, SmallFont, BoardInk.Detail);
-        if (state.BrokerInPort)
+        if (state.Market.BrokerInPort)
         {
             Line(layers, string.Format(CultureInfo.InvariantCulture, "Broker in port: {0:P0} for salvaged parts.", state.Tunes.BrokerSellRate),
                 RightX, PortFootTop + LinePitch, SmallFont, BoardInk.Detail);
@@ -2222,7 +2222,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         {
             Line(layers, _portPage == 1 ? "THE MARKET" : "SELL", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
             string pays = string.Format(CultureInfo.InvariantCulture, "The port pays {0:P0} of the price, less when damaged.", state.Tunes.SellRate)
-                + (state.BrokerInPort ? string.Format(CultureInfo.InvariantCulture, " Broker in port: {0:P0} for salvaged parts.", state.Tunes.BrokerSellRate) : string.Empty);
+                + (state.Market.BrokerInPort ? string.Format(CultureInfo.InvariantCulture, " Broker in port: {0:P0} for salvaged parts.", state.Tunes.BrokerSellRate) : string.Empty);
             Line(layers, _portPage == 1 ? "Bare airframes, guns by the barrel, engines." : pays,
                 LeftX, BodyTop, SmallFont, BoardInk.Detail);
             if (_portPage == SellPage)
@@ -2557,20 +2557,20 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         {
             foreach (var (airframe, n) in state.Voyage.Shelf.Airframes)
             {
-                int price = state.BuyPrice(HangarEconomy.Airframes[airframe].Cost);
+                int price = state.Market.BuyPrice(HangarEconomy.Airframes[airframe].Cost);
                 lines.Add((Cells(n, _career.AirframeLabel(airframe) + " airframe", price), state.HangarFull ? DeckFull : Short(state, price),
                     () => _career.BuyAirframe(airframe)));
             }
 
             foreach (var (calibre, n) in state.Voyage.Shelf.Guns)
             {
-                int price = state.BuyPrice(new GunStock(calibre).CataloguePrice);
+                int price = state.Market.BuyPrice(new GunStock(calibre).CataloguePrice);
                 lines.Add((Cells(n, GunName(new GunStock(calibre)), price), Short(state, price), () => _career.BuyGuns(calibre, 1)));
             }
 
             foreach (var (engine, n) in state.Voyage.Shelf.Engines)
             {
-                int price = state.BuyPrice(engine.CataloguePrice);
+                int price = state.Market.BuyPrice(engine.CataloguePrice);
                 lines.Add((Cells(n, EngineName(engine), price), Short(state, price), () => _career.BuyEngine(engine)));
             }
         }
@@ -2585,7 +2585,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             for (int i = 0; i < state.Planes.Count; i++)
             {
                 int index = i;
-                lines.Add((Cells(null, state.Planes[i].Build.Name, state.PlaneSalePrice(i)), state.CanSellPlane(i) ? null : NoFlier, () => _career.SellPlane(index)));
+                lines.Add((Cells(null, state.Planes[i].Build.Name, state.Market.PlaneSalePrice(i)), state.Market.CanSellPlane(i) ? null : NoFlier, () => _career.SellPlane(index)));
             }
 
             foreach (var (guns, n) in state.Hold.Guns)
@@ -2600,7 +2600,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
             foreach (var (line, n) in state.Hold.Rounds.Where(p => p.Key.Kind != AmmoKind.Slug && p.Value >= PortShelf.RoundsPerLot))
             {
-                lines.Add((Cells(n / PortShelf.RoundsPerLot, RoundsName(line) + " lot", state.SellPrice(PortShelf.LotPrice(line, state.Tunes))), null, () => _career.SellRounds(line, 1)));
+                lines.Add((Cells(n / PortShelf.RoundsPerLot, RoundsName(line) + " lot", state.Market.SellPrice(PortShelf.LotPrice(line, state.Tunes))), null, () => _career.SellRounds(line, 1)));
             }
 
             foreach (var (rocket, n) in state.Hold.Rockets)
@@ -2615,15 +2615,15 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         // broker in port and the bought first otherwise, so only the line it takes from is live.
         void Sale(int held, int marked, string name, int catalogue, bool damaged, Func<bool> act)
         {
-            bool broker = state.BrokerInPort;
+            bool broker = state.Market.BrokerInPort;
             if (held > marked)
             {
-                lines.Add((Cells(held - marked, name, state.SellPrice(catalogue, damaged)), broker && marked > 0 ? "Broker: salvaged first" : null, act));
+                lines.Add((Cells(held - marked, name, state.Market.SellPrice(catalogue, damaged)), broker && marked > 0 ? "Broker: salvaged first" : null, act));
             }
 
             if (marked > 0)
             {
-                lines.Add((Cells(marked, name + " salvaged", state.SellPrice(catalogue, damaged, salvaged: true)), broker || held == marked ? null : "Bought ones sell first", act));
+                lines.Add((Cells(marked, name + " salvaged", state.Market.SellPrice(catalogue, damaged, salvaged: true)), broker || held == marked ? null : "Bought ones sell first", act));
             }
         }
     }
@@ -2641,7 +2641,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             {
                 int index = i;
                 string name = state.Planes[i].Build.Name;
-                lines.Add((Cells(null, "SELL " + name, state.PlaneSalePrice(i)), state.CanSellPlane(i) || kept.CanFly ? null : NoFlier, () => KeepFound(keep, index),
+                lines.Add((Cells(null, "SELL " + name, state.Market.PlaneSalePrice(i)), state.Market.CanSellPlane(i) || kept.CanFly ? null : NoFlier, () => KeepFound(keep, index),
                     new[] { "Sell " + name + " to keep " + kept.Build.Name, "Its engine and guns go to the hold." }));
             }
 
@@ -2679,7 +2679,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
         foreach (var (kind, n) in state.Crates.Where(c => c.Value > 0).OrderBy(c => c.Key))
         {
-            int price = state.CargoPrice(kind);
+            int price = state.Market.CargoPrice(kind);
             var tag = new[]
             {
                 string.Format(CultureInfo.InvariantCulture, "{0}, {1} crate(s) in the hold", Words(kind), n),

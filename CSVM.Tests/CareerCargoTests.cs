@@ -65,13 +65,13 @@ public class CareerCargoTests
         Fly(state, Crates((GoodsKind.Fuel, 3)));
         int cash = state.Ledger.Cash;
 
-        Assert.False(state.SellCargo(GoodsKind.Fuel, 4));
-        Assert.False(state.SellCargo(GoodsKind.Liquor, 1));
-        Assert.True(state.SellCargo(GoodsKind.Fuel, 2));
+        Assert.False(state.Market.SellCargo(GoodsKind.Fuel, 4));
+        Assert.False(state.Market.SellCargo(GoodsKind.Liquor, 1));
+        Assert.True(state.Market.SellCargo(GoodsKind.Fuel, 2));
 
         Assert.Equal(cash + (2 * 195), state.Ledger.Cash);
         Assert.Equal(1, state.Crates[GoodsKind.Fuel]);
-        Assert.True(state.SellCargo(GoodsKind.Fuel, 1));
+        Assert.True(state.Market.SellCargo(GoodsKind.Fuel, 1));
         Assert.Empty(state.Crates);
     }
 
@@ -149,7 +149,7 @@ public class CareerCargoTests
         var found = state.FoundPlanes[0];
         var sold = state.Planes[1];
         int cash = state.Ledger.Cash;
-        int price = state.PlaneSalePrice(1);
+        int price = state.Market.PlaneSalePrice(1);
 
         Assert.False(state.KeepFoundPlane(0, sell: 7));
         Assert.True(state.KeepFoundPlane(0, sell: 1));

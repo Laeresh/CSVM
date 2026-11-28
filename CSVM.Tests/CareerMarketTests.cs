@@ -49,7 +49,7 @@ public class CareerMarketTests
         var state = Market(out int airframe);
         int cash = state.Ledger.Cash;
 
-        var plane = state.BuyAirframe(airframe, "Plane");
+        var plane = state.Market.BuyAirframe(airframe, "Plane");
 
         Assert.NotNull(plane);
         Assert.Equal(cash - HangarEconomy.Airframes[airframe].Cost, state.Ledger.Cash);
@@ -109,15 +109,15 @@ public class CareerMarketTests
         var (calibre, guns) = state.Voyage.Shelf.Guns.First();
         int cash = state.Ledger.Cash;
 
-        Assert.False(state.BuyGuns(calibre, guns + 1));
-        Assert.True(state.BuyGuns(calibre, 1));
+        Assert.False(state.Market.BuyGuns(calibre, guns + 1));
+        Assert.True(state.Market.BuyGuns(calibre, 1));
         Assert.Equal(cash - HangarEconomy.GunTable[calibre].WingCost, state.Ledger.Cash);
         Assert.Equal(1, state.Hold.GunsOf(new GunStock(calibre)));
         Assert.Equal(guns - 1, state.Voyage.Shelf.GunsOf(calibre));
 
         var engine = state.Voyage.Shelf.Engines.First().Key;
         cash = state.Ledger.Cash;
-        Assert.True(state.BuyEngine(engine));
+        Assert.True(state.Market.BuyEngine(engine));
         Assert.Equal(cash - engine.CataloguePrice, state.Ledger.Cash);
         Assert.Equal(1, state.Hold.EnginesOf(engine));
         Assert.Contains(state.Ledger.Entries, e => e.Category == LedgerCategory.Market);
@@ -137,14 +137,14 @@ public class CareerMarketTests
         state.Hold.AddRockets("wep_07", 2);
         int cash = state.Ledger.Cash;
 
-        Assert.True(state.SellGuns(new GunStock(4), 1));
-        Assert.True(state.SellGuns(new GunStock(4, Damaged: true), 1));
-        Assert.False(state.SellGuns(new GunStock(4), 1));
-        Assert.True(state.SellEngine(engine));
-        Assert.True(state.SellRounds(ap, 1));
-        Assert.False(state.SellRounds(ap, 1));
-        Assert.False(state.SellRounds(new AmmoLine(1, AmmoKind.Slug), 1));
-        Assert.True(state.SellRockets("wep_07", 2));
+        Assert.True(state.Market.SellGuns(new GunStock(4), 1));
+        Assert.True(state.Market.SellGuns(new GunStock(4, Damaged: true), 1));
+        Assert.False(state.Market.SellGuns(new GunStock(4), 1));
+        Assert.True(state.Market.SellEngine(engine));
+        Assert.True(state.Market.SellRounds(ap, 1));
+        Assert.False(state.Market.SellRounds(ap, 1));
+        Assert.False(state.Market.SellRounds(new AmmoLine(1, AmmoKind.Slug), 1));
+        Assert.True(state.Market.SellRockets("wep_07", 2));
 
         // .70 wing gun $580: 232 whole, 116 damaged. Heavy nitrous engine $3405: 681 damaged.
         // A lot of .40 AP $30: 12. Two wep_07 at $70: 56.
@@ -161,12 +161,12 @@ public class CareerMarketTests
         var sold = state.Planes[1];
         sold.Build.Guns[0] = new GunChoice(3, true);
         sold.DamagedParts = PlaneParts.Gun1 | PlaneParts.Engine;
-        int price = state.SellPrice(sold.BareValue);
+        int price = state.Market.SellPrice(sold.BareValue);
         int cash = state.Ledger.Cash;
-        state.BuyAirframe(airframe, "Bare");
+        state.Market.BuyAirframe(airframe, "Bare");
         cash -= HangarEconomy.Airframes[airframe].Cost;
 
-        Assert.True(state.SellPlane(1));
+        Assert.True(state.Market.SellPlane(1));
 
         Assert.Equal(cash + price, state.Ledger.Cash);
         Assert.Equal(2, state.Hold.GunsOf(new GunStock(3, Damaged: true)));
@@ -174,9 +174,9 @@ public class CareerMarketTests
         Assert.Equal(new[] { "Rusty", "Bare 1" }, state.Planes.Select(p => p.Build.Name));
 
         // The bare plane cannot fly, so the last flyer stays; the bare one can go.
-        Assert.False(state.CanSellPlane(0));
-        Assert.False(state.SellPlane(0));
-        Assert.True(state.SellPlane(1));
+        Assert.False(state.Market.CanSellPlane(0));
+        Assert.False(state.Market.SellPlane(0));
+        Assert.True(state.Market.SellPlane(1));
         Assert.Single(state.Planes);
     }
 
@@ -184,7 +184,7 @@ public class CareerMarketTests
     public void TheStore_RoundTripsTheMarketAndLoadsASaveWithoutIt()
     {
         var state = Market(out int airframe);
-        state.BuyAirframe(airframe, "Bare");
+        state.Market.BuyAirframe(airframe, "Bare");
         state.Hold.AddGuns(new GunStock(0, Damaged: true), 3);
         state.Hold.AddEngines(EngineStock.Of(4, 2), 1);
         string text = CareerStore.Serialize(state);

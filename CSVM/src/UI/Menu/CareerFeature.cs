@@ -233,34 +233,34 @@ public sealed class CareerFeature : IMenuFeature
     }
 
     /// <summary>Buys <paramref name="lots"/> lots of <paramref name="line"/> into the hold.</summary>
-    public bool BuyRounds(AmmoLine line, int lots) => Change(c => c.BuyRounds(line, lots));
+    public bool BuyRounds(AmmoLine line, int lots) => Change(c => c.Market.BuyRounds(line, lots));
 
     /// <summary>Buys <paramref name="count"/> rockets of <paramref name="weaponId"/> into the hold.</summary>
-    public bool BuyRockets(string weaponId, int count) => Change(c => c.BuyRockets(weaponId, count));
+    public bool BuyRockets(string weaponId, int count) => Change(c => c.Market.BuyRockets(weaponId, count));
 
     /// <summary>Buys a bare <paramref name="airframe"/> off the market, named by its stock type.</summary>
-    public bool BuyAirframe(int airframe) => Change(c => c.BuyAirframe(airframe, AirframeLabel(airframe)) != null);
+    public bool BuyAirframe(int airframe) => Change(c => c.Market.BuyAirframe(airframe, AirframeLabel(airframe)) != null);
 
     /// <summary>Buys <paramref name="count"/> guns of <paramref name="calibre"/> into the hold.</summary>
-    public bool BuyGuns(int calibre, int count) => Change(c => c.BuyGuns(calibre, count));
+    public bool BuyGuns(int calibre, int count) => Change(c => c.Market.BuyGuns(calibre, count));
 
     /// <summary>Buys one <paramref name="engine"/> into the hold.</summary>
-    public bool BuyEngine(EngineStock engine) => Change(c => c.BuyEngine(engine));
+    public bool BuyEngine(EngineStock engine) => Change(c => c.Market.BuyEngine(engine));
 
     /// <summary>Sells <paramref name="lots"/> lots of <paramref name="line"/> out of the hold.</summary>
-    public bool SellRounds(AmmoLine line, int lots) => Change(c => c.SellRounds(line, lots));
+    public bool SellRounds(AmmoLine line, int lots) => Change(c => c.Market.SellRounds(line, lots));
 
     /// <summary>Sells <paramref name="count"/> rockets of <paramref name="weaponId"/> out of the hold.</summary>
-    public bool SellRockets(string weaponId, int count) => Change(c => c.SellRockets(weaponId, count));
+    public bool SellRockets(string weaponId, int count) => Change(c => c.Market.SellRockets(weaponId, count));
 
     /// <summary>Sells <paramref name="count"/> loose guns out of the hold.</summary>
-    public bool SellGuns(GunStock guns, int count) => Change(c => c.SellGuns(guns, count));
+    public bool SellGuns(GunStock guns, int count) => Change(c => c.Market.SellGuns(guns, count));
 
     /// <summary>Sells one loose engine out of the hold.</summary>
-    public bool SellEngine(EngineStock engine) => Change(c => c.SellEngine(engine));
+    public bool SellEngine(EngineStock engine) => Change(c => c.Market.SellEngine(engine));
 
-    /// <summary>Sells plane <paramref name="index"/>, as <see cref="CareerState.SellPlane"/> rules.</summary>
-    public bool SellPlane(int index) => Change(c => c.SellPlane(index));
+    /// <summary>Sells plane <paramref name="index"/>, as <see cref="Market.SellPlane"/> rules.</summary>
+    public bool SellPlane(int index) => Change(c => c.Market.SellPlane(index));
 
     /// <summary>Fits <paramref name="engine"/> from the hold to plane <paramref name="plane"/>, null
     /// taking its engine off, as <see cref="Workshop.FitEngine"/> rules.</summary>
@@ -289,8 +289,8 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Ends the salvage, the employer taking what is left.</summary>
     public void EndSalvage() => Change(c => c.EndSalvage());
 
-    /// <summary>Sells <paramref name="count"/> crates of <paramref name="kind"/> at the moored port, as <see cref="CareerState.SellCargo"/> rules.</summary>
-    public bool SellCargo(GoodsKind kind, int count) => Change(c => c.SellCargo(kind, count));
+    /// <summary>Sells <paramref name="count"/> crates of <paramref name="kind"/> at the moored port, as <see cref="Market.SellCargo"/> rules.</summary>
+    public bool SellCargo(GoodsKind kind, int count) => Change(c => c.Market.SellCargo(kind, count));
 
     /// <summary>Sells captured zeppelin <paramref name="index"/>, or ransoms it when <paramref name="ransom"/>.</summary>
     public bool SettleZeppelinPrize(int index, bool ransom) => Change(c => c.SettleZeppelinPrize(index, ransom));

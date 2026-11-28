@@ -96,7 +96,7 @@ public class CareerSalvageTests
         // Sell the engine at the sell rate; take the twin gun as two barrels.
         var engine = state.Salvage.Single(s => s.Kind == SalvageKind.Engine);
         Assert.True(state.PickSalvage(Index(state, engine), sell: true));
-        Assert.Equal(cash + state.SellPrice(EngineStock.Of(5, 1).CataloguePrice), state.Ledger.Cash);
+        Assert.Equal(cash + state.Market.SellPrice(EngineStock.Of(5, 1).CataloguePrice), state.Ledger.Cash);
         Assert.Empty(state.Hold.Engines);
         Assert.True(state.PickSalvage(Index(state, state.Salvage.Single(s => s.Gun.Twin)), sell: false));
         Assert.Equal(2, state.Hold.GunsOf(new GunStock(2)));

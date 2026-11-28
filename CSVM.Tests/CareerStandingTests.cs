@@ -155,11 +155,11 @@ public class CareerStandingTests
     {
         var state = Gang();
         string owner = state.Voyage.Moored.Nation;
-        Assert.Equal(1000, state.BuyPrice(1000));
+        Assert.Equal(1000, state.Market.BuyPrice(1000));
         state.Standing.Change(owner, 25);
-        Assert.Equal(900, state.BuyPrice(1000));
+        Assert.Equal(900, state.Market.BuyPrice(1000));
         state.Standing.Change(owner, -51);
-        Assert.Equal(1200, state.BuyPrice(1000));
+        Assert.Equal(1200, state.Market.BuyPrice(1000));
 
         state.Standing.Change(owner, 51);
         state.AdvanceDays(CareerTunes.DaysPerWeek);

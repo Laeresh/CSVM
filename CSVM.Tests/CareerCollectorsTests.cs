@@ -113,7 +113,7 @@ public class CareerCollectorsTests
             Assert.Equal("The career is over", s.Workshop.QueueRepairRefusal(0));
             Assert.Equal("The career is over", s.Zeppelin.UpgradeRefusal(ZeppelinModule.Engines));
             var (rocket, _) = s.Voyage.Shelf.RocketStock.First();
-            Assert.False(s.BuyRockets(rocket, 1));
+            Assert.False(s.Market.BuyRockets(rocket, 1));
             Assert.Null(s.TakeDefence());
             s.PendingEvent = new PendingEvent("camera-plane", s.Day);
             Assert.Null(s.AnswerEvent(0));

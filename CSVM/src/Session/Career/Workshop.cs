@@ -395,7 +395,7 @@ public sealed class Workshop
             return false;
         }
 
-        return Refit(plane, b => Array.ForEach(zones, z => SetPresses(b, z, presses)), _career.BuyPrice(added * HangarEconomy.ArmourStepCost));
+        return Refit(plane, b => Array.ForEach(zones, z => SetPresses(b, z, presses)), _career.Market.BuyPrice(added * HangarEconomy.ArmourStepCost));
     }
 
     /// <summary>Sets plane <paramref name="index"/>'s hardpoints on <paramref name="wing"/> (0 left,
@@ -419,7 +419,7 @@ public sealed class Workshop
                     b.RightHardpoints = count;
                 }
             },
-            _career.BuyPrice(Math.Max(0, count - had) * HangarEconomy.HardpointCost));
+            _career.Market.BuyPrice(Math.Max(0, count - had) * HangarEconomy.HardpointCost));
     }
 
     /// <summary>Copies plane <paramref name="index"/>'s paint scheme (pattern, colours and shades) onto

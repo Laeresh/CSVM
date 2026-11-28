@@ -22,16 +22,16 @@ public class CareerBrokerTests
     public void ASalvagedGun_SellsAtTheBrokersRateOnlyWithABrokerThere()
     {
         var withBroker = Salvaged(brokerChance: 1);
-        Assert.True(withBroker.BrokerInPort);
+        Assert.True(withBroker.Market.BrokerInPort);
         Assert.Equal(1, withBroker.Hold.SalvagedGunsOf(Seventy));
         int cash = withBroker.Ledger.Cash;
-        Assert.True(withBroker.SellGuns(Seventy, 1));
+        Assert.True(withBroker.Market.SellGuns(Seventy, 1));
         Assert.Equal(cash + BrokerPrice, withBroker.Ledger.Cash);
 
         var without = Salvaged(brokerChance: 0);
-        Assert.False(without.BrokerInPort);
+        Assert.False(without.Market.BrokerInPort);
         cash = without.Ledger.Cash;
-        Assert.True(without.SellGuns(Seventy, 1));
+        Assert.True(without.Market.SellGuns(Seventy, 1));
         Assert.Equal(cash + PortPrice, without.Ledger.Cash);
     }
 
@@ -42,12 +42,12 @@ public class CareerBrokerTests
         {
             var state = Gang(chance);
             var bought = new GunStock(state.Voyage.Shelf.Guns.First().Key);
-            Assert.True(state.BuyGuns(bought.Calibre, 1));
+            Assert.True(state.Market.BuyGuns(bought.Calibre, 1));
             Assert.Equal(0, state.Hold.SalvagedGunsOf(bought));
 
             state.Hold.AddGuns(Seventy, 1);
             int cash = state.Ledger.Cash;
-            Assert.True(state.SellGuns(Seventy, 1));
+            Assert.True(state.Market.SellGuns(Seventy, 1));
             Assert.Equal(cash + PortPrice, state.Ledger.Cash);
         }
     }
@@ -58,13 +58,13 @@ public class CareerBrokerTests
         var broker = Salvaged(brokerChance: 1);
         broker.Hold.AddGuns(Seventy, 1);
         int cash = broker.Ledger.Cash;
-        Assert.True(broker.SellGuns(Seventy, 1));
+        Assert.True(broker.Market.SellGuns(Seventy, 1));
         Assert.Equal(cash + BrokerPrice, broker.Ledger.Cash);
         Assert.Equal((1, 0), (broker.Hold.GunsOf(Seventy), broker.Hold.SalvagedGunsOf(Seventy)));
 
         var none = Salvaged(brokerChance: 0);
         none.Hold.AddGuns(Seventy, 1);
-        Assert.True(none.SellGuns(Seventy, 1));
+        Assert.True(none.Market.SellGuns(Seventy, 1));
         Assert.Equal((1, 1), (none.Hold.GunsOf(Seventy), none.Hold.SalvagedGunsOf(Seventy)));
     }
 
@@ -73,15 +73,15 @@ public class CareerBrokerTests
     {
         var a = Gang(CareerTunes.Default.BrokerChance);
         var b = Gang(CareerTunes.Default.BrokerChance);
-        Assert.All(a.Voyage.Ports, p => Assert.Equal(a.BrokerAt(p.Port), b.BrokerAt(p.Port)));
-        Assert.All(a.Voyage.Ports, p => Assert.Equal(CareerState.RollsBroker(p.Seed, 0, a.Tunes), a.BrokerAt(p.Port)));
+        Assert.All(a.Voyage.Ports, p => Assert.Equal(a.Market.BrokerAt(p.Port), b.Market.BrokerAt(p.Port)));
+        Assert.All(a.Voyage.Ports, p => Assert.Equal(Market.RollsBroker(p.Seed, 0, a.Tunes), a.Market.BrokerAt(p.Port)));
 
         // The payday restock rolls the new week's.
         a.AdvanceDays(CareerTunes.DaysPerWeek);
-        Assert.All(a.Voyage.Ports, p => Assert.Equal(CareerState.RollsBroker(p.Seed, 1, a.Tunes), a.BrokerAt(p.Port)));
+        Assert.All(a.Voyage.Ports, p => Assert.Equal(Market.RollsBroker(p.Seed, 1, a.Tunes), a.Market.BrokerAt(p.Port)));
 
         int weeks = 1000;
-        int brokers = a.Voyage.Ports.Sum(p => Enumerable.Range(0, weeks).Count(w => CareerState.RollsBroker(p.Seed, w, a.Tunes)));
+        int brokers = a.Voyage.Ports.Sum(p => Enumerable.Range(0, weeks).Count(w => Market.RollsBroker(p.Seed, w, a.Tunes)));
         double share = brokers / (double)(weeks * a.Voyage.Ports.Count);
         Assert.InRange(share, 0.27, 0.33);
     }
@@ -122,7 +122,7 @@ public class CareerBrokerTests
         Assert.Equal(1, loaded.Hold.SalvagedGunsOf(Seventy));
         Assert.Equal(3, loaded.Hold.SalvagedRocketsOf("wep_07"));
         Assert.Equal(1, loaded.Hold.SalvagedEnginesOf(EngineStock.Of(10, 2)));
-        Assert.True(loaded.Voyage.Ports.All(p => loaded.BrokerAt(p.Port)));
+        Assert.True(loaded.Voyage.Ports.All(p => loaded.Market.BrokerAt(p.Port)));
 
         var old = System.Text.Json.Nodes.JsonNode.Parse(text)!.AsObject();
         old["hold"]!.AsObject().Remove("salvaged");
@@ -136,7 +136,7 @@ public class CareerBrokerTests
         Assert.Empty(before.Hold.SalvagedGuns);
         Assert.Empty(before.Hold.SalvagedRockets);
         Assert.Empty(before.Hold.SalvagedEngines);
-        Assert.False(before.Voyage.Ports.Any(p => before.BrokerAt(p.Port)));
+        Assert.False(before.Voyage.Ports.Any(p => before.Market.BrokerAt(p.Port)));
     }
 
     // A gang with one .70 wing gun picked from salvage into the hold.

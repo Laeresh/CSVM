@@ -85,14 +85,14 @@ public class OriginalCareerPrizesTests
         Press(shell, Trade(shell, ": KEEP IT").Key);
         var asks = TradeRows(shell);
         Assert.Equal(state.Planes.Count + 1, asks.Count);
-        Assert.Equal("\tSELL " + state.Planes[0].Build.Name + "\t" + Money(state.PlaneSalePrice(0)), asks[0].Label);
+        Assert.Equal("\tSELL " + state.Planes[0].Build.Name + "\t" + Money(state.Market.PlaneSalePrice(0)), asks[0].Label);
         Press(shell, Trade(shell, "CANCEL").Key);
         Assert.Contains(TradeRows(shell), r => r.Label.Contains(": KEEP IT", StringComparison.Ordinal));
         Assert.Same(found, state.FoundPlanes.Single());
 
         var sold = state.Planes[0];
         int cash = state.Ledger.Cash;
-        int price = state.PlaneSalePrice(0);
+        int price = state.Market.PlaneSalePrice(0);
         Press(shell, Trade(shell, ": KEEP IT").Key);
         Press(shell, Trade(shell, "SELL " + sold.Build.Name).Key);
         Assert.Empty(state.FoundPlanes);
@@ -129,9 +129,9 @@ public class OriginalCareerPrizesTests
         var shell = Captured(out var career, out _);
         var state = career.Current!;
         Assert.True(state.Voyage.MoorAt("catalina"));
-        int dear = state.CargoPrice(GoodsKind.Valuables);
+        int dear = state.Market.CargoPrice(GoodsKind.Valuables);
         Assert.True(state.Voyage.MoorAt("sky-haven"));
-        Assert.True(dear > state.CargoPrice(GoodsKind.Valuables), "Catalina pays more for valuables than Sky Haven");
+        Assert.True(dear > state.Market.CargoPrice(GoodsKind.Valuables), "Catalina pays more for valuables than Sky Haven");
         Assert.True(state.Voyage.MoorAt("catalina"));
 
         var one = Trade(shell, "Valuables crate");
@@ -145,7 +145,7 @@ public class OriginalCareerPrizesTests
         Assert.Equal(cash + dear, state.Ledger.Cash);
 
         int fuel = state.Crates[GoodsKind.Fuel];
-        int fuelPrice = state.CargoPrice(GoodsKind.Fuel);
+        int fuelPrice = state.Market.CargoPrice(GoodsKind.Fuel);
         Assert.EndsWith(Money(fuel * fuelPrice), Trade(shell, "Fuel, ALL").Label, StringComparison.Ordinal);
         Press(shell, Trade(shell, "Fuel, ALL").Key);
         Assert.False(state.Crates.ContainsKey(GoodsKind.Fuel) && state.Crates[GoodsKind.Fuel] > 0);

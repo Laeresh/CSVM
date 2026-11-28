@@ -90,9 +90,9 @@ public class CareerZeppelinTests
     {
         var state = Gang(cash: 1_000_000);
         var (airframe, _) = state.Voyage.Shelf.Airframes.First();
-        Assert.NotNull(state.BuyAirframe(airframe, "Bought"));
+        Assert.NotNull(state.Market.BuyAirframe(airframe, "Bought"));
         Assert.True(state.HangarFull);
-        Assert.All(state.Voyage.Shelf.Airframes.Where(a => a.Value > 0), a => Assert.Null(state.BuyAirframe(a.Key, "Bought")));
+        Assert.All(state.Voyage.Shelf.Airframes.Where(a => a.Value > 0), a => Assert.Null(state.Market.BuyAirframe(a.Key, "Bought")));
         Assert.Equal(3, state.Planes.Count);
 
         state.RestoreSalvage(new[] { new SalvageItem(SalvageKind.Airframe, 5), new SalvageItem(SalvageKind.Airframe, 4) }, 2);
@@ -101,7 +101,7 @@ public class CareerZeppelinTests
         Assert.True(state.PickSalvage(0, sell: true));
         Assert.True(state.Ledger.Cash > cash);
 
-        Assert.True(state.SellPlane(2));
+        Assert.True(state.Market.SellPlane(2));
         Assert.False(state.HangarFull);
         Assert.True(state.PickSalvage(0, sell: false));
         Assert.Equal(3, state.Planes.Count);
@@ -131,7 +131,7 @@ public class CareerZeppelinTests
         state.Zeppelin.SetLevel(ZeppelinModule.HangarDeck, 3);
         for (int i = 0; i < 2; i++)
         {
-            Assert.NotNull(state.BuyAirframe(state.Voyage.Shelf.Airframes.First(a => a.Value > 0).Key, "Bought"));
+            Assert.NotNull(state.Market.BuyAirframe(state.Voyage.Shelf.Airframes.First(a => a.Value > 0).Key, "Bought"));
         }
 
         while (state.Crew.Count < 8)
@@ -147,8 +147,8 @@ public class CareerZeppelinTests
         Assert.Equal(8, loaded.Crew.Count);
         Assert.True(loaded.HangarFull);
         Assert.True(loaded.QuartersFull);
-        Assert.Null(loaded.BuyAirframe(loaded.Voyage.Shelf.Airframes.First(a => a.Value > 0).Key, "Bought"));
-        Assert.True(loaded.SellPlane(3));
+        Assert.Null(loaded.Market.BuyAirframe(loaded.Voyage.Shelf.Airframes.First(a => a.Value > 0).Key, "Bought"));
+        Assert.True(loaded.Market.SellPlane(3));
     }
 
     [Fact]

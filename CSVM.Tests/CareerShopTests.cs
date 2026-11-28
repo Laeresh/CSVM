@@ -161,7 +161,7 @@ public class CareerShopTests
     {
         var state = Gang();
         Assert.True(state.Workshop.QueueRepair(1));
-        Assert.True(state.SellPlane(1));
+        Assert.True(state.Market.SellPlane(1));
         Assert.Empty(state.Workshop.Shop);
 
         Assert.True(state.Workshop.Repair(0));
@@ -219,21 +219,21 @@ public class CareerShopTests
     public void AFitQuartermaster_LowersBuysAndRaisesSales()
     {
         var state = Gang();
-        Assert.Equal(1000, state.BuyPrice(1000));
-        Assert.Equal(400, state.SellPrice(1000));
+        Assert.Equal(1000, state.Market.BuyPrice(1000));
+        Assert.Equal(400, state.Market.SellPrice(1000));
 
         var quartermaster = state.Enlist(new CrewMember("Ida Quill", CrewRole.Quartermaster) { Skill = 9 });
         state.Enlist(new CrewMember("Gus Vance", CrewRole.Quartermaster) { Skill = 4 });
 
         // The best one counts: 18 % off, and 40 % of the price raised by 22.5 %.
-        Assert.Equal(820, state.BuyPrice(1000));
-        Assert.Equal(490, state.SellPrice(1000));
-        Assert.Equal(245, state.SellPrice(1000, damaged: true));
+        Assert.Equal(820, state.Market.BuyPrice(1000));
+        Assert.Equal(490, state.Market.SellPrice(1000));
+        Assert.Equal(245, state.Market.SellPrice(1000, damaged: true));
 
         // A hurt quartermaster does not haggle; the next best does.
         quartermaster.Injury = InjuryState.Wounded;
-        Assert.Equal(920, state.BuyPrice(1000));
-        Assert.Equal(440, state.SellPrice(1000));
+        Assert.Equal(920, state.Market.BuyPrice(1000));
+        Assert.Equal(440, state.Market.SellPrice(1000));
     }
 
     [Fact]

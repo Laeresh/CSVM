@@ -243,7 +243,7 @@ public sealed class CareerStore
                 WritePort(w, port);
 
                 // Optional, written only when one is there this week.
-                if (state.BrokerAt(port.Port))
+                if (state.Market.BrokerAt(port.Port))
                 {
                     w.WriteBoolean("broker", true);
                 }
@@ -451,7 +451,7 @@ public sealed class CareerStore
                     // The broker is optional: a port without one, or a version 2 file, has none this week.
                     if (version == Version && saved.TryGetProperty("broker", out var broker) && broker.GetBoolean())
                     {
-                        state.RestoreBroker(port.Port);
+                        state.Market.RestoreBroker(port.Port);
                     }
                 }
                 else

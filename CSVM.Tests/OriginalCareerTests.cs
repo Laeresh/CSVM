@@ -1008,7 +1008,7 @@ public class OriginalCareerTests
         Press(shell, OriginalCareerScreen.PortPageKey);
         Assert.Equal("ZEPPELIN", Row(shell, OriginalCareerScreen.PortPageKey).Label);
         int cash = state.Ledger.Cash;
-        int price = state.PlaneSalePrice(1);
+        int price = state.Market.PlaneSalePrice(1);
         Press(shell, OriginalCareerScreen.TradeRowPrefix + "1");
         Assert.Equal(2, state.Planes.Count);
         Assert.Equal(cash + price, state.Ledger.Cash);
@@ -1113,7 +1113,7 @@ public class OriginalCareerTests
     {
         var shell = Bridge(out var career);
         var state = career.Current!;
-        state.RestoreBroker(state.Voyage.Moored);
+        state.Market.RestoreBroker(state.Voyage.Moored);
         Press(shell, OriginalCareerScreen.PortKey);
         for (int page = 0; page < 4; page++)
         {
@@ -1125,7 +1125,7 @@ public class OriginalCareerTests
         // A full hangar deck greys the market's airframes, full quarters the crew page's HIRE.
         Press(shell, OriginalCareerScreen.PortPageKey);
         state.Ledger.Earn(state.Day, LedgerCategory.Sale, 100_000);
-        Assert.NotNull(state.BuyAirframe(state.Voyage.Shelf.Airframes.First().Key, "Spare"));
+        Assert.NotNull(state.Market.BuyAirframe(state.Voyage.Shelf.Airframes.First().Key, "Spare"));
         Assert.True(state.HangarFull);
         Assert.All(TradeRows(shell).Where(r => r.Label.Contains(" airframe\t", StringComparison.Ordinal)), r => Assert.False(r.Enabled));
 
