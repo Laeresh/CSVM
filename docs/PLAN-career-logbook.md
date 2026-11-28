@@ -1123,7 +1123,7 @@ its repair past the cash in red, QUEUE, UP and FIRST greyed), both from before S
 plane stripped: no engine, no guns, armour and hardpoints kept, its refit no. 3 in the queue, THE
 HOLD listing 2 x .30, 2 x .40, 2 x .50 guns and the medium engine, STRIP ALL greyed).
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at 73600b9a0, which holds C21, C27, C28, C32 and C33 with the genworld biome merge, passed in 541.6 s: units 9696 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
 
@@ -1356,7 +1356,7 @@ thumb in the lower three quarters of its track, the board's from its second fift
 `chart-hunted` (`career:chart-hunted`: COMING EVENTS reads "Hunted region: Northwest" over "Next
 payday: day 7", the heat watch at 80, Hollywood's tag saying the law has closed the port).
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at 73600b9a0, which holds C21, C27, C28, C32 and C33 with the genworld biome merge, passed in 541.6 s: units 9696 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
 
@@ -1437,7 +1437,7 @@ LEDGER Cash $3,825, Debt $24,500 over those four entries) and `ledger-payday`
 THE LEDGER Cash $5,240, Debt $22,939, "1 to 17 of 18" with the bar, from the day 29 sale down to day
 7's upkeep, the day 8 contract fee among them).
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at 73600b9a0, which holds C21, C27, C28, C32 and C33 with the genworld biome merge, passed in 541.6 s: units 9696 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
 
@@ -1637,7 +1637,7 @@ instead of stepping, and the turned words read as the square ones do. The before
 passed. *Runs on lb-c32b* (the smoothing): the same units, 95 passed; `-Filter career` 26 passed;
 `-Filter menu-original` 36 passed; the goldens (`-SkipUnits -SkipEngine`) 14 shots hash-identical.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at 73600b9a0, which holds C21, C27, C28, C32 and C33 with the genworld biome merge, passed in 541.6 s: units 9696 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
 
@@ -1773,7 +1773,7 @@ touches another.
 answers, on the merged career tip: the same units 139 passed; `-Filter career` 26 passed; `-Filter menu-original` 36
 passed.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at 73600b9a0, which holds C21, C27, C28, C32 and C33 with the genworld biome merge, passed in 541.6 s: units 9696 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
 
