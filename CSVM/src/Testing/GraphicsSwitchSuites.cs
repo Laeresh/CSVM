@@ -4131,12 +4131,12 @@ internal static class GraphicsSwitchSuites
             return;
         }
         var hangars = clutter.Hangars;
-        ctx.Check(hangars.Outlines.Count == 1, $"the world session reads the one standing hangar off MP1's script ({hangars.Outlines.Count})");
+        ctx.Check(hangars.HangarOutlines.Count == 1, $"the world session reads the one standing hangar off MP1's script ({hangars.HangarOutlines.Count})");
         ctx.Check(clutter.AddedOffHangars > 0, $"the added stamps drop {clutter.AddedOffHangars} candidates on it");
         StampsClear(ctx, clutter, "C1 MP1");
         ctx.Check(ReferenceEquals(cards.Hangars, hangars) && ReferenceEquals(clumps.Hangars, hangars), $"the ground cover cards and the canopy clumps hold the same footprints");
         // The rearm hangar, the smallest floor, stands on grass; one focus keeps the build to its cells.
-        var floor = hangars.Outlines.OrderBy(o => Enumerable.Range(0, o.Length).Sum(i => o[i].Cross(o[(i + 1) % o.Length]))).First();
+        var floor = hangars.HangarOutlines.OrderBy(o => Enumerable.Range(0, o.Length).Sum(i => o[i].Cross(o[(i + 1) % o.Length]))).First();
         var centre = floor.Aggregate(Vector2.Zero, (s, v) => s + v) / floor.Length;
         cards.Update(new[] { new Vector3(centre.X, 300f, centre.Y) }, int.MaxValue);
         ctx.Check(cards.CardsOffHangars > 0, $"the cards built at the rearm hangar leave {cards.CardsOffHangars} off its floor");
@@ -4164,7 +4164,7 @@ internal static class GraphicsSwitchSuites
         }
         var hangars = clutter.Hangars;
         bool OnFloor(Vector3 at, float reach = 0f) => hangars.Covers(at, reach - HangarEdgeSlackM);
-        var areas = hangars.Outlines.Select(o => Enumerable.Range(0, o.Length).Sum(i => o[i].Cross(o[(i + 1) % o.Length])) / 2f).ToList();
+        var areas = hangars.HangarOutlines.Select(o => Enumerable.Range(0, o.Length).Sum(i => o[i].Cross(o[(i + 1) % o.Length])) / 2f).ToList();
         ctx.Check(areas.Count == standing && areas.All(a => a > 5000f && a < 20000f), $"{flight} stands {standing} hangar(s), each a building's floor ({string.Join(", ", areas.Select(a => $"{a:0}"))} m2)");
 
         StampsClear(ctx, clutter, flight);
@@ -4176,7 +4176,7 @@ internal static class GraphicsSwitchSuites
                 ctx.Check(false, $"cards, the word set, builds {flight}'s ground cover");
                 return;
             }
-            var centres = hangars.Outlines.Select(o => o.Aggregate(Vector2.Zero, (s, v) => s + v) / o.Length).ToList();
+            var centres = hangars.HangarOutlines.Select(o => o.Aggregate(Vector2.Zero, (s, v) => s + v) / o.Length).ToList();
             field.Update(centres.Select(c => new Vector3(c.X, 300f, c.Y)).ToList(), int.MaxValue);
             var cards = field.Draws.SelectMany(m => Enumerable.Range(0, m.Multimesh.InstanceCount).Select(i => m.Position + m.Multimesh.GetInstanceTransform(i).Origin)).ToList();
             ctx.Check(cards.Count > 0 && cards.Count(c => OnFloor(c)) == 0, $"no {flight} card stands on a hangar ({cards.Count(c => OnFloor(c))} of the {cards.Count} built around them)");
