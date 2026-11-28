@@ -263,7 +263,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 21. ☑ The Reputation page
 22. ☑ The crew page's Articles and morale, the Brig's recruit and release, and events in the message box
-23. ☐ The board and debrief: factions, standing, heat and fame changes; the career's end
+23. ☑ The board and debrief: factions, standing, heat and fame changes; the career's end
 
 ### Wave D, the controls
 
@@ -919,7 +919,13 @@ open, as the base defence's skip label does today.
 **Verify.** Screenshots from the hidden desktop; page tests for the Articles change, recruit, release
 and an event's answer saved.
 
-## C23 ☐ The board and debrief: factions, standing, heat and fame changes; the career's end
+## C23 ☑ The board and debrief: factions, standing, heat and fame changes; the career's end
+
+**Landed** in f2cd93a2d: offers read "employer vs target" with the employer's tier where it changes the terms; THE JOB adds "Standing terms" and a promised support flight, and its term rows no longer sit under ACCEPT; the briefing names both sides; `SortieOutcome` carries the standing, heat and fame moved and `SortieResult` the third parties met, which the debrief lists with each ace's fate, a traitor's fate, the double-cross and the collectors' end. It also fixed B14's debrief indexing after a traitor's plane leaves the hangar.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A contract shows its employer and target and the standing terms; the debrief lists the
 standing, heat and fame changes and an ace's fate; a career that has ended shows a final page.
@@ -942,6 +948,38 @@ career list marking the save finished.
 **Goal.** The user flies one batch over a career with standing, heat, rivals, events, morale and a
 traitor, and gives a verdict per item and per provisional call.
 
-**Approach.** <TODO: the batch's steps once the items land>.
+**Approach.** One new menu career (`& $career --menu`, CAREER, a new career; it saves to
+`user://Careers`), flown in this order, then a few seed launches. Each step names what to judge;
+every number is a provisional call from the item's commit message.
+
+1. **The board and the contract page** (A1, A2, A9, C23): offers name "employer vs target" with a
+   tier in brackets; THE JOB shows "Standing terms" and a support flight when there is one. Fly a
+   few contracts for one faction and against another: the Reputation page (ledger, REPUTATION) moves
+   +10 / -6 / -2. Enemies fly their faction's planes (Black Hat's Hoplites, Brigands, Warhawks).
+2. **Heat, fame and No questions** (A3, C21): take broker work and a cargo raid; heat climbs, the
+   law's fee shows at 25 on a payday moored at a lawful port; No questions cuts the heat. Fame lifts
+   some offers' threat and the recruits.
+3. **The Articles and morale** (A5, C22): switch to SHARES on the crew page (in force from the next
+   payday), watch the shares ledger line after a contract, morale per member, a low-morale wingman.
+4. **Events** (A6, C22): wait and travel until events fire; answer two or three in the message box
+   (numbered buttons). Fly one event sortie from FLY THE EVENT (B16): the merchant, or the pilots'
+   duel.
+5. **Rivals and their aces** (A4, B12): take a bounty or duel against a rival (Reputation page shows
+   the four gangs and their aces); the debrief names the ace's fate; an escaped ace returns later.
+6. **The Brig** (A7, C22): capture a crew (a cargo raid or an assault), then RECRUIT one captive and
+   RELEASE another on the sale page.
+7. **Third parties and the double-cross** (B11, B13): `& $career --career-seed=10` flies none; in
+   the career, at heat 50 bounty hunters join; a revealed "Double-cross expected" contract turns its
+   employer's planes after the primary ("DOUBLE-CROSS!").
+8. **A traitor** (B14): needs a traitor in the crew (weekly roll, rare); if one turns, the radio
+   warning, then the attack; the debrief keeps the wreck or loses the plane to a rival.
+9. **The collectors** (A8, B15): run the cash out until an instalment is missed: the warning event,
+   then a second miss sends the collectors; win once; lose once with the hull down (a throwaway
+   career): "The career is over" on every page and in the roster.
+10. **The hunt** (A3, B15): heat 100 raises the navy zeppelin and the law ace at the mooring.
+11. **Sky Haven** (decision 16): at heat 75 every port but Sky Haven refuses the zeppelin.
+
+Screenshots to judge first: `p5-c21\reputation.png`, `p5-c22\montage.png`, `p5-c23\montage.png` in
+`Z:\CSVM\.claude\worktrees\career\.scratch\career-p3\`.
 
 **Verify.** The user's verdicts, recorded per item.
