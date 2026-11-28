@@ -304,10 +304,13 @@ public class OriginalCareerTests
         lines = Lines(shell);
         Assert.Contains("Salvage 0: +0 pick(s)", lines);
         Assert.Contains(FormattableString.Invariant($"Expenses 1: {state.Tunes.NegotiatedExpensesShare * 100:0} % of the costs paid"), lines);
+        Assert.Contains("No questions 0: 0 % less heat", lines);
 
         // Another offer starts afresh; back on the first, a bigger radio room gives four points.
         Press(shell, Offer(1));
         Assert.Contains("2 of 2 negotiation points left", Lines(shell));
+        Press(shell, OriginalCareerScreen.MoreRowPrefix + "3");
+        Assert.Contains(FormattableString.Invariant($"No questions 1: {state.Tunes.NoQuestionsHeatCut * 100:0} % less heat"), Lines(shell));
         Press(shell, Offer(0));
         state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, 3);
         for (int i = 0; i < 3; i++)
@@ -326,7 +329,7 @@ public class OriginalCareerTests
         Assert.Equal(terms, state.ActiveContract.Terms);
         Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(OriginalCareerScreen.MoreRowPrefix, StringComparison.Ordinal));
         Assert.False(Row(shell, OriginalCareerScreen.AcceptKey).Enabled);
-        Assert.Contains("Negotiated: Fee 0, Salvage 3, Expenses 1", Lines(shell));
+        Assert.Contains("Negotiated: Fee 0, Salvage 3, Expenses 1, No questions 0", Lines(shell));
         Assert.True(career.Open(state.Name));
         Assert.Equal(terms, career.Current!.ActiveContract!.Terms);
     }

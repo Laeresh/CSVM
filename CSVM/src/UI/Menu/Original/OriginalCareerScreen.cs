@@ -37,7 +37,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public const string AbandonKey = "CC_ABANDON";
     public const string AcceptKey = "CC_ACCEPT";
 
-    /// <summary>A negotiation term's minus row on the contract page, indexed Fee, Salvage, Expenses.</summary>
+    /// <summary>A negotiation term's minus row on the contract page, indexed Fee, Salvage, Expenses, No questions.</summary>
     public const string LessRowPrefix = "CC_LESS_";
 
     /// <summary>A negotiation term's plus row, indexed as <see cref="LessRowPrefix"/>.</summary>
@@ -206,7 +206,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private static readonly string[] SkillWords = { "Gun", "Air", "Nerve", "Team" };
 
     // The negotiation terms in row order.
-    private static readonly string[] TermWords = { "Fee", "Salvage", "Expenses" };
+    private static readonly string[] TermWords = { "Fee", "Salvage", "Expenses", "No questions" };
 
     private readonly CareerFeature _career;
     private readonly IOriginalScreenHost _host;
@@ -582,7 +582,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                         state.ActiveContract == null));
                 }
 
-                // The picked offer's three terms on the right page, each a minus and a plus row.
+                // The picked offer's four terms on the right page, each a minus and a plus row.
                 for (int t = 0; Picked(state) is { } bargain && t < TermWords.Length; t++)
                 {
                     float y = TermsTop + (t * RowHeight);
@@ -1253,17 +1253,19 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     {
         0 => terms.Fee,
         1 => terms.Salvage,
-        _ => terms.Expenses,
+        2 => terms.Expenses,
+        _ => terms.NoQuestions,
     };
 
     private static Negotiation Spend(Negotiation terms, int term, int by) => term switch
     {
         0 => terms with { Fee = terms.Fee + by },
         1 => terms with { Salvage = terms.Salvage + by },
-        _ => terms with { Expenses = terms.Expenses + by },
+        2 => terms with { Expenses = terms.Expenses + by },
+        _ => terms with { NoQuestions = terms.NoQuestions + by },
     };
 
-    // What a term's points buy: the fee's rise, the extra picks, the share of the costs paid.
+    // What a term's points buy: the fee's rise, the extra picks, the share of the costs paid, the heat spared.
     private static string TermText(CareerState state, Contract c, Negotiation terms, int term) => string.Format(
         CultureInfo.InvariantCulture,
         "{0} {1}: {2}",
@@ -1273,7 +1275,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         {
             0 => "+" + Money(terms.FeeOf(c.Fee, state.Tunes) - c.Fee),
             1 => string.Format(CultureInfo.InvariantCulture, "+{0} pick(s)", terms.ExtraPicks(state.Tunes)),
-            _ => string.Format(CultureInfo.InvariantCulture, "{0:0} % of the costs paid", terms.ExpensesShare(state.Tunes) * 100),
+            2 => string.Format(CultureInfo.InvariantCulture, "{0:0} % of the costs paid", terms.ExpensesShare(state.Tunes) * 100),
+            _ => string.Format(CultureInfo.InvariantCulture, "{0:0} % less heat", (1 - terms.HeatShare(state.Tunes)) * 100),
         });
 
     // Plane index's state in two lines, its armour and parts then the queue's quote. Beside its queue

@@ -788,6 +788,54 @@ public sealed class CareerTunes
     /// list. Read by <see cref="MissionGenerator.EnemyAirframes"/>. Provisional, the user to confirm.</summary>
     public IReadOnlyList<int> UnlockedByThreat { get; init; } = new[] { 3, 7, 11, 15, 19 };
 
+    // A3: heat and fame (Heat). Every value is provisional, the user to confirm.
+
+    /// <summary>The heat a flown contract draws from each source (<see cref="Heat.GainOf"/>). The sources are
+    /// broker work, a target of kind nation, a job in <see cref="CivilianJobs"/> and each prize taken. Being
+    /// seen adds too: a primary not met, the enemy left flying, and each enemy pilot who bailed out.</summary>
+    public int HeatBrokerWork { get; init; } = 10;
+
+    public int HeatNationTarget { get; init; } = 8;
+
+    public int HeatCivilianJob { get; init; } = 5;
+
+    public int HeatPerPrize { get; init; } = 5;
+
+    public int HeatSeenFailed { get; init; } = 3;
+
+    public int HeatPerWitness { get; init; } = 1;
+
+    /// <summary>The jobs that attack civilian targets: a cargo raid robs merchants, as <see cref="CodeBreakingJobs"/> holds.</summary>
+    public IReadOnlyList<JobType> CivilianJobs { get; init; } = new[] { JobType.CargoRaid };
+
+    /// <summary>The heat a payday takes off after a week with no heat gained.</summary>
+    public int HeatDecayPerWeek { get; init; } = 5;
+
+    /// <summary>The share of a contract's heat one No questions point cuts, never below none.</summary>
+    public double NoQuestionsHeatCut { get; init; } = 0.25;
+
+    /// <summary>A lawful port's weekly fee per heat point from <see cref="Heat.FeeLine"/>: $500 at 25.</summary>
+    public int LawFeePerHeat { get; init; } = 20;
+
+    /// <summary>The hunters' ambush chance on a trip into the hunted region, rolled apart from the trip's own.</summary>
+    public double HuntedAmbushChance { get; init; } = 0.25;
+
+    /// <summary>The fame a met primary, an ace downed and each prize taken bring (<see cref="Heat.FameOf"/>).</summary>
+    public int FamePerContract { get; init; } = 1;
+
+    public int FamePerAce { get; init; } = 3;
+
+    public int FamePerPrize { get; init; } = 2;
+
+    /// <summary>The chance per fame point that a board offer takes the higher of its two threat draws
+    /// (<see cref="Heat.ReachesHigh"/>). The chance stops at its most, half the offers from 50 fame.</summary>
+    public double FameBoardReachPerPoint { get; init; } = 0.01;
+
+    public double FameBoardReachMax { get; init; } = 0.5;
+
+    /// <summary>The fame per skill point a recruit's band is lifted (<see cref="Heat.RecruitLift"/>).</summary>
+    public int FamePerRecruitPoint { get; init; } = 20;
+
     /// <summary>A per-level row's value at module <paramref name="level"/>, clamped to the row.</summary>
     public static T AtLevel<T>(IReadOnlyList<T> row, int level) => row[Math.Clamp(level, 1, row.Count) - 1];
 

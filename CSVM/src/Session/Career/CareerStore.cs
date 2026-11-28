@@ -96,6 +96,27 @@ public sealed class CareerStore
                 w.WriteEndObject();
             }
 
+            // Optional, written only when set: a file without them is at heat 0 and fame 0.
+            if (state.Heat > 0)
+            {
+                w.WriteNumber("heat", state.Heat);
+            }
+
+            if (state.HeatRegion is { } heatRegion)
+            {
+                w.WriteString("heatRegion", heatRegion.ToString());
+            }
+
+            if (state.HeatThisWeek)
+            {
+                w.WriteBoolean("heatThisWeek", true);
+            }
+
+            if (state.Fame > 0)
+            {
+                w.WriteNumber("fame", state.Fame);
+            }
+
             w.WriteStartArray("shop");
             foreach (var job in state.Shop)
             {
@@ -285,6 +306,12 @@ public sealed class CareerStore
                 }
             }
 
+            // Read before the ports, whose fresh boards the fame lifts.
+            state.Heat = root.TryGetProperty("heat", out var heat) ? Math.Clamp(heat.GetInt32(), 0, Heat.Max) : 0;
+            state.HeatRegion = root.TryGetProperty("heatRegion", out var heatRegion) ? Enum.Parse<CareerRegion>(heatRegion.GetString() ?? string.Empty) : null;
+            state.HeatThisWeek = root.TryGetProperty("heatThisWeek", out var heatWeek) && heatWeek.GetBoolean();
+            state.Fame = root.TryGetProperty("fame", out var fame) ? Math.Max(0, fame.GetInt32()) : 0;
+
             // The zeppelin is optional, read before the queue its gas cells' job joins: a file without it is all level 1.
             if (root.TryGetProperty("zeppelin", out var zeppelin))
             {
@@ -357,7 +384,7 @@ public sealed class CareerStore
                 else
                 {
                     port.Shelf.Restock(port.Seed, state.Week, state.Tunes);
-                    port.Board.Refresh(port.Seed, state.Day, state.Tunes, state.Standing);
+                    port.Board.Refresh(port.Seed, state.Day, state.Tunes, state.Standing, state.Fame);
                 }
             }
 
@@ -879,6 +906,13 @@ public sealed class CareerStore
         WriteEngines(w, port.Shelf.Engines);
         w.WriteEndObject();
         w.WriteStartObject("recruits");
+
+        // Optional, written only when fame lifted the week's band.
+        if (port.Recruits.SkillLift > 0)
+        {
+            w.WriteNumber("lift", port.Recruits.SkillLift);
+        }
+
         w.WriteStartArray("hired");
         foreach (int slot in port.Recruits.HiredSlots)
         {
@@ -919,6 +953,12 @@ public sealed class CareerStore
         // The pool rerolls from the seed and the saved day's week; only its hired slots are saved.
         if (owner.TryGetProperty("recruits", out var recruits))
         {
+            // A pool fame lifted rerolls with its saved lift; one without it rolled with none.
+            if (recruits.TryGetProperty("lift", out var lift))
+            {
+                port.Recruits.Restock(port.Seed, state.Week, state.Tunes, lift.GetInt32());
+            }
+
             port.Recruits.RestoreHired(recruits.GetProperty("hired").EnumerateArray().Select(s => s.GetInt32()));
         }
 
@@ -946,6 +986,13 @@ public sealed class CareerStore
             w.WriteNumber("fee", c.Terms.Fee);
             w.WriteNumber("salvage", c.Terms.Salvage);
             w.WriteNumber("expenses", c.Terms.Expenses);
+
+            // Optional, written only when spent, so a contract on the other three terms keeps their keys alone.
+            if (c.Terms.NoQuestions > 0)
+            {
+                w.WriteNumber("noQuestions", c.Terms.NoQuestions);
+            }
+
             w.WriteEndObject();
         }
 
@@ -990,6 +1037,7 @@ public sealed class CareerStore
         c.GetProperty("seed").GetUInt64(),
         c.TryGetProperty("chapter", out var chapter) ? chapter.GetString() ?? CareerPorts.StartWorld : CareerPorts.StartWorld,
         c.TryGetProperty("terms", out var t)
-            ? new Negotiation(t.GetProperty("fee").GetInt32(), t.GetProperty("salvage").GetInt32(), t.GetProperty("expenses").GetInt32())
+            ? new Negotiation(t.GetProperty("fee").GetInt32(), t.GetProperty("salvage").GetInt32(), t.GetProperty("expenses").GetInt32(),
+                t.TryGetProperty("noQuestions", out var noQuestions) ? noQuestions.GetInt32() : 0)
             : Negotiation.None);
 }
