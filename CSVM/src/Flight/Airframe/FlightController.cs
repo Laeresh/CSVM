@@ -160,8 +160,8 @@ public partial class FlightController : Node3D
 
     /// <summary>The graze family's def vector, the session's ONE <c>touchdown_*</c> table
     /// (<c>WorldEffectsFactory.TouchdownDefs</c>), indexed by the scraped material's surface id by
-    /// the same cascade <see cref="CrashDefs"/> uses. Null on a build with no world-effects runtime,
-    /// which leaves a scrape with neither its def nor its bark, exactly as the original leaves it
+    /// the same cascade <see cref="CrashRig.Defs"/> uses. Null on a build with no world-effects
+    /// runtime, which leaves a scrape with neither its def nor its bark. The original does the same
     /// when the vector cannot answer, because the sound is authored inside the def.</summary>
     public SurfaceDefTable? TouchdownDefs;
 
@@ -227,18 +227,6 @@ public partial class FlightController : Node3D
     /// group, the default). Only one gun group fires at a time. A headless testing hook so a scripted
     /// run can fire one group in isolation; interactively the selector cycles with F3 / gamepad D-pad Right.</summary>
     public int InitialGunSelect;
-
-    /// <summary>This airframe's DESTROY def, the anim slot the original starts the instant health
-    /// reaches zero (<c>fury-fury</c>, <c>player-player</c>), where <see cref="CrashDefs"/> is the
-    /// GROUND-IMPACT slot. Set alongside <see cref="CrashRuntime"/>; null leaves a kill with no
-    /// wreck at all, which is what hiding the airframe on the death frame used to look like.</summary>
-    public string? DestroyDef;
-
-    /// <summary>Whether <see cref="DestroyDef"/> takes the hull over itself (an <c>ObjectMotion</c>
-    /// on <c>MAIN_ROOT_NODE</c>, with its own bounce landing), true on all eleven airframe defs,
-    /// false on <c>player</c>. It says who LANDS the wreck, not who flies it: every dead hull flies
-    /// itself until the def's <c>Callback 15</c>. Derived by <c>EffectCatalogue.FliesOwnHull</c>.</summary>
-    public bool DestroyDefFliesWreck;
 
     /// <summary>The stunt run, when flying --stunt: danger-zone gate
     /// detection, tested against the plane each physics frame. Set, the respawn control splits: a
@@ -513,7 +501,7 @@ public partial class FlightController : Node3D
     private readonly StuntRunControl _run = new();
     // AutoRespawnDue as a delegate built once: an instance method group would allocate one per call.
     private readonly Func<float, bool> _autoRespawnDue;
-    // CrashRuntime as a deferred read, so the propeller slot forces an armed rig only on a change.
+    // CrashRig.Runtime as a deferred read, so the propeller slot forces an armed rig only on a change.
     private readonly Func<AnimRuntime?> _rigOnDemand;
 
     // This seat's keymap and every reader of its devices, polled once per rendered frame.
@@ -584,15 +572,7 @@ public partial class FlightController : Node3D
     private bool _recenterPrev;                  // previous frame's RecenterHeadset state (edge detection)
     private bool _headlightPrev;                 // previous frame's headlight switch (edge detection)
     private XrChase? _headset;                   // Headset's backing field, handed to each camera Setup builds
-    // The built parent, pose and visibility of every node the death defs play on, captured before
-    // the first crash. That covers the airframe, the wreck and the adopted eject pilot. A
-    // RESET_STATE re-poses only what it names, so Respawn undoes the rest from this. Bound with the
-    // rest of the crash rig.
-    private IReadOnlyList<(Node3D Node, Node3D? Parent, Transform3D RestPose, bool Visible)>? _crashRestStates;
-    private AnimRuntime? _crashRuntime;          // the bound rig; reached through CrashRuntime, which forces the build below
-    private Node3D? _crashAnchor;                // the rig's `player` anchor, bound with it
     private Node3D? _viewCameraProxy;            // the rig-local `camera1`; see EnsureViewCameraProxy
-    private Action? _pendingCrashRig;            // a rig armed but not built yet; see ArmPendingCrashRig
     private IWorldQuery? _worldQuery;             // the sweep/ray seam; bound in Bind, lazy for bare test rigs
     private AircraftContactResolver? _contacts;   // the contact rules; lazy, over the same seam
     private IFlightInputSource? _inputSource;     // which stick flies this aircraft; bound in Bind, lazy for bare test rigs
@@ -646,7 +626,8 @@ public partial class FlightController : Node3D
         Renamed += () => _nodeName = null;
         _controls = new SeatControls(() => PadDevices, () => LocalPlayer, () => PlayerIndex, ComposeControlPrompts);
         _rumble = new PadRumble(() => PadDevices, _controls.Profile.Device);
-        _rigOnDemand = () => CrashRuntime;
+        CrashRig = new CrashRig(_lifecycle);
+        _rigOnDemand = () => CrashRig.Runtime;
         _contactSweep = new AircraftContactSweep(() => World);
         _autoRespawnDue = AutoRespawnDue;
         Look = new SeatLook(_controls.Seat, _controls.PadHalf, Mouse);
@@ -899,55 +880,14 @@ public partial class FlightController : Node3D
     /// <c>_Ready</c> has built the HUD, and on every AI rig, which builds none.</summary>
     public HudMessages? MessageStack => _pilotHud.MessageStack;
 
-    /// <summary>The data-driven crash: a per-player <see cref="AnimRuntime"/> bound to this plane's
-    /// scoped crash subtree, advancing itself in its own <c>_Process</c>. Plays the compiled crash
-    /// def the struck surface selects; see this module's entry in docs/architecture.md. Bound by
-    /// <c>WorldEffectsFactory</c> through <see cref="BindCrashRig"/> for every flown plane; null
-    /// only when the crash program/scene were unavailable, and the plane then just hides.</summary>
-    public AnimRuntime? CrashRuntime
-    {
-        get
-        {
-            EnsureCrashRig();
-            return _crashRuntime;
-        }
-    }
+    /// <summary>This aircraft's crash rig: the runtime its crash and destroy defs play on, armed or
+    /// bound by the assemblers and forced by every reader.</summary>
+    public CrashRig CrashRig { get; }
 
-    /// <summary>The node the crash definition anchors to (its <c>player</c> anim-root), passed to
-    /// <see cref="AnimRuntime.Play"/> on a crash. Bound with <see cref="CrashRuntime"/>.</summary>
-    public Node3D? CrashAnchor
-    {
-        get
-        {
-            EnsureCrashRig();
-            return _crashAnchor;
-        }
-    }
-
-    /// <summary>Whether this aircraft's crash rig has been armed but not yet built, a spawn that
-    /// handed the build to a frame-budgeted pump. Observation only: every reader of the rig itself
-    /// forces the build, so nothing outside the pump has to ask.</summary>
-    public bool CrashRigPending => _pendingCrashRig != null;
-
-    /// <summary>The crash-def vector the struck surface id indexes, the original's own selection
-    /// mechanism (see <see cref="SurfaceDefTable"/>). Built from the bound crash program, so it
-    /// knows which slots name a def this install actually ships. The selection is
-    /// <see cref="AircraftLifecycle"/>'s, which holds the table; null when no crash rig was
-    /// built, and the plane then just hides on a crash.</summary>
-    public SurfaceDefTable? CrashDefs
-    {
-        get
-        {
-            EnsureCrashRig();
-            return _lifecycle.CrashDefs;
-        }
-    }
-
-    /// <summary>The def the last <see cref="Crash"/> selected off <see cref="CrashDefs"/>,
-    /// <c>player_crash_*</c> on a human rig, <c>ai_crash_*</c> on an AI plane, null before any
-    /// crash or when no crash rig was built. The prefix names the family, so a suite (or a log
-    /// reader, the CRASH line prints the same value as <c>def=</c>) can pin which family
-    /// fired.</summary>
+    /// <summary>The def the last <see cref="Crash"/> selected off <see cref="CrashRig.Defs"/>:
+    /// <c>player_crash_*</c> on a human rig, <c>ai_crash_*</c> on an AI plane. It is null before any
+    /// crash or when no crash rig was built. The prefix names the family, so a suite can pin which
+    /// family fired (the CRASH line prints the same value as <c>def=</c>).</summary>
     public string? LastCrashDef => _lifecycle.LastCrashDef;
 
     /// <summary>This seat's respawn rule: its crash timer, the wait for Fire Guns, who places the
@@ -1409,26 +1349,7 @@ public partial class FlightController : Node3D
         if (ShakePivot != null)
             ShakePivot.Rotation = Shake?.Rotation ?? Vector3.Zero;
         RestockWeapons();    // full ammo, dry warnings re-armed; the shared pool's rounds fly on
-        // ⚠ The field, not the forcing property: a rig that is still armed has never played
-        // anything, so there is nothing here to undo, and asking for it would build the whole rig
-        // on the frame an aeroplane is placed, which is the frame the deferral exists to spare.
-        if (_crashRuntime != null)
-        {
-            // Hard-stop the played def and re-hide the wreck (its RESET_STATE). Then put back what no
-            // reset event names: the flung pieces, the rotor, and an eject cut short on the seat.
-            _crashRuntime.ResetToBaseState();
-            if (_crashRestStates != null)
-                foreach (var (node, parent, rest, vis) in _crashRestStates)
-                {
-                    if (parent != null && node.GetParent() != parent)
-                        AnimRuntime.Reparent(node, parent);
-                    // ⚠ Only a pose the rig itself wrote. A rig built mid-flight snapshots the
-                    // control surfaces deflected, and their own animator owns them.
-                    if (_crashRuntime.HasPosed(node))
-                        node.Transform = rest;
-                    node.Visible = vis;
-                }
-        }
+        CrashRig.ResetToRest();
         _sweep.Reset();
         _grazeReactionCooldown = 0f;
         _staticCamera = false;   // flying again
@@ -1444,9 +1365,9 @@ public partial class FlightController : Node3D
         Fuel.Fill();
         RespawnCount++;
 
-        // ⚠ The backing field here, never CrashRuntime. Asking would build a still-armed rig on the
-        // placement frame. First setup precedes the rig, so the assembler spins the discs later.
-        Propellers.Respawned(_crashRuntime, PlaneModel);
+        // ⚠ Built, never Runtime. Asking would build a still-armed rig on the placement frame.
+        // First setup precedes the rig, so the assembler spins the discs later.
+        Propellers.Respawned(CrashRig.Built, PlaneModel);
         // A fresh engine has no in-flight plume, and no charge left over from the last airframe.
         ExhaustSmoke?.Reset();
         Nitro.Reset();
@@ -1495,7 +1416,7 @@ public partial class FlightController : Node3D
     /// (docs/org/ordnanceTypes.md).</summary>
     public void SpinPropsAtSpawn()
     {
-        if (PlaneModel is { } model && CrashRuntime is { } rig)
+        if (PlaneModel is { } model && CrashRig.Runtime is { } rig)
             Propellers.Spin(rig, model);
     }
 
@@ -1504,40 +1425,6 @@ public partial class FlightController : Node3D
     /// does not fight the fall it was launched into. The rules are
     /// <see cref="AircraftLifecycle.ArmSpawnTimers"/>'s.</summary>
     public void ArmSpawnTimers(bool carrierDrop = false) => _lifecycle.ArmSpawnTimers(carrierDrop);
-
-    /// <summary>Hands this aircraft a crash rig that is not built yet, to be completed by the
-    /// caller's pump or by the first reader of the rig, whichever comes first. Null disarms it.
-    /// ⚠ The delegate must be the whole remaining build: a reader gets no second chance, and an
-    /// aeroplane whose damage model is reachable while its rig is not would take a kill with no
-    /// wreck (docs/org/vehicleDamage.md).</summary>
-    public void ArmPendingCrashRig(Action? finish) => _pendingCrashRig = finish;
-
-    /// <summary>Builds an armed crash rig now, if one is still pending. Called by every accessor of
-    /// the rig and at the head of both damage intakes and the ground contact, so an aircraft is
-    /// never shot at, crashed or destroyed in a state where its rig cannot be reached. Clears the
-    /// arming BEFORE running the build, because the build itself reads those accessors.</summary>
-    public void EnsureCrashRig()
-    {
-        if (_pendingCrashRig is not { } finish)
-        {
-            return;
-        }
-        _pendingCrashRig = null;
-        finish();
-    }
-
-    /// <summary>Binds this plane's crash rig: the runtime its crash and destroy defs play on, the
-    /// def vector a struck surface indexes, and their anchor. Also the built-state snapshot a
-    /// respawn restores. One call rather than four assignments, so a rig cannot be
-    /// half-bound.</summary>
-    public void BindCrashRig(AnimRuntime runtime, SurfaceDefTable? defs, Node3D? anchor,
-        IReadOnlyList<(Node3D Node, Node3D? Parent, Transform3D RestPose, bool Visible)>? restStates)
-    {
-        _crashRuntime = runtime;
-        _crashAnchor = anchor;
-        _lifecycle.CrashDefs = defs;
-        _crashRestStates = restStates;
-    }
 
     /// <summary>Builds this rig's own <c>camera1</c>, the node the canopy-hole overlay poses
     /// AT_NODE, and hands it back. The answer is null on an AI rig, which draws no canopy, and a
@@ -1564,7 +1451,7 @@ public partial class FlightController : Node3D
     /// cue is not doubled.</summary>
     public int OpenCanopyHole(int hole)
     {
-        if (PlaneModel is not { } model || CrashRuntime is not { } rig)
+        if (PlaneModel is not { } model || CrashRig.Runtime is not { } rig)
             return 0;
         // applyReset: false, the same rule every rig play follows. A RESET_STATE here would put the
         // already-open holes back behind the glass, which is reset_bulletholes' job at spawn.
@@ -1903,7 +1790,7 @@ public partial class FlightController : Node3D
             return;
         // An armed rig is built before the first round lands, not on the kill: the damage stages
         // this hit may cross play out of it, and its wreck is what the hull becomes.
-        EnsureCrashRig();
+        CrashRig.Ensure();
         // The attacker queue (FUN_004b9770): whoever just shot this pilot goes to the END of the
         // queue `Next Enemy/Objective` walks backwards. The gate is a shooter on a DIFFERENT,
         // non-zero team, so a friendly-fire round records nothing.
@@ -1984,7 +1871,7 @@ public partial class FlightController : Node3D
     }
 
     /// <summary>The death its owner reported over the wire, played out here. It runs the same
-    /// <see cref="DestroyDef"/>, wreck and camera cut a locally decided kill runs, at this
+    /// <see cref="CrashRig.DestroyDef"/>, wreck and camera cut a locally decided kill runs, at this
     /// machine's own pose. The <paramref name="killer"/> value is the shooter id the owner named,
     /// null for a death with nobody to charge. The <see cref="Downed"/> event still fires. A session that
     /// scores only the seats it owns keeps that from being reported back.</summary>
@@ -2002,7 +1889,7 @@ public partial class FlightController : Node3D
         if (Damage is not { } damage || !InPlay)
             return false;
         // A stage crossed while the rig is still pending is marked done with nothing played.
-        EnsureCrashRig();
+        CrashRig.Ensure();
         if (damage.IsFull)
         {
             if (wasFull)
@@ -2070,7 +1957,7 @@ public partial class FlightController : Node3D
     {
         if (!InPlay || Damage == null || RemoteOwned)
             return;
-        EnsureCrashRig();
+        CrashRig.Ensure();
         var pose = new Transform3D(_model.Attitude, _model.Position);
         string dataPart = PlaneDamage.MapStruckPart("center", pose.AffineInverse() * impact);
         var state = SpendDamage(dataPart, healthDamage, armorDamage);
@@ -2831,23 +2718,23 @@ public partial class FlightController : Node3D
             // Play, not PlayWithin. The def's anchor NAME ("warhawk") never resolves in this
             // per-plane index, as with spinprops/stopprops. Play falls back to PlaneModel; PlayWithin does not.
             if (PlaneModel != null)
-                CrashRuntime?.Play("nitro_boost", PlaneModel, applyReset: false);
+                CrashRig.Runtime?.Play("nitro_boost", PlaneModel, applyReset: false);
             Log.Debug("flight", $"nitro engaged charge={Nitro.Charge:0.0}");
         }
-        if (Nitro.ReleasedThisTick && PlaneModel != null && CrashRuntime != null)
+        if (Nitro.ReleasedThisTick && PlaneModel != null && CrashRig.Runtime != null)
         {
             // Unscoped Stop is safe here: this runtime is bound to this one aircraft only
             // (WorldEffectsFactory.BuildFlightCrashRuntime), so every live instance it holds is
             // already this plane's own.
-            CrashRuntime.Stop("nitro_boost");
-            CrashRuntime.Play("nitro_decay", PlaneModel, applyReset: false);
+            CrashRig.Runtime.Stop("nitro_boost");
+            CrashRig.Runtime.Play("nitro_decay", PlaneModel, applyReset: false);
             Log.Debug("flight", $"nitro released charge={Nitro.Charge:0.0}");
         }
         // The re-engage stays refused until the decay INSTANCE ends, which is what the original's
         // completion callback clears its handle on, so the lockout is the def's own length whatever
         // the def says. Never on the releasing tick: nothing completes before it has started.
         else if (Nitro.DecayAnimPlaying
-                 && (CrashRuntime is not { } decayRig
+                 && (CrashRig.Runtime is not { } decayRig
                      || decayRig.AnimStateOf("nitro_decay") != AnimRunning))
         {
             Nitro.DecayFinished();
@@ -2872,7 +2759,7 @@ public partial class FlightController : Node3D
     // vehicle for all three (FUN_00473430's `+0x6ec`), so a rocking aircraft ignores every request.
     private void PlayAiShake(string anim)
     {
-        if (PlaneModel == null || CrashRuntime is not { } rig)
+        if (PlaneModel == null || CrashRig.Runtime is not { } rig)
             return;
         foreach (var running in EffectCatalogue.AiShakeAnims)
         {
@@ -3414,13 +3301,13 @@ public partial class FlightController : Node3D
     }
 
     /// <summary>The DEATH event: whole-vehicle health has reached zero. Starts the airframe's own
-    /// <see cref="DestroyDef"/> and leaves the wreck VISIBLE, the surface-indexed
-    /// <see cref="CrashDefs"/> family belongs to the wreck's ground contact, and playing it here is
-    /// what deleted the fall, the burning wreck and the parachute (org/vehicleDamage.md).</summary>
+    /// <see cref="CrashRig.DestroyDef"/> and leaves the wreck VISIBLE. The surface-indexed
+    /// <see cref="CrashRig.Defs"/> family belongs to the wreck's ground contact. Playing it here
+    /// deleted the fall, the burning wreck and the parachute (org/vehicleDamage.md).</summary>
     private void Destroy(Vector3 at, string hitName, string part, int? killer)
     {
         // The transition decides; everything below performs what it reported.
-        var death = _lifecycle.Destroy(CrashRuntime != null ? DestroyDef : null, killer);
+        var death = _lifecycle.Destroy(CrashRig.Runtime != null ? CrashRig.DestroyDef : null, killer);
         if (!death.Occurred)
             return;
         Body?.SetHittable(false);       // a dead plane soaks no rounds and blocks no sweep
@@ -3432,21 +3319,21 @@ public partial class FlightController : Node3D
             // The dead hull flies itself from here; the def's own Callback 15 stops it, at 3.0 s on
             // the ten AI airframes and at once on `player`. ⚠ Wire all three seams before Play, or
             // the untimed player def raises them into nothing (docs/org/vehicleDamage.md).
-            CrashRuntime!.WreckVelocity = () => _model.VelocityDir * _model.Speed;
-            CrashRuntime.StopWreckFlying = StopWreckFlying;
+            CrashRig.Runtime!.WreckVelocity = () => _model.VelocityDir * _model.Speed;
+            CrashRig.Runtime.StopWreckFlying = StopWreckFlying;
             // Code 15's other half: the stages the hull was wearing end with it. Both AI stage anims
             // are LOOP -1 with NO authored exit, so nothing else can reach them and a survivor emits
             // forever at the node the wreck left behind.
-            CrashRuntime.StopDamageStages = () => Visuals?.DamageEffectStop?.Invoke();
+            CrashRig.Runtime.StopDamageStages = () => Visuals?.DamageEffectStop?.Invoke();
             // Code 3, the first event of either destroy arm: the pilot loses the view they chose.
             // Bound on every rig and raised by none but the human def, so the aeroplane whose
             // camera this is is always the one dying.
-            CrashRuntime.ResetPilotView = () => _cam?.ResetToChase();
+            CrashRig.Runtime.ResetPilotView = () => _cam?.ResetToChase();
             // The airburst, the pilot's chute and (on the eleven airframe defs) the wreck's own
             // launch: this plane's parts detaching, not a world destructible's.
             using (PerfSample.Scope(PerfSite.PartDetach))
             {
-                CrashRuntime.Play(destroyDef, CrashAnchor, applyReset: false);
+                CrashRig.Runtime.Play(destroyDef, CrashRig.Anchor, applyReset: false);
             }
         }
         else if (PlaneModel != null)
@@ -3458,7 +3345,7 @@ public partial class FlightController : Node3D
         if (death.CutCamera)
             CutToDeathView();
         Log.Info("flight",
-            $"DESTROYED by {hitName} ({part}) def={destroyDef ?? "-"} wreck={(death.WreckFalling ? "falling (flight model)" : "handed over on the kill frame")} lands={(DestroyDefFliesWreck ? "anim (bounce sequence)" : "ground-impact def")} pos=({_model.Position.X:0},{_model.Position.Y:0},{_model.Position.Z:0}) spd={_model.Speed:0} m/s");
+            $"DESTROYED by {hitName} ({part}) def={destroyDef ?? "-"} wreck={(death.WreckFalling ? "falling (flight model)" : "handed over on the kill frame")} lands={(CrashRig.DestroyDefFliesWreck ? "anim (bounce sequence)" : "ground-impact def")} pos=({_model.Position.X:0},{_model.Position.Y:0},{_model.Position.Z:0}) spd={_model.Speed:0} m/s");
         if (death.Downed)
             Downed?.Invoke(PlayerIndex, death.Killer);
     }
@@ -3659,12 +3546,12 @@ public partial class FlightController : Node3D
 
     /// <summary>The GROUND-IMPACT event: a live aircraft flown into the world, or a
     /// <see cref="Destroy"/>ed wreck reaching it. Plays the surface-indexed
-    /// <see cref="CrashDefs"/> slot, which is where that family belongs.</summary>
+    /// <see cref="CrashRig.Defs"/> slot, which is where that family belongs.</summary>
     private void Crash(Vector3 impact, string hitName, string part, Node? hitBody, int? killer = null)
     {
         // A ground contact can be the first thing that ever happens to an aeroplane, so the rig is
         // forced here too rather than only on the damage intakes.
-        EnsureCrashRig();
+        CrashRig.Ensure();
         // The original's selection: index by the struck material's surface id, falling back to
         // slot 0 (player_crash_default) for most of the ground (id 0 is ~98% of every chapter).
         int? surfaceId = SurfaceIdOf(hitBody);
@@ -3684,14 +3571,14 @@ public partial class FlightController : Node3D
         if (landing.EndFlightSystems)
             EndFlightSystems();
         PlayCrashBoom(crashDef);
-        if (CrashRuntime != null && crashDef != null)
+        if (CrashRig.Runtime != null && crashDef != null)
         {
             // Plays the compiled def; see this module's entry in docs/architecture.md.
             // ⚠ Never seed an inherited velocity here: the `player_crash_*` defs this path plays
             // inherit none in the original, and only a `Callback 16` can arm one anyway.
             using (PerfSample.Scope(PerfSite.PartDetach))
             {
-                CrashRuntime.Play(crashDef, CrashAnchor, applyReset: false);
+                CrashRig.Runtime.Play(crashDef, CrashRig.Anchor, applyReset: false);
             }
         }
         // ⚠ Not on a wreck landing: the cut and the report both belong to the kill, seconds

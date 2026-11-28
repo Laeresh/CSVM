@@ -602,11 +602,11 @@ internal static class DamageSuites
                 // ⚠ Phase 2 belongs to the crash rig, which a mid-flight introduction leaves armed
                 // rather than built: force it, the way the first round would. Phase 1 is asked
                 // ABOVE this, being the half that must already be there on the launch frame.
-                ai.EnsureCrashRig();
+                ai.CrashRig.Ensure();
                 ctx.Check(ai.Visuals?.DamageEffectSink != null && ai.Visuals?.DamageEffectStop != null
                           && ai.Visuals?.DamageEffectStopOne != null,
                     $"…and the crash-runtime build wired its sink and both stops (phase 2)");
-                if (ai.Visuals is not { } visuals || ai.CrashRuntime is not { } rig
+                if (ai.Visuals is not { } visuals || ai.CrashRig.Runtime is not { } rig
                     || ai.Damage is not { } damage)
                 {
                     return;
@@ -670,7 +670,7 @@ internal static class DamageSuites
                 bhawk = spawner.SpawnAi(new AiSpawn("player_bhawk", start + new Vector3(3000f, 0f, 0f),
                     start + new Vector3(3000f, 0f, -1f),
                     AiPilot.HoldingCourse(start + new Vector3(3000f, 0f, 0f), start + new Vector3(3000f, 0f, -1f))));
-                if (bhawk.CrashRuntime is { } bhawkRig)
+                if (bhawk.CrashRig.Runtime is { } bhawkRig)
                 {
                     CascadeUntilExhausted(bhawkRig, bhawk.PlaneModel);
                     ctx.Check(bhawkRig.UnresolvedStageAnchors.SequenceEqual(new[]

@@ -1555,9 +1555,9 @@ internal static class NetCombatSuites
         // with no rig plays nothing and is never retried. A seat's rig is built in place, so the
         // pending build is a stand-in, and stepping alone must not consume it.
         bool built = false;
-        shown.ArmPendingCrashRig(() => built = true);
+        shown.CrashRig.Arm(() => built = true);
         Lockstep(SettleSteps, host, guest);
-        ctx.Check(shown.CrashRigPending && !built,
+        ctx.Check(shown.CrashRig.Pending && !built,
             $"ABLE-TO-FAIL CONTROL: a pending crash rig on the host's copy stays pending while nothing reports its hull ({(built ? "built" : "pending")})");
 
         shown.Body!.TakeProjectileHit(gun, shown.WorldPosition, 0, host.SeatRigs[0].Controller!.PlayerIndex);
@@ -1567,7 +1567,7 @@ internal static class NetCombatSuites
         Lockstep(SettleSteps, host, guest);
         ctx.Check(Ledger(owned) < ownedBefore,
             $"and the machine that owns that aeroplane applied the claim ({ownedBefore:0.0} to {Ledger(owned):0.0} armour plus health)");
-        ctx.Check(built && !shown.CrashRigPending,
+        ctx.Check(built && !shown.CrashRig.Pending,
             $"and its hull report builds the host copy's pending crash rig ({(built ? "built" : "pending")})");
 
         // The other side of the same fork. A round fired by a seat flown elsewhere is that

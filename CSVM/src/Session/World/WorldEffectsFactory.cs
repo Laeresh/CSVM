@@ -690,11 +690,10 @@ public sealed class WorldEffectsFactory
     }
 
     /// <summary>One per-plane crash rig, mid-build. The four steps are the build's own natural
-    /// joints (template stage, wreck subtree, runtime bind, emitter pre-warm), each ending on a
-    /// state a later step reads and nothing outside this class does, so a caller may run them on
-    /// four frames or on one.
+    /// joints: template stage, wreck subtree, runtime bind and emitter pre-warm. Each ends on a
+    /// state only a later step here reads, so a caller may run them on four frames or on one.
     /// ⚠ A rig is unreachable until <see cref="Finish"/> has returned: nothing here half-binds the
-    /// controller, and <c>BindCrashRig</c> stays one call in the third step. A holder that lets an
+    /// controller, and <c>CrashRig.Bind</c> stays one call in the third step. A holder that lets an
     /// aircraft be shot at while its rig is open owes it a forcing call on the damage path.</summary>
     public sealed class CrashRigBuild
     {
@@ -968,10 +967,10 @@ public sealed class WorldEffectsFactory
                 _controller.IsHumanPiloted, propAnims));
             crashRuntime.Bind(_controller, bound);
             _controller.AddChild(crashRuntime);
-            _controller.DestroyDef = _destroyAnim;
+            _controller.CrashRig.DestroyDef = _destroyAnim;
             // Which of the two families owns the landing, asked of the data rather than of who is
             // flying: a def that takes the hull over also authors its own bounce sequences.
-            _controller.DestroyDefFliesWreck = EffectCatalogue.FliesOwnHull(_crashProgram, _destroyAnim);
+            _controller.CrashRig.DestroyDefFliesWreck = EffectCatalogue.FliesOwnHull(_crashProgram, _destroyAnim);
             // The built state of every node the death defs play on, captured after the bind and
             // before any crash. That is the airframe, the wreck and the templates a def adopts.
             // ⚠ A snapshot taken at respawn would record the death's end pose.
@@ -982,7 +981,7 @@ public sealed class WorldEffectsFactory
             // One call for the whole rig, so it cannot be half-bound. The anchor is the context node
             // both families play against: the ai_crash_* NAME `kestrel` resolves nowhere in a rig, so
             // Play falls back to it, the node the original's own caller supplies (org/vehicleDamage.md).
-            _controller.BindCrashRig(crashRuntime, _crashDefs, _crashRoot, _restStates);
+            _controller.CrashRig.Bind(crashRuntime, _crashDefs, _crashRoot, _restStates);
             // Phase 2 of the damage-visuals setup: the sink and the stops, which need a live rig
             // runtime and so cannot be wired where the object is built.
             WireDamageStages(_controller, crashRuntime, _crashProgram);

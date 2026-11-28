@@ -136,7 +136,7 @@ internal static class CampaignCabbieSuites
                             .BuildFlightCrashRuntime(rig, builder, plan.PlaneNode, world.Gamez,
                                 world.Session.Builder.Scene, textures, world.Session.Program, verbose: false,
                                 planesGamez: planesGamez);
-                        rig.CrashRuntime!.ManualAdvance = true;
+                        rig.CrashRig.Runtime!.ManualAdvance = true;
                         rig.SpinPropsAtSpawn();
                         rig.Inert = plan.Inert;
                         rigs.Add(rig);
@@ -205,7 +205,7 @@ internal static class CampaignCabbieSuites
             }
             director.Step(StepDt);
             runtime.Advance(StepDt);
-            cabbie.CrashRuntime?.Advance(StepDt);
+            cabbie.CrashRig.Runtime?.Advance(StepDt);
 
             if (!released && director.Paths?.IsFrozen(Cabbie) == false && !cabbie.Held)
             {

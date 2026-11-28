@@ -1364,7 +1364,7 @@ reaches it.
 (`PlaneStats.SpinPropsAnim`/`StopPropsAnim`, read down the chain the vehicle spawns as, with
 `spinprops`/`stopprops` for a chain naming none), and the crash rig binds it beside the fixed
 propeller definitions. `FlightController.TryChokeEngine` plays the stop definition through
-`CrashRuntime` on the rising edge and `SimStep` plays the spin definition when the
+`CrashRig.Runtime` on the rising edge and `SimStep` plays the spin definition when the
 engine-out timer clears, the same `Play`/`Stop` call shape the nitro edges use, on the human rig and
 the AI one alike, and `PlaneBuilder` keeps `staticpropN` in the flight build for it. Both are played
 with their `RESET_STATE`, as the original's start runs it. The spin definition runs

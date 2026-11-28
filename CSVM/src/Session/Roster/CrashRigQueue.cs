@@ -6,16 +6,12 @@ using CSVM.Session.World;
 namespace CSVM.Session.Roster;
 
 /// <summary>The session's queue of crash rigs whose aeroplane is already flying. A mid-flight AI
-/// introduction is the one build that happens on a frame the player is watching, and the crash rig
-/// is the only part of it the aeroplane does not need in order to be in the world: everything the
-/// rig owns is spent on damage and death, and both are forced through
-/// <see cref="FlightController.EnsureCrashRig"/> before they can read it.
-/// <see cref="Pump"/> advances the head build by one step a frame, so the rig's cost lands on the
-/// frames after the launch instead of on the launch itself.
-/// ⚠ Strictly one build at a time, head first. Rigs draw from the crash RNG stream at the request
-/// rather than at the build (<c>WorldEffectsFactory.BeginFlightCrashRuntime</c>), so the order the
-/// queue drains in cannot move a seed, but the emitter and node counts a run reports still depend
-/// on it; interleaving two builds would make those counts depend on frame timing.</summary>
+/// introduction is the one build on a frame the player is watching. Only its rig can wait, since
+/// damage and death force it through <see cref="CrashRig.Ensure"/> before reading it. The pump
+/// (<see cref="Pump"/>) advances the head build one step a frame, after the launch frame.
+/// ⚠ Strictly one build at a time, head first: interleaved builds would tie a run's emitter and
+/// node counts to frame timing. Rigs draw their crash RNG at the request
+/// (<c>WorldEffectsFactory.BeginFlightCrashRuntime</c>), so the drain order moves no seed.</summary>
 internal sealed class CrashRigQueue
 {
     private readonly List<Entry> _pending = new();
@@ -50,7 +46,7 @@ internal sealed class CrashRigQueue
 
         var entry = new Entry(owner, build, onComplete);
         _pending.Add(entry);
-        owner.ArmPendingCrashRig(() => Complete(entry));
+        owner.CrashRig.Arm(() => Complete(entry));
     }
 
     /// <summary>Advances the head rig by one step, completing it when that was its last. One step a
@@ -72,7 +68,7 @@ internal sealed class CrashRigQueue
     /// controller is being removed from the world, so its rig has nothing left to build onto.</summary>
     public void Drop(FlightController owner)
     {
-        owner.ArmPendingCrashRig(null);
+        owner.CrashRig.Arm(null);
         _pending.RemoveAll(e => ReferenceEquals(e.Owner, owner));
     }
 
@@ -83,7 +79,7 @@ internal sealed class CrashRigQueue
     {
         foreach (var entry in _pending)
         {
-            entry.Owner.ArmPendingCrashRig(null);
+            entry.Owner.CrashRig.Arm(null);
         }
         _pending.Clear();
     }
@@ -93,7 +89,7 @@ internal sealed class CrashRigQueue
     private void Complete(Entry entry)
     {
         _pending.Remove(entry);
-        entry.Owner.ArmPendingCrashRig(null);
+        entry.Owner.CrashRig.Arm(null);
         entry.Build.Finish();
         entry.OnComplete?.Invoke();
     }

@@ -240,8 +240,8 @@ public sealed class FlightRoster
     /// <summary>Introduces one fully configured AI aircraft into the running session. It can
     /// return before the aeroplane's crash rig exists, since the roster may queue that build
     /// (<see cref="CrashRigQueue"/>). ⚠ A caller writing rig-owned state on the returned
-    /// controller (<c>DestroyDef</c> is the one that bites) must force the build first with
-    /// <see cref="FlightController.EnsureCrashRig"/>, or the deferred build overwrites it.
+    /// controller must force the build first with <see cref="CrashRig.Ensure"/>. Otherwise the
+    /// deferred build overwrites it, and <c>CrashRig.DestroyDef</c> is the one that bites.
     /// </summary>
     public FlightController SpawnAi(AiSpawn spawn)
     {
@@ -291,11 +291,11 @@ public sealed class FlightRoster
     }
 
     /// <summary>Advances one deferred crash rig by one step, called once a frame by the session
-    /// that owns this roster. ⚠ The FIRST call is also what starts the deferral, so aeroplanes built
-    /// before a session's first frame keep their rigs built in place: there is no frame to spare
-    /// during a build, and those are the aircraft the first drawn frame shows. A session that never
+    /// that owns this roster. ⚠ The FIRST call is also what starts the deferral. Aeroplanes built
+    /// before a session's first frame keep their rigs built in place. A build has no frame to
+    /// spare, and the first drawn frame shows those aircraft. A session that never
     /// calls this stays correct, since every reader of a rig builds it
-    /// (<see cref="FlightController.EnsureCrashRig"/>).</summary>
+    /// (<see cref="CrashRig.Ensure"/>).</summary>
     public void PumpDeferredCrashRigs()
     {
         _crashRigs.GoLive();
