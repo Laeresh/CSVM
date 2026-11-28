@@ -52,14 +52,18 @@ public enum EmployerKind
     Broker,
 }
 
-/// <summary>The negotiation points a contract was accepted on, spent on its fee, its salvage picks
-/// and its expenses (<see cref="CareerState.Accept(int, Negotiation)"/>). The default spends none, as
-/// the board's offers and an older save's contract do. What a point buys is the tunes'.</summary>
-public readonly record struct Negotiation(int Fee, int Salvage, int Expenses)
+/// <summary>The negotiation points a contract was accepted on, spent on its fee, its salvage picks,
+/// its expenses and No questions, less heat (<see cref="CareerState.Accept(int, Negotiation)"/>). The
+/// default spends none, as the board's offers and an older save's contract do. What a point buys is the tunes'.</summary>
+public readonly record struct Negotiation(int Fee, int Salvage, int Expenses, int NoQuestions = 0)
 {
     public static Negotiation None => default;
 
-    public int Points => Fee + Salvage + Expenses;
+    public int Points => Fee + Salvage + Expenses + NoQuestions;
+
+    /// <summary>The share of the contract's heat the gang still draws, <see cref="CareerTunes.NoQuestionsHeatCut"/>
+    /// less per No questions point and never below none.</summary>
+    public double HeatShare(CareerTunes tunes) => Math.Max(0, 1 - (NoQuestions * tunes.NoQuestionsHeatCut));
 
     /// <summary>The fee a met primary pays: <paramref name="baseFee"/> plus
     /// <see cref="CareerTunes.NegotiatedFeeShare"/> of it per Fee point.</summary>
@@ -124,13 +128,14 @@ public sealed class ContractBoard
         return board.Offers[0];
     }
 
-    /// <summary>Drops offers expired before <paramref name="day"/> and refills empty slots.</summary>
-    public void Refresh(ulong careerSeed, int day, CareerTunes tunes)
+    /// <summary>Drops offers expired before <paramref name="day"/> and refills empty slots, the gang's
+    /// <paramref name="fame"/> lifting some new offers' threat (<see cref="Heat.ReachesHigh"/>).</summary>
+    public void Refresh(ulong careerSeed, int day, CareerTunes tunes, int fame = 0)
     {
         _offers.RemoveAll(c => c.ExpiresOn < day);
         while (_offers.Count < tunes.BoardSize)
         {
-            _offers.Add(Roll(careerSeed, day, tunes));
+            _offers.Add(Roll(careerSeed, day, tunes, fame));
         }
     }
 
@@ -175,12 +180,13 @@ public sealed class ContractBoard
     }
 
     // Keyed by the offer's id, so a second refill on one day never rolls a duplicate. Threat is
-    // weighted toward the floor: the lower of two draws over [floor, 5].
-    private Contract Roll(ulong careerSeed, int day, CareerTunes tunes)
+    // weighted toward the floor: the lower of two draws over [floor, 5], or for a famous gang at times the higher.
+    private Contract Roll(ulong careerSeed, int day, CareerTunes tunes, int fame)
     {
         var dice = CareerDice.For(careerSeed, "board", NextId);
         int floor = tunes.ThreatFloorOf(_port.Region);
-        int threat = Math.Min(dice.Range(0, floor, 5), dice.Range(1, floor, 5));
+        var (first, second) = (dice.Range(0, floor, 5), dice.Range(1, floor, 5));
+        int threat = Heat.ReachesHigh(careerSeed, NextId, fame, tunes) ? Math.Max(first, second) : Math.Min(first, second);
         var (min, max) = tunes.FeeBand(threat);
         var jobs = Enum.GetValues<JobType>().Where(j => CareerDirector.CanFly(_port.World, j)).ToArray();
         var job = JobOf(jobs, dice);

@@ -27,18 +27,25 @@ public sealed class RecruitPool
     /// <summary>The slots hired this week, which the save keeps.</summary>
     public IEnumerable<int> HiredSlots => _hired;
 
-    /// <summary>Rolls the week's pool, replacing what was left. Pure in the seed and the week.</summary>
-    public void Restock(ulong careerSeed, int week, CareerTunes tunes)
+    /// <summary>The skill points the gang's fame lifted this week's band by (<see cref="Heat.RecruitLift"/>),
+    /// kept within the top skill. The save keeps it, so a reload rolls the same pool.</summary>
+    public int SkillLift { get; private set; }
+
+    /// <summary>Rolls the week's pool, replacing what was left. Pure in the seed, the week and
+    /// <paramref name="lift"/>, which shifts the recruit band whole, so every draw keeps its value.</summary>
+    public void Restock(ulong careerSeed, int week, CareerTunes tunes, int lift = 0)
     {
         ArgumentNullException.ThrowIfNull(tunes);
         _slots.Clear();
         _hired.Clear();
+        SkillLift = Math.Clamp(lift, 0, Math.Max(0, CrewMember.MaxSkill - tunes.RecruitSkill.Max));
+        var band = (tunes.RecruitSkill.Min + SkillLift, tunes.RecruitSkill.Max + SkillLift);
         for (int slot = 0; slot < tunes.RecruitPoolSize; slot++)
         {
             // Two streams, so the role and trait draws never share an index with CrewMember.Roll's.
             var pick = CareerDice.For(careerSeed, "recruit-pick", week, slot);
             var role = pick.Unit(0) < tunes.RecruitPilotShare ? CrewRole.Pilot : GroundRoles[pick.Range(1, 0, GroundRoles.Length - 1)];
-            var member = CrewMember.Roll(role, CareerDice.For(careerSeed, "recruits", week, slot), tunes.RecruitSkill, tunes);
+            var member = CrewMember.Roll(role, CareerDice.For(careerSeed, "recruits", week, slot), band, tunes);
             if (member.IsPilot)
             {
                 for (int t = 0; t < Traits.Length; t++)
