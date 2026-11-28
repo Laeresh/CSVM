@@ -224,9 +224,9 @@ internal static class VersusSpawnSuites
         var spec = SessionSpec.Parse(new[] { "--vs", "--stage=empty", "--players=4", "--spawn=0" });
         var picker = new SpawnPicker(spec);
         var table = picker.LoadSpawnList(ZrdrSet.None, spec.Scenario);
-        ctx.Check(spec.EmptyStage && spec.SpawnAt == null && picker.NetSpawns
+        ctx.Check(spec.EmptyStage && spec.Placement.SpawnAt == null && picker.NetSpawns
                   && table is { Count: EmptyStage.SpawnRingEntries },
-            $"the picker answers an empty-stage Dogfight with the stage's ring: {table?.Count ?? 0} entries, net={picker.NetSpawns}, override={spec.SpawnAt?.ToString() ?? "none"}");
+            $"the picker answers an empty-stage Dogfight with the stage's ring: {table?.Count ?? 0} entries, net={picker.NetSpawns}, override={spec.Placement.SpawnAt?.ToString() ?? "none"}");
         if (table == null)
         {
             return;
@@ -296,7 +296,7 @@ internal static class VersusSpawnSuites
         var fly = SessionSpec.Parse(new[] { "--fly", "--stage=empty" });
         var flyPicker = new SpawnPicker(fly);
         ctx.Check(flyPicker.LoadSpawnList(ZrdrSet.None, fly.Scenario) == null && !flyPicker.NetSpawns
-                  && fly.SpawnAt == new Vector3(0f, EmptyStage.SpawnAltitude, 0f),
+                  && fly.Placement.SpawnAt == new Vector3(0f, EmptyStage.SpawnAltitude, 0f),
             $"ABLE-TO-FAIL CONTROL: the stage without --vs reads no table and starts over the origin");
     }
 

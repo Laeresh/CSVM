@@ -50,7 +50,7 @@ public static class XrRelaunch
             : spec.ScriptedBy.Length > 0 ? spec.ScriptedBy
             : spec.Det ? "--det"
             : spec.IsScripted ? "a scripted run"
-            : spec.XrSim != null ? "--xr-sim"
+            : spec.Placement.XrSim != null ? "--xr-sim"
             : spec.MovieName != null ? "--movie"
             : spec.NetHostPort != null || spec.NetJoin != null ? "--net-host or --net-join"
             : spec.Viewer ? "--viewer"

@@ -190,7 +190,7 @@ public class SessionSpecParserTests
         Assert.Equal(new[] { 1, 2, 2 }, s.PaintDecalOverride);
         Assert.Single(s.HoldSets!);
         Assert.Equal(2, s.LeverSteps!.Count);
-        Assert.Equal(new Vector3(1, 2, 3), s.Pos);
+        Assert.Equal(new Vector3(1, 2, 3), s.Placement.Pos);
     }
 
     /// <summary>The B5/E16 grammar: `--ai=plane[:net][:accent=id][:def=name],…` splits into

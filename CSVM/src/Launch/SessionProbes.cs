@@ -149,8 +149,8 @@ internal sealed class SessionProbes
                                : $" + destroy '{_spec.DestroyName}' (no match)";
             // Frame the plane-less freecam on the kill unless --pos/--direction placed it. A bare
             // `--freecam --chapter=CX --destroy=name --screenshot=x.png` then frames itself.
-            if (killed > 0 && spectator != null && _spec.CamPos == null && _spec.LookAt == null
-                && _spec.CamDir == null && destroyBounds.Size.LengthSquared() > 0f)
+            if (killed > 0 && spectator != null && _spec.Placement.CamPos == null && _spec.Placement.LookAt == null
+                && _spec.Placement.CamDir == null && destroyBounds.Size.LengthSquared() > 0f)
             {
                 spectator.Frame(destroyBounds);
             }

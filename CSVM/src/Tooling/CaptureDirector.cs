@@ -147,7 +147,7 @@ public sealed class CaptureDirector
         }
         // A burst (z-fight debugging) writes indexed files; a single shot keeps the plain path.
         // The image is the PREVIOUS frame's render, so _00 is un-jittered and _01+ carries the dither.
-        var img = ReadFrame(viewport, spec.XrSim);
+        var img = ReadFrame(viewport, spec.Placement.XrSim);
         if (img == null)
         {
             // Backstop for any renderer-less path the arg-parse guard in Launcher._Ready doesn't
@@ -186,7 +186,7 @@ public sealed class CaptureDirector
             tree.Quit();
             return;
         }
-        if (spec.JitterDeg > 0f && !spec.Fly)
+        if (spec.Placement.JitterDeg > 0f && !spec.Fly)
         {
             ApplyShotJitter(orbit, camera, spec);
         }
@@ -305,7 +305,7 @@ public sealed class CaptureDirector
             _shotPivot = orbit.OrbitCenter;   // the point the orbit camera aims at
         }
         // Golden-angle spread so consecutive frames differ maximally.
-        float mag = Mathf.DegToRad(spec.JitterDeg);
+        float mag = Mathf.DegToRad(spec.Placement.JitterDeg);
         float phase = _shotIndex * 2.399963f;
         var rot = new Basis(Vector3.Up, mag * Mathf.Cos(phase))
                 * new Basis(baseX.Basis.X.Normalized(), mag * Mathf.Sin(phase));

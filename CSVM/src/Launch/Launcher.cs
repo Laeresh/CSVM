@@ -473,9 +473,9 @@ public partial class Launcher : Node3D
             Config.ClearOverrides();
             ulong liverySeed = _spec.PaintSeedExplicit ? _spec.PaintSeed : Rng.SeedFor(Rng.Paint);
             float dtMs = GameClock.FixedDt * 1000f;
-            Log.Info("core", $"det clock=fixed dt_ms={dtMs:0.###} seed={_masterSeed} spawn={_spec.SpawnIndex} livery_seed={liverySeed} pads=off jitter={_spec.JitterDeg:0.###} config=defaults dropped_overrides={dropped} via={_spec.DetVia}");
+            Log.Info("core", $"det clock=fixed dt_ms={dtMs:0.###} seed={_masterSeed} spawn={_spec.Placement.SpawnIndex} livery_seed={liverySeed} pads=off jitter={_spec.Placement.JitterDeg:0.###} config=defaults dropped_overrides={dropped} via={_spec.DetVia}");
         }
-        else if (_spec.NoDet && (_spec.DetExplicit || _spec.ScriptedBy.Length > 0))
+        else if (_spec.Placement.NoDet && (_spec.DetExplicit || _spec.ScriptedBy.Length > 0))
         {
             string wouldBe = _spec.DetExplicit ? "--det" : _spec.ScriptedBy;
             Log.Info("core", $"no-det: {wouldBe} would run deterministically, wall-clock sim clock, unpinned randomness seed={_masterSeed}");
@@ -763,8 +763,8 @@ public partial class Launcher : Node3D
         };
         AddChild(_camera);
         _orbit = new OrbitCamera(_camera);
-        if (_spec.Yaw is { } argYaw) _orbit.Yaw = argYaw;
-        if (_spec.Pitch is { } argPitch) _orbit.Pitch = argPitch;
+        if (_spec.Placement.Yaw is { } argYaw) _orbit.Yaw = argYaw;
+        if (_spec.Placement.Pitch is { } argPitch) _orbit.Pitch = argPitch;
 
         // --run-tests: the in-engine assertion suites. Dispatched here, after the camera exists (a
         // suite building a world resolves PLAYER_RANGE from it) and before any session is built,
@@ -778,7 +778,7 @@ public partial class Launcher : Node3D
 
         // OpenXR starts with the engine or not at all, and the --xr-sim stand-in only with its feature
         // tag. Without either Boot builds nothing, so a flat launch draws and paces exactly as it did.
-        _xr = XrSession.Boot(GetViewport(), _camera, _instruments.RenderTime, _spec.XrSim);
+        _xr = XrSession.Boot(GetViewport(), _camera, _instruments.RenderTime, _spec.Placement.XrSim);
         if (_xr != null)
         {
             AddChild(_xr);
@@ -1980,8 +1980,8 @@ public partial class Launcher : Node3D
     // under --det), the apply's after it. Both take effect at once, the render scale in the runtime.
     private void ApplyVrComfort(string? renderScaleWord, string? vignetteWord)
     {
-        var scale = VrRenderScaleSetting.Resolve(_spec.XrRenderScale, renderScaleWord);
-        var vignette = VrVignetteSetting.Resolve(_spec.XrVignette, vignetteWord);
+        var scale = VrRenderScaleSetting.Resolve(_spec.Placement.XrRenderScale, renderScaleWord);
+        var vignette = VrVignetteSetting.Resolve(_spec.Placement.XrVignette, vignetteWord);
         VrVignetteSetting.Current = VrVignetteSetting.LevelOf(vignette.Word);
         Log.Info("core", $"xr: comfort vignette={vignette.Word} source={VrVignetteSetting.Lookup.SourceName(vignette.Source)} render_scale={scale.Word} source={VrRenderScaleSetting.Lookup.SourceName(scale.Source)}");
         _xr?.ApplyRenderScale(VrRenderScaleSetting.ScaleOf(scale.Word));

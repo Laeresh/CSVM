@@ -619,7 +619,7 @@ public partial class GameSession : Node3D
         LoadProgress.Report(LoadStep.Scaffold);
         // World cameras outside the cockpit draw at the decoded base, and the viewer's 50 frames
         // a model. A free camera's own angle option replays a cockpit view an F11 line printed.
-        _camera.Fov = _spec.Fov ?? (_spec.Fly || _spec.Freecam || _spec.AnimLab
+        _camera.Fov = _spec.Placement.Fov ?? (_spec.Fly || _spec.Freecam || _spec.AnimLab
             ? CameraController.ExternalFovDeg : 50f);
         // One rig per rendered view, before anything camera-anchored is built (the skydome and
         // weather visuals below are per-rig). Single player reuses the main-viewport camera.
@@ -647,12 +647,12 @@ public partial class GameSession : Node3D
             var panel = Flight.Hud.XrHudPanel.Build(() => xrOrigin.GlobalTransform, Flight.Hud.XrCockpit.Live, GetViewport());
             _worldRoot!.AddChild(panel);
             _rigs[0].ChromeParent = panel.Surface;
-            if (_spec.XrTune)
+            if (_spec.Placement.XrTune)
             {
                 _worldRoot!.AddChild(Flight.Hud.XrCockpitTuner.Build(panel.Surface, TunedSeat, SwapTunedAirframe));
             }
         }
-        else if (_spec.XrTune)
+        else if (_spec.Placement.XrTune)
         {
             Log.Warn("flight", $"xr tune: --xr-tune needs a headset or --xr-sim, ignoring it");
         }
@@ -3390,10 +3390,10 @@ public partial class GameSession : Node3D
         // parks empty overlay meshes at the session origin, and a merge over the live tree would
         // stretch a distant subtree's box back to them.
         var aabb = subject ?? OrbitCamera.MergedAabb(_plane!);
-        var pivot = _spec.LookAt;
-        if (pivot == null && _spec.CamDir is { } dir)
+        var pivot = _spec.Placement.LookAt;
+        if (pivot == null && _spec.Placement.CamDir is { } dir)
         {
-            if (_spec.CamPos is { } eye)
+            if (_spec.Placement.CamPos is { } eye)
             {
                 float ahead = Mathf.Max((aabb.GetCenter() - eye).Dot(dir), MinOrbitRadius);
                 pivot = eye + dir * ahead;
@@ -3408,7 +3408,7 @@ public partial class GameSession : Node3D
                 Log.Info("core", $"orbit pivot from --direction: subject centre, eye swung to the aim");
             }
         }
-        _orbit.Frame(aabb, _spec.CamPos, pivot);
+        _orbit.Frame(aabb, _spec.Placement.CamPos, pivot);
     }
 
     // The mission-script host's airframe swap (callback codes 965 to 967). The episode owner's rig,
