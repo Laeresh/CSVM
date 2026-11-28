@@ -32,8 +32,7 @@ public sealed class CareerSortieDraft
         Mission = mission;
         Map = map;
         _cluster = cluster ?? throw new ArgumentNullException(nameof(cluster));
-        var planes = State.Planes.Select((plane, index) => (plane, index)).Where(p => SortieOrder.Offered(p.plane))
-            .Take(State.ActiveContract?.Job == JobType.Duel ? 1 : SortieOrder.MaxSeats).Select(p => p.index).ToList();
+        var planes = SortieOrder.DefaultPlanes(State, State.ActiveContract?.Job == JobType.Duel ? 1 : SortieOrder.MaxSeats);
         var fliers = SortieOrder.DefaultPilots(State, planes.Skip(1).ToList()).Prepend(State.Captain.Id).ToList();
         Picks = planes.Select((plane, seat) => Kept(plane) with { Pilot = fliers[seat] }).ToList();
     }

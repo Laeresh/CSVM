@@ -162,6 +162,31 @@ public class SortieOrderTests
         Assert.Equal(new int?[] { pilots[1].Id, null, pilots[2].Id }, SortieOrder.DefaultPilots(career, new[] { 1, 2, 3 }));
     }
 
+    [Fact]
+    public void DefaultPlanesKeepTheLastSortiesSeatsWhileTheirPlanesCanFly()
+    {
+        var career = Career(Warhawk("A"), Warhawk("B"), Warhawk("C"), Warhawk("D"), Warhawk("E"));
+        var pilots = career.Crew.Where(c => c.IsPilot).ToList();
+
+        // A first sortie seats the gang in order.
+        Assert.Equal(new[] { 0, 1, 2, 3 }, SortieOrder.DefaultPlanes(career, SortieOrder.MaxSeats));
+
+        // The captain took E, a wingman D: both keep their seats, and the pilots stay paired.
+        career.CompleteSortie(new SortieResult
+        {
+            PrimaryMet = true,
+            Planes = { new PlaneReport { Plane = 4, Pilot = career.Captain.Id }, new PlaneReport { Plane = 3, Pilot = pilots[1].Id } },
+        });
+        var planes = SortieOrder.DefaultPlanes(career, SortieOrder.MaxSeats);
+        Assert.Equal(new[] { 4, 3, 0, 1 }, planes);
+        Assert.Equal(pilots[1].Id, SortieOrder.DefaultPilots(career, planes.Skip(1).ToList())[0]);
+        Assert.Equal(new[] { 4 }, SortieOrder.DefaultPlanes(career, 1));
+
+        // A plane that cannot fly gives its seat up.
+        career.Planes[4].Wreck();
+        Assert.Equal(new[] { 3, 0, 1, 2 }, SortieOrder.DefaultPlanes(career, SortieOrder.MaxSeats));
+    }
+
     private static string? Refusal(CareerState career, params SeatPick[] picks)
     {
         Assert.Null(SortieOrder.Create(career, picks, Cluster, out string? refusal));

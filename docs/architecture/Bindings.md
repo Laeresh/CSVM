@@ -222,8 +222,8 @@ through `ActionMap.Add` rather than `Assign`. Read `BindingStore.cs` next.
 
 ## src/Bindings/FlightOrderKeys.cs
 The four flight orders a career captain gives the AI wingmen (`FlightOrder`), as one seat reads
-them. A key fires its order alone; a pad control fires it only while the pad half holds `Respawn`,
-which a flying aircraft never reads. While that layer is up, `Mask` stores the flight action sharing
+them. A key fires its order alone; a pad control fires it only when pressed while the pad half
+already holds `Respawn`, which a flying aircraft never reads, so a d-pad held before Y gives no order. While that layer is up, `Mask` stores the flight action sharing
 the order's pad control (the d-pad's target cycle, selectors, view cycle and headlight) as released,
 and keeps it released until that control is let go. `Pressed` tracks every edge even when not live,
 so a control held through a crash fires nothing. Engine-free; `SeatControls` hands it the snapshots.

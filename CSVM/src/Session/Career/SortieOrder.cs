@@ -200,6 +200,20 @@ public sealed record SortieOrder(Contract Contract, IReadOnlyList<SeatOrder> Sea
         return new CareerPilotSpec(member.Id, Enum.GetValues<PilotSkill>().Select(s => Math.Max(0, member[s] - low)).ToArray(), (int)member.Traits);
     }
 
+    /// <summary>The fit planes the flight check seats, at most <paramref name="seats"/>. The last sortie's
+    /// captain's plane takes seat 0 and its wingmen's planes follow in their seat order. Every other fit
+    /// plane follows in gang order, so a seat stays as it was flown while its plane can fly.</summary>
+    public static IReadOnlyList<int> DefaultPlanes(CareerState career, int seats)
+    {
+        ArgumentNullException.ThrowIfNull(career);
+        var last = career.LastPairing.Keys.ToList();
+        int captain = career.Captain.Id;
+        return career.Planes.Select((plane, index) => (plane, index)).Where(p => Offered(p.plane))
+            .OrderBy(p => !career.LastPairing.TryGetValue(p.plane.Build.Name, out int id) ? 2 : id == captain ? 0 : 1)
+            .ThenBy(p => last.IndexOf(p.plane.Build.Name) is var at and >= 0 ? at : int.MaxValue)
+            .Take(seats).Select(p => p.index).ToList();
+    }
+
     /// <summary>The default flier of each wingman plane in <paramref name="planes"/> (decision 27).
     /// A plane keeps the pilot who last flew it while they are fit. The rest take the remaining fit
     /// pilots, best skill sum first; a plane left over gets null and stays home.</summary>

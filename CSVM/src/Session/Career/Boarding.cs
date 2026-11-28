@@ -8,8 +8,8 @@ namespace CSVM.Session.Career;
 /// Surrender, then hook on (phase 4 decision 10), engine-free and keyed on one hull, so the
 /// zeppelin assault and the cargo raid share it. A prize strikes its colours when its engines are
 /// dead or every plane of its escort is down. A surrendered prize is boarded by a plane flying
-/// level (<see cref="LadderSwitch.IsLevel"/>) through the cone placed under it. No hull a career
-/// boards authors hookup rows of its own, so the cone is always the placed one.
+/// level (<see cref="LadderSwitch.IsLevel"/>) through the cone placed under its boarding point.
+/// That point is a cargo hull's side crane hook, else the hull's origin; the caller passes it.
 /// </summary>
 public static class Boarding
 {
@@ -18,8 +18,8 @@ public static class Boarding
     public static bool Surrenders(bool enginesDead, int escorts, int escortsDown) =>
         enginesDead || (escorts > 0 && escortsDown >= escorts);
 
-    /// <summary>Whether <paramref name="plane"/> is inside the boarding cone of the hull at
-    /// <paramref name="hull"/>: apex at the hull, axis straight down for
+    /// <summary>Whether <paramref name="plane"/> is inside the boarding cone under the boarding point
+    /// <paramref name="hull"/>: apex at the point, axis straight down for
     /// <see cref="CareerTunes.BoardingConeLength"/>, widening to <see cref="CareerTunes.BoardingConeRadius"/>.</summary>
     public static bool InCone(Vector3 hull, Vector3 plane, CareerTunes tunes)
     {
