@@ -71,7 +71,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 1. ☑ The desert's runtime values move into a biome profile, drawing exactly as before
 2. ☐ The tile generator splits into a shared core and the desert's landforms
-3. ☐ The ground texture generator takes a biome
+3. ☑ The ground texture generator takes a biome
 4. ☐ Any biome launches by name
 5. ☐ A biome lab retunes a biome live and saves its profile
 
@@ -207,7 +207,55 @@ tool's run time before and after.
 **⚠ Traps.** Every seam family multiplies the tile count through the guaranteed-solve set; a
 landform that needs a new crossing kind is costed in tiles before it is built.
 
-## A3 ☐ The ground texture generator takes a biome
+## A3 ☑ The ground texture generator takes a biome
+
+**Landed.** `CSVM/data/generated_ground/ground_textures.py` is the shared generator and `desert_ground.py` the
+desert's recipe, split as the vegetation generators are (`brush1.py` calls `veg_rosette.main`). A biome is chosen by
+running its recipe, `python desert_ground.py [--sheet <path>]`; the island's is `island_ground.py`. The generator
+reads the biome's profile for the file names: each kind's `texture` stem takes its picture and a `<texture>_normal`
+map, each `edge` stem an edge overlay of that picture, and a `bare` name is no file. It keeps what every biome
+shares: the noise and painting helpers (`band`, `rank`, `paint`, `relief`), the normal maps, the edge overlay's 4:1
+strip, the 1024 px set in `hd/` and its box-filtered 256 px copy, and the contact sheet. The two design questions:
+
+- **A ground kind's recipe is a Python function; the rest of a biome's recipe is module data.** A recipe gives
+  `BIOME`, `SEED`, `GROUNDS` (per profile ground kind, a function from a noise generator to its picture and the
+  height field its normal map is cut from), `RELIEF` (each kind's normal map strength), `PALETTES`, `EDGE` (the edge
+  overlays' ramp and patch noise) and `GROUPS`, the drawing order; `ground_textures.py`'s docstring lists them. The
+  desert's five kinds compose their noise five ways (ridged cracks, clipped speckles, bush clumps over a clumping
+  field), so a declarative list of noise layers would need an operator vocabulary with one user per operator; a
+  function over the shared helpers is shorter and keeps the desert's bytes. The values stay in Python, and the
+  profile gains no key.
+- **The drawing order is data, since it decides the bytes.** Each group in `GROUPS` draws from its own generator,
+  seeded `SEED` plus its index: its kinds' pictures in order, then the edge overlays of the kinds whose profile
+  names an `edge`. The desert's `(("sand", "scrub", "rock"), ("paved",), ("beach",))` is the order the old script
+  drew in, paving and the beach having come later on generators of their own. `main` refuses a recipe whose groups
+  do not draw exactly the profile's ground kinds.
+
+**⚠ Traps.**
+
+- `desert_map.py` loads `desert_ground.py` by path for `PALETTES` (sand, scrub, rock). The recipe keeps them, puts
+  its own folder on `sys.path` so that load finds `ground_textures`, and writes only under `__main__`; a recipe that
+  wrote on import would regenerate every picture whenever the map is drawn.
+- The drawing order is the bytes. A band call added to a function, a kind moved or reordered within a group, or an
+  edge given to a kind of an existing group changes every picture drawn after it from that group's generator. A
+  new kind goes in a new group.
+- Every biome writes into the one folder, and the profile's stems are the only names, so an island stem must not
+  repeat a desert one (`island_*`); nothing checks across biomes.
+- A recipe function paints with its own module's `PALETTES`: borrowing the desert's `paved` into another recipe
+  borrows its colours as well.
+- The strip's 4:1 shape and the 1024 and 256 px sizes are the runtime's (the world lays an edge 256 m along a
+  border and 64 m across; the HD packs are 1024 px), so they stay in the core. A recipe sets only the edges' ramp
+  and patches, one shape for all its edges.
+
+**Verified.** The change is Python alone and the pictures are unchanged, so no runtime check moves. Before the change: SHA256 of all 26 `.png.bin` files (13 in
+`generated_ground/`, 13 in `hd/`), and the unchanged script reproduced them in 18.5 s. After it, `python
+desert_ground.py --sheet` wrote all 26 byte-identical, and an identical contact sheet; the old script, run from a
+scratch copy, wrote the same 26. Run times on a loaded machine: old 18.5 and 20.7 s, new 12.5 and 17.7 s.
+`desert_map.py` still loads `PALETTES` through its path import, with the same map tints. `git status` shows no
+`.png.bin` change, and the `BiomeProfile|GeneratedWorld` unit filter passes 31. No C# reader or test names a moved
+file: the pictures keep their names, and `GeneratedWorld.AddTextures` reads `<texture>_normal` as before.
+
+**Original approach (kept for reference).**
 
 **Goal.** `desert_ground.py` becomes a generator that takes a biome's ground kinds and palette and
 writes its textures, normal maps and edge overlays; the desert's output is byte-identical.
@@ -216,15 +264,13 @@ writes its textures, normal maps and edge overlays; the desert's output is byte-
 sand, scrub, rock, beach and paved, each with a normal map, plus scrub, rock and beach edges, all
 written by `desert_ground.py` (12 desert mentions).
 
-**Approach.** <TODO: how the generator's recipe per ground kind is parameterised, read off
-desert_ground.py> The names it writes are the profile's `grounds`: each kind's `texture` and `edge` stems (a
-`bare` name is no file; the runtime draws the kind's own picture under it).
+**Approach.** (The recipe per ground kind is settled under Landed.) The names it writes are the profile's
+`grounds`: each kind's `texture` and `edge` stems (a `bare` name is no file; the runtime draws the kind's own
+picture under it).
 
 **Model recommendation.** medium.
 
 **Verify.** The desert's `.png.bin` files byte-identical after regeneration.
-
-**⚠ Traps.** <TODO>
 
 ## A4 ☐ Any biome launches by name
 
@@ -283,7 +329,10 @@ kinds and textures (sand, jungle floor, grass, volcanic rock, reef shallows <TOD
 under Thicken) exists on main. <TODO: C3's ground textures and vegetation sets, read off its world>
 
 **Approach.** A profile (A1) and a ground texture recipe (A3); measure C3's own relief, as
-PLAN-generated-worlds B19 measured C2's, before tuning heights. <TODO>
+PLAN-generated-worlds B19 measured C2's, before tuning heights. The recipe is `island_ground.py` beside
+`desert_ground.py`: a function per role (grass on sand, jungle floor on scrub, volcanic rock on rock, the island's
+sand as the beach, its paving), palettes read off the C3 textures the kinds `replace` as the desert's were off C2's,
+`RELIEF`, `EDGE` and one group, under `island_*` stems; the reef shallows are a sea feature (B11) it does not draw. <TODO>
 
 **Model recommendation.** high.
 
