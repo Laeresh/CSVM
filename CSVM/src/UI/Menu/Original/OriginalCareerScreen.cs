@@ -583,11 +583,11 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 }
 
                 // The picked offer's three terms on the right page, each a minus and a plus row.
-                for (int t = 0; Picked(state) != null && t < TermWords.Length; t++)
+                for (int t = 0; Picked(state) is { } bargain && t < TermWords.Length; t++)
                 {
                     float y = TermsTop + (t * RowHeight);
                     rows.Add(ListRow(LessRowPrefix, t, "-", RightX, y, Term(_terms, t) > 0) with { Width = TermButton });
-                    rows.Add(ListRow(MoreRowPrefix, t, "+", RightX + TermButton + 4f, y, _terms.Points < state.NegotiationPoints) with { Width = TermButton });
+                    rows.Add(ListRow(MoreRowPrefix, t, "+", RightX + TermButton + 4f, y, _terms.Points < state.NegotiationPointsFor(bargain)) with { Width = TermButton });
                 }
 
                 rows.Add(Plaque(AcceptKey, "ACCEPT", 1, Picked(state) != null && AcceptRefusal(state) == null));
@@ -832,7 +832,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         }
 
         if (OriginalWidgets.Indexed(row.Key, MoreRowPrefix) is { } more && more < TermWords.Length && _career.Current is { } bargaining
-            && _terms.Points < bargaining.NegotiationPoints)
+            && Picked(bargaining) is { } haggled && _terms.Points < bargaining.NegotiationPointsFor(haggled))
         {
             _terms = Spend(_terms, more, 1);
             return null;
@@ -1633,7 +1633,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         if (Picked(state) is { } picked)
         {
             Line(layers, string.Format(CultureInfo.InvariantCulture, "{0} of {1} negotiation points left",
-                state.NegotiationPoints - _terms.Points, state.NegotiationPoints), RightX, PointsY, SmallFont, BoardInk.Row);
+                state.NegotiationPointsFor(picked) - _terms.Points, state.NegotiationPointsFor(picked)), RightX, PointsY, SmallFont, BoardInk.Row);
             for (int t = 0; t < TermWords.Length; t++)
             {
                 Line(layers, TermText(state, picked, _terms, t), RightX + (2f * TermButton) + 12f, TermsTop + (t * RowHeight) + 3f, SmallFont, BoardInk.Row);
