@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using CSVM.Mech3;
 
 namespace CSVM.Session.Career;
 
@@ -18,17 +19,38 @@ public enum CareerRegion
 }
 
 /// <summary>
-/// One port the zeppelin can moor at. Its contracts fly <see cref="World"/>, a chapter folder today. Its
+/// One port the zeppelin can moor at. Its contracts fly <see cref="World"/>, a chapter folder. Its
 /// <see cref="Nation"/> is the map nation it lies in, the <see cref="Factions"/> id that owns it and is the law
 /// there (the polygons' own, docs/architecture/Session.md). A <see cref="Lawless"/> port answers to no one: no
-/// law's fee, never closed, never refused.
+/// law's fee, never closed, never refused. A port with a <see cref="Biome"/> flies a generated world of that biome over
+/// <see cref="World"/>, the chapter it borrows, and the board and briefing call it <see cref="Place"/>.
 /// </summary>
-public sealed record Port(string Id, string Name, string World, CareerRegion Region, double Lat, double Lon, bool Shipyard, string Nation, bool Lawless = false);
+public sealed record Port(string Id, string Name, string World, CareerRegion Region, double Lat, double Lon, bool Shipyard, string Nation, bool Lawless = false,
+    string? Biome = null, string? Place = null)
+{
+    /// <summary>The dice stream a contract's generated world is drawn on, keyed by the contract's seed.</summary>
+    public const string StageStream = "generated world";
+
+    /// <summary>The generated world a contract seeded <paramref name="seed"/> flies at this port, null at an original world's.
+    /// Its world seed and coast are draws on the contract's seed, so a contract always flies the same world (decision 28).</summary>
+    public GeneratedStage? StageFor(ulong seed, CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(tunes);
+        if (Biome == null)
+        {
+            return null;
+        }
+
+        var dice = CareerDice.For(seed, StageStream);
+        return new GeneratedStage(Biome, dice.Range(0, 0, int.MaxValue), dice.Unit(1) < tunes.GeneratedCoastShare);
+    }
+}
 
 /// <summary>
 /// The ports, read from the committed <c>CSVM/data/career_ports.json</c>, so a later port is a row with no code
-/// change. One port per original chapter world; further ports may fly procedural or new unique maps. Positions are
-/// the design's Legends places where a world's missions sit, the rest the plan's (<c>docs/PLAN-career-zeppelin-travel.md</c>, A1).
+/// change. A port flies an original chapter's world, one port per world, or a generated world over a borrowed chapter
+/// (its <see cref="Port.Biome"/>). Positions are the design's Legends places where a world's missions sit, the rest the
+/// plan's (<c>docs/PLAN-career-zeppelin-travel.md</c>, A1).
 /// </summary>
 public static class CareerPorts
 {
@@ -62,8 +84,14 @@ public static class CareerPorts
     /// <summary>The port with <paramref name="id"/>, or null.</summary>
     public static Port? Of(string id) => All.FirstOrDefault(p => p.Id == id);
 
+    /// <summary>The place the board and briefing name for <paramref name="stage"/>: its biome's port's, a coast's with
+    /// " coast" after it. Null for no stage or a biome no port flies.</summary>
+    public static string? PlaceOf(GeneratedStage? stage) =>
+        stage != null && All.FirstOrDefault(p => p.Biome == stage.Biome)?.Place is { } place ? place + (stage.Coast ? " coast" : string.Empty) : null;
+
     /// <summary>The ports of <paramref name="json"/> in its order. An unknown key or region, a row without an id,
-    /// name, world, region or nation, or no port at all throws.</summary>
+    /// name, world, region or nation, or no port at all throws. So does a biome the game cannot build over that world,
+    /// or one without a place.</summary>
     public static IReadOnlyList<Port> Parse(string json)
     {
         var rows = (JsonSerializer.Deserialize<Doc>(json, Json) ?? new Doc()).Ports ?? new List<Row>();
@@ -72,7 +100,13 @@ public static class CareerPorts
             throw new JsonException("a port needs an id, a name, a world, a region and a nation, and the table a port");
         }
 
-        return rows.Select(r => new Port(r.Id!, r.Name!, r.World!, r.Region!.Value, r.Lat, r.Lon, r.Shipyard, r.Nation!, r.Lawless)).ToArray();
+        // The one biome is the desert over its borrowed chapter, which the launch and the briefing build it on.
+        if (rows.Any(r => r.Biome != null && (r.Biome != GeneratedWorld.Biome || r.World != GeneratedWorld.Chapter || string.IsNullOrEmpty(r.Place))))
+        {
+            throw new JsonException($"a port's biome is {GeneratedWorld.Biome} over {GeneratedWorld.Chapter}, with a place");
+        }
+
+        return rows.Select(r => new Port(r.Id!, r.Name!, r.World!, r.Region!.Value, r.Lat, r.Lon, r.Shipyard, r.Nation!, r.Lawless, r.Biome, r.Place)).ToArray();
     }
 
     /// <summary>The committed file. A career cannot run without its ports, so a missing or unreadable file throws.</summary>
@@ -119,6 +153,10 @@ public static class CareerPorts
         public string? Nation { get; set; }
 
         public bool Lawless { get; set; }
+
+        public string? Biome { get; set; }
+
+        public string? Place { get; set; }
     }
 }
 

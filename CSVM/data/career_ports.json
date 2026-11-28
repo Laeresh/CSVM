@@ -1,5 +1,5 @@
 {
-  "_about": "The career's ports, read by src/Session/Career/CareerPorts.cs. Each port has an id (a save keys a port by it, so it never changes), a display name, the world its contracts fly (a chapter folder), its region (a CareerRegion name: Hawaii, Northwest, Hollywood, Colorado, Manhattan), its lat and lon, whether it has a shipyard, its nation (the faction id that owns it and is the law there) and whether it is lawless. The first port is the start port, which keeps the career's own seed. One port per original chapter world; further ports may fly procedural or new unique maps. Positions are provisional (docs/PLAN-career-zeppelin-travel.md, A1).",
+  "_about": "The career's ports, read by src/Session/Career/CareerPorts.cs. Each port has an id (a save keys a port by it, so it never changes), a display name, the world its contracts fly (a chapter folder), its region (a CareerRegion name: Hawaii, Northwest, Hollywood, Colorado, Manhattan), its lat and lon, whether it has a shipyard, its nation (the faction id that owns it and is the law there) and whether it is lawless. The first port is the start port, which keeps the career's own seed. A port flies an original chapter's world, one port per world, or a generated world: a port with a biome flies that biome's generated world over its world, the chapter the biome borrows, and the board and briefing name its place. Positions are provisional (docs/PLAN-career-zeppelin-travel.md, A1).",
   "ports": [
     { "id": "kapuai", "name": "Kapuai Islands", "world": "C3", "region": "Hawaii", "lat": 12.95, "lon": -160.43, "shipyard": false, "nation": "Kingdom of Hawaii", "lawless": false },
     { "id": "neah-bay", "name": "Neah Bay", "world": "C1", "region": "Northwest", "lat": 48.37, "lon": -124.62, "shipyard": false, "nation": "Pacifica", "lawless": false },
@@ -8,6 +8,7 @@
     { "id": "hollywood", "name": "Hollywood", "world": "C2", "region": "Hollywood", "lat": 34.14, "lon": -118.26, "shipyard": true, "nation": "Nation of Hollywood", "lawless": false },
     { "id": "catalina", "name": "Catalina", "world": "C2B", "region": "Hollywood", "lat": 33.34, "lon": -118.33, "shipyard": false, "nation": "Nation of Hollywood", "lawless": false },
     { "id": "sky-haven", "name": "Sky Haven", "world": "C4", "region": "Colorado", "lat": 37.84, "lon": -107.91, "shipyard": true, "nation": "Colorado Free State", "lawless": true },
-    { "id": "manhattan", "name": "Manhattan", "world": "C5", "region": "Manhattan", "lat": 40.77, "lon": -74.01, "shipyard": true, "nation": "Empire State", "lawless": false }
+    { "id": "manhattan", "name": "Manhattan", "world": "C5", "region": "Manhattan", "lat": 40.77, "lon": -74.01, "shipyard": true, "nation": "Empire State", "lawless": false },
+    { "id": "barstow", "name": "Barstow", "world": "C2", "region": "Hollywood", "lat": 34.90, "lon": -117.02, "shipyard": false, "nation": "Nation of Hollywood", "lawless": false, "biome": "desert", "place": "the Mojave desert" }
   ]
 }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Mech3;
 
 namespace CSVM.Session.Career;
 
@@ -80,8 +81,8 @@ public readonly record struct Negotiation(int Fee, int Salvage, int Expenses, in
 
 /// <summary>One offer on the board; the mission generator builds the sortie from
 /// <see cref="Seed"/>, so a contract always flies the same mission. The last day it can still be
-/// accepted is <see cref="ExpiresOn"/>, and it flies its port's world, <see cref="Chapter"/>. An accepted
-/// one carries the <see cref="Terms"/> it was accepted on; an offer carries none. The faction that
+/// accepted is <see cref="ExpiresOn"/>, and it flies its port's world, <see cref="Chapter"/>, or over it the
+/// <see cref="Generated"/> world. An accepted one carries the <see cref="Terms"/> it was accepted on; an offer carries none. The faction that
 /// hires the gang and the one it works against are <see cref="Factions"/> ids, null on a base defence.
 /// A trusted employer's offer may carry a friendly flight, <see cref="Support"/>, and any offer its employer's hidden
 /// betrayal, <see cref="DoubleCross"/> (B13, <see cref="ContractModifiers.Crosses"/>).
@@ -101,16 +102,27 @@ public sealed record Contract(
     string? TargetFaction = null,
     bool Support = false,
     bool DoubleCross = false,
-    EventSortieKind? Event = null);
+    EventSortieKind? Event = null,
+    GeneratedStage? Generated = null);
 
 /// <summary>
 /// One port's contract board. Each day expired offers drop and empty slots refill to the board
 /// size, rolled from the port's seed and the day. Every offer flies the port's world, a job that
-/// world can fly (<see cref="CareerSorties.CanFly"/>). The region's
-/// threat floor is the lowest rating offered, and lower ratings come more often than high ones.
+/// world can fly (<see cref="CareerSorties.CanFly"/>), and a generated world's port offers only that world. The region's
+/// threat floor is the lowest rating offered, and lower ratings come more often than high ones. A board in a region with a
+/// generated world's port also offers that port's contracts after its own (decision 27), on ids below 0.
 /// </summary>
 public sealed class ContractBoard
 {
+    /// <summary>The most neighbour offers a board holds at once, so the board page's rows fit its paper.</summary>
+    public const int MaxNeighbourOffers = 2;
+
+    /// <summary>The dice stream deciding whether an own offer brings a neighbour offer, keyed by the own offer's id.</summary>
+    public const string NeighbourStream = "board generated";
+
+    // The neighbour offer's own draws, keyed as NeighbourStream.
+    private const string NeighbourOfferStream = "board generated offer";
+
     private readonly List<Contract> _offers = new();
     private readonly Port _port;
 
@@ -137,13 +149,23 @@ public sealed class ContractBoard
     /// <summary>Drops offers expired before <paramref name="day"/> and refills empty slots, each on its
     /// employer's terms by <paramref name="standing"/>. The gang's <paramref name="fame"/> lifts some new
     /// offers' threat (<see cref="Heat.ReachesHigh"/>). <paramref name="held"/> slots stay empty: the
-    /// unexpired offers rivals took, so no later offer moves.</summary>
+    /// unexpired offers rivals took, so no later offer moves. A neighbour offer takes no slot, id or draw of the board's own,
+    /// and stands after them, so no own offer moves or changes place.</summary>
     public void Refresh(ulong careerSeed, int day, CareerTunes tunes, Standing? standing = null, int fame = 0, int held = 0)
     {
+        ArgumentNullException.ThrowIfNull(tunes);
         _offers.RemoveAll(c => c.ExpiresOn < day);
-        while (_offers.Count + held < tunes.BoardSize)
+        var neighbour = _port.Biome == null ? CareerPorts.All.FirstOrDefault(p => p.Region == _port.Region && p.Biome != null) : null;
+        int own;
+        while ((own = _offers.Count(c => c.Id > 0)) + held < tunes.BoardSize)
         {
-            _offers.Add(Roll(careerSeed, day, tunes, standing, fame));
+            int id = NextId++;
+            _offers.Insert(own, Roll(CareerDice.For(careerSeed, "board", id), id, Heat.ReachesHigh(careerSeed, id, fame, tunes), _port, day, tunes, standing));
+            if (neighbour != null && _offers.Count(c => c.Id < 0) < MaxNeighbourOffers
+                && CareerDice.For(careerSeed, NeighbourStream, id).Unit(0) < tunes.NeighbourGeneratedChance)
+            {
+                _offers.Add(Roll(CareerDice.For(careerSeed, NeighbourOfferStream, id), -id, Heat.ReachesHigh(careerSeed, -id, fame, tunes), neighbour, day, tunes, standing));
+            }
         }
     }
 
@@ -187,18 +209,16 @@ public sealed class ContractBoard
         return job;
     }
 
-    // Keyed by the offer's id, so a second refill on one day never rolls a duplicate. Threat is
-    // weighted toward the floor: the lower of two draws over [floor, 5], or for a famous gang at times the
+    // Port's offer id, on dice keyed by the id, so a second refill on one day never rolls a duplicate. Threat is
+    // weighted toward the floor: the lower of two draws over [floor, 5], or when the gang's fame reaches, the
     // higher. The employer's standing then sets the terms from the same draws. A trusted one offers the
     // higher threat draw, and its support rolls on a stream of its own. A neutral one keeps the roll as it fell.
-    private Contract Roll(ulong careerSeed, int day, CareerTunes tunes, Standing? standing, int fame)
+    private static Contract Roll(CareerDice dice, int id, bool reach, Port port, int day, CareerTunes tunes, Standing? standing)
     {
-        var dice = CareerDice.For(careerSeed, "board", NextId);
-        int floor = tunes.ThreatFloorOf(_port.Region);
+        int floor = tunes.ThreatFloorOf(port.Region);
         int low = dice.Range(0, floor, 5);
         int high = dice.Range(1, floor, 5);
-        bool reach = Heat.ReachesHigh(careerSeed, NextId, fame, tunes);
-        var jobs = Enum.GetValues<JobType>().Where(j => CareerSorties.CanFly(_port.World, j)).ToArray();
+        var jobs = Enum.GetValues<JobType>().Where(j => CareerSorties.CanFly(port.World, j)).ToArray();
         var job = JobOf(jobs, dice);
         int FeeAt(int threat, double factor)
         {
@@ -209,7 +229,8 @@ public sealed class ContractBoard
         int threat = reach ? Math.Max(low, high) : Math.Min(low, high);
         var employer = (EmployerKind)dice.Range(4, 0, Enum.GetValues<EmployerKind>().Length - 1);
         int expires = day + dice.Range(5, tunes.MinExpiryDays, tunes.MaxExpiryDays);
-        var offer = Factions.Shipped.Assign(new Contract(NextId++, job, employer, threat, FeeAt(threat, 1.0), day, expires, dice.Next(6), _port.World), tunes);
+        ulong seed = dice.Next(6);
+        var offer = Factions.Shipped.Assign(new Contract(id, job, employer, threat, FeeAt(threat, 1.0), day, expires, seed, port.World, Generated: port.StageFor(seed, tunes)), tunes);
         int tier = standing?.TierOf(offer.EmployerFaction, tunes) ?? Standing.Neutral;
         offer = offer with { DoubleCross = ContractModifiers.Crosses(offer, tier, tunes) };
         if (tier == Standing.Neutral)

@@ -132,16 +132,17 @@ public static class CareerSorties
             // ponytail: only the generator's inputs and the world ride the spec; id, employer kind, fee and dates stay the career save's.
             return (new Contract(0, (JobType)sortie.Job, EmployerKind.Broker, sortie.Threat, 0, 0, 0, sortie.Seed, spec.World.Chapter,
                 EmployerFaction: sortie.Employer, TargetFaction: sortie.Target, Support: sortie.Support, DoubleCross: sortie.DoubleCross,
-                Event: (EventSortieKind?)sortie.Event), Math.Min(sortie.Wingmen, seated));
+                Event: (EventSortieKind?)sortie.Event, Generated: sortie.Generated), Math.Min(sortie.Wingmen, seated));
         }
 
         return null;
     }
 
-    /// <summary>A contract and its wingmen as the plain values a launch spec carries, with no seats.</summary>
+    /// <summary>A contract and its wingmen as the plain values a launch spec carries, with no seats. Its generated world
+    /// rides along, which <c>SessionSpec.FromCareer</c> builds the stage from.</summary>
     public static CareerSortieSpec SortieOf(Contract contract, int wingmen) =>
         new((int)contract.Job, contract.Threat, contract.Seed, wingmen, Livery: Factions.Shipped.Of(contract.TargetFaction)?.Livery, Target: contract.TargetFaction,
-            Employer: contract.EmployerFaction, Support: contract.Support, DoubleCross: contract.DoubleCross, Event: (int?)contract.Event);
+            Employer: contract.EmployerFaction, Support: contract.Support, DoubleCross: contract.DoubleCross, Event: (int?)contract.Event, Generated: contract.Generated);
 
     /// <summary>A flight check's <paramref name="order"/> as the launch spec: its contract and wingmen,
     /// and a seat per ordered plane of <paramref name="career"/> with its damage, loads and pilot. After

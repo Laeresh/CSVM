@@ -218,8 +218,10 @@ base or a floating market. Each port has:
 - prices for fuel and repairs, and a **law level** that decides how much heat is tolerated before
   the port closes to the gang.
 
-The ports are data (`CSVM/data/career_ports.json`). There is one port per original chapter world,
-and further ports may offer procedural or new unique maps.
+The ports are data (`CSVM/data/career_ports.json`). A port flies an original chapter's world, one
+port per world, or a generated world (later also a designed one) over a chapter it borrows. Barstow,
+in the Hollywood region, is the first of the second kind: its board offers only contracts over the
+generated Mojave desert, and Hollywood's and Catalina's add one about every sixth offer.
 
 The player **chooses the starting region** when the career begins. Each region has a **threat
 floor**, the lowest threat rating its boards offer, so a later start region is a harder career,
@@ -1015,7 +1017,7 @@ phase builds on it.
      that region. Water comes first and needs no generator: an ambush on the Hawaii crossings flies
      over the open water of an original world such as C1C or C2B.
    - **Ports as data.** The port table moves into a data file. One port per original world; further
-     ports offer procedural maps or new unique maps.
+     ports offer procedural maps or new unique maps, a port's biome naming its generated world.
    - **The final career pages.** One of the prototyped layouts (bridge, flight log, chart table)
      replaces the temporary pages.
    - **Guests in the career pages.** A co-op guest reaches the hangar, the market and the crew where

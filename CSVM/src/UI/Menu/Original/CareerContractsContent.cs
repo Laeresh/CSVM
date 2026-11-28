@@ -32,13 +32,14 @@ internal static class CareerContractsContent
         return OfferHead(c, m.Threat(c.Threat, state.Jobs.Reveals(m.Hidden), state.Tunes), m.Fee(c.Fee, state.Tunes));
     }
 
-    /// <summary>The offer's terms line, with its weather and night when it has them. The sides line names the
-    /// employer, so only a broker's kind is said.</summary>
+    /// <summary>The offer's terms line, with its weather and night when it has them, and a generated world's place. The
+    /// sides line names the employer, so only a broker's kind is said.</summary>
     public static string BoardTerms(CareerState state, Contract c, CareerWeather weather)
     {
         var m = Modifiers(state, c, weather);
         string expiry = (c.Employer == EmployerKind.Broker ? "Broker, until day " : "Until day ") + c.ExpiresOn.ToString(CultureInfo.InvariantCulture);
-        return expiry + (m.Weather is { } w ? "; " + w.Label : string.Empty) + (m.Night ? "; Night" : string.Empty);
+        return expiry + (m.Weather is { } w ? "; " + w.Label : string.Empty) + (m.Night ? "; Night" : string.Empty)
+            + (CareerPorts.PlaceOf(c.Generated) is { } place ? "; Over " + place : string.Empty);
     }
 
     /// <summary>The employer and the target by name, the employer's tier beside it where the tier changes the terms.</summary>

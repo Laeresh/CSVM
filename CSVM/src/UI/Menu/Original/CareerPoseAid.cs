@@ -18,8 +18,12 @@ internal sealed class CareerPoseAid
     /// <summary>The <c>--menu=</c> aid value of the career screens.</summary>
     public const string Aid = "career";
 
-    // The aid page posing the briefing over the generated desert's first seed, the rendered map on its chart.
+    // The aid pages posing a Barstow briefing over an inland and a coastal generated desert, the rendered map on its chart.
     private const string DesertBriefing = "briefing-desert";
+    private const string CoastBriefing = "briefing-desert-coast";
+
+    // The most days an aid waits for the board offer it poses.
+    private const int AwaitDays = 120;
 
     // The aid's gangs, the first the one its pages open.
     private static readonly string[] AidGangs = { "Sample Gang", "Second Gang" };
@@ -113,6 +117,18 @@ internal sealed class CareerPoseAid
                 var other = state.Voyage.Board.Offers.Where(o => o != shown).MaxBy(o => CareerContractsContent.Modifiers(state, o, _career.Weather).Hidden)!;
                 _host.FocusKey(CareerContractsPage.OfferRowPrefix + state.Voyage.Board.Offers.ToList().IndexOf(other).ToString(CultureInfo.InvariantCulture));
                 break;
+            case "contracts-barstow":
+            case "contracts-hollywood":
+                // Barstow's board, all over the Mojave desert, or Hollywood's once a desert contract follows its own offers.
+                // The desert offer is picked, so THE JOB names its place.
+                state.Voyage.MoorAt(page == "contracts-barstow" ? "barstow" : "hollywood");
+                if (AwaitOffer(state, o => o.Generated != null) is { } desert)
+                {
+                    _contracts.Pick(desert.Id, Negotiation.None);
+                }
+
+                _host.Open(OriginalScreen.CareerContracts);
+                break;
             case "hangar":
                 // Four planes: the third, a wreck, and the first queued in that order, so UP and FIRST
                 // are live. QUEUE ALL takes the worn second; the cash left cannot cover the fourth's engine.
@@ -180,13 +196,25 @@ internal sealed class CareerPoseAid
                 break;
             case "briefing":
             case DesertBriefing:
+            case CoastBriefing:
             case "flightcheck":
             case "planepick":
             case "ammo":
-                // A strike, so the map carries pins. AP rounds and rockets in the hold, so the ammo
-                // board offers a specialist pick beside slug. The picker's gang has every seat and a
-                // grounded plane.
-                state.Jobs.Accept((state.Voyage.Board.Offers.FirstOrDefault(o => o.Job == JobType.Strike) ?? state.Voyage.Board.Offers[0]).Id);
+                // A strike, so the map carries pins; at Barstow an inland or a coastal one, else its first coastal offer.
+                // AP rounds and rockets in the hold, so the ammo board offers a specialist pick beside slug. The picker's
+                // gang has every seat and a grounded plane.
+                if (page is DesertBriefing or CoastBriefing)
+                {
+                    state.Voyage.MoorAt("barstow");
+                    bool coast = page == CoastBriefing;
+                    AwaitOffer(state, o => o.Job == JobType.Strike && o.Generated?.Coast == coast);
+                    state.Jobs.Accept((state.Voyage.Board.Offers.FirstOrDefault(o => o.Job == JobType.Strike && o.Generated?.Coast == coast)
+                        ?? state.Voyage.Board.Offers.FirstOrDefault(o => o.Generated?.Coast == coast) ?? state.Voyage.Board.Offers[0]).Id);
+                }
+                else
+                {
+                    state.Jobs.Accept((state.Voyage.Board.Offers.FirstOrDefault(o => o.Job == JobType.Strike) ?? state.Voyage.Board.Offers[0]).Id);
+                }
                 foreach (var gun in state.Planes.SelectMany(p => p.Build.Guns).Select(g => g.Calibre).OfType<int>().Distinct())
                 {
                     state.Hold.AddRounds(new AmmoLine(gun, AmmoKind.ArmourPiercing), 1000);
@@ -203,10 +231,10 @@ internal sealed class CareerPoseAid
                     state.Planes[^1].DamagedParts = PlaneParts.Engine;
                 }
 
-                if (page == DesertBriefing)
+                if (page is DesertBriefing or CoastBriefing)
                 {
                     // Deferred: the map's off-screen render reads back black while the launch is still posing.
-                    Godot.Callable.From(() => _router.OpenSortie(CareerSortieDraft.Open(_career, _host.Data, generated: Mech3.GeneratedWorld.Parse(Mech3.GeneratedWorld.Biome)?.Seed))).CallDeferred();
+                    Godot.Callable.From(() => _router.OpenSortie(CareerSortieDraft.Open(_career, _host.Data))).CallDeferred();
                     break;
                 }
 
@@ -420,6 +448,20 @@ internal sealed class CareerPoseAid
             new(0, guns, 1, new Dictionary<string, int>(), OverLand: true, Bailed: true, ByGang: true),
             new(10, guns, 1, rockets, OverLand: false, Bailed: true, ByGang: true),
         };
+    }
+
+    // Days pass, at most AwaitDays, until the moored board offers one that is wanted: the first such, else null. The
+    // aid poses the board, so an event or a defence the days raise is dropped, as it would block the days and ACCEPT.
+    private static Contract? AwaitOffer(CareerState state, Func<Contract, bool> wanted)
+    {
+        for (int day = 0; day < AwaitDays && !state.Voyage.Board.Offers.Any(wanted); day++)
+        {
+            state.Jobs.PendingEvent = null;
+            state.AdvanceDays(1);
+        }
+
+        (state.Jobs.PendingEvent, state.Jobs.PendingDefence) = (null, null);
+        return state.Voyage.Board.Offers.FirstOrDefault(wanted);
     }
 
     // The debrief aid: a strike won with one secondary by a gang grown to every seat. The first plane

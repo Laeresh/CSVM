@@ -403,6 +403,7 @@ public sealed class CareerTunes
             ["catalina"] = (GoodsKind.Valuables, GoodsKind.Medicine),
             ["sky-haven"] = (GoodsKind.Fuel, GoodsKind.Valuables),
             ["manhattan"] = (GoodsKind.MachineParts, GoodsKind.Liquor),
+            ["barstow"] = (GoodsKind.Medicine, GoodsKind.Fuel),
         };
 
     public double CargoDearFactor { get; init; } = 1.3;
@@ -594,6 +595,13 @@ public sealed class CareerTunes
 
     /// <summary>Contracts the port's board holds at most.</summary>
     public int BoardSize { get; init; } = 5;
+
+    /// <summary>TUNE. The chance an own offer brings a contract of a generated world's port in its region after it. None comes
+    /// while <see cref="ContractBoard.MaxNeighbourOffers"/> stand. About 1 offer in 6 (decision 27).</summary>
+    public double NeighbourGeneratedChance { get; init; } = 0.25;
+
+    /// <summary>TUNE. The share of generated contracts that fly their biome's coastal world (decision 28).</summary>
+    public double GeneratedCoastShare { get; init; } = 1.0 / 3.0;
 
     /// <summary>The lowest threat rating each region's boards offer, rising toward Manhattan (decision
     /// 8); every board offers up to 5.</summary>

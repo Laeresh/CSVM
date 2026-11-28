@@ -1,0 +1,287 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Nodes;
+using CSVM.Flight.Hangar;
+using CSVM.Mech3;
+using CSVM.Session.Career;
+using CSVM.Spec;
+using CSVM.UI.Menu.Original;
+using Xunit;
+
+namespace CSVM.Tests;
+
+/// <summary>The career's generated worlds (generated worlds plan, decisions 2, 21 and 25 to 28). Barstow's board offers only
+/// the generated desert. Hollywood's and Catalina's add a desert contract about one offer in six, moving none of their own.
+/// About one desert contract in three is coastal, and a contract keeps the grid its briefing first solved. Engine-free; the
+/// tiles come from <see cref="TileSolverTests.Desert"/>.</summary>
+public class CareerGeneratedWorldsTests
+{
+    private static readonly string[] Neighbours = { "hollywood", "catalina" };
+
+    private static Port Barstow => CareerPorts.Of("barstow")!;
+
+    [Fact]
+    public void Barstow_IsTheMojaveDesertsPortInHollywood_WithNoShipyard()
+    {
+        var b = Barstow;
+        Assert.Equal(("Barstow", "C2", CareerRegion.Hollywood, 34.90, -117.02, false, "Nation of Hollywood", false, "desert", "the Mojave desert"),
+            (b.Name, b.World, b.Region, b.Lat, b.Lon, b.Shipyard, b.Nation, b.Lawless, b.Biome, b.Place));
+        Assert.Same(b, CareerPorts.All[^1]);
+        Assert.Null(CareerPorts.Of("hollywood")!.StageFor(1, CareerTunes.Default));
+    }
+
+    [Fact]
+    public void BarstowsBoard_OffersOnlyTheDesert_AndEveryJobC2Flies()
+    {
+        var board = new ContractBoard(Barstow);
+        var jobs = new HashSet<JobType>();
+        for (int day = 1; day <= 200; day++)
+        {
+            board.Refresh(23, day, CareerTunes.Default);
+            jobs.UnionWith(board.Offers.Select(o => o.Job));
+            Assert.Equal(CareerTunes.Default.BoardSize, board.Offers.Count);
+            Assert.All(board.Offers, o =>
+            {
+                Assert.True(o.Id > 0);
+                Assert.Equal(GeneratedWorld.Chapter, o.Chapter);
+                Assert.Equal(Barstow.StageFor(o.Seed, CareerTunes.Default), o.Generated);
+            });
+        }
+
+        Assert.Equal(Enum.GetValues<JobType>().Where(j => CareerSorties.CanFly(GeneratedWorld.Chapter, j)), jobs.Order());
+    }
+
+    // Shares over 40 seeds and 150 days a board. The desert share is of the neighbours' boards as the captain sees them
+    // each day; the coast share is of every desert contract rolled.
+    [Fact]
+    public void TheNeighbours_OfferADesertContractAboutOneInSix_AndAboutOneInThreeIsCoastal()
+    {
+        long shown = 0, desert = 0;
+        var rolled = new HashSet<(string Port, ulong Seed, int Id)>();
+        var coastal = new HashSet<(string Port, ulong Seed, int Id)>();
+        foreach (string id in Neighbours.Append("barstow"))
+        {
+            for (ulong seed = 1; seed <= 40; seed++)
+            {
+                var board = new ContractBoard(CareerPorts.Of(id));
+                for (int day = 1; day <= 150; day++)
+                {
+                    board.Refresh(seed * 7919, day, CareerTunes.Default);
+                    Assert.True(board.Offers.Count(o => o.Id < 0) <= ContractBoard.MaxNeighbourOffers);
+                    if (id != "barstow")
+                    {
+                        shown += board.Offers.Count;
+                        desert += board.Offers.Count(o => o.Generated != null);
+                        Assert.All(board.Offers, o => Assert.Equal(o.Id < 0, o.Generated != null));
+                    }
+
+                    foreach (var o in board.Offers.Where(o => o.Generated != null))
+                    {
+                        rolled.Add((id, seed, o.Id));
+                        if (o.Generated!.Coast)
+                        {
+                            coastal.Add((id, seed, o.Id));
+                        }
+                    }
+                }
+            }
+        }
+
+        double share = (double)desert / shown, coast = (double)coastal.Count / rolled.Count;
+        Assert.True(share is > 0.15 and < 0.185, $"desert offers are {share:0.000} of the neighbours' boards ({desert} of {shown})");
+        Assert.True(coast is > 0.30 and < 0.37, $"coastal are {coast:0.000} of {rolled.Count} desert contracts");
+    }
+
+    // The coordinator's guard: the desert draw takes no slot, id or draw of a board's own, so the pinned seeds stand.
+    [Fact]
+    public void TheDesertDraw_MovesNoOwnOffer_OnAnyBoard_OverManySeedsAndDays()
+    {
+        var without = new CareerTunes { StartingCash = 1_000_000, NeighbourGeneratedChance = 0 };
+        var with = new CareerTunes { StartingCash = 1_000_000 };
+        int seen = 0;
+        for (ulong seed = 1; seed <= 12; seed++)
+        {
+            var a = Gang(seed * 104729, with);
+            var b = Gang(seed * 104729, without);
+            for (int day = 0; day < 100; day++)
+            {
+                foreach (var (port, plain) in a.Voyage.Ports.Zip(b.Voyage.Ports))
+                {
+                    Assert.Equal(plain.Board.Offers, port.Board.Offers.Where(o => o.Id > 0));
+                    Assert.Equal(plain.Board.NextId, port.Board.NextId);
+                    Assert.DoesNotContain(plain.Board.Offers, o => o.Id < 0);
+                    seen += Neighbours.Contains(port.Port.Id) ? port.Board.Offers.Count(o => o.Id < 0) : 0;
+                }
+
+                // Days stop under an event, so each is dropped in both.
+                (a.Jobs.PendingEvent, b.Jobs.PendingEvent) = (null, null);
+                a.AdvanceDays(1);
+                b.AdvanceDays(1);
+            }
+        }
+
+        Assert.True(seen > 1000, $"the neighbours showed {seen} desert offers");
+    }
+
+    [Fact]
+    public void AContractsWorld_IsDrawnFromItsSeed_AtTheBoardAndForADefenceOrEventSortie()
+    {
+        var tunes = CareerTunes.Default;
+        Assert.Equal(Barstow.StageFor(42, tunes), Barstow.StageFor(42, tunes));
+        Assert.NotEqual(Barstow.StageFor(42, tunes)!.Seed, Barstow.StageFor(43, tunes)!.Seed);
+        Assert.Equal("desert", Barstow.StageFor(42, tunes)!.Biome);
+        Assert.Null(Barstow.StageFor(42, tunes)!.Grid);
+
+        var a = new ContractBoard(Barstow);
+        var b = new ContractBoard(Barstow);
+        a.Refresh(5, 1, tunes);
+        b.Refresh(5, 1, tunes);
+        Assert.Equal(a.Offers, b.Offers);
+
+        var state = Gang(31, tunes);
+        Assert.True(state.Voyage.MoorAt("barstow"));
+        state.Jobs.PendingDefence = Barstow;
+        var defence = state.Jobs.DefenceContract!;
+        Assert.Equal((GeneratedWorld.Chapter, Barstow.StageFor(defence.Seed, tunes)), (defence.Chapter, defence.Generated));
+        state.Jobs.PendingDefence = null;
+        state.Jobs.PendingEventSortie = EventSortieKind.MerchantDefence;
+        var merchant = state.Jobs.EventSortieContract!;
+        Assert.Equal(Barstow.StageFor(merchant.Seed, tunes), merchant.Generated);
+    }
+
+    [Fact]
+    public void TheBoardAndBriefing_NameThePlace()
+    {
+        Assert.Equal("the Mojave desert", CareerPorts.PlaceOf(new GeneratedStage("desert", 1, false)));
+        Assert.Equal("the Mojave desert coast", CareerPorts.PlaceOf(new GeneratedStage("desert", 1, true)));
+        Assert.Null(CareerPorts.PlaceOf(null));
+
+        var state = Gang(31, CareerTunes.Default);
+        Assert.True(state.Voyage.MoorAt("barstow"));
+        var offer = state.Voyage.Board.Offers[0];
+        Assert.EndsWith("; Over " + CareerPorts.PlaceOf(offer.Generated), CareerContractsContent.BoardTerms(state, offer, CareerWeather.None), StringComparison.Ordinal);
+        Assert.DoesNotContain("Over", CareerContractsContent.BoardTerms(state, state.Voyage.PortAt("kapuai")!.Board.Offers[0], CareerWeather.None), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ASave_KeepsTheGridItsBriefingSolved_AndLoadingLaysThatGrid()
+    {
+        var tiles = TileSolverTests.Desert;
+        var state = Gang(9, CareerTunes.Default);
+        Assert.True(state.Voyage.MoorAt("barstow"));
+        var strike = state.Voyage.Board.Offers.FirstOrDefault(o => o.Job == JobType.Strike) ?? state.Voyage.Board.Offers[0];
+        Assert.NotNull(state.Jobs.Accept(strike.Id));
+        var contract = state.Jobs.ActiveContract!;
+        var stage = contract.Generated!;
+        var grid = GeneratedWorld.Solve(tiles, stage.Seed, GeneratedSites.PinsFor(contract, tiles, stage.Coast), stage.Coast)!;
+
+        // Kept once: a later briefing lays it rather than solving again.
+        Assert.True(state.Jobs.KeepGrid(grid.Saved));
+        Assert.False(state.Jobs.KeepGrid(grid.Saved));
+        Assert.Equal(grid.Saved, state.Jobs.ActiveContract!.Generated!.Grid);
+
+        string text = CareerStore.Serialize(state);
+        var loaded = CareerStore.Deserialize(text)!;
+        Assert.Equal(state.Jobs.ActiveContract, loaded.Jobs.ActiveContract);
+        Assert.Equal(text, CareerStore.Serialize(loaded));
+
+        // Laid from the save even under another seed: the same tiles, turns and pins in every one of the 256 cells.
+        var laid = GeneratedWorld.Solve(tiles, stage.Seed + 1, null, stage.Coast, loaded.Jobs.ActiveContract!.Generated!.Grid)!;
+        Assert.Equal(GeneratedWorld.ChunksPerSide * GeneratedWorld.ChunksPerSide, laid.Placements.Count);
+        Assert.Equal(grid.Placements, laid.Placements);
+        Assert.Equal(grid.Solved.Pins, laid.Solved.Pins);
+        Assert.Equal(grid.Pinned, laid.Pinned);
+
+        // The menu's launch carries the kept grid to the flight's world build and catalogue.
+        var spec = SessionSpec.FromCareer(SessionSpec.Parse(Array.Empty<string>()), CareerSorties.ChapterOf(loaded.Jobs.ActiveContract), CareerSorties.SortieOf(loaded.Jobs.ActiveContract, 1), new[] { "player_bhawk" });
+        Assert.Equal(grid.Saved, CareerSorties.ContractFor(spec)!.Value.Contract.Generated!.Grid);
+    }
+
+    [Fact]
+    public void ASavedGridNamingAMissingTile_IsSolvedAgainFromTheSeed()
+    {
+        var tiles = TileSolverTests.Desert;
+        var solved = GeneratedWorld.Solve(tiles, 7)!;
+        var saved = solved.Saved;
+        Assert.Equal(solved.Placements, saved.In(tiles, GeneratedWorld.ChunksPerSide)!.Cells);
+
+        var missing = saved with { Cells = saved.Cells.Select((c, i) => i == 40 ? "no-such-tile 0 0 0" : c).ToArray() };
+        var again = GeneratedWorld.Solve(tiles, 7, null, false, missing)!;
+        Assert.Equal(GeneratedWorld.ChunksPerSide * GeneratedWorld.ChunksPerSide, again.Placements.Count);
+        Assert.Equal(solved.Placements, again.Placements);
+
+        // A turn past 3, a cell outside the turned box, a short grid or a pin naming no tile read as missing too.
+        string[] parts = saved.Cells[3].Split(' ');
+        Assert.Null((saved with { Cells = saved.Cells.Select((c, i) => i == 3 ? $"{parts[0]} 4 0 0" : c).ToArray() }).In(tiles, 16));
+        Assert.Null((saved with { Cells = saved.Cells.Select((c, i) => i == 3 ? $"{parts[0]} 0 5 5" : c).ToArray() }).In(tiles, 16));
+        Assert.Null((saved with { Cells = saved.Cells.Take(255).ToArray() }).In(tiles, 16));
+        Assert.Null((saved with { Pins = new[] { "no-such-tile 0 2 2" } }).In(tiles, 16));
+    }
+
+    [Fact]
+    public void AnOlderSave_WithoutBarstowNeighbourOffersOrAGrid_Loads()
+    {
+        var state = Gang(11, CareerTunes.Default);
+        state.AdvanceDays(3);
+        Assert.True(state.Voyage.MoorAt("barstow"));
+        Assert.NotNull(state.Jobs.Accept(state.Voyage.Board.Offers[0].Id));
+        Assert.True(state.Voyage.MoorAt("hollywood"));
+
+        // The shape before generated worlds: no Barstow, no neighbour offer, a contract without its world's grid.
+        var json = JsonNode.Parse(CareerStore.Serialize(state))!.AsObject();
+        json["ports"]!.AsObject().Remove("barstow");
+        foreach (var (_, port) in json["ports"]!.AsObject())
+        {
+            var offers = port!["board"]!["offers"]!.AsArray();
+            foreach (var neighbour in offers.Where(o => (int)o!["id"]! < 0).ToList())
+            {
+                offers.Remove(neighbour);
+            }
+        }
+
+        var active = json["activeContract"]!["generated"]!.AsObject();
+        Assert.False(active.ContainsKey("cells"));
+        var loaded = CareerStore.Deserialize(json.ToJsonString())!;
+
+        Assert.Equal(state.Jobs.ActiveContract, loaded.Jobs.ActiveContract);
+        Assert.Null(loaded.Jobs.ActiveContract!.Generated!.Grid);
+        var barstow = loaded.Voyage.PortAt("barstow")!;
+        Assert.Equal(loaded.Tunes.BoardSize, barstow.Board.Offers.Count);
+        Assert.All(barstow.Board.Offers, o => Assert.NotNull(o.Generated));
+        Assert.Equal(state.Voyage.PortAt("hollywood")!.Board.Offers.Where(o => o.Id > 0), loaded.Voyage.PortAt("hollywood")!.Board.Offers);
+
+        // A contract written before the field flies its chapter.
+        json["activeContract"]!.AsObject().Remove("generated");
+        Assert.Null(CareerStore.Deserialize(json.ToJsonString())!.Jobs.ActiveContract!.Generated);
+    }
+
+    [Fact]
+    public void AMenuSortie_StagesItsContractsWorld_AndACareerSeedLaunchKeepsItsFlag()
+    {
+        var stage = new GeneratedStage("desert", 1234, true);
+        var contract = new Contract(3, JobType.Patrol, EmployerKind.Broker, 2, 0, 1, 5, 99, GeneratedWorld.Chapter, Generated: stage);
+        var spec = SessionSpec.FromCareer(SessionSpec.Parse(Array.Empty<string>()), CareerSorties.ChapterOf(contract), CareerSorties.SortieOf(contract, 1), new[] { "player_bhawk" });
+        Assert.Equal((1234, true, GeneratedWorld.Chapter), (spec.World.GeneratedSeed, spec.World.GeneratedCoast, spec.World.Chapter));
+        Assert.Equal(stage, CareerSorties.ContractFor(spec)!.Value.Contract.Generated);
+        Assert.Same(spec, CareerSorties.ResolveSpec(spec));
+
+        // A contract over its chapter stages none, whatever the command line asked.
+        var plain = SessionSpec.FromCareer(SessionSpec.Parse(new[] { "--stage=generated:desert,5" }), "C3", CareerSorties.SortieOf(contract with { Chapter = "C3", Generated = null }, 1), new[] { "player_bhawk" });
+        Assert.Null(plain.World.GeneratedSeed);
+
+        var seeded = SessionSpec.Parse(new[] { "--career-seed=70", "--stage=generated:desert,1" });
+        Assert.Equal((1, false), (seeded.World.GeneratedSeed, seeded.World.GeneratedCoast));
+        Assert.Equal(GeneratedWorld.Chapter, CareerSorties.ResolveSpec(seeded).World.Chapter);
+        Assert.Null(CareerSorties.ContractFor(seeded)!.Value.Contract.Generated);
+    }
+
+    private static CareerState Gang(ulong seed, CareerTunes tunes)
+    {
+        var warhawk = new CustomPlaneDef { Name = "Rusty", Airframe = 10, Engine = 1, ArmourNose = 4, ArmourTail = 3, ArmourLeftWing = 4, ArmourRightWing = 4 };
+        warhawk.Guns[0] = new GunChoice(2, false);
+        var brigand = new CustomPlaneDef { Name = "Old Faithful", Airframe = 4, Engine = 0, ArmourNose = 2, ArmourTail = 2 };
+        brigand.Guns[0] = new GunChoice(3, false);
+        return CareerState.New("Desert Gang", seed, new[] { warhawk, brigand }, tunes);
+    }
+}

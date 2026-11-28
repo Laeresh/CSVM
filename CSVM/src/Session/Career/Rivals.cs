@@ -372,8 +372,9 @@ public sealed class Rivals
             return;
         }
 
+        // ponytail: never a generated world's offer, so the original boards' takes stand. Open it when rivals should fly them.
         var pool = ports.Where(p => p.Port.Region == rival.Home)
-            .SelectMany(p => p.Board.Offers.Where(o => o.TargetFaction != rival.Faction).Select(o => (Port: p, Offer: o)))
+            .SelectMany(p => p.Board.Offers.Where(o => o.TargetFaction != rival.Faction && o.Generated == null).Select(o => (Port: p, Offer: o)))
             .ToList();
         if (pool.Count == 0)
         {

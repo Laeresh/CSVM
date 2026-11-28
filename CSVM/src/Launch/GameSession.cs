@@ -1550,13 +1550,15 @@ public partial class GameSession : Node3D
             : _decode != null ? () => _decode.Gamez(chapter.Chapter, () => chapter.Gamez)
             : () => chapter.Gamez;
 
-        // A career strike pins its base, with the pins the catalogue (CareerDirector.TryCreate) solves with.
+        // A career strike pins its base, with the pins the catalogue (CareerDirector.TryCreate) solves with. A menu
+        // contract lays the grid its briefing saved, as the catalogue does.
         GameZ? Generated(int seed)
         {
             var tiles = SeamTiles.LoadDesert();
             bool coast = _spec.World.GeneratedCoast;
-            return GeneratedWorld.Apply(chapter.FreshGamez?.Invoke(), seed, tiles, GeneratedSites.PinsFor(CareerSorties.ContractFor(_spec)?.Contract, tiles, coast), coast,
-                state.Data.ReadChapterGamez);
+            var contract = CareerSorties.ContractFor(_spec)?.Contract;
+            return GeneratedWorld.Apply(chapter.FreshGamez?.Invoke(), seed, tiles, GeneratedSites.PinsFor(contract, tiles, coast), coast,
+                state.Data.ReadChapterGamez, contract?.Generated?.Grid);
         }
 
         // ⚠ Do not defer this to the flight audio below: the animation bootstrap builds the world's
