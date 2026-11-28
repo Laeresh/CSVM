@@ -455,7 +455,8 @@ public sealed class CareerDirector
         if (spec.CareerSortie is { } sortie)
         {
             // ponytail: only the generator's inputs and the world ride the spec; id, employer, fee and dates stay the career save's.
-            return (new Contract(0, (JobType)sortie.Job, EmployerKind.Broker, sortie.Threat, 0, 0, 0, sortie.Seed, spec.Chapter), Math.Min(sortie.Wingmen, seated));
+            return (new Contract(0, (JobType)sortie.Job, EmployerKind.Broker, sortie.Threat, 0, 0, 0, sortie.Seed, spec.Chapter, TargetFaction: sortie.Target),
+                Math.Min(sortie.Wingmen, seated));
         }
 
         return null;
@@ -463,7 +464,7 @@ public sealed class CareerDirector
 
     /// <summary>A contract and its wingmen as the plain values a launch spec carries, with no seats.</summary>
     public static CareerSortieSpec SortieOf(Contract contract, int wingmen) =>
-        new((int)contract.Job, contract.Threat, contract.Seed, wingmen, Livery: Factions.Shipped.Of(contract.TargetFaction)?.Livery);
+        new((int)contract.Job, contract.Threat, contract.Seed, wingmen, Livery: Factions.Shipped.Of(contract.TargetFaction)?.Livery, Target: contract.TargetFaction);
 
     /// <summary>A flight check's <paramref name="order"/> as the launch spec: its contract and wingmen,
     /// and a seat per ordered plane of <paramref name="career"/> with its damage, loads and pilot. After
@@ -629,7 +630,7 @@ public sealed class CareerDirector
 
         var modifiers = ContractModifiers.Roll(contract, CareerWeather.Load(), CareerTunes.Default);
         int shown = spec.CareerSortie?.Shown ?? 0;
-        mission = (modifiers.Ambush ? MissionGenerator.WithAmbush(mission) : mission) with
+        mission = (modifiers.Ambush ? MissionGenerator.WithAmbush(mission, target: contract.TargetFaction) : mission) with
         {
             WeatherMission = modifiers.Weather?.Mission,
             Bonuses = modifiers.Bonuses,

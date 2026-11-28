@@ -150,6 +150,7 @@ public class CareerFactionsTests
     {
         var contract = ContractBoard.FirstOffer(Seed);
         Assert.Equal(Table.Of(contract.TargetFaction)!.Livery, CareerDirector.SortieOf(contract, 0).Livery);
+        Assert.Equal(contract.TargetFaction, CareerDirector.SortieOf(contract, 0).Target);
         Assert.Null(CareerDirector.SortieOf(contract with { TargetFaction = "Empire State" }, 0).Livery);
         Assert.Null(CareerDirector.SortieOf(contract with { TargetFaction = null }, 0).Livery);
     }

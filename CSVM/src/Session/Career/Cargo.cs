@@ -78,7 +78,7 @@ public static class Cargo
             return null;
         }
 
-        // ponytail: MissionGenerator.WeightedAirframe's weighting on CareerDice; share one helper if either changes.
+        // ponytail: weighted by the availability column, so the latest unlocks are found most; enemies left it (decision 15).
         int total = HangarEconomy.Airframes.Sum(a => Math.Max(1, a.Availability));
         int pick = dice.Range(1, 0, total - 1);
         for (int id = 0; id < HangarEconomy.Airframes.Length; id++)

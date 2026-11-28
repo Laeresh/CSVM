@@ -131,9 +131,10 @@ public readonly record struct ZepStageSpec(string Chapter, string Mission, strin
 /// plus <c>Wingmen</c> fly fewer wingmen; no seats fly none. A base defence carries its zeppelin's
 /// <c>Defence</c> values; every other sortie none. <c>Shown</c> is how many of the contract's hidden
 /// items the board revealed (<c>CareerState.Reveals</c>), which the HUD's bonus lines follow.
-/// <c>Livery</c> is the target faction's Instant Action militia, which the enemies wear; null flies the shipped skins.</summary>
+/// <c>Target</c> is the target faction's id, whose planes the generator buys; <c>Livery</c> is its
+/// militia paint, null for the shipped skins.</summary>
 public readonly record struct CareerSortieSpec(int Job, int Threat, ulong Seed, int Wingmen,
-    IReadOnlyList<CareerSeatSpec>? Seats = null, CareerDefenceSpec? Defence = null, int Shown = 0, string? Livery = null);
+    IReadOnlyList<CareerSeatSpec>? Seats = null, CareerDefenceSpec? Defence = null, int Shown = 0, string? Livery = null, string? Target = null);
 
 /// <summary>A base defence's zeppelin as plain values: the best gunner's skill, 0 to 9. Then the
 /// gun deck's and gas cells' factors (<c>Session.Career.CareerState.GunDeckFactor</c>, <c>GasCellsHullFactor</c>).

@@ -745,6 +745,13 @@ public sealed class CareerTunes
     /// Provisional, the user to confirm.</summary>
     public float DuelDistance { get; init; } = 2000f;
 
+    // A9: the enemy airframes of a target with no planes of its own.
+
+    /// <summary>Per contract skull, one to five, the highest campaign unlock threshold
+    /// (<c>HangarEconomy.Airframes[id].Availability</c>) an enemy flies when its target has no aircraft
+    /// list. Read by <see cref="MissionGenerator.EnemyAirframes"/>. Provisional, the user to confirm.</summary>
+    public IReadOnlyList<int> UnlockedByThreat { get; init; } = new[] { 3, 7, 11, 15, 19 };
+
     /// <summary>A per-level row's value at module <paramref name="level"/>, clamped to the row.</summary>
     public static T AtLevel<T>(IReadOnlyList<T> row, int level) => row[Math.Clamp(level, 1, row.Count) - 1];
 

@@ -74,14 +74,15 @@ public static class MissionGenerator
     /// <see cref="EnemyWave.Ambush"/> wave of at least one plane. It is bought on top of the budget:
     /// the <see cref="CareerTunes.AmbushThreatShift"/> skulls a revealed ambush adds to the threat. It
     /// waits at the flight's start, <see cref="CareerTunes.AmbushHeight"/> above it. Its draws are its
-    /// own stream's, so every other enemy stays as generated.</summary>
-    public static MissionSpec WithAmbush(MissionSpec spec, CareerTunes? tunes = null)
+    /// own stream's, so every other enemy stays as generated. Its planes are <paramref name="target"/>'s.</summary>
+    public static MissionSpec WithAmbush(MissionSpec spec, CareerTunes? tunes = null, string? target = null)
     {
         ArgumentNullException.ThrowIfNull(spec);
         tunes ??= CareerTunes.Default;
         int money = tunes.AmbushThreatShift * tunes.BudgetPerSkull;
         var bought = new List<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave)>();
-        Buy(bought, money, EnemyWave.Ambush, alwaysOne: true, spec.Threat, tunes, new Draws(CareerDice.For(spec.Seed, AmbushStream)));
+        Buy(bought, money, EnemyWave.Ambush, alwaysOne: true, spec.Threat, EnemyAirframes(target, spec.Threat, tunes), tunes,
+            new Draws(CareerDice.For(spec.Seed, AmbushStream)));
         var back = new Vector3(spec.PlayerStart.X - spec.Centre.X, 0f, spec.PlayerStart.Z - spec.Centre.Z).Normalized();
         var ambush = bought.Select((b, i) =>
         {
@@ -98,6 +99,17 @@ public static class MissionGenerator
         };
     }
 
+    /// <summary>The stock airframes an enemy of a <paramref name="threat"/> contract against faction
+    /// <paramref name="target"/> is drawn from, each as likely. They are the faction's own
+    /// (<see cref="Factions.AirframesOf"/>), else those <see cref="CareerTunes.UnlockedByThreat"/> unlocks.</summary>
+    public static IReadOnlyList<int> EnemyAirframes(string? target, int threat, CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(tunes);
+        var own = Factions.Shipped.AirframesOf(target);
+        int reach = CareerTunes.AtLevel(tunes.UnlockedByThreat, threat);
+        return own.Count > 0 ? own : Enumerable.Range(0, HangarEconomy.Airframes.Length).Where(id => HangarEconomy.Airframes[id].Availability <= reach).ToList();
+    }
+
     // B12, B11: the hull flies its record's route from its record's position and costs ZeppelinHullValue.
     // The rest buys its escort, a ring about the hull, and the reserve, which stands in for its hangar.
     private static MissionSpec Escorted(Contract contract, ZeppelinSite hull, int wingmen, CareerTunes tunes, Draws draw, params MissionObjective[] objectives)
@@ -105,7 +117,7 @@ public static class MissionGenerator
         var centre = hull.Position;
         var (start, heading, bearing) = Approach(centre, tunes, draw);
         int budget = contract.Threat * tunes.BudgetPerSkull;
-        var bought = BuyAir(Math.Max(0, budget - tunes.ZeppelinHullValue), contract.Threat, tunes, draw);
+        var bought = BuyAir(Math.Max(0, budget - tunes.ZeppelinHullValue), contract, tunes, draw);
         int escorts = bought.Count(b => b.Wave == EnemyWave.Initial);
         var placed = new List<EnemyFlight>();
         foreach (var (airframe, skill, value, wave) in bought)
@@ -144,7 +156,7 @@ public static class MissionGenerator
         var at = new Vector3(lead.X, Mathf.Max(lead.Y, tunes.MinStartAltitude), lead.Z);
         var placed = new List<EnemyFlight> { new(ace.Airframe, SkillTier.Ace, at, HeadingTo(at, centre), route.Net, EnemyWave.Initial, ace.Value, Ace: true) };
         int onRoute = 1;
-        foreach (var (airframe, skill, value, wave) in BuyAir(Math.Max(0, budget - ace.Value), contract.Threat, tunes, draw, initialAlwaysOne: false))
+        foreach (var (airframe, skill, value, wave) in BuyAir(Math.Max(0, budget - ace.Value), contract, tunes, draw, initialAlwaysOne: false))
         {
             if (wave == EnemyWave.Initial)
             {
@@ -214,7 +226,7 @@ public static class MissionGenerator
         int budget = contract.Threat * tunes.BudgetPerSkull;
         var placed = new List<EnemyFlight>();
         int first = 0;
-        foreach (var (airframe, skill, value, wave) in BuyAir(budget, contract.Threat, tunes, draw, reserveAlwaysOne: true))
+        foreach (var (airframe, skill, value, wave) in BuyAir(budget, contract, tunes, draw, reserveAlwaysOne: true))
         {
             var raider = Reserve(airframe, skill, value, centre, wave == EnemyWave.Initial ? bearing + MathF.PI : bearing, tunes);
             if (wave == EnemyWave.Initial)
@@ -247,7 +259,7 @@ public static class MissionGenerator
         var centre = route.Centre;
         var (start, heading, bearing) = Approach(centre, tunes, draw);
         int budget = contract.Threat * tunes.BudgetPerSkull;
-        var enemies = BuyAir(budget, contract.Threat, tunes, draw);
+        var enemies = BuyAir(budget, contract, tunes, draw);
         var placed = new List<EnemyFlight>();
         int onRoute = 0;
         foreach (var (airframe, skill, value, wave) in enemies)
@@ -303,7 +315,7 @@ public static class MissionGenerator
         var targets = Site(cluster, flak, tunes.FlakBatteryValue, draw);
         int air = budget - (flak * tunes.FlakBatteryValue);
         var placed = new List<EnemyFlight>();
-        var bought = BuyAir(air, contract.Threat, tunes, draw);
+        var bought = BuyAir(air, contract, tunes, draw);
         int initialCount = bought.Count(b => b.Wave == EnemyWave.Initial);
         int ring = 0;
         foreach (var (airframe, skill, value, wave) in bought)
@@ -331,22 +343,24 @@ public static class MissionGenerator
 
     // Buys aircraft until the budget cannot pay for another, the first of them always, so a sortie
     // never has an empty first wave. The reserve takes the tunes' share of the budget.
-    private static List<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave)> BuyAir(int budget, int threat, CareerTunes tunes, Draws draw,
+    private static List<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave)> BuyAir(int budget, Contract contract, CareerTunes tunes, Draws draw,
         bool reserveAlwaysOne = false, bool initialAlwaysOne = true)
     {
         var bought = new List<(int, SkillTier, int, EnemyWave)>();
         int reserve = (int)(budget * tunes.ReserveShare);
-        Buy(bought, budget - reserve, EnemyWave.Initial, initialAlwaysOne, threat, tunes, draw);
-        Buy(bought, reserve, EnemyWave.Reserve, reserveAlwaysOne, threat, tunes, draw);
+        var airframes = EnemyAirframes(contract.TargetFaction, contract.Threat, tunes);
+        Buy(bought, budget - reserve, EnemyWave.Initial, initialAlwaysOne, contract.Threat, airframes, tunes, draw);
+        Buy(bought, reserve, EnemyWave.Reserve, reserveAlwaysOne, contract.Threat, airframes, tunes, draw);
         return bought;
     }
 
     private static void Buy(List<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave)> bought, int money, EnemyWave wave, bool alwaysOne,
-        int threat, CareerTunes tunes, Draws draw)
+        int threat, IReadOnlyList<int> airframes, CareerTunes tunes, Draws draw)
     {
         while (true)
         {
-            int airframe = WeightedAirframe(draw);
+            // One draw, on the index the availability-weighted draw took, so every later draw keeps its value.
+            int airframe = airframes[draw.Range(0, airframes.Count - 1)];
             var skill = (SkillTier)Math.Clamp(((threat - 1) * 3 / 4) + draw.Range(-1, 1), 0, 3);
             int value = (int)Math.Round(PlaneValue(airframe) * tunes.SkillFactors[(int)skill]);
             bool first = alwaysOne && bought.Count(b => b.Wave == wave) == 0;
@@ -358,23 +372,6 @@ public static class MissionGenerator
             bought.Add((airframe, skill, value, wave));
             money -= value;
         }
-    }
-
-    // An airframe drawn in proportion to the decoded availability column.
-    private static int WeightedAirframe(Draws draw)
-    {
-        int total = HangarEconomy.Airframes.Sum(a => Math.Max(1, a.Availability));
-        int pick = draw.Range(0, total - 1);
-        for (int id = 0; id < HangarEconomy.Airframes.Length; id++)
-        {
-            pick -= Math.Max(1, HangarEconomy.Airframes[id].Availability);
-            if (pick < 0)
-            {
-                return id;
-            }
-        }
-
-        return HangarEconomy.Airframes.Length - 1;
     }
 
     // A drawn anchor and its nearest land candidates within radius, MinStrikeTargets to MaxStrikeTargets of them.
