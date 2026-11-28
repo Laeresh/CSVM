@@ -71,6 +71,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public const string RaiseRowPrefix = "CW_RAISE_";
     public const string HireRowPrefix = "CW_HIRE_";
     public const string CrewPageKey = "CW_PAGE";
+
+    /// <summary>An Articles choice on the crew page, indexed by <see cref="ArticlesMode"/>.</summary>
+    public const string ArticlesRowPrefix = "CW_ARTICLES_";
     public const string PickRowPrefix = "CF_PLANE_";
     public const string PickBackKey = "CF_BACK";
     public const string MapKey = "CB_MAP";
@@ -161,6 +164,14 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private const float RecruitPitch = 54f;
     private const int ListedRecruits = 4;
 
+    // The Articles under the recruits, below MORE: a caption, the three choices in a row, then what is signed.
+    private const float ArticlesTop = 424f;
+    private const float ArticlesWidth = 90f;
+    private const float ArticlesPitch = 96f;
+
+    // The morale cell on a member's name row, right-aligned against FIRE.
+    private const float MoraleWidth = 120f;
+
     // The Reputation page: the heat lines, then the standing table down the left page and the rivals'
     // table down the right. Each window ends clear of its count line above the paper's foot.
     private const float StandingTop = BodyTop + 82f;
@@ -209,6 +220,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private const string NoCash = "Not enough cash";
     private const string QueuedCells = "In the mechanic's queue";
     private const string NoMechanic = "No mechanic aboard";
+    private const string QuartersFull = "The crew quarters are full";
     private const float RefusalTop = PortFootTop + (2f * LinePitch);
 
     // The zeppelin table's columns from the row's left: the level, the system, the days, and the
@@ -243,6 +255,15 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     // The negotiation terms in row order.
     private static readonly string[] TermWords = { "Fee", "Salvage", "Expenses", "No questions" };
+
+    // The Articles in row order, and an event's message box buttons for its three choices; two take the outer pair.
+    private static readonly ArticlesMode[] ArticlesModes = Enum.GetValues<ArticlesMode>();
+    private static readonly (string Key, string Layout)[] EventSlots =
+    {
+        (OriginalShell.DialogYesKey, CampaignBoards.DialogLeftKey),
+        (OriginalShell.DialogOkKey, CampaignBoards.DialogCenterKey),
+        (OriginalShell.DialogNoKey, CampaignBoards.DialogRightKey),
+    };
 
     private readonly CareerFeature _career;
     private readonly IOriginalScreenHost _host;
@@ -394,6 +415,21 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case "bridge":
                 state.Accept(state.Board.Offers[0].Id);
                 _host.Open(OriginalScreen.CareerBridge);
+                break;
+            case "event":
+            case "debt-warning":
+                // A stowaway's three choices naming a rival and the port, or the debt warning's two over a short instalment.
+                state.MissedInstalment = page == "event" ? 0 : 400;
+                state.PendingEvent = page == "event"
+                    ? new PendingEvent("stowaway", state.Day, Rival: state.Rivals.All.FirstOrDefault()?.Faction)
+                    : new PendingEvent(CareerEvents.DebtWarning, state.Day);
+                OpenBridge();
+                break;
+            case "finished":
+                // The collectors' win with the hull down, after a payday's sortie.
+                state.AdvanceDays(CareerTunes.DaysPerWeek);
+                state.Finished = true;
+                OpenBridge();
                 break;
             case "contracts":
                 // At La Push's night world, a full radio room and a skilled operator reveal every
@@ -570,6 +606,22 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 }
 
                 break;
+            case "brig":
+                // A corporation's pilot, a pirate gang's hand and a rival's captured ace on the sale page,
+                // the ace's RECRUIT focused so its tag shows.
+                state.Zeppelin.SetLevel(ZeppelinModule.Brig, Zeppelin.MaxLevel);
+                var takers = new[] { FactionKind.Corporation, FactionKind.PirateGang }
+                    .Select(k => Factions.Shipped.All.FirstOrDefault(f => f.Kind == k)?.Id).ToList();
+                state.RestoreCaptives(takers.Select((f, i) => Captive.Roll(state.Seed, state.Day, 1, i, 2, state.Tunes, f)));
+                if (state.Rivals.Aces.FirstOrDefault(a => a.State == AceState.Active) is { } caught)
+                {
+                    state.SettleAce(caught.Id, downed: true, bailed: true, threat: 3);
+                }
+
+                _host.Open(OriginalScreen.CareerPort);
+                (_portPage, _listTop, _keeping) = (SellPage, 0, null);
+                _host.FocusKey(TradeRowPrefix + ((3 * state.Captives.Count) - 2).ToString(CultureInfo.InvariantCulture));
+                break;
             case "crew":
             case "crew-scrolled":
                 // Every kind of line. The starting pilot has a trait and just the experience to raise
@@ -590,6 +642,22 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
                 _ = CrewWindow(state, out int end);
                 _crewTop = page == "crew-scrolled" ? end : 0;
+                break;
+            case "articles":
+                // Day 3 with shares signed for the next payday, SHARES focused so its tag shows. Each member past
+                // the captain wears a morale mark: the pilot angry, a hurt recruit low, the mechanic leaving.
+                state.AdvanceDays(3);
+                state.SetArticles(ArticlesMode.Shares);
+                var low = state.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", 0), state.Tunes.StartingSkill, state.Tunes));
+                (low.Morale, low.Injury, low.InjuryDaysLeft) = (25, InjuryState.Wounded, 4);
+                state.Crew.First(c => c.IsPilot).Morale = 18;
+                if (state.Crew.FirstOrDefault(c => c.Role == CrewRole.Mechanic) is { } mechanic)
+                {
+                    mechanic.Morale = 8;
+                }
+
+                OpenCrew();
+                _host.FocusKey(ArticlesRowPrefix + ((int)ArticlesMode.Shares).ToString(CultureInfo.InvariantCulture));
                 break;
             default:
                 Open();
@@ -624,7 +692,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 var gangs = _career.Careers.Take(ListedGangs).ToList();
                 for (int i = 0; i < gangs.Count; i++)
                 {
-                    rows.Add(ListRow(GangRowPrefix, i, gangs[i], LeftX, BodyTop + (i * LinePitch)));
+                    rows.Add(ListRow(GangRowPrefix, i, gangs[i] + (_career.IsFinished(gangs[i]) ? " (finished)" : string.Empty), LeftX, BodyTop + (i * LinePitch)));
                 }
 
                 rows.Add(new OriginalRow(NameKey, _draft, OriginalRowKind.TextField, RightX, BodyTop + LinePitch,
@@ -634,15 +702,15 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 break;
             case OriginalScreen.CareerBridge when state != null:
                 // The skip to the next event heads the right page, above the plaques and WAIT A DAY.
-                rows.Add(new OriginalRow(SkipKey, SkipLabel(state.NextEvent()), OriginalRowKind.ListRow, RightX, BodyTop,
-                    RowWidth, RowHeight, true, 0, null));
+                rows.Add(new OriginalRow(SkipKey, state.Finished ? CareerFeature.Over.ToUpperInvariant() : SkipLabel(state.NextEvent()),
+                    OriginalRowKind.ListRow, RightX, BodyTop, RowWidth, RowHeight, !state.Finished, 0, null));
                 rows.Add(Plaque(MapKey, "MAP", -2));
                 rows.Add(Plaque(ContractsKey, "CONTRACTS", -1));
                 rows.Add(Plaque(HangarKey, "HANGAR", 0));
                 rows.Add(Plaque(CrewKey, "CREW", 1));
                 rows.Add(Plaque(PortKey, "PORT", 2));
                 rows.Add(Plaque(LedgerKey, "LEDGER", 3));
-                rows.Add(Plaque(WaitKey, "WAIT A DAY", 4, state.PendingDefence == null));
+                rows.Add(Plaque(WaitKey, "WAIT A DAY", 4, state is { PendingDefence: null, PendingEvent: null, Finished: false }));
                 rows.Add(Plaque(ScuttleKey, "SCUTTLE", 5));
                 rows.Add(Corner(BridgeBackKey, "MAIN MENU", right: true));
                 break;
@@ -818,6 +886,13 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                     { Width = HireWidth });
                 }
 
+                foreach (var mode in ArticlesModes)
+                {
+                    rows.Add(ListRow(ArticlesRowPrefix, (int)mode, mode.ToString().ToUpperInvariant(), RightX + ((int)mode * ArticlesPitch), ArticlesTop + CaptionPitch)
+                        with
+                    { Width = ArticlesWidth });
+                }
+
                 // MORE scrolls the list on for keys and pads, as the wheel does for the pointer.
                 if (crewLast > 0)
                 {
@@ -888,14 +963,14 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             return ActivateSortie(page, row);
         }
 
-        // A press skips the zeppelin's run on the map, then does what it does.
-        _voyage = null;
+        // A press skips the zeppelin's run on the map, raising the trip's event, then does what it does.
+        EndVoyage();
         if (OriginalWidgets.Indexed(row.Key, GangRowPrefix) is { } gang)
         {
             if (gang < _career.Careers.Count && _career.Open(_career.Careers[gang]))
             {
                 // A pool left unpicked at a quit waits for its picks.
-                _host.Open(_career.Current!.Salvage.Count > 0 ? OriginalScreen.CareerSalvage : OriginalScreen.CareerBridge);
+                OpenBridgeOrSalvage();
             }
 
             return null;
@@ -923,6 +998,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             && raise / Skills.Length < training.Crew.Count)
         {
             _career.RaiseSkill(training.Crew[raise / Skills.Length].Id, Skills[raise % Skills.Length]);
+            return null;
+        }
+
+        if (OriginalWidgets.Indexed(row.Key, ArticlesRowPrefix) is { } articles && articles < ArticlesModes.Length)
+        {
+            _career.SetArticles(ArticlesModes[articles]);
             return null;
         }
 
@@ -1035,7 +1116,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 if (_career.Start(_draft))
                 {
                     _draft = string.Empty;
-                    _host.Open(OriginalScreen.CareerBridge);
+                    OpenBridge();
                 }
 
                 break;
@@ -1094,6 +1175,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 break;
             case WaitKey:
                 _career.Wait();
+                AskEvent();
                 break;
             case SkipKey when _career.TakeDefence():
                 // A gang that cannot fly it lands on CONTRACTS, where ABANDON concedes the defence.
@@ -1109,6 +1191,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 break;
             case SkipKey:
                 _career.SkipToNextEvent();
+                AskEvent();
                 break;
             case ScuttleKey:
                 AskScuttle();
@@ -1130,7 +1213,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 _host.Open(OriginalScreen.CareerLedger);
                 break;
             case PageBackKey:
-                _host.Open(OriginalScreen.CareerBridge);
+                OpenBridge();
                 break;
             case SalvageDoneKey:
                 EndSalvage();
@@ -1146,7 +1229,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         // Back over the zeppelin's run on the map only skips it.
         if (_voyage != null)
         {
-            _voyage = null;
+            EndVoyage();
             return true;
         }
 
@@ -1188,7 +1271,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 _host.Open(OriginalScreen.CareerLedger);
                 break;
             default:
-                _host.Open(OriginalScreen.CareerBridge);
+                OpenBridge();
                 break;
         }
 
@@ -1240,7 +1323,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 ComposeSalvage(state, layers);
                 break;
             case OriginalScreen.CareerCrew when state != null:
-                ComposeCrew(state, layers);
+                ComposeCrew(state, rows, focus, layers);
                 break;
             case OriginalScreen.CareerMap when state != null:
                 ComposeMap(state, rows, focus, layers);
@@ -1297,7 +1380,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         voyage.Elapsed += seconds;
         if (voyage.Elapsed >= voyage.Seconds)
         {
-            _voyage = null;
+            EndVoyage();
         }
 
         return true;
@@ -1405,10 +1488,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private static string OfferTerms(Contract c) =>
         string.Format(CultureInfo.InvariantCulture, "{0}, until day {1}", c.Employer, c.ExpiresOn);
 
-    // Why ACCEPT is refused, as CareerState.Accept refuses: a waiting prize, or raiders.
+    // Why ACCEPT is refused, as CareerState.Accept refuses: the career over, a waiting prize, raiders or an event.
     private static string? AcceptRefusal(CareerState state) =>
-        state.PrizePending ? "A captured prize waits: settle it at PORT, SELL."
+        state.Finished ? CareerFeature.Over
+        : state.PrizePending ? "A captured prize waits: settle it at PORT, SELL."
         : state.PendingDefence != null ? "Raiders are closing in!"
+        : state.PendingEvent != null ? "An event waits on the bridge."
         : null;
 
     private static int Term(Negotiation terms, int term) => term switch
@@ -1464,12 +1549,17 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     }
 
     // The bridge's skip row, naming the event it skips to and the days: "SKIP TO PAYDAY (3 DAYS)".
-    // Raiders closing in turn it into the base defence's flight check.
+    // Raiders closing in turn it into the base defence's flight check, a waiting event into its box.
     private static string SkipLabel(CareerEvent next)
     {
         if (next.Kind == CareerEventKind.BaseDefence)
         {
             return "FIGHT THE RAIDERS";
+        }
+
+        if (next.Kind == CareerEventKind.Event)
+        {
+            return "ANSWER THE EVENT";
         }
 
         string what = next.Kind switch
@@ -1562,27 +1652,88 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private static string Record(CrewMember member) =>
         string.Format(CultureInfo.InvariantCulture, "sorties {0}, kills {1}", member.Sorties, member.Kills);
 
-    private static string GroundLine(CrewMember member) =>
-        string.Format(CultureInfo.InvariantCulture, "{0}, skill {1}, {2} a week", member.Role, member.Skill, Money(member.Wage));
+    private static string GroundLine(CrewMember member, int wage) =>
+        string.Format(CultureInfo.InvariantCulture, "{0}, skill {1}, {2} a week", member.Role, member.Skill, Money(wage));
+
+    // A member's morale cell on the name row, none for the captain. A5's lines mark it when it costs the gang.
+    // The marks are leaving at the next port, angry enough for a mutiny, or low and flying a step lower.
+    private static (string Text, bool Marked)? MoraleCell(CareerState state, CrewMember member)
+    {
+        if (member.Role == CrewRole.Captain)
+        {
+            return null;
+        }
+
+        var t = state.Tunes;
+        string mark = Articles.Leaves(member, t) ? ", leaving" : Articles.Angry(member, t) ? ", angry" : Articles.SkillPenalty(member, t) > 0 ? ", low" : string.Empty;
+        return (string.Format(CultureInfo.InvariantCulture, "morale {0}{1}", member.Morale, mark), mark.Length > 0);
+    }
+
+    // The Articles line under the choices: those in force, and those signed with the day they take effect.
+    private static string ArticlesLine(CareerState state) => state.ArticlesSigned is { } signed
+        ? string.Format(CultureInfo.InvariantCulture, "{0} in force; {1} from payday, day {2}.", state.ArticlesMode, signed, state.NextPayday)
+        : state.ArticlesMode + " in force." + (state.Day == 0 ? " A choice takes effect now." : string.Empty);
+
+    // An Articles choice's tag: what it pays a hand and the wage bill it would make, none of which the page shows.
+    private static string[] ArticlesTip(CareerState state, ArticlesMode mode)
+    {
+        var t = state.Tunes;
+        string pay = mode switch
+        {
+            ArticlesMode.Shares => string.Format(CultureInfo.InvariantCulture, "No wage; {0:0.#} % of each fee and sale a hand", t.SharesShare * 100),
+            ArticlesMode.Mixed => string.Format(CultureInfo.InvariantCulture, "{0:0} % of the wage and {1:0.#} % a hand", t.MixedWageShare * 100, t.MixedShare * 100),
+            _ => "The full asking wage, no share",
+        };
+        return new[]
+        {
+            mode.ToString(),
+            pay,
+            string.Format(CultureInfo.InvariantCulture, "Greedy hands take x{0:0.##} of a share", t.GreedyShareFactor),
+            string.Format(CultureInfo.InvariantCulture, "Wage bill {0} a week", Money(state.Crew.Sum(c => Articles.WageOf(c, mode, t)))),
+        };
+    }
+
+    // A captive's tag: what it was, and what recruiting and releasing it do, which its rows do not say.
+    private static string[] CaptiveTip(CareerState state, Captive captive, string name, string? flew)
+    {
+        var t = state.Tunes;
+        bool ace = captive.Ace != null;
+        var lines = new List<string>
+        {
+            name,
+            ace ? "A rival's named ace" : captive.Rank == CaptiveRank.Pilot ? "A prize's captain" : "One of a prize's crew",
+            string.Format(CultureInfo.InvariantCulture, "Recruit: a {0} at morale {1}", captive.Rank == CaptiveRank.Pilot ? "pilot" : "ground hand", t.CaptiveRecruitMorale),
+            flew == null
+                ? string.Format(CultureInfo.InvariantCulture, "Release: +{0} fame", t.CaptiveReleaseFame)
+                : string.Format(CultureInfo.InvariantCulture, "Release: +{0} standing, +{1} fame", t.CaptiveReleaseStanding, t.CaptiveReleaseFame),
+        };
+        if (ace)
+        {
+            lines.Add(string.Format(CultureInfo.InvariantCulture, "Grudge +{0} on a recruit, -{1} on a release", t.CaptiveRecruitGrudge, t.CaptiveReleaseGrudgeCut));
+        }
+
+        return lines.ToArray();
+    }
 
     // A crew member's caption lines under the name, a pilot's under its raise rows. Each stays within
-    // 42 characters, which the left page's 320 px holds at the caption size.
+    // 42 characters, which the left page's 320 px holds at the caption size. The wage is the Articles' in force.
     private static List<string> CrewLines(CareerState state, CrewMember member)
     {
         var lines = new List<string>();
+        int wage = Articles.WageOf(member, state.ArticlesMode, state.Tunes);
         switch (member.Role)
         {
             case CrewRole.Captain:
                 lines.Add("Captain; " + Record(member));
                 break;
             case CrewRole.Pilot:
-                lines.Add(string.Format(CultureInfo.InvariantCulture, "Pilot, {0} a week; {1}", Money(member.Wage), Record(member)));
+                lines.Add(string.Format(CultureInfo.InvariantCulture, "Pilot, {0} a week; {1}", Money(wage), Record(member)));
                 var costs = Skills.Select(s => RaiseCost(state, member, s)?.ToString(CultureInfo.InvariantCulture) ?? "-");
                 lines.Add(string.Format(CultureInfo.InvariantCulture, "Exp {0}; a point costs {1}", member.Experience, string.Join(", ", costs)));
                 lines.Add(member.Traits == PilotTraits.None ? "No traits" : member.Traits.ToString());
                 break;
             default:
-                lines.Add(GroundLine(member));
+                lines.Add(GroundLine(member, wage));
                 break;
         }
 
@@ -1600,7 +1751,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     {
         if (!recruit.IsPilot)
         {
-            return new List<string> { GroundLine(recruit) };
+            return new List<string> { GroundLine(recruit, recruit.Wage) };
         }
 
         string traits = recruit.Traits == PilotTraits.None ? string.Empty : ", " + recruit.Traits;
@@ -1639,7 +1790,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     // day is the one a trip's run on the map has reached.
     private static void ComposeStatus(CareerState state, int day, BoardLayers layers)
     {
-        string text = string.Format(CultureInfo.InvariantCulture, "Day {0}, week {1}    Cash {2}", day, (day / CareerTunes.DaysPerWeek) + 1, Money(state.Ledger.Cash));
+        // A finished career's every page says so in place of the cash, which nothing spends any more.
+        string text = string.Format(CultureInfo.InvariantCulture, "Day {0}, week {1}    {2}", day, (day / CareerTunes.DaysPerWeek) + 1,
+            state.Finished ? CareerFeature.Over : "Cash " + Money(state.Ledger.Cash));
         layers.Overlays.Add(new BoardPanel(
             new[]
             {
@@ -1657,7 +1810,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     // Why HIRE is refused for a recruit, or null: full quarters, then the fee past the cash.
     private static string? HireRefusal(CareerState state, CrewMember recruit) =>
-        state.QuartersFull ? "The crew quarters are full" : state.Ledger.CanAfford(state.HireFee(recruit)) ? null : NoCash;
+        state.QuartersFull ? QuartersFull : state.Ledger.CanAfford(state.HireFee(recruit)) ? null : NoCash;
 
     // A zeppelin module's tag: its name, what it does with what it needs, and what the next level
     // changes in numbers. The row beside it already shows the level, days, price and refusal.
@@ -1780,7 +1933,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         var lines = new List<string>
         {
             "Debt " + Money(state.Ledger.Debt),
-            string.Format(CultureInfo.InvariantCulture, "Next payday: day {0}", state.NextPayday),
+            state.Finished ? "No payday comes any more" : string.Format(CultureInfo.InvariantCulture, "Next payday: day {0}", state.NextPayday),
             state.ActiveContract is { } active ? "Contract: " + OfferHead(active) : "No contract taken",
         };
         if (state.ActiveContract is { } terms)
@@ -1793,11 +1946,24 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             lines.Add(string.Format(CultureInfo.InvariantCulture, "Captain hurt: fit to fly in {0} day(s)", state.CaptainDaysToFit));
         }
 
+        // ponytail: an event's sortie only waits, named here, until B16 flies it.
+        if (state.PendingEventSortie is { } sortie)
+        {
+            lines.Add("Event sortie to fly: " + Words(sortie).ToLowerInvariant());
+        }
+
         lines.Add(string.Empty);
         lines.AddRange(state.Planes.Select(PlaneStatus));
         for (int i = 0; i < lines.Count; i++)
         {
             Line(layers, lines[i], LeftX, BodyTop + (i * LinePitch), BodyFont, BoardInk.Row);
+        }
+
+        // The career's end: the collectors' win with the hull down (CareerState.Finished).
+        if (state.Finished)
+        {
+            Line(layers, "The collectors took the zeppelin.", LeftX, BodyTop + ((lines.Count + 1) * LinePitch), BodyFont, BoardInk.Alarm, bold: true);
+            Line(layers, "The career is over; its pages stay to be read.", LeftX, BodyTop + ((lines.Count + 2) * LinePitch), SmallFont, BoardInk.Alarm);
         }
 
         Line(layers, "THE BRIDGE", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
@@ -2069,7 +2235,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             LeftX, BodyTop + LinePitch + (ListedSalvage * RowHeight) + 8f);
     }
 
-    private void ComposeCrew(CareerState state, BoardLayers layers)
+    private void ComposeCrew(CareerState state, IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
     {
         var crew = CrewWindow(state, out int last);
         Line(layers, "THE CREW", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
@@ -2082,7 +2248,14 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         foreach (var (i, y) in crew)
         {
             var member = state.Crew[i];
-            Line(layers, member.Name, LeftX + 2f, y + 2f, BodyFont, BoardInk.Row);
+            layers.Lines.Add(new BoardLine(member.Name, LeftX + 2f, y + 2f, FireX - LeftX - MoraleWidth - 8f, BodyFont, BoardInk.Row) { Marquee = true });
+            if (MoraleCell(state, member) is { } morale)
+            {
+                layers.Lines.Add(new BoardLine(morale.Text, FireX - MoraleWidth - 6f, y + 4f, MoraleWidth, SmallFont, morale.Marked ? BoardInk.Alarm : BoardInk.Detail,
+                    Justify: BoardJustify.Right)
+                { Marquee = true });
+            }
+
             var lines = CrewLines(state, member);
             float top = y + (member.IsPilot ? 2 * RowHeight : RowHeight) + 2f;
             for (int k = 0; k < lines.Count; k++)
@@ -2095,9 +2268,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         Line(layers, string.Format(CultureInfo.InvariantCulture, "Wage bill {0} a week.", Money(state.WageBill)),
             RightX, BodyTop, SmallFont, BoardInk.Detail);
 
-        // HIRE's refusals stand under the plaques, clear of the recruits.
+        // HIRE's refusals stand under the Articles, clear of the recruits.
         var recruits = state.Recruits.Candidates.Take(ListedRecruits).ToList();
-        Refusals(layers, recruits.Select(r => HireRefusal(state, r)), RightX, PlaqueTop + (5 * PlaquePitch));
+        Refusals(layers, recruits.Select(r => HireRefusal(state, r)), RightX, ArticlesTop + RowHeight + (3 * CaptionPitch) + 8f);
         if (recruits.Count == 0)
         {
             Line(layers, "No one left to hire until payday.", RightX, RecruitTop, SmallFont, BoardInk.Detail);
@@ -2114,6 +2287,15 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             {
                 Line(layers, lines[k], RightX + 2f, y + RowHeight + (k * CaptionPitch), SmallFont, BoardInk.Detail);
             }
+        }
+
+        Line(layers, "THE ARTICLES", RightX, ArticlesTop, SmallFont, BoardInk.Row, bold: true);
+        Line(layers, ArticlesLine(state), RightX, ArticlesTop + CaptionPitch + RowHeight + 4f, SmallFont, BoardInk.Detail);
+        if (focus >= 0 && focus < rows.Count && !_host.DialogOpen && OriginalWidgets.Indexed(rows[focus].Key, ArticlesRowPrefix) is { } at && at < ArticlesModes.Length)
+        {
+            var row = rows[focus];
+            OriginalTooltip.Compose(layers, row.X + (row.Width / 2f), row.Y, ArticlesTip(state, ArticlesModes[at]), SmallFont,
+                (RightX, BodyTop, LeftX + PickWidth - RightX, row.Y - BodyTop));
         }
     }
 
@@ -2173,7 +2355,20 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private void LeaveDebrief()
     {
         _debrief = null;
-        _host.Open(_career.Current is { Salvage.Count: > 0 } ? OriginalScreen.CareerSalvage : OriginalScreen.CareerBridge);
+        OpenBridgeOrSalvage();
+    }
+
+    // The salvage page while a pool waits, else the bridge.
+    private void OpenBridgeOrSalvage()
+    {
+        if (_career.Current is { Salvage.Count: > 0 })
+        {
+            _host.Open(OriginalScreen.CareerSalvage);
+        }
+        else
+        {
+            OpenBridge();
+        }
     }
 
     // A pick; the bridge once it ends the salvage.
@@ -2182,14 +2377,50 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         _career.PickSalvage(index, sell);
         if (_career.Current is not { Salvage.Count: > 0 })
         {
-            _host.Open(OriginalScreen.CareerBridge);
+            OpenBridge();
         }
     }
 
     private void EndSalvage()
     {
         _career.EndSalvage();
+        OpenBridge();
+    }
+
+    // The zeppelin's run over: the event the trip or the arrival raised stands now, once the zeppelin is in.
+    private void EndVoyage()
+    {
+        if (_voyage != null)
+        {
+            _voyage = null;
+            AskEvent();
+        }
+    }
+
+    // The bridge, raising a pending event's box on arrival.
+    private void OpenBridge()
+    {
         _host.Open(OriginalScreen.CareerBridge);
+        AskEvent();
+    }
+
+    // A pending event stands as the message box: its text and its choices numbered, one button a choice.
+    // The answer saves through CareerFeature.AnswerEvent. Back takes the last choice, as the box's Escape does.
+    private void AskEvent()
+    {
+        if (_host.DialogOpen || _career.Current is not { Finished: false, PendingEvent: { } pending, PendingEventDef: { } ev } state)
+        {
+            return;
+        }
+
+        var choices = ev.Choices.Take(EventSlots.Length).ToList();
+        var slots = choices.Count == EventSlots.Length ? EventSlots : new[] { EventSlots[0], EventSlots[^1] };
+        // The debt warning's payment names its sum, which the table's text cannot know.
+        var lines = choices.Select((c, i) => string.Format(CultureInfo.InvariantCulture, "{0}. {1}{2}", i + 1, CareerEvents.Fill(c.Text, state, pending),
+            c.PayArrears && state.ArrearsDue > 0 ? " (" + Money(state.ArrearsDue) + ")" : string.Empty));
+        var answers = choices.Select((_, i) => new OriginalDialogAnswer(slots[i].Key, slots[i].Layout,
+            (i + 1).ToString(CultureInfo.InvariantCulture), () => _career.AnswerEvent(i))).ToArray();
+        _host.RaiseDialog(CareerEvents.Fill(ev.Text, state, pending) + "\n\n" + string.Join("\n", lines), DialogIcon.Query, answers);
     }
 
     // The hold's contents on the right page from y, a heading and one line a stock.
@@ -2356,15 +2587,20 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             lines.Add((Cells(n, Words(kind) + ", ALL", n * price), null, () => _career.SellCargo(kind, n), tag));
         }
 
+        // Each captive's RANSOM with its name, RECRUIT naming what joins (a rival's named ace) and RELEASE
+        // naming whom it flew for. The action leads, so a long name scrolls in its cell. Refusals: the career over, full quarters.
+        string? over = state.Finished ? CareerFeature.Over : null;
         for (int i = 0; i < state.Captives.Count; i++)
         {
             int index = i;
             var captive = state.Captives[i];
             string name = captive.Name(_career.Names);
-            bool pilot = captive.Rank == CaptiveRank.Pilot;
-            // The action leads: a long name scrolls in its cell.
-            lines.Add((Cells(null, "RANSOM " + name, captive.Ransom), null, () => _career.RansomCaptive(index),
-                new[] { name, pilot ? "A prize's captain, a pilot" : "One of a prize's crew", "Any port pays " + Money(captive.Ransom) }));
+            string? flew = Factions.Shipped.Of(captive.Faction)?.Name ?? captive.Faction;
+            string joins = captive.Ace != null ? "the rival ace" : captive.Rank == CaptiveRank.Pilot ? "the pilot" : "the hand";
+            var tag = CaptiveTip(state, captive, name, flew);
+            lines.Add((Cells(null, "RANSOM " + name, captive.Ransom), over, () => _career.RansomCaptive(index), tag));
+            lines.Add((Blank("RECRUIT " + joins), over ?? (state.QuartersFull ? QuartersFull : null), () => _career.RecruitCaptive(index), tag));
+            lines.Add((Blank(flew == null ? "RELEASE" : "RELEASE to " + flew), over, () => _career.ReleaseCaptive(index), tag));
         }
 
         return lines;
