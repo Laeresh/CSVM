@@ -502,14 +502,43 @@ public sealed record BoardNote(
 }
 
 /// <summary>
-/// Something drawn over the finished screen: an open drop-down list, a dialog. Its own three layers
-/// draw in the order they are named here, after everything the board itself carries, which is what
-/// makes it an overlay rather than another layer of the screen. A screen with none composes none.
+/// Something drawn over the finished screen: an open drop-down list, a dialog, a page laid over the
+/// screen. Its layers draw in the board's own layer order (<see cref="InDrawOrder"/>). They draw
+/// after everything the board itself carries, which makes it an overlay rather than another layer
+/// of the screen. A screen with none composes none.
 /// </summary>
 public sealed record BoardPanel(
     IReadOnlyList<BoardFill> Fills,
     IReadOnlyList<BoardPicture> Pictures,
-    IReadOnlyList<BoardLine> Lines);
+    IReadOnlyList<BoardLine> Lines)
+{
+    /// <summary>Pictures under the panel's fills: a laid page's paper, under its selection bars.</summary>
+    public IReadOnlyList<BoardPicture> Backdrop { get; init; } = Array.Empty<BoardPicture>();
+
+    /// <summary>Connector lines over the panel's pictures.</summary>
+    public IReadOnlyList<BoardStroke> Strokes { get; init; } = Array.Empty<BoardStroke>();
+
+    /// <summary>Flowing list widgets, drawn after the panel's lines.</summary>
+    public IReadOnlyList<BoardNote> Notes { get; init; } = Array.Empty<BoardNote>();
+
+    /// <summary>Button plaques, over everything else in the panel.</summary>
+    public IReadOnlyList<BoardPlaque> Plaques { get; init; } = Array.Empty<BoardPlaque>();
+
+    /// <summary>Every shape in the order it draws: backdrop, fills, pictures, strokes, lines, notes,
+    /// plaques. The same order as the board's own layers, so a page composed as a screen draws the
+    /// same laid over one.</summary>
+    public IEnumerable<object> InDrawOrder()
+    {
+        IEnumerable<object>[] layers = { Backdrop, Fills, Pictures, Strokes, Lines, Notes, Plaques };
+        foreach (var layer in layers)
+        {
+            foreach (var shape in layer)
+            {
+                yield return shape;
+            }
+        }
+    }
+}
 
 /// <summary>
 /// One campaign screen composed in the original's 800x600 dialog space: the pictures under it, the
@@ -566,8 +595,8 @@ public sealed class ComposedBoard
     /// <summary>List widgets whose entries flow, drawn with the text.</summary>
     public IReadOnlyList<BoardNote> Notes { get; }
 
-    /// <summary>What is drawn over the finished screen, in order: an open drop-down list, then a
-    /// dialog raised over it.</summary>
+    /// <summary>What is drawn over the finished screen, in order: a laid page, an open drop-down
+    /// list, then a dialog raised over them.</summary>
     public IReadOnlyList<BoardPanel> Overlays { get; }
 
     /// <summary>The authored space's width: <see cref="BoardFit.AuthoredWidth"/>, or
@@ -596,4 +625,29 @@ public sealed class ComposedBoard
     /// the box's own strip is dark on its normal and rollover frames and light on the depressed
     /// one, so a palette ink chosen for a paper form hides the label on it.</summary>
     public static BoardInk DialogInk(bool pressed) => pressed ? BoardInk.DialogPressed : BoardInk.Dialog;
+
+    /// <summary>Every shape the board draws, in draw order: its own layers, then each overlay's. A
+    /// shape later in the sequence covers an earlier one where they meet.</summary>
+    public IEnumerable<object> InDrawOrder()
+    {
+        var own = new BoardPanel(Fills, Pictures, Lines)
+        {
+            Backdrop = Backdrop,
+            Strokes = Strokes,
+            Notes = Notes,
+            Plaques = Plaques,
+        };
+        foreach (var shape in own.InDrawOrder())
+        {
+            yield return shape;
+        }
+
+        foreach (var panel in Overlays)
+        {
+            foreach (var shape in panel.InDrawOrder())
+            {
+                yield return shape;
+            }
+        }
+    }
 }

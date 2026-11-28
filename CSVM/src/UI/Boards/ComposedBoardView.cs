@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using CSVM.Display;
 using CSVM.Extraction;
@@ -448,64 +449,36 @@ public sealed partial class ComposedBoardView : Control
             return;
         }
 
-        foreach (var picture in board.Backdrop)
-        {
-            DrawPicture(fit, picture);
-        }
-
-        foreach (var fill in board.Fills)
-        {
-            DrawFill(fit, fill);
-        }
-
-        foreach (var picture in board.Pictures)
-        {
-            DrawPicture(fit, picture);
-        }
-
-        foreach (var stroke in board.Strokes)
-        {
-            DrawLine(
-                new Vector2(fit.X(stroke.X1), fit.Y(stroke.Y1)),
-                new Vector2(fit.X(stroke.X2), fit.Y(stroke.Y2)),
-                new Color(stroke.R / 255f, stroke.G / 255f, stroke.B / 255f, stroke.Opacity),
-                Mathf.Max(1f, fit.Length(2f)));
-        }
-
         var font = ChromeType.Face(this);
         _marqueeMoving = false;
-        foreach (var line in board.Lines)
+        // The screen's own layers, then over it a laid page, an open drop-down list and a dialog,
+        // each covering what came before.
+        foreach (var shape in board.InDrawOrder())
         {
-            DrawText(fit, Face(font, line), line);
-        }
-
-        foreach (var note in board.Notes)
-        {
-            DrawNote(fit, font, note);
-        }
-
-        foreach (var plaque in board.Plaques)
-        {
-            DrawPlaque(fit, font, plaque);
-        }
-
-        // Over the finished screen: an open drop-down list covers the widgets it hangs across, and
-        // a dialog covers the list too.
-        foreach (var panel in board.Overlays)
-        {
-            foreach (var fill in panel.Fills)
+            switch (shape)
             {
-                DrawFill(fit, fill);
-            }
-
-            foreach (var picture in panel.Pictures)
-            {
-                DrawPicture(fit, picture);
-            }
-
-            foreach (var line in panel.Lines)
-            {
-                DrawText(fit, Face(font, line), line);
+                case BoardPicture picture:
+                    DrawPicture(fit, picture);
+                    break;
+                case BoardFill fill:
+                    DrawFill(fit, fill);
+                    break;
+                case BoardStroke stroke:
+                    DrawLine(
+                        new Vector2(fit.X(stroke.X1), fit.Y(stroke.Y1)),
+                        new Vector2(fit.X(stroke.X2), fit.Y(stroke.Y2)),
+                        new Color(stroke.R / 255f, stroke.G / 255f, stroke.B / 255f, stroke.Opacity),
+                        Mathf.Max(1f, fit.Length(2f)));
+                    break;
+                case BoardLine line:
+                    DrawText(fit, Face(font, line), line);
+                    break;
+                case BoardNote note:
+                    DrawNote(fit, font, note);
+                    break;
+                case BoardPlaque plaque:
+                    DrawPlaque(fit, font, plaque);
+                    break;
             }
         }
 
@@ -536,29 +509,8 @@ public sealed partial class ComposedBoardView : Control
 
     // Whether any text on the board carries a caret, which is what decides that the blink is worth
     // a repaint. An overlay's lines count: a dialog's own edit box would draw there.
-    private static bool HasCaret(ComposedBoard board)
-    {
-        foreach (var line in board.Lines)
-        {
-            if (line.Caret != null)
-            {
-                return true;
-            }
-        }
-
-        foreach (var panel in board.Overlays)
-        {
-            foreach (var line in panel.Lines)
-            {
-                if (line.Caret != null)
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
+    private static bool HasCaret(ComposedBoard board) =>
+        board.InDrawOrder().OfType<BoardLine>().Any(line => line.Caret != null);
 
     // Every marquee caption on the board in order, what decides whether the scroll starts over.
     private static string MarqueeText(ComposedBoard board)
@@ -1292,7 +1244,7 @@ public sealed partial class ComposedBoardView : Control
         }
 
         var kept = new HashSet<Image>(ReferenceEqualityComparer.Instance);
-        foreach (var picture in board.Pictures)
+        foreach (var picture in board.InDrawOrder().OfType<BoardPicture>())
         {
             if (picture.Art.Pixels is { } pixels)
             {

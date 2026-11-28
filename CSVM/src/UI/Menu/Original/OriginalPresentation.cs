@@ -397,6 +397,10 @@ public sealed class OriginalPresentation : IMenuPresentation
     /// where a wide board ends.</summary>
     public bool DebugWideBoard { get; set; }
 
+    /// <summary>The capture aid <c>--debug-page-overlay</c>: <see cref="PageOverlayProbe"/>'s test
+    /// board stands in place of every screen.</summary>
+    public bool DebugPageOverlay { get; set; }
+
     /// <summary>The authored width of the board on show, which the theater screen sizes its quad by.</summary>
     public int BoardWidth => _view?.BoardWidth ?? BoardFit.AuthoredWidth;
 
@@ -1199,6 +1203,11 @@ public sealed class OriginalPresentation : IMenuPresentation
         };
     }
 
+    // The --debug-page-overlay board's plaque strip, the career scrapbook's own.
+    private static BoardArt? ProbePlaque(MenuLayout layout) =>
+        layout.Screen("FlightCheck")?.Widget("FC_B_CHANGEPLANE") is { Art.Count: > 0 } row
+            ? new BoardArt(BoardArtLibrary.Ui, row.Art[0], row.Frames) : null;
+
     // An aid's trailing count: the digits after its last colon, else 0 (the lives aid's unlimited
     // reading, the board's empty manifest). Each aid clamps its own, so an out-of-range argument
     // poses the nearest state rather than failing.
@@ -1846,8 +1855,9 @@ public sealed class OriginalPresentation : IMenuPresentation
                 : _shell.CampaignPage == CampaignScreen.Cabin ? CabinPalette
                 : _shell.CampaignPage is { } campaign ? CampaignBoards.Palette(campaign)
                 : _palette;
-            var board = _shell.Compose();
-            _view.Show(DebugWideBoard ? Widened(board) : board, palette, string.Empty, string.Empty);
+            var board = DebugPageOverlay ? PageOverlayProbe.Compose(ProbePlaque(_layout)) : _shell.Compose();
+            _view.Show(DebugWideBoard ? Widened(board) : board, DebugPageOverlay ? BoardPalette.Paper : palette,
+                string.Empty, string.Empty);
         }
     }
 

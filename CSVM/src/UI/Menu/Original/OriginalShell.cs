@@ -237,6 +237,31 @@ public sealed record OriginalRow(
     /// <summary>The key a Down press lands on, as <see cref="UpTo"/> is for Up.</summary>
     public string? DownTo { get; init; }
 
+    /// <summary>Whether the row only stands for a page laid over the screen, which no press reaches.</summary>
+    public bool Covers { get; init; }
+
+    /// <summary>A page's area laid over the screen (<see cref="BoardLayers.AddPage"/>). It is listed
+    /// after the screen's rows and before the page's. A press on the page that misses the page's rows
+    /// stops on it, so no row under the page sees it. It is never drawn, focused or activated.</summary>
+    public static OriginalRow Cover(string key, float x, float y, float width, float height) =>
+        new(key, string.Empty, OriginalRowKind.Button, x, y, width, height, false, 0, null) { Covers = true };
+
+    /// <summary>The index of the row a press at an authored point lands on, or -1 for none.</summary>
+    public static int HitTest(IReadOnlyList<OriginalRow> rows, float x, float y)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        // Later rows draw over earlier ones, so the last hit wins. A cover hit is nobody's.
+        for (int i = rows.Count - 1; i >= 0; i--)
+        {
+            if (rows[i].Visible && rows[i].Contains(x, y))
+            {
+                return rows[i].Covers ? -1 : i;
+            }
+        }
+
+        return -1;
+    }
+
     /// <summary>Whether an authored point lies on the row.</summary>
     public bool Contains(float x, float y) => x >= X && x < X + Width && y >= Y && y < Y + Height;
 }
@@ -1091,7 +1116,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
 
             rows = Rows;
             focus = EnsureFocus(rows);
-            int over = dragging ? -1 : HitTest(rows, pointer.X, pointer.Y);
+            int over = dragging ? -1 : OriginalRow.HitTest(rows, pointer.X, pointer.Y);
             if (pointerMoved)
             {
                 bool live = over >= 0 && rows[over].Enabled;
@@ -1346,20 +1371,6 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         }
 
         return commands.Pointer is { } at && (at.Clicked || pointer != (at.X, at.Y)) ? CopyWay.Pointer : was;
-    }
-
-    private static int HitTest(IReadOnlyList<OriginalRow> rows, float x, float y)
-    {
-        // Later rows draw over earlier ones, so the last hit wins.
-        for (int i = rows.Count - 1; i >= 0; i--)
-        {
-            if (rows[i].Visible && rows[i].Contains(x, y))
-            {
-                return i;
-            }
-        }
-
-        return -1;
     }
 
     // A strip's one-frame size from this shell's own measurer, the shared reading.

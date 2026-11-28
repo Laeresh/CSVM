@@ -95,7 +95,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 1. ☑ Size the wide authored space
 2. ☑ A board carries its authored width
-3. ☐ The open log draws over the chart's notes
+3. ☑ The open log draws over the chart's notes
 4. ☑ Previous-tab and next-tab commands
 
 ### Wave B, placeholder art and the first frame
@@ -403,7 +403,65 @@ the frame's right edge at the window's last column. Targeted suites: `-Filter me
 scale at a 16:9 window must stay what the 4:3 board's is at the same window height. An unchanged
 golden is not evidence unless the wide path was seen able to change one.
 
-## A3 ☐ The open log draws over the chart's notes
+## A3 ☑ The open log draws over the chart's notes
+
+**Landed.** Both approaches in one: `BoardPanel` carries every layer a board does, and
+`BoardLayers.AddPage` wraps a page's own `BoardLayers` as one panel. A page laid over a screen
+covers all of the screen's layers, its text included, and a dialog or open list added after it
+covers the page. No career screen uses it yet; B12's router and C32's sortie sheet will. By file:
+- `UI/Boards/ComposedBoard.cs`: `BoardPanel` gains `Backdrop`, `Strokes`, `Notes` and `Plaques` as
+  init properties defaulting to empty, so none of the existing `new BoardPanel(fills, pictures,
+  lines)` sites changes. `BoardPanel.InDrawOrder` yields its shapes in the board's layer order
+  (backdrop, fills, pictures, strokes, lines, notes, plaques), and `ComposedBoard.InDrawOrder` yields
+  the board's own layers as one panel, then each overlay's.
+- `UI/Boards/ComposedBoardView.cs`: `_Draw` draws shape by shape through `InDrawOrder`, replacing the
+  ten per-layer loops, so the renderer and the tested order cannot disagree. For an existing board
+  the order is the one it had: the board's seven layers, then each overlay's fills, pictures and
+  lines. `HasCaret` and `ForgetHeld` read the same sequence, so a held picture on a laid page keeps
+  its texture between shows.
+- `UI/Menu/Original/BoardLayers.cs`: `AddPage(page, dim)` adds a full-board black fill at `dim`
+  opacity when `dim` is over 0, then the page as one panel, then the page's own overlays.
+- `UI/Menu/Original/OriginalShell.cs`: `OriginalRow.Cover(key, x, y, w, h)`, a disabled row marked
+  `Covers`, and `OriginalRow.HitTest`, the shell's hit test moved onto the row type unchanged except
+  that a hit on a cover answers -1. A page lists the cover after the screen's rows and before its
+  own, so a press on the page that misses its rows stops there. A cover is never a cursor stop,
+  since it is disabled, and a click on it still closes an open drop-down as a click off the list
+  does.
+- `UI/Menu/Original/PageOverlayProbe.cs` (new, with its `.uid`): the test board. Five paper notes on
+  the 1067-wide table, one wholly under the log and one across its left edge, the log laid over
+  them with dim 0.6, its own lines, list note and plaque, and a dialog panel over both. `Rows` lists
+  the notes, the log's cover and the log's plaque.
+- `Spec/LabSpec.cs`, `Launch/ProcessMenu.cs`, `UI/Menu/Original/OriginalPresentation.cs`:
+  `--debug-page-overlay` shows the probe board in place of every screen, with the paper palette and
+  the plaque strip the scrapbook career uses (`FlightCheck`'s `FC_B_CHANGEPLANE`). `docs/cli.md` has
+  its bullet and index token.
+- Tests: `CSVM.Tests/PageOverlayTests.cs`. A board with no page draws its seven layers and then its
+  overlays in today's order; on the probe board every note's title, list and plaque comes before
+  the log's paper and the dialog after the log's title; `AddPage` dims the whole wide board, then
+  lays the page's backdrop and plaques, then the page's own overlay; a press under the log at the
+  half-covered note's hidden part, or on the wholly covered note, answers -1, its visible part
+  answers that note, and the log's plaque answers itself.
+- Docs: the `ComposedBoard`, `ComposedBoardView`, `OriginalShell` and `BoardLayers` entries and a new
+  `PageOverlayProbe` entry in `docs/architecture/UI.md`, and its index bullet in
+  `docs/architecture.md`.
+
+*Constraints for the pages that use it.* The wheel over a list window (`OriginalShell.WheelList`)
+and a slider's grab (`SliderControl`) read their own areas and see no cover, so a page leaves a
+screen list or slider under it out of its rows; the hub's note rows are the router's choice. A
+marquee line on a laid page scrolls, but its clock restarts only on the board's own lines
+(`ComposedBoardView.MarqueeText` was left alone, so no existing board's marquee timing moves). A
+suite that finds text by reading `ComposedBoard.Lines` sees none of a laid page's lines; it reads
+`InDrawOrder()` instead.
+
+*The capture* (`.scratch/logbook/captures/A3/page-overlay-1920x1080.png` in the orchestrator's
+worktree): the four side notes show their titles, text and NOTE plaques dimmed; the half-covered
+note's text stops at the log's edge; nothing of the covered note's title, list or plaque shows on
+the log's pages; the log's headings, list and ON THE PAGE plaque draw over clean paper; and the
+dialog draws over the log and its spine.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** With the log open, the chart's paper notes and their text stay visible, dimmed, around
 the log, and none of their text shows through the log's pages.
@@ -418,10 +476,17 @@ layers a page needs, or have the shell wrap a page's own `BoardLayers` as a pane
 leaves dialogs and open drop-downs drawing over the log. If neither is cheap, the fallback is to
 hide the notes while the log is open, which changes the look the prototype showed.
 
-**Model recommendation.** <TODO: not settled in the session.>
+**Model recommendation.** Opus: the change is small, but it runs through the renderer every board
+draws with and the shell's pointer, and its proof is an order argument over every existing board.
 
 **Verify.** A capture of the chart with the log open shows the notes at the log's sides and clean
-pages; a dialog raised on a log page draws over the log. <TODO: the capture command.>
+pages; a dialog raised on a log page draws over the log. Until B12 has a log, the capture is the
+test board, with `$env:CSVM_DATA_ROOT = "Z:\CSVM"` set in the same call:
+`& <worktree>\scripts\RunProbe.ps1 -Resolution 1920x1080 --menu --presentation=original --debug-page-overlay --det --mute --frames=120 --screenshot=<worktree>\.scratch\page-overlay-1920x1080.png`.
+Expected: the side notes dimmed with their text, no note text or plaque on the log's pages, the
+dialog over the log. The units are `PageOverlayTests` and `ComposedBoardTests`; the suites
+`-Filter menu-original`, `-Filter pause`, `-Filter campaign` and `-Filter career` show every
+existing board unchanged.
 
 **⚠ Traps.** Pointer hits must follow the same order as the drawing: a press on the log must not
 reach a note under it. The fallback is a look change and needs the user's call before it is taken.

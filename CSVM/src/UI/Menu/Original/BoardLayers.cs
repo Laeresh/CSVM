@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using CSVM.Display;
 using CSVM.UI.Boards;
 
 namespace CSVM.UI.Menu.Original;
@@ -36,5 +38,32 @@ public sealed class BoardLayers
     public List<BoardPanel> Overlays { get; } = new();
 
     /// <summary>The board's authored width, 800 unless a screen module composes a wide career screen.</summary>
-    public int AuthoredWidth { get; set; } = Display.BoardFit.AuthoredWidth;
+    public int AuthoredWidth { get; set; } = BoardFit.AuthoredWidth;
+
+    /// <summary>Lays a page composed into its own layers over everything added so far, the open log
+    /// over the chart. None of the screen's text shows through the page. A <paramref name="dim"/>
+    /// over 0 darkens the screen under the page by that opacity. The page's own overlays follow it,
+    /// and an overlay added after this call, a dialog, covers the page.
+    /// ⚠ Its rows need an <see cref="OriginalRow.Cover"/> over the page's area, or a press on the page
+    /// reaches a screen row under it.</summary>
+    public void AddPage(BoardLayers page, float dim)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        if (dim > 0f)
+        {
+            Overlays.Add(new BoardPanel(
+                new[] { new BoardFill(0, 0, AuthoredWidth, BoardFit.AuthoredHeight, 0, 0, 0, dim) },
+                Array.Empty<BoardPicture>(),
+                Array.Empty<BoardLine>()));
+        }
+
+        Overlays.Add(new BoardPanel(page.Fills, page.Pictures, page.Lines)
+        {
+            Backdrop = page.Backdrop,
+            Strokes = page.Strokes,
+            Notes = page.Notes,
+            Plaques = page.Plaques,
+        });
+        Overlays.AddRange(page.Overlays);
+    }
 }

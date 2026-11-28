@@ -230,7 +230,7 @@ sit over the background and stay under the page's pictures, where a selection ba
 is a widget's entries plus its wrap box (cut at a word where the box has no room for the rest, shrunk
 to a face the whole list fits in, or no box at all where the widget's own list stops nowhere), its
 marks, and `BoardCaret` an edit box's cursor on the line it follows, all placed by a caller that can measure text. A `BoardLine` carrying a `Height` names the box its block is fitted to, the renderer stepping its face down until the block fits, since only the renderer can measure; one marked `Marquee` stays on one line and scrolls inside its width when wider, and one marked `KeepEnd`, an edit box's, is clipped to its width showing its end. `PlaqueFrame` and `PlaqueInk` are a plaque's states, and a plaque whose art leaves
-part of its frame empty carries its label's own baseline. `BoardArt` names a file and its frame count and the renderer resolves it; one of its libraries is a movie, so a background film reaches the backdrop with no engine type here, and one is an image already in memory (`Held`), a stunt photograph's thumbnail. A `Loose` file is a path outside the extraction, or a `res://` path for committed data (the career map's ground), whose trailing `.bin` the renderer drops before decoding. `BoardCrop` takes a region of the source instead of the whole frame, which is a chart sheet's own window. A picture's scale and spin act about its middle, or about its authored corner where it is marked `FromCorner`, as a script pane's `scale()` and `rotate()` do (the cabin's memento). A `BoardLine` carrying a `Glyph` names the pad button drawn where `GlyphSlot` stands in its text, the renderer owning the gap after the picture since only it can measure one, and a `BoardFill` carrying an `Ink` takes the palette's colour instead of three bytes, which is what a seat chip paints with. `AuthoredWidth` is the board's space, 800 by default and `BoardFit.WideWidth` (1067) for a career screen, which `Menu/Original/BoardLayers.cs` carries from a screen module's compose.
+part of its frame empty carries its label's own baseline. `BoardArt` names a file and its frame count and the renderer resolves it; one of its libraries is a movie, so a background film reaches the backdrop with no engine type here, and one is an image already in memory (`Held`), a stunt photograph's thumbnail. A `Loose` file is a path outside the extraction, or a `res://` path for committed data (the career map's ground), whose trailing `.bin` the renderer drops before decoding. `BoardCrop` takes a region of the source instead of the whole frame, which is a chart sheet's own window. A picture's scale and spin act about its middle, or about its authored corner where it is marked `FromCorner`, as a script pane's `scale()` and `rotate()` do (the cabin's memento). A `BoardLine` carrying a `Glyph` names the pad button drawn where `GlyphSlot` stands in its text, the renderer owning the gap after the picture since only it can measure one, and a `BoardFill` carrying an `Ink` takes the palette's colour instead of three bytes, which is what a seat chip paints with. `AuthoredWidth` is the board's space, 800 by default and `BoardFit.WideWidth` (1067) for a career screen, which `Menu/Original/BoardLayers.cs` carries from a screen module's compose. A `BoardPanel` is what draws over the finished screen (a laid page, an open list, a dialog) and carries every layer the board does, the backdrop, strokes, notes and plaques defaulting to empty. `InDrawOrder` is the one draw order, on a panel its seven layers and on the board its own layers as a panel then each overlay's, so a later shape covers an earlier one and a page draws the same laid over a screen as it would as one.
 
 ## src/UI/Boards/BoardMarquee.cs
 The scroll of a one-line caption wider than its box, engine-free: `Offset` is how far it has moved
@@ -270,7 +270,7 @@ read off the `IaWrapupSnapshot` the ending froze and never recomputed; the geome
 
 ## src/UI/Boards/ComposedBoardView.cs
 The Godot half of the campaign boards: draws one `ComposedBoard` over the whole window through
-`BoardFit`, with texture filtering pinned to Nearest so the authored pixel grid stays hard. Owns the
+`BoardFit`, shape by shape in the board's `InDrawOrder`, with texture filtering pinned to Nearest so the authored pixel grid stays hard. Owns the
 texture cache and the only art resolution there is, mission art and screen chrome under their own
 extraction roots, a loose file from disk or, under `res://`, through Godot (so it reaches the pck), a committed `.jpg.bin` taking its alpha from a sibling `.mask.png.bin`, and caches a miss so an absent extraction is probed once per name. A movie resolves
 to a `MovieSurface`, whose one texture the cache holds and the surface rewrites in place, so the
@@ -1213,7 +1213,7 @@ idiom every refusal and confirm goes through, whose box is the one `OriginalShel
 the screen as a `ComposedBoard` whose backdrop takes a section's `movie` row at its bottom, and every page's row kinds live here,
 `OriginalSlider` among them. A pointer press arms a row and only the release still on it activates (`ArmedKey`), on an edit box taking the
 caret alone where Accept in one reaches the screen's own commit; the pointer's bitmap answers an enter or leave (`PointerLive`); and a film
-in front of the board takes every frame, the tail of the press that ended it included (`CinemaFilm`). `CopyWay` is the device the seat last moved, which a host's copy hint names. Screen by screen: [../org/menu-inventory.md](../org/menu-inventory.md).
+in front of the board takes every frame, the tail of the press that ended it included (`CinemaFilm`). `CopyWay` is the device the seat last moved, which a host's copy hint names. `OriginalRow.HitTest` is the pointer's row, the last listed row under it winning, and a hit on an `OriginalRow.Cover` (a laid page's area) answers none. Screen by screen: [../org/menu-inventory.md](../org/menu-inventory.md).
 
 ## src/UI/Menu/Original/OriginalShellDialog.cs
 The standing messagebox as a type of its own, which the shell holds one of: the `OriginalDialog`/`OriginalDialogAnswer` pair,
@@ -1241,6 +1241,14 @@ drawing rule, no clear, since the shell builds a fresh set per compose and hands
 name, which is what keeps a misordered argument list from moving a shape between layers; draw order stays the board's own and is not this type's to
 state. A helper that writes one layer still takes that one list, so its signature names the layer it writes and no reader has to open it to find out.
 The seam that carries it across the shell/module boundary is `OriginalScreenHost.cs`, and the board it fills is `ComposedBoard.cs`.
+`AddPage` lays a page composed into its own `BoardLayers` over everything added so far (the open log over the chart): an optional full-board dim fill, the page as one `BoardPanel` carrying all its layers, then the page's own overlays. The page covers every layer of the screen, text included, and an overlay added after the call (the messagebox, the pointer) covers the page.
+Hits are the rows' business: the page lists an `OriginalRow.Cover` over its area after the screen's rows and before its own, so a press on the page reaches no row under it. The wheel and a slider's grab see no cover, so a page leaves a screen list or slider under it out of its rows. `PageOverlayProbe.cs` is the test board.
+
+## src/UI/Menu/Original/PageOverlayProbe.cs
+The test board behind `--debug-page-overlay`, engine-free: five paper notes with titles, list text and plaques on the wide table, one wholly under the
+log and one across its left edge, the log laid over them through `BoardLayers.AddPage` with its own lines, list and plaque, and a dialog panel over
+both. `Rows` lists a row per note, the log's `OriginalRow.Cover`, then the log's plaque, which `PageOverlayTests` hit-tests. No screen draws it; it
+shows the mechanism before a career page uses it.
 
 ## src/UI/Menu/Original/OriginalWidgets.cs
 The layout-widget readings more than one Original screen module needs, a file-level static because a module is a sealed class of its own and a rule
