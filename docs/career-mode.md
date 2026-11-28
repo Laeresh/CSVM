@@ -211,6 +211,9 @@ base or a floating market. Each port has:
 - prices for fuel and repairs, and a **law level** that decides how much heat is tolerated before
   the port closes to the gang.
 
+The ports are data (`CSVM/data/career_ports.json`). There is one port per original chapter world,
+and further ports may offer procedural or new unique maps.
+
 The player **chooses the starting region** when the career begins. Each region has a **threat
 floor**, the lowest threat rating its boards offer, so a later start region is a harder career,
 shown as a difficulty label on the choice, and not a richer start.

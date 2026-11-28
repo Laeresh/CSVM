@@ -1,13 +1,16 @@
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using CSVM.Flight.Hangar;
 using CSVM.Session.Career;
+using CSVM.UI.Menu;
 using Xunit;
 
 namespace CSVM.Tests;
 
-/// <summary>The eight ports, one per world. Each remembers its own board, shelf and recruits while the
+/// <summary>The eight ports, read from the committed table, one per chapter world. Each remembers its own board, shelf and recruits while the
 /// gang is elsewhere, and its board flies its world above its region's floor. Version 3 saves every
 /// port; a version 2 save moors at Hawaii with its one port's stock.</summary>
 public class CareerPortsTests
@@ -23,6 +26,26 @@ public class CareerPortsTests
         Assert.Equal(CareerPorts.All.Count, CareerPorts.All.Select(p => p.Id).Distinct().Count());
         Assert.Equal(new[] { "C2", "C4", "C5" }, CareerPorts.All.Where(p => p.Shipyard).Select(p => p.World));
         Assert.Equal(CareerPorts.StartWorld, CareerPorts.Start.World);
+    }
+
+    // The user's rule: one port per original chapter world; a port on any other world is a procedural or new map.
+    [Fact]
+    public void TheTable_HasOnePortPerChapterWorldItUses_AndUniqueIds()
+    {
+        var chapters = MenuChapters.All.Select(c => c.Code).ToHashSet();
+        var onChapters = CareerPorts.All.Where(p => chapters.Contains(p.World)).ToList();
+        Assert.All(onChapters.GroupBy(p => p.World), g => Assert.Single(g));
+        Assert.Equal(CareerPorts.All.Count, CareerPorts.All.Select(p => p.Id).Distinct().Count());
+    }
+
+    [Fact]
+    public void TheFile_RefusesAnUnknownKeyOrRegionAndARowWithoutAWorld()
+    {
+        const string Row = "\"id\": \"x\", \"name\": \"X\", \"region\": \"Hawaii\", \"lat\": 0, \"lon\": 0, \"shipyard\": false, \"nation\": \"N\"";
+        Assert.Single(CareerPorts.Parse("{ \"ports\": [ { " + Row + ", \"world\": \"C3\" } ] }"));
+        Assert.Throws<JsonException>(() => CareerPorts.Parse("{ \"ports\": [ { " + Row + ", \"world\": \"C3\", \"dock\": 1 } ] }"));
+        Assert.Throws<JsonException>(() => CareerPorts.Parse("{ \"ports\": [ { " + Row.Replace("Hawaii", "Atlantis", System.StringComparison.Ordinal) + ", \"world\": \"C3\" } ] }"));
+        Assert.Throws<JsonException>(() => CareerPorts.Parse("{ \"ports\": [ { " + Row + " } ] }"));
     }
 
     [Theory]
@@ -179,6 +202,11 @@ public class CareerPortsTests
         Assert.All(loaded.Voyage.Ports.Skip(1), p => Assert.Equal(loaded.Tunes.BoardSize, p.Board.Offers.Count));
         Assert.All(loaded.Voyage.Ports.Skip(1), p => Assert.All(p.Board.Offers, c => Assert.Equal(p.Port.World, c.Chapter)));
     }
+
+    /// <summary>Binds <see cref="CareerPorts.All"/> to the repository's file before any test runs.</summary>
+    [ModuleInitializer]
+    internal static void BindShipped() =>
+        CareerPorts.All = CareerPorts.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_ports.json"));
 
     private static CareerState Gang(int cash = 6000)
     {

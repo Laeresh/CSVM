@@ -787,13 +787,11 @@ salvage mark (`SalvagedRocketsOf`, `SalvagedGunsOf`, `SalvagedEnginesOf`, added 
 left, so a part fitted onto a plane and taken off again comes back unmarked. The ammunition vocabulary is [../formats/loadouts.md](../formats/loadouts.md)'s.
 
 ## src/Session/Career/CareerPorts.cs
-The eight ports as a static table, one per world (`Port`: id, name, world, `CareerRegion`, lat/long,
-shipyard, nation), the start port first; a save keys a port by its id. `Nation` is the map nation the
+The ports, read through `res://` from the committed `CSVM/data/career_ports.json` (the test assembly binds the repository's file), one row per port (`Port`: id, name, world, `CareerRegion` by name, lat/lon, shipyard, nation, lawless) in table order, the start port first, which keeps the career's own seed; a save keys a port by its id. The rule is one port per original chapter world, and further ports may fly procedural or new unique maps; a unit test keeps each chapter world the table uses on exactly one port and every id unique. The rows read strictly (an unknown key or region, or a row without its id, name, world, region or nation, fails the file), and a missing or unreadable file throws, since a career cannot run without ports. `StartWorld` (C3) stays a constant, a contract's and a version 2 save's default world. `Nation` is the map nation the
 port lies in, the `Factions` id that owns it and is the law there. It is `CareerNations.NationAt`'s
 answer where the simplified polygons hold the port (a unit test keeps the two agreeing), and named for
 Kapuai, La Push and Catalina, which they leave at sea, so the career reads no polygons. A `Lawless` port (Sky Haven, phase 5 decision 16) answers to no one: no law's fee, never closed by heat, never refused for its owner's standing. `PortState` is what a career keeps of one port, its
-`PortShelf`, `RecruitPool` and `ContractBoard`, all drawn on the port's own seed. The table and its
-provisional positions are the plan's (`docs/PLAN-career-zeppelin-travel.md`, A1).
+`PortShelf`, `RecruitPool` and `ContractBoard`, all drawn on the port's own seed. The provisional positions are the plan's (`docs/PLAN-career-zeppelin-travel.md`, A1).
 
 ## src/Session/Career/Zeppelin.cs
 The gang's zeppelin as state only: each `ZeppelinModule` (hangar deck, machine shop, crew quarters,
