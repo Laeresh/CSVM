@@ -80,6 +80,21 @@ public sealed class SeatTargeting
     /// initial selection without holding it, so an interactive session still cycles normally.</summary>
     public string? InitialTarget { get; set; }
 
+    /// <summary>This pilot's target selection, or null for a seat that does no targeting (every AI
+    /// rig, and the suites' bare rigs). Set by <c>HumanFlightAdapter</c> on each human pane and fed
+    /// by <see cref="Step"/> every frame. Read <c>Selection.Current</c> for the selected target,
+    /// the property the marker, Track Target's camera and any later AI-order consumer read.</summary>
+    public TargetSelection? Selection { get; set; }
+
+    /// <summary>The remake-only leading aim assist: each gun round leaves along this shot's own
+    /// intercept, then the shipped scatter (<see cref="AimAssist.FireDirection"/>). Off is the
+    /// original's lagging slot. Read per shot, so a pause apply takes effect on the next round.</summary>
+    public bool LeadingAimAssist { get; set; }
+
+    /// <summary>The remake-only lead marker: this pane's <see cref="TargetHud"/> marks the tracked
+    /// hostile's intercept for the selected gun group. Read per frame.</summary>
+    public bool LeadMarker { get; set; }
+
     /// <summary>The pad's tap/hold splitter: the next-enemy row's pad and stick half, read this
     /// frame.</summary>
     public bool SplitterDown => _pads.Held(InputAction.TargetNextEnemy);

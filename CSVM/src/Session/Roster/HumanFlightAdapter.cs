@@ -352,8 +352,8 @@ internal sealed class HumanFlightAdapter
             Shake = new PlaneShake(_aircraft.Shakes),
         });
         // The two gun aids, read on a human seat alone: a bot's rounds take its gunner's lead.
-        controller.LeadingAimAssist = _policy.LeadingAimAssist;
-        controller.LeadMarker = _policy.LeadMarker;
+        controller.Targeting.LeadingAimAssist = _policy.LeadingAimAssist;
+        controller.Targeting.LeadMarker = _policy.LeadMarker;
         onCreated(controller);
 
         // Guns/hardpoints: bind this plane's stock loadout (or the --loadout override) to
@@ -582,7 +582,7 @@ internal sealed class HumanFlightAdapter
             // This pilot's own unflown zones, on their own target cycle. Bound per controller
             // rather than through FlightRoster's roster-wide channel: each pane races its own copy
             // of the run, and a shared feed would put one pilot's cleared zones on another's HUD.
-            controller.TargetObjectives = into => run.CollectTargets(into);
+            controller.Targeting.Objectives = into => run.CollectTargets(into);
             // This pane's Danger Zone camera, photographing through the pilot's posed eye. A run
             // with no window to draw it in reads this seat's own pane instead, so in splitscreen
             // that shot is the SubViewport that crossed the marker, never the window.
@@ -694,12 +694,12 @@ internal sealed class HumanFlightAdapter
             // The player's target selection: one per human pane, each with its own pool. The
             // cycles are sorted against THIS plane's pose, so they cannot be shared. GameSession
             // binds the sub-part feed later, once the zeppelins exist.
-            controller.Targeting = new TargetSelection
+            controller.Targeting.Selection = new TargetSelection
             {
                 NearestAfterKill = _policy.NearestAfterKill,
                 ZoneFirst = _human.Race != null && controller.Stunt != null,
             };
-            controller.InitialTarget = _policy.TargetSelect;   // --target=, the scripted twin
+            controller.Targeting.InitialTarget = _policy.TargetSelect;   // --target=, the scripted twin
 
             // ⚠ Bind on EVERY pane, not only under --debug-markers. It is what TargetHud.OwnTeam
             // reads this pane's side off, and the pilot-index derivation it falls back to is the

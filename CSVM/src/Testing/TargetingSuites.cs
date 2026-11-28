@@ -249,7 +249,7 @@ internal static class TargetingSuites
             self = BuildRig(0, AimAssist.PlayerTeam, Vector3.Zero);
             friendly = BuildRig(1, AimAssist.PlayerTeam, new Vector3(0f, 0f, -200f));
             hostile = BuildRig(2, InstantActionRuntime.EnemyTeam, new Vector3(0f, 0f, -400f));
-            self.Targeting = new TargetSelection();
+            self.Targeting.Selection = new TargetSelection();
 
             ctx.Check(ReferenceEquals(live.RigOfShooter(2), hostile)
                       && ReferenceEquals(live.RigOfShooter(0), self),
@@ -260,17 +260,17 @@ internal static class TargetingSuites
 
             var impact = new Vector3(0f, 0f, -2f);
             self.TakeProjectileHit(gun, impact, "nose", ProjectilePool.NoShooter);
-            ctx.Check(self.Targeting.Attackers.Count == 0,
+            ctx.Check(self.Targeting.Selection.Attackers.Count == 0,
                 $"an unowned round (a turret's, a zeppelin broadside) records no attacker, there is nobody to target");
             self.TakeProjectileHit(gun, impact, "nose", friendly.PlayerIndex);
-            ctx.Check(self.Targeting.Attackers.Count == 0,
+            ctx.Check(self.Targeting.Selection.Attackers.Count == 0,
                 $"friendly fire records no attacker either: the engine's gate is a shooter on a DIFFERENT, non-zero team");
             self.TakeProjectileHit(gun, impact, "nose", hostile.PlayerIndex);
-            ctx.Check(self.Targeting.Attackers.Count == 1
-                      && ReferenceEquals(self.Targeting.Attackers[0], hostile),
-                $"a hostile round puts its shooter on the queue Next Enemy walks first count={self.Targeting.Attackers.Count}");
+            ctx.Check(self.Targeting.Selection.Attackers.Count == 1
+                      && ReferenceEquals(self.Targeting.Selection.Attackers[0], hostile),
+                $"a hostile round puts its shooter on the queue Next Enemy walks first count={self.Targeting.Selection.Attackers.Count}");
             self.TakeProjectileHit(gun, impact, "nose", hostile.PlayerIndex);
-            ctx.Check(self.Targeting.Attackers.Count == 1,
+            ctx.Check(self.Targeting.Selection.Attackers.Count == 1,
                 $"…and a second round from the same shooter does not list it twice");
         }
         finally
@@ -888,7 +888,7 @@ internal static class TargetingSuites
 
             // ABLE-TO-FAIL CONTROL: Target Nothing on the same path leaves the HUD nothing to draw.
             // A person is never the tracked-hostile fallback, so no marker stands in for it.
-            own.Targeting?.Clear();
+            own.Targeting.Selection?.Clear();
             own._Process(1.0 / 60.0);
             hud._Process(0.0);
             ctx.Check(hud.SelectedPlacement() == null && hud.TrackedHostile == null,
@@ -1609,7 +1609,7 @@ internal static class TargetingSuites
         {
             var eye = ctx.Camera.GlobalTransform;
             var targeting = new TargetSelection();
-            own = new FlightController { Targeting = targeting };
+            own = new FlightController { Targeting = { Selection = targeting } };
             // Behind the camera and inside the spyglass's 2000 m cap, so the picture comes up.
             var bogey = TargetRef.ForAircraft(
                 new AimCandidate

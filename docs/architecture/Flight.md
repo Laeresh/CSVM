@@ -96,12 +96,13 @@ Godot node dependency; pinned by the `target-selection`, `target-flag` and `stun
 
 ## src/Flight/Weapons/SeatTargeting.cs
 One human seat's targeting input, stepped on the rendered frame: the per-frame candidate scan into
-the pilot's `TargetSelection` (aircraft, surface vehicles, fused ordnance, and the `SubParts` and
+the pilot's `TargetSelection` (`Selection`; aircraft, surface vehicles, fused ordnance, and the `SubParts` and
 `Objectives` feeds a session binds), the attacker queue's death prune, `InitialTarget`
 (`--target=`, spent once on the first non-empty pool), then, only while `InPlay`, the eleven
 targeting rows (`RowDown`), the pad's tap/hold splitter (`SplitterDown`) and the spyglass toggle.
+It also holds the seat's two remake-only aim options, `LeadingAimAssist` and `LeadMarker`.
 `TargetingFrame` is what it reads off the aircraft each frame. `FlightController` owns one as
-`TargetInput`. Decode: [../org/targeting.md](../org/targeting.md). Read `TargetSelection.cs` next.
+`Targeting`. Decode: [../org/targeting.md](../org/targeting.md). Read `TargetSelection.cs` next.
 
 ## src/Flight/Weapons/TurretDefs.cs
 Typed reader over the shared `ai.zrd`'s `TURRET` section, 42 `TurretDef`s: the carried/standalone

@@ -59,8 +59,8 @@ internal static class DisplayScoresSuites
             return;
         }
 
-        ctx.Check(p1.Targeting is { ZoneFirst: true } && p2.Targeting is { ZoneFirst: true },
-            $"a race seat's targeting takes the next zone first: {p1.Targeting?.ZoneFirst}/{p2.Targeting?.ZoneFirst}");
+        ctx.Check(p1.Targeting.Selection is { ZoneFirst: true } && p2.Targeting.Selection is { ZoneFirst: true },
+            $"a race seat's targeting takes the next zone first: {p1.Targeting.Selection?.ZoneFirst}/{p2.Targeting.Selection?.ZoneFirst}");
         race.BeginOpening(0f);
         HeldScores(ctx, seats, source, p1, p2, "race",
             lines => lines.Count == 3 && lines[0].StartsWith("  Player", StringComparison.Ordinal)
@@ -97,8 +97,8 @@ internal static class DisplayScoresSuites
             return;
         }
 
-        ctx.Check(p1.Targeting is { ZoneFirst: false } && p2.Targeting is { ZoneFirst: false },
-            $"a seat in no race keeps the decoded cycle: ZoneFirst {p1.Targeting?.ZoneFirst}/{p2.Targeting?.ZoneFirst}");
+        ctx.Check(p1.Targeting.Selection is { ZoneFirst: false } && p2.Targeting.Selection is { ZoneFirst: false },
+            $"a seat in no race keeps the decoded cycle: ZoneFirst {p1.Targeting.Selection?.ZoneFirst}/{p2.Targeting.Selection?.ZoneFirst}");
 
         // The rule VersusDirector writes on every seat of a match.
         p1.Match = match;

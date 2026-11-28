@@ -356,7 +356,7 @@ internal static class CampaignSetAiSuites
         var seat = mark + new Vector3(0f, 105f, -150f);
         bomber.Held = true;
         bomber.PlaceHeld(seat, seat + Vector3.Forward);
-        player.Targeting ??= new TargetSelection();
+        player.Targeting.Selection ??= new TargetSelection();
         // The rest of the Fortune Hunters sit within the 900 m this mount detects at, and the
         // picker takes the nearest hostile: park them neutral so the burst has one addressee, and
         // hand their teams back before the escort arm reads them.
@@ -376,7 +376,7 @@ internal static class CampaignSetAiSuites
         float gate = bomber.Pilot?.Machine?.AttackRange ?? -1f;
         float before = Combined(player);
         int shotsBefore = rear.ShotsFired;
-        int attackersBefore = player.Targeting?.Attackers.Count ?? 0;
+        int attackersBefore = player.Targeting.Selection?.Attackers.Count ?? 0;
         for (int i = 0; i < 240; i++)
         {
             bomber.SimStep(StepDt);
@@ -388,7 +388,7 @@ internal static class CampaignSetAiSuites
         report.AppendLine($"turret: {Balmorals[2]} pilot attack gate {gate:0.##} m, rear mount "
             + $"'{rear.Def.Title}' dot {dot:0.000} shots {rear.ShotsFired} gate {rear.Gate}");
         report.AppendLine($"turret: target hp {before:0.##} -> {Combined(player):0.##}, "
-            + $"attackers {player.Targeting?.Attackers.Count ?? 0}");
+            + $"attackers {player.Targeting.Selection?.Attackers.Count ?? 0}");
 
         ctx.Check(gate >= 0f && gate < 2f,
             $"the pilot is still gated out of combat by the bomb-run net: attack {gate:0.##} m");
@@ -399,12 +399,12 @@ internal static class CampaignSetAiSuites
         // Read as an attacker record, not off the ledger: a gun round landing on a HUMAN rig has
         // its damage discarded while the incoming-fire shield stands, and this burst is shorter
         // than the shield takes to saturate. The record is written before that arm, on the hit.
-        ctx.Check(player.Targeting!.Attackers.Count > attackersBefore,
-            $"its rounds strike the target: {player.Targeting.Attackers.Count - attackersBefore} attacker record(s), {before - Combined(player):0.##} off the ledger");
+        ctx.Check(player.Targeting.Selection!.Attackers.Count > attackersBefore,
+            $"its rounds strike the target: {player.Targeting.Selection.Attackers.Count - attackersBefore} attacker record(s), {before - Combined(player):0.##} off the ledger");
         ctx.Check(Pristine(bomber),
             $"…and none of them on the host's own airframe, which the rear arc points across");
         bool credited = false;
-        foreach (var a in player.Targeting.Attackers)
+        foreach (var a in player.Targeting.Selection.Attackers)
         {
             credited |= ReferenceEquals(a, bomber);
         }

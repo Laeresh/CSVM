@@ -58,10 +58,10 @@ internal sealed class FlightRosterPolicy
     /// leaves the <c>headLook.autohead</c> config key deciding.</summary>
     public bool? AutoHeadTurn { get; init; }
 
-    /// <summary>The leading aim assist (<see cref="FlightController.LeadingAimAssist"/>), off by default.</summary>
+    /// <summary>The leading aim assist (<see cref="SeatTargeting.LeadingAimAssist"/>), off by default.</summary>
     public bool LeadingAimAssist { get; init; }
 
-    /// <summary>The lead marker (<see cref="FlightController.LeadMarker"/>), off by default.</summary>
+    /// <summary>The lead marker (<see cref="SeatTargeting.LeadMarker"/>), off by default.</summary>
     public bool LeadMarker { get; init; }
 
     /// <summary>The throttle plate beside the speedometer (<see cref="FlightHud.ThrottlePlate"/>),

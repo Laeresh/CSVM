@@ -336,28 +336,12 @@ public partial class FlightController : Node3D
     /// identity a round it fired carries (<c>ProjectilePool.Spawn</c>'s shooter id).</summary>
     public int PlayerIndex;
 
-    /// <summary>This pilot's target selection, or null for a seat that
-    /// does no targeting (every AI rig, and the suites' bare rigs). Set by
-    /// <c>HumanFlightAdapter</c> on each human pane; <see cref="TargetInput"/> feeds it every
-    /// frame. Read <c>Targeting.Current</c> for the selected target, that is the property the
-    /// marker, Track Target's camera and any later AI-order consumer are meant to read.</summary>
-    public TargetSelection? Targeting;
-
     /// <summary>Whether a person is flying this plane. Gates the gun aim assist
     /// (B6): true runs <see cref="AimAssist"/> as normal, false takes the muzzle axis
     /// unassisted, the same fallback a barrel with no slot already uses. Defaults true; the AI
     /// spawner sets it false. It is the original's human-versus-AI split (`FUN_004b6530`'s
     /// else-branch), not "pane 1 only".</summary>
     public bool IsHumanPiloted = true;
-
-    /// <summary>The remake-only leading aim assist: each gun round leaves along this shot's own
-    /// intercept, then the shipped scatter (<see cref="AimAssist.FireDirection"/>). Off is the
-    /// original's lagging slot. Read per shot, so a pause apply takes effect on the next round.</summary>
-    public bool LeadingAimAssist;
-
-    /// <summary>The remake-only lead marker: this pane's <see cref="TargetHud"/> marks the tracked
-    /// hostile's intercept for the selected gun group (<see cref="LeadPointFor"/>). Read per frame.</summary>
-    public bool LeadMarker;
 
     /// <summary>A Dogfight's bot seat: AI-piloted (<see cref="IsHumanPiloted"/> false) but standing in
     /// a person's seat, so its contacts take a person's rule (<see cref="TakesPersonsContactRule"/>).
@@ -674,7 +658,7 @@ public partial class FlightController : Node3D
             return _controls.Seat.Held(InputAction.Pause);
         });
         Dressing = new FirstPersonDressing(_pilotHud);
-        TargetInput = new SeatTargeting(this, _controls.Seat, _controls.KeyHalf, _controls.PadHalf);
+        Targeting = new SeatTargeting(this, _controls.Seat, _controls.KeyHalf, _controls.PadHalf);
         Acquisition = new GunnerAcquisition(this, () => new AcquiringShooter(
             ShooterId: PlayerIndex,
             Team: Team,
@@ -845,7 +829,7 @@ public partial class FlightController : Node3D
     /// <summary>This seat's targeting input: the per-frame scan into <see cref="Targeting"/>, the
     /// targeting keys, the spyglass toggle and <c>--target=</c>. It holds the sub-part and objective
     /// feeds a session binds. Stepped on the rendered frame of a human seat with a selection.</summary>
-    public SeatTargeting TargetInput { get; }
+    public SeatTargeting Targeting { get; }
 
     /// <summary>Whether this seat's scores table stands in its pane. Display Scores is held in a race
     /// or a Dogfight, the modes that keep scores. The results board, the pause sheet and photo mode are
@@ -859,38 +843,6 @@ public partial class FlightController : Node3D
     /// it. Stepped from the sim step before the guns, which fire on the target it leaves on
     /// <see cref="AiGunner.Target"/>.</summary>
     public GunnerAcquisition Acquisition { get; }
-
-    /// <summary>The Auto Head Turn option this seat flies under, or null for the scripted default;
-    /// the pause's preferences write it live (<see cref="SeatLook.AutoHeadTurn"/>).</summary>
-    public bool? AutoHeadTurn
-    {
-        get => Look.AutoHeadTurn;
-        set => Look.AutoHeadTurn = value;
-    }
-
-    /// <summary>The session's feed of zeppelin sub-parts this seat's target cycle offers
-    /// (<see cref="SeatTargeting.SubParts"/>).</summary>
-    public Action<List<AimCandidate>>? TargetSubParts
-    {
-        get => TargetInput.SubParts;
-        set => TargetInput.SubParts = value;
-    }
-
-    /// <summary>The session's feed of objectives this seat's target cycle offers
-    /// (<see cref="SeatTargeting.Objectives"/>).</summary>
-    public Action<List<AimCandidate>>? TargetObjectives
-    {
-        get => TargetInput.Objectives;
-        set => TargetInput.Objectives = value;
-    }
-
-    /// <summary>The target <c>--target=</c> names for this seat's first selection
-    /// (<see cref="SeatTargeting.InitialTarget"/>).</summary>
-    public string? InitialTarget
-    {
-        get => TargetInput.InitialTarget;
-        set => TargetInput.InitialTarget = value;
-    }
 
     /// <summary>The two propeller defs this airframe names, spin then stop, which its crash rig binds
     /// beside the death defs (<see cref="PropellerSlot.SpinAnim"/>).</summary>
@@ -1955,11 +1907,11 @@ public partial class FlightController : Node3D
         // The attacker queue (FUN_004b9770): whoever just shot this pilot goes to the END of the
         // queue `Next Enemy/Objective` walks backwards. The gate is a shooter on a DIFFERENT,
         // non-zero team, so a friendly-fire round records nothing.
-        if (Targeting != null && Projectiles?.RigOfShooter(shooter) is { } attacker
+        if (Targeting.Selection != null && Projectiles?.RigOfShooter(shooter) is { } attacker
             && attacker.Team != Team && attacker.Team != AimAssist.NeutralTeam
             && Team != AimAssist.NeutralTeam)
         {
-            Targeting.RecordAttacker(attacker);
+            Targeting.Selection.RecordAttacker(attacker);
         }
         // The incoming-fire cues, gated as the original gates them: a CANNON round (0x004b9e7e) on
         // the pilot's own aeroplane. ⚠ Never dispatch these from the contact path, where a scrape
@@ -2681,9 +2633,9 @@ public partial class FlightController : Node3D
         float headingDeg = CompassTape.ReadingDeg(nose);
         // Player target selection: rebuild-then-input, the original's own order, the
         // per-frame candidate pass runs first and a handler then steps the list it just built.
-        if (Targeting != null && IsHumanPiloted)
+        if (Targeting.Selection != null && IsHumanPiloted)
         {
-            TargetInput.Step(Targeting, new TargetingFrame(Projectiles, SurfaceVehicles, Team,
+            Targeting.Step(Targeting.Selection, new TargetingFrame(Projectiles, SurfaceVehicles, Team,
                 _model.Position, _model.Attitude, SelectedOrdnance(), InPlay, PlayerIndex,
                 _pilotHud.TargetHud), simDt);
         }
@@ -2763,8 +2715,8 @@ public partial class FlightController : Node3D
         Race = null;
         SmokeScreens = null;
         PauseState = null;
-        TargetInput.SubParts = null;
-        TargetInput.Objectives = null;
+        Targeting.SubParts = null;
+        Targeting.Objectives = null;
 
         static void Discard(Node node, bool freeNow)
         {
@@ -3033,7 +2985,7 @@ public partial class FlightController : Node3D
     internal FireInputs SelectorInputsForTest() => _controls.Selectors(CommandsHeld);
 
     // The other discrete buttons' readings, for the suite that holds a stick button on each row: the
-    // flyby view's and the throttle's. The targeting rows answer on TargetInput itself.
+    // flyby view's and the throttle's. The targeting rows answer on Targeting itself.
     internal bool FlybyDownForTest() => FlybyDown();
 
     internal float? RequestedThrottleForTest() => _controls.RequestedThrottle();
@@ -3178,7 +3130,7 @@ public partial class FlightController : Node3D
             Self = this,
         };
         var dir = AimAssist.FireDirection(ref slots[mi], scan, _aimCandidates, planeBasis, now,
-            _model.Stats.StickyBulletInaccuracy, _aimRng, out var found, LeadingAimAssist);
+            _model.Stats.StickyBulletInaccuracy, _aimRng, out var found, Targeting.LeadingAimAssist);
         if (found.Found && !_aimLoggedFirst)
         {
             _aimLoggedFirst = true; // verification breadcrumb: the assist found something, once
@@ -3262,7 +3214,7 @@ public partial class FlightController : Node3D
             // The round's target, the second half of `ProjectilePool.SteeringStepRuns`'s gate: a
             // human's own selection, an AI's gunner quarry. A LOCK_ON round holding none never
             // sheds its inherited launch velocity.
-            object? launchTarget = IsHumanPiloted ? Targeting?.Current?.Source : Pilot?.Gunner?.Target;
+            object? launchTarget = IsHumanPiloted ? Targeting.Selection?.Current?.Source : Pilot?.Gunner?.Target;
             // A SMOKE_SCREEN weapon spawns no round: the original's launch branch builds a world
             // object carrying the weapon's TIME instead, and skips the spawn that would have
             // played the FIRE row's sound and animation. Ammo and the fire clock are already spent.
@@ -4242,7 +4194,7 @@ public partial class FlightController : Node3D
     // frame. Taken off the SIM pose, the pose the original's own padlock differences against.
     private Vector3? PadlockOffset()
     {
-        if (Targeting?.Current is not { } target)
+        if (Targeting.Selection?.Current is not { } target)
         {
             return null;
         }

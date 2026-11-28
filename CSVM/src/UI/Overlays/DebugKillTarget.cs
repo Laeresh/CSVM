@@ -49,7 +49,7 @@ public sealed partial class DebugKillTarget : Node
         {
             return;
         }
-        if (pilot.Targeting?.Current is not { } target)
+        if (pilot.Targeting.Selection?.Current is not { } target)
         {
             Log.Info("weapons", $"debug kill (F17): nothing selected");
             return;

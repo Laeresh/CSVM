@@ -255,7 +255,7 @@ internal static class RacePresenceSuites
     {
         var scan = new AimCandidateSet();
         pool.CollectAircraft(scan);
-        var sel = flown.Targeting!;
+        var sel = flown.Targeting.Selection!;
         sel.Rebuild(scan, null, flown.Team, flown, flown.WorldPosition, flown.GlobalBasis);
         sel.NextEnemy();
         r.EnemyCount = sel.Pool.Enemy.Count;
