@@ -104,7 +104,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 12. ☑ The logbook chrome and the launch flag
 13. ☑ The chart at 16:9
 14. ☑ The chart hub
-15. ☐ Contracts spread and the first look check
+15. ◐ Contracts spread and the first look check
 
 ### Wave C, the pages
 
@@ -982,7 +982,68 @@ through the new page.
 career's own state and words. The clipping in the prototype has no source in the game and stays out
 unless a content source for it exists.
 
-## B15 ☐ Contracts spread and the first look check
+## B15 ◐ Contracts spread and the first look check
+
+**Landed.** The Contracts tab is the contract board as a spread: the offers down the left page, THE
+JOB on the right with the pick's points and terms, and ACCEPT, FLY and ABANDON along the right page's
+foot. The spread's metrics live in the chrome, so the wave C pages set their writing the same way. By
+file:
+- `UI/Menu/Original/CareerContractsSpread.cs` (new, with its `.uid`): the page. CONTRACT BOARD heads
+  the offers, each a list row covering its block, its head (`BoardHead`) in the row's size and the
+  sides and terms lines (`OfferSides`, `BoardTerms`, a generated world's "Over the Mojave desert"
+  among them) faded under it, 50 apart, closer when neighbour offers lengthen the board. The picked
+  offer is washed, the focused other offer wears a string tag with what the radio reveals, only
+  while it reveals something. THE JOB is the taken contract, else the pick: its head, then
+  `JobLines` (sides, terms, standing terms, support, reveals, negotiated terms, the hurt captain or
+  no fit plane), the points line and the four terms' minus and plus rows at a fixed top, and
+  ACCEPT's refusal in red over the plaques. With nothing picked it reads "Pick a job from the board,
+  then ACCEPT it." Every line is `CareerContractsContent`'s.
+- *One set of actions.* Every row keeps `CareerContractsPage`'s key (`CC_OFFER_n`, `CC_LESS_t`,
+  `CC_MORE_t`, `CC_ACCEPT`, `CC_FLY`, `CC_ABANDON`) and its enabled rule, and a press goes through
+  the router to the scrapbook's contract page, as B14 sent the bridge's. That page keeps the pick,
+  and `CareerContractsPage.Bargain` (one read-only property) hands it and its points to the spread,
+  which `OriginalCareerScreen.Contracts` reaches. The scrapbook's `:contracts` aids therefore pose
+  the spread too, its pick and focus included. `OriginalLogbookScreen.BridgeAction` became
+  `ScrapbookAction`, the door every wave C page's kept rows take until D41.
+- `UI/Menu/Original/CareerLogbookChrome.cs`, *the spread's metrics:* the writing's inset from the
+  paper (`PageInset` 24, `TextWidth` 344, `TextX`), `HeadingTop` 113 and `BodyTop` 147, `PageFoot`
+  541, foot plaques 26 high sharing the writing width (`FootPlaque`, slot of count), the type
+  (`HeadingSize` the Title rung 22, `RowSize` the Text rung 15, `DetailSize` the Caption rung 13) and
+  the inks (`Ink`, `Faded`, `Alarm`), the prototype's page padding at its 0.75 scale. Beside them
+  `ComposeHeading`, `ComposeListRow` (a picked row's wash, its words, the focus mark), and `Write`,
+  `Block` and `ComposeTag` moved here from the Chart, which now draws its port tag through
+  `ComposeTag` (its capture is byte-identical to B14's `hub-chart`).
+- `UI/Menu/Original/OriginalLogbookScreen.cs`: the open log is laid as its own page, the page's
+  layers as a second over it, so a page's fills draw over the paper (a fill drew under the log's
+  pictures before, which is why B14's focus mark is strokes). `Pose` takes `career:contracts-taken`:
+  the bridge aid's taken contract, opened on the spread.
+- Tests in `CSVM.Tests/OriginalLogbookTests.cs`: the spread lists the board's offers by key and head
+  on the left page with the plaques on the right; a pick washes its row, shows THE JOB and the
+  points, a plus spends one; ACCEPT takes the offer on its terms and saves it, greying the offers;
+  ABANDON drops it; FLY on a taken contract opens the briefing and its button the flight check; a
+  focused other offer with reveals wears the tag on the left page. B12's empty-spread case now uses
+  the Hangar tab.
+- Docs: a new `CareerContractsSpread` entry with its index bullet; the `OriginalLogbookScreen`,
+  `CareerLogbookChrome`, `CareerChartPage` and `CareerContractsPage` entries; the `--career-logbook`
+  bullet in `docs/cli.md`.
+
+*Runs on lb-b15:* units `OriginalLogbookTests`, `OriginalCareerTests`, `OriginalCoverageTests`,
+`PageOverlayTests` and `LogbookArtTests`, 78 passed; `-Filter career` 26 engine suites passed;
+`-Filter menu-original` 36 passed.
+
+*The captures* (`RunProbe.ps1 -Resolution 1920x1080 --menu=career:<pose> --career-logbook
+--presentation=original --det --mute --frames=120`), in the orchestrator's
+`.scratch/logbook/captures/B15/`: `chart` (B14's `career:chart` pose), `contracts-picked`
+(`career:contracts`: La Push at night, an offer picked with a fee point and its employer disliked,
+the other offer hiding the most focused with its tag), `contracts-taken`
+(`career:contracts-taken`) and `contracts-barstow` (Barstow's generated offers, the place on each
+terms line).
+
+**Look check.** <pending the user's verdict on the captures>
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The Contracts tab shows the board on the left page and the picked job with its terms on
 the right, and the user has judged the chart and this spread on real captures.

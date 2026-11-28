@@ -58,6 +58,10 @@ internal sealed class CareerContractsPage : CareerScrapbookPage
     /// <inheritdoc/>
     public override OriginalScreen Screen => OriginalScreen.CareerContracts;
 
+    /// <summary>The picked offer's id and the points spent on it. The logbook's Contracts spread draws them, its
+    /// presses coming here.</summary>
+    public (int? Pick, Negotiation Terms) Bargain => (_pick, _terms);
+
     /// <inheritdoc/>
     public override void BuildRows(List<OriginalRow> rows)
     {

@@ -38,9 +38,9 @@ public class OriginalLogbookTests
         var shell = Bridge(logbook: true, out _);
         Assert.DoesNotContain(shell.Rows, r => r.Key == OriginalLogbookScreen.LogCoverKey);
 
-        Press(shell, OriginalLogbookScreen.TabKey(1));
+        Press(shell, OriginalLogbookScreen.TabKey(2));
 
-        Assert.Equal(OriginalScreen.CareerContracts, shell.Screen);
+        Assert.Equal(OriginalScreen.CareerHangar, shell.Screen);
         Assert.Contains(shell.Rows, r => r.Key == OriginalLogbookScreen.LogCoverKey && r.Covers);
         var board = shell.Compose();
         Assert.Contains(board.Overlays.SelectMany(o => o.Pictures), p => p.Art.Name.EndsWith("page_right.png.bin", StringComparison.Ordinal));
@@ -351,6 +351,96 @@ public class OriginalLogbookTests
         Press(shell, OriginalLogbookScreen.ClosedLogKey);
         Assert.Equal(OriginalScreen.CareerCrew, shell.Screen);
         Assert.Equal(3, Highlighted(shell));
+    }
+
+    [Fact]
+    public void TheContractsSpread_PicksNegotiatesAcceptsAndAbandons_ThroughTheBoardsRows()
+    {
+        var shell = Bridge(logbook: true, out var career);
+        var state = career.Current!;
+        Press(shell, OriginalLogbookScreen.TabKey(1));
+
+        // The offers down the left page with the board's keys and heads, the plaques at the right page's foot.
+        var offers = shell.Rows.Where(r => r.Key.StartsWith(CareerContractsPage.OfferRowPrefix, StringComparison.Ordinal)).ToList();
+        Assert.Equal(state.Voyage.Board.Offers.Count, offers.Count);
+        Assert.Equal(state.Voyage.Board.Offers.Select(o => CareerContractsContent.BoardHead(state, o, career.Weather)), offers.Select(r => r.Label));
+        Assert.All(offers, r => Assert.True(OnPage(r, right: false), r.Key));
+        Assert.All(new[] { CareerContractsPage.AcceptKey, CareerContractsPage.FlyKey, CareerContractsPage.AbandonKey }, k => Assert.True(OnPage(Row(shell, k), right: true), k));
+        Assert.False(Row(shell, CareerContractsPage.AcceptKey).Enabled);
+        Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerContractsPage.MoreRowPrefix, StringComparison.Ordinal));
+        Assert.Contains("CONTRACT BOARD", Lines(shell));
+        Assert.Contains("Pick a job from the board, then ACCEPT it.", Lines(shell));
+        Assert.Contains(CareerContractsContent.BoardTerms(state, state.Voyage.Board.Offers[0], career.Weather), Lines(shell));
+
+        // A pick washes its row, shows THE JOB and its terms, and a point goes on the fee.
+        var offer = state.Voyage.Board.Offers[0];
+        Press(shell, CareerContractsPage.OfferRowPrefix + "0");
+        Assert.Null(state.Jobs.ActiveContract);
+        Assert.True(Row(shell, CareerContractsPage.AcceptKey).Enabled);
+        Assert.Contains(shell.Compose().Overlays.SelectMany(o => o.Fills), f => f is { R: 255, G: 255, B: 255 } && f.X == offers[0].X && f.Y == offers[0].Y);
+        Assert.Contains("2 of 2 negotiation points left", Lines(shell));
+        Assert.All(shell.Rows.Where(r => r.Key.StartsWith(CareerContractsPage.LessRowPrefix, StringComparison.Ordinal)), r => Assert.True(!r.Enabled && OnPage(r, right: true)));
+        Press(shell, CareerContractsPage.MoreRowPrefix + "0");
+        Assert.Contains("1 of 2 negotiation points left", Lines(shell));
+        Assert.True(Row(shell, CareerContractsPage.LessRowPrefix + "0").Enabled);
+
+        // ACCEPT takes it on its terms, saved; the offers grey, FLY and ABANDON go live.
+        Press(shell, CareerContractsPage.AcceptKey);
+        Assert.Equal(offer.Id, state.Jobs.ActiveContract!.Id);
+        Assert.Equal(new Negotiation(1, 0, 0), state.Jobs.ActiveContract.Terms);
+        Assert.All(shell.Rows.Where(r => r.Key.StartsWith(CareerContractsPage.OfferRowPrefix, StringComparison.Ordinal)), r => Assert.False(r.Enabled));
+        Assert.True(Row(shell, CareerContractsPage.FlyKey).Enabled);
+        Assert.Contains("Negotiated: Fee 1, Salvage 0, Expenses 0, No questions 0", Lines(shell));
+        Assert.True(career.Open(state.Name));
+        Assert.Equal(offer.Id, career.Current!.Jobs.ActiveContract!.Id);
+
+        state = career.Current;
+        Press(shell, CareerContractsPage.AbandonKey);
+        Assert.Null(state.Jobs.ActiveContract);
+        Assert.False(Row(shell, CareerContractsPage.AbandonKey).Enabled);
+        Assert.Equal(OriginalScreen.CareerContracts, shell.Screen);
+    }
+
+    [Fact]
+    public void TheContractsSpread_FliesTheTakenContract_OntoTheFlightCheck()
+    {
+        var shell = Bridge(logbook: true, out var career);
+        Press(shell, OriginalLogbookScreen.TabKey(1));
+        Press(shell, CareerContractsPage.OfferRowPrefix
+            + career.Current!.Voyage.Board.Offers.ToList().FindIndex(o => o.Job != JobType.Duel).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Press(shell, CareerContractsPage.AcceptKey);
+
+        Press(shell, CareerContractsPage.FlyKey);
+        Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
+        Press(shell, nameof(BoardButton.GoToFlightCheck));
+        Assert.Equal(OriginalScreen.CareerFlightCheck, shell.Screen);
+        Assert.NotNull(shell.Career!.Sortie);
+    }
+
+    [Fact]
+    public void TheContractsSpread_HangsTheRadiosRevealsOnAFocusedOtherOffer()
+    {
+        var shell = Bridge(logbook: true, out var career);
+        var state = career.Current!;
+        state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, Zeppelin.MaxLevel);
+        state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
+        Press(shell, OriginalLogbookScreen.TabKey(1));
+        int revealing = state.Voyage.Board.Offers.ToList().FindIndex(o => CareerContractsContent.Revealed(state, o, career.Weather).Count > 0);
+        Assert.True(revealing >= 0, "no offer on the board hides anything");
+
+        ((IOriginalScreenHost)shell).FocusKey(CareerContractsPage.OfferRowPrefix + revealing.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        var tag = Assert.Single(shell.Compose().Overlays.SelectMany(o => o.Pictures), p => p.Art.Name.EndsWith("string_tag.png.bin", StringComparison.Ordinal));
+        Assert.True(tag.X + 20f >= CareerLogbookChrome.LeftPageX && tag.X + 20f + CareerLogbookChrome.TagWidth <= CareerLogbookChrome.LeftPageX + CareerLogbookChrome.PageWidth);
+        Assert.Contains(CareerContractsContent.Revealed(state, state.Voyage.Board.Offers[revealing], career.Weather)[0], Lines(shell));
+    }
+
+    // Whether a row lies in a page's writing, the left page's or the right's.
+    private static bool OnPage(OriginalRow row, bool right)
+    {
+        float x = right ? CareerLogbookChrome.RightPageX : CareerLogbookChrome.LeftPageX;
+        return row.X >= x && row.X + row.Width <= x + CareerLogbookChrome.PageWidth
+            && row.Y >= CareerLogbookChrome.PageY && row.Y + row.Height <= CareerLogbookChrome.PageY + CareerLogbookChrome.PageHeight;
     }
 
     // The tab whose plate shows its lit frame, the slot's second, right of the first.

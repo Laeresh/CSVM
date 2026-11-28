@@ -45,7 +45,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             ? new BoardArt(BoardArtLibrary.Ui, plaqueRow.Art[0], plaqueRow.Frames)
             : null);
         _sorties = new CareerSortieHost(this, career, host, CampaignLayout.Over(layout), captainPads ?? (() => Array.Empty<int>()));
-        var contracts = new CareerContractsPage(this, career, _chrome);
+        var contracts = Contracts = new CareerContractsPage(this, career, _chrome);
         var hangar = new CareerHangarPage(this, career, _chrome, refit);
         var reputation = new CareerReputationPage(this, career, _chrome);
         _pages = new CareerScrapbookPage[]
@@ -73,6 +73,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     /// <summary>The sortie being readied, null outside its three boards.</summary>
     public CareerSortieDraft? Sortie => _sorties.Sortie;
+
+    /// <summary>The contract board page, whose pick the logbook's Contracts spread draws.</summary>
+    internal CareerContractsPage Contracts { get; }
 
     /// <summary>Whether seat 0's typed characters feed the name box.</summary>
     internal bool CapturingText =>

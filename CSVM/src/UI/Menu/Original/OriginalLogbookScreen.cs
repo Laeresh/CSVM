@@ -58,9 +58,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         _host = host ?? throw new ArgumentNullException(nameof(host));
         _scrapbook = scrapbook ?? throw new ArgumentNullException(nameof(scrapbook));
         _chrome = new CareerLogbookChrome(host);
-        _pages = Array.ConvertAll(Tabs, t => t.Screen == OriginalScreen.CareerBridge
-            ? new CareerChartPage(this, career, _chrome)
-            : new CareerLogbookPage(this, career, _chrome, t.Screen));
+        _pages = Array.ConvertAll(Tabs, t => t.Screen switch
+        {
+            OriginalScreen.CareerBridge => new CareerChartPage(this, career, _chrome),
+            OriginalScreen.CareerContracts => new CareerContractsSpread(this, career, _chrome, scrapbook.Contracts),
+            _ => new CareerLogbookPage(this, career, _chrome, t.Screen),
+        });
     }
 
     /// <summary>The tab showing, its index into the rail, or -1 off the logbook.</summary>
@@ -74,10 +77,17 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <inheritdoc/>
     public bool Owns(OriginalScreen screen) => Array.Exists(Tabs, t => t.Screen == screen);
 
-    /// <summary>Poses <c>--menu=career:chart</c>: the map aid's gang on the chart with Hollywood picked, its tag
-    /// and TRAVEL showing. False for any other aid, which the scrapbook's pose aid takes.</summary>
+    /// <summary>Poses <c>--menu=career:chart</c>, the map aid's gang on the chart with Hollywood's tag and TRAVEL.
+    /// The aid <c>career:contracts-taken</c> shows the bridge aid's taken contract on the Contracts spread. False
+    /// for any other aid, which the scrapbook's pose aid takes.</summary>
     public bool Pose(string aid)
     {
+        if (aid == CareerPoseAid.Aid + ":contracts-taken" && _scrapbook.Pose(CareerPoseAid.Aid + ":bridge"))
+        {
+            OpenTab(1);
+            return true;
+        }
+
         if (aid != CareerPoseAid.Aid + ":chart" || !_scrapbook.Pose(CareerPoseAid.Aid + ":map"))
         {
             return false;
@@ -192,7 +202,10 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         page.ComposeTable(layers);
         if (page.Spread)
         {
-            CareerLogbookChrome.ComposeLog(log);
+            // The open log is laid on its own, so a page's fills (a picked row's wash) draw over its paper.
+            var paper = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+            CareerLogbookChrome.ComposeLog(paper);
+            layers.AddPage(paper, 0f);
         }
 
         page.Compose(rows, focus, log);
@@ -219,10 +232,10 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <summary>Raises a pending event's box, as the bridge does on arrival.</summary>
     internal void AskEvent() => _scrapbook.AskEvent();
 
-    /// <summary>A press on a bridge row the chart keeps: WAIT A DAY, the skip, the event sortie or SCUTTLE.
-    /// The scrapbook's bridge page does it, since the bridge's screen shows. One set of actions serves both
-    /// drawings until D41 moves them.</summary>
-    internal void BridgeAction(OriginalRow row) => _scrapbook.Activate(row);
+    /// <summary>A press on a row a page keeps from its scrapbook twin with its key, such as WAIT A DAY or ACCEPT.
+    /// The scrapbook page of the screen showing does it. One set of actions serves both drawings until D41
+    /// moves them.</summary>
+    internal void ScrapbookAction(OriginalRow row) => _scrapbook.Activate(row);
 
     /// <summary>Opens the last spread shown, the closed log's door.</summary>
     internal void OpenLast() => OpenTab(_last);

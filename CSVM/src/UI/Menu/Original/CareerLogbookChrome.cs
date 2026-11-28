@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using CSVM.Display;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
@@ -38,6 +40,22 @@ internal sealed class CareerLogbookChrome
     internal const float PageWidth = 392f;
     internal const float PageHeight = 462f;
 
+    /// <summary>A spread's metrics, alike on every page. The writing stands inset from the paper's edges, under a
+    /// heading, above the foot. They are the prototype's page padding at its 0.75 scale.</summary>
+    internal const float PageInset = 24f;
+    internal const float TextWidth = PageWidth - (2f * PageInset);
+    internal const float HeadingTop = PageY + 18f;
+    internal const float BodyTop = HeadingTop + 34f;
+    internal const float PageFoot = PageY + PageHeight - 16f;
+
+    /// <summary>The plaques along a page's foot, sharing its writing width.</summary>
+    internal const float FootPlaqueHeight = 26f;
+    internal const float FootPlaqueGap = 8f;
+
+    /// <summary>A string tag's body, its eyelet at the top left.</summary>
+    internal const float TagWidth = 195f;
+    internal const float TagHeight = 117f;
+
     private const string Art = "res://data/logbook/";
 
     // A slot's file holds it at twice its authored size (slots.json's scale).
@@ -61,6 +79,14 @@ internal sealed class CareerLogbookChrome
     // The stopwatch hand's middle above its pivot: the hand's frame is 38 tall about a pivot 30 down.
     private const float HandReach = 11f;
 
+    // A string tag's frame round its body, and its text's inset and pitch.
+    private const float TagMargin = 20f;
+    private const float TagPad = 6f;
+    private const float TagPitch = 12f;
+
+    // A picked row's wash over the paper, the prototype's white at 22 %.
+    private const float PickedWash = 0.22f;
+
     private static readonly BoardTint Brass = new(240, 216, 144);
     private static readonly BoardTint RailText = new(201, 192, 168);
     private static readonly BoardTint TabOff = new(217, 203, 164);
@@ -79,6 +105,61 @@ internal sealed class CareerLogbookChrome
 
     /// <summary>The ink of the writing on the table's paper.</summary>
     internal static BoardTint Ink { get; } = new(40, 28, 20);
+
+    /// <summary>The paler ink of a row that is off and of the lines under a row.</summary>
+    internal static BoardTint Faded { get; } = new(104, 86, 64);
+
+    /// <summary>The red ink of a refusal.</summary>
+    internal static BoardTint Alarm { get; } = new(150, 32, 22);
+
+    /// <summary>The type on a page: its heading, a row's own words, and the lines under a row.</summary>
+    internal static float HeadingSize { get; } = ChromeType.Size(ChromeSize.Title);
+
+    internal static float RowSize { get; } = ChromeType.Size(ChromeSize.Text);
+
+    internal static float DetailSize { get; } = ChromeType.Size(ChromeSize.Caption);
+
+    /// <summary>Where a page's writing starts: the left page's, or the right's.</summary>
+    public static float TextX(bool right) => (right ? RightPageX : LeftPageX) + PageInset;
+
+    /// <summary>A page's heading at its top.</summary>
+    public static void ComposeHeading(BoardLayers layers, string text, bool right) =>
+        Write(layers, text, TextX(right), HeadingTop, TextWidth, HeadingSize, bold: true);
+
+    /// <summary>Plaque <paramref name="slot"/> of <paramref name="count"/> along a page's foot, the right page's
+    /// unless <paramref name="right"/> is false.</summary>
+    public static OriginalRow FootPlaque(string key, string label, int slot, int count, bool enabled, bool right = true)
+    {
+        float width = (TextWidth - ((count - 1) * FootPlaqueGap)) / count;
+        return new OriginalRow(key, label, OriginalRowKind.TextButton, TextX(right) + (slot * (width + FootPlaqueGap)),
+            PageFoot - FootPlaqueHeight, width, FootPlaqueHeight, enabled, 0, null);
+    }
+
+    /// <summary>One line in the paper's ink, kept to its width: a longer one scrolls.</summary>
+    public static void Write(BoardLayers layers, string text, float x, float y, float width, float size, bool bold, BoardTint? colour = null)
+    {
+        ArgumentNullException.ThrowIfNull(layers);
+        layers.Lines.Add(new BoardLine(text, x, y, width, size, BoardInk.Row, Bold: bold, Colour: colour ?? Ink) { Marquee = true });
+    }
+
+    /// <summary>Lines in the paper's ink as one block at one pitch, each wrapped to the width.</summary>
+    public static void Block(BoardLayers layers, IEnumerable<string> lines, float x, float y, float width, float pitch)
+    {
+        ArgumentNullException.ThrowIfNull(layers);
+        layers.Lines.Add(new BoardLine(string.Join("\n", lines), x, y, width, ChromeType.Size(ChromeSize.Note), BoardInk.Row,
+            Leading: pitch, Colour: Ink));
+    }
+
+    /// <summary>A string tag whose body's top left stands at (x, y): its first line bold beside the eyelet, the
+    /// rest in one block under it.</summary>
+    public static void ComposeTag(BoardLayers layers, float x, float y, IReadOnlyList<string> lines)
+    {
+        ArgumentNullException.ThrowIfNull(layers);
+        ArgumentNullException.ThrowIfNull(lines);
+        layers.Pictures.Add(Picture("string_tag", x - TagMargin, y - TagMargin, 235f, 157f));
+        Write(layers, lines[0], x + 20f, y + TagPad, TagWidth - 26f, ChromeType.Size(ChromeSize.Body), bold: true);
+        Block(layers, lines.Skip(1), x + 10f, y + TagPad + 19f, TagWidth - 16f, TagPitch);
+    }
 
     /// <summary>A tab plate's row rectangle on the rail.</summary>
     public static OriginalRow TabRow(string key, string label, int tab) =>
@@ -181,6 +262,24 @@ internal sealed class CareerLogbookChrome
         if (focused)
         {
             Outline(row, FocusOutset, layers);
+        }
+    }
+
+    /// <summary>A list row on a page, washed while <paramref name="picked"/>. Its words stand at its top, faded while
+    /// off, under the focus mark. The lines under the words are the page's.</summary>
+    public void ComposeListRow(OriginalRow row, bool focused, bool picked, BoardLayers layers)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(layers);
+        if (picked)
+        {
+            layers.Fills.Add(new BoardFill(row.X, row.Y, row.Width, row.Height, 255, 255, 255, PickedWash));
+        }
+
+        Write(layers, row.Label, row.X + 4f, row.Y + 2f, row.Width - 8f, RowSize, bold: true, row.Enabled ? Ink : Faded);
+        if (focused)
+        {
+            Outline(row, 0f, layers);
         }
     }
 

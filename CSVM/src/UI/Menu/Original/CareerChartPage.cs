@@ -22,20 +22,18 @@ internal sealed class CareerChartPage : CareerLogbookPage
     internal const float ColumnWidth = 160f;
 
     /// <summary>A string tag's body.</summary>
-    internal const float TagWidth = 195f;
-    internal const float TagHeight = 117f;
+    internal const float TagWidth = CareerLogbookChrome.TagWidth;
+    internal const float TagHeight = CareerLogbookChrome.TagHeight;
 
-    // How far a tag stands off its pin, and its frame round its body.
+    // How far a tag stands off its pin.
     private const float TagGapX = 15f;
     private const float TagGapY = 12f;
-    private const float TagMargin = 20f;
 
     // A note's frame round its body and the text's inset and pitch. The moored note holds its heading and up
     // to three lines at one height, so the plaques under it never move.
     private const float NoteMargin = 8f;
     private const float Pad = 6f;
     private const float Pitch = 14f;
-    private const float TagPitch = 12f;
     private const float MooredHeight = (4f * Pitch) + 2f + (2f * Pad);
 
     private const float PlaqueHeight = 26f;
@@ -170,7 +168,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
                 break;
             default:
                 _trip = null;
-                Router.BridgeAction(row);
+                Router.ScrapbookAction(row);
                 break;
         }
     }
@@ -210,10 +208,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
         if (picked != null)
         {
             var (tx, ty) = TagAt(picked);
-            layers.Pictures.Add(CareerLogbookChrome.Picture("string_tag", tx - TagMargin, ty - TagMargin, 235f, 157f));
-            var lines = CareerMapContent.PortTag(state, picked);
-            Write(layers, lines[0], tx + 20f, ty + Pad, TagWidth - 26f, ChromeType.Size(ChromeSize.Body), bold: true);
-            Block(layers, lines.Skip(1), tx + 10f, ty + Pad + 19f, TagWidth - 16f, TagPitch);
+            CareerLogbookChrome.ComposeTag(layers, tx, ty, CareerMapContent.PortTag(state, picked));
         }
     }
     /// <summary>A pin draws its focus ring round the pin; the closed log, its cover; every other row, a plaque.</summary>
@@ -255,18 +250,10 @@ internal sealed class CareerChartPage : CareerLogbookPage
         float height = fit ? Math.Min(body.Height, (2f * Pad) + Pitch + 2f + (lines.Count * Pitch)) : body.Height;
         layers.Pictures.Add(CareerLogbookChrome.Picture(slot, body.X - NoteMargin, body.Y - NoteMargin, frameWidth, frameHeight,
             drawnWidth: body.Width + (2f * NoteMargin), drawnHeight: height + (2f * NoteMargin)));
-        Write(layers, heading, body.X + Pad, body.Y + Pad, body.Width - (2f * Pad), headingSize, bold: true);
-        Block(layers, lines, body.X + Pad, body.Y + Pad + Pitch + 2f, body.Width - (2f * Pad), Pitch);
+        CareerLogbookChrome.Write(layers, heading, body.X + Pad, body.Y + Pad, body.Width - (2f * Pad), headingSize, bold: true);
+        CareerLogbookChrome.Block(layers, lines, body.X + Pad, body.Y + Pad + Pitch + 2f, body.Width - (2f * Pad), Pitch);
     }
 
-    // Lines in the paper's ink as one block at one pitch, each wrapped to the width.
-    private static void Block(BoardLayers layers, IEnumerable<string> lines, float x, float y, float width, float pitch) =>
-        layers.Lines.Add(new BoardLine(string.Join("\n", lines), x, y, width, ChromeType.Size(ChromeSize.Note), BoardInk.Row,
-            Leading: pitch, Colour: CareerLogbookChrome.Ink));
-
-    // One line in the paper's ink, kept to its width: a longer one scrolls.
-    private static void Write(BoardLayers layers, string text, float x, float y, float width, float size, bool bold) =>
-        layers.Lines.Add(new BoardLine(text, x, y, width, size, BoardInk.Row, Bold: bold, Colour: CareerLogbookChrome.Ink) { Marquee = true });
     // The open career. Another gang's opening drops the pick and the trip told of.
     private CareerState? Follow()
     {
