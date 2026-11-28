@@ -112,6 +112,16 @@ public sealed class Factions
     /// <summary>The faction <paramref name="id"/>, or null for none or an id the table lacks.</summary>
     public Faction? Of(string? id) => id == null ? null : Array.Find(_all, f => f.Id == id);
 
+    /// <summary>The stock airframe ids faction <paramref name="id"/> flies: its livery's Instant Action
+    /// group's aircraft. Empty for none, an unknown id or a faction with no livery.</summary>
+    public IReadOnlyList<int> AirframesOf(string? id)
+    {
+        string? livery = Of(id)?.Livery;
+        var group = Mech3.InstantAction.Militias.FirstOrDefault(m => m.Name == livery).Aircraft ?? Array.Empty<string>();
+        var stock = Mech3.InstantAction.Airframes;
+        return Enumerable.Range(0, stock.Count).Where(a => group.Contains(stock[a].Name)).ToList();
+    }
+
     /// <summary><paramref name="contract"/> with its employer and target faction. The employer is of its
     /// <see cref="EmployerKind"/> and offers its job where one does. The port's owner weighs
     /// <see cref="CareerTunes.HomeNationWeight"/>. The target is one of the employer's enemies, a pirate

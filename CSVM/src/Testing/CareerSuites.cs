@@ -46,7 +46,7 @@ internal static class CareerSuites
     // A threat 3 cargo raid on Hawaii (B11): cargozep1 from M01 and its escort.
     private const ulong RaidSeed = 47;
 
-    // A threat 3 escort on Hawaii far from the mooring (B14): cargozep1 from M01, two raiders then two.
+    // A threat 3 escort on Hawaii far from the mooring (B14): cargozep1 from M01, three raiders then two.
     private const ulong EscortSeed = 9;
 
     // A threat 3 ground defence on Hawaii far from the mooring (B19): three buildings, four flak, three raiders then one.
