@@ -149,10 +149,10 @@ public class CareerFactionsTests
     public void TheSortie_CarriesTheTargetsLivery_AndAMapNationFliesTheShippedSkins()
     {
         var contract = ContractBoard.FirstOffer(Seed);
-        Assert.Equal(Table.Of(contract.TargetFaction)!.Livery, CareerDirector.SortieOf(contract, 0).Livery);
-        Assert.Equal(contract.TargetFaction, CareerDirector.SortieOf(contract, 0).Target);
-        Assert.Null(CareerDirector.SortieOf(contract with { TargetFaction = "Empire State" }, 0).Livery);
-        Assert.Null(CareerDirector.SortieOf(contract with { TargetFaction = null }, 0).Livery);
+        Assert.Equal(Table.Of(contract.TargetFaction)!.Livery, CareerSorties.SortieOf(contract, 0).Livery);
+        Assert.Equal(contract.TargetFaction, CareerSorties.SortieOf(contract, 0).Target);
+        Assert.Null(CareerSorties.SortieOf(contract with { TargetFaction = "Empire State" }, 0).Livery);
+        Assert.Null(CareerSorties.SortieOf(contract with { TargetFaction = null }, 0).Livery);
     }
 
     // Each pinned --career-seed= suite's first offer, as the board rolled it before any faction.

@@ -144,9 +144,9 @@ public class CareerNegotiationTests
         feature.Start("Rusty Gulls");
         var state = feature.Current!;
         var active = state.Accept(state.Voyage.Board.Offers[0].Id, new Negotiation(2, 0, 0))!;
-        var spec = SessionSpec.FromCareer(SessionSpec.Parse(Array.Empty<string>()), CareerDirector.ChapterOf(active),
-            CareerDirector.SortieOf(active, 0), new[] { "player_bhawk" });
-        var rebuilt = CareerDirector.ContractFor(spec)!.Value.Contract;
+        var spec = SessionSpec.FromCareer(SessionSpec.Parse(Array.Empty<string>()), CareerSorties.ChapterOf(active),
+            CareerSorties.SortieOf(active, 0), new[] { "player_bhawk" });
+        var rebuilt = CareerSorties.ContractFor(spec)!.Value.Contract;
         Assert.Equal((0, Negotiation.None), (rebuilt.Fee, rebuilt.Terms));
 
         var outcome = feature.CompleteSortie(active, new SortieResult { PrimaryMet = true })!;

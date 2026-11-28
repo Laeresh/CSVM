@@ -32,7 +32,7 @@ public class CareerClientDefenceTests
     {
         foreach (var port in CareerPorts.All)
         {
-            Assert.True(CareerDirector.CanFly(port.World, JobType.ClientDefence));
+            Assert.True(CareerSorties.CanFly(port.World, JobType.ClientDefence));
         }
 
         var counts = BoardDays(CareerPorts.Start, 1000).GroupBy(o => o.Job).ToDictionary(g => g.Key, g => g.Count());
@@ -87,7 +87,7 @@ public class CareerClientDefenceTests
         var contract = Contract(3, 11);
         var farPandora = Site(SiteCatalogue.PandoraNode, "M04") with { Position = new Vector3(40_000f, 130f, 0f) };
 
-        var spec = CareerDirector.Generate("C3", contract, Catalogue(farPandora, client), 1)!;
+        var spec = CareerSorties.Generate("C3", contract, Catalogue(farPandora, client), 1)!;
 
         Assert.Equal(client, spec.Client);
         Assert.Equal(client.Position, spec.Centre);
@@ -114,8 +114,8 @@ public class CareerClientDefenceTests
         var near = Site(SiteCatalogue.PandoraNode, "M04") with { Position = new Vector3(1000f, 130f, 0f) };
         var far = near with { Position = new Vector3(40_000f, 130f, 0f) };
 
-        var withGang = CareerDirector.Generate("C3", Contract(3, 11), Catalogue(near, client), 1)!;
-        var alone = CareerDirector.Generate("C3", Contract(3, 11), Catalogue(far, client), 1)!;
+        var withGang = CareerSorties.Generate("C3", Contract(3, 11), Catalogue(near, client), 1)!;
+        var alone = CareerSorties.Generate("C3", Contract(3, 11), Catalogue(far, client), 1)!;
 
         Assert.Equal((SiteCatalogue.PandoraNode, client), (withGang.Zeppelin?.Node, withGang.Client));
         Assert.Equal(((string?)null, client), (alone.Zeppelin?.Node, alone.Client));
@@ -152,12 +152,12 @@ public class CareerClientDefenceTests
     [InlineData("C5", "workersvoyagezep", "M02", 9)]
     public void EachWorld_HasItsClient(string chapter, string node, string mission, int bags)
     {
-        var harvested = CareerDirector.HarvestSites(chapter, TestZrdr.Root, TestZrdr.Chapter(chapter), TestZrdr.Mission);
+        var harvested = CareerSorties.HarvestSites(chapter, TestZrdr.Root, TestZrdr.Chapter(chapter), TestZrdr.Mission);
         var client = harvested.Client!.Value;
         var record = Zeppelins.Load(TestZrdr.Mission(chapter, client.Mission)).Single(d => d.Node == client.Node);
 
-        int near = Enumerable.Range(1, 40).Count(seed => CareerDirector.Generate(chapter, Contract(3, (ulong)seed, chapter), harvested, 1)!.Zeppelin != null);
-        int required = CareerDirector.ClientRequired(record.Healthy.Count);
+        int near = Enumerable.Range(1, 40).Count(seed => CareerSorties.Generate(chapter, Contract(3, (ulong)seed, chapter), harvested, 1)!.Zeppelin != null);
+        int required = CareerSorties.ClientRequired(record.Healthy.Count);
         _out.WriteLine($"{chapter}: client {client.Node} from {client.Mission} ({client.Team ?? "unauthored"}) at ({client.Position.X:0},{client.Position.Y:0},{client.Position.Z:0}), {record.LeftCannons.Count + record.RightCannons.Count} cannon(s), lost below {required} of {record.Healthy.Count} gas bags (record {record.NumHealthyRequired}); {near} of 40 near the mooring");
         Assert.Equal((node, mission, bags), (client.Node, client.Mission, record.Healthy.Count));
         Assert.Equal(record.Position, client.Position);
@@ -172,7 +172,7 @@ public class CareerClientDefenceTests
     [InlineData(0, 0)]
     public void AClientHull_IsLostAtHalfItsBagsDown_RoundedUp(int bags, int required)
     {
-        Assert.Equal(required, CareerDirector.ClientRequired(bags));
+        Assert.Equal(required, CareerSorties.ClientRequired(bags));
         if (bags > 0)
         {
             int lostAt = (bags + 1) / 2;
@@ -187,9 +187,9 @@ public class CareerClientDefenceTests
     [InlineData(FarClientSeed, false)]
     public void TheSuitesSeeds_FlyNearAndFarOnHawaii(ulong seed, bool near)
     {
-        var harvested = CareerDirector.HarvestSites("C3", TestZrdr.Root, TestZrdr.Chapter("C3"), TestZrdr.Mission);
+        var harvested = CareerSorties.HarvestSites("C3", TestZrdr.Root, TestZrdr.Chapter("C3"), TestZrdr.Mission);
         var offer = ContractBoard.FirstOffer(seed);
-        var spec = CareerDirector.Generate("C3", offer, harvested, 1)!;
+        var spec = CareerSorties.Generate("C3", offer, harvested, 1)!;
         _out.WriteLine($"seed {seed}: {offer.Job} threat {offer.Threat}, {spec.Enemies.Count(e => e.Wave == EnemyWave.Initial)} + {spec.Enemies.Count(e => e.Wave == EnemyWave.Reserve)} raiders, near {spec.Zeppelin != null}");
         Assert.Equal(("C3", JobType.ClientDefence, 3), (offer.Chapter, offer.Job, offer.Threat));
         Assert.Equal(near, spec.Zeppelin != null);

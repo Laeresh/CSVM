@@ -281,7 +281,7 @@ public partial class Launcher : Node3D
         // effects, and the warnings below, emitted before the log so they read in launch order.
         _cli = SessionSpec.Parse(OS.GetCmdlineUserArgs());
         // A --career-seed= sortie names its chapter here, so the mip bias below is the chapter it flies.
-        _cli = Session.Career.CareerDirector.ResolveSpec(_cli);
+        _cli = Session.Career.CareerSorties.ResolveSpec(_cli);
         _spec = _cli;
         // Before anything opens a store: every one of them resolves against this folder.
         UserData.Settle(repoRoot, _exported, OS.GetCmdlineUserArgs());
@@ -2182,9 +2182,9 @@ public partial class Launcher : Node3D
         _careerFlown = sortie.Contract;
         _careerLaunch = OpenCareer()?.Snapshot() is { } snapshot ? (snapshot, sortie.Contract, _exitDestination) : null;
         var spec = sortie.Order is { } order && OpenCareer()?.Current is { } career
-            ? Session.Career.CareerDirector.SortieOf(order, career)
-            : Session.Career.CareerDirector.SortieOf(sortie.Contract, sortie.Wingmen);
-        _spec = SessionSpec.FromCareer(_cli, Session.Career.CareerDirector.ChapterOf(sortie.Contract), spec, planes, fits, customs);
+            ? Session.Career.CareerSorties.SortieOf(order, career)
+            : Session.Career.CareerSorties.SortieOf(sortie.Contract, sortie.Wingmen);
+        _spec = SessionSpec.FromCareer(_cli, Session.Career.CareerSorties.ChapterOf(sortie.Contract), spec, planes, fits, customs);
         StepSortieSeed();
         BindMenuPads(pads);
         BeginLaunch();

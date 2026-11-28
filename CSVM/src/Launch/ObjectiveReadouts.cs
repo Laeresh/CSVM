@@ -109,7 +109,7 @@ internal static class ObjectiveReadouts
             }
 
             // A career strike's copied targets, which no table lists, ride the same cycles.
-            var career = inputs.Career?.Sites(state.Data.Messages);
+            var career = inputs.Career?.Site.Sites(state.Data.Messages);
             inputs.Roster.SetTargetObjectives(into =>
             {
                 sites.Collect(into);

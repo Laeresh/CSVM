@@ -37,8 +37,8 @@ public class CareerGroundDefenceTests
     [InlineData("C5", true)]
     public void AGroundDefence_FliesWhereAStrikeDoes(string chapter, bool flies)
     {
-        Assert.Equal(flies, CareerDirector.CanFly(chapter, JobType.GroundDefence));
-        Assert.Equal(CareerDirector.CanFly(chapter, JobType.Strike), CareerDirector.CanFly(chapter, JobType.GroundDefence));
+        Assert.Equal(flies, CareerSorties.CanFly(chapter, JobType.GroundDefence));
+        Assert.Equal(CareerSorties.CanFly(chapter, JobType.Strike), CareerSorties.CanFly(chapter, JobType.GroundDefence));
     }
 
     [Fact]
@@ -128,7 +128,7 @@ public class CareerGroundDefenceTests
     [InlineData(0, 0, false)]
     public void TheSite_IsLostPastHalfItsBuildings(int buildings, int down, bool lost)
     {
-        Assert.Equal(lost, CareerDirector.SiteLost(buildings, down, Tunes));
+        Assert.Equal(lost, CareerSorties.SiteLost(buildings, down, Tunes));
     }
 
     [Fact]
@@ -188,9 +188,9 @@ public class CareerGroundDefenceTests
     public void EachWorld_PlacesItsSiteInsideTheRadius(string chapter)
     {
         var harvested = CareerLandSites.Load(System.IO.Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_land_sites.json"))
-            .OnLand(chapter, CareerDirector.HarvestSites(chapter, TestZrdr.Root, TestZrdr.Chapter(chapter), TestZrdr.Mission));
-        var spec = CareerDirector.Generate(chapter, Contract(3, 1, chapter), harvested, 1);
-        if (!CareerDirector.CanFly(chapter, JobType.GroundDefence))
+            .OnLand(chapter, CareerSorties.HarvestSites(chapter, TestZrdr.Root, TestZrdr.Chapter(chapter), TestZrdr.Mission));
+        var spec = CareerSorties.Generate(chapter, Contract(3, 1, chapter), harvested, 1);
+        if (!CareerSorties.CanFly(chapter, JobType.GroundDefence))
         {
             Assert.Null(spec);
             return;
@@ -200,16 +200,16 @@ public class CareerGroundDefenceTests
         _out.WriteLine($"{chapter}: {buildings.Count} buildings, {spec.Targets.Count - buildings.Count} flak, {spec.Enemies.Count(e => e.Wave == EnemyWave.Initial)} + {spec.Enemies.Count(e => e.Wave == EnemyWave.Reserve)} raiders");
         Assert.NotEmpty(buildings);
         Assert.All(buildings, b => Assert.True(Flat(b, buildings[0]) <= Tunes.GroundDefenceRadius));
-        Assert.Equal(CareerDirector.ModelFor(chapter, MissionGenerator.FlakPrefab) != null, spec.Targets.Count > buildings.Count);
+        Assert.Equal(CareerSorties.ModelFor(chapter, MissionGenerator.FlakPrefab) != null, spec.Targets.Count > buildings.Count);
     }
 
     [ExtractedDataFact]
     public void TheSuitesSeed_IsAFarThreat3GroundDefence_OfThreeBuildingsOnHawaii()
     {
         var harvested = CareerLandSites.Load(System.IO.Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_land_sites.json"))
-            .OnLand("C3", CareerDirector.HarvestSites("C3", TestZrdr.Root, TestZrdr.Chapter("C3"), TestZrdr.Mission));
+            .OnLand("C3", CareerSorties.HarvestSites("C3", TestZrdr.Root, TestZrdr.Chapter("C3"), TestZrdr.Mission));
         var offer = ContractBoard.FirstOffer(GroundSeed);
-        var spec = CareerDirector.Generate("C3", offer, harvested, 1)!;
+        var spec = CareerSorties.Generate("C3", offer, harvested, 1)!;
         Assert.Equal(("C3", JobType.GroundDefence, 3), (offer.Chapter, offer.Job, offer.Threat));
         Assert.Null(spec.Zeppelin);
         Assert.Equal((3, 4), (spec.Targets.Count(t => t.Prefab != MissionGenerator.FlakPrefab), spec.Targets.Count(t => t.Prefab == MissionGenerator.FlakPrefab)));

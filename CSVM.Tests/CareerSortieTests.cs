@@ -23,18 +23,18 @@ public class CareerSortieTests
         Assert.True(spec.Career);
         Assert.Equal(SessionMode.Fly, spec.Mode);
 
-        var resolved = CareerDirector.SeatFreshGang(CareerDirector.ResolveSpec(spec), () => null);
-        Assert.Equal((CareerDirector.ChapterOf(ContractBoard.FirstOffer(7)), CareerDirector.HostMission), (resolved.Chapter, resolved.Mission));
-        var (contract, wingmen) = CareerDirector.ContractFor(resolved)!.Value;
+        var resolved = CareerSorties.SeatFreshGang(CareerSorties.ResolveSpec(spec), () => null);
+        Assert.Equal((CareerSorties.ChapterOf(ContractBoard.FirstOffer(7)), CareerDirector.HostMission), (resolved.Chapter, resolved.Mission));
+        var (contract, wingmen) = CareerSorties.ContractFor(resolved)!.Value;
         Assert.Equal(ContractBoard.FirstOffer(7), contract);
-        Assert.Equal(CareerDirector.SeedWingmen, wingmen);
-        Assert.Same(resolved, CareerDirector.SeatFreshGang(resolved, () => throw new InvalidOperationException("seated twice")));
+        Assert.Equal(CareerSorties.SeedWingmen, wingmen);
+        Assert.Same(resolved, CareerSorties.SeatFreshGang(resolved, () => throw new InvalidOperationException("seated twice")));
     }
 
     [Fact]
     public void CareerSeed_SeatsAFreshGang_TheCaptainInTheFirstPlane()
     {
-        var spec = CareerDirector.SeatFreshGang(SessionSpec.Parse(new[] { "--career-seed=7", "--plane=player_bhawk" }), () => null);
+        var spec = CareerSorties.SeatFreshGang(SessionSpec.Parse(new[] { "--career-seed=7", "--plane=player_bhawk" }), () => null);
         var seats = spec.CareerSortie!.Value.Seats!;
 
         Assert.Equal(CareerTunes.Default.StartingAirframes, seats.Select(s => s.Build.Airframe).ToArray());
@@ -61,7 +61,7 @@ public class CareerSortieTests
     public void CareerWingmanSkill_SetsTheSeedWingmansFourSkills_AndLeavesTheCaptain(int rating)
     {
         var flag = "--career-wingman-skill=" + rating.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var seats = CareerDirector.SeatFreshGang(SessionSpec.Parse(new[] { "--career-seed=7", flag }), () => null).CareerSortie!.Value.Seats!;
+        var seats = CareerSorties.SeatFreshGang(SessionSpec.Parse(new[] { "--career-seed=7", flag }), () => null).CareerSortie!.Value.Seats!;
 
         Assert.Equal(new[] { rating, rating, rating, rating }, seats[1].Pilot!.Skills);
         Assert.All(seats[0].Pilot!.Skills, s => Assert.Equal(0, s));
@@ -87,7 +87,7 @@ public class CareerSortieTests
         var tunes = CareerTunes.Default;
         // Each skill at its own value, so a stat read off the wrong skill shows.
         var skills = new[] { rating, 9 - rating, rating, 4 };
-        var v = CareerDirector.SkillsOf(new CareerPilotSpec(1, skills, (int)PilotTraits.None), tunes);
+        var v = CareerSorties.SkillsOf(new CareerPilotSpec(1, skills, (int)PilotTraits.None), tunes);
 
         Assert.Equal(new int?[] { rating, rating }, new[] { v.DeadEye, v.QuickDraw });
         Assert.Equal(new int?[] { 9 - rating, 9 - rating, 9 - rating }, new[] { v.NaturalTouch, v.SteadyHand, v.DareDevil });
@@ -100,14 +100,14 @@ public class CareerSortieTests
     {
         var tunes = CareerTunes.Default;
         int[] skills = { 5, 5, 5, 5 };
-        var plain = CareerDirector.SkillsOf(new CareerPilotSpec(1, skills, (int)PilotTraits.None), tunes);
-        var gunslinger = CareerDirector.SkillsOf(new CareerPilotSpec(1, skills, (int)(PilotTraits.Gunslinger | PilotTraits.Careful)), tunes);
+        var plain = CareerSorties.SkillsOf(new CareerPilotSpec(1, skills, (int)PilotTraits.None), tunes);
+        var gunslinger = CareerSorties.SkillsOf(new CareerPilotSpec(1, skills, (int)(PilotTraits.Gunslinger | PilotTraits.Careful)), tunes);
 
         Assert.Equal(5 + tunes.GunslingerDeadEyeBonus, gunslinger.DeadEye);
         Assert.Equal(5 + tunes.GunslingerQuickDrawBonus, gunslinger.QuickDraw);
         Assert.Equal((plain.NaturalTouch, plain.SixthSense, plain.Constitution), (gunslinger.NaturalTouch, gunslinger.SixthSense, gunslinger.Constitution));
 
-        var ace = CareerDirector.SkillsOf(new CareerPilotSpec(1, new[] { 9, 5, 5, 5 }, (int)PilotTraits.Gunslinger), tunes);
+        var ace = CareerSorties.SkillsOf(new CareerPilotSpec(1, new[] { 9, 5, 5, 5 }, (int)PilotTraits.Gunslinger), tunes);
         Assert.Equal((9, 9), (ace.DeadEye!.Value, ace.QuickDraw!.Value));
     }
 
@@ -115,13 +115,13 @@ public class CareerSortieTests
     public void FewerSeatsThanWingmen_FlyFewerWingmen()
     {
         var contract = new Contract(4, JobType.Strike, EmployerKind.Militia, 3, 5000, 2, 6, 99);
-        var seat = CareerDirector.SeatOf(new PlaneInstance(new CustomPlaneDef { Airframe = 10 }), 0, null);
+        var seat = CareerSorties.SeatOf(new PlaneInstance(new CustomPlaneDef { Airframe = 10 }), 0, null);
         SessionSpec Flying(params CareerSeatSpec[] seats) => SessionSpec.FromCareer(SessionSpec.Parse(Array.Empty<string>()),
-            "C3", CareerDirector.SortieOf(contract, 3) with { Seats = seats }, new[] { "player_bhawk" });
+            "C3", CareerSorties.SortieOf(contract, 3) with { Seats = seats }, new[] { "player_bhawk" });
 
-        Assert.Equal(0, CareerDirector.ContractFor(Flying())!.Value.Wingmen);
-        Assert.Equal(1, CareerDirector.ContractFor(Flying(seat, seat))!.Value.Wingmen);
-        Assert.Equal(3, CareerDirector.ContractFor(Flying(seat, seat, seat, seat, seat))!.Value.Wingmen);
+        Assert.Equal(0, CareerSorties.ContractFor(Flying())!.Value.Wingmen);
+        Assert.Equal(1, CareerSorties.ContractFor(Flying(seat, seat))!.Value.Wingmen);
+        Assert.Equal(3, CareerSorties.ContractFor(Flying(seat, seat, seat, seat, seat))!.Value.Wingmen);
     }
 
     [Fact]
@@ -134,7 +134,7 @@ public class CareerSortieTests
         plane.SetZoneDamage(ArmourZone.LeftWing, 7);
         var fit = new LoadoutChoice();
 
-        var seat = CareerDirector.SeatOf(plane, 3, fit);
+        var seat = CareerSorties.SeatOf(plane, 3, fit);
 
         Assert.Equal((3, plane.Build, (int)(PlaneParts.Gun2 | PlaneParts.Engine), fit), (seat.Plane, seat.Build, seat.DamagedParts, seat.Fit));
         Assert.Equal(new[] { 0, 0, 7, 0 }, seat.ZoneDamage.ToArray());
@@ -168,23 +168,23 @@ public class CareerSortieTests
     {
         var spec = SessionSpec.Parse(new[] { "--career-seed=abc" });
         Assert.False(spec.Career);
-        Assert.Null(CareerDirector.ContractFor(spec));
-        Assert.Equal(spec, CareerDirector.ResolveSpec(spec));
+        Assert.Null(CareerSorties.ContractFor(spec));
+        Assert.Equal(spec, CareerSorties.ResolveSpec(spec));
     }
 
     [Fact]
     public void AMenuSortie_CarriesItsContractsGeneratorInputs()
     {
         var contract = new Contract(4, JobType.Strike, EmployerKind.Militia, 3, 5000, 2, 6, 99, "C1");
-        var seat = CareerDirector.SeatOf(new PlaneInstance(new CustomPlaneDef { Airframe = 10 }), 0, null);
-        var spec = SessionSpec.FromCareer(SessionSpec.Parse(new[] { "--ia=x.json" }), CareerDirector.ChapterOf(contract),
-            CareerDirector.SortieOf(contract, 2) with { Seats = new[] { seat, seat, seat } }, new[] { "player_bhawk" });
+        var seat = CareerSorties.SeatOf(new PlaneInstance(new CustomPlaneDef { Airframe = 10 }), 0, null);
+        var spec = SessionSpec.FromCareer(SessionSpec.Parse(new[] { "--ia=x.json" }), CareerSorties.ChapterOf(contract),
+            CareerSorties.SortieOf(contract, 2) with { Seats = new[] { seat, seat, seat } }, new[] { "player_bhawk" });
 
-        var (back, wingmen) = CareerDirector.ContractFor(spec)!.Value;
+        var (back, wingmen) = CareerSorties.ContractFor(spec)!.Value;
         Assert.Equal((contract.Job, contract.Threat, contract.Seed, 2, "C1"), (back.Job, back.Threat, back.Seed, wingmen, back.Chapter));
         Assert.Equal(("C1", "IA1", SessionMode.Fly), (spec.Chapter, spec.Mission, spec.Mode));
         // The session's resolve keeps the world the launch named.
-        Assert.Equal(spec, CareerDirector.ResolveSpec(spec));
+        Assert.Equal(spec, CareerSorties.ResolveSpec(spec));
         Assert.Null(spec.IaPath);
     }
 

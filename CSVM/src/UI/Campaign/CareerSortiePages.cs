@@ -84,20 +84,20 @@ public sealed class CareerSortieDraft
         ArgumentNullException.ThrowIfNull(career);
         ArgumentNullException.ThrowIfNull(data);
         var contract = career.Current?.ActiveContract ?? throw new InvalidOperationException("no contract taken");
-        string world = chapter ?? CareerDirector.ChapterOf(contract);
+        string world = chapter ?? CareerSorties.ChapterOf(contract);
         MissionSpec? mission = null;
         EscapeMap? map = null;
         Func<string, int> cluster = _ => 0;
         try
         {
-            var harvested = CareerDirector.HarvestSites(world, data.Zrdr,
+            var harvested = CareerSorties.HarvestSites(world, data.Zrdr,
                 data.LoadChapter(world, CareerDirector.HostMission).ChapterZrdr, data.LoadMissionZrdr);
 
             // Only a real harvest reads the committed land file, which goes through Godot.
             var catalogue = harvested.GroundCandidates.Count > 0
                 ? CareerLandSites.Load().OnLand(world, harvested)
                 : harvested;
-            mission = CareerDirector.Generate(world, contract, catalogue, MissionGenerator.MaxWingmen,
+            mission = CareerSorties.Generate(world, contract, catalogue, MissionGenerator.MaxWingmen,
                 contract.Job is JobType.Bounty or JobType.Duel ? AceNames.Load() : null, career.Current!.Rivals.Target(contract, career.Current.Week)?.Spec,
                 career.Current.PendingDefenceKind);
             map = mission != null ? MapFor(data.Zrdr, world, mission) : null;
@@ -274,7 +274,7 @@ public sealed class CareerSortieDraft
         }
 
         string? target = c.TargetFaction ?? (c.Job == JobType.Defence
-            ? CareerDirector.DefenceFaction(State.PendingDefenceKind, State.PendingDefence ?? State.Voyage.Moored, State.Notoriety.HeatRegion, c.Seed)
+            ? CareerSorties.DefenceFaction(State.PendingDefenceKind, State.PendingDefence ?? State.Voyage.Moored, State.Notoriety.HeatRegion, c.Seed)
             : null);
         string? Name(string? id) => id == null ? null : Factions.Shipped.Of(id)?.Name ?? id;
         return (Name(c.EmployerFaction), Name(target)) switch

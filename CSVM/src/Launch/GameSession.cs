@@ -358,7 +358,7 @@ public partial class GameSession : Node3D
         // story position, not a chapter, and every path below is derived from those two fields.
         _spec = CampaignDirector.ResolveSeatedPlane(
             ResolveCampaignZeppelins(CampaignDirector.ResolveSpec(
-                CareerDirector.SeatFreshGang(CareerDirector.ResolveSpec(spec), () => StockLoadouts.Load()), ctx.Paths.Data.Zrdr), ctx.Paths.Data));
+                CareerSorties.SeatFreshGang(CareerSorties.ResolveSpec(spec), () => StockLoadouts.Load()), ctx.Paths.Data.Zrdr), ctx.Paths.Data));
         _paths = ctx.Paths;
         _courses = ctx.Courses;
         _decode = ctx.Decode;
@@ -726,7 +726,7 @@ public partial class GameSession : Node3D
             _career.FilmPlaying = () => _cutscene?.Playing == true;
             _career.BeginLaunchFilm = () => _cutscene?.BeginScripted(CareerDirector.LaunchFilm) == true;
             _career.EndLaunchFilm = () => _cutscene?.EndScripted();
-            _career.SwapCaptain = SwapCareerCaptain;
+            _career.Relaunch.SwapCaptain = SwapCareerCaptain;
             _career.MissionAnim = _paths.Data.LoadMissionAnim;
         }
 
@@ -2756,7 +2756,7 @@ public partial class GameSession : Node3D
         // is adopted beside them. Then its objectives go up and the captain's loss is wired.
         if (_career is { } careerTargets)
         {
-            state.What += careerTargets.PlaceTargets(state.WorldRuntime, state.WorldScene, state.Gamez,
+            state.What += careerTargets.Site.PlaceTargets(state.WorldRuntime, state.WorldScene, state.Gamez,
                 _turretEmplacements, new GodotWorldQuery(_worldRoot!), _vegetation?.CanopyClumps);
             careerTargets.Begin(_projectiles, state.WorldRuntime);
         }
@@ -3562,7 +3562,7 @@ public partial class GameSession : Node3D
         }
     }
 
-    // A career relaunch (CareerDirector.SwapCaptain): the mission swap's rebuild of the captain's
+    // A career relaunch (Relaunch.SwapCaptain): the mission swap's rebuild of the captain's
     // seat at the wreck, on the spare's own build, paint and fit. Null when it fails.
     private FlightController? SwapCareerCaptain(CareerSeatSpec seat)
     {

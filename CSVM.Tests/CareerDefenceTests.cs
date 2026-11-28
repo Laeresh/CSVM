@@ -27,7 +27,7 @@ public class CareerDefenceTests
         Assert.Same(defence, state.ActiveContract);
         Assert.Same(defence, state.TakeDefence());
         Assert.Null(state.Accept(state.Voyage.Board.Offers[0].Id));
-        Assert.False(CareerDirector.CanFly("C3", JobType.Defence));
+        Assert.False(CareerSorties.CanFly("C3", JobType.Defence));
         Assert.Null(Gang().TakeDefence());
     }
 
@@ -51,7 +51,7 @@ public class CareerDefenceTests
         var catalogue = SiteCatalogue.Build(Array.Empty<AiNet>(), Array.Empty<SpawnPoint>(), new[] { pandora });
         var contract = new Contract(0, JobType.Defence, EmployerKind.Militia, 1, 0, 0, 0, 11, "C3");
 
-        var spec = CareerDirector.Generate("C3", contract, catalogue, 1)!;
+        var spec = CareerSorties.Generate("C3", contract, catalogue, 1)!;
 
         var seat = pandora.Position with { Y = CareerTunes.Default.MooringMinAltitude };
         Assert.Equal(seat, spec.Zeppelin!.Value.Position);
@@ -63,7 +63,7 @@ public class CareerDefenceTests
         Assert.Equal(new[] { EnemyWave.Initial, EnemyWave.Reserve }, spec.Objectives.Select(o => o.Wave));
         Assert.Empty(spec.Targets);
         Assert.Equal(spec.Enemies.Sum(e => e.Value), spec.Spent);
-        Assert.Null(CareerDirector.Generate("C3", contract, SiteCatalogue.Build(Array.Empty<AiNet>(), Array.Empty<SpawnPoint>(), Array.Empty<ZeppelinSite>()), 1));
+        Assert.Null(CareerSorties.Generate("C3", contract, SiteCatalogue.Build(Array.Empty<AiNet>(), Array.Empty<SpawnPoint>(), Array.Empty<ZeppelinSite>()), 1));
     }
 
     [Fact]
@@ -71,9 +71,9 @@ public class CareerDefenceTests
     {
         var defence = Mission(ReserveTrigger.HalfFirstWaveDown);
 
-        Assert.False(CareerDirector.ReserveDue(defence, 500f, firstWaveDown: false, targetDown: true, firstWaveHalfDown: false));
-        Assert.True(CareerDirector.ReserveDue(defence, 0f, firstWaveDown: false, targetDown: false, firstWaveHalfDown: true));
-        Assert.True(CareerDirector.ReserveDue(defence, 0f, firstWaveDown: true, targetDown: false));
+        Assert.False(CareerSorties.ReserveDue(defence, 500f, firstWaveDown: false, targetDown: true, firstWaveHalfDown: false));
+        Assert.True(CareerSorties.ReserveDue(defence, 0f, firstWaveDown: false, targetDown: false, firstWaveHalfDown: true));
+        Assert.True(CareerSorties.ReserveDue(defence, 0f, firstWaveDown: true, targetDown: false));
     }
 
     [Fact]
@@ -165,16 +165,16 @@ public class CareerDefenceTests
         var order = SortieOrder.Create(state, new[] { SeatPick.Slug(0) }, _ => 0, out string? refusal);
         Assert.True(order != null, refusal);
 
-        var defence = CareerDirector.SortieOf(order!, state).Defence;
+        var defence = CareerSorties.SortieOf(order!, state).Defence;
 
         Assert.Equal(new CareerDefenceSpec(5, 1.7, 1.75, 0.0), defence);
-        Assert.Null(CareerDirector.SortieOf(state.ActiveContract!, 0).Defence);
+        Assert.Null(CareerSorties.SortieOf(state.ActiveContract!, 0).Defence);
         var tunes = CareerTunes.Default;
-        Assert.Equal(10f, CareerDirector.BroadsideScatter(0, tunes), 4);
-        Assert.Equal(5f, CareerDirector.BroadsideScatter(5, tunes), 4);
-        Assert.Equal(1f, CareerDirector.BroadsideScatter(9, tunes), 4);
-        Assert.Equal(20f / 1.7f, CareerDirector.BroadsideDelay(20f, 1.7), 4);
-        Assert.Equal(20f, CareerDirector.BroadsideDelay(20f, 1.0), 4);
+        Assert.Equal(10f, CareerSorties.BroadsideScatter(0, tunes), 4);
+        Assert.Equal(5f, CareerSorties.BroadsideScatter(5, tunes), 4);
+        Assert.Equal(1f, CareerSorties.BroadsideScatter(9, tunes), 4);
+        Assert.Equal(20f / 1.7f, CareerSorties.BroadsideDelay(20f, 1.7), 4);
+        Assert.Equal(20f, CareerSorties.BroadsideDelay(20f, 1.0), 4);
     }
 
     [Fact]
@@ -184,18 +184,18 @@ public class CareerDefenceTests
         state.PendingDefenceKind = DefenceKind.Collectors;
         var contract = state.TakeDefence()!;
 
-        var sortie = CareerDirector.SortieOf(Order(state), state);
+        var sortie = CareerSorties.SortieOf(Order(state), state);
 
         var firm = Factions.Shipped.Of(sortie.Target);
         Assert.Equal(FactionKind.SecurityCompany, firm?.Kind);
         Assert.Equal(firm!.Livery, sortie.Livery);
         Assert.Equal((int)DefenceKind.Collectors, sortie.Defence?.Kind);
         Assert.Null(contract.TargetFaction);
-        Assert.Equal(sortie.Target, CareerDirector.DefenceFaction(DefenceKind.Collectors, state.Voyage.Moored, null, contract.Seed));
+        Assert.Equal(sortie.Target, CareerSorties.DefenceFaction(DefenceKind.Collectors, state.Voyage.Moored, null, contract.Seed));
         var spec = MissionGenerator.Generate(contract with { TargetFaction = sortie.Target }, Catalogue(), 1, defence: DefenceKind.Collectors)!;
         Assert.All(spec.Enemies, e => Assert.Contains(e.Airframe, Factions.Shipped.AirframesOf(firm.Id)));
         Assert.Null(spec.EnemyZeppelin);
-        Assert.Null(CareerDirector.DefenceFaction(DefenceKind.Ambush, state.Voyage.Moored, null, contract.Seed));
+        Assert.Null(CareerSorties.DefenceFaction(DefenceKind.Ambush, state.Voyage.Moored, null, contract.Seed));
     }
 
     [Fact]
@@ -224,16 +224,16 @@ public class CareerDefenceTests
         state.PendingDefenceKind = DefenceKind.Hunt;
         state.TakeDefence();
 
-        var sortie = CareerDirector.SortieOf(Order(state), state);
+        var sortie = CareerSorties.SortieOf(Order(state), state);
 
         Assert.Equal("Kingdom of Hawaii", sortie.Target);
         Assert.Equal((int)DefenceKind.Hunt, sortie.Defence?.Kind);
         Assert.NotNull(sortie.Ace);
         Assert.Equal("Kingdom of Hawaii", state.Rivals.Ace(sortie.Ace!.Id)?.Gang);
-        Assert.Equal(sortie.Ace.Id, CareerDirector.SortieOf(Order(state), state).Ace?.Id);
+        Assert.Equal(sortie.Ace.Id, CareerSorties.SortieOf(Order(state), state).Ace?.Id);
         var haven = CareerPorts.Of("sky-haven")!;
-        Assert.Equal("Kingdom of Hawaii", CareerDirector.DefenceFaction(DefenceKind.Hunt, haven, CareerRegion.Hawaii, 1));
-        Assert.Null(CareerDirector.DefenceFaction(DefenceKind.Hunt, haven, null, 1));
+        Assert.Equal("Kingdom of Hawaii", CareerSorties.DefenceFaction(DefenceKind.Hunt, haven, CareerRegion.Hawaii, 1));
+        Assert.Null(CareerSorties.DefenceFaction(DefenceKind.Hunt, haven, null, 1));
     }
 
     // A one-seat flight check of state's taken contract.

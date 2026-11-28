@@ -43,10 +43,10 @@ public class CareerMooringTests
             new[] { Enemy(new Vector3(0f, 2000f, -5900f), EnemyWave.Initial), Enemy(new Vector3(-20000f, 400f, 0f), EnemyWave.Reserve) });
 
         // Height is ignored and the reserve, which flies in to the centre, does not count.
-        Assert.True(CareerDirector.NearMooring(spec, mooring));
-        Assert.False(CareerDirector.NearMooring(spec with { Targets = new[] { new TargetPlacement("supply_dump", 6100f, 0f, 0) } }, mooring));
-        Assert.False(CareerDirector.NearMooring(spec with { Centre = new Vector3(0f, 0f, 6001f) }, mooring));
-        Assert.False(CareerDirector.NearMooring(spec, mooring, radius: 5000f));
+        Assert.True(CareerSorties.NearMooring(spec, mooring));
+        Assert.False(CareerSorties.NearMooring(spec with { Targets = new[] { new TargetPlacement("supply_dump", 6100f, 0f, 0) } }, mooring));
+        Assert.False(CareerSorties.NearMooring(spec with { Centre = new Vector3(0f, 0f, 6001f) }, mooring));
+        Assert.False(CareerSorties.NearMooring(spec, mooring, radius: 5000f));
     }
 
     [Fact]
@@ -65,15 +65,15 @@ public class CareerMooringTests
         var pandora = new ZeppelinSite(new Vector3(750f, 500f, 0f), 0f, "Net", SiteCatalogue.PandoraNode, "M01");
         var contract = new Contract(1, JobType.Patrol, EmployerKind.Militia, 3, 1000, 0, 5, 7, "C3");
 
-        var near = CareerDirector.Generate("C3", contract, SiteCatalogue.Build(nets, new SpawnPoint[0], new[] { pandora }), 1)!;
+        var near = CareerSorties.Generate("C3", contract, SiteCatalogue.Build(nets, new SpawnPoint[0], new[] { pandora }), 1)!;
         Assert.Equal(pandora, near.Zeppelin);
         Assert.Equal(near.Enemies.Sum(e => e.Value) + near.Targets.Sum(t => t.Value), near.Spent);
 
         var away = pandora with { Position = new Vector3(20000f, 500f, 0f) };
-        var far = CareerDirector.Generate("C3", contract, SiteCatalogue.Build(nets, new SpawnPoint[0], new[] { away }), 1)!;
+        var far = CareerSorties.Generate("C3", contract, SiteCatalogue.Build(nets, new SpawnPoint[0], new[] { away }), 1)!;
         Assert.Null(far.Zeppelin);
         Assert.Equal(near.Spent, far.Spent);
-        Assert.Null(CareerDirector.Generate("C3", contract, SiteCatalogue.Build(nets, new SpawnPoint[0], new ZeppelinSite[0]), 1)!.Zeppelin);
+        Assert.Null(CareerSorties.Generate("C3", contract, SiteCatalogue.Build(nets, new SpawnPoint[0], new ZeppelinSite[0]), 1)!.Zeppelin);
     }
 
     /// <summary>Every world authors the Pandora in its campaign missions, so every mooring is a
@@ -89,7 +89,7 @@ public class CareerMooringTests
     [InlineData("C5", "M04")]
     public void EachWorld_MoorsThePandora(string chapter, string mission)
     {
-        var harvested = CareerDirector.HarvestSites(chapter, TestZrdr.Root, TestZrdr.Chapter(chapter), TestZrdr.Mission);
+        var harvested = CareerSorties.HarvestSites(chapter, TestZrdr.Root, TestZrdr.Chapter(chapter), TestZrdr.Mission);
         var mooring = harvested.Mooring;
         Assert.NotNull(mooring);
         var m = mooring.Value;
@@ -102,7 +102,7 @@ public class CareerMooringTests
         for (ulong seed = 1; seed <= seeds; seed++)
         {
             var patrol = new Contract(0, JobType.Patrol, EmployerKind.Broker, 3, 0, 0, 0, seed, chapter);
-            near += CareerDirector.Generate(chapter, patrol, harvested, 1)!.Zeppelin != null ? 1 : 0;
+            near += CareerSorties.Generate(chapter, patrol, harvested, 1)!.Zeppelin != null ? 1 : 0;
         }
 
         _out.WriteLine($"{chapter}: mooring {m.Node} from {m.Mission} at ({m.Position.X:0},{m.Position.Y:0},{m.Position.Z:0}) yaw {m.YawDeg:0}; {near} of {seeds} patrols near");

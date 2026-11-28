@@ -43,28 +43,28 @@ public class CareerWorldsTests
     [InlineData("C5")]
     public void EachWorld_HostsWhatItsModelsCanPlace(string chapter)
     {
-        var harvested = CareerDirector.HarvestSites(chapter, TestZrdr.Root, TestZrdr.Chapter(chapter), TestZrdr.Mission);
+        var harvested = CareerSorties.HarvestSites(chapter, TestZrdr.Root, TestZrdr.Chapter(chapter), TestZrdr.Mission);
         var campaign = CampaignSequence.Load(TestZrdr.Root).Count(m => string.Equals(m.ChapterFolder, chapter, System.StringComparison.OrdinalIgnoreCase));
         // The Instant Action mission's start joins the campaign's.
         Assert.Equal(campaign + 1, harvested.Spawns.Count);
 
         var catalogue = CareerLandSites.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_land_sites.json")).OnLand(chapter, harvested);
-        bool strikes = CareerDirector.ModelFor(chapter, "supply_dump") != null;
-        bool flak = CareerDirector.ModelFor(chapter, MissionGenerator.FlakPrefab) != null;
+        bool strikes = CareerSorties.ModelFor(chapter, "supply_dump") != null;
+        bool flak = CareerSorties.ModelFor(chapter, MissionGenerator.FlakPrefab) != null;
         for (ulong seed = 1; seed <= 20; seed++)
         {
             var patrol = new Contract(0, JobType.Patrol, EmployerKind.Broker, 3, 0, 0, 0, seed, chapter);
-            Assert.NotNull(CareerDirector.Generate(chapter, patrol, catalogue, 1));
-            Assert.NotNull(CareerDirector.Generate(chapter, patrol with { Job = JobType.Bounty }, catalogue, 1));
-            Assert.NotNull(CareerDirector.Generate(chapter, patrol with { Job = JobType.Duel }, catalogue, 1));
-            Assert.NotNull(CareerDirector.Generate(chapter, patrol with { Job = JobType.ClientDefence }, catalogue, 1)?.Client);
-            Assert.NotNull(CareerDirector.Generate(chapter, patrol with { Job = JobType.ZeppelinAssault }, catalogue, 1)?.EnemyZeppelin);
-            Assert.NotNull(CareerDirector.Generate(chapter, patrol with { Job = JobType.CargoRaid }, catalogue, 1)?.EnemyZeppelin);
-            Assert.NotNull(CareerDirector.Generate(chapter, patrol with { Job = JobType.Escort }, catalogue, 1)?.Client);
+            Assert.NotNull(CareerSorties.Generate(chapter, patrol, catalogue, 1));
+            Assert.NotNull(CareerSorties.Generate(chapter, patrol with { Job = JobType.Bounty }, catalogue, 1));
+            Assert.NotNull(CareerSorties.Generate(chapter, patrol with { Job = JobType.Duel }, catalogue, 1));
+            Assert.NotNull(CareerSorties.Generate(chapter, patrol with { Job = JobType.ClientDefence }, catalogue, 1)?.Client);
+            Assert.NotNull(CareerSorties.Generate(chapter, patrol with { Job = JobType.ZeppelinAssault }, catalogue, 1)?.EnemyZeppelin);
+            Assert.NotNull(CareerSorties.Generate(chapter, patrol with { Job = JobType.CargoRaid }, catalogue, 1)?.EnemyZeppelin);
+            Assert.NotNull(CareerSorties.Generate(chapter, patrol with { Job = JobType.Escort }, catalogue, 1)?.Client);
 
-            var strike = CareerDirector.Generate(chapter, patrol with { Job = JobType.Strike, Threat = 5 }, catalogue, 1);
+            var strike = CareerSorties.Generate(chapter, patrol with { Job = JobType.Strike, Threat = 5 }, catalogue, 1);
             Assert.Equal(strikes, strike != null);
-            Assert.Equal(strikes, CareerDirector.Generate(chapter, patrol with { Job = JobType.GroundDefence }, catalogue, 1)?.Targets.Count > 0);
+            Assert.Equal(strikes, CareerSorties.Generate(chapter, patrol with { Job = JobType.GroundDefence }, catalogue, 1)?.Targets.Count > 0);
             if (strike != null)
             {
                 Assert.Equal(flak, strike.Targets.Any(t => t.Prefab == MissionGenerator.FlakPrefab));

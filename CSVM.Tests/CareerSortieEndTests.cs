@@ -52,11 +52,11 @@ public class CareerSortieEndTests
         var patrol = Mission(ReserveTrigger.TimeElapsed, FirstWave);
         var strike = Mission(ReserveTrigger.FirstTargetDestroyed, Targets(true));
 
-        Assert.False(CareerDirector.ReserveDue(patrol, 23.6f, firstWaveDown: false, targetDown: false));
-        Assert.True(CareerDirector.ReserveDue(patrol, 23.6f, firstWaveDown: true, targetDown: false));
-        Assert.True(CareerDirector.ReserveDue(patrol, patrol.ReserveDelaySeconds, firstWaveDown: false, targetDown: false));
-        Assert.False(CareerDirector.ReserveDue(strike, 500f, firstWaveDown: true, targetDown: false));
-        Assert.True(CareerDirector.ReserveDue(strike, 1f, firstWaveDown: false, targetDown: true));
+        Assert.False(CareerSorties.ReserveDue(patrol, 23.6f, firstWaveDown: false, targetDown: false));
+        Assert.True(CareerSorties.ReserveDue(patrol, 23.6f, firstWaveDown: true, targetDown: false));
+        Assert.True(CareerSorties.ReserveDue(patrol, patrol.ReserveDelaySeconds, firstWaveDown: false, targetDown: false));
+        Assert.False(CareerSorties.ReserveDue(strike, 500f, firstWaveDown: true, targetDown: false));
+        Assert.True(CareerSorties.ReserveDue(strike, 1f, firstWaveDown: false, targetDown: true));
     }
 
     [Fact]

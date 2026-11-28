@@ -138,7 +138,7 @@ public class SortieOrderTests
         Assert.Equal(first.Id, order.Seats[1].Pilot.Id);
         Assert.Equal(Enum.GetValues<PilotSkill>().Select(s => first[s]), order.Seats[1].Pilot.Skills);
         Assert.Equal((int)PilotTraits.Hothead, order.Seats[1].Pilot.Traits);
-        Assert.Same(order.Seats[1].Pilot, CareerDirector.SortieOf(order, career).Seats![1].Pilot);
+        Assert.Same(order.Seats[1].Pilot, CareerSorties.SortieOf(order, career).Seats![1].Pilot);
     }
 
     [Fact]

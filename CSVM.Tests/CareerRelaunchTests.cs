@@ -17,15 +17,15 @@ public class CareerRelaunchTests
 {
     private const string Rocket = "wep_06";
 
-    private static readonly CareerDirector.RelaunchKeys None = new(false, false, false, false);
-    private static readonly CareerDirector.RelaunchKeys Respawn = new(true, false, false, false);
-    private static readonly CareerDirector.RelaunchKeys Down = new(false, false, false, true);
-    private static readonly CareerDirector.RelaunchKeys Up = new(false, false, true, false);
+    private static readonly RelaunchKeys None = new(false, false, false, false);
+    private static readonly RelaunchKeys Respawn = new(true, false, false, false);
+    private static readonly RelaunchKeys Down = new(false, false, false, true);
+    private static readonly RelaunchKeys Up = new(false, false, true, false);
 
     [Fact]
     public void ARespawnHeldThroughTheDown_OpensNothing_AFreshPressOpens_AndASecondLaunchesThePick()
     {
-        var offer = new CareerDirector.RelaunchOffer(new[] { "Spare A", "Spare B", "Spare C" }, 10f);
+        var offer = new RelaunchOffer(new[] { "Spare A", "Spare B", "Spare C" }, 10f);
 
         Assert.Null(offer.Step(0.1f, Respawn));
         Assert.Null(offer.Step(0.1f, Respawn));
@@ -53,7 +53,7 @@ public class CareerRelaunchTests
     [Fact]
     public void UpFromTheFirstSpare_WrapsToTheLast_AndConfirmLaunchesToo()
     {
-        var offer = new CareerDirector.RelaunchOffer(new[] { "Spare A", "Spare B" }, 10f);
+        var offer = new RelaunchOffer(new[] { "Spare A", "Spare B" }, 10f);
         offer.Step(0.1f, None);
         offer.Step(0.1f, Respawn);
         offer.Step(0.1f, None);
@@ -61,15 +61,15 @@ public class CareerRelaunchTests
         offer.Step(0.1f, None);
 
         Assert.Equal(1, offer.Pick);
-        Assert.Equal(1, offer.Step(0.1f, new CareerDirector.RelaunchKeys(false, true, false, false)));
+        Assert.Equal(1, offer.Step(0.1f, new RelaunchKeys(false, true, false, false)));
     }
 
     [Fact]
     public void WaitingPastTheTune_ExpiresTheOffer_OpenOrNot()
     {
         float wait = CareerTunes.Default.RelaunchWaitSeconds;
-        var closed = new CareerDirector.RelaunchOffer(new[] { "Spare A" }, wait);
-        var open = new CareerDirector.RelaunchOffer(new[] { "Spare A" }, wait);
+        var closed = new RelaunchOffer(new[] { "Spare A" }, wait);
+        var open = new RelaunchOffer(new[] { "Spare A" }, wait);
         open.Step(0.1f, None);
         open.Step(0.1f, Respawn);
 
@@ -91,7 +91,7 @@ public class CareerRelaunchTests
     [InlineData(true, false, 0, InjuryOutcome.Unhurt, "no fit spare plane aboard")]
     public void TheRelaunch_IsRefusedFarFromTheZeppelin_OnceUsed_WithNoSpare_AndBadlyHurt(bool zeppelin, bool used, int spares, InjuryOutcome injury, string? refusal)
     {
-        Assert.Equal(refusal, CareerDirector.RelaunchRefusal(zeppelin, used, spares, injury));
+        Assert.Equal(refusal, CareerSorties.RelaunchRefusal(zeppelin, used, spares, injury));
     }
 
     [Fact]
@@ -104,7 +104,7 @@ public class CareerRelaunchTests
 
         Assert.Equal(InjuryOutcome.BadlyHurt, captain);
         Assert.Equal(InjuryOutcome.Killed, pilot);
-        Assert.NotNull(CareerDirector.RelaunchRefusal(true, false, 1, captain));
+        Assert.NotNull(CareerSorties.RelaunchRefusal(true, false, 1, captain));
     }
 
     [Fact]
@@ -183,13 +183,13 @@ public class CareerRelaunchTests
         var order = SortieOrder.Create(state, new[] { SeatPick.Slug(0), SeatPick.Slug(1) with { Pilot = pilot.Id } }, _ => 100, out string? refusal);
         Assert.Null(refusal);
 
-        var sortie = CareerDirector.SortieOf(order!, state);
+        var sortie = CareerSorties.SortieOf(order!, state);
         var spec = SessionSpec.Parse(new[] { "--career-seed=7" }).WithCareerSortie(sortie);
         var director = new CareerDirector(spec, state.ActiveContract!, Mission(wingmen: 1),
             SiteCatalogue.Build(Array.Empty<AiNet>(), Array.Empty<SpawnPoint>(), Array.Empty<ZeppelinSite>()));
 
         Assert.Equal(new[] { 0, 1, 2 }, sortie.Seats!.Select(s => s.Plane));
-        var spare = Assert.Single(director.Spares);
+        var spare = Assert.Single(director.Relaunch.Spares);
         Assert.Equal((2, state.Captain.Id), (spare.Plane, spare.Pilot!.Id));
     }
 
@@ -211,7 +211,7 @@ public class CareerRelaunchTests
         var spare = Assert.Single(order.Spares);
         Assert.Equal((2, state.Captain.Id), (spare.Plane, spare.Pilot.Id));
         Assert.Equal(racked ? new RocketLoad(Rocket, 8) : null, spare.Pylons[0]);
-        Assert.Equal(racked ? Rocket : LoadoutChoice.None, CareerDirector.SortieOf(order, state).Seats![2].Fit!.WingCellFor(0));
+        Assert.Equal(racked ? Rocket : LoadoutChoice.None, CareerSorties.SortieOf(order, state).Seats![2].Fit!.WingCellFor(0));
     }
 
     [Fact]

@@ -135,7 +135,7 @@ public class CareerBountyDuelTests
             var contract = Contract(job, 3, 11);
             var rolled = MissionGenerator.Generate(contract, Catalogue(), 1)!;
             var ace = RolledAce.Of(roster, Tunes);
-            var spec = CareerDirector.Generate("C3", contract, Catalogue(), 1, ace: roster)!;
+            var spec = CareerSorties.Generate("C3", contract, Catalogue(), 1, ace: roster)!;
             var flown = Assert.Single(spec.Enemies, e => e.Ace);
 
             Assert.Equal(ace, spec.Ace);
@@ -175,15 +175,15 @@ public class CareerBountyDuelTests
         var pandora = new ZeppelinSite(new Vector3(750f, 500f, 0f), 0f, "Net", SiteCatalogue.PandoraNode, "M01");
         var catalogue = SiteCatalogue.Build(nets, new SpawnPoint[0], new[] { pandora });
 
-        Assert.NotNull(CareerDirector.Generate("C3", Contract(JobType.Bounty, 3, 7), catalogue, 1)!.Zeppelin);
-        Assert.Null(CareerDirector.Generate("C3", Contract(JobType.Duel, 3, 7), catalogue, 1)!.Zeppelin);
+        Assert.NotNull(CareerSorties.Generate("C3", Contract(JobType.Bounty, 3, 7), catalogue, 1)!.Zeppelin);
+        Assert.Null(CareerSorties.Generate("C3", Contract(JobType.Duel, 3, 7), catalogue, 1)!.Zeppelin);
     }
 
     [Fact]
     public void ADuel_OffersNoRelaunch_AndAsksForTheAce()
     {
-        Assert.Equal("a duel allows no relaunch", CareerDirector.RelaunchRefusal(true, false, 2, InjuryOutcome.Unhurt, duel: true));
-        Assert.Null(CareerDirector.RelaunchRefusal(true, false, 2, InjuryOutcome.Unhurt));
+        Assert.Equal("a duel allows no relaunch", CareerSorties.RelaunchRefusal(true, false, 2, InjuryOutcome.Unhurt, duel: true));
+        Assert.Null(CareerSorties.RelaunchRefusal(true, false, 2, InjuryOutcome.Unhurt));
         Assert.Equal(ObjectiveKind.DestroyAce, CareerBriefing.Primary(JobType.Duel).Kind);
         Assert.Equal(ObjectiveKind.DestroyAce, CareerBriefing.Primary(JobType.Bounty).Kind);
         Assert.Equal(ObjectiveKind.DestroyTargets, CareerBriefing.Primary(JobType.Strike).Kind);
