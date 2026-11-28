@@ -96,7 +96,7 @@ public class OriginalCoverageTests : IDisposable
     private static readonly string[] Cabin ={ OriginalShell.CampaignKey, "Continue" };
 
     // The career's bridge through the scratch store's one gang.
-    private static readonly string[] CareerBridge = { OriginalShell.CareerKey, OriginalCareerScreen.GangRowPrefix + "0" };
+    private static readonly string[] CareerBridge = { OriginalShell.CareerKey, CareerRosterPage.GangRowPrefix + "0" };
 
     // A contract taken and flown to its briefing, and the way off the board that drops it again. The
     // scratch gang's board reads client defence, cargo raid, cargo raid, escort, zeppelin assault; the
@@ -126,10 +126,10 @@ public class OriginalCoverageTests : IDisposable
         new("join-board", OriginalScreen.JoinBoard, new[] { OriginalShell.JoinBoardKey }, new[] { OriginalJoinBoard.BackKey }),
         new("join-board-continue", OriginalScreen.TopLevel,
             new[] { OriginalShell.JoinBoardKey, OriginalJoinBoard.ContinueKey }, Array.Empty<string>()),
-        new("career-roster", OriginalScreen.CareerRoster, new[] { OriginalShell.CareerKey }, new[] { OriginalCareerScreen.RosterBackKey }),
+        new("career-roster", OriginalScreen.CareerRoster, new[] { OriginalShell.CareerKey }, new[] { CareerRosterPage.RosterBackKey }),
         new("career-bridge", OriginalScreen.CareerBridge, CareerBridge, new[] { OriginalCareerScreen.BridgeBackKey }),
         new("career-start", OriginalScreen.CareerBridge,
-            new[] { OriginalShell.CareerKey, OriginalCareerScreen.NameKey, TypeStep + "New Gang", OriginalCareerScreen.StartKey },
+            new[] { OriginalShell.CareerKey, CareerRosterPage.NameKey, TypeStep + "New Gang", CareerRosterPage.StartKey },
             new[] { OriginalCareerScreen.BridgeBackKey }),
         new("career-contracts", OriginalScreen.CareerContracts, Then(CareerBridge, OriginalCareerScreen.ContractsKey),
             new[] { OriginalCareerScreen.PageBackKey, OriginalCareerScreen.BridgeBackKey }),

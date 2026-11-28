@@ -31,17 +31,17 @@ public class OriginalCareerTests
         var shell = Shell(out var career);
         Press(shell, OriginalShell.CareerKey);
         Assert.Equal(OriginalScreen.CareerRoster, shell.Screen);
-        Assert.False(Row(shell, OriginalCareerScreen.StartKey).Enabled);
+        Assert.False(Row(shell, CareerRosterPage.StartKey).Enabled);
 
-        Press(shell, OriginalCareerScreen.NameKey);
+        Press(shell, CareerRosterPage.NameKey);
         Assert.True(shell.CapturingText);
         shell.Step(new MenuCommands { Typed = "Rusty Gullz" });
         shell.Step(new MenuCommands { Erase = true });
         shell.Step(new MenuCommands { Typed = "s" });
         Assert.Equal("Rusty Gulls", shell.Career!.Draft);
-        Assert.True(Row(shell, OriginalCareerScreen.StartKey).Enabled);
+        Assert.True(Row(shell, CareerRosterPage.StartKey).Enabled);
 
-        Press(shell, OriginalCareerScreen.StartKey);
+        Press(shell, CareerRosterPage.StartKey);
 
         Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
         Assert.Equal("Rusty Gulls", career.Current!.Name);
@@ -694,7 +694,7 @@ public class OriginalCareerTests
         Press(shell, OriginalCareerScreen.BridgeBackKey);
         Press(shell, OriginalShell.CareerKey);
 
-        Press(shell, OriginalCareerScreen.GangRowPrefix + "0");
+        Press(shell, CareerRosterPage.GangRowPrefix + "0");
 
         Assert.Equal(OriginalScreen.CareerSalvage, shell.Screen);
         Assert.NotEmpty(career.Current!.Spoils.Salvage);
@@ -1687,7 +1687,7 @@ public class OriginalCareerTests
         Press(shell, OriginalCareerScreen.BridgeBackKey);
         Press(shell, OriginalShell.CareerKey);
 
-        Press(shell, OriginalCareerScreen.GangRowPrefix + "0");
+        Press(shell, CareerRosterPage.GangRowPrefix + "0");
 
         Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
         Assert.Equal("Rusty Gulls", career.Current!.Name);
@@ -1875,7 +1875,7 @@ public class OriginalCareerTests
         Press(shell, OriginalCareerScreen.PageBackKey);
         Press(shell, OriginalCareerScreen.BridgeBackKey);
         Press(shell, OriginalShell.CareerKey);
-        Assert.Equal("Rusty Gulls (finished)", Row(shell, OriginalCareerScreen.GangRowPrefix + "0").Label);
+        Assert.Equal("Rusty Gulls (finished)", Row(shell, CareerRosterPage.GangRowPrefix + "0").Label);
     }
 
     private static OriginalShell Bridge(
@@ -1883,9 +1883,9 @@ public class OriginalCareerTests
     {
         var shell = Shell(out career, hangar, measure, nations);
         Press(shell, OriginalShell.CareerKey);
-        Press(shell, OriginalCareerScreen.NameKey);
+        Press(shell, CareerRosterPage.NameKey);
         shell.Step(new MenuCommands { Typed = "Rusty Gulls" });
-        Press(shell, OriginalCareerScreen.StartKey);
+        Press(shell, CareerRosterPage.StartKey);
         return shell;
     }
 

@@ -224,9 +224,9 @@ public class OriginalCareerSidesTests
         setup.Join(new ScriptedMenuSeat());
         var shell = new OriginalShell(MenuLayoutReaderTests.OriginalLayout(), new FreeFlightFeature(), setup, _ => null, career: career);
         Press(shell, OriginalShell.CareerKey);
-        Press(shell, OriginalCareerScreen.NameKey);
+        Press(shell, CareerRosterPage.NameKey);
         shell.Step(new MenuCommands { Typed = "Rusty Gulls" });
-        Press(shell, OriginalCareerScreen.StartKey);
+        Press(shell, CareerRosterPage.StartKey);
         return shell;
     }
 

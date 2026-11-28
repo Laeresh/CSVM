@@ -23,10 +23,6 @@ namespace CSVM.UI.Menu.Original;
 /// </summary>
 public sealed class OriginalCareerScreen : IOriginalScreenModule
 {
-    public const string GangRowPrefix = "CR_GANG_";
-    public const string NameKey = "CR_E_NAME";
-    public const string StartKey = "CR_START";
-    public const string RosterBackKey = "CR_BACK";
     public const string ContractsKey = "CB_CONTRACTS";
     public const string HangarKey = "CB_HANGAR";
     public const string LedgerKey = "CB_LEDGER";
@@ -102,7 +98,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     /// <summary>The <c>--menu=</c> aid value of the career screens (<see cref="Pose"/>).</summary>
     public const string Aid = "career";
 
-    private const int ListedGangs = 8;
     private const int ListedEntries = 14;
     private const int ListedShelf = 16;
     private const int ListedRockets = 9;
@@ -115,8 +110,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     // The zeppelin page's tighter pitch: nine modules and the two cell rows end above the plaques.
     private const float ZeppelinRowHeight = 20f;
-    private const float BoxWidth = 220f;
-    private const float BoxHeight = 22f;
 
     // The hangar page's REFIT column, right of each plane's name row on the left page.
     private const float RefitX = 300f;
@@ -239,10 +232,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private readonly CareerChrome _chrome;
     private readonly CampaignLayout _campaignLayout;
 
-    // The pages moved into their own classes, each answering for its screen.
-    private readonly CareerScrapbookPage[] _pages;
     private readonly Func<IReadOnlyList<int>> _captainPads;
     private readonly Action<int>? _refit;
+
+    // The pages with a class of their own, each answering for its screen.
+    private readonly CareerScrapbookPage[] _pages;
+    private readonly CareerRosterPage _roster;
 
     // The sortie FLY opened and its three boards, null outside them.
     private CareerSortieDraft? _sortie;
@@ -252,9 +247,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     // The flown sortie's debrief, null until a sortie lands on it.
     private CareerDebriefPage? _debrief;
-
-    // The new gang's name as typed so far.
-    private string _draft = string.Empty;
 
     // The port page showing, an index into PortPages.
     private int _portPage;
@@ -303,11 +295,11 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             : null);
         _campaignLayout = CampaignLayout.Over(layout);
         _captainPads = captainPads ?? (() => Array.Empty<int>());
-        _pages = Array.Empty<CareerScrapbookPage>();
+        _pages = new CareerScrapbookPage[] { _roster = new CareerRosterPage(this, career, _chrome) };
     }
 
     /// <summary>The new gang's name as typed so far.</summary>
-    public string Draft => _draft;
+    public string Draft => _roster.Draft;
 
     /// <summary>The campaign board a sortie screen wears, which picks its palette; null elsewhere.</summary>
     public CampaignScreen? Board => Page?.Screen;
@@ -317,7 +309,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     /// <summary>Whether seat 0's typed characters feed the name box.</summary>
     internal bool CapturingText =>
-        _host.Screen == OriginalScreen.CareerRoster && !_host.DialogOpen && _host.FocusedKey == NameKey;
+        _host.Screen == OriginalScreen.CareerRoster && !_host.DialogOpen && _host.FocusedKey == CareerRosterPage.NameKey;
 
     /// <summary>The open drop-down on the ammo board, or null.</summary>
     internal CampaignCombo? OpenCombo =>
@@ -345,7 +337,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public void Open()
     {
         _career.Close();
-        _draft = string.Empty;
+        _roster.Draft = string.Empty;
         _host.Open(OriginalScreen.CareerRoster);
     }
 
@@ -654,7 +646,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 break;
             default:
                 Open();
-                _draft = "New Gang";
+                _roster.Draft = "New Gang";
                 break;
         }
 
@@ -687,18 +679,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         var state = _career.Current;
         switch (_host.Screen)
         {
-            case OriginalScreen.CareerRoster:
-                var gangs = _career.Careers.Take(ListedGangs).ToList();
-                for (int i = 0; i < gangs.Count; i++)
-                {
-                    rows.Add(ListRow(GangRowPrefix, i, gangs[i] + (_career.IsFinished(gangs[i]) ? " (finished)" : string.Empty), LeftX, BodyTop + (i * LinePitch)));
-                }
-
-                rows.Add(new OriginalRow(NameKey, _draft, OriginalRowKind.TextField, RightX, BodyTop + LinePitch,
-                    BoxWidth, BoxHeight, true, 0, null));
-                rows.Add(_chrome.Plaque(StartKey, "START", 0, _career.NameRefusal(_draft) == null));
-                rows.Add(_chrome.Corner(RosterBackKey, "BACK", right: true));
-                break;
             case OriginalScreen.CareerBridge when state != null:
                 // The skip to the next event heads the right page, above the plaques and WAIT A DAY.
                 rows.Add(new OriginalRow(SkipKey, state.Finished ? CareerFeature.Over.ToUpperInvariant() : SkipLabel(state.NextEvent()),
@@ -983,17 +963,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             return null;
         }
 
-        if (OriginalWidgets.Indexed(row.Key, GangRowPrefix) is { } gang)
-        {
-            if (gang < _career.Careers.Count && _career.Open(_career.Careers[gang]))
-            {
-                // A pool left unpicked at a quit waits for its picks.
-                OpenBridgeOrSalvage();
-            }
-
-            return null;
-        }
-
         if (OriginalWidgets.Indexed(row.Key, SalvageTakePrefix) is { } take)
         {
             PickSalvage(take, sell: false);
@@ -1130,15 +1099,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
         switch (row.Key)
         {
-            case StartKey:
-                if (_career.Start(_draft))
-                {
-                    _draft = string.Empty;
-                    OpenBridge();
-                }
-
-                break;
-            case RosterBackKey:
             case BridgeBackKey:
                 _career.Close();
                 _host.Open(OriginalScreen.TopLevel);
@@ -1271,7 +1231,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
         switch (_host.Screen)
         {
-            case OriginalScreen.CareerRoster:
             case OriginalScreen.CareerBridge:
                 _career.Close();
                 _host.Open(OriginalScreen.TopLevel);
@@ -1345,9 +1304,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
         switch (_host.Screen)
         {
-            case OriginalScreen.CareerRoster:
-                ComposeRoster(layers);
-                break;
             case OriginalScreen.CareerBridge when state != null:
                 ComposeBridge(state, layers);
                 break;
@@ -1485,25 +1441,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     internal bool TypeText(MenuCommands commands)
     {
         ArgumentNullException.ThrowIfNull(commands);
-        if (!CapturingText || (commands.Typed.Length == 0 && !commands.Erase))
-        {
-            return false;
-        }
-
-        foreach (char c in commands.Typed)
-        {
-            if (c is >= ' ' and < (char)127 && _draft.Length < CareerFeature.NameLimit)
-            {
-                _draft += c;
-            }
-        }
-
-        if (commands.Erase && _draft.Length > 0)
-        {
-            _draft = _draft[..^1];
-        }
-
-        return true;
+        return CapturingText && _roster.Type(commands);
     }
 
     /// <summary>Opens the bridge, raising a pending event's box on arrival.</summary>
@@ -1511,6 +1449,19 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     {
         _host.Open(OriginalScreen.CareerBridge);
         AskEvent();
+    }
+
+    /// <summary>Opens the salvage page while a pool waits, else the bridge.</summary>
+    internal void OpenBridgeOrSalvage()
+    {
+        if (_career.Current is { Spoils.Salvage.Count: > 0 })
+        {
+            _host.Open(OriginalScreen.CareerSalvage);
+        }
+        else
+        {
+            OpenBridge();
+        }
     }
 
     // An offer in two lines, the job and fee then its terms, so neither crosses the book's gutter.
@@ -1922,22 +1873,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         layers.Lines.Add(new BoardLine(cells[1], x + AceRankColumn, y, AceNameColumn - 6f, SmallFont, ink) { Marquee = true });
         layers.Lines.Add(new BoardLine(cells[2], x + airframe, y, width - airframe - AceStateColumn - 6f, SmallFont, ink) { Marquee = true });
         layers.Lines.Add(new BoardLine(cells[3], x + width - AceStateColumn, y, AceStateColumn, SmallFont, ink, Justify: BoardJustify.Right) { Marquee = true });
-    }
-
-    private void ComposeRoster(BoardLayers layers)
-    {
-        Line(layers, "THE GANGS", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
-        if (_career.Careers.Count == 0)
-        {
-            Line(layers, "No gang flies yet.", LeftX, BodyTop, BodyFont, BoardInk.Detail);
-        }
-
-        Line(layers, "A NEW GANG", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
-        Line(layers, "Name the gang:", RightX, BodyTop, SmallFont, BoardInk.Detail);
-        if (_draft.Length > 0 && _career.NameRefusal(_draft) is { } refusal)
-        {
-            Line(layers, refusal, RightX, BodyTop + (LinePitch * 2.5f), SmallFont, BoardInk.Detail);
-        }
     }
 
     private void ComposeBridge(CareerState state, BoardLayers layers)
@@ -2380,19 +2315,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     {
         _debrief = null;
         OpenBridgeOrSalvage();
-    }
-
-    // The salvage page while a pool waits, else the bridge.
-    private void OpenBridgeOrSalvage()
-    {
-        if (_career.Current is { Spoils.Salvage.Count: > 0 })
-        {
-            _host.Open(OriginalScreen.CareerSalvage);
-        }
-        else
-        {
-            OpenBridge();
-        }
     }
 
     // A pick; the bridge once it ends the salvage.

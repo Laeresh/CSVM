@@ -180,9 +180,9 @@ public class OriginalCareerPrizesTests
         setup.Join(new ScriptedMenuSeat());
         var shell = new OriginalShell(MenuLayoutReaderTests.OriginalLayout(), new FreeFlightFeature(), setup, _ => null, career: career);
         Press(shell, OriginalShell.CareerKey);
-        Press(shell, OriginalCareerScreen.NameKey);
+        Press(shell, CareerRosterPage.NameKey);
         shell.Step(new MenuCommands { Typed = "Prize Gang" });
-        Press(shell, OriginalCareerScreen.StartKey);
+        Press(shell, CareerRosterPage.StartKey);
 
         var state = career.Current!;
         var contract = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
