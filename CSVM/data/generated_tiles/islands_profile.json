@@ -1,0 +1,41 @@
+{
+  "biome": "islands",
+  "chapter": "C3",
+  "spawn_altitude": 600,
+  "lane_clearance": 150,
+  "grounds": {
+    "sand": { "replaces": "cliff1", "texture": "island_grass", "bare": "island_grass_bare" },
+    "scrub": { "replaces": "forest1", "texture": "island_jungle", "bare": "island_jungle_bare", "edge": "island_jungle_edge" },
+    "rock": { "replaces": "rockbase", "texture": "island_rock", "edge": "island_rock_edge" },
+    "paved": { "texture": "island_paved" },
+    "beach": { "texture": "island_beach", "edge": "island_beach_edge" }
+  },
+  "rock_slope": 0.7,
+  "beach_top": 20,
+  "surf": { "ring_metres": 40, "along_metres": 12 },
+  "sea": { "layouts": ["landlocked"], "coast_cells": 6, "knot_corners": 3, "noise_gain": 2.0 },
+  "tone": { "metres": 1400, "depth": 0.22, "hue_metres": 900, "hue_depth": 0.12 },
+  "density": { "metres": 500, "bare_below": 0.45, "dense_above": 0.65 },
+  "swell": { "metres": 2500, "depth": 12, "above_sea": 60 },
+  "hills": {
+    "metres": 800, "depth": 300, "warp": 110, "ridge_width": 2.6,
+    "region_metres": 3500, "region_above": 0.42, "region_soft": 0.04,
+    "basin": 75, "sea_high": 50, "margin": 30, "hold_beyond": 600,
+    "clear_metres": 600, "clear_share": 0.4
+  },
+  "channels": {
+    "depth": 10, "half_width": 45, "meander": 200, "bend": 1400, "metres": 1600, "keep": 0.6,
+    "top_low": 240, "top_high": 310, "clear_metres": 320, "clear_from": 0.75
+  },
+  "plants": {
+    "sand_per_ha": 6, "scrub_per_ha": 23.55, "scrub_set": "island_jungle",
+    "bed_bushes_per_ha": 40, "bed_bush_set": "island_bed",
+    "bed_trees_per_ha": 60, "bed_tree_set": "island_bed_trees",
+    "bed_tree_models": ["palmtree1.flt", "palmtree2.flt", "palmtree3.flt"]
+  },
+  "stones": {
+    "scree_per_ha": 100, "rock_per_ha": 15, "scrub_per_ha": 8, "sand_per_ha": 3, "max_slope": 0.7,
+    "open_min_m": 0.25, "open_max_m": 1, "scree_min_m": 0.5, "scree_max_m": 3.5
+  },
+  "map": { "sea_colour": [0.32, 0.49, 0.48], "bed_shade": 0.3 }
+}

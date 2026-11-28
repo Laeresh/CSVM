@@ -31,7 +31,8 @@ public static class GeneratedWorld
     /// <summary>The stage spec's suffix asking for a biome's <see cref="BiomeProfile.Coast"/> layout.</summary>
     public const string CoastSuffix = "-coast";
 
-    /// <summary>C2's <c>world1</c> area is -12288..0 on both axes; the desert is centred on it.</summary>
+    /// <summary>The middle of a 12 km chapter's <c>world1</c> area, -12288..0 on both axes (C1, C2, C4). A grid lays at its
+    /// chapter's own middle, <see cref="Grid.Centre"/>; this is the one a reader without a grid assumes.</summary>
     public static readonly Vector2 Centre = new(-6144f, -6144f);
 
     internal const float MetresPerRepeat = 256f;
@@ -76,6 +77,11 @@ public static class GeneratedWorld
     /// <summary>The cells of the outer strip the map edge repeats over <paramref name="profile"/>'s borrowed chapter, where no
     /// multi-cell tile stands.</summary>
     public static int BorderCells(BiomeProfile profile) => MapEdgeExtender.DefaultBlockCells(profile.Chapter);
+
+    /// <summary>The middle of <paramref name="profile"/>'s borrowed chapter's <c>world1</c> area, where its grid lays. C3's area
+    /// is 16 km, -16384..0 on both axes; every other chapter's is <see cref="Centre"/>'s.</summary>
+    public static Vector2 CentreOf(BiomeProfile profile) =>
+        string.Equals(profile?.Chapter, "C3", StringComparison.OrdinalIgnoreCase) ? new Vector2(-8192f, -8192f) : Centre;
 
     /// <summary>Reads a <c>&lt;biome&gt;[-coast][,&lt;seed&gt;]</c> stage spec (the part after <c>generated:</c>), seed 1 when
     /// omitted, its biome found through <paramref name="named"/> (<see cref="BiomeProfile.Named"/>). Null for a biome with no
@@ -207,8 +213,8 @@ public static class GeneratedWorld
             Log.Info("world", $"generated world: a pinned tile covers x {area.Position.X:0}..{area.End.X:0} z {area.Position.Y:0}..{area.End.Y:0}");
         }
 
-        float left = Centre.X - half;
-        float highZ = Centre.Y + half;
+        float left = terrain.Centre.X - half;
+        float highZ = terrain.Centre.Y + half;
         int shipped = gamez.Nodes.Count;
         var cells = new List<List<int>>(ChunksPerSide * ChunksPerSide);
         for (int row = 0; row < ChunksPerSide; row++)
@@ -272,8 +278,8 @@ public static class GeneratedWorld
         }
 
         world.AreaLeft = left;
-        world.AreaRight = Centre.X + half;
-        world.AreaTop = Centre.Y - half;
+        world.AreaRight = terrain.Centre.X + half;
+        world.AreaTop = terrain.Centre.Y - half;
         world.AreaBottom = highZ;
         world.PartitionCols = ChunksPerSide;
         world.PartitionRows = ChunksPerSide;
@@ -359,7 +365,7 @@ public static class GeneratedWorld
     /// <see cref="DensityFactor"/> times neutral. The Rich stamps thin toward the bare patches and double in the densest.</summary>
     public static VegetationMask DensityMask(Grid grid)
     {
-        float x0 = Centre.X - grid.HalfExtent, z0 = Centre.Y - grid.HalfExtent, texel = 2f * grid.HalfExtent / MaskSide;
+        float x0 = grid.Centre.X - grid.HalfExtent, z0 = grid.Centre.Y - grid.HalfExtent, texel = 2f * grid.HalfExtent / MaskSide;
         var bytes = new byte[MaskSide * MaskSide];
         for (int j = 0; j < MaskSide; j++)
         {
@@ -615,7 +621,7 @@ public static class GeneratedWorld
             {
                 int i = i0 + (a * stride);
                 int j = j0 + (b * stride);
-                mesh.Vertices.Add(new Vector3(Centre.X + (i * t.Spacing) - half, t.At(i, j), Centre.Y + (j * t.Spacing) - half));
+                mesh.Vertices.Add(new Vector3(t.Centre.X + (i * t.Spacing) - half, t.At(i, j), t.Centre.Y + (j * t.Spacing) - half));
                 float dx = (t.At(i + stride, j) - t.At(i - stride, j)) / (2f * MeshMetres);
                 float dz = (t.At(i, j + stride) - t.At(i, j - stride)) / (2f * MeshMetres);
                 mesh.Normals.Add(new Vector3(-dx, 1f, -dz).Normalized());
@@ -658,8 +664,8 @@ public static class GeneratedWorld
                 int cellQuads = (int)(MetresPerRepeat / MeshMetres);
                 int cellX = qx / cellQuads, cellZ = qz / cellQuads;
                 bool flipU = !rock && MirrorsRepeat(t.Seed, cellX, 0), flipV = !rock && MirrorsRepeat(t.Seed, cellZ, 1);
-                float edgeU = ((Centre.X - half + (cellX * MetresPerRepeat)) / MetresPerRepeat) + UvOffset.X;
-                float edgeV = ((Centre.Y - half + (cellZ * MetresPerRepeat)) / MetresPerRepeat) + UvOffset.Y;
+                float edgeU = ((t.Centre.X - half + (cellX * MetresPerRepeat)) / MetresPerRepeat) + UvOffset.X;
+                float edgeV = ((t.Centre.Y - half + (cellZ * MetresPerRepeat)) / MetresPerRepeat) + UvOffset.Y;
                 var origin = mesh.Vertices[corners[0]];
                 bool shore = corners.Any(c => mesh.Vertices[c].Y < 0f);
                 foreach (var piece in shore ? AboveSea(mesh, corners) : new[] { corners })
@@ -1103,6 +1109,7 @@ public static class GeneratedWorld
         {
             _tiles = tiles;
             _profile = tiles.Profile!;
+            Centre = CentreOf(_profile);
             int per = tiles.Samples - 1;
             Seed = seed;
             Spacing = tiles.CellMetres / per;
@@ -1257,6 +1264,9 @@ public static class GeneratedWorld
         public int Samples { get; }
 
         public float HalfExtent { get; }
+
+        /// <summary>The world (x, z) the grid's middle lays at, its chapter's (<see cref="CentreOf"/>).</summary>
+        public Vector2 Centre { get; }
 
         /// <summary>The highest ground anywhere on the grid, metres.</summary>
         public float Highest { get; } = float.MinValue;

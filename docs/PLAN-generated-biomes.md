@@ -77,7 +77,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave B, the island biome
 
-6. ☐ The island profile and ground over C3
+6. ☑ The island profile and ground over C3
 7. ☐ An archipelago sea
 8. ☐ The island base terrain: beaches, coastal plain, hills
 9. ☐ Sea cliffs and ridges
@@ -455,7 +455,68 @@ the briefing map shows the old ground.
 
 # Wave B, the island biome
 
-## B6 ☐ The island profile and ground over C3
+## B6 ☑ The island profile and ground over C3
+
+**Landed.** `--stage=generated:islands,<seed>` launches a low island plain under hills over C3, from
+`CSVM/data/generated_tiles/islands_profile.json`, the tile set `islands.json` that `island_tiles.py` writes on
+`tile_core.py`, and the pictures `island_ground.py` writes on `ground_textures.py` (`island_*` stems, 256 px and `hd/`
+1024 px). The desert's bytes stand: A1's hash harness gives `e1818f31ebeaf8a8` before and after with no line different,
+and `desert.json` and every `desert_*.png.bin` are untouched.
+
+- **C3, measured** (a temporary engine-free test over C3's gamez: every textured `world1` triangle by
+  `VegetationGround.PaintedSurface`, and a 64 m height grid from the textures over 0.3 km², the highest at a sample).
+  `world1` is -16384..0 on both axes, 16 x 16 cells of 1024 m. Of the 66,045 samples 90.8 % are sea; the land is
+  24.8 km² in two islands (13.2 km², top 504 m, 43 km of coast; 11.1 km², top 367 m) and five islets. Land height
+  p10/p25/p50/p75/p90/p99 27/54/121/199/276/438 m, slope p10/p50/p90/p99 0.16/0.40/0.80/1.81, 15.3 % steeper than 0.7,
+  relief within 512 m p10/p50/p90 103/211/364 m (C2's 72/113/184). Ground by area: `forest1` 10.5 km² (mean height
+  166 m, slope 0.40), `forest1-128` 8.1, `cliff1` 3.4 (69 m, 0.59), `cliff1_toptrans` 2.5, `cliff1_sandtrans` 0.93
+  (1 m, flat: the beach palm stand), `hilltrans2` 0.84 (slope 1.6), `cliff1_sidetrans` 0.74, `sand128` 0.49 (the beach),
+  `falls-128` 0.37, `rockbase` 0.29 (slope 0.85), `rocktop128` 0.16, the shore strips `shore1`/`shore2` and
+  `cliff1_watertrans*` at y = 0, the sea `wtr00000`. Its one clutter template is `cliff1_sandtrans` (six `palmtree1`).
+  Its Rich entry (`vegetation.json`) lists `palmtree1` to `3` as the `palms` set, 23.55 a hectare, canopy, picked on
+  `forest1`, `forest1-128`, `cliff1`, `cliff1_toptrans` and `cliff1_sidetrans`, and is the Thicken brush.
+- **The ground roles.** Grass on sand's role `replaces` `cliff1`, jungle floor on scrub's `forest1` (both picked
+  `palms`, so `Vegetation` grows C3's palms on both at the profile's rates), volcanic rock on rock's `rockbase` (no
+  pick, as the desert's rock), the beach is `island_beach` (no `replaces`), paving `island_paved`. Palettes (k-means,
+  k = 5, sampled colours) from `cliff1`, `forest1`, `rockbase`, `sand128` and `gravelroad` (C3's packed road). The two
+  greens are close, since C3's are: grass is drawn as meadow sweeps and tussocks, jungle as lit crowns over dark gaps.
+- **The profile's values.** Measured: `chapter`, the four `replaces`, `plants.scrub_per_ha` 23.55 (C3's `palms`),
+  `bed_tree_models` (C3's palms), `map.sea_colour` (0.32, 0.49, 0.48, `wtr00000`'s mean). Tuned against C3 over Solve
+  seeds 1 to 10 (a temporary test, 64 m samples inside the border): `hills` `metres` 800, `depth` 300, `region_above`
+  0.42, `basin` 75, `sea_high` 50 give height p10/p50/p90/max 53/210/348/381 m, slope p10/p50/p90/p99
+  0.02/0.23/0.84/1.45 with 15.5 % past 0.7, relief p10/p50/p90 13/183/290 m, and grounds grass 55 %, jungle 21 %, rock
+  24 %; C3's broad hilliness (slope p50 0.40) is not reached, its peaks and cliffs being B9's and B10's. `swell.depth`
+  12, since 25 swelled the plain under `beach_top` and marked 1.9 % of an inland world beach. Every other value is the
+  desert's, TUNE: `spawn_altitude`, `lane_clearance`, `rock_slope`, `beach_top`, `surf`, the unused `sea` knobs, `tone`,
+  `density`, `channels` (no island ground reaches their 240 m plateau tops), the other `plants` rates and `stones`.
+  `sea.layouts` is `["landlocked"]`: the code lays no archipelago until B7, which changes it.
+- **The island tile set** is the plain alone: one corner class, the coastal plain `L` at 60 m (`PLAIN`, TUNE, between
+  C3's land p25 and p50 and 40 m over `beach_top`), one seam `LL` and four variants of the all-`LL` tile, the relief and
+  erosion as the desert's. Jungle floor is where a second seam-shared relief field passes `JUNGLE_ABOVE`, so its patches
+  cross tile edges; rock past `rock_slope`. 4 tiles, 24,607 bytes, written in 0.5 s. The hill field makes the hills.
+  The module names its classes in `CLASSES` and their crossings in `seam_names` and `seam_profile`, so B8 adds sea
+  corners and shores there and appends its tiles to `jobs()`, keeping these seeds. No base or airfield.
+- **`GeneratedWorld.Centre` is derived from the chapter.** `CentreOf(profile)` gives C3 (-8192, -8192) and every other
+  chapter (-6144, -6144), as `BorderCells` derives the edge repeat from the chapter; the `Grid` keeps it (`Grid.Centre`),
+  and `Apply`, the chunks, the density mask, `GeneratedStones`, `GeneratedMap`'s tone and marks
+  (`GeneratedMap.ExtentOf(grid)`) and the spawn over the middle (`GameSession`, `PlacementSpec`) read it. The area is the
+  chapter's fact, not a tuning value, and a career sortie solves its grid before any gamez is read, so a table beside
+  `BorderCells` is the read that needs nothing loaded. The static `Centre` stays the 12 km chapters' middle for the readers
+  without a grid, among them career code this item leaves alone (`GeneratedSites.From`'s lane area,
+  `GeneratedMap.Extent` and `MapPixel` on the briefing map), which over the islands sit 2 km off; C13 moves them to the grid's.
+
+**Verified.** On the merged tree `RunTests.ps1 -Quick` passes (units 1,760, engine 13).. In the worktree: the build has no warning; `dotnet test` over Generated,
+BiomeProfile, TileSolver, SeamTile, Career and Site passes 921, `BiomeProfileTests` among them checking the islands'
+tile set and pictures. `--det --freecam` probes of `generated:islands,1`, `7` and `24` build at solve ms 128 to 161 and
+meshes ms 268 to 330 (10 of 10 ground textures, 7 with normal maps); an overview at (-8192, 1400, -4000) and a low oblique
+from (-9500, 500, -9500) each, beside the same kinds of pose over C3 itself, in a montage for the user's judgement.
+
+**⚠ Traps.** With one seam every tile edge carries the same `LL` relief field, so the plain's gentle relief and its jungle
+patches repeat along every 1 km edge; the hill field and the density noise hide it, and B8's seams break it. The island
+greens are near each other because C3's are; the look is the user's call. A biome over C3 lays 2 km off any reader still
+on the static `Centre`.
+
+**Original approach (kept for reference).**
 
 **Goal.** An island profile borrowing C3's world, sky, sea, palms and canopy, with its own ground
 kinds and textures (sand, jungle floor, grass, volcanic rock, reef shallows <TODO: the list>).
@@ -486,7 +547,7 @@ cells repeating at the map edge (PLAN-generated-worlds decision 7).
 
 **Approach.** Generalise `SeaCorners` from a strip to the whole map, with the border forced to sea. The island profile's
 `sea.layouts` is `["archipelago"]` (A4): add `archipelago` to `BiomeProfile`'s known layouts, and have `SeaAllowed` lay
-it for a plain stage whose profile lists it first.
+it for a plain stage whose profile lists it first. B6 left `islands_profile.json` at `["landlocked"]`; this item makes it `["archipelago"]`, and its grid centre is C3's (-8192, -8192), not C2's.
 <TODO: the island count and size distribution, TUNE> <TODO: where a strike's airfield pin goes when
 land is scarce>
 
@@ -509,7 +570,7 @@ ring, swash and hill field are biome-neutral mechanisms (PLAN-generated-worlds B
 **Approach.** The island landform module (A2) with low and coastal corner classes; the hill field
 tuned in the island profile. The module (`island_tiles.py`) defines the names `tile_core.py`'s docstring lists and
 calls `tile_core.write` on itself; the desert's sea cut (`coast`) reads the desert's heights, so it moves into the
-core with those as arguments if the island's shores cut the same way, the desert regenerating byte-identical. <TODO>
+core with those as arguments if the island's shores cut the same way, the desert regenerating byte-identical. B6 left the module with one class, the plain `L` at `PLAIN` 60 m, one seam `LL` and four plain tiles; add the sea corner `S` and its shores in `CLASSES`, `seam_names` and `seam_profile`, and append the new tiles to `jobs()` so the plain tiles keep their seeds. The 60 m plain stands 40 m over `beach_top`, so a beach comes from the shore cut, not the plain. <TODO>
 
 **Model recommendation.** high.
 

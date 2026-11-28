@@ -34,15 +34,12 @@ public static class GeneratedMap
 
     private static readonly (int Dx, int Dz)[] Sides = { (1, 0), (-1, 0), (0, 1), (0, -1) };
 
-    /// <summary>The world the map covers, x and z from its low corner, which is the map's top left.</summary>
-    public static Rect2 Extent
-    {
-        get
-        {
-            float side = GeneratedWorld.ChunksPerSide * GeneratedWorld.ChunkMetres;
-            return new Rect2(GeneratedWorld.Centre.X - (side / 2f), GeneratedWorld.Centre.Y - (side / 2f), side, side);
-        }
-    }
+    /// <summary>The world a map over a 12 km chapter covers (<see cref="GeneratedWorld.Centre"/>), x and z from its low corner,
+    /// which is the map's top left. A grid's own is <see cref="ExtentOf"/>.</summary>
+    public static Rect2 Extent => ExtentOf(GeneratedWorld.Centre);
+
+    /// <summary>The world <paramref name="grid"/>'s map covers, about its chapter's middle.</summary>
+    public static Rect2 ExtentOf(GeneratedWorld.Grid grid) => ExtentOf(grid.Centre);
 
     /// <summary>One placed cell's heights and quad grounds as it lies turned; a multi-cell tile's cell reads its own part of the box. ⚠ Keep it the map's only read of the tile
     /// set's format, so a change of tile shape touches this method alone.</summary>
@@ -131,9 +128,8 @@ public static class GeneratedMap
     /// map's top left, and a row runs along x.</summary>
     public static (int X, int Y) CellPixel(int cell, int perSide) => (cell % perSide * TilePixels, cell / perSide * TilePixels);
 
-    /// <summary>The map pixel a world point falls on, for a map <paramref name="pixels"/> wide.</summary>
-    public static (float X, float Y) MapPixel(float x, float z, int pixels) =>
-        ((x - Extent.Position.X) / Extent.Size.X * pixels, (z - Extent.Position.Y) / Extent.Size.Y * pixels);
+    /// <summary>The map pixel a world point falls on, for a map <paramref name="pixels"/> wide over <see cref="Extent"/>.</summary>
+    public static (float X, float Y) MapPixel(float x, float z, int pixels) => MapPixel(Extent, x, z, pixels);
 
     /// <summary>Writes the map of <paramref name="biome"/> solved for <paramref name="seed"/> (with the sea when
     /// <paramref name="coast"/>, round <paramref name="pins"/>) to <paramref name="path"/>, rendering what the cache lacks.
@@ -222,7 +218,7 @@ public static class GeneratedMap
         }
 
         Tone(map, grid, drawn, tile);
-        Mark(map, grid.Objects);
+        Mark(map, grid.Objects, ExtentOf(grid));
         map.SavePng(file);
         var end = System.Diagnostics.Stopwatch.GetTimestamp();
         Log.Info("world", $"generated map: seed {grid.Seed}, {keys.Distinct().Count()} tile pictures of {keys.Count} cells, {missing.Count} rendered in {System.Diagnostics.Stopwatch.GetElapsedTime(rendered, assembled).TotalMilliseconds:0} ms, keys and cache {System.Diagnostics.Stopwatch.GetElapsedTime(start, rendered).TotalMilliseconds:0} ms, assembled in {System.Diagnostics.Stopwatch.GetElapsedTime(assembled, end).TotalMilliseconds:0} ms, to {file}");
@@ -451,14 +447,14 @@ public static class GeneratedMap
 
     // Each tile object as a dark disc of its radius over the assembled map, never inside a tile picture. An object
     // may cross a cell's edge, and the pictures stay shared between placements of the same ground.
-    private static void Mark(Image map, IReadOnlyList<GeneratedWorld.PlacedObject> objects)
+    private static void Mark(Image map, IReadOnlyList<GeneratedWorld.PlacedObject> objects, Rect2 extent)
     {
         int w = map.GetWidth();
         var ink = Color.Color8(62, 52, 42);
         foreach (var o in objects)
         {
-            var (px, py) = MapPixel(o.Position.X, o.Position.Z, w);
-            float r = Math.Max(1f, o.Radius * w / Extent.Size.X);
+            var (px, py) = MapPixel(extent, o.Position.X, o.Position.Z, w);
+            float r = Math.Max(1f, o.Radius * w / extent.Size.X);
             for (int y = (int)MathF.Floor(py - r); y <= (int)MathF.Ceiling(py + r); y++)
             {
                 for (int x = (int)MathF.Floor(px - r); x <= (int)MathF.Ceiling(px + r); x++)
@@ -509,7 +505,8 @@ public static class GeneratedMap
     {
         int n = grid.Quads, w = map.GetWidth();
         float step = 2f * grid.HalfExtent / n;
-        float x0 = GeneratedWorld.Centre.X - grid.HalfExtent, z0 = GeneratedWorld.Centre.Y - grid.HalfExtent;
+        float x0 = grid.Centre.X - grid.HalfExtent, z0 = grid.Centre.Y - grid.HalfExtent;
+        var extent = ExtentOf(grid);
         var at = new (float Tone, float Hue)[(n + 1) * (n + 1)];
         for (int j = 0; j <= n; j++)
         {
@@ -528,7 +525,7 @@ public static class GeneratedMap
             float v = ((y + 0.5f) * per) - 0.5f;
             int j = Math.Clamp((int)MathF.Floor(v), 0, n - 1);
             float fv = Math.Clamp(v - j, 0f, 1f);
-            float bz = Extent.Position.Y + ((y + 0.5f) * Extent.Size.Y / w);
+            float bz = extent.Position.Y + ((y + 0.5f) * extent.Size.Y / w);
             for (int x = 0; x < w; x++)
             {
                 float u = ((x + 0.5f) * per) - 0.5f;
@@ -539,7 +536,7 @@ public static class GeneratedMap
                 var (t01, h01) = at[((j + 1) * (n + 1)) + i];
                 var (t11, h11) = at[((j + 1) * (n + 1)) + i + 1];
                 // The pictures draw no plants, so a channel's bed shows as a shade, read per pixel.
-                float bed = 1f - (grid.Profile.Map.BedShade * grid.Bed(Extent.Position.X + ((x + 0.5f) * Extent.Size.X / w), bz));
+                float bed = 1f - (grid.Profile.Map.BedShade * grid.Bed(extent.Position.X + ((x + 0.5f) * extent.Size.X / w), bz));
                 float tone = Mathf.Lerp(Mathf.Lerp(t00, t10, fu), Mathf.Lerp(t01, t11, fu), fv) * bed;
                 float hue = Mathf.Lerp(Mathf.Lerp(h00, h10, fu), Mathf.Lerp(h01, h11, fu), fv);
                 int k = ((y * w) + x) * 3;
@@ -551,4 +548,12 @@ public static class GeneratedMap
 
         map.SetData(w, w, false, Image.Format.Rgb8, px);
     }
+    private static Rect2 ExtentOf(Vector2 centre)
+    {
+        float side = GeneratedWorld.ChunksPerSide * GeneratedWorld.ChunkMetres;
+        return new Rect2(centre.X - (side / 2f), centre.Y - (side / 2f), side, side);
+    }
+
+    private static (float X, float Y) MapPixel(Rect2 extent, float x, float z, int pixels) =>
+        ((x - extent.Position.X) / extent.Size.X * pixels, (z - extent.Position.Y) / extent.Size.Y * pixels);
 }
