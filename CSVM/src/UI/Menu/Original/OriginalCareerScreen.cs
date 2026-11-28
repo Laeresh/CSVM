@@ -1,35 +1,20 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
-using System.Linq;
-using CSVM.Display;
-using CSVM.Flight.Hangar;
-using CSVM.Session.Career;
 using CSVM.UI.Boards;
 using CSVM.UI.Campaign;
 using static CSVM.UI.Menu.Original.CareerChrome;
-using static CSVM.UI.Menu.Original.CareerWords;
 
 namespace CSVM.UI.Menu.Original;
 
 /// <summary>
-/// The career's screens, remake-only and drawn on the open scrapbook as the join board is. They are
-/// the gang roster, the bridge (the career's hub), the contract board, the hangar's repairs, the
-/// crew, the port and the ledger. Every screen reads and acts through
-/// <see cref="CareerFeature"/>, which saves after each change. FLY on a taken contract walks the
-/// original briefing, flight check and ammo selection boards over a <see cref="CareerSortieDraft"/>.
-/// Their last FLY MISSION leaves with the sortie's order. A flown sortie comes back to the debrief
-/// on the original scrapbook spread, whose CONTINUE returns to the bridge.
+/// The career's screens, remake-only and drawn on the open scrapbook as the join board is. This is their
+/// router: each scrapbook screen is a <see cref="CareerScrapbookPage"/>, and the sortie boards and the
+/// debrief are <see cref="CareerSortieHost"/>'s. The router keeps only what they share: the career, the
+/// chrome, the cash and day tag, and the doors between pages. The <see cref="CareerFeature"/> saves after
+/// each change.
 /// </summary>
 public sealed class OriginalCareerScreen : IOriginalScreenModule
 {
-
-    /// <summary>The scrolled table's list key: the market's or the sale's, the plane picker's, the crew's or the standing table's.</summary>
-    public const string ListKey = "CR_LIST";
-
-    /// <summary>The scrapbook page every career screen is drawn on.</summary>
-    public const string Background = "SB_BackGround.jpg";
-
     private readonly CareerFeature _career;
     private readonly IOriginalScreenHost _host;
     private readonly CareerChrome _chrome;

@@ -127,7 +127,7 @@ internal sealed class CareerPortPage : CareerScrapbookPage
         if (_portPage is > 0 and < ZeppelinPage && Career.Current is { } state)
         {
             // No bar: the wheel and a walk off the window's end scroll it.
-            lists.Add(new OriginalList(OriginalCareerScreen.ListKey, TableWindow(LeftX, ListTop, TradeLines(state).Count, ListedShelf, _listTop), top => _listTop = top));
+            lists.Add(new OriginalList(CareerScrapbookPage.ListKey, TableWindow(LeftX, ListTop, TradeLines(state).Count, ListedShelf, _listTop), top => _listTop = top));
         }
     }
 

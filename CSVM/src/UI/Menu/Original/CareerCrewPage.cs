@@ -126,7 +126,7 @@ internal sealed class CareerCrewPage : CareerScrapbookPage
         float height = CrewFoot - BodyTop;
         var window = new ListWindow(LeftX, BodyTop, RightX - LeftX - 20f, height, RightX - 20f, BodyTop, 0f, 0f, BodyTop, height,
             state.Hands.Crew.Count, state.Hands.Crew.Count - last, Math.Min(_crewTop, last));
-        lists.Add(new OriginalList(OriginalCareerScreen.ListKey, window, top => _crewTop = top));
+        lists.Add(new OriginalList(CareerScrapbookPage.ListKey, window, top => _crewTop = top));
     }
 
     /// <inheritdoc/>

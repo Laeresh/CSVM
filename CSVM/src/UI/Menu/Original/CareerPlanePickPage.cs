@@ -65,7 +65,7 @@ internal sealed class CareerPlanePickPage : CareerScrapbookPage
         float height = ListedPicks * RowHeight;
         var window = new ListWindow(LeftX, ListTop, PickWidth, height, LeftX + PickWidth, ListTop, 0f, 0f, ListTop, height,
             count, ListedPicks, Math.Clamp(_listTop, 0, Math.Max(0, count - ListedPicks)));
-        lists.Add(new OriginalList(OriginalCareerScreen.ListKey, window, top => _listTop = top));
+        lists.Add(new OriginalList(CareerScrapbookPage.ListKey, window, top => _listTop = top));
     }
 
     /// <inheritdoc/>

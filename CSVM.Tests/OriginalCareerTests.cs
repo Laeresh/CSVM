@@ -1394,14 +1394,14 @@ public class OriginalCareerTests
         Assert.Equal(state.Hands.Crew.Select(c => c.Name).ToHashSet(), names);
 
         // The wheel over the list scrolls it a member at a time, and stops at its end.
-        var list = shell.Lists.Single(l => l.Key == OriginalCareerScreen.ListKey).Window;
+        var list = shell.Lists.Single(l => l.Key == CareerScrapbookPage.ListKey).Window;
         Assert.Equal(0, list.Top);
         shell.Step(new MenuCommands { Pointer = new MenuPointer(list.X + 10f, list.Y + 10f, false, false, 1) });
-        Assert.Equal(1, shell.Lists.Single(l => l.Key == OriginalCareerScreen.ListKey).Window.Top);
+        Assert.Equal(1, shell.Lists.Single(l => l.Key == CareerScrapbookPage.ListKey).Window.Top);
         Assert.DoesNotContain(shell.Compose().Lines, l => l.Text == state.Hands.Captain.Name);
         Assert.Contains(shell.Rows, r => r.Key == CareerCrewPage.FireRowPrefix + "1");
         shell.Step(new MenuCommands { Pointer = new MenuPointer(list.X + 10f, list.Y + 10f, false, false, 50) });
-        Assert.Equal(list.LastTop, shell.Lists.Single(l => l.Key == OriginalCareerScreen.ListKey).Window.Top);
+        Assert.Equal(list.LastTop, shell.Lists.Single(l => l.Key == CareerScrapbookPage.ListKey).Window.Top);
     }
 
     [Fact]

@@ -19,7 +19,7 @@ internal sealed class CareerReputationPage : CareerScrapbookPage
     /// <summary>A rivals' table row on the Reputation page, indexed in <see cref="CareerReputationContent.RivalRows"/>'s order.</summary>
     public const string RivalRowPrefix = "CN_RIVAL_";
 
-    /// <summary>The rivals' list key; the standing table scrolls under <see cref="OriginalCareerScreen.ListKey"/>.</summary>
+    /// <summary>The rivals' list key; the standing table scrolls under <see cref="CareerScrapbookPage.ListKey"/>.</summary>
     public const string RivalListKey = "CN_RIVALS";
 
     // The heat lines, then the standing table down the left page and the rivals' table down the right.
@@ -83,7 +83,7 @@ internal sealed class CareerReputationPage : CareerScrapbookPage
 
         // The standing table and the rivals' table each scroll a row at a time, as the market does.
         int met = Met(known).Count, rivals = RivalRows(known, Career.AirframeLabel).Count;
-        lists.Add(new OriginalList(OriginalCareerScreen.ListKey, TableWindow(LeftX, StandingTop, met, ListedStanding, _listTop), top => _listTop = top));
+        lists.Add(new OriginalList(CareerScrapbookPage.ListKey, TableWindow(LeftX, StandingTop, met, ListedStanding, _listTop), top => _listTop = top));
         lists.Add(new OriginalList(RivalListKey, TableWindow(RightX, BodyTop, rivals, ListedRivals, _rivalTop), top => _rivalTop = top));
     }
 
