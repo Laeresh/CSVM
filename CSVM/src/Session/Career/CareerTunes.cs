@@ -435,6 +435,21 @@ public sealed class CareerTunes
     /// <summary>A captured rival ace's ransom over a captured pilot's. Provisional, the user to confirm.</summary>
     public int AceRansomFactor { get; init; } = 3;
 
+    /// <summary>A recruited captive's starting morale, below <see cref="LowMoraleLine"/> so a turned prisoner flies a step
+    /// lower until it settles in. Provisional, the user to confirm.</summary>
+    public int CaptiveRecruitMorale { get; init; } = 25;
+
+    /// <summary>A rival's grudge gain when the gang recruits its captured ace. Provisional, the user to confirm.</summary>
+    public int CaptiveRecruitGrudge { get; init; } = 10;
+
+    /// <summary>A released captive's standing gain with its faction and the gang's fame gain, and a released rival ace's
+    /// grudge cut off its gang. Provisional, the user to confirm.</summary>
+    public int CaptiveReleaseStanding { get; init; } = 5;
+
+    public int CaptiveReleaseFame { get; init; } = 1;
+
+    public int CaptiveReleaseGrudgeCut { get; init; } = 15;
+
     /// <summary>The factor on a trip's days while the gas cells are wrecked: half speed (decision 17).</summary>
     public double WreckedCellsDaysFactor { get; init; } = 2.0;
 

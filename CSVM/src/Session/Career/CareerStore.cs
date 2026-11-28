@@ -293,6 +293,11 @@ public sealed class CareerStore
                         w.WriteString("aceName", captive.AceName);
                     }
 
+                    if (captive.Faction != null)
+                    {
+                        w.WriteString("faction", captive.Faction);
+                    }
+
                     w.WriteEndObject();
                 }
 
@@ -495,7 +500,7 @@ public sealed class CareerStore
                     ? z.EnumerateArray().Select(p => new ZeppelinPrize(p.GetProperty("node").GetString() ?? string.Empty, p.GetProperty("price").GetInt32())).ToList()
                     : new());
 
-            // The brig is optional: a file without it holds no captive.
+            // The brig is optional: a file without it holds no captive, and a captive without a faction was taken before factions.
             if (root.TryGetProperty("brig", out var brig))
             {
                 state.RestoreCaptives(brig.EnumerateArray().Select(c => new Captive(
@@ -503,7 +508,8 @@ public sealed class CareerStore
                     Enum.Parse<CaptiveRank>(c.GetProperty("rank").GetString() ?? string.Empty),
                     c.GetProperty("ransom").GetInt32(),
                     c.TryGetProperty("ace", out var ace) ? ace.GetInt32() : null,
-                    c.TryGetProperty("aceName", out var aceName) ? aceName.GetString() : null)).ToList());
+                    c.TryGetProperty("aceName", out var aceName) ? aceName.GetString() : null,
+                    c.TryGetProperty("faction", out var faction) ? faction.GetString() : null)).ToList());
             }
 
             // The rivals are optional: a file without them rolls the career's from its seed.

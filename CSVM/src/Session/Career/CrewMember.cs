@@ -159,11 +159,12 @@ public sealed class CrewMember
 
     /// <summary>A new member of <paramref name="role"/> rolled from <paramref name="dice"/>: a name,
     /// each skill the role has within <paramref name="skill"/>, the tunes' wage for it and their
-    /// starting morale. Not yet enlisted; traits are left to the caller.</summary>
-    public static CrewMember Roll(CrewRole role, CareerDice dice, (int Min, int Max) skill, CareerTunes tunes)
+    /// starting morale. Not yet enlisted; traits are left to the caller. A <paramref name="name"/> given replaces the
+    /// rolled one and moves no other draw.</summary>
+    public static CrewMember Roll(CrewRole role, CareerDice dice, (int Min, int Max) skill, CareerTunes tunes, string? name = null)
     {
         ArgumentNullException.ThrowIfNull(tunes);
-        string name = FormattableString.Invariant(
+        name ??= FormattableString.Invariant(
             $"{GivenNames[dice.Range(0, 0, GivenNames.Length - 1)]} {Surnames[dice.Range(1, 0, Surnames.Length - 1)]}");
         if (role == CrewRole.Captain)
         {

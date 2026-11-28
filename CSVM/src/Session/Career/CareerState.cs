@@ -313,7 +313,8 @@ public sealed class CareerState
     /// <summary>The most captives the brig holds.</summary>
     public int BrigCap => ModuleValue(Tunes.BrigCaps, ZeppelinModule.Brig);
 
-    /// <summary>The captives in the brig in the order taken, each waiting for <see cref="RansomCaptive"/>.
+    /// <summary>The captives in the brig in the order taken, each waiting for <see cref="RansomCaptive"/>,
+    /// <see cref="RecruitCaptive"/> or <see cref="ReleaseCaptive"/>.
     /// A full brig blocks nothing: the next capture's extra captives are released.</summary>
     public IReadOnlyList<Captive> Captives => _captives;
 
@@ -997,7 +998,7 @@ public sealed class CareerState
         {
             ace.State = AceState.Captive;
             int ransom = Tunes.CaptivePilotRansom * Tunes.AceRansomFactor * Math.Max(1, threat);
-            _captives.Add(new Captive(CareerDice.For(Seed, Captive.Stream, Day, -1, aceId).Next(0), CaptiveRank.Pilot, ransom, aceId, ace.Name));
+            _captives.Add(new Captive(CareerDice.For(Seed, Captive.Stream, Day, -1, aceId).Next(0), CaptiveRank.Pilot, ransom, aceId, ace.Name, ace.Gang));
             return AceFate.Captured;
         }
 
@@ -1330,17 +1331,66 @@ public sealed class CareerState
     }
 
     /// <summary>Ransoms captive <paramref name="index"/> at the moored port, any port paying, for its
-    /// <see cref="Captive.Ransom"/> under <see cref="LedgerCategory.Ransom"/>. False for no such captive.</summary>
+    /// <see cref="Captive.Ransom"/> under <see cref="LedgerCategory.Ransom"/>. A rival ace goes back to its gang,
+    /// its grudge kept. False for no such captive.</summary>
     public bool RansomCaptive(int index)
     {
-        if (index < 0 || index >= _captives.Count)
+        if (TakeCaptive(index) is not { } captive)
         {
             return false;
         }
 
-        var captive = _captives[index];
-        _captives.RemoveAt(index);
+        if (CapturedAce(captive) is { } ace)
+        {
+            ace.State = AceState.Active;
+        }
+
         Ledger.Earn(Day, LedgerCategory.Ransom, captive.Ransom, FormattableString.Invariant($"captive {captive.Rank} at {Moored.Id}"));
+        return true;
+    }
+
+    /// <summary>Recruits captive <paramref name="index"/> into the crew for no fee, the wage running from the next payday,
+    /// as <see cref="Captive.Recruit"/> rolls it. A rival ace's roster entry becomes <see cref="AceState.Defected"/> and its
+    /// gang's grudge rises by <see cref="CareerTunes.CaptiveRecruitGrudge"/>. Null, changing nothing, for no such captive,
+    /// the quarters full or the career <see cref="Finished"/>.</summary>
+    public CrewMember? RecruitCaptive(int index)
+    {
+        if (Finished || QuartersFull || TakeCaptive(index) is not { } captive)
+        {
+            return null;
+        }
+
+        var ace = CapturedAce(captive);
+        var member = Enlist(captive.Recruit(ace, AceNames.Shipped, Tunes));
+        if (ace != null)
+        {
+            ace.State = AceState.Defected;
+            GrudgeOf(ace.Gang, Tunes.CaptiveRecruitGrudge);
+        }
+
+        return member;
+    }
+
+    /// <summary>Releases captive <paramref name="index"/> at the moored port: its faction's standing rises by
+    /// <see cref="CareerTunes.CaptiveReleaseStanding"/> and fame by <see cref="CareerTunes.CaptiveReleaseFame"/>. A rival ace
+    /// goes back to its gang, its grudge flag cleared, and the gang's grudge falls by <see cref="CareerTunes.CaptiveReleaseGrudgeCut"/>.
+    /// False for no such captive or the career <see cref="Finished"/>.</summary>
+    public bool ReleaseCaptive(int index)
+    {
+        if (Finished || TakeCaptive(index) is not { } captive)
+        {
+            return false;
+        }
+
+        Standing.Change(captive.Faction, Tunes.CaptiveReleaseStanding);
+        Fame += Tunes.CaptiveReleaseFame;
+        if (CapturedAce(captive) is { } ace)
+        {
+            ace.State = AceState.Active;
+            ace.Grudge = false;
+            GrudgeOf(ace.Gang, -Tunes.CaptiveReleaseGrudgeCut);
+        }
+
         return true;
     }
 
@@ -1740,7 +1790,7 @@ public sealed class CareerState
         LastPairing = pairing;
         RollSalvage(result, contract.Threat, contract.Terms.ExtraPicks(Tunes));
         var prizes = TakePrizes(result, contract.Threat, stockFit);
-        var captives = TakeCaptives(result, contract.Threat);
+        var captives = TakeCaptives(result, contract);
         ActiveContract = null;
         var (plunder, cells) = defence ? EndDefence(lost: !result.PrimaryMet, result.GasbagsLost, result.HullLost) : (0, false);
         WeighSortie(contract, result.PrimaryMet, fee + bonus + bonusPay);
@@ -1861,12 +1911,13 @@ public sealed class CareerState
     /// <summary>Restores the saved brig; the store's seam. A save over the cap keeps every captive.</summary>
     internal void RestoreCaptives(IEnumerable<Captive> captives) => _captives.AddRange(captives);
 
-    /// <summary>Puts a sortie's captives in the brig, met primary or not, rolled by <see cref="Captive.Roll"/>.
-    /// Pilots go in before crew, each in boarding order, up to <see cref="BrigCap"/>; the rest are released.</summary>
-    internal CaptiveOutcome TakeCaptives(SortieResult result, int threat)
+    /// <summary>Puts a sortie's captives in the brig, met primary or not, rolled by <see cref="Captive.Roll"/> from the
+    /// contract's target faction. Pilots go in before crew, each in boarding order, up to <see cref="BrigCap"/>; the rest are released.</summary>
+    internal CaptiveOutcome TakeCaptives(SortieResult result, Contract contract)
     {
         var taken = result.Prizes
-            .SelectMany((prize, p) => Enumerable.Range(0, Math.Max(0, prize.Captives)).Select(i => Captive.Roll(Seed, Day, p, i, threat, Tunes)))
+            .SelectMany((prize, p) => Enumerable.Range(0, Math.Max(0, prize.Captives))
+                .Select(i => Captive.Roll(Seed, Day, p, i, contract.Threat, Tunes, contract.TargetFaction)))
             .OrderByDescending(c => c.Rank)
             .ToList();
         var held = taken.Take(Math.Max(0, BrigCap - _captives.Count)).ToList();
@@ -2359,6 +2410,32 @@ public sealed class CareerState
         HeatRegion = delta > 0 ? Moored.Region : Heat > 0 ? HeatRegion : null;
         HeatThisWeek |= delta > 0;
     }
+
+    // Moves an active rival gang's grudge by delta; a gang no longer active moves nothing.
+    private void GrudgeOf(string gang, int delta)
+    {
+        if (Rivals.Of(gang) is { } rival)
+        {
+            rival.Grudge += delta;
+        }
+    }
+
+    // Takes captive index out of the brig, or null for no such captive.
+    private Captive? TakeCaptive(int index)
+    {
+        if (index < 0 || index >= _captives.Count)
+        {
+            return null;
+        }
+
+        var captive = _captives[index];
+        _captives.RemoveAt(index);
+        return captive;
+    }
+
+    // The roster entry of a captured rival ace still held captive, or null.
+    private RosterAce? CapturedAce(Captive captive) =>
+        captive.Ace is { } id && Rivals.Ace(id) is { State: AceState.Captive } ace ? ace : null;
 
     // An event of trigger fires unless one waits or the last fired within the cooldown.
     private void RollEvent(EventTrigger trigger)
