@@ -217,7 +217,9 @@ internal sealed class OppositionStage
             // they win the name lookup over the chapter nets an unseated hull flies.
             var seated = held.Where(h => h.Seat != null).ToList();
             var nets = seated.Select((h, id) => new AiNet { Id = id, Name = h.Def.Net, Nodes = new[] { new AiNetNode(h.Seat!.Value, new[] { 1f, 1f }) }, Edges = System.Array.Empty<(int A, int B)>(), Volumes = AiVolumeSet.None });
-            zepNets = (seated.Count < held.Count ? nets.Concat(AiNets.Load(_in.ChapterZrdr)) : nets).ToArray();
+            // A generated world's flown hull brings its own route (A20), ahead of the chapter's nets over old ground.
+            var routes = held.Where(h => h.Seat == null && h.Route != null).Select(h => h.Route!);
+            zepNets = (seated.Count < held.Count ? nets.Concat(routes).Concat(AiNets.Load(_in.ChapterZrdr)) : nets).ToArray();
             seatOf = def => held.First(h => h.Def == def).Seat;
             teamOf = def => held.First(h => h.Def == def).Team;
         }

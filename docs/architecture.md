@@ -994,7 +994,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/Brig.cs`, a captive held in the brig for ransom: its rank, its fixed ransom and its name, pure in its seed.
 - `src/Session/Career/RolledAce.cs`, a bounty's or a duel's ace, pure in its contract's seed: a name from the committed remake-authored list, a stock airframe, a militia's paint, skills 7 to 9 and its budget value.
 - `src/Session/Career/SiteCatalogue.cs`, the places on one chapter a generated sortie can use: fixed patrol nets, ground candidates, mission starts, zeppelin starts.
-- `src/Session/Career/GeneratedSites.cs`, a site catalogue filled from a generated world's solved ground: lanes joined from the tiles' path pieces over its middle, the lane points on flat ground as candidates.
+- `src/Session/Career/GeneratedSites.cs`, a site catalogue filled from a generated world's solved ground: lanes joined from the tiles' path pieces over its middle, the lane points on flat ground as candidates, the borrowed chapter's zeppelins re-placed on lane routes.
 - `src/Session/Career/MissionSpec.cs`, a generated sortie as plain data: the flight's start, wingman seats, enemies by wave, ground targets, objectives, the reserve trigger.
 - `src/Session/Career/MissionGenerator.cs`, a contract and a site catalogue into a `MissionSpec`: patrol and strike templates, enemies bought against a threat budget.
 - `src/Session/Career/GroundPlacer.cs`, stands a spec's ground targets on the built world through `IGroundProbe`: land, slope, clearance and spacing, searched outward or dropped.

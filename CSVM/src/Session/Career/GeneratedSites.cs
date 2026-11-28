@@ -13,7 +13,7 @@ namespace CSVM.Session.Career;
 /// tiles' path pieces (<see cref="Join"/>), one per <see cref="RouteCells"/> window of the solved middle.
 /// Each point flies <see cref="Clear"/> of its own ground. Its ground candidates are the lane points that stand on flat, non-rock
 /// ground by the placer's own <see cref="GroundPlacer.Fits"/>.
-/// It has no mission starts and no zeppelins, so no sortie is near a mooring.
+/// It has no mission starts. Its zeppelins are the borrowed chapter's records, each re-placed on a lane route of its own (A20).
 /// </summary>
 public static class GeneratedSites
 {
@@ -54,6 +54,17 @@ public static class GeneratedSites
     /// <c>desert_tiles.py</c> writes reaches at least 640 m from the airfield's middle.</summary>
     public const float BaseRadius = 600f;
 
+    /// <summary>How far round each point of a zeppelin's route its ground counts, metres. It reaches past a hull's
+    /// length and the corner a slow hull cuts at a turn.</summary>
+    public const float HullLook = 400f;
+
+    /// <summary>How far round a zeppelin's start its ground counts, metres. It reaches past the hookup cone's mouth
+    /// aft of the gang's moored hull, so the approach clears the mesas.</summary>
+    public const float MooringLook = 1000f;
+
+    /// <summary>The least distance between two zeppelins' starts, metres, so a client's hull never stands in the gang's.</summary>
+    public const float HullSpacing = 3000f;
+
     /// <summary>The generated desert's solve for <paramref name="seed"/>, the same the world build lays,
     /// with <paramref name="contract"/>'s <see cref="PinsFor"/> and a sea along -z when <paramref name="coast"/>.
     /// Its catalogue is <see cref="From"/>. Throws when no desert tile set fits, which the caller reports.</summary>
@@ -65,17 +76,22 @@ public static class GeneratedSites
     }
 
     /// <summary><paramref name="mission"/> with its start, every enemy and every third party raised to at least <see cref="Clear"/> over
-    /// <paramref name="grid"/>'s ground. The generator's floor is an absolute height, and the desert's hills rise past it.</summary>
+    /// <paramref name="grid"/>'s ground, and every zeppelin over its ground within <see cref="HullLook"/>. The generator's floor is an
+    /// absolute height, and the desert's hills rise past it. A hunt's navy hull is re-placed off the mooring, over ground of its own.</summary>
     public static MissionSpec Lift(MissionSpec mission, GeneratedWorld.Grid grid)
     {
         ArgumentNullException.ThrowIfNull(mission);
         var probe = new GridProbe(grid);
-        Vector3 Up(Vector3 p) => new(p.X, MathF.Max(p.Y, Clear(probe, p.X, p.Z)), p.Z);
+        Vector3 Up(Vector3 p, float look = LaneLook) => new(p.X, MathF.Max(p.Y, Clear(probe, p.X, p.Z, look)), p.Z);
+        ZeppelinSite? Hull(ZeppelinSite? z) => z is { } site ? site with { Position = Up(site.Position, HullLook) } : null;
         return mission with
         {
             PlayerStart = Up(mission.PlayerStart),
             Enemies = mission.Enemies.Select(e => e with { Position = Up(e.Position) }).ToList(),
             ThirdParties = mission.ThirdParties.Select(e => e with { Position = Up(e.Position) }).ToList(),
+            Zeppelin = Hull(mission.Zeppelin),
+            Client = Hull(mission.Client),
+            EnemyZeppelin = Hull(mission.EnemyZeppelin),
         };
     }
 
@@ -99,23 +115,26 @@ public static class GeneratedSites
     }
 
     /// <summary>The catalogue over <paramref name="grid"/>: lanes joined from its tiles' path pieces over its solved middle,
-    /// inside the border strip the map edge repeats. A grid with a pinned base offers ground only on the base.</summary>
-    public static SiteCatalogue From(GeneratedWorld.Grid grid, CareerTunes? tunes = null)
+    /// inside the border strip the map edge repeats. A grid with a pinned base offers ground only on the base.
+    /// <paramref name="hulls"/> are the borrowed chapter's zeppelin records, re-placed over the grid (<see cref="Build"/>).</summary>
+    public static SiteCatalogue From(GeneratedWorld.Grid grid, CareerTunes? tunes = null, IEnumerable<ZeppelinSite>? hulls = null)
     {
         ArgumentNullException.ThrowIfNull(grid);
         float inner = grid.HalfExtent - grid.BorderMetres;
         var area = new Rect2(GeneratedWorld.Centre.X - inner, GeneratedWorld.Centre.Y - inner, 2f * inner, 2f * inner);
         float Wander(float x, float z, int channel) => LaneWander * Math.Clamp((grid.Noise(x, z, WanderMetres, channel) - 0.5f) / 0.15f, -1f, 1f);
         return Build(grid.Paths, new GridProbe(grid), grid.RockAt, area, tunes, grid.Pinned,
-            p => new Vector3(Wander(p.X, p.Y, 4), Wander(p.X, p.Y, 5), Wander(p.X, p.Y, 6)));
+            p => new Vector3(Wander(p.X, p.Y, 4), Wander(p.X, p.Y, 5), Wander(p.X, p.Y, 6)), hulls);
     }
 
     /// <summary>The routes over <paramref name="area"/> (x, z) joined from <paramref name="paths"/>, and the route points
     /// <paramref name="ground"/> finds flat enough for the largest strike target and <paramref name="rock"/> calls no rock.
     /// With <paramref name="bases"/>, the ground candidates are instead points within <see cref="BaseRadius"/> of a base's middle.
-    /// Each joined point moves by <paramref name="wander"/>'s (x, z) and lifts by its third value, never under its clearance.</summary>
+    /// Each joined point moves by <paramref name="wander"/>'s (x, z) and lifts by its third value, never under its clearance.
+    /// Of <paramref name="hulls"/>, one record per hull node keeps its name, mission and team. Where it starts and flies
+    /// comes from the routes and the ground alone, so any biome's world places them the same way.</summary>
     public static SiteCatalogue Build(IReadOnlyList<Vector2[]> paths, IGroundProbe ground, Func<float, float, bool> rock, Rect2 area, CareerTunes? tunes = null,
-        IReadOnlyList<Rect2>? bases = null, Func<Vector2, Vector3>? wander = null)
+        IReadOnlyList<Rect2>? bases = null, Func<Vector2, Vector3>? wander = null, IEnumerable<ZeppelinSite>? hulls = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(ground);
@@ -140,6 +159,7 @@ public static class GeneratedSites
         // A base's candidates ride a net of their own, one point per catalogue spacing cell, so none collapses.
         int lanes = nets.Count;
         bases ??= Array.Empty<Rect2>();
+        var zeppelins = hulls == null ? new List<ZeppelinSite>() : Hulls(nets, hulls, ground, bases);
         const float spacing = SiteCatalogue.CandidateSpacing;
         foreach (var site in bases)
         {
@@ -160,7 +180,7 @@ public static class GeneratedSites
 
         float footprint = MissionGenerator.TargetPrefabs.Max(p => GroundPlacer.Footprint(p, tunes));
         bool OnBase(GroundCandidate c) => bases.Count == 0 || bases.Any(b => new Vector2(c.X, c.Z).DistanceTo(b.GetCenter()) <= BaseRadius);
-        return SiteCatalogue.Build(nets, Array.Empty<SpawnPoint>(), Array.Empty<ZeppelinSite>())
+        return SiteCatalogue.Build(nets, Array.Empty<SpawnPoint>(), zeppelins)
             .WithGround(c => OnBase(c) && !rock(c.X, c.Z) && GroundPlacer.Fits(c.X, c.Z, footprint, ground, tunes) != null);
     }
 
@@ -196,20 +216,66 @@ public static class GeneratedSites
     }
 
     /// <summary>The height a lane flies at over (x, z): <see cref="LaneClearance"/> over the highest ground, or sea level.
-    /// The ground is read at the chunk mesh's 64 m vertices within <see cref="LaneLook"/> and one more, which bound any leg's ground.</summary>
-    public static float Clear(IGroundProbe ground, float x, float z)
+    /// The ground is read at the chunk mesh's 64 m vertices within <paramref name="look"/> and one more, which bound any leg's ground.</summary>
+    public static float Clear(IGroundProbe ground, float x, float z, float look = LaneLook)
     {
         ArgumentNullException.ThrowIfNull(ground);
         const float vertex = GeneratedWorld.MeshMetres;
         float top = 0f;
-        for (float vz = MathF.Floor((z - LaneLook) / vertex) * vertex; vz <= z + LaneLook + vertex; vz += vertex)
+        for (float vz = MathF.Floor((z - look) / vertex) * vertex; vz <= z + look + vertex; vz += vertex)
         {
-            for (float vx = MathF.Floor((x - LaneLook) / vertex) * vertex; vx <= x + LaneLook + vertex; vx += vertex)
+            for (float vx = MathF.Floor((x - look) / vertex) * vertex; vx <= x + look + vertex; vx += vertex)
             {
                 top = MathF.Max(top, ground.Sample(vx, vz)?.Height ?? 0f);
             }
         }
         return top + LaneClearance;
+    }
+
+    // Each borrowed record, one per hull node, re-placed on a lane route of loops alone, the lowest-flying first. Its route
+    // flies level, clear of the ground within HullLook of every point and MooringLook of its start, the route's most open
+    // point. A route near a pinned base, or a start within HullSpacing of one already placed, is passed over.
+    private static List<ZeppelinSite> Hulls(List<AiNet> lanes, IEnumerable<ZeppelinSite> borrowed, IGroundProbe ground, IReadOnlyList<Rect2> bases)
+    {
+        bool NearBase(Vector3 p) => bases.Any(b => new Vector2(Math.Clamp(p.X, b.Position.X, b.End.X), Math.Clamp(p.Z, b.Position.Y, b.End.Y)).DistanceTo(new Vector2(p.X, p.Z)) < HullLook);
+        var open = new List<(AiNet Net, int Start, float Level)>();
+        foreach (var net in lanes)
+        {
+            // A dead end would hold a flying hull for good: its follower halts on one.
+            if (Enumerable.Range(0, net.Nodes.Count).Any(i => net.Edges.Count(e => e.A == i || e.B == i) < 2) || net.Nodes.Any(n => NearBase(n.Position)))
+            {
+                continue;
+            }
+            var clear = net.Nodes.Select(n => Clear(ground, n.Position.X, n.Position.Z, HullLook)).ToList();
+            open.Add((net, clear.IndexOf(clear.Min()), clear.Max()));
+        }
+
+        var placed = new List<ZeppelinSite>();
+        foreach (var hull in borrowed.DistinctBy(z => z.Node.ToUpperInvariant()))
+        {
+            foreach (var (net, start, level) in open.OrderBy(o => o.Level))
+            {
+                var at = net.Nodes[start].Position;
+                if (placed.Any(z => new Vector2(z.Position.X - at.X, z.Position.Z - at.Z).Length() < HullSpacing))
+                {
+                    continue;
+                }
+                float y = MathF.Max(level, Clear(ground, at.X, at.Z, MooringLook));
+                var (a, b) = net.Edges.First(e => e.A == start || e.B == start);
+                var points = net.Nodes.Select(n => n.Position with { Y = y }).ToList();
+                float length = net.Edges.Sum(e => points[e.A].DistanceTo(points[e.B]));
+                string name = "gen_zep" + net.Name["gen_lane".Length..];
+                placed.Add(hull with
+                {
+                    Position = at with { Y = y },
+                    YawDeg = MissionGenerator.HeadingTo(at, net.Nodes[a == start ? b : a].Position),
+                    Net = name,
+                    Route = new RouteSite(name, net.Id, points, net.Edges, length),
+                });
+                break;
+            }
+        }
+        return placed;
     }
 
     // Moves every point by the wander at its own position, so welded ports stay one point, and returns each point's

@@ -24,6 +24,16 @@ public class GeneratedSitesTests
         Enumerable.Range(0, 65).Select(i => new Vector2(-4096f + (k * 1024f), -4096f + (i * 128f))).ToArray(),
     }).ToArray();
 
+    // The borrowed chapter's zeppelin records as a harvest of C2 names them, the Pandora twice. Their poses lie far off
+    // the world, so only the grid can place them.
+    private static readonly ZeppelinSite[] Borrowed =
+    {
+        new(new Vector3(1e5f, 0f, 1e5f), 0f, "M2Pandora", SiteCatalogue.PandoraNode, "M02"),
+        new(new Vector3(-1e5f, 0f, 1e5f), 0f, "M3Pandora", SiteCatalogue.PandoraNode, "M03"),
+        new(new Vector3(1e5f, 0f, -1e5f), 0f, "M5Cargozep", "cargozep2", "M05", "enemy"),
+        new(new Vector3(-1e5f, 0f, -1e5f), 0f, "IAZep", SiteCatalogue.ClientFallbackNode, CareerDirector.HostMission),
+    };
+
     /// <summary>Candidates stand only on flat ground that is not rock, inside the area. Every route is a
     /// joined network of loops inside its window, each point clear of the ground under it.</summary>
     [Fact]
@@ -204,9 +214,94 @@ public class GeneratedSitesTests
         Assert.False(Spec.SessionSpec.Parse(new[] { "--stage=generated:desert,3" }).GeneratedCoast);
     }
 
+    /// <summary>On the desert and the coast the borrowed records become the mooring, cargo, client and assault hulls, one per
+    /// hull node. Each starts on a level lane route of loops alone. Every start clears the ground within
+    /// <see cref="GeneratedSites.MooringLook"/>, every route point the ground within <see cref="GeneratedSites.HullLook"/>, and the
+    /// starts stand apart. All four zeppelin jobs generate over it. The records' own poses and names move nothing.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheZeppelinJobsFlyOverTheGrid(bool coast)
+    {
+        var grid = GeneratedWorld.Solve(TileSolverTests.Desert, 1, null, coast)!;
+        var catalogue = GeneratedSites.From(grid, hulls: Borrowed);
+        float inner = grid.HalfExtent - grid.BorderMetres;
+        bool Inside(Vector3 p) => MathF.Abs(p.X - GeneratedWorld.Centre.X) <= inner && MathF.Abs(p.Z - GeneratedWorld.Centre.Y) <= inner;
+
+        Assert.Equal(3, catalogue.Zeppelins.Count);
+        Assert.Equal((SiteCatalogue.PandoraNode, "M02"), (catalogue.Mooring?.Node, catalogue.Mooring?.Mission));
+        Assert.Equal(("cargozep2", "M05"), (catalogue.Cargo?.Node, catalogue.Cargo?.Mission));
+        Assert.Equal(SiteCatalogue.ClientFallbackNode, catalogue.Client?.Node);
+        Assert.Equal(SiteCatalogue.ClientFallbackNode, catalogue.Assault?.Node);
+        Assert.All(catalogue.Zeppelins, z =>
+        {
+            var route = z.Route!;
+            Assert.Equal(z.Net, route.Net);
+            Assert.DoesNotContain(catalogue.Routes, r => r.Net == z.Net);
+            Assert.Contains(z.Position, route.Points);
+            AssertClear(grid, z.Position, GeneratedSites.MooringLook, $"{z.Node}'s start");
+            Assert.All(route.Points, p =>
+            {
+                Assert.True(Inside(p), $"{z.Net} at {p}");
+                Assert.Equal(z.Position.Y, p.Y);
+                AssertClear(grid, p, GeneratedSites.HullLook, z.Net);
+            });
+            // Loops only: a flying hull's follower would hold for good at a dead end.
+            Assert.All(Enumerable.Range(0, route.Points.Count), i => Assert.True(route.Edges.Count(e => e.A == i || e.B == i) >= 2));
+        });
+        Assert.All(catalogue.Zeppelins, a => Assert.All(catalogue.Zeppelins.Where(b => b != a), b =>
+            Assert.True(new Vector2(a.Position.X - b.Position.X, a.Position.Z - b.Position.Z).Length() >= GeneratedSites.HullSpacing, $"{a.Node} beside {b.Node}")));
+
+        foreach (var job in new[] { JobType.CargoRaid, JobType.Escort, JobType.ClientDefence, JobType.ZeppelinAssault })
+        {
+            var mission = CareerDirector.Generate(GeneratedWorld.Chapter, new Contract(0, job, EmployerKind.Broker, 3, 0, 0, 0, 5), catalogue, 1);
+            Assert.True((mission?.EnemyZeppelin ?? mission?.Client)?.Route != null, $"{job} flies no generated hull");
+        }
+
+        // The grid alone places them: a later biome's own records, under other names and poses, start and fly the same.
+        var other = GeneratedSites.From(grid, hulls: new[] { "a", "b", "a", "c" }.Select(n => new ZeppelinSite(Vector3.One, 90f, "x", n, "M01")));
+        Assert.Equal(catalogue.Zeppelins.Select(z => (z.Position, z.YawDeg, z.Net)), other.Zeppelins.Select(z => (z.Position, z.YawDeg, z.Net)));
+        // The hulls change no patrol route.
+        Assert.Equal(GeneratedSites.From(grid).Routes.Select(r => r.Net), catalogue.Routes.Select(r => r.Net));
+    }
+
+    /// <summary>A generated site's route moves the record onto it, so the hull flies it rather than its chapter net.
+    /// A chapter's site keeps the record as it is.</summary>
+    [Fact]
+    public void AGeneratedHullFliesItsOwnRoute()
+    {
+        var def = new ZeppelinDef
+        {
+            Node = "cargozep2",
+            Position = new Vector3(1f, 2f, 3f),
+            YawDeg = 5f,
+            Net = "M5Cargozep",
+            Targets = Array.Empty<string>(),
+            Healthy = Array.Empty<ZeppelinHealthyZone>(),
+            NumHealthyRequired = 1,
+            Engines = Array.Empty<string>(),
+            Gasbags = Array.Empty<ZeppelinGasbag>(),
+            LeftCannons = Array.Empty<ZeppelinCannon>(),
+            RightCannons = Array.Empty<ZeppelinCannon>(),
+            CannonHealth = Array.Empty<ZeppelinCannonHealth>(),
+        };
+        var points = new[] { new Vector3(0f, 500f, 0f), new Vector3(600f, 500f, 0f), new Vector3(0f, 500f, 600f) };
+        var route = new RouteSite("gen_zep_1_1", 7, points, new[] { (0, 1), (1, 2), (2, 0) }, 2048f);
+        var site = new ZeppelinSite(points[0], 90f, route.Net, def.Node, "M05", "enemy", route);
+
+        var flown = CareerDirector.Placed(def, 2, null, site);
+        Assert.Equal((points[0], 90f, route.Net), (flown.Def.Position, flown.Def.YawDeg, flown.Def.Net));
+        Assert.Equal(route.Net, flown.Route?.Name);
+        Assert.Equal(points, flown.Route!.Nodes.Select(n => n.Position));
+        var chapter = CareerDirector.Placed(def, 2, null, site with { Route = null });
+        Assert.Same(def, chapter.Def);
+        Assert.Null(chapter.Route);
+    }
+
     /// <summary>A strike pins the airfield inside the repeated border, and its targets stand on its level pad,
     /// off the paving and the buildings. Its paving is level within 0.5 m. The world build, solving with the same
-    /// pins, lays the ground the catalogue read. A patrol pins nothing.</summary>
+    /// pins, lays the ground the catalogue read. A patrol pins nothing. Every zeppelin's start and route stand at
+    /// least <see cref="GeneratedSites.HullLook"/> off the base, and the mooring is still there.</summary>
     [Fact]
     public void AStrikeFliesOverItsPinnedBase()
     {
@@ -225,8 +320,14 @@ public class GeneratedSitesTests
             Assert.True(MathF.Abs(site.Position.X - GeneratedWorld.Centre.X) <= inner && MathF.Abs(site.End.X - GeneratedWorld.Centre.X) <= inner
                 && MathF.Abs(site.Position.Y - GeneratedWorld.Centre.Y) <= inner && MathF.Abs(site.End.Y - GeneratedWorld.Centre.Y) <= inner, $"base at {site}");
 
-            var catalogue = GeneratedSites.From(grid);
+            var catalogue = GeneratedSites.From(grid, hulls: Borrowed);
             Assert.True(catalogue.GroundCandidates.Count >= 4, $"only {catalogue.GroundCandidates.Count} candidates on the base");
+            Assert.NotNull(catalogue.Mooring);
+            Assert.All(catalogue.Zeppelins.SelectMany(z => z.Route!.Points.Append(z.Position)), p =>
+            {
+                var near = new Vector2(Math.Clamp(p.X, site.Position.X, site.End.X), Math.Clamp(p.Z, site.Position.Y, site.End.Y));
+                Assert.True(near.DistanceTo(new Vector2(p.X, p.Z)) >= GeneratedSites.HullLook, $"seed {seed}: a hull at {p} by the base {site}");
+            });
             Assert.All(catalogue.GroundCandidates, c =>
                 Assert.True(new Vector2(c.X, c.Z).DistanceTo(site.GetCenter()) <= GeneratedSites.BaseRadius && !grid.RockAt(c.X, c.Z)));
             // The base's buildings stand on the pad, and no candidate's footprint reaches the ground one covers.
@@ -270,23 +371,27 @@ public class GeneratedSitesTests
     }
 
     /// <summary>On a generated stage no sortie starts the player or spawns any aircraft under <see cref="GeneratedSites.LaneClearance"/>
-    /// over its ground, across seeds and worlds. The ambush still waits above the start.</summary>
+    /// over its ground, across seeds and worlds. The ambush still waits above the start. Every zeppelin, the base defences' and
+    /// the hunt's navy hull among them, clears its ground within <see cref="GeneratedSites.HullLook"/>.</summary>
     [Fact]
     public void GeneratedSpawnsClearTheirGround()
     {
         var tiles = TileSolverTests.Desert;
         var aces = AceNames.Load(System.IO.Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_ace_names.json"));
-        int flown = 0, thirds = 0;
+        int flown = 0, thirds = 0, hulls = 0;
         for (int world = 1; world <= 3; world++)
         {
             var open = GeneratedWorld.Solve(tiles, world)!;
-            var openSites = GeneratedSites.From(open);
+            var openSites = GeneratedSites.From(open, hulls: Borrowed);
             // Seeds 8, 108 and 176 started a strike or ground defence under 30 m over the ground, 108 under it on world 3.
-            foreach (ulong seed in Enumerable.Range(1, 40).Append(108).Append(176).Select(s => (ulong)s))
+            // A base defence of each kind too: the ambush's raiders, the collectors and the hunt with its navy hull.
+            var jobs = Enumerable.Range(1, 40).Append(108).Append(176).Select(s => ((ulong)s, ContractBoard.FirstOffer((ulong)s), DefenceKind.Ambush))
+                .Concat(Enum.GetValues<DefenceKind>().Select(kind => (1UL, ContractBoard.FirstOffer(1) with { Job = JobType.Defence }, kind)));
+            foreach (var (seed, contract, kind) in jobs)
             {
-                var contract = ContractBoard.FirstOffer(seed);
                 var grid = contract.Job == JobType.Strike ? GeneratedWorld.Solve(tiles, world, GeneratedSites.PinsFor(contract, tiles))! : open;
-                var mission = CareerDirector.Generate(GeneratedWorld.Chapter, contract, grid == open ? openSites : GeneratedSites.From(grid), 1, aces);
+                var sites = grid == open ? openSites : GeneratedSites.From(grid);
+                var mission = CareerDirector.Generate(GeneratedWorld.Chapter, contract, sites, 1, aces, defence: kind);
                 if (mission == null)
                 {
                     continue;
@@ -303,9 +408,14 @@ public class GeneratedSitesTests
                 Assert.All(mission.ThirdParties, e => Assert.True(Over(e.Position) >= GeneratedSites.LaneClearance - 0.01f, $"world {world} seed {seed} {contract.Job}: {e.Wave} third party {Over(e.Position):0} m over its ground"));
                 Assert.All(mission.Enemies.Where(e => e.Wave == EnemyWave.Ambush), e => Assert.True(e.Position.Y > mission.PlayerStart.Y));
                 thirds += mission.ThirdParties.Count;
+                foreach (var hull in new[] { mission.Zeppelin, mission.Client, mission.EnemyZeppelin }.OfType<ZeppelinSite>())
+                {
+                    AssertClear(grid, hull.Position, GeneratedSites.HullLook, $"world {world} seed {seed} {contract.Job}: {hull.Node}");
+                    hulls++;
+                }
             }
         }
-        Assert.True(flown > 60 && thirds > flown, $"only {flown} sorties generated, {thirds} third-party planes");
+        Assert.True(flown > 70 && thirds > flown && hulls > 20, $"only {flown} sorties generated, {thirds} third-party planes, {hulls} zeppelins");
     }
 
     /// <summary>A seed launch on the generated stage keeps the borrowed chapter and starts at the
@@ -373,6 +483,20 @@ public class GeneratedSitesTests
                 Assert.True(at.Y >= MathF.Max(0f, ground(at.X, at.Z)) + GeneratedSites.LaneClearance - 0.01f, $"{r.Net} at {at} over {ground(at.X, at.Z):0}");
             }
         }
+    }
+
+    // A point clears all ground within look of it, sampled finer than the mesh's vertices, by the lanes' clearance.
+    private static void AssertClear(GeneratedWorld.Grid grid, Vector3 p, float look, string what)
+    {
+        float top = 0f;
+        for (float dz = -look; dz <= look; dz += 50f)
+        {
+            for (float dx = -look; dx <= look; dx += 50f)
+            {
+                top = MathF.Max(top, grid.HeightAt(p.X + dx, p.Z + dz));
+            }
+        }
+        Assert.True(p.Y >= top + GeneratedSites.LaneClearance - 0.01f, $"{what} at {p} over ground up to {top:0}");
     }
 
     private static bool Rock(float x, float z) => x < 0f && z > 2000f;

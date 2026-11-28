@@ -21,8 +21,8 @@ using Godot;
 namespace CSVM.Session.Career;
 
 /// <summary>One zeppelin a career sortie builds: its record, its team and the seat it holds at. A null
-/// seat flies its record's net.</summary>
-public readonly record struct CareerHull(ZeppelinDef Def, int Team, Vector3? Seat);
+/// seat flies its record's net, found by name in <paramref name="Route"/> before the chapter's nets.</summary>
+public readonly record struct CareerHull(ZeppelinDef Def, int Team, Vector3? Seat, AiNet? Route = null);
 
 /// <summary>How a career sortie ended: the primary counted as met, every objective met, the captain
 /// down or the player quit, and the sim seconds flown. It carries the result the career applies.
@@ -280,19 +280,19 @@ public sealed class CareerDirector
             var hulls = new List<CareerHull>();
             if (GangHull != null)
             {
-                hulls.Add(new CareerHull(GangHull, AimAssist.PlayerTeam, Mission.Zeppelin?.Position ?? GangHull.Position));
+                hulls.Add(Placed(GangHull, AimAssist.PlayerTeam, Mission.Zeppelin?.Position ?? GangHull.Position, Mission.Zeppelin));
             }
 
             if (ClientHull != null)
             {
                 // B14: an escort's client flies its record's net; a client defence's holds.
-                hulls.Add(new CareerHull(ClientHull, AimAssist.PlayerTeam, Escort ? null : ClientHull.Position));
+                hulls.Add(Placed(ClientHull, AimAssist.PlayerTeam, Escort ? null : Mission.Client?.Position ?? ClientHull.Position, Mission.Client));
             }
 
             if (EnemyHull != null)
             {
                 // B15: a hunt's navy hull holds where the generator put it, off the mooring.
-                hulls.Add(new CareerHull(EnemyHull, InstantActionRuntime.EnemyTeam, Defence ? Mission.EnemyZeppelin?.Position : null));
+                hulls.Add(Placed(EnemyHull, InstantActionRuntime.EnemyTeam, Defence ? Mission.EnemyZeppelin?.Position : null, Mission.EnemyZeppelin));
             }
 
             return hulls;
@@ -714,9 +714,11 @@ public sealed class CareerDirector
         try
         {
             // A generated world's sites come from its own ground: the borrowed chapter's nets, starts
-            // and zeppelins stand over ground it no longer has. A strike's base is pinned in both.
+            // and zeppelins stand over ground it no longer has. Its zeppelin records are re-placed over
+            // that ground (A20). A strike's base is pinned in both.
             grid = spec.GeneratedSeed is { } desert ? GeneratedSites.Desert(desert, contract, spec.GeneratedCoast) : null;
-            var harvested = grid != null ? GeneratedSites.From(grid) : HarvestSites(world, root, chapter, missionZrdr);
+            var chapterSites = HarvestSites(world, root, chapter, missionZrdr);
+            var harvested = grid != null ? GeneratedSites.From(grid, hulls: chapterSites.Zeppelins) : chapterSites;
             catalogue = grid != null ? harvested : CareerLandSites.Load().OnLand(world, harvested);
             mission = Generate(world, contract, catalogue, wingmen, contract.Job is JobType.Bounty or JobType.Duel ? AceNames.Load() : null, ace,
                 (DefenceKind)(spec.CareerSortie?.Defence?.Kind ?? 0));
@@ -878,6 +880,13 @@ public sealed class CareerDirector
         : spares == 0 ? "no fit spare plane aboard"
         : injury >= InjuryOutcome.BadlyHurt ? "the captain is badly hurt"
         : null;
+
+    /// <summary>The hull <paramref name="def"/> builds for <paramref name="site"/>. A generated site's own route (A20) moves
+    /// the record onto it, never its net over the borrowed chapter's old ground. A chapter's site keeps the record's pose.</summary>
+    internal static CareerHull Placed(ZeppelinDef def, int team, Vector3? seat, ZeppelinSite? site) =>
+        site is { Route: { } route } own
+            ? new CareerHull(def with { Position = own.Position, YawDeg = own.YawDeg, Net = own.Net }, team, seat, NetOf(route))
+            : new CareerHull(def, team, seat);
 
     /// <summary>The AI aircraft of engine team <paramref name="team"/> down so far, the contract's enemies and the third parties alike.</summary>
     internal int DownsOf(int team) => _teamDowns.GetValueOrDefault(team);

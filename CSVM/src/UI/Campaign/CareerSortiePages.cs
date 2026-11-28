@@ -104,12 +104,14 @@ public sealed class CareerSortieDraft
             var aces = contract.Job is JobType.Bounty or JobType.Duel ? AceNames.Load() : null;
             var ace = career.Current!.Rivals.Target(contract, career.Current.Week)?.Spec;
             var defence = career.Current.PendingDefenceKind;
+            var harvested = CareerDirector.HarvestSites(world, data.Zrdr,
+                data.LoadChapter(world, CareerDirector.HostMission).ChapterZrdr, data.LoadMissionZrdr);
             if (generated is { } seed)
             {
                 var tiles = SeamTiles.LoadDesert();
                 // The same pins as the flight's world build, so a strike's base is where the map shows it.
                 var grid = GeneratedWorld.Solve(tiles, seed, GeneratedSites.PinsFor(contract, tiles)) ?? throw new InvalidOperationException("no desert tile set fits the generated world");
-                mission = CareerDirector.Generate(world, contract, GeneratedSites.From(grid), MissionGenerator.MaxWingmen, aces, ace, defence);
+                mission = CareerDirector.Generate(world, contract, GeneratedSites.From(grid, hulls: harvested.Zeppelins), MissionGenerator.MaxWingmen, aces, ace, defence);
                 if (mission != null && GeneratedMap.Ensure(tiles!, grid) is { } file)
                 {
                     (map, chart) = GeneratedChart(MapFor(data.Zrdr, world, mission)?.Bitmap, file);
@@ -117,9 +119,6 @@ public sealed class CareerSortieDraft
             }
             else
             {
-                var harvested = CareerDirector.HarvestSites(world, data.Zrdr,
-                    data.LoadChapter(world, CareerDirector.HostMission).ChapterZrdr, data.LoadMissionZrdr);
-
                 // Only a real harvest reads the committed land file, which goes through Godot.
                 var catalogue = harvested.GroundCandidates.Count > 0
                     ? CareerLandSites.Load().OnLand(world, harvested)

@@ -92,7 +92,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 1. ☑ Merge the career branch into `genworld`
 2. ☑ Patrol and strike fly over the generated desert (`--career-seed=` with `--stage=generated:desert`)
-20. ☐ Zeppelin jobs fly over generated worlds
+20. ☑ Zeppelin jobs fly over generated worlds
 
 ### Wave B, world pieces
 
@@ -249,7 +249,42 @@ patrol's first wave on its lane; then the user flies one of each at the controls
 C2's positions, and IA1's AI still flies C2's paths over the new ground; decide what a career
 mission keeps of them. <TODO: settle against the code>
 
-## A20 ☐ Zeppelin jobs fly over generated worlds
+## A20 ☑ Zeppelin jobs fly over generated worlds
+
+**Landed.** The zeppelin jobs and the base defences build their hulls over a generated world.
+
+- **Which hulls.** A generated stage still harvests the borrowed chapter (`HarvestSites` over
+  `GeneratedWorld.Chapter`) and hands its zeppelin records to `GeneratedSites.From(grid, hulls:)`;
+  `SiteCatalogue`'s own rules pick them as on the chapter (on C2: the mooring `piratezep` of M02,
+  the cargo `cargozep2` of M05, the client and assault `multiplayer1zep` of IA1). Only the cargo
+  hulls carry the side crane's `hookpoint`, and a transport from a mission other than IA1 is posed by
+  that mission's reset states, so the record's own mission folder stays with it. No record name is
+  written in code: a biome borrowing another chapter gets that chapter's records.
+- **Where.** `GeneratedSites.Hulls` keeps a record's node, mission and team and places one hull per
+  node on a lane route of its own: loops only (a zeppelin's follower halts for good at a dead end),
+  lowest-flying first, `HullLook` (400 m) off a pinned box, starts `HullSpacing` (3 km) apart, the
+  start at the route's most open point. The route flies level at `LaneClearance` over the highest
+  ground within `HullLook` of every point, and within `MooringLook` (1 km) of the start. All TUNE.
+- **The hull flies its own route, never the chapter's net.** `ZeppelinSite.Route` and
+  `CareerHull.Route` carry it (`gen_zep_<x>_<z>`), and `OppositionStage.BuildZeppelins` finds it
+  ahead of the chapter's nets; a chapter site has none, so chapter hulls are unchanged.
+- **Lift.** `GeneratedSites.Lift` raises the mooring, client and enemy hulls to `Clear` within
+  `HullLook`, the hunt's navy hull included.
+
+**Verified.** Seed 1: on the desert the mooring starts at (-10473, 419, -11153) over ground at 186 m,
+the cargo hull on a 12.4 km route, the client and assault hull on 6.7 km; on the coast the cargo
+hull flies 150 m over the sea. A throwaway suite (`zz-desert-zep`, reverted) through `RunProbe.ps1
+--run-tests`, 28 sessions on `desert,1` and `desert-coast,1`: client defence, escort, cargo raid
+(boarding on `cargozep2`'s crane hook through the docking film), assault, and the ambush, collectors
+and hunt base defences each end in a win and a loss; every enemy spawns at least 150 m over its
+ground; flown hulls kept 230 to 308 m over the desert and within 63 to 174 m of their route. Hull
+placement adds about 130 ms to a Debug catalogue build. Tests `TheZeppelinJobsFlyOverTheGrid`,
+`AGeneratedHullFliesItsOwnRoute`, and `AStrikeFliesOverItsPinnedBase` and
+`GeneratedSpawnsClearTheirGround` extended. Captures `.scratch/orch-genworld/a20/`. Not run: an
+engine suite pinning the generated zeppelin jobs, the briefing's generated branch in-engine. The
+look and the jobs at the controls are the user's.
+
+**Original approach (kept for reference).**
 
 **Goal.** Cargo raid, escort, client defence and zeppelin assault fly over the generated desert, and
 over a later biome's generated world without new work per biome.
