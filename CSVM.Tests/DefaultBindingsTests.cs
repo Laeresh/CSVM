@@ -494,7 +494,7 @@ public class DefaultBindingsTests
         Assert.Equal(other.IndexOf(InputAction.EditHudLayout) + 1, other.IndexOf(InputAction.Headlight));
     }
 
-    /// <summary>The four flight orders are appended last as flight actions. They ship on U I O P, which
+    /// <summary>The four flight orders are appended after the headlight as flight actions. They ship on U I O P, which
     /// no other flight action holds, and on the d-pad (up, down, right, left). Each pad row shares its button
     /// through a rebind, while a key or a second order still steals. The Other tab lists them last.</summary>
     [Fact]
@@ -503,7 +503,7 @@ public class DefaultBindingsTests
         var orders = new[] { InputAction.OrderAttackMyTarget, InputAction.OrderCoverMe, InputAction.OrderEngageAtWill, InputAction.OrderUseRockets };
         var keys = new[] { Key.U, Key.I, Key.O, Key.P };
         var pads = new[] { JoyButton.DpadUp, JoyButton.DpadDown, JoyButton.DpadRight, JoyButton.DpadLeft };
-        Assert.Equal(Enum.GetValues<InputAction>().Length - 4, (int)InputAction.OrderAttackMyTarget);
+        Assert.Equal(97, (int)InputAction.OrderAttackMyTarget);
         var map = DefaultBindings.MapFor(InputContext.Flight, Pad);
         for (int i = 0; i < orders.Length; i++)
         {

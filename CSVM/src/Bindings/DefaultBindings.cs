@@ -266,6 +266,11 @@ public static class DefaultBindings
         b.Keys(InputAction.MenuLoadout, Key.L).Buttons(InputAction.MenuLoadout, JoyButton.Y);
         b.Keys(InputAction.MenuPresets, Key.P).Buttons(InputAction.MenuPresets, JoyButton.X);
 
+        // The tab pair, on controls no other menu action holds. The shoulders are flight's yaw and
+        // the free camera's climb, both other contexts; no stick default carries them.
+        b.Keys(InputAction.MenuPreviousTab, Key.Pageup).Buttons(InputAction.MenuPreviousTab, JoyButton.LeftShoulder);
+        b.Keys(InputAction.MenuNextTab, Key.Pagedown).Buttons(InputAction.MenuNextTab, JoyButton.RightShoulder);
+
         // Joining is any control on a pad no seat owns yet, which is a gesture rather than a
         // binding: every control it watches already belongs to another menu action here.
         b.Leave(InputAction.MenuJoin);

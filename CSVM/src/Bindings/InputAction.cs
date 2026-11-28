@@ -194,4 +194,9 @@ public enum InputAction
     OrderCoverMe,
     OrderEngageAtWill,
     OrderUseRockets,
+
+    // A career screen's previous-tab and next-tab commands, menu actions on Page Up and Page Down
+    // and the pad's shoulders. Appended because the enum is positional.
+    MenuPreviousTab,
+    MenuNextTab,
 }

@@ -95,7 +95,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 1. ☑ Size the wide authored space
 2. ☐ A board carries its authored width
 3. ☐ The open log draws over the chart's notes
-4. ☐ Previous-tab and next-tab commands
+4. ☑ Previous-tab and next-tab commands
 
 ### Wave B, placeholder art and the first frame
 
@@ -369,7 +369,56 @@ pages; a dialog raised on a log page draws over the log. <TODO: the capture comm
 **⚠ Traps.** Pointer hits must follow the same order as the drawing: a press on the log must not
 reach a note under it. The fallback is a look change and needs the user's call before it is taken.
 
-## A4 ☐ Previous-tab and next-tab commands
+## A4 ☑ Previous-tab and next-tab commands
+
+**Landed.** `MenuCommands` carries `PreviousTab` and `NextTab` edges
+(`CSVM/src/UI/Menu/MenuCommands.cs`). They come from two new menu actions, `MenuPreviousTab` and
+`MenuNextTab`, appended to `InputAction` (`Bindings/InputAction.cs`) and shipped on Page Up and the
+left shoulder, Page Down and the right shoulder (`Bindings/DefaultBindings.cs`, `BuildMenu`).
+`MenuInput` reads them as edges like Loadout and Presets, and holds both silent while `TextEntry`
+is set. The edge is still tracked under text entry, so a button held as a field lets go does not
+fire then. `MenuInputSeat` copies them into the frame, `PointerSeat` passes them through, and
+`MenuIdleSource` has no device to raise them. Being menu actions, they are rebindable: the KEYS AND
+BUTTONS page's Other tab and the Controls feature's Menu tab list them as "Menu Previous Tab" and
+"Menu Next Tab", and a stick profile can bind them (`docs/stick-profiles.md`). No stick default
+binds them, as none binds Loadout or Presets; a stick reaches a tab as a cursor row (decision 11).
+No screen reads the edges yet; B12 does. `docs/controls.md` ("Any mode") and the `MenuInput` and
+`MenuCommands` entries in `docs/architecture/UI.md` name them.
+
+Bindings LB, RB, Page Up and Page Down already have (the TODO, traced to code):
+- **Menu context: none.** `DefaultBindings.BuildMenu` bound no menu action to any of the four, and no
+  menu screen reads them raw: the only `Key.Pageup`/`Key.Pagedown` read under `CSVM/src/UI/` is
+  `Screens/SelectionService.cs:172-175`, the `--freecam`/anim-lab ancestor ladder, which is not a
+  menu screen. Instant Action's `IA_B_UP`/`IA_B_DOWN` (`OriginalInstantActionScreen.cs:65-68`) are
+  board rows reached by cursor or pointer, not keys.
+- **Flight context:** LB and RB are Yaw Left and Yaw Right (`DefaultBindings.cs:103-104`). **Camera
+  context:** LB and RB are the free camera's descend and ascend (`DefaultBindings.cs:293-294`).
+  Bindings are per context, a menu seat reads only the `Menu` map (`MenuInput.cs`,
+  `DefaultBindings.MapFor(InputContext.Menu, ...)`), and the steal rule works within one context, so
+  neither collides.
+- **Join board:** reads A, B and Start raw (`MenuSeatDevices.cs:351,375`); LB and RB mean nothing
+  there. `ReportButton` (`MenuSeatDevices.cs:505`) only logs the first button a pad sends.
+- **Install picker:** the left shoulder goes up a folder (`Screens/InstallPicker.cs:17`), inside
+  Godot's own `FileDialog` on the source screen, which reads no `MenuInput`. Kept as is.
+- **Hangar, campaign cabin, drop-downs and lists:** no shoulder or page key read; their lists take
+  the wheel and the scrollbar thumb.
+- **VR theater pointer:** reads only the two triggers (`Boards/TheaterPointer.cs:121,222`), and the
+  hand controllers carry no menu binding (`DefaultBindings.cs:243-245` are flight rows).
+- **Flight sticks:** the generic default's menu rows are the hat, button 0, the second button and
+  the skip (`Sticks/GenericStickDefault.cs:100-107`); the shipped VKB profile's are buttons 0, 2 and
+  5 to 8 (`data/stick_profiles/231D-0200.json`). Neither binds the new actions.
+- **Text fields:** no text field reads Page Up or Page Down; typed text arrives as characters off
+  `TypedText`, and neither key types one. Both keys stay in the text-entry map (they are not
+  typeable), and `MenuInput` itself holds the tab edges while a seat captures text.
+
+No conflict was found, so nothing needed keeping apart. A player's saved menu keymap that already
+put another menu action on one of the four gets the new action's default on it too, since a file
+falls back to the defaults per action it does not name; the steal rule then applies on the next
+rebind.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** LB and RB on a pad and Page Up and Page Down on the keyboard reach a presentation as a
 previous-tab and a next-tab command.

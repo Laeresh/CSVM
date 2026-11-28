@@ -70,6 +70,13 @@ public sealed record MenuCommands
     /// <summary>Open the screen's contents list, the Instant Action presets today (edge).</summary>
     public bool Contents { get; init; }
 
+    /// <summary>Step to the previous tab of a tabbed screen (edge). Never raised while the seat
+    /// captures text.</summary>
+    public bool PreviousTab { get; init; }
+
+    /// <summary>Step to the next tab of a tabbed screen (edge), under <see cref="PreviousTab"/>'s rule.</summary>
+    public bool NextTab { get; init; }
+
     /// <summary>Characters typed this frame while the seat is capturing text, else "".</summary>
     public string Typed { get; init; } = string.Empty;
 

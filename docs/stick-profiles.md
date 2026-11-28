@@ -276,6 +276,8 @@ The name in the file comes first, then the name the Controls screen shows.
 | `MenuStart` | Menu Start | |
 | `MenuLoadout` | Menu Loadout | |
 | `MenuPresets` | Menu Presets | |
+| `MenuPreviousTab` | Menu Previous Tab | A career screen's previous tab. |
+| `MenuNextTab` | Menu Next Tab | A career screen's next tab. |
 | `SkipCutscene` | Skip Cutscene | Skips a cutscene, or speeds it up while held where it cannot be skipped. May share a control with another menu action. Without this row the stick cannot skip. |
 
 `MenuJoin` also exists, but nothing reads it from a stick, so leave it out.

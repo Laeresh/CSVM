@@ -41,6 +41,8 @@ public sealed class MenuInputSeat : IMenuInputSource
             Join = Input.Start,
             Loadout = Input.Loadout,
             Contents = Input.Presets,
+            PreviousTab = Input.PreviousTab,
+            NextTab = Input.NextTab,
             Typed = Input.Typed,
             Erase = Input.Erase,
             Paste = Input.Paste,

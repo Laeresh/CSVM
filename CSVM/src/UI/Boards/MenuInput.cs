@@ -101,6 +101,14 @@ public sealed class MenuInput
     /// decoded button here. X is the last free face button in menu context.</summary>
     public bool Presets;
 
+    /// <summary>Step to the previous or the next tab (edges): Page Up and Page Down, the pad's left
+    /// and right shoulder. Neither fires while <see cref="TextEntry"/> holds, so a field that has the
+    /// keyboard cannot lose its page under the player.</summary>
+    public bool PreviousTab;
+
+    /// <summary>The forward half of <see cref="PreviousTab"/>.</summary>
+    public bool NextTab;
+
     // Auto-repeat while a direction is held. Confirmed
     // at the controls: join/lock feel reads right at 2P and 4P, no retune owed.
     private const float RepeatInitial = 0.42f;   // s before the first repeat
@@ -159,7 +167,7 @@ public sealed class MenuInput
     private ulong _typedFrame = TypedText.Live.Frame;
 
     private bool _acceptPrev, _backPrev, _padBackPrev, _startPrev, _loadoutPrev, _presetsPrev;
-    private bool _erasePrev, _unbindPrev;
+    private bool _erasePrev, _unbindPrev, _previousTabPrev, _nextTabPrev;
     private int _dirPrev, _dirXPrev, _dirPadPrev, _dirPadXPrev;
 
     // The stick profile revision this seat's menu rows were last merged from.
@@ -417,6 +425,16 @@ public sealed class MenuInput
         Presets = presets && !_presetsPrev;
         _presetsPrev = presets;
 
+        // The edge is tracked under text entry too, so a shoulder held as the field lets go is not a
+        // fresh press then.
+        bool previousTab = RawPreviousTab();
+        PreviousTab = previousTab && !_previousTabPrev && !TextEntry;
+        _previousTabPrev = previousTab;
+
+        bool nextTab = RawNextTab();
+        NextTab = nextTab && !_nextTabPrev && !TextEntry;
+        _nextTabPrev = nextTab;
+
         bool unbind = RawUnbind();
         Unbind = unbind && !_unbindPrev;
         _unbindPrev = unbind || Utils.LoadGate.Closed;
@@ -433,6 +451,8 @@ public sealed class MenuInput
         _startPrev = RawStart();
         _loadoutPrev = RawLoadout();
         _presetsPrev = RawPresets();
+        _previousTabPrev = RawPreviousTab();
+        _nextTabPrev = RawNextTab();
         _unbindPrev = RawUnbind() || Utils.LoadGate.Closed;
         _dirPrev = RawDir();
         if (_dirPrev != 0)
@@ -452,6 +472,7 @@ public sealed class MenuInput
         // screen is not read as the press that hands the hints to the other device.
         _device.Observe(_keysOnly.Current, _padOnly.Current, Keyboard, _sticksOnly.Current);
         Accept = KeylessAccept = Back = PadBack = Start = Loadout = Presets = Unbind = DeviceMoved = false;
+        PreviousTab = NextTab = false;
     }
 
     // The letters, the digit row, the space bar and then the punctuation, in that order. The
@@ -575,6 +596,10 @@ public sealed class MenuInput
     private bool RawLoadout() => _live.Held(InputAction.MenuLoadout);
 
     private bool RawPresets() => _live.Held(InputAction.MenuPresets);
+
+    private bool RawPreviousTab() => _live.Held(InputAction.MenuPreviousTab);
+
+    private bool RawNextTab() => _live.Held(InputAction.MenuNextTab);
 
     private bool RawUnbind() =>
         KeyDown(Key.Delete) || KeyDown(Key.Backspace) || _padOnly.Held(InputAction.MenuLoadout);
