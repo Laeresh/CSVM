@@ -35,6 +35,10 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     /// <see cref="AnimDefinition.NodeRefs"/>).</summary>
     public static readonly StringName IndexMeta = "cs_index";
 
+    /// <summary>Metadata key SceneBuilder stamps on a node the remake appended (<see cref="GameZNode.Appended"/>). Its
+    /// <see cref="IndexMeta"/> is no compiled pointer, so the runtime indexes it by name alone.</summary>
+    public static readonly StringName AppendedMeta = "cs_appended";
+
     /// <summary>Pool-slot metadata key the effect-template pool stamps on each slot container
     /// (<c>WorldEffectsFactory.BuildWorldEffectsRuntime</c>): every staged template copy lives
     /// under exactly one of them, and the slot is what keeps one call's copy of a template apart
@@ -2665,7 +2669,8 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         void Walk(Node3D n, Node3D? parent)
         {
             var srcName = n.HasMeta(NameMeta) ? n.GetMeta(NameMeta).AsString() : n.Name.ToString();
-            int? gamezIndex = n.HasMeta(IndexMeta) ? (int)n.GetMeta(IndexMeta) + indexOffset : null;
+            // No index at all for an appended node: SoleStagedCopy reads a row's index even off the pointer map.
+            int? gamezIndex = n.HasMeta(IndexMeta) && !n.HasMeta(AppendedMeta) ? (int)n.GetMeta(IndexMeta) + indexOffset : null;
             _resolver.Add(n, srcName, parent, gamezIndex, indexByPointer);
             for (int i = 0, count = n.GetChildCount(); i < count; i++)
                 if (n.GetChild(i) is Node3D c)

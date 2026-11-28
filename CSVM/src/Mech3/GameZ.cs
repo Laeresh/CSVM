@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Text.Json;
 using Godot;
 
@@ -82,6 +83,10 @@ public sealed class GameZ
 
     /// <summary>The ground <see cref="GeneratedWorld.Apply"/> laid in place of the chapter's, null on a chapter's own world.</summary>
     public GeneratedWorld.Grid? Generated { get; set; }
+
+    /// <summary>The nodes the chapter shipped, the count its program's pointers are laid out against
+    /// (<see cref="AircraftStage.PointerBaseOf"/>). Appended nodes (<see cref="GameZNode.Appended"/>) all follow them.</summary>
+    public int ShippedNodeCount => Nodes.Count - Nodes.Count(n => n.Appended);
 
     /// <summary>The material texture table, filled by <see cref="GameZZbd"/>.</summary>
     internal List<string> TextureNames => _textureNames;
@@ -863,6 +868,10 @@ public sealed class GameZNode
     // so this is the original engine's draw order, the cross-node tie-break for
     // coplanar surfaces of equal polygon priority (later node draws on top).
     public int Index;
+    /// <summary>Appended by the remake past the shipped table: a generated world's ground and its object copies. No
+    /// compiled pointer names one, though its <see cref="Index"/> can fall where a chapter program points into the
+    /// aircraft archive (<see cref="AircraftStage.PointerBaseOf"/>).</summary>
+    public bool Appended;
     public Transform3D? Local;
     public float LodRangeMin = -1f; // Lod nodes only; 0 = nearest/highest detail
     public List<int>? PartitionNodes; // World nodes only: distinct subtree roots placed via the spatial grid

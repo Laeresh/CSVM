@@ -82,8 +82,8 @@ internal static class DropoffChutemanSuites
             return;
         }
 
-        int expected = AircraftStage.PointerBaseOf(world.Gamez.Nodes.Count);
-        report.AppendLine($"{world.Gamez.Nodes.Count} chapter nodes -> cross-archive base {expected}");
+        int expected = AircraftStage.PointerBaseOf(world.Gamez.ShippedNodeCount);
+        report.AppendLine($"{world.Gamez.ShippedNodeCount} chapter nodes -> cross-archive base {expected}");
 
         var defs = world.Session.Program.ByAnimName(DropAnimName);
         if (defs.Count == 0)

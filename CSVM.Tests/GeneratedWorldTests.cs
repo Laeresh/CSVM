@@ -482,6 +482,34 @@ public class GeneratedWorldTests
         Assert.True(grid.HeightAt(at.X, at.Y) - low < 1f, $"sunk {grid.HeightAt(at.X, at.Y) - low:0.00} m");
     }
 
+    /// <summary>Every node the swap appends, the chunks and a tile object's copy with its child, is marked appended, and
+    /// no shipped node is. Their indices land where C2's program points into the aircraft archive, which hid whole chunks.</summary>
+    [Fact]
+    public void TheSwapMarksEveryNodeItAppends()
+    {
+        var gz = HandBuiltWorld(out _, out _, out _);
+        var hutMesh = new GameZMesh();
+        hutMesh.Vertices.Add(new Vector3(0f, 50f, 0f));
+        gz.Meshes.Add(hutMesh);
+        int hut = gz.Nodes.Count;
+        gz.Nodes.Add(new GameZNode { Kind = "Object3d", Name = "hut", Index = hut });
+        gz.Nodes.Add(new GameZNode { Kind = "Object3d", Name = "hut_body", Index = hut + 1, MeshIndex = gz.Meshes.Count - 1 });
+        gz.Nodes[hut].Children.Add(hut + 1);
+        int shipped = gz.Nodes.Count;
+
+        var tiles = SeamTiles.Parse(ObjectTiles(width: 1, objects: """[{"kind":"node","name":"hut","x":100,"z":300}]"""));
+        GeneratedWorld.Apply(gz, 3, tiles, new[] { new TileSolver.Pin(1, 1, 5, 7) });
+
+        Assert.All(gz.Nodes.Take(shipped), n => Assert.False(n.Appended, n.Name));
+        var appended = gz.Nodes.Skip(shipped).ToList();
+        Assert.All(appended, n => Assert.True(n.Appended, n.Name));
+        Assert.Equal((GeneratedWorld.ChunksPerSide * GeneratedWorld.ChunksPerSide) + 2, appended.Count);
+        Assert.Contains(appended, n => n.Name == "hut_body");
+
+        // The aircraft stage lays its pointer base against the shipped table, as on the chapter itself.
+        Assert.Equal(shipped, gz.ShippedNodeCount);
+    }
+
     /// <summary>A paint's texture coordinate at a point of its tile is the same under every turn of the tile, so the
     /// markings turn with it. An across span maps the rectangle's width onto it. A point off its rectangle has none.</summary>
     [Fact]
