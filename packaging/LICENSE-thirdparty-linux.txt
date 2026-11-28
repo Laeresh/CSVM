@@ -14,7 +14,7 @@ Assembled from these exact payload versions, which ExportRelease.ps1 re-checks
 against what it packages before it will build a tarball:
 
   Godot Engine build: 4.7.stable.mono.official.5b4e0cb0f
-  .NET runtime version: 8.0.33
+  .NET runtime version: 8.0.34
   .NET runtime pack: Microsoft.NETCore.App.Runtime.linux-x64
 
 Regenerate with packaging\BuildThirdPartyNotices.ps1 -Linux, which reads every
