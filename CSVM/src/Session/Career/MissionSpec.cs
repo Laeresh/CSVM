@@ -90,7 +90,7 @@ public enum SkillTier
 
 /// <summary>One enemy aircraft: its stock airframe id, its pilot's skill, its start and heading,
 /// its patrol route if any, and its wave. Its value is what it cost the budget. <see cref="Ace"/>
-/// marks the one flown by <see cref="MissionSpec.Ace"/>. It flies on engine team <see cref="Team"/>.
+/// marks the one flown by <see cref="MissionSpec.Ace"/>, or in a third party by <see cref="MissionSpec.RivalAce"/>. It flies on engine team <see cref="Team"/>.
 /// Its livery and planes are <see cref="Faction"/>'s, null for the contract's target. A third
 /// party's flight joins <see cref="Arrives"/> seconds into the sortie, 0 at the start.</summary>
 public readonly record struct EnemyFlight(int Airframe, SkillTier Skill, Vector3 Position, float HeadingDeg, string? Route, EnemyWave Wave, int Value, bool Ace = false,
@@ -160,9 +160,13 @@ public sealed record MissionSpec
     /// in <see cref="Spent"/>.</summary>
     public ZeppelinSite? EnemyZeppelin { get; init; }
 
-    /// <summary>The contract's rolled ace on a bounty or a duel, null on every other job. Its
-    /// <see cref="RolledAce.Value"/> is in <see cref="Spent"/>.</summary>
+    /// <summary>The contract's ace on a bounty or a duel, null on every other job: a rival's roster ace (B12) or one rolled
+    /// from the seed. Its <see cref="RolledAce.Value"/> is in <see cref="Spent"/>.</summary>
     public RolledAce? Ace { get; init; }
+
+    /// <summary>The rival's roster ace leading its team 3 flight (B12), the flight in <see cref="ThirdParties"/> marked
+    /// <see cref="EnemyFlight.Ace"/>; null when no rival or no ace of it flies.</summary>
+    public RolledAce? RivalAce { get; init; }
 
     /// <summary>The mission folder of the same world whose <c>weather.json</c> the sortie flies, the
     /// contract's rolled <see cref="ContractModifiers.Weather"/>; null flies the world's own <c>IA1</c> weather.</summary>

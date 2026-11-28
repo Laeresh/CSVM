@@ -114,6 +114,50 @@ public class CareerThirdPartyTests
     }
 
     [Fact]
+    public void ARivalsRosterAce_LeadsItsTeamThreeFlight_InThePlaceOfItsFirstPlane()
+    {
+        var contract = Patrol(5);
+        string rival = OtherGang(contract);
+        var state = Career(5);
+        var roster = state.Rivals.Flying(rival, state.Week, contract.Seed)!;
+        var ace = RolledAce.Of(roster.Spec, Tunes);
+        var plain = MissionGenerator.WithThirdParties(Spec(contract), contract, rival: rival, grudge: Rival.MaxGrudge);
+        var led = MissionGenerator.WithThirdParties(Spec(contract), contract, rival: rival, grudge: Rival.MaxGrudge, rivalAce: ace);
+
+        Assert.Equal(ace, led.RivalAce);
+        Assert.Null(plain.RivalAce);
+        Assert.Equal(plain.ThirdParties.Count, led.ThirdParties.Count);
+        var lead = led.ThirdParties[0];
+        Assert.Equal((true, roster.Airframe, SkillTier.Ace, MissionGenerator.ThirdTeam, rival), (lead.Ace, lead.Airframe, lead.Skill, lead.Team, lead.Faction));
+        Assert.Equal(plain.ThirdParties.Skip(1), led.ThirdParties.Skip(1));
+        Assert.Equal(plain.ThirdParties[0].Position, lead.Position);
+
+        // No rival party, no ace: a contract the rival does not come to leaves it home.
+        Assert.Null(MissionGenerator.WithThirdParties(Spec(contract), contract, rival: rival, grudge: 0, rivalAce: ace).RivalAce);
+    }
+
+    [Fact]
+    public void TheFlightChecksSpec_CarriesTheRosterAces_OfTheBountysTargetAndTheGrudgingRival()
+    {
+        var state = Enumerable.Range(1, 50).Select(s => Career((ulong)s)).First(c => c.Rivals.All.Any(r => r.Home == c.Moored.Region));
+        var home = state.Rivals.All.First(r => r.Home == state.Moored.Region);
+        home.Grudge = Rival.MaxGrudge;
+        var order = SortieOrder.Create(state, new[] { SeatPick.Slug(0) }, _ => 0, out string? refusal);
+        Assert.True(order != null, refusal);
+        string target = state.Rivals.All.First(r => r != home).Faction;
+        var bounty = order! with { Contract = order!.Contract with { Job = JobType.Bounty, TargetFaction = target } };
+
+        var sortie = CareerDirector.SortieOf(bounty, state);
+
+        var hunted = state.Rivals.Target(bounty.Contract, state.Week)!;
+        Assert.Equal((hunted.Id, hunted.Name, hunted.Airframe, hunted.Militia), (sortie.Ace!.Id, sortie.Ace.Name, sortie.Ace.Airframe, sortie.Ace.Militia));
+        Assert.Equal(hunted.Skills, sortie.Ace.Skills);
+        Assert.Equal(target, hunted.Gang);
+        Assert.Equal(home.Faction, state.Rivals.Ace(sortie.RivalAce!.Id)!.Gang);
+        Assert.Null(CareerDirector.SortieOf(bounty with { Contract = bounty.Contract with { Job = JobType.Patrol } }, state).Ace);
+    }
+
+    [Fact]
     public void Support_FliesTheEmployersPlanes_OnTheGangsTeam_FromTheStart_BoughtFromItsShare()
     {
         var contract = Patrol(7) with { Support = true };

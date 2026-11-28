@@ -53,9 +53,10 @@ public sealed class PlaneReport
 
 /// <summary>One enemy down in a sortie, as the spawned plane carried it at the down. Guns are per
 /// slot in the hangar's calibre row and twin bit, rockets the unfired count per <c>wep_*</c> id.
-/// The ground under the down point decides <c>OverLand</c>. <c>Third</c> marks a team 3 rival's plane (B11).</summary>
+/// The ground under the down point decides <c>OverLand</c>. <c>Third</c> marks a team 3 rival's plane (B11), and
+/// <c>Ace</c> a roster ace's roster id (B12), whose fate <c>Bailed</c> decides.</summary>
 public sealed record EnemyDown(int Airframe, IReadOnlyList<GunChoice> Guns, int Engine,
-    IReadOnlyDictionary<string, int> Rockets, bool OverLand, bool Bailed, bool ByGang, bool Third = false)
+    IReadOnlyDictionary<string, int> Rockets, bool OverLand, bool Bailed, bool ByGang, bool Third = false, int? Ace = null)
 {
     /// <summary>The hangar calibre row (0 for .30 through 4 for .70) a gun weapon id fires. It reads
     /// the three gun tiers of <c>docs/formats/weapons.md</c>: base, player matrix and AI-detuned.
@@ -95,6 +96,9 @@ public sealed class SortieResult
 
     /// <summary>Every enemy down before the sortie ended, in the order they fell.</summary>
     public List<EnemyDown> EnemyDowns { get; init; } = new();
+
+    /// <summary>The roster id of each rival's ace that flew and was still up at the end (B12), which escapes.</summary>
+    public List<int> AcesAlive { get; init; } = new();
 
     /// <summary>The captain's cannon rounds fired and the ones that hit, the debrief's Gun Hit Ratio.</summary>
     public int GunShots { get; init; }
@@ -148,6 +152,9 @@ public sealed record SortieOutcome(int Fee, int Bonus, int RoundsUsed, int Rocke
 
     /// <summary>What the met bonus objectives paid.</summary>
     public int BonusPay => Bonuses.Where(b => b.Met).Sum(b => b.Objective.Pay);
+
+    /// <summary>What became of each rival's ace flown, by roster id (B12, <see cref="CareerState.SettleAce"/>).</summary>
+    public IReadOnlyDictionary<int, AceFate> Aces { get; init; } = new Dictionary<int, AceFate>();
 }
 
 /// <summary>One bonus objective at the debrief: what it asked and paid, whether it was met, and

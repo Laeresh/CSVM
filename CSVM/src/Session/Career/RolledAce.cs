@@ -100,6 +100,12 @@ public sealed record RolledAce(string Name, int Airframe, string Militia, IReadO
     /// <summary>The stream a roster ace's airframe is drawn on (<see cref="Mint"/>), keyed by its seed.</summary>
     public const string MintStream = "ace-mint";
 
+    /// <summary>The stream a minted ace re-rolls a name already taken on, keyed by its seed.</summary>
+    public const string RenameStream = "ace-rename";
+
+    // ponytail: a name still taken after this many re-rolls is kept; a list nearly used up wants a scan instead.
+    private const int MaxRenames = 32;
+
     // Fixed draw indices, so a tune that changes one roll never moves another.
     private const int NicknameDraw = 0;
     private const int SurnameDraw = 1;
@@ -113,6 +119,20 @@ public sealed record RolledAce(string Name, int Airframe, string Militia, IReadO
 
     /// <summary>The ace as the plain pilot values a seat carries; it is on no crew, so its id is -1.</summary>
     public CareerPilotSpec Pilot => new(-1, Skills, (int)Traits);
+
+    /// <summary>The roster id of a rival's ace flown as this one (B12), null for an ace rolled from a contract.</summary>
+    public int? Roster { get; init; }
+
+    /// <summary>Roster ace <paramref name="ace"/> as the ace a sortie spawns, valued as <see cref="Mint"/> values one.</summary>
+    public static RolledAce Of(CareerAceSpec ace, CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(ace);
+        ArgumentNullException.ThrowIfNull(tunes);
+        return new RolledAce(ace.Name, ace.Airframe, ace.Militia, ace.Skills, (PilotTraits)ace.Traits, (int)Math.Round(MissionGenerator.PlaneValue(ace.Airframe) * tunes.SkillFactors[^1]))
+        {
+            Roster = ace.Id,
+        };
+    }
 
     /// <summary>The militias whose paint an ace flying <paramref name="airframe"/> may wear: those of
     /// the Instant Action table that fly it, the player's own excluded.</summary>
@@ -130,10 +150,7 @@ public sealed record RolledAce(string Name, int Airframe, string Militia, IReadO
     {
         ArgumentNullException.ThrowIfNull(contract);
         var dice = CareerDice.For(contract.Seed, Stream);
-        string name = names.Nicknames.Count == 0 || names.Surnames.Count == 0
-            ? Unnamed
-            : $"'{names.Nicknames[dice.Range(NicknameDraw, 0, names.Nicknames.Count - 1)]}' {names.Surnames[dice.Range(SurnameDraw, 0, names.Surnames.Count - 1)]}";
-
+        string name = NameOf(dice, NicknameDraw, SurnameDraw, names);
         int total = Enumerable.Range(0, HangarEconomy.Airframes.Length).Sum(MissionGenerator.PlaneValue);
         int airframe = WeightedByValue(dice.Range(AirframeDraw, 0, total - 1));
         var militias = MilitiasFlying(airframe);
@@ -146,11 +163,18 @@ public sealed record RolledAce(string Name, int Airframe, string Militia, IReadO
 
     /// <summary>A rival's roster ace rolled from its own <paramref name="seed"/>: <see cref="Roll"/>'s name, skills and
     /// trait, flying one of <paramref name="airframes"/> (drawn on <see cref="MintStream"/>) in <paramref name="livery"/>.
-    /// With no airframes it keeps the rolled airframe and militia.</summary>
-    public static RolledAce Mint(ulong seed, IReadOnlyList<int> airframes, string? livery, AceNames names, CareerTunes tunes)
+    /// With no airframes it keeps the rolled airframe and militia. A name in <paramref name="taken"/> is re-rolled on
+    /// <see cref="RenameStream"/>, so no two aces on the rosters share one.</summary>
+    public static RolledAce Mint(ulong seed, IReadOnlyList<int> airframes, string? livery, AceNames names, CareerTunes tunes, IReadOnlyCollection<string>? taken = null)
     {
         ArgumentNullException.ThrowIfNull(airframes);
         var ace = Roll(new Contract(0, JobType.Bounty, EmployerKind.Broker, 1, 0, 0, 0, seed), names, tunes);
+        var rename = CareerDice.For(seed, RenameStream);
+        for (int i = 0; taken != null && i < MaxRenames && taken.Contains(ace.Name); i++)
+        {
+            ace = ace with { Name = NameOf(rename, 2 * i, (2 * i) + 1, names) };
+        }
+
         if (airframes.Count == 0)
         {
             return ace;
@@ -162,6 +186,11 @@ public sealed record RolledAce(string Name, int Airframe, string Militia, IReadO
 
     /// <summary>The ace's nine original stats, through the wingmen's <see cref="CareerDirector.SkillsOf"/> table.</summary>
     public AiSkillVector Stats(CareerTunes tunes) => CareerDirector.SkillsOf(Pilot, tunes);
+
+    private static string NameOf(CareerDice dice, int nickname, int surname, AceNames names) =>
+        names.Nicknames.Count == 0 || names.Surnames.Count == 0
+            ? Unnamed
+            : $"'{names.Nicknames[dice.Range(nickname, 0, names.Nicknames.Count - 1)]}' {names.Surnames[dice.Range(surname, 0, names.Surnames.Count - 1)]}";
 
     private static int WeightedByValue(int pick)
     {

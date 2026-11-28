@@ -253,6 +253,92 @@ public class CareerRivalsTests
         Assert.Equal(Describe(Rivals.Roll(Seed, Factions.Shipped, AceNames.Shipped, Tunes)), Describe(older.Rivals));
     }
 
+    [Fact]
+    public void NoTwoAcesOnTheRosters_ShareAName()
+    {
+        for (ulong seed = 0; seed < 200; seed++)
+        {
+            var names = Rivals.Roll(seed, Factions.Shipped, AceNames.Shipped, Tunes).Aces.Select(a => a.Name).ToList();
+            Assert.True(names.Count == names.Distinct().Count(), $"seed {seed}: {string.Join(", ", names)}");
+        }
+
+        // A fresh name never moves the contract's rolled ace.
+        var contract = new Contract(1, JobType.Bounty, EmployerKind.Broker, 1, 0, 0, 0, 77);
+        var rolled = RolledAce.Roll(contract, AceNames.Shipped, Tunes);
+        var minted = RolledAce.Mint(77, Array.Empty<int>(), null, AceNames.Shipped, Tunes, new HashSet<string> { rolled.Name });
+        Assert.NotEqual(rolled.Name, minted.Name);
+        Assert.Equal((rolled.Airframe, rolled.Militia, rolled.Traits, rolled.Value), (minted.Airframe, minted.Militia, minted.Traits, minted.Value));
+        Assert.Equal(rolled.Skills, minted.Skills);
+    }
+
+    [Fact]
+    public void ABountyOrDuelOnARival_HuntsAnAvailableRosterAce_EveryOtherContractNone()
+    {
+        var state = Gang();
+        var rival = state.Rivals.All[0];
+        var bounty = new Contract(1, JobType.Bounty, EmployerKind.Nation, 2, 0, 0, 0, 5, "C3", TargetFaction: rival.Faction);
+        var ace = state.Rivals.Target(bounty, state.Week)!;
+
+        Assert.Equal(rival.Faction, ace.Gang);
+        Assert.Same(ace, state.Rivals.Target(bounty, state.Week));
+        Assert.Same(ace, state.Rivals.Target(bounty with { Job = JobType.Duel }, state.Week));
+        Assert.Null(state.Rivals.Target(bounty with { Job = JobType.Patrol }, state.Week));
+        Assert.Null(state.Rivals.Target(bounty with { TargetFaction = "Pacifica" }, state.Week));
+        Assert.Equal((ace.Id, ace.Name, ace.Airframe, ace.Militia), (ace.Spec.Id, ace.Spec.Name, ace.Spec.Airframe, ace.Spec.Militia));
+
+        // Away or out, it is not hunted; with none of the gang left the contract keeps its rolled ace.
+        state.SettleAce(ace.Id, downed: false, bailed: false, threat: 2);
+        Assert.NotSame(ace, state.Rivals.Target(bounty, state.Week));
+        foreach (var other in state.Rivals.Aces.Where(a => a.Gang == rival.Faction))
+        {
+            other.State = AceState.Dead;
+        }
+
+        Assert.Null(state.Rivals.Target(bounty, state.Week));
+    }
+
+    [Fact]
+    public void TheDebrief_SettlesEachRosterAceFlown_KilledCapturedOrEscaped()
+    {
+        var state = Gang();
+        state.Accept(state.Board.Offers[0].Id);
+        var (killed, captured, escaped) = (state.Rivals.Aces[0], state.Rivals.Aces[1], state.Rivals.Aces[2]);
+        static EnemyDown Down(int ace, bool bailed) => new(0, Array.Empty<GunChoice>(), 0, new Dictionary<string, int>(), OverLand: true, bailed, ByGang: true, Ace: ace);
+        var result = new SortieResult
+        {
+            PrimaryMet = false,
+            EnemyDowns = { Down(killed.Id, bailed: false), Down(captured.Id, bailed: true) },
+            AcesAlive = { escaped.Id },
+        };
+
+        var outcome = state.CompleteSortie(result);
+
+        Assert.Equal(new Dictionary<int, AceFate> { [killed.Id] = AceFate.Killed, [captured.Id] = AceFate.Captured, [escaped.Id] = AceFate.Escaped }, outcome.Aces);
+        Assert.Equal((AceState.Dead, AceState.Captive, AceState.Active), (killed.State, captured.State, escaped.State));
+        Assert.Contains(state.Captives, c => c.Ace == captured.Id);
+        Assert.True(escaped.Grudge);
+    }
+
+    [Fact]
+    public void TheLawAce_IsARosterAceInNoGang_KeptUntilItIsOut()
+    {
+        var state = Gang();
+        int rivals = state.Rivals.All.Count;
+        var law = state.Rivals.LawAce("Pacifica", state.Week, Tunes)!;
+
+        Assert.Equal("Pacifica", law.Gang);
+        Assert.Same(law, state.Rivals.LawAce("Pacifica", state.Week, Tunes));
+        Assert.DoesNotContain(state.Rivals.Aces.Where(a => a != law), a => a.Name == law.Name);
+        Assert.Equal(rivals, state.Rivals.All.Count);
+
+        Assert.Equal(AceFate.Escaped, state.SettleAce(law.Id, downed: false, bailed: false, threat: 5));
+        Assert.Null(state.Rivals.LawAce("Pacifica", state.Week, Tunes));
+        Assert.Equal(AceFate.Killed, state.SettleAce(law.Id, downed: true, bailed: false, threat: 5));
+        Assert.Equal(0, state.Rivals.All.Sum(r => r.Grudge));
+        var next = state.Rivals.LawAce("Pacifica", state.Week, Tunes)!;
+        Assert.NotEqual(law.Id, next.Id);
+    }
+
     /// <summary>Binds <see cref="AceNames.Shipped"/> to the repository's file before any test runs.</summary>
     [ModuleInitializer]
     internal static void BindShipped() =>

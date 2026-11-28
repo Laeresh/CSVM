@@ -1797,11 +1797,21 @@ public sealed class CareerState
         Standing.Weigh(contract, result.PrimaryMet, Factions.Shipped, Tunes);
         WeighHeat(contract, result);
         Rivals.Weigh(contract, result, Tunes);
+        // B12: each rival's ace flown, downed or still up, after the prisoners took their room in the brig.
+        var aces = new Dictionary<int, AceFate>();
+        foreach (var (id, downed, bailed) in result.EnemyDowns.Where(d => d.Ace != null).Select(d => (d.Ace!.Value, true, d.Bailed))
+            .Concat(result.AcesAlive.Select(id => (id, false, false))))
+        {
+            if (SettleAce(id, downed, bailed, contract.Threat) is { } fate)
+            {
+                aces[id] = fate;
+            }
+        }
 
         // After the damage: the days work only planes left in the queue, never this sortie's fliers.
         // They pass under an event a payday raised while the contract waited.
         AdvanceDays(Tunes.SortieDays, inPort: true);
-        return new SortieOutcome(fee, bonus, rounds, rockets, wrecked, injuries, ferry, prizes, plunder, cells) { Captives = captives, Bonuses = bonuses };
+        return new SortieOutcome(fee, bonus, rounds, rockets, wrecked, injuries, ferry, prizes, plunder, cells) { Captives = captives, Bonuses = bonuses, Aces = aces };
     }
 
     /// <summary>Whether a broker turns up at the port of <paramref name="portSeed"/> (<see cref="PortState.Seed"/>)
