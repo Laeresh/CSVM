@@ -202,7 +202,7 @@ public sealed class CareerDirector
     /// <summary>The gang in the air: the captain's and the wingmen's planes, their damage and stock, the orders and the traitor.</summary>
     internal GangFlight GangFlight { get; }
 
-    private IReadOnlyList<CareerSeatSpec> Seats => _session.CareerSortie?.Seats ?? Array.Empty<CareerSeatSpec>();
+    private IReadOnlyList<CareerSeatSpec> Seats => _session.World.CareerSortie?.Seats ?? Array.Empty<CareerSeatSpec>();
 
     // The jobs whose enemies are raiders on a friendly hull: torpedoes aboard, each ranking its own targets.
     private bool Raid => Defence || ClientDefence || Escort;
@@ -221,10 +221,10 @@ public sealed class CareerDirector
         }
 
         var (contract, wingmen) = launch;
-        string world = spec.Chapter;
+        string world = spec.World.Chapter;
         // B12: a --career-seed= launch hunts the roster ace a fresh career of that seed would.
-        var ace = spec.CareerSortie?.Ace
-            ?? (spec.CareerSeed is { } careerSeed ? Rivals.Roll(careerSeed, Factions.Shipped, AceNames.Shipped, CareerTunes.Default).Target(contract, 0)?.Spec : null);
+        var ace = spec.World.CareerSortie?.Ace
+            ?? (spec.World.CareerSeed is { } careerSeed ? Rivals.Roll(careerSeed, Factions.Shipped, AceNames.Shipped, CareerTunes.Default).Target(contract, 0)?.Spec : null);
         MissionSpec? mission;
         SiteCatalogue catalogue;
         ZeppelinDef? hull = null;
@@ -235,7 +235,7 @@ public sealed class CareerDirector
             var harvested = CareerSorties.HarvestSites(world, root, chapter, missionZrdr);
             catalogue = CareerLandSites.Load().OnLand(world, harvested);
             mission = CareerSorties.Generate(world, contract, catalogue, wingmen, contract.Job is JobType.Bounty or JobType.Duel ? AceNames.Load() : null, ace,
-                (DefenceKind)(spec.CareerSortie?.Defence?.Kind ?? 0));
+                (DefenceKind)(spec.World.CareerSortie?.Defence?.Kind ?? 0));
             Log.Info("core", $"career: {world} catalogue: {catalogue.Routes.Count} routes, {catalogue.GroundCandidates.Count} of {harvested.GroundCandidates.Count} ground candidates on land, {catalogue.Spawns.Count} mission starts, {catalogue.Zeppelins.Count} zeppelin starts");
             if (mission?.Zeppelin is { } moored)
             {
@@ -273,13 +273,13 @@ public sealed class CareerDirector
         // ponytail: a mutiny flies the deserters a plane was left for (B16); the flight check's seatless briefing counts the tunes' most.
         if (mission.Event == EventSortieKind.Mutiny)
         {
-            int rebels = spec.CareerSortie?.Rebels?.Count ?? 0;
+            int rebels = spec.World.CareerSortie?.Rebels?.Count ?? 0;
             mission = mission with { Enemies = mission.Enemies.Where(e => e.Rebel < rebels).ToList() };
         }
 
         var modifiers = ContractModifiers.Roll(contract, CareerWeather.Load(), CareerTunes.Default);
-        int shown = spec.CareerSortie?.Shown ?? 0;
-        var sky = spec.CareerSortie;
+        int shown = spec.World.CareerSortie?.Shown ?? 0;
+        var sky = spec.World.CareerSortie;
         mission = MissionGenerator.WithThirdParties(modifiers.Ambush ? MissionGenerator.WithAmbush(mission, target: contract.TargetFaction) : mission,
             contract, sky?.Heat ?? 0, sky?.Rival, sky?.Grudge ?? 0, sky?.Fame ?? 0,
             rivalAce: sky?.RivalAce is { } lead ? RolledAce.Of(lead, CareerTunes.Default) : null) with
@@ -301,7 +301,7 @@ public sealed class CareerDirector
             Log.Info("core", $"career: a double-cross by {contract.EmployerFaction} of {mission.ThirdParties.Count(f => f.Wave == EnemyWave.DoubleCross)} aircraft, held until the primary ({(mission.DoubleCrossRevealed ? "revealed" : "hidden")})");
         }
 
-        string from = spec.CareerSeed is { } flag ? $"--career-seed={flag}" : "the menu";
+        string from = spec.World.CareerSeed is { } flag ? $"--career-seed={flag}" : "the menu";
         Log.Info("core", $"career: {contract.Job} threat {contract.Threat} seed {contract.Seed} from {from}: {mission.Enemies.Count} enemies ({mission.Enemies.Count(e => e.Wave == EnemyWave.Reserve)} in reserve), {mission.Targets.Count} targets, {mission.WingmanSeats} wingmen, start ({mission.PlayerStart.X:0},{mission.PlayerStart.Y:0},{mission.PlayerStart.Z:0}) heading {mission.PlayerHeadingDeg:0}");
         foreach (string line in CareerBriefing.Lines(mission))
         {
@@ -323,7 +323,7 @@ public sealed class CareerDirector
             Log.Info("core", $"career: a third party of {party.Count()} aircraft on team {party.Key.Team}, {party.Key.Faction ?? "no faction"}, joining at {party.Key.Arrives:0} s");
         }
 
-        if (spec.CareerSortie?.Defence is { Kind: > 0 } held)
+        if (spec.World.CareerSortie?.Defence is { Kind: > 0 } held)
         {
             Log.Info("core", $"career: a {(DefenceKind)held.Kind} base defence flown by {contract.TargetFaction ?? "no faction"}{(mission.EnemyZeppelin is { } navy ? Log.Format($", the navy's {navy.Node} holding at ({navy.Position.X:0},{navy.Position.Y:0},{navy.Position.Z:0})") : "")}{(mission.Ace is { } law ? $", led by the law's ace {law.Name}" : "")}");
         }

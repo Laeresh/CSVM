@@ -19,19 +19,19 @@ public class GunAidOptionsTests
     public void BothAidsAreOffWithNoFlagAndNothingSaved()
     {
         var spec = SessionSpec.Parse(new[] { "--fly" }).WithSavedLeadingAimAssist(null).WithSavedLeadMarker(null);
-        Assert.False(spec.LeadingAimAssist);
-        Assert.False(spec.LeadMarker);
+        Assert.False(spec.Aircraft.LeadingAimAssist);
+        Assert.False(spec.Aircraft.LeadMarker);
     }
 
     [Fact]
     public void ASavedSwitchTurnsTheAidOnAndASavedOffLeavesItOff()
     {
         var on = SessionSpec.Parse(new[] { "--fly" }).WithSavedLeadingAimAssist(true).WithSavedLeadMarker(true);
-        Assert.True(on.LeadingAimAssist);
-        Assert.True(on.LeadMarker);
+        Assert.True(on.Aircraft.LeadingAimAssist);
+        Assert.True(on.Aircraft.LeadMarker);
         var off = SessionSpec.Parse(new[] { "--fly" }).WithSavedLeadingAimAssist(false).WithSavedLeadMarker(false);
-        Assert.False(off.LeadingAimAssist);
-        Assert.False(off.LeadMarker);
+        Assert.False(off.Aircraft.LeadingAimAssist);
+        Assert.False(off.Aircraft.LeadMarker);
     }
 
     [Fact]
@@ -39,18 +39,18 @@ public class GunAidOptionsTests
     {
         var spec = SessionSpec.Parse(new[] { "--fly", "--leading-assist", "--lead-marker" })
             .WithSavedLeadingAimAssist(false).WithSavedLeadMarker(false);
-        Assert.True(spec.LeadingAimAssist);
-        Assert.True(spec.LeadMarker);
+        Assert.True(spec.Aircraft.LeadingAimAssist);
+        Assert.True(spec.Aircraft.LeadMarker);
     }
 
     [Fact]
     public void ADetRunReadsNoSavedSwitchButKeepsItsFlag()
     {
         var saved = SessionSpec.Parse(new[] { "--fly", "--det" }).WithSavedLeadingAimAssist(true).WithSavedLeadMarker(true);
-        Assert.False(saved.LeadingAimAssist);
-        Assert.False(saved.LeadMarker);
+        Assert.False(saved.Aircraft.LeadingAimAssist);
+        Assert.False(saved.Aircraft.LeadMarker);
         var flagged = SessionSpec.Parse(new[] { "--fly", "--det", "--lead-marker" }).WithSavedLeadMarker(false);
-        Assert.True(flagged.LeadMarker);
+        Assert.True(flagged.Aircraft.LeadMarker);
     }
 
     [Fact]
@@ -104,7 +104,7 @@ public class GunAidOptionsTests
         Assert.False(TargetHud.Leads(TargetRef.ForStructure(default, TargetClass.Enemy, "depot",
             category: "Protect", objective: true)));
         Assert.True(TargetHud.Leads(TargetRef.ForStructure(default, TargetClass.Enemy, "depot",
-            category: "Destroy", objective: true)));
+            category: "Destroy", objective: true, categoryId: CategoryId.Destroy)));
         Assert.True(TargetHud.Leads(TargetRef.ForStructure(default, TargetClass.NonAircraft, "tank")));
         Assert.True(TargetHud.Leads(TargetRef.ForStructure(default, TargetClass.Enemy, "gasbag1")));
         Assert.True(TargetHud.Leads(TargetRef.ForTurret(default, TargetClass.NonAircraft, "AA Emplacement")));

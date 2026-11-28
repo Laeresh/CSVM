@@ -37,6 +37,11 @@ internal static class WingmanSuites
     private const float LeashM = 600f;
     private const float MeanHoldM = 250f;
 
+    // How close a wingman may come to the leader it weaves around, centre to centre. The avoidance
+    // nudge (AiPilot.AvoidAim) is what holds it; the measurements are in docs/org/aiPilot.md.
+    private const float KeepOutM = 30f;
+    private const float KeepOutRunS = 90f;
+
     // The campaign's own starting airframe, which is what C3/M01 gives the player and wingman_1.
     // ⚠ Its fd_speed is 113 m/s against the law's 111.76 m/s ceiling, a 1.24 m/s margin, where the
     // suite's default Bloodhawk has 23 m/s. Quote a campaign figure off this one only.
@@ -157,6 +162,14 @@ internal static class WingmanSuites
     private const float LostLeaderStaleBearingDeg = 215f;
     private const float LostLeaderStaleAltitudeM = 90f;
 
+    // Where the keep-out sweep's wingman starts, relative to a leader flying north. Far abeam on
+    // each side, astern, low astern, ahead and above, and two starts already inside the weave.
+    private static readonly Vector3[] KeepOutStarts =
+    {
+        new(1200f, 0f, 0f), new(-1200f, 0f, 0f), new(300f, 0f, 300f), new(-300f, 50f, 300f),
+        new(0f, -60f, 400f), new(0f, 80f, -500f), new(150f, 0f, 0f), new(-80f, 20f, 100f),
+    };
+
     [Suite("wingman-station",
         "the D34 campaign wingman (BL-362): the decoded netless mode-wingman escort law as " +
         "geometry (both body-frame stations, the rolled-leader frame, the 106.68/259.08 m " +
@@ -166,7 +179,8 @@ internal static class WingmanSuites
         "leader carrying one against an escort that carries none, where the burn costs the " +
         "escort its station and the leader's turns give it back; plus a live wingman joining " +
         "from 1200 m abeam and riding the aft station behind a player leader where it rides " +
-        "the forward one behind an AI leader")]
+        "the forward one behind an AI leader; and a sweep of sixteen joins on a slow, level " +
+        "leader whose worst closest approach stays outside 30 m (#423)")]
     internal static void WingmanStation(TestContext ctx)
     {
         StationGeometry(ctx);
@@ -189,6 +203,7 @@ internal static class WingmanSuites
             FlyFlownLeaderLeg(ctx, planesGamez, textures, ctx.PlaneName);
             // …and then the asymmetric pairing, the leader's injector against an escort with none.
             FlyNitroLeaderLeg(ctx, planesGamez, textures);
+            KeepOutSweep(ctx, planesGamez, textures, stats);
             var behindPlayer = FlyLeg(ctx, planesGamez, textures, stats, playerLeader: true);
             var withAi = FlyLeg(ctx, planesGamez, textures, stats, playerLeader: false);
 
@@ -370,14 +385,21 @@ internal static class WingmanSuites
             bandit.PlaceHeld(banditPos, banditPos + Vector3.Forward);
 
             int ammoAtStart = gun.Ammo;
-            int acquired = 0, wantsFire = 0, engagingSteps = 0;
+            int acquired = 0, wantsFire = 0, engagingSteps = 0, avoidedQuarry = 0, avoidedLeader = 0;
             float worstRange = 0f, closest = float.MaxValue;
             bool everCrashed = false;
             for (int i = 0; i < (int)(EngageRunS / StepDt); i++)
             {
                 live.SimStep(StepDt);
                 leader.SimStep(StepDt);
+                bool onBandit = ReferenceEquals(pilot.Gunner.Target, bandit);
                 wing.SimStep(StepDt);
+                if (pilot.Intruder is { } avoided)
+                {
+                    avoidedQuarry += onBandit && avoided.Position.IsEqualApprox(bandit.WorldPosition) ? 1 : 0;
+                    avoidedLeader += avoided.Position.IsEqualApprox(leader.WorldPosition) ? 1 : 0;
+                }
+
                 acquired += ReferenceEquals(pilot.Gunner.Target, bandit) ? 1 : 0;
                 wantsFire += pilot.Gunner.WantsFire ? 1 : 0;
                 engagingSteps += escort.State != EscortState.Station ? 1 : 0;
@@ -401,6 +423,10 @@ internal static class WingmanSuites
                 $"…while the decoded escort state never leaves the formation, exactly as FUN_0041e760 has no exit from it: {engagingSteps} step(s)");
             ctx.Check(worstRange < FlownLeashM,
                 $"…and the station is held throughout: worst {worstRange:0} m of {FlownLeashM:0}");
+            ctx.Check(avoidedQuarry == 0,
+                $"…and its own quarry is never the aircraft it steers clear of, so a gun pass still closes: {avoidedQuarry} step(s), closest pass {closest:0} m");
+            ctx.Check(avoidedLeader > 0,
+                $"…where its leader is one, the able-to-fail control for the check above: {avoidedLeader} step(s)");
         }
         finally
         {
@@ -1079,6 +1105,87 @@ internal static class WingmanSuites
                 $"…commanding the decoded station whenever outside the 80 m push: {farSamples} samples, worst error {farStationError:0.000} m");
 
             return meanCommanded;
+        }
+        finally
+        {
+            wing?.Free();
+            leader?.Free();
+            pool?.Free();
+        }
+    }
+
+    // The keep-out sweep: the wingman joins a slow, level leader from each start in KeepOutStarts.
+    // Each start is flown behind a player leader and an AI one, and the worst pass is judged.
+    // One run is one chaotic weave, so no single run says whether the avoidance nudge holds.
+    private static void KeepOutSweep(TestContext ctx, GameZ planesGamez, TextureArchive textures,
+        PlaneStats stats)
+    {
+        float worst = float.MaxValue, mean = 0f;
+        string worstRun = "-";
+        int runs = 0;
+        foreach (bool playerLeader in new[] { true, false })
+        {
+            foreach (var start in KeepOutStarts)
+            {
+                float closest = ClosestApproach(ctx, planesGamez, textures, stats, playerLeader, start,
+                    out float leaderSpeed, out float wingSink);
+                string run = $"{(playerLeader ? "player" : "AI")} leader, joined from {start}";
+                ctx.Note($"[keep-out] {run}: closest approach {closest:0.0} m, leader {leaderSpeed:0} m/s, wingman's lowest {wingSink:0} m below the leader");
+                runs++;
+                mean += closest;
+                if (closest < worst)
+                {
+                    worst = closest;
+                    worstRun = run;
+                }
+            }
+        }
+
+        mean /= Mathf.Max(1, runs);
+        ctx.Check(worst > KeepOutM,
+            $"[keep-out] a wingman never flies into the slow leader it weaves around, over {runs} joins: worst closest approach {worst:0.0} m of {KeepOutM:0} m ({worstRun}), mean {mean:0} m");
+    }
+
+    // One join's closest approach, centre to centre, 0 when either aircraft goes in. The leader is
+    // the scripted legs' own: no pilot, the stick centred, on the cruise lever. Also reported is
+    // how far below the leader's altitude the wingman's weave took it.
+    private static float ClosestApproach(TestContext ctx, GameZ planesGamez, TextureArchive textures,
+        PlaneStats stats, bool playerLeader, Vector3 start, out float leaderSpeed, out float wingSink)
+    {
+        ProjectilePool? pool = null;
+        FlightController? leader = null;
+        FlightController? wing = null;
+        try
+        {
+            var live = new ProjectilePool(textures, null, null);
+            pool = live;
+            ctx.Host.AddChild(live);
+
+            var leaderPos = new Vector3(0f, 500f, 0f);
+            leader = Rig(ctx, planesGamez, textures, stats, live, leaderPos, playerLeader, null,
+                FlightRoster.ShooterIdBase, null, null, out _);
+            var wingPos = leaderPos + start;
+            var pilot = AiPilot.HoldingCourse(wingPos, wingPos + Vector3.Forward);
+            pilot.Escort = new AiEscort { Leader = leader };
+            pilot.Machine = new AiModeMachine(new System.Random(7));
+            wing = Rig(ctx, planesGamez, textures, stats, live, wingPos, false, pilot,
+                FlightRoster.ShooterIdBase + 1, null, null, out _);
+
+            float closest = float.MaxValue, lowest = float.MaxValue;
+            bool wentIn = false;
+            for (int i = 0; i < (int)(KeepOutRunS / StepDt); i++)
+            {
+                live.SimStep(StepDt);
+                leader.SimStep(StepDt);
+                wing.SimStep(StepDt);
+                wentIn |= wing.Crashed || leader.Crashed;
+                closest = Mathf.Min(closest, wing.WorldPosition.DistanceTo(leader.WorldPosition));
+                lowest = Mathf.Min(lowest, wing.WorldPosition.Y);
+            }
+
+            leaderSpeed = leader.WorldVelocity.Length();
+            wingSink = leaderPos.Y - lowest;
+            return wentIn ? 0f : closest;
         }
         finally
         {

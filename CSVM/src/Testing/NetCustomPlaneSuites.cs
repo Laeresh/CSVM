@@ -392,7 +392,7 @@ internal static class NetCustomPlaneSuites
             ctx.Check(guest.SeatsFlown == 2 && roster.Length == 4 && builds.Select(b => b?.Name).SequenceEqual(planes.Split(','))
                       && first.Equals(builds[2]) && second.Equals(builds[3]),
                 $"[seats] each guest seat's build reached the host under its own place, and its field seats every seat on its plane ({string.Join(",", builds.Select(b => b?.Name ?? "stock"))})");
-            var hostSpec = SessionSpec.FromMenu(spec, spec.Chapter, planeNodes, MenuMode.Versus,
+            var hostSpec = SessionSpec.FromMenu(spec, spec.World.Chapter, planeNodes, MenuMode.Versus,
                 loadouts: new LoadoutChoice?[] { null, null }, customPlanes: hostPlanes);
             hostEnd = NetCombatSuites.Ends.Open(ctx, hostSpec,
                 hostLaunch.Transport, isHost: true, HostSeed, roster,
@@ -412,7 +412,7 @@ internal static class NetCustomPlaneSuites
 
             // The guest's two seats fly their picks read back off the wire, as its lobby's exit hands them over.
             var own = new[] { CustomPlaneWire.Def(guest.SeatPick(0).Build), CustomPlaneWire.Def(guest.SeatPick(1).Build) };
-            var guestSpec = SessionSpec.FromMenu(spec, spec.Chapter, own.Select(def => StockAirframes.Node(def!.Airframe)).ToArray(),
+            var guestSpec = SessionSpec.FromMenu(spec, spec.World.Chapter, own.Select(def => StockAirframes.Node(def!.Airframe)).ToArray(),
                 MenuMode.Versus, loadouts: new LoadoutChoice?[] { null, null }, customPlanes: own);
             guestEnd = NetCombatSuites.Ends.Open(ctx, guestSpec, guestLaunch.Transport, isHost: false, HostSeed + 1, null,
                 null, seatBuild: s => SeatFields.SeatBuildFor(s, null, guestDoor));

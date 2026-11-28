@@ -1,0 +1,687 @@
+# Career logbook: the career's out-of-mission screens in the chart-table design
+
+**ACTIVE PLAN** (written 2026-11-28). It sits in `docs/`, which by this repo's convention makes it
+a live plan. It waits for the career page split of #429, so the career branch's "Current status" in PROJECT_CONTEXT.md names it once its first item starts. When every item lands, the closing
+commit deletes this file, records the completion in its message, and clears the "Current status"
+pointer; any live prose linking this file by path is unlinked in the same commit.
+
+This plan redraws the career's out-of-mission screens in the design the prototype calls D,
+"Logbook on the chart". The strategic map lies on a table on every career screen, a brass tab rail
+runs across the top, and each tab lays the flight log over the map as a two-page spread. The screens
+are authored at 16:9 and use art made for this project, none of the original game's images. The
+prototype is `analysis/career-ui-prototype/index.html` (design D of
+four); it is the primary source for placement, and its content is placeholder.
+
+The plan starts after the career page split of #429 (branch `split-pages`) has landed on the career
+branch `ccr-8016035e-a2d0lf`, and its work branches from there and stays on the career branch like
+all career work. The plan is not only a redraw: the port's four sub-pages dissolve into the Market,
+Aircraft and Zeppelin tabs, the market sells fitted aircraft, a plane sells whole, and a Timeline
+page is new. Out of scope: the briefing, flight check, ammo selection and debrief boards and the
+REFIT hangar, which stay 4:3; rolled aircraft fits and worn offers; any economy retune. No item is
+drawn from a `backlog` issue. #429 is a prerequisite, not a source, and its state was read in this
+session only through its body and the `split-pages` branch at 891a847f3.
+
+## Milestone goal
+
+- The CAREER door opens a 16:9 table: a logbook per gang, then the chart with the chosen gang's log
+  in its corner.
+- Ten tabs (Chart, Contracts, Hangar, Crew, Market, Aircraft, Zeppelin, Standing, Ledger, Timeline)
+  reach every career page by pointer, by cursor and by a previous-tab and next-tab command.
+- Every picture on these screens is this project's own art, committed in the repository.
+- The log flies in and opens, a leaf turns between tabs, and the chart carries its ambient motion.
+- The scrapbook drawing of the career pages is gone, and the career suites pass on the new screens.
+
+**The original game's 4:3 boards are not redrawn.** Briefing, flight check, ammo selection, debrief
+and the REFIT hangar keep their original art and their side bars; laying them on the table is a
+follow-up issue (decision 3).
+
+## Decisions (2026-11-28)
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Which of the four prototype designs? | **D, "Logbook on the chart"**, with pocket stopwatches for heat and fame whose rim carries a four-colour band, one colour per 25 step. |
+| 2 | Which screen shape? | **A wide authored space for the career screens**, so they fill a 16:9 monitor as the prototype does. |
+| 3 | What does a window that is not 16:9 show? | **A fixed 1067x600 authored space, letterboxed elsewhere**, as the 800x600 board is today. One layout to design and test. |
+| 4 | How do the original 4:3 boards appear between the wide screens? | **They stay 4:3 with side bars for now.** Laying them on the table is a follow-up issue. |
+| 5 | Whose art? | **Our own, none of the original game's images.** Placeholders rendered from the prototype first, then a Blender scene for the final set, which also renders the opening and the page turn as frame strips. |
+| 6 | Which tabs? | **The prototype's ten.** Ammunition and parts go to Market. The market's aircraft go to Aircraft. Selling splits between Market and Aircraft. The zeppelin gets its own tab. Timeline is new. |
+| 7 | Where does stripping a plane happen? | **In the Hangar.** A sale on the Aircraft tab sells the plane whole. |
+| 8 | Which fit does an aircraft on offer carry? | **The type's stock fit for now.** A rolled fit with worn condition comes later, as a follow-up issue. |
+| 9 | How do the scrapbook pages give way? | **Build beside, switch at the end.** The new screens grow behind a launch flag, the CAREER door switches once all tabs and flow pages are in, and the scrapbook drawing is deleted in one commit. |
+| 10 | How does the gang roster look? | **A logbook per gang on the table**, plus a blank one for a new gang. Picking one slides the chart in and sets the book in its corner. |
+| 11 | How does a pad or keyboard change tab? | **A previous-tab and next-tab command** (LB and RB, Page Up and Page Down) from anywhere on a career screen, and the tabs are also rows the cursor can walk to. |
+
+## Ground rules
+
+- **Original-game data drives everything.** Read the reader/compiled JSON before writing a handler;
+  never guess a value. Inventing content is the mistake this project makes most often.
+- **Evidence is a lead to verify, not a finding to implement.** Confirm every claim against the
+  data/code before building on it; **a correct disproof that lands no code is a success here**, not a
+  failure. Mark each item's Evidence with its confidence (traced-to-code / direction-sound-magnitude-
+  TUNE / lead-only).
+- **`PROJECT_CONTEXT.md` + the module's entry in `docs/architecture/<Namespace>.md` (plus its index
+  bullet in `docs/architecture.md`) / `docs/formats/` are updated in the same turn** as each landed
+  item; a landed item gets its record in the landing commit's message and its issue is **closed**. New decodes land with their `docs/formats/` page.
+- **Read `docs/verification.md` before measuring anything**, the instruments here mislead; cite the
+  rule that bites per item.
+- **Verify against a full 8-chapter `--freecam --chapter=<X>` regression** (zero errors, same
+  mesh/node counts unless the change is meant to add coverage) plus a targeted capture at the
+  location the report came from.
+- **Read the module's entry in `docs/architecture/<Namespace>.md` (found through the index in
+  `docs/architecture.md`) before modifying it,** then the comments on the members you touch; dead
+  ends are in the landing commits (`git log --grep=<ID>`), so search those before re-chasing one.
+
+## Checklist
+
+Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Keep this in sync as items land.**
+
+### Wave A, the board's groundwork
+
+1. ☐ Size the wide authored space
+2. ☐ A board carries its authored width
+3. ☐ The open log draws over the chart's notes
+4. ☐ Previous-tab and next-tab commands
+
+### Wave B, placeholder art and the first frame
+
+11. ☐ Placeholder art rendered from the prototype
+12. ☐ The logbook chrome and the launch flag
+13. ☐ The chart at 16:9
+14. ☐ The chart hub
+15. ☐ Contracts spread and the first look check
+
+### Wave C, the pages
+
+21. ☐ Hangar spread, with stripping
+22. ☐ Crew spread
+23. ☐ Market tab: ammunition and parts
+24. ☐ Aircraft rules: stock fit on offer, whole-plane sale
+25. ☐ Aircraft tab
+26. ☐ Zeppelin tab
+27. ☐ Standing spread
+28. ☐ Ledger spread
+29. ☐ Timeline spread
+30. ☐ Salvage spread and the plane picker
+31. ☐ Gang roster: a logbook per gang
+
+### Wave D, the changeover
+
+41. ☐ Switch the CAREER door and delete the scrapbook drawing
+42. ☐ File the follow-up issues
+
+### Wave E, final art and motion
+
+51. ☐ The Blender scene and the final stills
+52. ☐ Flat motion: the log's flight, the notes, the hands, the chart
+53. ☐ The opening and the page turn as frame strips
+54. ☐ At-the-controls batch
+
+## Dependency and parallelism notes
+
+Everything waits for #429's page split to land on the career branch. A1 blocks A2, and A2 blocks
+B12 and everything after it. A3 and A4 are independent of A2 and of each other. B11 needs only the
+prototype and can run first or beside wave A. B12 → B13 → B14 → B15 is a chain, and B15's look check
+gates wave C. The wave C pages each need B12 and A3; C24 blocks C25. Wave D needs all of wave C. E51
+needs B11's slot list and can run beside wave C; E52 and E53 need B14 and at least one landed page;
+E54 is last.
+
+File contention: every page registers with the new screen module, so one owner holds that file while
+pages run in parallel and each page agent owns its own page and content files. C24 edits
+`Session/Career/Market.cs` and no page; C23 and C25 both read the market's content and must not run
+before C24's interface is settled. B11 and E51 write the same art slots and never run together.
+
+---
+
+# Wave A, the board's groundwork
+
+## A1 ☐ Size the wide authored space
+
+**Goal.** A written answer, in this item's Landed text, to how a career board gets a 1067x600
+authored space while every other board keeps 800x600: the mechanism, the list of code that changes,
+and what the VR theater does with a wide board.
+
+**Evidence (confidence: traced).** The fit is one fixed rectangle. `CSVM/src/Display/BoardFit.cs:16`
+and `:20` hold `AuthoredWidth = 800` and `AuthoredHeight = 600` as constants, and `For` at `:24`
+centres that rectangle in the viewport. `BoardFit` is named 186 times across 43 files (a grep count
+on `split-pages` at 891a847f3), 22 of them in `UI/Boards/ComposedBoardView.cs`, 8 in
+`Display/TheaterLayout.cs` and 2 in `UI/Boards/AuthoredPointer.cs`; most of the rest are suites. The
+cost of the change was not sized in the session.
+
+**Approach.** Read every non-test use of the two constants and of `BoardFit.For`, and sort them into
+"follows the board's own size" and "is the 4:3 space by definition". Propose the smallest mechanism,
+expected to be an authored width on `ComposedBoard` that the view, the pointer and the theater read.
+Write nothing but the finding.
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** The finding names each changed file and each file left alone, and A2 can be estimated
+from it. <TODO: whether the theater shows a 16:9 board at its current quad or needs a wider one.>
+
+**⚠ Traps.** The constants' own comments say every campaign background is exactly 800 wide and that
+the plaques only sit on the bottom edge at 4:3, so a global change to the constants is wrong. Keep
+the height at 600 so authored text and art sizes carry over (decision 3).
+
+## A2 ☐ A board carries its authored width
+
+**Goal.** A board composed at 1067x600 fills a 16:9 window edge to edge, letterboxes on other
+shapes, and maps the pointer correctly; every existing board draws exactly as before.
+
+**Evidence (confidence: lead-only).** Rests on A1's finding. The renderer facts A1 starts from are
+traced there.
+
+**Approach.** Implement A1's mechanism. Default every existing board to 800x600 so no caller
+changes. <TODO: fill from A1.>
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** The menu goldens of the 4:3 boards are unchanged. A test board at 1067x600 is captured
+at a 16:9, a 16:10 and a 4:3 window size and shows no bars, thin top and bottom bars, and larger top
+and bottom bars. <TODO: the exact capture command and the suites that own the menu goldens.>
+
+**⚠ Traps.** `ComposedBoardView` samples nearest (`ComposedBoardView.cs:134`), so the wide board's
+scale at a 16:9 window must stay what the 4:3 board's is at the same window height. An unchanged
+golden is not evidence unless the wide path was seen able to change one.
+
+## A3 ☐ The open log draws over the chart's notes
+
+**Goal.** With the log open, the chart's paper notes and their text stay visible, dimmed, around
+the log, and none of their text shows through the log's pages.
+
+**Evidence (confidence: traced).** A board draws its layers in a fixed order with all text over all
+pictures (`CSVM/src/UI/Menu/Original/BoardLayers.cs`, the eight lists). The one thing drawn over a
+finished screen is a `BoardPanel`, which carries fills, pictures and lines
+(`CSVM/src/UI/Boards/ComposedBoard.cs:509-512`) and no plaques, strokes or list notes.
+
+**Approach.** Compose an open log as an overlay over the hub: either widen `BoardPanel` to the
+layers a page needs, or have the shell wrap a page's own `BoardLayers` as a panel. Pick whichever
+leaves dialogs and open drop-downs drawing over the log. If neither is cheap, the fallback is to
+hide the notes while the log is open, which changes the look the prototype showed.
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** A capture of the chart with the log open shows the notes at the log's sides and clean
+pages; a dialog raised on a log page draws over the log. <TODO: the capture command.>
+
+**⚠ Traps.** Pointer hits must follow the same order as the drawing: a press on the log must not
+reach a note under it. The fallback is a look change and needs the user's call before it is taken.
+
+## A4 ☐ Previous-tab and next-tab commands
+
+**Goal.** LB and RB on a pad and Page Up and Page Down on the keyboard reach a presentation as a
+previous-tab and a next-tab command.
+
+**Evidence (confidence: traced).** `MenuCommands` (`CSVM/src/UI/Menu/MenuCommands.cs:42-92`) has
+cursor steps, accept, back, join, loadout, contents, text and unbind, and no tab command.
+
+**Approach.** Add the pair to `MenuCommands` as edges and fill it in every `IMenuInputSource`. No
+screen reads it until B12.
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** A unit test per input source: the buttons and keys raise the edges, and neither fires
+while a seat captures text. <TODO: which bindings the menu already gives LB, RB, Page Up and Page
+Down on any existing screen.>
+
+**⚠ Traps.** A text field must swallow Page Up and Page Down only if it does so today. Check the
+flight-stick menu bindings as well as pad and keyboard.
+
+# Wave B, placeholder art and the first frame
+
+## B11 ☐ Placeholder art rendered from the prototype
+
+**Goal.** A committed set of this project's own pictures, one per slot the design needs, rendered
+from the prototype, so no screen item waits for the Blender scene.
+
+**Evidence (confidence: traced).** Own art is already committed and loaded as loose art: the map's
+mainland sheet is `CSVM/data/career_map_mainland.jpg.bin` at 1576x1140 for a 788x570 authored slot
+(`CareerMapPage.cs:99`, plus the 10 pixel margin), twice the authored size, with its shape in a
+sibling `.mask.png.bin` that the view applies (`ComposedBoardView.cs:1179`). The prototype draws
+every object in CSS at a 1280x720 stage, which is 1.2 times the 1067x600 authored space.
+
+**Approach.** A script renders each object from `analysis/career-ui-prototype/index.html` in a
+headless browser on a transparent ground and writes it at twice authored size under the loose-art
+naming. Slots: the table, the open log's two boards and blank pages, the closed cover, a leaf, the
+rail and a tab plate in its two states, the paper note, the telegram slip, the clipping, the string
+tag, the plaque strip, the stopwatch's case, face and hand as three pictures, and the port pins.
+Record the slot list (name, authored size, frames) where E51 will read it.
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** Each slot loads on a test board and draws at its authored size. <TODO: whether loose art
+can be a PNG with its own alpha, or needs the JPEG plus mask pair the map sheets use.>
+
+**⚠ Traps.** No original-game image may enter this set, not even as a base layer. Committed art
+takes the `.bin` suffix so the editor does not import it, as the map sheets do.
+
+## B12 ☐ The logbook chrome and the launch flag
+
+**Goal.** Behind a launch flag, the career opens a new screen module that draws an empty log over a
+table at 1067x600 with a working tab rail; without the flag the scrapbook career is untouched.
+
+**Evidence (confidence: traced).** After #429's first wave a career page owns its keys, rows and
+actions and draws through `CareerChrome` and the `CareerScrapbookPage` base
+(`CSVM/src/UI/Menu/Original/CareerScrapbookPage.cs:14-58`, `CareerChrome.cs:18-57`), whose own
+comment says a later design keeps the content and replaces the drawing. The split is at wave 1 at
+891a847f3; how far content and drawing are apart per page when it lands is not known.
+
+**Approach.** A second chrome beside `CareerChrome` holds the wide layout: the table, the rail, the
+log's spread metrics, plaques, rows and tags. A second page base beside `CareerScrapbookPage` draws
+with it. A second router owns the new screens, the tab order, the tab commands of A4 and the doors
+to the 4:3 sortie boards. A launch flag picks which router the CAREER door opens. <TODO: the flag's
+name and where launch flags are parsed after the `SessionSpec` split.>
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** With the flag, a capture shows the table, the rail with ten tabs and an empty spread;
+LB, RB and a click change the highlighted tab. Without it, the career suites and poses are
+unchanged.
+
+**⚠ Traps.** Keep the existing row keys on pages that keep their rows, so the career suites follow
+them to the new screens (#429 counts 52 key constants with 326 test references). Do not edit the
+scrapbook pages; they stay as they are until D41.
+
+## B13 ☐ The chart at 16:9
+
+**Goal.** The mainland and Hawaii sheets, the nations and the pins fill the wide table below the
+rail.
+
+**Evidence (confidence: traced).** The two map windows are placed for the 4:3 frame:
+`CareerMapPage.Mainland` is 768x550 at (16, 34) and `Hawaii` 144x116 at (28, 446)
+(`CareerMapPage.cs:99`, `:103`). Its header says the windows match
+`CSVM/data/career_map_ground.json` and that `scripts/CropCareerMapGround.ps1` cuts the sheets to
+them, so a new window means new sheets.
+
+**Approach.** Choose the wide windows, recut the sheets with the script, and give the map page a
+wide placement beside the 4:3 one, which the scrapbook career keeps until D41. <TODO: the
+latitude and longitude window that fills 16:9 without leaving the eight ports near an edge; the
+prototype's map is a schematic and is no source for it.>
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** A capture shows every port's pin inside the sheet with room for a tag beside it, and
+the nations' outlines meeting the ground. The 4:3 map page's golden is unchanged.
+
+**⚠ Traps.** The nations are filled with one-pixel rows per window and cached once
+(`CareerMapPage.cs`, `Nations`); a second window set must not share that cache. A degree of
+longitude is drawn three quarters as long as one of latitude, and the wide window keeps that.
+
+## B14 ☐ The chart hub
+
+**Goal.** The Chart tab is the career's hub: the map with pins, the picked port's tag with TRAVEL,
+the moored tag, WAIT A DAY and SKIP, the standing-orders telegram, the week's note, the figures
+note, the heat and fame stopwatches, and the closed log in its corner, which opens the last page.
+
+**Evidence (confidence: lead-only).** Placement comes from the prototype's design D hub. The bridge
+page's rows today are CONTRACTS, HANGAR, LEDGER, PORT, CREW, MAP, WAIT, SKIP, SCUTTLE and BACK (the
+key constants at the head of `OriginalCareerScreen.cs`). The tabs replace the first six.
+
+**Approach.** One page over the content of today's bridge and map pages. The stopwatch hand is its
+own picture turned by the value, one full turn for 0 to 100. <TODO: where SCUTTLE and BACK go; the
+session did not decide. A proposal to confirm: BACK is the Back command on the chart and returns to
+the roster, SCUTTLE moves to the Ledger spread's foot.> <TODO: what the week's note and the
+telegram show when no contract is taken and no event is due.>
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** A posed capture of the chart, and the career suites' travel, wait and skip cases driven
+through the new page.
+
+**⚠ Traps.** The prototype's hub content is invented. Every line on the notes must come from the
+career's own state and words. The clipping in the prototype has no source in the game and stays out
+unless a content source for it exists.
+
+## B15 ☐ Contracts spread and the first look check
+
+**Goal.** The Contracts tab shows the board on the left page and the picked job with its terms on
+the right, and the user has judged the chart and this spread on real captures.
+
+**Evidence (confidence: lead-only).** Placement from the prototype. The contract page's rows and
+texts exist on the scrapbook page (offers, the tag, the terms' minus and plus rows, ACCEPT, FLY,
+ABANDON).
+
+**Approach.** The first page on the new page base, over the contract page's content. Then send two
+captures, the chart and this spread, and ask for the verdict on text size, the log's size against
+the map, and the rail.
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** The contract suites pass through the new page. The look verdict is the user's, asked
+with the captures in front of them, and its outcome is recorded in this item's Landed text.
+
+**⚠ Traps.** Wave C does not start before the verdict; a change to the spread's metrics after ten
+pages are drawn costs ten pages.
+
+# Wave C, the pages
+
+## C21 ☐ Hangar spread, with stripping
+
+**Goal.** The Hangar tab lists the deck's planes on the left and the picked plane's condition, fit
+and work on the right, and a plane's parts can be stripped into the hold from here.
+
+**Evidence (confidence: lead-only).** Decision 7 puts stripping in the Hangar. REFIT opens the
+original hangar over the gang's plane today and stays 4:3 (decision 4). <TODO: what the refit
+hangar already does about taking a part off into the hold, and whether "stripping" needs a new
+action or is that flow.>
+
+**Approach.** The spread over the hangar page's content; stripping per the TODO's answer.
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** The hangar suites' queue, order and refit cases through the new page, and a case that
+strips a gun into the hold and finds it there.
+
+**⚠ Traps.** A sale no longer strips a plane (C24), so the hold must not also receive the parts of
+a sold plane.
+
+## C22 ☐ Crew spread
+
+**Goal.** The Crew tab lists the crew on the left and shows the picked member's file, skills and
+raises on the right, with the port's recruits and HIRE.
+
+**Evidence (confidence: lead-only).** Placement from the prototype. The crew page pages its blocks
+today because they run past one scrapbook page.
+
+**Approach.** The spread over the crew page's content, with a scrolled list in place of the paging.
+<TODO: where the Articles are shown; the prototype has no place for them.>
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** The crew suites' raise, hire and fire cases through the new page; a posed capture with
+every kind of line.
+
+**⚠ Traps.** None known.
+
+## C23 ☐ Market tab: ammunition and parts
+
+**Goal.** The Market tab buys and sells ammunition, rockets, parts and cargo on one spread: a table
+on the left, the picked item on the right.
+
+**Evidence (confidence: traced).** The port has four sub-pages stepped by one plaque:
+`PortPages = { "AMMUNITION", "MARKET", "SELL", "ZEPPELIN" }` (`OriginalCareerScreen.cs:198`).
+Decision 6 moves ammunition and parts here and splits selling between this tab and Aircraft.
+
+**Approach.** One page over the content of the port's ammunition page and the non-aircraft lines of
+its market and sale pages. <TODO: how buy and sell share the spread, as two paper sub-tabs or as one
+table with both prices; the prototype shows Buy and Sell marks without settling it.> <TODO: where
+the prize and found-plane lines of today's sale page go.>
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** The port suites' buy and sell cases for rounds, rockets, parts and goods through the
+new page.
+
+**⚠ Traps.** Today's sale page also settles prizes and asks which plane to sell when the deck is
+full; that flow must land somewhere before D41 deletes the page.
+
+## C24 ☐ Aircraft rules: stock fit on offer, whole-plane sale
+
+**Goal.** A plane bought at a port arrives with its type's stock guns, engine and armour at a price
+that includes them, and a sold plane leaves with everything fitted to it, paid as a whole.
+
+**Evidence (confidence: traced).** The market sells bare airframes: `Market.BuyPlane` pays the
+airframe's cost and adds `CareerState.Bare(airframe, name)` (`CSVM/src/Session/Career/Market.cs:78-91`,
+`CareerState.cs:197-200`, which cites the career design's decision 14). A sale pays the bare value:
+`PlaneSalePrice` is `SellPrice(BareValue)` (`Market.cs:190`). A stock-fitted build already exists
+for the starting plane and for a plane found in a transport (`Spoils.cs:298`, a
+`CareerState.Starter` build of `stockFit`'s fit).
+
+**Approach.** Buying builds the stock fit through the same call the found plane uses and charges
+airframe plus parts at the buy rate. Selling pays the plane's whole value at the sell rate and moves
+no part to the hold. The shelf still holds airframe counts, so the save format does not change.
+Update `docs/career-mode.md` where it states decision 14. <TODO: the whole-plane value's formula for
+worn armour and damaged parts.>
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** Engine-free tests: a bought plane's build equals the stock fit and the ledger shows
+airframe plus parts; a sold plane's price is its whole value and the hold is unchanged. The pinned
+`--career-seed=` suites still pass.
+
+**⚠ Traps.** No new dice: #429's draw-stability rule keys every stream by name, and a stock fit
+needs none. This is an economy change on a branch whose retune waits for later phases; move no
+tune. Rolled fits and worn offers are decision 8's follow-up, not this item.
+
+## C25 ☐ Aircraft tab
+
+**Goal.** The Aircraft tab lists the port's aircraft on offer and the gang's own planes for sale on
+the left, and the picked plane's sheet (silhouette, fit, price) on the right, with BUY and SELL.
+
+**Evidence (confidence: lead-only).** Placement from the prototype's Aircraft screen. Needs C24.
+
+**Approach.** One page over the aircraft lines of today's market and sale content, after C24.
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** The port suites' plane cases through the new page: buy with a free deck place, refuse
+on a full deck, sell with another plane able to fly.
+
+**⚠ Traps.** The prototype's flight figures (speed, climb, turn) are invented; show only what the
+hangar's data gives.
+
+## C26 ☐ Zeppelin tab
+
+**Goal.** The Zeppelin tab shows the modules with their levels and upgrades and the hull's state,
+with the picked module marked on a cutaway of the airship.
+
+**Evidence (confidence: lead-only).** Today this is the port's fourth sub-page, a table of nine
+modules and two cell rows. The cutaway is the prototype's idea and has no art yet.
+
+**Approach.** One page over the zeppelin page's content. The cutaway is a B11 and E51 art slot with
+one highlight picture per module.
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** The zeppelin suites' upgrade and repair cases through the new page; a posed capture
+with every kind of row.
+
+**⚠ Traps.** The page is reachable away from a shipyard as a tab, which the port's sub-page was
+too; keep each row's refusal as the content gives it.
+
+## C27 ☐ Standing spread
+
+**Goal.** The Standing tab shows every faction's standing as a gauge row across both pages, rivals
+marked.
+
+**Evidence (confidence: lead-only).** `CareerReputationPage` is the scrapbook page today.
+
+**Approach.** One page over the reputation page's content.
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** A posed capture, and the reputation page's suites through the new page.
+
+**⚠ Traps.** The prototype's tier words and thresholds are invented; use the career's own.
+
+## C28 ☐ Ledger spread
+
+**Goal.** The Ledger tab shows the week's income and spending on the left and the gang's worth and
+record on the right.
+
+**Evidence (confidence: lead-only).** The scrapbook ledger page exists.
+
+**Approach.** One page over the ledger page's content. SCUTTLE lands here if B14's proposal is
+confirmed.
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** A posed capture after a payday, and the ledger suites through the new page.
+
+**⚠ Traps.** Show only lines the ledger keeps; the prototype's net worth and record blocks are
+invented.
+
+## C29 ☐ Timeline spread
+
+**Goal.** The Timeline tab shows the coming days with each event on its day, and the chart's week
+note opens it.
+
+**Evidence (confidence: lead-only).** The career keeps the next events (`CareerEventKind`: shop
+done, captain fit, payday, upgrade done, base defence), and SKIP names the next one today. There is
+no page listing them.
+
+**Approach.** A new content class lists the known events per day; the page draws one week per page
+of the spread. <TODO: which further dated facts the state can list, such as a contract's expiry or
+an injured pilot's return; the prototype shows both without a traced source.>
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** An engine-free test of the content against a posed state with one event of each kind; a
+posed capture.
+
+**⚠ Traps.** This is new content, so it gets its own content class and tests instead of drawing
+straight from the state.
+
+## C30 ☐ Salvage spread and the plane picker
+
+**Goal.** The salvage picks after a debrief show as a log spread, and the plane picker inside the
+flight check keeps working after the scrapbook drawing is deleted.
+
+**Evidence (confidence: lead-only).** `OriginalScreen.CareerSalvage` and
+`OriginalScreen.CareerPlanePick` are scrapbook-drawn career screens with no tab. The picker is
+opened from the 4:3 flight check, which stays 4:3 (decision 4).
+
+**Approach.** Salvage becomes a spread without a tab. <TODO: whether the picker becomes a spread on
+the wide table between two 4:3 boards or keeps a 4:3 drawing; the session did not decide.>
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** The sortie suites that walk debrief, salvage and the picker pass with the flag on.
+
+**⚠ Traps.** The picker sits between two 4:3 boards, so a wide picker flips the frame twice in one
+flow.
+
+## C31 ☐ Gang roster: a logbook per gang
+
+**Goal.** The CAREER door shows the bare table with one closed log per saved gang and a blank one
+for a new gang; picking one slides the chart in and sets the log in its corner.
+
+**Evidence (confidence: lead-only).** Decision 10. The scrapbook roster lists up to eight gangs and
+has a name box and START.
+
+**Approach.** One page over the roster's content, with the name box on the blank log. <TODO: the
+layout for eight gangs plus the blank one.>
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** The roster suites' start, open and typed-name cases through the new page.
+
+**⚠ Traps.** The slide to the chart is motion and belongs to E52; this item lands the static
+states.
+
+# Wave D, the changeover
+
+## D41 ☐ Switch the CAREER door and delete the scrapbook drawing
+
+**Goal.** The CAREER door opens the new screens with no flag, and the scrapbook drawing of the
+career pages no longer exists.
+
+**Evidence (confidence: lead-only).** Decision 9.
+
+**Approach.** One commit: the door switches, the flag goes, the scrapbook pages, `CareerChrome`,
+the 4:3 map placement and their poses are deleted, and `docs/career-mode.md`'s Screens section and
+the UI architecture entries describe the new screens.
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** The complete battery on the career branch. Every `--menu=career:<page>` pose renders on
+the new screens.
+
+**⚠ Traps.** The sortie boards and the REFIT hangar reuse original pages and must keep working;
+delete only what the scrapbook career pages own. Check C23's prize flow and C30's picker have
+landed before deleting their old homes.
+
+## D42 ☐ File the follow-up issues
+
+**Goal.** The two deferred decisions exist as issues.
+
+**Evidence (confidence: traced).** Decisions 4 and 8 of this plan.
+
+**Approach.** File one issue for laying the 4:3 boards on the table and one for rolled aircraft
+fits with worn condition, per `docs/agents/issue-tracker.md`.
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** Both issues are open and each cites its decision.
+
+**⚠ Traps.** None known.
+
+# Wave E, final art and motion
+
+## E51 ☐ The Blender scene and the final stills
+
+**Goal.** Every placeholder of B11 is replaced by a rendered picture of the same slot and size, in
+the pre-rendered look of the original game's boards.
+
+**Evidence (confidence: lead-only).** Decision 5. The slot list is B11's.
+
+**Approach.** One Blender scene holds the table, the log open and closed, the stopwatch and the
+rail; a script renders each slot. The scene file and the script are committed with the stills.
+<TODO: the art direction's references and who judges it; the session only fixed the method.>
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** Captures of the chart and two spreads before and after, sent to the user for the look
+verdict.
+
+**⚠ Traps.** Text sits on the pages at fixed authored positions, so the open log's page rectangles
+must not move between the placeholder and the render. No original-game image is a texture source.
+
+## E52 ☐ Flat motion: the log's flight, the notes, the hands, the chart
+
+**Goal.** The log flies from its corner to the centre and back, the veil fades, the hub's notes
+drop in, the stopwatch hands tick up, the zeppelin bobs, the route marches, the picked port pulses
+and the lamp's light sways.
+
+**Evidence (confidence: traced).** A `BoardPicture` carries position, `Opacity`, `Revs`, `Width`,
+`Height` and `Scale` (`CSVM/src/UI/Boards/ComposedBoard.cs:256-259`), and a board is composed per
+frame, so each of these is a value that changes with time. The map page already turns a zeppelin
+icon by `Revs` (`CareerMapPage.cs:196`).
+
+**Approach.** A small clock on the new router feeds each composer; timings start from the
+prototype's. <TODO: how a composer reads time today; the cabin's memento and the scrapbook's
+swelling scrap are the precedents to read.>
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** The user judges the motion at the controls in E54. Suites run with motion finished, so
+a golden never lands mid-flight.
+
+**⚠ Traps.** Input during a flight: a press while the log is moving must act on the page that is
+arriving. Timings are TUNE.
+
+## E53 ☐ The opening and the page turn as frame strips
+
+**Goal.** The log opens on its spine and a leaf turns between tabs, forwards or backwards by tab
+order, as rendered frames.
+
+**Evidence (confidence: traced).** The board has no perspective: a picture can be scaled, sized and
+turned in the plane only (`ComposedBoard.cs:256-259`). A `BoardArt` holds stacked frames
+(`ComposedBoard.cs:248`), which a strip of rendered frames fits.
+
+**Approach.** E51's scene renders the cover's swing and the leaf's turn as strips; the router plays
+them over the spread. Until the strips exist, a leaf that narrows to the spine and widens on the
+other side stands in. <TODO: frame count and strip size against the texture budget.>
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** The user judges it at the controls in E54.
+
+**⚠ Traps.** The page's text cannot ride a rendered leaf, so the arriving page's text appears as
+the leaf lands, as the prototype does it.
+
+## E54 ☐ At-the-controls batch
+
+**Goal.** The user has flown the menu loop on the new screens and given the verdicts.
+
+**Evidence (confidence: lead-only).** The checks owed by decisions 3 and 11 and by E52 and E53.
+
+**Approach.** One ordered batch at the end: a 16:9 window, the Steam Deck at 16:10, an ultrawide or
+4:3 window for the bars, the VR theater, tab changes on a pad, and the motion. Ask each step's look
+question after the run.
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** Each step's verdict is recorded in this item's Landed text; a failed step becomes a fix
+or an issue.
+
+**⚠ Traps.** A symptom seen in the run is evidence about the build that was running; check which
+worktree the user launched before filing anything.

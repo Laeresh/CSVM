@@ -8,8 +8,8 @@ using Godot;
 namespace CSVM.Session.Roster;
 
 /// <summary>Resolves which livery each player flies: the shipped paint catalog, the per-pattern
-/// region-mask library, and the per-player scheme pick that reads them against a
-/// <see cref="SessionSpec"/>'s <c>--paint=</c>/<c>--paint-color=</c>/<c>--paint-decal=</c>
+/// region-mask library, and the per-player scheme pick. That pick reads them against an
+/// <see cref="AircraftSpec"/>'s <c>--paint=</c>/<c>--paint-color=</c>/<c>--paint-decal=</c>
 /// overrides. Constructed once per session; caches the catalog and
 /// library across the calls that build every player's plane.</summary>
 public sealed class LiveryResolver
@@ -19,16 +19,16 @@ public sealed class LiveryResolver
     /// nothing asks for another, as the original's stock planes do.</summary>
     public const string DefaultPattern = "player_fortune";
 
-    private readonly SessionSpec _spec;
+    private readonly AircraftSpec _aircraft;
     private readonly string _dataRoot;
     private readonly Dictionary<string, PaintScheme?> _defSchemes = new(StringComparer.OrdinalIgnoreCase);
     private List<PaintScheme>? _paintCatalog;
     private PatternLibrary? _patternLibrary;
 
     /// <summary>A resolver over the game files bound to <paramref name="dataRoot"/>.</summary>
-    public LiveryResolver(SessionSpec spec, string dataRoot)
+    public LiveryResolver(AircraftSpec aircraft, string dataRoot)
     {
-        _spec = spec;
+        _aircraft = aircraft;
         _dataRoot = dataRoot;
     }
 
@@ -40,8 +40,8 @@ public sealed class LiveryResolver
     /// <summary>True when the launch asked for a livery by hand (<c>--paint=</c>,
     /// <c>--paint-color=</c>, <c>--paint-decal=</c>). An AI aircraft's own militia scheme yields to
     /// that: a typed request is about this run, not about who the plane is.</summary>
-    public bool PaintRequested => _spec.PaintNames is { Count: > 0 }
-        || _spec.PaintColorOverride != null || _spec.PaintDecalOverride != null;
+    public bool PaintRequested => _aircraft.PaintNames is { Count: > 0 }
+        || _aircraft.PaintColorOverride != null || _aircraft.PaintDecalOverride != null;
 
     /// <summary>The 12 named schemes shipped in vehicle.json, loaded once per session.
     /// Empty on a read failure, paint is cosmetic and must never block a build.</summary>
@@ -106,8 +106,8 @@ public sealed class LiveryResolver
         IReadOnlyList<string>? available = null, bool useDefaultPattern = true)
     {
         // --paint= takes one name per player like --plane=; the last covers any remainder.
-        string? name = _spec.PaintNames is { Count: > 0 }
-            ? _spec.PaintNames[Math.Min(index, _spec.PaintNames.Count - 1)]
+        string? name = _aircraft.PaintNames is { Count: > 0 }
+            ? _aircraft.PaintNames[Math.Min(index, _aircraft.PaintNames.Count - 1)]
             : null;
 
         // Resolve the no-paint cases before touching vehicle.json, so an unpainted view does
@@ -167,7 +167,7 @@ public sealed class LiveryResolver
     /// per-session RNGs, every launch, reordering reshuffles pinned liveries under --det.</summary>
     public RandomNumberGenerator NewPaintRng() => new()
     {
-        Seed = _spec.PaintSeedExplicit ? _spec.PaintSeed : Rng.SeedFor(Rng.Paint),
+        Seed = _aircraft.PaintSeedExplicit ? _aircraft.PaintSeed : Rng.SeedFor(Rng.Paint),
     };
 
     private static bool ContainsPattern(IReadOnlyList<string> list, string name)
@@ -182,17 +182,17 @@ public sealed class LiveryResolver
     // brought, so a single colour can be dialled in against a chosen pattern.
     private PaintScheme WithOverrides(PaintScheme scheme)
     {
-        if (_spec.PaintColorOverride == null && _spec.PaintDecalOverride == null)
+        if (_aircraft.PaintColorOverride == null && _aircraft.PaintDecalOverride == null)
             return scheme;
         return new PaintScheme
         {
             Pattern = scheme.Pattern,
-            Color1 = _spec.PaintColorOverride?[0] ?? scheme.Color1,
-            Color2 = _spec.PaintColorOverride?[1] ?? scheme.Color2,
-            Color3 = _spec.PaintColorOverride?[2] ?? scheme.Color3,
-            NoseDecal = _spec.PaintDecalOverride?[0] ?? scheme.NoseDecal,
-            TailDecal = _spec.PaintDecalOverride?[1] ?? scheme.TailDecal,
-            WingDecal = _spec.PaintDecalOverride?[2] ?? scheme.WingDecal,
+            Color1 = _aircraft.PaintColorOverride?[0] ?? scheme.Color1,
+            Color2 = _aircraft.PaintColorOverride?[1] ?? scheme.Color2,
+            Color3 = _aircraft.PaintColorOverride?[2] ?? scheme.Color3,
+            NoseDecal = _aircraft.PaintDecalOverride?[0] ?? scheme.NoseDecal,
+            TailDecal = _aircraft.PaintDecalOverride?[1] ?? scheme.TailDecal,
+            WingDecal = _aircraft.PaintDecalOverride?[2] ?? scheme.WingDecal,
         };
     }
 }

@@ -298,16 +298,16 @@ internal static class SeatFields
     /// them, under <paramref name="rules"/> where given (<see cref="CourseRules"/>), plane mods included.</summary>
     internal static Net.NetSeat[]? LocalVersusField(SessionSpec spec, Messages messages, Net.NetPlaneRules? rules = null)
     {
-        if (spec.VsBots.Count == 0)
+        if (spec.Match.VsBots.Count == 0)
         {
             return null;
         }
 
-        var seats = Net.NetSeats.LocalPanes(spec.Players);
-        int left = Net.NetSeats.AddBots(seats, Net.NetSeats.OfflinePeer, ResolveBots(spec, seats, messages, rules));
+        var seats = Net.NetSeats.LocalPanes(spec.Aircraft.Players);
+        int left = Net.NetSeats.AddBots(seats, Net.NetSeats.OfflinePeer, ResolveBots(spec.Match, seats, messages, rules));
         Net.NetSeats.Validate(seats, Net.NetSeats.OfflinePeer);
         var inv = System.Globalization.CultureInfo.InvariantCulture;
-        Log.Info("core", $"local roster of {seats.Count} seat(s), {seats.Count - spec.Players} of them bots{(left > 0 ? $", {left.ToString(inv)} left out of the {Net.NetSeats.MaxPlayers.ToString(inv)}-seat field" : "")}");
+        Log.Info("core", $"local roster of {seats.Count} seat(s), {seats.Count - spec.Aircraft.Players} of them bots{(left > 0 ? $", {left.ToString(inv)} left out of the {Net.NetSeats.MaxPlayers.ToString(inv)}-seat field" : "")}");
         LogBotSeats("local", seats);
         return seats.ToArray();
     }
@@ -318,7 +318,7 @@ internal static class SeatFields
     internal static Net.NetSeat[] CliHostField(SessionSpec spec, Net.INetTransport wire, Messages messages)
     {
         var seats = new List<Net.NetSeat>();
-        for (int i = 0; i < spec.Players && seats.Count < Net.NetSeats.MaxPlayers; i++)
+        for (int i = 0; i < spec.Aircraft.Players && seats.Count < Net.NetSeats.MaxPlayers; i++)
         {
             seats.Add(new Net.NetSeat
             {
@@ -327,7 +327,7 @@ internal static class SeatFields
                 FlownHere = true,
                 Callsign = Net.NetSeats.PlayerTag(i),
                 Unnamed = i == 0,
-                PlaneNode = i < spec.PlaneNames.Count ? spec.PlaneNames[i] : spec.PlaneName,
+                PlaneNode = i < spec.Aircraft.PlaneNames.Count ? spec.Aircraft.PlaneNames[i] : spec.Aircraft.PlaneName,
             });
         }
 
@@ -344,13 +344,13 @@ internal static class SeatFields
                 SeatIndex = seats.Count,
                 Callsign = $"guest {peer.ToString(System.Globalization.CultureInfo.InvariantCulture)}",
                 Unnamed = true,
-                PlaneNode = spec.PlaneName,
+                PlaneNode = spec.Aircraft.PlaneName,
             });
         }
 
         // The command line's bots, after every guest. Random planes and callsigns are drawn here,
         // on the host alone. The roster carries real ones to every guest, which seats no bot.
-        int left = Net.NetSeats.AddBots(seats, wire.LocalPeer, ResolveBots(spec, seats, messages));
+        int left = Net.NetSeats.AddBots(seats, wire.LocalPeer, ResolveBots(spec.Match, seats, messages));
         WarnBotsLeftOut(left, "bot(s)", "guests");
         Net.NetSeats.Validate(seats, wire.LocalPeer);
         Log.Info("core", $"net: host roster of {seats.Count} seat(s), {System.Linq.Enumerable.Count(seats, s => s.IsBot)} of them bots");
@@ -364,24 +364,24 @@ internal static class SeatFields
     /// a stream of their own, a function of the master seed alone. A bot may fly a registered plane
     /// mod, named or drawn; every guest holds the host's (<see cref="Net.NetModSet"/>).</summary>
     internal static IReadOnlyList<Net.SeatedBot> ResolveBots(
-        SessionSpec spec, IReadOnlyList<Net.NetSeat> people, Messages messages, Net.NetPlaneRules? rules = null)
+        MatchSpec match, IReadOnlyList<Net.NetSeat> people, Messages messages, Net.NetPlaneRules? rules = null)
     {
-        if (spec.VsBots.Count == 0)
+        if (match.VsBots.Count == 0)
         {
             return System.Array.Empty<Net.SeatedBot>();
         }
 
         var pool = Session.Roster.BotSeats.CallsignPool(messages);
-        return Session.Roster.BotSeats.Resolve(spec.VsBots,
+        return Session.Roster.BotSeats.Resolve(match.VsBots,
             System.Linq.Enumerable.Select(people, seat => seat.Callsign), pool,
             new System.Random(Rng.IntSeedFor(Rng.BotField)),
-            oneTorpedoPerTeam: spec.MissionType == DogfightMissionType.ZeppelinVsZeppelin, rules);
+            oneTorpedoPerTeam: match.MissionType == DogfightMissionType.ZeppelinVsZeppelin, rules);
     }
 
-    /// <summary>The rules a local race's bots draw under: the airframes the spec's course leaves
+    /// <summary>The rules a local race's bots draw under: the airframes the session's course leaves
     /// out barred (<see cref="Flight.Modes.Course.Limits"/>). Null where no course limits its planes.</summary>
-    internal static Net.NetPlaneRules? CourseRules(SessionSpec spec, Flight.Modes.CourseLibrary library) =>
-        spec is { Course: { } wanted, CourseRefusal: null }
+    internal static Net.NetPlaneRules? CourseRules(ModeSpec kind, Flight.Modes.CourseLibrary library) =>
+        kind is { Course: { } wanted, CourseRefusal: null }
         && library.Load(wanted.Chapter, wanted.Name, out _) is { Planes: not null } course
             ? course.Limits(default)
             : null;
@@ -389,8 +389,8 @@ internal static class SeatFields
     /// <summary>Why <paramref name="course"/> refuses the planes <paramref name="spec"/> names, each pane's and
     /// each bot's that is not Random, or null where it admits them all (<see cref="Flight.Modes.Course.Refuses"/>).</summary>
     internal static string? CoursePlaneRefusal(SessionSpec spec, Flight.Modes.Course course) =>
-        course.Refuses(System.Linq.Enumerable.Concat(spec.PlaneNames.Count > 0 ? spec.PlaneNames : new[] { spec.PlaneName },
-            System.Linq.Enumerable.OfType<string>(System.Linq.Enumerable.Select(spec.VsBots, bot => bot.Plane))));
+        course.Refuses(System.Linq.Enumerable.Concat(spec.Aircraft.PlaneNames.Count > 0 ? spec.Aircraft.PlaneNames : new[] { spec.Aircraft.PlaneName },
+            System.Linq.Enumerable.OfType<string>(System.Linq.Enumerable.Select(spec.Match.VsBots, bot => bot.Plane))));
 
     /// <summary>Remake-only rule (docs/org/multiplayer-messages.md, the bot outlaw paragraph).
     /// The militia/airframe pairs whose def's weapons <paramref name="rules"/> allow whole

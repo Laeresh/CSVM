@@ -76,7 +76,7 @@ internal static class GunHitRateSuites
             ctx.Host.AddChild(pool);
             var spec = SessionSpec.Parse(Array.Empty<string>());
             roster = new FlightRoster(FlightRosterPolicy.From(spec),
-                new LiveryResolver(spec, ctx.DataRoot),
+                new LiveryResolver(spec.Aircraft, ctx.DataRoot),
                 null, ctx.Host,
                 SuiteConstants.AircraftResources(ctx, planesGamez, textures),
                 new FlightWorldBindings { Projectiles = pool, Gamez = planesGamez },

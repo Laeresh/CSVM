@@ -194,9 +194,9 @@ public class EnhancedSoundTests
     [Fact]
     public void TheSoundLabIsAskedForByItsFlagAlone()
     {
-        Assert.True(CSVM.Spec.SessionSpec.Parse(new[] { "--fly", "--sound-lab" }).SoundLab);
-        Assert.True(CSVM.Spec.SessionSpec.Parse(new[] { "--sound-lab" }).SoundLab);
-        Assert.False(CSVM.Spec.SessionSpec.Parse(new[] { "--fly" }).SoundLab);
+        Assert.True(CSVM.Spec.SessionSpec.Parse(new[] { "--fly", "--sound-lab" }).Labs.SoundLab);
+        Assert.True(CSVM.Spec.SessionSpec.Parse(new[] { "--sound-lab" }).Labs.SoundLab);
+        Assert.False(CSVM.Spec.SessionSpec.Parse(new[] { "--fly" }).Labs.SoundLab);
     }
 
     [Fact]

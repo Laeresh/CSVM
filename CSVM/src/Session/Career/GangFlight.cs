@@ -95,7 +95,7 @@ internal sealed class GangFlight
 
     private IReadOnlyList<PlayerRig> Rigs => _rigs();
 
-    private IReadOnlyList<CareerSeatSpec> Seats => _session.CareerSortie?.Seats ?? Array.Empty<CareerSeatSpec>();
+    private IReadOnlyList<CareerSeatSpec> Seats => _session.World.CareerSortie?.Seats ?? Array.Empty<CareerSeatSpec>();
 
     /// <summary>Seats the captain in <paramref name="captain"/> on <paramref name="seat"/>, the gang's first plane.</summary>
     internal void SeatCaptain(CareerSeatSpec seat, FlightController captain)
@@ -160,7 +160,7 @@ internal sealed class GangFlight
         if (_wingmen.Count > 0)
         {
             captain.Seat.FlightOrdered = order => Order(order, TargetOf(captain));
-            if (_session.DebugOrderPad && captain.PilotHud.AttachOrderPad() is { } pad)
+            if (_session.Probes.DebugOrderPad && captain.PilotHud.AttachOrderPad() is { } pad)
             {
                 pad.Pad.Pinned = true;
             }
@@ -270,7 +270,7 @@ internal sealed class GangFlight
     internal void StepTraitor()
     {
         var tunes = CareerTunes.Default;
-        if (_traitor == null && _session.CareerSortie?.Traitor is { } id && _elapsed() >= tunes.TraitorWarnSeconds)
+        if (_traitor == null && _session.World.CareerSortie?.Traitor is { } id && _elapsed() >= tunes.TraitorWarnSeconds)
         {
             _traitor = _wingmen.Find(w => w.Seat.Pilot?.Id == id && !w.Crashed && w.Aircraft.InPlay);
             if (_traitor != null)

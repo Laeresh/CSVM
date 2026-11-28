@@ -29,7 +29,7 @@ public sealed class GltfExporter
 
     public GltfExporter(SessionSpec spec)
     {
-        _pendingPath = spec.ExportGltfPath;
+        _pendingPath = spec.Probes.ExportGltfPath;
     }
 
     /// <summary>Write the plane subtree to <paramref name="path"/> as glTF, format by extension:
@@ -126,7 +126,7 @@ public sealed class GltfExporter
     /// <summary>The CLI one-shot, ticked from the tail of <c>_Process</c>: wait for the session to
     /// land a plane, export it once, then quit with the write's success as the exit code (so a
     /// scripted run fails loudly). No-op once fired or when no <c>--export-gltf=</c> was given.</summary>
-    public void Tick(Node3D? plane, SceneTree tree, SessionSpec spec)
+    public void Tick(Node3D? plane, SceneTree tree, WorldSpec world)
     {
         if (_pendingPath == null || plane == null)
         {
@@ -134,7 +134,7 @@ public sealed class GltfExporter
         }
         // A --node= subject's own reset state may switch it off (a flyout template waits for its
         // launch). Its damage states wait hidden for their hits.
-        var err = Export(plane, _pendingPath, allStates: spec.NodeName != null, cockpitPath: CockpitPathBeside(_pendingPath));
+        var err = Export(plane, _pendingPath, allStates: world.NodeName != null, cockpitPath: CockpitPathBeside(_pendingPath));
         _pendingPath = null;
         tree.Quit(err == Error.Ok ? 0 : 1);
     }

@@ -173,7 +173,7 @@ internal static class NetSessionSuites
                 return;
             }
 
-            var flight = Fly(host.Session, guest.Session, spec.EmptyStage ? ArenaFlightSteps : FlightSteps);
+            var flight = Fly(host.Session, guest.Session, spec.World.EmptyStage ? ArenaFlightSteps : FlightSteps);
             Tracking(ctx, flight);
         }
         finally

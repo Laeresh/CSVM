@@ -141,8 +141,8 @@ public class WorldFlareTests
     [Fact]
     public void ScreenFlareFlagParses()
     {
-        Assert.True(SessionSpec.Parse(new[] { "--chapter=C3", "--screen-flare" }).ScreenFlare);
-        Assert.False(SessionSpec.Parse(new[] { "--chapter=C3" }).ScreenFlare);
+        Assert.True(SessionSpec.Parse(new[] { "--chapter=C3", "--screen-flare" }).Look.ScreenFlare);
+        Assert.False(SessionSpec.Parse(new[] { "--chapter=C3" }).Look.ScreenFlare);
     }
 
     [Fact]

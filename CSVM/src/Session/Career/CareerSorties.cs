@@ -54,7 +54,7 @@ public static class CareerSorties
     /// Action folder. A menu sortie keeps the world <c>SessionSpec.FromCareer</c> gave it; any other
     /// launch is unchanged.</summary>
     public static SessionSpec ResolveSpec(SessionSpec spec) =>
-        spec.CareerSeed is { } seed ? spec.WithCareerChapter(ChapterOf(ContractBoard.FirstOffer(seed))) : spec;
+        spec.World.CareerSeed is { } seed ? spec.WithCareerChapter(ChapterOf(ContractBoard.FirstOffer(seed))) : spec;
 
     /// <summary>The world model <paramref name="chapter"/> copies for <paramref name="prefab"/>, or
     /// null where that world ships none.</summary>
@@ -113,21 +113,21 @@ public static class CareerSorties
     /// the seats after the captain's.</summary>
     public static (Contract Contract, int Wingmen)? ContractFor(SessionSpec spec)
     {
-        int seated = Math.Max(0, (spec.CareerSortie?.Seats?.Count ?? 0) - 1);
-        if (spec.CareerSeed is { } seed)
+        int seated = Math.Max(0, (spec.World.CareerSortie?.Seats?.Count ?? 0) - 1);
+        if (spec.World.CareerSeed is { } seed)
         {
             // A suite may force the support, double-cross or event sortie (B16, with its job) its seat transform set;
             // a fresh gang's seats copy the offer's.
             var first = ContractBoard.FirstOffer(seed);
-            return (spec.CareerSortie is { } fresh
+            return (spec.World.CareerSortie is { } fresh
                 ? first with { Support = fresh.Support, DoubleCross = fresh.DoubleCross, Event = (EventSortieKind?)fresh.Event, Job = fresh.Event != null ? (JobType)fresh.Job : first.Job }
                 : first, Math.Min(SeedWingmen, seated));
         }
 
-        if (spec.CareerSortie is { } sortie)
+        if (spec.World.CareerSortie is { } sortie)
         {
             // ponytail: only the generator's inputs and the world ride the spec; id, employer kind, fee and dates stay the career save's.
-            return (new Contract(0, (JobType)sortie.Job, EmployerKind.Broker, sortie.Threat, 0, 0, 0, sortie.Seed, spec.Chapter,
+            return (new Contract(0, (JobType)sortie.Job, EmployerKind.Broker, sortie.Threat, 0, 0, 0, sortie.Seed, spec.World.Chapter,
                 EmployerFaction: sortie.Employer, TargetFaction: sortie.Target, Support: sortie.Support, DoubleCross: sortie.DoubleCross,
                 Event: (EventSortieKind?)sortie.Event), Math.Min(sortie.Wingmen, seated));
         }
@@ -243,7 +243,7 @@ public static class CareerSorties
     /// <paramref name="stock"/> is read only for a seed launch.</summary>
     public static SessionSpec SeatFreshGang(SessionSpec spec, Func<StockLoadouts?> stock)
     {
-        if (spec.CareerSeed is not { } seed || spec.CareerSortie != null)
+        if (spec.World.CareerSeed is not { } seed || spec.World.CareerSortie != null)
         {
             return spec;
         }

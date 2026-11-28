@@ -2297,7 +2297,7 @@ internal static class CombatSuites
             ctx.Host.AddChild(live);
 
             var spec = SessionSpec.Parse(System.Array.Empty<string>());
-            var liveries = new LiveryResolver(spec, ctx.DataRoot);
+            var liveries = new LiveryResolver(spec.Aircraft, ctx.DataRoot);
             var inputs = new AircraftAssemblyResources
             {
                 PlanesGamez = planesGamez,
@@ -2326,11 +2326,11 @@ internal static class CombatSuites
                 // Two spawn-time modifiers stand between the authored 72 and this number, in the
                 // engine's order: the difficulty scale on a spawn carrying no team (so not the
                 // player's), then the per-spawn ±5 % around the scaled hull. Hence a band.
-                float scaled = 72f * Difficulty.EnemyDurabilityFactor(spec.Difficulty);
+                float scaled = 72f * Difficulty.EnemyDurabilityFactor(spec.Aircraft.Difficulty);
                 float lo = scaled * (1f - PlaneStats.AiSpawnJitterSpread);
                 float hi = scaled * (1f + PlaneStats.AiSpawnJitterSpread);
                 ctx.Check(dmg.WholeHealthMax >= lo && dmg.WholeHealthMax <= hi,
-                    $"…seeded off the authored 72 scaled to {scaled:0.##} at difficulty {Difficulty.Label(spec.Difficulty)}, inside the jitter band: {dmg.WholeHealthMax:0.##} in [{lo:0.##}, {hi:0.##}]");
+                    $"…seeded off the authored 72 scaled to {scaled:0.##} at difficulty {Difficulty.Label(spec.Aircraft.Difficulty)}, inside the jitter band: {dmg.WholeHealthMax:0.##} in [{lo:0.##}, {hi:0.##}]");
                 ctx.Check(dmg.WholeHealthMax < summed * (1f - PlaneStats.AiSpawnJitterSpread),
                     $"…and strictly below the old summed-over-player-zones {summed:0.#}");
             }
@@ -2377,7 +2377,7 @@ internal static class CombatSuites
             ctx.Host.AddChild(live);
 
             var spec = SessionSpec.Parse(System.Array.Empty<string>());
-            var liveries = new LiveryResolver(spec, ctx.DataRoot);
+            var liveries = new LiveryResolver(spec.Aircraft, ctx.DataRoot);
             // The one cache the real session holds: every aircraft below is built from THIS object.
             var shared = PlaneStats.Load(ctx.Zrdr, ctx.PlaneName);
             var inputs = new AircraftAssemblyResources
@@ -2408,6 +2408,9 @@ internal static class CombatSuites
                     ai.SimStep(1f / 60f);
                 var flown = ai.WorldPosition - start;
                 flying = null;
+                // Off the pool's roster first: a freed aircraft left on it is still traffic to the next.
+                if (ai.Body is { } body)
+                    live.UnregisterAircraft(body);
                 ai.Free();
                 return flown;
             }

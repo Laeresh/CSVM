@@ -45,7 +45,7 @@ public sealed class WingLightBlinker
 
     /// <summary>Null if the plane has no flare nodes (so callers can skip creating one).
     /// <paramref name="animLod"/> is the session's ANIMATION_LOD quality flag
-    /// (<c>SessionSpec.AnimLod</c>), below <see cref="AnimRuntime.HighLod"/> the flares
+    /// (<c>LookSpec.AnimLod</c>). Below <see cref="AnimRuntime.HighLod"/> the flares
     /// and their lights stay off for the life of this instance, the def's authored
     /// else-branch.</summary>
     public static WingLightBlinker? Build(IReadOnlyList<Node3D> flares, int animLod)

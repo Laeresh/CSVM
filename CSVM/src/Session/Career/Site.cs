@@ -183,11 +183,11 @@ internal sealed class Site
         return new ObjectiveSites(messages, MissionTargets.Objectives(keys), key => dumps.TryGetValue(key, out var t) ? t.Copy : null)
         {
             Sides = key => dumps.TryGetValue(key, out var t)
-                ? new SiteSide(SiteTeam, "Supply Dump", "Defend", "Destroy", Shown: !t.Destroyed)
+                ? new SiteSide(SiteTeam, "Supply Dump", "Defend", "Destroy", CategoryId.Other, CategoryId.Destroy, Shown: !t.Destroyed)
                 : key == Mooring.DockSite && _director.Mooring.DockEntry?.Invoke() is { } entry
-                    ? new SiteSide(AimAssist.PlayerTeam, "Zeppelin Hookup", "Fly Through", "", Shown: _director.HookOpen, At: entry)
+                    ? new SiteSide(AimAssist.PlayerTeam, "Zeppelin Hookup", "Fly Through", "", CategoryId.Other, CategoryId.None, Shown: _director.HookOpen, At: entry)
                     : key == BoardingSite && BoardingPoint() is { } point
-                        ? new SiteSide(AimAssist.PlayerTeam, "Boarding Hook", "Fly Through", "", Shown: _surrendered && _capture == null, At: point)
+                        ? new SiteSide(AimAssist.PlayerTeam, "Boarding Hook", "Fly Through", "", CategoryId.Other, CategoryId.None, Shown: _surrendered && _capture == null, At: point)
                         : null,
         };
     }
@@ -219,7 +219,7 @@ internal sealed class Site
         }
 
         var tunes = CareerTunes.Default;
-        var defence = _session.CareerSortie?.Defence ?? new CareerDefenceSpec(0, 1.0, 1.0);
+        var defence = _session.World.CareerSortie?.Defence ?? new CareerDefenceSpec(0, 1.0, 1.0);
         Zeppelins.BroadsideOnHostiles = true;
         Zeppelins.BroadsideInaccuracyDeg = CareerSorties.BroadsideScatter(defence.GunnerSkill, tunes);
         var broadside = Zeppelins.BroadsideOf(_director.GangHull.Node);
@@ -274,7 +274,7 @@ internal sealed class Site
         // A hull from another mission is posed by that mission's resets, as the gang's is stowed. The host
         // world shows its burnt panels and broken crane beside the healthy ones. The wake comes after.
         if (_world != null && _director.Mission.EnemyZeppelin is { } site && site.Mission != CareerDirector.HostMission
-            && _director.MissionAnim?.Invoke(_session.Chapter, site.Mission) is { } own)
+            && _director.MissionAnim?.Invoke(_session.World.Chapter, site.Mission) is { } own)
         {
             Log.Info("core", $"career: the {job}'s {_director.EnemyHull.Node} posed by {site.Mission}'s resets ({_world.ApplyResetsWithin(hull, own.Defs)} definition(s))");
         }
@@ -406,11 +406,11 @@ internal sealed class Site
     // which the animation index reads, and never clash as siblings.
     private CareerTarget? PlaceCopy(PlacedTarget placed, int team, AnimRuntime world, Node3D parent, SceneBuilder scene, GameZ gamez, TurretEmplacementRuntime? guns)
     {
-        if (CareerSorties.ModelFor(_session.Chapter, placed.Prefab) is not { } modelName
+        if (CareerSorties.ModelFor(_session.World.Chapter, placed.Prefab) is not { } modelName
             || gamez.FindByName(modelName) is not { } model
             || scene.BuildSubtree(model) is not { } copy)
         {
-            Log.Warn("core", $"career: no {_session.Chapter} world model for prefab '{placed.Prefab}', not placed");
+            Log.Warn("core", $"career: no {_session.World.Chapter} world model for prefab '{placed.Prefab}', not placed");
             return null;
         }
 

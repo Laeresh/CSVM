@@ -46,7 +46,7 @@ internal static class CampaignMilitiaLiverySuites
         ctx.RequireData(texturesPath, $"C1 textures");
 
         var spec = SessionSpec.Parse(Array.Empty<string>());
-        var liveries = new LiveryResolver(spec, ctx.DataRoot);
+        var liveries = new LiveryResolver(spec.Aircraft, ctx.DataRoot);
         if (liveries.Patterns.IsEmpty)
         {
             throw new SuiteSkippedException("the game files' UI archive ships no paint patterns");
