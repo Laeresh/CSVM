@@ -92,6 +92,11 @@ public static class GeneratedWorld
     private const float SandStamps = 6f, ScrubStamps = 14f;
     private const string ScrubSet = "desert_scrub";
 
+    // TUNE. Plants lining a plateau channel's bed (ClutterBuilder.Along), a hectare where its weight is a half. They are
+    // C2's sand bushes, and its trees nearer the middle only.
+    private const float BedBushes = 40f, BedTrees = 60f;
+    private const string BedBushSet = "desert_bed", BedTreeSet = "desert_bed_trees";
+
     // Texels along the density mask's side, 32 m each over the 16 km grid; the noise's finest octave is 125 m.
     private const int MaskSide = 512;
     private const float SwellMetres = 2500f;
@@ -120,6 +125,16 @@ public static class GeneratedWorld
     // plateau keeps its cliff. Thinning over half the distance keeps the fade near C2's slopes.
     private const float HillClearMetres = 600f, HillClearShare = 0.4f;
 
+    // TUNE. Plateau channels as deep and wide as the basin's arroyos (desert_tiles.py ARROYO_*). Beds run along ChannelKeep of the
+    // edges between cells of a jittered lattice ChannelMetres a step, so they branch, join and end. A warp bends them.
+    private const float ChannelDepth = 10f, ChannelHalfWidth = 45f, ChannelMeander = 200f, ChannelBend = 1400f;
+    private const float ChannelMetres = 1600f, ChannelKeep = 0.6f;
+
+    // TUNE. Plateau top is tile ground from TopLow to TopHigh. Channels run where the ground within ChannelClearMetres is top,
+    // fading in from ChannelClearFrom of it. So they keep off cliff rims, sinks and the upper mesas.
+    private const float TopLow = 240f, TopHigh = 310f, ChannelClearMetres = 320f, ChannelClearFrom = 0.75f;
+
+
     // The tool's rock rule (desert_tiles.py CLIFF_SLOPE): a 64 m quad whose corners spread more than this a metre.
     private const float RockSlope = 0.7f;
 
@@ -137,6 +152,9 @@ public static class GeneratedWorld
     private static readonly Vector2 UvOffset = new(0.37f, 0.61f);
 
     private static readonly (int Dx, int Dz)[] Sides = { (1, 0), (-1, 0), (0, 1), (0, -1) };
+
+    // C2's tree kinds, which its clutter templates stand on the desert's sand and scrub.
+    private static readonly string[] BedTreeModels = { "spruce.flt", "palmtree1.flt", "palmtree2.flt", "palmtree3.flt" };
 
     // C2's ground textures, each answered by the desert's own (data/generated_ground), then the
     // desert's edge overlays, paving and beach, which C2 has no texture for. The bare grounds, the paving
@@ -401,6 +419,23 @@ public static class GeneratedWorld
             Brush = entry.Brush,
             Picks = entry.Picks.Append(new TexturePick("terpat01.tif", ScrubSet)).ToList(),
         };
+    }
+
+    /// <summary>The plants lining <paramref name="grid"/>'s plateau channels (<see cref="ClutterBuilder.Along"/>): C2's sand
+    /// bushes thickening toward a bed's middle, and the trees <paramref name="entry"/> lists in the middle alone. Empty
+    /// when the entry's sand has no set.</summary>
+    public static IReadOnlyList<(VegetationSet Set, Func<float, float, float> Weight)> BedPlants(Grid grid, VegetationEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(grid);
+        ArgumentNullException.ThrowIfNull(entry);
+        var plants = new List<(VegetationSet, Func<float, float, float>)>();
+        if (entry.SetFor("terpat04.tif") is not { } sand)
+            return plants;
+        plants.Add((sand with { Name = BedBushSet, Density = BedBushes }, grid.Bed));
+        var trees = BedTreeModels.Where(m => entry.Find(m) != null).ToList();
+        if (trees.Count > 0)
+            plants.Add((new VegetationSet(BedTreeSet, trees, BedTrees), (x, z) => Mathf.SmoothStep(0.5f, 1f, grid.Bed(x, z))));
+        return plants;
     }
 
     /// <summary>The density noise as a vegetation mask over <paramref name="grid"/>'s area, each byte
@@ -1113,6 +1148,7 @@ public static class GeneratedWorld
     public sealed class Grid
     {
         private readonly float[] _h;
+        private readonly float[] _wash;
         private readonly byte[] _ground;
         private readonly int _quads;
         private readonly int _fold;
@@ -1167,8 +1203,11 @@ public static class GeneratedWorld
             // A world-scale swell and hill country over the tiles, functions of position and the tile height, so every
             // seam still meets. The swell is too gentle to change any quad's ground. Both fade out toward sea level.
             var held = pinned.ConvertAll(a => Swell(a.GetCenter().X, a.GetCenter().Y)).ToArray();
-            var rise = RiseAround();
+            // Hills thin out where the ground within HillClearMetres stands over the basin (ramped over 40 m), so buttes and
+            // cliffs keep their feet.
+            var rise = BoxShare(h => Math.Clamp((h - HillBasin) / 40f, 0f, 1f), HillClearMetres);
             int Folded(int i) => (int)MathF.Round((FoldBorder((i * Spacing) - HalfExtent, HalfExtent, BorderMetres) + HalfExtent) / Spacing);
+            _wash = Channels();
             for (int j = 0; j < Samples; j++)
             {
                 for (int i = 0; i < Samples; i++)
@@ -1180,7 +1219,7 @@ public static class GeneratedWorld
                     {
                         hill *= 1f - Hold(k, x, z, HillHoldBeyond);
                     }
-                    _h[(j * Samples) + i] += (PinnedSwell(x, z, held) * Mathf.SmoothStep(0f, SwellAboveSea, tile)) + (hill * HillWeight(tile, hill));
+                    _h[(j * Samples) + i] += (PinnedSwell(x, z, held) * Mathf.SmoothStep(0f, SwellAboveSea, tile)) + (hill * HillWeight(tile, hill)) - (ChannelDepth * _wash[(j * Samples) + i]);
                     Highest = Math.Max(Highest, _h[(j * Samples) + i]);
                 }
             }
@@ -1279,6 +1318,7 @@ public static class GeneratedWorld
 
         /// <summary>The tiles' sand and scrub quads the hills tip past <see cref="RockSlope"/>, drawn as rock.</summary>
         public int SteepQuads { get; }
+
 
         /// <summary>The ground height under a world point on the chunk mesh's triangles, not the finer samples the mesh
         /// skips. Each <see cref="MeshMetres"/> quad splits from its low corner to its high one.</summary>
@@ -1411,6 +1451,70 @@ public static class GeneratedWorld
             return HillDepth * region * (0.5f + (0.5f * MathF.Cos(MathF.PI * t)));
         }
 
+        /// <summary>A plateau channel's weight at a world point as the grid laid it, bilinear between the samples. It is 1 on
+        /// a bed's middle and 0 past its edge, off plateau tops, on pinned tiles and off the grid.</summary>
+        internal float Bed(float x, float z)
+        {
+            float u = (x - Centre.X + HalfExtent) / Spacing, v = (z - Centre.Y + HalfExtent) / Spacing;
+            if (u < 0f || v < 0f || u > Samples - 1 || v > Samples - 1)
+            {
+                return 0f;
+            }
+            int i = Math.Min((int)u, Samples - 2), j = Math.Min((int)v, Samples - 2);
+            float fu = u - i, fv = v - j;
+            float low = Mathf.Lerp(_wash[(j * Samples) + i], _wash[(j * Samples) + i + 1], fu);
+            float high = Mathf.Lerp(_wash[((j + 1) * Samples) + i], _wash[((j + 1) * Samples) + i + 1], fu);
+            return Mathf.Lerp(low, high, fv);
+        }
+
+        /// <summary>The plateau channels' weight at a world point, before the plateau gate and the pinned hold. It is 1 on a
+        /// bed and falls to 0 <see cref="ChannelHalfWidth"/> off it, as an arroyo's does. Laid everywhere, as the hills are.</summary>
+        internal float Channel(float x, float z)
+        {
+            // Warped after the fold, so the border block's two sides still read alike.
+            float fx = FoldBorder(x - Centre.X, HalfExtent, _fold * Spacing), fz = FoldBorder(z - Centre.Y, HalfExtent, _fold * Spacing);
+            Vector2 Warp(float wx, float wz) => new Vector2(
+                wx + (ChannelMeander * (Fbm(wx, wz, ChannelBend, 11) - 0.5f) / 0.15f),
+                wz + (ChannelMeander * (Fbm(wx, wz, ChannelBend, 12) - 0.5f) / 0.15f)) / ChannelMetres;
+            var p = Warp(fx, fz);
+
+            // One site jittered in each lattice cell. The beds are the kept edges between neighbouring sites' cells.
+            int cx = (int)MathF.Floor(p.X), cz = (int)MathF.Floor(p.Y), near = 0;
+            Span<Vector2> sites = stackalloc Vector2[9];
+            for (int k = 0; k < 9; k++)
+            {
+                int i = cx + (k % 3) - 1, j = cz + (k / 3) - 1;
+                sites[k] = new Vector2(i + Hash(i, j, 120), j + Hash(i, j, 121));
+                near = (sites[k] - p).LengthSquared() < (sites[near] - p).LengthSquared() ? k : near;
+            }
+
+            // The nearest kept edge: the bisector between the nearest site and another, kept by a hash of the pair either side reads.
+            float edge = float.MaxValue;
+            var normal = Vector2.Zero;
+            for (int k = 0; k < 9; k++)
+            {
+                int di = (k % 3) - (near % 3), dj = (k / 3) - (near / 3), flip = di < 0 || (di == 0 && dj < 0) ? -1 : 1;
+                if (k == near || Hash((2 * cx) + (near % 3) + (k % 3), (2 * cz) + (near / 3) + (k / 3), 200 + (flip * ((di * 5) + dj))) >= ChannelKeep)
+                {
+                    continue;
+                }
+                var across = sites[k] - sites[near];
+                float d = ((p - sites[k]).LengthSquared() - (p - sites[near]).LengthSquared()) / (2f * across.Length());
+                (edge, normal) = d < edge ? (d, across.Normalized()) : (edge, normal);
+            }
+
+            // Most ground lies far from any bed, which the warp's stretch cannot bring within reach, so it skips reading the stretch.
+            if (edge * ChannelMetres > 4f * ChannelHalfWidth)
+            {
+                return 0f;
+            }
+
+            // Metres along the ground: the warped distance over the warp's stretch across the edge, so the warp keeps the width.
+            var (alongX, alongZ) = (Warp(fx + 8f, fz) - p, Warp(fx, fz + 8f) - p);
+            float stretch = new Vector2(normal.Dot(alongX), normal.Dot(alongZ)).Length() * ChannelMetres / 8f;
+            return 1f - Mathf.SmoothStep(0f, ChannelHalfWidth, edge * ChannelMetres / Math.Max(stretch, 1e-6f));
+        }
+
         /// <summary>The share of <paramref name="hill"/> laid on tile ground at <paramref name="tile"/> metres: none at
         /// the sea, all of it on the basin. Above the basin a hill banks against a rise and buries its foot. The share
         /// falls by one over the hill's own height and a margin, so the drawn ground still climbs with the tile. A mesa
@@ -1508,15 +1612,63 @@ public static class GeneratedWorld
             return swell;
         }
 
-        // The share of the tile ground within HillClearMetres of each sample (a square, along both axes) standing over
-        // HillBasin, ramped over 40 m. Hills thin out where it grows, so buttes and cliffs keep their feet.
-        private float[] RiseAround()
+        // Each sample's channel weight on plateau tops (TopLow to TopHigh) clear of other ground within ChannelClearMetres, held
+        // off pinned tiles as the hills are. Read at the mesh's vertices first, then between them only beside a bed.
+        private float[] Channels()
         {
-            int r = (int)(HillClearMetres / Spacing), n = Samples;
+            var wash = new float[Samples * Samples];
+            var top = BoxShare(h => h is >= TopLow and <= TopHigh ? 1f : 0f, ChannelClearMetres);
+
+            // A border sample pairs with its twin mirrored about the border block's middle, as the noise folds. It lays a bed
+            // only where both stand on plateau top, so the block's two sides match and no bed leaves the top.
+            int Twin(int i) => i <= _fold ? _fold - i : i >= Samples - 1 - _fold ? (2 * (Samples - 1)) - _fold - i : i;
+            float Bed(int i, int j)
+            {
+                float x = Centre.X - HalfExtent + (i * Spacing), z = Centre.Y - HalfExtent + (j * Spacing);
+                float share = Math.Min(Math.Min(top[(j * Samples) + i], top[(j * Samples) + Twin(i)]),
+                    Math.Min(top[(Twin(j) * Samples) + i], top[(Twin(j) * Samples) + Twin(i)]));
+                float bed = Mathf.SmoothStep(ChannelClearFrom, 1f, share);
+                bed = bed > 0f ? bed * Channel(x, z) : 0f;
+                for (int k = 0; k < Pinned.Count && bed > 0f; k++)
+                {
+                    bed *= 1f - Hold(k, x, z, HillHoldBeyond);
+                }
+                return bed;
+            }
+
+            int stride = (int)(MeshMetres / Spacing);
+            for (int j = 0; j < Samples; j += stride)
+            {
+                for (int i = 0; i < Samples; i += stride)
+                {
+                    wash[(j * Samples) + i] = Bed(i, j);
+                }
+            }
+
+            // A bed crossing a quad passes within half a quad of one of its corners, inside its half-width, so that corner reads it.
+            for (int j = 0; j < Samples; j++)
+            {
+                for (int i = 0; i < Samples; i++)
+                {
+                    int i0 = i - (i % stride), j0 = j - (j % stride), i1 = Math.Min(i0 + stride, Samples - 1), j1 = Math.Min(j0 + stride, Samples - 1);
+                    if ((i % stride != 0 || j % stride != 0)
+                        && wash[(j0 * Samples) + i0] + wash[(j0 * Samples) + i1] + wash[(j1 * Samples) + i0] + wash[(j1 * Samples) + i1] > 0f)
+                    {
+                        wash[(j * Samples) + i] = Bed(i, j);
+                    }
+                }
+            }
+            return wash;
+        }
+
+        // The mean of `share` over the tile ground within `metres` of each sample, a square along both axes.
+        private float[] BoxShare(Func<float, float> share, float metres)
+        {
+            int r = (int)(metres / Spacing), n = Samples;
             var high = new float[n * n];
             for (int k = 0; k < high.Length; k++)
             {
-                high[k] = Math.Clamp((_h[k] - HillBasin) / 40f, 0f, 1f);
+                high[k] = share(_h[k]);
             }
 
             // A running box sum along x, then along z; past the grid's edge it reads the repeat as At does.

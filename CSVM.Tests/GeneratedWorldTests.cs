@@ -213,6 +213,85 @@ public class GeneratedWorldTests
         Assert.True(hillsBesideAPin);
     }
 
+    /// <summary>Plateau channels lie on plateau tops only and leave the tile's ground under them. No quad a bed reaches has
+    /// a tile corner near the basin, and none lies in a pinned box. The channel field reads alike on both sides of the
+    /// border block, so its repeats meet.</summary>
+    [Fact]
+    public void PlateauChannelsKeepToPlateauTopsOffPinsAndFoldAtTheBorder()
+    {
+        var tiles = TileSolverTests.Desert;
+        int air = tiles.Tiles.Select(t => t.Name).ToList().IndexOf("airfield"), per = tiles.Samples - 1, stride = per / tiles.Quads;
+        int beds = 0, bordered = 0;
+        for (int seed = 1; seed <= 6; seed++)
+        {
+            var grid = GeneratedWorld.Solve(tiles, seed, new[] { new TileSolver.Pin(air, seed % 4, 6, 6) })!;
+            float x0 = GeneratedWorld.Centre.X - grid.HalfExtent, z0 = GeneratedWorld.Centre.Y - grid.HalfExtent;
+            int here = 0;
+            for (int qz = 0; qz < grid.Quads; qz++)
+            {
+                for (int qx = 0; qx < grid.Quads; qx++)
+                {
+                    var middle = new Vector2(x0 + ((qx + 0.5f) * GeneratedWorld.MeshMetres), z0 + ((qz + 0.5f) * GeneratedWorld.MeshMetres));
+                    if (grid.Bed(middle.X, middle.Y) <= 0f)
+                        continue;
+                    here++;
+                    var (tile, rot, dx, dz) = grid.Placements[(qz / tiles.Quads * GeneratedWorld.ChunksPerSide) + (qx / tiles.Quads)];
+                    int a = (dx * tiles.Quads) + (qx % tiles.Quads), b = (dz * tiles.Quads) + (qz % tiles.Quads);
+                    float low = new[] { (0, 0), (1, 0), (0, 1), (1, 1) }.Min(c => tiles.HeightOf(tile, rot, (a + c.Item1) * stride, (b + c.Item2) * stride));
+                    Assert.True(low > 180f, $"seed {seed}: a bed at quad ({qx}, {qz}) reaches down to {low:0} m");
+                    Assert.Equal((GeneratedWorld.Ground)tiles.GroundOf(tile, rot, a, b), grid.GroundAt(qx, qz));
+                    Assert.DoesNotContain(grid.Pinned, box => box.HasPoint(middle));
+                }
+            }
+            beds += here;
+
+            // Mirrored about the border block's middle, a point reads the same channel weight as its twin.
+            for (float s = 0f; s <= grid.BorderMetres; s += 16f)
+            {
+                for (float t = 8f; t < 2f * grid.HalfExtent; t += 96f)
+                {
+                    float w = grid.Channel(x0 + s, z0 + t);
+                    Assert.Equal(w, grid.Channel(x0 + grid.BorderMetres - s, z0 + t));
+                    Assert.Equal(grid.Channel(x0 + t, z0 + s), grid.Channel(x0 + t, z0 + grid.BorderMetres - s));
+                    bordered += w > 0.5f ? 1 : 0;
+                }
+            }
+        }
+        Assert.True(beds > 0 && bordered > 0, $"{beds} bed quads, {bordered} border points on a bed");
+    }
+
+    /// <summary>A channel's plants follow its weight. The bushes take it whole and the listed trees only past half of it,
+    /// so the trees stand toward a bed's middle. An entry whose sand has no set grows none.</summary>
+    [Fact]
+    public void BedPlantsThickenTowardABedsMiddle()
+    {
+        var grid = GeneratedWorld.Solve(TileSolverTests.Desert, 22)!;
+        var kinds = new[] { "brush1.flt", "spruce.flt", "palmtree1.flt" }.Select(m => new VegetationKind(m)).ToList();
+        var entry = new VegetationEntry
+        {
+            Kinds = kinds,
+            Sets = new[] { new VegetationSet("scrub", new[] { "brush1.flt" }, 2.9f) },
+            Picks = new[] { new TexturePick("terpat04.tif", "scrub") },
+        };
+        var plants = GeneratedWorld.BedPlants(grid, entry);
+        Assert.Equal(2, plants.Count);
+        Assert.Equal(new[] { "brush1.flt" }, plants[0].Set.Models);
+        Assert.Equal(new[] { "spruce.flt", "palmtree1.flt" }, plants[1].Set.Models);
+        int middles = 0;
+        for (float z = -8000f; z < -4000f; z += 48f)
+        {
+            for (float x = -8000f; x < -4000f; x += 8f)
+            {
+                float w = grid.Bed(x, z), tree = plants[1].Weight(x, z);
+                Assert.Equal(w, plants[0].Weight(x, z));
+                Assert.True(w > 0.5f || tree == 0f, $"a tree's weight {tree} at ({x}, {z}), where the bed's is {w}");
+                middles += tree > 0.9f ? 1 : 0;
+            }
+        }
+        Assert.True(middles > 0);
+        Assert.Empty(GeneratedWorld.BedPlants(grid, new VegetationEntry { Kinds = kinds }));
+    }
+
     /// <summary>The old tile leaves the grid and the marker moves into the chunk under it. Every
     /// chunk is one cell of upward ground in the chapter's own materials.</summary>
     [Fact]
