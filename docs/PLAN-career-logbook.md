@@ -58,7 +58,7 @@ mechanic's work order beside it (decision 17).
 | 8 | Which fit does an aircraft on offer carry? | **The type's stock fit for now.** A rolled fit with worn condition comes later, as a follow-up issue. |
 | 9 | How do the scrapbook pages give way? | **Build beside, switch at the end.** The new screens grow behind a launch flag, the CAREER door switches once all tabs and flow pages are in, and the scrapbook drawing is deleted in one commit. |
 | 10 | How does the gang roster look? | **A logbook per gang on the table**, plus a blank one for a new gang. Picking one slides the chart in and sets the book in its corner. |
-| 11 | How does a pad or keyboard change tab? | **A previous-tab and next-tab command** (LB and RB, Page Up and Page Down) from anywhere on a career screen, and the tabs are also rows the cursor can walk to. |
+| 11 | How does a pad or keyboard change tab? | **A previous-tab and next-tab command** (LB and RB, Page Up and Page Down) from anywhere on a career screen, and the tabs are also rows the cursor can walk to. The step wraps round: RB on Timeline goes to the Chart, LB on the Chart to Timeline (the user's call, landed with B14). |
 | 12 | How does a sortie brief? | **A sortie chart unrolls over the strategic chart**, held by the two stopwatches, with the objectives and known threats pinned on it and one working document beside it. The rail shows the sortie's steps: Chart, Briefing, Flight check, Launch. |
 | 13 | How does the flight check choose pilots and planes? | **On a clipboard.** The top sheet is the four seats with LAUNCH under it, so an unchanged flight launches from the first sheet. A seat's pilot or plane lifts that sheet to a pick list, and a pilot or plane that already has a seat swaps places. |
 | 14 | Where is ammunition chosen? | **On the armourer's chit, a sheet of the same clipboard**, reached from a seat's load. One row per mount, whose only choice is its load. The list under the rows shows what the hold has for the focused mount; left and right, or a picked line, change the load, and one action puts a rocket on every hardpoint. |
@@ -103,7 +103,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 11. ☑ Placeholder art rendered from the prototype
 12. ☑ The logbook chrome and the launch flag
 13. ☑ The chart at 16:9
-14. ☐ The chart hub
+14. ☑ The chart hub
 15. ☐ Contracts spread and the first look check
 
 ### Wave C, the pages
@@ -686,7 +686,7 @@ built and nothing changes. By file:
   and `OpenSortie` hands a draft to it, so the sortie screens are the original 4:3 boards until C32 to
   C36. Rows: the ten tabs (`TabKey(i)`, `LB_TAB_CHART` to `LB_TAB_TIMELINE`, TextButton rows the cursor
   walks), then on a spread `LB_LOG`'s cover, then the page's. A click or Accept on a tab and
-  `StepTab` open the tab with the cursor on its plate; the step stops at either end (no wrap). Back
+  `StepTab` open the tab with the cursor on its plate; the step wraps round from either end (B14 changed it from stopping there, the user's call in Decision 11). Back
   closes a spread onto the Chart, and on the Chart closes the career to the top level as the bridge's
   BACK does. The CAREER door still opens the scrapbook roster (C31 draws a logbook per gang), and a
   started or opened gang lands on the Chart.
@@ -715,8 +715,8 @@ built and nothing changes. By file:
   presentation flags after the SessionSpec split); `docs/cli.md` has its index token and bullet.
 - Tests: `CSVM.Tests/OriginalLogbookTests.cs` (eight: a started gang lands on the Chart of a 1067 board
   with the ten tabs in order; the Chart has no cover and a tab opens an empty spread; a click changes
-  the lit tab; `NextTab` walks all ten with the cursor following and stops at Timeline, `PreviousTab`
-  stops at Chart; the tabs are cursor rows by `MoveX` and Accept; Back closes a spread then the career;
+  the lit tab; `NextTab` walks all ten with the cursor following, and since B14 wraps from Timeline to Chart and
+  `PreviousTab` from Chart to Timeline; the tabs are cursor rows by `MoveX` and Accept; Back closes a spread then the career;
   without the flag the bridge is the scrapbook's at 800 and a tab edge does nothing; a notice over the
   wide board stands 133.5 right of its 4:3 place and answers there). `OriginalCoverageTests` gains a
   `Logbook` journey flag and journeys to the three new screens by all three input families, left by
@@ -862,8 +862,99 @@ the nations' outlines meeting the ground. The 4:3 map page's golden is unchanged
 (`CareerMapPage.cs`, `Nations`); a second window set must not share that cache. A degree of
 longitude is drawn three quarters as long as one of latitude, and the wide window keeps that.
 
-## B14 ☐ The chart hub
+## B14 ☑ The chart hub
 
+**Landed.** The Chart tab is the career's hub: the wide map, a port's pin that picks it, the picked
+port's string tag with TRAVEL, the moored note over WAIT A DAY, the skip, the event sortie and
+SCUTTLE, the standing-orders telegram, the note of coming events, the figures note, the heat and fame
+stopwatches and the closed log, which opens the last spread shown. LB and RB now wrap round the rail
+(Decision 11). By file:
+- `UI/Menu/Original/CareerChartPage.cs`: the hub. The map goes on the table (`ComposeTable`) and the
+  paper over it. A pin is its port's row (`CareerMapPage.PortRowPrefix`, `MapSheets.PinBox` on
+  `ChartSheets`); a press picks the port and hangs its tag (`TagAt`, the `string_tag` slot) with
+  `CareerMapContent.PortTag`'s lines and TRAVEL (`CareerMapPage.TravelKey`), live while the trip has
+  no refusal. TRAVEL makes the trip at once, drops the pick so the moored note
+  (`CareerMapContent.StatusLines`) tells of it, and raises the event the trip or the arrival rolled.
+  It plays no run across the chart: that is motion, E52's. The bridge's own rows keep their keys
+  (`CB_WAIT`, `CB_SKIP`, `CB_EVENT_SORTIE`, `CB_SCUTTLE`) and their enabled rules, and a press on one
+  goes to the scrapbook's bridge page through the router, so the hub and the 4:3 bridge share one set
+  of actions. The page keeps its pick and trip for the open career only (`Follow`).
+- `UI/Menu/Original/CareerChartContent.cs` (new, with its `.uid`): the paper's words, pure over the
+  state. `Orders` is the telegram, `Coming` the coming events (raiders closing in, an event waiting,
+  the next payday, the shop's front job, a hurt captain, the shipyard's work, each on its day, the
+  events `CareerState.NextEvent` chooses from), `Figures` the debt and each plane's state. Every line
+  is the career's state in the bridge's or the contract board's words; nothing comes from the
+  prototype's invented content, and the clipping stays out.
+- `UI/Menu/Original/CareerBridgeContent.cs`: `OfferHead`, `OfferTerms` and `PlaneStatus` are
+  internal, so the hub writes the bridge's own lines. No drawing changed.
+- `UI/Menu/Original/CareerLogbookChrome.cs`: `ComposePlaque` (B12's open point: a plaque is the
+  `plaque` slot stretched round the row, a picture under a line, greyed by tint while off, a long word
+  scrolling), `ComposeStopwatch` (the case, the face with the rim's four-colour band baked in, the word
+  and figure, and the hand turned about the face's pivot once for 0 to 100; fame is open and keeps
+  turning), placed by the case's top left so C32 places the same call on the sortie sheet,
+  `ComposeClosedLog`, and a focus mark drawn as four strokes, since a board draws strokes over its
+  pictures and a fill under them. The tab plates take the same mark, which B12's fill left hidden
+  under the plate art. `Picture` can stretch a slot to a drawn size.
+- `UI/Menu/Original/CareerLogbookPage.cs`: `ComposeTable`, what a page lays on the table under its
+  paper. `UI/Menu/Original/OriginalLogbookScreen.cs`: every page now composes into its own layers laid
+  with `BoardLayers.AddPage`, so no nation outline or line of the map shows through the paper;
+  `StepTab` wraps; `ClosedLogKey` and `OpenLast` (the last spread shown, Contracts before any);
+  `AskEvent`, raised on opening the Chart as arriving at the bridge does; `BridgeAction`; and `Pose`
+  for `--menu=career:chart`, the map aid's gang on the Chart with Hollywood's tag and TRAVEL showing.
+  `UI/Menu/Original/OriginalPresentation.cs` asks the logbook's pose first; `docs/cli.md` names it.
+- Tests in `CSVM.Tests/OriginalLogbookTests.cs`: B12's tab test now wraps both ways; new cases pick a
+  port on its pin, refuse TRAVEL at the mooring, travel from the tag and read the arrival back from
+  the store; wait, skip, answer a waiting event, show the event sortie's plaque and raise the box on
+  coming back to the Chart; scuttle after asking; write the telegram, coming events and figures from
+  the state; keep every paper off every pin and every port's tag, each tag on the chart and off the
+  other pins; turn the stopwatch hands (heat 30 at 0.3 turns, fame 125 at 0.25) about the face's
+  pivot; and open the last spread from the closed log.
+- Docs: the `OriginalLogbookScreen`, `CareerLogbookPage`, `CareerChartPage`, `CareerLogbookChrome` and
+  `CareerBridgeContent` entries and a new `CareerChartContent` entry in `docs/architecture/UI.md`,
+  with index bullets in `docs/architecture.md`; the `--career-logbook` bullet in `docs/cli.md`.
+
+*SCUTTLE and BACK (the TODO).* Today's bridge closes the career to the main menu on MAIN MENU and on
+Back (`CareerBridgePage.Back`, `Career.Close` then `OriginalScreen.TopLevel`), so the proposal's return
+to the roster does not match it. Back on the Chart keeps B12's behaviour, and MAIN MENU has no plaque:
+the Back command (Escape, B, the right mouse button) is the way out. SCUTTLE is the last plaque of the
+moored column until C28 puts it at the Ledger spread's foot.
+
+*The paper with no contract and no event (the TODO).* The telegram heads STANDING ORDERS over the
+taken contract's two bridge lines (`Contract: <job, threat, fee>`, then `<employer>, until day N`), or
+with none over "No contract taken" (the bridge's line) and "Pick a job from the board, then ACCEPT
+it." (the contract board's prompt), then the camera plane's line while it waits; a finished career
+shows the bridge's two closing lines. The coming events always hold the next payday, so the note is
+never empty; an event waiting adds "An event waits on the bridge." (the contract board's words) and
+raiders "Raiders are closing in!" (the map's).
+
+*Placement.* The prototype's spots at 1/1.2, moved where a pin or a tag needs the room. The telegram
+(28, 72) and the note of coming events (28, 172) stay in the open Pacific. The prototype's figures note
+over the Kingdom of Hawaii would cover Kapuai's tag, which can only hang above and right of its pin,
+so the stopwatches take that place (cases at (22, 278) and (122, 278), over the kingdom's tint) and the
+figures note moves to the open Pacific off Mexico (400, 442). The moored column stands in the Gulf at
+x 755 from y 392, below Manhattan's tag, and the closed log at (930, 410), unrotated so its plate's
+words stay on the plate. `TagAt` tries left-below, right-below, left-above and right-above and takes
+the first spot on the chart that covers no other pin and no paper: Kapuai's tag hangs above right,
+Sky Haven's and Barstow's right-below (their left spots cover the Californian pins), every other port's
+left-below. The `port_pin` slot is not used: B13's city per port, which the user accepted, marks the
+ports and a pin over it would hide it.
+
+*The captures* (`RunProbe.ps1 -Resolution 1920x1080 --menu=career:<pose> --career-logbook
+--presentation=original --det --mute --frames=120`), in the orchestrator's
+`.scratch/logbook/captures/B14/`: `hub-bridge` (the bridge aid: a contract taken, the telegram
+naming it), `hub-event` (the stowaway's box over the hub, WAIT A DAY greyed, the skip reading ANSWER
+THE EVENT, the coming events naming the waiting event) and `hub-chart` (Hollywood picked, its tag
+with the trip and TRAVEL focused).
+
+*Runs on lb-b14:* units `OriginalLogbookTests`, `OriginalCoverageTests`, `OriginalCareerTests`,
+`PageOverlayTests` and `LogbookArtTests`, 75 passed (the scrapbook bridge's and map's own travel, wait,
+skip, event and scuttle cases among them, unchanged); `-Filter career` 26 engine suites passed;
+`-Filter menu-original` 36 passed. The career engine suites drive flights and the debrief, not the
+bridge's rows, so the hub's travel, wait and skip cases are the unit tests above.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 **Goal.** The Chart tab is the career's hub: the map with pins, the picked port's tag with TRAVEL,
 the moored tag, WAIT A DAY and SKIP, the standing-orders telegram, the week's note, the figures
 note, the heat and fame stopwatches, and the closed log in its corner, which opens the last page.
@@ -873,12 +964,16 @@ page's rows today are CONTRACTS, HANGAR, LEDGER, PORT, CREW, MAP, WAIT, SKIP, SC
 key constants at the head of `OriginalCareerScreen.cs`). The tabs replace the first six.
 
 **Approach.** One page over the content of today's bridge and map pages. The stopwatch hand is its
-own picture turned by the value, one full turn for 0 to 100. <TODO: where SCUTTLE and BACK go; the
-session did not decide. A proposal to confirm: BACK is the Back command on the chart and returns to
-the roster, SCUTTLE moves to the Ledger spread's foot.> <TODO: what the week's note and the
-telegram show when no contract is taken and no event is due.>
+own picture turned by the value, one full turn for 0 to 100. SCUTTLE and BACK (filled from the code): BACK is the Back
+command on the chart and closes the career to the main menu, as today's bridge's MAIN MENU and Back
+do (`CareerBridgePage.Back`), not to the roster; SCUTTLE stays a plaque on the hub until C28 moves it
+to the Ledger spread's foot. The week's note and the telegram with no contract and no
+event (filled from the code): the telegram reads "No contract taken", the bridge's line, over "Pick a
+job from the board, then ACCEPT it.", the contract board's prompt; the note of coming events always
+holds the next payday ("Next payday: day 7"), the bridge's line.
 
-**Model recommendation.** <TODO: not settled in the session.>
+**Model recommendation.** Opus: the page reuses the bridge's actions through the scrapbook router
+and lays paper over the map against every port's tag, both easy to get subtly wrong.
 
 **Verify.** A posed capture of the chart, and the career suites' travel, wait and skip cases driven
 through the new page.

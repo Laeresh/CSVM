@@ -633,7 +633,7 @@ public sealed class OriginalPresentation : IMenuPresentation
         {
             // A campaign aid over the scratch store.
         }
-        else if (aid.Length > 0 && (_shell.Career?.Pose(aid) ?? false))
+        else if (aid.Length > 0 && ((_shell.Logbook?.Pose(aid) ?? false) || (_shell.Career?.Pose(aid) ?? false)))
         {
             // A career aid over the scratch store the launcher gave the feature.
         }

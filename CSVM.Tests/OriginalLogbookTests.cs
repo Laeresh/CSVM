@@ -60,11 +60,14 @@ public class OriginalLogbookTests
     }
 
     [Fact]
-    public void PreviousAndNextTab_StepAlongTheRail_AndStopAtItsEnds()
+    public void PreviousAndNextTab_StepAlongTheRail_AndWrapRoundItsEnds()
     {
         var shell = Bridge(logbook: true, out _);
 
-        shell.Step(new MenuCommands { PreviousTab = true });
+        Assert.Contains(OriginalCues.Click, shell.Step(new MenuCommands { PreviousTab = true }).Cues);
+        Assert.Equal(OriginalScreen.CareerTimeline, shell.Screen);
+        Assert.Equal(9, Highlighted(shell));
+        shell.Step(new MenuCommands { NextTab = true });
         Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
         Assert.Equal(0, Highlighted(shell));
         for (int tab = 1; tab < 10; tab++)
@@ -76,8 +79,10 @@ public class OriginalLogbookTests
 
         Assert.Equal(OriginalScreen.CareerTimeline, shell.Screen);
         shell.Step(new MenuCommands { NextTab = true });
-        Assert.Equal(9, Highlighted(shell));
+        Assert.Equal(0, Highlighted(shell));
+        Assert.Equal(OriginalLogbookScreen.TabKey(0), shell.FocusedKey);
 
+        shell.Step(new MenuCommands { PreviousTab = true });
         shell.Step(new MenuCommands { PreviousTab = true });
         Assert.Equal(OriginalScreen.CareerLedger, shell.Screen);
         Assert.Equal(8, Highlighted(shell));
@@ -185,6 +190,169 @@ public class OriginalLogbookTests
         Assert.InRange(lon / lat, 0.745, 0.755);
     }
 
+    [Fact]
+    public void TheHub_PicksAPortOnItsPin_AndTravelOnItsTagSavesTheArrival()
+    {
+        var shell = Bridge(logbook: true, out var career);
+        var pins = shell.Rows.Where(r => r.Key.StartsWith(CareerMapPage.PortRowPrefix, StringComparison.Ordinal)).ToList();
+        Assert.Equal(CareerPorts.All.Select(p => p.Name), pins.Select(r => r.Label));
+        Assert.All(pins.Zip(CareerPorts.All), pin => Assert.True(pin.First.Contains(CareerMapPage.ChartSheets.PinAt(pin.Second).X, CareerMapPage.ChartSheets.PinAt(pin.Second).Y)));
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerMapPage.TravelKey);
+        Assert.Contains("Pick a port to see the trip", Lines(shell));
+
+        // The moored port's tag refuses TRAVEL and says why.
+        Press(shell, CareerMapPage.PortRowPrefix + "0");
+        Assert.False(Row(shell, CareerMapPage.TravelKey).Enabled);
+        Assert.Contains("Already moored here", Lines(shell));
+
+        Press(shell, CareerMapPage.PortRowPrefix + PortIndex("hollywood"));
+        var travel = Row(shell, CareerMapPage.TravelKey);
+        var (tx, ty) = CareerChartPage.TagAt(CareerPorts.Of("hollywood")!);
+        Assert.True(travel.Enabled);
+        Assert.True(travel.X >= tx && travel.Y >= ty && travel.X + travel.Width <= tx + CareerChartPage.TagWidth && travel.Y + travel.Height <= ty + CareerChartPage.TagHeight);
+        Assert.Contains("6 day(s), fuel $1,200", Lines(shell));
+
+        Press(shell, CareerMapPage.TravelKey);
+
+        Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
+        Assert.Equal(("hollywood", 6), (career.Current!.Voyage.Moored.Id, career.Current.Day));
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerMapPage.TravelKey);
+        Assert.Contains("Moored at Hollywood", Lines(shell));
+        Assert.Contains("6 day(s) passed on the way", Lines(shell));
+        Assert.Contains("Fuel paid $1,200", Lines(shell));
+        bool raided = career.Current.Jobs.PendingDefence != null;
+        Assert.True(career.Open(career.Current.Name));
+        Assert.Equal(("hollywood", 6, raided), (career.Current!.Voyage.Moored.Id, career.Current.Day, career.Current.Jobs.PendingDefence != null));
+    }
+
+    [Fact]
+    public void TheHub_WaitsSkipsAndAnswersThroughTheBridgesRows()
+    {
+        var shell = Bridge(logbook: true, out var career);
+        var state = career.Current!;
+
+        Press(shell, CareerBridgePage.WaitKey);
+        Assert.Equal(1, state.Day);
+        Assert.Equal("SKIP TO PAYDAY (6 DAYS)", Row(shell, CareerBridgePage.SkipKey).Label);
+        Press(shell, CareerBridgePage.SkipKey);
+        Assert.Equal(7, state.Day);
+        Assert.True(career.Open(state.Name));
+        Assert.Equal(7, career.Current!.Day);
+
+        // A waiting event greys WAIT, names itself on the skip and stands as the box once pressed.
+        state = career.Current;
+        state.Jobs.PendingEvent = new PendingEvent(CareerEvents.DebtWarning, state.Day);
+        state.Jobs.MissedInstalment = 400;
+        Assert.False(Row(shell, CareerBridgePage.WaitKey).Enabled);
+        Assert.Equal("ANSWER THE EVENT", Row(shell, CareerBridgePage.SkipKey).Label);
+        Assert.Contains("An event waits on the bridge.", Lines(shell));
+        Press(shell, CareerBridgePage.SkipKey);
+        Assert.NotNull(shell.Dialog);
+        Press(shell, OriginalShell.DialogYesKey);
+        Assert.Null(state.Jobs.PendingEvent);
+
+        // A pending event sortie gets its plaque; the box stands again on coming back to the chart.
+        state.Jobs.PendingEventSortie = EventSortieKind.MerchantDefence;
+        Assert.Equal("FLY THE EVENT: MERCHANT DEFENCE", Row(shell, CareerBridgePage.EventSortieKey).Label);
+        state.Jobs.PendingEvent = new PendingEvent(CareerEvents.DebtWarning, state.Day);
+        Press(shell, OriginalLogbookScreen.TabKey(3));
+        Assert.Null(shell.Dialog);
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
+        Assert.NotNull(shell.Dialog);
+    }
+
+    [Fact]
+    public void TheHub_ScuttlesAfterAsking()
+    {
+        var shell = Bridge(logbook: true, out var career);
+
+        Press(shell, CareerBridgePage.ScuttleKey);
+        Assert.NotNull(career.Current);
+        Press(shell, OriginalShell.DialogYesKey);
+
+        Assert.Equal(OriginalScreen.CareerRoster, shell.Screen);
+        Assert.Empty(career.Careers);
+    }
+
+    [Fact]
+    public void TheHubsPaper_WritesTheCareersOwnState()
+    {
+        var shell = Bridge(logbook: true, out var career);
+        var state = career.Current!;
+        Assert.Equal(new[] { "No contract taken", "Pick a job from the board, then ACCEPT it." }, CareerChartContent.Orders(state));
+        Assert.Equal(new[] { "Next payday: day 7" }, CareerChartContent.Coming(state));
+        Assert.Equal(state.Planes.Count + 1, CareerChartContent.Figures(state).Count);
+        Assert.StartsWith("Debt $", CareerChartContent.Figures(state)[0], StringComparison.Ordinal);
+        Assert.Contains("STANDING ORDERS", Lines(shell));
+
+        career.Accept(state.Voyage.Board.Offers[0].Id);
+        state.Hands.Captain.Injury = InjuryState.Wounded;
+        state.Hands.Captain.InjuryDaysLeft = 3;
+        Assert.StartsWith("Contract: ", CareerChartContent.Orders(state)[0], StringComparison.Ordinal);
+        Assert.Contains("Captain hurt: fit to fly in 3 day(s)", CareerChartContent.Coming(state));
+        Assert.Contains(CareerChartContent.Orders(state)[1], Lines(shell));
+    }
+
+    [Fact]
+    public void TheHubsPaper_CoversNoPin_AndNoPortsTag()
+    {
+        var chart = CareerMapPage.Chart;
+        static bool Overlap((float X, float Y, float W, float H) a, (float X, float Y, float W, float H) b) =>
+            a.X < b.X + b.W && b.X < a.X + a.W && a.Y < b.Y + b.H && b.Y < a.Y + a.H;
+        foreach (var port in CareerPorts.All)
+        {
+            var (px, py) = CareerMapPage.ChartSheets.PinAt(port);
+            var pin = (px - 7f, py - 7f, 14f, 14f);
+            Assert.DoesNotContain(CareerChartPage.Furniture, f => Overlap(f, pin));
+
+            var (tx, ty) = CareerChartPage.TagAt(port);
+            var tag = (tx, ty, CareerChartPage.TagWidth, CareerChartPage.TagHeight);
+            Assert.True(tx >= chart.X && ty >= chart.Y && tx + tag.TagWidth <= chart.X + chart.Width && ty + tag.TagHeight <= chart.Y + chart.Height, port.Name);
+            Assert.DoesNotContain(CareerChartPage.Furniture, f => Overlap(f, tag));
+            Assert.DoesNotContain(CareerPorts.All.Where(o => o != port), o =>
+                Overlap(tag, (CareerMapPage.ChartSheets.PinAt(o).X - 7f, CareerMapPage.ChartSheets.PinAt(o).Y - 7f, 14f, 14f)));
+        }
+    }
+
+    [Fact]
+    public void TheStopwatches_TurnTheirHandsOnceForAHundred()
+    {
+        var shell = Bridge(logbook: true, out var career);
+        career.Current!.Notoriety.Heat = 30;
+        career.Current.Notoriety.Fame = 125;
+
+        var hands = shell.Compose().InDrawOrder().OfType<BoardPicture>().Where(p => p.Art.Name.EndsWith("watch_hand.png.bin", StringComparison.Ordinal)).ToList();
+
+        Assert.Equal(new[] { 0.3f, 0.25f }, hands.Select(h => h.Revs));
+        Assert.Contains("125", Lines(shell));
+
+        // The hand's pivot, 30 down its 38, stays on the face's middle however it turns.
+        foreach (var (hand, (x, y)) in hands.Zip(CareerChartPage.Watches))
+        {
+            double a = hand.Revs * 2.0 * Math.PI;
+            float pivotX = hand.X + 2f - (float)(11.0 * Math.Sin(a)), pivotY = hand.Y + 19f + (float)(11.0 * Math.Cos(a));
+            Assert.Equal(x + 56f, pivotX, 3);
+            Assert.Equal(y + 86f, pivotY, 3);
+        }
+    }
+
+    [Fact]
+    public void TheClosedLog_OpensTheLastSpreadShown()
+    {
+        var shell = Bridge(logbook: true, out _);
+
+        Press(shell, OriginalLogbookScreen.ClosedLogKey);
+        Assert.Equal(OriginalScreen.CareerContracts, shell.Screen);
+
+        Press(shell, OriginalLogbookScreen.TabKey(3));
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
+        Press(shell, OriginalLogbookScreen.ClosedLogKey);
+        Assert.Equal(OriginalScreen.CareerCrew, shell.Screen);
+        Assert.Equal(3, Highlighted(shell));
+    }
+
     // The tab whose plate shows its lit frame, the slot's second, right of the first.
     private static int Highlighted(OriginalShell shell)
     {
@@ -214,6 +382,16 @@ public class OriginalLogbookTests
     }
 
     private static OriginalRow Row(OriginalShell shell, string key) => shell.Rows.Single(r => r.Key == key);
+
+    private static string PortIndex(string id) =>
+        CareerPorts.All.ToList().FindIndex(p => p.Id == id).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    // Every line the board writes, its overlays' included, a block's split at its line breaks.
+    private static System.Collections.Generic.List<string> Lines(OriginalShell shell)
+    {
+        var board = shell.Compose();
+        return board.Lines.Concat(board.Overlays.SelectMany(o => o.Lines)).SelectMany(l => l.Text.Split('\n')).ToList();
+    }
 
     // A pointer press and release on the row.
     private static void Press(OriginalShell shell, string key)

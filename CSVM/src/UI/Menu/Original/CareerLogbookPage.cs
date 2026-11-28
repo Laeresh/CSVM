@@ -56,8 +56,13 @@ internal class CareerLogbookPage
     /// <summary>Back on the page; false leaves it to the router, which closes the log onto the chart.</summary>
     public virtual bool Back() => false;
 
-    /// <summary>The page drawn into <paramref name="layers"/>: the open log's own layers on a spread,
-    /// else the board's over the table.</summary>
+    /// <summary>What the page lays on the table itself, under its paper: the chart's map. Nothing by default.</summary>
+    public virtual void ComposeTable(BoardLayers table)
+    {
+    }
+
+    /// <summary>The page drawn into its own <paramref name="layers"/>: the open log on a spread, the chart's
+    /// paper. The router lays them over the table whole, so no line of the table's shows through.</summary>
     public virtual void Compose(IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
     {
     }

@@ -88,11 +88,19 @@ internal static class CareerBridgeContent
         return (CareerEvents.Fill(ev.Text, state, pending) + "\n\n" + string.Join("\n", lines), choices.Count);
     }
 
-    // An offer in two lines, the job and fee then its terms, so neither crosses the book's gutter.
-    private static string OfferHead(Contract c) => CareerContractsContent.OfferHead(c, c.Threat, c.Fee);
+    /// <summary>An offer's first line, the job and fee. With <see cref="OfferTerms"/> it makes two lines,
+    /// so neither crosses the book's gutter.</summary>
+    internal static string OfferHead(Contract c) => CareerContractsContent.OfferHead(c, c.Threat, c.Fee);
 
-    private static string OfferTerms(Contract c) =>
+    /// <summary>An offer's second line, its employer and expiry.</summary>
+    internal static string OfferTerms(Contract c) =>
         string.Format(CultureInfo.InvariantCulture, "{0}, until day {1}", c.Employer, c.ExpiresOn);
+
+    /// <summary>A plane's bridge line: ready or damaged when it can fly, else why it cannot.</summary>
+    internal static string PlaneStatus(PlaneInstance p) => p.Build.Name + (
+        p.CanFly ? (p.NeedsRepair ? ", damaged" : ", ready")
+        : p.InShop ? ", in the shop"
+        : ", grounded");
 
     // The bridge's skip row, naming the event it skips to and the days: "SKIP TO PAYDAY (3 DAYS)".
     // Raiders closing in turn it into the base defence's flight check, a waiting event into its box.
@@ -118,10 +126,4 @@ internal static class CareerBridgeContent
         };
         return string.Format(CultureInfo.InvariantCulture, "SKIP TO {0} ({1} DAY{2})", what, next.Days, next.Days == 1 ? string.Empty : "S");
     }
-
-    // A plane's bridge line: ready or damaged when it can fly, else why it cannot.
-    private static string PlaneStatus(PlaneInstance p) => p.Build.Name + (
-        p.CanFly ? (p.NeedsRepair ? ", damaged" : ", ready")
-        : p.InShop ? ", in the shop"
-        : ", grounded");
 }

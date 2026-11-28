@@ -51,17 +51,34 @@ internal sealed class CareerLogbookChrome
     private const float CashRight = 1057f;
     private const float OdoWidth = 150f;
 
+    // The plaque's and the cover's frames reach this far round their bodies (slots.json body).
+    private const float PlaqueMargin = 4f;
+    private const float CoverMargin = 24f;
+
+    // A focus mark clear of the plaque art over it, which the board draws above every fill.
+    private const float FocusOutset = 3f;
+
+    // The stopwatch hand's middle above its pivot: the hand's frame is 38 tall about a pivot 30 down.
+    private const float HandReach = 11f;
+
     private static readonly BoardTint Brass = new(240, 216, 144);
     private static readonly BoardTint RailText = new(201, 192, 168);
     private static readonly BoardTint TabOff = new(217, 203, 164);
     private static readonly BoardTint TabOn = new(32, 23, 10);
     private static readonly BoardTint Odometer = new(243, 234, 210);
+    private static readonly BoardTint PlaqueInk = new(30, 34, 40);
+    private static readonly BoardTint PlaqueOff = new(72, 76, 82);
+    private static readonly BoardTint PlateInk = new(35, 26, 10);
+    private static readonly BoardTint PlaqueOffTint = new(170, 170, 170);
 
     /// <summary>The chrome over <paramref name="host"/>.</summary>
     public CareerLogbookChrome(IOriginalScreenHost host) => Host = host ?? throw new ArgumentNullException(nameof(host));
 
     /// <summary>The shell the pages draw over and call back into.</summary>
     public IOriginalScreenHost Host { get; }
+
+    /// <summary>The ink of the writing on the table's paper.</summary>
+    internal static BoardTint Ink { get; } = new(40, 28, 20);
 
     /// <summary>A tab plate's row rectangle on the rail.</summary>
     public static OriginalRow TabRow(string key, string label, int tab) =>
@@ -109,6 +126,30 @@ internal sealed class CareerLogbookChrome
     /// <summary>The row a page lists over the open log, so no press reaches the table under it.</summary>
     public static OriginalRow LogCover(string key) => OriginalRow.Cover(key, LogX, LogY, 2f * LogHalf, LogHeight);
 
+    /// <summary>A pocket stopwatch whose case's top left stands at (x, y), its word and figure on the face. The
+    /// hand turns once for 0 to 100 and keeps turning past it; the rim's band marks each 25.</summary>
+    public static void ComposeStopwatch(BoardLayers layers, string label, int value, float x, float y)
+    {
+        ArgumentNullException.ThrowIfNull(layers);
+        ArgumentNullException.ThrowIfNull(label);
+        layers.Pictures.Add(Picture("watch_case", x, y, 112f, 144f));
+        float faceX = x + 21f, faceY = y + 51f;
+        layers.Pictures.Add(Picture("watch_face", faceX, faceY, 70f, 70f));
+        // The word between the dial's 100 and the pivot, the figure between the pivot and its 50.
+        layers.Lines.Add(new BoardLine(label.ToUpperInvariant(), faceX, faceY + 20f, 70f, ChromeType.Size(ChromeSize.Readout), BoardInk.Row,
+            Justify: BoardJustify.Center, Bold: true, Colour: Ink));
+        layers.Lines.Add(new BoardLine(value.ToString(CultureInfo.InvariantCulture), faceX, faceY + 38f, 70f, ChromeType.Size(ChromeSize.Note),
+            BoardInk.Row, Justify: BoardJustify.Center, Bold: true, Colour: Ink));
+
+        // The view spins a picture about its middle, so the hand's middle goes where a turn about the face's
+        // pivot carries it. At 0 it stands HandReach above the pivot; y runs down, so the turn is clockwise.
+        float revs = (value % 100) / 100f;
+        double angle = revs * 2.0 * Math.PI;
+        float midX = faceX + 35f + (float)(HandReach * Math.Sin(angle));
+        float midY = faceY + 35f - (float)(HandReach * Math.Cos(angle));
+        layers.Pictures.Add(Picture("watch_hand", midX - 2f, midY - 19f, 4f, 38f) with { Revs = revs });
+    }
+
     /// <summary>A tab plate, on while its tab is the screen showing, with its word and the focus mark.</summary>
     public void ComposeTab(OriginalRow row, bool on, bool focused, BoardLayers layers)
     {
@@ -120,13 +161,63 @@ internal sealed class CareerLogbookChrome
             Justify: BoardJustify.Center, Bold: true, Colour: on ? TabOn : TabOff));
         if (focused)
         {
-            layers.Fills.Add(Host.FocusMark(row));
+            Outline(row, 0f, layers);
         }
     }
 
-    /// <summary>One frame of a logbook slot at its authored size. A slot's frames run left to right,
-    /// where a board's strip stacks them, so a frame is a crop of the file.</summary>
-    private static BoardPicture Picture(string slot, float x, float y, float width, float height, int frame = 0) =>
-        new(new BoardArt(BoardArtLibrary.Loose, Art + slot + ".png.bin"), x, y, Width: width, Height: height,
+    /// <summary>A plaque under a row: the plaque art round the row's rectangle and its word, greyed while the
+    /// row is off, with the focus mark. The art stretches to any width.</summary>
+    public void ComposePlaque(OriginalRow row, bool focused, BoardLayers layers)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(layers);
+        layers.Pictures.Add(Picture("plaque", row.X - PlaqueMargin, row.Y - PlaqueMargin, 130f, 36f,
+            drawnWidth: row.Width + (2f * PlaqueMargin), drawnHeight: row.Height + (2f * PlaqueMargin)) with
+        { Tint = row.Enabled ? null : PlaqueOffTint });
+        float size = ChromeType.Size(ChromeSize.Note);
+        layers.Lines.Add(new BoardLine(row.Label, row.X + 4f, BoardLine.InkCentredTop(row.Y, row.Height, size), row.Width - 8f, size, BoardInk.Row,
+            Justify: BoardJustify.Center, Bold: true, Colour: row.Enabled ? PlaqueInk : PlaqueOff)
+        { Marquee = true });
+        if (focused)
+        {
+            Outline(row, FocusOutset, layers);
+        }
+    }
+
+    /// <summary>The closed log on the table: its cover round the row's rectangle with the words on its brass plate.</summary>
+    public void ComposeClosedLog(OriginalRow row, string gang, bool focused, BoardLayers layers)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(layers);
+        layers.Pictures.Add(Picture("cover", row.X - CoverMargin, row.Y - CoverMargin, 173f, 211f));
+        float plateX = row.X - CoverMargin + 38.5f, plateY = row.Y - CoverMargin + 86.5f;
+        layers.Lines.Add(new BoardLine(row.Label, plateX, plateY + 6f, 96f, ChromeType.Size(ChromeSize.Note), BoardInk.Row,
+            Justify: BoardJustify.Center, Bold: true, Colour: PlateInk));
+        layers.Lines.Add(new BoardLine(gang, plateX + 3f, plateY + 22f, 90f, ChromeType.Size(ChromeSize.Readout), BoardInk.Row,
+            Justify: BoardJustify.Center, Colour: PlateInk)
+        { Marquee = true });
+        if (focused)
+        {
+            Outline(row, 0f, layers);
+        }
+    }
+
+    /// <summary>One frame of a logbook slot at its authored size, or stretched to a drawn size. A slot's frames
+    /// run left to right, where a board's strip stacks them, so a frame is a crop of the file.</summary>
+    internal static BoardPicture Picture(string slot, float x, float y, float width, float height, int frame = 0, float drawnWidth = 0f, float drawnHeight = 0f) =>
+        new(new BoardArt(BoardArtLibrary.Loose, Art + slot + ".png.bin"), x, y,
+            Width: drawnWidth > 0f ? drawnWidth : width, Height: drawnHeight > 0f ? drawnHeight : height,
             Crop: new BoardCrop(frame * width * ArtScale, 0f, width * ArtScale, height * ArtScale));
+
+    // The focus mark round a row, outset clear of it, as four strokes. A board draws strokes over its
+    // pictures, and a fill under them.
+    private void Outline(OriginalRow row, float outset, BoardLayers layers)
+    {
+        var mark = Host.FocusMark(row);
+        float left = row.X - outset, top = row.Y - outset, right = row.X + row.Width + outset, bottom = row.Y + row.Height + outset;
+        foreach (var (x1, y1, x2, y2) in new[] { (left, top, right, top), (right, top, right, bottom), (right, bottom, left, bottom), (left, bottom, left, top) })
+        {
+            layers.Strokes.Add(new BoardStroke(x1, y1, x2, y2, mark.R, mark.G, mark.B, mark.Opacity));
+        }
+    }
 }

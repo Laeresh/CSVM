@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using CSVM.Display;
+using CSVM.Session.Career;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -19,6 +22,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     /// <summary>The open log's cover row on a spread.</summary>
     public const string LogCoverKey = "LB_LOG";
+
+    /// <summary>The closed log on the chart, which opens the last spread shown.</summary>
+    public const string ClosedLogKey = "LB_LOG_CLOSED";
 
     /// <summary>The ten tabs in rail order: each one's word and the screen it opens.</summary>
     internal static readonly (string Label, OriginalScreen Screen)[] Tabs =
@@ -40,6 +46,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     private readonly OriginalCareerScreen _scrapbook;
     private readonly CareerLogbookChrome _chrome;
     private readonly CareerLogbookPage[] _pages;
+
+    // The spread the closed log opens: the last one shown, Contracts before any.
+    private int _last = 1;
 
     /// <summary>The logbook over <paramref name="career"/>, calling back into <paramref name="host"/>.
     /// The screens it does not draw yet are <paramref name="scrapbook"/>'s.</summary>
@@ -65,18 +74,33 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <inheritdoc/>
     public bool Owns(OriginalScreen screen) => Array.Exists(Tabs, t => t.Screen == screen);
 
-    /// <summary>Steps one tab along the rail, <paramref name="direction"/> -1 or 1, stopping at either
-    /// end; false when it moved nothing, off the logbook or at an end.</summary>
-    public bool StepTab(int direction)
+    /// <summary>Poses <c>--menu=career:chart</c>: the map aid's gang on the chart with Hollywood picked, its tag
+    /// and TRAVEL showing. False for any other aid, which the scrapbook's pose aid takes.</summary>
+    public bool Pose(string aid)
     {
-        int tab = Tab;
-        int next = Math.Clamp(tab + Math.Sign(direction), 0, Tabs.Length - 1);
-        if (tab < 0 || next == tab)
+        if (aid != CareerPoseAid.Aid + ":chart" || !_scrapbook.Pose(CareerPoseAid.Aid + ":map"))
         {
             return false;
         }
 
-        OpenTab(next);
+        OpenTab(0);
+        string pin = CareerMapPage.PortRowPrefix + CareerPorts.All.ToList().FindIndex(p => p.Id == "hollywood").ToString(CultureInfo.InvariantCulture);
+        _pages[0].Activate(new OriginalRow(pin, string.Empty, OriginalRowKind.ListRow, 0f, 0f, 0f, 0f, true, 0, null));
+        _host.FocusKey(CareerMapPage.TravelKey);
+        return true;
+    }
+
+    /// <summary>Steps one tab along the rail, <paramref name="direction"/> -1 or 1, wrapping round at
+    /// either end. False off the logbook or for no direction.</summary>
+    public bool StepTab(int direction)
+    {
+        int tab = Tab;
+        if (tab < 0 || direction == 0)
+        {
+            return false;
+        }
+
+        OpenTab((tab + Math.Sign(direction) + Tabs.Length) % Tabs.Length);
         return true;
     }
 
@@ -89,6 +113,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return;
         }
 
+        _last = Tab > 0 ? Tab : _last;
         for (int i = 0; i < Tabs.Length; i++)
         {
             rows.Add(CareerLogbookChrome.TabRow(TabKey(i), Tabs[i].Label, i));
@@ -163,7 +188,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         }
 
         int tab = Tab;
-        var log = page.Spread ? new BoardLayers { AuthoredWidth = BoardFit.WideWidth } : layers;
+        var log = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+        page.ComposeTable(layers);
         if (page.Spread)
         {
             CareerLogbookChrome.ComposeLog(log);
@@ -183,20 +209,33 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             }
         }
 
-        if (page.Spread)
-        {
-            layers.AddPage(log, 0f);
-        }
+        layers.AddPage(log, 0f);
     }
 
     /// <summary>Opens the sortie's boards over a fresh draft. They stay the scrapbook router's 4:3
     /// boards, and their way back reaches the logbook through the screens it owns.</summary>
     internal void OpenSortie(Campaign.CareerSortieDraft draft) => _scrapbook.OpenSortie(draft);
 
-    /// <summary>Opens tab <paramref name="tab"/> with the cursor on its plate.</summary>
+    /// <summary>Raises a pending event's box, as the bridge does on arrival.</summary>
+    internal void AskEvent() => _scrapbook.AskEvent();
+
+    /// <summary>A press on a bridge row the chart keeps: WAIT A DAY, the skip, the event sortie or SCUTTLE.
+    /// The scrapbook's bridge page does it, since the bridge's screen shows. One set of actions serves both
+    /// drawings until D41 moves them.</summary>
+    internal void BridgeAction(OriginalRow row) => _scrapbook.Activate(row);
+
+    /// <summary>Opens the last spread shown, the closed log's door.</summary>
+    internal void OpenLast() => OpenTab(_last);
+
+    /// <summary>Opens tab <paramref name="tab"/> with the cursor on its plate. The chart raises a pending
+    /// event's box, as arriving at the bridge does.</summary>
     internal void OpenTab(int tab)
     {
         _host.Open(Tabs[tab].Screen);
         _host.FocusKey(TabKey(tab));
+        if (tab == 0)
+        {
+            AskEvent();
+        }
     }
 }
