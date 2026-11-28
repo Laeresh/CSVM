@@ -1208,6 +1208,7 @@ public sealed class CampaignDirector
         string text = _strings == null || string.IsNullOrWhiteSpace(key) ? "" : _strings.Get(key).Trim();
         rig.ObjectiveCategory =
             text.Length == 0 || text.StartsWith("MSG_", StringComparison.Ordinal) ? null : text;
+        rig.ObjectiveCategoryId = TargetRef.CategoryOf(key);
     }
 
     // The wingman's aircraft and fit off the profile, for the mission that has one. Resolved here

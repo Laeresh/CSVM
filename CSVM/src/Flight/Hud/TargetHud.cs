@@ -159,11 +159,6 @@ public sealed partial class TargetHud : Control
 
     private static readonly Color Shadow = new(0f, 0f, 0f, 0.75f);
 
-    /// <summary>The four objective categories the original draws RED, the rest blue
-    /// (<c>MSG_OBJ_DESTROY</c> / <c>DISABLE</c> / <c>DISABLEENG</c> / <c>DAMAGE</c>).</summary>
-    private static readonly string[] DestructiveCategories =
-        { "Destroy", "Disable", "Disable Engines", "Damage" };
-
     private readonly List<string> _labelLines = new();  // rebuilt per draw
     private readonly List<WorldMark> _drawn = new();    // rebuilt per draw
     private readonly Vector2[] _discPoints = new Vector2[DiscSegments];  // the mask, refilled per draw
@@ -416,9 +411,9 @@ public sealed partial class TargetHud : Control
     /// ⚠ A friendly is GREEN. Blue is the non-destructive objective (protect, escort).</summary>
     public static Color MarkerColor(in TargetRef target, int ownTeam)
     {
-        if (target.Category is { Length: > 0 } category)
+        if (target.CategoryId != CategoryId.None)
         {
-            return IsDestructive(category) ? HudRed : HudBlue;
+            return IsDestructive(target.CategoryId) ? HudRed : HudBlue;
         }
 
         return target.Team != ownTeam && target.Team != AimAssist.NeutralTeam
@@ -432,7 +427,7 @@ public sealed partial class TargetHud : Control
     /// a Danger Zone to fly through or a site to protect. A target with no category always leads.
     /// </summary>
     public static bool Leads(in TargetRef target) =>
-        target.Category is not { Length: > 0 } category || IsDestructive(category);
+        target.CategoryId == CategoryId.None || IsDestructive(target.CategoryId);
 
     /// <summary>The bracket gate's arithmetic (<c>FUN_004574d0</c>): solve the aim assist's lead
     /// intercept, accept only inside the weapon's authored <paramref name="range"/>. No intercept
@@ -953,18 +948,9 @@ public sealed partial class TargetHud : Control
 
     private static string EdgeTag(string tag, int clockHour) => $"{tag}  {clockHour} o'clock";
 
-    private static bool IsDestructive(string category)
-    {
-        foreach (var destructive in DestructiveCategories)
-        {
-            if (string.Equals(category, destructive, System.StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+    // The four rows the original draws RED (docs/org/targeting.md "Colour").
+    private static bool IsDestructive(CategoryId id) =>
+        id is CategoryId.Destroy or CategoryId.Disable or CategoryId.DisableEngines or CategoryId.Damage;
 
     private static void Brackets(CanvasItem into, Vector2 at, Color color, float s, float bracketScale)
     {

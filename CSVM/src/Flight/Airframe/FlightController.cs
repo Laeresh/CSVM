@@ -485,6 +485,10 @@ public partial class FlightController : Node3D
     /// null.</summary>
     public string? ObjectiveCategory { get; set; }
 
+    /// <summary>The message id <see cref="ObjectiveCategory"/> was resolved from, what colours the
+    /// marker.</summary>
+    public CategoryId ObjectiveCategoryId { get; set; }
+
     /// <summary>The name line a pane on a given team reads on this aircraft's marker while a mode
     /// tags it. Null falls back to <see cref="PilotName"/>, then the airframe's own name. A flag
     /// carrier is the one tag (docs/org/multiplayer-ctf.md "Markers").</summary>

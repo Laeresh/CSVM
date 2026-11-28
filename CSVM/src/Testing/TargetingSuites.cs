@@ -79,7 +79,7 @@ internal static class TargetingSuites
         };
         var promisedLand = TargetRef.ForStructure(engineCandidate, TargetClass.Enemy,
             "Promised Land", "Zeppelin", "Destroy", objective: true,
-            TargetRef.Fraction(150f, 200f));
+            TargetRef.Fraction(150f, 200f), categoryId: CategoryId.Destroy);
         ctx.Check(promisedLand.Kind == AimTargetKind.Structure && promisedLand.Objective
                   && promisedLand.Class == TargetClass.Enemy,
             $"a flagged sub-part is a Structure riding the ENEMY cycle with the objective companion set (the -too switch, which moves objectives to Non-Aircraft, is not ported)");
@@ -344,7 +344,8 @@ internal static class TargetingSuites
         sel.Pool.Rebuild(full, null, own, null);
         sel.Pool.Add(TargetRef.ForStructure(
             new AimCandidate { Position = new Vector3(0f, 0f, 1500f), Team = foe, Live = true, Source = objective },
-            TargetClass.Enemy, "Promised Land", "Zeppelin", "Destroy", objective: true));
+            TargetClass.Enemy, "Promised Land", "Zeppelin", "Destroy", objective: true,
+            categoryId: CategoryId.Destroy));
         sel.Resolve(Vector3.Zero, basis);
 
         var order = sel.Ordered.Select(t => t.Source).ToList();
@@ -1028,7 +1029,8 @@ internal static class TargetingSuites
             TargetClass.Ally, "ai2_player_kestrel", "Kestrel");
         var destroyRef = TargetRef.ForStructure(
             new AimCandidate { Team = AimAssist.WorldTeam, Live = true, Source = new object() },
-            TargetClass.Enemy, "Promised Land", "Zeppelin", "Destroy", objective: true);
+            TargetClass.Enemy, "Promised Land", "Zeppelin", "Destroy", objective: true,
+            categoryId: CategoryId.Destroy);
         var protectRef = TargetRef.ForStructure(
             new AimCandidate { Team = AimAssist.PlayerTeam, Live = true, Source = new object() },
             TargetClass.Enemy, "Convoy", "Freighter", "Protect", objective: true);

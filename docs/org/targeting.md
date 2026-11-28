@@ -1042,12 +1042,16 @@ show and a fixed-metres port would lose.
 |---|---|
 | No category label (`+0x40` clear), teams differ and both non-zero | **(200, 0, 0)** red |
 | No category label, same team or either team 0 | **(0, 255, 0)** green |
-| Category label is `Destroy`, `Disable`, `Disable Engines` or `Damage` | **(200, 0, 0)** red |
+| Category label is `MSG_OBJ_DESTROY`, `MSG_OBJ_DISABLE`, `MSG_OBJ_DISABLEENG` or `MSG_OBJ_DAMAGE` | **(200, 0, 0)** red |
 | Any other category label | **(0, 0, 255)** blue |
 
 The four red-listed category ids are `0x1f42`, `0x1f46`, `0x1f49` and `0x1f8d`, which are
 `extracted/messages.json` ids 8002 / 8006 / 8009 / 8077, i.e. `MSG_OBJ_DESTROY`, `MSG_OBJ_DISABLE`,
-`MSG_OBJ_DISABLEENG`, `MSG_OBJ_DAMAGE`.
+`MSG_OBJ_DISABLEENG`, `MSG_OBJ_DAMAGE` (English "Destroy", "Disable", "Disable Engines", "Damage").
+
+⚠ **The test is on the id, never the text.** The text is the install's translation: the German
+disc's `MSG_OBJ_DISABLE` reads "Ausschalten". CSVM carries the id as `CategoryId`, resolved from the
+help label's key by `TargetRef.CategoryOf`, and every other key is `CategoryId.Other`.
 
 ⚠ **A friendly target is green, not blue.** Blue is reserved for a non-destructive objective
 (protect, escort, and the rest of the `MSG_OBJ_*` set). The `hud_v2.zrd` `HUD_COMMON` block's
@@ -1289,7 +1293,7 @@ screen is re-washed every 1.5 s.
 | Label | three lines, 15 px pitch, below the box (above near the bottom edge), centred | the same, `TargetHud.LabelLines` and the flip-above test |
 | Label content | `<name> [<category>] -` / proper name / `%d o'clock` | the same three lines, off `TargetRef`'s own label halves and display name |
 | Name line's source | the roster block's `title`, else the vehicle def's own `title`, aeroplane and surface hull alike | the same pair: a campaign aeroplane takes the block's `title` (`AiSpawn.PilotName`), else its AI def's (`PlaneStats.AiTitleKey`), resolved in `AiFlightAssembler`. A hull resolves the same pair through `SurfaceVehicleRuntime` into `SurfaceVehicle.MarkerName`, the block's slot first and `VehicleDefs.TitleOf` second |
-| Colour | red hostile, green friendly, blue non-destructive objective | the same, `TargetHud.MarkerColor`, with the four destructive objective categories red and the rest blue |
+| Colour | red hostile, green friendly, blue non-destructive objective | the same, `TargetHud.MarkerColor`, with the four destructive objective categories red by `CategoryId` and the rest blue |
 | Off screen | edge position plus the same three lines, clamped with a 3 px margin | the same edge position, `EdgeMarker.Resolve`, with `TargetHud.EdgeLabelAnchor` hanging the three lines off it by the decoded +3 / -45; the per-line 3 px clamp is not ported |
 | Under a sonic, flash or smoke wash | covered: the wash is painted over the finished frame, HUD included, at its displayed weight | remake-only rule: the selection's marker and spyglass hide while a sonic or flash wash shows (`TargetHud.Blinded`), the lock kept; a smoke wash hides nothing; "Under a blinding wash" above |
 

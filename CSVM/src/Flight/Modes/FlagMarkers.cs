@@ -61,21 +61,23 @@ public static class FlagMarkers
     public static SiteSide Side(FlagMarker marker, FlagRow row, int sideTeam, string teamName,
         string holder, Messages? strings, Vector3? at = null, object? carrier = null)
     {
+        // No flag line is a destructive category, so every one draws blue.
+        const CategoryId Blue = CategoryId.Other;
         return marker switch
         {
             FlagMarker.Base => new SiteSide(sideTeam, teamName,
-                Text(strings, "MSG_MP_YOUR_BASE"), Text(strings, "MSG_MP_ENEMY_BASE")),
+                Text(strings, "MSG_MP_YOUR_BASE"), Text(strings, "MSG_MP_ENEMY_BASE"), Blue, Blue),
             FlagMarker.AtBase => new SiteSide(sideTeam, teamName,
-                Text(strings, "MSG_MP_YOUR_FLAG_BASE"), Text(strings, "MSG_MP_ENEMY_FLAG_BASE"),
+                Text(strings, "MSG_MP_YOUR_FLAG_BASE"), Text(strings, "MSG_MP_ENEMY_FLAG_BASE"), Blue, Blue,
                 Shown: row.State == FlagState.Home),
             _ when row.State == FlagState.Held => new SiteSide(sideTeam, teamName,
                 Messages.Fill(Text(strings, CapturedByKey), Text(strings, YourKey), holder),
-                Messages.Fill(Text(strings, CapturedByKey), Text(strings, EnemyKey), holder), At: at,
-                Carrier: carrier),
+                Messages.Fill(Text(strings, CapturedByKey), Text(strings, EnemyKey), holder), Blue, Blue,
+                At: at, Carrier: carrier),
             _ when row.State == FlagState.Floating => new SiteSide(sideTeam, teamName,
-                Text(strings, "MSG_YOUR_FLAG_FLOAT"), Text(strings, "MSG_ENEMY_FLAG_FLOAT"), At: at),
+                Text(strings, "MSG_YOUR_FLAG_FLOAT"), Text(strings, "MSG_ENEMY_FLAG_FLOAT"), Blue, Blue, At: at),
             _ => new SiteSide(sideTeam, teamName,
-                Text(strings, "MSG_MP_YOUR_FLAG_CAP"), Text(strings, "MSG_MP_ENEMY_FLAG_CAP"),
+                Text(strings, "MSG_MP_YOUR_FLAG_CAP"), Text(strings, "MSG_MP_ENEMY_FLAG_CAP"), Blue, Blue,
                 Shown: false, At: at),
         };
     }
