@@ -41,7 +41,7 @@ body{background:var(--shell);color:var(--shell-fg);font:16px/1.45 var(--f-panel)
 /* ---- pieces every design draws, restyled per design ---- */
 .stage *,.stage *::before,.stage *::after{box-sizing:border-box}
 .stage table{color:inherit;font:inherit}
-.stage [data-go],.stage [data-sel]{cursor:pointer}
+.stage [data-go],.stage [data-sel],.stage [data-pick],.stage [data-load],.stage [data-step],.stage [data-all]{cursor:pointer}
 .it-h{display:flex;gap:8px;align-items:baseline}.it-h .r{margin-left:auto}
 .it-s{font-size:.86em;opacity:.82}
 .kv{display:flex;justify-content:space-between;gap:14px}.kv>span:last-child{text-align:right;font-variant-numeric:tabular-nums}
@@ -236,6 +236,46 @@ table.t{border-collapse:collapse;width:100%}table.t td,table.t th{padding:2px 6p
 .vD .ribbon{left:4px;top:-8px;height:682px}
 .vD .leaf{position:absolute;top:22px;width:523px;height:616px;opacity:0;pointer-events:none;background:linear-gradient(90deg,#c9bb8c,#e3d7b1 30%,#d6c99c);box-shadow:0 0 18px #0007}
 .vD .leaf.f{left:545px;transform-origin:0 50%}.vD .leaf.b{left:22px;transform-origin:100% 50%}
+/* D sortie screens: the sortie chart unrolled over the strategic chart, held by the two watches, one working document beside it */
+.vD .veil.soft{opacity:.36;pointer-events:none}
+.vD .sheet{width:700px;height:520px;transform:rotate(-1deg);filter:drop-shadow(0 8px 10px #000a)}
+.vD .sheet .un{position:absolute;left:0;top:0;width:700px;height:520px;overflow:hidden;background:#ece5c8}
+.vD .sheet .un::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 60px #7a5a2255}
+.vD .sheet .roll{position:absolute;left:684px;top:-5px;width:30px;height:530px;border-radius:5px;background:linear-gradient(90deg,#8f8460,#efe8cd 30%,#d9cfa8 62%,#857a57);box-shadow:-5px 0 8px #0005,0 0 0 1px #0004}
+.vD .sheet .roll::before,.vD .sheet .roll::after{content:"";position:absolute;left:3px;right:3px;height:6px;border-radius:50%;background:#6f6648}
+.vD .sheet .roll::before{top:-3px}.vD .sheet .roll::after{bottom:-3px}
+.sortiesvg{display:block}.sortiesvg text{font:italic 13px var(--f-print);fill:#3a2c14}
+.sortiesvg .big{font:600 15px var(--f-plate);letter-spacing:.42em;fill:#5b4a2a99}
+.sortiesvg .ph{font:17px var(--f-hand)}.sortiesvg .gl{font:600 10px var(--f-plate);fill:#5b4a2a}
+.vD .pinh{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,#ffffffb0,var(--c) 45%,#000 170%);color:#fff;font:700 14px var(--f-plate);box-shadow:3px 5px 4px #0008,inset 0 0 0 1px #0006}
+.vD .stamp{position:absolute;padding:0 8px;border:3px double currentColor;color:var(--red);font:700 15px var(--f-plate);letter-spacing:.16em;text-transform:uppercase;white-space:nowrap;transform:rotate(-11deg);opacity:.85}
+.vD .stamp.ok{color:var(--green)}
+.vD .orders{font:14.5px/1.38 var(--f-type);padding:14px 20px}.vD .orders p{margin:3px 0}
+.vD .orders .ttl,.vD .form .ttl{font:700 19px var(--f-plate);letter-spacing:.12em;text-transform:uppercase}
+.vD h5{margin:9px 0 2px;font:700 13px var(--f-plate);letter-spacing:.16em;text-transform:uppercase;border-bottom:1px solid #1e171166}
+.vD .ob{flex:none;display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;margin-right:8px;background:var(--blue);color:#fff;font:700 12px var(--f-plate)}
+.vD .ob.e{background:none;border:1px solid var(--ink)}
+.vD .board{padding:30px 12px 12px;border-radius:8px;perspective:1500px;background:linear-gradient(135deg,#7a5230,#5a3a1e);box-shadow:4px 8px 16px #000a,inset 0 0 0 2px #3a240f}
+.vD .board::before{content:"";position:absolute;z-index:3;left:50%;top:-10px;width:130px;height:46px;margin-left:-65px;border-radius:8px 8px 4px 4px;background:linear-gradient(#e8e8e2,#8d9292);box-shadow:0 2px 4px #0009,inset 0 0 0 1px #3a3d3d}
+.vD .form{position:relative;min-height:530px;background:var(--card);padding:14px 14px 10px;font:14.5px/1.35 var(--f-type);box-shadow:0 1px 3px #0006}
+.vD .form.under{position:absolute;left:12px;right:12px;top:30px;transform:translate(3px,3px) rotate(.5deg)}
+.vD .form.leafsh{position:absolute;left:12px;right:12px;top:30px;opacity:0;pointer-events:none}
+.vD .form.top,.vD .form.leafsh{transform-origin:50% 0;backface-visibility:hidden}
+.vD .chit{background:#ecdca4}
+.vD .seat{display:grid;grid-template-columns:22px 1.15fr 1.15fr 66px;gap:6px;align-items:stretch;padding:4px 0;border-bottom:1px dashed #1e171166}
+.vD .seat.hd{border:0;padding:6px 0 0}.vD .seat small{font:700 11px var(--f-plate);letter-spacing:.16em;text-transform:uppercase;padding-left:6px}
+.vD .seat .ob{align-self:center}
+.vD .cell{min-width:0;padding:4px 6px;border:1px solid #1e171138;background:#ffffff59}
+.vD .cell[data-go]:hover,.vD .pick[data-pick]:hover{background:#fff;border-color:var(--ink)}
+.vD .seat.on .cell{border-color:#1e1711aa}
+.vD .cell b,.vD .pick b{font:700 15px var(--f-plate);letter-spacing:.03em;text-transform:uppercase}
+.vD .cell .pv{float:right;width:40px;height:32px}
+.vD .pick{display:flex;gap:10px;align-items:center;padding:6px 8px;border:1px solid #0000;border-bottom:1px dashed #1e171166}
+.vD .pick.on{border:1px solid #3a2f1f;background:#ffffff80}
+.vD .pick .g{flex:1;min-width:0}.vD .pick .pv{flex:none;width:52px;height:42px}.vD .pick .tr{margin-left:8px}
+.vD .stp{display:inline-grid;place-items:center;width:17px;height:17px;border:1px solid currentColor;line-height:1;margin:0 4px}
+.vD .plr{display:flex;gap:10px}
+.vD table.ld{width:100%;border-collapse:collapse;font-size:12.5px;white-space:nowrap}.vD table.ld td{padding:1px 4px}.vD table.ld .stp{width:15px;height:15px}.vD table.ld tr.on td{outline:0;background:#ffffff8c}
 /* A pocket stopwatch: nickel case, crown and bow at the top, a pusher, an enamel face whose hand reads 0 to 100 over one turn. */
 .watch{position:relative;isolation:isolate;flex:none;width:100px;height:100px;margin-top:30px;border-radius:50%;background:radial-gradient(circle at 35% 28%,#f6f6f0,#b9bcb8 45%,#6c7171);box-shadow:0 6px 12px #000b,inset 0 0 0 1px #3a3d3d;font-family:var(--f-plate);color:#1e1711}
 .watch::before{content:"";position:absolute;left:50%;top:-13px;width:16px;height:15px;margin-left:-8px;border-radius:3px 3px 0 0;background:linear-gradient(90deg,#6c7171,#eeeee8,#6c7171);box-shadow:0 0 0 1px #3a3d3d}
@@ -266,6 +306,11 @@ table.t{border-collapse:collapse;width:100%}table.t td,table.t th{padding:2px 6p
 @keyframes dFlipB{0%{opacity:1;transform:rotateY(0)}99%{opacity:1;transform:rotateY(180deg)}100%{opacity:0;transform:rotateY(180deg)}}
 @keyframes dLate{0%,65%{opacity:0}}
 @keyframes dFade{from{opacity:.25}}
+@keyframes dUnroll{from{width:0}}
+@keyframes dRoll{from{left:-15px}}
+@keyframes dStamp{from{opacity:0;scale:2.4}}
+@keyframes dLift{0%{opacity:1;transform:rotateX(0)}99%{opacity:1;transform:rotateX(110deg)}100%{opacity:0;transform:rotateX(110deg)}}
+@keyframes dLower{from{transform:rotateX(110deg)}}
 @media (prefers-reduced-motion:no-preference){
   .vC .dw,.vC .it{transition:transform .12s}
   .stage .pl,.stage .tab,.stage .st,.vD .closed{transition:filter .12s,translate .12s}
@@ -288,13 +333,23 @@ table.t{border-collapse:collapse;width:100%}table.t td,table.t th{padding:2px 6p
   .vD.in-flipb .leaf.b{animation:dFlipB .6s ease-in-out both}
   .vD.in-flipf .pg.l>*,.vD.in-flipb .pg.r>*{animation:dLate .6s both}
   .vD.in-sel .pg.r>*{animation:dFade .2s both}
+  .sortiesvg .route{animation:mMarch 1.3s linear infinite;animation-delay:var(--t,0s)}
+  .vD.in-unroll .sheet .un{animation:dUnroll .85s cubic-bezier(.4,0,.2,1) both}
+  .vD.in-unroll .sheet .roll{animation:dRoll .85s cubic-bezier(.4,0,.2,1) both}
+  .vD.in-unroll .sheet>.pinh,.vD.in-unroll .wt{animation:dDrop .35s both;animation-delay:calc(.85s + var(--i,0)*.12s)}
+  .vD.in-unroll .doc{animation:dDrop .45s .75s both}
+  .vD.in-step .doc{animation:dDrop .35s both}
+  .vD.in-lift .leafsh{animation:dLift .45s ease-in both}
+  .vD.in-drop .form.top{animation:dLower .45s ease-out both}
+  .vD.in-unroll .stamp{animation:dStamp .25s both;animation-delay:calc(1.4s + var(--i,0)*.25s)}
+  .vD.in-step .stamp{animation:dStamp .25s both;animation-delay:calc(.35s + var(--i,0)*.25s)}
 }
 </style>
 
 <div class="page">
   <header class="intro">
     <h1>Career screens: four layout designs</h1>
-    <p>Prototype. One game stage, four designs for the same eleven screens. Design D is animated. Switch designs with the bar or the left and right arrow keys, and move between screens inside each design or with the screen list. Every name and figure is placeholder content.</p>
+    <p>Prototype. One game stage, four designs for the same eleven screens. Design D is animated and also draws the four sortie screens (briefing, flight check, ammunition, debrief), reached from its Chart or from the screen list. Switch designs with the bar or the left and right arrow keys, and move between screens inside each design or with the screen list. Every name and figure is placeholder content.</p>
   </header>
   <div class="fit" id="fit"><div class="stage" id="stage"></div></div>
   <section class="notes" id="notes"></section>
@@ -308,7 +363,8 @@ table.t{border-collapse:collapse;width:100%}table.t td,table.t th{padding:2px 6p
 
 <script>
 const SCREENS=[['hub','Bridge'],['contracts','Contracts'],['hangar','Hangar'],['crew','Crew'],['market','Market'],['planes','Aircraft'],['zeppelin','Zeppelin'],['standing','Standing'],['ledger','Ledger'],['timeline','Timeline'],['map','Map']];
-const S={v:'A',scr:'hub',anim:'',last:'contracts',sel:{offer:1,plane:1,crew:1,item:1,sale:0,mod:6,port:4}};
+const SORTIE=[['briefing','Briefing'],['flightcheck','Flight check'],['pickpilot','Flight check, pilot sheet'],['pickplane','Flight check, plane sheet'],['ammo','Flight check, ammunition sheet'],['debrief','Debrief']],CLIP=['pickpilot','pickplane','ammo'];
+const S={v:'A',scr:'hub',anim:'',last:'contracts',sel:{offer:1,plane:1,crew:1,item:1,sale:0,mod:6,port:4,seat:0,mount:0}};
 const SK=['Gun','Air','Nerve','Team'],ZONES=['Nose','Left wing','Right wing','Tail','Engine'];
 
 const D={
@@ -320,6 +376,13 @@ const D={
     {job:'Client defence',threat:1,fee:1800,emp:'Sacred Trust',tgt:'Black Hat',until:26,mods:[],bonus:['no client lost, $360'],hidden:0,text:'A payroll transport needs cover to the railhead. The Black Hats know its schedule.'},
     {job:'Zeppelin assault',threat:4,fee:7200,emp:'Hughes Aviation',tgt:'Blake Aviation',until:29,mods:['Night'],bonus:['engines out before the guns, $1,100'],hidden:2,text:'Hughes wants a Blake survey zeppelin brought down over the desert, quietly and without witnesses.'},
     {job:'Duel',threat:2,fee:1800,emp:'Broadway Bomber',tgt:'Black Hat',until:25,mods:[],bonus:['guns only, $300'],hidden:0,text:'One of the Bombers has called out a Black Hat lieutenant and would rather somebody else flew it.'}],
+  seats:[{pilot:0,plane:0},{pilot:3,plane:2},{pilot:1,plane:-1},{pilot:-1,plane:-1}],
+  // Loads per plane: a mount is a gun group (cal, n rounds) or one hardpoint; t indexes ammo or rockets. Stock is what the hold has, null for no limit.
+  loads:{0:[{m:'Guns 1, 2, .60 cal',cal:'.60',n:600,t:0},{m:'Guns 3, 4, .30 cal',cal:'.30',n:1200,t:0},{m:'Hardpoint 1',t:1},{m:'Hardpoint 2',t:1},{m:'Hardpoint 3',t:1},{m:'Hardpoint 4',t:1},{m:'Hardpoint 5',t:0},{m:'Hardpoint 6',t:0}],
+    2:[{m:'Guns 1 to 4, .40 cal',cal:'.40',n:2000,t:0},{m:'Hardpoint 1',t:1},{m:'Hardpoint 2',t:1},{m:'Hardpoint 3',t:1},{m:'Hardpoint 4',t:1},{m:'Hardpoint 5',t:2},{m:'Hardpoint 6',t:2},{m:'Hardpoint 7',t:0},{m:'Hardpoint 8',t:0}]},
+  ammo:[{n:'Slug',st:[30,20,5],price:0},{n:'Armour-piercing',st:[55,85,5],price:95},{n:'Magnesium',st:[60,30,90],price:140},{n:'Explosive',st:[90,45,35],price:210}],
+  rockets:[{n:'Empty',st:[0,0,0],price:0},{n:'Flak rocket',st:[60,25,10],price:45},{n:'Aerial torpedo',st:[95,80,20],price:120},{n:'Flash rocket',st:[5,0,0],price:60}],
+  stock:{'.30':[null,2000,0,0],'.40':[null,3000,1000,0],'.60':[null,0,1200,600]},rstock:[null,12,4,2],
   planes:[
     {name:'Devastator',state:'Ready',cls:'ok',pilot:'The captain',arm:[100,100,96,100,100],guns:'2 × .60 cal, 2 × .30 cal',eng:'Medium, size 3',hard:'4 of 6 rockets',note:'Nothing to repair.'},
     {name:'Fury',state:'In the shop, 1 day',cls:'work',pilot:'“Tex” Marlowe',arm:[55,100,100,100,100],guns:'2 × .50 cal, one damaged',eng:'Light, size 2',hard:'2 of 2 rockets',note:'Nose armour and gun 1. Machine shop, 24 hours, $420. First in the queue.'},
@@ -451,6 +514,40 @@ function mapSvg(w,h){
   <circle class="pulse" cx="${sx.toFixed(0)}" cy="${sy.toFixed(0)}" r="10" fill="none" stroke="var(--red)" stroke-width="2.5"/>
   ${D.ports.map((p,i)=>{const[x,y]=proj(p.lon,p.lat,w,h);return `<g data-sel="port:${i}" class="pin ${on('port',i)}"><rect x="${(x-6).toFixed(0)}" y="${(y-6).toFixed(0)}" width="12" height="12" fill="${i===D.here?'var(--blue)':'var(--red)'}" stroke="#1e1711"/><text x="${(x+p.lx).toFixed(0)}" y="${(y+p.ly).toFixed(0)}" text-anchor="${p.lx<0?'end':'start'}" class="pl-t">${p.name}</text></g>`}).join('')}
   <ellipse class="zep" cx="${cx.toFixed(0)}" cy="${(cy-16).toFixed(0)}" rx="22" ry="7" fill="#e4e2d8" stroke="#1e1711" stroke-width="1.5"/></svg>`}
+// The sortie chart: a made-up large-scale sheet of the passes west of Sky Haven, with the pencil work drawn on it.
+const WP=[[455,150,'Eagle Pass'],[250,268,'Lost Mule Pass'],[400,412,'Cinder Gap']],LAUNCH=[622,300];
+const blob=(cx,cy,rx,ry,s,k)=>Array.from({length:40},(_,i)=>{const a=i/40*6.283,r=k*(1+.13*Math.sin(3*a+s)+.08*Math.sin(5*a+2.3*s));return (cx+rx*r*Math.cos(a)).toFixed(0)+','+(cy+ry*r*Math.sin(a)).toFixed(0)}).join(' ');
+function sortieSvg(after){
+  const ridge=(cx,cy,rx,ry,s)=>[1,.74,.5,.27].map((k,i)=>`<polygon points="${blob(cx,cy,rx,ry,s,k)}" fill="#a98a52" fill-opacity="${(.08+i*.04).toFixed(2)}" stroke="#7a5a2e" stroke-opacity=".75" stroke-width="${i?1:1.5}"/>`).join('');
+  const x=(cx,cy)=>`<path d="M${cx-6} ${cy-6}l12 12m0-12l-12 12" stroke="#3a3a3a" stroke-width="2.2" fill="none"/>`;
+  return `<svg class="sortiesvg" width="700" height="520" viewBox="0 0 700 520"><rect width="700" height="520" fill="#ece5c8"/>
+  ${[0,1,2,3,4,5,6].map(i=>`${i?`<line x1="${i*100}" y1="14" x2="${i*100}" y2="506" stroke="#4d7590" stroke-opacity=".3"/>`:''}<text class="gl" x="${i*100+50}" y="11" text-anchor="middle">${'ABCDEFG'[i]}</text>`).join('')}
+  ${[0,1,2,3,4].map(i=>`${i?`<line x1="14" y1="${i*100}" x2="686" y2="${i*100}" stroke="#4d7590" stroke-opacity=".3"/>`:''}<text class="gl" x="7" y="${i*100+54}" text-anchor="middle">${i+1}</text>`).join('')}
+  ${ridge(330,100,110,60,1)}${ridge(525,215,72,56,2.2)}${ridge(345,305,82,58,.4)}${ridge(140,335,84,72,3.1)}${ridge(500,455,92,42,1.7)}${ridge(292,462,62,38,2.8)}
+  <path d="M40 80C120 110 180 150 225 200S270 330 235 400S170 470 150 506" fill="none" stroke="#6f9bb0" stroke-width="3.5" stroke-linecap="round"/>
+  <ellipse cx="600" cy="392" rx="40" ry="17" fill="#a9c4cc" stroke="#6f9bb0"/>
+  <rect x="14" y="14" width="672" height="492" fill="none" stroke="#1e1711" stroke-width="1.5"/>
+  <text class="big" transform="translate(300,216) rotate(-14)">THE DIVIDE</text>
+  ${WP.map(w=>`<text x="${w[0]+18}" y="${w[1]+26}">${w[2]}</text>`).join('')}
+  <rect x="650" y="320" width="7" height="7" fill="#1e1711"/><rect x="661" y="328" width="7" height="7" fill="#1e1711"/><rect x="647" y="333" width="7" height="7" fill="#1e1711"/>
+  <text x="676" y="358" text-anchor="end" style="font:700 13px var(--f-plate);letter-spacing:.1em">SKY HAVEN</text>
+  <ellipse cx="${LAUNCH[0]}" cy="${LAUNCH[1]}" rx="20" ry="7" fill="#e4e2d8" stroke="#1e1711" stroke-width="1.5"/><text x="${LAUNCH[0]}" y="${LAUNCH[1]-13}" text-anchor="middle">Pandora</text>
+  <g transform="translate(640,76)"><circle r="24" fill="none" stroke="#1e1711"/><polygon points="0,-30 6,0 0,8 -6,0" fill="#1e1711"/><text class="gl" y="-34" text-anchor="middle">N</text></g>
+  <g transform="translate(28,424)"><rect width="216" height="68" fill="#ece5c8" stroke="#1e1711" stroke-width="1.5"/><rect x="4" y="4" width="208" height="60" fill="none" stroke="#1e1711" stroke-width=".7"/><text x="108" y="26" text-anchor="middle" style="font:700 17px var(--f-plate);letter-spacing:.14em">SORTIE CHART</text><text x="108" y="43" text-anchor="middle">Passes west of Sky Haven</text><text x="108" y="58" text-anchor="middle" class="gl">1 : 250,000 &#160; SHEET 23</text></g>
+  <polyline class="route" points="${[LAUNCH,...WP,LAUNCH].map(p=>p[0]+','+p[1]).join(' ')}" fill="none" stroke="#3a3a3a" stroke-width="2" stroke-dasharray="8 5"/>
+  <circle cx="175" cy="165" r="38" fill="#a52c2018" stroke="#a52c20" stroke-width="2" stroke-dasharray="5 4"/><text class="ph" x="88" y="118" style="fill:#a52c20">Medusa, six seen day 21</text>
+  <path d="M70 62${'q14 -16 28 0'.repeat(8)}" fill="none" stroke="#2c4a6e" stroke-width="2"/><text class="ph" x="74" y="40" style="fill:#2c4a6e">Storm from the north-west</text>
+  ${after?x(470,128)+x(488,152)+x(232,240)+x(385,436)+x(418,462)+`<text class="ph" x="470" y="482" style="fill:#a52c20">Ambush. They were waiting.</text><path d="M236 262q-60 -12 -112 22" fill="none" stroke="#3a3a3a" stroke-width="1.6" stroke-dasharray="4 4"/><text class="ph" x="52" y="262">one got away</text>`:''}</svg>`}
+const flies=q=>q.pilot>=0&&q.plane>=0,flightLoad=()=>D.seats.reduce((s,q)=>s+(flies(q)?planeLoad(q.plane):0),0),seatOf=(k,i)=>D.seats.findIndex(q=>q[k]===i),skillLine=c=>SK.map((k,j)=>k+' '+c.skills[j]).join(', ');
+// Ammunition: the options, need and cost of a mount, and what the hold has left of a type once every flying plane is loaded (null for no limit).
+const curSeat=()=>{const fly=D.seats.map((q,i)=>[q,i]).filter(([q])=>flies(q));return fly.find(([,i])=>i===S.sel.seat)||fly[0]};
+const opts=m=>m.cal?D.ammo:D.rockets,need=m=>m.cal?m.n:1,costOf=m=>m.cal?D.ammo[m.t].price*m.n/1000:D.rockets[m.t].price;
+const planeLoad=pi=>D.loads[pi].reduce((s,m)=>s+costOf(m),0),rocketLine=pi=>{const h=D.loads[pi].filter(m=>!m.cal);return `${h.filter(m=>m.t).length} of ${h.length} rockets`};
+const leftOf=(m,t)=>{const st=m.cal?D.stock[m.cal][t]:D.rstock[t];
+  return st==null?null:st-D.seats.filter(flies).flatMap(q=>D.loads[q.plane]).filter(x=>x.cal===m.cal&&x.t===t).reduce((s,x)=>s+need(x),0)};
+const canLoad=(m,t)=>m.t===t||leftOf(m,t)==null||leftOf(m,t)>=need(m);
+function setLoad(m,t){if(canLoad(m,t))m.t=t}
+function stepLoad(m,d){const n=opts(m).length;for(let k=1;k<n;k++){const t=(m.t+d*k+n*n)%n;if(canLoad(m,t)){m.t=t;return}}}
 const dial=(label,v)=>`<div class="dial"><i style="--a:${-120+v*2.4}deg"></i><b>${v}</b><small>${label}</small></div>`;
 const watch=(label,v,tilt)=>`<div class="watch" style="transform:rotate(${tilt}deg)"><u></u><span class="face"><em class="n0">100</em><em class="n25">25</em><em class="n50">50</em><em class="n75">75</em><small>${label}</small><b>${v}</b><i style="--a:${v*3.6}deg"></i></span></div>`;
 
@@ -512,7 +609,7 @@ const B={
     ['Pages','Always one spread. The left page lists, the right page shows the picked entry and holds the paper plaques. Pasted photos, telegrams and string tags carry the detail.'],
     ['What it needs','The scrapbook art the career already draws on, widened or kept at 4:3, plus the tab strip. The smallest step from the current screens.']],
   frame(l,r,over=''){return `<div class="vB"><div class="book"><div class="pg l">${l}</div><div class="pg r">${r}</div>${over}</div><div class="ribbon"></div><div class="ix">${SCREENS.map(([k,t])=>`<span class="${S.scr===k?'on':''}" data-go="${k}">${t}</span>`).join('')}</div><div class="tagtop">Day ${D.day}, week ${D.week} &nbsp; Cash ${money(D.cash)} &nbsp; Heat ${D.heat} &nbsp; Payday in ${D.pay.days} days</div></div>`},
-  plq:l=>`<div class="plq">${l.map(t=>`<span class="pl ${t[0]==='!'?'off':''}" ${t==='Back'?'data-go="hub"':''}>${t.replace('!','')}</span>`).join('')}</div>`,
+  plq:l=>`<div class="plq">${l.map(t=>`<span class="pl ${t[0]==='!'?'off':''}" ${t==='Back'?'data-go="hub"':t==='Fly'&&S.v==='D'?'data-go="briefing"':''}>${t.replace('!','')}</span>`).join('')}</div>`,
   hub(){const o=D.offers[1];return B.frame(`<h2>The ${D.zep}</h2><div class="paste postcard" style="transform:rotate(-1.2deg);margin:4px 6px 14px"><div class="art"></div><div class="hand" style="font-size:18px;margin-top:4px">Moored at Sky Haven, Colorado Free State. Lawless port, shipyard.</div></div><table class="t" style="font-size:17px">${[['Cash',money(D.cash)],['Debt',money(D.debt)],['Heat','32, fees are cut'],['Fame','18'],['Hangar deck','5 of 8 planes'],['Quarters','8 of 10 berths'],['Hold','9 of 12 crates'],['Payday','in 5 days, '+money(2470)]].map(r=>`<tr><td>${r[0]}</td><td class="n">${r[1]}</td></tr>`).join('')}</table>`,
     `<h2>This week</h2><div class="wk">${[23,24,25,26,27,28,29].map(d=>`<div class="${d===D.day?'today':''}" data-go="timeline"><b>${d}</b><span class="hand" style="font-size:13px">${d===D.day?'Sky Haven':D.events.filter(e=>e.day===d).map(e=>e.t.split(/[:,]| out| level/)[0]).join('; ')}</span></div>`).join('')}</div>
     <div class="paste tele" style="margin:14px 20px 0 0;transform:rotate(.8deg)" data-go="contracts">Standing orders = ${o.job} for ${o.emp} stop Medusa raiders over the passes stop Storm stop Due day ${o.until} stop Fee $5,150</div>
@@ -583,7 +680,8 @@ const M={
     ['Hub','The chart itself: ports, the route and the trip tag. The orders telegram, the week’s note and a clipping lie on it; two stopwatches for heat and fame and the closed log rest at its edge.'],
     ['Pages','B’s spreads inside the log, a little smaller, with the chart visible around it. A click on the chart, or the Chart tab, puts the log away.'],
     ['Motion','The log flies in from its corner and opens on its spine, a leaf turns between screens, and it goes back to the corner on closing. The zeppelin bobs, the route marches and the lamp sways.'],
-    ['What it needs','The parchment map and the scrapbook art the career already has, a closed-cover picture and the rail. The opening and the page turn are 3D rotations the engine would have to draw.']],
+    ['Sortie','Fly the patrol on the Chart, or Fly in the Contracts spread, rolls a sortie chart out over the strategic chart with the two watches as weights. Objectives and threats are pinned on it. The orders slip and the roster clipboard take turns beside it. The clipboard’s top sheet is the four seats, with Launch under it; a seat’s pilot, plane or load lifts that sheet to a pick list or the armourer’s chit. On the chit each mount is a row, and the list under it shows what the hold has for the focused mount; a line or the row’s arrows change the load. The debrief stamps the same chart.'],
+    ['What it needs','The parchment map and the scrapbook art the career already has, a closed-cover picture and the rail. The opening and the page turn are 3D rotations the engine would have to draw. The unroll is a widening crop and a moving roller strip.']],
   tabs:[['hub','Chart'],['contracts','Contracts'],['hangar','Hangar'],['crew','Crew'],['market','Market'],['planes','Aircraft'],['zeppelin','Zeppelin'],['standing','Standing'],['ledger','Ledger'],['timeline','Timeline']],
   at(p){const[x,y]=proj(p.lon,p.lat,1240,640);return[x+20,y+68]},
   table(live){const p=D.ports[S.sel.port],[x,y]=M.at(p),[hx,hy]=M.at(D.ports[D.here]),o=D.offers[1];
@@ -594,7 +692,7 @@ const M={
     <div class="tag" style="left:${x<300?x+18:x-252}px;top:${y+14}px;width:234px"><b style="font:700 19px var(--f-plate)">${p.name}</b><br>${p.nation}<br>${portLine(p)}<br>${portTags(p)}<div style="margin-top:6px"><span class="pl ${S.sel.port===D.here?'off':''}">Travel</span></div></div>
     <div style="left:330px;top:566px;display:flex;gap:30px">${watch('Heat',D.heat,-9)}${watch('Fame',D.fame,7)}</div>
     <div class="paste clip" style="left:600px;top:606px;width:250px;transform:rotate(-2deg)"><b>Black Hats Raid Blake Convoy</b>Air Action Weekly. Empire State doubles its bounty on air pirates.</div>
-    <div class="col" style="left:872px;top:462px;width:200px"><div class="paste" style="transform:rotate(1deg)"><b style="font:700 17px var(--f-plate);text-transform:uppercase">Moored at Sky Haven</b><br>Colorado Free State<br>Lawless port, shipyard</div><span class="pl">Wait a day</span><span class="pl">Skip to the Fury</span></div>
+    <div class="col" style="left:872px;top:462px;width:200px"><div class="paste" style="transform:rotate(1deg)"><b style="font:700 17px var(--f-plate);text-transform:uppercase">Moored at Sky Haven</b><br>Colorado Free State<br>Lawless port, shipyard</div><span class="pl" data-go="briefing">Fly the patrol</span><span class="pl">Wait a day</span><span class="pl">Skip to the Fury</span></div>
     ${live?`<div class="closed" style="left:1096px;top:486px" data-go="${S.last}"><span class="lbl">Flight log<small>${D.gang}</small></span></div>`:''}`},
   frame(top){return `<div class="vD in-${S.anim}"><div class="map">${mapSvg(1240,640)}</div><div class="vB hubl">${M.table(!top)}</div><div class="lampl"></div>${top||(S.anim==='close'?'<div class="veil out"></div>':'')}<div class="vA">${A.rail(M.tabs,{map:'hub'})}</div></div>`},
   hub(){return M.frame('')},
@@ -602,18 +700,81 @@ const M={
   page(k){const f=B.frame;
     B.frame=(l,r)=>M.frame(`<div class="veil" data-go="hub"></div><div class="vB bookwrap"><div class="book"><div class="half r"><div class="pg r">${r}</div><div class="ribbon"></div></div><div class="half l"><div class="pg l">${l}</div><div class="back"><span class="lbl">Flight log<small>${D.gang}</small></span></div></div>${S.anim==='flipf'?'<div class="leaf f"></div>':S.anim==='flipb'?'<div class="leaf b"></div>':''}</div></div>`);
     try{return B[k]()}finally{B.frame=f}},
+  // The sortie screens share one frame: the sortie chart unrolled on the left, the step's working document on the right.
+  sortie(k,doc){const after=k==='debrief',pin=(x,y,n,c,i)=>`<span class="pinh" style="left:${x}px;top:${y}px;--c:${c};--i:${i}">${n}</span>`;
+    const tabs=after?[['hub','Chart'],['debrief','Debrief'],[S.last,'Flight log']]:[['hub','Chart'],['briefing','Briefing'],['flightcheck','Flight check'],['debrief','Launch']];
+    return `<div class="vD in-${S.anim}"><div class="map">${mapSvg(1240,640)}</div><div class="veil soft"></div><div class="vB hubl">
+    <div class="sheet" style="left:36px;top:84px"><div class="un">${sortieSvg(after)}</div>${WP.map((w,i)=>pin(w[0],w[1],i+1,'#2c4a6e',i)).join('')}${pin(175,165,'','#a52c20',3)}
+    ${after?pin(512,436,'!','#a52c20',4)+WP.map((w,i)=>`<span class="stamp ok" style="left:${w[0]+24}px;top:${w[1]-42}px;--i:${i}">Swept</span>`).join('')+'<span class="stamp" style="left:108px;top:196px;--i:3">5 of 6 down</span>':''}<div class="roll"></div></div>
+    <div class="wt" style="left:2px;top:44px;--i:5">${watch('Heat',D.heat,38)}</div><div class="wt" style="left:4px;top:536px;--i:6">${watch('Fame',D.fame,-12)}</div>
+    ${doc}</div><div class="lampl"></div><div class="vA">${A.rail(tabs,{pickpilot:'flightcheck',pickplane:'flightcheck',ammo:'flightcheck'})}</div></div>`},
+  briefing(){const o=D.offers[1];return M.sortie('briefing',`<div class="paste orders doc" style="left:770px;top:76px;width:470px;transform:rotate(.7deg)">
+    <div class="kv"><span class="ttl">Sortie orders</span><span>Day ${D.day}, Sky Haven</span></div>
+    <p>${o.job} ${stars(o.threat)} for the ${o.emp}, against ${o.tgt}. ${o.mods.join(', ')} over the passes.</p><p>${o.text}</p>
+    <h5>Objectives</h5>${WP.map((w,i)=>`<div><span class="ob">${i+1}</span>Sweep ${w[2]}</div>`).join('')}<div><span class="ob e"></span>Down every raider met</div>
+    <h5>Bonus</h5><div class="kv"><span>★ Down an ace</span><span>$900</span></div><div class="dim">Two more items the radio room cannot read yet.</div>
+    <h5>Known threats</h5><div>Medusa raiders, six reported at B2 on day 21.</div><div>Storm from the north-west: poor sight, rough air.</div>
+    <h5>Terms</h5>${kv('Fee','$5,150')}${kv('Salvage','no extra picks')}${kv('Expenses','not paid')}</div>
+    <div class="plr doc" style="left:800px;top:650px"><span class="pl" data-go="flightcheck">Flight check</span><span class="pl" data-go="contracts">Back to the log</span></div>`)},
+  // The clipboard: the roster is the top sheet; a seat's pilot, plane or load lifts it to the sheet beneath.
+  clip(k,sheet,cls=''){return M.sortie(k,`<div class="board doc" style="left:764px;top:70px;width:484px"><div class="form under"></div><div class="form top ${cls}">${sheet}</div>${S.anim==='lift'?`<div class="form leafsh">${M.roster()}</div>`:''}</div>
+    <div class="plr doc" style="left:770px;top:656px">${k==='flightcheck'?'<span class="pl" data-go="debrief">Launch</span><span class="pl">Wait a day</span><span class="pl" data-go="briefing">Briefing</span>':'<span class="pl" data-go="flightcheck">Back to the roster</span><span class="pl" data-go="debrief">Launch</span>'}</div>`)},
+  roster(){const n=D.seats.filter(flies).length,cell=(i,go,body)=>`<div class="cell" ${go?`data-sel="seat:${i}" data-go="${go}"`:''}>${body}</div>`;
+    return `<div class="kv"><span class="ttl">Flight roster</span><span>${n} of 4 seats fly</span></div>
+    <div class="seat hd"><span></span><small>Pilot</small><small>Plane</small><small>Load</small></div>
+    ${D.seats.map((q,i)=>{const c=D.crew[q.pilot],p=D.planes[q.plane];return `<div class="seat ${on('seat',i)}"><span class="ob">${i+1}</span>
+      ${cell(i,i?'pickpilot':'',c?`<b>${c.name}</b><div class="it-s">${SK.map((k,j)=>k+' '+c.skills[j]+(j===1?'<br>':' ')).join('')}</div>${i?'':'<div class="it-s">Always flies seat 1</div>'}`:'<b class="dim">No pilot</b><div class="it-s">Pick one</div>')}
+      ${cell(i,'pickplane',p?`<div class="pv">${planeSvg(p,'#1e1711')}</div><b>${p.name}</b><div class="it-s ${p.cls}">${p.state}</div>`:'<b class="dim">No plane</b><div class="it-s">Pick one</div>')}
+      ${cell(i,flies(q)?'ammo':'',flies(q)?`<b>${money(planeLoad(q.plane))}</b><div class="it-s">${rocketLine(q.plane)}</div>`:'<span class="dim">Stays aboard</span>')}</div>`}).join('')}
+    <div class="kv" style="border-top:2px solid;margin-top:8px"><b>Loadouts, if all is fired</b><b>${money(flightLoad())}</b></div>
+    <div class="hand" style="font-size:17px;margin-top:4px">${n} ${n===1?'plane':'planes'} against three stars. The Fury is out of the shop tomorrow.</div>`},
+  flightcheck(){return M.clip('flightcheck',M.roster())},
+  pickpilot(){const s=S.sel.seat,cur=D.seats[s],lock=s===0,go=i=>lock?'':`data-pick="pilot:${i}" data-go="flightcheck"`;
+    const row=(c,i)=>{const at=seatOf('pilot',i),out=c.cls==='bad'||i===0;
+      return `<div class="pick ${cur.pilot===i?'on':''} ${out&&cur.pilot!==i?'dim':''}" ${out?'':go(i)}><div class="g"><b>${c.name}</b>${traits(c)}<div class="it-s">${skillLine(c)}</div><div class="it-s">${c.rec}</div></div><span class="${c.cls}">${i===0?'Always seat 1':c.cls==='bad'?c.status:at>=0?'Seat '+(at+1):'Free'}</span></div>`};
+    return M.clip('pickpilot',`<div class="kv"><span class="ttl">Pilot for seat ${s+1}</span><span>4 pilots aboard</span></div>
+    ${D.crew.map((c,i)=>/Captain|Pilot/.test(c.role)?row(c,i):'').join('')}<div class="pick" ${go(-1)}><div class="g"><b>Leave the seat empty</b></div></div>
+    <div class="hand" style="font-size:17px;margin-top:8px">${lock?'The captain always flies seat 1.':'A pilot who already has a seat swaps places. Ten rows fit a sheet; a longer list scrolls.'}</div>`)},
+  pickplane(){const s=S.sel.seat,cur=D.seats[s];
+    const row=(p,i)=>{const at=seatOf('plane',i),out=p.cls!=='ok'&&p.cls!=='warn';
+      return `<div class="pick ${cur.plane===i?'on':''} ${out?'dim':''}" ${out?'':`data-pick="plane:${i}" data-go="flightcheck"`}><div class="pv">${planeSvg(p,'#1e1711')}</div><div class="g"><b>${p.name}</b><div class="it-s">${p.guns}</div><div class="it-s">${p.hard}; ${p.eng}</div></div><span class="${p.cls}">${out?p.state:at>=0?'Seat '+(at+1):p.state}</span></div>`};
+    return M.clip('pickplane',`<div class="kv"><span class="ttl">Plane for seat ${s+1}</span><span>5 of 8 on the deck</span></div>
+    ${D.planes.map(row).join('')}<div class="pick" data-pick="plane:-1" data-go="flightcheck"><div class="g"><b>Leave the seat without a plane</b></div></div>
+    <div class="hand" style="font-size:17px;margin-top:8px">A plane already in a seat swaps places. A plane in the shop or wrecked cannot fly.</div>`)},
+  // The armourer's chit: one row per mount; the lower list is what the hold has for the focused mount, and picking a line or stepping the row changes its load.
+  ammo(){const cs=curSeat();if(!cs)return M.clip('ammo','<div class="ttl">Armourer’s chit</div><p>No seat flies.</p>','chit');
+    const[q,si]=cs,p=D.planes[q.plane],L=D.loads[q.plane],mi=Math.min(S.sel.mount,L.length-1),m=L[mi],num=v=>v.toLocaleString('en-US'),fly=D.seats.map((f,i)=>[f,i]).filter(([f])=>flies(f));
+    return M.clip('ammo',`<div class="kv"><span class="ttl">Armourer’s chit</span><span>No. 0231</span></div>
+    <div class="sub" style="margin:6px 0 0">${fly.map(([f,i])=>`<span class="${i===si?'on':''}" data-sel="seat:${i}">Seat ${i+1}, ${D.planes[f.plane].name}</span>`).join('')}</div>
+    <div style="background:var(--card);padding:3px 10px">${D.crew[q.pilot].name}; ${p.guns}</div>
+    <table class="t ld" style="margin-top:6px"><tr><th>Mount</th><th>Load</th><th class="n">Count</th><th class="n">Cost</th></tr>
+    ${L.map((x,i)=>`<tr class="${i===mi?'on':''}" data-sel="mount:${i}"><td>${x.m}</td><td>${i===mi?'<span class="stp" data-step="-1">‹</span>':''}${opts(x)[x.t].n}${i===mi?'<span class="stp" data-step="1">›</span>':''}</td><td class="n">${x.cal?num(x.n):x.t?1:''}</td><td class="n">${costOf(x)?money(costOf(x)):''}</td></tr>`).join('')}</table>
+    <div class="kv" style="margin-top:10px;align-items:baseline"><h5 style="border:0;margin:0">In the hold for ${m.cal?m.cal+' cal guns':'a hardpoint'}</h5>${m.cal?'':'<span data-all style="border-bottom:1px solid">Same on all hardpoints</span>'}</div>
+    <table class="t ld"><tr><th></th><th>Load</th><th class="n">Dmg</th><th class="n">Arm</th><th class="n">Fire</th><th class="n">Hold</th><th class="n">Price</th></tr>
+    ${opts(m).map((o,t)=>{const l=leftOf(m,t),none=o.n==='Empty';return `<tr class="${m.t===t?'on':''} ${canLoad(m,t)?'':'dim'}" data-load="${t}"><td>${m.t===t?'●':'○'}</td><td>${o.n}</td><td class="n">${none?'':o.st[0]}</td><td class="n">${none?'':o.st[1]}</td><td class="n">${none?'':o.st[2]}</td><td class="n">${none?'':l==null?'no limit':num(l)}</td><td class="n">${none?'':o.price?money(o.price)+(m.cal?' per 1,000':''):'free'}</td></tr>`}).join('')}</table>
+    <div class="kv" style="border-top:2px solid;margin-top:8px"><b>This plane ${money(planeLoad(q.plane))}</b><b>The flight ${money(flightLoad())}</b></div>
+    <div class="hand" style="font-size:16px;margin-top:2px">Hold is what is left once every plane is loaded.</div>`,'chit')},
+  debrief(){const o=D.offers[1],met='<b class="ok">met</b>';return M.sortie('debrief',`<div class="paste orders doc" style="left:770px;top:76px;width:470px;transform:rotate(.6deg)">
+    <div class="kv"><span class="ttl">After-action report</span><span>Day ${D.day}</span></div><p>${o.job} for the ${o.emp}: completed.</p>
+    <h5>Objectives</h5>${WP.map((w,i)=>`<div class="kv"><span><span class="ob">${i+1}</span>Sweep ${w[2]}</span>${met}</div>`).join('')}<div class="kv"><span><span class="ob e"></span>Down every raider met</span><b class="bad">5 of 6</b></div>
+    <h5>Bonus</h5>${kv('★ Down an ace, $900',met)}${kv('★ No plane lost, $400 (was unread)',met)}<div class="bad">Ambush at Cinder Gap (was unread)</div>
+    <h5>The bill</h5>${kv('Fee','$5,150')}${kv('Bonus','$1,300')}${kv('Ammunition fired','-$375')}${kv('Repairs, Brigand wing','-$610')}<div class="kv" style="border-top:2px solid"><b>Net</b><b>$5,465</b></div>
+    <h5>The flight</h5>${kv('The captain','2 downed')}${kv('Sam Okafor','3 downed; lightly hurt, 3 days')}
+    <h5>Standing</h5>${kv('Colorado Free State +6, Medusa -8','Heat +2, fame +3')}</div>
+    <div class="plr doc" style="left:800px;top:650px"><span class="pl">Salvage</span><span class="pl" data-go="hub">Back to the chart</span></div>`)},
 };
 M.tabs.slice(1).forEach(([k])=>{M[k]=()=>M.page(k)});
 
 /* ================= switcher ================= */
 const V={A,B,C,D:M},stage=document.getElementById('stage'),fit=document.getElementById('fit'),scr=document.getElementById('scr');
-scr.innerHTML=SCREENS.map(([k,t])=>`<option value="${k}">${t}</option>`).join('');
+scr.innerHTML=SCREENS.map(([k,t])=>`<option value="${k}">${t}</option>`).join('')+SORTIE.map(([k,t])=>`<option value="${k}">D only: ${t}</option>`).join('');
 let prev={v:'',scr:''};
 // How design D arrives at this render: the log opening, a leaf turning, the log put away, or a pick on the same screen.
 function arrival(){
   if(S.v!=='D')return '';
-  const page=s=>s!=='hub'&&s!=='map',ix=s=>M.tabs.findIndex(t=>t[0]===s);
-  if(prev.v!=='D')return page(S.scr)?'open':'hub';
+  const page=s=>s!=='hub'&&s!=='map',ix=s=>M.tabs.findIndex(t=>t[0]===s),sortie=s=>SORTIE.some(x=>x[0]===s),wasSortie=prev.v==='D'&&sortie(prev.scr);
+  if(sortie(S.scr))return !wasSortie?'unroll':prev.scr===S.scr?'sel':prev.scr==='flightcheck'&&CLIP.includes(S.scr)?'lift':S.scr==='flightcheck'&&CLIP.includes(prev.scr)?'drop':'step';
+  if(prev.v!=='D'||wasSortie)return page(S.scr)?'open':'hub';
   if(prev.scr===S.scr||(!page(prev.scr)&&!page(S.scr)))return 'sel';
   if(!page(prev.scr))return 'open';
   if(!page(S.scr))return 'close';
@@ -622,7 +783,7 @@ function arrival(){
 function render(){
   const d=V[S.v];
   S.anim=arrival();
-  if(S.v==='D'&&S.scr!=='hub'&&S.scr!=='map')S.last=S.scr;
+  if(S.v==='D'&&S.scr!=='hub'&&M.tabs.some(t=>t[0]===S.scr))S.last=S.scr;
   // A negative delay on the running clock keeps the looping animations in step across re-renders.
   stage.style.setProperty('--t',-(performance.now()/1000%3600).toFixed(2)+'s');
   stage.innerHTML=(d[S.scr]||d.hub)();
@@ -632,12 +793,18 @@ function render(){
   document.getElementById('notes').innerHTML=`<h2>${S.v}: ${d.name}</h2>${d.notes.map(n=>`<p><b>${n[0]}</b>${n[1]}</p>`).join('')}<p class="state">design ${S.v} / screen ${S.scr} / picked ${Object.entries(S.sel).map(e=>e.join(' ')).join(', ')}</p>`;
 }
 function go(v,s){S.v=v;S.scr=s;const h='#'+v.toLowerCase()+'-'+s;if(location.hash===h)render();else location.hash=h}
-function fromHash(){const m=/^#([abcd])-(\w+)$/.exec(location.hash);if(m&&SCREENS.some(x=>x[0]===m[2])){S.v=m[1].toUpperCase();S.scr=m[2]}render()}
+function fromHash(){const m=/^#([abcd])-(\w+)$/.exec(location.hash);if(m&&[...SCREENS,...SORTIE].some(x=>x[0]===m[2])){S.v=m[1].toUpperCase();S.scr=m[2]}render()}
 const cycle=n=>go('ABCD'[('ABCD'.indexOf(S.v)+n+4)%4],S.scr);
 stage.addEventListener('click',e=>{
-  const s=e.target.closest('[data-sel]'),g=e.target.closest('[data-go]');
+  const s=e.target.closest('[data-sel]'),g=e.target.closest('[data-go]'),p=e.target.closest('[data-pick]');
+  // A pick puts the pilot or plane in the selected seat; one that already has a seat swaps places.
+  if(p){const[k,v]=p.dataset.pick.split(':'),a=D.seats[S.sel.seat],o=+v>=0&&D.seats.find(q=>q[k]===+v);if(o)o[k]=a[k];a[k]=+v}
   if(s){const[k,i]=s.dataset.sel.split(':');S.sel[k]=+i}
-  if(g)go(S.v,g.dataset.go);else if(s)render();
+  // A load action changes the focused mount of the chit's plane: a picked line, a step along the options, or the same rocket on every hardpoint.
+  const a=e.target.closest('[data-load],[data-step],[data-all]');
+  if(a){const L=D.loads[curSeat()[0].plane],m=L[Math.min(S.sel.mount,L.length-1)],d=a.dataset;
+    if(d.load)setLoad(m,+d.load);else if(d.step)stepLoad(m,+d.step);else L.filter(x=>!x.cal).forEach(x=>setLoad(x,m.t))}
+  if(g)go(S.v,g.dataset.go);else if(s||a)render();
 });
 document.getElementById('prev').onclick=()=>cycle(-1);
 document.getElementById('next').onclick=()=>cycle(1);
