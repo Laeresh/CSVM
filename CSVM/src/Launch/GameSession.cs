@@ -62,6 +62,11 @@ public partial class GameSession : Node3D
     // any map, so the seat keeps its index there without ever opening a gate.
     private static readonly Vector3 UnplacedSeat = new(0f, 1e7f, 0f);
 
+    // A generated stage's start when no career sortie gives one. The borrowed chapter's own spawns stand on
+    // ground the desert may bury, as a career job the desert cannot host showed.
+    private static readonly SpawnPoint GeneratedStart = new(
+        new Vector3(Mech3.GeneratedWorld.Centre.X, Mech3.GeneratedWorld.SpawnAltitude, Mech3.GeneratedWorld.Centre.Y), 0f);
+
     // Everything this launch settled, parsed and resolved once (see SessionSpec), the command
     // line verbatim, or the launchscreen's pick (SessionSpec.FromMenu). Every consumer below reads
     // it and nothing re-derives a launch setting; the pristine command line stays on the Launcher.
@@ -2198,6 +2203,7 @@ public partial class GameSession : Node3D
         // there through the list walk, on the Instant Action start state. A career sortie likewise.
         var spawnList = _courseRun?.Course is { } flownCourse ? new List<SpawnPoint> { flownCourse.Start }
             : _career is { } careerStart ? new List<SpawnPoint> { careerStart.Start }
+            : _spec.GeneratedSeed != null ? new List<SpawnPoint> { GeneratedStart }
             : _spawnPicker.LoadSpawnList(state.MissionZrdr, iaScenario);
         int spawnBase = _spawnPicker.ChooseSpawnBase(spawnList);
         _spawnPicker.PlanTeams(spawnList, spawnBase);
