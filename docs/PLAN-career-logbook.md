@@ -120,7 +120,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 30. ☐ Salvage spread
 31. ☐ Gang roster: a logbook per gang
 32. ☑ The sortie frame: the sortie chart on the table
-33. ☐ Briefing on the sortie chart
+33. ☑ Briefing on the sortie chart
 34. ☐ Flight check: the roster clipboard and its pick sheets
 35. ☐ The armourer's chit: ammunition types
 36. ☐ Debrief on the stamped chart
@@ -1584,7 +1584,89 @@ commands step through the sortie's steps.
 **⚠ Traps.** The stopwatches are the hub's (B14) moved onto the sheet, not second pictures with
 their own values. The rail's Launch is an action and not a page; it refuses while no seat flies.
 
-## C33 ☐ Briefing on the sortie chart
+## C33 ☑ Briefing on the sortie chart
+
+**Landed.** The sortie's briefing is the logbook's: the sortie chart's window shows the sortie's own map with a
+numbered pin on each objective's site and a red pin on each known threat, and the typed orders slip lies beside it, a
+card thrown at the prototype's 0.7 degrees, over FLIGHT CHECK and BACK TO THE LOG. The briefing no longer waits for
+C34: `OriginalLogbookScreen` owns the briefing screen for good, and `SortieFrame` stays only for the flight check,
+whose scrapbook board the briefing's FLIGHT CHECK opens until C34 lands (its RETURN TO BRIEFING and Back land on the new
+briefing, since every door into the screen does). C34 drops the switch. By file:
+- `UI/Menu/Original/CareerSortieBriefing.cs` (new, with its `.uid`): the page on C32's base. `Map` is the draft's
+  `Window` at the window's shape. `ComposeMap` lays a `pin_threat` on each threat, then a `pin_objective` with its
+  objective's number on each site that lands in the window, the head on the site. The slip (`orders_slip`, body 642,
+  63, 392x467) types SORTIE ORDERS, the job's board head (`CareerContractsContent.BoardHead`), the briefing's text
+  without its objective lines, then from its foot up OBJECTIVES, BONUS, KNOWN THREATS and TERMS. An objective's row
+  carries its pin's number on a small pin while a site of it lands in the window; one with none gets a grey pin with
+  no number. BONUS lists what the radio revealed (`Revealed`) and "N more item(s) the radio room cannot read yet."
+  (`ContractModifiers.Hidden` less `Jobs.Reveals`); KNOWN THREATS the revealed ambush or double-cross, the weather
+  ("Weather: bright", the table's label) and the night; TERMS the four `TermText` lines; an empty section reads "None.". The text takes the room left between
+  the job and the sections, a wrapped `BoardLine` whose `Height` the renderer shrinks it to (a `ponytail:` comment
+  marks phase 6's longer original briefings, which may want the slip's further sheets). FLIGHT CHECK keeps the briefing
+  board's key (`GoToFlightCheck`) and steps on as the rail does; BACK TO THE LOG (`ReturnToCabin`) goes to the
+  Contracts spread, as Back does.
+- `UI/Campaign/CareerSortiePages.cs`, `CareerSortieDraft`: `Sites`, `Threats` and `Window` (the two TODOs below).
+  The scrapbook's briefing board is unchanged.
+- `UI/Menu/Original/CareerSortiePage.cs`: `ComposeMap` (the step's pins over the sheet's frame, called with the window
+  as an `EscapeMap` over `Map`'s world rectangle, `Window`), and `Go` protected for a page's own plaques. The
+  `ponytail:` on `Map` is gone.
+- `UI/Menu/Original/OriginalLogbookScreen.cs`: the briefing's page is a `CareerSortieBriefing`; `Owns` and the routing
+  take the briefing always and the flight check while `SortieFrame` stands (`Framed`). The `career:sortie-frame` pose
+  stays, now the briefing with the frame switched on for the flight check.
+- Tests in `CSVM.Tests/OriginalLogbookTests.cs`: the slip is a tilted card with its head, the job, the briefing's text,
+  the four sections and the terms, and FLIGHT CHECK, the flight check's RETURN TO BRIEFING and BACK TO THE LOG walk
+  flight check, briefing and Contracts with the switch off; over a strike on a chapter sheet each objective pin and the
+  flak's threat pin, carried back through the window's crop, lands within 1.5 px of where the whole sheet shows its
+  site, the reserve's row on the slip has a grey pin with no number, and an ambush flight gets no pin; over a generated world the
+  window's crop of the chart puts each point within 2 px of where `GeneratedMap` draws it. C32's frame test now
+  stands on the flight check, whose document is still empty.
+- Docs: a new `CareerSortieBriefing` entry and index bullet; the `CareerSortiePages`, `OriginalLogbookScreen` and
+  `CareerSortiePage` entries; the `--career-logbook` bullet in `docs/cli.md`.
+
+*Which objectives and threats carry a position before the flight* (the first TODO,
+`CSVM/src/UI/Campaign/CareerSortiePages.cs`, `Sites` and `Threats`). An objective's sites are: `DestroyTargets`, each
+non-flak target (`MissionSpec.Targets`); `DestroyAce`, the first-wave flight marked `Ace`; `DestroyWave` of the first
+wave, each first-wave flight, less the ace where the job has a `DestroyAce` too (a bounty's escort); `DestroyCannons`,
+`DestroyZeppelin` and `CaptureCargo`, `MissionSpec.EnemyZeppelin`; `EscortHull`, `MissionSpec.Client`. The reserve's
+`DestroyWave` has none: its flights come in during the flight, from the side opposite the start
+(`MissionGenerator.cs:609`), and the text tells it only as a count and a trigger. The known threats are the first-wave
+flights no objective pins (an assault's or a cargo raid's escort, an escort job's raiders) and a strike's flak; a
+ground defence's flak is the client's own (`MissionGenerator.cs:478`). An objective with no site in the window gets no
+pin on the chart, and its row on the slip a grey pin with no number where a pinned one's carries its number. Nothing hidden can leak: the draft's `MissionSpec` comes from `CareerSorties.Generate`,
+and the ambush (`CareerSorties.cs:301`), the third parties, the double-cross and the bonuses are added only at the
+launch (`CareerDirector.cs:294` to `:316`), so no pin reads them; `Threats` also takes the first wave alone.
+
+*The crop for the wide window* (the second TODO, `CareerSortieDraft.Window`). The window is 560x410; `ChartFrame`
+(213, 19, 780, 580, 567x561) holds the chart on C2's sheet and on Hawaii's (the scrapbook capture shows that sheet's
+chart running from about x 207 to 785 and y 16 to 585). The band is the frame's full width, 567x415 at the window's
+shape, so a sheet pixel draws at 0.99 authored pixels. It slides up or down to centre the rows of the pins that land in
+the frame's width, clamped inside the frame, or stands in the frame's middle with no pin. Its world rectangle runs on
+linearly from the map's own clip and world windows, which hold one scale over the whole sheet. Over a generated world
+the same band crops the rendered chart's crop, so the world's far north or south (about a quarter of its height) can
+lie outside the window.
+
+*The unroll and the generated map.* The page shows the picture `CareerSortieDraft.Open` already holds: `Open` renders
+or reads the cached map (`GeneratedMap.Ensure`) before the briefing opens, so the unroll waits for it, and a render that
+fails leaves the bare paper with no pins.
+
+*The captures* (`RunProbe.ps1 -Resolution 1920x1080 --menu=career:<pose> --career-logbook --presentation=original
+--det --mute --frames=120`), in the orchestrator's `.scratch/logbook/captures/C33/`: `briefing-1920x1080` (the
+`career:briefing` aid, a threat-1 client defence for Hollywood Knight against Black Hat over the Hawaii sheet) shows the
+island in the window with two pins numbered 1 side by side on its west-central interior, the two first-wave raiders,
+where the scrapbook's board (`scrap-briefing.png`, the same pose without `--career-logbook`) plants its two flags; the slip lists
+the text, objective 1 with its numbered pin and the reserve's with a blank one, BONUS and KNOWN THREATS "None.", and
+the four terms. `briefing-desert-1920x1080` (`career:briefing-desert`, a threat-2 strike over the Mojave for Blake
+Aviation against Medusa) shows the generated desert in the window, the five supply dumps' pins numbered 1 in a tight
+cluster at B2 with the five defenders' pins numbered 2 in a ring round them, and the slip with "Weather: bright" under
+KNOWN THREATS. Zoomed crops: `crop-chapter-slip.png`, `crop-desert-pins.png`.
+
+*Runs on lb-c33:* units `OriginalLogbookTests`, `OriginalCareerTests`, `OriginalCoverageTests`, `PageOverlayTests`,
+`LogbookArtTests`, `ComposedBoardTests`, `CareerBriefingMapTests`, `GeneratedMapTests`, `OriginalCareerSidesTests` and
+`CareerSortieTests`, 136 passed; `-Filter career` 26 engine suites passed; `-Filter menu-original` 36 passed.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The briefing pins the objectives and the known threats on the sortie chart and shows a
 typed orders slip beside it: the job, its text, the objectives, the bonus, the unread items, the
@@ -1605,11 +1687,13 @@ world rectangle; the pins, the flight line and the threat marks are drawn by the
 rectangle. The briefing's source stays open, so career phase 6 can give it a campaign mission, and
 the slip can run to several sheets, since an original briefing's text is longer than a contract's.
 A chapter's sheet is the original picture, loaded from the game's data at run time and never
-committed (decision 16). <TODO: which objectives and threats of a sortie carry a position the page can pin
-before the flight, and what is shown for one that has none.> <TODO: the crop rectangle for the wide
-window; `ChartFrame` is sized for the C2 sheet.>
+committed (decision 16). Which objectives and threats of a sortie carry a position the page can pin before the
+flight, and what is shown for one that has none: answered in the Landed text. The crop rectangle for the wide window
+(`ChartFrame` is sized for the C2 sheet): answered in the Landed text.
 
-**Model recommendation.** <TODO: not settled in the session.>
+**Model recommendation.** Opus: the page moves a screen from the scrapbook router to the logbook while its neighbour
+stays behind the switch, and the projection from the world through a band of the sheet into the window decides
+whether every pin sits on its site; a mistake in either looks right in a capture of one sortie.
 
 **Verify.** Posed captures over a chapter's world and over the generated desert: each pin sits on
 its site. The sortie suites' briefing cases pass through the new page.

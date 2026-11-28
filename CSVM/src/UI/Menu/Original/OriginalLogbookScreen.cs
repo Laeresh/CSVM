@@ -12,7 +12,8 @@ namespace CSVM.UI.Menu.Original;
 /// <c>--career-logbook</c> stands ahead of <see cref="OriginalCareerScreen"/>. It takes over the screens
 /// whose content its tabs replace and adds three. The bridge is the Chart, the port the Market, the
 /// reputation page Standing. Every door into them then lands here unchanged, a sortie's way back
-/// included. The roster, the map, salvage, the plane picker and the sortie boards stay the scrapbook
+/// included, and a sortie's briefing is <see cref="CareerSortieBriefing"/>. The roster, the map, salvage, the plane
+/// picker and the other sortie boards stay the scrapbook
 /// router's. It owns the tab order, the tabs as cursor rows and the previous-tab and next-tab steps.
 /// </summary>
 public sealed class OriginalLogbookScreen : IOriginalScreenModule
@@ -67,16 +68,15 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             OriginalScreen.CareerReputation => new CareerStandingSpread(this, career, _chrome),
             _ => new CareerLogbookPage(this, career, _chrome, t.Screen),
         });
-        _sorties = new[] { OriginalScreen.CareerBriefing, OriginalScreen.CareerFlightCheck }
-            .Select(s => new CareerSortiePage(this, career, _chrome, s)).ToArray();
+        _sorties = new[] { new CareerSortieBriefing(this, career, _chrome), new CareerSortiePage(this, career, _chrome, OriginalScreen.CareerFlightCheck) };
     }
 
     /// <summary>The tab showing, its index into the rail, or -1 off the logbook.</summary>
     public int Tab => Array.FindIndex(Tabs, t => t.Screen == _host.Screen);
 
-    /// <summary>Whether the sortie frame (<see cref="CareerSortiePage"/>) stands on the briefing and flight check
-    /// screens in place of the scrapbook's boards.</summary>
-    // ponytail: only the career:sortie-frame pose and the tests set it; C33 and C34 own those screens for good.
+    /// <summary>Whether the sortie frame (<see cref="CareerSortiePage"/>) stands on the flight check screen in place of the
+    /// scrapbook's board. The briefing is the logbook's for good (C33).</summary>
+    // ponytail: only the career:sortie-frame pose and the tests set it; C34 owns the flight check for good and drops it.
     internal bool SortieFrame { get; set; }
 
     /// <summary>The sortie FLY opened, which the scrapbook's sortie host holds.</summary>
@@ -84,19 +84,19 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     private CareerLogbookPage? Page => Tab is >= 0 and var tab ? _pages[tab] : null;
 
-    private CareerSortiePage? SortiePage => SortieFrame ? Array.Find(_sorties, s => s.Screen == _host.Screen) : null;
+    private CareerSortiePage? SortiePage => Array.Find(_sorties, s => s.Screen == _host.Screen && Framed(s.Screen));
 
     /// <summary>The row key of tab <paramref name="tab"/>.</summary>
     public static string TabKey(int tab) => TabKeyPrefix + Tabs[tab].Label;
 
     /// <inheritdoc/>
     public bool Owns(OriginalScreen screen) => Array.Exists(Tabs, t => t.Screen == screen)
-        || (SortieFrame && Array.Exists(_sorties, s => s.Screen == screen));
+        || Array.Exists(_sorties, s => s.Screen == screen && Framed(screen));
 
     /// <summary>Poses <c>--menu=career:chart</c>, the map aid's gang on the chart with Hollywood's tag and TRAVEL.
     /// The aid <c>career:contracts-taken</c> shows the bridge aid's taken contract on the Contracts spread.
     /// The aid <c>career:hangar-picked</c> picks the hangar aid's fourth plane, and <c>career:hangar-stripped</c> strips its
-    /// second. The aid <c>career:sortie-frame</c> stands the empty sortie frame on the briefing aid's sortie. False for any other aid,
+    /// second. The aid <c>career:sortie-frame</c> opens the briefing aid's sortie with the frame on the flight check too. False for any other aid,
     /// which the scrapbook's pose aid takes.</summary>
     public bool Pose(string aid)
     {
@@ -291,8 +291,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         layers.AddPage(log, 0f);
     }
 
-    /// <summary>Opens the sortie's boards over a fresh draft. They stay the scrapbook router's 4:3
-    /// boards, and their way back reaches the logbook through the screens it owns.</summary>
+    /// <summary>Opens the sortie's briefing over a fresh draft, which the scrapbook's sortie host keeps. Its other boards
+    /// stay the scrapbook router's 4:3 boards, and their way back reaches the logbook through the screens it owns.</summary>
     internal void OpenSortie(Campaign.CareerSortieDraft draft) => _scrapbook.OpenSortie(draft);
 
     /// <summary>Leaves with the sortie's order, as the flight check's FLY MISSION does; null while the picks make none.</summary>
@@ -320,4 +320,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             AskEvent();
         }
     }
+
+    // Whether a sortie step's page stands: the briefing always, the flight check while the frame is switched on.
+    private bool Framed(OriginalScreen screen) => SortieFrame || screen == OriginalScreen.CareerBriefing;
 }

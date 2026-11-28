@@ -439,11 +439,12 @@ public class OriginalLogbookTests
     public void TheSortieFrame_LaysTheSheetOverTheChart_WithTheHubsWatches_AndAnEmptyDocument()
     {
         var shell = Briefed(out var career);
+        Press(shell, CareerSortiePage.StepKey(2));
 
         Assert.Equal(new[] { "CHART", "BRIEFING", "FLIGHT CHECK", "LAUNCH" }, shell.Rows.Select(r => r.Label));
         Assert.Equal(Enumerable.Range(0, 4).Select(CareerSortiePage.StepKey), shell.Rows.Select(r => r.Key));
-        Assert.Equal(1, LitStep(shell));
-        Assert.Equal(CareerSortiePage.StepKey(1), shell.FocusedKey);
+        Assert.Equal(2, LitStep(shell));
+        Assert.Equal(CareerSortiePage.StepKey(2), shell.FocusedKey);
 
         // The chart's map on the table, the sheet and the watches laid over it as one page; nothing in the document.
         var board = shell.Compose();
@@ -467,6 +468,109 @@ public class OriginalLogbookTests
         var doc = CareerSortiePage.Document;
         Assert.DoesNotContain(cards.Prepend(page).SelectMany(c => c.Pictures), p => p.X + p.Width > doc.X && p.X < doc.X + doc.Width);
         Assert.True(doc.Y >= CareerLogbookChrome.RailHeight && doc.X + doc.Width <= BoardFit.WideWidth && doc.Y + doc.Height <= BoardFit.AuthoredHeight);
+    }
+
+    [Fact]
+    public void TheBriefing_TypesTheOrdersSlip_AndItsPlaquesLeadToTheFlightCheckAndBackToTheLog()
+    {
+        var shell = Briefed(out var career);
+        var state = career.Current!;
+        shell.Logbook!.SortieFrame = false;
+
+        // The briefing stands without the frame's switch; the slip is a card tilted beside the sheet.
+        Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
+        Assert.Equal(new[] { "FLIGHT CHECK", "BACK TO THE LOG" }, shell.Rows.Skip(4).Select(r => r.Label));
+        var slip = Assert.Single(shell.Compose().Overlays, o => o.Pictures.Any(p => p.Art.Name.EndsWith("orders_slip.png.bin", StringComparison.Ordinal)));
+        Assert.InRange(slip.Revs * 360f, 0.5f, 1f);
+        var lines = slip.Lines.SelectMany(l => l.Text.Split('\n')).ToList();
+        var job = state.Jobs.ActiveContract!;
+        Assert.Equal("SORTIE ORDERS", lines[0]);
+        Assert.Equal(CareerContractsContent.BoardHead(state, job, career.Weather), lines[1]);
+        Assert.Contains(shell.Logbook.Draft!.Briefing[0], lines);
+        Assert.Equal(new[] { "OBJECTIVES", "BONUS", "KNOWN THREATS", "TERMS" }, lines.Where(l => l is "OBJECTIVES" or "BONUS" or "KNOWN THREATS" or "TERMS"));
+        Assert.Contains(CareerContractsContent.TermText(state, job, job.Terms, 0), lines);
+        Assert.All(shell.Rows.Skip(4), r => Assert.True(r.Y >= CareerSortieBriefing.Slip.Y + CareerSortieBriefing.Slip.Height && r.Y + r.Height <= BoardFit.AuthoredHeight));
+
+        Press(shell, CareerSortieBriefing.FlightCheckKey);
+        Assert.Equal(OriginalScreen.CareerFlightCheck, shell.Screen);
+        Press(shell, nameof(BoardButton.ReturnToBriefing));
+        Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
+        Press(shell, CareerSortieBriefing.LogKey);
+        Assert.Equal(OriginalScreen.CareerContracts, shell.Screen);
+    }
+
+    [Fact]
+    public void TheBriefing_PinsEachObjectiveOnItsSite_AndTheKnownThreats_ButNoAmbush()
+    {
+        var shell = Briefed(out var career);
+        var map = new EscapeMap("c2map", new BriefingPoint(16, 19), new EscapeRect(211, 51, 784, 551), new EscapeRect(-4000, 4000, 4000, -4000));
+        var mission = Sortie(JobType.Strike) with
+        {
+            Targets = new[] { new TargetPlacement("supply_dump", -600f, 300f, 1), new TargetPlacement("supply_dump", -500f, 500f, 1), new TargetPlacement(MissionGenerator.FlakPrefab, -550f, 380f, 1) },
+            Enemies = new[]
+            {
+                new EnemyFlight(0, SkillTier.Regular, new Godot.Vector3(400f, 900f, -200f), 0f, null, EnemyWave.Initial, 1),
+                new EnemyFlight(0, SkillTier.Regular, new Godot.Vector3(2000f, 900f, -1500f), 0f, null, EnemyWave.Reserve, 1),
+                new EnemyFlight(0, SkillTier.Regular, new Godot.Vector3(300f, 900f, 300f), 0f, null, EnemyWave.Ambush, 1),
+            },
+            Objectives = new[] { new MissionObjective(ObjectiveKind.DestroyTargets, true), new MissionObjective(ObjectiveKind.DestroyWave, false), new MissionObjective(ObjectiveKind.DestroyWave, false, EnemyWave.Reserve) },
+        };
+        shell.Logbook!.OpenSortie(new CSVM.UI.Campaign.CareerSortieDraft(career, mission, map, _ => 0));
+
+        var page = Assert.Single(shell.Compose().Overlays, o => o.Pictures.Any(p => p.Art.Name.EndsWith("sortie_sheet.png.bin", StringComparison.Ordinal)));
+        var chart = Assert.Single(page.Pictures, p => p.Art.Name == "c2map");
+        var pins = page.Pictures.Where(p => p.Art.Name.EndsWith("pin_objective.png.bin", StringComparison.Ordinal)).ToList();
+        var threat = Assert.Single(page.Pictures, p => p.Art.Name.EndsWith("pin_threat.png.bin", StringComparison.Ordinal));
+        Assert.Equal(new[] { "1", "1", "2" }, page.Lines.Select(l => l.Text).Take(3));
+
+        // Each pin's head, carried back through the window's crop, lands where the whole sheet shows its site.
+        var sheet = CSVM.UI.Campaign.CareerSortieDraft.OnSheet(map);
+        var sites = new[] { (-600f, 300f), (-500f, 500f), (400f, -200f) }.Zip(pins).Append(((-550f, 380f), threat));
+        foreach (var ((x, z), pin) in sites)
+        {
+            Assert.True(sheet.TryProject(x, z, out var on));
+            var crop = chart.Crop!.Value;
+            Assert.InRange(crop.X + ((pin.X + (pin.Width / 2f) - chart.X) / chart.Width * crop.Width) - on.X, -1.5f, 1.5f);
+            Assert.InRange(crop.Y + ((pin.Y + (pin.Height / 2f) - chart.Y) / chart.Height * crop.Height) - on.Y, -1.5f, 1.5f);
+        }
+
+        // The window keeps the sheet's scale: as wide as the chart frame, its height the window's shape.
+        Assert.Equal(CareerSortiePage.MapWindow.Width / CareerSortiePage.MapWindow.Height, chart.Crop!.Value.Width / chart.Crop.Value.Height, 3);
+        var lines = Lines(shell);
+        Assert.Contains("Primary: destroy every ground target.", lines);
+        Assert.Contains("Secondary: shoot down the reserve fighters.", lines);
+
+        // On the slip the two pinned objectives' rows carry their numbers, the reserve's a grey pin with none.
+        var slip = Assert.Single(shell.Compose().Overlays, o => o.Pictures.Any(p => p.Art.Name.EndsWith("orders_slip.png.bin", StringComparison.Ordinal)));
+        Assert.Equal(new bool[] { false, false, true }, slip.Pictures.Where(p => p.Art.Name.EndsWith("pin_objective.png.bin", StringComparison.Ordinal)).Select(p => p.Tint != null));
+        Assert.Contains(slip.Lines, l => l.Text == "2");
+    }
+
+    [Fact]
+    public void AGeneratedWorldsWindow_CropsItsChart_SoEachPointLandsWhereTheMapDrawsIt()
+    {
+        var shell = Briefed(out var career);
+        var (map, chart) = CSVM.UI.Campaign.CareerSortieDraft.GeneratedChart("c2map", "map.png");
+        var centre = CSVM.Mech3.GeneratedMap.Extent.GetCenter();
+        var mission = Sortie(JobType.Strike) with
+        {
+            Targets = new[] { new TargetPlacement("supply_dump", centre.X + 3000f, centre.Y + 6000f, 1) },
+            Objectives = new[] { new MissionObjective(ObjectiveKind.DestroyTargets, true) },
+        };
+        var draft = new CSVM.UI.Campaign.CareerSortieDraft(career, mission, map, _ => 0, chart);
+
+        var (picture, world) = draft.Window(CareerSortiePage.MapWindow.Width / CareerSortiePage.MapWindow.Height)!.Value;
+
+        Assert.Equal("map.png", picture.Art.Name);
+        var crop = picture.Crop!.Value;
+        var window = new EscapeMap(string.Empty, new BriefingPoint(0, 0), new EscapeRect(0, 0, 560, 410), world);
+        foreach (var (x, z) in new[] { (centre.X + 3000f, centre.Y + 6000f), (centre.X - 4000f, centre.Y + 2000f) })
+        {
+            Assert.True(window.TryProject(x, z, out var at));
+            var (mx, my) = CSVM.Mech3.GeneratedMap.MapPixel(x, z, 1024);
+            Assert.InRange(crop.X + (at.X / 560f * crop.Width) - mx, -2f, 2f);
+            Assert.InRange(crop.Y + (at.Y / 410f * crop.Height) - my, -2f, 2f);
+        }
     }
 
     [Fact]
@@ -816,6 +920,25 @@ public class OriginalLogbookTests
         ((IOriginalScreenHost)shell).FocusKey(CareerSortiePage.StepKey(1));
         return shell;
     }
+
+    // A sortie of `job` with nothing in it, which a test fills.
+    private static MissionSpec Sortie(JobType job) => new()
+    {
+        Job = job,
+        Threat = 1,
+        Seed = 1,
+        Centre = Godot.Vector3.Zero,
+        PlayerStart = Godot.Vector3.Zero,
+        PlayerHeadingDeg = 0f,
+        WingmanSeats = 0,
+        Enemies = Array.Empty<EnemyFlight>(),
+        Targets = Array.Empty<TargetPlacement>(),
+        Objectives = Array.Empty<MissionObjective>(),
+        ReserveTrigger = ReserveTrigger.TimeElapsed,
+        ReserveDelaySeconds = 120,
+        Budget = 0,
+        Spent = 0,
+    };
 
     // The sortie step whose plate shows its lit frame.
     private static int LitStep(OriginalShell shell)

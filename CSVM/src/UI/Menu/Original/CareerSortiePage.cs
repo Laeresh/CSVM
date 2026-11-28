@@ -10,7 +10,7 @@ namespace CSVM.UI.Menu.Original;
 /// A sortie chart lies unrolled at the left over the strategic chart, dimmed. Its title card and the heat and fame
 /// stopwatches lie thrown on it, clear of its grid. The rail shows the four steps (Chart, Briefing, Flight check,
 /// Launch). A step's page puts its document in <see cref="Document"/> and its map in the sheet's window
-/// (<see cref="Map"/>); as it stands both are empty. Placement is the prototype's sortie screens at 1/1.2.
+/// (<see cref="Map"/>); the base leaves both empty. Placement is the prototype's sortie screens at 1/1.2.
 /// </summary>
 internal class CareerSortiePage
 {
@@ -82,8 +82,7 @@ internal class CareerSortiePage
     protected CareerLogbookChrome Chrome { get; }
 
     /// <summary>The sortie's map in the window: its picture, stretched to <see cref="MapWindow"/>, and the world
-    /// rectangle it shows, which the pins go through. Null leaves the bare paper.</summary>
-    // ponytail: no step supplies a map yet; C33 reads the draft's chapter sheet or generated map here.
+    /// rectangle it shows, which the pins go through (<see cref="ComposeMap"/>). Null leaves the bare paper.</summary>
     protected virtual (BoardPicture Picture, EscapeRect World)? Map => null;
 
     private int Current => Array.FindIndex(Steps, s => s.Screen == Screen);
@@ -170,13 +169,19 @@ internal class CareerSortiePage
         var sheet = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
         sheet.Fills.Add(new BoardFill(0f, CareerLogbookChrome.RailHeight, BoardFit.WideWidth, BoardFit.AuthoredHeight - CareerLogbookChrome.RailHeight, 26, 15, 8, Veil));
         sheet.Fills.Add(new BoardFill(MapWindow.X, MapWindow.Y, MapWindow.Width, MapWindow.Height, 236, 229, 200));
-        if (Map is { } map)
+        var map = Map;
+        if (map != null)
         {
-            sheet.Pictures.Add(map.Picture with { X = MapWindow.X, Y = MapWindow.Y, Width = MapWindow.Width, Height = MapWindow.Height });
+            sheet.Pictures.Add(map.Value.Picture with { X = MapWindow.X, Y = MapWindow.Y, Width = MapWindow.Width, Height = MapWindow.Height });
         }
 
         sheet.Pictures.Add(CareerLogbookChrome.Picture("sortie_sheet", Sheet.X - SheetMargin, Sheet.Y - SheetMargin, 616f, 466f));
         sheet.Pictures.Add(CareerLogbookChrome.Picture("sortie_roll", Sheet.X + RollX - RollMargin, Sheet.Y + RollY - RollMargin, 47f, 469f));
+        if (map != null)
+        {
+            ComposeMap(Window(map.Value.World), sheet);
+        }
+
         float titleX = Sheet.X - SheetMargin + TitleX, titleY = Sheet.Y - SheetMargin + TitleY;
         var title = CareerLogbookChrome.Card(TitleTilt, titleX + 90f, titleY + 28.35f);
         title.Pictures.Add(CareerLogbookChrome.Picture("sortie_title", titleX - TitleMargin, titleY - TitleMargin, 192f, 69f));
@@ -204,6 +209,16 @@ internal class CareerSortiePage
         layers.AddPage(sheet, 0f);
     }
 
+    /// <summary><see cref="MapWindow"/> as a chart over <paramref name="world"/>, which places a world point in it.</summary>
+    protected static EscapeMap Window(EscapeRect world) =>
+        new(string.Empty, new BriefingPoint(MapWindow.X, MapWindow.Y), new EscapeRect(0, 0, (int)MapWindow.Width, (int)MapWindow.Height), world);
+
+    /// <summary>What the step pins on its map through <paramref name="window"/>, over the sheet's frame; nothing by
+    /// default.</summary>
+    protected virtual void ComposeMap(EscapeMap window, BoardLayers layers)
+    {
+    }
+
     /// <summary>The document's rows after the steps; none by default.</summary>
     protected virtual void DocumentRows(List<OriginalRow> rows)
     {
@@ -221,8 +236,8 @@ internal class CareerSortiePage
     protected virtual void ComposeRow(OriginalRow row, bool focused, int index, BoardLayers layers) =>
         Chrome.Host.ComposeGenericRow(row, focused, index == Chrome.Host.PressedRow, index, layers);
 
-    // Step `step`: the Chart opens the hub, a page step its screen with the cursor on its plate.
-    private void Go(int step)
+    /// <summary>Step <paramref name="step"/>: the Chart opens the hub, a page step its screen with the cursor on its plate.</summary>
+    protected void Go(int step)
     {
         if (step == 0)
         {

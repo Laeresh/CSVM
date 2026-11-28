@@ -190,6 +190,40 @@ public sealed class CareerSortieDraft
         return hull.Concat(mission.Enemies.Where(e => e.Wave == EnemyWave.Initial).Select(e => (e.Position.X, e.Position.Z))).ToList();
     }
 
+    /// <summary>Where <paramref name="objective"/> can be pinned before the flight, in world X and Z. That is a strike's
+    /// targets, the ace, the first wave's flights, the enemy hull or the client's. The ace with its own objective leaves
+    /// the wave's. The reserve comes in during the flight, so its objective has none.</summary>
+    public static IReadOnlyList<(float X, float Z)> Sites(MissionSpec mission, MissionObjective objective)
+    {
+        ArgumentNullException.ThrowIfNull(mission);
+        bool ace = mission.Objectives.Any(o => o.Kind == ObjectiveKind.DestroyAce);
+        IReadOnlyList<(float X, float Z)> Hull(ZeppelinSite? site) =>
+            site is { } hull ? new[] { (hull.Position.X, hull.Position.Z) } : Array.Empty<(float, float)>();
+        IReadOnlyList<(float X, float Z)> First(Func<EnemyFlight, bool> pick) =>
+            mission.Enemies.Where(e => e.Wave == EnemyWave.Initial && pick(e)).Select(e => (e.Position.X, e.Position.Z)).ToList();
+        return objective.Kind switch
+        {
+            ObjectiveKind.DestroyTargets => mission.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).Select(t => (t.X, t.Z)).ToList(),
+            ObjectiveKind.DestroyAce => First(e => e.Ace),
+            ObjectiveKind.DestroyWave when objective.Wave == EnemyWave.Initial => First(e => !(ace && e.Ace)),
+            ObjectiveKind.DestroyCannons or ObjectiveKind.DestroyZeppelin or ObjectiveKind.CaptureCargo => Hull(mission.EnemyZeppelin),
+            ObjectiveKind.EscortHull => Hull(mission.Client),
+            _ => Array.Empty<(float, float)>(),
+        };
+    }
+
+    /// <summary>The known threats no objective pins, in world X and Z: the first wave's other flights and a strike's
+    /// flak. The ambush, third parties and a double-cross are rolled at the launch, so the draft holds none of them.</summary>
+    public static IReadOnlyList<(float X, float Z)> Threats(MissionSpec mission)
+    {
+        ArgumentNullException.ThrowIfNull(mission);
+        var pinned = mission.Objectives.SelectMany(o => Sites(mission, o)).ToHashSet();
+        var flak = mission.Job == JobType.GroundDefence ? Enumerable.Empty<(float, float)>()
+            : mission.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab).Select(t => (t.X, t.Z));
+        return mission.Enemies.Where(e => e.Wave == EnemyWave.Initial).Select(e => (e.Position.X, e.Position.Z))
+            .Where(p => !pinned.Contains(p)).Concat(flak).ToList();
+    }
+
     /// <summary><paramref name="map"/>'s window over its own bitmap's pixels. The briefing draws the
     /// whole sheet at the origin where the pause screen draws its crop. So the crop's corner stands in
     /// for the pause screen's position.</summary>
@@ -212,6 +246,38 @@ public sealed class CareerSortieDraft
             .OfType<EscapeMap>()
             .OrderByDescending(map => points.Count(p => OnSheet(map).TryProject(p.X, p.Z, out _)))
             .FirstOrDefault();
+    }
+
+    /// <summary>The sortie's map cut to a window <paramref name="aspect"/> times as wide as tall, and the world rectangle
+    /// it shows. It is a band of the sheet's chart frame, the chapter's sheet or a generated world's chart over it. The
+    /// band is as wide as the frame, slid up or down to centre the pins. Null with no map.</summary>
+    public (BoardPicture Picture, EscapeRect World)? Window(float aspect)
+    {
+        if (Map is not { } map)
+        {
+            return null;
+        }
+
+        var frame = ChartFrame;
+        float width = Math.Min(frame.Width, frame.Height * aspect), height = width / aspect;
+        var sheet = OnSheet(map);
+        var pins = Mission is { } mission ? mission.Objectives.SelectMany(o => Sites(mission, o)).Concat(Threats(mission)) : Enumerable.Empty<(float X, float Z)>();
+        var rows = pins.Select(p => Projected(sheet, p)).Where(at => at.X >= frame.X0 && at.X <= frame.X1).Select(at => at.Y).ToList();
+        float middle = rows.Count > 0 ? (rows.Min() + rows.Max()) / 2f : (frame.Y0 + frame.Y1) / 2f;
+        float left = frame.X0 + ((frame.Width - width) / 2f), top = Math.Clamp(middle - (height / 2f), frame.Y0, frame.Y1 - height);
+
+        // The band's corners through the map's own window, which runs on past its clip at the same scale.
+        int X(float px) => (int)MathF.Round(map.World.X0 + ((px - map.Clip.X0) / map.Clip.Width * map.World.Width));
+        int Y(float py) => (int)MathF.Round(map.World.Y0 + ((py - map.Clip.Y0) / map.Clip.Height * map.World.Height));
+        var world = new EscapeRect(X(left), Y(top), X(left + width), Y(top + height));
+        var picture = Chart is { Crop: { } c } chart
+            ? chart with
+            {
+                Crop = new BoardCrop(c.X + ((left - chart.X) / chart.Width * c.Width), c.Y + ((top - chart.Y) / chart.Height * c.Height),
+                    width / chart.Width * c.Width, height / chart.Height * c.Height),
+            }
+            : new BoardPicture(new BoardArt(BoardArtLibrary.Rimage, map.Bitmap), left, top, Crop: new BoardCrop(left, top, width, height));
+        return (picture, world);
     }
 
     /// <summary>The order the picks make, or null with the refusal. A wingman seat with no pilot
@@ -303,6 +369,13 @@ public sealed class CareerSortieDraft
 
     /// <summary>A rocket's full rack.</summary>
     public int Rack(string weapon) => _cluster(weapon);
+
+    // Where a point falls on the map's sheet, on its window or past it.
+    private static BriefingPoint Projected(EscapeMap sheet, (float X, float Z) point)
+    {
+        _ = sheet.TryProject(point.X, point.Z, out var at);
+        return at;
+    }
 
     // The seats that fly: the captain's, and each wingman seat with a pilot.
     private static List<SeatPick> Flying(IEnumerable<SeatPick> picks) => picks.Where((p, seat) => seat == 0 || p.Pilot != null).ToList();
