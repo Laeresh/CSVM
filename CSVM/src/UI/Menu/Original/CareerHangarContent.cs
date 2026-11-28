@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using CSVM.Flight.Hangar;
 using CSVM.Session.Career;
 using static CSVM.UI.Menu.Original.CareerWords;
 
@@ -52,6 +53,33 @@ internal static class CareerHangarContent
             : plane.NeedsRepair ? state.Workshop.QueueRepairRefusal(index) ?? string.Empty
             : string.Empty;
         return (string.Format(CultureInfo.InvariantCulture, "armour {0}/{1}, {2}", armour, capacity, parts), repair, shop);
+    }
+
+    /// <summary>The hangar deck's heading: the planes on it against its places.</summary>
+    public static string DeckHeading(CareerState state) =>
+        string.Format(CultureInfo.InvariantCulture, "HANGAR DECK, {0} OF {1}", state.Planes.Count, state.Zeppelin.HangarDeckCap);
+
+    /// <summary>Plane <paramref name="index"/>'s condition report: its zones' armour, then its engine, its guns with a
+    /// damaged one marked, and its hardpoints.</summary>
+    public static List<string> FitLines(CareerState state, int index)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var plane = state.Planes[index];
+        var build = plane.Build;
+        string Zone(ArmourZone zone) => string.Format(CultureInfo.InvariantCulture, "{0}/{1}", plane.ZoneArmour(zone), plane.ZoneCapacity(zone));
+        var guns = Enumerable.Range(0, build.Guns.Length).Where(s => build.Guns[s].Calibre != null)
+            .Select(s => (build.Guns[s].Twin ? "twin " : string.Empty) + GunName(new GunStock(build.Guns[s].Calibre!.Value, plane.DamagedParts.HasFlag(PlaneInstance.GunPart(s)))))
+            .ToList();
+        return new List<string>
+        {
+            string.Format(CultureInfo.InvariantCulture, "Armour: nose {0}, tail {1}", Zone(ArmourZone.Nose), Zone(ArmourZone.Tail)),
+            string.Format(CultureInfo.InvariantCulture, "Wings: left {0}, right {1}", Zone(ArmourZone.LeftWing), Zone(ArmourZone.RightWing)),
+            build.Engine == CustomPlaneDef.EngineNone
+                ? "No engine"
+                : "Engine: " + EngineName(EngineStock.Of(build.Airframe, build.Engine, plane.DamagedParts.HasFlag(PlaneParts.Engine))),
+            guns.Count == 0 ? "No guns" : "Guns: " + string.Join("; ", guns),
+            string.Format(CultureInfo.InvariantCulture, "Hardpoints: {0} left, {1} right", build.LeftHardpoints, build.RightHardpoints),
+        };
     }
 
     /// <summary>The queue's hours a day moored here, the mechanics' or with none the yard's.</summary>

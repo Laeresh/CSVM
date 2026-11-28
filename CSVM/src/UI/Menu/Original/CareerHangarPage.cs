@@ -46,6 +46,9 @@ internal sealed class CareerHangarPage : CareerScrapbookPage
     /// <inheritdoc/>
     public override OriginalScreen Screen => OriginalScreen.CareerHangar;
 
+    /// <summary>Whether REFIT opens a hangar, which it does with a hangar feature; the logbook's Hangar spread asks.</summary>
+    internal bool CanRefit => _refit != null;
+
     /// <inheritdoc/>
     public override void BuildRows(List<OriginalRow> rows)
     {

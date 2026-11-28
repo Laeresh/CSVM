@@ -46,7 +46,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             : null);
         _sorties = new CareerSortieHost(this, career, host, CampaignLayout.Over(layout), captainPads ?? (() => Array.Empty<int>()));
         var contracts = Contracts = new CareerContractsPage(this, career, _chrome);
-        var hangar = new CareerHangarPage(this, career, _chrome, refit);
+        var hangar = Hangar = new CareerHangarPage(this, career, _chrome, refit);
         var reputation = new CareerReputationPage(this, career, _chrome);
         _pages = new CareerScrapbookPage[]
         {
@@ -76,6 +76,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     /// <summary>The contract board page, whose pick the logbook's Contracts spread draws.</summary>
     internal CareerContractsPage Contracts { get; }
+
+    /// <summary>The hangar page, whose rows the logbook's Hangar spread keeps.</summary>
+    internal CareerHangarPage Hangar { get; }
 
     /// <summary>Whether seat 0's typed characters feed the name box.</summary>
     internal bool CapturingText =>

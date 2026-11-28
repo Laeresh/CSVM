@@ -108,7 +108,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, the pages
 
-21. ☐ Hangar spread, with stripping
+21. ☑ Hangar spread, with stripping
 22. ☐ Crew spread
 23. ☐ Market tab: ammunition and parts
 24. ☐ Aircraft rules: stock fit on offer, whole-plane sale
@@ -1066,19 +1066,71 @@ pages are drawn costs ten pages.
 
 # Wave C, the pages
 
-## C21 ☐ Hangar spread, with stripping
+## C21 ☑ Hangar spread, with stripping
+
+**Landed.** The Hangar tab is the hangar deck as a spread: the planes down the left page over QUEUE
+ALL, the picked plane's condition report and the hold on the right over QUEUE, UP, FIRST and REFIT.
+Stripping is REFIT's existing flow, so no new action and no save change. By file:
+- `UI/Menu/Original/CareerHangarSpread.cs` (new, with its `.uid`): the page. HANGAR DECK, n OF cap
+  heads the planes, each a list row (`LH_PLANE_n`, a press picks it) with its state line faded under
+  it, closer on a full deck. The pick (the first plane until another is picked, held on the deck as
+  planes leave) is washed. CONDITION REPORT shows its name, armour by zone, engine, guns with a
+  damaged one marked, hardpoints, then its repair quote, its place in the queue (or in red why it
+  cannot join) and the mechanics' hours, then THE HOLD. QUEUE (DROP), UP, FIRST and REFIT keep
+  `CareerHangarPage`'s keys (`CH_QUEUE_n` and so on, for the pick) and enabled rules, and a press goes
+  through `ScrapbookAction` to that page; QUEUE ALL keeps `CH_ALL`. REFIT stands only with a hangar
+  feature, as on the scrapbook.
+- `UI/Menu/Original/CareerHangarContent.cs`: `DeckHeading` and `FitLines` (the report's five lines).
+- `UI/Menu/Original/CareerHangarPage.cs`: `CanRefit`, one read-only property the spread asks.
+  `OriginalCareerScreen.Hangar` hands the page to the logbook, as `Contracts` does.
+- `UI/Menu/Original/OriginalLogbookScreen.cs`: the Hangar tab builds the spread; `Pose` takes
+  `career:hangar-picked`, the hangar aid's fourth plane picked. The scrapbook's `:hangar` aid already
+  lands on the spread, with the first plane reported on.
+- Tests in `CSVM.Tests/OriginalLogbookTests.cs`: the spread lists the deck by name on the left page
+  with its plaques on the right and reports on the first plane, then a pick washes its row and turns
+  the report and plaques to it; QUEUE, UP, FIRST, DROP and QUEUE ALL work the queue through the
+  spread, saved; REFIT on the spread opens the plane's hangar, the gun list's none takes a .50 off
+  into the hold, and READY lands back on the spread with the gun in the hold (saved, and named under
+  THE HOLD) and the taking-off queued as refit work. B12's empty-spread case now uses Timeline.
+- Docs: a new `CareerHangarSpread` entry with its index bullet; the `CareerHangarPage`,
+  `CareerHangarContent` and `OriginalLogbookScreen` entries; the `--career-logbook` bullet in
+  `docs/cli.md`.
+
+*Runs on lb-c21:* units `OriginalLogbookTests`, `OriginalCareerTests`, `OriginalCoverageTests`,
+`PageOverlayTests`, `LogbookArtTests` and `CareerRefitTests`, 86 passed; `-Filter career` 26 engine
+suites passed; `-Filter menu-original` 36 passed.
+
+*The captures* (`RunProbe.ps1 -Resolution 1920x1080 --menu=career:<pose> --career-logbook
+--presentation=original --det --mute --frames=120`), in the orchestrator's
+`.scratch/logbook/captures/C21/`: `hangar` (the four-plane aid, the first plane picked and queued
+second, DROP, UP and FIRST live) and `hangar-picked` (the fourth plane picked, its engine damaged,
+its repair past the cash in red, QUEUE, UP and FIRST greyed).
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The Hangar tab lists the deck's planes on the left and the picked plane's condition, fit
 and work on the right, and a plane's parts can be stripped into the hold from here.
 
-**Evidence (confidence: lead-only).** Decision 7 puts stripping in the Hangar. REFIT opens the
-original hangar over the gang's plane today, and C37 redraws it. <TODO: what the refit
-hangar already does about taking a part off into the hold, and whether "stripping" needs a new
-action or is that flow.>
+**Evidence (confidence: traced-to-code).** Decision 7 puts stripping in the Hangar. REFIT opens the
+original hangar over the gang's plane today, and C37 redraws it. The refit hangar already takes a
+part off into the hold: its engine list offers None after the plane's own engine and its gun lists
+the empty slot after the mounted gun (`Workshop.EngineChoices`, `Workshop.cs:263-275`;
+`GunChoices`, `Workshop.cs:312-341`; listed by `OriginalHangarScreen.cs:1554-1566` and `:1610-1621`).
+Picking it calls `Workshop.FitEngine(index, null)` or `FitGun(index, slot, empty)`, which put the
+part into the hold at once as it was, damaged or whole (`Workshop.cs:295-298`, `:366`). READY keeps
+the visit and queues its hours (`OriginalHangarScreen.cs:1805-1810`, `CareerFeature.CommitRefit`,
+`CareerFeature.cs:182-183`), a part taken off costing `RefitRemoveShare` of its fix hours
+(`Workshop.cs:128-153`); CANCEL restores the career as it stood on entry. So stripping is that flow
+and needs no new action. Armour and hardpoints taken off refund nothing and go nowhere
+(`Workshop.cs:376-379`). The other way parts reach the hold from a plane is a sale's
+`Market.SellOff` (`Market.cs:244-261`), which C24 changes.
 
 **Approach.** The spread over the hangar page's content; stripping per the TODO's answer.
 
-**Model recommendation.** <TODO: not settled in the session.>
+**Model recommendation.** A mid-tier model: one page on B15's pattern, and the stripping question
+is answered by reading `Workshop` and the refit hangar.
 
 **Verify.** The hangar suites' queue, order and refit cases through the new page, and a case that
 strips a gun into the hold and finds it there.

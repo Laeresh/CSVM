@@ -38,9 +38,9 @@ public class OriginalLogbookTests
         var shell = Bridge(logbook: true, out _);
         Assert.DoesNotContain(shell.Rows, r => r.Key == OriginalLogbookScreen.LogCoverKey);
 
-        Press(shell, OriginalLogbookScreen.TabKey(2));
+        Press(shell, OriginalLogbookScreen.TabKey(9));
 
-        Assert.Equal(OriginalScreen.CareerHangar, shell.Screen);
+        Assert.Equal(OriginalScreen.CareerTimeline, shell.Screen);
         Assert.Contains(shell.Rows, r => r.Key == OriginalLogbookScreen.LogCoverKey && r.Covers);
         var board = shell.Compose();
         Assert.Contains(board.Overlays.SelectMany(o => o.Pictures), p => p.Art.Name.EndsWith("page_right.png.bin", StringComparison.Ordinal));
@@ -435,6 +435,104 @@ public class OriginalLogbookTests
         Assert.Contains(CareerContractsContent.Revealed(state, state.Voyage.Board.Offers[revealing], career.Weather)[0], Lines(shell));
     }
 
+    [Fact]
+    public void TheHangarSpread_ListsTheDeck_AndReportsOnThePickedPlane()
+    {
+        var shell = Bridge(logbook: true, out var career, hangar: true);
+        var state = career.Current!;
+        Press(shell, OriginalLogbookScreen.TabKey(2));
+
+        // The planes down the left page by name over QUEUE ALL; the first is reported on until another is picked.
+        var planes = shell.Rows.Where(r => r.Key.StartsWith(CareerHangarSpread.PlaneRowPrefix, StringComparison.Ordinal)).ToList();
+        Assert.Equal(state.Planes.Select(p => p.Build.Name), planes.Select(r => r.Label));
+        Assert.All(planes, r => Assert.True(OnPage(r, right: false), r.Key));
+        Assert.True(OnPage(Row(shell, CareerHangarPage.QueueAllKey), right: false));
+        Assert.All(new[] { CareerHangarPage.QueueRowPrefix, CareerHangarPage.UpRowPrefix, CareerHangarPage.FirstRowPrefix, CareerHangarPage.RefitRowPrefix },
+            k => Assert.True(OnPage(Row(shell, k + "0"), right: true), k));
+        Assert.Contains(CareerHangarContent.DeckHeading(state), Lines(shell));
+        Assert.Contains("CONDITION REPORT", Lines(shell));
+        Assert.Contains(CareerHangarContent.PlaneText(state, 1).State, Lines(shell));
+        Assert.All(CareerHangarContent.FitLines(state, 0), l => Assert.Contains(l, Lines(shell)));
+
+        // A pick washes its row and turns the report and its plaques to that plane.
+        Press(shell, CareerHangarSpread.PlaneRowPrefix + "1");
+        Assert.Contains(shell.Compose().Overlays.SelectMany(o => o.Fills), f => f is { R: 255, G: 255, B: 255 } && f.X == planes[1].X && f.Y == planes[1].Y);
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerHangarPage.QueueRowPrefix + "0");
+        Assert.True(Row(shell, CareerHangarPage.QueueRowPrefix + "1").Enabled);
+        Assert.All(CareerHangarContent.FitLines(state, 1), l => Assert.Contains(l, Lines(shell)));
+    }
+
+    [Fact]
+    public void TheHangarSpread_QueuesMovesUpAndQueuesAll_ThroughTheHangarsRows()
+    {
+        var shell = Bridge(logbook: true, out var career);
+        var state = career.Current!;
+        var names = state.Planes.Select(p => p.Build.Name).ToList();
+        Press(shell, OriginalLogbookScreen.TabKey(2));
+        Assert.All(state.Planes, p => Assert.True(p.NeedsRepair));
+        Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerHangarPage.RefitRowPrefix, StringComparison.Ordinal));
+
+        Press(shell, CareerHangarPage.QueueRowPrefix + "0");
+        Assert.True(state.Workshop.QueuedForRepair(0));
+        Assert.Equal("DROP", Row(shell, CareerHangarPage.QueueRowPrefix + "0").Label);
+        Assert.False(Row(shell, CareerHangarPage.UpRowPrefix + "0").Enabled);
+
+        // The second plane joins behind, UP takes it to the front, and FIRST on the first takes it back; saved.
+        Press(shell, CareerHangarSpread.PlaneRowPrefix + "1");
+        Press(shell, CareerHangarPage.QueueRowPrefix + "1");
+        Assert.Equal(names, state.Workshop.Shop.Select(j => j.Plane));
+        Assert.False(Row(shell, CareerHangarPage.QueueAllKey).Enabled);
+        Press(shell, CareerHangarPage.UpRowPrefix + "1");
+        Assert.Equal(names[1], state.Workshop.Shop[0].Plane);
+        Assert.Contains(Lines(shell), l => l.StartsWith("no. 1, ", StringComparison.Ordinal));
+        Press(shell, CareerHangarSpread.PlaneRowPrefix + "0");
+        Press(shell, CareerHangarPage.FirstRowPrefix + "0");
+        Assert.Equal(names, state.Workshop.Shop.Select(j => j.Plane));
+        Assert.True(career.Open(state.Name));
+        Assert.Equal(names, career.Current!.Workshop.Shop.Select(j => j.Plane));
+
+        // Both dropped, QUEUE ALL queues them again in order.
+        state = career.Current;
+        Press(shell, CareerHangarPage.QueueRowPrefix + "0");
+        Press(shell, CareerHangarSpread.PlaneRowPrefix + "1");
+        Press(shell, CareerHangarPage.QueueRowPrefix + "1");
+        Assert.Empty(state.Workshop.Shop);
+        Press(shell, CareerHangarPage.QueueAllKey);
+        Assert.Equal(names, state.Workshop.Shop.Select(j => j.Plane));
+    }
+
+    [Fact]
+    public void TheHangarSpread_RefitStripsAGunIntoTheHold_AndTheReportFindsItThere()
+    {
+        var shell = Bridge(logbook: true, out var career, hangar: true);
+        var state = career.Current!;
+        var plane = state.Planes[0];
+        const int slot = 0;
+        plane.Build.Guns[slot] = new GunChoice(2, false);
+        var stock = new GunStock(2);
+        int held = state.Hold.GunsOf(stock) + 1;
+        Press(shell, OriginalLogbookScreen.TabKey(2));
+
+        // REFIT opens the plane's hangar; the gun list's second line, past the mounted gun, takes it off.
+        Press(shell, CareerHangarPage.RefitRowPrefix + "0");
+        Assert.Equal(OriginalScreen.HangarEngine, shell.Screen);
+        Press(shell, "PX_B_GUNS");
+        string drop = "GN_D_GUN" + slot.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Press(shell, drop);
+        Press(shell, drop + ":1");
+        Assert.True(plane.Build.Guns[slot].IsEmpty);
+        Assert.Equal(held, state.Hold.GunsOf(stock));
+
+        // READY lands back on the spread with the gun in the hold, saved, and the taking-off queued as refit work.
+        Press(shell, OriginalHangarScreen.ReadyKey);
+        Assert.Equal(OriginalScreen.CareerHangar, shell.Screen);
+        Assert.Contains(Lines(shell), l => l.Contains(held + " x " + CareerWords.GunName(stock), StringComparison.Ordinal));
+        Assert.True(career.Open(state.Name));
+        Assert.Equal(held, career.Current!.Hold.GunsOf(stock));
+        Assert.True(career.Current.Planes[0].Build.Guns[slot].IsEmpty);
+        Assert.Equal(plane.Build.Name, Assert.Single(career.Current.Workshop.Shop).Plane);
+    }
+
     // Whether a row lies in a page's writing, the left page's or the right's.
     private static bool OnPage(OriginalRow row, bool right)
     {
@@ -451,9 +549,9 @@ public class OriginalLogbookTests
         return shell.Rows.ToList().FindIndex(r => r.X == lit[0].X && r.Key.StartsWith(OriginalLogbookScreen.TabKeyPrefix, StringComparison.Ordinal));
     }
 
-    private static OriginalShell Bridge(bool logbook, out CareerFeature career, Func<CareerNations>? nations = null)
+    private static OriginalShell Bridge(bool logbook, out CareerFeature career, Func<CareerNations>? nations = null, bool hangar = false)
     {
-        var shell = Shell(logbook, out career, nations);
+        var shell = Shell(logbook, out career, nations, hangar);
         Press(shell, OriginalShell.CareerKey);
         Press(shell, CareerRosterPage.NameKey);
         shell.Step(new MenuCommands { Typed = "Rusty Gulls" });
@@ -461,14 +559,15 @@ public class OriginalLogbookTests
         return shell;
     }
 
-    private static OriginalShell Shell(bool logbook, out CareerFeature career, Func<CareerNations>? nations = null)
+    private static OriginalShell Shell(bool logbook, out CareerFeature career, Func<CareerNations>? nations = null, bool hangar = false)
     {
         var store = new CareerStore(Path.Combine(TestData.TempDir(), "Careers"));
         career = new CareerFeature(() => store, newSeed: () => 7, nations: nations);
         var setup = new PlayerSetupFeature();
         setup.SetRoster(OriginalPresentation.Roster(Array.Empty<CustomPlaneDef>()));
         setup.Join(new ScriptedMenuSeat());
-        return new OriginalShell(MenuLayoutReaderTests.OriginalLayout(), new FreeFlightFeature(), setup, _ => null, career: career, logbook: logbook);
+        return new OriginalShell(MenuLayoutReaderTests.OriginalLayout(), new FreeFlightFeature(), setup, _ => null,
+            hangar: hangar ? new HangarFeature(CSVM.Mech3.UiStrings.Empty, StockAirframes.Node) : null, career: career, logbook: logbook);
     }
 
     private static OriginalRow Row(OriginalShell shell, string key) => shell.Rows.Single(r => r.Key == key);

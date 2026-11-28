@@ -62,6 +62,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         {
             OriginalScreen.CareerBridge => new CareerChartPage(this, career, _chrome),
             OriginalScreen.CareerContracts => new CareerContractsSpread(this, career, _chrome, scrapbook.Contracts),
+            OriginalScreen.CareerHangar => new CareerHangarSpread(this, career, _chrome, scrapbook.Hangar),
             _ => new CareerLogbookPage(this, career, _chrome, t.Screen),
         });
     }
@@ -78,13 +79,21 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     public bool Owns(OriginalScreen screen) => Array.Exists(Tabs, t => t.Screen == screen);
 
     /// <summary>Poses <c>--menu=career:chart</c>, the map aid's gang on the chart with Hollywood's tag and TRAVEL.
-    /// The aid <c>career:contracts-taken</c> shows the bridge aid's taken contract on the Contracts spread. False
+    /// The aid <c>career:contracts-taken</c> shows the bridge aid's taken contract on the Contracts spread, and
+    /// <c>career:hangar-picked</c> the hangar aid's fourth plane picked on the Hangar spread. False
     /// for any other aid, which the scrapbook's pose aid takes.</summary>
     public bool Pose(string aid)
     {
         if (aid == CareerPoseAid.Aid + ":contracts-taken" && _scrapbook.Pose(CareerPoseAid.Aid + ":bridge"))
         {
             OpenTab(1);
+            return true;
+        }
+
+        // The hangar aid's fourth plane picked: its engine damaged, out of the queue, its repair past the cash.
+        if (aid == CareerPoseAid.Aid + ":hangar-picked" && _scrapbook.Pose(CareerPoseAid.Aid + ":hangar"))
+        {
+            _pages[2].Activate(new OriginalRow(CareerHangarSpread.PlaneRowPrefix + "3", string.Empty, OriginalRowKind.ListRow, 0f, 0f, 0f, 0f, true, 0, null));
             return true;
         }
 
