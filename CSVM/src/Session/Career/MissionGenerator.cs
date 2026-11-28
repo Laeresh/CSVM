@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Hangar;
+using CSVM.Flight.Weapons;
+using CSVM.Session.InstantAction;
 using Godot;
 
 namespace CSVM.Session.Career;
@@ -19,6 +21,13 @@ public static class MissionGenerator
 
     /// <summary>The dice stream the ambush is bought on. ⚠ Never <c>"mission"</c>: a draw there moves every later one.</summary>
     public const string AmbushStream = "ambush";
+
+    /// <summary>The dice stream third parties are drawn on, keyed by <see cref="ThirdParty"/>. ⚠ Never
+    /// <c>"mission"</c>: a draw there moves every later one.</summary>
+    public const string ThirdStream = "third";
+
+    /// <summary>The engine team a rival with a grudge flies on, hostile to the gang and the enemy alike.</summary>
+    public const int ThirdTeam = InstantActionRuntime.EnemyTeam + 1;
 
     /// <summary>The most wingman seats a sortie offers.</summary>
     public const int MaxWingmen = 3;
@@ -97,6 +106,69 @@ public static class MissionGenerator
             Budget = spec.Budget + money,
             Spent = spec.Spent + ambush.Sum(e => e.Value),
         };
+    }
+
+    /// <summary><paramref name="spec"/> with <paramref name="contract"/>'s third parties (B11, decision 6) in
+    /// <see cref="MissionSpec.ThirdParties"/>. Bounty hunters come from heat <see cref="Heat.HuntersLine"/>, and hunters after
+    /// a pirate gang target at a chance from a <paramref name="fame"/>. A <paramref name="rival"/> of the region comes at its
+    /// <paramref name="grudge"/>, and the employer's support where the contract carries it. A duel and a base defence take none.</summary>
+    public static MissionSpec WithThirdParties(MissionSpec spec, Contract contract, int heat = 0, string? rival = null, int grudge = 0, int fame = 0,
+        CareerTunes? tunes = null)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(contract);
+        tunes ??= CareerTunes.Default;
+        if (spec.Job is JobType.Duel or JobType.Defence)
+        {
+            return spec;
+        }
+
+        var back = new Vector3(spec.PlayerStart.X - spec.Centre.X, 0f, spec.PlayerStart.Z - spec.Centre.Z).Normalized();
+        var side = new Vector3(-back.Z, 0f, back.X);
+        var flights = new List<EnemyFlight>();
+        double hunters = heat < Heat.HuntersLine ? 0.0
+            : tunes.HunterChanceAtLine + ((1.0 - tunes.HunterChanceAtLine) * (heat - Heat.HuntersLine) / (Heat.Max - Heat.HuntersLine));
+        // The hunters follow the flight in; the pirate hunters come from the far side, the rival across the line.
+        Party(ThirdParty.Hunters, hunters, null, InstantActionRuntime.EnemyTeam, spec.PlayerStart + (back * tunes.StartDistance * 0.5f));
+        bool gangTarget = Factions.Shipped.Of(contract.TargetFaction)?.Kind == FactionKind.PirateGang;
+        Party(ThirdParty.PirateHunters, gangTarget && fame >= tunes.PirateHunterFame ? tunes.PirateHunterChance : 0.0,
+            null, AimAssist.PlayerTeam, spec.Centre - (back * tunes.StartDistance));
+        Party(ThirdParty.Rival, rival != null && rival != contract.TargetFaction && grudge >= tunes.RivalGrudgeLine ? (double)grudge / Rival.MaxGrudge : 0.0,
+            rival, ThirdTeam, spec.Centre + (side * tunes.StartDistance));
+        // Support joins 300 m behind the flight's start, so it forms up on the captain.
+        Party(ThirdParty.Support, contract.Support && contract.EmployerFaction != null ? 1.0 : 0.0, contract.EmployerFaction, AimAssist.PlayerTeam,
+            spec.PlayerStart + (back * 300f));
+        return flights.Count == 0 ? spec : spec with { ThirdParties = flights };
+
+        // One party on its own key: the chance first, then a hunter's security company, then its planes.
+        void Party(ThirdParty kind, double chance, string? faction, int team, Vector3 from)
+        {
+            var draw = new Draws(CareerDice.For(spec.Seed, ThirdStream, (int)kind));
+            if (chance <= 0.0 || draw.Unit() >= chance)
+            {
+                return;
+            }
+
+            if (kind is ThirdParty.Hunters or ThirdParty.PirateHunters)
+            {
+                var companies = Factions.Shipped.All.Where(f => f.Kind == FactionKind.SecurityCompany && f.Id != contract.EmployerFaction && f.Id != contract.TargetFaction).ToList();
+                faction = companies.Count == 0 ? null : companies[draw.Range(0, companies.Count - 1)].Id;
+            }
+
+            var bought = new List<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave)>();
+            int money = (int)(spec.Threat * tunes.BudgetPerSkull * tunes.ThirdBudgetShares[(int)kind]);
+            Buy(bought, money, EnemyWave.Third, alwaysOne: true, spec.Threat, EnemyAirframes(faction, spec.Threat, tunes), tunes, draw);
+            var line = new Vector3(spec.Centre.X - from.X, 0f, spec.Centre.Z - from.Z).Normalized();
+            var across = new Vector3(-line.Z, 0f, line.X);
+            for (int i = 0; i < bought.Count; i++)
+            {
+                // Abreast across the line to the centre, 200 m apart, as a raid's first wave.
+                var at = from + (across * (200f * i));
+                at.Y = spec.PlayerStart.Y;
+                flights.Add(new EnemyFlight(bought[i].Airframe, bought[i].Skill, at, HeadingTo(at, spec.Centre), null, EnemyWave.Third, bought[i].Value,
+                    Team: team, Faction: faction, Arrives: tunes.ThirdArrivalSeconds[(int)kind]));
+            }
+        }
     }
 
     /// <summary>The stock airframes an enemy of a <paramref name="threat"/> contract against faction

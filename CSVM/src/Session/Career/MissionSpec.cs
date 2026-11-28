@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using CSVM.Session.InstantAction;
 using Godot;
 
 namespace CSVM.Session.Career;
@@ -13,6 +14,27 @@ public enum EnemyWave
     /// <summary>Released once half the first wave is down. ⚠ No objective names it: a released ambush
     /// holds the ending until it is down, and one never released holds nothing.</summary>
     Ambush,
+
+    /// <summary>A third party's flight (<see cref="MissionSpec.ThirdParties"/>), joining at its
+    /// <see cref="EnemyFlight.Arrives"/>. ⚠ No objective names it and the ending never waits for it.</summary>
+    Third,
+}
+
+/// <summary>Who a third party is (decision 6), by whom it hunts. Each draws on its own key of
+/// <see cref="MissionGenerator.ThirdStream"/>, so one never moves another.</summary>
+public enum ThirdParty
+{
+    /// <summary>Bounty hunters after the gang, on the enemy team, from heat <see cref="Heat.HuntersLine"/>.</summary>
+    Hunters,
+
+    /// <summary>Hunters after the contract's pirate gang, on the gang's team once it is famous.</summary>
+    PirateHunters,
+
+    /// <summary>A rival with a grudge working the region, on team 3 against everyone.</summary>
+    Rival,
+
+    /// <summary>The employer's friendly flight (<see cref="Contract.Support"/>), on the gang's team.</summary>
+    Support,
 }
 
 /// <summary>What releases the reserve wave.</summary>
@@ -68,8 +90,11 @@ public enum SkillTier
 
 /// <summary>One enemy aircraft: its stock airframe id, its pilot's skill, its start and heading,
 /// its patrol route if any, and its wave. Its value is what it cost the budget. <see cref="Ace"/>
-/// marks the one flown by <see cref="MissionSpec.Ace"/>.</summary>
-public readonly record struct EnemyFlight(int Airframe, SkillTier Skill, Vector3 Position, float HeadingDeg, string? Route, EnemyWave Wave, int Value, bool Ace = false);
+/// marks the one flown by <see cref="MissionSpec.Ace"/>. It flies on engine team <see cref="Team"/>.
+/// Its livery and planes are <see cref="Faction"/>'s, null for the contract's target. A third
+/// party's flight joins <see cref="Arrives"/> seconds into the sortie, 0 at the start.</summary>
+public readonly record struct EnemyFlight(int Airframe, SkillTier Skill, Vector3 Position, float HeadingDeg, string? Route, EnemyWave Wave, int Value, bool Ace = false,
+    int Team = InstantActionRuntime.EnemyTeam, string? Faction = null, float Arrives = 0f);
 
 /// <summary>One ground target to place: a prefab id and the ground point under it. The placer
 /// finds the height and refuses a point the built world rejects.</summary>
@@ -153,4 +178,9 @@ public sealed record MissionSpec
 
     /// <summary>Whether the board revealed the contract's ambush; the radio then calls it at the start.</summary>
     public bool AmbushRevealed { get; init; }
+
+    /// <summary>The flights of third parties (<see cref="MissionGenerator.WithThirdParties"/>), each on its own
+    /// team and in <see cref="EnemyWave.Third"/>. ⚠ Never in <see cref="Enemies"/>: no objective counts one, and
+    /// neither <see cref="Budget"/> nor <see cref="Spent"/> holds them.</summary>
+    public IReadOnlyList<EnemyFlight> ThirdParties { get; init; } = System.Array.Empty<EnemyFlight>();
 }
