@@ -819,8 +819,9 @@ One live objective site as the targeting path sees it: the flagged `ObjectiveTar
 name, the two label lines its marker prints, its position this frame, and which of the record's two
 flags it stands on, plus `AlsoObjective`, Enhanced's second cycle for a match's rearm base. ONE instance per site for as long as the mission flags it, because a selection
 is held by source identity. `TargetPool` labels it; `Session/Objectives/ObjectiveSites.cs` builds and refreshes
-the set. A team mode's `SiteSide` labels it by side instead, and `CategoryFor` answers per reading
-pane through `AimAssist.Friendly`. Decode: [../org/targeting.md](../org/targeting.md).
+the set. A team mode's `SiteSide` labels it by side instead, and `CategoryFor`/`CategoryIdFor` answer
+per reading pane through `AimAssist.Friendly`. The marker colour reads the `CategoryId`, never the
+translated line. Decode: [../org/targeting.md](../org/targeting.md).
 
 ## src/Flight/Hud/MarkerDraw.cs
 The world marker's drawing primitives, shared by `TargetHud` and `StuntRunHud`: the shadowed
