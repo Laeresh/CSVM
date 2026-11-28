@@ -23,7 +23,7 @@ public sealed class CareerTunes
 
     /// <summary>The defaults with every event switched off, for a test's career that must not be blocked by an
     /// event it did not ask for. Tunes are not saved, so a loaded career runs on <see cref="Default"/>.</summary>
-    public static CareerTunes Quiet { get; } = new() { EventChances = new Dictionary<EventTrigger, double>() };
+    public static CareerTunes Quiet { get; } = new() { EventChances = new Dictionary<EventTrigger, double>(), Collectors = false };
 
     /// <summary>Cash a new career starts with, in dollars.</summary>
     public int StartingCash { get; init; } = 6000;
@@ -897,6 +897,14 @@ public sealed class CareerTunes
 
     /// <summary>The days after an event fires in which no other fires.</summary>
     public int EventCooldownDays { get; init; } = 5;
+
+    // A8: the moneylender's collectors (decision 11). Provisional, the user to confirm.
+
+    /// <summary>The penalty on top of the missed instalment when the debt warning is paid at once (<see cref="CareerState.ArrearsDue"/>).</summary>
+    public int ArrearsPenalty { get; init; } = 500;
+
+    /// <summary>Whether a missed instalment warns and then sends the collectors; <see cref="Quiet"/> switches it off with the events.</summary>
+    public bool Collectors { get; init; } = true;
 
     /// <summary>A per-level row's value at module <paramref name="level"/>, clamped to the row.</summary>
     public static T AtLevel<T>(IReadOnlyList<T> row, int level) => row[Math.Clamp(level, 1, row.Count) - 1];

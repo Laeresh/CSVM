@@ -146,6 +146,9 @@ public sealed class EventChoice
     public bool WreckCells { get; init; }
 
     public EventSortieKind? Sortie { get; init; }
+
+    /// <summary>Pays <see cref="CareerState.ArrearsDue"/> when cash covers it, clearing the debt warning; otherwise nothing.</summary>
+    public bool PayArrears { get; init; }
 }
 
 /// <summary>One event of the table: its id, trigger, weight among the trigger's events whose conditions hold, the
@@ -188,6 +191,9 @@ public sealed class CareerEvents
 
     /// <summary>The dice stream every event draw takes. ⚠ Never another system's stream: a draw there moves its rolls.</summary>
     public const string Stream = "event";
+
+    /// <summary>The event a first missed instalment raises (<see cref="CareerState.MissedInstalment"/>); its weight 0 keeps it out of every draw.</summary>
+    public const string DebtWarning = "debt-warning";
 
     private const int ChanceDraw = 0;
     private const int PickDraw = 1;

@@ -55,7 +55,8 @@ public readonly record struct LedgerEntry(int Day, LedgerCategory Category, int 
 /// <summary>
 /// The career's money in one place: cash, debt and every entry that moved them. Cash never goes
 /// below zero. A payday the gang cannot cover adds the shortfall to the debt as arrears, so a
-/// broke gang falls deeper into the moneylender's hands. Bankruptcy and seizure are a later phase.
+/// broke gang falls deeper into the moneylender's hands. A short instalment is reported to the
+/// career, whose collectors (<see cref="CareerState.MissedInstalment"/>) come for the zeppelin.
 /// </summary>
 public sealed class Ledger
 {
@@ -136,12 +137,33 @@ public sealed class Ledger
         }
     }
 
-    /// <summary>The weekly debt service: interest on what is owed, then the instalment.</summary>
-    public void ServiceDebt(int day, CareerTunes tunes)
+    /// <summary>Pays <paramref name="amount"/> off the debt from cash, never more than is owed, under
+    /// <see cref="LedgerCategory.DebtPayment"/>. Refused, with nothing written, when cash cannot cover it.</summary>
+    public bool PayDebt(int day, int amount, string note = "")
+    {
+        int paid = Math.Clamp(amount, 0, Debt);
+        if (paid > Cash)
+        {
+            return false;
+        }
+
+        if (paid > 0)
+        {
+            Cash -= paid;
+            Debt -= paid;
+            _entries.Add(new LedgerEntry(day, LedgerCategory.DebtPayment, -paid, -paid, note));
+        }
+
+        return true;
+    }
+
+    /// <summary>The weekly debt service: interest on what is owed, then the instalment. Returns what
+    /// of the instalment cash could not cover, 0 when it was paid in full or nothing is owed.</summary>
+    public int ServiceDebt(int day, CareerTunes tunes)
     {
         if (Debt <= 0)
         {
-            return;
+            return 0;
         }
 
         int interest = (int)Math.Round(Debt * tunes.WeeklyInterestPercent / 100.0, MidpointRounding.AwayFromZero);
@@ -153,12 +175,8 @@ public sealed class Ledger
 
         int instalment = Math.Min(tunes.DebtInstalment, Debt);
         int paid = Math.Min(instalment, Cash);
-        if (paid > 0)
-        {
-            Cash -= paid;
-            Debt -= paid;
-            _entries.Add(new LedgerEntry(day, LedgerCategory.DebtPayment, -paid, -paid, string.Empty));
-        }
+        PayDebt(day, paid);
+        return instalment - paid;
     }
 
     /// <summary>Restores a saved ledger exactly, entries included.</summary>

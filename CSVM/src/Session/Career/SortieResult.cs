@@ -122,6 +122,9 @@ public sealed class SortieResult
     /// <summary>The gang zeppelin's gas bags lost on a base defence: its healthy entries down at the
     /// ending. Any at all wreck the gas cells, a win's too (decision 22).</summary>
     public int GasbagsLost { get; init; }
+
+    /// <summary>Whether the defended hull or site fell, which ends the sortie. The collectors winning so finish the career (decision 4).</summary>
+    public bool HullLost { get; init; }
 }
 
 /// <summary>One captured prize: a transport or a zeppelin by its world node, and the pilots taken

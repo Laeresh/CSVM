@@ -1,5 +1,5 @@
 {
-  "_about": "The career's events between sorties, read by src/Session/Career/CareerEvents.cs. Each event has an id, a trigger (Arrival, Payday, Trip), a weight among the trigger's events whose conditions hold, conditions ('when'), a text and two or three choices. A choice's outcome keys are cash, debt, morale (the event's crew member), crewMorale (everyone past the captain), standing (the event's faction), heat, fame, grudge (the rival with the highest grudge), leaves, joins (a CrewRole), wreckCells and sortie (an EventSortieKind). Text may name {crew}, {faction}, {rival} and {port}. The text is the remake's own. The order is the draw order: append a new event at the end. Every number is provisional.",
+  "_about": "The career's events between sorties, read by src/Session/Career/CareerEvents.cs. Each event has an id, a trigger (Arrival, Payday, Trip), a weight among the trigger's events whose conditions hold, conditions ('when'), a text and two or three choices. A choice's outcome keys are cash, debt, morale (the event's crew member), crewMorale (everyone past the captain), standing (the event's faction), heat, fame, grudge (the rival with the highest grudge), leaves, joins (a CrewRole), wreckCells, sortie (an EventSortieKind) and payArrears (pays CareerState.ArrearsDue when cash covers it, which clears the debt warning). A weight of 0 is never drawn: the career raises that event itself (debt-warning). Text may name {crew}, {faction}, {rival} and {port}. The text is the remake's own. The order is the draw order: append a new event at the end. Every number is provisional.",
   "events": [
     { "id": "leaking-cell", "trigger": "Arrival", "weight": 3, "when": { "cellsSound": true },
       "text": "The riggers find a gas cell weeping hydrogen through a split seam. The yard at {port} can patch it today, at a yard's price.",
@@ -82,6 +82,11 @@
       "text": "A pilot who deserted a gang some months back is waiting at the mooring, sober now and asking for a berth.",
       "choices": [
         { "text": "Give them a berth", "joins": "Pilot", "crewMorale": -2 },
-        { "text": "Turn them away" } ] }
+        { "text": "Turn them away" } ] },
+    { "id": "debt-warning", "trigger": "Payday", "weight": 0,
+      "text": "The moneylender's man comes aboard at {port} with this week's instalment marked short in red ink. Make it good today, with a penalty for his trouble, or the next short week the collectors come for the zeppelin.",
+      "choices": [
+        { "text": "Pay what is short and the penalty", "payArrears": true },
+        { "text": "Not this week" } ] }
   ]
 }

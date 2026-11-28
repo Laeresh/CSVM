@@ -173,6 +173,21 @@ public sealed class CareerStore
             if (state.PendingDefence is { } defence)
             {
                 w.WriteString("defence", defence.Id);
+                if (state.PendingDefenceKind != DefenceKind.Ambush)
+                {
+                    w.WriteString("defenceKind", state.PendingDefenceKind.ToString());
+                }
+            }
+
+            // Optional, written only when set: a file without them has no debt warning and is not finished.
+            if (state.MissedInstalment > 0)
+            {
+                w.WriteNumber("missed", state.MissedInstalment);
+            }
+
+            if (state.Finished)
+            {
+                w.WriteBoolean("finished", true);
             }
 
             // Optional, written only when set: a file without them has no event waiting, none fired and no event sortie.
@@ -438,7 +453,11 @@ public sealed class CareerStore
             if (root.TryGetProperty("defence", out var defence))
             {
                 state.PendingDefence = CareerPorts.Of(defence.GetString() ?? string.Empty) ?? throw new FormatException("unknown defence port");
+                state.PendingDefenceKind = root.TryGetProperty("defenceKind", out var kind) ? Enum.Parse<DefenceKind>(kind.GetString() ?? string.Empty) : DefenceKind.Ambush;
             }
+
+            state.MissedInstalment = root.TryGetProperty("missed", out var missed) ? missed.GetInt32() : 0;
+            state.Finished = root.TryGetProperty("finished", out var finished) && finished.GetBoolean();
 
             // The event keys are optional; an event the table no longer holds reads as none, so nothing waits on it.
             if (root.TryGetProperty("event", out var ev) && CareerEvents.Shipped.Of(ev.GetProperty("id").GetString()) != null)

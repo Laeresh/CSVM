@@ -1656,6 +1656,7 @@ public sealed class CareerDirector
             BonusesMet = bonusesMet.Select(x => x.b.Kind).ToList(),
             WeatherFlown = Mission.WeatherMission != null,
             GasbagsLost = alive >= 0 ? GangHull!.Healthy.Count - alive : 0,
+            HullLost = hullLost,
             Prizes = _capture == null ? new() : new() { _capture },
             Crates = _capture == null ? new()
                 : CargoRaid ? Boarding.RaidCargo(Contract.Seed, Contract.Threat, CareerTunes.Default)

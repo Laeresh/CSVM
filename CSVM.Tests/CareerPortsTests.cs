@@ -62,7 +62,8 @@ public class CareerPortsTests
     [Fact]
     public void EveryBoard_OffersItsOwnWorld_FromItsRegionsFloor()
     {
-        var state = Gang();
+        // Cash for every instalment, so no collectors refuse the Accept below.
+        var state = Gang(cash: 1_000_000);
         state.AdvanceDays(40);
 
         Assert.Equal(new[] { 1, 1, 1, 1, 2, 2, 2, 3 }, state.Ports.Select(p => state.Tunes.ThreatFloorOf(p.Port.Region)));
