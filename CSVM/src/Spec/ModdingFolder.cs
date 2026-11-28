@@ -25,12 +25,12 @@ public sealed class ModdingFolder
     /// the saved one, which a deterministic or synthetic run ignores. Null for none.</summary>
     public static string? Choose(SessionSpec spec, Func<string?> saved)
     {
-        if (spec.SyntheticData)
+        if (spec.Host.SyntheticData)
         {
             return null;
         }
 
-        string? named = spec.ModFolder ?? (spec.Det ? null : saved());
+        string? named = spec.Host.ModFolder ?? (spec.Det ? null : saved());
         return string.IsNullOrWhiteSpace(named) ? null : Path.GetFullPath(named);
     }
 

@@ -3704,9 +3704,9 @@ internal static class MenuOriginalConnectionSuites
         var cli = SessionSpec.Parse(new[] { "--mission=MP1" });
         var spec = SessionSpec.FromMenu(cli, launch.Chapter, planes, launch.Mode, vsTimeMinutes: launch.Match!.TimeLimitMinutes,
             missionType: launch.Match.MissionType, course: launch.Course, fromLobby: launch.Net != null);
-        ctx.Check(spec is { Stunt: true, Versus: false, Mission: SessionSpec.StuntRaceMission, MissionType: DogfightMissionType.StuntRace, StuntRaceMinutes: 7, CourseRefusal: null }
-                  && spec.Course?.Name == course,
-            $"and the menu's own spec flies C1's IA1 as a 7 minute race on course {course ?? "none"} whatever --mission says ({spec.Mission}, {spec.MissionType}, {spec.StuntRaceMinutes} min, {spec.Course?.Name ?? "none"})");
+        ctx.Check(spec is { Kind.Stunt: true, Kind.Versus: false, World.Mission: SessionSpec.StuntRaceMission, Match.MissionType: DogfightMissionType.StuntRace, Match.StuntRaceMinutes: 7, Kind.CourseRefusal: null }
+                  && spec.Kind.Course?.Name == course,
+            $"and the menu's own spec flies C1's IA1 as a 7 minute race on course {course ?? "none"} whatever --mission says ({spec.World.Mission}, {spec.Match.MissionType}, {spec.Match.StuntRaceMinutes} min, {spec.Kind.Course?.Name ?? "none"})");
         return (wire, guestLaunch?.Net);
     }
 

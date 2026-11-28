@@ -287,19 +287,19 @@ public class XrComfortTests
     public void TheComfortFlagsParseAndAnUnknownWordIsIgnoredWithANote()
     {
         var spec = SessionSpec.Parse(new[] { "--fly", "--xr-render-scale=70", "--xr-vignette=strong" });
-        Assert.Equal("70", spec.XrRenderScale);
-        Assert.Equal("strong", spec.XrVignette);
+        Assert.Equal("70", spec.Placement.XrRenderScale);
+        Assert.Equal("strong", spec.Placement.XrVignette);
 
         // Like every word flag, the word is read exactly as typed.
-        Assert.Null(SessionSpec.Parse(new[] { "--fly", "--xr-vignette=Strong" }).XrVignette);
+        Assert.Null(SessionSpec.Parse(new[] { "--fly", "--xr-vignette=Strong" }).Placement.XrVignette);
 
         var none = SessionSpec.Parse(new[] { "--fly" });
-        Assert.Null(none.XrRenderScale);
-        Assert.Null(none.XrVignette);
+        Assert.Null(none.Placement.XrRenderScale);
+        Assert.Null(none.Placement.XrVignette);
 
         var bad = SessionSpec.Parse(new[] { "--fly", "--xr-render-scale=72", "--xr-vignette=on" });
-        Assert.Null(bad.XrRenderScale);
-        Assert.Null(bad.XrVignette);
+        Assert.Null(bad.Placement.XrRenderScale);
+        Assert.Null(bad.Placement.XrVignette);
         Assert.Contains(bad.Warnings, n => n.Message.Contains("--xr-render-scale=72", StringComparison.Ordinal));
         Assert.Contains(bad.Warnings, n => n.Message.Contains("--xr-vignette=on", StringComparison.Ordinal));
     }

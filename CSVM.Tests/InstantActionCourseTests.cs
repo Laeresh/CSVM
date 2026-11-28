@@ -161,19 +161,19 @@ public class InstantActionCourseTests
             exit.Seats.Select(s => s.PlaneNode).ToList(), exit.Mode, exit.InstantAction, bots: exit.Bots, course: exit.Course);
         var cli = SessionSpec.Parse(new[] { "--stunt", $"--course=C1/{Sample}", $"--plane={Seat.PlaneNode}" });
 
-        Assert.Equal(cli.Course, menu.Course);
-        Assert.Null(menu.CourseRefusal);
-        Assert.Equal(cli.CourseRefusal, menu.CourseRefusal);
-        Assert.Equal(cli.Chapter, menu.Chapter);
-        Assert.Equal(cli.Mission, menu.Mission);
-        Assert.Equal(cli.Stunt, menu.Stunt);
-        Assert.Equal(cli.Versus, menu.Versus);
-        Assert.Equal(cli.Players, menu.Players);
-        Assert.Equal(cli.PlaneName, menu.PlaneName);
-        Assert.Equal(cli.IaDef, menu.IaDef);
-        Assert.Equal(cli.VsBots.Count, menu.VsBots.Count);
-        Assert.Equal(DogfightMissionType.Deathmatch, menu.MissionType);
-        Assert.Equal(cli.MissionType, menu.MissionType);
+        Assert.Equal(cli.Kind.Course, menu.Kind.Course);
+        Assert.Null(menu.Kind.CourseRefusal);
+        Assert.Equal(cli.Kind.CourseRefusal, menu.Kind.CourseRefusal);
+        Assert.Equal(cli.World.Chapter, menu.World.Chapter);
+        Assert.Equal(cli.World.Mission, menu.World.Mission);
+        Assert.Equal(cli.Kind.Stunt, menu.Kind.Stunt);
+        Assert.Equal(cli.Kind.Versus, menu.Kind.Versus);
+        Assert.Equal(cli.Aircraft.Players, menu.Aircraft.Players);
+        Assert.Equal(cli.Aircraft.PlaneName, menu.Aircraft.PlaneName);
+        Assert.Equal(cli.World.IaDef, menu.World.IaDef);
+        Assert.Equal(cli.Match.VsBots.Count, menu.Match.VsBots.Count);
+        Assert.Equal(DogfightMissionType.Deathmatch, menu.Match.MissionType);
+        Assert.Equal(cli.Match.MissionType, menu.Match.MissionType);
     }
 
     [Fact]
@@ -184,19 +184,19 @@ public class InstantActionCourseTests
             MenuMode.Stunt, bots: new[] { bot }, course: Sample);
         var cli = SessionSpec.Parse(new[] { "--stunt", $"--course=C1/{Sample}", "--plane=player_fury,player_bhawk", "--vs-bot=player_kestrel:skill=ace" });
 
-        Assert.Null(menu.CourseRefusal);
-        Assert.Null(cli.CourseRefusal);
-        Assert.Equal(cli.Course, menu.Course);
-        Assert.Equal(cli.Chapter, menu.Chapter);
-        Assert.Equal(cli.Mission, menu.Mission);
-        Assert.Equal(cli.Stunt, menu.Stunt);
-        Assert.Equal(cli.Players, menu.Players);
-        Assert.Equal(2, menu.Players);
-        Assert.Equal(cli.VsBots.Select(b => (b.Plane, b.Skill)), menu.VsBots.Select(b => (b.Plane, b.Skill)));
-        Assert.Equal(DogfightMissionType.StuntRace, menu.MissionType);
-        Assert.Equal(cli.MissionType, menu.MissionType);
-        Assert.Equal(cli.VsKills, menu.VsKills);
-        Assert.Equal(cli.VsTimeMinutes, menu.VsTimeMinutes);
+        Assert.Null(menu.Kind.CourseRefusal);
+        Assert.Null(cli.Kind.CourseRefusal);
+        Assert.Equal(cli.Kind.Course, menu.Kind.Course);
+        Assert.Equal(cli.World.Chapter, menu.World.Chapter);
+        Assert.Equal(cli.World.Mission, menu.World.Mission);
+        Assert.Equal(cli.Kind.Stunt, menu.Kind.Stunt);
+        Assert.Equal(cli.Aircraft.Players, menu.Aircraft.Players);
+        Assert.Equal(2, menu.Aircraft.Players);
+        Assert.Equal(cli.Match.VsBots.Select(b => (b.Plane, b.Skill)), menu.Match.VsBots.Select(b => (b.Plane, b.Skill)));
+        Assert.Equal(DogfightMissionType.StuntRace, menu.Match.MissionType);
+        Assert.Equal(cli.Match.MissionType, menu.Match.MissionType);
+        Assert.Equal(cli.Match.VsKills, menu.Match.VsKills);
+        Assert.Equal(cli.Match.VsTimeMinutes, menu.Match.VsTimeMinutes);
     }
 
     [Fact]
@@ -215,26 +215,26 @@ public class InstantActionCourseTests
             vsLives: exit.Match?.Lives, missionType: exit.Match?.MissionType ?? DogfightMissionType.Deathmatch, bots: exit.Bots, course: exit.Course);
         var cli = SessionSpec.Parse(new[] { "--stunt", $"--course=C1/{Sample}", "--players=2", "--plane=player_fury,player_bhawk", "--vs-bot=player_kestrel:skill=ace" });
 
-        Assert.Null(menu.CourseRefusal);
-        Assert.Null(cli.CourseRefusal);
-        Assert.Equal(cli.Course, menu.Course);
-        Assert.Equal(cli.Chapter, menu.Chapter);
-        Assert.Equal(cli.Mission, menu.Mission);
-        Assert.Equal(cli.Stunt, menu.Stunt);
-        Assert.Equal(cli.Versus, menu.Versus);
-        Assert.Equal(cli.Players, menu.Players);
-        Assert.Equal(cli.IaDef, menu.IaDef);
-        Assert.Equal(cli.VsBots.Select(b => (b.Plane, b.Skill)), menu.VsBots.Select(b => (b.Plane, b.Skill)));
-        Assert.Equal(DogfightMissionType.StuntRace, menu.MissionType);
-        Assert.Equal(cli.MissionType, menu.MissionType);
-        Assert.Equal(0, menu.VsKills);
-        Assert.Equal(cli.VsKills, menu.VsKills);
+        Assert.Null(menu.Kind.CourseRefusal);
+        Assert.Null(cli.Kind.CourseRefusal);
+        Assert.Equal(cli.Kind.Course, menu.Kind.Course);
+        Assert.Equal(cli.World.Chapter, menu.World.Chapter);
+        Assert.Equal(cli.World.Mission, menu.World.Mission);
+        Assert.Equal(cli.Kind.Stunt, menu.Kind.Stunt);
+        Assert.Equal(cli.Kind.Versus, menu.Kind.Versus);
+        Assert.Equal(cli.Aircraft.Players, menu.Aircraft.Players);
+        Assert.Equal(cli.World.IaDef, menu.World.IaDef);
+        Assert.Equal(cli.Match.VsBots.Select(b => (b.Plane, b.Skill)), menu.Match.VsBots.Select(b => (b.Plane, b.Skill)));
+        Assert.Equal(DogfightMissionType.StuntRace, menu.Match.MissionType);
+        Assert.Equal(cli.Match.MissionType, menu.Match.MissionType);
+        Assert.Equal(0, menu.Match.VsKills);
+        Assert.Equal(cli.Match.VsKills, menu.Match.VsKills);
 
         // The one field the command line cannot set: the race window the Race Time box picked. Each
         // match clock is its own window.
-        Assert.Equal(10, menu.StuntRaceMinutes);
-        Assert.Equal(menu.StuntRaceMinutes, menu.VsTimeMinutes);
-        Assert.Equal(cli.StuntRaceMinutes, cli.VsTimeMinutes);
+        Assert.Equal(10, menu.Match.StuntRaceMinutes);
+        Assert.Equal(menu.Match.StuntRaceMinutes, menu.Match.VsTimeMinutes);
+        Assert.Equal(cli.Match.StuntRaceMinutes, cli.Match.VsTimeMinutes);
     }
 
     [Fact]
@@ -242,15 +242,15 @@ public class InstantActionCourseTests
     {
         var bare = SessionSpec.Parse(Array.Empty<string>());
         var bareStage = SessionSpec.FromMenu(SessionSpec.Parse(new[] { "--stage=empty" }), "C1", new[] { "player_fury" }, MenuMode.Stunt, course: Sample);
-        Assert.Equal(("C1", Sample), bareStage.Course);
-        Assert.NotNull(bareStage.CourseRefusal);
+        Assert.Equal(("C1", Sample), bareStage.Kind.Course);
+        Assert.NotNull(bareStage.Kind.CourseRefusal);
 
         var flown = SessionSpec.Parse(new[] { $"--course=C1/{Sample}" });
-        Assert.NotNull(flown.Course);
+        Assert.NotNull(flown.Kind.Course);
         var free = SessionSpec.FromMenu(flown, "C3", new[] { "player_fury" }, MenuMode.Free);
-        Assert.Null(free.Course);
-        Assert.Null(free.CourseRefusal);
-        Assert.Equal("C3", free.Chapter);
+        Assert.Null(free.Kind.Course);
+        Assert.Null(free.Kind.CourseRefusal);
+        Assert.Equal("C3", free.World.Chapter);
     }
 
     [Fact]

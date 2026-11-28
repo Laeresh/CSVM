@@ -87,12 +87,12 @@ internal sealed class SessionVoices
         // further down and every carried gunner report through one seam.
         voice.WatchTurrets(projectiles);
         RegisterPlayers(voice);
-        if (_spec.MissionType == DogfightMissionType.CaptureTheFlag)
+        if (_spec.Match.MissionType == DogfightMissionType.CaptureTheFlag)
         {
             worldSounds.Prewarm(FlagRuntime.VoiceLines);
         }
 
-        if (_spec.MissionType == DogfightMissionType.ZeppelinVsZeppelin)
+        if (_spec.Match.MissionType == DogfightMissionType.ZeppelinVsZeppelin)
         {
             worldSounds.Prewarm(ZeppelinVersusRuntime.VoiceLines);
         }
@@ -140,8 +140,8 @@ internal sealed class SessionVoices
             Voice.RegisterAi(ai, null, 0f, 0f);
             return;
         }
-        int talkerRating = talkerOverride ?? _spec.AiAttackSkill ?? 5;
-        int constitutionRating = constitutionOverride ?? _spec.AiAttackSkill ?? 5;
+        int talkerRating = talkerOverride ?? _spec.Aircraft.AiAttackSkill ?? 5;
+        int constitutionRating = constitutionOverride ?? _spec.Aircraft.AiAttackSkill ?? 5;
         Voice.RegisterAi(ai, accentId, skills.At("talker_chance", talkerRating),
             skills.At("constitution_chance", constitutionRating));
     }
@@ -196,7 +196,7 @@ internal sealed class SessionVoices
             Log.Warn("sound", $"player voice: cannot load ai_skill_parameters, so no player speaks: {e.Message}");
         }
 
-        int rating = _spec.AiAttackSkill ?? 5;
+        int rating = _spec.Aircraft.AiAttackSkill ?? 5;
         float talker = _aiSkills?.At("talker_chance", rating) ?? 0f;
         float constitution = _aiSkills?.At("constitution_chance", rating) ?? 0f;
         for (int seat = 0; seat < seats.Count && seat < _seatRigs.Count; seat++)

@@ -502,7 +502,7 @@ internal static class ModPlaneSuites
         {
             ModPlanes.Current = mods;
             var seated = CampaignDirector.ResolveSeatedPlane(spec);
-            string node = seated.PlaneNames.Count > 0 ? seated.PlaneNames[0] : "none";
+            string node = seated.Aircraft.PlaneNames.Count > 0 ? seated.Aircraft.PlaneNames[0] : "none";
             ctx.Check(node == CampaignModId, $"the installed mod seats as its own node ({node})");
             var model = Build(planes, textures, node, out var builder);
             try
@@ -525,7 +525,7 @@ internal static class ModPlaneSuites
 
             ModPlanes.Current = ModPlanes.Open(Path.Combine(root, "none"));
             seated = CampaignDirector.ResolveSeatedPlane(spec);
-            node = seated.PlaneNames.Count > 0 ? seated.PlaneNames[0] : "none";
+            node = seated.Aircraft.PlaneNames.Count > 0 ? seated.Aircraft.PlaneNames[0] : "none";
             ctx.Check(node == Parent, $"without the mod the seat is the stored parent ({node})");
             store.Save(store.Load(CampaignPilot)!);
             ctx.Check(File.ReadAllBytes(path).SequenceEqual(saved) && File.ReadAllText(path).Contains($"\"modAirframe\": \"{CampaignModId}\""),

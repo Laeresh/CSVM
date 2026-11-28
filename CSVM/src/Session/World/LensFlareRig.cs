@@ -58,14 +58,14 @@ public sealed class LensFlareRig
         new(2.0f, 164f, 0.18f),
     };
 
-    private readonly SessionSpec _spec;
+    private readonly LookSpec _look;
     private readonly List<Instance> _instances = new();
 
     // The sun line-of-sight ray, reused per pane per frame. Its defaults are Create's: every
     // layer, nothing excluded; only From and To change.
     private readonly PhysicsRayQueryParameters3D _sunRay = new();
 
-    public LensFlareRig(SessionSpec spec) => _spec = spec;
+    public LensFlareRig(LookSpec look) => _look = look;
 
     /// <summary>How many panes got a flare, 0 when the chapter authors none, which is every
     /// chapter but C2 and C3.</summary>
@@ -112,7 +112,7 @@ public sealed class LensFlareRig
             return;
         }
 
-        if (_spec.NoFlare)
+        if (_look.NoFlare)
         {
             Log.Info("world", $"lens flare: --no-flare, {chapter} flare suppressed (slots {string.Join(",", names)})");
             return;

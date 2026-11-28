@@ -729,10 +729,10 @@ public class OriginalInstantActionTests
         var launch = Assert.IsType<LaunchExit>(Click(host, OriginalInstantActionScreen.FlyMissionKey));
         Assert.Equal(3, launch.InstantAction!.RaceWindowMinutes);
         var cli = SessionSpec.Parse(Array.Empty<string>());
-        Assert.Equal(InstantActionDef.DefaultRaceWindowMinutes, cli.StuntRaceMinutes);
+        Assert.Equal(InstantActionDef.DefaultRaceWindowMinutes, cli.Match.StuntRaceMinutes);
         var spec = SessionSpec.FromMenu(cli, launch.Chapter, new[] { "player_bhawk", "player_fury" }, launch.Mode, launch.InstantAction);
-        Assert.Equal(3, spec.StuntRaceMinutes);
-        Assert.Equal(5, SessionSpec.FromMenu(cli, "C5", new[] { "player_bhawk", "player_fury" }, MenuMode.Stunt).StuntRaceMinutes);
+        Assert.Equal(3, spec.Match.StuntRaceMinutes);
+        Assert.Equal(5, SessionSpec.FromMenu(cli, "C5", new[] { "player_bhawk", "player_fury" }, MenuMode.Stunt).Match.StuntRaceMinutes);
     }
 
     [Fact]

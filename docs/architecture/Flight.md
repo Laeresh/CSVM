@@ -1001,7 +1001,7 @@ Stunt best-time persistence: one JSON object in `user://stunt_scores.json`, with
 every recorder's key: `chapter/mission/plane`, or a course run's `course/<chapter>/<name>/<Course.Hash>/<plane>`,
 a namespace no Danger Zone key shares, so old files load unchanged; the name in it makes a rename a
 fresh board, as an edit is. A course entry adds `penalties` (`PenaltiesOf`, `GetPenalties`) and `splits`, the clock at each sequence entry (`SplitsOf`, `GetSplits`, null for an entry written before splits), and `segments`, the fastest each segment has been flown in any run under the key, finished or not (`SegmentsOf`, `GetSegments`, which reads the best's own segments for an entry with splits and no segments; `RecordSegments` keeps the faster of each). A write rereads the file first, so a store held across a session never writes back an older copy over another store's write. A session's
-store is `ForSession(spec.ScoresPath, spec.ScoresThrowaway)`: the `--scores=` file, an in-memory throwaway
+store is `ForSession(spec.World.ScoresPath, spec.ScoresThrowaway)`: the `--scores=` file, an in-memory throwaway
 when `SessionSpec.ScoresThrowaway` holds (`--det`, a scripted run, `--debug-scoreboard`), else the player's
 own; internal overloads let a suite name the file, `stunt-scores-scripted` pins it. `CustomPlaneStore` is the same shape.
 

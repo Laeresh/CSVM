@@ -140,7 +140,7 @@ internal static class InstantActionSuites
             ctx.Host.AddChild(live);
 
             var spec = SessionSpec.Parse(System.Array.Empty<string>());
-            var liveries = new LiveryResolver(spec, ctx.DataRoot);
+            var liveries = new LiveryResolver(spec.Aircraft, ctx.DataRoot);
             var inputs = new AircraftAssemblyResources
             {
                 PlanesGamez = planesGamez,
@@ -467,7 +467,7 @@ internal static class InstantActionSuites
                     Messages = ctx.Data.Messages,
                     SpawnList = SpawnPoints.LoadIa(missionZrdr, def.MissionType),
                     SpawnBase = 0,
-                    LiveryResolver = new LiveryResolver(spec, ctx.DataRoot),
+                    LiveryResolver = new LiveryResolver(spec.Aircraft, ctx.DataRoot),
                     NetTrailers = new NetTrailerTargets(null, null),
                     Spawn = spawn =>
                     {
@@ -612,7 +612,7 @@ internal static class InstantActionSuites
             pool = live;
             ctx.Host.AddChild(live);
             var spec = SessionSpec.Parse(System.Array.Empty<string>());
-            var liveries = new LiveryResolver(spec, ctx.DataRoot);
+            var liveries = new LiveryResolver(spec.Aircraft, ctx.DataRoot);
             var inputs = new AircraftAssemblyResources
             {
                 PlanesGamez = planesGamez,
@@ -901,7 +901,7 @@ internal static class InstantActionSuites
             pool = live;
             ctx.Host.AddChild(live);
             var spec = SessionSpec.Parse(System.Array.Empty<string>());
-            var liveries = new LiveryResolver(spec, ctx.DataRoot);
+            var liveries = new LiveryResolver(spec.Aircraft, ctx.DataRoot);
             var inputs = new AircraftAssemblyResources
             {
                 PlanesGamez = planesGamez,
@@ -1414,7 +1414,7 @@ internal static class InstantActionSuites
             ctx.Host.AddChild(live);
 
             var spec = SessionSpec.Parse(System.Array.Empty<string>());
-            var liveries = new LiveryResolver(spec, ctx.DataRoot);
+            var liveries = new LiveryResolver(spec.Aircraft, ctx.DataRoot);
             var inputs = new AircraftAssemblyResources
             {
                 PlanesGamez = planesGamez,
@@ -1605,7 +1605,7 @@ internal static class InstantActionSuites
 
         // The solo board, completed the way --debug-scoreboard completes it.
         var soloRun = Fresh();
-        var soloStore = ScoreStore.ForSession(scripted.ScoresPath, scripted.ScoresThrowaway, player);
+        var soloStore = ScoreStore.ForSession(scripted.World.ScoresPath, scripted.ScoresThrowaway, player);
         var board = StuntScoreboard.Build(soloRun, "Test Plane", chapter, soloStore, key, exitsToMenu: true,
             new PauseState(), _ => new MenuInput());
         ctx.Host.AddChild(board);
@@ -1626,7 +1626,7 @@ internal static class InstantActionSuites
         // over from the first, so the board reads the same whatever ran before it.
         var iaRun = Fresh();
         iaRun.DebugCompleteAll();
-        var iaSummary = InstantActionDirector.BuildStuntSummary(iaRun, ScoreStore.ForSession(scripted.ScoresPath, scripted.ScoresThrowaway, player), key);
+        var iaSummary = InstantActionDirector.BuildStuntSummary(iaRun, ScoreStore.ForSession(scripted.World.ScoresPath, scripted.ScoresThrowaway, player), key);
         ctx.Check(iaSummary.NewBest && iaSummary.PrevBest == null,
             $"the scripted Instant Action summary claims NEW BEST over no stored best: prev={iaSummary.PrevBest} new={iaSummary.NewBest}");
         ctx.Check(seeded.SequenceEqual(File.ReadAllBytes(player)),
@@ -1636,7 +1636,7 @@ internal static class InstantActionSuites
         var namedRun = Fresh();
         namedRun.DebugCompleteAll();
         var namedSpec = SessionSpec.Parse(scriptedArgs.Append($"--scores={named}").ToArray());
-        InstantActionDirector.BuildStuntSummary(namedRun, ScoreStore.ForSession(namedSpec.ScoresPath, namedSpec.ScoresThrowaway, player), key);
+        InstantActionDirector.BuildStuntSummary(namedRun, ScoreStore.ForSession(namedSpec.World.ScoresPath, namedSpec.ScoresThrowaway, player), key);
         ctx.Check(ScoreStore.Load(named).GetBest(key) == namedRun.Elapsed && seeded.SequenceEqual(File.ReadAllBytes(player)),
             $"--scores= records into the named file and leaves the player's alone: named best={ScoreStore.Load(named).GetBest(key)}");
 
@@ -1644,7 +1644,7 @@ internal static class InstantActionSuites
         var playedRun = Fresh();
         playedRun.DebugCompleteAll();
         var played = SessionSpec.Parse(new[] { $"--chapter={chapter}", $"--mission={mission}", "--stunt" });
-        var playedStore = ScoreStore.ForSession(played.ScoresPath, played.ScoresThrowaway, player);
+        var playedStore = ScoreStore.ForSession(played.World.ScoresPath, played.ScoresThrowaway, player);
         var playedSummary = InstantActionDirector.BuildStuntSummary(playedRun, playedStore, key);
         var reloaded = ScoreStore.Load(player);
         ctx.Check(!playedStore.Throwaway && playedSummary.NewBest && reloaded.GetBest(key) == playedRun.Elapsed,

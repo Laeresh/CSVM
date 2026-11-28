@@ -1048,13 +1048,13 @@ public sealed class DogfightLobbyTests
         var cli = SessionSpec.Parse(new[] { "--mission=MP2" });
         var race = SessionSpec.FromMenu(cli, "C1", new[] { "player_bhawk" }, MenuMode.Stunt, vsTimeMinutes: 7,
             missionType: DogfightMissionType.StuntRace);
-        Assert.Equal(DogfightMissionType.StuntRace, race.MissionType);
-        Assert.Equal(SessionSpec.StuntRaceMission, race.Mission);
-        Assert.True(race.Stunt);
-        Assert.False(race.Versus);
-        Assert.Equal(7, race.StuntRaceMinutes);
-        Assert.Equal("stunt_flying", race.Scenario);
-        Assert.Null(race.IaDef);
+        Assert.Equal(DogfightMissionType.StuntRace, race.Match.MissionType);
+        Assert.Equal(SessionSpec.StuntRaceMission, race.World.Mission);
+        Assert.True(race.Kind.Stunt);
+        Assert.False(race.Kind.Versus);
+        Assert.Equal(7, race.Match.StuntRaceMinutes);
+        Assert.Equal("stunt_flying", race.World.Scenario);
+        Assert.Null(race.World.IaDef);
 
         // ABLE-TO-FAIL CONTROL: each other type flies its own map, and no other launch races.
         var types = new[] { DogfightMissionType.Deathmatch, DogfightMissionType.CaptureTheFlag, DogfightMissionType.ZeppelinVsZeppelin };
@@ -1062,17 +1062,17 @@ public sealed class DogfightLobbyTests
         for (int i = 0; i < types.Length; i++)
         {
             var dogfight = SessionSpec.FromMenu(cli, "C1", new[] { "player_bhawk" }, MenuMode.Versus, vsTimeMinutes: 7, missionType: types[i]);
-            Assert.Equal(types[i], dogfight.MissionType);
-            Assert.Equal(maps[i], dogfight.Mission);
-            Assert.Equal(InstantActionDef.DefaultRaceWindowMinutes, dogfight.StuntRaceMinutes);
+            Assert.Equal(types[i], dogfight.Match.MissionType);
+            Assert.Equal(maps[i], dogfight.World.Mission);
+            Assert.Equal(InstantActionDef.DefaultRaceWindowMinutes, dogfight.Match.StuntRaceMinutes);
         }
 
         var asVersus = SessionSpec.FromMenu(cli, "C1", new[] { "player_bhawk" }, MenuMode.Versus, missionType: DogfightMissionType.StuntRace);
-        Assert.Equal(DogfightMissionType.Deathmatch, asVersus.MissionType);
+        Assert.Equal(DogfightMissionType.Deathmatch, asVersus.Match.MissionType);
         var solo = SessionSpec.FromMenu(cli, "C1", new[] { "player_bhawk" }, MenuMode.Stunt, vsTimeMinutes: 7);
-        Assert.Equal(DogfightMissionType.Deathmatch, solo.MissionType);
-        Assert.Equal("MP2", solo.Mission);
-        Assert.Equal(InstantActionDef.DefaultRaceWindowMinutes, solo.StuntRaceMinutes);
+        Assert.Equal(DogfightMissionType.Deathmatch, solo.Match.MissionType);
+        Assert.Equal("MP2", solo.World.Mission);
+        Assert.Equal(InstantActionDef.DefaultRaceWindowMinutes, solo.Match.StuntRaceMinutes);
     }
 
     [Fact]

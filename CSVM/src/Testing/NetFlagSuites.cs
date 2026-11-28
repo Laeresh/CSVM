@@ -241,7 +241,7 @@ internal static class NetFlagSuites
                 return;
             }
 
-            BannerSwap(ctx, peers, banners, spec.EmptyStage);
+            BannerSwap(ctx, peers, banners, spec.World.EmptyStage);
             BannerZone(ctx, peers[0], banners[0]);
             BannerLocal(ctx, peers[1], banners[1]);
             BannerTrail(ctx, ends[0], banners[0], peers[0].SeatRigs[1].Controller!);

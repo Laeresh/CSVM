@@ -82,7 +82,7 @@ public sealed partial class WorldDamageLab : Node
 
     /// <summary><c>--debug-damage=&lt;script&gt;</c>: open the panel at launch and run an ordered
     /// script of steps against it. It stands in for pressing F19 and dragging the slider, which
-    /// live input cannot do here. The grammar is <see cref="Spec.SessionSpec.ParseDamageScript"/>,
+    /// live input cannot do here. The grammar is <see cref="Spec.LabSpec.ParseDamageScript"/>,
     /// so a bad step was reported at launch and never reaches this.</summary>
     public string? DebugSpec { get; init; }
 

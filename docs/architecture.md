@@ -1155,6 +1155,15 @@ original's own message set, with ids and guarantees, is in [`org/multiplayer-mes
 ### `src/Spec/`, the launch spec
 
 - `src/Spec/SessionSpec.cs`, the launch args as one immutable, engine-free value: `Parse` parses **and** resolves, plus the pure arg parsers the tests reach.
+- `src/Spec/HostSpec.cs`, the part of the launch spec about the process: data root, packs and mods, audio, vsync, focus, the control port, logging and the perf probes.
+- `src/Spec/LookSpec.cs`, the part of the launch spec about how the world is rendered: sky zone, fog, flare, clutter, enhanced passes, shadows, the map-edge fold, graphics mode, MSAA, mips and texture drop-ins.
+- `src/Spec/ProbeSpec.cs`, the part of the launch spec that captures a session or drives and ends it: screenshots, glTF export, the dumps, the headless tests and the texture census.
+- `src/Spec/LabSpec.cs`, the part of the launch spec that opens an overlay or a lab: the debug readouts, the weapon lab and the collision views.
+- `src/Spec/PlacementSpec.cs`, the part of the launch spec that says where the subject and camera start and how they are seated: the seed and spawn pick, `--pos`/`--direction` and their routing, the view, the look stick and the headset's options.
+- `src/Spec/MatchSpec.cs`, the part of the launch spec that holds a match's rules and its network endpoints: co-op, the Dogfight limits, the bot field, the lobby type, the race window, and the host, join, shaping, port and master server flags.
+- `src/Spec/AircraftSpec.cs`, the part of the launch spec about the aircraft flown and fought: the planes and panes, weapons and fire, the AI opposition, the assists, the scripted stick and lever, and the liveries.
+- `src/Spec/WorldSpec.cs`, the part of the launch spec that says which world and mission a session loads and what populates it: the chapter, mission and scenario, the Instant Action and campaign picks, the stage and node, and the zeppelins, generators, turrets and craters.
+- `src/Spec/ModeSpec.cs`, the part of the launch spec that says what kind of session this is and how it starts: the mode votes and their arbitration, the stunt, versus and damage-lab modifiers, the course and course lab, the world build, and the menu, movie, presentation and intro flags.
 - `src/Spec/XrSimSpec.cs`, the `--xr-sim[=spec]` stand-in headset as one value: head pose, IPD, eye size, field of view and what a screenshot saves.
 - `src/Spec/BasePaths.cs`, the repo and data roots, the located game-file source and the game data read through it, as one value.
 - `src/Spec/GameData.cs`, the models a launch reads from the game files (boot scripts, message table, `rimage` art, `planes.zbd`, `soundsh.zbd`, the root `zrdr.zbd`, the UI half's `RofFiles`) and its per-session chapter part (the chapter's textures, world and reader scopes), handed down in place of paths.

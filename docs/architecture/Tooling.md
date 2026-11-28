@@ -108,7 +108,7 @@ pair and six more), each carrying what the code keys on (`is_autogyro`, a turret
 builds their archive in memory from `SyntheticPlaneRecords.cs`, one outward-wound box per entry,
 for `SyntheticGameData`'s `Planes`. Their `vehicle`, `engines` and `player` readers, the maneuver library,
 the weapons, the `ai` turret table and `shakes` are `SyntheticZrdr.cs`'s; the names are in `SyntheticMessages.cs`. `Launcher`
-sets the fits as `StockLoadouts.Supplement` and the probe as `SessionSpec.DefaultPlane` under the switch.
+sets the fits as `StockLoadouts.Supplement` and the probe as `AircraftSpec.DefaultPlane` under the switch.
 Shapes: [gamez](../formats/gamez.md), [markers](../formats/markers.md), [vehicle](../formats/vehicle.md), [weapons](../formats/weapons.md), [turrets](../formats/turrets.md).
 
 ## src/Tooling/SyntheticPlaneRecords.cs

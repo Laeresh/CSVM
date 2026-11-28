@@ -219,7 +219,7 @@ internal sealed class SessionBoards
     public Control BuildSoloStuntBoard(StuntMission run, string planeDisplay, string context,
         string scoreKey, Action rerun, StuntCapture shots)
     {
-        var scores = ScoreStore.ForSession(_in.Spec.ScoresPath, _in.Spec.ScoresThrowaway);
+        var scores = ScoreStore.ForSession(_in.Spec.World.ScoresPath, _in.Spec.ScoresThrowaway);
         var board = StuntScoreboard.Build(run, planeDisplay, context, scores, scoreKey,
             _in.MenuDriven, _in.PauseState, InputFor);
         board.Restart = rerun;
@@ -334,9 +334,9 @@ internal sealed class SessionBoards
     private OriginalPauseBoard? BuildMultiplayerPauseBoard(PauseSheetInputs sheetInputs)
     {
         var spec = _in.Spec;
-        if (!spec.Versus
+        if (!spec.Kind.Versus
             || LoadScreens.MultiplayerKey(
-                spec.Chapter, spec.MissionType, sheetInputs.Teamed) is not { } key)
+                spec.World.Chapter, spec.Match.MissionType, sheetInputs.Teamed) is not { } key)
         {
             return null;
         }
@@ -344,11 +344,11 @@ internal sealed class SessionBoards
         var sheet = PauseSheet.LoadMultiplayer(_in.Zrdr, _in.Messages, key);
         if (sheet == null)
         {
-            Log.Warn("ui", $"pause: no escape.zrd or Loading.zrd sheet for {spec.Chapter} ({key})");
+            Log.Warn("ui", $"pause: no escape.zrd or Loading.zrd sheet for {spec.World.Chapter} ({key})");
             return null;
         }
 
-        Log.Info("ui", $"pause: {spec.Chapter} Dogfight draws {sheet.State.Key}");
+        Log.Info("ui", $"pause: {spec.World.Chapter} Dogfight draws {sheet.State.Key}");
         return OriginalPauseBoard.Build(
             _in.PauseState, InputFor, _in.DataRoot, _in.Rimage, sheet, () => PauseReadout.Empty);
     }
@@ -364,7 +364,7 @@ internal sealed class SessionBoards
             return null;
         }
 
-        Log.Info("ui", $"pause: {_in.Spec.Chapter} {heading} draws the bare blackboard");
+        Log.Info("ui", $"pause: {_in.Spec.World.Chapter} {heading} draws the bare blackboard");
         return OriginalPauseBoard.Build(
             _in.PauseState, InputFor, _in.DataRoot, _in.Rimage, sheet, () => PauseReadout.Empty);
     }
@@ -381,15 +381,15 @@ internal sealed class SessionBoards
 
         var spec = _in.Spec;
         string key = EscapeDialog.InstantActionKey(
-            CampaignSequence.ChapterNumber(spec.Chapter), letter);
+            CampaignSequence.ChapterNumber(spec.World.Chapter), letter);
         var sheet = PauseSheet.Load(_in.Zrdr, _in.Messages, key, instantAction: true);
         if (sheet == null)
         {
-            Log.Warn("ui", $"pause: no ia_escape.zrd sheet for {spec.Chapter} {ia.Def.MissionType}");
+            Log.Warn("ui", $"pause: no ia_escape.zrd sheet for {spec.World.Chapter} {ia.Def.MissionType}");
             return null;
         }
 
-        Log.Info("ui", $"pause: {spec.Chapter} {ia.Def.MissionType} draws {sheet.State.Key}");
+        Log.Info("ui", $"pause: {spec.World.Chapter} {ia.Def.MissionType} draws {sheet.State.Key}");
         return OriginalPauseBoard.Build(
             _in.PauseState, InputFor, _in.DataRoot, _in.Rimage, sheet, () => PauseReadout.Empty);
     }

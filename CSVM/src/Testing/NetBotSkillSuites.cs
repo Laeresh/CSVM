@@ -53,7 +53,7 @@ internal static class NetBotSkillSuites
             "--vs", $"--chapter={ctx.Chapter}", $"--mission={MpMission}", "--players=1", "--spawn=0",
         });
         var picker = new SpawnPicker(spec);
-        var table = picker.LoadSpawnList(missionZrdr, spec.Scenario);
+        var table = picker.LoadSpawnList(missionZrdr, spec.World.Scenario);
         if (table is not { Count: >= 4 })
         {
             throw new SuiteSkippedException($"{ctx.Chapter}/{MpMission} authors no usable net.zrd table");
@@ -176,7 +176,7 @@ internal static class NetBotSkillSuites
         ZrdrSet chapterZrdr, ZrdrSet missionZrdr, IReadOnlyList<NetSeat> roster, List<PlayerRig> rigs,
         VersusMatch match) =>
         new(FlightRosterPolicy.From(spec),
-            new LiveryResolver(spec, ctx.DataRoot),
+            new LiveryResolver(spec.Aircraft, ctx.DataRoot),
             new WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero), ctx.Host,
             new AircraftAssemblyResources
             {

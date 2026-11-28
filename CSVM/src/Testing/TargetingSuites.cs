@@ -545,8 +545,8 @@ internal static class TargetingSuites
                 return s;
             }
 
-            ctx.Check(SessionSpec.Parse(new[] { "--target=ai1_player_fury" }).TargetSelect == "ai1_player_fury"
-                      && SessionSpec.Parse(System.Array.Empty<string>()).TargetSelect == null,
+            ctx.Check(SessionSpec.Parse(new[] { "--target=ai1_player_fury" }).Aircraft.TargetSelect == "ai1_player_fury"
+                      && SessionSpec.Parse(System.Array.Empty<string>()).Aircraft.TargetSelect == null,
                 $"--target= reaches the spec verbatim, and its absence is null rather than 'none', an unscripted session keeps the ordinary auto-acquire");
 
             // The auto-acquire picks the NEARER enemy ahead. Everything below that names the far one

@@ -478,7 +478,7 @@ internal static class NetCombatSuites
         args.AddRange(new[] { "--players=1", "--mute", "--no-pads" });
         args.AddRange(extraArgs);
         var spec = SessionSpec.Parse(args.ToArray());
-        var loaded = new SpawnPicker(spec).LoadSpawnList(missionZrdr, spec.Scenario);
+        var loaded = new SpawnPicker(spec).LoadSpawnList(missionZrdr, spec.World.Scenario);
         if (loaded is not { Count: >= 2 })
         {
             throw new SuiteSkippedException($"{ArenaTable(ctx, spec)} holds no usable spawn table");
@@ -512,20 +512,20 @@ internal static class NetCombatSuites
 
     // What a skip names as the table a match walked, so an empty-stage skip points at the ring.
     internal static string ArenaTable(TestContext ctx, SessionSpec spec) =>
-        spec.EmptyStage ? "the empty stage's spawn ring" : $"{ctx.Chapter}/{MpMission}'s net.zrd";
+        spec.World.EmptyStage ? "the empty stage's spawn ring" : $"{ctx.Chapter}/{MpMission}'s net.zrd";
 
     // The airframe order a match's peers read a seat's airframe index against. The empty arena
     // stands on a data root with no MP map, so its seats fly the plane that root defaults to.
     // Two entries either way, so a suite indexing seat 1 reads the same on both. One airframe
     // there cannot show a pick crossing the wire; the run on the install still does.
     internal static string[] AirframesFor(SessionSpec spec) =>
-        spec.EmptyStage ? new[] { spec.PlaneName, spec.PlaneName } : Airframes;
+        spec.World.EmptyStage ? new[] { spec.Aircraft.PlaneName, spec.Aircraft.PlaneName } : Airframes;
 
     // Two different airframes, for a suite whose check is a seat's pick crossing the wire. The
     // empty arena seats the root's own plane beside the lobby's starter. A synthetic tree so flies
     // both of its invented airframes there, and the MP map keeps the shipped pair.
     internal static string[] DistinctAirframesFor(SessionSpec spec) =>
-        spec.EmptyStage ? new[] { spec.PlaneName, Airframes[0] } : Airframes;
+        spec.World.EmptyStage ? new[] { spec.Aircraft.PlaneName, Airframes[0] } : Airframes;
 
     // The field, seat 0 on the host and one seat per guest after it.
     internal static NetSeat[] Roster(int seats, SessionSpec match)

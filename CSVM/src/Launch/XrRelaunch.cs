@@ -46,19 +46,19 @@ public static class XrRelaunch
         ArgumentNullException.ThrowIfNull(spec);
         return !windows ? "not Windows"
             : headless ? "--headless"
-            : spec.RunTests ? "--run-tests"
+            : spec.Probes.RunTests ? "--run-tests"
             : spec.ScriptedBy.Length > 0 ? spec.ScriptedBy
             : spec.Det ? "--det"
             : spec.IsScripted ? "a scripted run"
-            : spec.XrSim != null ? "--xr-sim"
-            : spec.MovieName != null ? "--movie"
-            : spec.NetHostPort != null || spec.NetJoin != null ? "--net-host or --net-join"
-            : spec.Viewer ? "--viewer"
-            : spec.Freecam ? "--freecam"
-            : spec.AnimLab ? "--anim-lab"
-            : spec.WeaponLab ? "--weapon-lab"
-            : spec.DebugNodeLab != null ? "--debug-nodelab"
-            : spec.DebugDamage != null ? "--debug-damage"
+            : spec.Placement.XrSim != null ? "--xr-sim"
+            : spec.Kind.MovieName != null ? "--movie"
+            : spec.Match.NetHostPort != null || spec.Match.NetJoin != null ? "--net-host or --net-join"
+            : spec.Kind.Viewer ? "--viewer"
+            : spec.Kind.Freecam ? "--freecam"
+            : spec.Kind.AnimLab ? "--anim-lab"
+            : spec.Labs.WeaponLab ? "--weapon-lab"
+            : spec.Labs.DebugNodeLab != null ? "--debug-nodelab"
+            : spec.Labs.DebugDamage != null ? "--debug-damage"
             : null;
     }
 

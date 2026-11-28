@@ -101,11 +101,11 @@ internal static class LookStickSuites
         ctx.RequireData(chapterZrdr, $"C1 zrdr");
 
         var spec = SessionSpec.Parse(new[] { "--fly", $"--look={StickArg},0" });
-        ctx.Check(Mathf.Abs(spec.PinnedLook.X - StickX) < 1e-4f && spec.PinnedLook.Y == 0f,
-            $"--look= parses into a right-stick deflection ({spec.PinnedLook.X:0.##}, {spec.PinnedLook.Y:0.##})");
-        ctx.Check(SessionSpec.Parse(new[] { "--fly", "--look=9,9" }).PinnedLook.X == 1f,
+        ctx.Check(Mathf.Abs(spec.Placement.PinnedLook.X - StickX) < 1e-4f && spec.Placement.PinnedLook.Y == 0f,
+            $"--look= parses into a right-stick deflection ({spec.Placement.PinnedLook.X:0.##}, {spec.Placement.PinnedLook.Y:0.##})");
+        ctx.Check(SessionSpec.Parse(new[] { "--fly", "--look=9,9" }).Placement.PinnedLook.X == 1f,
             $"and clamps a past-full deflection into the stick's own [-1, 1]");
-        ctx.Check(SessionSpec.Parse(new[] { "--fly", "--look=sideways" }).PinnedLook == Vector2.Zero,
+        ctx.Check(SessionSpec.Parse(new[] { "--fly", "--look=sideways" }).Placement.PinnedLook == Vector2.Zero,
             $"while a malformed pair leaves the stick centred rather than killing the run");
 
         var report = new StringBuilder();
@@ -589,7 +589,7 @@ internal static class LookStickSuites
             Shakes = ShakeDefs.Load(ctx.Zrdr),
         };
         return new FlightRoster(FlightRosterPolicy.From(spec),
-            new LiveryResolver(spec, ctx.DataRoot),
+            new LiveryResolver(spec.Aircraft, ctx.DataRoot),
             new WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero), ctx.Host, resources,
             new FlightWorldBindings
             {

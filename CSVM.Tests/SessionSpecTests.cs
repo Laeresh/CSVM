@@ -28,7 +28,7 @@ public class SessionSpecTests
     public void ABareLaunchIsTheMenu()
     {
         var s = S();
-        Assert.Equal(SessionMode.Menu, s.Mode);
+        Assert.Equal(SessionMode.Menu, s.Kind.Mode);
         Assert.False(s.HasContentArg);
         Assert.True(s.ShowsMenu);
     }
@@ -46,14 +46,14 @@ public class SessionSpecTests
     {
         var s = S(arg);
         Assert.True(s.HasContentArg);
-        Assert.Equal(SessionMode.Fly, s.Mode);
+        Assert.Equal(SessionMode.Fly, s.Kind.Mode);
         Assert.False(s.ShowsMenu);
     }
 
     [Fact]
     public void ViewerOptsOutOfTheFlightDefault()
     {
-        Assert.Equal(SessionMode.Viewer, S("--viewer", "--plane=player_fury").Mode);
+        Assert.Equal(SessionMode.Viewer, S("--viewer", "--plane=player_fury").Kind.Mode);
     }
 
     /// <summary>Anim lab &gt; freecam &gt; viewer &gt; fly, and the winner clears the modifiers of
@@ -62,9 +62,9 @@ public class SessionSpecTests
     public void TheAnimLabBeatsEveryOtherMode()
     {
         var s = S("--anim-lab", "--fly", "--stunt", "--viewer", "--damage", "--freecam");
-        Assert.Equal(SessionMode.AnimLab, s.Mode);
-        Assert.False(s.Stunt);
-        Assert.False(s.DamageLab);
+        Assert.Equal(SessionMode.AnimLab, s.Kind.Mode);
+        Assert.False(s.Kind.Stunt);
+        Assert.False(s.Kind.DamageLab);
     }
 
     /// <summary>⚠ The modifiers are the assertion that bites here. <c>Mode</c> alone cannot tell
@@ -76,57 +76,57 @@ public class SessionSpecTests
     public void FreecamBeatsFlightAndTheViewer()
     {
         var s = S("--freecam", "--fly", "--stunt", "--viewer", "--damage");
-        Assert.Equal(SessionMode.Freecam, s.Mode);
-        Assert.False(s.Stunt);
-        Assert.False(s.DamageLab);
+        Assert.Equal(SessionMode.Freecam, s.Kind.Mode);
+        Assert.False(s.Kind.Stunt);
+        Assert.False(s.Kind.DamageLab);
 
         var stunting = S("--freecam", "--stunt");
-        Assert.Equal(SessionMode.Freecam, stunting.Mode);
-        Assert.False(stunting.Stunt);
+        Assert.Equal(SessionMode.Freecam, stunting.Kind.Mode);
+        Assert.False(stunting.Kind.Stunt);
 
         var damaged = S("--freecam", "--damage");
-        Assert.Equal(SessionMode.Freecam, damaged.Mode);
-        Assert.False(damaged.DamageLab);
+        Assert.Equal(SessionMode.Freecam, damaged.Kind.Mode);
+        Assert.False(damaged.Kind.DamageLab);
     }
 
     [Fact]
     public void TheViewerBeatsFlight()
     {
         var s = S("--viewer", "--fly", "--stunt");
-        Assert.Equal(SessionMode.Viewer, s.Mode);
-        Assert.False(s.Stunt);
+        Assert.Equal(SessionMode.Viewer, s.Kind.Mode);
+        Assert.False(s.Kind.Stunt);
     }
 
     [Fact]
     public void ANodeStageForcesTheViewerAndItsChapter()
     {
         var s = S("--node=hk_zep", "--fly", "--freecam");
-        Assert.Equal(SessionMode.Viewer, s.Mode);
+        Assert.Equal(SessionMode.Viewer, s.Kind.Mode);
         // The subtree comes out of the chapter's gamez, so asking for one asks for that world.
-        Assert.True(s.ChapterGiven);
+        Assert.True(s.World.ChapterGiven);
     }
 
     [Fact]
     public void ANodeStageDoesNotBeatTheAnimLab()
     {
-        Assert.Equal(SessionMode.AnimLab, S("--anim-lab", "--node=hk_zep").Mode);
+        Assert.Equal(SessionMode.AnimLab, S("--anim-lab", "--node=hk_zep").Kind.Mode);
     }
 
     [Theory]
     [InlineData("--damage")]
     [InlineData("--markers")]
     [InlineData("--weapon-test")]
-    public void TheseFlagsVoteForTheViewer(string arg) => Assert.Equal(SessionMode.Viewer, S(arg).Mode);
+    public void TheseFlagsVoteForTheViewer(string arg) => Assert.Equal(SessionMode.Viewer, S(arg).Kind.Mode);
 
     [Theory]
     [InlineData("--damage-test")]
     [InlineData("--effects-test")]
-    public void TheseProbesVoteForTheFreecam(string arg) => Assert.Equal(SessionMode.Freecam, S(arg).Mode);
+    public void TheseProbesVoteForTheFreecam(string arg) => Assert.Equal(SessionMode.Freecam, S(arg).Kind.Mode);
 
     [Theory]
     [InlineData("--play-anim=waterfall")]
     [InlineData("--debug-anim-ui")]
-    public void TheseFlagsVoteForTheAnimLab(string arg) => Assert.Equal(SessionMode.AnimLab, S(arg).Mode);
+    public void TheseFlagsVoteForTheAnimLab(string arg) => Assert.Equal(SessionMode.AnimLab, S(arg).Kind.Mode);
 
     /// <summary>The four mode bools are computed from <c>Mode</c>, so exactly one is ever true,
     /// the property hand-written per-mode predicates get wrong one term at a time.</summary>
@@ -138,7 +138,7 @@ public class SessionSpecTests
     public void AtMostOneModeBoolIsEverTrue(string arg)
     {
         var s = S(arg);
-        int on = (s.Fly ? 1 : 0) + (s.Viewer ? 1 : 0) + (s.Freecam ? 1 : 0) + (s.AnimLab ? 1 : 0);
+        int on = (s.Kind.Fly ? 1 : 0) + (s.Kind.Viewer ? 1 : 0) + (s.Kind.Freecam ? 1 : 0) + (s.Kind.AnimLab ? 1 : 0);
         Assert.True(on <= 1, $"{arg} lit {on} mode bools");
     }
 
@@ -160,18 +160,18 @@ public class SessionSpecTests
     public void StuntPicksItsSpawnListBeforeArbitrationCanClearIt()
     {
         var s = S("--anim-lab", "--stunt");
-        Assert.Equal(SessionMode.AnimLab, s.Mode);
-        Assert.False(s.Stunt);
-        Assert.Equal("stunt_flying", s.Scenario);
+        Assert.Equal(SessionMode.AnimLab, s.Kind.Mode);
+        Assert.False(s.Kind.Stunt);
+        Assert.Equal("stunt_flying", s.World.Scenario);
     }
 
     [Fact]
     public void APinnedScenarioSurvivesStunt()
     {
         var s = S("--stunt", "--scenario=hangar_run");
-        Assert.True(s.Stunt);
-        Assert.Equal("hangar_run", s.Scenario);
-        Assert.True(s.ScenarioExplicit);
+        Assert.True(s.Kind.Stunt);
+        Assert.Equal("hangar_run", s.World.Scenario);
+        Assert.True(s.World.ScenarioExplicit);
     }
 
     // ---- --vs (Versus / "Dogfight") ---------------------------------------------------------
@@ -180,9 +180,9 @@ public class SessionSpecTests
     public void VsParsesToFlightWithTheVersusModifier()
     {
         var s = S("--vs");
-        Assert.Equal(SessionMode.Fly, s.Mode);
-        Assert.True(s.Versus);
-        Assert.False(s.Stunt);
+        Assert.Equal(SessionMode.Fly, s.Kind.Mode);
+        Assert.True(s.Kind.Versus);
+        Assert.False(s.Kind.Stunt);
     }
 
     /// <summary>Not last-flag-wins like the rest of the parser: `--vs` beats `--stunt` by FIXED
@@ -191,13 +191,13 @@ public class SessionSpecTests
     public void VsBeatsStuntByFixedPrecedenceWithAWarning()
     {
         var vsThenStunt = S("--vs", "--stunt");
-        Assert.True(vsThenStunt.Versus);
-        Assert.False(vsThenStunt.Stunt);
+        Assert.True(vsThenStunt.Kind.Versus);
+        Assert.False(vsThenStunt.Kind.Stunt);
         Assert.Contains(vsThenStunt.Warnings, w => w.Message.Contains("--vs beats --stunt"));
 
         var stuntThenVs = S("--stunt", "--vs");
-        Assert.True(stuntThenVs.Versus);
-        Assert.False(stuntThenVs.Stunt);
+        Assert.True(stuntThenVs.Kind.Versus);
+        Assert.False(stuntThenVs.Kind.Stunt);
         Assert.Contains(stuntThenVs.Warnings, w => w.Message.Contains("--vs beats --stunt"));
     }
 
@@ -207,13 +207,13 @@ public class SessionSpecTests
     public void CourseIsAStuntRunInItsChaptersInstantActionWorld()
     {
         var s = S("--chapter=C4", "--mission=M01", "--course=c2/loop");
-        Assert.Equal(SessionMode.Fly, s.Mode);
-        Assert.True(s.Stunt);
-        Assert.Equal(("C2", "loop"), s.Course);
-        Assert.Null(s.CourseRefusal);
-        Assert.Equal("C2", s.Chapter);
-        Assert.Equal("IA1", s.Mission);
-        Assert.Equal("stunt_flying", s.Scenario);
+        Assert.Equal(SessionMode.Fly, s.Kind.Mode);
+        Assert.True(s.Kind.Stunt);
+        Assert.Equal(("C2", "loop"), s.Kind.Course);
+        Assert.Null(s.Kind.CourseRefusal);
+        Assert.Equal("C2", s.World.Chapter);
+        Assert.Equal("IA1", s.World.Mission);
+        Assert.Equal("stunt_flying", s.World.Scenario);
     }
 
     /// <summary>A Dogfight, the command line's network session and the bare stage refuse a course.
@@ -226,9 +226,9 @@ public class SessionSpecTests
     public void CourseRefusesADogfightANetworkSessionAndTheBareStage(string other)
     {
         var s = S("--course=C2/loop", other);
-        Assert.NotNull(s.Course);
-        Assert.NotNull(s.CourseRefusal);
-        Assert.Equal("C1", s.Chapter);
+        Assert.NotNull(s.Kind.Course);
+        Assert.NotNull(s.Kind.CourseRefusal);
+        Assert.Equal("C1", s.World.Chapter);
     }
 
     /// <summary>`--net-host`/`--net-join` have no lobby to carry the course, and the refusal says
@@ -238,22 +238,22 @@ public class SessionSpecTests
     [InlineData("--net-join=127.0.0.1:47600")]
     public void ANetworkCourseFliesFromTheLobbyAloneAndTheCommandLineIsToldSo(string net)
     {
-        Assert.Contains("lobby's Mission Options", S("--course=C2/loop", net).CourseRefusal);
+        Assert.Contains("lobby's Mission Options", S("--course=C2/loop", net).Kind.CourseRefusal);
 
         // A lobby's launch flies it, even in a process whose command line named the network.
         var lobby = SessionSpec.FromMenu(S("--mute", net), "C2", new[] { "player_fury" }, MenuMode.Stunt,
             vsTimeMinutes: 5, missionType: DogfightMissionType.StuntRace, course: "loop", fromLobby: true);
-        Assert.Equal(("C2", "loop"), lobby.Course);
-        Assert.Null(lobby.CourseRefusal);
-        Assert.Equal(SessionSpec.StuntRaceMission, lobby.Mission);
-        Assert.Equal(DogfightMissionType.StuntRace, lobby.MissionType);
+        Assert.Equal(("C2", "loop"), lobby.Kind.Course);
+        Assert.Null(lobby.Kind.CourseRefusal);
+        Assert.Equal(SessionSpec.StuntRaceMission, lobby.World.Mission);
+        Assert.Equal(DogfightMissionType.StuntRace, lobby.Match.MissionType);
 
         // ABLE-TO-FAIL CONTROL: any other menu launch in that process still meets the refusal. A
         // lobby's launch keeps the refusals that are not about the network.
         var instantAction = SessionSpec.FromMenu(S("--mute", net), "C2", new[] { "player_fury" }, MenuMode.Stunt, course: "loop");
-        Assert.Contains("lobby's Mission Options", instantAction.CourseRefusal);
+        Assert.Contains("lobby's Mission Options", instantAction.Kind.CourseRefusal);
         var dogfight = SessionSpec.FromMenu(S("--mute"), "C2", new[] { "player_fury" }, MenuMode.Versus, course: "loop", fromLobby: true);
-        Assert.NotNull(dogfight.CourseRefusal);
+        Assert.NotNull(dogfight.Kind.CourseRefusal);
     }
 
     /// <summary>A second local pilot and race bots each fly a run of the course in one race.</summary>
@@ -265,11 +265,11 @@ public class SessionSpecTests
     public void CourseFliesWithLocalPilotsAndRaceBots(string other)
     {
         var s = S("--course=C2/loop", other);
-        Assert.Equal(("C2", "loop"), s.Course);
-        Assert.Null(s.CourseRefusal);
-        Assert.Equal("C2", s.Chapter);
-        Assert.Equal("IA1", s.Mission);
-        Assert.Equal(2, s.Players + s.VsBots.Count);
+        Assert.Equal(("C2", "loop"), s.Kind.Course);
+        Assert.Null(s.Kind.CourseRefusal);
+        Assert.Equal("C2", s.World.Chapter);
+        Assert.Equal("IA1", s.World.Mission);
+        Assert.Equal(2, s.Aircraft.Players + s.Match.VsBots.Count);
     }
 
     [Theory]
@@ -277,17 +277,17 @@ public class SessionSpecTests
     [InlineData("--course=/loop")]
     [InlineData("--course=C2/")]
     public void CourseRefusesAValueThatIsNotChapterSlashName(string arg) =>
-        Assert.Contains("<chapter>/<name>", S(arg).CourseRefusal);
+        Assert.Contains("<chapter>/<name>", S(arg).Kind.CourseRefusal);
 
     /// <summary>A mode that beats flight drops the course with the stunt run, rather than refuse.</summary>
     [Fact]
     public void CourseIsDroppedByAModeThatBeatsFlight()
     {
         var s = S("--freecam", "--course=C2/loop");
-        Assert.Null(s.Course);
-        Assert.Null(s.CourseRefusal);
+        Assert.Null(s.Kind.Course);
+        Assert.Null(s.Kind.CourseRefusal);
         Assert.Contains(s.Warnings, w => w.Message.Contains("--course"));
-        Assert.Null(S("--stunt").Course);
+        Assert.Null(S("--stunt").Kind.Course);
     }
 
     /// <summary>`--course-edit=` is the freecam over its chapter's IA1 world, with or without a course name.</summary>
@@ -298,39 +298,39 @@ public class SessionSpecTests
     public void CourseEditIsTheFreecamInItsChaptersInstantActionWorld(string arg, string? name)
     {
         var s = S("--chapter=C4", "--mission=M01", "--fly", arg);
-        Assert.Equal(SessionMode.Freecam, s.Mode);
-        Assert.Equal(("C2", name), s.CourseEdit);
-        Assert.Equal("C2", s.Chapter);
-        Assert.Equal("IA1", s.Mission);
+        Assert.Equal(SessionMode.Freecam, s.Kind.Mode);
+        Assert.Equal(("C2", name), s.Kind.CourseEdit);
+        Assert.Equal("C2", s.World.Chapter);
+        Assert.Equal("IA1", s.World.Mission);
     }
 
     [Fact]
     public void CourseEditIsDroppedByTheAnimLabAndRefusesAnEmptyChapter()
     {
         var lab = S("--anim-lab", "--course-edit=C2/loop");
-        Assert.Equal(SessionMode.AnimLab, lab.Mode);
-        Assert.Null(lab.CourseEdit);
+        Assert.Equal(SessionMode.AnimLab, lab.Kind.Mode);
+        Assert.Null(lab.Kind.CourseEdit);
         Assert.Contains(lab.Warnings, w => w.Message.Contains("--course-edit"));
         var empty = S("--course-edit=/loop");
-        Assert.Null(empty.CourseEdit);
+        Assert.Null(empty.Kind.CourseEdit);
         Assert.Contains(empty.Warnings, w => w.Message.Contains("<chapter>[/<name>]"));
-        Assert.Null(S("--freecam").CourseEdit);
+        Assert.Null(S("--freecam").Kind.CourseEdit);
     }
 
     [Fact]
     public void VsKillsAndVsTimeDefaultToFiveAndFive()
     {
         var s = S("--vs");
-        Assert.Equal(5, s.VsKills);
-        Assert.Equal(5, s.VsTimeMinutes);
+        Assert.Equal(5, s.Match.VsKills);
+        Assert.Equal(5, s.Match.VsTimeMinutes);
     }
 
     [Fact]
     public void VsKillsAndVsTimeTakeExplicitValues()
     {
         var s = S("--vs", "--vs-kills=10", "--vs-time=15");
-        Assert.Equal(10, s.VsKills);
-        Assert.Equal(15, s.VsTimeMinutes);
+        Assert.Equal(10, s.Match.VsKills);
+        Assert.Equal(15, s.Match.VsTimeMinutes);
     }
 
     /// <summary>0 disables the limit, a match with both at 0 has no end condition, which is
@@ -339,8 +339,8 @@ public class SessionSpecTests
     public void ZeroDisablesEitherVsLimit()
     {
         var s = S("--vs", "--vs-kills=0", "--vs-time=0");
-        Assert.Equal(0, s.VsKills);
-        Assert.Equal(0, s.VsTimeMinutes);
+        Assert.Equal(0, s.Match.VsKills);
+        Assert.Equal(0, s.Match.VsTimeMinutes);
     }
 
     /// <summary>The menu enforces at least 2 joined pilots before it will start a match; the CLI
@@ -349,8 +349,8 @@ public class SessionSpecTests
     public void VsWithOnePlayerWarnsButStillRuns()
     {
         var s = S("--vs", "--players=1");
-        Assert.True(s.Versus);
-        Assert.Equal(1, s.Players);
+        Assert.True(s.Kind.Versus);
+        Assert.Equal(1, s.Aircraft.Players);
         Assert.Contains(s.Warnings, w => w.Message.Contains("needs at least 2 pilots"));
 
         Assert.Empty(S("--vs", "--players=2").Warnings);
@@ -360,15 +360,15 @@ public class SessionSpecTests
     public void VsNamesItsModeVs() => Assert.Equal("vs", S("--vs").ModeName);
 
     [Fact]
-    public void VsDefaultsToTheDogfightAceScenario() => Assert.Equal("dogfight_ace", S("--vs").Scenario);
+    public void VsDefaultsToTheDogfightAceScenario() => Assert.Equal("dogfight_ace", S("--vs").World.Scenario);
 
     [Fact]
     public void AnExplicitScenarioBeatsVssDefault()
     {
         var s = S("--vs", "--scenario=hangar_run");
-        Assert.True(s.Versus);
-        Assert.Equal("hangar_run", s.Scenario);
-        Assert.True(s.ScenarioExplicit);
+        Assert.True(s.Kind.Versus);
+        Assert.Equal("hangar_run", s.World.Scenario);
+        Assert.True(s.World.ScenarioExplicit);
     }
 
     // ---- --coop -----------------------------------------------
@@ -377,13 +377,13 @@ public class SessionSpecTests
     public void CoopParsesTrueAndLeavesFlyUnaffected()
     {
         var s = S("--fly", "--coop");
-        Assert.Equal(SessionMode.Fly, s.Mode);
-        Assert.True(s.Coop);
-        Assert.False(s.Versus);
+        Assert.Equal(SessionMode.Fly, s.Kind.Mode);
+        Assert.True(s.Match.Coop);
+        Assert.False(s.Kind.Versus);
     }
 
     [Fact]
-    public void CoopDefaultsToFalse() => Assert.False(S("--fly").Coop);
+    public void CoopDefaultsToFalse() => Assert.False(S("--fly").Match.Coop);
 
     /// <summary>`--vs`'s FFA is explicit and outranks `--coop`, whichever order they're given in,
     /// dropped with a warning rather than racing `--vs` at the assembler.</summary>
@@ -391,13 +391,13 @@ public class SessionSpecTests
     public void VsDropsCoopWithAWarning()
     {
         var vsThenCoop = S("--vs", "--coop");
-        Assert.True(vsThenCoop.Versus);
-        Assert.False(vsThenCoop.Coop);
+        Assert.True(vsThenCoop.Kind.Versus);
+        Assert.False(vsThenCoop.Match.Coop);
         Assert.Contains(vsThenCoop.Warnings, w => w.Message.Contains("--coop has no effect with --vs"));
 
         var coopThenVs = S("--coop", "--vs");
-        Assert.True(coopThenVs.Versus);
-        Assert.False(coopThenVs.Coop);
+        Assert.True(coopThenVs.Kind.Versus);
+        Assert.False(coopThenVs.Match.Coop);
         Assert.Contains(coopThenVs.Warnings, w => w.Message.Contains("--coop has no effect with --vs"));
     }
 
@@ -407,7 +407,7 @@ public class SessionSpecTests
     public void MenuForcesTheLaunchscreenAlongsideAContentArg()
     {
         var s = S("--menu", "--chapter=C4");
-        Assert.Equal(SessionMode.Fly, s.Mode);
+        Assert.Equal(SessionMode.Fly, s.Kind.Mode);
         Assert.True(s.ShowsMenu);
     }
 
@@ -430,7 +430,7 @@ public class SessionSpecTests
     public void OnlyABareLaunchPlaysTheBootSequence()
     {
         Assert.True(S().PlaysBootSequence);
-        Assert.False(S().SkipIntro);
+        Assert.False(S().Kind.SkipIntro);
     }
 
     /// <summary>Any argument suppresses it, which is why <c>--skip-intro</c> is documented for the
@@ -456,11 +456,11 @@ public class SessionSpecTests
     public void SkipIntroDeniesTheSequenceAndNothingElse()
     {
         var s = S("--skip-intro");
-        Assert.True(s.SkipIntro);
+        Assert.True(s.Kind.SkipIntro);
         Assert.False(s.PlaysBootSequence);
         Assert.False(s.HasContentArg);
         Assert.True(s.ShowsMenu);
-        Assert.Equal(SessionMode.Menu, s.Mode);
+        Assert.Equal(SessionMode.Menu, s.Kind.Mode);
     }
 
     /// <summary><c>--intro</c> is the other direction: it plays the sequence despite the arguments
@@ -480,11 +480,11 @@ public class SessionSpecTests
     public void IntroSelectsNoContentAndForcesNoMode()
     {
         var s = S("--intro");
-        Assert.True(s.ForceIntro);
+        Assert.True(s.Kind.ForceIntro);
         Assert.True(s.PlaysBootSequence);
         Assert.False(s.HasContentArg);
         Assert.True(s.ShowsMenu);
-        Assert.Equal(SessionMode.Menu, s.Mode);
+        Assert.Equal(SessionMode.Menu, s.Kind.Mode);
     }
 
     /// <summary><c>--skip-intro</c> wins whichever order the two are given in: a suppressor another
@@ -504,7 +504,7 @@ public class SessionSpecTests
     [InlineData("--volume=1.0")]
     public void WithoutTheFlagAScriptedLaunchStillPlaysNothing(string arg)
     {
-        Assert.False(S(arg).ForceIntro);
+        Assert.False(S(arg).Kind.ForceIntro);
         Assert.False(S(arg).PlaysBootSequence);
     }
 
@@ -550,11 +550,11 @@ public class SessionSpecTests
     public void ControlPortHidesTheWindowAndPinsTheRun()
     {
         var s = S("--control=7777", "--chapter=C1");
-        Assert.Equal(7777, s.ControlPort);
+        Assert.Equal(7777, s.Host.ControlPort);
         Assert.True(s.IsScripted);
         Assert.True(s.Det);
         Assert.Equal("--control", s.DetVia);
-        Assert.Null(S("--fly").ControlPort);
+        Assert.Null(S("--fly").Host.ControlPort);
     }
 
     [Theory]
@@ -595,13 +595,13 @@ public class SessionSpecTests
     public void DumpSticksIsScriptedButKeepsThePads()
     {
         var s = S("--dump-sticks");
-        Assert.True(s.DumpSticks);
+        Assert.True(s.Probes.DumpSticks);
         Assert.True(s.IsScripted);
         Assert.Equal("dump", s.ModeName);
         Assert.Equal("", s.ScriptedBy);
         Assert.False(s.Det);
         Assert.False(s.PadsDisabled);
-        Assert.Equal(0, s.DumpSticksWatch);
+        Assert.Equal(0, s.Probes.DumpSticksWatch);
     }
 
     [Theory]
@@ -612,9 +612,9 @@ public class SessionSpecTests
     public void DumpSticksTakesAWatchOfOneToAHundredAndTwentySeconds(string arg, int seconds)
     {
         var s = S(arg);
-        Assert.True(s.DumpSticks);
+        Assert.True(s.Probes.DumpSticks);
         Assert.False(s.Det);
-        Assert.Equal(seconds, s.DumpSticksWatch);
+        Assert.Equal(seconds, s.Probes.DumpSticksWatch);
     }
 
     // ---- The --det bundle ----------------------------------------------------------------------
@@ -636,7 +636,7 @@ public class SessionSpecTests
         Assert.False(s.Det);
         Assert.False(s.SeedPinned);
         Assert.False(s.PadsDisabled);
-        Assert.True(s.SpawnIndex < 0);
+        Assert.True(s.Placement.SpawnIndex < 0);
     }
 
     [Fact]
@@ -661,9 +661,9 @@ public class SessionSpecTests
     [Fact]
     public void DetPinsTheSpawnToIndexZeroUnlessOneWasNamed()
     {
-        Assert.Equal(0, S("--det").SpawnIndex);
-        Assert.Equal(3, S("--det", "--spawn=3").SpawnIndex);
-        Assert.Equal(-1, S("--fly").SpawnIndex);
+        Assert.Equal(0, S("--det").Placement.SpawnIndex);
+        Assert.Equal(3, S("--det", "--spawn=3").Placement.SpawnIndex);
+        Assert.Equal(-1, S("--fly").Placement.SpawnIndex);
     }
 
     /// <summary>A burst dithers the camera so z-fighting flickers across frames; `--det` defaults it
@@ -671,10 +671,10 @@ public class SessionSpecTests
     [Fact]
     public void TheJitterDefaultFollowsTheBurstAndTheBundle()
     {
-        Assert.Equal(0f, S("--fly").JitterDeg);
-        Assert.Equal(0.15f, S("--shots=4", "--no-det").JitterDeg);
-        Assert.Equal(0f, S("--shots=4", "--det").JitterDeg);
-        Assert.Equal(0.5f, S("--shots=4", "--jitter=0.5").JitterDeg);
+        Assert.Equal(0f, S("--fly").Placement.JitterDeg);
+        Assert.Equal(0.15f, S("--shots=4", "--no-det").Placement.JitterDeg);
+        Assert.Equal(0f, S("--shots=4", "--det").Placement.JitterDeg);
+        Assert.Equal(0.5f, S("--shots=4", "--jitter=0.5").Placement.JitterDeg);
     }
 
     [Fact]
@@ -730,7 +730,7 @@ public class SessionSpecTests
     public void DebugDamageIsNotATermWhereItIsDropped()
     {
         var s = S("--viewer", "--debug-damage");
-        Assert.Null(s.DebugDamage);
+        Assert.Null(s.Labs.DebugDamage);
         Assert.False(s.BuildsCollision);
     }
 
@@ -741,30 +741,30 @@ public class SessionSpecTests
     [InlineData("--freecam")]
     [InlineData("--anim-lab")]
     public void FlightAndTheObservationModesAlwaysBuildTheWorld(string arg)
-        => Assert.True(S(arg).WorldMode);
+        => Assert.True(S(arg).Kind.WorldMode);
 
     [Fact]
     public void TheViewerBuildsAWorldOnlyWhenAChapterWasAskedFor()
     {
-        Assert.False(S("--viewer", "--plane=player_fury").WorldMode);
-        Assert.True(S("--viewer", "--chapter=C4").WorldMode);
+        Assert.False(S("--viewer", "--plane=player_fury").Kind.WorldMode);
+        Assert.True(S("--viewer", "--chapter=C4").Kind.WorldMode);
         // --node= asks for a chapter implicitly.
-        Assert.True(S("--node=hk_zep").WorldMode);
+        Assert.True(S("--node=hk_zep").Kind.WorldMode);
     }
 
     [Fact]
     public void TheEmptyStageReplacesTheWorldEntirely()
     {
         var s = S("--stage=empty");
-        Assert.True(s.EmptyStage);
-        Assert.False(s.WorldMode);
+        Assert.True(s.World.EmptyStage);
+        Assert.False(s.Kind.WorldMode);
     }
 
     [Fact]
     public void AnUnknownStageIsIgnoredLoudly()
     {
         var s = S("--stage=nowhere");
-        Assert.False(s.EmptyStage);
+        Assert.False(s.World.EmptyStage);
         Assert.Contains(s.Warnings, w => w.Message.Contains("not a known stage"));
     }
 
@@ -777,7 +777,7 @@ public class SessionSpecTests
     public void TheEmptyStageIsRefusedWhereThereIsNothingToInspect(string arg)
     {
         var s = S("--stage=empty", arg);
-        Assert.False(s.EmptyStage);
+        Assert.False(s.World.EmptyStage);
         Assert.Contains(s.Warnings, w => w.Message.Contains("no gamez to inspect"));
     }
 
@@ -786,30 +786,30 @@ public class SessionSpecTests
     [Fact]
     public void APlaneListStatesThePlayerCountAndAnExplicitCountStillWins()
     {
-        Assert.Equal(2, S("--fly", "--plane=player_bhawk,player_fury").Players);
-        Assert.Equal(1, S("--fly", "--plane=player_bhawk,player_fury", "--players=1").Players);
-        Assert.Equal("player_bhawk", S("--fly", "--plane=player_bhawk,player_fury").PlaneName);
+        Assert.Equal(2, S("--fly", "--plane=player_bhawk,player_fury").Aircraft.Players);
+        Assert.Equal(1, S("--fly", "--plane=player_bhawk,player_fury", "--players=1").Aircraft.Players);
+        Assert.Equal("player_bhawk", S("--fly", "--plane=player_bhawk,player_fury").Aircraft.PlaneName);
     }
 
     [Fact]
     public void ThePlayerCountIsClampedToTheRigsCapacity()
-        => Assert.Equal(Display.SplitScreen.MaxPlayers, S("--fly", "--players=9").Players);
+        => Assert.Equal(Display.SplitScreen.MaxPlayers, S("--fly", "--players=9").Aircraft.Players);
 
     /// <summary>Splitscreen is a flight mode: it needs planes to fly.</summary>
     [Fact]
     public void AStaticViewFallsBackToOnePlayer()
     {
         var s = S("--viewer", "--players=3");
-        Assert.Equal(1, s.Players);
+        Assert.Equal(1, s.Aircraft.Players);
         Assert.Contains(s.Warnings, w => w.Message.Contains("needs flight"));
     }
 
     [Fact]
     public void TheDamageLabIsThePlaneLabAndIsDroppedOverAWorld()
     {
-        Assert.True(S("--damage").DamageLab);
+        Assert.True(S("--damage").Kind.DamageLab);
         var s = S("--damage", "--chapter=C4");
-        Assert.False(s.DamageLab);
+        Assert.False(s.Kind.DamageLab);
         Assert.Contains(s.Warnings, w => w.Message.Contains("--damage is the plane lab"));
     }
 
@@ -821,20 +821,20 @@ public class SessionSpecTests
     [InlineData("--weapon-fire")]
     public void TheWeaponLabRoutesToFlightNotTheViewer(string flag)
     {
-        Assert.Equal(SessionMode.Fly, S(flag).Mode);
+        Assert.Equal(SessionMode.Fly, S(flag).Kind.Mode);
     }
 
     [Fact]
     public void WeaponTestStillRoutesToTheViewer()
     {
-        Assert.Equal(SessionMode.Viewer, S("--weapon-test").Mode);
+        Assert.Equal(SessionMode.Viewer, S("--weapon-test").Kind.Mode);
     }
 
     [Fact]
     public void WeaponLabAgainstAnExplicitViewerReportsTheContradiction()
     {
         var s = S("--weapon-lab", "--viewer");
-        Assert.Equal(SessionMode.Viewer, s.Mode);
+        Assert.Equal(SessionMode.Viewer, s.Kind.Mode);
         Assert.Contains(s.Warnings, w => w.Category == "core" && w.Message.Contains("need flight"));
     }
 
@@ -845,9 +845,9 @@ public class SessionSpecTests
     [Fact]
     public void TheNumpadViewsAreDroppedOutsideFlight()
     {
-        Assert.Equal(2, S("--fly", "--view=2").View);
+        Assert.Equal(2, S("--fly", "--view=2").Placement.View);
         var s = S("--viewer", "--view=2");
-        Assert.Equal(0, s.View);
+        Assert.Equal(0, s.Placement.View);
         Assert.Contains(s.Warnings, w => w.Category == "core" && w.Message.Contains("flight camera"));
     }
 
@@ -855,7 +855,7 @@ public class SessionSpecTests
     public void AViewDigitWithNoPerspectiveFallsBackToTheChaseCamera()
     {
         var s = S("--fly", "--view=5");
-        Assert.Equal(0, s.View);
+        Assert.Equal(0, s.Placement.View);
         Assert.Contains(s.Warnings, w => w.Message.Contains("not a numpad view"));
     }
 
@@ -866,11 +866,11 @@ public class SessionSpecTests
     public void TheViewFlagAlsoSelectsCockpitAndNose()
     {
         var cockpit = S("--fly", "--view=cockpit");
-        Assert.Equal(CSVM.Flight.Camera.PilotViewMode.Cockpit, cockpit.ViewMode);
-        Assert.Equal(0, cockpit.View);
+        Assert.Equal(CSVM.Flight.Camera.PilotViewMode.Cockpit, cockpit.Placement.ViewMode);
+        Assert.Equal(0, cockpit.Placement.View);
         Assert.Empty(cockpit.Warnings);
-        Assert.Equal(CSVM.Flight.Camera.PilotViewMode.Nose, S("--fly", "--view=nose").ViewMode);
-        Assert.Equal(CSVM.Flight.Camera.PilotViewMode.Chase, S("--fly", "--view=2").ViewMode);
+        Assert.Equal(CSVM.Flight.Camera.PilotViewMode.Nose, S("--fly", "--view=nose").Placement.ViewMode);
+        Assert.Equal(CSVM.Flight.Camera.PilotViewMode.Chase, S("--fly", "--view=2").Placement.ViewMode);
     }
 
     /// <summary>Same rule as the numpad digits: the first-person modes sit on a flown aircraft's
@@ -879,7 +879,7 @@ public class SessionSpecTests
     public void TheSelectedViewModesAreDroppedOutsideFlight()
     {
         var s = S("--viewer", "--view=cockpit");
-        Assert.Equal(CSVM.Flight.Camera.PilotViewMode.Chase, s.ViewMode);
+        Assert.Equal(CSVM.Flight.Camera.PilotViewMode.Chase, s.Placement.ViewMode);
         Assert.Contains(s.Warnings, w => w.Category == "core" && w.Message.Contains("flight camera"));
     }
 
@@ -888,14 +888,14 @@ public class SessionSpecTests
     [Fact]
     public void TheFovIsAFreeCameraAngleOnly()
     {
-        Assert.Equal(55.5f, S("--freecam", "--fov=55.5").Fov);
-        Assert.Equal(55.5f, S("--anim-lab", "--fov=55.5").Fov);
-        Assert.Null(S("--freecam").Fov);
+        Assert.Equal(55.5f, S("--freecam", "--fov=55.5").Placement.Fov);
+        Assert.Equal(55.5f, S("--anim-lab", "--fov=55.5").Placement.Fov);
+        Assert.Null(S("--freecam").Placement.Fov);
         var flight = S("--fly", "--fov=55.5");
-        Assert.Null(flight.Fov);
+        Assert.Null(flight.Placement.Fov);
         Assert.Contains(flight.Warnings, w => w.Category == "core" && w.Message.Contains("outside --freecam/--anim-lab"));
         var wide = S("--freecam", "--fov=180");
-        Assert.Null(wide.Fov);
+        Assert.Null(wide.Placement.Fov);
         Assert.Contains(wide.Warnings, w => w.Message.Contains("outside 1..179"));
     }
 
@@ -914,9 +914,9 @@ public class SessionSpecTests
 
         static string? Value(SessionSpec s, string tool) => tool switch
         {
-            "--debug-select" => s.DebugSelect,
-            "--debug-nodelab" => s.DebugNodeLab,
-            _ => s.DebugDamage,
+            "--debug-select" => s.Labs.DebugSelect,
+            "--debug-nodelab" => s.Labs.DebugNodeLab,
+            _ => s.Labs.DebugDamage,
         };
     }
 
@@ -926,7 +926,7 @@ public class SessionSpecTests
     public void ALabSpecKeepsOnlyTheTokensItsLabUnderstands()
     {
         var s = S("--freecam", "--debug-nodelab=deps,bogus,dest");
-        Assert.Equal("deps,dest", s.DebugNodeLab);
+        Assert.Equal("deps,dest", s.Labs.DebugNodeLab);
         Assert.Contains(s.Warnings, w => w.Category == "ui" && w.Message.Contains("bogus"));
     }
 
@@ -936,7 +936,7 @@ public class SessionSpecTests
     public void ADamageScriptKeepsItsStepsInOrderAndReportsTheRest()
     {
         var s = S("--freecam", "--debug-damage=node=bld_a,hp=50,explode,tick=2,kill");
-        Assert.Equal("node=bld_a,hp=50,tick=2,kill", s.DebugDamage);
+        Assert.Equal("node=bld_a,hp=50,tick=2,kill", s.Labs.DebugDamage);
         Assert.Contains(s.Warnings, w => w.Category == "ui"
             && w.Message == "--debug-damage step 'explode' is not node=/pool=/hp=/kill/reset/tick=/open, ignoring it");
     }
@@ -951,7 +951,7 @@ public class SessionSpecTests
     public void TheNodeLabGrammarKeepsOnlyItsTokens(string spec, string kept, string rejected)
     {
         var rejects = new List<string>();
-        Assert.Equal(kept, SessionSpec.ParseNodeLabSpec(spec, rejects));
+        Assert.Equal(kept, LabSpec.ParseNodeLabSpec(spec, rejects));
         Assert.Equal(rejected, string.Join(",", rejects));
     }
 
@@ -961,7 +961,7 @@ public class SessionSpecTests
     public void TheDamageScriptGrammarKeepsOnlyItsSteps(string spec, string kept, string rejected)
     {
         var rejects = new List<string>();
-        Assert.Equal(kept, SessionSpec.ParseDamageScript(spec, rejects));
+        Assert.Equal(kept, LabSpec.ParseDamageScript(spec, rejects));
         Assert.Equal(rejected, string.Join(",", rejects));
     }
 
@@ -971,12 +971,12 @@ public class SessionSpecTests
     public void TheOceanLabTwinIsAFreecamFlag()
     {
         var s = S("--freecam", "--debug-ocean=height:1.4,bogus,open");
-        Assert.Equal("height:1.4,open", s.DebugOcean);
+        Assert.Equal("height:1.4,open", s.Labs.DebugOcean);
         Assert.Contains(s.Warnings, w => w.Category == "ui" && w.Message.Contains("'bogus'"));
-        Assert.Equal("", S("--freecam", "--debug-ocean").DebugOcean);
-        Assert.Null(S("--fly", "--debug-ocean=height:1.4").DebugOcean);
-        Assert.Null(S("--anim-lab", "--debug-ocean=height:1.4").DebugOcean);
-        Assert.Null(S("--viewer", "--debug-ocean=height:1.4").DebugOcean);
+        Assert.Equal("", S("--freecam", "--debug-ocean").Labs.DebugOcean);
+        Assert.Null(S("--fly", "--debug-ocean=height:1.4").Labs.DebugOcean);
+        Assert.Null(S("--anim-lab", "--debug-ocean=height:1.4").Labs.DebugOcean);
+        Assert.Null(S("--viewer", "--debug-ocean=height:1.4").Labs.DebugOcean);
     }
 
     /// <summary>The lighting lab's twin is a <c>--freecam</c> flag too, keeping only the tokens the lab reads.</summary>
@@ -984,11 +984,11 @@ public class SessionSpecTests
     public void TheLightingLabTwinIsAFreecamFlag()
     {
         var s = S("--freecam", "--debug-lighting=zone:zone2,exposure:1.3,bogus,off,open");
-        Assert.Equal("zone:zone2,exposure:1.3,off,open", s.DebugLighting);
+        Assert.Equal("zone:zone2,exposure:1.3,off,open", s.Labs.DebugLighting);
         Assert.Contains(s.Warnings, w => w.Category == "ui" && w.Message.Contains("'bogus'"));
-        Assert.Equal("", S("--freecam", "--debug-lighting").DebugLighting);
-        Assert.Null(S("--fly", "--debug-lighting=exposure:1.3").DebugLighting);
-        Assert.Null(S("--viewer", "--debug-lighting=exposure:1.3").DebugLighting);
+        Assert.Equal("", S("--freecam", "--debug-lighting").Labs.DebugLighting);
+        Assert.Null(S("--fly", "--debug-lighting=exposure:1.3").Labs.DebugLighting);
+        Assert.Null(S("--viewer", "--debug-lighting=exposure:1.3").Labs.DebugLighting);
     }
 
     // ---- Placement -----------------------------------------------------------------------------
@@ -997,20 +997,20 @@ public class SessionSpecTests
     public void ThePlacementPairMovesThePlaneInFlight()
     {
         var s = S("--fly", "--pos=10,20,30", "--direction=0,0,-1");
-        Assert.Equal(new Vector3(10, 20, 30), s.SpawnAt);
-        Assert.Equal(new Vector3(0, 0, -1), s.SpawnDir);
-        Assert.Null(s.CamPos);
-        Assert.Null(s.CamDir);
+        Assert.Equal(new Vector3(10, 20, 30), s.Placement.SpawnAt);
+        Assert.Equal(new Vector3(0, 0, -1), s.Placement.SpawnDir);
+        Assert.Null(s.Placement.CamPos);
+        Assert.Null(s.Placement.CamDir);
     }
 
     [Fact]
     public void ThePlacementPairMovesTheCameraEverywhereElse()
     {
         var s = S("--freecam", "--pos=10,20,30", "--direction=0,0,-1");
-        Assert.Equal(new Vector3(10, 20, 30), s.CamPos);
-        Assert.Equal(new Vector3(0, 0, -1), s.CamDir);
-        Assert.Null(s.SpawnAt);
-        Assert.Null(s.SpawnDir);
+        Assert.Equal(new Vector3(10, 20, 30), s.Placement.CamPos);
+        Assert.Equal(new Vector3(0, 0, -1), s.Placement.CamDir);
+        Assert.Null(s.Placement.SpawnAt);
+        Assert.Null(s.Placement.SpawnDir);
     }
 
     /// <summary>`--lookat` names a POINT and `--direction` a VECTOR; the conversion is one-way and
@@ -1019,18 +1019,18 @@ public class SessionSpecTests
     public void ALookAtPointBecomesADirectionInFlightOnly()
     {
         var flying = S("--fly", "--pos=0,0,0", "--lookat=0,0,-5");
-        Assert.Equal(new Vector3(0, 0, -1), flying.SpawnDir);
+        Assert.Equal(new Vector3(0, 0, -1), flying.Placement.SpawnDir);
 
         var looking = S("--viewer", "--pos=0,0,0", "--lookat=0,0,-5");
-        Assert.Null(looking.CamDir);
-        Assert.Equal(new Vector3(0, 0, -5), looking.LookAt);
+        Assert.Null(looking.Placement.CamDir);
+        Assert.Equal(new Vector3(0, 0, -5), looking.Placement.LookAt);
     }
 
     [Fact]
     public void ADirectionIsNormalisedAndADegenerateOneIsDropped()
     {
-        Assert.Equal(new Vector3(1, 0, 0), S("--fly", "--pos=0,0,0", "--direction=7,0,0").SpawnDir);
-        Assert.Null(S("--fly", "--pos=0,0,0", "--direction=0,0,0").Direction);
+        Assert.Equal(new Vector3(1, 0, 0), S("--fly", "--pos=0,0,0", "--direction=7,0,0").Placement.SpawnDir);
+        Assert.Null(S("--fly", "--pos=0,0,0", "--direction=0,0,0").Placement.Direction);
     }
 
     /// <summary>The superseded spellings keep their old per-mode reach: `--campos` places a camera
@@ -1039,8 +1039,8 @@ public class SessionSpecTests
     public void CamposNeverPlacesThePlane()
     {
         var s = S("--fly", "--campos=1,2,3");
-        Assert.Equal(new Vector3(1, 2, 3), s.CamPos);
-        Assert.Null(s.SpawnAt);
+        Assert.Equal(new Vector3(1, 2, 3), s.Placement.CamPos);
+        Assert.Null(s.Placement.SpawnAt);
         Assert.Contains(s.Deprecated, d => d.Old == "--campos" && d.New == "--pos");
     }
 
@@ -1055,8 +1055,8 @@ public class SessionSpecTests
     public void AmmoSetsTheCap()
     {
         var s = S("--ammo=3");
-        Assert.Equal(3, s.AmmoCap);
-        Assert.False(s.InfiniteAmmo);
+        Assert.Equal(3, s.Aircraft.AmmoCap);
+        Assert.False(s.Aircraft.InfiniteAmmo);
     }
 
     /// <summary>Mutually exclusive with `--infinite-ammo`: whichever comes last on the command line
@@ -1065,13 +1065,13 @@ public class SessionSpecTests
     public void AmmoAndInfiniteAmmoAreMutuallyExclusiveByOrder()
     {
         var ammoWins = S("--infinite-ammo", "--ammo=3");
-        Assert.Equal(3, ammoWins.AmmoCap);
-        Assert.False(ammoWins.InfiniteAmmo);
+        Assert.Equal(3, ammoWins.Aircraft.AmmoCap);
+        Assert.False(ammoWins.Aircraft.InfiniteAmmo);
         Assert.Contains(ammoWins.Warnings, w => w.Message.Contains("--ammo="));
 
         var infiniteWins = S("--ammo=3", "--infinite-ammo");
-        Assert.Null(infiniteWins.AmmoCap);
-        Assert.True(infiniteWins.InfiniteAmmo);
+        Assert.Null(infiniteWins.Aircraft.AmmoCap);
+        Assert.True(infiniteWins.Aircraft.InfiniteAmmo);
         Assert.Contains(infiniteWins.Warnings, w => w.Message.Contains("--infinite-ammo"));
     }
 
@@ -1089,9 +1089,9 @@ public class SessionSpecTests
     [Fact]
     public void TheEmptyStageDefaultsThePlacementItHasNoSpawnListFor()
     {
-        Assert.Equal(new Vector3(0f, Mech3.EmptyStage.SpawnAltitude, 0f), S("--stage=empty").SpawnAt);
-        Assert.Equal(Mech3.EmptyStage.CameraPos, S("--stage=empty", "--freecam").CamPos);
-        Assert.Equal(new Vector3(1, 2, 3), S("--stage=empty", "--pos=1,2,3").SpawnAt);
+        Assert.Equal(new Vector3(0f, Mech3.EmptyStage.SpawnAltitude, 0f), S("--stage=empty").Placement.SpawnAt);
+        Assert.Equal(Mech3.EmptyStage.CameraPos, S("--stage=empty", "--freecam").Placement.CamPos);
+        Assert.Equal(new Vector3(1, 2, 3), S("--stage=empty", "--pos=1,2,3").Placement.SpawnAt);
     }
 
     // ---- Audio ---------------------------------------------------------------------------------
@@ -1101,10 +1101,10 @@ public class SessionSpecTests
     [Fact]
     public void TheVolumeIsAnOverrideValueNullWhenUnset()
     {
-        Assert.Null(S("--fly").Volume);
-        Assert.Equal(0f, S("--volume=0").Volume);
-        Assert.Equal(0.5f, S("--volume=0.5").Volume);
-        Assert.Equal(1f, S("--volume=1").Volume);
+        Assert.Null(S("--fly").Host.Volume);
+        Assert.Equal(0f, S("--volume=0").Host.Volume);
+        Assert.Equal(0.5f, S("--volume=0.5").Host.Volume);
+        Assert.Equal(1f, S("--volume=1").Host.Volume);
     }
 
     /// <summary>Written with a decimal comma on a German machine, `0,5` parses as neither 0.5 nor a
@@ -1112,19 +1112,19 @@ public class SessionSpecTests
     [Fact]
     public void TheVolumeIsReadInTheInvariantCulture()
     {
-        Assert.Equal(0.5f, S("--volume=0.5").Volume);
-        Assert.Null(S("--volume=0,5").Volume);
+        Assert.Equal(0.5f, S("--volume=0.5").Host.Volume);
+        Assert.Null(S("--volume=0,5").Host.Volume);
     }
 
     [Fact]
     public void AVolumeOutsideZeroToOneIsClampedLoudly()
     {
         var loud = S("--volume=4");
-        Assert.Equal(1f, loud.Volume);
+        Assert.Equal(1f, loud.Host.Volume);
         Assert.Contains(loud.Warnings, w => w.Category == "core" && w.Message.Contains("outside 0-1"));
 
         var negative = S("--volume=-2");
-        Assert.Equal(0f, negative.Volume);
+        Assert.Equal(0f, negative.Host.Volume);
         Assert.Contains(negative.Warnings, w => w.Message.Contains("outside 0-1"));
     }
 
@@ -1134,8 +1134,8 @@ public class SessionSpecTests
     public void AnUnreadableVolumeIsIgnoredLoudlyRatherThanThrowing()
     {
         var s = S("--fly", "--volume=loud");
-        Assert.Null(s.Volume);
-        Assert.Equal(SessionMode.Fly, s.Mode);
+        Assert.Null(s.Host.Volume);
+        Assert.Equal(SessionMode.Fly, s.Kind.Mode);
         Assert.Contains(s.Warnings, w => w.Category == "core" && w.Message.Contains("not a number"));
     }
 
@@ -1146,8 +1146,8 @@ public class SessionSpecTests
     public void MuteAndVolumeTogetherAreCalledOut()
     {
         var s = S("--mute", "--volume=0");
-        Assert.True(s.Mute);
-        Assert.Equal(0f, s.Volume);
+        Assert.True(s.Host.Mute);
+        Assert.Equal(0f, s.Host.Volume);
         Assert.Contains(s.Warnings, w => w.Category == "core" && w.Message.Contains("--mute skips loading audio"));
 
         Assert.Empty(S("--volume=0").Warnings);
@@ -1160,10 +1160,10 @@ public class SessionSpecTests
         // The one assertion of the shipped departure's value: a session nobody passes the flag to
         // plays every positional voice at 2.5 times its authored radii.
         Assert.Equal(2.5f, SoundFalloff.ShippedRangeScale);
-        Assert.Equal(SoundFalloff.ShippedRangeScale, S("--fly").SoundRangeScale);
-        Assert.Equal(1f, S("--sound-range-scale=1").SoundRangeScale);
-        Assert.Equal(2f, S("--sound-range-scale=2").SoundRangeScale);
-        Assert.Equal(0.5f, S("--sound-range-scale=0.5").SoundRangeScale);
+        Assert.Equal(SoundFalloff.ShippedRangeScale, S("--fly").Host.SoundRangeScale);
+        Assert.Equal(1f, S("--sound-range-scale=1").Host.SoundRangeScale);
+        Assert.Equal(2f, S("--sound-range-scale=2").Host.SoundRangeScale);
+        Assert.Equal(0.5f, S("--sound-range-scale=0.5").Host.SoundRangeScale);
         Assert.Empty(S("--sound-range-scale=4").Warnings);
     }
 
@@ -1173,7 +1173,7 @@ public class SessionSpecTests
         foreach (string bad in new[] { "0", "-1", "far", "2,5" })
         {
             var s = S($"--sound-range-scale={bad}");
-            Assert.Equal(SoundFalloff.ShippedRangeScale, s.SoundRangeScale);
+            Assert.Equal(SoundFalloff.ShippedRangeScale, s.Host.SoundRangeScale);
             Assert.Contains(s.Warnings, w => w.Category == "core" && w.Message.Contains("not a positive number"));
         }
     }
@@ -1181,9 +1181,9 @@ public class SessionSpecTests
     [Fact]
     public void TheCloudJitterDefaultsToTheShippedOffset()
     {
-        Assert.Equal(FogVolumeClutter.ShippedJitter, S("--fly").CloudJitter);
-        Assert.Equal(40f, S("--cloud-jitter=40").CloudJitter);
-        Assert.Equal(0f, S("--cloud-jitter=0").CloudJitter);
+        Assert.Equal(FogVolumeClutter.ShippedJitter, S("--fly").Look.CloudJitter);
+        Assert.Equal(40f, S("--cloud-jitter=40").Look.CloudJitter);
+        Assert.Equal(0f, S("--cloud-jitter=0").Look.CloudJitter);
         Assert.Empty(S("--cloud-jitter=12.5").Warnings);
     }
 
@@ -1193,7 +1193,7 @@ public class SessionSpecTests
         foreach (string bad in new[] { "-1", "wide", "2,5", "NaN" })
         {
             var s = S($"--cloud-jitter={bad}");
-            Assert.Equal(FogVolumeClutter.ShippedJitter, s.CloudJitter);
+            Assert.Equal(FogVolumeClutter.ShippedJitter, s.Look.CloudJitter);
             Assert.Contains(s.Warnings, w => w.Category == "core" && w.Message.Contains("--cloud-jitter"));
         }
     }
@@ -1203,16 +1203,16 @@ public class SessionSpecTests
     [Fact]
     public void TheLastOccurrenceOfAFlagWins()
     {
-        Assert.Equal("C5", S("--chapter=C1", "--chapter=C5").Chapter);
-        Assert.Equal(7ul, S("--seed=1", "--seed=7").Seed);
-        Assert.Equal(0f, S("--volume=1", "--volume=0").Volume);
+        Assert.Equal("C5", S("--chapter=C1", "--chapter=C5").World.Chapter);
+        Assert.Equal(7ul, S("--seed=1", "--seed=7").Placement.Seed);
+        Assert.Equal(0f, S("--volume=1", "--volume=0").Host.Volume);
     }
 
     [Fact]
     public void AnUnrecognisedArgIsIgnoredSilently()
     {
         var s = S("--fly", "--no-such-flag", "nonsense");
-        Assert.Equal(SessionMode.Fly, s.Mode);
+        Assert.Equal(SessionMode.Fly, s.Kind.Mode);
         Assert.Empty(s.Warnings);
     }
 
@@ -1221,16 +1221,16 @@ public class SessionSpecTests
     [Fact]
     public void TheDataRootFlagIsAnOverrideValueOnly()
     {
-        Assert.Null(S("--fly").DataRoot);
-        Assert.Equal("/somewhere", S("--data-root=/somewhere").DataRoot);
+        Assert.Null(S("--fly").Host.DataRoot);
+        Assert.Equal("/somewhere", S("--data-root=/somewhere").Host.DataRoot);
     }
 
     /// <summary>The synthetic tree is opt-in only.</summary>
     [Fact]
     public void SyntheticDataIsOptIn()
     {
-        Assert.False(S("--run-tests").SyntheticData);
-        Assert.True(S("--run-tests", "--synthetic-data").SyntheticData);
+        Assert.False(S("--run-tests").Host.SyntheticData);
+        Assert.True(S("--run-tests", "--synthetic-data").Host.SyntheticData);
     }
 
     /// <summary>`--ia=` is a path VALUE only, loading the file into an `InstantActionDef` is the
@@ -1239,8 +1239,8 @@ public class SessionSpecTests
     [Fact]
     public void IaIsAPathValueOnly()
     {
-        Assert.Null(S("--fly").IaPath);
-        Assert.Equal("my-mission.json", S("--ia=my-mission.json").IaPath);
+        Assert.Null(S("--fly").World.IaPath);
+        Assert.Equal("my-mission.json", S("--ia=my-mission.json").World.IaPath);
     }
 
     /// <summary>`--campaign=` is a plain value pair, parsed but not resolved into a store or a
@@ -1248,13 +1248,13 @@ public class SessionSpecTests
     [Fact]
     public void CampaignIsAProfileAndSeqValueOnly()
     {
-        Assert.Null(S("--fly").CampaignProfile);
-        Assert.Null(S("--fly").CampaignMissionSeq);
+        Assert.Null(S("--fly").World.CampaignProfile);
+        Assert.Null(S("--fly").World.CampaignMissionSeq);
 
         var s = S("--campaign=Zachary:3");
-        Assert.Equal("Zachary", s.CampaignProfile);
-        Assert.Equal(3, s.CampaignMissionSeq);
-        Assert.Equal(SessionMode.Fly, s.Mode);
+        Assert.Equal("Zachary", s.World.CampaignProfile);
+        Assert.Equal(3, s.World.CampaignMissionSeq);
+        Assert.Equal(SessionMode.Fly, s.Kind.Mode);
         Assert.Empty(s.Warnings);
     }
 
@@ -1264,8 +1264,8 @@ public class SessionSpecTests
     public void CampaignWithNoSeq_KeepsTheProfileNameAndWarns()
     {
         var s = S("--campaign=Zachary");
-        Assert.Equal("Zachary", s.CampaignProfile);
-        Assert.Null(s.CampaignMissionSeq);
+        Assert.Equal("Zachary", s.World.CampaignProfile);
+        Assert.Null(s.World.CampaignMissionSeq);
         Assert.Single(s.Warnings);
     }
 
@@ -1274,9 +1274,9 @@ public class SessionSpecTests
     [Fact]
     public void NoCrashLossIsOffUnlessAskedFor()
     {
-        Assert.False(S("--campaign=Zachary:3").NoCrashLoss);
+        Assert.False(S("--campaign=Zachary:3").World.NoCrashLoss);
         var s = S("--campaign=Zachary:3", "--no-crash-loss");
-        Assert.True(s.NoCrashLoss);
+        Assert.True(s.World.NoCrashLoss);
         Assert.Empty(s.Warnings);
     }
 
@@ -1285,13 +1285,13 @@ public class SessionSpecTests
     [Fact]
     public void ProfilesIsARawDirectoryThatACabinLaunchKeeps()
     {
-        Assert.Null(S("--campaign=Zachary:3").ProfilesDir);
+        Assert.Null(S("--campaign=Zachary:3").World.ProfilesDir);
         var s = S("--campaign=Zachary:3", @"--profiles=.scratch\probe\Profiles");
-        Assert.Equal(@".scratch\probe\Profiles", s.ProfilesDir);
+        Assert.Equal(@".scratch\probe\Profiles", s.World.ProfilesDir);
         Assert.Empty(s.Warnings);
         Assert.False(S("--profiles=x").HasContentArg);
         var cabin = SessionSpec.FromCampaign(S("--menu", "--profiles=x"), "Zachary", 3, new[] { "player_bhawk" }, 1);
-        Assert.Equal("x", cabin.ProfilesDir);
+        Assert.Equal("x", cabin.World.ProfilesDir);
     }
 
     /// <summary>A pinned, scripted or synthetic run keeps its stunt bests out of the player's
@@ -1306,10 +1306,10 @@ public class SessionSpecTests
         Assert.True(S("--stunt", "--screenshot=x.png", "--no-det").ScoresThrowaway);
         Assert.True(S("--stunt", "--debug-scoreboard").ScoresThrowaway);
         Assert.True(S("--stunt", "--debug-scoreboard", "--no-det").ScoresThrowaway);
-        Assert.Null(S("--stunt").ScoresPath);
+        Assert.Null(S("--stunt").World.ScoresPath);
 
         var named = S("--stunt", "--debug-scoreboard", "--det", @"--scores=.scratch\probe\scores.json");
-        Assert.Equal(@".scratch\probe\scores.json", named.ScoresPath);
+        Assert.Equal(@".scratch\probe\scores.json", named.World.ScoresPath);
         Assert.False(named.ScoresThrowaway);
         Assert.Empty(named.Warnings);
         Assert.False(S("--scores=x").HasContentArg);
@@ -1321,9 +1321,9 @@ public class SessionSpecTests
     public void TheSpecRecordsGlobalsRatherThanApplyingThem()
     {
         var s = S("--tex-override=sky=ff00ff", "--log=anim:debug", "--no-pads");
-        Assert.Equal(new[] { "sky=ff00ff" }, s.TexOverrides);
-        Assert.Equal(new[] { "anim:debug" }, s.LogSpecs);
-        Assert.True(s.NoPads);
+        Assert.Equal(new[] { "sky=ff00ff" }, s.Look.TexOverrides);
+        Assert.Equal(new[] { "anim:debug" }, s.Host.LogSpecs);
+        Assert.True(s.Placement.NoPads);
     }
 
     /// <summary>`--debug-anim`'s implied "anim:debug,sound:debug" is the caller's, not a parsed
@@ -1332,8 +1332,8 @@ public class SessionSpecTests
     public void DebugAnimDoesNotSynthesiseALogSpec()
     {
         var s = S("--debug-anim");
-        Assert.True(s.DebugAnim);
-        Assert.Empty(s.LogSpecs);
+        Assert.True(s.Labs.DebugAnim);
+        Assert.Empty(s.Host.LogSpecs);
     }
 
     /// <summary>`--debug-net` records itself and leaves the log spec and every other debug flag
@@ -1341,12 +1341,12 @@ public class SessionSpecTests
     [Fact]
     public void DebugNetIsItsOwnFlag()
     {
-        Assert.False(S().DebugNet);
+        Assert.False(S().Labs.DebugNet);
         var s = S("--debug-net");
-        Assert.True(s.DebugNet);
-        Assert.False(s.DebugAnim);
-        Assert.False(s.DebugNetTrace);
-        Assert.Empty(s.LogSpecs);
+        Assert.True(s.Labs.DebugNet);
+        Assert.False(s.Labs.DebugAnim);
+        Assert.False(s.Labs.DebugNetTrace);
+        Assert.Empty(s.Host.LogSpecs);
     }
 
     /// <summary>`--debug-net-trace` brings the readout with it, and the readout alone does not
@@ -1354,11 +1354,11 @@ public class SessionSpecTests
     [Fact]
     public void DebugNetTraceImpliesTheReadout()
     {
-        Assert.False(S().DebugNetTrace);
+        Assert.False(S().Labs.DebugNetTrace);
         var s = S("--debug-net-trace");
-        Assert.True(s.DebugNetTrace);
-        Assert.True(s.DebugNet);
-        Assert.Empty(s.LogSpecs);
+        Assert.True(s.Labs.DebugNetTrace);
+        Assert.True(s.Labs.DebugNet);
+        Assert.Empty(s.Host.LogSpecs);
     }
 
     /// <summary>`--debug-race-ghost` is a capture aid of its own: it makes no race and flies the
@@ -1366,11 +1366,11 @@ public class SessionSpecTests
     [Fact]
     public void DebugRaceGhostIsItsOwnFlag()
     {
-        Assert.False(S().DebugRaceGhost);
+        Assert.False(S().Labs.DebugRaceGhost);
         var s = S("--stage=empty", "--debug-race-ghost");
-        Assert.True(s.DebugRaceGhost);
-        Assert.False(s.Stunt);
-        Assert.Equal(SessionMode.Fly, s.Mode);
+        Assert.True(s.Labs.DebugRaceGhost);
+        Assert.False(s.Kind.Stunt);
+        Assert.Equal(SessionMode.Fly, s.Kind.Mode);
     }
 
     private static SessionSpec S(params string[] args) => SessionSpec.Parse(args);

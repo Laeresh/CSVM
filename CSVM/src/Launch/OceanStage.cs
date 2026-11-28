@@ -42,10 +42,10 @@ internal sealed class OceanStage
         _zrdr = zrdr;
         _ambience = ambience;
         // The chapter's sea from the shipped file, under any --debug-ocean overrides. A chapter with no entry draws the defaults.
-        Saved = OceanSeas.Load().For(spec.Chapter);
-        Sea = Saved.WithOverrides(spec.DebugOcean);
-        string debug = spec.DebugOcean is { Length: > 0 } flag ? $" (--debug-ocean={flag})" : "";
-        Log.Info("world", $"ocean: sea {spec.Chapter} saved={Saved.Describe()} drawn={Sea.Describe()}{debug}");
+        Saved = OceanSeas.Load().For(spec.World.Chapter);
+        Sea = Saved.WithOverrides(spec.Labs.DebugOcean);
+        string debug = spec.Labs.DebugOcean is { Length: > 0 } flag ? $" (--debug-ocean={flag})" : "";
+        Log.Info("world", $"ocean: sea {spec.World.Chapter} saved={Saved.Describe()} drawn={Sea.Describe()}{debug}");
         Follow();
     }
 
@@ -65,7 +65,7 @@ internal sealed class OceanStage
     /// <summary>Whether a session can stand the ocean at all: a whole flown or free-camera world of a
     /// chapter the ocean covers.</summary>
     public static bool Eligible(SessionSpec spec, bool partialStage) =>
-        !partialStage && (spec.Fly || spec.Freecam) && Ocean.Covers(spec.Chapter);
+        !partialStage && (spec.Kind.Fly || spec.Kind.Freecam) && Ocean.Covers(spec.World.Chapter);
 
     /// <summary>Drops a standing ocean and follows again, so its shore mask is baked from the world as
     /// it now draws. The shadow decals' gate calls it (<see cref="SceneBuilder.FollowShadowDecals"/>).</summary>
@@ -88,7 +88,7 @@ internal sealed class OceanStage
         }
         if (Ocean != null || _worldScene == null || _textures == null)
             return;
-        if ((_spec.SkippedPasses & EnhancedPasses.Ocean) != 0)
+        if ((_spec.Look.SkippedPasses & EnhancedPasses.Ocean) != 0)
         {
             Log.Info("world", $"ocean: skipped (--no-ocean)");
             return;
@@ -99,11 +99,11 @@ internal sealed class OceanStage
             foreach (var v in vessels.Vessels)
                 hulls.Add(v.Body);
         }
-        Ocean = Ocean.Create(_plane, _worldScene, _textures, Hulls, hulls, AnimatedMovers(hulls), Sea, _spec.OceanMaskPath);
+        Ocean = Ocean.Create(_plane, _worldScene, _textures, Hulls, hulls, AnimatedMovers(hulls), Sea, _spec.Look.OceanMaskPath);
         if (Ocean != null)
         {
-            Ocean.DebugDrive = _spec.DebugWake;
-            if (CoastSpray.Create(Ocean, Ocean.Mask, _spec.CoastSpray, _zrdr, _textures, _ambience) is { } spray)
+            Ocean.DebugDrive = _spec.Labs.DebugWake;
+            if (CoastSpray.Create(Ocean, Ocean.Mask, _spec.Look.CoastSpray, _zrdr, _textures, _ambience) is { } spray)
                 Ocean.AddChild(spray);
             _plane.AddChild(Ocean);
         }

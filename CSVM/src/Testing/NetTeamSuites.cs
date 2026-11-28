@@ -59,7 +59,7 @@ internal static class NetTeamSuites
         // The whole table the sessions' own pickers read for these teams: MP1's net.zrd, or the
         // empty stage's team blocks.
         var table = new SpawnPicker(spec) { SeatTeams = Teams }
-            .LoadSpawnList(ctx.MissionZrdr(ctx.Chapter, MpMission), spec.Scenario);
+            .LoadSpawnList(ctx.MissionZrdr(ctx.Chapter, MpMission), spec.World.Scenario);
         if (table is not { Count: > 2 * SpawnPoints.NetBlock })
         {
             throw new SuiteSkippedException($"{NetCombatSuites.ArenaTable(ctx, spec)} authors no second team block");
