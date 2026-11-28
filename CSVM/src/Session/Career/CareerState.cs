@@ -590,6 +590,35 @@ public sealed class CareerState
         return hours;
     }
 
+    /// <summary>Renames plane <paramref name="index"/> to <paramref name="name"/> trimmed; its queued job and its last pilot
+    /// pairing, both keyed by name, follow it. Refused, changing nothing, for a blank name, one past
+    /// <see cref="CustomPlaneDef.MaxNameLength"/>, or one another plane, a found plane or the gas cells' job carries.</summary>
+    public bool RenamePlane(int index, string name)
+    {
+        string to = (name ?? string.Empty).Trim();
+        if (index < 0 || index >= _planes.Count || to.Length == 0 || to.Length > CustomPlaneDef.MaxNameLength || to == GasCellsJob
+            || _planes.Concat(_foundPlanes).Any(p => p != _planes[index] && p.Build.Name == to))
+        {
+            return false;
+        }
+
+        string from = _planes[index].Build.Name;
+        for (int i = 0; i < _shop.Count; i++)
+        {
+            _shop[i] = _shop[i].Plane == from ? _shop[i] with { Plane = to } : _shop[i];
+        }
+
+        if (LastPairing.TryGetValue(from, out int pilot))
+        {
+            var pairing = LastPairing.Where(p => p.Key != from).ToDictionary(p => p.Key, p => p.Value);
+            pairing[to] = pilot;
+            LastPairing = pairing;
+        }
+
+        _planes[index].Build.Name = to;
+        return true;
+    }
+
     /// <summary>Moves plane <paramref name="index"/> one place up the queue; false when it is first or not queued.</summary>
     public bool MoveRepairUp(int index)
     {
@@ -845,11 +874,29 @@ public sealed class CareerState
         ArticlesSigned = mode == ArticlesMode ? null : mode;
     }
 
-    /// <summary>Hires <paramref name="candidate"/>, one of <see cref="Recruits"/>' candidates, at
-    /// once and for nothing; the wage runs from the next payday. Null when it is not on offer or the
-    /// quarters are full. A <see cref="PilotTraits.RivalAce"/> recruit is given a rival (<see cref="Rivals.Attach"/>).</summary>
-    public CrewMember? Hire(CrewMember candidate) =>
-        candidate != null && !QuartersFull && Recruits.Take(candidate) ? Rivals.Attach(Enlist(candidate)) : null;
+    /// <summary>Hires <paramref name="candidate"/>, one of <see cref="Recruits"/>' candidates, at once
+    /// for <see cref="HireFee"/>; the wage runs from the next payday. Null when it is not on offer, the
+    /// quarters are full or cash cannot cover the fee. A <see cref="PilotTraits.RivalAce"/> recruit is
+    /// given a rival (<see cref="Rivals.Attach"/>).</summary>
+    public CrewMember? Hire(CrewMember candidate)
+    {
+        if (candidate == null || QuartersFull || !Recruits.Candidates.Contains(candidate) || !Ledger.CanAfford(HireFee(candidate)))
+        {
+            return null;
+        }
+
+        Pay(LedgerCategory.Wages, HireFee(candidate), "hired " + candidate.Name);
+        Recruits.Take(candidate);
+        return Rivals.Attach(Enlist(candidate));
+    }
+
+    /// <summary>The one-off fee hiring <paramref name="candidate"/> costs: <see cref="CareerTunes.HireFeeWeeks"/>
+    /// of its asking wage.</summary>
+    public int HireFee(CrewMember candidate)
+    {
+        ArgumentNullException.ThrowIfNull(candidate);
+        return (int)Math.Round(candidate.Wage * Tunes.HireFeeWeeks, MidpointRounding.AwayFromZero);
+    }
 
     /// <summary>Settles rival ace <paramref name="aceId"/> after a sortie of <paramref name="threat"/> skulls. Downed,
     /// its gang is beaten and its grudge rises by <see cref="CareerTunes.RivalGrudgePerAce"/>. Bailed out with room in
@@ -1437,8 +1484,9 @@ public sealed class CareerState
     }
 
     /// <summary>Raises pilot <paramref name="id"/>'s <paramref name="skill"/> by one point, paying
-    /// the tunes' cost for its current rating out of banked experience. Refused for anyone but a
-    /// pilot, a skill already at <see cref="CrewMember.MaxSkill"/>, or too little experience.</summary>
+    /// the tunes' cost for its current rating out of banked experience. The asking wage rises by
+    /// <see cref="CareerTunes.RaiseWageShare"/> of the step a recruit's wage takes for that point.
+    /// Refused for anyone but a pilot, a skill already at <see cref="CrewMember.MaxSkill"/>, or too little experience.</summary>
     public bool RaiseSkill(int id, PilotSkill skill)
     {
         var pilot = _crew.Find(c => c.Id == id);
@@ -1453,9 +1501,14 @@ public sealed class CareerState
             return false;
         }
 
+        int before = Tunes.WageFor(CrewRole.Pilot, Skills(pilot).Average());
         pilot.Experience -= cost;
         pilot[skill]++;
+        int step = Tunes.WageFor(CrewRole.Pilot, Skills(pilot).Average()) - before;
+        pilot.Wage += (int)Math.Round(step * Tunes.RaiseWageShare, MidpointRounding.AwayFromZero);
         return true;
+
+        static IEnumerable<int> Skills(CrewMember p) => Enum.GetValues<PilotSkill>().Select(s => p[s]);
     }
 
     /// <summary>Applies a flown sortie to the career and closes the active contract. A met primary pays

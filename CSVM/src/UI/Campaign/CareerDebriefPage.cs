@@ -12,13 +12,17 @@ namespace CSVM.UI.Campaign;
 /// (<c>docs/org/debrief.md</c>). The left page carries the title, the objectives and under them each
 /// plane's damage, repair quote and crash injury. The right page carries the original's results card
 /// and block, with fee, bonus and stock fired above it in the block's hand. The result is already
-/// applied to <see cref="CareerState"/> when the page opens. CONTINUE goes on to the salvage page
-/// while a pool waits, else back to the bridge.
+/// applied to <see cref="CareerState"/> when the page opens. QUEUE ALL queues the damaged planes for
+/// the mechanic as the hangar's does. CONTINUE goes on to the salvage page while a pool waits, else
+/// back to the bridge.
 /// </summary>
 public sealed class CareerDebriefPage : CareerPage
 {
-    /// <summary>CONTINUE, the page's one row.</summary>
+    /// <summary>CONTINUE, the page's first row.</summary>
     public const int ContinueRow = 0;
+
+    /// <summary>QUEUE ALL, which queues every damaged plane the mechanic's queue takes, as the hangar's does.</summary>
+    public const int QueueAllRow = 1;
 
     // The block's own two columns and face (CampaignScrapbookResults), from the top of the right
     // page down to the card at y 283.
@@ -68,7 +72,7 @@ public sealed class CareerDebriefPage : CareerPage
 
     public override CampaignScreen Screen => CampaignScreen.Scrapbook;
 
-    public override int RowCount => 1;
+    public override int RowCount => 2;
 
     /// <summary>The results card, as the book draws it under Most Recent. A career keeps no best
     /// run, so neither tab stands.</summary>
@@ -136,11 +140,13 @@ public sealed class CareerDebriefPage : CareerPage
         }
     }
 
-    public override BoardButtonRef Button(int row) => new(BoardButton.Continue);
+    public override BoardButtonRef Button(int row) => new(row == QueueAllRow ? BoardButton.QueueAllRepairs : BoardButton.Continue);
 
-    public override string RowText(int row) => "CONTINUE";
+    public override string RowText(int row) => row == QueueAllRow ? "QUEUE ALL" : "CONTINUE";
 
-    public override string Detail(int row) => _state.Salvage.Count > 0 ? "On to the salvage" : "Back to the bridge";
+    public override string Detail(int row) =>
+        row == QueueAllRow ? "Queue every damaged plane for the mechanic"
+        : _state.Salvage.Count > 0 ? "On to the salvage" : "Back to the bridge";
 
     private static string Money(int amount) => string.Create(CultureInfo.InvariantCulture, $"${amount:N0}");
 
@@ -270,8 +276,9 @@ public sealed class CareerDebriefPage : CareerPage
         // A wreck has every part damaged, so its fate stands in for the list.
         string fate = report.Crashed ? "a wreck, " : string.Empty;
         var (cost, hours) = _state.ShopQuote(report.Plane);
+        string queued = _state.QueuedForRepair(report.Plane) ? ", queued" : string.Empty;
         yield return !plane.NeedsRepair ? "    nothing to repair"
-            : string.Create(CultureInfo.InvariantCulture, $"    {fate}repair {Money(cost)}, {hours} h");
+            : string.Create(CultureInfo.InvariantCulture, $"    {fate}repair {Money(cost)}, {hours} h{queued}");
         foreach (var injury in _outcome.Injuries.Where(i => i.Member.Id == report.Pilot))
         {
             yield return "    " + InjuryLine(injury);

@@ -442,6 +442,10 @@ public sealed record SessionSpec
     /// the first offer of a contract board seeded with n. Null when the flag was absent. Rolling the
     /// board is the career director's job, the contract <see cref="IaPath"/> keeps.</summary>
     public ulong? CareerSeed { get; private set; }
+    /// <summary><c>--career-wingman-skill=&lt;0-9&gt;</c>: a <see cref="CareerSeed"/> sortie's wingmen fly with
+    /// all four skills at this rating, to compare a poor pilot with a top one. Null keeps the fresh
+    /// gang's rolled skills.</summary>
+    public int? CareerWingmanSkill { get; private set; }
     /// <summary><c>--debug-order-pad</c>: a career sortie keeps the captain's order d-pad up, so a
     /// <c>--screenshot</c> photographs it with no button held.</summary>
     public bool DebugOrderPad { get; private set; }
@@ -1836,6 +1840,18 @@ public sealed record SessionSpec
                     notes.Add(new Note("core", $"--career-seed={val} is not a whole number, ignoring it"));
                 }
             }
+            else if (arg.StartsWith("--career-wingman-skill="))
+            {
+                string val = arg["--career-wingman-skill=".Length..];
+                if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out int skill) && skill is >= 0 and <= 9)
+                {
+                    s.CareerWingmanSkill = skill;
+                }
+                else
+                {
+                    notes.Add(new Note("core", $"--career-wingman-skill={val} is not a rating from 0 to 9, ignoring it"));
+                }
+            }
             else if (arg == "--debug-order-pad") { s.DebugOrderPad = true; }
             else if (arg.StartsWith("--campaign="))
             {
@@ -2637,8 +2653,17 @@ public sealed record SessionSpec
         this with { Chapter = chapter, Mission = "IA1", ChapterGiven = true };
 
     /// <summary>A copy flying <paramref name="sortie"/>, which <c>--career-seed=</c> fills with a
-    /// fresh gang's seats; the seed stays, so the contract is still its board's first offer.</summary>
-    public SessionSpec WithCareerSortie(CareerSortieSpec sortie) => this with { CareerSortie = sortie };
+    /// fresh gang's seats; the seed stays, so the contract is still its board's first offer. On a seed
+    /// launch, <see cref="CareerWingmanSkill"/> sets every seat's pilot past the captain's to its rating.</summary>
+    public SessionSpec WithCareerSortie(CareerSortieSpec sortie) => this with
+    {
+        CareerSortie = CareerSeed != null && CareerWingmanSkill is { } skill && sortie.Seats is { } seats
+            ? sortie with
+            {
+                Seats = seats.Select((s, i) => i > 0 && s.Pilot is { } p ? s with { Pilot = p with { Skills = new[] { skill, skill, skill, skill } } } : s).ToList(),
+            }
+            : sortie,
+    };
 
     /// <summary>A copy with <see cref="Zeppelins"/>/<see cref="Generators"/> turned on for a
     /// campaign mission that ships the data; <see cref="Launch.GameSession"/> calls this once

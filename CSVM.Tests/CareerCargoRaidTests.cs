@@ -16,7 +16,7 @@ namespace CSVM.Tests;
 /// primary and takes its crates and crew; the hull is not kept, and destroying it takes nothing.</summary>
 public class CareerCargoRaidTests
 {
-    // The suite's --career-seed= raid on C3, threat 3, near the mooring with two escorts and one reserve.
+    // The suite's --career-seed= raid on C3, threat 3, near the mooring with five escorts and two reserves.
     private const ulong RaidSeed = 47;
 
     private static readonly CareerTunes Tunes = CareerTunes.Default;
