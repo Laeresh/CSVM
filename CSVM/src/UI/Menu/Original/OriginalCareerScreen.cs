@@ -7,6 +7,8 @@ using CSVM.Flight.Hangar;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
 using CSVM.UI.Campaign;
+using static CSVM.UI.Menu.Original.CareerChrome;
+using static CSVM.UI.Menu.Original.CareerWords;
 
 namespace CSVM.UI.Menu.Original;
 
@@ -107,36 +109,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     // The plane picker's window, its rows spanning the spread above the book's foot.
     private const int ListedPicks = 12;
-    private const float PickWidth = 660f;
-
-    // A table row's leading count column and its right-aligned last column, the market's price.
-    // The picker's rows lead with the plane's name and end on its state, so both run wider.
-    private const float CountColumn = 34f;
-    private const float PriceColumn = 84f;
-    private const float PickNameColumn = 200f;
-    private const float PickStateColumn = 260f;
 
     // Salvage lines a page lists, which stay clear of the DONE plaque; the pool is dearest first.
     private const int ListedSalvage = 10;
-    private const float FallbackPlaqueWidth = 162f;
-    private const float FallbackPlaqueHeight = 28f;
-
-    // The left page: a heading, then lines or list rows at one pitch. The right page: a heading,
-    // its lines, and a plaque column down its lower half.
-    private const float LeftX = 80f;
-    private const float RightX = 440f;
-    private const float HeadingY = 82f;
-    private const float BodyTop = 130f;
-    private const float LinePitch = 24f;
-    private const float ListTop = BodyTop + LinePitch;
-    private const float RowWidth = 300f;
-    private const float RowHeight = 22f;
 
     // The zeppelin page's tighter pitch: nine modules and the two cell rows end above the plaques.
     private const float ZeppelinRowHeight = 20f;
-    private const float PlaqueX = 520f;
-    private const float PlaqueTop = 260f;
-    private const float PlaquePitch = 40f;
     private const float BoxWidth = 220f;
     private const float BoxHeight = 22f;
 
@@ -160,9 +138,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private const float FireX = 320f;
     private const float FireWidth = 60f;
     private const float RaiseWidth = 75f;
-    private const float CaptionPitch = 16f;
     private const float BlockGap = 6f;
-    private const float CrewFoot = 520f;
     private const float HireWidth = 60f;
     private const float RecruitTop = BodyTop + LinePitch;
     private const float RecruitPitch = 54f;
@@ -212,25 +188,13 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private const float TagLeft = 56f;
     private const float TagRight = 396f;
 
-    // The cash and day tag over the top edge, above the scrapbook's cover and the map's sheet.
-    private const float StatusX = 280f;
-    private const float StatusY = 2f;
-    private const float StatusWidth = 240f;
-    private const float StatusHeight = 20f;
-
     // The port's sale page, which also settles the prizes, and its zeppelin page, indices into
     // PortPages, and the port's lines under the page plaque.
     private const int SellPage = 2;
     private const int ZeppelinPage = 3;
     private const float PortFootTop = 466f;
 
-    // The refusals a page names for its greyed rows, under the port's lines on the port's pages.
-    private const string DeckFull = "The hangar deck is full";
-    private const string NoFlier = "No other plane could fly";
-    private const string NoCash = "Not enough cash";
-    private const string QueuedCells = "In the mechanic's queue";
-    private const string NoMechanic = "No mechanic aboard";
-    private const string QuartersFull = "The crew quarters are full";
+    // The refusals' red line under the port's lines on the port's pages.
     private const float RefusalTop = PortFootTop + (2f * LinePitch);
 
     // The zeppelin table's columns from the row's left: the level, the system, the days, and the
@@ -245,11 +209,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private const float AceRankColumn = 26f;
     private const float AceNameColumn = 140f;
     private const float AceStateColumn = 58f;
-
-    private static readonly float HeadingFont = ChromeType.Size(ChromeSize.Heading);
-    private static readonly float BodyFont = ChromeType.Size(ChromeSize.Body);
-    private static readonly float SmallFont = ChromeType.Size(ChromeSize.Caption);
-    private static readonly BoardTint Black = new(0, 0, 0);
 
     // The aid's gangs, the first the one its pages open.
     private static readonly string[] AidGangs = { "Sample Gang", "Second Gang" };
@@ -277,8 +236,11 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     private readonly CareerFeature _career;
     private readonly IOriginalScreenHost _host;
-    private readonly BoardArt? _plaque;
+    private readonly CareerChrome _chrome;
     private readonly CampaignLayout _campaignLayout;
+
+    // The pages moved into their own classes, each answering for its screen.
+    private readonly CareerScrapbookPage[] _pages;
     private readonly Func<IReadOnlyList<int>> _captainPads;
     private readonly Action<int>? _refit;
 
@@ -336,11 +298,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         _host = host ?? throw new ArgumentNullException(nameof(host));
         ArgumentNullException.ThrowIfNull(layout);
         var plaqueRow = layout.Screen("FlightCheck")?.Widget("FC_B_CHANGEPLANE");
-        _plaque = plaqueRow is { Art.Count: > 0 }
+        _chrome = new CareerChrome(host, plaqueRow is { Art.Count: > 0 }
             ? new BoardArt(BoardArtLibrary.Ui, plaqueRow.Art[0], plaqueRow.Frames)
-            : null;
+            : null);
         _campaignLayout = CampaignLayout.Over(layout);
         _captainPads = captainPads ?? (() => Array.Empty<int>());
+        _pages = Array.Empty<CareerScrapbookPage>();
     }
 
     /// <summary>The new gang's name as typed so far.</summary>
@@ -370,6 +333,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         OriginalScreen.CareerDebrief => _debrief,
         _ => null,
     };
+
+    // The moved scrapbook page showing, or null on a sortie board or a page still drawn here.
+    private CareerScrapbookPage? Scrapbook => Array.Find(_pages, p => p.Screen == _host.Screen);
 
     /// <summary>Whether <paramref name="aid"/> is a <c>--menu=career[:page]</c> value, whose career
     /// store must be a scratch one.</summary>
@@ -712,6 +678,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             return;
         }
 
+        if (Scrapbook is { } scrapbook)
+        {
+            scrapbook.BuildRows(rows);
+            return;
+        }
+
         var state = _career.Current;
         switch (_host.Screen)
         {
@@ -724,8 +696,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
                 rows.Add(new OriginalRow(NameKey, _draft, OriginalRowKind.TextField, RightX, BodyTop + LinePitch,
                     BoxWidth, BoxHeight, true, 0, null));
-                rows.Add(Plaque(StartKey, "START", 0, _career.NameRefusal(_draft) == null));
-                rows.Add(Corner(RosterBackKey, "BACK", right: true));
+                rows.Add(_chrome.Plaque(StartKey, "START", 0, _career.NameRefusal(_draft) == null));
+                rows.Add(_chrome.Corner(RosterBackKey, "BACK", right: true));
                 break;
             case OriginalScreen.CareerBridge when state != null:
                 // The skip to the next event heads the right page, above the plaques and WAIT A DAY.
@@ -740,15 +712,15 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                         RightX, BodyTop + LinePitch, RowWidth, RowHeight, free, 0, null));
                 }
 
-                rows.Add(Plaque(MapKey, "MAP", -2));
-                rows.Add(Plaque(ContractsKey, "CONTRACTS", -1));
-                rows.Add(Plaque(HangarKey, "HANGAR", 0));
-                rows.Add(Plaque(CrewKey, "CREW", 1));
-                rows.Add(Plaque(PortKey, "PORT", 2));
-                rows.Add(Plaque(LedgerKey, "LEDGER", 3));
-                rows.Add(Plaque(WaitKey, "WAIT A DAY", 4, state is { Jobs.PendingDefence: null, Jobs.PendingEvent: null, Finished: false }));
-                rows.Add(Plaque(ScuttleKey, "SCUTTLE", 5));
-                rows.Add(Corner(BridgeBackKey, "MAIN MENU", right: true));
+                rows.Add(_chrome.Plaque(MapKey, "MAP", -2));
+                rows.Add(_chrome.Plaque(ContractsKey, "CONTRACTS", -1));
+                rows.Add(_chrome.Plaque(HangarKey, "HANGAR", 0));
+                rows.Add(_chrome.Plaque(CrewKey, "CREW", 1));
+                rows.Add(_chrome.Plaque(PortKey, "PORT", 2));
+                rows.Add(_chrome.Plaque(LedgerKey, "LEDGER", 3));
+                rows.Add(_chrome.Plaque(WaitKey, "WAIT A DAY", 4, state is { Jobs.PendingDefence: null, Jobs.PendingEvent: null, Finished: false }));
+                rows.Add(_chrome.Plaque(ScuttleKey, "SCUTTLE", 5));
+                rows.Add(_chrome.Corner(BridgeBackKey, "MAIN MENU", right: true));
                 break;
             case OriginalScreen.CareerMap when state != null:
                 // Each port's pin is its row, so the pointer hits it and keys walk the pins by place.
@@ -759,9 +731,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                         OriginalRowKind.ListRow, x, y, width, height, true, 0, null));
                 }
 
-                var travel = Plaque(TravelKey, "TRAVEL", 0, _mapPick is { } pick && state.Voyage.TripQuote(CareerPorts.All[pick].Id).Refusal == null);
+                var travel = _chrome.Plaque(TravelKey, "TRAVEL", 0, _mapPick is { } pick && state.Voyage.TripQuote(CareerPorts.All[pick].Id).Refusal == null);
                 rows.Add(travel with { X = AtlanticRight - travel.Width, Y = TravelY });
-                rows.Add(Corner(PageBackKey, "BACK", right: true));
+                rows.Add(_chrome.Corner(PageBackKey, "BACK", right: true));
                 break;
             case OriginalScreen.CareerContracts when state != null:
                 for (int i = 0; i < state.Voyage.Board.Offers.Count; i++)
@@ -778,10 +750,10 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                     rows.Add(ListRow(MoreRowPrefix, t, "+", RightX + TermButton + 4f, y, _terms.Points < state.Jobs.NegotiationPointsFor(bargain)) with { Width = TermButton });
                 }
 
-                rows.Add(Plaque(AcceptKey, "ACCEPT", AcceptSlot, Picked(state) != null && AcceptRefusal(state) == null));
-                rows.Add(Plaque(FlyKey, "FLY", AcceptSlot + 1, state.Jobs.CanFlyContract));
-                rows.Add(Plaque(AbandonKey, "ABANDON", AcceptSlot + 2, state.Jobs.ActiveContract != null));
-                rows.Add(Corner(PageBackKey, "BACK", right: true));
+                rows.Add(_chrome.Plaque(AcceptKey, "ACCEPT", AcceptSlot, Picked(state) != null && AcceptRefusal(state) == null));
+                rows.Add(_chrome.Plaque(FlyKey, "FLY", AcceptSlot + 1, state.Jobs.CanFlyContract));
+                rows.Add(_chrome.Plaque(AbandonKey, "ABANDON", AcceptSlot + 2, state.Jobs.ActiveContract != null));
+                rows.Add(_chrome.Corner(PageBackKey, "BACK", right: true));
                 break;
             case OriginalScreen.CareerHangar when state != null:
                 // REFIT opens the plane's hangar; QUEUE (DROP), UP and FIRST work the mechanic's queue.
@@ -809,28 +781,28 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                     rows.Add(ListRow(FirstRowPrefix, i, "FIRST", LeftX + QueueWidth + UpWidth, y + QueueRowDrop, up) with { Width = FirstWidth, DownTo = queueDown });
                 }
 
-                rows.Add(Corner(QueueAllKey, "QUEUE ALL", right: false, all));
-                rows.Add(Corner(PageBackKey, "BACK", right: true));
+                rows.Add(_chrome.Corner(QueueAllKey, "QUEUE ALL", right: false, all));
+                rows.Add(_chrome.Corner(PageBackKey, "BACK", right: true));
                 break;
             case OriginalScreen.CareerLedger when state != null:
-                rows.Add(Plaque(ReputationKey, "REPUTATION", 0));
-                rows.Add(Corner(PageBackKey, "BACK", right: true));
+                rows.Add(_chrome.Plaque(ReputationKey, "REPUTATION", 0));
+                rows.Add(_chrome.Corner(PageBackKey, "BACK", right: true));
                 break;
             case OriginalScreen.CareerReputation when state != null:
                 // Every standing and rival line is a row, so keys walk them and a walk off a window's end scrolls it.
                 var met = CareerReputationPage.Met(state);
-                foreach (int i in Shown(ref _listTop, met.Count, ListedStanding))
+                foreach (int i in CareerChrome.Shown(ref _listTop, met.Count, ListedStanding))
                 {
                     rows.Add(ListRow(StandingRowPrefix, i, CareerReputationPage.Cells(state, met[i]), LeftX, StandingTop + ((i - _listTop) * RowHeight)));
                 }
 
                 var rivals = CareerReputationPage.RivalRows(state, _career.AirframeLabel);
-                foreach (int i in Shown(ref _rivalTop, rivals.Count, ListedRivals))
+                foreach (int i in CareerChrome.Shown(ref _rivalTop, rivals.Count, ListedRivals))
                 {
                     rows.Add(ListRow(RivalRowPrefix, i, rivals[i], RightX, BodyTop + ((i - _rivalTop) * RowHeight)));
                 }
 
-                rows.Add(Corner(PageBackKey, "BACK", right: true));
+                rows.Add(_chrome.Corner(PageBackKey, "BACK", right: true));
                 break;
             case OriginalScreen.CareerPort when state != null && _portPage == ZeppelinPage:
                 // The modules' upgrades and the wrecked cells' repairs, each a table row on the left page.
@@ -841,8 +813,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                         RowWidth, ZeppelinRowHeight, yard[i].Why == null, 0, null));
                 }
 
-                rows.Add(Plaque(PortPageKey, PortPages[0], 3));
-                rows.Add(Corner(PageBackKey, "BACK", right: true));
+                rows.Add(_chrome.Plaque(PortPageKey, PortPages[0], 3));
+                rows.Add(_chrome.Corner(PageBackKey, "BACK", right: true));
                 break;
             case OriginalScreen.CareerPort when state != null && _portPage > 0:
                 // The market's or the sale's table down the left page, the window of it that shows.
@@ -852,8 +824,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                     rows.Add(ListRow(TradeRowPrefix, i, trade[i].Text, LeftX, ListTop + ((i - _listTop) * RowHeight), trade[i].Why == null));
                 }
 
-                rows.Add(Plaque(PortPageKey, PortPages[(_portPage + 1) % PortPages.Length], 3));
-                rows.Add(Corner(PageBackKey, "BACK", right: true));
+                rows.Add(_chrome.Plaque(PortPageKey, PortPages[(_portPage + 1) % PortPages.Length], 3));
+                rows.Add(_chrome.Corner(PageBackKey, "BACK", right: true));
                 break;
             case OriginalScreen.CareerPlanePick when state != null && _sortie != null:
                 // Every gang plane across the spread, a fit one pickable; BACK keeps the seat's plane.
@@ -864,7 +836,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                     { Width = PickWidth });
                 }
 
-                rows.Add(Corner(PickBackKey, "BACK", right: true));
+                rows.Add(_chrome.Corner(PickBackKey, "BACK", right: true));
                 break;
             case OriginalScreen.CareerPort when state != null:
                 // Rounds down the left page, rockets down the right, packed at the row height so four
@@ -878,8 +850,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                         ListTop + ((left ? i : i - rounds) * RowHeight), Price(state, shelf[i]) <= state.Ledger.Cash));
                 }
 
-                rows.Add(Plaque(PortPageKey, PortPages[1], 3));
-                rows.Add(Corner(PageBackKey, "BACK", right: true));
+                rows.Add(_chrome.Plaque(PortPageKey, PortPages[1], 3));
+                rows.Add(_chrome.Corner(PageBackKey, "BACK", right: true));
                 break;
             case OriginalScreen.CareerSalvage when state != null:
                 // Each item's take row on the left page, its sell row level with it on the right.
@@ -891,7 +863,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                     rows.Add(ListRow(SalvageSellPrefix, i, Money(state.Spoils.SalvageSalePrice(state.Spoils.Salvage[i])), RightX, y));
                 }
 
-                rows.Add(Plaque(SalvageDoneKey, "DONE", 4));
+                rows.Add(_chrome.Plaque(SalvageDoneKey, "DONE", 4));
                 break;
             case OriginalScreen.CareerCrew when state != null:
                 // FIRE right of each name but the captain's, a pilot's raise rows under it, live when
@@ -932,10 +904,10 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 // MORE scrolls the list on for keys and pads, as the wheel does for the pointer.
                 if (crewLast > 0)
                 {
-                    rows.Add(Plaque(CrewPageKey, "MORE", 3));
+                    rows.Add(_chrome.Plaque(CrewPageKey, "MORE", 3));
                 }
 
-                rows.Add(Corner(PageBackKey, "BACK", right: true));
+                rows.Add(_chrome.Corner(PageBackKey, "BACK", right: true));
                 break;
         }
     }
@@ -947,6 +919,10 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         if (OpenCombo is { } combo && CampaignBoards.ComboWindow(combo) is { } open)
         {
             lists.Add(new OriginalList(OriginalWidgets.EntryKeyPrefix + "LIST", open, top => combo.ScrollTo(top)));
+        }
+        else if (Scrapbook is { } scrapbook)
+        {
+            scrapbook.Lists(lists);
         }
         else if (Page == null && Scrolled() is (int count, int shown, float width))
         {
@@ -1001,6 +977,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
         // A press skips the zeppelin's run on the map, raising the trip's event, then does what it does.
         EndVoyage();
+        if (Scrapbook is { } scrapbook)
+        {
+            scrapbook.Activate(row);
+            return null;
+        }
+
         if (OriginalWidgets.Indexed(row.Key, GangRowPrefix) is { } gang)
         {
             if (gang < _career.Careers.Count && _career.Open(_career.Careers[gang]))
@@ -1281,6 +1263,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             return true;
         }
 
+        if (Scrapbook is { } scrapbook)
+        {
+            scrapbook.Back();
+            return true;
+        }
+
         switch (_host.Screen)
         {
             case OriginalScreen.CareerRoster:
@@ -1344,6 +1332,17 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         }
 
         layers.Backdrop.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Ui, Background), 0f, 0f));
+        if (Scrapbook is { } scrapbook)
+        {
+            scrapbook.Compose(rows, focus, layers);
+            for (int i = 0; i < rows.Count; i++)
+            {
+                scrapbook.ComposeRow(rows[i], i == focus && !_host.DialogOpen, i, layers);
+            }
+
+            return;
+        }
+
         switch (_host.Screen)
         {
             case OriginalScreen.CareerRoster:
@@ -1379,7 +1378,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case OriginalScreen.CareerPlanePick:
                 Line(layers, _pickSeat == 0 ? "CAPTAIN'S PLANE" : string.Format(CultureInfo.InvariantCulture, "WINGMAN {0}'S PLANE", _pickSeat),
                     LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
-                TableRow(layers, "Plane\tAirframe\tState", PickRowPrefix, LeftX + 2f, BodyTop, PickWidth - 4f, BoardInk.Detail);
+                TableRow(layers, "Plane\tAirframe\tState", LeftX + 2f, BodyTop, PickWidth - 4f, BoardInk.Detail, wide: true);
                 break;
         }
 
@@ -1395,7 +1394,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             switch (row.Kind)
             {
                 case OriginalRowKind.TextField:
-                    ComposeBox(row, on, layers);
+                    CareerChrome.ComposeBox(row, on, layers);
                     break;
                 case OriginalRowKind.ListRow when OriginalWidgets.Indexed(row.Key, PortRowPrefix) is { } port:
                     // The map draws the pin; the focus rings it rather than marking the hit box.
@@ -1482,10 +1481,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         return result;
     }
 
-    /// <summary>An enum value as words: DebtPayment reads "Debt payment".</summary>
-    internal static string Words(Enum category) => string.Concat((category ?? throw new ArgumentNullException(nameof(category))).ToString()
-        .Select((c, i) => i > 0 && char.IsUpper(c) ? " " + char.ToLowerInvariant(c) : c.ToString()));
-
     /// <summary>Typed characters and Backspace into the name box.</summary>
     internal bool TypeText(MenuCommands commands)
     {
@@ -1511,20 +1506,11 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         return true;
     }
 
-    private static string Money(int amount) =>
-        string.Format(CultureInfo.InvariantCulture, amount < 0 ? "-${0:N0}" : "${0:N0}", Math.Abs((long)amount));
-
-    // A buy's refusal when cash does not cover price.
-    private static string? Short(CareerState state, int price) => state.Ledger.CanAfford(price) ? null : NoCash;
-
-    // Each refusal of a page's greyed rows once, on one red line at (x, y).
-    private static void Refusals(BoardLayers layers, IEnumerable<string?> reasons, float x, float y)
+    /// <summary>Opens the bridge, raising a pending event's box on arrival.</summary>
+    internal void OpenBridge()
     {
-        var refused = reasons.OfType<string>().Distinct().ToList();
-        if (refused.Count > 0)
-        {
-            Line(layers, string.Join(". ", refused), x, y, SmallFont, BoardInk.Alarm);
-        }
+        _host.Open(OriginalScreen.CareerBridge);
+        AskEvent();
     }
 
     // An offer in two lines, the job and fee then its terms, so neither crosses the book's gutter.
@@ -1683,27 +1669,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             new(10, guns, 1, rockets, OverLand: false, Bailed: true, ByGang: true),
         };
     }
-
-    private static void Line(BoardLayers layers, string text, float x, float y, float size, BoardInk ink, bool bold = false) =>
-        layers.Lines.Add(new BoardLine(text, x, y, 0f, size, ink, Bold: bold));
-
-    // A table row from its three tab-separated cells, each kept on one line in its column. The
-    // market leads with a narrow count and ends on the price; the picker leads with the plane's
-    // name and ends on its state. The last cell stands against the row's right edge.
-    private static void TableRow(BoardLayers layers, string label, string key, float x, float y, float width, BoardInk ink)
-    {
-        var cells = label.Split('\t');
-        bool pick = key.StartsWith(PickRowPrefix, StringComparison.Ordinal);
-        float lead = pick ? PickNameColumn : CountColumn;
-        float last = pick ? PickStateColumn : PriceColumn;
-        layers.Lines.Add(new BoardLine(cells[0], x, y, lead - 6f, BodyFont, ink, Justify: pick ? BoardJustify.Left : BoardJustify.Right) { Marquee = true });
-        layers.Lines.Add(new BoardLine(cells[1], x + lead, y, width - lead - last - 6f, BodyFont, ink) { Marquee = true });
-        layers.Lines.Add(new BoardLine(cells[2], x + width - last, y, last, BodyFont, ink, Justify: BoardJustify.Right) { Marquee = true });
-    }
-
-    // A market or sale row's cells: the count (none for a plane), the name and the price.
-    private static string Cells(int? count, string name, int price) =>
-        string.Join('\t', count?.ToString(CultureInfo.InvariantCulture) ?? string.Empty, name, Money(price));
 
     // Why a plane cannot fly, in the order its grounding is undone: the shop, the engine, then an
     // armoured zone shot through.
@@ -1877,28 +1842,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         return lines;
     }
 
-    // The cash and the day on one paper tag over the top edge, alike on every career screen. The
-    // day is the one a trip's run on the map has reached.
-    private static void ComposeStatus(CareerState state, int day, BoardLayers layers)
-    {
-        // A finished career's every page says so in place of the cash, which nothing spends any more.
-        string text = string.Format(CultureInfo.InvariantCulture, "Day {0}, week {1}    {2}", day, (day / CareerTunes.DaysPerWeek) + 1,
-            state.Finished ? CareerFeature.Over : "Cash " + Money(state.Ledger.Cash));
-        layers.Overlays.Add(new BoardPanel(
-            new[]
-            {
-                new BoardFill(StatusX + 2f, StatusY + 2f, StatusWidth, StatusHeight, 0, 0, 0, 0.35f),
-                new BoardFill(StatusX, StatusY, StatusWidth, StatusHeight, 236, 224, 192),
-                new BoardFill(StatusX, StatusY, StatusWidth, StatusHeight, 84, 58, 38, Border: true),
-            },
-            Array.Empty<BoardPicture>(),
-            new[]
-            {
-                new BoardLine(text, StatusX, BoardLine.InkCentredTop(StatusY, StatusHeight, SmallFont), StatusWidth, SmallFont, BoardInk.Row,
-                    Justify: BoardJustify.Center, Bold: true, Colour: new BoardTint(40, 28, 20)),
-            }));
-    }
-
     // Why HIRE is refused for a recruit, or null: full quarters, then the fee past the cash.
     private static string? HireRefusal(CareerState state, CrewMember recruit) =>
         state.Hands.QuartersFull ? QuartersFull : state.Ledger.CanAfford(state.Hands.HireFee(recruit)) ? null : NoCash;
@@ -1979,27 +1922,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         layers.Lines.Add(new BoardLine(cells[1], x + AceRankColumn, y, AceNameColumn - 6f, SmallFont, ink) { Marquee = true });
         layers.Lines.Add(new BoardLine(cells[2], x + airframe, y, width - airframe - AceStateColumn - 6f, SmallFont, ink) { Marquee = true });
         layers.Lines.Add(new BoardLine(cells[3], x + width - AceStateColumn, y, AceStateColumn, SmallFont, ink, Justify: BoardJustify.Right) { Marquee = true });
-    }
-
-    // The window of a scrolled table, its first row clamped to the list: the row indices it shows.
-    private static IEnumerable<int> Shown(ref int top, int count, int window)
-    {
-        top = Math.Clamp(top, 0, Math.Max(0, count - window));
-        return Enumerable.Range(top, Math.Min(window, count - top));
-    }
-
-    // A scrolled table's window of rows at (x, y), with no bar: the wheel and a walk off its end scroll it.
-    private static ListWindow TableWindow(float x, float y, int count, int shown, int top) =>
-        new(x, y, RowWidth, shown * RowHeight, x + RowWidth, y, 0f, 0f, y, shown * RowHeight, count, shown, Math.Clamp(top, 0, Math.Max(0, count - shown)));
-
-    // The count line under a scrolled table at (x, y) while rows lie past its window.
-    private static void Counted(BoardLayers layers, int top, int count, int shown, float x, float y)
-    {
-        if (count > shown)
-        {
-            top = Math.Clamp(top, 0, count - shown);
-            Line(layers, string.Format(CultureInfo.InvariantCulture, "{0} to {1} of {2}; scroll for more.", top + 1, top + shown, count), x, y, SmallFont, BoardInk.Detail);
-        }
     }
 
     private void ComposeRoster(BoardLayers layers)
@@ -2499,13 +2421,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         }
     }
 
-    // The bridge, raising a pending event's box on arrival.
-    private void OpenBridge()
-    {
-        _host.Open(OriginalScreen.CareerBridge);
-        AskEvent();
-    }
-
     // A pending event stands as the message box: its text and its choices numbered, one button a choice.
     // The answer saves through CareerFeature.AnswerEvent. Back takes the last choice, as the box's Escape does.
     private void AskEvent()
@@ -2780,7 +2695,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         return string.Join('\t', p.Build.Name, _career.AirframeLabel(p.Build.Airframe), p.CanFly ? where : "grounded: " + GroundedWhy(p));
     }
 
-    private IEnumerable<int> Shown(int count, int window) => Shown(ref _listTop, count, window);
+    private IEnumerable<int> Shown(int count, int window) => CareerChrome.Shown(ref _listTop, count, window);
 
     // The scrolled table showing (its rows, the window's rows and its width), null elsewhere.
     private (int Count, int Shown, float Width)? Scrolled() => _career.Current is not { } state ? null : _host.Screen switch
@@ -3115,61 +3030,33 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             new OriginalDialogAnswer(OriginalShell.DialogNoKey, CampaignBoards.DialogRightKey, "Keep", null));
     }
 
-    private OriginalRow Plaque(string key, string label, int slot, bool enabled = true)
-    {
-        var size = OriginalWidgets.StripSize(_plaque, _host.Measure, FallbackPlaqueWidth, FallbackPlaqueHeight);
-        return new OriginalRow(key, label, OriginalRowKind.TextButton, PlaqueX, PlaqueTop + (slot * PlaquePitch),
-            size.Width, size.Height, enabled, 0, _plaque);
-    }
-
-    // A plaque in a corner under the book, the same spot on every career page. BACK stands at the lower
-    // right, QUEUE ALL at the lower left where the debrief's stands (CampaignBoards.CareerCornerInset).
-    private OriginalRow Corner(string key, string label, bool right, bool enabled = true)
-    {
-        var plaque = Plaque(key, label, 0, enabled);
-        float x = right ? BoardFit.AuthoredWidth - CampaignBoards.CareerCornerInset - plaque.Width : CampaignBoards.CareerCornerInset;
-        return plaque with { X = x, Y = CampaignBoards.CareerCornerY };
-    }
-
-    private OriginalRow ListRow(string prefix, int index, string label, float x, float y, bool enabled = true) =>
-        new(prefix + index.ToString(CultureInfo.InvariantCulture), label, OriginalRowKind.ListRow, x, y, RowWidth, RowHeight, enabled, 0, null);
-
+    // A list row of a page still drawn here: the zeppelin table's and the rivals' cells, the picker's wide
+    // table row, else the chrome's own.
     private void ComposeListRow(OriginalRow row, bool focused, BoardLayers layers)
     {
-        if (focused)
-        {
-            layers.Fills.Add(_host.FocusMark(row));
-        }
-
         var ink = row.Enabled ? BoardInk.Row : BoardInk.Detail;
         if (row.Key.StartsWith("CZ_", StringComparison.Ordinal))
         {
+            _chrome.Mark(row, focused, layers);
             ZeppelinCells(layers, row.Label, row.X + 2f, row.Y + 1f, ink);
             return;
         }
 
         if (row.Label.Contains('\t', StringComparison.Ordinal) && row.Key.StartsWith(RivalRowPrefix, StringComparison.Ordinal))
         {
+            _chrome.Mark(row, focused, layers);
             AceCells(layers, row.Label, row.X + 2f, row.Y + 4f, row.Width - 4f, ink);
             return;
         }
 
-        if (row.Label.Contains('\t', StringComparison.Ordinal))
+        if (row.Label.Contains('\t', StringComparison.Ordinal) && row.Key.StartsWith(PickRowPrefix, StringComparison.Ordinal))
         {
-            TableRow(layers, row.Label, row.Key, row.X + 2f, row.Y + 2f, row.Width - 4f, ink);
+            _chrome.Mark(row, focused, layers);
+            TableRow(layers, row.Label, row.X + 2f, row.Y + 2f, row.Width - 4f, ink, wide: true);
             return;
         }
 
-        layers.Lines.Add(new BoardLine(row.Label, row.X + 2f, row.Y + 2f, row.Width - 4f, BodyFont, ink));
-    }
-
-    private void ComposeBox(OriginalRow row, bool focused, BoardLayers layers)
-    {
-        layers.Fills.Add(new BoardFill(row.X, row.Y, row.Width, row.Height, 209, 180, 120));
-        layers.Fills.Add(new BoardFill(row.X, row.Y, row.Width, row.Height, 0, 0, 0, Border: true));
-        var caret = focused ? new BoardCaret(0, 0, 0, 1f, row.Height - 4f) : (BoardCaret?)null;
-        layers.Lines.Add(new BoardLine(row.Label, row.X + 4f, row.Y + 3f, row.Width - 8f, BodyFont, BoardInk.Row, -1,
-            Caret: caret, Colour: Black));
+        _chrome.ComposeListRow(row, focused, layers);
     }
 
     // A made trip as the map plays it: the ports, its first day and length, and the run's seconds.

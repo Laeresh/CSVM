@@ -37,7 +37,7 @@ internal static class CareerReputationPage
         };
         if (state.Notoriety.HuntedRegion is { } region)
         {
-            lines.Add("Hunted region: " + OriginalCareerScreen.Words(region));
+            lines.Add("Hunted region: " + CareerWords.Words(region));
         }
 
         return lines;
@@ -72,7 +72,7 @@ internal static class CareerReputationPage
         int standing = state.Standing.Of(faction), tier = Standing.Tier(standing, t);
         var ports = CareerPorts.All.Where(p => p.Nation == faction).ToList();
         bool closes = ports.Any(p => !p.Lawless);
-        string kind = Factions.Shipped.Of(faction) is { } known ? OriginalCareerScreen.Words(known.Kind) : "Unknown";
+        string kind = Factions.Shipped.Of(faction) is { } known ? CareerWords.Words(known.Kind) : "Unknown";
         var lines = new List<string> { Name(faction), kind + (ports.Count > 0 ? ": " + string.Join(", ", ports.Select(p => p.Name)) : string.Empty) };
         int before = lines.Count;
         if (t.StandingFeeFactors[tier] != 1.0)
@@ -132,7 +132,7 @@ internal static class CareerReputationPage
         var rows = new List<string>();
         foreach (var rival in state.Rivals.All)
         {
-            rows.Add(Name(rival.Faction).ToUpperInvariant() + ", " + OriginalCareerScreen.Words(rival.Home));
+            rows.Add(Name(rival.Faction).ToUpperInvariant() + ", " + CareerWords.Words(rival.Home));
             rows.Add(string.Format(CultureInfo.InvariantCulture, "Strength {0}, grudge {1}", rival.Strength, rival.Grudge));
             foreach (var ace in state.Rivals.Aces.Where(a => a.Gang == rival.Faction).OrderByDescending(a => a.Leader))
             {
