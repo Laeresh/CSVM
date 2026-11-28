@@ -189,6 +189,9 @@ public sealed class CareerDirector
     private bool _hookOut;
     // Whether the way home has selected its hookup marker for the captain.
     private bool _dockMarked;
+    // B13: the sim second the double-cross turned, null until then; and whether the hookup definition has played.
+    private float? _crossAt;
+    private bool _hookOpened;
     private List<PlayerRig> _rigs = new();
     private ProjectilePool? _projectiles;
     private AnimRuntime? _world;
@@ -295,8 +298,11 @@ public sealed class CareerDirector
 
     /// <summary>Whether a hookup ends the sortie now: the objectives are met and it is on its way
     /// home. The session ticks the approach trigger only while this holds, so an earlier pass
-    /// starts nothing.</summary>
-    public bool HookOpen => _homeward;
+    /// starts nothing. A released double-cross opens it before the ending, the gang's way out (B13).</summary>
+    public bool HookOpen => _homeward || (_crossAt != null && HookArmed && Ending == null);
+
+    /// <summary>Whether the contract's double-cross flight has turned on the gang (B13); false on a sortie without one.</summary>
+    public bool DoubleCrossReleased => _crossAt != null;
 
     /// <summary>Whether the sortie ended on the hook: the session holds the film's last frame
     /// through the fade.</summary>
@@ -493,16 +499,16 @@ public sealed class CareerDirector
         int seated = Math.Max(0, (spec.CareerSortie?.Seats?.Count ?? 0) - 1);
         if (spec.CareerSeed is { } seed)
         {
-            // A suite may force the support its seat transform set; a fresh gang's seats copy the offer's.
+            // A suite may force the support or double-cross its seat transform set; a fresh gang's seats copy the offer's.
             var first = ContractBoard.FirstOffer(seed);
-            return (spec.CareerSortie is { } fresh ? first with { Support = fresh.Support } : first, Math.Min(SeedWingmen, seated));
+            return (spec.CareerSortie is { } fresh ? first with { Support = fresh.Support, DoubleCross = fresh.DoubleCross } : first, Math.Min(SeedWingmen, seated));
         }
 
         if (spec.CareerSortie is { } sortie)
         {
             // ponytail: only the generator's inputs and the world ride the spec; id, employer kind, fee and dates stay the career save's.
             return (new Contract(0, (JobType)sortie.Job, EmployerKind.Broker, sortie.Threat, 0, 0, 0, sortie.Seed, spec.Chapter,
-                EmployerFaction: sortie.Employer, TargetFaction: sortie.Target, Support: sortie.Support), Math.Min(sortie.Wingmen, seated));
+                EmployerFaction: sortie.Employer, TargetFaction: sortie.Target, Support: sortie.Support, DoubleCross: sortie.DoubleCross), Math.Min(sortie.Wingmen, seated));
         }
 
         return null;
@@ -511,7 +517,7 @@ public sealed class CareerDirector
     /// <summary>A contract and its wingmen as the plain values a launch spec carries, with no seats.</summary>
     public static CareerSortieSpec SortieOf(Contract contract, int wingmen) =>
         new((int)contract.Job, contract.Threat, contract.Seed, wingmen, Livery: Factions.Shipped.Of(contract.TargetFaction)?.Livery, Target: contract.TargetFaction,
-            Employer: contract.EmployerFaction, Support: contract.Support);
+            Employer: contract.EmployerFaction, Support: contract.Support, DoubleCross: contract.DoubleCross);
 
     /// <summary>A flight check's <paramref name="order"/> as the launch spec: its contract and wingmen,
     /// and a seat per ordered plane of <paramref name="career"/> with its damage, loads and pilot. After
@@ -700,6 +706,12 @@ public sealed class CareerDirector
             RevealedBonuses = modifiers.BonusesShown(shown).Count,
             AmbushRevealed = modifiers.AmbushShown(shown),
         };
+        if (modifiers.DoubleCross)
+        {
+            mission = MissionGenerator.WithDoubleCross(mission, contract.EmployerFaction) with { DoubleCrossRevealed = modifiers.DoubleCrossShown(shown) };
+            Log.Info("core", $"career: a double-cross by {contract.EmployerFaction} of {mission.ThirdParties.Count(f => f.Wave == EnemyWave.DoubleCross)} aircraft, held until the primary ({(mission.DoubleCrossRevealed ? "revealed" : "hidden")})");
+        }
+
         string from = spec.CareerSeed is { } flag ? $"--career-seed={flag}" : "the menu";
         Log.Info("core", $"career: {contract.Job} threat {contract.Threat} seed {contract.Seed} from {from}: {mission.Enemies.Count} enemies ({mission.Enemies.Count(e => e.Wave == EnemyWave.Reserve)} in reserve), {mission.Targets.Count} targets, {mission.WingmanSeats} wingmen, start ({mission.PlayerStart.X:0},{mission.PlayerStart.Y:0},{mission.PlayerStart.Z:0}) heading {mission.PlayerHeadingDeg:0}");
         foreach (string line in CareerBriefing.Lines(mission))
@@ -717,7 +729,7 @@ public sealed class CareerDirector
             Log.Info("core", $"career: ambush of {mission.Enemies.Count(e => e.Wave == EnemyWave.Ambush)} aircraft ({(mission.AmbushRevealed ? "revealed" : "hidden")})");
         }
 
-        foreach (var party in mission.ThirdParties.GroupBy(f => (f.Team, f.Faction, f.Arrives)))
+        foreach (var party in mission.ThirdParties.Where(f => f.Wave == EnemyWave.Third).GroupBy(f => (f.Team, f.Faction, f.Arrives)))
         {
             Log.Info("core", $"career: a third party of {party.Count()} aircraft on team {party.Key.Team}, {party.Key.Faction ?? "no faction"}, joining at {party.Key.Arrives:0} s");
         }
@@ -782,6 +794,12 @@ public sealed class CareerDirector
     /// no ferry fee, the fade running over the film's last frame; anything else ignores it.</summary>
     internal void HookUp()
     {
+        // B13: hooked up out of a double-cross, the sortie ends won with the employer's flight still up.
+        if (!_homeward && HookOpen)
+        {
+            Finish(captainDown: false);
+        }
+
         if (!_homeward)
         {
             return;
@@ -1091,6 +1109,11 @@ public sealed class CareerDirector
             Post("RADIO: AMBUSH EXPECTED");
         }
 
+        if (Mission.DoubleCrossRevealed)
+        {
+            Post("RADIO: DOUBLE-CROSS EXPECTED");
+        }
+
         if (_rigs.Count > 0 && _rigs[0].Controller is { } captain)
         {
             WireCaptain(captain);
@@ -1256,8 +1279,15 @@ public sealed class CareerDirector
             }
         }
 
+        // B13: the employer turns on the gang once every primary is met.
+        if (_crossAt == null && _third.Any(t => t.Flight.Wave == EnemyWave.DoubleCross)
+            && Enumerable.Range(0, Mission.Objectives.Count).All(i => !Mission.Objectives[i].Primary || _met.Contains(i)))
+        {
+            ReleaseCross();
+        }
+
         // An assault's hull down or a raid's boarding leaves nothing to fight for, so a secondary still open is lost with it.
-        if ((_met.Count == Mission.Objectives.Count && AmbushSettled()) || (EnemyHull != null && _met.Any(i => Mission.Objectives[i].Primary)))
+        if (((_met.Count == Mission.Objectives.Count && AmbushSettled()) || (EnemyHull != null && _met.Any(i => Mission.Objectives[i].Primary))) && CrossSettled())
         {
             // The wingmen finishing it while the captain waits on the relaunch is still a down.
             Finish(captainDown: _offer != null);
@@ -1439,14 +1469,14 @@ public sealed class CareerDirector
             pilot.Patrol = new AiNetFollower(NetOf(route), Rng.NewSystemRandom(Rng.Ai));
         }
 
-        bool third = flight.Wave == EnemyWave.Third;
+        bool third = flight.Wave is EnemyWave.Third or EnemyWave.DoubleCross;
         int rating = 3 + (2 * (int)flight.Skill);
         var ace = AceOf(flight);
         var scheme = ace == null ? livery : MilitiaScheme(inputs, ace.Militia);
         var skills = ace?.Stats(CareerTunes.Default);
         var ai = inputs.Spawn(new AiSpawn(StockAirframes.Node(flight.Airframe), flight.Position,
             flight.Position + start.Forward, pilot, scheme, flight.Team,
-            Inert: third ? flight.Arrives > 0f : flight.Wave != EnemyWave.Initial, ShippedSkins: scheme == null, AttackRating: rating,
+            Inert: third ? flight.Arrives > 0f || flight.Wave == EnemyWave.DoubleCross : flight.Wave != EnemyWave.Initial, ShippedSkins: scheme == null, AttackRating: rating,
             Difficulty: DifficultyOf(flight.Skill), Fit: third ? null : Raid ? RaiderFit() : Duel ? GunsOnlyFit() : null,
             RosterSkills: skills, PilotName: ace?.Name, Ace: ace != null, ObjectiveMarker: ace != null && !third));
         if (ai == null)
@@ -1708,6 +1738,43 @@ public sealed class CareerDirector
     private bool AmbushSettled() =>
         !AmbushReleased || _enemies.Where(e => e.Flight.Wave == EnemyWave.Ambush).All(e => _down.Contains(e.Aircraft));
 
+    // B13: the employer's flight turns hostile with DOUBLE-CROSS! on the HUD. Near the zeppelin the hookup opens at once, the way home.
+    private void ReleaseCross()
+    {
+        _crossAt = _elapsed;
+        var cross = _third.Where(t => t.Flight.Wave == EnemyWave.DoubleCross).ToList();
+        foreach (var (flight, aircraft) in cross)
+        {
+            aircraft.Activate(flight.Position, flight.Position + new SpawnPoint(flight.Position, flight.HeadingDeg).Forward);
+        }
+
+        Log.Info("core", $"career: the double-cross turns after {_elapsed:0.0} s, {cross.Count} aircraft of {Contract.EmployerFaction}{(Mission.DoubleCrossRevealed ? ", as the radio called it" : "")}");
+        Post("DOUBLE-CROSS!");
+        if (HookArmed)
+        {
+            Post("HOOK UP ON THE ZEPPELIN");
+            Log.Info("core", $"career: the hookup opens to escape the double-cross ({OpenHook()} definition(s))");
+        }
+    }
+
+    // A released double-cross holds the ending until its flight is down, or on a far sortie until its escape window
+    // has run. A near one gets home on the hookup (HookUp).
+    private bool CrossSettled() => _crossAt is not { } at
+        || _third.Where(t => t.Flight.Wave == EnemyWave.DoubleCross).All(t => _down.Contains(t.Aircraft))
+        || (!HookArmed && _elapsed - at >= CareerTunes.Default.DoubleCrossEscapeSeconds);
+
+    // The Pandora's hookup definition, played once: a double-cross plays it at its release, before the ending.
+    private int OpenHook()
+    {
+        if (_hookOpened)
+        {
+            return 0;
+        }
+
+        _hookOpened = true;
+        return _world?.PlayMissionTrigger(OpenForHookup).Count ?? 0;
+    }
+
     // What the ending tells the bonuses. A client defence's hull counts lost at its first gas bag down.
     private BonusFacts Facts(bool primary, bool hullLost, int gunShots, int gunHits)
     {
@@ -1823,7 +1890,7 @@ public sealed class CareerDirector
         {
             _homeward = true;
             Post("HOOK UP ON THE ZEPPELIN");
-            int opened = _world?.PlayMissionTrigger(OpenForHookup).Count ?? 0;
+            int opened = OpenHook();
             Log.Info("core", $"career: flying home, {_flyOut:0} s to hook up on the zeppelin before the planes are ferried; '{OpenForHookup}' opens it ({opened} definition(s))");
             return;
         }

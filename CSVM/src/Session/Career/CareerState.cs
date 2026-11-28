@@ -1795,6 +1795,12 @@ public sealed class CareerState
         var (plunder, cells) = defence ? EndDefence(lost: !result.PrimaryMet, result.GasbagsLost, result.HullLost) : (0, false);
         WeighSortie(contract, result.PrimaryMet, fee + bonus + bonusPay);
         Standing.Weigh(contract, result.PrimaryMet, Factions.Shipped, Tunes);
+
+        // B13: a double-cross turns at the met primary, so its employer loses the contract's gain and more.
+        if (modifiers.DoubleCross && result.PrimaryMet)
+        {
+            Standing.Change(contract.EmployerFaction, -(Tunes.StandingGain + Tunes.DoubleCrossStandingLoss));
+        }
         WeighHeat(contract, result);
         Rivals.Weigh(contract, result, Tunes);
         // B12: each rival's ace flown, downed or still up, after the prisoners took their room in the brig.

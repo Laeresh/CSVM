@@ -83,7 +83,8 @@ public readonly record struct Negotiation(int Fee, int Salvage, int Expenses, in
 /// accepted is <see cref="ExpiresOn"/>, and it flies its port's world, <see cref="Chapter"/>. An accepted
 /// one carries the <see cref="Terms"/> it was accepted on; an offer carries none. The faction that
 /// hires the gang and the one it works against are <see cref="Factions"/> ids, null on a base defence.
-/// A trusted employer's offer may carry a friendly flight, <see cref="Support"/>, for the sortie to fly.</summary>
+/// A trusted employer's offer may carry a friendly flight, <see cref="Support"/>, and any offer its employer's hidden
+/// betrayal, <see cref="DoubleCross"/> (B13, <see cref="ContractModifiers.Crosses"/>).</summary>
 public sealed record Contract(
     int Id,
     JobType Job,
@@ -97,7 +98,8 @@ public sealed record Contract(
     Negotiation Terms = default,
     string? EmployerFaction = null,
     string? TargetFaction = null,
-    bool Support = false);
+    bool Support = false,
+    bool DoubleCross = false);
 
 /// <summary>
 /// One port's contract board. Each day expired offers drop and empty slots refill to the board
@@ -207,6 +209,7 @@ public sealed class ContractBoard
         int expires = day + dice.Range(5, tunes.MinExpiryDays, tunes.MaxExpiryDays);
         var offer = Factions.Shipped.Assign(new Contract(NextId++, job, employer, threat, FeeAt(threat, 1.0), day, expires, dice.Next(6), _port.World), tunes);
         int tier = standing?.TierOf(offer.EmployerFaction, tunes) ?? Standing.Neutral;
+        offer = offer with { DoubleCross = ContractModifiers.Crosses(offer, tier, tunes) };
         if (tier == Standing.Neutral)
         {
             return offer;

@@ -1986,7 +1986,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     // Pure in the contract's seed, so rolled where shown and never saved.
     private ContractModifiers Modifiers(CareerState state, Contract c) => ContractModifiers.Roll(c, _career.Weather, state.Tunes);
 
-    // The hidden items the radio reveals, the ambush first, never more than Reveals allows.
+    // The hidden items the radio reveals, the ambush or double-cross first, never more than Reveals allows.
     private List<string> Revealed(CareerState state, Contract c)
     {
         var m = Modifiers(state, c);
@@ -1995,6 +1995,11 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         if (m.AmbushShown(shown))
         {
             lines.Add(string.Format(CultureInfo.InvariantCulture, "Ambush expected, +{0} threat", state.Tunes.AmbushThreatShift));
+        }
+
+        if (m.DoubleCrossShown(shown))
+        {
+            lines.Add("Double-cross expected");
         }
 
         lines.AddRange(m.BonusesShown(shown).Select(b => "Bonus: " + CareerBriefing.Bonus(b) + ", " + Money(b.Pay)));

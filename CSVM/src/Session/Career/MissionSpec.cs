@@ -18,6 +18,11 @@ public enum EnemyWave
     /// <summary>A third party's flight (<see cref="MissionSpec.ThirdParties"/>), joining at its
     /// <see cref="EnemyFlight.Arrives"/>. ⚠ No objective names it and the ending never waits for it.</summary>
     Third,
+
+    /// <summary>The employer's flight of a double-cross (B13), in <see cref="MissionSpec.ThirdParties"/> on the enemy
+    /// team, inert until every primary is met. ⚠ No objective names it: once released it holds the ending until it is
+    /// down or the captain gets home.</summary>
+    DoubleCross,
 }
 
 /// <summary>Who a third party is (decision 6), by whom it hunts. Each draws on its own key of
@@ -184,7 +189,10 @@ public sealed record MissionSpec
     public bool AmbushRevealed { get; init; }
 
     /// <summary>The flights of third parties (<see cref="MissionGenerator.WithThirdParties"/>), each on its own
-    /// team and in <see cref="EnemyWave.Third"/>. ⚠ Never in <see cref="Enemies"/>: no objective counts one, and
+    /// team and in <see cref="EnemyWave.Third"/>, the employer's double-cross in <see cref="EnemyWave.DoubleCross"/>. ⚠ Never in <see cref="Enemies"/>: no objective counts one, and
     /// neither <see cref="Budget"/> nor <see cref="Spent"/> holds them.</summary>
     public IReadOnlyList<EnemyFlight> ThirdParties { get; init; } = System.Array.Empty<EnemyFlight>();
+
+    /// <summary>Whether the board revealed the contract's double-cross (B13); the radio then calls it at the start.</summary>
+    public bool DoubleCrossRevealed { get; init; }
 }
