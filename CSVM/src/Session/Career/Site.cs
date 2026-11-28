@@ -197,14 +197,14 @@ internal sealed class Site
     {
         ObjectiveKind.DestroyTargets => _targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab)
             && _targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).All(t => t.Destroyed),
-        ObjectiveKind.DestroyAce => _director.Enemies.Any(e => e.Flight.Ace) && _director.Enemies.Where(e => e.Flight.Ace).All(e => _down.Contains(e.Aircraft)),
+        ObjectiveKind.DestroyAce => _director.Opposition.Enemies.Any(e => e.Flight.Ace) && _director.Opposition.Enemies.Where(e => e.Flight.Ace).All(e => _down.Contains(e.Aircraft)),
         ObjectiveKind.DestroyCannons => _director.EnemyHull != null && Zeppelins?.CannonsDown(_director.EnemyHull.Node) == true,
         // B13: dead engines surrender the hull (StepPrize), so the hull falling or a boarding meets it.
         ObjectiveKind.DestroyZeppelin => _director.EnemyHull != null && Zeppelins != null && (Zeppelins.IsDead(_director.EnemyHull.Node) || _capture != null),
         ObjectiveKind.CaptureCargo => _capture != null && _docking == null,
         // B14: the hull still flying at the time, or nothing left to threaten it. A reserve not yet released is not down.
-        ObjectiveKind.EscortHull => _elapsed() >= CareerTunes.Default.EscortSeconds || (_director.Enemies.Count > 0 && _director.Enemies.All(e => _down.Contains(e.Aircraft))),
-        _ => _director.Enemies.Where(e => e.Flight.Wave == objective.Wave).All(e => _down.Contains(e.Aircraft)),
+        ObjectiveKind.EscortHull => _elapsed() >= CareerTunes.Default.EscortSeconds || (_director.Opposition.Enemies.Count > 0 && _director.Opposition.Enemies.All(e => _down.Contains(e.Aircraft))),
+        _ => _director.Opposition.Enemies.Where(e => e.Flight.Wave == objective.Wave).All(e => _down.Contains(e.Aircraft)),
     };
 
     // A base defence's hull (decision 20, A4's factors): the broadside engaged on every team hostile to its own (B11).
@@ -310,14 +310,14 @@ internal sealed class Site
         var tunes = CareerTunes.Default;
         if (!_surrendered)
         {
-            int down = _director.Enemies.Count(e => _down.Contains(e.Aircraft));
+            int down = _director.Opposition.Enemies.Count(e => _down.Contains(e.Aircraft));
             bool engines = Zeppelins.EnginesDead(prize.Node);
-            if (Boarding.Surrenders(engines, _director.Enemies.Count, down))
+            if (Boarding.Surrenders(engines, _director.Opposition.Enemies.Count, down))
             {
                 _surrendered = Zeppelins.Surrender(prize.Node);
                 _post(_hookpoint != null ? "THE ZEPPELIN STRIKES ITS COLOURS: FLY LEVEL UNDER ITS CRANE HOOK TO BOARD"
                     : "THE ZEPPELIN STRIKES ITS COLOURS: FLY LEVEL UNDER IT TO BOARD");
-                Log.Info("core", $"career: the prize {prize.Node} strikes its colours after {_elapsed():0.0} s ({(engines ? "its engines dead" : $"its escort of {_director.Enemies.Count} down")}), boarded level within {tunes.BoardingConeRadius:0} m of {tunes.BoardingConeLength:0} m under {(_hookpoint != null ? "its crane hook" : "it")}");
+                Log.Info("core", $"career: the prize {prize.Node} strikes its colours after {_elapsed():0.0} s ({(engines ? "its engines dead" : $"its escort of {_director.Opposition.Enemies.Count} down")}), boarded level within {tunes.BoardingConeRadius:0} m of {tunes.BoardingConeLength:0} m under {(_hookpoint != null ? "its crane hook" : "it")}");
             }
 
             return;

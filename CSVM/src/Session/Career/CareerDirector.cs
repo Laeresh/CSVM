@@ -60,33 +60,17 @@ public sealed class CareerDirector
     /// <summary>The fly-out's last seconds, over which the screen fades to black.</summary>
     public const float FlyOutFadeSeconds = 0.5f;
 
-    // The engine a spawn with no build flies, the stock id CareerState.Starter gives a new plane.
-    private const int StockEngine = 1;
-
     // The damage ledger's zone names, in ArmourZone order.
     private static readonly string[] ZoneNames = { "nose", "tail", "leftwing", "rightwing" };
 
     private readonly SessionSpec _session;
-    private readonly SiteCatalogue _catalogue;
     private readonly List<GangPlane> _gang = new();
-    private readonly List<(EnemyFlight Flight, FlightController Aircraft)> _enemies = new();
-    // B11: the third parties' aircraft, never an objective's, and every AI down counted by its team.
-    private readonly List<(EnemyFlight Flight, FlightController Aircraft)> _third = new();
-    private readonly Dictionary<int, int> _teamDowns = new();
-    private readonly HashSet<FlightController> _down = new();
-    private readonly List<EnemyDown> _enemyDowns = new();
     private readonly HashSet<int> _met = new();
-
-    // The defended hull's parts and the gang's planes, refilled each step for the raiders' pick.
-    private readonly List<HullPart> _raidParts = new();
-    private readonly List<EnemyPilot> _raidPursuers = new();
 
     // The AI wingmen in the order FlightOrders indexes them, and their standing orders.
     private readonly List<GangPlane> _wingmen = new();
     private readonly FlightOrders _orders = new(CareerTunes.Default);
 
-    // B13: the sim second the double-cross turned, null until then.
-    private float? _crossAt;
     private List<PlayerRig> _rigs = new();
     private ProjectilePool? _projectiles;
     // B18: whether the captain has a kill with guns, and one with rockets, for the weapon-kill bonus.
@@ -116,10 +100,10 @@ public sealed class CareerDirector
         _session = session;
         Contract = contract;
         Mission = mission;
-        _catalogue = catalogue;
         Mooring = new Mooring(mission.PlayerStart, () => _elapsed);
         Relaunch = new Relaunch(contract.Seed, Seats, mission.WingmanSeats, () => _rigs.Count > 0 ? _rigs[0].Controller : null, line => Post(line));
-        Site = new Site(this, session, _down, () => _elapsed, line => Post(line));
+        Opposition = new Opposition(this, session, catalogue, () => _elapsed, line => Post(line), () => _rigs.Count > 0 ? _rigs[0].Controller : null, Score);
+        Site = new Site(this, session, Opposition.Down, () => _elapsed, line => Post(line));
     }
 
     /// <summary>Raised once: the step every objective is met, the moment the captain is down, or
@@ -174,10 +158,7 @@ public sealed class CareerDirector
     /// <summary>Whether a hookup ends the sortie now: the objectives are met and it is on its way
     /// home. The session ticks the approach trigger only while this holds, so an earlier pass
     /// starts nothing. A released double-cross opens it before the ending, the gang's way out (B13).</summary>
-    public bool HookOpen => _homeward || (_crossAt != null && Mooring.HookArmed && Ending == null);
-
-    /// <summary>Whether the contract's double-cross flight has turned on the gang (B13); false on a sortie without one.</summary>
-    public bool DoubleCrossReleased => _crossAt != null;
+    public bool HookOpen => _homeward || (Opposition.DoubleCrossReleased && Mooring.HookArmed && Ending == null);
 
     /// <summary>Whether the sortie ended on the hook: the session holds the film's last frame
     /// through the fade.</summary>
@@ -188,12 +169,6 @@ public sealed class CareerDirector
 
     /// <summary>How the sortie ended, null while it flies.</summary>
     public SortieEnding? Ending { get; private set; }
-
-    /// <summary>Whether the reserve wave has been released.</summary>
-    public bool ReserveReleased { get; private set; }
-
-    /// <summary>Whether the contract's ambush wave has been released; false on a sortie without one.</summary>
-    public bool AmbushReleased { get; private set; }
 
     /// <summary>Whether this sortie is a base defence: the gang's broadside on the raiders, lost with its hull.</summary>
     public bool Defence => Contract.Job == JobType.Defence;
@@ -238,11 +213,8 @@ public sealed class CareerDirector
     /// <summary>The sortie's site: its placed targets, the zeppelin runtime holding its hulls and the prize.</summary>
     internal Site Site { get; }
 
-    /// <summary>Every enemy spawned, with the flight it was built from. Read by the suites.</summary>
-    internal IReadOnlyList<(EnemyFlight Flight, FlightController Aircraft)> Enemies => _enemies;
-
-    /// <summary>Every third party's aircraft spawned, with its flight (B11). Read by the suites.</summary>
-    internal IReadOnlyList<(EnemyFlight Flight, FlightController Aircraft)> ThirdParties => _third;
+    /// <summary>The sortie's opposition: the enemies and their waves, the third parties, the double-cross, the rebels and the raiders.</summary>
+    internal Opposition Opposition { get; }
 
     /// <summary>The wingman turning traitor once its warning is posted, null before it or with none. Read by the suites.</summary>
     internal FlightController? Turncoat => _traitor?.Aircraft;
@@ -256,9 +228,6 @@ public sealed class CareerDirector
     internal FlightOrders Orders => _orders;
 
     private IReadOnlyList<CareerSeatSpec> Seats => _session.CareerSortie?.Seats ?? Array.Empty<CareerSeatSpec>();
-
-    // B16: the gang seats flown against the gang, which an EnemyFlight's Rebel indexes.
-    private IReadOnlyList<CareerSeatSpec> Rebels => _session.CareerSortie?.Rebels ?? Array.Empty<CareerSeatSpec>();
 
     // The jobs whose enemies are raiders on a friendly hull: torpedoes aboard, each ranking its own targets.
     private bool Raid => Defence || ClientDefence || Escort;
@@ -407,9 +376,6 @@ public sealed class CareerDirector
         Finish(captainDown: false, quit: true);
     }
 
-    /// <summary>The AI aircraft of engine team <paramref name="team"/> down so far, the contract's enemies and the third parties alike.</summary>
-    internal int DownsOf(int team) => _teamDowns.GetValueOrDefault(team);
-
     /// <summary>The hookup cutscene's mission-complete code. On the way home it ends the sortie with
     /// no ferry fee, the fade running over the film's last frame; anything else ignores it.</summary>
     internal void HookUp()
@@ -454,29 +420,12 @@ public sealed class CareerDirector
         }
 
         int wingmen = BuildWingmen(inputs);
-        var livery = _session.CareerSortie?.Livery is { } militia ? MilitiaScheme(inputs, militia) : null;
-        Log.Info("core", $"career: the enemies fly {_session.CareerSortie?.Livery ?? "no faction"}'s livery ({(livery == null ? "shipped skins" : "militia paint")})");
-        foreach (var flight in Mission.Enemies)
-        {
-            SpawnEnemy(inputs, flight, livery);
-        }
-
-        // B11: each third party in its own faction's livery, shipped skins for none.
-        var liveries = new Dictionary<string, PaintScheme?>();
-        foreach (var flight in Mission.ThirdParties)
-        {
-            string? own = Factions.Shipped.Of(flight.Faction)?.Livery;
-            if (own != null && !liveries.ContainsKey(own))
-            {
-                liveries[own] = MilitiaScheme(inputs, own);
-            }
-
-            SpawnEnemy(inputs, flight, own == null ? null : liveries[own]);
-        }
-
-        int reserve = _enemies.Count(e => e.Flight.Wave == EnemyWave.Reserve);
-        Log.Info("core", $"career: {wingmen} wingmen, {_enemies.Count} of {Mission.Enemies.Count} enemies spawned ({reserve} reserve, inert), team={InstantActionRuntime.EnemyTeam}, {_third.Count} of {Mission.ThirdParties.Count} third-party aircraft");
-        return $" + career sortie ({_enemies.Count} enemies, {wingmen} wingmen{(_third.Count > 0 ? $", {_third.Count} third-party" : "")})";
+        Opposition.Spawn(inputs);
+        var enemies = Opposition.Enemies;
+        var third = Opposition.ThirdParties;
+        int reserve = enemies.Count(e => e.Flight.Wave == EnemyWave.Reserve);
+        Log.Info("core", $"career: {wingmen} wingmen, {enemies.Count} of {Mission.Enemies.Count} enemies spawned ({reserve} reserve, inert), team={InstantActionRuntime.EnemyTeam}, {third.Count} of {Mission.ThirdParties.Count} third-party aircraft");
+        return $" + career sortie ({enemies.Count} enemies, {wingmen} wingmen{(third.Count > 0 ? $", {third.Count} third-party" : "")})";
     }
 
     /// <summary>Puts each gang plane's carried damage on it and counts its loaded stock. Posts every
@@ -550,7 +499,7 @@ public sealed class CareerDirector
             Post("RADIO: DOUBLE-CROSS EXPECTED");
         }
 
-        if (_third.Any(t => t.Flight.Camera))
+        if (Opposition.ThirdParties.Any(t => t.Flight.Camera))
         {
             Post("BONUS: KEEP THE STUDIO'S CAMERA PLANE FLYING");
         }
@@ -640,7 +589,7 @@ public sealed class CareerDirector
         StepTraitor();
         if (Raid)
         {
-            StepRaiders();
+            Opposition.StepRaiders(_gang.Where(g => !g.IsSettled).Select(g => g.Aircraft));
         }
 
         var dumps = Site.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
@@ -660,17 +609,7 @@ public sealed class CareerDirector
             return;
         }
 
-        if (!ReserveReleased && ReserveDue())
-        {
-            ReleaseReserve();
-        }
-
-        if (!AmbushReleased && AmbushDue())
-        {
-            ReleaseAmbush();
-        }
-
-        ReleaseThirdParties();
+        Opposition.StepWaves();
 
         // Decision 17: a base defence is lost with the hull, by ZeppelinDamage's survivor rule.
         if (Defence && GangHull != null && Site.Zeppelins?.IsDead(GangHull.Node) == true)
@@ -711,16 +650,11 @@ public sealed class CareerDirector
             }
         }
 
-        // B13: the employer turns on the gang once every primary is met.
-        if (_crossAt == null && _third.Any(t => t.Flight.Wave == EnemyWave.DoubleCross)
-            && Enumerable.Range(0, Mission.Objectives.Count).All(i => !Mission.Objectives[i].Primary || _met.Contains(i)))
-        {
-            ReleaseCross();
-        }
+        Opposition.StepCross(Enumerable.Range(0, Mission.Objectives.Count).All(i => !Mission.Objectives[i].Primary || _met.Contains(i)));
 
         // An assault's hull down or a raid's boarding leaves nothing to fight for, so a secondary still open is lost with it.
         // A hunt's navy hull (B15) is no objective, so its defence ends on the raiders alone.
-        if (((_met.Count == Mission.Objectives.Count && AmbushSettled()) || (EnemyHull != null && !Defence && _met.Any(i => Mission.Objectives[i].Primary))) && CrossSettled())
+        if (((_met.Count == Mission.Objectives.Count && Opposition.AmbushSettled()) || (EnemyHull != null && !Defence && _met.Any(i => Mission.Objectives[i].Primary))) && Opposition.CrossSettled())
         {
             // The wingmen finishing it while the captain waits on the relaunch is still a down.
             Finish(captainDown: Relaunch.Offered != null);
@@ -735,69 +669,9 @@ public sealed class CareerDirector
         }
     }
 
-    // A route as the plain net a follower walks; its volumes stay the actor's own.
-    private static AiNet NetOf(RouteSite route) => new()
-    {
-        Id = route.NetId,
-        Name = route.Net,
-        Nodes = route.Points.Select(p => new AiNetNode(p, Array.Empty<float>())).ToList(),
-        Edges = route.Edges,
-    };
-
-    // Skill onto the three difficulty tiers: the two lowest fly the shipped default.
-    private static int DifficultyOf(SkillTier skill) => skill switch
-    {
-        SkillTier.Ace => Difficulty.Hardest,
-        SkillTier.Veteran => Difficulty.Hard,
-        _ => Difficulty.Normal,
-    };
-
     // Which zone a muzzle sits in, off its distance from the centreline; negative x is port.
     private static string ZoneOfMuzzle(float x) =>
         x < -CareerTunes.Default.FuselageHalfWidth ? "leftwing" : x > CareerTunes.Default.FuselageHalfWidth ? "rightwing" : "nose";
-
-    // A raider's stock guns with every pylon on the tunes' ordnance. Only a DAMAGES_ZEPPELIN round
-    // reaches a gas bag (ZeppelinDamage), and a stock fit could never bring the hull down.
-    private static LoadoutChoice RaiderFit()
-    {
-        var fit = new LoadoutChoice();
-        for (int pylon = 1; pylon <= LoadoutChoice.MaxPylon; pylon++)
-        {
-            fit.SetPylon(pylon, CareerTunes.Default.DefenceRaiderOrdnance);
-        }
-
-        return fit;
-    }
-
-    // A duel's ace: its stock guns and every pylon empty. A fit outranks the AI def's weapons block,
-    // and the stock table under it keeps the guns.
-    private static LoadoutChoice GunsOnlyFit()
-    {
-        var fit = new LoadoutChoice();
-        for (int pylon = 1; pylon <= LoadoutChoice.MaxPylon; pylon++)
-        {
-            fit.SetPylon(pylon, LoadoutChoice.None);
-        }
-
-        return fit;
-    }
-
-    // A militia's pattern in its shipped colours, as an Instant Action wave is painted; null
-    // keeps the shipped skins (Broadway Bomber names no pattern).
-    private static PaintScheme? MilitiaScheme(InstantActionDirector.ActorBuildInputs inputs, string militia)
-    {
-        try
-        {
-            return MilitiaPaint.PatternFor(MilitiaPaint.PatternByMilitia(inputs.Zrdr, inputs.Messages), militia) is { } pattern
-                ? inputs.LiveryResolver.CatalogScheme(inputs.Zrdr, pattern)
-                : null;
-        }
-        catch (Exception e) when (e is InvalidOperationException or System.IO.IOException or KeyNotFoundException)
-        {
-            Log.Warn("core", $"career: cannot read the militia paint patterns ({e.Message}), {militia} flies its shipped skins");
-            return null;
-        }
-    }
 
     // The rounds left stay unfired, so they return to the hold.
     private static void Silence(GangPlane plane, GunGroup gun)
@@ -809,44 +683,6 @@ public sealed class CareerDirector
     private static string Stock<T>(Dictionary<T, int> fired, Func<T, string> name)
         where T : notnull =>
         fired.Count == 0 ? "none" : string.Join(", ", fired.Select(p => $"{name(p.Key)} x{p.Value}"));
-
-    // The raiders go for the defended hull as a Zeppelin vs Zeppelin bot goes for the other hull
-    // (ZvzBotObjective). That is a pursuer first, a gas bag while a torpedo can fire, else the hull's guns.
-    // Left to the ranking alone they dogfight the gang and never launch a torpedo.
-    private void StepRaiders()
-    {
-        string? node = Defence ? GangHull?.Node : ClientHull?.Node;
-        int hull = Site.Zeppelins == null || node == null ? -1
-            : Enumerable.Range(0, Site.Zeppelins.LiveCount).FirstOrDefault(i => Site.Zeppelins.NodeAt(i) == node, -1);
-        if (hull < 0)
-        {
-            return;
-        }
-
-        _raidParts.Clear();
-        Site.Zeppelins!.CollectHullParts(hull, _raidParts);
-        _raidPursuers.Clear();
-        foreach (var plane in _gang.Where(g => !g.IsSettled && g.Aircraft.InPlay && g.Aircraft.Team == AimAssist.PlayerTeam))
-        {
-            _raidPursuers.Add(new EnemyPilot(plane.Aircraft, plane.Aircraft.WorldPosition, plane.Aircraft.WorldVelocity, false));
-        }
-
-        foreach (var (_, raider) in _enemies)
-        {
-            if (!raider.InPlay || raider.Pilot?.Gunner is not { AutoTarget: true, Disengaged: false } gunner)
-            {
-                continue;
-            }
-
-            bool torpedo = GunnerAcquisition.GasbagOrdnanceReady(raider.Weapons.Loadout, raider.Pilot.Rocketeer, raider.Weapons.InfiniteAmmo);
-            if (ZvzBotObjective.Pick(raider.WorldPosition, raider.NoseDirection, raider.Pilot.Machine?.AttackRange ?? 0f, torpedo,
-                    _raidPursuers, _raidParts, gunner.Target, out string why) is { } target && !ReferenceEquals(target, gunner.Target))
-            {
-                gunner.OrderTarget(target);
-                Log.Info("core", $"career: raider {raider.Name} {why}, {TargetPool.TargetLabel(target)}");
-            }
-        }
-    }
 
     private int BuildWingmen(InstantActionDirector.ActorBuildInputs inputs)
     {
@@ -898,180 +734,6 @@ public sealed class CareerDirector
         return spawned;
     }
 
-    // The ace wears its own militia's paint; every other enemy the target faction's livery, and a third
-    // party its own. A third party joining later waits inert; one on the gang's team escorts the captain.
-    private void SpawnEnemy(InstantActionDirector.ActorBuildInputs inputs, EnemyFlight flight, PaintScheme? livery)
-    {
-        if (flight.Rebel >= 0)
-        {
-            SpawnRebel(inputs, flight);
-            return;
-        }
-
-        var start = new SpawnPoint(flight.Position, flight.HeadingDeg);
-        var centre = new Vector3(Mission.Centre.X, flight.Position.Y, Mission.Centre.Z);
-        var pilot = AiPilot.HoldingCourse(flight.Position, centre);
-        if (flight.Route != null && _catalogue.Routes.FirstOrDefault(r => r.Net == flight.Route) is { } route)
-        {
-            pilot.Patrol = new AiNetFollower(NetOf(route), Rng.NewSystemRandom(Rng.Ai));
-        }
-
-        bool third = flight.Wave is EnemyWave.Third or EnemyWave.DoubleCross;
-        int rating = 3 + (2 * (int)flight.Skill);
-        var ace = AceOf(flight);
-        var scheme = ace == null ? livery : MilitiaScheme(inputs, ace.Militia);
-        var skills = ace?.Stats(CareerTunes.Default);
-        var ai = inputs.Spawn(new AiSpawn(StockAirframes.Node(flight.Airframe), flight.Position,
-            flight.Position + start.Forward, pilot, scheme, flight.Team,
-            Inert: third ? flight.Arrives > 0f || flight.Wave == EnemyWave.DoubleCross : flight.Wave != EnemyWave.Initial, ShippedSkins: scheme == null, AttackRating: rating,
-            Difficulty: DifficultyOf(flight.Skill), Fit: third ? null : Raid ? RaiderFit() : Duel ? GunsOnlyFit() : null,
-            RosterSkills: skills, PilotName: ace?.Name, Ace: ace != null, ObjectiveMarker: ace != null && !third));
-        if (ai == null)
-        {
-            return;
-        }
-
-        if (ace != null)
-        {
-            Log.Info("core", $"career: the ace {ace.Name}{(ace.Roster is { } id ? $" (roster ace {id})" : "")} in a {ace.Node} of {ace.Militia} on team {flight.Team} ({(scheme == null ? "shipped skins" : "militia paint")}), skills {string.Join("/", ace.Skills)}{(Duel ? ", guns only" : "")}");
-        }
-
-        if (third)
-        {
-            SpawnThird(inputs, flight, pilot, ai, rating);
-            return;
-        }
-
-        InstantActionDirector.SeatWalk(ai);
-        if (pilot.Gunner != null)
-        {
-            // A raider ranks its own targets, so its torpedoes can find the hull's gas bags.
-            pilot.Gunner.PrimaryTargetName = Raid || GroundDefence ? null : "player";
-            if (GroundDefence)
-            {
-                // B19: the site's buildings stay ranked with the gang in reach, and the bias pulls the pick to them.
-                pilot.Gunner.StructuresWithAircraft = true;
-                pilot.Gunner.RatingBiases = new[] { new AiRatingBias(Site.SiteBiasPattern, CareerTunes.Default.GroundDefenceSiteBias, null) };
-            }
-        }
-
-        InstantActionRuntime.ApplyActorVolumes(pilot.Machine);
-        // The ace speaks in its militia's accent, re-rolled as an Instant Action wave's is.
-        int? accent = ace == null ? null
-            : InstantActionRuntime.ResolveWaveAccentId(Mech3.InstantAction.Militias.First(m => m.Name == ace.Militia).AccentId, Rng.Stream(Rng.Ai).Randi());
-        inputs.RegisterVoice(ai, accent, skills?.Talker ?? rating, skills?.Constitution ?? rating);
-        ai.Downed += (_, killer) =>
-        {
-            // The result is settled at the ending, so a down in the fly-out scores nothing.
-            if (Ending != null)
-            {
-                return;
-            }
-
-            _down.Add(ai);
-            _teamDowns[flight.Team] = DownsOf(flight.Team) + 1;
-            _enemyDowns.Add(DownOf(flight, ai, byGang: Score(ai, killer)));
-        };
-        _enemies.Add((flight, ai));
-    }
-
-    // B16: a gang plane flown against the gang, as a wingman is spawned but on the enemy team after the captain, guns only. Its
-    // down is no enemy down and leaves no salvage; the result names it among the rebels. A flight with no seat behind it stays home.
-    private void SpawnRebel(InstantActionDirector.ActorBuildInputs inputs, EnemyFlight flight)
-    {
-        if (flight.Rebel >= Rebels.Count)
-        {
-            Log.Warn("core", $"career: no gang seat flies rebel {flight.Rebel}, {Rebels.Count} named");
-            return;
-        }
-
-        var seat = Rebels[flight.Rebel];
-        var forward = new SpawnPoint(flight.Position, flight.HeadingDeg).Forward;
-        var pilot = AiPilot.HoldingCourse(flight.Position, new Vector3(Mission.Centre.X, flight.Position.Y, Mission.Centre.Z));
-        var paint = seat.ShippedSkins ? null : CustomPlaneBuild.PaintFor(seat.Build, CustomPlaneBuild.PatternName(seat.Build.PaintPattern));
-        AiSkillVector? skills = seat.Pilot is { } flier ? CareerSorties.SkillsOf(flier, CareerTunes.Default) : null;
-        var ai = inputs.Spawn(new AiSpawn(StockAirframes.Node(seat.Build.Airframe), flight.Position, flight.Position + forward, pilot, paint,
-            InstantActionRuntime.EnemyTeam, ShippedSkins: seat.ShippedSkins, Fit: GunsOnlyFit(), AttackRating: 5,
-            Nitro: CustomPlaneBuild.HasNitrous(seat.Build), RosterSkills: skills, Build: seat.Build));
-        if (ai == null)
-        {
-            return;
-        }
-
-        InstantActionDirector.SeatWalk(ai);
-        if (pilot.Gunner != null)
-        {
-            pilot.Gunner.PrimaryTargetName = "player";
-        }
-
-        InstantActionRuntime.ApplyActorVolumes(pilot.Machine);
-        inputs.RegisterVoice(ai, null, skills?.Talker, skills?.Constitution);
-        ai.Downed += (_, _) =>
-        {
-            if (Ending != null)
-            {
-                return;
-            }
-
-            _down.Add(ai);
-            _teamDowns[flight.Team] = DownsOf(flight.Team) + 1;
-            Log.Info("core", $"career: rebel {seat.Build.Name} (crew {seat.Pilot?.Id}) down after {_elapsed:0.0} s, {(ai.BailedOut ? "bailed" : "no chute")}");
-        };
-        Log.Info("core", $"career: rebel crew {seat.Pilot?.Id} in the gang's {seat.Build.Name} on team {flight.Team}, guns only");
-        _enemies.Add((flight with { Airframe = seat.Build.Airframe }, ai));
-    }
-
-    // The ace a flight carries: the contract's, or in a third party the rival's leading ace (B12).
-    private RolledAce? AceOf(EnemyFlight flight) => !flight.Ace ? null : flight.Wave == EnemyWave.Third ? Mission.RivalAce : Mission.Ace;
-
-    // B11: hunters after the gang hold the captain as the enemy do, and a rival on team 3 ranks every hostile.
-    // A flight on the gang's team escorts the captain free to engage, taking no orders. Only a hostile's down
-    // is the gang's to score, a team 3 one marked for its fame.
-    private void SpawnThird(InstantActionDirector.ActorBuildInputs inputs, EnemyFlight flight, AiPilot pilot, FlightController ai, int rating)
-    {
-        bool allied = flight.Team == AimAssist.PlayerTeam;
-        InstantActionDirector.SeatWalk(ai);
-        if (pilot.Gunner != null)
-        {
-            pilot.Gunner.PrimaryTargetName = flight.Team == InstantActionRuntime.EnemyTeam ? "player" : null;
-        }
-
-        if (allied && _rigs.Count > 0 && _rigs[0].Controller is { } captain)
-        {
-            // B16: the studio's camera plane keeps formation to film, never breaking off to fight.
-            pilot.Escort = new AiEscort { Leader = captain, FreeToEngage = !flight.Camera };
-        }
-        else
-        {
-            InstantActionRuntime.ApplyActorVolumes(pilot.Machine);
-        }
-
-        inputs.RegisterVoice(ai, null, rating, rating);
-        ai.Downed += (_, killer) =>
-        {
-            if (Ending != null)
-            {
-                return;
-            }
-
-            _down.Add(ai);
-            _teamDowns[flight.Team] = DownsOf(flight.Team) + 1;
-            if (allied)
-            {
-                Log.Info("core", $"career: friendly {ai.Name} of {flight.Faction ?? (flight.Camera ? "the studio" : "no faction")} down after {_elapsed:0.0} s");
-                if (flight.Camera)
-                {
-                    Post("THE STUDIO'S CAMERA PLANE IS DOWN");
-                }
-
-                return;
-            }
-
-            _enemyDowns.Add(DownOf(flight, ai, byGang: Score(ai, killer)) with { Third = flight.Team == MissionGenerator.ThirdTeam });
-        };
-        _third.Add((flight, ai));
-    }
-
     // A down's kill for the gang plane of pilot index killer, the captain's weapon kept for the bonus. True when one scored.
     private bool Score(FlightController ai, int? killer)
     {
@@ -1095,137 +757,6 @@ public sealed class CareerDirector
 
         return true;
     }
-
-    // B11: the third parties joining at their time, each party announced once as it comes in.
-    private void ReleaseThirdParties()
-    {
-        foreach (var party in _third.Where(t => t.Aircraft.Inert && t.Flight.Arrives > 0f && _elapsed >= t.Flight.Arrives).GroupBy(t => t.Flight.Team).ToList())
-        {
-            foreach (var (flight, aircraft) in party)
-            {
-                aircraft.Activate(flight.Position, flight.Position + new SpawnPoint(flight.Position, flight.HeadingDeg).Forward);
-            }
-
-            Log.Info("core", $"career: a third party joins after {_elapsed:0.0} s on team {party.Key}, {party.Count()} aircraft");
-            Post(party.Key == AimAssist.PlayerTeam ? "FRIENDLY FLIGHT INBOUND" : party.Key == MissionGenerator.ThirdTeam ? "RIVAL GANG INBOUND, HOSTILE TO ALL" : "BOUNTY HUNTERS INBOUND");
-        }
-    }
-
-    // C23: each third party that joined, by the kind its team and faction tell (MissionGenerator.WithThirdParties).
-    private List<(ThirdParty Kind, string? Faction)> ThirdPartiesMet() => _third
-        .Where(t => t.Flight.Wave == EnemyWave.Third && !t.Aircraft.Inert)
-        .Select(t => (t.Flight.Team == MissionGenerator.ThirdTeam ? ThirdParty.Rival
-            : t.Flight.Team != AimAssist.PlayerTeam ? ThirdParty.Hunters
-            : t.Flight.Faction == Contract.EmployerFaction ? ThirdParty.Support : ThirdParty.PirateHunters, t.Flight.Faction))
-        .Distinct().ToList();
-
-    // What the enemy carried at its down. A career enemy spawns with no build, so it flies its
-    // airframe's stock engine. Its guns and pylons are read off the loadout it was given.
-    private EnemyDown DownOf(EnemyFlight flight, FlightController ai, bool byGang)
-    {
-        var guns = new GunChoice[CustomPlaneDef.GunSlots];
-        var rockets = new Dictionary<string, int>(StringComparer.Ordinal);
-        if (ai.Weapons.Loadout is { } loadout)
-        {
-            // ponytail: two gun groups on one slot keep the last one read; sum them if a fit binds two.
-            foreach (var gun in loadout.Guns)
-            {
-                if (gun.Slot is >= 1 and <= CustomPlaneDef.GunSlots && EnemyDown.CalibreOf(gun.Weapon.Id) is { } calibre)
-                {
-                    guns[gun.Slot - 1] = new GunChoice(calibre, Twin: !gun.Single);
-                }
-            }
-
-            foreach (var pylon in loadout.Hardpoints.Where(p => p.Ammo > 0))
-            {
-                rockets[pylon.Weapon.Id] = rockets.GetValueOrDefault(pylon.Weapon.Id) + pylon.Ammo;
-            }
-        }
-
-        var at = ai.WorldPosition;
-        bool overLand = Site.Ground?.Sample(at.X, at.Z) is { Water: false };
-        var down = new EnemyDown(flight.Airframe, guns, StockEngine, rockets, overLand, ai.BailedOut, byGang, Ace: AceOf(flight)?.Roster);
-        Log.Info("core", $"career: enemy {ai.Name} down at ({at.X:0},{at.Z:0}) over {(overLand ? "land" : "water")}, {(ai.BailedOut ? "bailed" : "no chute")}, {(byGang ? "by the gang" : "by no one of the gang")}, guns {string.Join("/", guns.Select(g => g.Calibre is { } c ? $".{(c + 3) * 10}{(g.Twin ? "x2" : "")}" : "-"))}, rockets {Stock(rockets, id => id)}");
-        return down;
-    }
-
-    private bool ReserveDue()
-    {
-        var first = _enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).ToList();
-        int down = first.Count(e => _down.Contains(e.Aircraft));
-        // A ground defence's site is the client's: a building of it down is no strike target's.
-        return CareerSorties.ReserveDue(Mission, _elapsed, first.Count > 0 && down == first.Count,
-            !GroundDefence && Site.Targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab && t.Destroyed), first.Count > 0 && down * 2 >= first.Count);
-    }
-
-    // The reserve was built inert at its spec position; activation brings it in from there, the
-    // way Instant Action brings in a parked wave.
-    private void ReleaseReserve()
-    {
-        ReserveReleased = true;
-        int released = 0;
-        foreach (var (flight, aircraft) in _enemies.Where(e => e.Flight.Wave == EnemyWave.Reserve))
-        {
-            aircraft.Activate(flight.Position, flight.Position + new SpawnPoint(flight.Position, flight.HeadingDeg).Forward);
-            released++;
-        }
-
-        Log.Info("core", $"career: reserve released after {_elapsed:0.0} s ({Mission.ReserveTrigger}), {released} aircraft");
-        if (released > 0)
-        {
-            Post("ENEMY RESERVE INBOUND");
-        }
-    }
-
-    // B17: the ambush comes once half the first wave is down, whatever the job's reserve trigger.
-    private bool AmbushDue()
-    {
-        var first = _enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).ToList();
-        return _enemies.Any(e => e.Flight.Wave == EnemyWave.Ambush)
-            && first.Count > 0 && first.Count(e => _down.Contains(e.Aircraft)) * 2 >= first.Count;
-    }
-
-    private void ReleaseAmbush()
-    {
-        AmbushReleased = true;
-        var ambush = _enemies.Where(e => e.Flight.Wave == EnemyWave.Ambush).ToList();
-        foreach (var (flight, aircraft) in ambush)
-        {
-            aircraft.Activate(flight.Position, flight.Position + new SpawnPoint(flight.Position, flight.HeadingDeg).Forward);
-        }
-
-        Log.Info("core", $"career: ambush released after {_elapsed:0.0} s, {ambush.Count} aircraft{(Mission.AmbushRevealed ? ", as the radio called it" : "")}");
-        Post("AMBUSH!");
-    }
-
-    // A released ambush holds the ending until it is down; one never released holds nothing.
-    private bool AmbushSettled() =>
-        !AmbushReleased || _enemies.Where(e => e.Flight.Wave == EnemyWave.Ambush).All(e => _down.Contains(e.Aircraft));
-
-    // B13: the employer's flight turns hostile with DOUBLE-CROSS! on the HUD. Near the zeppelin the hookup opens at once, the way home.
-    private void ReleaseCross()
-    {
-        _crossAt = _elapsed;
-        var cross = _third.Where(t => t.Flight.Wave == EnemyWave.DoubleCross).ToList();
-        foreach (var (flight, aircraft) in cross)
-        {
-            aircraft.Activate(flight.Position, flight.Position + new SpawnPoint(flight.Position, flight.HeadingDeg).Forward);
-        }
-
-        Log.Info("core", $"career: the double-cross turns after {_elapsed:0.0} s, {cross.Count} aircraft of {Contract.EmployerFaction}{(Mission.DoubleCrossRevealed ? ", as the radio called it" : "")}");
-        Post("DOUBLE-CROSS!");
-        if (Mooring.HookArmed)
-        {
-            Post("HOOK UP ON THE ZEPPELIN");
-            Log.Info("core", $"career: the hookup opens to escape the double-cross ({Mooring.OpenHook()} definition(s))");
-        }
-    }
-
-    // A released double-cross holds the ending until its flight is down, or on a far sortie until its escape window
-    // has run. A near one gets home on the hookup (HookUp).
-    private bool CrossSettled() => _crossAt is not { } at
-        || _third.Where(t => t.Flight.Wave == EnemyWave.DoubleCross).All(t => _down.Contains(t.Aircraft))
-        || (!Mooring.HookArmed && _elapsed - at >= CareerTunes.Default.DoubleCrossEscapeSeconds);
 
     // What the ending tells the bonuses. A client defence's hull counts lost at its first gas bag down.
     private BonusFacts Facts(bool primary, bool hullLost, int gunShots, int gunHits)
@@ -1278,10 +809,9 @@ public sealed class CareerDirector
             SecondariesMet = met.Count(o => !o.Primary),
             // Decision 21: the captain's down withdraws every wingman still flying.
             Planes = _gang.Select(g => g.Report(withdrawn: captainDown && _wingmen.Contains(g))).ToList(),
-            EnemyDowns = _enemyDowns.ToList(),
+            EnemyDowns = Opposition.EnemyDowns.ToList(),
             // B12: a roster ace still up escapes; one whose party never joined never flew.
-            AcesAlive = _enemies.Concat(_third).Where(e => !e.Aircraft.Inert && !_down.Contains(e.Aircraft))
-                .Select(e => AceOf(e.Flight)?.Roster).OfType<int>().ToList(),
+            AcesAlive = Opposition.AcesAlive(),
             GunShots = gunShots,
             GunHits = gunHits,
             BonusesMet = bonusesMet.Select(x => x.b.Kind).ToList(),
@@ -1290,10 +820,9 @@ public sealed class CareerDirector
             HullLost = hullLost,
             Prizes = Site.Capture == null ? new() : new() { Site.Capture },
             Turned = _turned ? _traitor!.Seat.Pilot?.Id : null,
-            Rebels = _enemies.Where(e => e.Flight.Rebel >= 0 && Rebels[e.Flight.Rebel].Pilot != null)
-                .Select(e => new RebelReport(Rebels[e.Flight.Rebel].Pilot!.Id, Rebels[e.Flight.Rebel].Plane, _down.Contains(e.Aircraft), e.Aircraft.BailedOut)).ToList(),
-            CameraFilmed = primary && _third.Any(t => t.Flight.Camera && !_down.Contains(t.Aircraft)),
-            ThirdParties = ThirdPartiesMet(),
+            Rebels = Opposition.RebelReports(),
+            CameraFilmed = primary && Opposition.CameraFlying,
+            ThirdParties = Opposition.ThirdPartiesMet(),
             Crates = Site.Capture == null ? new()
                 : CargoRaid ? Boarding.RaidCargo(Contract.Seed, Contract.Threat, CareerTunes.Default)
                 : Boarding.ZeppelinCargo(Contract.Seed, CareerTunes.Default),
@@ -1438,7 +967,7 @@ public sealed class CareerDirector
     // escort and every gunner holding the wreck turn to the relaunched plane.
     private void Repoint(FlightController from, FlightController to)
     {
-        foreach (var escorting in _wingmen.Select(w => w.Aircraft).Concat(_third.Select(t => t.Aircraft)))
+        foreach (var escorting in _wingmen.Select(w => w.Aircraft).Concat(Opposition.ThirdParties.Select(t => t.Aircraft)))
         {
             if (escorting.Pilot?.Escort is { } escort && ReferenceEquals(escort.Leader, from))
             {
@@ -1446,7 +975,7 @@ public sealed class CareerDirector
             }
         }
 
-        foreach (var ai in _wingmen.Select(w => w.Aircraft).Concat(_enemies.Select(e => e.Aircraft)).Concat(_third.Select(t => t.Aircraft)))
+        foreach (var ai in _wingmen.Select(w => w.Aircraft).Concat(Opposition.Enemies.Select(e => e.Aircraft)).Concat(Opposition.ThirdParties.Select(t => t.Aircraft)))
         {
             if (ai.Pilot?.Gunner is { } gunner && ReferenceEquals(gunner.Target, from))
             {
@@ -1705,7 +1234,7 @@ public sealed class CareerDirector
         && ReferenceEquals(enemy.Pilot?.Gunner?.Target, _rigs[0].Controller);
 
     private FlightController? NearestAttacker(Vector3 from) =>
-        _enemies.Concat(_third).Select(e => e.Aircraft).Concat(_turned ? new[] { _traitor!.Aircraft } : Array.Empty<FlightController>()).Where(AttacksCaptain)
+        Opposition.Enemies.Concat(Opposition.ThirdParties).Select(e => e.Aircraft).Concat(_turned ? new[] { _traitor!.Aircraft } : Array.Empty<FlightController>()).Where(AttacksCaptain)
             .OrderBy(a => a.WorldPosition.DistanceSquaredTo(from)).FirstOrDefault();
 
     // One seated gang plane in the air, and what it has taken, spent and scored since Begin.
