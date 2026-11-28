@@ -16,8 +16,8 @@ namespace CSVM.Tests;
 /// fee; a loss pays nothing and leaves the gang's cash and cells alone.</summary>
 public class CareerClientDefenceTests
 {
-    // The suite's --career-seed= client defences on C3, threat 3 with three raiders then one: near the
-    // mooring, and far from it.
+    // The suite's --career-seed= client defences on C3, threat 3: near the mooring, six raiders then
+    // two, and far from it, five then three.
     private const ulong ClientSeed = 662;
     private const ulong FarClientSeed = 38;
 

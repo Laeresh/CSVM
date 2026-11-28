@@ -72,6 +72,15 @@ public sealed class CareerTunes
 
     public double GreedyShareFactor { get; init; } = 1.5;
 
+    /// <summary>A hire's one-off fee in weeks of the recruit's asking wage, paid at once
+    /// (<see cref="CareerState.HireFee"/>). Provisional, the user to confirm.</summary>
+    public double HireFeeWeeks { get; init; } = 2.0;
+
+    /// <summary>The share of a new hire's wage step a raised skill adds to the pilot's asking wage
+    /// (<see cref="CareerState.RaiseSkill"/>). A trained pilot so asks less than a recruit of the same
+    /// skills. Provisional, the user to confirm.</summary>
+    public double RaiseWageShare { get; init; } = 0.5;
+
     /// <summary>The part of the asking wage the mixed Articles pay. Provisional, the user to confirm.</summary>
     public double MixedWageShare { get; init; } = 0.5;
 
@@ -664,8 +673,9 @@ public sealed class CareerTunes
     /// harder job pays its risk in salvage too.</summary>
     public int SkullsPerSalvagePick { get; init; } = 2;
 
-    /// <summary>Opposition budget per skull of threat, in the same dollars as the hangar's prices.</summary>
-    public int BudgetPerSkull { get; init; } = 10000;
+    /// <summary>Opposition budget per skull of threat, in the same dollars as the hangar's prices. A
+    /// one-skull patrol buys three planes. Provisional, the user to confirm.</summary>
+    public int BudgetPerSkull { get; init; } = 20000;
 
     /// <summary>The share of the air budget held back for the one reserve wave.</summary>
     public double ReserveShare { get; init; } = 0.33;

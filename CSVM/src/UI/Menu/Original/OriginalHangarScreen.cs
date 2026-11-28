@@ -227,6 +227,8 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     private const string PaintGangLabel = "APPLY TO GANG";
     private const string DamagedMark = ", damaged";
     private const string FitRefused = "That cannot be fitted";
+    private const string NameBlank = "Name the plane";
+    private const string NameTaken = "Another plane carries that name";
     private const float FitRefusalDrop = 36f;
     private const string GangPainted = "Every plane of the gang now wears this paint.";
 
@@ -269,6 +271,9 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     private int _careerPlane = -1;
     private string? _careerEntry;
 
+    // The career plane's name as typed, which the plane takes whenever the career accepts it.
+    private string? _careerName;
+
     // Why the last career pick was refused, shown on the hub until the next pick.
     private string? _fitRefusal;
 
@@ -299,7 +304,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     /// the keyboard, but its latch is the shell's, so the shell adds it to its own reading.</summary>
     public bool CapturingText =>
         !_host.DialogOpen
-        && (_host.Screen == OriginalScreen.PlaneName || (IsHub && _career == null && _host.FocusedKey == HubNameFieldKey));
+        && (_host.Screen == OriginalScreen.PlaneName || (IsHub && _host.FocusedKey == HubNameFieldKey));
 
     /// <summary>Whether the hangar is open in the career's mode, on one of the gang's planes.</summary>
     public bool CareerMode => _career != null;
@@ -408,6 +413,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         _career = null;
         _careerPlane = -1;
         _careerEntry = null;
+        _careerName = null;
         _hangarDefaultAirframe = doorAirframe;
         _hangarReturn = Owns(_host.Screen) ? OriginalScreen.TopLevel : _host.Screen;
         _hangarName = string.Empty;
@@ -435,6 +441,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         _career = career;
         _careerPlane = plane;
         _careerEntry = career.Snapshot();
+        _careerName = null;
         _hangarReturn = _host.Screen;
         _hangarOpen = null;
         ShowHangarScreen(OriginalScreen.HangarEngine);
@@ -1004,6 +1011,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         _career = null;
         _careerPlane = -1;
         _careerEntry = null;
+        _careerName = null;
         _fitRefusal = null;
         ReturnFromHangar();
     }
@@ -1080,9 +1088,21 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
             return TypeInto(ref _hangarName, commands, cues);
         }
 
-        if (!IsHub || _hangar == null || _career != null || _host.FocusedKey != HubNameFieldKey)
+        if (!IsHub || _hangar == null || _host.FocusedKey != HubNameFieldKey)
         {
             return false;
+        }
+
+        // A career plane's name keys its queued job and pairing, so the career renames it. A refused
+        // draft (blank, or another plane's) stays in the box with its reason.
+        if (_career != null)
+        {
+            string draft = _careerName ?? _hangar.Scratch.Name;
+            bool keyed = TypeInto(ref draft, commands, cues);
+            _careerName = draft;
+            _fitRefusal = draft.Trim() == _hangar.Scratch.Name || _career.RenamePlane(_careerPlane, draft) ? null
+                : draft.Trim().Length == 0 ? NameBlank : NameTaken;
+            return keyed;
         }
 
         // The hub's box renames the build in place: the scratch plane's own name, so no second
@@ -1274,7 +1294,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         // top left of the page, which is where the pointer finds it.
         if (hub.Widget(HubNameFieldKey) is { } name)
         {
-            rows.Add(new OriginalRow(HubNameFieldKey, _hangar!.Scratch.Name, OriginalRowKind.TextField,
+            rows.Add(new OriginalRow(HubNameFieldKey, _careerName ?? _hangar!.Scratch.Name, OriginalRowKind.TextField,
                 HubNameX, name.Int("Y"), HubNameRight - HubNameX, name.Int("Height", 16), true, 0, null));
         }
 

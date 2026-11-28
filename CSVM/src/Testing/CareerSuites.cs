@@ -27,7 +27,7 @@ namespace CSVM.Testing;
 internal static class CareerSuites
 {
     // A threat 3 strike that keeps its three targets, two of four flak and one reserve on Hawaii.
-    // Most C3 strike seeds lose targets to the sea. The patrol is threat 3 near the mooring with one
+    // Most C3 strike seeds lose targets to the sea. The patrol is threat 3 near the mooring with two
     // reserve aircraft, and its captain rolls unhurt at a down, so the relaunch is offered.
     private const ulong StrikeSeed = 70;
     private const ulong PatrolSeed = 14136;
@@ -36,11 +36,11 @@ internal static class CareerSuites
     private const ulong BountySeed = 3;
     private const ulong DuelSeed = 129;
 
-    // Threat 3 client defences on Hawaii, three raiders then one, near the mooring and far from it (B16).
+    // Threat 3 client defences on Hawaii near the mooring (six raiders then two) and far from it (five then three) (B16).
     private const ulong ClientSeed = 662;
     private const ulong FarClientSeed = 38;
 
-    // A threat 3 zeppelin assault on Hawaii near the mooring, two escorts and one reserve (B12).
+    // A threat 3 zeppelin assault on Hawaii near the mooring, five escorts and three reserves (B12).
     private const ulong AssaultSeed = 32;
 
     // A threat 3 cargo raid on Hawaii (B11): cargozep1 from M01 and its escort.
@@ -49,10 +49,10 @@ internal static class CareerSuites
     // The world whose transport the cargo raid photographs beside Hawaii's: C2's cargozep2 from M05.
     private const string RaidWorld = "C2";
 
-    // A threat 3 escort on Hawaii far from the mooring (B14): cargozep1 from M01, three raiders then two.
+    // A threat 3 escort on Hawaii far from the mooring (B14): cargozep1 from M01, seven raiders then two.
     private const ulong EscortSeed = 9;
 
-    // A threat 3 ground defence on Hawaii far from the mooring (B19): three buildings, four flak, three raiders then one.
+    // A threat 3 ground defence on Hawaii far from the mooring (B19): three buildings, four flak, six raiders then two.
     private const ulong GroundSeed = 51;
 
     // A threat 4 C3 patrol whose first wave starts beyond the mooring's radius; the patrol seed lies within it.
@@ -235,13 +235,13 @@ internal static class CareerSuites
         + "airframe's 1200 m return range from where the chase began with no revert to the formation station, since the "
         + "escort's break-off from the captain is its leash, its gunner never holds a part of the gang's moored zeppelin, "
         + "and the zeppelin holds its mooring; on the strike, every supply dump stands on the enemy team in the "
-        + "AI's structure list, and Attack my target on a dump 3 km off, with the captain held 600 m from it and 500 m above, "
+        + "AI's structure list, and Attack my target to a top-skill wingman on a dump 3 km off, with the captain held 600 m from it and 500 m above, "
         + "keeps the ordered dump on the gunner through the long approach and the dives under the captain, and the wingman destroys it inside 90 s")]
     internal static void CareerWingmanRuns(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlySortie(ctx, PatrolSeed, ChaseThroughTheReturnRange);
-        FlySortie(ctx, StrikeSeed, StrikeTheOrderedDump);
+        FlySortie(ctx, StrikeSeed, StrikeTheOrderedDump, SeatTopWingman);
     }
 
     [Suite("career-mooring",
@@ -1283,8 +1283,8 @@ internal static class CareerSuites
     // Attack my target on a supply dump: the wingman flies the approach and its dives through to the kill.
     private static void StrikeTheOrderedDump(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
-        // The launch flown out first. The run to the dump is chaotic. With the launch skipped the dump
-        // stood at 16 of 60 HP at 90 s; flown out, it falls in 45 s.
+        // The launch flown out first. A starting pilot's dives after its first pass are chaotic, so the
+        // strike seats a top one (SeatTopWingman).
         Fly(session, career.TrapezeHang + 0.5f);
         var dumps = career.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
         var listed = new AimCandidateSet();
@@ -2783,13 +2783,15 @@ internal static class CareerSuites
         Shoot("transport-other-side", at - (side * 320f) + (Vector3.Up * 40f), at);
         Shoot("transport-below", at + (side * 120f) + (Vector3.Down * 110f), at);
 
-        foreach (var escort in career.Enemies.Select(e => e.Aircraft).Where(a => a.InPlay && !a.Inert).ToList())
+        // The reserve takes off as the first wave falls, and the transport strikes only with every escort down.
+        var downed = new HashSet<FlightController>();
+        for (int i = 0; i < 60 && !hulls.IsSurrendered(def.Node); i++)
         {
-            escort.DebugForceCrash(captain.PlayerIndex);
-        }
+            foreach (var escort in career.Enemies.Select(e => e.Aircraft).Where(a => a.InPlay && !a.Inert && downed.Add(a)).ToList())
+            {
+                escort.DebugForceCrash(captain.PlayerIndex);
+            }
 
-        for (int i = 0; i < 30 && !hulls.IsSurrendered(def.Node); i++)
-        {
             StepLive(session);
         }
 
@@ -2843,6 +2845,17 @@ internal static class CareerSuites
         {
             ctx.Note($"the target shot: no image, the process draws nothing");
         }
+    }
+
+    // The strike's wingman at every skill's top, so its dives finish the dump rather than test its aim.
+    private static SessionSpec SeatTopWingman(SessionSpec spec)
+    {
+        var seated = CareerDirector.SeatFreshGang(spec, () => StockLoadouts.Load());
+        var sortie = seated.CareerSortie!.Value;
+        var seats = sortie.Seats!.ToList();
+        int top = CrewMember.MaxSkill;
+        seats[1] = seats[1] with { Pilot = seats[1].Pilot! with { Skills = new[] { top, top, top, top } } };
+        return seated.WithCareerSortie(sortie with { Seats = seats });
     }
 
     private static SessionSpec SeatHothead(SessionSpec spec)

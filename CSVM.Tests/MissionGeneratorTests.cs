@@ -84,8 +84,8 @@ public class MissionGeneratorTests
             var flak = spec.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab).ToList();
 
             Assert.InRange(targets.Count, tunes.MinStrikeTargets, tunes.MaxStrikeTargets);
-            // One skull buys 30 % of $10,000 of flak at $1,500 a battery.
-            Assert.Equal(2, flak.Count);
+            // One skull buys the tunes' flak share of its budget at a battery's value, within the cap.
+            Assert.Equal(Math.Min(tunes.MaxFlakBatteries, (int)(tunes.BudgetPerSkull * tunes.FlakShare) / tunes.FlakBatteryValue), flak.Count);
             Assert.All(spec.Targets, t => Assert.True(MathF.Sqrt(Flat(t.X, t.Z, spec.Centre)) < (2 * tunes.StrikeRadius) + 200f));
             Assert.Equal(ObjectiveKind.DestroyTargets, spec.Objectives[0].Kind);
             Assert.True(spec.Objectives[0].Primary);

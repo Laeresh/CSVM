@@ -16,7 +16,7 @@ namespace CSVM.Tests;
 /// primary, its cannons a secondary.</summary>
 public class CareerZeppelinAssaultTests
 {
-    // The suite's --career-seed= assault on C3: threat 3, two escorts and one reserve, near the mooring.
+    // The suite's --career-seed= assault on C3: threat 3, five escorts and three reserves, near the mooring.
     private const ulong AssaultSeed = 32;
 
     private static readonly CareerTunes Tunes = CareerTunes.Default;
