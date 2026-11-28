@@ -408,15 +408,18 @@ internal static class CareerSuites
         + "once a gang plane is within its cannon_fire_range. The hull is marked for the captain as IA1 labels it (#433). Every cannon "
         + "down meets the secondary and the sortie flies on; its whole escort down holds its colours while its engines run (#433); every "
         + "engine dead then strikes its colours (B13): the hull holds on its route, its broadside disengaged and its guns off, every "
-        + "round of the captain's refused on its pools, and its gas bags killed past the gate do not burst it. Having no crane, it docks "
-        + "at its cargo bay, marked in the hull's place (#433); a head-on pass under the bay boards nothing, and the captain caught up "
-        + "from astern on C4's crane approach (#431) boards it, which meets the primary and wins the assault with the zeppelin, its "
-        + "crates and its prisoners on the result, and the career's debrief pays the fee and holds the prize, the crates and the captain "
-        + "in the brig. The target is photographed for the user")]
+        + "round of the captain's refused on its pools, and its gas bags killed past the gate do not burst it. A second flight strikes "
+        + "it as a player does, its escort down and half its engines dead (#433), and the struck hull stays alive with every gas bag "
+        + "healthy and none drawing its destroyed part. Having no crane, it docks at its cargo bay, marked in the hull's place (#433); "
+        + "a head-on pass under the bay boards nothing, and the captain caught up from astern on C4's crane approach (#431) boards the "
+        + "still whole hull, which meets the primary and wins the assault with the zeppelin, its crates and its prisoners on the result, "
+        + "and the career's debrief pays the fee and holds the prize, the crates and the captain in the brig. The target, and the "
+        + "boarding at the bay of the whole hull, are photographed for the user")]
     internal static void CareerZeppelinAssault(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlySortie(ctx, AssaultSeed, AssaultTheZeppelin);
+        FlySortie(ctx, AssaultSeed, BoardAtTheBay);
     }
 
     [Suite("career-cargo-raid",
@@ -3279,9 +3282,58 @@ internal static class CareerSuites
 
         FlyLive(session, 0.5f);
         ctx.Check(!hulls.IsDead(def.Node) && career.Ending == null, $"a kill forced on its gas bags past the gate does not burst the held hull ({hulls.SurvivorsOf(def.Node)} survivors)");
+    }
 
+    // #433: the assault struck as a player strikes it, escort down and half its engines dead. It stays whole, every gas
+    // bag up and drawn. Having no crane, it docks at its cargo bay, where the captain boards it from astern.
+    private static void BoardAtTheBay(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        if (career.EnemyHull is not { } def || session.ZeppelinHulls is not { } hulls || session.WorldRuntime is not { } world)
+        {
+            ctx.Check(false, $"the assault's hull is built ({career.Mission.EnemyZeppelin?.Node})");
+            return;
+        }
+
+        int index = hulls.LiveCount - 1;
+        var host = world.FindNodes(def.Node).First();
+        var parts = new List<HullPart>();
+        hulls.CollectHullParts(index, parts);
+        var bags = parts.Where(p => p.Kind == HullPartKind.Gasbag).Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
+        var engines = parts.Where(p => p.Kind == HullPartKind.Engine).Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
         var tunes = CareerTunes.Default;
-        // #433: multiplayer1zep has no crane, so it docks at its cargo bay, marked for the captain once it strikes.
+
+        // Alive, every gas bag healthy and none drawing its destroyed part: the skin the user sees.
+        string Whole() => Log.Format($"dead {hulls.IsDead(def.Node)}, {hulls.SurvivorsOf(def.Node)} of {def.Healthy.Count} gas bags surviving, {bags.Count(b => b.Status == DestructibleRegistry.State.Healthy)} of {bags.Count} pools healthy, {bags.Sum(b => world.FindNodes("destroyed", b.Anchor).Count(n => n.IsVisibleInTree()))} destroyed part(s) shown on them");
+        bool IsWhole() => !hulls.IsDead(def.Node) && hulls.SurvivorsOf(def.Node) == def.Healthy.Count && bags.Count > 0
+            && bags.All(b => b.Status == DestructibleRegistry.State.Healthy && b.Anchor.IsVisibleInTree() && !world.FindNodes("destroyed", b.Anchor).Any(n => n.IsVisibleInTree()));
+
+        var downed = new HashSet<FlightController>();
+        for (int i = 0; i < 60 && downed.Count < career.Opposition.Enemies.Count; i++)
+        {
+            foreach (var escort in career.Opposition.Enemies.Select(e => e.Aircraft).Where(a => a.InPlay && !a.Inert && downed.Add(a)).ToList())
+            {
+                escort.DebugForceCrash(captain.PlayerIndex);
+            }
+
+            StepLive(session);
+        }
+
+        int half = (int)Math.Ceiling(engines.Count * tunes.SurrenderEngineShare);
+        foreach (var engine in engines.Take(half))
+        {
+            world.DamageAt(engine.Anchor, engine.MaxHealth * 10f, captain.PlayerIndex);
+        }
+
+        for (int i = 0; i < 30 && !hulls.IsSurrendered(def.Node); i++)
+        {
+            StepLive(session);
+        }
+
+        FlyLive(session, 1f);
+        ctx.Check(hulls.IsSurrendered(def.Node) && !hulls.EnginesDead(def.Node) && career.Ending == null && IsWhole(),
+            $"its escort of {downed.Count} down and {half} of its {engines.Count} engines dead strike its colours with the hull whole (struck {hulls.IsSurrendered(def.Node)}, {Whole()})");
+
+        // multiplayer1zep has no crane, so it docks at its cargo bay, marked for the captain once it strikes.
         var bay = career.Site.DockNode;
         var feed = new List<AimCandidate>();
         captain.Targeting.Objectives?.Invoke(feed);
@@ -3289,6 +3341,10 @@ internal static class CareerSuites
                 && feed.Any(c => c.Source is ObjectiveSite { Node: Site.BoardingSite } s && s.Position.DistanceTo(bay.GlobalPosition) < 1f && c.Team == AimAssist.PlayerTeam)
                 && !feed.Any(c => c.Source is ObjectiveSite { Node: var n } && n == def.Node),
             $"the struck hull docks at its {bay?.Name}, marked for the captain in place of the hull ({string.Join(", ", feed.Select(c => (c.Source as ObjectiveSite)?.Node))})");
+        if (bay == null)
+        {
+            return;
+        }
 
         // Still in the launch's film this early: skipped, as a key press does, so the captain flies.
         PastTheLaunch(session);
@@ -3297,26 +3353,38 @@ internal static class CareerSuites
         ctx.Check(career.Ending == null, $"#431: head-on under the cargo bay boards nothing ({career.Ending})");
         WarpOnApproach(captain, career.Site.ApproachFrame!.Value);
         StepLive(session);
+        var off = career.Site.ApproachFrame!.Value.AffineInverse() * captain.WorldPosition;
         if (career.Ending is not { PrimaryMet: true, CaptainDown: false } ending)
         {
-            var off = career.Site.ApproachFrame!.Value.AffineInverse() * captain.WorldPosition;
             ctx.Check(false, $"the captain caught up from astern under the cargo bay boards the surrendered hull and wins the assault ({career.Ending}; captain at ({off.X:0},{off.Y:0},{off.Z:0}) in the dock's frame, at {captain.WorldVelocity.Length():0} m/s, in play {captain.InPlay}, held {captain.Held})");
             return;
         }
 
-        // The boarding under the hull's cargo bay, for the user's eye.
-        var side = Transform3D.Identity.Translated(host.GlobalPosition + new Vector3(0f, -40f, 420f)).LookingAt(host.GlobalPosition + (Vector3.Down * 60f), Vector3.Up);
-        if (Photograph(ctx, session, side, 55f) is { } shot)
+        ctx.Check(IsWhole() && captain.InPlay && off.Length() < 40f,
+            $"the boarded hull is alive and drawn whole, the captain at its bay ({off.X:0},{off.Y:0},{off.Z:0}) m in the dock's frame ({Whole()})");
+
+        // The boarding at the cargo bay, for the user's eye: close abeam of the bay, and the whole hull from below.
+        var side = host.GlobalTransform.Basis.X.Normalized();
+        string dir = System.IO.Path.Combine(ctx.ScratchDir, "career-zeppelin-assault");
+        System.IO.Directory.CreateDirectory(dir);
+        foreach (var (name, eye, look, fov) in new[]
         {
-            string png = System.IO.Path.Combine(ctx.ScratchDir, "career-zeppelin-assault", "boarding.png");
-            shot.SavePng(png);
-            ctx.Note($"the captain boarding {def.Node} from astern under its cargo bay: {png}");
+            ("boarding-at-bay", bay.GlobalPosition + (side * 110f) + (Vector3.Down * 30f), captain.WorldPosition, 50f),
+            ("boarding-whole-hull", host.GlobalPosition + (side * 520f) + (Vector3.Down * 120f), host.GlobalPosition + (Vector3.Down * 40f), 55f),
+        })
+        {
+            if (Photograph(ctx, session, Transform3D.Identity.Translated(eye).LookingAt(look, Vector3.Up), fov) is { } shot)
+            {
+                string png = System.IO.Path.Combine(dir, name + ".png");
+                shot.SavePng(png);
+                ctx.Note($"the captain boarding the struck, whole {def.Node} at its cargo bay: {png}");
+            }
         }
 
         var prize = ending.Result.Prizes.SingleOrDefault();
-        ctx.Check(ending.Met.Count == 2 && prize is { Kind: PrizeKind.Zeppelin } && prize.Node == def.Node && prize.Captives == tunes.PrizeZeppelinCaptives
+        ctx.Check(prize is { Kind: PrizeKind.Zeppelin } && prize.Node == def.Node && prize.Captives == tunes.PrizeZeppelinCaptives
                 && ending.Result.Crates.Values.Sum() == tunes.PrizeZeppelinCrates,
-            $"the captain under the cargo bay boards it: both objectives met, the result carries {prize} and {string.Join(", ", ending.Result.Crates)}");
+            $"the captain under the cargo bay boards it: the primary met, the result carries {prize} and {string.Join(", ", ending.Result.Crates)}");
 
         var starters = Enumerable.Range(0, ending.Result.Planes.Max(p => p.Plane) + 1)
             .Select(i => new CustomPlaneDef { Name = "Prize Plane " + i, Airframe = 5, Engine = 1 });
