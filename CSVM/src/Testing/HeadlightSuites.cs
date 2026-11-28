@@ -261,7 +261,7 @@ internal static class HeadlightSuites
             Collider = PlaneCollider.Build(model),
             PlayerIndex = index,
             IsHumanPiloted = true,
-            Projectiles = pool,
+            Weapons = { Projectiles = pool },
             RemotePoses = received,
             UseKeyboard = true,
             PadDevices = Array.Empty<int>(),

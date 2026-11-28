@@ -127,9 +127,9 @@ internal static class NetBotSkillSuites
             ctx.Check(scaled.WholeHealthMax < hull.WholeHealthMax,
                 $"ABLE-TO-FAIL CONTROL: the enemy scale would have cut the hull ({scaled.WholeHealthMax:0.#} against {hull.WholeHealthMax:0.#})");
 
-            ctx.Check(bots.All(b => b.Loadout != null && b.Loadout.Hardpoints.Count == person.Loadout!.Hardpoints.Count
-                                    && b.Loadout.FirableGuns.Count() == person.Loadout.FirableGuns.Count()),
-                $"and every bot carries the stock loadout the pane does ({person.Loadout?.Hardpoints.Count} hardpoints)");
+            ctx.Check(bots.All(b => b.Weapons.Loadout != null && b.Weapons.Loadout.Hardpoints.Count == person.Weapons.Loadout!.Hardpoints.Count
+                                    && b.Weapons.Loadout.FirableGuns.Count() == person.Weapons.Loadout.FirableGuns.Count()),
+                $"and every bot carries the stock loadout the pane does ({person.Weapons.Loadout?.Hardpoints.Count} hardpoints)");
             ctx.Check(flightRoster.AiAircraft.Count == 0,
                 $"no bot is one of the roster's AI ({flightRoster.AiAircraft.Count})");
         }

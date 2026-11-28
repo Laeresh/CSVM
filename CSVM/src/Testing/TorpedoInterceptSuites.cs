@@ -269,7 +269,7 @@ internal static class TorpedoInterceptSuites
             PlayerIndex = FlightRoster.ShooterIdBase,
             IsHumanPiloted = false,
             Pilot = pilot,
-            Projectiles = live,
+            Weapons = { Projectiles = live },
             UseKeyboard = false,
             PadDevices = Array.Empty<int>(),
             AllowPause = false,
@@ -277,7 +277,7 @@ internal static class TorpedoInterceptSuites
         try
         {
             ai.AddChild(aiModel);
-            ai.Loadout = Loadout.Bind(stock, aiModel, weapons);
+            ai.Weapons.Loadout = Loadout.Bind(stock, aiModel, weapons);
             ai.Setup(new FlightModel(stats), null, new CamParams(), aiPos, Origin);
             ctx.Host.AddChild(ai);
             ai.Team = AimAssist.PlayerTeam;

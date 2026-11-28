@@ -259,14 +259,14 @@ internal static class AiVesselTargetSuites
             PlayerIndex = FlightRoster.ShooterIdBase + (pilot != null ? 0 : 1),
             IsHumanPiloted = false,
             Pilot = pilot,
-            Projectiles = live,
+            Weapons = { Projectiles = live },
             UseKeyboard = false,
             PadDevices = Array.Empty<int>(),
             AllowPause = false,
             Team = team,
         };
         rig.AddChild(model);
-        rig.Loadout = Loadout.Bind(stock, model, weapons);
+        rig.Weapons.Loadout = Loadout.Bind(stock, model, weapons);
         rig.Setup(new FlightModel(stats, aiForcePath: true), null, new CamParams(), at, lookAt);
         rig.Name = name;
         ctx.Host.AddChild(rig);

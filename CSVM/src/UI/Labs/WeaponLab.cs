@@ -19,8 +19,8 @@ namespace CSVM.UI.Labs;
 /// <see cref="Flight.Airframe.FlightController"/>'s bound <see cref="Loadout"/>, and the aircraft's own
 /// trigger fires it. Guns arm the plane's gun groups, hardpoint weapons arm its pylons; picking a
 /// hardpoint weapon re-arms every pylon and rebuilds the mounted ordnance models. The mount
-/// stepper drives <see cref="Flight.Airframe.FlightController.SelectGunGroup"/> and
-/// <see cref="Flight.Airframe.FlightController.SelectPylon"/>, and "reset to stock" restores the launch
+/// stepper drives <see cref="Flight.Airframe.AircraftWeapons.SelectGunGroup"/> and
+/// <see cref="Flight.Airframe.AircraftWeapons.SelectPylon"/>, and "reset to stock" restores the launch
 /// fit. In a lab session the bound loadout is <see cref="Loadout.ForRig"/>'s, so any weapon
 /// reaches any mount without editing <c>stock_loadouts.json</c>. Full decode, including click-to-
 /// place: docs/architecture.md.
@@ -788,11 +788,11 @@ public sealed partial class WeaponLab : Node3D
         }
         if (_bank == Guns)
         {
-            _host.SelectGunGroup(_mountIndex);
+            _host.Weapons.SelectGunGroup(_mountIndex);
         }
         else
         {
-            _host.SelectPylon(_mountIndex);
+            _host.Weapons.SelectPylon(_mountIndex);
         }
         Log.Debug("weapons", $"weapon lab: mount {mount.Label} selected ({NodeNames(mount.Nodes)})");
     }
@@ -839,9 +839,9 @@ public sealed partial class WeaponLab : Node3D
         {
             return;
         }
-        _host.Ordnance?.Unmount();
-        _host.Ordnance = PylonOrdnance.Build(_loadout, _host.Projectiles, _host.InfiniteAmmo);
-        Log.Debug("weapons", $"weapon lab: hardpoints -> {w.Id} ({w.Name}) flyout='{w.Flyout?.Model ?? "-"}' per_pylon={_loadout.Hardpoints[0].Ammo} mounted={_host.Ordnance?.Count ?? 0} ordnance_nodes={CountOrdnanceNodes()}");
+        _host.Weapons.Ordnance?.Unmount();
+        _host.Weapons.Ordnance = PylonOrdnance.Build(_loadout, _host.Weapons.Projectiles, _host.Weapons.InfiniteAmmo);
+        Log.Debug("weapons", $"weapon lab: hardpoints -> {w.Id} ({w.Name}) flyout='{w.Flyout?.Model ?? "-"}' per_pylon={_loadout.Hardpoints[0].Ammo} mounted={_host.Weapons.Ordnance?.Count ?? 0} ordnance_nodes={CountOrdnanceNodes()}");
     }
 
     // How many ordnance bodies are actually parented to the rig's pylons right now, the
@@ -870,8 +870,8 @@ public sealed partial class WeaponLab : Node3D
         _autoFire = on;
         if (_host != null)
         {
-            _host.AutoFire = on && _bank == Guns;
-            _host.AutoFireRockets = on && _bank == Hardpoints;
+            _host.Weapons.AutoFire = on && _bank == Guns;
+            _host.Weapons.AutoFireRockets = on && _bank == Hardpoints;
         }
     }
 
@@ -951,7 +951,7 @@ public sealed partial class WeaponLab : Node3D
         _pickLabel.Text = _pickLine;
         _standoffLabel.Text = $"stand-off {_standoff:0} m";
         _autoFireToggle.ButtonPressed = _autoFire;
-        _infiniteAmmoToggle.ButtonPressed = _host is { InfiniteAmmo: true };
+        _infiniteAmmoToggle.ButtonPressed = _host is { Weapons.InfiniteAmmo: true };
         _cliLabel.Text = CliArgs();
         _suppress = false;
     }
@@ -968,7 +968,7 @@ public sealed partial class WeaponLab : Node3D
         var (ammo, cap) = m.Group is { } g ? (g.Ammo, g.Capacity)
             : m.Hp is { } h ? (h.Ammo, h.Capacity)
             : (0, 0);
-        return _host is { InfiniteAmmo: true }
+        return _host is { Weapons.InfiniteAmmo: true }
             ? $"ammo: ∞ of {cap}, nothing drains, no model hides"
             : $"ammo: {ammo} / {cap}";
     }
@@ -1132,7 +1132,7 @@ public sealed partial class WeaponLab : Node3D
         {
             if (!_suppress && _host != null)
             {
-                _host.InfiniteAmmo = on;
+                _host.Weapons.InfiniteAmmo = on;
                 SyncState();
             }
         };

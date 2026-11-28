@@ -314,7 +314,7 @@ internal static class CutsceneAiParkSuites
             Collider = PlaneCollider.Build(model),
             Damage = stats.DestroyableParts.Count > 0 || stats.VehicleHealth is > 0f
                 ? PlaneDamage.For(stats) : null,
-            Projectiles = pool,
+            Weapons = { Projectiles = pool },
             UseKeyboard = false,
             PadDevices = Array.Empty<int>(),
             AllowPause = false,

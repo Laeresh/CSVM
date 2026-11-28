@@ -1742,7 +1742,7 @@ internal static class CombatSuites
             pilot.Gunner = gunner;
             ai = BuildParkedRig(ctx, planesGamez, textures, stats, FlightRoster.ShooterIdBase,
                 aiPos, targetPos, live, stock, weapons, pilot);
-            ai.InfiniteAmmo = true;
+            ai.Weapons.InfiniteAmmo = true;
 
             target = BuildParkedRig(ctx, planesGamez, textures, stats, 0,
                 targetPos, targetPos + Vector3.Forward, live, stock, weapons, null);
@@ -1753,7 +1753,7 @@ internal static class CombatSuites
             gunner.AutoTarget = true;
             gunner.Target = target;
 
-            var gun = ai.Loadout!.FirableGuns.First();
+            var gun = ai.Weapons.Loadout!.FirableGuns.First();
             float armorDmg = gun.Weapon.ArmorDamage ?? 0f;
             ctx.Check(armorDmg > 0f && Mathf.IsEqualApprox(armorDmg, gun.Weapon.HealthDamage ?? -1f),
                 $"the stock gun's two damage magnitudes are equal ({gun.Weapon.Id}, {armorDmg:0.#}), the landed-round count's precondition");
@@ -2339,7 +2339,7 @@ internal static class CombatSuites
 
             // The other silent one: DefName keys stock_loadouts.json, which holds the eleven player
             // defs alone. An AI def name there binds nothing and the plane flies with no guns.
-            ctx.Check(spawned.Loadout != null,
+            ctx.Check(spawned.Weapons.Loadout != null,
                 $"the AI Fury is armed, its stock loadout still binds off the player def name");
         }
         finally
@@ -3076,7 +3076,7 @@ internal static class CombatSuites
                     Collider = PlaneCollider.Build(model),
                     Damage = new PlaneDamage(stats.DestroyableParts),
                     PlayerIndex = playerIndex,
-                    Projectiles = live,
+                    Weapons = { Projectiles = live },
                     UseKeyboard = false,
                     AllowPause = false,
                     // AI rigs on purpose: every check here reads a ledger, and the incoming-fire
@@ -3368,7 +3368,7 @@ internal static class CombatSuites
             var afterRespawn = new List<(Vector3 Pos, Vector3 Velocity)>();
             live.CollectLiveRounds(afterRespawn);
             live.Clear();
-            ctx.Check(ReferenceEquals(target.Projectiles, live) && afterRespawn.Count == 1,
+            ctx.Check(ReferenceEquals(target.Weapons.Projectiles, live) && afterRespawn.Count == 1,
                 $"respawning P{target.PlayerIndex + 1} leaves P{shooter.PlayerIndex + 1}'s live round in the shared pool ({afterRespawn.Count} live)");
 
             // --- the fused pass: one rocket across the nose gap. The fuse must hold while the
@@ -3540,7 +3540,7 @@ internal static class CombatSuites
                 Collider = PlaneCollider.Build(furyModel),
                 Damage = PlaneDamage.For(furyStats),
                 PlayerIndex = 3,
-                Projectiles = live,
+                Weapons = { Projectiles = live },
                 UseKeyboard = false,
                 AllowPause = false,
             };
@@ -3628,7 +3628,7 @@ internal static class CombatSuites
                     Collider = PlaneCollider.Build(model),
                     Damage = new PlaneDamage(stats.DestroyableParts),
                     PlayerIndex = playerIndex,
-                    Projectiles = live,
+                    Weapons = { Projectiles = live },
                     UseKeyboard = false,
                     AllowPause = false,
                     // The index says which: a shooter id at or past ShooterIdBase is an AI's. It
@@ -3768,13 +3768,13 @@ internal static class CombatSuites
             PlayerIndex = playerIndex,
             IsHumanPiloted = pilot == null,
             Pilot = pilot,
-            Projectiles = pool,
+            Weapons = { Projectiles = pool },
             UseKeyboard = false,
             PadDevices = System.Array.Empty<int>(),
             AllowPause = false,
         };
         rig.AddChild(model);
-        rig.Loadout = Loadout.Bind(stock, model, weapons);
+        rig.Weapons.Loadout = Loadout.Bind(stock, model, weapons);
         rig.Setup(new FlightModel(stats), null, new CamParams(), pos, lookAt);
         ctx.Host.AddChild(rig);
         rig.Held = true;

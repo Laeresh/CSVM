@@ -902,8 +902,8 @@ internal static class StuntRaceBotSuites
             }
 
             var racer = race.Of(BotSeat);
-            ctx.Check(racer?.Callsign == Callsign && bot.Loadout != null && pilot.Gunner is { AutoTarget: false, Target: null } && pilot.Rocketeer == null,
-                $"[{cell}] the bot races as '{racer?.Callsign}' with guns and no target of its own (loadout {bot.Loadout != null}, gunner auto {pilot.Gunner?.AutoTarget}, rocketeer {pilot.Rocketeer != null})");
+            ctx.Check(racer?.Callsign == Callsign && bot.Weapons.Loadout != null && pilot.Gunner is { AutoTarget: false, Target: null } && pilot.Rocketeer == null,
+                $"[{cell}] the bot races as '{racer?.Callsign}' with guns and no target of its own (loadout {bot.Weapons.Loadout != null}, gunner auto {pilot.Gunner?.AutoTarget}, rocketeer {pilot.Rocketeer != null})");
             ctx.Check(bots.RunsSawWorld,
                 $"ABLE-TO-FAIL CONTROL: [{cell}] the run table's world ray, at fill time, strikes the built world below {run.Zones[0].PathName}'s entry");
             bots.BotObjective = objective;

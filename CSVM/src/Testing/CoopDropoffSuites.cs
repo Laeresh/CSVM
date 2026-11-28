@@ -96,7 +96,7 @@ internal static class CoopDropoffSuites
             Collider = PlaneCollider.Build(model),
             PlayerIndex = FlightRoster.ShooterIdBase + index,
             IsHumanPiloted = true,
-            Projectiles = pool,
+            Weapons = { Projectiles = pool },
             UseKeyboard = false,
             PadDevices = Array.Empty<int>(),
             AllowPause = false,

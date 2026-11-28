@@ -49,16 +49,6 @@ public enum FlightControlHold
 /// </summary>
 public partial class FlightController : Node3D
 {
-    /// <summary><c>weapons.gunAmmoCap</c> (config.json) default: 0 = off, full stock gun capacity.
-    /// A positive value caps every firable gun group's load to that many rounds, a testing knob for
-    /// the low-ammo cases (chiefly the on-empty group hand-off) that thousands of stock rounds make
-    /// tedious to reach. Capped at each group's real capacity; the gauge reads full at the cap.</summary>
-    public const int GunAmmoCapDefault = 0;
-
-    /// <summary><c>weapons.ordnanceCap</c> (config.json) default: 0 = off, full stock pylon load,
-    /// the same knob as <see cref="GunAmmoCapDefault"/>, for hardpoints instead of gun groups.</summary>
-    public const int OrdnanceCapDefault = 0;
-
     /// <summary>Own-plane sound, if the sound archive was found (add as a child too).</summary>
     public FlightAudio? Audio;
 
@@ -164,41 +154,7 @@ public partial class FlightController : Node3D
     /// thresholds through the rig runtime. Optional.</summary>
     public DamageVisuals? Visuals;
 
-    /// <summary>This plane's stock loadout bound to its model, the gun groups (with independent
-    /// ammo counters) + hardpoints the firing code draws from. Null disables weapons.</summary>
-    public Loadout? Loadout;
-
-    /// <summary>The shared world's projectile/effect pool guns and hardpoints fire into. Null
-    /// disables weapons.</summary>
-    public ProjectilePool? Projectiles;
-
-    /// <summary>The FLYOUT-model rockets mounted under the wings, one per loaded pylon, hidden as
-    /// each pylon's ammo depletes. Rides the plane; null when nothing could be mounted (viewer, or a
-    /// chapter gamez lacking the prototype roots).</summary>
-    public PylonOrdnance? Ordnance;
-
-    /// <summary>The world's smoke screens, which a <c>SMOKE_SCREEN</c> pylon lays into instead of
-    /// spawning a round. Null in a session that runs no screens (the weapon lab, a suite): the
-    /// weapon then still spends its ammo and lays nothing.</summary>
-    public SmokeScreens? SmokeScreens;
-
-    /// <summary>--infinite-ammo: guns/hardpoints fire without depleting (frictionless testing).</summary>
-    public bool InfiniteAmmo;
-
-    /// <summary>--ammo=N: overrides both <c>weapons.gunAmmoCap</c> and <c>weapons.ordnanceCap</c> at
-    /// rig build, so the low-ammo start survives <c>--det</c> (which drops config.json entirely).
-    /// Null when the flag was absent, falls through to the config.json knobs.</summary>
-    public int? AmmoCapOverride;
-
-    /// <summary>--fire: hold the gun trigger down (scripted screenshot / soak runs), as a scripted
-    /// hold profile does for flight input.</summary>
-    public bool AutoFire;
-
-    /// <summary>--fire-rockets: hold the rocket trigger down (scripted screenshot / soak runs).
-    /// Unlike a human pull (one rocket per press), this auto-repeats at the launch cooldown.</summary>
-    public bool AutoFireRockets;
-
-    /// <summary>Forces <see cref="AutoLandPressed"/> true, the way <see cref="AutoFire"/> forces the
+    /// <summary>Forces <see cref="AutoLandPressed"/> true, the way <see cref="AircraftWeapons.AutoFire"/> forces the
     /// gun trigger: a suite's twin for the auto-land button, with no live key or pad to press.</summary>
     public bool AutoLand;
 
@@ -216,11 +172,6 @@ public partial class FlightController : Node3D
     /// <summary>Whether <c>LandingApproachRuntime</c>'s auto row currently passes for this
     /// aircraft, fed once a frame by the session that owns the trigger. Drives the HUD prompt.</summary>
     public bool AutoLandOffered;
-
-    /// <summary>--gun-select=N: the gun selector's initial firable group (0-based; 0 = the first
-    /// group, the default). Only one gun group fires at a time. A headless testing hook so a scripted
-    /// run can fire one group in isolation; interactively the selector cycles with F3 / gamepad D-pad Right.</summary>
-    public int InitialGunSelect;
 
     /// <summary>What <see cref="InputAction.ToggleGraphicsMode"/> does, set by the session for a
     /// seat somebody sits at: the launcher's live switch, which is process-wide rather than this
@@ -271,12 +222,6 @@ public partial class FlightController : Node3D
     /// a person's seat, so its contacts take a person's rule (<see cref="TakesPersonsContactRule"/>).
     /// Set by the seat assembler on every machine; world AI never sets it.</summary>
     public bool IsBotSeat;
-
-    /// <summary>This plane's carried turret gunners: built by the rig assembler from the
-    /// vehicle def's <c>turrets</c> block against <c>ai.zrd</c>, ticked from <see cref="SimStep"/>
-    /// (so a crash silences them), and collected into every shooter's aim-assist candidate set
-    /// through <see cref="ProjectilePool.CollectTurrets"/>. Empty on the six turretless airframes.</summary>
-    public TurretController[] Turrets = Array.Empty<TurretController>();
 
     /// <summary>The non-player input source: set (with <see cref="IsHumanPiloted"/> false), it
     /// replaces the keyboard/pad read each sim step, the way a scripted hold profile does for
@@ -511,8 +456,7 @@ public partial class FlightController : Node3D
     private float _grazeReactionCooldown;        // s left before the next touchdown_* reaction
     private int _projectileHitsLogged;           // verification breadcrumb: the first few hits log
     private int _cannonHitsLogged;               // the same for the cannon cues; see LogsCannonHit
-    private FireControl? _fire;                  // the fire-control state machine; built in _Ready with the loadout
-    private GunGroup[] _firableGuns = Array.Empty<GunGroup>(); // the firable gun groups in _fire's slot order (muzzle nodes, live ammo)
+    private GunGroup[] _firableGuns = Array.Empty<GunGroup>(); // the firable gun groups in Weapons.Fire's slot order (muzzle nodes, live ammo)
     private GunAimSlot[][] _aimSlots = Array.Empty<GunAimSlot[]>(); // per _firableGuns group, one slot per muzzle, B2's assist state
     private bool _aimLoggedFirst;                // verification breadcrumb: the assist's first snap logs once
     private bool _aimListsLogged;                // verification breadcrumb: the candidate list sizes log once
@@ -578,11 +522,11 @@ public partial class FlightController : Node3D
             Forward: NoseDirection,
             AttackRange: Pilot?.Machine?.AttackRange ?? 2000f,   // a machine's own unset default
             StructBias: Stats?.AiStructBias ?? 0f,
-            Pools: Projectiles,
+            Pools: Weapons.Projectiles,
             Structures: Destructibles,
-            Loadout: Loadout,
+            Loadout: Weapons.Loadout,
             Rocketeer: Pilot?.Rocketeer,
-            InfiniteAmmo: InfiniteAmmo));
+            InfiniteAmmo: Weapons.InfiniteAmmo));
         _aiWeapons = new AiWeaponsDrive(Acquisition);
     }
 
@@ -702,10 +646,6 @@ public partial class FlightController : Node3D
     /// <see cref="Setup"/> included. The suites read it to tell a handoff from a respawn.</summary>
     public int RespawnCount { get; private set; }
 
-    /// <summary>The pylon the hardpoint selector points at, or -1 before fire control is built.
-    /// </summary>
-    public int SelectedPylon => _fire?.SelectedPylon ?? -1;
-
     /// <summary>Seconds left on this aircraft's engine-dead timer, zero when the engine runs. The
     /// choker's one observable, since nothing else on that path changes (see
     /// <see cref="TryChokeEngine"/>).</summary>
@@ -753,6 +693,10 @@ public partial class FlightController : Node3D
     /// <summary>This seat's links to the session's modes: the stunt run, the race or Dogfight it sits
     /// in, their boards, and the session's rerun and restart.</summary>
     public SeatModes Modes { get; } = new();
+
+    /// <summary>This aircraft's weapons: the fit, the pool it fires into, the turret gunners and the
+    /// fire-control state machine this node builds in <c>_Ready</c> and steps.</summary>
+    public AircraftWeapons Weapons { get; } = new();
 
     /// <summary>The AI gunner's target acquisition: the decoded hold and the four-pool sweep behind
     /// it. Stepped from the sim step before the guns, which fire on the target it leaves on
@@ -1123,7 +1067,7 @@ public partial class FlightController : Node3D
             AddChild(Body);
             // ⚠ Register even an INERT plane: ApplyPresence keeps it off the aircraft layer, not
             // exclusion from this roster (the pool's fuse/blast passes walk it and read InPlay).
-            Projectiles?.RegisterAircraft(Body);
+            Weapons.Projectiles?.RegisterAircraft(Body);
         }
         // Setup's Respawn ran before this node was in the tree, so Body did not exist to switch
         // off then: re-assert an inert airframe's presence now that it does.
@@ -1131,17 +1075,17 @@ public partial class FlightController : Node3D
         SnapCamera();
 
         // One firing-state slot per firable gun group (turrets excluded, built inert).
-        if (Loadout != null)
+        if (Weapons.Loadout != null)
         {
             var firable = new List<GunGroup>();
-            foreach (var g in Loadout.FirableGuns)
+            foreach (var g in Weapons.Loadout.FirableGuns)
             {
                 firable.Add(g);
             }
             _firableGuns = firable.ToArray();
             int n = _firableGuns.Length;
             // --ammo=N wins over weapons.gunAmmoCap so the knob survives --det, which drops config.json.
-            int gunCap = AmmoCapOverride ?? Config.GetInt("weapons.gunAmmoCap", GunAmmoCapDefault);
+            int gunCap = Weapons.AmmoCapOverride ?? Config.GetInt("weapons.gunAmmoCap", AircraftWeapons.GunAmmoCapDefault);
             if (gunCap > 0)
             {
                 foreach (var g in _firableGuns)
@@ -1151,10 +1095,10 @@ public partial class FlightController : Node3D
                 }
             }
             // weapons.ordnanceCap / --ammo=N: the pylon equivalent of the gun cap above, same pattern.
-            int ordnanceCap = AmmoCapOverride ?? Config.GetInt("weapons.ordnanceCap", OrdnanceCapDefault);
+            int ordnanceCap = Weapons.AmmoCapOverride ?? Config.GetInt("weapons.ordnanceCap", AircraftWeapons.OrdnanceCapDefault);
             if (ordnanceCap > 0)
             {
-                foreach (var h in Loadout.Hardpoints)
+                foreach (var h in Weapons.Loadout.Hardpoints)
                 {
                     h.Capacity = Mathf.Min(h.Capacity, ordnanceCap);
                     h.Ammo = h.Capacity;
@@ -1162,8 +1106,8 @@ public partial class FlightController : Node3D
             }
             // The state machine sees the loadout through its node-free slot views; --gun-select
             // (0-based group index, clamped) seeds its cursor.
-            _fire = new FireControl(_firableGuns, Loadout.Hardpoints,
-                AutoFireRockets, InfiniteAmmo, InitialGunSelect, Loadout.PylonStepOrder);
+            Weapons.Fire = new FireControl(_firableGuns, Weapons.Loadout.Hardpoints,
+                Weapons.AutoFireRockets, Weapons.InfiniteAmmo, Weapons.InitialGunSelect, Weapons.Loadout.PylonStepOrder);
             _gunLoggedFirst = new bool[n];
 
             // One aim-assist slot per muzzle, seeded to "no assist" (both directions local
@@ -1187,7 +1131,7 @@ public partial class FlightController : Node3D
                 _aimSlots[gi] = slots;
             }
 
-            _pilotHud.BindWeaponGauges(n, Loadout.Hardpoints.Count);
+            _pilotHud.BindWeaponGauges(n, Weapons.Loadout.Hardpoints.Count);
         }
     }
 
@@ -1325,13 +1269,13 @@ public partial class FlightController : Node3D
     /// Decode: docs/org/multiplayer-rearm.md.</summary>
     public void Rearm()
     {
-        int pylon = _fire?.SelectedPylon ?? -1;
+        int pylon = Weapons.Fire?.SelectedPylon ?? -1;
         Damage?.Reset();
         Visuals?.Reset();
         RestockWeapons();
         if (pylon >= 0)
         {
-            _fire?.SelectPylon(pylon);
+            Weapons.Fire?.SelectPylon(pylon);
         }
     }
 
@@ -1604,20 +1548,8 @@ public partial class FlightController : Node3D
 
         // The selection, not a frame's pose: a held numpad key or a look-behind is not something a
         // hand-back can read, and the pilot's own view is what the episode owes them back.
-        Dressing.Show(_cam.ViewMode, _cam.FirstPerson, _renderPose.Basis, _cam, Shake?.Rotation ?? Vector3.Zero, Projectiles);
+        Dressing.Show(_cam.ViewMode, _cam.FirstPerson, _renderPose.Basis, _cam, Shake?.Rotation ?? Vector3.Zero, Weapons.Projectiles);
     }
-
-    /// <summary>Weapon lab: point the gun selector at a firable gun group (0-based, clamped),
-    /// the programmatic twin of F3 / D-pad Right, which only cycles. Interactively that cycle still
-    /// wins the next time it is pressed; <see cref="InitialGunSelect"/> is the _Ready-time
-    /// equivalent and cannot be re-applied once the rig is built.</summary>
-    public void SelectGunGroup(int index) => _fire?.SelectGunGroup(index);
-
-    /// <summary>Weapon lab: point the hardpoint selector at a pylon (0-based, clamped), the
-    /// programmatic twin of F5. Unlike F5 this lands on an EMPTY pylon too (the lab picks a mount to
-    /// look at, not a mount to fire); the firing path's own armed scan still advances off it when
-    /// the trigger is pulled.</summary>
-    public void SelectPylon(int index) => _fire?.SelectPylon(index);
 
     /// <summary>Photo mode's forward onto <see cref="FlightHud.SetVisible"/>: the session drives it
     /// per rig and holds no HUD of its own.</summary>
@@ -1719,7 +1651,7 @@ public partial class FlightController : Node3D
         // The attacker queue (FUN_004b9770): whoever just shot this pilot goes to the END of the
         // queue `Next Enemy/Objective` walks backwards. The gate is a shooter on a DIFFERENT,
         // non-zero team, so a friendly-fire round records nothing.
-        if (Targeting.Selection != null && Projectiles?.RigOfShooter(shooter) is { } attacker
+        if (Targeting.Selection != null && Weapons.Projectiles?.RigOfShooter(shooter) is { } attacker
             && attacker.Team != Team && attacker.Team != AimAssist.NeutralTeam
             && Team != AimAssist.NeutralTeam)
         {
@@ -2127,26 +2059,26 @@ public partial class FlightController : Node3D
         if (!IsHumanPiloted && !RemoteOwned && Pilot is { Gunner: { } aiGunner } aiPilot)
         {
             _aiWeapons.Step(aiPilot, aiGunner, new AiWeaponsShooter(PlayerIndex, WorldPosition,
-                WorldVelocity, _model.Attitude, Projectiles != null ? _fire : null, SelectedGun(),
-                Loadout, InfiniteAmmo), dt);
+                WorldVelocity, _model.Attitude, Weapons.Projectiles != null ? Weapons.Fire : null, SelectedGun(),
+                Weapons.Loadout, Weapons.InfiniteAmmo), dt);
         }
 
         // Weapons: poll the raw held controls, let FireControl decide (selector edges, fire
         // clocks, ammo draw-down, cues), then perform its outcome against the pool and audio.
         // Off for a remote airframe, whose rounds come from its owner's fire events.
-        if (_fire != null && !RemoteOwned)
+        if (Weapons.Fire != null && !RemoteOwned)
         {
             // The weapon lab flips these on the public fields at runtime (bank switch, toggles;
             // GameSession also sets InfiniteAmmo post-_Ready), mirror them into the machine.
-            _fire.AutoFireRockets = AutoFireRockets;
-            _fire.InfiniteAmmo = InfiniteAmmo;
+            Weapons.Fire.AutoFireRockets = Weapons.AutoFireRockets;
+            Weapons.Fire.InfiniteAmmo = Weapons.InfiniteAmmo;
             var fireInputs = _controls.Selectors(CommandsHeld);
             // A null pool could spawn nothing, feed the triggers as released so no ammo is
             // decided away on rounds that could never fire. An AI pilot's gunner IS its
             // trigger; without one the raw controls (--fire's AutoFire included) decide.
-            fireInputs.FireHeld = Projectiles != null
+            fireInputs.FireHeld = Weapons.Projectiles != null
                 && (!IsHumanPiloted && Pilot?.Gunner is { } g ? g.WantsFire : FirePressed());
-            fireInputs.RocketHeld = Projectiles != null
+            fireInputs.RocketHeld = Weapons.Projectiles != null
                 && (!IsHumanPiloted && Pilot?.Rocketeer is { } r ? r.WantsFire : RocketFirePressed());
             // The assist's forget + catch-up pass (docs/org/aim-assist.md "Per frame"), ticked on
             // the PRE-shot state; must run before a round out this frame restamps last-update.
@@ -2159,9 +2091,9 @@ public partial class FlightController : Node3D
                         _model.Stats.StickyBulletForgetInterval, _model.Stats.StickyBulletCatchupRate);
                 }
             }
-            ApplyFireOutcome(_fire.Step(dt, fireInputs));
+            ApplyFireOutcome(Weapons.Fire.Step(dt, fireInputs));
         }
-        Ordnance?.Update(InfiniteAmmo);   // hide a pylon's mounted rocket the moment it fired its last
+        Weapons.Ordnance?.Update(Weapons.InfiniteAmmo);   // hide a pylon's mounted rocket the moment it fired its last
 
         // The carried turret gunners: each tracks and fires on its own, into the same
         // shared pool, under this pilot's shooter id. The crash branch above already returned,
@@ -2172,7 +2104,7 @@ public partial class FlightController : Node3D
         // rounds arrive here as fire events, so running it here too would double every burst.
         if (!RemoteOwned)
         {
-            foreach (var turret in Turrets)
+            foreach (var turret in Weapons.Turrets)
             {
                 turret.SimStep(dt);
                 turretShots += turret.ShotsFired;
@@ -2434,7 +2366,7 @@ public partial class FlightController : Node3D
                 Look.CutAway();
             // Keyed to the pose this frame actually took, not to the selection, a look-behind
             // puts the camera outside the aircraft and must bring its body back while held.
-            Dressing.Show(_cam.ViewMode, firstPersonPose, _renderPose.Basis, _cam, Shake?.Rotation ?? Vector3.Zero, Projectiles);
+            Dressing.Show(_cam.ViewMode, firstPersonPose, _renderPose.Basis, _cam, Shake?.Rotation ?? Vector3.Zero, Weapons.Projectiles);
             _cam.LogView(logged, _model.Position, _model.Attitude);
         }
 
@@ -2447,7 +2379,7 @@ public partial class FlightController : Node3D
         // per-frame candidate pass runs first and a handler then steps the list it just built.
         if (Targeting.Selection != null && IsHumanPiloted)
         {
-            Targeting.Step(Targeting.Selection, new TargetingFrame(Projectiles, SurfaceVehicles, Team,
+            Targeting.Step(Targeting.Selection, new TargetingFrame(Weapons.Projectiles, SurfaceVehicles, Team,
                 _model.Position, _model.Attitude, SelectedOrdnance(), InPlay, PlayerIndex,
                 _pilotHud.TargetHud), simDt);
         }
@@ -2525,7 +2457,7 @@ public partial class FlightController : Node3D
         WindStreaks = null;
         Modes.Race?.Remove(PlayerIndex);
         Modes.Race = null;
-        SmokeScreens = null;
+        Weapons.SmokeScreens = null;
         PauseState = null;
         Targeting.SubParts = null;
         Targeting.Objectives = null;
@@ -2724,7 +2656,7 @@ public partial class FlightController : Node3D
     // Space / gamepad B, the gun trigger (caller drives the fire-rate clock);
     // `--fire` holds it down for unattended runs, and stays outside the latch because no re-entry
     // press put it down. Gamepad B is also the menu's Back, so a pause-sheet dismiss reaches here.
-    private bool FirePressed() => AutoFire || ReadLatched(InputAction.FireGuns);
+    private bool FirePressed() => Weapons.AutoFire || ReadLatched(InputAction.FireGuns);
 
     // F / gamepad A, the rocket trigger. One discrete pull launches one rocket (holding
     // does NOT auto-repeat; only the 1.0 s cooldown gates it), and `--fire-rockets` auto-repeats
@@ -2812,7 +2744,7 @@ public partial class FlightController : Node3D
         Vector3 reticleOrigin = default;
         Vector3 reticleNose = default;
         Vector3 inheritedVelocity = default;
-        if (_pilotHud.DrawsReticle && !Crashed && Loadout != null && _fire != null
+        if (_pilotHud.DrawsReticle && !Crashed && Weapons.Loadout != null && Weapons.Fire != null
             && SelectedGun() is { } sel)
         {
             reticleGun = sel;
@@ -2839,9 +2771,9 @@ public partial class FlightController : Node3D
             SimDt = simDt,
             DamageSummary = _pilotHud.DrawsTextBlock ? Damage?.Summary() : null,
             StuntStatusLine = Modes.Stunt != null && _pilotHud.NeedsStuntStatusLine ? Modes.Stunt.StatusLine() : null,
-            Loadout = Loadout,
-            GunSelect = _fire?.GunSel ?? 0,
-            PylonSelect = _fire?.SelectedPylon ?? 0,
+            Loadout = Weapons.Loadout,
+            GunSelect = Weapons.Fire?.GunSel ?? 0,
+            PylonSelect = Weapons.Fire?.SelectedPylon ?? 0,
             NitroInstalled = Nitro.Installed,
             NitroBoosting = Nitro.Boosting,
             NitroChargeFrac = Nitro.ChargeFraction,
@@ -2880,11 +2812,11 @@ public partial class FlightController : Node3D
     // gunner all read this one answer.
     private GunGroup? SelectedGun()
     {
-        if (_fire == null || _fire.GunSel < 0 || _fire.GunSel >= _firableGuns.Length)
+        if (Weapons.Fire == null || Weapons.Fire.GunSel < 0 || Weapons.Fire.GunSel >= _firableGuns.Length)
         {
             return null;
         }
-        var g = _firableGuns[_fire.GunSel];
+        var g = _firableGuns[Weapons.Fire.GunSel];
         return g.Muzzles.Count > 0 ? g : null;
     }
 
@@ -2896,12 +2828,12 @@ public partial class FlightController : Node3D
     // The gun selector can never open the gate: no gun in this install authors LOCK_ON.
     private WeaponDef? SelectedOrdnance()
     {
-        if (Loadout is not { Hardpoints.Count: > 0 } fit || _fire == null)
+        if (Weapons.Loadout is not { Hardpoints.Count: > 0 } fit || Weapons.Fire == null)
         {
             return null;
         }
 
-        int pylon = _fire.SelectedPylon;
+        int pylon = Weapons.Fire.SelectedPylon;
         return pylon >= 0 && pylon < fit.Hardpoints.Count ? fit.Hardpoints[pylon].Weapon : null;
     }
 
@@ -2961,15 +2893,15 @@ public partial class FlightController : Node3D
     {
         var inheritVel = _model.VelocityDir * _model.Speed;
         // Built ONCE for this tick's rounds, not per barrel: the same four lists feed every muzzle.
-        if (outcome.GunShots.Count > 0 && Projectiles != null)
+        if (outcome.GunShots.Count > 0 && Weapons.Projectiles != null)
         {
             _aimCandidates.Clear();
             // A racer's rounds reach no aircraft, so its assist must not bend them toward one.
             if (!Modes.Racing)
-                Projectiles.CollectAircraft(_aimCandidates);
+                Weapons.Projectiles.CollectAircraft(_aimCandidates);
             SurfaceVehicles?.CollectVehicles(_aimCandidates);
-            Projectiles.CollectTurrets(_aimCandidates);
-            Projectiles.CollectFusedOrdnance(_aimCandidates);
+            Weapons.Projectiles.CollectTurrets(_aimCandidates);
+            Weapons.Projectiles.CollectFusedOrdnance(_aimCandidates);
             if (Destructibles != null)
             {
                 _aimCandidates.AddStructures(Destructibles);
@@ -2998,7 +2930,7 @@ public partial class FlightController : Node3D
             var g = _firableGuns[gi];
             var muzzle = g.Muzzles[mi];
             var aimDir = AssistedGunDirection(g.Weapon, gi, mi, muzzle, planeBasis, inheritVel, aimNow);
-            Projectiles!.Spawn(g.Weapon, muzzle.GlobalTransform, inheritVel, PlayerIndex, muzzle, aimDir, Team);
+            Weapons.Projectiles!.Spawn(g.Weapon, muzzle.GlobalTransform, inheritVel, PlayerIndex, muzzle, aimDir, Team);
             // The assisted direction, not the barrel's. Every other machine spawns the round this
             // machine decided on rather than re-running a scan against its own world.
             WeaponFired?.Invoke(g.Weapon, muzzle.GlobalPosition, aimDir);
@@ -3020,7 +2952,7 @@ public partial class FlightController : Node3D
         }
         if (outcome.RocketPylon >= 0)
         {
-            var hp = Loadout!.Hardpoints[outcome.RocketPylon];
+            var hp = Weapons.Loadout!.Hardpoints[outcome.RocketPylon];
             var rocketAim = OrdnanceLaunchDir(IsHumanPiloted, planeBasis, hp.Weapon.Rear,
                 !IsHumanPiloted && Pilot?.Rocketeer is { } launcher ? launcher.LaunchDirWorld : null);
             // The round's target, the second half of `ProjectilePool.SteeringStepRuns`'s gate: a
@@ -3032,11 +2964,11 @@ public partial class FlightController : Node3D
             // played the FIRE row's sound and animation. Ammo and the fire clock are already spent.
             if (hp.Weapon.SmokeScreenTime is { } screenTime)
             {
-                SmokeScreens?.Lay(this, screenTime);
+                Weapons.SmokeScreens?.Lay(this, screenTime);
             }
             else
             {
-                Projectiles!.Spawn(hp.Weapon, hp.Pylon.GlobalTransform, inheritVel, PlayerIndex, hp.Pylon,
+                Weapons.Projectiles!.Spawn(hp.Weapon, hp.Pylon.GlobalTransform, inheritVel, PlayerIndex, hp.Pylon,
                     rocketAim, Team, launchTarget);
             }
             // Sent for a smoke launch too, so every other machine lays the screen behind its copy.
@@ -3051,7 +2983,7 @@ public partial class FlightController : Node3D
             if (_rocketsLaunched < 12)
             {
                 _rocketsLaunched++;
-                Log.Info("weapons", $"rocket: {Name} launched {hp.Weapon.Id} ({hp.Weapon.Name}) from pylon{hp.Index} {PlaneFramed(hp.Pylon.GlobalPosition)}, {(InfiniteAmmo ? "∞" : hp.Ammo.ToString(CultureInfo.InvariantCulture))} left on that pylon");
+                Log.Info("weapons", $"rocket: {Name} launched {hp.Weapon.Id} ({hp.Weapon.Name}) from pylon{hp.Index} {PlaneFramed(hp.Pylon.GlobalPosition)}, {(Weapons.InfiniteAmmo ? "∞" : hp.Ammo.ToString(CultureInfo.InvariantCulture))} left on that pylon");
             }
         }
         // Exactly one of the two is built per rig, so both lines run and the null one no-ops: a pilot
@@ -3086,26 +3018,10 @@ public partial class FlightController : Node3D
         return Log.Format($"({p.X:0.00},{p.Y:0.00},{p.Z:0.00})");
     }
 
-    // Every slot back to its full load, the fire clocks and dry warnings reset, the gun loop off.
-    // ⚠ Never clear Projectiles here: it is the session's one shared pool, every pilot's rounds.
+    // Every slot back to its full load and the fire machine reset, with the gun loop off.
     private void RestockWeapons()
     {
-        if (Loadout == null)
-        {
-            return;
-        }
-        // The loadout-wide top-up covers the inert turret groups too, and runs even before _Ready
-        // has built the state machine (Setup's pre-tree Respawn). FireControl.Refill re-tops its
-        // own slots with the same values and resets the machine (clocks, cursors, dry warnings).
-        foreach (var g in Loadout.Guns)
-        {
-            g.Ammo = g.Capacity;
-        }
-        foreach (var h in Loadout.Hardpoints)
-        {
-            h.Ammo = h.Capacity;
-        }
-        _fire?.Refill();
+        Weapons.Restock();
         StopGunLoop();
     }
 
@@ -3313,7 +3229,7 @@ public partial class FlightController : Node3D
     // The next live tick restarts whatever is still wanted.
     private void StopPositionalLoops()
     {
-        foreach (var turret in Turrets)
+        foreach (var turret in Weapons.Turrets)
             turret.Voice?.Stop();
         EngineAudio?.Stop();
         WeaponAudio?.Stop();
@@ -3720,7 +3636,7 @@ public partial class FlightController : Node3D
         // other AI keeps the decoded law.
         if (Pilot!.Rocketeer is { } rocketeer)
             rocketeer.IsBotSeat = IsBotSeat;
-        Pilot!.TorpedoLeadSpeed = IsBotSeat && GunnerAcquisition.ReadyGasbagPylon(Loadout, Pilot.Rocketeer, InfiniteAmmo) is { } torpedo
+        Pilot!.TorpedoLeadSpeed = IsBotSeat && GunnerAcquisition.ReadyGasbagPylon(Weapons.Loadout, Pilot.Rocketeer, Weapons.InfiniteAmmo) is { } torpedo
             ? torpedo.Weapon.Velocity ?? ProjectilePool.DefaultVelocity
             : null;
         var input = Pilot!.Next(_model, dt);

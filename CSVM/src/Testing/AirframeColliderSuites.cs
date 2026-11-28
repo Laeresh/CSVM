@@ -225,7 +225,7 @@ internal static class AirframeColliderSuites
                 Collider = PlaneCollider.Build(plane),
                 Damage = new PlaneDamage(stats.DestroyableParts),
                 PlayerIndex = TargetId,
-                Projectiles = live,
+                Weapons = { Projectiles = live },
                 UseKeyboard = false,
                 AllowPause = false,
                 IsHumanPiloted = false,

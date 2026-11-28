@@ -397,7 +397,7 @@ internal static class NetBotSuites
     }
 
     // An aeroplane's weapons by id, guns then pylons.
-    private static string Fit(FlightController plane) => plane.Loadout is not { } loadout ? ""
+    private static string Fit(FlightController plane) => plane.Weapons.Loadout is not { } loadout ? ""
         : string.Join(",", loadout.Guns.Select(g => g.Weapon.Id).Concat(loadout.Hardpoints.Select(h => h.Weapon.Id)));
 
     // Each end's aeroplane for the bot carries its callsign. The pane on that end names it so in the
@@ -411,7 +411,7 @@ internal static class NetBotSuites
         foreach (var (end, bot, pane) in ends)
         {
             var scan = new AimCandidateSet();
-            pane.Projectiles?.CollectAircraft(scan);
+            pane.Weapons.Projectiles?.CollectAircraft(scan);
             var pool = new TargetPool();
             pool.Rebuild(scan, null, pane.Team, pane);
             string? listed = pool.Enemy.Where(t => ReferenceEquals(t.Source, bot)).Select(t => t.DisplayName).FirstOrDefault();

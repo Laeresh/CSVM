@@ -430,7 +430,7 @@ internal static class CampaignLoopSuites
                     : null,
                 PlayerIndex = FlightRoster.ShooterIdBase,
                 IsHumanPiloted = true,
-                Projectiles = pool,
+                Weapons = { Projectiles = pool },
                 UseKeyboard = false,
                 PadDevices = Array.Empty<int>(),
                 AllowPause = false,

@@ -482,11 +482,11 @@ internal static class NetCustomPlaneSuites
             ? string.Join(",", damage.Parts.OrderBy(p => p.Key, StringComparer.Ordinal)
                 .Select(p => string.Format(inv, "{0}={1:0.##}/{2:0.##}", p.Key, p.Value.Def.MaxHp, p.Value.Def.MaxArmor)))
             : "none";
-        string guns = plane.Loadout is { } loadout
+        string guns = plane.Weapons.Loadout is { } loadout
             ? string.Join(",", loadout.Guns.OrderBy(g => g.Slot).Select(g => string.Format(inv, "{0}:{1}x{2}:{3}",
                 g.Slot, g.Weapon.Id, g.MuzzleCount, g.Capacity)))
             : "none";
-        int pylons = plane.Loadout?.Hardpoints.Count ?? -1;
+        int pylons = plane.Weapons.Loadout?.Hardpoints.Count ?? -1;
         string paint = plane.Scheme is { } s
             ? string.Format(inv, "{0}:{1}:{2}:{3} decals={4}/{5}/{6}", s.Pattern, s.Color1.ToHtml(), s.Color2.ToHtml(),
                 s.Color3.ToHtml(), s.NoseDecal, s.TailDecal, s.WingDecal)

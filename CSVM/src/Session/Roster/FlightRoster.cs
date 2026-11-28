@@ -252,7 +252,7 @@ public sealed class FlightRoster
         {
             var controller = _aiAssembler.Assemble(spawn, index, created => attempted = created);
             _aiAssemblyFault?.Invoke();
-            controller.SmokeScreens = _human.SmokeScreens;
+            controller.Weapons.SmokeScreens = _human.SmokeScreens;
             controller.Targeting.SubParts = _targetSubParts;
             Action<AiMode, AiMode, string>? modeChanged = null;
             Action<string>? rollLogged = null;
@@ -520,7 +520,7 @@ public sealed class FlightRoster
     // the initial build bound.
     private void BindSessionSinks(FlightController controller)
     {
-        controller.SmokeScreens = _human.SmokeScreens;
+        controller.Weapons.SmokeScreens = _human.SmokeScreens;
         controller.PauseState = _human.PauseState;
         controller.Targeting.SubParts = _targetSubParts;
         // ⚠ Never overwrite a feed the assembler already bound. A stunt pane gets its OWN run's

@@ -410,11 +410,11 @@ internal static class AirframeSwapSuites
     {
         var (roster, rig, before, cutscene, captured, _, _) = staged;
         ears[0] = captured.WorldPosition + new Vector3(30f, 0f, 0f);
-        var gunners = captured.Turrets.Where(t => t.Voice != null).ToList();
-        report.AppendLine($"'{call.Root}' carries {captured.Turrets.Length} turret gunner(s), {gunners.Count} voiced: " +
-            string.Join(", ", captured.Turrets.Select(t => $"{t.Label}(voice={t.Voice != null})")));
+        var gunners = captured.Weapons.Turrets.Where(t => t.Voice != null).ToList();
+        report.AppendLine($"'{call.Root}' carries {captured.Weapons.Turrets.Length} turret gunner(s), {gunners.Count} voiced: " +
+            string.Join(", ", captured.Weapons.Turrets.Select(t => $"{t.Label}(voice={t.Voice != null})")));
         ctx.Check(gunners.Count > 0,
-            $"the captured Balmoral carries a turret gunner with a voice of its own ({gunners.Count} of {captured.Turrets.Length})");
+            $"the captured Balmoral carries a turret gunner with a voice of its own ({gunners.Count} of {captured.Weapons.Turrets.Length})");
         if (gunners.Count == 0)
         {
             return;
@@ -445,7 +445,7 @@ internal static class AirframeSwapSuites
             return;
         }
 
-        string? loop = captured.Loadout?.Guns.Select(g => g.Weapon.LoopedSoundName)
+        string? loop = captured.Weapons.Loadout?.Guns.Select(g => g.Weapon.LoopedSoundName)
             .FirstOrDefault(n => !string.IsNullOrEmpty(n));
         captured.WeaponAudio?.StartGunLoop(loop);
         bool loopHeld = captured.WeaponAudio is { LoopSounding: true };
@@ -806,20 +806,20 @@ internal static class AirframeSwapSuites
         TextureArchive textures, StringBuilder report)
     {
         var wanted = AirframeSwapCodes.For(HangarSwapCode)!.Value;
-        ctx.Check(after.Loadout is { } fit && string.Equals(fit.Def.Def, wanted.Def, StringComparison.OrdinalIgnoreCase),
+        ctx.Check(after.Weapons.Loadout is { } fit && string.Equals(fit.Def.Def, wanted.Def, StringComparison.OrdinalIgnoreCase),
             $"the player is flying '{wanted.Def}'");
         ctx.Check(!before.Nitro.Installed && after.Nitro.Installed,
             $"with the nitrous injector the aircraft flown in did not have");
-        var guns = after.Loadout?.Def.Guns ?? new List<GunSpec>();
+        var guns = after.Weapons.Loadout?.Def.Guns ?? new List<GunSpec>();
         report.AppendLine($"guns: {string.Join(", ", guns.Select(g => $"{g.Caliber} cal x{g.Markers.Count}"))}; " +
-            $"hardpoints {after.Loadout?.Hardpoints.Count ?? 0}; " +
+            $"hardpoints {after.Weapons.Loadout?.Hardpoints.Count ?? 0}; " +
             $"armour {string.Join("/", (after.Damage?.Parts.Values ?? Enumerable.Empty<PlaneDamage.PartState>()).Select(p => p.Def.MaxArmor.ToString("0")))}; " +
             $"livery '{after.Scheme?.Label ?? "-"}' painted={after.Painter != null}");
         ctx.Check(guns.Count == 2 && guns[0].Caliber == 40 && guns[1].Caliber == 30,
             $"a 40 over a 30, the gun table 965 writes");
         ctx.Check(guns.Count == 2 && guns[0].Markers.Count == 2 && guns[1].Markers.Count == 2,
             $"both twinned");
-        ctx.Check(after.Loadout?.Hardpoints.Count == 2,
+        ctx.Check(after.Weapons.Loadout?.Hardpoints.Count == 2,
             $"two pylons, one a wing, rather than the stock Bloodhawk's own table");
         CheckSortieFitDropped(ctx, before, after, report);
         ctx.Check(after.Damage != null && after.Damage.Parts.Count == 4
@@ -893,7 +893,7 @@ internal static class AirframeSwapSuites
     // BOUND weapons rather than the def, since the bind is where a pick would still reach.
     private static bool Carries(FlightController plane, string pylonId, string ammo)
     {
-        if (plane.Loadout is not { } fit || fit.Hardpoints.Count == 0)
+        if (plane.Weapons.Loadout is not { } fit || fit.Hardpoints.Count == 0)
         {
             return false;
         }
@@ -942,7 +942,7 @@ internal static class AirframeSwapSuites
 
     private static string DescribeFit(FlightController plane)
     {
-        if (plane.Loadout is not { } fit)
+        if (plane.Weapons.Loadout is not { } fit)
         {
             return "unarmed";
         }
@@ -1041,11 +1041,11 @@ internal static class AirframeSwapSuites
         var wanted = AirframeSwapCodes.For(HangarSwapCode)!.Value;
         var stock = roster.SwapPlayerAirframe(rig, wanted.PlaneNode);
         var stockFit = StockLoadouts.Load().For(wanted.Def);
-        report.AppendLine($"stock rebuild: nitro={stock.Nitro.Installed} hardpoints={stock.Loadout?.Hardpoints.Count ?? 0} " +
+        report.AppendLine($"stock rebuild: nitro={stock.Nitro.Installed} hardpoints={stock.Weapons.Loadout?.Hardpoints.Count ?? 0} " +
             $"(stock table {stockFit?.Hardpoints?.Count ?? 0})");
         ctx.Check(!stock.Nitro.Installed,
             $"a swap onto '{wanted.PlaneNode}' with no build of its own installs no injector, so the nitrous is the Blue Streak's and never the airframe's");
-        ctx.Check(stock.Loadout?.Hardpoints.Count == (stockFit?.Hardpoints?.Count ?? 0),
+        ctx.Check(stock.Weapons.Loadout?.Hardpoints.Count == (stockFit?.Hardpoints?.Count ?? 0),
             $"and flies the stock hardpoint table");
     }
 
@@ -1284,9 +1284,9 @@ internal static class AirframeSwapSuites
         var wasNose = before.NoseDirection;
         float wasSpeed = before.WorldVelocity.Length();
         report.AppendLine(Describe("before", before));
-        ctx.Check(before.Loadout != null && before.Damage != null,
+        ctx.Check(before.Weapons.Loadout != null && before.Damage != null,
             $"the flown aircraft arrives with a bound fit and a damage ledger to swap out of");
-        string wasDef = before.Loadout!.Def.Def;
+        string wasDef = before.Weapons.Loadout!.Def.Def;
         ctx.Check(!string.Equals(wasDef, wanted.Def, StringComparison.OrdinalIgnoreCase),
             $"and it is not already '{wanted.Def}', so the swap has something to change");
 
@@ -1584,7 +1584,7 @@ internal static class AirframeSwapSuites
             $"(painted={after.Painter != null}, shipped-skins={after.ShippedSkins}), reference '{reference.Scheme?.Label ?? "-"}'; " +
             $"hull worst {after.Damage?.WorstFraction ?? 0f:0.00}");
         var wanted = AirframeSwapCodes.For(WarhawkSwapCode)!.Value;
-        ctx.Check(after.Loadout is { } fit && string.Equals(fit.Def.Def, wanted.Def, StringComparison.OrdinalIgnoreCase),
+        ctx.Check(after.Weapons.Loadout is { } fit && string.Equals(fit.Def.Def, wanted.Def, StringComparison.OrdinalIgnoreCase),
             $"the player is flying '{wanted.Def}'");
         ctx.Check(string.Equals(before.Scheme?.Pattern, LiveryResolver.DefaultPattern, StringComparison.OrdinalIgnoreCase),
             $"the aircraft flown in wore the pilot's default '{LiveryResolver.DefaultPattern}'");
@@ -1696,10 +1696,10 @@ internal static class AirframeSwapSuites
     {
         var stats = PlaneStats.Load(zrdr, wanted.PlaneNode);
         var stock = PlaneDamage.For(stats);
-        ctx.Check(after.Loadout is { } fit
+        ctx.Check(after.Weapons.Loadout is { } fit
                   && string.Equals(fit.Def.Def, wanted.Def, StringComparison.OrdinalIgnoreCase),
             $"the player is flying '{wanted.Def}', the def callback {wanted.Code} names");
-        var loadout = after.Loadout!;
+        var loadout = after.Weapons.Loadout!;
         int hardpoints = loadout.Hardpoints.Count;
         var wasStock = StockLoadouts.Load().For(wasDef);
         report.AppendLine($"hardpoints: {hardpoints} on '{wanted.Def}', " +
@@ -1731,9 +1731,9 @@ internal static class AirframeSwapSuites
     }
 
     private static string Describe(string when, FlightController controller) =>
-        $"{when}: def='{controller.Loadout?.Def.Def ?? "-"}' " +
-        $"hardpoints={controller.Loadout?.Hardpoints.Count ?? 0} " +
-        $"guns={controller.Loadout?.Guns.Count ?? 0} " +
+        $"{when}: def='{controller.Weapons.Loadout?.Def.Def ?? "-"}' " +
+        $"hardpoints={controller.Weapons.Loadout?.Hardpoints.Count ?? 0} " +
+        $"guns={controller.Weapons.Loadout?.Guns.Count ?? 0} " +
         $"armour={controller.Damage?.WholeArmorMax ?? 0f:0.#} " +
         $"zones={controller.Damage?.Parts.Count ?? 0} " +
         $"pos={controller.WorldPosition} speed={controller.WorldVelocity.Length():0.#}";

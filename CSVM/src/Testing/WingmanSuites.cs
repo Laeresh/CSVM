@@ -357,7 +357,7 @@ internal static class WingmanSuites
             wing = EngageRig(ctx, planesGamez, textures, aiStats, live, wingPos, false, pilot,
                 FlightRoster.ShooterIdBase + 1, AimAssist.PlayerTeam, stock, weapons,
                 () => { humans[0] = leaderRig.WorldPosition; return humans; });
-            var gun = wing.Loadout!.FirableGuns.First();
+            var gun = wing.Weapons.Loadout!.FirableGuns.First();
 
             // Pinned rather than flown: a bandit under its own stick drifts off the pair's course
             // and the leg would then measure the drift instead of the wingman. The pair closes on
@@ -551,7 +551,7 @@ internal static class WingmanSuites
         });
         if (stock != null && weapons != null)
         {
-            rig.Loadout = Loadout.Bind(stock, model, weapons);
+            rig.Weapons.Loadout = Loadout.Bind(stock, model, weapons);
         }
         rig.Setup(new FlightModel(stats, aiForcePath: pilot != null), null, new CamParams(),
             pos, pos + Vector3.Forward, LeaderThrottle, LeaderSpeedMps);

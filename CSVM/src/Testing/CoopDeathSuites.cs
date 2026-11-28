@@ -372,7 +372,7 @@ internal static class CoopDeathSuites
                     ? PlaneDamage.For(stats) : null,
                 PlayerIndex = FlightRoster.ShooterIdBase + index,
                 IsHumanPiloted = true,
-                Projectiles = _live,
+                Weapons = { Projectiles = _live },
                 UseKeyboard = false,
                 PadDevices = Array.Empty<int>(),
                 AllowPause = false,

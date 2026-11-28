@@ -207,16 +207,16 @@ internal sealed class AiFlightAssembler
             {
                 if (spawn.Fit is { } fit && _aircraft.StockLoadouts.For(stats.DefName) is { } fitBase)
                 {
-                    controller.Loadout = Loadout.BindWingman(fit.ApplyTo(fitBase), planeModel, _aircraft.WeaponDefs);
+                    controller.Weapons.Loadout = Loadout.BindWingman(fit.ApplyTo(fitBase), planeModel, _aircraft.WeaponDefs);
                 }
                 else if (stats.AiWeapons.Count > 0)
                 {
-                    controller.Loadout = Loadout.BindAi(stats.AiWeapons,
+                    controller.Weapons.Loadout = Loadout.BindAi(stats.AiWeapons,
                         stats.AiDefName ?? stats.DefName, planeModel, _aircraft.WeaponDefs);
                 }
                 else if (_aircraft.StockLoadouts.For(stats.DefName) is { } loadout)
                 {
-                    controller.Loadout = Loadout.Bind(loadout, planeModel, _aircraft.WeaponDefs);
+                    controller.Weapons.Loadout = Loadout.Bind(loadout, planeModel, _aircraft.WeaponDefs);
                 }
                 else
                 {
@@ -235,12 +235,12 @@ internal sealed class AiFlightAssembler
             // so a block whose net holds its pilot out of combat still shoots back.
             if (_aircraft.TurretDefs is { } turretDefs && stats.TurretMounts.Count > 0)
             {
-                controller.Turrets = TurretController.BuildCarried(
+                controller.Weapons.Turrets = TurretController.BuildCarried(
                     turretDefs, stats, planeModel, _aircraft.WeaponDefs, controller, _world.Projectiles,
                     new GunVoiceHome(controller, _world.Sounds, _world.SoundDefs, _world.HumanPositions));
-                if (controller.Turrets.Length > 0)
+                if (controller.Weapons.Turrets.Length > 0)
                 {
-                    Log.Info("weapons", $"ai: '{stats.DefName}' carries {controller.Turrets.Length} turret gunner(s) under shooter id {controller.PlayerIndex}");
+                    Log.Info("weapons", $"ai: '{stats.DefName}' carries {controller.Weapons.Turrets.Length} turret gunner(s) under shooter id {controller.PlayerIndex}");
                 }
             }
 
@@ -366,14 +366,14 @@ internal sealed class AiFlightAssembler
     /// and the pylon ordnance, hidden as its ammo depletes. Nothing without a loadout.</summary>
     internal static void HangLoadout(FlightController controller, FlightWorldBindings world)
     {
-        if (controller.Loadout == null)
+        if (controller.Weapons.Loadout == null)
         {
             return;
         }
 
         controller.Destructibles = world.WorldRuntime?.Destructibles;
         controller.SurfaceVehicles = world.SurfaceVehicles;
-        controller.Ordnance = PylonOrdnance.Build(controller.Loadout, world.Projectiles, controller.InfiniteAmmo);
+        controller.Weapons.Ordnance = PylonOrdnance.Build(controller.Weapons.Loadout, world.Projectiles, controller.Weapons.InfiniteAmmo);
     }
 
     // The airframe def's engagement volumes and dwell timers onto a mode machine.

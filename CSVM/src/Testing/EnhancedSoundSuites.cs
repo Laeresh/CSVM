@@ -231,13 +231,13 @@ internal static class EnhancedSoundSuites
                     Damage = new PlaneDamage(stats.DestroyableParts),
                     PlayerIndex = index,
                     IsHumanPiloted = human,
-                    Projectiles = pool,
+                    Weapons = { Projectiles = pool },
                     UseKeyboard = false,
                     PadDevices = System.Array.Empty<int>(),
                     AllowPause = false,
                 };
                 rig.AddChild(model);
-                rig.Loadout = Loadout.Bind(stock, model, weapons);
+                rig.Weapons.Loadout = Loadout.Bind(stock, model, weapons);
                 rig.Setup(new FlightModel(stats), null, new CamParams(), at, at + Vector3.Forward);
                 ctx.Host.AddChild(rig);
                 rig.Held = true;

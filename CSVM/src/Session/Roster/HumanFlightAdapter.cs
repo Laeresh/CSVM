@@ -370,8 +370,8 @@ internal sealed class HumanFlightAdapter
             // A bot carries its militia def's own weapons block, as that militia's campaign aircraft do.
             try
             {
-                controller.InfiniteAmmo = _policy.InfiniteAmmo;
-                controller.Loadout = Loadout.BindAi(militiaStats!.AiWeapons, militiaDef!, planeModel, _aircraft.WeaponDefs);
+                controller.Weapons.InfiniteAmmo = _policy.InfiniteAmmo;
+                controller.Weapons.Loadout = Loadout.BindAi(militiaStats!.AiWeapons, militiaDef!, planeModel, _aircraft.WeaponDefs);
                 AiFlightAssembler.HangLoadout(controller, _world);
                 Log.Info("flight", $"{tag}weapons: bot seat {pi} flies {militia!.Value.Name}'s '{militiaDef}' fit");
             }
@@ -397,10 +397,10 @@ internal sealed class HumanFlightAdapter
                 // The weapon lab flies the FULL-RIG loadout instead: every firepoint and
                 // every pylon the airframe carries, seeded from this same stock fit, so the
                 // panel can mount a weapon on a hardpoint the stock file never names.
-                controller.Loadout = _policy.WeaponLab
+                controller.Weapons.Loadout = _policy.WeaponLab
                     ? Loadout.ForRig(planeModel, _aircraft.WeaponDefs, ldef)
                     : Loadout.Bind(ldef, planeModel, _aircraft.WeaponDefs);
-                controller.Loadout.ApplyGunRefire(stats.GunRefireSeconds);
+                controller.Weapons.Loadout.ApplyGunRefire(stats.GunRefireSeconds);
                 // The gun aim assist's structure candidates (B4): the world's
                 // destructibles, when this session built a world at all.
                 controller.Destructibles = _world.WorldRuntime?.Destructibles;
@@ -408,29 +408,29 @@ internal sealed class HumanFlightAdapter
                 // list the aircraft roster feeds: the mission's surface vehicles, when this
                 // session built any.
                 controller.SurfaceVehicles = _world.SurfaceVehicles;
-                controller.InfiniteAmmo = _policy.InfiniteAmmo;
-                controller.AmmoCapOverride = _policy.AmmoCap;
-                controller.AutoFire = _policy.AutoFire;
-                controller.AutoFireRockets = _policy.AutoFireRockets;
+                controller.Weapons.InfiniteAmmo = _policy.InfiniteAmmo;
+                controller.Weapons.AmmoCapOverride = _policy.AmmoCap;
+                controller.Weapons.AutoFire = _policy.AutoFire;
+                controller.Weapons.AutoFireRockets = _policy.AutoFireRockets;
                 controller.Headlight.On = _policy.HeadlightOn;
-                controller.InitialGunSelect = _policy.GunSelect;
+                controller.Weapons.InitialGunSelect = _policy.GunSelect;
                 // --rocket=<wep_id>: swap every hardpoint's ordnance before the model is mounted.
                 // A testing hook, all 11 stock loadouts carry HE, so this is the only way to
                 // prove the mounted model varies by rocket type.
                 if (_policy.RocketOverride != null)
                 {
-                    controller.Loadout.ApplyRocketOverride(_aircraft.WeaponDefs, _policy.RocketOverride, verbose);
+                    controller.Weapons.Loadout.ApplyRocketOverride(_aircraft.WeaponDefs, _policy.RocketOverride, verbose);
                 }
                 // Hang the FLYOUT-model ordnance under the pylons, one body per pylon,
                 // hidden as its ammo depletes. Uses the same gamez prototype the round flies.
-                controller.Ordnance = PylonOrdnance.Build(controller.Loadout, _world.Projectiles, controller.InfiniteAmmo,
+                controller.Weapons.Ordnance = PylonOrdnance.Build(controller.Weapons.Loadout, _world.Projectiles, controller.Weapons.InfiniteAmmo,
                     controller.Dressing.Stereo, controller.Dressing.Visibility);
                 if (verbose)
                 {
                     int groups = 0;
-                    foreach (var _ in controller.Loadout.FirableGuns) { groups++; }
-                    Log.Info("flight", $"weapons: {groups} gun group(s), {controller.Loadout.Hardpoints.Count} hardpoint(s), guns=Space/pad-B rockets=F/pad-A, select guns=G/dpad-R rockets=H/dpad-L{(_policy.GunSelect != 0 ? $" [gun-select={_policy.GunSelect}]" : "")}{(_policy.InfiniteAmmo ? " (infinite ammo)" : "")}{(_policy.AmmoCap != null ? $" (--ammo={_policy.AmmoCap})" : "")}");
-                    if (controller.Ordnance is { } ord)
+                    foreach (var _ in controller.Weapons.Loadout.FirableGuns) { groups++; }
+                    Log.Info("flight", $"weapons: {groups} gun group(s), {controller.Weapons.Loadout.Hardpoints.Count} hardpoint(s), guns=Space/pad-B rockets=F/pad-A, select guns=G/dpad-R rockets=H/dpad-L{(_policy.GunSelect != 0 ? $" [gun-select={_policy.GunSelect}]" : "")}{(_policy.InfiniteAmmo ? " (infinite ammo)" : "")}{(_policy.AmmoCap != null ? $" (--ammo={_policy.AmmoCap})" : "")}");
+                    if (controller.Weapons.Ordnance is { } ord)
                     {
                         Log.Info("flight", $"pylon ordnance: {ord.Count} mounted rocket model(s){(_policy.RocketOverride != null ? $" (--rocket={_policy.RocketOverride})" : "")}");
                     }
@@ -453,15 +453,15 @@ internal sealed class HumanFlightAdapter
         {
             // ⚠ A human's carried gunner IS positional, unlike the pilot's own forward guns: the
             // original's turret path hands its sound slot a world position whoever owns the mount.
-            controller.Turrets = TurretController.BuildCarried(
+            controller.Weapons.Turrets = TurretController.BuildCarried(
                 turretDefs, stats, planeModel, _aircraft.WeaponDefs, controller, _world.Projectiles,
                 new GunVoiceHome(controller, _world.Sounds, _world.SoundDefs, _world.HumanPositions));
-            if (controller.Loadout != null)
-                TurretController.ArmFromLoadout(controller.Turrets, controller.Loadout, stats.GunRefireSeconds);
-            if (verbose && controller.Turrets.Length > 0)
+            if (controller.Weapons.Loadout != null)
+                TurretController.ArmFromLoadout(controller.Weapons.Turrets, controller.Weapons.Loadout, stats.GunRefireSeconds);
+            if (verbose && controller.Weapons.Turrets.Length > 0)
             {
                 var descs = new List<string>();
-                foreach (var t in controller.Turrets)
+                foreach (var t in controller.Weapons.Turrets)
                     descs.Add($"{t.Def.Title} ({t.Weapon.Id}, {t.Firepoints.Length} muzzle(s))");
                 Log.Info("flight", $"turrets: {string.Join(", ", descs)}");
             }
@@ -538,7 +538,7 @@ internal sealed class HumanFlightAdapter
             // The gun aiming reticle: the ballistic impact point of the selected gun
             // group at the convergence distance, drawn as the game's pipper. It visibly
             // trails the nose in a hard turn, and sits on the rounds in steady flight.
-            if (_aircraft.ReticleTex != null && controller.Loadout != null)
+            if (_aircraft.ReticleTex != null && controller.Weapons.Loadout != null)
             {
                 pilotHud.Reticle = ImpactReticle.Build(_aircraft.ReticleTex, rig.Camera);
                 if (verbose)

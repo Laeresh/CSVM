@@ -202,7 +202,7 @@ public partial class FlightController
         CollideDamageSink = build.CollideDamageSink;
         GrazeEffectSink = build.GrazeEffectSink;
         TouchdownDefs = build.TouchdownDefs;
-        Projectiles = build.Projectiles;
+        Weapons.Projectiles = build.Projectiles;
         HumanPositions = build.HumanPositions;
         UseKeyboard = build.UseKeyboard;
         Mouse.Allowed = build.MouseCaptureAllowed;

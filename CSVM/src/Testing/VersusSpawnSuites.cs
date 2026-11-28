@@ -350,7 +350,7 @@ internal static class VersusSpawnSuites
                 ? PlaneDamage.For(stats) : null,
             PlayerIndex = seat,
             IsHumanPiloted = true,
-            Projectiles = pool,
+            Weapons = { Projectiles = pool },
             UseKeyboard = false,
             PadDevices = Array.Empty<int>(),
             AllowPause = false,

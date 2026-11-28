@@ -285,7 +285,7 @@ internal static class IntroAircraftSuites
                 Collider = PlaneCollider.Build(model),
                 PlayerIndex = FlightRoster.ShooterIdBase,
                 IsHumanPiloted = true,
-                Projectiles = pool,
+                Weapons = { Projectiles = pool },
                 UseKeyboard = false,
                 PadDevices = Array.Empty<int>(),
                 AllowPause = false,

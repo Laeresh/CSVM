@@ -88,20 +88,20 @@ internal static class TargetingCandidateSuites
                 PlayerIndex = FlightRoster.ShooterIdBase,
                 IsHumanPiloted = false,
                 Pilot = pilot,
-                Projectiles = live,
+                Weapons = { Projectiles = live },
                 Destructibles = registry,
                 UseKeyboard = false,
                 PadDevices = System.Array.Empty<int>(),
                 AllowPause = false,
             };
             ai.AddChild(aiModel);
-            ai.Loadout = Loadout.Bind(stock, aiModel, weapons);
+            ai.Weapons.Loadout = Loadout.Bind(stock, aiModel, weapons);
             ai.Setup(new FlightModel(stats), null, new CamParams(), aiPos, structurePos);
             ctx.Host.AddChild(ai);
             ai.Held = true;
             ai.PlaceHeld(aiPos, structurePos);
 
-            var gun = ai.Loadout.FirableGuns.First();
+            var gun = ai.Weapons.Loadout.FirableGuns.First();
             void Step(int frames)
             {
                 for (int i = 0; i < frames; i++)
@@ -238,19 +238,19 @@ internal static class TargetingCandidateSuites
                 PlayerIndex = FlightRoster.ShooterIdBase,
                 IsHumanPiloted = false,
                 Pilot = pilot,
-                Projectiles = live,
+                Weapons = { Projectiles = live },
                 Destructibles = registry,
                 UseKeyboard = false,
                 PadDevices = System.Array.Empty<int>(),
                 AllowPause = false,
             };
             ai.AddChild(aiModel);
-            ai.Loadout = Loadout.Bind(stock, aiModel, weapons);
+            ai.Weapons.Loadout = Loadout.Bind(stock, aiModel, weapons);
             ai.Setup(new FlightModel(stats), null, new CamParams(), aiPos, aiPos + Vector3.Forward);
             ctx.Host.AddChild(ai);
             ai.Team = hostileTeam;
 
-            var gun = ai.Loadout.FirableGuns.First();
+            var gun = ai.Weapons.Loadout.FirableGuns.First();
             int ammoAtStart = gun.Ammo;
             float Dist() => ai!.WorldPosition.DistanceTo(enginePos);
             float startRange = Dist();
@@ -356,14 +356,14 @@ internal static class TargetingCandidateSuites
                     PlayerIndex = FlightRoster.ShooterIdBase,
                     IsHumanPiloted = false,
                     Pilot = pilot,
-                    Projectiles = live,
+                    Weapons = { Projectiles = live },
                     Destructibles = registry,
                     UseKeyboard = false,
                     PadDevices = System.Array.Empty<int>(),
                     AllowPause = false,
                 };
                 rig.AddChild(model);
-                rig.Loadout = loadout;
+                rig.Weapons.Loadout = loadout;
                 rig.Setup(new FlightModel(st), null, new CamParams(), pos, gasbagPos);
                 ctx.Host.AddChild(rig);
                 rig.Held = true;
@@ -384,7 +384,7 @@ internal static class TargetingCandidateSuites
             gunPilot.Gunner = Gunner();
             var gunModel = new PlaneBuilder(planesGamez, textures).Build(ctx.PlaneName);
             gunOnly = Rig(gunModel, gunStats, Loadout.Bind(stock, gunModel, weapons), gunPos, gunPilot);
-            bool gunOnlyHasTorpedo = gunOnly.Loadout!.Hardpoints.Any(h => h.Weapon.DamagesZeppelin);
+            bool gunOnlyHasTorpedo = gunOnly.Weapons.Loadout!.Hardpoints.Any(h => h.Weapon.DamagesZeppelin);
             ctx.Check(!gunOnlyHasTorpedo,
                 $"the control fit carries no DAMAGES_ZEPPELIN ordnance (plane={ctx.PlaneName})");
             gunOnly.SimStep(1f / 60f);
@@ -528,14 +528,14 @@ internal static class TargetingCandidateSuites
                     PlayerIndex = shooterId,
                     IsHumanPiloted = false,
                     Pilot = pilot,
-                    Projectiles = live,
+                    Weapons = { Projectiles = live },
                     Destructibles = registry,
                     UseKeyboard = false,
                     PadDevices = System.Array.Empty<int>(),
                     AllowPause = false,
                 };
                 rig.AddChild(model);
-                rig.Loadout = Loadout.Bind(stock, model, weapons);
+                rig.Weapons.Loadout = Loadout.Bind(stock, model, weapons);
                 rig.Setup(new FlightModel(st), null, new CamParams(), pos, lookAt);
                 ctx.Host.AddChild(rig);
                 rig.Held = true;
@@ -714,14 +714,14 @@ internal static class TargetingCandidateSuites
                     PlayerIndex = shooterId,
                     IsHumanPiloted = false,
                     Pilot = pilot,
-                    Projectiles = live,
+                    Weapons = { Projectiles = live },
                     Destructibles = registry,
                     UseKeyboard = false,
                     PadDevices = System.Array.Empty<int>(),
                     AllowPause = false,
                 };
                 rig.AddChild(model);
-                rig.Loadout = Loadout.Bind(stock, model, weapons);
+                rig.Weapons.Loadout = Loadout.Bind(stock, model, weapons);
                 rig.Setup(new FlightModel(st), null, new CamParams(), pos, new Vector3(0f, 500f, 0f));
                 ctx.Host.AddChild(rig);
                 rig.Held = true;
@@ -861,7 +861,7 @@ internal static class TargetingCandidateSuites
                     Collider = PlaneCollider.Build(model),
                     Damage = new PlaneDamage(st.DestroyableParts),
                     PlayerIndex = playerIndex,
-                    Projectiles = live,
+                    Weapons = { Projectiles = live },
                     UseKeyboard = false,
                     AllowPause = false,
                 };
@@ -876,13 +876,13 @@ internal static class TargetingCandidateSuites
             carrier = BuildRig(HostPlane, hostStats, 0, carrierPos);
             carrier.IsHumanPiloted = false;
             carrier.Team = TurretDef.DefaultTeamId;
-            carrier.Turrets = TurretController.BuildCarried(
+            carrier.Weapons.Turrets = TurretController.BuildCarried(
                 turretDefs, hostStats, carrier.PlaneModel!, weapons, carrier, live);
-            ctx.Check(carrier.Turrets.Length == 1,
-                $"the carrier's crewed mount resolves turrets={carrier.Turrets.Length}");
-            if (carrier.Turrets.Length != 1)
+            ctx.Check(carrier.Weapons.Turrets.Length == 1,
+                $"the carrier's crewed mount resolves turrets={carrier.Weapons.Turrets.Length}");
+            if (carrier.Weapons.Turrets.Length != 1)
                 return;
-            var carriedTurret = carrier.Turrets[0];
+            var carriedTurret = carrier.Weapons.Turrets[0];
 
             // A hand-placed emplacement: an authored standalone entry, its NODES/PARTS chain
             // repointed at nodes built here rather than a real chapter's placement, since this

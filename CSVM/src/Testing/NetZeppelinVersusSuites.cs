@@ -217,7 +217,7 @@ internal static class NetZeppelinVersusSuites
             {
                 Lockstep(1, peers);
                 live.Clear();
-                peers[0].SeatRigs[0].Controller!.Projectiles?.CollectLiveShooters(live);
+                peers[0].SeatRigs[0].Controller!.Weapons.Projectiles?.CollectLiveShooters(live);
                 hostShooters.UnionWith(live);
             }
 

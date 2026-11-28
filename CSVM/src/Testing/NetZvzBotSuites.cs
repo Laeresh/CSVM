@@ -239,7 +239,7 @@ internal static class NetZvzBotSuites
         var enemy = Parts(host, 0);
         var enemyGuns = enemy.OfType<TurretController>().ToList();
         var flyouts = new List<ProjectilePool.Flyout>();
-        bot.Projectiles?.CollectFlyouts(flyouts);
+        bot.Weapons.Projectiles?.CollectFlyouts(flyouts);
         var launched = flyouts.FirstOrDefault(f => f.Weapon.Torpedo);
         bool gunTook = false;
         object? gunned = null;
@@ -445,7 +445,7 @@ internal static class NetZvzBotSuites
         hull.OfType<DestructibleRegistry.Instance>().Where(p => p.LastShooter == bot.PlayerIndex);
     // The DAMAGES_ZEPPELIN rounds left on the bot's pylons.
     private static int Torpedoes(FlightController bot) =>
-        bot.Loadout?.Hardpoints.Where(hp => hp.Weapon.DamagesZeppelin).Sum(hp => hp.Ammo) ?? 0;
+        bot.Weapons.Loadout?.Hardpoints.Where(hp => hp.Weapon.DamagesZeppelin).Sum(hp => hp.Ammo) ?? 0;
     private static void Lockstep(int steps, params GameSession[] sessions)
     {
         for (int i = 0; i < steps; i++)

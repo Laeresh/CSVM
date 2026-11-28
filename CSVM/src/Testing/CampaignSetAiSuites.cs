@@ -327,10 +327,10 @@ internal static class CampaignSetAiSuites
             return;
         }
 
-        ctx.Same(2, bomber.Turrets.Length,
+        ctx.Same(2, bomber.Weapons.Turrets.Length,
             $"{Balmorals[2]} carries the two thirdp mounts its own def authors");
         TurretController? rear = null;
-        foreach (var t in bomber.Turrets)
+        foreach (var t in bomber.Weapons.Turrets)
         {
             if (RearTurretTitle.Equals(t.Def.Title, StringComparison.Ordinal))
             {
@@ -676,7 +676,7 @@ internal static class CampaignSetAiSuites
                 ? PlaneDamage.For(stats) : null,
             PlayerIndex = FlightRoster.ShooterIdBase - 1,
             IsHumanPiloted = true,
-            Projectiles = live,
+            Weapons = { Projectiles = live },
             UseKeyboard = false,
             PadDevices = Array.Empty<int>(),
             AllowPause = false,

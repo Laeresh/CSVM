@@ -110,7 +110,7 @@ internal static class NetTeamSuites
     {
         var own = peer.SeatRigs[seat].Controller!;
         var scan = new AimCandidateSet();
-        own.Projectiles?.CollectAircraft(scan);
+        own.Weapons.Projectiles?.CollectAircraft(scan);
         var sites = new List<AimCandidate>();
         own.Targeting.Objectives?.Invoke(sites);
         var pool = new TargetPool();

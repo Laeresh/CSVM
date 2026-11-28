@@ -542,10 +542,10 @@ internal static class FlightInputHandoffSuites
         pilot.PollPauseForTest(null);
         state.ForceResume();
         pilot.PollPauseForTest(null);
-        pilot.AutoFire = true;
+        pilot.Weapons.AutoFire = true;
         ctx.Check(pilot.GunTriggerReadsForTest(false),
             $"ABLE-TO-FAIL CONTROL: --fire fires through a resume with no button down at all");
-        pilot.AutoFire = false;
+        pilot.Weapons.AutoFire = false;
         pilot.PauseState = null;
     }
 
@@ -570,7 +570,7 @@ internal static class FlightInputHandoffSuites
                 ? PlaneDamage.For(stats) : null,
             PlayerIndex = FlightRoster.ShooterIdBase - 1,
             IsHumanPiloted = true,
-            Projectiles = live,
+            Weapons = { Projectiles = live },
             UseKeyboard = false,
             PadDevices = Array.Empty<int>(),
             AllowPause = false,

@@ -84,13 +84,13 @@ internal static class TurretDuelSuites
                 Damage = new PlaneDamage(aiStats.DestroyableParts),
                 PlayerIndex = FlightRoster.ShooterIdBase,
                 IsHumanPiloted = false,
-                Projectiles = live,
+                Weapons = { Projectiles = live },
                 UseKeyboard = false,
                 PadDevices = Array.Empty<int>(),
                 AllowPause = false,
             };
             plane.AddChild(model);
-            plane.Loadout = Loadout.Bind(stock, model, weapons);
+            plane.Weapons.Loadout = Loadout.Bind(stock, model, weapons);
             var parked = GunAt + Vector3.Back * 5000f;
             plane.Setup(new FlightModel(aiStats), null, new CamParams(), parked, parked + Vector3.Forward);
             ctx.Host.AddChild(plane);
@@ -198,7 +198,7 @@ internal static class TurretDuelSuites
                     Damage = new PlaneDamage(st.DestroyableParts),
                     PlayerIndex = shooterId,
                     IsHumanPiloted = human,
-                    Projectiles = live,
+                    Weapons = { Projectiles = live },
                     UseKeyboard = false,
                     PadDevices = Array.Empty<int>(),
                     AllowPause = false,
@@ -213,13 +213,13 @@ internal static class TurretDuelSuites
             }
 
             host = Rig(HostPlane, hostStats, 0, human: true, AimAssist.PlayerTeam, GunAt);
-            host.Turrets = TurretController.BuildCarried(turretDefs, hostStats, host.PlaneModel!, weapons, host, live);
-            ctx.Check(host.Turrets.Length == 1, $"the Kestrel's rear mount resolves turrets={host.Turrets.Length}");
-            if (host.Turrets.Length != 1)
+            host.Weapons.Turrets = TurretController.BuildCarried(turretDefs, hostStats, host.PlaneModel!, weapons, host, live);
+            ctx.Check(host.Weapons.Turrets.Length == 1, $"the Kestrel's rear mount resolves turrets={host.Weapons.Turrets.Length}");
+            if (host.Weapons.Turrets.Length != 1)
             {
                 return;
             }
-            var gunner = host.Turrets[0];
+            var gunner = host.Weapons.Turrets[0];
             gunner.Def.DetectionRange = 1200f;
             var here = gunner.WorldPosition;
 

@@ -100,7 +100,7 @@ public sealed partial class AircraftBody : AnimatableBody3D
         // Ahead of the router, which claims a networked hit before the controller sees it. Every
         // round simulated here is judged once, and a claim off the wire never comes through here.
         // A seat flown elsewhere carries no FlightAudio, so its replayed round sounds on no mix.
-        if (Rig.InPlay && Rig.Projectiles is { } pool
+        if (Rig.InPlay && Rig.Weapons.Projectiles is { } pool
             && pool.RigOfShooter(shooter) is { Audio: { } gunnerAudio } gunner
             && HitConfirmCue.Earns(weapon.IsGun, gunner.IsHumanPiloted, gunner.Team, Rig.Team))
         {

@@ -426,7 +426,7 @@ internal static class CampaignLaunchHookSuites
                 ? PlaneDamage.For(stats) : null,
             PlayerIndex = FlightRoster.ShooterIdBase - 1,
             IsHumanPiloted = true,
-            Projectiles = live,
+            Weapons = { Projectiles = live },
             UseKeyboard = false,
             PadDevices = Array.Empty<int>(),
             AllowPause = false,

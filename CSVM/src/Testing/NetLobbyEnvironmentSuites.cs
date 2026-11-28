@@ -295,8 +295,8 @@ internal static class NetLobbyEnvironmentSuites
     private static void Armed(TestContext ctx, GameSession[] peers)
     {
         var all = peers.SelectMany(p => p.SeatRigs.Select(r => r.Controller!)).ToArray();
-        ctx.Check(all.All(c => c.Modes.Racing && !c.Shootable && c.Loadout != null && (c.Turrets == null || c.Turrets.Length == 0)),
-            $"every aircraft on either machine races unshootable with its loadout and no carried gunner ({string.Join(", ", all.Select(c => $"{c.Modes.Racing}/{c.Shootable}/{c.Loadout != null}"))})");
+        ctx.Check(all.All(c => c.Modes.Racing && !c.Shootable && c.Weapons.Loadout != null && (c.Weapons.Turrets == null || c.Weapons.Turrets.Length == 0)),
+            $"every aircraft on either machine races unshootable with its loadout and no carried gunner ({string.Join(", ", all.Select(c => $"{c.Modes.Racing}/{c.Shootable}/{c.Weapons.Loadout != null}"))})");
     }
 
     // The ghost stamp on each machine. Its own seat names that seat's first-person layer. The seat

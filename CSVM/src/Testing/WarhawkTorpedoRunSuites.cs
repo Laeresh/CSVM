@@ -115,23 +115,23 @@ internal static class WarhawkTorpedoRunSuites
                 PlayerIndex = FlightRoster.ShooterIdBase,
                 IsHumanPiloted = false,
                 Pilot = pilot,
-                Projectiles = live,
+                Weapons = { Projectiles = live },
                 Destructibles = registry,
                 UseKeyboard = false,
                 PadDevices = System.Array.Empty<int>(),
                 AllowPause = false,
             };
             ai.AddChild(aiModel);
-            ai.Loadout = Loadout.BindAi(stats.AiWeapons, "bhatwarhawk", aiModel, weapons);
+            ai.Weapons.Loadout = Loadout.BindAi(stats.AiWeapons, "bhatwarhawk", aiModel, weapons);
             ai.Setup(new FlightModel(stats), null, new CamParams(), aiPos, aiPos + Vector3.Forward);
             ctx.Host.AddChild(ai);
             ai.Team = AimAssist.PlayerTeam + 1;
 
-            var torpedo = ai.Loadout.Hardpoints.First(h => h.Weapon.DamagesZeppelin);
+            var torpedo = ai.Weapons.Loadout.Hardpoints.First(h => h.Weapon.DamagesZeppelin);
             int torpedoesAtStart = torpedo.Ammo;
             // Its ordnance is torpedoes and nothing else: the def's other slot is a gun, so the
             // DAMAGES_ZEPPELIN match is what stands between this fit and an empty pylon walk.
-            ctx.Check(torpedoesAtStart > 0 && ai.Loadout.FirableGuns.Any(),
+            ctx.Check(torpedoesAtStart > 0 && ai.Weapons.Loadout.FirableGuns.Any(),
                 $"the shipped bhatwarhawk fit carries torpedoes and a gun ({torpedoesAtStart} on pylon{torpedo.Index})");
 
             string lastKey = string.Empty;
@@ -323,19 +323,19 @@ internal static class WarhawkTorpedoRunSuites
                 IsHumanPiloted = false,
                 IsBotSeat = botSeat,
                 Pilot = pilot,
-                Projectiles = live,
+                Weapons = { Projectiles = live },
                 Destructibles = registry,
                 UseKeyboard = false,
                 PadDevices = System.Array.Empty<int>(),
                 AllowPause = false,
             };
             ai.AddChild(aiModel);
-            ai.Loadout = Loadout.BindAi(stats.AiWeapons, "bhatwarhawk", aiModel, weapons);
+            ai.Weapons.Loadout = Loadout.BindAi(stats.AiWeapons, "bhatwarhawk", aiModel, weapons);
             ai.Setup(new FlightModel(stats), null, new CamParams(), aiPos, gasbagNode.Position);
             ctx.Host.AddChild(ai);
             ai.Team = AimAssist.PlayerTeam + 1;
 
-            var torpedo = ai.Loadout.Hardpoints.First(h => h.Weapon.DamagesZeppelin);
+            var torpedo = ai.Weapons.Loadout.Hardpoints.First(h => h.Weapon.DamagesZeppelin);
             int carried = torpedo.Ammo;
             for (int i = 0; i < 60 * Seconds && torpedo.Ammo == carried; i++)
             {

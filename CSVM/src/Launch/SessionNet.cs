@@ -997,7 +997,7 @@ internal sealed class SessionNet
         // A smoke launch lays the screen behind this copy and spawns nothing, as at the launch.
         if (weapon.SmokeScreenTime is { } screenTime)
         {
-            rig.SmokeScreens?.Lay(rig, screenTime);
+            rig.Weapons.SmokeScreens?.Lay(rig, screenTime);
             return;
         }
 

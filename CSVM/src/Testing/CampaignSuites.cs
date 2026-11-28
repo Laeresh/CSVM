@@ -2058,7 +2058,7 @@ internal static class CampaignSuites
                 ? Flight.Airframe.PlaneDamage.For(stats) : null,
             PlayerIndex = FlightRoster.ShooterIdBase + index,
             IsHumanPiloted = true,
-            Projectiles = live,
+            Weapons = { Projectiles = live },
             UseKeyboard = false,
             PadDevices = System.Array.Empty<int>(),
             AllowPause = false,

@@ -350,7 +350,7 @@ internal static class AiWaveLaunchHitchSuites
             Collider = PlaneCollider.Build(model),
             PlayerIndex = index,
             IsHumanPiloted = true,
-            Projectiles = live,
+            Weapons = { Projectiles = live },
             UseKeyboard = false,
             PadDevices = Array.Empty<int>(),
             AllowPause = false,

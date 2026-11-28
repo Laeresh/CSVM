@@ -84,13 +84,13 @@ internal static class TurretPlayerWeightSuites
                     Damage = new PlaneDamage(stats.DestroyableParts),
                     PlayerIndex = shooterId,
                     IsHumanPiloted = isHuman,
-                    Projectiles = live,
+                    Weapons = { Projectiles = live },
                     UseKeyboard = false,
                     PadDevices = Array.Empty<int>(),
                     AllowPause = false,
                 };
                 rig.AddChild(model);
-                rig.Loadout = Loadout.Bind(stock, model, weapons);
+                rig.Weapons.Loadout = Loadout.Bind(stock, model, weapons);
                 rig.Setup(new FlightModel(stats), null, new CamParams(), at, at + Vector3.Forward);
                 ctx.Host.AddChild(rig);
                 rig.Team = InstantActionRuntime.EnemyTeam;
