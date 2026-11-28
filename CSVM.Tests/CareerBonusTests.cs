@@ -41,11 +41,11 @@ public class CareerBonusTests
         var bonus = new BonusObjective(BonusKind.WeaponKill, 100, Weapon: asked);
         var other = asked == BonusWeapon.Guns ? BonusWeapon.Rockets : BonusWeapon.Guns;
         var wrong = Director(bonus);
-        wrong.CaptainKill(other);
-        wrong.CaptainKill(null);
+        wrong.GangFlight.CaptainKill(other);
+        wrong.GangFlight.CaptainKill(null);
         wrong.Step(1f);
         var right = Director(bonus);
-        right.CaptainKill(asked);
+        right.GangFlight.CaptainKill(asked);
         right.Step(1f);
 
         Assert.Empty(wrong.Ending!.Result.BonusesMet);
@@ -115,7 +115,7 @@ public class CareerBonusTests
         var director = Director(contract, new[] { FirstWave }, bonuses.ToArray());
         if (first.Kind == BonusKind.WeaponKill)
         {
-            director.CaptainKill(first.Weapon);
+            director.GangFlight.CaptainKill(first.Weapon);
         }
 
         director.Step(1f);
