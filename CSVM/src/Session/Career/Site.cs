@@ -158,7 +158,7 @@ internal sealed class Site
 
     /// <summary>The strike's supply dumps as objective sites on every pane's Enemy cycle, marked as
     /// the enemy's and dropped from the cycle once destroyed. A near sortie adds the hookup cone's
-    /// wide end (<see cref="CareerDirector.DockSite"/>), the gang's, shown while the way home is open. Null on a
+    /// wide end (<see cref="Mooring.DockSite"/>), the gang's, shown while the way home is open. Null on a
     /// sortie with neither.</summary>
     internal ObjectiveSites? Sites(Messages messages)
     {
@@ -167,7 +167,7 @@ internal sealed class Site
         var keys = dumps.Keys.ToList();
         if (_director.GangHull != null)
         {
-            keys.Add(CareerDirector.DockSite);
+            keys.Add(Mooring.DockSite);
         }
 
         if (_director.CargoRaid)
@@ -184,7 +184,7 @@ internal sealed class Site
         {
             Sides = key => dumps.TryGetValue(key, out var t)
                 ? new SiteSide(SiteTeam, "Supply Dump", "Defend", "Destroy", Shown: !t.Destroyed)
-                : key == CareerDirector.DockSite && _director.DockEntry?.Invoke() is { } entry
+                : key == Mooring.DockSite && _director.Mooring.DockEntry?.Invoke() is { } entry
                     ? new SiteSide(AimAssist.PlayerTeam, "Zeppelin Hookup", "Fly Through", "", Shown: _director.HookOpen, At: entry)
                     : key == BoardingSite && BoardingPoint() is { } point
                         ? new SiteSide(AimAssist.PlayerTeam, "Boarding Hook", "Fly Through", "", Shown: _surrendered && _capture == null, At: point)
@@ -197,14 +197,14 @@ internal sealed class Site
     {
         ObjectiveKind.DestroyTargets => _targets.Any(t => t.Prefab != MissionGenerator.FlakPrefab)
             && _targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).All(t => t.Destroyed),
-        ObjectiveKind.DestroyAce => _director.Enemies.Any(e => e.Flight.Ace) && _director.Enemies.Where(e => e.Flight.Ace).All(e => _down.Contains(e.Aircraft)),
+        ObjectiveKind.DestroyAce => _director.Opposition.Enemies.Any(e => e.Flight.Ace) && _director.Opposition.Enemies.Where(e => e.Flight.Ace).All(e => _down.Contains(e.Aircraft)),
         ObjectiveKind.DestroyCannons => _director.EnemyHull != null && Zeppelins?.CannonsDown(_director.EnemyHull.Node) == true,
         // B13: dead engines surrender the hull (StepPrize), so the hull falling or a boarding meets it.
         ObjectiveKind.DestroyZeppelin => _director.EnemyHull != null && Zeppelins != null && (Zeppelins.IsDead(_director.EnemyHull.Node) || _capture != null),
         ObjectiveKind.CaptureCargo => _capture != null && _docking == null,
         // B14: the hull still flying at the time, or nothing left to threaten it. A reserve not yet released is not down.
-        ObjectiveKind.EscortHull => _elapsed() >= CareerTunes.Default.EscortSeconds || (_director.Enemies.Count > 0 && _director.Enemies.All(e => _down.Contains(e.Aircraft))),
-        _ => _director.Enemies.Where(e => e.Flight.Wave == objective.Wave).All(e => _down.Contains(e.Aircraft)),
+        ObjectiveKind.EscortHull => _elapsed() >= CareerTunes.Default.EscortSeconds || (_director.Opposition.Enemies.Count > 0 && _director.Opposition.Enemies.All(e => _down.Contains(e.Aircraft))),
+        _ => _director.Opposition.Enemies.Where(e => e.Flight.Wave == objective.Wave).All(e => _down.Contains(e.Aircraft)),
     };
 
     // A base defence's hull (decision 20, A4's factors): the broadside engaged on every team hostile to its own (B11).
@@ -310,14 +310,14 @@ internal sealed class Site
         var tunes = CareerTunes.Default;
         if (!_surrendered)
         {
-            int down = _director.Enemies.Count(e => _down.Contains(e.Aircraft));
+            int down = _director.Opposition.Enemies.Count(e => _down.Contains(e.Aircraft));
             bool engines = Zeppelins.EnginesDead(prize.Node);
-            if (Boarding.Surrenders(engines, _director.Enemies.Count, down))
+            if (Boarding.Surrenders(engines, _director.Opposition.Enemies.Count, down))
             {
                 _surrendered = Zeppelins.Surrender(prize.Node);
                 _post(_hookpoint != null ? "THE ZEPPELIN STRIKES ITS COLOURS: FLY LEVEL UNDER ITS CRANE HOOK TO BOARD"
                     : "THE ZEPPELIN STRIKES ITS COLOURS: FLY LEVEL UNDER IT TO BOARD");
-                Log.Info("core", $"career: the prize {prize.Node} strikes its colours after {_elapsed():0.0} s ({(engines ? "its engines dead" : $"its escort of {_director.Enemies.Count} down")}), boarded level within {tunes.BoardingConeRadius:0} m of {tunes.BoardingConeLength:0} m under {(_hookpoint != null ? "its crane hook" : "it")}");
+                Log.Info("core", $"career: the prize {prize.Node} strikes its colours after {_elapsed():0.0} s ({(engines ? "its engines dead" : $"its escort of {_director.Opposition.Enemies.Count} down")}), boarded level within {tunes.BoardingConeRadius:0} m of {tunes.BoardingConeLength:0} m under {(_hookpoint != null ? "its crane hook" : "it")}");
             }
 
             return;
@@ -522,7 +522,7 @@ internal sealed class Site
             }
 
             plane.Held = true;
-            world.Play(CareerDirector.HookExtend);
+            world.Play(Mooring.HookExtend);
             var run = new DockingRun(world, plane, carriage, hookup, ride, leave);
             run.Place();
             return run;
@@ -544,7 +544,7 @@ internal sealed class Site
                 if (_unhook == null)
                 {
                     _unhook = new(_world, _carriage, _leave);
-                    _world.Play(CareerDirector.HookRetract);
+                    _world.Play(Mooring.HookRetract);
                 }
 
                 _unhook.Seek(_t - _ride.Duration);

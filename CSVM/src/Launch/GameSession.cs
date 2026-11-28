@@ -723,9 +723,9 @@ public partial class GameSession : Node3D
         if (_career != null)
         {
             _career.Ended += _careerSortieEnded ?? (_ => Log.Info("core", $"career: no menu to return to, flying on"));
-            _career.FilmPlaying = () => _cutscene?.Playing == true;
-            _career.BeginLaunchFilm = () => _cutscene?.BeginScripted(CareerDirector.LaunchFilm) == true;
-            _career.EndLaunchFilm = () => _cutscene?.EndScripted();
+            _career.Mooring.FilmPlaying = () => _cutscene?.Playing == true;
+            _career.Mooring.BeginLaunchFilm = () => _cutscene?.BeginScripted(Mooring.LaunchFilm) == true;
+            _career.Mooring.EndLaunchFilm = () => _cutscene?.EndScripted();
             _career.Relaunch.SwapCaptain = SwapCareerCaptain;
             _career.MissionAnim = _paths.Data.LoadMissionAnim;
         }
@@ -1838,7 +1838,7 @@ public partial class GameSession : Node3D
                 // its codes the instant startanims starts it, long before a rig exists.
                 Cutscenes = _cutscene != null ? CutsceneWorldNames : null,
                 LandingTriggers = _landings != null,
-                AdmitAnims = _career?.GangHull != null ? CareerDirector.HookupAnims : null,
+                AdmitAnims = _career?.GangHull != null ? Mooring.HookupAnims : null,
                 AdmitFrom = _career is { GangHull: not null, Mission.Zeppelin: { } mooring }
                     ? (mooring.Mission, () => _paths.Data.LoadMissionAnim(_spec.Chapter, mooring.Mission))
                     : null,
@@ -1897,11 +1897,11 @@ public partial class GameSession : Node3D
                 var cone = hull == null ? null : session.Landings.FirstOrDefault(a => !a.Auto && session.Runtime.FindNodes(a.Node, hull).Count > 0);
                 if (cone != null && session.Runtime.FindNodes(cone.Node, hull).FirstOrDefault() is { } coneNode)
                 {
-                    _career.DockEntry = () => coneNode.GlobalTransform * cone.BaseCentre;
+                    _career.Mooring.DockEntry = () => coneNode.GlobalTransform * cone.BaseCentre;
                 }
 
-                _career.HookArmed = _landings.Armed > 0;
-                Log.Info("core", $"career: {_landings.Armed} hookup row(s) armed on the gang's zeppelin{(_career.HookArmed ? "" : ", so no hookup ends this sortie and no ferry fee is charged")}");
+                _career.Mooring.HookArmed = _landings.Armed > 0;
+                Log.Info("core", $"career: {_landings.Armed} hookup row(s) armed on the gang's zeppelin{(_career.Mooring.HookArmed ? "" : ", so no hookup ends this sortie and no ferry fee is charged")}");
             }
         }
         // The screen wash. Set here rather than inside WorldSession for the same reason the

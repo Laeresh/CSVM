@@ -166,7 +166,7 @@ public sealed class AnimProgram
         }
 
         // A career sortie at the gang's zeppelin flies the Pandora's hookup, which no Instant
-        // Action mission lists (CareerDirector.HookupAnims). A name already loaded compiled is
+        // Action mission lists (Mooring.HookupAnims). A name already loaded compiled is
         // skipped by name, since a NAME1 reader def is keyed apart from its compiled twin.
         foreach (var def in everyShared?.Subset(admit!).Defs ?? Array.Empty<AnimDefinition>())
         {
