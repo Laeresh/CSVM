@@ -1990,6 +1990,11 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     internal int ApplyAdmittedResetsWithin(Node3D subtree, IReadOnlyCollection<string> except) =>
         ApplyResetStatesWithin(subtree, _program.AdmittedResets.Where(d => d.AnimName is not { } name || !except.Contains(name)));
 
+    /// <summary>Applies, within <paramref name="subtree"/>, the RESET_STATE of each of
+    /// <paramref name="defs"/>, another mission's definitions this world did not load. That is the
+    /// quiet-stage pose that mission gives a hull built here. Returns how many anchored there.</summary>
+    internal int ApplyResetsWithin(Node3D subtree, IEnumerable<AnimDefinition> defs) => ApplyResetStatesWithin(subtree, defs);
+
     /// <summary>Indexes one pooled copy of a library-root call template: everything
     /// <see cref="IndexStage"/> does, except the resolver's by-index map.
     /// ⚠ Never add a pooled copy to that map. Every copy carries the same compiled node indices, so

@@ -726,6 +726,7 @@ public partial class GameSession : Node3D
             _career.BeginLaunchFilm = () => _cutscene?.BeginScripted(CareerDirector.LaunchFilm) == true;
             _career.EndLaunchFilm = () => _cutscene?.EndScripted();
             _career.SwapCaptain = SwapCareerCaptain;
+            _career.MissionAnim = _paths.Data.LoadMissionAnim;
         }
 
         if (!ResolveCourse())

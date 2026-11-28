@@ -46,6 +46,9 @@ internal static class CareerSuites
     // A threat 3 cargo raid on Hawaii (B11): cargozep1 from M01 and its escort.
     private const ulong RaidSeed = 47;
 
+    // The world whose transport the cargo raid photographs beside Hawaii's: C2's cargozep2 from M05.
+    private const string RaidWorld = "C2";
+
     // A threat 3 escort on Hawaii far from the mooring (B14): cargozep1 from M01, three raiders then two.
     private const ulong EscortSeed = 9;
 
@@ -243,7 +246,7 @@ internal static class CareerSuites
 
     [Suite("career-mooring",
         "a --career-seed= patrol on C3 far from the mooring (seed 10) builds no zeppelin and shows no Pandora hull, and with a spare "
-        + "plane aboard the captain's down ends it at once with no relaunch offered; every other career "
+        + "plane aboard the captain's down ends it at once with no relaunch offered and the HUD saying why; every other career "
         + "flight checks its sortie's zeppelin, and a near one (seed 14136, seed 70) stands the mooring's Pandora alone at its record's seat, "
         + "every damage pool and gun on it on the player's team")]
     internal static void CareerMooring(TestContext ctx)
@@ -253,8 +256,9 @@ internal static class CareerSuites
         {
             c.Check(career.Mission.Zeppelin == null, $"seed {FarSeed} is far from the mooring");
             captain.DebugForceCrash();
-            c.Check(career.Ending is { CaptainDown: true } && career.OfferedRelaunch == null && career.Spares.Count == 1,
-                $"the far sortie ends at the captain's down with {career.Spares.Count} spare aboard and no relaunch offered ({career.Ending})");
+            c.Check(career.Ending is { CaptainDown: true } && career.OfferedRelaunch == null && career.Spares.Count == 1
+                    && HudLines(captain).Contains("NO RELAUNCH: NO ZEPPELIN ON THE MAP", StringComparison.Ordinal),
+                $"the far sortie ends at the captain's down with {career.Spares.Count} spare aboard and no relaunch offered, the HUD saying why ({career.Ending}; {HudLines(captain)})");
         }, SeatSpare);
     }
 
@@ -293,7 +297,7 @@ internal static class CareerSuites
         "a base defence flown the menu's way on C3 (B15): a scratch gang ambushed on its way to Kapuai takes the defence as its contract "
         + "of no fee, with a gunner of skill 6, the gun deck at level 2 and the gas cells at level 3. The gang's Pandora stands at the mooring "
         + "on the player's team, its broadside engaged on the raiders' team at the gunner's scatter and the gun deck's re-fire, its gas bags "
-        + "at the cells' hp and self-sealing, which level 2 lacks; every raider carries a gas bag round and ranks its own targets. The "
+        + "at the cells' hp and self-sealing, which level 2 lacks; every raider carries a gas bag round and ranks its own targets, the first wave going for a gas bag. The "
         + "broadside holds its fire on the captain hanging on the trapeze while a dented bag seals back to its maximum and no further, "
         + "and fires on a raider held in its arc; the second wave holds until half the first is down; every "
         + "raider down wins it, and the career pays no fee and no ferry, picks salvage at the threat floor and clears the defence. "
@@ -305,7 +309,7 @@ internal static class CareerSuites
     }
 
     [Suite("career-hangar-shots",
-        "photographs the gang's Pandora on C3's near patrol (seed 14136) for the user to judge: the hull whole and stowed, the captain "
+        "photographs the gang's Pandora on C3's near patrol (seed 14136) for the user to judge, its hangar's four lamps lit by the launch: the hull whole and stowed, the captain "
         + "launched at five of CM01's launch moments through the film's letterboxed camera and from outside, its hook close up, a second "
         + "launch replaying from the first pose, and the hookup film mid-play through its own camera and from outside, into a montage in the run's scratch")]
     internal static void CareerHangarShots(TestContext ctx)
@@ -332,7 +336,7 @@ internal static class CareerSuites
     [Suite("career-client-defence",
         "a --career-seed= client defence on C3 (B16), near the mooring (seed 662) and far from it (seed 38): the client's cargozep1 stands "
         + "on the player's team at its M01 record's position and holds there, beside the gang's Pandora near the mooring and alone far from "
-        + "it; the captain's rounds are refused on its pools and a raider's torpedo passes; every raider carries a gas bag round and ranks "
+        + "it; the captain's rounds are refused on its pools and a raider's torpedo passes; every raider carries a gas bag round, the first wave going for a gas bag, and ranks "
         + "its own targets. Near, the second wave holds until half the first is down and every raider down wins it; far, the client's hull "
         + "holds with fewer than half its gas bags down and falls at half, rounded up, which loses it unpaid. The client's hull is photographed for the user")]
     internal static void CareerClientDefence(TestContext ctx)
@@ -376,21 +380,26 @@ internal static class CareerSuites
     [Suite("career-cargo-raid",
         "a --career-seed= cargo raid on C3 (B11, seed 47): M01's cargozep1, deactivated in its record, is woken, shown and flies its "
         + "M1CargoAlt route on the enemy team, every damage pool live on that team, its escort in a ring about it on the enemy team; "
-        + "its engines dead strike its colours (B13) and the captain flown level through the cone under it boards it, which meets the "
-        + "one primary with a transport prize, the raid's crates and its crew on the result, and the career's debrief stows the "
+        + "its engines dead strike its colours (B13) and its side crane's hook, marked for the captain, is the boarding point: level under "
+        + "the hull's centre boards nothing, level under the hook hooks the captain on for C4/M03's docking film, and the crane letting it go "
+        + "meets the one primary with a transport prize, the raid's crates and its crew on the result, and the career's debrief stows the "
         + "crates and jails the crew and keeps no zeppelin. A second flight brings the transport down on its gas bags, which ends "
-        + "the raid with the primary unmet and nothing taken. The transport is photographed for the user")]
+        + "the raid with the primary unmet and nothing taken. A third flies C2's raid: M05's cargozep2 stands posed by M05's resets "
+        + "with no burnt or broken part shown and M05's hanging pods hidden, its escort down strikes it and the captain boards on its crane through the same film. "
+        + "Both transports are photographed for the user")]
     internal static void CareerCargoRaid(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         FlySortie(ctx, RaidSeed, RaidTheTransport);
         FlySortie(ctx, RaidSeed, DestroyTheTransport);
+        ctx.RequireData(ctx.ChapterGamez(RaidWorld), $"{RaidWorld}'s world");
+        FlySortie(ctx, RaidSeed, PhotographTransport, OnWorld(RaidWorld, JobType.CargoRaid, RaidSeed), RaidWorld);
     }
 
     [Suite("career-escort",
         "a --career-seed= escort on C3 (B14, seed 9, far from the mooring): M01's cargozep1, deactivated in its record, is woken, "
         + "shown and flies its M1CargoAlt route on the player's team, every damage pool on that team; the captain's rounds are refused "
-        + "on its pools and a raider's torpedo passes; every raider carries a gas bag round and ranks its own targets. A first flight "
+        + "on its pools and a raider's torpedo passes; every raider carries a gas bag round and ranks its own targets, the first wave going for a gas bag. A first flight "
         + "downs the first wave, which releases the second and ends nothing, then reaches the escort's time and wins it with raiders "
         + "still up; a second downs every raider and wins it early; a third brings the hull down at half its gas bags, rounded up, "
         + "which loses it unpaid. The escorted hull is photographed for the user")]
@@ -1096,6 +1105,10 @@ internal static class CareerSuites
 
         Transform3D Looking(Vector3 eye, Vector3 at) => Transform3D.Identity.Translated(eye).LookingAt(at, Vector3.Up);
 
+        var lamps = runtime.LightSnapshot().Where(l => l.Name.StartsWith("pzlite", StringComparison.Ordinal)).ToList();
+        ctx.Check(lamps.Count == 4 && lamps.All(l => l.Active),
+            $"the launch lights the hangar's four lamps, as the hookup film does ({string.Join(", ", lamps.Select(l => $"{l.Name} {(l.Active ? "on" : "off")}"))})");
+
         // The hull whole and stowed, from abeam.
         var centre = hull.GlobalPosition;
         Shoot("hull-whole", Looking(centre + (side * 320f) + (Vector3.Up * 40f), centre));
@@ -1450,6 +1463,10 @@ internal static class CareerSuites
         FlyLive(session, 3f);
         ctx.Check(hulls.BroadsideShotsOf(def.Node) == 0,
             $"no shot at the gang: {hulls.BroadsideShotsOf(def.Node)} fired with the captain {captain.WorldPosition.DistanceTo(hull):0} m off and the nearest raider {raiders.Min(r => r.WorldPosition.DistanceTo(hull)):0} m");
+        var bagSet = bags.Cast<object>().ToHashSet();
+        var opening = career.Enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).Select(e => e.Aircraft).ToList();
+        ctx.Check(opening.All(r => r.Pilot?.Gunner?.Target is { } t && bagSet.Contains(t)),
+            $"a torpedo ready and no pursuer, every first-wave raider is on one of the gang's gas bags ({string.Join(", ", opening.Select(r => $"{r.Name}: {TargetPool.TargetLabel(r.Pilot?.Gunner?.Target)}"))})");
         FlyLive(session, (float)tunes.GasCellsSealDelaySeconds);
         ctx.Check(dented != null && Mathf.IsEqualApprox(hit, hp - 15f) && Mathf.IsEqualApprox(hulls.SealRateOf(def.Node), (float)defence.GasCellsSealRate) && dented.Health == dented.MaxHealth,
             $"the self-sealing cells ({hulls.SealRateOf(def.Node)} hp/s after {tunes.GasCellsSealDelaySeconds} s quiet) bring a bag hit to {hit:0} hp back to {dented?.Health:0} of {dented?.MaxHealth:0}");
@@ -2156,6 +2173,11 @@ internal static class CareerSuites
             ctx.Check(off < 5f && career.Ending == null, $"three seconds in, the client's hull holds {off:0.0} m from its record ({career.Ending})");
         }
 
+        // A torpedo ready and no pursuer, each raider of the first wave goes for one of the client's gas bags.
+        var bags = parts.Where(p => p.Kind == HullPartKind.Gasbag).Select(p => p.Source).ToHashSet();
+        var wave = career.Enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).Select(e => e.Aircraft).ToList();
+        ctx.Check(wave.Count > 0 && wave.All(r => r.Pilot?.Gunner?.Target is { } t && bags.Contains(t)),
+            $"three seconds in, every first-wave raider is on a gas bag of the client's ({string.Join(", ", wave.Select(r => $"{r.Name}: {TargetPool.TargetLabel(r.Pilot?.Gunner?.Target)}"))})");
         return index;
     }
 
@@ -2621,13 +2643,37 @@ internal static class CareerSuites
 
         ctx.Check(hulls.IsSurrendered(def.Node) && career.Ending == null && HudLines(captain).Contains("STRIKES ITS COLOURS"),
             $"every engine dead strikes the transport's colours and the raid flies on ({career.Ending}): {HudLines(captain)}");
+
+        // The boarding point is the side crane's hook, marked for the captain on the player's team.
+        var hook = career.HookPointNode;
+        var feed = new List<AimCandidate>();
+        captain.TargetInput.Objectives?.Invoke(feed);
+        var mark = feed.FirstOrDefault(c => c.Source is ObjectiveSite { Node: CareerDirector.BoardingSite });
+        float abeam = hook == null ? 0f : new Vector2(hook.GlobalPosition.X - host.GlobalPosition.X, hook.GlobalPosition.Z - host.GlobalPosition.Z).Length();
+        ctx.Check(hook != null && abeam > 50f && mark.Source is ObjectiveSite marked && marked.Position.DistanceTo(hook.GlobalPosition) < 1f && mark.Team == AimAssist.PlayerTeam,
+            $"the boarding point is the crane's {hook?.Name} {abeam:0} m off the hull's centreline, marked {(mark.Source is ObjectiveSite s ? Log.Format($"{s.Position.DistanceTo(hook!.GlobalPosition):0.0} m off it") : "nowhere")}");
+
         // Still in the launch's film this early: skipped, as a key press does, so the captain flies.
         PastTheLaunch(session);
+        var under = hook?.GlobalPosition ?? host.GlobalPosition;
         captain.WarpTo(host.GlobalPosition + new Vector3(5f, -tunes.BoardingConeLength * 0.6f, 5f), 0f, 40f);
         StepLive(session);
+        ctx.Check(career.Ending == null && !career.OnTheCrane, $"under the hull's centre, away from the crane, boards nothing ({career.Ending})");
+        captain.WarpTo(under + new Vector3(2f, -tunes.BoardingConeLength * 0.6f, 2f), 0f, 40f);
+        StepLive(session);
+        ctx.Check(career.OnTheCrane && captain.Held && career.Ending == null,
+            $"level under the crane's hook the captain is hooked on and C4/M03's docking film plays (held {captain.Held}, ending {career.Ending})");
+        float film = 0f;
+        for (; film < HookupSeconds && career.Ending == null; film += GameClock.FixedDt)
+        {
+            StepLive(session);
+        }
+
+        ctx.Check(film > 5f && !captain.Held && captain.InPlay && captain.WorldVelocity.Length() > 20f,
+            $"the crane lets the captain go after {film:0.0} s of film, flying at {captain.WorldVelocity.Length():0} m/s");
         if (career.Ending is not { PrimaryMet: true, CaptainDown: false } ending)
         {
-            ctx.Check(false, $"the captain flown level under the surrendered transport boards it and wins the raid ({career.Ending})");
+            ctx.Check(false, $"the captain boarded on the surrendered transport's crane wins the raid ({career.Ending})");
             return;
         }
 
@@ -2700,6 +2746,81 @@ internal static class CareerSuites
         ctx.Check(escort.Count > 0 && escort.All(e => e.InPlay && e.Team == InstantActionRuntime.EnemyTeam && e.WorldPosition.DistanceTo(host.GlobalPosition) < ring),
             $"its escort of {escort.Count} flies on the enemy team within {ring:0} m of it ({string.Join(", ", escort.Select(e => $"{e.WorldPosition.DistanceTo(host.GlobalPosition):0} m"))})");
         return (site, def, hulls, world, index, host, parts);
+    }
+
+    // C2's transport, from M05, posed by M05's resets: no burnt panel or broken crane beside the healthy
+    // ones. Its escort down strikes it, and the captain boards on its side crane through C4/M03's docking
+    // film. Photographed for the user from abeam, below and on the crane.
+    private static void PhotographTransport(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        if (RaidHull(ctx, session, career) is not { } raid)
+        {
+            return;
+        }
+
+        var (_, def, hulls, world, _, host, _) = raid;
+        var burnt = new[] { "burnpl1", "burnpr1", "gasbagleft", "gasbagright", "destroyed", "brokenzep" }
+            .SelectMany(n => world.FindNodes(n, host)).Where(n => n.IsVisibleInTree()).Select(n => n.Name.ToString()).ToList();
+        var whole = world.FindNodes("panels", host);
+        ctx.Check(burnt.Count == 0 && whole.Count > 0 && whole.All(n => n.IsVisibleInTree()),
+            $"{RaidWorld}'s {def.Node} stands whole: {whole.Count(n => n.IsVisibleInTree())} of {whole.Count} panel sets shown, burnt or broken parts shown: {(burnt.Count == 0 ? "none" : string.Join(", ", burnt))}");
+
+        var at = host.GlobalPosition;
+        var side = host.GlobalTransform.Basis.X.Normalized();
+        string dir = System.IO.Path.Combine(ctx.ScratchDir, "career-cargo-raid");
+        System.IO.Directory.CreateDirectory(dir);
+        var images = new List<Image>();
+        void Shoot(string name, Vector3 eye, Vector3 look)
+        {
+            if (Photograph(ctx, session, Transform3D.Identity.Translated(eye).LookingAt(look, Vector3.Up), 60f) is { } image)
+            {
+                image.SavePng(System.IO.Path.Combine(dir, name + ".png"));
+                images.Add(image);
+            }
+        }
+
+        Shoot("transport-abeam", at + (side * 320f) + (Vector3.Up * 40f), at);
+        Shoot("transport-other-side", at - (side * 320f) + (Vector3.Up * 40f), at);
+        Shoot("transport-below", at + (side * 120f) + (Vector3.Down * 110f), at);
+
+        foreach (var escort in career.Enemies.Select(e => e.Aircraft).Where(a => a.InPlay && !a.Inert).ToList())
+        {
+            escort.DebugForceCrash(captain.PlayerIndex);
+        }
+
+        for (int i = 0; i < 30 && !hulls.IsSurrendered(def.Node); i++)
+        {
+            StepLive(session);
+        }
+
+        PastTheLaunch(session);
+        if (career.HookPointNode is not { } hook || !hulls.IsSurrendered(def.Node))
+        {
+            ctx.Check(false, $"the escort down strikes {def.Node}'s colours and it has a crane hook ({career.HookPointNode?.Name ?? "none"})");
+            return;
+        }
+
+        captain.WarpTo(hook.GlobalPosition + new Vector3(2f, -CareerTunes.Default.BoardingConeLength * 0.6f, 2f), 0f, 40f);
+        StepLive(session);
+        FlyLive(session, 4f);
+        var on = hook.GlobalPosition;
+        ctx.Check(career.OnTheCrane && captain.Held, $"the captain rides {def.Node}'s crane on the docking film (held {captain.Held})");
+        Shoot("transport-docking", on + (side * 70f) + (Vector3.Down * 25f), on);
+        Shoot("transport-docking-wide", at + (side * 260f) + (Vector3.Down * 60f), at);
+        for (float t = 0f; t < HookupSeconds && career.Ending == null; t += GameClock.FixedDt)
+        {
+            StepLive(session);
+        }
+
+        ctx.Check(career.Ending is { PrimaryMet: true } && !captain.Held,
+            $"the crane lets the captain go and the boarding wins the raid on {RaidWorld} ({career.Ending})");
+
+        if (images.Count > 0)
+        {
+            string montage = System.IO.Path.Combine(dir, "transport-montage.png");
+            Grid(images, 1).SavePng(montage);
+            ctx.Note($"{session.Spec.Chapter}'s transport {host.Name}: {montage}");
+        }
     }
 
     // The release tier's per-world raid: each world's transport builds on the enemy team with its escort.

@@ -64,14 +64,17 @@ humans. The cap holds for every job type, base defence included, and is what the
 the AI and the frame budget are sized against. The gang can own more pilots and planes than four;
 the flight check chooses which four go up. The captain always flies seat 1. Each wingman seat names
 a plane and a pilot; only a fit pilot can be seated, each in one seat, and a seat with no pilot stays
-empty, its plane at home. The check opens on the pilots who last flew each plane while they are fit,
-then the best remaining fit pilots by the sum of their skills.
+empty, its plane at home. The check opens on the last sortie's seats while their planes can fly: the
+plane the captain last flew on seat 1, then the planes the wingmen flew in their seat order, then
+every other fit plane in hangar order. Each plane keeps the pilot who last flew it while they are
+fit, then the best remaining fit pilots by the sum of their skills fill the rest.
 
 ### Wingman orders
 
 The captain gives orders to the whole flight, not to single wingmen. The controls are four bindable
 flight actions: on the keyboard `U`, `I`, `O` and `P`, on a pad the held respawn button (Y, which
-only a crashed pilot uses) plus a d-pad direction ([controls.md](controls.md)).
+only a crashed pilot uses) plus a d-pad direction pressed while Y is held; a direction already held
+when Y goes down gives no order ([controls.md](controls.md)).
 
 While Y is held, the captain's HUD shows a d-pad glyph in the lower left, right of the left dial
 column: ATTACK up, COVER down, ROCKETS left, ENGAGE right, as the pad binds them. An order's label
@@ -119,7 +122,8 @@ the down: a badly hurt captain is offered no relaunch, and the injury applies af
 the worse roll standing for a captain shot down in both planes.
 
 A captain with no relaunch left (already used, no zeppelin on the map, no spare plane, or badly
-hurt), or one who lets the offer run out, ends the sortie when shot down: the surviving wingmen
+hurt), or one who lets the offer run out, ends the sortie when shot down, the HUD naming the reason
+for a refused relaunch (NO RELAUNCH: THE CAPTAIN IS BADLY HURT, for one): the surviving wingmen
 withdraw, taking no more damage and rolling no injury, the contract pays only for objectives
 already met, and the captain's injury roll applies.
 
@@ -313,7 +317,10 @@ As built in phase 3, the only trigger is a travel ambush. The bridge's skip row 
 RAIDERS and opens the flight check for the defence, a contract of no fee at the destination's
 threat floor. The gang's Pandora holds at the mooring with its broadside engaged on the raiders
 alone, and the flight launches from it. Two raider waves, bought as a contract's opposition and
-carrying torpedoes, come in from opposite sides, the second once half the first is down. Every
+carrying torpedoes, come in from opposite sides, the second once half the first is down. A raider,
+here and on a client defence or an escort, goes for the defended hull as a Zeppelin vs Zeppelin bot
+does: it turns on a gang plane on its tail, else torpedoes a gas bag while a torpedo is ready, else
+guns the hull's cannons, turrets and engines. Every
 raider down wins: salvage from the attackers, no pay, no ferry fee. The hull falling, or the
 captain down with no relaunch, loses: the raiders plunder a quarter of the cash and the gas cells
 are wrecked. A win that cost a gas bag wrecks the cells too. ABANDON on the defence concedes it.
@@ -649,6 +656,16 @@ boarding wins the sortie; bringing the hull down still wins it but takes no priz
 struck but was never boarded by the sortie's end is paid as a kill with no prize. On a cargo raid
 the boarding is the only win: it takes the transport's crates and crew and rolls the fitted-plane
 find, but the hull is left behind; a transport brought down, or struck and never boarded, fails it.
+
+A cargo transport is boarded on its side crane instead, as the gang docks on a cargo zeppelin in
+C4/M03: the cone hangs under the crane's hook, about 85 m out from the hull, and a struck transport
+shows that hook as an objective marker, selected for the captain. Flying level through it hooks the
+plane on: C4/M03's docking film plays on that world's crane (the plane hauled in on the hook, then
+let go along its nose), and the boarding counts once the crane lets go. A sortie that ends during the
+film still counts it. A transport from a mission other than the world's Instant Action one is posed
+by that mission's quiet-stage resets, so it shows no burnt panel or broken crane. C2's cargozep2
+also hides the cargo pods its story mission hangs under it, flying as a plain cargo zeppelin
+(provisional, the user's call).
 
 ## Standing, heat and the law
 

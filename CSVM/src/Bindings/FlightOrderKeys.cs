@@ -26,7 +26,10 @@ public sealed class FlightOrderKeys
         InputAction.OrderEngageAtWill, InputAction.OrderUseRockets,
     };
 
-    private readonly bool[] _down = new bool[Orders.Length];
+    private readonly bool[] _keyDown = new bool[Orders.Length];
+
+    // Each pad control's raw state, under the layer or not, so a d-pad held before Y never fires.
+    private readonly bool[] _padDown = new bool[Orders.Length];
 
     // The flight actions the layer took a pad control from, held released until that control is up.
     // Letting go of the respawn button first then hands no fresh press back.
@@ -68,18 +71,22 @@ public sealed class FlightOrderKeys
     }
 
     /// <summary>The order pressed on this tick, or null. Every edge is tracked whether or not
-    /// <paramref name="live"/>, so a control held through a crash fires nothing when it ends. Two at
-    /// once give the first in order.</summary>
+    /// <paramref name="live"/>, so a control held through a crash fires nothing when it ends. A pad
+    /// control counts only when pressed while the respawn button is already held. Two at once give the
+    /// first in order.</summary>
     public FlightOrder? Pressed(ActionSnapshot keys, ActionSnapshot pads, bool live)
     {
         bool layer = pads.Held(InputAction.Respawn);
         FlightOrder? pressed = null;
         for (int i = 0; i < Orders.Length; i++)
         {
-            bool down = keys.Held(Orders[i]) || (layer && pads.Held(Orders[i]));
-            if (down && !_down[i] && live && pressed == null)
+            bool key = keys.Held(Orders[i]);
+            bool pad = pads.Held(Orders[i]);
+            bool edge = (key && !_keyDown[i]) || (layer && pad && !_padDown[i]);
+            if (edge && live && pressed == null)
                 pressed = (FlightOrder)i;
-            _down[i] = down;
+            _keyDown[i] = key;
+            _padDown[i] = pad;
         }
 
         return pressed;

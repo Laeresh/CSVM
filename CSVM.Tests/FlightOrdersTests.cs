@@ -90,9 +90,14 @@ public class FlightOrdersTests
         Assert.Null(reader.Pressed(map.Resolve(keys), map.Resolve(pads), live: true));
         keys.Keys.Clear();
 
+        // A d-pad pressed before Y is no order, and Y joining it gives none; a fresh press under Y does.
         pads.Buttons.Add((Pad, (int)JoyButton.DpadLeft));
         Assert.Null(reader.Pressed(map.Resolve(keys), map.Resolve(pads), live: true));
         pads.Buttons.Add((Pad, (int)JoyButton.Y));
+        Assert.Null(reader.Pressed(map.Resolve(keys), map.Resolve(pads), live: true));
+        pads.Buttons.Remove((Pad, (int)JoyButton.DpadLeft));
+        Assert.Null(reader.Pressed(map.Resolve(keys), map.Resolve(pads), live: true));
+        pads.Buttons.Add((Pad, (int)JoyButton.DpadLeft));
         Assert.Equal(FlightOrder.UseRockets, reader.Pressed(map.Resolve(keys), map.Resolve(pads), live: true));
 
         // Not live (crashed, halted): the edge is spent, so ending it fires nothing.

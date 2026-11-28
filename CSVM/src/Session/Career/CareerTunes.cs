@@ -804,9 +804,9 @@ public sealed class CareerTunes
     /// escort is bought from the rest (phase 4 B12). Provisional, the user to confirm.</summary>
     public int ZeppelinHullValue { get; init; } = 10_000;
 
-    /// <summary>The boarding cone under a surrendered prize (phase 4 B13). Its apex is the hull's
-    /// origin, its axis runs straight down this far, and its base disc has this radius. Provisional,
-    /// the user to confirm.</summary>
+    /// <summary>The boarding cone under a surrendered prize (phase 4 B13). Its apex is a cargo hull's
+    /// crane hook, else the hull's origin. Its axis runs straight down this far, and its base disc has
+    /// this radius. Provisional, the user to confirm.</summary>
     public float BoardingConeLength { get; init; } = 120f;
 
     public float BoardingConeRadius { get; init; } = 60f;
