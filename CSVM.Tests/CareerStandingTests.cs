@@ -17,7 +17,7 @@ public class CareerStandingTests
     private static readonly CareerTunes Tunes = CareerTunes.Default;
 
     [Fact]
-    public void AMetContract_RaisesTheEmployerMoreThanItLowersTheTarget_AndTheOtherEnemiesLessAgain()
+    public void AMetContract_RaisesTheEmployerMoreThanItLowersTheTarget_AndMovesNoOtherFaction()
     {
         var contract = new Contract(1, JobType.Patrol, EmployerKind.Nation, 1, 0, 0, 0, 1, "C3", EmployerFaction: "Kingdom of Hawaii", TargetFaction: "black-hat");
         var standing = new Standing();
@@ -26,8 +26,8 @@ public class CareerStandingTests
 
         Assert.Equal(Tunes.StandingGain, standing.Of("Kingdom of Hawaii"));
         Assert.Equal(-Tunes.StandingTargetLoss, standing.Of("black-hat"));
-        Assert.All(new[] { "black-swan", "medusa", "broadway-bomber" }, id => Assert.Equal(-Tunes.StandingOtherEnemyLoss, standing.Of(id)));
-        Assert.True(Tunes.StandingGain > Tunes.StandingTargetLoss && Tunes.StandingTargetLoss > Tunes.StandingOtherEnemyLoss);
+        Assert.All(new[] { "black-swan", "medusa", "broadway-bomber" }, id => Assert.Equal(0, standing.Of(id)));
+        Assert.True(Tunes.StandingGain > Tunes.StandingTargetLoss);
         Assert.Equal(0, standing.Of("Pacifica"));
 
         // A failure costs only the employer.

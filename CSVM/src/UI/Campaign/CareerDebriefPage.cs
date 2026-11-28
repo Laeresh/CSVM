@@ -9,12 +9,12 @@ namespace CSVM.UI.Campaign;
 
 /// <summary>
 /// The career's debrief (decision 35), on the original scrapbook spread a mission ends on
-/// (<c>docs/org/debrief.md</c>). The left page carries the title, the objectives and under them each
-/// plane's damage, repair quote and crash injury. The right page carries the original's results card
-/// and block, with fee, bonus and stock fired above it in the block's hand. The result is already
-/// applied to <see cref="CareerState"/> when the page opens. QUEUE ALL queues the damaged planes for
-/// the mechanic as the hangar's does. CONTINUE goes on to the salvage page while a pool waits, else
-/// back to the bridge.
+/// (<c>docs/org/debrief.md</c>). The left page carries the title, the objectives with what else the sortie
+/// met (C23), then each plane's damage, repair quote and crash injury. The right page carries the original's
+/// results card and block, with fee, bonus, stock fired and the standing, heat and fame moved above it. The
+/// result is already applied to <see cref="CareerState"/> when the page opens. QUEUE ALL queues the damaged
+/// planes for the mechanic as the hangar's does. CONTINUE goes on to the salvage page while a pool waits,
+/// else back to the bridge.
 /// </summary>
 public sealed class CareerDebriefPage : CareerPage
 {
@@ -31,6 +31,7 @@ public sealed class CareerDebriefPage : CareerPage
     private const float LinesTop = 50f;
     private const float LinePitch = 22f;
     private const float RowFont = 14f;
+    private const float CardTop = 283f;
 
     // The left page under the title, short of the gutter at x 392; its paper ends near y 533.
     private const float LeftX = 58f;
@@ -124,14 +125,20 @@ public sealed class CareerDebriefPage : CareerPage
             {
                 ("Contract fee", Money(_outcome.Fee)),
                 ("Secondary bonus", Money(_outcome.Bonus)),
-            }.Concat(defence).Concat(rounds).Concat(rockets);
-            // ponytail: a gang of four firing many kinds runs these lines into the card at y 283; page them if it shows.
+            }.Concat(defence).Concat(rounds).Concat(rockets).Concat(StandingRows()).ToList();
+            // The block's hand, else the tighter one short of the card.
+            // ponytail: past fifteen rows even that reaches the card; page them then.
+            var (rowFont, rowPitch) = LinesTop + (money.Count * LinePitch) > CardTop ? (TightFont, TightPitch) : (RowFont, LinePitch);
             float y = LinesTop;
             foreach (var (title, value) in money)
             {
-                lines.Add(new BoardLine(title, TitleX, y, 0f, RowFont, BoardInk.Row, Italic: true));
-                lines.Add(new BoardLine(value, ValueX, y, 0f, RowFont, BoardInk.Row, Italic: true));
-                y += LinePitch;
+                lines.Add(new BoardLine(title, TitleX, y, 0f, rowFont, BoardInk.Row, Italic: true));
+                if (value.Length > 0)
+                {
+                    lines.Add(new BoardLine(value, ValueX, y, 0f, rowFont, BoardInk.Row, Italic: true));
+                }
+
+                y += rowPitch;
             }
 
             lines.AddRange(CampaignScrapbookResults.Rows(_ending.PrimaryMet, (int)(_ending.Elapsed * 1000f), result.GunShots, result.GunHits,
@@ -151,6 +158,10 @@ public sealed class CareerDebriefPage : CareerPage
     private static string Money(int amount) => string.Create(CultureInfo.InvariantCulture, $"${amount:N0}");
 
     private static string Count(int n) => n.ToString(CultureInfo.InvariantCulture);
+
+    private static string Signed(int n) => n.ToString("+0;-0;0", CultureInfo.InvariantCulture);
+
+    private static string FactionName(string? id) => id == null ? "Someone" : Factions.Shipped.Of(id)?.Name ?? id;
 
     // A goods kind in words: MachineParts reads "Machine parts".
     private static string GoodsWords(GoodsKind kind) =>
@@ -207,6 +218,81 @@ public sealed class CareerDebriefPage : CareerPage
         if (_state.CaptainDaysToFit > 0)
         {
             yield return "The captain is laid up; no contract until fit.";
+        }
+
+        foreach (string line in Events())
+        {
+            yield return line;
+        }
+    }
+
+    // C23: what else the sortie met: the double-cross, each rival's ace and its fate, the third parties.
+    // Last, the career's end when the collectors took the zeppelin (A8).
+    private IEnumerable<string> Events()
+    {
+        if (_ending.PrimaryMet && ContractModifiers.Roll(_contract, CareerWeather.None, _state.Tunes).DoubleCross)
+        {
+            yield return "Double-cross: " + FactionName(_contract.EmployerFaction) + "'s own flight turned on the gang.";
+        }
+
+        foreach (var (id, fate) in _outcome.Aces)
+        {
+            var ace = _state.Rivals.Ace(id);
+            string who = ace == null ? "A rival's ace" : FactionName(ace.Gang) + "'s ace " + ace.Name;
+            yield return who + fate switch
+            {
+                AceFate.Killed => " was killed.",
+                AceFate.Captured => " bailed out into the brig.",
+                _ => " escaped, and will be back.",
+            };
+        }
+
+        foreach (var (kind, faction) in _ending.Result.ThirdParties)
+        {
+            yield return kind switch
+            {
+                ThirdParty.Hunters => "Bounty hunters of " + FactionName(faction) + " came after the gang.",
+                ThirdParty.PirateHunters => FactionName(faction) + "'s pirate hunters flew on the gang's side.",
+                ThirdParty.Rival => FactionName(faction) + " joined the fight, hostile to all.",
+                _ => FactionName(faction) + " sent a support flight.",
+            };
+        }
+
+        if (_state.Finished)
+        {
+            yield return "The collectors took the zeppelin. The career is over.";
+        }
+    }
+
+    // C23: the standing each faction moved, the employer and the target first, then the heat and the fame,
+    // signed as the Reputation page shows standing. A sortie moves no third faction's standing.
+    private IEnumerable<(string Title, string Value)> StandingRows()
+    {
+        var moved = _outcome.Standing;
+        var sides = new[] { _contract.EmployerFaction, _contract.TargetFaction }.OfType<string>().Where(moved.ContainsKey).ToList();
+        if (moved.Count > 0)
+        {
+            yield return ("Standing", string.Empty);
+        }
+
+        foreach (string id in sides)
+        {
+            yield return ("  " + FactionName(id), Signed(moved[id]));
+        }
+
+        foreach (var (id, delta) in moved.Where(m => !sides.Contains(m.Key)))
+        {
+            yield return ("  " + FactionName(id), Signed(delta));
+        }
+
+        if (_outcome.Heat != 0)
+        {
+            yield return ("Heat", Signed(_outcome.Heat));
+        }
+
+        if (_outcome.Fame != 0)
+        {
+            yield return ("Fame", Signed(_outcome.Fame));
         }
     }
 
@@ -266,7 +352,18 @@ public sealed class CareerDebriefPage : CareerPage
     // line stays short of the page's width: a wrapped line would draw over the next.
     private IEnumerable<string> PlaneLines(PlaneReport report)
     {
-        var plane = _state.Planes[report.Plane];
+        // B14: a traitor flown off took the plane out of the hangar, so the reports after it index one lower.
+        var traitor = report.Pilot != null && report.Pilot == _ending.Result.Turned ? _outcome.Traitor : null;
+        int? gone = _ending.Result.Planes.FirstOrDefault(r => _outcome.Traitor != null && r.Pilot == _ending.Result.Turned && !r.Crashed)?.Plane;
+        if (traitor != null && !report.Crashed)
+        {
+            yield return (_state.LastPairing.FirstOrDefault(p => p.Value == report.Pilot).Key ?? "A plane") + ": gone with the traitor";
+            yield return "    " + traitor.Member.Name + (traitor.Rival is { } rival ? " joined " + FactionName(rival) : " flew off with it");
+            yield break;
+        }
+
+        int index = report.Plane > gone ? report.Plane - 1 : report.Plane;
+        var plane = _state.Planes[index];
         yield return string.Create(CultureInfo.InvariantCulture, $"{plane.Build.Name}: {report.Kills} kill(s), armour lost {report.ZoneDamage.Sum()}");
         if (!report.Crashed && report.PartsHit != PlaneParts.None)
         {
@@ -275,8 +372,8 @@ public sealed class CareerDebriefPage : CareerPage
 
         // A wreck has every part damaged, so its fate stands in for the list.
         string fate = report.Crashed ? "a wreck, " : string.Empty;
-        var (cost, hours) = _state.ShopQuote(report.Plane);
-        string queued = _state.QueuedForRepair(report.Plane) ? ", queued" : string.Empty;
+        var (cost, hours) = _state.ShopQuote(index);
+        string queued = _state.QueuedForRepair(index) ? ", queued" : string.Empty;
         yield return !plane.NeedsRepair ? "    nothing to repair"
             : string.Create(CultureInfo.InvariantCulture, $"    {fate}repair {Money(cost)}, {hours} h{queued}");
         foreach (var injury in _outcome.Injuries.Where(i => i.Member.Id == report.Pilot))
@@ -286,6 +383,17 @@ public sealed class CareerDebriefPage : CareerPage
             {
                 yield return string.Create(CultureInfo.InvariantCulture, $"    {skill} down a point");
             }
+        }
+
+        // A traitor shot down rolls no injury: its fate stands in its place.
+        if (traitor != null)
+        {
+            yield return "    Traitor " + traitor.Member.Name + traitor.Fate switch
+            {
+                AceFate.Killed => ": killed",
+                AceFate.Captured => ": in the brig",
+                _ => ": got away",
+            };
         }
     }
 }

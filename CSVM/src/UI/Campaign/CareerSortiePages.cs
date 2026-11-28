@@ -62,13 +62,27 @@ public sealed class CareerSortieDraft
     /// <summary>The seat ammo selection edits.</summary>
     public int AmmoSeat { get; set; }
 
-    /// <summary>The briefing's lines, the generated text in the campaign's manner. The last says
-    /// whether the gang's zeppelin is on the map, near the mooring.</summary>
-    public IReadOnlyList<string> Briefing => Mission != null
-        ? CareerBriefing.Lines(Mission).Append(Mission.Zeppelin != null
-            ? "Near the mooring: the zeppelin is on the map."
-            : "Far from the mooring: no zeppelin on the map.").ToList()
-        : new[] { "No sortie could be generated from this chapter's data." };
+    /// <summary>The briefing's lines, the generated text in the campaign's manner, the employer and the target
+    /// under the first (C23). The last says whether the gang's zeppelin is on the map, near the mooring.</summary>
+    public IReadOnlyList<string> Briefing
+    {
+        get
+        {
+            if (Mission == null)
+            {
+                return new[] { "No sortie could be generated from this chapter's data." };
+            }
+
+            var lines = CareerBriefing.Lines(Mission).ToList();
+            if (Sides() is { } sides)
+            {
+                lines.Insert(1, sides);
+            }
+
+            lines.Add(Mission.Zeppelin != null ? "Near the mooring: the zeppelin is on the map." : "Far from the mooring: no zeppelin on the map.");
+            return lines;
+        }
+    }
 
     /// <summary>The draft for <paramref name="career"/>'s active contract over the game data, on
     /// <paramref name="chapter"/> or else the contract's world. The chapter's sites are harvested from
@@ -299,6 +313,27 @@ public sealed class CareerSortieDraft
 
         int rack = _cluster(id);
         return rack > 0 && State.Hold.RocketsOf(id) >= rack && SortieOrder.HasPylon(State.Planes[pick.Plane].Build, cell);
+    }
+
+    // C23: who the sortie is flown for and against, by name. A base defence names whoever the launch sends (B15).
+    private string? Sides()
+    {
+        if (State.ActiveContract is not { } c)
+        {
+            return null;
+        }
+
+        string? target = c.TargetFaction ?? (c.Job == JobType.Defence
+            ? CareerDirector.DefenceFaction(State.PendingDefenceKind, State.PendingDefence ?? State.Moored, State.HeatRegion, c.Seed)
+            : null);
+        string? Name(string? id) => id == null ? null : Factions.Shipped.Of(id)?.Name ?? id;
+        return (Name(c.EmployerFaction), Name(target)) switch
+        {
+            ({ } employer, { } against) => "For " + employer + ", against " + against + ".",
+            ({ } employer, null) => "For " + employer + ".",
+            (null, { } against) => "Against " + against + ".",
+            _ => null,
+        };
     }
 }
 

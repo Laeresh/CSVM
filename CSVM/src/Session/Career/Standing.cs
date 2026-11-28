@@ -61,8 +61,8 @@ public sealed class Standing
     }
 
     /// <summary>Applies a flown <paramref name="contract"/>: met, the employer gains <see cref="CareerTunes.StandingGain"/>,
-    /// the target loses <see cref="CareerTunes.StandingTargetLoss"/> and each other enemy of the employer
-    /// <see cref="CareerTunes.StandingOtherEnemyLoss"/>; failed, the employer loses <see cref="CareerTunes.StandingFailedLoss"/>.</summary>
+    /// the target loses <see cref="CareerTunes.StandingTargetLoss"/>. Failed, the employer loses
+    /// <see cref="CareerTunes.StandingFailedLoss"/>. No other faction moves.</summary>
     public void Weigh(Contract contract, bool met, Factions factions, CareerTunes tunes)
     {
         ArgumentNullException.ThrowIfNull(contract);
@@ -76,10 +76,5 @@ public sealed class Standing
 
         Change(contract.EmployerFaction, tunes.StandingGain);
         Change(contract.TargetFaction, -tunes.StandingTargetLoss);
-        var others = factions.Of(contract.EmployerFaction)?.Enemies ?? Array.Empty<string>();
-        foreach (string id in others.Where(id => id != contract.TargetFaction && id != contract.EmployerFaction).Distinct())
-        {
-            Change(id, -tunes.StandingOtherEnemyLoss);
-        }
     }
 }
