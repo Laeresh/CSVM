@@ -65,6 +65,7 @@ mechanic's work order beside it (decision 17).
 | 15 | How does the debrief look? | **The same sortie chart, stamped** met or missed at each objective, with the after-action report beside it. |
 | 16 | What does the sortie chart's map window show? | **The sortie's own map picture inside our paper frame**: a chapter's original sheet picture, loaded from the game's data at run time as today's briefing loads it, a generated world's rendered map, and in career phase 6 a campaign mission's sheet with its original briefing text. The pins are drawn by the page through the window's world rectangle. |
 | 17 | How does REFIT look? | **The plane's blueprint unrolls over the chart**, a top view with a pin on the engine, each gun slot, the armour, the hardpoints and the paint. The clipboard's top sheet is the mechanic's work order: each slot, what is fitted, the change, its hours and cost, and the plane's weight after the work, with READY TO PURCHASE and CANCEL PURCHASE. A slot lifts that sheet to the parts the hold has for it, to the armour and hardpoint presses, or to the paint. |
+| 18 | Where do the blueprint's plane and pins come from? | **From the plane's own model**, the one the original hangar already shows as a turnable 3D model under Enhanced, seen from above. The pins are the model's markers put through the same camera: firepoints for gun slots, pylons for hardpoints. The engine's pin comes from a small per-airframe table, since some planes carry the engine at the back. No layout file per plane. |
 
 ## Ground rules
 
@@ -460,7 +461,7 @@ For the sortie screens: the sortie sheet's paper with its margin, grid and title
 empty map window, the roll, the objective and threat pins, the two stamps, the orders slip, the
 clipboard with its clip, a blank sheet and the chit's yellow sheet. For the refit: the blueprint's
 blue paper with its frame and title blocks, the slot pin in its two states and a paint swatch
-frame; C37 settles where the planes' top views come from.
+frame. The planes on the blueprint are no art slot: they are rendered from the models (decision 18).
 Record the slot list (name, authored size, frames) where E51 will read it.
 
 **Model recommendation.** <TODO: not settled in the session.>
@@ -947,13 +948,32 @@ over its weight capacity, is refused and named in red; every pick saves at once;
 keeps the visit and queues its work hours, and CANCEL PURCHASE and Back put the career back as it
 stood. Today the screen is `OriginalHangarScreen.OpenCareer` over the original hangar's art, with
 `Workshop.EngineChoices`, `GunChoices` and `FitRefusal` and `CareerFeature`'s fits behind it
-(`docs/architecture/UI.md`, the hangar screen's entry). The layout is the prototype's.
+(`docs/architecture/UI.md`, the hangar screen's entry). Under Enhanced that screen already shows
+the plane as a live model: `HangarPreviewStage` (`CSVM/src/UI/Hangar/HangarPreviewStage.cs:15-23`)
+is a transparent viewport with a world of its own that holds the plane `PlaneBuilder` builds, its
+rockets on its pylons and its paint on, and `HangarPreviewCamera` turns it, swings to an edit and
+follows a drag. Every player aircraft's model carries a `markers` group of empty nodes with
+positions in the plane's frame: `firepoint1` to `firepoint8` in left and right pairs, one pair
+per gun group, and `pylon1` to `pylon8` (`docs/formats/markers.md`); it has no engine marker.
+The layout is the prototype's.
 
 **Approach.** One page on C32's frame with the blueprint as its sheet and C34's clipboard states
 (work order, part list, armour and hardpoints, paint), over the same `Workshop` choices and
-`CareerFeature` fits the original hangar screen calls in its career mode. The blueprint is one
-top view per airframe with its slot positions. <TODO: where the top views and the slot positions
-come from; the prototype draws one generic outline.> <TODO: what the original hangar shows that the
+`CareerFeature` fits the original hangar screen calls in its career mode.
+
+The blueprint's plane and its pins come from the model (decision 18). The plane is the one
+`HangarPreviewStage` builds, seen from straight above, so an HD model, a mod plane, the fitted
+rockets and the paint are whatever the game would fly. Each pin is a marker of that model put
+through the same camera: a gun slot's pin from its firepoint pair, a hardpoint's dot from its
+pylon. The armour zones' labels come from the model's bounds. The engine's pin comes from a small
+table, one entry per airframe saying where the engine sits, because no marker names it and some
+planes carry it at the back; a mod plane takes its parent's entry unless its definition names one.
+<TODO: whether the plane on the blueprint is drawn as lines by a material of its own or as the lit
+model on the blue paper.> <TODO: whether the model stays turnable as it is in the original hangar,
+with the pins following the turned markers, or rests in the top view.> <TODO: what the hangar shows
+in place of the stage outside Enhanced, and what the blueprint shows there.> <TODO: how a gun
+group's two muzzles show, as one pin with a line to the other wing or as two linked pins.> <TODO:
+the engine table's form and its eleven entries, read from the models.> <TODO: what the original hangar shows that the
 prototype does not, such as the description box, the figures, turret slots and the Paint tab's own
 controls (`docs/org/hangar.md`).> <TODO: the user's verdict on the prototype's refit screens,
 which were drawn after the decision to redraw REFIT.>
