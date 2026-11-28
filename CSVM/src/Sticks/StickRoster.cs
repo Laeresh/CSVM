@@ -30,6 +30,14 @@ public sealed class StickRoster : IDisposable
     /// Steam Input's virtual pad. None is a flight stick; see <see cref="GapFill"/>.</summary>
     public const ushort ValveVendor = 0x28DE;
 
+    // Flight sticks Godot's controller database maps as gamepads, opened here all the same.
+    // A gamepad mapping passes only the controls it names: the TWCS lever is not one (issue #437).
+    private static readonly HashSet<StickModel> MappedFlightSticks = new()
+    {
+        new StickModel(0x044F, 0xB10A), // Thrustmaster T.16000M
+        new StickModel(0x044F, 0xB687), // Thrustmaster TWCS Throttle
+    };
+
     private readonly IStickNative _native;
     private readonly bool _godotReadsGamepads;
     private readonly Func<IReadOnlyCollection<StickModel>> _godotModels;
@@ -66,7 +74,8 @@ public sealed class StickRoster : IDisposable
     public bool InputBlocked => _inputBlocked();
 
     /// <summary>The gap-filler: the listed devices whose model Godot does not map as a gamepad, in
-    /// list order. A model is dropped whole when Godot has it, so a pad never gets a second reader.
+    /// list order. A model is dropped whole when Godot has it, so a pad never gets a second reader;
+    /// a flight stick Godot maps is kept.
     /// With <paramref name="godotReadsGamepads"/> (Linux) only SDL's gamepads and
     /// <see cref="ValveVendor"/> devices are dropped. <c>Pads</c> hides Godot's view of the rest.
     /// Rules and reasons: <c>docs/tooling.md</c>, "SDL2 for flight sticks".</summary>
@@ -214,7 +223,8 @@ public sealed class StickRoster : IDisposable
     // ⚠ Off Windows the model match must not apply. Godot's SDL3 lists every joystick there,
     // gamepad or not, so it would hand every stick to Godot as a raw pad (issue #130).
     private static string? SkipReason(StickListing listing, HashSet<StickModel> godot, bool godotReadsGamepads) =>
-        !godotReadsGamepads ? (godot.Contains(listing.Model) ? "Godot maps this model as a gamepad" : null)
+        !godotReadsGamepads
+            ? (godot.Contains(listing.Model) && !MappedFlightSticks.Contains(listing.Model) ? "Godot maps this model as a gamepad" : null)
         : listing.Gamepad ? "SDL maps it as a gamepad, which Godot reads on this platform"
         : listing.Model.Vendor == ValveVendor ? "a Valve device (Steam Deck controls, Steam Controller or Steam Input)"
         : null;

@@ -1055,7 +1055,11 @@ profiles, bindings, capture, prompts and glyphs never see the library. What diff
   `stick skipped:` line. Windows keeps the model match alone, over the models Godot maps as
   gamepads (`Input.IsJoyKnown`). A shipped build does not set `SDL_JOYSTICK_DIRECTINPUT=0`, so
   Godot's SDL3 lists DirectInput flight sticks there as raw pads it has no mapping for; their
-  model must not keep SDL2 off them (issue #248).
+  model must not keep SDL2 off them (issue #248). Godot's controller database also maps two
+  flight-stick models as gamepads, the Thrustmaster T.16000M (`044F/B10A`) and TWCS Throttle
+  (`044F/B687`). Such a mapping passes only the controls it names, which leaves out the throttle
+  lever and most buttons, so `StickRoster.MappedFlightSticks` opens those models whatever Godot
+  says (issue #437).
 - **Godot's view of an opened stick.** `StickPump` hands the opened models to
   `Pads.ClaimForSticks`, and `Pads.Connected` leaves every Godot pad of a claimed model out of the
   pad roster, so the stick is read once, through its stick profile. A raw `InputEventJoypadButton`
