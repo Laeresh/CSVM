@@ -126,6 +126,12 @@ public static class GeneratedWorld
     // C2's own surf ring repeats its texture every 12 m along the shore.
     private const float SurfAlongMetres = 12f;
 
+    // The surf ring's parts a quad side, 16 m each, finer than the 64 m quad so the ring follows a cove.
+    private const int SurfCuts = 4;
+
+    // How far under the land the ring keeps its parts: two of the ocean mask's 8 m texels.
+    private const float SurfUnderLandMetres = 16f;
+
     // Clutter stamps at integer UV points under a strict edge test. Offset from the vertex grid,
     // or every stamp would fall on an edge.
     private static readonly Vector2 UvOffset = new(0.37f, 0.61f);
@@ -664,7 +670,7 @@ public static class GeneratedWorld
                 if (ground == Ground.Water)
                 {
                     mesh.Polygons.Add(WaterQuad(mesh, corners, palette, sea));
-                    AddSurf(mesh, corners, t, qx, qz, palette);
+                    AddSurf(mesh, corners, t, palette);
                     continue;
                 }
                 // A paint whose texture this world lacks leaves the paving's own, world-mapped.
@@ -720,7 +726,7 @@ public static class GeneratedWorld
                 if (shore)
                 {
                     mesh.Polygons.Add(WaterQuad(mesh, corners, palette, sea));
-                    AddSurf(mesh, corners, t, qx, qz, palette);
+                    AddSurf(mesh, corners, t, palette);
                 }
             }
         }
@@ -752,43 +758,70 @@ public static class GeneratedWorld
     }
 
     // The surf ring over a sea quad within SurfRingMetres of the waterline, at sea level as C2 lays its srf ring.
-    // U runs from 0 at the waterline to 1 at the ring's seaward edge, read off each corner's shore distance. Under the
-    // land U falls below 0, so the coverage stays full against it. The Enhanced ocean breaks its surf over that coverage.
-    private static void AddSurf(GameZMesh mesh, int[] corners, Grid t, int qx, int qz, Palette palette)
+    // U runs from 0 at the waterline to 1 at the ring's seaward edge. Each of SurfCuts x SurfCuts parts reads it off
+    // its own corners. Under the land U falls below 0, so the coverage stays full against it. The Enhanced
+    // ocean breaks its surf over that coverage.
+    private static void AddSurf(GameZMesh mesh, int[] corners, Grid t, Palette palette)
     {
         if (palette.Surf < 0)
         {
             return;
         }
-        var ring = new List<Corner>(4);
-        foreach (var (da, db) in new[] { (0, 0), (0, 1), (1, 1), (1, 0) })
+        // Read per 64 m corner, the ring ran straight across a cove's mouth: the distance there peaks inside the quad.
+        var low = mesh.Vertices[corners[0]];
+        float fine = MeshMetres / SurfCuts;
+        var d = new float[SurfCuts + 1, SurfCuts + 1];
+        foreach (var (a, b) in new[] { (0, 0), (SurfCuts, 0), (0, SurfCuts), (SurfCuts, SurfCuts) })
         {
-            var v = mesh.Vertices[corners[ring.Count]];
-            ring.Add(new Corner(new Vector3(v.X, 0f, v.Z), Vector3.Up, t.ShoreDistance(qx + da, qz + db)));
+            d[a, b] = t.ShoreDistance(low.X + (a * fine), low.Z + (b * fine));
         }
-        var kept = Keep(ring, c => SurfRingMetres - c.D);
-        if (kept.Count < 3)
+        // Every point of the quad lies within half its diagonal of a corner, so none comes near the waterline.
+        if (Math.Min(Math.Min(d[0, 0], d[SurfCuts, 0]), Math.Min(d[0, SurfCuts], d[SurfCuts, SurfCuts])) > SurfRingMetres + (MeshMetres * 0.7072f))
         {
             return;
         }
-        var poly = new GameZPolygon
+        for (int b = 0; b <= SurfCuts; b++)
         {
-            MaterialIndex = palette.Surf,
-            Priority = 1,
-            UvCoords = new List<Vector2>(kept.Count),
-            VertexColors = new List<Color>(kept.Count),
-            NormalIndices = new List<int>(kept.Count),
-        };
-        foreach (var c in kept)
-        {
-            mesh.Vertices.Add(c.P);
-            mesh.Normals.Add(Vector3.Up);
-            poly.VertexIndices.Add(mesh.Vertices.Count - 1);
-            poly.NormalIndices.Add(mesh.Vertices.Count - 1);
-            poly.UvCoords.Add(new Vector2(c.D / SurfRingMetres, (c.P.X + c.P.Z) / SurfAlongMetres));
-            poly.VertexColors.Add(palette.SurfTint);
+            for (int a = 0; a <= SurfCuts; a++)
+            {
+                d[a, b] = t.ShoreDistance(low.X + (a * fine), low.Z + (b * fine));
+            }
         }
-        mesh.Polygons.Add(poly);
+        for (int b = 0; b < SurfCuts; b++)
+        {
+            for (int a = 0; a < SurfCuts; a++)
+            {
+                var ring = new List<Corner>(4);
+                foreach (var (da, db) in new[] { (0, 0), (0, 1), (1, 1), (1, 0) })
+                {
+                    ring.Add(new Corner(new Vector3(low.X + ((a + da) * fine), 0f, low.Z + ((b + db) * fine)), Vector3.Up, d[a + da, b + db]));
+                }
+                var kept = Keep(ring, c => SurfRingMetres - c.D);
+                // A part deep under the land draws nothing: the ocean's filter reads the coverage a texel or two inland.
+                if (kept.Count < 3 || ring.All(c => c.D < -SurfUnderLandMetres))
+                {
+                    continue;
+                }
+                var poly = new GameZPolygon
+                {
+                    MaterialIndex = palette.Surf,
+                    Priority = 1,
+                    UvCoords = new List<Vector2>(kept.Count),
+                    VertexColors = new List<Color>(kept.Count),
+                    NormalIndices = new List<int>(kept.Count),
+                };
+                foreach (var c in kept)
+                {
+                    mesh.Vertices.Add(c.P);
+                    mesh.Normals.Add(Vector3.Up);
+                    poly.VertexIndices.Add(mesh.Vertices.Count - 1);
+                    poly.NormalIndices.Add(mesh.Vertices.Count - 1);
+                    poly.UvCoords.Add(new Vector2(c.D / SurfRingMetres, (c.P.X + c.P.Z) / SurfAlongMetres));
+                    poly.VertexColors.Add(palette.SurfTint);
+                }
+                mesh.Polygons.Add(poly);
+            }
+        }
     }
 
     // The part of a convex polygon where value is 0 or above, a corner cut along each edge crossing 0.
@@ -1084,7 +1117,7 @@ public static class GeneratedWorld
         private readonly int _quads;
         private readonly int _fold;
         private readonly SeamTiles _tiles;
-        private float[]? _shore;
+        private List<(Vector2 A, Vector2 B)>?[]? _waterline;
 
         internal Grid(SeamTiles tiles, TileSolver.Solution solved, int seed, int repeat)
         {
@@ -1314,13 +1347,28 @@ public static class GeneratedWorld
         /// <summary>Whether a world point is under the sea: a sea quad, or a shore quad's ground below y = 0.</summary>
         public bool WaterAt(float x, float z) => GroundUnder(x, z) == Ground.Water || HeightAt(x, z) < 0f;
 
-        /// <summary>Mesh vertex (<paramref name="a"/>, <paramref name="b"/>)'s signed distance to the waterline, metres: below 0 on
-        /// land, above under the sea. Exact within two quads of the waterline, <see cref="float.MaxValue"/> (signed) past them.</summary>
-        internal float ShoreDistance(int a, int b)
+        /// <summary>A world point's signed distance to the drawn waterline, metres: below 0 on land, above under the sea. Exact
+        /// within two quads of the waterline, <see cref="float.MaxValue"/> (signed) past them.</summary>
+        internal float ShoreDistance(float x, float z)
         {
-            _shore ??= ShoreDistances();
-            int n = _quads + 1;
-            return _shore[(Math.Clamp(b, 0, _quads) * n) + Math.Clamp(a, 0, _quads)];
+            _waterline ??= Waterline();
+            var at = new Vector2(x, z);
+            int a = (int)MathF.Floor((x - Centre.X + HalfExtent) / MeshMetres), b = (int)MathF.Floor((z - Centre.Y + HalfExtent) / MeshMetres);
+            float best = float.MaxValue;
+            for (int qz = Math.Max(0, b - 2); qz <= Math.Min(_quads - 1, b + 2); qz++)
+            {
+                for (int qx = Math.Max(0, a - 2); qx <= Math.Min(_quads - 1, a + 2); qx++)
+                {
+                    foreach (var (s, e) in _waterline[(qz * _quads) + qx] ?? Enumerable.Empty<(Vector2, Vector2)>())
+                    {
+                        // The nearest point on the piece, by hand: Geometry2D needs the engine.
+                        var along = e - s;
+                        float f = along.LengthSquared() > 0f ? Math.Clamp((at - s).Dot(along) / along.LengthSquared(), 0f, 1f) : 0f;
+                        best = Math.Min(best, at.DistanceTo(s + (along * f)));
+                    }
+                }
+            }
+            return HeightAt(x, z) >= 0f ? -best : best;
         }
 
         // Past the grid's edge stand the continuation's copies of the border tiles. A normal on the
@@ -1385,11 +1433,10 @@ public static class GeneratedWorld
             return sum / total;
         }
 
-        // Every mesh vertex's shore distance. The waterline's pieces are where each quad's two triangles (split as
-        // HeightAt reads them) cross y = 0. A vertex reads its nearest piece among the quads within two of it.
-        private float[] ShoreDistances()
+        // The waterline's pieces in each quad: where its two triangles (split as HeightAt reads them) cross y = 0.
+        private List<(Vector2 A, Vector2 B)>?[] Waterline()
         {
-            int stride = (int)(MeshMetres / Spacing), n = _quads + 1;
+            int stride = (int)(MeshMetres / Spacing);
             float x0 = Centre.X - HalfExtent, z0 = Centre.Y - HalfExtent;
             Vector3 P(int a, int b) => new(x0 + (a * MeshMetres), At(a * stride, b * stride), z0 + (b * MeshMetres));
             var pieces = new List<(Vector2 A, Vector2 B)>?[_quads * _quads];
@@ -1417,32 +1464,7 @@ public static class GeneratedWorld
                     }
                 }
             }
-
-            var d = new float[n * n];
-            for (int b = 0; b < n; b++)
-            {
-                for (int a = 0; a < n; a++)
-                {
-                    var p = P(a, b);
-                    var at = new Vector2(p.X, p.Z);
-                    float best = float.MaxValue;
-                    for (int qz = Math.Max(0, b - 2); qz < Math.Min(_quads, b + 2); qz++)
-                    {
-                        for (int qx = Math.Max(0, a - 2); qx < Math.Min(_quads, a + 2); qx++)
-                        {
-                            foreach (var (s, e) in pieces[(qz * _quads) + qx] ?? Enumerable.Empty<(Vector2, Vector2)>())
-                            {
-                                // The nearest point on the piece, by hand: Geometry2D needs the engine.
-                                var along = e - s;
-                                float f = along.LengthSquared() > 0f ? Math.Clamp((at - s).Dot(along) / along.LengthSquared(), 0f, 1f) : 0f;
-                                best = Math.Min(best, at.DistanceTo(s + (along * f)));
-                            }
-                        }
-                    }
-                    d[(b * n) + a] = p.Y >= 0f ? -best : best;
-                }
-            }
-            return d;
+            return pieces;
         }
 
         private Ground GroundUnder(float x, float z) =>
