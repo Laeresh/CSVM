@@ -1,7 +1,7 @@
 # Career logbook: the career's out-of-mission screens in the chart-table design
 
 **ACTIVE PLAN** (written 2026-11-28). It sits in `docs/`, which by this repo's convention makes it
-a live plan. It waits for the career page split of #429, so the career branch's "Current status" in PROJECT_CONTEXT.md names it once its first item starts. When every item lands, the closing
+a live plan. The career branch's "Current status" in PROJECT_CONTEXT.md names it once its first item starts. When every item lands, the closing
 commit deletes this file, records the completion in its message, and clears the "Current status"
 pointer; any live prose linking this file by path is unlinked in the same commit.
 
@@ -12,12 +12,18 @@ are authored at 16:9 and use art made for this project, none of the original gam
 prototype is `analysis/career-ui-prototype/index.html` (design D of
 four); it is the primary source for placement, and its content is placeholder.
 
-The plan starts after the career page split of #429 (branch `split-pages`) has landed on the career
-branch `ccr-8016035e-a2d0lf`, and its work branches from there and stays on the career branch like
+The sortie's screens are part of it. Flying a contract rolls a sortie chart out over the strategic
+chart with the objectives pinned on it, and the briefing, the flight check with its pilot, plane
+and ammunition choices, and the debrief each put one working document beside that chart (the
+prototype's "D only" screens).
+
+The plan builds on the career page split of #429, which is on the career branch
+`ccr-8016035e-a2d0lf`, and its work branches from there and stays on the career branch like
 all career work. The plan is not only a redraw: the port's four sub-pages dissolve into the Market,
 Aircraft and Zeppelin tabs, the market sells fitted aircraft, a plane sells whole, and a Timeline
-page is new. Out of scope: the briefing, flight check, ammo selection and debrief boards and the
-REFIT hangar, which stay 4:3; rolled aircraft fits and worn offers; any economy retune. No item is
+page is new. Out of scope: the REFIT hangar, which stays 4:3 until it has a wide design; the
+Legends acts' briefings, which career phase 6 plays through these sortie screens
+(PLAN-career-legends-coop item C22); rolled aircraft fits and worn offers; any economy retune. No item is
 drawn from a `backlog` issue. #429 is a prerequisite, not a source, and its state was read in this
 session only through its body and the `split-pages` branch at 891a847f3.
 
@@ -29,11 +35,13 @@ session only through its body and the `split-pages` branch at 891a847f3.
   reach every career page by pointer, by cursor and by a previous-tab and next-tab command.
 - Every picture on these screens is this project's own art, committed in the repository.
 - The log flies in and opens, a leaf turns between tabs, and the chart carries its ambient motion.
+- Flying a contract stays on the table: the sortie chart unrolls over the strategic chart, and the
+  briefing, the flight check clipboard with its pick sheets and armourer's chit, and the debrief
+  are 16:9 screens in own art, over a chapter's world and over a generated one.
 - The scrapbook drawing of the career pages is gone, and the career suites pass on the new screens.
 
-**The original game's 4:3 boards are not redrawn.** Briefing, flight check, ammo selection, debrief
-and the REFIT hangar keep their original art and their side bars; laying them on the table is a
-follow-up issue (decision 3).
+**The REFIT hangar is not redrawn here.** It keeps its original art and its side bars until it has
+a wide design (decision 4).
 
 ## Decisions (2026-11-28)
 
@@ -42,7 +50,7 @@ follow-up issue (decision 3).
 | 1 | Which of the four prototype designs? | **D, "Logbook on the chart"**, with pocket stopwatches for heat and fame whose rim carries a four-colour band, one colour per 25 step. |
 | 2 | Which screen shape? | **A wide authored space for the career screens**, so they fill a 16:9 monitor as the prototype does. |
 | 3 | What does a window that is not 16:9 show? | **A fixed 1067x600 authored space, letterboxed elsewhere**, as the 800x600 board is today. One layout to design and test. |
-| 4 | How do the original 4:3 boards appear between the wide screens? | **They stay 4:3 with side bars for now.** Laying them on the table is a follow-up issue. |
+| 4 | How do the briefing, flight check, ammunition and debrief appear? | **At 16:9 on the table, in own art, as the prototype's sortie screens.** Every career screen is 16:9. The REFIT hangar is the one original 4:3 board left, and it has no wide design yet. |
 | 5 | Whose art? | **Our own, none of the original game's images.** Placeholders rendered from the prototype first, then a Blender scene for the final set, which also renders the opening and the page turn as frame strips. |
 | 6 | Which tabs? | **The prototype's ten.** Ammunition and parts go to Market. The market's aircraft go to Aircraft. Selling splits between Market and Aircraft. The zeppelin gets its own tab. Timeline is new. |
 | 7 | Where does stripping a plane happen? | **In the Hangar.** A sale on the Aircraft tab sells the plane whole. |
@@ -50,6 +58,11 @@ follow-up issue (decision 3).
 | 9 | How do the scrapbook pages give way? | **Build beside, switch at the end.** The new screens grow behind a launch flag, the CAREER door switches once all tabs and flow pages are in, and the scrapbook drawing is deleted in one commit. |
 | 10 | How does the gang roster look? | **A logbook per gang on the table**, plus a blank one for a new gang. Picking one slides the chart in and sets the book in its corner. |
 | 11 | How does a pad or keyboard change tab? | **A previous-tab and next-tab command** (LB and RB, Page Up and Page Down) from anywhere on a career screen, and the tabs are also rows the cursor can walk to. |
+| 12 | How does a sortie brief? | **A sortie chart unrolls over the strategic chart**, held by the two stopwatches, with the objectives and known threats pinned on it and one working document beside it. The rail shows the sortie's steps: Chart, Briefing, Flight check, Launch. |
+| 13 | How does the flight check choose pilots and planes? | **On a clipboard.** The top sheet is the four seats with LAUNCH under it, so an unchanged flight launches from the first sheet. A seat's pilot or plane lifts that sheet to a pick list, and a pilot or plane that already has a seat swaps places. |
+| 14 | Where is ammunition chosen? | **On the armourer's chit, a sheet of the same clipboard**, reached from a seat's load. One row per mount, whose only choice is its load. The list under the rows shows what the hold has for the focused mount; left and right, or a picked line, change the load, and one action puts a rocket on every hardpoint. |
+| 15 | How does the debrief look? | **The same sortie chart, stamped** met or missed at each objective, with the after-action report beside it. |
+| 16 | What does the sortie chart's map window show? | **The sortie's own map picture inside our paper frame**: a chapter's sheet, a generated world's rendered map, and in career phase 6 a campaign mission's sheet with its original briefing text. The pins are drawn by the page through the window's world rectangle. |
 
 ## Ground rules
 
@@ -101,8 +114,13 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 27. ☐ Standing spread
 28. ☐ Ledger spread
 29. ☐ Timeline spread
-30. ☐ Salvage spread and the plane picker
+30. ☐ Salvage spread
 31. ☐ Gang roster: a logbook per gang
+32. ☐ The sortie frame: the sortie chart on the table
+33. ☐ Briefing on the sortie chart
+34. ☐ Flight check: the roster clipboard and its pick sheets
+35. ☐ The armourer's chit: ammunition types
+36. ☐ Debrief on the stamped chart
 
 ### Wave D, the changeover
 
@@ -121,7 +139,9 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 Everything waits for #429's page split to land on the career branch. A1 blocks A2, and A2 blocks
 B12 and everything after it. A3 and A4 are independent of A2 and of each other. B11 needs only the
 prototype and can run first or beside wave A. B12 → B13 → B14 → B15 is a chain, and B15's look check
-gates wave C. The wave C pages each need B12 and A3; C24 blocks C25. Wave D needs all of wave C. E51
+gates wave C. The wave C pages each need B12 and A3; C24 blocks C25. C32 also needs B14, whose
+stopwatches it moves, and blocks C33 to C36; C34 blocks C35, whose chit is a sheet of C34's
+clipboard; C36 blocks C30. Wave D needs all of wave C. E51
 needs B11's slot list and can run beside wave C; E52 and E53 need B14 and at least one landed page;
 E54 is last.
 
@@ -243,6 +263,9 @@ headless browser on a transparent ground and writes it at twice authored size un
 naming. Slots: the table, the open log's two boards and blank pages, the closed cover, a leaf, the
 rail and a tab plate in its two states, the paper note, the telegram slip, the clipping, the string
 tag, the plaque strip, the stopwatch's case, face and hand as three pictures, and the port pins.
+For the sortie screens: the sortie sheet's paper with its margin, grid and title block around an
+empty map window, the roll, the objective and threat pins, the two stamps, the orders slip, the
+clipboard with its clip, a blank sheet and the chit's yellow sheet.
 Record the slot list (name, authored size, frames) where E51 will read it.
 
 **Model recommendation.** <TODO: not settled in the session.>
@@ -267,7 +290,7 @@ comment says a later design keeps the content and replaces the drawing. The spli
 **Approach.** A second chrome beside `CareerChrome` holds the wide layout: the table, the rail, the
 log's spread metrics, plaques, rows and tags. A second page base beside `CareerScrapbookPage` draws
 with it. A second router owns the new screens, the tab order, the tab commands of A4 and the doors
-to the 4:3 sortie boards. A launch flag picks which router the CAREER door opens. <TODO: the flag's
+to the sortie screens, which are the original 4:3 boards until C32 to C36 land. A launch flag picks which router the CAREER door opens. <TODO: the flag's
 name and where launch flags are parsed after the `SessionSpec` split.>
 
 **Model recommendation.** <TODO: not settled in the session.>
@@ -530,24 +553,25 @@ posed capture.
 **⚠ Traps.** This is new content, so it gets its own content class and tests instead of drawing
 straight from the state.
 
-## C30 ☐ Salvage spread and the plane picker
+## C30 ☐ Salvage spread
 
-**Goal.** The salvage picks after a debrief show as a log spread, and the plane picker inside the
-flight check keeps working after the scrapbook drawing is deleted.
+**Goal.** The salvage picks after a debrief show on the wide table.
 
-**Evidence (confidence: lead-only).** `OriginalScreen.CareerSalvage` and
-`OriginalScreen.CareerPlanePick` are scrapbook-drawn career screens with no tab. The picker is
-opened from the 4:3 flight check, which stays 4:3 (decision 4).
+**Evidence (confidence: lead-only).** `OriginalScreen.CareerSalvage` is a scrapbook-drawn career
+screen with no tab, opened after the debrief. The prototype draws a SALVAGE plaque under the
+after-action report and no salvage screen.
 
-**Approach.** Salvage becomes a spread without a tab. <TODO: whether the picker becomes a spread on
-the wide table between two 4:3 boards or keeps a 4:3 drawing; the session did not decide.>
+**Approach.** <TODO: whether salvage is a log spread without a tab or a sheet beside the stamped
+sortie chart; the prototype does not draw it.> The plane picker is no longer a screen of its own:
+C34's plane sheet replaces it.
 
 **Model recommendation.** <TODO: not settled in the session.>
 
-**Verify.** The sortie suites that walk debrief, salvage and the picker pass with the flag on.
+**Verify.** The sortie suites that walk debrief and salvage pass with the flag on.
 
-**⚠ Traps.** The picker sits between two 4:3 boards, so a wide picker flips the frame twice in one
-flow.
+**⚠ Traps.** `CareerPlanePickPage` returns to the flight check today
+(`CSVM/src/UI/Menu/Original/CareerPlanePickPage.cs:79`, `:92`); D41 deletes it only once C34 has
+landed.
 
 ## C31 ☐ Gang roster: a logbook per gang
 
@@ -567,6 +591,147 @@ layout for eight gangs plus the blank one.>
 **⚠ Traps.** The slide to the chart is motion and belongs to E52; this item lands the static
 states.
 
+## C32 ☐ The sortie frame: the sortie chart on the table
+
+**Goal.** Flying a contract rolls a sortie chart out over the strategic chart: a paper sheet with a
+map window, the heat and fame stopwatches on its left corners, the rest of the roll at its right
+edge, and the rail showing the sortie's steps (Chart, Briefing, Flight check, Launch). One working
+document sits beside the sheet.
+
+**Evidence (confidence: traced for today's screens, lead-only for placement).** The career's sortie
+screens are four original 4:3 boards routed by `CareerSortieHost`
+(`CSVM/src/UI/Menu/Original/CareerSortieHost.cs:50-53`: briefing, flight check, ammo, debrief).
+Placement comes from the prototype's sortie screens, drawn at 1.2 times the authored space: the
+sheet is about 583x433 authored pixels at the left and the document column about 400 wide at the
+right.
+
+**Approach.** A sortie page base beside the log's page base. It composes the strategic chart
+dimmed, the sheet, the weights and the rail's sortie steps, and leaves a rectangle for the step's
+document. The map window takes a picture and a world rectangle from the sortie's source (C33). The
+strategic chart's labels under the sheet are hidden by A3's mechanism.
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** A posed capture of the frame with an empty document; the previous-tab and next-tab
+commands step through the sortie's steps.
+
+**⚠ Traps.** The stopwatches are the hub's (B14) moved onto the sheet, not second pictures with
+their own values. The rail's Launch is an action and not a page; it refuses while no seat flies.
+
+## C33 ☐ Briefing on the sortie chart
+
+**Goal.** The briefing pins the objectives and the known threats on the sortie chart and shows a
+typed orders slip beside it: the job, its text, the objectives, the bonus, the unread items, the
+threats and the terms, with FLIGHT CHECK and the way back to the log.
+
+**Evidence (confidence: traced for the content, lead-only for placement).** The briefing's content
+is `CareerSortieDraft` (`CSVM/src/UI/Campaign/CareerSortiePages.cs:22`), opened by `Open` (`:92`)
+over a chapter or over a generated world's seed. Over a generated world, `GeneratedChart` (`:145`)
+crops the rendered map of `GeneratedMap` (`CSVM/src/Mech3/GeneratedMap.cs:20`) into `ChartFrame`
+(`:26`) and returns an `EscapeMap` whose world window matches the crop, which the pins go through.
+`--menu=career:briefing-desert` poses it. The career session reports that this pose opens deferred
+because the map's offscreen render reads back black while the launch is still posing; that was not
+re-read here.
+
+**Approach.** The page reads the same draft. The map window shows the sortie's map picture, a
+chapter's sheet or a generated world's rendered map cropped to the window's shape, each with its
+world rectangle; the pins, the flight line and the threat marks are drawn by the page through that
+rectangle. The briefing's source stays open, so career phase 6 can give it a campaign mission, and
+the slip can run to several sheets, since an original briefing's text is longer than a contract's.
+<TODO: whether decision 5 allows a chapter's original sheet picture, loaded from the game's data at
+run time as today's briefing does, inside the window; the alternative is a rendered top-down map
+per chapter.> <TODO: which objectives and threats of a sortie carry a position the page can pin
+before the flight, and what is shown for one that has none.> <TODO: the crop rectangle for the wide
+window; `ChartFrame` is sized for the C2 sheet.>
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** Posed captures over a chapter's world and over the generated desert: each pin sits on
+its site. The sortie suites' briefing cases pass through the new page.
+
+**⚠ Traps.** The prototype's sortie chart is a made-up drawing, and nothing on it is a source. A
+hidden item (an ambush, an unread bonus) gets no pin and no line that gives it away. The unroll
+either waits for the generated map's picture or shows the bare paper until it arrives; pick one
+and say which.
+
+## C34 ☐ Flight check: the roster clipboard and its pick sheets
+
+**Goal.** The flight check is a clipboard beside the sortie chart. Its top sheet lists the four
+seats, each with a pilot cell, a plane cell and a load cell, with LAUNCH under it. Accept on a
+pilot or plane cell lifts the sheet to a pick list for that seat; a pick drops the roster back with
+the change made, and a pilot or plane that already has a seat swaps places.
+
+**Evidence (confidence: traced for the rules, lead-only for placement).** The career sends four
+seats up and the captain always flies seat 1, and the zeppelin carries 3, 5 or 8 aircraft and 6, 10
+or 16 crew by level (`docs/career-mode.md`). A plane list therefore fits one sheet of about ten
+rows, and a pilot list can run past it. Today the flight check is the original board
+(`CareerSortieHost.cs:51`) and the plane choice is `CareerPlanePickPage`, a scrapbook screen opened
+from it. The layout and the swap are the prototype's.
+
+**Approach.** One page with a sheet state: the roster, the pilot list, the plane list and C35's
+chit. A list shows one candidate per row with the facts the choice needs, and says why one that
+cannot fly cannot. A list longer than a sheet scrolls. <TODO: what today's flight check and picker
+allow that the prototype does not show, such as an empty seat's rules.> <TODO: whether swapping two
+seats is today's rule or a new one.>
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** The sortie suites' flight check and plane-pick cases through the new page; posed
+captures of the roster with four seats, and of each list with a hurt pilot and a plane in the shop.
+
+**⚠ Traps.** The captain's pilot cell does not open. The prototype's seat reasons and skill lines
+are placeholder words; use the career's own. With LAUNCH on the top sheet, a launch the current
+flight check refuses is still refused.
+
+## C35 ☐ The armourer's chit: ammunition types
+
+**Goal.** A seat's load cell lifts the roster to the armourer's chit for that plane. The chit has
+one row per mount (each gun group, each hardpoint) with its load, count and cost. The list under
+the rows shows what the hold has for the focused mount: each type's figures, the stock left once
+every flying plane is loaded, and the price. Left and right step the focused mount's load, a picked
+line sets it, and one action puts the focused rocket on every hardpoint.
+
+**Evidence (confidence: traced for the rules, lead-only for placement).** Ammunition is stock: the
+flight check loads rounds and rockets from the hold, the debrief returns what was not fired, and
+slug is never bought (`docs/career-mode.md`, "Ammunition is stock"). Today the choice is the
+original ammo board (`CareerSortieHost.cs:52`). The chit's layout is the prototype's.
+
+**Approach.** The fourth sheet state of C34's page, over the ammo board's content. <TODO: how
+today's ammo board groups guns, and what a gun takes when the hold has less than a full load of a
+specialist round; the prototype assumes one type per gun group and a full magazine.> <TODO: which
+figures the game has per round and rocket; the prototype's damage, armour and fire numbers are
+invented.>
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** The sortie suites' ammo cases through the new page; an engine-free case in which two
+planes want more of a rocket than the hold has.
+
+**⚠ Traps.** A type the hold has too little of stays listed, greyed, with its count, and stepping
+skips it. The cost on the roster and the cost on the chit come from the same sum.
+
+## C36 ☐ Debrief on the stamped chart
+
+**Goal.** After the flight the same sortie chart lies on the table with each objective stamped met
+or missed, and the after-action report beside it: the objectives, the bonus with the unread ones
+named, the bill, the flight and the standing changes, with SALVAGE and the way back to the chart.
+
+**Evidence (confidence: lead-only).** Placement from the prototype. The debrief today is the
+original debrief board fed by the career (`CareerSortieHost.cs:53`), and `docs/career-mode.md`
+says it names every bonus, met or missed, marking the hidden ones.
+
+**Approach.** One page on C32's frame over the debrief's content, with the stamps at the objective
+pins. <TODO: whether the sortie's result carries positions for kills or an ambush; the prototype's
+pencil crosses and ambush mark have no traced source and stay out unless it does.>
+
+**Model recommendation.** <TODO: not settled in the session.>
+
+**Verify.** The sortie suites' debrief cases through the new page; posed captures of `:debrief`,
+`:debrief-fates` and `:last-debrief`.
+
+**⚠ Traps.** The debrief carries more than the prototype shows (fates, a traitor, rival aces, the
+career's end). Every line today's debrief gives has a place before D41.
+
 # Wave D, the changeover
 
 ## D41 ☐ Switch the CAREER door and delete the scrapbook drawing
@@ -585,9 +750,9 @@ the UI architecture entries describe the new screens.
 **Verify.** The complete battery on the career branch. Every `--menu=career:<page>` pose renders on
 the new screens.
 
-**⚠ Traps.** The sortie boards and the REFIT hangar reuse original pages and must keep working;
-delete only what the scrapbook career pages own. Check C23's prize flow and C30's picker have
-landed before deleting their old homes.
+**⚠ Traps.** The REFIT hangar reuses original pages, and the campaign and Instant Action keep the
+original sortie boards; delete only what the career's own screens own. Check C23's prize flow,
+C30's salvage and C34's plane sheet have landed before deleting their old homes.
 
 ## D42 ☐ File the follow-up issues
 
@@ -595,8 +760,9 @@ landed before deleting their old homes.
 
 **Evidence (confidence: traced).** Decisions 4 and 8 of this plan.
 
-**Approach.** File one issue for laying the 4:3 boards on the table and one for rolled aircraft
-fits with worn condition, per `docs/agents/issue-tracker.md`.
+**Approach.** File one issue for a wide REFIT hangar and one for rolled aircraft fits with worn
+condition, per `docs/agents/issue-tracker.md`. <TODO: every career screen is to be 16:9 (decision
+4); whether the REFIT hangar gets its design inside this plan or as that issue was not asked.>
 
 **Model recommendation.** <TODO: not settled in the session.>
 
@@ -629,11 +795,13 @@ must not move between the placeholder and the render. No original-game image is 
 
 **Goal.** The log flies from its corner to the centre and back, the veil fades, the hub's notes
 drop in, the stopwatch hands tick up, the zeppelin bobs, the route marches, the picked port pulses
-and the lamp's light sways.
+and the lamp's light sways. The sortie chart unrolls, its pins, weights and document drop in, the
+document changes between steps, and the debrief's stamps land one after another.
 
 **Evidence (confidence: traced).** A `BoardPicture` carries position, `Opacity`, `Revs`, `Width`,
-`Height` and `Scale` (`CSVM/src/UI/Boards/ComposedBoard.cs:256-259`), and a board is composed per
-frame, so each of these is a value that changes with time. The map page already turns a zeppelin
+`Height`, `Scale` and a `Crop` (`CSVM/src/UI/Boards/ComposedBoard.cs:256-259`), and a board is
+composed per frame, so each of these is a value that changes with time. The unroll is the sheet's
+crop widening with a roller strip moving at its edge. The map page already turns a zeppelin
 icon by `Revs` (`CareerMapPage.cs:196`).
 
 **Approach.** A small clock on the new router feeds each composer; timings start from the
@@ -651,14 +819,15 @@ arriving. Timings are TUNE.
 ## E53 ☐ The opening and the page turn as frame strips
 
 **Goal.** The log opens on its spine and a leaf turns between tabs, forwards or backwards by tab
-order, as rendered frames.
+order, as rendered frames. The clipboard's top sheet lifts over its clip and drops back the same
+way.
 
 **Evidence (confidence: traced).** The board has no perspective: a picture can be scaled, sized and
 turned in the plane only (`ComposedBoard.cs:256-259`). A `BoardArt` holds stacked frames
 (`ComposedBoard.cs:248`), which a strip of rendered frames fits.
 
-**Approach.** E51's scene renders the cover's swing and the leaf's turn as strips; the router plays
-them over the spread. Until the strips exist, a leaf that narrows to the spine and widens on the
+**Approach.** E51's scene renders the cover's swing, the leaf's turn and the sheet's lift as strips; the router plays
+them over the spread or the clipboard. Until the strips exist, a leaf that narrows to the spine and widens on the
 other side stands in. <TODO: frame count and strip size against the texture budget.>
 
 **Model recommendation.** <TODO: not settled in the session.>
