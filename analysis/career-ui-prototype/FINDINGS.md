@@ -20,13 +20,22 @@ rim carries a four-colour band, one colour per 25 step. `docs/PLAN-career-logboo
 holds the decisions that followed (16:9 at a fixed authored size, own art, the ten tabs, the
 changeover).
 
+Design D also draws the sortie's screens, listed as "D only" in the screen list and reached from
+its Chart ("Fly the patrol") or its Contracts spread ("Fly"). The user accepted them at the
+prototype: a sortie chart unrolled over the strategic chart with the objectives pinned on it; the
+flight check as a clipboard whose top sheet is the four seats with Launch, and whose pilot, plane
+and ammunition choices are sheets under it; ammunition types chosen per mount from what the hold
+has; and the debrief on the same chart, stamped. The picks and loads change the prototype's
+in-memory state.
+
 ## What the prototype is evidence for
 
 - **Measured:** nothing. It is a look and placement study.
 - **Judged by the user:** the placement of the hub's notes, the tab rail, the log over the map, the
   stopwatches, and the feel of the log's opening, the page turn and the map's ambient motion.
 - **Assumed:** every figure, name, tier word and price on its screens. No page content in it is a
-  source for the game.
+  source for the game. On the sortie screens that includes the drawn chart, the stock numbers and
+  the rule that a gun group takes a full magazine of one type.
 
 The plan's placeholder art (item B11) is rendered from this file, so it stays until that item's art
 is replaced.
