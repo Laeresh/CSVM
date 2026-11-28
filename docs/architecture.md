@@ -978,7 +978,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 
 **`Session.Career`**, the career mode's state, engine-free: money, time, planes, crew, stock and contracts.
 
-- `src/Session/Career/CareerState.cs`, one career's state, composing its owned modules (Notoriety, Zeppelin, Voyage), and its operations: paydays, restocks, board refreshes, repairs, accepting a contract, hiring and firing, the Articles and the crew's morale.
+- `src/Session/Career/CareerState.cs`, one career's state, composing its owned modules (Notoriety, Zeppelin, Voyage, Workshop), and its operations: paydays, restocks, board refreshes, accepting a contract, hiring and firing, the Articles and the crew's morale.
 - `src/Session/Career/CareerStore.cs`, JSON persistence for careers under `user://Careers/`, one file each with the previous save kept as a backup.
 - `src/Session/Career/CareerTunes.cs`, every economy number the career uses, each a tune, in one class.
 - `src/Session/Career/CrewMember.cs`, one crew member: the captain, a pilot with four skills, experience, traits and injury, or ground crew with one skill; each with an asking wage and morale.
@@ -993,6 +993,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/Zeppelin.cs`, the gang's zeppelin as an owned module of the career state: nine modules at levels 1 to 3 with their caps and factors, the upkeep, the shipyard's upgrades and gas cell repair, and the wrecked gas cells.
 - `src/Session/Career/CareerTravel.cs`, travel's arithmetic between ports: the great-circle km, a trip's days before the factors, the ambush chance and roll, and the `Trip` a quote or a trip returns.
 - `src/Session/Career/Voyage.cs`, the gang's ports and travel as an owned module of the career state: every port's state, the mooring and the moored port's shelf, recruits and board, the trip's quote and refusal, the ambush roll.
+- `src/Session/Career/Workshop.cs`, the gang's work queue and the hangar's fitting as an owned module of the career state: every repair and refit in one queue, its daily work and bills, the gas cells' job, and the engines, guns, armour, hardpoints and paint fitted from the hold.
 - `src/Session/Career/PortShelf.cs`, one port's ammunition shelf: weekly-rolled specialist rounds and rockets.
 - `src/Session/Career/RecruitPool.cs`, one port's weekly recruit pool: seeded pilots and ground crew at their asking wage, hired for nothing.
 - `src/Session/Career/ContractBoard.cs`, one port's contract board: daily refill of seeded offers on the port's world within its region's threat floor, each naming an employer and a target faction.

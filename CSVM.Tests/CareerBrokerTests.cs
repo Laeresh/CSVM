@@ -95,15 +95,15 @@ public class CareerBrokerTests
         state.Hold.AddGuns(fifty, 1, salvaged: true);
 
         // Fitting takes the bought barrel first, so the marked one waits for the broker.
-        Assert.True(state.FitGun(0, 0, new GunChoice(2, false), false));
+        Assert.True(state.Workshop.FitGun(0, 0, new GunChoice(2, false), false));
         Assert.Equal((1, 1), (state.Hold.GunsOf(fifty), state.Hold.SalvagedGunsOf(fifty)));
-        Assert.True(state.FitGun(0, 0, default, false));
+        Assert.True(state.Workshop.FitGun(0, 0, default, false));
         Assert.Equal((2, 1), (state.Hold.GunsOf(fifty), state.Hold.SalvagedGunsOf(fifty)));
 
         // A twin takes both, the marked one too; off again, both come back unmarked.
-        Assert.True(state.FitGun(0, 0, new GunChoice(2, true), false));
+        Assert.True(state.Workshop.FitGun(0, 0, new GunChoice(2, true), false));
         Assert.Equal((0, 0), (state.Hold.GunsOf(fifty), state.Hold.SalvagedGunsOf(fifty)));
-        Assert.True(state.FitGun(0, 0, default, false));
+        Assert.True(state.Workshop.FitGun(0, 0, default, false));
         Assert.Equal((2, 0), (state.Hold.GunsOf(fifty), state.Hold.SalvagedGunsOf(fifty)));
         Assert.Empty(state.Hold.SalvagedGuns);
     }

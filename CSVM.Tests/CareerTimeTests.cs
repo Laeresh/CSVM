@@ -24,14 +24,14 @@ public class CareerTimeTests
         {
             var after = Copy(plane);
             change(after);
-            return state.RefitHours(plane, after);
+            return state.Workshop.RefitHours(plane, after);
         }
 
         // An engine: into an empty bay 8 h, a swap 12 h (1.5 x 8), taken off 4 h. A damaged engine
         // swapped for a whole one of the same kind is a swap.
         var bare = Copy(plane);
         bare.Build.Engine = CustomPlaneDef.EngineNone;
-        Assert.Equal(8, state.RefitHours(bare, plane));
+        Assert.Equal(8, state.Workshop.RefitHours(bare, plane));
         Assert.Equal(12, Hours(p => p.Build.Engine = 2));
         Assert.Equal(4, Hours(p => p.Build.Engine = CustomPlaneDef.EngineNone));
         Assert.Equal(12, Hours(p => p.DamagedParts = PlaneParts.Engine));
@@ -68,17 +68,17 @@ public class CareerTimeTests
         int damage = plane.TotalZoneDamage;
         int cash = state.Ledger.Cash;
 
-        Assert.Equal(12, state.QueueRefit(0, before));
+        Assert.Equal(12, state.Workshop.QueueRefit(0, before));
 
-        Assert.Equal(new[] { new ShopJob("Rusty", 0, 12, Repair: false) }, state.Shop);
+        Assert.Equal(new[] { new ShopJob("Rusty", 0, 12, Repair: false) }, state.Workshop.Shop);
         Assert.False(plane.CanFly);
-        Assert.Equal(12, state.ShopHoursLeft(0));
+        Assert.Equal(12, state.Workshop.ShopHoursLeft(0));
 
         // Ten hours a day: the twelve take two days. The wear the plane came in with is not touched.
         state.AdvanceDays(1);
-        Assert.Equal(new ShopJob("Rusty", 10, 12, Repair: false), state.Shop[0]);
+        Assert.Equal(new ShopJob("Rusty", 10, 12, Repair: false), state.Workshop.Shop[0]);
         state.AdvanceDays(1);
-        Assert.Empty(state.Shop);
+        Assert.Empty(state.Workshop.Shop);
         Assert.True(plane.CanFly);
         Assert.Equal(damage, plane.TotalZoneDamage);
         Assert.Equal(cash, state.Ledger.Cash);
@@ -93,16 +93,16 @@ public class CareerTimeTests
         plane.Damage(ArmourZone.Nose, 3);
         var before = Copy(plane);
         plane.Build.Guns[2] = new GunChoice(1, false);
-        Assert.Equal(3, state.QueueRefit(0, before));
-        Assert.False(state.QueuedForRepair(0));
+        Assert.Equal(3, state.Workshop.QueueRefit(0, before));
+        Assert.False(state.Workshop.QueuedForRepair(0));
 
-        Assert.True(state.QueueRepair(0));
-        Assert.True(state.QueuedForRepair(0));
-        Assert.Equal(1 + 3, state.ShopHoursLeft(0));
-        Assert.True(state.UnqueueRepair(0));
-        Assert.Equal(new[] { new ShopJob("Rusty", 0, 3, Repair: false) }, state.Shop);
+        Assert.True(state.Workshop.QueueRepair(0));
+        Assert.True(state.Workshop.QueuedForRepair(0));
+        Assert.Equal(1 + 3, state.Workshop.ShopHoursLeft(0));
+        Assert.True(state.Workshop.UnqueueRepair(0));
+        Assert.Equal(new[] { new ShopJob("Rusty", 0, 3, Repair: false) }, state.Workshop.Shop);
 
-        Assert.True(state.QueueRepair(0));
+        Assert.True(state.Workshop.QueueRepair(0));
         state.AdvanceDays(1);
         Assert.False(plane.NeedsRepair);
         Assert.True(plane.CanFly);
@@ -119,11 +119,11 @@ public class CareerTimeTests
         plane.Build.Guns[2] = new GunChoice(1, false);
 
         // Fifteen hours at the port crew's twelve a day are two days.
-        Assert.Equal(15, state.QueueRefit(0, before));
-        Assert.Equal(new[] { new ShopJob("Rusty", 0, 15, Repair: false) }, state.Shop);
+        Assert.Equal(15, state.Workshop.QueueRefit(0, before));
+        Assert.Equal(new[] { new ShopJob("Rusty", 0, 15, Repair: false) }, state.Workshop.Shop);
         Assert.False(plane.CanFly);
         state.AdvanceDays(1);
-        Assert.Equal(new ShopJob("Rusty", 12, 15, Repair: false), state.Shop[0]);
+        Assert.Equal(new ShopJob("Rusty", 12, 15, Repair: false), state.Workshop.Shop[0]);
         state.AdvanceDays(1);
         Assert.True(plane.CanFly);
     }
@@ -135,11 +135,11 @@ public class CareerTimeTests
         var plane = state.Planes[0];
         var before = Copy(plane);
         plane.Build.Engine = 2;
-        state.QueueRefit(0, before);
+        state.Workshop.QueueRefit(0, before);
 
         Assert.True(state.Dismiss(state.Crew.First(c => c.Role == CrewRole.Mechanic).Id));
 
-        Assert.Equal(new[] { new ShopJob("Rusty", 0, 12, Repair: false) }, state.Shop);
+        Assert.Equal(new[] { new ShopJob("Rusty", 0, 12, Repair: false) }, state.Workshop.Shop);
         Assert.False(plane.CanFly);
     }
 
@@ -149,20 +149,20 @@ public class CareerTimeTests
         // The default factors: a ten-hour mechanic works 10 on a trip, 15 moored at Kapuai, 20 at Hollywood's shipyard.
         var state = CareerState.New("Factor Gang", Seed, new[] { Warhawk(), Brigand() }, new CareerTunes { StartingSkill = (4, 4) });
         Assert.True(state.MechanicAboard);
-        Assert.Equal((10, 15), (state.WorkHoursPerDay(inPort: false), state.ShopHoursPerDay));
+        Assert.Equal((10, 15), (state.Workshop.WorkHoursPerDay(inPort: false), state.Workshop.ShopHoursPerDay));
         Assert.True(state.Voyage.MoorAt("hollywood"));
-        Assert.Equal(20, state.ShopHoursPerDay);
+        Assert.Equal(20, state.Workshop.ShopHoursPerDay);
 
         // The skip reads the moored rate: Rusty's 8 hours of starting wear take one day here.
-        Assert.True(state.QueueRepair(0));
+        Assert.True(state.Workshop.QueueRepair(0));
         Assert.Equal(new CareerEvent(CareerEventKind.ShopDone, 1, "Rusty"), state.NextEvent());
 
         // Without a mechanic the port's crew works 12 h at any port and nobody works on a trip.
         Assert.True(state.Dismiss(state.Crew.First(c => c.Role == CrewRole.Mechanic).Id));
         Assert.False(state.MechanicAboard);
-        Assert.Equal((0, 12), (state.WorkHoursPerDay(inPort: false), state.ShopHoursPerDay));
+        Assert.Equal((0, 12), (state.Workshop.WorkHoursPerDay(inPort: false), state.Workshop.ShopHoursPerDay));
         Assert.True(state.Voyage.MoorAt("kapuai"));
-        Assert.Equal(12, state.ShopHoursPerDay);
+        Assert.Equal(12, state.Workshop.ShopHoursPerDay);
     }
 
     [Fact]
@@ -175,11 +175,11 @@ public class CareerTimeTests
 
         Assert.True(feature.FitEngine(0, EngineStock.Of(state.Planes[0].Build.Airframe, 4)));
         Assert.True(feature.CommitRefit(0, entry));
-        Assert.Single(feature.Current!.Shop);
+        Assert.Single(feature.Current!.Workshop.Shop);
 
         feature.Restore(entry);
 
-        Assert.Empty(feature.Current!.Shop);
+        Assert.Empty(feature.Current!.Workshop.Shop);
         Assert.True(feature.Current.Planes[0].CanFly);
 
         // A visit that changed nothing, or changed only paint, queues nothing.
@@ -205,7 +205,7 @@ public class CareerTimeTests
         var state = Gang();
         var before = Copy(state.Planes[0]);
         state.Planes[0].Build.Engine = 2;
-        state.QueueRefit(0, before);
+        state.Workshop.QueueRefit(0, before);
 
         Assert.Equal(new CareerEvent(CareerEventKind.ShopDone, 2, "Rusty"), state.SkipToNextEvent());
         Assert.Equal(2, state.Day);
@@ -218,7 +218,7 @@ public class CareerTimeTests
         var state = Gang();
         (state.Captain.Injury, state.Captain.InjuryDaysLeft) = (InjuryState.Wounded, 5);
         Assert.True(state.Dismiss(state.Crew.First(c => c.Role == CrewRole.Mechanic).Id));
-        Assert.True(state.Repair(1));
+        Assert.True(state.Workshop.Repair(1));
 
         Assert.Equal(new CareerEvent(CareerEventKind.ShopDone, 1, "Old Faithful"), state.SkipToNextEvent());
         Assert.True(state.Planes[1].CanFly);
@@ -237,7 +237,7 @@ public class CareerTimeTests
         flier.Repair();
         queued.Repair();
         queued.Damage(ArmourZone.Nose, 9);
-        Assert.True(state.QueueRepair(1));
+        Assert.True(state.Workshop.QueueRepair(1));
         state.Accept(state.Voyage.Board.Offers[0].Id);
         var result = new SortieResult { PrimaryMet = false };
         result.Planes.Add(new PlaneReport { Plane = 0, ZoneDamage = new[] { 6, 0, 0, 0 } });
@@ -259,21 +259,21 @@ public class CareerTimeTests
         var state = Gang();
         var before = Copy(state.Planes[0]);
         state.Planes[0].Build.Engine = 2;
-        state.QueueRefit(0, before);
+        state.Workshop.QueueRefit(0, before);
         string text = CareerStore.Serialize(state);
 
         var loaded = CareerStore.Deserialize(text)!;
 
         Assert.Equal(text, CareerStore.Serialize(loaded));
-        Assert.Equal(state.Shop, loaded.Shop);
+        Assert.Equal(state.Workshop.Shop, loaded.Workshop.Shop);
 
         // A save from before the work fields: the job is a repair with no refit.
         var json = JsonNode.Parse(text)!.AsObject();
         Assert.Equal(CareerStore.Version, (int)json["version"]!);
         json["shop"] = JsonNode.Parse("[{\"plane\": \"Rusty\", \"worked\": 2}]");
         var old = CareerStore.Deserialize(json.ToJsonString())!;
-        Assert.Equal(new[] { new ShopJob("Rusty", 2) }, old.Shop);
-        Assert.True(old.QueuedForRepair(0));
+        Assert.Equal(new[] { new ShopJob("Rusty", 2) }, old.Workshop.Shop);
+        Assert.True(old.Workshop.QueuedForRepair(0));
         Assert.True(old.Planes[1].CanFly);
     }
 
@@ -283,7 +283,7 @@ public class CareerTimeTests
         var state = Gang();
         var before = Copy(state.Planes[0]);
         state.Planes[0].Build.Engine = 2;
-        state.QueueRefit(0, before);
+        state.Workshop.QueueRefit(0, before);
         var json = JsonNode.Parse(CareerStore.Serialize(state))!.AsObject();
         json["planes"]![0]!["yardDays"] = 1;
         json["planes"]![1]!["yardDays"] = 2;
@@ -291,7 +291,7 @@ public class CareerTimeTests
         var loaded = CareerStore.Deserialize(json.ToJsonString())!;
 
         // A day at the yard's 12 h: onto a queued plane's job, or a refit-only job at the end.
-        Assert.Equal(new[] { new ShopJob("Rusty", 0, 12 + 12, Repair: false), new ShopJob("Old Faithful", 0, 24, Repair: false) }, loaded.Shop);
+        Assert.Equal(new[] { new ShopJob("Rusty", 0, 12 + 12, Repair: false), new ShopJob("Old Faithful", 0, 24, Repair: false) }, loaded.Workshop.Shop);
         Assert.False(loaded.Planes[1].CanFly);
         Assert.DoesNotContain("yardDays", CareerStore.Serialize(loaded), StringComparison.Ordinal);
     }

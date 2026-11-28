@@ -114,7 +114,7 @@ public class CareerFeatureTests
 
         Assert.False(feature.Repair(5));
         Assert.True(feature.Repair(0));
-        Assert.True(store.Load("Rusty Gulls")!.QueuedForRepair(0));
+        Assert.True(store.Load("Rusty Gulls")!.Workshop.QueuedForRepair(0));
     }
 
     [Fact]

@@ -545,11 +545,11 @@ public class OriginalCareerTests
         Assert.True(Row(shell, queueAll).Enabled);
         Assert.Contains(shell.Compose().Plaques, p => p.Label == "QUEUE ALL");
         Press(shell, queueAll);
-        Assert.True(state.QueuedForRepair(0) && state.QueuedForRepair(1));
+        Assert.True(state.Workshop.QueuedForRepair(0) && state.Workshop.QueuedForRepair(1));
         Assert.Equal(2, shell.Compose().Lines.Count(l => l.Text.EndsWith(" h, queued", StringComparison.Ordinal)));
         Assert.False(Row(shell, queueAll).Enabled);
         Assert.True(career.Open(state.Name));
-        Assert.Equal(2, career.Current!.Shop.Count);
+        Assert.Equal(2, career.Current!.Workshop.Shop.Count);
 
         Press(shell, nameof(UI.Boards.BoardButton.Continue));
 
@@ -717,11 +717,11 @@ public class OriginalCareerTests
         var line = shell.Compose().Lines.Single(l => l.Text == name);
         shell.Step(new MenuCommands { Pointer = new MenuPointer(line.X + 4f, line.Y + 6f, true, true) });
         shell.Step(new MenuCommands { Pointer = new MenuPointer(line.X + 4f, line.Y + 6f, false, false) });
-        Assert.Empty(state.Shop);
+        Assert.Empty(state.Workshop.Shop);
 
         Press(shell, OriginalCareerScreen.QueueRowPrefix + "0");
 
-        Assert.True(state.QueuedForRepair(0));
+        Assert.True(state.Workshop.QueuedForRepair(0));
         Assert.Equal("DROP", Row(shell, OriginalCareerScreen.QueueRowPrefix + "0").Label);
     }
 
@@ -737,16 +737,16 @@ public class OriginalCareerTests
         var all = Row(shell, OriginalCareerScreen.QueueAllKey);
         Assert.True(all.X < 400f && all.Y > Row(shell, OriginalCareerScreen.QueueRowPrefix + "1").Y);
         Press(shell, OriginalCareerScreen.QueueAllKey);
-        Assert.Equal(state.Planes.Select(p => p.Build.Name), state.Shop.Select(j => j.Plane));
+        Assert.Equal(state.Planes.Select(p => p.Build.Name), state.Workshop.Shop.Select(j => j.Plane));
         Assert.False(Row(shell, OriginalCareerScreen.QueueAllKey).Enabled);
 
         // FIRST takes the second plane to the front; the first's FIRST and UP grey there after.
         Assert.False(Row(shell, OriginalCareerScreen.FirstRowPrefix + "0").Enabled);
         Press(shell, OriginalCareerScreen.FirstRowPrefix + "1");
-        Assert.Equal(state.Planes[1].Build.Name, state.Shop[0].Plane);
+        Assert.Equal(state.Planes[1].Build.Name, state.Workshop.Shop[0].Plane);
         Assert.False(Row(shell, OriginalCareerScreen.FirstRowPrefix + "1").Enabled);
         Assert.True(career.Open(state.Name));
-        Assert.Equal(state.Planes[1].Build.Name, career.Current!.Shop[0].Plane);
+        Assert.Equal(state.Planes[1].Build.Name, career.Current!.Workshop.Shop[0].Plane);
 
         // Dropped and broke, the first plane's line names why its QUEUE is grey.
         state = career.Current;
@@ -767,18 +767,18 @@ public class OriginalCareerTests
         Press(shell, OriginalCareerScreen.QueueRowPrefix + "0");
         Press(shell, OriginalCareerScreen.QueueRowPrefix + "1");
 
-        Assert.Equal(state.Planes.Select(p => p.Build.Name), state.Shop.Select(j => j.Plane));
+        Assert.Equal(state.Planes.Select(p => p.Build.Name), state.Workshop.Shop.Select(j => j.Plane));
         Assert.Equal("DROP", Row(shell, OriginalCareerScreen.QueueRowPrefix + "0").Label);
         Assert.False(Row(shell, OriginalCareerScreen.UpRowPrefix + "0").Enabled);
         Press(shell, OriginalCareerScreen.UpRowPrefix + "1");
-        Assert.Equal(state.Planes[1].Build.Name, state.Shop[0].Plane);
+        Assert.Equal(state.Planes[1].Build.Name, state.Workshop.Shop[0].Plane);
         Assert.Contains(shell.Compose().Lines, l => l.Text.StartsWith("no. 1, ", StringComparison.Ordinal));
 
         // DROP takes a plane out, and the queue is saved.
         Press(shell, OriginalCareerScreen.QueueRowPrefix + "0");
         Assert.False(state.Planes[0].InShop);
         Assert.True(career.Open(state.Name));
-        Assert.Equal(new[] { state.Planes[1].Build.Name }, career.Current!.Shop.Select(j => j.Plane));
+        Assert.Equal(new[] { state.Planes[1].Build.Name }, career.Current!.Workshop.Shop.Select(j => j.Plane));
 
         // The page's rows stand clear of each other, REFIT's column included.
         var rows = shell.Rows.Where(r => r.Visible).ToList();
@@ -818,7 +818,7 @@ public class OriginalCareerTests
         Assert.Equal(OriginalScreen.CareerHangar, shell.Screen);
         Assert.Equal(engine, career.Current!.Planes[0].Build.Engine);
         Assert.Equal(1, career.Current.Hold.EnginesOf(spare));
-        Assert.Empty(career.Current.Shop);
+        Assert.Empty(career.Current.Workshop.Shop);
         Assert.True(career.Open(state.Name));
         Assert.Equal(engine, career.Current!.Planes[0].Build.Engine);
 
@@ -831,7 +831,7 @@ public class OriginalCareerTests
         Assert.Equal(OriginalScreen.CareerHangar, shell.Screen);
         Assert.True(career.Open(state.Name));
         Assert.Equal(4, career.Current!.Planes[0].Build.Engine);
-        Assert.Equal(new[] { new ShopJob(state.Planes[0].Build.Name, 0, 12, Repair: false) }, career.Current.Shop);
+        Assert.Equal(new[] { new ShopJob(state.Planes[0].Build.Name, 0, 12, Repair: false) }, career.Current.Workshop.Shop);
         Assert.False(career.Current.Planes[0].CanFly);
         Press(shell, OriginalCareerScreen.RefitRowPrefix + "0");
         Press(shell, "PX_B_AIRFRAME");
@@ -919,7 +919,7 @@ public class OriginalCareerTests
         var shell = Bridge(out var career, hangar: true);
         var state = career.Current!;
         state.Planes[0].Damage(ArmourZone.Nose, 3);
-        Assert.True(state.QueueRepair(0));
+        Assert.True(state.Workshop.QueueRepair(0));
         string name = state.Planes[0].Build.Name, other = state.Planes[1].Build.Name;
         Press(shell, OriginalCareerScreen.HangarKey);
         Press(shell, OriginalCareerScreen.RefitRowPrefix + "0");
@@ -930,7 +930,7 @@ public class OriginalCareerTests
 
         Assert.Equal(name + "X", state.Planes[0].Build.Name);
         Assert.Equal(name + "X", Row(shell, OriginalHangarScreen.HubNameFieldKey).Label);
-        Assert.Equal(name + "X", Assert.Single(state.Shop).Plane);
+        Assert.Equal(name + "X", Assert.Single(state.Workshop.Shop).Plane);
 
         // Erased to nothing, then typed as the other plane's name, the box keeps the draft and its
         // reason. The plane keeps the last name the career took.
@@ -948,13 +948,13 @@ public class OriginalCareerTests
 
         // CANCEL undoes the visit's name with its parts; READY keeps it, saved.
         Press(shell, OriginalHangarScreen.CancelBuildKey);
-        Assert.Equal((name, name), (career.Current!.Planes[0].Build.Name, career.Current.Shop.Single().Plane));
+        Assert.Equal((name, name), (career.Current!.Planes[0].Build.Name, career.Current.Workshop.Shop.Single().Plane));
         Press(shell, OriginalCareerScreen.RefitRowPrefix + "0");
         Press(shell, OriginalHangarScreen.HubNameFieldKey);
         shell.Step(new MenuCommands { Typed = "X" });
         Press(shell, OriginalHangarScreen.ReadyKey);
         Assert.True(career.Open(state.Name));
-        Assert.Equal((name + "X", name + "X"), (career.Current!.Planes[0].Build.Name, career.Current.Shop.Single().Plane));
+        Assert.Equal((name + "X", name + "X"), (career.Current!.Planes[0].Build.Name, career.Current.Workshop.Shop.Single().Plane));
     }
 
     [Fact]
@@ -1089,7 +1089,7 @@ public class OriginalCareerTests
         Assert.Equal("\tRepair in shop\t24 h\t$2,250", Row(shell, OriginalCareerScreen.CellsQueueKey).Label);
 
         Press(shell, OriginalCareerScreen.CellsQueueKey);
-        Assert.Contains(state.Shop, j => j.Plane == CareerState.GasCellsJob);
+        Assert.Contains(state.Workshop.Shop, j => j.Plane == Workshop.GasCellsJob);
         Assert.Contains(shell.Compose().Lines, l => l.Text == "In the mechanic's queue" && l.Ink == CSVM.UI.Boards.BoardInk.Alarm);
         Assert.False(Row(shell, OriginalCareerScreen.CellsQueueKey).Enabled);
 
@@ -1099,7 +1099,7 @@ public class OriginalCareerTests
         Press(shell, OriginalCareerScreen.CellsYardKey);
         Assert.Equal(new YardWork(ZeppelinModule.GasCells, 3, Repair: true), state.Zeppelin.Work);
         Assert.Equal(cash - 3000, state.Ledger.Cash);
-        Assert.DoesNotContain(state.Shop, j => j.Plane == CareerState.GasCellsJob);
+        Assert.DoesNotContain(state.Workshop.Shop, j => j.Plane == Workshop.GasCellsJob);
         Assert.False(Row(shell, OriginalCareerScreen.CellsQueueKey).Enabled);
         Hover(shell, OriginalCareerScreen.CellsQueueKey);
         Assert.Equal("Repair in shop", TagLines(shell).First().Text);

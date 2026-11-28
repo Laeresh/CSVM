@@ -156,7 +156,7 @@ public class CareerSalvageTests
         var state = Flown(Tunes(0), true, Down(bailed: true));
         var plane = TakeAirframe(state);
 
-        Assert.True(state.PaintGang(0));
+        Assert.True(state.Workshop.PaintGang(0));
 
         Assert.False(plane.ShippedSkins);
         Assert.All(state.Planes, p => Assert.False(p.ShippedSkins));

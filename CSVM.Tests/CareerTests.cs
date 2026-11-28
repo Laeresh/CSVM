@@ -83,10 +83,10 @@ public class CareerTests
 
         // The yard prices $5 per unit lost plus half of a .50 wing gun's $410.
         Assert.Equal((plane.TotalZoneDamage * 5) + 205, plane.Fixes(state.Tunes).Sum(f => f.Cost));
-        int cost = state.ShopQuote(0).Cost;
+        int cost = state.Workshop.ShopQuote(0).Cost;
 
-        Assert.True(state.Repair(0));
-        Assert.False(state.Repair(0));
+        Assert.True(state.Workshop.Repair(0));
+        Assert.False(state.Workshop.Repair(0));
 
         // Nothing is paid up front; the plane is grounded in the queue until its last fix is done.
         Assert.Equal(6000, state.Ledger.Cash);
@@ -103,9 +103,9 @@ public class CareerTests
         var state = CareerState.New("Grounded", Seed, new[] { Warhawk() }, new CareerTunes { StartingCash = 100, StartingDebt = 0 });
         state.Planes[0].Wreck();
         Assert.False(state.AnyPlaneCanFly);
-        int cost = state.ShopQuote(0).Cost;
+        int cost = state.Workshop.ShopQuote(0).Cost;
 
-        Assert.True(state.Repair(0));
+        Assert.True(state.Workshop.Repair(0));
         while (state.Planes[0].InShop)
         {
             state.AdvanceDays(1);
@@ -123,7 +123,7 @@ public class CareerTests
         state.Planes[0].Wreck();
         Assert.True(state.AnyPlaneCanFly);
 
-        Assert.False(state.Repair(0));
+        Assert.False(state.Workshop.Repair(0));
         Assert.Equal(100, state.Ledger.Cash);
     }
 

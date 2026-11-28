@@ -161,7 +161,7 @@ public class CareerZeppelinTests
         Assert.True(state.Zeppelin.Upgrade(ZeppelinModule.Engines));
         state.AdvanceDays(2);
         state.Zeppelin.WreckGasCells();
-        Assert.True(state.QueueGasCells());
+        Assert.True(state.Workshop.QueueGasCells());
         string text = CareerStore.Serialize(state);
 
         var loaded = CareerStore.Deserialize(text)!;
@@ -170,7 +170,7 @@ public class CareerZeppelinTests
         Assert.Equal(3, (int)JsonNode.Parse(text)!["version"]!);
         Assert.Equal(new YardWork(ZeppelinModule.Engines, 3), loaded.Zeppelin.Work);
         Assert.True(loaded.Zeppelin.GasCellsWrecked);
-        Assert.Equal(CareerState.GasCellsJob, loaded.Shop.Single().Plane);
+        Assert.Equal(Workshop.GasCellsJob, loaded.Workshop.Shop.Single().Plane);
         Assert.Equal(3, loaded.Zeppelin.Level(ZeppelinModule.GunDeck));
 
         // A version 3 file from before the zeppelin, and a version 2 file, have every module at level 1.
@@ -179,7 +179,7 @@ public class CareerZeppelinTests
         var older = CareerStore.Deserialize(json.ToJsonString())!;
         Assert.All(Enum.GetValues<ZeppelinModule>(), m => Assert.Equal(1, older.Zeppelin.Level(m)));
         Assert.Null(older.Zeppelin.Work);
-        Assert.Empty(older.Shop);
+        Assert.Empty(older.Workshop.Shop);
 
         var kapuai = json["ports"]![CareerPorts.Start.Id]!.AsObject();
         foreach (string key in new[] { "shelf", "recruits", "board" })
@@ -206,13 +206,13 @@ public class CareerZeppelinTests
         Assert.True(state.Voyage.MoorAt("hollywood"));
         Assert.Equal("Not enough cash", state.Zeppelin.GasCellsRepairRefusal());
         state.Ledger.Earn(state.Day, LedgerCategory.Sale, 1);
-        Assert.True(state.QueueGasCells());
+        Assert.True(state.Workshop.QueueGasCells());
 
         Assert.True(state.Zeppelin.RepairGasCells());
 
         Assert.Equal(0, state.Ledger.Cash);
-        Assert.Empty(state.Shop);
-        Assert.False(state.QueueGasCells());
+        Assert.Empty(state.Workshop.Shop);
+        Assert.False(state.Workshop.QueueGasCells());
         Assert.Equal("The shipyard is already at work", state.Zeppelin.UpgradeRefusal(ZeppelinModule.Engines));
         Assert.Equal(new CareerEvent(CareerEventKind.UpgradeDone, 3), state.NextEvent());
         state.AdvanceDays(3);
@@ -225,16 +225,16 @@ public class CareerZeppelinTests
     {
         var state = Gang(cash: 100_000);
         state.Zeppelin.WreckGasCells();
-        Assert.True(state.QueueGasCells());
-        Assert.False(state.QueueGasCells());
-        int hours = state.ShopHoursPerDay;
+        Assert.True(state.Workshop.QueueGasCells());
+        Assert.False(state.Workshop.QueueGasCells());
+        int hours = state.Workshop.ShopHoursPerDay;
         int days = (state.Tunes.GasCellsShopHours + hours - 1) / hours;
-        Assert.Equal(new CareerEvent(CareerEventKind.ShopDone, days, CareerState.GasCellsJob), state.NextEvent());
+        Assert.Equal(new CareerEvent(CareerEventKind.ShopDone, days, Workshop.GasCellsJob), state.NextEvent());
 
         state.SkipToNextEvent();
 
         Assert.False(state.Zeppelin.GasCellsWrecked);
-        Assert.Empty(state.Shop);
+        Assert.Empty(state.Workshop.Shop);
         Assert.Equal(-2250, state.Ledger.Entries.Single(e => e.Category == LedgerCategory.Repair).Cash);
     }
 
@@ -244,14 +244,14 @@ public class CareerZeppelinTests
         // On a trip, where no port factor applies.
         var state = Gang();
         int hours = state.Tunes.MechanicHoursFor(state.Crew.Single(c => c.Role == CrewRole.Mechanic).Skill);
-        Assert.Equal(hours, state.WorkHoursPerDay(inPort: false));
+        Assert.Equal(hours, state.Workshop.WorkHoursPerDay(inPort: false));
         state.Zeppelin.SetLevel(ZeppelinModule.MachineShop, 2);
-        Assert.Equal((int)Math.Round(hours * 1.25, MidpointRounding.AwayFromZero), state.WorkHoursPerDay(inPort: false));
+        Assert.Equal((int)Math.Round(hours * 1.25, MidpointRounding.AwayFromZero), state.Workshop.WorkHoursPerDay(inPort: false));
         state.Zeppelin.SetLevel(ZeppelinModule.MachineShop, 3);
-        Assert.Equal((int)Math.Round(hours * 1.5, MidpointRounding.AwayFromZero), state.WorkHoursPerDay(inPort: false));
+        Assert.Equal((int)Math.Round(hours * 1.5, MidpointRounding.AwayFromZero), state.Workshop.WorkHoursPerDay(inPort: false));
 
         Assert.True(state.Dismiss(state.Crew.Single(c => c.Role == CrewRole.Mechanic).Id));
-        Assert.Equal(state.Tunes.YardHoursPerDay, state.ShopHoursPerDay);
+        Assert.Equal(state.Tunes.YardHoursPerDay, state.Workshop.ShopHoursPerDay);
     }
 
     [Fact]

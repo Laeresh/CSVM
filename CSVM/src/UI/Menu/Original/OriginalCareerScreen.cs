@@ -468,10 +468,10 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 {
                     state.Planes[2].Wreck();
                     state.Planes[3].DamagedParts = PlaneParts.Engine;
-                    state.QueueRepair(2);
+                    state.Workshop.QueueRepair(2);
                 }
 
-                state.QueueRepair(0);
+                state.Workshop.QueueRepair(0);
                 state.Ledger.TrySpend(state.Day, LedgerCategory.Upkeep, state.Ledger.Cash - 300, "aid");
                 _host.Open(OriginalScreen.CareerHangar);
                 break;
@@ -787,15 +787,15 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 // REFIT opens the plane's hangar; QUEUE (DROP), UP and FIRST work the mechanic's queue.
                 // Down off the last plane's lowest live row reaches QUEUE ALL in the lower left corner, else
                 // BACK, since a press across a pair wraps.
-                bool all = Enumerable.Range(0, state.Planes.Count).Any(state.CanQueueRepair);
+                bool all = Enumerable.Range(0, state.Planes.Count).Any(state.Workshop.CanQueueRepair);
                 string foot = all ? QueueAllKey : PageBackKey;
                 for (int i = 0; i < state.Planes.Count; i++)
                 {
                     var plane = state.Planes[i];
                     float y = BodyTop + (i * PlanePitch);
                     bool last = i == state.Planes.Count - 1;
-                    bool queued = state.QueuedForRepair(i);
-                    bool queueLive = queued || state.CanQueueRepair(i);
+                    bool queued = state.Workshop.QueuedForRepair(i);
+                    bool queueLive = queued || state.Workshop.CanQueueRepair(i);
                     if (_refit != null)
                     {
                         rows.Add(ListRow(RefitRowPrefix, i, "REFIT", RefitX, y) with { Width = RefitWidth, DownTo = last && !queueLive ? foot : null });
@@ -804,7 +804,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                     string? queueDown = last ? foot : null;
                     var queue = ListRow(QueueRowPrefix, i, queued ? "DROP" : "QUEUE", LeftX, y + QueueRowDrop, queueLive);
                     rows.Add(queue with { Width = QueueWidth, DownTo = queueDown });
-                    bool up = state.Shop.Count > 0 && plane.InShop && state.Shop[0].Plane != plane.Build.Name;
+                    bool up = state.Workshop.Shop.Count > 0 && plane.InShop && state.Workshop.Shop[0].Plane != plane.Build.Name;
                     rows.Add(ListRow(UpRowPrefix, i, "UP", LeftX + QueueWidth, y + QueueRowDrop, up) with { Width = UpWidth, DownTo = queueDown });
                     rows.Add(ListRow(FirstRowPrefix, i, "FIRST", LeftX + QueueWidth + UpWidth, y + QueueRowDrop, up) with { Width = FirstWidth, DownTo = queueDown });
                 }
@@ -1118,7 +1118,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
         if (OriginalWidgets.Indexed(row.Key, QueueRowPrefix) is { } queued && _career.Current is { } shop && queued < shop.Planes.Count)
         {
-            _ = shop.QueuedForRepair(queued) ? _career.UnqueueRepair(queued) : _career.QueueRepair(queued);
+            _ = shop.Workshop.QueuedForRepair(queued) ? _career.UnqueueRepair(queued) : _career.QueueRepair(queued);
             return null;
         }
 
@@ -1451,7 +1451,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 break;
             }
 
-            state.FitEngine(state.Planes.Count - 1, engine);
+            state.Workshop.FitEngine(state.Planes.Count - 1, engine);
         }
 
         for (int n = 0; state.Crew.Count(c => c.IsPilot) < state.Planes.Count - 1; n++)
@@ -1624,17 +1624,17 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         var plane = state.Planes[index];
         int armour = Enum.GetValues<ArmourZone>().Sum(plane.ZoneArmour);
         int capacity = Enum.GetValues<ArmourZone>().Sum(plane.ZoneCapacity);
-        var (cost, hours) = state.ShopQuote(index);
+        var (cost, hours) = state.Workshop.ShopQuote(index);
         string parts = plane.DamagedParts == PlaneParts.None
             ? "guns and engine sound"
             : "damaged: " + plane.DamagedParts.ToString().Replace("Gun", "gun ", StringComparison.Ordinal).Replace("Engine", "engine", StringComparison.Ordinal);
         string repair = plane.NeedsRepair
             ? string.Format(CultureInfo.InvariantCulture, "repair {0}, {1} h", Money(cost), hours)
             : "nothing to repair";
-        int place = state.Shop.Select(j => j.Plane).ToList().IndexOf(plane.Build.Name);
+        int place = state.Workshop.Shop.Select(j => j.Plane).ToList().IndexOf(plane.Build.Name);
         string shop = place >= 0
-            ? string.Format(CultureInfo.InvariantCulture, "no. {0}, {1} h, {2}", place + 1, state.ShopHoursLeft(index), state.Shop[place].Repair ? Money(cost) : "refit")
-            : plane.NeedsRepair ? state.QueueRepairRefusal(index) ?? string.Empty
+            ? string.Format(CultureInfo.InvariantCulture, "no. {0}, {1} h, {2}", place + 1, state.Workshop.ShopHoursLeft(index), state.Workshop.Shop[place].Repair ? Money(cost) : "refit")
+            : plane.NeedsRepair ? state.Workshop.QueueRepairRefusal(index) ?? string.Empty
             : string.Empty;
         return (string.Format(CultureInfo.InvariantCulture, "armour {0}/{1}, {2}", armour, capacity, parts), repair, shop);
     }
@@ -2193,7 +2193,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         string mechanic = string.Format(
             CultureInfo.InvariantCulture,
             state.MechanicAboard ? "The mechanics work {0} h a day here." : "No mechanic: the yard works {0} h a day.",
-            state.ShopHoursPerDay);
+            state.Workshop.ShopHoursPerDay);
         Line(layers, mechanic, RightX, BodyTop, SmallFont, BoardInk.Detail);
         ComposeHold(state, layers, BodyTop + LinePitch);
     }
@@ -2315,7 +2315,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             new[] { "Repair at yard", "The shipyard mends the wrecked cells.", "The yard takes no other work meanwhile." }));
 
         // QueueGasCells names no refusal, so the row reads its three here.
-        string? queue = state.Shop.Any(j => j.Plane == CareerState.GasCellsJob) ? QueuedCells
+        string? queue = state.Workshop.Shop.Any(j => j.Plane == Workshop.GasCellsJob) ? QueuedCells
             : state.Zeppelin.Work is { Repair: true } ? "The shipyard is mending them"
             : !state.MechanicAboard ? NoMechanic
             : null;
@@ -2908,7 +2908,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private bool RowLive(ICampaignPage page, int row) => page.Button(row).Button switch
     {
         BoardButton.FlyMission => _sortie?.Order(out _) != null,
-        BoardButton.QueueAllRepairs => _career.Current is { Finished: false } state && Enumerable.Range(0, state.Planes.Count).Any(state.CanQueueRepair),
+        BoardButton.QueueAllRepairs => _career.Current is { Finished: false } state && Enumerable.Range(0, state.Planes.Count).Any(state.Workshop.CanQueueRepair),
         _ => true,
     };
 

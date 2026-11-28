@@ -74,7 +74,7 @@ public sealed class PlaneInstance
     /// <summary>Whether any zone or part needs the machine shop.</summary>
     public bool NeedsRepair => DamagedParts != PlaneParts.None || TotalZoneDamage > 0;
 
-    /// <summary>Whether the plane stands in the work queue (<see cref="CareerState.Shop"/>). It
+    /// <summary>Whether the plane stands in the work queue (<see cref="Workshop.Shop"/>). It
     /// cannot fly until its last fix is done or it leaves the queue.</summary>
     public bool InShop { get; internal set; }
 

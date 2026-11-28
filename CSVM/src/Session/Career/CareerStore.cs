@@ -118,7 +118,7 @@ public sealed class CareerStore
             }
 
             w.WriteStartArray("shop");
-            foreach (var job in state.Shop)
+            foreach (var job in state.Workshop.Shop)
             {
                 w.WriteStartObject();
                 w.WriteString("plane", job.Plane);
@@ -394,7 +394,7 @@ public sealed class CareerStore
             // The mechanic's queue is optional: a file without it has none.
             if (root.TryGetProperty("shop", out var shop))
             {
-                state.RestoreShop(shop.EnumerateArray().Select(j => new ShopJob(
+                state.Workshop.RestoreShop(shop.EnumerateArray().Select(j => new ShopJob(
                     j.GetProperty("plane").GetString() ?? string.Empty,
                     j.GetProperty("worked").GetInt32(),
                     j.TryGetProperty("refit", out var refit) ? refit.GetInt32() : 0,
@@ -406,7 +406,7 @@ public sealed class CareerStore
                 .Select(p => p.TryGetProperty("yardDays", out var yard) ? Math.Max(0, yard.GetInt32()) : 0).ToList();
             for (int i = 0; i < yardDays.Count; i++)
             {
-                state.RestoreYardDays(i, yardDays[i]);
+                state.Workshop.RestoreYardDays(i, yardDays[i]);
             }
 
             var hold = root.GetProperty("hold");
