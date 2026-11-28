@@ -34,14 +34,14 @@ public class CareerBrigTests
         Assert.Empty(next.Held);
         Assert.Single(next.Released);
         Assert.Equal(2, state.Captives.Count);
-        Assert.NotNull(state.Accept(state.Board.Offers[0].Id));
+        Assert.NotNull(state.Accept(state.Voyage.Board.Offers[0].Id));
     }
 
     [Fact]
     public void ACaptive_IsRansomedAtThePort_OnTheRansomLine()
     {
         var state = Gang();
-        int threat = state.Board.Offers[0].Threat;
+        int threat = state.Voyage.Board.Offers[0].Threat;
         Fly(state, new CapturedPrize(PrizeKind.Transport, "cargozep1", 2));
         Assert.Equal(2000 * threat, state.Captives[0].Ransom);
         Assert.Equal(500 * threat, state.Captives[1].Ransom);
@@ -95,7 +95,7 @@ public class CareerBrigTests
     public void ACaptive_FlewForTheContractsTarget_AndAnOlderSavesCaptiveHasNoFaction_ButIsRansomed()
     {
         var state = Gang();
-        string target = state.Board.Offers[0].TargetFaction!;
+        string target = state.Voyage.Board.Offers[0].TargetFaction!;
         Fly(state, new CapturedPrize(PrizeKind.Transport, "cargozep1", 2));
         Assert.All(state.Captives, c => Assert.Equal(target, c.Faction));
         Assert.Equal(state.Captives, CareerStore.Deserialize(CareerStore.Serialize(state))!.Captives);
@@ -223,7 +223,7 @@ public class CareerBrigTests
 
     private static SortieOutcome Fly(CareerState state, params CapturedPrize[] prizes)
     {
-        Assert.NotNull(state.Accept(state.Board.Offers[0].Id));
+        Assert.NotNull(state.Accept(state.Voyage.Board.Offers[0].Id));
         return state.CompleteSortie(new SortieResult { PrimaryMet = false, Prizes = prizes.ToList() });
     }
 

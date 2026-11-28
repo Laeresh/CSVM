@@ -69,7 +69,7 @@ public class BoardingTests
     public void ABoardedZeppelin_GoesToTheCareer_AsAPrize_WithItsCaptives()
     {
         var state = CareerState.New("Prize Gang", 7, new[] { new Flight.Hangar.CustomPlaneDef { Name = "Prize Plane", Airframe = 5, Engine = 1 } }, Tunes);
-        var contract = state.Board.Offers[0];
+        var contract = state.Voyage.Board.Offers[0];
         state.Accept(contract.Id);
         var result = new SortieResult
         {

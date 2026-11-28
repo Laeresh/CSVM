@@ -139,8 +139,8 @@ public class CareerThirdPartyTests
     [Fact]
     public void TheFlightChecksSpec_CarriesTheRosterAces_OfTheBountysTargetAndTheGrudgingRival()
     {
-        var state = Enumerable.Range(1, 50).Select(s => Career((ulong)s)).First(c => c.Rivals.All.Any(r => r.Home == c.Moored.Region));
-        var home = state.Rivals.All.First(r => r.Home == state.Moored.Region);
+        var state = Enumerable.Range(1, 50).Select(s => Career((ulong)s)).First(c => c.Rivals.All.Any(r => r.Home == c.Voyage.Moored.Region));
+        var home = state.Rivals.All.First(r => r.Home == state.Voyage.Moored.Region);
         home.Grudge = Rival.MaxGrudge;
         var order = SortieOrder.Create(state, new[] { SeatPick.Slug(0) }, _ => 0, out string? refusal);
         Assert.True(order != null, refusal);
@@ -228,10 +228,10 @@ public class CareerThirdPartyTests
     [Fact]
     public void TheFlightChecksSpec_CarriesHeatFame_AndTheMooredRegionsDeepestGrudgeFromTheLine()
     {
-        var state = Enumerable.Range(1, 50).Select(s => Career((ulong)s)).First(c => c.Rivals.All.Any(r => r.Home == c.Moored.Region));
+        var state = Enumerable.Range(1, 50).Select(s => Career((ulong)s)).First(c => c.Rivals.All.Any(r => r.Home == c.Voyage.Moored.Region));
         state.Notoriety.Heat = 60;
         state.Notoriety.Fame = 12;
-        var home = state.Rivals.All.First(r => r.Home == state.Moored.Region);
+        var home = state.Rivals.All.First(r => r.Home == state.Voyage.Moored.Region);
         foreach (var rival in state.Rivals.All)
         {
             rival.Grudge = rival == home ? Tunes.RivalGrudgeLine + 10 : Rival.MaxGrudge;
@@ -259,7 +259,7 @@ public class CareerThirdPartyTests
             ArmourRightWing = 4,
         });
         var state = CareerState.New("Third Gang", seed, starters, Tunes);
-        state.Accept(state.Board.Offers[0].Id);
+        state.Accept(state.Voyage.Board.Offers[0].Id);
         return state;
     }
 

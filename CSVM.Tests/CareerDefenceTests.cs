@@ -26,7 +26,7 @@ public class CareerDefenceTests
         Assert.Equal((JobType.Defence, 0, 3, "C5"), (defence.Job, defence.Fee, defence.Threat, defence.Chapter));
         Assert.Same(defence, state.ActiveContract);
         Assert.Same(defence, state.TakeDefence());
-        Assert.Null(state.Accept(state.Board.Offers[0].Id));
+        Assert.Null(state.Accept(state.Voyage.Board.Offers[0].Id));
         Assert.False(CareerDirector.CanFly("C3", JobType.Defence));
         Assert.Null(Gang().TakeDefence());
     }
@@ -191,11 +191,11 @@ public class CareerDefenceTests
         Assert.Equal(firm!.Livery, sortie.Livery);
         Assert.Equal((int)DefenceKind.Collectors, sortie.Defence?.Kind);
         Assert.Null(contract.TargetFaction);
-        Assert.Equal(sortie.Target, CareerDirector.DefenceFaction(DefenceKind.Collectors, state.Moored, null, contract.Seed));
+        Assert.Equal(sortie.Target, CareerDirector.DefenceFaction(DefenceKind.Collectors, state.Voyage.Moored, null, contract.Seed));
         var spec = MissionGenerator.Generate(contract with { TargetFaction = sortie.Target }, Catalogue(), 1, defence: DefenceKind.Collectors)!;
         Assert.All(spec.Enemies, e => Assert.Contains(e.Airframe, Factions.Shipped.AirframesOf(firm.Id)));
         Assert.Null(spec.EnemyZeppelin);
-        Assert.Null(CareerDirector.DefenceFaction(DefenceKind.Ambush, state.Moored, null, contract.Seed));
+        Assert.Null(CareerDirector.DefenceFaction(DefenceKind.Ambush, state.Voyage.Moored, null, contract.Seed));
     }
 
     [Fact]
@@ -255,7 +255,7 @@ public class CareerDefenceTests
     private static CareerState Ambushed(string portId, int cash)
     {
         var state = Gang(cash);
-        Assert.True(state.MoorAt(portId));
+        Assert.True(state.Voyage.MoorAt(portId));
         state.PendingDefence = CareerPorts.Of(portId);
         return state;
     }

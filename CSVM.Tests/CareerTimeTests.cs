@@ -150,7 +150,7 @@ public class CareerTimeTests
         var state = CareerState.New("Factor Gang", Seed, new[] { Warhawk(), Brigand() }, new CareerTunes { StartingSkill = (4, 4) });
         Assert.True(state.MechanicAboard);
         Assert.Equal((10, 15), (state.WorkHoursPerDay(inPort: false), state.ShopHoursPerDay));
-        Assert.True(state.MoorAt("hollywood"));
+        Assert.True(state.Voyage.MoorAt("hollywood"));
         Assert.Equal(20, state.ShopHoursPerDay);
 
         // The skip reads the moored rate: Rusty's 8 hours of starting wear take one day here.
@@ -161,7 +161,7 @@ public class CareerTimeTests
         Assert.True(state.Dismiss(state.Crew.First(c => c.Role == CrewRole.Mechanic).Id));
         Assert.False(state.MechanicAboard);
         Assert.Equal((0, 12), (state.WorkHoursPerDay(inPort: false), state.ShopHoursPerDay));
-        Assert.True(state.MoorAt("kapuai"));
+        Assert.True(state.Voyage.MoorAt("kapuai"));
         Assert.Equal(12, state.ShopHoursPerDay);
     }
 
@@ -238,7 +238,7 @@ public class CareerTimeTests
         queued.Repair();
         queued.Damage(ArmourZone.Nose, 9);
         Assert.True(state.QueueRepair(1));
-        state.Accept(state.Board.Offers[0].Id);
+        state.Accept(state.Voyage.Board.Offers[0].Id);
         var result = new SortieResult { PrimaryMet = false };
         result.Planes.Add(new PlaneReport { Plane = 0, ZoneDamage = new[] { 6, 0, 0, 0 } });
 

@@ -220,12 +220,12 @@ public class CareerClientDefenceTests
         var warhawk = new CustomPlaneDef { Name = "Rusty", Airframe = 10, Engine = 1, ArmourNose = 4, ArmourTail = 3, ArmourLeftWing = 4, ArmourRightWing = 4 };
         warhawk.Guns[0] = new GunChoice(2, false);
         var state = CareerState.New("Client Gang", 0xB16, new[] { warhawk }, new CareerTunes { StartingCash = 10_000 });
-        for (int day = 0; day < 60 && state.Board.Offers.All(o => o.Job != JobType.ClientDefence); day++)
+        for (int day = 0; day < 60 && state.Voyage.Board.Offers.All(o => o.Job != JobType.ClientDefence); day++)
         {
             state.AdvanceDays(1);
         }
 
-        var offer = state.Board.Offers.First(o => o.Job == JobType.ClientDefence);
+        var offer = state.Voyage.Board.Offers.First(o => o.Job == JobType.ClientDefence);
         Assert.NotNull(state.Accept(offer.Id));
         return (state, offer);
     }

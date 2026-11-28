@@ -667,7 +667,7 @@ public class OriginalCoverageTests : IDisposable
             else if (step == ShipyardStep)
             {
                 var state = _career!.Current!;
-                Assert.True(state.MoorAt("hollywood"));
+                Assert.True(state.Voyage.MoorAt("hollywood"));
                 state.Ledger.Earn(state.Day, CSVM.Session.Career.LedgerCategory.Sale, 10_000);
             }
             else
@@ -686,7 +686,7 @@ public class OriginalCoverageTests : IDisposable
         var state = _career!.Current!;
         if (state.ActiveContract == null)
         {
-            _career.Accept(state.Board.Offers[0].Id);
+            _career.Accept(state.Voyage.Board.Offers[0].Id);
         }
 
         var contract = state.ActiveContract!;

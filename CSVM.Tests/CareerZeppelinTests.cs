@@ -36,7 +36,7 @@ public class CareerZeppelinTests
         Assert.Equal("No shipyard at this port", state.Zeppelin.UpgradeRefusal(ZeppelinModule.Engines));
         Assert.False(state.Zeppelin.Upgrade(ZeppelinModule.Engines));
 
-        Assert.True(state.MoorAt("hollywood"));
+        Assert.True(state.Voyage.MoorAt("hollywood"));
         Assert.Equal("Not enough cash", state.Zeppelin.UpgradeRefusal(ZeppelinModule.Engines));
         Assert.False(state.Zeppelin.Upgrade(ZeppelinModule.Engines));
         Assert.Equal(7999, state.Ledger.Cash);
@@ -52,11 +52,11 @@ public class CareerZeppelinTests
     public void AnUpgrade_AppliesWhenItsDaysPass_AndContractsStillFlyMeanwhile()
     {
         var state = Gang(cash: 100_000);
-        Assert.True(state.MoorAt("sky-haven"));
+        Assert.True(state.Voyage.MoorAt("sky-haven"));
         Assert.Equal((8000, 5), state.Zeppelin.UpgradeQuote(ZeppelinModule.HangarDeck));
         Assert.True(state.Zeppelin.Upgrade(ZeppelinModule.HangarDeck));
         Assert.True(state.Zeppelin.InYard);
-        Assert.NotNull(state.Accept(state.Board.Offers[0].Id));
+        Assert.NotNull(state.Accept(state.Voyage.Board.Offers[0].Id));
 
         state.AdvanceDays(4);
         Assert.Equal(1, state.Zeppelin.Level(ZeppelinModule.HangarDeck));
@@ -89,10 +89,10 @@ public class CareerZeppelinTests
     public void AFullHangarDeck_RefusesABuyAndAKeptSalvageAirframe_ButASaleWorks()
     {
         var state = Gang(cash: 1_000_000);
-        var (airframe, _) = state.Shelf.Airframes.First();
+        var (airframe, _) = state.Voyage.Shelf.Airframes.First();
         Assert.NotNull(state.BuyAirframe(airframe, "Bought"));
         Assert.True(state.HangarFull);
-        Assert.All(state.Shelf.Airframes.Where(a => a.Value > 0), a => Assert.Null(state.BuyAirframe(a.Key, "Bought")));
+        Assert.All(state.Voyage.Shelf.Airframes.Where(a => a.Value > 0), a => Assert.Null(state.BuyAirframe(a.Key, "Bought")));
         Assert.Equal(3, state.Planes.Count);
 
         state.RestoreSalvage(new[] { new SalvageItem(SalvageKind.Airframe, 5), new SalvageItem(SalvageKind.Airframe, 4) }, 2);
@@ -117,11 +117,11 @@ public class CareerZeppelinTests
         }
 
         Assert.True(state.QuartersFull);
-        Assert.Null(state.Hire(state.Recruits.Candidates[0]));
+        Assert.Null(state.Hire(state.Voyage.Recruits.Candidates[0]));
         Assert.Equal(state.Zeppelin.CrewQuartersCap, state.Crew.Count);
 
         state.Zeppelin.SetLevel(ZeppelinModule.CrewQuarters, 2);
-        Assert.NotNull(state.Hire(state.Recruits.Candidates[0]));
+        Assert.NotNull(state.Hire(state.Voyage.Recruits.Candidates[0]));
     }
 
     [Fact]
@@ -131,7 +131,7 @@ public class CareerZeppelinTests
         state.Zeppelin.SetLevel(ZeppelinModule.HangarDeck, 3);
         for (int i = 0; i < 2; i++)
         {
-            Assert.NotNull(state.BuyAirframe(state.Shelf.Airframes.First(a => a.Value > 0).Key, "Bought"));
+            Assert.NotNull(state.BuyAirframe(state.Voyage.Shelf.Airframes.First(a => a.Value > 0).Key, "Bought"));
         }
 
         while (state.Crew.Count < 8)
@@ -147,7 +147,7 @@ public class CareerZeppelinTests
         Assert.Equal(8, loaded.Crew.Count);
         Assert.True(loaded.HangarFull);
         Assert.True(loaded.QuartersFull);
-        Assert.Null(loaded.BuyAirframe(loaded.Shelf.Airframes.First(a => a.Value > 0).Key, "Bought"));
+        Assert.Null(loaded.BuyAirframe(loaded.Voyage.Shelf.Airframes.First(a => a.Value > 0).Key, "Bought"));
         Assert.True(loaded.SellPlane(3));
     }
 
@@ -155,7 +155,7 @@ public class CareerZeppelinTests
     public void TheZeppelin_RoundTripsInVersionThree_AndAFileWithoutItLoadsAtLevelOne()
     {
         var state = Gang(cash: 100_000);
-        Assert.True(state.MoorAt("manhattan"));
+        Assert.True(state.Voyage.MoorAt("manhattan"));
         state.Zeppelin.SetLevel(ZeppelinModule.GunDeck, 3);
         state.Zeppelin.SetLevel(ZeppelinModule.MachineShop, 2);
         Assert.True(state.Zeppelin.Upgrade(ZeppelinModule.Engines));
@@ -203,7 +203,7 @@ public class CareerZeppelinTests
         state.Zeppelin.WreckGasCells();
         Assert.Equal(2.0, state.Zeppelin.TravelDaysFactor);
         Assert.Equal("No shipyard at this port", state.Zeppelin.GasCellsRepairRefusal());
-        Assert.True(state.MoorAt("hollywood"));
+        Assert.True(state.Voyage.MoorAt("hollywood"));
         Assert.Equal("Not enough cash", state.Zeppelin.GasCellsRepairRefusal());
         state.Ledger.Earn(state.Day, LedgerCategory.Sale, 1);
         Assert.True(state.QueueGasCells());
@@ -305,7 +305,7 @@ public class CareerZeppelinTests
     public void TheNextEvent_NamesTheShipyard_AfterPaydayOnATie()
     {
         var state = Gang(cash: 100_000);
-        Assert.True(state.MoorAt("hollywood"));
+        Assert.True(state.Voyage.MoorAt("hollywood"));
         Assert.True(state.Zeppelin.Upgrade(ZeppelinModule.Engines));
         Assert.Equal(new CareerEvent(CareerEventKind.UpgradeDone, 5), state.NextEvent());
         Assert.Equal(CareerEventKind.UpgradeDone, state.SkipToNextEvent().Kind);

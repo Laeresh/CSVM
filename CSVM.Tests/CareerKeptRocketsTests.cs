@@ -102,7 +102,7 @@ public class CareerKeptRocketsTests
         }
 
         // A duel seats the captain alone; these swap planes between two seats.
-        career.Accept(state.Board.Offers.First(o => o.Job != JobType.Duel).Id);
+        career.Accept(state.Voyage.Board.Offers.First(o => o.Job != JobType.Duel).Id);
         return career;
     }
 

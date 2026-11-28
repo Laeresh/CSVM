@@ -274,7 +274,7 @@ public sealed class CareerSortieDraft
         }
 
         string? target = c.TargetFaction ?? (c.Job == JobType.Defence
-            ? CareerDirector.DefenceFaction(State.PendingDefenceKind, State.PendingDefence ?? State.Moored, State.Notoriety.HeatRegion, c.Seed)
+            ? CareerDirector.DefenceFaction(State.PendingDefenceKind, State.PendingDefence ?? State.Voyage.Moored, State.Notoriety.HeatRegion, c.Seed)
             : null);
         string? Name(string? id) => id == null ? null : Factions.Shipped.Of(id)?.Name ?? id;
         return (Name(c.EmployerFaction), Name(target)) switch

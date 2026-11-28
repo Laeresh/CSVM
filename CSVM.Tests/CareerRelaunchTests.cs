@@ -254,7 +254,7 @@ public class CareerRelaunchTests
             LeftHardpoints = 1,
         });
         var state = CareerState.New("Relaunch Gang", 7, starters, CareerTunes.Default);
-        state.Accept(state.Board.Offers[0].Id);
+        state.Accept(state.Voyage.Board.Offers[0].Id);
         return state;
     }
 

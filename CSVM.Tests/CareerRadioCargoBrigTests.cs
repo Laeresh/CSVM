@@ -36,7 +36,7 @@ public class CareerRadioCargoBrigTests
     public void TheNewModules_UpgradeAtAShipyard()
     {
         var state = Gang(cash: 100_000);
-        Assert.True(state.MoorAt("hollywood"));
+        Assert.True(state.Voyage.MoorAt("hollywood"));
         foreach (var module in NewModules)
         {
             Assert.Equal((8000, 5), state.Zeppelin.UpgradeQuote(module));
@@ -108,7 +108,7 @@ public class CareerRadioCargoBrigTests
         Assert.Equal(tunes.WageFor(CrewRole.Mechanic, 6), tunes.WageFor(CrewRole.RadioOperator, 6));
 
         var state = Gang();
-        var operators = state.Ports.SelectMany(port => Enumerable.Range(0, 30).SelectMany(week =>
+        var operators = state.Voyage.Ports.SelectMany(port => Enumerable.Range(0, 30).SelectMany(week =>
         {
             var pool = new RecruitPool();
             pool.Restock(port.Seed, week, tunes);
@@ -130,7 +130,7 @@ public class CareerRadioCargoBrigTests
             state.Enlist(new CrewMember("Hand " + state.Crew.Count, CrewRole.RadioOperator));
         }
 
-        Assert.Null(state.Hire(state.Recruits.Candidates[0]));
+        Assert.Null(state.Hire(state.Voyage.Recruits.Candidates[0]));
     }
 
     private static CareerState Gang(int cash = 6000)

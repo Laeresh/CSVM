@@ -61,12 +61,12 @@ public class CareerEventsTests
     {
         var state = Gang(CareerTunes.Quiet);
         state.PendingEvent = new PendingEvent("camera-plane", 0);
-        int offer = state.Board.Offers[0].Id;
+        int offer = state.Voyage.Board.Offers[0].Id;
 
         Assert.Null(state.Accept(offer));
         state.AdvanceDays(1);
         Assert.Equal(0, state.Day);
-        Assert.Equal("An event waits for an answer", state.TripQuote(CareerPorts.All[1].Id).Refusal);
+        Assert.Equal("An event waits for an answer", state.Voyage.TripQuote(CareerPorts.All[1].Id).Refusal);
         Assert.Equal(new CareerEvent(CareerEventKind.Event, 0), state.NextEvent());
         Assert.Null(state.AnswerEvent(2));
 
@@ -117,7 +117,7 @@ public class CareerEventsTests
         var away = Gang(Eventful);
         away.Crew[1].Morale = 20;
         away.AdvanceDays(CareerTunes.DaysPerWeek - 1);
-        var far = CareerPorts.All.Where(p => p != away.Moored).OrderByDescending(p => CareerTravel.Km(away.Moored, p)).First();
+        var far = CareerPorts.All.Where(p => p != away.Voyage.Moored).OrderByDescending(p => CareerTravel.Km(away.Voyage.Moored, p)).First();
         Assert.Null(away.Travel(far.Id).Refusal);
         Assert.Equal(EventTrigger.Trip, away.PendingEventDef!.Trigger);
     }
@@ -141,8 +141,8 @@ public class CareerEventsTests
         var b = Gang(Eventful);
         var picks = Enumerable.Range(0, 4).Select(_ =>
         {
-            a.Travel(CareerPorts.All.First(p => p != a.Moored).Id);
-            b.Travel(CareerPorts.All.First(p => p != b.Moored).Id);
+            a.Travel(CareerPorts.All.First(p => p != a.Voyage.Moored).Id);
+            b.Travel(CareerPorts.All.First(p => p != b.Voyage.Moored).Id);
             Assert.Equal(a.PendingEvent, b.PendingEvent);
             var id = a.PendingEvent?.Id;
             a.AnswerEvent(0);
@@ -216,9 +216,9 @@ public class CareerEventsTests
         state.AnswerEvent(0);
         Assert.Equal((10, 1), (state.Rivals.All[0].Grudge, state.Notoriety.Fame));
 
-        state.PendingEvent = new PendingEvent("law-bribe", 0, Faction: state.Moored.Nation);
+        state.PendingEvent = new PendingEvent("law-bribe", 0, Faction: state.Voyage.Moored.Nation);
         state.AnswerEvent(1);
-        Assert.Equal(-3, state.Standing.Of(state.Moored.Nation));
+        Assert.Equal(-3, state.Standing.Of(state.Voyage.Moored.Nation));
 
         state.PendingEvent = new PendingEvent("leaking-cell", 0);
         state.AnswerEvent(1);

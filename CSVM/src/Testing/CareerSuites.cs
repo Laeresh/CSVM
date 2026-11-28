@@ -892,7 +892,7 @@ internal static class CareerSuites
         var starters = Enumerable.Range(0, ending.Result.Planes.Max(p => p.Plane) + 1)
             .Select(i => new CustomPlaneDef { Name = "Crossed Plane " + i, Airframe = 5, Engine = 1 });
         var (state, crossed) = Enumerable.Range(1, 500).Select(s => CareerState.New("Crossed Gang", (ulong)s, starters, tunes))
-            .Select(s => (s, s.Board.Offers.FirstOrDefault(o => o.DoubleCross))).First(p => p.Item2 != null);
+            .Select(s => (s, s.Voyage.Board.Offers.FirstOrDefault(o => o.DoubleCross))).First(p => p.Item2 != null);
         state.Accept(crossed!.Id);
         var outcome = state.CompleteSortie(ending.Result);
         bool overLand = downs.TakeLast(cross.Count).Any(d => d.OverLand);
@@ -1038,7 +1038,7 @@ internal static class CareerSuites
         }
 
         int planes = state.Planes.Count;
-        state.Accept(state.Board.Offers[0].Id);
+        state.Accept(state.Voyage.Board.Offers[0].Id);
         var outcome = state.CompleteSortie(result);
         var want = report.Bailed ? AceFate.Captured : AceFate.Killed;
         ctx.Check(outcome.Traitor == new TraitorOutcome(traitor, want) && state.Planes.Count == planes && !state.Planes[report.Plane].CanFly
@@ -1187,7 +1187,7 @@ internal static class CareerSuites
             ulong flag = seed;
             var feature = new CareerFeature(() => store, () => StockLoadouts.Load(), () => flag);
             feature.Start($"Worlds Gang {seed}");
-            if (feature.Current!.Board.Offers.FirstOrDefault(o => o.Job == JobType.Patrol) is not { } patrol)
+            if (feature.Current!.Voyage.Board.Offers.FirstOrDefault(o => o.Job == JobType.Patrol) is not { } patrol)
             {
                 continue;
             }
@@ -1430,7 +1430,7 @@ internal static class CareerSuites
 
         var starters = new[] { 0, 1 }.Select(i => new CustomPlaneDef { Name = "Hook Plane " + i, Airframe = 5, Engine = 1 });
         var state = CareerState.New("Hook Gang", 7, starters, CareerTunes.Default);
-        state.Accept(state.Board.Offers[0].Id);
+        state.Accept(state.Voyage.Board.Offers[0].Id);
         var outcome = state.CompleteSortie(handed.Result);
         ctx.Check(outcome.Ferry == 0 && outcome.Fee > 0 && state.Ledger.Entries.All(e => e.Category != LedgerCategory.Ferry),
             $"the career's debrief pays {outcome.Paid} and charges no ferry fee ({outcome.Ferry})");
@@ -1789,7 +1789,7 @@ internal static class CareerSuites
         var feature = new CareerFeature(() => store, () => StockLoadouts.Load(), () => StrikeSeed);
         feature.Start(gang);
         var state = feature.Current!;
-        var contract = state.Board.Offers[0];
+        var contract = state.Voyage.Board.Offers[0];
         feature.Accept(contract.Id);
         var wingmen = SortieOrder.DefaultPilots(state, Enumerable.Range(1, state.Planes.Count - 1).ToList());
         var picks = state.Planes.Select((_, i) => SeatPick.Slug(i) with { Pilot = i == 0 ? null : wingmen[i - 1] }).ToList();
@@ -2735,7 +2735,7 @@ internal static class CareerSuites
         var down = ending.Result.EnemyDowns.SingleOrDefault(d => d.Ace == id);
         bool alive = ending.Result.AcesAlive.Contains(id);
         var want = alive ? AceFate.Escaped : down?.Bailed == true ? AceFate.Captured : AceFate.Killed;
-        state.Accept(state.Board.Offers[0].Id);
+        state.Accept(state.Voyage.Board.Offers[0].Id);
         var outcome = state.CompleteSortie(ending.Result);
         ctx.Check((down != null) != alive && outcome.Aces.GetValueOrDefault(id) == want && outcome.Aces.Count == 1
                 && hunted.State == (want switch { AceFate.Escaped => AceState.Active, AceFate.Captured => AceState.Captive, _ => AceState.Dead })
@@ -3247,7 +3247,7 @@ internal static class CareerSuites
         var starters = Enumerable.Range(0, ending.Result.Planes.Max(p => p.Plane) + 1)
             .Select(i => new CustomPlaneDef { Name = "Prize Plane " + i, Airframe = 5, Engine = 1 });
         var state = CareerState.New("Prize Gang", 7, starters, tunes);
-        state.Accept(state.Board.Offers[0].Id);
+        state.Accept(state.Voyage.Board.Offers[0].Id);
         var outcome = state.CompleteSortie(ending.Result);
         ctx.Check(outcome.Fee > 0 && state.ZeppelinPrizes.SingleOrDefault()?.Node == def.Node && state.CrateCount == tunes.PrizeZeppelinCrates
                 && outcome.Captives is { Held.Count: > 0 } captives && captives.Held[0].Rank == CaptiveRank.Pilot,
@@ -3328,7 +3328,7 @@ internal static class CareerSuites
         var starters = Enumerable.Range(0, ending.Result.Planes.Max(p => p.Plane) + 1)
             .Select(i => new CustomPlaneDef { Name = "Raid Plane " + i, Airframe = 5, Engine = 1 });
         var state = CareerState.New("Raid Gang", 7, starters, tunes);
-        state.Accept(state.Board.Offers[0].Id);
+        state.Accept(state.Voyage.Board.Offers[0].Id);
         var outcome = state.CompleteSortie(ending.Result);
         int taken = crates.Values.Sum();
         ctx.Check(outcome.Fee > 0 && state.ZeppelinPrizes.Count == 0 && state.CrateCount == Math.Min(taken, state.Zeppelin.CargoHoldCap)

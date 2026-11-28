@@ -68,7 +68,7 @@ public class CareerFactionsTests
         for (int day = 0; day < 60; day += 3)
         {
             state.AdvanceDays(3);
-            foreach (var port in state.Ports)
+            foreach (var port in state.Voyage.Ports)
             {
                 foreach (var c in port.Board.Offers)
                 {
@@ -124,7 +124,7 @@ public class CareerFactionsTests
     {
         var state = Gang();
         state.AdvanceDays(4);
-        state.Accept(state.Board.Offers[0].Id);
+        state.Accept(state.Voyage.Board.Offers[0].Id);
         string text = CareerStore.Serialize(state);
         var loaded = CareerStore.Deserialize(text)!;
         Assert.Equal(text, CareerStore.Serialize(loaded));
@@ -142,7 +142,7 @@ public class CareerFactionsTests
 
         var older = CareerStore.Deserialize(json.ToJsonString())!;
         Assert.Equal(state.ActiveContract, older.ActiveContract);
-        Assert.All(state.Ports.Zip(older.Ports), p => Assert.Equal(p.First.Board.Offers, p.Second.Board.Offers));
+        Assert.All(state.Voyage.Ports.Zip(older.Voyage.Ports), p => Assert.Equal(p.First.Board.Offers, p.Second.Board.Offers));
     }
 
     [Fact]

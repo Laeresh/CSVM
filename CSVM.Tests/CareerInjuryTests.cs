@@ -87,7 +87,7 @@ public class CareerInjuryTests
         Assert.DoesNotContain(state.Ledger.Entries, e => e.Category == LedgerCategory.Wages);
 
         // A contract can be taken but not flown while the captain is hurt.
-        Assert.NotNull(state.Accept(state.Board.Offers[0].Id));
+        Assert.NotNull(state.Accept(state.Voyage.Board.Offers[0].Id));
         Assert.True(state.AnyPlaneCanFly);
         Assert.False(state.CanFlyContract);
         Assert.Null(SortieOrder.Create(state, new[] { SeatPick.Slug(1) }, _ => 1, out string? refusal));
@@ -178,7 +178,7 @@ public class CareerInjuryTests
 
     private static SortieOutcome Fly(CareerState state, params PlaneReport[] reports)
     {
-        state.Accept(state.Board.Offers[0].Id);
+        state.Accept(state.Voyage.Board.Offers[0].Id);
         var result = new SortieResult { PrimaryMet = true };
         result.Planes.AddRange(reports);
         return state.CompleteSortie(result);

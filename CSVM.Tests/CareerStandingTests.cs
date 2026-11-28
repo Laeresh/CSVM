@@ -45,14 +45,14 @@ public class CareerStandingTests
     public void CompleteSortie_WeighsTheStanding_AndABaseDefenceMovesNone()
     {
         var state = Gang();
-        var offer = state.Accept(state.Board.Offers[0].Id)!;
+        var offer = state.Accept(state.Voyage.Board.Offers[0].Id)!;
         state.CompleteSortie(new SortieResult { PrimaryMet = true });
 
         Assert.Equal(Tunes.StandingGain, state.Standing.Of(offer.EmployerFaction));
         Assert.Equal(-Tunes.StandingTargetLoss, state.Standing.Of(offer.TargetFaction));
 
         var before = state.Standing.All.ToList();
-        state.PendingDefence = state.Moored;
+        state.PendingDefence = state.Voyage.Moored;
         state.TakeDefence();
         state.CompleteSortie(new SortieResult { PrimaryMet = false });
         Assert.Equal(before, state.Standing.All.ToList());
@@ -114,7 +114,7 @@ public class CareerStandingTests
     public void TheEmployersStanding_AddsNegotiationPoints_FromTwentyFiveAndSixty(int standing, int added)
     {
         var state = Gang();
-        var offer = state.Board.Offers[0];
+        var offer = state.Voyage.Board.Offers[0];
         state.Standing.Change(offer.EmployerFaction, standing);
 
         Assert.Equal(Math.Max(0, state.Zeppelin.NegotiationPoints + added), state.NegotiationPointsFor(offer));
@@ -124,13 +124,13 @@ public class CareerStandingTests
     public void Accept_SpendsTheOffersOwnPoints()
     {
         var state = Gang();
-        var offer = state.Board.Offers[0];
+        var offer = state.Voyage.Board.Offers[0];
         state.Standing.Change(offer.EmployerFaction, 60);
         Assert.Null(state.Accept(offer.Id, new Negotiation(state.Zeppelin.NegotiationPoints + 3, 0, 0)));
         Assert.NotNull(state.Accept(offer.Id, new Negotiation(state.Zeppelin.NegotiationPoints + 2, 0, 0)));
 
         var hated = Gang();
-        var other = hated.Board.Offers[0];
+        var other = hated.Voyage.Board.Offers[0];
         hated.Standing.Change(other.EmployerFaction, Standing.Min);
         Assert.Null(hated.Accept(other.Id, new Negotiation(1, 0, 0)));
         Assert.NotNull(hated.Accept(other.Id, Negotiation.None));
@@ -142,19 +142,19 @@ public class CareerStandingTests
         var state = Gang();
         var to = CareerPorts.Of("hollywood")!;
         state.Standing.Change(to.Nation, -50);
-        Assert.Null(state.TripQuote(to.Id).Refusal);
+        Assert.Null(state.Voyage.TripQuote(to.Id).Refusal);
 
         state.Standing.Change(to.Nation, -1);
-        Assert.Equal("Nation of Hollywood refuses the zeppelin a mooring", state.TripQuote(to.Id).Refusal);
+        Assert.Equal("Nation of Hollywood refuses the zeppelin a mooring", state.Voyage.TripQuote(to.Id).Refusal);
         Assert.NotNull(state.Travel(to.Id).Refusal);
-        Assert.Equal(CareerPorts.Start, state.Moored);
+        Assert.Equal(CareerPorts.Start, state.Voyage.Moored);
     }
 
     [Fact]
     public void TheOwnersStanding_PricesThePort_AndStocksItsShelfAtPayday()
     {
         var state = Gang();
-        string owner = state.Moored.Nation;
+        string owner = state.Voyage.Moored.Nation;
         Assert.Equal(1000, state.BuyPrice(1000));
         state.Standing.Change(owner, 25);
         Assert.Equal(900, state.BuyPrice(1000));
@@ -166,8 +166,8 @@ public class CareerStandingTests
         var plain = new PortShelf();
         plain.Restock(Seed, state.Week, Tunes);
         Assert.NotEmpty(plain.SpecialistStock);
-        Assert.All(plain.SpecialistStock, p => Assert.Equal((int)Math.Round(p.Value / 100 * 1.5, MidpointRounding.AwayFromZero), state.Shelf.LotsOf(p.Key)));
-        Assert.All(plain.Airframes, p => Assert.Equal((int)Math.Round(p.Value * 1.5, MidpointRounding.AwayFromZero), state.Shelf.AirframesOf(p.Key)));
+        Assert.All(plain.SpecialistStock, p => Assert.Equal((int)Math.Round(p.Value / 100 * 1.5, MidpointRounding.AwayFromZero), state.Voyage.Shelf.LotsOf(p.Key)));
+        Assert.All(plain.Airframes, p => Assert.Equal((int)Math.Round(p.Value * 1.5, MidpointRounding.AwayFromZero), state.Voyage.Shelf.AirframesOf(p.Key)));
     }
 
     [Fact]
@@ -181,12 +181,12 @@ public class CareerStandingTests
 
         state.Standing.Change("black-hat", -180);
         state.AdvanceDays(20);
-        Assert.Contains(state.Ports.SelectMany(p => p.Board.Offers), c => c.Support);
+        Assert.Contains(state.Voyage.Ports.SelectMany(p => p.Board.Offers), c => c.Support);
         string text = CareerStore.Serialize(state);
 
         var loaded = CareerStore.Deserialize(text)!;
         Assert.Equal(state.Standing.All.OrderBy(s => s.Key), loaded.Standing.All.OrderBy(s => s.Key));
-        Assert.All(state.Ports.Zip(loaded.Ports), p => Assert.Equal(p.First.Board.Offers, p.Second.Board.Offers));
+        Assert.All(state.Voyage.Ports.Zip(loaded.Voyage.Ports), p => Assert.Equal(p.First.Board.Offers, p.Second.Board.Offers));
         Assert.Equal(text, CareerStore.Serialize(loaded));
 
         // A version 3 save from before the standing.

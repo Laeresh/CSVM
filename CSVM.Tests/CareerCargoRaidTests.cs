@@ -117,7 +117,7 @@ public class CareerCargoRaidTests
     public void ABoardedTransport_FillsTheHoldAndBrig_AndKeepsNoZeppelin()
     {
         var state = CareerState.New("Raid Gang", 7, new[] { new CustomPlaneDef { Name = "Raider", Airframe = 5, Engine = 1 } }, Tunes);
-        state.Accept(state.Board.Offers[0].Id);
+        state.Accept(state.Voyage.Board.Offers[0].Id);
         var crates = Boarding.RaidCargo(7, 3, Tunes);
         var result = new SortieResult
         {

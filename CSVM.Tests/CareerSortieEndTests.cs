@@ -27,7 +27,7 @@ public class CareerSortieEndTests
         var store = new CareerStore(System.IO.Path.Combine(TestData.TempDir(), "Careers"));
         var feature = new UI.Menu.CareerFeature(() => store, newSeed: () => 7);
         feature.Start("Restart Gulls");
-        var contract = feature.Current!.Board.Offers[0];
+        var contract = feature.Current!.Voyage.Board.Offers[0];
         feature.Accept(contract.Id);
         string launch = feature.Snapshot()!;
         int cash = feature.Current.Ledger.Cash;
@@ -206,7 +206,7 @@ public class CareerSortieEndTests
     {
         var starters = new[] { 0, 1 }.Select(i => new CustomPlaneDef { Name = "Plane " + i, Airframe = 5, Engine = 1 });
         var state = CareerState.New("End Gang", 7, starters, CareerTunes.Default);
-        var contract = state.Board.Offers[0];
+        var contract = state.Voyage.Board.Offers[0];
         state.Accept(contract.Id);
         return (state, contract);
     }

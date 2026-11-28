@@ -57,7 +57,7 @@ public static class CareerSimulation
             var fliers = state.Crew.Where(c => c.Role == CrewRole.Captain || (c.IsPilot && c.IsFit)).Select(c => c.Id).ToList();
             var fit = Enumerable.Range(0, state.Planes.Count).Where(i => Fit(state.Planes[i])).Take(fliers.Count).ToList();
             // Raiders or collectors at the mooring are fought first; Accept then refuses, the defence already taken.
-            var pick = state.TakeDefence() ?? state.Board.Offers
+            var pick = state.TakeDefence() ?? state.Voyage.Board.Offers
                 .Where(c => c.Threat <= fit.Count + 1)
                 .OrderByDescending(c => c.Fee)
                 .FirstOrDefault();

@@ -38,7 +38,7 @@ public class CareerTests
         // Four presses of nose armour is 20 units; a quarter of it is lost.
         Assert.Equal(5, state.Planes[0].ZoneDamage(ArmourZone.Nose));
         Assert.Equal(15, state.Planes[0].ZoneArmour(ArmourZone.Nose));
-        Assert.Equal(5, state.Board.Offers.Count);
+        Assert.Equal(5, state.Voyage.Board.Offers.Count);
     }
 
     [Fact]
@@ -152,23 +152,23 @@ public class CareerTests
         var slug = new AmmoLine(2, AmmoKind.Slug);
 
         // Every gun carries slug without limit, so the port neither stocks nor sells it.
-        Assert.Equal(0, state.Shelf.LotsOf(slug));
+        Assert.Equal(0, state.Voyage.Shelf.LotsOf(slug));
         Assert.False(state.BuyRounds(slug, 1));
         Assert.Equal(0, state.Hold.RoundsOf(slug));
         Assert.Equal(6000, state.Ledger.Cash);
 
-        var (line, rounds) = state.Shelf.SpecialistStock.First();
+        var (line, rounds) = state.Voyage.Shelf.SpecialistStock.First();
         int lots = rounds / PortShelf.RoundsPerLot;
         Assert.False(state.BuyRounds(line, lots + 1));
         Assert.True(state.BuyRounds(line, lots));
-        Assert.Equal(0, state.Shelf.LotsOf(line));
+        Assert.Equal(0, state.Voyage.Shelf.LotsOf(line));
     }
 
     [Fact]
     public void Shelf_RefusesAPurchaseCashCannotCover()
     {
         var state = CareerState.New("Poor", Seed, new[] { Warhawk() }, new CareerTunes { StartingCash = 10 });
-        var line = state.Shelf.SpecialistStock.First().Key;
+        var line = state.Voyage.Shelf.SpecialistStock.First().Key;
         Assert.False(state.BuyRounds(line, 1));
         Assert.Equal(10, state.Ledger.Cash);
         Assert.Equal(0, state.Hold.RoundsOf(line));
@@ -193,8 +193,8 @@ public class CareerTests
         a.AdvanceDays(20);
         b.AdvanceDays(20);
 
-        Assert.Equal(a.Board.Offers, b.Board.Offers);
-        Assert.All(a.Board.Offers, c =>
+        Assert.Equal(a.Voyage.Board.Offers, b.Voyage.Board.Offers);
+        Assert.All(a.Voyage.Board.Offers, c =>
         {
             var (min, max) = CareerTunes.Default.FeeBand(c.Threat);
             // Over the band by the job's fee factor, rounded to the hundred.
@@ -211,19 +211,19 @@ public class CareerTests
         var floors = new System.Collections.Generic.Dictionary<CareerRegion, int> { [CareerRegion.Hawaii] = 4 };
         var state = CareerState.New("Hard", Seed, new[] { Warhawk() }, new CareerTunes { ThreatFloors = floors });
         state.AdvanceDays(30);
-        Assert.All(state.Board.Offers, c => Assert.InRange(c.Threat, 4, 5));
+        Assert.All(state.Voyage.Board.Offers, c => Assert.InRange(c.Threat, 4, 5));
     }
 
     [Fact]
     public void Accept_TakesOneContractAtATime()
     {
         var state = NewCareer();
-        int first = state.Board.Offers[0].Id;
-        int second = state.Board.Offers[1].Id;
+        int first = state.Voyage.Board.Offers[0].Id;
+        int second = state.Voyage.Board.Offers[1].Id;
 
         Assert.Equal(first, state.Accept(first)?.Id);
         Assert.Null(state.Accept(second));
-        Assert.DoesNotContain(state.Board.Offers, c => c.Id == first);
+        Assert.DoesNotContain(state.Voyage.Board.Offers, c => c.Id == first);
 
         state.AbandonContract();
         Assert.Equal(second, state.Accept(second)?.Id);
@@ -242,7 +242,7 @@ public class CareerTests
         pilot.Injury = InjuryState.BadlyHurt;
         pilot.InjuryDaysLeft = 12;
         pilot.Kills = 3;
-        state.Accept(state.Board.Offers[2].Id);
+        state.Accept(state.Voyage.Board.Offers[2].Id);
         state.AdvanceDays(9);
         string text = CareerStore.Serialize(state);
 

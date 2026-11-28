@@ -63,21 +63,18 @@ public sealed class CareerState
     private readonly List<CrewMember> _crew = new();
     private readonly List<ShopJob> _shop = new();
     private readonly List<SalvageItem> _salvage = new();
-    private readonly List<PortState> _ports;
     private readonly HashSet<string> _brokers = new(StringComparer.Ordinal);
     private readonly Dictionary<GoodsKind, int> _cargo = new();
     private readonly List<PlaneInstance> _foundPlanes = new();
     private readonly List<ZeppelinPrize> _zeppelinPrizes = new();
     private readonly List<Captive> _captives = new();
-    private PortState _moored;
 
     private CareerState(string name, ulong seed, Ledger ledger)
     {
         Name = name;
         Seed = seed;
         Ledger = ledger;
-        _ports = CareerPorts.All.Select(p => new PortState(p, seed)).ToList();
-        _moored = _ports[0];
+        Voyage = new Voyage(this, seed);
         Zeppelin = new Zeppelin(this);
         Notoriety = new Notoriety(this);
     }
@@ -137,24 +134,12 @@ public sealed class CareerState
 
     public Hold Hold { get; } = new();
 
-    /// <summary>The port the zeppelin is moored at; a new career starts at <see cref="CareerPorts.Start"/>.</summary>
-    public Port Moored => _moored.Port;
-
-    /// <summary>Every port's remembered shelf, pool and board, in <see cref="CareerPorts.All"/>'s order.</summary>
-    public IReadOnlyList<PortState> Ports => _ports;
-
-    /// <summary>The moored port's shelf.</summary>
-    public PortShelf Shelf => _moored.Shelf;
-
-    /// <summary>This week's candidates for hire at the moored port.</summary>
-    public RecruitPool Recruits => _moored.Recruits;
-
-    /// <summary>The moored port's board.</summary>
-    public ContractBoard Board => _moored.Board;
+    /// <summary>The ports and the mooring: each port's shelf, recruits and board, and the trip between them.</summary>
+    public Voyage Voyage { get; }
 
     /// <summary>Whether a broker is at the moored port this week, paying <see cref="CareerTunes.BrokerSellRate"/>
     /// for salvage-marked hold parts.</summary>
-    public bool BrokerInPort => BrokerAt(Moored);
+    public bool BrokerInPort => BrokerAt(Voyage.Moored);
 
     /// <summary>The contract accepted and not yet flown, or null.</summary>
     public Contract? ActiveContract { get; private set; }
@@ -217,20 +202,20 @@ public sealed class CareerState
             }
 
             var dice = CareerDice.For(Seed, EventSortieStream, Day);
-            int threat = Tunes.ThreatFloorOf(Moored.Region);
-            var hunters = Factions.Shipped.All.Where(f => f.Kind == FactionKind.SecurityCompany && f.Id != Moored.Nation).ToList();
+            int threat = Tunes.ThreatFloorOf(Voyage.Moored.Region);
+            var hunters = Factions.Shipped.All.Where(f => f.Kind == FactionKind.SecurityCompany && f.Id != Voyage.Moored.Nation).ToList();
             var (job, employer, target) = kind switch
             {
                 EventSortieKind.PilotDuel => (JobType.Duel, null, null),
-                EventSortieKind.MerchantDefence => (JobType.ClientDefence, Moored.Nation, null),
-                EventSortieKind.MerchantRaid => (JobType.CargoRaid, null, Moored.Nation),
+                EventSortieKind.MerchantDefence => (JobType.ClientDefence, Voyage.Moored.Nation, null),
+                EventSortieKind.MerchantRaid => (JobType.CargoRaid, null, Voyage.Moored.Nation),
                 EventSortieKind.Mutiny => (JobType.Patrol, null, null),
                 _ => (JobType.Defence, (string?)null, hunters.Count == 0 ? null : hunters[dice.Range(1, 0, hunters.Count - 1)].Id),
             };
             int fee = kind == EventSortieKind.MerchantDefence
                 ? (int)Math.Round(Tunes.FeeBand(threat).Min * Tunes.MerchantFeeShare, MidpointRounding.AwayFromZero)
                 : 0;
-            return new Contract(0, job, EmployerKind.Militia, threat, fee, Day, Day, dice.Next(0), Moored.World,
+            return new Contract(0, job, EmployerKind.Militia, threat, fee, Day, Day, dice.Next(0), Voyage.Moored.World,
                 EmployerFaction: employer, TargetFaction: target, Event: kind);
         }
     }
@@ -375,7 +360,7 @@ public sealed class CareerState
         }
 
         state.EnlistStartingCrew();
-        foreach (var port in state._ports)
+        foreach (var port in state.Voyage.Ports)
         {
             port.Shelf.Restock(port.Seed, 0, tunes);
             port.Recruits.Restock(port.Seed, 0, tunes);
@@ -462,47 +447,19 @@ public sealed class CareerState
             return inPort ? Tunes.YardHoursPerDay : 0;
         }
 
-        double facilities = !inPort ? 1.0 : Moored.Shipyard ? Tunes.ShipyardWorkFactor : Tunes.PortWorkFactor;
+        double facilities = !inPort ? 1.0 : Voyage.Moored.Shipyard ? Tunes.ShipyardWorkFactor : Tunes.PortWorkFactor;
         return (int)Math.Round(mechanics * Zeppelin.AtLevel(Tunes.MachineShopFactors, ZeppelinModule.MachineShop) * facilities, MidpointRounding.AwayFromZero);
     }
 
-    /// <summary>The trip's days and fuel to <paramref name="portId"/>, and why <see cref="Travel"/> refuses
-    /// it, or null; a port whose owner's standing is below <see cref="CareerTunes.MooringRefusedBelow"/> refuses. Days are <see cref="CareerTravel.BaseDays"/> times the zeppelin's and navigator's
-    /// factors, rounded, at least one. Fuel is the tunes' per day times the engines' factor.</summary>
-    public Trip TripQuote(string portId)
-    {
-        var to = CareerPorts.Of(portId);
-        if (to == null || to == Moored)
-        {
-            return new Trip(0, 0, to == null ? "Unknown port" : "Already moored here");
-        }
-
-        double days = CareerTravel.BaseDays(CareerTravel.Km(Moored, to), Tunes) * Zeppelin.TravelDaysFactor * NavigatorDaysFactor;
-        var trip = new Trip(Math.Max(1, (int)Math.Round(days, MidpointRounding.AwayFromZero)), 0, null);
-        trip = trip with { Fuel = (int)Math.Round(trip.Days * Tunes.FuelPerDay * Zeppelin.FuelPerDayFactor, MidpointRounding.AwayFromZero) };
-        return trip with
-        {
-            Refusal = Finished ? "The career is over"
-                : PendingDefence != null ? "Raiders are closing in"
-                : PendingEvent != null ? "An event waits for an answer"
-                : ActiveContract != null ? "Fly the contract or abandon it first"
-                : Zeppelin.InYard ? "The shipyard is at work"
-                : !to.Lawless && Standing.Of(to.Nation) < Tunes.MooringRefusedBelow ? (Factions.Shipped.Of(to.Nation)?.Name ?? to.Nation) + " refuses the zeppelin a mooring"
-                : Notoriety.PortsClosed && HeatRules.Lawful(to, Factions.Shipped) ? "The law has closed the port"
-                : !Ledger.CanAfford(trip.Fuel) ? "Not enough cash for fuel"
-                : null,
-        };
-    }
-
     /// <summary>
-    /// Travels to <paramref name="portId"/>: pays <see cref="TripQuote"/>'s fuel under <see cref="LedgerCategory.Fuel"/>,
+    /// Travels to <paramref name="portId"/>: pays <see cref="Voyage.TripQuote"/>'s fuel under <see cref="LedgerCategory.Fuel"/>,
     /// passes its days through <see cref="AdvanceDays"/> with the queue at the trip's rate, and moors there. The
     /// trip rolls an ambush at departure, which sets <see cref="PendingDefence"/>. Without one it rolls the trip's
     /// event on mooring, then the arrival's. Refused, changing nothing, for any refusal, which the returned trip names.
     /// </summary>
     public Trip Travel(string portId)
     {
-        var trip = TripQuote(portId);
+        var trip = Voyage.TripQuote(portId);
         if (trip.Refusal != null)
         {
             return trip;
@@ -510,11 +467,10 @@ public sealed class CareerState
 
         var to = CareerPorts.Of(portId)!;
         double tipped = TippedOff() ? Tunes.TipOffAmbushRise : 0;
-        bool ambush = CareerTravel.Ambushed(Seed, Day, to, CareerTravel.AmbushChance(Tunes.ThreatFloorOf(to.Region), NavigatorAmbushCut, Tunes) + tipped)
-            || (to.Region == Notoriety.HuntedRegion && HeatRules.Hunted(Seed, Day, to, Tunes));
+        bool ambush = Voyage.Ambushes(to, tipped);
         Pay(LedgerCategory.Fuel, trip.Fuel, "to " + to.Name);
         AdvanceDays(trip.Days, inPort: false);
-        MoorAt(to.Id);
+        Voyage.MoorAt(to.Id);
 
         // A defence a payday on the trip raised follows the zeppelin to its mooring; an ambush takes its place.
         PendingDefence = ambush || PendingDefence != null ? to : null;
@@ -766,9 +722,6 @@ public sealed class CareerState
         return next;
     }
 
-    /// <summary>The remembered state of the port with <paramref name="portId"/>, or null.</summary>
-    public PortState? PortAt(string portId) => _ports.Find(p => p.Port.Id == portId);
-
     /// <summary>Puts the wrecked gas cells at the end of the mechanic's queue as a <see cref="GasCellsJob"/>
     /// of the tunes' hours, billed at the in-house share when done. Refused with the cells sound, no
     /// fit mechanic, the job already queued, or the shipyard mending them.</summary>
@@ -793,7 +746,7 @@ public sealed class CareerState
             return null;
         }
 
-        ActiveContract = Board.Accept(id);
+        ActiveContract = Voyage.Board.Accept(id);
         if (ActiveContract != null)
         {
             Sabotage(ActiveContract);
@@ -815,7 +768,7 @@ public sealed class CareerState
     public Contract? Accept(int id, Negotiation terms)
     {
         // Each term bounded first, so the sum cannot overflow past the check.
-        int points = Board.Offers.FirstOrDefault(c => c.Id == id) is { } offer ? NegotiationPointsFor(offer) : 0;
+        int points = Voyage.Board.Offers.FirstOrDefault(c => c.Id == id) is { } offer ? NegotiationPointsFor(offer) : 0;
         bool inRange = new[] { terms.Fee, terms.Salvage, terms.Expenses, terms.NoQuestions }.All(t => t >= 0 && t <= points);
         if (!inRange || terms.Points > points || Accept(id) is not { } contract)
         {
@@ -929,19 +882,19 @@ public sealed class CareerState
         ArticlesSigned = mode == ArticlesMode ? null : mode;
     }
 
-    /// <summary>Hires <paramref name="candidate"/>, one of <see cref="Recruits"/>' candidates, at once
+    /// <summary>Hires <paramref name="candidate"/>, one of <see cref="Voyage.Recruits"/>' candidates, at once
     /// for <see cref="HireFee"/>; the wage runs from the next payday. Null when it is not on offer, the
     /// quarters are full, cash cannot cover the fee or the career is <see cref="Finished"/>. A <see cref="PilotTraits.RivalAce"/> recruit is
     /// given a rival (<see cref="Rivals.Attach"/>).</summary>
     public CrewMember? Hire(CrewMember candidate)
     {
-        if (candidate == null || Finished || QuartersFull || !Recruits.Candidates.Contains(candidate) || !Ledger.CanAfford(HireFee(candidate)))
+        if (candidate == null || Finished || QuartersFull || !Voyage.Recruits.Candidates.Contains(candidate) || !Ledger.CanAfford(HireFee(candidate)))
         {
             return null;
         }
 
         Pay(LedgerCategory.Wages, HireFee(candidate), "hired " + candidate.Name);
-        Recruits.Take(candidate);
+        Voyage.Recruits.Take(candidate);
         return Rivals.Attach(Enlist(candidate));
     }
 
@@ -1038,13 +991,13 @@ public sealed class CareerState
 
         if (pick.Leaves && member != null && Dismiss(member.Id))
         {
-            Ledger.Earn(Day, LedgerCategory.Event, 0, FormattableString.Invariant($"{member.Name} left the crew at {Moored.Name}"));
+            Ledger.Earn(Day, LedgerCategory.Event, 0, FormattableString.Invariant($"{member.Name} left the crew at {Voyage.Moored.Name}"));
         }
 
         if (pick.Joins is { } role && !QuartersFull)
         {
             var hand = Enlist(CrewMember.Roll(role, CareerDice.For(Seed, "event-crew", Day), Tunes.RecruitSkill, Tunes));
-            Ledger.Earn(Day, LedgerCategory.Event, 0, FormattableString.Invariant($"{hand.Name} joined the crew at {Moored.Name}"));
+            Ledger.Earn(Day, LedgerCategory.Event, 0, FormattableString.Invariant($"{hand.Name} joined the crew at {Voyage.Moored.Name}"));
         }
 
         if (pick.WreckCells)
@@ -1081,7 +1034,7 @@ public sealed class CareerState
     /// less the best fit quartermaster's cut by skill, times the moored port owner's <see cref="CareerTunes.StandingPriceFactors"/>.
     /// Every price at the port's shelf and market goes through here.</summary>
     public int BuyPrice(int catalogue) => (int)Math.Round(
-        catalogue * (1 - (Tunes.QuartermasterBuyCutPerSkill * QuartermasterSkill())) * Tunes.StandingPriceFactors[Standing.TierOf(Moored.Nation, Tunes)],
+        catalogue * (1 - (Tunes.QuartermasterBuyCutPerSkill * QuartermasterSkill())) * Tunes.StandingPriceFactors[Standing.TierOf(Voyage.Moored.Nation, Tunes)],
         MidpointRounding.AwayFromZero);
 
     /// <summary>What the port pays for something the catalogue prices at <paramref name="catalogue"/>:
@@ -1097,13 +1050,13 @@ public sealed class CareerState
     /// nothing, when the shelf lacks them or cash cannot cover them.</summary>
     public bool BuyRounds(AmmoLine line, int lots)
     {
-        if (lots <= 0 || lots > Shelf.LotsOf(line)
+        if (lots <= 0 || lots > Voyage.Shelf.LotsOf(line)
             || !Pay(LedgerCategory.Ammunition, lots * BuyPrice(PortShelf.LotPrice(line, Tunes)), Describe(line, lots * PortShelf.RoundsPerLot)))
         {
             return false;
         }
 
-        Shelf.TakeRounds(line, lots);
+        Voyage.Shelf.TakeRounds(line, lots);
         Hold.AddRounds(line, lots * PortShelf.RoundsPerLot);
         return true;
     }
@@ -1111,13 +1064,13 @@ public sealed class CareerState
     /// <summary>Buys <paramref name="count"/> rockets into the hold, refused as <see cref="BuyRounds"/> is.</summary>
     public bool BuyRockets(string weaponId, int count)
     {
-        if (count <= 0 || count > Shelf.RocketsOf(weaponId)
+        if (count <= 0 || count > Voyage.Shelf.RocketsOf(weaponId)
             || !Pay(LedgerCategory.Ammunition, count * BuyPrice(Tunes.RocketPrice(weaponId)), FormattableString.Invariant($"{count} x {weaponId}")))
         {
             return false;
         }
 
-        Shelf.TakeRockets(weaponId, count);
+        Voyage.Shelf.TakeRockets(weaponId, count);
         Hold.AddRockets(weaponId, count);
         return true;
     }
@@ -1128,12 +1081,12 @@ public sealed class CareerState
     public PlaneInstance? BuyAirframe(int airframe, string type)
     {
         string name = FreeName(type);
-        if (HangarFull || Shelf.AirframesOf(airframe) == 0 || !Pay(LedgerCategory.Market, BuyPrice(HangarEconomy.Airframes[airframe].Cost), name))
+        if (HangarFull || Voyage.Shelf.AirframesOf(airframe) == 0 || !Pay(LedgerCategory.Market, BuyPrice(HangarEconomy.Airframes[airframe].Cost), name))
         {
             return null;
         }
 
-        Shelf.TakeAirframe(airframe);
+        Voyage.Shelf.TakeAirframe(airframe);
         var plane = new PlaneInstance(Bare(airframe, name));
         _planes.Add(plane);
         return plane;
@@ -1144,12 +1097,12 @@ public sealed class CareerState
     public bool BuyGuns(int calibre, int count)
     {
         var guns = new GunStock(calibre);
-        if (count <= 0 || count > Shelf.GunsOf(calibre) || !Pay(LedgerCategory.Market, count * BuyPrice(guns.CataloguePrice), Describe(guns, count)))
+        if (count <= 0 || count > Voyage.Shelf.GunsOf(calibre) || !Pay(LedgerCategory.Market, count * BuyPrice(guns.CataloguePrice), Describe(guns, count)))
         {
             return false;
         }
 
-        Shelf.TakeGuns(calibre, count);
+        Voyage.Shelf.TakeGuns(calibre, count);
         Hold.AddGuns(guns, count);
         return true;
     }
@@ -1158,12 +1111,12 @@ public sealed class CareerState
     public bool BuyEngine(EngineStock engine)
     {
         engine = engine.As(false);
-        if (Shelf.EnginesOf(engine) == 0 || !Pay(LedgerCategory.Market, BuyPrice(engine.CataloguePrice), Describe(engine, 1)))
+        if (Voyage.Shelf.EnginesOf(engine) == 0 || !Pay(LedgerCategory.Market, BuyPrice(engine.CataloguePrice), Describe(engine, 1)))
         {
             return false;
         }
 
-        Shelf.TakeEngine(engine);
+        Voyage.Shelf.TakeEngine(engine);
         Hold.AddEngines(engine, 1);
         return true;
     }
@@ -1252,7 +1205,7 @@ public sealed class CareerState
     /// <summary>One crate of <paramref name="kind"/> at the moored port (<see cref="Cargo.PortPrice"/>),
     /// raised as <see cref="SellPrice"/> raises a sale by the quartermaster's skill.</summary>
     public int CargoPrice(GoodsKind kind) => (int)Math.Round(
-        Cargo.PortPrice(kind, Moored, Tunes) * (1 + (Tunes.QuartermasterSellRisePerSkill * QuartermasterSkill())),
+        Cargo.PortPrice(kind, Voyage.Moored, Tunes) * (1 + (Tunes.QuartermasterSellRisePerSkill * QuartermasterSkill())),
         MidpointRounding.AwayFromZero);
 
     /// <summary>Sells <paramref name="count"/> crates of <paramref name="kind"/> out of the cargo hold at
@@ -1343,7 +1296,7 @@ public sealed class CareerState
             ace.State = AceState.Active;
         }
 
-        Ledger.Earn(Day, LedgerCategory.Ransom, captive.Ransom, FormattableString.Invariant($"captive {captive.Rank} at {Moored.Id}"));
+        Ledger.Earn(Day, LedgerCategory.Ransom, captive.Ransom, FormattableString.Invariant($"captive {captive.Rank} at {Voyage.Moored.Id}"));
         return true;
     }
 
@@ -1891,25 +1844,12 @@ public sealed class CareerState
     {
         var state = new CareerState(name, seed, ledger) { Day = day, ActiveContract = active };
         state._planes.AddRange(planes);
-        foreach (var port in state._ports)
+        foreach (var port in state.Voyage.Ports)
         {
             port.Recruits.Restock(port.Seed, state.Week, state.Tunes);
         }
 
         return state;
-    }
-
-    /// <summary>Moors the zeppelin at <paramref name="portId"/> at once, the calendar unmoved: the
-    /// store's and travel's seam. False for an unknown port.</summary>
-    internal bool MoorAt(string portId)
-    {
-        if (PortAt(portId) is not { } port)
-        {
-            return false;
-        }
-
-        _moored = port;
-        return true;
     }
 
     /// <summary>Restores a saved crew and its last pairing exactly; the store's seam.</summary>
@@ -1983,7 +1923,7 @@ public sealed class CareerState
     /// The collectors beaten clear the debt warning; the collectors winning with the hull down finish the career (decision 4).</summary>
     internal (int Plunder, bool CellsWrecked) EndDefence(bool lost, int gasbagsLost, bool hullLost = false)
     {
-        string at = PendingDefence?.Name ?? Moored.Name;
+        string at = PendingDefence?.Name ?? Voyage.Moored.Name;
         bool collectors = PendingDefenceKind == DefenceKind.Collectors;
         PendingDefence = null;
         PendingDefenceKind = DefenceKind.Ambush;
@@ -2307,7 +2247,7 @@ public sealed class CareerState
         for (int i = 0; i < days && !Finished; i++)
         {
             Day++;
-            foreach (var port in _ports)
+            foreach (var port in Voyage.Ports)
             {
                 port.Board.Refresh(port.Seed, Day, Tunes, Standing, Notoriety.Fame, Rivals.HeldAt(port.Port.Id, Day));
             }
@@ -2351,14 +2291,14 @@ public sealed class CareerState
         Ledger.Charge(Day, LedgerCategory.Upkeep, Zeppelin.WeeklyUpkeep);
         WeighDebt(Ledger.ServiceDebt(Day, Tunes));
         WeighWeek(wagesMet);
-        foreach (var port in _ports)
+        foreach (var port in Voyage.Ports)
         {
             port.Shelf.Restock(port.Seed, Week, Tunes, Tunes.StandingStockFactors[Standing.TierOf(port.Port.Nation, Tunes)]);
             port.Recruits.Restock(port.Seed, Week, Tunes, HeatRules.RecruitLift(Notoriety.Fame, Tunes));
         }
 
         RollBrokers();
-        Rivals.Tick(Week, Day, _ports, Tunes);
+        Rivals.Tick(Week, Day, Voyage.Ports, Tunes);
     }
 
     // The week's debt service (decision 11). A first short instalment stands as the warning and raises its event unless
@@ -2391,7 +2331,7 @@ public sealed class CareerState
     {
         if (PendingDefence == null && ActiveContract?.Job != JobType.Defence)
         {
-            PendingDefence = Moored;
+            PendingDefence = Voyage.Moored;
             PendingDefenceKind = kind;
         }
     }
@@ -2438,7 +2378,7 @@ public sealed class CareerState
     private void RollBrokers()
     {
         _brokers.Clear();
-        _brokers.UnionWith(_ports.Where(p => RollsBroker(p.Seed, Week, Tunes)).Select(p => p.Port.Id));
+        _brokers.UnionWith(Voyage.Ports.Where(p => RollsBroker(p.Seed, Week, Tunes)).Select(p => p.Port.Id));
     }
 
     // Moves every member's morale but the captain's by delta.
@@ -2503,7 +2443,7 @@ public sealed class CareerState
         foreach (var member in _crew.Where(c => Articles.Leaves(c, Tunes)).ToList())
         {
             Dismiss(member.Id);
-            Ledger.Earn(Day, LedgerCategory.Wages, 0, FormattableString.Invariant($"{member.Name} left the crew at {Moored.Name}"));
+            Ledger.Earn(Day, LedgerCategory.Wages, 0, FormattableString.Invariant($"{member.Name} left the crew at {Voyage.Moored.Name}"));
         }
     }
 

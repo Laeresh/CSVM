@@ -166,13 +166,13 @@ public class CareerDoubleCrossTests
         var (state, crossed) = Crossed();
         string text = CareerStore.Serialize(state);
         var loaded = CareerStore.Deserialize(text)!;
-        Assert.Equal(state.Board.Offers, loaded.Board.Offers);
-        Assert.Contains(loaded.Board.Offers, o => o.Id == crossed.Id && o.DoubleCross);
+        Assert.Equal(state.Voyage.Board.Offers, loaded.Voyage.Board.Offers);
+        Assert.Contains(loaded.Voyage.Board.Offers, o => o.Id == crossed.Id && o.DoubleCross);
 
         Assert.Contains("\"cross\"", text, StringComparison.Ordinal);
         var older = CareerStore.Deserialize(text.Replace("\"cross\": true", "\"cross\": false", StringComparison.Ordinal)
             .Replace("\"cross\":true", "\"cross\":false", StringComparison.Ordinal))!;
-        Assert.DoesNotContain(older.Board.Offers, o => o.DoubleCross);
+        Assert.DoesNotContain(older.Voyage.Board.Offers, o => o.DoubleCross);
     }
 
     // The first career whose start board offers a double-cross, and that offer.
@@ -181,7 +181,7 @@ public class CareerDoubleCrossTests
         for (ulong seed = 1; ; seed++)
         {
             var state = CareerState.New("Crossed Gang", seed, Starters(), Tunes);
-            if (state.Board.Offers.FirstOrDefault(o => o.DoubleCross) is { } offer)
+            if (state.Voyage.Board.Offers.FirstOrDefault(o => o.DoubleCross) is { } offer)
             {
                 return (state, offer);
             }

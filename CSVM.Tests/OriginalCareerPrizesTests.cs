@@ -128,11 +128,11 @@ public class OriginalCareerPrizesTests
     {
         var shell = Captured(out var career, out _);
         var state = career.Current!;
-        Assert.True(state.MoorAt("catalina"));
+        Assert.True(state.Voyage.MoorAt("catalina"));
         int dear = state.CargoPrice(GoodsKind.Valuables);
-        Assert.True(state.MoorAt("sky-haven"));
+        Assert.True(state.Voyage.MoorAt("sky-haven"));
         Assert.True(dear > state.CargoPrice(GoodsKind.Valuables), "Catalina pays more for valuables than Sky Haven");
-        Assert.True(state.MoorAt("catalina"));
+        Assert.True(state.Voyage.MoorAt("catalina"));
 
         var one = Trade(shell, "Valuables crate");
         Assert.Equal("2\tValuables crate\t" + Money(dear), one.Label);
@@ -185,7 +185,7 @@ public class OriginalCareerPrizesTests
         Press(shell, OriginalCareerScreen.StartKey);
 
         var state = career.Current!;
-        var contract = state.Accept(state.Board.Offers[0].Id)!;
+        var contract = state.Accept(state.Voyage.Board.Offers[0].Id)!;
         var result = OriginalCareerScreen.PrizeHaul(state);
         outcome = career.CompleteSortie(contract, result)!;
         var ending = new SortieEnding(true, Array.Empty<MissionObjective>(), false, false, 60f, result);

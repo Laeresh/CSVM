@@ -423,7 +423,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         switch (page)
         {
             case "bridge":
-                state.Accept(state.Board.Offers[0].Id);
+                state.Accept(state.Voyage.Board.Offers[0].Id);
                 _host.Open(OriginalScreen.CareerBridge);
                 break;
             case "event":
@@ -444,10 +444,10 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case "contracts":
                 // At La Push's night world, a full radio room and a skilled operator reveal every
                 // hidden item. The offer with the most, a weathered one first, is picked with a fee point.
-                state.MoorAt("la-push");
+                state.Voyage.MoorAt("la-push");
                 state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, Zeppelin.MaxLevel);
                 state.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
-                var shown = state.Board.Offers.MaxBy(o => Modifiers(state, o) is var m ? m.Hidden + (m.Weather != null ? 10 : 0) : 0)!;
+                var shown = state.Voyage.Board.Offers.MaxBy(o => Modifiers(state, o) is var m ? m.Hidden + (m.Weather != null ? 10 : 0) : 0)!;
                 (_offerPick, _terms) = (shown.Id, new Negotiation(1, 0, 0));
 
                 // C23: its employer disliked, so the board and THE JOB show the tier and what it does to the terms.
@@ -455,8 +455,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 _host.Open(OriginalScreen.CareerContracts);
 
                 // The other offer with the most hidden focused, so its tag hangs on its pin under the board.
-                var other = state.Board.Offers.Where(o => o != shown).MaxBy(o => Modifiers(state, o).Hidden)!;
-                _host.FocusKey(OfferRowPrefix + state.Board.Offers.ToList().IndexOf(other).ToString(CultureInfo.InvariantCulture));
+                var other = state.Voyage.Board.Offers.Where(o => o != shown).MaxBy(o => Modifiers(state, o).Hidden)!;
+                _host.FocusKey(OfferRowPrefix + state.Voyage.Board.Offers.ToList().IndexOf(other).ToString(CultureInfo.InvariantCulture));
                 break;
             case "hangar":
                 // Four planes: the third, a wreck, and the first queued in that order, so UP and FIRST
@@ -490,7 +490,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case "port":
             case "market":
                 // A lot of the first specialist round on the shelf already in the hold, so both pages show stock.
-                if (state.Shelf.SpecialistStock.FirstOrDefault() is { Value: > 0 } lot)
+                if (state.Voyage.Shelf.SpecialistStock.FirstOrDefault() is { Value: > 0 } lot)
                 {
                     _career.BuyRounds(lot.Key, 1);
                 }
@@ -531,7 +531,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 // A strike, so the map carries pins. AP rounds and rockets in the hold, so the ammo
                 // board offers a specialist pick beside slug. The picker's gang has every seat and a
                 // grounded plane.
-                state.Accept((state.Board.Offers.FirstOrDefault(o => o.Job == JobType.Strike) ?? state.Board.Offers[0]).Id);
+                state.Accept((state.Voyage.Board.Offers.FirstOrDefault(o => o.Job == JobType.Strike) ?? state.Voyage.Board.Offers[0]).Id);
                 foreach (var gun in state.Planes.SelectMany(p => p.Build.Guns).Select(g => g.Calibre).OfType<int>().Distinct())
                 {
                     state.Hold.AddRounds(new AmmoLine(gun, AmmoKind.ArmourPiercing), 1000);
@@ -582,7 +582,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case "zeppelin":
                 // Every kind of row: $10,000 at a shipyard, the hangar deck at its top and the gun
                 // deck's next level dearer than the cash. The gas cells are wrecked.
-                state.MoorAt("hollywood");
+                state.Voyage.MoorAt("hollywood");
                 state.Ledger.Earn(state.Day, LedgerCategory.Sale, 10_000 - state.Ledger.Cash, "aid");
                 state.Zeppelin.SetLevel(ZeppelinModule.HangarDeck, Zeppelin.MaxLevel);
                 state.Zeppelin.SetLevel(ZeppelinModule.GunDeck, 2);
@@ -601,7 +601,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 break;
             case "last-debrief":
                 // The collectors' win with the hull down, which ends the career on its debrief.
-                (state.PendingDefence, state.PendingDefenceKind) = (state.Moored, DefenceKind.Collectors);
+                (state.PendingDefence, state.PendingDefenceKind) = (state.Voyage.Moored, DefenceKind.Collectors);
                 var lost = state.TakeDefence()!;
                 var sunk = new SortieResult { PrimaryMet = false, HullLost = true, Planes = { new PlaneReport { Plane = 0, Pilot = state.Captain.Id, Kills = 2, ZoneDamage = new[] { 3, 2, 0, 1 } } } };
                 if (_career.CompleteSortie(lost, sunk) is { } last)
@@ -617,7 +617,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case "prizes":
             case "prize-debrief":
                 // Focused on the waiting plane's KEEP IT, so its tag shows the full deck.
-                var contract = state.Accept(state.Board.Offers[0].Id)!;
+                var contract = state.Accept(state.Voyage.Board.Offers[0].Id)!;
                 var haul = PrizeHaul(state);
                 if (_career.CompleteSortie(contract, haul) is { } outcome)
                 {
@@ -759,14 +759,14 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                         OriginalRowKind.ListRow, x, y, width, height, true, 0, null));
                 }
 
-                var travel = Plaque(TravelKey, "TRAVEL", 0, _mapPick is { } pick && state.TripQuote(CareerPorts.All[pick].Id).Refusal == null);
+                var travel = Plaque(TravelKey, "TRAVEL", 0, _mapPick is { } pick && state.Voyage.TripQuote(CareerPorts.All[pick].Id).Refusal == null);
                 rows.Add(travel with { X = AtlanticRight - travel.Width, Y = TravelY });
                 rows.Add(Corner(PageBackKey, "BACK", right: true));
                 break;
             case OriginalScreen.CareerContracts when state != null:
-                for (int i = 0; i < state.Board.Offers.Count; i++)
+                for (int i = 0; i < state.Voyage.Board.Offers.Count; i++)
                 {
-                    rows.Add(ListRow(OfferRowPrefix, i, BoardHead(state, state.Board.Offers[i]), LeftX, BodyTop + (i * OfferPitch),
+                    rows.Add(ListRow(OfferRowPrefix, i, BoardHead(state, state.Voyage.Board.Offers[i]), LeftX, BodyTop + (i * OfferPitch),
                         state.ActiveContract == null));
                 }
 
@@ -914,7 +914,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                     }
                 }
 
-                var candidates = state.Recruits.Candidates;
+                var candidates = state.Voyage.Recruits.Candidates;
                 for (int i = 0; i < Math.Min(candidates.Count, ListedRecruits); i++)
                 {
                     rows.Add(ListRow(HireRowPrefix, i, "HIRE", RightX, RecruitTop + (i * RecruitPitch), HireRefusal(state, candidates[i]) == null)
@@ -1046,7 +1046,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         if (OriginalWidgets.Indexed(row.Key, HireRowPrefix) is { } hire && _career.Current is { } hiring)
         {
             // Read afresh: a save or load rerolls the pool's candidates as new objects.
-            if (hiring.Recruits.Candidates.ElementAtOrDefault(hire) is { } candidate)
+            if (hiring.Voyage.Recruits.Candidates.ElementAtOrDefault(hire) is { } candidate)
             {
                 _career.Hire(candidate);
             }
@@ -1057,9 +1057,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         if (OriginalWidgets.Indexed(row.Key, OfferRowPrefix) is { } offer && _career.Current is { } withBoard)
         {
             // Picking another offer starts its negotiation afresh; ACCEPT takes it.
-            if (offer < withBoard.Board.Offers.Count && withBoard.Board.Offers[offer].Id != _offerPick)
+            if (offer < withBoard.Voyage.Board.Offers.Count && withBoard.Voyage.Board.Offers[offer].Id != _offerPick)
             {
-                (_offerPick, _terms) = (withBoard.Board.Offers[offer].Id, Negotiation.None);
+                (_offerPick, _terms) = (withBoard.Voyage.Board.Offers[offer].Id, Negotiation.None);
             }
 
             return null;
@@ -1190,12 +1190,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case TravelKey when _mapPick is { } destination && _career.Current is { } travelling:
                 // A trip made drops the pick, so the lines show the trip in its place once the
                 // zeppelin's run ends. A refusal changes nothing, and the pick's lines already name it.
-                var (from, day) = (travelling.Moored, travelling.Day);
+                var (from, day) = (travelling.Voyage.Moored, travelling.Day);
                 if (_career.Travel(CareerPorts.All[destination].Id) is { Refusal: null } trip)
                 {
                     (_trip, _mapPick) = (trip, null);
                     double seconds = Math.Clamp(trip.Days * VoyageSecondsPerDay, VoyageMinSeconds, VoyageMaxSeconds);
-                    _voyage = new Voyage(from, travelling.Moored, day, trip.Days, seconds);
+                    _voyage = new Voyage(from, travelling.Voyage.Moored, day, trip.Days, seconds);
                 }
 
                 break;
@@ -1441,7 +1441,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     {
         ArgumentNullException.ThrowIfNull(state);
         state.Zeppelin.SetLevel(ZeppelinModule.HangarDeck, Zeppelin.MaxLevel);
-        while (state.Planes.Count < SortieOrder.MaxSeats && state.Shelf.Airframes.FirstOrDefault() is { Value: > 0 } offer)
+        while (state.Planes.Count < SortieOrder.MaxSeats && state.Voyage.Shelf.Airframes.FirstOrDefault() is { Value: > 0 } offer)
         {
             state.Ledger.Earn(state.Day, LedgerCategory.Sale, HangarEconomy.Airframes[offer.Key].Cost, "aid");
             var engine = EngineStock.Of(offer.Key, 1);
@@ -1718,10 +1718,10 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private static List<(AmmoLine? Rounds, string? Rocket)> ShelfLines(CareerState state)
     {
         var calibres = state.Planes.SelectMany(p => p.Build.Guns).Select(g => g.Calibre).OfType<int>().ToHashSet();
-        var rounds = state.Shelf.SpecialistStock.Where(p => p.Value >= PortShelf.RoundsPerLot && calibres.Contains(p.Key.Calibre)).Select(p => p.Key)
+        var rounds = state.Voyage.Shelf.SpecialistStock.Where(p => p.Value >= PortShelf.RoundsPerLot && calibres.Contains(p.Key.Calibre)).Select(p => p.Key)
             .OrderBy(l => l.Calibre).ThenBy(l => l.Kind)
             .Select(l => ((AmmoLine?)l, (string?)null));
-        var rockets = state.Shelf.RocketStock.Where(p => p.Value > 0).Select(p => ((AmmoLine?)null, (string?)p.Key));
+        var rockets = state.Voyage.Shelf.RocketStock.Where(p => p.Value > 0).Select(p => ((AmmoLine?)null, (string?)p.Key));
         return rounds.Take(ListedShelf).Concat(rockets.Take(ListedRockets)).ToList();
     }
 
@@ -1860,7 +1860,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     // A port's tag lines. The trip's refusal is left out while the raiders' line stands for it.
     private static List<string> PortTag(CareerState state, Port port)
     {
-        var quote = state.TripQuote(port.Id);
+        var quote = state.Voyage.TripQuote(port.Id);
         var lines = new List<string> { port.Name, "Region: " + Words(port.Region) };
         if (quote.Days > 0)
         {
@@ -2102,18 +2102,18 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     // The offer the contract page negotiates, while none is taken and it is still on the board.
     private Contract? Picked(CareerState state) =>
-        state.ActiveContract == null && _offerPick is { } id ? state.Board.Offers.FirstOrDefault(o => o.Id == id) : null;
+        state.ActiveContract == null && _offerPick is { } id ? state.Voyage.Board.Offers.FirstOrDefault(o => o.Id == id) : null;
 
     // The offers down the left page, the focused one wearing a tag with what the radio reveals. The
     // right page shows the taken job, else the picked offer with its negotiation rows' lines.
     private void ComposeContracts(CareerState state, IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
     {
         Line(layers, "CONTRACT BOARD", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
-        for (int i = 0; i < state.Board.Offers.Count; i++)
+        for (int i = 0; i < state.Voyage.Board.Offers.Count; i++)
         {
             float y = BodyTop + (i * OfferPitch) + LinePitch;
-            Line(layers, OfferSides(state, state.Board.Offers[i]), LeftX, y, SmallFont, BoardInk.Detail);
-            Line(layers, BoardTerms(state, state.Board.Offers[i]), LeftX, y + DetailPitch, SmallFont, BoardInk.Detail);
+            Line(layers, OfferSides(state, state.Voyage.Board.Offers[i]), LeftX, y, SmallFont, BoardInk.Detail);
+            Line(layers, BoardTerms(state, state.Voyage.Board.Offers[i]), LeftX, y + DetailPitch, SmallFont, BoardInk.Detail);
         }
 
         Line(layers, "THE JOB", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
@@ -2164,14 +2164,14 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         }
 
         if (focus >= 0 && focus < rows.Count && !_host.DialogOpen && OriginalWidgets.Indexed(rows[focus].Key, OfferRowPrefix) is { } at
-            && at < state.Board.Offers.Count && state.Board.Offers[at] != job && Revealed(state, state.Board.Offers[at]) is { Count: > 0 } revealed)
+            && at < state.Voyage.Board.Offers.Count && state.Voyage.Board.Offers[at] != job && Revealed(state, state.Voyage.Board.Offers[at]) is { Count: > 0 } revealed)
         {
             // The tag shows only what the row and THE JOB do not: what the radio reveals of another
             // offer. It hangs on a pin under the board's last row, its thread tied to the row's end.
-            var tag = new List<string> { BoardHead(state, state.Board.Offers[at]) };
+            var tag = new List<string> { BoardHead(state, state.Voyage.Board.Offers[at]) };
             tag.AddRange(revealed);
             var row = rows[focus];
-            float top = BodyTop + (state.Board.Offers.Count * OfferPitch);
+            float top = BodyTop + (state.Voyage.Board.Offers.Count * OfferPitch);
             OriginalTooltip.Compose(layers, row.X + row.Width, row.Y + (row.Height / 2f), tag, SmallFont,
                 (TagLeft, top, TagRight - TagLeft, CrewFoot - top), pinned: true);
         }
@@ -2201,7 +2201,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private void ComposePort(CareerState state, IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
     {
         // Every page names the port under the page plaque, and the broker while one is there.
-        var moored = state.Moored;
+        var moored = state.Voyage.Moored;
         Line(layers, string.Format(CultureInfo.InvariantCulture, "{0}, {1}: {2}", moored.Name, Words(moored.Region), moored.Shipyard ? "a shipyard" : "no shipyard"),
             RightX, PortFootTop, SmallFont, BoardInk.Detail);
         if (state.BrokerInPort)
@@ -2371,7 +2371,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             RightX, BodyTop, SmallFont, BoardInk.Detail);
 
         // HIRE's refusals stand under the Articles, clear of the recruits.
-        var recruits = state.Recruits.Candidates.Take(ListedRecruits).ToList();
+        var recruits = state.Voyage.Recruits.Candidates.Take(ListedRecruits).ToList();
         Refusals(layers, recruits.Select(r => HireRefusal(state, r)), RightX, ArticlesTop + RowHeight + (3 * CaptionPitch) + 8f);
         if (recruits.Count == 0)
         {
@@ -2544,8 +2544,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     }
 
     private string ShelfText(CareerState state, (AmmoLine? Rounds, string? Rocket) item) => item.Rounds is { } line
-        ? Cells(state.Shelf.LotsOf(line), RoundsName(line), Price(state, item))
-        : Cells(state.Shelf.RocketsOf(item.Rocket!), _career.RocketLabel(item.Rocket!), Price(state, item));
+        ? Cells(state.Voyage.Shelf.LotsOf(line), RoundsName(line), Price(state, item))
+        : Cells(state.Voyage.Shelf.RocketsOf(item.Rocket!), _career.RocketLabel(item.Rocket!), Price(state, item));
 
     // The market page's or the sale page's table rows, each with why it is refused (null when live) and
     // what a press does. A buy is refused when cash does not cover it, and an airframe with the deck
@@ -2555,20 +2555,20 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         var lines = new List<(string Text, string? Why, Func<bool> Act)>();
         if (_portPage == 1)
         {
-            foreach (var (airframe, n) in state.Shelf.Airframes)
+            foreach (var (airframe, n) in state.Voyage.Shelf.Airframes)
             {
                 int price = state.BuyPrice(HangarEconomy.Airframes[airframe].Cost);
                 lines.Add((Cells(n, _career.AirframeLabel(airframe) + " airframe", price), state.HangarFull ? DeckFull : Short(state, price),
                     () => _career.BuyAirframe(airframe)));
             }
 
-            foreach (var (calibre, n) in state.Shelf.Guns)
+            foreach (var (calibre, n) in state.Voyage.Shelf.Guns)
             {
                 int price = state.BuyPrice(new GunStock(calibre).CataloguePrice);
                 lines.Add((Cells(n, GunName(new GunStock(calibre)), price), Short(state, price), () => _career.BuyGuns(calibre, 1)));
             }
 
-            foreach (var (engine, n) in state.Shelf.Engines)
+            foreach (var (engine, n) in state.Voyage.Shelf.Engines)
             {
                 int price = state.BuyPrice(engine.CataloguePrice);
                 lines.Add((Cells(n, EngineName(engine), price), Short(state, price), () => _career.BuyEngine(engine)));
@@ -2862,7 +2862,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private void ComposeMap(CareerState state, IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
     {
         var picked = _mapPick is { } pick ? CareerPorts.All[pick] : null;
-        CareerMapPage.Compose(layers, _career.Nations, _voyage?.From ?? state.Moored, picked,
+        CareerMapPage.Compose(layers, _career.Nations, _voyage?.From ?? state.Voyage.Moored, picked,
             _voyage is { } run ? CareerMapPage.Voyage(run.From, run.To, run.Share) : null);
         int? focused = focus >= 0 && focus < rows.Count && !_host.DialogOpen ? OriginalWidgets.Indexed(rows[focus].Key, PortRowPrefix) : null;
         if (_voyage == null && (focused is { } at ? CareerPorts.All[at] : picked) is { } port)
@@ -2870,7 +2870,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             CareerMapPage.Tooltip(layers, port, PortTag(state, port), SmallFont);
         }
 
-        var lines = new List<string> { "Moored at " + state.Moored.Name };
+        var lines = new List<string> { "Moored at " + state.Voyage.Moored.Name };
         if (_voyage is { } under)
         {
             lines = new List<string>
@@ -3023,7 +3023,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private void PoseDebrief(CareerState state)
     {
         FillSeats(state);
-        var contract = state.Accept((state.Board.Offers.FirstOrDefault(o => o.Job == JobType.Strike) ?? state.Board.Offers[0]).Id)!;
+        var contract = state.Accept((state.Voyage.Board.Offers.FirstOrDefault(o => o.Job == JobType.Strike) ?? state.Voyage.Board.Offers[0]).Id)!;
         var fliers = state.Crew.Where(c => c.IsPilot).Select(c => (int?)c.Id).Prepend(state.Captain.Id).ToList();
         var planes = state.Planes.Select((plane, i) => new PlaneReport
         {
@@ -3058,12 +3058,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     {
         FillSeats(state);
         state.Zeppelin.SetLevel(ZeppelinModule.Brig, Zeppelin.MaxLevel);
-        foreach (var port in CareerPorts.All.TakeWhile(_ => !state.Board.Offers.Any(o => o.DoubleCross)))
+        foreach (var port in CareerPorts.All.TakeWhile(_ => !state.Voyage.Board.Offers.Any(o => o.DoubleCross)))
         {
-            state.MoorAt(port.Id);
+            state.Voyage.MoorAt(port.Id);
         }
 
-        var contract = state.Accept((state.Board.Offers.FirstOrDefault(o => o.DoubleCross) ?? state.Board.Offers[0]).Id)!;
+        var contract = state.Accept((state.Voyage.Board.Offers.FirstOrDefault(o => o.DoubleCross) ?? state.Voyage.Board.Offers[0]).Id)!;
         var fliers = state.Crew.Where(c => c.IsPilot).Select(c => (int?)c.Id).Prepend(state.Captain.Id).ToList();
         var planes = state.Planes.Take(3).Select((_, i) => new PlaneReport
         {

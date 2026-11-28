@@ -209,7 +209,7 @@ public class SortieOrderTests
     private static CareerState Career(params CustomPlaneDef[] planes)
     {
         var career = CareerState.New("Order Gang", 7, planes.Length > 0 ? planes : new[] { Warhawk("A"), Warhawk("B") });
-        career.Accept(career.Board.Offers[0].Id);
+        career.Accept(career.Voyage.Board.Offers[0].Id);
         return career;
     }
 

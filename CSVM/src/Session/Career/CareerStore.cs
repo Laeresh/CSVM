@@ -169,7 +169,7 @@ public sealed class CareerStore
 
             w.WriteEndObject();
             WriteZeppelin(w, state.Zeppelin);
-            w.WriteString("port", state.Moored.Id);
+            w.WriteString("port", state.Voyage.Moored.Id);
             if (state.PendingDefence is { } defence)
             {
                 w.WriteString("defence", defence.Id);
@@ -237,7 +237,7 @@ public sealed class CareerStore
             }
 
             w.WriteStartObject("ports");
-            foreach (var port in state.Ports)
+            foreach (var port in state.Voyage.Ports)
             {
                 w.WriteStartObject(port.Port.Id);
                 WritePort(w, port);
@@ -442,7 +442,7 @@ public sealed class CareerStore
             var ports = version == Version ? root.GetProperty("ports") : default;
             JsonElement? Saved(Port p) =>
                 version != Version ? (p == CareerPorts.Start ? root : null) : ports.TryGetProperty(p.Id, out var e) ? e : null;
-            foreach (var port in state.Ports)
+            foreach (var port in state.Voyage.Ports)
             {
                 if (Saved(port.Port) is { } saved)
                 {
@@ -461,7 +461,7 @@ public sealed class CareerStore
                 }
             }
 
-            if (version == Version && !state.MoorAt(root.GetProperty("port").GetString() ?? string.Empty))
+            if (version == Version && !state.Voyage.MoorAt(root.GetProperty("port").GetString() ?? string.Empty))
             {
                 return null;
             }

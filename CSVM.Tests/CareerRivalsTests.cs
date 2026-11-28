@@ -162,7 +162,7 @@ public class CareerRivalsTests
             }
 
             Assert.Empty(none.Rivals.Taken);
-            foreach (var (w, wo) in takes.Ports.Zip(none.Ports))
+            foreach (var (w, wo) in takes.Voyage.Ports.Zip(none.Voyage.Ports))
             {
                 Assert.Equal(wo.Board.Offers.Where(o => !taken.Contains((wo.Port.Id, o.Id))), w.Board.Offers);
             }
@@ -244,7 +244,7 @@ public class CareerRivalsTests
         // The held slots survive the load: the next day's boards match the career that never saved.
         state.AdvanceDays(1);
         loaded.AdvanceDays(1);
-        Assert.All(state.Ports.Zip(loaded.Ports), p => Assert.Equal(p.First.Board.Offers, p.Second.Board.Offers));
+        Assert.All(state.Voyage.Ports.Zip(loaded.Voyage.Ports), p => Assert.Equal(p.First.Board.Offers, p.Second.Board.Offers));
 
         var json = JsonNode.Parse(text)!.AsObject();
         Assert.Equal(3, (int)json["version"]!);
@@ -301,7 +301,7 @@ public class CareerRivalsTests
     public void TheDebrief_SettlesEachRosterAceFlown_KilledCapturedOrEscaped()
     {
         var state = Gang();
-        state.Accept(state.Board.Offers[0].Id);
+        state.Accept(state.Voyage.Board.Offers[0].Id);
         var (killed, captured, escaped) = (state.Rivals.Aces[0], state.Rivals.Aces[1], state.Rivals.Aces[2]);
         static EnemyDown Down(int ace, bool bailed) => new(0, Array.Empty<GunChoice>(), 0, new Dictionary<string, int>(), OverLand: true, bailed, ByGang: true, Ace: ace);
         var result = new SortieResult

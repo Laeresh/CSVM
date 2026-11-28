@@ -31,16 +31,16 @@ public class CareerEventSortieTests
 
         Assert.NotNull(contract);
         Assert.Same(contract, state.ActiveContract);
-        Assert.Equal((job, kind, state.Tunes.ThreatFloorOf(state.Moored.Region), state.Moored.World), (contract!.Job, contract.Event, contract.Threat, contract.Chapter));
+        Assert.Equal((job, kind, state.Tunes.ThreatFloorOf(state.Voyage.Moored.Region), state.Voyage.Moored.World), (contract!.Job, contract.Event, contract.Threat, contract.Chapter));
         Assert.Same(contract, state.TakeEventSortie());
         switch (kind)
         {
             case EventSortieKind.MerchantDefence:
-                Assert.Equal((state.Moored.Nation, (string?)null), (contract.EmployerFaction, contract.TargetFaction));
+                Assert.Equal((state.Voyage.Moored.Nation, (string?)null), (contract.EmployerFaction, contract.TargetFaction));
                 Assert.Equal(state.Tunes.FeeBand(contract.Threat).Min, contract.Fee);
                 break;
             case EventSortieKind.MerchantRaid:
-                Assert.Equal(((string?)null, state.Moored.Nation, 0), (contract.EmployerFaction, contract.TargetFaction, contract.Fee));
+                Assert.Equal(((string?)null, state.Voyage.Moored.Nation, 0), (contract.EmployerFaction, contract.TargetFaction, contract.Fee));
                 break;
             default:
                 Assert.Equal(FactionKind.SecurityCompany, Factions.Shipped.Of(contract.TargetFaction)?.Kind);
@@ -56,7 +56,7 @@ public class CareerEventSortieTests
         Assert.Null(state.EventSortieContract);
         Assert.Null(state.TakeEventSortie());
 
-        var taken = state.Accept(state.Board.Offers[0].Id);
+        var taken = state.Accept(state.Voyage.Board.Offers[0].Id);
 
         Assert.Equal(EventSortieKind.CameraPlane, taken?.Event);
         Assert.Null(state.PendingEventSortie);
@@ -70,7 +70,7 @@ public class CareerEventSortieTests
         state.PendingEvent = new PendingEvent("camera-plane", 0);
         Assert.Null(state.TakeEventSortie());
         state.PendingEvent = null;
-        state.Accept(state.Board.Offers[0].Id);
+        state.Accept(state.Voyage.Board.Offers[0].Id);
         Assert.Null(state.TakeEventSortie());
         state.AbandonContract();
 
@@ -202,7 +202,7 @@ public class CareerEventSortieTests
     {
         var state = Gang();
         state.PendingEventSortie = EventSortieKind.CameraPlane;
-        var contract = state.Accept(state.Board.Offers[0].Id)!;
+        var contract = state.Accept(state.Voyage.Board.Offers[0].Id)!;
         int pay = (int)Math.Round(contract.Fee * state.Tunes.CameraPlaneFeeShare, MidpointRounding.AwayFromZero);
 
         var outcome = state.CompleteSortie(new SortieResult { PrimaryMet = won, CameraFilmed = filmed && won });

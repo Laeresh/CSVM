@@ -34,7 +34,7 @@ public sealed class Notoriety
     /// <summary>Whether bounty hunters are out, heat at <see cref="HeatRules.HuntersLine"/> or more. Nothing here acts on it.</summary>
     public bool HuntersOut => Heat >= HeatRules.HuntersLine;
 
-    /// <summary>Whether lawful ports refuse mooring (<see cref="CareerState.TripQuote"/>), heat at <see cref="HeatRules.ClosedLine"/> or more.</summary>
+    /// <summary>Whether lawful ports refuse mooring (<see cref="Voyage.TripQuote"/>), heat at <see cref="HeatRules.ClosedLine"/> or more.</summary>
     public bool PortsClosed => Heat >= HeatRules.ClosedLine;
 
     /// <summary>The region hunted while <see cref="PortsClosed"/>: <see cref="HeatRegion"/>, whose trips also roll
@@ -46,7 +46,7 @@ public sealed class Notoriety
 
     /// <summary>The weekly fee the moored port charges to look away, 0 at a port not lawful or below
     /// <see cref="HeatRules.FeeLine"/>. A payday spent moored charges it under <see cref="LedgerCategory.LawFee"/>.</summary>
-    public int LawFee => HeatRules.Lawful(_career.Moored, Factions.Shipped) ? HeatRules.LawFee(Heat, _career.Tunes) : 0;
+    public int LawFee => HeatRules.Lawful(_career.Voyage.Moored, Factions.Shipped) ? HeatRules.LawFee(Heat, _career.Tunes) : 0;
 
     /// <summary>The payday's heat. A lawful port moored at charges its fee on the week's heat, then a quiet
     /// week cools it. A trip's payday is spent away, so no port charges.</summary>
@@ -54,7 +54,7 @@ public sealed class Notoriety
     {
         if (inPort)
         {
-            _career.Ledger.Charge(_career.Day, LedgerCategory.LawFee, LawFee, "the law looks away at " + _career.Moored.Name);
+            _career.Ledger.Charge(_career.Day, LedgerCategory.LawFee, LawFee, "the law looks away at " + _career.Voyage.Moored.Name);
         }
 
         Heat = HeatThisWeek ? Heat : Math.Max(0, Heat - _career.Tunes.HeatDecayPerWeek);
@@ -78,7 +78,7 @@ public sealed class Notoriety
         }
 
         Heat = Math.Clamp(Heat + delta, 0, HeatRules.Max);
-        HeatRegion = delta > 0 ? _career.Moored.Region : Heat > 0 ? HeatRegion : null;
+        HeatRegion = delta > 0 ? _career.Voyage.Moored.Region : Heat > 0 ? HeatRegion : null;
         HeatThisWeek |= delta > 0;
     }
 }
