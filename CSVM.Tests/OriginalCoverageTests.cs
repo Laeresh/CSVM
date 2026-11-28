@@ -160,7 +160,7 @@ public class OriginalCoverageTests : IDisposable
             Expect: new[] { OriginalShell.DialogYesKey, OriginalShell.DialogNoKey }),
         new("career-ledger", OriginalScreen.CareerLedger, Then(CareerBridge, CareerBridgePage.LedgerKey),
             new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
-        new("career-reputation", OriginalScreen.CareerReputation, Then(CareerBridge, CareerBridgePage.LedgerKey, OriginalCareerScreen.ReputationKey),
+        new("career-reputation", OriginalScreen.CareerReputation, Then(CareerBridge, CareerBridgePage.LedgerKey, CareerLedgerPage.ReputationKey),
             new[] { CareerScrapbookPage.PageBackKey, CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
         new("career-port", OriginalScreen.CareerPort, Then(CareerBridge, CareerBridgePage.PortKey),
             new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),

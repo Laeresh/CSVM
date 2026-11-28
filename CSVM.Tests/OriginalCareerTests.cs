@@ -1417,7 +1417,7 @@ public class OriginalCareerTests
         var away = state.Rivals.Aces[^1];
         away.ReturnsOnWeek = state.Week + 2;
         Press(shell, CareerBridgePage.LedgerKey);
-        Press(shell, OriginalCareerScreen.ReputationKey);
+        Press(shell, CareerLedgerPage.ReputationKey);
         Assert.Equal(OriginalScreen.CareerReputation, shell.Screen);
 
         // Heat and fame with the next threshold's meaning.
@@ -1425,7 +1425,7 @@ public class OriginalCareerTests
         Assert.Contains("At 75: lawful ports closed, a region hunted", Lines(shell));
 
         // Every faction met is a row of its standing, name and tier: the moved one and each offer's two.
-        var standing = Terms(shell, OriginalCareerScreen.StandingRowPrefix);
+        var standing = Terms(shell, CareerReputationPage.StandingRowPrefix);
         string hated = "-70\t" + Factions.Shipped.Of(nation)!.Name + "\thated";
         Assert.Equal(hated, standing[^1].Label);
         Assert.All(state.Voyage.Board.Offers.SelectMany(o => new[] { o.EmployerFaction, o.TargetFaction }),
@@ -1443,7 +1443,7 @@ public class OriginalCareerTests
         Assert.Contains("Its terms and prices as offered", TagLines(shell).Select(l => l.Text));
 
         // The rivals: each gang's name and home, its strength and grudge, then its aces with their states.
-        var rivals = Terms(shell, OriginalCareerScreen.RivalRowPrefix);
+        var rivals = Terms(shell, CareerReputationPage.RivalRowPrefix);
         var first = state.Rivals.All[0];
         Assert.Equal(Factions.Shipped.Of(first.Faction)!.Name.ToUpperInvariant() + ", " + first.Home, rivals[0].Label);
         Assert.Equal("Strength " + first.Strength.ToString(System.Globalization.CultureInfo.InvariantCulture) + ", grudge 0", rivals[1].Label);
@@ -1465,20 +1465,20 @@ public class OriginalCareerTests
         Assert.All(shell.Compose().Lines.Where(l => l.Y > 100f && l.Row < 0), l => Assert.True(l.Y + l.Size <= 533f, l.Text));
 
         // The rivals run past their window: a walk off its last row scrolls it a row, the wheel to its end.
-        Assert.True(Terms(shell, OriginalCareerScreen.RivalRowPrefix).Count < CareerReputationPage.RivalRows(state, career.AirframeLabel).Count);
+        Assert.True(Terms(shell, CareerReputationPage.RivalRowPrefix).Count < CareerReputationContent.RivalRows(state, career.AirframeLabel).Count);
         Assert.Contains(Lines(shell), l => l.StartsWith("1 to 17 of ", StringComparison.Ordinal));
         Hover(shell, rivals[^1].Key);
         shell.Step(new MenuCommands { MoveY = 1 });
-        Assert.Equal(1, shell.Lists.Single(l => l.Key == OriginalCareerScreen.RivalListKey).Window.Top);
-        var window = shell.Lists.Single(l => l.Key == OriginalCareerScreen.RivalListKey).Window;
+        Assert.Equal(1, shell.Lists.Single(l => l.Key == CareerReputationPage.RivalListKey).Window.Top);
+        var window = shell.Lists.Single(l => l.Key == CareerReputationPage.RivalListKey).Window;
         shell.Step(new MenuCommands { Pointer = new MenuPointer(window.X + 10f, window.Y + 10f, false, false, 50) });
         Assert.EndsWith("\taway wk " + (state.Week + 3).ToString(System.Globalization.CultureInfo.InvariantCulture),
-            Terms(shell, OriginalCareerScreen.RivalRowPrefix)[^1].Label, StringComparison.Ordinal);
+            Terms(shell, CareerReputationPage.RivalRowPrefix)[^1].Label, StringComparison.Ordinal);
 
         // BACK and the seat's Back return to the ledger.
         Press(shell, CareerScrapbookPage.PageBackKey);
         Assert.Equal(OriginalScreen.CareerLedger, shell.Screen);
-        Press(shell, OriginalCareerScreen.ReputationKey);
+        Press(shell, CareerLedgerPage.ReputationKey);
         shell.Step(new MenuCommands { Back = true });
         Assert.Equal(OriginalScreen.CareerLedger, shell.Screen);
     }

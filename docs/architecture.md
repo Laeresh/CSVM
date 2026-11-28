@@ -666,6 +666,9 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/CareerZeppelinContent.cs`, what the zeppelin page shows: the modules' and the cells' rows with their tags, and the lines under them.
 - `src/UI/Menu/Original/CareerCrewPage.cs`, the career's crew page: the members' scrolled blocks with FIRE and the raise rows, the recruits' HIRE and the Articles.
 - `src/UI/Menu/Original/CareerCrewContent.cs`, what the crew page shows: morale cells, caption lines, raise rows, recruits, HIRE's refusal and the Articles' words.
+- `src/UI/Menu/Original/CareerLedgerPage.cs`, the career's ledger: the latest entries, this week's money in and out, and the REPUTATION plaque.
+- `src/UI/Menu/Original/CareerLedgerContent.cs`, what the ledger shows: the entries' lines and the week's in and out.
+- `src/UI/Menu/Original/CareerReputationPage.cs`, the career's Reputation page: heat and fame, the scrolled standing table and the rivals' table.
 - `src/UI/Menu/Original/CareerBridgePage.cs`, the career's bridge: the gang's lines, the skip and event sortie rows, the plaques to every page, WAIT A DAY, SCUTTLE and a pending event's box.
 - `src/UI/Menu/Original/CareerBridgeContent.cs`, what the bridge shows: its lines, the skip row's label, the event sortie's row, WAIT A DAY's state and the event box's text.
 - `src/UI/Menu/Original/CareerRosterPage.cs`, the career's gang roster: the saved gangs, the new gang's name box and START.

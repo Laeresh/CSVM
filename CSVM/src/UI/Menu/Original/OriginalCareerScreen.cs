@@ -23,23 +23,13 @@ namespace CSVM.UI.Menu.Original;
 /// </summary>
 public sealed class OriginalCareerScreen : IOriginalScreenModule
 {
-    public const string ReputationKey = "CL_REPUTATION";
-
-    /// <summary>A faction's row on the Reputation page, indexed in <see cref="CareerReputationPage.Met"/>'s order.</summary>
-    public const string StandingRowPrefix = "CN_STANDING_";
-
-    /// <summary>A rivals' table row on the Reputation page, indexed in <see cref="CareerReputationPage.RivalRows"/>'s order.</summary>
-    public const string RivalRowPrefix = "CN_RIVAL_";
-
-    /// <summary>The Reputation page's rivals' list key; its standing table scrolls under <see cref="ListKey"/>.</summary>
-    public const string RivalListKey = "CN_RIVALS";
     public const string SalvageTakePrefix = "CV_TAKE_";
     public const string SalvageSellPrefix = "CV_SELL_";
     public const string SalvageDoneKey = "CV_DONE";
     public const string PickRowPrefix = "CF_PLANE_";
     public const string PickBackKey = "CF_BACK";
 
-    /// <summary>The scrolled table's list key: the market's or the sale's, or the plane picker's.</summary>
+    /// <summary>The scrolled table's list key: the market's or the sale's, the plane picker's, the crew's or the standing table's.</summary>
     public const string ListKey = "CR_LIST";
 
     /// <summary>The scrapbook page every career screen is drawn on.</summary>
@@ -48,30 +38,14 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     /// <summary>The <c>--menu=</c> aid value of the career screens (<see cref="Pose"/>).</summary>
     public const string Aid = "career";
 
-    private const int ListedEntries = 14;
-
     // The plane picker's window, its rows spanning the spread above the book's foot.
     private const int ListedPicks = 12;
 
     // Salvage lines a page lists, which stay clear of the DONE plaque; the pool is dearest first.
     private const int ListedSalvage = 10;
 
-
-    // The Reputation page: the heat lines, then the standing table down the left page and the rivals'
-    // table down the right. Each window ends clear of its count line above the paper's foot.
-    private const float StandingTop = BodyTop + 82f;
-    private const int ListedStanding = 13;
-    private const int ListedRivals = 17;
-
-    // The rivals' table's ace columns, at the caption size so the four cells fit the row. The rank, the
-    // name and the airframe stand from the row's left, the state against its right edge.
-    private const float AceRankColumn = 26f;
-    private const float AceNameColumn = 140f;
-    private const float AceStateColumn = 58f;
-
     // The aid's gangs, the first the one its pages open.
     private static readonly string[] AidGangs = { "Sample Gang", "Second Gang" };
-
 
     private readonly CareerFeature _career;
     private readonly IOriginalScreenHost _host;
@@ -88,6 +62,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private readonly CareerHangarPage _hangar;
     private readonly CareerPortPage _port;
     private readonly CareerCrewPage _crew;
+    private readonly CareerReputationPage _reputation;
 
     // The sortie FLY opened and its three boards, null outside them.
     private CareerSortieDraft? _sortie;
@@ -98,11 +73,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     // The flown sortie's debrief, null until a sortie lands on it.
     private CareerDebriefPage? _debrief;
 
-    // The first row a scrolled list shows: the market's or the sale's, the plane picker's or the standing table's.
+    // The first row the plane picker's table shows.
     private int _listTop;
-
-    // The first row the Reputation page's rivals' table shows.
-    private int _rivalTop;
 
     // The flight check seat the plane picker seats a plane on.
     private int _pickSeat;
@@ -132,6 +104,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             _hangar = new CareerHangarPage(this, career, _chrome, refit),
             _port = new CareerPortPage(this, career, _chrome),
             _crew = new CareerCrewPage(this, career, _chrome),
+            _reputation = new CareerReputationPage(this, career, _chrome),
+            new CareerLedgerPage(this, career, _chrome, _reputation),
         };
     }
 
@@ -315,9 +289,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                     (aces[1].State, aces[2].State, aces[4].State, aces[^1].ReturnsOnWeek) = (AceState.Captive, AceState.Dead, AceState.Defected, state.Week + 3);
                 }
 
-                _host.Open(OriginalScreen.CareerReputation);
-                (_listTop, _rivalTop) = (0, 0);
-                _host.FocusKey(StandingRowPrefix + CareerReputationPage.Met(state).IndexOf(nation).ToString(CultureInfo.InvariantCulture));
+                _reputation.Open();
+                _host.FocusKey(CareerReputationPage.StandingRowPrefix + CareerReputationContent.Met(state).IndexOf(nation).ToString(CultureInfo.InvariantCulture));
                 break;
             case "briefing":
             case "flightcheck":
@@ -519,26 +492,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         var state = _career.Current;
         switch (_host.Screen)
         {
-            case OriginalScreen.CareerLedger when state != null:
-                rows.Add(_chrome.Plaque(ReputationKey, "REPUTATION", 0));
-                rows.Add(_chrome.Corner(CareerScrapbookPage.PageBackKey, "BACK", right: true));
-                break;
-            case OriginalScreen.CareerReputation when state != null:
-                // Every standing and rival line is a row, so keys walk them and a walk off a window's end scrolls it.
-                var met = CareerReputationPage.Met(state);
-                foreach (int i in CareerChrome.Shown(ref _listTop, met.Count, ListedStanding))
-                {
-                    rows.Add(ListRow(StandingRowPrefix, i, CareerReputationPage.Cells(state, met[i]), LeftX, StandingTop + ((i - _listTop) * RowHeight)));
-                }
-
-                var rivals = CareerReputationPage.RivalRows(state, _career.AirframeLabel);
-                foreach (int i in CareerChrome.Shown(ref _rivalTop, rivals.Count, ListedRivals))
-                {
-                    rows.Add(ListRow(RivalRowPrefix, i, rivals[i], RightX, BodyTop + ((i - _rivalTop) * RowHeight)));
-                }
-
-                rows.Add(_chrome.Corner(CareerScrapbookPage.PageBackKey, "BACK", right: true));
-                break;
             case OriginalScreen.CareerPlanePick when state != null && _sortie != null:
                 // Every gang plane across the spread, a fit one pickable; BACK keeps the seat's plane.
                 foreach (int i in Shown(state.Planes.Count, ListedPicks))
@@ -584,13 +537,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             var window = new ListWindow(LeftX, ListTop, width, height, LeftX + width, ListTop, 0f, 0f, ListTop, height,
                 count, shown, Math.Clamp(_listTop, 0, Math.Max(0, count - shown)));
             lists.Add(new OriginalList(ListKey, window, top => _listTop = top));
-        }
-        else if (Page == null && _host.Screen == OriginalScreen.CareerReputation && _career.Current is { } known)
-        {
-            // The standing table and the rivals' table each scroll a row at a time, as the market does.
-            int met = CareerReputationPage.Met(known).Count, rivals = CareerReputationPage.RivalRows(known, _career.AirframeLabel).Count;
-            lists.Add(new OriginalList(ListKey, TableWindow(LeftX, StandingTop, met, ListedStanding, _listTop), top => _listTop = top));
-            lists.Add(new OriginalList(RivalListKey, TableWindow(RightX, BodyTop, rivals, ListedRivals, _rivalTop), top => _rivalTop = top));
         }
     }
 
@@ -651,18 +597,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
         switch (row.Key)
         {
-            case ReputationKey:
-                (_listTop, _rivalTop) = (0, 0);
-                _host.Open(OriginalScreen.CareerReputation);
-                break;
             case PickBackKey:
                 _host.Open(OriginalScreen.CareerFlightCheck);
-                break;
-            case CareerScrapbookPage.PageBackKey when _host.Screen == OriginalScreen.CareerReputation:
-                _host.Open(OriginalScreen.CareerLedger);
-                break;
-            case CareerScrapbookPage.PageBackKey:
-                OpenBridge();
                 break;
             case SalvageDoneKey:
                 EndSalvage();
@@ -716,9 +652,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case OriginalScreen.CareerPlanePick:
                 _host.Open(OriginalScreen.CareerFlightCheck);
                 break;
-            case OriginalScreen.CareerReputation:
-                _host.Open(OriginalScreen.CareerLedger);
-                break;
             default:
                 OpenBridge();
                 break;
@@ -758,12 +691,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
         switch (_host.Screen)
         {
-            case OriginalScreen.CareerLedger when state != null:
-                ComposeLedger(state, layers);
-                break;
-            case OriginalScreen.CareerReputation when state != null:
-                ComposeReputation(state, rows, focus, layers);
-                break;
             case OriginalScreen.CareerSalvage when state != null:
                 ComposeSalvage(state, layers);
                 break;
@@ -922,17 +849,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         : "armour shot through";
 
 
-    // A rivals' table ace row from its four tab-separated cells, each kept on one line in its column.
-    private static void AceCells(BoardLayers layers, string label, float x, float y, float width, BoardInk ink)
-    {
-        var cells = label.Split('\t');
-        float airframe = AceRankColumn + AceNameColumn;
-        layers.Lines.Add(new BoardLine(cells[0], x, y, AceRankColumn - 4f, SmallFont, ink) { Marquee = true });
-        layers.Lines.Add(new BoardLine(cells[1], x + AceRankColumn, y, AceNameColumn - 6f, SmallFont, ink) { Marquee = true });
-        layers.Lines.Add(new BoardLine(cells[2], x + airframe, y, width - airframe - AceStateColumn - 6f, SmallFont, ink) { Marquee = true });
-        layers.Lines.Add(new BoardLine(cells[3], x + width - AceStateColumn, y, AceStateColumn, SmallFont, ink, Justify: BoardJustify.Right) { Marquee = true });
-    }
-
     private void ComposeSalvage(CareerState state, BoardLayers layers)
     {
         Line(layers, "SALVAGE", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
@@ -1004,57 +920,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     }
 
     private string RoundsName(AmmoLine line) => CareerWords.RoundsName(_career, line);
-
-    private void ComposeLedger(CareerState state, BoardLayers layers)
-    {
-        Line(layers, "THE LEDGER", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
-        var recent = state.Ledger.Entries.Reverse().Take(ListedEntries).ToList();
-        for (int i = 0; i < recent.Count; i++)
-        {
-            var e = recent[i];
-            string amount = e.Cash != 0 ? Money(e.Cash) : "debt " + Money(e.Debt);
-            Line(layers, string.Format(CultureInfo.InvariantCulture, "day {0}  {1}  {2}", e.Day, Words(e.Category), amount),
-                LeftX, BodyTop + (i * LinePitch * 0.8f), SmallFont, BoardInk.Row);
-        }
-
-        Line(layers, "THIS WEEK", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
-        int weekStart = state.Week * CareerTunes.DaysPerWeek;
-        var week = state.Ledger.Entries.Where(e => e.Day >= weekStart).ToList();
-        Line(layers, "In " + Money(week.Where(e => e.Cash > 0).Sum(e => e.Cash)), RightX, BodyTop, BodyFont, BoardInk.Row);
-        Line(layers, "Out " + Money(-week.Where(e => e.Cash < 0).Sum(e => e.Cash)), RightX, BodyTop + LinePitch, BodyFont, BoardInk.Row);
-    }
-
-    // The heat lines over the standing table, the rivals' table on the right page, each table's count
-    // line under it. The focused faction's tag on the right page says what its tier gives.
-    private void ComposeReputation(CareerState state, IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
-    {
-        Line(layers, "REPUTATION", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
-        var heat = CareerReputationPage.HeatLines(state);
-        Line(layers, heat[0], LeftX, BodyTop, BodyFont, BoardInk.Row);
-        for (int i = 1; i < heat.Count; i++)
-        {
-            Line(layers, heat[i], LeftX, BodyTop + 6f + (i * CaptionPitch), SmallFont, BoardInk.Detail);
-        }
-
-        var met = CareerReputationPage.Met(state);
-        Line(layers, "STANDING", LeftX, StandingTop - 22f, BodyFont, BoardInk.Heading, bold: true);
-        if (met.Count == 0)
-        {
-            Line(layers, "No faction has dealt with the gang yet.", LeftX, StandingTop, SmallFont, BoardInk.Detail);
-        }
-
-        Counted(layers, _listTop, met.Count, ListedStanding, LeftX, StandingTop + (ListedStanding * RowHeight) + 4f);
-        Line(layers, "RIVALS", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
-        int rivals = CareerReputationPage.RivalRows(state, _career.AirframeLabel).Count;
-        Counted(layers, _rivalTop, rivals, ListedRivals, RightX, BodyTop + (ListedRivals * RowHeight) + 4f);
-
-        if (focus >= 0 && focus < rows.Count && !_host.DialogOpen && OriginalWidgets.Indexed(rows[focus].Key, StandingRowPrefix) is { } at && at < met.Count)
-        {
-            var row = rows[focus];
-            OriginalTooltip.Compose(layers, row.X + row.Width, row.Y + (row.Height / 2f), CareerReputationPage.Tip(state, met[at]), SmallFont,
-                (RightX, BodyTop, LeftX + PickWidth - RightX, CrewFoot - BodyTop));
-        }
-    }
 
     // A sortie board's row, live unless it is FLY MISSION and the picks make no order. The debrief's
     // QUEUE ALL is live while a plane can join the mechanic's queue, never once the career is over.
@@ -1239,17 +1104,10 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         }
     }
 
-    // A list row of a page still drawn here: the rivals' cells, the picker's wide table row, else the chrome's own.
+    // A list row of a page still drawn here: the picker's wide table row, else the chrome's own.
     private void ComposeListRow(OriginalRow row, bool focused, BoardLayers layers)
     {
         var ink = row.Enabled ? BoardInk.Row : BoardInk.Detail;
-        if (row.Label.Contains('\t', StringComparison.Ordinal) && row.Key.StartsWith(RivalRowPrefix, StringComparison.Ordinal))
-        {
-            _chrome.Mark(row, focused, layers);
-            AceCells(layers, row.Label, row.X + 2f, row.Y + 4f, row.Width - 4f, ink);
-            return;
-        }
-
         if (row.Label.Contains('\t', StringComparison.Ordinal) && row.Key.StartsWith(PickRowPrefix, StringComparison.Ordinal))
         {
             _chrome.Mark(row, focused, layers);
