@@ -140,7 +140,7 @@
     {
       "name": "campaign-intro-fill",
       "frame": 120,
-      "hash": "2f02ee8547dfe34cc73d5fe465158691",
+      "hash": "31be7f326afab83cbd365ba8257a6a45",
       "exercises": "A campaign mission's intro cutscene fills the whole window at four human players: one pane at the full rect, the film fitted by the card's height with the bars stretched across it, the rest hidden, the lit C1 scene behind; frame-sensitive 3.89%.",
       "release": true,
       "args": ["--campaign=csvm-golden:0", "--players=4", "--plane=player_bhawk,player_bhawk,player_bhawk,player_bhawk", "--det", "--mute"]
@@ -148,7 +148,7 @@
     {
       "name": "menu-original-flag",
       "frame": 120,
-      "hash": "a08b627a5213e1b21b348982e3b05e00",
+      "hash": "676be01b82d3953a3c6f7366a9471751",
       "exercises": "The Original top level: the CrimFlag movie decoded from the install's MPEG-1 as the backmost layer at 250 percent, the logo, frame and every plaque over it, Multiplayer and the join board door included, and the build stamp with its folder icons.",
       "release": true,
       "args": ["--menu", "--presentation=original", "--det", "--mute"]
@@ -163,7 +163,7 @@
     {
       "name": "c5-city-night-enhanced",
       "frame": 120,
-      "hash": "c25c3d4e2c81e975ef5224b8e9172eca",
+      "hash": "df6bb128372dfa013a33875cdf4e6910",
       "exercises": "Enhanced night city from 178 m: pooled omni lights, sunlit facades, clutter blocks on paved and green block floors lit out to their own fade, far towers darkening into the black fog from 1,400 m, street and highway traffic, TAA, outside the whiteout.",
       "release": true,
       "args": ["--freecam", "--chapter=C5", "--pos=-9256,178,-3155", "--direction=-0.588,-0.1,-0.809", "--det", "--mute", "--graphics=enhanced"]
@@ -186,7 +186,7 @@
     {
       "name": "c1-rocket-hit-enhanced",
       "frame": 90,
-      "hash": "32861d31c2a912ff4546e6c0147c00a0",
+      "hash": "c838dfeb0a65328fbc5f4516b0496cef",
       "exercises": "Enhanced chase flight as HE rockets hit the dirt by C1's airfield: a rocket's red light in flight, the burst omni, blooming fire frames, sun-shaded smoke, heat shimmer and scorch pools, wind streaks, the wave ocean, TAA; frame-sensitive 89.72 %.",
       "release": true,
       "args": ["--chapter=C1", "--plane=player_bhawk", "--pos=-6104,300,-4420", "--direction=0,-0.33,0.94", "--fire-rockets", "--hold=0,0,0,0.3", "--det", "--mute", "--graphics=enhanced"]
@@ -194,7 +194,7 @@
     {
       "name": "c1-cockpit-enhanced",
       "frame": 120,
-      "hash": "1d6f40e009a467ceb6259a0257becae4",
+      "hash": "40b58388fb72d868fa3327616ab63a88",
       "exercises": "Enhanced graphics from the pilot's seat in held pitch-and-roll flight: the shaded cockpit1 interior in its transparent pass with MSAA and no TAA, over the enhanced C1 world with TAA; frame-sensitive 41.10 %.",
       "release": true,
       "args": ["--chapter=C1", "--plane=player_bhawk", "--view=cockpit", "--hold=0.2,0.1,0,1", "--det", "--mute", "--graphics=enhanced"]
@@ -202,7 +202,7 @@
     {
       "name": "c1-cockpit-xr-sim",
       "frame": 120,
-      "hash": "92a4dca7dcf8ba6d7a25f441cedd2056",
+      "hash": "51af1176c8266689c6f75dda1c2a98f6",
       "exercises": "The --xr-sim stand-in headset: both eyes through the multiview path facing away from the chapter origin, the interior drawn from the XR origin's frame over C1, the reticle after its glass, the pipper card; frame-sensitive 19.82 %.",
       "release": true,
       "args": ["--chapter=C1", "--plane=player_bhawk", "--pos=-6350,300,-4144", "--direction=-0.743,0,-0.669", "--view=cockpit", "--no-cockpit-pass", "--hold=0,0,0,0.6", "--xr-sim", "--det", "--mute"]
@@ -210,7 +210,7 @@
     {
       "name": "c1-cockpit-xr-sim-enhanced",
       "frame": 120,
-      "hash": "01af8ce21684d4ee9ffb4997f8e8c1e5",
+      "hash": "5cc63a443b17333489c037ad6dc22b68",
       "exercises": "Enhanced through the stand-in headset on the VR quality profile: no temporal anti-aliasing over the project's MSAA, the sun's hard-edged low shadow on the stereo interior, SSAO, SSR and glow per eye; frame-sensitive 27.16 %.",
       "release": true,
       "args": ["--chapter=C1", "--plane=player_bhawk", "--pos=-6350,300,-4144", "--direction=-0.743,0,-0.669", "--view=cockpit", "--no-cockpit-pass", "--hold=0,0,0,0.6", "--xr-sim", "--det", "--mute", "--graphics=enhanced"]
@@ -218,7 +218,7 @@
     {
       "name": "c1-cockpit-xr-sim-far",
       "frame": 120,
-      "hash": "eb3eb57894212bd5b6bc384114cb8090",
+      "hash": "c13b9313c07823e73bd9b5b88f22001f",
       "exercises": "The stand-in headset's interior 20 km from the chapter origin on a rotated heading, where the eyes' float32 rounding reaches pixels: both eyes drawn by the render thread's eye feed, the pipper at its world point; frame-sensitive 11.92 %.",
       "release": true,
       "args": ["--chapter=C1", "--plane=player_bhawk", "--pos=20000,300,0", "--direction=-0.743,0,-0.669", "--view=cockpit", "--no-cockpit-pass", "--hold=0,0,0,0.6", "--xr-sim", "--det", "--mute"]
@@ -258,7 +258,7 @@
     {
       "name": "menu-original-xr-sim",
       "frame": 120,
-      "hash": "a848f72435d1dec06106bd80cee6c21a",
+      "hash": "9f0e0dfc0fbb2d8753c1376ccea82358",
       "exercises": "The Original top level on the stand-in headset's theater screen: the menu's layers drawn into the screen's surface, the CrimFlag movie playing, on a quad ahead of both eyes over the dark surround; frame-sensitive 7.89 %.",
       "release": true,
       "args": ["--menu", "--presentation=original", "--xr-sim", "--det", "--mute"]
@@ -274,7 +274,7 @@
     {
       "name": "stage-markers-xr-sim",
       "frame": 45,
-      "hash": "931d5ef183a7329675bcc7106fc6f73b",
+      "hash": "5e50d63b9f4d2a896cd518cf7de80668",
       "exercises": "Stereo flight markers over the empty stage: the pipper, the selected Fury's box, label and debug tag on cards at world depth in both eyes, the off-view Kestrel on the head ring, the HUD panel's dials; frame-sensitive 42.40 %.",
       "release": true,
       "args": ["--stage=empty", "--plane=player_bhawk", "--pos=0,300,0", "--direction=-0.743,0,-0.669", "--view=nose", "--ai=player_fury:pos=-186/322/-167,player_kestrel:pos=200/300/-223", "--target=ai1_player_fury", "--debug-markers", "--hold=0,0,0,0.6", "--xr-sim=eye=640x720,fov=60", "--det", "--mute"]
@@ -306,7 +306,7 @@
     {
       "name": "c1b-ocean-enhanced",
       "frame": 120,
-      "hash": "4dce74da70a361e45167a9955bec9c8b",
+      "hash": "c0eb07e0da59f4c741f14216bebc3fa9",
       "exercises": "Enhanced wave ocean (water quality waves) over C1B's night islands from 120 m: bent swell, noise detail, foam, the waves calming to the land edge, the surf's churning lace and breaking lines over the hidden ring, SSR, TAA, in the shipped C1B sea.",
       "release": true,
       "args": ["--freecam", "--chapter=C1B", "--pos=-5900,120,-8350", "--direction=0,-0.3,1", "--det", "--mute", "--graphics=enhanced", "--water-quality=waves"]
@@ -322,7 +322,7 @@
     {
       "name": "c2-beach-enhanced",
       "frame": 120,
-      "hash": "db51f47d019b64057beffef5ee66d4c8",
+      "hash": "f05003aa7f3c9499bedd309506e7975c",
       "exercises": "Enhanced wave ocean at C2's beach1 strip: the shore train's waves running to the painted waterline, the strip's alpha fading over them, the surf lace and the swash film on the wet sand; frame-sensitive 19.51 %.",
       "release": true,
       "args": ["--freecam", "--chapter=C2", "--pos=-3591,150,-2455", "--lookat=-3662,0,-2587", "--det", "--mute", "--graphics=enhanced", "--water-quality=waves"]
@@ -330,7 +330,7 @@
     {
       "name": "c3-coast-enhanced",
       "frame": 120,
-      "hash": "58eeefd3dc5a88b112dcd61cf776959c",
+      "hash": "bd46e8820475de8987499ea73beea044",
       "exercises": "Enhanced wave ocean at a C3 shore strip and cliff tile from 52 m: the shore train, the cliff tile's 25 m alpha blend by distance from the waterline, the procedural surf and the swash fading past the line; frame-sensitive 24.26 %.",
       "release": true,
       "args": ["--freecam", "--chapter=C3", "--pos=-4652,52,-3426", "--direction=0.38,-0.7,-0.93", "--det", "--mute", "--graphics=enhanced", "--water-quality=waves"]
