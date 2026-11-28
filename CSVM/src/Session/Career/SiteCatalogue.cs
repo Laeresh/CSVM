@@ -14,8 +14,9 @@ namespace CSVM.Session.Career;
 public readonly record struct GroundCandidate(float X, float Z, float Altitude, string Net);
 
 /// <summary>Where a zeppelin starts in some mission of the chapter, and the net it flies. Its hull
-/// node, the mission folder whose record it is and the record's authored team name name the record.</summary>
-public readonly record struct ZeppelinSite(Vector3 Position, float YawDeg, string Net, string Node = "", string Mission = "", string? Team = null);
+/// node, the mission folder whose record it is and the record's authored team name name the record.
+/// A generated world's site carries its own <paramref name="Route"/>, flown in place of the record's net (A20).</summary>
+public readonly record struct ZeppelinSite(Vector3 Position, float YawDeg, string Net, string Node = "", string Mission = "", string? Team = null, RouteSite? Route = null);
 
 /// <summary>One patrol route the generator can fly a patrol along: a fixed net, its points and
 /// its edges, and its total edge length in metres.</summary>

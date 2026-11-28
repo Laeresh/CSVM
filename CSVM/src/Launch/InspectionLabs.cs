@@ -660,11 +660,12 @@ internal sealed class InspectionLabs
     /// trailer offsets come through suppliers. Chapter-scoped data, so the caller skips it on a
     /// <c>--node=</c> stage.</summary>
     public void BuildAiNetsOverlay(BuildState state, Node3D plane,
-        Func<IReadOnlyList<FlightController>> aiPlanes, Func<NetTrailerTargets?> trailers)
+        Func<IReadOnlyList<FlightController>> aiPlanes, Func<NetTrailerTargets?> trailers, Func<IReadOnlyList<AiNet>>? netsInstead = null)
     {
         var spec = _in.Spec;
         plane.AddChild(new AiNetsOverlay(state.ChapterZrdr, spec.World.Chapter)
         {
+            NetsInstead = netsInstead,
             DebugShow = spec.Labs.DebugAiNets != null,
             Filter = spec.Labs.DebugAiNets ?? "",
             CollectLeashes = into =>

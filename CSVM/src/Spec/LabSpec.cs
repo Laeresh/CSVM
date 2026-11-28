@@ -95,6 +95,9 @@ public sealed record LabSpec
     /// <c>SpectatorCamera</c>. The way to watch what the AI does when no player is provoking
     /// it.</summary>
     public bool DebugSpectate { get; private set; }
+    /// <summary><c>--debug-spectate=enemies</c>: <see cref="DebugSpectate"/>, and the humans' AI teammates are taken
+    /// out the same way, so only the enemies fly, undisturbed (a patrol on its route).</summary>
+    public bool DebugSpectateEnemies { get; private set; }
 
     /// <summary><c>--debug-load[=dir]</c>: stand the real load screen over a CLI launch, the way a
     /// menu launch does. It writes one PNG per presented pump frame into that folder. The only way
@@ -322,6 +325,7 @@ public sealed record LabSpec
         else if (arg.StartsWith("--debug-wash=")) { DebugWash = int.Parse(arg["--debug-wash=".Length..]); }
         else if (arg == "--debug-markers") { DebugMarkers = true; }
         else if (arg == "--debug-spectate") { DebugSpectate = true; }
+        else if (arg == "--debug-spectate=enemies") { DebugSpectate = DebugSpectateEnemies = true; }
         else if (arg == "--debug-load") { DebugLoad ??= ""; }
         else if (arg.StartsWith("--debug-load=")) { DebugLoad = arg["--debug-load=".Length..]; }
         else if (arg == "--debug-livery") { DebugLivery ??= 0; }

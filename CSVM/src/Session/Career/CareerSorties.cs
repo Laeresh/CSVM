@@ -51,10 +51,13 @@ public static class CareerSorties
     public static string ChapterOf(Contract contract) => contract.Chapter;
 
     /// <summary>A <c>--career-seed=</c> launch pointed at its contract's world, over its Instant
-    /// Action folder. A menu sortie keeps the world <c>SessionSpec.FromCareer</c> gave it; any other
+    /// Action folder. A generated stage keeps the chapter it borrows, since its ground replaces that
+    /// world's. A menu sortie keeps the world <c>SessionSpec.FromCareer</c> gave it; any other
     /// launch is unchanged.</summary>
     public static SessionSpec ResolveSpec(SessionSpec spec) =>
-        spec.World.CareerSeed is { } seed ? spec.WithCareerChapter(ChapterOf(ContractBoard.FirstOffer(seed))) : spec;
+        spec.World.CareerSeed is { } seed
+            ? spec.WithCareerChapter(spec.World.GeneratedSeed != null ? GeneratedWorld.Chapter : ChapterOf(ContractBoard.FirstOffer(seed)))
+            : spec;
 
     /// <summary>The world model <paramref name="chapter"/> copies for <paramref name="prefab"/>, or
     /// null where that world ships none.</summary>
@@ -285,6 +288,17 @@ public static class CareerSorties
             .Append(CareerDirector.HostMission)
             .Select(mission => (mission, missionZrdr(chapter, mission)))
             .ToList());
+
+    /// <summary><paramref name="mission"/> with its rolled ambush in <paramref name="target"/>'s planes when <paramref name="ambush"/>.
+    /// On a generated stage its start and every aircraft are lifted clear of <paramref name="grid"/>'s ground (<see cref="GeneratedSites.Lift"/>).
+    /// A chapter stage, with no grid, keeps the generator's heights.</summary>
+    public static MissionSpec Lifted(MissionSpec mission, GeneratedWorld.Grid? grid, bool ambush, string? target = null)
+    {
+        MissionSpec Up(MissionSpec m) => grid == null ? m : GeneratedSites.Lift(m, grid);
+
+        // Lifted before the ambush is added too, so it waits above the lifted start.
+        return ambush ? Up(MissionGenerator.WithAmbush(Up(mission), target: target)) : Up(mission);
+    }
 
     /// <summary>How many of a client hull's gas bags must stand (phase 4 decision 13). It is lost when
     /// half its bags, rounded up, are down, on every world, whatever its record's <c>num_healthy_required</c>.</summary>

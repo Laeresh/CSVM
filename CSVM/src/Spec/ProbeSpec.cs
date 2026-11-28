@@ -48,6 +48,9 @@ public sealed record ProbeSpec
     /// files' models, relative to the run tree. Empty for its default folder, null without the
     /// flag.</summary>
     public string? DumpPath { get; private set; }
+    /// <summary><c>--dump-generated-map=&lt;path&gt;</c>: write the <c>--stage=generated:</c> world's map there as a PNG and
+    /// quit. No world is built; the tile pictures come from the cache or render (<c>Mech3/GeneratedMap</c>).</summary>
+    public string? DumpGeneratedMap { get; private set; }
 
     /// <summary><c>--dump-ai</c>: a pure-data report over the five AI data families (patrol
     /// nets, <c>aiv</c> rosters, <c>ai.zrd</c> turrets, zeppelins, generators), no world, no
@@ -128,6 +131,7 @@ public sealed record ProbeSpec
         else if (arg.StartsWith("--run-tests=")) { RunTests = true; RunTestsFilter = arg["--run-tests=".Length..]; }
         else if (arg == "--dump") { DumpPath = ""; }
         else if (arg.StartsWith("--dump=")) { DumpPath = arg["--dump=".Length..]; }
+        else if (arg.StartsWith("--dump-generated-map=")) { DumpGeneratedMap = arg["--dump-generated-map=".Length..]; }
         else if (arg == "--dump-mips") { DumpMips = true; }
         else if (arg.StartsWith("--dump-mips=")) { DumpMips = true; DumpMipsFilter = arg["--dump-mips=".Length..]; }
         else if (arg == "--dump-ai") { DumpAi = true; }

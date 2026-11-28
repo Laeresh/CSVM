@@ -250,7 +250,7 @@ public sealed record SessionSpec
         : Kind.Mode == SessionMode.AnimLab ? "anim-lab"
         : Probes.DamageTest || Probes.EffectsTest || Probes.WeaponTest || Probes.RunTests ? "test"
         : Probes.DumpMarkers || Probes.DumpWeapons || Probes.DumpLoadout || Probes.DumpConfig || Probes.DumpMips || Probes.DumpAi
-            || Probes.DumpMoonlit || Probes.DumpTileGrid || Probes.DumpSticks || Probes.DumpPath != null ? "dump"
+            || Probes.DumpMoonlit || Probes.DumpTileGrid || Probes.DumpSticks || Probes.DumpPath != null || Probes.DumpGeneratedMap != null ? "dump"
         : Kind.MovieName != null ? "movie"
         : Kind.Mode == SessionMode.Freecam ? "freecam"
         : Kind.Mode == SessionMode.Viewer ? "viewer"
@@ -266,7 +266,7 @@ public sealed record SessionSpec
     public bool IsScripted =>
         Host.NoFocus || Probes.ScreenshotPath != null || Probes.ExportGltfPath != null || Probes.RunTests || Host.CopyGameFiles != null
         || Probes.DumpMarkers || Probes.DumpWeapons || Probes.DumpLoadout || Probes.DumpConfig || Probes.DumpMips || Probes.DumpAi
-        || Probes.DumpMoonlit || Probes.DumpTileGrid || Probes.DumpSticks || Probes.DumpPath != null
+        || Probes.DumpMoonlit || Probes.DumpTileGrid || Probes.DumpSticks || Probes.DumpPath != null || Probes.DumpGeneratedMap != null
         || Probes.DamageTest || Probes.EffectsTest || Probes.WeaponTest || Host.ControlPort != null;
 
     /// <summary>Whether this session builds the world's colliders, the one definition every
@@ -311,6 +311,7 @@ public sealed record SessionSpec
         : Probes.DumpAi ? "--dump-ai"
         : Probes.DumpMoonlit ? "--dump-moonlit"
         : Probes.DumpTileGrid ? "--dump-tilegrid"
+        : Probes.DumpGeneratedMap != null ? "--dump-generated-map"
         : Probes.DamageTest ? "--damage-test"
         : Probes.EffectsTest ? "--effects-test"
         : Probes.WeaponTest ? "--weapon-test"
@@ -873,7 +874,7 @@ public sealed record SessionSpec
         // the two values it PINS are the only ones that have to be written down.
         Placement.ResolveDet(Det, Probes.ScreenshotShots > 1);
 
-        Placement.ResolveRouting(_notes, Kind.Fly, Kind.Versus, World.EmptyStage);
+        Placement.ResolveRouting(_notes, Kind.Fly, Kind.Versus, World.EmptyStage, World.GeneratedSeed != null, World.Career);
     }
 
     // A course that flies takes its chapter's IA1 world. More than one pilot races it as a Stunt

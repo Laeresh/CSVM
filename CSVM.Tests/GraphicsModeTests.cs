@@ -320,6 +320,35 @@ public class GraphicsModeTests
         }
     }
 
+    /// <summary>The generated ground's normal arm is Enhanced's alone. Original text is a plain ground's, and Enhanced
+    /// text is a plain ground's plus the map's sampler and its fragment lines. It also takes the swash that climbs a shore.</summary>
+    [Fact]
+    public void AGroundNormalMapIsEnhancedOnly()
+    {
+        try
+        {
+            GraphicsMode.Set(false);
+            Assert.Equal(WorldText(false, false, false), WorldText(false, false, false, groundNormal: true));
+            GraphicsMode.Set(true);
+            string plain = WorldText(false, false, false);
+            string relief = WorldText(false, false, false, groundNormal: true);
+            Assert.DoesNotContain("ground_normal_tex", plain);
+            Assert.DoesNotContain("csky_ocean_swash", plain);
+            Assert.Contains("NORMAL = normalize(gn_n", relief);
+            Assert.Contains("ALBEDO = csky_ocean_swash_climb(v_ocean_pos, ALBEDO, swash_fp);", relief);
+            Assert.Equal(plain, relief.Replace(CSVM.Mech3.SceneBuilder.GroundNormalDeclaration + Environment.NewLine, "")
+                .Replace(CSVM.Mech3.SceneBuilder.GroundNormalLines + Environment.NewLine, "")
+                .Replace(CSVM.Mech3.SceneBuilder.OceanInclude + Environment.NewLine, "")
+                .Replace("varying vec3 v_ocean_pos;" + Environment.NewLine, "")
+                .Replace("    v_ocean_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;\n", "")
+                .Replace(CSVM.Mech3.SceneBuilder.GroundSwashLines + Environment.NewLine, ""));
+        }
+        finally
+        {
+            GraphicsMode.Resolve("original");
+        }
+    }
+
     /// <summary>The fade a profile gives a painted coast: its axis, water end and crossing. Its width is
     /// the chosen share of the stretch from the crossing to the water end, the whole stretch.</summary>
     [Fact]
@@ -450,7 +479,7 @@ public class GraphicsModeTests
     }
 
     // A lit, fogged, textured world surface, the painted coasts' case.
-    private static string WorldText(bool blend, bool scissor, bool paintedCoast, bool water = false)
+    private static string WorldText(bool blend, bool scissor, bool paintedCoast, bool water = false, bool groundNormal = false)
     {
         var method = typeof(CSVM.Mech3.SceneBuilder).GetMethod("BiasShaderCode", BindingFlags.NonPublic | BindingFlags.Static)!;
         var args = method.GetParameters().Select(p => p.ParameterType == typeof(bool)
@@ -461,6 +490,7 @@ public class GraphicsModeTests
                 "scissor" => scissor,
                 "paintedCoast" => paintedCoast,
                 "water" => water,
+                "groundNormal" => groundNormal,
                 _ => false,
             })
             : Activator.CreateInstance(p.ParameterType)!).ToArray();
