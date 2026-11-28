@@ -402,6 +402,12 @@ covers it.
   the same mode stays there under lower load and the raw `[perf] rate` disagrees; reconcile the root
   and secondary viewports' GPU time first.** Half-resolution clouds exceeded 160 fps at 1280x720
   and rose above 16.67 ms with GPU load at 3444x1410 on the same hidden 60 Hz desktop.
+- **PERF-53**, **Compare an Enhanced command-line launch with a load-board launch (`--debug-load`, the
+  menu's path) by process wall time, or by `[perf] startup`'s `total` plus the next `[perf] rate`
+  line's `worst_ms`, never by `total` alone: the command-line launch's first TAA frame (PERF-45)
+  lands on the frame after the line is written, while the board's first pump draws it inside the
+  build.** C3 Enhanced read `total` 10.9 s from the command line and 22.2 s under the board, at
+  22.6 and 22.5 s of process wall time, the command-line run's next frame taking 11.3 s.
 
 ## LOG, logs, error censuses, and exit codes
 
