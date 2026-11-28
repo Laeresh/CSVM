@@ -1,0 +1,652 @@
+<title>Career Screen Designs</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700&family=Kalam:wght@400;700&family=Old+Standard+TT:ital,wght@0,400;0,700;1,400&family=Oswald:wght@400;500;600;700&family=Special+Elite&display=swap">
+<!--
+PROTOTYPE, throwaway. Three layout designs for the career's out-of-mission screens, switchable with
+the bar at the bottom (or the left and right arrow keys). The hash is <design>-<screen>, e.g. #b-contracts.
+State lives in memory, nothing is wired to the game, and every figure and name is placeholder content.
+-->
+<style>
+/* Layout: one 1280x720 game stage scaled to the window; the three designs swap inside it; the switcher bar and the notes sit outside the stage. */
+:root{
+  color-scheme:dark;
+  --shell:#14100c; --shell-2:#211a13; --shell-fg:#ddd2ba; --shell-dim:#a2967e; --shell-line:#3b3024;
+  --ink:#1e1711; --ink-soft:#54452f; --paper:#e3d7b2; --paper-2:#d3c598; --card:#f0e8d0;
+  --wood:#5c241c; --wood-2:#3a1510; --leather:#8a4a22; --leather-2:#5e2e14;
+  --brass:#b99245; --brass-hi:#ecd28a; --brass-lo:#6b5122;
+  --panel:#16191a; --panel-line:#45494a; --engrave:#ebe4cf;
+  --plaque:#bccad6; --plaque-rim:#47545f;
+  --manila:#dbbb76; --manila-2:#c29c52;
+  --sea:#a3bcc0; --land:#dccb9f; --land-line:#7a6843;
+  --red:#a52c20; --green:#3f6f3c; --blue:#2c4a6e; --amber:#c78a1e;
+  --f-plate:"Oswald","Arial Narrow",sans-serif; --f-panel:"Barlow Condensed","Arial Narrow",sans-serif;
+  --f-type:"Special Elite","Courier New",monospace; --f-hand:"Kalam","Segoe Print",cursive; --f-print:"Old Standard TT",Georgia,serif;
+}
+body{background:var(--shell);color:var(--shell-fg);font:16px/1.45 var(--f-panel)}
+.page{max-width:1640px;margin:0 auto;padding-block:16px 96px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:12px}
+.intro h1{margin:0;font:600 22px/1.2 var(--f-plate);letter-spacing:.07em;text-transform:uppercase;text-wrap:balance}
+.intro p{margin:2px 0 0;color:var(--shell-dim);max-width:80ch}
+.fit{width:100%;max-width:max(320px,calc((100vh - 250px)*16/9));min-width:0;margin:0 auto;aspect-ratio:16/9;position:relative;overflow:hidden;background:#000;box-shadow:0 0 0 1px var(--shell-line),0 18px 40px #0009}
+.stage{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0;overflow:hidden;color:var(--ink);user-select:none}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:6px 28px;border-top:1px solid var(--shell-line);padding-top:10px}
+.notes h2{grid-column:1/-1;margin:0;font:600 18px var(--f-plate);letter-spacing:.06em;text-transform:uppercase;color:var(--brass-hi)}
+.notes p{margin:0;min-width:0}.notes p b{display:block;font:600 13px var(--f-plate);letter-spacing:.12em;text-transform:uppercase;color:var(--shell-dim)}
+.notes .state{grid-column:1/-1;font:14px var(--f-type);color:var(--shell-dim)}
+.switch{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:50;display:flex;align-items:center;gap:6px;max-width:calc(100vw - 32px);padding:6px 8px;border-radius:999px;background:#f5f1e6;color:#14100c;box-shadow:0 6px 24px #000c;font:600 16px var(--f-panel)}
+.switch button{width:36px;height:36px;border-radius:50%;border:0;background:#14100c;color:#f5f1e6;font-size:17px;cursor:pointer}
+.switch button:focus-visible,.switch select:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.switch .lab{padding:0 8px;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.switch select{font:600 15px var(--f-panel);height:36px;border-radius:18px;border:1px solid #14100c;background:#fff;color:#14100c;padding:0 10px;color-scheme:light}
+
+/* ---- pieces every design draws, restyled per design ---- */
+.stage *,.stage *::before,.stage *::after{box-sizing:border-box}
+.stage table{color:inherit;font:inherit}
+.stage [data-go],.stage [data-sel]{cursor:pointer}
+.it-h{display:flex;gap:8px;align-items:baseline}.it-h .r{margin-left:auto}
+.it-s{font-size:.86em;opacity:.82}
+.kv{display:flex;justify-content:space-between;gap:14px}.kv>span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.stars{letter-spacing:1px}
+.pips{display:inline-flex;gap:2px;vertical-align:middle}.pips i{width:7px;height:7px;border-radius:50%;border:1px solid currentColor}.pips i.f{background:currentColor}
+.bar{display:block;height:9px;background:#00000030;position:relative}.bar i{position:absolute;inset:0 auto 0 0;background:currentColor}
+.gauge{display:grid;grid-template-columns:repeat(10,1fr);gap:2px;height:11px;width:150px;position:relative}
+.gauge b{background:#8d8a7c}.gauge b:first-child{background:var(--red)}.gauge b:nth-child(5),.gauge b:nth-child(6){background:var(--amber)}.gauge b:last-child{background:var(--green)}
+.gauge::after{content:"";position:absolute;left:var(--p);top:-4px;bottom:-4px;width:3px;margin-left:-1px;background:currentColor;box-shadow:0 0 0 1px #0006}
+.seal{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:50%;border:2px solid currentColor;font:700 14px var(--f-plate);letter-spacing:.04em}
+.ok{color:var(--green)}.warn{color:var(--amber)}.bad{color:var(--red)}.work{color:var(--blue)}.dim{opacity:.6}
+.parties{display:flex;gap:14px}.party{flex:1;display:flex;gap:10px;align-items:center;min-width:0}.party small,.facts small{display:block;font-size:.72em;letter-spacing:.12em;text-transform:uppercase;opacity:.7}
+.party b{display:block}.party .tier{display:block;font-size:.86em;margin-bottom:5px}
+.facts{display:flex;flex-wrap:wrap;gap:6px 22px}
+.brief{margin:8px 0}.bonus{margin:0;padding-left:18px}
+.term{display:grid;grid-template-columns:20px 18px 20px 104px 1fr;gap:4px;align-items:center}.term .pm{display:grid;place-items:center;border:1px solid currentColor;height:20px;line-height:1}.term b{text-align:center}.term i{font-style:normal;opacity:.8}
+.mug{flex:none;display:grid;place-items:center;width:40px;height:46px;background:#0002;border:1px solid currentColor;font:700 15px var(--f-plate)}
+.sk{display:flex;gap:12px}.sk small{display:block;font-size:.72em;letter-spacing:.1em;text-transform:uppercase;opacity:.7}
+.tr em{font-style:normal;font-size:.82em;border:1px solid currentColor;padding:0 6px;margin-right:4px;border-radius:2px}
+.plane{display:block;width:100%;height:100%}
+.mapsvg{display:block}.mapsvg .reg{font:600 11px var(--f-plate);letter-spacing:.22em;fill:#5b4a2a99;text-anchor:middle}.mapsvg .pl-t{font:600 13px var(--f-plate);fill:#1e1711;paint-order:stroke;stroke:#e9dfc0;stroke-width:3px}
+.mapsvg .pin.on rect{stroke-width:3}
+.evk{display:inline-block;min-width:44px;text-align:center;font:600 11px var(--f-plate);letter-spacing:.1em;text-transform:uppercase;border:1px solid currentColor;padding:0 4px;margin-right:8px}
+table.t{border-collapse:collapse;width:100%}table.t td,table.t th{padding:2px 6px;text-align:left;font-variant-numeric:tabular-nums}table.t .n{text-align:right}
+
+/* ================= A: instrument bridge ================= */
+.vA{position:absolute;inset:0;font:15px/1.3 var(--f-panel);color:var(--engrave)}
+.vA .scene{position:absolute;inset:0}
+.vA .scene.win{background:
+  linear-gradient(180deg,#0000 0 470px,#000 470px 474px,#3a2d22 474px 482px,#191310 482px),
+  linear-gradient(180deg,#1d1b1a 0 66px,#0000 66px),
+  repeating-linear-gradient(90deg,#0000 0 238px,#1d1b1a 238px 256px),
+  radial-gradient(ellipse 260px 22px at 22% 330px,#ffffffc0,#fff0 70%),
+  radial-gradient(ellipse 340px 30px at 61% 250px,#ffffffa0,#fff0 70%),
+  radial-gradient(ellipse 220px 18px at 88% 390px,#ffffffb0,#fff0 70%),
+  linear-gradient(180deg,#4f7fa3 54px,#a3c3d1 330px,#ead9b2 470px)}
+.vA .scene.hull{background:
+  radial-gradient(circle,#727a81 0 2px,#0000 3px) 0 0/128px 90px,
+  repeating-linear-gradient(115deg,#0000 0 150px,#00000055 150px 168px),
+  repeating-linear-gradient(65deg,#0000 0 150px,#00000040 150px 168px),
+  linear-gradient(180deg,#3b444c,#1b2024)}
+.vA .scene.dimmed::after{content:"";position:absolute;inset:0;background:#000a}
+.vA .rail{position:absolute;inset:0 0 auto 0;height:56px;display:flex;background:linear-gradient(#2c2620,#14110f);border-bottom:2px solid #000;box-shadow:0 2px 0 #5a4a2a}
+.vA .rail .id{width:170px;padding:0 12px;display:flex;flex-direction:column;justify-content:center;border-right:1px solid #000}
+.vA .rail .id b{font:600 16px var(--f-plate);letter-spacing:.08em;text-transform:uppercase;color:var(--brass-hi)}
+.vA .rail small{font-size:13px;color:#c9c0a8}
+.vA .tabs{flex:1;display:flex;gap:3px;padding:9px 8px 0}
+.vA .tab{flex:1;display:grid;place-items:center;font:600 14px var(--f-plate);letter-spacing:.08em;text-transform:uppercase;color:#d9cba4;background:linear-gradient(#3b342c,#221d18);border:1px solid #000;border-bottom:0;border-radius:4px 4px 0 0}
+.vA .tab.on{background:linear-gradient(#f0d890,#b99245);color:#20170a}
+.vA .cash{width:214px;padding:0 12px;display:flex;flex-direction:column;justify-content:center;align-items:flex-end;border-left:1px solid #000}
+.vA .odo{font:600 21px var(--f-plate);letter-spacing:.2em;background:#0b0b0b;color:#f3ead2;padding:0 4px 0 9px;border:1px solid #5a4a2a;border-radius:3px}
+.vA .pn{position:absolute;display:flex;flex-direction:column;border:1px solid #000;box-shadow:inset 0 0 0 1px var(--panel-line),0 10px 26px #000b;background:
+  radial-gradient(circle at 9px 9px,#8a7a52 0 2.5px,#0000 3.5px),radial-gradient(circle at calc(100% - 9px) 9px,#8a7a52 0 2.5px,#0000 3.5px),
+  radial-gradient(circle at 9px calc(100% - 9px),#8a7a52 0 2.5px,#0000 3.5px),radial-gradient(circle at calc(100% - 9px) calc(100% - 9px),#8a7a52 0 2.5px,#0000 3.5px),
+  linear-gradient(#212425,#141617)}
+.vA .pn>h3{margin:0;padding:9px 22px 7px;display:flex;justify-content:space-between;font:600 15px var(--f-plate);letter-spacing:.14em;text-transform:uppercase;color:var(--brass-hi);border-bottom:1px solid var(--panel-line)}
+.vA .pn>h3 span{color:#c9c0a8;letter-spacing:.06em}
+.vA .bd{flex:1;min-height:0;overflow:hidden;padding:10px 18px;display:flex;flex-direction:column;gap:7px}
+.vA .it{padding:6px 10px;border:1px solid #3a3d3c;background:#0e0f10}
+.vA .it.on{border-color:var(--brass-hi);background:#2b2616;box-shadow:inset 0 0 0 1px var(--brass-hi)}
+.vA .pl{display:flex;align-items:center;justify-content:center;gap:8px;height:42px;padding:0 16px;background:linear-gradient(#dfc277,#a8823a 62%,#8b6a2c);color:#231a0a;border:1px solid #3c2d10;box-shadow:inset 0 1px 0 #f8e7b0,0 2px 0 #000;font:600 16px var(--f-plate);letter-spacing:.1em;text-transform:uppercase}
+.vA .pl small{font:500 13px var(--f-panel);letter-spacing:.02em;text-transform:none;color:#3a2c10}
+.vA .pl kbd{font:700 12px var(--f-plate);background:#231a0a;color:#f0d890;padding:1px 6px;border-radius:3px}
+.vA .stack{position:absolute;display:flex;flex-direction:column;gap:6px}
+.vA .keys{position:absolute;right:24px;bottom:14px;display:flex;gap:8px}.vA .keys .pl{height:36px;font-size:14px}
+.vA .chips{display:flex;gap:4px;flex-wrap:wrap}.vA .chips span{font:600 12px var(--f-plate);letter-spacing:.1em;text-transform:uppercase;padding:2px 9px;border:1px solid var(--panel-line);color:#c9c0a8}.vA .chips span.on{background:var(--engrave);color:#141617}
+.vA .lamp{display:inline-block;width:9px;height:9px;border-radius:50%;background:currentColor;box-shadow:0 0 6px currentColor;margin-right:6px}
+.vA .ok{color:#8fd07f}.vA .warn{color:#f0b23c}.vA .bad{color:#ff7a66}.vA .work{color:#8ab6e8}
+.vA .gauge b{background:#5c605d}.vA .bar{background:#ffffff1c;color:#d9c98f}
+.vA .tape{position:absolute;left:386px;top:650px;width:508px;height:30px;overflow:hidden;white-space:nowrap;background:#e9e0c2;color:#1e1711;font:15px/30px var(--f-type);padding:0 12px;box-shadow:0 3px 8px #000a}
+.dial{flex:none;width:104px;height:104px;border-radius:50%;position:relative;border:5px solid var(--brass);box-shadow:0 4px 10px #000a;color:#f3ead2;font-family:var(--f-plate);background:radial-gradient(circle,#121212 0 56%,#0000 57%),conic-gradient(from -120deg,#3f6f3c 0 60deg,#c78a1e 60deg 180deg,#a52c20 180deg 240deg,#121212 240deg)}
+.dial i{position:absolute;left:50%;top:50%;width:3px;height:42px;margin:-42px 0 0 -1.5px;background:#f3ead2;transform-origin:50% 100%;transform:rotate(var(--a,0deg))}
+.dial b{position:absolute;inset:auto 0 24px;text-align:center;font-size:18px}.dial small{position:absolute;inset:auto 0 9px;text-align:center;font-size:10px;letter-spacing:.16em;text-transform:uppercase}
+.vA .tile{position:relative;height:92px;border:1px solid #3a3d3c;background:#0e0f10;padding:4px;display:flex;flex-direction:column;align-items:center;font:600 13px var(--f-plate);letter-spacing:.05em;text-transform:uppercase}
+.vA .tile.on{border-color:var(--brass-hi);box-shadow:inset 0 0 0 1px var(--brass-hi)}.vA .tile svg{height:62px;width:auto}.vA .tile .lamp{position:absolute;left:5px;top:6px}
+.vA .fac{display:grid;grid-template-columns:44px 1fr 150px 40px;gap:12px;align-items:center;padding:7px 12px;border:1px solid #3a3d3c;background:#0e0f10}
+.vA .mod{position:absolute;width:286px;padding:6px 10px;border:1px solid #3a3d3c;background:#0e0f10;border-top:4px solid var(--c)}
+.vA .mod.on{border-color:var(--brass-hi);border-top-color:var(--c);background:#2b2616}
+.vA .spine{border-left:2px solid var(--engrave);margin-left:60px;padding:4px 0;display:flex;flex-direction:column;gap:9px}
+.vA .spine .ev{position:relative;margin-left:26px;padding:7px 12px;border:1px solid var(--panel-line);background:#0e0f10}
+.vA .spine .ev>b{position:absolute;left:-98px;top:6px;width:62px;text-align:center;background:var(--engrave);color:#141617;font:700 13px var(--f-plate);padding:1px 0}
+.vA .spine .ev::before{content:"";position:absolute;left:-27px;top:17px;width:26px;border-top:2px solid var(--engrave)}
+
+/* ================= B: flight log ================= */
+.vB{position:absolute;inset:0;font:16px/1.32 var(--f-print);color:var(--ink);background:
+  repeating-linear-gradient(92deg,#0000 0 37px,#00000026 37px 39px,#0000 39px 93px,#ffffff0a 93px 95px),
+  linear-gradient(90deg,#4a1a15,#6c2b21 40%,#571f18 70%,#3d1511)}
+.vB .book{position:absolute;left:54px;top:40px;width:1090px;height:660px;border-radius:26px;background:linear-gradient(135deg,#a45d2c,#6e3516 60%,#8a4a22);box-shadow:0 14px 40px #000a,inset 0 0 0 3px #4a220e,inset 0 0 30px #0007}
+.vB .pg{position:absolute;top:22px;width:523px;height:616px;padding:28px 34px 22px;overflow:hidden;background:radial-gradient(ellipse at 25% 8%,#ffffff40,#fff0 60%),linear-gradient(#e3d7b1,#d2c496)}
+.vB .pg.l{left:22px;border-radius:6px 0 0 6px;box-shadow:inset -30px 0 30px -20px #0008}
+.vB .pg.r{left:545px;border-radius:0 6px 6px 0;box-shadow:inset 30px 0 30px -20px #0008}
+.vB h2{margin:0 0 8px;font:700 29px/1.1 var(--f-plate);letter-spacing:.03em;text-transform:uppercase}
+.vB h4{margin:10px 0 3px;font:700 14px var(--f-plate);letter-spacing:.12em;text-transform:uppercase;border-bottom:1px solid #1e171166}
+.vB .ix{position:absolute;left:1140px;top:60px;display:flex;flex-direction:column;gap:4px}
+.vB .ix span{width:112px;height:48px;display:flex;align-items:center;padding-left:14px;border-radius:0 9px 9px 0;background:linear-gradient(90deg,#5e2e14,#8a4a22);color:#f0e2bd;box-shadow:2px 2px 4px #0007,inset 0 0 0 1px #3a1a0a;font:600 14px var(--f-plate);letter-spacing:.09em;text-transform:uppercase}
+.vB .ix span.on{width:124px;background:linear-gradient(90deg,#d2c496,#e8ddba);color:var(--ink)}
+.vB .tagtop{position:absolute;left:599px;top:5px;transform:translateX(-50%);white-space:nowrap;background:var(--card);padding:3px 22px;font:700 17px var(--f-print);box-shadow:0 2px 5px #0008;border:1px solid #0005}
+.vB .ribbon{position:absolute;left:590px;top:30px;width:18px;height:662px;background:linear-gradient(90deg,#8c1f1a,#b3352b,#8c1f1a);clip-path:polygon(0 0,100% 0,100% 100%,50% 97.5%,0 100%);box-shadow:0 0 4px #0008}
+.vB .pl{display:inline-grid;place-items:center;white-space:nowrap;min-width:146px;height:34px;padding:0 16px;border-radius:17px;background:linear-gradient(#d6e0e8,#a9b9c6);border:3px solid var(--plaque-rim);box-shadow:inset 0 0 0 1px #eef4f8,0 2px 3px #0007;font:700 15px var(--f-plate);letter-spacing:.08em;text-transform:uppercase;color:#151a1e}
+.vB .pl.off{opacity:.45}
+.vB .plq{position:absolute;left:30px;right:30px;bottom:20px;display:flex;gap:10px;justify-content:center}
+.vB .it{padding:3px 8px;border:1px solid #0000}.vB .it.on{border-color:#3a2f1f;background:#ffffff38}
+.vB .it-h b{font:700 19px var(--f-plate);letter-spacing:.03em;text-transform:uppercase}.vB .it-h .r{font:700 19px var(--f-plate)}
+.vB .hand{font-family:var(--f-hand);color:var(--blue);line-height:1.15}
+.vB .paste{background:var(--card);box-shadow:1px 3px 6px #0007;padding:8px 12px}
+.vB .tele{font:14px/1.35 var(--f-type);background:#e6d98f;text-transform:uppercase}
+.vB .clip{background:#d8d2c0;font-size:14px}.vB .clip b{display:block;font:700 19px/1.1 var(--f-print);margin-bottom:3px}
+.vB .tag{position:relative;background:var(--card);border:1px solid #0006;box-shadow:2px 3px 5px #0006;padding:6px 12px 6px 26px;font-size:15px}
+.vB .tag::before{content:"";position:absolute;left:8px;top:9px;width:8px;height:8px;border:2px solid #5e2e14;border-radius:2px}
+.vB .tag::after{content:"";position:absolute;left:11px;top:-24px;width:60px;height:30px;border-left:2px solid #6e4a25;border-radius:60% 0 0 0;transform:skewX(-20deg)}
+.vB table.t td{border-bottom:1px solid #1e171138}.vB table.t th{font:700 13px var(--f-plate);letter-spacing:.1em;text-transform:uppercase;border-bottom:2px solid #1e1711aa}
+.vB tr.on td{background:#ffffff40;outline:1px solid #3a2f1f}
+.vB .photo{background:#f3eee0;padding:6px 6px 4px;box-shadow:1px 3px 6px #0007;width:214px}.vB .photo.on{outline:2px solid #3a2f1f;outline-offset:2px}
+.vB .photo .im{height:74px;background:linear-gradient(#8a8578,#b9b3a2 60%,#6f6a5e);display:grid;place-items:center}.vB .photo .im svg{height:68px;width:auto}
+.vB .sub{display:flex;gap:3px;margin:0 0 6px}.vB .sub span{font:700 12px var(--f-plate);letter-spacing:.1em;text-transform:uppercase;padding:3px 10px;background:#c4b685;border:1px solid #1e171155;border-bottom:0;border-radius:4px 4px 0 0}.vB .sub span.on{background:var(--card)}
+.vB .blue{background:#24507a;color:#e6eef5;padding:10px;box-shadow:1px 3px 6px #0007}
+.vB .day{display:grid;grid-template-columns:74px 1fr;gap:10px;min-height:62px;border-bottom:1px solid #1e171155;padding:5px 0}.vB .day>b{font:700 21px var(--f-plate)}.vB .day.today>b{color:var(--red)}
+.vB .wk{display:grid;grid-template-columns:repeat(7,1fr);border:1px solid #1e171188}.vB .wk div{min-width:0;overflow:hidden;min-height:112px;padding:3px 5px;border-right:1px solid #1e171155}.vB .wk div:last-child{border:0}.vB .wk b{display:block;font:700 15px var(--f-plate)}.vB .wk .today{background:#ffffff48}
+.vB .postcard .art{height:128px;background:
+  linear-gradient(160deg,#0000 0 58%,#5d6b62 58.5%),linear-gradient(200deg,#0000 0 52%,#76857a 52.5%),linear-gradient(170deg,#0000 0 66%,#3f4c45 66.5%),
+  radial-gradient(ellipse 110px 22px at 62% 34%,#e9e6dc 0 60%,#0000 62%),linear-gradient(#93b4c6,#dfd5b4)}
+
+/* ================= C: chart table ================= */
+.vC{position:absolute;inset:0;font:14px/1.32 var(--f-type);color:var(--ink);background:#2a1a10}
+.vC .map{position:absolute;left:0;top:0}.vC .map.away{filter:brightness(.55) saturate(.7)}
+.vC .plate{position:absolute;left:14px;top:12px;width:388px;height:92px;display:flex;align-items:center;gap:12px;padding:0 14px;background:linear-gradient(#e2c67c,#a8823a 60%,#8b6a2c);border:1px solid #3c2d10;box-shadow:inset 0 1px 0 #f8e7b0,0 5px 14px #0009;color:#231a0a;font-family:var(--f-plate)}
+.vC .plate b{display:block;font-size:19px;letter-spacing:.08em;text-transform:uppercase}.vC .plate small{display:block;font:15px var(--f-panel)}
+.vC .plate .dial{transform:scale(.72);margin:-14px}
+.vC .rail{position:absolute;left:0;right:0;bottom:0;height:56px;display:flex;gap:4px;padding:5px 6px;background:linear-gradient(#3a1f12,#22100a)}
+.vC .dw{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(#7a4526,#5a2f18);border:1px solid #1c0d06;box-shadow:inset 0 1px 0 #a5683f}
+.vC .dw b{font:600 13px var(--f-plate);letter-spacing:.12em;text-transform:uppercase;background:var(--card);padding:0 12px;border:2px solid var(--brass);color:var(--ink)}
+.vC .dw small{font:13px var(--f-panel);color:#e6cfa5}
+.vC .dw.on{background:linear-gradient(#b0703f,#8a4f29);transform:translateY(-5px)}
+.vC .cal{position:absolute;left:0;right:0;bottom:56px;height:54px;display:flex;background:#1c120b;padding:4px 6px 0;gap:3px}
+.vC .cal .d{flex:1;min-width:0;background:var(--card);padding:1px 5px;overflow:hidden;font:12px/1.15 var(--f-panel);border-top:5px solid #8c1f1a}
+.vC .cal .d b{font:700 15px var(--f-plate);margin-right:4px}.vC .cal .d.today{background:#fff;border-top-color:var(--blue)}
+.vC .cal .ctl{display:flex;flex-direction:column;gap:3px;width:150px}.vC .cal .ctl span{flex:1;display:grid;place-items:center;font:600 12px var(--f-plate);letter-spacing:.1em;text-transform:uppercase;background:linear-gradient(#e2c67c,#a8823a);color:#231a0a}
+.vC .board{position:absolute;display:flex;flex-wrap:wrap;gap:8px;width:500px}
+.vC .ocard{width:156px;background:var(--card);padding:6px 9px;box-shadow:2px 4px 7px #0008;position:relative;font-size:13px}
+.vC .ocard::before{content:"";position:absolute;left:50%;top:-5px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--red);box-shadow:1px 2px 2px #0007}
+.vC .ocard b{display:block;font:700 15px var(--f-plate);letter-spacing:.05em;text-transform:uppercase}
+.vC .ptag{position:absolute;width:232px;background:var(--card);padding:8px 12px;box-shadow:2px 4px 8px #0008;border:1px solid #0005}
+.vC .ptag b{display:block;font:700 17px var(--f-plate);letter-spacing:.05em;text-transform:uppercase}
+.vC .st{display:inline-block;border:2px solid var(--red);color:var(--red);font:700 15px var(--f-plate);letter-spacing:.14em;text-transform:uppercase;padding:2px 12px;border-radius:4px;transform:rotate(-2deg);background:#ffffff30}
+.vC .st.go{border-color:var(--green);color:var(--green)}.vC .st.off{opacity:.4}
+.vC .sts{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
+.vC .dos{position:absolute;left:414px;top:30px;width:854px;height:574px;background:linear-gradient(#dfc07c,#c9a45b);box-shadow:-8px 10px 30px #000b,inset 0 0 0 1px #8d6f33;border-radius:0 6px 6px 6px}
+.vC .dos .lab{position:absolute;left:0;top:-24px;height:25px;padding:3px 18px 0;background:#dfc07c;border-radius:8px 8px 0 0;box-shadow:inset 0 1px 0 #8d6f33,inset 1px 0 0 #8d6f33,inset -1px 0 0 #8d6f33;font:700 14px var(--f-plate);letter-spacing:.14em;text-transform:uppercase}
+.vC .dos .x{position:absolute;right:10px;top:8px;font:700 13px var(--f-plate);letter-spacing:.1em;text-transform:uppercase;color:#5a431c;border-bottom:1px solid}
+.vC .dos .in{position:absolute;inset:34px 14px 14px;display:grid;grid-template-columns:286px 1fr;gap:14px}
+.vC .dos .in.one{grid-template-columns:1fr}.vC .dos .in.wide{grid-template-columns:410px 1fr}
+.vC .cards{display:flex;flex-direction:column;gap:6px;min-height:0;overflow:hidden}
+.vC .it{background:var(--card);padding:5px 10px;box-shadow:1px 2px 4px #0006;border-top:3px solid #c9413a55}
+.vC .it.on{background:#fff;outline:2px solid var(--ink);transform:translateX(8px)}
+.vC .it-h b{font:700 15px var(--f-plate);letter-spacing:.05em;text-transform:uppercase}
+.vC .sheet{background:#efe7cf;padding:16px 20px;box-shadow:2px 3px 8px #0007;min-height:0;overflow:hidden;position:relative}
+.vC .sheet h3{margin:0 0 6px;font:400 21px var(--f-type);text-transform:uppercase;border-bottom:2px solid var(--ink)}
+.vC .sheet h4{margin:10px 0 3px;font:700 13px var(--f-plate);letter-spacing:.14em;text-transform:uppercase}
+.vC .clipmark{position:absolute;right:18px;top:-8px;width:16px;height:44px;border:3px solid #7d8790;border-radius:8px}
+.vC table.t td{border-bottom:1px dotted #1e171166}.vC table.t th{font:700 12px var(--f-plate);letter-spacing:.12em;text-transform:uppercase;border-bottom:1px solid var(--ink)}.vC tr.on td{background:#fff}
+.vC .wall{position:absolute;left:150px;top:120px;width:1118px;height:484px;background:var(--card);box-shadow:0 12px 34px #000c;border-top:16px solid #8c1f1a;display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:34px 1fr 1fr}
+.vC .wall h3{grid-column:1/-1;margin:0;padding:4px 14px;font:700 17px var(--f-plate);letter-spacing:.14em;text-transform:uppercase;display:flex;justify-content:space-between}
+.vC .wall .d{border:1px solid #1e171144;padding:4px 8px;min-width:0}.vC .wall .d>b{font:700 24px var(--f-plate);display:block}.vC .wall .d.today{background:#fff;box-shadow:inset 0 0 0 3px var(--blue)}
+.vC .note{background:#f2df7e;padding:4px 7px;margin-top:5px;box-shadow:1px 2px 3px #0005;font:14px/1.15 var(--f-hand);transform:rotate(-1deg)}
+.vC .fgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px}.vC .fac{display:grid;grid-template-columns:40px 1fr 150px;gap:10px;align-items:center;background:var(--card);padding:5px 10px;box-shadow:1px 2px 4px #0006}
+
+/* ================= D: logbook on the chart ================= */
+.vD{position:absolute;inset:0;background:
+  repeating-linear-gradient(91deg,#0000 0 41px,#00000030 41px 43px,#0000 43px 97px,#ffffff0a 97px 99px),
+  linear-gradient(90deg,#3d2416,#5c3621 45%,#452818)}
+.vD>.map{position:absolute;left:20px;top:68px;box-shadow:0 8px 20px #000b,0 0 0 1px #0007}
+.vD>.map::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 70px #6b4a1e80;pointer-events:none}
+.vD>.vA{inset:0 0 auto 0;height:58px}
+.vD .vB{background:none;pointer-events:none}.vD .vB>*{pointer-events:auto}
+.vD .hubl>*{position:absolute}.vD .hubl .tag::after{display:none}
+.vD .hubl .col{display:flex;flex-direction:column;gap:8px}
+.vD .lampl{position:absolute;inset:-60px;pointer-events:none;background:radial-gradient(ellipse 780px 480px at 50% 52%,#ffe9b024,#0000 55%,#0000004d 100%)}
+.vD .veil{position:absolute;inset:58px 0 0 0;background:#1a0f08;opacity:.5}
+.vD .veil.out{opacity:0;pointer-events:none}
+.vD .lbl{display:block;text-align:center;padding:5px 14px;background:linear-gradient(#e2c67c,#a8823a);border:1px solid #3c2d10;box-shadow:inset 0 1px 0 #f8e7b0,0 2px 3px #0008;color:#231a0a;font:700 15px var(--f-plate);letter-spacing:.14em;text-transform:uppercase}
+.vD .lbl small{display:block;font:500 12px var(--f-panel);letter-spacing:.06em}
+.vD .closed{width:150px;height:196px;display:grid;place-items:center;border-radius:3px 12px 12px 3px;transform:rotate(6deg);background:linear-gradient(90deg,#4a220e 0 8px,#0000 8px),linear-gradient(135deg,#a45d2c,#6e3516 60%,#8a4a22);box-shadow:inset 0 0 0 2px #4a220e,4px 4px 0 -1px #d9cda6,6px 10px 18px #000b}
+.vD .closed:hover{filter:brightness(1.12);translate:0 -3px}
+.vD .bookwrap{transform-origin:599px 370px;transform:translate(41px,22px) scale(.9)}
+.vD .book{background:none;box-shadow:none;border-radius:0;perspective:2400px}
+.vD .half{position:absolute;top:0;width:545px;height:660px;background:linear-gradient(135deg,#a45d2c,#6e3516 60%,#8a4a22);box-shadow:inset 0 0 0 3px #4a220e,inset 0 0 30px #0007,0 16px 40px #000c}
+.vD .half.r{left:545px;border-radius:0 26px 26px 0}
+.vD .half.l{left:0;border-radius:26px 0 0 26px;transform-origin:100% 50%;transform-style:preserve-3d}
+.vD .pg.r{left:0}.vD .pg.l{backface-visibility:hidden}
+.vD .back{position:absolute;inset:0;display:grid;place-items:center;transform:rotateY(180deg);backface-visibility:hidden}
+.vD .back .lbl{font-size:34px;padding:14px 40px}.vD .back .lbl small{font-size:22px}
+.vD .ribbon{left:4px;top:-8px;height:682px}
+.vD .leaf{position:absolute;top:22px;width:523px;height:616px;opacity:0;pointer-events:none;background:linear-gradient(90deg,#c9bb8c,#e3d7b1 30%,#d6c99c);box-shadow:0 0 18px #0007}
+.vD .leaf.f{left:545px;transform-origin:0 50%}.vD .leaf.b{left:22px;transform-origin:100% 50%}
+/* A pocket stopwatch: nickel case, crown and bow at the top, a pusher, an enamel face whose hand reads 0 to 100 over one turn. */
+.watch{position:relative;isolation:isolate;flex:none;width:100px;height:100px;margin-top:30px;border-radius:50%;background:radial-gradient(circle at 35% 28%,#f6f6f0,#b9bcb8 45%,#6c7171);box-shadow:0 6px 12px #000b,inset 0 0 0 1px #3a3d3d;font-family:var(--f-plate);color:#1e1711}
+.watch::before{content:"";position:absolute;left:50%;top:-13px;width:16px;height:15px;margin-left:-8px;border-radius:3px 3px 0 0;background:linear-gradient(90deg,#6c7171,#eeeee8,#6c7171);box-shadow:0 0 0 1px #3a3d3d}
+.watch::after{content:"";position:absolute;z-index:-1;left:50%;top:-31px;width:24px;height:24px;margin-left:-12px;border-radius:50%;border:4px solid #a9adab;box-shadow:0 0 0 1px #3a3d3d,inset 0 0 0 1px #3a3d3d}
+.watch u{position:absolute;z-index:-1;left:76px;top:1px;width:10px;height:14px;border-radius:2px;background:linear-gradient(90deg,#6c7171,#eeeee8,#6c7171);box-shadow:0 0 0 1px #3a3d3d;transform:rotate(38deg)}
+.watch .face{position:absolute;inset:8px;border-radius:50%;background:radial-gradient(circle closest-side,#f3ecd8 0 77%,#1e1711 78% 79%,#0000 80%),repeating-conic-gradient(from -.9deg,#1e1711 0 1.8deg,#0000 1.8deg 18deg),conic-gradient(#4f8a4a 0 90deg,#d6b63c 90deg 180deg,#cf7a22 180deg 270deg,#b23526 270deg);box-shadow:inset 0 0 0 2px #1e1711,inset 0 4px 8px #0005}
+.watch .face::after{content:"";position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;background:#1e1711}
+.watch em{position:absolute;font:600 8px var(--f-plate);font-style:normal}
+.watch .n0{left:50%;top:10px;translate:-50% 0}.watch .n25{right:11px;top:50%;translate:0 -50%}.watch .n50{left:50%;bottom:10px;translate:-50% 0}.watch .n75{left:11px;top:50%;translate:0 -50%}
+.watch small{position:absolute;inset:23px 0 auto;text-align:center;font-size:8px;letter-spacing:.18em;text-transform:uppercase}
+.watch b{position:absolute;inset:auto 0 18px;text-align:center;font-size:15px}
+.watch i{position:absolute;left:50%;top:50%;width:2px;height:44px;margin:-35px 0 0 -1px;background:#a52c20;transform-origin:50% 35px;transform:rotate(var(--a,0deg))}
+
+.stage .pl:hover,.stage .tab:hover,.stage .st:hover,.stage .dw:hover{filter:brightness(1.12)}
+.stage .pl:active,.stage .st:active{translate:0 1px}
+@keyframes mBob{from{transform:translateY(-2px)}to{transform:translateY(3px)}}
+@keyframes mMarch{to{stroke-dashoffset:-26}}
+@keyframes mPulse{from{transform:scale(.5);opacity:.9}to{transform:scale(2.4);opacity:0}}
+@keyframes dSway{from{translate:-16px -6px}to{translate:16px 8px}}
+@keyframes dDrop{from{opacity:0;translate:0 -18px}}
+@keyframes dNeedle{from{transform:rotate(-120deg)}}
+@keyframes dVeilIn{from{opacity:0}}
+@keyframes dVeilOut{from{opacity:.5}to{opacity:0}}
+@keyframes dBookIn{from{transform:translate(497px,214px) scale(.275) rotate(6deg)}}
+@keyframes dOpen{from{transform:rotateY(179deg)}}
+@keyframes dBookOut{from{transform:translate(-286px,-192px) scale(3.27) rotate(0deg);opacity:.85}}
+@keyframes dFlipF{0%{opacity:1;transform:rotateY(0)}99%{opacity:1;transform:rotateY(-180deg)}100%{opacity:0;transform:rotateY(-180deg)}}
+@keyframes dFlipB{0%{opacity:1;transform:rotateY(0)}99%{opacity:1;transform:rotateY(180deg)}100%{opacity:0;transform:rotateY(180deg)}}
+@keyframes dLate{0%,65%{opacity:0}}
+@keyframes dFade{from{opacity:.25}}
+@media (prefers-reduced-motion:no-preference){
+  .vC .dw,.vC .it{transition:transform .12s}
+  .stage .pl,.stage .tab,.stage .st,.vD .closed{transition:filter .12s,translate .12s}
+  .mapsvg .zep{animation:mBob 5s ease-in-out infinite alternate;animation-delay:var(--t,0s)}
+  .mapsvg .route{animation:mMarch 1.3s linear infinite;animation-delay:var(--t,0s)}
+  .mapsvg .pulse{transform-box:fill-box;transform-origin:center;animation:mPulse 1.8s ease-out infinite;animation-delay:var(--t,0s)}
+  .vD .lampl{animation:dSway 9s ease-in-out infinite alternate;animation-delay:var(--t,0s)}
+  .vD.in-hub .hubl>*{animation:dDrop .5s both}
+  .vD.in-hub .hubl>:nth-child(2){animation-delay:.07s}.vD.in-hub .hubl>:nth-child(3){animation-delay:.14s}.vD.in-hub .hubl>:nth-child(4){animation-delay:.21s}
+  .vD.in-hub .hubl>:nth-child(5){animation-delay:.28s}.vD.in-hub .hubl>:nth-child(6){animation-delay:.35s}.vD.in-hub .hubl>:nth-child(7){animation-delay:.42s}
+  .vD.in-hub .hubl>:nth-child(8){animation-delay:.49s}.vD.in-hub .hubl>:nth-child(9){animation-delay:.56s}
+  @keyframes dHand{from{transform:rotate(0deg)}}
+  .vD.in-hub .watch i{animation:dHand 1.5s .6s steps(18,end) both}
+  .vD.in-open .veil{animation:dVeilIn .4s both}
+  .vD.in-open .bookwrap{animation:dBookIn .5s cubic-bezier(.3,.9,.3,1) both}
+  .vD.in-open .half.l{animation:dOpen .75s .38s cubic-bezier(.45,0,.2,1) both}
+  .vD.in-close .veil.out{animation:dVeilOut .45s both}
+  .vD.in-close .closed{animation:dBookOut .5s cubic-bezier(.3,.9,.3,1) both}
+  .vD.in-flipf .leaf.f{animation:dFlipF .6s ease-in-out both}
+  .vD.in-flipb .leaf.b{animation:dFlipB .6s ease-in-out both}
+  .vD.in-flipf .pg.l>*,.vD.in-flipb .pg.r>*{animation:dLate .6s both}
+  .vD.in-sel .pg.r>*{animation:dFade .2s both}
+}
+</style>
+
+<div class="page">
+  <header class="intro">
+    <h1>Career screens: four layout designs</h1>
+    <p>Prototype. One game stage, four designs for the same eleven screens. Design D is animated. Switch designs with the bar or the left and right arrow keys, and move between screens inside each design or with the screen list. Every name and figure is placeholder content.</p>
+  </header>
+  <div class="fit" id="fit"><div class="stage" id="stage"></div></div>
+  <section class="notes" id="notes"></section>
+</div>
+<nav class="switch" aria-label="Prototype switcher">
+  <button id="prev" aria-label="Previous design">&#9664;</button>
+  <span class="lab" id="lab"></span>
+  <button id="next" aria-label="Next design">&#9654;</button>
+  <select id="scr" aria-label="Screen"></select>
+</nav>
+
+<script>
+const SCREENS=[['hub','Bridge'],['contracts','Contracts'],['hangar','Hangar'],['crew','Crew'],['market','Market'],['planes','Aircraft'],['zeppelin','Zeppelin'],['standing','Standing'],['ledger','Ledger'],['timeline','Timeline'],['map','Map']];
+const S={v:'A',scr:'hub',anim:'',last:'contracts',sel:{offer:1,plane:1,crew:1,item:1,sale:0,mod:6,port:4}};
+const SK=['Gun','Air','Nerve','Team'],ZONES=['Nose','Left wing','Right wing','Tail','Engine'];
+
+const D={
+  gang:'Red Kestrels',zep:'Pandora',day:23,week:4,cash:14250,debt:8000,heat:32,fame:18,here:6,
+  pay:{days:5,wages:1020,upkeep:950,debt:500},
+  offers:[
+    {job:'Cargo raid',threat:2,fee:2500,emp:'Black Swan',tgt:'Blake Aviation',until:27,mods:['Night'],bonus:['no transport lost, $500','finish under 5:00, $360'],hidden:1,text:'A Blake freight run crosses the Divide after dark. Cut the transports out of the escort and bring the cargo home.'},
+    {job:'Patrol',threat:3,fee:4900,emp:'Colorado Free State',tgt:'Medusa',until:30,mods:['Storm'],bonus:['down an ace, $900'],hidden:2,taken:true,text:'Medusa raiders have been working the passes west of Sky Haven. Sweep the three waypoints and down whatever you meet.'},
+    {job:'Client defence',threat:1,fee:1800,emp:'Sacred Trust',tgt:'Black Hat',until:26,mods:[],bonus:['no client lost, $360'],hidden:0,text:'A payroll transport needs cover to the railhead. The Black Hats know its schedule.'},
+    {job:'Zeppelin assault',threat:4,fee:7200,emp:'Hughes Aviation',tgt:'Blake Aviation',until:29,mods:['Night'],bonus:['engines out before the guns, $1,100'],hidden:2,text:'Hughes wants a Blake survey zeppelin brought down over the desert, quietly and without witnesses.'},
+    {job:'Duel',threat:2,fee:1800,emp:'Broadway Bomber',tgt:'Black Hat',until:25,mods:[],bonus:['guns only, $300'],hidden:0,text:'One of the Bombers has called out a Black Hat lieutenant and would rather somebody else flew it.'}],
+  planes:[
+    {name:'Devastator',state:'Ready',cls:'ok',pilot:'The captain',arm:[100,100,96,100,100],guns:'2 × .60 cal, 2 × .30 cal',eng:'Medium, size 3',hard:'4 of 6 rockets',note:'Nothing to repair.'},
+    {name:'Fury',state:'In the shop, 1 day',cls:'work',pilot:'“Tex” Marlowe',arm:[55,100,100,100,100],guns:'2 × .50 cal, one damaged',eng:'Light, size 2',hard:'2 of 2 rockets',note:'Nose armour and gun 1. Machine shop, 24 hours, $420. First in the queue.'},
+    {name:'Brigand',state:'Worn',cls:'warn',pilot:'Sam Okafor',arm:[80,71,74,90,100],guns:'4 × .40 cal',eng:'Heavy, size 4',hard:'6 of 8 rockets',note:'Wing armour. Machine shop, 2 days, $610. Not queued.'},
+    {name:'Bloodhawk',state:'Wreck, yard only',cls:'bad',pilot:'Nobody',arm:[0,20,10,35,0],guns:'2 × .70 cal, both lost',eng:'Light, size 2, lost',hard:'0 of 2 rockets',note:'Rebuild. Shipyard, 6 days, $3,100. Second in the queue.'},
+    {name:'Kestrel',state:'Engine damaged',cls:'bad',pilot:'Nobody',arm:[100,100,100,88,40],guns:'2 × .30 cal, 1 × .50 cal',eng:'Light, size 1, damaged',hard:'2 of 2 rockets',note:'Engine. Shipyard, 3 days, $1,150. Not queued.'}],
+  crew:[
+    {name:'The captain',role:'Captain',wage:0,status:'Fit',cls:'ok',skills:[6,7,6,5],traits:[],rec:'11 sorties, 9 downed'},
+    {name:'“Tex” Marlowe',role:'Pilot',wage:180,status:'Fit, can raise Team',cls:'ok',skills:[5,4,6,3],traits:['Gunslinger'],rec:'6 sorties, 4 downed'},
+    {name:'Nell Voss',role:'Pilot',wage:160,status:'Badly hurt, 21 days',cls:'bad',skills:[4,6,3,5],traits:['Careful','Hothead'],rec:'3 sorties, 1 downed'},
+    {name:'Sam Okafor',role:'Pilot',wage:120,status:'Fit',cls:'ok',skills:[3,3,4,6],traits:['Loyal'],rec:'2 sorties, none downed'},
+    {name:'“Dutch” Brandt',role:'Mechanic',wage:140,status:'Fit',cls:'ok',skill:6,rec:'Shop repairs cost 15 % less'},
+    {name:'May Lindqvist',role:'Quartermaster',wage:130,status:'Fit',cls:'ok',skill:4,rec:'Market prices 4 % better'},
+    {name:'Dr. Abel Reyes',role:'Surgeon',wage:150,status:'Fit',cls:'ok',skill:5,rec:'Injuries heal a quarter sooner'},
+    {name:'Ida Moreau',role:'Radio operator',wage:140,status:'Fit',cls:'ok',skill:7,rec:'Reveals two hidden items'}],
+  recruits:[
+    {name:'Rosa “Sparks” Delgado',role:'Pilot',sign:600,wage:200,skills:[5,5,4,2],traits:['Greedy']},
+    {name:'“Kid” Arlo Finch',role:'Pilot',sign:200,wage:90,skills:[2,4,5,4],traits:['Loyal']},
+    {name:'Wendell Pike',role:'Navigator',sign:300,wage:130,skill:5},
+    {name:'Hank Mullins',role:'Gunner',sign:250,wage:110,skill:4}],
+  items:[
+    {cat:'Ammunition',name:'.30 cal slug',hold:'4,200',shelf:'plenty',price:20,unit:'per 1,000',stats:[30,20,5],text:'The plain round. Every gun of the calibre fires it and every port sells it.'},
+    {cat:'Ammunition',name:'.50 cal armour-piercing',hold:'1,000',shelf:'6,000',price:95,unit:'per 1,000',stats:[55,85,5],text:'A hard core that goes through plate. The round for zeppelin work and armoured transports.'},
+    {cat:'Ammunition',name:'.60 cal magnesium',hold:'none',shelf:'2,000',price:140,unit:'per 1,000',stats:[60,30,90],text:'Burns on the way in. Starts fires in fuel and fabric and does little to armour.'},
+    {cat:'Ammunition',name:'.70 cal explosive',hold:'300',shelf:'1,000',price:210,unit:'per 1,000',stats:[90,45,35],text:'A bursting shell for the heaviest guns. Dear, and worth it against a wing root.'},
+    {cat:'Rockets',name:'Aerial torpedo',hold:'4',shelf:'12',price:120,unit:'each',stats:[95,80,20],text:'One heavy unguided warhead. Made for a zeppelin’s engine cars.'},
+    {cat:'Rockets',name:'Flak rocket',hold:'12',shelf:'30',price:45,unit:'each',stats:[60,25,10],text:'Bursts near its target and throws splinters across a formation.'},
+    {cat:'Rockets',name:'Flash rocket',hold:'none',shelf:'8',price:60,unit:'each',stats:[5,0,0],text:'Blinds a pursuer for a few seconds. Does no damage.'},
+    {cat:'Parts',name:'.50 cal gun',hold:'3',shelf:'2',price:480,unit:'each',stats:[55,50,5],text:'A gun for any .50 mount. Three are in the hold, salvaged.'},
+    {cat:'Parts',name:'Engine, medium, size 3',hold:'1',shelf:'1',price:2400,unit:'each',stats:[0,0,0],text:'Fits a medium airframe. The shipyard fits it in three days.'},
+    {cat:'Cargo',name:'Liquor',hold:'6 crates',shelf:'buys',price:150,unit:'a crate',stats:[0,0,0],text:'Taken in the last cargo raid. Sky Haven pays well for it.'},
+    {cat:'Cargo',name:'Machine parts',hold:'2 crates',shelf:'buys',price:125,unit:'a crate',stats:[0,0,0],text:'Sells anywhere with a shipyard.'}],
+  sale:[
+    {name:'Warhawk',price:9800,cond:'New',stats:[78,70,62,55],guns:'4 mounts, to .60 cal',hard:'6 rockets',eng:'Medium',text:'A fast, well armed fighter that half the militias fly. Forgiving in a turn and cheap to keep.'},
+    {name:'Peacemaker',price:7400,cond:'New',stats:[60,55,58,72],guns:'4 mounts, to .50 cal',hard:'4 rockets',eng:'Medium',text:'Sturdy and steady. Carries its armour well and climbs badly.'},
+    {name:'Coyote',price:4100,cond:'Used, armour at 80 %',stats:[70,74,80,30],guns:'2 mounts, to .40 cal',hard:'2 rockets',eng:'Light',text:'Turns inside anything on the board. One good burst ends it.'},
+    {name:'Balmoral',price:12500,cond:'New',stats:[45,40,35,95],guns:'6 mounts, to .70 cal',hard:'8 rockets',eng:'Heavy',text:'A flying gun deck. Slow, heavy and very hard to bring down.'}],
+  mods:[
+    {name:'Hangar deck',lvl:2,fx:'Eight planes on the deck; five aboard.',up:[10,20000],c:'#b0483b'},
+    {name:'Machine shop',lvl:1,fx:'One repair at a time, armour and parts only.',up:[5,8000],c:'#c98a2b'},
+    {name:'Crew quarters',lvl:2,fx:'Ten berths; eight taken.',up:[10,20000],c:'#8468ad'},
+    {name:'Gun deck',lvl:1,fx:'Broadside guns when the zeppelin is attacked.',up:[5,8000],c:'#9a4a4a'},
+    {name:'Gas cells',lvl:1,fx:'Lift. Wrecked cells halve the travel speed.',up:[5,8000],c:'#8fae6b'},
+    {name:'Engines',lvl:1,fx:'The days a trip takes.',up:[5,8000],c:'#4d6fa8'},
+    {name:'Radio room',lvl:1,fx:'Negotiation points; reveals hidden items.',up:[5,8000],building:2,c:'#cdb944'},
+    {name:'Cargo hold',lvl:1,fx:'Crates of goods and spare parts; 9 of 12 full.',up:[5,8000],c:'#5f9c8f'},
+    {name:'Brig',lvl:1,fx:'Captives held for ransom; one of two cells taken.',up:[5,8000],c:'#c76a9a'}],
+  factions:[['Colorado Free State','Nation',55],['Kingdom of Hawaii','Nation',30],['Pacifica','Nation',9],['Nation of Hollywood','Nation',-15],['Empire State','Nation',-40],
+    ['Hughes Aviation','Corporation',41],['Blake Aviation','Corporation',-22],['Sacred Trust','Security company',12],['Studio Security','Security company',0],['Hollywood Knight','Militia',5],
+    ['Black Swan','Pirate gang',18,'Rival, grudge 1'],['Broadway Bomber','Pirate gang',-8,'Rival, no grudge'],['Medusa','Pirate gang',-35,'Rival, grudge 2'],['Black Hat','Pirate gang',-62,'Rival, grudge 4, an ace at large']],
+  events:[{day:24,k:'Shop',t:'Fury out of the machine shop'},{day:25,k:'Yard',t:'Radio room level 2 finished'},{day:25,k:'Board',t:'The duel leaves the board'},
+    {day:28,k:'Pay',t:'Payday: wages $1,020, upkeep $950, debt $500'},{day:29,k:'Yard',t:'Bloodhawk out of the shipyard'},{day:30,k:'Job',t:'Patrol for Colorado Free State falls due'},
+    {day:35,k:'Pay',t:'Payday'},{day:44,k:'Crew',t:'Nell Voss fit to fly'}],
+  flow:[['Contract fees',6700],['Sales',1240],['Ammunition',-380],['Repairs',-1540],['Fuel',-1200],['Market',-900],['Fitting',-250]],
+  assets:[['Cash',14250],['Aircraft',31400],['Parts and ammunition',4180],['Cargo',1150],['Debt',-8000]],
+  upkeep:[['The Pandora',400],['Hangar deck, five planes',250],['Modules',200],['Mooring at Sky Haven',100]],
+  record:[['Sorties flown',11],['Contracts met',8],['Enemies downed',27],['Prizes taken',2],['Planes lost',1]],
+  ports:[
+    {name:'Kapuai Islands',nation:'Kingdom of Hawaii',lat:12.95,lon:-160.43,days:9,fuel:1800,floor:1,lx:10,ly:4},
+    {name:'Neah Bay',nation:'Pacifica',lat:48.37,lon:-124.62,days:5,fuel:1000,floor:1,lx:-10,ly:-5},
+    {name:'La Push',nation:'Pacifica',lat:47.91,lon:-124.64,days:5,fuel:1000,floor:1,lx:-10,ly:11},
+    {name:'Astoria',nation:'Pacifica',lat:46.19,lon:-123.83,days:5,fuel:950,floor:1,lx:-10,ly:9},
+    {name:'Hollywood',nation:'Nation of Hollywood',lat:34.14,lon:-118.26,days:4,fuel:800,floor:2,yard:true,lx:-10,ly:-2},
+    {name:'Catalina',nation:'Nation of Hollywood',lat:33.34,lon:-118.33,days:4,fuel:850,floor:2,lx:-10,ly:15},
+    {name:'Sky Haven',nation:'Colorado Free State',lat:37.84,lon:-107.91,days:0,fuel:0,floor:2,yard:true,lawless:true,lx:10,ly:5},
+    {name:'Manhattan',nation:'Empire State',lat:40.77,lon:-74.01,days:8,fuel:1600,floor:3,yard:true,lx:-10,ly:-6}],
+};
+const COAST=[[-133,56],[-128,51],[-124.7,48.4],[-124,43],[-124.3,40.3],[-122.5,37.5],[-120.6,34.5],[-117.2,32.6],[-114.5,29.5],[-112,26],[-110,23],[-109.4,23.3],[-112.5,28.5],[-114.7,31.6],[-113,31],[-109.5,26.5],[-105.5,21],[-101,17.5],[-95,16],[-92,14.6],[-88,15.8],[-88.3,18.5],[-87,21.5],[-90.4,21],[-91,18.6],[-94.5,18.3],[-97.3,21.5],[-97.5,25.8],[-94.8,29.3],[-90,29.2],[-89,30.2],[-85.5,30],[-83,29],[-82.6,27.5],[-81.2,25.2],[-80.2,25.8],[-80.5,28.5],[-81.3,31],[-78.5,33.8],[-75.6,35.3],[-76,37],[-74,40.5],[-71,41.5],[-70,42],[-70.5,43.5],[-67,45],[-64.5,45.3],[-61,46],[-64,49],[-66,50.2],[-60,51.5],[-60,56]];
+const CUBA=[[-85,22],[-80,23.2],[-74.2,20.2],[-77.5,19.9],[-84,21.6]];
+const REGIONS=[['PACIFICA',-119.5,45.5],['HOLLYWOOD',-115.5,36.6],['COLORADO FREE STATE',-104.5,40.6],['EMPIRE STATE',-77,43.2],['KINGDOM OF HAWAII',-155,16.5]];
+
+/* ---- shared pieces ---- */
+const money=n=>(n<0?'-':'')+'$'+Math.abs(n).toLocaleString('en-US');
+const sgn=n=>(n>0?'+':'')+n;
+const stars=n=>`<span class="stars">${'★'.repeat(n)}</span>`;
+const pips=(n,max=8)=>`<span class="pips">${Array.from({length:max},(_,i)=>`<i class="${i<n?'f':''}"></i>`).join('')}</span>`;
+const bar=(v,max=100)=>`<span class="bar"><i style="width:${Math.round(v/max*100)}%"></i></span>`;
+const gauge=v=>`<span class="gauge" style="--p:${(v+100)/2}%">${'<b></b>'.repeat(10)}</span>`;
+const tier=v=>v<=-50?'Hostile':v<=-10?'Wary':v<25?'Neutral':v<60?'Trusted':'Allied';
+const st=n=>(D.factions.find(f=>f[0]===n)||[0,0,0])[2];
+const ini=s=>s.replace(/[“”’.]/g,'').split(/\s+/).filter(w=>/^[A-Z]/.test(w)).slice(0,2).map(w=>w[0]).join('');
+const kv=(k,v)=>`<div class="kv"><span>${k}</span><span>${v}</span></div>`;
+const on=(k,i)=>S.sel[k]===i?'on':'';
+const until=d=>d-D.day===1?'1 day':(d-D.day)+' days';
+
+const offerRow=(o,i)=>`<div class="it ${on('offer',i)}" data-sel="offer:${i}"><div class="it-h"><b>${o.job}</b>${stars(o.threat)}<span class="r">${money(o.fee)}</span></div><div class="it-s">${o.emp}, until day ${o.until}${o.mods.length?'; '+o.mods.join(', '):''}${o.taken?' <b class="ok">Accepted</b>':''}</div></div>`;
+const party=(label,n)=>`<div class="party"><span class="seal">${ini(n)}</span><div><small>${label}</small><b>${n}</b><span class="tier">${tier(st(n))} ${sgn(st(n))}</span>${gauge(st(n))}</div></div>`;
+const parties=o=>`<div class="parties">${party('Employer',o.emp)}${party('Target',o.tgt)}</div>`;
+const facts=o=>`<div class="facts"><span><small>Job</small>${o.job}</span><span><small>Threat</small>${stars(o.threat)}</span><span><small>Fee</small>${money(o.fee)}</span><span><small>Open until</small>day ${o.until}</span><span><small>Conditions</small>${o.mods.join(', ')||'Clear, by day'}</span></div>`;
+const offerBody=o=>`<p class="brief">${o.text}</p><ul class="bonus">${o.bonus.map(b=>`<li>Bonus: ${b}</li>`).join('')}${o.hidden?`<li class="dim">${o.hidden} more ${o.hidden>1?'items':'item'} the radio room cannot read yet</li>`:''}</ul>`;
+const terms=()=>`<div class="terms"><b>3 of 4 negotiation points left</b>${[['Fee',1,'+$250'],['Salvage',0,'no extra picks'],['Expenses',0,'no costs paid'],['No questions',0,'heat as rolled']].map(t=>`<div class="term"><span class="pm">−</span><b>${t[1]}</b><span class="pm">+</span><span>${t[0]}</span><i>${t[2]}</i></div>`).join('')}</div>`;
+const zoneBars=p=>ZONES.map((z,i)=>`<div class="kv"><span>${z}</span><span>${p.arm[i]} %</span></div>${bar(p.arm[i])}`).join('');
+const planeFacts=p=>kv('Guns',p.guns)+kv('Engine',p.eng)+kv('Hardpoints',p.hard)+kv('Pilot',p.pilot);
+function planeSvg(p,ink,base='none'){const c=v=>v>=90?base:v>=60?'#c78a1e':v>0?'#a52c20':'#4a100b';
+  return `<svg class="plane" viewBox="0 0 200 160"><g stroke="${ink}" stroke-width="2" stroke-linejoin="round"><polygon points="92,58 8,74 8,90 92,86" fill="${c(p.arm[1])}"/><polygon points="108,58 192,74 192,90 108,86" fill="${c(p.arm[2])}"/><path d="M100 14C112 14 114 40 112 70L108 128L92 128L88 70C86 40 88 14 100 14Z" fill="${c(p.arm[0])}"/><polygon points="92,126 66,138 66,148 134,148 134,138 108,126" fill="${c(p.arm[3])}"/><circle cx="100" cy="26" r="9" fill="${c(p.arm[4])}"/><line x1="70" y1="12" x2="130" y2="12"/></g></svg>`}
+const skills=m=>m.skills?`<div class="sk">${SK.map((k,j)=>`<span><small>${k}</small>${pips(m.skills[j])}</span>`).join('')}</div>`:`<div class="sk"><span><small>Skill</small>${pips(m.skill)}</span></div>`;
+const traits=m=>`<span class="tr">${(m.traits||[]).map(t=>`<em>${t}</em>`).join('')}</span>`;
+const STATN=['Damage','Against armour','Fire'],FLYN=['Speed','Climb','Turn','Armour'];
+const statBars=(names,vals)=>names.map((n,i)=>`<div class="kv"><span>${n}</span><span>${vals[i]}</span></div>${bar(vals[i])}`).join('');
+const itemFacts=it=>kv('In the hold',it.hold)+kv('On the shelf',it.shelf)+kv('Price',money(it.price)+' '+it.unit);
+const itemRows=()=>D.items.map((it,i)=>`<tr class="${on('item',i)}" data-sel="item:${i}"><td class="n">${it.hold}</td><td>${it.name}</td><td class="n">${it.shelf}</td><td class="n">${money(it.price)}</td></tr>`).join('');
+const itemTable=()=>`<table class="t"><tr><th class="n">Hold</th><th>Item</th><th class="n">Shelf</th><th class="n">Price</th></tr>${itemRows()}</table>`;
+const modNext=m=>m.building?`Level ${m.lvl+1} building, ${m.building} days left`:m.lvl===3?'At its top level':`Level ${m.lvl+1}: ${m.up[0]} days, ${money(m.up[1])}`;
+const modTable=()=>`<table class="t"><tr><th class="n">Level</th><th>System</th><th class="n">Days</th><th class="n">Price</th></tr>${D.mods.map((m,i)=>`<tr class="${on('mod',i)}" data-sel="mod:${i}"><td class="n">${m.lvl}</td><td>${m.name}</td><td class="n">${m.building?'building':m.up[0]}</td><td class="n">${m.building?'':money(m.up[1])}</td></tr>`).join('')}</table>`;
+const facTier=f=>`<span class="${f[2]<=-10?'bad':f[2]>=25?'ok':''}">${tier(f[2])} ${sgn(f[2])}</span>`;
+const sum=a=>a.reduce((s,r)=>s+r[1],0);
+const rows=a=>a.map(r=>kv(r[0],typeof r[1]==='number'&&Math.abs(r[1])>99?money(r[1]):r[1])).join('');
+const wages=()=>D.crew.filter(m=>m.wage).map(m=>kv(m.name,money(m.wage))).join('');
+const portLine=p=>p.days?`${p.days} days, fuel ${money(p.fuel)}`:'Moored here';
+const portTags=p=>`Threat floor ${p.floor}${p.yard?', shipyard':''}${p.lawless?', lawless':''}`;
+
+function airship(ink){
+  const Z=[[4,20,17,150,78],[4,170,17,150,78],[4,320,17,150,78],[4,470,17,150,78],[5,20,95,110,78],[3,130,95,100,45],[8,130,140,100,33],[0,230,95,170,78],[1,400,95,70,78],[7,470,95,90,45],[2,470,140,90,33],[6,560,95,60,78]];
+  return `<svg class="ship" viewBox="0 0 640 204" style="display:block;width:100%"><defs><clipPath id="hullclip"><ellipse cx="320" cy="95" rx="300" ry="78"/></clipPath></defs>
+  <polygon points="46,58 4,20 4,170 46,132" fill="none" stroke="${ink}" stroke-width="2.5"/>
+  <g clip-path="url(#hullclip)">${Z.map(([m,x,y,w,h])=>`<rect data-sel="mod:${m}" x="${x}" y="${y}" width="${w}" height="${h}" fill="${D.mods[m].c}" fill-opacity="${m===S.sel.mod?1:.45}" stroke="${ink}" stroke-width="${m===S.sel.mod?4:1}"/>`).join('')}</g>
+  <ellipse cx="320" cy="95" rx="300" ry="78" fill="none" stroke="${ink}" stroke-width="2.5"/>
+  <rect x="470" y="175" width="92" height="20" rx="7" fill="none" stroke="${ink}" stroke-width="2.5"/><rect x="150" y="177" width="46" height="14" rx="7" fill="none" stroke="${ink}" stroke-width="2.5"/><rect x="300" y="177" width="46" height="14" rx="7" fill="none" stroke="${ink}" stroke-width="2.5"/></svg>`}
+const proj=(lon,lat,w,h)=>[(lon+168)/108*w,(56-lat)/46*h];
+function mapSvg(w,h){
+  const P=a=>a.map(([lo,la])=>proj(lo,la,w,h).map(n=>n.toFixed(0)).join(',')).join(' ');
+  const cur=D.ports[D.here],sel=D.ports[S.sel.port],[cx,cy]=proj(cur.lon,cur.lat,w,h),[sx,sy]=proj(sel.lon,sel.lat,w,h),[kx,ky]=proj(-158.5,13.6,w,h);
+  return `<svg class="mapsvg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="var(--sea)"/>
+  ${Array.from({length:9},(_,i)=>`<line x1="${(i+1)*w/10}" y1="0" x2="${(i+1)*w/10}" y2="${h}" stroke="#ffffff38"/>`).join('')}${Array.from({length:5},(_,i)=>`<line x1="0" y1="${(i+1)*h/6}" x2="${w}" y2="${(i+1)*h/6}" stroke="#ffffff38"/>`).join('')}
+  <polygon points="${P(COAST)}" fill="var(--land)" stroke="var(--land-line)" stroke-width="2" stroke-linejoin="round"/><polygon points="${P(CUBA)}" fill="var(--land)" stroke="var(--land-line)" stroke-width="2" stroke-linejoin="round"/>
+  <ellipse cx="${kx}" cy="${ky}" rx="16" ry="7" fill="var(--land)" stroke="var(--land-line)" stroke-width="2"/><ellipse cx="${kx+34}" cy="${ky+12}" rx="9" ry="5" fill="var(--land)" stroke="var(--land-line)" stroke-width="2"/>
+  ${REGIONS.map(([t,lo,la])=>{const[x,y]=proj(lo,la,w,h);return `<text x="${x.toFixed(0)}" y="${y.toFixed(0)}" class="reg">${t}</text>`}).join('')}
+  ${S.sel.port!==D.here?`<path d="M${cx.toFixed(0)} ${cy.toFixed(0)}Q${((cx+sx)/2).toFixed(0)} ${(Math.min(cy,sy)-50).toFixed(0)} ${sx.toFixed(0)} ${sy.toFixed(0)}" class="route" fill="none" stroke="var(--red)" stroke-width="2.5" stroke-dasharray="8 5"/>`:''}
+  <circle class="pulse" cx="${sx.toFixed(0)}" cy="${sy.toFixed(0)}" r="10" fill="none" stroke="var(--red)" stroke-width="2.5"/>
+  ${D.ports.map((p,i)=>{const[x,y]=proj(p.lon,p.lat,w,h);return `<g data-sel="port:${i}" class="pin ${on('port',i)}"><rect x="${(x-6).toFixed(0)}" y="${(y-6).toFixed(0)}" width="12" height="12" fill="${i===D.here?'var(--blue)':'var(--red)'}" stroke="#1e1711"/><text x="${(x+p.lx).toFixed(0)}" y="${(y+p.ly).toFixed(0)}" text-anchor="${p.lx<0?'end':'start'}" class="pl-t">${p.name}</text></g>`}).join('')}
+  <ellipse class="zep" cx="${cx.toFixed(0)}" cy="${(cy-16).toFixed(0)}" rx="22" ry="7" fill="#e4e2d8" stroke="#1e1711" stroke-width="1.5"/></svg>`}
+const dial=(label,v)=>`<div class="dial"><i style="--a:${-120+v*2.4}deg"></i><b>${v}</b><small>${label}</small></div>`;
+const watch=(label,v,tilt)=>`<div class="watch" style="transform:rotate(${tilt}deg)"><u></u><span class="face"><em class="n0">100</em><em class="n25">25</em><em class="n50">50</em><em class="n75">75</em><small>${label}</small><b>${v}</b><i style="--a:${v*3.6}deg"></i></span></div>`;
+
+/* ================= A: instrument bridge ================= */
+const A={
+  name:'Instrument bridge',
+  notes:[['Navigation','A rail of brass tab plates across the top is on every screen, with the gang, the day, the cash counter and the payday beside it.'],
+    ['Hub','The bridge windows fill the screen. Standing orders and the ship’s log sit on the left, the port and its doors on the right, the heat and fame dials on the console.'],
+    ['Pages','A list panel on the left, a detail panel beside it, the scene behind and key plaques along the foot. Closest to the reference screenshots.'],
+    ['What it needs','Widescreen scenes of the zeppelin’s rooms (bridge, hangar deck, quarters) and a black instrument-panel style that the game does not have yet.']],
+  pn:(x,y,w,h,t,b)=>`<section class="pn" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"><h3>${t}</h3><div class="bd">${b}</div></section>`,
+  keys:l=>`<div class="keys">${l.map(([k,t,go])=>`<span class="pl" ${go?`data-go="${go}"`:''}><kbd>${k}</kbd>${t}</span>`).join('')}</div>`,
+  tabs:[['hub','Bridge'],['contracts','Contracts'],['hangar','Hangar'],['crew','Crew'],['market','Market'],['planes','Aircraft'],['zeppelin','Zeppelin'],['standing','Standing'],['ledger','Ledger'],['map','Map']],
+  rail(tabs,alias){const cur=alias[S.scr]||S.scr;
+    return `<div class="rail"><div class="id"><b>${D.gang}</b><small>Day ${D.day}, week ${D.week}</small></div><div class="tabs">${tabs.map(([k,t])=>`<span class="tab ${cur===k?'on':''}" data-go="${k}">${t}</span>`).join('')}</div><div class="cash"><span class="odo">${money(D.cash)}</span><small>Payday in ${D.pay.days} days, ${money(D.pay.wages+D.pay.upkeep+D.pay.debt)}</small></div></div>`},
+  frame(scene,inner){return `<div class="vA"><div class="scene ${scene}"></div>${A.rail(A.tabs,{timeline:'hub'})}${inner}</div>`},
+  hubBody(){const o=D.offers[1];return A.pn(24,76,336,246,'Standing orders <span>Due day 30</span>',`<div><b>${o.job} ${stars(o.threat)}</b> for ${o.emp}</div>${kv('Sweep the three waypoints','0 / 3')}${kv('Down every raider met','0 / 6')}${kv('Bonus: down an ace','0 / 1')}${kv('Fee','$5,150')}<div class="dim">Storm over the passes. Two items unread.</div>`)
+    +A.pn(24,336,336,246,`Ship’s log <span>Day ${D.day}</span>`,D.events.slice(0,5).map(e=>`<div class="kv" data-go="timeline"><span><span class="evk">${e.k}</span>${e.t.split(':')[0]}</span><span>${until(e.day)}</span></div>`).join('')+`<div class="dim" data-go="timeline">3 more entries</div>`)
+    +A.pn(920,76,336,132,'Moored at',`<div class="party"><span class="seal" style="width:56px;height:56px;font-size:20px">SH</span><div><b style="font:600 24px var(--f-plate);letter-spacing:.06em;text-transform:uppercase">Sky Haven</b><span>Colorado Free State</span><br><span class="warn">Lawless port, shipyard</span></div></div>`)
+    +`<div class="stack" style="left:920px;top:220px;width:336px">${[['contracts','Contracts','5 on the board'],['timeline','Timeline','next: 1 day'],['map','Chart room','8 ports'],['crew','Recruits','4 in port'],['market','Broker','60 % for salvage'],['zeppelin','Shipyard','radio room building'],['','Wait a day',''],['','Skip ahead','to the Fury, 1 day']].map(([go,t,s])=>`<span class="pl" ${go?`data-go="${go}"`:''} style="justify-content:space-between">${t}<small>${s}</small></span>`).join('')}</div>`
+    +`<div style="position:absolute;left:436px;top:508px;display:flex;gap:28px">${dial('Heat',D.heat)}${dial('Fame',D.fame)}</div><div style="position:absolute;left:704px;top:520px;width:186px;color:#e9e0c2">${kv('Debt',money(D.debt))}${kv('Hangar deck','5 of 8')}${kv('Berths','8 of 10')}${kv('Hold','9 of 12')}</div>`
+    +`<div class="tape">AIR ACTION WEEKLY ++ BLACK HATS RAID A BLAKE CONVOY OVER THE DIVIDE ++ EMPIRE STATE DOUBLES ITS BOUNTY ON AIR PIRATES ++</div>`},
+  hub(){return A.frame('win',A.hubBody()+A.keys([['Esc','Leave the bridge']]))},
+  timeline(){return A.frame('win dimmed','<div style="opacity:.35">'+A.hubBody()+'</div>'+A.pn(330,84,620,560,`Timeline <span>Day ${D.day}, week ${D.week}</span>`,`<div class="spine"><div class="ev"><b>Today</b>Moored at Sky Haven. Nothing falls due.</div>${D.events.map(e=>`<div class="ev"><b>Day ${e.day}</b><div class="kv"><span><span class="evk">${e.k}</span>${e.t}</span><span>${until(e.day)}</span></div></div>`).join('')}</div>`)+A.keys([['Space','Next entry'],['Esc','Close','hub']]))},
+  contracts(){const o=D.offers[S.sel.offer];return A.frame('hull',A.pn(24,76,336,572,'Contract board <span>Sky Haven</span>',D.offers.map(offerRow).join('')+`<div class="dim" style="margin-top:auto">The board changes on day 26. Radio room level 1 leaves some items unread.</div>`)
+    +A.pn(376,76,880,572,`${o.job} <span>${o.emp}</span>`,`<div style="padding:10px 14px;border:1px solid #3a3d3c;background:#0e0f10">${parties(o)}</div>${facts(o)}<div style="display:grid;grid-template-columns:1fr 330px;gap:26px;margin-top:6px"><div style="font-size:16px">${offerBody(o)}</div><div style="border:1px solid #3a3d3c;background:#0e0f10;padding:10px 14px;display:flex;flex-direction:column;gap:6px">${terms()}</div></div>`)
+    +A.keys([['Space',o.taken?'Accepted':'Accept'],['F','Fly'],['A','Abandon'],['Esc','Back','hub']]))},
+  hangar(){const p=D.planes[S.sel.plane];return A.frame('hull',A.pn(24,76,380,252,'Hangar deck <span>5 of 8</span>',`<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${D.planes.map((q,i)=>`<div class="tile ${on('plane',i)}" data-sel="plane:${i}"><span class="lamp ${q.cls}"></span>${planeSvg(q,'#ebe4cf')}${q.name}</div>`).join('')}${'<div class="tile dim"></div>'.repeat(3)}</div>`)
+    +A.pn(24,340,380,308,`${p.name} <span class="${p.cls}">${p.state}</span>`,`<div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 20px">${zoneBars(p)}</div>${planeFacts(p)}`)
+    +`<div style="position:absolute;left:430px;top:110px;width:450px;height:400px">${planeSvg(p,'#ebe4cf','rgba(255,255,255,.1)')}</div><div class="pn" style="left:470px;top:530px;width:370px;height:auto"><div class="bd">${p.note}</div></div>`
+    +A.pn(900,76,356,572,'Work orders <span>2 queued</span>',`<div class="it"><div class="it-h"><b>1 day</b><span>Fury</span><span class="r">$420</span></div><div class="it-s">Machine shop: nose armour, gun 1</div></div><div class="it"><div class="it-h"><b>6 days</b><span>Bloodhawk</span><span class="r">$3,100</span></div><div class="it-s">Shipyard: rebuild</div></div><div class="chips" style="margin-top:8px"><span>Not queued</span></div><div class="it dim"><div class="it-h"><b>2 days</b><span>Brigand</span><span class="r">$610</span></div><div class="it-s">Machine shop: wing armour</div></div><div class="it dim"><div class="it-h"><b>3 days</b><span>Kestrel</span><span class="r">$1,150</span></div><div class="it-s">Shipyard: engine</div></div><div class="dim" style="margin-top:auto">Machine shop level 1 works one job at a time. Queue all: $1,760.</div>`)
+    +A.keys([['R','Refit'],['Q','Queue repair'],['A','Queue all'],['P','Paint'],['Esc','Back','hub']]))},
+  crew(){const m=D.crew[S.sel.crew];return A.frame('hull',A.pn(24,76,790,572,'Crew <span>8 of 10 berths</span>',`<div class="chips"><span class="on">Roster</span><span>Articles</span></div>`+D.crew.map((c,i)=>`<div class="it ${on('crew',i)}" data-sel="crew:${i}" style="display:grid;grid-template-columns:44px 210px 1fr 150px;gap:12px;align-items:center;padding:4px 10px"><span class="mug">${ini(c.name)}</span><div><b>${c.name}</b><div class="it-s">${c.role}${c.wage?', '+money(c.wage)+' a week':''}</div></div>${skills(c)}<div><span class="${c.cls}">${c.status}</span><br>${traits(c)}</div></div>`).join(''))
+    +A.pn(830,76,426,250,`${m.name} <span>${m.role}</span>`,`${skills(m)}${kv('Record',m.rec)}${kv('Wage',m.wage?money(m.wage)+' a week':'A share')}${kv('State',`<span class="${m.cls}">${m.status}</span>`)}${m.skills?kv('Raise Team to '+(m.skills[3]+1),'12 experience'):''}<div>${traits(m)}</div>`)
+    +A.pn(830,338,426,310,'In port: recruits <span>4</span>',D.recruits.map(r=>`<div class="it"><div class="it-h"><b>${r.name}</b><span class="r">${money(r.sign)}</span></div><div class="kv"><span>${r.role}, ${money(r.wage)} a week ${traits(r)}</span>${r.skills?`<span>${r.skills.join(' / ')}</span>`:pips(r.skill)}</div></div>`).join(''))
+    +A.keys([['R','Raise'],['H','Hire'],['F','Fire'],['Esc','Back','hub']]))},
+  market(){const it=D.items[S.sel.item];return A.frame('hull',A.pn(24,76,450,572,'Port market <span>Sky Haven</span>',`<div class="chips"><span class="on">Buy</span><span>Sell</span><span style="margin-left:14px" class="on">All</span><span>Ammunition</span><span>Rockets</span><span>Parts</span><span>Cargo</span></div>${itemTable()}<div class="dim" style="margin-top:auto">Lawless port. The broker pays 60 % for salvaged parts.</div>`)
+    +A.pn(490,76,470,430,`${it.name} <span>${it.cat}</span>`,`<p style="margin:0;font-size:16px">${it.text}</p>${it.stats[0]?statBars(STATN,it.stats):''}${itemFacts(it)}${kv('Fits','Fury, Kestrel')}`)
+    +A.keys([['Space','Buy'],['S','Sell'],['Esc','Back','hub']]))},
+  planes(){const p=D.sale[S.sel.sale];return A.frame('hull',A.pn(24,76,450,572,'Aircraft for sale <span>Sky Haven</span>',D.sale.map((q,i)=>`<div class="it ${on('sale',i)}" data-sel="sale:${i}" style="display:grid;grid-template-columns:96px 1fr;gap:12px;align-items:center"><div style="height:80px">${planeSvg({arm:[100,100,100,100,100]},'#ebe4cf')}</div><div><div class="it-h"><b style="font:600 19px var(--f-plate);text-transform:uppercase;letter-spacing:.06em">${q.name}</b><span class="r">${money(q.price)}</span></div><div class="it-s">${q.cond}</div><div class="it-s">${q.guns}; ${q.hard}</div></div></div>`).join('')+`<div class="dim" style="margin-top:auto">Three free places on the hangar deck.</div>`)
+    +A.pn(490,76,470,480,`${p.name} <span>${p.cond}</span>`,`${statBars(FLYN,p.stats)}${kv('Guns',p.guns)}${kv('Hardpoints',p.hard)}${kv('Engine',p.eng)}${kv('Price',money(p.price))}<p style="margin:4px 0 0;font-size:16px">${p.text}</p>`)
+    +A.keys([['Space','Buy'],['T','Trade one in'],['Esc','Back','hub']]))},
+  standing(){return A.frame('hull',A.pn(24,76,1232,572,'Standing <span>Heat 32: fees are cut at 25, hunters fly at 50</span>',`<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 14px">${D.factions.map(f=>`<div class="fac"><span class="seal">${ini(f[0])}</span><div><b style="font:600 17px var(--f-plate);letter-spacing:.06em;text-transform:uppercase">${f[0]}</b><div class="it-s">${f[1]}${f[3]?'. '+f[3]:''}</div></div><div>${facTier(f)}${gauge(f[2])}</div><b style="text-align:right">${sgn(f[2])}</b></div>`).join('')}</div>`)+A.keys([['Esc','Back','hub']]))},
+  ledger(){return A.frame('hull',A.pn(24,76,1232,572,'Ledger <span>Week 4</span>',`<div style="display:grid;grid-template-columns:1fr 1fr;gap:24px"><div><b style="font:600 30px var(--f-plate);letter-spacing:.05em;text-transform:uppercase;color:var(--brass-hi)">${D.gang}</b><div>Aboard the ${D.zep}, moored at Sky Haven</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:0 24px;margin-top:8px">${rows(D.record)}</div></div><div style="border:1px solid #3a3d3c;background:#0e0f10;padding:10px 16px;display:flex;flex-direction:column;gap:5px">${kv('Fame','18 of 100')}${bar(18)}${kv('Heat','32 of 100')}${bar(32)}${kv('Debt, 1 % a week','$8,000 of $10,000')}${bar(80)}</div></div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:24px;border-top:1px solid var(--panel-line);padding-top:10px;margin-top:6px"><div><div class="chips"><span class="on">This week</span></div>${rows(D.flow)}<div class="kv" style="border-top:1px solid;margin-top:4px"><b>So far</b><b>${money(sum(D.flow))}</b></div></div><div><div class="chips"><span class="on">Wages a week</span></div>${wages()}<div class="kv" style="border-top:1px solid;margin-top:4px"><b>Total</b><b>${money(D.pay.wages)}</b></div></div><div><div class="chips"><span class="on">Upkeep a week</span></div>${rows(D.upkeep)}<div class="kv" style="border-top:1px solid;margin:4px 0 8px"><b>Total</b><b>${money(D.pay.upkeep)}</b></div><div class="chips"><span class="on">Worth</span></div>${rows(D.assets)}<div class="kv" style="border-top:1px solid;margin-top:4px"><b>Net</b><b>${money(sum(D.assets))}</b></div></div></div>`)+A.keys([['Esc','Back','hub']]))},
+  zeppelin(){const m=D.mods[S.sel.mod],pos=[[0,8],[303,8],[606,8],[909,8],[0,330],[241,330],[482,330],[723,330],[964,330]];
+    return A.frame('hull',A.pn(24,76,1232,572,`The ${D.zep} <span>Shipyard at Sky Haven</span>`,`<div style="position:relative;flex:1">${D.mods.map((q,i)=>`<div class="mod ${on('mod',i)}" data-sel="mod:${i}" style="left:${pos[i][0]}px;top:${pos[i][1]}px;--c:${q.c};${i>3?'width:230px':''}"><div class="kv"><b>${q.name}</b><span>${pips(q.lvl,3)}</span></div><div class="it-s">${modNext(q)}</div></div>`).join('')}
+    <div style="position:absolute;left:248px;top:92px;width:700px">${airship('#ebe4cf')}</div>
+    <div style="position:absolute;left:0;right:0;top:404px;display:grid;grid-template-columns:1fr 300px 190px;gap:24px;align-items:center;border-top:1px solid var(--panel-line);padding-top:10px"><div><b style="font:600 20px var(--f-plate);letter-spacing:.06em;text-transform:uppercase;color:var(--brass-hi)">${m.name}, level ${m.lvl} of 3</b><div style="font-size:16px">${m.fx}</div><div>${modNext(m)}</div></div><div>${kv('Gas cells','Sound')}${kv('Weekly upkeep','$950')}${kv('Cash',money(D.cash))}</div><span class="pl">Upgrade</span></div></div>`)+A.keys([['Space','Upgrade'],['Esc','Back','hub']]))},
+  map(){const p=D.ports[S.sel.port];return A.frame('hull',A.pn(24,76,900,572,'Chart room <span>Moored at Sky Haven</span>',`<div style="margin:-2px -8px">${mapSvg(880,514)}</div>`)
+    +A.pn(940,76,316,572,`${p.name} <span>${p.nation}</span>`,`${kv('Trip',portLine(p))}${kv('Port',portTags(p))}<div class="chips" style="margin-top:8px"><span class="on">Ports</span></div>${D.ports.map((q,i)=>`<div class="it ${on('port',i)}" data-sel="port:${i}" style="padding:3px 10px"><div class="kv"><b>${q.name}</b><span>${q.days?q.days+' days':'here'}</span></div></div>`).join('')}<span class="pl" style="margin-top:auto">Travel</span>`)+A.keys([['Space','Travel'],['Esc','Back','hub']]))},
+};
+
+/* ================= B: flight log ================= */
+const B={
+  name:'Flight log',
+  notes:[['Navigation','The scrapbook stays. Leather index tabs down its right edge open every screen, and the status tag hangs over the top edge as it does now.'],
+    ['Hub','A contents spread: a postcard of the port and the gang’s figures on the left, the week’s calendar, the standing orders telegram and a clipping on the right.'],
+    ['Pages','Always one spread. The left page lists, the right page shows the picked entry and holds the paper plaques. Pasted photos, telegrams and string tags carry the detail.'],
+    ['What it needs','The scrapbook art the career already draws on, widened or kept at 4:3, plus the tab strip. The smallest step from the current screens.']],
+  frame(l,r,over=''){return `<div class="vB"><div class="book"><div class="pg l">${l}</div><div class="pg r">${r}</div>${over}</div><div class="ribbon"></div><div class="ix">${SCREENS.map(([k,t])=>`<span class="${S.scr===k?'on':''}" data-go="${k}">${t}</span>`).join('')}</div><div class="tagtop">Day ${D.day}, week ${D.week} &nbsp; Cash ${money(D.cash)} &nbsp; Heat ${D.heat} &nbsp; Payday in ${D.pay.days} days</div></div>`},
+  plq:l=>`<div class="plq">${l.map(t=>`<span class="pl ${t[0]==='!'?'off':''}" ${t==='Back'?'data-go="hub"':''}>${t.replace('!','')}</span>`).join('')}</div>`,
+  hub(){const o=D.offers[1];return B.frame(`<h2>The ${D.zep}</h2><div class="paste postcard" style="transform:rotate(-1.2deg);margin:4px 6px 14px"><div class="art"></div><div class="hand" style="font-size:18px;margin-top:4px">Moored at Sky Haven, Colorado Free State. Lawless port, shipyard.</div></div><table class="t" style="font-size:17px">${[['Cash',money(D.cash)],['Debt',money(D.debt)],['Heat','32, fees are cut'],['Fame','18'],['Hangar deck','5 of 8 planes'],['Quarters','8 of 10 berths'],['Hold','9 of 12 crates'],['Payday','in 5 days, '+money(2470)]].map(r=>`<tr><td>${r[0]}</td><td class="n">${r[1]}</td></tr>`).join('')}</table>`,
+    `<h2>This week</h2><div class="wk">${[23,24,25,26,27,28,29].map(d=>`<div class="${d===D.day?'today':''}" data-go="timeline"><b>${d}</b><span class="hand" style="font-size:13px">${d===D.day?'Sky Haven':D.events.filter(e=>e.day===d).map(e=>e.t.split(/[:,]| out| level/)[0]).join('; ')}</span></div>`).join('')}</div>
+    <div class="paste tele" style="margin:14px 20px 0 0;transform:rotate(.8deg)" data-go="contracts">Standing orders = ${o.job} for ${o.emp} stop Medusa raiders over the passes stop Storm stop Due day ${o.until} stop Fee $5,150</div>
+    <div class="paste clip" style="margin:12px 0 0 60px;transform:rotate(-1.5deg)"><b>Black Hats Raid Blake Convoy</b>Air Action Weekly. Empire State doubles its bounty on air pirates after a third freight run is lost over the Divide.</div>`+B.plq(['Wait a day','Skip to the Fury','Back']))},
+  contracts(){const o=D.offers[S.sel.offer];return B.frame(`<h2>Contract board</h2>${D.offers.map(offerRow).join('')}<div class="tag" style="margin:26px 30px 0 20px"><b>${o.job} ${stars(o.threat)} ${money(o.fee)}</b><br>${o.bonus.map(b=>'Bonus: '+b).join('<br>')}</div><div class="hand" style="margin-top:12px;font-size:17px">Board changes on day 26.</div>`,
+    `<h2>The job</h2><div style="display:flex;flex-direction:column;gap:8px">${parties(o)}</div><div style="font-size:17px">${offerBody(o)}</div><h4>Terms</h4>${terms()}`+B.plq([o.taken?'!Accept':'Accept','Fly','Abandon']))},
+  hangar(){const p=D.planes[S.sel.plane];return B.frame(`<h2>Hangar deck</h2><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px 14px">${D.planes.map((q,i)=>`<div class="photo ${on('plane',i)}" data-sel="plane:${i}" style="transform:rotate(${[-1.5,1,.6,-1,1.4][i]}deg)"><div class="im">${planeSvg(q,'#1e1711','#e8e3d2')}</div><div class="kv"><b style="font:700 16px var(--f-plate);text-transform:uppercase">${q.name}</b><span class="hand ${q.cls}" style="font-size:15px">${q.state}</span></div></div>`).join('')}<div class="hand" style="align-self:center;font-size:18px">5 of 8 places on the deck.<br>Two jobs queued.</div></div>`,
+    `<h2>${p.name}</h2><div style="display:grid;grid-template-columns:190px 1fr;gap:16px"><div style="height:160px">${planeSvg(p,'#1e1711','rgba(255,255,255,.3)')}</div><div>${zoneBars(p)}</div></div><h4>Fitted</h4>${planeFacts(p)}<div class="paste tele" style="margin:12px 30px 0 0;transform:rotate(-.8deg);text-transform:none"><b>Work order.</b> ${p.note}</div>`+B.plq(['Refit','Queue repair','Queue all']))},
+  crew(){const m=D.crew[S.sel.crew];return B.frame(`<h2>The crew</h2>${D.crew.map((c,i)=>`<div class="it ${on('crew',i)}" data-sel="crew:${i}" style="display:grid;grid-template-columns:40px 1fr auto;gap:10px;align-items:center"><span class="mug">${ini(c.name)}</span><div><b style="font:700 17px var(--f-plate);text-transform:uppercase">${c.name}</b><div class="it-s">${c.role}${c.wage?', '+money(c.wage)+' a week':''}</div></div><span class="hand ${c.cls}">${c.status}</span></div>`).join('')}<div class="hand" style="font-size:16px;margin-top:4px">8 of 10 berths. Wages $1,020 a week.</div>`,
+    `<h2>${m.name}</h2><div class="paste" style="display:grid;grid-template-columns:72px 1fr;gap:14px;transform:rotate(.5deg);font-family:var(--f-type);font-size:14px"><span class="mug" style="width:72px;height:86px;font-size:24px">${ini(m.name)}</span><div>${kv('Post',m.role)}${kv('Record',m.rec)}${kv('Wage',m.wage?money(m.wage)+' a week':'A share')}${kv('State',m.status)}<div>${traits(m)}</div></div></div><div style="margin:12px 0 0">${skills(m)}</div>${m.skills?`<div class="hand" style="font-size:16px;margin-top:4px">Team to ${m.skills[3]+1} costs 12 experience.</div>`:''}<h4>In port</h4>${D.recruits.map(r=>`<div class="kv"><span><b>${r.name}</b>, ${r.role.toLowerCase()} ${traits(r)}</span><span>${money(r.sign)}</span></div>`).join('')}`+B.plq(['Raise','Hire','Fire']))},
+  market(){const it=D.items[S.sel.item];return B.frame(`<h2>Port market</h2><div class="sub"><span class="on">Everything</span><span>Ammunition</span><span>Rockets</span><span>Parts</span><span>Cargo</span></div>${itemTable()}<div class="hand" style="font-size:16px;margin-top:8px">Lawless port. Broker pays 60 % for salvaged parts.</div>`,
+    `<h2>${it.name}</h2><p style="margin:0 0 8px;font-size:18px">${it.text}</p>${it.stats[0]?statBars(STATN,it.stats):''}<h4>Stock</h4>${itemFacts(it)}${kv('Fits','Fury, Kestrel')}`+B.plq(['Buy','Sell','Back']))},
+  planes(){const p=D.sale[S.sel.sale];return B.frame(`<h2>Aircraft for sale</h2>${D.sale.map((q,i)=>`<div class="paste clip it ${on('sale',i)}" data-sel="sale:${i}" style="margin:0 ${i%2?0:26}px 10px ${i%2?26:0}px;transform:rotate(${i%2?.7:-.7}deg)"><b>${q.name}, ${money(q.price)}</b>${q.cond}. ${q.guns}; ${q.hard}.</div>`).join('')}<div class="hand" style="font-size:16px">Three free places on the hangar deck.</div>`,
+    `<h2>${p.name}</h2><div style="display:grid;grid-template-columns:170px 1fr;gap:16px"><div style="height:140px">${planeSvg({arm:[100,100,100,100,100]},'#1e1711','rgba(255,255,255,.3)')}</div><div>${statBars(FLYN,p.stats)}</div></div><h4>As sold</h4>${kv('Guns',p.guns)}${kv('Hardpoints',p.hard)}${kv('Engine',p.eng)}${kv('Price',money(p.price))}<p style="font-size:18px;margin:8px 0 0">${p.text}</p>`+B.plq(['Buy','Trade one in','Back']))},
+  zeppelin(){const m=D.mods[S.sel.mod];return B.frame(`<h2>The zeppelin</h2>${modTable()}<div style="font-size:17px;margin-top:10px">${kv('Gas cells','Sound')}${kv('Planes','5 of 8 on the hangar deck')}${kv('Crew','8 of 10 in the quarters')}${kv('Weekly upkeep','$950')}</div>`,
+    `<h2>${D.zep}</h2><div class="blue" style="transform:rotate(-.6deg)">${airship('#e6eef5')}</div><div class="tag" style="margin:30px 10px 0 30px"><b>${m.name}, level ${m.lvl} of 3</b><br>${m.fx}<br>${modNext(m)}</div><div class="hand" style="margin-top:10px;font-size:16px">Sky Haven: a shipyard.</div>`+B.plq([m.building?'!Upgrade':'Upgrade','Repair at yard','Back']))},
+  standing(){const row=f=>`<div style="display:grid;grid-template-columns:42px 1fr 150px;gap:10px;align-items:center;padding:5px 0;border-bottom:1px solid #1e171138"><span class="seal ${f[2]<=-10?'bad':f[2]>=25?'ok':''}" style="transform:rotate(-8deg)">${ini(f[0])}</span><div><b style="font:700 17px var(--f-plate);text-transform:uppercase">${f[0]}</b><div class="it-s">${f[1]}${f[3]?'. '+f[3]:''}</div></div><div>${facTier(f)}${gauge(f[2])}</div></div>`;
+    return B.frame(`<h2>Standing</h2>${D.factions.slice(0,7).map(row).join('')}`,`<h2>Rivals and the law</h2>${D.factions.slice(7).map(row).join('')}<div class="hand" style="font-size:16px;margin-top:6px">Heat 32. Fees are cut at 25, hunters fly at 50.</div>`)},
+  ledger(){return B.frame(`<h2>Week 4</h2><div style="font-size:17px">${rows(D.flow)}<div class="kv" style="border-top:2px solid;margin-top:4px"><b>So far</b><b>${money(sum(D.flow))}</b></div></div><h4>Due on payday, day 28</h4><div style="font-size:17px">${kv('Wages',money(1020))}${kv('Upkeep',money(950))}${kv('Debt payment',money(500))}${kv('Interest, 1 %',money(80))}</div><div class="hand" style="font-size:17px;margin-top:8px">$2,550 on day 28. We can cover it.</div>`,
+    `<h2>Worth</h2><div style="font-size:17px">${rows(D.assets)}<div class="kv" style="border-top:2px solid;margin-top:4px"><b>Net</b><b>${money(sum(D.assets))}</b></div></div><h4>The record</h4><div style="font-size:17px">${rows(D.record)}</div><h4>Wages a week</h4><div style="columns:2;column-gap:24px;font-size:15px">${wages()}</div>`)},
+  timeline(){const day=d=>`<div class="day ${d===D.day?'today':''}"><b>Day ${d}</b><div class="hand" style="font-size:17px">${d===D.day?'Moored at Sky Haven.':D.events.filter(e=>e.day===d).map(e=>e.t).join('<br>')}</div></div>`;
+    return B.frame(`<h2>Week 4</h2>${[23,24,25,26,27,28].map(day).join('')}`,`<h2>Week 5</h2>${[29,30,31,32,33,34,35].map(day).join('').replace(/min-height:62px/g,'')}<div class="hand" style="font-size:16px;margin-top:6px">Later: day 44, Nell Voss fit to fly.</div>`+B.plq(['Wait a day','Skip to the Fury']))},
+  map(){const p=D.ports[S.sel.port];return B.frame('','',`<div style="position:absolute;left:22px;top:22px;box-shadow:inset 0 0 0 1px #0006">${mapSvg(1046,616)}</div><div style="position:absolute;left:543px;top:22px;width:4px;height:616px;background:linear-gradient(90deg,#0005,#0001)"></div>
+    <div class="tag" style="position:absolute;left:60px;top:300px;width:250px"><b style="font:700 19px var(--f-plate)">${p.name}</b><br>${p.nation}<br>${portLine(p)}<br>${portTags(p)}</div>
+    <div style="position:absolute;right:50px;bottom:40px;display:flex;flex-direction:column;gap:10px;align-items:flex-end"><b style="font:700 18px var(--f-print)">Moored at Sky Haven</b><span class="pl">Travel</span><span class="pl">Back</span></div>`)},
+};
+
+/* ================= C: chart table ================= */
+const C={
+  name:'Chart table',
+  notes:[['Navigation','The strategic map is the hub and never leaves. A rail of labelled drawers along the foot opens each screen as a folder laid over the map.'],
+    ['Hub','Ports, the route and the trip tag on the chart; the port’s offers pinned beside it; a tear-off calendar strip above the drawers shows the next two weeks at all times.'],
+    ['Pages','A manila dossier with index cards on the left and a typed sheet on the right, stamped to act. The timeline is a wall calendar rather than a list.'],
+    ['What it needs','The parchment map the career already has, drawn full screen, plus drawer, folder, index card and stamp art. The furthest from the current screens.']],
+  drawers:[['contracts','Contracts','5 offers'],['hangar','Hangar','2 in the shop'],['crew','Crew','4 recruits'],['market','Market','60 % broker'],['planes','Aircraft','4 for sale'],['zeppelin','Zeppelin','1 building'],['standing','Standing','heat 32'],['ledger','Ledger','payday in 5']],
+  frame(inner,away){return `<div class="vC"><div class="map ${away?'away':''}">${mapSvg(1280,610)}</div>
+    <div class="plate">${dial('Heat',D.heat)}<div><b>${D.gang}</b><small>Day ${D.day}, week ${D.week}. Moored at Sky Haven.</small><b style="font-size:24px">${money(D.cash)}</b></div></div>${inner}
+    <div class="cal"><div class="ctl"><span>Wait a day</span><span>Skip to the Fury</span></div>${Array.from({length:14},(_,i)=>D.day+i).map(d=>`<div class="d ${d===D.day?'today':''}" data-go="timeline"><b>${d}</b>${d===D.day?'Today':D.events.filter(e=>e.day===d).map(e=>e.k).join(', ')}</div>`).join('')}</div>
+    <div class="rail">${C.drawers.map(([k,t,s])=>`<div class="dw ${S.scr===k?'on':''}" data-go="${S.scr===k?'hub':k}"><b>${t}</b><small>${s}</small></div>`).join('')}</div></div>`},
+  dos(label,list,sheet,cls=''){return C.frame(`<div class="dos"><span class="lab">${label}</span><span class="x" data-go="hub">Put away</span><div class="in ${list?cls:'one'}">${list?`<div class="cards">${list}</div>`:''}${sheet}</div></div>`,true)},
+  sheet:(h,b)=>`<div class="sheet"><span class="clipmark"></span><h3>${h}</h3>${b}</div>`,
+  sts:l=>`<div class="sts">${l.map((t,i)=>`<span class="st ${i?'':'go'} ${t[0]==='!'?'off':''}">${t.replace('!','')}</span>`).join('')}</div>`,
+  hub(){const p=D.ports[S.sel.port],[x,y]=proj(p.lon,p.lat,1280,610),[hx,hy]=proj(D.ports[D.here].lon,D.ports[D.here].lat,1280,610);
+    return C.frame(`<div style="position:absolute;left:${hx+26}px;top:${hy+34}px;font:700 13px var(--f-plate);letter-spacing:.14em;text-transform:uppercase;background:var(--card);padding:1px 10px;box-shadow:1px 2px 4px #0007">On the board at Sky Haven</div>
+    <div class="board" style="left:${hx+26}px;top:${hy+66}px">${D.offers.map((o,i)=>`<div class="ocard" data-go="contracts" data-sel="offer:${i}" style="transform:rotate(${[-2,1.5,-1,2,-1.5][i]}deg)"><b>${o.job} ${stars(o.threat)}</b>${o.emp}<br>${money(o.fee)}, to day ${o.until}${o.taken?'<br><span class="ok">Accepted</span>':''}</div>`).join('')}</div>
+    <div class="ptag" style="left:${x<300?x+18:x-250}px;top:${y+12}px"><b>${p.name}</b>${p.nation}<br>${portLine(p)}<br>${portTags(p)}${C.sts([S.sel.port===D.here?'!Travel':'Travel'])}</div>`)},
+  map(){return C.hub()},
+  contracts(){const o=D.offers[S.sel.offer];return C.dos('Contracts, Sky Haven',D.offers.map(offerRow).join('')+`<div style="margin-top:auto;color:#3a2c10">The board changes on day 26.</div>`,
+    C.sheet(`${o.job} ${stars(o.threat)} ${money(o.fee)}`,`${parties(o)}<div style="margin-top:8px">${facts(o)}</div>${offerBody(o)}<h4>Terms</h4>${terms()}${C.sts([o.taken?'!Accept':'Accept','Fly','Abandon'])}`))},
+  hangar(){const p=D.planes[S.sel.plane];return C.dos('Hangar deck, 5 of 8',D.planes.map((q,i)=>`<div class="it ${on('plane',i)}" data-sel="plane:${i}"><div class="it-h"><b>${q.name}</b><span class="r ${q.cls}">${q.state}</span></div><div class="it-s">${q.pilot}</div></div>`).join('')+`<div class="it" style="margin-top:auto;border-top-color:#2c4a6e55"><b style="font:700 13px var(--f-plate);letter-spacing:.12em;text-transform:uppercase">Work orders</b>${kv('1. Fury, shop','1 day')}${kv('2. Bloodhawk, yard','6 days')}</div>`,
+    C.sheet(`Condition report: ${p.name}`,`<div style="display:grid;grid-template-columns:200px 1fr;gap:18px"><div style="height:170px">${planeSvg(p,'#1e1711','rgba(255,255,255,.45)')}</div><div>${zoneBars(p)}</div></div><h4>Fitted</h4>${planeFacts(p)}<h4>Work</h4><div>${p.note}</div>${C.sts(['Queue repair','Refit','Queue all','Paint'])}`))},
+  crew(){const m=D.crew[S.sel.crew];return C.dos('Crew, 8 of 10 berths',D.crew.map((c,i)=>`<div class="it ${on('crew',i)}" data-sel="crew:${i}" style="padding:3px 10px"><div class="it-h"><b>${c.name}</b><span class="r it-s">${c.role}</span></div><div class="it-s ${c.cls}">${c.status}</div></div>`).join(''),
+    C.sheet(`Personnel: ${m.name}`,`<div style="display:grid;grid-template-columns:80px 1fr;gap:16px"><span class="mug" style="width:80px;height:96px;font-size:26px">${ini(m.name)}</span><div>${kv('Post',m.role)}${kv('Record',m.rec)}${kv('Wage',m.wage?money(m.wage)+' a week':'A share')}${kv('State',`<span class="${m.cls}">${m.status}</span>`)}<div style="margin-top:4px">${traits(m)}</div></div></div><div style="margin-top:10px">${skills(m)}</div>${C.sts(['Raise Team','Fire'])}<h4>Recruits in port</h4>${D.recruits.map(r=>`<div class="kv"><span>${r.name}, ${r.role.toLowerCase()} ${traits(r)}</span><span>${money(r.sign)} <span class="st go" style="font-size:11px;padding:0 6px">Hire</span></span></div>`).join('')}`))},
+  market(){const it=D.items[S.sel.item];return C.dos('Port market, Sky Haven',`<div class="sheet" style="padding:10px 8px;flex:1">${itemTable()}</div>`,
+    C.sheet(it.name,`<p style="margin:0 0 8px">${it.text}</p>${it.stats[0]?statBars(STATN,it.stats):''}<h4>Stock</h4>${itemFacts(it)}${kv('Fits','Fury, Kestrel')}<div style="margin-top:8px">Lawless port. The broker pays 60 % for salvaged parts.</div>${C.sts(['Buy','Sell'])}`),'wide')},
+  planes(){const p=D.sale[S.sel.sale];return C.dos('Aircraft for sale',D.sale.map((q,i)=>`<div class="it ${on('sale',i)}" data-sel="sale:${i}"><div class="it-h"><b>${q.name}</b><span class="r">${money(q.price)}</span></div><div class="it-s">${q.cond}</div></div>`).join('')+`<div style="margin-top:auto;color:#3a2c10">Three free places on the hangar deck.</div>`,
+    C.sheet(`For sale: ${p.name}`,`<div style="display:grid;grid-template-columns:190px 1fr;gap:18px"><div style="height:160px">${planeSvg({arm:[100,100,100,100,100]},'#1e1711','rgba(255,255,255,.45)')}</div><div>${statBars(FLYN,p.stats)}</div></div><h4>As sold</h4>${kv('Guns',p.guns)}${kv('Hardpoints',p.hard)}${kv('Engine',p.eng)}${kv('Condition',p.cond)}<p>${p.text}</p>${C.sts(['Buy','Trade one in'])}`))},
+  zeppelin(){const m=D.mods[S.sel.mod];return C.dos(`The ${D.zep}`,'',`<div class="sheet"><span class="clipmark"></span><div style="display:grid;grid-template-columns:1fr 330px;gap:20px"><div><div style="background:#24507a;padding:8px">${airship('#e6eef5')}</div><h4>${m.name}, level ${m.lvl} of 3</h4><div>${m.fx}</div><div>${modNext(m)}</div>${C.sts([m.building?'!Upgrade':'Upgrade','Repair at yard'])}<div style="margin-top:10px">${kv('Gas cells','Sound')}${kv('Weekly upkeep','$950')}${kv('Shipyard','Sky Haven')}</div></div><div>${modTable()}</div></div></div>`)},
+  standing(){return C.dos('Standing','',`<div><div class="fgrid">${D.factions.map(f=>`<div class="fac"><span class="seal ${f[2]<=-10?'bad':f[2]>=25?'ok':''}">${ini(f[0])}</span><div><b style="font:700 14px var(--f-plate);letter-spacing:.05em;text-transform:uppercase">${f[0]}</b><div class="it-s">${f[1]}${f[3]?'. '+f[3]:''}</div></div><div>${facTier(f)}${gauge(f[2])}</div></div>`).join('')}</div><div style="margin-top:10px;color:#3a2c10">Heat 32. Fees are cut at 25, hunters fly at 50.</div></div>`)},
+  ledger(){return C.dos('Ledger, week 4','',`<div class="sheet"><span class="clipmark"></span><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:26px"><div><h3>This week</h3>${rows(D.flow)}<div class="kv" style="border-top:2px solid"><b>So far</b><b>${money(sum(D.flow))}</b></div><h4>Due on day 28</h4>${kv('Wages',money(1020))}${kv('Upkeep',money(950))}${kv('Debt payment',money(500))}${kv('Interest, 1 %',money(80))}</div><div><h3>Worth</h3>${rows(D.assets)}<div class="kv" style="border-top:2px solid"><b>Net</b><b>${money(sum(D.assets))}</b></div><h4>The record</h4>${rows(D.record)}</div><div><h3>Wages</h3>${wages()}<h4>Upkeep a week</h4>${rows(D.upkeep)}</div></div></div>`)},
+  timeline(){return C.frame(`<div class="wall"><h3><span>The next two weeks</span><span data-go="hub" style="border-bottom:1px solid">Put away</span></h3>${Array.from({length:14},(_,i)=>D.day+i).map(d=>`<div class="d ${d===D.day?'today':''}"><b>${d}</b>${d===D.day?'Moored at Sky Haven':''}${D.events.filter(e=>e.day===d).map(e=>`<div class="note"><b>${e.k}.</b> ${e.t}</div>`).join('')}${d===36?'<div class="note">Day 44: Nell Voss fit to fly</div>':''}</div>`).join('')}</div>`,true)},
+};
+
+/* ================= D: logbook on the chart (the chart from C as the table, the rail from A, the log from B) ================= */
+const M={
+  name:'Logbook on the chart',
+  notes:[['Navigation','The brass tab rail from A runs across the top. The chart lies on the table on every screen, and a tab lays the flight log from B over it.'],
+    ['Hub','The chart itself: ports, the route and the trip tag. The orders telegram, the week’s note and a clipping lie on it; two stopwatches for heat and fame and the closed log rest at its edge.'],
+    ['Pages','B’s spreads inside the log, a little smaller, with the chart visible around it. A click on the chart, or the Chart tab, puts the log away.'],
+    ['Motion','The log flies in from its corner and opens on its spine, a leaf turns between screens, and it goes back to the corner on closing. The zeppelin bobs, the route marches and the lamp sways.'],
+    ['What it needs','The parchment map and the scrapbook art the career already has, a closed-cover picture and the rail. The opening and the page turn are 3D rotations the engine would have to draw.']],
+  tabs:[['hub','Chart'],['contracts','Contracts'],['hangar','Hangar'],['crew','Crew'],['market','Market'],['planes','Aircraft'],['zeppelin','Zeppelin'],['standing','Standing'],['ledger','Ledger'],['timeline','Timeline']],
+  at(p){const[x,y]=proj(p.lon,p.lat,1240,640);return[x+20,y+68]},
+  table(live){const p=D.ports[S.sel.port],[x,y]=M.at(p),[hx,hy]=M.at(D.ports[D.here]),o=D.offers[1];
+    return `<div class="paste tele" style="left:34px;top:92px;width:236px;transform:rotate(-1.5deg)" data-go="contracts">Standing orders = ${o.job} for ${o.emp} stop Storm stop Due day ${o.until} stop Fee $5,150</div>
+    <div class="paste" style="left:40px;top:250px;width:228px;transform:rotate(1deg)" data-go="timeline"><h4 style="margin-top:0">This week</h4>${D.events.slice(0,5).map(e=>`<div class="kv hand" style="font-size:15px"><span>${e.t.split(/[:,]| out| level| leaves/)[0]}</span><span>${until(e.day)}</span></div>`).join('')}</div>
+    <div class="paste" style="left:34px;top:452px;width:204px;transform:rotate(-1deg);font-size:15px">${kv('Debt',money(D.debt))}${kv('Hangar deck','5 of 8')}${kv('Berths','8 of 10')}${kv('Hold','9 of 12')}</div>
+    <div class="paste" style="left:${hx+18}px;top:${hy+16}px;width:150px;transform:rotate(2deg);font-size:14px" data-go="contracts"><b style="font:700 14px var(--f-plate);letter-spacing:.1em;text-transform:uppercase">On the board</b><br>5 offers at Sky Haven</div>
+    <div class="tag" style="left:${x<300?x+18:x-252}px;top:${y+14}px;width:234px"><b style="font:700 19px var(--f-plate)">${p.name}</b><br>${p.nation}<br>${portLine(p)}<br>${portTags(p)}<div style="margin-top:6px"><span class="pl ${S.sel.port===D.here?'off':''}">Travel</span></div></div>
+    <div style="left:330px;top:566px;display:flex;gap:30px">${watch('Heat',D.heat,-9)}${watch('Fame',D.fame,7)}</div>
+    <div class="paste clip" style="left:600px;top:606px;width:250px;transform:rotate(-2deg)"><b>Black Hats Raid Blake Convoy</b>Air Action Weekly. Empire State doubles its bounty on air pirates.</div>
+    <div class="col" style="left:872px;top:462px;width:200px"><div class="paste" style="transform:rotate(1deg)"><b style="font:700 17px var(--f-plate);text-transform:uppercase">Moored at Sky Haven</b><br>Colorado Free State<br>Lawless port, shipyard</div><span class="pl">Wait a day</span><span class="pl">Skip to the Fury</span></div>
+    ${live?`<div class="closed" style="left:1096px;top:486px" data-go="${S.last}"><span class="lbl">Flight log<small>${D.gang}</small></span></div>`:''}`},
+  frame(top){return `<div class="vD in-${S.anim}"><div class="map">${mapSvg(1240,640)}</div><div class="vB hubl">${M.table(!top)}</div><div class="lampl"></div>${top||(S.anim==='close'?'<div class="veil out"></div>':'')}<div class="vA">${A.rail(M.tabs,{map:'hub'})}</div></div>`},
+  hub(){return M.frame('')},
+  map(){return M.frame('')},
+  page(k){const f=B.frame;
+    B.frame=(l,r)=>M.frame(`<div class="veil" data-go="hub"></div><div class="vB bookwrap"><div class="book"><div class="half r"><div class="pg r">${r}</div><div class="ribbon"></div></div><div class="half l"><div class="pg l">${l}</div><div class="back"><span class="lbl">Flight log<small>${D.gang}</small></span></div></div>${S.anim==='flipf'?'<div class="leaf f"></div>':S.anim==='flipb'?'<div class="leaf b"></div>':''}</div></div>`);
+    try{return B[k]()}finally{B.frame=f}},
+};
+M.tabs.slice(1).forEach(([k])=>{M[k]=()=>M.page(k)});
+
+/* ================= switcher ================= */
+const V={A,B,C,D:M},stage=document.getElementById('stage'),fit=document.getElementById('fit'),scr=document.getElementById('scr');
+scr.innerHTML=SCREENS.map(([k,t])=>`<option value="${k}">${t}</option>`).join('');
+let prev={v:'',scr:''};
+// How design D arrives at this render: the log opening, a leaf turning, the log put away, or a pick on the same screen.
+function arrival(){
+  if(S.v!=='D')return '';
+  const page=s=>s!=='hub'&&s!=='map',ix=s=>M.tabs.findIndex(t=>t[0]===s);
+  if(prev.v!=='D')return page(S.scr)?'open':'hub';
+  if(prev.scr===S.scr||(!page(prev.scr)&&!page(S.scr)))return 'sel';
+  if(!page(prev.scr))return 'open';
+  if(!page(S.scr))return 'close';
+  return ix(S.scr)>ix(prev.scr)?'flipf':'flipb';
+}
+function render(){
+  const d=V[S.v];
+  S.anim=arrival();
+  if(S.v==='D'&&S.scr!=='hub'&&S.scr!=='map')S.last=S.scr;
+  // A negative delay on the running clock keeps the looping animations in step across re-renders.
+  stage.style.setProperty('--t',-(performance.now()/1000%3600).toFixed(2)+'s');
+  stage.innerHTML=(d[S.scr]||d.hub)();
+  prev={v:S.v,scr:S.scr};
+  document.getElementById('lab').textContent=`${S.v} (${d.name})`;
+  scr.value=S.scr;
+  document.getElementById('notes').innerHTML=`<h2>${S.v}: ${d.name}</h2>${d.notes.map(n=>`<p><b>${n[0]}</b>${n[1]}</p>`).join('')}<p class="state">design ${S.v} / screen ${S.scr} / picked ${Object.entries(S.sel).map(e=>e.join(' ')).join(', ')}</p>`;
+}
+function go(v,s){S.v=v;S.scr=s;const h='#'+v.toLowerCase()+'-'+s;if(location.hash===h)render();else location.hash=h}
+function fromHash(){const m=/^#([abcd])-(\w+)$/.exec(location.hash);if(m&&SCREENS.some(x=>x[0]===m[2])){S.v=m[1].toUpperCase();S.scr=m[2]}render()}
+const cycle=n=>go('ABCD'[('ABCD'.indexOf(S.v)+n+4)%4],S.scr);
+stage.addEventListener('click',e=>{
+  const s=e.target.closest('[data-sel]'),g=e.target.closest('[data-go]');
+  if(s){const[k,i]=s.dataset.sel.split(':');S.sel[k]=+i}
+  if(g)go(S.v,g.dataset.go);else if(s)render();
+});
+document.getElementById('prev').onclick=()=>cycle(-1);
+document.getElementById('next').onclick=()=>cycle(1);
+scr.onchange=()=>go(S.v,scr.value);
+document.addEventListener('keydown',e=>{
+  if(e.target.closest('input,textarea,select,[contenteditable]'))return;
+  if(e.key==='ArrowLeft')cycle(-1);if(e.key==='ArrowRight')cycle(1);
+});
+addEventListener('hashchange',fromHash);
+new ResizeObserver(()=>{stage.style.transform=`scale(${fit.clientWidth/1280})`}).observe(fit);
+fromHash();
+</script>
