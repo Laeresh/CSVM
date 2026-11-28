@@ -2408,6 +2408,9 @@ internal static class CombatSuites
                     ai.SimStep(1f / 60f);
                 var flown = ai.WorldPosition - start;
                 flying = null;
+                // Off the pool's roster first: a freed aircraft left on it is still traffic to the next.
+                if (ai.Body is { } body)
+                    live.UnregisterAircraft(body);
                 ai.Free();
                 return flown;
             }

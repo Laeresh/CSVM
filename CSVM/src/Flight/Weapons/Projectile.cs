@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CSVM.Effects;
+using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Hud;
 using CSVM.Mech3;
@@ -959,6 +960,39 @@ public sealed partial class ProjectilePool : Node3D
             var rig = body.Rig;
             into.AddVehicle(rig.WorldPosition, rig.WorldVelocity, rig.Team, rig.InPlay, rig);
         }
+    }
+
+    /// <summary>The aircraft <paramref name="self"/> is on the deepest predicted conflict with
+    /// (<see cref="AiPilot.ConflictDepth"/>), or null for none. Skips <paramref name="except"/>, a
+    /// pursuer's own quarry, and a racing aircraft, which nothing collides with.
+    /// ⚠ Do not drop the same-net skip: aircraft walking one net fly it as a formation, inside the
+    /// bubble, and the rule scatters them (docs/org/aiPilot.md).</summary>
+    public FlightController? DeepestConflict(FlightController self, object? except)
+    {
+        FlightController? deepest = null;
+        float worst = 0f;
+        var pos = self.WorldPosition;
+        var velocity = self.WorldVelocity;
+        int? net = self.Pilot?.Patrol?.Net.Id;
+        foreach (var body in _aircraft)
+        {
+            var rig = body.Rig;
+            if (ReferenceEquals(rig, self) || ReferenceEquals(rig, except) || !rig.Shootable)
+                continue;
+            if (net != null && rig.Pilot?.Patrol?.Net.Id == net)
+                continue;
+            var toOther = rig.WorldPosition - pos;
+            if (toOther.LengthSquared() > AiPilot.AvoidReachM * AiPilot.AvoidReachM)
+                continue;
+            float depth = AiPilot.ConflictDepth(toOther, rig.WorldVelocity - velocity, out _);
+            if (depth > worst)
+            {
+                worst = depth;
+                deepest = rig;
+            }
+        }
+
+        return deepest;
     }
 
     /// <summary>Appends the whole of the engine's first candidate pool: the aircraft roster and,
