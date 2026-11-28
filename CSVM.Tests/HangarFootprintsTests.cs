@@ -107,6 +107,80 @@ public sealed class HangarFootprintsTests
         Assert.Equal(new[] { crowns[0] }, CanopyClumps.OffHangars(crowns, new[] { 1.5f, 3f }, floors));
     }
 
+    /// <summary>Inside a 5 m clearance a plant 4.9 m off a building, past its own reach, is dropped and one 5.1 m off stands.
+    /// That holds for a ground cover card at its foot, along an edge and off a corner, a stamp and a crown.</summary>
+    [Theory]
+    [InlineData(4.9f, true)]
+    [InlineData(5.1f, false)]
+    public void TheClearanceRingsABuilding(float off, bool dropped)
+    {
+        var building = new HangarFootprints(System.Array.Empty<Vector2[]>(), new[] { Floor(0f) }, clearance: 5f);
+        Assert.Equal(dropped, building.Covers(10f + off, 2f));
+        var corner = new Vector2(10f, 4f) + (Vector2.One.Normalized() * off);
+        Assert.Equal(dropped, building.Covers(corner.X, corner.Y));
+        Assert.Equal(dropped, building.Covers(new Vector3(11.5f + off, 30f, 2f), 1.5f));
+        var crown = new CanopyClumps.NearCrown(new Vector3(13f + off, 30f, 2f), 1f, false, Colors.White, 0);
+        Assert.Equal(dropped, CanopyClumps.OffHangars(new[] { crown }, new[] { 3f }, building).Count == 0);
+    }
+
+    /// <summary>The shells cut the clearance out, plus the overlays' half-metre reach. A sliver 4.9 m off the building is
+    /// cut away and one 5.7 m off stays. The cut reads only the footprints near the piece.</summary>
+    [Theory]
+    [InlineData(4.9f, 0)]
+    [InlineData(5.7f, 1)]
+    public void TheShellsCutTheClearance(float off, int kept)
+    {
+        var building = new HangarFootprints(System.Array.Empty<Vector2[]>(), new[] { Floor(0f), Floor(1000f) }, clearance: 5f);
+        Vector3 a = new(10f + off, 0f, 1f), b = new(10.05f + off, 0f, 1f), c = new(10f + off, 0f, 1.5f);
+        var near = building.TrianglesNear(new Vector2(a.X - 1f, 0f), new Vector2(b.X + 1f, 2f));
+        Assert.Equal(building.Triangles.Count / 2, near.Count);
+        Assert.Equal(kept, GroundCoverShells.KeepOff(new[] { Vector3.Right, Vector3.Up, Vector3.Back }, a, b, c, near, anyHeight: true).Count);
+    }
+
+    /// <summary>A listed building stands by the hangars' rule and clears one hull per connected piece of its mesh. A village
+    /// in one mesh clears each house, not the ground between. The hangars stay the head of the outlines.</summary>
+    [Fact]
+    public void ABuildingClearsEachPieceOfItsMesh()
+    {
+        var gamez = MissionSetupTests.World();
+        gamez.Nodes[1].Children.Add(6);
+        gamez.Nodes.Add(new GameZNode { Kind = "Object3d", Name = "town_buildings", Index = 6, MeshIndex = 2 });
+        var town = new GameZMesh();
+        foreach (float x in new[] { 50f, 60f })
+        {
+            int at = town.Vertices.Count;
+            town.Vertices.AddRange(new[] { new Vector3(x, 0f, 0f), new Vector3(x + 4f, 0f, 0f), new Vector3(x + 4f, 3f, 4f), new Vector3(x, 3f, 4f) });
+            var quad = new GameZPolygon();
+            quad.VertexIndices.AddRange(new[] { at, at + 1, at + 2, at + 3 });
+            town.Polygons.Add(quad);
+        }
+        gamez.Meshes.Add(town);
+        var listed = new VegetationEntry { Buildings = new[] { "town_b*" } };
+
+        var floors = HangarFootprints.Of(gamez, isBuilding: listed.IsBuilding, clearance: 5f);
+        Assert.Equal(2, floors.HangarOutlines.Count);
+        Assert.Equal(4, floors.Outlines.Count);
+        Assert.True(floors.Covers(66.9f, 2f));
+        Assert.False(floors.Covers(59f, 12f));
+        Assert.Equal(1, HangarFootprints.Of(gamez, MissionSetupTests.Script("FindNode base", "NodeSetActive off"), isBuilding: listed.IsBuilding).Outlines.Count);
+        Assert.Equal(2, HangarFootprints.Of(gamez).Outlines.Count);
+    }
+
+    /// <summary>A building is a listed name, or a listed prefix ending in <c>*</c>, ignoring case.</summary>
+    [Fact]
+    public void ABuildingIsAListedNameOrPrefix()
+    {
+        var names = new[] { "grasshut", "g_tower*" };
+        Assert.True(HangarFootprints.IsBuilding("GrassHut", names));
+        Assert.False(HangarFootprints.IsBuilding("grasshut1", names));
+        Assert.True(HangarFootprints.IsBuilding("g_tower7", names));
+        Assert.False(HangarFootprints.IsBuilding("tower", names));
+    }
+
+    // A 10 x 4 m floor x metres along x.
+    private static Vector2[] Floor(float x) =>
+        HangarFootprints.Hull(new[] { new Vector2(x, 0), new Vector2(x + 10, 0), new Vector2(x + 10, 4), new Vector2(x, 4) });
+
     // Whether the fixture's rabaset1 floor (at the origin) and ctf_1 floor (20 m along x) stand.
     private static (bool Rearm, bool Flag) Standing(HangarFootprints floors) => (floors.Covers(5f, 2f), floors.Covers(25f, 2f));
 }
