@@ -181,7 +181,7 @@ public sealed class AiModeMachine
     /// <summary>Invented: engage nitro releases inside this range, the firing range.</summary>
     public const float NitroCloseEndRangeM = 500f;
 
-    /// <summary>Invented tune (#425): seconds after a release before engage nitro may start again.</summary>
+    /// <summary>Invented: seconds after a release before engage nitro may start again.</summary>
     public const float NitroCloseCooldownS = 20f;
 
     /// <summary>Activation radius, metres, player.json's <c>min_ai_active_dist</c> (2000 shipped),

@@ -104,6 +104,13 @@ the wingman is inside its 900 m gun range, so the approach does not use it up. S
 the enemy team like a mission's own structures, so an Engage at will wingman picks them as well as
 the flak.
 
+A wingman whose engine carries nitrous fires it to close on a target it chases from beyond 1000 m,
+and asks for its plane's top speed while the boost runs. It lets go inside 500 m, when the target
+turns its nose on it, when the chase ends, or when the tank runs dry, then waits 20 s before it may
+do so again. A wingman held on the formation station never fires it, and neither does one heading
+straight at a target that points back. A rival's pilot in a nitrous build closes the same way.
+Campaign and Instant Action AI keep the original's rule and fire nitro only to evade.
+
 ### Shot down: the relaunch
 
 Every **human** in the flight (the captain and each co-op guest) has **one relaunch per sortie**.
@@ -1017,7 +1024,6 @@ phase builds on it.
      hunt is offered a choice of endings.
    - **Alliances between pirate gangs**, and more factions from the lore, added as data.
    - **The remaining jobs**: the smuggling run, recon, rescue and the air race wager.
-   - **The AI's nitro engage** (#425), so a captain can send nitro-fitted wingmen in first.
    - **Liveries for the map nations**, which fly a default livery.
    - **A crate pickup hook, a bomb weapon type**, and time of day for generated worlds.
    - **An economy retune**, salvage value first, judged over a long career.
