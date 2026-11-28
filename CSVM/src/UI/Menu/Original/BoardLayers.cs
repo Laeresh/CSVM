@@ -34,4 +34,7 @@ public sealed class BoardLayers
 
     /// <summary>What is drawn over the finished screen: an open list, then a dialog over it.</summary>
     public List<BoardPanel> Overlays { get; } = new();
+
+    /// <summary>The board's authored width, 800 unless a screen module composes a wide career screen.</summary>
+    public int AuthoredWidth { get; set; } = Display.BoardFit.AuthoredWidth;
 }

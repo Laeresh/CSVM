@@ -127,6 +127,7 @@ internal sealed class ProcessMenu(Node parent, LaunchAudio audio, NetFlight net,
             () => new OriginalPresentation(parent, at.DataRoot, _originalLayout!, _aid ?? string.Empty, seatInput, spec.Labs.DebugJoin, at.Data)
             {
                 DebugPointer = spec.Labs.DebugPointer,
+                DebugWideBoard = spec.Labs.DebugWideBoard,
                 CampaignProfiles = profiles,
             });
         var host = new MenuHost(registry, _audio, exit);

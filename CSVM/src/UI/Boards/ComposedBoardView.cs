@@ -113,6 +113,13 @@ public sealed partial class ComposedBoardView : Control
     /// drawing.</summary>
     public ComposedBoard? Board => _board;
 
+    /// <summary>The authored width of <see cref="Board"/>, 800 while none is shown.</summary>
+    public int BoardWidth => _board?.AuthoredWidth ?? BoardFit.AuthoredWidth;
+
+    /// <summary>The window's fit for <see cref="Board"/>, which its draw and every pointer mapped
+    /// into its authored pixels read.</summary>
+    public BoardFit Fit => BoardFit.For(GetViewportRect().Size.X, GetViewportRect().Size.Y, BoardWidth);
+
     /// <summary>The live pictures a <see cref="BoardArtLibrary.Live"/> name resolves to, each a
     /// texture its owner renders into on its own, so nothing here repaints for it. The owner adds
     /// and removes its entry.</summary>
@@ -431,10 +438,10 @@ public sealed partial class ComposedBoardView : Control
     public override void _Draw()
     {
         var size = GetViewportRect().Size;
-        var fit = BoardFit.For(size.X, size.Y);
+        var fit = Fit;
         // A stereo root draws this on the theater screen, so only the board's own rect is grounded.
         // The letterbox would frame it in black against the dark room.
-        DrawRect(GetViewport().UseXR ? new Rect2(fit.X(0f), fit.Y(0f), fit.Length(BoardFit.AuthoredWidth), fit.Length(BoardFit.AuthoredHeight))
+        DrawRect(GetViewport().UseXR ? new Rect2(fit.X(0f), fit.Y(0f), fit.Length(BoardWidth), fit.Length(BoardFit.AuthoredHeight))
             : new Rect2(Vector2.Zero, size), Colors.Black);
         if (_board is not { } board)
         {
@@ -804,7 +811,7 @@ public sealed partial class ComposedBoardView : Control
         }
 
         RenderingServer.CanvasItemClear(_motion);
-        var fit = BoardFit.For(GetViewportRect().Size.X, GetViewportRect().Size.Y);
+        var fit = Fit;
         foreach (var picture in _moving)
         {
             if (Placed(fit, picture) is not { } placed)
@@ -1105,7 +1112,7 @@ public sealed partial class ComposedBoardView : Control
         }
 
         int points = Mathf.Max(1, Mathf.RoundToInt(fit.Length(HintFont)));
-        float width = fit.Length(BoardFit.AuthoredWidth);
+        float width = fit.Length(BoardWidth);
         if (_detail.Length > 0 || _footer.Length > 0)
         {
             // A scrim under the band, so it reads as something laid over the screen rather than as

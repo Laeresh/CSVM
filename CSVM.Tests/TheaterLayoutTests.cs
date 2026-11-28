@@ -157,6 +157,29 @@ public class TheaterLayoutTests
         Assert.Equal(new Rect2(0f, 0f, 1f, 1f), TheaterLayout.CutsceneRect(Vector2.Zero));
     }
 
+    // A wide board stands as tall as a 4:3 one, a third wider, still two texels per authored pixel.
+    [Theory]
+    [InlineData(640f, 720f, 2133, 2400)]
+    [InlineData(3072f, 3264f, 2133, 2267)]
+    public void AWideBoardIsTheSeatsHeightAtTwoTexelsAPixel(float w, float h, int surfaceX, int surfaceY)
+    {
+        var seat = TheaterLayout.Default;
+        var layout = new Vector2(w, h);
+        const int Wide = BoardFit.WideWidth;
+        var fit = BoardFit.For(w, h, Wide);
+        Assert.Equal(1200f, BoardFit.AuthoredHeight * fit.Scale * TheaterLayout.SurfaceScale(layout, Wide), 3);
+        Assert.Equal(new Vector2I(surfaceX, surfaceY), TheaterLayout.SurfaceSize(layout, Wide));
+        var size = seat.SizeM(layout, Wide);
+        Assert.Equal(seat.HeightM, size.Y * BoardFit.AuthoredHeight * fit.Scale / h, 4);
+        Assert.Equal(2.72f, size.X * 9600f / 9f * fit.Scale / w, 2);
+        var target = new Vector2(0.8f, 0.4f);
+        var hand = new Vector3(0.18f, -0.32f, -0.12f);
+        var hit = seat.Hit(hand, (seat.PointAt(target, layout, Wide) - hand).Normalized(), layout, Wide);
+        Assert.NotNull(hit);
+        Assert.Equal(target.X, hit!.Value.X, 4);
+        Assert.Equal(target.Y, hit.Value.Y, 4);
+    }
+
     [Fact]
     public void ARayAwayFromOrBesideTheScreenLandsNowhere()
     {

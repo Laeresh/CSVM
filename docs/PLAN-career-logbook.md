@@ -94,7 +94,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave A, the board's groundwork
 
 1. ☑ Size the wide authored space
-2. ☐ A board carries its authored width
+2. ☑ A board carries its authored width
 3. ☐ The open log draws over the chart's notes
 4. ☑ Previous-tab and next-tab commands
 
@@ -287,7 +287,63 @@ authored pixel. It needs a quad sized from the board's width (the Landed text, "
 the plaques only sit on the bottom edge at 4:3, so a global change to the constants is wrong. Keep
 the height at 600 so authored text and art sizes carry over (decision 3).
 
-## A2 ☐ A board carries its authored width
+## A2 ☑ A board carries its authored width
+
+**Landed.** A board carries its authored width, 800 by default and 1067 for a career screen, and
+the view, the Original presentation's pointer and the VR theater read it. Every 4:3 board goes
+through today's arithmetic. By file:
+- `Display/BoardFit.cs`: `WideWidth = 1067` and `For(w, h, authoredWidth)`. 800 returns the
+  two-argument fit unchanged; 1067 scales on `min(w * 9 / 9600, h / 600)` and centres a
+  `scale * 9600 / 9` wide rect; any other width throws.
+- `UI/Boards/ComposedBoard.cs`: `AuthoredWidth { get; init; }`, default 800, so no
+  `new ComposedBoard(` site changes.
+- `UI/Boards/ComposedBoardView.cs`: `BoardWidth` (the shown board's, 800 with none) and `Fit`, read
+  by the draw (with the grounded stereo rect), the moving layer and the hint band.
+- `UI/Menu/Original/BoardLayers.cs`: a settable `AuthoredWidth`, default 800, which
+  `OriginalShell.Compose` hands to the board. No screen module sets it yet; B12's router will.
+- `UI/Menu/Original/OriginalPresentation.cs`: the pointer and the hangar plane preview read
+  `_view.Fit`; `BoardWidth` for the launcher; `DebugWideBoard`, which rebuilds the composed board at
+  1067 with a frame overlay (magenta top and bottom, green sides, 4 authored px).
+- `Display/TheaterLayout.cs`: `SurfaceScale`, `SurfaceSize`, `SizeM`, `Hit` and `PointAt` take a
+  board width, default 800. `Display/TheaterScreen.cs`: `Build(..., Func<int>? boardWidth)`,
+  `BoardWidth`, a resize when the width changes, the width into `Hit`, and a `PointAt(uv)` that
+  `UI/Boards/TheaterPointer.cs` now draws its beam end through. `Launch/Launcher.cs` passes the
+  Original presentation's `BoardWidth` while no flight is live and 800 in flight, so a pause or
+  results board raised in flight never takes the size of a career board the menu last showed.
+- `Spec/LabSpec.cs` parses `--debug-wide-board`, `Launch/ProcessMenu.cs` hands it to the
+  presentation, and `docs/cli.md` has its bullet and index token.
+- Tests: `CSVM.Tests/BoardFitTests.cs` (the wide scale equals the 4:3 scale with `Assert.Equal` on
+  the floats at the nine 16:9 sizes A1 lists, 1366x768 included, origin 0 at the exact ones and
+  under half a pixel at 1366x768; 60 px bars at 1920x1200 and 150 px at 1600x1200; the 800 overload
+  unchanged; 1:1 with no area; another width refused) and two wide cases in
+  `CSVM.Tests/TheaterLayoutTests.cs` (two texels a pixel, surfaces 2133x2400 and 2133x2267, 1.53 m
+  tall, 2.72 m wide, a hand ray through `PointAt` returning its point).
+- Docs: the `BoardFit`, `TheaterScreen` and `TheaterLayout` entries in
+  `docs/architecture/Display.md`, the `ComposedBoard` and `ComposedBoardView` entries in
+  `docs/architecture/UI.md`.
+
+*The goldens.* `menu-original-flag` and `menu-original-xr-sim`, captured alone through
+`RunProbe.ps1` with each shot's manifest arguments plus `--frames=120 --screenshot=`, print
+`71b76771dfccbedf890f62b496c66d57` and `a7c752703699b0cce5170bf3a0a95b57`. Neither is the manifest's
+pin (`a08b627a5213e1b21b348982e3b05e00`, `a848f72435d1dec06106bd80cee6c21a`), but the same two runs on the career branch's tree without A2 (the
+diff reverse-applied, rebuilt, then re-applied) print the same two hashes, on the manifest's GPU
+(RTX 5080 / 1.4.357). A2 moves neither shot; the release-tier pins were already stale on the
+career branch. With `--debug-wide-board` added the two shots print `3e48a23bcde10024501afe829cec0c11` and `39444899094fa6e7b88e347b83109d19`, so
+the wide path can move them.
+
+*The wide captures* (`--menu --presentation=original --debug-wide-board --det --mute
+--frames=120`): at 1920x1080 the frame's magenta runs from row 0 to row 1079 and its green from
+column 0 to column 1919, no bars; at 1920x1200 the board spans rows 60 to 1139 under 60 black rows
+each side, columns 0 to 1919; at 1600x1200 rows 150 to 1049 under 150-row bars, columns 0 to 1599.
+The 800-wide backdrop film ends at x = 800, and right of it is the view's black ground, since no
+4:3 screen carries art there. Under
+`--xr-sim` the theater logs `layout 640x720 drawn at 2133x2400, screen 2.72x3.06 m` against the 4:3
+board's `1600x1800, screen 2.04x2.295 m`. The captures are in the orchestrator's
+`.scratch/logbook/captures/A2/`, with the xr-sim one.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A board composed at 1067x600 fills a 16:9 window edge to edge, letterboxes on other
 shapes, and maps the pointer correctly; every existing board draws exactly as before.

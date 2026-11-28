@@ -128,7 +128,7 @@ public sealed partial class TheaterPointer : Node3D
             if (_theater.Hit(from, dir) is { } uv)
             {
                 at = _theater.LayoutPoint(uv);
-                Draw(from, _theater.Layout.PointAt(uv, _theater.LayoutSize), true);
+                Draw(from, _theater.PointAt(uv), true);
             }
             else
             {

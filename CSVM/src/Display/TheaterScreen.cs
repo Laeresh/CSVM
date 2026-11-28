@@ -56,6 +56,7 @@ public sealed partial class TheaterScreen : Node3D
     private Func<bool> _flightLive = null!;
     private Func<TheaterCutscene?> _cutscene = () => null;
     private Func<float> _interocular = () => StereoPair.DefaultInterocularM;
+    private Func<int> _boardWidth = () => BoardFit.AuthoredWidth;
     private bool _eyeFeed;
     private CanvasRehost _rehost = null!;
     private ShaderMaterial _screenMaterial = null!;
@@ -84,6 +85,9 @@ public sealed partial class TheaterScreen : Node3D
     /// <summary>The root's 2D layout size the screen shows, which the hosted controls lay out in.
     /// Under a stereo root it is one eye's render target, which Godot sizes from the runtime.</summary>
     public Vector2 LayoutSize { get; private set; }
+
+    /// <summary>The authored width of the board the screen is sized for at the last resize.</summary>
+    public int BoardWidth { get; private set; } = BoardFit.AuthoredWidth;
 
     /// <summary>The surround's opacity at the last <see cref="Refresh"/>: 1 with no flight live,
     /// <see cref="DimOpacity"/> behind a board in flight, else 0.</summary>
@@ -114,11 +118,11 @@ public sealed partial class TheaterScreen : Node3D
     /// <summary>Builds the screen over the 2D of <paramref name="root"/>. The XR origin's pose comes
     /// from <paramref name="origin"/>, whether a flight is on view from <paramref name="flightLive"/>,
     /// and a presenting cutscene from <paramref name="cutscene"/>, its pair <paramref name="interocular"/>
-    /// metres apart. The <paramref name="camera"/> takes the plain environment while no flight is on view
-    /// or a cutscene plays. With <paramref name="eyeFeed"/> the quad is placed from the eye feed's
-    /// globals. The caller adds the node to the tree.</summary>
+    /// metres apart. The shown board's authored width comes from <paramref name="boardWidth"/>, 800 if null.
+    /// The <paramref name="camera"/> takes the plain environment while no flight is on view or a cutscene
+    /// plays. With <paramref name="eyeFeed"/> the quad is placed from the eye feed's globals. The caller adds it.</summary>
     public static TheaterScreen Build(Viewport root, Camera3D? camera, Func<Transform3D> origin, Func<bool> flightLive, bool eyeFeed,
-        Func<TheaterCutscene?>? cutscene = null, Func<float>? interocular = null)
+        Func<TheaterCutscene?>? cutscene = null, Func<float>? interocular = null, Func<int>? boardWidth = null)
     {
         var theater = new TheaterScreen
         {
@@ -139,6 +143,11 @@ public sealed partial class TheaterScreen : Node3D
         if (interocular != null)
         {
             theater._interocular = interocular;
+        }
+
+        if (boardWidth != null)
+        {
+            theater._boardWidth = boardWidth;
         }
 
         theater.Surface = new SubViewport
@@ -187,7 +196,10 @@ public sealed partial class TheaterScreen : Node3D
     /// <summary>Where a pointer ray, given in the XR origin's frame, meets the screen. (0, 0) is the
     /// top left and (1, 1) the bottom right; null when it misses. See <see cref="TheaterLayout.Hit"/>.</summary>
     public Vector2? Hit(Vector3 fromInOrigin, Vector3 dirInOrigin) =>
-        LayoutSize.Y > 0f ? Layout.Hit(fromInOrigin, dirInOrigin, LayoutSize) : null;
+        LayoutSize.Y > 0f ? Layout.Hit(fromInOrigin, dirInOrigin, LayoutSize, BoardWidth) : null;
+
+    /// <summary>Where a screen point stands in the XR origin's frame. See <see cref="TheaterLayout.PointAt"/>.</summary>
+    public Vector3 PointAt(Vector2 uv) => Layout.PointAt(uv, LayoutSize, BoardWidth);
 
     /// <summary>The point of the root's 2D layout a screen point shows. A pointer's mouse event
     /// carries it into the root through <c>PushInput(event, true)</c>, as the hosted controls' own
@@ -223,9 +235,11 @@ public sealed partial class TheaterScreen : Node3D
     {
         RestoreMask();
         Vector2 layout = _root.GetVisibleRect().Size;
-        if (layout != LayoutSize && layout.X >= 1f && layout.Y >= 1f)
+        // A width change is a screen change between a wide board and a 4:3 one.
+        int width = _boardWidth();
+        if ((layout != LayoutSize || width != BoardWidth) && layout.X >= 1f && layout.Y >= 1f)
         {
-            Resize(layout);
+            Resize(layout, width);
         }
 
         bool live = _flightLive();
@@ -441,7 +455,7 @@ public sealed partial class TheaterScreen : Node3D
         }
     }
 
-    private void Resize(Vector2 layout)
+    private void Resize(Vector2 layout, int boardWidth)
     {
         if (LayoutSize == Vector2.Zero)
         {
@@ -449,12 +463,13 @@ public sealed partial class TheaterScreen : Node3D
         }
 
         LayoutSize = layout;
+        BoardWidth = boardWidth;
         var size2d = new Vector2I(Mathf.RoundToInt(layout.X), Mathf.RoundToInt(layout.Y));
-        Surface.Size = TheaterLayout.SurfaceSize(layout);
+        Surface.Size = TheaterLayout.SurfaceSize(layout, boardWidth);
         Surface.Size2DOverride = size2d;
         // Text on a hosted layer is rasterised at the root's oversampling, not the surface's.
-        _root.OversamplingOverride = TheaterLayout.SurfaceScale(layout);
-        _quad.Size = Layout.SizeM(layout);
+        _root.OversamplingOverride = TheaterLayout.SurfaceScale(layout, boardWidth);
+        _quad.Size = Layout.SizeM(layout, boardWidth);
         var rect = TheaterLayout.CutsceneRect(layout);
         _screenMaterial.SetShaderParameter("cutscene_rect", new Vector4(rect.Position.X, rect.Position.Y, rect.Size.X, rect.Size.Y));
         var inv = CultureInfo.InvariantCulture;

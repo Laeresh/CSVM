@@ -392,6 +392,14 @@ public sealed class OriginalPresentation : IMenuPresentation
     /// nobody at the controls. Null leaves the mouse alone.</summary>
     public (float X, float Y, bool Down, bool Right)? DebugPointer { get; set; }
 
+    /// <summary>The capture aid <c>--debug-wide-board</c>: every screen composes at
+    /// <see cref="BoardFit.WideWidth"/> with a coloured frame on its four edges. A shot then shows
+    /// where a wide board ends.</summary>
+    public bool DebugWideBoard { get; set; }
+
+    /// <summary>The authored width of the board on show, which the theater screen sizes its quad by.</summary>
+    public int BoardWidth => _view?.BoardWidth ?? BoardFit.AuthoredWidth;
+
     /// <summary>The pad bookkeeping while built, for the suites that read seat 0's claim back.</summary>
     public MenuSeatDevices? Devices => _devices;
 
@@ -969,8 +977,8 @@ public sealed class OriginalPresentation : IMenuPresentation
             SyncControlsSeats();
         }
 
-        var size = _view.GetViewportRect().Size;
-        var fit = BoardFit.For(size.X, size.Y);
+        // The board drawn last frame: on a frame the screen changes width, the next frame corrects it.
+        var fit = _view.Fit;
         changed |= TickBriefing(dt);
         changed |= _shell.Career?.AdvanceVoyage(dt) ?? false;
         // The network door is stepped every frame whatever shows. A guest arriving, a search
@@ -1172,6 +1180,25 @@ public sealed class OriginalPresentation : IMenuPresentation
 
     private static Color ToColor(MenuLayoutColor c) => new(c.R / 255f, c.G / 255f, c.B / 255f, 1f);
 
+    // The --debug-wide-board frame: four 4 px fills on the wide board's edges, over everything.
+    private static ComposedBoard Widened(ComposedBoard board)
+    {
+        const int W = BoardFit.WideWidth, H = BoardFit.AuthoredHeight, T = 4;
+        var frame = new BoardPanel(
+            new[]
+            {
+                new BoardFill(0, 0, W, T, 255, 0, 255), new BoardFill(0, H - T, W, T, 255, 0, 255),
+                new BoardFill(0, 0, T, H, 0, 255, 0), new BoardFill(W - T, 0, T, H, 0, 255, 0),
+            },
+            Array.Empty<BoardPicture>(),
+            Array.Empty<BoardLine>());
+        return new ComposedBoard(board.Pictures, board.Strokes, board.Lines, board.Plaques, board.Notes,
+            board.Backdrop, board.Fills, board.Overlays.Append(frame).ToList())
+        {
+            AuthoredWidth = W,
+        };
+    }
+
     // An aid's trailing count: the digits after its last colon, else 0 (the lives aid's unlimited
     // reading, the board's empty manifest). Each aid clamps its own, so an out-of-range argument
     // poses the nearest state rather than failing.
@@ -1283,7 +1310,7 @@ public sealed class OriginalPresentation : IMenuPresentation
         }
 
         // Rendered at the picture's drawn size, so it stays sharp at any window size.
-        var fit = BoardFit.For(_view.GetViewportRect().Size.X, _view.GetViewportRect().Size.Y);
+        var fit = _view.Fit;
         _planePreview!.Size = new Vector2I(Math.Max(1, (int)(rect.Width * fit.Scale)), Math.Max(1, (int)(rect.Height * fit.Scale)));
         _planePreview.Show(pose, browsing: hangar!.OpenHangarDropdown == OriginalHangarScreen.AirframeDropKey);
         float dragX = 0f, dragY = 0f;
@@ -1819,7 +1846,8 @@ public sealed class OriginalPresentation : IMenuPresentation
                 : _shell.CampaignPage == CampaignScreen.Cabin ? CabinPalette
                 : _shell.CampaignPage is { } campaign ? CampaignBoards.Palette(campaign)
                 : _palette;
-            _view.Show(_shell.Compose(), palette, string.Empty, string.Empty);
+            var board = _shell.Compose();
+            _view.Show(DebugWideBoard ? Widened(board) : board, palette, string.Empty, string.Empty);
         }
     }
 

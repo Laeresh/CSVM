@@ -154,6 +154,9 @@ public sealed record LabSpec
     /// its scroll (<see cref="CSVM.UI.Boards.BoardMarquee"/>), so a shot shows a long caption part
     /// way through. Null = not asked for, and <c>--det</c> then holds the start.</summary>
     public double? DebugMarquee { get; private set; }
+    /// <summary><c>--debug-wide-board</c> (the Original presentation only): compose every screen
+    /// 1067 wide with a coloured frame on its edges. A capture then shows where a wide board ends.</summary>
+    public bool DebugWideBoard { get; private set; }
     public bool MarkersOverlay { get; private set; }
     public bool WeaponLab { get; private set; }
     public string? WeaponSelect { get; private set; }
@@ -314,6 +317,7 @@ public sealed record LabSpec
         else if (arg == "--debug-targets") { DebugTargets = true; }
         else if (arg.StartsWith("--debug-join=")) { DebugJoin = int.Parse(arg["--debug-join=".Length..]); }
         else if (arg.StartsWith("--debug-pointer=")) { DebugPointer = ParseDebugPointer(arg["--debug-pointer=".Length..]); }
+        else if (arg == "--debug-wide-board") { DebugWideBoard = true; }
         else if (arg.StartsWith("--debug-marquee=")) { DebugMarquee = double.TryParse(arg["--debug-marquee=".Length..], NumberStyles.Float, CultureInfo.InvariantCulture, out double phase) ? Math.Max(0d, phase) : null; }
         else if (arg == "--debug-scoreboard") { DebugScoreboard = true; }
         else if (arg == "--debug-scores") { DebugScores = true; }

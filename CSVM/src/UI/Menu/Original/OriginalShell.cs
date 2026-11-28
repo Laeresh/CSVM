@@ -1285,7 +1285,10 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         }
 
         return new ComposedBoard(layers.Pictures, layers.Strokes, layers.Lines, layers.Plaques, layers.Notes,
-            backdrop: layers.Backdrop, fills: layers.Fills, overlays: layers.Overlays);
+            backdrop: layers.Backdrop, fills: layers.Fills, overlays: layers.Overlays)
+        {
+            AuthoredWidth = layers.AuthoredWidth,
+        };
     }
 #pragma warning restore SA1202
 

@@ -10,6 +10,8 @@ scale on both axes, the board centred, the remainder letterboxed. A `record stru
 element goes through the same mapping and only the scale changes; a viewport with no area falls back
 to 1:1 rather than a scale nothing can draw at. The rejected alternatives and why the art is sampled
 nearest are in [../org/campaign-board.md](../org/campaign-board.md), and bind every campaign screen.
+A career screen is authored 1067 wide (`WideWidth`, the same 600 rows) and fits through the three-argument `For`, whose two-argument twin keeps the 800 board's arithmetic. The wide fit scales on the exact 16:9 of 600 rows, `min(w * 9 / 9600, h / 600)`, not on 1067: a fit on 1067 is width-limited at every 16:9 window (1.79944 at 1920x1080, not 1.8) and samples the art on another nearest grid.
+The wide scale therefore equals the 4:3 board's bit for bit at a 16:9 window, and the 1067th column's third of a pixel is clipped (`CSVM.Tests/BoardFitTests.cs`).
 
 ## src/Display/ChromeType.cs
 The type scale for chrome the original never painted, read by the join board, the in-flight
@@ -82,7 +84,7 @@ the controls keep the root's layout and input. Its geometry and resolution are `
 With no flight live it stands in a dark surround and the camera takes a plain environment, so no AgX
 or glow touches the boards; in flight a board or cinema raises it over the world dimmed to 60 %, and a presenting cutscene in the full surround with the plain environment: two `SubViewport`s draw the world from `StereoPair.cs`'s cameras, and the shader picks each eye's picture by `VIEW_INDEX` in the board's 4:3 rect, under any board, and shows only the film rows between the card's bars (`CutsceneController.FilmRows`). For that frame the camera's mask is cut to `HeadsetLayer` alone, after the pair has read it, and put back before the next physics and process pass, so the headset draws no world, sky or sun shadow behind the surround.
 Its geometry stands on `CullLayers.HeadsetLayer`, which the pair leaves out, so it never draws into its own picture. Its render priorities sit over `HeadLockedQuads`'
-fade and under `ComfortQuads.cs`' fade, which `BoardShown` drops under it. `Launch/Launcher.cs` builds it beside `XrSession`; the laser (`TheaterPointer.cs`) reaches it through `Hit` and `LayoutPoint`.
+fade and under `ComfortQuads.cs`' fade, which `BoardShown` drops under it. `Launch/Launcher.cs` builds it beside `XrSession`; the laser (`TheaterPointer.cs`) reaches it through `Hit`, `PointAt` and `LayoutPoint`. `Build`'s `boardWidth` names the shown board's authored width (`BoardWidth`): the launcher passes the Original menu's while no flight is live, 800 otherwise, and `Refresh` resizes the surface and quad when it changes, which is at a screen change.
 
 ## src/Display/CanvasRehost.cs
 Draws the root viewport's canvas layers of chosen numbers into a SubViewport through
@@ -100,6 +102,7 @@ it in flight, where a pointer ray meets it and where a screen point stands (`Poi
 plays in the inscribed board's rect (`CutsceneRect`), each eye drawn at `CutsceneSize`, the board's
 4:3 at the same two texels. Under a stereo root the layout is one eye's render target, sized by the
 runtime. Pinned by `CSVM.Tests/TheaterLayoutTests.cs`.
+`SurfaceScale`, `SurfaceSize`, `SizeM`, `Hit` and `PointAt` take the board's width (800 by default): a 1067 board stands the seat's 1.53 m tall and 2.72 m wide, still two texels a pixel, where at the 800 quad it would draw at three quarters of that on 1.5 texels. The cutscene rect stays the 800 board's.
 
 ## src/Display/StereoPair.cs
 The 3D-cinema pair a cutscene plays as on the theater screen, engine-free, and `TheaterCutscene`, the

@@ -825,7 +825,10 @@ public partial class Launcher : Node3D
                 cutscene: () => rig is { Screening: true, Pane: { } pane } && _session?.Cutscene is { } film
                     ? new Display.TheaterCutscene(pane.Camera, Display.StereoPair.ConvergenceM(Mathf.Abs(film.CardBox.GetCenter().Z)), film.FilmRowsShown)
                     : null,
-                interocular: () => XrEyeFeed.InterocularM);
+                interocular: () => XrEyeFeed.InterocularM,
+                // A board raised in flight is a 4:3 one, whatever the menu last showed.
+                boardWidth: () => !flightLive() && _menu.Host?.Active is UI.Menu.Original.OriginalPresentation original
+                    ? original.BoardWidth : Display.BoardFit.AuthoredWidth);
             AddChild(_theater);
             // The hand controllers' laser pointer on it, since the desktop mouse cannot reach the
             // eye-size layout a stereo root lays its 2D out in.

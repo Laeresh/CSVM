@@ -19,6 +19,38 @@ public readonly record struct BoardFit(float Scale, float OriginX, float OriginY
     /// assumes: the button plaques hang off the bottom edge and only sit there at this ratio.</summary>
     public const int AuthoredHeight = 600;
 
+    /// <summary>A career screen's authored width: the 16:9 of <see cref="AuthoredHeight"/> rows,
+    /// rounded up. Its last column overhangs by a third of a pixel, which the window clips.</summary>
+    public const int WideWidth = 1067;
+
+    /// <summary>The fit for a board <paramref name="authoredWidth"/> wide, either
+    /// <see cref="AuthoredWidth"/> or <see cref="WideWidth"/>. ⚠ The wide fit scales on the exact
+    /// 16:9 of 600 rows, not on 1067. Its scale then equals the 4:3 board's at a 16:9 window, as
+    /// nearest sampling needs (docs/architecture/Display.md on BoardFit).</summary>
+    public static BoardFit For(float viewportWidth, float viewportHeight, int authoredWidth)
+    {
+        if (authoredWidth == AuthoredWidth)
+        {
+            return For(viewportWidth, viewportHeight);
+        }
+
+        if (authoredWidth != WideWidth)
+        {
+            throw new ArgumentOutOfRangeException(nameof(authoredWidth), authoredWidth, "a board is 800 or 1067 wide");
+        }
+
+        float scale = Math.Min(viewportWidth * 9f / 9600f, viewportHeight / AuthoredHeight);
+        if (!(scale > 0f))
+        {
+            scale = 1f;
+        }
+
+        return new BoardFit(
+            scale,
+            (viewportWidth - (scale * 9600f / 9f)) / 2f,
+            (viewportHeight - (AuthoredHeight * scale)) / 2f);
+    }
+
     /// <summary>The fit for a viewport of the given size. A viewport with no area at all (a
     /// window being restored) falls back to 1:1 rather than a zero scale nothing can draw at.</summary>
     public static BoardFit For(float viewportWidth, float viewportHeight)

@@ -570,6 +570,10 @@ public sealed class ComposedBoard
     /// dialog raised over it.</summary>
     public IReadOnlyList<BoardPanel> Overlays { get; }
 
+    /// <summary>The authored space's width: <see cref="BoardFit.AuthoredWidth"/>, or
+    /// <see cref="BoardFit.WideWidth"/> for a career screen. The height is 600 either way.</summary>
+    public int AuthoredWidth { get; init; } = BoardFit.AuthoredWidth;
+
     /// <summary>The strip frame a plaque draws. A four-frame strip inks the state into the art
     /// itself; a one-frame plaque keeps frame 0 and changes its label's font instead, which is
     /// what the briefing's <c>BtnLabelNormal</c>/<c>Rollover</c>/<c>Activate</c> triad is.</summary>
