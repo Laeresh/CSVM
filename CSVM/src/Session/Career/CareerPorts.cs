@@ -100,10 +100,10 @@ public static class CareerPorts
             throw new JsonException("a port needs an id, a name, a world, a region and a nation, and the table a port");
         }
 
-        // The one biome is the desert over its borrowed chapter, which the launch and the briefing build it on.
-        if (rows.Any(r => r.Biome != null && (r.Biome != GeneratedWorld.Biome || r.World != GeneratedWorld.Chapter || string.IsNullOrEmpty(r.Place))))
+        // A biome flies over the chapter its profile borrows, which the launch and the briefing build it on.
+        if (rows.Any(r => r.Biome != null && (BiomeProfile.Named(r.Biome) is not { } biome || biome.Biome != r.Biome || r.World != biome.Chapter || string.IsNullOrEmpty(r.Place))))
         {
-            throw new JsonException($"a port's biome is {GeneratedWorld.Biome} over {GeneratedWorld.Chapter}, with a place");
+            throw new JsonException($"a port's biome is one of {string.Join(", ", BiomeProfile.Known)}, over the chapter its profile borrows, with a place");
         }
 
         return rows.Select(r => new Port(r.Id!, r.Name!, r.World!, r.Region!.Value, r.Lat, r.Lon, r.Shipyard, r.Nation!, r.Lawless, r.Biome, r.Place)).ToArray();

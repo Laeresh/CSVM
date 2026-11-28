@@ -243,13 +243,14 @@ public sealed class CareerDirector
             // A generated world's sites come from its own ground: the borrowed chapter's nets, starts
             // and zeppelins stand over ground it no longer has. Its zeppelin records are re-placed over
             // that ground (A20). A strike's base is pinned in both.
-            grid = spec.World.GeneratedSeed is { } desert ? GeneratedSites.Desert(desert, contract, spec.World.GeneratedCoast) : null;
+            grid = spec.World.GeneratedSeed is { } generatedSeed && spec.World.GeneratedBiome is { } biome
+                ? GeneratedSites.Solve(biome, generatedSeed, contract, spec.World.GeneratedCoast) : null;
             var chapterSites = CareerSorties.HarvestSites(world, root, chapter, missionZrdr);
             var harvested = grid != null ? GeneratedSites.From(grid, hulls: chapterSites.Zeppelins) : chapterSites;
             catalogue = grid != null ? harvested : CareerLandSites.Load().OnLand(world, harvested);
             mission = CareerSorties.Generate(world, contract, catalogue, wingmen, contract.Job is JobType.Bounty or JobType.Duel ? AceNames.Load() : null, ace,
                 (DefenceKind)(spec.World.CareerSortie?.Defence?.Kind ?? 0));
-            Log.Info("core", $"career: {(spec.World.GeneratedSeed is { } over ? $"generated {GeneratedWorld.Biome} {over} over {world}" : world)} catalogue: {catalogue.Routes.Count} routes, {catalogue.GroundCandidates.Count} of {harvested.GroundCandidates.Count} ground candidates on land, {catalogue.Spawns.Count} mission starts, {catalogue.Zeppelins.Count} zeppelin starts");
+            Log.Info("core", $"career: {(spec.World.GeneratedSeed is { } over ? $"generated {spec.World.GeneratedBiome} {over} over {world}" : world)} catalogue: {catalogue.Routes.Count} routes, {catalogue.GroundCandidates.Count} of {harvested.GroundCandidates.Count} ground candidates on land, {catalogue.Spawns.Count} mission starts, {catalogue.Zeppelins.Count} zeppelin starts");
             if (mission?.Zeppelin is { } moored)
             {
                 hull = Zeppelins.Load(missionZrdr(world, moored.Mission)).FirstOrDefault(d => d.Node.Equals(moored.Node, StringComparison.OrdinalIgnoreCase));

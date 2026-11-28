@@ -17,15 +17,13 @@ namespace CSVM.Mech3;
 /// </summary>
 public sealed class SeamTiles
 {
-    /// <summary>The shipped desert set, read through Godot so an exported build finds it in the pck.</summary>
-    public const string DesertPath = "res://data/generated_tiles/desert.json";
-
-    private SeamTiles(float cellMetres, int samples, int quads, IReadOnlyList<Tile> tiles)
+    private SeamTiles(float cellMetres, int samples, int quads, IReadOnlyList<Tile> tiles, BiomeProfile? profile)
     {
         CellMetres = cellMetres;
         Samples = samples;
         Quads = quads;
         Tiles = tiles;
+        Profile = profile;
     }
 
     /// <summary>A tile's side, metres.</summary>
@@ -39,28 +37,39 @@ public sealed class SeamTiles
 
     public IReadOnlyList<Tile> Tiles { get; }
 
-    /// <summary>Reads the shipped desert set. Null, and an error logged, when it is missing or bad.</summary>
-    public static SeamTiles? LoadDesert()
+    /// <summary>The biome profile the set is laid with, read from beside it. Null for a set parsed without one, which
+    /// <see cref="GeneratedWorld"/> does not lay.</summary>
+    public BiomeProfile? Profile { get; }
+
+    /// <summary>Reads <paramref name="biome"/>'s shipped set, <c>&lt;biome&gt;.json</c> beside its profile, through Godot so an
+    /// exported build finds it in the pck. Null, and an error logged, when the biome is unknown or its set missing or bad.</summary>
+    public static SeamTiles? Load(string biome)
     {
-        if (!Godot.FileAccess.FileExists(DesertPath))
+        if (BiomeProfile.Named(biome) is not { } profile)
         {
-            Utils.Log.Error("world", $"generated world: {DesertPath} not found");
+            Utils.Log.Error("world", $"generated world: no biome '{biome}', the known are {string.Join(", ", BiomeProfile.Known)}");
+            return null;
+        }
+        string path = $"{BiomeProfile.Folder}/{profile.Biome}.json";
+        if (!Godot.FileAccess.FileExists(path))
+        {
+            Utils.Log.Error("world", $"generated world: {path} not found");
             return null;
         }
         try
         {
-            return Parse(Encoding.UTF8.GetString(Godot.FileAccess.GetFileAsBytes(DesertPath)));
+            return Parse(Encoding.UTF8.GetString(Godot.FileAccess.GetFileAsBytes(path)), profile);
         }
         catch (Exception e) when (e is JsonException or FormatException or InvalidOperationException or KeyNotFoundException)
         {
-            Utils.Log.Error("world", $"generated world: {DesertPath} unreadable: {e.Message}");
+            Utils.Log.Error("world", $"generated world: {path} unreadable: {e.Message}");
             return null;
         }
     }
 
-    /// <summary>Parses a tile file's text, no file IO and no engine call. Throws on a tile whose
-    /// grids are the wrong size.</summary>
-    public static SeamTiles Parse(string json)
+    /// <summary>Parses a tile file's text, laid with <paramref name="profile"/>, no file IO and no engine call. Throws on a
+    /// tile whose grids are the wrong size.</summary>
+    public static SeamTiles Parse(string json, BiomeProfile? profile = null)
     {
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
@@ -126,7 +135,7 @@ public sealed class SeamTiles
                     : Array.Empty<(float X, float Z)[]>(),
             });
         }
-        return new SeamTiles(root.GetProperty("cell_metres").GetSingle(), samples, quads, tiles);
+        return new SeamTiles(root.GetProperty("cell_metres").GetSingle(), samples, quads, tiles, profile);
     }
 
     /// <summary>The cell step across <paramref name="side"/>: +x, +z, -x, -z.</summary>

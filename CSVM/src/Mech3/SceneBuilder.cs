@@ -238,7 +238,7 @@ public sealed class SceneBuilder
         "uniform sampler2D ground_normal_tex : filter_linear_mipmap_anisotropic, repeat_enable;";
 
     /// <summary>The ground normal arm's fragment lines, after ALBEDO. The map stores x along +u and y along +v
-    /// (<c>desert_ground.py</c>). The frame is read off screen derivatives, so a mirrored repeat turns its frame with
+    /// (<c>ground_textures.py</c>). The frame is read off screen derivatives, so a mirrored repeat turns its frame with
     /// its UVs. ⚠ Keep them outside any branch: they read screen derivatives.</summary>
     internal const string GroundNormalLines = $$"""
             vec3 gn_dp1 = dFdx(VERTEX);

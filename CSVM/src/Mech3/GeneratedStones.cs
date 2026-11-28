@@ -7,8 +7,8 @@ using Godot;
 namespace CSVM.Mech3;
 
 /// <summary>
-/// Stones on the generated desert under Rich: our own low-poly rocks, built in code on the desert's rock
-/// material. They take the ground's texture, normal map, light and fog. Scree crowds the quads beside rock,
+/// Stones on a generated world under Rich: our own low-poly rocks, built in code on the biome's rock
+/// material, at the profile's rates and sizes. They take the ground's texture, normal map, light and fog. Scree crowds the quads beside rock,
 /// rock carries some, and open ground carries few, scaled by the density noise and none on bare ground.
 /// Never solid. Drawn per partition cell under the clutter fade, and copied past the map edge.
 /// Module entry: docs/architecture/Mech3.md on src/Mech3/GeneratedStones.cs.
@@ -55,29 +55,11 @@ public sealed class GeneratedStones
     /// <summary>Every stone placed, empty until the first <see cref="Follow"/> with Rich on.</summary>
     public IReadOnlyList<Stone> Stones => _stones;
 
-    // TUNE. Stones a hectare on a quad beside rock (scree), on gentle rock, and on open scrub and sand.
-    // The density noise scales open ground's from 0 (bare) through 1 (neutral) to 2.
-    internal static float ScreePerHa => Tune.ScreePerHa;
-    internal static float RockPerHa => Tune.RockPerHa;
-    internal static float ScrubPerHa => Tune.ScrubPerHa;
-    internal static float SandPerHa => Tune.SandPerHa;
-
-    // TUNE. No stone rests on a quad steeper than this, as a tangent (35 degrees).
-    internal static float MaxSlope => Tune.MaxSlope;
-
-    // TUNE. Sizes across in metres; open ground's lean small, scree's reach boulders.
-    internal static float OpenMinM => Tune.OpenMinM;
-    internal static float OpenMaxM => Tune.OpenMaxM;
-    internal static float ScreeMinM => Tune.ScreeMinM;
-    internal static float ScreeMaxM => Tune.ScreeMaxM;
-
-    private static BiomeProfile.StoneTune Tune => GeneratedWorld.Profile.Stones;
-
     /// <summary>The stones over a generated world, null over a chapter's own world or one built with no stone meshes.</summary>
     public static GeneratedStones? Create(GameZ gamez, SceneBuilder scene) =>
         gamez.Generated is { StoneMeshes.Count: Variants } grid ? new GeneratedStones(scene, grid, grid.StoneMeshes.ToArray()) : null;
 
-    /// <summary>Adds the stone shapes to <paramref name="gamez"/> on <paramref name="material"/>, the desert's rock,
+    /// <summary>Adds the stone shapes to <paramref name="gamez"/> on <paramref name="material"/>, the biome's rock,
     /// and returns their mesh indices. No node draws them; <see cref="Follow"/> instances them.</summary>
     public static int[] AddMeshes(GameZ gamez, int material)
     {
@@ -119,19 +101,21 @@ public sealed class GeneratedStones
         return copy;
     }
 
-    /// <summary>Stones a hectare on one 64 m quad: none past <see cref="MaxSlope"/>, else rock's or scree's own rate.
+    /// <summary>Stones a hectare on one 64 m quad at the biome's <paramref name="t"/>: none past its
+    /// <see cref="BiomeProfile.StoneTune.MaxSlope"/>, else rock's or scree's own rate.
     /// Open ground takes its rate times <paramref name="density"/>, the density noise's factor (0 bare, 2 densest). The sea, paving and beach take none.</summary>
-    internal static float PerHectare(GeneratedWorld.Ground ground, bool scree, float slope, float density) =>
-        slope > MaxSlope || ground is GeneratedWorld.Ground.Water or GeneratedWorld.Ground.Paved or GeneratedWorld.Ground.Beach ? 0f
-        : ground == GeneratedWorld.Ground.Rock ? RockPerHa
-        : scree ? ScreePerHa
-        : (ground == GeneratedWorld.Ground.Scrub ? ScrubPerHa : SandPerHa) * density;
+    internal static float PerHectare(BiomeProfile.StoneTune t, GeneratedWorld.Ground ground, bool scree, float slope, float density) =>
+        slope > t.MaxSlope || ground is GeneratedWorld.Ground.Water or GeneratedWorld.Ground.Paved or GeneratedWorld.Ground.Beach ? 0f
+        : ground == GeneratedWorld.Ground.Rock ? t.RockPerHa
+        : scree ? t.ScreePerHa
+        : (ground == GeneratedWorld.Ground.Scrub ? t.ScrubPerHa : t.SandPerHa) * density;
 
     /// <summary>Every stone on <paramref name="grid"/>, a function of the seed and the quad alone, so a cell's stones
     /// never depend on another's.</summary>
     internal static List<Stone> Place(GeneratedWorld.Grid grid)
     {
         float m = GeneratedWorld.MeshMetres;
+        var t = grid.Profile.Stones;
         int stride = (int)(m / grid.Spacing);
         float x0 = GeneratedWorld.Centre.X - grid.HalfExtent, z0 = GeneratedWorld.Centre.Y - grid.HalfExtent;
         // Each row of quads is placed on its own, then joined in row order.
@@ -146,7 +130,7 @@ public sealed class GeneratedStones
                 float h01 = grid.At(qx * stride, (qz + 1) * stride), h11 = grid.At((qx + 1) * stride, (qz + 1) * stride);
                 float slope = new Vector2(h10 + h11 - h00 - h01, h01 + h11 - h00 - h10).Length() / (2f * m);
                 bool scree = ground != GeneratedWorld.Ground.Rock && RockBeside(grid, qx, qz);
-                float rate = PerHectare(ground, scree, slope, grid.Density(x0 + ((qx + 0.5f) * m), z0 + ((qz + 0.5f) * m)));
+                float rate = PerHectare(t, ground, scree, slope, grid.Density(x0 + ((qx + 0.5f) * m), z0 + ((qz + 0.5f) * m)));
                 float expected = rate * m * m / 10000f;
                 int n = (int)expected + (Unit(grid.Seed, qx, qz, -1) < expected - (int)expected ? 1 : 0);
                 for (int i = 0; i < n; i++)
@@ -158,7 +142,7 @@ public sealed class GeneratedStones
                     if (grid.HeightAt(x, z) < GeneratedWorld.DryAbove)
                         continue;
                     float u = Unit(grid.Seed, qx, qz, (i * 5) + 2);
-                    float size = scree ? Mathf.Lerp(ScreeMinM, ScreeMaxM, u * u) : Mathf.Lerp(OpenMinM, OpenMaxM, u * u * u);
+                    float size = scree ? Mathf.Lerp(t.ScreeMinM, t.ScreeMaxM, u * u) : Mathf.Lerp(t.OpenMinM, t.OpenMaxM, u * u * u);
                     var at = new Vector3(x, grid.HeightAt(x, z) - (size * SinkPerSlope * slope), z);
                     float yaw = Unit(grid.Seed, qx, qz, (i * 5) + 3) * Mathf.Tau;
                     int variant = Math.Min((int)(Unit(grid.Seed, qx, qz, (i * 5) + 4) * Variants), Variants - 1);
@@ -328,7 +312,7 @@ public sealed class GeneratedStones
                 var fade = ClutterKindProps.FadeThresholds(FadeMin, FadeMax, Unit(_grid.Seed, i, v, 7));
                 mm.SetInstanceCustomData(i, new Color(fade.X, fade.Y, fade.Z, 0f));
             }
-            float radius = (bounds.Size * 0.5f).Length() + ScreeMaxM;
+            float radius = (bounds.Size * 0.5f).Length() + _grid.Profile.Stones.ScreeMaxM;
             var node = new MultiMeshInstance3D
             {
                 Multimesh = mm,

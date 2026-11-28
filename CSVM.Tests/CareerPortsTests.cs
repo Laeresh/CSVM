@@ -40,7 +40,7 @@ public class CareerPortsTests
         var original = CareerPorts.All.Where(p => p.Biome == null).ToList();
         Assert.All(original, p => Assert.Contains(p.World, chapters));
         Assert.All(original.GroupBy(p => p.World), g => Assert.Single(g));
-        Assert.All(CareerPorts.All.Where(p => p.Biome != null), p => Assert.Equal((GeneratedWorld.Biome, GeneratedWorld.Chapter), (p.Biome, p.World)));
+        Assert.All(CareerPorts.All.Where(p => p.Biome != null), p => Assert.Equal((p.Biome, BiomeProfile.Named(p.Biome!)?.Chapter), (BiomeProfile.Named(p.Biome!)?.Biome, p.World)));
         Assert.Equal(CareerPorts.All.Count, CareerPorts.All.Select(p => p.Id).Distinct().Count());
     }
 
@@ -110,7 +110,7 @@ public class CareerPortsTests
             Assert.All(port.Board.Offers, c =>
             {
                 // A neighbour offer (id below 0) flies Barstow's desert over its borrowed chapter.
-                Assert.Equal(c.Id > 0 ? port.Port.World : GeneratedWorld.Chapter, c.Chapter);
+                Assert.Equal(c.Id > 0 ? port.Port.World : TileSolverTests.DesertProfile.Chapter, c.Chapter);
                 Assert.Equal(c.Id < 0 || port.Port.Biome != null, c.Generated != null);
                 Assert.InRange(c.Threat, floor, 5);
             });
@@ -215,7 +215,7 @@ public class CareerPortsTests
         // The other ports roll this week's stock and a full board on their own worlds, a neighbour offer on Barstow's.
         Assert.Equal(state.Voyage.PortAt("manhattan")!.Shelf.Airframes, loaded.Voyage.PortAt("manhattan")!.Shelf.Airframes);
         Assert.All(loaded.Voyage.Ports.Skip(1), p => Assert.Equal(loaded.Tunes.BoardSize, p.Board.Offers.Count(c => c.Id > 0)));
-        Assert.All(loaded.Voyage.Ports.Skip(1), p => Assert.All(p.Board.Offers, c => Assert.Equal(c.Id > 0 ? p.Port.World : GeneratedWorld.Chapter, c.Chapter)));
+        Assert.All(loaded.Voyage.Ports.Skip(1), p => Assert.All(p.Board.Offers, c => Assert.Equal(c.Id > 0 ? p.Port.World : TileSolverTests.DesertProfile.Chapter, c.Chapter)));
     }
 
     /// <summary>Binds <see cref="CareerPorts.All"/> to the repository's file before any test runs.</summary>

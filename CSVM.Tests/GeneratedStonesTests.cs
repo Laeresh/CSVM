@@ -19,28 +19,29 @@ public class GeneratedStonesTests
     [Fact]
     public void TheDensityFactorRunsFromBareToDense()
     {
-        Assert.Equal(0f, GeneratedWorld.DensityFactor(0.3f));
-        Assert.Equal(0f, GeneratedWorld.DensityFactor(0.45f));
-        Assert.Equal(1f, GeneratedWorld.DensityFactor(0.55f), 4);
-        Assert.Equal(2f, GeneratedWorld.DensityFactor(0.65f), 4);
-        Assert.Equal(2f, GeneratedWorld.DensityFactor(0.9f));
+        var d = TileSolverTests.DesertProfile.Density;
+        Assert.Equal(0f, GeneratedWorld.DensityFactor(d, 0.3f));
+        Assert.Equal(0f, GeneratedWorld.DensityFactor(d, 0.45f));
+        Assert.Equal(1f, GeneratedWorld.DensityFactor(d, 0.55f), 4);
+        Assert.Equal(2f, GeneratedWorld.DensityFactor(d, 0.65f), 4);
+        Assert.Equal(2f, GeneratedWorld.DensityFactor(d, 0.9f));
         for (float n = 0.3f; n < 0.8f; n += 0.01f)
-            Assert.True(GeneratedWorld.DensityFactor(n + 0.01f) >= GeneratedWorld.DensityFactor(n));
+            Assert.True(GeneratedWorld.DensityFactor(d, n + 0.01f) >= GeneratedWorld.DensityFactor(d, n));
     }
 
     /// <summary>A quad's rate: none past the slope limit, rock's and scree's own, and open ground's scaled by density.</summary>
     [Fact]
     public void AQuadsRateFollowsItsGround()
     {
-        Assert.Equal(0f, GeneratedStones.PerHectare(GeneratedWorld.Ground.Rock, false, GeneratedStones.MaxSlope + 0.01f, 1f));
-        Assert.Equal(GeneratedStones.RockPerHa, GeneratedStones.PerHectare(GeneratedWorld.Ground.Rock, false, 0.1f, 0f));
-        Assert.Equal(GeneratedStones.ScreePerHa, GeneratedStones.PerHectare(GeneratedWorld.Ground.Sand, true, 0.1f, 0f));
-        Assert.Equal(0f, GeneratedStones.PerHectare(GeneratedWorld.Ground.Sand, false, 0f, 0f));
-        Assert.Equal(2f * GeneratedStones.ScrubPerHa, GeneratedStones.PerHectare(GeneratedWorld.Ground.Scrub, false, 0f, 2f));
-        Assert.Equal(0f, GeneratedStones.PerHectare(GeneratedWorld.Ground.Water, true, 0f, 2f));
-        Assert.Equal(0f, GeneratedStones.PerHectare(GeneratedWorld.Ground.Beach, true, 0f, 2f));
-        Assert.True(GeneratedStones.ScreePerHa > GeneratedStones.RockPerHa && GeneratedStones.RockPerHa > GeneratedStones.ScrubPerHa
-            && GeneratedStones.ScrubPerHa > GeneratedStones.SandPerHa);
+        var t = TileSolverTests.DesertProfile.Stones;
+        Assert.Equal(0f, GeneratedStones.PerHectare(t, GeneratedWorld.Ground.Rock, false, t.MaxSlope + 0.01f, 1f));
+        Assert.Equal(t.RockPerHa, GeneratedStones.PerHectare(t, GeneratedWorld.Ground.Rock, false, 0.1f, 0f));
+        Assert.Equal(t.ScreePerHa, GeneratedStones.PerHectare(t, GeneratedWorld.Ground.Sand, true, 0.1f, 0f));
+        Assert.Equal(0f, GeneratedStones.PerHectare(t, GeneratedWorld.Ground.Sand, false, 0f, 0f));
+        Assert.Equal(2f * t.ScrubPerHa, GeneratedStones.PerHectare(t, GeneratedWorld.Ground.Scrub, false, 0f, 2f));
+        Assert.Equal(0f, GeneratedStones.PerHectare(t, GeneratedWorld.Ground.Water, true, 0f, 2f));
+        Assert.Equal(0f, GeneratedStones.PerHectare(t, GeneratedWorld.Ground.Beach, true, 0f, 2f));
+        Assert.True(t.ScreePerHa > t.RockPerHa && t.RockPerHa > t.ScrubPerHa && t.ScrubPerHa > t.SandPerHa);
     }
 
     /// <summary>On the shipped desert every stone stands on its quad's ground, never on a bare open quad or a steep
@@ -67,8 +68,9 @@ public class GeneratedStonesTests
             float h00 = grid.At(qx * stride, qz * stride), h10 = grid.At((qx + 1) * stride, qz * stride);
             float h01 = grid.At(qx * stride, (qz + 1) * stride), h11 = grid.At((qx + 1) * stride, (qz + 1) * stride);
             float slope = new Vector2(h10 + h11 - h00 - h01, h01 + h11 - h00 - h10).Length() / (2f * m);
-            Assert.True(slope <= GeneratedStones.MaxSlope, $"a stone on a {slope:0.00} slope at {s.At}");
-            Assert.InRange(s.Size, s.Scree ? GeneratedStones.ScreeMinM : GeneratedStones.OpenMinM, s.Scree ? GeneratedStones.ScreeMaxM : GeneratedStones.OpenMaxM);
+            var t = grid.Profile.Stones;
+            Assert.True(slope <= t.MaxSlope, $"a stone on a {slope:0.00} slope at {s.At}");
+            Assert.InRange(s.Size, s.Scree ? t.ScreeMinM : t.OpenMinM, s.Scree ? t.ScreeMaxM : t.OpenMaxM);
             Assert.InRange(grid.HeightAt(s.At.X, s.At.Z) - s.At.Y, 0f, s.Size);
         }
         double Mean(bool scree) => stones.Where(s => s.Scree == scree).GroupBy(s => ((int)MathF.Floor((s.At.X - x0) / m), (int)MathF.Floor((s.At.Z - z0) / m))).Average(g => g.Count());
@@ -124,7 +126,7 @@ public class GeneratedStonesTests
             Sets = new[] { new VegetationSet("scrub", bushes, 2.9f), new VegetationSet("scrub128", bushes, 3f) },
             Picks = new[] { new TexturePick("terpat04.tif", "scrub"), new TexturePick("terpat04-128.tif", "scrub128") },
         };
-        var desert = GeneratedWorld.Vegetation(entry);
+        var desert = GeneratedWorld.Vegetation(TileSolverTests.DesertProfile, entry);
 
         Assert.Equal(3, desert.Seed);
         Assert.Equal(bushes, desert.SetFor("terpat04.tif")!.Models);
@@ -133,6 +135,6 @@ public class GeneratedStonesTests
         Assert.True(desert.SetFor("terpat04.tif")!.Density > 2.9f);
         Assert.Equal(3f, desert.SetFor("terpat04-128.tif")!.Density);
         Assert.Null(desert.SetFor("cliff01.tif"));
-        Assert.Same(VegetationEntry.Empty, GeneratedWorld.Vegetation(VegetationEntry.Empty));
+        Assert.Same(VegetationEntry.Empty, GeneratedWorld.Vegetation(TileSolverTests.DesertProfile, VegetationEntry.Empty));
     }
 }

@@ -72,7 +72,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 1. ☑ The desert's runtime values move into a biome profile, drawing exactly as before
 2. ☑ The tile generator splits into a shared core and the desert's landforms
 3. ☑ The ground texture generator takes a biome
-4. ☐ Any biome launches by name
+4. ☑ Any biome launches by name
 5. ☐ A biome lab retunes a biome live and saves its profile
 
 ### Wave B, the island biome
@@ -308,7 +308,57 @@ picture under it).
 
 **Verify.** The desert's `.png.bin` files byte-identical after regeneration.
 
-## A4 ☐ Any biome launches by name
+## A4 ☑ Any biome launches by name
+
+**Landed.** A stage's biome is a value that flows from the spec to every reader. `BiomeProfile.Known` lists the biomes
+a stage can name, one per `<biome>_profile.json` in `data/generated_tiles` (listed through Godot's `DirAccess`, so B6
+adds a biome by adding its files; no code list to edit), and `BiomeProfile.Named` finds one in any case and keeps it.
+`GeneratedWorld.Parse` returns a `GeneratedStage` (biome, seed, coast), null for an unknown biome or a refused coast.
+`WorldSpec` carries the biome as `GeneratedBiome` beside `GeneratedSeed` and `GeneratedCoast` (a career sortie's from its
+`GeneratedStage`) and takes the chapter from the profile; an unknown biome's warning lists the known ones.
+`SeamTiles.Load(biome)` replaces `LoadDesert`: it reads `<biome>.json` and attaches the profile (`SeamTiles.Profile`).
+`Solve` and `Apply` take the profile from the tile set into the `Grid` (`Grid.Profile`), and every former desert static
+takes the profile or the grid: `GeneratedWorld.BorderCells(profile)`, `SeaCorners`, `DensityFactor`, `Vegetation`,
+`ToneAt` and `AddTextures(grid)`; `GeneratedStones.PerHectare` and `Place`; `GeneratedMap`'s ground files, sea colour,
+bed shade, map file name and `Dump(biome, ...)`; `GeneratedSites.Solve(biome, ...)` (was `Desert`), `PinsFor` (border
+and coast cells from the tiles' profile) and `Clear`/`Build` with the grid's `lane_clearance`. `PlacementSpec` and
+`GameSession` read the stage's `spawn_altitude`, `CareerPorts.Parse` checks each biome port against its own profile's
+chapter, `CareerSorties.ResolveSpec` keeps the spec's chapter (the stage set it), and the briefing (`CareerSortiePages`)
+loads the contract's biome and uses the contract's chapter, as the flight does. `GeneratedWorld.Chapter`, `Biome`,
+`CoastBiome`, `SpawnAltitude`, `CoastCells`, `BorderCells`, `Profile`, `BeachTop`, `SurfRingMetres` and
+`BiomeProfile.Desert` are gone, and no shared code names the desert. Tests bind `BiomeProfile.Folder` to the repo's
+folder in `TestData`; `TileSolverTests.Desert` parses its set with the desert's profile (`TileSolverTests.DesertProfile`).
+
+- **The tile set carries its profile; `Solve` and `Apply` take no profile argument.** The profile and the tile file are
+  one biome's pair, found by one name, so attaching the profile at load makes a world laid with another biome's numbers
+  impossible and leaves every `Solve`/`Apply` caller unchanged (35 test call sites and A1's hash harness). A set parsed
+  without a profile is never laid (`Fits` refuses it).
+- **The coast (the TODO): the profile declares the sea layouts its biome offers.** `sea.layouts`, declared in
+  `BiomeProfile.SeaTune`, is the desert's `["landlocked", "coast"]`, each known layout at most once. A plain `<biome>`
+  stage lays the first; `<biome>-coast` asks for `coast` and is refused where the list lacks it. The stage keeps its one
+  `Coast` flag, so career saves (`generated.coast`) and every reader of `GeneratedCoast` stand. The islands list
+  `["archipelago"]`, so `islands-coast` is refused with no further code. The suffix stays a launch choice, not a profile
+  field, because a biome may offer both layouts (the desert does) and a stage still picks one.
+
+**Verified.** On the merged tree with A2 and A3, `RunTests.ps1 -Quick` passes (units 1,757, engine 13) and the same
+filters pass 1217. A1's hash harness (seeds 1 to 40, landlocked and coastal) gives `e1818f31ebeaf8a8`
+before and after, all 109 lines identical. Its per-world section changed only to call `Vegetation(grid.Profile, entry)`;
+its named section reads the moved values from the desert's profile and the methods that now take it (`GroundTextures`,
+`GroundFiles`), printed as A1's reflection printed the statics they replaced. The build has no warning, and `dotnet test`
+filtered to Generated, BiomeProfile, TileSolver, SeamTile, Career, Site and SessionSpec passes 1217. A `--det --freecam`
+shot of `generated:desert,1` at (-6144, 600, -6144) facing (1, -0.4, 0.6) has pixmd5 `b22f02f9264e2c00f55cb8fd5866e6d4`,
+its PNG byte-identical to A1's. `--stage=generated:plains,3` logs "is not generated:<biome>[-coast][,<seed>] over a known
+biome (desert) offering that sea; ignoring" and builds the chapter's world. `GeneratedWorldTests.TheSpecNamesAKnownBiomeAndItsSeed`
+pins the parse, a coast refused where a profile offers none included; `BiomeProfileTests` pins the layouts' strictness,
+the lookup by name and every known biome's tile set beside its profile.
+
+**⚠ Traps.** The borrowed chapter decides `BorderCells` (`MapEdgeExtender.DefaultBlockCells`: 2 on C1, C2 and C4, 1
+elsewhere), so an island set over C3 solves with a 1-cell edge repeat and its guaranteed-solve set must hold for that.
+`GeneratedWorld.Centre` is C2's `world1` middle and stays in code; B6 checks C3's area. `GeneratedSites.BaseTile`
+(`airfield`) is a career constant: a biome's tile set names its strike base so, or a strike pins nothing.
+`Port.StageFor` rolls a coast at `GeneratedCoastShare` whatever the profile offers (career-owned, left as it was; see C14).
+
+**Original approach (kept for reference).**
 
 **Goal.** `--stage=generated:<biome>,<seed>` and `generated:<biome>-coast,<seed>` load the named
 profile and tile set; an unknown biome is refused with the known names.
@@ -385,7 +435,9 @@ laid from 2D noise over the whole map.
 from 2D noise (`GeneratedWorld.SeaCorners(seed)` and `TidySea`, `CoastCells` 6), with the outer 2
 cells repeating at the map edge (PLAN-generated-worlds decision 7).
 
-**Approach.** Generalise `SeaCorners` from a strip to the whole map, with the border forced to sea.
+**Approach.** Generalise `SeaCorners` from a strip to the whole map, with the border forced to sea. The island profile's
+`sea.layouts` is `["archipelago"]` (A4): add `archipelago` to `BiomeProfile`'s known layouts, and have `SeaAllowed` lay
+it for a plain stage whose profile lists it first.
 <TODO: the island count and size distribution, TUNE> <TODO: where a strike's airfield pin goes when
 land is scarce>
 
@@ -506,7 +558,8 @@ are lifted to 150 m over their ground (`GeneratedSites.Lift`).
 
 **Approach.** As PLAN-generated-worlds D12 builds it for the desert (its decision 25): an island port
 in the Hawaii region whose board offers only generated island contracts, plus an occasional island
-contract on neighbouring boards. <TODO: the port's name and place>
+contract on neighbouring boards. `Port.StageFor` rolls a coast only where the port's biome profile offers `coast` (A4's
+`sea.layouts`), so an island contract is never coastal. <TODO: the port's name and place>
 
 **Model recommendation.** <TODO: tier>
 

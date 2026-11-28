@@ -44,9 +44,9 @@ public static class TestData
     {
         RepoRoot = FindRepoRoot(AppContext.BaseDirectory);
 
-        // The biome profile binds here, not in a module initializer: CareerPorts' initializer reads its chapter, and
-        // initializers run in no promised order. Every one of them reads RepoRoot first.
-        Mech3.BiomeProfile.Desert = Mech3.BiomeProfile.Load(Path.Combine(RepoRoot, "CSVM", "data", "generated_tiles", "desert_profile.json"));
+        // The biome profiles' folder binds here, not in a module initializer: CareerPorts' initializer reads a profile's
+        // chapter, and initializers run in no promised order. Every one of them reads RepoRoot first.
+        Mech3.BiomeProfile.Folder = Path.Combine(RepoRoot, "CSVM", "data", "generated_tiles");
         ExtractedRoot = FindExtracted();
         DataRoot = ExtractedRoot == null ? null : Directory.GetParent(ExtractedRoot)?.FullName;
         MovieRoot = FindMovies();

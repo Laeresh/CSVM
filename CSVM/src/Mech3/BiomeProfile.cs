@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -15,8 +17,13 @@ namespace CSVM.Mech3;
 /// </summary>
 public sealed record BiomeProfile
 {
-    /// <summary>The desert's profile, read through Godot so an exported build finds it in the pck.</summary>
-    public const string DesertPath = "res://data/generated_tiles/desert_profile.json";
+    /// <summary>The sea layout of a world with no sea.</summary>
+    public const string Landlocked = "landlocked";
+
+    /// <summary>The sea layout a <c>&lt;biome&gt;-coast</c> stage asks for: open sea along -z, the coast inland of it.</summary>
+    public const string Coast = "coast";
+
+    private const string FileSuffix = "_profile.json";
 
     // Every key must be present (the members are required) and none unknown, so a misspelt value fails the load.
     private static readonly JsonSerializerOptions Json = new()
@@ -25,16 +32,20 @@ public sealed record BiomeProfile
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     };
 
-    private static BiomeProfile? _desert;
+    // The sea layouts the code lays; a profile listing another fails its load.
+    private static readonly string[] SeaLayouts = { Landlocked, Coast };
 
-    /// <summary>The desert's profile, read on first use. The test assembly binds it from the repository's file, since
-    /// <c>res://</c> needs the engine.</summary>
-    public static BiomeProfile Desert
-    {
-        // ponytail: the one biome a world builds; a second needs the loaders to take a biome name.
-        get => _desert ??= Load(DesertPath);
-        internal set => _desert = value;
-    }
+    // Each profile read once, by path.
+    private static readonly ConcurrentDictionary<string, BiomeProfile> Read = new(StringComparer.Ordinal);
+
+    /// <summary>Where the profiles sit, beside their tile sets, read through Godot so an exported build finds them in the pck.
+    /// The test assembly binds the repository's folder, since <c>res://</c> needs the engine.</summary>
+    public static string Folder { get; internal set; } = "res://data/generated_tiles";
+
+    /// <summary>The biomes a stage can name: one per <c>&lt;biome&gt;_profile.json</c> in <see cref="Folder"/>, sorted.</summary>
+    public static IReadOnlyList<string> Known =>
+        (Folder.StartsWith("res://", StringComparison.Ordinal) ? Godot.DirAccess.GetFilesAt(Folder) : Directory.GetFiles(Folder).Select(Path.GetFileName))
+        .Where(f => f!.EndsWith(FileSuffix, StringComparison.Ordinal)).Select(f => f![..^FileSuffix.Length]).Order(StringComparer.Ordinal).ToArray();
 
     /// <summary>The biome's name, as the stage spec and a port name it.</summary>
     public required string Biome { get; init; }
@@ -76,16 +87,27 @@ public sealed record BiomeProfile
 
     public required MapTune Map { get; init; }
 
+    /// <summary>The profile of <paramref name="biome"/>, in any case, read on first use. Null for a name <see cref="Known"/>
+    /// lacks; a profile whose <see cref="Biome"/> is not its file's name throws.</summary>
+    public static BiomeProfile? Named(string biome) =>
+        Known.FirstOrDefault(k => k.Equals(biome, StringComparison.OrdinalIgnoreCase)) is { } name
+            ? Read.GetOrAdd($"{Folder}/{name}{FileSuffix}", path => Load(path) is { } p && p.Biome == name ? p
+                : throw new InvalidOperationException($"generated world: the biome profile at {path} names another biome"))
+            : null;
+
     /// <summary>The profile in <paramref name="json"/>, no file IO and no engine call. A missing or unknown key, a ground
-    /// name the code reads left out, or a sea colour not of three throws <see cref="JsonException"/>.</summary>
+    /// name the code reads left out, or a sea colour not of three throws <see cref="JsonException"/>. So do sea layouts
+    /// outside the known ones or listed twice.</summary>
     public static BiomeProfile Parse(string json)
     {
         var p = JsonSerializer.Deserialize<BiomeProfile>(json, Json) ?? throw new JsonException("no biome profile");
         var g = p.Grounds;
+        var layouts = p.Sea.Layouts;
         if (g.Sand.Replaces == null || g.Sand.Bare == null || g.Scrub.Replaces == null || g.Scrub.Bare == null || g.Scrub.Edge == null
-            || g.Rock.Replaces == null || g.Rock.Edge == null || g.Beach.Edge == null || p.Map.SeaColour.Count != 3)
+            || g.Rock.Replaces == null || g.Rock.Edge == null || g.Beach.Edge == null || p.Map.SeaColour.Count != 3
+            || layouts.Count == 0 || layouts.Distinct().Count() != layouts.Count || layouts.Except(SeaLayouts).Any())
         {
-            throw new JsonException("a biome profile names sand's, scrub's and rock's chapter texture, sand's and scrub's bare, scrub's, rock's and beach's edge, and a sea colour of three");
+            throw new JsonException($"a biome profile names sand's, scrub's and rock's chapter texture, sand's and scrub's bare, scrub's, rock's and beach's edge, a sea colour of three, and its sea layouts from {string.Join(", ", SeaLayouts)}, each once");
         }
 
         return p;
@@ -139,11 +161,13 @@ public sealed record BiomeProfile
         public required float AlongMetres { get; init; }
     }
 
-    /// <summary>A coastal world's sea layout. The coast falls within <see cref="CoastCells"/> of the open-sea strip, so the sea
-    /// never pits the basin landward of them. The sea noise has a knot every <see cref="KnotCorners"/> lattice corners and is
-    /// stretched by <see cref="NoiseGain"/> about 0.5 before its threshold.</summary>
+    /// <summary>The biome's sea. A plain stage lays the first of <see cref="Layouts"/>; a <c>-coast</c> stage asks for
+    /// <see cref="Coast"/>, refused where it is not listed. A coast falls within <see cref="CoastCells"/> of the open-sea strip,
+    /// so the sea never pits the basin landward of them. The sea noise has a knot every <see cref="KnotCorners"/> lattice
+    /// corners and is stretched by <see cref="NoiseGain"/> about 0.5 before its threshold.</summary>
     public sealed record SeaTune
     {
+        public required IReadOnlyList<string> Layouts { get; init; }
         public required int CoastCells { get; init; }
         public required int KnotCorners { get; init; }
         public required double NoiseGain { get; init; }

@@ -21,6 +21,9 @@ public class CareerGeneratedWorldsTests
 
     private static Port Barstow => CareerPorts.Of("barstow")!;
 
+    // The chapter the desert's profile borrows.
+    private static string DesertChapter => TileSolverTests.DesertProfile.Chapter;
+
     [Fact]
     public void Barstow_IsTheMojaveDesertsPortInHollywood_WithNoShipyard()
     {
@@ -44,12 +47,12 @@ public class CareerGeneratedWorldsTests
             Assert.All(board.Offers, o =>
             {
                 Assert.True(o.Id > 0);
-                Assert.Equal(GeneratedWorld.Chapter, o.Chapter);
+                Assert.Equal(DesertChapter, o.Chapter);
                 Assert.Equal(Barstow.StageFor(o.Seed, CareerTunes.Default), o.Generated);
             });
         }
 
-        Assert.Equal(Enum.GetValues<JobType>().Where(j => CareerSorties.CanFly(GeneratedWorld.Chapter, j)), jobs.Order());
+        Assert.Equal(Enum.GetValues<JobType>().Where(j => CareerSorties.CanFly(DesertChapter, j)), jobs.Order());
     }
 
     // Shares over 40 seeds and 150 days a board. The desert share is of the neighbours' boards as the captain sees them
@@ -143,7 +146,7 @@ public class CareerGeneratedWorldsTests
         Assert.True(state.Voyage.MoorAt("barstow"));
         state.Jobs.PendingDefence = Barstow;
         var defence = state.Jobs.DefenceContract!;
-        Assert.Equal((GeneratedWorld.Chapter, Barstow.StageFor(defence.Seed, tunes)), (defence.Chapter, defence.Generated));
+        Assert.Equal((DesertChapter, Barstow.StageFor(defence.Seed, tunes)), (defence.Chapter, defence.Generated));
         state.Jobs.PendingDefence = null;
         state.Jobs.PendingEventSortie = EventSortieKind.MerchantDefence;
         var merchant = state.Jobs.EventSortieContract!;
@@ -260,19 +263,20 @@ public class CareerGeneratedWorldsTests
     public void AMenuSortie_StagesItsContractsWorld_AndACareerSeedLaunchKeepsItsFlag()
     {
         var stage = new GeneratedStage("desert", 1234, true);
-        var contract = new Contract(3, JobType.Patrol, EmployerKind.Broker, 2, 0, 1, 5, 99, GeneratedWorld.Chapter, Generated: stage);
+        var contract = new Contract(3, JobType.Patrol, EmployerKind.Broker, 2, 0, 1, 5, 99, DesertChapter, Generated: stage);
         var spec = SessionSpec.FromCareer(SessionSpec.Parse(Array.Empty<string>()), CareerSorties.ChapterOf(contract), CareerSorties.SortieOf(contract, 1), new[] { "player_bhawk" });
-        Assert.Equal((1234, true, GeneratedWorld.Chapter), (spec.World.GeneratedSeed, spec.World.GeneratedCoast, spec.World.Chapter));
+        Assert.Equal(("desert", 1234, true, DesertChapter), (spec.World.GeneratedBiome, spec.World.GeneratedSeed, spec.World.GeneratedCoast, spec.World.Chapter));
         Assert.Equal(stage, CareerSorties.ContractFor(spec)!.Value.Contract.Generated);
         Assert.Same(spec, CareerSorties.ResolveSpec(spec));
 
         // A contract over its chapter stages none, whatever the command line asked.
         var plain = SessionSpec.FromCareer(SessionSpec.Parse(new[] { "--stage=generated:desert,5" }), "C3", CareerSorties.SortieOf(contract with { Chapter = "C3", Generated = null }, 1), new[] { "player_bhawk" });
         Assert.Null(plain.World.GeneratedSeed);
+        Assert.Null(plain.World.GeneratedBiome);
 
         var seeded = SessionSpec.Parse(new[] { "--career-seed=70", "--stage=generated:desert,1" });
-        Assert.Equal((1, false), (seeded.World.GeneratedSeed, seeded.World.GeneratedCoast));
-        Assert.Equal(GeneratedWorld.Chapter, CareerSorties.ResolveSpec(seeded).World.Chapter);
+        Assert.Equal(("desert", 1, false), (seeded.World.GeneratedBiome, seeded.World.GeneratedSeed, seeded.World.GeneratedCoast));
+        Assert.Equal(DesertChapter, CareerSorties.ResolveSpec(seeded).World.Chapter);
         Assert.Null(CareerSorties.ContractFor(seeded)!.Value.Contract.Generated);
     }
 

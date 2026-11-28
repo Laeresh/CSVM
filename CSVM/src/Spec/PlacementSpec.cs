@@ -286,8 +286,8 @@ public sealed record PlacementSpec
     /// placement pair"): the plane's spawn override in flight, the camera's placement everywhere
     /// else. Routed here, in one place, so no downstream consumer asks what mode it is in.
     /// The flags <paramref name="fly"/>, <paramref name="versus"/> and <paramref name="emptyStage"/> are the
-    /// arbitrated mode's. A generated stage sets <paramref name="generated"/>, a career sortie <paramref name="career"/>.</summary>
-    internal void ResolveRouting(List<SessionSpec.Note> notes, bool fly, bool versus, bool emptyStage, bool generated = false, bool career = false)
+    /// arbitrated mode's. A generated stage passes its biome's <paramref name="generated"/>, a career sortie <paramref name="career"/>.</summary>
+    internal void ResolveRouting(List<SessionSpec.Note> notes, bool fly, bool versus, bool emptyStage, Mech3.BiomeProfile? generated = null, bool career = false)
     {
         if (fly && Direction == null && LookAt is { } aimPoint && (Pos ?? SpawnAt) is { } eye)
         {
@@ -342,11 +342,11 @@ public sealed record PlacementSpec
                 CamPos ??= Mech3.EmptyStage.CameraPos;
             }
         }
-        // The mission's spawns stand on C2's old ground, which the desert may bury. A career sortie
+        // The mission's spawns stand on the chapter's old ground, which the biome may bury. A career sortie
         // flies from its own start over the new ground, which an override would beat.
-        if (generated)
+        if (generated != null)
         {
-            var over = new Vector3(Mech3.GeneratedWorld.Centre.X, Mech3.GeneratedWorld.SpawnAltitude, Mech3.GeneratedWorld.Centre.Y);
+            var over = new Vector3(Mech3.GeneratedWorld.Centre.X, generated.SpawnAltitude, Mech3.GeneratedWorld.Centre.Y);
             if (!fly)
             {
                 CamPos ??= over;

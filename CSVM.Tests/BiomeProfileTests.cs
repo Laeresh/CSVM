@@ -51,7 +51,8 @@ public class BiomeProfileTests
         Assert.True(numbers > 50, $"only {numbers} numbers");
     }
 
-    /// <summary>A profile missing a value, naming an unknown one, or leaving out a ground name the code reads is refused.</summary>
+    /// <summary>A profile missing a value, naming an unknown one, or leaving out a ground name the code reads is refused. So
+    /// are sea layouts that are none, unknown or listed twice.</summary>
     [Fact]
     public void AnIncompleteOrMisspeltProfileIsRefused()
     {
@@ -60,5 +61,24 @@ public class BiomeProfileTests
         Assert.Throws<JsonException>(() => BiomeProfile.Parse(json.Replace("\"beach_top\": 20,", "\"beach_tops\": 20,")));
         Assert.Throws<JsonException>(() => BiomeProfile.Parse(json.Replace(", \"edge\": \"desert_scrub_edge\"", string.Empty)));
         Assert.Throws<JsonException>(() => BiomeProfile.Parse(json.Replace("[0.18, 0.30, 0.34]", "[0.18, 0.30]")));
+        const string layouts = "[\"landlocked\", \"coast\"]";
+        Assert.Equal(new[] { BiomeProfile.Landlocked, BiomeProfile.Coast }, BiomeProfile.Parse(json).Sea.Layouts);
+        foreach (var bad in new[] { "[]", "[\"landlocked\", \"coastal\"]", "[\"coast\", \"coast\"]" })
+        {
+            Assert.Throws<JsonException>(() => BiomeProfile.Parse(json.Replace(layouts, bad)));
+        }
+    }
+
+    /// <summary>Every known biome has its tile set beside its profile. A biome is found by name in any case, the same profile
+    /// each time, and a name no profile has finds none.</summary>
+    [Fact]
+    public void ABiomeIsFoundByItsProfilesName()
+    {
+        Assert.Contains("desert", BiomeProfile.Known);
+        Assert.All(BiomeProfile.Known, b => Assert.True(File.Exists(Path.Combine(BiomeProfile.Folder, b + ".json")), $"no tile set beside {b}'s profile"));
+        Assert.Same(BiomeProfile.Named("desert"), BiomeProfile.Named("DESERT"));
+        Assert.Equal(("desert", "C2"), (BiomeProfile.Named("desert")!.Biome, BiomeProfile.Named("desert")!.Chapter));
+        Assert.Null(BiomeProfile.Named("plains"));
+        Assert.Null(BiomeProfile.Named("../generated_tiles/desert"));
     }
 }

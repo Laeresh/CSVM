@@ -7,12 +7,11 @@ using Godot;
 namespace CSVM.Mech3;
 
 /// <summary>
-/// The <c>--stage=generated:desert,&lt;seed&gt;</c> prototype: C2's decoded world with its ground
-/// swapped, before anything is built, for pre-built desert tiles the <see cref="TileSolver"/> fits
-/// together from the seed. The chunks are ordinary
-/// gamez meshes in <c>world1</c>'s partition grid, painted with C2's own terrain materials. The
+/// The <c>--stage=generated:&lt;biome&gt;,&lt;seed&gt;</c> prototype: the borrowed chapter's decoded world with its ground
+/// swapped, before the build, for the biome's tiles the <see cref="TileSolver"/> fits together from the seed. The chunks are ordinary
+/// gamez meshes in <c>world1</c>'s partition grid, painted with the chapter's own terrain materials. The
 /// sky, weather, colliders, clutter stamps and Rich vegetation build over them unchanged.
-/// A <c>desert-coast</c> stage adds a sea along -z in C2's sea material, which the Enhanced ocean replaces.
+/// A <c>&lt;biome&gt;-coast</c> stage adds a sea along -z in the chapter's sea material, which the Enhanced ocean replaces.
 /// </summary>
 public static class GeneratedWorld
 {
@@ -28,6 +27,9 @@ public static class GeneratedWorld
 
     /// <summary>The open-sea tile a coastal world's -z border strip holds, which the map edge repeats.</summary>
     public const string OpenSea = "SS-SS-SS-SS";
+
+    /// <summary>The stage spec's suffix asking for a biome's <see cref="BiomeProfile.Coast"/> layout.</summary>
+    public const string CoastSuffix = "-coast";
 
     /// <summary>C2's <c>world1</c> area is -12288..0 on both axes; the desert is centred on it.</summary>
     public static readonly Vector2 Centre = new(-6144f, -6144f);
@@ -60,7 +62,7 @@ public static class GeneratedWorld
 
     // The tile file's ground codes, each a role the code treats; the profile names what each draws and grows.
     // Paved is an airfield's runway, taxiway and apron. Beach is no file code: the grid marks it on sand and
-    // scrub below BeachTop.
+    // scrub below the profile's beach top.
     internal enum Ground
     {
         Sand,
@@ -71,81 +73,40 @@ public static class GeneratedWorld
         Beach,
     }
 
-    /// <summary>The chapter whose world, textures and sky the biome borrows.</summary>
-    public static string Chapter => Profile.Chapter;
+    /// <summary>The cells of the outer strip the map edge repeats over <paramref name="profile"/>'s borrowed chapter, where no
+    /// multi-cell tile stands.</summary>
+    public static int BorderCells(BiomeProfile profile) => MapEdgeExtender.DefaultBlockCells(profile.Chapter);
 
-    /// <summary>The one biome the prototype knows.</summary>
-    public static string Biome => Profile.Biome;
-
-    /// <summary>Where a flight starts when nothing placed it: over the middle, above the mesas.</summary>
-    public static float SpawnAltitude => Profile.SpawnAltitude;
-
-    /// <summary>The stage spec's biome for a coastal world: the biome with the sea along its -z edge.</summary>
-    public static string CoastBiome => Biome + "-coast";
-
-    /// <summary>Cells in from the open-sea strip where a coastal world's coast may fall. Landward of
-    /// them no tile has a sea corner, so the sea never pits the basin.</summary>
-    public static int CoastCells => Profile.Sea.CoastCells;
-
-    /// <summary>The cells of the outer strip the map edge repeats, where no multi-cell tile stands.</summary>
-    public static int BorderCells => MapEdgeExtender.DefaultBlockCells(Chapter);
-
-    /// <summary>The biome's names and tuning (<see cref="BiomeProfile"/>). Every value here that is not the mechanics' own reads
-    /// from it; a <see cref="Grid"/> keeps the one it was laid with.</summary>
-    internal static BiomeProfile Profile => BiomeProfile.Desert;
-
-    /// <summary>TUNE. A sand or scrub quad whose lowest corner stands below this, metres, is beach: pale, bare ground.</summary>
-    internal static float BeachTop => Profile.BeachTop;
-
-    /// <summary>TUNE. How far the surf ring reaches seaward of the waterline, metres. Twice C2's beach surf fade (21 m), since a
-    /// sloped beach takes none of the swash C2's flat painted beach does.</summary>
-    internal static float SurfRingMetres => Profile.Surf.RingMetres;
-
-    // The borrowed chapter's ground textures, each answered by the biome's own (data/generated_ground). Then the biome's
-    // edge overlays, paving and beach, which the chapter has no texture for. The bare grounds, the paving and the beach
-    // carry names no clutter template or Rich pick keys on, so nothing grows there.
-    private static (string Name, string Generated)[] GroundTextures
-    {
-        get
-        {
-            var g = Profile.Grounds;
-            return new[]
-            {
-                (g.Sand.Replaces!, g.Sand.Texture), (g.Scrub.Replaces!, g.Scrub.Texture), (g.Rock.Replaces!, g.Rock.Texture),
-                (g.Scrub.Edge!, g.Scrub.Edge!), (g.Rock.Edge!, g.Rock.Edge!),
-                (g.Sand.Bare!, g.Sand.Texture), (g.Scrub.Bare!, g.Scrub.Texture), (g.Paved.Texture, g.Paved.Texture),
-                (g.Beach.Texture, g.Beach.Texture), (g.Beach.Edge!, g.Beach.Edge!),
-            };
-        }
-    }
-
-    /// <summary>Reads a <c>desert,&lt;seed&gt;</c> or <c>desert-coast,&lt;seed&gt;</c> stage spec (the
-    /// part after <c>generated:</c>). Null when the biome is neither or the seed is not an integer.</summary>
-    public static (int Seed, bool Coast)? Parse(string spec)
+    /// <summary>Reads a <c>&lt;biome&gt;[-coast][,&lt;seed&gt;]</c> stage spec (the part after <c>generated:</c>), seed 1 when
+    /// omitted, its biome found through <paramref name="named"/> (<see cref="BiomeProfile.Named"/>). Null for a biome with no
+    /// profile, a coast its profile does not offer, or a seed that is not an integer.</summary>
+    public static GeneratedStage? Parse(string spec, Func<string, BiomeProfile?>? named = null)
     {
         var parts = spec.Split(',', 2);
         string biome = parts[0].Trim();
-        bool coast = string.Equals(biome, CoastBiome, StringComparison.OrdinalIgnoreCase);
-        if (!coast && !string.Equals(biome, Biome, StringComparison.OrdinalIgnoreCase))
+        bool coast = biome.EndsWith(CoastSuffix, StringComparison.OrdinalIgnoreCase);
+        if ((named ?? BiomeProfile.Named)(coast ? biome[..^CoastSuffix.Length] : biome) is not { } profile
+            || (coast && !profile.Sea.Layouts.Contains(BiomeProfile.Coast)))
         {
             return null;
         }
         if (parts.Length == 1)
         {
-            return (1, coast);
+            return new GeneratedStage(profile.Biome, 1, coast);
         }
         return int.TryParse(parts[1].Trim(), System.Globalization.NumberStyles.Integer,
-            System.Globalization.CultureInfo.InvariantCulture, out int seed) ? (seed, coast) : null;
+            System.Globalization.CultureInfo.InvariantCulture, out int seed) ? new GeneratedStage(profile.Biome, seed, coast) : null;
     }
 
-    /// <summary>Puts the desert's own ground textures into <paramref name="archive"/>. The 1024 px
+    /// <summary>Puts <paramref name="grid"/>'s biome's own ground textures into <paramref name="archive"/>. The 1024 px
     /// set goes in while an HD pack is loaded, else the original-resolution one. A ground's
-    /// <c>_normal</c> map goes in beside it. Returns how many loaded; a missing file leaves C2's texture.
+    /// <c>_normal</c> map goes in beside it. Returns how many loaded; a missing file leaves the chapter's texture.
     /// Then the textures <paramref name="grid"/> borrows from other chapters come in from each chapter's archive, read
     /// through <paramref name="chapters"/> and let go.</summary>
-    public static int AddTextures(TextureArchive archive, Grid? grid = null, Func<string, TextureSet>? chapters = null)
+    public static int AddTextures(TextureArchive archive, Grid grid, Func<string, TextureSet>? chapters = null)
     {
-        foreach (var borrowed in (grid?.Borrowed ?? Array.Empty<Borrowing>()).GroupBy(b => b.Chapter))
+        ArgumentNullException.ThrowIfNull(grid);
+        foreach (var borrowed in grid.Borrowed.GroupBy(b => b.Chapter))
         {
             long start = System.Diagnostics.Stopwatch.GetTimestamp(), bytes = GC.GetAllocatedBytesForCurrentThread();
             var set = chapters?.Invoke(borrowed.Key) ?? TextureSet.Empty;
@@ -157,7 +118,8 @@ public static class GeneratedWorld
 
         bool hd = Extraction.HdTextures.Current.Count > 0;
         int added = 0, normals = 0;
-        foreach (var (name, generated) in GroundTextures)
+        var grounds = GroundTextures(grid.Profile);
+        foreach (var (name, generated) in grounds)
         {
             string folder = $"{TextureFolder}/{(hd ? "hd/" : "")}";
             if (ReadPng($"{folder}{generated}.png.bin") is not { } image)
@@ -171,12 +133,12 @@ public static class GeneratedWorld
             added++;
             normals += normal != null ? 1 : 0;
         }
-        Log.Info("world", $"generated world: {added} of {GroundTextures.Length} ground textures, {normals} with normal maps, from {TextureFolder} ({(hd ? "1024 px, an HD pack is loaded" : "original resolution")})");
+        Log.Info("world", $"generated world: {added} of {grounds.Length} ground textures, {normals} with normal maps, from {TextureFolder} ({(hd ? "1024 px, an HD pack is loaded" : "original resolution")})");
         return added;
     }
 
-    /// <summary>Swaps <paramref name="gamez"/>'s ground for the desert <paramref name="tiles"/>
-    /// solve into for <paramref name="seed"/> around <paramref name="pins"/>, in place, with a sea
+    /// <summary>Swaps <paramref name="gamez"/>'s ground for the biome <paramref name="tiles"/> are laid with, as they
+    /// solve for <paramref name="seed"/> around <paramref name="pins"/>, in place, with a sea
     /// along -z when <paramref name="coast"/>. A tile object or paint naming another chapter reads that chapter's world
     /// through <paramref name="chapters"/>, once, and lets it go. A <paramref name="saved"/> grid is laid as <see cref="Solve"/> rules.
     /// ⚠ Only on a private decode: the chapter's shared one is read-only.</summary>
@@ -186,32 +148,33 @@ public static class GeneratedWorld
         if (gamez?.FindByName("world1") is not { Kind: "World", HasArea: true } world
             || world.PartitionCellNodes is not { } oldCells)
         {
-            Log.Error("world", $"generated world: {Chapter} has no world1 partition grid to replace, building it unchanged");
+            Log.Error("world", $"generated world: {tiles?.Profile?.Chapter ?? "the chapter"} has no world1 partition grid to replace, building it unchanged");
             return gamez;
         }
         if (!Fits(tiles))
         {
-            Log.Error("world", $"generated world: no tile set of {ChunkMetres:0} m cells in {MeshMetres:0} m quads, building {Chapter} unchanged");
+            Log.Error("world", $"generated world: no tile set of {ChunkMetres:0} m cells in {MeshMetres:0} m quads with a biome profile, building the chapter unchanged");
             return gamez;
         }
 
         long start = System.Diagnostics.Stopwatch.GetTimestamp();
-        var g = Profile.Grounds;
+        var profile = tiles.Profile!;
+        var g = profile.Grounds;
         int sand = MostUsedMaterial(gamez, g.Sand.Replaces!), scrub = MostUsedMaterial(gamez, g.Scrub.Replaces!), rock = MostUsedMaterial(gamez, g.Rock.Replaces!);
         if (sand < 0 || scrub < 0 || rock < 0)
         {
-            Log.Error("world", $"generated world: {Chapter} lacks a ground material ({g.Sand.Replaces}={sand} {g.Scrub.Replaces}={scrub} {g.Rock.Replaces}={rock}), building it unchanged");
+            Log.Error("world", $"generated world: {profile.Chapter} lacks a ground material ({g.Sand.Replaces}={sand} {g.Scrub.Replaces}={scrub} {g.Rock.Replaces}={rock}), building it unchanged");
             return gamez;
         }
         // The chapter's sea: the texture the Enhanced ocean takes for the sea-level sheet it replaces.
         int water = MostUsedMaterial(gamez, SceneBuilder.IsOceanBaseTexture);
         if (water < 0 && coast)
         {
-            Log.Error("world", $"generated world: {Chapter} has no sea material, the sea draws as sand");
+            Log.Error("world", $"generated world: {profile.Chapter} has no sea material, the sea draws as sand");
         }
         var (waterMetres, waterTint) = WaterLook(gamez, water);
         var terrain = Solve(tiles, seed, pins, coast, saved)!;
-        var donors = new Donors(gamez, chapters);
+        var donors = new Donors(gamez, chapters, profile.Chapter);
         // A material per paint texture the placed tiles lay, from a chapter this install holds.
         var paints = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var paint in terrain.Placements.Select(p => p.Tile).Distinct().SelectMany(k => tiles.Tiles[k].Paints))
@@ -235,7 +198,7 @@ public static class GeneratedWorld
         };
 
         float half = ChunksPerSide * ChunkMetres * 0.5f;
-        int repeat = MapEdgeExtender.DefaultBlockCells(Chapter);
+        int repeat = BorderCells(profile);
         terrain.StoneMeshes = GeneratedStones.AddMeshes(gamez, rock);
         gamez.Generated = terrain;
         long generated = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -326,9 +289,9 @@ public static class GeneratedWorld
         double meshesMs = System.Diagnostics.Stopwatch.GetElapsedTime(generated, end).TotalMilliseconds;
         if (coast)
         {
-            Log.Info("world", $"generated world: sea along -z, {terrain.WaterQuads} water quads in {(water >= 0 ? gamez.Materials[water].TextureName : "sand")} material {water} at {waterMetres:0.#} m a repeat, tint {waterTint.R:0.00},{waterTint.G:0.00},{waterTint.B:0.00}; {terrain.BeachQuads} beach quads; surf ring {(surf >= 0 ? $"in {gamez.Materials[surf].TextureName} material {surf}, {SurfRingMetres:0} m" : "none, the chapter draws none")}");
+            Log.Info("world", $"generated world: sea along -z, {terrain.WaterQuads} water quads in {(water >= 0 ? gamez.Materials[water].TextureName : "sand")} material {water} at {waterMetres:0.#} m a repeat, tint {waterTint.R:0.00},{waterTint.G:0.00},{waterTint.B:0.00}; {terrain.BeachQuads} beach quads; surf ring {(surf >= 0 ? $"in {gamez.Materials[surf].TextureName} material {surf}, {profile.Surf.RingMetres:0} m" : "none, the chapter draws none")}");
         }
-        Log.Info("world", $"generated world: {(coast ? CoastBiome : Biome)} seed={seed} over {Chapter}, {ChunksPerSide}x{ChunksPerSide} tiles of {ChunkMetres:0} m at {MeshMetres:0} m from {tiles.Tiles.Count} kinds, edge repeat {repeat}, markers kept={kept} partition entries dropped={dropped} objects={objects} of {terrain.Objects.Count}, solve ms={heightsMs:0} meshes ms={meshesMs:0}");
+        Log.Info("world", $"generated world: {profile.Biome}{(coast ? CoastSuffix : "")} seed={seed} over {profile.Chapter}, {ChunksPerSide}x{ChunksPerSide} tiles of {ChunkMetres:0} m at {MeshMetres:0} m from {tiles.Tiles.Count} kinds, edge repeat {repeat}, markers kept={kept} partition entries dropped={dropped} objects={objects} of {terrain.Objects.Count}, solve ms={heightsMs:0} meshes ms={meshesMs:0}");
         return gamez;
     }
 
@@ -336,7 +299,7 @@ public static class GeneratedWorld
     /// <paramref name="pins"/>, as heights and grounds with no mesh, so a career sortie picks its
     /// sites before the build. The solve is deterministic, so both reads see one world.
     /// A <paramref name="saved"/> grid is laid as it names its tiles, solving nothing (decision 21). One naming a tile the set
-    /// no longer has is solved again from the seed. Null when <paramref name="tiles"/> does not fit the grid.</summary>
+    /// no longer has is solved again from the seed. Null when <paramref name="tiles"/> does not fit the grid or has no profile.</summary>
     public static Grid? Solve(SeamTiles? tiles, int seed, IReadOnlyList<TileSolver.Pin>? pins = null, bool coast = false, SavedGrid? saved = null)
     {
         if (!Fits(tiles))
@@ -348,15 +311,17 @@ public static class GeneratedWorld
         {
             Log.Warn("world", $"generated world: the saved grid names a tile or cell this set no longer has, solving seed {seed} again");
         }
-        return new Grid(tiles, kept ?? TileSolver.Solve(tiles, ChunksPerSide, seed, BorderCells, pins, SeaAllowed(tiles, seed, coast)), seed, BorderCells);
+        int border = BorderCells(tiles.Profile!);
+        return new Grid(tiles, kept ?? TileSolver.Solve(tiles, ChunksPerSide, seed, border, pins, SeaAllowed(tiles, seed, coast)), seed, border);
     }
 
-    /// <summary>The chapter's vegetation <paramref name="entry"/> for the biome: its sand set at the profile's sand rate, and
-    /// the same bushes picked onto scrub at its scrub rate. The entry is returned as it is when its sand has no pick.</summary>
-    public static VegetationEntry Vegetation(VegetationEntry entry)
+    /// <summary>The chapter's vegetation <paramref name="entry"/> for <paramref name="profile"/>'s biome: its sand set at the
+    /// profile's sand rate, and the same bushes picked onto scrub at its scrub rate. The entry is returned as it is when its sand has no pick.</summary>
+    public static VegetationEntry Vegetation(BiomeProfile profile, VegetationEntry entry)
     {
-        var plants = Profile.Plants;
-        if (entry.SetFor(Profile.Grounds.Sand.Replaces + ".tif") is not { } sand)
+        ArgumentNullException.ThrowIfNull(profile);
+        var plants = profile.Plants;
+        if (entry.SetFor(profile.Grounds.Sand.Replaces + ".tif") is not { } sand)
             return entry;
         var sets = entry.Sets.Where(s => s != sand).Append(sand with { Density = plants.SandPerHa })
             .Append(sand with { Name = plants.ScrubSet, Density = plants.ScrubPerHa }).ToList();
@@ -368,7 +333,7 @@ public static class GeneratedWorld
             Sets = sets,
             Cover = entry.Cover,
             Brush = entry.Brush,
-            Picks = entry.Picks.Append(new TexturePick(Profile.Grounds.Scrub.Replaces + ".tif", plants.ScrubSet)).ToList(),
+            Picks = entry.Picks.Append(new TexturePick(profile.Grounds.Scrub.Replaces + ".tif", plants.ScrubSet)).ToList(),
         };
     }
 
@@ -379,9 +344,9 @@ public static class GeneratedWorld
     {
         ArgumentNullException.ThrowIfNull(grid);
         ArgumentNullException.ThrowIfNull(entry);
-        var tune = Profile.Plants;
+        var tune = grid.Profile.Plants;
         var plants = new List<(VegetationSet, Func<float, float, float>)>();
-        if (entry.SetFor(Profile.Grounds.Sand.Replaces + ".tif") is not { } sand)
+        if (entry.SetFor(grid.Profile.Grounds.Sand.Replaces + ".tif") is not { } sand)
             return plants;
         plants.Add((sand with { Name = tune.BedBushSet, Density = tune.BedBushesPerHa }, grid.Bed));
         var trees = tune.BedTreeModels.Where(m => entry.Find(m) != null).ToList();
@@ -429,7 +394,7 @@ public static class GeneratedWorld
             Log.Error("world", $"generated world: the tile set has no {OpenSea} tile, building without sea");
             coast = false;
         }
-        var sea = coast ? SeaCorners(seed) : null;
+        var sea = coast ? SeaCorners(seed, tiles.Profile!) : null;
         bool Sea(int i, int row) => sea != null && sea[i, row];
         var want = new int[n * n];
         for (int c = 0; c < want.Length; c++)
@@ -442,11 +407,11 @@ public static class GeneratedWorld
 
     /// <summary>The lattice corners [x, z] a coastal world's sea covers: the open-sea strip, and coast cell corners where
     /// smooth noise passes a threshold rising inland. So bays reach in and headlands out. <see cref="TidySea"/> settles them.</summary>
-    internal static bool[,] SeaCorners(int seed)
+    internal static bool[,] SeaCorners(int seed, BiomeProfile profile)
     {
         const int n = ChunksPerSide;
-        var layout = Profile.Sea;
-        int border = BorderCells, inland = border + layout.CoastCells, knot = layout.KnotCorners;
+        var layout = profile.Sea;
+        int border = BorderCells(profile), inland = border + layout.CoastCells, knot = layout.KnotCorners;
         var rng = new Random(unchecked((seed * 7919) + 17));
         var knots = new double[(n / knot) + 2, (layout.CoastCells / knot) + 2];
         for (int b = 0; b < knots.GetLength(1); b++)
@@ -535,14 +500,11 @@ public static class GeneratedWorld
         Log.Warn("world", $"generated world: the sea corners did not settle");
     }
 
-    /// <summary>The density noise's factor on the vegetation and open-ground stones. It is 0 at and below the profile's
-    /// <see cref="BiomeProfile.DensityTune.BareBelow"/>, where quads go bare, 1 (neutral) halfway to its
+    /// <summary>The density noise's factor on the vegetation and open-ground stones. It is 0 at and below
+    /// <paramref name="d"/>'s <see cref="BiomeProfile.DensityTune.BareBelow"/>, where quads go bare, 1 (neutral) halfway to its
     /// <see cref="BiomeProfile.DensityTune.DenseAbove"/>, and 2 beyond.</summary>
-    internal static float DensityFactor(float noise)
-    {
-        var d = Profile.Density;
-        return 2f * Math.Clamp((noise - d.BareBelow) / (d.DenseAbove - d.BareBelow), 0f, 1f);
-    }
+    internal static float DensityFactor(BiomeProfile.DensityTune d, float noise) =>
+        2f * Math.Clamp((noise - d.BareBelow) / (d.DenseAbove - d.BareBelow), 0f, 1f);
 
     /// <summary>An offset from the grid's middle along one axis, folded for world-scale noise. In the
     /// outer <paramref name="block"/> metres it mirrors about the block's middle, so both sides of the
@@ -558,7 +520,7 @@ public static class GeneratedWorld
     /// keeps red, takes 0.4 of itself off green and all of itself off blue. The chunks and the map both read it.</summary>
     internal static (float Tone, float Hue) ToneAt(Grid t, float x, float z)
     {
-        var tone = Profile.Tone;
+        var tone = t.Profile.Tone;
         return (1f - (tone.Depth * Math.Clamp((0.62f - t.Noise(x, z, tone.Metres, 0)) / 0.24f, 0f, 1f)),
             tone.HueDepth * Math.Clamp((t.Noise(x, z, tone.HueMetres, 1) - 0.45f) / 0.15f, 0f, 1f));
     }
@@ -578,6 +540,21 @@ public static class GeneratedWorld
         }
 
         return new Transform3D(basis, new Vector3(o.Position.X, low, o.Position.Z) - (basis * pivot));
+    }
+
+    // The borrowed chapter's ground textures, each answered by the biome's own (data/generated_ground). Then the biome's
+    // edge overlays, paving and beach, which the chapter has no texture for. The bare grounds, the paving and the beach
+    // carry names no clutter template or Rich pick keys on, so nothing grows there.
+    private static (string Name, string Generated)[] GroundTextures(BiomeProfile profile)
+    {
+        var g = profile.Grounds;
+        return new[]
+        {
+            (g.Sand.Replaces!, g.Sand.Texture), (g.Scrub.Replaces!, g.Scrub.Texture), (g.Rock.Replaces!, g.Rock.Texture),
+            (g.Scrub.Edge!, g.Scrub.Edge!), (g.Rock.Edge!, g.Rock.Edge!),
+            (g.Sand.Bare!, g.Sand.Texture), (g.Scrub.Bare!, g.Scrub.Texture), (g.Paved.Texture, g.Paved.Texture),
+            (g.Beach.Texture, g.Beach.Texture), (g.Beach.Edge!, g.Beach.Edge!),
+        };
     }
 
     private static Image? ReadPng(string path)
@@ -616,7 +593,7 @@ public static class GeneratedWorld
     }
 
     private static bool Fits([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] SeamTiles? tiles) =>
-        tiles != null && tiles.CellMetres == ChunkMetres && tiles.Quads * MeshMetres == ChunkMetres && (tiles.Samples - 1) % tiles.Quads == 0;
+        tiles is { Profile: not null } && tiles.CellMetres == ChunkMetres && tiles.Quads * MeshMetres == ChunkMetres && (tiles.Samples - 1) % tiles.Quads == 0;
 
     private static GameZMesh BuildChunk(Grid t, int col, int row, Palette palette)
     {
@@ -627,7 +604,7 @@ public static class GeneratedWorld
         int i0 = col * quads * stride;
         int j0 = (ChunksPerSide - 1 - row) * quads * stride;
         float half = t.HalfExtent;
-        var density = Profile.Density;
+        var density = t.Profile.Density;
 
         var mesh = new GameZMesh();
         // Each lattice vertex's twin at y = 0, made when a sea quad first needs it.
@@ -754,7 +731,7 @@ public static class GeneratedWorld
         }
     }
 
-    // The surf ring over a sea quad within SurfRingMetres of the waterline, at sea level as C2 lays its srf ring.
+    // The surf ring over a sea quad within the profile's ring metres of the waterline, at sea level as C2 lays its srf ring.
     // U runs from 0 at the waterline to 1 at the ring's seaward edge. Each of SurfCuts x SurfCuts parts reads it off
     // its own corners. Under the land U falls below 0, so the coverage stays full against it. The Enhanced
     // ocean breaks its surf over that coverage.
@@ -765,7 +742,7 @@ public static class GeneratedWorld
             return;
         }
         // Read per 64 m corner, the ring ran straight across a cove's mouth: the distance there peaks inside the quad.
-        var surf = Profile.Surf;
+        var surf = t.Profile.Surf;
         var low = mesh.Vertices[corners[0]];
         float fine = MeshMetres / SurfCuts;
         var d = new float[SurfCuts + 1, SurfCuts + 1];
@@ -936,7 +913,7 @@ public static class GeneratedWorld
             {
                 if (skipped.Add($"{o.Chapter} {o.Kind} {o.Name}"))
                 {
-                    Log.Warn("world", $"generated world: no {o.Chapter ?? Chapter} {o.Kind} '{o.Name}' with geometry, so its tile objects are not placed");
+                    Log.Warn("world", $"generated world: no {o.Chapter ?? grid.Profile.Chapter} {o.Kind} '{o.Name}' with geometry, so its tile objects are not placed");
                 }
                 continue;
             }
@@ -948,7 +925,7 @@ public static class GeneratedWorld
             cells[(row * ChunksPerSide) + col].Add(copy);
             placed++;
             var foot = gamez.Nodes[copy].Local!.Value * box.Position;
-            Log.Info("world", $"generated world: tile object {o.Chapter ?? Chapter} '{o.Name}' at ({o.Position.X:0},{foot.Y:0.0},{o.Position.Z:0}) heading {o.Heading:0}, {box.Size.X:0} x {box.Size.Z:0} x {box.Size.Y:0} m");
+            Log.Info("world", $"generated world: tile object {o.Chapter ?? grid.Profile.Chapter} '{o.Name}' at ({o.Position.X:0},{foot.Y:0.0},{o.Position.Z:0}) heading {o.Heading:0}, {box.Size.X:0} x {box.Size.Z:0} x {box.Size.Y:0} m");
         }
 
         gamez.TablesGrew();
@@ -1072,7 +1049,7 @@ public static class GeneratedWorld
         return (metres.Count > 0 ? metres[metres.Count / 2] : MetresPerRepeat, colours > 0 ? new Color(r / colours, g / colours, b / colours) : Colors.White);
     }
 
-    // A material for one of the desert's own edge textures, on the surface type of `like`.
+    // A material for one of the biome's own edge textures, on the surface type of `like`.
     private static int AddMaterial(GameZ gamez, string texture, int like)
     {
         gamez.Materials.Add(new GameZMaterial { TextureName = texture + ".tif", SoilId = gamez.Materials[like].SoilId });
@@ -1087,8 +1064,8 @@ public static class GeneratedWorld
     /// and radius, at <see cref="Position"/> on the ground under its middle.</summary>
     public readonly record struct PlacedObject(string Kind, string Name, Vector3 Position, float Heading, float Radius, string? Chapter = null);
 
-    // The materials the desert paints with: C2's three ground materials, whose textures AddTextures
-    // replaces, and the desert's own overlays, bare grounds and paving. Water is C2's sea as drawn.
+    // The materials the biome paints with: the chapter's three ground materials, whose textures AddTextures
+    // replaces, and the biome's own overlays, bare grounds and paving. Water is the chapter's sea as drawn.
     // Paints holds a material per paint texture the world can draw.
     private readonly record struct Palette(int Sand, int Scrub, int Rock, int ScrubEdge, int RockEdge, int SandBare, int ScrubBare,
         int Paved, int Water, float WaterMetres, Color WaterTint, IReadOnlyDictionary<string, int> Paints)
@@ -1125,7 +1102,7 @@ public static class GeneratedWorld
         internal Grid(SeamTiles tiles, TileSolver.Solution solved, int seed, int repeat)
         {
             _tiles = tiles;
-            _profile = Profile;
+            _profile = tiles.Profile!;
             int per = tiles.Samples - 1;
             Seed = seed;
             Spacing = tiles.CellMetres / per;
@@ -1263,6 +1240,9 @@ public static class GeneratedWorld
 
         public int Seed { get; }
 
+        /// <summary>The biome profile the grid was laid with, its tile set's.</summary>
+        public BiomeProfile Profile => _profile;
+
         /// <summary>The solved tile and turn of each cell, row by row from the low x, low z corner.</summary>
         public IReadOnlyList<TileSolver.Placement> Placements { get; }
 
@@ -1300,7 +1280,7 @@ public static class GeneratedWorld
         /// <summary>The mesh quads of sea on the grid.</summary>
         public int WaterQuads { get; }
 
-        /// <summary>The mesh quads of beach on the grid (<see cref="BeachTop"/>).</summary>
+        /// <summary>The mesh quads of beach on the grid (<see cref="BiomeProfile.BeachTop"/>).</summary>
         public int BeachQuads { get; }
 
         /// <summary>The tiles' sand and scrub quads the hills tip past <see cref="BiomeProfile.RockSlope"/>, drawn as rock.</summary>
@@ -1410,7 +1390,7 @@ public static class GeneratedWorld
         internal Ground GroundAt(int qx, int qz) => (Ground)_ground[(Math.Clamp(qz, 0, _quads - 1) * _quads) + Math.Clamp(qx, 0, _quads - 1)];
 
         /// <summary>The density noise's factor at a world point (<see cref="DensityFactor"/>).</summary>
-        internal float Density(float x, float z) => DensityFactor(Noise(x, z, _profile.Density.Metres, 2));
+        internal float Density(float x, float z) => DensityFactor(_profile.Density, Noise(x, z, _profile.Density.Metres, 2));
 
         /// <summary>Smooth world-scale noise, about 0.5 give or take 0.15, one lattice point per
         /// <paramref name="metres"/>. Inside the border block the position mirrors about the
@@ -1735,10 +1715,11 @@ public static class GeneratedWorld
     {
         private readonly GameZ _gamez;
         private readonly Func<string, GameZ?>? _read;
+        private readonly string _own;
         private readonly Dictionary<string, (GameZ? World, Dictionary<int, int> Meshes, Dictionary<int, int> Materials, double Ms, double Mb)> _chapters =
             new(StringComparer.OrdinalIgnoreCase);
 
-        public Donors(GameZ gamez, Func<string, GameZ?>? read) => (_gamez, _read) = (gamez, read);
+        public Donors(GameZ gamez, Func<string, GameZ?>? read, string own) => (_gamez, _read, _own) = (gamez, read, own);
 
         /// <summary>The other chapters' textures the copies and paints draw with, which the build's archive borrows.</summary>
         public HashSet<Borrowing> Textures { get; } = new();
@@ -1746,7 +1727,7 @@ public static class GeneratedWorld
         /// <summary>The world of <paramref name="chapter"/>, the borrowed chapter where null; null where the install lacks it.</summary>
         public GameZ? Of(string? chapter)
         {
-            if (chapter == null || chapter.Equals(Chapter, StringComparison.OrdinalIgnoreCase))
+            if (chapter == null || chapter.Equals(_own, StringComparison.OrdinalIgnoreCase))
             {
                 return _gamez;
             }

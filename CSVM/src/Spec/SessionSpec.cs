@@ -875,7 +875,7 @@ public sealed record SessionSpec
         // the two values it PINS are the only ones that have to be written down.
         Placement.ResolveDet(Det, Probes.ScreenshotShots > 1);
 
-        Placement.ResolveRouting(_notes, Kind.Fly, Kind.Versus, World.EmptyStage, World.GeneratedSeed != null, World.Career);
+        Placement.ResolveRouting(_notes, Kind.Fly, Kind.Versus, World.EmptyStage, World.GeneratedBiome is { } biome ? Mech3.BiomeProfile.Named(biome) : null, World.Career);
     }
 
     // A course that flies takes its chapter's IA1 world. More than one pilot races it as a Stunt

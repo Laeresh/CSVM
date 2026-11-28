@@ -208,8 +208,8 @@ public sealed class WorldSession
             bool listsVegetation = VegetationSidecar.Chapters.Contains(o.Chapter, StringComparer.OrdinalIgnoreCase);
             var entry = listsVegetation ? vegetation.For(o.Chapter) : null;
             // A generated world thickens its own scrub, and its density noise is the mask.
-            if (entry != null && gamez.Generated != null)
-                entry = GeneratedWorld.Vegetation(entry);
+            if (entry != null && gamez.Generated is { } laid)
+                entry = GeneratedWorld.Vegetation(laid.Profile, entry);
             var mask = entry != null && gamez.Generated is { } generated ? GeneratedWorld.DensityMask(generated)
                 : entry != null && gamez.FindByName("world1") is { HasArea: true } area
                 ? VegetationMask.Load(entry.Mask, area.AreaLeft, area.AreaTop, area.AreaRight, area.AreaBottom) : null;
