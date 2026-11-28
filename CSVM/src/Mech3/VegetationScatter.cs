@@ -32,6 +32,10 @@ public static class VegetationScatter
 
     private const double HectareM2 = 10000.0;
 
+    // How far past the triangle's UV box a repeat's points are read. Rounding moves the edge test by about 1e-14, so
+    // this keeps every point it can take.
+    private const double BoxSlack = 1e-6;
+
     /// <summary>The set a picked texture stamps, null when it stamps nothing: no pick, no member or no density.
     /// A canopy set's members stamp among the crowns.</summary>
     public static VegetationSet? Stamped(VegetationEntry entry, string texture) =>
@@ -87,19 +91,32 @@ public static class VegetationScatter
             for (int vInt = tri.MinV; vInt <= tri.MaxV; vInt++)
             {
                 for (int j = 0; j < take; j++)
-                {
-                    double cu = uInt + points[j].U, cv = vInt + points[j].V;
-                    if (!tri.Contains(cu, cv))
-                        continue;
-                    int member = points[j].Member(keys.Count);
-                    var p = tri.World(cu, cv);
-                    if (!seen.Add((keys[member], Mathf.RoundToInt(p.X * 4f), Mathf.RoundToInt(p.Z * 4f))))
-                    {
-                        deduped++;
-                        continue;
-                    }
-                    found.Add(new Candidate(cu, cv, member, (float)Math.Min(1.0, perRepeat - j)));
-                }
+                    TryAdd(tri, points, uInt, vInt, j, perRepeat, keys, seen, ref deduped, found);
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>The candidates the list form finds on <paramref name="tri"/>, in its order, from the first points of
+    /// <paramref name="scatter"/>. Each repeat tests only the points near the triangle's UV box. A 64 m quad's half
+    /// over a 256 m repeat holds about a thirtieth of the repeat's points.</summary>
+    public static List<Candidate> OnTriangle(ClutterBuilder.UvTriangle tri, Scatter scatter, double perRepeat,
+        IReadOnlyList<int> keys, HashSet<(int, int, int)> seen, ref int deduped)
+    {
+        var found = new List<Candidate>();
+        var points = scatter.Take((int)Math.Ceiling(perRepeat));
+        int take = Math.Min((int)Math.Ceiling(perRepeat), points.Count);
+        var near = new List<int>();
+        for (int uInt = tri.MinU; uInt <= tri.MaxU; uInt++)
+        {
+            for (int vInt = tri.MinV; vInt <= tri.MaxV; vInt++)
+            {
+                // The slack keeps every point the strict edge test can take, whatever its rounding.
+                scatter.Near(tri.LowU - uInt - BoxSlack, tri.HighU - uInt + BoxSlack, tri.LowV - vInt - BoxSlack,
+                    tri.HighV - vInt + BoxSlack, take, near);
+                foreach (int j in near)
+                    TryAdd(tri, points, uInt, vInt, j, perRepeat, keys, seen, ref deduped, found);
             }
         }
 
@@ -110,6 +127,23 @@ public static class VegetationScatter
     /// 1 keeps half and 2 nearly all, and <paramref name="draw"/> the stamp's keep draw.</summary>
     public static bool Keeps(Candidate candidate, float density, double draw) =>
         VegetationMask.Keeps(density * candidate.Weight, draw, added: true);
+
+    // Point j of the repeat at (uInt, vInt), kept where the strict edge test holds it and the dedup lets it pass.
+    private static void TryAdd(ClutterBuilder.UvTriangle tri, IReadOnlyList<Point> points, int uInt, int vInt, int j,
+        double perRepeat, IReadOnlyList<int> keys, HashSet<(int, int, int)> seen, ref int deduped, List<Candidate> found)
+    {
+        double cu = uInt + points[j].U, cv = vInt + points[j].V;
+        if (!tri.Contains(cu, cv))
+            return;
+        int member = points[j].Member(keys.Count);
+        var p = tri.World(cu, cv);
+        if (!seen.Add((keys[member], Mathf.RoundToInt(p.X * 4f), Mathf.RoundToInt(p.Z * 4f))))
+        {
+            deduped++;
+            return;
+        }
+        found.Add(new Candidate(cu, cv, member, (float)Math.Min(1.0, perRepeat - j)));
+    }
 
     /// <summary>One candidate: its texture coordinate, its member's index in the set and its weight, below 1
     /// for the fractional last of a repeat.</summary>
@@ -126,8 +160,12 @@ public static class VegetationScatter
     /// <see cref="Tries"/> position draws and a member draw, so a prefix never depends on how far it grew.</summary>
     public sealed class Scatter
     {
+        // Bins along each side of the unit repeat. Each holds its points' indices in ascending order.
+        private const int Bins = 32;
+
         private readonly Random _rng;
         private readonly List<Point> _points = new();
+        private readonly List<int>?[] _bins = new List<int>?[Bins * Bins];
 
         public Scatter(int seed)
         {
@@ -138,9 +176,44 @@ public static class VegetationScatter
         public IReadOnlyList<Point> Take(int count)
         {
             while (_points.Count < count)
-                _points.Add(Next());
+            {
+                var p = Next();
+                (_bins[(Bin(p.U) * Bins) + Bin(p.V)] ??= new()).Add(_points.Count);
+                _points.Add(p);
+            }
             return _points;
         }
+
+        /// <summary>Fills <paramref name="into"/> with the indices below <paramref name="take"/>, ascending, of every
+        /// taken point inside the box on the unit repeat, and maybe a few beside it. A box over most of the
+        /// repeat lists every index.</summary>
+        public void Near(double u0, double u1, double v0, double v1, int take, List<int> into)
+        {
+            into.Clear();
+            take = Math.Min(take, _points.Count);
+            if (u1 < 0.0 || v1 < 0.0 || u0 >= 1.0 || v0 >= 1.0)
+                return;
+            int bu0 = Bin(u0), bu1 = Bin(u1), bv0 = Bin(v0), bv1 = Bin(v1);
+            if ((bu1 - bu0 + 1) * (bv1 - bv0 + 1) * 4 > Bins * Bins)
+            {
+                for (int j = 0; j < take; j++)
+                    into.Add(j);
+                return;
+            }
+            for (int bu = bu0; bu <= bu1; bu++)
+            {
+                for (int bv = bv0; bv <= bv1; bv++)
+                {
+                    if (_bins[(bu * Bins) + bv] is not { } bin)
+                        continue;
+                    for (int k = 0; k < bin.Count && bin[k] < take; k++)
+                        into.Add(bin[k]);
+                }
+            }
+            into.Sort();
+        }
+
+        private static int Bin(double x) => Math.Clamp((int)Math.Floor(x * Bins), 0, Bins - 1);
 
         // The farthest of the tries from the points before it, measured across the repeat's wrap, since it tiles.
         private Point Next()

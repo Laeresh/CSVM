@@ -269,6 +269,10 @@ public sealed class ClutterBuilder
     public IReadOnlyList<(VegetationSet Set, Func<float, float, float> Weight)> Along { get; init; } =
         Array.Empty<(VegetationSet, Func<float, float, float>)>();
 
+    /// <summary>Whether any <see cref="Along"/> weight can be above 0 inside the ground box (x0, z0, x1, z1), or null to
+    /// read every triangle. A false answer skips a triangle whose weight reads would all be 0.</summary>
+    public Func<float, float, float, float, bool>? AlongReach { get; init; }
+
     /// <summary>The world archive the clutter was stamped from.</summary>
     public GameZ Gamez => _gamez;
 
@@ -1447,6 +1451,7 @@ public sealed class ClutterBuilder
         int blend = BlendCardKinds, scissor = ScissorCardKinds;
         foreach (var (kind, mass) in added)
         {
+            LoadProgress.Tick();
             if (BuildKindInstance(kind) is not { } mmi)
                 continue;
             var rich = RichVariantOf(kind);
@@ -1517,7 +1522,10 @@ public sealed class ClutterBuilder
         {
             ForEachTriangle(_worldName, _ => along, alongStats, (sets, a, b, c, uva, uvb, uvc, owner) =>
             {
-                if (!sets.Exists(s => Weighs(s.Weight, a, b, c)) || Lattice(a, b, c, uva, uvb, uvc, alongStats) is not { } tri)
+                bool weighs = AlongReach?.Invoke(Math.Min(a.X, Math.Min(b.X, c.X)), Math.Min(a.Z, Math.Min(b.Z, c.Z)),
+                    Math.Max(a.X, Math.Max(b.X, c.X)), Math.Max(a.Z, Math.Max(b.Z, c.Z))) != false
+                    && sets.Exists(s => Weighs(s.Weight, a, b, c));
+                if (!weighs || Lattice(a, b, c, uva, uvb, uvc, alongStats) is not { } tri)
                     return;
                 foreach (var (set, weight) in sets)
                 {
@@ -1558,8 +1566,7 @@ public sealed class ClutterBuilder
                 overDense++;
                 return;
             }
-            var points = picked.Cell.Take((int)Math.Ceiling(perRepeat));
-            foreach (var cand in VegetationScatter.OnTriangle(tri, points, perRepeat, picked.Keys, seen, ref deduped))
+            foreach (var cand in VegetationScatter.OnTriangle(tri, picked.Cell, perRepeat, picked.Keys, seen, ref deduped))
             {
                 var member = picked.Members[cand.Member];
                 // An along candidate is kept or dropped first, by its weight at its point. The weight never changes after the bake,
@@ -1864,6 +1871,8 @@ public sealed class ClutterBuilder
 
         void OnMesh(GameZMesh mesh, Transform3D xf, int owner)
         {
+            // Each walk visits the whole world, for most of a second on a generated one, so the window is checked per mesh.
+            LoadProgress.Tick();
             foreach (var poly in mesh.Polygons)
             {
                 if (poly.MaterialIndex < 0 || poly.MaterialIndex >= _gamez.Materials.Count)
@@ -2245,11 +2254,27 @@ public sealed class ClutterBuilder
             _bY = axisV[1];
             _bZ = axisV[2];
             _sign = det > 0 ? 1.0 : -1.0;
-            MinU = (int)Math.Floor(Math.Min(_u0, Math.Min(_u1, _u2)));
-            MaxU = (int)Math.Floor(Math.Max(_u0, Math.Max(_u1, _u2)));
-            MinV = (int)Math.Floor(Math.Min(_v0, Math.Min(_v1, _v2)));
-            MaxV = (int)Math.Floor(Math.Max(_v0, Math.Max(_v1, _v2)));
+            LowU = Math.Min(_u0, Math.Min(_u1, _u2));
+            HighU = Math.Max(_u0, Math.Max(_u1, _u2));
+            LowV = Math.Min(_v0, Math.Min(_v1, _v2));
+            HighV = Math.Max(_v0, Math.Max(_v1, _v2));
+            MinU = (int)Math.Floor(LowU);
+            MaxU = (int)Math.Floor(HighU);
+            MinV = (int)Math.Floor(LowV);
+            MaxV = (int)Math.Floor(HighV);
         }
+
+        /// <summary>The UV bounding box, unrounded.</summary>
+        public double LowU { get; }
+
+        /// <inheritdoc cref="LowU"/>
+        public double HighU { get; }
+
+        /// <inheritdoc cref="LowU"/>
+        public double LowV { get; }
+
+        /// <inheritdoc cref="LowU"/>
+        public double HighV { get; }
 
         /// <summary>The UV bounding box floored to integers (step 4), inclusive on both ends.</summary>
         public int MinU { get; }
