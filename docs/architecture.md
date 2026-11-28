@@ -660,6 +660,10 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/CareerContractsContent.cs`, what the contract board shows: offers' heads, sides and terms, the reveals, THE JOB's lines, the negotiation's terms and ACCEPT's refusal.
 - `src/UI/Menu/Original/CareerHangarPage.cs`, the career's hangar: each plane's REFIT and work queue rows, QUEUE ALL and the hold.
 - `src/UI/Menu/Original/CareerHangarContent.cs`, what the hangar shows: each plane's lines, which queue rows are live, the mechanics' hours and the hold's stock.
+- `src/UI/Menu/Original/CareerPortPage.cs`, the career's port: the ammunition shelf, the market, the sale page that settles the prizes, and the zeppelin's modules.
+- `src/UI/Menu/Original/CareerPortContent.cs`, what the port's shelf, market and sale pages show: the shelf's lines, the trade rows and the port's lines.
+- `src/UI/Menu/Original/CareerPrizesContent.cs`, the prizes the sale page settles: their rows and tags, KEEP IT's asking and the counts.
+- `src/UI/Menu/Original/CareerZeppelinContent.cs`, what the zeppelin page shows: the modules' and the cells' rows with their tags, and the lines under them.
 - `src/UI/Menu/Original/CareerBridgePage.cs`, the career's bridge: the gang's lines, the skip and event sortie rows, the plaques to every page, WAIT A DAY, SCUTTLE and a pending event's box.
 - `src/UI/Menu/Original/CareerBridgeContent.cs`, what the bridge shows: its lines, the skip row's label, the event sortie's row, WAIT A DAY's state and the event box's text.
 - `src/UI/Menu/Original/CareerRosterPage.cs`, the career's gang roster: the saved gangs, the new gang's name box and START.

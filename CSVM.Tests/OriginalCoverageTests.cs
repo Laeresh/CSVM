@@ -164,7 +164,7 @@ public class OriginalCoverageTests : IDisposable
             new[] { CareerScrapbookPage.PageBackKey, CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
         new("career-port", OriginalScreen.CareerPort, Then(CareerBridge, CareerBridgePage.PortKey),
             new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
-        new("career-market", OriginalScreen.CareerPort, Then(CareerBridge, CareerBridgePage.PortKey, OriginalCareerScreen.PortPageKey),
+        new("career-market", OriginalScreen.CareerPort, Then(CareerBridge, CareerBridgePage.PortKey, CareerPortPage.PortPageKey),
             new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
 
         // The map picks Hollywood and travels there.
@@ -174,8 +174,8 @@ public class OriginalCoverageTests : IDisposable
 
         // The port's zeppelin page at a shipyard starts the hangar deck's upgrade.
         new("career-zeppelin", OriginalScreen.CareerPort,
-            Then(CareerBridge, ShipyardStep, CareerBridgePage.PortKey, OriginalCareerScreen.PortPageKey, OriginalCareerScreen.PortPageKey,
-                OriginalCareerScreen.PortPageKey, OriginalCareerScreen.ModuleRowPrefix + "0"),
+            Then(CareerBridge, ShipyardStep, CareerBridgePage.PortKey, CareerPortPage.PortPageKey, CareerPortPage.PortPageKey,
+                CareerPortPage.PortPageKey, CareerPortPage.ModuleRowPrefix + "0"),
             new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
         new("career-briefing", OriginalScreen.CareerBriefing, CareerSortie,
             Then(new[] { nameof(BoardButton.ReturnToCabin) }, LeaveContracts)),
@@ -200,9 +200,9 @@ public class OriginalCoverageTests : IDisposable
         // The port's SELL page after a capture. KEEP IT sells the first gang plane for room. Then the
         // zeppelin is ransomed, a fuel crate sold and the first captive ransomed.
         new("career-prizes", OriginalScreen.CareerPort,
-            Then(CareerBridge, PrizesStep, nameof(BoardButton.Continue), CareerBridgePage.PortKey, OriginalCareerScreen.PortPageKey,
-                OriginalCareerScreen.PortPageKey, OriginalCareerScreen.TradeRowPrefix + "1", OriginalCareerScreen.TradeRowPrefix + "0",
-                OriginalCareerScreen.TradeRowPrefix + "1", OriginalCareerScreen.TradeRowPrefix + "0", OriginalCareerScreen.TradeRowPrefix + "4"),
+            Then(CareerBridge, PrizesStep, nameof(BoardButton.Continue), CareerBridgePage.PortKey, CareerPortPage.PortPageKey,
+                CareerPortPage.PortPageKey, CareerPortPage.TradeRowPrefix + "1", CareerPortPage.TradeRowPrefix + "0",
+                CareerPortPage.TradeRowPrefix + "1", CareerPortPage.TradeRowPrefix + "0", CareerPortPage.TradeRowPrefix + "4"),
             new[] { CareerScrapbookPage.PageBackKey, CareerBridgePage.BridgeBackKey }),
         // ⚠ The cursor families walk this screen as the picking seat, not as seat 0, which drives
         // nothing here; only the pointer stays seat 0's. ⚠ Leave by the seat's Back over the open

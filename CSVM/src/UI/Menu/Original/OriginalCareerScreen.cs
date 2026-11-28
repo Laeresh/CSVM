@@ -33,9 +33,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     /// <summary>The Reputation page's rivals' list key; its standing table scrolls under <see cref="ListKey"/>.</summary>
     public const string RivalListKey = "CN_RIVALS";
-    public const string ShelfRowPrefix = "CS_SHELF_";
-    public const string TradeRowPrefix = "CS_TRADE_";
-    public const string PortPageKey = "CS_PAGE";
     public const string SalvageTakePrefix = "CV_TAKE_";
     public const string SalvageSellPrefix = "CV_SELL_";
     public const string SalvageDoneKey = "CV_DONE";
@@ -51,11 +48,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public const string PickRowPrefix = "CF_PLANE_";
     public const string PickBackKey = "CF_BACK";
 
-    /// <summary>A module's upgrade row on the port's zeppelin page, indexed by <see cref="ZeppelinModule"/>.</summary>
-    public const string ModuleRowPrefix = "CZ_MODULE_";
-    public const string CellsYardKey = "CZ_CELLS_YARD";
-    public const string CellsQueueKey = "CZ_CELLS_QUEUE";
-
     /// <summary>The scrolled table's list key: the market's or the sale's, or the plane picker's.</summary>
     public const string ListKey = "CR_LIST";
 
@@ -66,17 +58,12 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public const string Aid = "career";
 
     private const int ListedEntries = 14;
-    private const int ListedShelf = 16;
-    private const int ListedRockets = 9;
 
     // The plane picker's window, its rows spanning the spread above the book's foot.
     private const int ListedPicks = 12;
 
     // Salvage lines a page lists, which stay clear of the DONE plaque; the pool is dearest first.
     private const int ListedSalvage = 10;
-
-    // The zeppelin page's tighter pitch: nine modules and the two cell rows end above the plaques.
-    private const float ZeppelinRowHeight = 20f;
 
     // The crew page. Each member's block runs down the left page: the name with FIRE at its right,
     // a pilot's four raise rows, then caption lines. The blocks scroll above the foot.
@@ -104,22 +91,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private const int ListedStanding = 13;
     private const int ListedRivals = 17;
 
-    // The port's sale page, which also settles the prizes, and its zeppelin page, indices into
-    // PortPages, and the port's lines under the page plaque.
-    private const int SellPage = 2;
-    private const int ZeppelinPage = 3;
-    private const float PortFootTop = 466f;
-
-    // The refusals' red line under the port's lines on the port's pages.
-    private const float RefusalTop = PortFootTop + (2f * LinePitch);
-
-    // The zeppelin table's columns from the row's left: the level, the system, the days, and the
-    // price against the row's right edge.
-    private const float ZeppelinLevelColumn = 40f;
-    private const float ZeppelinSystemColumn = 120f;
-    private const float ZeppelinDaysColumn = 50f;
-    private const float ZeppelinPriceColumn = 76f;
-
     // The rivals' table's ace columns, at the caption size so the four cells fit the row. The rank, the
     // name and the airframe stand from the row's left, the state against its right edge.
     private const float AceRankColumn = 26f;
@@ -128,10 +99,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     // The aid's gangs, the first the one its pages open.
     private static readonly string[] AidGangs = { "Sample Gang", "Second Gang" };
-
-    // The port's four pages, which its page plaque steps through. The zeppelin's page is the port's
-    // last: the bridge's plaque column has no slot left on the paper.
-    private static readonly string[] PortPages = { "AMMUNITION", "MARKET", "SELL", "ZEPPELIN" };
 
     // The pilot skills in raise-row order, and their words on the crew page.
     private static readonly PilotSkill[] Skills = Enum.GetValues<PilotSkill>();
@@ -153,6 +120,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private readonly CareerMapPage _map;
     private readonly CareerContractsPage _contracts;
     private readonly CareerHangarPage _hangar;
+    private readonly CareerPortPage _port;
 
     // The sortie FLY opened and its three boards, null outside them.
     private CareerSortieDraft? _sortie;
@@ -162,9 +130,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     // The flown sortie's debrief, null until a sortie lands on it.
     private CareerDebriefPage? _debrief;
-
-    // The port page showing, an index into PortPages.
-    private int _portPage;
 
     // The first crew member the crew page's scrolled list shows.
     private int _crewTop;
@@ -177,9 +142,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     // The flight check seat the plane picker seats a plane on.
     private int _pickSeat;
-
-    // The found plane whose KEEP IT, the deck full, has the sale page ask which gang plane to sell.
-    private int? _keeping;
 
     /// <summary>The career screens over <paramref name="career"/>, drawn with
     /// <paramref name="layout"/>'s paper plaque strip, calling back into <paramref name="host"/>.
@@ -204,6 +166,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             _map = new CareerMapPage(this, career, _chrome),
             _contracts = new CareerContractsPage(this, career, _chrome),
             _hangar = new CareerHangarPage(this, career, _chrome, refit),
+            _port = new CareerPortPage(this, career, _chrome),
         };
     }
 
@@ -363,7 +326,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 }
 
                 _host.Open(OriginalScreen.CareerPort);
-                (_portPage, _listTop) = (page == "market" ? 1 : 0, 0);
+                _port.TurnTo(page == "market" ? CareerPortPage.MarketPage : 0);
                 break;
             case "ledger":
                 state.AdvanceDays(CareerTunes.DaysPerWeek + 1);
@@ -455,10 +418,10 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 state.Zeppelin.SetLevel(ZeppelinModule.GunDeck, 2);
                 state.Zeppelin.WreckGasCells();
                 _host.Open(OriginalScreen.CareerPort);
-                (_portPage, _listTop) = (ZeppelinPage, 0);
+                _port.TurnTo(CareerPortPage.ZeppelinPage);
 
                 // The radio room focused, so its tag shows what it does and what an upgrade costs.
-                _host.FocusKey(ModuleRowPrefix + ((int)ZeppelinModule.RadioRoom).ToString(CultureInfo.InvariantCulture));
+                _host.FocusKey(CareerPortPage.ModuleRowPrefix + ((int)ZeppelinModule.RadioRoom).ToString(CultureInfo.InvariantCulture));
                 break;
             case "debrief":
                 PoseDebrief(state);
@@ -495,8 +458,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 {
                     LeaveDebrief();
                     _host.Open(OriginalScreen.CareerPort);
-                    (_portPage, _listTop, _keeping) = (SellPage, 0, null);
-                    _host.FocusKey(TradeRowPrefix + "1");
+                    _port.TurnTo(CareerPortPage.SellPage);
+                    _host.FocusKey(CareerPortPage.TradeRowPrefix + "1");
                 }
 
                 break;
@@ -513,8 +476,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 }
 
                 _host.Open(OriginalScreen.CareerPort);
-                (_portPage, _listTop, _keeping) = (SellPage, 0, null);
-                _host.FocusKey(TradeRowPrefix + ((3 * state.Spoils.Captives.Count) - 2).ToString(CultureInfo.InvariantCulture));
+                _port.TurnTo(CareerPortPage.SellPage);
+                _host.FocusKey(CareerPortPage.TradeRowPrefix + ((3 * state.Spoils.Captives.Count) - 2).ToString(CultureInfo.InvariantCulture));
                 break;
             case "crew":
             case "crew-scrolled":
@@ -608,29 +571,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
                 rows.Add(_chrome.Corner(CareerScrapbookPage.PageBackKey, "BACK", right: true));
                 break;
-            case OriginalScreen.CareerPort when state != null && _portPage == ZeppelinPage:
-                // The modules' upgrades and the wrecked cells' repairs, each a table row on the left page.
-                var yard = ZeppelinRows(state);
-                for (int i = 0; i < yard.Count; i++)
-                {
-                    rows.Add(new OriginalRow(yard[i].Key, yard[i].Text, OriginalRowKind.ListRow, LeftX, ListTop + (i * ZeppelinRowHeight),
-                        RowWidth, ZeppelinRowHeight, yard[i].Why == null, 0, null));
-                }
-
-                rows.Add(_chrome.Plaque(PortPageKey, PortPages[0], 3));
-                rows.Add(_chrome.Corner(CareerScrapbookPage.PageBackKey, "BACK", right: true));
-                break;
-            case OriginalScreen.CareerPort when state != null && _portPage > 0:
-                // The market's or the sale's table down the left page, the window of it that shows.
-                var trade = TradeLines(state);
-                foreach (int i in Shown(trade.Count, ListedShelf))
-                {
-                    rows.Add(ListRow(TradeRowPrefix, i, trade[i].Text, LeftX, ListTop + ((i - _listTop) * RowHeight), trade[i].Why == null));
-                }
-
-                rows.Add(_chrome.Plaque(PortPageKey, PortPages[(_portPage + 1) % PortPages.Length], 3));
-                rows.Add(_chrome.Corner(CareerScrapbookPage.PageBackKey, "BACK", right: true));
-                break;
             case OriginalScreen.CareerPlanePick when state != null && _sortie != null:
                 // Every gang plane across the spread, a fit one pickable; BACK keeps the seat's plane.
                 foreach (int i in Shown(state.Planes.Count, ListedPicks))
@@ -641,21 +581,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 }
 
                 rows.Add(_chrome.Corner(PickBackKey, "BACK", right: true));
-                break;
-            case OriginalScreen.CareerPort when state != null:
-                // Rounds down the left page, rockets down the right, packed at the row height so four
-                // calibres' sixteen lines fit.
-                var shelf = ShelfLines(state);
-                int rounds = shelf.Count(s => s.Rounds != null);
-                for (int i = 0; i < shelf.Count; i++)
-                {
-                    bool left = i < rounds;
-                    rows.Add(ListRow(ShelfRowPrefix, i, ShelfText(state, shelf[i]), left ? LeftX : RightX,
-                        ListTop + ((left ? i : i - rounds) * RowHeight), Price(state, shelf[i]) <= state.Ledger.Cash));
-                }
-
-                rows.Add(_chrome.Plaque(PortPageKey, PortPages[1], 3));
-                rows.Add(_chrome.Corner(CareerScrapbookPage.PageBackKey, "BACK", right: true));
                 break;
             case OriginalScreen.CareerSalvage when state != null:
                 // Each item's take row on the left page, its sell row level with it on the right.
@@ -829,28 +754,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             return null;
         }
 
-        if (OriginalWidgets.Indexed(row.Key, ShelfRowPrefix) is { } item && _career.Current is { } withShelf)
-        {
-            var lines = ShelfLines(withShelf);
-            if (item < lines.Count)
-            {
-                _ = lines[item].Rounds is { } line ? _career.BuyRounds(line, 1) : _career.BuyRockets(lines[item].Rocket!, 1);
-            }
-
-            return null;
-        }
-
-        if (OriginalWidgets.Indexed(row.Key, TradeRowPrefix) is { } deal && _career.Current is { } trading)
-        {
-            var lines = TradeLines(trading);
-            if (deal < lines.Count)
-            {
-                lines[deal].Act();
-            }
-
-            return null;
-        }
-
         if (OriginalWidgets.Indexed(row.Key, PickRowPrefix) is { } pick)
         {
             if (_sortie?.SeatPlane(_pickSeat, pick) == true)
@@ -858,12 +761,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 _host.Open(OriginalScreen.CareerFlightCheck);
             }
 
-            return null;
-        }
-
-        if (row.Key.StartsWith("CZ_", StringComparison.Ordinal) && _career.Current is { } moored)
-        {
-            ZeppelinRows(moored).Find(z => z.Key == row.Key).Act?.Invoke();
             return null;
         }
 
@@ -876,9 +773,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case ReputationKey:
                 (_listTop, _rivalTop) = (0, 0);
                 _host.Open(OriginalScreen.CareerReputation);
-                break;
-            case PortPageKey:
-                (_portPage, _listTop, _keeping) = ((_portPage + 1) % PortPages.Length, 0, null);
                 break;
             case PickBackKey:
                 _host.Open(OriginalScreen.CareerFlightCheck);
@@ -988,9 +882,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 break;
             case OriginalScreen.CareerReputation when state != null:
                 ComposeReputation(state, rows, focus, layers);
-                break;
-            case OriginalScreen.CareerPort when state != null:
-                ComposePort(state, rows, focus, layers);
                 break;
             case OriginalScreen.CareerSalvage when state != null:
                 ComposeSalvage(state, layers);
@@ -1116,11 +1007,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     }
 
     /// <summary>Opens the port on its first page, no prize asking.</summary>
-    internal void OpenPort()
-    {
-        (_portPage, _listTop, _keeping) = (0, 0, null);
-        _host.Open(OriginalScreen.CareerPort);
-    }
+    internal void OpenPort() => _port.Open();
 
     /// <summary>Opens the map page with no port picked and no trip to tell of.</summary>
     internal void OpenMap() => _map.Open();
@@ -1159,21 +1046,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         : p.Build.Engine == CustomPlaneDef.EngineNone ? "no engine"
         : p.DamagedParts.HasFlag(PlaneParts.Engine) ? "engine damaged"
         : "armour shot through";
-
-    // What the port offers this gang: the week's specialist rounds in the calibres its planes
-    // mount, then the week's rockets. Each list is capped to its page.
-    private static List<(AmmoLine? Rounds, string? Rocket)> ShelfLines(CareerState state)
-    {
-        var calibres = state.Planes.SelectMany(p => p.Build.Guns).Select(g => g.Calibre).OfType<int>().ToHashSet();
-        var rounds = state.Voyage.Shelf.SpecialistStock.Where(p => p.Value >= PortShelf.RoundsPerLot && calibres.Contains(p.Key.Calibre)).Select(p => p.Key)
-            .OrderBy(l => l.Calibre).ThenBy(l => l.Kind)
-            .Select(l => ((AmmoLine?)l, (string?)null));
-        var rockets = state.Voyage.Shelf.RocketStock.Where(p => p.Value > 0).Select(p => ((AmmoLine?)null, (string?)p.Key));
-        return rounds.Take(ListedShelf).Concat(rockets.Take(ListedRockets)).ToList();
-    }
-
-    private static int Price(CareerState state, (AmmoLine? Rounds, string? Rocket) item) =>
-        state.Market.BuyPrice(item.Rounds is { } line ? PortShelf.LotPrice(line, state.Tunes) : state.Tunes.RocketPrice(item.Rocket!));
 
     // What a point of skill costs a pilot, null at the top rating.
     private static int? RaiseCost(CareerState state, CrewMember pilot, PilotSkill skill) =>
@@ -1221,28 +1093,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             string.Format(CultureInfo.InvariantCulture, "Greedy hands take x{0:0.##} of a share", t.GreedyShareFactor),
             string.Format(CultureInfo.InvariantCulture, "Wage bill {0} a week", Money(state.Hands.Crew.Sum(c => Articles.WageOf(c, mode, t)))),
         };
-    }
-
-    // A captive's tag: what it was, and what recruiting and releasing it do, which its rows do not say.
-    private static string[] CaptiveTip(CareerState state, Captive captive, string name, string? flew)
-    {
-        var t = state.Tunes;
-        bool ace = captive.Ace != null;
-        var lines = new List<string>
-        {
-            name,
-            ace ? "A rival's named ace" : captive.Rank == CaptiveRank.Pilot ? "A prize's captain" : "One of a prize's crew",
-            string.Format(CultureInfo.InvariantCulture, "Recruit: a {0} at morale {1}", captive.Rank == CaptiveRank.Pilot ? "pilot" : "ground hand", t.CaptiveRecruitMorale),
-            flew == null
-                ? string.Format(CultureInfo.InvariantCulture, "Release: +{0} fame", t.CaptiveReleaseFame)
-                : string.Format(CultureInfo.InvariantCulture, "Release: +{0} standing, +{1} fame", t.CaptiveReleaseStanding, t.CaptiveReleaseFame),
-        };
-        if (ace)
-        {
-            lines.Add(string.Format(CultureInfo.InvariantCulture, "Grudge +{0} on a recruit, -{1} on a release", t.CaptiveRecruitGrudge, t.CaptiveReleaseGrudgeCut));
-        }
-
-        return lines.ToArray();
     }
 
     // A crew member's caption lines under the name, a pilot's under its raise rows. Each stays within
@@ -1300,73 +1150,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private static string? HireRefusal(CareerState state, CrewMember recruit) =>
         state.Hands.QuartersFull ? QuartersFull : state.Ledger.CanAfford(state.Hands.HireFee(recruit)) ? null : NoCash;
 
-    // A zeppelin module's tag: its name, what it does with what it needs, and what the next level
-    // changes in numbers. The row beside it already shows the level, days, price and refusal.
-    private static string[] ModuleTip(CareerState state, ZeppelinModule module)
-    {
-        var t = state.Tunes;
-        int now = state.Zeppelin.Level(module), next = now + 1;
-        string Factor(IReadOnlyList<double> row) =>
-            string.Format(CultureInfo.InvariantCulture, "x{0:0.##} to x{1:0.##}", CareerTunes.AtLevel(row, now), CareerTunes.AtLevel(row, next));
-        string Count(IReadOnlyList<int> row, string what)
-        {
-            int a = CareerTunes.AtLevel(row, now), b = CareerTunes.AtLevel(row, next);
-            return string.Format(CultureInfo.InvariantCulture, "+{0} {1}{2} ({3} to {4})", b - a, what, b - a == 1 ? string.Empty : "s", a, b);
-        }
-
-        string Reveal(int n) => n >= CareerTunes.RevealAll ? "every hidden item" : string.Format(CultureInfo.InvariantCulture, "{0} hidden item{1}", n, n == 1 ? string.Empty : "s");
-        var (about, change) = module switch
-        {
-            ZeppelinModule.HangarDeck => (new[] { "Berths the gang's planes. A full deck", "refuses a bought or salvaged airframe." },
-                Count(t.HangarDeckCaps, "plane")),
-            ZeppelinModule.MachineShop => (new[] { "Multiplies the mechanics' work hours", "a day. It needs a mechanic aboard." },
-                "Mechanics' hours " + Factor(t.MachineShopFactors)),
-            ZeppelinModule.CrewQuarters => (new[] { "Crew bunks, the captain's included.", "Each level past 1 lifts payday morale." },
-                Count(t.CrewQuartersCaps, "bunk") + string.Format(CultureInfo.InvariantCulture, "|+{0} morale a payday", t.MoralePerQuartersLevel)),
-            ZeppelinModule.GunDeck => (new[] { "The broadside in a base defence.", "A gunner aims it; skill cuts scatter." },
-                "Broadside fire " + Factor(t.GunDeckFactors)),
-            ZeppelinModule.GasCells => (new[] { "Gas bag strength in a base defence.", "Wrecked cells halve the travel speed." },
-                CareerTunes.AtLevel(t.GasCellsSealRates, next) > CareerTunes.AtLevel(t.GasCellsSealRates, now)
-                    ? string.Format(CultureInfo.InvariantCulture, "Gas bags self-seal {0:0} hp a second", CareerTunes.AtLevel(t.GasCellsSealRates, next))
-                    : "Gas bags' hp " + Factor(t.GasCellsHullFactors)),
-            ZeppelinModule.Engines => (new[] { "Shorter trips, more fuel burnt a day.", "A navigator aboard cuts the days more." },
-                "Trip days " + Factor(t.EngineDaysFactors) + "|Fuel a day " + Factor(t.EngineFuelFactors)),
-            ZeppelinModule.RadioRoom => (new[]
-            {
-                "Negotiation points on every contract.",
-                string.Format(CultureInfo.InvariantCulture, "Hidden items need a skill {0}+ operator.", t.RadioOperatorFullSkill),
-            }, Count(t.RadioRoomNegotiationPoints, "negotiation point") + "|Reveals "
-                + Reveal(CareerTunes.AtLevel(t.RadioRoomReveals, next))),
-            ZeppelinModule.CargoHold => (new[] { "Holds captured crates; crates past it", "sell at once, for less." },
-                Count(t.CargoHoldCaps, "crate")),
-            _ => (new[] { "Holds captives for ransom; the rest", "are released." }, Count(t.BrigCaps, "captive")),
-        };
-        var lines = new List<string> { Words(module) };
-        lines.AddRange(about);
-        if (now < Zeppelin.MaxLevel)
-        {
-            lines.Add("Next level:");
-            lines.AddRange(change.Split('|'));
-            lines.Add(string.Format(CultureInfo.InvariantCulture, "+{0} upkeep a week", Money(t.UpkeepPerModuleLevel)));
-        }
-
-        return lines.ToArray();
-    }
-
-    // A zeppelin table row from its four tab-separated cells: the level, the system, the days and the
-    // price. The numbers stand right-aligned in their columns.
-    private static void ZeppelinCells(BoardLayers layers, string label, float x, float y, BoardInk ink, bool bold = false)
-    {
-        var cells = label.Split('\t');
-        float size = bold ? SmallFont : BodyFont;
-        layers.Lines.Add(new BoardLine(cells[0], x, y, ZeppelinLevelColumn, size, ink, Justify: BoardJustify.Right, Bold: bold));
-        layers.Lines.Add(new BoardLine(cells[1], x + ZeppelinLevelColumn + 10f, y, ZeppelinSystemColumn, size, ink, Bold: bold) { Marquee = true });
-        float days = ZeppelinLevelColumn + 10f + ZeppelinSystemColumn;
-        layers.Lines.Add(new BoardLine(cells[2], x + days, y, ZeppelinDaysColumn, size, ink, Justify: BoardJustify.Right, Bold: bold));
-        float price = RowWidth - 4f - ZeppelinPriceColumn;
-        layers.Lines.Add(new BoardLine(cells[3], x + price, y, ZeppelinPriceColumn, size, ink, Justify: BoardJustify.Right, Bold: bold));
-    }
-
     // A rivals' table ace row from its four tab-separated cells, each kept on one line in its column.
     private static void AceCells(BoardLayers layers, string label, float x, float y, float width, BoardInk ink)
     {
@@ -1376,134 +1159,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         layers.Lines.Add(new BoardLine(cells[1], x + AceRankColumn, y, AceNameColumn - 6f, SmallFont, ink) { Marquee = true });
         layers.Lines.Add(new BoardLine(cells[2], x + airframe, y, width - airframe - AceStateColumn - 6f, SmallFont, ink) { Marquee = true });
         layers.Lines.Add(new BoardLine(cells[3], x + width - AceStateColumn, y, AceStateColumn, SmallFont, ink, Justify: BoardJustify.Right) { Marquee = true });
-    }
-
-    private void ComposePort(CareerState state, IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
-    {
-        // Every page names the port under the page plaque, and the broker while one is there.
-        var moored = state.Voyage.Moored;
-        Line(layers, string.Format(CultureInfo.InvariantCulture, "{0}, {1}: {2}", moored.Name, Words(moored.Region), moored.Shipyard ? "a shipyard" : "no shipyard"),
-            RightX, PortFootTop, SmallFont, BoardInk.Detail);
-        if (state.Market.BrokerInPort)
-        {
-            Line(layers, string.Format(CultureInfo.InvariantCulture, "Broker in port: {0:P0} for salvaged parts.", state.Tunes.BrokerSellRate),
-                RightX, PortFootTop + LinePitch, SmallFont, BoardInk.Detail);
-        }
-
-        if (_portPage == ZeppelinPage)
-        {
-            ComposeZeppelin(state, rows, focus, layers);
-            return;
-        }
-
-        Refusals(layers, _portPage > 0 ? TradeLines(state).Select(t => t.Why) : ShelfLines(state).Select(s => Short(state, Price(state, s))), RightX, RefusalTop);
-
-        if (_portPage > 0)
-        {
-            Line(layers, _portPage == 1 ? "THE MARKET" : "SELL", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
-            string pays = string.Format(CultureInfo.InvariantCulture, "The port pays {0:P0} of the price, less when damaged.", state.Tunes.SellRate)
-                + (state.Market.BrokerInPort ? string.Format(CultureInfo.InvariantCulture, " Broker in port: {0:P0} for salvaged parts.", state.Tunes.BrokerSellRate) : string.Empty);
-            Line(layers, _portPage == 1 ? "Bare airframes, guns by the barrel, engines." : pays,
-                LeftX, BodyTop, SmallFont, BoardInk.Detail);
-            if (_portPage == SellPage)
-            {
-                ComposePrizes(state, rows, focus, layers);
-            }
-
-            return;
-        }
-
-        Line(layers, "THE PORT", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
-        Line(layers, "Gun rounds, by the hundred.", LeftX, BodyTop, SmallFont, BoardInk.Detail);
-        Line(layers, "ROCKETS", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
-        if (!ShelfLines(state).Any(s => s.Rocket != null))
-        {
-            Line(layers, "None in stock until payday.", RightX, BodyTop, SmallFont, BoardInk.Detail);
-        }
-    }
-
-    // The zeppelin page's heading, the table's column heads and rules, and its lines under the rows.
-    // Those are the cells, the yard's work, the caps and the upkeep. The focused row's tag says what it does.
-    private void ComposeZeppelin(CareerState state, IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
-    {
-        var zeppelin = state.Zeppelin;
-        var yard = ZeppelinRows(state);
-        Line(layers, "THE ZEPPELIN", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
-        ZeppelinCells(layers, "Level\tSystem\tDays\tPrice", LeftX + 2f, BodyTop + 6f, BoardInk.Detail, bold: true);
-        layers.Fills.Add(new BoardFill(LeftX, ListTop - 2f, RowWidth, 1f, 84, 58, 38, 0.8f));
-        for (int i = 1; i <= yard.Count; i++)
-        {
-            layers.Fills.Add(new BoardFill(LeftX, ListTop + (i * ZeppelinRowHeight) - 1f, RowWidth, 1f, 84, 58, 38, 0.25f));
-        }
-
-        // The yard's work and the port's lines already say why every row is greyed, so only the rest is named.
-        Refusals(layers, yard.Select(z => z.Why).Where(w => w is NoCash or QueuedCells or NoMechanic), RightX, RefusalTop);
-
-        // The pointer's row takes the tag before the focus, since a greyed row never holds the focus.
-        int tip = _host.HoveredRow is >= 0 and var over && over < rows.Count && rows[over].Key.StartsWith("CZ_", StringComparison.Ordinal) ? over : focus;
-        if (tip >= 0 && tip < rows.Count && !_host.DialogOpen && yard.FindIndex(z => z.Key == rows[tip].Key) is >= 0 and var at)
-        {
-            var row = rows[tip];
-            OriginalTooltip.Compose(layers, row.X + row.Width, row.Y + (row.Height / 2f), yard[at].Tip, SmallFont,
-                (RightX, BodyTop, LeftX + PickWidth - RightX, PlaqueTop + (ZeppelinPage * PlaquePitch) - 8f - BodyTop));
-        }
-
-        var lines = new List<string> { zeppelin.GasCellsWrecked ? "Gas cells wrecked, travel at half speed" : "Gas cells sound" };
-        if (zeppelin.Work is { } work)
-        {
-            lines.Add(work.Repair
-                ? string.Format(CultureInfo.InvariantCulture, "Yard: gas cells mended in {0} day(s)", work.DaysLeft)
-                : string.Format(CultureInfo.InvariantCulture, "Yard: {0} to level {1} in {2} day(s)", Words(work.Module), zeppelin.Level(work.Module) + 1, work.DaysLeft));
-        }
-
-        lines.Add(string.Format(CultureInfo.InvariantCulture, "Planes {0} of {1} on the hangar deck", state.Planes.Count, state.Zeppelin.HangarDeckCap));
-        lines.Add(string.Format(CultureInfo.InvariantCulture, "Crew {0} of {1} in the quarters", state.Hands.Crew.Count, state.Zeppelin.CrewQuartersCap));
-        lines.Add("Weekly upkeep " + Money(state.Zeppelin.WeeklyUpkeep));
-        float top = ListTop + (yard.Count * ZeppelinRowHeight) + 12f;
-        for (int i = 0; i < lines.Count; i++)
-        {
-            Line(layers, lines[i], LeftX, top + (i * LinePitch), SmallFont, BoardInk.Row);
-        }
-    }
-
-    // The zeppelin page's rows, each with its refusal (null when live), what a press does and its tag.
-    // A module's row reads its level, its name, the shipyard's days and the price, a dash at the top
-    // level. Wrecked cells add their two repairs.
-    private List<(string Key, string Text, string? Why, Func<bool> Act, string[] Tip)> ZeppelinRows(CareerState state)
-    {
-        var rows = new List<(string Key, string Text, string? Why, Func<bool> Act, string[] Tip)>();
-        foreach (var module in Enum.GetValues<ZeppelinModule>())
-        {
-            int level = state.Zeppelin.Level(module);
-            var (cost, days) = state.Zeppelin.UpgradeQuote(module);
-            string? refusal = state.Zeppelin.UpgradeRefusal(module);
-            bool top = level >= Zeppelin.MaxLevel;
-            string text = string.Join('\t', level.ToString(CultureInfo.InvariantCulture), Words(module),
-                top ? "-" : days.ToString(CultureInfo.InvariantCulture), top ? "-" : Money(cost));
-            rows.Add((ModuleRowPrefix + ((int)module).ToString(CultureInfo.InvariantCulture), text, refusal, () => _career.Upgrade(module), ModuleTip(state, module)));
-        }
-
-        if (!state.Zeppelin.GasCellsWrecked)
-        {
-            return rows;
-        }
-
-        var tunes = state.Tunes;
-        string? yard = state.Zeppelin.GasCellsRepairRefusal();
-        rows.Add((CellsYardKey, string.Join('\t', string.Empty, "Repair at yard", tunes.GasCellsRepairDays.ToString(CultureInfo.InvariantCulture),
-            Money(tunes.GasCellsRepairCost)), yard, _career.RepairGasCells,
-            new[] { "Repair at yard", "The shipyard mends the wrecked cells.", "The yard takes no other work meanwhile." }));
-
-        // QueueGasCells names no refusal, so the row reads its three here.
-        string? queue = state.Workshop.Shop.Any(j => j.Plane == Workshop.GasCellsJob) ? QueuedCells
-            : state.Zeppelin.Work is { Repair: true } ? "The shipyard is mending them"
-            : !state.Hands.MechanicAboard ? NoMechanic
-            : null;
-        int shopCost = (int)Math.Round(tunes.GasCellsRepairCost * tunes.InHouseRepairShare, MidpointRounding.AwayFromZero);
-        rows.Add((CellsQueueKey, string.Join('\t', string.Empty, "Repair in shop",
-            string.Format(CultureInfo.InvariantCulture, "{0} h", tunes.GasCellsShopHours), Money(shopCost)), queue, _career.QueueGasCells,
-            new[] { "Repair in shop", "A mechanic mends the wrecked cells in", "the work queue, at in-house prices.", "It needs a mechanic aboard." }));
-        return rows;
     }
 
     private void ComposeSalvage(CareerState state, BoardLayers layers)
@@ -1650,231 +1305,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         OpenBridge();
     }
 
-    private string ShelfText(CareerState state, (AmmoLine? Rounds, string? Rocket) item) => item.Rounds is { } line
-        ? Cells(state.Voyage.Shelf.LotsOf(line), RoundsName(line), Price(state, item))
-        : Cells(state.Voyage.Shelf.RocketsOf(item.Rocket!), _career.RocketLabel(item.Rocket!), Price(state, item));
-
-    // The market page's or the sale page's table rows, each with why it is refused (null when live) and
-    // what a press does. A buy is refused when cash does not cover it, and an airframe with the deck
-    // full; a plane's sale while no other could fly. A row leads with what is left or held.
-    private List<(string Text, string? Why, Func<bool> Act)> TradeLines(CareerState state)
-    {
-        var lines = new List<(string Text, string? Why, Func<bool> Act)>();
-        if (_portPage == 1)
-        {
-            foreach (var (airframe, n) in state.Voyage.Shelf.Airframes)
-            {
-                int price = state.Market.BuyPrice(HangarEconomy.Airframes[airframe].Cost);
-                lines.Add((Cells(n, _career.AirframeLabel(airframe) + " airframe", price), state.HangarFull ? DeckFull : Short(state, price),
-                    () => _career.BuyAirframe(airframe)));
-            }
-
-            foreach (var (calibre, n) in state.Voyage.Shelf.Guns)
-            {
-                int price = state.Market.BuyPrice(new GunStock(calibre).CataloguePrice);
-                lines.Add((Cells(n, GunName(new GunStock(calibre)), price), Short(state, price), () => _career.BuyGuns(calibre, 1)));
-            }
-
-            foreach (var (engine, n) in state.Voyage.Shelf.Engines)
-            {
-                int price = state.Market.BuyPrice(engine.CataloguePrice);
-                lines.Add((Cells(n, EngineName(engine), price), Short(state, price), () => _career.BuyEngine(engine)));
-            }
-        }
-        else
-        {
-            lines.AddRange(PrizeLines(state).Select(p => (p.Text, p.Why, p.Act)));
-            if (Keeping(state) != null)
-            {
-                return lines;
-            }
-
-            for (int i = 0; i < state.Planes.Count; i++)
-            {
-                int index = i;
-                lines.Add((Cells(null, state.Planes[i].Build.Name, state.Market.PlaneSalePrice(i)), state.Market.CanSellPlane(i) ? null : NoFlier, () => _career.SellPlane(index)));
-            }
-
-            foreach (var (guns, n) in state.Hold.Guns)
-            {
-                Sale(n, state.Hold.SalvagedGunsOf(guns), GunName(guns), guns.CataloguePrice, guns.Damaged, () => _career.SellGuns(guns, 1));
-            }
-
-            foreach (var (engine, n) in state.Hold.Engines)
-            {
-                Sale(n, state.Hold.SalvagedEnginesOf(engine), EngineName(engine), engine.CataloguePrice, engine.Damaged, () => _career.SellEngine(engine));
-            }
-
-            foreach (var (line, n) in state.Hold.Rounds.Where(p => p.Key.Kind != AmmoKind.Slug && p.Value >= PortShelf.RoundsPerLot))
-            {
-                lines.Add((Cells(n / PortShelf.RoundsPerLot, RoundsName(line) + " lot", state.Market.SellPrice(PortShelf.LotPrice(line, state.Tunes))), null, () => _career.SellRounds(line, 1)));
-            }
-
-            foreach (var (rocket, n) in state.Hold.Rockets)
-            {
-                Sale(n, state.Hold.SalvagedRocketsOf(rocket), _career.RocketLabel(rocket), state.Tunes.RocketPrice(rocket), false, () => _career.SellRockets(rocket, 1));
-            }
-        }
-
-        return lines;
-
-        // A hold stock as a bought line and a salvaged line. A sale takes the salvaged first with a
-        // broker in port and the bought first otherwise, so only the line it takes from is live.
-        void Sale(int held, int marked, string name, int catalogue, bool damaged, Func<bool> act)
-        {
-            bool broker = state.Market.BrokerInPort;
-            if (held > marked)
-            {
-                lines.Add((Cells(held - marked, name, state.Market.SellPrice(catalogue, damaged)), broker && marked > 0 ? "Broker: salvaged first" : null, act));
-            }
-
-            if (marked > 0)
-            {
-                lines.Add((Cells(marked, name + " salvaged", state.Market.SellPrice(catalogue, damaged, salvaged: true)), broker || held == marked ? null : "Bought ones sell first", act));
-            }
-        }
-    }
-
-    // The sale page's rows above the sales, each with what a press does and its tag. They are the found
-    // planes, the captured zeppelins, the hold's crates by kind and the brig. While a KEEP IT asks,
-    // the rows are instead the gang planes to sell for room, then CANCEL.
-    private List<(string Text, string? Why, Func<bool> Act, string[] Tag)> PrizeLines(CareerState state)
-    {
-        var lines = new List<(string Text, string? Why, Func<bool> Act, string[] Tag)>();
-        if (Keeping(state) is { } keep)
-        {
-            var kept = state.Spoils.FoundPlanes[keep];
-            for (int i = 0; i < state.Planes.Count; i++)
-            {
-                int index = i;
-                string name = state.Planes[i].Build.Name;
-                lines.Add((Cells(null, "SELL " + name, state.Market.PlaneSalePrice(i)), state.Market.CanSellPlane(i) || kept.CanFly ? null : NoFlier, () => KeepFound(keep, index),
-                    new[] { "Sell " + name + " to keep " + kept.Build.Name, "Its engine and guns go to the hold." }));
-            }
-
-            lines.Add((Blank("CANCEL"), null, () =>
-            {
-                _keeping = null;
-                return true;
-            }, new[] { "Keep no plane yet", "The found plane waits." }));
-            return lines;
-        }
-
-        for (int i = 0; i < state.Spoils.FoundPlanes.Count; i++)
-        {
-            int index = i;
-            var plane = state.Spoils.FoundPlanes[i];
-            var tag = new[]
-            {
-                plane.Build.Name + ", found aboard a prize",
-                _career.AirframeLabel(plane.Build.Airframe) + " in its stock fit",
-                state.HangarFull ? "The deck is full: KEEP IT sells a plane." : "There is room for it on the deck.",
-            };
-            lines.Add((Cells(null, plane.Build.Name + ": SELL IT", state.Spoils.FoundPlaneSalePrice(i)), null, () => _career.SellFoundPlane(index), tag));
-            lines.Add((Blank(plane.Build.Name + ": KEEP IT"), null, () => AskKeep(state, index), tag));
-        }
-
-        for (int i = 0; i < state.Spoils.ZeppelinPrizes.Count; i++)
-        {
-            int index = i;
-            var prize = state.Spoils.ZeppelinPrizes[i];
-            int ransom = prize.Ransom(state.Tunes);
-            var tag = new[] { "Captured zeppelin " + prize.Node, "Sold for " + Money(prize.Price) + " or ransomed for " + Money(ransom) };
-            lines.Add((Cells(null, "Zeppelin: SELL", prize.Price), null, () => _career.SettleZeppelinPrize(index, ransom: false), tag));
-            lines.Add((Cells(null, "Zeppelin: RANSOM", ransom), null, () => _career.SettleZeppelinPrize(index, ransom: true), tag));
-        }
-
-        foreach (var (kind, n) in state.Spoils.Crates.Where(c => c.Value > 0).OrderBy(c => c.Key))
-        {
-            int price = state.Market.CargoPrice(kind);
-            var tag = new[]
-            {
-                string.Format(CultureInfo.InvariantCulture, "{0}, {1} crate(s) in the hold", Words(kind), n),
-                string.Format(CultureInfo.InvariantCulture, "{0} a crate here, base {1}", Money(price), Money(Cargo.BasePrice(kind, state.Tunes))),
-            };
-            lines.Add((Cells(n, Words(kind) + " crate", price), null, () => _career.SellCargo(kind, 1), tag));
-            lines.Add((Cells(n, Words(kind) + ", ALL", n * price), null, () => _career.SellCargo(kind, n), tag));
-        }
-
-        // Each captive's RANSOM with its name, RECRUIT naming what joins (a rival's named ace) and RELEASE
-        // naming whom it flew for. The action leads, so a long name scrolls in its cell. Refusals: the career over, full quarters.
-        string? over = state.Finished ? CareerFeature.Over : null;
-        for (int i = 0; i < state.Spoils.Captives.Count; i++)
-        {
-            int index = i;
-            var captive = state.Spoils.Captives[i];
-            string name = captive.Name(_career.Names);
-            string? flew = Factions.Shipped.Of(captive.Faction)?.Name ?? captive.Faction;
-            string joins = captive.Ace != null ? "the rival ace" : captive.Rank == CaptiveRank.Pilot ? "the pilot" : "the hand";
-            var tag = CaptiveTip(state, captive, name, flew);
-            lines.Add((Cells(null, "RANSOM " + name, captive.Ransom), over, () => _career.RansomCaptive(index), tag));
-            lines.Add((Blank("RECRUIT " + joins), over ?? (state.Hands.QuartersFull ? QuartersFull : null), () => _career.RecruitCaptive(index), tag));
-            lines.Add((Blank(flew == null ? "RELEASE" : "RELEASE to " + flew), over, () => _career.ReleaseCaptive(index), tag));
-        }
-
-        return lines;
-
-        static string Blank(string name) => string.Join('\t', string.Empty, name, string.Empty);
-    }
-
-    // The found plane a KEEP IT asks about, while it still waits.
-    private int? Keeping(CareerState state) => _keeping is { } found && found < state.Spoils.FoundPlanes.Count ? found : null;
-
-    // KEEP IT: kept at once with room on the deck, else the page asks which gang plane to sell.
-    private bool AskKeep(CareerState state, int found)
-    {
-        if (!state.HangarFull)
-        {
-            return _career.KeepFoundPlane(found);
-        }
-
-        (_keeping, _listTop) = (found, 0);
-        return true;
-    }
-
-    // Keeps found plane found for gang plane sell's room; the page's sales come back once it is kept.
-    private bool KeepFound(int found, int sell)
-    {
-        bool kept = _career.KeepFoundPlane(found, sell);
-        _keeping = kept ? null : _keeping;
-        return kept;
-    }
-
-    // The sale page's right page: the hold's and the brig's counts, then the focused prize row's tag
-    // under them, above the page plaque.
-    private void ComposePrizes(CareerState state, IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
-    {
-        Line(layers, "PRIZES", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
-        var lines = new List<string>
-        {
-            string.Format(CultureInfo.InvariantCulture, "Cargo hold: {0} of {1} crates", state.Spoils.CrateCount, state.Zeppelin.CargoHoldCap),
-            string.Format(CultureInfo.InvariantCulture, "Brig: {0} of {1} captives", state.Spoils.Captives.Count, state.Zeppelin.BrigCap),
-        };
-        if (Keeping(state) is { } keep)
-        {
-            lines.Add("Sell a plane to keep " + state.Spoils.FoundPlanes[keep].Build.Name + ".");
-        }
-        else if (state.Spoils.PrizePending)
-        {
-            lines.Add("Settle each prize to take a contract.");
-        }
-
-        // Under the sale page's own line, which the broker's words run across the gutter.
-        for (int i = 0; i < lines.Count; i++)
-        {
-            Line(layers, lines[i], RightX, ListTop + (i * CaptionPitch), SmallFont, BoardInk.Row);
-        }
-
-        var prizes = PrizeLines(state);
-        if (focus >= 0 && focus < rows.Count && !_host.DialogOpen && OriginalWidgets.Indexed(rows[focus].Key, TradeRowPrefix) is { } at && at < prizes.Count)
-        {
-            var row = rows[focus];
-            float top = ListTop + (lines.Count * CaptionPitch) + 8f;
-            OriginalTooltip.Compose(layers, row.X + row.Width, row.Y + (row.Height / 2f), prizes[at].Tag, SmallFont,
-                (LeftX, top, PickWidth, PlaqueTop + (ZeppelinPage * PlaquePitch) - top));
-        }
-    }
-
     // A picker row: the plane's name, its airframe, and whether it can take the seat.
     private string PickText(CareerState state, int plane)
     {
@@ -1892,7 +1322,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     // The scrolled table showing (its rows, the window's rows and its width), null elsewhere.
     private (int Count, int Shown, float Width)? Scrolled() => _career.Current is not { } state ? null : _host.Screen switch
     {
-        OriginalScreen.CareerPort when _portPage is > 0 and < ZeppelinPage => (TradeLines(state).Count, ListedShelf, RowWidth),
         OriginalScreen.CareerPlanePick => (state.Planes.Count, ListedPicks, PickWidth),
         _ => null,
     };
@@ -2139,18 +1568,10 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         }
     }
 
-    // A list row of a page still drawn here: the zeppelin table's and the rivals' cells, the picker's wide
-    // table row, else the chrome's own.
+    // A list row of a page still drawn here: the rivals' cells, the picker's wide table row, else the chrome's own.
     private void ComposeListRow(OriginalRow row, bool focused, BoardLayers layers)
     {
         var ink = row.Enabled ? BoardInk.Row : BoardInk.Detail;
-        if (row.Key.StartsWith("CZ_", StringComparison.Ordinal))
-        {
-            _chrome.Mark(row, focused, layers);
-            ZeppelinCells(layers, row.Label, row.X + 2f, row.Y + 1f, ink);
-            return;
-        }
-
         if (row.Label.Contains('\t', StringComparison.Ordinal) && row.Key.StartsWith(RivalRowPrefix, StringComparison.Ordinal))
         {
             _chrome.Mark(row, focused, layers);

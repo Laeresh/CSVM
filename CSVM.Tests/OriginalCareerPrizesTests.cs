@@ -203,15 +203,15 @@ public class OriginalCareerPrizesTests
     private static void SellPage(OriginalShell shell)
     {
         Press(shell, CareerBridgePage.PortKey);
-        Press(shell, OriginalCareerScreen.PortPageKey);
-        Press(shell, OriginalCareerScreen.PortPageKey);
+        Press(shell, CareerPortPage.PortPageKey);
+        Press(shell, CareerPortPage.PortPageKey);
         Assert.Contains(shell.Compose().Lines, l => l.Text == "PRIZES");
     }
 
     private static string Money(int amount) => string.Format(CultureInfo.InvariantCulture, "${0:N0}", amount);
 
     private static List<OriginalRow> TradeRows(OriginalShell shell) =>
-        shell.Rows.Where(r => r.Key.StartsWith(OriginalCareerScreen.TradeRowPrefix, StringComparison.Ordinal)).ToList();
+        shell.Rows.Where(r => r.Key.StartsWith(CareerPortPage.TradeRowPrefix, StringComparison.Ordinal)).ToList();
 
     private static OriginalRow Trade(OriginalShell shell, string text) =>
         TradeRows(shell).Single(r => r.Label.Contains(text, StringComparison.Ordinal));
