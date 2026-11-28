@@ -622,8 +622,8 @@ internal static class MenuInstantActionSuites
         var cli = SessionSpec.Parse(new[] { "--stunt", $"--course=C1/{sample}", $"--plane={plane}" });
         ctx.Check(menu.Course == cli.Course && menu.CourseRefusal == null && cli.CourseRefusal == null
                 && menu.Chapter == cli.Chapter && menu.Mission == cli.Mission && menu.Stunt && cli.Stunt && !menu.Versus
-                && menu.Players == cli.Players && menu.PlaneName == cli.PlaneName && menu.IaDef == cli.IaDef && menu.Match.VsBots.Count == cli.Match.VsBots.Count,
-            $"its session spec is the one --stunt --course= builds ({menu.Course}/{cli.Course}, {menu.Chapter}/{menu.Mission}, players {menu.Players}, plane {menu.PlaneName})");
+                && menu.Aircraft.Players == cli.Aircraft.Players && menu.Aircraft.PlaneName == cli.Aircraft.PlaneName && menu.IaDef == cli.IaDef && menu.Match.VsBots.Count == cli.Match.VsBots.Count,
+            $"its session spec is the one --stunt --course= builds ({menu.Course}/{cli.Course}, {menu.Chapter}/{menu.Mission}, players {menu.Aircraft.Players}, plane {menu.Aircraft.PlaneName})");
         ctx.Check(MenuReturnDestination.ForLaunch(exit) == MenuReturnDestination.InstantAction,
             $"and it names the Instant Action screen as its return ({MenuReturnDestination.ForLaunch(exit).GetType().Name})");
         // --det keeps a game-folder course of the same name out, as the shipped list above is.
@@ -685,10 +685,10 @@ internal static class MenuInstantActionSuites
         var cli = SessionSpec.Parse(new[] { "--stunt", $"--course=C1/{sample}", "--players=2", $"--plane={planes[0]},{planes[1]}",
             $"--vs-bot={bot.Plane}:skill={bot.Skill.ToString().ToLowerInvariant()}" });
         ctx.Check(menu.Course == cli.Course && menu.CourseRefusal == null && cli.CourseRefusal == null && menu.Chapter == cli.Chapter
-                && menu.Mission == cli.Mission && menu.Stunt && cli.Stunt && !menu.Versus && menu.Players == 2 && cli.Players == 2
-                && menu.PlaneNames.SequenceEqual(cli.PlaneNames) && menu.IaDef == null
+                && menu.Mission == cli.Mission && menu.Stunt && cli.Stunt && !menu.Versus && menu.Aircraft.Players == 2 && cli.Aircraft.Players == 2
+                && menu.Aircraft.PlaneNames.SequenceEqual(cli.Aircraft.PlaneNames) && menu.IaDef == null
                 && menu.Match.VsBots.Select(b => (b.Plane, b.Skill)).SequenceEqual(cli.Match.VsBots.Select(b => (b.Plane, b.Skill))),
-            $"its session spec is the one --stunt --course= --players=2 --vs-bot builds ({menu.Course}/{cli.Course}, players {menu.Players}/{cli.Players}, bots {menu.Match.VsBots.Count}/{cli.Match.VsBots.Count}, refusal {menu.CourseRefusal ?? "none"}/{cli.CourseRefusal ?? "none"})");
+            $"its session spec is the one --stunt --course= --players=2 --vs-bot builds ({menu.Course}/{cli.Course}, players {menu.Aircraft.Players}/{cli.Aircraft.Players}, bots {menu.Match.VsBots.Count}/{cli.Match.VsBots.Count}, refusal {menu.CourseRefusal ?? "none"}/{cli.CourseRefusal ?? "none"})");
         ctx.Check(menu.Match.StuntRaceMinutes == ia.RaceWindowMinutes,
             $"and races in the race time box's window ({menu.Match.StuntRaceMinutes} against {ia.RaceWindowMinutes})");
 
@@ -1081,8 +1081,8 @@ internal static class MenuInstantActionSuites
         ctx.Check(launch.InstantAction?.PlayerPlane == "Fury", $"the def's player plane is the airframe's stock name ({launch.InstantAction?.PlayerPlane})");
         var spec = SessionSpec.FromMenu(SessionSpec.Parse(Array.Empty<string>()), launch.Chapter, new[] { choice.PlaneNode },
             launch.Mode, launch.InstantAction, customPlanes: new[] { choice.Custom });
-        ctx.Check(spec.PlaneNames.Count == 1 && spec.PlaneNames[0] == "player_fury" && spec.MenuCustomPlanes.Count == 1 && spec.MenuCustomPlanes[0]?.Name == scratch,
-            $"and the session spec resolves to the stock node with the build's name riding it ({spec.PlaneNames[0]}, {spec.MenuCustomPlanes[0]?.Name ?? "no def"})");
+        ctx.Check(spec.Aircraft.PlaneNames.Count == 1 && spec.Aircraft.PlaneNames[0] == "player_fury" && spec.Aircraft.MenuCustomPlanes.Count == 1 && spec.Aircraft.MenuCustomPlanes[0]?.Name == scratch,
+            $"and the session spec resolves to the stock node with the build's name riding it ({spec.Aircraft.PlaneNames[0]}, {spec.Aircraft.MenuCustomPlanes[0]?.Name ?? "no def"})");
 
         host.Show(MenuReturnDestination.TopLevel);
         if (!EnterInstantAction(ctx, host, seat, shell, fit))
@@ -1370,7 +1370,7 @@ internal static class MenuInstantActionSuites
                 $"the guest flying the row it picked, the def still the screen's ({both.Seats[1].PlaneNode})");
             var spec = SessionSpec.FromMenu(SessionSpec.Parse(Array.Empty<string>()), both.Chapter,
                 both.Seats.Select(s => s.PlaneNode).ToList(), both.Mode, both.InstantAction);
-            ctx.Check(both.InstantAction?.RaceWindowMinutes == 10 && spec.Match.StuntRaceMinutes == 10 && spec.Players == 2,
+            ctx.Check(both.InstantAction?.RaceWindowMinutes == 10 && spec.Match.StuntRaceMinutes == 10 && spec.Aircraft.Players == 2,
                 $"the def carries the picked race window into the session spec ({both.InstantAction?.RaceWindowMinutes}, {spec.Match.StuntRaceMinutes})");
         }
     }

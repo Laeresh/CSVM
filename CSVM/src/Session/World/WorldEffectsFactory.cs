@@ -591,7 +591,7 @@ public sealed class WorldEffectsFactory
         // ⚠ An unresolved anchor throws here; EnsureWorldEffects turns that into its "runtime
         // could not be built" warning rather than a def playing nothing silently.
         var roots = EffectCatalogue.WorldStageRoots(worldProgram, StageRootResolver(gamez));
-        int players = Math.Max(1, _spec.Players);
+        int players = Math.Max(1, _spec.Aircraft.Players);
         int depth = _pools.DepthFor(roots, players);
         int staged = 0;
         for (int slot = 0; slot < depth; slot++)

@@ -46,7 +46,7 @@ public class JoinBoardBotTests
         var spec = SessionSpec.FromMenu(SessionSpec.Parse(Array.Empty<string>()), exit.Chapter,
             exit.Seats.Select(s => s.PlaneNode).ToArray(), exit.Mode, bots: exit.Bots);
         Assert.True(spec.Versus);
-        Assert.Equal(1, spec.Players);
+        Assert.Equal(1, spec.Aircraft.Players);
         Assert.Equal(exit.Bots, spec.Match.VsBots);
     }
 

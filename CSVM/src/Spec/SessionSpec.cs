@@ -218,7 +218,7 @@ public sealed record SessionSpec
     /// <see cref="SessionMode.Fly"/>, cleared by any mode that beats flight, same as
     /// <see cref="Stunt"/>. The two are not composable: <c>--vs</c> beats <c>--stunt</c> by
     /// fixed precedence when both are given, with a warning. The menu enforces
-    /// <see cref="Players"/> &gt;= 2 before it will start a match; the CLI only warns.</summary>
+    /// <see cref="AircraftSpec.Players"/> &gt;= 2 before it will start a match; the CLI only warns.</summary>
     public bool Versus { get; private set; }
     /// <summary>Resolved. Open the aircraft's per-part HP sliders at launch, a modifier on
     /// <see cref="SessionMode.Viewer"/> (the parked plane) or <see cref="SessionMode.Fly"/> (the
@@ -386,69 +386,10 @@ public sealed record SessionSpec
 
     // ---- The aircraft -------------------------------------------------------------------------
 
-    /// <summary>The aircraft a spec flies when <c>--plane=</c> names none, set once at startup.
-    /// <c>--synthetic-data</c> points it at the stand-in, the one aircraft its tree carries. A spec
-    /// a suite builds without naming a plane then flies what the data holds.</summary>
-    public static string DefaultPlane { get; set; } = "player_bhawk";
+    /// <summary>The aircraft flown and fought, their weapons, assists and liveries
+    /// (<see cref="AircraftSpec"/>). Filled by <see cref="Parse"/>; a derived spec shares it.</summary>
+    public AircraftSpec Aircraft { get; private set; } = new();
 
-    public string PlaneName { get; private set; } = DefaultPlane;
-    /// <summary>The <c>--plane=</c> list; empty when a single plane (or none) was named.</summary>
-    public IReadOnlyList<string> PlaneNames { get; private set; } = Array.Empty<string>();
-    /// <summary>Resolved. Splitscreen panes. A <c>--plane=</c> list of several states the
-    /// count on its own; an explicit <c>--players=</c> still wins. Clamped to the rig's capacity,
-    /// and back to 1 for any static view, splitscreen is a flight mode, it needs planes to fly.</summary>
-    public int Players { get; private set; } = 1;
-    public bool PlayersExplicit { get; private set; }
-    public string? LoadoutOverride { get; private set; }
-    public string? RocketOverride { get; private set; }
-
-    /// <summary>The fits chosen on the menu's loadout screen, one per player pane and null where a
-    /// pane took the stock fit. Empty outside a menu launch. An explicit <see cref="LoadoutOverride"/>
-    /// or <see cref="RocketOverride"/> beats these: both are testing flags reaching nothing a player
-    /// has, and a playtest row's evidence depends on getting the fit it names.</summary>
-    public IReadOnlyList<LoadoutChoice?> MenuLoadouts { get; private set; } = Array.Empty<LoadoutChoice?>();
-
-    /// <summary>The custom plane each player picked, one per pane and null where a pane took a
-    /// stock airframe; empty outside a menu launch. The def rides here rather than its store name
-    /// because the launch reads it four times (guns, pylons, paint, armour) and a plane deleted
-    /// mid-session must not change what is flying.</summary>
-    public IReadOnlyList<CustomPlaneDef?> MenuCustomPlanes { get; private set; } =
-        Array.Empty<CustomPlaneDef?>();
-
-    public int GunSelect { get; private set; }
-
-    /// <summary><c>--target=</c>: the scripted twin of the targeting keys.
-    /// <c>nearest</c> / <c>crosshair</c> / <c>next</c> / <c>none</c>, or the name of a target to pin
-    /// (<c>ai1_player_fury</c>). Applied ONCE per human pane, on the first frame its pool has
-    /// anything in it; the selection cycles normally afterwards. Null when the flag was absent, which
-    /// is not the same as <c>none</c> (absent leaves the ordinary auto-acquire alone).</summary>
-    public string? TargetSelect { get; private set; }
-    public bool InfiniteAmmo { get; private set; }
-    /// <summary>The <c>--ammo=</c> low-ammo start knob: caps both gun groups and pylons to this many
-    /// rounds at rig build, bypassing config.json, which <c>--det</c> drops, so the cap survives it.
-    /// Null when the flag was absent. Mutually exclusive with <see cref="InfiniteAmmo"/>, whichever
-    /// flag comes last in the arg list wins; the loser is logged in <see cref="Warnings"/>.</summary>
-    public int? AmmoCap { get; private set; }
-    public bool AutoFire { get; private set; }
-    public bool AutoFireRockets { get; private set; }
-
-    /// <summary><c>--headlight</c>: every human seat's headlight switch starts on, the scripted
-    /// twin of pressing H. It still draws under Enhanced graphics alone.</summary>
-    public bool HeadlightOn { get; private set; }
-
-    /// <summary><c>--incoming[=metres[,wep_id]]</c>: the incoming-fire test rig, a phantom shooter
-    /// on each player's six walking a burst into the airframe, so both cues and the shield behind
-    /// them are reachable without an AI gunner. The metres offset the burst sideways (default none,
-    /// on the airframe); a wide one is the rig's own able-to-fail control. Null when the flag was
-    /// absent.</summary>
-    public float? IncomingPass { get; private set; }
-    /// <summary>Which weapon <c>--incoming</c> fires; null takes the target's own first gun.</summary>
-    public string? IncomingWeapon { get; private set; }
-    /// <summary><c>--ai=&lt;plane&gt;[:&lt;net&gt;][:accent=&lt;id&gt;][:def=&lt;vehicle def&gt;][:team=&lt;id&gt;][:n=&lt;count&gt;][:pos=x,y,z][,…]</c>:
-    /// AI-piloted aircraft spawned into the flight session (docs/cli.md). <c>def=</c> names the
-    /// militia variant flown; without it the airframe's base def. One entry can stand for a
-    /// squadron (<see cref="AiPlaneEntry.Count"/>). Null when the flag was absent.</summary>
-    public IReadOnlyList<AiPlaneEntry>? AiPlanes { get; private set; }
     /// <summary><c>--zep=&lt;chapter&gt;/&lt;mission&gt;:&lt;record&gt;[:team=&lt;id&gt;][:pos=x/y/z]</c>: one
     /// zeppelin record's hull grafted onto <c>--stage=empty</c> and wired through
     /// <c>ZeppelinRuntime</c> the way a mission's own is (docs/cli.md). Null when the flag was
@@ -456,78 +397,6 @@ public sealed record SessionSpec
     /// gamez, textures, nets and <c>zeppelins.zrd.json</c> are all read off those, so the graft
     /// needs no second chapter/mission pair threaded through the build.</summary>
     public ZepStageSpec? Zep { get; private set; }
-    /// <summary><c>--ai-damage=&lt;fraction&gt;</c>: the hull health fraction every <c>--ai=</c> plane
-    /// is spent down to as it spawns, so its authored injure_anims stages are already up in a
-    /// scripted shot. Null when the flag was absent. <c>--damage=</c> is the player's counterpart
-    /// and writes per-part HP, which an AI airframe resolves none of.</summary>
-    public float? AiHullDamage { get; private set; }
-    /// <summary><c>--canopy-holes[=&lt;1-5&gt;]</c>: open this many of the five canopy glass holes on
-    /// the flown aircraft as it spawns. It opens them through the same cue and
-    /// <c>cockpit_bulletholes</c> defs an incoming burst uses. A scripted shot then catches the
-    /// glass already struck. Null when the flag was absent.</summary>
-    public int? CanopyHoles { get; private set; }
-    /// <summary><c>--ai-attack[=&lt;1-9&gt;]</c>: arm every AI plane this session spawns with the
-    /// D14 forward-gun gunnery at the given skill rating (dead-eye/quick-draw interpolated from
-    /// <c>ai_skill_parameters</c>; default 5), auto-targeting the nearest hostile aircraft.
-    /// Null when the flag was absent.</summary>
-    public int? AiAttackSkill { get; private set; }
-
-    /// <summary><c>--ai-targeting=&lt;aircraft-first|decoded&gt;</c>: whether both AI pickers rank
-    /// live enemy aircraft ahead of every turret and structure candidate, which is the default.
-    /// The other word runs the decoded picker's own order, which has no class priority
-    /// (<see cref="Flight.Ai.AiTargetRanking.AircraftFirst"/>). The class biases are spent either
-    /// way.</summary>
-    public bool AircraftFirstTargeting { get; private set; } = true;
-
-    /// <summary>True only for <c>--ai-attack=&lt;N&gt;</c>, the typed rating. Bare <c>--ai-attack</c>
-    /// arms the gunnery without an opinion on skill, so each plane flies its own vehicle def's
-    /// authored slots; a typed rating pins every plane to it instead.</summary>
-    public bool AiAttackSkillExplicit { get; private set; }
-
-    /// <summary><c>--difficulty=&lt;normal|hard|hardest&gt;</c> (or <c>game.difficulty</c>): the
-    /// setting a hostile spawn's armour and health scale by (0.75 / 1.0 / 1.25) and its pilot's
-    /// nine skill ratings shift by (-2 / 0 / +2), both from one k
-    /// (<see cref="CSVM.Flight.Hangar.Difficulty"/>). Defaults to Normal, which is what the executable's
-    /// own settings registration writes.</summary>
-    public int Difficulty { get; private set; } = CSVM.Flight.Hangar.Difficulty.Normal;
-
-    /// <summary>True when <c>--difficulty=</c> named a tier this parser took. The flag outranks
-    /// the saved option (<see cref="WithSavedDifficulty"/>), and a flag whose word was refused
-    /// counts as absent, so the saved tier still applies under a typo.</summary>
-    public bool DifficultyExplicit { get; private set; }
-
-    /// <summary>The saved targeting setting (<see cref="WithSavedNearestAfterKill"/>), off by
-    /// default: a target that dies is replaced by the nearest live member of the current cycle
-    /// rather than by the cycle's head. No flag names it, an Options screen is its only source.</summary>
-    public bool NearestAfterKill { get; private set; }
-
-    /// <summary><c>--leading-assist</c>, or the saved switch (<see cref="WithSavedLeadingAimAssist"/>).
-    /// Every human seat fires along this shot's own intercept, not the original's lagging slot
-    /// (<see cref="Flight.Weapons.SeatTargeting.LeadingAimAssist"/>). Off by default.</summary>
-    public bool LeadingAimAssist { get; private set; }
-
-    /// <summary><c>--lead-marker</c>, or the saved switch (<see cref="WithSavedLeadMarker"/>): every human
-    /// pane marks the tracked hostile's intercept point (<see cref="Flight.Hud.TargetHud"/>). Off by default.</summary>
-    public bool LeadMarker { get; private set; }
-
-    /// <summary>True when <c>--leading-assist</c> was given, which outranks the saved value.</summary>
-    public bool LeadingAimAssistExplicit { get; private set; }
-
-    /// <summary>True when <c>--lead-marker</c> was given, which outranks the saved value.</summary>
-    public bool LeadMarkerExplicit { get; private set; }
-
-    /// <summary><c>--throttle-plate</c>, or the saved switch (<see cref="WithSavedThrottlePlate"/>):
-    /// every human pane draws the commanded lever beside the speedometer
-    /// (<see cref="Flight.Hud.ThrottlePlate"/>). Off by default.</summary>
-    public bool ThrottlePlate { get; private set; }
-
-    /// <summary>True when <c>--throttle-plate</c> was given, which outranks the saved value.</summary>
-    public bool ThrottlePlateExplicit { get; private set; }
-
-    /// <summary><c>--no-assist</c>: disable the D15 rubber-band assist, every spawned AI mode
-    /// machine gets <c>AssistEnabled</c> false, so the lay-off mode is never entered (pursue
-    /// only). Default off: the assist is the original's shipped behaviour.</summary>
-    public bool NoAssist { get; private set; }
 
     /// <summary><c>--craters</c>: arm the rocket carve for this run, so every rocket warhead's
     /// ground burst digs a bowl. Off by default and saved nowhere. No screen offers the carve, so
@@ -535,13 +404,6 @@ public sealed record SessionSpec
     /// survives <c>--det</c>, which reads no saved option, so a probe can photograph a bowl
     /// without any pinned golden ever seeing one.</summary>
     public bool Craters { get; private set; }
-
-    /// <summary><c>--hud-text</c>: draw the flight text block, the remake-only speed, altitude,
-    /// throttle and damage readout in each pilot pane's upper left. Off by default and saved
-    /// nowhere. No screen offers the block, so this flag and the options file's own
-    /// <c>flightTextBlock</c> key are its two doors. This one survives <c>--det</c>, which reads
-    /// no saved option, so a probe can read the block without any pinned golden carrying it.</summary>
-    public bool HudText { get; private set; }
 
     /// <summary><c>--generators[=plane]</c>: run the mission's egen enemy generators;
     /// each surviving generator spawns AI aircraft on its decoded wave/period cycle through the
@@ -568,23 +430,6 @@ public sealed record SessionSpec
     /// for the objective's own grant, never a silent default; inert outside a campaign mission,
     /// whose generators run uncredited anyway.</summary>
     public bool WakeGenerators { get; private set; }
-    public (FlightInput, float)[][]? HoldSets { get; private set; }
-
-    /// <summary>The <c>--lever=</c> schedule: commanded-lever steps in eighths, each at its own
-    /// sim-second, played on every human-flown seat as the digit row's keys play them. Null when
-    /// the flag is absent, which is every ordinary run.</summary>
-    public IReadOnlyList<(float At, float Lever)>? LeverSteps { get; private set; }
-    /// <summary>The <c>--damage=</c> preset pairs (part, fraction 0–1); null when <c>--damage</c>
-    /// carried no value.</summary>
-    public IReadOnlyList<(string Part, float Fraction)>? DamagePreset { get; private set; }
-
-    // ---- Liveries -----------------------------------------------------------------------------
-
-    public IReadOnlyList<string>? PaintNames { get; private set; }
-    public IReadOnlyList<Color>? PaintColorOverride { get; private set; }
-    public IReadOnlyList<int>? PaintDecalOverride { get; private set; }
-    public ulong PaintSeed { get; private set; }
-    public bool PaintSeedExplicit { get; private set; }
 
     // ---- The --det bundle, resolved in one place -----------------------------------------------
 
@@ -708,6 +553,11 @@ public sealed record SessionSpec
             {
                 continue;
             }
+            if (s.Aircraft.Take(arg, notes))
+            {
+                s.HasContentArg |= AircraftSpec.IsContentArg(arg);
+                continue;
+            }
             if (s.Match.Take(arg, notes))
             {
                 continue;
@@ -735,26 +585,12 @@ public sealed record SessionSpec
                 continue;
             }
 
-            if (arg.StartsWith("--plane="))
-            {
-                s.PlaneNames = ParsePlanes(arg["--plane=".Length..]);
-                if (s.PlaneNames.Count > 0)
-                {
-                    s.PlaneName = s.PlaneNames[0];
-                }
-                s.HasContentArg = true;
-            }
-            else if (arg == "--viewer") { s._viewerArg = true; s.HasContentArg = true; }
+            if (arg == "--viewer") { s._viewerArg = true; s.HasContentArg = true; }
             else if (arg == "--damage") { s._damageLabArg = true; s.HasContentArg = true; }
             else if (arg.StartsWith("--damage="))
             {
                 s._damageLabArg = true;
-                var rejected = new List<string>();
-                s.DamagePreset = ParseDamagePreset(arg["--damage=".Length..], rejected);
-                foreach (var bad in rejected)
-                {
-                    notes.Add(new Note("", $"--damage: cannot parse '{bad}' (want part:fraction)"));
-                }
+                s.Aircraft.TakeDamagePreset(arg["--damage=".Length..], notes);
                 s.HasContentArg = true;
             }
             else if (arg == "--chapter") { s.ChapterGiven = true; s.HasContentArg = true; }
@@ -780,110 +616,10 @@ public sealed record SessionSpec
             else if (arg.StartsWith("--menu=")) { s.ForceMenu = true; s.MenuStartScreen = arg["--menu=".Length..]; }
             else if (arg.StartsWith("--presentation=")) { s.PresentationOverride = arg["--presentation=".Length..]; }
             else if (arg.StartsWith("--debug-graphics-switch=")) { s.DebugGraphicsSwitch = ParseFrameList(arg["--debug-graphics-switch=".Length..]); }
-            else if (arg.StartsWith("--paint=")) { s.PaintNames = arg["--paint=".Length..].Split(',', StringSplitOptions.TrimEntries); }
-            else if (arg.StartsWith("--paint-color=")) { s.PaintColorOverride = ParsePaintColors(arg["--paint-color=".Length..]); }
-            else if (arg.StartsWith("--paint-decal=")) { s.PaintDecalOverride = ParsePaintDecals(arg["--paint-decal=".Length..]); }
-            else if (arg.StartsWith("--paint-seed=")) { s.PaintSeed = ulong.Parse(arg["--paint-seed=".Length..]); s.PaintSeedExplicit = true; }
             else if (arg.StartsWith("--destroy=")) { s.DestroyName = arg["--destroy=".Length..]; }
             else if (arg == "--crash") { s.CrashFrame = DefaultCrashFrame; }
             else if (arg.StartsWith("--crash=")) { s.CrashFrame = int.Parse(arg["--crash=".Length..]); }
-            else if (arg.StartsWith("--loadout=")) { s.LoadoutOverride = arg["--loadout=".Length..]; }
-            else if (arg == "--infinite-ammo")
-            {
-                s.InfiniteAmmo = true;
-                if (s.AmmoCap != null)
-                {
-                    notes.Add(new Note("weapons", "--infinite-ammo overrides the earlier --ammo=; using infinite ammo"));
-                    s.AmmoCap = null;
-                }
-            }
-            else if (arg.StartsWith("--ammo="))
-            {
-                s.AmmoCap = int.Parse(arg["--ammo=".Length..]);
-                if (s.InfiniteAmmo)
-                {
-                    notes.Add(new Note("weapons", "--ammo= overrides the earlier --infinite-ammo; using the capped load"));
-                    s.InfiniteAmmo = false;
-                }
-            }
-            else if (arg == "--incoming") { s.IncomingPass = IncomingFire.DefaultPass; }
-            else if (arg.StartsWith("--incoming="))
-            {
-                var parts = arg["--incoming=".Length..].Split(',');
-                s.IncomingPass = parts[0].Length > 0 ? Flt(parts[0]) : IncomingFire.DefaultPass;
-                if (parts.Length > 1 && parts[1].Length > 0)
-                    s.IncomingWeapon = parts[1];
-            }
-            else if (arg.StartsWith("--ai="))
-            {
-                var entries = new List<AiPlaneEntry>();
-                foreach (var token in arg["--ai=".Length..].Split(',', StringSplitOptions.RemoveEmptyEntries))
-                {
-                    var segments = token.Split(':');
-                    string plane = segments[0];
-                    string? net = null;
-                    int? accent = null;
-                    string? def = null;
-                    int? team = null;
-                    int count = 1;
-                    Vector3? pos = null;
-                    for (int si = 1; si < segments.Length; si++)
-                    {
-                        if (segments[si].StartsWith("accent="))
-                            accent = int.Parse(segments[si]["accent=".Length..]);
-                        else if (segments[si].StartsWith("def="))
-                            def = segments[si]["def=".Length..];
-                        else if (segments[si].StartsWith("team="))
-                            team = int.Parse(segments[si]["team=".Length..]);
-                        else if (segments[si].StartsWith("n="))
-                            count = Math.Max(1, int.Parse(segments[si]["n=".Length..]));
-                        else if (segments[si].StartsWith("pos="))
-                            pos = ParseVec3Slashed(segments[si]["pos=".Length..]);
-                        else if (segments[si].Length > 0 && net == null)
-                            net = segments[si];
-                    }
-                    if (plane.Length > 0)
-                        entries.Add(new AiPlaneEntry(plane, net, accent, def, team, count, pos));
-                }
-                if (entries.Count > 0)
-                    s.AiPlanes = entries;
-            }
-            else if (arg.StartsWith("--ai-damage=")) { s.AiHullDamage = Math.Clamp(Flt(arg["--ai-damage=".Length..]), 0f, 1f); }
-            else if (arg == "--canopy-holes") { s.CanopyHoles = 1; }
-            else if (arg.StartsWith("--canopy-holes="))
-            {
-                s.CanopyHoles = Math.Clamp(int.Parse(arg["--canopy-holes=".Length..]),
-                    1, Flight.Hud.CanopyHoleCue.HoleCount);
-            }
-            // An unknown word keeps the default rather than picking a policy, the same rule
-            // --difficulty= follows. A misspelling must not quietly change what the AI fights.
-            else if (arg.StartsWith("--ai-targeting="))
-            {
-                string mode = arg["--ai-targeting=".Length..];
-                if (mode is "decoded" or "aircraft-first")
-                    s.AircraftFirstTargeting = mode == "aircraft-first";
-                else
-                    s.Print($"--ai-targeting='{mode}' is not decoded or aircraft-first; ignoring it");
-            }
-            else if (arg == "--ai-attack") { s.AiAttackSkill = 5; }
-            else if (arg.StartsWith("--ai-attack="))
-            {
-                s.AiAttackSkill = Math.Clamp(int.Parse(arg["--ai-attack=".Length..]), 1, 9);
-                s.AiAttackSkillExplicit = true;
-            }
-            // An unparseable tier keeps the default rather than picking one: silently flying
-            // Hardest because a name was misspelled is a balance change nobody asked for.
-            else if (arg.StartsWith("--difficulty="))
-            {
-                if (Flight.Hangar.Difficulty.Parse(arg["--difficulty=".Length..]) is { } tier)
-                {
-                    s.Difficulty = tier;
-                    s.DifficultyExplicit = true;
-                }
-            }
-            else if (arg == "--no-assist") { s.NoAssist = true; }
             else if (arg == "--craters") { s.Craters = true; }
-            else if (arg == "--hud-text") { s.HudText = true; }
             else if (arg == "--generators") { s.Generators = true; }
             else if (arg.StartsWith("--generators=")) { s.Generators = true; s.GeneratorsPlane = arg["--generators=".Length..]; }
             else if (arg == "--zeppelins") { s.Zeppelins = true; }
@@ -916,15 +652,6 @@ public sealed record SessionSpec
             }
             else if (arg == "--wake-turrets") { s.WakeTurrets = true; }
             else if (arg == "--wake-generators") { s.WakeGenerators = true; }
-            else if (arg == "--fire") { s.AutoFire = true; }
-            else if (arg == "--headlight") { s.HeadlightOn = true; }
-            else if (arg == "--leading-assist") { s.LeadingAimAssist = s.LeadingAimAssistExplicit = true; }
-            else if (arg == "--lead-marker") { s.LeadMarker = s.LeadMarkerExplicit = true; }
-            else if (arg == "--throttle-plate") { s.ThrottlePlate = s.ThrottlePlateExplicit = true; }
-            else if (arg == "--fire-rockets") { s.AutoFireRockets = true; }
-            else if (arg.StartsWith("--gun-select=")) { s.GunSelect = int.Parse(arg["--gun-select=".Length..]); }
-            else if (arg.StartsWith("--target=")) { s.TargetSelect = arg["--target=".Length..].Trim(); }
-            else if (arg.StartsWith("--rocket=")) { s.RocketOverride = arg["--rocket=".Length..]; }
             else if (arg.StartsWith("--mission=")) { s.Mission = arg["--mission=".Length..]; }
             else if (arg.StartsWith("--scenario=")) { s.Scenario = arg["--scenario=".Length..]; s.ScenarioExplicit = true; }
             else if (arg.StartsWith("--ia=")) { s.IaPath = arg["--ia=".Length..]; }
@@ -951,15 +678,9 @@ public sealed record SessionSpec
             {
                 s.WordFlags[wordSetting] = flagWord ?? s.WordFlags[wordSetting];
             }
-            else if (arg.StartsWith("--players=")) { s.Players = int.Parse(arg["--players=".Length..]); s.PlayersExplicit = true; }
-            else if (arg.StartsWith("--hold=")) { s.HoldSets = ParseHold(arg["--hold=".Length..]); }
-            else if (arg.StartsWith("--lever=")) { s.LeverSteps = ParseLever(arg["--lever=".Length..]); }
         }
 
-        if (s.Host.SyntheticData && s.PlaneNames.Count == 0)
-        {
-            s.PlaneName = Tooling.SyntheticPlane.Plane;
-        }
+        s.Aircraft.ResolveSyntheticPlane(s.Host.SyntheticData);
 
         s.Match.ResolveJoins(notes);
         s._notes = notes;
@@ -1007,15 +728,12 @@ public sealed record SessionSpec
             // A race flies the course alone: an --ia= mission on the command line would bring its
             // director, waves and objective along.
             IaPath = race ? null : cli.IaPath,
-            MenuLoadouts = loadouts ?? Array.Empty<LoadoutChoice?>(),
-            MenuCustomPlanes = customPlanes ?? Array.Empty<CustomPlaneDef?>(),
             Chapter = chapter,
-            PlaneNames = names,
             // An empty pick cannot come from the launchscreen (it launches only when every joined
             // slot is locked, and it needs at least one), so this falls back to the command line's
             // plane rather than to whatever the last session flew.
-            PlaneName = names.Length > 0 ? names[0] : cli.PlaneName,
-            Players = Mathf.Clamp(names.Length, 1, Display.SplitScreen.MaxPlayers),
+            Aircraft = cli.Aircraft.WithPlanes(names, customPlanes ?? Array.Empty<CustomPlaneDef?>(),
+                loadouts ?? Array.Empty<LoadoutChoice?>(), Mathf.Clamp(names.Length, 1, Display.SplitScreen.MaxPlayers)),
             Stunt = stunt,
             Versus = mode == MenuMode.Versus,
             Mode = SessionMode.Fly,
@@ -1049,11 +767,8 @@ public sealed record SessionSpec
             CampaignProfile = profile,
             CampaignMissionSeq = seq,
             CampaignWingman = wingman,
-            MenuLoadouts = fits ?? Array.Empty<LoadoutChoice?>(),
-            MenuCustomPlanes = customs ?? Array.Empty<CustomPlaneDef?>(),
-            PlaneNames = planeNodes.ToArray(),
-            PlaneName = planeNodes.Count > 0 ? planeNodes[0] : cli.PlaneName,
-            Players = Mathf.Clamp(players, 1, Display.SplitScreen.MaxPlayers),
+            Aircraft = cli.Aircraft.WithPlanes(planeNodes.ToArray(), customs ?? Array.Empty<CustomPlaneDef?>(),
+                fits ?? Array.Empty<LoadoutChoice?>(), Mathf.Clamp(players, 1, Display.SplitScreen.MaxPlayers)),
             Match = cli.Match.WithCoop(),
             Stunt = false,
             Versus = false,
@@ -1072,12 +787,12 @@ public sealed record SessionSpec
     /// screen reaches the next flight without a restart.</summary>
     public SessionSpec WithSavedDifficulty(string? savedWord)
     {
-        if (DifficultyExplicit || Det || CSVM.Flight.Hangar.Difficulty.Parse(savedWord) is not { } saved)
+        if (Aircraft.DifficultyExplicit || Det || CSVM.Flight.Hangar.Difficulty.Parse(savedWord) is not { } saved)
         {
             return this;
         }
 
-        return this with { Difficulty = saved };
+        return this with { Aircraft = Aircraft.WithDifficulty(saved) };
     }
 
     /// <summary>The saved targeting setting folded in, on the difficulty's own rules less the
@@ -1086,7 +801,7 @@ public sealed record SessionSpec
     /// depend on one machine's options file. Applied per launch, so an Options apply reaches the
     /// next flight without a restart.</summary>
     public SessionSpec WithSavedNearestAfterKill(bool? saved) =>
-        Det || saved is not { } on ? this : this with { NearestAfterKill = on };
+        Det || saved is not { } on ? this : this with { Aircraft = Aircraft.WithNearestAfterKill(on) };
 
     /// <summary>The saved opening view folded in, on the difficulty's own rules with <c>--view=</c>
     /// in the flag's place. A command line naming a mode beats the saved word. A word
@@ -1124,29 +839,17 @@ public sealed record SessionSpec
     /// <summary>The saved leading aim assist folded in, on <see cref="WithSavedDifficulty"/>'s rules:
     /// <c>--leading-assist</c> beats the saved value, and a <c>--det</c> run reads no saved option.</summary>
     public SessionSpec WithSavedLeadingAimAssist(bool? saved) =>
-        LeadingAimAssistExplicit || Det || saved is not { } on ? this : this with { LeadingAimAssist = on };
+        Aircraft.LeadingAimAssistExplicit || Det || saved is not { } on ? this : this with { Aircraft = Aircraft.WithLeadingAimAssist(on) };
 
     /// <summary>The saved lead marker folded in, on <see cref="WithSavedLeadingAimAssist"/>'s rules with
     /// <c>--lead-marker</c> as the flag.</summary>
     public SessionSpec WithSavedLeadMarker(bool? saved) =>
-        LeadMarkerExplicit || Det || saved is not { } on ? this : this with { LeadMarker = on };
+        Aircraft.LeadMarkerExplicit || Det || saved is not { } on ? this : this with { Aircraft = Aircraft.WithLeadMarker(on) };
 
     /// <summary>The saved throttle plate folded in, on <see cref="WithSavedLeadingAimAssist"/>'s rules
     /// with <c>--throttle-plate</c> as the flag. A <c>--det</c> run, and so every golden, draws none.</summary>
     public SessionSpec WithSavedThrottlePlate(bool? saved) =>
-        ThrottlePlateExplicit || Det || saved is not { } on ? this : this with { ThrottlePlate = on };
-
-    /// <summary>Parse <c>--plane=</c>: one node name, or a comma-separated list, one plane per
-    /// player for splitscreen (the launchscreen's simultaneous pick produces the same list).</summary>
-    public static IReadOnlyList<string> ParsePlanes(string value)
-    {
-        var names = new List<string>();
-        foreach (var name in value.Split(',', StringSplitOptions.RemoveEmptyEntries))
-        {
-            names.Add(name.Trim());
-        }
-        return names;
-    }
+        Aircraft.ThrottlePlateExplicit || Det || saved is not { } on ? this : this with { Aircraft = Aircraft.WithThrottlePlate(on) };
 
     /// <summary>Parse an "x,y,z" triple, invariant culture.</summary>
     public static Vector3 ParseVec3(string s)
@@ -1202,44 +905,6 @@ public sealed record SessionSpec
         return 0;
     }
 
-    /// <summary>Parse the scripted hold argument: '|' separates one sequence per player (the last
-    /// one covers any remaining players, so a single-sequence argument still drives everyone),
-    /// ';' separates that sequence's segments, each "pitch,roll,yaw,throttle" with an optional
-    /// "@seconds" duration. The last segment (or one without a duration) holds forever.</summary>
-    public static (FlightInput, float)[][] ParseHold(string s)
-    {
-        var players = new List<(FlightInput, float)[]>();
-        foreach (var perPlayer in s.Split('|', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var segments = new List<(FlightInput, float)>();
-            foreach (var seg in perPlayer.Split(';', StringSplitOptions.RemoveEmptyEntries))
-            {
-                var at = seg.Split('@');
-                var p = at[0].Split(',');
-                segments.Add((new FlightInput { Pitch = Flt(p[0]), Roll = Flt(p[1]), Yaw = Flt(p[2]), Throttle = Flt(p[3]) },
-                              at.Length > 1 ? Flt(at[1]) : 0f));
-            }
-            players.Add(segments.ToArray());
-        }
-        return players.ToArray();
-    }
-
-    /// <summary>Parse the lever schedule: ';'-separated "eighths@seconds" steps, ascending in time,
-    /// where eighths is 0 to 8 as the digit row reads it. A step is one press of that digit at that
-    /// sim-second, so the commanded lever jumps and stays. The live lever then slews to it at its
-    /// own rate, and that gap is what the exhaust smoke charges from.</summary>
-    public static (float At, float Lever)[] ParseLever(string s)
-    {
-        var steps = new List<(float, float)>();
-        foreach (var step in s.Split(';', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var at = step.Split('@');
-            steps.Add((at.Length > 1 ? Flt(at[1]) : 0f, Math.Clamp(Flt(at[0]), 0f, 8f) / 8f));
-        }
-        steps.Sort((a, b) => a.Item1.CompareTo(b.Item1));
-        return steps.ToArray();
-    }
-
     /// <summary>Parse <c>--debug-graphics-switch=</c>: comma-separated sim frames, ascending, a word
     /// that is not a whole number dropped.</summary>
     public static long[] ParseFrameList(string spec)
@@ -1252,54 +917,6 @@ public sealed record SessionSpec
         }
         frames.Sort();
         return frames.ToArray();
-    }
-
-    /// <summary>Parse <c>--paint-color=</c>: up to three '/'-separated byte triples (body / dark
-    /// trim / light trim); a missing slot repeats the last one given.</summary>
-    public static Color[] ParsePaintColors(string spec)
-    {
-        var parts = spec.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        var outc = new Color[3];
-        for (int i = 0; i < 3; i++)
-        {
-            var v = ParseVec3(parts[Math.Min(i, parts.Length - 1)]);
-            outc[i] = PaintScheme.FromBytes((int)v.X, (int)v.Y, (int)v.Z);
-        }
-        return outc;
-    }
-
-    /// <summary>Parse <c>--paint-decal=</c>: up to three comma-separated indices (nose / tail /
-    /// wing); a missing slot repeats the last one given.</summary>
-    public static int[] ParsePaintDecals(string spec)
-    {
-        var parts = spec.Split(',', StringSplitOptions.TrimEntries);
-        var outd = new int[3];
-        for (int i = 0; i < 3; i++)
-        {
-            outd[i] = int.Parse(parts[Math.Min(i, parts.Length - 1)]);
-        }
-        return outd;
-    }
-
-    /// <summary>Parse <c>--damage=</c> presets: "nose:0.25,leftwing:40", part:fraction pairs,
-    /// values &gt; 1 read as percent. Malformed pairs are skipped, and appended to
-    /// <paramref name="rejected"/> when one is supplied, so the caller can report them.</summary>
-    public static List<(string Part, float Fraction)> ParseDamagePreset(string s, List<string>? rejected = null)
-    {
-        var list = new List<(string, float)>();
-        foreach (var item in s.Split(',', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var kv = item.Split(':');
-            if (kv.Length == 2 && float.TryParse(kv[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float v))
-            {
-                list.Add((kv[0].Trim(), Mathf.Clamp(v > 1f ? v / 100f : v, 0f, 1f)));
-            }
-            else
-            {
-                rejected?.Add(item);
-            }
-        }
-        return list;
     }
 
     /// <summary>A copy pointed at the chapter and mission a <c>--campaign=</c> story position
@@ -1323,17 +940,11 @@ public sealed record SessionSpec
     /// <see cref="Session.Campaign.CampaignDirector.ResolveSeatedPlane"/> reads it and calls this. Guests
     /// keep falling back to entry 0 the way <see cref="FromCampaign"/> leaves them.</summary>
     public SessionSpec WithSeatedAircraft(string planeNode, CustomPlaneDef? custom, LoadoutChoice? fit) =>
-        this with
-        {
-            PlaneNames = new[] { planeNode },
-            PlaneName = planeNode,
-            MenuCustomPlanes = new[] { custom },
-            MenuLoadouts = new[] { fit },
-        };
+        this with { Aircraft = Aircraft.WithPlanes(new[] { planeNode }, new[] { custom }, new[] { fit }, Aircraft.Players) };
 
     /// <summary>A copy flying one pane, the first <c>--plane=</c> entry's, for a launch whose VR
     /// headset or stand-in draws one seat in every mode. Unchanged when it already flies one.</summary>
-    public SessionSpec WithOneSeat() => Players <= 1 ? this : this with { Players = 1 };
+    public SessionSpec WithOneSeat() => Aircraft.Players <= 1 ? this : this with { Aircraft = Aircraft.WithOneSeat() };
 
     // Whether arg is the flag of a setting outside the registry, such as the VR profile's. The same
     // rule for an unknown word: null with a note.
@@ -1504,20 +1115,7 @@ public sealed record SessionSpec
             Warn("ui", "--sound-lab tunes a flight's sound; this session flies nothing, so it builds no sound lab");
         }
         Labs.ResolveObservers(_notes, Mode);
-        // A preset with nothing to apply to would otherwise be a silent no-op, and a run that shows
-        // no damage would read as the staging being broken rather than as the flag being unused.
-        if (AiHullDamage != null && AiPlanes == null)
-        {
-            Warn("ui", "--ai-damage needs --ai=<plane> to spend on; no AI aircraft were asked for");
-            AiHullDamage = null;
-        }
-        // Same rule for the canopy: the cue and its defs belong to a flown aeroplane's own rig. A
-        // parked viewer plane has no crash rig to run them through.
-        if (CanopyHoles != null && !Fly && !Stunt)
-        {
-            Warn("ui", "--canopy-holes needs a flown aircraft (--fly/--stunt); ignoring it");
-            CanopyHoles = null;
-        }
+        Aircraft.ResolveStaging(_notes, Fly || Stunt);
         Labs.Resolve(_notes);
 
         // --stage= replaces the chapter world outright, so it is a flight/spectator affair: there
@@ -1557,26 +1155,15 @@ public sealed record SessionSpec
         // The static viewer shows a chapter world when asked for one, else the parked plane.
         // Flight, the spectator view and the anim lab always need the world built.
         WorldMode = !EmptyStage && (Fly || Freecam || AnimLab || (Viewer && ChapterGiven));
-        // A --plane= list of several aircraft states the player count on its own; an explicit
-        // --players= still wins.
-        if (!PlayersExplicit && PlaneNames.Count > 1)
-        {
-            Players = PlaneNames.Count;
-        }
-        Players = Mathf.Clamp(Players, 1, Display.SplitScreen.MaxPlayers);
-        if (Players > 1 && !Fly)
-        {
-            Print($"--players={Players} needs flight (nothing to fly in --viewer); using 1");
-            Players = 1;
-        }
-        Match.ResolveBots(_notes, Versus, Stunt, Players);
+        Aircraft.ResolvePlayers(_notes, Fly);
+        Match.ResolveBots(_notes, Versus, Stunt, Aircraft.Players);
         ResolveCourse();
         ResolveCourseEdit();
         // The menu refuses to start a Dogfight below 2 joined pilots; the CLI has no join flow to
         // gate on, so it only warns and runs with whatever --players= asked for.
-        if (Versus && Players + Match.VsBots.Count < 2)
+        if (Versus && Aircraft.Players + Match.VsBots.Count < 2)
         {
-            Warn("core", $"--vs with --players={Players} needs at least 2 pilots to fight (the menu enforces this; the CLI only warns)");
+            Warn("core", $"--vs with --players={Aircraft.Players} needs at least 2 pilots to fight (the menu enforces this; the CLI only warns)");
         }
         if (DamageLab && WorldMode)
         {
@@ -1623,7 +1210,7 @@ public sealed record SessionSpec
             Mission = "IA1";
 
             // More than one pilot races the course, a Stunt Race on its window as Instant Action's exit names it.
-            if (Players + Match.VsBots.Count > 1)
+            if (Aircraft.Players + Match.VsBots.Count > 1)
             {
                 Match = Match.WithStuntRace();
             }

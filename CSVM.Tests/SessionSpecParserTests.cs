@@ -56,12 +56,12 @@ public class SessionSpecParserTests
     [Fact]
     public void APlaneListIsCommaSeparatedAndTrimmed()
     {
-        Assert.Equal(new[] { "player_bhawk" }, SessionSpec.ParsePlanes("player_bhawk"));
+        Assert.Equal(new[] { "player_bhawk" }, AircraftSpec.ParsePlanes("player_bhawk"));
         Assert.Equal(new[] { "player_bhawk", "player_fury" },
-            SessionSpec.ParsePlanes(" player_bhawk , player_fury "));
+            AircraftSpec.ParsePlanes(" player_bhawk , player_fury "));
         // Empty entries are dropped rather than becoming a nameless player.
-        Assert.Equal(new[] { "player_bhawk" }, SessionSpec.ParsePlanes("player_bhawk,,"));
-        Assert.Empty(SessionSpec.ParsePlanes(""));
+        Assert.Equal(new[] { "player_bhawk" }, AircraftSpec.ParsePlanes("player_bhawk,,"));
+        Assert.Empty(AircraftSpec.ParsePlanes(""));
     }
 
     /// <summary>5 has no perspective of its own (the middle of the pad is the chase camera), and
@@ -81,7 +81,7 @@ public class SessionSpecParserTests
     [Fact]
     public void AHoldIsOneScriptedSequencePerPlayer()
     {
-        var sets = SessionSpec.ParseHold("0,0,0,1@2;0.5,0,0,1|0,1,0,0.5");
+        var sets = AircraftSpec.ParseHold("0,0,0,1@2;0.5,0,0,1|0,1,0,0.5");
         Assert.Equal(2, sets.Length);
 
         // Player one: two segments, the first held for two seconds, the last held forever.
@@ -100,7 +100,7 @@ public class SessionSpecParserTests
     [Fact]
     public void AHoldReadsPitchRollYawThrottleInThatOrder()
     {
-        var input = SessionSpec.ParseHold("0.1,0.2,0.3,0.4")[0][0].Item1;
+        var input = AircraftSpec.ParseHold("0.1,0.2,0.3,0.4")[0][0].Item1;
         Assert.Equal(0.1f, input.Pitch);
         Assert.Equal(0.2f, input.Roll);
         Assert.Equal(0.3f, input.Yaw);
@@ -112,18 +112,18 @@ public class SessionSpecParserTests
     [Fact]
     public void ALeverScheduleReadsEighthsInTimeOrder()
     {
-        var steps = SessionSpec.ParseLever("8@10;0@0;4@12.5");
+        var steps = AircraftSpec.ParseLever("8@10;0@0;4@12.5");
         Assert.Equal(3, steps.Length);
         Assert.Equal((0f, 0f), steps[0]);
         Assert.Equal((10f, 1f), steps[1]);
         Assert.Equal((12.5f, 0.5f), steps[2]);
 
         // An eighth outside the digit row's own range clamps rather than opening the lever past full.
-        Assert.Equal(1f, SessionSpec.ParseLever("12@1")[0].Lever);
-        Assert.Equal(0f, SessionSpec.ParseLever("-3@1")[0].Lever);
+        Assert.Equal(1f, AircraftSpec.ParseLever("12@1")[0].Lever);
+        Assert.Equal(0f, AircraftSpec.ParseLever("-3@1")[0].Lever);
 
         // No '@' is a press at the spawn, the "start at this eighth" form.
-        Assert.Equal((0f, 0.25f), Assert.Single(SessionSpec.ParseLever("2")));
+        Assert.Equal((0f, 0.25f), Assert.Single(AircraftSpec.ParseLever("2")));
     }
 
     /// <summary>Three colour slots, body, dark trim, light trim, and a missing one repeats the
@@ -131,13 +131,13 @@ public class SessionSpecParserTests
     [Fact]
     public void APaintColourRepeatsTheLastSlotGiven()
     {
-        var one = SessionSpec.ParsePaintColors("255,0,0");
+        var one = AircraftSpec.ParsePaintColors("255,0,0");
         Assert.Equal(3, one.Length);
         Assert.Equal(one[0], one[1]);
         Assert.Equal(one[0], one[2]);
         Assert.Equal(PaintScheme.FromBytes(255, 0, 0), one[0]);
 
-        var two = SessionSpec.ParsePaintColors("255,0,0/0,255,0");
+        var two = AircraftSpec.ParsePaintColors("255,0,0/0,255,0");
         Assert.Equal(PaintScheme.FromBytes(255, 0, 0), two[0]);
         Assert.Equal(PaintScheme.FromBytes(0, 255, 0), two[1]);
         Assert.Equal(two[1], two[2]);
@@ -146,9 +146,9 @@ public class SessionSpecParserTests
     [Fact]
     public void APaintDecalRepeatsTheLastSlotGiven()
     {
-        Assert.Equal(new[] { 4, 4, 4 }, SessionSpec.ParsePaintDecals("4"));
-        Assert.Equal(new[] { 1, 2, 2 }, SessionSpec.ParsePaintDecals("1,2"));
-        Assert.Equal(new[] { 1, 2, 3 }, SessionSpec.ParsePaintDecals("1,2,3"));
+        Assert.Equal(new[] { 4, 4, 4 }, AircraftSpec.ParsePaintDecals("4"));
+        Assert.Equal(new[] { 1, 2, 2 }, AircraftSpec.ParsePaintDecals("1,2"));
+        Assert.Equal(new[] { 1, 2, 3 }, AircraftSpec.ParsePaintDecals("1,2,3"));
     }
 
     /// <summary>A damage preset is part:fraction; a value above 1 reads as a percent, and everything
@@ -156,7 +156,7 @@ public class SessionSpecParserTests
     [Fact]
     public void ADamagePresetTakesFractionsOrPercents()
     {
-        var preset = SessionSpec.ParseDamagePreset("nose:0.25, leftwing:40, tail:300, rudder:-2");
+        var preset = AircraftSpec.ParseDamagePreset("nose:0.25, leftwing:40, tail:300, rudder:-2");
         Assert.Equal(4, preset.Count);
         Assert.Equal(("nose", 0.25f), preset[0]);
         Assert.Equal(("leftwing", 0.4f), preset[1]);
@@ -170,7 +170,7 @@ public class SessionSpecParserTests
     public void AMalformedDamagePairIsSkippedAndReported()
     {
         var rejected = new System.Collections.Generic.List<string>();
-        var preset = SessionSpec.ParseDamagePreset("nose:0.25,garbage,tail:notanumber", rejected);
+        var preset = AircraftSpec.ParseDamagePreset("nose:0.25,garbage,tail:notanumber", rejected);
 
         Assert.Single(preset);
         Assert.Equal(new[] { "garbage", "tail:notanumber" }, rejected);
@@ -186,10 +186,10 @@ public class SessionSpecParserTests
             "--damage=nose:50", "--paint-decal=1,2", "--hold=0,0,0,1", "--pos=1,2,3",
             "--lever=0@0;8@10",
         });
-        Assert.Equal(("nose", 0.5f), Assert.Single(s.DamagePreset!));
-        Assert.Equal(new[] { 1, 2, 2 }, s.PaintDecalOverride);
-        Assert.Single(s.HoldSets!);
-        Assert.Equal(2, s.LeverSteps!.Count);
+        Assert.Equal(("nose", 0.5f), Assert.Single(s.Aircraft.DamagePreset!));
+        Assert.Equal(new[] { 1, 2, 2 }, s.Aircraft.PaintDecalOverride);
+        Assert.Single(s.Aircraft.HoldSets!);
+        Assert.Equal(2, s.Aircraft.LeverSteps!.Count);
         Assert.Equal(new Vector3(1, 2, 3), s.Placement.Pos);
     }
 
@@ -200,21 +200,21 @@ public class SessionSpecParserTests
     public void AiEntriesCarryTheirOptionalNetReference()
     {
         var s = SessionSpec.Parse(new[] { "--ai=player_fury:M4ReinfAce,player_bhawk,ebrigand:10,edevast:" });
-        Assert.Equal(4, s.AiPlanes!.Count);
-        Assert.Equal(new AiPlaneEntry("player_fury", "M4ReinfAce"), s.AiPlanes[0]);
-        Assert.Equal(new AiPlaneEntry("player_bhawk"), s.AiPlanes[1]);
-        Assert.Equal(new AiPlaneEntry("ebrigand", "10"), s.AiPlanes[2]);
-        Assert.Equal(new AiPlaneEntry("edevast"), s.AiPlanes[3]);
+        Assert.Equal(4, s.Aircraft.AiPlanes!.Count);
+        Assert.Equal(new AiPlaneEntry("player_fury", "M4ReinfAce"), s.Aircraft.AiPlanes[0]);
+        Assert.Equal(new AiPlaneEntry("player_bhawk"), s.Aircraft.AiPlanes[1]);
+        Assert.Equal(new AiPlaneEntry("ebrigand", "10"), s.Aircraft.AiPlanes[2]);
+        Assert.Equal(new AiPlaneEntry("edevast"), s.Aircraft.AiPlanes[3]);
 
         var a = SessionSpec.Parse(new[] { "--ai=player_fury:M4ReinfAce:accent=12,ebrigand:accent=14,edevast:accent=12:7" });
-        Assert.Equal(new AiPlaneEntry("player_fury", "M4ReinfAce", 12), a.AiPlanes![0]);
-        Assert.Equal(new AiPlaneEntry("ebrigand", null, 14), a.AiPlanes[1]);
-        Assert.Equal(new AiPlaneEntry("edevast", "7", 12), a.AiPlanes[2]);
+        Assert.Equal(new AiPlaneEntry("player_fury", "M4ReinfAce", 12), a.Aircraft.AiPlanes![0]);
+        Assert.Equal(new AiPlaneEntry("ebrigand", null, 14), a.Aircraft.AiPlanes[1]);
+        Assert.Equal(new AiPlaneEntry("edevast", "7", 12), a.Aircraft.AiPlanes[2]);
 
         // The militia variant an AI flies: its own weapons, paint and skills come off that def.
         var d = SessionSpec.Parse(new[] { "--ai=player_warhawk:def=bhatwarhawk:accent=12,player_fury:def=secfury" });
-        Assert.Equal(new AiPlaneEntry("player_warhawk", null, 12, "bhatwarhawk"), d.AiPlanes![0]);
-        Assert.Equal(new AiPlaneEntry("player_fury", null, null, "secfury"), d.AiPlanes[1]);
+        Assert.Equal(new AiPlaneEntry("player_warhawk", null, 12, "bhatwarhawk"), d.Aircraft.AiPlanes![0]);
+        Assert.Equal(new AiPlaneEntry("player_fury", null, null, "secfury"), d.Aircraft.AiPlanes[1]);
     }
 
     /// <summary>BL-742's squadron tokens: `n=` counts an entry's planes, `team=` puts two entries
@@ -228,17 +228,17 @@ public class SessionSpecParserTests
         {
             "--ai=player_warhawk:n=4:team=2:def=bhatwarhawk,player_fury:n=4:team=3",
         });
-        Assert.Equal(new AiPlaneEntry("player_warhawk", null, null, "bhatwarhawk", 2, 4), s.AiPlanes![0]);
-        Assert.Equal(new AiPlaneEntry("player_fury", Team: 3, Count: 4), s.AiPlanes[1]);
+        Assert.Equal(new AiPlaneEntry("player_warhawk", null, null, "bhatwarhawk", 2, 4), s.Aircraft.AiPlanes![0]);
+        Assert.Equal(new AiPlaneEntry("player_fury", Team: 3, Count: 4), s.Aircraft.AiPlanes[1]);
 
         var p = SessionSpec.Parse(new[] { "--ai=player_fury:pos=10/300/-20,player_bhawk" });
-        Assert.Equal(new Vector3(10f, 300f, -20f), p.AiPlanes![0].Pos);
-        Assert.Null(p.AiPlanes[1].Pos);
-        Assert.Equal(1, p.AiPlanes[1].Count);
-        Assert.Null(p.AiPlanes[1].Team);
+        Assert.Equal(new Vector3(10f, 300f, -20f), p.Aircraft.AiPlanes![0].Pos);
+        Assert.Null(p.Aircraft.AiPlanes[1].Pos);
+        Assert.Equal(1, p.Aircraft.AiPlanes[1].Count);
+        Assert.Null(p.Aircraft.AiPlanes[1].Team);
 
         // A count below one would spawn nothing from an entry that names a plane.
-        Assert.Equal(1, SessionSpec.Parse(new[] { "--ai=player_fury:n=0" }).AiPlanes![0].Count);
+        Assert.Equal(1, SessionSpec.Parse(new[] { "--ai=player_fury:n=0" }).Aircraft.AiPlanes![0].Count);
     }
 
     /// <summary>BL-742's zeppelin graft: `--zep=chapter/mission:record` takes the chapter and
@@ -287,11 +287,11 @@ public class SessionSpecParserTests
     [Fact]
     public void AiAttackCarriesAClampedSkillRating()
     {
-        Assert.Null(SessionSpec.Parse(new[] { "--fly" }).AiAttackSkill);
-        Assert.Equal(5, SessionSpec.Parse(new[] { "--ai-attack" }).AiAttackSkill);
-        Assert.Equal(9, SessionSpec.Parse(new[] { "--ai-attack=9" }).AiAttackSkill);
-        Assert.Equal(1, SessionSpec.Parse(new[] { "--ai-attack=0" }).AiAttackSkill);
-        Assert.Equal(9, SessionSpec.Parse(new[] { "--ai-attack=42" }).AiAttackSkill);
+        Assert.Null(SessionSpec.Parse(new[] { "--fly" }).Aircraft.AiAttackSkill);
+        Assert.Equal(5, SessionSpec.Parse(new[] { "--ai-attack" }).Aircraft.AiAttackSkill);
+        Assert.Equal(9, SessionSpec.Parse(new[] { "--ai-attack=9" }).Aircraft.AiAttackSkill);
+        Assert.Equal(1, SessionSpec.Parse(new[] { "--ai-attack=0" }).Aircraft.AiAttackSkill);
+        Assert.Equal(9, SessionSpec.Parse(new[] { "--ai-attack=42" }).Aircraft.AiAttackSkill);
     }
 
     [Fact]

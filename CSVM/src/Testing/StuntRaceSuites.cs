@@ -95,7 +95,7 @@ internal static class StuntRaceSuites
         var pause = new PauseState();
         var spec = SessionSpec.Parse(new[] { "--no-pads" });
         var roster = new FlightRoster(FlightRosterPolicy.From(spec),
-            new LiveryResolver(spec, ctx.DataRoot),
+            new LiveryResolver(spec.Aircraft, ctx.DataRoot),
             new WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero), ctx.Host,
             SuiteConstants.AircraftResources(ctx, planesGamez, textures, ctx.Data.Messages, _ => new CamParams()),
             new FlightWorldBindings
@@ -404,7 +404,7 @@ internal static class StuntRaceSuites
         var race = new StuntRace(WindowSeconds, zones.TotalCount);
         var spec = SessionSpec.Parse(new[] { "--no-pads" });
         var roster = new FlightRoster(FlightRosterPolicy.From(spec),
-            new LiveryResolver(spec, ctx.DataRoot),
+            new LiveryResolver(spec.Aircraft, ctx.DataRoot),
             new WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero), ctx.Host,
             SuiteConstants.AircraftResources(ctx, planesGamez, textures, ctx.Data.Messages, _ => new CamParams()),
             new FlightWorldBindings
@@ -809,7 +809,7 @@ internal static class StuntRaceSuites
         var pause = new PauseState();
         var spec = SessionSpec.Parse(new[] { "--no-pads" });
         var roster = new FlightRoster(FlightRosterPolicy.From(spec),
-            new LiveryResolver(spec, ctx.DataRoot),
+            new LiveryResolver(spec.Aircraft, ctx.DataRoot),
             new WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero), ctx.Host,
             SuiteConstants.AircraftResources(ctx, planesGamez, textures, ctx.Data.Messages, _ => new CamParams()),
             new FlightWorldBindings

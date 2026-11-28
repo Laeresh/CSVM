@@ -254,9 +254,9 @@ public sealed class ProbeRunner
             Mission = spec.Mission,
             Game = _paths.Game,
             Data = _paths.Data,
-            PlaneName = spec.PlaneName,
+            PlaneName = spec.Aircraft.PlaneName,
             Mute = spec.Host.Mute,
-            LoadoutOverride = spec.LoadoutOverride,
+            LoadoutOverride = spec.Aircraft.LoadoutOverride,
             AuditFinalizers = spec.Host.DebugFinalizers,
             AuditFinalizersAcrossRun = spec.Host.DebugFinalizersAcrossRun,
             DebugMem = spec.Host.DebugMem,
@@ -303,7 +303,7 @@ public sealed class ProbeRunner
     public bool DumpFlight(SessionSpec spec)
     {
         DisplayServer.WindowSetFlag(DisplayServer.WindowFlags.NoFocus, true);
-        string plane = spec.Probes.DumpFlightPlane.Length > 0 ? spec.Probes.DumpFlightPlane : spec.PlaneName;
+        string plane = spec.Probes.DumpFlightPlane.Length > 0 ? spec.Probes.DumpFlightPlane : spec.Aircraft.PlaneName;
         var r = plane.Equals("all", StringComparison.OrdinalIgnoreCase)
             ? Probes.FlightEnvelopeAll(_paths.Data.Zrdr)
             : Probes.FlightEnvelope(_paths.Data.Zrdr, plane);
@@ -328,7 +328,7 @@ public sealed class ProbeRunner
     {
         DisplayServer.WindowSetFlag(DisplayServer.WindowFlags.NoFocus, true);
         var r = Probes.Loadouts(_paths.Data.Zrdr, _paths.Data.Messages, _paths.Data.Planes, _paths.Data.LoadChapter("C1", spec.Mission).Textures,
-            spec.Probes.DumpLoadoutFilter, spec.LoadoutOverride, forRig: spec.Labs.WeaponLab);
+            spec.Probes.DumpLoadoutFilter, spec.Aircraft.LoadoutOverride, forRig: spec.Labs.WeaponLab);
         if (r.Error != null)
         {
             Log.Error("core", $"--dump-loadout: {r.Error}");

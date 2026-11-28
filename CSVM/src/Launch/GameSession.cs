@@ -576,14 +576,14 @@ public partial class GameSession : Node3D
             Subject = _spec.EmptyStage ? "stage=empty"
                 : _spec.NodeName != null ? $"chapter={_spec.Chapter} node={_spec.NodeName}"
                 : _spec.WorldMode ? $"chapter={_spec.Chapter}"
-                : $"plane={_spec.PlaneName}",
+                : $"plane={_spec.Aircraft.PlaneName}",
         };
         StartupProfile.Current = _startup;
         _worldRoot = new Node3D { Name = "Session" };
         AddChild(_worldRoot);
         // Built fresh per session: a launchscreen relaunch replaces _spec wholesale (FromMenu),
         // so these must not be cached across a rebuild.
-        _liveryResolver = new LiveryResolver(_spec, _paths.DataRoot);
+        _liveryResolver = new LiveryResolver(_spec.Aircraft, _paths.DataRoot);
         _spawnPicker = new SpawnPicker(_spec);
         _ambience = new Effects.EffectAmbience();
         _worldEffectsFactory = new WorldEffectsFactory(_spec, _worldRoot,
@@ -623,7 +623,7 @@ public partial class GameSession : Node3D
             ? CameraController.ExternalFovDeg : 50f);
         // One rig per rendered view, before anything camera-anchored is built (the skydome and
         // weather visuals below are per-rig). Single player reuses the main-viewport camera.
-        BuildRigs(_spec.Fly ? _spec.Players : 1);
+        BuildRigs(_spec.Fly ? _spec.Aircraft.Players : 1);
         _wire.BuildSeatRigs(_worldRoot);
         // ⚠ Do not let a draw-rule consumer re-derive its camera set from _rigs; every one shares
         // this single registration so they cannot disagree about what the cameras see.
@@ -1699,7 +1699,7 @@ public partial class GameSession : Node3D
             // the roster set. Their clips are first reached at runtime too, so an unprewarmed
             // accent would be a silent pilot.
             var extraAccents = new List<int>();
-            if (_spec.AiPlanes is { } aiEntries)
+            if (_spec.Aircraft.AiPlanes is { } aiEntries)
             {
                 foreach (var entry in aiEntries)
                 {
@@ -2417,12 +2417,12 @@ public partial class GameSession : Node3D
         FollowSpyglassSun();
 
         // Damage lab in flight (F19), bound to P1's real damage (src/Launch/InspectionLabs.cs).
-        _labs!.BuildFlightDamageLab(state, _rigs, () => StatsFor(iaOverride ?? HumanFieldPlanes.PlaneFor(_spec, 0)));
+        _labs!.BuildFlightDamageLab(state, _rigs, () => StatsFor(iaOverride ?? HumanFieldPlanes.PlaneFor(_spec.Aircraft, 0)));
 
         // --canopy-holes= gives struck glass from the spawn frame on. A scripted cockpit shot need
         // not wait on an AI burst and a 0.3 draw. Every human pane, a splitscreen canopy being per
         // pilot, and through the cue's own ledger, so a later round picks up where this left off.
-        if (_spec.CanopyHoles is { } holes)
+        if (_spec.Aircraft.CanopyHoles is { } holes)
         {
             foreach (var rig in _rigs)
             {
@@ -2501,15 +2501,15 @@ public partial class GameSession : Node3D
 
         // --incoming: the incoming-fire test rig, a phantom shooter on every pilot's six, so both
         // cues and the shield are reachable with one player, no AI gunner needed.
-        if (_spec.IncomingPass is float incomingPass)
+        if (_spec.Aircraft.IncomingPass is float incomingPass)
         {
-            var incoming = new IncomingFire(projectiles, weaponDefs, incomingPass, _spec.IncomingWeapon);
+            var incoming = new IncomingFire(projectiles, weaponDefs, incomingPass, _spec.Aircraft.IncomingWeapon);
             foreach (var rig in _rigs)
                 if (rig.Controller != null)
                     incoming.AddTarget(rig.Controller);
             _worldRoot!.AddChild(incoming);
             _incomingFire = incoming;
-            Log.Info("weapons", $"--incoming: rounds {incomingPass:0.0} m off every player's track{(_spec.IncomingWeapon != null ? $" ({_spec.IncomingWeapon})" : " (their own gun)")}");
+            Log.Info("weapons", $"--incoming: rounds {incomingPass:0.0} m off every player's track{(_spec.Aircraft.IncomingWeapon != null ? $" ({_spec.Aircraft.IncomingWeapon})" : " (their own gun)")}");
         }
 
         // The roster shares the session data the human field was built from, so later AI spawns
@@ -2782,12 +2782,12 @@ public partial class GameSession : Node3D
         {
             var flown = new List<string>(_rigs.Count);
             for (int pi = 0; pi < _rigs.Count; pi++)
-                flown.Add($"P{pi + 1} '{iaOverride ?? HumanFieldPlanes.PlaneFor(_spec, pi)}'");
+                flown.Add($"P{pi + 1} '{iaOverride ?? HumanFieldPlanes.PlaneFor(_spec.Aircraft, pi)}'");
             state.What += $" + splitscreen {string.Join(", ", flown)}";
         }
         else
         {
-            state.What += $" + '{iaOverride ?? _spec.PlaneName}' flying";
+            state.What += $" + '{iaOverride ?? _spec.Aircraft.PlaneName}' flying";
         }
     }
 

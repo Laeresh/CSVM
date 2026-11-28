@@ -114,7 +114,7 @@ internal sealed class SessionProbes
         StartupProfile.Record("zrdr", mark);
         // The bench fires the airframe's WHOLE rig, seeded from the plane's stock entry if any.
         // A weapon stock never mounts still gets a mount of its own class.
-        LoadoutDef? stock = StockLoadouts.Load().All.Values.FirstOrDefault(d => d.Model == _spec.PlaneName);
+        LoadoutDef? stock = StockLoadouts.Load().All.Values.FirstOrDefault(d => d.Model == _spec.Aircraft.PlaneName);
         var benchLoadout = Loadout.ForRig(plane, labWeapons, stock);
         // The bench's own scene-less pool: rockets fly streak-only, impacts show stand-ins, and
         // there is no DamageSink. ⚠ Do not build a WeaponLab here; the pass check is the bench's.

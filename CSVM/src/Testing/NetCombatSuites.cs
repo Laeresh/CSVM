@@ -519,13 +519,13 @@ internal static class NetCombatSuites
     // Two entries either way, so a suite indexing seat 1 reads the same on both. One airframe
     // there cannot show a pick crossing the wire; the run on the install still does.
     internal static string[] AirframesFor(SessionSpec spec) =>
-        spec.EmptyStage ? new[] { spec.PlaneName, spec.PlaneName } : Airframes;
+        spec.EmptyStage ? new[] { spec.Aircraft.PlaneName, spec.Aircraft.PlaneName } : Airframes;
 
     // Two different airframes, for a suite whose check is a seat's pick crossing the wire. The
     // empty arena seats the root's own plane beside the lobby's starter. A synthetic tree so flies
     // both of its invented airframes there, and the MP map keeps the shipped pair.
     internal static string[] DistinctAirframesFor(SessionSpec spec) =>
-        spec.EmptyStage ? new[] { spec.PlaneName, Airframes[0] } : Airframes;
+        spec.EmptyStage ? new[] { spec.Aircraft.PlaneName, Airframes[0] } : Airframes;
 
     // The field, seat 0 on the host and one seat per guest after it.
     internal static NetSeat[] Roster(int seats, SessionSpec match)

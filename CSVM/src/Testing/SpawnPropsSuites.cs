@@ -238,7 +238,7 @@ internal static class SpawnPropsSuites
                     Shakes = ShakeDefs.Load(ctx.Zrdr),
                 };
                 roster = new FlightRoster(FlightRosterPolicy.From(spec),
-                    new LiveryResolver(spec, ctx.DataRoot),
+                    new LiveryResolver(spec.Aircraft, ctx.DataRoot),
                     new WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero), ctx.Host, resources,
                     new FlightWorldBindings
                     {

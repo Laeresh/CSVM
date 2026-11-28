@@ -176,7 +176,7 @@ internal static class NetBotSkillSuites
         ZrdrSet chapterZrdr, ZrdrSet missionZrdr, IReadOnlyList<NetSeat> roster, List<PlayerRig> rigs,
         VersusMatch match) =>
         new(FlightRosterPolicy.From(spec),
-            new LiveryResolver(spec, ctx.DataRoot),
+            new LiveryResolver(spec.Aircraft, ctx.DataRoot),
             new WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero), ctx.Host,
             new AircraftAssemblyResources
             {
