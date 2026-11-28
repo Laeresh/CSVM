@@ -186,7 +186,7 @@ public class OriginalCareerPrizesTests
 
         var state = career.Current!;
         var contract = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
-        var result = OriginalCareerScreen.PrizeHaul(state);
+        var result = CareerPoseAid.PrizeHaul(state);
         outcome = career.CompleteSortie(contract, result)!;
         var ending = new SortieEnding(true, Array.Empty<MissionObjective>(), false, false, 60f, result);
         Assert.True(shell.Career!.ShowDebrief(new CareerDebriefReturn(contract, ending, outcome)));

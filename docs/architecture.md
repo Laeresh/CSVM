@@ -652,7 +652,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/KeysStickColumn.cs`, the KEYS AND BUTTONS page's split of a row's bindings between Control A/B and the port's Stick column.
 - `src/UI/Menu/Original/OriginalCredits.cs`, the shell's credits screen (a `partial`): the painted background pane, ABOUT drawn disabled, the DONE plaque.
 - `src/UI/Menu/Original/OriginalJoinBoard.cs`, the join board as one standalone module: the crew manifest, the articles of the crew, the one place a pad signs onto a seat, and a Dogfight's bot rows.
-- `src/UI/Menu/Original/OriginalCareerScreen.cs`, the career's screens on the scrapbook: gang roster, bridge, contract board, hangar repairs, port with the zeppelin's modules, ledger, strategic map, the flight check's plane picker and the sortie's debrief.
+- `src/UI/Menu/Original/OriginalCareerScreen.cs`, the career's screens' router: the shared career, chrome and doors between pages, routing each screen to its scrapbook page or the sortie host.
 - `src/UI/Menu/Original/CareerMapPage.cs`, the career's strategic map page lying on the table: the Natural Earth ground on deckled paper sheets, the nations over it, Hawaii on its own sheet, a pin per port, TRAVEL and the zeppelin's run.
 - `src/UI/Menu/Original/CareerMapContent.cs`, what the map shows: a port's tag, the status lines above TRAVEL and whether TRAVEL can go.
 - `src/UI/Menu/Original/CareerScrapbookPage.cs`, the base of one career page the career screen routes to: its rows, a press, Back and its drawing, its words in a content class.
@@ -673,6 +673,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/CareerSalvageContent.cs`, what the salvage page shows: the items' names, a take's refusal, the sale prices and the picks left.
 - `src/UI/Menu/Original/CareerPlanePickPage.cs`, the flight check's plane picker: every gang plane in one scrolled table, a fit one seated on the press.
 - `src/UI/Menu/Original/CareerPlanePickContent.cs`, what the plane picker shows: its heading and each plane's cells.
+- `src/UI/Menu/Original/CareerPoseAid.cs`, the `--menu=career[:page]` aid: a scratch career posed on each page through the pages' doors.
 - `src/UI/Menu/Original/CareerSortieHost.cs`, the career's sortie boards and debrief: the briefing, flight check and ammo boards over a sortie draft, FLY MISSION's exit and the debrief's way on.
 - `src/UI/Menu/Original/CareerBridgePage.cs`, the career's bridge: the gang's lines, the skip and event sortie rows, the plaques to every page, WAIT A DAY, SCUTTLE and a pending event's box.
 - `src/UI/Menu/Original/CareerBridgeContent.cs`, what the bridge shows: its lines, the skip row's label, the event sortie's row, WAIT A DAY's state and the event box's text.

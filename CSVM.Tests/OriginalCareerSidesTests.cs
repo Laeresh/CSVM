@@ -120,7 +120,7 @@ public class OriginalCareerSidesTests
     {
         var shell = Bridge(out var career);
         var state = career.Current!;
-        OriginalCareerScreen.FillSeats(state);
+        CareerPoseAid.FillSeats(state);
         state.Zeppelin.SetLevel(ZeppelinModule.Brig, CSVM.Session.Career.Zeppelin.MaxLevel);
         var contract = state.Voyage.Board.Offers.First(o => ContractModifiers.AmbushSuits(o.Job));
         Assert.True(career.Accept(contract.Id));

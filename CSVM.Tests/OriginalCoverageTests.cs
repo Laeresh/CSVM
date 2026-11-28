@@ -52,7 +52,7 @@ public class OriginalCoverageTests : IDisposable
     // The same debrief with a bailed enemy downed over land, so a salvage pool waits behind it.
     private const string SalvageStep = "*salvage";
 
-    // The same debrief after OriginalCareerScreen.PrizeHaul's capture. The hangar deck is raised so a
+    // The same debrief after CareerPoseAid.PrizeHaul's capture. The hangar deck is raised so a
     // found plane waits, and keeping it for a gang plane's sale makes room.
     private const string PrizesStep = "*prizes";
 
@@ -695,7 +695,7 @@ public class OriginalCoverageTests : IDisposable
             state.Zeppelin.SetLevel(CSVM.Session.Career.ZeppelinModule.HangarDeck, 2);
         }
 
-        var result = prizes ? OriginalCareerScreen.PrizeHaul(state) : new CSVM.Session.Career.SortieResult { PrimaryMet = true };
+        var result = prizes ? CareerPoseAid.PrizeHaul(state) : new CSVM.Session.Career.SortieResult { PrimaryMet = true };
         if (salvage)
         {
             result.EnemyDowns.Add(new CSVM.Session.Career.EnemyDown(5, new GunChoice[4], 1, new Dictionary<string, int>(), true, true, true));

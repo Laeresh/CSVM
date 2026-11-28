@@ -451,7 +451,7 @@ public class OriginalCareerTests
         // The install's own paper plaque, 117 wide and four 28-pixel frames; the fixture names its own strip.
         var shell = Bridge(out var career, measure: art => art.Contains("Paper", StringComparison.OrdinalIgnoreCase) ? (117, 112) : null);
         var state = career.Current!;
-        OriginalCareerScreen.FillSeats(state);
+        CareerPoseAid.FillSeats(state);
         Press(shell, CareerBridgePage.ContractsKey);
         Press(shell, WingedOffer(career));
         Press(shell, CareerContractsPage.AcceptKey);
@@ -610,7 +610,7 @@ public class OriginalCareerTests
     {
         var shell = Bridge(out var career);
         var state = career.Current!;
-        OriginalCareerScreen.FillSeats(state);
+        CareerPoseAid.FillSeats(state);
         var fliers = state.Hands.Crew.Where(c => c.IsPilot).Prepend(state.Hands.Captain).Take(SortieOrder.MaxSeats).ToList();
         var contract = state.Voyage.Board.Offers[0];
         career.Accept(contract.Id);
@@ -1221,7 +1221,7 @@ public class OriginalCareerTests
     {
         var shell = Bridge(out var career);
         var state = career.Current!;
-        OriginalCareerScreen.FillSeats(state);
+        CareerPoseAid.FillSeats(state);
         state.Planes[3].DamagedParts = PlaneParts.Engine;
         Press(shell, CareerBridgePage.ContractsKey);
         Press(shell, WingedOffer(career));
@@ -1359,7 +1359,7 @@ public class OriginalCareerTests
     {
         var shell = Bridge(out var career);
         var state = career.Current!;
-        OriginalCareerScreen.FillSeats(state);
+        CareerPoseAid.FillSeats(state);
         for (int n = 0; n < 4; n++)
         {
             var pilot = state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "test-crew", n), (9, 9), state.Tunes));
