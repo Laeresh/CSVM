@@ -1,0 +1,630 @@
+# Career mode, phase 6: Legends and co-op
+
+**ACTIVE PLAN** (written 2026-11-28). It sits in `docs/`, which by this repo's convention makes it
+a live plan; PROJECT_CONTEXT.md's "Current status" names it. When every item lands, the closing
+commit deletes this file, records the completion in its message, and clears the "Current status"
+pointer; any live prose linking this file by path is unlinked in the same commit.
+
+This plan delivers phase 6 of the career mode designed in [`career-mode.md`](career-mode.md#roadmap),
+on top of phases 1 to 5 (`PLAN-career-loop.md`, `PLAN-career-wingmen-market.md`,
+`PLAN-career-zeppelin-travel.md`, `PLAN-career-full-board.md`, `PLAN-career-living-sky.md`) on the
+career branch `ccr-8016035e-a2d0lf`. It covers four things. The original's 24 story missions become
+five Legends acts on the career's calendar, flown by the gang's own captain and wingman for pay, fame,
+standing and five unique planes. Co-op guests join the host's career in the wingman seats. A career
+is started with options: starting region and position, economy, pilot death and second chances.
+Ironman makes every result stand and lets the captain die. The career is a remake-only feature:
+nothing in it is a decode, and every number is a tune.
+
+Out of scope: retirement and its endings (decision 20), guest access to the hangar, market and crew
+(decision 13, a later step the host grants), alliances between pirate gangs, more lore factions, the
+smuggling run, recon, rescue and the air race wager (decision 1). This plan draws no `backlog`
+issues. Its substance is the design doc, the phase 6 grilling (`.scratch/career-p6/grilling.md`
+in the career worktree), and a read-only code survey at 736ab5f40 (below, "What the code has today").
+
+This plan starts on top of phase 5's landed code; phases 2 to 5 owe only their at-the-controls
+batches, and their verdicts may land fixes on the career branch while this plan runs.
+
+## Milestone goal
+
+- A new career is started with its options: any of the five regions, one of three starting
+  positions, an economy setting, pilot death and second chances, and Ironman. The options are saved
+  with the career and shown in its roster slot.
+- The five Legends acts sit on the calendar in story order, one every six weeks from week 4, with
+  a warning two weeks ahead on the bridge and the map. A zeppelin in the act's region on its date
+  starts the act; a missed date skips it.
+- An act's missions are flown in order with the gang's captain in any gang plane and a gang wingman
+  in the mission's authored seat. A met mission pays a fee and fame and moves standing; a failed one
+  waits for a retry after repair days. Five story planes join the hangar when their mission is met.
+- Up to three co-op guests join the host's career. In a contract a guest takes an AI wingman's seat
+  and plane; in an act guests join as the campaign's co-op does, in hangar spares the host picks.
+- With second chances on, a failed sortie offers to fly it again from launch. Ironman saves the
+  launch, counts a quit as a failure, allows no restart, and a captain killed ends the career.
+
+**The story missions run as authored.** A Legends act adds the calendar, the gang's seats, the pay
+and the salvage around the original's missions; it adds no planes to a mission, scales no enemy and
+edits no objective script, so the authored balance holds (decision 7).
+
+## Decisions (2026-11-28)
+
+From the phase 6 grilling, answers verbatim in `.scratch/career-p6/grilling.md`. This table is the
+authority when the prose below contradicts itself.
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | What phase 6 covers | **All four, one plan**: Legends acts, co-op guests, career options, Ironman. The smuggling run, recon, rescue and the air race wager stay out |
+| 2 | How an act gets onto the calendar | **Fixed dates, 6 weeks apart**: act 1 opens in week 4, then weeks 10, 16, 22, 28; the warning shows 2 weeks ahead. Tunes |
+| 3 | A failed Legends mission | **Retry after repair days**: the act waits on that mission; repair and rest cost days and money; a failure pays nothing; giving up skips the rest of the act |
+| 4 | How an act pays | **A fee per mission, rising by act**: each mission met pays a fixed fee above the best board contract of the act's threat; fame per mission and a bonus at the act's end. Tunes |
+| 5 | (Correction) | My question named "Red Skulls", which do not exist. The user: "There are no red skulls. Do we have the British as faction?" They do: `british`, a foreign nation faction |
+| 6 | Legends and the living sky | **Standing moves, heat does not**: a met mission moves its story employer +10 and target -6 like a contract; no heat, no rivals. The user: "But on some missions the fortune hunters fly for themselves. So no employer faction for those missions". The plan lists all 24 missions' sides for the user to check |
+| 7 | Who flies a Legends mission | **Authored seats only**: the captain in any gang plane, plus one gang wingman (skills, plane, stored damage) where the mission authors the seat; eight missions are solo |
+| 8 | Which story planes the gang keeps | **Both kinds**: the planes the story swaps the pilot into and the campaign's named reward planes join the hangar once their mission is met; nothing else gives them |
+| 9 | The career's clock during an act | **Paydays run, the rest waits**: the weekly bill charges; events and attacks on the zeppelin are held until the act ends, then come due; travel is locked to the act's region |
+| 10 | Guests in a Legends mission | **As campaign co-op does**: up to three guests join as extra planes; the gang's AI wingman keeps the authored seat; the campaign co-op code runs unchanged |
+| 11 | A guest's plane | **The host assigns it**: in a contract a guest takes an AI wingman's seat and plane from the host's flight orders; in an act the host picks a hangar spare for each guest |
+| 12 | The relaunch in a Legends mission | **No relaunch in acts**: the captain going down fails the mission (decision 3); a downed guest spectates. Contracts keep the relaunch for the captain and each guest |
+| 13 | What a guest sees between sorties | **The co-op lobby** and a short result after a sortie. The user: "For now later they should have some way to interact with hangar, market, crew... Host decides if they may access that." Out of scope here |
+| 14 | Which options to build | **Starting region and position, economy, pilot death, second chances**, plus Ironman. The user: "Second chances should offer a restart dialog when a mission fails." |
+| 15 | The starting positions | **Debt-ridden** as today (6,000 cash, 25,000 debt). **Privateer**: 3,000 cash, no debt, a letter of marque from the starting region's nation (standing 40 with it, heat decays twice as fast). **Notorious**: 40,000 cash, no debt, heat 60, standing -30 with every map nation. Tunes |
+| 16 | A far start against the act dates | **Story order, fixed dates**: a far start travels early or skips act 1 |
+| 17 | The economy setting | **A quarter either way**: Generous fees x1.25 and costs x0.8; Harsh fees x0.8 and costs x1.25; starting cash and debt are not scaled. Tunes |
+| 18 | Quitting mid-sortie under Ironman | **A failed sortie**: the launch is saved; a quit or crash counts as failed: no fee, the contract lost, ammunition spent, planes keep their launch damage, no one hurt |
+| 19 | The captain's death | **Pilot death governs everyone**: under Ironman a captain's Killed roll stands and ends the career with a final debrief; Pilot death Off spares everyone, the captain included; without Ironman the captain is never killed |
+| 20 | Retirement | **Later**: retirement and its endings are a later item |
+| 21 | Which sorties offer the restart | **Every sortie**: contracts, base defences (the collectors' fall included) and Legends missions. Second chances defaults On; Ironman forces it Off |
+
+## ⚠ Read this before implementing anything
+
+The survey found six places where the design and the code disagree, or where the code holds a
+fact the design does not. The decisions settle the first two; the rest are traps each item names.
+
+### ⚠ Design against code
+
+| # | The design says | The code does | This plan |
+|---|---|---|---|
+| 1 | Co-op guests "fill those seats" a Legends mission authors (`career-mode.md` "Legends") | Campaign co-op adds guests as extra human seats after the host, beside `wingman_1` (`UI/Menu/NetPlayFeature.cs:354-374`, `Launch/SeatFields.cs:60-97`) | Decision 10: guests join as campaign co-op does |
+| 2 | Ironman is "one save slot" | One JSON per career with a `.json.bak` that Load falls back to (`Session/Career/CareerStore.cs:557-573`); the pause-menu restart restores a pre-flight snapshot (`Launch/Launcher.cs:2169`, `:2243-2249`, `UI/Menu/CareerFeature.cs:358-365`); nothing is saved at launch | A2: a saved launch, no restore, no restart. The `.bak` stays as crash protection only |
+| 3 | "When an authored mission swaps the pilot into a new aeroplane, the gang keeps that plane" | The three swap planes are the same airframes as three of the five named reward planes: CM02's Balmoral (967) is Jumping Jane, CM07's Bloodhawk (965) is Blue Streak, CM19's Warhawk (966) is Accipiter Annie (`Session/Roster/AirframeSwap.cs:69-71`, `Session/Campaign/CampaignProgression.cs:97-108`, airframe order `Mech3/InstantAction.cs:62-63`) | A4: five planes in all, one per mission, never two for the same mission |
+| 4 | Options scale fees, prices and upkeep per career | Tunes are never saved; a loaded career runs on `CareerTunes.Default` (`CareerState.cs:91-92`, `CareerTunes.cs:24-25`), and the director reads `CareerTunes.Default` directly (`CareerDirector.cs:486`, `:2093`, `:2403`) | A1: the options are saved and rebuild the career's tunes on load; every `CareerTunes.Default` read in flight goes through the career's tunes |
+| 5 | Any of five starting regions | Every career moors at `_ports[0]`, `CareerPorts.Start`, Kapuai on C3 (`CareerState.cs:80`, `CareerPorts.cs:30-48`), and the start port keeps the career seed, not a derived one (`CareerPorts.cs:64-65`) | A1: a different start must not move Kapuai's board: every pinned seed starts in Kapuai |
+| 6 | Legends pay "its pay" | The original pays cash rewards at six missions and gates every reward, planes included, on an objective bit newly set (`CampaignProgression.cs:91-108`) | Decision 4 replaces the cash with the career's fee; A4 keeps the original's objective gate for the planes |
+
+### Confidence
+
+| Confidence | Items | What that means for you |
+|---|---|---|
+| **Traced to an exact mechanism in code** | the seams in every item's Evidence (survey at 736ab5f40) | Confirm the line, then build. |
+| **Direction sound, magnitude a judgement call** | none measured | |
+| **Leads only** | every number and rule from the design and the grilling; the co-op transport of a generated sortie (B13) | Every fee, date and scale is a tune: propose it, mark it "provisional, user to confirm", and record it in the item's Landed section. B13 begins with a measurement of what a guest needs to build the host's generated sortie. |
+
+**⚠ Worktree hazard.** `git stash` is repo-global and shared across worktrees, never use it in a
+worktree session here; use a local commit or a file copy.
+
+## What the code has today
+
+Survey of the career worktree at 736ab5f40 (paths under `CSVM/src/` unless they start `docs/` or
+`CSVM.Tests/`).
+
+**The story campaign.**
+- `CampaignSequence` reads `cm_sequence` into 24 flat `CampaignMission(Seq, Desc, Campaign, Mission,
+  Area, Wingman)` entries with no branches (`Mech3/CampaignSequence.cs:11-38`, `:46-144`).
+- The cabin's FLY MISSION calls `StartCampaignFromMenu` (`Launch/Launcher.cs:2149-2159`):
+  `_net.TakeCoopLaunch`, then `SessionSpec.FromCampaign` (`Launch/Spec/SessionSpec.cs:2248-2272`),
+  which sets `CampaignProfile`, `CampaignMissionSeq`, `CampaignWingman` and `Coop=true`.
+- `CampaignDirector.ResolveSpec` maps the seq to the chapter and mission folders
+  (`Session/Campaign/CampaignDirector.cs:302-318`); `ResolveSeatedPlane` seats the profile's plane on
+  a CLI launch (`:325-356`); `TryCreate` loads the profile and the objective script (`:399-458`).
+  With `CampaignProfile == ""` (the co-op guest path, `:408-417`) a director runs with no store and
+  keeps its result in memory.
+- One wingman seat, the roster block `wingman_1` (`CampaignDirector.cs:43`), offered when
+  `cm_sequence[seq].wingman` is set (`BindWingman` `:1224-1242`, `BindHostWingman` `:1247-1270`). The
+  profile swaps in only the airframe node and fit (`CampaignRosterPlan.Build`, `:562`); who flies it
+  is the mission's `aiv.zrd`. Code 968 removes `bswingman_1` (`:60-61`, `:1544`).
+- Mid-mission swaps are CALLBACK 965, 966 and 967 (`Session/Roster/AirframeSwap.cs:6-17`, `:69-71`),
+  rebuilding the player's own rig.
+- The mission reward table (`CampaignProgression.cs:97-108`), keyed by the 1-based mission ordinal,
+  gated on the objective bit newly set.
+- A downed player in campaign co-op spectates (`CampaignDirector.cs:1034-1056`).
+
+**The career sortie.**
+- `StartCareerFromMenu` (`Launcher.cs:2164-2177`) builds the spec from `CareerDirector.SortieOf`
+  (`Session/Career/CareerDirector.cs:545-582`), a `CareerSortieSpec` (`SessionSpec.cs:137-141`)
+  whose seats are `CareerSeatSpec`s (build, zone damage, fit, pilot skills; `:161-168`).
+- `SessionSpec.FromCareer` (`SessionSpec.cs:2278-2301`) nulls the campaign fields, sets `Coop=false`,
+  and `WithCareerChapter` forces `Mission="IA1"` (`:2662`), so no campaign script runs.
+- `CareerDirector.TryCreate` (`CareerDirector.cs:690`) generates a `MissionSpec`
+  (`Session/Career/MissionSpec.cs:118`) from the contract; the result reaches `EndCareerSortie`
+  (`Launcher.cs:2186`).
+
+**Co-op.**
+- `NetPlayFeature.IsCoopHost`/`IsCoopGuest` (`UI/Menu/NetPlayFeature.cs:280-285`). A guest seat is a
+  `CoopGuest(Peer, Slot, Ready, Airframe, Fit, Name, Left, Plane, Build, Voice, Local)` (`:31-33`);
+  `CoopGuests` (`:354-374`) numbers slots after the host's seats and takes each plane from the host's
+  hangar through `CoopPlanePool.Resolve` (`Session/Campaign/CoopPlanePool.cs:6-31`), a stock
+  Devastator when it runs out.
+- `NetFlight.TakeCoopLaunch` (`Launch/NetFlight.cs:300-322`) builds the roster with
+  `SeatFields.CoopLaunchField` and sends the seat fits, builds, the wingman and the persist log.
+  The wingman travels as `CoopWingmanMessage` (an airframe byte and a `CoopFit`), so a wingman's
+  build, damage and skills are not carried.
+- Restart goes through the co-op door (`NetFlight.cs:342-360`).
+- The career path has no net hookup: `StartCareerFromMenu` never calls `TakeCoopLaunch`, and no
+  `Net/` or `Launch/*Net*` file mentions the career.
+
+**Career start, options and saving.**
+- The roster page asks only for the gang's name (`UI/Menu/Original/OriginalCareerScreen.cs:724-726`,
+  `:1151`; `CareerFeature.NameRefusal`, `UI/Menu/CareerFeature.cs:79-96`). `CareerFeature.Start`
+  (`:100-113`) uses `CareerTunes.Default` and `CareerState.New` (`CareerState.cs:426-453`).
+- `CareerTunes` (`CareerTunes.cs:13-35`) is an init-only bag: `StartingCash` 6000, `StartingDebt`
+  25000, `ThreatFloors` per region (`:600-606`), fame tunes (`:990-1004`), `HeatDecayPerWeek` (read at
+  `CareerState.cs:2553`).
+- One JSON per career at `user://Careers/<name>.json` (`CareerStore.cs:12-18`, `:48`), atomic, with
+  a `.json.bak` copy and fallback (`:557-573`). Every page action saves (`CareerFeature.cs:375-393`);
+  `CompleteSortie` saves at once (`:222-233`).
+
+**Injury and the end of a career.**
+- `InjuryAtDown` (`CareerDirector.cs:2401-2410`) calls `CareerState.InjuryOf`, which turns a captain's
+  Killed into BadlyHurt (`CareerState.cs:1979-1992`); `ApplyInjury` repeats it (`:2275-2279`).
+- `RelaunchRefusal` (`CareerDirector.cs:850-856`); `CaptainDown` (`:2071-2096`).
+- `Finished` (`CareerState.cs:179`) is set only when the collectors win with the hull down
+  (`:2095-2106`); the bridge shows it (`OriginalCareerScreen.cs:2052-2057`); `CareerFeature.Change`
+  refuses every action on a finished career (`CareerFeature.cs:375-393`).
+
+**The calendar.**
+- `Day` (`CareerState.cs:89`), `Week` (`:261`), `NextPayday` (`:264`), `CareerEventKind` (`:11-30`),
+  `NextEvent()` (`:791-824`), `SkipToNextEvent` (`:827`), the private `AdvanceDays` loop
+  (`:2426-2466`; payday, law, hunt, event rolls). `PendingEvent` blocks `AdvanceDays` (`:510-516`),
+  `TripQuote` (`:550-553`), `Accept` (`:902`), `TakeEventSortie` (`:980`), `CareerFeature.Wait`
+  (`CareerFeature.cs:139-148`) and the bridge's WAIT and EVENT rows (`OriginalCareerScreen.cs:737`,
+  `:748`).
+- The bridge is `ComposeBridge` (`OriginalCareerScreen.cs:2020-2060`); the map's status lines and
+  port tag are `ComposeMap` (`:2861-2875`) and `PortTag` (`:1860`).
+
+**Not checked by the survey:** GameSession's `OnCampaignMissionEnded` and how `CampaignProgression`
+writes a result; the `CareerStore` read code past the version and `Finished` fields; the 16-of-24
+wingman count against the shipped `cm_sequence` (it comes from `docs/formats/campaign-missions.md`).
+
+### The 24 missions
+
+From `docs/formats/campaign-missions.md:34-59` and the reward table. The sides are filled by A4 from
+each mission's briefing and checked by the user (decision 6); a mission where the Fortune Hunters
+fly for themselves has no employer.
+
+| CM | Act | Folder | Name | Wingman seat | Plane kept | Employer | Target |
+|---|---|---|---|---|---|---|---|
+| CM01 | Hawaii | C3/M01 | The Lost Treasure of Sir Francis Drake | yes | | <TODO: A4> | <TODO: A4> |
+| CM02 | Hawaii | C3/M05 | The Great British Bomber Heist | no | Jumping Jane (Balmoral, swap 967) | <TODO: A4> | British |
+| CM03 | Hawaii | C3/M02 | Nathan Zachary & The Secret Invasion | yes | | <TODO: A4> | <TODO: A4> |
+| CM04 | Hawaii | C3/M03 | Nathan Zachary & The Sinister Sub | yes | | <TODO: A4> | <TODO: A4> |
+| CM05 | Hawaii | C3/M04 | The Union Jack's Revenge | yes | | <TODO: A4> | <TODO: A4> |
+| CM06 | Northwest | C1C/M01 | Nathan Zachary & The Red Menace | no | | <TODO: A4> | <TODO: A4> |
+| CM07 | Northwest | C1/M02 | Nathan Zachary & The Pilfered Prototype | no | Blue Streak (Bloodhawk, swap 965) | <TODO: A4> | <TODO: A4> |
+| CM08 | Northwest | C1B/M03 | Nathan Zachary & The Petrol Pit | yes | | <TODO: A4> | <TODO: A4> |
+| CM09 | Northwest | C1/M04 | Peril for Paladin Blake | yes | | <TODO: A4> | <TODO: A4> |
+| CM10 | Northwest | C1/M05 | Nathan Zachary & Mercy's Errand | yes | | <TODO: A4> | <TODO: A4> |
+| CM11 | Hollywood | C2/M02 | Nathan Zachary & The Stolen Starlet | yes | | <TODO: A4> | <TODO: A4> |
+| CM12 | Hollywood | C2/M01 | The Great Plane Robbery | yes | | <TODO: A4> | <TODO: A4> |
+| CM13 | Hollywood | C2/M03 | Nathan Zachary & The Nefarious Trap | yes | Red Hot Spender (Fury) | <TODO: A4> | <TODO: A4> |
+| CM14 | Hollywood | C2B/M04 | Nathan Zachary & The Clash of Dreadnaughts | yes | | <TODO: A4> | <TODO: A4> |
+| CM15 | Hollywood | C2/M05 | The Fight for the FIGAROA | yes | | <TODO: A4> | <TODO: A4> |
+| CM16 | Colorado | C4/M01 | Raid on the Rocky Express | no | | <TODO: A4> | <TODO: A4> |
+| CM17 | Colorado | C4/M02 | Nathan Zachary & The Pirate's Duel | no | Minx (Autogyro) | <TODO: A4> | <TODO: A4> |
+| CM18 | Colorado | C4/M03 | Deceit at Devil's Horn | no | | <TODO: A4> | <TODO: A4> |
+| CM19 | Colorado | C4/M04 | Rescue the Black Swan | no | Accipiter Annie (Warhawk, swap 966) | <TODO: A4> | <TODO: A4> |
+| CM20 | Colorado | C4/M05 | Nathan Zachary & The Unholy Alliance | yes | | <TODO: A4> | <TODO: A4> |
+| CM21 | Manhattan | C5/M01 | Death on the Docks | no | | <TODO: A4> | <TODO: A4> |
+| CM22 | Manhattan | C5/M02 | Nathan Zachary & The Runaway Witness | yes | | <TODO: A4> | <TODO: A4> |
+| CM23 | Manhattan | C5/M03 | Nathan Zachary & The Criminal Exodus | yes | | <TODO: A4> | <TODO: A4> |
+| CM24 | Manhattan | C5/M04 | Battle over Broadway | yes | | <TODO: A4> | <TODO: A4> |
+
+The airframe names follow the reward table's airframe index in Instant Action's plane order
+(`Mech3/InstantAction.cs:62-63`: 0 Autogyro, 2 Balmoral, 3 Bloodhawk, 7 Fury, 10 Warhawk).
+<TODO: A4 confirms that index is the reward table's airframe index.> Act 2 (Northwest) spans
+chapters C1, C1B and C1C and act 3 (Hollywood) C2 and C2B (`campaign-missions.md:24-26`), so an act's
+region is a map region, not one chapter.
+
+## Ground rules
+
+- **Original-game data drives everything.** Read the reader/compiled JSON before writing a handler;
+  never guess a value. Inventing content is the mistake this project makes most often.
+- **Evidence is a lead to verify, not a finding to implement.** Confirm every claim against the
+  data/code before building on it; **a correct disproof that lands no code is a success here**, not a
+  failure. Mark each item's Evidence with its confidence (traced-to-code / direction-sound-magnitude-
+  TUNE / lead-only).
+- **`PROJECT_CONTEXT.md` + the module's entry in `docs/architecture/<Namespace>.md` (plus its index
+  bullet in `docs/architecture.md`) / `docs/formats/` are updated in the same turn** as each landed
+  item; a landed item gets its record in the landing commit's message and its issue is **closed**. New decodes land with their `docs/formats/` page.
+- **Read `docs/verification.md` before measuring anything**, the instruments here mislead; cite the
+  rule that bites per item.
+- **Verify against a full 8-chapter `--freecam --chapter=<X>` regression** (zero errors, same
+  mesh/node counts unless the change is meant to add coverage) plus a targeted capture at the
+  location the report came from.
+- **Read the module's entry in `docs/architecture/<Namespace>.md` (found through the index in
+  `docs/architecture.md`) before modifying it,** then the comments on the members you touch; dead
+  ends are in the landing commits (`git log --grep=<ID>`), so search those before re-chasing one.
+
+## Checklist
+
+Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Keep this in sync as items land.**
+
+### Wave A, the career's state (engine-free)
+
+1. ☐ Career options: saved with the career, the tunes rebuilt from them, starting region and position, economy, pilot death
+2. ☐ Ironman and second chances: the saved launch, a quit as a failure, the captain's death, the restart rule
+3. ☐ The Legends calendar: five acts, the warning, starting, skipping, retrying and giving up an act
+4. ☐ Legends rewards: the fee, fame, standing by the story's sides, and the five planes
+
+### Wave B, in flight
+
+11. ☐ The Legends launch: a story mission flown by the gang's captain and wingman, its result back to the career
+12. ☐ The restart dialog on a failed sortie
+13. ☐ Co-op guests in contracts: the career over the net session, guests in AI wingmen's seats, their relaunch
+14. ☐ Co-op guests in Legends: campaign co-op seats in hangar spares
+
+### Wave C, the pages
+
+21. ☐ The new-career page's options and the roster slot
+22. ☐ Legends on the bridge and the map, the act's mission page and its debrief
+23. ☐ Co-op on the career pages: the host's guest seats and the guests' result
+
+### Wave D, the controls
+
+31. ☐ The at-the-controls batch
+
+## Dependency and parallelism notes
+
+A1 blocks every other item (they read the options and the career's tunes). A2 needs A1 (Ironman and
+second chances are options). A3 needs A1 (the starting region). A4 needs A3. B11 needs A3 and A4.
+B12 needs A2 and, for the Legends case, B11. B13 needs A1 only; it is the largest unknown and can run
+beside A2 to A4 with stated file ownership. B14 needs B11 and B13. C21 needs A1 and A2; C22 needs A3,
+A4 and B11; C23 needs B13 and B14. D31 comes last.
+
+⚠ **No new draw may move an existing roll.** The suites pin `--career-seed=` sorties by job
+(`Testing/CareerSuites.cs`: patrol 14136 and 10, strike 70, bounty 3, duel 129, client defence 662
+and 38, assault 32, cargo raid 47, escort 9, ground defence 51, ambush 46), all from a Kapuai start on
+default options. A1's defaults must leave every pinned seed's job, threat and seed as they are, and
+any new draw goes on a new stream.
+
+File contention: `CareerState.cs`, `CareerTunes.cs` and `CareerStore.cs` are touched by every A item
+(run them one at a time, A1 first); `Launch/Launcher.cs` and `Launch/Spec/SessionSpec.cs` by B11, B12
+and B13; `CampaignDirector.cs` by B11 and B14; `OriginalCareerScreen.cs` by every C item.
+
+**Per-item file ownership** (paths under `CSVM/src/Session/Career/` unless named; "new" is a new
+file the item owns alone):
+
+| Item | Writes | Shares with |
+|---|---|---|
+| A1 | new `CareerOptions.cs`; `CareerState.cs` (`New` from options, the start port), `CareerTunes.cs` (scaled tunes), `CareerStore.cs`, `CareerDirector.cs` (the `CareerTunes.Default` reads), `UI/Menu/CareerFeature.cs` (`Start`) | every A item |
+| A2 | `CareerState.cs` (the launch marker, `InjuryOf`, `ApplyInjury`, `Finished` by death), `CareerStore.cs`, `UI/Menu/CareerFeature.cs` (`Snapshot`/`Restore` refused), `Launch/Launcher.cs` (the pause-menu restart) | A1, B12 |
+| A3 | new `Legends.cs`, new `CSVM/data/career_legends.json`; `CareerState.cs` (`CareerEventKind`, `NextEvent`, the `AdvanceDays` loop, `TripQuote`, `Accept`), `CareerStore.cs`, `CareerTunes.cs` | A4 |
+| A4 | `Legends.cs`, `CSVM/data/career_legends.json` (sides, fees, planes), `CareerState.cs` (`CompleteSortie` for an act mission), `Standing.cs` only if `Weigh` needs a no-employer case | A3 |
+| B11 | `Launch/Launcher.cs`, `Launch/Spec/SessionSpec.cs` (a Legends spec: the campaign seq and the career seats), `Session/Campaign/CampaignDirector.cs` (career seats in `BindWingman`, the result routed to the career, the swap reported), `CareerDirector.cs` or a new `LegendsDirector.cs`, `Testing/CareerSuites.cs` | B12, B14 |
+| B12 | `Launch/Launcher.cs`, the debrief or a new dialog under `UI/Campaign/`, `UI/Menu/CareerFeature.cs` | A2 |
+| B13 | `Launch/NetFlight.cs`, `Launch/SeatFields.cs`, `UI/Menu/NetPlayFeature.cs`, `Launch/Launcher.cs`, `Launch/Spec/SessionSpec.cs`, `CareerDirector.cs` (guest seats, their relaunch and results), `SortieResult.cs`, `Testing/` net suites | B11 on `Launcher.cs`/`SessionSpec.cs` |
+| B14 | `Session/Campaign/CampaignDirector.cs`, `Session/Campaign/CoopPlanePool.cs` (the gang's spares), `UI/Menu/NetPlayFeature.cs` | B11, B13 |
+| C21 | `UI/Menu/Original/OriginalCareerScreen.cs`, `UI/Menu/CareerFeature.cs` | every C item |
+| C22 | `UI/Menu/Original/OriginalCareerScreen.cs`, `UI/Campaign/CareerDebriefPage.cs`, `UI/Campaign/CareerSortiePages.cs` | every C item |
+| C23 | `UI/Menu/Original/OriginalCareerScreen.cs`, `UI/Menu/NetPlayFeature.cs`, the co-op lobby page | every C item |
+
+---
+
+# Wave A, the career's state
+
+## A1 ☐ Career options: saved with the career, the tunes rebuilt from them, starting region and position, economy, pilot death
+
+**Goal.** A career is created with a set of options that is saved in its file, survives a reload,
+and decides its tunes: where it starts, what it starts with, how fees and costs scale, and whether
+anyone can die. A career with the default options plays exactly as today's.
+
+**Evidence (confidence: traced for the seams, lead-only for every number).** Decisions 14, 15, 16,
+17, 19. Design against code rows 4 and 5. Tunes are never saved (`CareerState.cs:91-92`,
+`CareerTunes.cs:24-25`); the director reads `CareerTunes.Default` (`CareerDirector.cs:486`, `:2093`,
+`:2403`). The start port is `_ports[0]` (`CareerState.cs:80`) with the career seed
+(`CareerPorts.cs:64-65`). Heat decay is `Tunes.HeatDecayPerWeek` (`CareerState.cs:2553`). Killed
+becomes BadlyHurt for the captain at `CareerState.cs:1979-1992` and `:2275-2279`.
+
+**Approach.**
+- A new `CareerOptions` record: starting region (one of the five), starting position (Debt-ridden,
+  Privateer, Notorious), economy (Generous, Standard, Harsh), pilot death (on by default), second
+  chances (on by default), Ironman (off by default). Saved as an optional object; a save without it
+  loads as the defaults.
+- `CareerTunes` gains a way to derive the career's tunes from the options (economy scales fees by
+  1.25 or 0.8 and costs by 0.8 or 1.25; starting cash and debt unscaled; Privateer doubles
+  `HeatDecayPerWeek`). The loaded career keeps its derived tunes, and every `CareerTunes.Default`
+  read in the director goes through the career's tunes (carried on `CareerSortieSpec` where flight
+  needs it).
+- `CareerState.New` takes the options: the starting region's start port (<TODO: which port of each
+  region is its start; Kapuai stays Hawaii's>), the position's cash, debt, heat and standing
+  (Privateer: 3,000, no debt, standing 40 with the starting region's nation; Notorious: 40,000, no
+  debt, heat 60, standing -30 with every map nation).
+- Pilot death off turns every Killed roll into BadlyHurt, wingmen included. The captain's Killed
+  stays BadlyHurt unless Ironman is on and pilot death is on (decision 19; A2 owns the death).
+- Second chances is stored here; A2 and B12 read it.
+
+**Model recommendation.** high: every item reads it, and the draw stability is the trap.
+
+**Verify.** Unit tests: default options leave every pinned seed's offer as it is (the
+`CareerFactionsTests` pattern); each position's starting cash, debt, heat and standing; each
+region's start port and its board's threat floor; Generous and Harsh scale a fee and a repair bill;
+pilot death off never yields Killed; the options round-trip the store and an older save loads with
+the defaults. `RunTests.ps1 -Filter career` stays green.
+
+**⚠ Traps.** A start port other than Kapuai must not change Kapuai's seed, or a career that later
+travels there sees a different board from a Kapuai start's. A scaled fee rounds; keep the rounding
+in one place so the board and the debrief agree. The UI is C21.
+
+## A2 ☐ Ironman and second chances: the saved launch, a quit as a failure, the captain's death, the restart rule
+
+**Goal.** In an Ironman career nothing can be undone: the launch is saved, a quit or a crash counts
+as a failed sortie, the pause-menu restart and the restart dialog are gone, and a captain killed
+ends the career with a final debrief. With second chances off the restarts are gone too, without
+the rest of Ironman.
+
+**Evidence (confidence: traced for the seams, lead-only for the rules).** Decisions 18, 19, 21.
+Design against code row 2. The pause-menu restart restores `CareerFeature.Snapshot` (`Launcher.cs:2169`,
+`:2243-2249`, `CareerFeature.cs:358-365`). Nothing is saved at launch. `Finished` is set only by the
+collectors (`CareerState.cs:2095-2106`).
+
+**Approach.**
+- A launch marker saved in the career at launch when Ironman is on: the contract, the seats and
+  their launch damage. A load that finds the marker settles the sortie as failed (no fee, the
+  contract lost, the ammunition spent, the planes at their launch damage, no injury) and clears it.
+- A captain Killed under Ironman with pilot death on sets `Finished` with its own reason, read by
+  the bridge and the debrief as the collectors' end is.
+- Ironman or second chances off: `CareerFeature.Snapshot`/`Restore` refuse, and the pause menu
+  shows no restart.
+- The `.json.bak` stays as protection against a broken write and is never offered as a restore.
+
+**Model recommendation.** high: a save rule a crash must not break.
+
+**Verify.** Unit tests: a saved marker loads as a failed sortie with the launch damage and spent
+ammunition; a captain Killed under Ironman ends the career, and under pilot death off does not;
+`Restore` refuses under Ironman and under second chances off. <TODO: a suite that quits a sortie
+mid-flight under Ironman and reloads, without writing `user://Careers`.>
+
+**⚠ Traps.** No suite or test may write `user://Careers`. The marker must be written before the
+sortie's world loads, or a crash during loading escapes it. A finished career's file is still
+readable (phase 5 decision 4).
+
+## A3 ☐ The Legends calendar: five acts, the warning, starting, skipping, retrying and giving up an act
+
+**Goal.** The five acts sit on the calendar in story order on fixed days. Two weeks ahead the career
+knows the next act and its region. A zeppelin moored in the act's region on its day starts the act;
+a missed day skips it. During an act only its next mission can be flown, travel stays in its region,
+paydays still charge, and events and attacks wait until it ends. A failed mission waits for a retry;
+giving up skips the rest of the act.
+
+**Evidence (confidence: traced for the seams, lead-only for every date).** Decisions 2, 3, 9, 16.
+`NextEvent` (`CareerState.cs:791-824`), the `AdvanceDays` loop (`:2426-2466`), the blocks a pending
+event raises (`:510-516`, `:550-553`, `:902`, `:980`). Act regions span several chapters
+(`campaign-missions.md:24-26`).
+
+**Approach.**
+- A committed `CSVM/data/career_legends.json`: the five acts in order, each with its region and its
+  missions (the CM seq), read like `career_events.json`.
+- A `Legends` state saved in the career: each act's day (weeks 4, 10, 16, 22, 28; tunes), its
+  outcome (ahead, running, done, skipped, given up), and the running act's next mission.
+- `NextEvent` stops at the warning day and the act's day. On the act's day the act starts if the
+  zeppelin is moored in its region; otherwise it is skipped.
+- While an act runs: `Accept` refuses contracts, `TripQuote` refuses a trip out of the region, event
+  rolls and base-defence raises are held and come due when the act ends, paydays charge.
+- A met mission advances the act; a failed one leaves it waiting (repair and rest days as after any
+  sortie); giving up marks the act given up.
+
+**Model recommendation.** high: the calendar gates every action.
+
+**Verify.** Unit tests: the five days from defaults; skipping by being away; a held event comes due
+at the act's end; contracts and out-of-region trips refused during an act; a failure keeps the act on
+its mission; giving up skips the rest and later acts stay; the state round-trips the store.
+
+**⚠ Traps.** An act and a pending event can fall on the same day; decide the order once (<TODO: the
+act first, or the event?>). A held collectors' attack must still come due, or a broke gang escapes it
+by flying an act.
+
+## A4 ☐ Legends rewards: the fee, fame, standing by the story's sides, and the five planes
+
+**Goal.** A met Legends mission pays its fee and fame and moves standing with its story sides; the
+act's last mission adds the act bonus; five missions add their plane to the hangar. A failed mission
+pays nothing.
+
+**Evidence (confidence: traced for the planes, lead-only for the sides and every amount).** Decisions
+4, 6, 8. Design against code rows 3 and 6. `Standing.Weigh` (`Standing.cs:66-79`) already takes a
+null employer (`Change` ignores null). The reward table (`CampaignProgression.cs:97-108`) and the swaps
+(`AirframeSwap.cs:69-71`).
+
+**Approach.**
+- Each mission's row in `career_legends.json` gains its employer (or none), its target, its fee and
+  its fame; each act its bonus. The fee rises by act and sits above the best board fee at the act's
+  threat (tunes).
+- The sides come from each mission's briefing text. <TODO: fill "The 24 missions" table's Employer
+  and Target columns from the briefings and ask the user to check them before A4 lands.>
+- The five planes join the hangar as plane instances with the named build (Jumping Jane CM02,
+  Blue Streak CM07, Red Hot Spender CM13, Minx CM17, Accipiter Annie CM19), gated on the objective
+  the original gates them on, once per career. A swap mission gives its plane once, not a second copy.
+
+**Model recommendation.** medium: data and bookkeeping on top of A3.
+
+**Verify.** Unit tests: a met mission pays its fee and fame and moves standing; a mission with no
+employer moves only the target; the act bonus at the last mission; each plane once, on its mission,
+behind its objective; a failed mission pays nothing.
+
+**⚠ Traps.** The original's cash rewards do not also pay (decision 4 replaces them). <TODO: confirm
+how the named planes' builds (paint, loadout) are stored in the campaign, so the hangar gets the
+named plane and not a stock one.>
+
+# Wave B, in flight
+
+## B11 ☐ The Legends launch: a story mission flown by the gang's captain and wingman, its result back to the career
+
+**Goal.** The act's next mission launches as the original mission with its own script, the captain
+in the gang plane chosen for it (build, fit, stored damage) and, where the mission has the seat, a
+gang wingman with their skills in the gang plane chosen for them. The mission's end comes back to the
+career as a sortie result: met or failed, kills, spent ammunition, damage, injuries, and a swapped-in
+plane.
+
+**Evidence (confidence: traced for the seams, lead-only for the route).** Decisions 7, 12. "What the
+code has today", the campaign and the career sortie. The guest director path with no profile
+(`CampaignDirector.cs:408-417`) is a template for a director with no campaign store. The wingman bind
+(`:1224-1270`) takes only an airframe node and fit (`:562`). Nobody applies stored zone damage in a
+campaign launch.
+
+**Approach.**
+- A Legends launch spec: the campaign seq with the career's seats, built from the act's mission and
+  the host's choice of planes, and no campaign profile written.
+- The captain seat takes the career build through the existing custom-plane path; the wingman bind
+  takes a `CareerSeatSpec` (build, fit, damage, skills) where the mission authors `wingman_1`.
+- Zone damage applied at spawn as a career sortie does.
+- The mission's end feeds a `SortieResult` to `EndCareerSortie`, never to `CampaignProgression`. The
+  captain down fails the mission with no relaunch; injuries roll as in a contract.
+- A swap callback (965, 966, 967) reports the swapped plane in the result.
+
+**Model recommendation.** max: it joins the campaign and the career, the two largest session paths.
+
+**Verify.** <TODO: a suite per kind: a mission with the wingman seat (CM01) and a solo one (CM02),
+each met and failed, checking the result reaches the career and no campaign profile is written.>
+The campaign's own suites and goldens stay green.
+
+**⚠ Traps.** The campaign profile store must not be written by a Legends mission. A mission's
+authored enemies, objectives and swaps are untouched (the milestone boundary). Campaign co-op's
+tested path must keep working (B14 relies on it).
+
+## B12 ☐ The restart dialog on a failed sortie
+
+**Goal.** With second chances on, a failed sortie (contract, base defence or Legends mission) ends in
+a dialog: fly it again from the moment before launch, or accept the result. Accepting goes on to the
+debrief; flying again restores the career as it was at launch.
+
+**Evidence (confidence: traced for the restore, lead-only for the dialog).** Decisions 14, 21. The
+pause-menu restart and `CareerFeature.Snapshot`/`Restore` (`Launcher.cs:2169`, `:2243-2249`,
+`CareerFeature.cs:358-365`).
+
+**Approach.** Show the dialog where a failed sortie's result arrives, before the debrief; reuse the
+snapshot the pause-menu restart already takes. Not shown under Ironman or second chances off (A2).
+<TODO: the dialog's place (the flight's end screen or the career's debrief) and its look; career UI
+is temporary.>
+
+**Model recommendation.** medium.
+
+**Verify.** Unit tests on the restore; a suite that fails a sortie and takes FLY AGAIN, checking the
+career matches its launch state; none offered under Ironman.
+
+**⚠ Traps.** The collectors' fall that ends a career is also offered the restart (decision 21); the
+career must not be marked finished before the player chooses.
+
+## B13 ☐ Co-op guests in contracts: the career over the net session, guests in AI wingmen's seats, their relaunch
+
+**Goal.** The host's career sortie runs as a co-op session. Each guest takes an AI wingman's seat and
+plane from the host's flight orders, flies with one relaunch from the zeppelin, and their kills,
+spent stock and damage count for the gang. A guest has no wage, no injury and no skills, and spends
+nothing.
+
+**Evidence (confidence: lead-only).** Decision 11 and `career-mode.md` "Co-op". The career path has
+no net hookup; campaign co-op's launch (`NetFlight.cs:300-322`), seats (`NetPlayFeature.cs:354-374`)
+and the wingman's narrow message (airframe and fit only). <TODO: measure what a guest needs to build
+the host's generated sortie (the `MissionSpec`, the placed ground targets, the zeppelin, the third
+parties): send the spec, or the seed and the contract, and what the multiplayer milestone's
+host-authoritative match already carries.>
+
+**Approach.** <TODO: after the measurement.> Launch the career through `TakeCoopLaunch`; a guest's
+seat replaces an AI wingman's in `CareerSortieSpec.Seats`, carrying the plane's build and damage; the
+guest's relaunch uses the zeppelin's spares as the captain's does; the guest's result rows fold into
+the gang's.
+
+**Model recommendation.** max: net code, the largest unknown in the plan.
+
+**Verify.** <TODO: a loopback co-op suite, in the style of the existing co-op mission suites, that
+flies a career patrol with one guest and checks the guest's kill and damage reach the gang's result.>
+
+**⚠ Traps.** No suite may write `user://Careers`, on the host or the guest. A guest's death never
+rolls an injury. `net-coop-mission` watches the real profile store and can go red while the user
+plays.
+
+## B14 ☐ Co-op guests in Legends: campaign co-op seats in hangar spares
+
+**Goal.** A Legends mission flown in co-op seats up to three guests as the campaign's co-op does,
+beside the gang's wingman in the authored seat, each in a hangar spare the host picked. A downed
+guest spectates.
+
+**Evidence (confidence: traced for the campaign side).** Decisions 10, 11, 12. `CoopGuests` and
+`CoopPlanePool.Resolve` (`NetPlayFeature.cs:354-374`, `CoopPlanePool.cs:6-31`); spectating
+(`CampaignDirector.cs:1034-1056`).
+
+**Approach.** The co-op guests' planes come from the host's picks among the gang's spares instead of
+the campaign hangar, with their builds and stored damage; their damage and spent stock come back in
+the career's result.
+
+**Model recommendation.** high.
+
+**Verify.** <TODO: a loopback suite flying CM01 with one guest in a gang spare, checking the spare's
+build and that its damage returns to the hangar.>
+
+**⚠ Traps.** The campaign's own co-op stays as it is.
+
+# Wave C, the pages
+
+## C21 ☐ The new-career page's options and the roster slot
+
+**Goal.** The new-career page asks for the gang's name and its options; the roster slot shows a
+career's options.
+
+**Evidence (confidence: traced).** The roster page asks only for the name
+(`OriginalCareerScreen.cs:724-726`, `:1151`).
+
+**Approach.** Rows for each option of A1 and Ironman beside the name field; the defaults
+pre-selected; Ironman turns second chances off and greys it. The slot line shows region, position,
+economy and Ironman. The page rules apply: no redundant text, tooltips only for what is not beside
+them, BACK lower right outside the book.
+
+**Model recommendation.** medium.
+
+**Verify.** Page tests in the existing career page suites; a capture of the page for the user.
+
+**⚠ Traps.** Career UI is temporary: no look polish.
+
+## C22 ☐ Legends on the bridge and the map, the act's mission page and its debrief
+
+**Goal.** The bridge and the map show the next act's region and date from its warning, the running
+act and its next mission, and offer START, FLY and GIVE UP. The act's mission page picks the captain's
+plane and the wingman (where the seat exists). The debrief shows the fee, fame, standing and any
+plane kept.
+
+**Evidence (confidence: traced for the hooks).** `ComposeBridge` (`OriginalCareerScreen.cs:2020-2060`),
+`ComposeMap` (`:2861-2875`), `PortTag` (`:1860`).
+
+**Approach.** A bridge line and a map marker for the next act; the act's mission page from the
+sortie page's seat picker limited to the authored seats; the debrief's rows from A4's result.
+
+**Model recommendation.** medium.
+
+**Verify.** Page tests; captures of the bridge, the map, the mission page and a debrief.
+
+**⚠ Traps.** The mission's own briefing is the original's; the page adds no story text.
+
+## C23 ☐ Co-op on the career pages: the host's guest seats and the guests' result
+
+**Goal.** The host assigns each joined guest a seat: an AI wingman's in a contract's flight orders, a
+hangar spare in an act. Guests wait in the co-op lobby and see a short result (kills, the fee) after
+a sortie.
+
+**Evidence (confidence: lead-only).** Decision 13. The co-op lobby's seat rows (`NetPlayFeature.cs`).
+
+**Approach.** <TODO: after B13: where the host's seat assignment lives (the flight orders page, the
+lobby) and how the result reaches the guest.>
+
+**Model recommendation.** medium.
+
+**Verify.** Page tests; a capture of the host's seat rows and the guest's result.
+
+**⚠ Traps.** Guest access to the hangar, market and crew is out of scope (decision 13).
+
+# Wave D, the controls
+
+## D31 ☐ The at-the-controls batch
+
+**Goal.** The user flies each part once and judges it.
+
+**Approach.** <TODO: the ordered steps, written when wave C lands: a new career with each position;
+an act from its warning to its end, with a failure and a retry; each plane kept; Ironman quit and a
+captain's death; the restart dialog; a co-op contract and a co-op act with a second machine or the
+Deck.>
+
+**Verify.** The user's verdicts, quoted in the run log.
