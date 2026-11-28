@@ -452,103 +452,6 @@ public sealed record SessionSpec
     /// Whether it survived is <see cref="EmptyStage"/>.</summary>
     public string? Stage { get; private set; }
     public string? NodeName { get; private set; }
-    public string SkyZone { get; private set; } = "zone2";
-    public bool SkyZoneExplicit { get; private set; }
-    public bool NoFog { get; private set; }
-
-    /// <summary>Draw the cockpit interior in a world of its own with the camera and the panel at
-    /// the origin (<see cref="Flight.Hud.CockpitOverlay"/>) instead of at chapter-scale world
-    /// coordinates under the plane, where its dial faces jitter. On by default;
-    /// <c>--no-cockpit-pass</c> draws the interior in the main world for comparison.</summary>
-    public bool CockpitPass { get; private set; } = true;
-
-    /// <summary><c>--no-clutter</c>: skip the chapter's ground-clutter build entirely
-    /// (<see cref="Mech3.ClutterBuilder"/>, the scattered tree/bush cards and the C2/C5 3D
-    /// city-block decorations), so the painted ground they stand on is visible. Does not touch the
-    /// ambient cloud field (<c>Effects.FogVolumeClutter</c>), which is a different population that
-    /// happens to share the word.</summary>
-    public bool NoClutter { get; private set; }
-
-    /// <summary><c>--canopy-clumps=on|off</c>: force the impostor clumps (<see cref="Mech3.CanopyClumps"/>) on or
-    /// off on any chapter with a canopy mask; null keeps <see cref="Mech3.CanopyClumps.DefaultOn"/>. Rich only
-    /// either way. See <c>docs/cli.md</c>.</summary>
-    public bool? CanopyClumps { get; private set; }
-
-    /// <summary>Resolved. The enhanced passes this run leaves out, one bit per
-    /// <c>--no-</c> door. Empty in the faithful presentation, which builds none of them anyway.
-    /// See <c>docs/cli.md</c>.</summary>
-    public EnhancedPasses SkippedPasses { get; private set; }
-
-    /// <summary><c>--dump-ocean-mask=&lt;path&gt;</c>: where the wave ocean writes its baked shore
-    /// mask as a PNG when it builds; empty for none. See <c>docs/cli.md</c>.</summary>
-    public string OceanMaskPath { get; private set; } = "";
-
-    /// <summary><c>--coast-spray=&lt;word&gt;</c>: how the wave ocean's cliff spray draws
-    /// (<see cref="Effects.CoastSpray.Parse"/>); empty for the default. See <c>docs/cli.md</c>.</summary>
-    public string CoastSpray { get; private set; } = "";
-
-    /// <summary><c>--terrain-shadows=on|off</c>: whether Enhanced bakes the terrain's sun shadow
-    /// (<see cref="Effects.TerrainShadow"/>), the A/B lever; on unless said otherwise. See <c>docs/cli.md</c>.</summary>
-    public bool TerrainShadows { get; private set; } = true;
-
-    /// <summary><c>--vegetation-shadows=on|off</c>: whether the near vegetation models cast the sun's
-    /// shadow (<see cref="Mech3.VegetationModels.CastShadows"/>), a prototype; off unless said. See <c>docs/cli.md</c>.</summary>
-    public bool VegetationShadows { get; private set; }
-
-    /// <summary><c>--dump-terrain-shadow=&lt;path&gt;</c>: where the terrain shadow bake writes its
-    /// texels as a PNG; empty for none. See <c>docs/cli.md</c>.</summary>
-    public string TerrainShadowPath { get; private set; } = "";
-
-    /// <summary><c>--terrain-shadow-cell=&lt;metres&gt;</c>: the terrain shadow bake's texel edge, 2 to
-    /// 64 m, 4 unless said otherwise. See <c>docs/cli.md</c>.</summary>
-    public float TerrainShadowCell { get; private set; } = 4f;
-
-    /// <summary><c>--debug-clutterflag</c>: recolour the built world by each polygon's decoded
-    /// <c>no_clutter</c> flag (raw polygon bit <c>0x800</c>, <see cref="Mech3.GameZPolygon.NoClutter"/>)
-    ///, flagged red, clear green, clutter blue. A build-time recolour, so there is no runtime
-    /// toggle. See <c>docs/cli.md</c>.</summary>
-    public bool DebugClutterFlag { get; private set; }
-
-    /// <summary><c>--hide-alpha=blend-surfaces,scissor-surfaces,blend-cards,scissor-cards</c>: build
-    /// the world without the named transparency classes. A frame where two of them paint in the
-    /// wrong order then names the pair by elimination. A build-time drop, like
-    /// <see cref="DebugClutterFlag"/>, so there is no runtime toggle. Empty in every ordinary run.
-    /// See <c>docs/cli.md</c>.</summary>
-    public Mech3.SceneBuilder.TransparencyClass HiddenAlpha { get; private set; }
-
-    /// <summary><c>--clutter-templates=a,b,c</c>: build these clutter templates instead of the
-    /// chapter's own <c>AddClutterTemplates</c> list, so one district at a time can be A/B'd
-    /// against the original. Names are matched case-insensitively against the gamez's template
-    /// roots. The per-polygon <c>no_clutter</c> gate still applies, this replaces the template
-    /// SET, not the placement rule. Null → the chapter's own list;
-    /// <see cref="NoClutter"/> wins if both are given. See <c>docs/cli.md</c>.</summary>
-    public IReadOnlyList<string>? ClutterTemplates { get; private set; }
-
-    /// <summary><c>--no-zone-cull</c>: switch off the gamez <c>zone_id</c> visibility gate
-    /// (<see cref="Mech3.ZoneGate"/>), every zone draws at every camera state. The one switch that
-    /// isolates a regression anywhere in the world's content at the controls: the gate hides a lot
-    /// on purpose (in C1 the whole ground world above the deck, the deck and
-    /// the cloud populations below it), so "did the gate eat it?" has to be answerable in one
-    /// flag. Not a fidelity switch, the default IS the original's behaviour.</summary>
-    public bool NoZoneCull { get; private set; }
-
-    /// <summary><c>--no-flare</c>: suppress the sun's lens flare. Not a fidelity switch,
-    /// a verification one. The flare's full-screen wash reaches α ≈ 0.66 and survives terrain
-    /// occlusion, so in C2/C3 any capture with the sun near screen centre is contaminated for every
-    /// *other* comparison (terrain colour, fog gradient, deck brightness, clutter density). Same
-    /// role <c>--no-fog</c> plays for the fog wall.</summary>
-    public bool NoFlare { get; private set; }
-
-    /// <summary><c>--screen-flare</c>: draw a flat Enhanced flight's lens flare with the screen rig
-    /// (<c>Session.World.LensFlareRig</c>) instead of the world rig. It is the A/B door for flare work.
-    /// Original draws the screen rig anyway, and a stereo session always draws the world rig.</summary>
-    public bool ScreenFlare { get; private set; }
-
-    /// <summary><c>--mips=authored|generated</c>: whether a texture's levels 1 and 2 come from the
-    /// archive's hand-authored <c>_1</c>/<c>_2</c> siblings (the default) or are box-filtered from
-    /// the base like every level below them. See <see cref="Mech3.TextureArchive.MipSource"/>.</summary>
-    public TextureArchive.MipSource Mips { get; private set; } = TextureArchive.MipSource.Authored;
-    public int AnimLod { get; private set; } = AnimRuntime.HighLod;
     public string? DestroyName { get; private set; }
     /// <summary><c>--crash[=frame]</c>: the fixed sim frame (<see cref="Utils.GameClock.Frame"/>)
     /// at which every player's <see cref="Flight.Airframe.FlightController.DebugForceCrash"/> fires, the
@@ -904,19 +807,6 @@ public sealed record SessionSpec
     /// <see cref="Parse"/>; a derived spec shares it.</summary>
     public ProbeSpec Probes { get; private set; } = new();
 
-    // ---- Map-edge continuation: the fold past the map boundary ---------------------------------
-
-    /// <summary><c>--map-edge-block=N</c>: how many border cells deep the repeated block is.
-    /// Null = not given, which resolves to <c>MapEdgeExtender.DefaultBlockCells</c> for the
-    /// chapter (2 on C1/C2/C4, 1 elsewhere). It stays nullable, not defaulted here, so "the
-    /// user asked for 2" stays apart from "this chapter is 2". A plain int would erase that. <c>MapEdgeExtender</c> clamps it to the chapter's grid, so an
-    /// out-of-range value is not an error.</summary>
-    public int? MapEdgeBlock { get; private set; }
-
-    /// <summary><c>--map-edge-mode=mirror</c> turns this off. True by default: repetition is
-    /// what the original does, A/B'd at the controls. Alternating reflection is kept only as
-    /// something to look at.</summary>
-    public bool MapEdgeRepeat { get; private set; } = true;
 
     // ---- The process: where the data comes from, packs, audio, logging, probes -----------------
 
@@ -930,44 +820,24 @@ public sealed record SessionSpec
     /// Filled by <see cref="Parse"/>; a derived spec shares it.</summary>
     public LabSpec Labs { get; private set; } = new();
 
-    // ---- Texture drop-in (applied to statics by the caller, not here) --------------------------
+    // ---- The look: how the world is rendered, not which world ----------------------------------
 
-    public IReadOnlyList<string> TexOverrides { get; private set; } = Array.Empty<string>();
+    /// <summary>The flags about how the world is drawn (<see cref="LookSpec"/>).
+    /// Filled by <see cref="Parse"/>; a derived spec shares it.</summary>
+    public LookSpec Look { get; private set; } = new();
 
-    /// <summary><c>--graphics=original|enhanced</c>. Null when not given, which lets the
-    /// <c>graphics.mode</c> config key supply the value instead, an explicit flag always beats
-    /// the config file, including under <c>--det</c>, so a golden or a deterministic capture can
-    /// still ask for the enhanced path on purpose. An unrecognised word is null with a warning
-    /// (kept, not treated as given), the same rule <c>--collision=</c> uses for a bad value.</summary>
-    public string? GraphicsMode { get; private set; }
+    // ---- Word settings and the scripted graphics switch ----------------------------------------
 
     /// <summary>The word each registered setting's flag names (<see cref="Utils.WordSettings.All"/>),
     /// such as <c>--shadow-quality=</c>. Null where not given, and for an unknown word with a warning.
     /// A flag beats the saved option and the config key, including under <c>--det</c>, the same rule
-    /// <see cref="GraphicsMode"/> keeps.</summary>
+    /// <see cref="LookSpec.GraphicsMode"/> keeps.</summary>
     public Utils.WordValues WordFlags { get; } = new();
-
-    /// <summary><c>--msaa=off|2x|4x|8x</c>, the root viewport's 3D MSAA in place of the project's 4x.
-    /// Null when not given, and for an unknown word with a note. Beats the VR profile.</summary>
-    public string? Msaa { get; private set; }
 
     /// <summary><c>--debug-graphics-switch=N[,N...]</c>: the sim frames at which the running session
     /// flips the graphics mode, as the Toggle Graphics Mode action does but unsaved. The scripted
     /// twin of the live switch, so a capture shows a world after a round trip. Empty = none.</summary>
     public IReadOnlyList<long> DebugGraphicsSwitch { get; private set; } = Array.Empty<long>();
-
-    // ---- Everything else ------------------------------------------------------------------------
-
-    /// <summary><c>--cloud-jitter=</c>: a remake-only extra X/Z offset, in metres, on every
-    /// lattice-scattered <c>fvol</c> cloud card (<see cref="Effects.FogVolumeClutter"/>). It is
-    /// <see cref="Effects.FogVolumeClutter.ShippedJitter"/>, the offset that breaks the decoded
-    /// lattice's rows, when absent; 0 is the decoded field untouched. A value that is not a
-    /// non-negative number is ignored with a warning.</summary>
-    public float CloudJitter { get; private set; } = Effects.FogVolumeClutter.ShippedJitter;
-
-    /// <summary><c>--city-ground=</c>: the folder the city's block floor images and their <c>index.json</c> are read
-    /// from instead of the chapter's shipped <c>ground</c> folder. Null when absent.</summary>
-    public string? CityGround { get; private set; }
 
     /// <summary>Parses the user args and resolves them: the returned spec is the finished answer.
     /// Last occurrence of a flag wins, as it does in the loop this mirrors; an unrecognised arg is
@@ -978,7 +848,6 @@ public sealed record SessionSpec
         var s = new SessionSpec { Args = argv };
         var notes = new List<Note>();
         var deprecated = new List<(string Old, string New)>();
-        var texOverrides = new List<string>();
 
         // Split after the loop, so a bare port falls back to --net-port-base in either order.
         string? netHost = null;
@@ -1004,6 +873,10 @@ public sealed record SessionSpec
             if (s.Labs.Take(arg, notes))
             {
                 s.HasContentArg |= LabSpec.IsContentArg(arg);
+                continue;
+            }
+            if (s.Look.Take(arg, notes))
+            {
                 continue;
             }
             if (s.Probes.Take(arg, notes))
@@ -1097,7 +970,6 @@ public sealed record SessionSpec
             else if (arg == "--no-crash-loss") { s.NoCrashLoss = true; }
             else if (arg == "--det") { s._detArg = true; }
             else if (arg == "--no-det") { s.NoDet = true; }
-            else if (arg.StartsWith("--anim-lod=")) { s.AnimLod = int.Parse(arg["--anim-lod=".Length..]); }
             else if (arg.StartsWith("--movie=")) { s.MovieName = arg["--movie=".Length..]; s.HasContentArg = true; }
             else if (arg == "--skip-intro") { s.SkipIntro = true; }
             else if (arg == "--intro") { s.ForceIntro = true; }
@@ -1109,62 +981,6 @@ public sealed record SessionSpec
             else if (arg.StartsWith("--paint-color=")) { s.PaintColorOverride = ParsePaintColors(arg["--paint-color=".Length..]); }
             else if (arg.StartsWith("--paint-decal=")) { s.PaintDecalOverride = ParsePaintDecals(arg["--paint-decal=".Length..]); }
             else if (arg.StartsWith("--paint-seed=")) { s.PaintSeed = ulong.Parse(arg["--paint-seed=".Length..]); s.PaintSeedExplicit = true; }
-            else if (arg == "--debug-clutterflag") { s.DebugClutterFlag = true; }
-            else if (arg.StartsWith("--hide-alpha="))
-            {
-                foreach (var want in arg["--hide-alpha=".Length..]
-                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                {
-                    var one = want.ToLowerInvariant() switch
-                    {
-                        "blend-surfaces" => Mech3.SceneBuilder.TransparencyClass.BlendSurface,
-                        "scissor-surfaces" => Mech3.SceneBuilder.TransparencyClass.ScissorSurface,
-                        "blend-cards" => Mech3.SceneBuilder.TransparencyClass.BlendCard,
-                        "scissor-cards" => Mech3.SceneBuilder.TransparencyClass.ScissorCard,
-                        _ => Mech3.SceneBuilder.TransparencyClass.None,
-                    };
-                    if (one == Mech3.SceneBuilder.TransparencyClass.None)
-                    {
-                        notes.Add(new Note("world", $"--hide-alpha='{want}' is not a class it takes "
-                            + "(blend-surfaces, scissor-surfaces, blend-cards, scissor-cards), ignoring it"));
-                    }
-                    s.HiddenAlpha |= one;
-                }
-            }
-            else if (arg.StartsWith("--clutter-templates="))
-            {
-                var names = arg["--clutter-templates=".Length..]
-                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                if (names.Length == 0)
-                {
-                    notes.Add(new Note("world", "--clutter-templates= names no templates, keeping the chapter's own list"));
-                }
-                else
-                {
-                    s.ClutterTemplates = names;
-                }
-            }
-            else if (arg.StartsWith("--map-edge-block="))
-            {
-                string want = arg["--map-edge-block=".Length..];
-                if (int.TryParse(want, out int block) && block >= 1)
-                {
-                    s.MapEdgeBlock = block;
-                }
-                else
-                {
-                    notes.Add(new Note("world", $"--map-edge-block='{want}' is not a cell count >= 1, keeping the chapter's measured default"));
-                }
-            }
-            else if (arg.StartsWith("--map-edge-mode="))
-            {
-                string want = arg["--map-edge-mode=".Length..];
-                s.MapEdgeRepeat = want != "mirror";
-                if (s.MapEdgeRepeat && want != "repeat")
-                {
-                    notes.Add(new Note("world", $"--map-edge-mode='{want}' is not a mode it takes (mirror|repeat), keeping 'repeat', the behaviour the original was A/B'd against"));
-                }
-            }
             else if (arg.StartsWith("--destroy=")) { s.DestroyName = arg["--destroy=".Length..]; }
             else if (arg == "--crash") { s.CrashFrame = DefaultCrashFrame; }
             else if (arg.StartsWith("--crash=")) { s.CrashFrame = int.Parse(arg["--crash=".Length..]); }
@@ -1331,56 +1147,9 @@ public sealed record SessionSpec
             else if (arg.StartsWith("--spawn=")) { s.SpawnIndex = int.Parse(arg["--spawn=".Length..]); }
             else if (arg.StartsWith("--spawn-at=")) { s.SpawnAt = ParseVec3(arg["--spawn-at=".Length..]); Deprecate("--spawn-at", "--pos"); }
             else if (arg.StartsWith("--spawn-dir=")) { s.SpawnDir = ParseVec3(arg["--spawn-dir=".Length..]); Deprecate("--spawn-dir", "--direction"); }
-            else if (arg.StartsWith("--sky-zone=")) { s.SkyZone = arg["--sky-zone=".Length..]; s.SkyZoneExplicit = true; }
-            else if (arg == "--no-fog") { s.NoFog = true; }
-            else if (arg == "--no-cockpit-pass") { s.CockpitPass = false; }
-            else if (arg == "--no-clutter") { s.NoClutter = true; }
-            else if (arg is "--canopy-clumps=on" or "--canopy-clumps=off") { s.CanopyClumps = arg.EndsWith("on", StringComparison.Ordinal); }
-            else if (arg == "--no-zone-cull") { s.NoZoneCull = true; }
-            else if (arg == "--no-flare") { s.NoFlare = true; }
-            else if (arg == "--screen-flare") { s.ScreenFlare = true; }
-            else if (arg == "--no-ssao") { s.SkippedPasses |= EnhancedPasses.Ssao; }
-            else if (arg == "--no-ssr") { s.SkippedPasses |= EnhancedPasses.Ssr; }
-            else if (arg == "--no-glow") { s.SkippedPasses |= EnhancedPasses.Glow; }
-            else if (arg == "--no-soft-shadows") { s.SkippedPasses |= EnhancedPasses.SoftShadows; }
-            else if (arg == "--no-ocean") { s.SkippedPasses |= EnhancedPasses.Ocean; }
-            else if (arg.StartsWith("--dump-ocean-mask=")) { s.OceanMaskPath = arg["--dump-ocean-mask=".Length..]; }
-            else if (arg.StartsWith("--coast-spray=")) { s.CoastSpray = arg["--coast-spray=".Length..]; }
-            else if (arg is "--terrain-shadows=on" or "--terrain-shadows=off") { s.TerrainShadows = arg.EndsWith("on", StringComparison.Ordinal); }
-            else if (arg is "--vegetation-shadows=on" or "--vegetation-shadows=off") { s.VegetationShadows = arg.EndsWith("on", StringComparison.Ordinal); }
-            else if (arg.StartsWith("--dump-terrain-shadow=")) { s.TerrainShadowPath = arg["--dump-terrain-shadow=".Length..]; }
-            else if (arg.StartsWith("--terrain-shadow-cell=")) { s.TerrainShadowCell = float.TryParse(arg["--terrain-shadow-cell=".Length..], NumberStyles.Float, CultureInfo.InvariantCulture, out float cell) ? Math.Clamp(cell, 2f, 64f) : s.TerrainShadowCell; }
-            else if (arg.StartsWith("--mips=")) { s.SetMips(arg["--mips=".Length..]); }
-            else if (arg.StartsWith("--graphics="))
-            {
-                string want = arg["--graphics=".Length..];
-                if (Utils.GraphicsMode.TryParse(want, out _))
-                {
-                    s.GraphicsMode = want;
-                }
-                else
-                {
-                    notes.Add(new Note("world", $"--graphics={want} is not original/enhanced, keeping the config key's value"));
-                }
-            }
             else if (TryWordFlag(arg, notes, out var wordSetting, out string? flagWord))
             {
                 s.WordFlags[wordSetting] = flagWord ?? s.WordFlags[wordSetting];
-            }
-            else if (arg.StartsWith("--tex-override=")) { texOverrides.Add(arg["--tex-override=".Length..]); }
-            else if (arg.StartsWith("--city-ground=")) { s.CityGround = arg["--city-ground=".Length..]; }
-            else if (arg.StartsWith("--cloud-jitter="))
-            {
-                string want = arg["--cloud-jitter=".Length..];
-                if (float.TryParse(want, NumberStyles.Float, CultureInfo.InvariantCulture, out float metres)
-                    && float.IsFinite(metres) && metres >= 0f)
-                {
-                    s.CloudJitter = metres;
-                }
-                else
-                {
-                    notes.Add(new Note("core", $"--cloud-jitter={want} is not a non-negative number of metres, leaving the shipped offset in place"));
-                }
             }
             else if (arg.StartsWith("--players=")) { s.Players = int.Parse(arg["--players=".Length..]); s.PlayersExplicit = true; }
             else if (arg.StartsWith("--hold=")) { s.HoldSets = ParseHold(arg["--hold=".Length..]); }
@@ -1461,10 +1230,6 @@ public sealed record SessionSpec
             {
                 s.XrFoveation = foveationWord ?? s.XrFoveation;
             }
-            else if (TryWordFlag(arg, VrQuality.MsaaLookup, notes, out string? msaaWord))
-            {
-                s.Msaa = msaaWord ?? s.Msaa;
-            }
             else if (arg == "--xr-sim") { s.XrSim = XrSimSpec.Default; }
             else if (arg.StartsWith("--xr-sim="))
             {
@@ -1497,7 +1262,6 @@ public sealed record SessionSpec
         s.VsBots = BotField(botEntries, botCount);
         s._notes = notes;
         s.Deprecated = deprecated;
-        s.TexOverrides = texOverrides;
         s.Resolve();
         return s;
     }
@@ -1901,6 +1665,30 @@ public sealed record SessionSpec
     /// headset or stand-in draws one seat in every mode. Unchanged when it already flies one.</summary>
     public SessionSpec WithOneSeat() => Players <= 1 ? this : this with { Players = 1 };
 
+    // Whether arg is the flag of a setting outside the registry, such as the VR profile's. The same
+    // rule for an unknown word: null with a note.
+    internal static bool TryWordFlag(string arg, Utils.WordSetting setting, List<Note> notes, out string? word)
+    {
+        word = null;
+        string prefix = setting.Flag + "=";
+        if (setting.Flag == null || !arg.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        string want = arg[prefix.Length..];
+        if (setting.IsWord(want))
+        {
+            word = want;
+        }
+        else
+        {
+            notes.Add(new Note("world", $"{prefix}{want} is not one of {string.Join("/", setting.Words)}, keeping the saved option's value"));
+        }
+
+        return true;
+    }
+
     private static float Flt(string s) => float.Parse(s, CultureInfo.InvariantCulture);
 
     // Whether arg is a registered setting's flag. A word the setting does not know comes back null
@@ -1929,30 +1717,6 @@ public sealed record SessionSpec
         setting = null;
         word = null;
         return false;
-    }
-
-    // Whether arg is the flag of a setting outside the registry, such as the VR profile's. The same
-    // rule for an unknown word: null with a note.
-    private static bool TryWordFlag(string arg, Utils.WordSetting setting, List<Note> notes, out string? word)
-    {
-        word = null;
-        string prefix = setting.Flag + "=";
-        if (setting.Flag == null || !arg.StartsWith(prefix, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        string want = arg[prefix.Length..];
-        if (setting.IsWord(want))
-        {
-            word = want;
-        }
-        else
-        {
-            notes.Add(new Note("world", $"{prefix}{want} is not one of {string.Join("/", setting.Words)}, keeping the saved option's value"));
-        }
-
-        return true;
     }
 
     // The type a menu launch flies. The three Dogfight types need the Dogfight mode, and Stunt Race
@@ -2376,22 +2140,6 @@ public sealed record SessionSpec
             {
                 CamPos ??= Mech3.EmptyStage.CameraPos;
             }
-        }
-    }
-
-    // Reads `--mips=`. An unreadable value keeps the current policy rather than
-    // quietly falling back to one of them, a run whose mip source is not what was asked for is a
-    // run whose pixel evidence means nothing.
-    private void SetMips(string value)
-    {
-        if (Enum.TryParse<TextureArchive.MipSource>(value, ignoreCase: true, out var source))
-        {
-            Mips = source;
-        }
-        else
-        {
-            Warn("world", $"--mips='{value}' is neither 'authored' nor 'generated', "
-                          + $"keeping {Mips.ToString().ToLowerInvariant()}");
         }
     }
 

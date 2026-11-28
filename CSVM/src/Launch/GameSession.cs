@@ -961,7 +961,7 @@ public partial class GameSession : Node3D
         foreach (var rig in _rigs)
         {
             if (rig.Controller?.Dressing.Pass?.Env is { } env)
-                EnhancedLook.ApplyEnvironment(env, enhanced, _spec.SkippedPasses);
+                EnhancedLook.ApplyEnvironment(env, enhanced, _spec.Look.SkippedPasses);
         }
         SwitchProfile.Mark("cockpit");
         FollowWindStreaks();
@@ -1769,12 +1769,12 @@ public partial class GameSession : Node3D
                 // --debug-damage's collider count all need real bodies in a non-fly harness.
                 Collision = BuildsCollision,
                 DebugAnim = _spec.Labs.DebugAnim,
-                AnimLod = _spec.AnimLod,
+                AnimLod = _spec.Look.AnimLod,
                 DebugDzPaths = _spec.Labs.DebugDzPaths,
-                NoClutter = _spec.NoClutter,
-                DebugClutterFlag = _spec.DebugClutterFlag,
-                HiddenAlpha = _spec.HiddenAlpha,
-                ClutterTemplates = _spec.ClutterTemplates,
+                NoClutter = _spec.Look.NoClutter,
+                DebugClutterFlag = _spec.Look.DebugClutterFlag,
+                HiddenAlpha = _spec.Look.HiddenAlpha,
+                ClutterTemplates = _spec.Look.ClutterTemplates,
                 // ⚠ Do not set these by hand; they come from LoadArchives's ArchiveIntent. The
                 // textures belong to the session so the runtime keeps a live PufferFactory; the
                 // sounds do not, being a `using` of this build outside the lab.
@@ -1902,13 +1902,13 @@ public partial class GameSession : Node3D
         // Map-edge continuation: a rolling window of mirrored terrain tiles that follows the plane
         // past the map boundary. On in --fly and in static weathered views; ⚠ leave it off for
         // plain orbit viewing, which is an honest view of the data.
-        if (_spec.Fly || _spec.Freecam || _spec.SkyZoneExplicit)
+        if (_spec.Fly || _spec.Freecam || _spec.Look.SkyZoneExplicit)
         {
             long edgeMark = StartupProfile.Mark();
             // Block depth is per chapter (A/B'd against the original); --map-edge-block= overrides
             // it, which is why the spec keeps it nullable rather than pre-defaulted.
-            int block = _spec.MapEdgeBlock ?? Mech3.MapEdgeExtender.DefaultBlockCells(_spec.Chapter);
-            _edgeExtender = builder.CreateEdgeExtender(session.Clutter, block, _spec.MapEdgeRepeat,
+            int block = _spec.Look.MapEdgeBlock ?? Mech3.MapEdgeExtender.DefaultBlockCells(_spec.Chapter);
+            _edgeExtender = builder.CreateEdgeExtender(session.Clutter, block, _spec.Look.MapEdgeRepeat,
                 census: _spec.Probes.DumpTileGrid);
             StartupProfile.Record("edge", edgeMark);
             if (_edgeExtender != null)
@@ -2883,7 +2883,7 @@ public partial class GameSession : Node3D
                 }
                 return false;
             }
-            _terrainShadow = Effects.TerrainShadow.Bake(_worldScene!, weather!.SunOrientations, _spec.TerrainShadowPath, Destructible);
+            _terrainShadow = Effects.TerrainShadow.Bake(_worldScene!, weather!.SunOrientations, _spec.Look.TerrainShadowPath, Destructible);
             if (_terrainShadow == null)
             {
                 Log.Info("world", $"terrain shadow: no shadowless ground, not baked");
@@ -3298,7 +3298,7 @@ public partial class GameSession : Node3D
     // replaces the pass as well (ReseatCockpitPass).
     private void BuildCockpitPasses()
     {
-        if (!Flight.Hud.CockpitOverlay.InteriorInPass(_spec.CockpitPass, Flight.Hud.XrCockpit.Live))
+        if (!Flight.Hud.CockpitOverlay.InteriorInPass(_spec.Look.CockpitPass, Flight.Hud.XrCockpit.Live))
         {
             return;
         }

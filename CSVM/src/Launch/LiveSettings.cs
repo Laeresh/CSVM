@@ -79,21 +79,21 @@ internal sealed class LiveSettings
         // ⚠ --det reads no saved option: options.json is one machine's state (docs/cli.md's
         // --graphics bullet).
         var savedOptions = spec.Det ? null : OptionsStore.UserOptions().Load();
-        bool graphicsEnhanced = GraphicsMode.Resolve(spec.GraphicsMode, savedOptions?.GraphicsMode);
+        bool graphicsEnhanced = GraphicsMode.Resolve(spec.Look.GraphicsMode, savedOptions?.GraphicsMode);
         // A headset session's profile stands in for the flat words' flags. It resolves before any of
         // them, and a flat launch gets nothing from it.
         var vrQuality = VrQuality.Resolve(XrSession.WillBoot(spec.XrSim), spec.XrQuality,
-            spec.WordFlags[AntiAliasingSetting.Lookup], spec.Msaa, spec.WordFlags[ShadowQualitySetting.Lookup],
+            spec.WordFlags[AntiAliasingSetting.Lookup], spec.Look.Msaa, spec.WordFlags[ShadowQualitySetting.Lookup],
             spec.WordFlags[GlobalIlluminationSetting.Lookup], spec.XrFoveation);
         VrQuality.Current = vrQuality;
         // Every word setting under the same --det rule, before any viewport or session builds, since
         // both read the words. They share the mode's line, so a softer or slower run than expected
         // is read off one line.
         WordSettings.ResolveLaunch(Flags(spec), spec.Det);
-        ShadowQualitySetting.HardShadows = (spec.SkippedPasses & EnhancedPasses.SoftShadows) != 0;
-        ShadowQualitySetting.TerrainShadows = spec.TerrainShadows;
-        Mech3.VegetationModels.CastShadows = spec.VegetationShadows;
-        Effects.TerrainShadowRaster.Cell = spec.TerrainShadowCell;
+        ShadowQualitySetting.HardShadows = (spec.Look.SkippedPasses & EnhancedPasses.SoftShadows) != 0;
+        ShadowQualitySetting.TerrainShadows = spec.Look.TerrainShadows;
+        Mech3.VegetationModels.CastShadows = spec.Look.VegetationShadows;
+        Effects.TerrainShadowRaster.Cell = spec.Look.TerrainShadowCell;
         string graphicsWord = graphicsEnhanced ? "enhanced" : "original";
         Log.Info("world", $"graphics mode: {GraphicsMode.Key}={graphicsWord} {WordSettings.Describe()}");
         // The window's own viewport takes the render flags here, before any scene builds. The
@@ -295,7 +295,7 @@ internal sealed class LiveSettings
         // The live switch on the process's sun, Environment and session (EnhancedLook.Switch).
         void Run()
         {
-            EnhancedLook.Switch(enhanced, _sun, _env, spec.SkippedPasses, session, why);
+            EnhancedLook.Switch(enhanced, _sun, _env, spec.Look.SkippedPasses, session, why);
             if (save)
                 SaveGraphicsMode(spec);
         }

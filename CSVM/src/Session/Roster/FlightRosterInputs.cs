@@ -125,7 +125,7 @@ internal sealed class FlightRosterPolicy
         RocketOverride = spec.RocketOverride,
         TargetSelect = spec.TargetSelect,
         HudFontTestText = spec.Probes.HudFontTestText,
-        AnimLod = spec.AnimLod,
+        AnimLod = spec.Look.AnimLod,
         GunSelect = spec.GunSelect,
         View = spec.View,
         ViewMode = spec.ViewMode,

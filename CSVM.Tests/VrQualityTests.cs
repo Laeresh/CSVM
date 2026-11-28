@@ -104,19 +104,19 @@ public class VrQualityTests
         var spec = SessionSpec.Parse(new[] { "--fly", "--xr-quality=flat", "--anti-aliasing=fxaa", "--msaa=2x", "--xr-foveation=on" });
         Assert.Equal(VrQuality.Flat, spec.XrQuality);
         Assert.Equal("fxaa", spec.WordFlags[AntiAliasingSetting.Lookup]);
-        Assert.Equal("2x", spec.Msaa);
+        Assert.Equal("2x", spec.Look.Msaa);
         Assert.Equal("on", spec.XrFoveation);
 
         var none = SessionSpec.Parse(new[] { "--fly" });
         Assert.Null(none.XrQuality);
         Assert.Null(none.WordFlags[AntiAliasingSetting.Lookup]);
-        Assert.Null(none.Msaa);
+        Assert.Null(none.Look.Msaa);
         Assert.Null(none.XrFoveation);
 
         var bad = SessionSpec.Parse(new[] { "--fly", "--xr-quality=ultra", "--anti-aliasing=msaa", "--msaa=3x", "--xr-foveation=yes" });
         Assert.Null(bad.XrQuality);
         Assert.Null(bad.WordFlags[AntiAliasingSetting.Lookup]);
-        Assert.Null(bad.Msaa);
+        Assert.Null(bad.Look.Msaa);
         Assert.Null(bad.XrFoveation);
     }
 

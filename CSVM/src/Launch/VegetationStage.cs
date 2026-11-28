@@ -114,7 +114,7 @@ internal sealed class VegetationStage
         // A script switching an island on or off rebuilds both on the next frame, from the ground then standing.
         if (Clutter?.Vegetation is { } picks)
             Clutter.FollowGround(t => CanopyMask.IsCanopy(picks, t) || picks.CoverFor(t) != null, () => _groundSwitched = true);
-        bool wanted = (_spec.CanopyClumps ?? Mech3.CanopyClumps.DefaultOn(_spec.Chapter)) && VegetationQualitySetting.RichOn;
+        bool wanted = (_spec.Look.CanopyClumps ?? Mech3.CanopyClumps.DefaultOn(_spec.Chapter)) && VegetationQualitySetting.RichOn;
         if (CanopyClumpField != null && (!wanted || rebake))
         {
             Drop(CanopyClumpField.Root);

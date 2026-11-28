@@ -37,7 +37,7 @@ public sealed class WorldFlareRig
 
     private static readonly Color Clear = new(1f, 1f, 1f, 0f);
 
-    private readonly SessionSpec _spec;
+    private readonly LookSpec _look;
     private readonly Node3D? _xrHead;
     private readonly List<Instance> _instances = new();
 
@@ -45,11 +45,11 @@ public sealed class WorldFlareRig
     // layer, nothing excluded; only From and To change.
     private readonly PhysicsRayQueryParameters3D _sunRay = new();
 
-    /// <summary>A rig over <paramref name="spec"/>. <paramref name="xrHead"/> is the stereo path's
+    /// <summary>A rig over <paramref name="look"/>. <paramref name="xrHead"/> is the stereo path's
     /// tracked head, the view a stereo flare is placed for; null in a flat session.</summary>
-    public WorldFlareRig(SessionSpec spec, Node3D? xrHead)
+    public WorldFlareRig(LookSpec look, Node3D? xrHead)
     {
-        _spec = spec;
+        _look = look;
         _xrHead = xrHead;
     }
 
@@ -144,7 +144,7 @@ public sealed class WorldFlareRig
             return;
         }
 
-        if (_spec.NoFlare)
+        if (_look.NoFlare)
         {
             Log.Info("world", $"lens flare: --no-flare, {chapter} flare suppressed (slots {string.Join(",", names)})");
             return;
