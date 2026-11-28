@@ -54,15 +54,28 @@ public static class GeneratedSites
     /// <c>desert_tiles.py</c> writes reaches at least 640 m from the airfield's middle.</summary>
     public const float BaseRadius = 600f;
 
-    /// <summary>The generated desert's catalogue for <paramref name="seed"/>, over the same solve
-    /// the world build lays, with <paramref name="contract"/>'s <see cref="PinsFor"/> and a sea along
-    /// -z when <paramref name="coast"/>. Throws when no desert tile set fits, which the caller reports.</summary>
-    public static SiteCatalogue Desert(int seed, Contract? contract = null, bool coast = false)
+    /// <summary>The generated desert's solve for <paramref name="seed"/>, the same the world build lays,
+    /// with <paramref name="contract"/>'s <see cref="PinsFor"/> and a sea along -z when <paramref name="coast"/>.
+    /// Its catalogue is <see cref="From"/>. Throws when no desert tile set fits, which the caller reports.</summary>
+    public static GeneratedWorld.Grid Desert(int seed, Contract? contract = null, bool coast = false)
     {
         var tiles = SeamTiles.LoadDesert();
-        return GeneratedWorld.Solve(tiles, seed, PinsFor(contract, tiles, coast), coast) is { } grid
-            ? From(grid)
-            : throw new InvalidOperationException("no desert tile set fits the generated world");
+        return GeneratedWorld.Solve(tiles, seed, PinsFor(contract, tiles, coast), coast)
+            ?? throw new InvalidOperationException("no desert tile set fits the generated world");
+    }
+
+    /// <summary><paramref name="mission"/> with its start and every enemy raised to at least <see cref="Clear"/> over
+    /// <paramref name="grid"/>'s ground. The generator's floor is an absolute height, and the desert's hills rise past it.</summary>
+    public static MissionSpec Lift(MissionSpec mission, GeneratedWorld.Grid grid)
+    {
+        ArgumentNullException.ThrowIfNull(mission);
+        var probe = new GridProbe(grid);
+        Vector3 Up(Vector3 p) => new(p.X, MathF.Max(p.Y, Clear(probe, p.X, p.Z)), p.Z);
+        return mission with
+        {
+            PlayerStart = Up(mission.PlayerStart),
+            Enemies = mission.Enemies.Select(e => e with { Position = Up(e.Position) }).ToList(),
+        };
     }
 
     /// <summary>The tiles a generated world pins for <paramref name="contract"/>: a strike's flat

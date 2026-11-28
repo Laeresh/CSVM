@@ -257,6 +257,7 @@ public sealed class SeamTiles
             UAlongZ = p.TryGetProperty("u", out var u) && u.GetString() == "z",
             Repeat = p.TryGetProperty("repeat", out var m) ? m.GetSingle() : TilePaint.DefaultRepeat,
             Overlay = p.TryGetProperty("overlay", out var o) && o.GetBoolean(),
+            Across = p.TryGetProperty("across", out var a) ? (a[0].GetSingle(), a[1].GetSingle()) : null,
         };
     }
 
@@ -348,11 +349,20 @@ public sealed class SeamTiles
         /// <summary>Whether it draws as an overlay pass over the paint under it, as an alpha decal does.</summary>
         public bool Overlay { get; init; }
 
+        /// <summary>The span of the texture's v the rectangle's width takes, where set; else v repeats as u does.
+        /// It crops a strip texture's own sand verges, so the paving reads tarmac to its edge.</summary>
+        public (float From, float To)? Across { get; init; }
+
         /// <summary>Whether the unturned point lies inside the rectangle.</summary>
         public bool Covers(float x, float z) => x >= X0 && x <= X1 && z >= Z0 && z <= Z1;
 
         /// <summary>The texture coordinate at an unturned point.</summary>
-        public Godot.Vector2 Uv(float x, float z) =>
-            UAlongZ ? new Godot.Vector2(z - Z0, x - X0) / Repeat : new Godot.Vector2(x - X0, z - Z0) / Repeat;
+        public Godot.Vector2 Uv(float x, float z)
+        {
+            float along = UAlongZ ? (z - Z0) / Repeat : (x - X0) / Repeat;
+            float c = UAlongZ ? x - X0 : z - Z0, width = UAlongZ ? X1 - X0 : Z1 - Z0;
+            float across = Across is var (from, to) ? from + (c / width * (to - from)) : c / Repeat;
+            return new Godot.Vector2(along, across);
+        }
     }
 }

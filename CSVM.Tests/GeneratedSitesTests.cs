@@ -269,6 +269,39 @@ public class GeneratedSitesTests
         }
     }
 
+    /// <summary>On a generated stage no sortie starts the player or spawns an enemy, an ambush included, under
+    /// <see cref="GeneratedSites.LaneClearance"/> over its ground, across seeds and worlds. The ambush still waits above the start.</summary>
+    [Fact]
+    public void GeneratedSpawnsClearTheirGround()
+    {
+        var tiles = TileSolverTests.Desert;
+        var aces = AceNames.Load(System.IO.Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_ace_names.json"));
+        int flown = 0;
+        for (int world = 1; world <= 3; world++)
+        {
+            var open = GeneratedWorld.Solve(tiles, world)!;
+            var openSites = GeneratedSites.From(open);
+            // Seeds 8, 108 and 176 started a strike or ground defence under 30 m over the ground, 108 under it on world 3.
+            foreach (ulong seed in Enumerable.Range(1, 40).Append(108).Append(176).Select(s => (ulong)s))
+            {
+                var contract = ContractBoard.FirstOffer(seed);
+                var grid = contract.Job == JobType.Strike ? GeneratedWorld.Solve(tiles, world, GeneratedSites.PinsFor(contract, tiles))! : open;
+                var mission = CareerDirector.Generate(GeneratedWorld.Chapter, contract, grid == open ? openSites : GeneratedSites.From(grid), 1, aces);
+                if (mission == null)
+                {
+                    continue;
+                }
+                flown++;
+                mission = CareerDirector.Lifted(mission, grid, ambush: true);
+                float Over(Vector3 p) => p.Y - grid.HeightAt(p.X, p.Z);
+                Assert.True(Over(mission.PlayerStart) >= GeneratedSites.LaneClearance - 0.01f, $"world {world} seed {seed} {contract.Job}: start {Over(mission.PlayerStart):0} m over its ground");
+                Assert.All(mission.Enemies, e => Assert.True(Over(e.Position) >= GeneratedSites.LaneClearance - 0.01f, $"world {world} seed {seed} {contract.Job}: {e.Wave} enemy {Over(e.Position):0} m over its ground"));
+                Assert.All(mission.Enemies.Where(e => e.Wave == EnemyWave.Ambush), e => Assert.True(e.Position.Y > mission.PlayerStart.Y));
+            }
+        }
+        Assert.True(flown > 60, $"only {flown} sorties generated");
+    }
+
     /// <summary>A seed launch on the generated stage keeps the borrowed chapter and starts at the
     /// sortie's own start, not the stage's override over the middle.</summary>
     [Fact]

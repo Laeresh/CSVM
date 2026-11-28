@@ -594,12 +594,14 @@ public sealed class CareerDirector
         ZeppelinDef? hull = null;
         ZeppelinDef? client = null;
         ZeppelinDef? enemy = null;
+        GeneratedWorld.Grid? grid = null;
         try
         {
             // A generated world's sites come from its own ground: the borrowed chapter's nets, starts
             // and zeppelins stand over ground it no longer has. A strike's base is pinned in both.
-            var harvested = spec.GeneratedSeed is { } desert ? GeneratedSites.Desert(desert, contract, spec.GeneratedCoast) : HarvestSites(world, root, chapter, missionZrdr);
-            catalogue = spec.GeneratedSeed != null ? harvested : CareerLandSites.Load().OnLand(world, harvested);
+            grid = spec.GeneratedSeed is { } desert ? GeneratedSites.Desert(desert, contract, spec.GeneratedCoast) : null;
+            var harvested = grid != null ? GeneratedSites.From(grid) : HarvestSites(world, root, chapter, missionZrdr);
+            catalogue = grid != null ? harvested : CareerLandSites.Load().OnLand(world, harvested);
             mission = Generate(world, contract, catalogue, wingmen, contract.Job is JobType.Bounty or JobType.Duel ? AceNames.Load() : null);
             Log.Info("core", $"career: {(spec.GeneratedSeed is { } over ? $"generated {GeneratedWorld.Biome} {over} over {world}" : world)} catalogue: {catalogue.Routes.Count} routes, {catalogue.GroundCandidates.Count} of {harvested.GroundCandidates.Count} ground candidates on land, {catalogue.Spawns.Count} mission starts, {catalogue.Zeppelins.Count} zeppelin starts");
             if (mission?.Zeppelin is { } moored)
@@ -638,7 +640,7 @@ public sealed class CareerDirector
         // A generated stage flies its borrowed chapter, not the contract's world, and the sky reads the weather folder there.
         var modifiers = ContractModifiers.Roll(spec.GeneratedSeed != null ? contract with { Chapter = world } : contract, CareerWeather.Load(), CareerTunes.Default);
         int shown = spec.CareerSortie?.Shown ?? 0;
-        mission = (modifiers.Ambush ? MissionGenerator.WithAmbush(mission) : mission) with
+        mission = Lifted(mission, grid, modifiers.Ambush) with
         {
             WeatherMission = modifiers.Weather?.Mission,
             Bonuses = modifiers.Bonuses,
@@ -668,6 +670,17 @@ public sealed class CareerDirector
             ClientHull = client == null ? null : client with { NumHealthyRequired = ClientRequired(client.Healthy.Count) },
             EnemyHull = enemy,
         };
+    }
+
+    /// <summary><paramref name="mission"/> with its rolled ambush when <paramref name="ambush"/>, and on a generated
+    /// stage its start and enemies lifted clear of <paramref name="grid"/>'s ground (<see cref="GeneratedSites.Lift"/>).
+    /// A chapter stage, with no grid, keeps the generator's heights.</summary>
+    public static MissionSpec Lifted(MissionSpec mission, GeneratedWorld.Grid? grid, bool ambush)
+    {
+        MissionSpec Up(MissionSpec m) => grid == null ? m : GeneratedSites.Lift(m, grid);
+
+        // Lifted before the ambush is added too, so it waits above the lifted start.
+        return ambush ? Up(MissionGenerator.WithAmbush(Up(mission))) : Up(mission);
     }
 
     /// <summary>How many of a client hull's gas bags must stand (phase 4 decision 13). It is lost when

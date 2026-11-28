@@ -787,9 +787,12 @@ def add_objects(tiles):
 # markings turn with the tile; a tile stores texture names, never pixels. The airfield is painted as C1 lays its
 # own: tarmac01 (a 64 m runway, dashed centre line, one repeat across) with tarmac_lines thresholds and
 # tarmac_skid01 touchdown marks, tarmac_road01 (a yellow-lined taxiway), tarmac06 apron under tarmac_planespot.
+# An optional last field is the span of v the rectangle's width takes. tarmac01 carries a 5 m sand verge on each
+# side (rows 0..10 of 128), which crossed the taxiway's mouth, so the runway takes only the tarmac between them.
+AIRFIELD_RUNWAY_ACROSS = (11.0 / 128.0, 117.0 / 128.0)
 PAINT = {
     "airfield": [
-        ("C1", "tarmac01", (960.0, 1536.0, 2112.0, 1600.0), "x", 64.0, False),
+        ("C1", "tarmac01", (960.0, 1536.0, 2112.0, 1600.0), "x", 64.0, False, AIRFIELD_RUNWAY_ACROSS),
         ("C1", "tarmac_lines", (896.0, 1536.0, 960.0, 1600.0), "z", 64.0, False),
         ("C1", "tarmac_lines", (2112.0, 1536.0, 2176.0, 1600.0), "z", 64.0, False),
         ("C1", "tarmac_skid01", (960.0, 1536.0, 1216.0, 1600.0), "z", 64.0, True),
@@ -809,12 +812,12 @@ def add_paint(tiles):
         t = by_name[tile_name]
         cols = max(c[0] for c in t.get("cells", [[0, 0]])) + 1
         out = []
-        for chapter, texture, (x0, z0, x1, z1), u, repeat, overlay in paints:
+        for chapter, texture, (x0, z0, x1, z1), u, repeat, overlay, *across in paints:
             quads = [t["ground"][b * cols * QUADS + a] for b in range(int(z0 // step), int(z1 // step)) for a in range(int(x0 // step), int(x1 // step))]
             if not quads or any(q != PAVED for q in quads):
                 raise ValueError(f"{tile_name}: {texture} over ({x0}, {z0}, {x1}, {z1}) leaves the paving")
             out.append({"chapter": chapter, "texture": texture, "rect": [x0, z0, x1, z1], "u": u, "repeat": repeat}
-                       | ({"overlay": True} if overlay else {}))
+                       | ({"overlay": True} if overlay else {}) | ({"across": list(across[0])} if across else {}))
         t["paint"] = out
 
 

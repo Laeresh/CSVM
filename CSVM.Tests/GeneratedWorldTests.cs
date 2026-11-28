@@ -391,12 +391,12 @@ public class GeneratedWorldTests
     }
 
     /// <summary>A paint's texture coordinate at a point of its tile is the same under every turn of the tile, so the
-    /// markings turn with it. A point off its rectangle has none.</summary>
+    /// markings turn with it. An across span maps the rectangle's width onto it. A point off its rectangle has none.</summary>
     [Fact]
     public void APaintTurnsWithItsTile()
     {
         var tiles = SeamTiles.Parse(ObjectTiles(width: 2, objects: "[]", ground: '4',
-            extra: ""","paint":[{"texture":"stripe","rect":[64,128,1280,192],"u":"x"},{"texture":"spots","rect":[0,0,2048,1024],"repeat":128,"u":"z","overlay":true}]"""));
+            extra: ""","paint":[{"texture":"stripe","rect":[64,128,1280,192],"u":"x","across":[0.25,0.75]},{"texture":"spots","rect":[0,0,2048,1024],"repeat":128,"u":"z","overlay":true}]"""));
         (float X, float Z) World(int rotation, float x, float z)
         {
             float d = 1024f, w = 2048f;
@@ -416,7 +416,7 @@ public class GeneratedWorldTests
             Assert.Equal(new[] { "stripe", "spots" }, paints.Select(p => p.Paint.Texture));
             var stripe = paints[0].Uv(x, z);
             Assert.Equal((300f - 64f) / 64f, stripe.X, 0.001);
-            Assert.Equal((150f - 128f) / 64f, stripe.Y, 0.001);
+            Assert.Equal(0.25f + ((150f - 128f) / 64f * 0.5f), stripe.Y, 0.001);
             var spots = paints[1].Uv(x, z);
             Assert.Equal(150f / 128f, spots.X, 0.001);
             Assert.Equal(300f / 128f, spots.Y, 0.001);
