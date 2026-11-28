@@ -31,6 +31,10 @@ public static class GeneratedMap
     // The first three grounds by GeneratedWorld.Ground's codes, the two edge overlays, paving, then the sea's flat
     // colour. Water's code (3) and paving's (4) share the overlays' slots, so their quads go to Sea and PavedSlot.
     private const int ScrubEdge = 3, RockEdge = 4, PavedSlot = 5, Sea = 6;
+
+    // TUNE. How much the plants lining a plateau channel darken the map at its bed's middle (GeneratedWorld.BedPlants).
+    private const float BedShade = 0.3f;
+
     private static readonly Color SeaColour = new(0.18f, 0.30f, 0.34f);
     private static readonly string[] GroundFiles =
         { "desert_sand", "desert_scrub", "desert_rock", GeneratedWorld.ScrubEdgeTexture, GeneratedWorld.RockEdgeTexture, GeneratedWorld.PavedTexture };
@@ -518,6 +522,7 @@ public static class GeneratedMap
             float v = ((y + 0.5f) * per) - 0.5f;
             int j = Math.Clamp((int)MathF.Floor(v), 0, n - 1);
             float fv = Math.Clamp(v - j, 0f, 1f);
+            float bz = Extent.Position.Y + ((y + 0.5f) * Extent.Size.Y / w);
             for (int x = 0; x < w; x++)
             {
                 float u = ((x + 0.5f) * per) - 0.5f;
@@ -527,7 +532,9 @@ public static class GeneratedMap
                 var (t10, h10) = at[(j * (n + 1)) + i + 1];
                 var (t01, h01) = at[((j + 1) * (n + 1)) + i];
                 var (t11, h11) = at[((j + 1) * (n + 1)) + i + 1];
-                float tone = Mathf.Lerp(Mathf.Lerp(t00, t10, fu), Mathf.Lerp(t01, t11, fu), fv);
+                // The pictures draw no plants, so a channel's bed shows as a shade, read per pixel.
+                float bed = 1f - (BedShade * grid.Bed(Extent.Position.X + ((x + 0.5f) * Extent.Size.X / w), bz));
+                float tone = Mathf.Lerp(Mathf.Lerp(t00, t10, fu), Mathf.Lerp(t01, t11, fu), fv) * bed;
                 float hue = Mathf.Lerp(Mathf.Lerp(h00, h10, fu), Mathf.Lerp(h01, h11, fu), fv);
                 int k = ((y * w) + x) * 3;
                 px[k] = (byte)Math.Clamp(px[k] * tone, 0f, 255f);

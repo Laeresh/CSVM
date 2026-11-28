@@ -105,6 +105,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 17. ☑ Assets from other chapters, and a painted runway
 18. ☑ Upper mesas on the plateaus
 19. ☑ Rolling hills
+21. ☑ Plant-lined channels on the plateaus
 
 ### Wave C, look
 
@@ -1213,7 +1214,7 @@ basin cells at most, drew round clusters centred near lattice corners and replac
 - **Regions.** A 3.5 km noise channel of its own (channel 7, the warp 8 and 9, the ridges 10; the lanes'
   wander holds 4 to 6) passing `HillRegionAbove` 0.51, eased over 0.04, makes hill country. Every noise
   read is folded first (`FoldBorder`), the warp after the fold, so the repeated border meets.
-- **Mesas and cliffs.** A hill banks against a rise and stops short of its cliff. `RiseAround` is the
+- **Mesas and cliffs.** A hill banks against a rise and stops short of its cliff. The rise share (`BoxShare`) is the
   share of tile ground over `HillBasin` (135 m) within 600 m along both axes (a separable box sum, read
   through the fold); hills thin out to none where it reaches 0.4, so a butte or plateau in hill country
   keeps its cliff and flat top. What a lone small rise still meets, `HillWeight` lays on the tile height:
@@ -1283,6 +1284,46 @@ country, rasterised from its terrain-material polygons at 16 m: relief within 51
 
 **Approach.** A world-space hill field added as the swell is, gated by a regional noise, held over pins,
 faded at the sea and folded at the border; see Landed.
+
+## B21 ☑ Plant-lined channels on the plateaus
+
+**Landed.** Plateau tops carry a network of shallow channels marked by plants, so a plateau no longer
+reads empty. The user, after flying B18's upper mesas: "we have the shallow channels with different
+vegetation texture on the low ground that we could use on the plateaus too. else the plateaus feel
+kind of empty."
+
+- **Shape** (`Grid.Channel`; TUNE). The kept edges between the cells of a jittered lattice
+  (`ChannelMetres` 1600 m, 0.6 of the edges kept by a hash of each cell pair) give Y-junctions,
+  branches, joins and dead ends; a three-octave warp (200 m over 1400 m bends) curves them, with the
+  width corrected for the warp's stretch. 10 m deep and 45 m half-width with a smoothstep profile, as
+  the basin's arroyos (`ARROYO_DEPTH`, `ARROYO_HALF_WIDTH`). Contours of a noise were tried first and
+  drew closed rings and boxy runs along the axes.
+- **Where.** Tile ground between 240 and 310 m whose surroundings within 320 m are all plateau top
+  (`BoxShare`, shared with the hills' rise share), fading in from 0.75 of that share: off cliff rims,
+  sinks, the upper mesas, the basin, the cliffs and the sea. Held off pins with the hills' hold. In the
+  border block each sample is paired with its mirrored twin and a bed stands only where both are
+  plateau top, so the repeated edges meet.
+- **Ground stays the tile's.** Plateau tops are already scrub (`desert_tiles.py` draws scrub over
+  `BASIN + MESA_TOP_RISE`), so a scrub bed changed nothing seen; sand beds drew square-edged patches on
+  the 64 m quads and were invisible from 430 m. The user chose plants along the bed instead.
+- **Plants** (`GeneratedWorld.BedPlants`, `ClutterBuilder.Along`; TUNE). Two added sets stamped on
+  every ground the field reaches, each candidate kept by its weight at its own point, on a random
+  stream of their own so every other stamp keeps its draws: C2's sand bushes by the bed weight
+  (density 40) and its spruce and palms by `smoothstep(0.5, 1, w)` (density 60), so 80 bushes and 120
+  trees a hectare at a bed's middle. Bushes vanish from 430 m; the trees carry the line.
+- **Map.** `GeneratedMap`'s `Tone` darkens a pixel by 0.3 of the bed weight (`BedShade`), so the beds
+  show as thin dark lines.
+
+**Verified.** Over seeds 1 to 20 (landlocked, inner cells) channels lie 22.4 % in a cell's middle
+quarter, 24.7 % within 128 m of a mid-line and 26.6 % of a lattice line (25 % uniform; the basin's
+arroyos 38.6, 18.3 and 1.4 %). On `desert,22` with `--perf --frames=600`: `mem_mb` about +131 MB
+(1,281 against 1,147), stored added stamps 512,589 against 420,518 (bed bushes +60.1k, bed trees
++32.0k), prims +4.6 %, `gpu_ms` 0.90 against 0.89, clutter startup about +1.2 s on the quieter pair,
+Debug `solve ms` 527..550 against 358..486. `desert-coast,22`: kept stamps +32.9k, water and beach
+quads unchanged. Tests `PlateauChannelsKeepToPlateauTopsOffPinsAndFoldAtTheBorder` and
+`BedPlantsThickenTowardABedsMiddle`. Captures `.scratch/orch-genworld/plateau_channels/plants_*`.
+Not measured: the Steam Deck or an integrated GPU, the Original-mode look, a lab rebuild with along
+sets.
 
 # Wave C, look
 

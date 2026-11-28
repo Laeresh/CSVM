@@ -79,6 +79,9 @@ public sealed class ClutterBuilder
     // pinned session or not. See the note at the draw site.
     private const int PlacementSeed = unchecked((int)0x8EA91836);
 
+    // The along sets' stream label beside the added stream (VegetationScatter.StreamSeed).
+    private const int AlongStream = 0x2C4E9A31;
+
     // The largest integer UV lattice one triangle may span before it is refused and counted.
     // 64 × 64 repeats of the ground texture across a single triangle; the widest measured span in
     // the shipped data is a handful, so this is a tripwire for a corrupt UV array, not a knob.
@@ -259,6 +262,12 @@ public sealed class ClutterBuilder
     /// <summary>The mission's hangar floors, which every Rich layer keeps off (<see cref="HangarFootprints"/>). Set before
     /// <see cref="Build"/>, which bakes the Rich and added stamps.</summary>
     public HangarFootprints Hangars { get; init; } = HangarFootprints.None;
+
+    /// <summary>Added sets stamped on every ground their weight reaches, each candidate kept by its weight at a world (x, z)
+    /// instead of the brush mask. A weight of 0 grows none, and 1 keeps every candidate, twice the set's density. A
+    /// generated world lines its plateau channels with them (<see cref="GeneratedWorld.BedPlants"/>). Set before <see cref="Build"/>.</summary>
+    public IReadOnlyList<(VegetationSet Set, Func<float, float, float> Weight)> Along { get; init; } =
+        Array.Empty<(VegetationSet, Func<float, float, float>)>();
 
     /// <summary>The world archive the clutter was stamped from.</summary>
     public GameZ Gamez => _gamez;
@@ -1487,6 +1496,9 @@ public sealed class ClutterBuilder
         // Transitions are exempt: the forest-edge blends sit over C1's fields, where the hedgerow stamps stand.
         var overlays = VegetationGround.OverlaysOn(_gamez,
             tex => VegetationScatter.Stamped(entry, tex) != null || VegetationGround.IsTransition(tex), _worldName);
+        // The along sets draw on a stream of their own, so the texture sets keep every draw they had without them.
+        var alongRng = new Random(VegetationScatter.StreamSeed(richSeed) ^ AlongStream);
+        var along = Along.Select(a => (Picked: ResolveSet(a.Set, false), a.Weight)).Where(a => a.Picked != null).ToList();
 
         ForEachTriangle(_worldName, Resolve, stats, (picked, a, b, c, uva, uvb, uvc, owner) =>
         {
@@ -1496,6 +1508,50 @@ public sealed class ClutterBuilder
                 return;
             if (Lattice(a, b, c, uva, uvb, uvc, stats) is not { } tri)
                 return;
+            Stamp(picked, tri, owner, null);
+        });
+
+        // The along sets grow on every ground their weight reaches, bare patches too, so a channel's line runs on through them.
+        var alongStats = new LatticeStats();
+        if (along.Count > 0)
+        {
+            ForEachTriangle(_worldName, _ => along, alongStats, (sets, a, b, c, uva, uvb, uvc, owner) =>
+            {
+                if (!sets.Exists(s => Weighs(s.Weight, a, b, c)) || Lattice(a, b, c, uva, uvb, uvc, alongStats) is not { } tri)
+                    return;
+                foreach (var (set, weight) in sets)
+                {
+                    if (Weighs(weight, a, b, c))
+                        Stamp(set!, tri, owner, weight);
+                }
+            });
+        }
+        foreach (var (kind, (xf, colors)) in rich)
+        {
+            kind.RichInstances = xf.ToArray();
+            kind.RichColors = colors.ToArray();
+        }
+        if (bySet.Count > 0)
+            Log.Info("world", $"clutter added stamps: sets={string.Join(",", bySet.Where(s => s.Value != null).Select(s => s.Key))} candidates={AddedCandidates} kept={AddedKept} overlaid={overlaid} off_hangars={AddedOffHangars} dedup_rejected={deduped} over_dense={overDense} skipped_no_clutter_flag={stats.NoClutterFlagged} kinds={string.Join(", ", added.Select(k => $"{k.Kind.Label}{(k.Mass ? " (forest)" : "")} x{k.Kind.Instances.Count}"))}");
+        return added;
+
+        // Whether an along weight reaches a triangle, read over its bounds 3 x 3. A field sampled at a third of the
+        // triangle's side or finer shows there.
+        static bool Weighs(Func<float, float, float> weight, Vector3 a, Vector3 b, Vector3 c)
+        {
+            float x0 = Math.Min(a.X, Math.Min(b.X, c.X)), x1 = Math.Max(a.X, Math.Max(b.X, c.X));
+            float z0 = Math.Min(a.Z, Math.Min(b.Z, c.Z)), z1 = Math.Max(a.Z, Math.Max(b.Z, c.Z));
+            for (int k = 0; k < 9; k++)
+            {
+                if (weight(Mathf.Lerp(x0, x1, (k % 3) / 2f), Mathf.Lerp(z0, z1, (k / 3) / 2f)) > 0f)
+                    return true;
+            }
+            return false;
+        }
+
+        // One triangle's candidates of `picked`, kept by `weight` at each where it is given, else by the brush mask.
+        void Stamp(Picked picked, UvTriangle tri, int owner, Func<float, float, float>? weight)
+        {
             double perRepeat = VegetationScatter.PerRepeat(picked.Set.Density, tri);
             if (perRepeat > VegetationScatter.MaxPerRepeat)
             {
@@ -1506,7 +1562,15 @@ public sealed class ClutterBuilder
             foreach (var cand in VegetationScatter.OnTriangle(tri, points, perRepeat, picked.Keys, seen, ref deduped))
             {
                 var member = picked.Members[cand.Member];
-                var draws = picked.Brushed ? VegetationScatter.BrushStream(richSeed, tri.World(cand.U, cand.V)) : rng;
+                // An along candidate is kept or dropped first, by its weight at its point. The weight never changes after the bake,
+                // so a dropped one takes no draws and no zero-scaled index. Its band holds more dropped candidates than kept ones.
+                var point = tri.World(cand.U, cand.V);
+                if (weight != null && !VegetationScatter.Keeps(cand, 2f * weight(point.X, point.Z), alongRng.NextDouble()))
+                {
+                    AddedCandidates++;
+                    continue;
+                }
+                var draws = picked.Brushed ? VegetationScatter.BrushStream(richSeed, point) : weight != null ? alongRng : rng;
                 var v = VegetationVariation.Draw(tri, cand.U, cand.V, entry.Find(member.Model)!, draws);
                 float fadeDraw = (float)draws.NextDouble();
                 var foot = tri.World(v.U, v.V);
@@ -1515,21 +1579,27 @@ public sealed class ClutterBuilder
                 // Rebuilt on every stroke, so brushed ground keeps no zero-scaled index where nothing was painted.
                 if (picked.Brushed && density <= 1f)
                     continue;
+                // The Original stands unvaried and is never drawn; Rich carries the variation and the drops.
+                var at = point + member.Lift;
+                // Brushed ground is every unpicked texture, and an along set's every texture, so the overlay bins hold them.
+                // The painter or the weight steers instead.
+                bool covered = !picked.Brushed && weight == null && overlays.Covers(foot);
+                bool onHangar = Hangars.Covers(foot, member.Width / 2f);
+                bool kept = !onHangar && (weight != null || (picked.Brushed ? VegetationScatter.BrushKeeps(cand, density, v.Keep)
+                    : !covered && VegetationScatter.Keeps(cand, density, v.Keep)));
+                overlaid += covered ? 1 : 0;
+                AddedOffHangars += onHangar ? 1 : 0;
+                if (weight != null && !kept)
+                {
+                    AddedCandidates++;
+                    continue;
+                }
                 if (!byMember.TryGetValue((member, picked.Set.Mass), out var kind))
                 {
                     byMember[(member, picked.Set.Mass)] = kind = member.AddedTwin();
                     rich[kind] = (new List<Transform3D>(), new List<Color>());
                     added.Add((kind, picked.Set.Mass));
                 }
-                // The Original stands unvaried and is never drawn; Rich carries the variation and the drops.
-                var at = tri.World(cand.U, cand.V) + member.Lift;
-                // Brushed ground is every unpicked texture, so the overlay bins hold it; the painter steers instead.
-                bool covered = !picked.Brushed && overlays.Covers(foot);
-                bool onHangar = Hangars.Covers(foot, member.Width / 2f);
-                bool kept = !onHangar && (picked.Brushed ? VegetationScatter.BrushKeeps(cand, density, v.Keep)
-                    : !covered && VegetationScatter.Keeps(cand, density, v.Keep));
-                overlaid += covered ? 1 : 0;
-                AddedOffHangars += onHangar ? 1 : 0;
                 var fade = ClutterKindProps.FadeThresholds(member.FarFadeMin, member.FarFadeMax, fadeDraw);
                 kind.Instances.Add(new Transform3D(Basis.Identity, at));
                 kind.Fades.Add(new Color(fade.X, fade.Y, fade.Z, FogVolumeRow(_fogVolumes, at)));
@@ -1540,15 +1610,7 @@ public sealed class ClutterBuilder
                 AddedCandidates++;
                 AddedKept += kept ? 1 : 0;
             }
-        });
-        foreach (var (kind, (xf, colors)) in rich)
-        {
-            kind.RichInstances = xf.ToArray();
-            kind.RichColors = colors.ToArray();
         }
-        if (bySet.Count > 0)
-            Log.Info("world", $"clutter added stamps: sets={string.Join(",", bySet.Where(s => s.Value != null).Select(s => s.Key))} candidates={AddedCandidates} kept={AddedKept} overlaid={overlaid} off_hangars={AddedOffHangars} dedup_rejected={deduped} over_dense={overDense} skipped_no_clutter_flag={stats.NoClutterFlagged} kinds={string.Join(", ", added.Select(k => $"{k.Kind.Label}{(k.Mass ? " (forest)" : "")} x{k.Kind.Instances.Count}"))}");
-        return added;
 
         // The set a texture stamps, or the brush's on unpicked ground, with its members resolved to card kinds, once per set.
         Picked? Resolve(string texture)
@@ -1560,6 +1622,11 @@ public sealed class ClutterBuilder
                     return null;
                 (set, brushed) = (brush, true);
             }
+            return ResolveSet(set, brushed);
+        }
+
+        Picked? ResolveSet(VegetationSet set, bool brushed)
+        {
             string key = brushed ? $"{set.Name} (brush)" : set.Name;
             if (bySet.TryGetValue(key, out var known))
                 return known;

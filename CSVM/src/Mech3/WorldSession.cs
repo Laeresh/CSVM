@@ -219,7 +219,11 @@ public sealed class WorldSession
             var hangars = entry != null ? HangarFootprints.Of(gamez, missionSetup, root) : HangarFootprints.None;
             if (hangars.Outlines.Count > 0)
                 Log.Info("world", $"hangar footprints: {hangars.Outlines.Count} kept clear of vegetation for {o.Chapter}/{o.Mission}, {hangarWatch.Elapsed.TotalMilliseconds:0.#} ms");
-            clutterBuilder = new ClutterBuilder(gamez, textures, builder.Scene, clutterProps, fogVolumes, entry, mask, o.Chapter) { Hangars = hangars };
+            clutterBuilder = new ClutterBuilder(gamez, textures, builder.Scene, clutterProps, fogVolumes, entry, mask, o.Chapter)
+            {
+                Hangars = hangars,
+                Along = entry != null && gamez.Generated is { } beds ? GeneratedWorld.BedPlants(beds, entry) : Array.Empty<(VegetationSet, Func<float, float, float>)>(),
+            };
             if (clutterBuilder.Build(clutterNames, collision: o.Collision) is { } clutter)
             {
                 root.AddChild(clutter);
