@@ -24,6 +24,9 @@ public enum CareerEventKind
 
     /// <summary>Raiders who ambushed the trip attack now: the base defence comes before any day passes.</summary>
     BaseDefence,
+
+    /// <summary>An event waits for the captain's answer (<see cref="CareerState.PendingEvent"/>) before any day passes.</summary>
+    Event,
 }
 
 /// <summary>The next event as days pass: its kind, the days to it and the plane it concerns, if any.</summary>
@@ -142,6 +145,23 @@ public sealed class CareerState
     /// none. While set, no contract is accepted, travel is refused and the skip stops at it. The setter
     /// is the store's and the base defence's seam.</summary>
     public Port? PendingDefence { get; internal set; }
+
+    // Events between sorties; the table and the draw are CareerEvents'.
+
+    /// <summary>The event fired and not yet answered (<see cref="AnswerEvent"/>), or null. While set no contract is
+    /// accepted, travel is refused, no day passes and the skip stops at it. The setter is the store's seam.</summary>
+    public PendingEvent? PendingEvent { get; internal set; }
+
+    /// <summary>The pending event's table entry, null with none pending.</summary>
+    public GangEvent? PendingEventDef => CareerEvents.Shipped.Of(PendingEvent?.Id);
+
+    /// <summary>The day the last event fired, null before any; none fires within <see cref="CareerTunes.EventCooldownDays"/>
+    /// of it. The setter is the store's seam.</summary>
+    public int? LastEventDay { get; internal set; }
+
+    /// <summary>The sortie an answered event asked for and nobody has flown yet, or null; a later one replaces it.
+    /// Nothing here flies it or waits on it. The setter is the store's seam.</summary>
+    public EventSortieKind? PendingEventSortie { get; internal set; }
 
     /// <summary>The pending base defence as the contract a flight check flies (decision 16): no fee, the
     /// destination's threat floor, its world. It names no employer or target faction, and its employer
@@ -410,8 +430,15 @@ public sealed class CareerState
 
     /// <summary>Passes <paramref name="days"/> days in port. Each day refreshes every port's board and
     /// works the queue. It brings each hurt member and the shipyard's work a day nearer done. Each
-    /// payday charges wages, upkeep and the debt, then restocks every port's shelf and recruit pool.</summary>
-    public void AdvanceDays(int days) => AdvanceDays(days, inPort: true);
+    /// payday charges wages, upkeep and the debt, then restocks every port's shelf and recruit pool.
+    /// No day passes while an event waits for its answer.</summary>
+    public void AdvanceDays(int days)
+    {
+        if (PendingEvent == null)
+        {
+            AdvanceDays(days, inPort: true);
+        }
+    }
 
     /// <summary>The work queue's hours a day (decision 27). A fit mechanic aboard works the mechanics'
     /// hours summed times the machine shop's factor. Moored, that is times <see cref="CareerTunes.ShipyardWorkFactor"/>
@@ -446,6 +473,7 @@ public sealed class CareerState
         return trip with
         {
             Refusal = PendingDefence != null ? "Raiders are closing in"
+                : PendingEvent != null ? "An event waits for an answer"
                 : ActiveContract != null ? "Fly the contract or abandon it first"
                 : Zeppelin.InYard ? "The shipyard is at work"
                 : !to.Lawless && Standing.Of(to.Nation) < Tunes.MooringRefusedBelow ? (Factions.Shipped.Of(to.Nation)?.Name ?? to.Nation) + " refuses the zeppelin a mooring"
@@ -458,8 +486,8 @@ public sealed class CareerState
     /// <summary>
     /// Travels to <paramref name="portId"/>: pays <see cref="TripQuote"/>'s fuel under <see cref="LedgerCategory.Fuel"/>,
     /// passes its days through <see cref="AdvanceDays"/> with the queue at the trip's rate, and moors there. The
-    /// trip rolls an ambush at departure, which sets <see cref="PendingDefence"/>. Refused, changing
-    /// nothing, for any refusal, which the returned trip names.
+    /// trip rolls an ambush at departure, which sets <see cref="PendingDefence"/>. Without one it rolls the trip's
+    /// event on mooring, then the arrival's. Refused, changing nothing, for any refusal, which the returned trip names.
     /// </summary>
     public Trip Travel(string portId)
     {
@@ -477,6 +505,12 @@ public sealed class CareerState
         MoorAt(to.Id);
         PendingDefence = ambush ? to : null;
         ArriveCrew(trip.Days);
+        if (!ambush)
+        {
+            RollEvent(EventTrigger.Trip);
+            RollEvent(EventTrigger.Arrival);
+        }
+
         return trip with { Ambush = ambush };
     }
 
@@ -643,12 +677,17 @@ public sealed class CareerState
     /// <summary>The first thing that happens as days pass, a tie going in <see cref="CareerEventKind"/>'s
     /// order. A plane or the gas cells leave the queue, at the rate moored here. The captain is fit
     /// again. Payday also restocks the port. The shipyard's work is done. A pending base defence comes
-    /// first, in no days, so the skip passes none.</summary>
+    /// first, then a pending event, each in no days, so the skip passes none.</summary>
     public CareerEvent NextEvent()
     {
         if (PendingDefence != null)
         {
             return new CareerEvent(CareerEventKind.BaseDefence, 0);
+        }
+
+        if (PendingEvent != null)
+        {
+            return new CareerEvent(CareerEventKind.Event, 0);
         }
 
         var events = new List<CareerEvent>();
@@ -747,10 +786,10 @@ public sealed class CareerState
     }
 
     /// <summary>Takes offer <paramref name="id"/> off the moored board as the active contract. Refused
-    /// while another contract is active, a base defence is pending or a <see cref="PrizePending"/>.</summary>
+    /// while another contract is active, a base defence or an event is pending, or a <see cref="PrizePending"/>.</summary>
     public Contract? Accept(int id)
     {
-        if (ActiveContract != null || PendingDefence != null || PrizePending)
+        if (ActiveContract != null || PendingDefence != null || PendingEvent != null || PrizePending)
         {
             return null;
         }
@@ -884,6 +923,62 @@ public sealed class CareerState
 
         Rivals.Escape(ace, Week, Tunes);
         return AceFate.Escaped;
+    }
+
+    /// <summary>Answers the pending event with choice <paramref name="choice"/> and applies its <see cref="EventChoice"/>. Cash and
+    /// debt go on event ledger lines, a cost charged as a bill. Then come morale, standing, heat, fame and the grudge. Last come
+    /// its member leaving, a hand joining while the quarters have room, the gas cells and the event sortie. Null, changing
+    /// nothing, with no event pending or no such choice.</summary>
+    public EventChoice? AnswerEvent(int choice)
+    {
+        if (PendingEvent is not { } pending || PendingEventDef is not { } ev || choice < 0 || choice >= ev.Choices.Count)
+        {
+            return null;
+        }
+
+        var pick = ev.Choices[choice];
+        var member = _crew.Find(c => c.Id == pending.Crew);
+        string note = "event " + ev.Id;
+        PendingEvent = null;
+        if (pick.Cash > 0)
+        {
+            Ledger.Earn(Day, LedgerCategory.Event, pick.Cash, note);
+        }
+
+        Ledger.Charge(Day, LedgerCategory.Event, -pick.Cash, note);
+        Ledger.Owe(Day, LedgerCategory.Event, pick.Debt, note);
+        if (member != null)
+        {
+            member.Morale += pick.Morale;
+        }
+
+        ShakeCrew(pick.CrewMorale);
+        Standing.Change(pending.Faction, pick.Standing);
+        AddHeat(pick.Heat);
+        Fame = Math.Max(0, Fame + pick.Fame);
+        if (Rivals.Of(pending.Rival) is { } rival)
+        {
+            rival.Grudge += pick.Grudge;
+        }
+
+        if (pick.Leaves && member != null && Dismiss(member.Id))
+        {
+            Ledger.Earn(Day, LedgerCategory.Event, 0, FormattableString.Invariant($"{member.Name} left the crew at {Moored.Name}"));
+        }
+
+        if (pick.Joins is { } role && !QuartersFull)
+        {
+            var hand = Enlist(CrewMember.Roll(role, CareerDice.For(Seed, "event-crew", Day), Tunes.RecruitSkill, Tunes));
+            Ledger.Earn(Day, LedgerCategory.Event, 0, FormattableString.Invariant($"{hand.Name} joined the crew at {Moored.Name}"));
+        }
+
+        if (pick.WreckCells)
+        {
+            WreckGasCells();
+        }
+
+        PendingEventSortie = pick.Sortie ?? PendingEventSortie;
+        return pick;
     }
 
     /// <summary>Whether a broker is at <paramref name="port"/> this week; C22's port page reads it.</summary>
@@ -1554,7 +1649,8 @@ public sealed class CareerState
         Rivals.Weigh(contract, result, Tunes);
 
         // After the damage: the days work only planes left in the queue, never this sortie's fliers.
-        AdvanceDays(Tunes.SortieDays);
+        // They pass under an event a payday raised while the contract waited.
+        AdvanceDays(Tunes.SortieDays, inPort: true);
         return new SortieOutcome(fee, bonus, rounds, rockets, wrecked, injuries, ferry, prizes, plunder, cells) { Captives = captives, Bonuses = bonuses };
     }
 
@@ -2029,6 +2125,10 @@ public sealed class CareerState
             {
                 Payday();
                 PayTheLaw(inPort);
+                if (inPort)
+                {
+                    RollEvent(EventTrigger.Payday);
+                }
             }
         }
     }
@@ -2092,13 +2192,32 @@ public sealed class CareerState
     private void WeighHeat(Contract contract, SortieResult result)
     {
         Fame += HeatRules.FameOf(contract, result, Tunes);
-        int gain = HeatRules.GainOf(contract, result, Tunes, Factions.Shipped);
-        if (gain > 0)
+        AddHeat(Math.Max(0, HeatRules.GainOf(contract, result, Tunes, Factions.Shipped)));
+    }
+
+    // Moves heat within the scale. A gain marks the week and the region; heat at 0 forgets the region.
+    private void AddHeat(int delta)
+    {
+        if (delta == 0)
         {
-            Heat = Math.Min(HeatRules.Max, Heat + gain);
-            HeatRegion = Moored.Region;
-            HeatThisWeek = true;
+            return;
         }
+
+        Heat = Math.Clamp(Heat + delta, 0, HeatRules.Max);
+        HeatRegion = delta > 0 ? Moored.Region : Heat > 0 ? HeatRegion : null;
+        HeatThisWeek |= delta > 0;
+    }
+
+    // An event of trigger fires unless one waits or the last fired within the cooldown.
+    private void RollEvent(EventTrigger trigger)
+    {
+        if (PendingEvent != null || (LastEventDay is { } last && Day - last < Tunes.EventCooldownDays))
+        {
+            return;
+        }
+
+        PendingEvent = CareerEvents.Shipped.Roll(this, trigger);
+        LastEventDay = PendingEvent != null ? Day : LastEventDay;
     }
 
     // Each port's restock rolls whether a broker is there this week.

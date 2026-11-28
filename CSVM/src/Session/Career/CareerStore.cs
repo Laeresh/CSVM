@@ -175,6 +175,40 @@ public sealed class CareerStore
                 w.WriteString("defence", defence.Id);
             }
 
+            // Optional, written only when set: a file without them has no event waiting, none fired and no event sortie.
+            if (state.PendingEvent is { } pending)
+            {
+                w.WriteStartObject("event");
+                w.WriteString("id", pending.Id);
+                w.WriteNumber("day", pending.Day);
+                if (pending.Crew is { } crew)
+                {
+                    w.WriteNumber("crew", crew);
+                }
+
+                if (pending.Faction != null)
+                {
+                    w.WriteString("faction", pending.Faction);
+                }
+
+                if (pending.Rival != null)
+                {
+                    w.WriteString("rival", pending.Rival);
+                }
+
+                w.WriteEndObject();
+            }
+
+            if (state.LastEventDay is { } eventDay)
+            {
+                w.WriteNumber("eventDay", eventDay);
+            }
+
+            if (state.PendingEventSortie is { } sortie)
+            {
+                w.WriteString("eventSortie", sortie.ToString());
+            }
+
             w.WriteStartObject("ports");
             foreach (var port in state.Ports)
             {
@@ -405,6 +439,20 @@ public sealed class CareerStore
             {
                 state.PendingDefence = CareerPorts.Of(defence.GetString() ?? string.Empty) ?? throw new FormatException("unknown defence port");
             }
+
+            // The event keys are optional; an event the table no longer holds reads as none, so nothing waits on it.
+            if (root.TryGetProperty("event", out var ev) && CareerEvents.Shipped.Of(ev.GetProperty("id").GetString()) != null)
+            {
+                state.PendingEvent = new PendingEvent(
+                    ev.GetProperty("id").GetString()!,
+                    ev.GetProperty("day").GetInt32(),
+                    ev.TryGetProperty("crew", out var evCrew) ? evCrew.GetInt32() : null,
+                    ev.TryGetProperty("faction", out var evFaction) ? evFaction.GetString() : null,
+                    ev.TryGetProperty("rival", out var evRival) ? evRival.GetString() : null);
+            }
+
+            state.LastEventDay = root.TryGetProperty("eventDay", out var eventDay) ? eventDay.GetInt32() : null;
+            state.PendingEventSortie = root.TryGetProperty("eventSortie", out var sortie) ? Enum.Parse<EventSortieKind>(sortie.GetString() ?? string.Empty) : null;
 
             // An unpicked salvage pool is optional: a file without one has none.
             if (root.TryGetProperty("salvage", out var salvage))

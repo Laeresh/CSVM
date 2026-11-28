@@ -21,6 +21,10 @@ public sealed class CareerTunes
     /// <summary>The defaults the design starts from.</summary>
     public static CareerTunes Default { get; } = new();
 
+    /// <summary>The defaults with every event switched off, for a test's career that must not be blocked by an
+    /// event it did not ask for. Tunes are not saved, so a loaded career runs on <see cref="Default"/>.</summary>
+    public static CareerTunes Quiet { get; } = new() { EventChances = new Dictionary<EventTrigger, double>() };
+
     /// <summary>Cash a new career starts with, in dollars.</summary>
     public int StartingCash { get; init; } = 6000;
 
@@ -879,6 +883,20 @@ public sealed class CareerTunes
 
     /// <summary>The fame per skill point a recruit's band is lifted (<see cref="Heat.RecruitLift"/>).</summary>
     public int FamePerRecruitPoint { get; init; } = 20;
+
+    // A6: how often an event fires (CareerEvents). Every value is provisional, the user to confirm.
+
+    /// <summary>The chance an event fires at each trigger: on arrival, at a payday spent moored and on a trip. A trigger
+    /// missing from the map never fires, so an empty map switches events off (<see cref="Quiet"/>).</summary>
+    public IReadOnlyDictionary<EventTrigger, double> EventChances { get; init; } = new Dictionary<EventTrigger, double>
+    {
+        [EventTrigger.Arrival] = 0.3,
+        [EventTrigger.Payday] = 0.25,
+        [EventTrigger.Trip] = 0.3,
+    };
+
+    /// <summary>The days after an event fires in which no other fires.</summary>
+    public int EventCooldownDays { get; init; } = 5;
 
     /// <summary>A per-level row's value at module <paramref name="level"/>, clamped to the row.</summary>
     public static T AtLevel<T>(IReadOnlyList<T> row, int level) => row[Math.Clamp(level, 1, row.Count) - 1];

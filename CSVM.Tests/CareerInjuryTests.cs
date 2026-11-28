@@ -49,7 +49,8 @@ public class CareerInjuryTests
     [Fact]
     public void BailingOut_HurtsFarLessOftenThanRidingItDown()
     {
-        var state = Career(CareerTunes.Default);
+        // Quiet, so no event stops the days that key each roll.
+        var state = Career(CareerTunes.Quiet);
         var captain = state.Captain;
         int Hurt(bool bailed)
         {

@@ -43,6 +43,9 @@ public enum LedgerCategory
 
     /// <summary>A lawful port's weekly fee to look away from a wanted gang (<see cref="CareerState.LawFee"/>).</summary>
     LawFee,
+
+    /// <summary>What an event's answer earned, cost or added to the debt (<see cref="CareerState.AnswerEvent"/>).</summary>
+    Event,
 }
 
 /// <summary>One line of the ledger: the day, its kind, and how it moved cash and debt. A
@@ -119,6 +122,17 @@ public sealed class Ledger
         {
             Debt += amount - paid;
             _entries.Add(new LedgerEntry(day, LedgerCategory.Arrears, 0, amount - paid, note));
+        }
+    }
+
+    /// <summary>Adds <paramref name="amount"/> to the debt with no cash moving, or takes it off when negative, never below none.</summary>
+    public void Owe(int day, LedgerCategory category, int amount, string note = "")
+    {
+        int moved = Math.Max(amount, -Debt);
+        if (moved != 0)
+        {
+            Debt += moved;
+            _entries.Add(new LedgerEntry(day, category, 0, moved, note));
         }
     }
 

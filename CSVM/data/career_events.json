@@ -1,0 +1,87 @@
+{
+  "_about": "The career's events between sorties, read by src/Session/Career/CareerEvents.cs. Each event has an id, a trigger (Arrival, Payday, Trip), a weight among the trigger's events whose conditions hold, conditions ('when'), a text and two or three choices. A choice's outcome keys are cash, debt, morale (the event's crew member), crewMorale (everyone past the captain), standing (the event's faction), heat, fame, grudge (the rival with the highest grudge), leaves, joins (a CrewRole), wreckCells and sortie (an EventSortieKind). Text may name {crew}, {faction}, {rival} and {port}. The text is the remake's own. The order is the draw order: append a new event at the end. Every number is provisional.",
+  "events": [
+    { "id": "leaking-cell", "trigger": "Arrival", "weight": 3, "when": { "cellsSound": true },
+      "text": "The riggers find a gas cell weeping hydrogen through a split seam. The yard at {port} can patch it today, at a yard's price.",
+      "choices": [
+        { "text": "Pay the yard", "cash": -1200 },
+        { "text": "Patch it ourselves and limp on", "wreckCells": true, "crewMorale": -2 } ] },
+    { "id": "card-debt", "trigger": "Payday", "weight": 3, "when": { "role": "Pilot", "members": 2 },
+      "text": "{crew} and another pilot came to blows over a card-game debt from the last port, and the hangar deck has taken sides.",
+      "choices": [
+        { "text": "Side with {crew}", "morale": 10, "crewMorale": -4 },
+        { "text": "Dock both a week's pay", "cash": 300, "crewMorale": -6 },
+        { "text": "Let them settle it in the air", "sortie": "PilotDuel" } ] },
+    { "id": "stowaway", "trigger": "Trip", "weight": 2, "when": { "quartersRoom": true },
+      "text": "A stowaway turns up behind the crates: a mechanic who ran from {rival}, clutching their gang's codebook.",
+      "choices": [
+        { "text": "Sign them on", "joins": "Mechanic", "grudge": 10 },
+        { "text": "Sell the codebook back to {rival}", "cash": 600, "grudge": -5 },
+        { "text": "Put them ashore at {port}" } ] },
+    { "id": "merchant-distress", "trigger": "Trip", "weight": 3,
+      "text": "A merchant zeppelin is signalling distress, one engine out and raiders closing from the horizon.",
+      "choices": [
+        { "text": "Answer the signal", "sortie": "MerchantDefence" },
+        { "text": "Rob it while it is helpless", "sortie": "MerchantRaid" },
+        { "text": "Hold course", "crewMorale": -2 } ] },
+    { "id": "collectors-call", "trigger": "Arrival", "weight": 2, "when": { "debtMin": 1, "cashMin": 2000 },
+      "text": "Two of the moneylender's collectors wait at the mooring with a ledger and an offer: pay down the loan today and they knock a slice off.",
+      "choices": [
+        { "text": "Pay $2,000 off the loan", "cash": -2000, "debt": -2400 },
+        { "text": "Send them away", "debt": 250, "crewMorale": -2 } ] },
+    { "id": "camera-plane", "trigger": "Arrival", "weight": 2,
+      "text": "A film studio wants to shoot the gang's next sortie from a camera plane, and pays well if the plane comes home in one piece.",
+      "choices": [
+        { "text": "Take the studio's offer", "sortie": "CameraPlane" },
+        { "text": "No cameras" } ] },
+    { "id": "law-bribe", "trigger": "Arrival", "weight": 4, "when": { "heatMin": 25, "lawful": true },
+      "text": "A harbour official at {port} lets it be known that the gang's file could go missing, for a consideration.",
+      "choices": [
+        { "text": "Pay him", "cash": -800, "heat": -10 },
+        { "text": "Refuse", "standing": -3 } ] },
+    { "id": "bounty-hunters", "trigger": "Trip", "weight": 4, "when": { "heatMin": 50 },
+      "text": "Bounty hunters picked up the zeppelin's trail on the way in and are circling the mooring.",
+      "choices": [
+        { "text": "Scramble and fight them off", "sortie": "Hunters" },
+        { "text": "Pay them to chase someone else", "cash": -1500, "heat": -5 } ] },
+    { "id": "faction-envoy", "trigger": "Arrival", "weight": 3, "when": { "faction": "best", "standingMin": 60 },
+      "text": "An envoy of {faction} comes aboard with thanks for the gang's work and a sealed purse.",
+      "choices": [
+        { "text": "Accept the purse", "cash": 1000 },
+        { "text": "Ask for a letter of recommendation instead", "fame": 2, "standing": 3 } ] },
+    { "id": "rival-taunt", "trigger": "Payday", "weight": 3, "when": { "grudgeMin": 30 },
+      "text": "{rival} painted an insult on a wreck and left it where the gang would find it.",
+      "choices": [
+        { "text": "Answer in kind", "grudge": 10, "fame": 1, "crewMorale": 3 },
+        { "text": "Offer a truce and a payment", "cash": -1000, "grudge": -25 },
+        { "text": "Ignore it", "crewMorale": -3 } ] },
+    { "id": "captive-plea", "trigger": "Payday", "weight": 2, "when": { "captive": true },
+      "text": "A prisoner in the brig asks for the captain, offering the name of a buyer for stolen goods in exchange for better treatment.",
+      "choices": [
+        { "text": "Hear them out", "cash": 400, "heat": 3 },
+        { "text": "Better rations, no bargain", "cash": -100, "fame": 1 },
+        { "text": "Leave them be" } ] },
+    { "id": "crew-grievance", "trigger": "Payday", "weight": 4, "when": { "moraleMax": 30 },
+      "text": "{crew} has had enough and says so in front of the whole crew.",
+      "choices": [
+        { "text": "Pay a bonus", "cash": -300, "morale": 20 },
+        { "text": "Promise things will change", "morale": 5 },
+        { "text": "Show them the gangway", "leaves": true, "crewMorale": -3 } ] },
+    { "id": "mutiny", "trigger": "Payday", "weight": 20, "when": { "mutiny": true },
+      "text": "The angry hands have been meeting below decks. Tonight they come to the bridge with a list of demands.",
+      "choices": [
+        { "text": "Talk them down", "crewMorale": 5 },
+        { "text": "Pay them off", "cash": -2000, "crewMorale": 15 },
+        { "text": "Refuse, and run down whoever takes a plane", "sortie": "Mutiny" } ] },
+    { "id": "traitor-suspicion", "trigger": "Payday", "weight": 5, "when": { "aboard": "RadioOperator", "traitor": true },
+      "text": "The radio operator caught {crew} sending on a private frequency in the small hours.",
+      "choices": [
+        { "text": "Put {crew} off the zeppelin", "leaves": true, "crewMorale": -2 },
+        { "text": "Say nothing and keep watch" } ] },
+    { "id": "deserter-return", "trigger": "Arrival", "weight": 2, "when": { "quartersRoom": true },
+      "text": "A pilot who deserted a gang some months back is waiting at the mooring, sober now and asking for a berth.",
+      "choices": [
+        { "text": "Give them a berth", "joins": "Pilot", "crewMorale": -2 },
+        { "text": "Turn them away" } ] }
+  ]
+}

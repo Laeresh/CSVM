@@ -43,6 +43,8 @@ public static class CareerSimulation
                 history.Add(new SimulatedWeek(lastWeek, state.Ledger.Cash, state.Ledger.Debt, flown, won, wrecks));
             }
 
+            // The gang takes an event's first answer, so no day waits on it.
+            state.AnswerEvent(0);
             for (int i = 0; i < state.Planes.Count; i++)
             {
                 if (state.Planes[i].NeedsRepair)
