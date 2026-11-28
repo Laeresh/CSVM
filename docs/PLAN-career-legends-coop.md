@@ -130,8 +130,9 @@ Survey of the career worktree at 736ab5f40 (paths under `CSVM/src/` unless they 
 - `StartCareerFromMenu` (`Launcher.cs:2164-2177`) builds the spec from `CareerDirector.SortieOf`
   (`Session/Career/CareerDirector.cs:545-582`), a `CareerSortieSpec` (`SessionSpec.cs:137-141`)
   whose seats are `CareerSeatSpec`s (build, zone damage, fit, pilot skills; `:161-168`).
-- `SessionSpec.FromCareer` (`SessionSpec.cs:2278-2301`) nulls the campaign fields, sets `Coop=false`,
-  and `WithCareerChapter` forces `Mission="IA1"` (`:2662`), so no campaign script runs.
+- `SessionSpec.FromCareer` nulls the campaign fields (`WorldSpec.WithCareer`), sets `Coop=false`,
+  and forces `Mission="IA1"`, as `WithCareerChapter` does, so no campaign script runs. The career's
+  launch fields (`CareerSeed`, `CareerWingmanSkill`, `CareerSortie`, `Career`) live on `WorldSpec`.
 - `CareerDirector.TryCreate` (`CareerDirector.cs:690`) generates a `MissionSpec`
   (`Session/Career/MissionSpec.cs:118`) from the contract; the result reaches `EndCareerSortie`
   (`Launcher.cs:2186`).

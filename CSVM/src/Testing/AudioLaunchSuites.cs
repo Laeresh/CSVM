@@ -119,7 +119,7 @@ internal static class AudioLaunchSuites
         // ⚠ The launch's own order, the developer gain first and the mix second: reversed, this
         // suite would write bus 0 last and pass over a mix that had just overwritten it, which is
         // exactly the failure it exists to catch.
-        float silenced = MasterVolume.Resolve(Spec(new[] { "--volume=0" }).Volume, exported: false);
+        float silenced = MasterVolume.Resolve(Spec(new[] { "--volume=0" }).Host.Volume, exported: false);
         ctx.Check(silenced == 0f, $"--volume=0 resolves the developer gain to 0 ({silenced:0.###})");
         float developerDb = MasterVolume.VolumeDb(silenced);
         AudioServer.SetBusVolumeDb(0, developerDb);
@@ -138,12 +138,12 @@ internal static class AudioLaunchSuites
         // The other end of the same flag: it resolves to the resting gain, which is the value
         // ApplyMasterVolume leaves the bus untouched for, so a full-volume launch stays
         // byte-identical to one with no volume path at all.
-        float full = MasterVolume.Resolve(Spec(new[] { "--volume=1.0" }).Volume, exported: false);
+        float full = MasterVolume.Resolve(Spec(new[] { "--volume=1.0" }).Host.Volume, exported: false);
         ctx.Check(Mathf.IsEqualApprox(full, MasterVolume.Unattenuated),
             $"--volume=1.0 resolves to the resting gain ({full:0.###})");
         // An exported build's fallback is audible and a repo run's is silent, and the flag outranks
         // both, so the same command line answers the same gain either way.
-        ctx.Check(MasterVolume.Resolve(Spec(new[] { "--volume=0" }).Volume, exported: true) == 0f,
+        ctx.Check(MasterVolume.Resolve(Spec(new[] { "--volume=0" }).Host.Volume, exported: true) == 0f,
             $"and --volume=0 silences an exported build too, whose fallback is the resting gain");
         ctx.Note($"--volume=0 holds a 100/100/100/100 saved mix at or below {SilenceDb:0} dB of output");
     }

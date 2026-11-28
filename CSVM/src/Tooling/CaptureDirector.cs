@@ -34,8 +34,8 @@ public sealed class CaptureDirector
 
     public CaptureDirector(SessionSpec spec)
     {
-        _pendingShot = spec.ScreenshotPath;
-        _shotDelay = spec.ScreenshotFrames;
+        _pendingShot = spec.Probes.ScreenshotPath;
+        _shotDelay = spec.Probes.ScreenshotFrames;
     }
 
     /// <summary>A capture is still owed, every other `--screenshot`-conditioned display choice
@@ -147,7 +147,7 @@ public sealed class CaptureDirector
         }
         // A burst (z-fight debugging) writes indexed files; a single shot keeps the plain path.
         // The image is the PREVIOUS frame's render, so _00 is un-jittered and _01+ carries the dither.
-        var img = ReadFrame(viewport, spec.XrSim);
+        var img = ReadFrame(viewport, spec.Placement.XrSim);
         if (img == null)
         {
             // Backstop for any renderer-less path the arg-parse guard in Launcher._Ready doesn't
@@ -156,7 +156,7 @@ public sealed class CaptureDirector
             tree.Quit(1);
             return;
         }
-        var path = spec.ScreenshotShots > 1 ? IndexedShotPath(_pendingShot, _shotIndex) : _pendingShot;
+        var path = spec.Probes.ScreenshotShots > 1 ? IndexedShotPath(_pendingShot, _shotIndex) : _pendingShot;
         var saveErr = img.SavePng(path);
         // The frame the capture landed on, and what counted it: a session's sim clock, or the
         // rendered frames a screen with no session waited. docs/tooling.md holds why those are one
@@ -180,13 +180,13 @@ public sealed class CaptureDirector
         Log.Info("core", $"shot pixmd5={GoldenShot.PixelHash(img)} size={img.GetWidth()}x{img.GetHeight()} gpu={GoldenShot.Adapter()}");
         // No-op unless --tex-census: reads the frame just saved back as per-texture pixel counts.
         TextureDropIn.CountShot(img, path);
-        if (++_shotIndex >= spec.ScreenshotShots)
+        if (++_shotIndex >= spec.Probes.ScreenshotShots)
         {
             _pendingShot = null;
             tree.Quit();
             return;
         }
-        if (spec.JitterDeg > 0f && !spec.Fly)
+        if (spec.Placement.JitterDeg > 0f && !spec.Kind.Fly)
         {
             ApplyShotJitter(orbit, camera, spec);
         }
@@ -199,13 +199,13 @@ public sealed class CaptureDirector
     /// and only a point reproduces the orbit radius too.</summary>
     public void PrintPlacement(SessionSpec spec, List<PlayerRig> rigs, Camera3D camera, OrbitCamera orbit)
     {
-        if (!(spec.Fly || spec.Freecam || spec.AnimLab))
+        if (!(spec.Kind.Fly || spec.Kind.Freecam || spec.Kind.AnimLab))
         {
             Log.Info("core", $"placement: --pos=\"{Vec3Arg(camera.GlobalPosition)}\" --lookat=\"{Vec3Arg(orbit.OrbitCenter)}\"");
             return;
         }
         var panes = new List<PanePose>();
-        if (spec.Fly && rigs.Count > 0)
+        if (spec.Kind.Fly && rigs.Count > 0)
         {
             foreach (var rig in rigs)
             {
@@ -216,8 +216,8 @@ public sealed class CaptureDirector
         {
             panes.Add(PoseOf(camera, null));
         }
-        string world = spec.EmptyStage ? "--stage=empty" : $"--chapter={spec.Chapter}";
-        foreach (var line in PlacementLines(spec.AnimLab ? "--anim-lab" : "--freecam", world, panes,
+        string world = spec.World.EmptyStage ? "--stage=empty" : $"--chapter={spec.World.Chapter}";
+        foreach (var line in PlacementLines(spec.Kind.AnimLab ? "--anim-lab" : "--freecam", world, panes,
                      CameraController.ExternalFovDeg))
         {
             Log.Info("core", $"{line}");
@@ -305,7 +305,7 @@ public sealed class CaptureDirector
             _shotPivot = orbit.OrbitCenter;   // the point the orbit camera aims at
         }
         // Golden-angle spread so consecutive frames differ maximally.
-        float mag = Mathf.DegToRad(spec.JitterDeg);
+        float mag = Mathf.DegToRad(spec.Placement.JitterDeg);
         float phase = _shotIndex * 2.399963f;
         var rot = new Basis(Vector3.Up, mag * Mathf.Cos(phase))
                 * new Basis(baseX.Basis.X.Normalized(), mag * Mathf.Sin(phase));

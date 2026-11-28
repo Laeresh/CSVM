@@ -224,8 +224,8 @@ internal static class NetCoopGuestPlaneSuites
             return;
         }
 
-        var saved = CampaignDirector.TryCreate(Spec(root, wing, null), ctx.Zrdr, zrdr);
-        var settled = CampaignDirector.TryCreate(Spec(root, wing, told), ctx.Zrdr, zrdr);
+        var saved = CampaignDirector.TryCreate(Spec(root, wing, null).World, ctx.Zrdr, zrdr);
+        var settled = CampaignDirector.TryCreate(Spec(root, wing, told).World, ctx.Zrdr, zrdr);
         ctx.Check(saved?.WingmanNode == StockAirframes.Node(WingAirframe),
             $"ABLE-TO-FAIL CONTROL: with nothing settled the director binds the saved wingman plane ({saved?.WingmanNode})");
         ctx.Check(settled?.WingmanNode == StockAirframes.Node(CoopPlanePool.StockAirframe),

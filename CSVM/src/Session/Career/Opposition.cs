@@ -89,7 +89,7 @@ internal sealed class Opposition
     internal bool CameraFlying => _third.Any(t => t.Flight.Camera && !_down.Contains(t.Aircraft));
 
     // B16: the gang seats flown against the gang, which an EnemyFlight's Rebel indexes.
-    private IReadOnlyList<CareerSeatSpec> Rebels => _session.CareerSortie?.Rebels ?? Array.Empty<CareerSeatSpec>();
+    private IReadOnlyList<CareerSeatSpec> Rebels => _session.World.CareerSortie?.Rebels ?? Array.Empty<CareerSeatSpec>();
 
     // The jobs whose enemies are raiders on a friendly hull: torpedoes aboard, each ranking its own targets.
     private bool Raid => _director.Defence || _director.ClientDefence || _director.Escort;
@@ -101,8 +101,8 @@ internal sealed class Opposition
     /// after the wingmen, so the spawn order stays captain, wingmen, enemies, third parties.</summary>
     internal void Spawn(InstantActionDirector.ActorBuildInputs inputs)
     {
-        var livery = _session.CareerSortie?.Livery is { } militia ? MilitiaScheme(inputs, militia) : null;
-        Log.Info("core", $"career: the enemies fly {_session.CareerSortie?.Livery ?? "no faction"}'s livery ({(livery == null ? "shipped skins" : "militia paint")})");
+        var livery = _session.World.CareerSortie?.Livery is { } militia ? MilitiaScheme(inputs, militia) : null;
+        Log.Info("core", $"career: the enemies fly {_session.World.CareerSortie?.Livery ?? "no faction"}'s livery ({(livery == null ? "shipped skins" : "militia paint")})");
         foreach (var flight in _director.Mission.Enemies)
         {
             SpawnEnemy(inputs, flight, livery);

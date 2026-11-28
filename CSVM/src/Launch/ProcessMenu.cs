@@ -119,14 +119,14 @@ internal sealed class ProcessMenu(Node parent, LaunchAudio audio, NetFlight net,
         var registry = new PresentationRegistry();
         // The factories read the aid when they run, which is inside a Show. The cold start's instance
         // gets it, and the fresh instance a switch creates gets none.
-        _aid = cli.MenuStartScreen;
+        _aid = cli.Kind.MenuStartScreen;
         // --profiles= names the cabin's store as well as the flight's. A cabin launch carries the
         // flag into the flight, and the profile the cabin seated must load there.
-        var profiles = cli.ProfilesDir is { } profilesDir ? CampaignProfileStore.ForSession(profilesDir) : null;
+        var profiles = cli.World.ProfilesDir is { } profilesDir ? CampaignProfileStore.ForSession(profilesDir) : null;
         registry.Register(PresentationId.Original,
-            () => new OriginalPresentation(parent, at.DataRoot, _originalLayout!, _aid ?? string.Empty, seatInput, spec.DebugJoin, at.Data)
+            () => new OriginalPresentation(parent, at.DataRoot, _originalLayout!, _aid ?? string.Empty, seatInput, spec.Labs.DebugJoin, at.Data)
             {
-                DebugPointer = spec.DebugPointer,
+                DebugPointer = spec.Labs.DebugPointer,
                 CampaignProfiles = profiles,
             });
         var host = new MenuHost(registry, _audio, exit);
@@ -169,7 +169,7 @@ internal sealed class ProcessMenu(Node parent, LaunchAudio audio, NetFlight net,
             strings, StockAirframes.Node, _chapterCinema, _closingCinema)
         { Data = at.Data });
         // A career aid poses over a fresh scratch store with a fixed seed; no aid touches user://Careers.
-        host.Features.Add(UI.Menu.Original.OriginalCareerScreen.IsAid(cli.MenuStartScreen)
+        host.Features.Add(UI.Menu.Original.OriginalCareerScreen.IsAid(cli.Kind.MenuStartScreen)
             ? new CareerFeature(ScratchCareers(), () => StockLoadouts.Load(), () => 1, () => CareerNations.Load(), () => CareerWeather.Load(), names: () => AceNames.Load())
             : new CareerFeature(CareerStore.UserCareers, () => StockLoadouts.Load(), nations: () => CareerNations.Load(), weather: () => CareerWeather.Load(), names: () => AceNames.Load()));
         // The keymap editor writes through the per-player binding store, with player 1's stick rows split
@@ -186,7 +186,7 @@ internal sealed class ProcessMenu(Node parent, LaunchAudio audio, NetFlight net,
         door.Courses = chapter => Flight.Modes.CourseLibrary.ForLaunch(paths().DataRoot, spec.Det).Choices(chapter);
         host.Features.Add(door);
         host.AddSeat(seat);
-        string? reason = host.Select(spec.PresentationOverride);
+        string? reason = host.Select(spec.Kind.PresentationOverride);
         string why = reason == null ? "" : $" reason={reason}";
         Log.Info("ui", $"menu presentation active={host.Selected} requested={host.Requested}{why}");
         return host;

@@ -489,6 +489,10 @@ public partial class FlightController : Node3D
     /// null.</summary>
     public string? ObjectiveCategory { get; set; }
 
+    /// <summary>The message id <see cref="ObjectiveCategory"/> was resolved from, what colours the
+    /// marker.</summary>
+    public CategoryId ObjectiveCategoryId { get; set; }
+
     /// <summary>The name line a pane on a given team reads on this aircraft's marker while a mode
     /// tags it. Null falls back to <see cref="PilotName"/>, then the airframe's own name. A flag
     /// carrier is the one tag (docs/org/multiplayer-ctf.md "Markers").</summary>
@@ -3593,6 +3597,9 @@ public partial class FlightController : Node3D
         Pilot!.TorpedoLeadSpeed = IsBotSeat && GunnerAcquisition.ReadyGasbagPylon(Weapons.Loadout, Pilot.Rocketeer, Weapons.InfiniteAmmo) is { } torpedo
             ? torpedo.Weapon.Velocity ?? ProjectilePool.DefaultVelocity
             : null;
+        // A racing aircraft collides with nothing, so it avoids nothing.
+        var intruder = Modes.Racing ? null : Weapons.Projectiles?.DeepestConflict(this, Pilot.Gunner?.Target);
+        Pilot.Intruder = intruder == null ? null : (intruder.WorldPosition, intruder.WorldVelocity);
         var input = Pilot!.Next(_model, dt);
         _throttleSetting = input.Throttle;
         _leverGap = _throttleSetting - _throttle;

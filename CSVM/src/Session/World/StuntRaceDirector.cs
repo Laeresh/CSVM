@@ -52,14 +52,14 @@ internal sealed class StuntRaceDirector
     {
         // A stunt run races once it has a second seat, a network guest's included. A lobby Stunt
         // Race races even a host left alone.
-        if (field.SeatRigs.Count < 2 && spec.MissionType != DogfightMissionType.StuntRace)
+        if (field.SeatRigs.Count < 2 && spec.Match.MissionType != DogfightMissionType.StuntRace)
         {
             return null;
         }
 
         // A --debug-scoreboard race closes its window at once: its staggered forced finishes then
         // run as the final run, and the last wakes the board.
-        var race = new StuntRace(spec.DebugScoreboard ? 0f : spec.StuntRaceMinutes * 60f, zoneCount);
+        var race = new StuntRace(spec.Labs.DebugScoreboard ? 0f : spec.Match.StuntRaceMinutes * 60f, zoneCount);
         var director = new StuntRaceDirector(spec, field, race, openLink(race));
         if (director.Link is { } link)
         {
@@ -90,7 +90,7 @@ internal sealed class StuntRaceDirector
         }
 
         // --debug-race-end poses a split screen race's board as a network one's, P2 left.
-        string? posed = Link == null ? _spec.DebugRaceEnd : null;
+        string? posed = Link == null ? _spec.Labs.DebugRaceEnd : null;
         if (posed != null)
         {
             race.BestImproved += racer => _ = racer.Index == 1 && race.MarkLeft(1);
@@ -106,8 +106,8 @@ internal sealed class StuntRaceDirector
             }
         }
 
-        var bests = ScoreStore.ForSession(_spec.ScoresPath, _spec.ScoresThrowaway);
-        race.BestImproved += racer => RecordBest(bests, racer, course: _spec.Course != null);
+        var bests = ScoreStore.ForSession(_spec.World.ScoresPath, _spec.ScoresThrowaway);
+        race.BestImproved += racer => RecordBest(bests, racer, course: _spec.Kind.Course != null);
         race.BeginOpening(OpeningSeconds(inputs.FirstCount));
         Log.Info("flight", $"stunt race: {_field.SeatRigs.Count} pilots over {race.ZoneCount} danger zones, a {StuntRace.FormatClock(race.WindowSeconds)} time attack, best run ranks{(race.Replicated ? ", the host's board and window replicated here" : "")}");
     }

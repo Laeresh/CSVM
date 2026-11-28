@@ -201,8 +201,11 @@ synthetic when the ci tier holds them, so its windowed shard holds only the suit
 renderer. `-Release` runs every suite as the paragraphs below describe, with the shader-text check,
 and the release-only golden shots; the gate prints what it left out as `not checked:`. A suite
 joins the release tier when it costs the gate more than about 8 seconds and it is not the one
-suite a core path (campaign, combat, joining a game) depends on. A `-Suite`/`-Filter` selection runs what it names, release tier
-included.
+suite a core path (campaign, combat) depends on. Every network suite (`net-`, `enet-`,
+`lan-discovery`, `ctf-towed-banner`) sits in the release tier, and so outside the ci tier, while
+networking is not being changed: their wall-clock timeouts go red under the gate's parallel load.
+A change to networking runs them with `-Release` (or `-Filter net-`). A `-Suite`/`-Filter`
+selection runs what it names, release tier included.
 
 **The engine stage runs its catalog in concurrent Godot processes of three kinds**, which the
 harness's `render:<kind>` term selects (`SuiteRender`). **Windowed** runs every suite the

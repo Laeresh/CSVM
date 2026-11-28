@@ -114,7 +114,7 @@ internal sealed class VegetationStage
         // A script switching an island on or off rebuilds both on the next frame, from the ground then standing.
         if (Clutter?.Vegetation is { } picks)
             Clutter.FollowGround(t => CanopyMask.IsCanopy(picks, t) || picks.CoverFor(t) != null, () => _groundSwitched = true);
-        bool wanted = (_spec.CanopyClumps ?? Mech3.CanopyClumps.DefaultOn(_spec.Chapter)) && VegetationQualitySetting.RichOn;
+        bool wanted = (_spec.Look.CanopyClumps ?? Mech3.CanopyClumps.DefaultOn(_spec.World.Chapter)) && VegetationQualitySetting.RichOn;
         if (CanopyClumpField != null && (!wanted || rebake))
         {
             Drop(CanopyClumpField.Root);
@@ -129,7 +129,7 @@ internal sealed class VegetationStage
         if (!wanted || CanopyClumpField != null || _textures == null
             || Clutter?.ExportedKinds is not { } kinds || Clutter.Vegetation is not { } entry || Clutter.Canopy() is not { } mask)
             return;
-        string chapter = _spec.Chapter?.ToUpperInvariant() ?? "";
+        string chapter = _spec.World.Chapter?.ToUpperInvariant() ?? "";
         CanopyClumpField = Mech3.CanopyClumps.Build(mask, kinds, entry, _textures, card => Mech3.CanopyClumps.TileFor(chapter, card), chapter, Clutter.Hangars);
         if (CanopyClumpField == null)
             return;
@@ -157,7 +157,7 @@ internal sealed class VegetationStage
             return;
         if (cards && GroundCoverCards == null)
         {
-            GroundCoverCards = Mech3.GroundCover.Build(Clutter.Gamez, _textures, Clutter.Mask, entry, _spec.Chapter ?? "", Clutter.SwitchedOff(), Clutter.Hangars);
+            GroundCoverCards = Mech3.GroundCover.Build(Clutter.Gamez, _textures, Clutter.Mask, entry, _spec.World.Chapter ?? "", Clutter.SwitchedOff(), Clutter.Hangars);
             if (GroundCoverCards != null)
                 _plane.AddChild(GroundCoverCards.Root);
         }

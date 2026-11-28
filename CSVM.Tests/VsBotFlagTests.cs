@@ -32,7 +32,7 @@ public sealed class VsBotFlagTests
                 new VsBotEntry(null, NetBotSkill.Veteran, 0, ""),
                 new VsBotEntry(null, NetBotSkill.Veteran, 0, ""),
             },
-            s.VsBots);
+            s.Match.VsBots);
         Assert.DoesNotContain(s.Warnings, w => w.Message.Contains("--vs-bot", StringComparison.Ordinal));
     }
 
@@ -43,7 +43,7 @@ public sealed class VsBotFlagTests
     public void RandomOrNoPlaneAsksForRandom(string plane)
     {
         var s = SessionSpec.Parse(new[] { "--vs", Host, $"--vs-bot={plane}:skill=ace" });
-        Assert.Equal(new VsBotEntry(null, NetBotSkill.Ace, 0, ""), Assert.Single(s.VsBots));
+        Assert.Equal(new VsBotEntry(null, NetBotSkill.Ace, 0, ""), Assert.Single(s.Match.VsBots));
         Assert.DoesNotContain(s.Warnings, w => w.Message.Contains("--vs-bot", StringComparison.Ordinal));
     }
 
@@ -54,7 +54,7 @@ public sealed class VsBotFlagTests
     public void SkillTakesTheDifficultyVocabulary(string word, NetBotSkill want)
     {
         var s = SessionSpec.Parse(new[] { "--vs", Host, $"--vs-bot=:skill={word}" });
-        Assert.Equal(want, Assert.Single(s.VsBots).Skill);
+        Assert.Equal(want, Assert.Single(s.Match.VsBots).Skill);
     }
 
     [Theory]
@@ -65,7 +65,7 @@ public sealed class VsBotFlagTests
     public void AnUnreadablePartKeepsItsDefaultAndIsNamed(string entry)
     {
         var s = SessionSpec.Parse(new[] { "--vs", Host, $"--vs-bot={entry}" });
-        Assert.Equal(new VsBotEntry(null, NetBotSkill.Veteran, 0, ""), Assert.Single(s.VsBots));
+        Assert.Equal(new VsBotEntry(null, NetBotSkill.Veteran, 0, ""), Assert.Single(s.Match.VsBots));
         Assert.Contains(s.Warnings, w => w.Category == "core" && w.Message.StartsWith("--vs-bot:", StringComparison.Ordinal));
     }
 
@@ -77,7 +77,7 @@ public sealed class VsBotFlagTests
     public void APlaneIsKeptAsWrittenForTheSeating(string plane)
     {
         var s = SessionSpec.Parse(new[] { "--vs", Host, $"--vs-bot={plane}" });
-        Assert.Equal(new VsBotEntry(plane, NetBotSkill.Veteran, 0, ""), Assert.Single(s.VsBots));
+        Assert.Equal(new VsBotEntry(plane, NetBotSkill.Veteran, 0, ""), Assert.Single(s.Match.VsBots));
         Assert.DoesNotContain(s.Warnings, w => w.Message.Contains("--vs-bot", StringComparison.Ordinal));
     }
 
@@ -87,7 +87,7 @@ public sealed class VsBotFlagTests
     public void AnUnreadableCountAddsNone(string value)
     {
         var s = SessionSpec.Parse(new[] { "--vs", Host, $"--vs-bots={value}" });
-        Assert.Empty(s.VsBots);
+        Assert.Empty(s.Match.VsBots);
         Assert.Contains(s.Warnings, w => w.Message.StartsWith("--vs-bots:", StringComparison.Ordinal));
     }
 
@@ -95,19 +95,19 @@ public sealed class VsBotFlagTests
     public void TheLastBotListWins()
     {
         var s = SessionSpec.Parse(new[] { "--vs", Host, "--vs-bot=player_fury,player_kestrel", "--vs-bot=player_warhawk" });
-        Assert.Equal("player_warhawk", Assert.Single(s.VsBots).Plane);
+        Assert.Equal("player_warhawk", Assert.Single(s.Match.VsBots).Plane);
     }
 
     [Fact]
     public void AGuestSeatsNoBots()
     {
         var s = SessionSpec.Parse(new[] { "--vs", "--vs-bots=3", "--net-join=127.0.0.1:47600" });
-        Assert.Empty(s.VsBots);
+        Assert.Empty(s.Match.VsBots);
         Assert.Contains(s.Warnings, w => w.Category == "core"
             && w.Message.Contains("a guest flies the host's roster", StringComparison.Ordinal));
 
         // ABLE-TO-FAIL CONTROL: the same flag on a host seats them.
-        Assert.Equal(3, SessionSpec.Parse(new[] { "--vs", "--vs-bots=3", Host }).VsBots.Count);
+        Assert.Equal(3, SessionSpec.Parse(new[] { "--vs", "--vs-bots=3", Host }).Match.VsBots.Count);
     }
 
     [Theory]
@@ -116,12 +116,12 @@ public sealed class VsBotFlagTests
     public void ObjectiveTypesSeatBotsOnAHostAlone(string type)
     {
         var hosted = SessionSpec.Parse(new[] { "--vs", type, "--vs-bots=2", Host });
-        Assert.Equal(2, hosted.VsBots.Count);
+        Assert.Equal(2, hosted.Match.VsBots.Count);
         Assert.DoesNotContain(hosted.Warnings, w => w.Message.Contains("--vs-bot", StringComparison.Ordinal));
 
         // ABLE-TO-FAIL CONTROL: a local match never runs the flags or the hulls, so it seats none.
         var local = SessionSpec.Parse(new[] { "--vs", type, "--vs-bots=2" });
-        Assert.Empty(local.VsBots);
+        Assert.Empty(local.Match.VsBots);
         Assert.Contains(local.Warnings, w => w.Category == "core"
             && w.Message.Contains("seats bots only beside --net-host", StringComparison.Ordinal));
     }
@@ -137,12 +137,12 @@ public sealed class VsBotFlagTests
                 new VsBotEntry(null, NetBotSkill.Veteran, 0, ""),
                 new VsBotEntry(null, NetBotSkill.Veteran, 0, ""),
             },
-            s.VsBots);
+            s.Match.VsBots);
         Assert.DoesNotContain(s.Warnings, w => w.Message.Contains("--vs-bot", StringComparison.Ordinal));
 
         // A local field is cut by its panes alone, as a host's is before its guests arrive.
         var full = SessionSpec.Parse(new[] { "--vs", "--players=3", "--vs-bots=20" });
-        Assert.Equal(NetSeats.MaxPlayers - 3, full.VsBots.Count);
+        Assert.Equal(NetSeats.MaxPlayers - 3, full.Match.VsBots.Count);
     }
 
     [Fact]
@@ -173,7 +173,7 @@ public sealed class VsBotFlagTests
     public void BotsNeedTheDogfight()
     {
         var s = SessionSpec.Parse(new[] { "--fly", Host, "--vs-bots=2" });
-        Assert.Empty(s.VsBots);
+        Assert.Empty(s.Match.VsBots);
         Assert.Contains(s.Warnings, w => w.Message.Contains("without --vs", StringComparison.Ordinal));
     }
 
@@ -183,13 +183,13 @@ public sealed class VsBotFlagTests
         foreach (var args in new[] { new[] { "--stunt", "--vs-bots=2" }, new[] { "--stunt", Host, "--vs-bots=2" }, new[] { "--stunt", "--ia=C1/IA1", "--vs-bots=2" } })
         {
             var s = SessionSpec.Parse(args);
-            Assert.Equal(2, s.VsBots.Count);
+            Assert.Equal(2, s.Match.VsBots.Count);
             Assert.DoesNotContain(s.Warnings, w => w.Message.Contains("--vs-bot", StringComparison.Ordinal));
         }
 
         // ABLE-TO-FAIL CONTROL: the same bots on a free flight are refused.
         var free = SessionSpec.Parse(new[] { "--fly", "--vs-bots=2" });
-        Assert.Empty(free.VsBots);
+        Assert.Empty(free.Match.VsBots);
         Assert.Contains(free.Warnings, w => w.Message.Contains("without --vs or --stunt", StringComparison.Ordinal));
     }
 
@@ -197,7 +197,7 @@ public sealed class VsBotFlagTests
     public void TheFieldIsCutToTheSeatsThisMachineLeaves()
     {
         var s = SessionSpec.Parse(new[] { "--vs", Host, "--players=4", "--vs-bots=20" });
-        Assert.Equal(NetSeats.MaxPlayers - 4, s.VsBots.Count);
+        Assert.Equal(NetSeats.MaxPlayers - 4, s.Match.VsBots.Count);
         Assert.Contains(s.Warnings, w => w.Message.Contains("seating the first 12", StringComparison.Ordinal));
     }
 
@@ -232,7 +232,7 @@ public sealed class VsBotFlagTests
             roster.Add(new NetSeat { PeerId = peer, SeatIndex = roster.Count, Callsign = $"guest {peer}" });
         }
 
-        var bots = Enumerable.Range(1, 3).Select(i => new SeatedBot("player_bhawk", NetBotSkill.Veteran, 0, SessionSpec.BotCallsign(i)));
+        var bots = Enumerable.Range(1, 3).Select(i => new SeatedBot("player_bhawk", NetBotSkill.Veteran, 0, MatchSpec.BotCallsign(i)));
         Assert.Equal(2, NetSeats.AddBots(roster, 0, bots));
         Assert.Equal(NetSeats.MaxPlayers, roster.Count);
         Assert.Equal("Bot 1", roster[^1].Callsign);

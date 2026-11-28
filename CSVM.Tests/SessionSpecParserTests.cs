@@ -56,12 +56,12 @@ public class SessionSpecParserTests
     [Fact]
     public void APlaneListIsCommaSeparatedAndTrimmed()
     {
-        Assert.Equal(new[] { "player_bhawk" }, SessionSpec.ParsePlanes("player_bhawk"));
+        Assert.Equal(new[] { "player_bhawk" }, AircraftSpec.ParsePlanes("player_bhawk"));
         Assert.Equal(new[] { "player_bhawk", "player_fury" },
-            SessionSpec.ParsePlanes(" player_bhawk , player_fury "));
+            AircraftSpec.ParsePlanes(" player_bhawk , player_fury "));
         // Empty entries are dropped rather than becoming a nameless player.
-        Assert.Equal(new[] { "player_bhawk" }, SessionSpec.ParsePlanes("player_bhawk,,"));
-        Assert.Empty(SessionSpec.ParsePlanes(""));
+        Assert.Equal(new[] { "player_bhawk" }, AircraftSpec.ParsePlanes("player_bhawk,,"));
+        Assert.Empty(AircraftSpec.ParsePlanes(""));
     }
 
     /// <summary>5 has no perspective of its own (the middle of the pad is the chase camera), and
@@ -81,7 +81,7 @@ public class SessionSpecParserTests
     [Fact]
     public void AHoldIsOneScriptedSequencePerPlayer()
     {
-        var sets = SessionSpec.ParseHold("0,0,0,1@2;0.5,0,0,1|0,1,0,0.5");
+        var sets = AircraftSpec.ParseHold("0,0,0,1@2;0.5,0,0,1|0,1,0,0.5");
         Assert.Equal(2, sets.Length);
 
         // Player one: two segments, the first held for two seconds, the last held forever.
@@ -100,7 +100,7 @@ public class SessionSpecParserTests
     [Fact]
     public void AHoldReadsPitchRollYawThrottleInThatOrder()
     {
-        var input = SessionSpec.ParseHold("0.1,0.2,0.3,0.4")[0][0].Item1;
+        var input = AircraftSpec.ParseHold("0.1,0.2,0.3,0.4")[0][0].Item1;
         Assert.Equal(0.1f, input.Pitch);
         Assert.Equal(0.2f, input.Roll);
         Assert.Equal(0.3f, input.Yaw);
@@ -112,18 +112,18 @@ public class SessionSpecParserTests
     [Fact]
     public void ALeverScheduleReadsEighthsInTimeOrder()
     {
-        var steps = SessionSpec.ParseLever("8@10;0@0;4@12.5");
+        var steps = AircraftSpec.ParseLever("8@10;0@0;4@12.5");
         Assert.Equal(3, steps.Length);
         Assert.Equal((0f, 0f), steps[0]);
         Assert.Equal((10f, 1f), steps[1]);
         Assert.Equal((12.5f, 0.5f), steps[2]);
 
         // An eighth outside the digit row's own range clamps rather than opening the lever past full.
-        Assert.Equal(1f, SessionSpec.ParseLever("12@1")[0].Lever);
-        Assert.Equal(0f, SessionSpec.ParseLever("-3@1")[0].Lever);
+        Assert.Equal(1f, AircraftSpec.ParseLever("12@1")[0].Lever);
+        Assert.Equal(0f, AircraftSpec.ParseLever("-3@1")[0].Lever);
 
         // No '@' is a press at the spawn, the "start at this eighth" form.
-        Assert.Equal((0f, 0.25f), Assert.Single(SessionSpec.ParseLever("2")));
+        Assert.Equal((0f, 0.25f), Assert.Single(AircraftSpec.ParseLever("2")));
     }
 
     /// <summary>Three colour slots, body, dark trim, light trim, and a missing one repeats the
@@ -131,13 +131,13 @@ public class SessionSpecParserTests
     [Fact]
     public void APaintColourRepeatsTheLastSlotGiven()
     {
-        var one = SessionSpec.ParsePaintColors("255,0,0");
+        var one = AircraftSpec.ParsePaintColors("255,0,0");
         Assert.Equal(3, one.Length);
         Assert.Equal(one[0], one[1]);
         Assert.Equal(one[0], one[2]);
         Assert.Equal(PaintScheme.FromBytes(255, 0, 0), one[0]);
 
-        var two = SessionSpec.ParsePaintColors("255,0,0/0,255,0");
+        var two = AircraftSpec.ParsePaintColors("255,0,0/0,255,0");
         Assert.Equal(PaintScheme.FromBytes(255, 0, 0), two[0]);
         Assert.Equal(PaintScheme.FromBytes(0, 255, 0), two[1]);
         Assert.Equal(two[1], two[2]);
@@ -146,9 +146,9 @@ public class SessionSpecParserTests
     [Fact]
     public void APaintDecalRepeatsTheLastSlotGiven()
     {
-        Assert.Equal(new[] { 4, 4, 4 }, SessionSpec.ParsePaintDecals("4"));
-        Assert.Equal(new[] { 1, 2, 2 }, SessionSpec.ParsePaintDecals("1,2"));
-        Assert.Equal(new[] { 1, 2, 3 }, SessionSpec.ParsePaintDecals("1,2,3"));
+        Assert.Equal(new[] { 4, 4, 4 }, AircraftSpec.ParsePaintDecals("4"));
+        Assert.Equal(new[] { 1, 2, 2 }, AircraftSpec.ParsePaintDecals("1,2"));
+        Assert.Equal(new[] { 1, 2, 3 }, AircraftSpec.ParsePaintDecals("1,2,3"));
     }
 
     /// <summary>A damage preset is part:fraction; a value above 1 reads as a percent, and everything
@@ -156,7 +156,7 @@ public class SessionSpecParserTests
     [Fact]
     public void ADamagePresetTakesFractionsOrPercents()
     {
-        var preset = SessionSpec.ParseDamagePreset("nose:0.25, leftwing:40, tail:300, rudder:-2");
+        var preset = AircraftSpec.ParseDamagePreset("nose:0.25, leftwing:40, tail:300, rudder:-2");
         Assert.Equal(4, preset.Count);
         Assert.Equal(("nose", 0.25f), preset[0]);
         Assert.Equal(("leftwing", 0.4f), preset[1]);
@@ -170,7 +170,7 @@ public class SessionSpecParserTests
     public void AMalformedDamagePairIsSkippedAndReported()
     {
         var rejected = new System.Collections.Generic.List<string>();
-        var preset = SessionSpec.ParseDamagePreset("nose:0.25,garbage,tail:notanumber", rejected);
+        var preset = AircraftSpec.ParseDamagePreset("nose:0.25,garbage,tail:notanumber", rejected);
 
         Assert.Single(preset);
         Assert.Equal(new[] { "garbage", "tail:notanumber" }, rejected);
@@ -186,11 +186,11 @@ public class SessionSpecParserTests
             "--damage=nose:50", "--paint-decal=1,2", "--hold=0,0,0,1", "--pos=1,2,3",
             "--lever=0@0;8@10",
         });
-        Assert.Equal(("nose", 0.5f), Assert.Single(s.DamagePreset!));
-        Assert.Equal(new[] { 1, 2, 2 }, s.PaintDecalOverride);
-        Assert.Single(s.HoldSets!);
-        Assert.Equal(2, s.LeverSteps!.Count);
-        Assert.Equal(new Vector3(1, 2, 3), s.Pos);
+        Assert.Equal(("nose", 0.5f), Assert.Single(s.Aircraft.DamagePreset!));
+        Assert.Equal(new[] { 1, 2, 2 }, s.Aircraft.PaintDecalOverride);
+        Assert.Single(s.Aircraft.HoldSets!);
+        Assert.Equal(2, s.Aircraft.LeverSteps!.Count);
+        Assert.Equal(new Vector3(1, 2, 3), s.Placement.Pos);
     }
 
     /// <summary>The B5/E16 grammar: `--ai=plane[:net][:accent=id][:def=name],…` splits into
@@ -200,21 +200,21 @@ public class SessionSpecParserTests
     public void AiEntriesCarryTheirOptionalNetReference()
     {
         var s = SessionSpec.Parse(new[] { "--ai=player_fury:M4ReinfAce,player_bhawk,ebrigand:10,edevast:" });
-        Assert.Equal(4, s.AiPlanes!.Count);
-        Assert.Equal(new AiPlaneEntry("player_fury", "M4ReinfAce"), s.AiPlanes[0]);
-        Assert.Equal(new AiPlaneEntry("player_bhawk"), s.AiPlanes[1]);
-        Assert.Equal(new AiPlaneEntry("ebrigand", "10"), s.AiPlanes[2]);
-        Assert.Equal(new AiPlaneEntry("edevast"), s.AiPlanes[3]);
+        Assert.Equal(4, s.Aircraft.AiPlanes!.Count);
+        Assert.Equal(new AiPlaneEntry("player_fury", "M4ReinfAce"), s.Aircraft.AiPlanes[0]);
+        Assert.Equal(new AiPlaneEntry("player_bhawk"), s.Aircraft.AiPlanes[1]);
+        Assert.Equal(new AiPlaneEntry("ebrigand", "10"), s.Aircraft.AiPlanes[2]);
+        Assert.Equal(new AiPlaneEntry("edevast"), s.Aircraft.AiPlanes[3]);
 
         var a = SessionSpec.Parse(new[] { "--ai=player_fury:M4ReinfAce:accent=12,ebrigand:accent=14,edevast:accent=12:7" });
-        Assert.Equal(new AiPlaneEntry("player_fury", "M4ReinfAce", 12), a.AiPlanes![0]);
-        Assert.Equal(new AiPlaneEntry("ebrigand", null, 14), a.AiPlanes[1]);
-        Assert.Equal(new AiPlaneEntry("edevast", "7", 12), a.AiPlanes[2]);
+        Assert.Equal(new AiPlaneEntry("player_fury", "M4ReinfAce", 12), a.Aircraft.AiPlanes![0]);
+        Assert.Equal(new AiPlaneEntry("ebrigand", null, 14), a.Aircraft.AiPlanes[1]);
+        Assert.Equal(new AiPlaneEntry("edevast", "7", 12), a.Aircraft.AiPlanes[2]);
 
         // The militia variant an AI flies: its own weapons, paint and skills come off that def.
         var d = SessionSpec.Parse(new[] { "--ai=player_warhawk:def=bhatwarhawk:accent=12,player_fury:def=secfury" });
-        Assert.Equal(new AiPlaneEntry("player_warhawk", null, 12, "bhatwarhawk"), d.AiPlanes![0]);
-        Assert.Equal(new AiPlaneEntry("player_fury", null, null, "secfury"), d.AiPlanes[1]);
+        Assert.Equal(new AiPlaneEntry("player_warhawk", null, 12, "bhatwarhawk"), d.Aircraft.AiPlanes![0]);
+        Assert.Equal(new AiPlaneEntry("player_fury", null, null, "secfury"), d.Aircraft.AiPlanes[1]);
     }
 
     /// <summary>BL-742's squadron tokens: `n=` counts an entry's planes, `team=` puts two entries
@@ -228,17 +228,17 @@ public class SessionSpecParserTests
         {
             "--ai=player_warhawk:n=4:team=2:def=bhatwarhawk,player_fury:n=4:team=3",
         });
-        Assert.Equal(new AiPlaneEntry("player_warhawk", null, null, "bhatwarhawk", 2, 4), s.AiPlanes![0]);
-        Assert.Equal(new AiPlaneEntry("player_fury", Team: 3, Count: 4), s.AiPlanes[1]);
+        Assert.Equal(new AiPlaneEntry("player_warhawk", null, null, "bhatwarhawk", 2, 4), s.Aircraft.AiPlanes![0]);
+        Assert.Equal(new AiPlaneEntry("player_fury", Team: 3, Count: 4), s.Aircraft.AiPlanes[1]);
 
         var p = SessionSpec.Parse(new[] { "--ai=player_fury:pos=10/300/-20,player_bhawk" });
-        Assert.Equal(new Vector3(10f, 300f, -20f), p.AiPlanes![0].Pos);
-        Assert.Null(p.AiPlanes[1].Pos);
-        Assert.Equal(1, p.AiPlanes[1].Count);
-        Assert.Null(p.AiPlanes[1].Team);
+        Assert.Equal(new Vector3(10f, 300f, -20f), p.Aircraft.AiPlanes![0].Pos);
+        Assert.Null(p.Aircraft.AiPlanes[1].Pos);
+        Assert.Equal(1, p.Aircraft.AiPlanes[1].Count);
+        Assert.Null(p.Aircraft.AiPlanes[1].Team);
 
         // A count below one would spawn nothing from an entry that names a plane.
-        Assert.Equal(1, SessionSpec.Parse(new[] { "--ai=player_fury:n=0" }).AiPlanes![0].Count);
+        Assert.Equal(1, SessionSpec.Parse(new[] { "--ai=player_fury:n=0" }).Aircraft.AiPlanes![0].Count);
     }
 
     /// <summary>BL-742's zeppelin graft: `--zep=chapter/mission:record` takes the chapter and
@@ -249,18 +249,18 @@ public class SessionSpecParserTests
     public void ZepGraftTakesItsChapterAndMissionWithIt()
     {
         var s = SessionSpec.Parse(new[] { "--stage=empty", "--fly", "--zep=C4/M03:piratezep:team=1" });
-        Assert.NotNull(s.Zep);
-        Assert.Equal(new ZepStageSpec("C4", "M03", "piratezep", 1), s.Zep!.Value);
-        Assert.Equal("C4", s.Chapter);
-        Assert.Equal("M03", s.Mission);
+        Assert.NotNull(s.World.Zep);
+        Assert.Equal(new ZepStageSpec("C4", "M03", "piratezep", 1), s.World.Zep!.Value);
+        Assert.Equal("C4", s.World.Chapter);
+        Assert.Equal("M03", s.World.Mission);
 
         var p = SessionSpec.Parse(new[]
         {
             "--stage=empty", "--fly", "--zep=C2/M01:hk_zep:pos=100/700/-50",
         });
-        Assert.Equal(new Vector3(100f, 700f, -50f), p.Zep!.Value.Pos);
-        Assert.Null(p.Zep!.Value.Team);
-        Assert.Null(p.Zep!.Value.Net);
+        Assert.Equal(new Vector3(100f, 700f, -50f), p.World.Zep!.Value.Pos);
+        Assert.Null(p.World.Zep!.Value.Team);
+        Assert.Null(p.World.Zep!.Value.Net);
 
         // net= names the stage's built-in ring, the one patrol net a chapter-less session has, so
         // a grafted airship can fly a route instead of station-keeping on its seat.
@@ -268,17 +268,17 @@ public class SessionSpecParserTests
         {
             "--stage=empty", "--fly", $"--zep=C2/M01:hk_zep:net={EmptyStage.PatrolNetName}",
         });
-        Assert.Equal(EmptyStage.PatrolNetName, n.Zep!.Value.Net);
-        Assert.NotNull(EmptyStage.ResolveNet(n.Zep!.Value.Net!));
+        Assert.Equal(EmptyStage.PatrolNetName, n.World.Zep!.Value.Net);
+        Assert.NotNull(EmptyStage.ResolveNet(n.World.Zep!.Value.Net!));
 
         // A chapter world places its own airships; grafting one on again would be two hulls under
         // one node name, so the flag is dropped rather than obeyed.
         var w = SessionSpec.Parse(new[] { "--fly", "--chapter=C4", "--zep=C4/M03:piratezep" });
-        Assert.Null(w.Zep);
+        Assert.Null(w.World.Zep);
 
         foreach (string bad in new[] { "--zep=C4:piratezep", "--zep=C4/M03", "--zep=C4/M03:" })
         {
-            Assert.Null(SessionSpec.Parse(new[] { "--stage=empty", "--fly", bad }).Zep);
+            Assert.Null(SessionSpec.Parse(new[] { "--stage=empty", "--fly", bad }).World.Zep);
         }
     }
 
@@ -287,11 +287,11 @@ public class SessionSpecParserTests
     [Fact]
     public void AiAttackCarriesAClampedSkillRating()
     {
-        Assert.Null(SessionSpec.Parse(new[] { "--fly" }).AiAttackSkill);
-        Assert.Equal(5, SessionSpec.Parse(new[] { "--ai-attack" }).AiAttackSkill);
-        Assert.Equal(9, SessionSpec.Parse(new[] { "--ai-attack=9" }).AiAttackSkill);
-        Assert.Equal(1, SessionSpec.Parse(new[] { "--ai-attack=0" }).AiAttackSkill);
-        Assert.Equal(9, SessionSpec.Parse(new[] { "--ai-attack=42" }).AiAttackSkill);
+        Assert.Null(SessionSpec.Parse(new[] { "--fly" }).Aircraft.AiAttackSkill);
+        Assert.Equal(5, SessionSpec.Parse(new[] { "--ai-attack" }).Aircraft.AiAttackSkill);
+        Assert.Equal(9, SessionSpec.Parse(new[] { "--ai-attack=9" }).Aircraft.AiAttackSkill);
+        Assert.Equal(1, SessionSpec.Parse(new[] { "--ai-attack=0" }).Aircraft.AiAttackSkill);
+        Assert.Equal(9, SessionSpec.Parse(new[] { "--ai-attack=42" }).Aircraft.AiAttackSkill);
     }
 
     [Fact]
@@ -309,12 +309,12 @@ public class SessionSpecParserTests
     [Fact]
     public void HitchInjectParsesMagnitudeFormAndFrame()
     {
-        Assert.Equal((50f, false, SessionSpec.Parse(new[] { "--hitch-inject=50" }).HitchInjectFrame),
-            SessionSpec.ParseHitchInject("50"));
-        Assert.Equal((50f, false, 120), SessionSpec.ParseHitchInject("50@120"));
-        Assert.Equal((50f, true, 120), SessionSpec.ParseHitchInject("alloc:50@120"));
-        Assert.Equal((5f, true, SessionSpec.Parse(new[] { "--hitch-inject=alloc:5" }).HitchInjectFrame),
-            SessionSpec.ParseHitchInject("alloc:5"));
+        Assert.Equal((50f, false, SessionSpec.Parse(new[] { "--hitch-inject=50" }).Host.HitchInjectFrame),
+            HostSpec.ParseHitchInject("50"));
+        Assert.Equal((50f, false, 120), HostSpec.ParseHitchInject("50@120"));
+        Assert.Equal((50f, true, 120), HostSpec.ParseHitchInject("alloc:50@120"));
+        Assert.Equal((5f, true, SessionSpec.Parse(new[] { "--hitch-inject=alloc:5" }).Host.HitchInjectFrame),
+            HostSpec.ParseHitchInject("alloc:5"));
     }
 
     /// <summary>The same grammar reaching the spec through its flag: absent by default (so B4's
@@ -322,17 +322,17 @@ public class SessionSpecParserTests
     [Fact]
     public void TheHitchInjectFlagReachesTheSpec()
     {
-        Assert.Null(SessionSpec.Parse(new[] { "--fly" }).HitchInjectMs);
+        Assert.Null(SessionSpec.Parse(new[] { "--fly" }).Host.HitchInjectMs);
 
         var s = SessionSpec.Parse(new[] { "--hitch-inject=50@120" });
-        Assert.Equal(50f, s.HitchInjectMs);
-        Assert.False(s.HitchInjectAlloc);
-        Assert.Equal(120, s.HitchInjectFrame);
+        Assert.Equal(50f, s.Host.HitchInjectMs);
+        Assert.False(s.Host.HitchInjectAlloc);
+        Assert.Equal(120, s.Host.HitchInjectFrame);
 
         var a = SessionSpec.Parse(new[] { "--hitch-inject=alloc:5@30" });
-        Assert.Equal(5f, a.HitchInjectMs);
-        Assert.True(a.HitchInjectAlloc);
-        Assert.Equal(30, a.HitchInjectFrame);
+        Assert.Equal(5f, a.Host.HitchInjectMs);
+        Assert.True(a.Host.HitchInjectAlloc);
+        Assert.Equal(30, a.Host.HitchInjectFrame);
     }
 
     /// <summary>The menu-presentation flag: absent by default, and the override carries whatever
@@ -340,8 +340,8 @@ public class SessionSpecParserTests
     [Fact]
     public void PresentationOverrideReachesTheSpec()
     {
-        Assert.Null(SessionSpec.Parse(new[] { "--fly" }).PresentationOverride);
-        Assert.Equal("original", SessionSpec.Parse(new[] { "--presentation=original" }).PresentationOverride);
+        Assert.Null(SessionSpec.Parse(new[] { "--fly" }).Kind.PresentationOverride);
+        Assert.Equal("original", SessionSpec.Parse(new[] { "--presentation=original" }).Kind.PresentationOverride);
     }
 
     /// <summary>A join value is an address with an optional port. An IPv6 address is bracketed,
@@ -358,7 +358,7 @@ public class SessionSpecParserTests
     [InlineData("127.0.0.1:notaport", "127.0.0.1", 47500)]
     public void AJoinValueSplitsIntoAnAddressAndAPort(string value, string address, int port)
     {
-        var parsed = SessionSpec.ParseJoin(value);
+        var parsed = MatchSpec.ParseJoin(value);
         Assert.Equal(address, parsed.Host);
         Assert.Equal(port, parsed.Port);
     }
@@ -374,7 +374,7 @@ public class SessionSpecParserTests
     [InlineData("", "*", 47500)]
     public void AHostValueSplitsIntoABindAddressAndAPort(string value, string bind, int port)
     {
-        var parsed = SessionSpec.ParseHost(value);
+        var parsed = MatchSpec.ParseHost(value);
         Assert.Equal(bind, parsed.Bind);
         Assert.Equal(port, parsed.Port);
     }
@@ -385,21 +385,21 @@ public class SessionSpecParserTests
     public void TheNetworkFlagsReachTheSpec()
     {
         var local = SessionSpec.Parse(new[] { "--vs" });
-        Assert.Null(local.NetHostPort);
-        Assert.Null(local.NetJoin);
-        Assert.Equal("*", local.NetHostBind);
+        Assert.Null(local.Match.NetHostPort);
+        Assert.Null(local.Match.NetJoin);
+        Assert.Equal("*", local.Match.NetHostBind);
 
         var bare = SessionSpec.Parse(new[] { "--vs", "--net-host" });
-        Assert.Equal(47500, bare.NetHostPort);
-        Assert.Equal("*", bare.NetHostBind);
+        Assert.Equal(47500, bare.Match.NetHostPort);
+        Assert.Equal("*", bare.Match.NetHostBind);
 
         var host = SessionSpec.Parse(new[] { "--vs", "--net-host=127.0.0.1:47600" });
-        Assert.Equal(47600, host.NetHostPort);
-        Assert.Equal("127.0.0.1", host.NetHostBind);
+        Assert.Equal(47600, host.Match.NetHostPort);
+        Assert.Equal("127.0.0.1", host.Match.NetHostBind);
 
         var guest = SessionSpec.Parse(new[] { "--vs", "--net-join=127.0.0.1:47600" });
-        Assert.Null(guest.NetHostPort);
-        Assert.Equal("127.0.0.1:47600", guest.NetJoin);
+        Assert.Null(guest.Match.NetHostPort);
+        Assert.Equal("127.0.0.1:47600", guest.Match.NetJoin);
     }
 
     /// <summary>The port base reaches the spec, and a bare host port takes it whichever flag comes
@@ -408,19 +408,19 @@ public class SessionSpecParserTests
     public void ThePortBaseMovesTheBareHostPort()
     {
         var shipped = SessionSpec.Parse(new[] { "--vs", "--net-host" });
-        Assert.Null(shipped.NetPortBase);
-        Assert.Equal(NetPlayFeature.DefaultPort, shipped.NetHostPort);
+        Assert.Null(shipped.Match.NetPortBase);
+        Assert.Equal(NetPlayFeature.DefaultPort, shipped.Match.NetHostPort);
 
         var before = SessionSpec.Parse(new[] { "--net-port-base=40100", "--vs", "--net-host" });
         var after = SessionSpec.Parse(new[] { "--vs", "--net-host=127.0.0.1", "--net-port-base=40100" });
-        Assert.Equal(40100, before.NetPortBase);
-        Assert.Equal(40100, before.NetHostPort);
-        Assert.Equal(40100, after.NetHostPort);
-        Assert.Equal("127.0.0.1", after.NetHostBind);
+        Assert.Equal(40100, before.Match.NetPortBase);
+        Assert.Equal(40100, before.Match.NetHostPort);
+        Assert.Equal(40100, after.Match.NetHostPort);
+        Assert.Equal("127.0.0.1", after.Match.NetHostBind);
 
         var named = SessionSpec.Parse(new[] { "--net-port-base=40100", "--net-host=127.0.0.1:47600" });
-        Assert.Equal(47600, named.NetHostPort);
-        Assert.Equal(new NetEndpoint("127.0.0.1", 40100), SessionSpec.ParseJoin("127.0.0.1", 40100));
+        Assert.Equal(47600, named.Match.NetHostPort);
+        Assert.Equal(new NetEndpoint("127.0.0.1", 40100), MatchSpec.ParseJoin("127.0.0.1", 40100));
     }
 
     /// <summary>A base whose block would leave the port range, or that is no number, is refused
@@ -433,8 +433,26 @@ public class SessionSpecParserTests
     public void AnUnusablePortBaseIsRefused(string value)
     {
         var s = SessionSpec.Parse(new[] { $"--net-port-base={value}" });
-        Assert.Null(s.NetPortBase);
+        Assert.Null(s.Match.NetPortBase);
         Assert.Contains(s.Warnings, w => w.Category == "core" && w.Message.StartsWith("--net-port-base:", System.StringComparison.Ordinal));
+    }
+
+    /// <summary>An unreadable mip source keeps the earlier one and says so.</summary>
+    [Fact]
+    public void AnUnreadableMipSourceIsRefused()
+    {
+        var s = SessionSpec.Parse(new[] { "--mips=generated", "--mips=sharp" });
+        Assert.Equal(Mech3.TextureArchive.MipSource.Generated, s.Look.Mips);
+        Assert.Contains(s.Warnings, w => w.Category == "world" && w.Message.StartsWith("--mips='sharp'", System.StringComparison.Ordinal));
+    }
+
+    /// <summary>A malformed stage record is ignored and says so.</summary>
+    [Fact]
+    public void AMalformedZepRecordIsRefused()
+    {
+        var s = SessionSpec.Parse(new[] { "--stage=empty", "--zep=C1" });
+        Assert.Null(s.World.Zep);
+        Assert.Contains(s.Warnings, w => w.Message.StartsWith("--zep='C1'", System.StringComparison.Ordinal));
     }
 
     /// <summary>A join shaped by numbers or by a soak cell's name carries the conditions, with no
@@ -446,11 +464,11 @@ public class SessionSpecParserTests
         var cell = SessionSpec.Parse(new[] { "--net-shape=soak200", "--vs", "--net-host=127.0.0.1" });
         var plain = SessionSpec.Parse(new[] { "--vs", "--net-join=192.168.1.5" });
 
-        Assert.Equal(0.10, numbers.NetShape!.Value.Latency, 9);
-        Assert.Equal(0.02, numbers.NetShape!.Value.Jitter, 9);
-        Assert.Equal(0.10, numbers.NetShape!.Value.Loss, 9);
-        Assert.Equal(0.20, cell.NetShape!.Value.Latency, 9);
-        Assert.Null(plain.NetShape);
+        Assert.Equal(0.10, numbers.Match.NetShape!.Value.Latency, 9);
+        Assert.Equal(0.02, numbers.Match.NetShape!.Value.Jitter, 9);
+        Assert.Equal(0.10, numbers.Match.NetShape!.Value.Loss, 9);
+        Assert.Equal(0.20, cell.Match.NetShape!.Value.Latency, 9);
+        Assert.Null(plain.Match.NetShape);
         Assert.DoesNotContain(System.Linq.Enumerable.Concat(numbers.Warnings, cell.Warnings), w => w.Message.Contains("--net-shape", System.StringComparison.Ordinal));
     }
 
@@ -462,7 +480,7 @@ public class SessionSpecParserTests
     public void AnUnreadableShapeIsRefused(string value)
     {
         var s = SessionSpec.Parse(new[] { "--net-join=192.168.1.5", $"--net-shape={value}" });
-        Assert.Null(s.NetShape);
+        Assert.Null(s.Match.NetShape);
         Assert.Contains(s.Warnings, w => w.Category == "core" && w.Message.StartsWith("--net-shape:", System.StringComparison.Ordinal));
     }
 
@@ -493,19 +511,19 @@ public class SessionSpecParserTests
     [Fact]
     public void EnhancedPassDoorsAccumulate()
     {
-        Assert.Equal(EnhancedPasses.None, SessionSpec.Parse(new[] { "--fly" }).SkippedPasses);
-        Assert.Equal(EnhancedPasses.Ssao, SessionSpec.Parse(new[] { "--no-ssao" }).SkippedPasses);
-        Assert.Equal(EnhancedPasses.Ssr, SessionSpec.Parse(new[] { "--no-ssr" }).SkippedPasses);
-        Assert.Equal(EnhancedPasses.Glow, SessionSpec.Parse(new[] { "--no-glow" }).SkippedPasses);
+        Assert.Equal(EnhancedPasses.None, SessionSpec.Parse(new[] { "--fly" }).Look.SkippedPasses);
+        Assert.Equal(EnhancedPasses.Ssao, SessionSpec.Parse(new[] { "--no-ssao" }).Look.SkippedPasses);
+        Assert.Equal(EnhancedPasses.Ssr, SessionSpec.Parse(new[] { "--no-ssr" }).Look.SkippedPasses);
+        Assert.Equal(EnhancedPasses.Glow, SessionSpec.Parse(new[] { "--no-glow" }).Look.SkippedPasses);
         Assert.Equal(
-            EnhancedPasses.SoftShadows, SessionSpec.Parse(new[] { "--no-soft-shadows" }).SkippedPasses);
-        Assert.Equal(EnhancedPasses.Ocean, SessionSpec.Parse(new[] { "--no-ocean" }).SkippedPasses);
+            EnhancedPasses.SoftShadows, SessionSpec.Parse(new[] { "--no-soft-shadows" }).Look.SkippedPasses);
+        Assert.Equal(EnhancedPasses.Ocean, SessionSpec.Parse(new[] { "--no-ocean" }).Look.SkippedPasses);
 
         var all = SessionSpec.Parse(new[] { "--no-ssao", "--no-ssr", "--no-glow", "--no-soft-shadows", "--no-ocean" });
         Assert.Equal(
             EnhancedPasses.Ssao | EnhancedPasses.Ssr | EnhancedPasses.Glow | EnhancedPasses.SoftShadows
                 | EnhancedPasses.Ocean,
-            all.SkippedPasses);
+            all.Look.SkippedPasses);
     }
 
     /// <summary><c>--dump-ocean-mask=</c> carries its path and leaves the run's mode alone, since it
@@ -513,10 +531,10 @@ public class SessionSpecParserTests
     [Fact]
     public void OceanMaskDumpCarriesItsPath()
     {
-        Assert.Equal("", SessionSpec.Parse(new[] { "--fly" }).OceanMaskPath);
+        Assert.Equal("", SessionSpec.Parse(new[] { "--fly" }).Look.OceanMaskPath);
         var spec = SessionSpec.Parse(new[] { "--fly", "--chapter=C1B", "--dump-ocean-mask=mask.png" });
-        Assert.Equal("mask.png", spec.OceanMaskPath);
-        Assert.True(spec.Fly);
+        Assert.Equal("mask.png", spec.Look.OceanMaskPath);
+        Assert.True(spec.Kind.Fly);
     }
 
     /// <summary><c>--terrain-shadows=</c> is on unless it says off, and <c>--dump-terrain-shadow=</c>
@@ -525,19 +543,19 @@ public class SessionSpecParserTests
     public void TerrainShadowFlagsCarryTheirValues()
     {
         var spec = SessionSpec.Parse(new[] { "--fly", "--chapter=C3" });
-        Assert.True(spec.TerrainShadows);
-        Assert.Equal("", spec.TerrainShadowPath);
+        Assert.True(spec.Look.TerrainShadows);
+        Assert.Equal("", spec.Look.TerrainShadowPath);
         spec = SessionSpec.Parse(new[] { "--fly", "--chapter=C3", "--terrain-shadows=off", "--dump-terrain-shadow=shadow.png" });
-        Assert.False(spec.TerrainShadows);
-        Assert.Equal("shadow.png", spec.TerrainShadowPath);
-        Assert.True(SessionSpec.Parse(new[] { "--fly", "--terrain-shadows=on" }).TerrainShadows);
-        Assert.False(spec.VegetationShadows);
-        Assert.True(SessionSpec.Parse(new[] { "--fly", "--vegetation-shadows=on" }).VegetationShadows);
-        Assert.True(spec.Fly);
-        Assert.Equal(4f, spec.TerrainShadowCell);
-        Assert.Equal(8f, SessionSpec.Parse(new[] { "--fly", "--terrain-shadow-cell=8" }).TerrainShadowCell);
-        Assert.Equal(2f, SessionSpec.Parse(new[] { "--fly", "--terrain-shadow-cell=0.5" }).TerrainShadowCell);
-        Assert.Equal(4f, SessionSpec.Parse(new[] { "--fly", "--terrain-shadow-cell=huge" }).TerrainShadowCell);
+        Assert.False(spec.Look.TerrainShadows);
+        Assert.Equal("shadow.png", spec.Look.TerrainShadowPath);
+        Assert.True(SessionSpec.Parse(new[] { "--fly", "--terrain-shadows=on" }).Look.TerrainShadows);
+        Assert.False(spec.Look.VegetationShadows);
+        Assert.True(SessionSpec.Parse(new[] { "--fly", "--vegetation-shadows=on" }).Look.VegetationShadows);
+        Assert.True(spec.Kind.Fly);
+        Assert.Equal(4f, spec.Look.TerrainShadowCell);
+        Assert.Equal(8f, SessionSpec.Parse(new[] { "--fly", "--terrain-shadow-cell=8" }).Look.TerrainShadowCell);
+        Assert.Equal(2f, SessionSpec.Parse(new[] { "--fly", "--terrain-shadow-cell=0.5" }).Look.TerrainShadowCell);
+        Assert.Equal(4f, SessionSpec.Parse(new[] { "--fly", "--terrain-shadow-cell=huge" }).Look.TerrainShadowCell);
     }
 
     /// <summary><c>--volumetric-clouds=</c> names off or a march resolution, reads the retired on as half,
@@ -559,22 +577,22 @@ public class SessionSpecParserTests
     public void TheModelFolderFlagsParse()
     {
         var bare = SessionSpec.Parse(new[] { "--fly" });
-        Assert.Null(bare.HdModels);
-        Assert.False(bare.NoHdModels);
-        Assert.Equal("MyModels", SessionSpec.Parse(new[] { "--hd-models=MyModels" }).HdModels);
-        Assert.Equal("", SessionSpec.Parse(new[] { "--hd-models=" }).HdModels);
-        Assert.True(SessionSpec.Parse(new[] { "--no-hd-models", "--hd-models=MyModels" }).NoHdModels);
-        Assert.Null(SessionSpec.Parse(new[] { "--hd=Packs" }).HdModels);
+        Assert.Null(bare.Host.HdModels);
+        Assert.False(bare.Host.NoHdModels);
+        Assert.Equal("MyModels", SessionSpec.Parse(new[] { "--hd-models=MyModels" }).Host.HdModels);
+        Assert.Equal("", SessionSpec.Parse(new[] { "--hd-models=" }).Host.HdModels);
+        Assert.True(SessionSpec.Parse(new[] { "--no-hd-models", "--hd-models=MyModels" }).Host.NoHdModels);
+        Assert.Null(SessionSpec.Parse(new[] { "--hd=Packs" }).Host.HdModels);
     }
 
     /// <summary><c>--mods=</c> names the mods folder, empty naming none, and absent leaves the default.</summary>
     [Fact]
     public void TheModsFolderFlagParses()
     {
-        Assert.Null(SessionSpec.Parse(new[] { "--fly" }).Mods);
-        Assert.Equal(@"C:\test\Mods", SessionSpec.Parse(new[] { @"--mods=C:\test\Mods" }).Mods);
-        Assert.Equal("", SessionSpec.Parse(new[] { "--mods=" }).Mods);
-        Assert.Null(SessionSpec.Parse(new[] { "--mod-folder=X" }).Mods);
+        Assert.Null(SessionSpec.Parse(new[] { "--fly" }).Host.Mods);
+        Assert.Equal(@"C:\test\Mods", SessionSpec.Parse(new[] { @"--mods=C:\test\Mods" }).Host.Mods);
+        Assert.Equal("", SessionSpec.Parse(new[] { "--mods=" }).Host.Mods);
+        Assert.Null(SessionSpec.Parse(new[] { "--mod-folder=X" }).Host.Mods);
     }
 
     /// <summary><c>--hd-sounds=</c> names the sound pack folder, empty naming none, and absent leaves
@@ -582,9 +600,9 @@ public class SessionSpecParserTests
     [Fact]
     public void TheSoundPackFlagParses()
     {
-        Assert.Null(SessionSpec.Parse(new[] { "--fly" }).HdSounds);
-        Assert.Equal("MySounds", SessionSpec.Parse(new[] { "--hd-sounds=MySounds" }).HdSounds);
-        Assert.Equal("", SessionSpec.Parse(new[] { "--hd-sounds=" }).HdSounds);
-        Assert.Null(SessionSpec.Parse(new[] { "--hd-models=Packs" }).HdSounds);
+        Assert.Null(SessionSpec.Parse(new[] { "--fly" }).Host.HdSounds);
+        Assert.Equal("MySounds", SessionSpec.Parse(new[] { "--hd-sounds=MySounds" }).Host.HdSounds);
+        Assert.Equal("", SessionSpec.Parse(new[] { "--hd-sounds=" }).Host.HdSounds);
+        Assert.Null(SessionSpec.Parse(new[] { "--hd-models=Packs" }).Host.HdSounds);
     }
 }

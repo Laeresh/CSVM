@@ -40,7 +40,7 @@ internal static class XrMarkerSuites
             var asternAt = head.Origin - (ahead * 400f);
             var leftBehindAt = head.Origin - (ahead * 200f) - (right * 150f);
             var target = TargetRef.ForStructure(default, TargetClass.Enemy, "site", category: "Destroy",
-                displayName: "Radio Tower");
+                displayName: "Radio Tower", categoryId: CategoryId.Destroy);
             var marks = new List<WorldMark>
             {
                 new(WorldMarkStyle.Selected, boxAt, TargetHud.HudRed, "", target, true, 0),

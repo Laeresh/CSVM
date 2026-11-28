@@ -598,7 +598,7 @@ an optional `Machine`, an optional `Escort` and a bot's `RearmOrder`), one `Flig
 `FlightController` whose `Pilot` is set. A `Machine` is stepped first and picks this step's aim point
 and parameter table; an `Escort` whose leader is in play takes the dispatch away from every mode but
 stunned and avoid crash, which is the original's own wingman fork. `Stun` is the AI stun's entry,
-leaving the throttle lever where it was so the aircraft coasts under power. Both danger-zone entries are here and share one `StartDangerZoneRun`: the reached net node's tag, and the decoded daredevil roll's proximity pick, which is offered only while a combat mode carries the machine's `Evading` flag. A standing rearm run disengages the gunner and replaces patrol in the dispatch. A standing `ObjectiveRun` (a Capture the Flag bot's flag) outranks pursuit and the rearm run with the gunner left engaged, only a stun, avoid crash, a live escort and a maneuver coming first. A `Tether` past its radius (a defender's) takes the quarry away as a rearm run does. `ResetForSpawn` is a seat pilot's one reset on a return: the gunner's quarry, the machine, the launcher, a stun, a rearm run and a danger-zone run are dropped, and the new placement's course and lever taken, while the orders a mission or launch set stay. A standing order added later clears there too. `TorpedoLeadSpeed` carries the bot-seat torpedo lead ([../org/aiPilot/aiWeapons.md](../org/aiPilot/aiWeapons.md)).
+leaving the throttle lever where it was so the aircraft coasts under power. Both danger-zone entries are here and share one `StartDangerZoneRun`: the reached net node's tag, and the decoded daredevil roll's proximity pick, which is offered only while a combat mode carries the machine's `Evading` flag. A standing rearm run disengages the gunner and replaces patrol in the dispatch. A standing `ObjectiveRun` (a Capture the Flag bot's flag) outranks pursuit and the rearm run with the gunner left engaged, only a stun, avoid crash, a live escort and a maneuver coming first. A `Tether` past its radius (a defender's) takes the quarry away as a rearm run does. `ResetForSpawn` is a seat pilot's one reset on a return: the gunner's quarry, the machine, the launcher, a stun, a rearm run and a danger-zone run are dropped, and the new placement's course and lever taken, while the orders a mission or launch set stay. A standing order added later clears there too. `TorpedoLeadSpeed` carries the bot-seat torpedo lead ([../org/aiPilot/aiWeapons.md](../org/aiPilot/aiWeapons.md)). `Intruder` is the aircraft the host found on the deepest predicted conflict, and `AvoidAim` swings the step's aim point away from it, a remake-only rule.
 Pure and seeded, so a fixed-dt run is deterministic. Decode: [../org/aiPilot.md](../org/aiPilot.md).
 
 ## src/Flight/Ai/AiRearmOrder.cs
@@ -819,8 +819,9 @@ One live objective site as the targeting path sees it: the flagged `ObjectiveTar
 name, the two label lines its marker prints, its position this frame, and which of the record's two
 flags it stands on, plus `AlsoObjective`, Enhanced's second cycle for a match's rearm base. ONE instance per site for as long as the mission flags it, because a selection
 is held by source identity. `TargetPool` labels it; `Session/Objectives/ObjectiveSites.cs` builds and refreshes
-the set. A team mode's `SiteSide` labels it by side instead, and `CategoryFor` answers per reading
-pane through `AimAssist.Friendly`. Decode: [../org/targeting.md](../org/targeting.md).
+the set. A team mode's `SiteSide` labels it by side instead, and `CategoryFor`/`CategoryIdFor` answer
+per reading pane through `AimAssist.Friendly`. The marker colour reads the `CategoryId`, never the
+translated line. Decode: [../org/targeting.md](../org/targeting.md).
 
 ## src/Flight/Hud/MarkerDraw.cs
 The world marker's drawing primitives, shared by `TargetHud` and `StuntRunHud`: the shadowed
@@ -1001,7 +1002,7 @@ Stunt best-time persistence: one JSON object in `user://stunt_scores.json`, with
 every recorder's key: `chapter/mission/plane`, or a course run's `course/<chapter>/<name>/<Course.Hash>/<plane>`,
 a namespace no Danger Zone key shares, so old files load unchanged; the name in it makes a rename a
 fresh board, as an edit is. A course entry adds `penalties` (`PenaltiesOf`, `GetPenalties`) and `splits`, the clock at each sequence entry (`SplitsOf`, `GetSplits`, null for an entry written before splits), and `segments`, the fastest each segment has been flown in any run under the key, finished or not (`SegmentsOf`, `GetSegments`, which reads the best's own segments for an entry with splits and no segments; `RecordSegments` keeps the faster of each). A write rereads the file first, so a store held across a session never writes back an older copy over another store's write. A session's
-store is `ForSession(spec.ScoresPath, spec.ScoresThrowaway)`: the `--scores=` file, an in-memory throwaway
+store is `ForSession(spec.World.ScoresPath, spec.ScoresThrowaway)`: the `--scores=` file, an in-memory throwaway
 when `SessionSpec.ScoresThrowaway` holds (`--det`, a scripted run, `--debug-scoreboard`), else the player's
 own; internal overloads let a suite name the file, `stunt-scores-scripted` pins it. `CustomPlaneStore` is the same shape.
 

@@ -34,7 +34,7 @@ internal static class ObjectiveReadouts
     /// the rule the build runs.</summary>
     public static bool BindsMissionTargetTable(
         SessionSpec spec, bool hasDirector, bool stunting, bool hasWorld, int rigs) =>
-        !hasDirector && spec.WorldMode && !spec.EmptyStage && !stunting && hasWorld && rigs > 0;
+        !hasDirector && spec.Kind.WorldMode && !spec.World.EmptyStage && !stunting && hasWorld && rigs > 0;
 
     /// <summary>Builds the readouts and binds the site feed onto the roster's target cycles.
     /// </summary>
@@ -119,9 +119,9 @@ internal static class ObjectiveReadouts
             sites.Collect(modeSites);
             career?.Collect(modeSites);
             int modeFlagged = modeSites.Count(c => c.Source is ObjectiveSite { Objective: true });
-            Log.Info("core", $"{spec.Chapter}/{spec.Mission}: {modeFlagged} objective site(s) and {modeSites.Count - modeFlagged} other-target site(s) from the mission's own targets.zrd");
+            Log.Info("core", $"{spec.World.Chapter}/{spec.World.Mission}: {modeFlagged} objective site(s) and {modeSites.Count - modeFlagged} other-target site(s) from the mission's own targets.zrd");
         }
-        else if (spec.MissionType == DogfightMissionType.CaptureTheFlag && inputs.StageArena is { } arena)
+        else if (spec.Match.MissionType == DogfightMissionType.CaptureTheFlag && inputs.StageArena is { } arena)
         {
             // The empty stage's arena ships no targets.zrd and has no world index. It flags its own
             // flag markers and finds them among its own nodes. The flag runtime labels them.

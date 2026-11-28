@@ -1,0 +1,391 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using CSVM.Flight.Weapons;
+using CSVM.Mech3;
+using Godot;
+
+namespace CSVM.Spec;
+
+/// <summary>
+/// The part of a <see cref="SessionSpec"/> that says which world and mission a session loads, and
+/// what populates it. It holds the chapter, mission and scenario, the Instant Action and campaign
+/// picks, and the stage and node. It also holds the stores a probe redirects, and the zeppelins,
+/// generators, turrets and craters a run turns on. Filled by <see cref="SessionSpec.Parse"/> through <see cref="Take"/>
+/// and the resolve steps, then read-only. ⚠ Do not add a setter outside this type; a derived spec
+/// shares this record by reference. A changed copy goes through a <c>With</c> method.
+/// </summary>
+public sealed record WorldSpec
+{
+    // The sim frame a bare `--crash` (no `=frame`) fires at, early enough that
+    // the default `--frames=` screenshot lands mid-break-up rather than pre-impact.
+    private const int DefaultCrashFrame = 5;
+
+    internal WorldSpec()
+    {
+    }
+
+    public string Chapter { get; private set; } = "C1";
+    /// <summary>Resolved. A chapter world was asked for, by <c>--chapter</c>/<c>--chapter=</c>,
+    /// or by <c>--node=</c>, whose subtree comes out of the chapter's gamez.</summary>
+    public bool ChapterGiven { get; private set; }
+    public string Mission { get; private set; } = "IA1";
+    /// <summary>Resolved. Which instant-action scenario's spawn list to use. <c>--stunt</c>
+    /// forces "stunt_flying" and <c>--vs</c> forces "dogfight_ace", unless the tester pinned
+    /// another one for a specific spawn.</summary>
+    public string Scenario { get; private set; } = "zeppelin_run";
+    public bool ScenarioExplicit { get; private set; }
+    /// <summary><c>--ia=&lt;path&gt;</c>: fly a mission described by a hand-authored
+    /// <c>InstantActionDef</c> JSON file (<c>Mech3.InstantAction.LoadFromJson</c>) instead of the
+    /// chapter's own shipped <c>ia.zrd.json</c>. Null when the flag was absent. The value is only
+    /// the path; loading it is the runtime's job, which keeps this
+    /// type free of file I/O.</summary>
+    public string? IaPath { get; private set; }
+    /// <summary><c>--campaign=&lt;profile&gt;:&lt;seq&gt;</c>: a campaign session, a selected
+    /// <see cref="Session.Campaign.CampaignProfileStore"/> profile plus a <c>cm_sequence.zrd</c> mission
+    /// index, carried here as plain values. Null when the flag was absent; loading the profile and
+    /// building the mission are the runtime's job, the contract <see cref="IaPath"/> keeps. No new
+    /// <see cref="SessionMode"/>: a content arg with no other mode vote resolves to
+    /// <see cref="SessionMode.Fly"/>, the same way <c>--stunt</c>/<c>--vs</c> ride it.</summary>
+    public string? CampaignProfile { get; private set; }
+    /// <summary>The <c>:&lt;seq&gt;</c> half of <c>--campaign=</c>. Null when it was omitted or
+    /// unparseable, in which case a warning is recorded and only the profile name is kept.</summary>
+    public int? CampaignMissionSeq { get; private set; }
+    /// <summary><c>--career-seed=&lt;n&gt;</c>: fly a generated career sortie with no career save,
+    /// the first offer of a contract board seeded with n. Null when the flag was absent. Rolling the
+    /// board is the career director's job, the contract <see cref="IaPath"/> keeps.</summary>
+    public ulong? CareerSeed { get; private set; }
+    /// <summary><c>--career-wingman-skill=&lt;0-9&gt;</c>: a <see cref="CareerSeed"/> sortie's wingmen fly with
+    /// all four skills at this rating, to compare a poor pilot with a top one. Null keeps the fresh
+    /// gang's rolled skills.</summary>
+    public int? CareerWingmanSkill { get; private set; }
+    /// <summary>Set only by <see cref="SessionSpec.FromCareer"/> and <see cref="WithCareerSortie"/>: the
+    /// sortie a career's flight check launches. Null on every command-line launch, which names a seed instead.</summary>
+    public CareerSortieSpec? CareerSortie { get; private set; }
+    /// <summary>Whether this launch flies a career sortie, from the flag or from the menu.</summary>
+    public bool Career => CareerSeed != null || CareerSortie != null;
+
+    /// <summary>The aeroplane the cabin settled for the wingman when a human holds its saved plane.
+    /// Null when the wingman flies that saved plane. Only a campaign launch from the menu sets it;
+    /// no flag names it.</summary>
+    public Net.CoopWingmanMessage? CampaignWingman { get; private set; }
+    /// <summary><c>--profiles=&lt;dir&gt;</c>: the campaign profile store this process reads and
+    /// writes in place of <c>user://Profiles/</c>, so a probe never touches a player's own
+    /// profiles. Null when the flag was absent. Kept as the raw value; resolving it is
+    /// <see cref="Session.Campaign.CampaignProfileStore.ForSession"/>'s job.</summary>
+    public string? ProfilesDir { get; private set; }
+    /// <summary><c>--scores=&lt;path&gt;</c>: the stunt best-time file this process reads and writes
+    /// in place of <c>user://stunt_scores.json</c>. Null when the flag was absent. Kept as the raw
+    /// value; resolving it is <see cref="Flight.Modes.ScoreStore.ForSession(string, bool)"/>'s job.</summary>
+    public string? ScoresPath { get; private set; }
+    /// <summary><c>--no-crash-loss</c>: losing the aircraft leaves the campaign mission running,
+    /// so a session being debugged can fly on past a crash. The game default is the original's
+    /// rule, which ends the mission lost (<c>docs/formats/objectives.md</c>, "Win and loss").
+    /// Read by <c>GameSession</c> alone; nothing else here derives from it.</summary>
+    public bool NoCrashLoss { get; private set; }
+    /// <summary>Set only by <see cref="SessionSpec.FromMenu"/>: the launchscreen wizard's own built
+    /// <c>InstantActionDef</c>, null on every CLI launch since <c>--ia=</c> carries a path
+    /// instead. Only ever carried onto the record here, never loaded or built, the same
+    /// purity contract <see cref="IaPath"/> (a path, not a load) already keeps.</summary>
+    public InstantActionDef? IaDef { get; private set; }
+    /// <summary>Set only by <see cref="SessionSpec.FromMenu"/>: the wingmen's fit from the wizard's
+    /// loadout screen, null for the stock fit and on every CLI launch. Kept beside
+    /// <see cref="IaDef"/> rather than on it because a fit is a flight type the Mech3 def must
+    /// not name.</summary>
+    public LoadoutChoice? IaWingmanLoadout { get; private set; }
+    /// <summary>The <c>--stage=</c> value as given, unvalidated, only "empty" names a stage.
+    /// Whether it survived is <see cref="EmptyStage"/>.</summary>
+    public string? Stage { get; private set; }
+    /// <summary>Resolved. <c>--stage=empty</c> survived: no gamez at all, a generated grid
+    /// over a collidable ground plane.</summary>
+    public bool EmptyStage { get; private set; }
+    public string? NodeName { get; private set; }
+    public string? DestroyName { get; private set; }
+    /// <summary><c>--crash[=frame]</c>: the fixed sim frame (<see cref="Utils.GameClock.Frame"/>)
+    /// at which every player's <see cref="Flight.Airframe.FlightController.DebugForceCrash"/> fires. It is the
+    /// only headless trigger for the per-player crash rig (no live collision analog exists).
+    /// Null when the flag was absent.</summary>
+    public int? CrashFrame { get; private set; }
+
+    // ---- What populates the world -------------------------------------------------------------
+
+    /// <summary><c>--zep=&lt;chapter&gt;/&lt;mission&gt;:&lt;record&gt;[:team=&lt;id&gt;][:pos=x/y/z]</c>: one
+    /// zeppelin record's hull grafted onto <c>--stage=empty</c> and wired through
+    /// <c>ZeppelinRuntime</c> the way a mission's own is (docs/cli.md). Null when the flag was
+    /// absent. ⚠ Takes <see cref="Chapter"/> and <see cref="Mission"/> with it: the record's
+    /// gamez, textures, nets and <c>zeppelins.zrd.json</c> are all read off those. So the graft
+    /// needs no second chapter/mission pair threaded through the build.</summary>
+    public ZepStageSpec? Zep { get; private set; }
+
+    /// <summary><c>--craters</c>: arm the rocket carve for this run, so every rocket warhead's
+    /// ground burst digs a bowl. Off by default and saved nowhere. No screen offers the carve, so
+    /// this flag and the options file's own <c>rocketCraters</c> key are its two doors. This one
+    /// survives <c>--det</c>, which reads no saved option, so a probe can photograph a bowl
+    /// without any pinned golden ever seeing one.</summary>
+    public bool Craters { get; private set; }
+
+    /// <summary><c>--generators[=plane]</c>: run the mission's egen enemy generators.
+    /// Each surviving generator spawns AI aircraft on its decoded wave/period cycle through the
+    /// same runtime spawn seam <c>--ai=</c> uses. The optional value picks the airframe of a
+    /// generator that authors no <c>vehicle.params</c>. A label that names no block builds
+    /// nothing, the decoded rule, never this airframe.</summary>
+    public bool Generators { get; private set; }
+    /// <summary>Which plane <c>--generators</c> spawns; the default is the default flight plane.</summary>
+    public string GeneratorsPlane { get; private set; } = "player_bhawk";
+    /// <summary><c>--zeppelins</c>: place and fly the mission's zeppelins. Each
+    /// <c>zeppelins.zrd.json</c> record whose world node and net resolve is set to its authored
+    /// position/yaw/pitch. It is moved along its net under the record's speed/accel/pitch/rate
+    /// limits (a kinematic node follow, no flight model).</summary>
+    public bool Zeppelins { get; private set; }
+    /// <summary><c>--wake-turrets</c>: wake every dormant world AA emplacement at build. The
+    /// emplacements themselves always build with a chapter flight; 22 of the 26
+    /// standalone <c>ai.zrd</c> entries ship <c>ACTIVATED 0</c>. The real wake mechanism is
+    /// the mission script's <c>WAKEUP_TURRETS</c>. This flag is
+    /// the documented, logged stand-in, never a silent default.</summary>
+    public bool WakeTurrets { get; private set; }
+    /// <summary><c>--wake-generators</c>: grant every generator a campaign mission's script gates
+    /// behind <c>WAKEUP_GENERATOR</c> the whole of that script's credit at session build. So a
+    /// headless run launches without playing the mission up to the objective. A logged stand-in
+    /// for the objective's own grant, never a silent default; inert outside a campaign mission,
+    /// whose generators run uncredited anyway.</summary>
+    public bool WakeGenerators { get; private set; }
+
+    /// <summary>Whether a flag here asks for content, the world's share of
+    /// <see cref="SessionSpec.HasContentArg"/>. Every term only ever turns on during a parse.</summary>
+    internal bool HasContentArg =>
+        ChapterGiven || Stage != null || NodeName != null || Zep != null || CampaignProfile != null || CareerSeed != null;
+
+    /// <summary>A copy carrying a launchscreen pick, for <see cref="SessionSpec.FromMenu"/>. A
+    /// spelled-out <c>--scenario=</c> keeps its scenario over <paramref name="scenario"/>.</summary>
+    internal WorldSpec WithMenu(string chapter, string mission, string? iaPath, string scenario,
+        InstantActionDef? iaDef, LoadoutChoice? iaWingmanLoadout) =>
+        this with
+        {
+            Chapter = chapter,
+            Mission = mission,
+            IaPath = iaPath,
+            Scenario = ScenarioExplicit ? Scenario : scenario,
+            IaDef = iaDef,
+            IaWingmanLoadout = iaWingmanLoadout,
+            // A command line's --career-seed never rides a menu launch: placement stays career-only.
+            CareerSeed = null,
+            CareerSortie = null,
+        };
+
+    /// <summary>A copy on a campaign profile's story position, for
+    /// <see cref="SessionSpec.FromCampaign"/>. The wizard's Instant Action picks are dropped.</summary>
+    internal WorldSpec WithCampaign(string profile, int seq, Net.CoopWingmanMessage? wingman) =>
+        this with
+        {
+            CampaignProfile = profile,
+            CampaignMissionSeq = seq,
+            CampaignWingman = wingman,
+            IaDef = null,
+            IaWingmanLoadout = null,
+            ChapterGiven = true,
+            CareerSeed = null,
+            CareerSortie = null,
+        };
+
+    /// <summary>A copy flying a career flight check's <paramref name="sortie"/>, for
+    /// <see cref="SessionSpec.FromCareer"/>. No Instant Action or campaign pick rides along.</summary>
+    internal WorldSpec WithCareer(CareerSortieSpec sortie) =>
+        this with
+        {
+            CareerSeed = null,
+            CareerSortie = sortie,
+            IaPath = null,
+            IaDef = null,
+            IaWingmanLoadout = null,
+            CampaignProfile = null,
+            CampaignMissionSeq = null,
+            CampaignWingman = null,
+        };
+
+    /// <summary>A copy flying <paramref name="sortie"/>, which <c>--career-seed=</c> fills with a
+    /// fresh gang's seats; the seed stays, so the contract is still its board's first offer. On a seed
+    /// launch, <see cref="CareerWingmanSkill"/> sets every seat's pilot past the captain's to its rating.</summary>
+    internal WorldSpec WithCareerSortie(CareerSortieSpec sortie) => this with
+    {
+        CareerSortie = CareerSeed != null && CareerWingmanSkill is { } skill && sortie.Seats is { } seats
+            ? sortie with
+            {
+                Seats = seats.Select((s, i) => i > 0 && s.Pilot is { } p ? s with { Pilot = p with { Skills = new[] { skill, skill, skill, skill } } } : s).ToList(),
+            }
+            : sortie,
+    };
+
+    /// <summary>A copy pointed at <paramref name="chapter"/> and <paramref name="mission"/>, a chapter
+    /// world asked for.</summary>
+    internal WorldSpec WithMission(string chapter, string mission) =>
+        this with { Chapter = chapter, Mission = mission, ChapterGiven = true };
+
+    /// <summary>A copy with <see cref="Zeppelins"/>/<see cref="Generators"/> ORed on, so an explicit
+    /// CLI flag survives.</summary>
+    internal WorldSpec WithCampaignZeppelins(bool hasZeppelins, bool hasGenerators) =>
+        this with { Zeppelins = Zeppelins || hasZeppelins, Generators = Generators || hasGenerators };
+
+    /// <summary><c>--node=</c>'s chapter. The arbitration that forces the viewer for it sets this,
+    /// since the subtree comes out of the chapter's gamez.</summary>
+    internal void TakeNodeChapter() => ChapterGiven = true;
+
+    /// <summary>Claims <paramref name="arg"/> when it is one of this record's flags, and says so.
+    /// Last occurrence wins, as in <see cref="SessionSpec.Parse"/>.</summary>
+    internal bool Take(string arg, List<SessionSpec.Note> notes)
+    {
+        if (arg == "--chapter") { ChapterGiven = true; }
+        else if (arg.StartsWith("--chapter=")) { Chapter = arg["--chapter=".Length..]; ChapterGiven = true; }
+        else if (arg.StartsWith("--stage=")) { Stage = arg["--stage=".Length..]; }
+        else if (arg.StartsWith("--node=")) { NodeName = arg["--node=".Length..]; }
+        else if (arg == "--no-crash-loss") { NoCrashLoss = true; }
+        else if (arg.StartsWith("--destroy=")) { DestroyName = arg["--destroy=".Length..]; }
+        else if (arg == "--crash") { CrashFrame = DefaultCrashFrame; }
+        else if (arg.StartsWith("--crash=")) { CrashFrame = int.Parse(arg["--crash=".Length..]); }
+        else if (arg == "--craters") { Craters = true; }
+        else if (arg == "--generators") { Generators = true; }
+        else if (arg.StartsWith("--generators=")) { Generators = true; GeneratorsPlane = arg["--generators=".Length..]; }
+        else if (arg == "--zeppelins") { Zeppelins = true; }
+        else if (arg.StartsWith("--zep=")) { TakeZep(arg["--zep=".Length..], notes); }
+        else if (arg == "--wake-turrets") { WakeTurrets = true; }
+        else if (arg == "--wake-generators") { WakeGenerators = true; }
+        else if (arg.StartsWith("--mission=")) { Mission = arg["--mission=".Length..]; }
+        else if (arg.StartsWith("--scenario=")) { Scenario = arg["--scenario=".Length..]; ScenarioExplicit = true; }
+        else if (arg.StartsWith("--ia=")) { IaPath = arg["--ia=".Length..]; }
+        else if (arg.StartsWith("--career-seed="))
+        {
+            string val = arg["--career-seed=".Length..];
+            if (ulong.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong careerSeed))
+            {
+                CareerSeed = careerSeed;
+            }
+            else
+            {
+                notes.Add(new SessionSpec.Note("core", $"--career-seed={val} is not a whole number, ignoring it"));
+            }
+        }
+        else if (arg.StartsWith("--career-wingman-skill="))
+        {
+            string val = arg["--career-wingman-skill=".Length..];
+            if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out int skill) && skill is >= 0 and <= 9)
+            {
+                CareerWingmanSkill = skill;
+            }
+            else
+            {
+                notes.Add(new SessionSpec.Note("core", $"--career-wingman-skill={val} is not a rating from 0 to 9, ignoring it"));
+            }
+        }
+        else if (arg.StartsWith("--campaign="))
+        {
+            string val = arg["--campaign=".Length..];
+            int lastColon = val.LastIndexOf(':');
+            if (lastColon > 0
+                && int.TryParse(val[(lastColon + 1)..], NumberStyles.Integer, CultureInfo.InvariantCulture, out int seq))
+            {
+                CampaignProfile = val[..lastColon];
+                CampaignMissionSeq = seq;
+            }
+            else
+            {
+                CampaignProfile = val;
+                notes.Add(new SessionSpec.Note("core", $"--campaign={val} has no ':<seq>' mission index, profile only, no mission chosen"));
+            }
+        }
+        else if (arg.StartsWith("--profiles=")) { ProfilesDir = arg["--profiles=".Length..]; }
+        else if (arg.StartsWith("--scores=")) { ScoresPath = arg["--scores=".Length..]; }
+        else
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>The scenario a <c>--stunt</c> or <c>--vs</c> vote asks for, settled before the
+    /// arbitration can clear either. <paramref name="stunt"/> and <paramref name="vs"/> are the
+    /// votes, <c>--vs</c> having beaten <c>--stunt</c>.</summary>
+    internal void ResolveScenario(bool stunt, bool vs)
+    {
+        // --stunt is free flight over the mission's danger zones: the flight path plus the
+        // stunt_flying spawn list. That holds unless the tester pinned another scenario for a specific spawn.
+        if (stunt && !ScenarioExplicit)
+        {
+            Scenario = "stunt_flying";
+        }
+        // --vs is free-for-all splitscreen deathmatch: the flight path plus the dogfight_ace
+        // spawn list, unless the tester pinned another scenario for a specific spawn.
+        if (vs && !ScenarioExplicit)
+        {
+            Scenario = "dogfight_ace";
+        }
+    }
+
+    /// <summary>The stage and its grafted zeppelin settled against the arbitrated
+    /// <paramref name="mode"/>.</summary>
+    internal void ResolveStage(List<SessionSpec.Note> notes, SessionMode mode)
+    {
+        // --stage= replaces the chapter world outright, so it is a flight/spectator affair. There
+        // is no gamez to inspect, which is what the static viewer and the anim lab exist for.
+        if (Stage != null)
+        {
+            if (!string.Equals(Stage, "empty", StringComparison.OrdinalIgnoreCase))
+            {
+                notes.Add(new SessionSpec.Note("", $"--stage='{Stage}' is not a known stage (only 'empty'); ignoring"));
+            }
+            else if (mode == SessionMode.Viewer || mode == SessionMode.AnimLab || NodeName != null)
+            {
+                notes.Add(new SessionSpec.Note("", "--stage=empty has no gamez to inspect; ignoring it in --viewer/--anim-lab/--node="));
+            }
+            else
+            {
+                EmptyStage = true;
+            }
+        }
+        // --zep= reads its record's gamez, textures, nets and zeppelins.zrd off the chapter and
+        // mission it names. So it takes both rather than threading a second pair through the build.
+        // ⚠ Empty stage only: a chapter world already places that hull through --zeppelins.
+        if (Zep is { } zep)
+        {
+            if (!EmptyStage)
+            {
+                notes.Add(new SessionSpec.Note("", "--zep= grafts onto --stage=empty; a chapter world places its own with --zeppelins. Ignoring it"));
+                Zep = null;
+            }
+            else
+            {
+                Chapter = zep.Chapter;
+                Mission = zep.Mission;
+                ChapterGiven = true;
+            }
+        }
+    }
+
+    // --zep='s <chapter>/<mission>:<record>[:team=][:pos=][:net=]. A malformed value keeps the
+    // earlier one and says so.
+    private void TakeZep(string value, List<SessionSpec.Note> notes)
+    {
+        var zepSegments = value.Split(':');
+        var zepWhere = zepSegments[0].Split('/');
+        if (zepWhere.Length != 2 || zepWhere[0].Length == 0 || zepWhere[1].Length == 0
+            || zepSegments.Length < 2 || zepSegments[1].Length == 0)
+        {
+            notes.Add(new SessionSpec.Note("", $"--zep='{value}' is not <chapter>/<mission>:<record>; ignoring it"));
+            return;
+        }
+
+        int? zepTeam = null;
+        Vector3? zepPos = null;
+        string? zepNet = null;
+        for (int si = 2; si < zepSegments.Length; si++)
+        {
+            if (zepSegments[si].StartsWith("team="))
+                zepTeam = int.Parse(zepSegments[si]["team=".Length..]);
+            else if (zepSegments[si].StartsWith("pos="))
+                zepPos = SessionSpec.ParseVec3Slashed(zepSegments[si]["pos=".Length..]);
+            else if (zepSegments[si].StartsWith("net="))
+                zepNet = zepSegments[si]["net=".Length..];
+        }
+        Zep = new ZepStageSpec(zepWhere[0], zepWhere[1], zepSegments[1], zepTeam, zepPos, zepNet);
+    }
+}

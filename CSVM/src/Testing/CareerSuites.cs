@@ -483,7 +483,7 @@ internal static class CareerSuites
             var seated = CareerSorties.SeatFreshGang(spec, () => StockLoadouts.Load());
             string? target = ContractBoard.FirstOffer(FarSeed).TargetFaction;
             string rival = Factions.Shipped.All.First(f => f.Kind == FactionKind.PirateGang && f.Id != target).Id;
-            return seated.WithCareerSortie(seated.CareerSortie!.Value with { Heat = Heat.Max, Support = true, Rival = rival, Grudge = Rival.MaxGrudge });
+            return seated.WithCareerSortie(seated.World.CareerSortie!.Value with { Heat = Heat.Max, Support = true, Rival = rival, Grudge = Rival.MaxGrudge });
         });
     }
 
@@ -500,7 +500,7 @@ internal static class CareerSuites
         static SessionSpec Crossed(SessionSpec spec)
         {
             var seated = RevealAll(CareerSorties.SeatFreshGang(spec, () => StockLoadouts.Load()));
-            return seated.WithCareerSortie(seated.CareerSortie!.Value with { DoubleCross = true });
+            return seated.WithCareerSortie(seated.World.CareerSortie!.Value with { DoubleCross = true });
         }
 
         FlySortie(ctx, FarSeed, BeatTheDoubleCross, Crossed);
@@ -519,7 +519,7 @@ internal static class CareerSuites
         FlySortie(ctx, FarSeed, FlyWithATraitor, spec =>
         {
             var seated = CareerSorties.SeatFreshGang(spec, () => StockLoadouts.Load());
-            var sortie = seated.CareerSortie!.Value;
+            var sortie = seated.World.CareerSortie!.Value;
             return seated.WithCareerSortie(sortie with { Traitor = sortie.Seats?.ElementAtOrDefault(1)?.Pilot?.Id });
         });
     }
@@ -536,7 +536,7 @@ internal static class CareerSuites
         FlySortie(ctx, FarSeed, DesertersGetAway, spec =>
         {
             var seated = CareerSorties.SeatFreshGang(spec, () => StockLoadouts.Load());
-            var sortie = seated.CareerSortie!.Value;
+            var sortie = seated.World.CareerSortie!.Value;
             var seats = sortie.Seats!;
             // The deserters fly the fresh gang's builds under crew ids no seat names, past its planes.
             var rebels = Enumerable.Range(0, CareerTunes.Default.MutinyDeserters).Select(i => seats[i % seats.Count] with
@@ -549,7 +549,7 @@ internal static class CareerSuites
         FlySortie(ctx, FarSeed, FilmTheWin, spec =>
         {
             var seated = CareerSorties.SeatFreshGang(spec, () => StockLoadouts.Load());
-            return seated.WithCareerSortie(seated.CareerSortie!.Value with { Event = (int)EventSortieKind.CameraPlane });
+            return seated.WithCareerSortie(seated.World.CareerSortie!.Value with { Event = (int)EventSortieKind.CameraPlane });
         });
     }
 
@@ -705,7 +705,7 @@ internal static class CareerSuites
     // The sky flies the rolled mission's weather.json, its tune keyed on that mission, under the world's own day.
     private static void FliesTheRolledWeather(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
-        string chapter = session.Spec.Chapter;
+        string chapter = session.Spec.World.Chapter;
         var rolled = WeatherState.Load(ctx.Data.LoadMissionZrdr(chapter, RolledWeather));
         var host = WeatherState.Load(ctx.Data.LoadMissionZrdr(chapter, CareerDirector.HostMission));
         ctx.Check(career.Mission.WeatherMission == RolledWeather, $"seed {WeatherSeed}'s spec flies {career.Mission.WeatherMission ?? "the world's own"} weather");
@@ -979,7 +979,7 @@ internal static class CareerSuites
     private static void FlyWithATraitor(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
         var tunes = CareerTunes.Default;
-        int? id = session.Spec.CareerSortie?.Traitor;
+        int? id = session.Spec.World.CareerSortie?.Traitor;
         var wingman = career.GangFlight.Gang.Skip(1).Select(g => g.Aircraft).FirstOrDefault();
         int ordered = career.GangFlight.Orders.Count;
         if (id == null || wingman == null || ordered == 0)
@@ -1049,7 +1049,7 @@ internal static class CareerSuites
     // B16: the deserters in the gang's builds, guns only, after the captain; one downed, the other away at the escape time.
     private static void DesertersGetAway(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
-        var seats = session.Spec.CareerSortie?.Rebels ?? Array.Empty<CareerSeatSpec>();
+        var seats = session.Spec.World.CareerSortie?.Rebels ?? Array.Empty<CareerSeatSpec>();
         var rebels = career.Opposition.Enemies.Where(e => e.Flight.Rebel >= 0).ToList();
         ctx.Check(career.Mission.Event == EventSortieKind.Mutiny && rebels.Count == seats.Count && seats.Count > 1
                 && rebels.All(r => r.Aircraft.Team == InstantActionRuntime.EnemyTeam && r.Flight.Airframe == seats[r.Flight.Rebel].Build.Airframe
@@ -1098,7 +1098,7 @@ internal static class CareerSuites
     // Every specced target stands with its own pool, each flak copy's guns awake on the enemy team.
     private static void PlacesEveryTarget(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
-        string chapter = session.Spec.Chapter;
+        string chapter = session.Spec.World.Chapter;
         var flak = career.Site.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab).ToList();
         int specced = career.Mission.Targets.Count;
         ctx.Check(career.Site.Targets.Count == specced && career.Site.Targets.All(t => t.Pool != null && t.Copy.IsInsideTree())
@@ -1113,7 +1113,7 @@ internal static class CareerSuites
     // the player's team. A client defence's or an assault's hull is built beside it.
     private static void Moored(TestContext ctx, GameSession session, CareerDirector career)
     {
-        string chapter = session.Spec.Chapter;
+        string chapter = session.Spec.World.Chapter;
         var hulls = session.ZeppelinHulls;
         int built = career.Hulls.Count;
         ctx.Check(career.Mission.Zeppelin is { Node: SiteCatalogue.PandoraNode } && career.GangHull != null && hulls?.LiveCount == built,
@@ -1150,7 +1150,7 @@ internal static class CareerSuites
         var shown = parts.Where(n => n.Visible).Select(n => n.Name.ToString()).Distinct().ToList();
         var panels = runtime.FindNodes("panels", hull);
         ctx.Check(parts.Count > 0 && shown.Count == 0 && panels.Count > 0 && panels.All(p => p.Visible),
-            $"{session.Spec.Chapter}'s {hull.Name} stands whole: {panels.Count(p => p.Visible)} of {panels.Count} gas bags' panels shown, {parts.Count} burnt, still or stowed part(s) hidden but {shown.Count} ({string.Join(", ", shown)})");
+            $"{session.Spec.World.Chapter}'s {hull.Name} stands whole: {panels.Count(p => p.Visible)} of {panels.Count} gas bags' panels shown, {parts.Count} burnt, still or stowed part(s) hidden but {shown.Count} ({string.Join(", ", shown)})");
     }
 
     // A near sortie launches from the gang's zeppelin. The captain hangs held on its trapeze, and
@@ -2201,8 +2201,8 @@ internal static class CareerSuites
 
             var mission = career.Mission;
             ctx.Note($"--career-seed={seed}: {career.Contract.Job} threat {career.Contract.Threat}, {mission.Enemies.Count} enemies, {mission.Targets.Count} targets");
-            ctx.Check(session.Spec.Chapter == chapter && session.Spec.Mission == CareerDirector.HostMission && session.InstantAction == null,
-                $"the sortie flies {session.Spec.Chapter}/{session.Spec.Mission} with no Instant Action mission");
+            ctx.Check(session.Spec.World.Chapter == chapter && session.Spec.World.Mission == CareerDirector.HostMission && session.InstantAction == null,
+                $"the sortie flies {session.Spec.World.Chapter}/{session.Spec.World.Mission} with no Instant Action mission");
             if (mission.Zeppelin != null)
             {
                 Launched(ctx, career, captain);
@@ -2366,7 +2366,7 @@ internal static class CareerSuites
     private static SessionSpec CarryDamagedGunAndEngine(SessionSpec spec)
     {
         var seated = CareerSorties.SeatFreshGang(spec, () => StockLoadouts.Load());
-        var sortie = seated.CareerSortie!.Value;
+        var sortie = seated.World.CareerSortie!.Value;
         var seats = sortie.Seats!.ToList();
         int slot = Array.FindIndex(seats[1].Build.Guns, g => !g.IsEmpty);
         seats[1] = seats[1] with { DamagedParts = (int)(PlaneInstance.GunPart(slot) | PlaneParts.Engine) };
@@ -2375,14 +2375,14 @@ internal static class CareerSuites
 
     // A seeded sortie whose board revealed every hidden item, as a radio room at level 3 with an operator does.
     private static SessionSpec RevealAll(SessionSpec spec) =>
-        spec.WithCareerSortie(spec.CareerSortie!.Value with { Shown = CareerTunes.RevealAll });
+        spec.WithCareerSortie(spec.World.CareerSortie!.Value with { Shown = CareerTunes.RevealAll });
 
     // A fresh gang with a third plane aboard, unworn, on an airframe no starter flies. It is the
     // captain's spare, seated past the flown seats as a menu launch seats it.
     private static SessionSpec SeatSpare(SessionSpec spec)
     {
         var seated = CareerSorties.SeatFreshGang(spec, () => StockLoadouts.Load());
-        var sortie = seated.CareerSortie!.Value;
+        var sortie = seated.World.CareerSortie!.Value;
         var seats = sortie.Seats!.ToList();
         var build = CareerState.Starter(SpareAirframe, seats.Count, StockLoadouts.Load().ForModel(StockAirframes.Node(SpareAirframe)));
         build.Name = SpareName;
@@ -2440,7 +2440,7 @@ internal static class CareerSuites
         }
 
         var racks = plane.Weapons.Loadout?.Hardpoints.Where(h => h.Ammo > 0).ToList() ?? new List<Hardpoint>();
-        int pylons = session.Spec.CareerSortie!.Value.Seats![^1].Build.LeftHardpoints;
+        int pylons = session.Spec.World.CareerSortie!.Value.Seats![^1].Build.LeftHardpoints;
         ctx.Check(pylons == 0 ? racks.Count == 0 : racks.Count == 1 && racks[0].Weapon.Id == SpareRocket,
             $"the spare flies its own fit: {racks.Count} loaded rack(s) ({string.Join(", ", racks.Select(r => $"{r.Weapon.Id} x{r.Ammo}"))}) of one {SpareRocket} cell over {pylons} left pylon(s)");
 
@@ -2633,7 +2633,7 @@ internal static class CareerSuites
     // The captain's own fit with one rack on the first left pylon, so the duel's emptied rack is able to fail.
     private static SessionSpec SeatRocketCaptain(SessionSpec spec)
     {
-        var sortie = spec.CareerSortie!.Value;
+        var sortie = spec.World.CareerSortie!.Value;
         var seats = sortie.Seats!.ToList();
         var fit = new LoadoutChoice();
         for (int cell = 0; cell < CustomPlaneDef.MaxHardpointsPerWing * 2; cell++)
@@ -3375,7 +3375,7 @@ internal static class CareerSuites
 
         int index = hulls.LiveCount - 1;
         var host = world.FindNodes(def.Node).First();
-        string chapter = session.Spec.Chapter;
+        string chapter = session.Spec.World.Chapter;
         ctx.Check(hulls.NodeAt(index) == site.Node && !hulls.IsDormant(def.Node) && host.IsVisibleInTree(),
             $"{chapter}'s transport {hulls.NodeAt(index)} from {site.Mission} is hull {index} of {hulls.LiveCount}, woken {!hulls.IsDormant(def.Node)}, shown {host.IsVisibleInTree()}");
         var parts = new List<HullPart>();
@@ -3463,7 +3463,7 @@ internal static class CareerSuites
         {
             string montage = System.IO.Path.Combine(dir, "transport-montage.png");
             Grid(images, 1).SavePng(montage);
-            ctx.Note($"{session.Spec.Chapter}'s transport {host.Name}: {montage}");
+            ctx.Note($"{session.Spec.World.Chapter}'s transport {host.Name}: {montage}");
         }
     }
 
@@ -3493,7 +3493,7 @@ internal static class CareerSuites
     private static SessionSpec SeatTopWingman(SessionSpec spec)
     {
         var seated = CareerSorties.SeatFreshGang(spec, () => StockLoadouts.Load());
-        var sortie = seated.CareerSortie!.Value;
+        var sortie = seated.World.CareerSortie!.Value;
         var seats = sortie.Seats!.ToList();
         int top = CrewMember.MaxSkill;
         seats[1] = seats[1] with { Pilot = seats[1].Pilot! with { Skills = new[] { top, top, top, top } } };
@@ -3503,7 +3503,7 @@ internal static class CareerSuites
     private static SessionSpec SeatHothead(SessionSpec spec)
     {
         var seated = CareerSorties.SeatFreshGang(spec, () => StockLoadouts.Load());
-        var sortie = seated.CareerSortie!.Value;
+        var sortie = seated.World.CareerSortie!.Value;
         var seats = sortie.Seats!.ToList();
         seats[1] = seats[1] with { Pilot = seats[1].Pilot! with { Traits = seats[1].Pilot!.Traits | (int)PilotTraits.Hothead } };
         return seated.WithCareerSortie(sortie with { Seats = seats });
@@ -3675,7 +3675,7 @@ internal static class CareerSuites
     // Each seat flies its gang plane, its armour short by the seat's carried zone damage.
     private static void CheckSeats(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
     {
-        var seats = session.Spec.CareerSortie?.Seats ?? Array.Empty<CareerSeatSpec>();
+        var seats = session.Spec.World.CareerSortie?.Seats ?? Array.Empty<CareerSeatSpec>();
         ctx.Check(seats.Count >= CareerTunes.Default.StartingAirframes.Count && career.GangFlight.Gang.Count == 1 + career.Mission.WingmanSeats
                 && career.GangFlight.Gang.Count + career.Relaunch.Spares.Count == seats.Count && career.GangFlight.Gang[0].Aircraft == captain,
             $"the fresh gang's {seats.Count} planes are seated, the captain first ({career.GangFlight.Gang.Count} flying, {career.Mission.WingmanSeats} wingmen, {career.Relaunch.Spares.Count} spare)");

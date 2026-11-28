@@ -88,7 +88,7 @@
     {
       "name": "c1-flight-kill",
       "frame": 280,
-      "hash": "a1a1f01c084ff72277daab42ddf2e410",
+      "hash": "7d40539afee22e8359818b9a0217521b",
       "exercises": "Chase-camera flight firing at two AIs then banking: one shot down seconds earlier, its fireball and kill line up, the live one bracketed, the gun's smoke, tracers and shot light drawn on this frame's poses, exhaust, shadow; frame-sensitive 78.07 %.",
       "args": ["--chapter=C1", "--plane=player_bhawk", "--ai=player_kestrel,player_fury", "--ai-damage=0.02", "--target=ai2_player_fury", "--debug-markers", "--fire", "--hold=0,0,0,1@2.5;0.05,0.1,0,1", "--det", "--mute"]
     },
@@ -156,7 +156,7 @@
     {
       "name": "c1-lake-enhanced",
       "frame": 120,
-      "hash": "e70b889fa902f0b209058c14375ddd66",
+      "hash": "646e138951728884b2d5cfde5e8b3690",
       "exercises": "Enhanced graphics over C1's waterfall lake: the wave ocean with surf and swash to the painted cliff foot and spray puffs there, blurred SSR, Rich swaying conifers handing over to canopy clumps past 1 km, SSAO, settled TAA; frame-sensitive 48.93 %.",
       "args": ["--freecam", "--chapter=C1", "--pos=-7620,140,-3240", "--lookat=-7868,40,-3449", "--det", "--mute", "--graphics=enhanced"]
     },

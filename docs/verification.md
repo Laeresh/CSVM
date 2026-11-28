@@ -57,6 +57,9 @@ covers it.
 - **METHOD-33**, **Judge replicated motion on two independent frame loops; lockstep lands every
   sample on a step edge and hides arrival jitter.** The arrival-stamped pose buffer passed the
   lockstep suite while a frame-looped model read 15 to 33 % rms speed error.
+- **METHOD-34**, **Judge a flown AI behaviour over a sweep of starts; one run of a weave is a
+  single draw from a chaotic system.** One wingman leg's closest approach read 61.6 m, 15.4 m and
+  7.1 m across three rule variants that a sixteen-join sweep could not tell apart.
 
 ## DIAG, chasing a symptom
 
