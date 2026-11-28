@@ -214,10 +214,10 @@ public sealed class VersusDirector
                 else if (_rotation != null)
                     rule = rule with { Placement = new ReturnPlacement.Rotation(() => Respawn(seat, lastKiller[seat])) };
                 pilot.Rule = rule;
-                pilot.Match = match;                  // R-ownership gate: board-up ⇒ rematch
+                pilot.Modes.Match = match;                  // R-ownership gate: board-up ⇒ rematch
                 // ⚠ No rematch key on the way to Game Scores. The next round is a lobby launch, and
                 // Zeppelin vs Zeppelin's Restart would land twice.
-                pilot.RestartMatch = _landOnScores == null ? RestartFromKey : null;
+                pilot.Modes.RestartMatch = _landOnScores == null ? RestartFromKey : null;
                 pilot.Downed += (victim, killer) =>
                 {
                     if (victim >= 0 && victim < lastKiller.Length)

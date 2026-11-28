@@ -3139,7 +3139,7 @@ internal static class MenuOriginalConnectionSuites
             }
 
             var (host, guest) = (both[0], both[1]);
-            ctx.Check(both.All(p => p.Boards is { DogfightBoard: null } && p.SeatRigs.All(r => r.Controller is not { RestartMatch: not null })),
+            ctx.Check(both.All(p => p.Boards is { DogfightBoard: null } && p.SeatRigs.All(r => r.Controller is not { Modes.RestartMatch: not null })),
                 $"neither machine builds the chrome results board, nor arms a rematch key");
             var director = host.Dogfight!;
             var (played, heard) = (director.Match, guest.Dogfight!.Match);

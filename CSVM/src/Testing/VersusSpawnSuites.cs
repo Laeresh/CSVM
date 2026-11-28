@@ -91,7 +91,7 @@ internal static class VersusSpawnSuites
             {
                 int own = seat;
                 var pilot = rigs[seat];
-                pilot.Match = match;
+                pilot.Modes.Match = match;
                 pilot.Rule = pilot.Rule with { Placement = new ReturnPlacement.Rotation(() => Placement(rotation, rigs, own, lastKiller[own])) };
                 pilot.Downed += (downed, killer) =>
                 {

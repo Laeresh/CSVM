@@ -1172,6 +1172,15 @@ through `TryToggle`; `ForceResume` drops a pause whoever owns it, for a rerun or
 from a menu. A network session's pause is an `Overlay`: the sheet is up and `ClockHeld` stays
 false. Off-engine coverage: `CSVM.Tests/PauseStateTests.cs`. Read `PauseBoard` next.
 
+## src/Flight/Modes/SeatModes.cs
+One seat's links to the session's modes, set by the session at the build and read by the
+aircraft: the stunt run (`Stunt`, `RerunCount`), its Danger Zone camera (`StuntShots`,
+`Photograph`), the race and the Dogfight the seat sits in (`Race`, `Match`), their boards
+(`Scoreboard`, `VersusStatusLine`), the session's `RerunRace` and `RestartMatch`, the race flag
+`Racing` and the two scripted twins `DebugHoldScores` and `DebugCompleteStunt`. Its predicates
+answer the mode-only half of a seat rule: `KeepsLiveScores`, `SoloBoardHolds` and
+`RaceRefusesRespawn`. `FlightController` owns one as `Modes`. Read `StuntRunControl.cs` next.
+
 ## src/Flight/Modes/SeatPause.cs
 One flight seat's pause key, polled once per rendered frame: the press edge that toggles the shared
 `PauseState` (or the bare clock without one), the halt mirrored into `GameClock.Halted`, and the
@@ -1574,7 +1583,7 @@ a `RailPose`, the danger-zone ribbon's pose in place of the model step, the swee
 weapon fire as `FireControl`'s engine adapter and the crash and respawn paths (a stunt run's `StuntRunControl` splits the respawn control by hold length into `ReturnToLastZone` and `Rerun`, which opens on `RerunCount` through `BeginStartCount`, the `StartCount` walk that holds the controls and the run clock until GO; `Respawn` takes what its rule's `ReturnPlacement.Rotation` answers, `RespawnAt` a pose handed to it instead, and a `ReturnPlacement.AskHost` withholds the return altogether for a seat whose placement is somebody else's to grant, while `Respawned` runs after every return for what the seat's assembler owes a fresh airframe), and `Rearm`, a rearm base's in-flight restore of parts, damage stages and every slot. It keeps no rule it
 can delegate: the camera is `CameraController`'s, the pilot HUD `FlightHud`'s, this frame's stick
 one `IFlightInputSource`, the states an aircraft moves between `AircraftLifecycle`'s, and what a
-contact costs `AircraftContactResolver`'s. The seat's rendered-frame parts are modules it composes and steps, none reaching back into it: `Mouse` (`SeatMouse`), `Look` (`SeatLook`), `Pause` (`SeatPause`), `Dressing` (`FirstPersonDressing`), `Targeting` (`SeatTargeting`), the crash rig `CrashRig` and the propeller slot `Propellers` (`PropellerSlot`); the AI gunner's acquisition is `Acquisition` (`GunnerAcquisition`) and the AI's weapons tick `AiWeaponsDrive`. The seat's keymap and device readers are `SeatControls`; this node performs what each of those
+contact costs `AircraftContactResolver`'s. The seat's rendered-frame parts are modules it composes and steps, none reaching back into it: `Mouse` (`SeatMouse`), `Look` (`SeatLook`), `Pause` (`SeatPause`), `Dressing` (`FirstPersonDressing`), `Targeting` (`SeatTargeting`), `Modes` (`SeatModes`), the crash rig `CrashRig` and the propeller slot `Propellers` (`PropellerSlot`); the AI gunner's acquisition is `Acquisition` (`GunnerAcquisition`) and the AI's weapons tick `AiWeaponsDrive`. The seat's keymap and device readers are `SeatControls`; this node performs what each of those
 reports, and holds the state the engine can only hold as state. A person's seat on the Assisted scheme passes the keyboard arm's summed stick, and a wholly held seat's centred one, through `AssistedFlight.Steer` at one seam (`Steered`), with the mouse read before the autogyro exchange; the law's `AssistedState` is reset on a respawn, a held step and a scheme switch ([../assisted-flight.md](../assisted-flight.md)). Every physics query runs through the
 one `IWorldQuery` bound in `Bind`, and contact detection is `AircraftContactSweep`'s: one `ContactReport` from the hull
 sweep, the AI probe rays or the anti-tunnelling centre ray. An AI aircraft is this SAME node with

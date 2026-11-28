@@ -116,7 +116,7 @@ internal static class LocalBotSuites
 
             // R on the risen board is the rematch. The board retires on its own frame, which a
             // suite's one frame never runs.
-            p1.RestartMatch!();
+            p1.Modes.RestartMatch!();
             Step(1, session);
             session.Boards!.DogfightBoard!._Process(GameClock.FixedDt);
             ctx.Check(!director.Match.Completed && director.End == NetMatchEnd.Running
@@ -361,7 +361,7 @@ internal static class LocalBotSuites
         var board = session.Boards?.DogfightBoard;
         ctx.Check(board is { Visible: false } && session.Pause is { Ended: false },
             $"[{cell}] and the results board waits under the lines, the world flying on (board up {board?.Visible}, halted {session.Pause?.Ended})");
-        key.RestartMatch!();
+        key.Modes.RestartMatch!();
         ctx.Check(director.Match.Completed && director.End == end,
             $"[{cell}] R inside the hold rematches nothing ({director.Match.Completed}, {director.End})");
 

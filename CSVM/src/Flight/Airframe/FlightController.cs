@@ -146,12 +146,6 @@ public partial class FlightController : Node3D
     /// makes every collision solid and harmless.</summary>
     public System.Func<Node?, float, bool>? CollideDamageSink;
 
-    /// <summary>The session's race flag, stamped on every aircraft a race session builds. Its body
-    /// then never sits on the aircraft layer, so no sweep, ray or round finds it and no two
-    /// aircraft ram. A human pilot carrying it is also off every target cycle. Set before the
-    /// node enters the tree; docs/architecture/Flight.md has the rest of race presence.</summary>
-    public bool Racing;
-
     /// <summary>Plays a named effect def at a world point through the session's world-effects
     /// runtime, the survivable graze's authored <c>touchdown_*</c> reaction. Same sink shape
     /// as <c>ProjectilePool.EffectSink</c>; null (no world, or a build with no effects runtime)
@@ -228,48 +222,6 @@ public partial class FlightController : Node3D
     /// run can fire one group in isolation; interactively the selector cycles with F3 / gamepad D-pad Right.</summary>
     public int InitialGunSelect;
 
-    /// <summary>The stunt run, when flying --stunt: danger-zone gate
-    /// detection, tested against the plane each physics frame. Set, the respawn control splits: a
-    /// tap keeps completed zones and the running clock (<see cref="ReturnToLastZone"/>), a hold
-    /// reruns it (<see cref="Rerun"/>). Null in free flight.</summary>
-    public StuntMission? Stunt;
-
-    /// <summary>The count <see cref="Rerun"/> opens a fresh run with, or null for none.
-    /// ⚠ Never set under <c>--det</c>: a scripted run must stay byte-identical.</summary>
-    public IReadOnlyList<StartCountPhase>? RerunCount;
-
-    /// <summary>This pane's Danger Zone camera: one latched photograph per marker per run, stepped
-    /// from <see cref="SimStep"/> beside the run itself. Null in free flight and on every rig with
-    /// no pane of its own to photograph.</summary>
-    public StuntCapture? StuntShots;
-
-    /// <summary>The eye both Danger Zone writers photograph this pilot through, posed ahead of the
-    /// aircraft rather than at the pilot's view. Null on every rig with no pane of its own.</summary>
-    public DangerZonePhotograph? Photograph;
-
-    /// <summary>The end-of-run results overlay: splits + total + best-time on
-    /// AllComplete. Added to the HUD canvas last (drawn over the marker/dials); wakes itself on
-    /// the run's RunCompleted. Null in free flight and in Instant Action, whose pilot flies on past
-    /// the finish. A bare <see cref="Control"/> because the board is UI's own type, which the
-    /// flight layer holds and attaches but never names.</summary>
-    public Control? Scoreboard;
-
-    /// <summary>The per-pane match status line, <c>--vs</c> only: the match timer/K-D/leader line.
-    /// Added to the HUD canvas; fed nothing per frame, it pulls VersusMatch's own live
-    /// state.</summary>
-    public VersusStatusLine? VersusStatusLine;
-
-    /// <summary>The time-attack race this plane is one seat of, or null flying solo. Set, a
-    /// rerun of this pilot's run is taken only while <see cref="StuntRace.MayStartRun"/>, and any
-    /// respawn only while <see cref="StuntRace.MayRespawn"/>. Once
-    /// the race has ended, R is a new window for every pilot through <see cref="RerunRace"/>.</summary>
-    public StuntRace? Race;
-
-    /// <summary>Reruns the race as a new window in place; the session does the work, since it owns
-    /// every player's plane. An Instant Action race is restarted instead, as every Instant Action
-    /// mission is. Invoked when a player presses R on the shared results board.</summary>
-    public Action? RerunRace;
-
     /// <summary>What <see cref="InputAction.ToggleGraphicsMode"/> does, set by the session for a
     /// seat somebody sits at: the launcher's live switch, which is process-wide rather than this
     /// plane's. Null leaves the action inert, as on an AI or a suite's bare rig.</summary>
@@ -291,22 +243,6 @@ public partial class FlightController : Node3D
     /// leaves the action inert.</summary>
     public Action? RecenterHeadset;
 
-    /// <summary>The dogfight this plane is one seat of, or null outside <c>--vs</c>. Set, once
-    /// <see cref="VersusMatch.Completed"/> any player's R goes to <see cref="RestartMatch"/>
-    /// instead of "respawn me", checked before the crash branch. That is the R-ownership rule
-    /// <see cref="Race"/>/<see cref="RerunRace"/> follow. The board waits out the end's hold, in
-    /// which the world flies on and <see cref="RestartMatch"/> does nothing.</summary>
-    public VersusMatch? Match;
-
-    /// <summary><c>--debug-scores</c>: this seat reads Display Scores as held for the whole run. It is
-    /// the scripted twin of holding Tab, for a shot of the scores table.</summary>
-    public bool DebugHoldScores;
-
-    /// <summary>Restarts the whole match (the session owns every player's plane, so it does the
-    /// work): scores and clock reset, every plane respawns. Invoked when a player presses R on the
-    /// dogfight results board.</summary>
-    public Action? RestartMatch;
-
     /// <summary>Run at the end of every <see cref="Respawn"/>, once the new pose stands, for what
     /// the seat's assembler owes a fresh airframe beyond the reset here. A bot seat starts its AI
     /// pilot over on it. Null, the default, adds nothing, and a mission AI keeps its orders through
@@ -314,7 +250,7 @@ public partial class FlightController : Node3D
     public Action? Respawned;
 
     /// <summary>Splitscreen pause bookkeeping, the SAME instance on every rig, assigned by
-    /// <c>GameSession</c> the way <see cref="Match"/> is. Any player's Start/P here can pause
+    /// <c>GameSession</c> the way <see cref="SeatModes.Match"/> is. Any player's Start/P here can pause
     /// everyone, but only <see cref="PauseState.OwnerPlayerIndex"/> can resume. It is null only on
     /// the suites' bare rigs. <see cref="AllowPause"/> is false there too, so <see cref="Pause"/>
     /// never fires and the null is never read.</summary>
@@ -425,11 +361,6 @@ public partial class FlightController : Node3D
     /// from stealing the resume. False for AI rigs and the suites' bare test rigs, which have no
     /// pause key to read.</summary>
     public bool AllowPause = true;
-
-    /// <summary>Debug/testing (--debug-scoreboard): force-complete the stunt run on the first
-    /// physics frame so the results scoreboard renders deterministically for a screenshot. No
-    /// effect without a stunt run.</summary>
-    public bool DebugCompleteStunt;
 
     /// <summary>The view mode this pilot starts in (<c>--view=cockpit</c>/<c>=nose</c>); Chase, the
     /// default, is exactly today's behaviour. The live value is the camera's
@@ -815,10 +746,13 @@ public partial class FlightController : Node3D
     /// <summary>Whether this seat's scores table stands in its pane. Display Scores is held in a race
     /// or a Dogfight, the modes that keep scores. The results board, the pause sheet and photo mode are
     /// all down. The chat lines step aside for it, as the original's handler hides them.</summary>
-    public bool ScoresShown => IsHumanPiloted && (Race != null || Match != null)
-        && Race is not { Ended: true } && Match is not { Completed: true }
+    public bool ScoresShown => IsHumanPiloted && Modes.KeepsLiveScores
         && !Pause.Silenced && !Pause.SheetOverFlight
-        && (DebugHoldScores || _controls.Seat.Held(InputAction.DisplayScores));
+        && (Modes.DebugHoldScores || _controls.Seat.Held(InputAction.DisplayScores));
+
+    /// <summary>This seat's links to the session's modes: the stunt run, the race or Dogfight it sits
+    /// in, their boards, and the session's rerun and restart.</summary>
+    public SeatModes Modes { get; } = new();
 
     /// <summary>The AI gunner's target acquisition: the decoded hold and the four-pool sweep behind
     /// it. Stepped from the sim step before the guns, which fire on the target it leaves on
@@ -919,7 +853,7 @@ public partial class FlightController : Node3D
     /// <summary>Whether R, pad Y or the armed timer would bring this pilot back once crashed. The
     /// crashed step and the HUD's respawn prompt both read this one answer, so the prompt cannot
     /// offer a respawn the step refuses.</summary>
-    public bool RespawnOffered => !Spectating && !CrashIsFinal && !CommandsHeld && !RaceRefusesRespawn;
+    public bool RespawnOffered => !Spectating && !CrashIsFinal && !CommandsHeld && !Modes.RaceRefusesRespawn;
 
     /// <summary>An aircraft that has been BUILT but held completely out of the session, not
     /// stepped, drawn, collidable, hittable, or a targeting candidate. The original's wave
@@ -967,9 +901,9 @@ public partial class FlightController : Node3D
     /// consumer that tests <see cref="Crashed"/> alone silently sees inert aircraft.</summary>
     public bool InPlay => _lifecycle.InPlay;
 
-    /// <summary>Whether a weapon may reach this aircraft: in play and not <see cref="Racing"/>. The
+    /// <summary>Whether a weapon may reach this aircraft: in play and not <see cref="SeatModes.Racing"/>. The
     /// body's layer and the projectile pool's fuse, blast and tangler walks read it.</summary>
-    public bool Shootable => InPlay && !Racing;
+    public bool Shootable => InPlay && !Modes.Racing;
 
     /// <summary>Another machine flies this airframe and this one only shows it
     /// (<see cref="RemotePoses"/>). While set the sim step reads no device and runs no
@@ -1058,18 +992,9 @@ public partial class FlightController : Node3D
     // The director's hold, widened to the whole seat while a network pause sheet is up.
     private FlightControlHold EffectiveHold => Pause.SheetOverFlight ? FlightControlHold.All : ControlHold;
 
-    // The solo scoreboard's end: it shows over the finish pose and takes R as a rerun. Keyed on the
-    // board itself rather than a flag of its own. The board is what these rules belong to.
-    // ⚠ Instant Action builds no scoreboard. Its pilot flies on through the ending's hold as the
-    // original's does, so a finished run there must not stop the aircraft.
-    private bool SoloBoardHolds => Stunt is { AllComplete: true } && Race == null && Scoreboard != null;
-
     // Whether the respawn control splits into a tap and a hold. A seat whose return somebody else
     // grants keeps the one press it asks with.
-    private bool StuntRespawnSplits => Stunt != null && Rule.Placement is not ReturnPlacement.AskHost;
-
-    // A race's final run, which offers no respawn of any kind.
-    private bool RaceRefusesRespawn => Race is { MayRespawn: false };
+    private bool StuntRespawnSplits => Modes.Stunt != null && Rule.Placement is not ReturnPlacement.AskHost;
 
     // Which stick flies this aircraft: set in Bind, and lazy here too so a bare test rig that
     // never binds still gets one, off whichever of _holdSegments/Pilot it already set (Decision 8,
@@ -1182,7 +1107,7 @@ public partial class FlightController : Node3D
             _messageCanvas = messages;
             // The two board-adjacent readouts this node still owns take their z-order slots inside
             // the pilot HUD's own order, so they are handed to it rather than added around it.
-            _pilotHud.Attach(canvas, messages, VersusStatusLine, Scoreboard);
+            _pilotHud.Attach(canvas, messages, Modes.VersusStatusLine, Modes.Scoreboard);
             // Splitscreen parents the HUD into this player's SubViewport so it draws in that pane
             // only (and scales off the pane's height); single player keeps it on this node.
             (HudParent ?? this).AddChild(canvas);
@@ -1267,17 +1192,17 @@ public partial class FlightController : Node3D
     }
 
     /// <summary>Rerun this plane's own run: fresh clock and every zone incomplete, then the
-    /// respawn below at the start, behind <see cref="RerunCount"/> where one is set. A plane with
+    /// respawn below at the start, behind <see cref="SeatModes.RerunCount"/> where one is set. A plane with
     /// no stunt run is simply respawned. Every rerun of a run comes through here: the solo
     /// board's R, the session's rerun and a held respawn. A race refuses it outside its window.</summary>
     public void Rerun()
     {
-        if (Race is { MayStartRun: false })
+        if (Modes.Race is { MayStartRun: false })
             return;
-        Stunt?.Reset();
-        StuntShots?.Reset();
+        Modes.Stunt?.Reset();
+        Modes.StuntShots?.Reset();
         Respawn();
-        if (RerunCount is { } count)
+        if (Modes.RerunCount is { } count)
             BeginStartCount(count);
     }
 
@@ -1291,7 +1216,7 @@ public partial class FlightController : Node3D
         PlaceOnStartWalk();
         _simPrev = _simCurr;
         _sweep.Reset();
-        Stunt?.Relocated();
+        Modes.Stunt?.Relocated();
         if (_cam != null && IsInsideTree())
             SnapCamera();
     }
@@ -1308,7 +1233,7 @@ public partial class FlightController : Node3D
     /// so it is offered only where that respawn is.</summary>
     public void ReturnToLastZone()
     {
-        _run.ArmReturn(Stunt);
+        _run.ArmReturn(Modes.Stunt);
         Respawn();
     }
 
@@ -1330,7 +1255,7 @@ public partial class FlightController : Node3D
         }
         var zoneReturn = _run.TakeReturn();
         var (placePos, placeAttitude) = zoneReturn is { } back ? (back.Pos, back.Attitude) : (_spawnPos, _spawnAttitude);
-        Stunt?.Relocated();  // the jump to the new pose is no flight through any gate
+        Modes.Stunt?.Relocated();  // the jump to the new pose is no flight through any gate
         _run.CancelCount(); // a count's walk would drag the aircraft off the pose placed here
         _lifecycle.Respawn();
         (_inputSource as ScriptedInputSource)?.Reset(); // scripted hold sequences restart from the spawn
@@ -2000,7 +1925,7 @@ public partial class FlightController : Node3D
         // The stunt clock starts at GO and stops only at AllComplete or with a halted GameClock. It
         // runs through the crash freeze, a remake-only rule: a crash costs the run the seconds it
         // spends frozen. A start count holds it at zero.
-        _run.StepClock(Stunt, Crashed, RemoteOwned, dt);
+        _run.StepClock(Modes.Stunt, Crashed, RemoteOwned, dt);
 
         // The incoming-fire block's own tick, one interval feeding both cues: the shield charges or
         // drains on the sim clock, and an interval that closed with a hit is what may open a hole.
@@ -2008,23 +1933,23 @@ public partial class FlightController : Node3D
 
         // Race players finish STAGGERED by index, exercising the real one-finishes-while-others-fly
         // path instead of four identical totals landing on frame one.
-        if (DebugCompleteStunt && !_run.Counting && Stunt is { AllComplete: false }
-            && (Race == null || Stunt.Elapsed >= PlayerIndex * DebugFinishStagger))
-            Stunt.DebugCompleteAll(Race != null ? PlayerIndex * 2f : 0f);
+        if (Modes.DebugCompleteStunt && !_run.Counting && Modes.Stunt is { AllComplete: false }
+            && (Modes.Race == null || Modes.Stunt.Elapsed >= PlayerIndex * DebugFinishStagger))
+            Modes.Stunt.DebugCompleteAll(Modes.Race != null ? PlayerIndex * 2f : 0f);
 
         // ⚠ The rematch shortcuts are NOT read here; a results board halts the clock, so this step
         // never runs while one is up. PollResultsShortcuts reads them off the rendered frame. An
         // ended match with no board up yet flies on, as the original's does through its end wait.
-        if (Match is { Completed: true } && PauseState is { Ended: true })
+        if (Modes.Match is { Completed: true } && PauseState is { Ended: true })
         {
             _simPrev = _simCurr;   // hold the pose, no stale pair left to interpolate
             return;
         }
 
-        if (Race is { Ended: true })
+        if (Modes.Race is { Ended: true })
             return;
 
-        if (SoloBoardHolds)
+        if (Modes.SoloBoardHolds)
         {
             _simPrev = _simCurr;   // hold the finish pose, no stale pair left to interpolate
             return;
@@ -2044,8 +1969,8 @@ public partial class FlightController : Node3D
             if (!RespawnOffered)
             {
                 // Otherwise the race would wait on this wreck's run until the final run's cap.
-                if (RaceRefusesRespawn)
-                    Stunt?.Stop();
+                if (Modes.RaceRefusesRespawn)
+                    Modes.Stunt?.Stop();
                 StepWreckFall(dt);
                 return;
             }
@@ -2286,12 +2211,12 @@ public partial class FlightController : Node3D
             _rumble.Overspeed(speedRatio > 1f, GameClock.Current?.Time ?? 0.0);
 
         // Stunt run: the gate tests, and a course's touch volumes, against this frame's committed position.
-        Stunt?.Update(_model.Position, Body?.BoundRadius ?? 0f);
-        _run.NoteClears(Stunt?.CompletedCount ?? 0, Nitro.Charge, Nitro.Boosting);
+        Modes.Stunt?.Update(_model.Position, Body?.BoundRadius ?? 0f);
+        _run.NoteClears(Modes.Stunt?.CompletedCount ?? 0, Nitro.Charge, Nitro.Boosting);
 
         // The camera latch reads the same committed position, after the run's own test, so a
         // photograph and the zone it completes land on one frame.
-        StuntShots?.Update(_model.Position);
+        Modes.StuntShots?.Update(_model.Position);
 
         // height over ground for the altimeter's LOW ALT warning: one ray straight
         // down per physics frame (world + map-edge extension colliders)
@@ -2581,8 +2506,8 @@ public partial class FlightController : Node3D
             pool.UnregisterAircraft(Body);
         // A rolled-back aircraft never ran _Ready, so no canvas holds the readouts built for it.
         _pilotHud.DiscardUnattached(freeNow);
-        VersusStatusLine = FlightHud.Loose(VersusStatusLine, freeNow);
-        Scoreboard = FlightHud.Loose(Scoreboard, freeNow);
+        Modes.VersusStatusLine = FlightHud.Loose(Modes.VersusStatusLine, freeNow);
+        Modes.Scoreboard = FlightHud.Loose(Modes.Scoreboard, freeNow);
         if (_hudCanvas != null && GodotObject.IsInstanceValid(_hudCanvas))
         {
             Discard(_hudCanvas, freeNow);
@@ -2598,8 +2523,8 @@ public partial class FlightController : Node3D
         if (WindStreaks is { } streaks && GodotObject.IsInstanceValid(streaks))
             Discard(streaks, freeNow);
         WindStreaks = null;
-        Race?.Remove(PlayerIndex);
-        Race = null;
+        Modes.Race?.Remove(PlayerIndex);
+        Modes.Race = null;
         SmokeScreens = null;
         PauseState = null;
         Targeting.SubParts = null;
@@ -2913,7 +2838,7 @@ public partial class FlightController : Node3D
             WallDt = wallDt,
             SimDt = simDt,
             DamageSummary = _pilotHud.DrawsTextBlock ? Damage?.Summary() : null,
-            StuntStatusLine = Stunt != null && _pilotHud.NeedsStuntStatusLine ? Stunt.StatusLine() : null,
+            StuntStatusLine = Modes.Stunt != null && _pilotHud.NeedsStuntStatusLine ? Modes.Stunt.StatusLine() : null,
             Loadout = Loadout,
             GunSelect = _fire?.GunSel ?? 0,
             PylonSelect = _fire?.SelectedPylon ?? 0,
@@ -3040,7 +2965,7 @@ public partial class FlightController : Node3D
         {
             _aimCandidates.Clear();
             // A racer's rounds reach no aircraft, so its assist must not bend them toward one.
-            if (!Racing)
+            if (!Modes.Racing)
                 Projectiles.CollectAircraft(_aimCandidates);
             SurfaceVehicles?.CollectVehicles(_aimCandidates);
             Projectiles.CollectTurrets(_aimCandidates);
@@ -3644,21 +3569,21 @@ public partial class FlightController : Node3D
     // halts the clock and a sim-dt timer under a halt would never fire.
     private void PollResultsShortcuts(float delta)
     {
-        if (Match is { Completed: true })
+        if (Modes.Match is { Completed: true })
         {
             if (RespawnPressed())
-                RestartMatch?.Invoke();
+                Modes.RestartMatch?.Invoke();
             return;
         }
-        if (Race is { Ended: true })
+        if (Modes.Race is { Ended: true })
         {
             bool autoRematch = _holdSegments != null && PlayerIndex == 0
                 && (_autoRerunIn -= delta) <= 0f;
             if (RespawnPressed() || autoRematch)
-                RerunRace?.Invoke();
+                Modes.RerunRace?.Invoke();
             return;
         }
-        if (SoloBoardHolds && RespawnPressed())
+        if (Modes.SoloBoardHolds && RespawnPressed())
             Rerun();   // the solo board takes R as a fresh run, distinct from a mid-run respawn
     }
 
@@ -3818,7 +3743,7 @@ public partial class FlightController : Node3D
         // That branch's own read is what brings a crashed pilot back.
         if (StuntRespawnSplits)
         {
-            if (Rule.LiveRespawn && !RaceRefusesRespawn)
+            if (Rule.LiveRespawn && !Modes.RaceRefusesRespawn)
                 Perform(_run.StepLive(RespawnPressed(), dt));
             else
                 _run.StepLiveRefused(dt); // the button is not read where the pin refuses it
@@ -3979,7 +3904,7 @@ public partial class FlightController : Node3D
         // ⚠ A Dogfight pane carries no shield, which is the original's own networked-session rule:
         // one that ate the other pilot's gunfire would decide the fight. Co-op keeps it on every
         // human pane, the AI's warning shots being what it exists for. docs/org/weaponFire.md.
-        if (Match == null && _warningShots is { Absorbs: true })
+        if (Modes.Match == null && _warningShots is { Absorbs: true })
         {
             string? pass = Audio?.OnWarningShot();
             // The breadcrumb the cue otherwise leaves only in the speakers: which pilot, how full

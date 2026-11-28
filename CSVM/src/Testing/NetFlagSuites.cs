@@ -902,7 +902,7 @@ internal static class NetFlagSuites
             stack?.Clear();
         }
 
-        peers[0].SeatRigs[0].Controller!.RestartMatch!();
+        peers[0].SeatRigs[0].Controller!.Modes.RestartMatch!();
         Lockstep(SettleSteps, peers);
         ctx.Check(peers.All(p => !p.Dogfight!.Match.Completed && p.Dogfight!.End == NetMatchEnd.Running),
             $"the host's rematch runs the round again on every machine ({string.Join(", ", peers.Select(p => p.Dogfight!.End))})");

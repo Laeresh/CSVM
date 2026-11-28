@@ -229,8 +229,8 @@ internal static class NetCourseSuites
             var peers = ends.Select(e => e.Session).ToArray();
             var host = peers[0].SeatRigs[0].Controller!;
             var guest = peers[1].SeatRigs[1].Controller!;
-            if (host.Stunt is not { Course: { } hostCourse } || guest.Stunt is not { Course: { } guestCourse } guestRun
-                || guest.Race is not { } guestRace)
+            if (host.Modes.Stunt is not { Course: { } hostCourse } || guest.Modes.Stunt is not { Course: { } guestCourse } guestRun
+                || guest.Modes.Race is not { } guestRace)
             {
                 ctx.Check(false, $"[{cell}] each machine's own seat races a course run");
                 return;
@@ -316,8 +316,8 @@ internal static class NetCourseSuites
                 lobbyCourse: () => word, courses: new CourseLibrary(Path.Combine(root, "shipped"), Path.Combine(root, "guest"))));
             var peers = ends.Select(e => e.Session).ToArray();
             if (!ends.All(e => e.Built)
-                || peers[0].SeatRigs[0].Controller is not { Stunt: { } hostRun, Race: { } hostRace } host
-                || peers[1].SeatRigs[1].Controller is not { Stunt: { } guestRun, Race: { } guestRace } guest)
+                || peers[0].SeatRigs[0].Controller is not { Modes.Stunt: { } hostRun, Modes.Race: { } hostRace } host
+                || peers[1].SeatRigs[1].Controller is not { Modes.Stunt: { } guestRun, Modes.Race: { } guestRace } guest)
             {
                 ctx.Check(false, $"two sessions build the course race and each seat races a course run ({string.Join(", ", ends.Select(e => e.Built))})");
                 return;
@@ -356,7 +356,7 @@ internal static class NetCourseSuites
                     $"machine {machine} records its seat's best under the course key ('{key}', best {CourseFlight.Seconds(best)} for a {CourseFlight.Seconds(run.Elapsed)} run)");
             }
 
-            int shots = (host.StuntShots?.Count ?? 0) + (guest.StuntShots?.Count ?? 0);
+            int shots = (host.Modes.StuntShots?.Count ?? 0) + (guest.Modes.StuntShots?.Count ?? 0);
             ctx.Check(shots == 0, $"neither machine takes a Danger Zone photograph on the course ({shots})");
         }
         finally

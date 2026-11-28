@@ -883,7 +883,7 @@ internal static class TargetingSuites
                 $"{tag}'s pane selects {foe} on the Enemy cycle in red ({marked?.Class.ToString() ?? "nothing"} {marked?.Name})");
             ctx.Check(placed is { } at && hud.Size.X > 0f && pane.HasPoint(at.Anchor),
                 $"and its target HUD places {foe}'s marker inside the {hud.Size.X:0}x{hud.Size.Y:0} pane (on screen {placed?.OnScreen}, at {placed?.Anchor})");
-            ctx.Check(own.VersusStatusLine is { StatusShown: true },
+            ctx.Check(own.Modes.VersusStatusLine is { StatusShown: true },
                 $"and {tag}'s pane carries the match status line");
 
             // ABLE-TO-FAIL CONTROL: Target Nothing on the same path leaves the HUD nothing to draw.

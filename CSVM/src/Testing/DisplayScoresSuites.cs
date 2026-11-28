@@ -68,7 +68,7 @@ internal static class DisplayScoresSuites
             seat => seat.PilotHud.StuntRun is { StatusShown: true });
 
         // A seat in no race has no scores to show: the overlay stays down, the chat and the status lines stay up.
-        p1.Race = null;
+        p1.Modes.Race = null;
         p1.HoldActionForTest(InputAction.DisplayScores, true);
         var solo = seats.Attach(0, new ScoresSource());
         solo.Refresh();
@@ -101,13 +101,13 @@ internal static class DisplayScoresSuites
             $"a seat in no race keeps the decoded cycle: ZoneFirst {p1.Targeting.Selection?.ZoneFirst}/{p2.Targeting.Selection?.ZoneFirst}");
 
         // The rule VersusDirector writes on every seat of a match.
-        p1.Match = match;
-        p2.Match = match;
+        p1.Modes.Match = match;
+        p2.Modes.Match = match;
         HeldScores(ctx, seats, source, p2, p1, "Dogfight",
             lines => lines.Count == 3
                 && lines[1] == OriginalScoresText.Cell("P2", OriginalScoresText.NameWidth) + " " + OriginalScoresText.Cell("1", OriginalScoresText.ScoreWidth) + " " + OriginalScoresText.Cell("1", 6) + " 0"
                 && lines[2] == OriginalScoresText.Cell("P1", OriginalScoresText.NameWidth) + " " + OriginalScoresText.Cell("0", OriginalScoresText.ScoreWidth) + " " + OriginalScoresText.Cell("0", 6) + " 1",
-            seat => seat.VersusStatusLine is { StatusShown: true });
+            seat => seat.Modes.VersusStatusLine is { StatusShown: true });
         ctx.Note($"held Dogfight scores in the holder's pane alone, gone on release");
     }
 

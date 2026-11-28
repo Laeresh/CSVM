@@ -180,7 +180,7 @@ internal static class CourseLaunchSuites
             bool built = session.StartSession();
             ctx.Check(built && spec.Stunt && spec.Mission == "IA1", $"a --course={Chapter}/{Sample} stunt flight builds over {spec.Chapter}/{spec.Mission}");
             if (!built || session.SeatRigs.FirstOrDefault()?.Controller is not { } plane
-                || plane.Stunt is not { Course: { } course } run)
+                || plane.Modes.Stunt is not { Course: { } course } run)
             {
                 ctx.Check(false, $"the session's pilot flies a course run");
                 return;
@@ -200,7 +200,7 @@ internal static class CourseLaunchSuites
             // A camera whose pane accepts every request, so only the course rule can keep it shut.
             // Each pass below starts inside a Danger Zone marker's radius of the gate centre.
             int photographs = 0;
-            plane.StuntShots = new StuntCapture(run, Chapter, _ => ++photographs > 0);
+            plane.Modes.StuntShots = new StuntCapture(run, Chapter, _ => ++photographs > 0);
             ctx.Check(CourseFlight.LeadM < StuntMission.DzRadius, $"each pass starts {CourseFlight.LeadM} m from the gate centre, inside the {StuntMission.DzRadius} m camera radius");
 
             Step(plane, 5);
@@ -250,8 +250,8 @@ internal static class CourseLaunchSuites
                 $"the last entry completes the run and stops the clock at {StuntMission.FormatTime(atLast)}");
             string courseKey = $"course/{Chapter}/{Sample}/{course.Hash}/{spec.PlaneName}";
             Recorded(ctx, scores, dzKey, courseKey, run);
-            ctx.Check(photographs == 0 && plane.StuntShots?.Count == 0 && !Directory.Exists(StuntCapture.ShotDir()),
-                $"the course run takes no Danger Zone photograph: {photographs} request(s), {plane.StuntShots?.Count} latched");
+            ctx.Check(photographs == 0 && plane.Modes.StuntShots?.Count == 0 && !Directory.Exists(StuntCapture.ShotDir()),
+                $"the course run takes no Danger Zone photograph: {photographs} request(s), {plane.Modes.StuntShots?.Count} latched");
             AgainstTheBest(ctx, plane, run, course, scores, courseKey);
         }
         finally
@@ -353,7 +353,7 @@ internal static class CourseLaunchSuites
         {
             var session = end.Session;
             var seats = end.Built ? session.SeatRigs.Select(r => r.Controller).ToArray() : Array.Empty<FlightController?>();
-            var runs = seats.Select(s => s?.Stunt).ToArray();
+            var runs = seats.Select(s => s?.Modes.Stunt).ToArray();
             if (session.RaceDirector?.Race is not { } race || runs.Length != 2 || runs[0]?.Course is not { } course
                 || runs[1]?.Course != course || ReferenceEquals(runs[0], runs[1]))
             {

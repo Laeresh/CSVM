@@ -2703,7 +2703,7 @@ public partial class GameSession : Node3D
             // P1's Danger Zone photograph, taken the way the stunt camera takes its own. It goes
             // through the pilot's posed eye, or, with no frames drawn, off the seat's pane.
             PlayerPane = landed => _rigs.Count != 0
-                && (_rigs[0].Controller?.Photograph is { } eye && DangerZonePhotograph.Drawable
+                && (_rigs[0].Controller?.Modes.Photograph is { } eye && DangerZonePhotograph.Drawable
                     ? eye.Request(landed)
                     : PaneReadback.Request(_rigs[0].Viewport ?? (IsInsideTree() ? GetViewport() : null), landed)),
             Humans = HumanAircraft,
@@ -2720,7 +2720,7 @@ public partial class GameSession : Node3D
             BeginSpectate = BeginCampaignSpectate,
             Rng = Rng.NewSystemRandom(Rng.Ai),
         });
-        if (_campaign is { HasDangerZones: true } && _rigs.Count > 0 && _rigs[0].Controller?.Photograph is { } photo)
+        if (_campaign is { HasDangerZones: true } && _rigs.Count > 0 && _rigs[0].Controller?.Modes.Photograph is { } photo)
         {
             photo.Warm();
         }
@@ -3374,7 +3374,7 @@ public partial class GameSession : Node3D
         foreach (var pane in _rigs)
         {
             if (pane.Controller != null)
-                pane.Controller.DebugHoldScores = _spec.DebugScores;
+                pane.Controller.Modes.DebugHoldScores = _spec.DebugScores;
             ScoresOverlay.Attach(pane, source);
         }
 

@@ -268,7 +268,7 @@ internal sealed class HumanFlightAdapter
             Scheme = scheme,
             Painter = planeBuilder.Painter,
             ShippedSkins = swap is { ShippedSkins: true },
-            Racing = _world.Racing,
+            Modes = { Racing = _world.Racing },
         };
         if (verbose && controller.Dressing.Visibility is { BodyCockpit: true })
             Log.Info("flight", $"cockpit: '{planeName}' body cockpit, the model pack's airframe seen from the cockpit_camera marker, {bodyCockpit!.Hide.Count} hide name(s), {bodyCockpit.Gauges.Count} gauge table entr(ies), {flatBody?.Twins.Count ?? 0} airframe mesh(es) twinned for the cockpit pass{(controller.Dressing.Panel == null ? ", the screen-space dials kept" : string.Empty)}");
@@ -576,9 +576,9 @@ internal sealed class HumanFlightAdapter
         if (swap == null && !paneless && _human.StuntZones != null)
         {
             var run = pi == 0 ? _human.StuntZones : _human.StuntZones.ForAnotherPlayer();
-            controller.Stunt = run;
+            controller.Modes.Stunt = run;
             run.LogTag = tag; // "P2 " in a race, one shared world, four runs
-            controller.DebugCompleteStunt = _policy.DebugScoreboard;
+            controller.Modes.DebugCompleteStunt = _policy.DebugScoreboard;
             // This pilot's own unflown zones, on their own target cycle. Bound per controller
             // rather than through FlightRoster's roster-wide channel: each pane races its own copy
             // of the run, and a shared feed would put one pilot's cleared zones on another's HUD.
@@ -588,11 +588,11 @@ internal sealed class HumanFlightAdapter
             // that shot is the SubViewport that crossed the marker, never the window.
             var pane = rig.Viewport;
             var capture = new StuntCapture(run, _policy.Chapter,
-                landed => controller.Photograph is { } eye && DangerZonePhotograph.Drawable
+                landed => controller.Modes.Photograph is { } eye && DangerZonePhotograph.Drawable
                     ? eye.Request(landed)
                     : PaneReadback.Request(pane ?? (controller.IsInsideTree() ? controller.GetViewport() : null), landed));
             capture.Sting = () => controller.Audio?.OnDangerZoneCamera();
-            controller.StuntShots = capture;
+            controller.Modes.StuntShots = capture;
 
             // The run HUD, one per pane: clock, zones cleared, banners. The zone MARKER is the
             // targeting HUD's, since a zone is an objective like any other.
@@ -603,7 +603,7 @@ internal sealed class HumanFlightAdapter
             // has placed the spawn it walks to.
             if (_human.RerunCount is { } count)
             {
-                controller.RerunCount = count;
+                controller.Modes.RerunCount = count;
                 controller.Audio?.BindStartCount(_human.MenuSounds);
             }
             var scoreKey = ScoreStore.KeyFor(run, _policy.Chapter, _policy.Mission, custom?.Name ?? planeName);
@@ -619,7 +619,7 @@ internal sealed class HumanFlightAdapter
                 runHud.PlayerIndex = pi;
                 // The pane's held scores stand across the top, so the two top lines step aside.
                 runHud.StatusHiddenWhile = () => controller.ScoresShown;
-                controller.Race = race;
+                controller.Modes.Race = race;
             }
             else if (_human.InstantActionActive)
             {
@@ -631,7 +631,7 @@ internal sealed class HumanFlightAdapter
                 // Solo: the end-of-run scoreboard, per-zone splits + total + persisted best time,
                 // keyed by ScoreStore.KeyFor in user://stunt_scores.json, the key a race run
                 // records under too.
-                controller.Scoreboard = stuntBoard(controller.Stunt, planeDisplay,
+                controller.Modes.Scoreboard = stuntBoard(controller.Modes.Stunt, planeDisplay,
                     $"{_policy.Chapter}   ·   {PlaneRoster.Humanize(_policy.Scenario)}",
                     scoreKey, controller.Rerun, capture);
                 Log.Info("flight", $"stunt scoreboard: splits + best time (key '{scoreKey}')");
@@ -639,7 +639,7 @@ internal sealed class HumanFlightAdapter
             if (verbose)
             {
                 Log.Info("flight", $"stunt run HUD: clock + zones cleared + banners; zones ride the target cycle");
-                WhatSuffix += $" [stunt: {controller.Stunt.TotalCount} zones]";
+                WhatSuffix += $" [stunt: {controller.Modes.Stunt.TotalCount} zones]";
             }
         }
         else if (swap == null && botPilot != null && _human.StuntZones != null && _human.Race is { } botRace)
@@ -648,9 +648,9 @@ internal sealed class HumanFlightAdapter
             // run is, behind the same count. It records no best of its own.
             var run = _human.StuntZones.ForAnotherPlayer();
             run.LogTag = tag;
-            controller.Stunt = run;
-            controller.Race = botRace;
-            controller.RerunCount = _human.RerunCount;
+            controller.Modes.Stunt = run;
+            controller.Modes.Race = botRace;
+            controller.Modes.RerunCount = _human.RerunCount;
             // Nobody presses R for it, so a crash returns it to its last zone unattended.
             controller.Rule = RespawnRule.RaceBot;
             JoinRace(botRace, pi, planeDisplay, seat, run);
@@ -666,10 +666,10 @@ internal sealed class HumanFlightAdapter
         // GameSession built before this loop ran.
         if (!paneless && _human.VersusMatch is { } versus)
         {
-            controller.VersusStatusLine = VersusStatusLine.Build(versus, pi);
-            controller.VersusStatusLine.StatusHiddenWhile = () => controller.ScoresShown;
+            controller.Modes.VersusStatusLine = VersusStatusLine.Build(versus, pi);
+            controller.Modes.VersusStatusLine.StatusHiddenWhile = () => controller.ScoresShown;
             var seats = _human.NetSeats;
-            controller.VersusStatusLine.SeatName = s => Net.NetSeats.SeatName(seats, s);
+            controller.Modes.VersusStatusLine.SeatName = s => Net.NetSeats.SeatName(seats, s);
             if (verbose)
                 Log.Info("flight", $"versus HUD: match timer/K-D/leader line");
         }
@@ -697,7 +697,7 @@ internal sealed class HumanFlightAdapter
             controller.Targeting.Selection = new TargetSelection
             {
                 NearestAfterKill = _policy.NearestAfterKill,
-                ZoneFirst = _human.Race != null && controller.Stunt != null,
+                ZoneFirst = _human.Race != null && controller.Modes.Stunt != null,
             };
             controller.Targeting.InitialTarget = _policy.TargetSelect;   // --target=, the scripted twin
 
@@ -763,18 +763,18 @@ internal sealed class HumanFlightAdapter
                 controller.ArmSpawnTimers();
             };
         }
-        if (controller.RerunCount != null && _human.FirstStartCount is { } firstCount)
+        if (controller.Modes.RerunCount != null && _human.FirstStartCount is { } firstCount)
             controller.BeginStartCount(firstCount); // a run's first start is a start like any other
         // The Danger Zone eye, framed off the airframe's own chase distance and aimed at the pose
         // the controller draws, which is the controller node's own transform.
         if (!paneless)
         {
             var scatter = Rng.Stream(Rng.Photograph);
-            controller.Photograph = DangerZonePhotograph.Build(rig.Camera,
+            controller.Modes.Photograph = DangerZonePhotograph.Build(rig.Camera,
                 () => controller.GlobalTransform, camParams.Dist, scatter.Randf, airframe: controller);
-            controller.AddChild(controller.Photograph);
-            if (controller.StuntShots != null)
-                controller.Photograph.Warm();
+            controller.AddChild(controller.Modes.Photograph);
+            if (controller.Modes.StuntShots != null)
+                controller.Modes.Photograph.Warm();
         }
         // --weapon-lab: a flight session whose aircraft is pinned at the spawn pose. Set after
         // Setup, so the pin, captured at the first held sim step, takes the pose Setup just wrote.

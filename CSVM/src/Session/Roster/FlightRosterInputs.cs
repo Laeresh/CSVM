@@ -215,7 +215,7 @@ internal sealed class FlightWorldBindings
     public Func<int, float>? WashWeight { get; init; }
 
     /// <summary>The session's race flag: true wherever the session runs a race, whatever carries
-    /// it. Both assemblers stamp it on every aircraft (<c>FlightController.Racing</c>), and the human
+    /// it. Both assemblers stamp it on every aircraft (<c>SeatModes.Racing</c>), and the human
     /// one also builds the pilot unarmed, ghosted and labelled. False leaves every build as it was.
     /// </summary>
     public bool Racing { get; init; }

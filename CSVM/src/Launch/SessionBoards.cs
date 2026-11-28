@@ -132,7 +132,7 @@ internal sealed class SessionBoards
         // are collected here rather than at a construction site of their own.
         foreach (var rig in _in.Rigs)
         {
-            if (rig.Controller?.Scoreboard is not StuntScoreboard scoreboard)
+            if (rig.Controller?.Modes.Scoreboard is not StuntScoreboard scoreboard)
                 continue;
             int owner = rig.Index;
             scoreboard.PhotoMode = () => EnterPhotoMode(owner);

@@ -206,13 +206,13 @@ internal static class NetLobbyEnvironmentSuites
             for (int machine = 0; machine < 2; machine++)
             {
                 var own = peers[machine].SeatRigs[machine].Controller;
-                courses.Add(own?.Stunt is { } run ? string.Join("/", run.Zones.Select(z => z.Description)) : "none");
+                courses.Add(own?.Modes.Stunt is { } run ? string.Join("/", run.Zones.Select(z => z.Description)) : "none");
             }
 
-            int zones = peers[0].SeatRigs[0].Controller?.Stunt?.TotalCount ?? 0;
-            ctx.Check(zones > 0 && courses[0] == courses[1] && peers[1].SeatRigs[1].Controller?.Stunt?.TotalCount == zones,
+            int zones = peers[0].SeatRigs[0].Controller?.Modes.Stunt?.TotalCount ?? 0;
+            ctx.Check(zones > 0 && courses[0] == courses[1] && peers[1].SeatRigs[1].Controller?.Modes.Stunt?.TotalCount == zones,
                 $"both machines load the same {zones}-zone course ({courses[0]} | {courses[1]})");
-            ctx.Check(peers.All(p => p.SeatRigs.Count == 2) && peers[0].SeatRigs[1].Controller?.Stunt == null && peers[1].SeatRigs[0].Controller?.Stunt == null,
+            ctx.Check(peers.All(p => p.SeatRigs.Count == 2) && peers[0].SeatRigs[1].Controller?.Modes.Stunt == null && peers[1].SeatRigs[0].Controller?.Modes.Stunt == null,
                 $"and neither runs the course for the seat its other machine flies");
 
             // A seat flown elsewhere stands on the spawn. This machine's own seat stands back along
@@ -256,7 +256,7 @@ internal static class NetLobbyEnvironmentSuites
             for (int machine = 0; machine < peers.Length; machine++)
             {
                 var own = peers[machine].SeatRigs[machine].Controller!;
-                if (opened[machine] < 0 && own.Race!.MayStartRun)
+                if (opened[machine] < 0 && own.Modes.Race!.MayStartRun)
                 {
                     opened[machine] = step;
                     at[machine] = own.WorldPosition;
@@ -264,7 +264,7 @@ internal static class NetLobbyEnvironmentSuites
             }
         }
 
-        var races = peers.Select((p, i) => p.SeatRigs[i].Controller!.Race!).ToArray();
+        var races = peers.Select((p, i) => p.SeatRigs[i].Controller!.Modes.Race!).ToArray();
         ctx.Check(opened.All(s => s >= 0 && s == opened[0]) && races.All(r => r.TimeLeft > (RaceMinutes * 60f) - 1f),
             $"both windows open after the opening count on one step ({string.Join(", ", opened)}; {string.Join(", ", races.Select(r => $"{r.Phase} {r.TimeLeft:0.0}s"))})");
         ctx.Check(at.All(p => p.DistanceTo(spawn) < SpawnReach),
@@ -279,11 +279,11 @@ internal static class NetLobbyEnvironmentSuites
         bool both = true;
         for (int machine = 0; machine < peers.Length; machine++)
         {
-            var race = peers[machine].SeatRigs[machine].Controller?.Race;
+            var race = peers[machine].SeatRigs[machine].Controller?.Modes.Race;
             var other = peers[machine].SeatRigs[1 - machine].Controller;
             both &= race is { Racers.Count: 2 } && race.WindowSeconds == RaceMinutes * 60f && race.Replicated == (machine == 1)
                 && race.Racers.Select(r => (r.Index, r.Callsign)).SequenceEqual(roster.Select(s => (s.SeatIndex, s.Callsign)))
-                && race.Of(machine)!.ScoreKey.Length > 0 && race.Of(1 - machine)!.ScoreKey.Length == 0 && other?.Race == null;
+                && race.Of(machine)!.ScoreKey.Length > 0 && race.Of(1 - machine)!.ScoreKey.Length == 0 && other?.Modes.Race == null;
             read.Add(race == null ? "none" : $"{race.WindowSeconds:0}s {string.Join("+", race.Racers.Select(r => $"{r.Index}:{r.Callsign}"))}{(race.Replicated ? " replica" : "")}");
         }
 
@@ -295,8 +295,8 @@ internal static class NetLobbyEnvironmentSuites
     private static void Armed(TestContext ctx, GameSession[] peers)
     {
         var all = peers.SelectMany(p => p.SeatRigs.Select(r => r.Controller!)).ToArray();
-        ctx.Check(all.All(c => c.Racing && !c.Shootable && c.Loadout != null && (c.Turrets == null || c.Turrets.Length == 0)),
-            $"every aircraft on either machine races unshootable with its loadout and no carried gunner ({string.Join(", ", all.Select(c => $"{c.Racing}/{c.Shootable}/{c.Loadout != null}"))})");
+        ctx.Check(all.All(c => c.Modes.Racing && !c.Shootable && c.Loadout != null && (c.Turrets == null || c.Turrets.Length == 0)),
+            $"every aircraft on either machine races unshootable with its loadout and no carried gunner ({string.Join(", ", all.Select(c => $"{c.Modes.Racing}/{c.Shootable}/{c.Loadout != null}"))})");
     }
 
     // The ghost stamp on each machine. Its own seat names that seat's first-person layer. The seat

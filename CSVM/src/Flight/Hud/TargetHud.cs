@@ -350,7 +350,7 @@ public sealed partial class TargetHud : Control
         foreach (var c in scan.Vehicles)
         {
             if (c.Live && !ReferenceEquals(c.Source, own)
-                && c.Source is FlightController { Racing: true, IsHumanPiloted: true } pilot)
+                && c.Source is FlightController { Modes.Racing: true, IsHumanPiloted: true } pilot)
             {
                 into.Add(pilot);
             }

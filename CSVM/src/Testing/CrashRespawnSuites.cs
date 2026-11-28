@@ -98,8 +98,8 @@ internal static class CrashRespawnSuites
             });
 
             // The rule's other side: a mode that is not a Dogfight keeps the control live.
-            Live(ctx, race, "split screen stunt race", session => session.Rigs.All(r => r.Controller?.Race != null));
-            Live(ctx, free, "split screen free flight", session => session.Dogfight == null && session.Rigs.All(r => r.Controller?.Race == null));
+            Live(ctx, race, "split screen stunt race", session => session.Rigs.All(r => r.Controller?.Modes.Race != null));
+            Live(ctx, free, "split screen free flight", session => session.Dogfight == null && session.Rigs.All(r => r.Controller?.Modes.Race == null));
         }
         finally
         {

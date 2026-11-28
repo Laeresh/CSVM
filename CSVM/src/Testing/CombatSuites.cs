@@ -1885,7 +1885,7 @@ internal static class CombatSuites
                     string mode = dogfight ? "dogfight" : "co-op";
                     foreach (var pane in new[] { target, wing })
                     {
-                        pane.Match = match;
+                        pane.Modes.Match = match;
                         pane.Respawn();
                         pane.PlaceHeld(pane.GlobalPosition, pane.GlobalPosition + Vector3.Forward);
                         hits.Clear();
@@ -1902,7 +1902,7 @@ internal static class CombatSuites
                             $"{mode}: {tag}'s ledger {(dogfight ? "spends" : "holds")} on that round ({was:0.0} → {now:0.0})");
                     }
                 }
-                target.Match = null;
+                target.Modes.Match = null;
             }
             finally
             {

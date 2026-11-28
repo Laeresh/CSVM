@@ -575,7 +575,7 @@ internal static class NetCombatSuites
     {
         ctx.Check(peers.All(p => p.Boards?.DogfightBoard is { Visible: false } && p.Pause is { Ended: false }),
             $"every machine's results board waits under the end lines, its world flying on ({Raised(peers)})");
-        peers[0].SeatRigs[0].Controller!.RestartMatch!();
+        peers[0].SeatRigs[0].Controller!.Modes.RestartMatch!();
         Lockstep(1, peers);
         ctx.Check(peers.All(p => p.Dogfight!.Match.Completed && p.Dogfight!.End != NetMatchEnd.Running),
             $"and the host's R inside the hold rematches nothing ({string.Join(", ", peers.Select(p => p.Dogfight!.End))})");
@@ -1242,12 +1242,12 @@ internal static class NetCombatSuites
                                         && p.Boards!.DogfightBoard!.WithheldLine == VersusBoard.HostCallsTheRematch),
             $"each guest's board leaves Restart off and reads \"{VersusBoard.HostCallsTheRematch}\" ({string.Join(" | ", peers.Skip(1).Select(MenuRows))})");
 
-        peers[1].SeatRigs[1].Controller!.RestartMatch!();
+        peers[1].SeatRigs[1].Controller!.Modes.RestartMatch!();
         Lockstep(SettleSteps, peers);
         ctx.Check(peers.All(p => p.Dogfight!.Match.Completed),
             $"a guest's own rematch key restarts nothing, on its own machine or any other ({string.Join(", ", peers.Select(p => p.Dogfight!.Match.Completed))})");
 
-        peers[0].SeatRigs[0].Controller!.RestartMatch!();
+        peers[0].SeatRigs[0].Controller!.Modes.RestartMatch!();
         Lockstep(SettleSteps, peers);
         // Each board retires on its own frame, which a suite's fixed steps never run.
         foreach (var peer in peers)

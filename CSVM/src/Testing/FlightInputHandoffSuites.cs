@@ -205,7 +205,7 @@ internal static class FlightInputHandoffSuites
         try
         {
             pilot = HumanRig(ctx, ctx.Planes, textures, pool, StuntSpawnSpeed);
-            pilot.Stunt = run;
+            pilot.Modes.Stunt = run;
             var start = pilot.WorldPosition;
             Fly(pilot, 30);
 
@@ -326,7 +326,7 @@ internal static class FlightInputHandoffSuites
         {
             pilot = HumanRig(ctx, ctx.Planes, textures, pool, StuntSpawnSpeed);
             pilot.Nitro.Installed = true;
-            pilot.Stunt = run;
+            pilot.Modes.Stunt = run;
             Fly(pilot, 5);
             float full = NitroSystem.Capacity;
             ctx.Check(Mathf.Abs(pilot.Nitro.Charge - full) < 1e-3f, $"the rig spawns on a full tank, {pilot.Nitro.Charge:0.00} of {full:0}");
@@ -418,8 +418,8 @@ internal static class FlightInputHandoffSuites
         try
         {
             pilot = HumanRig(ctx, ctx.Planes, textures, pool, StuntSpawnSpeed);
-            pilot.Stunt = run;
-            pilot.RerunCount = StartCount.Rerun;
+            pilot.Modes.Stunt = run;
+            pilot.Modes.RerunCount = StartCount.Rerun;
             // The spawn state a plain respawn leaves, which GO must reproduce bit for bit.
             var spawnPos = pilot.WorldPosition;
             var spawnNose = pilot.NoseDirection;

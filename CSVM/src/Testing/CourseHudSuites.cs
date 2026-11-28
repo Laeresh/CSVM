@@ -74,8 +74,8 @@ internal static class CourseHudSuites
         // Seat 0 is a bot flying the loaded run, as GameSession's own copy is seat 0's. Another bot
         // sits between the panes, so neither pane's seat is its pane index.
         var bot = Run();
-        var between = new FlightController { Stunt = Run(), PlayerIndex = 2 };
-        var pilots = new[] { new FlightController { Stunt = Run(), PlayerIndex = 1 }, new FlightController { Stunt = Run(), PlayerIndex = 3 } };
+        var between = new FlightController { Modes = { Stunt = Run() }, PlayerIndex = 2 };
+        var pilots = new[] { new FlightController { Modes = { Stunt = Run() }, PlayerIndex = 1 }, new FlightController { Modes = { Stunt = Run() }, PlayerIndex = 3 } };
         var panes = new[]
         {
             new PlayerRig { Index = 0, VisualLayer = SplitScreen.PlayerVisualLayer(0), Controller = pilots[0] },
@@ -85,7 +85,7 @@ internal static class CourseHudSuites
         visuals.ShowPaneCues(panes);
         var solo = CourseVisuals.Build(course).Follow(bot);
         solo.ShowPaneCues(new[] { new PlayerRig { Index = 0, VisualLayer = 0, Controller = pilots[0] } });
-        var rebuilt = new FlightController { Stunt = Run() };
+        var rebuilt = new FlightController { Modes = { Stunt = Run() } };
         ctx.Host.AddChild(visuals);
         ctx.Host.AddChild(solo);
         try
@@ -108,23 +108,23 @@ internal static class CourseHudSuites
 
             // Both bots are two entries in, P1 one, P2 none. A set keyed on a seat would show seat
             // 1's or seat 2's state, never P2's.
-            foreach (var botRun in new[] { bot, between.Stunt! })
+            foreach (var botRun in new[] { bot, between.Modes.Stunt! })
             {
                 Cross(botRun, gates[0], GateDirection.Forward, now);
                 Cross(botRun, gates[1], GateDirection.Forward, now);
             }
 
-            Cross(pilots[0].Stunt!, gates[0], GateDirection.Forward, now);
-            Place(pilots[1].Stunt!, visuals, gates[0], new Vector3(0f, 0f, -60f), now);
+            Cross(pilots[0].Modes.Stunt!, gates[0], GateDirection.Forward, now);
+            Place(pilots[1].Modes.Stunt!, visuals, gates[0], new Vector3(0f, 0f, -60f), now);
             Pane(ctx, visuals, 0, gates[2], cross: null, now, "P1 on seat 1, one entry in and short of b");
             Pane(ctx, visuals, 1, gates[1], cross: gates[0], now, "P2 on seat 3, past the seat-2 bot, none in and 60 m past a");
 
             // Each cross holds its own band.
-            Place(pilots[0].Stunt!, visuals, gates[1], new Vector3(0f, 0f, -60f), now);
-            Place(pilots[1].Stunt!, visuals, gates[0], new Vector3(0f, 0f, 1f), now);
+            Place(pilots[0].Modes.Stunt!, visuals, gates[1], new Vector3(0f, 0f, -60f), now);
+            Place(pilots[1].Modes.Stunt!, visuals, gates[0], new Vector3(0f, 0f, 1f), now);
             Pane(ctx, visuals, 0, gates[2], cross: gates[1], now, "P1 60 m past b");
             Pane(ctx, visuals, 1, gates[1], cross: gates[0], now, "P2 1 m back from a, inside its band");
-            Place(pilots[1].Stunt!, visuals, gates[0], new Vector3(0f, 0f, 3f), now);
+            Place(pilots[1].Modes.Stunt!, visuals, gates[0], new Vector3(0f, 0f, 3f), now);
             Pane(ctx, visuals, 0, gates[2], cross: gates[1], now, "P1 still past b");
             Pane(ctx, visuals, 1, gates[1], cross: null, now, "P2 3 m back from a");
 
@@ -138,9 +138,9 @@ internal static class CourseHudSuites
             Pane(ctx, visuals, 1, gates[1], cross: null, now, "P2 handed back");
 
             // A rebuilt pilot flies a new run, which the pane's set picks up with its cross unheld.
-            Place(pilots[1].Stunt!, visuals, gates[0], new Vector3(0f, 0f, -60f), now);
+            Place(pilots[1].Modes.Stunt!, visuals, gates[0], new Vector3(0f, 0f, -60f), now);
             Pane(ctx, visuals, 1, gates[1], cross: gates[0], now, "P2 60 m past a again");
-            Place(rebuilt.Stunt!, visuals, gates[0], new Vector3(0f, 0f, -1f), now);
+            Place(rebuilt.Modes.Stunt!, visuals, gates[0], new Vector3(0f, 0f, -1f), now);
             panes[1].Controller = rebuilt;
             visuals.Pose(now);
             Pane(ctx, visuals, 1, gates[1], cross: null, now, "P2's rebuilt pilot 1 m past a, inside a band a fresh cross does not show in");
@@ -395,7 +395,7 @@ internal static class CourseHudSuites
         {
             bool built = session.StartSession();
             if (!built || session.SeatRigs.FirstOrDefault()?.Controller is not { } plane
-                || plane.Stunt is not { Course: { } course } run
+                || plane.Modes.Stunt is not { Course: { } course } run
                 || plane.PilotHud.StuntRun is not { } hud || plane.PilotHud.TargetHud is not { } targets
                 || session.FindChild("course_visuals", true, false) is not CourseVisuals visuals)
             {
