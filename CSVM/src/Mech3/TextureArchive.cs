@@ -914,6 +914,10 @@ public sealed class TextureArchive : IDisposable
     public static bool IsPaintedShallows(string materialTextureName) =>
         Path.GetFileNameWithoutExtension(materialTextureName).Equals("shore2", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>True for the sea: a water surface (<see cref="SceneBuilder.ClassifySurface"/>) or the painted shallows laid on it.</summary>
+    public static bool IsSea(string materialTextureName) =>
+        SceneBuilder.ClassifySurface(materialTextureName) == "water" || IsPaintedShallows(materialTextureName);
+
     /// <summary>True for natural cliff rock: C1's and C2's <c>cliff01</c>, C3's <c>cliff1</c>. C2's
     /// breakwaters are <c>stacktop</c>, so they throw no cliff spray where they cross the beach.</summary>
     public static bool IsCliffRock(string materialTextureName) =>

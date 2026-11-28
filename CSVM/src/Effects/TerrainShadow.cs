@@ -296,7 +296,8 @@ internal sealed partial class TerrainShadow : Node
         var sea = new HashSet<Material>();
         foreach (var (material, texture) in scene.TexturedMaterials)
         {
-            if (IsSea(texture))
+            // The ocean's own waves stand in for the sea.
+            if (TextureArchive.IsSea(texture))
                 sea.Add(material);
         }
         var tris = new List<Vector3>();
@@ -324,10 +325,6 @@ internal sealed partial class TerrainShadow : Node
         }
         return tris.ToArray();
     }
-
-    // Water, and the painted shallows laid on it, which the ocean's own waves stand in for.
-    private static bool IsSea(string texture) =>
-        SceneBuilder.ClassifySurface(texture) == "water" || TextureArchive.IsPaintedShallows(texture);
 
     // One orientation's raster and its texel bytes. Pure, so the load runs zones side by side.
     private static Rasterised Rasterise(Vector3[] tris, Vector3 orientation)

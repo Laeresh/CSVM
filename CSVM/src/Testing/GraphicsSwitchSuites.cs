@@ -1955,9 +1955,10 @@ internal static class GraphicsSwitchSuites
     }
 
     [Suite("canopy-activation",
-        "CM02's script-hidden islands carry no Enhanced vegetation in a C3 flight at rich: no canopy clump and no crown "
-        + "model stands in a canopy cell painted only by a switched-off world node; switching those islands on builds "
-        + "clumps and crowns over them, and switching them off again takes them away")]
+        "the islands C3's scripts hide carry no Enhanced vegetation in a flight at rich, CM02's by name and CM01's by area "
+        + "toggle: no canopy clump, no crown model and no Rich card (the brushed palms included) stands in a canopy cell "
+        + "painted only by a switched-off world node; switching those islands on builds clumps and crowns over them, and "
+        + "switching them off again takes them away")]
     internal static void CanopyActivation(TestContext ctx)
     {
         RequireData(ctx, "C3");
@@ -1968,13 +1969,25 @@ internal static class GraphicsSwitchSuites
         {
             VegetationQualitySetting.Resolve(VegetationQualitySetting.Rich, null, null);
             VegetationModelsSetting.Resolve(VegetationModelsSetting.Near, null, null);
-            var live = Open(ctx, true, 1, "C3", "--mission=M02");
+            Mission("M02");
+            Mission("M01");
+        }
+        finally
+        {
+            VegetationModelsSetting.Resolve(launchedModels, null, null);
+            VegetationQualitySetting.Resolve(launched, null, null);
+            Restore(wasEnhanced);
+        }
+
+        void Mission(string mission)
+        {
+            var live = Open(ctx, true, 1, "C3", $"--mission={mission}");
             try
             {
                 if (!live.Built || live.Session.Vegetation?.CanopyClumpField is not { } field || live.Session.Vegetation?.Clutter is not { } clutter
                     || clutter.Vegetation is not { } entry || clutter.Gamez.FindByName("world1") is not { HasArea: true } w)
                 {
-                    ctx.Check(false, $"the rich C3 M02 flight builds its clumps");
+                    ctx.Check(false, $"the rich C3 {mission} flight builds its clumps");
                     return;
                 }
 
@@ -1993,21 +2006,28 @@ internal static class GraphicsSwitchSuites
                     if (holds && n.GetParent() is Node3D parent && parent.IsVisibleInTree())
                         islands.Add(n);
                 });
-                // Baked as the session bakes, the brush's painted ground included.
-                CanopyMask Bake(Func<GameZNode, bool>? prune) => CanopyMask.FromPainted(
+                // The islands' ground: the cells the picks paint only through switched-off nodes. The shown bake keeps the
+                // brush's canopy on visible land, never on the sea, the ground under an island the brush must not take.
+                CanopyMask Bake(Func<GameZNode, bool>? prune, bool brushed) => CanopyMask.FromPainted(
                     Mech3.VegetationGround.Painted(clutter.Gamez, canopy, switchedOff: prune), w.AreaLeft, w.AreaTop, w.AreaRight, w.AreaBottom,
-                    clutter.Mask, Mech3.VegetationGround.BrushedCanopy(clutter.Gamez, entry, clutter.Mask, switchedOff: prune));
-                var every = Bake(null);
-                var shown = Bake(n => off.Contains(n.Index));
+                    clutter.Mask, !brushed || clutter.Mask is not { } brush ? Array.Empty<Vector3>()
+                        : Mech3.VegetationGround.Painted(clutter.Gamez, t => !TextureArchive.IsSea(t) && Mech3.VegetationScatter.Brushed(entry, t) is { Canopy: true }, switchedOff: prune)
+                            .Chunk(3).Where(t => brush.ThickenedIn(t.Min(p => p.X), t.Min(p => p.Z), t.Max(p => p.X), t.Max(p => p.Z))).SelectMany(t => t).ToArray());
+                var every = Bake(null, false);
+                var shown = Bake(n => off.Contains(n.Index), true);
                 bool OnHidden(Vector3 at) => every.CellAt(at.X, at.Z) is int c and >= 0 && every.PaintedShare(c) > 0f && shown.PaintedShare(c) == 0f;
                 (int Clumps, int Crowns) Over(Mech3.CanopyClumps.Field f) => (f.Clumps.Count(c => OnHidden(c.Base)), f.Crowns.Count(c => OnHidden(c.At)));
+                // Every Rich card standing there, the brushed palms and their near models among them.
+                int RichCards() => (clutter.ExportedKinds ?? new List<ClutterBuilder.KindExport>()).Select((k, e) => k.Rich is { } r
+                    ? r.Placements.Where((p, i) => p.Basis.Determinant() != 0f && clutter.Activation?.IsHidden(e, i) != true && OnHidden(p.Origin)).Count() : 0).Sum();
 
                 int hiddenCells = Enumerable.Range(0, every.Width * every.Height).Count(c => every.PaintedShare(c) > 0f && shown.PaintedShare(c) == 0f);
                 ctx.Check(islands.Count > 0 && hiddenCells > 0,
-                    $"CM02's script switches off {islands.Count} island(s) holding canopy, {hiddenCells} canopy cells painted by them alone");
+                    $"C3 {mission}'s script switches off {islands.Count} island(s) holding canopy, {hiddenCells} canopy cells painted by them alone");
                 var (clumps, crowns) = Over(field);
-                ctx.Check(clumps == 0 && crowns == 0,
-                    $"at mission start no clump ({clumps} of {field.Clumps.Count}) and no crown model ({crowns} of {field.Crowns.Count}) stands over hidden canopy alone");
+                int cards = RichCards();
+                ctx.Check(clumps == 0 && crowns == 0 && cards == 0,
+                    $"{mission} at mission start: no clump ({clumps} of {field.Clumps.Count}), no crown model ({crowns} of {field.Crowns.Count}) and no Rich card ({cards}) stands over hidden canopy alone");
 
                 foreach (var island in islands)
                     AnimRuntime.SetSubtreeActive(island, true);
@@ -2015,7 +2035,7 @@ internal static class GraphicsSwitchSuites
                 var on = live.Session.Vegetation?.CanopyClumpField;
                 var (clumpsOn, crownsOn) = on != null ? Over(on) : (0, 0);
                 ctx.Check(clumpsOn > 0 && crownsOn > 0,
-                    $"switched on, the islands carry {clumpsOn} clump(s) and {crownsOn} crown model(s) over their canopy");
+                    $"{mission} switched on, the islands carry {clumpsOn} clump(s) and {crownsOn} crown model(s) over their canopy");
 
                 foreach (var island in islands)
                     AnimRuntime.SetSubtreeActive(island, false);
@@ -2023,18 +2043,12 @@ internal static class GraphicsSwitchSuites
                 var again = live.Session.Vegetation?.CanopyClumpField;
                 var (clumpsOff, crownsOff) = again != null ? Over(again) : (-1, -1);
                 ctx.Check(clumpsOff == 0 && crownsOff == 0 && again!.Clumps.Count == field.Clumps.Count && again.Crowns.Count == field.Crowns.Count,
-                    $"switched off again, they carry none ({clumpsOff} clumps, {crownsOff} crowns) and the field is the first build's size ({again?.Clumps.Count} clumps)");
+                    $"{mission} switched off again, they carry none ({clumpsOff} clumps, {crownsOff} crowns) and the field is the first build's size ({again?.Clumps.Count} clumps)");
             }
             finally
             {
                 live.Close();
             }
-        }
-        finally
-        {
-            VegetationModelsSetting.Resolve(launchedModels, null, null);
-            VegetationQualitySetting.Resolve(launched, null, null);
-            Restore(wasEnhanced);
         }
     }
 
