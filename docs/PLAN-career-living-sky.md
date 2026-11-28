@@ -253,11 +253,11 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave B, the sky in flight
 
 11. ☑ Third parties: team 3, hunters on either side, and support flights
-12. ☐ Rival aces in flight: bounty and duel targets, grudge appearances, escape and return
-13. ☐ The double-cross
-14. ☐ Traitors in flight, and ground crew sabotage
-15. ☐ The collectors' attack and the heat-100 hunt
-16. ☐ Event sorties and the mutiny fight
+12. ☑ Rival aces in flight: bounty and duel targets, grudge appearances, escape and return
+13. ☑ The double-cross
+14. ☑ Traitors in flight, and ground crew sabotage
+15. ☑ The collectors' attack and the heat-100 hunt
+16. ☑ Event sorties and the mutiny fight
 
 ### Wave C, the pages
 
@@ -727,7 +727,13 @@ zep` and `-Filter ai` pass.
 heat 0 and standing 0). Zeppelin friendly fire is per team since phase 4's B12; keep the
 `zeppelin-damage` suite's team set-up.
 
-## B12 ☐ Rival aces in flight: bounty and duel targets, grudge appearances, escape and return
+## B12 ☑ Rival aces in flight: bounty and duel targets, grudge appearances, escape and return
+
+**Landed** in 5b03f1058: a bounty or duel against an active rival hunts one of its roster aces (`Rivals.Target`, `CareerAceSpec` on the spec), a grudging rival's team 3 flight is led by one, `EnemyDown.Ace` and `SortieResult.AcesAlive` feed `SettleAce` at the debrief, `Rivals.LawAce` mints the heat-100 law ace, and minting skips names already on a roster. The bounty 3 and duel 129 pins target Broadway Bomber, a rival, so they fly roster aces now.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A bounty or duel against a rival names one of its living aces; a rival with a grudge may
 send an ace into any sortie; an ace who escapes is reported back so A4 can bring them back better.
@@ -748,7 +754,13 @@ The heat-100 law ace (B15) uses the same path.
 downed ace is reported with its bail-out; an ace alive at the end is reported as escaped; a bounty on
 a non-rival keeps the rolled ace (the bounty 3 and duel 129 pins hold). `career-bounty-duel` passes.
 
-## B13 ☐ The double-cross
+## B13 ☑ The double-cross
+
+**Landed** in 6cbc0eabd: a hidden modifier on the `"cross"` stream rolled at the board (more on broker work and low standing) and saved on the contract, revealed as the ambush is, no ambush beside it; the employer's flight waits inert until the primary, turns ("DOUBLE-CROSS!") and holds the ending until downed or the captain gets home (the hookup near, 90 s far); the employer's standing nets -15. Gate suite `career-double-cross`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** Some contracts hide a betrayal: once the primary is met, the employer's own flight arrives
 and attacks the gang.
@@ -769,7 +781,13 @@ likely not)>`.
 **Verify.** A gate suite on a pinned seed: the wave is held until the primary, then attacks; downed,
 it pays the fee and salvage; the employer's standing drops. Every pinned seed draws no double-cross.
 
-## B14 ☐ Traitors in flight, and ground crew sabotage
+## B14 ☑ Traitors in flight, and ground crew sabotage
+
+**Landed** in 5fa5ad163: `CareerState.Turncoat` puts a traitor wingman on the spec; the director warns ("RADIO: WINGMAN ON A PRIVATE CHANNEL"), turns it 5 s later onto the captain, and it counts for nothing; the debrief keeps a downed traitor's plane wrecked in the hangar (decision 7) or loses it to the paying rival through `Rivals.Join`; a traitor mechanic sabotages a gun at `Accept`, a traitor hand tips an ambush on `Travel`, a radio operator catches either; the voice dispatcher follows a team change. Gate suite `career-traitor`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A traitor wingman speaks a suspicious radio line, breaks formation a few seconds later and
 flies as an enemy; a traitor among the ground crew sabotages a plane or tips off an ambush.
@@ -801,7 +819,13 @@ debrief puts the wrecked plane in the hangar. Unit tests for the sabotage and th
 **⚠ Traps.** Check the voice dispatcher follows the team change before relying on it; if it does not,
 the turned plane must not keep speaking as a friend.
 
-## B15 ☐ The collectors' attack and the heat-100 hunt
+## B15 ☑ The collectors' attack and the heat-100 hunt
+
+**Landed** in f463ba797: `CareerDefenceSpec.Kind`; the collectors fly a security company's torpedo raiders in two waves at the mooring and their hull-down win ends the career through A8's `Finished`; the hunt adds `multiplayer1zep` as the navy hull 1,000 m off the mooring and the law's roster ace leading the first wave, won with every raider down. Gate suites `career-collectors`, `career-hunt`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The collectors' fighters attack the zeppelin at its mooring; at heat 100 a named law ace
 and a navy zeppelin attack it.
@@ -820,7 +844,13 @@ release. The end of a lost collectors' fight with the hull down is A8's career-o
 **Verify.** Gate suites on pinned seeds: the collectors' waves at the mooring; the hunt's navy hull
 and ace; a lost collectors' fight with the hull down ends the career at the debrief.
 
-## B16 ☐ Event sorties and the mutiny fight
+## B16 ☑ Event sorties and the mutiny fight
+
+**Landed** in 232a7a6a7: the bridge's FLY THE EVENT row takes a pending event sortie as a contract (`TakeEventSortie`): the pilots' duel against a gang pilot in their own build, the merchant as a client defence or a cargo raid, the hunters as a base defence, the mutiny as the deserters in gang builds on the enemy team (escaping at 240 s); the camera plane rides the next contract and pays the studio if it lives. Gate suite `career-event-sorties`.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** An event's choice can start a sortie: the pilots' duel, helping or robbing the merchant
 in distress, the film studio's camera plane, and the mutiny fight against deserters stealing two
