@@ -239,7 +239,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave A, the career's state (engine-free)
 
 1. ☑ Factions: the table, port owners, and an employer and a target on every contract
-2. ☐ Standing: gains and losses, the board's terms, negotiation points, shelves and mooring
+2. ☑ Standing: gains and losses, the board's terms, negotiation points, shelves and mooring
 3. ☐ Heat and fame, and the "No questions" term
 4. ☐ Rival gangs and persistent named aces, and their weekly simulation
 5. ☑ The Articles, morale, and the Greedy, Loyal and rival-ace traits
@@ -364,7 +364,13 @@ The faction names are the original's Instant Action labels and the lore's nation
 code already ships; write no faction description text from the original's manuals. A faction table
 read from a modding folder is out of bounds for tests.
 
-## A2 ☐ Standing: gains and losses, the board's terms, negotiation points, shelves and mooring
+## A2 ☑ Standing: gains and losses, the board's terms, negotiation points, shelves and mooring
+
+**Landed** in 4d4055044 (its message has the record and the provisional tunes): `Standing.cs` (a met contract +10 employer, -6 target, -2 each other enemy; a failure -4), five tiers (hated, disliked, neutral, liked, trusted) setting the fee, `NegotiationPointsFor`, buy prices and stock at the owner's port, a trusted employer's richer threat and support roll (`Contract.Support`, the `"support"` stream), and `TripQuote`'s mooring refusal below -50. A neutral standing changes nothing.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The gang has a standing of -100 to 100 with every faction, moved by the work it does, and
 standing changes what each faction offers, at what price, and whether a port lets the zeppelin moor.
