@@ -472,7 +472,7 @@ public sealed class FlightRoster
     {
         if (captured != null)
         {
-            return (captured.Scheme, captured.ShippedSkins);
+            return (captured.Presentation.Scheme, captured.Presentation.ShippedSkins);
         }
 
         if (AirframeHandover.CapturedPaintDef(airframe) is { } def && !_liveries.PaintRequested)

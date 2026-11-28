@@ -2811,7 +2811,7 @@ public partial class GameSession : Node3D
             if (block != null && _campaign is { } director
                 && director.Roster.TryGetValue(block, out var rig))
             {
-                scheme = rig.Scheme;
+                scheme = rig.Presentation.Scheme;
             }
             else if (def != null)
             {
@@ -3252,7 +3252,7 @@ public partial class GameSession : Node3D
         {
             if (rig.Controller is not { } controller)
                 continue;
-            var streaks = controller.WindStreaks;
+            var streaks = controller.Presentation.WindStreaks;
             if (!GraphicsMode.Enhanced)
             {
                 streaks?.GetParent()?.RemoveChild(streaks);
@@ -3262,7 +3262,7 @@ public partial class GameSession : Node3D
             {
                 if (rig.VisualLayer != 0)
                     SplitScreen.SetVisualLayer(created, rig.VisualLayer);
-                controller.WindStreaks = streaks = created;
+                controller.Presentation.WindStreaks = streaks = created;
             }
             if (streaks != null && !streaks.IsInsideTree())
                 _worldRoot!.AddChild(streaks);

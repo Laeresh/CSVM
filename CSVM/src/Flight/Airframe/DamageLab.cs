@@ -113,7 +113,7 @@ public sealed class FlightDamageTarget : IDamageLabTarget
                 var after = damage.Apply(name, (1f - f.Health) * state.Def.MaxHp, 0f);
                 applied[name] = after?.HealthFraction ?? f.Health;
             }
-        if (rebuildVisuals && _controller.Visuals is { } visuals)
+        if (rebuildVisuals && _controller.Presentation.Visuals is { } visuals)
         {
             visuals.Reset();
             foreach (var (name, health) in applied)

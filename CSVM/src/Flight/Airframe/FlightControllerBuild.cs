@@ -194,9 +194,9 @@ public partial class FlightController
         _suppliedInputSource = build.InputSource;
         RemotePoses = build.RemotePoses;
         PlaneModel = build.PlaneModel;
-        Props = build.Props;
-        WingLights = build.WingLights;
-        Surfaces = build.Surfaces;
+        Presentation.Props = build.Props;
+        Presentation.WingLights = build.WingLights;
+        Presentation.Surfaces = build.Surfaces;
         Collider = build.Collider;
         Damage = build.Damage;
         CollideDamageSink = build.CollideDamageSink;
@@ -225,9 +225,9 @@ public partial class FlightController
         // next to the rest of this method's assignments.
         _inputSource = ResolveInputSource();
 
-        Shake = build.Shake;
+        Presentation.Shake = build.Shake;
         var shakePivot = new Node3D { Name = "ShakePivot" };
-        ShakePivot = shakePivot;
+        Presentation.ShakePivot = shakePivot;
         AddChild(shakePivot);
         shakePivot.AddChild(build.PlaneModel);
         _constructionBound = true;

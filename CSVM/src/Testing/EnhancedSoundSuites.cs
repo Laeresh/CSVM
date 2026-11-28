@@ -248,11 +248,11 @@ internal static class EnhancedSoundSuites
 
             var pilot = Rig(0, new Vector3(0f, 500f, 3000f), human: true);
             audio = BuildAudio(ctx, archive, defs, groups, stats, weapons);
-            pilot.Audio = audio;
+            pilot.Presentation.Audio = audio;
             var second = Rig(1, new Vector3(0f, 500f, 4000f), human: true);
             second.Team = pilot.Team;
             secondAudio = BuildAudio(ctx, archive, defs, groups, stats, weapons);
-            second.Audio = secondAudio;
+            second.Presentation.Audio = secondAudio;
             var enemyAt = new Vector3(0f, 500f, 0f);
             var friendAt = new Vector3(400f, 500f, 0f);
             var groundAt = new Vector3(800f, 500f, 0f);
@@ -315,12 +315,12 @@ internal static class EnhancedSoundSuites
             ctx.Check(routed == 1 && enemy.Damage.WholeArmor + enemy.Damage.WholeHealth == routedHealth,
                 $"a strike the victim's hit router claims spends nothing here and still sounds the gunner's confirm ({routed})");
             // A seat flown elsewhere carries no FlightAudio: its replayed round sounds on no mix here.
-            second.Audio = null;
+            second.Presentation.Audio = null;
             secondBefore = secondAudio.HitConfirms;
             int onFirstRemote = Volley(enemyAt, 1, shooter: second.PlayerIndex);
             ctx.Check(onFirstRemote == 0 && secondAudio.HitConfirms == secondBefore,
                 $"a claimed strike by a seat not flown here sounds none ({onFirstRemote}, {secondAudio.HitConfirms - secondBefore})");
-            second.Audio = secondAudio;
+            second.Presentation.Audio = secondAudio;
             enemy.HitRouter = null;
 
             SoundModeSetting.HitConfirmOn = false;

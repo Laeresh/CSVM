@@ -434,6 +434,15 @@ archive behind it; `ImpactSuppression` is the mask a weapon's impact hook return
 decides nothing. The stand-in ladder and the `default`-row backfill are decoded at their members.
 Decode: [../org/weaponImpact.md](../org/weaponImpact.md), [../formats/weapons.md](../formats/weapons.md).
 
+## src/Flight/Airframe/AircraftPresentation.cs
+What one aircraft shows and sounds like beyond its model, owned by `FlightController` as
+`Presentation`: the own-ship `Audio` or the positional `EngineAudio`/`WeaponAudio` pair, the
+`Shake` and its `ShakePivot`, the animated `Props`, `WingLights` and `Surfaces`, the
+`ExhaustSmoke`, the per-pane `SpeedCue` and `WindStreaks`, the damage `Visuals`, and the livery
+(`Scheme`, `ShippedSkins`, `Painter`), which an airframe swap carries to the rig it rebuilds.
+An assembler sets each part once at the build; the aircraft advances and resets them, and none
+of them decides flight. Read `DamageVisuals.cs` next.
+
 ## src/Flight/Airframe/AircraftWeapons.cs
 One aircraft's weapons, owned by `FlightController` as `Weapons`: the `Loadout` and the shared
 `ProjectilePool` it fires into, the mounted `Ordnance`, the `SmokeScreens` a pylon lays into, the
@@ -1593,7 +1602,7 @@ a `RailPose`, the danger-zone ribbon's pose in place of the model step, the swee
 weapon fire as `FireControl`'s engine adapter and the crash and respawn paths (a stunt run's `StuntRunControl` splits the respawn control by hold length into `ReturnToLastZone` and `Rerun`, which opens on `RerunCount` through `BeginStartCount`, the `StartCount` walk that holds the controls and the run clock until GO; `Respawn` takes what its rule's `ReturnPlacement.Rotation` answers, `RespawnAt` a pose handed to it instead, and a `ReturnPlacement.AskHost` withholds the return altogether for a seat whose placement is somebody else's to grant, while `Respawned` runs after every return for what the seat's assembler owes a fresh airframe), and `Rearm`, a rearm base's in-flight restore of parts, damage stages and every slot. It keeps no rule it
 can delegate: the camera is `CameraController`'s, the pilot HUD `FlightHud`'s, this frame's stick
 one `IFlightInputSource`, the states an aircraft moves between `AircraftLifecycle`'s, and what a
-contact costs `AircraftContactResolver`'s. The seat's rendered-frame parts are modules it composes and steps, none reaching back into it: `Mouse` (`SeatMouse`), `Look` (`SeatLook`), `Pause` (`SeatPause`), `Dressing` (`FirstPersonDressing`), `Targeting` (`SeatTargeting`), `Modes` (`SeatModes`), `Weapons` (`AircraftWeapons`), the crash rig `CrashRig` and the propeller slot `Propellers` (`PropellerSlot`); the AI gunner's acquisition is `Acquisition` (`GunnerAcquisition`) and the AI's weapons tick `AiWeaponsDrive`. The seat's keymap and device readers are `SeatControls`; this node performs what each of those
+contact costs `AircraftContactResolver`'s. The seat's rendered-frame parts are modules it composes and steps, none reaching back into it: `Mouse` (`SeatMouse`), `Look` (`SeatLook`), `Pause` (`SeatPause`), `Dressing` (`FirstPersonDressing`), `Targeting` (`SeatTargeting`), `Modes` (`SeatModes`), `Weapons` (`AircraftWeapons`), `Presentation` (`AircraftPresentation`), the crash rig `CrashRig` and the propeller slot `Propellers` (`PropellerSlot`); the AI gunner's acquisition is `Acquisition` (`GunnerAcquisition`) and the AI's weapons tick `AiWeaponsDrive`. The seat's keymap and device readers are `SeatControls`; this node performs what each of those
 reports, and holds the state the engine can only hold as state. A person's seat on the Assisted scheme passes the keyboard arm's summed stick, and a wholly held seat's centred one, through `AssistedFlight.Steer` at one seam (`Steered`), with the mouse read before the autogyro exchange; the law's `AssistedState` is reset on a respawn, a held step and a scheme switch ([../assisted-flight.md](../assisted-flight.md)). Every physics query runs through the
 one `IWorldQuery` bound in `Bind`, and contact detection is `AircraftContactSweep`'s: one `ContactReport` from the hull
 sweep, the AI probe rays or the anti-tunnelling centre ray. An AI aircraft is this SAME node with

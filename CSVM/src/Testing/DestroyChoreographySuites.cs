@@ -1743,7 +1743,7 @@ internal static class DestroyChoreographySuites
                 ai.Nitro.Installed = true;
                 // The listener rides the aircraft, so the distance cull cannot stand in for a loop
                 // this suite claims is silent.
-                ai.EngineAudio = AiEngineAudio.Attach(ai, sounds, soundDefs, stats,
+                ai.Presentation.EngineAudio = AiEngineAudio.Attach(ai, sounds, soundDefs, stats,
                     () => new[] { ai!.WorldPosition });
                 factory.BuildFlightCrashRuntime(ai, builder, model, world.Gamez,
                     world.Session.Builder.Scene, textures, world.Session.Program, verbose: false,
@@ -1788,7 +1788,7 @@ internal static class DestroyChoreographySuites
                         if (healthy != null)
                             maxShakeDeg = Mathf.Max(maxShakeDeg, RotationMagnitudeDeg(healthy));
                     }
-                    if (ai.EngineAudio is { NitroSounding: true })
+                    if (ai.Presentation.EngineAudio is { NitroSounding: true })
                     {
                         loopFrames++;
                         lastLoopFrame = i;
@@ -1890,8 +1890,7 @@ internal static class DestroyChoreographySuites
                     PadDevices = System.Array.Empty<int>(),
                     AllowPause = false,
                     // No ledger, so the rounds below rock the aircraft without ever killing it.
-                    Shake = new PlaneShake(ShakeDefs.Load(ctx.Zrdr)),
-                    ShakePivot = pivot,
+                    Presentation = { Shake = new PlaneShake(ShakeDefs.Load(ctx.Zrdr)), ShakePivot = pivot },
                 };
                 ai.AddChild(pivot);
                 pivot.AddChild(planeModel);
@@ -2210,7 +2209,7 @@ internal static class DestroyChoreographySuites
                 ctx.Check(!pumped.CrashRig.Pending && pumped.CrashRig.Runtime != null
                           && pumped.CrashRig.Defs != null && pumped.CrashRig.Anchor != null,
                     $"the pumped rig is whole: runtime={pumped.CrashRig.Runtime != null} defs={pumped.CrashRig.Defs != null} anchor={pumped.CrashRig.Anchor != null}");
-                ctx.Check(pumped.Visuals is { DamageEffectSink: not null },
+                ctx.Check(pumped.Presentation.Visuals is { DamageEffectSink: not null },
                     $"…including the damage-stage wiring the rig's second phase owns");
 
                 // The forcing arm: an aeroplane hit while its rig is still queued builds it on the

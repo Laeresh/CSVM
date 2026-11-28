@@ -433,7 +433,7 @@ public sealed class WorldEffectsFactory
     private static void WireDamageStages(FlightController controller, AnimRuntime rigRuntime,
         AnimProgram crashProgram)
     {
-        if (controller.Visuals is not { } visuals)
+        if (controller.Presentation.Visuals is not { } visuals)
             return;
         var planeModel = controller.PlaneModel;
         // This closure also arbitrates node ownership against other per-frame systems:
@@ -451,7 +451,7 @@ public sealed class WorldEffectsFactory
             // the leak (the def never re-activates it), hand that lamp to the leak so
             // WingLightBlinker's 1.5 s cycle stops re-asserting the blink over it.
             if (anim.Equals("player_fuelleak", StringComparison.OrdinalIgnoreCase))
-                controller.WingLights?.Suspend("wing_flare2");
+                controller.Presentation.WingLights?.Suspend("wing_flare2");
         };
         // ⚠ The stop must cover the CALL closure, not the played roots alone, or a
         // called-onto instance never gets its NODE_ACTIVE exit. Derived from the program

@@ -143,7 +143,7 @@ internal static class NetSeatSuites
             ctx.Check(remotes.All(p => !p.UseKeyboard && p.PadDevices is { Length: 0 } && !p.AllowPause),
                 $"it reads no keyboard, no pad and no pause key on this machine");
             ctx.Check(remotes.All(p => p.Targeting.Selection == null && p.Modes.VersusStatusLine == null
-                                       && p.Modes.Photograph == null && p.SpeedCue == null),
+                                       && p.Modes.Photograph == null && p.Presentation.SpeedCue == null),
                 $"and nothing that needs a camera or a pane is built for it");
             ctx.Check(remotes.All(p => p.IsHumanPiloted),
                 $"while it stays a person's aeroplane, not an AI one (the flight model's own force path)");
@@ -155,7 +155,7 @@ internal static class NetSeatSuites
             ctx.Check(!bot.RemoteOwned && bot.HudParent == null && bot.LocalPlayer == -1,
                 $"the bot seat is simulated here with no pane and no menu pick (remote-owned {bot.RemoteOwned}, local player {bot.LocalPlayer})");
             ctx.Check(!bot.UseKeyboard && bot.PadDevices is { Length: 0 } && !bot.AllowPause
-                      && bot.Targeting.Selection == null && bot.Modes.VersusStatusLine == null && bot.Modes.Photograph == null && bot.SpeedCue == null,
+                      && bot.Targeting.Selection == null && bot.Modes.VersusStatusLine == null && bot.Modes.Photograph == null && bot.Presentation.SpeedCue == null,
                 $"and reads no keyboard, pad or pause key, with nothing built that needs a camera or a pane");
             ctx.Check(!bot.IsHumanPiloted && bot.Pilot is { Gunner: not null, Rocketeer: not null, Machine: not null },
                 $"an AI pilot flies the bot, armed with a gunner, ordnance and a mode machine (human {bot.IsHumanPiloted}, gunner {bot.Pilot?.Gunner != null}, machine {bot.Pilot?.Machine != null})");

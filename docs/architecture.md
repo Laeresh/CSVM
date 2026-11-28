@@ -221,6 +221,7 @@ rows).
 - `src/Flight/Airframe/RespawnRule.cs`, a seat's respawn rule: the mode's named choice, which the wire may only tighten and a swap carries.
 - `src/Flight/Airframe/PlaneDamage.cs`, the decoded damage ledger: per-part pools plus the whole-vehicle pair, the armour-first take-hit flow, and the kill rule.
 - `src/Flight/Airframe/DamageVisuals.cs`, flips the torn-skin `pdpN` panels (paired by mesh position) at the data's injure thresholds, plus fire trails.
+- `src/Flight/Airframe/AircraftPresentation.cs`, what one aircraft shows and sounds like beyond its model: audio, wobble, animated parts, smoke and speed cues, livery, damage visuals.
 - `src/Flight/Airframe/AircraftWeapons.cs`, one aircraft's weapons: the loadout, the pool it fires into, ordnance, smoke screens, turrets and the fire-control machine.
 - `src/Flight/Airframe/CrashRig.cs`, one aircraft's crash rig: the runtime its crash and destroy defs play on, its deferred build, and a respawn's undo.
 - `src/Flight/Airframe/CraterGate.cs`, whether a round's ground strike asks for a crater: the original's `CAN_MODIFY` rule and the remake's carve option, as one `CraterAsk`.

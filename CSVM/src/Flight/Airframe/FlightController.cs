@@ -49,51 +49,8 @@ public enum FlightControlHold
 /// </summary>
 public partial class FlightController : Node3D
 {
-    /// <summary>Own-plane sound, if the sound archive was found (add as a child too).</summary>
-    public FlightAudio? Audio;
-
-    /// <summary>The positional twin of <see cref="Audio"/>, carried by an AI-flown aircraft instead
-    /// of it: engine loops on 3D emitters, culled by distance. Never both, own-ship audio is
-    /// non-positional by design, and a rig with a person in it takes <see cref="Audio"/>.</summary>
-    public AiEngineAudio? EngineAudio;
-
-    /// <summary>The weapon half of that positional pair, again carried by an AI-flown aircraft
-    /// instead of <see cref="Audio"/>: the gun loop and the dry cue on 3D emitters, culled by each
-    /// cue's own authored audible distance. Separate from <see cref="EngineAudio"/> because that
-    /// component's contract is the engine slots alone.</summary>
-    public AiWeaponAudio? WeaponAudio;
-
     /// <summary>The visible aircraft model (a child of this node); hidden while crashed.</summary>
     public Node3D? PlaneModel;
-
-    /// <summary>The wobble oscillators and the pivot they turn, the node the assembler hung
-    /// <see cref="PlaneModel"/> under. Null when no rig assembly ran (parked lab planes).</summary>
-    public PlaneShake? Shake;
-    public Node3D? ShakePivot;
-
-    /// <summary>Spins the plane's propeller/rotor blur discs; advanced each frame,
-    /// throttle-scaled. Null if the model has no propeller nodes.</summary>
-    public PropAnimator? Props;
-
-    /// <summary>Flashes the plane's wingtip flares on the original's 1.5 s cycle; advanced
-    /// each frame. Null if the model has no wing-flare nodes.</summary>
-    public WingLightBlinker? WingLights;
-
-    /// <summary>The exhaust smoke a commanded lever ahead of the live one streams; advanced on
-    /// each sim step, the clock the lever slews on. Null if the model has no exhaust nodes.</summary>
-    public ExhaustSmoke? ExhaustSmoke;
-
-    /// <summary>The chapter-authored pale speed wisps spawned ahead of this aircraft; one private
-    /// instance per rendered player view.</summary>
-    public SpeedCue? SpeedCue;
-
-    /// <summary>The enhanced presentation's wind streaks around this pane's camera, drawn over the
-    /// authored wisps above; null on the faithful path. One instance per rendered player view.</summary>
-    public WindStreaks? WindStreaks;
-
-    /// <summary>Deflects the plane's ailerons/elevators/rudders with stick input;
-    /// advanced each frame. Null if the model has no control-surface nodes.</summary>
-    public ControlSurfaceAnimator? Surfaces;
 
     /// <summary>The airframe collision boxes (fuselage/wings/tail), swept along each
     /// physics frame's motion so wingtips and tail collide with obstacles. Null falls
@@ -110,23 +67,6 @@ public partial class FlightController : Node3D
     /// When set, collisions below the crash threshold damage the struck
     /// part and the plane flies on; null means any hit crashes.</summary>
     public PlaneDamage? Damage;
-
-    /// <summary>The livery this aircraft's model was painted with, set once by whichever assembler
-    /// built it. Read back by an airframe swap that needs to carry a captured rig's own scheme
-    /// onto the rig it rebuilds (docs/formats/anim-definitions/cutscenes.md).</summary>
-    public PaintScheme? Scheme;
-
-    /// <summary>Whether this aircraft was built under the ShippedSkins reading. That is a roster
-    /// spawn on a team other than the player's, which draws no default pattern of its own. Its own
-    /// def's authored livery still reaches it. A swap has to carry this alongside
-    /// <see cref="Scheme"/>. A captured rig resolved this way and painted nothing is not "no scheme
-    /// carried". The rebuild must not fall back to this pilot's own default livery either.</summary>
-    public bool ShippedSkins;
-
-    /// <summary>The painter that composited <see cref="Scheme"/> onto this aircraft's skins, null
-    /// when it flies the bare shipped textures. Exposed so a swap suite can read the actual
-    /// painted output a rebuild carries, rather than comparing the scheme record alone.</summary>
-    public PlanePainter? Painter;
 
     /// <summary>Applies a plane collision's health damage to the struck world node, returning true
     /// iff it was a <c>WeaponOrCollideHit</c> destructible (the 44 facades/windows/agyrobus), in
@@ -148,11 +88,6 @@ public partial class FlightController : Node3D
     /// runtime, which leaves a scrape with neither its def nor its bark. The original does the same
     /// when the vector cannot answer, because the sound is authored inside the def.</summary>
     public SurfaceDefTable? TouchdownDefs;
-
-    /// <summary>Visible damage: torn-skin pdpanel flips + the authored damage-stage anims
-    /// (panel burns, fuel leak, heavy prop1 trail), driven from the data's injure_anims
-    /// thresholds through the rig runtime. Optional.</summary>
-    public DamageVisuals? Visuals;
 
     /// <summary>Forces <see cref="AutoLandPressed"/> true, the way <see cref="AircraftWeapons.AutoFire"/> forces the
     /// gun trigger: a suite's twin for the auto-land button, with no live key or pad to press.</summary>
@@ -698,6 +633,10 @@ public partial class FlightController : Node3D
     /// fire-control state machine this node builds in <c>_Ready</c> and steps.</summary>
     public AircraftWeapons Weapons { get; } = new();
 
+    /// <summary>What this aircraft shows and sounds like beyond its model: audio, wobble, animated
+    /// parts, smoke and speed cues, livery and damage visuals.</summary>
+    public AircraftPresentation Presentation { get; } = new();
+
     /// <summary>The AI gunner's target acquisition: the decoded hold and the four-pool sweep behind
     /// it. Stepped from the sim step before the guns, which fire on the target it leaves on
     /// <see cref="AiGunner.Target"/>.</summary>
@@ -1207,16 +1146,16 @@ public partial class FlightController : Node3D
         _lastInput = default;
         Pilot?.ClearStun();  // a fresh airframe never wakes up with its pilot's hands still off
         _model.ClearChoke(); // nor with the last airframe's engine still choked
-        WingLights?.Reset(); // flares off; the cycle restarts from this spawn
-        Surfaces?.Reset();   // control surfaces back to neutral
+        Presentation.WingLights?.Reset(); // flares off; the cycle restarts from this spawn
+        Presentation.Surfaces?.Reset();   // control surfaces back to neutral
         Damage?.Reset();     // every part back to full HP
         _canopyHoles?.Reset(); // pristine glass, which is what reset_bulletholes does at spawn
         _warningShots?.Reset(); // and a fresh airframe's shield, which the constructor arms
         _pilotHud.Reset();   // damage-dial blink timers cleared, no impact line pending
-        Visuals?.Reset();    // torn panels off, healthy twins back, smoke trail cleared
-        Shake?.Reset();      // the crash's wobble stops with the airframe it rocked
-        if (ShakePivot != null)
-            ShakePivot.Rotation = Shake?.Rotation ?? Vector3.Zero;
+        Presentation.Visuals?.Reset();    // torn panels off, healthy twins back, smoke trail cleared
+        Presentation.Shake?.Reset();      // the crash's wobble stops with the airframe it rocked
+        if (Presentation.ShakePivot != null)
+            Presentation.ShakePivot.Rotation = Presentation.Shake?.Rotation ?? Vector3.Zero;
         RestockWeapons();    // full ammo, dry warnings re-armed; the shared pool's rounds fly on
         CrashRig.ResetToRest();
         _sweep.Reset();
@@ -1238,14 +1177,14 @@ public partial class FlightController : Node3D
         // First setup precedes the rig, so the assembler spins the discs later.
         Propellers.Respawned(CrashRig.Built, PlaneModel);
         // A fresh engine has no in-flight plume, and no charge left over from the last airframe.
-        ExhaustSmoke?.Reset();
+        Presentation.ExhaustSmoke?.Reset();
         Nitro.Reset();
         // A tap's return keeps the tank the zone's clear left, so a return is no nitro refill.
         if (zoneReturn?.NitroCharge is { } charge)
             Nitro.RestoreCharge(charge);
         _aiNitroArmed = false;
-        SpeedCue?.Reset();
-        WindStreaks?.Reset();
+        Presentation.SpeedCue?.Reset();
+        Presentation.WindStreaks?.Reset();
         _model.Reset(placePos, placeAttitude, _spawnSpeed, _throttle);
         _simPrev = _simCurr = _renderPose = new Transform3D(_model.Attitude, _model.Position);
         GlobalTransform = _simCurr;
@@ -1271,7 +1210,7 @@ public partial class FlightController : Node3D
     {
         int pylon = Weapons.Fire?.SelectedPylon ?? -1;
         Damage?.Reset();
-        Visuals?.Reset();
+        Presentation.Visuals?.Reset();
         RestockWeapons();
         if (pylon >= 0)
         {
@@ -1368,7 +1307,7 @@ public partial class FlightController : Node3D
             _model.Throttle = opened;
             if (Pilot != null)
                 Pilot.Throttle = opened;
-            ExhaustSmoke?.Reset();
+            Presentation.ExhaustSmoke?.Reset();
         }
     }
 
@@ -1409,7 +1348,7 @@ public partial class FlightController : Node3D
         _model.Throttle = lever;
         if (Pilot != null)
             Pilot.Throttle = lever;
-        ExhaustSmoke?.Reset();
+        Presentation.ExhaustSmoke?.Reset();
         if (reseatWalk)
             Pilot?.Patrol?.Reseat();
     }
@@ -1457,9 +1396,9 @@ public partial class FlightController : Node3D
 
             _stagedFrom ??= GlobalTransform;
             GlobalTransform = staged;
-            if (ShakePivot != null)
+            if (Presentation.ShakePivot != null)
             {
-                ShakePivot.Visible = true;
+                Presentation.ShakePivot.Visible = true;
             }
 
             if (PlaneModel != null)
@@ -1548,7 +1487,7 @@ public partial class FlightController : Node3D
 
         // The selection, not a frame's pose: a held numpad key or a look-behind is not something a
         // hand-back can read, and the pilot's own view is what the episode owes them back.
-        Dressing.Show(_cam.ViewMode, _cam.FirstPerson, _renderPose.Basis, _cam, Shake?.Rotation ?? Vector3.Zero, Weapons.Projectiles);
+        Dressing.Show(_cam.ViewMode, _cam.FirstPerson, _renderPose.Basis, _cam, Presentation.Shake?.Rotation ?? Vector3.Zero, Weapons.Projectiles);
     }
 
     /// <summary>Photo mode's forward onto <see cref="FlightHud.SetVisible"/>: the session drives it
@@ -1751,17 +1690,17 @@ public partial class FlightController : Node3D
         {
             if (wasFull)
                 return false;
-            Visuals?.Reset();
+            Presentation.Visuals?.Reset();
             return true;
         }
 
         if (zonesMirrored)
         {
             foreach (var zone in damage.Zones)
-                Visuals?.OnPartDamage(zone.Def.Name, zone.HealthFraction);
+                Presentation.Visuals?.OnPartDamage(zone.Def.Name, zone.HealthFraction);
         }
 
-        Visuals?.OnHullDamage(damage.SummaryHealthFraction);
+        Presentation.Visuals?.OnHullDamage(damage.SummaryHealthFraction);
         return false;
     }
 
@@ -2051,7 +1990,7 @@ public partial class FlightController : Node3D
         // ⚠ The smoke belongs on this clock, never on the rendered frame. The gap it charges from
         // closes only inside this step, so a frame carrying none would charge it twice. Past the
         // pose write above, so the plume emits at this step's pose.
-        ExhaustSmoke?.Update(dt, _leverGap);
+        Presentation.ExhaustSmoke?.Update(dt, _leverGap);
 
         // The AI gunner picks this tick's target, trigger and lead BEFORE the fire step reads them.
         // Only an AI flown here runs it. A remote AI's gunner would draw from the AI stream, and
@@ -2128,13 +2067,13 @@ public partial class FlightController : Node3D
         // else rocks to the middle aishake def, past its own higher gate (0x0048d1e9).
         if (!IsHumanPiloted && speedRatio > EffectCatalogue.AiOverspeedShakeRatio)
             PlayAiShake(EffectCatalogue.AiShakeAnim);
-        if (Shake != null)
+        if (Presentation.Shake != null)
         {
-            Shake.SetSpeedRatio(IsHumanPiloted ? speedRatio : 0f,
+            Presentation.Shake.SetSpeedRatio(IsHumanPiloted ? speedRatio : 0f,
                 buffet: GraphicsMode.Enhanced && _cam?.Headset == null);
-            Shake.Advance(dt);
-            if (ShakePivot != null)
-                ShakePivot.Rotation = Shake.Rotation;
+            Presentation.Shake.Advance(dt);
+            if (Presentation.ShakePivot != null)
+                Presentation.ShakePivot.Rotation = Presentation.Shake.Rotation;
         }
 
         // The pad's overspeed rattle rides the same gate the wobble's authored min_speed puts on
@@ -2366,7 +2305,7 @@ public partial class FlightController : Node3D
                 Look.CutAway();
             // Keyed to the pose this frame actually took, not to the selection, a look-behind
             // puts the camera outside the aircraft and must bring its body back while held.
-            Dressing.Show(_cam.ViewMode, firstPersonPose, _renderPose.Basis, _cam, Shake?.Rotation ?? Vector3.Zero, Weapons.Projectiles);
+            Dressing.Show(_cam.ViewMode, firstPersonPose, _renderPose.Basis, _cam, Presentation.Shake?.Rotation ?? Vector3.Zero, Weapons.Projectiles);
             _cam.LogView(logged, _model.Position, _model.Attitude);
         }
 
@@ -2397,31 +2336,31 @@ public partial class FlightController : Node3D
             // Keyed to the SELECTED view (D31), not the per-frame pose the camera actually took,
             // the original's swap is a camera-mode gate, and a held numpad key or look-behind is a
             // pose, not a mode change (⚠ table row 2 traces the analogous head-look case).
-            Audio?.Update(simDt, engineDrive, speedFrac, healthFrac, _model.EngineDead,
+            Presentation.Audio?.Update(simDt, engineDrive, speedFrac, healthFrac, _model.EngineDead,
                 EngineAudioCurves.SelectsCockpitLoop(ViewMode));
-            EngineAudio?.Update(simDt, engineDrive, speedFrac, healthFrac, _model.EngineDead);
-            if (SpeedCue != null && _viewCamera != null)
+            Presentation.EngineAudio?.Update(simDt, engineDrive, speedFrac, healthFrac, _model.EngineDead);
+            if (Presentation.SpeedCue != null && _viewCamera != null)
             {
                 var cameraPos = _viewCamera.GlobalPosition;
-                SpeedCue.Update(simDt, _model.Position, _model.Attitude, cameraPos.Y,
+                Presentation.SpeedCue.Update(simDt, _model.Position, _model.Attitude, cameraPos.Y,
                     HeightAboveWorldGround(cameraPos), ViewportAspect(_viewCamera));
             }
             // The enhanced streak field over those wisps. LoadFactorDemand is the pre-clamp
             // demand, an instrument reading with no force term behind it, which is what this is.
-            WindStreaks?.Update(simDt, _model.VelocityDir * _model.Speed, speedFrac,
+            Presentation.WindStreaks?.Update(simDt, _model.VelocityDir * _model.Speed, speedFrac,
                 _model.LoadFactorDemand);
         }
 
         // Spin the propeller/rotor blur discs: they keep turning even at idle (windmilling)
         // and speed up with throttle. Frozen while crashed or paused (a still disc reads
         // the same at any angle, and freezing it keeps screenshots deterministic).
-        Props?.Advance(simDt, Crashed || halted ? 0f : PropIdleSpin + (1f - PropIdleSpin) * _model.Throttle);
+        Presentation.Props?.Advance(simDt, Crashed || halted ? 0f : PropIdleSpin + (1f - PropIdleSpin) * _model.Throttle);
 
         // Frozen while paused (so a screenshot catches a fixed state) and while crashed.
         if (!Crashed && !halted)
         {
-            WingLights?.Advance(simDt);
-            Surfaces?.Advance(simDt, _lastInput, IsHumanPiloted,
+            Presentation.WingLights?.Advance(simDt);
+            Presentation.Surfaces?.Advance(simDt, _lastInput, IsHumanPiloted,
                 _model.ReverseAuthorityAt(_model.Speed));
             // damage-stage trails need no per-frame feed: the rig runtime's emitters follow
             // their pdpN/prop1 host nodes themselves
@@ -2450,11 +2389,11 @@ public partial class FlightController : Node3D
             Discard(_messageCanvas, freeNow);
             _messageCanvas = null;
         }
-        SpeedCue?.Dispose(freeNow);
-        SpeedCue = null;
-        if (WindStreaks is { } streaks && GodotObject.IsInstanceValid(streaks))
+        Presentation.SpeedCue?.Dispose(freeNow);
+        Presentation.SpeedCue = null;
+        if (Presentation.WindStreaks is { } streaks && GodotObject.IsInstanceValid(streaks))
             Discard(streaks, freeNow);
-        WindStreaks = null;
+        Presentation.WindStreaks = null;
         Modes.Race?.Remove(PlayerIndex);
         Modes.Race = null;
         Weapons.SmokeScreens = null;
@@ -2565,7 +2504,7 @@ public partial class FlightController : Node3D
         {
             if (IsHumanPiloted)
             {
-                Shake?.NitroEngaged();
+                Presentation.Shake?.NitroEngaged();
                 _rumble.Play(RumbleEvent.NitroStart);
             }
             else
@@ -2597,17 +2536,17 @@ public partial class FlightController : Node3D
             Nitro.DecayFinished();
         }
 
-        if (IsHumanPiloted && Audio != null)
+        if (IsHumanPiloted && Presentation.Audio != null)
         {
             if (Nitro.BoostAnimAlive)
-                Audio.StartNitroLoop();
+                Presentation.Audio.StartNitroLoop();
             else
-                Audio.StopNitroLoop();
+                Presentation.Audio.StopNitroLoop();
         }
         // An AI's loop is positional and keyed, not a sustain: the state machine refreshes it only
         // on the ticks something calls it, which is the engage and the releases after the maneuver.
         else if (!IsHumanPiloted)
-            EngineAudio?.RefreshNitroLoop(Nitro.LoopRefreshedThisTick, dt);
+            Presentation.EngineAudio?.RefreshNitroLoop(Nitro.LoopRefreshedThisTick, dt);
     }
 
     // The AI half of a shake: one of the three `*_aishake` defs on the aircraft's own node. A
@@ -2641,11 +2580,11 @@ public partial class FlightController : Node3D
             return;
         }
         if (weapon.IsCannon)
-            Shake?.BulletHit(weapon.Caliber ?? 0, weapon.HighExplosive);
+            Presentation.Shake?.BulletHit(weapon.Caliber ?? 0, weapon.HighExplosive);
         else if (weapon.ShakesCamera && !weapon.HighExplosive)
-            Shake?.ExplosionAt(damageScale);
+            Presentation.Shake?.ExplosionAt(damageScale);
         else
-            Shake?.MissileHit((weapon.ArmorDamage ?? 0f) * damageScale,
+            Presentation.Shake?.MissileHit((weapon.ArmorDamage ?? 0f) * damageScale,
                 (weapon.HealthDamage ?? 0f) * damageScale, weapon.HighExplosive);
     }
 
@@ -2796,8 +2735,8 @@ public partial class FlightController : Node3D
         // ⚠ Hide the pivot, never the model root: that root is the airframe's own archive node and
         // its visibility is the ACTIVE bit a hookup definition reads.
         // Decode: docs/formats/anim-definitions/cutscenes.md.
-        if (ShakePivot != null)
-            ShakePivot.Visible = InPlay;
+        if (Presentation.ShakePivot != null)
+            Presentation.ShakePivot.Visible = InPlay;
         // The crash paths hide the airframe itself, which is a death state rather than presence;
         // coming back into play is what undoes it.
         if (PlaneModel != null && InPlay)
@@ -2940,7 +2879,7 @@ public partial class FlightController : Node3D
             {
                 // The firing buzz is the player's alone. The original's AI twin of it sits inside
                 // the player branch (0x004b6e13), so it never plays.
-                Shake?.FireBullet(g.Weapon.Caliber ?? 0f);
+                Presentation.Shake?.FireBullet(g.Weapon.Caliber ?? 0f);
                 _rumble.Play(PadRumble.GunFire(g.Weapon.Caliber ?? 0f));
             }
             if (!_gunLoggedFirst[gi])
@@ -2991,8 +2930,8 @@ public partial class FlightController : Node3D
         if (outcome.GunLoopWanted)
         {
             _gunLoopOn = true;
-            Audio?.StartGunLoop(outcome.GunLoopSound);
-            WeaponAudio?.StartGunLoop(outcome.GunLoopSound);
+            Presentation.Audio?.StartGunLoop(outcome.GunLoopSound);
+            Presentation.WeaponAudio?.StartGunLoop(outcome.GunLoopSound);
         }
         else
         {
@@ -3000,13 +2939,13 @@ public partial class FlightController : Node3D
         }
         if (outcome.GunDryCue)
         {
-            Audio?.PlayEmptyClip();
-            WeaponAudio?.PlayEmptyClip();
+            Presentation.Audio?.PlayEmptyClip();
+            Presentation.WeaponAudio?.PlayEmptyClip();
         }
         if (outcome.RocketDryCue)
         {
-            Audio?.PlayEmptyClip();
-            WeaponAudio?.PlayEmptyClip();
+            Presentation.Audio?.PlayEmptyClip();
+            Presentation.WeaponAudio?.PlayEmptyClip();
             Log.Info("weapons", $"rocket: {Name} dry pull, all pylons empty, empty-clip cue");
         }
     }
@@ -3030,8 +2969,8 @@ public partial class FlightController : Node3D
         if (!_gunLoopOn)
             return;
         _gunLoopOn = false;
-        Audio?.StopGunLoop();
-        WeaponAudio?.StopGunLoop();
+        Presentation.Audio?.StopGunLoop();
+        Presentation.WeaponAudio?.StopGunLoop();
     }
 
     // One spend through the ledger, the core every hit shares. A struck zone plays its stage and
@@ -3042,11 +2981,11 @@ public partial class FlightController : Node3D
         var state = Damage!.Apply(zone, healthDamage, armorDamage);
         if (state != null)
         {
-            Visuals?.OnPartDamage(state.Def.Name, state.HealthFraction);
+            Presentation.Visuals?.OnPartDamage(state.Def.Name, state.HealthFraction);
             _pilotHud.OnPartDamage(state.Def.Name); // damage dial: hit zone blinks 5 s
         }
 
-        Visuals?.OnHullDamage(Damage.SummaryHealthFraction);
+        Presentation.Visuals?.OnHullDamage(Damage.SummaryHealthFraction);
         return state;
     }
 
@@ -3132,11 +3071,11 @@ public partial class FlightController : Node3D
             // both prefixes take the same arm.
             case EffectCatalogue.CrashDefPrefix + "water":
             case EffectCatalogue.AiCrashDefPrefix + "water":
-                Audio?.OnWaterExplosion();
+                Presentation.Audio?.OnWaterExplosion();
                 break;
             case EffectCatalogue.CrashDefPrefix + "dirt":
             case EffectCatalogue.AiCrashDefPrefix + "dirt":
-                Audio?.OnGroundExplosion();
+                Presentation.Audio?.OnGroundExplosion();
                 break;
         }
     }
@@ -3165,7 +3104,7 @@ public partial class FlightController : Node3D
             // Code 15's other half: the stages the hull was wearing end with it. Both AI stage anims
             // are LOOP -1 with NO authored exit, so nothing else can reach them and a survivor emits
             // forever at the node the wreck left behind.
-            CrashRig.Runtime.StopDamageStages = () => Visuals?.DamageEffectStop?.Invoke();
+            CrashRig.Runtime.StopDamageStages = () => Presentation.Visuals?.DamageEffectStop?.Invoke();
             // Code 3, the first event of either destroy arm: the pilot loses the view they chose.
             // Bound on every rig and raised by none but the human def, so the aeroplane whose
             // camera this is is always the one dying.
@@ -3206,22 +3145,22 @@ public partial class FlightController : Node3D
     private void EndFlightSystems()
     {
         StopGunLoop();
-        Audio?.StopNitroLoop();
-        Audio?.OnCrash();
+        Presentation.Audio?.StopNitroLoop();
+        Presentation.Audio?.OnCrash();
         // An AI aircraft's loops end here and stay ended: the animation's own authored sound
         // events are what is audible from now on, and no wreck respawns to restart them.
         StopPositionalLoops();
         // The engine wind-down cue layers over the explosion, replacing the loops' abrupt cut with
         // snd_propstop.
-        Audio?.OnEngineStop();
+        Presentation.Audio?.OnEngineStop();
         // ⚠ Keep the visual wind-down beside the cue. They are two halves of one event, and a
         // caller raising one alone would spin a dead aeroplane's propeller over snd_propstop. The
         // original's death routine runs it here too (docs/org/ordnanceTypes.md).
         Propellers.Stop(PlaneModel, _rigOnDemand);
         // No plume survives a dead engine.
-        ExhaustSmoke?.Reset();
-        SpeedCue?.Reset();
-        WindStreaks?.Reset();
+        Presentation.ExhaustSmoke?.Reset();
+        Presentation.SpeedCue?.Reset();
+        Presentation.WindStreaks?.Reset();
     }
 
     // Every world-positioned loop this aircraft owns, stopped now. A downed or inert host takes no
@@ -3231,8 +3170,8 @@ public partial class FlightController : Node3D
     {
         foreach (var turret in Weapons.Turrets)
             turret.Voice?.Stop();
-        EngineAudio?.Stop();
-        WeaponAudio?.Stop();
+        Presentation.EngineAudio?.Stop();
+        Presentation.WeaponAudio?.Stop();
     }
 
     // The authored crash camera: hard-cut to the static elevated vantage and hide the HUD, both
@@ -3329,7 +3268,7 @@ public partial class FlightController : Node3D
         PlaceOnStartWalk();
         _cam?.UpdateDynamics(dt, _model.Speed);
         if (cue != StartCountCue.None)
-            Audio?.OnStartCount(cue);
+            Presentation.Audio?.OnStartCount(cue);
     }
 
     // The crash cam's auto-respawn timer, one tick, handed to the run control as _autoRespawnDue.
@@ -3591,7 +3530,7 @@ public partial class FlightController : Node3D
         // The engine/whine/rattle loops hold their sample position through the halt; the
         // one-shots already in flight are left to play out.
         if (frame.HaltChanged)
-            Audio?.SetPaused(frame.Halted);
+            Presentation.Audio?.SetPaused(frame.Halted);
         if (frame.BoardCleared)
             _controls.ArmReentryLatch();
         return frame.Halted;
@@ -3796,7 +3735,7 @@ public partial class FlightController : Node3D
         // The block-5 kick. A positive severity on a human pilot's own airframe is the whole gate:
         // 0x48d3aa's second guard is the fd developer switch, which no gameplay event sets.
         if (outcome.ShakeMagnitude > 0f)
-            Shake?.ContactHit(outcome.ShakeMagnitude);
+            Presentation.Shake?.ContactHit(outcome.ShakeMagnitude);
         if (outcome.AiShake)
             PlayAiShake(EffectCatalogue.LargeAiShakeAnim);
         // The pad takes the larger of the damage pair, the quantity the original's contact path
@@ -3822,14 +3761,14 @@ public partial class FlightController : Node3D
         // human pane, the AI's warning shots being what it exists for. docs/org/weaponFire.md.
         if (Modes.Match == null && _warningShots is { Absorbs: true })
         {
-            string? pass = Audio?.OnWarningShot();
+            string? pass = Presentation.Audio?.OnWarningShot();
             // The breadcrumb the cue otherwise leaves only in the speakers: which pilot, how full
             // the shield is, and which of the three pass samples drew.
             if (LogsCannonHit())
                 Log.Info("weapons", $"warning shot P{PlayerIndex + 1} intensity={_warningShots.Intensity:0.00} snd={pass ?? "none"}");
             return true;
         }
-        if (Audio?.OnBulletHit() is { } variant && LogsCannonHit())
+        if (Presentation.Audio?.OnBulletHit() is { } variant && LogsCannonHit())
             Log.Info("weapons", $"bullet hit P{PlayerIndex + 1} snd={variant}");
         return false;
     }
@@ -3857,7 +3796,7 @@ public partial class FlightController : Node3D
             return;
         if (_canopyHoles.TryOpenHole(Damage.SummaryHealthFraction, _canopyRng) is not { } hole)
             return;
-        string? variant = Audio?.OnWindowHit();
+        string? variant = Presentation.Audio?.OnWindowHit();
         int drew = OpenCanopyHole(hole);
         // The breadcrumb the cue otherwise leaves only in the speakers and on the glass. It names
         // which pilot, which hole of the five and which of the three glass samples drew. It also
@@ -3893,7 +3832,7 @@ public partial class FlightController : Node3D
             GrazeEffectSink?.Invoke(effect, site);
             // The bark belongs to the def, exactly as the crash boom does: touchdown_water Sounds
             // snd_exp_water_b, the other two snd_exp_ground_b. No def, no sound.
-            Audio?.OnGraze(effect == EffectCatalogue.TouchdownDefPrefix + "water");
+            Presentation.Audio?.OnGraze(effect == EffectCatalogue.TouchdownDefPrefix + "water");
         }
         string surface = surfaceId is { } sid
             ? $"{sid}/{SurfaceRegistry.NameForId(sid) ?? "?"}"

@@ -160,9 +160,7 @@ internal sealed class AiFlightAssembler
 
             controller = new FlightController
             {
-                Scheme = scheme,
-                ShippedSkins = spawn.ShippedSkins,
-                Painter = planeBuilder.Painter,
+                Presentation = { Scheme = scheme, ShippedSkins = spawn.ShippedSkins, Painter = planeBuilder.Painter },
                 Modes = { Racing = _world.Racing },
             };
             controller.Bind(new FlightControllerBuild
@@ -249,7 +247,7 @@ internal sealed class AiFlightAssembler
             // BuildFlightCrashRuntime below, once the runtime it plays into exists.
             if (controller.Damage != null)
             {
-                controller.Visuals = HumanFlightAdapter.BuildDamageVisuals(
+                controller.Presentation.Visuals = HumanFlightAdapter.BuildDamageVisuals(
                     planeBuilder, planeModel, stats, _world.CrashProgram);
             }
 
@@ -258,7 +256,7 @@ internal sealed class AiFlightAssembler
             controller.ArmSpawnTimers();
             // The same exhaust smoke the flown aircraft carries, since the original builds it for
             // every airframe with exhaust markers; the flight step feeds it this pilot's own gap.
-            controller.ExhaustSmoke = ExhaustSmoke.Build(planeModel, _aircraft.Textures, controller,
+            controller.Presentation.ExhaustSmoke = ExhaustSmoke.Build(planeModel, _aircraft.Textures, controller,
                 _world.Ambience);
             // The authored identity wins where the caller has one, because the ranking reads this
             // name against patterns written for it. The counter form is the fallback for the
@@ -270,12 +268,12 @@ internal sealed class AiFlightAssembler
             // ⚠ Both voices take the SAME listener seam, the human pilots the projectile pool's
             // one-shots measure against. An aircraft answering two listener models let a
             // splitscreen pane hear its engine and not its guns, or the reverse.
-            controller.EngineAudio = AiEngineAudio.Attach(controller, _world.Sounds, _world.SoundDefs,
+            controller.Presentation.EngineAudio = AiEngineAudio.Attach(controller, _world.Sounds, _world.SoundDefs,
                 stats, _world.HumanPositions, _world.VoiceDuck);
             // Attach no-ops to null when the session found no sound archive; the own-ship
             // FlightAudio is never built for an AI. The engine loop culls at 2000 units, each
             // weapon cue at its own authored audible distance.
-            controller.WeaponAudio = AiWeaponAudio.Attach(controller, _world.Sounds, _world.SoundDefs,
+            controller.Presentation.WeaponAudio = AiWeaponAudio.Attach(controller, _world.Sounds, _world.SoundDefs,
                 _aircraft.WeaponDefs, _world.HumanPositions);
 
             if (_world.CrashProgram != null && _world.WorldScene != null)

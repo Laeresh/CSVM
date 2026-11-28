@@ -1652,7 +1652,7 @@ internal static class NetCombatSuites
     private static List<string> Stages(FlightController rig)
     {
         var stages = new List<string>();
-        var visuals = rig.Visuals!;
+        var visuals = rig.Presentation.Visuals!;
         var sink = visuals.DamageEffectSink;
         visuals.DamageEffectSink = anim =>
         {

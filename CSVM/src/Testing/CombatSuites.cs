@@ -1748,7 +1748,7 @@ internal static class CombatSuites
                 targetPos, targetPos + Vector3.Forward, live, stock, weapons, null);
             var audio = new FlightAudio();
             audio.Setup(archive, soundDefs, stats, weapons, soundGroups);
-            target.Audio = audio;
+            target.Presentation.Audio = audio;
             target.AddChild(audio);
             gunner.AutoTarget = true;
             gunner.Target = target;
@@ -1874,7 +1874,7 @@ internal static class CombatSuites
                     wingPos, wingPos + Vector3.Forward, live, stock, weapons, null);
                 var wingAudio = new FlightAudio();
                 wingAudio.Setup(archive, soundDefs, stats, weapons, soundGroups);
-                wing.Audio = wingAudio;
+                wing.Presentation.Audio = wingAudio;
                 wing.AddChild(wingAudio);
                 float Pool(FlightController r) => r.Damage!.Parts.Values.Sum(p => p.Hp + p.Armor);
                 foreach (bool dogfight in new[] { false, true })

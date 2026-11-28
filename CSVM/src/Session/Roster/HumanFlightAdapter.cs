@@ -265,9 +265,7 @@ internal sealed class HumanFlightAdapter
                         vrCockpit.StoreOffsetInAircraft, vrCockpit.StoreSpread)
                     : null,
             },
-            Scheme = scheme,
-            Painter = planeBuilder.Painter,
-            ShippedSkins = swap is { ShippedSkins: true },
+            Presentation = { Scheme = scheme, Painter = planeBuilder.Painter, ShippedSkins = swap is { ShippedSkins: true } },
             Modes = { Racing = _world.Racing },
         };
         if (verbose && controller.Dressing.Visibility is { BodyCockpit: true })
@@ -466,12 +464,12 @@ internal sealed class HumanFlightAdapter
                 Log.Info("flight", $"turrets: {string.Join(", ", descs)}");
             }
         }
-        if (verbose && controller.Props != null)
-            Log.Info("flight", $"props: {controller.Props.Count} spinning blur nodes");
-        if (verbose && controller.WingLights != null)
-            Log.Info("flight", $"wing lights: {controller.WingLights.Count} blinking flares");
-        if (verbose && controller.Surfaces != null)
-            Log.Info("flight", $"control surfaces: {controller.Surfaces.Count} deflecting nodes");
+        if (verbose && controller.Presentation.Props != null)
+            Log.Info("flight", $"props: {controller.Presentation.Props.Count} spinning blur nodes");
+        if (verbose && controller.Presentation.WingLights != null)
+            Log.Info("flight", $"wing lights: {controller.Presentation.WingLights.Count} blinking flares");
+        if (verbose && controller.Presentation.Surfaces != null)
+            Log.Info("flight", $"control surfaces: {controller.Presentation.Surfaces.Count} deflecting nodes");
         if (controller.Collider != null)
         {
             if (verbose)
@@ -551,10 +549,10 @@ internal sealed class HumanFlightAdapter
         // live rig runtime.
         if (controller.Damage != null)
         {
-            controller.Visuals = BuildDamageVisuals(planeBuilder, planeModel, stats, _world.CrashProgram);
+            controller.Presentation.Visuals = BuildDamageVisuals(planeBuilder, planeModel, stats, _world.CrashProgram);
             if (verbose)
                 Log.Info("flight",
-                    $"damage visuals: {controller.Visuals.PanelCount} panels, authored stage anims via the rig runtime");
+                    $"damage visuals: {controller.Presentation.Visuals.PanelCount} panels, authored stage anims via the rig runtime");
         }
 
         // The data-driven crash rig is built AFTER the controller enters the tree
@@ -566,7 +564,7 @@ internal sealed class HumanFlightAdapter
         {
             var audio = new FlightAudio { MixGain = _human.MixGain, VoiceDuck = _world.VoiceDuck };
             audio.Setup(_world.Sounds, _world.SoundDefs, stats, _aircraft.WeaponDefs, _world.SoundGroups);
-            controller.Audio = audio;
+            controller.Presentation.Audio = audio;
             controller.AddChild(audio);
             if (verbose)
                 Log.Info("flight", $"audio: engine={stats.EngineSound} damaged={stats.DamagedEngineSound ?? "none"} whine={stats.WhineSound ?? "none (no def names prop_sound)"} rattle={stats.RattleSound}{(_human.MixGain < 1f ? $" (per-player mix gain {_human.MixGain:0.00})" : "")}");
@@ -591,7 +589,7 @@ internal sealed class HumanFlightAdapter
                 landed => controller.Modes.Photograph is { } eye && DangerZonePhotograph.Drawable
                     ? eye.Request(landed)
                     : PaneReadback.Request(pane ?? (controller.IsInsideTree() ? controller.GetViewport() : null), landed));
-            capture.Sting = () => controller.Audio?.OnDangerZoneCamera();
+            capture.Sting = () => controller.Presentation.Audio?.OnDangerZoneCamera();
             controller.Modes.StuntShots = capture;
 
             // The run HUD, one per pane: clock, zones cleared, banners. The zone MARKER is the
@@ -604,7 +602,7 @@ internal sealed class HumanFlightAdapter
             if (_human.RerunCount is { } count)
             {
                 controller.Modes.RerunCount = count;
-                controller.Audio?.BindStartCount(_human.MenuSounds);
+                controller.Presentation.Audio?.BindStartCount(_human.MenuSounds);
             }
             var scoreKey = ScoreStore.KeyFor(run, _policy.Chapter, _policy.Mission, custom?.Name ?? planeName);
             runHud.Scores = _human.CourseScores;
@@ -785,7 +783,7 @@ internal sealed class HumanFlightAdapter
                 Log.Info("flight", $"weapon lab: P{pi + 1} held at the spawn pose (world sim running)");
         }
         // The exhaust smoke hangs off the plane's own exhaust marker nodes, one trail per marker.
-        controller.ExhaustSmoke = ExhaustSmoke.Build(planeModel, _aircraft.Textures, controller,
+        controller.Presentation.ExhaustSmoke = ExhaustSmoke.Build(planeModel, _aircraft.Textures, controller,
             _world.Ambience);
 
         // The ambient speed cue is chapter data, not an aircraft-model effect. One private copy
@@ -793,7 +791,7 @@ internal sealed class HumanFlightAdapter
         // drawn ahead of a camera, so a remote seat, which has none, takes no copy.
         if (!paneless && !_policy.EmptyStage)
         {
-            controller.SpeedCue = SpeedCue.Build(_world.ChapterZrdr, _aircraft.Textures, _worldRoot,
+            controller.Presentation.SpeedCue = SpeedCue.Build(_world.ChapterZrdr, _aircraft.Textures, _worldRoot,
                 _world.Ambience,
                 rig.VisualLayer == 0 ? null : node => SplitScreen.SetVisualLayer(node, rig.VisualLayer));
         }
@@ -806,7 +804,7 @@ internal sealed class HumanFlightAdapter
             if (rig.VisualLayer != 0)
                 SplitScreen.SetVisualLayer(streaks, rig.VisualLayer);
             _worldRoot.AddChild(streaks);
-            controller.WindStreaks = streaks;
+            controller.Presentation.WindStreaks = streaks;
         }
 
         controller.Name = $"player{pi + 1}";

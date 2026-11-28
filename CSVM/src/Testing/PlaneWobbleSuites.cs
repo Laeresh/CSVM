@@ -63,7 +63,7 @@ internal static class PlaneWobbleSuites
                 AiPilot.HoldingCourse(at, at + Vector3.Forward),
                 Scheme: null, Team: InstantActionRuntime.EnemyTeam));
             float rated = rig.Stats?.FdSpeed ?? 0f;
-            if (rig.ShakePivot == null || rig.Shake == null || rated <= 0f)
+            if (rig.Presentation.ShakePivot == null || rig.Presentation.Shake == null || rated <= 0f)
             {
                 ctx.Check(false, $"the roster built the rig's shake and its pivot (rated max {rated})");
                 return;
@@ -161,9 +161,9 @@ internal static class PlaneWobbleSuites
         {
             rig.WarpTo(at, 0f, rated * ratio);
             rig.SimStep(Dt);
-            var pivot = rig.ShakePivot?.Basis ?? Basis.Identity;
-            turns.Add(rig.ShakePivot?.Rotation ?? Vector3.Zero);
-            float sum = rig.Shake?.Sum.Length() ?? 0f;
+            var pivot = rig.Presentation.ShakePivot?.Basis ?? Basis.Identity;
+            turns.Add(rig.Presentation.ShakePivot?.Rotation ?? Vector3.Zero);
+            float sum = rig.Presentation.Shake?.Sum.Length() ?? 0f;
             if (sum > biggestSum)
             {
                 biggestSum = sum;

@@ -118,49 +118,49 @@ internal static class CampaignMilitiaLiverySuites
             var authored = (block.AiDef ?? block.LiveryDef) is { } def
                 ? liveries.DefScheme(ctx.Zrdr, def) : null;
             report.AppendLine($"  {block.Name}: team {block.Team} def '{block.AiDef ?? block.LiveryDef ?? "-"}' "
-                + $"-> {rig.Scheme?.Pattern ?? "(unpainted)"} shipped-skins={rig.ShippedSkins} "
-                + $"painter={(rig.Painter == null ? "none" : rig.Painter.PatternMissesAircraft ? "decals only" : "skins")}");
+                + $"-> {rig.Presentation.Scheme?.Pattern ?? "(unpainted)"} shipped-skins={rig.Presentation.ShippedSkins} "
+                + $"painter={(rig.Presentation.Painter == null ? "none" : rig.Presentation.Painter.PatternMissesAircraft ? "decals only" : "skins")}");
 
             if (block.Team == AimAssist.PlayerTeam)
             {
                 friends++;
-                ctx.Check(!rig.ShippedSkins,
+                ctx.Check(!rig.Presentation.ShippedSkins,
                     $"{block.Name} flies on the player's team, outside the shipped-skins reading");
                 if (block.LiveryDef is { } own && liveries.DefScheme(ctx.Zrdr, own) == null)
                 {
                     // The Black Swan: her def authors nothing, so the original sends no scheme and
                     // the Fury's own key skins show, not the player's default pattern.
                     bare++;
-                    ctx.Check(rig.Scheme == null && rig.Painter == null,
-                        $"…and its own def '{own}' authors no paint_pattern, so it flies the shipped skins, not the player's colours ('{rig.Scheme?.Pattern ?? "-"}')");
+                    ctx.Check(rig.Presentation.Scheme == null && rig.Presentation.Painter == null,
+                        $"…and its own def '{own}' authors no paint_pattern, so it flies the shipped skins, not the player's colours ('{rig.Presentation.Scheme?.Pattern ?? "-"}')");
                     continue;
                 }
 
                 string want = authored?.Pattern ?? LiveryResolver.DefaultPattern;
-                ctx.Check(rig.Scheme != null && rig.Scheme.Pattern == want,
-                    $"…and draws its def's livery '{want}' (built '{rig.Scheme?.Pattern ?? "-"}')");
+                ctx.Check(rig.Presentation.Scheme != null && rig.Presentation.Scheme.Pattern == want,
+                    $"…and draws its def's livery '{want}' (built '{rig.Presentation.Scheme?.Pattern ?? "-"}')");
                 continue;
             }
 
             enemies++;
             // The fork is still crossed: the block is built under the shipped-skins reading, and
             // the def's own livery outranks it. Without both halves the arm below proves nothing.
-            ctx.Check(rig.ShippedSkins,
+            ctx.Check(rig.Presentation.ShippedSkins,
                 $"{block.Name} is built under the shipped-skins reading, as every non-player team is");
             if (authored == null)
             {
-                ctx.Check(rig.Scheme == null,
+                ctx.Check(rig.Presentation.Scheme == null,
                     $"…and '{block.AiDef ?? "-"}' authors no paint_pattern, so it keeps the shipped skins");
                 continue;
             }
 
             painted++;
-            ctx.Check(rig.Scheme != null && rig.Scheme.Pattern == authored.Pattern,
-                $"…and wears its militia def's authored '{authored.Pattern}' (built '{rig.Scheme?.Pattern ?? "-"}')");
-            ctx.Check(rig.Scheme != null && rig.Scheme.Color1 == authored.Color1
-                      && rig.Scheme.NoseDecal == authored.NoseDecal,
+            ctx.Check(rig.Presentation.Scheme != null && rig.Presentation.Scheme.Pattern == authored.Pattern,
+                $"…and wears its militia def's authored '{authored.Pattern}' (built '{rig.Presentation.Scheme?.Pattern ?? "-"}')");
+            ctx.Check(rig.Presentation.Scheme != null && rig.Presentation.Scheme.Color1 == authored.Color1
+                      && rig.Presentation.Scheme.NoseDecal == authored.NoseDecal,
                 $"…with that def's own first colour and nose decal, not another militia's");
-            ctx.Check(rig.Painter is { PatternMissesAircraft: false },
+            ctx.Check(rig.Presentation.Painter is { PatternMissesAircraft: false },
                 $"…and the pattern ships skins for '{block.PlaneNode}', so the paint reaches the model");
         }
 
@@ -181,9 +181,9 @@ internal static class CampaignMilitiaLiverySuites
             AiPilot.HoldingCourse(at, at + Vector3.Forward),
             Team: InstantActionRuntime.EnemyTeam, ShippedSkins: true));
         built.Add(bare);
-        report.AppendLine($"  (control) {ctx.PlaneName} with no militia def -> {bare.Scheme?.Pattern ?? "(unpainted)"}");
-        ctx.Check(bare.Scheme == null && bare.Painter == null,
-            $"a spawn naming no militia def under the same reading stays unpainted ('{bare.Scheme?.Pattern ?? "-"}')");
+        report.AppendLine($"  (control) {ctx.PlaneName} with no militia def -> {bare.Presentation.Scheme?.Pattern ?? "(unpainted)"}");
+        ctx.Check(bare.Presentation.Scheme == null && bare.Presentation.Painter == null,
+            $"a spawn naming no militia def under the same reading stays unpainted ('{bare.Presentation.Scheme?.Pattern ?? "-"}')");
     }
 
     private static FlightRoster Spawner(TestContext ctx, SessionSpec spec, LiveryResolver liveries,

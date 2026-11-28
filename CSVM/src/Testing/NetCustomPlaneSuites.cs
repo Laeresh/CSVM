@@ -487,7 +487,7 @@ internal static class NetCustomPlaneSuites
                 g.Slot, g.Weapon.Id, g.MuzzleCount, g.Capacity)))
             : "none";
         int pylons = plane.Weapons.Loadout?.Hardpoints.Count ?? -1;
-        string paint = plane.Scheme is { } s
+        string paint = plane.Presentation.Scheme is { } s
             ? string.Format(inv, "{0}:{1}:{2}:{3} decals={4}/{5}/{6}", s.Pattern, s.Color1.ToHtml(), s.Color2.ToHtml(),
                 s.Color3.ToHtml(), s.NoseDecal, s.TailDecal, s.WingDecal)
             : "no scheme";

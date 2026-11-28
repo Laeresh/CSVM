@@ -3499,9 +3499,9 @@ internal static class AiSuites
             b = spawner.SpawnAi(new AiSpawn(ctx.PlaneName, posB, posB + Vector3.Forward,
                 AiPilot.HoldingCourse(posB, posB + Vector3.Forward), Team: InstantActionRuntime.EnemyTeam));
 
-            ctx.Check(a.EngineAudio != null && b.EngineAudio != null,
+            ctx.Check(a.Presentation.EngineAudio != null && b.Presentation.EngineAudio != null,
                 $"both AI aircraft built a real engine-audio component");
-            if (a.EngineAudio is not { } engineA || b.EngineAudio is not { } engineB)
+            if (a.Presentation.EngineAudio is not { } engineA || b.Presentation.EngineAudio is not { } engineB)
             {
                 return;
             }
@@ -3675,11 +3675,11 @@ internal static class AiSuites
             b = spawner.SpawnAi(new AiSpawn(ctx.PlaneName, posB, posB + Vector3.Forward,
                 AiPilot.HoldingCourse(posB, posB + Vector3.Forward), Team: InstantActionRuntime.EnemyTeam));
 
-            ctx.Check(a.Audio == null && b.Audio == null,
+            ctx.Check(a.Presentation.Audio == null && b.Presentation.Audio == null,
                 $"neither AI rig carries the own-ship FlightAudio, which is what left their guns silent");
-            ctx.Check(a.WeaponAudio != null && b.WeaponAudio != null,
-                $"both AI aircraft built a positional weapon voice (a={a.WeaponAudio != null} b={b.WeaponAudio != null})");
-            if (a.WeaponAudio is not { } weaponA || b.WeaponAudio is not { } weaponB)
+            ctx.Check(a.Presentation.WeaponAudio != null && b.Presentation.WeaponAudio != null,
+                $"both AI aircraft built a positional weapon voice (a={a.Presentation.WeaponAudio != null} b={b.Presentation.WeaponAudio != null})");
+            if (a.Presentation.WeaponAudio is not { } weaponA || b.Presentation.WeaponAudio is not { } weaponB)
             {
                 return;
             }
@@ -3849,9 +3849,9 @@ internal static class AiSuites
             ai = spawner.SpawnAi(new AiSpawn(ctx.PlaneName, pos, pos + Vector3.Forward,
                 AiPilot.HoldingCourse(pos, pos + Vector3.Forward), Team: InstantActionRuntime.EnemyTeam));
 
-            ctx.Check(ai.EngineAudio != null && ai.WeaponAudio != null,
-                $"the spawned aircraft built both voices (engine={ai.EngineAudio != null} weapons={ai.WeaponAudio != null})");
-            if (ai.EngineAudio is not { } engine || ai.WeaponAudio is not { } weapons)
+            ctx.Check(ai.Presentation.EngineAudio != null && ai.Presentation.WeaponAudio != null,
+                $"the spawned aircraft built both voices (engine={ai.Presentation.EngineAudio != null} weapons={ai.Presentation.WeaponAudio != null})");
+            if (ai.Presentation.EngineAudio is not { } engine || ai.Presentation.WeaponAudio is not { } weapons)
             {
                 return;
             }

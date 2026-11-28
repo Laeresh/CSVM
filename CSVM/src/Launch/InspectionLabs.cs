@@ -497,7 +497,7 @@ internal sealed class InspectionLabs
         var groups = state.SoundGroups?.Keys.Order(StringComparer.Ordinal).ToList() ?? new List<string>();
         var p1 = rigs[0];
         _in.WorldRoot.AddChild(new SoundLab(target, EnhancedSoundTuning.Current,
-            () => p1.Controller is { Audio: { } audio } c
+            () => p1.Controller is { Presentation.Audio: { } audio } c
                 ? new SoundLab.Reading(c.Throttle, audio.EnginePitch, audio.EngineGain, audio.EngineSounding)
                 : null,
             groups));

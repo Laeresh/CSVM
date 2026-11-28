@@ -589,8 +589,8 @@ internal static class NetStuntRaceSuites
         var left = s.HostRace.Of(1)!;
         ctx.Check(exits[1] == 1 && marked && left.BestTime == guestBest && s.HostRace.Standings()[0] == left,
             $"[{cell}] the guest's Leave keeps its best, {StuntMission.FormatTime(guestBest)}, first and marked left on the host's board (left={left.Left}, best {left.BestTime})");
-        ctx.Check(copy.Inert && !copy.InPlay && copy.ShakePivot is { Visible: false },
-            $"[{cell}] and its aeroplane, ghost and label go from the host's world (inert={copy.Inert}, drawn={copy.ShakePivot?.Visible})");
+        ctx.Check(copy.Inert && !copy.InPlay && copy.Presentation.ShakePivot is { Visible: false },
+            $"[{cell}] and its aeroplane, ghost and label go from the host's world (inert={copy.Inert}, drawn={copy.Presentation.ShakePivot?.Visible})");
 
         var host = new[] { s.Peers[0] };
         Steps(host, 120);

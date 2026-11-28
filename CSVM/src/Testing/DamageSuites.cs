@@ -597,16 +597,16 @@ internal static class DamageSuites
                 ai = spawner.SpawnAi(new AiSpawn("player_fury", start, start + Vector3.Forward,
                     AiPilot.HoldingCourse(start, start + Vector3.Forward)));
 
-                ctx.Check(ai.Visuals != null,
+                ctx.Check(ai.Presentation.Visuals != null,
                     $"the spawner built the AI Fury's DamageVisuals (phase 1)");
                 // ⚠ Phase 2 belongs to the crash rig, which a mid-flight introduction leaves armed
                 // rather than built: force it, the way the first round would. Phase 1 is asked
                 // ABOVE this, being the half that must already be there on the launch frame.
                 ai.CrashRig.Ensure();
-                ctx.Check(ai.Visuals?.DamageEffectSink != null && ai.Visuals?.DamageEffectStop != null
-                          && ai.Visuals?.DamageEffectStopOne != null,
+                ctx.Check(ai.Presentation.Visuals?.DamageEffectSink != null && ai.Presentation.Visuals?.DamageEffectStop != null
+                          && ai.Presentation.Visuals?.DamageEffectStopOne != null,
                     $"…and the crash-runtime build wired its sink and both stops (phase 2)");
-                if (ai.Visuals is not { } visuals || ai.CrashRig.Runtime is not { } rig
+                if (ai.Presentation.Visuals is not { } visuals || ai.CrashRig.Runtime is not { } rig
                     || ai.Damage is not { } damage)
                 {
                     return;
