@@ -98,9 +98,9 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 3. ☑ Multi-cell tiles of any shape, and pinned tiles
 4. ☑ Coasts and the shared sea
 5. ☑ Objects in tiles
-6. ◐ AI path pieces joined across seams
+6. ☑ AI path pieces joined across seams
 13. ☑ Break the grid cues the top-down map shows in the desert tiles
-14. ◐ Polish the tiles' remaining grid cues and the shore
+14. ☑ Polish the tiles' remaining grid cues and the shore
 15. ☑ An airfield tile with a runway
 17. ☑ Assets from other chapters, and a painted runway
 18. ☑ Upper mesas on the plateaus
@@ -589,10 +589,11 @@ without reading game data in tests>
 **⚠ Traps.** Nothing from the game's files goes into the repo: a tile stores names, never geometry
 taken from the game.
 
-## B6 ◐ AI path pieces joined across seams
+## B6 ☑ AI path pieces joined across seams
 
 **Landed.** Tiles carry flight-lane pieces, the solved grid joins them, and a generated patrol flies
-the joined lanes instead of A2's rings. Ground roads are not built (below).
+the joined lanes instead of A2's rings. Ground roads are not built (below); they wait for a job that
+drives vehicles.
 
 - **The port rule.** A path crosses an edge at the middle of its low span, a function of the seam
   name alone (`port_at` in `desert_tiles.py`): 0.5 when neither corner is mesa (`LL`, `LLw*`, `SS`,
@@ -728,9 +729,13 @@ tile, slanted and curved arroyos, and relief shared across seams instead of fade
 Landed. The lone-corner blobs and the centred basin features had lined up 1 km apart in the probe
 overview; the weights and the off-centre placement break that up.
 
-## B14 ◐ Polish the tiles' remaining grid cues and the shore
+## B14 ☑ Polish the tiles' remaining grid cues and the shore
 
 **Landed** (issues 1 to 4: the plateau terraces, the shore, and the coast's bays and headlands).
+Closed with the limits under "What still shows" and "What the plateau edge still shows" kept: no bay
+behind a headland, bay floors and headland fronts along cell mid-lines, and long cliffs along runs of
+two-corner cells. Coast set pieces are the route past the first two. The coast band stays at
+`CoastCells` 6.
 
 - **Plateau terraces.** Mesa-heavy landlocked maps drew a maze of plateau strips 1 km apart. Measured
   over `GeneratedWorld.Solve` seeds 1 to 40 (a temporary test and script, deleted): a plateau turns
