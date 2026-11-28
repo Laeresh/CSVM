@@ -1730,6 +1730,8 @@ public sealed class CareerState
     {
         ArgumentNullException.ThrowIfNull(result);
         var contract = ActiveContract ?? throw new InvalidOperationException("no contract is active");
+        // C23: what the sortie moves, read back before the days pass for the debrief.
+        var (standingBefore, heatBefore, fameBefore) = (Standing.All.ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal), Heat, Fame);
         // The weather's share of the base fee is added as the board showed it (A3's ContractModifiers.Fee).
         var modifiers = ContractModifiers.Roll(contract, CareerWeather.None, Tunes);
         int weather = result.WeatherFlown ? (int)Math.Round(contract.Fee * Tunes.WeatherFeeShare, MidpointRounding.AwayFromZero) : 0;
@@ -1833,11 +1835,15 @@ public sealed class CareerState
 
         // Last, since a traitor flown off takes a plane out of the list every report indexes.
         var traitor = SettleTraitor(result, contract.Threat);
+        var standing = standingBefore.Keys.Union(Standing.All.Keys, StringComparer.Ordinal)
+            .Select(f => (f, Delta: Standing.Of(f) - standingBefore.GetValueOrDefault(f))).Where(s => s.Delta != 0)
+            .ToDictionary(s => s.f, s => s.Delta, StringComparer.Ordinal);
+        (int heat, int fame) = (Heat - heatBefore, Fame - fameBefore);
 
         // After the damage: the days work only planes left in the queue, never this sortie's fliers.
         // They pass under an event a payday raised while the contract waited.
         AdvanceDays(Tunes.SortieDays, inPort: true);
-        return new SortieOutcome(fee, bonus, rounds, rockets, wrecked, injuries, ferry, prizes, plunder, cells) { Captives = captives, Bonuses = bonuses, Aces = aces, Traitor = traitor };
+        return new SortieOutcome(fee, bonus, rounds, rockets, wrecked, injuries, ferry, prizes, plunder, cells) { Captives = captives, Bonuses = bonuses, Aces = aces, Traitor = traitor, Standing = standing, Heat = heat, Fame = fame };
     }
 
     /// <summary>Whether a broker turns up at the port of <paramref name="portSeed"/> (<see cref="PortState.Seed"/>)

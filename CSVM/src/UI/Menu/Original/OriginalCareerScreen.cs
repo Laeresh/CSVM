@@ -191,11 +191,17 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private const double VoyageMaxSeconds = 3.0;
 
     // The contract page's right page: the picked offer and its revealed items at the caption pitch.
-    // Under them the points left and each term's minus and plus rows, above the ACCEPT plaque.
+    // Under them the points left and each term's minus and plus rows, above the ACCEPT plaque and
+    // ACCEPT's refusal under ABANDON. Room for seven detail lines.
     private const float DetailPitch = 16f;
-    private const float PointsY = 216f;
-    private const float TermsTop = 234f;
+    private const float PointsY = 270f;
+    private const float TermsTop = 288f;
     private const float TermButton = 24f;
+    private const int AcceptSlot = 3;
+    private const float AcceptRefusalY = 498f;
+
+    // The board's offers: the head row, then the sides and the terms at the caption pitch.
+    private const float OfferPitch = 60f;
 
     // The board's tag hangs under the offers from the left page's paper edge to the gutter. A long
     // reveal runs wider than a row.
@@ -439,6 +445,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 state.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
                 var shown = state.Board.Offers.MaxBy(o => Modifiers(state, o) is var m ? m.Hidden + (m.Weather != null ? 10 : 0) : 0)!;
                 (_offerPick, _terms) = (shown.Id, new Negotiation(1, 0, 0));
+
+                // C23: its employer disliked, so the board and THE JOB show the tier and what it does to the terms.
+                state.Standing.Change(shown.EmployerFaction, -30);
                 _host.Open(OriginalScreen.CareerContracts);
 
                 // The other offer with the most hidden focused, so its tag hangs on its pin under the board.
@@ -582,6 +591,20 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 break;
             case "debrief":
                 PoseDebrief(state);
+                break;
+            case "debrief-fates":
+                PoseFates(state);
+                break;
+            case "last-debrief":
+                // The collectors' win with the hull down, which ends the career on its debrief.
+                (state.PendingDefence, state.PendingDefenceKind) = (state.Moored, DefenceKind.Collectors);
+                var lost = state.TakeDefence()!;
+                var sunk = new SortieResult { PrimaryMet = false, HullLost = true, Planes = { new PlaneReport { Plane = 0, Pilot = state.Captain.Id, Kills = 2, ZoneDamage = new[] { 3, 2, 0, 1 } } } };
+                if (_career.CompleteSortie(lost, sunk) is { } last)
+                {
+                    ShowDebrief(new CareerDebriefReturn(lost, new SortieEnding(false, Array.Empty<MissionObjective>(), false, false, 212f, sunk), last));
+                }
+
                 break;
             case "salvage":
                 PoseDebrief(state);
@@ -730,7 +753,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             case OriginalScreen.CareerContracts when state != null:
                 for (int i = 0; i < state.Board.Offers.Count; i++)
                 {
-                    rows.Add(ListRow(OfferRowPrefix, i, BoardHead(state, state.Board.Offers[i]), LeftX, BodyTop + (i * LinePitch * 2f),
+                    rows.Add(ListRow(OfferRowPrefix, i, BoardHead(state, state.Board.Offers[i]), LeftX, BodyTop + (i * OfferPitch),
                         state.ActiveContract == null));
                 }
 
@@ -742,9 +765,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                     rows.Add(ListRow(MoreRowPrefix, t, "+", RightX + TermButton + 4f, y, _terms.Points < state.NegotiationPointsFor(bargain)) with { Width = TermButton });
                 }
 
-                rows.Add(Plaque(AcceptKey, "ACCEPT", 1, Picked(state) != null && AcceptRefusal(state) == null));
-                rows.Add(Plaque(FlyKey, "FLY", 2, state.CanFlyContract));
-                rows.Add(Plaque(AbandonKey, "ABANDON", 3, state.ActiveContract != null));
+                rows.Add(Plaque(AcceptKey, "ACCEPT", AcceptSlot, Picked(state) != null && AcceptRefusal(state) == null));
+                rows.Add(Plaque(FlyKey, "FLY", AcceptSlot + 1, state.CanFlyContract));
+                rows.Add(Plaque(AbandonKey, "ABANDON", AcceptSlot + 2, state.ActiveContract != null));
                 rows.Add(Corner(PageBackKey, "BACK", right: true));
                 break;
             case OriginalScreen.CareerHangar when state != null:
@@ -1488,6 +1511,49 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private static string OfferTerms(Contract c) =>
         string.Format(CultureInfo.InvariantCulture, "{0}, until day {1}", c.Employer, c.ExpiresOn);
 
+    // C23: the employer and the target by name, the employer's tier beside it where the tier changes the terms.
+    private static string OfferSides(CareerState state, Contract c)
+    {
+        int tier = state.Standing.TierOf(c.EmployerFaction, state.Tunes);
+        string employer = c.EmployerFaction == null ? string.Empty
+            : FactionName(c.EmployerFaction) + (tier == Standing.Neutral ? string.Empty : " (" + CareerReputationPage.TierWords[tier] + ")");
+        return c.TargetFaction == null ? employer : employer.Length == 0 ? "Against " + FactionName(c.TargetFaction) : employer + " vs " + FactionName(c.TargetFaction);
+    }
+
+    // C23: what the employer's tier did to the offer, the fee shown and the points counted already, and a trusted one's support.
+    private static IEnumerable<string> StandingTerms(CareerState state, Contract c)
+    {
+        var t = state.Tunes;
+        int tier = state.Standing.TierOf(c.EmployerFaction, t);
+        var terms = new List<string>();
+        if (t.StandingFeeFactors[tier] != 1.0)
+        {
+            terms.Add(string.Format(CultureInfo.InvariantCulture, "fee x{0:0.##}", t.StandingFeeFactors[tier]));
+        }
+
+        if (t.StandingNegotiationPoints[tier] is var points and not 0)
+        {
+            terms.Add(string.Format(CultureInfo.InvariantCulture, "{0:+0;-0} point{1}", points, Math.Abs(points) == 1 ? string.Empty : "s"));
+        }
+
+        if (tier == Standing.Trusted)
+        {
+            terms.Add("richer work");
+        }
+
+        if (terms.Count > 0)
+        {
+            yield return "Standing terms: " + string.Join(", ", terms);
+        }
+
+        if (c.Support)
+        {
+            yield return "A support flight joins the sortie";
+        }
+    }
+
+    private static string FactionName(string id) => Factions.Shipped.Of(id)?.Name ?? id;
+
     // Why ACCEPT is refused, as CareerState.Accept refuses: the career over, a waiting prize, raiders or an event.
     private static string? AcceptRefusal(CareerState state) =>
         state.Finished ? CareerFeature.Over
@@ -1976,12 +2042,15 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         return OfferHead(c, m.Threat(c.Threat, state.Reveals(m.Hidden), state.Tunes), m.Fee(c.Fee, state.Tunes));
     }
 
-    // The offer's terms line, with its weather and night when it has them.
+    // The offer's terms line, with its weather and night when it has them. The sides line names the
+    // employer, so only a broker's kind is said.
     private string BoardTerms(CareerState state, Contract c)
     {
         var m = Modifiers(state, c);
-        return OfferTerms(c) + (m.Weather is { } w ? "; " + w.Label : string.Empty) + (m.Night ? "; Night" : string.Empty);
+        string expiry = (c.Employer == EmployerKind.Broker ? "Broker, until day " : "Until day ") + c.ExpiresOn.ToString(CultureInfo.InvariantCulture);
+        return expiry + (m.Weather is { } w ? "; " + w.Label : string.Empty) + (m.Night ? "; Night" : string.Empty);
     }
+
 
     // Pure in the contract's seed, so rolled where shown and never saved.
     private ContractModifiers Modifiers(CareerState state, Contract c) => ContractModifiers.Roll(c, _career.Weather, state.Tunes);
@@ -2017,7 +2086,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         Line(layers, "CONTRACT BOARD", LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
         for (int i = 0; i < state.Board.Offers.Count; i++)
         {
-            Line(layers, BoardTerms(state, state.Board.Offers[i]), LeftX, BodyTop + (i * LinePitch * 2f) + LinePitch, SmallFont, BoardInk.Detail);
+            float y = BodyTop + (i * OfferPitch) + LinePitch;
+            Line(layers, OfferSides(state, state.Board.Offers[i]), LeftX, y, SmallFont, BoardInk.Detail);
+            Line(layers, BoardTerms(state, state.Board.Offers[i]), LeftX, y + DetailPitch, SmallFont, BoardInk.Detail);
         }
 
         Line(layers, "THE JOB", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
@@ -2029,7 +2100,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         else
         {
             Line(layers, BoardHead(state, job), RightX, BodyTop, BodyFont, BoardInk.Row);
-            var lines = new List<string> { BoardTerms(state, job) };
+            var lines = new List<string> { OfferSides(state, job), BoardTerms(state, job) };
+            lines.AddRange(StandingTerms(state, job));
             lines.AddRange(Revealed(state, job));
             if (state.ActiveContract != null && job.Terms.Points > 0)
             {
@@ -2062,7 +2134,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
             if (AcceptRefusal(state) is { } refusal)
             {
-                Line(layers, refusal, RightX, PortFootTop, SmallFont, BoardInk.Detail);
+                Line(layers, refusal, RightX, AcceptRefusalY, SmallFont, BoardInk.Detail);
             }
         }
 
@@ -2074,7 +2146,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             var tag = new List<string> { BoardHead(state, state.Board.Offers[at]) };
             tag.AddRange(revealed);
             var row = rows[focus];
-            float top = BodyTop + (state.Board.Offers.Count * LinePitch * 2f);
+            float top = BodyTop + (state.Board.Offers.Count * OfferPitch);
             OriginalTooltip.Compose(layers, row.X + row.Width, row.Y + (row.Height / 2f), tag, SmallFont,
                 (TagLeft, top, TagRight - TagLeft, CrewFoot - top), pinned: true);
         }
@@ -2807,11 +2879,11 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     }
 
     // A sortie board's row, live unless it is FLY MISSION and the picks make no order. The debrief's
-    // QUEUE ALL is live while a plane can join the mechanic's queue.
+    // QUEUE ALL is live while a plane can join the mechanic's queue, never once the career is over.
     private bool RowLive(ICampaignPage page, int row) => page.Button(row).Button switch
     {
         BoardButton.FlyMission => _sortie?.Order(out _) != null,
-        BoardButton.QueueAllRepairs => _career.Current is { } state && Enumerable.Range(0, state.Planes.Count).Any(state.CanQueueRepair),
+        BoardButton.QueueAllRepairs => _career.Current is { Finished: false } state && Enumerable.Range(0, state.Planes.Count).Any(state.CanQueueRepair),
         _ => true,
     };
 
@@ -2948,6 +3020,51 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         var result = new SortieResult { PrimaryMet = true, SecondariesMet = 1, Planes = planes, GunShots = 240, GunHits = 57, EnemyDowns = PoseDowns() };
         var met = new[] { new MissionObjective(ObjectiveKind.DestroyTargets, true), new MissionObjective(ObjectiveKind.DestroyWave, false) };
         var ending = new SortieEnding(true, met, false, false, 431.5f, result);
+        if (_career.CompleteSortie(contract, result) is { } outcome)
+        {
+            ShowDebrief(new CareerDebriefReturn(contract, ending, outcome));
+        }
+    }
+
+    // The debrief-fates aid (C23): a won job whose employer double-crossed the gang, the first offer hiding one on
+    // any port's board. The wingman in seat 2 turned traitor and flew off with his plane. A rival's three aces met
+    // their three fates, and bounty hunters, the rival's gang and the employer's support flight joined.
+    private void PoseFates(CareerState state)
+    {
+        FillSeats(state);
+        state.Zeppelin.SetLevel(ZeppelinModule.Brig, Zeppelin.MaxLevel);
+        foreach (var port in CareerPorts.All.TakeWhile(_ => !state.Board.Offers.Any(o => o.DoubleCross)))
+        {
+            state.MoorAt(port.Id);
+        }
+
+        var contract = state.Accept((state.Board.Offers.FirstOrDefault(o => o.DoubleCross) ?? state.Board.Offers[0]).Id)!;
+        var fliers = state.Crew.Where(c => c.IsPilot).Select(c => (int?)c.Id).Prepend(state.Captain.Id).ToList();
+        var planes = state.Planes.Take(3).Select((_, i) => new PlaneReport
+        {
+            Plane = i,
+            Pilot = fliers.ElementAtOrDefault(i),
+            Kills = 2 - i,
+            ZoneDamage = new[] { 2, 0, 1, 0 },
+        }).ToList();
+        var aces = state.Rivals.Aces.Where(a => a.Available(state.Week)).Take(3).ToList();
+        var result = new SortieResult
+        {
+            PrimaryMet = true,
+            Planes = planes,
+            GunShots = 180,
+            GunHits = 41,
+            Turned = fliers.ElementAtOrDefault(1),
+            EnemyDowns = aces.Take(2).Select((a, i) => new EnemyDown(a.Airframe, new GunChoice[4], 0, new Dictionary<string, int>(), true, Bailed: i == 1, ByGang: true, Ace: a.Id)).ToList(),
+            AcesAlive = aces.Skip(2).Select(a => a.Id).ToList(),
+            ThirdParties =
+            {
+                (ThirdParty.Hunters, Factions.Shipped.All.FirstOrDefault(f => f.Kind == FactionKind.SecurityCompany)?.Id),
+                (ThirdParty.Rival, aces.FirstOrDefault()?.Gang),
+                (ThirdParty.Support, contract.EmployerFaction),
+            },
+        };
+        var ending = new SortieEnding(true, Array.Empty<MissionObjective>(), false, false, 388f, result);
         if (_career.CompleteSortie(contract, result) is { } outcome)
         {
             ShowDebrief(new CareerDebriefReturn(contract, ending, outcome));

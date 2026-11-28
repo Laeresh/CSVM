@@ -1660,6 +1660,14 @@ public sealed class CareerDirector
         }
     }
 
+    // C23: each third party that joined, by the kind its team and faction tell (MissionGenerator.WithThirdParties).
+    private List<(ThirdParty Kind, string? Faction)> ThirdPartiesMet() => _third
+        .Where(t => t.Flight.Wave == EnemyWave.Third && !t.Aircraft.Inert)
+        .Select(t => (t.Flight.Team == MissionGenerator.ThirdTeam ? ThirdParty.Rival
+            : t.Flight.Team != AimAssist.PlayerTeam ? ThirdParty.Hunters
+            : t.Flight.Faction == Contract.EmployerFaction ? ThirdParty.Support : ThirdParty.PirateHunters, t.Flight.Faction))
+        .Distinct().ToList();
+
     // What the enemy carried at its down. A career enemy spawns with no build, so it flies its
     // airframe's stock engine. Its guns and pylons are read off the loadout it was given.
     private EnemyDown DownOf(EnemyFlight flight, FlightController ai, bool byGang)
@@ -1901,6 +1909,7 @@ public sealed class CareerDirector
             HullLost = hullLost,
             Prizes = _capture == null ? new() : new() { _capture },
             Turned = _turned ? _traitor!.Seat.Pilot?.Id : null,
+            ThirdParties = ThirdPartiesMet(),
             Crates = _capture == null ? new()
                 : CargoRaid ? Boarding.RaidCargo(Contract.Seed, Contract.Threat, CareerTunes.Default)
                 : Boarding.ZeppelinCargo(Contract.Seed, CareerTunes.Default),

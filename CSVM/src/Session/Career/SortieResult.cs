@@ -133,6 +133,9 @@ public sealed class SortieResult
     /// <summary>The crew id of the wingman who turned traitor in flight, null for none. Its plane's report is the one
     /// <see cref="PlaneReport.Pilot"/> names: crashed, it came home a wreck; still up, it flew off.</summary>
     public int? Turned { get; init; }
+
+    /// <summary>C23: each third party that joined the sortie (B11), by kind and faction, for the debrief to name.</summary>
+    public List<(ThirdParty Kind, string? Faction)> ThirdParties { get; init; } = new();
 }
 
 /// <summary>One captured prize: a transport or a zeppelin by its world node, and the pilots taken
@@ -162,6 +165,14 @@ public sealed record SortieOutcome(int Fee, int Bonus, int RoundsUsed, int Rocke
 
     /// <summary>What became of the wingman who turned traitor in flight, null for none (<see cref="SortieResult.Turned"/>).</summary>
     public TraitorOutcome? Traitor { get; init; }
+
+    /// <summary>C23: each faction's standing moved by the sortie, by faction id, the double-cross's loss included.</summary>
+    public IReadOnlyDictionary<string, int> Standing { get; init; } = new Dictionary<string, int>();
+
+    /// <summary>C23: the heat and the fame the sortie moved, as kept within their scales.</summary>
+    public int Heat { get; init; }
+
+    public int Fame { get; init; }
 }
 
 /// <summary>A traitor wingman's fate at the debrief: killed, or captured into the brig on a bail-out. Escaped is

@@ -165,7 +165,8 @@ public class OriginalCareerTests
             string threat = new('*', m.Threat(offer.Threat, state.Reveals(m.Hidden), state.Tunes));
             Assert.EndsWith(FormattableString.Invariant($"{threat}  ${m.Fee(offer.Fee, state.Tunes):N0}"), Row(shell, Offer(i)).Label, StringComparison.Ordinal);
             string weather = m.Weather is { } w ? "; " + w.Label : string.Empty;
-            Assert.Contains(FormattableString.Invariant($"{offer.Employer}, until day {offer.ExpiresOn}{weather}; Night"), lines);
+            string expiry = offer.Employer == EmployerKind.Broker ? "Broker, until day " : "Until day ";
+            Assert.Contains(FormattableString.Invariant($"{expiry}{offer.ExpiresOn}{weather}; Night"), lines);
             weathered += m.Weather != null ? 1 : 0;
         }
 
@@ -635,8 +636,9 @@ public class OriginalCareerTests
         var objectives = lines.Single(l => l.Text.StartsWith(CareerBriefing.Title(contract.Job) + " contract", StringComparison.Ordinal));
         Assert.True(objectives.Y + (objectives.Text.Split('\n').Length * objectives.Leading) < planeLines.Min(l => l.Y));
 
-        // The right page keeps fee and bonus alone above the card.
-        Assert.All(lines.Where(l => l.X > 400f && l.Y < 283f), l => Assert.True(l.Text.StartsWith('$') || l.Text is "Contract fee" or "Secondary bonus", l.Text));
+        // The right page keeps the money and the standing moved alone above the card.
+        Assert.All(lines.Where(l => l.X > 400f && l.Y < 283f), l => Assert.True(l.Text.StartsWith('$') || l.Text is "Contract fee" or "Secondary bonus" or "Standing" or "Heat" or "Fame"
+            || l.Text.StartsWith("  ", StringComparison.Ordinal) || l.Text[0] is '+' or '-', l.Text));
     }
 
     [Fact]
