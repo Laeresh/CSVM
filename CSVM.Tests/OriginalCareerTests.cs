@@ -287,7 +287,7 @@ public class OriginalCareerTests
         Press(shell, Offer(0));
         Assert.Null(state.ActiveContract);
         Assert.True(Row(shell, OriginalCareerScreen.AcceptKey).Enabled);
-        Assert.Equal(2, state.NegotiationPoints);
+        Assert.Equal(2, state.Zeppelin.NegotiationPoints);
         Assert.All(Terms(shell, OriginalCareerScreen.LessRowPrefix), r => Assert.False(r.Enabled));
 
         // Two points on the fee spend them all: every plus greys.
@@ -1081,7 +1081,7 @@ public class OriginalCareerTests
     {
         var shell = Bridge(out var career);
         var state = career.Current!;
-        state.WreckGasCells();
+        state.Zeppelin.WreckGasCells();
         Zeppelin(shell);
         Assert.Contains(Lines(shell), l => l == "Gas cells wrecked, travel at half speed");
         Assert.Equal("\tRepair at yard\t3\t$3,000", Row(shell, OriginalCareerScreen.CellsYardKey).Label);

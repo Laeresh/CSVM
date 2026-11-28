@@ -282,7 +282,7 @@ public class CareerShopTests
         Assert.Equal(0, state.QueueAllRepairs());
 
         // FIRST jumps the gas cells and the first plane, each job keeping its worked hours.
-        state.WreckGasCells();
+        state.Zeppelin.WreckGasCells();
         Assert.True(state.QueueGasCells());
         Assert.False(state.MoveRepairFirst(0));
         Assert.True(state.MoveRepairFirst(1));

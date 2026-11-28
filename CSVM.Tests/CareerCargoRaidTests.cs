@@ -129,9 +129,9 @@ public class CareerCargoRaidTests
         var outcome = state.CompleteSortie(result);
 
         Assert.Empty(state.ZeppelinPrizes);
-        Assert.Equal(Math.Min(crates.Values.Sum(), state.CargoHoldCap), state.CrateCount);
+        Assert.Equal(Math.Min(crates.Values.Sum(), state.Zeppelin.CargoHoldCap), state.CrateCount);
         Assert.Equal(crates.Values.Sum(), outcome.Prizes!.Stowed.Values.Sum() + outcome.Prizes.SoldAtOnce.Values.Sum());
-        Assert.Equal(Math.Min(Tunes.PrizeZeppelinCaptives, state.BrigCap), state.Captives.Count);
+        Assert.Equal(Math.Min(Tunes.PrizeZeppelinCaptives, state.Zeppelin.BrigCap), state.Captives.Count);
     }
 
     [Fact]

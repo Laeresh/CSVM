@@ -19,7 +19,7 @@ public class CareerBrigTests
     public void Captives_FillTheBrigPilotsFirst_AndTheRestAreReleased()
     {
         var state = Gang();
-        Assert.Equal(2, state.BrigCap);
+        Assert.Equal(2, state.Zeppelin.BrigCap);
 
         var outcome = Fly(state, new CapturedPrize(PrizeKind.Transport, "cargozep1", 3), new CapturedPrize(PrizeKind.Transport, "cargozep2", 2)).Captives!;
 

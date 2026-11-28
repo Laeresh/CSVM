@@ -111,7 +111,7 @@ public class CareerCollectorsTests
             Assert.Equal("The career is over", s.TripQuote(CareerPorts.All.First(p => p != s.Moored).Id).Refusal);
             Assert.Null(s.Hire(s.Recruits.Candidates[0]));
             Assert.Equal("The career is over", s.QueueRepairRefusal(0));
-            Assert.Equal("The career is over", s.UpgradeRefusal(ZeppelinModule.Engines));
+            Assert.Equal("The career is over", s.Zeppelin.UpgradeRefusal(ZeppelinModule.Engines));
             var (rocket, _) = s.Shelf.RocketStock.First();
             Assert.False(s.BuyRockets(rocket, 1));
             Assert.Null(s.TakeDefence());

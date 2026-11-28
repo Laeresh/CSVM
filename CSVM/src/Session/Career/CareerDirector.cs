@@ -571,7 +571,7 @@ public sealed class CareerDirector
             Seats = order.Seats.Concat(order.Spares)
                 .Select(s => SeatOf(career.Planes[s.Plane], s.Plane, s.Fit()) with { Pilot = s.Pilot }).ToList(),
             Defence = order.Contract.Job == JobType.Defence
-                ? new CareerDefenceSpec(career.GunnerSkill, career.GunDeckFactor, career.GasCellsHullFactor, career.GasCellsSealRate, (int)kind)
+                ? new CareerDefenceSpec(career.GunnerSkill, career.Zeppelin.GunDeckFactor, career.Zeppelin.GasCellsHullFactor, career.Zeppelin.GasCellsSealRate, (int)kind)
                 : null,
             // The hidden count reads no weather, so no table is loaded here.
             Shown = career.Reveals(ContractModifiers.Roll(order.Contract, CareerWeather.None, career.Tunes).Hidden),

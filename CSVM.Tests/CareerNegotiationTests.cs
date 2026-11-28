@@ -26,7 +26,7 @@ public class CareerNegotiationTests
         for (int level = 1; level <= Zeppelin.MaxLevel; level++)
         {
             state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, level);
-            points.Add(state.NegotiationPoints);
+            points.Add(state.Zeppelin.NegotiationPoints);
         }
 
         Assert.Equal(new[] { 2, 3, 4 }, points);

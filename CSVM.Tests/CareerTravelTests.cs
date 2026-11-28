@@ -37,7 +37,7 @@ public class CareerTravelTests
 
         Assert.Null(trip.Refusal);
         Assert.Equal(days, trip.Days);
-        Assert.Equal((int)Math.Round(days * 200 * state.FuelPerDayFactor, MidpointRounding.AwayFromZero), trip.Fuel);
+        Assert.Equal((int)Math.Round(days * 200 * state.Zeppelin.FuelPerDayFactor, MidpointRounding.AwayFromZero), trip.Fuel);
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public class CareerTravelTests
     {
         var state = Gang(cash: 100_000);
         Assert.True(state.MoorAt("hollywood"));
-        state.WreckGasCells();
+        state.Zeppelin.WreckGasCells();
 
         Assert.Equal(10, state.TripQuote("manhattan").Days);
     }
@@ -97,7 +97,7 @@ public class CareerTravelTests
         Assert.Equal("Fly the contract or abandon it first", state.Travel("manhattan").Refusal);
         state.AbandonContract();
 
-        Assert.True(state.Upgrade(ZeppelinModule.Engines));
+        Assert.True(state.Zeppelin.Upgrade(ZeppelinModule.Engines));
         Assert.Equal("The shipyard is at work", state.Travel("manhattan").Refusal);
         state.Zeppelin.Work = null;
 

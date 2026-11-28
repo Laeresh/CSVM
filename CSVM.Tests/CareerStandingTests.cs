@@ -117,7 +117,7 @@ public class CareerStandingTests
         var offer = state.Board.Offers[0];
         state.Standing.Change(offer.EmployerFaction, standing);
 
-        Assert.Equal(Math.Max(0, state.NegotiationPoints + added), state.NegotiationPointsFor(offer));
+        Assert.Equal(Math.Max(0, state.Zeppelin.NegotiationPoints + added), state.NegotiationPointsFor(offer));
     }
 
     [Fact]
@@ -126,8 +126,8 @@ public class CareerStandingTests
         var state = Gang();
         var offer = state.Board.Offers[0];
         state.Standing.Change(offer.EmployerFaction, 60);
-        Assert.Null(state.Accept(offer.Id, new Negotiation(state.NegotiationPoints + 3, 0, 0)));
-        Assert.NotNull(state.Accept(offer.Id, new Negotiation(state.NegotiationPoints + 2, 0, 0)));
+        Assert.Null(state.Accept(offer.Id, new Negotiation(state.Zeppelin.NegotiationPoints + 3, 0, 0)));
+        Assert.NotNull(state.Accept(offer.Id, new Negotiation(state.Zeppelin.NegotiationPoints + 2, 0, 0)));
 
         var hated = Gang();
         var other = hated.Board.Offers[0];

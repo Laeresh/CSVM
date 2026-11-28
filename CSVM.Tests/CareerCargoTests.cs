@@ -23,7 +23,7 @@ public class CareerCargoTests
     public void Crates_FillTheHoldDearestFirst_AndTheRestSellAtOnceAtHalfTheBase()
     {
         var state = Gang(2);
-        Assert.Equal(4, state.CargoHoldCap);
+        Assert.Equal(4, state.Zeppelin.CargoHoldCap);
 
         var outcome = Fly(state, Crates((GoodsKind.Fuel, 3), (GoodsKind.Valuables, 2), (GoodsKind.Liquor, 1))).Prizes!;
 

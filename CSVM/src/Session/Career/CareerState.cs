@@ -78,6 +78,7 @@ public sealed class CareerState
         Ledger = ledger;
         _ports = CareerPorts.All.Select(p => new PortState(p, seed)).ToList();
         _moored = _ports[0];
+        Zeppelin = new Zeppelin(this);
         Notoriety = new Notoriety(this);
     }
 
@@ -285,43 +286,18 @@ public sealed class CareerState
     public int ShopHoursPerDay => WorkHoursPerDay(inPort: true);
 
     /// <summary>The gang's zeppelin: its module levels, the shipyard's work and the gas cells' state.</summary>
-    public Zeppelin Zeppelin { get; } = new();
-
-    /// <summary>The most planes the hangar deck keeps; buying or picking an airframe past it is refused.</summary>
-    public int HangarDeckCap => ModuleValue(Tunes.HangarDeckCaps, ZeppelinModule.HangarDeck);
-
-    /// <summary>The most crew the quarters hold, the captain counted; hiring past it is refused.</summary>
-    public int CrewQuartersCap => ModuleValue(Tunes.CrewQuartersCaps, ZeppelinModule.CrewQuarters);
+    public Zeppelin Zeppelin { get; }
 
     /// <summary>Whether the hangar deck is full. A save over the cap keeps every plane, and a sale still works.</summary>
-    public bool HangarFull => _planes.Count >= HangarDeckCap;
+    public bool HangarFull => _planes.Count >= Zeppelin.HangarDeckCap;
 
     /// <summary>Whether the crew quarters are full. A save over the cap keeps every member.</summary>
-    public bool QuartersFull => _crew.Count >= CrewQuartersCap;
+    public bool QuartersFull => _crew.Count >= Zeppelin.CrewQuartersCap;
 
     /// <summary>Why the last <see cref="FitEngine"/>, <see cref="FitGun"/>, <see cref="FitArmour"/> or
     /// <see cref="FitHardpoints"/> was refused: overweight, cash or damaged armour. Null after a fit, and
     /// for a refusal the hangar's lists never offer. Not saved.</summary>
     public string? FitRefusal { get; private set; }
-
-    /// <summary>The weekly upkeep: the tunes' base and their share per module level above 1.</summary>
-    public int WeeklyUpkeep => Tunes.WeeklyUpkeep + (Tunes.UpkeepPerModuleLevel * Zeppelin.LevelsAboveFirst);
-
-    /// <summary>The factor on a trip's days: the engines' level, times the wrecked cells' slowdown.</summary>
-    public double TravelDaysFactor =>
-        ModuleValue(Tunes.EngineDaysFactors, ZeppelinModule.Engines) * (Zeppelin.GasCellsWrecked ? Tunes.WreckedCellsDaysFactor : 1.0);
-
-    /// <summary>The engines' factor on a trip's fuel per day.</summary>
-    public double FuelPerDayFactor => ModuleValue(Tunes.EngineFuelFactors, ZeppelinModule.Engines);
-
-    /// <summary>The gun deck's factor on the broadside; the base defence decides what it multiplies.</summary>
-    public double GunDeckFactor => ModuleValue(Tunes.GunDeckFactors, ZeppelinModule.GunDeck);
-
-    /// <summary>The gas cells' factor on the hull; the base defence decides what it multiplies.</summary>
-    public double GasCellsHullFactor => ModuleValue(Tunes.GasCellsHullFactors, ZeppelinModule.GasCells);
-
-    /// <summary>The gas cells' self-sealing in hp a second, 0 below level 3; the base defence applies it.</summary>
-    public double GasCellsSealRate => ModuleValue(Tunes.GasCellsSealRates, ZeppelinModule.GasCells);
 
     /// <summary>The best fit gunner's skill, 0 without one; the base defence's gun deck aims by it.</summary>
     public int GunnerSkill => BestFitSkill(CrewRole.Gunner);
@@ -336,13 +312,10 @@ public sealed class CareerState
     /// <summary>What the navigator takes off a trip's ambush chance, as a probability; 0 without one.</summary>
     public double NavigatorAmbushCut => Tunes.NavigatorAmbushCutPerSkill * NavigatorSkill;
 
-    /// <summary>The most crates the cargo hold carries.</summary>
-    public int CargoHoldCap => ModuleValue(Tunes.CargoHoldCaps, ZeppelinModule.CargoHold);
-
     /// <summary>The crates in the cargo hold by goods, none listed at zero.</summary>
     public IReadOnlyDictionary<GoodsKind, int> Crates => _cargo;
 
-    /// <summary>The crates in the cargo hold; a capture stows no more than <see cref="CargoHoldCap"/>.</summary>
+    /// <summary>The crates in the cargo hold; a capture stows no more than <see cref="CSVM.Session.Career.Zeppelin.CargoHoldCap"/>.</summary>
     public int CrateCount => _cargo.Values.Sum();
 
     /// <summary>Fitted planes found in captured cargo with the hangar deck full. Each waits for the
@@ -356,17 +329,10 @@ public sealed class CareerState
     /// is accepted until none does.</summary>
     public bool PrizePending => _foundPlanes.Count > 0 || _zeppelinPrizes.Count > 0;
 
-    /// <summary>The most captives the brig holds.</summary>
-    public int BrigCap => ModuleValue(Tunes.BrigCaps, ZeppelinModule.Brig);
-
     /// <summary>The captives in the brig in the order taken, each waiting for <see cref="RansomCaptive"/>,
     /// <see cref="RecruitCaptive"/> or <see cref="ReleaseCaptive"/>.
     /// A full brig blocks nothing: the next capture's extra captives are released.</summary>
     public IReadOnlyList<Captive> Captives => _captives;
-
-    /// <summary>The negotiation points the radio room gives every contract (decisions 2, 7); a contract's
-    /// own are <see cref="NegotiationPointsFor"/>.</summary>
-    public int NegotiationPoints => ModuleValue(Tunes.RadioRoomNegotiationPoints, ZeppelinModule.RadioRoom);
 
     /// <summary>The gang's standing with every faction, which the store saves.</summary>
     public Standing Standing { get; } = new();
@@ -457,7 +423,7 @@ public sealed class CareerState
     /// <summary>The points <paramref name="contract"/> offers: the radio room's plus its employer's tier's
     /// <see cref="CareerTunes.StandingNegotiationPoints"/>, never below none.</summary>
     public int NegotiationPointsFor(Contract contract) =>
-        Math.Max(0, NegotiationPoints + Tunes.StandingNegotiationPoints[Standing.TierOf((contract ?? throw new ArgumentNullException(nameof(contract))).EmployerFaction, Tunes)]);
+        Math.Max(0, Zeppelin.NegotiationPoints + Tunes.StandingNegotiationPoints[Standing.TierOf((contract ?? throw new ArgumentNullException(nameof(contract))).EmployerFaction, Tunes)]);
 
     /// <summary>How many of a contract's <paramref name="hidden"/> items the board reveals. A fit
     /// operator of full skill reaches the room's reveal, a weaker one the tunes' cut less.</summary>
@@ -468,7 +434,7 @@ public sealed class CareerState
             return 0;
         }
 
-        int shown = Math.Min(Math.Max(0, hidden), ModuleValue(Tunes.RadioRoomReveals, ZeppelinModule.RadioRoom));
+        int shown = Math.Min(Math.Max(0, hidden), Zeppelin.AtLevel(Tunes.RadioRoomReveals, ZeppelinModule.RadioRoom));
         return RadioOperatorSkill >= Tunes.RadioOperatorFullSkill ? shown : Math.Max(0, shown - Tunes.WeakOperatorRevealCut);
     }
 
@@ -497,7 +463,7 @@ public sealed class CareerState
         }
 
         double facilities = !inPort ? 1.0 : Moored.Shipyard ? Tunes.ShipyardWorkFactor : Tunes.PortWorkFactor;
-        return (int)Math.Round(mechanics * ModuleValue(Tunes.MachineShopFactors, ZeppelinModule.MachineShop) * facilities, MidpointRounding.AwayFromZero);
+        return (int)Math.Round(mechanics * Zeppelin.AtLevel(Tunes.MachineShopFactors, ZeppelinModule.MachineShop) * facilities, MidpointRounding.AwayFromZero);
     }
 
     /// <summary>The trip's days and fuel to <paramref name="portId"/>, and why <see cref="Travel"/> refuses
@@ -511,9 +477,9 @@ public sealed class CareerState
             return new Trip(0, 0, to == null ? "Unknown port" : "Already moored here");
         }
 
-        double days = CareerTravel.BaseDays(CareerTravel.Km(Moored, to), Tunes) * TravelDaysFactor * NavigatorDaysFactor;
+        double days = CareerTravel.BaseDays(CareerTravel.Km(Moored, to), Tunes) * Zeppelin.TravelDaysFactor * NavigatorDaysFactor;
         var trip = new Trip(Math.Max(1, (int)Math.Round(days, MidpointRounding.AwayFromZero)), 0, null);
-        trip = trip with { Fuel = (int)Math.Round(trip.Days * Tunes.FuelPerDay * FuelPerDayFactor, MidpointRounding.AwayFromZero) };
+        trip = trip with { Fuel = (int)Math.Round(trip.Days * Tunes.FuelPerDay * Zeppelin.FuelPerDayFactor, MidpointRounding.AwayFromZero) };
         return trip with
         {
             Refusal = Finished ? "The career is over"
@@ -803,52 +769,6 @@ public sealed class CareerState
     /// <summary>The remembered state of the port with <paramref name="portId"/>, or null.</summary>
     public PortState? PortAt(string portId) => _ports.Find(p => p.Port.Id == portId);
 
-    /// <summary>The shipyard's price and days to raise <paramref name="module"/> one level (decision 11).</summary>
-    public (int Cost, int Days) UpgradeQuote(ZeppelinModule module)
-    {
-        int step = Math.Clamp(Zeppelin.Level(module), 1, Zeppelin.MaxLevel - 1) - 1;
-        return (Tunes.UpgradeCosts[step], Tunes.UpgradeDays[step]);
-    }
-
-    /// <summary>Why <see cref="Upgrade"/> refuses <paramref name="module"/>, or null when it takes it.</summary>
-    public string? UpgradeRefusal(ZeppelinModule module) =>
-        Zeppelin.Level(module) >= Zeppelin.MaxLevel ? "At its top level" : YardRefusal(UpgradeQuote(module).Cost);
-
-    /// <summary>Pays <see cref="UpgradeQuote"/> and sets the moored shipyard raising <paramref name="module"/>
-    /// a level, which applies when its days pass. The zeppelin cannot travel meanwhile; contracts still
-    /// fly. Refused, changing nothing, for any <see cref="UpgradeRefusal"/>.</summary>
-    public bool Upgrade(ZeppelinModule module)
-    {
-        if (UpgradeRefusal(module) != null)
-        {
-            return false;
-        }
-
-        var (cost, days) = UpgradeQuote(module);
-        Pay(LedgerCategory.Fitting, cost, FormattableString.Invariant($"{module} to level {Zeppelin.Level(module) + 1}"));
-        Zeppelin.Work = new YardWork(module, days);
-        return true;
-    }
-
-    /// <summary>Why <see cref="RepairGasCells"/> refuses, or null when it takes the job.</summary>
-    public string? GasCellsRepairRefusal() =>
-        !Zeppelin.GasCellsWrecked ? "The gas cells are sound" : YardRefusal(Tunes.GasCellsRepairCost);
-
-    /// <summary>Pays the shipyard to mend the wrecked gas cells over the tunes' days, taking them out of
-    /// the mechanic's queue. It holds the shipyard as an upgrade does. Refused for any <see cref="GasCellsRepairRefusal"/>.</summary>
-    public bool RepairGasCells()
-    {
-        if (GasCellsRepairRefusal() != null)
-        {
-            return false;
-        }
-
-        Pay(LedgerCategory.Repair, Tunes.GasCellsRepairCost, GasCellsJob);
-        _shop.RemoveAll(j => j.Plane == GasCellsJob);
-        Zeppelin.Work = new YardWork(ZeppelinModule.GasCells, Tunes.GasCellsRepairDays, Repair: true);
-        return true;
-    }
-
     /// <summary>Puts the wrecked gas cells at the end of the mechanic's queue as a <see cref="GasCellsJob"/>
     /// of the tunes' hours, billed at the in-house share when done. Refused with the cells sound, no
     /// fit mechanic, the job already queued, or the shipyard mending them.</summary>
@@ -991,7 +911,7 @@ public sealed class CareerState
 
         if (!_crew.Any(c => c.Role == CrewRole.Mechanic))
         {
-            _shop.RemoveAll(j => j.Plane == GasCellsJob);
+            DropGasCellsJob();
         }
 
         return true;
@@ -1050,7 +970,7 @@ public sealed class CareerState
             rival.Beaten = true;
         }
 
-        if (downed && bailed && _captives.Count < BrigCap)
+        if (downed && bailed && _captives.Count < Zeppelin.BrigCap)
         {
             ace.State = AceState.Captive;
             int ransom = Tunes.CaptivePilotRansom * Tunes.AceRansomFactor * Math.Max(1, threat);
@@ -1129,7 +1049,7 @@ public sealed class CareerState
 
         if (pick.WreckCells)
         {
-            WreckGasCells();
+            Zeppelin.WreckGasCells();
         }
 
         PendingEventSortie = pick.Sortie ?? PendingEventSortie;
@@ -1372,7 +1292,7 @@ public sealed class CareerState
     /// found plane able to fly. Refused, changing nothing, while the deck would still be full.</summary>
     public bool KeepFoundPlane(int found, int? sell = null)
     {
-        if (found < 0 || found >= _foundPlanes.Count || _planes.Count - (sell == null ? 0 : 1) >= HangarDeckCap)
+        if (found < 0 || found >= _foundPlanes.Count || _planes.Count - (sell == null ? 0 : 1) >= Zeppelin.HangarDeckCap)
         {
             return false;
         }
@@ -2025,8 +1945,8 @@ public sealed class CareerState
     /// <summary>Puts a broker at <paramref name="port"/> for this week; the store's seam.</summary>
     internal void RestoreBroker(Port port) => _brokers.Add(port.Id);
 
-    /// <summary>Wrecks the gas cells, which slows travel until repaired; the base defence's seam.</summary>
-    internal void WreckGasCells() => Zeppelin.GasCellsWrecked = true;
+    /// <summary>Takes the gas cells' job out of the queue: the shipyard's repair's seam, and the last mechanic's leaving.</summary>
+    internal void DropGasCellsJob() => _shop.RemoveAll(j => j.Plane == GasCellsJob);
 
     /// <summary>Restores the saved crates, the found planes and the captured zeppelins waiting for a
     /// call; the store's seam.</summary>
@@ -2045,7 +1965,7 @@ public sealed class CareerState
     internal void RestoreCaptives(IEnumerable<Captive> captives) => _captives.AddRange(captives);
 
     /// <summary>Puts a sortie's captives in the brig, met primary or not, rolled by <see cref="Captive.Roll"/> from the
-    /// contract's target faction. Pilots go in before crew, each in boarding order, up to <see cref="BrigCap"/>; the rest are released.</summary>
+    /// contract's target faction. Pilots go in before crew, each in boarding order, up to <see cref="CSVM.Session.Career.Zeppelin.BrigCap"/>; the rest are released.</summary>
     internal CaptiveOutcome TakeCaptives(SortieResult result, Contract contract)
     {
         var taken = result.Prizes
@@ -2053,7 +1973,7 @@ public sealed class CareerState
                 .Select(i => Captive.Roll(Seed, Day, p, i, contract.Threat, Tunes, contract.TargetFaction)))
             .OrderByDescending(c => c.Rank)
             .ToList();
-        var held = taken.Take(Math.Max(0, BrigCap - _captives.Count)).ToList();
+        var held = taken.Take(Math.Max(0, Zeppelin.BrigCap - _captives.Count)).ToList();
         _captives.AddRange(held);
         return new CaptiveOutcome(held, taken.Skip(held.Count).ToList());
     }
@@ -2083,7 +2003,7 @@ public sealed class CareerState
         bool cells = lost || gasbagsLost > 0;
         if (cells)
         {
-            WreckGasCells();
+            Zeppelin.WreckGasCells();
         }
 
         return (plunder, cells);
@@ -2097,7 +2017,7 @@ public sealed class CareerState
     }
 
     /// <summary>Takes a sortie's capture, met primary or not. Crates go into the cargo hold dearest first up to
-    /// <see cref="CargoHoldCap"/>, the rest sold at once at <see cref="Cargo.AtOncePrice"/>. A captured
+    /// <see cref="CSVM.Session.Career.Zeppelin.CargoHoldCap"/>, the rest sold at once at <see cref="Cargo.AtOncePrice"/>. A captured
     /// zeppelin joins <see cref="ZeppelinPrizes"/> at <paramref name="threat"/> skulls' price. A captured
     /// transport rolls <see cref="Cargo.FoundAirframe"/>, a <see cref="Starter"/> build of <paramref name="stockFit"/>'s fit.
     /// It joins the planes unworn, or waits in <see cref="FoundPlanes"/>; no lookup leaves it gunless.</summary>
@@ -2107,7 +2027,7 @@ public sealed class CareerState
         var sold = new Dictionary<GoodsKind, int>();
         foreach (var (kind, n) in result.Crates.Where(c => c.Value > 0).OrderByDescending(c => Cargo.BasePrice(c.Key, Tunes)).ThenBy(c => c.Key))
         {
-            int take = Math.Min(n, Math.Max(0, CargoHoldCap - CrateCount));
+            int take = Math.Min(n, Math.Max(0, Zeppelin.CargoHoldCap - CrateCount));
             if (take > 0)
             {
                 StowCrates(kind, take);
@@ -2381,16 +2301,6 @@ public sealed class CareerState
         Ledger.Earn(Day, LedgerCategory.Sale, price, plane.Build.Name);
     }
 
-    private T ModuleValue<T>(IReadOnlyList<T> row, ZeppelinModule module) => CareerTunes.AtLevel(row, Zeppelin.Level(module));
-
-    // The shipyard takes one job at a time, only at a shipyard port, and only one cash covers.
-    private string? YardRefusal(int cost) =>
-        Finished ? "The career is over"
-        : !Moored.Shipyard ? "No shipyard at this port"
-        : Zeppelin.InYard ? "The shipyard is already at work"
-        : !Ledger.CanAfford(cost) ? "Not enough cash"
-        : null;
-
     // Away from port the shipyard holds its work and the queue runs at the trip's rate. A finished career's calendar stops.
     private void AdvanceDays(int days, bool inPort)
     {
@@ -2412,7 +2322,7 @@ public sealed class CareerState
 
             if (inPort)
             {
-                WorkShipyard();
+                Zeppelin.WorkShipyard();
             }
 
             WorkShop(WorkHoursPerDay(inPort));
@@ -2434,35 +2344,11 @@ public sealed class CareerState
         }
     }
 
-    // One day of the shipyard's work; on its last the level rises or the cells are mended.
-    private void WorkShipyard()
-    {
-        if (Zeppelin.Work is not { } work)
-        {
-            return;
-        }
-
-        Zeppelin.Work = work.DaysLeft > 1 ? work with { DaysLeft = work.DaysLeft - 1 } : null;
-        if (Zeppelin.Work != null)
-        {
-            return;
-        }
-
-        if (work.Repair)
-        {
-            Zeppelin.GasCellsWrecked = false;
-        }
-        else
-        {
-            Zeppelin.SetLevel(work.Module, Zeppelin.Level(work.Module) + 1);
-        }
-    }
-
     private void Payday()
     {
         bool wagesMet = Ledger.CanAfford(WageBill);
         Ledger.Charge(Day, LedgerCategory.Wages, WageBill);
-        Ledger.Charge(Day, LedgerCategory.Upkeep, WeeklyUpkeep);
+        Ledger.Charge(Day, LedgerCategory.Upkeep, Zeppelin.WeeklyUpkeep);
         WeighDebt(Ledger.ServiceDebt(Day, Tunes));
         WeighWeek(wagesMet);
         foreach (var port in _ports)
@@ -2823,7 +2709,7 @@ public sealed class CareerState
         var rival = PayingRival(traitor);
         if (report.Crashed)
         {
-            if (_captives.Count >= BrigCap)
+            if (_captives.Count >= Zeppelin.BrigCap)
             {
                 return new TraitorOutcome(traitor, AceFate.Escaped);
             }
@@ -2909,7 +2795,7 @@ public sealed class CareerState
                 _planes.Remove(plane);
                 fates.Add(new TraitorOutcome(member, AceFate.Escaped));
             }
-            else if (report.Bailed && _captives.Count < BrigCap)
+            else if (report.Bailed && _captives.Count < Zeppelin.BrigCap)
             {
                 ulong seed = CareerDice.For(Seed, Captive.Stream, Day, -3, member.Id).Next(0);
                 _captives.Add(new Captive(seed, CaptiveRank.Pilot, Tunes.CaptivePilotRansom * Math.Max(1, contract.Threat), AceName: member.Name));

@@ -22,9 +22,9 @@ public class CareerZeppelinTests
         var state = Gang();
 
         Assert.All(Enum.GetValues<ZeppelinModule>(), m => Assert.Equal(1, state.Zeppelin.Level(m)));
-        Assert.Equal(500, state.WeeklyUpkeep);
-        Assert.Equal((3, 6), (state.HangarDeckCap, state.CrewQuartersCap));
-        Assert.Equal((1.0, 1.0, 1.0, 1.0), (state.TravelDaysFactor, state.FuelPerDayFactor, state.GunDeckFactor, state.GasCellsHullFactor));
+        Assert.Equal(500, state.Zeppelin.WeeklyUpkeep);
+        Assert.Equal((3, 6), (state.Zeppelin.HangarDeckCap, state.Zeppelin.CrewQuartersCap));
+        Assert.Equal((1.0, 1.0, 1.0, 1.0), (state.Zeppelin.TravelDaysFactor, state.Zeppelin.FuelPerDayFactor, state.Zeppelin.GunDeckFactor, state.Zeppelin.GasCellsHullFactor));
         Assert.False(state.Zeppelin.InYard);
         Assert.False(state.Zeppelin.GasCellsWrecked);
     }
@@ -33,18 +33,18 @@ public class CareerZeppelinTests
     public void AnUpgrade_IsRefusedWithoutAShipyard_WithoutCash_AndWhileAnotherWorks()
     {
         var state = Gang(cash: 7999);
-        Assert.Equal("No shipyard at this port", state.UpgradeRefusal(ZeppelinModule.Engines));
-        Assert.False(state.Upgrade(ZeppelinModule.Engines));
+        Assert.Equal("No shipyard at this port", state.Zeppelin.UpgradeRefusal(ZeppelinModule.Engines));
+        Assert.False(state.Zeppelin.Upgrade(ZeppelinModule.Engines));
 
         Assert.True(state.MoorAt("hollywood"));
-        Assert.Equal("Not enough cash", state.UpgradeRefusal(ZeppelinModule.Engines));
-        Assert.False(state.Upgrade(ZeppelinModule.Engines));
+        Assert.Equal("Not enough cash", state.Zeppelin.UpgradeRefusal(ZeppelinModule.Engines));
+        Assert.False(state.Zeppelin.Upgrade(ZeppelinModule.Engines));
         Assert.Equal(7999, state.Ledger.Cash);
 
         state.Ledger.Earn(state.Day, LedgerCategory.Sale, 30_000);
-        Assert.True(state.Upgrade(ZeppelinModule.Engines));
-        Assert.Equal("The shipyard is already at work", state.UpgradeRefusal(ZeppelinModule.GunDeck));
-        Assert.False(state.Upgrade(ZeppelinModule.Engines));
+        Assert.True(state.Zeppelin.Upgrade(ZeppelinModule.Engines));
+        Assert.Equal("The shipyard is already at work", state.Zeppelin.UpgradeRefusal(ZeppelinModule.GunDeck));
+        Assert.False(state.Zeppelin.Upgrade(ZeppelinModule.Engines));
         Assert.Equal(37_999 - 8000, state.Ledger.Cash);
     }
 
@@ -53,8 +53,8 @@ public class CareerZeppelinTests
     {
         var state = Gang(cash: 100_000);
         Assert.True(state.MoorAt("sky-haven"));
-        Assert.Equal((8000, 5), state.UpgradeQuote(ZeppelinModule.HangarDeck));
-        Assert.True(state.Upgrade(ZeppelinModule.HangarDeck));
+        Assert.Equal((8000, 5), state.Zeppelin.UpgradeQuote(ZeppelinModule.HangarDeck));
+        Assert.True(state.Zeppelin.Upgrade(ZeppelinModule.HangarDeck));
         Assert.True(state.Zeppelin.InYard);
         Assert.NotNull(state.Accept(state.Board.Offers[0].Id));
 
@@ -63,13 +63,13 @@ public class CareerZeppelinTests
         state.AdvanceDays(1);
         Assert.Equal(2, state.Zeppelin.Level(ZeppelinModule.HangarDeck));
         Assert.False(state.Zeppelin.InYard);
-        Assert.Equal(5, state.HangarDeckCap);
+        Assert.Equal(5, state.Zeppelin.HangarDeckCap);
 
-        Assert.Equal((20_000, 10), state.UpgradeQuote(ZeppelinModule.HangarDeck));
-        Assert.True(state.Upgrade(ZeppelinModule.HangarDeck));
+        Assert.Equal((20_000, 10), state.Zeppelin.UpgradeQuote(ZeppelinModule.HangarDeck));
+        Assert.True(state.Zeppelin.Upgrade(ZeppelinModule.HangarDeck));
         state.AdvanceDays(10);
         Assert.Equal(3, state.Zeppelin.Level(ZeppelinModule.HangarDeck));
-        Assert.Equal("At its top level", state.UpgradeRefusal(ZeppelinModule.HangarDeck));
+        Assert.Equal("At its top level", state.Zeppelin.UpgradeRefusal(ZeppelinModule.HangarDeck));
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public class CareerZeppelinTests
         var state = Gang(cash: 100_000);
         state.Zeppelin.SetLevel(ZeppelinModule.Engines, 3);
         state.Zeppelin.SetLevel(ZeppelinModule.GunDeck, 2);
-        Assert.Equal(500 + (3 * 150), state.WeeklyUpkeep);
+        Assert.Equal(500 + (3 * 150), state.Zeppelin.WeeklyUpkeep);
 
         state.AdvanceDays(CareerTunes.DaysPerWeek);
 
@@ -111,14 +111,14 @@ public class CareerZeppelinTests
     public void FullCrewQuarters_RefuseAHire()
     {
         var state = Gang();
-        while (state.Crew.Count < state.CrewQuartersCap)
+        while (state.Crew.Count < state.Zeppelin.CrewQuartersCap)
         {
             state.Enlist(new CrewMember("Hand " + state.Crew.Count, CrewRole.Quartermaster));
         }
 
         Assert.True(state.QuartersFull);
         Assert.Null(state.Hire(state.Recruits.Candidates[0]));
-        Assert.Equal(state.CrewQuartersCap, state.Crew.Count);
+        Assert.Equal(state.Zeppelin.CrewQuartersCap, state.Crew.Count);
 
         state.Zeppelin.SetLevel(ZeppelinModule.CrewQuarters, 2);
         Assert.NotNull(state.Hire(state.Recruits.Candidates[0]));
@@ -158,9 +158,9 @@ public class CareerZeppelinTests
         Assert.True(state.MoorAt("manhattan"));
         state.Zeppelin.SetLevel(ZeppelinModule.GunDeck, 3);
         state.Zeppelin.SetLevel(ZeppelinModule.MachineShop, 2);
-        Assert.True(state.Upgrade(ZeppelinModule.Engines));
+        Assert.True(state.Zeppelin.Upgrade(ZeppelinModule.Engines));
         state.AdvanceDays(2);
-        state.WreckGasCells();
+        state.Zeppelin.WreckGasCells();
         Assert.True(state.QueueGasCells());
         string text = CareerStore.Serialize(state);
 
@@ -192,39 +192,39 @@ public class CareerZeppelinTests
         json["version"] = 2;
         var two = CareerStore.Deserialize(json.ToJsonString())!;
         Assert.All(Enum.GetValues<ZeppelinModule>(), m => Assert.Equal(1, two.Zeppelin.Level(m)));
-        Assert.Equal(500, two.WeeklyUpkeep);
+        Assert.Equal(500, two.Zeppelin.WeeklyUpkeep);
     }
 
     [Fact]
     public void WreckedCells_HalveTravelSpeed_UntilTheShipyardMendsThem()
     {
         var state = Gang(cash: 2999);
-        Assert.Equal("The gas cells are sound", state.GasCellsRepairRefusal());
-        state.WreckGasCells();
-        Assert.Equal(2.0, state.TravelDaysFactor);
-        Assert.Equal("No shipyard at this port", state.GasCellsRepairRefusal());
+        Assert.Equal("The gas cells are sound", state.Zeppelin.GasCellsRepairRefusal());
+        state.Zeppelin.WreckGasCells();
+        Assert.Equal(2.0, state.Zeppelin.TravelDaysFactor);
+        Assert.Equal("No shipyard at this port", state.Zeppelin.GasCellsRepairRefusal());
         Assert.True(state.MoorAt("hollywood"));
-        Assert.Equal("Not enough cash", state.GasCellsRepairRefusal());
+        Assert.Equal("Not enough cash", state.Zeppelin.GasCellsRepairRefusal());
         state.Ledger.Earn(state.Day, LedgerCategory.Sale, 1);
         Assert.True(state.QueueGasCells());
 
-        Assert.True(state.RepairGasCells());
+        Assert.True(state.Zeppelin.RepairGasCells());
 
         Assert.Equal(0, state.Ledger.Cash);
         Assert.Empty(state.Shop);
         Assert.False(state.QueueGasCells());
-        Assert.Equal("The shipyard is already at work", state.UpgradeRefusal(ZeppelinModule.Engines));
+        Assert.Equal("The shipyard is already at work", state.Zeppelin.UpgradeRefusal(ZeppelinModule.Engines));
         Assert.Equal(new CareerEvent(CareerEventKind.UpgradeDone, 3), state.NextEvent());
         state.AdvanceDays(3);
         Assert.False(state.Zeppelin.GasCellsWrecked);
-        Assert.Equal(1.0, state.TravelDaysFactor);
+        Assert.Equal(1.0, state.Zeppelin.TravelDaysFactor);
     }
 
     [Fact]
     public void TheMechanic_MendsWreckedCells_AsAQueueJob()
     {
         var state = Gang(cash: 100_000);
-        state.WreckGasCells();
+        state.Zeppelin.WreckGasCells();
         Assert.True(state.QueueGasCells());
         Assert.False(state.QueueGasCells());
         int hours = state.ShopHoursPerDay;
@@ -262,17 +262,17 @@ public class CareerZeppelinTests
         state.Zeppelin.SetLevel(ZeppelinModule.GunDeck, 2);
         state.Zeppelin.SetLevel(ZeppelinModule.GasCells, 3);
 
-        Assert.Equal(0.7, state.TravelDaysFactor);
-        Assert.Equal(1.3, state.FuelPerDayFactor);
-        Assert.Equal(1.35, state.GunDeckFactor);
-        Assert.Equal(1.75, state.GasCellsHullFactor);
-        Assert.Equal(10.0, state.GasCellsSealRate);
+        Assert.Equal(0.7, state.Zeppelin.TravelDaysFactor);
+        Assert.Equal(1.3, state.Zeppelin.FuelPerDayFactor);
+        Assert.Equal(1.35, state.Zeppelin.GunDeckFactor);
+        Assert.Equal(1.75, state.Zeppelin.GasCellsHullFactor);
+        Assert.Equal(10.0, state.Zeppelin.GasCellsSealRate);
         state.Zeppelin.SetLevel(ZeppelinModule.GasCells, 2);
-        Assert.Equal((1.75, 0.0), (state.GasCellsHullFactor, state.GasCellsSealRate));
+        Assert.Equal((1.75, 0.0), (state.Zeppelin.GasCellsHullFactor, state.Zeppelin.GasCellsSealRate));
         state.Zeppelin.SetLevel(ZeppelinModule.GasCells, 1);
-        Assert.Equal((1.0, 0.0), (state.GasCellsHullFactor, state.GasCellsSealRate));
-        state.WreckGasCells();
-        Assert.Equal(1.4, state.TravelDaysFactor, 9);
+        Assert.Equal((1.0, 0.0), (state.Zeppelin.GasCellsHullFactor, state.Zeppelin.GasCellsSealRate));
+        state.Zeppelin.WreckGasCells();
+        Assert.Equal(1.4, state.Zeppelin.TravelDaysFactor, 9);
     }
 
     // Decision 32: a 120 hp bag at level 3 survives one torpedo and seals before a second spaced well
@@ -306,14 +306,14 @@ public class CareerZeppelinTests
     {
         var state = Gang(cash: 100_000);
         Assert.True(state.MoorAt("hollywood"));
-        Assert.True(state.Upgrade(ZeppelinModule.Engines));
+        Assert.True(state.Zeppelin.Upgrade(ZeppelinModule.Engines));
         Assert.Equal(new CareerEvent(CareerEventKind.UpgradeDone, 5), state.NextEvent());
         Assert.Equal(CareerEventKind.UpgradeDone, state.SkipToNextEvent().Kind);
         Assert.Equal(2, state.Zeppelin.Level(ZeppelinModule.Engines));
 
         // From day 9 a five-day upgrade ends on the day 14 payday, which names payday.
         state.AdvanceDays(CareerTunes.DaysPerWeek + 2 - state.Day);
-        Assert.True(state.Upgrade(ZeppelinModule.GunDeck));
+        Assert.True(state.Zeppelin.Upgrade(ZeppelinModule.GunDeck));
         Assert.Equal(new CareerEvent(CareerEventKind.Payday, 5), state.NextEvent());
         state.SkipToNextEvent();
         Assert.Equal(2, state.Zeppelin.Level(ZeppelinModule.GunDeck));

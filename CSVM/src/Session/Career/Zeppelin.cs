@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace CSVM.Session.Career;
@@ -41,15 +42,19 @@ public enum ZeppelinModule
 public readonly record struct YardWork(ZeppelinModule Module, int DaysLeft, bool Repair = false);
 
 /// <summary>
-/// The gang's zeppelin: each module's level, 1 to <see cref="MaxLevel"/>, the shipyard's work in
-/// progress and whether the gas cells are wrecked. State only; <see cref="CareerState"/> prices, refuses
-/// and passes the days, reading what each level does from <see cref="CareerTunes"/>.
+/// The gang's zeppelin, owned by <see cref="CareerState"/> as <c>Zeppelin</c>. It holds each module's level,
+/// 1 to <see cref="MaxLevel"/>, the shipyard's work in progress and whether the gas cells are wrecked. It
+/// reads what each level does from <see cref="CareerTunes"/>'s per-level rows, and prices and refuses the
+/// shipyard's work. The hub's day loop calls <see cref="WorkShipyard"/> each day spent in port.
 /// </summary>
 public sealed class Zeppelin
 {
     public const int MaxLevel = 3;
 
     private readonly int[] _levels = Enumerable.Repeat(1, Enum.GetValues<ZeppelinModule>().Length).ToArray();
+    private readonly CareerState _career;
+
+    internal Zeppelin(CareerState career) => _career = career;
 
     /// <summary>The shipyard's work in progress, or null.</summary>
     public YardWork? Work { get; internal set; }
@@ -63,8 +68,132 @@ public sealed class Zeppelin
     /// <summary>The levels above 1 summed over every module, which the upkeep charges.</summary>
     public int LevelsAboveFirst => _levels.Sum(l => l - 1);
 
+    /// <summary>The most planes the hangar deck keeps; buying or picking an airframe past it is refused.</summary>
+    public int HangarDeckCap => AtLevel(Tunes.HangarDeckCaps, ZeppelinModule.HangarDeck);
+
+    /// <summary>The most crew the quarters hold, the captain counted; hiring past it is refused.</summary>
+    public int CrewQuartersCap => AtLevel(Tunes.CrewQuartersCaps, ZeppelinModule.CrewQuarters);
+
+    /// <summary>The weekly upkeep: the tunes' base and their share per module level above 1.</summary>
+    public int WeeklyUpkeep => Tunes.WeeklyUpkeep + (Tunes.UpkeepPerModuleLevel * LevelsAboveFirst);
+
+    /// <summary>The factor on a trip's days: the engines' level, times the wrecked cells' slowdown.</summary>
+    public double TravelDaysFactor =>
+        AtLevel(Tunes.EngineDaysFactors, ZeppelinModule.Engines) * (GasCellsWrecked ? Tunes.WreckedCellsDaysFactor : 1.0);
+
+    /// <summary>The engines' factor on a trip's fuel per day.</summary>
+    public double FuelPerDayFactor => AtLevel(Tunes.EngineFuelFactors, ZeppelinModule.Engines);
+
+    /// <summary>The gun deck's factor on the broadside; the base defence decides what it multiplies.</summary>
+    public double GunDeckFactor => AtLevel(Tunes.GunDeckFactors, ZeppelinModule.GunDeck);
+
+    /// <summary>The gas cells' factor on the hull; the base defence decides what it multiplies.</summary>
+    public double GasCellsHullFactor => AtLevel(Tunes.GasCellsHullFactors, ZeppelinModule.GasCells);
+
+    /// <summary>The gas cells' self-sealing in hp a second, 0 below level 3; the base defence applies it.</summary>
+    public double GasCellsSealRate => AtLevel(Tunes.GasCellsSealRates, ZeppelinModule.GasCells);
+
+    /// <summary>The most crates the cargo hold carries.</summary>
+    public int CargoHoldCap => AtLevel(Tunes.CargoHoldCaps, ZeppelinModule.CargoHold);
+
+    /// <summary>The most captives the brig holds.</summary>
+    public int BrigCap => AtLevel(Tunes.BrigCaps, ZeppelinModule.Brig);
+
+    /// <summary>The negotiation points the radio room gives every contract (decisions 2, 7); a contract's
+    /// own are <see cref="CareerState.NegotiationPointsFor"/>.</summary>
+    public int NegotiationPoints => AtLevel(Tunes.RadioRoomNegotiationPoints, ZeppelinModule.RadioRoom);
+
+    private CareerTunes Tunes => _career.Tunes;
+
     public int Level(ZeppelinModule module) => _levels[(int)module];
+
+    /// <summary>The shipyard's price and days to raise <paramref name="module"/> one level (decision 11).</summary>
+    public (int Cost, int Days) UpgradeQuote(ZeppelinModule module)
+    {
+        int step = Math.Clamp(Level(module), 1, MaxLevel - 1) - 1;
+        return (Tunes.UpgradeCosts[step], Tunes.UpgradeDays[step]);
+    }
+
+    /// <summary>Why <see cref="Upgrade"/> refuses <paramref name="module"/>, or null when it takes it.</summary>
+    public string? UpgradeRefusal(ZeppelinModule module) =>
+        Level(module) >= MaxLevel ? "At its top level" : YardRefusal(UpgradeQuote(module).Cost);
+
+    /// <summary>Pays <see cref="UpgradeQuote"/> and sets the moored shipyard raising <paramref name="module"/>
+    /// a level, which applies when its days pass. The zeppelin cannot travel meanwhile; contracts still
+    /// fly. Refused, changing nothing, for any <see cref="UpgradeRefusal"/>.</summary>
+    public bool Upgrade(ZeppelinModule module)
+    {
+        if (UpgradeRefusal(module) != null)
+        {
+            return false;
+        }
+
+        var (cost, days) = UpgradeQuote(module);
+        Pay(LedgerCategory.Fitting, cost, FormattableString.Invariant($"{module} to level {Level(module) + 1}"));
+        Work = new YardWork(module, days);
+        return true;
+    }
+
+    /// <summary>Why <see cref="RepairGasCells"/> refuses, or null when it takes the job.</summary>
+    public string? GasCellsRepairRefusal() =>
+        !GasCellsWrecked ? "The gas cells are sound" : YardRefusal(Tunes.GasCellsRepairCost);
+
+    /// <summary>Pays the shipyard to mend the wrecked gas cells over the tunes' days, taking them out of
+    /// the mechanic's queue. It holds the shipyard as an upgrade does. Refused for any <see cref="GasCellsRepairRefusal"/>.</summary>
+    public bool RepairGasCells()
+    {
+        if (GasCellsRepairRefusal() != null)
+        {
+            return false;
+        }
+
+        Pay(LedgerCategory.Repair, Tunes.GasCellsRepairCost, CareerState.GasCellsJob);
+        _career.DropGasCellsJob();
+        Work = new YardWork(ZeppelinModule.GasCells, Tunes.GasCellsRepairDays, Repair: true);
+        return true;
+    }
 
     /// <summary>Sets <paramref name="module"/>'s level, clamped to 1 to <see cref="MaxLevel"/>; the store's and an upgrade's seam.</summary>
     internal void SetLevel(ZeppelinModule module, int level) => _levels[(int)module] = Math.Clamp(level, 1, MaxLevel);
+
+    /// <summary>Wrecks the gas cells, which slows travel until repaired; the base defence's and an event's seam.</summary>
+    internal void WreckGasCells() => GasCellsWrecked = true;
+
+    /// <summary>The value <paramref name="row"/> of the tunes holds at <paramref name="module"/>'s level.</summary>
+    internal T AtLevel<T>(IReadOnlyList<T> row, ZeppelinModule module) => CareerTunes.AtLevel(row, Level(module));
+
+    /// <summary>One day of the shipyard's work; on its last the level rises or the cells are mended.</summary>
+    internal void WorkShipyard()
+    {
+        if (Work is not { } work)
+        {
+            return;
+        }
+
+        Work = work.DaysLeft > 1 ? work with { DaysLeft = work.DaysLeft - 1 } : null;
+        if (Work != null)
+        {
+            return;
+        }
+
+        if (work.Repair)
+        {
+            GasCellsWrecked = false;
+        }
+        else
+        {
+            SetLevel(work.Module, Level(work.Module) + 1);
+        }
+    }
+
+    // The yard's charge; every caller refused a finished career first, as the hub's purchases do.
+    private void Pay(LedgerCategory category, int amount, string note) => _career.Ledger.TrySpend(_career.Day, category, amount, note);
+
+    // The shipyard takes one job at a time, only at a shipyard port, and only one cash covers.
+    private string? YardRefusal(int cost) =>
+        _career.Finished ? "The career is over"
+        : !_career.Moored.Shipyard ? "No shipyard at this port"
+        : InYard ? "The shipyard is already at work"
+        : !_career.Ledger.CanAfford(cost) ? "Not enough cash"
+        : null;
 }

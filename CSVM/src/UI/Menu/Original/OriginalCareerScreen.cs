@@ -586,7 +586,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 state.Ledger.Earn(state.Day, LedgerCategory.Sale, 10_000 - state.Ledger.Cash, "aid");
                 state.Zeppelin.SetLevel(ZeppelinModule.HangarDeck, Zeppelin.MaxLevel);
                 state.Zeppelin.SetLevel(ZeppelinModule.GunDeck, 2);
-                state.WreckGasCells();
+                state.Zeppelin.WreckGasCells();
                 _host.Open(OriginalScreen.CareerPort);
                 (_portPage, _listTop) = (ZeppelinPage, 0);
 
@@ -1468,9 +1468,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         ArgumentNullException.ThrowIfNull(state);
         var result = new SortieResult { PrimaryMet = true };
         result.Crates[GoodsKind.Valuables] = 2;
-        result.Crates[GoodsKind.Fuel] = state.CargoHoldCap;
-        result.Prizes.Add(new CapturedPrize(PrizeKind.Zeppelin, "multiplayer1zep", state.BrigCap + 1));
-        int room = Math.Max(0, state.HangarDeckCap - state.Planes.Count);
+        result.Crates[GoodsKind.Fuel] = state.Zeppelin.CargoHoldCap;
+        result.Prizes.Add(new CapturedPrize(PrizeKind.Zeppelin, "multiplayer1zep", state.Zeppelin.BrigCap + 1));
+        int room = Math.Max(0, state.Zeppelin.HangarDeckCap - state.Planes.Count);
 
         // ponytail: a 5 % find lands within a few hundred transports; capped so a zero chance ends.
         for (int prize = 1, found = 0; found <= room && prize < 10_000; prize++)
@@ -2276,9 +2276,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 : string.Format(CultureInfo.InvariantCulture, "Yard: {0} to level {1} in {2} day(s)", Words(work.Module), zeppelin.Level(work.Module) + 1, work.DaysLeft));
         }
 
-        lines.Add(string.Format(CultureInfo.InvariantCulture, "Planes {0} of {1} on the hangar deck", state.Planes.Count, state.HangarDeckCap));
-        lines.Add(string.Format(CultureInfo.InvariantCulture, "Crew {0} of {1} in the quarters", state.Crew.Count, state.CrewQuartersCap));
-        lines.Add("Weekly upkeep " + Money(state.WeeklyUpkeep));
+        lines.Add(string.Format(CultureInfo.InvariantCulture, "Planes {0} of {1} on the hangar deck", state.Planes.Count, state.Zeppelin.HangarDeckCap));
+        lines.Add(string.Format(CultureInfo.InvariantCulture, "Crew {0} of {1} in the quarters", state.Crew.Count, state.Zeppelin.CrewQuartersCap));
+        lines.Add("Weekly upkeep " + Money(state.Zeppelin.WeeklyUpkeep));
         float top = ListTop + (yard.Count * ZeppelinRowHeight) + 12f;
         for (int i = 0; i < lines.Count; i++)
         {
@@ -2295,8 +2295,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         foreach (var module in Enum.GetValues<ZeppelinModule>())
         {
             int level = state.Zeppelin.Level(module);
-            var (cost, days) = state.UpgradeQuote(module);
-            string? refusal = state.UpgradeRefusal(module);
+            var (cost, days) = state.Zeppelin.UpgradeQuote(module);
+            string? refusal = state.Zeppelin.UpgradeRefusal(module);
             bool top = level >= Zeppelin.MaxLevel;
             string text = string.Join('\t', level.ToString(CultureInfo.InvariantCulture), Words(module),
                 top ? "-" : days.ToString(CultureInfo.InvariantCulture), top ? "-" : Money(cost));
@@ -2309,7 +2309,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         }
 
         var tunes = state.Tunes;
-        string? yard = state.GasCellsRepairRefusal();
+        string? yard = state.Zeppelin.GasCellsRepairRefusal();
         rows.Add((CellsYardKey, string.Join('\t', string.Empty, "Repair at yard", tunes.GasCellsRepairDays.ToString(CultureInfo.InvariantCulture),
             Money(tunes.GasCellsRepairCost)), yard, _career.RepairGasCells,
             new[] { "Repair at yard", "The shipyard mends the wrecked cells.", "The yard takes no other work meanwhile." }));
@@ -2740,8 +2740,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         Line(layers, "PRIZES", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
         var lines = new List<string>
         {
-            string.Format(CultureInfo.InvariantCulture, "Cargo hold: {0} of {1} crates", state.CrateCount, state.CargoHoldCap),
-            string.Format(CultureInfo.InvariantCulture, "Brig: {0} of {1} captives", state.Captives.Count, state.BrigCap),
+            string.Format(CultureInfo.InvariantCulture, "Cargo hold: {0} of {1} crates", state.CrateCount, state.Zeppelin.CargoHoldCap),
+            string.Format(CultureInfo.InvariantCulture, "Brig: {0} of {1} captives", state.Captives.Count, state.Zeppelin.BrigCap),
         };
         if (Keeping(state) is { } keep)
         {

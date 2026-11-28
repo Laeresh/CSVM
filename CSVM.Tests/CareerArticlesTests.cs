@@ -106,7 +106,7 @@ public class CareerArticlesTests
     {
         var state = NewCareer(2);
         state.Ledger.TrySpend(0, LedgerCategory.Upkeep, state.Ledger.Cash);
-        state.WreckGasCells();
+        state.Zeppelin.WreckGasCells();
 
         state.AdvanceDays(CareerTunes.DaysPerWeek);
 

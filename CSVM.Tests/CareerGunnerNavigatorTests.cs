@@ -160,7 +160,7 @@ public class CareerGunnerNavigatorTests
             state.Enlist(new CrewMember("Hand " + state.Crew.Count, CrewRole.Navigator));
         }
 
-        Assert.Equal(state.CrewQuartersCap, state.Crew.Count);
+        Assert.Equal(state.Zeppelin.CrewQuartersCap, state.Crew.Count);
         Assert.Null(state.Hire(state.Recruits.Candidates[0]));
     }
 

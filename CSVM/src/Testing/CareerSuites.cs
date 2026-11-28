@@ -1856,7 +1856,7 @@ internal static class CareerSuites
         }
 
         var sortie = CareerDirector.SortieOf(order, state);
-        ctx.Check(sortie.Defence == new CareerDefenceSpec(6, state.GunDeckFactor, state.GasCellsHullFactor, state.GasCellsSealRate) && defence.Chapter == Hawaii,
+        ctx.Check(sortie.Defence == new CareerDefenceSpec(6, state.Zeppelin.GunDeckFactor, state.Zeppelin.GasCellsHullFactor, state.Zeppelin.GasCellsSealRate) && defence.Chapter == Hawaii,
             $"the launch carries the gunner and the modules ({sortie.Defence}) onto {defence.Chapter}");
         state.Zeppelin.SetLevel(ZeppelinModule.GasCells, 2);
         var unsealed = CareerDirector.SortieOf(order, state).Defence;
@@ -3331,10 +3331,10 @@ internal static class CareerSuites
         state.Accept(state.Board.Offers[0].Id);
         var outcome = state.CompleteSortie(ending.Result);
         int taken = crates.Values.Sum();
-        ctx.Check(outcome.Fee > 0 && state.ZeppelinPrizes.Count == 0 && state.CrateCount == Math.Min(taken, state.CargoHoldCap)
+        ctx.Check(outcome.Fee > 0 && state.ZeppelinPrizes.Count == 0 && state.CrateCount == Math.Min(taken, state.Zeppelin.CargoHoldCap)
                 && outcome.Prizes is { } stowed && stowed.Stowed.Values.Sum() + stowed.SoldAtOnce.Values.Sum() == taken
                 && outcome.Captives is { Held.Count: > 0 },
-            $"the career is paid {outcome.Fee}, keeps no zeppelin ({state.ZeppelinPrizes.Count}), holds {state.CrateCount} of {taken} crate(s) (hold {state.CargoHoldCap}, the rest sold at once) and {outcome.Captives?.Held.Count} captive(s)");
+            $"the career is paid {outcome.Fee}, keeps no zeppelin ({state.ZeppelinPrizes.Count}), holds {state.CrateCount} of {taken} crate(s) (hold {state.Zeppelin.CargoHoldCap}, the rest sold at once) and {outcome.Captives?.Held.Count} captive(s)");
     }
 
     // B11, decision 12: the transport brought down on its gas bags takes nothing, and the raid ends unmet.

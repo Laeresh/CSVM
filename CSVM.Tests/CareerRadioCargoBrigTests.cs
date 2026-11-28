@@ -28,8 +28,8 @@ public class CareerRadioCargoBrigTests
             state.Zeppelin.SetLevel(module, level);
         }
 
-        Assert.Equal((crates, captives, points), (state.CargoHoldCap, state.BrigCap, state.NegotiationPoints));
-        Assert.Equal(500 + (3 * 150 * (level - 1)), state.WeeklyUpkeep);
+        Assert.Equal((crates, captives, points), (state.Zeppelin.CargoHoldCap, state.Zeppelin.BrigCap, state.Zeppelin.NegotiationPoints));
+        Assert.Equal(500 + (3 * 150 * (level - 1)), state.Zeppelin.WeeklyUpkeep);
     }
 
     [Fact]
@@ -39,13 +39,13 @@ public class CareerRadioCargoBrigTests
         Assert.True(state.MoorAt("hollywood"));
         foreach (var module in NewModules)
         {
-            Assert.Equal((8000, 5), state.UpgradeQuote(module));
-            Assert.True(state.Upgrade(module));
+            Assert.Equal((8000, 5), state.Zeppelin.UpgradeQuote(module));
+            Assert.True(state.Zeppelin.Upgrade(module));
             state.AdvanceDays(5);
             Assert.Equal(2, state.Zeppelin.Level(module));
         }
 
-        Assert.Equal((8, 4, 3), (state.CargoHoldCap, state.BrigCap, state.NegotiationPoints));
+        Assert.Equal((8, 4, 3), (state.Zeppelin.CargoHoldCap, state.Zeppelin.BrigCap, state.Zeppelin.NegotiationPoints));
     }
 
     [Fact]
@@ -69,7 +69,7 @@ public class CareerRadioCargoBrigTests
 
         Assert.All(NewModules, m => Assert.Equal(1, loaded.Zeppelin.Level(m)));
         Assert.Equal(3, loaded.Zeppelin.Level(ZeppelinModule.GunDeck));
-        Assert.Equal(500 + (2 * 150), loaded.WeeklyUpkeep);
+        Assert.Equal(500 + (2 * 150), loaded.Zeppelin.WeeklyUpkeep);
     }
 
     [Theory]
