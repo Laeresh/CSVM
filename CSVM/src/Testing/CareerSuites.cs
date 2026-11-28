@@ -448,6 +448,23 @@ internal static class CareerSuites
         });
     }
 
+    [Suite("career-traitor",
+        "a --career-seed= patrol on C3 far from the mooring (seed 10) whose wingman is forced to turn traitor: the radio warning is posted "
+        + "on the HUD with the wingman still on the player's team and in the orders; after the gap it is on the enemy team, out of the escort "
+        + "and the orders and after the captain, and flown live it holds the captain. Downed by the captain it meets no objective and is no "
+        + "enemy down; the contract's enemies down win the patrol, and the debrief of that seed's career keeps the plane in the hangar "
+        + "wrecked, out of the salvage pool, the traitor killed or, bailed out, in the brig")]
+    internal static void CareerTraitor(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        FlySortie(ctx, FarSeed, FlyWithATraitor, spec =>
+        {
+            var seated = CareerDirector.SeatFreshGang(spec, () => StockLoadouts.Load());
+            var sortie = seated.CareerSortie!.Value;
+            return seated.WithCareerSortie(sortie with { Traitor = sortie.Seats?.ElementAtOrDefault(1)?.Pilot?.Id });
+        });
+    }
+
     [Suite("career-worlds",
         "the career on all eight worlds, one built world and one sortie each: CSVM/data/career_land_sites.json lists exactly each "
         + "world's ground candidates on land, harvested from its campaign and Instant Action missions, and no threat 3 strike drawn "
@@ -772,6 +789,78 @@ internal static class CareerSuites
         {
             StepLive(session);
         }
+    }
+
+    // The forced traitor's warning, its turn after the gap, its attack on the captain and its down. Then the
+    // win, and the debrief of a career of the same seed.
+    private static void FlyWithATraitor(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var tunes = CareerTunes.Default;
+        int? id = session.Spec.CareerSortie?.Traitor;
+        var wingman = career.Gang.Skip(1).Select(g => g.Aircraft).FirstOrDefault();
+        int ordered = career.Orders.Count;
+        if (id == null || wingman == null || ordered == 0)
+        {
+            ctx.Check(false, $"the patrol flies the traitor's wingman (crew {id}, {career.Gang.Count - 1} wingmen, {ordered} ordered)");
+            return;
+        }
+
+        career.Step(tunes.TraitorWarnSeconds + 0.1f);
+        ctx.Check(HudLines(captain).Contains("RADIO: WINGMAN ON A PRIVATE CHANNEL", StringComparison.Ordinal) && career.Turncoat == wingman
+                && wingman.Team == AimAssist.PlayerTeam && career.Orders.Count == ordered && wingman.Pilot?.Escort != null,
+            $"the warning comes first, the wingman still on team {wingman.Team} in {career.Orders.Count} ordered ({HudLines(captain)})");
+
+        career.Step(tunes.TraitorTurnGapSeconds);
+        ctx.Check(wingman.Team == InstantActionRuntime.EnemyTeam && career.Orders.Count == ordered - 1 && wingman.Pilot?.Escort == null
+                && wingman.Pilot?.Gunner?.Target == captain && HudLines(captain).Contains("TURNED TRAITOR", StringComparison.Ordinal),
+            $"after the gap the wingman flies on team {wingman.Team}, {career.Orders.Count} ordered, holding {TargetPool.TargetLabel(wingman.Pilot?.Gunner?.Target)} ({HudLines(captain)})");
+
+        var far = career.Mission.Centre + new Vector3(0f, 1500f, 8000f);
+        Engage(session, wingman, captain, far, AimAssist.PlayerTeam);
+        ctx.Check(wingman.Pilot?.Gunner?.Target == captain,
+            $"flown live, the traitor goes for the captain: holds {TargetPool.TargetLabel(wingman.Pilot?.Gunner?.Target)}");
+
+        int enemyDowns = career.DownsOf(InstantActionRuntime.EnemyTeam);
+        wingman.DebugForceCrash(captain.PlayerIndex);
+        career.Step(1f / 60f);
+        ctx.Check(career.Ending == null && career.DownsOf(InstantActionRuntime.EnemyTeam) == enemyDowns && !HudLines(captain).Contains("COMPLETE", StringComparison.Ordinal),
+            $"the traitor's down meets no objective and is no enemy down ({career.Ending}, {career.DownsOf(InstantActionRuntime.EnemyTeam)} enemy downs)");
+
+        foreach (var wave in new[] { EnemyWave.Initial, EnemyWave.Reserve })
+        {
+            foreach (var (_, plane) in career.Enemies.Where(e => e.Flight.Wave == wave))
+            {
+                plane.DebugForceCrash(captain.PlayerIndex);
+            }
+
+            career.Step(1f / 60f);
+        }
+
+        var result = career.Ending?.Result;
+        var report = result?.Planes.FirstOrDefault(p => p.Pilot == id);
+        ctx.Check(career.Ending is { PrimaryMet: true } && result!.Turned == id && report is { Crashed: true } && result.EnemyDowns.Count == career.Enemies.Count,
+            $"the contract's enemies down win it, the result naming crew {result?.Turned} turned, its plane {(report?.Crashed == true ? "crashed" : "not crashed")}, {result?.EnemyDowns.Count} enemy downs of {career.Enemies.Count}");
+        if (result == null || report == null)
+        {
+            return;
+        }
+
+        var stock = StockLoadouts.Load();
+        var state = CareerState.New("Traitor Gang", FarSeed, tunes.StartingAirframes.Select((airframe, i) =>
+            CareerState.Starter(airframe, i, stock?.ForModel(StockAirframes.Node(airframe)))), tunes);
+        if (state.Crew.FirstOrDefault(c => c.Id == id) is not { } traitor)
+        {
+            ctx.Check(false, $"a career of seed {FarSeed} has the traitor's crew id {id}");
+            return;
+        }
+
+        int planes = state.Planes.Count;
+        state.Accept(state.Board.Offers[0].Id);
+        var outcome = state.CompleteSortie(result);
+        var want = report.Bailed ? AceFate.Captured : AceFate.Killed;
+        ctx.Check(outcome.Traitor == new TraitorOutcome(traitor, want) && state.Planes.Count == planes && !state.Planes[report.Plane].CanFly
+                && outcome.Wrecked.Contains(report.Plane) && !state.Crew.Contains(traitor) && state.Captives.Any(c => c.AceName == traitor.Name) == report.Bailed,
+            $"the debrief keeps plane {report.Plane} wrecked in the hangar ({state.Planes.Count} of {planes} planes, {state.Salvage.Count} salvage item(s) from the enemy) and the traitor {outcome.Traitor?.Fate}, {want} wanted");
     }
 
     // Every specced target stands with its own pool, each flak copy's guns awake on the enemy team.

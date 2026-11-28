@@ -129,6 +129,10 @@ public sealed class SortieResult
 
     /// <summary>Whether the defended hull or site fell, which ends the sortie. The collectors winning so finish the career (decision 4).</summary>
     public bool HullLost { get; init; }
+
+    /// <summary>The crew id of the wingman who turned traitor in flight, null for none. Its plane's report is the one
+    /// <see cref="PlaneReport.Pilot"/> names: crashed, it came home a wreck; still up, it flew off.</summary>
+    public int? Turned { get; init; }
 }
 
 /// <summary>One captured prize: a transport or a zeppelin by its world node, and the pilots taken
@@ -155,7 +159,14 @@ public sealed record SortieOutcome(int Fee, int Bonus, int RoundsUsed, int Rocke
 
     /// <summary>What became of each rival's ace flown, by roster id (B12, <see cref="CareerState.SettleAce"/>).</summary>
     public IReadOnlyDictionary<int, AceFate> Aces { get; init; } = new Dictionary<int, AceFate>();
+
+    /// <summary>What became of the wingman who turned traitor in flight, null for none (<see cref="SortieResult.Turned"/>).</summary>
+    public TraitorOutcome? Traitor { get; init; }
 }
+
+/// <summary>A traitor wingman's fate at the debrief: killed, or captured into the brig on a bail-out. Escaped is
+/// flown off with the plane to join <see cref="Rival"/>, or bailed out with the brig full. The member has left the crew.</summary>
+public sealed record TraitorOutcome(CrewMember Member, AceFate Fate, string? Rival = null);
 
 /// <summary>One bonus objective at the debrief: what it asked and paid, whether it was met, and
 /// whether the board had revealed it. A hidden one is named here first.</summary>
