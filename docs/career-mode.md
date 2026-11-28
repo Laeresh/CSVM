@@ -195,8 +195,10 @@ atlas "An Atlas of Shattered States" (`Crimson Skies Timeline.kmz`, a local file
 the repo); the file's header names the atlas. Each nation is a named list of lat/long rings, so the
 career can colour, outline and label it at runtime (standing, heat, a rival's territory). The
 nations lie semi-transparent over a ground cut from Natural Earth's public-domain hypsometric
-raster by `scripts/CropCareerMapGround.ps1`, in plain latitude/longitude windows, with Hawaii in
-an inset. Its
+raster by `scripts/CropCareerMapGround.ps1`, in plain latitude/longitude windows. The 4:3 map page
+shows the mainland from 135 W to 55 W and 15 N to 58 N with Hawaii in an inset; the logbook's 16:9
+chart is one sheet from 179 W to 57 W and 9 N to 55 N, Hawaii in its true place. The mainland and the
+chart draw a degree of longitude three quarters as long as one of latitude, true near 41 N. The map's
 playable regions are the five the
 original's worlds cover, each a cluster of **ports**, listed from easiest to hardest:
 

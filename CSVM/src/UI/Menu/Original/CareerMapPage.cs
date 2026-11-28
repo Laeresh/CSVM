@@ -55,33 +55,13 @@ internal readonly record struct MapWindow(double West, double East, double South
 }
 
 /// <summary>
-/// The career's strategic map page, two paper sheets lying on the table. The mainland sheet fills the
-/// screen; Hawaii is a small sheet over its open Pacific. The nations lie semi-transparent and
-/// outlined over each sheet's Natural Earth ground, with a city per port and the gang's zeppelin. Each window is a plain
-/// latitude/longitude rectangle mapped linearly (no projection), the same windows
-/// <c>scripts/CropCareerMapGround.ps1</c> cut the sheets to. The menu has no polygon fill, so a
-/// nation is filled with one-pixel rows. Each pin is its port's row, and TRAVEL plays the zeppelin's
-/// run; the words are those of <see cref="CareerMapContent"/>.
+/// One board shape's map: its windows, each with the sheet cut to it and that sheet's paper margin.
+/// The first window holds the tags, and a port stands in the first window holding it, else the last.
+/// The nations, a city per port and the gang's zeppelin draw through these windows. Each set keeps
+/// its own nation rows, built once, so the 4:3 map and the logbook's chart never share them.
 /// </summary>
-internal sealed class CareerMapPage : CareerScrapbookPage
+internal sealed class MapSheets
 {
-    /// <summary>A port's pin on the map page, indexed in <see cref="CareerPorts.All"/>'s order.</summary>
-    public const string PortRowPrefix = "CM_PORT_";
-    public const string TravelKey = "CM_TRAVEL";
-
-    /// <summary>The mainland's sheet, committed under a name the editor does not import. Its deckled
-    /// shape is the sibling <c>.mask.png.bin</c>.</summary>
-    public const string MainlandArt = "res://data/career_map_mainland.jpg.bin";
-
-    /// <summary>The Hawaii inset's sheet.</summary>
-    public const string HawaiiArt = "res://data/career_map_hawaii.jpg.bin";
-
-    /// <summary>The mainland sheet's paper round its map, in authored pixels.</summary>
-    public const float MainlandMargin = 10f;
-
-    /// <summary>The Hawaii sheet's paper round its map.</summary>
-    public const float HawaiiMargin = 6f;
-
     // A port's hit box round its pin, split at the middle where two pins stand closer.
     private const float PinReach = 7f;
 
@@ -97,18 +77,6 @@ internal sealed class CareerMapPage : CareerScrapbookPage
     private const float ZeppelinScale = 0.3f;
     private const float MooredLift = 14f;
 
-    // TRAVEL right-aligned in the Atlantic, its status lines above it, and the focus ring round a pin.
-    private const float AtlanticRight = 776f;
-    private const float TravelY = 432f;
-    private const float AtlanticWidth = 216f;
-    private const float PinFocus = 9f;
-
-    // The zeppelin's run on the map after TRAVEL: seconds per day of the trip, within a floor and a
-    // ceiling. Provisional, the user to confirm.
-    private const double VoyageSecondsPerDay = 0.4;
-    private const double VoyageMinSeconds = 1.0;
-    private const double VoyageMaxSeconds = 3.0;
-
     // A port's city: three blocks on a base line, each (left, top, width) off the pin, their foot at
     // the pin's y plus CityFoot.
     private static readonly (float X, float Y, float W)[] CityBlocks = { (-6f, -1f, 3.5f), (-2f, -6f, 4f), (2.5f, -3f, 3.5f) };
@@ -120,46 +88,30 @@ internal sealed class CareerMapPage : CareerScrapbookPage
         new(150, 90, 170), new(60, 160, 160), new(200, 120, 150),
     };
 
+    private readonly (MapWindow Window, string Art, float Margin)[] _sheets;
+
     // The rows and outlines of the last nations drawn, which do not change while the game runs.
-    private static (CareerNations Nations, List<BoardFill> Fills, List<BoardStroke> Strokes)? _drawn;
+    private (CareerNations Nations, List<BoardFill> Fills, List<BoardStroke> Strokes)? _drawn;
 
-    // The trip TRAVEL last made, told by the status lines once its run ends.
-    private Trip? _trip;
-
-    // The trip being shown, already made: the zeppelin's run across the map while its days pass.
-    // Null once it ends or a press skips it; a held one stands still for a screenshot aid.
-    private VoyageFilm? _film;
-
-    /// <summary>The map page of <paramref name="router"/>'s.</summary>
-    public CareerMapPage(OriginalCareerScreen router, CareerFeature career, CareerChrome chrome)
-        : base(router, career, chrome)
+    /// <summary>The sheets, each a window, its art and its paper margin in authored pixels.</summary>
+    public MapSheets(params (MapWindow Window, string Art, float Margin)[] sheets)
     {
+        ArgumentNullException.ThrowIfNull(sheets);
+        _sheets = sheets.Length > 0 ? sheets : throw new ArgumentException("A map needs a sheet", nameof(sheets));
     }
 
-    /// <summary>The mainland's map inside its sheet, which fills the screen below the status tag and
-    /// covers the scrapbook under it. A degree of longitude is drawn three quarters as long as one
-    /// of latitude, true near 41 N. The windows match <c>CSVM/data/career_map_ground.json</c>.</summary>
-    public static MapWindow Mainland { get; } = new(-135, -55, 15, 58, 16f, 34f, 768f, 550f);
-
-    /// <summary>The Hawaii inset over the mainland's lower left corner, which is open Pacific there,
-    /// so no mainland nation needs cutting out under it.</summary>
-    public static MapWindow Hawaii { get; } = new(-179, -151, 11, 32, 28f, 446f, 144f, 116f);
-
-    /// <inheritdoc/>
-    public override OriginalScreen Screen => OriginalScreen.CareerMap;
-
-    /// <summary>The picked port, an index into <see cref="CareerPorts.All"/>, or null.</summary>
-    public int? Pick { get; set; }
+    /// <summary>The first window, which the tags are kept on.</summary>
+    public MapWindow Main => _sheets[0].Window;
 
     /// <summary>The window a port's pin stands in.</summary>
-    public static MapWindow WindowOf(Port port)
+    public MapWindow WindowOf(Port port)
     {
         ArgumentNullException.ThrowIfNull(port);
-        return Mainland.Holds(port.Lat, port.Lon) ? Mainland : Hawaii;
+        return _sheets.Select(s => s.Window).FirstOrDefault(w => w.Holds(port.Lat, port.Lon), _sheets[^1].Window);
     }
 
     /// <summary>Where a port's pin stands, in authored pixels.</summary>
-    public static (float X, float Y) PinAt(Port port)
+    public (float X, float Y) PinAt(Port port)
     {
         var window = WindowOf(port);
         return (window.ToX(port.Lon), window.ToY(port.Lat));
@@ -167,7 +119,7 @@ internal sealed class CareerMapPage : CareerScrapbookPage
 
     /// <summary>A port's hit box: a square round its pin, cut at the midpoint toward any pin inside
     /// it. Neah Bay and La Push each keep a half.</summary>
-    public static (float X, float Y, float Width, float Height) PinBox(Port port)
+    public (float X, float Y, float Width, float Height) PinBox(Port port)
     {
         var (x, y) = PinAt(port);
         float left = x - PinReach, right = x + PinReach, top = y - PinReach, bottom = y + PinReach;
@@ -193,15 +145,15 @@ internal sealed class CareerMapPage : CareerScrapbookPage
         return (left, top, right - left, bottom - top);
     }
 
-    /// <summary>The two sheets, the nations and a city per port, <paramref name="moored"/>'s blue and
+    /// <summary>The sheets, the nations and a city per port, <paramref name="moored"/>'s blue and
     /// <paramref name="picked"/> ringed. The zeppelin's icon stands at <paramref name="voyage"/>, a point
     /// and a heading in revolutions, else level above the moored city.</summary>
-    public static void ComposeSheets(BoardLayers layers, CareerNations nations, Port moored, Port? picked, (float X, float Y, float Revs)? voyage = null)
+    public void Compose(BoardLayers layers, CareerNations nations, Port moored, Port? picked, (float X, float Y, float Revs)? voyage = null)
     {
         ArgumentNullException.ThrowIfNull(layers);
         ArgumentNullException.ThrowIfNull(nations);
         var (fills, strokes) = Nations(nations);
-        foreach (var (window, art, margin) in new[] { (Mainland, MainlandArt, MainlandMargin), (Hawaii, HawaiiArt, HawaiiMargin) })
+        foreach (var (window, art, margin) in _sheets)
         {
             layers.Backdrop.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Loose, art), window.X - margin, window.Y - margin,
                 Width: window.Width + (2f * margin), Height: window.Height + (2f * margin)));
@@ -236,7 +188,7 @@ internal sealed class CareerMapPage : CareerScrapbookPage
 
     /// <summary>The zeppelin's point and heading a share <paramref name="t"/> (0 to 1) of the way from
     /// <paramref name="from"/>'s city to <paramref name="to"/>'s. The run eases in and out, nose on the course.</summary>
-    public static (float X, float Y, float Revs) Voyage(Port from, Port to, double t)
+    public (float X, float Y, float Revs) Voyage(Port from, Port to, double t)
     {
         var (x0, y0) = PinAt(from);
         var (x1, y1) = PinAt(to);
@@ -245,12 +197,170 @@ internal sealed class CareerMapPage : CareerScrapbookPage
         return (x0 + ((x1 - x0) * s), y0 + ((y1 - y0) * s), revs);
     }
 
-    /// <summary>A tag tied to <paramref name="port"/>'s pin, kept on the mainland sheet.</summary>
-    public static void Tooltip(BoardLayers layers, Port port, IReadOnlyList<string> lines, float size)
+    /// <summary>A tag tied to <paramref name="port"/>'s pin, kept on the first sheet.</summary>
+    public void Tooltip(BoardLayers layers, Port port, IReadOnlyList<string> lines, float size)
     {
         var (x, y) = PinAt(port);
-        OriginalTooltip.Compose(layers, x, y, lines, size, (Mainland.X, Mainland.Y, Mainland.Width, Mainland.Height));
+        OriginalTooltip.Compose(layers, x, y, lines, size, (Main.X, Main.Y, Main.Width, Main.Height));
     }
+
+    // One nation's rings as one-pixel rows across the window, even-odd over every ring's edges.
+    private static void Fill(List<BoardFill> fills, MapWindow w, double[][][] rings, BoardTint tint)
+    {
+        var xs = new List<double>();
+        for (int row = 0; row < (int)w.Height; row++)
+        {
+            double lat = w.North - ((row + 0.5) / w.Height * (w.North - w.South));
+            xs.Clear();
+            foreach (var ring in rings)
+            {
+                for (int i = 0, j = ring.Length - 1; i < ring.Length; j = i++)
+                {
+                    double yi = ring[i][1], yj = ring[j][1];
+                    if ((yi > lat) != (yj > lat))
+                    {
+                        xs.Add(ring[i][0] + ((lat - yi) / (yj - yi) * (ring[j][0] - ring[i][0])));
+                    }
+                }
+            }
+
+            xs.Sort();
+            for (int k = 0; k + 1 < xs.Count; k += 2)
+            {
+                float x0 = w.ToX(Math.Max(xs[k], w.West)), x1 = w.ToX(Math.Min(xs[k + 1], w.East));
+                if (x1 > x0)
+                {
+                    fills.Add(new BoardFill(x0, w.Y + row, x1 - x0, 1f, tint.R, tint.G, tint.B, FillOpacity));
+                }
+            }
+        }
+    }
+
+    // The nations' fill rows and outlines in every window, built once per polygon set.
+    private (List<BoardFill> Fills, List<BoardStroke> Strokes) Nations(CareerNations nations)
+    {
+        if (_drawn is { } drawn && drawn.Nations == nations)
+        {
+            return (drawn.Fills, drawn.Strokes);
+        }
+
+        var fills = new List<BoardFill>();
+        var strokes = new List<BoardStroke>();
+        for (int n = 0; n < nations.Nations.Count; n++)
+        {
+            var rings = nations.Nations[n].Rings;
+            var tint = Tints[n % Tints.Length];
+            foreach (var (window, _, _) in _sheets)
+            {
+                Fill(fills, window, rings, tint);
+                foreach (var ring in rings)
+                {
+                    for (int i = 0, j = ring.Length - 1; i < ring.Length; j = i++)
+                    {
+                        if (window.Clip(ring[j][0], ring[j][1], ring[i][0], ring[i][1]) is { } s)
+                        {
+                            strokes.Add(new BoardStroke(s.X1, s.Y1, s.X2, s.Y2, 60, 40, 30, 0.8f));
+                        }
+                    }
+                }
+            }
+        }
+
+        _drawn = (nations, fills, strokes);
+        return (fills, strokes);
+    }
+}
+
+/// <summary>
+/// The career's strategic map page, two paper sheets lying on the table. The mainland sheet fills the
+/// screen; Hawaii is a small sheet over its open Pacific. The nations lie semi-transparent and
+/// outlined over each sheet's Natural Earth ground, with a city per port and the gang's zeppelin. Each window is a plain
+/// latitude/longitude rectangle mapped linearly (no projection), the same windows
+/// <c>scripts/CropCareerMapGround.ps1</c> cut the sheets to. The menu has no polygon fill, so a
+/// nation is filled with one-pixel rows. Each pin is its port's row, and TRAVEL plays the zeppelin's
+/// run; the words are those of <see cref="CareerMapContent"/>.
+/// </summary>
+internal sealed class CareerMapPage : CareerScrapbookPage
+{
+    /// <summary>A port's pin on the map page, indexed in <see cref="CareerPorts.All"/>'s order.</summary>
+    public const string PortRowPrefix = "CM_PORT_";
+    public const string TravelKey = "CM_TRAVEL";
+
+    /// <summary>The mainland's sheet, committed under a name the editor does not import. Its deckled
+    /// shape is the sibling <c>.mask.png.bin</c>.</summary>
+    public const string MainlandArt = "res://data/career_map_mainland.jpg.bin";
+
+    /// <summary>The Hawaii inset's sheet.</summary>
+    public const string HawaiiArt = "res://data/career_map_hawaii.jpg.bin";
+
+    /// <summary>The mainland sheet's paper round its map, in authored pixels.</summary>
+    public const float MainlandMargin = 10f;
+
+    /// <summary>The Hawaii sheet's paper round its map.</summary>
+    public const float HawaiiMargin = 6f;
+
+    /// <summary>The logbook chart's sheet.</summary>
+    public const string ChartArt = "res://data/career_map_chart.jpg.bin";
+
+    /// <summary>The chart sheet's paper round its map.</summary>
+    public const float ChartMargin = 10f;
+
+    // TRAVEL right-aligned in the Atlantic, its status lines above it, and the focus ring round a pin.
+    private const float AtlanticRight = 776f;
+    private const float TravelY = 432f;
+    private const float AtlanticWidth = 216f;
+    private const float PinFocus = 9f;
+
+    // The zeppelin's run on the map after TRAVEL: seconds per day of the trip, within a floor and a
+    // ceiling. Provisional, the user to confirm.
+    private const double VoyageSecondsPerDay = 0.4;
+    private const double VoyageMinSeconds = 1.0;
+    private const double VoyageMaxSeconds = 3.0;
+
+    // The trip TRAVEL last made, told by the status lines once its run ends.
+    private Trip? _trip;
+
+    // The trip being shown, already made: the zeppelin's run across the map while its days pass.
+    // Null once it ends or a press skips it; a held one stands still for a screenshot aid.
+    private VoyageFilm? _film;
+
+    /// <summary>The map page of <paramref name="router"/>'s.</summary>
+    public CareerMapPage(OriginalCareerScreen router, CareerFeature career, CareerChrome chrome)
+        : base(router, career, chrome)
+    {
+    }
+
+    /// <summary>The mainland's map inside its sheet, which fills the screen below the status tag and
+    /// covers the scrapbook under it. A degree of longitude is drawn three quarters as long as one
+    /// of latitude, true near 41 N. The windows match <c>CSVM/data/career_map_ground.json</c>.</summary>
+    public static MapWindow Mainland { get; } = new(-135, -55, 15, 58, 16f, 34f, 768f, 550f);
+
+    /// <summary>The Hawaii inset over the mainland's lower left corner, which is open Pacific there,
+    /// so no mainland nation needs cutting out under it.</summary>
+    public static MapWindow Hawaii { get; } = new(-179, -151, 11, 32, 28f, 446f, 144f, 116f);
+
+    /// <summary>The 4:3 page's two sheets.</summary>
+    public static MapSheets Sheets { get; } = new((Mainland, MainlandArt, MainlandMargin), (Hawaii, HawaiiArt, HawaiiMargin));
+
+    /// <summary>The logbook chart's one sheet on the 1067-wide table below the rail, with Hawaii in its
+    /// true place. The hub's notes lie on the open Pacific west of the coast. A degree of longitude is
+    /// drawn three quarters as long as one of latitude, as on the mainland.</summary>
+    public static MapWindow Chart { get; } = new(-179, -57, 9, 55, 18f, 65f, 1030f, 518f);
+
+    /// <summary>The logbook chart's sheets, with their own nation rows.</summary>
+    public static MapSheets ChartSheets { get; } = new((Chart, ChartArt, ChartMargin));
+
+    /// <inheritdoc/>
+    public override OriginalScreen Screen => OriginalScreen.CareerMap;
+
+    /// <summary>The picked port, an index into <see cref="CareerPorts.All"/>, or null.</summary>
+    public int? Pick { get; set; }
+
+    /// <summary>The window a port's pin stands in on the 4:3 page.</summary>
+    public static MapWindow WindowOf(Port port) => Sheets.WindowOf(port);
+
+    /// <summary>Where a port's pin stands on the 4:3 page, in authored pixels.</summary>
+    public static (float X, float Y) PinAt(Port port) => Sheets.PinAt(port);
 
     /// <inheritdoc/>
     public override void BuildRows(List<OriginalRow> rows)
@@ -264,7 +374,7 @@ internal sealed class CareerMapPage : CareerScrapbookPage
         // Each port's pin is its row, so the pointer hits it and keys walk the pins by place.
         for (int i = 0; i < CareerPorts.All.Count; i++)
         {
-            var (x, y, width, height) = PinBox(CareerPorts.All[i]);
+            var (x, y, width, height) = Sheets.PinBox(CareerPorts.All[i]);
             rows.Add(new OriginalRow(PortRowPrefix + i.ToString(CultureInfo.InvariantCulture), CareerPorts.All[i].Name,
                 OriginalRowKind.ListRow, x, y, width, height, true, 0, null));
         }
@@ -316,12 +426,12 @@ internal sealed class CareerMapPage : CareerScrapbookPage
         }
 
         var picked = Pick is { } pick ? CareerPorts.All[pick] : null;
-        ComposeSheets(layers, Career.Nations, _film?.From ?? state.Voyage.Moored, picked,
-            _film is { } run ? Voyage(run.From, run.To, run.Share) : null);
+        Sheets.Compose(layers, Career.Nations, _film?.From ?? state.Voyage.Moored, picked,
+            _film is { } run ? Sheets.Voyage(run.From, run.To, run.Share) : null);
         int? focused = focus >= 0 && focus < rows.Count && !Host.DialogOpen ? OriginalWidgets.Indexed(rows[focus].Key, PortRowPrefix) : null;
         if (_film == null && (focused is { } at ? CareerPorts.All[at] : picked) is { } port)
         {
-            Tooltip(layers, port, CareerMapContent.PortTag(state, port), SmallFont);
+            Sheets.Tooltip(layers, port, CareerMapContent.PortTag(state, port), SmallFont);
         }
 
         var lines = CareerMapContent.StatusLines(state, picked, _trip, _film is { } under ? (under.To, under.Days, under.Share) : null);
@@ -400,72 +510,6 @@ internal sealed class CareerMapPage : CareerScrapbookPage
 
     /// <summary>Holds the run halfway across the map, for the voyage aid's screenshot.</summary>
     public void HoldHalfway() => _film = _film is { } run ? run with { Held = true, Elapsed = run.Seconds / 2 } : null;
-
-    // The nations' fill rows and outlines in both windows, built once per polygon set.
-    private static (List<BoardFill> Fills, List<BoardStroke> Strokes) Nations(CareerNations nations)
-    {
-        if (_drawn is { } drawn && drawn.Nations == nations)
-        {
-            return (drawn.Fills, drawn.Strokes);
-        }
-
-        var fills = new List<BoardFill>();
-        var strokes = new List<BoardStroke>();
-        for (int n = 0; n < nations.Nations.Count; n++)
-        {
-            var rings = nations.Nations[n].Rings;
-            var tint = Tints[n % Tints.Length];
-            foreach (var window in new[] { Mainland, Hawaii })
-            {
-                Fill(fills, window, rings, tint);
-                foreach (var ring in rings)
-                {
-                    for (int i = 0, j = ring.Length - 1; i < ring.Length; j = i++)
-                    {
-                        if (window.Clip(ring[j][0], ring[j][1], ring[i][0], ring[i][1]) is { } s)
-                        {
-                            strokes.Add(new BoardStroke(s.X1, s.Y1, s.X2, s.Y2, 60, 40, 30, 0.8f));
-                        }
-                    }
-                }
-            }
-        }
-
-        _drawn = (nations, fills, strokes);
-        return (fills, strokes);
-    }
-
-    // One nation's rings as one-pixel rows across the window, even-odd over every ring's edges.
-    private static void Fill(List<BoardFill> fills, MapWindow w, double[][][] rings, BoardTint tint)
-    {
-        var xs = new List<double>();
-        for (int row = 0; row < (int)w.Height; row++)
-        {
-            double lat = w.North - ((row + 0.5) / w.Height * (w.North - w.South));
-            xs.Clear();
-            foreach (var ring in rings)
-            {
-                for (int i = 0, j = ring.Length - 1; i < ring.Length; j = i++)
-                {
-                    double yi = ring[i][1], yj = ring[j][1];
-                    if ((yi > lat) != (yj > lat))
-                    {
-                        xs.Add(ring[i][0] + ((lat - yi) / (yj - yi) * (ring[j][0] - ring[i][0])));
-                    }
-                }
-            }
-
-            xs.Sort();
-            for (int k = 0; k + 1 < xs.Count; k += 2)
-            {
-                float x0 = w.ToX(Math.Max(xs[k], w.West)), x1 = w.ToX(Math.Min(xs[k + 1], w.East));
-                if (x1 > x0)
-                {
-                    fills.Add(new BoardFill(x0, w.Y + row, x1 - x0, 1f, tint.R, tint.G, tint.B, FillOpacity));
-                }
-            }
-        }
-    }
 
     // A made trip as the map plays it: the ports, its first day and length, and the run's seconds.
     private sealed record VoyageFilm(Port From, Port To, int Day, int Days, double Seconds)

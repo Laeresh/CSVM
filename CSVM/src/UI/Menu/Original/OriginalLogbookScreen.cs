@@ -49,7 +49,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         _host = host ?? throw new ArgumentNullException(nameof(host));
         _scrapbook = scrapbook ?? throw new ArgumentNullException(nameof(scrapbook));
         _chrome = new CareerLogbookChrome(host);
-        _pages = Array.ConvertAll(Tabs, t => new CareerLogbookPage(this, career, _chrome, t.Screen, spread: t.Screen != OriginalScreen.CareerBridge));
+        _pages = Array.ConvertAll(Tabs, t => t.Screen == OriginalScreen.CareerBridge
+            ? new CareerChartPage(this, career, _chrome)
+            : new CareerLogbookPage(this, career, _chrome, t.Screen));
     }
 
     /// <summary>The tab showing, its index into the rail, or -1 off the logbook.</summary>

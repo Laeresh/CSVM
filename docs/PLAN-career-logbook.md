@@ -102,7 +102,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 11. ☑ Placeholder art rendered from the prototype
 12. ☑ The logbook chrome and the launch flag
-13. ☐ The chart at 16:9
+13. ☑ The chart at 16:9
 14. ☐ The chart hub
 15. ☐ Contracts spread and the first look check
 
@@ -772,7 +772,71 @@ unchanged.
 them to the new screens (#429 counts 52 key constants with 326 test references). Do not edit the
 scrapbook pages; they stay as they are until D41.
 
-## B13 ☐ The chart at 16:9
+## B13 ☑ The chart at 16:9
+
+**Landed.** The Chart tab draws the strategic map on the table below the rail, with the log closed:
+one wide sheet, the nations, a city per port and the gang's zeppelin above its mooring, as the 4:3
+map page draws them. The 4:3 page is unchanged. By file:
+- `UI/Menu/Original/CareerMapPage.cs`: the drawing moves into `MapSheets`, one board shape's window
+  set, each window with its sheet's art and paper margin: `WindowOf` (the first window holding the
+  port, else the last), `PinAt`, `PinBox`, `Compose` (the former `ComposeSheets`), `Voyage`,
+  `Tooltip` (kept on the first window) and the nation rows. *Each set keeps its own cache* (the
+  plan's trap), built once per polygon set as before. `CareerMapPage.Sheets` is the 4:3 page's
+  (`Mainland`, `Hawaii`, unchanged), and the page calls through it; `PinAt` and `WindowOf` stay as
+  static wrappers over it. `Chart` and `ChartSheets` are the wide placement beside it.
+- `UI/Menu/Original/CareerChartPage.cs` (new, with its `.uid`): the Chart tab, a `CareerLogbookPage`
+  with `Spread` false whose `Compose` draws `ChartSheets`. No rows: picking a port, the tags and
+  TRAVEL are B14's. `OriginalLogbookScreen` builds it for the `CareerBridge` tab.
+- `scripts/CropCareerMapGround.ps1`: a third window, `chart`, 2060x1036 map pixels, margin 20, bite
+  12, seed 1937. Run with `-OutDir` in scratch: the mainland and Hawaii sheets and masks it wrote are
+  byte-identical to the committed ones, so only `CSVM/data/career_map_chart.jpg.bin` (2100x1076,
+  247 KB), its `.mask.png.bin` (21 KB) and the `career_map_ground.json` header were copied in. The
+  sheet is a Natural Earth crop like the other two; no game image is in it.
+- Tests: `CSVM.Tests/OriginalLogbookTests.cs` gains one: the Chart's one sheet lies below the rail
+  and inside 1066, its nation rows lie inside `Chart` and differ in count from the 4:3 set's, every
+  port stands in `Chart` at least 40 px from each edge with 250 px on one side for a tag, a city
+  stands at each pin, and the degree ratio is within 0.745 to 0.755.
+  `OriginalCareerTests.TheMapWindows_MatchTheCommittedGroundsHeader` checks the chart's window
+  against the header too.
+- Docs: the `CareerMapPage` entry and a new `CareerChartPage` entry in `docs/architecture/UI.md` with
+  its index bullet, and the map section of `docs/career-mode.md`.
+
+*The window (the TODO).* `Chart` = 179 W to 57 W, 9 N to 55 N, drawn 1030x518 at (18, 65); the
+sheet with its 10 px paper is (8, 55) to (1058, 593), so the table shows 6 to 8 px round it and the
+rail's foot (48) is clear. A degree of longitude is 8.443 px and one of latitude 11.261 px, a ratio
+of 0.7497 (the mainland's is 0.7505). *Hawaii sits in its true place on the one sheet, not on an
+inset.* An inset needs the mainland window to stay east of the Kingdom of Hawaii's polygon (177.7 W
+to 152.8 W, 13.0 N to 30.6 N in `career_nations.json`), since the nations' fills draw over every
+backdrop, and the design D hub wants the open Pacific west of the coast for its notes; a window
+wide enough for that holds Hawaii anyway, and 179 W takes the whole kingdom, its north-western tail
+included. The pins, in authored pixels: Neah Bay (477, 140), La Push (477, 145), Astoria (484, 164),
+Hollywood (531, 300), Catalina (530, 309), Barstow (541, 291), Sky Haven (618, 258), Manhattan
+(904, 225), Kapuai (175, 539). The nearest edge is Kapuai's, 44 px above the bottom, with 855 px to
+its right; Manhattan has 144 px to the east and its tag stands left. They match the prototype's
+placement: its hub puts the coast near x 432 and Kapuai at (89, 556) with no inset. Its notes,
+stopwatches, moored column and closed log, placed where it places them, lie on the Pacific, the Gulf
+and the Caribbean, none on a pin. The figures note's place (28 to 198, 377 to 465) lies over the kingdom's
+fill, which B14 sees.
+
+*The captures* (`RunProbe.ps1 -Resolution 1920x1080 --menu=career:bridge --career-logbook
+--presentation=original --det --mute --frames=120`), in the orchestrator's
+`.scratch/logbook/captures/B13/`: `chart-1920x1080.png` shows the sheet under the rail with all
+nine cities on it, the zeppelin over Kapuai, and the nations' outlines on the coasts (Baja,
+Florida, the Gulf, Cuba, the Hawaiian islands inside the kingdom). `--menu=career:map` without the
+flag at 1920x1080 prints `pixmd5=cbb9393b6d1b933aeae0ecbd01cff9b8` both with B13 and with B13's code
+reverse-applied and rebuilt (d854abe72's drawing), so the 4:3 page did not move.
+
+*Runs on lb-b13:* units `OriginalLogbookTests`, `OriginalCareerTests`, `OriginalCoverageTests`,
+`PageOverlayTests` and `LogbookArtTests`, 68 passed; `-Filter career` 26 engine suites passed;
+`-Filter menu-original` 36 passed.
+
+*Not done here:* B12 draws no closed log on the Chart (its capture shows the bare table), so there
+is no cover in the corner yet; the `cover` slot exists and B14, whose goal names the closed log that
+opens the last page, places it.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The mainland and Hawaii sheets, the nations and the pins fill the wide table below the
 rail.
@@ -788,7 +852,8 @@ wide placement beside the 4:3 one, which the scrapbook career keeps until D41. <
 latitude and longitude window that fills 16:9 without leaving the eight ports near an edge; the
 prototype's map is a schematic and is no source for it.>
 
-**Model recommendation.** <TODO: not settled in the session.>
+**Model recommendation.** Opus: the window is a placement judgement against the hub's notes and
+the nations' polygons, and the change moves the map drawing the 4:3 page keeps.
 
 **Verify.** A capture shows every port's pin inside the sheet with room for a tag beside it, and
 the nations' outlines meeting the ground. The 4:3 map page's golden is unchanged.

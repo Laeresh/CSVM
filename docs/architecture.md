@@ -656,7 +656,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/OriginalCredits.cs`, the shell's credits screen (a `partial`): the painted background pane, ABOUT drawn disabled, the DONE plaque.
 - `src/UI/Menu/Original/OriginalJoinBoard.cs`, the join board as one standalone module: the crew manifest, the articles of the crew, the one place a pad signs onto a seat, and a Dogfight's bot rows.
 - `src/UI/Menu/Original/OriginalCareerScreen.cs`, the career's screens' router: the shared career, chrome and doors between pages, routing each screen to its scrapbook page or the sortie host.
-- `src/UI/Menu/Original/CareerMapPage.cs`, the career's strategic map page lying on the table: the Natural Earth ground on deckled paper sheets, the nations over it, Hawaii on its own sheet, a pin per port, TRAVEL and the zeppelin's run.
+- `src/UI/Menu/Original/CareerMapPage.cs`, the career's strategic map page lying on the table: the Natural Earth ground on deckled paper sheets, the nations over it, Hawaii on its own sheet, a pin per port, TRAVEL and the zeppelin's run; `MapSheets` draws a window set, the 4:3 page's or the logbook chart's.
 - `src/UI/Menu/Original/CareerMapContent.cs`, what the map shows: a port's tag, the status lines above TRAVEL and whether TRAVEL can go.
 - `src/UI/Menu/Original/CareerScrapbookPage.cs`, the base of one career page the career screen routes to: its rows, a press, Back and its drawing, its words in a content class.
 - `src/UI/Menu/Original/CareerContractsPage.cs`, the career's contract board: the offers, the pick and its negotiation rows, ACCEPT, FLY and ABANDON, and the radio's tag.
@@ -685,6 +685,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/CareerChrome.cs`, the scrapbook chrome every career page draws with: the spread's layout, plaques, list and table rows, scrolled windows and the cash and day tag.
 - `src/UI/Menu/Original/OriginalLogbookScreen.cs`, the career's 16:9 router behind `--career-logbook`: the ten tabs as screens and cursor rows, the tab steps, the table, the rail and the open log.
 - `src/UI/Menu/Original/CareerLogbookPage.cs`, the base of one logbook tab: its rows, a press, Back and its drawing on the open log or the chart; as it stands, a blank spread.
+- `src/UI/Menu/Original/CareerChartPage.cs`, the logbook's Chart tab: the strategic map's wide sheet, the nations, a city per port and the zeppelin on the table below the rail.
 - `src/UI/Menu/Original/CareerLogbookChrome.cs`, the logbook chrome: the table, the brass tab rail with the gang, day and cash, the tab plates and the open log's two pages.
 - `src/UI/Menu/Original/CareerWords.cs`, the words every career page's content shares: money, an enum as words, table cells, the status text and the refusals.
 - `src/UI/Menu/Original/OriginalTooltip.cs`, a luggage tag on scrapbook paper tied to a point, for any Original page.

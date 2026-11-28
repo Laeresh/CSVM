@@ -1643,7 +1643,11 @@ public class OriginalCareerTests
     public void TheMapWindows_MatchTheCommittedGroundsHeader()
     {
         using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_map_ground.json")));
-        foreach (var (name, window) in new[] { ("mainland", CareerMapPage.Mainland), ("hawaii", CareerMapPage.Hawaii) })
+        foreach (var (name, window, sheetMargin) in new[]
+        {
+            ("mainland", CareerMapPage.Mainland, CareerMapPage.MainlandMargin), ("hawaii", CareerMapPage.Hawaii, CareerMapPage.HawaiiMargin),
+            ("chart", CareerMapPage.Chart, CareerMapPage.ChartMargin),
+        })
         {
             var image = doc.RootElement.GetProperty("images").GetProperty(name);
             Assert.Equal(
@@ -1654,7 +1658,7 @@ public class OriginalCareerTests
             double margin = image.GetProperty("margin").GetDouble();
             double scale = (image.GetProperty("width").GetDouble() - (2 * margin)) / window.Width;
             Assert.Equal(image.GetProperty("height").GetDouble() - (2 * margin), window.Height * scale, 1);
-            Assert.Equal(name == "mainland" ? CareerMapPage.MainlandMargin : CareerMapPage.HawaiiMargin, margin / scale, 2);
+            Assert.Equal(sheetMargin, margin / scale, 2);
             Assert.True(File.Exists(Path.Combine(TestData.RepoRoot, "CSVM", "data", image.GetProperty("file").GetString()!)));
             Assert.True(File.Exists(Path.Combine(TestData.RepoRoot, "CSVM", "data", image.GetProperty("mask").GetString()!)));
         }

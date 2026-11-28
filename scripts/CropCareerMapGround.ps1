@@ -1,4 +1,5 @@
-# Cuts the career map's two paper sheets out of the Natural Earth raster into CSVM/data/.
+# Cuts the career map's paper sheets out of the Natural Earth raster into CSVM/data/: the 4:3 map
+# page's mainland and Hawaii, and the logbook chart's one wide sheet.
 #
 # Reads Natural Earth's "Cross Blended Hypso with Shaded Relief and Water" 1:10m raster
 # (HYP_LR_SR_W.tif, with its .tfw world file beside it) and crops two plain latitude/longitude windows
@@ -31,7 +32,10 @@ $Windows = @(
     @{ Name = 'mainland'; File = 'career_map_mainland.jpg.bin'; Mask = 'career_map_mainland.mask.png.bin'
         West = -135; East = -55; South = 15; North = 58; Width = 1536; Height = 1100; Margin = 20; Bite = 12; Seed = 1931 },
     @{ Name = 'hawaii'; File = 'career_map_hawaii.jpg.bin'; Mask = 'career_map_hawaii.mask.png.bin'
-        West = -179; East = -151; South = 11; North = 32; Width = 288; Height = 232; Margin = 12; Bite = 7; Seed = 1898 }
+        West = -179; East = -151; South = 11; North = 32; Width = 288; Height = 232; Margin = 12; Bite = 7; Seed = 1898 },
+    # The logbook's 16:9 chart: one sheet, Hawaii in its true place.
+    @{ Name = 'chart'; File = 'career_map_chart.jpg.bin'; Mask = 'career_map_chart.mask.png.bin'
+        West = -179; East = -57; South = 9; North = 55; Width = 2060; Height = 1036; Margin = 20; Bite = 12; Seed = 1937 }
 )
 
 # The raster's channels are scaled by this tone, toward the margin's aged paper.
@@ -138,7 +142,7 @@ finally { $src.Dispose() }
 
 $sb = New-Object Text.StringBuilder
 [void]$sb.Append("{`n")
-[void]$sb.Append('  "_about": "The career map page''s two paper sheets: crops of Natural Earth''s Cross Blended Hypso with Shaded Relief and Water raster, 1:10m (')
+[void]$sb.Append('  "_about": "The career map''s paper sheets (the 4:3 page''s mainland and hawaii, the logbook''s chart): crops of Natural Earth''s Cross Blended Hypso with Shaded Relief and Water raster, 1:10m (')
 [void]$sb.Append([IO.Path]::GetFileName($path))
 [void]$sb.Append(', naturalearthdata.com), cut by scripts/CropCareerMapGround.ps1 as plain latitude/longitude windows with no reprojection, toned toward paper, JPEG at quality ')
 [void]$sb.Append($Quality.ToString($inv))

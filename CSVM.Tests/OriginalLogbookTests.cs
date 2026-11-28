@@ -148,6 +148,43 @@ public class OriginalLogbookTests
         Assert.Equal(OriginalScreen.CareerBridge, wide.Screen);
     }
 
+    [Fact]
+    public void TheChart_LaysTheWideSheetBelowTheRail_WithANationRowSetOfItsOwn()
+    {
+        var nations = CareerNations.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_nations.json"));
+        var scrapbook = new BoardLayers();
+        CareerMapPage.Sheets.Compose(scrapbook, nations, CareerPorts.All[0], null);
+        var shell = Bridge(logbook: true, out _, nations: () => nations);
+        var board = shell.Compose();
+        var chart = CareerMapPage.Chart;
+
+        // One sheet: the map and its paper, below the rail and inside the table.
+        var sheet = Assert.Single(board.Backdrop.Where(p => p.Art.Name.StartsWith("res://data/career_map_", StringComparison.Ordinal)));
+        Assert.Equal(CareerMapPage.ChartArt, sheet.Art.Name);
+        Assert.True(sheet.Y >= CareerLogbookChrome.RailHeight && sheet.Y + sheet.Height <= BoardFit.AuthoredHeight, $"{sheet.Y}+{sheet.Height}");
+        Assert.True(sheet.X >= 0f && sheet.X + sheet.Width <= 1066f, $"{sheet.X}+{sheet.Width}");
+
+        // The chart's nation rows are its own, inside its window, not the 4:3 page's.
+        var rows = board.Fills.Where(f => f.Height == 1f && !f.Border).ToList();
+        Assert.True(rows.Count > 1000, $"{rows.Count} nation rows");
+        Assert.All(rows, f => Assert.True(f.X >= chart.X && f.X + f.Width <= chart.X + chart.Width + 0.01f && f.Y >= chart.Y && f.Y < chart.Y + chart.Height));
+        Assert.NotEqual(scrapbook.Fills.Count(f => f.Height == 1f && !f.Border), rows.Count);
+
+        // Every port, Kapuai too, stands on the one sheet, clear of its edges, with a tag's width beside it.
+        foreach (var port in CareerPorts.All)
+        {
+            Assert.Equal(chart, CareerMapPage.ChartSheets.WindowOf(port));
+            var (x, y) = CareerMapPage.ChartSheets.PinAt(port);
+            Assert.True(y - chart.Y >= 40f && chart.Y + chart.Height - y >= 40f, $"{port.Name} at {y}");
+            Assert.True(Math.Max(x - chart.X, chart.X + chart.Width - x) >= 250f && Math.Min(x - chart.X, chart.X + chart.Width - x) >= 40f, $"{port.Name} at {x}");
+            Assert.Contains(board.Fills, f => !f.Border && f.Height >= 6f && f.X <= x && x <= f.X + f.Width && f.Y <= y && y <= f.Y + f.Height);
+        }
+
+        // A degree of longitude is three quarters of one of latitude, as on the 4:3 mainland.
+        double lon = chart.Width / (chart.East - chart.West), lat = chart.Height / (chart.North - chart.South);
+        Assert.InRange(lon / lat, 0.745, 0.755);
+    }
+
     // The tab whose plate shows its lit frame, the slot's second, right of the first.
     private static int Highlighted(OriginalShell shell)
     {
@@ -156,9 +193,9 @@ public class OriginalLogbookTests
         return shell.Rows.ToList().FindIndex(r => r.X == lit[0].X && r.Key.StartsWith(OriginalLogbookScreen.TabKeyPrefix, StringComparison.Ordinal));
     }
 
-    private static OriginalShell Bridge(bool logbook, out CareerFeature career)
+    private static OriginalShell Bridge(bool logbook, out CareerFeature career, Func<CareerNations>? nations = null)
     {
-        var shell = Shell(logbook, out career);
+        var shell = Shell(logbook, out career, nations);
         Press(shell, OriginalShell.CareerKey);
         Press(shell, CareerRosterPage.NameKey);
         shell.Step(new MenuCommands { Typed = "Rusty Gulls" });
@@ -166,10 +203,10 @@ public class OriginalLogbookTests
         return shell;
     }
 
-    private static OriginalShell Shell(bool logbook, out CareerFeature career)
+    private static OriginalShell Shell(bool logbook, out CareerFeature career, Func<CareerNations>? nations = null)
     {
         var store = new CareerStore(Path.Combine(TestData.TempDir(), "Careers"));
-        career = new CareerFeature(() => store, newSeed: () => 7);
+        career = new CareerFeature(() => store, newSeed: () => 7, nations: nations);
         var setup = new PlayerSetupFeature();
         setup.SetRoster(OriginalPresentation.Roster(Array.Empty<CustomPlaneDef>()));
         setup.Join(new ScriptedMenuSeat());
