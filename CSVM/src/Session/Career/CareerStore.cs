@@ -1217,14 +1217,23 @@ public sealed class CareerStore
             w.WriteBoolean("support", true);
         }
 
+        if (c.DoubleCross)
+        {
+            w.WriteBoolean("cross", true);
+        }
+
         w.WriteEndObject();
     }
 
     // A contract saved without factions rolls them from its seed, as its board would have. One
-    // without support has none, as every offer of an older save's neutral standing.
+    // without support has none, as every offer of an older save's neutral standing, and one without a cross none.
     private static Contract ReadContract(JsonElement c)
     {
-        var contract = ReadContractTerms(c) with { Support = c.TryGetProperty("support", out var s) && s.GetBoolean() };
+        var contract = ReadContractTerms(c) with
+        {
+            Support = c.TryGetProperty("support", out var s) && s.GetBoolean(),
+            DoubleCross = c.TryGetProperty("cross", out var x) && x.GetBoolean(),
+        };
         return c.TryGetProperty("employerFaction", out var employer)
             ? contract with { EmployerFaction = employer.GetString(), TargetFaction = c.TryGetProperty("targetFaction", out var target) ? target.GetString() : null }
             : Factions.Shipped.Assign(contract, CareerTunes.Default);

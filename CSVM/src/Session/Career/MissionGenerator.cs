@@ -171,6 +171,29 @@ public static class MissionGenerator
         }
     }
 
+    /// <summary><paramref name="spec"/> with the employer's double-cross flight (B13, decision 9) in
+    /// <see cref="MissionSpec.ThirdParties"/>: <paramref name="employer"/>'s planes on the enemy team, in
+    /// <see cref="EnemyWave.DoubleCross"/>. They are bought from <see cref="CareerTunes.DoubleCrossBudgetShare"/> of the
+    /// budget on <see cref="ContractModifiers.CrossStream"/>. They wait across the centre from where a rival comes.</summary>
+    public static MissionSpec WithDoubleCross(MissionSpec spec, string? employer, CareerTunes? tunes = null)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        tunes ??= CareerTunes.Default;
+        var bought = new List<(int Airframe, SkillTier Skill, int Value, EnemyWave Wave)>();
+        int money = (int)(spec.Threat * tunes.BudgetPerSkull * tunes.DoubleCrossBudgetShare);
+        Buy(bought, money, EnemyWave.DoubleCross, alwaysOne: true, spec.Threat, EnemyAirframes(employer, spec.Threat, tunes), tunes,
+            new Draws(CareerDice.For(spec.Seed, ContractModifiers.CrossStream, 1)));
+        var back = new Vector3(spec.PlayerStart.X - spec.Centre.X, 0f, spec.PlayerStart.Z - spec.Centre.Z).Normalized();
+        var from = spec.Centre - (new Vector3(-back.Z, 0f, back.X) * tunes.StartDistance);
+        var cross = bought.Select((b, i) =>
+        {
+            var at = from + (back * (200f * i));
+            at.Y = spec.PlayerStart.Y;
+            return new EnemyFlight(b.Airframe, b.Skill, at, HeadingTo(at, spec.Centre), null, EnemyWave.DoubleCross, b.Value, Faction: employer);
+        }).ToList();
+        return spec with { ThirdParties = spec.ThirdParties.Concat(cross).ToList() };
+    }
+
     /// <summary>The stock airframes an enemy of a <paramref name="threat"/> contract against faction
     /// <paramref name="target"/> is drawn from, each as likely. They are the faction's own
     /// (<see cref="Factions.AirframesOf"/>), else those <see cref="CareerTunes.UnlockedByThreat"/> unlocks.</summary>

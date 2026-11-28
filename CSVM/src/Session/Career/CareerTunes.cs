@@ -632,6 +632,28 @@ public sealed class CareerTunes
     /// <summary>The fame each team 3 plane the gang downs brings. Provisional, the user to confirm.</summary>
     public int FamePerThirdDown { get; init; } = 1;
 
+    /// <summary>B13: the chance any offer a double-cross suits hides one (<see cref="ContractModifiers.Crosses"/>).
+    /// Provisional, the user to confirm.</summary>
+    public double DoubleCrossChance { get; init; } = 0.03;
+
+    /// <summary>The chance a broker's offer adds to <see cref="DoubleCrossChance"/>. Provisional, the user to confirm.</summary>
+    public double DoubleCrossBrokerChance { get; init; } = 0.1;
+
+    /// <summary>The chance the employer's standing tier adds to <see cref="DoubleCrossChance"/>, hated first.
+    /// Provisional, the user to confirm.</summary>
+    public IReadOnlyList<double> DoubleCrossTierChances { get; init; } = new[] { 0.2, 0.1, 0.0, 0.0, 0.0 };
+
+    /// <summary>The share of the contract's opposition budget the employer's flight is bought with. Provisional, the user to confirm.</summary>
+    public double DoubleCrossBudgetShare { get; init; } = 0.5;
+
+    /// <summary>What a double-cross takes off the employer's standing, in place of the met contract's
+    /// <see cref="StandingGain"/>. Provisional, the user to confirm.</summary>
+    public int DoubleCrossStandingLoss { get; init; } = 15;
+
+    /// <summary>The seconds after the employer's flight turns on a far sortie that the captain, still flying, is
+    /// counted home, the fight left unfinished. Provisional, the user to confirm.</summary>
+    public float DoubleCrossEscapeSeconds { get; init; } = 90f;
+
     /// <summary>Fee band per threat rating, index 0 for one skull: the lowest and highest fee. Set
     /// against the simulated economy's curve (<c>CareerSimulationTests</c>).</summary>
     public IReadOnlyList<(int Min, int Max)> FeeBands { get; init; } = new[]

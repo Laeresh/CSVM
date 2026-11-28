@@ -446,6 +446,26 @@ internal static class CareerSuites
         });
     }
 
+    [Suite("career-double-cross",
+        "a --career-seed= patrol on C3 far from the mooring (seed 10) flown with a double-cross forced and revealed (B13): the radio calls "
+        + "it at the start, and the employer's flight, in its planes on the enemy team after the captain, stands inert while the first "
+        + "wave flies. The first wave down meets the primary and turns it with DOUBLE-CROSS! on the HUD; the reserve down ends nothing "
+        + "while it flies, and its planes downed by the captain win the patrol with their wrecks on the result. The career's debrief of a "
+        + "crossed contract pays the fee and drops the employer's standing by the tune. A second flight leaves the flight up past its "
+        + "escape window, which wins the patrol with the employer's planes still flying")]
+    internal static void CareerDoubleCross(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        static SessionSpec Crossed(SessionSpec spec)
+        {
+            var seated = RevealAll(CareerDirector.SeatFreshGang(spec, () => StockLoadouts.Load()));
+            return seated.WithCareerSortie(seated.CareerSortie!.Value with { DoubleCross = true });
+        }
+
+        FlySortie(ctx, FarSeed, BeatTheDoubleCross, Crossed);
+        FlySortie(ctx, FarSeed, EscapeTheDoubleCross, Crossed);
+    }
+
     [Suite("career-worlds",
         "the career on all eight worlds, one built world and one sortie each: CSVM/data/career_land_sites.json lists exactly each "
         + "world's ground candidates on land, harvested from its campaign and Instant Action missions, and no threat 3 strike drawn "
@@ -747,6 +767,101 @@ internal static class CareerSuites
         ctx.Check(career.Ending is { PrimaryMet: true } end && end.Met.Count == mission.Objectives.Count && (rivals.Count == 1 || rivals.Skip(1).Any(r => r.InPlay))
                 && downs.Count(d => d.Third && d.ByGang) == 1 && downs.Count == career.Enemies.Count + hunters.Count + 1,
             $"the contract's enemies down win it with {rivals.Count(r => r.InPlay)} rival plane(s) still up: {career.Ending}; {downs.Count} downs, {downs.Count(d => d.Third)} on team 3");
+    }
+
+    // B13: the employer's flight held inert until the primary, then turned on the gang; downed, it wins and pays.
+    private static void BeatTheDoubleCross(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        if (TurnTheDoubleCross(ctx, career, captain) is not { } cross)
+        {
+            return;
+        }
+
+        foreach (var (_, plane) in career.Enemies.Where(e => e.Flight.Wave == EnemyWave.Reserve))
+        {
+            plane.DebugForceCrash(captain.PlayerIndex);
+        }
+
+        career.Step(1f / 60f);
+        ctx.Check(career.Ending == null,
+            $"every contract enemy down, the sortie flies on while the double-cross flies ({career.Ending}): {HudLines(captain)}");
+        foreach (var plane in cross)
+        {
+            plane.DebugForceCrash(captain.PlayerIndex);
+        }
+
+        career.Step(1f / 60f);
+        var downs = career.Ending?.Result.EnemyDowns ?? new List<EnemyDown>();
+        ctx.Check(career.Ending is { PrimaryMet: true, CaptainDown: false } end && end.Met.Count == career.Mission.Objectives.Count
+                && downs.Count == career.Enemies.Count + cross.Count && downs.All(d => d.ByGang && !d.Third),
+            $"the double-cross down wins the patrol with every wreck the gang's on the result: {career.Ending}; {downs.Count} downs");
+        if (career.Ending is not { } ending)
+        {
+            return;
+        }
+
+        // A career whose accepted offer hides a double-cross, its result the flown one.
+        var tunes = CareerTunes.Default;
+        var starters = Enumerable.Range(0, ending.Result.Planes.Max(p => p.Plane) + 1)
+            .Select(i => new CustomPlaneDef { Name = "Crossed Plane " + i, Airframe = 5, Engine = 1 });
+        var (state, crossed) = Enumerable.Range(1, 500).Select(s => CareerState.New("Crossed Gang", (ulong)s, starters, tunes))
+            .Select(s => (s, s.Board.Offers.FirstOrDefault(o => o.DoubleCross))).First(p => p.Item2 != null);
+        state.Accept(crossed!.Id);
+        var outcome = state.CompleteSortie(ending.Result);
+        bool overLand = downs.TakeLast(cross.Count).Any(d => d.OverLand);
+        ctx.Check(outcome.Fee > 0 && state.Standing.Of(crossed.EmployerFaction) == -tunes.DoubleCrossStandingLoss && (state.Salvage.Count > 0 || !overLand),
+            $"the debrief pays {outcome.Fee}, leaves {state.Salvage.Count} salvage item(s) (a cross wreck over land: {overLand}) and drops {crossed.EmployerFaction}'s standing to {state.Standing.Of(crossed.EmployerFaction)}");
+    }
+
+    // B13: far from the zeppelin, the captain still flying past the escape window is home, the flight left up.
+    private static void EscapeTheDoubleCross(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        if (TurnTheDoubleCross(ctx, career, captain) is not { } cross)
+        {
+            return;
+        }
+
+        foreach (var (_, plane) in career.Enemies.Where(e => e.Flight.Wave == EnemyWave.Reserve))
+        {
+            plane.DebugForceCrash(captain.PlayerIndex);
+        }
+
+        float window = CareerTunes.Default.DoubleCrossEscapeSeconds;
+        career.Step(window - 1f);
+        ctx.Check(career.Ending == null && !career.HookOpen, $"{window - 1f:0} s after the turn the sortie still flies ({career.Ending})");
+        career.Step(2f);
+        ctx.Check(career.Ending is { PrimaryMet: true, CaptainDown: false } && cross.All(p => p.InPlay),
+            $"past the {window:0} s escape window the patrol is won with the employer's {cross.Count} plane(s) still flying: {career.Ending}");
+    }
+
+    // The forced double-cross specced, inert and called; the first wave down meets the primary and turns it. Null when it never turns.
+    private static List<FlightController>? TurnTheDoubleCross(TestContext ctx, CareerDirector career, FlightController captain)
+    {
+        var contract = career.Contract;
+        var cross = career.ThirdParties.Where(t => t.Flight.Wave == EnemyWave.DoubleCross).ToList();
+        var planes = MissionGenerator.EnemyAirframes(contract.EmployerFaction, contract.Threat, CareerTunes.Default);
+        ctx.Check(cross.Count > 0 && cross.All(t => t.Flight.Faction == contract.EmployerFaction && planes.Contains(t.Flight.Airframe)
+                && t.Aircraft.Team == InstantActionRuntime.EnemyTeam && t.Aircraft.Inert && t.Aircraft.Pilot?.Gunner?.PrimaryTargetName == "player"),
+            $"{cross.Count} plane(s) of {contract.EmployerFaction} in its own airframes stand inert on the enemy team, after the captain");
+        ctx.Check(career.Mission.DoubleCrossRevealed && HudLines(captain).Contains("RADIO: DOUBLE-CROSS EXPECTED", StringComparison.Ordinal),
+            $"the revealed double-cross is called on the HUD at the start ({HudLines(captain)})");
+        if (cross.Count == 0)
+        {
+            return null;
+        }
+
+        career.Step(1f);
+        ctx.Check(!career.DoubleCrossReleased && cross.All(t => t.Aircraft.Inert), $"one second in, the double-cross holds");
+        foreach (var (_, plane) in career.Enemies.Where(e => e.Flight.Wave == EnemyWave.Initial))
+        {
+            plane.DebugForceCrash(captain.PlayerIndex);
+        }
+
+        career.Step(1f / 60f);
+        ctx.Check(career.DoubleCrossReleased && cross.All(t => t.Aircraft.InPlay) && career.Ending == null
+                && HudLines(captain).Contains("PRIMARY COMPLETE", StringComparison.Ordinal) && HudLines(captain).Contains("DOUBLE-CROSS!", StringComparison.Ordinal),
+            $"the primary met turns the double-cross with DOUBLE-CROSS! on the HUD ({career.Ending}): {HudLines(captain)}");
+        return career.DoubleCrossReleased ? cross.Select(t => t.Aircraft).ToList() : null;
     }
 
     // The mark at about and the shooter 600 m off nosed at it, its target cleared. It is flown live until

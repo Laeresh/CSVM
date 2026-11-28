@@ -144,17 +144,21 @@ public sealed class CareerWeather
 
 /// <summary>
 /// What a contract carries beside its job: its weather (null for the world's own), its night, a
-/// hidden ambush, up to two hidden bonuses. Pure in the seed and world on
+/// hidden ambush or double-cross, hidden bonuses. Pure in the seed and world on
 /// a dice stream of its own, so every page and the session compute the same value unsaved. The
 /// board always shows the weather and night. Of the hidden items it shows the count
-/// <see cref="CareerState.Reveals"/> grants, the ambush first, then the bonuses in roll order.
+/// <see cref="CareerState.Reveals"/> grants, the ambush or double-cross first, then the bonuses in roll order.
 /// Revealing reads the roll and never changes it.
 /// </summary>
-public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool Ambush, IReadOnlyList<BonusObjective> Bonuses)
+public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool Ambush, IReadOnlyList<BonusObjective> Bonuses, bool DoubleCross = false)
 {
     /// <summary>The dice stream every modifier draws from. ⚠ Never the generator's <c>"mission"</c>
     /// stream: a draw there shifts every later draw of the sortie.</summary>
     public const string Stream = "modifiers";
+
+    /// <summary>The dice stream the double-cross is rolled on (key 0) and its flight bought on (key 1),
+    /// so no other roll moves (B13).</summary>
+    public const string CrossStream = "cross";
 
     // Fixed draw indices, so a tune that changes one roll never moves another.
     private const int WeatherChanceDraw = 0;
@@ -163,8 +167,8 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
     private const int FirstBonusDraw = 3;
     private const int DrawsPerBonus = 3;
 
-    /// <summary>The hidden items: the ambush, then each bonus.</summary>
-    public int Hidden => (Ambush ? 1 : 0) + Bonuses.Count;
+    /// <summary>The hidden items: the ambush or double-cross, then each bonus.</summary>
+    public int Hidden => (Ambush || DoubleCross ? 1 : 0) + Bonuses.Count;
 
     /// <summary>The modifiers of <paramref name="contract"/> on its world's weather table.</summary>
     public static ContractModifiers Roll(Contract contract, CareerWeather weather, CareerTunes tunes)
@@ -174,7 +178,9 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
         WeatherVariant? rolled = variants.Count > 0 && dice.Unit(WeatherChanceDraw) < tunes.WeatherChance
             ? variants[dice.Range(WeatherPickDraw, 0, variants.Count - 1)]
             : null;
-        bool ambush = AmbushSuits(contract.Job) && dice.Unit(AmbushDraw) < tunes.ContractAmbushChance;
+        // B13: a betraying employer lays no ambush beside it, so a sortie carries one or the other.
+        bool cross = contract.DoubleCross && AmbushSuits(contract.Job);
+        bool ambush = !cross && AmbushSuits(contract.Job) && dice.Unit(AmbushDraw) < tunes.ContractAmbushChance;
 
         var bonuses = new List<BonusObjective>();
         for (int slot = 0; slot < tunes.MaxBonuses; slot++)
@@ -192,7 +198,18 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
             bonuses.Add(new BonusObjective(kind, pay, kind == BonusKind.UnderTime ? tunes.BonusTimeSeconds : 0, weapon));
         }
 
-        return new ContractModifiers(rolled, weather.Night(contract.Chapter), ambush, bonuses);
+        return new ContractModifiers(rolled, weather.Night(contract.Chapter), ambush, bonuses, cross);
+    }
+
+    /// <summary>Whether the board's <paramref name="offer"/> hides a double-cross (B13, decision 9), from its employer's
+    /// standing <paramref name="tier"/> as the board rolls it. More likely on broker work and with a disliked or hated
+    /// employer. Only on a job an ambush suits: the defences and the escort guard the employer's own hull or site.</summary>
+    public static bool Crosses(Contract offer, int tier, CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(offer);
+        ArgumentNullException.ThrowIfNull(tunes);
+        double chance = tunes.DoubleCrossChance + (offer.Employer == EmployerKind.Broker ? tunes.DoubleCrossBrokerChance : 0.0) + tunes.DoubleCrossTierChances[tier];
+        return offer.EmployerFaction != null && AmbushSuits(offer.Job) && CareerDice.For(offer.Seed, CrossStream).Unit(0) < chance;
     }
 
     /// <summary>Whether <paramref name="job"/> can carry an ambush (B17). A duel is an honour challenge,
@@ -202,9 +219,12 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
     /// <summary>Whether the board shows the ambush when it may reveal <paramref name="shown"/> items.</summary>
     public bool AmbushShown(int shown) => Ambush && shown > 0;
 
+    /// <summary>Whether the board shows the double-cross when it may reveal <paramref name="shown"/> items.</summary>
+    public bool DoubleCrossShown(int shown) => DoubleCross && shown > 0;
+
     /// <summary>The bonuses the board shows when it may reveal <paramref name="shown"/> items.</summary>
     public IReadOnlyList<BonusObjective> BonusesShown(int shown) =>
-        Bonuses.Take(Math.Max(0, shown - (Ambush ? 1 : 0))).ToList();
+        Bonuses.Take(Math.Max(0, shown - (Ambush || DoubleCross ? 1 : 0))).ToList();
 
     /// <summary>The fee with the weather's share added, what the board shows and a won sortie pays.</summary>
     public int Fee(int baseFee, CareerTunes tunes) =>
