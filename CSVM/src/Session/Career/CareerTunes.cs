@@ -622,9 +622,6 @@ public sealed class CareerTunes
     /// Provisional, the user to confirm.</summary>
     public int StandingTargetLoss { get; init; } = 6;
 
-    /// <summary>What a met contract takes off each other enemy of its employer. Provisional, the user to confirm.</summary>
-    public int StandingOtherEnemyLoss { get; init; } = 2;
-
     /// <summary>What a failed contract takes off its employer's standing. Provisional, the user to confirm.</summary>
     public int StandingFailedLoss { get; init; } = 4;
 

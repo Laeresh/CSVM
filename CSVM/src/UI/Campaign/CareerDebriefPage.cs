@@ -264,8 +264,8 @@ public sealed class CareerDebriefPage : CareerPage
         }
     }
 
-    // C23: the standing each faction moved, the employer and the target first, the rest summed by their step.
-    // Then the heat and the fame, signed as the Reputation page shows standing.
+    // C23: the standing each faction moved, the employer and the target first, then the heat and the fame,
+    // signed as the Reputation page shows standing. A sortie moves no third faction's standing.
     private IEnumerable<(string Title, string Value)> StandingRows()
     {
         var moved = _outcome.Standing;
@@ -280,10 +280,9 @@ public sealed class CareerDebriefPage : CareerPage
             yield return ("  " + FactionName(id), Signed(moved[id]));
         }
 
-        foreach (var step in moved.Where(m => !sides.Contains(m.Key)).GroupBy(m => m.Value).OrderByDescending(g => g.Key))
+        foreach (var (id, delta) in moved.Where(m => !sides.Contains(m.Key)))
         {
-            int n = step.Count();
-            yield return ("  " + (n == 1 ? FactionName(step.First().Key) : Count(n) + " others"), Signed(step.Key));
+            yield return ("  " + FactionName(id), Signed(delta));
         }
 
         if (_outcome.Heat != 0)

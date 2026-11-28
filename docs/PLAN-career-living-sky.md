@@ -75,6 +75,9 @@ From the phase 5 grilling. The table is the authority when the prose contradicts
 | 15 | Enemy airframes (the generator weighs its draw by the availability column, which `docs/org/hangar.md:106` decodes as the campaign unlock threshold, so the latest unlocks come most often: Warhawk 21 %, Hellhound 18 %, Firebrand 13.5 %; the user: "i see a lot of heavy planes") | **Each faction flies its own planes**: the target faction's enemies draw from its Instant Action group's aircraft list; a faction with no list (the map nations) draws from the airframes unlocked by the contract's threat. The user: "i want it on in phase 5" |
 | 16 | Heat 75 with every port lawful (all eight ports belong to a nation, so closed lawful ports would refuse every trip and the hunted region could never be reached) | **Sky Haven is lawless**: the Colorado port answers to no nation, never charges the law's fee, never closes and never refuses a mooring, so a wanted gang can always run there to lie low; more lawless ports can come as data later |
 | 17 | How many rivals (the design's three to five exceeds the four pirate gangs the data has) | **All four**: Black Hat, Black Swan, Medusa and Broadway Bomber are active in every career (`CareerTunes.RivalCount` 4). The user: "all four" |
+| 18 | The debrief's "3 others -2" (a met contract lowered each of the employer's other enemies by 2, up to a dozen factions for a pirate employer) | **Drop the side effect**: a met contract moves the employer and the target only. The user: "Drop the side effect" |
+| 19 | The relaunch refused a captain rolled badly hurt at the down, even one who bailed out (phase 3 decision 15) | **Badly hurt is out**: the rule stands. The user: "Badly hurt = out" |
+| 20 | Pirate hunters needed a gate decision 6 did not name (a flat chance put them on pinned seeds at heat 0) | **From fame 10**, as B11 built it. The user: "10 fame for pirate hunters is ok" |
 
 ## ⚠ Read this before implementing anything
 
@@ -370,7 +373,7 @@ read from a modding folder is out of bounds for tests.
 
 ## A2 ☑ Standing: gains and losses, the board's terms, negotiation points, shelves and mooring
 
-**Landed** in 4d4055044 (its message has the record and the provisional tunes): `Standing.cs` (a met contract +10 employer, -6 target, -2 each other enemy; a failure -4), five tiers (hated, disliked, neutral, liked, trusted) setting the fee, `NegotiationPointsFor`, buy prices and stock at the owner's port, a trusted employer's richer threat and support roll (`Contract.Support`, the `"support"` stream), and `TripQuote`'s mooring refusal below -50. A neutral standing changes nothing.
+**Landed** in 4d4055044 (its message has the record and the provisional tunes): `Standing.cs` (a met contract +10 employer, -6 target; a failure -4; the user dropped the -2 on each of the employer's other enemies: "Drop the side effect"), five tiers (hated, disliked, neutral, liked, trusted) setting the fee, `NegotiationPointsFor`, buy prices and stock at the owner's port, a trusted employer's richer threat and support roll (`Contract.Support`, the `"support"` stream), and `TripQuote`'s mooring refusal below -50. A neutral standing changes nothing.
 
 **Verified.** `CareerStandingTests` pass, and the complete battery passes on the career branch at
 86b2762f7 (9,513 units, 676 engine suites, 14 goldens hash-identical, 473.0 s).

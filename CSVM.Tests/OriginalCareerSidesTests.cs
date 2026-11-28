@@ -107,11 +107,7 @@ public class OriginalCareerSidesTests
         Assert.Contains(FormattableString.Invariant($"+{state.Tunes.StandingGain}"), texts);
         Assert.Equal("  " + Name(contract.TargetFaction), texts[standing + 3]);
         Assert.Contains(FormattableString.Invariant($"-{state.Tunes.StandingTargetLoss}"), texts);
-        int others = outcome.Standing.Count - 2;
-        if (others > 1)
-        {
-            Assert.Contains(FormattableString.Invariant($"  {others} others"), texts);
-        }
+        Assert.Equal(2, outcome.Standing.Count);
 
         Assert.Contains("Fame", texts);
         Assert.Contains("+" + outcome.Fame.ToString(CultureInfo.InvariantCulture), texts);
