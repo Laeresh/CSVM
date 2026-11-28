@@ -655,6 +655,8 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/OriginalCareerScreen.cs`, the career's screens on the scrapbook: gang roster, bridge, contract board, hangar repairs, port with the zeppelin's modules, ledger, strategic map, the flight check's plane picker and the sortie's debrief.
 - `src/UI/Menu/Original/CareerMapPage.cs`, the career's strategic map lying on the table: the Natural Earth ground on deckled paper sheets, the nations over it, Hawaii on its own sheet and a pin per port.
 - `src/UI/Menu/Original/CareerScrapbookPage.cs`, the base of one career page the career screen routes to: its rows, a press, Back and its drawing, its words in a content class.
+- `src/UI/Menu/Original/CareerBridgePage.cs`, the career's bridge: the gang's lines, the skip and event sortie rows, the plaques to every page, WAIT A DAY, SCUTTLE and a pending event's box.
+- `src/UI/Menu/Original/CareerBridgeContent.cs`, what the bridge shows: its lines, the skip row's label, the event sortie's row, WAIT A DAY's state and the event box's text.
 - `src/UI/Menu/Original/CareerRosterPage.cs`, the career's gang roster: the saved gangs, the new gang's name box and START.
 - `src/UI/Menu/Original/CareerRosterContent.cs`, the roster's words and name rule: a gang's label, the name's refusal and the typed draft.
 - `src/UI/Menu/Original/CareerChrome.cs`, the scrapbook chrome every career page draws with: the spread's layout, plaques, list and table rows, scrolled windows and the cash and day tag.

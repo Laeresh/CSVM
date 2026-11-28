@@ -23,9 +23,6 @@ namespace CSVM.UI.Menu.Original;
 /// </summary>
 public sealed class OriginalCareerScreen : IOriginalScreenModule
 {
-    public const string ContractsKey = "CB_CONTRACTS";
-    public const string HangarKey = "CB_HANGAR";
-    public const string LedgerKey = "CB_LEDGER";
     public const string ReputationKey = "CL_REPUTATION";
 
     /// <summary>A faction's row on the Reputation page, indexed in <see cref="CareerReputationPage.Met"/>'s order.</summary>
@@ -36,14 +33,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     /// <summary>The Reputation page's rivals' list key; its standing table scrolls under <see cref="ListKey"/>.</summary>
     public const string RivalListKey = "CN_RIVALS";
-    public const string PortKey = "CB_PORT";
-    public const string WaitKey = "CB_WAIT";
-    public const string SkipKey = "CB_SKIP";
-
-    /// <summary>The bridge's row that flies the pending event sortie (B16), under the skip row.</summary>
-    public const string EventSortieKey = "CB_EVENT_SORTIE";
-    public const string ScuttleKey = "CB_SCUTTLE";
-    public const string BridgeBackKey = "CB_BACK";
     public const string OfferRowPrefix = "CC_OFFER_";
     public const string FlyKey = "CC_FLY";
     public const string AbandonKey = "CC_ABANDON";
@@ -66,7 +55,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public const string SalvageTakePrefix = "CV_TAKE_";
     public const string SalvageSellPrefix = "CV_SELL_";
     public const string SalvageDoneKey = "CV_DONE";
-    public const string CrewKey = "CB_CREW";
     public const string FireRowPrefix = "CW_FIRE_";
 
     /// <summary>A pilot's raise row, indexed by crew index times four plus the <see cref="PilotSkill"/>.</summary>
@@ -78,7 +66,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public const string ArticlesRowPrefix = "CW_ARTICLES_";
     public const string PickRowPrefix = "CF_PLANE_";
     public const string PickBackKey = "CF_BACK";
-    public const string MapKey = "CB_MAP";
 
     /// <summary>A port's pin on the map page, indexed in <see cref="CareerPorts.All"/>'s order.</summary>
     public const string PortRowPrefix = "CM_PORT_";
@@ -218,26 +205,20 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     // The negotiation terms in row order.
     private static readonly string[] TermWords = { "Fee", "Salvage", "Expenses", "No questions" };
 
-    // The Articles in row order, and an event's message box buttons for its three choices; two take the outer pair.
+    // The Articles in row order.
     private static readonly ArticlesMode[] ArticlesModes = Enum.GetValues<ArticlesMode>();
-    private static readonly (string Key, string Layout)[] EventSlots =
-    {
-        (OriginalShell.DialogYesKey, CampaignBoards.DialogLeftKey),
-        (OriginalShell.DialogOkKey, CampaignBoards.DialogCenterKey),
-        (OriginalShell.DialogNoKey, CampaignBoards.DialogRightKey),
-    };
 
     private readonly CareerFeature _career;
     private readonly IOriginalScreenHost _host;
     private readonly CareerChrome _chrome;
     private readonly CampaignLayout _campaignLayout;
-
     private readonly Func<IReadOnlyList<int>> _captainPads;
     private readonly Action<int>? _refit;
 
     // The pages with a class of their own, each answering for its screen.
     private readonly CareerScrapbookPage[] _pages;
     private readonly CareerRosterPage _roster;
+    private readonly CareerBridgePage _bridge;
 
     // The sortie FLY opened and its three boards, null outside them.
     private CareerSortieDraft? _sortie;
@@ -295,7 +276,11 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             : null);
         _campaignLayout = CampaignLayout.Over(layout);
         _captainPads = captainPads ?? (() => Array.Empty<int>());
-        _pages = new CareerScrapbookPage[] { _roster = new CareerRosterPage(this, career, _chrome) };
+        _pages = new CareerScrapbookPage[]
+        {
+            _roster = new CareerRosterPage(this, career, _chrome),
+            _bridge = new CareerBridgePage(this, career, _chrome),
+        };
     }
 
     /// <summary>The new gang's name as typed so far.</summary>
@@ -679,29 +664,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         var state = _career.Current;
         switch (_host.Screen)
         {
-            case OriginalScreen.CareerBridge when state != null:
-                // The skip to the next event heads the right page, above the plaques and WAIT A DAY.
-                rows.Add(new OriginalRow(SkipKey, state.Finished ? CareerFeature.Over.ToUpperInvariant() : SkipLabel(state.NextEvent()),
-                    OriginalRowKind.ListRow, RightX, BodyTop, RowWidth, RowHeight, !state.Finished, 0, null));
-
-                // B16: a pending event sortie flies from its own row, live while nothing else waits; the camera plane rides a contract.
-                if (state.Jobs.PendingEventSortie is { } sortie and not EventSortieKind.CameraPlane)
-                {
-                    bool free = state is { Jobs.PendingDefence: null, Jobs.PendingEvent: null, Finished: false } && (state.Jobs.ActiveContract == null || state.Jobs.ActiveContract.Event == sortie);
-                    rows.Add(new OriginalRow(EventSortieKey, "FLY THE EVENT: " + Words(sortie).ToUpperInvariant(), OriginalRowKind.ListRow,
-                        RightX, BodyTop + LinePitch, RowWidth, RowHeight, free, 0, null));
-                }
-
-                rows.Add(_chrome.Plaque(MapKey, "MAP", -2));
-                rows.Add(_chrome.Plaque(ContractsKey, "CONTRACTS", -1));
-                rows.Add(_chrome.Plaque(HangarKey, "HANGAR", 0));
-                rows.Add(_chrome.Plaque(CrewKey, "CREW", 1));
-                rows.Add(_chrome.Plaque(PortKey, "PORT", 2));
-                rows.Add(_chrome.Plaque(LedgerKey, "LEDGER", 3));
-                rows.Add(_chrome.Plaque(WaitKey, "WAIT A DAY", 4, state is { Jobs.PendingDefence: null, Jobs.PendingEvent: null, Finished: false }));
-                rows.Add(_chrome.Plaque(ScuttleKey, "SCUTTLE", 5));
-                rows.Add(_chrome.Corner(BridgeBackKey, "MAIN MENU", right: true));
-                break;
             case OriginalScreen.CareerMap when state != null:
                 // Each port's pin is its row, so the pointer hits it and keys walk the pins by place.
                 for (int i = 0; i < CareerPorts.All.Count; i++)
@@ -1099,35 +1061,16 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
         switch (row.Key)
         {
-            case BridgeBackKey:
-                _career.Close();
-                _host.Open(OriginalScreen.TopLevel);
-                break;
-            case ContractsKey:
-                _host.Open(OriginalScreen.CareerContracts);
-                break;
-            case HangarKey:
-                _host.Open(OriginalScreen.CareerHangar);
-                break;
             case QueueAllKey:
                 _career.QueueAllRepairs();
-                break;
-            case CrewKey:
-                OpenCrew();
                 break;
             case CrewPageKey when _career.Current is { } paged:
                 int shown = CrewWindow(paged, out int last).Count;
                 _crewTop = _crewTop >= last ? 0 : Math.Min(last, _crewTop + shown);
                 break;
-            case LedgerKey:
-                _host.Open(OriginalScreen.CareerLedger);
-                break;
             case ReputationKey:
                 (_listTop, _rivalTop) = (0, 0);
                 _host.Open(OriginalScreen.CareerReputation);
-                break;
-            case MapKey:
-                OpenMap();
                 break;
             case TravelKey when _mapPick is { } destination && _career.Current is { } travelling:
                 // A trip made drops the pick, so the lines show the trip in its place once the
@@ -1141,50 +1084,11 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 }
 
                 break;
-            case PortKey:
-                (_portPage, _listTop, _keeping) = (0, 0, null);
-                _host.Open(OriginalScreen.CareerPort);
-                break;
             case PortPageKey:
                 (_portPage, _listTop, _keeping) = ((_portPage + 1) % PortPages.Length, 0, null);
                 break;
             case PickBackKey:
                 _host.Open(OriginalScreen.CareerFlightCheck);
-                break;
-            case WaitKey:
-                _career.Wait();
-                AskEvent();
-                break;
-            case SkipKey when _career.TakeDefence():
-                // A gang that cannot fly it lands on CONTRACTS, where ABANDON concedes the defence.
-                if (_career.Current!.Jobs.CanFlyContract)
-                {
-                    OpenSortie(CareerSortieDraft.Open(_career, _host.Data));
-                }
-                else
-                {
-                    _host.Open(OriginalScreen.CareerContracts);
-                }
-
-                break;
-            case SkipKey:
-                _career.SkipToNextEvent();
-                AskEvent();
-                break;
-            case EventSortieKey when _career.TakeEventSortie():
-                // As the base defence: a gang that cannot fly it lands on CONTRACTS, where ABANDON declines it.
-                if (_career.Current!.Jobs.CanFlyContract)
-                {
-                    OpenSortie(CareerSortieDraft.Open(_career, _host.Data));
-                }
-                else
-                {
-                    _host.Open(OriginalScreen.CareerContracts);
-                }
-
-                break;
-            case ScuttleKey:
-                AskScuttle();
                 break;
             case AcceptKey when _career.Current is { } taking && Picked(taking) is { } picked:
                 if (_career.Accept(picked.Id, _terms))
@@ -1231,10 +1135,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
         switch (_host.Screen)
         {
-            case OriginalScreen.CareerBridge:
-                _career.Close();
-                _host.Open(OriginalScreen.TopLevel);
-                break;
             case OriginalScreen.CareerBriefing:
                 _host.Open(OriginalScreen.CareerContracts);
                 break;
@@ -1304,9 +1204,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
         switch (_host.Screen)
         {
-            case OriginalScreen.CareerBridge when state != null:
-                ComposeBridge(state, layers);
-                break;
             case OriginalScreen.CareerContracts when state != null:
                 ComposeContracts(state, rows, focus, layers);
                 break;
@@ -1448,7 +1345,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     internal void OpenBridge()
     {
         _host.Open(OriginalScreen.CareerBridge);
-        AskEvent();
+        _bridge.AskEvent();
     }
 
     /// <summary>Opens the salvage page while a pool waits, else the bridge.</summary>
@@ -1464,14 +1361,36 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         }
     }
 
-    // An offer in two lines, the job and fee then its terms, so neither crosses the book's gutter.
-    private static string OfferHead(Contract c) => OfferHead(c, c.Threat, c.Fee);
+    /// <summary>Opens the crew page at the top of its list.</summary>
+    internal void OpenCrew()
+    {
+        _crewTop = 0;
+        _host.Open(OriginalScreen.CareerCrew);
+    }
 
-    private static string OfferHead(Contract c, int threat, int fee) => string.Format(
-        CultureInfo.InvariantCulture, "{0} {1}  {2}", CareerBriefing.Title(c.Job).ToUpperInvariant(), new string('*', threat), Money(fee));
+    /// <summary>Opens the port on its first page, no prize asking.</summary>
+    internal void OpenPort()
+    {
+        (_portPage, _listTop, _keeping) = (0, 0, null);
+        _host.Open(OriginalScreen.CareerPort);
+    }
 
-    private static string OfferTerms(Contract c) =>
-        string.Format(CultureInfo.InvariantCulture, "{0}, until day {1}", c.Employer, c.ExpiresOn);
+    /// <summary>Opens the map page with no port picked and no trip to tell of.</summary>
+    internal void OpenMap()
+    {
+        (_mapPick, _trip) = (null, null);
+        _host.Open(OriginalScreen.CareerMap);
+    }
+
+    /// <summary>Opens the sortie's three boards over a fresh draft, on the briefing.</summary>
+    internal void OpenSortie(CareerSortieDraft draft)
+    {
+        _sortie = draft;
+        _briefing = new CareerBriefingPage(draft, _campaignLayout);
+        _check = new CareerFlightCheckPage(draft, _campaignLayout);
+        _ammo = new CareerAmmoPage(draft, _campaignLayout);
+        _host.Open(OriginalScreen.CareerBriefing);
+    }
 
     // C23: the employer and the target by name, the employer's tier beside it where the tier changes the terms.
     private static string OfferSides(CareerState state, Contract c)
@@ -1575,37 +1494,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             : string.Empty;
         return (string.Format(CultureInfo.InvariantCulture, "armour {0}/{1}, {2}", armour, capacity, parts), repair, shop);
     }
-
-    // The bridge's skip row, naming the event it skips to and the days: "SKIP TO PAYDAY (3 DAYS)".
-    // Raiders closing in turn it into the base defence's flight check, a waiting event into its box.
-    private static string SkipLabel(CareerEvent next)
-    {
-        if (next.Kind == CareerEventKind.BaseDefence)
-        {
-            return "FIGHT THE RAIDERS";
-        }
-
-        if (next.Kind == CareerEventKind.Event)
-        {
-            return "ANSWER THE EVENT";
-        }
-
-        string what = next.Kind switch
-        {
-            CareerEventKind.ShopDone => next.Plane.ToUpperInvariant() + " OUT OF SHOP",
-            CareerEventKind.CaptainFit => "CAPTAIN FIT",
-            CareerEventKind.UpgradeDone => "SHIPYARD DONE",
-            CareerEventKind.BaseDefence => "RAIDERS",
-            _ => "PAYDAY",
-        };
-        return string.Format(CultureInfo.InvariantCulture, "SKIP TO {0} ({1} DAY{2})", what, next.Days, next.Days == 1 ? string.Empty : "S");
-    }
-
-    // A plane's bridge line: ready or damaged when it can fly, else why it cannot.
-    private static string PlaneStatus(PlaneInstance p) => p.Build.Name + (
-        p.CanFly ? (p.NeedsRepair ? ", damaged" : ", ready")
-        : p.InShop ? ", in the shop"
-        : ", grounded");
 
     // The debrief aid's wrecks, which fill the salvage aid's pool: two bailed gang kills over land
     // and one lost at sea.
@@ -1875,53 +1763,11 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         layers.Lines.Add(new BoardLine(cells[3], x + width - AceStateColumn, y, AceStateColumn, SmallFont, ink, Justify: BoardJustify.Right) { Marquee = true });
     }
 
-    private void ComposeBridge(CareerState state, BoardLayers layers)
-    {
-        Line(layers, state.Name.ToUpperInvariant(), LeftX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
-        var lines = new List<string>
-        {
-            "Debt " + Money(state.Ledger.Debt),
-            state.Finished ? "No payday comes any more" : string.Format(CultureInfo.InvariantCulture, "Next payday: day {0}", state.NextPayday),
-            state.Jobs.ActiveContract is { } active ? "Contract: " + OfferHead(active) : "No contract taken",
-        };
-        if (state.Jobs.ActiveContract is { } terms)
-        {
-            lines.Add(OfferTerms(terms));
-        }
-
-        if (state.Hands.CaptainDaysToFit > 0)
-        {
-            lines.Add(string.Format(CultureInfo.InvariantCulture, "Captain hurt: fit to fly in {0} day(s)", state.Hands.CaptainDaysToFit));
-        }
-
-        // B16: the camera plane has no row of its own, so it is named until a contract takes it.
-        if (state.Jobs.PendingEventSortie == EventSortieKind.CameraPlane)
-        {
-            lines.Add("The studio's camera plane flies with the next contract");
-        }
-
-        lines.Add(string.Empty);
-        lines.AddRange(state.Planes.Select(PlaneStatus));
-        for (int i = 0; i < lines.Count; i++)
-        {
-            Line(layers, lines[i], LeftX, BodyTop + (i * LinePitch), BodyFont, BoardInk.Row);
-        }
-
-        // The career's end: the collectors' win with the hull down (CareerState.Finished).
-        if (state.Finished)
-        {
-            Line(layers, "The collectors took the zeppelin.", LeftX, BodyTop + ((lines.Count + 1) * LinePitch), BodyFont, BoardInk.Alarm, bold: true);
-            Line(layers, "The career is over; its pages stay to be read.", LeftX, BodyTop + ((lines.Count + 2) * LinePitch), SmallFont, BoardInk.Alarm);
-        }
-
-        Line(layers, "THE BRIDGE", RightX, HeadingY, HeadingFont, BoardInk.Heading, bold: true);
-    }
-
     // The board's head of an offer: the fee with the weather's share, the threat with what is revealed.
     private string BoardHead(CareerState state, Contract c)
     {
         var m = Modifiers(state, c);
-        return OfferHead(c, m.Threat(c.Threat, state.Jobs.Reveals(m.Hidden), state.Tunes), m.Fee(c.Fee, state.Tunes));
+        return CareerBridgeContent.OfferHead(c, m.Threat(c.Threat, state.Jobs.Reveals(m.Hidden), state.Tunes), m.Fee(c.Fee, state.Tunes));
     }
 
     // The offer's terms line, with its weather and night when it has them. The sides line names the
@@ -2280,12 +2126,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         return shown;
     }
 
-    private void OpenCrew()
-    {
-        _crewTop = 0;
-        _host.Open(OriginalScreen.CareerCrew);
-    }
-
     // FIRE asks first, as SCUTTLE does: a fired member is gone for good.
     private void AskFire(int index)
     {
@@ -2339,27 +2179,8 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         if (_voyage != null)
         {
             _voyage = null;
-            AskEvent();
+            _bridge.AskEvent();
         }
-    }
-
-    // A pending event stands as the message box: its text and its choices numbered, one button a choice.
-    // The answer saves through CareerFeature.AnswerEvent. Back takes the last choice, as the box's Escape does.
-    private void AskEvent()
-    {
-        if (_host.DialogOpen || _career.Current is not { Finished: false, Jobs.PendingEvent: { } pending, Jobs.PendingEventDef: { } ev } state)
-        {
-            return;
-        }
-
-        var choices = ev.Choices.Take(EventSlots.Length).ToList();
-        var slots = choices.Count == EventSlots.Length ? EventSlots : new[] { EventSlots[0], EventSlots[^1] };
-        // The debt warning's payment names its sum, which the table's text cannot know.
-        var lines = choices.Select((c, i) => string.Format(CultureInfo.InvariantCulture, "{0}. {1}{2}", i + 1, CareerEvents.Fill(c.Text, state, pending),
-            c.PayArrears && state.Jobs.ArrearsDue > 0 ? " (" + Money(state.Jobs.ArrearsDue) + ")" : string.Empty));
-        var answers = choices.Select((_, i) => new OriginalDialogAnswer(slots[i].Key, slots[i].Layout,
-            (i + 1).ToString(CultureInfo.InvariantCulture), () => _career.AnswerEvent(i))).ToArray();
-        _host.RaiseDialog(CareerEvents.Fill(ev.Text, state, pending) + "\n\n" + string.Join("\n", lines), DialogIcon.Query, answers);
     }
 
     // The hold's contents on the right page from y, a heading and one line a stock.
@@ -2687,13 +2508,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         }
     }
 
-    // The map page with no port picked and no trip to tell of.
-    private void OpenMap()
-    {
-        (_mapPick, _trip) = (null, null);
-        _host.Open(OriginalScreen.CareerMap);
-    }
-
     // The map's sheets and pins, and the tag on the focused pin, else the picked one. The status
     // lines stand in the Atlantic above TRAVEL. The raiders' line stands for their refusal.
     private void ComposeMap(CareerState state, IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
@@ -2748,16 +2562,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         BoardButton.QueueAllRepairs => _career.Current is { Finished: false } state && Enumerable.Range(0, state.Planes.Count).Any(state.Workshop.CanQueueRepair),
         _ => true,
     };
-
-    // The three boards over a fresh draft, opening on the briefing.
-    private void OpenSortie(CareerSortieDraft draft)
-    {
-        _sortie = draft;
-        _briefing = new CareerBriefingPage(draft, _campaignLayout);
-        _check = new CareerFlightCheckPage(draft, _campaignLayout);
-        _ammo = new CareerAmmoPage(draft, _campaignLayout);
-        _host.Open(OriginalScreen.CareerBriefing);
-    }
 
     // A press on a sortie board: a field's list or a button, by the row's key.
     private MenuExit? ActivateSortie(ICampaignPage page, OriginalRow row)
@@ -2931,25 +2735,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         {
             ShowDebrief(new CareerDebriefReturn(contract, ending, outcome));
         }
-    }
-
-    private void AskScuttle()
-    {
-        if (_career.Current is not { } state)
-        {
-            return;
-        }
-
-        string name = state.Name;
-        _host.RaiseDialog(
-            "Scuttle " + name + "? The gang and its save are gone for good.",
-            DialogIcon.Query,
-            new OriginalDialogAnswer(OriginalShell.DialogYesKey, CampaignBoards.DialogLeftKey, "Scuttle", () =>
-            {
-                _career.Delete(name);
-                _host.Open(OriginalScreen.CareerRoster);
-            }),
-            new OriginalDialogAnswer(OriginalShell.DialogNoKey, CampaignBoards.DialogRightKey, "Keep", null));
     }
 
     // A list row of a page still drawn here: the zeppelin table's and the rivals' cells, the picker's wide

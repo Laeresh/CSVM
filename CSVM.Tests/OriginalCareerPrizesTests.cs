@@ -102,7 +102,7 @@ public class OriginalCareerPrizesTests
 
         // The zeppelin still waits: ACCEPT greys and says where it is settled.
         Press(shell, OriginalCareerScreen.PageBackKey);
-        Press(shell, OriginalCareerScreen.ContractsKey);
+        Press(shell, CareerBridgePage.ContractsKey);
         Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
         Assert.False(Row(shell, OriginalCareerScreen.AcceptKey).Enabled);
         Assert.Contains("A captured prize waits: settle it at PORT, SELL.", Lines(shell));
@@ -116,7 +116,7 @@ public class OriginalCareerPrizesTests
         Assert.Equal(LedgerCategory.Ransom, state.Ledger.Entries[^1].Category);
 
         Press(shell, OriginalCareerScreen.PageBackKey);
-        Press(shell, OriginalCareerScreen.ContractsKey);
+        Press(shell, CareerBridgePage.ContractsKey);
         Press(shell, OriginalCareerScreen.OfferRowPrefix + "0");
         Assert.True(Row(shell, OriginalCareerScreen.AcceptKey).Enabled);
         Press(shell, OriginalCareerScreen.AcceptKey);
@@ -202,7 +202,7 @@ public class OriginalCareerPrizesTests
     // The bridge's PORT, then the page plaque twice: ammunition, market, sale.
     private static void SellPage(OriginalShell shell)
     {
-        Press(shell, OriginalCareerScreen.PortKey);
+        Press(shell, CareerBridgePage.PortKey);
         Press(shell, OriginalCareerScreen.PortPageKey);
         Press(shell, OriginalCareerScreen.PortPageKey);
         Assert.Contains(shell.Compose().Lines, l => l.Text == "PRIZES");

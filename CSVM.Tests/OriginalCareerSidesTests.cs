@@ -24,7 +24,7 @@ public class OriginalCareerSidesTests
     {
         var shell = Bridge(out var career);
         var state = career.Current!;
-        Press(shell, OriginalCareerScreen.ContractsKey);
+        Press(shell, CareerBridgePage.ContractsKey);
         var lines = Lines(shell);
         Assert.All(state.Voyage.Board.Offers, o => Assert.Contains(Name(o.EmployerFaction) + " vs " + Name(o.TargetFaction), lines));
 
