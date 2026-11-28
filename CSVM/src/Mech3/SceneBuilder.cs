@@ -499,6 +499,9 @@ void fragment() {
     // The source UVs are exact 0.0/1.0 at the fold, so this only absorbs float noise.
     private const float UvEpsilon = 1e-6f;
 
+    // An unclamped axis's uv_edge_inset, the shader's default: clamp(x, -1e30, 1 + 1e30) returns x.
+    private const float NoEdgeClamp = -1e30f;
+
     // The within-mesh equal-priority tie-break, reproducing the original's draw order (drawn later
     // = on top): surface rank is the first-occurrence order of the (material, priority) group in
     // the polygon list, so a tile's roads and shoreline blends land over its base grass.
@@ -1005,7 +1008,7 @@ void fragment() {
     /// opaque, lit, fogged and sun-vertex-lit. For the suites.</summary>
     internal static string AircraftShaderCode() => BiasShaderCode(shaded: true, textured: true, blend: false,
         scissor: false, doubleSided: false, scroll: false, clampUv: false, lit: true, fogged: true,
-        edgeClamp: UvClampAxes.None, clutterFade: false, water: false, sunVertexLit: true, gammaBlend: false,
+        clutterFade: false, water: false, sunVertexLit: true, gammaBlend: false,
         debugClutter: false, noAlphaCoverage: false, raceGhost: false, oceanBase: false, xrInterior: false,
         stereoGhost: false);
 
@@ -2599,9 +2602,9 @@ void light() {{
             {
                 bool scrolls = scroll != Vector2.Zero;
                 NoteKeyed(new KeyedSwap(textured,
-                    GetBiasShader(!_fullbright, true, plainBlend, plainScissor, doubleSided, scrolls, clampUv, lit, fogged, edgeClamp, clutterFade, water),
+                    GetBiasShader(!_fullbright, true, plainBlend, plainScissor, doubleSided, scrolls, clampUv, lit, fogged, clutterFade, water),
                     plainTex, plainBlend, plainScissor,
-                    GetBiasShader(!_fullbright, true, true, false, doubleSided, scrolls, clampUv, lit, fogged, edgeClamp, clutterFade, water),
+                    GetBiasShader(!_fullbright, true, true, false, doubleSided, scrolls, clampUv, lit, fogged, clutterFade, water),
                     keyed));
             }
             _texturedMaterials.Add((textured, texName)); // for a live repaint, see Repaint()
@@ -2695,7 +2698,7 @@ void light() {{
         // paint. A paint that scrolls or blends keeps its own arm.
         bool cityFloor = floor != null && Ground != null && tex != null && !blend && !scissor && !scrolls && !water && !XrPreciseInterior;
         var mat = ShaderTwins.Follow(new ShaderMaterial(), GetBiasShader(shaded: !_fullbright, textured: tex != null,
-            blend, scissor, doubleSided, scrolls, clampUv && tex != null, lit, fogged, edgeClamp, clutterFade, water, oceanBase,
+            blend, scissor, doubleSided, scrolls, clampUv && tex != null, lit, fogged, clutterFade, water, oceanBase,
             replacement, oceanSurf, paintedCoast, cityFloor));
         if (cityFloor)
             Ground!.Bind(mat, floor!);
@@ -2729,19 +2732,19 @@ void light() {{
         // visible content: sampling at exactly the inset returns the pure edge texel.
         if (tex != null && edgeClamp != UvClampAxes.None)
             mat.SetShaderParameter("uv_edge_inset", new Vector2(
-                edgeClamp.HasFlag(UvClampAxes.U) ? 0.5f / tex.GetWidth() : 0f,
-                edgeClamp.HasFlag(UvClampAxes.V) ? 0.5f / tex.GetHeight() : 0f));
+                edgeClamp.HasFlag(UvClampAxes.U) ? 0.5f / tex.GetWidth() : NoEdgeClamp,
+                edgeClamp.HasFlag(UvClampAxes.V) ? 0.5f / tex.GetHeight() : NoEdgeClamp));
         return mat;
     }
 
     // `lit` / `fogged` are authored render flags that select shader VARIANTS, not a uniform. A lit,
     // fogged surface then emits the shader text it always did, free of a mix()'s float rounding.
-    // Key bits: 1-64 the flags, 128 !lit, 256 !fogged, 512/1024 edgeClamp, 2048 clutterFade. 2^27, 2^28 the tint, 2^29 the city floor. Then
+    // Key bits: 1-64 the flags, 128 !lit, 256 !fogged, 512/1024 unused, 2048 clutterFade. 2^27, 2^28 the tint, 2^29 the city floor. Then
     // 4096 DebugClutterFlag, 8192 the interior floor, 16384 water, 32768 sun, 65536 gamma blend, 131072 NoAlphaCoverage, 262144 race ghost, 524288 base sea. Then
     // 1048576 stereo interior, 2097152 stereo ghost, 4194304 under the interior, 8388608 pack surface, 16777216 no shadow, 33554432 surf ring, 67108864 painted coast.
     // ⚠ Keep the graphics mode out of the key: each key holds one shader per mode (ShaderTwins).
     private ModeShader GetBiasShader(bool shaded, bool textured, bool blend, bool scissor, bool doubleSided,
-        bool scroll, bool clampUv, bool lit, bool fogged, UvClampAxes edgeClamp = UvClampAxes.None,
+        bool scroll, bool clampUv, bool lit, bool fogged,
         bool clutterFade = false, bool water = false, bool oceanBase = false, bool replacement = false,
         bool oceanSurf = false, bool paintedCoast = false, bool cityFloor = false)
     {
@@ -2767,7 +2770,7 @@ void light() {{
         bool interiorFloor = shaded && InteriorAmbientFloor;
         int key = (shaded ? 1 : 0) | (textured ? 2 : 0) | (blend ? 4 : 0) | (scissor ? 8 : 0) | (doubleSided ? 16 : 0)
             | (scroll ? 32 : 0) | (clampUv ? 64 : 0) | (lit ? 0 : 128) | (fogged ? 0 : 256)
-            | ((int)edgeClamp << 9) | (clutterFade ? 2048 : 0) | (debugClutter ? 4096 : 0) | (interiorFloor ? 8192 : 0)
+            | (clutterFade ? 2048 : 0) | (debugClutter ? 4096 : 0) | (interiorFloor ? 8192 : 0)
             | (water ? 16384 : 0) | (sunVertexLit ? 32768 : 0) | (gammaBlend ? 65536 : 0)
             | (noAlphaCoverage ? 131072 : 0) | (raceGhost ? 262144 : 0) | (oceanBase ? 524288 : 0)
             | (xrInterior ? 1048576 : 0)
@@ -2779,7 +2782,7 @@ void light() {{
         if (!BiasShaders.TryGetValue(key, out var twins))
         {
             BiasShaders[key] = twins = ShaderTwins.Make(() => BiasShaderCode(shaded, textured, blend, scissor,
-                doubleSided, scroll, clampUv, lit, fogged, edgeClamp, clutterFade, water, sunVertexLit, gammaBlend,
+                doubleSided, scroll, clampUv, lit, fogged, clutterFade, water, sunVertexLit, gammaBlend,
                 debugClutter, noAlphaCoverage, raceGhost, oceanBase, xrInterior, stereoGhost, underInterior, replacement,
                 noShadowReceive, oceanSurf, paintedCoast, tint, cityFloor, interiorFloor),
                 "world", $"world:{key:x}");
@@ -2793,7 +2796,7 @@ void light() {{
     // The bias shader's text under the current graphics mode. A pure function of its arguments and
     // GraphicsMode.Enhanced, so ShaderTwins can write it again under either mode.
     private static string BiasShaderCode(bool shaded, bool textured, bool blend, bool scissor, bool doubleSided,
-        bool scroll, bool clampUv, bool lit, bool fogged, UvClampAxes edgeClamp, bool clutterFade, bool water,
+        bool scroll, bool clampUv, bool lit, bool fogged, bool clutterFade, bool water,
         bool sunVertexLit, bool gammaBlend, bool debugClutter, bool noAlphaCoverage, bool raceGhost,
         bool oceanBase, bool xrInterior, bool stereoGhost, bool underInterior = false, bool replacement = false,
         bool noShadowReceive = false, bool oceanSurf = false, bool paintedCoast = false, SurfaceTint tint = SurfaceTint.None,
@@ -2955,11 +2958,10 @@ void light() {{
             sb.AppendLine(TimeInclude);
             sb.AppendLine("uniform vec2 scroll_rate = vec2(0.0);");
         }
-        // Single-axis edge clamp (see UvAxesWithinUnitSquare): the sampler stays repeat_enable
-        // for the tiling axis, so the fitting axis is clamped on the coordinate instead,
-        // inset by half a texel so no bilinear tap can cross the edge and wrap.
-        if (textured && edgeClamp != UvClampAxes.None)
-            sb.AppendLine("uniform vec2 uv_edge_inset = vec2(0.0);");
+        // Single-axis edge clamp (UvAxesWithinUnitSquare): a fitting axis clamps half a texel in. A uniform,
+        // since each text costs every load its advanced variants (#438); the default ±1e30 changes nothing.
+        if (textured)
+            sb.AppendLine("uniform vec2 uv_edge_inset = vec2(-1.0e30);");
         // A replacement's textured surface also takes its glTF baseColorFactor here, the texture's multiplier.
         if (!textured || replacement)
             sb.AppendLine("uniform vec4 albedo_color : source_color = vec4(1.0);");
@@ -3071,21 +3073,16 @@ void fragment() {{");
         // The surface's own albedo is kept separately from the modulated result: a point light's
         // term is light falling ON the surface, so it must be modulated by the same albedo
         // rather than added to the final colour (an unlit black texture stays black under a lamp).
-        if (textured && edgeClamp != UvClampAxes.None)
+        if (textured)
         {
             sb.AppendLine(scroll ? "    vec2 suv = UV + scroll_rate * csky_time;"
                 : "    vec2 suv = UV;");
-            if (edgeClamp.HasFlag(UvClampAxes.U))
-                sb.AppendLine("    suv.x = clamp(suv.x, uv_edge_inset.x, 1.0 - uv_edge_inset.x);");
-            if (edgeClamp.HasFlag(UvClampAxes.V))
-                sb.AppendLine("    suv.y = clamp(suv.y, uv_edge_inset.y, 1.0 - uv_edge_inset.y);");
+            sb.AppendLine("    suv = clamp(suv, uv_edge_inset, 1.0 - uv_edge_inset);");
             sb.AppendLine($"    vec4 base_col = {SampleAlbedo("suv")};");
         }
         else
         {
-            sb.AppendLine(!textured ? "    vec4 base_col = albedo_color;"
-                : scroll ? $"    vec4 base_col = {SampleAlbedo("UV + scroll_rate * csky_time")};"
-                : $"    vec4 base_col = {SampleAlbedo("UV")};");
+            sb.AppendLine("    vec4 base_col = albedo_color;");
         }
         if (floorArm)
             sb.AppendLine(CityGround.FragmentLines);
