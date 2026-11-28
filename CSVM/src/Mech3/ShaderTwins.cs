@@ -328,7 +328,9 @@ internal static class ShaderTwins
         if (_warm is not { IsCompleted: false } warm)
             return 0;
         long start = Stopwatch.GetTimestamp();
-        warm.Wait();
+        // In slices, so the load screen or a command-line build's window check keeps running through a long wait.
+        while (!warm.Wait(TimeSpan.FromSeconds(LoadProgress.PumpSeconds)))
+            LoadProgress.Tick();
         return Stopwatch.GetElapsedTime(start).TotalMilliseconds;
     }
 

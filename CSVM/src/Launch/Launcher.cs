@@ -1624,23 +1624,36 @@ public partial class Launcher : Node3D
             Music = _audio.Music,
         }, _menuDriven ? () => _pendingLobbyLanding = true : null));
         AddChild(_session);
-        bool built = _session.StartSession();
-        // A CLI launch has no load screen to yield behind. What the build ordered for the load runs
-        // here, inside the same block as the rest of the build. The menu path steps it one a frame
-        // with the screen still up instead (RunOwedLaunch).
-        if (built && _loadLayer == null)
+        // No screen pumps a command-line build, which then holds the window for longer than the 5 s Windows waits
+        // before it ghosts it. A scripted run keeps its build as it was.
+        if (_loadLayer == null && !_spec.Det)
+            LoadProgress.KeepAlive = DisplayServer.ForceProcessAndDropEvents;
+        bool built;
+        try
         {
-            int steps = 0;
-            while (_session.StepOwedLoad())
+            built = _session.StartSession();
+            // A CLI launch has no load screen to yield behind. What the build ordered for the load runs
+            // here, inside the same block as the rest of the build. The menu path steps it one a frame
+            // with the screen still up instead (RunOwedLaunch).
+            if (built && _loadLayer == null)
             {
-                steps++;
-            }
+                int steps = 0;
+                while (_session.StepOwedLoad())
+                {
+                    steps++;
+                }
 
-            if (steps > 0)
-            {
-                Log.Info("world", $"load: {steps} owed build step(s) run inside the build (no load screen on this launch)");
+                if (steps > 0)
+                {
+                    Log.Info("world", $"load: {steps} owed build step(s) run inside the build (no load screen on this launch)");
+                }
             }
         }
+        finally
+        {
+            LoadProgress.KeepAlive = null;
+        }
+
         // A build stalls the frame loop, and the frames either side of it are not neighbours.
         // Every instrument drops its baseline here rather than reporting the build as a hitch.
         _instruments.Rearm();

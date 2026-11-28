@@ -439,18 +439,32 @@ public sealed class ClutterInstances
             var cellOf = new int[placements.Count];
             var slotOf = new int[placements.Count];
             var group = nodesAt != null ? new Node3D { Name = proto.Name } : null;
+            var cellMeshes = new Mesh[n];
+            var cellBoxes = new Aabb[n];
+            var lists = new List<int>[n];
+            var locals = new List<Transform3D>[n];
+            var boxOf = new Dictionary<Mesh, Aabb>();
             int c = 0;
             foreach (var ((_, _, v), list) in byCell)
             {
-                var mesh = near?.Variants?[v] ?? proto.Mesh;
-                var meshBox = mesh.GetAabb();
+                cellMeshes[c] = near?.Variants?[v] ?? proto.Mesh;
+                if (!boxOf.TryGetValue(cellMeshes[c], out cellBoxes[c]))
+                    boxOf[cellMeshes[c]] = cellBoxes[c] = cellMeshes[c].GetAabb();
+                lists[c++] = list;
+            }
+
+            // Each cell's bounds and frame are pure arithmetic over its own stamps, so the cells run in parallel. Each
+            // merges in stamp order as before. The engine objects below are still made one cell after another.
+            System.Threading.Tasks.Parallel.For(0, n, k =>
+            {
+                var list = lists[k];
                 Aabb? bounds = null;
                 foreach (int i in list)
                 {
-                    var box = placements[i] * meshBox;
+                    var box = placements[i] * cellBoxes[k];
                     bounds = bounds?.Merge(box) ?? box;
-                    far2[c] = Mathf.Max(far2[c], fades[i].G);
-                    neverFades[c] |= fades[i].G <= 0f;
+                    far2[k] = Mathf.Max(far2[k], fades[i].G);
+                    neverFades[k] |= fades[i].G <= 0f;
                 }
                 var offset = bounds!.Value.GetCenter();
                 var local = new List<Transform3D>(list.Count);
@@ -459,21 +473,25 @@ public sealed class ClutterInstances
                     int i = list[s];
                     var placed = placements[i];
                     local.Add(new Transform3D(DrawnBasis(placed.Basis, hidden, i), placed.Origin - offset));
-                    cellOf[i] = c;
+                    cellOf[i] = k;
                     slotOf[i] = s;
                 }
-                meshes[c] = Fill(mesh, local, list, fades, variant.Colors, perInstance: group != null);
-                ClutterCull.Index(meshes[c], local);
-                offsets[c] = offset;
-                members[c] = list.ToArray();
-                radius[c] = (bounds.Value.Size * 0.5f).Length() + proto.ExtraCullMargin;
+                locals[k] = local;
+                offsets[k] = offset;
+                radius[k] = (bounds.Value.Size * 0.5f).Length() + proto.ExtraCullMargin;
+            });
+
+            for (c = 0; c < n; c++)
+            {
+                meshes[c] = Fill(cellMeshes[c], locals[c], lists[c], fades, variant.Colors, perInstance: group != null);
+                ClutterCull.Index(meshes[c], locals[c]);
+                members[c] = lists[c].ToArray();
                 if (group != null)
                 {
-                    var cell = Instance(proto, variant.Material, $"{proto.Name}_{c}", meshes[c], offset);
+                    var cell = Instance(proto, variant.Material, $"{proto.Name}_{c}", meshes[c], offsets[c]);
                     cell.VisibilityRangeEnd = RangeEnd(true, neverFades[c], far2[c], radius[c], nodesAt!.Value);
                     group.AddChild(cell);
                 }
-                c++;
             }
             var layout = new Layout(meshes, variant.Material, offsets, cellOf, slotOf, members, cellM, far2, radius, neverFades)
             {

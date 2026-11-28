@@ -163,6 +163,37 @@ public class GeneratedWorldTests
         Assert.True(shore > 0);
     }
 
+    /// <summary>A box the channel check calls unreached reads no bed anywhere inside it. The check passes the boxes a
+    /// bed crosses and skips most of the map.</summary>
+    [Fact]
+    public void BedReachesSkipsOnlyBoxesWithNoBed()
+    {
+        var grid = GeneratedWorld.Solve(TileSolverTests.Desert, 22)!;
+        var rng = new Random(5);
+        int reached = 0, skipped = 0, bedded = 0;
+        for (int n = 0; n < 40000; n++)
+        {
+            float size = n % 3 == 0 ? 64f : n % 3 == 1 ? 8f : 300f;
+            float x0 = GeneratedWorld.Centre.X - grid.HalfExtent - 100f + (float)(rng.NextDouble() * ((2f * grid.HalfExtent) + 200f));
+            float z0 = GeneratedWorld.Centre.Y - grid.HalfExtent - 100f + (float)(rng.NextDouble() * ((2f * grid.HalfExtent) + 200f));
+            float x1 = x0 + size, z1 = z0 + size;
+            bool any = false;
+            for (int k = 0; k <= 64 && !any; k++)
+                any = grid.Bed(Mathf.Lerp(x0, x1, (k % 9) / 8f), Mathf.Lerp(z0, z1, (k / 9) / 8f)) > 0f;
+            if (grid.BedReaches(x0, z0, x1, z1))
+            {
+                reached++;
+                bedded += any ? 1 : 0;
+            }
+            else
+            {
+                Assert.False(any, $"a bed inside ({x0}, {z0})..({x1}, {z1}) the check skipped");
+                skipped++;
+            }
+        }
+        Assert.True(bedded > 100 && skipped > 2 * reached, $"reached {reached} ({bedded} with a bed read), skipped {skipped}");
+    }
+
     /// <summary>Hill country covers part of each map and leaves the rest flat. A pinned airfield's paving stays level
     /// with hills near its box. The border's outer samples equal those a block in, so the repeats meet. No sand or
     /// scrub in hill country is steeper than the tool's rock rule.</summary>
