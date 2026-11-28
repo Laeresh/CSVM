@@ -29,9 +29,9 @@ public sealed class StartGrid : IFlightStarts
     public const float GroundClearanceDefault = 100f;
 
     /// <summary>Metres every slot of a shared field keeps from every AI aircraft start: the
-    /// escort law's own separation round a leader (<see cref="AiEscort.SeparationM"/>). A
-    /// wingman holds that distance from its leader alone, so nothing else keeps it off another
-    /// human. Derivation: docs/org/aiPilot.md, "The escort law".</summary>
+    /// escort law's own separation round a leader (<see cref="AiEscort.SeparationM"/>). That push
+    /// holds the distance from the leader alone. The avoidance nudge acts only on a closing pair,
+    /// so the start itself is kept clear. Derivation: docs/org/aiPilot.md, "The escort law".</summary>
     public const float AiClearanceM = AiEscort.SeparationM;
 
     /// <summary>The farthest the line moves either way, in slot spacings. It is a four-seat line's
