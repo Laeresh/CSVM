@@ -13,7 +13,7 @@ namespace CSVM.UI.Menu.Original;
 /// </summary>
 internal static class CareerReputationPage
 {
-    private static readonly string[] TierWords = { "hated", "disliked", "neutral", "liked", "trusted" };
+    internal static readonly string[] TierWords = { "hated", "disliked", "neutral", "liked", "trusted" };
 
     // What each heat threshold sets loose, lowest first.
     private static readonly (int Line, string What)[] HeatSteps =

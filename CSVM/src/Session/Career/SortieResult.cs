@@ -139,6 +139,9 @@ public sealed class SortieResult
 
     /// <summary>Whether the studio's camera plane (B16) still flew at a met primary, which pays its bonus.</summary>
     public bool CameraFilmed { get; init; }
+
+    /// <summary>C23: each third party that joined the sortie (B11), by kind and faction, for the debrief to name.</summary>
+    public List<(ThirdParty Kind, string? Faction)> ThirdParties { get; init; } = new();
 }
 
 /// <summary>One gang plane flown against the gang (B16): its flier's crew id and its plane's index in <see cref="CareerState.Planes"/>.
@@ -178,6 +181,14 @@ public sealed record SortieOutcome(int Fee, int Bonus, int RoundsUsed, int Rocke
 
     /// <summary>What the studio paid for its camera plane kept flying (B16), 0 for none.</summary>
     public int StudioPay { get; init; }
+
+    /// <summary>C23: each faction's standing moved by the sortie, by faction id, the double-cross's loss included.</summary>
+    public IReadOnlyDictionary<string, int> Standing { get; init; } = new Dictionary<string, int>();
+
+    /// <summary>C23: the heat and the fame the sortie moved, as kept within their scales.</summary>
+    public int Heat { get; init; }
+
+    public int Fame { get; init; }
 }
 
 /// <summary>A traitor wingman's fate at the debrief: killed, or captured into the brig on a bail-out. Escaped is
