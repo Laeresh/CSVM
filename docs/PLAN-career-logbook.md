@@ -565,7 +565,7 @@ flight-stick menu bindings as well as pad and keyboard.
 ## B11 ☑ Placeholder art rendered from the prototype
 
 **Landed.** `scripts/RenderLogbookPlaceholders.ps1` renders 33 slots into `CSVM/data/logbook/`,
-each `<slot>.png.bin`, 3.68 MB in all (the table is 1.19 MB of it), and writes the slot list `CSVM/data/logbook/slots.json`
+each `<slot>.png.bin`, 3.33 MB in all (the table is 0.93 MB of it), and writes the slot list `CSVM/data/logbook/slots.json`
 beside them, which E51 reads. The script sits in `scripts/` beside `CropCareerMapGround.ps1` and
 `MakeVegetationModel.ps1`, the other generators of committed art, and names the prototype as its
 input. For each slot it loads the prototype in headless Edge (or Chrome, `-Browser`), lets the
@@ -624,8 +624,16 @@ only, colour type 6). The JPEG-plus-mask pair stays the map sheets' choice for a
 picture.
 
 *The check.* `CSVM.Tests/LogbookArtTests.cs` reads `slots.json` and asserts that every listed file
-exists, is an RGBA PNG (colour type 6), decodes through `PngImage`, and is twice its authored frame
-size, frames side by side. No screen draws the art yet; B12 is the first.
+exists, is an RGBA PNG (colour type 6, or 2 for the wholly opaque table), decodes through
+`PngImage`, is twice its authored frame size, frames side by side, and has alpha 0 at each frame's
+top-left pixel wherever the slot's `body` leaves that corner.
+
+*The grounds are clear.* The script wraps each frame in a positioned div, and that div was
+classed `cell`, which the prototype styles as the flight check's roster cell (`.vD .cell`, a
+`#ffffff59` fill and a `#1e171138` border). Every frame was therefore laid on white at alpha 89,
+which B12's chrome showed as a pale band round the log and a doubled strip at its spine. The frame
+class is now `slotframe`, which the prototype does not style. Pixel (2,2) of `log_board_left` goes
+from ARGB 89,255,255,255 to 0,0,0,0, and the shadows keep their own alpha. The set is 3.33 MB.
 
 **Verified.** <pending orchestrator run>
 
@@ -730,8 +738,8 @@ built and nothing changes. By file:
 *Found in B11's art, not fixed here:* every slot's transparent ground is white at alpha 89 (pixel
 (2,2) of `log_board_left`, `page_left` and `tab_plate` reads ARGB 89,255,255,255), so the log boards'
 margins draw as a pale translucent band over the table and the rail's foot, doubled where the two
-halves' margins overlap at the spine. The slots need re-rendering on a truly transparent ground
-before B15's look check.
+halves' margins overlap at the spine. B11's re-render on a clear ground removes it (B11, "The
+grounds are clear").
 
 **Verified.** <pending orchestrator run>
 

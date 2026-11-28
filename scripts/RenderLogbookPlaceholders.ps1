@@ -162,12 +162,14 @@ foreach ($s in $slots) {
     $n = $s.Frames.Count
     $css = "html,body{margin:0;width:100%;height:100%;background:transparent!important;overflow:hidden}" +
         "*,*::before,*::after{animation:none!important;transition:none!important}" +
-        ".cell{position:absolute;top:0;overflow:hidden}.at{position:absolute}" +
+        ".slotframe{position:absolute;top:0;overflow:hidden}.at{position:absolute}" +
         ".at>*{position:absolute!important;inset:0!important;width:auto!important;height:auto!important;min-width:0!important;min-height:0!important;margin:0!important;transform:none!important;rotate:none!important;translate:none!important;zoom:$([math]::Round($s.Zoom, 7))}" +
         ".bare,.cliponly,.hl{background:none!important;box-shadow:none!important}.bare::before,.bare::after,.noclip::before{display:none!important}" +
         ".hl svg>polygon,.hl svg>ellipse,.hl svg>rect,.hl rect[data-sel]{display:none}"
+    # A frame's class must be one the prototype does not style: its .vD .cell (the roster's cells)
+    # has a translucent white fill and border that would cover the transparent ground.
     $cells = for ($i = 0; $i -lt $n; $i++) {
-        "<div class=`"cell $($s.Scope)`" style=`"left:$($i * $s.W)px;width:$($s.W)px;height:$($s.H)px`">$($s.Frames[$i])</div>"
+        "<div class=`"slotframe $($s.Scope)`" style=`"left:$($i * $s.W)px;width:$($s.W)px;height:$($s.H)px`">$($s.Frames[$i])</div>"
     }
     $markup = '<div class="stage" style="left:0;top:0;width:100%;height:100%;overflow:visible"><div class="vD" style="background:none"><div class="vB" style="background:none">' + ($cells -join '') + '</div></div></div>'
     # The prototype runs first and draws its own screen; this then replaces the body with the slot,

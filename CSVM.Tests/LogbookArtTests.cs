@@ -13,7 +13,7 @@ namespace CSVM.Tests;
 public sealed class LogbookArtTests
 {
     /// <summary>Each listed file exists, decodes, carries an alpha channel and is scale times its authored frame, its
-    /// frames side by side.</summary>
+    /// frames side by side. Outside the object its ground is clear.</summary>
     [Fact]
     public void EverySlot_IsAnAlphaPngAtTwiceItsAuthoredSize()
     {
@@ -29,13 +29,25 @@ public sealed class LogbookArtTests
             Assert.EndsWith(".png.bin", file);
             byte[] bytes = File.ReadAllBytes(Path.Combine(folder, file));
 
-            // IHDR's colour type 6 is truecolour with alpha: no sibling mask is needed.
-            Assert.True(bytes.Length > 25 && bytes[25] == 6, $"{file} is not an RGBA PNG");
+            // IHDR's colour type 6 is truecolour with alpha, so no sibling mask is needed. The browser writes a wholly
+            // opaque picture (the table) as type 2.
+            Assert.True(bytes.Length > 25 && bytes[25] is 2 or 6, $"{file} is not an RGB or RGBA PNG");
             var image = PngImage.Decode(bytes);
             Assert.True(image != null, $"{file} does not decode");
             Assert.Equal(4, slot.GetProperty("body").GetArrayLength());
             int frames = slot.GetProperty("frames").GetInt32();
-            Assert.Equal((scale * slot.GetProperty("width").GetInt32() * frames, scale * slot.GetProperty("height").GetInt32()), (image!.Width, image.Height));
+            int width = slot.GetProperty("width").GetInt32();
+            Assert.Equal((scale * width * frames, scale * slot.GetProperty("height").GetInt32()), (image!.Width, image.Height));
+
+            // Outside the object the ground is clear: a frame's top-left pixel, when the body leaves it, has alpha 0.
+            var body = slot.GetProperty("body");
+            if (body[0].GetDouble() >= 1 && body[1].GetDouble() >= 1)
+            {
+                for (int f = 0; f < frames; f++)
+                {
+                    Assert.True(image.Rgba[(f * scale * width * 4) + 3] == 0, $"{file} frame {f}: the corner outside the body is not transparent");
+                }
+            }
         }
     }
 }
