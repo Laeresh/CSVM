@@ -96,9 +96,9 @@ internal sealed class CareerLedgerSpread : CareerLogbookPage
         }
     }
 
-    /// <summary>An entry draws as a page's list row, never washed: the spread picks nothing.</summary>
+    /// <summary>An entry draws as a page's plain list row, in the left page's type, never washed: the spread picks nothing.</summary>
     public override void ComposeRow(OriginalRow row, bool focused, int index, BoardLayers layers) =>
-        Chrome.ComposeListRow(row, focused, picked: false, layers);
+        Chrome.ComposeListRow(row, focused, picked: false, layers, plain: true);
 
     // An amount against the writing's right edge, red where it cost the gang.
     private static void Amount(BoardLayers layers, string amount, bool cost, float x, float y) =>

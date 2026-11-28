@@ -139,7 +139,9 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
             bool onLeft = rows[focus].X < RightPageX;
             float y = Math.Clamp(rows[focus].Y, BodyTop, PageFoot - TagHeight);
             var tag = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
-            ComposeTag(tag, onLeft ? right : left + TextWidth - TagWidth, y, Tip(state, gauged[tagged]));
+            var row = rows[focus];
+            ComposeTag(tag, onLeft ? right : left + TextWidth - TagWidth, y, Tip(state, gauged[tagged]),
+                (onLeft ? row.X + row.Width : row.X, row.Y + row.Height - TagPinInset));
             layers.AddPage(tag, 0f);
         }
     }

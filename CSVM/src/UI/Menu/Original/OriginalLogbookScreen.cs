@@ -101,6 +101,20 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// which the scrapbook's pose aid takes.</summary>
     public bool Pose(string aid)
     {
+        // Hollywood's six offers with a full radio room and the first picked. The last or the second is focused, so the
+        // reveals tag hangs above its offer or below it.
+        bool last = aid == CareerPoseAid.Aid + ":contracts-tag-last";
+        if ((last || aid == CareerPoseAid.Aid + ":contracts-tag-first") && _scrapbook.Pose(CareerPoseAid.Aid + ":contracts-hollywood"))
+        {
+            var state = _career.Current!;
+            state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, Zeppelin.MaxLevel);
+            state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
+            var offers = state.Voyage.Board.Offers;
+            _scrapbook.Contracts.Pick(offers[0].Id, Negotiation.None);
+            _host.FocusKey(CareerContractsPage.OfferRowPrefix + (last ? offers.Count - 1 : 1).ToString(CultureInfo.InvariantCulture));
+            return true;
+        }
+
         if (aid == CareerPoseAid.Aid + ":sortie-frame" && _scrapbook.Pose(CareerPoseAid.Aid + ":briefing"))
         {
             SortieFrame = true;

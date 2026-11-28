@@ -212,7 +212,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
             // TRAVEL stands on the tag, so it turns with the tag's card.
             var (tx, ty) = TagAt(picked);
             var tag = CareerLogbookChrome.Card(TagTilt, tx + (TagWidth / 2f), ty + (TagHeight / 2f));
-            CareerLogbookChrome.ComposeTag(tag, tx, ty, CareerMapContent.PortTag(state, picked));
+            CareerLogbookChrome.ComposeTag(tag, tx, ty, CareerMapContent.PortTag(state, picked), CareerMapPage.ChartSheets.PinAt(picked));
             for (int i = 0; i < rows.Count; i++)
             {
                 if (rows[i].Key == CareerMapPage.TravelKey)

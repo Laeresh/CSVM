@@ -860,12 +860,13 @@ public sealed partial class ComposedBoardView : Control
                     DrawFill(fit, fill);
                     break;
                 case BoardStroke stroke:
-                    // A turned panel's stroke runs aslant, so it is drawn smoothed; a square one stays as it was.
+                    // A turned panel's stroke runs aslant, so it is drawn smoothed. So is a stroke marked Smooth; any
+                    // other square one stays as it was.
                     DrawLine(
                         new Vector2(fit.X(stroke.X1), fit.Y(stroke.Y1)),
                         new Vector2(fit.X(stroke.X2), fit.Y(stroke.Y2)),
                         new Color(stroke.R / 255f, stroke.G / 255f, stroke.B / 255f, stroke.Opacity),
-                        Mathf.Max(1f, fit.Length(2f)), panel.Revs != 0f);
+                        Mathf.Max(1f, fit.Length(2f)), panel.Revs != 0f || stroke.Smooth);
                     break;
                 case BoardLine line:
                     DrawText(fit, Face(font, line), line);

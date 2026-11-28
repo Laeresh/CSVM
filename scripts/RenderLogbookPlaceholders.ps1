@@ -135,7 +135,8 @@ $slots = @(
     (Slot 'tab_plate' 71 38 @(0, 0, 71, 38) @((Put 0 0 71 38 '<span class="tab"></span>'), (Put 0 0 71 38 '<span class="tab on"></span>')) @{ Scope = 'vA'; FrameNames = @('off', 'on') })
     (Slot 'note' 206 166 @(8, 8, 190, 150) @(Put 8 8 190 150 '<div class="paste"></div>'))
     (Slot 'telegram' 213 108 @(8, 8, 197, 92) @(Put 8 8 197 92 '<div class="paste tele"></div>'))
-    (Slot 'string_tag' 235 157 @(20, 20, 195, 117) @(Put 20 20 195 117 '<div class="tag"></div>'))
+    # The tag bare of its eyelet and its curl of string: the page pins its corner and draws the thread to what it labels.
+    (Slot 'string_tag' 235 157 @(20, 20, 195, 117) @(Put 20 20 195 117 '<style>.tag::before,.tag::after{display:none}</style><div class="tag"></div>'))
     (Slot 'plaque' 130 36 @(4, 4, 122, 28) @(Put 4 4 122 28 '<span class="pl"></span>'))
     (Slot 'watch_case' 112 144 @(14.333, 44.333, 83.333, 83.333) @(Put 14.333 44.333 83.333 83.333 '<div class="watch"><u></u></div>') @{ Json = '"pivot": [56, 86], "face": [21, 51, 70, 70]' })
     (Slot 'watch_face' 70 70 @(0, 0, 70, 70) @(Put -6.667 -6.667 83.333 83.333 '<div class="watch bare"><span class="face"><em class="n0">100</em><em class="n25">25</em><em class="n50">50</em><em class="n75">75</em></span></div>') @{ Json = '"pivot": [35, 35]' })

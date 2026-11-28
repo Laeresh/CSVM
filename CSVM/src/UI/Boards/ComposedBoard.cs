@@ -263,7 +263,11 @@ public sealed record BoardPicture(
 /// is the briefing script's <c>Line</c> opcode and the only non-picture element any board draws.
 /// <paramref name="Opacity"/> is the element's, so the line fades in with everything else.</summary>
 public sealed record BoardStroke(
-    float X1, float Y1, float X2, float Y2, byte R, byte G, byte B, float Opacity = 1f);
+    float X1, float Y1, float X2, float Y2, byte R, byte G, byte B, float Opacity = 1f)
+{
+    /// <summary>Drawn antialiased on a square panel too, as a turned panel's always is: a curve drawn as short strokes.</summary>
+    public bool Smooth { get; init; }
+}
 
 /// <summary>A rectangle in an authored ARGB colour, a list widget's own
 /// <c>ldrawrect</c>/<c>ldrawframe</c> pair. The table of contents draws a row's picked and focused

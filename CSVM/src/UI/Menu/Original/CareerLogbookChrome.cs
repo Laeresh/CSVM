@@ -52,9 +52,13 @@ internal sealed class CareerLogbookChrome
     internal const float FootPlaqueHeight = 26f;
     internal const float FootPlaqueGap = 8f;
 
-    /// <summary>A string tag's body, its eyelet at the top left.</summary>
+    /// <summary>A string tag's body, pinned at a corner (<see cref="ComposeTag"/>).</summary>
     internal const float TagWidth = 195f;
     internal const float TagHeight = 117f;
+
+    /// <summary>A tag pin's head inset from a corner or a row's end, and a tag's gap from the row it hangs beside.</summary>
+    internal const float TagPinInset = 8f;
+    internal const float TagGap = 22f;
 
     private const string Art = "res://data/logbook/";
 
@@ -84,6 +88,12 @@ internal sealed class CareerLogbookChrome
     private const float TagPad = 6f;
     private const float TagPitch = 12f;
 
+    // A tag's pins, the briefing's pin art without its number at a small size, the corner's inset onto the card. Its
+    // thread: the old string's brown, a sag of a share of its span, drawn as short smoothed strokes.
+    private const float TagPinSize = 20f;
+    private const float ThreadSag = 0.12f;
+    private const int ThreadSegments = 16;
+
     // A picked row's wash over the paper, the prototype's white at 22 %.
     private const float PickedWash = 0.22f;
 
@@ -96,6 +106,7 @@ internal sealed class CareerLogbookChrome
     private static readonly BoardTint PlaqueOff = new(72, 76, 82);
     private static readonly BoardTint PlateInk = new(35, 26, 10);
     private static readonly BoardTint PlaqueOffTint = new(170, 170, 170);
+    private static readonly BoardTint ThreadInk = new(110, 74, 37);
 
     /// <summary>The chrome over <paramref name="host"/>.</summary>
     public CareerLogbookChrome(IOriginalScreenHost host) => Host = host ?? throw new ArgumentNullException(nameof(host));
@@ -150,15 +161,32 @@ internal sealed class CareerLogbookChrome
             Leading: pitch, Colour: Ink));
     }
 
-    /// <summary>A string tag whose body's top left stands at (x, y): its first line bold beside the eyelet, the
-    /// rest in one block under it.</summary>
-    public static void ComposeTag(BoardLayers layers, float x, float y, IReadOnlyList<string> lines)
+    /// <summary>A string tag whose body's top left stands at (x, y): its first line bold, the rest in one block under
+    /// it. A small pin holds <paramref name="anchor"/>, what the tag labels, and another the tag's corner nearest it, a
+    /// sagging thread between them. Into turned layers (<see cref="Card"/>) the anchor is still a point on the board.</summary>
+    public static void ComposeTag(BoardLayers layers, float x, float y, IReadOnlyList<string> lines, (float X, float Y) anchor)
     {
         ArgumentNullException.ThrowIfNull(layers);
         ArgumentNullException.ThrowIfNull(lines);
         layers.Pictures.Add(Picture("string_tag", x - TagMargin, y - TagMargin, 235f, 157f));
-        Write(layers, lines[0], x + 20f, y + TagPad, TagWidth - 26f, ChromeType.Size(ChromeSize.Body), bold: true);
+
+        // The anchor in the layers' own frame, so the turn lays it back where it stands on the board. The first line
+        // stops short of a pin on the top right corner.
+        var at = Unturned(layers, anchor);
+        var corner = TagCorner(x, y, at);
+        float title = corner.X > x + (TagWidth / 2f) && corner.Y < y + (TagHeight / 2f) ? TagWidth - 40f : TagWidth - 26f;
+        Write(layers, lines[0], x + 20f, y + TagPad, title, ChromeType.Size(ChromeSize.Body), bold: true);
         Block(layers, lines.Skip(1), x + 10f, y + TagPad + 19f, TagWidth - 16f, TagPitch);
+        var thread = new BoardLayers { AuthoredWidth = layers.AuthoredWidth, Revs = layers.Revs, Pivot = layers.Pivot };
+        var pins = new BoardLayers { AuthoredWidth = layers.AuthoredWidth, Revs = layers.Revs, Pivot = layers.Pivot };
+        Thread(thread, at, corner);
+        foreach (var (px, py) in new[] { at, corner })
+        {
+            pins.Pictures.Add(Picture("pin_objective", px - (TagPinSize / 2f), py - (TagPinSize / 2f), 38f, 38f, drawnWidth: TagPinSize, drawnHeight: TagPinSize));
+        }
+
+        layers.AddPage(thread, 0f);
+        layers.AddPage(pins, 0f);
     }
 
     /// <summary>A card thrown on a chart: layers turned <paramref name="degrees"/> clockwise about (x, y), its
@@ -274,8 +302,9 @@ internal sealed class CareerLogbookChrome
     }
 
     /// <summary>A list row on a page, washed while <paramref name="picked"/>. Its words stand at its top, faded while
-    /// off, under the focus mark. The lines under the words are the page's.</summary>
-    public void ComposeListRow(OriginalRow row, bool focused, bool picked, BoardLayers layers)
+    /// off, under the focus mark. The lines under the words are the page's. A <paramref name="plain"/> row's words are
+    /// in the plain detail type, as a ledger's entries are.</summary>
+    public void ComposeListRow(OriginalRow row, bool focused, bool picked, BoardLayers layers, bool plain = false)
     {
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(layers);
@@ -284,7 +313,7 @@ internal sealed class CareerLogbookChrome
             layers.Fills.Add(new BoardFill(row.X, row.Y, row.Width, row.Height, 255, 255, 255, PickedWash));
         }
 
-        Write(layers, row.Label, row.X + 4f, row.Y + 2f, row.Width - 8f, RowSize, bold: true, row.Enabled ? Ink : Faded);
+        Write(layers, row.Label, row.X + 4f, row.Y + 2f, row.Width - 8f, plain ? DetailSize : RowSize, bold: !plain, row.Enabled ? Ink : Faded);
         if (focused)
         {
             Outline(row, 0f, layers);
@@ -309,12 +338,60 @@ internal sealed class CareerLogbookChrome
         }
     }
 
+    /// <summary>The top of a tag hung over a page's list beside <paramref name="row"/>: under it while the tag stays above
+    /// the page's foot, else over it. Never on the row.</summary>
+    internal static float TagTop(OriginalRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        float below = row.Y + row.Height + TagGap;
+        return below + TagHeight <= PageFoot ? below : row.Y - TagGap - TagHeight;
+    }
+
+    /// <summary>Where the pin stands on a tag whose body's top left is (x, y): the corner nearest
+    /// <paramref name="anchor"/>, its head inset onto the card.</summary>
+    internal static (float X, float Y) TagCorner(float x, float y, (float X, float Y) anchor)
+    {
+        float cx = anchor.X < x + (TagWidth / 2f) ? x + TagPinInset : x + TagWidth - TagPinInset;
+        float cy = anchor.Y < y + (TagHeight / 2f) ? y + TagPinInset : y + TagHeight - TagPinInset;
+        return (cx, cy);
+    }
+
     /// <summary>One frame of a logbook slot at its authored size, or stretched to a drawn size. A slot's frames
     /// run left to right, where a board's strip stacks them, so a frame is a crop of the file.</summary>
     internal static BoardPicture Picture(string slot, float x, float y, float width, float height, int frame = 0, float drawnWidth = 0f, float drawnHeight = 0f) =>
         new(new BoardArt(BoardArtLibrary.Loose, Art + slot + ".png.bin"), x, y,
             Width: drawnWidth > 0f ? drawnWidth : width, Height: drawnHeight > 0f ? drawnHeight : height,
             Crop: new BoardCrop(frame * width * ArtScale, 0f, width * ArtScale, height * ArtScale));
+
+    // A board point in turned layers' own frame: the turn about the pivot undone, so laying the layers turns it back.
+    private static (float X, float Y) Unturned(BoardLayers layers, (float X, float Y) point)
+    {
+        if (layers.Revs == 0f)
+        {
+            return point;
+        }
+
+        double angle = -layers.Revs * 2.0 * Math.PI;
+        float dx = point.X - layers.Pivot.X, dy = point.Y - layers.Pivot.Y;
+        return (layers.Pivot.X + (float)((dx * Math.Cos(angle)) - (dy * Math.Sin(angle))),
+            layers.Pivot.Y + (float)((dx * Math.Sin(angle)) + (dy * Math.Cos(angle))));
+    }
+
+    // A thread from a to b sagging under its own weight. It is a quadratic curve whose middle hangs below the chord
+    // by a share of its span, drawn as short smoothed strokes.
+    private static void Thread(BoardLayers layers, (float X, float Y) a, (float X, float Y) b)
+    {
+        float span = MathF.Sqrt(((b.X - a.X) * (b.X - a.X)) + ((b.Y - a.Y) * (b.Y - a.Y)));
+        (float X, float Y) control = (((a.X + b.X) / 2f), ((a.Y + b.Y) / 2f) + (2f * ThreadSag * span));
+        var last = a;
+        for (int i = 1; i <= ThreadSegments; i++)
+        {
+            float t = i / (float)ThreadSegments, u = 1f - t;
+            (float X, float Y) next = ((u * u * a.X) + (2f * u * t * control.X) + (t * t * b.X), (u * u * a.Y) + (2f * u * t * control.Y) + (t * t * b.Y));
+            layers.Strokes.Add(new BoardStroke(last.X, last.Y, next.X, next.Y, ThreadInk.R, ThreadInk.G, ThreadInk.B) { Smooth = true });
+            last = next;
+        }
+    }
 
     // The focus mark round a row, outset clear of it, as four strokes. A board draws strokes over its
     // pictures, and a fill under them.

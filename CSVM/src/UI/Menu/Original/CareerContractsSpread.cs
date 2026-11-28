@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Display;
 using CSVM.Session.Career;
 using static CSVM.UI.Menu.Original.CareerContractsContent;
 using static CSVM.UI.Menu.Original.CareerLogbookChrome;
@@ -30,13 +31,10 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
     private const float TermButton = 22f;
     private const float RefusalY = PageFoot - FootPlaqueHeight - 20f;
 
-    // The tag's room under the board's last offer.
-    private const float TagDrop = 14f;
-
     private readonly CareerContractsPage _board;
 
-    // The offers down the left page, leaving the reveals tag its room under the last one showing.
-    private readonly Scroll _offers = new(CareerScrapbookPage.ListKey, right: false, BodyTop, PageFoot - TagHeight - TagDrop);
+    // The offers down the whole left page; the reveals tag hangs over them.
+    private readonly Scroll _offers = new(CareerScrapbookPage.ListKey, right: false, BodyTop, PageFoot);
 
     // The pick last scrolled into view, so a new pick shows without undoing the reader's own scroll.
     private int? _revealed;
@@ -159,8 +157,13 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
         if (focus >= 0 && focus < rows.Count && !Chrome.Host.DialogOpen && OriginalWidgets.Indexed(rows[focus].Key, CareerContractsPage.OfferRowPrefix) is { } at
             && at < offers.Count && offers[at] != job && Revealed(state, offers[at], weather) is { Count: > 0 } revealed)
         {
-            float top = BodyTop + (Math.Min(offers.Count, _offers.Fits(OfferPitch)) * OfferPitch) + TagDrop;
-            ComposeTag(layers, left + TextWidth - TagWidth, top, revealed.Prepend(BoardHead(state, offers[at], weather)).ToList());
+            // It hangs over the list beside the focused offer, pinned to the row's end, laid over the other offers' words.
+            var row = rows[focus];
+            float top = TagTop(row);
+            var tag = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
+            ComposeTag(tag, left + TextWidth - TagWidth, top, revealed.Prepend(BoardHead(state, offers[at], weather)).ToList(),
+                (row.X + row.Width - TagPinInset, top > row.Y ? row.Y + row.Height : row.Y));
+            layers.AddPage(tag, 0f);
         }
     }
 

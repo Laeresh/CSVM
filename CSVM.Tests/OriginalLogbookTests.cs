@@ -646,8 +646,9 @@ public class OriginalLogbookTests
         Press(shell, CareerMapPage.PortRowPrefix + PortIndex("hollywood"));
 
         // The telegram, the two notes, the moored note, the two watches and the tag, each at an angle of its own.
+        // The tag's thread and pins are two more panels at the tag's own angle.
         var turned = shell.Compose().Overlays.Where(o => o.Revs != 0f).ToList();
-        Assert.Equal(7, turned.Count);
+        Assert.Equal(9, turned.Count);
         Assert.Equal(7, turned.Select(o => o.Revs).Distinct().Count());
         Assert.All(turned, o => Assert.InRange(Math.Abs(o.Revs * 360f), 0.5f, 5f));
         Assert.Contains(turned, o => o.Lines.Any(l => l.Text == "STANDING ORDERS"));
@@ -656,6 +657,20 @@ public class OriginalLogbookTests
         var tag = Assert.Single(turned, o => o.Pictures.Any(p => p.Art.Name.EndsWith("string_tag.png.bin", StringComparison.Ordinal)));
         Assert.Contains(tag.Lines, l => l.Text == "TRAVEL");
         Assert.True(Row(shell, CareerMapPage.TravelKey).Enabled);
+
+        // Two pins at the tag's angle. Turned onto the board, one's head stands on Hollywood's marker. The other stands on
+        // an inset corner of the card, and the thread runs between them.
+        var pinPanel = Assert.Single(turned, o => o.Pictures.Any(p => p.Art.Name.EndsWith("pin_objective.png.bin", StringComparison.Ordinal)));
+        Assert.Equal(tag.Revs, pinPanel.Revs);
+        var marker = CareerMapPage.ChartSheets.PinAt(CareerPorts.All.Single(p => p.Id == "hollywood"));
+        var heads = pinPanel.Pictures.Select(p => (X: p.X + (p.Width / 2f), Y: p.Y + (p.Height / 2f))).ToList();
+        Assert.Equal(2, heads.Count);
+        Assert.Contains(heads, h => Turned(pinPanel, h) is var b && Math.Abs(b.X - marker.X) < 0.01f && Math.Abs(b.Y - marker.Y) < 0.01f);
+        var body = tag.Pictures.Single(p => p.Art.Name.EndsWith("string_tag.png.bin", StringComparison.Ordinal));
+        float inset = CareerLogbookChrome.TagPinInset, left = body.X + 20f, top = body.Y + 20f;
+        Assert.Contains(heads, h => (Math.Abs(h.X - (left + inset)) < 0.01f || Math.Abs(h.X - (left + CareerLogbookChrome.TagWidth - inset)) < 0.01f)
+            && (Math.Abs(h.Y - (top + inset)) < 0.01f || Math.Abs(h.Y - (top + CareerLogbookChrome.TagHeight - inset)) < 0.01f));
+        Assert.Contains(turned, o => o.Revs == tag.Revs && o.Strokes.Count > 8);
     }
 
     [Fact]
@@ -841,6 +856,12 @@ public class OriginalLogbookTests
         Assert.True(tagAt > overlays.FindIndex(o => o.Lines.Any(l => l.Text.StartsWith("Strength ", StringComparison.Ordinal))));
         Assert.DoesNotContain(overlays[tagAt].Lines, l => l.Text.StartsWith("Strength ", StringComparison.Ordinal));
 
+        // Its thread runs from a pin on the focused row's edge facing the tag to a pin on the tag's nearest corner.
+        var hatedRow = Row(shell, hatedKey);
+        AssertTagPinned(shell, (hatedRow.X + hatedRow.Width, hatedRow.Y + hatedRow.Height - CareerLogbookChrome.TagPinInset));
+        var standingTag = TagBody(shell);
+        Assert.True(standingTag.X >= hatedRow.X + hatedRow.Width, "the Standing tag covers its row");
+
         // No two rows overlap, and both lists fit their pages, so neither has a bar.
         foreach (var (a, b) in rows.SelectMany((a, i) => rows.Skip(i + 1).Select(b => (a, b))))
         {
@@ -900,7 +921,7 @@ public class OriginalLogbookTests
     }
 
     [Fact]
-    public void TheContractsSpread_ScrollsASevenOfferBoard_UnderWhichTheTagHangsClear()
+    public void TheContractsSpread_FillsItsPageWithSevenOffers_AndScrollsANinthOfferBoard()
     {
         var shell = Bridge(logbook: true, out var career);
         var state = career.Current!;
@@ -908,27 +929,54 @@ public class OriginalLogbookTests
         state.Voyage.Board.Restore(200, offers.Concat(Enumerable.Range(0, 7 - offers.Count).Select(k => offers[k % offers.Count] with { Id = 100 + k })));
         Press(shell, OriginalLogbookScreen.TabKey(1));
 
+        // Seven fill the left page at B15's pitch: no count, no bar.
+        Assert.Equal(7, shell.Rows.Count(r => r.Key.StartsWith(CareerContractsPage.OfferRowPrefix, StringComparison.Ordinal)));
+        Assert.Null(Thumb(shell, right: false));
+
+        // Nine scroll: seven show, the walk off the seventh brings the eighth into view and moves the thumb.
+        state.Voyage.Board.Restore(300, offers.Concat(Enumerable.Range(0, 9 - offers.Count).Select(k => offers[k % offers.Count] with { Id = 100 + k })));
         var shown = shell.Rows.Where(r => r.Key.StartsWith(CareerContractsPage.OfferRowPrefix, StringComparison.Ordinal)).ToList();
-        Assert.Equal(5, shown.Count);
-        Assert.Contains("1 to 5 of 7", Lines(shell));
+        Assert.Equal(7, shown.Count);
+        Assert.Contains("1 to 7 of 9", Lines(shell));
         var thumb = Thumb(shell, right: false)!;
         Assert.Equal(shown[0].Y, thumb.Y);
-        Assert.Equal(5f / 7f * 5f * (shown[1].Y - shown[0].Y), thumb.Height, 2);
+        Assert.Equal(7f / 9f * 7f * (shown[1].Y - shown[0].Y), thumb.Height, 2);
         ((IOriginalScreenHost)shell).FocusKey(shown[^1].Key);
         shell.Step(new MenuCommands { MoveY = 1 });
-        Assert.Equal(CareerContractsPage.OfferRowPrefix + "5", shell.FocusedKey);
+        Assert.Equal(CareerContractsPage.OfferRowPrefix + "7", shell.FocusedKey);
         Assert.True(Thumb(shell, right: false)!.Y > thumb.Y);
         var rows = shell.Rows.Where(r => r.Key.StartsWith(CareerContractsPage.OfferRowPrefix, StringComparison.Ordinal)).ToList();
-        Assert.Equal(Enumerable.Range(1, 5).Select(i => CareerContractsPage.OfferRowPrefix + i.ToString(System.Globalization.CultureInfo.InvariantCulture)), rows.Select(r => r.Key));
-        Assert.All(rows, r => Assert.True(OnPage(r, right: false), r.Key));
-
-        // A tag on a focused offer hangs under the last row showing, covering none.
-        var tag = shell.Compose().Overlays.SelectMany(o => o.Pictures).Where(p => p.Art.Name.EndsWith("string_tag.png.bin", StringComparison.Ordinal)).ToList();
-        Assert.All(tag, p => Assert.True(p.Y + 20f >= rows[^1].Y + rows[^1].Height, "the tag covers an offer"));
+        Assert.Equal(Enumerable.Range(1, 7).Select(i => CareerContractsPage.OfferRowPrefix + i.ToString(System.Globalization.CultureInfo.InvariantCulture)), rows.Select(r => r.Key));
+        Assert.All(rows, r => Assert.True(OnPage(r, right: false) && r.Y + r.Height <= CareerLogbookChrome.PageFoot, r.Key));
 
         // The wheel takes it back to its top.
         shell.Step(new MenuCommands { Pointer = new MenuPointer(rows[0].X + 10f, rows[0].Y + 10f, false, false, -50) });
         Assert.Equal(CareerContractsPage.OfferRowPrefix + "0", shell.Rows.First(r => r.Key.StartsWith(CareerContractsPage.OfferRowPrefix, StringComparison.Ordinal)).Key);
+    }
+
+    [Fact]
+    public void TheContractsSpread_HangsTheTagBesideTheFocusedOffer_BelowWhereItFitsElseAbove_PinnedToTheRow()
+    {
+        var shell = Bridge(logbook: true, out var career);
+        var state = career.Current!;
+        state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, Zeppelin.MaxLevel);
+        state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
+        var hiding = state.Voyage.Board.Offers.MaxBy(o => CareerContractsContent.Revealed(state, o, career.Weather).Count)!;
+        Assert.NotEmpty(CareerContractsContent.Revealed(state, hiding, career.Weather));
+        state.Voyage.Board.Restore(200, Enumerable.Range(0, 7).Select(k => hiding with { Id = 100 + k }));
+        Press(shell, OriginalLogbookScreen.TabKey(1));
+
+        // First, middle and last: the tag never lies on its row, hangs below while it fits on the page, else above.
+        foreach (int at in new[] { 0, 3, 6 })
+        {
+            var row = Row(shell, CareerContractsPage.OfferRowPrefix + at.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            ((IOriginalScreenHost)shell).FocusKey(row.Key);
+            var body = TagBody(shell);
+            Assert.False(body.Y < row.Y + row.Height && row.Y < body.Y + CareerLogbookChrome.TagHeight, $"the tag covers offer {at}");
+            Assert.Equal(at < 6, body.Y > row.Y);
+            Assert.True(body.Y >= CareerLogbookChrome.PageY && body.Y + CareerLogbookChrome.TagHeight <= CareerLogbookChrome.PageFoot, $"offer {at}'s tag leaves the page");
+            AssertTagPinned(shell, (row.X + row.Width - CareerLogbookChrome.TagPinInset, at < 6 ? row.Y + row.Height : row.Y));
+        }
     }
 
     [Fact]
@@ -981,6 +1029,11 @@ public class OriginalLogbookTests
         Assert.Equal("day " + state.Day.ToString(System.Globalization.CultureInfo.InvariantCulture) + "  Event", rows[0].Label);
         Assert.All(rows, r => Assert.True(OnPage(r, right: true), r.Key));
         Assert.Contains("debt $50", right);
+
+        // Plain entries: an entry's words in the left page's plain type, as its amount and the kinds are, not bold row type.
+        var label = Lines(shell, page: true).Single(l => l.Text == rows[0].Label);
+        Assert.Equal((CareerLogbookChrome.DetailSize, false), (label.Size, label.Bold));
+        Assert.Contains(Lines(shell, page: false), l => l.Text == kinds[0].Kind && l.Size == label.Size && !l.Bold);
 
         // No heat or fame, and a press on an entry changes nothing.
         Assert.DoesNotContain(Lines(shell), l => l.StartsWith("Heat", StringComparison.Ordinal) || l.StartsWith("Fame", StringComparison.Ordinal));
@@ -1048,6 +1101,38 @@ public class OriginalLogbookTests
         float edge = CareerLogbookChrome.TextX(right) + CareerLogbookChrome.TextWidth;
         return shell.Compose().Overlays.SelectMany(o => o.Fills)
             .SingleOrDefault(f => f.X > edge && f.X < edge + 24f && f.Width < 8f && f.Opacity == 1f);
+    }
+
+    // A point of a turned panel where the turn about its pivot lays it on the board.
+    private static (float X, float Y) Turned(CSVM.UI.Boards.BoardPanel panel, (float X, float Y) point)
+    {
+        double angle = panel.Revs * 2.0 * Math.PI;
+        float dx = point.X - panel.Pivot.X, dy = point.Y - panel.Pivot.Y;
+        return (panel.Pivot.X + (float)((dx * Math.Cos(angle)) - (dy * Math.Sin(angle))), panel.Pivot.Y + (float)((dx * Math.Sin(angle)) + (dy * Math.Cos(angle))));
+    }
+
+    // The string tag's body's top left, inside its picture's margin.
+    private static (float X, float Y) TagBody(OriginalShell shell)
+    {
+        var tag = Assert.Single(shell.Compose().Overlays.SelectMany(o => o.Pictures), p => p.Art.Name.EndsWith("string_tag.png.bin", StringComparison.Ordinal));
+        return (tag.X + 20f, tag.Y + 20f);
+    }
+
+    // A square panel's tag: one pin's head on the anchor and one on the tag's corner nearest it. A smoothed thread runs
+    // from one to the other.
+    private static void AssertTagPinned(OriginalShell shell, (float X, float Y) anchor)
+    {
+        var body = TagBody(shell);
+        var corner = CareerLogbookChrome.TagCorner(body.X, body.Y, anchor);
+        var board = shell.Compose();
+        var pins = board.Overlays.SelectMany(o => o.Pictures).Where(p => p.Art.Name.EndsWith("pin_objective.png.bin", StringComparison.Ordinal))
+            .Select(p => (X: p.X + (p.Width / 2f), Y: p.Y + (p.Height / 2f))).ToList();
+        Assert.Equal(2, pins.Count);
+        Assert.Contains(pins, p => Math.Abs(p.X - anchor.X) < 0.01f && Math.Abs(p.Y - anchor.Y) < 0.01f);
+        Assert.Contains(pins, p => Math.Abs(p.X - corner.X) < 0.01f && Math.Abs(p.Y - corner.Y) < 0.01f);
+        var thread = board.Overlays.SelectMany(o => o.Strokes).Where(s => s.Smooth).ToList();
+        Assert.True(Math.Abs(thread[0].X1 - anchor.X) < 0.01f && Math.Abs(thread[0].Y1 - anchor.Y) < 0.01f);
+        Assert.True(Math.Abs(thread[^1].X2 - corner.X) < 0.01f && Math.Abs(thread[^1].Y2 - corner.Y) < 0.01f);
     }
 
     // The Standing spread's faction rows on one page.

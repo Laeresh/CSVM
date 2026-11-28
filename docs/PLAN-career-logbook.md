@@ -952,6 +952,14 @@ skip, event and scuttle cases among them, unchanged); `-Filter career` 26 engine
 `-Filter menu-original` 36 passed. The career engine suites drive flights and the debrief, not the
 bridge's rows, so the hub's travel, wait and skip cases are the unit tests above.
 
+*The tag's thread (after C27).* Asked "what happened to the thread? can you create a small pin
+without a number that holds both ends and is connected by a thread", the port's tag lost the
+prototype's fixed curl and eyelet (`string_tag` re-rendered without them, the only slot changed).
+`CareerLogbookChrome.ComposeTag` pins it: a small `pin_objective` without its number (20 square) on
+the port's city, another on the tag's corner nearest it, and a sagging thread between them, all at
+the card's tilt, the anchor unturned into the card's frame so its pin lands on the city. The pin
+covers part of the city it labels. Capture `tags/chart-tag`.
+
 **Verified.** The complete battery on the career branch at 373bd3240, which holds every item from A2 to B15, passed in 295.7 s: units 9676 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
@@ -1041,6 +1049,20 @@ the other offer hiding the most focused with its tag), `contracts-taken`
 terms line).
 
 **Look check.** The user judged the captures (the chart, an offer picked, a contract taken, Barstow's board): the text size (heading 22, row 15, detail 13), the open log's size against the chart and the tab rail all stay as they are. Wave C reuses the spread metrics unchanged.
+
+*The board fills its page (after C27).* "What is below the contracts? there is a lot of empty space."
+and "the tag can move up or down so it does not cover the focused contract." The offers now run to
+the page's foot, seven at the B15 pitch, and a longer board scrolls (C27's `Scroll` and bar). The
+reveals tag has no reserved room: it hangs over the list beside the focused offer
+(`CareerLogbookChrome.TagTop`), 22 below it while it fits on the page, else 22 above, never on it,
+laid as a page of its own over the other offers' words. Its thread is pinned to the row's end (the
+bottom edge under a tag below, the top over one above) and to the tag's nearest corner (see B14).
+Poses `career:contracts-tag-first` and `contracts-tag-last`: Hollywood's six offers with a full
+radio room, the first picked, the second or the last focused. Captures `tags/contracts-tag-below`
+and `tags/contracts-tag-above`. *Runs on lb-tags (the tags, the thread and C28's plain entries):*
+units `OriginalLogbookTests`, `OriginalCareerTests`, `OriginalCoverageTests`, `PageOverlayTests`,
+`LogbookArtTests` and `ComposedBoard*`, 105 passed; `-Filter career` 26 passed; `-Filter
+menu-original` 36 passed, engine errors clean.
 
 **Verified.** The complete battery on the career branch at 373bd3240, which holds every item from A2 to B15, passed in 295.7 s: units 9676 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
@@ -1356,6 +1378,12 @@ thumb in the lower three quarters of its track, the board's from its second fift
 `chart-hunted` (`career:chart-hunted`: COMING EVENTS reads "Hunted region: Northwest" over "Next
 payday: day 7", the heat watch at 80, Hollywood's tag saying the law has closed the port).
 
+*The tag's thread.* After the user's "what happened to the thread?" (B14), the Standing tag is pinned
+too: a small pin on the focused row's edge facing the tag, at the row's foot so the tier word stays
+clear, another on the tag's nearest corner, the thread between them crossing the gutter. The tag
+hangs on the other page, so it cannot cover its own row and keeps its place. Capture
+`tags/standing-tag`.
+
 **Verified.** The complete battery on the career branch at 73600b9a0, which holds C21, C27, C28, C32 and C33 with the genworld biome merge, passed in 541.6 s: units 9696 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
@@ -1436,6 +1464,11 @@ LEDGER Cash $3,825, Debt $24,500 over those four entries) and `ledger-payday`
 (`career:ledger-payday`, day 29: In $1,240, Out $2,175, the Sale in ink over day 28's payday in red;
 THE LEDGER Cash $5,240, Debt $22,939, "1 to 17 of 18" with the bar, from the day 29 sale down to day
 7's upkeep, the day 8 contract fee among them).
+
+*Plain entries.* The right page's entries read heavier than the left's; the user chose "Plain
+entries": an entry's day and category are in the left page's plain detail type, not bold row type
+(`CareerLogbookChrome.ComposeListRow` with `plain`), like its amount and the week's kinds. The
+cash and debt lines keep the row type the week's In and Out have. Capture `tags/ledger`.
 
 **Verified.** The complete battery on the career branch at 73600b9a0, which holds C21, C27, C28, C32 and C33 with the genworld biome merge, passed in 541.6 s: units 9696 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
