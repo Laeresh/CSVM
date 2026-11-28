@@ -220,8 +220,15 @@ internal static class MenuLaunchReturnSuites
             var launch = run.Expect<LaunchExit>();
             ctx.Check(launch is { Mode: MenuMode.Free, Chapter: "C1", Seats.Count: 1 },
                 $"FLY leaves as one Free LaunchExit for C1 with one seat ({launch?.Chapter}, {launch?.Seats.Count})");
+            if (launch != null)
+            {
+                // The aid chose the screen, the launch's own return chooses the way back.
+                run.Show(MenuReturnDestination.ForLaunch(launch));
+                ctx.Check(shell.Screen == OriginalScreen.FreeFlight, $"the aid's launch returns as any Free Flight does ({Origin(launch)}, {shell.Screen})");
+            }
+
             run.Show(MenuReturnDestination.TopLevel);
-            ctx.Check(shell.Screen == OriginalScreen.TopLevel, $"the return lands on the top level, not on the aid's screen ({shell.Screen})");
+            ctx.Check(shell.Screen == OriginalScreen.TopLevel, $"the top level stands for the doors below ({shell.Screen})");
 
             OriginalFreeFlight(ctx, run, shell, fit);
             OriginalInstantAction(ctx, run, shell, fit);

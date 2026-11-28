@@ -56,10 +56,10 @@ The abreast starting grid and second `IFlightStarts`: slots fanned across one an
 lifted as one by the lowest terrain clearance, moved sideways within `MaxShiftSpacings` (else the
 least-bad line, warned) until every slot is `AiClearanceM` from the AI aircraft starts
 (`CampaignRosterPlan.AircraftStarts`; why 80 m: [aiPilot](../org/aiPilot.md) "The escort law").
-The anchor is `SpawnPicker`'s (`PLAYER_INIT`, the Instant Action lists, `--pos`), its heading the
-anchor's look-at pair, so `--direction` survives. Terrain is injected (`GameSession.GroundSampler()`); `startGrid.slotSpacing`/`groundClearance` are
-TUNE values. `GameSession` selects it for multiplayer campaign sessions alone; a stunt race starts
-every pilot on one point (`SharedSpawnStarts`), and solo and Dogfight keep their own paths.
+The anchor is `SpawnPicker`'s (`PLAYER_INIT`, the Instant Action lists, `--pos`), heading its
+look-at pair, so `--direction` survives. Terrain is injected (`GameSession.GroundSampler()`); slot
+spacing and ground clearance are TUNE values. Multiplayer campaign sessions alone use it; a stunt
+race starts every pilot on one point (`SharedSpawnStarts`), solo and Dogfight keep their own paths.
 
 ## src/Session/Roster/SharedSpawnStarts.cs
 A time-attack race's `IFlightStarts`: every pilot on the one spawn player 1 takes, position,

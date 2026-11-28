@@ -532,7 +532,8 @@ is re-read from is the presentation's own (`user://Profiles`, or the scratch sto
 a destination a graph lacks maps to the nearest one it has, with a logged warning when a named
 profile cannot be read. The `--menu=` aid is not a destination: it reaches the cold start alone (the
 launcher parks it, the factory reads it, the first `Show` consumes it), so a return after a flight is
-always a destination and never the aid's screen again.
+always a destination. The aid never chooses one, though the destination can be the screen it opened
+(a Free Flight launched from `--menu=free-flight` returns to Free Flight).
 
 ## The asset policy
 
