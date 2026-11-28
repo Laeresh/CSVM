@@ -39,8 +39,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private readonly CareerFeature _career;
     private readonly IOriginalScreenHost _host;
     private readonly CareerChrome _chrome;
-    private readonly CampaignLayout _campaignLayout;
-    private readonly Func<IReadOnlyList<int>> _captainPads;
+    private readonly CareerSortieHost _sorties;
 
     // The pages with a class of their own, each answering for its screen.
     private readonly CareerScrapbookPage[] _pages;
@@ -53,15 +52,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     private readonly CareerCrewPage _crew;
     private readonly CareerReputationPage _reputation;
     private readonly CareerPlanePickPage _pick;
-
-    // The sortie FLY opened and its three boards, null outside them.
-    private CareerSortieDraft? _sortie;
-    private CareerBriefingPage? _briefing;
-    private CareerFlightCheckPage? _check;
-    private CareerAmmoPage? _ammo;
-
-    // The flown sortie's debrief, null until a sortie lands on it.
-    private CareerDebriefPage? _debrief;
 
     /// <summary>The career screens over <paramref name="career"/>, drawn with
     /// <paramref name="layout"/>'s paper plaque strip, calling back into <paramref name="host"/>.
@@ -77,8 +67,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         _chrome = new CareerChrome(host, plaqueRow is { Art.Count: > 0 }
             ? new BoardArt(BoardArtLibrary.Ui, plaqueRow.Art[0], plaqueRow.Frames)
             : null);
-        _campaignLayout = CampaignLayout.Over(layout);
-        _captainPads = captainPads ?? (() => Array.Empty<int>());
+        _sorties = new CareerSortieHost(this, career, host, CampaignLayout.Over(layout), captainPads ?? (() => Array.Empty<int>()));
         _pages = new CareerScrapbookPage[]
         {
             _roster = new CareerRosterPage(this, career, _chrome),
@@ -99,31 +88,19 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public string Draft => _roster.Draft;
 
     /// <summary>The campaign board a sortie screen wears, which picks its palette; null elsewhere.</summary>
-    public CampaignScreen? Board => Page?.Screen;
+    public CampaignScreen? Board => _sorties.Page?.Screen;
 
     /// <summary>The sortie being readied, null outside its three boards.</summary>
-    public CareerSortieDraft? Sortie => _sortie;
+    public CareerSortieDraft? Sortie => _sorties.Sortie;
 
     /// <summary>Whether seat 0's typed characters feed the name box.</summary>
     internal bool CapturingText =>
         _host.Screen == OriginalScreen.CareerRoster && !_host.DialogOpen && _host.FocusedKey == CareerRosterPage.NameKey;
 
     /// <summary>The open drop-down on the ammo board, or null.</summary>
-    internal CampaignCombo? OpenCombo =>
-        Page is { } page && !_host.DialogOpen && _host.FocusedRow is >= 0 and var focus && focus < page.RowCount
-            && page.Combo(focus) is { Open: true } combo ? combo : null;
+    internal CampaignCombo? OpenCombo => _sorties.OpenCombo;
 
-    // The sortie board showing, or null on the scrapbook screens.
-    private ICampaignPage? Page => _host.Screen switch
-    {
-        OriginalScreen.CareerBriefing => _briefing,
-        OriginalScreen.CareerFlightCheck => _check,
-        OriginalScreen.CareerAmmo => _ammo,
-        OriginalScreen.CareerDebrief => _debrief,
-        _ => null,
-    };
-
-    // The moved scrapbook page showing, or null on a sortie board or a page still drawn here.
+    // The scrapbook page showing, or null on a sortie board.
     private CareerScrapbookPage? Scrapbook => Array.Find(_pages, p => p.Screen == _host.Screen);
 
     /// <summary>Whether <paramref name="aid"/> is a <c>--menu=career[:page]</c> value, whose career
@@ -140,21 +117,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
     /// <summary>Opens the debrief of a flown sortie whose result the open career already holds.
     /// False, opening nothing, when no career is open.</summary>
-    public bool ShowDebrief(CareerDebriefReturn debrief)
-    {
-        ArgumentNullException.ThrowIfNull(debrief);
-        if (_career.Current is not { } state)
-        {
-            return false;
-        }
-
-        _debrief = new CareerDebriefPage(state, debrief.Contract, debrief.Ending, debrief.Outcome, _campaignLayout, RoundsName, _career.RocketLabel)
-        {
-            Names = _career.Names,
-        };
-        _host.Open(OriginalScreen.CareerDebrief);
-        return true;
-    }
+    public bool ShowDebrief(CareerDebriefReturn debrief) => _sorties.ShowDebrief(debrief);
 
     /// <summary>Poses the <c>--menu=career[:page]</c> aid on the launcher's scratch store. The roster shows two gangs and a
     /// typed name. Every other page opens the first gang, posed as <c>docs/org/menu-inventory.md</c> lists. Prizes is the
@@ -366,7 +329,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
                 break;
             case "salvage":
                 PoseDebrief(state);
-                LeaveDebrief();
+                _sorties.LeaveDebrief();
                 break;
             case "prizes":
             case "prize-debrief":
@@ -380,7 +343,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
 
                 if (page == "prizes")
                 {
-                    LeaveDebrief();
+                    _sorties.LeaveDebrief();
                     _host.Open(OriginalScreen.CareerPort);
                     _port.TurnTo(CareerPortPage.SellPage);
                     _host.FocusKey(CareerPortPage.TradeRowPrefix + "1");
@@ -463,9 +426,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public void BuildRows(List<OriginalRow> rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
-        if (Page is { } page)
+        if (_sorties.Page is { } page)
         {
-            OriginalWidgets.PageRows(page, OpenCombo, row => page.Focusable(row) && RowLive(page, row), _campaignLayout, _host.Measure, rows);
+            _sorties.BuildRows(page, rows);
             return;
         }
 
@@ -490,13 +453,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public bool StepSideways(IReadOnlyList<OriginalRow> rows, int focus, int direction)
     {
         ArgumentNullException.ThrowIfNull(rows);
-        if (Page is not { } page || _host.DialogOpen || focus < 0 || focus >= rows.Count || rows[focus].Kind != OriginalRowKind.Dropdown)
-        {
-            return false;
-        }
-
-        page.Step(focus, direction);
-        return true;
+        return _sorties.StepSideways(rows, focus, direction);
     }
 
     /// <inheritdoc/>
@@ -506,9 +463,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     public MenuExit? Activate(OriginalRow row)
     {
         ArgumentNullException.ThrowIfNull(row);
-        if (Page is { } page)
+        if (_sorties.Page is { } page)
         {
-            return ActivateSortie(page, row);
+            return _sorties.Activate(page, row);
         }
 
         // A press skips the zeppelin's run on the map, raising the trip's event, then does what it does.
@@ -529,35 +486,10 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
         if (Scrapbook is { } scrapbook)
         {
             scrapbook.Back();
-            return true;
         }
-
-        switch (_host.Screen)
+        else
         {
-            case OriginalScreen.CareerBriefing:
-                _host.Open(OriginalScreen.CareerContracts);
-                break;
-            case OriginalScreen.CareerFlightCheck:
-                if (!_check!.Back())
-                {
-                    _host.Open(OriginalScreen.CareerBriefing);
-                }
-
-                break;
-            case OriginalScreen.CareerAmmo:
-                if (!_ammo!.Back())
-                {
-                    _ammo.Discard();
-                    _host.Open(OriginalScreen.CareerFlightCheck);
-                }
-
-                break;
-            case OriginalScreen.CareerDebrief:
-                LeaveDebrief();
-                break;
-            default:
-                OpenBridge();
-                break;
+            _sorties.Back();
         }
 
         return true;
@@ -574,9 +506,9 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             ComposeStatus(state, _map.StatusDay(state), layers);
         }
 
-        if (Page is { } page)
+        if (_sorties.Page is { } page)
         {
-            ComposeSortie(page, rows, focus, layers);
+            _sorties.Compose(page, rows, focus, layers);
             return;
         }
 
@@ -685,14 +617,7 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
     internal void AskEvent() => _bridge.AskEvent();
 
     /// <summary>Opens the sortie's three boards over a fresh draft, on the briefing.</summary>
-    internal void OpenSortie(CareerSortieDraft draft)
-    {
-        _sortie = draft;
-        _briefing = new CareerBriefingPage(draft, _campaignLayout);
-        _check = new CareerFlightCheckPage(draft, _campaignLayout);
-        _ammo = new CareerAmmoPage(draft, _campaignLayout);
-        _host.Open(OriginalScreen.CareerBriefing);
-    }
+    internal void OpenSortie(CareerSortieDraft draft) => _sorties.Open(draft);
 
     /// <summary>Opens the plane picker for flight check seat <paramref name="seat"/>, CHANGE PLANE's door.</summary>
     internal void OpenPicker(int seat) => _pick.Open(seat);
@@ -709,120 +634,6 @@ public sealed class OriginalCareerScreen : IOriginalScreenModule
             new(0, guns, 1, new Dictionary<string, int>(), OverLand: true, Bailed: true, ByGang: true),
             new(10, guns, 1, rockets, OverLand: false, Bailed: true, ByGang: true),
         };
-    }
-
-    // The debrief's way on: the salvage page while a pool waits, else the bridge.
-    private void LeaveDebrief()
-    {
-        _debrief = null;
-        OpenBridgeOrSalvage();
-    }
-
-
-    private string RoundsName(AmmoLine line) => CareerWords.RoundsName(_career, line);
-
-    // A sortie board's row, live unless it is FLY MISSION and the picks make no order. The debrief's
-    // QUEUE ALL is live while a plane can join the mechanic's queue, never once the career is over.
-    private bool RowLive(ICampaignPage page, int row) => page.Button(row).Button switch
-    {
-        BoardButton.FlyMission => _sortie?.Order(out _) != null,
-        BoardButton.QueueAllRepairs => _career.Current is { Finished: false } state && CareerHangarContent.CanQueueAll(state),
-        _ => true,
-    };
-
-    // A press on a sortie board: a field's list or a button, by the row's key.
-    private MenuExit? ActivateSortie(ICampaignPage page, OriginalRow row)
-    {
-        int focus = _host.FocusedRow;
-        if (OriginalWidgets.Entry(row.Key) != null)
-        {
-            OriginalWidgets.Highlight(OpenCombo, row.Key);
-            page.Accept(focus);
-            return null;
-        }
-
-        var rows = new List<OriginalRow>();
-        BuildRows(rows);
-        int index = rows.FindIndex(r => r.Key == row.Key);
-        if (index < 0 || index >= page.RowCount || !RowLive(page, index))
-        {
-            return null;
-        }
-
-        var reference = page.Button(index);
-        switch (reference.Button)
-        {
-            case BoardButton.None:
-                page.Accept(index);
-                break;
-            case BoardButton.ReturnToCabin:
-            case BoardButton.ReturnToBriefing:
-                _host.Open(reference.Button == BoardButton.ReturnToCabin ? OriginalScreen.CareerContracts : OriginalScreen.CareerBriefing);
-                break;
-            case BoardButton.GoToFlightCheck:
-            case BoardButton.CancelLoadout:
-                _ammo!.Discard();
-                _host.Open(OriginalScreen.CareerFlightCheck);
-                break;
-            case BoardButton.AcceptLoadout:
-                _ammo!.Commit();
-                _host.Open(OriginalScreen.CareerFlightCheck);
-                break;
-            case BoardButton.ChangeAmmo:
-                _sortie!.AmmoSeat = reference.Slot;
-                _ammo!.Discard();
-                _host.Open(OriginalScreen.CareerAmmo);
-                break;
-            case BoardButton.ChangePlane:
-                OpenPicker(reference.Slot);
-                break;
-            case BoardButton.FlyMission:
-                return Launch();
-            case BoardButton.Continue:
-                LeaveDebrief();
-                break;
-            case BoardButton.QueueAllRepairs:
-                _career.QueueAllRepairs();
-                break;
-        }
-
-        return null;
-    }
-
-    // The captain's seat flies its gang plane's build; the order carries every seat's loads.
-    private CareerSortieExit? Launch()
-    {
-        if (_sortie?.Order(out _) is not { } order)
-        {
-            return null;
-        }
-
-        var captain = _sortie.State.Planes[order.Seats[0].Plane].FlownBuild();
-        var seat = new MenuSeatChoice(StockAirframes.Node(captain.Airframe), _captainPads(), order.Seats[0].Fit(), captain);
-        return new CareerSortieExit(order.Contract, order.Wingmen, new[] { seat }, order);
-    }
-
-    // A sortie board as the campaign's shared board component draws it, a row the screen refuses
-    // drawn on its strip's disabled frame.
-    private void ComposeSortie(ICampaignPage page, IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
-    {
-        int pageFocus = _host.DialogOpen ? _host.FocusBeforeDialog : focus;
-        bool pressed = !_host.DialogOpen && _host.PressedRow >= 0 && _host.PressedRow == focus;
-        string detail = pageFocus >= 0 && pageFocus < page.RowCount ? page.Detail(pageFocus) : string.Empty;
-        var board = CampaignBoards.For(page, pageFocus, pressed, detail, null, _campaignLayout);
-        layers.Backdrop.AddRange(board.Backdrop);
-        layers.Fills.AddRange(board.Fills);
-        layers.Pictures.AddRange(board.Pictures);
-        layers.Strokes.AddRange(board.Strokes);
-        foreach (var plaque in board.Plaques)
-        {
-            bool live = plaque.Row < rows.Count && rows[plaque.Row].Enabled;
-            layers.Plaques.Add(live ? plaque : plaque with { Frame = 0 });
-        }
-
-        layers.Notes.AddRange(board.Notes);
-        layers.Overlays.AddRange(board.Overlays);
-        layers.Lines.AddRange(board.Lines);
     }
 
     // The debrief aid: a strike won with one secondary by a gang grown to every seat. The first plane

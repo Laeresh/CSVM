@@ -673,6 +673,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/CareerSalvageContent.cs`, what the salvage page shows: the items' names, a take's refusal, the sale prices and the picks left.
 - `src/UI/Menu/Original/CareerPlanePickPage.cs`, the flight check's plane picker: every gang plane in one scrolled table, a fit one seated on the press.
 - `src/UI/Menu/Original/CareerPlanePickContent.cs`, what the plane picker shows: its heading and each plane's cells.
+- `src/UI/Menu/Original/CareerSortieHost.cs`, the career's sortie boards and debrief: the briefing, flight check and ammo boards over a sortie draft, FLY MISSION's exit and the debrief's way on.
 - `src/UI/Menu/Original/CareerBridgePage.cs`, the career's bridge: the gang's lines, the skip and event sortie rows, the plaques to every page, WAIT A DAY, SCUTTLE and a pending event's box.
 - `src/UI/Menu/Original/CareerBridgeContent.cs`, what the bridge shows: its lines, the skip row's label, the event sortie's row, WAIT A DAY's state and the event box's text.
 - `src/UI/Menu/Original/CareerRosterPage.cs`, the career's gang roster: the saved gangs, the new gang's name box and START.
