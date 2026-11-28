@@ -2909,7 +2909,7 @@ internal static class CareerSuites
             StepLive(session);
         }
 
-        ctx.Check(session.ZeppelinHulls.IsDead(career.ClientHull!.Node) && career.Ending is { PrimaryMet: false, CaptainDown: false, Quit: false },
+        ctx.Check(session.ZeppelinHulls!.IsDead(career.ClientHull!.Node) && career.Ending is { PrimaryMet: false, CaptainDown: false, Quit: false },
             $"the client's gas bags down lose the defence unpaid ({session.ZeppelinHulls.SurvivorsOf(career.ClientHull!.Node)} bag(s) standing, {career.Ending})");
     }
 
