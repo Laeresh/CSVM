@@ -1271,10 +1271,10 @@ prototype's tiers or its -10 and 25 colour lines are used. No save change and no
 
 *The user's answers on the first captures.* The rivals keep their own RIVALS page and the focus tag
 hangs where it does. "Remove heat from the page. That's what we have the pocket watches for. Are
-those lists scrollable?" So the heat, fame and hunt lines left the spread, and the lists scroll. The
-hunted region, the one line the stopwatches do not carry, went with them: no logbook screen shows it
-now (the scrapbook's Reputation page still does, through `HeatLines`). Where it should stand is the
-user's call.
+those lists scrollable?" So the heat, fame and hunt lines left the spread, and the lists scroll. On
+the scrolled captures the user put the hunted region, the one line the stopwatches do not carry, on
+the chart's COMING EVENTS note while a hunt is on, and asked "Add a scroll bar": each list that
+scrolls has a slim bar, the count at the heading kept.
 
 By file:
 - `UI/Menu/Original/CareerStandingSpread.cs` (new, with its `.uid`): the page. A row
@@ -1291,11 +1291,19 @@ By file:
   `ScrapbookAction`. `Reveal` scrolls a faction's row into view for a pose.
 - `UI/Menu/Original/CareerLogbookChrome.cs`: `Scroll`, the logbook's scrolled list, which C22's crew
   list can take as well. Entries at one pitch between a top and a foot on one page; as many as fit
-  show (`Shown`, `Y`), and the shell's own `OriginalList` machinery moves the rest (`List`, no bar):
-  the wheel over the list, and a walk off either end through `OriginalFocus.Move`, which scrolls a
-  row and lands on the entry now where the focus stood (hence the one pitch). `Reveal` brings an
-  entry into view, `ComposeCount` writes "1 to 5 of 7" at the heading's right end, faded. It reuses
+  show (`Shown`, `Y`), and the shell's own `OriginalList` machinery moves the rest (`List`): the
+  wheel over the list, a walk off either end through `OriginalFocus.Move`, which scrolls a row and
+  lands on the entry now where the focus stood (hence the one pitch), and a drag on the thumb, the
+  shell's own thumb drag for any `ListWindow` with one. `Reveal` brings an entry into view,
+  `ComposeCount` writes "1 to 5 of 7" at the heading's right end, faded, and `ComposeBar` draws the
+  bar in the paper's margin right of the writing, in plain fills like the gauges: a faint track the
+  window's height and a 4-wide thumb (12-wide grip) sized and placed by
+  `ListWindow.ThumbHeightFor` and `ThumbYFor`. A list that fits has neither count nor bar. It reuses
   `CareerChrome.Shown`, the scrapbook tables' clamp.
+- `UI/Menu/Original/CareerChartContent.cs`: `Coming` adds "Hunted region: Northwest" (the
+  Reputation page's own words in `HeatLines`) after the defence and event lines while
+  `Notoriety.HuntedRegion` stands, that is heat at the closed line with a heat region; the COMING
+  EVENTS card keeps its tilt.
 - `UI/Menu/Original/CareerContractsSpread.cs`: the board's offers are a `Scroll` ending above the
   reveals tag's room, so five show at the B15 pitch and a sixth or seventh scrolls instead of
   closing the rows up; the tag hangs under the last offer showing and covers none (its `ponytail:`
@@ -1310,7 +1318,8 @@ By file:
   and away, the hated nation focused) opens `CareerReputation`, which the logbook owns, so it lands on
   the spread as `:hangar` does. `Pose` takes `career:standing-rivals`: that aid with two of the
   crew's rolled pilots defected to the last rival (`Rivals.Join`), so the rivals run past their
-  page, scrolled to that gang with its row focused.
+  page, scrolled to that gang with its row focused. `career:chart-hunted` is `career:chart` with heat
+  80 over the Northwest.
 - Tests in `CSVM.Tests/OriginalLogbookTests.cs`: the spread writes no heat or fame line; every
   gauged faction is a row, keyed in `Met`'s order first; each rival's row is on the right page under
   its `Gang` head with its strength line and a captive ace's phrase; the hated nation's row is on the
@@ -1320,13 +1329,17 @@ By file:
   its count, a walk down off its last row lands on the next entry now on the page, no row or line
   passes the page's foot, and the wheel takes it back to its top. A seven-offer board shows five
   with "1 to 5 of 7", the walk off the fifth brings the sixth into view, the tag hangs clear of the
-  offers, and the wheel returns it to the top.
+  offers, and the wheel returns it to the top. Each scrolled list's bar thumb stands at its track's
+  head, the board's 5/7 of the window tall, and moves down with the walk; the Standing spread whose
+  lists fit draws no bar. COMING EVENTS names the hunted region at heat 80 and not at heat 60 with the
+  same heat region.
 - Docs: a new `CareerStandingSpread` entry with its index bullet; the `CareerReputationContent`,
-  `CareerContractsSpread` and `CareerLogbookChrome` entries; the `--career-logbook` bullet in
-  `docs/cli.md` names the `reputation` and `standing-rivals` poses.
+  `CareerContractsSpread`, `CareerLogbookChrome` and `CareerChartContent` entries; the
+  `--career-logbook` bullet in `docs/cli.md` names the `chart-hunted`, `reputation` and
+  `standing-rivals` poses.
 
 *Runs on lb-c27:* units `OriginalLogbookTests`, `OriginalCareerTests`, `OriginalCoverageTests`,
-`PageOverlayTests` and `LogbookArtTests`, 88 passed; `-Filter career` 26 engine suites passed;
+`PageOverlayTests` and `LogbookArtTests`, 89 passed; `-Filter career` 26 engine suites passed;
 `-Filter menu-original` 36 passed, engine errors clean.
 
 *The captures* (`RunProbe.ps1 -Resolution 1920x1080 --menu=career:<pose> --career-logbook
@@ -1337,7 +1350,11 @@ lines; all four rivals on the right, an ace a line, Black Hat disliked -30; Paci
 over Medusa's block), `standing-rivals` (`career:standing-rivals`: RIVALS "2 to 4 of 4", Broadway
 Bomber, Medusa and Black Hat with its six aces, the last two the defectors, Black Hat focused with
 its tag on the left page) and `contracts-hollywood` (`career:contracts-hollywood`: a six-offer board
-at "2 to 6 of 6", scrolled to the picked desert escort, washed, THE JOB on the right).
+at "2 to 6 of 6", scrolled to the picked desert escort, washed, THE JOB on the right), both from
+before the bar; `standing-rivals-bar` and `contracts-bar` (the same poses with the bar: the rivals'
+thumb in the lower three quarters of its track, the board's from its second fifth down) and
+`chart-hunted` (`career:chart-hunted`: COMING EVENTS reads "Hunted region: Northwest" over "Next
+payday: day 7", the heat watch at 80, Hollywood's tag saying the law has closed the port).
 
 **Verified.** <pending orchestrator run>
 

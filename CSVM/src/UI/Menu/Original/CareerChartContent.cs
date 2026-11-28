@@ -37,8 +37,8 @@ internal static class CareerChartContent
         return lines;
     }
 
-    /// <summary>The coming events, each on its day. First what waits before any day passes, then the payday, the
-    /// shop's front job, the hurt captain and the shipyard's work: the events
+    /// <summary>The coming events, each on its day. First what waits before any day passes, and the hunted region while
+    /// the law hunts one. Then the payday, the shop's front job, the hurt captain and the shipyard's work: the events
     /// <see cref="CareerState.NextEvent"/> chooses from.</summary>
     public static List<string> Coming(CareerState state)
     {
@@ -57,6 +57,12 @@ internal static class CareerChartContent
         if (state.Jobs.PendingEvent != null)
         {
             lines.Add("An event waits on the bridge.");
+        }
+
+        // The stopwatch shows heat but not where the law hunts; the Reputation page's words for it.
+        if (state.Notoriety.HuntedRegion is { } region)
+        {
+            lines.Add("Hunted region: " + CareerWords.Words(region));
         }
 
         lines.Add(string.Format(CultureInfo.InvariantCulture, "Next payday: day {0}", state.NextPayday));

@@ -816,11 +816,14 @@ public class OriginalLogbookTests
         Assert.True(tagAt > overlays.FindIndex(o => o.Lines.Any(l => l.Text.StartsWith("Strength ", StringComparison.Ordinal))));
         Assert.DoesNotContain(overlays[tagAt].Lines, l => l.Text.StartsWith("Strength ", StringComparison.Ordinal));
 
-        // No two rows overlap.
+        // No two rows overlap, and both lists fit their pages, so neither has a bar.
         foreach (var (a, b) in rows.SelectMany((a, i) => rows.Skip(i + 1).Select(b => (a, b))))
         {
             Assert.False(a.X < b.X + b.Width && b.X < a.X + a.Width && a.Y < b.Y + b.Height && b.Y < a.Y + a.Height, $"{a.Key} overlaps {b.Key}");
         }
+
+        Assert.Null(Thumb(shell, right: false));
+        Assert.Null(Thumb(shell, right: true));
     }
 
     [Fact]
@@ -853,10 +856,14 @@ public class OriginalLogbookTests
             Assert.DoesNotContain(shell.Rows, r => r.Key == Key(list[shown.Count]));
             Assert.Contains("1 to " + shown.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) + " of " + list.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), Lines(shell));
 
-            // A walk down off the last row showing scrolls the list a row and lands on the next, now on the page.
+            // The bar's thumb stands at the head of its track. A walk down off the last row showing scrolls the list a row.
+            // It lands on the next row, now on the page, and the thumb moves down.
+            var thumb = Thumb(shell, right)!;
+            Assert.Equal(shell.Lists.Single(l => l.Key == (right ? CareerReputationPage.RivalListKey : CareerScrapbookPage.ListKey)).Window.TrackTop, thumb.Y);
             ((IOriginalScreenHost)shell).FocusKey(shown[^1].Key);
             shell.Step(new MenuCommands { MoveY = 1 });
             Assert.Equal(Key(list[shown.Count]), shell.FocusedKey);
+            Assert.True(Thumb(shell, right)!.Y > thumb.Y);
             Assert.All(StandingRows(shell, right), r => Assert.True(OnPage(r, right) && r.Y + r.Height <= CareerLogbookChrome.PageFoot, r.Key));
             Assert.All(Lines(shell, page: right), l => Assert.True(l.Y + l.Size <= CareerLogbookChrome.PageFoot, l.Text));
 
@@ -879,9 +886,13 @@ public class OriginalLogbookTests
         var shown = shell.Rows.Where(r => r.Key.StartsWith(CareerContractsPage.OfferRowPrefix, StringComparison.Ordinal)).ToList();
         Assert.Equal(5, shown.Count);
         Assert.Contains("1 to 5 of 7", Lines(shell));
+        var thumb = Thumb(shell, right: false)!;
+        Assert.Equal(shown[0].Y, thumb.Y);
+        Assert.Equal(5f / 7f * 5f * (shown[1].Y - shown[0].Y), thumb.Height, 2);
         ((IOriginalScreenHost)shell).FocusKey(shown[^1].Key);
         shell.Step(new MenuCommands { MoveY = 1 });
         Assert.Equal(CareerContractsPage.OfferRowPrefix + "5", shell.FocusedKey);
+        Assert.True(Thumb(shell, right: false)!.Y > thumb.Y);
         var rows = shell.Rows.Where(r => r.Key.StartsWith(CareerContractsPage.OfferRowPrefix, StringComparison.Ordinal)).ToList();
         Assert.Equal(Enumerable.Range(1, 5).Select(i => CareerContractsPage.OfferRowPrefix + i.ToString(System.Globalization.CultureInfo.InvariantCulture)), rows.Select(r => r.Key));
         Assert.All(rows, r => Assert.True(OnPage(r, right: false), r.Key));
@@ -893,6 +904,30 @@ public class OriginalLogbookTests
         // The wheel takes it back to its top.
         shell.Step(new MenuCommands { Pointer = new MenuPointer(rows[0].X + 10f, rows[0].Y + 10f, false, false, -50) });
         Assert.Equal(CareerContractsPage.OfferRowPrefix + "0", shell.Rows.First(r => r.Key.StartsWith(CareerContractsPage.OfferRowPrefix, StringComparison.Ordinal)).Key);
+    }
+
+    [Fact]
+    public void TheComingEvents_NameTheHuntedRegion_OnlyWhileTheHuntIsOn()
+    {
+        var shell = Bridge(logbook: true, out var career);
+        var state = career.Current!;
+        Assert.DoesNotContain(Lines(shell), l => l.StartsWith("Hunted region", StringComparison.Ordinal));
+
+        (state.Notoriety.Heat, state.Notoriety.HeatRegion) = (80, CareerRegion.Northwest);
+        Assert.Contains("Hunted region: Northwest", CareerChartContent.Coming(state));
+        Assert.Contains("Hunted region: Northwest", Lines(shell));
+
+        // Below the closed line the region is only where the heat was earned; no hunt, no line.
+        state.Notoriety.Heat = 60;
+        Assert.DoesNotContain(Lines(shell), l => l.StartsWith("Hunted region", StringComparison.Ordinal));
+    }
+
+    // The opaque thumb of a scrolled list's bar in the margin right of a page's writing, or null without a bar.
+    private static BoardFill? Thumb(OriginalShell shell, bool right)
+    {
+        float edge = CareerLogbookChrome.TextX(right) + CareerLogbookChrome.TextWidth;
+        return shell.Compose().Overlays.SelectMany(o => o.Fills)
+            .SingleOrDefault(f => f.X > edge && f.X < edge + 24f && f.Width < 8f && f.Opacity == 1f);
     }
 
     // The Standing spread's faction rows on one page.

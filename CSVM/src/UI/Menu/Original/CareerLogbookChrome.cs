@@ -336,6 +336,14 @@ internal sealed class CareerLogbookChrome
     /// </summary>
     internal sealed class Scroll
     {
+        // The bar in the page's margin: its gap from the writing and its drawn width. The thumb's wider grip and least
+        // height, and the track's faint bed.
+        private const float BarGap = 6f;
+        private const float BarWidth = 4f;
+        private const float BarHit = 12f;
+        private const float ThumbFloor = 14f;
+        private const float BarBed = 0.2f;
+
         private readonly string _key;
         private readonly bool _right;
         private readonly float _from;
@@ -357,15 +365,24 @@ internal sealed class CareerLogbookChrome
         /// <summary>The top of entry <paramref name="index"/>'s block, where a showing one stands.</summary>
         public float Y(int index, float pitch) => _from + ((index - _top) * pitch);
 
-        /// <summary>The list for the shell's wheel and walk, its window the rows' span over the entries that show.
-        /// It has no bar.</summary>
-        public OriginalList List(int count, float pitch)
+        /// <summary>The list for the shell's wheel, walk and thumb drag, its window the rows' span over the entries that
+        /// show. A list that runs past its window has a bar in the paper's margin beside the writing.</summary>
+        public OriginalList List(int count, float pitch) => new(_key, Window(count, pitch), top => _top = top);
+
+        /// <summary>The bar beside a list that scrolls, in plain fills: a faint track the window's height. On it the
+        /// thumb is sized and placed as the part that shows. Nothing while the whole list fits.</summary>
+        public void ComposeBar(BoardLayers layers, int count, float pitch)
         {
-            int rows = Math.Min(count, Fits(pitch));
-            float x = TextX(_right) - 4f, width = TextWidth + 8f, height = rows * pitch;
-            _top = Math.Clamp(_top, 0, Math.Max(0, count - rows));
-            return new OriginalList(_key, new ListWindow(x, _from - 2f, width, height, x + width, _from, 0f, 0f, _from, height, count, rows, _top),
-                top => _top = top);
+            ArgumentNullException.ThrowIfNull(layers);
+            var window = Window(count, pitch);
+            if (!window.Scrolls)
+            {
+                return;
+            }
+
+            float x = window.ThumbX + ((window.ThumbWidth - BarWidth) / 2f);
+            layers.Fills.Add(new BoardFill(x, window.TrackTop, BarWidth, window.TrackHeight, Faded.R, Faded.G, Faded.B, BarBed));
+            layers.Fills.Add(new BoardFill(x, window.ThumbY, BarWidth, window.ThumbHeight, Faded.R, Faded.G, Faded.B));
         }
 
         /// <summary>Scrolls entry <paramref name="index"/> into view, the least way.</summary>
@@ -386,6 +403,17 @@ internal sealed class CareerLogbookChrome
                 layers.Lines.Add(new BoardLine(string.Format(CultureInfo.InvariantCulture, "{0} to {1} of {2}", _top + 1, _top + rows, count),
                     TextX(_right), HeadingTop + 6f, TextWidth, DetailSize, BoardInk.Row, Justify: BoardJustify.Right, Colour: Faded));
             }
+        }
+
+        // The rows' span over the entries that show, the bar's track the same height in the margin right of the writing.
+        private ListWindow Window(int count, float pitch)
+        {
+            int rows = Math.Min(count, Fits(pitch));
+            float x = TextX(_right) - 4f, width = TextWidth + 8f, height = rows * pitch, top = _from - 2f;
+            _top = Math.Clamp(_top, 0, Math.Max(0, count - rows));
+            float thumb = ListWindow.ThumbHeightFor(height, rows, count, ThumbFloor);
+            return new ListWindow(x, top, width, height, TextX(_right) + TextWidth + BarGap, ListWindow.ThumbYFor(top, height, thumb, _top, count - rows),
+                count > rows ? BarHit : 0f, thumb, top, height, count, rows, _top);
         }
     }
 }

@@ -114,6 +114,7 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
         float left = TextX(right: false), right = TextX(right: true);
         ComposeHeading(layers, "CONTRACT BOARD", right: false);
         _offers.ComposeCount(layers, offers.Count, OfferPitch);
+        _offers.ComposeBar(layers, offers.Count, OfferPitch);
         foreach (int i in _offers.Shown(offers.Count, OfferPitch))
         {
             float y = _offers.Y(i, OfferPitch) + SidesDrop;

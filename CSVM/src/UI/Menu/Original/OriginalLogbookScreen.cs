@@ -141,9 +141,16 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return true;
         }
 
-        if (aid != CareerPoseAid.Aid + ":chart" || !_scrapbook.Pose(CareerPoseAid.Aid + ":map"))
+        bool hunted = aid == CareerPoseAid.Aid + ":chart-hunted";
+        if ((aid != CareerPoseAid.Aid + ":chart" && !hunted) || !_scrapbook.Pose(CareerPoseAid.Aid + ":map"))
         {
             return false;
+        }
+
+        // The hunt on: heat past the closed line over the Northwest, so COMING EVENTS names the hunted region.
+        if (hunted)
+        {
+            (_career.Current!.Notoriety.Heat, _career.Current.Notoriety.HeatRegion) = (80, CareerRegion.Northwest);
         }
 
         OpenTab(0);

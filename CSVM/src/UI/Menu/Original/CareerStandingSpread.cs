@@ -100,6 +100,8 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
         ComposeHeading(layers, "RIVALS", right: true);
         _factions.ComposeCount(layers, factions.Count, FactionPitch);
         _gangs.ComposeCount(layers, gangs.Count, GangPitch(state));
+        _factions.ComposeBar(layers, factions.Count, FactionPitch);
+        _gangs.ComposeBar(layers, gangs.Count, GangPitch(state));
         if (gauged.Count == 0)
         {
             Write(layers, "No faction has dealt with the gang yet.", left, BodyTop, TextWidth, DetailSize, bold: false, Faded);
