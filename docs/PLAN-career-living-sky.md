@@ -246,7 +246,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 6. ☐ Events: the data format, the triggers, and about 15 events
 7. ☐ The Brig: recruit and release
 8. ☐ The debt collectors and the end of a career
-9. ☐ Enemies fly their faction's airframes
+9. ☑ Enemies fly their faction's airframes
 
 ### Wave B, the sky in flight
 
@@ -604,7 +604,13 @@ save reloads as finished; an ambush's base defence still only cripples. `-Filter
 **⚠ Traps.** The career store must never write `user://Careers` from a test. The career-over state
 must not delete the save.
 
-## A9 ☐ Enemies fly their faction's airframes
+## A9 ☑ Enemies fly their faction's airframes
+
+**Landed** in 5f10e7faa: `MissionGenerator.EnemyAirframes` draws each enemy uniformly over the target faction's Instant Action aircraft (`Factions.AirframesOf`), else over the airframes whose unlock threshold `CareerTunes.UnlockedByThreat` reaches (3, 7, 11, 15, 19 per skull, provisional: threat 1 is Devastator, Kestrel, Balmoral and Peacemaker, threat 5 all eleven). One draw on the old index; `CareerSortieSpec.Target` carries the faction so a menu sortie matches its board contract. No pinned seed needed a re-pin. `Cargo.FoundAirframe` still weighs a found plane by the threshold.
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** A contract's enemies fly the planes their faction flies: Black Hat's Hoplites, Brigands
 and Warhawks, Medusa's Brigands and Kestrels, the British Balmorals and Peacemakers. A faction with
