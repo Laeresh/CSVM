@@ -117,4 +117,22 @@ public class GeneratedMapTests
 
         Assert.False(map.TryProject(centre.X, centre.Y - 8150f, out _));
     }
+
+    /// <summary>An island grid's extent sits off the default world's. The chart crops about the grid's own, so a point
+    /// lands on the frame pixel the cropped map draws it at.</summary>
+    [Fact]
+    public void TheChartFollowsAGridsOwnExtent()
+    {
+        var shifted = new Godot.Rect2(GeneratedMap.Extent.Position + new Godot.Vector2(2000f, -1500f), GeneratedMap.Extent.Size);
+        var (map, chart) = CareerSortieDraft.GeneratedChart("c2map", "map.png", shifted);
+        var crop = chart.Crop!.Value;
+        var centre = shifted.GetCenter();
+        foreach (var (x, z) in new[] { (centre.X, centre.Y), (centre.X - 5000f, centre.Y + 4000f) })
+        {
+            Assert.True(map.TryProject(x, z, out var at));
+            var (mx, my) = GeneratedMap.MapPixel(shifted, x, z, 1024);
+            Assert.InRange(at.X - (chart.X + ((mx - crop.X) / crop.Width * chart.Width)), -1f, 1f);
+            Assert.InRange(at.Y - (chart.Y + ((my - crop.Y) / crop.Height * chart.Height)), -1f, 1f);
+        }
+    }
 }

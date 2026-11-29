@@ -140,7 +140,7 @@ public sealed class CareerSortieDraft
                 mission = CareerSorties.Generate(world, contract, GeneratedSites.From(grid, hulls: harvested.Zeppelins), MissionGenerator.MaxWingmen, aces, ace, defence);
                 if (mission != null && GeneratedMap.Ensure(tiles!, grid) is { } file)
                 {
-                    (map, chart) = GeneratedChart(MapFor(data.Zrdr, world, mission)?.Bitmap, file);
+                    (map, chart) = GeneratedChart(MapFor(data.Zrdr, world, mission)?.Bitmap, file, GeneratedMap.ExtentOf(grid));
                 }
             }
             else
@@ -168,11 +168,12 @@ public sealed class CareerSortieDraft
 
     /// <summary>A generated world's chart inside the frame of chapter <paramref name="sheet"/>, whose bitmap the briefing
     /// draws under it. The window is the world's middle at one scale filling the frame. The map <paramref name="file"/>,
-    /// north up over the whole world and <paramref name="pixels"/> wide, is cropped to that window there.</summary>
-    public static (EscapeMap Map, BoardPicture Chart) GeneratedChart(string? sheet, string file, int pixels = GeneratedWorld.ChunksPerSide * GeneratedMap.TilePixels)
+    /// north up over the whole world and <paramref name="pixels"/> wide, is cropped to that window there. A grid's own
+    /// <paramref name="world"/> extent (<see cref="GeneratedMap.ExtentOf"/>) stands in for the default world's, whose centre an island's is not.</summary>
+    public static (EscapeMap Map, BoardPicture Chart) GeneratedChart(string? sheet, string file, Godot.Rect2? world = null, int pixels = GeneratedWorld.ChunksPerSide * GeneratedMap.TilePixels)
     {
         var clip = ChartFrame;
-        var extent = GeneratedMap.Extent;
+        var extent = world ?? GeneratedMap.Extent;
         float metresPerPixel = extent.Size.X / Math.Max(clip.Width, clip.Height);
         var centre = extent.GetCenter();
         int left = (int)MathF.Round(centre.X - (clip.Width * metresPerPixel / 2f));
@@ -182,8 +183,8 @@ public sealed class CareerSortieDraft
 
         // The window authors -z, so its rows run from the map's top, the low z edge, downwards.
         var map = new EscapeMap(sheet ?? string.Empty, new BriefingPoint(clip.X0, clip.Y0), clip, new EscapeRect(left, -top, right, -bottom));
-        var (x0, y0) = GeneratedMap.MapPixel(left, top, pixels);
-        var (x1, y1) = GeneratedMap.MapPixel(right, bottom, pixels);
+        var (x0, y0) = GeneratedMap.MapPixel(extent, left, top, pixels);
+        var (x1, y1) = GeneratedMap.MapPixel(extent, right, bottom, pixels);
         var chart = new BoardPicture(new BoardArt(BoardArtLibrary.Loose, file), clip.X0, clip.Y0, Width: clip.Width, Height: clip.Height,
             Crop: new BoardCrop(x0, y0, x1 - x0, y1 - y0));
         return (map, chart);
