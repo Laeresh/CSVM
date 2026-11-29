@@ -75,6 +75,9 @@ internal sealed class CareerLogbookChrome
 
     // The plaque's and the cover's frames reach this far round their bodies (slots.json body).
     private const float PlaqueMargin = 4f;
+
+    // The plaque slot's size and its rounded end: the 4 px margin and the pill's half height, kept unstretched.
+    private const float PlaqueArtWidth = 130f, PlaqueArtHeight = 36f, PlaqueCap = 18f;
     private const float CoverMargin = 24f;
 
     // A focus mark clear of the plaque art over it, which the board draws above every fill.
@@ -304,14 +307,18 @@ internal sealed class CareerLogbookChrome
     }
 
     /// <summary>A plaque under a row: the plaque art round the row's rectangle and its word, greyed while the
-    /// row is off, with the focus mark. The art stretches to any width.</summary>
+    /// row is off, with the focus mark. Only the art's middle stretches to the width; its rounded ends keep their shape.</summary>
     public void ComposePlaque(OriginalRow row, bool focused, BoardLayers layers)
     {
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(layers);
-        layers.Pictures.Add(Picture("plaque", row.X - PlaqueMargin, row.Y - PlaqueMargin, 130f, 36f,
-            drawnWidth: row.Width + (2f * PlaqueMargin), drawnHeight: row.Height + (2f * PlaqueMargin)) with
-        { Tint = row.Enabled ? null : PlaqueOffTint });
+        float x = row.X - PlaqueMargin, y = row.Y - PlaqueMargin, width = row.Width + (2f * PlaqueMargin), height = row.Height + (2f * PlaqueMargin);
+        float cap = Math.Min(PlaqueCap * height / PlaqueArtHeight, width / 2f), middle = width - (2f * cap);
+        var art = Picture("plaque", x, y, PlaqueArtWidth, PlaqueArtHeight) with { Tint = row.Enabled ? null : PlaqueOffTint };
+        float capSource = PlaqueCap * ArtScale, artHeight = PlaqueArtHeight * ArtScale;
+        layers.Pictures.Add(art with { Width = cap, Height = height, Crop = new BoardCrop(0f, 0f, capSource, artHeight) });
+        layers.Pictures.Add(art with { X = x + cap, Width = middle, Height = height, Crop = new BoardCrop(capSource, 0f, (PlaqueArtWidth * ArtScale) - (2f * capSource), artHeight) });
+        layers.Pictures.Add(art with { X = x + width - cap, Width = cap, Height = height, Crop = new BoardCrop((PlaqueArtWidth * ArtScale) - capSource, 0f, capSource, artHeight) });
         float size = ChromeType.Size(ChromeSize.Note);
         layers.Lines.Add(new BoardLine(row.Label, row.X + 4f, BoardLine.InkCentredTop(row.Y, row.Height, size), row.Width - 8f, size, BoardInk.Row,
             Justify: BoardJustify.Center, Bold: true, Colour: row.Enabled ? PlaqueInk : PlaqueOff)

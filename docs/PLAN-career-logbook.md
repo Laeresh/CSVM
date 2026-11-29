@@ -1418,7 +1418,7 @@ THE BRIG, 3 OF 8 with 'Thunder' Brannigan ($4,000), 'Rusty' Brannigan ($1,000) a
 $18,000", Gun 9, Air 8, Nerve 8, Team 7, then "Pilot, $817 a week, RivalAce", "Recruit: a pilot at morale
 25", "Release: +5 standing, +1 fame" and "Grudge +10 on a recruit, -15 on a release".
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at e055db576, which holds C22's brig, C23, C25, C26, C29's plaques, C31's START, C34, C36 with C30, C37's blueprint and genworld's island biome (a853cadd7), ran in 539.2 s: engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical, units 9756 passed (6 skipped) and 1 failed, `SuiteShardsTests.The_checked_in_weights_file_names_only_registered_suites`, because the new `career-blueprint` suite had no weight; its measured 0.81 s was added to `analysis/engine-suite-weights.json` and that test passed alone.
 
 **Original approach (kept for reference).**
 
@@ -1513,7 +1513,7 @@ BUY) and `market-sell` (SELL on, THE HOLD: Valuables crate and Valuables, ALL, t
 engine, the .30 Dum-dum lot and the Armor-piercing rockets; the crate picked, "In the hold: 2", "The port
 pays $1,200", the sale page's 40 % line with the broker's, SELL live).
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at e055db576, which holds C22's brig, C23, C25, C26, C29's plaques, C31's START, C34, C36 with C30, C37's blueprint and genworld's island biome (a853cadd7), ran in 539.2 s: engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical, units 9756 passed (6 skipped) and 1 failed, `SuiteShardsTests.The_checked_in_weights_file_names_only_registered_suites`, because the new `career-blueprint` suite had no weight; its measured 0.81 s was added to `analysis/engine-suite-weights.json` and that test passed alone.
 
 **Original approach (kept for reference).**
 
@@ -1709,7 +1709,7 @@ marked PRIZE over Devastator 1, Devastator 2 and Warhawk 1; the Hellhound's shee
 $4,191", its sum with a $0 quote, the full-deck note, SELL and KEEP) and `aircraft-full` (THE DECK IS FULL
 over the right page, "Sell a plane to keep Hellhound 1.", three priced SELL plaques and CANCEL).
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at e055db576, which holds C22's brig, C23, C25, C26, C29's plaques, C31's START, C34, C36 with C30, C37's blueprint and genworld's island biome (a853cadd7), ran in 539.2 s: engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical, units 9756 passed (6 skipped) and 1 failed, `SuiteShardsTests.The_checked_in_weights_file_names_only_registered_suites`, because the new `career-blueprint` suite had no weight; its measured 0.81 s was added to `analysis/engine-suite-weights.json` and that test passed alone.
 
 **Original approach (kept for reference).**
 
@@ -1804,7 +1804,7 @@ faded, Repair in shop live; CAPTURED ZEPPELINS with "Zeppelin: SELL $45,000" and
 $27,000"; "UPGRADE: No shipyard at this port" and "REPAIR AT YARD: No shipyard at this port" in red over
 the greyed plaques, REPAIR IN SHOP live).
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at e055db576, which holds C22's brig, C23, C25, C26, C29's plaques, C31's START, C34, C36 with C30, C37's blueprint and genworld's island biome (a853cadd7), ran in 539.2 s: engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical, units 9756 passed (6 skipped) and 1 failed, `SuiteShardsTests.The_checked_in_weights_file_names_only_registered_suites`, because the new `career-blueprint` suite had no weight; its measured 0.81 s was added to `analysis/engine-suite-weights.json` and that test passed alone.
 
 **Original approach (kept for reference).**
 
@@ -2114,7 +2114,7 @@ names itself on the skip, as on the bridge. Runs on lb-c29b: the five units clas
 `captures/C29/timeline-plaques.png` (the `career:timeline` pose: WAIT A DAY greyed under the raiders,
 FIGHT THE RAIDERS live, Later line clear of both).
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at e055db576, which holds C22's brig, C23, C25, C26, C29's plaques, C31's START, C34, C36 with C30, C37's blueprint and genworld's island biome (a853cadd7), ran in 539.2 s: engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical, units 9756 passed (6 skipped) and 1 failed, `SuiteShardsTests.The_checked_in_weights_file_names_only_registered_suites`, because the new `career-blueprint` suite had no weight; its measured 0.81 s was added to `analysis/engine-suite-weights.json` and that test passed alone.
 
 **Original approach (kept for reference).**
 
@@ -2155,7 +2155,7 @@ no dice draw, no save change. The file list is C36's.
 *The TODO (salvage's place).* The user's decision above: a sheet of the debrief's clipboard, not a log spread. The scrapbook's
 salvage page stays for the scrapbook router until D41.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at e055db576, which holds C22's brig, C23, C25, C26, C29's plaques, C31's START, C34, C36 with C30, C37's blueprint and genworld's island biome (a853cadd7), ran in 539.2 s: engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical, units 9756 passed (6 skipped) and 1 failed, `SuiteShardsTests.The_checked_in_weights_file_names_only_registered_suites`, because the new `career-blueprint` suite had no weight; its measured 0.81 s was added to `analysis/engine-suite-weights.json` and that test passed alone.
 
 **Original approach (kept for reference).**
 
@@ -2691,7 +2691,7 @@ four planes with "fit, the captain's", "fit, this seat", "fit, wingman 2's", and
 `PageOverlayTests`, `LogbookArtTests`, `ComposedBoardTests`, `CareerSortieTests`, `OriginalCareerSidesTests` and
 `CareerBriefingMapTests` 104 passed; `-Filter menu-original` 36 engine suites passed; `-Filter career` 26 passed.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at e055db576, which holds C22's brig, C23, C25, C26, C29's plaques, C31's START, C34, C36 with C30, C37's blueprint and genworld's island biome (a853cadd7), ran in 539.2 s: engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical, units 9756 passed (6 skipped) and 1 failed, `SuiteShardsTests.The_checked_in_weights_file_names_only_registered_suites`, because the new `career-blueprint` suite had no weight; its measured 0.81 s was added to `analysis/engine-suite-weights.json` and that test passed alone.
 
 **Original approach (kept for reference).**
 
@@ -2816,7 +2816,7 @@ pick(s) left", the employer's line and DONE.
 `PageOverlayTests`, `LogbookArtTests`, `ComposedBoardTests` and `MenuSeam*`, 853 passed; `-Suite career-weather-flown` passed;
 `-Filter menu-original` 36 engine suites passed; `-Filter career` 26 passed.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at e055db576, which holds C22's brig, C23, C25, C26, C29's plaques, C31's START, C34, C36 with C30, C37's blueprint and genworld's island biome (a853cadd7), ran in 539.2 s: engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical, units 9756 passed (6 skipped) and 1 failed, `SuiteShardsTests.The_checked_in_weights_file_names_only_registered_suites`, because the new `career-blueprint` suite had no weight; its measured 0.81 s was added to `analysis/engine-suite-weights.json` and that test passed alone.
 
 **Original approach (kept for reference).**
 
@@ -2924,7 +2924,7 @@ bare line drawings.
 `FamilyOrderTests` and the suite-render tests, 217 passed; `-Filter menu-original` 36 passed; `-Filter career` 27 engine
 suites passed, `career-blueprint` among them.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at e055db576, which holds C22's brig, C23, C25, C26, C29's plaques, C31's START, C34, C36 with C30, C37's blueprint and genworld's island biome (a853cadd7), ran in 539.2 s: engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical, units 9756 passed (6 skipped) and 1 failed, `SuiteShardsTests.The_checked_in_weights_file_names_only_registered_suites`, because the new `career-blueprint` suite had no weight; its measured 0.81 s was added to `analysis/engine-suite-weights.json` and that test passed alone.
 
 **Goal.** REFIT on the Hangar spread rolls the plane's blueprint out over the chart: a top view with
 a pin on the engine, each gun slot, the armour, the hardpoints and the paint, each labelled with
