@@ -41,8 +41,15 @@ internal static class CareerHangarContent
         int armour = Enum.GetValues<ArmourZone>().Sum(plane.ZoneArmour);
         int capacity = Enum.GetValues<ArmourZone>().Sum(plane.ZoneCapacity);
         var (cost, hours) = state.Workshop.ShopQuote(index);
+        bool guns = plane.Build.Guns.Any(g => !g.IsEmpty), engine = plane.Build.Engine != CustomPlaneDef.EngineNone;
         string parts = plane.DamagedParts == PlaneParts.None
-            ? "guns and engine sound"
+            ? (guns, engine) switch
+            {
+                (true, true) => "guns and engine sound",
+                (true, false) => "guns sound, no engine",
+                (false, true) => "engine sound, no guns",
+                _ => "no guns, no engine",
+            }
             : "damaged: " + plane.DamagedParts.ToString().Replace("Gun", "gun ", StringComparison.Ordinal).Replace("Engine", "engine", StringComparison.Ordinal);
         string repair = plane.NeedsRepair
             ? string.Format(CultureInfo.InvariantCulture, "repair {0}, {1} h", Money(cost), hours)

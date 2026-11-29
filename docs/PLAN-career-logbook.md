@@ -1204,7 +1204,7 @@ over the plaques, QUEUE REPAIR and STRIP ALL greyed. `hangar-unqueued` (`career:
 2 picked and out of the queue, "Damaged: engine; repair 8 h, $638.", two tickets sitting low on the
 not-queued line, which names Spare 2 "(not enough cash)", QUEUE REPAIR greyed.
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at ed1ed5a11, which holds C21's job tickets, C31's shelf, the needle-pinned tags and main through bd2ff1004, passed in 326.9 s: units 9701 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 *Earlier, before the tickets:* the complete battery on the career branch at 73600b9a0, which holds C21, C27, C28, C32 and C33 with the genworld biome merge, passed in 541.6 s: units 9696 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
@@ -1676,7 +1676,7 @@ spine the pointer crossed on its way. Each gang's own plaque names no wrong one,
 Hollywood Hellcats' spine), `roster-scuttle` (its scuttle box over the shelf) and `bridge` (the Chart
 with no SCUTTLE under WAIT A DAY and the skip).
 
-**Verified.** <pending orchestrator run>
+**Verified.** The complete battery on the career branch at ed1ed5a11, which holds C21's job tickets, C31's shelf, the needle-pinned tags and main through bd2ff1004, passed in 326.9 s: units 9701 passed (6 skipped), engine 614 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
 
