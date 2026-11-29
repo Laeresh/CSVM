@@ -3719,7 +3719,7 @@ the career worktree's `.scratch/logbook/captures/E53/`.
 **⚠ Traps.** The page's text cannot ride a rendered leaf, so the arriving page's text appears as
 the leaf uncovers it, as the prototype does it.
 
-**Verified.** The user approved round 2 on its filmstrips ("Merge, fix the 0.1 s gap"); the motion itself is judged at the controls in E54. On the branch the logbook units passed 125, `-Filter menu-original` passed (units 9775, 36 engine suites, 14 goldens hash-identical) and `-Filter career` 27 engine suites; every existing art slot stayed hash-identical. The complete battery follows on the merged career branch.
+**Verified.** The user approved round 2 on its filmstrips ("Merge, fix the 0.1 s gap"); the motion itself is judged at the controls in E54. On the branch the logbook units passed 125, `-Filter menu-original` passed (units 9775, 36 engine suites, 14 goldens hash-identical) and `-Filter career` 27 engine suites; every existing art slot stayed hash-identical. The complete battery on the career branch at e07a53d5e passed in 479.1 s: units 9775 passed (6 skipped), engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 ## E54 ☐ At-the-controls batch
 
 **Goal.** The user has flown the career on the new screens and given the verdicts: the screens
