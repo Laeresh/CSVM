@@ -676,7 +676,11 @@ assignments it hands `tile_core.patterns`, with no core change; count its tiles 
 
 ## B10 ☐ Volcanic peaks
 
-**Goal.** A few tall cones or calderas give an island a summit.
+**Goal.** A few tall cones or calderas give an island a summit. One of them may be an active volcano,
+borrowed from C3, which has one: its crater and the effects C3 runs on it, read off C3's world and anim
+data rather than invented. <TODO: C3's volcano nodes, effects and anim definitions> Only some seeds carry
+one, and it is a landmark the site catalogue names, so a mission can send the flight to it (a patrol
+waypoint, a zeppelin's circuit round it); C13 wires that.
 
 **Evidence (confidence: lead-only).** Decision 3. Multi-cell set pieces are laid after the fill by
 `TileSolver.Overlay` with no world re-rolls (PLAN-generated-worlds B18).
@@ -737,7 +741,17 @@ are lifted to 150 m over their ground (`GeneratedSites.Lift`).
 `StrikeCorners` block of land that `GeneratedWorld.IslandCorners(seed, profile)` holds whole on the largest island (4 x 3
 corners, either way round), so its 3 x 2 cells have no sea corner. Its row rule (past the coast cells) does not hold over
 an archipelago. `islands.json` needs an `airfield` tile with `LL` seams first, and `GeneratedSites.From`'s lane area moves
-to the grid's centre (B6).
+to the grid's centre (B6). The volcano (B10), where a seed has one, is a landmark the site catalogue names, so a
+patrol can take it as a waypoint and a zeppelin can circle it; the career's mission builders (career-owned) decide
+when to use it. Bases (the user's direction): the island tiles gain flat-ground pad tiles, laid in several places
+per world, on which a strike's buildings are placed at random within a radius as a strike already places them on a
+chapter map's flat ground; several pads let a strike hit more than one base. Pads come in sizes (the user's
+direction): a few buildings on about 100 x 100 m, a settlement on about 300 x 300 m, and a small city on a 2 x 2 tile
+set piece holding a 1 km x 1 km flat patch, as C2's city tiles on the Hollywood map do. A mission states the pad sizes
+it needs, and the map lays tiles that offer them. The desert gains the same pads beside its airfield (the user's
+direction), so the pad tiles and the mission's size request are built biome-neutral in the tile core and the
+site catalogue. A world lays zero to a few pads of each size. A mission with no
+ground target, flown where there is no human activity on the ground, needs no pads.
 
 **Model recommendation.** medium.
 
