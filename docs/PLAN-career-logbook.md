@@ -1154,7 +1154,8 @@ HOLD listing 2 x .30, 2 x .40, 2 x .50 guns and the medium engine, STRIP ALL gre
 **Original approach (kept for reference).**
 
 **Goal.** The Hangar tab lists the deck's planes on the left and the picked plane's condition on
-the right. Under it the right page holds the shop queue as numbered job tickets in work order, each
+the right, with a line saying what is damaged and what its work costs in hours and money. At the
+foot of the right page, above the plaques, sits the shop queue as numbered job tickets in work order, each
 with its plane, its job, its hours and the day it is done; the picked ticket has UP, FIRST and
 DROP, the planes with work that is not queued are named below the tickets, and QUEUE REPAIR and
 QUEUE ALL sit with REFIT at the foot. A plane's parts can be stripped into the hold from here.
