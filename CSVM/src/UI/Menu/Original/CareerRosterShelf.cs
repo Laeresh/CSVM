@@ -11,9 +11,9 @@ namespace CSVM.UI.Menu.Original;
 /// <summary>
 /// The logbook's gang roster, the CAREER door: the saved gangs' logs stand spine out across the bare table,
 /// the blank one last. A press on a spine picks its log, which comes off the shelf and lies open over it, the career
-/// logbook's open log made smaller. A gang's log shows its figures and what's next, with OPEN and SCUTTLE; the blank
-/// log holds the name box, where Enter starts the gang. A press off the log, or Back, puts it back. The rows keep
-/// <see cref="CareerRosterPage"/>'s keys, and OPEN, the box and its Enter are that page's presses.
+/// logbook's open log made smaller. A gang's log shows its figures and what's next, with OPEN and SCUTTLE. The blank
+/// log holds the name box and START; Enter in the box starts the gang too. A press off the log, or Back, puts it
+/// back. The rows keep <see cref="CareerRosterPage"/>'s keys, and OPEN, START, the box and its Enter are that page's presses.
 /// </summary>
 internal sealed class CareerRosterShelf : CareerLogbookPage
 {
@@ -98,14 +98,16 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
         // it (CloseDropdown). The area is a dead row rather than a cover, whose hit would read as off the log.
         rows.Add(new OriginalRow(OpenLogKey, string.Empty, OriginalRowKind.TextButton, OpenX, OpenY, 2f * OpenHalf, OpenHeight, false, 0, null));
         var (left, right) = Pages;
+        float width = (right.Width - (2f * Inset) - 8f) / 2f, y = right.Y + right.Height - Inset - PlaqueHeight;
         if (_blank)
         {
             rows.Add(new OriginalRow(CareerRosterPage.NameKey, _scrapbook.Draft, OriginalRowKind.TextField, left.X + Inset, left.Y + Inset + 48f,
                 left.Width - (2f * Inset), BoxHeight, true, 0, null));
+            rows.Add(new OriginalRow(CareerRosterPage.StartKey, "START", OriginalRowKind.TextButton, right.X + right.Width - Inset - width, y, width,
+                PlaqueHeight, Career.NameRefusal(_scrapbook.Draft) == null, 0, null));
             return;
         }
 
-        float width = (right.Width - (2f * Inset) - 8f) / 2f, y = right.Y + right.Height - Inset - PlaqueHeight;
         rows.Add(new OriginalRow(OpenKey, "OPEN", OriginalRowKind.TextButton, right.X + Inset, y, width, PlaqueHeight, _peek != null, 0, null));
         rows.Add(new OriginalRow(ScuttleKey, "SCUTTLE", OriginalRowKind.TextButton, right.X + Inset + width + 8f, y, width, PlaqueHeight, true, 0, null));
     }
@@ -132,8 +134,8 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
                 _blank = true;
                 Chrome.Host.FocusKey(CareerRosterPage.NameKey);
                 break;
-            case CareerRosterPage.NameKey when Career.NameRefusal(_scrapbook.Draft) == null:
-                // Enter in the box is the roster's START; a started gang comes back with no log open.
+            case CareerRosterPage.NameKey or CareerRosterPage.StartKey when Career.NameRefusal(_scrapbook.Draft) == null:
+                // START, or Enter in the box, starts the gang; a started gang comes back with no log open.
                 _blank = false;
                 Router.ScrapbookAction(row with { Key = CareerRosterPage.StartKey });
                 break;
@@ -206,10 +208,11 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
         else
         {
             ComposeGang(log);
-            foreach (var row in rows.Where(r => r.Key is OpenKey or ScuttleKey))
-            {
-                Chrome.ComposePlaque(row, row.Key == focused, log);
-            }
+        }
+
+        foreach (var row in rows.Where(r => r.Key is OpenKey or ScuttleKey or CareerRosterPage.StartKey))
+        {
+            Chrome.ComposePlaque(row, row.Key == focused, log);
         }
 
         layers.AddPage(log, 0f);
@@ -232,8 +235,8 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
         CareerLogbookChrome.Block(log, CareerRosterContent.Next(peek.State), right.X + Inset, right.Y + Inset + 26f, width, Pitch);
     }
 
-    // The blank log's left page: its heading, the scrapbook roster's prompt and the name box. Under the box stands the
-    // name's refusal in red, or how the gang starts.
+    // The blank log's left page: its heading, the scrapbook roster's prompt and the name box, with the name's refusal
+    // in red under it. START stands at the right page's foot.
     private void ComposeBlank(BoardLayers log, IReadOnlyList<OriginalRow> rows, string? focused)
     {
         var (left, _) = Pages;
@@ -262,8 +265,10 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
             Chrome.ComposeFocus(box with { X = bx - 3f, Y = by - 3f, Width = box.Width + 6f, Height = box.Height + 6f }, log);
         }
 
-        var refusal = CareerRosterContent.Refusal(Career, _scrapbook.Draft);
-        CareerLogbookChrome.Write(log, refusal ?? "Enter starts the gang.", box.X, box.Y + box.Height + 8f, width, CareerLogbookChrome.DetailSize,
-            bold: refusal != null, refusal != null ? CareerLogbookChrome.Alarm : CareerLogbookChrome.Faded);
+        if (CareerRosterContent.Refusal(Career, _scrapbook.Draft) is { } refusal)
+        {
+            CareerLogbookChrome.Write(log, refusal, box.X, box.Y + box.Height + 8f, width, CareerLogbookChrome.DetailSize, bold: true,
+                CareerLogbookChrome.Alarm);
+        }
     }
 }

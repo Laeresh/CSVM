@@ -1867,7 +1867,7 @@ logs standing side by side spine out, each with its name down the spine, and the
 last. A press on a spine picks that gang: its log comes off the shelf and lies open over it, the career
 logbook's open log made smaller, showing when the gang was last saved, its day, cash, planes and crew, and
 what's next, with OPEN and SCUTTLE at its foot. OPEN opens the gang onto the Chart, so opening takes two
-presses. A press on the blank log opens it on the name box, and Enter starts the gang. A press anywhere off
+presses. A press on the blank log opens it on the name box, and START at its foot, or Enter, starts the gang. A press anywhere off
 the open log, or Back, puts it back. SCUTTLE moved here from the Chart's moored column. No save change and no
 dice draw. By file:
 - `UI/Menu/Original/CareerRosterShelf.cs` (new, with its `.uid`): the page, over `CareerRosterContent` and
@@ -1906,7 +1906,11 @@ dice draw. By file:
   the book should be enough." and "yes, enter starts the gang").* No START plaque: the blank log's spine
   shows the name typed so far or "NAME THE GANG" faded, and opened, its left page heads A NEW GANG over the
   scrapbook roster's "Name the gang:" and the name box, ruled in ink with the caret while focused. Under the
-  box stands the name's refusal in red, or "Enter starts the gang." faded. The right page stays blank.
+  box stands the name's refusal in red.
+- *START inside the log (the user's words: "Remove "enter starts the gang" and add a button but inside the
+  logbook not on the shelf as before").* The faded hint is gone; a START plaque (`CareerRosterPage.StartKey`)
+  stands at the right page's foot where a gang's SCUTTLE stands, greyed while `NameRefusal` refuses, and its
+  press starts the gang as Enter in the box does.
 - *SCUTTLE (the user's call: "move it to the screen where we choose the pirate gang, before entering
   career mode").* `CareerBridgePage.AskScuttle(name)` is the bridge's own box and deletion, internal and
   taking the gang's name, reached by `OriginalCareerScreen.AskScuttle`; the roster raises it for the picked

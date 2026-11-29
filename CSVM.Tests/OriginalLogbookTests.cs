@@ -398,7 +398,7 @@ public class OriginalLogbookTests
     }
 
     [Fact]
-    public void TheRoster_StandsTheGangsSpinesOnTheBareWideTable_TheBlankLogOpensOnItsNameBox_AndEnterStartsTheGang()
+    public void TheRoster_StandsTheGangsSpinesOnTheBareWideTable_TheBlankLogOpensOnItsNameBox_AndStartOrEnterStartsTheGang()
     {
         var shell = Shell(logbook: true, out var career);
         Press(shell, OriginalShell.CareerKey);
@@ -411,9 +411,13 @@ public class OriginalLogbookTests
         // The blank book opens on its name box, which takes typing and an erase; Enter with no name starts nothing.
         Press(shell, CareerRosterShelf.BlankKey);
         Assert.Equal(CareerRosterPage.NameKey, shell.FocusedKey);
-        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerRosterPage.StartKey);
+        // START stands inside the open log at the right page's foot, greyed until the name is allowed; no hint is written.
+        var start = Row(shell, CareerRosterPage.StartKey);
+        var log = Row(shell, CareerRosterShelf.OpenLogKey);
+        Assert.False(start.Enabled);
+        Assert.True(start.X > log.X + (log.Width / 2f) && start.X + start.Width < log.X + log.Width && start.Y + start.Height < log.Y + log.Height);
         Assert.Contains("A NEW GANG", Lines(shell));
-        Assert.Contains("Enter starts the gang.", Lines(shell));
+        Assert.DoesNotContain("Enter starts the gang.", Lines(shell));
         shell.Step(new MenuCommands { Accept = true });
         Assert.Equal(OriginalScreen.CareerRoster, shell.Screen);
         Assert.Empty(career.Careers);
@@ -423,7 +427,8 @@ public class OriginalLogbookTests
         shell.Step(new MenuCommands { Erase = true });
         shell.Step(new MenuCommands { Typed = "s" });
         Assert.Equal("Rusty Gulls", Row(shell, CareerRosterPage.NameKey).Label);
-        shell.Step(new MenuCommands { Accept = true });
+        Assert.True(Row(shell, CareerRosterPage.StartKey).Enabled);
+        Press(shell, CareerRosterPage.StartKey);
         Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
         Assert.Equal(new[] { "Rusty Gulls" }, career.Careers);
 
@@ -436,6 +441,7 @@ public class OriginalLogbookTests
         shell.Step(new MenuCommands { Typed = "Rusty Gulls" });
         Assert.Contains(shell.Compose().Overlays.SelectMany(o => o.Lines),
             l => l.Text == CareerRosterContent.Refusal(career, "Rusty Gulls") && l.Colour == CareerLogbookChrome.Alarm);
+        Assert.False(Row(shell, CareerRosterPage.StartKey).Enabled);
         shell.Step(new MenuCommands { Accept = true });
         Assert.Equal(OriginalScreen.CareerRoster, shell.Screen);
         Assert.Single(career.Careers);
