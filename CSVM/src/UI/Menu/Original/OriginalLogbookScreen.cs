@@ -132,11 +132,11 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return true;
         }
 
-        // career:roster-shelf fills the roster aid's shelf to eight gangs, the cursor in the name box. On roster-picked
-        // Hollywood Hellcats' log lies open with the cursor on OPEN, and on roster-scuttle its SCUTTLE asks. On
-        // roster-contract Rusty Gulls take the board's first offer and their log lies open.
+        // career:roster-shelf fills the roster aid's shelf to eight gangs, and roster-blank opens its blank log on the typed
+        // name. On roster-picked Hollywood Hellcats' log lies open with the cursor on OPEN, and on roster-scuttle its
+        // SCUTTLE asks. On roster-contract Rusty Gulls take the board's first offer and their log lies open.
         string? roster = aid.StartsWith(CareerPoseAid.Aid + ":roster-", StringComparison.Ordinal) ? aid[(CareerPoseAid.Aid.Length + 8)..] : null;
-        if (roster is "shelf" or "picked" or "scuttle" or "contract" && _scrapbook.Pose(CareerPoseAid.Aid))
+        if (roster is "shelf" or "blank" or "picked" or "scuttle" or "contract" && _scrapbook.Pose(CareerPoseAid.Aid))
         {
             foreach (string gang in new[] { "Rusty Gulls", "Black Kestrels", "Gulf Raiders", "Hollywood Hellcats", "Salton Sea Dogs", "Red Mesa Flyers" })
             {
@@ -151,12 +151,11 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             _career.Close();
             static OriginalRow Press(string key) => new(key, string.Empty, OriginalRowKind.TextButton, 0f, 0f, 0f, 0f, true, 0, null);
             int picked = _career.Careers.ToList().IndexOf(roster == "contract" ? "Rusty Gulls" : "Hollywood Hellcats");
-            if (roster != "shelf")
+            if (roster is not "shelf")
             {
-                _shelf.Activate(Press(CareerRosterPage.GangRowPrefix + picked.ToString(CultureInfo.InvariantCulture)));
+                _shelf.Activate(Press(roster == "blank" ? CareerRosterShelf.BlankKey : CareerRosterPage.GangRowPrefix + picked.ToString(CultureInfo.InvariantCulture)));
             }
 
-            _host.FocusKey(roster == "shelf" ? CareerRosterPage.NameKey : CareerRosterShelf.OpenKey);
             if (roster == "scuttle")
             {
                 _shelf.Activate(Press(CareerRosterShelf.ScuttleKey));
@@ -316,8 +315,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// <inheritdoc/>
     public bool StepSideways(IReadOnlyList<OriginalRow> rows, int focus, int direction) => false;
 
-    /// <summary>A click on no row goes to the page showing, whose sheet it may close (<see cref="CareerLogbookPage.ClickOff"/>).</summary>
-    public bool CloseDropdown() => Page?.ClickOff() ?? false;
+    /// <summary>A click on no row puts the roster's open log back, or goes to the page showing, whose sheet it may close (<see cref="CareerLogbookPage.ClickOff"/>).</summary>
+    public bool CloseDropdown() => Shelf?.Back() ?? Page?.ClickOff() ?? false;
 
     /// <inheritdoc/>
     public MenuExit? Activate(OriginalRow row)

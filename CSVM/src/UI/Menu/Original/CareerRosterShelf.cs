@@ -10,45 +10,50 @@ namespace CSVM.UI.Menu.Original;
 
 /// <summary>
 /// The logbook's gang roster, the CAREER door: the saved gangs' logs stand spine out across the bare table,
-/// the blank one last. A press on a spine picks its log, which comes off the shelf and lies open in front of it.
-/// The log shows the gang's figures and what's next, with OPEN and SCUTTLE. The blank log's label is the name box, with
-/// START under it. The rows keep <see cref="CareerRosterPage"/>'s keys, and OPEN, the box and START are that page's presses.
-/// Its words and rules (<see cref="CareerRosterContent"/>) hold here unchanged.
+/// the blank one last. A press on a spine picks its log, which comes off the shelf and lies open over it, the career
+/// logbook's open log made smaller. A gang's log shows its figures and what's next, with OPEN and SCUTTLE; the blank
+/// log holds the name box, where Enter starts the gang. A press off the log, or Back, puts it back. The rows keep
+/// <see cref="CareerRosterPage"/>'s keys, and OPEN, the box and its Enter are that page's presses.
 /// </summary>
 internal sealed class CareerRosterShelf : CareerLogbookPage
 {
-    /// <summary>The picked log's OPEN and SCUTTLE, and the open log's cover.</summary>
+    /// <summary>The blank log's spine, the picked log's OPEN and SCUTTLE, and the open log's area.</summary>
+    public const string BlankKey = "LB_BLANK";
     public const string OpenKey = "LB_OPEN";
     public const string ScuttleKey = "LB_SCUTTLE";
     public const string OpenLogKey = "LB_OPEN_LOG";
 
-    /// <summary>A standing log's body, the gap between two and the row's top; the plaque under the blank log and its gap.</summary>
+    /// <summary>A standing log's body, the gap between two and the row's top.</summary>
     internal const float SpineWidth = 84f;
     internal const float SpineHeight = 400f;
     internal const float SpineGap = 16f;
     internal const float SpineY = 70f;
-    internal const float PlaqueHeight = 26f;
-    internal const float PlaqueGap = 14f;
 
-    /// <summary>The picked log lying open below the spines' labels: one half's width and its height.</summary>
-    internal const float OpenHalf = 230f;
-    internal const float OpenHeight = 176f;
-    internal const float OpenY = 414f;
+    /// <summary>The open log: the career logbook's open log at this scale, so the same book, centred on the board.</summary>
+    internal const float OpenScale = 0.62f;
+    internal const float OpenHalf = CareerLogbookChrome.LogHalf * OpenScale;
+    internal const float OpenHeight = CareerLogbookChrome.LogHeight * OpenScale;
+    internal const float OpenX = (BoardFit.WideWidth / 2f) - OpenHalf;
+    internal const float OpenY = (BoardFit.AuthoredHeight - OpenHeight) / 2f;
 
     // The scrapbook roster lists eight gangs; nine logs fill the shelf.
     private const int ListedGangs = 8;
 
-    // The writing's inset on the open log's small pages and its pitch.
-    private const float Inset = 12f;
-    private const float Pitch = 15f;
+    // The writing's inset on the open log's pages, the line pitch, the plaques' height and the name box's.
+    private const float Inset = 16f;
+    private const float Pitch = 16f;
+    private const float PlaqueHeight = 26f;
+    private const float BoxHeight = 24f;
 
-    private static readonly BoardCaret Caret = new(35, 26, 10, 1f, 18f);
+    // The veil over the shelf under the open log, the career log's.
+    private const float Veil = 0.5f;
 
     private readonly OriginalCareerScreen _scrapbook;
 
-    // The picked gang and its save as read, never the open career.
+    // The picked gang and its save as read, never the open career, or the blank log opened.
     private string? _pick;
     private (CareerState State, DateTime Saved)? _peek;
+    private bool _blank;
 
     /// <summary>The roster of <paramref name="router"/>'s; <paramref name="scrapbook"/> holds the typed name and the actions.</summary>
     public CareerRosterShelf(OriginalLogbookScreen router, CareerFeature career, CareerLogbookChrome chrome, OriginalCareerScreen scrapbook)
@@ -57,6 +62,11 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
 
     /// <summary>The picked gang's name, or null.</summary>
     public string? Picked => _pick;
+
+    private static ((float X, float Y, float Width, float Height) Left, (float X, float Y, float Width, float Height) Right) Pages =>
+        CareerLogbookChrome.OpenPages(OpenX, OpenY, OpenHalf, OpenHeight);
+
+    private bool Open => _pick != null || _blank;
 
     /// <summary>Where the log <paramref name="index"/> of <paramref name="count"/> stands: the row is centred on the board.</summary>
     public static float SpineX(int index, int count) =>
@@ -72,29 +82,32 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
             (_pick, _peek) = (null, null);
         }
 
-        for (int i = 0; i < gangs.Count; i++)
+        if (!Open)
         {
-            rows.Add(new OriginalRow(CareerRosterPage.GangRowPrefix + i.ToString(CultureInfo.InvariantCulture), CareerRosterContent.GangLabel(Career, gangs[i]),
-                OriginalRowKind.TextButton, SpineX(i, gangs.Count + 1), SpineY, SpineWidth, SpineHeight, true, 0, null));
-        }
+            for (int i = 0; i < gangs.Count; i++)
+            {
+                rows.Add(new OriginalRow(CareerRosterPage.GangRowPrefix + i.ToString(CultureInfo.InvariantCulture), CareerRosterContent.GangLabel(Career, gangs[i]),
+                    OriginalRowKind.TextButton, SpineX(i, gangs.Count + 1), SpineY, SpineWidth, SpineHeight, true, 0, null));
+            }
 
-        float blank = SpineX(gangs.Count, gangs.Count + 1);
-        var (lx, ly, lw, lh) = CareerLogbookChrome.SpineLabel(blank, SpineY);
-        rows.Add(new OriginalRow(CareerRosterPage.NameKey, _scrapbook.Draft, OriginalRowKind.TextField, lx, ly, lw, lh, true, 0, null));
-        rows.Add(new OriginalRow(CareerRosterPage.StartKey, "START", OriginalRowKind.TextButton, blank, SpineY + SpineHeight + PlaqueGap, SpineWidth, PlaqueHeight,
-            Career.NameRefusal(_scrapbook.Draft) == null, 0, null));
-        if (_pick == null)
-        {
+            rows.Add(new OriginalRow(BlankKey, _scrapbook.Draft, OriginalRowKind.TextButton, SpineX(gangs.Count, gangs.Count + 1), SpineY, SpineWidth, SpineHeight, true, 0, null));
             return;
         }
 
-        // The open log covers the spines' feet, and OPEN and SCUTTLE stand at its right page's foot.
-        float x = OpenX(SpineX(gangs.IndexOf(_pick), gangs.Count + 1), blank);
-        rows.Add(OriginalRow.Cover(OpenLogKey, x, OpenY, 2f * OpenHalf, OpenHeight));
-        var page = CareerLogbookChrome.OpenPages(x, OpenY, OpenHalf, OpenHeight).Right;
-        float width = (page.Width - (2f * Inset) - 8f) / 2f, y = page.Y + page.Height - Inset - PlaqueHeight;
-        rows.Add(new OriginalRow(OpenKey, "OPEN", OriginalRowKind.TextButton, page.X + Inset, y, width, PlaqueHeight, _peek != null, 0, null));
-        rows.Add(new OriginalRow(ScuttleKey, "SCUTTLE", OriginalRowKind.TextButton, page.X + Inset + width + 8f, y, width, PlaqueHeight, true, 0, null));
+        // Only the open log's rows stand: a press on the log's paper does nothing, and one off it finds no row and closes
+        // it (CloseDropdown). The area is a dead row rather than a cover, whose hit would read as off the log.
+        rows.Add(new OriginalRow(OpenLogKey, string.Empty, OriginalRowKind.TextButton, OpenX, OpenY, 2f * OpenHalf, OpenHeight, false, 0, null));
+        var (left, right) = Pages;
+        if (_blank)
+        {
+            rows.Add(new OriginalRow(CareerRosterPage.NameKey, _scrapbook.Draft, OriginalRowKind.TextField, left.X + Inset, left.Y + Inset + 48f,
+                left.Width - (2f * Inset), BoxHeight, true, 0, null));
+            return;
+        }
+
+        float width = (right.Width - (2f * Inset) - 8f) / 2f, y = right.Y + right.Height - Inset - PlaqueHeight;
+        rows.Add(new OriginalRow(OpenKey, "OPEN", OriginalRowKind.TextButton, right.X + Inset, y, width, PlaqueHeight, _peek != null, 0, null));
+        rows.Add(new OriginalRow(ScuttleKey, "SCUTTLE", OriginalRowKind.TextButton, right.X + Inset + width + 8f, y, width, PlaqueHeight, true, 0, null));
     }
 
     /// <inheritdoc/>
@@ -106,8 +119,8 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
         {
             if (gang < gangs.Count)
             {
-                _pick = gangs[gang];
-                _peek = Career.Peek(_pick);
+                (_pick, _peek) = (gangs[gang], Career.Peek(gangs[gang]));
+                Chrome.Host.FocusKey(OpenKey);
             }
 
             return;
@@ -115,126 +128,142 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
 
         switch (row.Key)
         {
+            case BlankKey:
+                _blank = true;
+                Chrome.Host.FocusKey(CareerRosterPage.NameKey);
+                break;
+            case CareerRosterPage.NameKey when Career.NameRefusal(_scrapbook.Draft) == null:
+                // Enter in the box is the roster's START; a started gang comes back with no log open.
+                _blank = false;
+                Router.ScrapbookAction(row with { Key = CareerRosterPage.StartKey });
+                break;
             case OpenKey when _pick != null && gangs.ToList().IndexOf(_pick) is >= 0 and var index:
                 // The roster's own open, so a pool left unpicked still waits for its picks.
                 (_pick, _peek) = (null, null);
                 Router.ScrapbookAction(row with { Key = CareerRosterPage.GangRowPrefix + index.ToString(CultureInfo.InvariantCulture) });
                 break;
-            case CareerRosterPage.StartKey:
-                // A started gang leaves the roster; it comes back with no log open.
-                (_pick, _peek) = (null, null);
-                Router.ScrapbookAction(row);
-                break;
             case ScuttleKey when _pick != null:
                 _scrapbook.AskScuttle(_pick);
-                break;
-            case OpenKey or ScuttleKey:
-                break;
-            default:
-                Router.ScrapbookAction(row);
                 break;
         }
     }
 
-    /// <summary>Back puts a picked log back on the shelf; with none picked it leaves to the router.</summary>
+    /// <summary>Back, or a press off the open log, puts the log back on the shelf with the cursor on it. With no log open
+    /// it leaves to the router.</summary>
     public override bool Back()
     {
-        if (_pick == null)
+        if (!Open)
         {
             return false;
         }
 
-        (_pick, _peek) = (null, null);
+        string spine = _blank ? BlankKey : CareerRosterPage.GangRowPrefix + Career.Careers.ToList().IndexOf(_pick!).ToString(CultureInfo.InvariantCulture);
+        (_pick, _peek, _blank) = (null, null, false);
+        Chrome.Host.FocusKey(spine);
         return true;
     }
 
-    /// <summary>The logs on the bare table, the picked one's place empty and its log open in front, and the name box's
-    /// refusal under START.</summary>
+    /// <summary>The logs on the bare table and, while one is open, the picked one's place empty and its log over a veil.</summary>
     public override void Compose(IReadOnlyList<OriginalRow> rows, int focus, BoardLayers layers)
     {
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(layers);
-        bool dialog = Chrome.Host.DialogOpen;
-        int picked = _pick == null ? -1 : Career.Careers.ToList().IndexOf(_pick);
+        string? focused = focus >= 0 && focus < rows.Count && !Chrome.Host.DialogOpen ? rows[focus].Key : null;
+        var gangs = Career.Careers.Take(ListedGangs).ToList();
+        for (int i = 0; i <= gangs.Count; i++)
+        {
+            float x = SpineX(i, gangs.Count + 1);
+            var row = rows.FirstOrDefault(r => r.X == x && r.Y == SpineY);
+            var mark = row != null && row.Key == focused ? row : null;
+            if (i == gangs.Count)
+            {
+                // The blank log's label shows the name typed so far, or what it asks for; opened, its place is empty.
+                bool empty = _scrapbook.Draft.Length == 0;
+                if (!_blank)
+                {
+                    Chrome.ComposeSpine(layers, x, SpineY, blank: true, empty ? "Name the gang" : _scrapbook.Draft, mark,
+                        colour: empty ? CareerLogbookChrome.Faded : null);
+                }
+            }
+            else if (gangs[i] != _pick)
+            {
+                Chrome.ComposeSpine(layers, x, SpineY, blank: false, CareerRosterContent.GangLabel(Career, gangs[i]), mark);
+            }
+        }
 
-        // The open log is laid over the shelf as a page, so the spines' feet stay under it.
+        if (!Open)
+        {
+            return;
+        }
+
         var log = new BoardLayers { AuthoredWidth = BoardFit.WideWidth };
-        var cover = rows.FirstOrDefault(r => r.Key == OpenLogKey);
-        if (cover != null)
+        log.Fills.Add(new BoardFill(0f, 0f, BoardFit.WideWidth, BoardFit.AuthoredHeight, 26, 15, 8, Veil));
+        CareerLogbookChrome.ComposeOpenLog(log, OpenX, OpenY, OpenHalf, OpenHeight);
+        if (_blank)
         {
-            ComposeOpenLog(log, cover.X);
+            ComposeBlank(log, rows, focused);
         }
-
-        for (int i = 0; i < rows.Count; i++)
+        else
         {
-            var row = rows[i];
-            bool focused = i == focus && !dialog;
-            if (OriginalWidgets.Indexed(row.Key, CareerRosterPage.GangRowPrefix) is { } gang)
+            ComposeGang(log);
+            foreach (var row in rows.Where(r => r.Key is OpenKey or ScuttleKey))
             {
-                if (gang == picked)
-                {
-                    // The picked log is off the shelf; its place stays a row, marked while focused.
-                    if (focused)
-                    {
-                        Chrome.ComposeFocus(row, layers);
-                    }
-                }
-                else
-                {
-                    Chrome.ComposeSpine(layers, row.X, row.Y, blank: false, row.Label, focused ? row : null);
-                }
-            }
-            else if (row.Key == CareerRosterPage.NameKey)
-            {
-                // An empty box shows what it asks for until the cursor stands in it.
-                bool prompt = row.Label.Length == 0 && !focused;
-                Chrome.ComposeSpine(layers, row.X - 20f, SpineY, blank: true, prompt ? "Name the gang" : row.Label, focused ? row : null,
-                    focused ? Caret : null, prompt ? CareerLogbookChrome.Faded : null);
-            }
-            else if (row.Key is OpenKey or ScuttleKey)
-            {
-                Chrome.ComposePlaque(row, focused, log);
-            }
-            else if (!row.Covers)
-            {
-                Chrome.ComposePlaque(row, focused, layers);
+                Chrome.ComposePlaque(row, row.Key == focused, log);
             }
         }
 
-        if (CareerRosterContent.Refusal(Career, _scrapbook.Draft) is { } refusal && rows.FirstOrDefault(r => r.Key == CareerRosterPage.StartKey) is { } start)
-        {
-            float width = 2f * (SpineWidth + SpineGap);
-            float x = Math.Clamp(start.X + (SpineWidth / 2f) - (width / 2f), 0f, BoardFit.WideWidth - width);
-            layers.Lines.Add(new BoardLine(refusal, x, start.Y + PlaqueHeight + 6f, width, CareerLogbookChrome.DetailSize, BoardInk.Row,
-                Justify: BoardJustify.Center, Bold: true, Colour: CareerLogbookChrome.Alarm));
-        }
-
-        if (cover != null)
-        {
-            layers.AddPage(log, 0f);
-        }
+        layers.AddPage(log, 0f);
     }
 
-    // The open log's left edge, under its empty place on the shelf. It stays on the board and clear of the blank log and
-    // START, right of every gang.
-    private static float OpenX(float spine, float blank) =>
-        Math.Max(12f, Math.Min(spine + (SpineWidth / 2f) - OpenHalf, blank - 12f - (2f * OpenHalf)));
-
     // The picked gang's name over its figures on the left page, what's next on the right.
-    private void ComposeOpenLog(BoardLayers log, float x)
+    private void ComposeGang(BoardLayers log)
     {
-        CareerLogbookChrome.ComposeOpenLog(log, x, OpenY, OpenHalf, OpenHeight);
-        var (left, right) = CareerLogbookChrome.OpenPages(x, OpenY, OpenHalf, OpenHeight);
+        var (left, right) = Pages;
         float width = left.Width - (2f * Inset);
         CareerLogbookChrome.Write(log, _pick!.ToUpperInvariant(), left.X + Inset, left.Y + Inset, width, CareerLogbookChrome.RowSize, bold: true);
         CareerLogbookChrome.Write(log, "WHAT'S NEXT", right.X + Inset, right.Y + Inset, width, CareerLogbookChrome.RowSize, bold: true);
         if (_peek is not { } peek)
         {
-            CareerLogbookChrome.Write(log, "The save does not read", left.X + Inset, left.Y + Inset + 22f, width, CareerLogbookChrome.DetailSize, bold: false);
+            CareerLogbookChrome.Write(log, "The save does not read", left.X + Inset, left.Y + Inset + 26f, width, CareerLogbookChrome.DetailSize, bold: false);
             return;
         }
 
-        CareerLogbookChrome.Block(log, CareerRosterContent.Summary(peek.State, peek.Saved), left.X + Inset, left.Y + Inset + 22f, width, Pitch);
-        CareerLogbookChrome.Block(log, CareerRosterContent.Next(peek.State), right.X + Inset, right.Y + Inset + 22f, width, Pitch);
+        CareerLogbookChrome.Block(log, CareerRosterContent.Summary(peek.State, peek.Saved), left.X + Inset, left.Y + Inset + 26f, width, Pitch);
+        CareerLogbookChrome.Block(log, CareerRosterContent.Next(peek.State), right.X + Inset, right.Y + Inset + 26f, width, Pitch);
+    }
+
+    // The blank log's left page: its heading, the scrapbook roster's prompt and the name box. Under the box stands the
+    // name's refusal in red, or how the gang starts.
+    private void ComposeBlank(BoardLayers log, IReadOnlyList<OriginalRow> rows, string? focused)
+    {
+        var (left, _) = Pages;
+        float width = left.Width - (2f * Inset);
+        CareerLogbookChrome.Write(log, "A NEW GANG", left.X + Inset, left.Y + Inset, width, CareerLogbookChrome.RowSize, bold: true);
+        CareerLogbookChrome.Write(log, "Name the gang:", left.X + Inset, left.Y + Inset + 28f, width, CareerLogbookChrome.DetailSize, bold: false);
+        if (rows.FirstOrDefault(r => r.Key == CareerRosterPage.NameKey) is not { } box)
+        {
+            return;
+        }
+
+        // The box is ruled in ink, since a fill lies under the page's picture; the focus mark stands round it.
+        var ink = CareerLogbookChrome.Faded;
+        float bx = box.X, by = box.Y, br = box.X + box.Width, bb = box.Y + box.Height;
+        foreach (var (x1, y1, x2, y2) in new[] { (bx, by, br, by), (br, by, br, bb), (br, bb, bx, bb), (bx, bb, bx, by) })
+        {
+            log.Strokes.Add(new BoardStroke(x1, y1, x2, y2, ink.R, ink.G, ink.B, 1f));
+        }
+
+        bool typing = box.Key == focused;
+        log.Lines.Add(new BoardLine(box.Label, bx + 6f, BoardLine.InkCentredTop(by, box.Height, CareerLogbookChrome.RowSize), box.Width - 12f,
+            CareerLogbookChrome.RowSize, BoardInk.Row, Caret: typing ? new BoardCaret(40, 28, 20, 1f, box.Height - 6f) : null, Bold: true,
+            Colour: CareerLogbookChrome.Ink));
+        if (typing)
+        {
+            Chrome.ComposeFocus(box with { X = bx - 3f, Y = by - 3f, Width = box.Width + 6f, Height = box.Height + 6f }, log);
+        }
+
+        var refusal = CareerRosterContent.Refusal(Career, _scrapbook.Draft);
+        CareerLogbookChrome.Write(log, refusal ?? "Enter starts the gang.", box.X, box.Y + box.Height + 8f, width, CareerLogbookChrome.DetailSize,
+            bold: refusal != null, refusal != null ? CareerLogbookChrome.Alarm : CareerLogbookChrome.Faded);
     }
 }

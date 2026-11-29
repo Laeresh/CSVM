@@ -1864,30 +1864,37 @@ landed.
 
 **Landed.** The CAREER door under `--career-logbook` opens the bare table, no rail, with the saved gangs'
 logs standing side by side spine out, each with its name down the spine, and the blank log for a new gang
-last, its label the name box with START under it. A press on a spine picks that gang: its log comes off
-the shelf and lies open on the table in front, showing when the gang was last saved, its day, cash, planes
-and crew, and what's next, with OPEN and SCUTTLE at its foot. OPEN opens the gang onto the Chart, so opening
-takes two presses. SCUTTLE moved here from the Chart's moored column. No save change and no dice draw. By file:
+last. A press on a spine picks that gang: its log comes off the shelf and lies open over it, the career
+logbook's open log made smaller, showing when the gang was last saved, its day, cash, planes and crew, and
+what's next, with OPEN and SCUTTLE at its foot. OPEN opens the gang onto the Chart, so opening takes two
+presses. A press on the blank log opens it on the name box, and Enter starts the gang. A press anywhere off
+the open log, or Back, puts it back. SCUTTLE moved here from the Chart's moored column. No save change and no
+dice draw. By file:
 - `UI/Menu/Original/CareerRosterShelf.cs` (new, with its `.uid`): the page, over `CareerRosterContent` and
-  the scrapbook roster. Rows: per gang its spine (`CareerRosterPage.GangRowPrefix`, `GangLabel`, 84x400),
-  then the blank log's label as the name box (`CareerRosterPage.NameKey`, its label
-  `OriginalCareerScreen.Draft`) and START (`StartKey`, live while `NameRefusal` passes); with a gang picked,
-  the open log's `OriginalRow.Cover` (`OpenLogKey`) and OPEN and SCUTTLE (`OpenKey` `LB_OPEN`, `ScuttleKey`
-  `LB_SCUTTLE`). Up to eight gangs (the scrapbook's `ListedGangs`) and the blank log: nine logs at a pitch
-  of 100, the row centred (`SpineX`), the spines from y 70. A spine press picks (`Picked`) and reads the
-  save through `CareerFeature.Peek`, never opening the career; another spine moves the pick, Back puts the
-  log back, OPEN drops it. The picked spine's place stands empty (a row still, marked while focused). The
-  open log (460x176 at y 414, below the spines' labels) stands under that place, kept on the board and
-  clear of the blank log and START; its cover keeps presses off the spines' feet behind it. OPEN, the box
-  and START go through `OriginalLogbookScreen.ScrapbookAction` to `CareerRosterPage` (OPEN as the picked
-  gang's spine key), so opening (onto the Chart, or salvage while a pool waits), starting and the typed name
-  (the shell's `TypeText` on `CareerRoster`, `CapturingText` on the box's key) are that page's. The empty box
-  reads "NAME THE GANG" faded while the cursor stands elsewhere; the name's refusal stands in red under START.
+  the scrapbook roster. Rows with no log open: per gang its spine (`CareerRosterPage.GangRowPrefix`,
+  `GangLabel`, 84x400) and the blank log (`BlankKey`, `LB_BLANK`). Up to eight gangs (the scrapbook's
+  `ListedGangs`) and the blank log: nine logs at a pitch of 100, the row centred (`SpineX`), the spines from
+  y 70. A spine press picks (`Picked`) and reads the save through `CareerFeature.Peek`, never opening the
+  career; the blank log's press opens it. The log's place on the shelf stands empty, and the log lies open
+  over the shelf on the career log's veil, centred on the board. While it is open only its rows stand: its
+  area as a dead row (`OpenLogKey`), then OPEN and SCUTTLE (`OpenKey` `LB_OPEN`, `ScuttleKey`
+  `LB_SCUTTLE`), or on the blank log the name box (`CareerRosterPage.NameKey`, its label
+  `OriginalCareerScreen.Draft`). A press on the log's paper hits the dead row and does nothing; a press off
+  the log finds no row, and the shell's click-off-a-list call (`CloseDropdown`, the router's) puts the log
+  back, as Back does, the cursor on its spine. OPEN goes through `OriginalLogbookScreen.ScrapbookAction` to
+  `CareerRosterPage` as the picked gang's spine key, and Enter in the box, while `NameRefusal` passes, as
+  `StartKey`, so opening (onto the Chart, or salvage while a pool waits), starting and the typed name (the
+  shell's `TypeText` on `CareerRoster`, `CapturingText` on the box's key) are that page's.
 - *The pick step (the user's call: "Pick step").* A first press on a spine pulls that log out, and OPEN
   and one SCUTTLE act on it. It replaces the shelf's first build, which opened a gang on one press and set a
   SCUTTLE plaque under every spine.
-- *The open log (the user's words: "Open it and show some stats like last save, money, number of planes
-  and crew. Or a \"what's next\" note.").* The left page heads the gang's name over
+- *The open log's shape and closing (the user's words: "Keep the roosters logbook the same aspect ratio as
+  the career logbook (story wise its the same book). not necessarily the same size. clicking anywhere
+  outside or pressing b closes it.").* The log is `CareerLogbookChrome.ComposeOpenLog` at 0.62 of the career's
+  open log (`OpenScale`: each half `LogHalf` x 0.62, `LogHeight` x 0.62, 507x306, the pages 243x286 in the
+  career pages' proportions), so the boards and pages draw unstretched; the page text is the spreads' type.
+- *The open log's figures (the user's words: "Open it and show some stats like last save, money, number of
+  planes and crew. Or a \"what's next\" note.").* The left page heads the gang's name over
   `CareerRosterContent.Summary`: "Last saved <d MMM yyyy, HH:mm>", "Day N, week W", "Cash $n", "Planes n",
   "Crew n". The right page heads WHAT'S NEXT over `Next`, in the Chart's words (`CareerChartContent`): the
   taken contract's two telegram lines (or a finished career's two closing lines), else the first coming
@@ -1895,6 +1902,11 @@ takes two presses. SCUTTLE moved here from the Chart's moored column. No save ch
   saved is the save file's write time* (`CareerStore.SavedAt`, local): the save holds no time of its own,
   and the format is unchanged. `CareerFeature.Peek` is `CareerStore.Load` with that time, read once per pick;
   the roster's `Careers` list already loads every save each time it is read.
+- *The blank log (the user's words: "I dont think we need the start button below the new gang. Selecting
+  the book should be enough." and "yes, enter starts the gang").* No START plaque: the blank log's spine
+  shows the name typed so far or "NAME THE GANG" faded, and opened, its left page heads A NEW GANG over the
+  scrapbook roster's "Name the gang:" and the name box, ruled in ink with the caret while focused. Under the
+  box stands the name's refusal in red, or "Enter starts the gang." faded. The right page stays blank.
 - *SCUTTLE (the user's call: "move it to the screen where we choose the pirate gang, before entering
   career mode").* `CareerBridgePage.AskScuttle(name)` is the bridge's own box and deletion, internal and
   taking the gang's name, reached by `OriginalCareerScreen.AskScuttle`; the roster raises it for the picked
@@ -1902,16 +1914,15 @@ takes two presses. SCUTTLE moved here from the Chart's moored column. No save ch
   it. The scrapbook bridge's SCUTTLE calls it with the open gang's name, unchanged. `CareerChartPage` drops
   the plaque from the moored column and its comment.
 - `UI/Menu/Original/OriginalLogbookScreen.cs`: owns `CareerRoster` and routes it to the shelf; on the
-  roster `Compose` lays only the table, no rail. Back there first puts a picked log back, then is the
-  router's Chart Back, which closes the career to the top level as the scrapbook roster's does. `Pose`
-  takes `career:roster-shelf` (the roster aid filled to eight gangs, the cursor in the name box),
-  `career:roster-picked` (Hollywood Hellcats' log open, the cursor on OPEN), `career:roster-scuttle` (its
-  scuttle box raised) and `career:roster-contract` (Rusty Gulls accept the board's first offer, saved, and
-  their log lies open).
+  roster `Compose` lays only the table, no rail. Back there first puts an open log back, then is the
+  router's Chart Back, which closes the career to the top level as the scrapbook roster's does.
+  `CloseDropdown` puts the roster's open log back. `Pose` takes `career:roster-shelf` (the roster aid filled
+  to eight gangs), `career:roster-blank` (its blank log open on the typed name), `career:roster-picked`
+  (Hollywood Hellcats' log open, the cursor on OPEN), `career:roster-scuttle` (its scuttle box raised) and
+  `career:roster-contract` (Rusty Gulls accept the board's first offer, saved, and their log lies open).
 - `UI/Menu/Original/CareerLogbookChrome.cs`: `ComposeSpine` (the slot, the words on a card turned 90
-  degrees so they run down the label, centred, or from the top with a caret for the name box),
-  `SpineLabel`, `ComposeOpenLog` and `OpenPages` (B12's boards and pages stretched to a smaller log, no
-  veil) and `ComposeFocus`.
+  degrees so they run down the label, centred), `SpineLabel`, `ComposeOpenLog` and `OpenPages` (B12's
+  boards and pages drawn at a smaller size, no veil) and `ComposeFocus`.
 - `Session/Career/CareerStore.cs`: `SavedAt`. `UI/Menu/CareerFeature.cs`: `Peek`.
   `UI/Menu/Original/CareerRosterContent.cs`: `Summary` and `Next`.
 - *Art.* B11 has a closed-log `cover` slot but no spine. `scripts/RenderLogbookPlaceholders.ps1` draws a
@@ -1922,19 +1933,22 @@ takes two presses. SCUTTLE moved here from the Chart's moored column. No save ch
 - Tests in `CSVM.Tests/OriginalLogbookTests.cs`: B14's hub scuttle case becomes the roster's: the Chart
   has no `CB_SCUTTLE`, no OPEN or SCUTTLE stands before a pick, the picked second gang's SCUTTLE asks
   "Scuttle Black Kestrels? ...", Keep leaves both, Scuttle deletes only it with no gang opened and the
-  roster's rows follow. The pick step: a first press picks with no career opened and the open log heads
-  that gang; a second gang's spine moves the pick; Back puts it back; OPEN opens the picked gang on the
-  Chart; coming back, no log lies open. The open log: after a day waited, the save's figures (last saved
-  within the save's seconds, day 1, the cash, planes and crew) are `Summary`'s and written on the log, with
-  WHAT'S NEXT and "Next payday: day 7" (the Chart's first coming event); a contract accepted and saved makes
-  `Next` its two telegram lines, read without opening the gang. The roster stands on the wide board without
-  the rail, the name box takes typing and an erase, START lives once the name passes and starts the gang
-  onto the Chart, a taken name greys START and writes the refusal, the saved spine stands left of the blank
-  one and opens on pick and OPEN, the open log clear of START; nine saved gangs shelve eight spines and the
-  blank log inside the board, apart, with the prompt on the empty box, and the last gang's open log stays on
-  the board, clear of START, its cover stopping a press on the spines' feet. Every logbook test that starts
-  a gang (`Bridge`) does so through the shelf. `OriginalCoverageTests`' logbook journeys reach the Chart by
-  the spine and OPEN (`LogbookChart`).
+  roster's rows follow. The pick step: a press picks with no career opened and the log heads that gang
+  with the cursor on OPEN; a press on its paper keeps it open; a press on the table, or on a spine behind
+  the veil, puts it back, the cursor on its spine; Back puts it back and a second Back leaves the career;
+  OPEN opens the picked gang on the Chart; coming back, no log lies open. The log's shape: its width over
+  its height is the career log's within a pixel, it stands on the board, and its pages keep the career
+  pages' proportions. The figures: after a day waited, the save's figures (last saved within the save's
+  seconds, day 1, the cash, planes and crew) are `Summary`'s and written on the log, with WHAT'S NEXT and
+  "Next payday: day 7"; a contract accepted and saved makes `Next` its two telegram lines, read without
+  opening the gang. The blank log: the roster stands on the wide board without the rail and with no START
+  row; the blank book opens on the name box, Enter with no name starts nothing, the box takes typing and an
+  erase, and Enter starts the gang onto the Chart; a taken name writes the refusal in red and Enter starts
+  nothing; Back puts the blank log back, its spine showing the typed name. Nine saved gangs shelve eight
+  spines and the blank log inside the board, apart, with the prompt on the empty blank log, and the last
+  gang's open log leaves only its own rows. Every logbook test that starts a gang (`Bridge`, `StartGang`)
+  does so through the blank log and Enter. `OriginalCoverageTests`' logbook journeys reach the Chart by the
+  spine and OPEN (`LogbookChart`).
 - Docs: the `CareerRosterShelf`, `CareerRosterContent`, `CareerFeature`, `CareerStore`,
   `OriginalLogbookScreen`, `CareerChartPage`, `CareerBridgePage` and `CareerLogbookChrome` entries and the
   roster's and the Chart's index bullets; the `--career-logbook` bullet in `docs/cli.md`.
@@ -1944,18 +1958,19 @@ shows per gang, its name and "(finished)" once over; the open log carries the re
 
 *The captures* (`RunProbe.ps1 -Resolution 1920x1080 --menu=career:<pose> --career-logbook
 --presentation=original --det --mute --frames=120`), in the orchestrator's
-`.scratch/logbook/captures/C31/`: `roster` (the scrapbook's roster aid: two gangs and New Gang typed),
-`roster-shelf` (eight gangs and the blank log, the caret turned with the name in its box, taken at
-`--frames=150` where the caret's blink is lit), `roster-open-log` (Hollywood Hellcats' place empty, its
-log open below it: last saved, Day 0, week 1, Cash $6,000, Planes 2, Crew 3, WHAT'S NEXT "Next payday: day
-7", OPEN focused), `roster-open-contract` (Rusty Gulls' log: "Contract: CLIENT DEFENCE * $2,200" and
-"Militia, until day 7"), `roster-scuttle` (the scuttle box for Hollywood Hellcats over its open log) and
-`bridge` (the Chart with no SCUTTLE under WAIT A DAY and the skip).
-
+`.scratch/logbook/captures/C31/`: `roster-shelf-2` (eight gangs and the blank log, no START),
+`roster-open-log-2` (Hollywood Hellcats' place empty, its log open over the veiled shelf in the career
+log's shape: last saved, Day 0, week 1, Cash $6,000, Planes 2, Crew 3, WHAT'S NEXT "Next payday: day 7",
+OPEN focused) and `roster-blank-open` (the blank log open: A NEW GANG, "Name the gang:", the box with "New
+Gang" and the caret, "Enter starts the gang.", taken at `--frames=150` where the caret's blink is lit). The
+earlier `roster`, `roster-shelf`, `roster-open-log`, `roster-open-contract` and `roster-scuttle` show the
+second build (the smaller stretched log in front of the shelf, START under the blank log); `bridge` shows
+the Chart with no SCUTTLE under WAIT A DAY and the skip.
 **Verified.** <pending orchestrator run> The shelf's first build (one-press open, a SCUTTLE per spine)
 passed the complete battery on the career branch at ed1ed5a11, which holds C21's job tickets, C31's shelf,
 the needle-pinned tags and main through bd2ff1004, in 326.9 s: units 9701 passed (6 skipped), engine 614
 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
+
 **Original approach (kept for reference).**
 
 **Goal.** The CAREER door shows the bare table with one closed log per saved gang and a blank one
