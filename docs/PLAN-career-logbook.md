@@ -108,7 +108,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, the pages
 
-21. ☑ Hangar spread, with stripping
+21. ◐ Hangar spread, with stripping
 22. ☐ Crew spread
 23. ☐ Market tab: ammunition and parts
 24. ☐ Aircraft rules: stock fit on offer, whole-plane sale
@@ -1089,7 +1089,11 @@ pages are drawn costs ten pages.
 
 # Wave C, the pages
 
-## C21 ☑ Hangar spread, with stripping
+## C21 ◐ Hangar spread, with stripping
+
+**Open.** The prototype now draws the shop queue as numbered job tickets on the right page (the Goal
+below); the spread as landed shows the picked plane's place and hours instead. A follow-up draws the
+tickets.
 
 **Landed.** The Hangar tab is the hangar deck as a spread: the planes down the left page over QUEUE
 ALL, the picked plane's condition report and the hold on the right over QUEUE, UP, FIRST, REFIT and
@@ -1149,8 +1153,11 @@ HOLD listing 2 x .30, 2 x .40, 2 x .50 guns and the medium engine, STRIP ALL gre
 
 **Original approach (kept for reference).**
 
-**Goal.** The Hangar tab lists the deck's planes on the left and the picked plane's condition, fit
-and work on the right, and a plane's parts can be stripped into the hold from here.
+**Goal.** The Hangar tab lists the deck's planes on the left and the picked plane's condition on
+the right. Under it the right page holds the shop queue as numbered job tickets in work order, each
+with its plane, its job, its hours and the day it is done; the picked ticket has UP, FIRST and
+DROP, the planes with work that is not queued are named below the tickets, and QUEUE REPAIR and
+QUEUE ALL sit with REFIT at the foot. A plane's parts can be stripped into the hold from here.
 
 **Evidence (confidence: traced-to-code).** Decision 7 puts stripping in the Hangar. REFIT opens the
 original hangar over the gang's plane today, and C37 redraws it. The refit hangar already takes a
@@ -1166,7 +1173,21 @@ and needs no new action. Armour and hardpoints taken off refund nothing and go n
 (`Workshop.cs:376-379`). The other way parts reach the hold from a plane is a sale's
 `Market.SellOff` (`Market.cs:244-261`), which C24 changes.
 
-**Approach.** The spread over the hangar page's content; stripping per the TODO's answer.
+*The job tickets (from the prototype, added after the spread landed).* The career's hangar page
+already has the queue's actions: QUEUE, which reads DROP while the repair is in, UP, FIRST, a word
+giving the plane's place and hours left, and QUEUE ALL, over `CareerFeature`'s `QueueRepair`,
+`MoveRepairUp`, `MoveRepairFirst` and `QueueAllRepairs`, with `ShopQuote` for a job's price and
+hours and `Workshop.QueueRepairRefusal` for a worn plane that cannot queue
+(`docs/architecture/UI.md`, the career hangar page's entry). Repairs and refits share one work
+queue, a refit's hours join the plane's place after any repair queued there, and dropping the
+repair keeps a queued refit (`docs/career-mode.md`). The tickets are the prototype's Hangar spread
+in design D. Decision 7 puts stripping in the Hangar. A part taken off in the refit already goes
+back to the hold, damaged or whole as it was (`docs/career-mode.md`), and C37 redraws the refit.
+Stripping is answered above: the refit pick, and STRIP ALL as the user asked.
+
+**Approach.** The spread over the hangar page's content, with the queue drawn from the same work
+orders the page's place-and-hours word reads today; stripping per the TODO's answer. <TODO: what a
+ticket shows for a plane with a repair and a refit queued, one ticket or two.>
 
 **Model recommendation.** A mid-tier model: one page on B15's pattern, and the stripping question
 is answered by reading `Workshop` and the refit hangar.
@@ -1175,7 +1196,9 @@ is answered by reading `Workshop` and the refit hangar.
 strips a gun into the hold and finds it there.
 
 **⚠ Traps.** A sale no longer strips a plane (C24), so the hold must not also receive the parts of
-a sold plane.
+a sold plane. The prototype's jobs, hours, prices and its eight hours a day are invented; a
+ticket's figures come from the work orders and the queue's hours a day moored here. The Timeline
+(C29) shows the same done days, so both read one source.
 
 ## C22 ☐ Crew spread
 

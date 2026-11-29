@@ -3071,7 +3071,9 @@ internal static class GraphicsSwitchSuites
                 int originalKinds = kinds.Count(k => !k.Added), openingCandidates = freecam.Session.Vegetation!.Clutter!.AddedCandidates;
                 int openingKept = freecam.Session.Vegetation!.Clutter.AddedKept;
                 int originalsDropped = Enumerable.Range(0, originalKinds).Sum(k => opening[k]?.Xf.Count(x => x.Basis.Determinant() == 0f) ?? 0);
-                ctx.Check(originalsDropped == 0, $"the shipped mask drops no original stamp ({originalsDropped} dropped)");
+                // The building clearance (#420) zero-scales stamps too; those are not the mask's.
+                int offBuildings = freecam.Session.Vegetation!.Clutter!.RichOffHangars;
+                ctx.Check(originalsDropped == offBuildings, $"the shipped mask drops no original stamp ({originalsDropped} zero-scaled, {offBuildings} off buildings)");
                 // A model no shipped set names, so a tint edit re-bakes one kind alone.
                 int edited = Enumerable.Range(0, originalKinds).Where(k => opening[k] != null && !kinds.Any(a => a.Added && a.Model == kinds[k].Model))
                     .MaxBy(k => opening[k]!.Value.Xf.Length);
