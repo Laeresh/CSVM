@@ -1,0 +1,937 @@
+"""Builds the career logbook's lamp-lit scene and renders its art slots (PLAN-career-logbook E51).
+
+Run headless through scripts/RenderLogbookArt.ps1. Every object is built here from primitives and
+procedural materials: no image is read, so no original-game picture can enter a render.
+
+The scene is laid out in the 1067x600 authored space, one Blender unit per 100 authored pixels,
+y running down the screen as -Y. Each slot's objects sit at the screen place the board draws them
+(the open log's boards and pages at the chrome's LogX/LogY), so the lamp lights the spread as one.
+A slot renders alone under an orthographic camera fitted to its frame from slots.json, at the
+file's scale, on a transparent ground whose shadow catcher keeps the object's drop shadow.
+
+Arguments after --: --out <folder> [--json <slots.json, else the one in --out>] [--slots a,b,c]
+[--samples N] [--threads N] [--blend <path to save the built scene, before any render>].
+"""
+
+import json
+import math
+import os
+import sys
+
+import bmesh
+import bpy
+from mathutils import Vector
+from mathutils import noise as mnoise
+
+S = 0.01  # Blender units per authored pixel.
+
+# The slots this script draws. Every other slot keeps B11's placeholder.
+PILOT = ["table", "log_board_left", "log_board_right", "page_left", "page_right", "cover",
+         "tab_plate", "plaque", "note", "watch_case", "watch_face", "watch_hand"]
+
+# Each slot's frame top left on the screen, in authored pixels. The boards and pages are the chrome's
+# (CareerLogbookChrome: LogX 124.5, LogY 79, the 42 board margin, the pages at LogX+17 and LogX+409).
+ORIGIN = {
+    "table": (0.0, 0.0),
+    "log_board_left": (82.5, 37.0),
+    "log_board_right": (491.5, 37.0),
+    "page_left": (141.5, 95.0),
+    "page_right": (533.5, 95.0),
+    "cover": (860.0, 380.0),
+    "tab_plate": (160.0, 6.0),
+    "plaque": (420.0, 520.0),
+    "note": (40.0, 70.0),
+    "watch_case": (40.0, 300.0),
+    "watch_face": (61.0, 351.0),
+    "watch_hand": (94.0, 356.0),
+}
+
+# The open log on the screen: its spine's x, its middle line and the half height of its pages, and how
+# far a page's head and tail edges dip into the gutter.
+SPINE_X = 533.5
+BOOK_YC = 326.0
+BOOK_HALF = 231.0
+BOOK_DIP = 4.0
+
+# Slots that fill their frame: no shadow catcher under them.
+NO_CATCHER = {"table", "page_left", "page_right", "watch_face", "watch_hand"}
+
+
+def srgb(r, g, b):
+    """A linear colour from an sRGB triple in 0..1."""
+    def lin(c):
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    return (lin(r), lin(g), lin(b), 1.0)
+
+
+def W(x, y, z=0.0):
+    """Authored screen pixels (y down) and a height in pixels to world units."""
+    return Vector((x * S, -y * S, z * S))
+
+
+# ---------------------------------------------------------------- geometry
+
+def rounded_rect(x, y, w, h, radii, seg=8):
+    """Outline points of a rectangle with per-corner radii (tl, tr, br, bl), screen pixels."""
+    tl, tr, br, bl = radii
+    pts = []
+
+    def arc(cx, cy, r, a0, a1):
+        if r <= 0:
+            pts.append((cx, cy))
+            return
+        for i in range(seg + 1):
+            a = math.radians(a0 + (a1 - a0) * i / seg)
+            pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+
+    # Screen y runs down, so angles run clockwise on screen.
+    arc(x + tl, y + tl, tl, 180, 270)
+    arc(x + w - tr, y + tr, tr, 270, 360)
+    arc(x + w - br, y + h - br, br, 0, 90)
+    arc(x + bl, y + h - bl, bl, 90, 180)
+    return pts
+
+
+def circle(cx, cy, r, seg=64):
+    return [(cx + r * math.cos(2 * math.pi * i / seg), cy + r * math.sin(2 * math.pi * i / seg)) for i in range(seg)]
+
+
+def slab(name, coll, pts, z0, z1, mat, bevel=0.0, seg=3, origin=(0.0, 0.0), smooth=True):
+    """A prism of the outline pts (screen pixels, relative to origin) from height z0 to z1 pixels."""
+    ox, oy = origin
+    name = f"{coll.name}.{name}"
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    verts =[bm.verts.new(W(ox + px, oy + py, z1)) for px, py in pts]
+    face = bm.faces.new(verts)
+    ext = bmesh.ops.extrude_face_region(bm, geom=[face])
+    down = [v for v in ext["geom"] if isinstance(v, bmesh.types.BMVert)]
+    bmesh.ops.translate(bm, verts=down, vec=Vector((0, 0, (z0 - z1) * S)))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new(name, me)
+    coll.objects.link(ob)
+    me.materials.append(mat)
+    if bevel > 0:
+        mod = ob.modifiers.new("bevel", "BEVEL")
+        mod.width = bevel * S
+        mod.segments = seg
+        mod.limit_method = "ANGLE"
+        mod.harden_normals = True
+    if smooth:
+        for p in me.polygons:
+            p.use_smooth = True
+    return ob
+
+
+def sheet(name, coll, pts, z, mat, origin=(0.0, 0.0)):
+    """A single flat face of the outline pts at height z pixels, smooth shaded once it is bent."""
+    ox, oy = origin
+    name = f"{coll.name}.{name}"
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    face = bm.faces.new([bm.verts.new(W(ox + px, oy + py, z)) for px, py in pts])
+    bm.normal_update()
+    if face.normal.z < 0:
+        face.normal_flip()
+    bm.to_mesh(me)
+    bm.free()
+    for p in me.polygons:
+        p.use_smooth = True
+    ob = bpy.data.objects.new(name, me)
+    coll.objects.link(ob)
+    me.materials.append(mat)
+    return ob
+
+
+def book_bend(ob, band, depth, rounded, dip=BOOK_DIP, curl_x=None, curl=0.0):
+    """Bends ob into the open log's gutter. Within `band` px of the spine the surface drops `depth`
+    px, a pinch for a page and a rounded trough for the boards, and draws in toward the book's middle
+    line, so the head and tail edges dip `dip` px as a lower surface would seen from the lamp. The
+    flat rest of the page, where the text stands, does not move. At curl_x the fore-edge rolls down
+    `curl` px over its last 6 px."""
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    xs = [SPINE_X + band * k / 24.0 for k in range(-24, 25)]
+    if curl_x is not None:
+        xs += [curl_x + k * 0.75 for k in range(-8, 9)]
+    for x in xs:
+        geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(x * S, 0, 0), plane_no=(1, 0, 0))
+    for v in bm.verts:
+        sx, sy = v.co.x / S, -v.co.y / S
+        t = max(0.0, 1.0 - abs(sx - SPINE_X) / band)
+        p = t * t * (3 - 2 * t) if rounded else t * t
+        z = -depth * p
+        if curl_x is not None:
+            u = max(0.0, 1.0 - abs(sx - curl_x) / 6.0)
+            z -= curl * u * u
+        v.co.z += z * S
+        v.co.y = -(BOOK_YC + (sy - BOOK_YC) * (1.0 - dip / BOOK_HALF * p)) * S
+    bm.to_mesh(ob.data)
+    bm.free()
+
+
+def corner_piece(cx, cy, sx, sy, r, leg):
+    """A corner protector's outline: the corner at (cx, cy) rounded by r, its legs running sx and sy."""
+    pts = [(cx, cy + sy * leg)]
+    for i in range(9):
+        a = math.radians(90 * i / 8)
+        pts.append((cx + sx * (r - r * math.cos(a)), cy + sy * (r - r * math.sin(a))))
+    pts.append((cx + sx * leg, cy))
+    return pts
+
+
+def ring(name, coll, cx, cy, r0, r1, a0, a1, z, mat, origin, seg=48):
+    """A flat annulus sector at height z (degrees clockwise from twelve o'clock on screen)."""
+    ox, oy = origin
+    name = f"{coll.name}.{name}"
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    outer, inner = [], []
+    for i in range(seg + 1):
+        a = math.radians(a0 + (a1 - a0) * i / seg)
+        outer.append(bm.verts.new(W(ox + cx + r1 * math.sin(a), oy + cy - r1 * math.cos(a), z)))
+        inner.append(bm.verts.new(W(ox + cx + r0 * math.sin(a), oy + cy - r0 * math.cos(a), z)))
+    for i in range(seg):
+        bm.faces.new((outer[i], outer[i + 1], inner[i + 1], inner[i]))
+    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-6)
+    bm.normal_update()
+    for f in bm.faces:
+        if f.normal.z < 0:
+            f.normal_flip()
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new(name, me)
+    coll.objects.link(ob)
+    me.materials.append(mat)
+    return ob
+
+
+def cylinder(name, coll, at, radius, depth, rot, mat, verts=32, bevel=0.0):
+    """A cylinder centred at screen pixels `at` = (x, y, z), radius and depth in pixels."""
+    bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=radius * S, depth=depth * S,
+                                        location=W(*at), rotation=rot)
+    ob = bpy.context.active_object
+    ob.name = ob.data.name = f"{coll.name}.{name}"
+    for c in ob.users_collection:
+        c.objects.unlink(ob)
+    coll.objects.link(ob)
+    ob.data.materials.append(mat)
+    for p in ob.data.polygons:
+        p.use_smooth = True
+    if bevel > 0:
+        mod = ob.modifiers.new("bevel", "BEVEL")
+        mod.width = bevel * S
+        mod.segments = 3
+        mod.harden_normals = True
+    return ob
+
+
+def text(name, coll, body, at, size, mat, bold=0.0):
+    name = f"{coll.name}.{name}"
+    cu = bpy.data.curves.new(name, "FONT")
+    cu.body = body
+    cu.size = size * S
+    cu.align_x = "CENTER"
+    cu.align_y = "CENTER"
+    cu.offset = bold * S
+    ob = bpy.data.objects.new(name, cu)
+    ob.location = W(*at)
+    coll.objects.link(ob)
+    cu.materials.append(mat)
+    return ob
+
+
+# ---------------------------------------------------------------- materials
+
+def node_mat(name):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    return m, nt, bsdf
+
+
+def coords(nt):
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    return tc.outputs["Object"]
+
+
+def noise(nt, vec, scale, detail=6.0, rough=0.6):
+    n = nt.nodes.new("ShaderNodeTexNoise")
+    n.inputs["Scale"].default_value = scale
+    n.inputs["Detail"].default_value = detail
+    n.inputs["Roughness"].default_value = rough
+    nt.links.new(vec, n.inputs["Vector"])
+    return n.outputs["Fac"]
+
+
+def ramp(nt, fac, stops):
+    r = nt.nodes.new("ShaderNodeValToRGB")
+    els = r.color_ramp.elements
+    els[0].position, els[0].color = stops[0]
+    els[1].position, els[1].color = stops[-1]
+    for pos, col in stops[1:-1]:
+        e = els.new(pos)
+        e.color = col
+    nt.links.new(fac, r.inputs["Fac"])
+    return r.outputs["Color"]
+
+
+def math_node(nt, op, a, b=None, clamp=False):
+    m = nt.nodes.new("ShaderNodeMath")
+    m.operation = op
+    m.use_clamp = clamp
+    for i, v in enumerate((a, b)):
+        if v is None:
+            continue
+        if isinstance(v, (int, float)):
+            m.inputs[i].default_value = v
+        else:
+            nt.links.new(v, m.inputs[i])
+    return m.outputs[0]
+
+
+def mix_col(nt, fac, a, b, blend="MIX"):
+    m = nt.nodes.new("ShaderNodeMix")
+    m.data_type = "RGBA"
+    m.blend_type = blend
+    for sock, v in ((m.inputs[0], fac), (m.inputs[6], a), (m.inputs[7], b)):
+        if isinstance(v, (int, float)):
+            sock.default_value = v
+        elif isinstance(v, tuple):
+            sock.default_value = v
+        else:
+            nt.links.new(v, sock)
+    return m.outputs[2]
+
+
+def times(nt, col, factor):
+    """A colour times a float socket."""
+    g = nt.nodes.new("ShaderNodeCombineXYZ")
+    for i in range(3):
+        nt.links.new(factor, g.inputs[i])
+    return mix_col(nt, 1.0, col, g.outputs[0], "MULTIPLY")
+
+
+def bump(nt, height, strength, distance=0.002):
+    b = nt.nodes.new("ShaderNodeBump")
+    b.inputs["Strength"].default_value = strength
+    b.inputs["Distance"].default_value = distance
+    nt.links.new(height, b.inputs["Height"])
+    return b.outputs["Normal"]
+
+
+def spine_shade(nt, vec, spine_x, reach, depth):
+    """A 0..1 factor, `depth` darker toward the vertical line x = spine_x (world units)."""
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(vec, sep.inputs[0])
+    d = math_node(nt, "ABSOLUTE", math_node(nt, "SUBTRACT", sep.outputs["X"], spine_x))
+    t = math_node(nt, "DIVIDE", d, reach, clamp=True)
+    t = math_node(nt, "POWER", t, 0.6)
+    return math_node(nt, "ADD", math_node(nt, "MULTIPLY", t, depth), 1.0 - depth)
+
+
+def leather(name, base=(0.29, 0.135, 0.065), spine_x=None):
+    m, nt, bsdf = node_mat(name)
+    v = coords(nt)
+    grain = nt.nodes.new("ShaderNodeTexVoronoi")
+    grain.inputs["Scale"].default_value = 40.0
+    nt.links.new(v, grain.inputs["Vector"])
+    mottle = noise(nt, v, 4.0, 8.0, 0.65)
+    wear = noise(nt, v, 1.6, 4.0, 0.5)
+    dark = srgb(base[0] * 0.45, base[1] * 0.42, base[2] * 0.4)
+    mid = srgb(*base)
+    light = srgb(min(1, base[0] * 1.45), min(1, base[1] * 1.4), min(1, base[2] * 1.3))
+    col = ramp(nt, mottle, [(0.3, dark), (0.5, mid), (0.72, light)])
+    worn = math_node(nt, "MULTIPLY", math_node(nt, "SUBTRACT", wear, 0.55, clamp=True), 1.6, clamp=True)
+    col = mix_col(nt, worn, col, srgb(base[0] * 1.6, base[1] * 1.45, base[2] * 1.2))
+    if spine_x is not None:
+        col = times(nt, col, spine_shade(nt, v, spine_x, 0.22, 0.55))
+    nt.links.new(col, bsdf.inputs["Base Color"])
+    rough = math_node(nt, "ADD", math_node(nt, "MULTIPLY", grain.outputs["Distance"], 0.25), 0.45)
+    nt.links.new(rough, bsdf.inputs["Roughness"])
+    nt.links.new(bump(nt, grain.outputs["Distance"], 0.35), bsdf.inputs["Normal"])
+    return m
+
+
+def paper(name, base=(0.86, 0.84, 0.75), spine_x=None, fibre=0.06, gutter=(0.30, 0.5), fore_x=None, worn=None):
+    m, nt, bsdf = node_mat(name)
+    v = coords(nt)
+    fib = noise(nt, v, 90.0, 4.0, 0.7)
+    stain = noise(nt, v, 2.5, 6.0, 0.6)
+    tone = math_node(nt, "ADD", math_node(nt, "MULTIPLY", fib, fibre), 1.0 - fibre / 2)
+    col = mix_col(nt, math_node(nt, "MULTIPLY", math_node(nt, "SUBTRACT", stain, 0.45, clamp=True), 1.2, clamp=True),
+                  srgb(*base), srgb(base[0] * 0.93, base[1] * 0.86, base[2] * 0.70))
+    if worn is not None:
+        # Edges handled darker: within a few uneven pixels of the sheet's rectangle (x0, top, x1, bottom).
+        x0, y0, x1, y1 = worn
+        sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+        nt.links.new(v, sep.inputs[0])
+        d = math_node(nt, "MINIMUM", math_node(nt, "MINIMUM", math_node(nt, "SUBTRACT", sep.outputs["X"], x0),
+                                                 math_node(nt, "SUBTRACT", x1, sep.outputs["X"])),
+                      math_node(nt, "MINIMUM", math_node(nt, "SUBTRACT", y0, sep.outputs["Y"]),
+                                math_node(nt, "SUBTRACT", sep.outputs["Y"], y1)))
+        d = math_node(nt, "ADD", d, math_node(nt, "MULTIPLY", math_node(nt, "SUBTRACT", noise(nt, v, 25.0, 4.0, 0.6), 0.5), 0.06))
+        wear = math_node(nt, "SUBTRACT", 1.0, math_node(nt, "DIVIDE", d, 0.06, clamp=True))
+        col = mix_col(nt, math_node(nt, "MULTIPLY", math_node(nt, "POWER", wear, 1.5), 0.55), col,
+                      srgb(base[0] * 0.78, base[1] * 0.68, base[2] * 0.48))
+    shade = tone
+    if spine_x is not None:
+        # The gutter's shadow, inside the page's 24 px margin at the spine but for a faint tail.
+        shade = math_node(nt, "MULTIPLY", shade, spine_shade(nt, v, spine_x, *gutter))
+        # The deepest fold, where the lamp cannot reach.
+        shade = math_node(nt, "MULTIPLY", shade, spine_shade(nt, v, spine_x, 0.06, 0.5))
+    if fore_x is not None:
+        shade = math_node(nt, "MULTIPLY", shade, spine_shade(nt, v, fore_x, 0.07, 0.18))
+    col = times(nt, col, shade)
+    nt.links.new(col, bsdf.inputs["Base Color"])
+    bsdf.inputs["Roughness"].default_value = 0.85
+    nt.links.new(bump(nt, fib, 0.05), bsdf.inputs["Normal"])
+    return m
+
+
+def brass(name, base=(0.80, 0.60, 0.32), rough=0.28, tarnish=0.35):
+    m, nt, bsdf = node_mat(name)
+    v = coords(nt)
+    n1 = noise(nt, v, 30.0, 6.0, 0.6)
+    n2 = noise(nt, v, 3.0, 4.0, 0.5)
+    tf = math_node(nt, "MULTIPLY", math_node(nt, "SUBTRACT", n2, 0.5, clamp=True), tarnish * 4, clamp=True)
+    col = mix_col(nt, tf, srgb(*base), srgb(base[0] * 0.55, base[1] * 0.45, base[2] * 0.30))
+    nt.links.new(col, bsdf.inputs["Base Color"])
+    bsdf.inputs["Metallic"].default_value = 1.0
+    r = math_node(nt, "ADD", math_node(nt, "MULTIPLY", n1, 0.18), rough)
+    nt.links.new(math_node(nt, "ADD", r, math_node(nt, "MULTIPLY", tf, 0.2)), bsdf.inputs["Roughness"])
+    nt.links.new(bump(nt, n1, 0.08), bsdf.inputs["Normal"])
+    return m
+
+
+def plain(name, rgb, rough=0.5, metal=0.0):
+    m, nt, bsdf = node_mat(name)
+    bsdf.inputs["Base Color"].default_value = srgb(*rgb)
+    bsdf.inputs["Roughness"].default_value = rough
+    bsdf.inputs["Metallic"].default_value = metal
+    return m
+
+
+def wood(name):
+    m, nt, bsdf = node_mat(name)
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    info = nt.nodes.new("ShaderNodeObjectInfo")
+    shift = nt.nodes.new("ShaderNodeVectorMath")
+    shift.operation = "ADD"
+    nt.links.new(tc.outputs["Object"], shift.inputs[0])
+    scaled = nt.nodes.new("ShaderNodeVectorMath")
+    scaled.operation = "SCALE"
+    nt.links.new(info.outputs["Random"], scaled.inputs[0])
+    scaled.inputs["Scale"].default_value = 37.0
+    nt.links.new(scaled.outputs[0], shift.inputs[1])
+    # Long grain along X: squash the coordinates across the board.
+    squash = nt.nodes.new("ShaderNodeMapping")
+    squash.inputs["Scale"].default_value = (0.12, 1.4, 1.0)
+    nt.links.new(shift.outputs[0], squash.inputs["Vector"])
+    wave = nt.nodes.new("ShaderNodeTexWave")
+    wave.wave_type = "BANDS"
+    wave.bands_direction = "Y"
+    wave.inputs["Scale"].default_value = 1.8
+    wave.inputs["Distortion"].default_value = 9.0
+    wave.inputs["Detail"].default_value = 5.0
+    wave.inputs["Detail Scale"].default_value = 1.2
+    nt.links.new(squash.outputs[0], wave.inputs["Vector"])
+    # Streaks of varying width along the grain, and fine pores in long dark lines.
+    streak = nt.nodes.new("ShaderNodeMapping")
+    streak.inputs["Scale"].default_value = (0.08, 7.0, 1.0)
+    nt.links.new(shift.outputs[0], streak.inputs["Vector"])
+    figure = noise(nt, streak.outputs[0], 2.0, 12.0, 0.72)
+    pores = nt.nodes.new("ShaderNodeMapping")
+    pores.inputs["Scale"].default_value = (0.6, 30.0, 1.0)
+    nt.links.new(shift.outputs[0], pores.inputs["Vector"])
+    fine = noise(nt, pores.outputs[0], 3.0, 4.0, 0.6)
+    fac = math_node(nt, "ADD", math_node(nt, "MULTIPLY", figure, 0.65), math_node(nt, "MULTIPLY", wave.outputs["Fac"], 0.35))
+    col = ramp(nt, fac, [(0.25, srgb(0.11, 0.055, 0.025)), (0.45, srgb(0.21, 0.105, 0.05)),
+                         (0.6, srgb(0.30, 0.155, 0.075)), (0.75, srgb(0.36, 0.20, 0.10))])
+    col = mix_col(nt, math_node(nt, "MULTIPLY", math_node(nt, "SUBTRACT", fine, 0.48, clamp=True), 4.0, clamp=True),
+                  col, srgb(0.07, 0.035, 0.015))
+    # Each plank a shade of its own.
+    col = times(nt, col, math_node(nt, "ADD", math_node(nt, "MULTIPLY", info.outputs["Random"], 0.3), 0.82))
+    # The lamp's pool: the table darkens toward its edges, out of the light.
+    away = nt.nodes.new("ShaderNodeVectorMath")
+    away.operation = "DISTANCE"
+    nt.links.new(tc.outputs["Object"], away.inputs[0])
+    away.inputs[1].default_value = W(500, 260)
+    t = math_node(nt, "DIVIDE", away.outputs["Value"], 6.5, clamp=True)
+    col = times(nt, col, math_node(nt, "SUBTRACT", 1.0, math_node(nt, "MULTIPLY", math_node(nt, "POWER", t, 1.6), 0.7)))
+    nt.links.new(col, bsdf.inputs["Base Color"])
+    bsdf.inputs["Roughness"].default_value = 0.38
+    if "Coat Weight" in bsdf.inputs:
+        bsdf.inputs["Coat Weight"].default_value = 0.25
+    nt.links.new(bump(nt, wave.outputs["Fac"], 0.12), bsdf.inputs["Normal"])
+    return m
+
+
+# ---------------------------------------------------------------- the objects
+
+def new_coll(name):
+    c = bpy.data.collections.new(name)
+    bpy.context.scene.collection.children.link(c)
+    return c
+
+
+def build_table(c, o, w, h):
+    mat = wood("wood")
+    planks, gap = 6, 1.6
+    pitch = (h + 8) / planks
+    for i in range(planks):
+        y0 = -4 + i * pitch + gap / 2
+        y1 = -4 + (i + 1) * pitch - gap / 2
+        slab(f"plank{i}", c, rounded_rect(-4, y0, w + 8, y1 - y0, (1, 1, 1, 1), 2), -20, 0, mat, bevel=1.2, origin=o)
+    # The grooves between planks.
+    slab("under", c, rounded_rect(-4, -4, w + 8, h + 8, (0, 0, 0, 0), 1), -22, -1.5, plain("groove", (0.04, 0.02, 0.01), 0.9), origin=o)
+    build_props(c)
+
+
+def build_board(c, o, right):
+    lea = leather("leather_board_" + ("r" if right else "l"),
+                  spine_x=(o[0] + (42 if right else 451)) * S)
+    pap = paper("stack_" + ("r" if right else "l"), base=(0.86, 0.80, 0.64))
+    br = brass("brass_corner_" + ("r" if right else "l"), rough=0.35, tarnish=0.5)
+    pap2 = paper("stack_shade_" + ("r" if right else "l"), base=(0.78, 0.72, 0.58))
+    band = plain("headband_" + ("r" if right else "l"), (0.45, 0.10, 0.08), 0.6)
+    r = 9
+    radii = (0, r, r, 0) if right else (r, 0, 0, r)
+    # The board rolls down into a rounded spine where it meets the other half. Every bend stays above
+    # the table: the shadow catcher hides whatever sinks below it.
+    board = slab("board", c, rounded_rect(42, 42, 409, 494, radii), 0, 5, lea, bevel=1.4, origin=o)
+    book_bend(board, 40, 4.5, True)
+    # The page block under the drawn page: its leaves step out past the page at the fore-edge, head and
+    # tail as a few page edges, and pinch into the gutter with the pages.
+    # Every leaf stands above the leather's top (5 px), or the board would hide it until the spine.
+    for i in range(5):
+        e = (i + 1) * 1.6
+        x0, x1 = (42, 434 + e) if right else (59 - e, 451)
+        top = 8.0 - i * 0.55
+        leaf = slab(f"leaves{i}", c, rounded_rect(x0, 58 - e, x1 - x0, 462 + 2 * e, (0.8, 0.8, 0.8, 0.8), 1),
+                    top - 0.55, top, pap if i % 2 == 0 else pap2, bevel=0.25, seg=2, origin=o)
+        book_bend(leaf, 22, top - 0.6, False)
+    # The headband at the spine's head and tail, half on each board.
+    hx = 42 if right else 444
+    for hy in (47.5, 525.5):
+        hb = slab("headband", c, rounded_rect(hx, hy, 7, 5, (1.5, 1.5, 1.5, 1.5), 3), 1.5, 6.0, band, bevel=1.8, seg=4, origin=o)
+        book_bend(hb, 22, 1.2, False)
+    # Brass corner protectors on the outer corners.
+    for top in (True, False):
+        cy, sy = (42, 1) if top else (536, -1)
+        cx, sxn = (451, -1) if right else (42, 1)
+        slab("corner", c, corner_piece(cx, cy, sxn, sy, r, 30), 4.5, 8, br, bevel=0.8, origin=o)
+
+
+def build_page(c, o, right):
+    # The page fills its frame (the text stands 24 px in from every side); only the gutter band and
+    # the fore-edge bend. The right page's gutter faces the lamp, so it takes a deeper painted shadow.
+    fore = o[0] + (392 if right else 0)
+    mat = paper("page_" + ("r" if right else "l"), spine_x=SPINE_X * S, gutter=(0.30, 0.62 if right else 0.48),
+                fore_x=fore * S)
+    page = sheet("page", c, rounded_rect(-3, 0, 398, 462, (0, 0, 0, 0), 1), 8, mat, origin=o)
+    book_bend(page, 22, 12, False, curl_x=fore, curl=2.0)
+
+
+def build_cover(c, o):
+    lea = leather("leather_cover")
+    spine = leather("leather_spine", base=(0.26, 0.12, 0.055))
+    pap = paper("cover_block", base=(0.88, 0.82, 0.66))
+    br = brass("brass_plate", base=(0.86, 0.68, 0.38), rough=0.22, tarnish=0.25)
+    gilt = brass("gilt", base=(0.75, 0.58, 0.30), rough=0.4, tarnish=0.2)
+    slab("block", c, rounded_rect(28, 28, 121, 159, (1, 4, 4, 1)), 0.5, 5, pap, bevel=0.6, origin=o)
+    slab("leather", c, rounded_rect(24, 24, 122, 160, (2, 7, 7, 2)), 2, 7, lea, bevel=1.2, origin=o)
+    slab("spine", c, rounded_rect(24, 24, 12, 160, (2, 1, 1, 2)), 2, 9, spine, bevel=3, seg=5, origin=o)
+    for x0, y0, w, h in ((44, 32, 94, 1.2), (44, 175.8, 94, 1.2), (44, 32, 1.2, 145), (136.8, 32, 1.2, 145)):
+        slab("tooling", c, rounded_rect(x0, y0, w, h, (0, 0, 0, 0), 1), 6.6, 7.2, gilt, origin=o, smooth=False)
+    slab("plate_rim", c, rounded_rect(36.5, 84.5, 100, 42, (2.5, 2.5, 2.5, 2.5)), 6.5, 7.6, gilt, bevel=0.6, origin=o)
+    slab("plate", c, rounded_rect(38.5, 86.5, 96, 38, (2, 2, 2, 2)), 7, 9.2, br, bevel=2.0, seg=5, origin=o)
+    for top in (True, False):
+        cy, sy = (24, 1) if top else (184, -1)
+        slab("corner", c, corner_piece(146, cy, -1, sy, 7, 20), 6.5, 8.2, gilt, bevel=0.6, origin=o)
+
+
+def build_tabs(c, o):
+    off = leather("leather_tab", base=(0.16, 0.10, 0.06))
+    on = brass("brass_tab", base=(0.88, 0.70, 0.40), rough=0.24, tarnish=0.2)
+    for i, mat in enumerate((off, on)):
+        slab(f"tab{i}", c, rounded_rect(i * 71 + 0.6, 0.6, 69.8, 37.4, (6, 6, 1.5, 1.5)), 0, 4, mat, bevel=2.6, seg=5, origin=o)
+
+
+def build_plaque(c, o):
+    rim = brass("brass_rim", base=(0.55, 0.38, 0.18), rough=0.35, tarnish=0.5)
+    face = brass("brass_face", base=(0.90, 0.74, 0.46), rough=0.22, tarnish=0.15)
+    slab("rim", c, rounded_rect(4, 4, 122, 28, (14, 14, 14, 14), 10), 0, 3, rim, bevel=1.0, origin=o)
+    slab("face", c, rounded_rect(6.5, 6.5, 117, 23, (11.5, 11.5, 11.5, 11.5), 10), 0, 4.2, face, bevel=3.0, seg=6, origin=o)
+
+
+def build_note(c, o):
+    """A sheet of note paper with a fold across it, a crease at one corner, a slight cockle and
+    edges worn darker; the creases are shallow, so lines written over them stay plain."""
+    ox, oy = o
+    mat = paper("note_paper", base=(0.90, 0.88, 0.80), fibre=0.12, worn=((ox + 8) * S, -(oy + 8) * S, (ox + 198) * S, -(oy + 158) * S))
+    ob = sheet("sheet", c, rounded_rect(8, 8, 190, 150, (1.5, 1.5, 1.5, 1.5), 2), 3.0, mat, origin=o)
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    for k in range(1, 48):
+        geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=W(ox + 8 + k * 190 / 48, 0), plane_no=(1, 0, 0))
+    for k in range(1, 38):
+        geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=W(0, oy + 8 + k * 150 / 38), plane_no=(0, 1, 0))
+    # A fold across the middle, and a crease across the foot's right corner (lit on one side by the
+    # lamp, shaded on the other), away from the heading at the top left.
+    folds = [((8, 76), (198, 70), -2.0, 3.5), ((146, 158), (198, 114), 1.5, 3.0)]
+    for v in bm.verts:
+        x, y = v.co.x / S - ox, -v.co.y / S - oy
+        z = 0.35 * mnoise.noise(Vector((x / 45.0, y / 45.0, 0.5)))
+        for (ax, ay), (bx, by), depth, width in folds:
+            dx, dy = bx - ax, by - ay
+            d = abs((x - ax) * dy - (y - ay) * dx) / math.hypot(dx, dy)
+            if d < width:
+                z += depth * (1 - d / width)
+        v.co.z += z * S
+    bm.to_mesh(ob.data)
+    bm.free()
+    return ob
+
+
+def along(name, coll, p0, p1, s0, s1, r0, r1, z, mat, verts=6):
+    """A cone or cylinder from fraction s0 to s1 of the line p0-p1 (screen pixels), radius r0 to r1,
+    its axis z pixels above the table."""
+    a, b = W(*p0, z), W(*p1, z)
+    d = b - a
+    start, end = a + d * s0, a + d * s1
+    bpy.ops.mesh.primitive_cone_add(vertices=verts, radius1=r0 * S, radius2=r1 * S, depth=(end - start).length,
+                                    location=(start + end) / 2)
+    ob = bpy.context.active_object
+    ob.rotation_mode = "QUATERNION"
+    ob.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(d)
+    ob.name = ob.data.name = f"{coll.name}.{name}"
+    for col in ob.users_collection:
+        col.objects.unlink(ob)
+    coll.objects.link(ob)
+    ob.data.materials.append(mat)
+    return ob
+
+
+def build_props(c):
+    """The table's props, at its edges where the table shows round the log and the roster: a pencil,
+    a brass pocket compass and a coffee ring."""
+    # A green lacquered pencil, brass ferrule and red eraser, sharpened to a graphite point.
+    p0, p1 = (30, 440), (98, 582)
+    lacquer = plain("pencil_lacquer", (0.10, 0.24, 0.14), 0.35)
+    for name, s0, s1, r0, r1, mat in (
+            ("eraser", 0.0, 0.06, 3.3, 3.3, plain("pencil_eraser", (0.62, 0.22, 0.18), 0.8)),
+            ("ferrule", 0.06, 0.14, 3.7, 3.7, brass("pencil_ferrule", rough=0.3, tarnish=0.3)),
+            ("body", 0.14, 0.86, 3.6, 3.6, lacquer),
+            ("cone", 0.86, 0.97, 3.6, 0.9, plain("pencil_wood", (0.78, 0.60, 0.40), 0.7)),
+            ("lead", 0.97, 1.0, 0.9, 0.05, plain("pencil_lead", (0.12, 0.12, 0.13), 0.4, 0.3))):
+        along(name, c, p0, p1, s0, s1, r0, r1, 3.6, mat, verts=6 if name in ("body", "cone") else 16)
+
+    # A brass pocket compass, its card turned off north as it lies.
+    case = brass("compass_case", base=(0.80, 0.62, 0.34), rough=0.25, tarnish=0.4)
+    card = plain("compass_card", (0.90, 0.86, 0.74), 0.4)
+    ink = plain("compass_ink", (0.10, 0.08, 0.06), 0.6)
+    red = plain("compass_north", (0.62, 0.12, 0.08), 0.4)
+    cx, cy, turn = 1005.0, 165.0, math.radians(18)
+    slab("compass_case", c, circle(cx, cy, 40), 0, 9, case, bevel=4, seg=6)
+    slab("compass_bezel", c, circle(cx, cy, 36.5), 8, 10.5, case, bevel=1.4, seg=4)
+    slab("compass_card", c, circle(cx, cy, 32.5, 96), 8, 10.6, card)
+    ring("compass_ring", c, cx, cy, 25.5, 26.3, 0, 360, 10.7, ink, (0, 0), seg=96)
+
+    def rot(dx, dy):
+        return (cx + dx * math.cos(turn) - dy * math.sin(turn), cy + dx * math.sin(turn) + dy * math.cos(turn))
+    for i in range(32):
+        a = math.radians(i * 11.25)
+        inner = 26.3 if i % 4 == 0 else 28.5
+        pts = [rot(r * math.sin(a) + s * 0.3 * math.cos(a), -r * math.cos(a) + s * 0.3 * math.sin(a))
+               for r, s in ((inner, -1), (31.5, -1), (31.5, 1), (inner, 1))]
+        slab(f"compass_tick{i}", c, pts, 10.6, 10.8, ink, smooth=False)
+    for i, label in enumerate("NESW"):
+        a = math.radians(i * 90)
+        lx, ly = rot(20.5 * math.sin(a), -20.5 * math.cos(a))
+        t = text("compass_" + label, c, label, (lx, ly, 10.8), 7.0, red if label == "N" else ink, bold=0.2)
+        t.rotation_euler = (0, 0, -turn - a)
+    # The needle: a long diamond, its north half red, on a brass pivot.
+    for half, mat in ((-1, red), (1, ink)):
+        pts = [rot(0, half * 17), rot(2.4, 0), rot(-2.4, 0)]
+        slab(f"compass_needle{half}", c, pts, 11, 11.8, mat, smooth=False)
+    slab("compass_pivot", c, circle(cx, cy, 2.0, 24), 11, 12.6, case, bevel=0.8)
+
+    # A coffee ring left by a cup: a darker rim and a faint stain inside, unevenly dried.
+    stain = bpy.data.materials.new("coffee_ring")
+    stain.use_nodes = True
+    nt = stain.node_tree
+    bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    bsdf.inputs["Base Color"].default_value = srgb(0.12, 0.06, 0.025)
+    bsdf.inputs["Roughness"].default_value = 0.5
+    v = coords(nt)
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(v, sep.inputs[0])
+    dist = math_node(nt, "SQRT", math_node(nt, "ADD", math_node(nt, "POWER", math_node(nt, "SUBTRACT", sep.outputs["X"], 62 * S), 2),
+                                           math_node(nt, "POWER", math_node(nt, "ADD", sep.outputs["Y"], 150 * S), 2)))
+    wobble = math_node(nt, "MULTIPLY", math_node(nt, "SUBTRACT", noise(nt, v, 12.0, 3.0, 0.5), 0.5), 0.03)
+    rim = math_node(nt, "SUBTRACT", 1.0, math_node(nt, "DIVIDE", math_node(nt, "ABSOLUTE", math_node(
+        nt, "SUBTRACT", math_node(nt, "ADD", dist, wobble), 0.31)), 0.022, clamp=True))
+    patchy = noise(nt, v, 9.0, 4.0, 0.6)
+    alpha = math_node(nt, "MULTIPLY", math_node(nt, "ADD", math_node(nt, "MULTIPLY", rim, 0.5), 0.06),
+                      math_node(nt, "ADD", patchy, 0.35))
+    inside = math_node(nt, "LESS_THAN", dist, 0.335)
+    nt.links.new(math_node(nt, "MULTIPLY", alpha, inside), bsdf.inputs["Alpha"])
+    sheet("coffee_ring", c, circle(62, 150, 36, 96), 0.05, stain)
+
+
+def build_watch_case(c, o):
+    case = brass("brass_case", base=(0.82, 0.64, 0.36), rough=0.22, tarnish=0.25)
+    dark = plain("case_inside", (0.10, 0.08, 0.06), 0.6)
+    cx, cy = 56, 86
+    slab("case", c, circle(cx, cy, 41.6), 0, 10, case, bevel=5, seg=6, origin=o)
+    slab("bezel", c, circle(cx, cy, 39.0), 9, 12, case, bevel=1.6, seg=4, origin=o)
+    slab("well", c, circle(cx, cy, 35.6), 10, 12.2, dark, origin=o, smooth=False)
+    ox, oy = o
+    cylinder("stem", c, (ox + cx, oy + 40, 6), 5.5, 11, (math.pi / 2, 0, 0), case, bevel=0.6)
+    cylinder("crown", c, (ox + cx, oy + 31.5, 6), 8.5, 7, (math.pi / 2, 0, 0), case, verts=24, bevel=1.0)
+    bpy.ops.mesh.primitive_torus_add(major_radius=11 * S, minor_radius=2.6 * S, major_segments=48, minor_segments=16,
+                                     location=W(ox + cx, oy + 17.5, 5))
+    bow = bpy.context.active_object
+    bow.name = bow.data.name = f"{c.name}.bow"
+    for col in bow.users_collection:
+        col.objects.unlink(bow)
+    c.objects.link(bow)
+    bow.data.materials.append(case)
+    for p in bow.data.polygons:
+        p.use_smooth = True
+    a = math.radians(40)
+    px, py = cx + 44 * math.sin(a), cy - 44 * math.cos(a)
+    cylinder("pusher", c, (ox + px, oy + py, 6), 4.0, 9, (math.pi / 2, 0, -a), case, verts=20, bevel=0.6)
+
+
+def build_watch_face(c, o):
+    enamel = plain("enamel", (0.92, 0.88, 0.76), 0.3)
+    ink = plain("ink", (0.08, 0.06, 0.05), 0.6)
+    cx = cy = 35
+    slab("dial", c, circle(cx, cy, 35.2, 96), 0, 1, enamel, origin=o, smooth=False)
+    bands = [(0.24, 0.45, 0.22), (0.86, 0.68, 0.18), (0.82, 0.40, 0.12), (0.62, 0.12, 0.08)]
+    for i, rgb in enumerate(bands):
+        ring(f"band{i}", c, cx, cy, 27.4, 34.2, i * 90, (i + 1) * 90, 1.1, plain(f"band{i}", rgb, 0.35), o)
+    ring("inner", c, cx, cy, 26.9, 27.5, 0, 360, 1.2, ink, o, seg=96)
+    ring("outer", c, cx, cy, 34.2, 35.2, 0, 360, 1.2, ink, o, seg=96)
+    for i in range(20):
+        major = i % 5 == 0
+        a = math.radians(i * 18)
+        hw = 0.55 if major else 0.38
+        r0 = 27.4 if major else 30.4
+        pts = []
+        for r, s in ((r0, -1), (34.2, -1), (34.2, 1), (r0, 1)):
+            pts.append((cx + r * math.sin(a) + s * hw * math.cos(a), cy - r * math.cos(a) + s * hw * math.sin(a)))
+        slab(f"tick{i}", c, pts, 1, 1.3, ink, origin=o, smooth=False)
+    ox, oy = o
+    # The numerals stay clear of the page's word under the 100 (face y 20) and its figure (y 38).
+    for label, (tx, ty) in (("100", (35, 13.2)), ("25", (56, 35)), ("50", (35, 56.5)), ("75", (14, 35))):
+        text("n" + label, c, label, (ox + tx, oy + ty, 1.3), 7.6, ink, bold=0.22)
+    slab("pivot", c, circle(cx, cy, 3.4, 32), 1, 1.8, plain("pivot", (0.06, 0.05, 0.05), 0.35, 0.4), bevel=0.6, origin=o)
+
+
+def build_watch_hand(c, o):
+    steel = plain("blued", (0.10, 0.10, 0.16), 0.3, 0.6)
+    pts = [(2, 0.9), (2.55, 20), (2.85, 30), (2.6, 37.4), (1.4, 37.4), (1.15, 30), (1.45, 20)]
+    slab("needle", c, pts, 0, 0.6, steel, origin=o, smooth=False)
+    slab("hub", c, circle(2, 30, 1.75, 24), 0, 0.8, steel, origin=o, smooth=False)
+
+
+# ---------------------------------------------------------------- scene, lights, render
+
+def setup_scene(samples, threads):
+    sc = bpy.context.scene
+    for ob in list(bpy.data.objects):
+        bpy.data.objects.remove(ob, do_unlink=True)
+    r = sc.render
+    try:
+        r.engine = "CYCLES"
+    except TypeError as e:
+        raise SystemExit(f"LOGBOOK no Cycles: {e}")
+    sc.cycles.device = "CPU"
+    sc.cycles.samples = samples
+    sc.cycles.seed = 7
+    sc.cycles.use_denoising = True
+    sc.cycles.filter_width = 1.0
+    if threads > 0:
+        r.threads_mode = "FIXED"
+        r.threads = threads
+    r.resolution_percentage = 100
+    r.pixel_aspect_x = r.pixel_aspect_y = 1.0
+    r.use_file_extension = False
+    for prop in dir(r):
+        if prop.startswith("use_stamp"):
+            try:
+                setattr(r, prop, False)
+            except (AttributeError, TypeError):
+                pass
+    im = r.image_settings
+    im.file_format = "PNG"
+    im.color_depth = "8"
+    im.compression = 100
+    sc.view_settings.view_transform = "Standard"
+    sc.view_settings.look = "None"
+    sc.view_settings.exposure = 0.0
+
+    # The world: dim warm ambient for diffuse light, a brighter warm sky for what metal reflects.
+    world = bpy.data.worlds.new("room")
+    sc.world = world
+    world.use_nodes = True
+    nt = world.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputWorld")
+    dim = nt.nodes.new("ShaderNodeBackground")
+    dim.inputs["Color"].default_value = srgb(0.55, 0.45, 0.35)
+    dim.inputs["Strength"].default_value = 0.22
+    # Metal reflects a bright lamp-lit ceiling straight above and a dark room toward the horizon, so a
+    # flat brass top shines and its bevels darken.
+    sky = nt.nodes.new("ShaderNodeBackground")
+    sky.inputs["Color"].default_value = srgb(1.0, 0.93, 0.82)
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(tc.outputs["Generated"], sep.inputs[0])
+    up = nt.nodes.new("ShaderNodeMapRange")
+    up.inputs["From Min"].default_value = 0.55
+    up.inputs["From Max"].default_value = 1.0
+    up.inputs["To Min"].default_value = 0.05
+    up.inputs["To Max"].default_value = 0.75
+    nt.links.new(sep.outputs["Z"], up.inputs["Value"])
+    nt.links.new(up.outputs["Result"], sky.inputs["Strength"])
+    lp = nt.nodes.new("ShaderNodeLightPath")
+    mix = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(lp.outputs["Is Glossy Ray"], mix.inputs[0])
+    nt.links.new(dim.outputs[0], mix.inputs[1])
+    nt.links.new(sky.outputs[0], mix.inputs[2])
+    nt.links.new(mix.outputs[0], out.inputs[0])
+
+    # The key: a warm low lamp from the upper left, so every slot's shadow falls the same way.
+    sun = bpy.data.lights.new("lamp_key", "SUN")
+    sun.energy = 1.35
+    sun.color = (1.0, 0.88, 0.72)
+    sun.angle = math.radians(9)
+    key = bpy.data.objects.new("lamp_key", sun)
+    sc.collection.objects.link(key)
+    key.rotation_euler = Vector((1.0, -1.15, -1.9)).normalized().to_track_quat("-Z", "Y").to_euler()
+
+    # The pool: a shadowless lamp over the upper middle of the table, falling off toward the edges.
+    pool = bpy.data.lights.new("lamp_pool", "AREA")
+    pool.energy = 600
+    pool.size = 4.0
+    pool.color = (1.0, 0.80, 0.60)
+    for holder in (pool, getattr(pool, "cycles", None)):
+        for attr in ("use_shadow", "cast_shadow"):
+            if holder is not None and hasattr(holder, attr):
+                setattr(holder, attr, False)
+    pob = bpy.data.objects.new("lamp_pool", pool)
+    pob.location = W(470, 220, 700)
+    pob.visible_glossy = False  # no lamp mirrored in the varnish
+    sc.collection.objects.link(pob)
+
+    catcher_me = bpy.data.meshes.new("catcher")
+    bm = bmesh.new()
+    bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=20)
+    bm.to_mesh(catcher_me)
+    bm.free()
+    catcher = bpy.data.objects.new("catcher", catcher_me)
+    catcher.location = W(533, 300, 0)
+    catcher.is_shadow_catcher = True
+    sc.collection.objects.link(catcher)
+
+    cam_data = bpy.data.cameras.new("cam")
+    cam_data.type = "ORTHO"
+    cam = bpy.data.objects.new("cam", cam_data)
+    sc.collection.objects.link(cam)
+    sc.camera = cam
+    return sc, cam, catcher
+
+
+def clear_haze(path, floor=6):
+    """Zero the faint alpha the room's ambient leaves on the shadow catcher far from the object, so
+    the ground outside a slot's shadow is clear (LogbookArtTests reads a frame's corner)."""
+    import numpy as np
+    img = bpy.data.images.load(path, check_existing=False)
+    img.alpha_mode = "STRAIGHT"
+    px = np.empty(len(img.pixels), dtype=np.float32)
+    img.pixels.foreach_get(px)
+    rgba = px.reshape(-1, 4)
+    rgba[np.round(rgba[:, 3] * 255) <= floor] = 0
+    img.pixels.foreach_set(px)
+    img.filepath_raw = path
+    img.file_format = "PNG"
+    img.save()
+    bpy.data.images.remove(img)
+
+
+def main():
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    opts = {"--out": None, "--json": None, "--blend": None, "--slots": ",".join(PILOT), "--samples": "96", "--threads": "0"}
+    for k, v in zip(argv[::2], argv[1::2]):
+        opts[k] = v
+    out = opts["--out"]
+    if not out:
+        raise SystemExit("LOGBOOK pass --out <folder>")
+    with open(opts["--json"] or os.path.join(out, "slots.json"), encoding="utf-8") as f:
+        doc = json.load(f)
+    scale = doc["scale"]
+    slots = {s["name"]: s for s in doc["slots"]}
+    wanted = [s for s in opts["--slots"].split(",") if s]
+    for name in wanted:
+        if name not in ORIGIN or name not in slots:
+            raise SystemExit(f"LOGBOOK no builder for slot {name}")
+
+    sc, cam, catcher = setup_scene(int(opts["--samples"]), int(opts["--threads"]))
+    builders = {
+        "table": lambda c, o: build_table(c, o, slots["table"]["width"], slots["table"]["height"]),
+        "log_board_left": lambda c, o: build_board(c, o, False),
+        "log_board_right": lambda c, o: build_board(c, o, True),
+        "page_left": lambda c, o: build_page(c, o, False),
+        "page_right": lambda c, o: build_page(c, o, True),
+        "cover": build_cover,
+        "tab_plate": build_tabs,
+        "plaque": build_plaque,
+        "note": build_note,
+        "watch_case": build_watch_case,
+        "watch_face": build_watch_face,
+        "watch_hand": build_watch_hand,
+    }
+    # The whole scene is built every run, so the saved .blend always holds every object.
+    colls = {}
+    for name in PILOT:
+        colls[name] = new_coll(name)
+        builders[name](colls[name], ORIGIN[name])
+    if opts["--blend"]:
+        bpy.context.preferences.filepaths.save_version = 0  # no .blend1 backup beside it
+        bpy.ops.wm.save_as_mainfile(filepath=opts["--blend"], compress=True, check_existing=False)
+        print(f"LOGBOOK scene -> {opts['--blend']}", flush=True)
+
+    for name in wanted:
+        slot = slots[name]
+        w, h, frames = slot["width"], slot["height"], slot["frames"]
+        for other, c in colls.items():
+            c.hide_render = other != name
+        catcher.hide_render = name in NO_CATCHER
+        sc.render.film_transparent = name != "table"
+        sc.render.image_settings.color_mode = "RGB" if name == "table" else "RGBA"
+        sc.render.resolution_x = int(round(scale * w * frames))
+        sc.render.resolution_y = int(round(scale * h))
+        ox, oy = ORIGIN[name]
+        cam.location = W(ox + w * frames / 2, oy + h / 2, 3000)
+        cam.rotation_euler = (0, 0, 0)
+        cam.data.ortho_scale = max(w * frames, h) * S
+        cam.data.clip_end = 100
+        path = os.path.join(out, slot["file"])
+        sc.render.filepath = path
+        bpy.ops.render.render(write_still=True)
+        if not catcher.hide_render:
+            clear_haze(path)
+        print(f"LOGBOOK {name} {sc.render.resolution_x}x{sc.render.resolution_y} -> {path}", flush=True)
+
+
+main()

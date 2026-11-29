@@ -3401,7 +3401,47 @@ the pre-rendered look of the original game's boards.
 
 **Approach.** One Blender scene holds the table, the log open and closed, the stopwatch and the
 rail; a script renders each slot. The scene file and the script are committed with the stills.
-<TODO: the art direction's references and who judges it; the session only fixed the method.>
+The art direction is the original boards' mood: warm lamp light, worn leather and brass, 1930s pulp
+props. The user judges it from side-by-side captures, before and after on the same screens and one
+beside an original board. No original image is a texture, nor a base layer.
+
+*Pilot.* `CSVM/data/logbook/blender/logbook_scene.py` builds the scene from primitives and
+procedural materials (no image is read) in the 1067x600 authored space, one Blender unit per 100
+authored pixels, each slot's objects at the screen place the board draws them, so one lamp lights
+the open log's four pieces as one spread. A warm low sun from the upper left casts every slot's
+shadow the same way; a shadowless warm area lamp over the table adds the pool, and the table's wood
+darkens toward its edges. Each slot renders alone in Cycles under an orthographic camera fitted to
+its `slots.json` frame at the file's scale, on a transparent ground with a shadow catcher whose
+faint ambient haze (alpha 6 of 255 or less) is cleared, so a frame's corner stays clear. The script
+saves the built scene as `logbook_scene.blend` beside it (about 0.25 MB), every object and material
+named by its slot, for a re-render or for reuse as 3D assets; the folder's `.gdignore` keeps Godot
+from importing or exporting the `.blend`. `scripts/RenderLogbookArt.ps1` runs it headless in Blender 5.3 (the vegetation script pins
+5.2, which is not installed here) and writes the stills over the placeholders. The pilot renders
+the table, the open log's boards and blank pages, the closed cover, the tab plate (off and on), the
+plaque, the paper note and the stopwatch's case, face and hand; every other slot keeps B11's
+placeholder, byte for byte. The page rectangles do not move: the pages fill their frames and the
+boards keep `body` and `page` from `slots.json`, and no code changed.
+
+*Round 2.* The user on the pilot: "Right direction, two things: the book is a straight in the middle
+looks more like a board." On table props: "A few props". And: "The post-it's could need some
+structure too". The brass plaques and tab, the brass stopwatches and the cream paper stood.
+- *The open log.* Within 22 px of the spine each page curves down 12 px into the gutter, pinched,
+  with a painted gutter shadow, and its head and tail edges dip 4 px toward the book's middle line,
+  as a lower surface does seen from the lamp. That leaves the page frame clear above and below the
+  fold, where the board shows through. The flat page where the text stands (24 px in from every
+  side) does not move, and the page still fills its `page` rectangle. The fore-edge rolls down over
+  its last 6 px. Under the page the board carries five leaves that step out at the fore-edge, head and
+  tail as page edges, pinched into the gutter with the page, a red headband at the spine's head and
+  tail, and leather that rolls down over 40 px into a rounded spine. Every bend stays above the
+  table, since the shadow catcher hides whatever sinks below it.
+- *Props.* The table holds a green pencil with a brass ferrule at the lower left, a brass pocket
+  compass at the upper right and a coffee ring at the upper left, in the strips the open log leaves
+  bare and on the roster's table.
+- *The note.* Stronger fibres, a fold across its middle, a crease across the foot's right corner, a
+  slight cockle and edges worn darker. The telegram keeps its placeholder (B11 has no clipping slot).
+- Re-rendered: `table`, `log_board_left`, `log_board_right`, `page_left`, `page_right`, `note`.
+
+**Verified.** The user approved round 2 on its captures ("Approve, render the rest"). On the branch `LogbookArtTests` and `OriginalLogbookTests` passed 93, `-Filter menu-original` 36 engine suites with engine errors clean; only the six re-rendered stills, the scene and its script changed. The complete battery follows on the merged career branch.
 
 **Model recommendation.** <TODO: not settled in the session.>
 
