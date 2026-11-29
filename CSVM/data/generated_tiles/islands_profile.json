@@ -21,10 +21,14 @@
   "density": { "metres": 500, "bare_below": 0.45, "dense_above": 0.65 },
   "swell": { "metres": 2500, "depth": 12, "above_sea": 60, "inland_rise": 40, "inland_metres": 800 },
   "hills": {
-    "metres": 650, "depth": 250, "warp": 110, "ridge_width": 2.6,
+    "metres": 650, "depth": 190, "warp": 110, "ridge_width": 2.6,
     "region_metres": 3500, "region_above": 0.3, "region_soft": 0.04,
     "basin": 75, "sea_high": 50, "margin": 30, "hold_beyond": 600,
     "clear_metres": 600, "clear_share": 0.4
+  },
+  "ridges": {
+    "lift": 50, "cliff_tile": 40, "metres": 1500, "depth": 160, "warp": 150, "ridge_width": 2.4,
+    "region_metres": 3000, "region_above": 0.6, "region_soft": 0.04
   },
   "channels": {
     "depth": 10, "half_width": 45, "meander": 200, "bend": 1400, "metres": 1600, "keep": 0.6,

@@ -80,7 +80,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 6. ☑ The island profile and ground over C3
 7. ☑ An archipelago sea
 8. ☑ The island base terrain: beaches, coastal plain, hills
-9. ☐ Sea cliffs and ridges
+9. ☑ Sea cliffs and ridges
 10. ☐ Volcanic peaks
 11. ☐ Reefs and lagoons
 12. ☐ Jungle valleys
@@ -741,7 +741,118 @@ core with those as arguments if the island's shores cut the same way, the desert
 
 **⚠ Traps.** <TODO>
 
-## B9 ☐ Sea cliffs and ridges
+## B9 ☑ Sea cliffs and ridges
+
+**Landed.** Parts of the islands now stand as rounded, forested highlands that meet the sea in cliffs (235 to 345 m at each probed seed's tallest), where
+the rest keep B8's beaches and coastal plain. The desert draws as before: A1's hash harness gives `e1818f31ebeaf8a8`
+before and after with no line different, `tile_core.py`, `island_tiles.py`, `desert.json` and `islands.json` are untouched.
+
+- **The highlands are a world-space field, not a corner class.** A ridge class `R` beside `L` and `S` would turn the
+  guaranteed-solve set from patterns over two classes (B8's 87 tiles, 0.55 MB) into patterns over three: every corner
+  pattern of `L`, `R` and `S` times each edge's seam choices (three plain seams, the plain-to-ridge crossings, two
+  shore positions on each of `LS` and `RS`), several hundred tiles and megabytes, and the solver would lay `R` corners
+  wherever it pleased, as 1 km steps (B8's objection to an upland class). The runtime already has the shape: the hill
+  field's crests. `Grid.Highland` reads the profile's new `ridges` group (`BiomeProfile.RidgeTune`): where a region
+  noise of `region_metres` passes `region_above`, the land stands `lift` metres higher and carries ridges up to `depth`
+  high, in the hills' crest shape on their own noise channels (16 to 19; `Hill` and `Highland` share `Crests`, and the
+  hills' floats are unchanged). No tile byte changes, so the cost is 0 MB.
+- **A cliff, the desert's way at runtime.** The desert cuts a sea cliff in the tile tool where a mesa corner meets a sea
+  corner (`tile_core.coast`, cliff weight 1: the land keeps its height to within `SEA_CLIFF_METRES` of the sea). The
+  highlands do the same over any island shore their region reaches: they grow in over the first `cliff_tile` metres of
+  tile height above y = 0 instead of by the inland share (`Inward`), which the hills follow. In a shore tile the ramp
+  climbs its first 40 m within about 100 m of the waterline, so the lift rises over three 32 m samples, a face of 150 m
+  or more at a slope near 1.5 to 2. A first `cliff_tile` of 3 m put the whole rise between two samples: the waterline
+  snapped to the sea samples and the cliff edge drew as 64 m stairs seen from the overview (`ct3_*` shots), for the same
+  distribution (30 seeds, slope p99 1.46 against 1.50). Under a highland the rock rule tips steep sand and scrub to rock only on a quad
+  whose lowest corner stands below `beach_top` plus `cliff_tile` (60 m): the sea cliff, which draws as rock rather than
+  as the beach its low corner would make it. The slopes above keep their jungle and grass, as C3's mountains are forested
+  to the top and its `cliff1` family lies on its coasts. Off a highland the hill rule stands, and beyond a highland's
+  region the coast keeps its beach and plain. A first cut that tipped every steep highland quad to rock drew the
+  highlands as grey rock, which the user turned down beside C3 (the `v1_*` shots).
+- **Pins and the airfield block.** The highlands are held off pinned tiles as the hills are (`Hold` with
+  `hills.hold_beyond`), so B7's `StrikeCorners` block stays level once C13 pins it; unpinned, it carries a highland as
+  it carries the hills. A highland under the block would leave a pinned airfield in a pit (the hills do the same).
+- **Rounded crests, tuned toward C3** (TUNE, the look is the user's), over 30-seed sweeps: `ridges` `lift` 50,
+  `cliff_tile` 40, `metres` 1500, `depth` 160, `warp` 150, `ridge_width` 2.4, `region_metres` 3000, `region_above` 0.6,
+  `region_soft` 0.04, and `hills.depth` 250 to 190, so a hill crest, a ridge crest and the lift together stop near
+  C3's top. A `ridge_width` near the hills' 2.6 and a wavelength twice the hills' give broad, rounded crests; the first
+  cut's 0.55 at 700 m meshed as sharp pyramids at 64 m quads, which the user turned down. The wider crests also lift the
+  slope's p99 to C3's (1.82), since broad high ground meets the cliffs. The desert's `ridges` carry the same numbers
+  with `lift` and `depth` 0, which lay none.
+- **Coast spray.** `OceanStage` gave the cliff spray `,quays` (the bare sites a generated coast's cliffs are) only for
+  a `-coast` stage. It now gives it for any generated world whose layout lays sea: a `-coast` stage, or a biome whose
+  first `sea.layouts` entry is not `landlocked` (the archipelago). A landlocked world is unchanged. The islands still
+  draw no spray: their probes log `ocean: spray sites cliff=0 bare=0 drawn=0 mechanism=Sprites quays off by the sea`.
+  C3's sea state sprays nothing (C3 itself logs `cliff=22 bare=771 drawn=22 ... off by the sea`), and the island
+  cliffs give the mask no site, where `desert-coast,2` logs `bare=199 drawn=199`. Why no site is a lead only: the
+  islands' surf ring is `shore1`, a painted coast the mask reads as `Coast`, and a bare site is rock off every painted
+  coast.
+- **B8's mesh time, measured.** The meshes went from B7's 133 to 222 ms to B8's 417 to 518 ms because B8 gave the
+  islands a surf ring (`shore1`) where B7 drew none. A temporary engine-free test over a hand-built C3 world (Debug test
+  host, best of three) times `Apply` with and without the ring material: 424 to 504 ms against 196 to 225 ms on seeds 1,
+  7, 24 and 42, the ring 228 to 279 ms of it. Building the waterline is 8 to 17 ms. `AddSurf` reads `ShoreDistance` at
+  the four corners of every sea quad before its early out, about 52,000 quads and 5 million quad lookups, 73 to 175 ms;
+  the 1,000 to 1,400 quads near a shore then cut 16 parts each, the rest. The desert's coast pays 74 to 192 ms for its
+  ring over its smaller sea. It is cost, not a defect. `AddSurf` now first asks `Grid.NoWaterlineNear` whether any
+  waterline piece lies in the quads the four corner reads would scan (a 6 x 6 block) and, if none does and all four
+  corners stand under the sea, returns before them, since each read would be `float.MaxValue`. The mesh does not
+  change: A1's harness stays `e1818f31ebeaf8a8` with no line different, and the islands' chunk meshes over seeds 1, 7, 24
+  and 42 (the harness's mesh hash over the hand-built C3 world) hash the same before and after. The ring then cost 150
+  to 309 ms (from 228 to 336 ms on the same, loaded machine); the timings are noisy and the gain is the early-out's share.
+
+**Verified.** The user judged the rework's montage beside C3 and kept it as it is, sheer sea cliffs included (taller
+and steeper than C3's coasts). `RunTests.ps1 -Quick` passes on the item's tree (units 1,764, engine 13).
+
+In the worktree: the build has no warning; `dotnet test` over Generated, BiomeProfile, TileSolver, SeamTile, Career
+and Site passes 925 (B8's 924 and `AnIslandsHighlandsMeetTheSeaInCliffs`: seeds 1 to 4 each have a highland shore with
+land 100 m up within 128 m of the waterline, no steep highland quad is beach, and the desert's `Highland` is 0).
+
+**Evidence.** Seeds 1 to 100 over `GeneratedWorld.Solve`, measured as B8 measured (a temporary engine-free test; land
+a 64 m sample above 0.5 m inside the repeated border, slope the central difference over 128 m, relief the span within
+256 m of every second land sample). A cliff shore is a land sample with a sea 4-neighbour whose land within 128 m (a
+5 x 5 window of 64 m samples) stands 100 m or more; C3's from the 64 m grid B6 built from its ground textures, by the
+same rule:
+
+| Measure | Islands, B9 | Islands, B8 | C3 |
+|---|---|---|---|
+| Maps solved | 100 of 100 | 100 of 100 | |
+| Land height p10/p25/p50/p75/p90/p99, m | 39/94/185/266/329/465 | 30/79/164/271/326/355 | 27/54/121/199/276/438 |
+| Highest, m (per map min/p50/max) | 357/498/519 | 353/367/373 | 504 |
+| Slope p10/p50/p90/p99 | 0.10/0.34/0.78/1.82 | 0.10/0.36/0.77/1.35 | 0.16/0.40/0.80/1.81 |
+| Steeper than 0.7 | 12.8 % | 13.2 % | 15.3 % |
+| Relief within 512 m p10/p50/p90, m | 98/183/297 | 97/205/275 | 103/211/364 |
+| Cliff shores, land 100 m up within 128 m (50 m up) | 41.2 % (83.4 %) | 20.5 % (76.1 %) | 50.2 % (92.6 %) |
+| Grounds grass/jungle/rock/sea/beach, % of the map | 7.9/7.5/2.9/79.2/2.6 | 6.4/6.1/5.2/79.2/3.2 | |
+| Tiles laid, of 90 | 80 | 80 | |
+| Solve ms min/p10/p50/p90/max (Debug test host) | 122/140/175/252/631 | 92/96/108/138/243 | |
+
+The summits reach C3's (per-map p50 499 m, C3 504 m) and height p99 is near it (465 m, C3 438 m); the cliff shores
+double toward C3's; slope p90 and p99 sit at C3's (0.78 and 1.82 against 0.80 and 1.81) and the share past 0.7 two
+points under it. Rock falls from B8's 5.2 % of the map to 2.9 %, the highland slopes drawing jungle and grass. The middle of the land stands higher than C3's, as in B8. The highland noise adds about
+40 to 60 ms to the solve (p50 175 ms on a loaded machine, B8's 108). Tiles and bytes are B8's: 90 tiles, 546,553 bytes.
+
+Probes (`--freecam`) of `generated:islands,1`, `7`, `24` and `42`: B8's no-fog overview from (-8192, 7000, 3000) facing
+(0, -0.8, -1), and a `--graphics=enhanced` oblique from 300 m, 700 m out to sea, facing the highest cliff near the middle;
+then `--graphics=enhanced --vegetation-quality=rich` low obliques of seeds 1 and 7 from 250 m over jungle floor, and the
+same of seed 1 with `--vegetation-quality=original`. C3 is shot at the overview pose, a 500 m oblique of an island
+coast and a low oblique with Rich on and off. Earlier island shots were `--det` in Original graphics, so they drew
+neither the wave ocean nor the Rich plants. The montage is `.scratch/b9/b9_montage.png` in the worktree, for the
+user's judgement: overviews, the cliff obliques with C3's, and Rich on for seeds 1 and 7 and C3 beside two first-cut
+cliff shots (`v1_*`, the sharp crests and the grey rock flanks the user turned down). The `ct3_*` shots are the first
+`cliff_tile` of 3 m. With Rich off the islands carry no
+plants: the original clutter places 0 stamps (`clutter uv lattice: placed=0`, C3 707), since C3's one template is on
+`cliff1_sandtrans`, which no island ground answers. What the shots show beside C3: rounded highlands with jungle to
+their tops, ending at the sea in rock walls up to 345 m high, taller and sheerer than C3's coasts, where its `cliff1`
+family runs down to a beach or a shelf.
+
+**⚠ Traps.** A highland reaches the sea wherever its region noise crosses a coast, so which shores are cliffs is the
+region's draw, not the island's shape; a small island inside a region is a cliffed block. The cliff rises over about three 32 m samples; the surf ring and the swash still run along its foot, and a
+low quad at its foot can draw as a scrap of beach. A highland is held off a pin as the hills are, so a pinned airfield inside one sits in a pit until C13 keeps
+the highlands off the strike block or holds them at the pin's centre as the inland rise is held. `Grid.Highland` reads
+tile height below 0 as sea, as the rise and the hills do: a lagoon (B11) or a reef flat below 0 takes no highland. The
+highlands read `hills.hold_beyond` for their hold, not a key of their own.
+
+**Original approach (kept for reference).**
 
 **Goal.** Steep ridged highlands that meet the sea in cliffs.
 
@@ -769,7 +880,7 @@ waypoint, a zeppelin's circuit round it); C13 wires that.
 **Evidence (confidence: lead-only).** Decision 3. Multi-cell set pieces are laid after the fill by
 `TileSolver.Overlay` with no world re-rolls (PLAN-generated-worlds B18).
 
-**Approach.** <TODO: peak set pieces laid by Overlay, or a world-space cone field held off pins> B8's inland rise and hills are world fields held off pins; a cone field keyed on the same inland share (`BoxShare` of land) would stand peaks in island middles with no tile cost.
+**Approach.** <TODO: peak set pieces laid by Overlay, or a world-space cone field held off pins> B8's inland rise and hills are world fields held off pins; a cone field keyed on the same inland share (`BoxShare` of land) would stand peaks in island middles with no tile cost. B9's highlands already put each map's top near C3's (per-map p50 499 m, land p99 417 m): a cone standing on a highland adds to its lift and ridges, so B10 keeps cones off highland regions (`Grid.Highland` above 0) or lowers `ridges` and `hills.depth` to make room, and re-measures B9's table.
 
 **Model recommendation.** high.
 
@@ -785,7 +896,7 @@ waypoint, a zeppelin's circuit round it); C13 wires that.
 the drawn waterline (`Grid.ShoreDistance`, PLAN-generated-worlds B4).
 
 **Approach.** <TODO: a shallow depth band in the sea's tint or texture, and a second surf ring on the
-reef line> B8 draws the shore's surf with C3's `shore1` through `surf.texture`; C3's `shore2` (painted shallows, 38 m a U) is the candidate for the shallows band. The inland share reads every tile height below 0 as sea, so a lagoon counts as sea and the plain beside it stays low.
+reef line> B8 draws the shore's surf with C3's `shore1` through `surf.texture`; C3's `shore2` (painted shallows, 38 m a U) is the candidate for the shallows band. The inland share reads every tile height below 0 as sea, so a lagoon counts as sea and the plain beside it stays low. B9's highlands also read tile height below 0 as sea and meet it in a cliff with no beach, so a reef belongs off the beach coasts; a reef laid off a highland shore runs at a cliff's foot.
 
 **Model recommendation.** high.
 
@@ -802,7 +913,7 @@ never meets it. C3 draws no surf ring material, so a reef's surf has no ring to 
 **Evidence (confidence: lead-only).** Decision 3. Rich plants and clutter key on the ground
 textures (PLAN-generated-worlds B19: new rock grows none).
 
-**Approach.** <TODO: a jungle ground kind keyed on height and slope, or density from a field> B8's jungle floor follows a seam-shared relief field per tile (three plain seams now); the inland share (`Inward`) is a ready field for keying canopy to low inland ground.
+**Approach.** <TODO: a jungle ground kind keyed on height and slope, or density from a field> B8's jungle floor follows a seam-shared relief field per tile (three plain seams now); the inland share (`Inward`) is a ready field for keying canopy to low inland ground. B9's highland ridges (`Grid.Highland`, the hills' crest shape) leave floors between crests, the valleys to key on; under a highland only the sea cliff is rock, so its slopes keep jungle and grass and the Rich plants that pick them.
 
 **Model recommendation.** medium.
 

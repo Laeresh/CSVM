@@ -89,6 +89,8 @@ public sealed record BiomeProfile
 
     public required HillTune Hills { get; init; }
 
+    public required RidgeTune Ridges { get; init; }
+
     public required ChannelTune Channels { get; init; }
 
     public required PlantTune Plants { get; init; }
@@ -376,6 +378,23 @@ public sealed record BiomeProfile
         public required float HoldBeyond { get; init; }
         public required float ClearMetres { get; init; }
         public required float ClearShare { get; init; }
+    }
+
+    /// <summary>The highlands. Where a region noise of <see cref="RegionMetres"/> a step passes <see cref="RegionAbove"/>, the
+    /// land stands <see cref="Lift"/> metres higher and carries ridges up to <see cref="Depth"/> high. The ridges are shaped
+    /// as the hills are (<see cref="HillTune"/>), on their own noise. Both grow in over the first <see cref="CliffTile"/> metres of tile
+    /// height above the sea, so a highland meets the sea in a cliff. A <see cref="Lift"/> and <see cref="Depth"/> of 0 lay none.</summary>
+    public sealed record RidgeTune
+    {
+        public required float Lift { get; init; }
+        public required float CliffTile { get; init; }
+        public required float Metres { get; init; }
+        public required float Depth { get; init; }
+        public required float Warp { get; init; }
+        public required float RidgeWidth { get; init; }
+        public required float RegionMetres { get; init; }
+        public required float RegionAbove { get; init; }
+        public required float RegionSoft { get; init; }
     }
 
     /// <summary>The plateau channels. Beds <see cref="Depth"/> deep and <see cref="HalfWidth"/> to an edge run along

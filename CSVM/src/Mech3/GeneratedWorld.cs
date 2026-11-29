@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Utils;
@@ -901,6 +901,13 @@ public static class GeneratedWorld
         var surf = t.Profile.Surf;
         var low = mesh.Vertices[corners[0]];
         float fine = MeshMetres / SurfCuts;
+        // With no waterline in reach, each corner read below would be float.MaxValue under the sea; one scan skips the four.
+        float far = low.X + (SurfCuts * fine), farZ = low.Z + (SurfCuts * fine);
+        if (t.NoWaterlineNear(low.X, low.Z, far, farZ) && t.HeightAt(low.X, low.Z) < 0f && t.HeightAt(far, low.Z) < 0f
+            && t.HeightAt(low.X, farZ) < 0f && t.HeightAt(far, farZ) < 0f)
+        {
+            return;
+        }
         var d = new float[SurfCuts + 1, SurfCuts + 1];
         foreach (var (a, b) in new[] { (0, 0), (SurfCuts, 0), (0, SurfCuts), (SurfCuts, SurfCuts) })
         {
@@ -1318,7 +1325,7 @@ public static class GeneratedWorld
             // cliffs keep their feet.
             var hills = _profile.Hills;
             float basin = hills.Basin, clearShare = hills.ClearShare, holdBeyond = hills.HoldBeyond, seaLow = _profile.BeachTop;
-            float aboveSea = _profile.Swell.AboveSea, channelDepth = _profile.Channels.Depth;
+            float aboveSea = _profile.Swell.AboveSea, channelDepth = _profile.Channels.Depth, cliffTile = _profile.Ridges.CliffTile;
             var rise = BoxShare(h => Math.Clamp((h - basin) / 40f, 0f, 1f), hills.ClearMetres);
             int Folded(int i) => (int)MathF.Round((FoldBorder((i * Spacing) - HalfExtent, HalfExtent, BorderMetres) + HalfExtent) / Spacing);
             _wash = Channels();
@@ -1332,11 +1339,18 @@ public static class GeneratedWorld
                     float x = Centre.X - HalfExtent + (i * Spacing), z = Centre.Y - HalfExtent + (j * Spacing);
                     float tile = _h[(j * Samples) + i];
                     float hill = Hill(x, z) * (1f - Mathf.SmoothStep(0f, clearShare, rise[(Folded(j) * Samples) + Folded(i)]));
-                    for (int k = 0; k < held.Length && hill > 0f; k++)
+                    float high = tile > 0f ? Highland(x, z) : 0f;
+                    for (int k = 0; k < held.Length && (hill > 0f || high > 0f); k++)
                     {
                         hill *= 1f - Hold(k, x, z, holdBeyond);
+                        high *= 1f - Hold(k, x, z, holdBeyond);
                     }
                     _h[(j * Samples) + i] += (PinnedSwell(x, z, held, Rise(i, j)) * Mathf.SmoothStep(0f, aboveSea, tile)) + (hill * HillWeight(tile, hill, hills, seaLow) * Inward(i, j)) - (channelDepth * _wash[(j * Samples) + i]);
+                    if (high > 0f)
+                    {
+                        // Grown in over the first metres of tile above the sea, not with the inland share: a highland's coast is a cliff.
+                        _h[(j * Samples) + i] += high * Mathf.SmoothStep(0f, cliffTile, tile);
+                    }
                     highest = Math.Max(highest, _h[(j * Samples) + i]);
                 }
                 rowHighest[j] = highest;
@@ -1346,9 +1360,9 @@ public static class GeneratedWorld
                 Highest = Math.Max(Highest, highest);
             }
 
-            // Sand and scrub reaching down toward the sea are beach, read off the drawn heights. A world without sea
-            // has no land this low (99 m at least), so it has none. Sand and scrub in hill country past the tool's rock
-            // rule are rock, as the tool would have drawn them; elsewhere the tile's ground stands.
+            // Sand and scrub near the sea are beach (none in a world without sea, 99 m up at least). Steep sand and scrub in
+            // hill country are rock, as the tool would draw them. Under a highland only a quad below the cliff's top is
+            // rock, so its slopes keep their jungle as C3's do. Elsewhere the tile's ground stands.
             int stride = (int)(MeshMetres / Spacing);
             float rockSlope = _profile.RockSlope;
             for (int qz = 0; qz < _quads; qz++)
@@ -1360,7 +1374,7 @@ public static class GeneratedWorld
                     float h01 = At(qx * stride, (qz + 1) * stride), h11 = At((qx + 1) * stride, (qz + 1) * stride);
                     float low = Math.Min(Math.Min(h00, h10), Math.Min(h01, h11)), high = Math.Max(Math.Max(h00, h10), Math.Max(h01, h11));
                     float mx = Centre.X - HalfExtent + ((qx + 0.5f) * MeshMetres), mz = Centre.Y - HalfExtent + ((qz + 0.5f) * MeshMetres);
-                    if (g is (byte)Ground.Sand or (byte)Ground.Scrub && high - low > rockSlope * MeshMetres && Hill(mx, mz) > 0f)
+                    if (g is (byte)Ground.Sand or (byte)Ground.Scrub && high - low > rockSlope * MeshMetres && (Highland(mx, mz) > 0f ? low < seaLow + cliffTile : Hill(mx, mz) > 0f))
                     {
                         g = (byte)Ground.Rock;
                         SteepQuads++;
@@ -1546,6 +1560,26 @@ public static class GeneratedWorld
             return HeightAt(x, z) >= 0f ? -best : best;
         }
 
+        /// <summary>Whether no waterline piece lies in any quad <see cref="ShoreDistance"/> reads for a point between (x0, z0)
+        /// and (x1, z1). Every such read is then <see cref="float.MaxValue"/>, signed by its side.</summary>
+        internal bool NoWaterlineNear(float x0, float z0, float x1, float z1)
+        {
+            _waterline ??= Waterline();
+            int Quad(float metres, float centre) => (int)MathF.Floor((metres - centre + HalfExtent) / MeshMetres);
+            int a0 = Quad(x0, Centre.X), a1 = Quad(x1, Centre.X), b0 = Quad(z0, Centre.Y), b1 = Quad(z1, Centre.Y);
+            for (int qz = Math.Max(0, b0 - 2); qz <= Math.Min(_quads - 1, b1 + 2); qz++)
+            {
+                for (int qx = Math.Max(0, a0 - 2); qx <= Math.Min(_quads - 1, a1 + 2); qx++)
+                {
+                    if (_waterline[(qz * _quads) + qx] is { Count: > 0 })
+                    {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
         // Past the grid's edge stand the continuation's copies of the border tiles. A normal on the
         // edge reads its neighbour there, and further out the grid clamps.
         internal float At(int i, int j)
@@ -1570,21 +1604,22 @@ public static class GeneratedWorld
         /// <see cref="HillWeight"/>. 0 outside the hill regions.</summary>
         internal float Hill(float x, float z)
         {
-            // Warped after the fold, so the border block's two sides still read alike.
-            float fx = FoldBorder(x - Centre.X, HalfExtent, _fold * Spacing), fz = FoldBorder(z - Centre.Y, HalfExtent, _fold * Spacing);
             var h = _profile.Hills;
-            float region = Mathf.SmoothStep(h.RegionAbove - h.RegionSoft, h.RegionAbove + h.RegionSoft, Fbm(fx, fz, h.RegionMetres, 7));
-            if (region <= 0f)
+            return Crests(x, z, h.Metres, h.Depth, h.Warp, h.RidgeWidth, (h.RegionMetres, h.RegionAbove, h.RegionSoft), 7, out _);
+        }
+
+        /// <summary>The highlands' lift and ridges over the tile ground at a world point, before they grow in from the sea and
+        /// the pinned hold. It is 0 outside the highland regions and where the profile lays none.</summary>
+        internal float Highland(float x, float z)
+        {
+            var r = _profile.Ridges;
+            if (r.Lift <= 0f && r.Depth <= 0f)
             {
                 return 0f;
             }
-            float wx = fx + (h.Warp * (Fbm(fx, fz, h.Metres, 8) - 0.5f) / 0.15f);
-            float wz = fz + (h.Warp * (Fbm(fx, fz, h.Metres, 9) - 0.5f) / 0.15f);
-            // A third octave and a wider warp both put C2's steep tail (slope p90 0.31) past 0.45.
-            float d = (Fbm(wx, wz, h.Metres, 10, octaves: 2) - 0.5f) / 0.15f;
-            // A round crest where the noise crosses its middle, a cosine down to flat valley floors past the ridge's width.
-            float t = Math.Min(MathF.Sqrt((d * d) + 0.02f) / h.RidgeWidth, 1f);
-            return h.Depth * region * (0.5f + (0.5f * MathF.Cos(MathF.PI * t)));
+            // Channels 16 to 19: 11 and 12 are the plateau channels', and Channel's site hashes take layers 120 and 121.
+            float ridge = Crests(x, z, r.Metres, r.Depth, r.Warp, r.RidgeWidth, (r.RegionMetres, r.RegionAbove, r.RegionSoft), 16, out float region);
+            return (r.Lift * region) + ridge;
         }
 
         /// <summary>A plateau channel's weight at a world point as the grid laid it, bilinear between the samples. It is 1 on
@@ -1673,6 +1708,27 @@ public static class GeneratedWorld
             Mathf.SmoothStep(seaLow, h.SeaHigh, tile) * Math.Clamp(1f - ((tile - h.Basin) / (hill + h.Margin)), 0f, 1f);
 
         private static float Smooth(float t) => t * t * (3f - (2f * t));
+
+        // Crests along the middle contour of a warped noise, up to depth high, where a region noise passes its threshold. The
+        // noise reads channels channel to channel + 3, and region is the region's weight there.
+        private float Crests(float x, float z, float metres, float depth, float warp, float width,
+            (float Metres, float Above, float Soft) regions, int channel, out float region)
+        {
+            // Warped after the fold, so the border block's two sides still read alike.
+            float fx = FoldBorder(x - Centre.X, HalfExtent, _fold * Spacing), fz = FoldBorder(z - Centre.Y, HalfExtent, _fold * Spacing);
+            region = Mathf.SmoothStep(regions.Above - regions.Soft, regions.Above + regions.Soft, Fbm(fx, fz, regions.Metres, channel));
+            if (region <= 0f)
+            {
+                return 0f;
+            }
+            float wx = fx + (warp * (Fbm(fx, fz, metres, channel + 1) - 0.5f) / 0.15f);
+            float wz = fz + (warp * (Fbm(fx, fz, metres, channel + 2) - 0.5f) / 0.15f);
+            // A third octave and a wider warp both put C2's steep tail (slope p90 0.31) past 0.45.
+            float d = (Fbm(wx, wz, metres, channel + 3, octaves: 2) - 0.5f) / 0.15f;
+            // A round crest where the noise crosses its middle, a cosine down to flat valley floors past the ridge's width.
+            float t = Math.Min(MathF.Sqrt((d * d) + 0.02f) / width, 1f);
+            return depth * region * (0.5f + (0.5f * MathF.Cos(MathF.PI * t)));
+        }
 
         private float Fbm(float x, float z, float metres, int channel, int octaves = 3)
         {

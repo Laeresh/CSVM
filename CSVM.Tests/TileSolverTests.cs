@@ -401,6 +401,43 @@ public class TileSolverTests
         Assert.Equal(new[] { "LL", "LLa", "LLb" }, seams.Order(StringComparer.Ordinal));
     }
 
+    /// <summary>An island world's highlands meet the sea in cliffs. On every seed a highland shore has land 100 m up within
+    /// 128 m of the waterline, and no steep highland quad is beach. The desert lays no highland.</summary>
+    [Fact]
+    public void AnIslandsHighlandsMeetTheSeaInCliffs()
+    {
+        for (int seed = 1; seed <= 4; seed++)
+        {
+            var g = GeneratedWorld.Solve(Islands, seed)!;
+            float Metres(int i, float centre) => centre - g.HalfExtent + (i * g.Spacing);
+            int cliffs = 0;
+            for (int i = 4; i < g.Samples - 4; i += 2)
+            {
+                for (int j = 4; j < g.Samples - 4; j += 2)
+                {
+                    bool shore = g.At(i, j) > 0.5f && new[] { g.At(i + 2, j), g.At(i - 2, j), g.At(i, j + 2), g.At(i, j - 2) }.Any(h => h <= 0.5f);
+                    if (!shore || g.Highland(Metres(i, g.Centre.X), Metres(j, g.Centre.Y)) <= 0f)
+                        continue;
+                    float top = 0f;
+                    for (int k = 0; k < 25; k++)
+                        top = Math.Max(top, g.At(i + (2 * (k % 5)) - 4, j + (2 * (k / 5)) - 4));
+                    cliffs += top >= 100f ? 1 : 0;
+                }
+            }
+            Assert.True(cliffs > 0, $"seed {seed}: no highland cliff");
+            for (int q = 0; q < g.Quads * g.Quads; q++)
+            {
+                int qx = q % g.Quads, qz = q / g.Quads;
+                var h = new[] { g.At(qx * 2, qz * 2), g.At((qx * 2) + 2, qz * 2), g.At(qx * 2, (qz * 2) + 2), g.At((qx * 2) + 2, (qz * 2) + 2) };
+                float mx = g.Centre.X - g.HalfExtent + ((qx + 0.5f) * GeneratedWorld.MeshMetres), mz = g.Centre.Y - g.HalfExtent + ((qz + 0.5f) * GeneratedWorld.MeshMetres);
+                if (h.Max() - h.Min() > g.Profile.RockSlope * GeneratedWorld.MeshMetres && g.Highland(mx, mz) > 0f)
+                    Assert.NotEqual(GeneratedWorld.Ground.Beach, g.GroundAt(qx, qz));
+            }
+        }
+        var desert = GeneratedWorld.Solve(Desert, 1, null, true)!;
+        Assert.All(Enumerable.Range(0, 64), k => Assert.Equal(0f, desert.Highland(desert.Centre.X + (k * 97f) - 3000f, desert.Centre.Y + (k * 131f % 6000f) - 3000f)));
+    }
+
     // How many islands: land corners joined through 4-neighbours.
     private static int LandPieces(bool[,] sea)
     {
