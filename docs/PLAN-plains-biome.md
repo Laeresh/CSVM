@@ -30,8 +30,9 @@ lives on the `genworld` branch and reaches main only with the career milestone; 
   offers the biome's contracts, and every career job flies over it.
 - The desert's and the islands' worlds do not move.
 
-**No network lines.** Roads, rails and rivers are #452's layer; this plan lays nothing that a line
-would carry, so that layer starts from a clean world.
+**No network lines.** Graded roads, rails and rivers are #452's layer; this plan lays nothing that a
+line would carry, so that layer starts from a clean world. The farm tracks of decision 20 are ground
+paint on the survey lines, not a network: no traffic, no grading, no bridges.
 
 ## Decisions (2026-11-29)
 
@@ -61,6 +62,7 @@ would carry, so that layer starts from a clean world.
 | 17 | Wheat season | **Ripe and young wheat mix field by field** on every world |
 | 18 | Breaks and butte caps | **Decision 6 stands**: no Black Mesa-sized mesa |
 | 19 | Pictures with no reference | Gambrel barn, round grain bins and the 1930s grid from the air are **judged against the brief's descriptions** |
+| 20 | Farm roads (added during A2) | **Dirt tracks on the section lines** (B4) **and a lane from each farmstead to the nearest section track** (D7), drawn as an edge overlay on the quads either side of a snapped line; a crossing or a lane's T draws as one worn junction, not two tracks over each other |
 
 ## ⚠ Read this before implementing anything
 
@@ -135,7 +137,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave A, the reference
 
 1. ☑ A1 The look brief, signed off
-2. ☐ A2 Ground pictures and palette contact sheet
+2. ☑ A2 Ground pictures and palette contact sheet
 
 ### Wave B, the land
 
@@ -217,7 +219,32 @@ send a contact sheet of the pictures, and ask the user to strike any and sign of
 **⚠ Traps.** No picture or downloaded data enters the repo. Real numbers stand where a chapter's would;
 a number near them does not settle a look.
 
-## A2 ☐ Ground pictures and palette contact sheet
+## A2 ☑ Ground pictures and palette contact sheet
+
+**Landed.** `CSVM/data/generated_ground/plains_ground.py` makes eight grounds (`plains_prairie`,
+`plains_breaks`, `plains_wheat_ripe`, `plains_wheat_young`, `plains_fallow`, `plains_stubble`,
+`plains_scoured`, `plains_drift`), edges for breaks and drift, and two overlays with no normal map,
+`plains_track_edge` (a 7 m track: grassy crown, two ruts, dust, verge) and `plains_track_junction` (a
+quarter junction, drawn from a corner). The user accepted the sheet with young wheat muted toward
+prairie-03's olive, and asked for merged crossings. `ground_textures.py` falls back to the recipe's
+`FILES` when no `<biome>_profile.json` exists (B3 deletes `FILES` once the profile names the grounds;
+the kind names are placeholders B3 and B4 may rename) and draws optional `OVERLAYS`. The desert's and
+islands' bytes do not move. Sheets: `Z:\CSVM\.scratchKeep\plains-brief\a2\`.
+
+What B3 and B4 inherit:
+- One texture repeat is 256 m (`GeneratedWorld.MetresPerRepeat`), not one quad; field rows have periods
+  that divide 256 m.
+- **No turned textures.** A field's 90 degree row variant is a u/v swap for that field's quads at the
+  one UV line in `GeneratedWorld` (`su = v.X/repeat`); the ground normal frame comes from `dFdx(UV)`, so
+  lighting follows.
+- **Tracks need a C# pass.** `AddEdges` picks edges from the neighbour's ground kind and skips them on
+  fielded ground. B4 adds a pass per quad side where `TrackAt(qx, qz, dx, dz)` holds, using the same
+  strip UVs and `palette.TrackEdge`, ungated by ground kind; then, per corner where both meeting sides
+  carry a track, a junction pass with `u = sx ? 1-fx : fx`, `v = sz ? 1-fz : fz` and
+  `palette.TrackJunction`. A T needs no extra rule.
+- No paved ground yet; B3 adds one in a new group for the pads.
+- The existing 256 m repeat mirroring shows a mirror-image pattern on prairie from altitude; judge it in
+  B3's in-game montage.
 
 **Goal.** The Plains ground pictures (decision 4), 256 px and 1024 px, judged on a contact sheet before
 any landform work.
@@ -273,7 +300,8 @@ existing world-space fields to follow.
 **Approach.** A new profile group (section size, quarter split, field-kind shares, drought share and
 patch size) that lays nothing in the other profiles. Lines round to the nearest 64 m quad edge, so a
 field is 6 or 7 quads wide and the grid drifts against the 1 km tiles. Fields stop at the breaks and
-on steep ground. <TODO: how the grid sets a quad's ground kind, and whether a pad overrides a field.>
+on steep ground. Dirt tracks run on the section lines (decision 20) through A2's track and junction
+passes. <TODO: how the grid sets a quad's ground kind, and whether a pad overrides a field.>
 
 **Model recommendation.** <TODO>
 
@@ -352,7 +380,8 @@ placement, not tile objects (sections do not line up with tiles): a profile-gate
 `PlacedObject`s in the `Grid` constructor after the pads, on its own `Random(seed*7919+k)`, keeping off
 `PadAt`, the held boxes, paving and cones as the pad field does. `Grid.Objects` then feeds `AddObjects`
 and `GridProbe.Occupied`, and `Solve` sees the same objects; the reserved `"model"` kind in `AddObjects`
-takes C6's generated models.
+takes C6's generated models. Each farmstead gets a lane to the nearest section track along quad
+edges (decision 20), through B4's `TrackAt`.
 
 **Model recommendation.** <TODO>
 
