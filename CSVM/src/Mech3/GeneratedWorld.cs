@@ -37,6 +37,9 @@ public static class GeneratedWorld
     /// <summary>The <see cref="Landmark.Kind"/> of a dormant volcanic cone.</summary>
     public const string ConeKind = "cone";
 
+    /// <summary>The tile set's flat base, the 2 x 2 cell set piece a world lays after its fill as each large base pad.</summary>
+    public const string PadTile = "base-flat";
+
     /// <summary>The middle of a 12 km chapter's <c>world1</c> area, -12288..0 on both axes (C1, C2, C4). A grid lays at its
     /// chapter's own middle, <see cref="Grid.Centre"/>; this is the one a reader without a grid assumes.</summary>
     public static readonly Vector2 Centre = new(-6144f, -6144f);
@@ -70,6 +73,15 @@ public static class GeneratedWorld
     private static readonly Vector2 UvOffset = new(0.37f, 0.61f);
 
     private static readonly (int Dx, int Dz)[] Sides = { (1, 0), (-1, 0), (0, 1), (0, -1) };
+
+    /// <summary>A flat base pad's size (PLAN-generated-biomes C15). Small holds a few buildings on about 100 m, medium a
+    /// settlement on 300 m, large a small city on 1 km.</summary>
+    public enum PadSize
+    {
+        Small,
+        Medium,
+        Large,
+    }
 
     // The tile file's ground codes, each a role the code treats; the profile names what each draws and grows.
     // Paved is an airfield's runway, taxiway and apron. Beach is no file code: the grid marks it on sand and
@@ -347,7 +359,16 @@ public static class GeneratedWorld
             Log.Warn("world", $"generated world: the saved grid names a tile or cell this set no longer has, solving seed {seed} again");
         }
         int border = BorderCells(tiles.Profile!);
-        return new Grid(tiles, kept ?? TileSolver.Solve(tiles, ChunksPerSide, seed, border, pins, SeaAllowed(tiles, seed, coast)), seed, border);
+        if (kept == null)
+        {
+            // The large pads go down after the fill on a draw of their own, so a world laying none keeps its grid.
+            var allow = SeaAllowed(tiles, seed, coast);
+            var pads = tiles.Profile!.Pads;
+            int large = new Random(unchecked((seed * 7919) + 43)).Next(pads.LargeMin, Math.Max(pads.LargeMin, pads.LargeMax) + 1);
+            kept = TileSolver.Lay(tiles, TileSolver.Solve(tiles, ChunksPerSide, seed, border, pins, allow), ChunksPerSide, border,
+                tiles.Tiles.Select(t => t.Name).ToList().IndexOf(PadTile), large, seed, allow);
+        }
+        return new Grid(tiles, kept, seed, border);
     }
 
     /// <summary>The chapter's vegetation <paramref name="entry"/> for <paramref name="profile"/>'s biome: its sand set at the
@@ -403,9 +424,9 @@ public static class GeneratedWorld
             {
                 float x = x0 + ((i + 0.5f) * texel), z = z0 + ((j + 0.5f) * texel);
                 // A reef biome keeps plants off its sea, where the brush stood palms on the surf strips, and off its lagoon islets.
-                // A blended beach keeps them off its sand, as C3's beaches are bare below the forest's edge.
+                // A blended beach keeps them off its sand, as C3's beaches are bare below the forest's edge. A base pad is a clearing.
                 float h = grid.HeightAt(x, z);
-                bool none = (reefs && (h <= 0f || grid.LagoonIsletAt(x, z))) || (beach && h < grid.Profile.BeachTop);
+                bool none = (reefs && (h <= 0f || grid.LagoonIsletAt(x, z))) || (beach && h < grid.Profile.BeachTop) || grid.PadAt(x, z);
                 bytes[(j * MaskSide) + i] = none ? (byte)0 : (byte)Math.Min(255, (int)MathF.Round(grid.Density(x, z) * VegetationMask.NeutralByte));
             }
         }
@@ -1523,6 +1544,9 @@ public static class GeneratedWorld
     /// caldera floor is level out to <see cref="PadRadius"/> at the position's height, room for a base; 0 has none.</summary>
     public readonly record struct Landmark(string Kind, Vector3 Position, float Radius, float PadRadius);
 
+    /// <summary>A flat base pad a world laid: its size, its middle on the level ground, and the radius that ground is level to.</summary>
+    public readonly record struct Pad(PadSize Size, Vector3 Position, float Radius);
+
     // The materials the biome paints with: the chapter's three ground materials, whose textures AddTextures
     // replaces, and the biome's own overlays, bare grounds and paving. Water is the chapter's sea as drawn.
     // Paints holds a material per paint texture the world can draw.
@@ -1570,6 +1594,9 @@ public static class GeneratedWorld
 
         // The mean height round each sample within the jungle's valley metres, the sea as 0 (B12); null where the profile lays none.
         private readonly float[]? _valley;
+
+        // The pinned boxes and the large pads' boxes, which the hills, highlands, swell and channels hold off.
+        private readonly List<Rect2> _held;
 
         private List<(Vector2 A, Vector2 B)>?[]? _waterline;
 
@@ -1636,6 +1663,27 @@ public static class GeneratedWorld
             }
             Pinned = pinned;
 
+            // Each large pad TileSolver.Lay laid, by its box's low cell. The fields hold off it as off a pin.
+            int padTile = tiles.Tiles.Select(t => t.Name).ToList().IndexOf(PadTile);
+            var pads = new List<Pad>();
+            _held = new List<Rect2>(pinned);
+            for (int cell = 0; cell < placed.Length; cell++)
+            {
+                var (tile, rot, dx, dz) = placed[cell];
+                if (tile != padTile || dx != 0 || dz != 0)
+                {
+                    continue;
+                }
+                var (w, d) = tiles.SizeOf(tile, rot);
+                var box = new Rect2(Centre.X - HalfExtent + (cell % ChunksPerSide * tiles.CellMetres), Centre.Y - HalfExtent + (cell / ChunksPerSide * tiles.CellMetres),
+                    w * tiles.CellMetres, d * tiles.CellMetres);
+                if (!pinned.Contains(box))
+                {
+                    _held.Add(box);
+                    pads.Add(new Pad(PadSize.Large, new Vector3(box.GetCenter().X, 0f, box.GetCenter().Y), _profile.Pads.LargeMetres));
+                }
+            }
+
             // A world-scale swell and hill country over the tiles, functions of position and the tile height, so every
             // seam still meets. The swell is too gentle to change any quad's ground. Both fade out toward sea level.
             // The coastal plain's rise rides with the swell and is held on pins with it: none where half the ground near is sea.
@@ -1645,7 +1693,7 @@ public static class GeneratedWorld
             float Inward(int i, int j) => inland == null ? 1f : Mathf.SmoothStep(0.5f, 1f, inland[(Math.Clamp(j, 0, Samples - 1) * Samples) + Math.Clamp(i, 0, Samples - 1)]);
             float Rise(int i, int j) => inland == null ? 0f : swell.InlandRise * Inward(i, j);
             int Sample(float metres, float centre) => (int)MathF.Round((metres - centre + HalfExtent) / Spacing);
-            var held = pinned.ConvertAll(a => Swell(a.GetCenter().X, a.GetCenter().Y) + Rise(Sample(a.GetCenter().X, Centre.X), Sample(a.GetCenter().Y, Centre.Y))).ToArray();
+            var held = _held.ConvertAll(a => Swell(a.GetCenter().X, a.GetCenter().Y) + Rise(Sample(a.GetCenter().X, Centre.X), Sample(a.GetCenter().Y, Centre.Y))).ToArray();
             // Hills thin out where the ground within their clear metres stands over the basin (ramped over 40 m), so buttes and
             // cliffs keep their feet.
             var hills = _profile.Hills;
@@ -1665,8 +1713,8 @@ public static class GeneratedWorld
                 double sum = 0.0;
                 int count = 0;
                 float band = 2f * holdBeyond;
-                int i0 = Math.Max(0, Sample(Pinned[k].Position.X - band, Centre.X)), i1 = Math.Min(Samples - 1, Sample(Pinned[k].End.X + band, Centre.X));
-                int j0 = Math.Max(0, Sample(Pinned[k].Position.Y - band, Centre.Y)), j1 = Math.Min(Samples - 1, Sample(Pinned[k].End.Y + band, Centre.Y));
+                int i0 = Math.Max(0, Sample(_held[k].Position.X - band, Centre.X)), i1 = Math.Min(Samples - 1, Sample(_held[k].End.X + band, Centre.X));
+                int j0 = Math.Max(0, Sample(_held[k].Position.Y - band, Centre.Y)), j1 = Math.Min(Samples - 1, Sample(_held[k].End.Y + band, Centre.Y));
                 for (int j = j0; j <= j1; j++)
                 {
                     for (int i = i0; i <= i1; i++)
@@ -1685,10 +1733,8 @@ public static class GeneratedWorld
             }
 
             // Each sample reads its own tile height and pure noise alone, so the rows run in parallel.
-            var rowHighest = new float[Samples];
             System.Threading.Tasks.Parallel.For(0, Samples, j =>
             {
-                float highest = float.MinValue;
                 for (int i = 0; i < Samples; i++)
                 {
                     float x = Centre.X - HalfExtent + (i * Spacing), z = Centre.Y - HalfExtent + (j * Spacing);
@@ -1718,20 +1764,16 @@ public static class GeneratedWorld
                         // A cone stands over the ground beneath it, which shows through only where it rises higher.
                         _h[(j * Samples) + i] = Math.Max(_h[(j * Samples) + i], ConeTop(cone, x, z));
                     }
-                    highest = Math.Max(highest, _h[(j * Samples) + i]);
                 }
-                rowHighest[j] = highest;
             });
-            foreach (float highest in rowHighest)
-            {
-                Highest = Math.Max(Highest, highest);
-            }
+            FieldPads(pads, holdBeyond);
+            Highest = _h.Max();
 
             _valley = _profile.Jungle.ValleyMetres > 0f ? BoxShare(h => Math.Max(h, 0f), _profile.Jungle.ValleyMetres) : null;
 
             // Sand and scrub near the sea are beach (none in a world without sea, 99 m up at least). Steep sand and scrub in
             // hill country are rock, as the tool would draw them. Under a highland only a quad below the cliff's top is
-            // rock, so its slopes keep their jungle as C3's do. Cones take ConeGround's rule; sand on a valley floor is scrub.
+            // rock, so its slopes keep their jungle as C3's do. Cones take ConeGround's rule; sand on a valley floor is scrub, off a pad.
             int stride = (int)(MeshMetres / Spacing);
             float rockSlope = _profile.RockSlope;
             _tileGround = (byte[])_ground.Clone();
@@ -1759,7 +1801,7 @@ public static class GeneratedWorld
                         g = (byte)Ground.Beach;
                         BeachQuads++;
                     }
-                    else if (g == (byte)Ground.Sand && Jungle(mx, mz) >= 0f)
+                    else if (g == (byte)Ground.Sand && Jungle(mx, mz) >= 0f && !pads.Exists(p => new Vector2(p.Position.X - mx, p.Position.Z - mz).Length() < 1.15f * p.Radius))
                     {
                         g = (byte)Ground.Scrub;
                     }
@@ -1789,6 +1831,7 @@ public static class GeneratedWorld
             Objects = objects;
             Paths = paths;
             Landmarks = cones.ConvertAll(c => new Landmark(c.Active ? VolcanoKind : ConeKind, new Vector3(c.X, HeightAt(c.X, c.Z), c.Z), Foot(c), c.Pad));
+            Pads = pads.ConvertAll(p => p with { Position = p.Position with { Y = HeightAt(p.Position.X, p.Position.Z) } });
         }
 
         /// <summary>The placed tiles' AI path pieces as world (x, z) polylines, port to hub. Meeting tiles' ports coincide.</summary>
@@ -1855,6 +1898,10 @@ public static class GeneratedWorld
         /// <summary>The volcanic cones as landmarks a mission can name, the active volcano first on a seed that has one
         /// (PLAN-generated-biomes B10). Empty where the profile lays no cone.</summary>
         public IReadOnlyList<Landmark> Landmarks { get; }
+
+        /// <summary>The flat base pads the world laid (PLAN-generated-biomes C15), the large ones first, then medium and small.
+        /// A cone's pad is its landmark's, not listed here.</summary>
+        public IReadOnlyList<Pad> Pads { get; }
 
         /// <summary>The active volcano, its position the vent its puffers emit at; null on a seed without one.</summary>
         public Landmark? Volcano => Landmarks.Count > 0 && Landmarks[0].Kind == VolcanoKind ? Landmarks[0] : null;
@@ -1929,6 +1976,9 @@ public static class GeneratedWorld
 
         /// <summary>Whether a world point is under the sea: a sea quad, or a shore quad's ground below y = 0.</summary>
         public bool WaterAt(float x, float z) => GroundUnder(x, z) == Ground.Water || HeightAt(x, z) < 0f;
+
+        /// <summary>Whether a world point lies on a base pad's level ground, out to its ragged rim's middle (C15).</summary>
+        internal bool PadAt(float x, float z) => Pads.Any(p => new Vector2(p.Position.X - x, p.Position.Z - z).Length() < 1.15f * p.Radius);
 
         /// <summary>A world point's signed distance to the drawn waterline, metres: below 0 on land, above under the sea. Exact
         /// within two quads of the waterline, <see cref="float.MaxValue"/> (signed) past them.</summary>
@@ -2270,9 +2320,9 @@ public static class GeneratedWorld
                     float x = Centre.X - HalfExtent + (a * MeshMetres), z = Centre.Y - HalfExtent + (b * MeshMetres);
                     // Held under a half, so the noise never raises a ground where none of its quads is, nor drops one inside.
                     rock[(b * n) + a] = ((float)r / c) - 0.5f + Math.Clamp(e.Noise * (Noise(x, z, e.Metres, 21) - 0.5f) / 0.15f, -0.45f, 0.45f);
-                    // A jungle valley's border follows its own field, past the tile's.
+                    // A jungle valley's border follows its own field, past the tile's; a pad keeps none.
                     scrub[(b * n) + a] = Math.Max(((float)s / c) - 0.5f + Math.Clamp(e.Noise * (Noise(x, z, e.Metres, 22) - 0.5f) / 0.15f, -0.45f, 0.45f),
-                        Math.Min(Jungle(x, z), 0.5f));
+                        PadAt(x, z) ? -0.5f : Math.Min(Jungle(x, z), 0.5f));
                 }
             });
             return new[] { rock, scrub };
@@ -2350,7 +2400,7 @@ public static class GeneratedWorld
                 float Ring(int k) => k == 0 ? 0f : k <= 32 ? 0.5f * foot : foot;
                 bool clear = cones.All(c => new Vector2(c.X - x, c.Z - z).Length() >= v.Spacing)
                     && Enumerable.Range(0, 65).All(k => Highland(x + (Ring(k) * MathF.Cos(k * MathF.PI / 16f)), z + (Ring(k) * MathF.Sin(k * MathF.PI / 16f))) <= 0f)
-                    && Enumerable.Range(0, Pinned.Count).All(k => Hold(k, x, z, foot + holdBeyond) <= 0f);
+                    && Enumerable.Range(0, _held.Count).All(k => Hold(k, x, z, foot + (k < Pinned.Count ? holdBeyond : 0f)) <= 0f);
                 if (clear)
                 {
                     bool active = cones.Count == 0 && Hash(Seed, 0, 301) < v.ActiveShare;
@@ -2362,6 +2412,101 @@ public static class GeneratedWorld
                 }
             }
             return cones;
+        }
+
+        // The small and medium pads (C15): sites 256 m apart in a seeded order, medium first, a seeded count of each. A site's
+        // ground out to its fade stands over the beach, off rock, paving and beds, rising no more than the profile's relief.
+        // It keeps off held boxes, cones and other pads. Its ground is levelled at its middle's mean, its scrub turned to sand.
+        private void FieldPads(List<Pad> pads, float holdBeyond)
+        {
+            var t = _profile.Pads;
+            foreach (var (size, metres, min, max) in new[] { (PadSize.Medium, t.MediumMetres, t.MediumMin, t.MediumMax), (PadSize.Small, t.SmallMetres, t.SmallMin, t.SmallMax) })
+            {
+                int count = Math.Min(max, min + (int)(Hash(Seed, (int)size, 310) * (max - min + 1)));
+                float outer = (1.3f * metres) + t.FadeMetres;
+                int margin = _fold + (int)MathF.Ceiling(outer / Spacing);
+                var sites = new List<(float Rank, int I, int J)>();
+                for (int j = margin; j < Samples - margin && count > 0; j += 8)
+                {
+                    for (int i = margin; i < Samples - margin; i += 8)
+                    {
+                        sites.Add((Hash(i, j, 311 + (int)size), i, j));
+                    }
+                }
+                int laid = 0;
+                foreach (var (_, i, j) in sites.OrderBy(s => s.Rank))
+                {
+                    if (laid >= count)
+                    {
+                        break;
+                    }
+                    float x = Centre.X - HalfExtent + (i * Spacing), z = Centre.Y - HalfExtent + (j * Spacing);
+                    if (pads.Exists(p => new Vector2(p.Position.X - x, p.Position.Z - z).Length() < t.Spacing)
+                        || Enumerable.Range(0, _held.Count).Any(k => Hold(k, x, z, outer + holdBeyond) > 0f)
+                        || _cones.Exists(c => new Vector2(c.X - x, c.Z - z).Length() < Foot(c) + outer)
+                        || PadLevel(x, z, metres, outer, t.Relief) is not { } level)
+                    {
+                        continue;
+                    }
+                    Level(x, z, metres, outer, level);
+                    pads.Add(new Pad(size, new Vector3(x, level, z), metres));
+                    laid++;
+                }
+            }
+        }
+
+        // The mean height within a pad's radius at (x, z), or null where its ground out to `outer` fails FieldPads' rules.
+        private float? PadLevel(float x, float z, float metres, float outer, float relief)
+        {
+            float low = float.MaxValue, high = float.MinValue, sum = 0f, edgeLow = float.MaxValue, edgeHigh = float.MinValue;
+            int inside = 0;
+            foreach (float r in new[] { 0f, 0.5f * metres, metres, 1.3f * metres, outer })
+            {
+                for (int k = 0; k < (r > 0f ? 16 : 1); k++)
+                {
+                    float px = x + (r * MathF.Cos(k * MathF.PI / 8f)), pz = z + (r * MathF.Sin(k * MathF.PI / 8f)), h = Bilinear(_h, px, pz);
+                    if (h < _profile.BeachTop + 5f || Bilinear(_wash, px, pz) > 0f || GroundUnder(px, pz) is Ground.Rock or Ground.Water or Ground.Paved)
+                    {
+                        return null;
+                    }
+                    // The levelled ground keeps within the relief, the fade's ring within twice it of the level: the ease makes up the rest.
+                    (low, high) = r < outer ? (Math.Min(low, h), Math.Max(high, h)) : (low, high);
+                    (edgeLow, edgeHigh) = r < outer ? (edgeLow, edgeHigh) : (Math.Min(edgeLow, h), Math.Max(edgeHigh, h));
+                    (sum, inside) = r <= metres ? (sum + h, inside + 1) : (sum, inside);
+                }
+            }
+            float level = sum / inside;
+            return high - low <= relief && level - edgeLow <= 2f * relief && edgeHigh - level <= 2f * relief ? level : null;
+        }
+
+        // Levels the samples round (x, z) at `level` inside a ragged rim 1 to 1.3 times `metres` out, easing back to `outer`.
+        // The tile's scrub inside the rim turns to sand, so the pad reads as a clearing whose edge the ground's edge field blends.
+        private void Level(float x, float z, float metres, float outer, float level)
+        {
+            int i0 = Math.Max(0, (int)MathF.Floor((x - outer - Centre.X + HalfExtent) / Spacing)), i1 = Math.Min(Samples - 1, (int)MathF.Ceiling((x + outer - Centre.X + HalfExtent) / Spacing));
+            int j0 = Math.Max(0, (int)MathF.Floor((z - outer - Centre.Y + HalfExtent) / Spacing)), j1 = Math.Min(Samples - 1, (int)MathF.Ceiling((z + outer - Centre.Y + HalfExtent) / Spacing));
+            float fade = _profile.Pads.FadeMetres;
+            float Rim(float px, float pz) => metres * (1f + (0.3f * Math.Clamp((Noise(px, pz, 2f * metres, 24) - 0.35f) / 0.3f, 0f, 1f)));
+            for (int j = j0; j <= j1; j++)
+            {
+                for (int i = i0; i <= i1; i++)
+                {
+                    float px = Centre.X - HalfExtent + (i * Spacing), pz = Centre.Y - HalfExtent + (j * Spacing), rim = Rim(px, pz);
+                    float w = Mathf.SmoothStep(rim + fade, rim, new Vector2(px - x, pz - z).Length());
+                    _h[(j * Samples) + i] = Mathf.Lerp(_h[(j * Samples) + i], level, w);
+                }
+            }
+            for (int qz = 0; qz < _quads; qz++)
+            {
+                for (int qx = 0; qx < _quads; qx++)
+                {
+                    float mx = Centre.X - HalfExtent + ((qx + 0.5f) * MeshMetres), mz = Centre.Y - HalfExtent + ((qz + 0.5f) * MeshMetres);
+                    if (new Vector2(mx - x, mz - z).Length() < Rim(mx, mz) && _ground[(qz * _quads) + qx] == (byte)Ground.Scrub)
+                    {
+                        _ground[(qz * _quads) + qx] = (byte)Ground.Sand;
+                    }
+                }
+            }
         }
 
         // A cone's height at a world point, below the sea past its foot. Its flanks fall at the profile's slope from its
@@ -2499,7 +2644,7 @@ public static class GeneratedWorld
                     Math.Min(top[(Twin(j) * Samples) + i], top[(Twin(j) * Samples) + Twin(i)]));
                 float bed = Mathf.SmoothStep(clearFrom, 1f, share);
                 bed = bed > 0f ? bed * Channel(x, z) : 0f;
-                for (int k = 0; k < Pinned.Count && bed > 0f; k++)
+                for (int k = 0; k < _held.Count && bed > 0f; k++)
                 {
                     bed *= 1f - Hold(k, x, z, holdBeyond);
                 }
@@ -2597,10 +2742,10 @@ public static class GeneratedWorld
             return high;
         }
 
-        // 1 within 0.7 of pinned tile k's half-size on both axes, 0 past its box widened by `beyond` metres.
+        // 1 within 0.7 of held box k's half-size on both axes, 0 past its box widened by `beyond` metres.
         private float Hold(int k, float x, float z, float beyond = 0f)
         {
-            var (middle, half) = (Pinned[k].GetCenter(), 0.5f * Pinned[k].Size);
+            var (middle, half) = (_held[k].GetCenter(), 0.5f * _held[k].Size);
             return Mathf.SmoothStep(half.X + beyond, 0.7f * half.X, MathF.Abs(x - middle.X)) * Mathf.SmoothStep(half.Y + beyond, 0.7f * half.Y, MathF.Abs(z - middle.Y));
         }
 

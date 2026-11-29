@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -696,7 +696,7 @@ public class GeneratedWorldTests
                     float x = x0 + ((qx + 0.5f) * GeneratedWorld.MeshMetres), z = z0 + ((qz + 0.5f) * GeneratedWorld.MeshMetres);
                     var ground = g.GroundAt(qx, qz);
                     float jungle = g.Jungle(x, z);
-                    if (ground is not (GeneratedWorld.Ground.Sand or GeneratedWorld.Ground.Scrub) || jungle is > -2f and < 1f)
+                    if (ground is not (GeneratedWorld.Ground.Sand or GeneratedWorld.Ground.Scrub) || jungle is > -2f and < 1f || g.PadAt(x, z))
                     {
                         continue;
                     }

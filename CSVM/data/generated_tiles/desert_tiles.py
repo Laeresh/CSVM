@@ -29,10 +29,11 @@ import numpy as np
 
 sys.dont_write_bytecode = True
 # After the flag, so no __pycache__ lands beside the tiles.
-from tile_core import (BAND_IN, BAND_OUT, CELL, CORNERS, LATTICE_SHIFT, N, PAVED, QUADS, ROCK, SAND,  # noqa: E402
-                       SCRUB, SPACING, WATER, bend, coarse, coast, corner_mask, curve_distance, fbm,
-                       load_profile, outer_edges, outline, parse, patterns, reverse, segment_distance,
-                       settle, shares, smoothstep, value_noise, write)
+from tile_core import (AIRFIELD_CELLS, AIRFIELD_OBJECTS, AIRFIELD_PAINT, AIRFIELD_PAVED, BAND_IN, BAND_OUT,  # noqa: E402
+                       BASE_CELLS, BASE_EDGES, BASE_OBJECTS, CELL, CORNERS, LATTICE_SHIFT, N, PAVED, QUADS, ROCK,
+                       SAND, SCRUB, SPACING, WATER, airfield_pad, base_pad, bend, coarse, coast, corner_mask,
+                       curve_distance, fbm, load_profile, outer_edges, outline, parse, patterns, reverse,
+                       segment_distance, settle, shares, smoothstep, value_noise, write)
 
 # This module is the landform tile_core reads.
 LAND = sys.modules[__name__]
@@ -104,24 +105,9 @@ MESA_PLAIN = 0.85
 # How far a feature may reach from the tile's middle, metres: into the seam blend's outer half.
 REACH = 420.0
 
-# The flat base, kept for pinning though a strike pins the airfield: 2 x 2 cells, (x, z) from the footprint's low corner, basin seams on
-# its eight outer unit edges, a pad of this radius (metres, ragged by about 12 %) easing over
-# BASE_EASE into the relief. Weight 0, so the solver places it only where a mission pins it.
-BASE_CELLS = [(0, 0), (1, 0), (0, 1), (1, 1)]
+# The set pieces (the flat base and the airfield) are tile_core's, laid on the basin with basin seams. Weight 0: the
+# game lays the base after its fill and pins the airfield for a strike.
 BASE_SEAM = "LL"
-BASE_EDGES = 8
-BASE_PAD = 650.0
-BASE_EASE = 220.0
-
-# The airfield a strike pins in the base's place: 3 x 2 cells, basin seams on its ten outer unit
-# edges, a level pad over AIRFIELD_PAD (x0, z0, x1, z1 metres from the box's low corner) with a ragged
-# rim about AIRFIELD_RAG wide, easing over BASE_EASE to zero before the box's edges. AIRFIELD_PAVED
-# lists its paved quads (a0, b0, a1, b1, 64 m quads, ends exclusive): a 1280 x 64 m runway, a taxiway
-# and an apron. Paved ground is where no clutter, stone or plant grows. Weight 0. TUNE.
-AIRFIELD_CELLS = [(x, z) for z in range(2) for x in range(3)]
-AIRFIELD_PAD = (640.0, 320.0, 2432.0, 1664.0)
-AIRFIELD_RAG = 50.0
-AIRFIELD_PAVED = [(14, 24, 34, 25), (30, 22, 31, 24), (26, 20, 34, 22)]
 
 # Upper mesas: multi-cell all-mesa tiles carrying a second tier, a union of ragged lobes (mesa_at) at
 # one rise, joined across the footprint's inner cell edges so the tier keeps off the 1 km lattice.
@@ -368,22 +354,6 @@ def mesa_share(corners, k):
     return sum(land) / len(land) if land else 0.0
 
 
-def base_pad(rng, x, z):
-    """The base's pad (BASE_CELLS): hard flat sand about 1.3 km across in the footprint's middle."""
-    mx, mz = x.max() / 2, z.max() / 2
-    rim = outline(rng, np.arctan2(z - mz, x - mx), BASE_PAD, 0.12)
-    return smoothstep(rim + BASE_EASE, rim, np.hypot(x - mx, z - mz))
-
-
-def airfield_pad(rng, x, z):
-    """The airfield's pad: AIRFIELD_PAD level, its ragged rim easing out by BASE_EASE."""
-    x0, z0, x1, z1 = AIRFIELD_PAD
-    mx, mz = (x0 + x1) / 2, (z0 + z1) / 2
-    out = np.hypot(np.maximum(np.abs(x - mx) - (x1 - x0) / 2, 0), np.maximum(np.abs(z - mz) - (z1 - z0) / 2, 0))
-    rim = outline(rng, np.arctan2(z - mz, x - mx), AIRFIELD_RAG, 0.5)
-    return smoothstep(rim + BASE_EASE, rim, out)
-
-
 def build_base(seed, cells=BASE_CELLS, pad_at=base_pad):
     """A flat pad a strike pins over `cells`, pad_at's 1 on the level ground, easing out into the
     basin's gentle relief, which meets every outer seam."""
@@ -451,37 +421,10 @@ def ground(h, wash):
 # name, never its geometry.
 # x and z are metres from the tile box's low corner, heading is degrees from +x toward +z (the way a
 # tile turns), and radius is the ground the object covers, which strike targets keep clear of.
-# The base is a small airfield outpost round the pad's middle; two basin tiles carry a homestead.
+# The set pieces' objects are tile_core's; two basin tiles carry a homestead.
 OBJECTS = {
-    "base-flat": [
-        ("node", "filmbuild08.flt", 860.0, 1150.0, 90.0, 60.0),
-        ("node", "filmbuild01.flt", 760.0, 980.0, 0.0, 36.0),
-        ("node", "filmbuild01.flt", 830.0, 980.0, 0.0, 36.0),
-        ("node", "filmbuild08.flt", 860.0, 1230.0, 90.0, 60.0),
-        ("node", "radiofarm", 1330.0, 820.0, 0.0, 50.0),
-        ("node", "apbuild03.flt", 1000.0, 880.0, 0.0, 8.0),
-        ("node", "apbuild03.flt", 1030.0, 880.0, 0.0, 8.0),
-        ("node", "apbuild03.flt", 1060.0, 880.0, 0.0, 8.0),
-        ("node", "resbuild04.flt", 1080.0, 1250.0, 90.0, 12.0),
-        ("node", "resbuild04.flt", 1110.0, 1250.0, 90.0, 12.0),
-    ],
-    # The airfield's hangars line the apron's south side under a row of lamps, C2's two big sound stages
-    # beside C1's airport hangars; C1's control tower and water tower stand past the apron's east end,
-    # C2's radio masts beyond them, and C1's fuel depot well south-west, clear of the runway. TUNE.
-    "airfield": [
-        ("node", "filmbuild08.flt", 1720.0, 1210.0, 0.0, 60.0),
-        ("node", "filmbuild08.flt", 1800.0, 1210.0, 0.0, 60.0),
-        ("node", "aphngr02.flt", 1890.0, 1240.0, 0.0, 34.0, "C1"),
-        ("node", "aphngr01.flt", 1960.0, 1245.0, 0.0, 18.0, "C1"),
-        ("node", "apbuild01.flt", 2005.0, 1248.0, 0.0, 12.0, "C1"),
-        ("node", "apbuild01.flt", 2035.0, 1248.0, 0.0, 12.0, "C1"),
-        ("node", "aphngr02.flt", 2100.0, 1240.0, 0.0, 34.0, "C1"),
-        ("node", "ap_radiotwr", 2230.0, 1330.0, 0.0, 8.0, "C1"),
-        ("node", "ap_h2otwr.flt", 2280.0, 1220.0, 0.0, 6.0, "C1"),
-        ("node", "radiofarm", 2330.0, 1400.0, 0.0, 50.0),
-        ("node", "fuel_station.flt", 1000.0, 640.0, 0.0, 150.0, "C1"),
-        ("node", "fuel_truck01", 1600.0, 1300.0, 90.0, 10.0, "C1"),
-    ] + [("node", "ap_lightpole.flt", 1696.0 + 64.0 * k, 1271.0, 0.0, 2.0, "C1") for k in range(8)],
+    "base-flat": BASE_OBJECTS,
+    "airfield": AIRFIELD_OBJECTS,
     "LL-LL-LL-LL-butte1": [
         ("node", "resbuild06.flt", 224.0, 290.0, 30.0, 12.0),
         ("node", "grass_hut3.flt", 270.0, 250.0, 120.0, 14.0),
@@ -495,25 +438,9 @@ OBJECTS = {
 
 
 # The textures laid over a tile's paved quads, by tile name, in draw order: (chapter, texture, (x0, z0, x1, z1),
-# u axis, repeat metres, overlay). The UVs run from the rectangle's low corner in the tile's own frame, so the
-# markings turn with the tile; a tile stores texture names, never pixels. The airfield is painted as C1 lays its
-# own: tarmac01 (a 64 m runway, dashed centre line, one repeat across) with tarmac_lines thresholds and
-# tarmac_skid01 touchdown marks, tarmac_road01 (a yellow-lined taxiway), tarmac06 apron under tarmac_planespot.
-# An optional last field is the span of v the rectangle's width takes. tarmac01 carries a 5 m sand verge on each
-# side (rows 0..10 of 128), which crossed the taxiway's mouth, so the runway takes only the tarmac between them.
-AIRFIELD_RUNWAY_ACROSS = (11.0 / 128.0, 117.0 / 128.0)
-PAINT = {
-    "airfield": [
-        ("C1", "tarmac01", (960.0, 1536.0, 2112.0, 1600.0), "x", 64.0, False, AIRFIELD_RUNWAY_ACROSS),
-        ("C1", "tarmac_lines", (896.0, 1536.0, 960.0, 1600.0), "z", 64.0, False),
-        ("C1", "tarmac_lines", (2112.0, 1536.0, 2176.0, 1600.0), "z", 64.0, False),
-        ("C1", "tarmac_skid01", (960.0, 1536.0, 1216.0, 1600.0), "z", 64.0, True),
-        ("C1", "tarmac_skid01", (1856.0, 1536.0, 2112.0, 1600.0), "z", 64.0, True),
-        ("C1", "tarmac_road01", (1920.0, 1408.0, 1984.0, 1536.0), "z", 64.0, False),
-        ("C1", "tarmac06", (1664.0, 1280.0, 2176.0, 1408.0), "x", 64.0, False),
-        ("C1", "tarmac_planespot", (1664.0, 1280.0, 2176.0, 1408.0), "x", 128.0, True),
-    ],
-}
+# u axis, repeat metres, overlay[, v span across]). The UVs run from the rectangle's low corner in the tile's own frame,
+# so the markings turn with the tile; a tile stores texture names, never pixels. The airfield's are tile_core's.
+PAINT = {"airfield": AIRFIELD_PAINT}
 
 
 def class_weight(corners):

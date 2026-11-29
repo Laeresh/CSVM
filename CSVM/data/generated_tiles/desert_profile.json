@@ -57,5 +57,9 @@
     "scree_per_ha": 100, "rock_per_ha": 15, "scrub_per_ha": 8, "sand_per_ha": 3, "max_slope": 0.7,
     "open_min_m": 0.25, "open_max_m": 1, "scree_min_m": 0.5, "scree_max_m": 3.5
   },
-  "map": { "sea_colour": [0.18, 0.30, 0.34], "bed_shade": 0.3 }
+  "map": { "sea_colour": [0.18, 0.30, 0.34], "bed_shade": 0.3 },
+  "pads": {
+    "small_min": 1, "small_max": 3, "medium_min": 0, "medium_max": 2, "large_min": 0, "large_max": 1,
+    "small_metres": 60, "medium_metres": 170, "large_metres": 500, "fade_metres": 150, "relief": 30, "spacing": 1500
+  }
 }

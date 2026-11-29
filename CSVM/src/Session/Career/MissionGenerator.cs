@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
+using CSVM.Mech3;
 using CSVM.Session.InstantAction;
 using Godot;
 
@@ -30,6 +31,10 @@ public static class MissionGenerator
     /// (<see cref="CareerTunes.MinHullEscortOverThreat"/>). ⚠ Never <c>"mission"</c>: a draw there moves every later one.</summary>
     public const string HullEscortStream = "hull-escort";
 
+    /// <summary>The dice stream a sortie's pad sizes are drawn on (<see cref="PadsFor"/>). ⚠ Never <c>"mission"</c>: a draw
+    /// there moves every later one.</summary>
+    public const string PadStream = "pads";
+
     /// <summary>The engine team a rival with a grudge flies on, hostile to the gang and the enemy alike.</summary>
     public const int ThirdTeam = InstantActionRuntime.EnemyTeam + 1;
 
@@ -49,6 +54,24 @@ public static class MissionGenerator
         HangarEconomy.Airframes[airframe].Cost
         + HangarEconomy.EngineLine(airframe, 1).Cost
         + (HangarEconomy.StockArmourUnits[airframe] * HangarEconomy.ArmourUnitCost);
+
+    /// <summary>The flat base pad sizes <paramref name="contract"/>'s sortie asks a generated world for (PLAN-generated-biomes
+    /// C15). A strike asks one or two of different sizes, a ground defence one small or medium. Every other job asks none: no
+    /// ground target stands in it. A catalogue with no pads (a chapter's world) flies the request as it flew before.</summary>
+    public static IReadOnlyList<GeneratedWorld.PadSize> PadsFor(Contract contract)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        var dice = CareerDice.For(contract.Seed, PadStream);
+        int first = dice.Range(0, 0, 2);
+        return contract.Job switch
+        {
+            JobType.Strike => dice.Range(1, 0, 1) == 0
+                ? new[] { (GeneratedWorld.PadSize)first }
+                : new[] { (GeneratedWorld.PadSize)first, (GeneratedWorld.PadSize)((first + 1 + dice.Range(2, 0, 1)) % 3) },
+            JobType.GroundDefence => new[] { (GeneratedWorld.PadSize)dice.Range(3, 0, 1) },
+            _ => Array.Empty<GeneratedWorld.PadSize>(),
+        };
+    }
 
     /// <summary>The yaw in degrees that noses an aircraft at <paramref name="from"/> toward
     /// <paramref name="to"/>, in the spawn convention: yaw 0 faces -Z.</summary>
@@ -482,12 +505,13 @@ public static class MissionGenerator
     // the player's team (the director's). The flak is the client's, so it costs the raid nothing.
     private static MissionSpec? GroundDefence(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
     {
-        if (catalogue.GroundCandidates.Count == 0)
+        var (cluster, centre) = OnPads(contract, catalogue, tunes, draw);
+        if (cluster.Count == 0 && catalogue.GroundCandidates.Count == 0)
         {
             return null;
         }
 
-        var (cluster, centre) = Cluster(catalogue, tunes.GroundDefenceRadius, tunes, draw);
+        (cluster, centre) = cluster.Count > 0 ? (cluster, centre) : Cluster(catalogue, tunes.GroundDefenceRadius, tunes, draw);
         int budget = contract.Threat * tunes.BudgetPerSkull;
         int flak = Math.Min(tunes.MaxFlakBatteries, (int)(budget * tunes.FlakShare) / tunes.FlakBatteryValue);
         var targets = Site(cluster, flak, 0, draw);
@@ -496,12 +520,13 @@ public static class MissionGenerator
 
     private static MissionSpec? Strike(Contract contract, SiteCatalogue catalogue, int wingmen, CareerTunes tunes, Draws draw)
     {
-        if (catalogue.GroundCandidates.Count == 0)
+        var (cluster, centre) = OnPads(contract, catalogue, tunes, draw);
+        if (cluster.Count == 0 && catalogue.GroundCandidates.Count == 0)
         {
             return null;
         }
 
-        var (cluster, centre) = Cluster(catalogue, tunes.StrikeRadius, tunes, draw);
+        (cluster, centre) = cluster.Count > 0 ? (cluster, centre) : Cluster(catalogue, tunes.StrikeRadius, tunes, draw);
         var (start, heading, bearing) = Approach(centre, tunes, draw);
         int budget = contract.Threat * tunes.BudgetPerSkull;
         int flak = Math.Min(tunes.MaxFlakBatteries, (int)(budget * tunes.FlakShare) / tunes.FlakBatteryValue);
@@ -582,6 +607,48 @@ public static class MissionGenerator
             .Take(draw.Range(tunes.MinStrikeTargets, tunes.MaxStrikeTargets))
             .ToList();
         return (cluster, new Vector3(cluster.Average(c => c.X), cluster.Average(c => c.Altitude), cluster.Average(c => c.Z)));
+    }
+
+    // The target points on the pads PadsFor asks of the catalogue. Each pad is of its size, else the next larger; the first
+    // is drawn, the rest are the nearest to it within PadReach. A pad takes its size's PadTargets spread round a ring at 0.6 to 1 of its room,
+    // so each stands clear of the others. None where the catalogue offers no pad, which draws nothing.
+    private static (List<GroundCandidate> Cluster, Vector3 Centre) OnPads(Contract contract, SiteCatalogue catalogue, CareerTunes tunes, Draws draw)
+    {
+        var cluster = new List<GroundCandidate>();
+        if (catalogue.Pads.Count == 0)
+        {
+            return (cluster, Vector3.Zero);
+        }
+
+        var taken = new List<PadSite>();
+        foreach (var size in PadsFor(contract))
+        {
+            var fit = catalogue.Pads.Where(p => p.Size >= size && !taken.Contains(p)).GroupBy(p => p.Size).OrderBy(g => g.Key).FirstOrDefault()?.ToList();
+            if (fit != null)
+            {
+                var pad = taken.Count == 0 ? fit[draw.Range(0, fit.Count - 1)] : fit.MinBy(p => p.Position.DistanceSquaredTo(taken[0].Position));
+                if (taken.Count == 0 || new Vector2(pad.Position.X - taken[0].Position.X, pad.Position.Z - taken[0].Position.Z).Length() <= tunes.PadReach)
+                {
+                    taken.Add(pad);
+                }
+            }
+        }
+
+        float footprint = TargetPrefabs.Max(p => GroundPlacer.Footprint(p, tunes));
+        foreach (var pad in taken)
+        {
+            var (min, max) = tunes.PadTargets[(int)pad.Size];
+            int count = draw.Range(min, max);
+            float turn = (float)(draw.Unit() * Math.Tau), room = Math.Max(0f, pad.Radius - footprint);
+            for (int k = 0; k < count; k++)
+            {
+                float angle = turn + (float)(Math.Tau * k / count), r = room * (0.6f + (0.4f * (float)draw.Unit()));
+                cluster.Add(new GroundCandidate(pad.Position.X + (r * MathF.Sin(angle)), pad.Position.Z + (r * MathF.Cos(angle)), pad.Altitude, "pad"));
+            }
+        }
+
+        return cluster.Count == 0 ? (cluster, Vector3.Zero)
+            : (cluster, new Vector3(taken.Average(p => p.Position.X), taken.Average(p => p.Altitude), taken.Average(p => p.Position.Z)));
     }
 
     // A target prefab on each cluster point, then the flak, each battery 200 m off a target on a side drawn per battery.

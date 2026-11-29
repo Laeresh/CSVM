@@ -28,7 +28,7 @@ public class IslandSitesTests
     private static float LaneClearance => Tiles.Profile!.LaneClearance;
 
     /// <summary>A strike over an archipelago pins the airfield on its world seed's block of land on the largest island. No sea
-    /// lies in its box, its paving is level and its targets stand on its pad. The median land within 800 m of the box stands
+    /// lies in its box and its paving is level. Its targets stand on the pads it asks for (C15), the airfield offered as a large one. The median land within 800 m of the box stands
     /// within 60 m of the pad. Held flat, it stood up to 180 m over it. Without a world seed nothing is pinned.</summary>
     [Fact]
     public void AnIslandStrikePinsItsAirfieldOnTheLargestIsland()
@@ -90,8 +90,9 @@ public class IslandSitesTests
             Assert.True(catalogue.GroundCandidates.Count >= 3, $"world {world}: {catalogue.GroundCandidates.Count} candidates on the base");
             Assert.All(catalogue.GroundCandidates, c => Assert.False(grid.RockAt(c.X, c.Z) || grid.WaterAt(c.X, c.Z)));
             var placed = Placed(CareerSorties.Generate(Chapter, contract, catalogue, 1)!, grid, $"world {world}");
-            Assert.All(placed, t => Assert.True(new Vector2(t.Position.X, t.Position.Z).DistanceTo(mid) <= GeneratedSites.BaseRadius + 200f,
-                $"world {world}: {t.Prefab} at ({t.Position.X:0},{t.Position.Z:0}) off the base"));
+            Assert.All(placed.Where(t => t.Prefab != MissionGenerator.FlakPrefab), t => Assert.True(
+                catalogue.Pads.Any(p => new Vector2(t.Position.X - p.Position.X, t.Position.Z - p.Position.Z).Length() <= p.Radius + 100f),
+                $"world {world}: {t.Prefab} at ({t.Position.X:0},{t.Position.Z:0}) off every pad"));
         }
     }
 
