@@ -107,6 +107,10 @@ public sealed record BiomeProfile
 
     public required PlantTune Plants { get; init; }
 
+    public required JungleTune Jungle { get; init; }
+
+    public required BeachPalmTune BeachPalms { get; init; }
+
     public required StoneTune Stones { get; init; }
 
     public required MapTune Map { get; init; }
@@ -505,6 +509,29 @@ public sealed record BiomeProfile
         public required float BedTreesPerHa { get; init; }
         public required string BedTreeSet { get; init; }
         public required IReadOnlyList<string> BedTreeModels { get; init; }
+    }
+
+    /// <summary>The jungle valleys. Sand becomes scrub where the land stands <see cref="ValleyBelow"/> metres or more under the
+    /// mean height within <see cref="ValleyMetres"/> (the sea counting as 0), its border rising over <see cref="ValleySoft"/>
+    /// metres. A <see cref="ValleyMetres"/> of 0 lays none.</summary>
+    public sealed record JungleTune
+    {
+        public required float ValleyMetres { get; init; }
+        public required float ValleyBelow { get; init; }
+        public required float ValleySoft { get; init; }
+    }
+
+    /// <summary>The palm strip along the beach's top: the sand within <see cref="Metres"/> across below the beach top
+    /// stamps the chapter's clutter template on <see cref="Texture"/>. One texture repeat is a <see cref="RepeatMetres"/>
+    /// square. The strip draws its own ground. It holds only where a noise of <see cref="ClumpMetres"/> a cell passes
+    /// <see cref="ClumpAbove"/>, so the palms stand in groups. An empty <see cref="Texture"/> lays none.</summary>
+    public sealed record BeachPalmTune
+    {
+        public required string Texture { get; init; }
+        public required float Metres { get; init; }
+        public required float RepeatMetres { get; init; }
+        public required float ClumpMetres { get; init; }
+        public required float ClumpAbove { get; init; }
     }
 
     /// <summary>The stones a hectare beside rock (scree), on gentle rock, and on open scrub and sand, the last two scaled by

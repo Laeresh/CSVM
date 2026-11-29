@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -673,6 +673,76 @@ public class GeneratedWorldTests
         Assert.Equal(0f, TileSolverTests.DesertProfile.BeachBlend);
         Assert.Equal(0f, TileSolverTests.DesertProfile.GroundEdges.Metres);
         Assert.Equal(0f, TileSolverTests.DesertProfile.Shallows.FarMetres);
+    }
+
+    /// <summary>An island's valley floors are jungle and carry more Rich plants than its upper slopes, which keep their grass.
+    /// The desert lays no jungle valley.</summary>
+    [Fact]
+    public void AnIslandsValleyFloorsCarryDenserCanopyThanItsUpperSlopes()
+    {
+        var islands = TileSolverTests.Islands;
+        var plants = islands.Profile!.Plants;
+        foreach (int seed in new[] { 1, 7 })
+        {
+            var g = GeneratedWorld.Solve(islands, seed)!;
+            var mask = GeneratedWorld.DensityMask(g);
+            var floors = new List<float>();
+            var upper = new List<float>();
+            float x0 = g.Centre.X - g.HalfExtent, z0 = g.Centre.Y - g.HalfExtent;
+            for (int qz = 0; qz < g.Quads; qz++)
+            {
+                for (int qx = 0; qx < g.Quads; qx++)
+                {
+                    float x = x0 + ((qx + 0.5f) * GeneratedWorld.MeshMetres), z = z0 + ((qz + 0.5f) * GeneratedWorld.MeshMetres);
+                    var ground = g.GroundAt(qx, qz);
+                    float jungle = g.Jungle(x, z);
+                    if (ground is not (GeneratedWorld.Ground.Sand or GeneratedWorld.Ground.Scrub) || jungle is > -2f and < 1f)
+                    {
+                        continue;
+                    }
+                    // Rich plants a hectare: the ground's rate times the density mask.
+                    (jungle >= 1f ? floors : upper).Add((ground == GeneratedWorld.Ground.Scrub ? plants.ScrubPerHa : plants.SandPerHa) * mask.At(x, z));
+                    Assert.True(jungle < 0f || ground == GeneratedWorld.Ground.Scrub, $"seed {seed}: valley floor at ({x:0}, {z:0}) is {ground}");
+                }
+            }
+            Assert.True(floors.Count > 100 && upper.Count > 100, $"seed {seed}: {floors.Count} floor and {upper.Count} upper quads");
+            Assert.True(floors.Average() > 1.1f * upper.Average(), $"seed {seed}: valley floors {floors.Average():0.0} a hectare, upper slopes {upper.Average():0.0}");
+        }
+        var desert = GeneratedWorld.Solve(TileSolverTests.Desert, 1)!;
+        Assert.Equal(float.MinValue, desert.Jungle(desert.Centre.X, desert.Centre.Y));
+    }
+
+    /// <summary>With Rich off an island's beaches still carry palms. C3's palm template stamps a strip of sand below every
+    /// beach top at C3's own repeat, though nothing draws it. The desert lays none.</summary>
+    [Fact]
+    public void AnIslandsBeachTopsCarryAPalmStripTheTemplateStamps()
+    {
+        var islands = TileSolverTests.Islands;
+        var p = islands.Profile!;
+        var gz = IslandWorld(islands, 1);
+        var g = gz.Generated!;
+        var strip = g.TemplateGround;
+        Assert.NotEmpty(strip);
+        var chunks = gz.Nodes.Where(n => n.Name.StartsWith("gen_", StringComparison.Ordinal)).Select(n => n.Index).ToHashSet();
+        double world = 0, repeats = 0;
+        foreach (var t in strip)
+        {
+            Assert.Equal(p.BeachPalms.Texture + ".tif", t.Texture);
+            Assert.Contains(t.Owner, chunks);
+            foreach (var v in new[] { t.A, t.B, t.C })
+            {
+                Assert.True(v.Y >= -0.01f && v.Y <= p.BeachTop + 0.01f,$"a strip corner at ({v.X:0}, {v.Y:0.0}, {v.Z:0}) is off the sand");
+            }
+            world += Math.Abs(((t.B.X - t.A.X) * (t.C.Z - t.A.Z)) - ((t.C.X - t.A.X) * (t.B.Z - t.A.Z))) * 0.5;
+            repeats += Math.Abs(((t.UvB.X - t.UvA.X) * (t.UvC.Y - t.UvA.Y)) - ((t.UvC.X - t.UvA.X) * (t.UvB.Y - t.UvA.Y))) * 0.5;
+        }
+        // C3's template stands six palms a repeat; at its 7,062 m² a repeat that is about 48 a kilometre of its 57 m strip.
+        Assert.Equal(p.BeachPalms.RepeatMetres * p.BeachPalms.RepeatMetres, world / repeats, 1.0);
+        // The clump noise keeps about a third of the strip: some hundreds a world, near C3's 707.
+        Assert.InRange(6 * repeats, 200, 1500);
+        var desert = HandBuiltWorld(out _, out _, out _);
+        GeneratedWorld.Apply(desert, 1, TileSolverTests.Desert, null, true);
+        Assert.Empty(desert.Generated!.TemplateGround);
     }
 
     // The share, by length, of one ground's outline lying along a 64 m quad line of C3's grid. Its `textures` are the

@@ -234,11 +234,12 @@ public static class GeneratedWorld
         float highZ = terrain.Centre.Y + half;
         int shipped = gamez.Nodes.Count;
         var cells = new List<List<int>>(ChunksPerSide * ChunksPerSide);
+        var palms = new List<ClutterBuilder.TemplateTriangle>();
         for (int row = 0; row < ChunksPerSide; row++)
         {
             for (int col = 0; col < ChunksPerSide; col++)
             {
-                var mesh = BuildChunk(terrain, col, row, palette);
+                var mesh = BuildChunk(terrain, col, row, palette, palms, gamez.Nodes.Count);
                 gamez.Meshes.Add(mesh);
                 var node = new GameZNode
                 {
@@ -251,6 +252,7 @@ public static class GeneratedWorld
                 cells.Add(new List<int> { node.Index });
             }
         }
+        terrain.TemplateGround = palms;
         // The chapter's volcano def binds on its root node, which left with the chapter's ground. An empty node of its name
         // lets it run; the runtime moves its puffers to the vent (AnimRuntime.PufferMove).
         if (terrain.Volcano is { } volcano && profile.Volcanoes.Anim.Length > 0)
@@ -780,8 +782,10 @@ public static class GeneratedWorld
     private static bool Fits([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] SeamTiles? tiles) =>
         tiles is { Profile: not null } && tiles.CellMetres == ChunkMetres && tiles.Quads * MeshMetres == ChunkMetres && (tiles.Samples - 1) % tiles.Quads == 0;
 
-    private static GameZMesh BuildChunk(Grid t, int col, int row, Palette palette)
+    private static GameZMesh BuildChunk(Grid t, int col, int row, Palette palette, List<ClutterBuilder.TemplateTriangle> palms, int owner)
     {
+        var strip = t.Profile.BeachPalms;
+        string palmTexture = strip.Texture + ".tif";
         int quads = (int)(ChunkMetres / MeshMetres);
         int stride = (int)(MeshMetres / t.Spacing);
         int side = quads + 1;
@@ -904,6 +908,19 @@ public static class GeneratedWorld
                         poly.VertexColors.Add(new Color(g, g * (1f - (0.4f * hue)), g * (1f - hue)));
                     }
                     AddEdges(poly, mesh, origin, t, qx, qz, pieceGround, palette);
+                    if (strip.Texture.Length > 0 && pieceGround == Ground.Beach)
+                    {
+                        // C3's palm stand on the sand below its grass: the template stamps the beach's last metres below its top.
+                        float top = t.Profile.BeachTop;
+                        // Only where a clump noise passes, so palms stand in groups along some stretches, as C3's do.
+                        var kept = Keep(Keep(Keep(piece.Select(c => new Corner(mesh.Vertices[c], mesh.Normals[c], 0f)).ToList(), c => top - c.P.Y),
+                            c => strip.Metres - ((top - c.P.Y) / Steepness(c.N))), c => t.Noise(c.P.X, c.P.Z, strip.ClumpMetres, 23) - strip.ClumpAbove);
+                        Vector2 Uv(Vector3 p) => new(p.X / strip.RepeatMetres, p.Z / strip.RepeatMetres);
+                        for (int k = 1; k + 1 < kept.Count; k++)
+                        {
+                            palms.Add(new ClutterBuilder.TemplateTriangle(palmTexture, kept[0].P, kept[k].P, kept[k + 1].P, Uv(kept[0].P), Uv(kept[k].P), Uv(kept[k + 1].P), owner));
+                        }
+                    }
                     if (blend && pieceGround is Ground.Sand or Ground.Scrub)
                     {
                         // The beach's edge overlay, opaque on the cut and gone the profile's blend across the slope from it. Read as a
@@ -1539,6 +1556,9 @@ public static class GeneratedWorld
         // The volcanic cones the grid laid (B10), empty where the profile lays none.
         private readonly List<Cone> _cones;
 
+        // The mean height round each sample within the jungle's valley metres, the sea as 0 (B12); null where the profile lays none.
+        private readonly float[]? _valley;
+
         private List<(Vector2 A, Vector2 B)>?[]? _waterline;
 
         // Each sample's reach inside the reef line, metres (B11), made on the first ReefDistance.
@@ -1659,9 +1679,11 @@ public static class GeneratedWorld
                 Highest = Math.Max(Highest, highest);
             }
 
+            _valley = _profile.Jungle.ValleyMetres > 0f ? BoxShare(h => Math.Max(h, 0f), _profile.Jungle.ValleyMetres) : null;
+
             // Sand and scrub near the sea are beach (none in a world without sea, 99 m up at least). Steep sand and scrub in
             // hill country are rock, as the tool would draw them. Under a highland only a quad below the cliff's top is
-            // rock, so its slopes keep their jungle as C3's do. Cones take ConeGround's rule; elsewhere the tile's ground stands.
+            // rock, so its slopes keep their jungle as C3's do. Cones take ConeGround's rule; sand on a valley floor is scrub.
             int stride = (int)(MeshMetres / Spacing);
             float rockSlope = _profile.RockSlope;
             _tileGround = (byte[])_ground.Clone();
@@ -1688,6 +1710,10 @@ public static class GeneratedWorld
                     {
                         g = (byte)Ground.Beach;
                         BeachQuads++;
+                    }
+                    else if (g == (byte)Ground.Sand && Jungle(mx, mz) >= 0f)
+                    {
+                        g = (byte)Ground.Scrub;
                     }
                 }
             }
@@ -1760,6 +1786,10 @@ public static class GeneratedWorld
 
         /// <summary>The stone shapes <see cref="Apply"/> added to the gamez, empty on a grid laid with no mesh.</summary>
         public IReadOnlyList<int> StoneMeshes { get; internal set; } = Array.Empty<int>();
+
+        /// <summary>The beach palm strip (<see cref="BiomeProfile.BeachPalmTune"/>) the clutter's templates stamp though nothing
+        /// draws it, laid by <see cref="Apply"/>. It is empty on a grid laid with no mesh or a profile with no strip.</summary>
+        public IReadOnlyList<ClutterBuilder.TemplateTriangle> TemplateGround { get; internal set; } = Array.Empty<ClutterBuilder.TemplateTriangle>();
 
         /// <summary>The other chapters' textures the world's copies and paints draw with, which <see cref="AddTextures"/>
         /// borrows from each chapter's archive. Empty on a grid laid with no mesh.</summary>
@@ -1919,12 +1949,14 @@ public static class GeneratedWorld
                 return float.MinValue;
             }
             _reef ??= Reefs();
-            float u = Math.Clamp((x - Centre.X + HalfExtent) / Spacing, 0f, Samples - 1.001f), v = Math.Clamp((z - Centre.Y + HalfExtent) / Spacing, 0f, Samples - 1.001f);
-            int a = (int)u, b = (int)v, k = (b * Samples) + a;
-            float fu = u - a, fv = v - b;
-            float lo = _reef[k] + ((_reef[k + 1] - _reef[k]) * fu), hi = _reef[k + Samples] + ((_reef[k + Samples + 1] - _reef[k + Samples]) * fu);
-            return lo + ((hi - lo) * fv);
+            return Bilinear(_reef, x, z);
         }
+
+        /// <summary>Where the jungle valleys draw scrub at a world point, in units of the profile's soft metres. It is 0 and
+        /// above where the land stands <see cref="BiomeProfile.JungleTune.ValleyBelow"/> under the mean round it, and
+        /// <see cref="float.MinValue"/> where the profile lays none.</summary>
+        internal float Jungle(float x, float z) => _valley == null ? float.MinValue
+            : (Bilinear(_valley, x, z) - HeightAt(x, z) - _profile.Jungle.ValleyBelow) / _profile.Jungle.ValleySoft;
 
         /// <summary>Whether a world point is a lagoon's water: under the sea and inside a reef line.</summary>
         internal bool LagoonAt(float x, float z) => HeightAt(x, z) <= 0f && ReefDistance(x, z) > 0f;
@@ -2190,7 +2222,9 @@ public static class GeneratedWorld
                     float x = Centre.X - HalfExtent + (a * MeshMetres), z = Centre.Y - HalfExtent + (b * MeshMetres);
                     // Held under a half, so the noise never raises a ground where none of its quads is, nor drops one inside.
                     rock[(b * n) + a] = ((float)r / c) - 0.5f + Math.Clamp(e.Noise * (Noise(x, z, e.Metres, 21) - 0.5f) / 0.15f, -0.45f, 0.45f);
-                    scrub[(b * n) + a] = ((float)s / c) - 0.5f + Math.Clamp(e.Noise * (Noise(x, z, e.Metres, 22) - 0.5f) / 0.15f, -0.45f, 0.45f);
+                    // A jungle valley's border follows its own field, past the tile's.
+                    scrub[(b * n) + a] = Math.Max(((float)s / c) - 0.5f + Math.Clamp(e.Noise * (Noise(x, z, e.Metres, 22) - 0.5f) / 0.15f, -0.45f, 0.45f),
+                        Math.Min(Jungle(x, z), 0.5f));
                 }
             });
             return new[] { rock, scrub };
@@ -2466,6 +2500,16 @@ public static class GeneratedWorld
                 }
             }
             return sum;
+        }
+
+        // A per-sample field at a world point, bilinear between samples.
+        private float Bilinear(float[] f, float x, float z)
+        {
+            float u = Math.Clamp((x - Centre.X + HalfExtent) / Spacing, 0f, Samples - 1.001f), v = Math.Clamp((z - Centre.Y + HalfExtent) / Spacing, 0f, Samples - 1.001f);
+            int a = (int)u, b = (int)v, k = (b * Samples) + a;
+            float fu = u - a, fv = v - b;
+            float lo = f[k] + ((f[k + 1] - f[k]) * fu), hi = f[k + Samples] + ((f[k + Samples + 1] - f[k + Samples]) * fu);
+            return lo + ((hi - lo) * fv);
         }
 
         // The mean of `share` over the tile ground within `metres` of each sample, a square along both axes.

@@ -51,6 +51,8 @@
     "bed_trees_per_ha": 60, "bed_tree_set": "desert_bed_trees",
     "bed_tree_models": ["spruce.flt", "palmtree1.flt", "palmtree2.flt", "palmtree3.flt"]
   },
+  "jungle": { "valley_metres": 0, "valley_below": 0, "valley_soft": 20 },
+  "beach_palms": { "texture": "", "metres": 0, "repeat_metres": 84, "clump_metres": 150, "clump_above": 1 },
   "stones": {
     "scree_per_ha": 100, "rock_per_ha": 15, "scrub_per_ha": 8, "sand_per_ha": 3, "max_slope": 0.7,
     "open_min_m": 0.25, "open_max_m": 1, "scree_min_m": 0.5, "scree_max_m": 3.5

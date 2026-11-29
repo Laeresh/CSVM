@@ -83,7 +83,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 9. ☑ Sea cliffs and ridges
 10. ☑ Volcanic peaks
 11. ☑ Reefs and lagoons
-12. ☐ Jungle valleys
+12. ☑ Jungle valleys
 
 ### Wave C, missions over the islands
 
@@ -1239,20 +1239,111 @@ the desert's hash; overviews and obliques of a reef beside C3's coast.
 joined to the border, so a lagoon laid on corners needs an exemption there; one inside a tile (below the 1 km lattice)
 never meets it. C3's surf is `shore1` (B8), so a reef's surf borrows the surf ring's material.
 
-## B12 ☐ Jungle valleys
+## B12 ☑ Jungle valleys
+
+**Landed.** An island's valley floors and low inland ground are now jungle, its Rich canopy stands about as thick as
+C3's, and with Rich off its beaches carry C3's own palm stand along their tops. The desert draws as before: A1's hash
+harness gives `e1818f31ebeaf8a8` before and after with no line different, and no tile file or tile tool changes.
+
+- **C3, measured** (a temporary engine-free test over C3's gamez: every textured `world1` triangle above 0.5 m, Rich
+  density 23.55 a hectare on a picked texture times `vegetation/C3.bin`, binned by height, slope, valley position (the
+  height less the mean within 512 m, the sea as 0) and the land share within 800 m). C3's canopy is nearly even: about
+  21 plants a hectare on 89 % of its land, 20 to 22 in every height, valley and inland band. It thins only on slopes past
+  1 (12.8 a hectare), where its unpicked `hilltrans2` and `rockbase` lie, and in the coastal band (17.9). Its brush mask
+  is neutral (mean 0.998 over land), and its grass `cliff1` is picked at the jungle's full rate. Its jungle floor
+  (`forest1` and `forest1-128`) is 66 % of the land, 41 % on valley floors more than 40 m under the mean and 68 to 86 %
+  elsewhere. So C3 does not thin its canopy up the slopes; the plan's goal is read as valleys at C3's density and grass
+  slopes somewhat thinner. C3's palm stand is its one clutter template, on `cliff1_sandtrans`: 0.93 km², about 16 km of
+  strip some 57 m wide at a mean 1.3 m up, the sand below the grass, at 7,062 m² a texture repeat, 707 palms placed.
+- **Jungle valleys are a world field (`jungle`, a new profile group).** `Grid.Jungle` reads how far the land stands under
+  the mean height within `valley_metres` (400 m, `BoxShare` over the final heights, the sea as 0), past `valley_below`
+  (0), in units of `valley_soft` (20 m). A sand quad whose middle reads 0 or more is scrub; and B11's scrub edge field
+  takes the larger of its own value and this one, so the valley's jungle border follows the height, not the 64 m quads.
+  The tile's own jungle stands as before. Valley floors include B9's highland floors between crests and the coastal
+  lowland under a high interior.
+- **The canopy toward C3's.** `density.bare_below` 0.45 to 0.35 (bare quads 28 % to 11 % of the land; C3 has none bare)
+  and `plants.sand_per_ha` 6 to 12 (TUNE: C3's grass grows 23.55; half keeps the grass slopes thinner than the jungle
+  floors, as the goal asks). A slope thinning of the mask was tried and dropped: the rock rule already takes 64 % of
+  the land past slope 1, more than C3's steep textures, so it moved the islands away from C3.
+- **Rich off: a palm strip the template stamps (`beach_palms`, a new profile group).** The beach answers no chapter
+  texture, so no template stamped it. Each beach piece's last `metres` (57) across below `beach_top`, measured as the
+  beach fade measures, goes into `Grid.TemplateGround`, mapped top-down at `repeat_metres` (84 m, C3's 7,062 m²), and
+  `ClutterBuilder.TemplateGround` hands those triangles to C3's template on `texture` (`cliff1_sandtrans`) after the
+  world's polygons. Nothing draws them. So C3's six palms a repeat stand on the sand along the beach top, under Original
+  and Rich alike, as C3's do. The strip holds only where a noise of `clump_metres` (150 m, channel 23) passes
+  `clump_above` (0.57), about a third of it, so the palms stand in groups along some stretches: 310 to 680 a world over
+  seeds 1, 2, 7, 24 and 42 (seed 1 524; its probe logs `clutter uv lattice: placed=544`), near C3's 707, where the even strip laid about 1,800. Two earlier cuts were
+  turned down: the strip on the grass above the beach top, where the palms hid against the grass at 200 m, and an even
+  row along every beach, which the user found too regular beside C3.
+- **The desert's values lay nothing**: `jungle.valley_metres` 0 and `beach_palms.texture` empty. Every key is required.
+
+**Verified.** The user kept the canopy as the first montage drew it, asked for the beach palms to stand sparser and
+in groups rather than in an even row, and landed the second montage. `RunTests.ps1 -Quick` passes on genworld with the
+item merged.
+
+In the worktree: the build has no warning; `dotnet test` over Generated, BiomeProfile, TileSolver, SeamTile, Career,
+Site and Vegetation passes 1,020, with two new tests in `GeneratedWorldTests`.
+`AnIslandsValleyFloorsCarryDenserCanopyThanItsUpperSlopes`: on seeds 1 and 7 every sand or scrub quad whose `Jungle`
+reads 0 or more is scrub, and the Rich plants a hectare (the ground's rate times `DensityMask`) on quads 20 m or more
+under the mean stand over 1.1 times those on quads 40 m or more over it; the desert's `Jungle` is `float.MinValue`.
+`AnIslandsBeachTopsCarryAPalmStripTheTemplateStamps`: seed 1 lays a strip in `cliff1_sandtrans.tif`, owned by its
+chunks, on the sand between y = 0 and `beach_top`, at 84 m squared a repeat, 200 to 1,500 palms; the desert lays none.
+
+**Evidence.** Seeds 1 to 20 over `GeneratedWorld.Solve` (a temporary engine-free test, 64 m quads inside the border; a
+quad's Rich plants are its ground's rate times `DensityMask`, 0 on a bare quad; valley position as C3's). The B11 column
+is this tree with B11's values (`jungle.valley_metres` 0, `bare_below` 0.45, `sand_per_ha` 6), which reproduces B11's
+mask to the digit. "Plantable" leaves out rock and beach quads.
+
+| Measure | Islands, B12 | Islands, B11 | C3 |
+|---|---|---|---|
+| Rich plants a hectare of land | 15.7 | 8.8 | 20.8 |
+| Land with plants | 68 % | 51 % | 89 % |
+| Jungle floor, % of land | 51 % | 38 % | 66 % |
+| Plants a hectare of plantable land | 19.7 | 11.1 | 20.8 |
+| Valley floor, more than 40 m under the mean (plantable) | 22.2 | 10.4 | 20.1 |
+| Upper ground, more than 40 m over the mean (plantable) | 17.9 | 11.1 | 21.2 |
+| Height 60 to 120 / 200 to 300 / over 300 m (plantable) | 22.3 / 19.2 / 16.9 | 11.9 / 11.2 / 9.3 | 21.9 / 21.1 / 22.0 |
+| Slope past 1 (all land) | 6.8 | 3.8 | 12.8 |
+| Rock / beach / bare quads, % of land | 13 / 8 / 11 | 13 / 8 / 28 | |
+| Template palms a world (seeds 1, 7, 24, from the strip's repeats) | 524 / 313 / 614 | 0 | 707 placed |
+| Template palms a km inside a clump | about 48 | none | about 48 |
+| `DensityMask` ms (Debug test host) | 40 to 73 | 40 to 92 | |
+
+The islands' land below 60 m stays sparser than C3's (its 0 to 20 m band is the bare beach B11 made, where C3's forest
+reaches the shore) and its rock share is B9's and B10's; neither is this item's.
+
+**Cost (desktop).** `--freecam --graphics=enhanced --vegetation-quality=rich --perf --no-vsync` over the middle of
+seeds 1, 7 and 24 from 1.5 km, B11's values against B12's on one build (before the palm clumps, which only cut stamps), the mean of the last ten 60-frame windows:
+the Rich stamps kept rise from 26,622 / 24,570 / 22,515 to 68,340 / 64,535 / 62,141; frame ms 2.87 / 2.85 / 3.00 to
+2.80 / 2.78 / 2.93 and GPU ms 1.48 / 1.52 / 1.48 to 1.57 / 1.60 / 1.53, so about 0.1 ms of GPU; the clutter's start-up
+2,077 / 1,227 / 2,086 ms to 2,297 / 1,959 / 2,433 ms. Solve (about 183 ms) and meshes (735 to 999 ms) are unchanged
+within noise. The Steam Deck check is owed.
+
+Probes (`--freecam --graphics=enhanced`): obliques about 400 m over a jungle valley floor of seeds 1 (from (-13152,
+571, -8392) facing (0, -0.4, 1)) and 7 (from (-6301, 536, -5149) facing (-0.71, -0.4, -0.71)), Rich on and off, beside
+C3 at B9's Rich pose; the same valleys with B11's values; seed 1's beach from 1.5 km (B11's pose), from 200 m and from
+60 m with Rich off, beside C3's. The montage is `.scratch/b12/b12_montage.png` in the worktree, single shots in
+`.scratch/b12/shots`, for the user's judgement.
+
+**⚠ Traps.** `Jungle` reads the sea as 0 in the mean, so the coastal lowland under a high interior reads as a valley and
+turns jungle; a lagoon is sea there too. The field is read at a quad's middle for `GroundAt` and at mesh vertices for
+the drawn border, so a quad's per-quad ground and its drawn jungle can disagree near the border, as B11's fields do.
+The palm strip is never drawn, so nothing shows where its stamps come from; `GeneratedMap` does not mark it. Its stamps
+ignore the density mask (the original's never read it), so they stand on bare sand and on a lagoon's sandy islets
+where the Rich brush grows none. Its owner is the chunk node, so a mission script switching a chunk off hides them. The
+grass's 12 a hectare is a TUNE, half C3's. B11's sand/rock saw teeth and grass specks are untouched: this item's cuts
+do not reach them.
+
+**Original approach (kept for reference).**
 
 **Goal.** Dense canopy on valley floors and low ground, thinning up the slopes.
 
 **Evidence (confidence: lead-only).** Decision 3. Rich plants and clutter key on the ground
 textures (PLAN-generated-worlds B19: new rock grows none).
 
-**Approach.** <TODO: a jungle ground kind keyed on height and slope, or density from a field> B8's jungle floor follows a seam-shared relief field per tile (three plain seams now); the inland share (`Inward`) is a ready field for keying canopy to low inland ground. B9's highland ridges (`Grid.Highland`, the hills' crest shape) leave floors between crests, the valleys to key on; under a highland only the sea cliff is rock, so its slopes keep jungle and grass and the Rich plants that pick them.
+**Approach.** A jungle ground kind keyed on height and slope, or density from a field. B8's jungle floor follows a seam-shared relief field per tile (three plain seams now); the inland share (`Inward`) is a ready field for keying canopy to low inland ground. B9's highland ridges (`Grid.Highland`, the hills' crest shape) leave floors between crests, the valleys to key on; under a highland only the sea cliff is rock, so its slopes keep jungle and grass and the Rich plants that pick them.
 
 **Model recommendation.** medium.
-
-**Verify.** <TODO: the cost on the Steam Deck as well as the desktop>
-
-**⚠ Traps.** <TODO>
 
 # Wave C, missions over the islands
 
