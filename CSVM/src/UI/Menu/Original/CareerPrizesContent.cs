@@ -35,7 +35,7 @@ internal static class CareerPrizesContent
                 int index = i;
                 string name = state.Planes[i].Build.Name;
                 lines.Add((Cells(null, "SELL " + name, state.Market.PlaneSalePrice(i)), state.Market.CanSellPlane(i) || kept.CanFly ? null : NoFlier, () => KeepFound(keep, index),
-                    new[] { "Sell " + name + " to keep " + kept.Build.Name, "Its engine and guns go to the hold." }));
+                    new[] { "Sell " + name + " to keep " + kept.Build.Name, "It is sold whole." }));
             }
 
             lines.Add((Blank("CANCEL"), null, () =>

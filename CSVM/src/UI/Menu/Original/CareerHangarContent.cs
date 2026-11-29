@@ -68,11 +68,7 @@ internal static class CareerHangarContent
     {
         ArgumentNullException.ThrowIfNull(state);
         var plane = state.Planes[index];
-        var damage = Enum.GetValues<ArmourZone>().Where(z => plane.ZoneDamage(z) > 0).Select(z => Words(z).ToLowerInvariant() + " armour")
-            .Concat(Enumerable.Range(0, CustomPlaneDef.GunSlots).Where(s => plane.DamagedParts.HasFlag(PlaneInstance.GunPart(s)))
-                .Select(s => "gun " + (s + 1).ToString(CultureInfo.InvariantCulture)))
-            .Concat(plane.DamagedParts.HasFlag(PlaneParts.Engine) ? new[] { "engine" } : Array.Empty<string>())
-            .ToList();
+        var damage = Damage(plane);
         var (cost, hours) = state.Workshop.ShopQuote(index);
         int refit = state.Workshop.Shop.FirstOrDefault(j => j.Plane == plane.Build.Name).Refit;
         var work = new List<string>();
@@ -88,6 +84,17 @@ internal static class CareerHangarContent
 
         return (damage.Count == 0 ? "Nothing damaged" : "Damaged: " + string.Join(", ", damage)) + "; "
             + (work.Count == 0 ? "no work" : string.Join(" and ", work)) + ".";
+    }
+
+    /// <summary><paramref name="plane"/>'s damage and the hangar's quote to mend it (<see cref="Workshop.ShopQuote(PlaneInstance)"/>),
+    /// the gang's, a found plane or one on offer.</summary>
+    public static string ConditionLine(CareerState state, PlaneInstance plane)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var damage = Damage(plane);
+        int cost = state.Workshop.ShopQuote(plane).Cost;
+        return (damage.Count == 0 ? "Nothing damaged" : "Damaged: " + string.Join(", ", damage)) + "; "
+            + (cost > 0 ? "repair quote " + Money(cost) : "no repair owed") + ".";
     }
 
     /// <summary>The queue as numbered job tickets in work order, from <see cref="Workshop.WorkOrders"/>.</summary>
@@ -127,10 +134,12 @@ internal static class CareerHangarContent
 
     /// <summary>Plane <paramref name="index"/>'s condition report: its zones' armour, then its engine, its guns with a
     /// damaged one marked, and its hardpoints.</summary>
-    public static List<string> FitLines(CareerState state, int index)
+    public static List<string> FitLines(CareerState state, int index) => FitLines((state ?? throw new ArgumentNullException(nameof(state))).Planes[index]);
+
+    /// <summary><paramref name="plane"/>'s condition report, as <see cref="FitLines(CareerState, int)"/> gives a gang plane's.</summary>
+    public static List<string> FitLines(PlaneInstance plane)
     {
-        ArgumentNullException.ThrowIfNull(state);
-        var plane = state.Planes[index];
+        ArgumentNullException.ThrowIfNull(plane);
         var build = plane.Build;
         string Zone(ArmourZone zone) => string.Format(CultureInfo.InvariantCulture, "{0}/{1}", plane.ZoneArmour(zone), plane.ZoneCapacity(zone));
         var guns = Enumerable.Range(0, build.Guns.Length).Where(s => build.Guns[s].Calibre != null)
@@ -168,6 +177,14 @@ internal static class CareerHangarContent
             .Take(ListedStock)
             .ToList();
     }
+
+    // Each zone that lost armour and each damaged part, by name.
+    private static List<string> Damage(PlaneInstance plane) =>
+        Enum.GetValues<ArmourZone>().Where(z => plane.ZoneDamage(z) > 0).Select(z => Words(z).ToLowerInvariant() + " armour")
+            .Concat(Enumerable.Range(0, CustomPlaneDef.GunSlots).Where(s => plane.DamagedParts.HasFlag(PlaneInstance.GunPart(s)))
+                .Select(s => "gun " + (s + 1).ToString(CultureInfo.InvariantCulture)))
+            .Concat(plane.DamagedParts.HasFlag(PlaneParts.Engine) ? new[] { "engine" } : Array.Empty<string>())
+            .ToList();
 
     // A plane has one work order, its repair's fixes then its refit's hours (Workshop.AddRefit), so one ticket says both.
     private static string JobWord(ShopJob job) =>

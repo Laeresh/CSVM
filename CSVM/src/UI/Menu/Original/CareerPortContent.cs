@@ -98,6 +98,45 @@ internal static class CareerPortContent
         return lines;
     }
 
+    /// <summary>The logbook Aircraft tab's table, BUY's or <paramref name="sell"/>'s. BUY is the shelf's airframes, each the
+    /// stock-fitted plane it sells as; SELL the found planes marked PRIZE, then the gang's planes. Each line keeps its
+    /// <see cref="TradeLines"/> key and refusal, a found plane's SELL IT and KEEP IT both, with no found plane asking.</summary>
+    public static List<AircraftLine> AircraftLines(CareerFeature career, CareerState state, bool sell)
+    {
+        ArgumentNullException.ThrowIfNull(career);
+        ArgumentNullException.ThrowIfNull(state);
+        var lines = new List<AircraftLine>();
+        var trade = TradeLines(career, state, !sell, null, _ => { });
+        if (!sell)
+        {
+            foreach (var (airframe, n) in state.Voyage.Shelf.Airframes)
+            {
+                var fit = career.StockFit(airframe);
+                lines.Add(new(Key(lines.Count), null, Cells(n, career.AirframeLabel(airframe), state.Market.PlaneBuyPrice(airframe, fit)), trade[lines.Count].Why,
+                    new PlaneInstance(CareerState.Starter(airframe, 0, fit))));
+            }
+
+            return lines;
+        }
+
+        // The sale's prize rows lead it, two a found plane (SELL IT, KEEP IT); the gang's planes follow them all.
+        var found = state.Spoils.FoundPlanes;
+        for (int i = 0; i < found.Count; i++)
+        {
+            lines.Add(new(Key(2 * i), Key((2 * i) + 1), "PRIZE" + Cells(null, found[i].Build.Name, state.Spoils.FoundPlaneSalePrice(i)), trade[2 * i].Why, found[i]));
+        }
+
+        int planes = CareerPrizesContent.Lines(career, state, null, _ => { }).Count;
+        for (int i = 0; i < state.Planes.Count; i++)
+        {
+            lines.Add(new(Key(planes + i), null, trade[planes + i].Text, trade[planes + i].Why, state.Planes[i]));
+        }
+
+        return lines;
+
+        static string Key(int i) => CareerPortPage.TradeRowPrefix + i.ToString(CultureInfo.InvariantCulture);
+    }
+
     /// <summary>The market page's or the sale page's table rows, each with why it is refused (null when live) and
     /// what a press does. A buy is refused when cash does not cover it, and an airframe with the deck full; a
     /// plane's sale while no other could fly. A row leads with what is left or held. The sale page's prize rows
@@ -181,4 +220,8 @@ internal static class CareerPortContent
             }
         }
     }
+
+    /// <summary>One line of the Aircraft tab. Key is the port page's key of its BUY or SELL, KeepKey a prize's KEEP. Text is
+    /// its count, name and price cells, Why its refusal, and Plane what its sheet reports on.</summary>
+    internal readonly record struct AircraftLine(string Key, string? KeepKey, string Text, string? Why, PlaneInstance Plane);
 }

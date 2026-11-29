@@ -112,7 +112,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 22. ☑ Crew spread
 23. ☑ Market tab: ammunition and parts
 24. ☑ Aircraft rules: stock fit on offer, whole-plane sale
-25. ☐ Aircraft tab
+25. ☑ Aircraft tab
 26. ☑ Zeppelin tab
 27. ☑ Standing spread
 28. ☑ Ledger spread
@@ -1489,7 +1489,9 @@ rows and actions it keeps through `ScrapbookAction`; both open questions were th
 new page.
 
 **⚠ Traps.** Today's sale page also settles prizes and asks which plane to sell when the deck is
-full; that flow must land somewhere before D41 deletes the page.
+full; that flow must land somewhere before D41 deletes the page. The found planes' SELL IT and KEEP IT
+and the full-deck question are on the Aircraft tab (C25); a captured zeppelin's SELL and RANSOM (C26)
+and the brig's captives (C22 round 3) are still the sale page's only.
 
 ## C24 ☑ Aircraft rules: stock fit on offer, whole-plane sale
 
@@ -1582,7 +1584,87 @@ airframe plus parts; a sold plane's price is its whole value and the hold is unc
 needs none. This is an economy change on a branch whose retune waits for later phases; move no
 tune. Rolled fits and worn offers are decision 8's follow-up, not this item.
 
-## C25 ☐ Aircraft tab
+## C25 ☑ Aircraft tab
+
+**Landed.** The Aircraft tab is the port's planes as a spread, with BUY and SELL paper sub-tabs shaped as
+the Market's. BUY lists the shelf's airframes (AIRCRAFT ON OFFER); SELL lists the found planes, marked
+PRIZE, then the gang's planes (THE DECK). The right page is the picked plane's sheet: its type line, a
+plain box in place of a picture, its condition report and damage with the repair quote, the price with
+its sum, and BUY, SELL, or a prize's SELL and KEEP. No economy rule, save change, dice draw or art slot is
+added.
+
+*The sheet.* No plane picture of the project's own exists (the logbook's art slots hold none, and the
+original's plane icons and blueprints are the game's images, which decision 5 keeps off these screens),
+so a plain box holds the picture's place with the type's name in it. The figures are only the hangar's:
+`CareerHangarContent.FitLines` (armour by zone against capacity, engine, guns, hardpoints) and the
+damage with `Workshop.ShopQuote`; no speed, climb or turn. BUY's price is `Market.PlaneBuyPrice` of the
+stock fit, with the line "Its value as fitted, $W, at the port's buy price."; SELL's is
+`Market.PlaneSalePrice` (a found plane's `Spoils.FoundPlaneSalePrice`), with "Sold whole: its value $W
+fetches $S here, less the repair quote of $Q." (C24's rules).
+
+*The prizes.* The user's C23 call, "Aircraft tab, SELL side": a found plane lists with the gang's planes
+marked PRIZE, and its sheet carries SELL (the sale page's SELL IT) and KEEP (KEEP IT), with a note: "KEEP
+puts it on the deck." or "The deck is full: KEEP asks which plane to sell."
+
+*The full-deck question.* Today's sale page asks through `CareerPrizesContent.Lines`: KEEP IT on a full
+deck calls `ask(found)`, which sets `CareerPortPage._keeping`, and the sale table becomes one "SELL
+<plane>" row a gang plane plus CANCEL (`CareerPrizesContent.cs:30-46`, `CareerPortPage.cs:249-257`). The
+spread reads that state (`CareerPortPage.Keeping`) and lays a sheet over the right page headed THE DECK IS
+FULL, "Sell a plane to keep <prize>.", with a plaque a gang plane ("SELL Devastator 1, $3,880") and
+CANCEL, each keyed as the port page keys its question rows, so the sale for room, its refusal ("No other
+plane could fly" unless the prize flies) and the keep are the sale page's own. CANCEL, Back, a click off
+the rows and a sub-tab put it away.
+
+*Refusals.* A full deck greys BUY under "The hangar deck is full." in red, no cash under "Not enough
+cash."; the last plane able to fly greys its SELL under "No other plane could fly." The content gives
+each (`CareerPortContent.TradeLines`).
+
+By file:
+- `UI/Menu/Original/CareerAircraftSpread.cs` (new, with its `.uid`): the page. Sub-tabs `LA_BUY` and
+  `LA_SELL`, table lines `LA_ITEM_n` (count or PRIZE, name, price; a press picks), the sheet, the plaques
+  on `CareerPortPage`'s `CS_TRADE_n` keys and enabled rules, the question. A press turns the port page to
+  its market or sale table (`TurnTo`) unless the question is asking, then goes through `ScrapbookAction`.
+- `UI/Menu/Original/CareerPortContent.cs`: `AircraftLines(career, state, sell)` and its `AircraftLine`
+  record: BUY the shelf's airframes, each with the stock-fitted plane it sells as; SELL the found planes
+  (keys `2i` and `2i+1` in `TradeLines`) then the gang's planes (after every prize row), each with its
+  `TradeLines` refusal.
+- `UI/Menu/Original/CareerHangarContent.cs`: `FitLines(PlaneInstance)`, which the index form calls, and
+  `ConditionLine(state, plane)`, the damage and `ShopQuote(plane)`; the damage list is shared with
+  `DamageLine`.
+- `UI/Menu/Original/CareerPortPage.cs`: `Keeping`, the found plane the question asks about.
+- `UI/Menu/Original/OriginalLogbookScreen.cs`: the Aircraft tab builds the spread; `ScrapbookAction`
+  sends the Aircraft screen's presses to the port page; `Pose` takes `career:aircraft-buy` (the port aid,
+  credited the first airframe's price), `career:aircraft-sell` (the prizes aid's capture on SELL, its
+  waiting prize picked) and `career:aircraft-full` (that prize's KEEP pressed on the full deck).
+- Tests in `CSVM.Tests/OriginalLogbookTests.cs`: BUY lists the shelf's airframes by type with the first's
+  fit on the sheet; a buy into a free deck place takes `PlaneBuyPrice` of the stock fit and adds the
+  stock-built plane, saved; on the full deck BUY greys under the red refusal and a press changes nothing.
+  SELL lists the gang's planes; a worn starter sells for `SellPrice(WholeValue)` less its quote, the hold
+  left empty; the last plane able to fly is refused in red and stays. Two found planes list first marked
+  PRIZE with SELL and KEEP; one sells for its whole price, the other is kept onto the deck. After a
+  capture on a full deck, KEEP shows THE DECK IS FULL with a priced SELL a gang plane and CANCEL; CANCEL
+  and Back change nothing; a SELL sells that plane and keeps the prize.
+- Docs: a new `CareerAircraftSpread` entry with its index bullet; the `CareerPortContent`,
+  `CareerHangarContent`, `CareerPortPage`, `CareerMarketSpread` and `OriginalLogbookScreen` entries; the
+  `--career-logbook` bullet in `docs/cli.md`, trimmed back under its cap.
+
+*Runs on lb-c25:* units `OriginalLogbookTests`, `OriginalCareer*`, `OriginalCoverageTests`,
+`CareerMarketTests`, `CareerCargoTests`, `PageOverlayTests`, `LogbookArtTests` and `CareerFeatureTests`,
+161 passed; `-Filter career` 26 engine suites passed (the pinned `--career-seed=` suites among them);
+`-Filter menu-original` 36 passed, engine errors clean.
+
+*The captures* (`RunProbe.ps1 -Resolution 1920x1080 --menu=career:<pose> --career-logbook
+--presentation=original --det --mute --frames=120`), in the orchestrator's
+`.scratch/logbook/captures/C25/`: `aircraft-buy` (BUY on, the Brigand at $9,863 and the Devastator at
+$9,930; the Brigand's sheet with 25/25 armour, medium engine 2, twin .60, .30 and .30 guns, two
+hardpoints a wing, "Nothing damaged; no repair owed.", BUY live), `aircraft-sell` (SELL on, Hellhound 1
+marked PRIZE over Devastator 1, Devastator 2 and Warhawk 1; the Hellhound's sheet, "The port pays
+$4,191", its sum with a $0 quote, the full-deck note, SELL and KEEP) and `aircraft-full` (THE DECK IS FULL
+over the right page, "Sell a plane to keep Hellhound 1.", three priced SELL plaques and CANCEL).
+
+**Verified.** <pending orchestrator run>
+
+**Original approach (kept for reference).**
 
 **Goal.** The Aircraft tab lists the port's aircraft on offer and the gang's own planes for sale on
 the left, and the picked plane's sheet (silhouette, fit, price) on the right, with BUY and SELL.
@@ -1591,7 +1673,8 @@ the left, and the picked plane's sheet (silhouette, fit, price) on the right, wi
 
 **Approach.** One page over the aircraft lines of today's market and sale content, after C24.
 
-**Model recommendation.** <TODO: not settled in the session.>
+**Model recommendation.** A mid-tier model: one page on C23's pattern over the port's content, with the
+full-deck question read from the port page's own state.
 
 **Verify.** The port suites' plane cases through the new page: buy with a free deck place, refuse
 on a full deck, sell with another plane able to fly.

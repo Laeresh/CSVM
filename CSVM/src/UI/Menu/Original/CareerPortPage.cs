@@ -69,6 +69,9 @@ internal sealed class CareerPortPage : CareerScrapbookPage
     /// <inheritdoc/>
     public override OriginalScreen Screen => OriginalScreen.CareerPort;
 
+    /// <summary>The found plane a KEEP IT on a full deck asks about while it still waits, else null.</summary>
+    internal int? Keeping => Career.Current is { } state ? CareerPrizesContent.Keeping(state, _keeping) : null;
+
     /// <inheritdoc/>
     public override void BuildRows(List<OriginalRow> rows)
     {

@@ -69,6 +69,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             OriginalScreen.CareerCrew => new CareerCrewSpread(this, career, _chrome),
             OriginalScreen.CareerPort => new CareerMarketSpread(this, career, _chrome, scrapbook.Port),
             OriginalScreen.CareerZeppelin => new CareerZeppelinSpread(this, career, _chrome),
+            OriginalScreen.CareerAircraft => new CareerAircraftSpread(this, career, _chrome, scrapbook.Port),
             OriginalScreen.CareerReputation => new CareerStandingSpread(this, career, _chrome),
             OriginalScreen.CareerLedger => new CareerLedgerSpread(this, career, _chrome),
             OriginalScreen.CareerTimeline => new CareerTimelineSpread(this, career, _chrome),
@@ -242,7 +243,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return true;
         }
 
-        if (PoseCrew(aid) || PoseMarket(aid))
+        if (PoseCrew(aid) || PoseMarket(aid) || PoseAircraft(aid))
         {
             return true;
         }
@@ -444,15 +445,15 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     internal void AskEvent() => _scrapbook.AskEvent();
 
     /// <summary>A press on a row a page keeps from its scrapbook twin with its key, such as WAIT A DAY or ACCEPT.
-    /// The scrapbook page of the screen showing does it, the bridge for the Timeline and the port for the Zeppelin, which
-    /// have no twin. One set of actions serves both drawings until D41 moves them.</summary>
+    /// The scrapbook page of the screen showing does it: the bridge for the Timeline, the port for the Zeppelin and
+    /// Aircraft, which have no twin. One set of actions serves both drawings until D41 moves them.</summary>
     internal void ScrapbookAction(OriginalRow row)
     {
         if (_host.Screen == OriginalScreen.CareerTimeline)
         {
             _scrapbook.Bridge.Activate(row);
         }
-        else if (_host.Screen == OriginalScreen.CareerZeppelin)
+        else if (_host.Screen is OriginalScreen.CareerZeppelin or OriginalScreen.CareerAircraft)
         {
             _scrapbook.Port.Activate(row);
         }
@@ -546,6 +547,33 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
         var lines = CareerPortContent.MarketLines(_career, state, sell);
         ((CareerMarketSpread)_pages[4]).Show(sell, sell ? 0 : Math.Max(0, lines.FindIndex(l => l.Key.StartsWith(CareerPortPage.TradeRowPrefix, StringComparison.Ordinal))));
+        return true;
+    }
+
+    // The Aircraft spread's poses. Aircraft-buy is the port aid's shelf with the cash for its first plane. Aircraft-sell is the
+    // prizes aid's capture on SELL, its waiting prize picked; aircraft-full presses that prize's KEEP on the full deck.
+    private bool PoseAircraft(string aid)
+    {
+        string page = aid.StartsWith(CareerPoseAid.Aid + ":", StringComparison.Ordinal) ? aid[(CareerPoseAid.Aid.Length + 1)..] : string.Empty;
+        if (page is not ("aircraft-buy" or "aircraft-sell" or "aircraft-full") || !_scrapbook.Pose(CareerPoseAid.Aid + (page == "aircraft-buy" ? ":port" : ":prizes")))
+        {
+            return false;
+        }
+
+        var state = _career.Current!;
+        var spread = (CareerAircraftSpread)_pages[5];
+        OpenTab(5);
+        spread.Show(page != "aircraft-buy", 0);
+        if (page == "aircraft-buy" && state.Voyage.Shelf.Airframes.FirstOrDefault() is { Value: > 0 } offer)
+        {
+            state.Ledger.Earn(state.Day, LedgerCategory.Sale, Math.Max(0, state.Market.PlaneBuyPrice(offer.Key, _career.StockFit(offer.Key)) - state.Ledger.Cash), "aid");
+        }
+
+        if (page == "aircraft-full" && CareerPortContent.AircraftLines(_career, state, sell: true).FirstOrDefault().KeepKey is { } keep)
+        {
+            spread.Activate(new OriginalRow(keep, string.Empty, OriginalRowKind.TextButton, 0f, 0f, 0f, 0f, true, 0, null));
+        }
+
         return true;
     }
 

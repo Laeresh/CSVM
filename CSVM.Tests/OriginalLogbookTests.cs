@@ -33,18 +33,18 @@ public class OriginalLogbookTests
     }
 
     [Fact]
-    public void TheChart_KeepsTheLogShut_AndATab_OpensAnEmptySpread()
+    public void TheChart_KeepsTheLogShut_AndATab_OpensTheLog()
     {
         var shell = Bridge(logbook: true, out _);
         Assert.DoesNotContain(shell.Rows, r => r.Key == OriginalLogbookScreen.LogCoverKey);
 
+        // Every tab past the Chart has its spread now; the Aircraft tab stands for them.
         Press(shell, OriginalLogbookScreen.TabKey(5));
 
         Assert.Equal(OriginalScreen.CareerAircraft, shell.Screen);
         Assert.Contains(shell.Rows, r => r.Key == OriginalLogbookScreen.LogCoverKey && r.Covers);
         var board = shell.Compose();
         Assert.Contains(board.Overlays.SelectMany(o => o.Pictures), p => p.Art.Name.EndsWith("page_right.png.bin", StringComparison.Ordinal));
-        Assert.DoesNotContain(board.Overlays.SelectMany(o => o.Lines), l => l.Text.Length > 0);
     }
 
     [Fact]
@@ -1843,6 +1843,174 @@ public class OriginalLogbookTests
         Assert.Equal("BUY", Row(shell, buy[0].Key).Label);
         Assert.Contains("THE MARKET", Lines(shell));
     }
+
+    [Fact]
+    public void TheAircraftSpread_BuysAStockFittedPlaneIntoAFreeDeckPlace_AtItsPrice_AndRefusesOnAFullDeck()
+    {
+        var shell = Bridge(logbook: true, out var career);
+        var state = career.Current!;
+        state.Ledger.Earn(state.Day, LedgerCategory.Sale, 100_000, "test");
+        Press(shell, OriginalLogbookScreen.TabKey(5));
+        Assert.Equal(OriginalScreen.CareerAircraft, shell.Screen);
+
+        // BUY lists the shelf's airframes by type; the first is picked and its sheet stands on the right with BUY.
+        var lines = CareerPortContent.AircraftLines(career, state, sell: false);
+        var airframes = state.Voyage.Shelf.Airframes.Select(a => a.Key).ToList();
+        Assert.Equal(airframes.Select(career.AirframeLabel), AircraftRows(shell).Select(r => r.Label));
+        Assert.Contains("AIRCRAFT ON OFFER", Lines(shell));
+        Assert.All(CareerHangarContent.FitLines(lines[0].Plane), l => Assert.Contains(l, Lines(shell)));
+        var buy = Row(shell, lines[0].Key);
+        Assert.Equal("BUY", buy.Label);
+        Assert.True(OnPage(buy, right: true) && buy.Enabled);
+        Assert.Equal(CareerPortPage.TradeRowPrefix + "0", buy.Key);
+
+        // The press buys the plane stock-fitted at the market's price, saved.
+        int price = state.Market.PlaneBuyPrice(airframes[0], career.StockFit(airframes[0]));
+        Assert.Contains("Price " + CareerWords.Money(price), Lines(shell));
+        int cash = state.Ledger.Cash, planes = state.Planes.Count;
+        Press(shell, buy.Key);
+        Assert.Equal((planes + 1, cash - price), (state.Planes.Count, state.Ledger.Cash));
+        var stock = CareerState.Starter(airframes[0], 0, career.StockFit(airframes[0]));
+        Assert.Equal((stock.Airframe, stock.Engine), (state.Planes[^1].Build.Airframe, state.Planes[^1].Build.Engine));
+        Assert.True(career.Open(state.Name));
+        Assert.Equal(planes + 1, career.Current!.Planes.Count);
+
+        // The deck is full now: BUY greys under the red refusal and a press changes nothing.
+        state = career.Current;
+        Assert.True(state.HangarFull);
+        Assert.False(Row(shell, lines[0].Key).Enabled);
+        Assert.Contains(Lines(shell, page: true), l => l.Text == CareerWords.DeckFull + "." && l.Colour == CareerLogbookChrome.Alarm);
+        int entries = state.Ledger.Entries.Count;
+        Press(shell, lines[0].Key);
+        Assert.Equal((planes + 1, entries), (state.Planes.Count, state.Ledger.Entries.Count));
+    }
+
+    [Fact]
+    public void TheAircraftSpread_SellsAPlaneWhole_AtItsValueLessTheRepairQuote_ButNeverTheLastThatFlies()
+    {
+        var shell = Bridge(logbook: true, out var career);
+        var state = career.Current!;
+        Press(shell, OriginalLogbookScreen.TabKey(5));
+        Press(shell, CareerAircraftSpread.SellKey);
+
+        // SELL lists the gang's planes; the second is picked and its sheet shows the sale's sum.
+        Assert.Equal(state.Planes.Select(p => p.Build.Name), AircraftRows(shell).Select(r => r.Label));
+        Assert.Contains("THE DECK", Lines(shell));
+        Press(shell, CareerAircraftSpread.ItemRowPrefix + "1");
+        var plane = state.Planes[1];
+        int quote = state.Workshop.ShopQuote(plane).Cost;
+        Assert.True(quote > 0, "the starter carries wear");
+        int price = state.Market.SellPrice(plane.WholeValue) - quote;
+        Assert.Equal(state.Market.PlaneSalePrice(1), price);
+        Assert.Contains("The port pays " + CareerWords.Money(price), Lines(shell));
+        Assert.Contains(CareerHangarContent.ConditionLine(state, plane), Lines(shell));
+        var line = CareerPortContent.AircraftLines(career, state, sell: true)[1];
+        var sell = Row(shell, line.Key);
+        Assert.Equal("SELL", sell.Label);
+
+        // Sold whole: the cash takes the price, the hold stays empty.
+        int cash = state.Ledger.Cash;
+        Press(shell, sell.Key);
+        Assert.Equal(cash + price, state.Ledger.Cash);
+        Assert.DoesNotContain(plane, state.Planes);
+        Assert.Empty(state.Hold.Engines);
+        Assert.Empty(state.Hold.Guns);
+
+        // The last plane able to fly is refused, named in red.
+        Press(shell, CareerAircraftSpread.ItemRowPrefix + "0");
+        var last = CareerPortContent.AircraftLines(career, state, sell: true)[0];
+        Assert.Equal(CareerWords.NoFlier, last.Why);
+        Assert.False(Row(shell, last.Key).Enabled);
+        Assert.Contains(Lines(shell, page: true), l => l.Text == CareerWords.NoFlier + "." && l.Colour == CareerLogbookChrome.Alarm);
+        Press(shell, last.Key);
+        Assert.Single(state.Planes);
+    }
+
+    [Fact]
+    public void TheAircraftSpread_ListsFoundPlanesMarkedPrize_AndSellsOneAndKeepsAnother()
+    {
+        var shell = Bridge(logbook: true, out var career);
+        var state = career.Current!;
+        state.Zeppelin.SetLevel(ZeppelinModule.HangarDeck, CSVM.Session.Career.Zeppelin.MaxLevel);
+        int airframe = state.Voyage.Shelf.Airframes.First().Key;
+        var found = new[] { "Prize 1", "Prize 2" }.Select(n =>
+        {
+            var build = CareerState.Starter(airframe, 0, null);
+            build.Name = n;
+            return new PlaneInstance(build);
+        }).ToList();
+        state.Spoils.RestorePrizes(Array.Empty<System.Collections.Generic.KeyValuePair<GoodsKind, int>>(), found, Array.Empty<ZeppelinPrize>());
+        Press(shell, OriginalLogbookScreen.TabKey(5));
+        Press(shell, CareerAircraftSpread.SellKey);
+
+        // The prizes lead the gang's planes, each marked PRIZE; the first is picked with SELL and KEEP.
+        Assert.Equal(found.Select(p => p.Build.Name).Concat(state.Planes.Select(p => p.Build.Name)), AircraftRows(shell).Select(r => r.Label));
+        Assert.Equal(2, Lines(shell, page: false).Count(l => l.Text == "PRIZE"));
+        Assert.Contains("KEEP puts it on the deck.", Lines(shell));
+        var lines = CareerPortContent.AircraftLines(career, state, sell: true);
+        Assert.Equal(("SELL", "KEEP"), (Row(shell, lines[0].Key).Label, Row(shell, lines[0].KeepKey!).Label));
+
+        // SELL takes the first's whole price; KEEP puts the second on the deck.
+        int cash = state.Ledger.Cash, price = state.Spoils.FoundPlaneSalePrice(0);
+        Press(shell, lines[0].Key);
+        Assert.Equal(cash + price, state.Ledger.Cash);
+        Assert.Equal(new[] { found[1] }, state.Spoils.FoundPlanes);
+        int planes = state.Planes.Count;
+        Press(shell, CareerPortContent.AircraftLines(career, state, sell: true)[0].KeepKey!);
+        Assert.Empty(state.Spoils.FoundPlanes);
+        Assert.Equal(planes + 1, state.Planes.Count);
+        Assert.Contains(found[1], state.Planes);
+        Assert.DoesNotContain(Lines(shell, page: false), l => l.Text == "PRIZE");
+    }
+
+    [Fact]
+    public void TheAircraftSpread_KeepOnAFullDeck_AsksWhichPlaneToSell_CancelAndBackChangeNothing()
+    {
+        var shell = Bridge(logbook: true, out var career);
+        var state = career.Current!;
+        var contract = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
+        Assert.NotNull(career.CompleteSortie(contract, CareerPoseAid.PrizeHaul(state)));
+        var found = state.Spoils.FoundPlanes.Single();
+        Assert.True(state.HangarFull);
+        Press(shell, OriginalLogbookScreen.TabKey(5));
+        Press(shell, CareerAircraftSpread.SellKey);
+        Assert.Contains("The deck is full: KEEP asks which plane to sell.", Lines(shell));
+
+        // KEEP lays the question over the right page: a SELL with its price for each gang plane, then CANCEL.
+        string keep = CareerPortContent.AircraftLines(career, state, sell: true)[0].KeepKey!;
+        Press(shell, keep);
+        Assert.Contains("THE DECK IS FULL", Lines(shell));
+        Assert.Contains("Sell a plane to keep " + found.Build.Name + ".", Lines(shell));
+        var asks = state.Planes.Select((p, i) => Row(shell, CareerPortPage.TradeRowPrefix + i.ToString(System.Globalization.CultureInfo.InvariantCulture))).ToList();
+        Assert.Equal(state.Planes.Select((p, i) => "SELL " + p.Build.Name + ", " + CareerWords.Money(state.Market.PlaneSalePrice(i))), asks.Select(r => r.Label));
+        Assert.All(asks, r => Assert.True(OnPage(r, right: true), r.Key));
+        string cancel = CareerPortPage.TradeRowPrefix + state.Planes.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal("CANCEL", Row(shell, cancel).Label);
+
+        // CANCEL, then Back, puts it away with the prize still waiting and the deck as it was.
+        Press(shell, cancel);
+        Assert.DoesNotContain("THE DECK IS FULL", Lines(shell));
+        Assert.Same(found, state.Spoils.FoundPlanes.Single());
+        Press(shell, keep);
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Equal(OriginalScreen.CareerAircraft, shell.Screen);
+        Assert.DoesNotContain("THE DECK IS FULL", Lines(shell));
+
+        // A SELL on the question sells that plane whole and keeps the prize in its place.
+        Press(shell, keep);
+        var sold = state.Planes[0];
+        int cash = state.Ledger.Cash, price = state.Market.PlaneSalePrice(0);
+        Press(shell, CareerPortPage.TradeRowPrefix + "0");
+        Assert.Equal(cash + price, state.Ledger.Cash);
+        Assert.Contains(found, state.Planes);
+        Assert.DoesNotContain(sold, state.Planes);
+        Assert.Empty(state.Spoils.FoundPlanes);
+        Assert.DoesNotContain("THE DECK IS FULL", Lines(shell));
+    }
+
+    // The Aircraft spread's table rows.
+    private static System.Collections.Generic.List<OriginalRow> AircraftRows(OriginalShell shell) =>
+        shell.Rows.Where(r => r.Key.StartsWith(CareerAircraftSpread.ItemRowPrefix, StringComparison.Ordinal)).ToList();
 
     // The shelf's first rounds mounted on the first plane, so the shelf offers their calibre (the test gang flies gunless).
     private static AmmoLine Mount(CareerState state)
