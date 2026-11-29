@@ -490,7 +490,7 @@ press on the telegram left of the log, or on the closed log's part right of it, 
 and lands on the Chart) and `AClickOffTheLog_PutsASheetAwayFirst_ThenClosesTheSpread_ButOnItsPaperOrOnTheChartLeavesNothing`
 (a click on no row of the Chart keeps the career open; a click on the paper keeps the Crew spread; with a
 personnel file open, the first click off the log puts it away and the second closes the spread).
-**Verified.** On the branch `-Filter menu-original` passed (units 9738, 36 engine suites, 14 goldens hash-identical) and `-Filter career` 27 engine suites, engine errors clean; the logbook units passed 121 after the last change. The complete battery follows on the merged career branch.
+**Verified.** On the branch `-Filter menu-original` passed (units 9738, 36 engine suites, 14 goldens hash-identical) and `-Filter career` 27 engine suites, engine errors clean; the logbook units passed 121 after the last change. The complete battery on the career branch at 262699e48 passed in 275.9 s: units 9747 passed (6 skipped), engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
 
@@ -2352,7 +2352,7 @@ compass and coffee ring now lie partly under the shelf. Tests in `OriginalLogboo
 `TheShelf_HangsTheRibbonOnTheLastSavedGang_WhoseLogLeansOut_AndNeverOnTheBlankLog` (the blank log alone has
 the shelf and no ribbon or lean; with two gangs whose save times are set either way round the ribbon and the
 lean follow the later one). Captures in the career worktree's `.scratch/logbook/captures/roster5/`.
-**Verified.** The user on the captures: "Tilt and ribbon work", and of the shelf "Keep it, move the props" (the table's compass and coffee ring move clear of it with the E51 rest). On the branch `-Filter menu-original` passed (units 9738, 36 engine suites, 14 goldens hash-identical) and `-Filter career` 27 engine suites; every existing art slot stayed hash-identical. The complete battery follows on the merged career branch.
+**Verified.** The user on the captures: "Tilt and ribbon work", and of the shelf "Keep it, move the props" (the table's compass and coffee ring move clear of it with the E51 rest). On the branch `-Filter menu-original` passed (units 9738, 36 engine suites, 14 goldens hash-identical) and `-Filter career` 27 engine suites; every existing art slot stayed hash-identical. The complete battery on the career branch at 262699e48 passed in 275.9 s: units 9747 passed (6 skipped), engine 616 passed (3 skipped) with engine errors clean, goldens 14 hash-identical.
 
 **Original approach (kept for reference).**
 
