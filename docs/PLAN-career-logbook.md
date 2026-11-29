@@ -129,7 +129,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave D, the changeover
 
 41. ☐ Switch the CAREER door and delete the scrapbook drawing
-42. ☐ File the follow-up issue
+42. ☑ File the follow-up issue
 
 ### Wave E, final art and motion
 
@@ -3234,7 +3234,13 @@ hangar; delete only what the career's own screens own, and of the hangar only th
 it. Check C23's prize flow, C30's salvage, C34's plane sheet and C37's refit have landed before
 deleting their old homes.
 
-## D42 ☐ File the follow-up issue
+## D42 ☑ File the follow-up issue
+
+**Landed.** Issue #445, "Career: aircraft on offer with a rolled fit and worn condition", filed with the labels backlog, theme:missions, type:feature, size:M, next:decide, impact:low and evidence:trace. It cites decision 8, says how C24's pricing and C25's sheet would carry a worn offer, and names the traps (the airframe's slot and turret rules, a buy-side floor where the quote exceeds the value).
+
+**Verified.** `gh issue view 445` reads open with the body citing decision 8.
+
+**Original approach (kept for reference).**
 
 **Goal.** The deferred decision exists as an issue.
 
